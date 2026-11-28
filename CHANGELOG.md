@@ -2,6 +2,7 @@
 
 ## 28 Nov 2026 — the spend rule's pauses no longer blocked
 
+- **Hour by hour on the three Peak pages**: the Overview's Hour by hour block (money and orders per UK hour, own period picker defaulting to 30 days, own account chips) sits above the listings on Morning, Evening and All day Peak time, and its figures are that page's cohort alone (`adtoolHourWindow` takes `cohort`; the block is mountable with `opts.cohort / account / accounts / pageKey / def`, exported `wireHour`).
 - **Supplier sourcing**: Yaseen Bhai and Rabia Masood are left out of every figure on the board (missing list, cost moves, feeds) until told otherwise (`SUPPLIER_DESK_EXCLUDED_ACCOUNTS`); the page says so under the tiles.
 - **All-time daily chart shows today**: the chart under every listing (Product history, Ads command centre boxes, the three Peak pages) ends with today's provisional bar from the live Today so far figure, replaced by the finished day after the night's roll-up (`ADT_DAILY.withToday`).
 - **Why a listing stopped at £2.28 reached £5.13**: the pause was *blocked* — the stop shared the peak switching's 20-a-day live ceiling per account, used up by the hour switches and the reruns by mid-morning, so 6 of the day's 7 stops sent nothing to eBay. Stops now have their own allowance (`ADTOOL_PEAK_STOP_CAP` 60 a day, counted over stop rows alone), the switches no longer count a stop, and a blocked stop is judged again every tick and its row written over when the pause goes.

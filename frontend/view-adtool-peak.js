@@ -1694,10 +1694,11 @@
       var B = OVB();
       if ($('pkoToday')) {
         $('pkoToday').innerHTML = B
-          ? (B.today(PK.pkoCmd) + B.byAccount(PK.pkoCmd) + B.slots(PK.pkoCmd) + B.hourly(PK.pkoCmd) + B.foot(PK.pkoCmd))
+          ? (B.today(PK.pkoCmd) + B.byAccount(PK.pkoCmd) + B.slots(PK.pkoCmd) + (PK.band ? '' : B.hourly(PK.pkoCmd)) + B.foot(PK.pkoCmd))
           : '<div class="pkt-empty">The Overview blocks are not loaded, so this section cannot draw them.</div>';
       }
       pkoPaintExtras();
+      if (PK.band) pkHoursMount();
     }).catch(function (e) {
       if (!quiet && $('pkoToday')) $('pkoToday').innerHTML = '<div class="pkt-panel"><h3>Not available</h3><div class="pkt-sub">' + esc((e && e.message) || 'Today could not load.') + '</div></div>';
       throw e;
@@ -1970,6 +1971,14 @@
     next();
   }
 
+  /* the Hour by hour block, with its own 30-day picker and account chips, over this page's cohort alone */
+  function pkHoursMount() {
+    var host = $('pktHours'), B = OVB(); if (!host || !B || !B.hourly) return;
+    var Bd = PK_BANDS[PK.band]; if (!Bd) return;
+    host.innerHTML = B.hourly(PK.pkoCmd || {}, { picker: true, cohort: Bd.cohort, account: PK.account || '', accounts: accountNames(), pageKey: 'adtoolPeakHours', def: 'd30' });
+    if (B.wireHour) B.wireHour();
+  }
+
   /* ── draw and wire ────────────────────────────────────────────────────────────────────────── */
   function draw() {
     var box = $('pktBody'); if (!box) return;
@@ -1985,10 +1994,14 @@
       h += bandRuleLine(B);
       h += rerunBoxPanel(B);
       if (PK.band !== 'allday') { h += (PK.edit === '' || PK.edit == null) && !PK.campEdit ? pickerHtml('Add a listing to the ' + B.label + ' list', 'pktAdd', true, true) : ''; }
+      /* 28 Nov (owner): "build the Hour by hour graph on all peak pages, before the listings, for the
+         listings in play in that peak time only" — the Overview's own block, asked for this page's cohort */
+      h += '<div id="pktHours"></div>';
       h += bandRowsPanel(B);
       if (PK.band === 'morning') h += noCampPanel();
       box.innerHTML = h;
       wire();
+      pkHoursMount();
       bandRowsMount(B);
       return;
     }

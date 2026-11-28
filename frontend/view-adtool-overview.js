@@ -239,7 +239,7 @@
      Named on window because the two pages are two separate spliced files and this is how every
      shared piece in this portal travels. */
   window.adtOverviewBlocks = {
-    hero: heroBlock, today: todayBlock, hourly: hourBlock,
+    hero: heroBlock, today: todayBlock, hourly: hourBlock, wireHour: wireHour,
     byAccount: accountBlock, slots: slotBlock, foot: footBlock,
   };
 
@@ -380,14 +380,25 @@
      follows until an account is picked here. Today is the live five-minute curve exactly as before;
      every other key is one adtoolHourWindow read over the hourly roll-up, remembered per key so a
      reader flicking between chips does not re-ask for figures already on hand. */
-  var HR = { period: { key: 'today' }, account: null, data: null, err: '', key: '' };
-  function hrAccount() { return HR.account === null ? (OV.account || '') : HR.account; }
-  function hrKey(v) { v = v || {}; return (v.key === 'custom' ? v.from + '|' + v.to : v.key) + '|' + hrAccount(); }
+  /* 28 Nov (owner): the block is mounted on the three Peak pages too, each for ITS OWN cohort —
+     opts.cohort rides every window read, opts.account / opts.accounts are that page's own, and
+     opts.pageKey / opts.def give the picker its own memory and its own default (30 days there). */
+  var HR = { period: { key: 'today' }, account: null, data: null, err: '', key: '', cohort: '', pageAccount: null, accounts: null, lastD: null, opts: null, pageKey: 'adtoolOverviewHours', def: 'today' };
+  function hrAccount() { return HR.account === null ? (HR.pageAccount !== null && HR.pageAccount !== undefined ? HR.pageAccount : (OV.account || '')) : HR.account; }
+  function hrKey(v) { v = v || {}; return (v.key === 'custom' ? v.from + '|' + v.to : v.key) + '|' + hrAccount() + '|' + (HR.cohort || ''); }
 
   function hourBlock(D, opts) {
     opts = opts || {};
     var picker = !!opts.picker;
-    var v = picker ? (HR.period || { key: 'today' }) : { key: 'today' };
+    if (picker) {
+      var pk = opts.pageKey || 'adtoolOverviewHours';
+      if (HR.pageKey !== pk) { HR.period = null; HR.data = null; HR.err = ''; HR.key = ''; HR.account = null; }
+      HR.pageKey = pk; HR.def = opts.def || 'today';
+      HR.lastD = D; HR.opts = opts; HR.cohort = String(opts.cohort || '');
+      HR.pageAccount = opts.account !== undefined ? String(opts.account || '') : null;
+      HR.accounts = Array.isArray(opts.accounts) ? opts.accounts : null;
+    }
+    var v = picker ? (HR.period || { key: HR.def || 'today' }) : { key: 'today' };
     var isToday = v.key === 'today';
     var head = '<h3>' + (isToday
         ? 'Today hour by hour' + src('today hour by hour', 'today so far · every 5 min')
@@ -421,13 +432,13 @@
   /* the period bar and account chips inside the hour panel; called after the panel is in the page */
   function wireHour() {
     var bar = $('ovHourBar'); if (!bar) return;
-    HR.period = adtPeriodBar('ovHourBar', { page: 'adtoolOverviewHours', def: 'today', value: HR.period, onChange: function (v) { HR.period = v; hourRefresh(); } });
+    HR.period = adtPeriodBar('ovHourBar', { page: HR.pageKey || 'adtoolOverviewHours', def: HR.def || 'today', value: HR.period, onChange: function (v) { HR.period = v; hourRefresh(); } });
     if (HR.data && HR.key === hrKey(HR.period) && HR.period.key !== 'today') adtPeriodEcho('ovHourBar', HR.data.period);
     var el = $('ovHourAcct');
     if (el) {
       var cur = hrAccount();
       el.innerHTML = '<button class="' + (cur ? '' : 'on') + '" data-a="">All accounts</button>' +
-        OV.accounts.map(function (a) { return '<button class="' + (cur === a ? 'on' : '') + '" data-a="' + esc(a) + '">' + esc(a) + '</button>'; }).join('');
+        (HR.accounts || OV.accounts || []).map(function (a) { return '<button class="' + (cur === a ? 'on' : '') + '" data-a="' + esc(a) + '">' + esc(a) + '</button>'; }).join('');
       var bs = el.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { HR.account = this.getAttribute('data-a'); hourRefresh(); };
     }
@@ -436,7 +447,7 @@
     var v = HR.period || { key: 'today' };
     if (v.key !== 'today' && HR.key !== hrKey(v)) hourRefresh();
   }
-  function hourRepaint() { var pn = $('ovHourPanel'); if (!pn) return; pn.outerHTML = hourBlock(OV.cmd || {}, { picker: true }); wireHour(); }
+  function hourRepaint() { var pn = $('ovHourPanel'); if (!pn) return; pn.outerHTML = hourBlock(HR.lastD || OV.cmd || {}, HR.opts || { picker: true }); wireHour(); }
   function hourRefresh() {
     var v = HR.period || { key: 'today' };
     if (v.key === 'today') { hourRepaint(); return; }
@@ -444,7 +455,7 @@
     if (HR.data && HR.key === key) { hourRepaint(); return; }
     HR.key = key; HR.data = null; HR.err = '';
     hourRepaint();
-    var p = adtPeriodParams(v); var a = hrAccount(); if (a) p.account = a;
+    var p = adtPeriodParams(v); var a = hrAccount(); if (a) p.account = a; if (HR.cohort) p.cohort = HR.cohort;
     api('adtoolHourWindow', p).then(function (d) {
       if (HR.key !== key) return;
       HR.data = d || {}; hourRepaint();

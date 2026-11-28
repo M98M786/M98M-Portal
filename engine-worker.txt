@@ -9814,14 +9814,21 @@ const ADTOOL_ACTIONS_P3 = {
       const acct = String((p && p.account) || '').trim();
       const bind = [w.from, w.to]; if (acct) bind.push(acct);
       const aw = acct ? ' AND account = ?3' : '';
+      /* 28 Nov (owner): "the data on the Peak pages must be exclusively the listings in play in their
+         peak time, not all listings in CPC" — the same cohort join the Overview's two actions take,
+         so the hours here are the hours of that page's listings and no others */
+      const cohort = String((p && p.cohort) || '').trim().toLowerCase();
+      if (cohort && ADTOOL_COHORTS.indexOf(cohort) < 0) throw new Error('SAY: the cohorts this answer knows are ' + ADTOOL_COHORT_WORDS);
+      const CO = cohort ? await adCohortRead(env, cohort, acct) : null;
+      const cj = CO ? adPeakCohortJoin(CO.sql, 'item_id', 'day') : '';
       const rows = (await env.DB.prepare(
         'SELECT hour, ROUND(SUM(COALESCE(spend_r, spend_s, 0)), 2) AS spend, SUM(COALESCE(orders, 0)) AS orders, SUM(COALESCE(units, 0)) AS units, ' +
         'ROUND(SUM(CASE WHEN spend_r IS NULL THEN COALESCE(carry_spend, 0) ELSE 0 END), 2) AS carry, ' +
         'ROUND(SUM(COALESCE(carry_spend, 0)), 2) AS carry_all ' +
-        'FROM adtool_listing_hour WHERE day >= ?1 AND day <= ?2' + aw + ' GROUP BY hour ORDER BY hour'
+        'FROM adtool_listing_hour' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw + ' GROUP BY hour ORDER BY hour'
       ).bind(...bind).all()).results || [];
       const dayRow = (await env.DB.prepare(
-        'SELECT COUNT(DISTINCT day) AS days, MIN(day) AS first_day, MAX(day) AS last_day FROM adtool_listing_hour WHERE day >= ?1 AND day <= ?2' + aw
+        'SELECT COUNT(DISTINCT day) AS days, MIN(day) AS first_day, MAX(day) AS last_day FROM adtool_listing_hour' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
       ).bind(...bind).first()) || {};
       const hours = rows.map((r) => ({ hour_uk: Number(r.hour), spend: round2(Number(r.spend) || 0), orders: Number(r.orders) || 0, units: Number(r.units) || 0 }))
         .filter((h) => h.hour_uk >= 0 && h.hour_uk < 24);
@@ -9835,7 +9842,7 @@ const ADTOOL_ACTIONS_P3 = {
          until the report lands, so the published total runs to yesterday. */
       const pubTo = w.to < today ? w.to : adtAddDays(today, -1);
       const pub = pubTo >= w.from ? ((await env.DB.prepare(
-        'SELECT ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, SUM(COALESCE(orders, 0)) AS orders, COUNT(DISTINCT day) AS days FROM adtool_listing_day WHERE day >= ?1 AND day <= ?2' + aw
+        'SELECT ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, SUM(COALESCE(orders, 0)) AS orders, COUNT(DISTINCT day) AS days FROM adtool_listing_day' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
       ).bind(...(acct ? [w.from, pubTo, acct] : [w.from, pubTo])).first().catch(() => null)) || {}) : {};
       /* THE MONEY WITH NO HOUR, NAMED (6 Nov, the owner: "between 1 am and 6 am I do not see any
          CPC deducted"). eBay dates a report task in Pacific time and refuses one for a day Pacific has
@@ -9844,7 +9851,7 @@ const ADTOOL_ACTIONS_P3 = {
          hours. Its share of the published total is the carry's share of the sampled mass — an
          estimate, said as one. */
       const raw = pubTo >= w.from ? ((await env.DB.prepare(
-        'SELECT ROUND(SUM(COALESCE(spend_s, 0)), 2) AS spend_s, ROUND(SUM(COALESCE(carry_spend, 0)), 2) AS carry_all FROM adtool_listing_hour WHERE day >= ?1 AND day <= ?2' + aw
+        'SELECT ROUND(SUM(COALESCE(spend_s, 0)), 2) AS spend_s, ROUND(SUM(COALESCE(carry_spend, 0)), 2) AS carry_all FROM adtool_listing_hour' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
       ).bind(...(acct ? [w.from, pubTo, acct] : [w.from, pubTo])).first().catch(() => null)) || {}) : {};
       const base = (Number(raw.spend_s) || 0) + (Number(raw.carry_all) || 0), pubSpend = Number(pub.spend) || 0;
       const beforeFirst = pubSpend > 0 && base > 0 ? round2(pubSpend * (Number(raw.carry_all) || 0) / base) : 0;
@@ -9858,7 +9865,7 @@ const ADTOOL_ACTIONS_P3 = {
       for (const r of rows) { const c = Number(r.carry_all) || 0; if (c > 0) { carryAll += c; arr.push({ hour: Number(r.hour), raw: c }); } }
       const nightTotal = round2(beforeFirst + carry);
       const arrivals = carryAll > 0 ? arr.map(a => ({ hour: a.hour, amount: round2(nightTotal * a.raw / carryAll) })) : [];
-      return { period: w, account: acct || 'all', today, hours,
+      return { period: w, account: acct || 'all', today, hours, cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null,
         published: { spend: round2(pubSpend), orders: Number(pub.orders) || 0, days: Number(pub.days) || 0, to: pubTo, before_first_reading: beforeFirst, first_reading_uk: 'about 08:05' },
         overnight: { total: nightTotal, published_part: beforeFirst, unpublished_part: round2(carry), arrivals, first_reading_uk: 'about 08:05', basis: 'spread by the page over the hours before each arrival: half evenly, half by those hours\u2019 orders' },
         days_with_data: Number(dayRow.days) || 0, first_day: dayRow.first_day || null, last_day: dayRow.last_day || null,
