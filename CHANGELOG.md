@@ -6,6 +6,9 @@
 
 ## 28 Nov 2026 — the spend rule's pauses no longer blocked
 
+- **CPC blacklist** (owner, 28 Nov): a *CPC blacklist* button on every listing row of the three Peak pages. Blacklisting pauses every live cost-per-click ad now and, until a person presses *Take off the blacklist*, the peak switch, the reruns, the morning apply and the 00:05 resume all refuse to turn it on, it is never suggested and never a best performer (`adtool_cpc_blacklist`, `adtoolCpcBlacklist`, `adtCpcBlacklistSet`). A *CPC blacklisted* box after the overview tiles brings the whole list up.
+- **Paused today box**: beside it, *Paused today by the spend rule* counts that page's listings the rule stopped today and, clicked, shows only them.
+- **Hours picker**: five On at / off at slots always on show on all three Peak pages; an unused slot says so and comes alive when an hour is picked.
 - **Hour by hour on the three Peak pages**: the Overview's Hour by hour block (money and orders per UK hour, own period picker defaulting to 30 days, own account chips) sits above the listings on Morning, Evening and All day Peak time, and its figures are that page's cohort alone (`adtoolHourWindow` takes `cohort`; the block is mountable with `opts.cohort / account / accounts / pageKey / def`, exported `wireHour`).
 - **Supplier sourcing**: Yaseen Bhai and Rabia Masood are left out of every figure on the board (missing list, cost moves, feeds) until told otherwise (`SUPPLIER_DESK_EXCLUDED_ACCOUNTS`); the page says so under the tiles.
 - **All-time daily chart shows today**: the chart under every listing (Product history, Ads command centre boxes, the three Peak pages) ends with today's provisional bar from the live Today so far figure, replaced by the finished day after the night's roll-up (`ADT_DAILY.withToday`).

@@ -12112,7 +12112,9 @@ async function adtoolApply(env) {
       const plan = adtApplyPlan(d.decision, { item_id: d.item_id, rules, resume_at: adtAddDays(today, 1) + 'T00:05' }, membership);
       if (!plan.length) continue;
       const on = !!switches[d.account];
+      const blSetA = await adtCpcBlacklistSet(env);
       for (const step of plan) {
+        if (step.op === 'status' && String(step.to || '').toUpperCase() === 'ACTIVE' && blSetA[String(d.item_id)]) step.blocked = 'CPC blacklisted on the portal: nothing turns this listing\u2019s ads on until a person takes it off the list';
         if (step.blocked) {
           stmts.push(env.DB.prepare("INSERT INTO adtool_apply_log (day, account, item_id, campaign_id, op, mode, payload_json, undo_json, response, http_status, at, decision_id) VALUES (?1, ?2, ?3, ?4, ?5, 'blocked', ?6, '', ?7, 0, datetime('now'), ?8)")
             .bind(today, d.account, d.item_id, String(step.campaign_id || ''), step.op, JSON.stringify(step), step.blocked, d.decision_id));
@@ -12152,7 +12154,9 @@ async function adtoolResume(env) {
     const yday = adtAddDays(ukDate(''), -1);
     const rows = (await env.DB.prepare("SELECT id, account, item_id, campaign_id, payload_json FROM adtool_apply_log WHERE day = ?1 AND mode = 'live' AND op = 'status' AND undone_at = '' AND payload_json LIKE '%resume_at%'").bind(yday).all()).results || [];
     let n = 0;
+    const blSetZ = await adtCpcBlacklistSet(env);
     for (const r of rows) {
+      if (blSetZ[String(r.item_id)]) continue;   /* 28 Nov: a blacklisted listing stays paused */
       try {
         const tok = await ebayAccessToken(env, r.account);
         const res = await fetch(ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(r.campaign_id), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ requests: [{ listingId: String(r.item_id), adStatus: 'ACTIVE' }] }) });
@@ -16867,7 +16871,7 @@ async function adtoolPeakCompute(env, acct, band) {
     }
   }
 
-  const suggested = picked.map(x => {
+  const suggested = picked.filter(x => !blSetP[String(x.item_id)]).map(x => {
     const id = x.item_id, bands = bl.bands[id] || { run: [], avoid: [], hours_judged: 0 };
     const hrs = hourBy[id] || [];
     const off = adtOffPeakSpend(hrs, bands.run);
@@ -16952,6 +16956,9 @@ async function adtoolPeakCompute(env, acct, band) {
      route ask as well, so the count in the strip, the line on the centre and the row under a listing
      are one answer and not three. */
   const stopsToday = await adtPeakStopsRead(env, today, acct);
+  /* 28 Nov (owner): the CPC blacklist, on every row and as its own list; a blacklisted listing is never
+     suggested and never a best performer */
+  const blSetP = await adtCpcBlacklistSet(env);
   /* 27 Nov (owner): the strikes of every row this answer carries, and the band limits in force */
   const planR = adPeakPlanRules(cfg);
   let strikesBy = {};
@@ -17080,6 +17087,7 @@ async function adtoolPeakCompute(env, acct, band) {
          having spent nothing". */
       stopped_today: stopBy[id] || null,
       band: adPeakBandOf(parsed.ranges || []), rule: strikeOf(id, adPeakBandOf(parsed.ranges || [])),
+      cpc_blacklisted: !!blSetP[id], blacklist: blSetP[id] ? { by: String(blSetP[id].added_by || ''), at: String(blSetP[id].added_at || ''), note: String(blSetP[id].note || '') } : null,
       periods: per || adPeakPeriodsEmpty(),
       /* AND THE 7-DAY SPEND IS NOW ONE NUMBER, not two. The column and the table’s own 7-day row
          are both the sum of adtool_listing_day.spend over the same seven finished days, so the
@@ -17103,7 +17111,15 @@ async function adtoolPeakCompute(env, acct, band) {
     suggested: suggested, suggested_total: first.length, suggested_held_back: Math.max(0, first.length - suggested.length),
     manual: manual,
     /* the strikes and today's stop join each all-day row here, after both have been read */
-    all_day: band === 'allday' ? allDay.map(r => Object.assign(r, { rule: strikeOf(r.item_id, 'allday'), stopped_today: stopBy[r.item_id] || null })).slice(0, 800) : undefined, all_day_total: band === 'allday' ? allDay.length : undefined, band: band,
+    all_day: band === 'allday' ? allDay.map(r => Object.assign(r, { rule: strikeOf(r.item_id, 'allday'), stopped_today: stopBy[r.item_id] || null, cpc_blacklisted: !!blSetP[r.item_id], best: !!r.best && !blSetP[r.item_id], blacklist: blSetP[r.item_id] ? { by: String(blSetP[r.item_id].added_by || ''), at: String(blSetP[r.item_id].added_at || ''), note: String(blSetP[r.item_id].note || '') } : null })).slice(0, 800) : undefined, all_day_total: band === 'allday' ? allDay.length : undefined, band: band,
+    /* the whole open blacklist, named, so every Peak page can bring those listings up */
+    blacklist: await (async () => {
+      const ids = Object.keys(blSetP); if (!ids.length) return [];
+      const meta2 = {};
+      for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare('SELECT item_id, account, title, image, status FROM items_api WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all().catch(() => ({ results: [] }))).results || [])) meta2[String(r.item_id)] = r;
+      return ids.map(id => { const b = blSetP[id], m = meta2[id] || {}; return { item_id: id, account: String(m.account || b.account || ''), title: String(m.title || ''), image: m.image ? String(m.image) : null, listing_status: String(m.status || ''), added_by: String(b.added_by || ''), added_at: String(b.added_at || ''), note: String(b.note || ''), on_list: !!manualSet[id], stopped_today: stopBy[id] || null, cpc_blacklisted: true }; })
+        .sort((x, y) => String(y.added_at).localeCompare(String(x.added_at)));
+    })(),
     all_day_best: band === 'allday' ? allDay.filter(r => r.best).length : undefined, all_day_best_units: band === 'allday' ? ADTOOL_ALLDAY_BEST_UNITS : undefined,
     /* the Rerun box: every listing this answer knows that waits for Management, with its stops */
     rerun_box: manual.filter(m => m.rule && m.rule.boxed).map(m => ({ item_id: m.item_id, account: m.account, title: m.title, image: m.image, band: m.band, hours: m.hours, rule: m.rule, stopped_today: m.stopped_today }))
@@ -17393,6 +17409,50 @@ const ADTOOL_ACTIONS_P15 = {
         sent_to_ebay: false,
         note_to_reader: (sw[a] ? 'this account’s live switch is on, so the system will switch this listing at these hours' : 'this account’s live switch is off, so the change will be written down and nothing sent to eBay') +
           (cid ? ', and only its ad in ' + (cname || cid) + ' is switched: its ads in other campaigns are left as they are' : ', across every pay-per-click campaign it is in') };
+    },
+  },
+  adtoolCpcBlacklist: {
+    auth: 'any', fn: async (p, ctx) => {
+      /* 28 Nov (owner): "once a listing is assigned to that box, unless undone by a person, it is not
+         allowed to play in any CPC or be selected by any future automation". On: the row is written,
+         every live cost-per-click ad the listing has is paused now (through the peak sender, under the
+         account's live switch), and from then on the switch, the reruns, the morning apply and the
+         00:05 resume all refuse to turn it on. Off: a person's word, stamped. */
+      await adtGate(ctx, null);
+      await ensureAdtoolPhase15Register(ctx.env);
+      await adtGate(ctx, 'adtool_page_peak');
+      await ensureAdtoolPhase16Schema(ctx.env);
+      const u = ctx.user || {};
+      if (['Management', 'Ops Head', 'Advertising Manager'].indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management, the Ops Head or the Advertising Manager may change the CPC blacklist');
+      const env = ctx.env, iid = String((p && p.item_id) || '').replace(/\D/g, '');
+      if (!iid) throw new Error('SAY: give a listing number');
+      const on = !(p && (p.on === false || p.on === 0 || String(p.on) === 'false'));
+      const by = String(u.email || ''), note = String((p && p.note) || '').slice(0, 300);
+      const it = await env.DB.prepare('SELECT account, title FROM items_api WHERE item_id = ?1').bind(iid).first();
+      const a = it ? String(it.account || '') : '';
+      let paused = 0, modeOut = '';
+      if (on) {
+        await env.DB.prepare("INSERT INTO adtool_cpc_blacklist (item_id, account, added_by, added_at, note, removed_by, removed_at) VALUES (?1, ?2, ?3, datetime('now'), ?4, '', '') ON CONFLICT(item_id) DO UPDATE SET account = ?2, added_by = ?3, added_at = datetime('now'), note = ?4, removed_by = '', removed_at = ''").bind(iid, a, by, note).run();
+        /* pause what is live now */
+        const sw = (await adtPeakSwitchable(env, [iid]))[iid] || [];
+        const switches = await adtPeakLiveSwitches(env);
+        const today = ukDate('');
+        const doneToday = {};
+        for (const r of sw) {
+          if (String(r.ad_status || '') === 'PAUSED') continue;
+          const macct = String(r.account || '');
+          const out = await adPeakSendStatus(env, { day: today, account: macct, item_id: iid, campaign_id: String(r.campaign_id || ''), to: 'PAUSED', mode: switches[macct] ? 'live' : 'would-send', hours: 'blacklist', why: 'CPC blacklisted on the portal by ' + by + (note ? ': ' + note : ''), believed: String(r.ad_status || ''), done: doneToday, audit: 'ADTOOL_CPC_BLACKLIST', actor: by || 'portal' });
+          if (out.statement) await out.statement.run().catch(() => {});
+          paused++; modeOut = out.mode;
+        }
+      } else {
+        await env.DB.prepare("UPDATE adtool_cpc_blacklist SET removed_by = ?2, removed_at = datetime('now') WHERE item_id = ?1 AND COALESCE(removed_at, '') = ''").bind(iid, by).run();
+      }
+      try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(by, on ? 'ADTOOL_CPC_BLACKLIST_ON' : 'ADTOOL_CPC_BLACKLIST_OFF', iid, (note || '') + (paused ? ' \u00b7 ' + paused + ' ad(s) paused ' + modeOut : '')).run(); } catch (e) { /* the trail must never block it */ }
+      await adtPeakCacheClear(env, a);
+      await adtListingCacheClear(env, iid).catch(() => {});
+      return { ok: true, item_id: iid, account: a, on: on, paused_now: paused, mode: modeOut,
+        note_to_reader: on ? ('CPC blacklisted. ' + (paused ? paused + ' live cost-per-click ad' + (paused === 1 ? '' : 's') + (modeOut === 'live' ? ' paused on eBay' : ' written down to pause (' + modeOut + ')') + '. ' : '') + 'Nothing will turn it on in any CPC campaign, and no automation will pick it, until a person takes it off the list.') : 'Taken off the CPC blacklist. Its hours, schedule and the rules apply to it again from the next tick.' };
     },
   },
   adtoolPeakRerun: {
@@ -18862,6 +18922,14 @@ function adPeakPlanRules(cfg) {
     recent_days: 7,
   };
 }
+/* 28 Nov (owner): the open CPC blacklist as a set, {item_id: row}. Empty on a database without the table. */
+async function adtCpcBlacklistSet(env) {
+  const out = {};
+  try {
+    for (const r of ((await env.DB.prepare("SELECT item_id, account, added_by, added_at, note FROM adtool_cpc_blacklist WHERE COALESCE(removed_at, '') = '' LIMIT 5000").all()).results || [])) out[String(r.item_id)] = r;
+  } catch (e) { /* no table yet: nobody is blacklisted */ }
+  return out;
+}
 function adPeakBandLimit(rules, band) {
   const R = rules || {}, B = R.stoploss_bands || {};
   const v = Number(B[String(band || '')]);
@@ -19300,6 +19368,7 @@ function adPeakWantFor(input) {
      It is a DAY stop and nothing longer: tomorrow there is no row for tomorrow, so tomorrow runs on the
      schedule and the hours exactly as it would have. */
   if (i.day_stop) return { want_override: 'PAUSED', want_source: 'stopped today by the spend rule', from: 'day_stop', schedule_source: '', reason: 'stopped today by the spend rule' };
+  if (i.blacklisted) return { want_override: 'PAUSED', want_source: 'CPC blacklisted on the portal', from: 'blacklist', schedule_source: '', reason: 'CPC blacklisted on the portal by a person; nothing turns it on until a person takes it off' };
   if (i.rerun_box) return { want_override: 'PAUSED', want_source: 'waiting in the Rerun box for Management', from: 'rerun_box', schedule_source: '', reason: 'stopped on three days; waiting in the Rerun box for Management' };
   const s = i.schedule || null;
   const states = s && s.states;
@@ -20038,6 +20107,10 @@ async function ensureAdtoolPhase16Schema(env) {
        so; a rerun sent is the day the rule put an all-day listing back on the air after a stop. */
     "CREATE TABLE IF NOT EXISTS adtool_peak_rerun (account TEXT DEFAULT '', item_id TEXT NOT NULL, band TEXT DEFAULT '', decided_by TEXT DEFAULT '', decided_at TEXT NOT NULL, run_day TEXT DEFAULT '', strikes INTEGER DEFAULT 0, note TEXT DEFAULT '', PRIMARY KEY (item_id, decided_at))",
     'CREATE TABLE IF NOT EXISTS adtool_peak_rerun_sent (item_id TEXT NOT NULL, day TEXT NOT NULL, at TEXT, mode TEXT DEFAULT \'\', http_status INTEGER DEFAULT 0, PRIMARY KEY (item_id, day))',
+    /* 28 Nov (owner): THE CPC BLACKLIST. A listing a person puts here is never turned on in any
+       cost-per-click campaign by the system and never picked by any automation, until a person takes
+       it off again. A removal keeps the row, stamped, so the list is a record. */
+    "CREATE TABLE IF NOT EXISTS adtool_cpc_blacklist (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', added_by TEXT DEFAULT '', added_at TEXT, note TEXT DEFAULT '', removed_by TEXT DEFAULT '', removed_at TEXT DEFAULT '')",
   ]);
   await adtDdlOne(env, "ALTER TABLE adtool_peak_stops ADD COLUMN band TEXT DEFAULT ''");
   ADTOOL_P16_SCHEMA_OK = true;
@@ -20903,6 +20976,7 @@ async function adtoolPeakSwitch(env) {
        hours or its schedule say, until Management names the day it runs again */
     let boxedBy = {};
     try { const rl = await adtPeakPlanRulesFor(env); const sb = await adtPeakStrikesRead(env, ids, today, rl.strikes_max); for (const k of Object.keys(sb)) if (sb[k].boxed) boxedBy[k] = 1; } catch (e) { boxedBy = {}; }
+    const blSet = await adtCpcBlacklistSet(env);
     const doneToday = {};
     for (const r of ((await env.DB.prepare("SELECT account, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'peak' AND mode = 'live' AND day = ?1 AND payload_json NOT LIKE '%peak spend rule%' GROUP BY account").bind(today).all()).results || [])) doneToday[String(r.account)] = Number(r.n) || 0;
     /* the listing-and-campaign pairs already written down as blocked today. The mismatch below is a
@@ -20929,7 +21003,7 @@ async function adtoolPeakSwitch(env) {
          neither is the common case and the safe one, because it leaves the typed hours deciding exactly
          as they did yesterday. Worked out once per listing, because a hold and a schedule are about the
          listing and not about one of its campaigns. */
-      const wantFor = adPeakWantFor({ hold: row.hold, schedule: schedToday[id + '|' + today] || null, hour: uk.hour, day_stop: !!stoppedToday[id], rerun_box: !!boxedBy[id] });
+      const wantFor = adPeakWantFor({ hold: row.hold, schedule: schedToday[id + '|' + today] || null, hour: uk.hour, day_stop: !!stoppedToday[id], rerun_box: !!boxedBy[id], blacklisted: !!blSet[id] });
       const rows = switchable[id] || [];
       if (!rows.length) { idle++; continue; }               // no pay-per-click ad on it to switch
       /* counted only once there is an ad this row could act on, so the note says how many listings the
@@ -21054,7 +21128,9 @@ async function adPeakSendStatus(env, s) {
   const asked = String(o.mode || '');
   const isStop = String(o.audit || '') === 'ADTOOL_PEAK_STOPLOSS';
   const done = (isStop && o.done_stops) ? o.done_stops : (o.done || {});
-  const cap = adPeakApplyCaps({ account_switches_today: done[acct] || 0 }, isStop ? 'stop' : '');
+  let cap = adPeakApplyCaps({ account_switches_today: done[acct] || 0 }, isStop ? 'stop' : '');
+  /* 28 Nov (owner): a CPC-blacklisted listing is never turned ON by this sender, whatever asked */
+  if (to === 'ACTIVE' && o.blacklist && o.blacklist[id]) cap = { allowed: false, reason: 'CPC blacklisted on the portal: nothing turns this listing\u2019s ads on until a person takes it off the list' };
   const mode = asked === 'live' && !cap.allowed ? 'blocked' : asked;
   const step = { op: 'status', campaign_id: cid, listing_id: id, to: to, peak: true, hours: String(o.hours || ''), why: String(o.why || ''), undo: { op: 'status', campaign_id: cid, listing_id: id, to: to === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' } };
   let status = 0, resp = mode === 'live' ? '' : (mode === 'would-send' ? 'account switch off, nothing sent' : cap.reason || 'held back');
@@ -21216,10 +21292,11 @@ async function adtPeakStopLossRun(env, opts) {
   const rerunOwed = [];
   const rerunSentToday = {};
   try { for (const r of ((await env.DB.prepare('SELECT item_id FROM adtool_peak_rerun_sent WHERE day = ?1 LIMIT 5000').bind(today).all()).results || [])) rerunSentToday[String(r.item_id)] = 1; } catch (e) { /* no table yet */ }
+  const blSetR = await adtCpcBlacklistSet(env);
   for (const x of inHours) {
     if (!x.allday) continue;
     const id = String(x.row.item_id), S = strikesBy[id];
-    if (!S || !S.rerun_due || already[id] || rerunSentToday[id]) continue;
+    if (!S || !S.rerun_due || already[id] || rerunSentToday[id] || blSetR[id]) continue;
     rerunOwed.push(x);
   }
   if (!owed.length && !rerunOwed.length) {

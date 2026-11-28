@@ -72,7 +72,7 @@
     if (rs.every(function (r) { return r[0] >= 15; })) return 'evening';
     return 'mixed';
   }
-  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
+  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, view: '', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
     item: '', note: '', pick: '', pickName: '', camps: null, campFor: '', campNote: '', campErr: '', campBusy: false,
     /* CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov): the listing whose campaign is open for
        changing, which is not `edit` (the hours) and never both at once. It is the row's own control,
@@ -144,6 +144,10 @@
     '.pk-rline{font-size:10.5px;color:var(--text-2);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
     '.pk-rline .minibtn{padding:2px 8px;font-size:10px}',
     '.pk-box{border-color:rgba(242,176,53,.45)}',
+    '.pk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:0 0 12px}',
+    '.pk-tiles .pkt-kpi.on{border-color:var(--gold-b);box-shadow:0 0 0 1px var(--gold-b) inset}',
+    '.pk-tiles .v.pk-bad{color:var(--bad)}.pk-tiles .v.pk-warn{color:var(--warn)}',
+    '.pkt-rngrow.off{opacity:.65}.pkt-rngrow .sl{display:inline-block;min-width:52px;font-size:10.5px;color:var(--text-3);font-weight:800;letter-spacing:.05em;text-transform:uppercase}',
     '.pkt-btn.ghost{background:transparent;color:var(--text-2);border:1px solid var(--gold-line)}',
     '.pkt-btn[disabled]{opacity:.5;cursor:default}',
     '.pkt-form{border:1px solid var(--gold-line);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:var(--panel-2)}',
@@ -308,6 +312,15 @@
       return 'on at ' + clock(r.from) + ', off at ' + clock(r.to) + (over ? ' the next morning' : '');
     }).join('; ');
   }
+  var PK_SLOTS = 5;
+  /* a pick in a slot that was not in use brings that slot alive: the other end four hours away */
+  function pkSlotPick(n, side, v) {
+    if (v === '' || v == null) return;
+    var val = Number(v);
+    if (PK.ranges[n]) { PK.ranges[n][side] = val; return; }
+    while (PK.ranges.length < n) PK.ranges.push({ from: 9, to: 13 });
+    PK.ranges.push(side === 'from' ? { from: val, to: (val + 4) % 24 } : { from: (val + 20) % 24, to: val });
+  }
   function rangesBad(ranges) {
     var list = (ranges || []).filter(function (r) { return r && r.from != null && r.to != null; });
     if (!list.length) return 'Pick at least one range, or leave the hours out altogether.';
@@ -347,6 +360,7 @@
       '<div id="pktAcct" class="pkt-chips"></div>' +
       pkoHead() +
       '<div id="pkoHero"><div class="pkt-empty">Loading…</div></div>' +
+      '<div id="pktTiles"></div>' +
       '<div id="pkoToday"><div class="pkt-empty">Loading…</div></div>' +
       '<div id="pkoExtra"></div>' +
       '<div id="pktBody"><div class="pkt-empty">Loading…</div></div></div>';
@@ -372,7 +386,7 @@
     };
   });
   function pkInit(band) {
-      PK.band = band || ''; PK.nocamp = null; PK.nocampErr = '';
+      PK.band = band || ''; PK.nocamp = null; PK.nocampErr = ''; PK.view = '';
       PK.data = null; PK.edit = null; PK.ranges = PK.band && PK_BANDS[PK.band] ? PK_BANDS[PK.band].ranges.slice() : [{ from: 17, to: 22 }];
       PK.item = ''; PK.note = ''; PK.pick = ''; PK.pickName = '';
       PK.camps = null; PK.campFor = ''; PK.campNote = ''; PK.campErr = ''; PK.campBusy = false;
@@ -416,6 +430,7 @@
     if (PK.nocamp == null) return h + '<div class="pkt-empty">Reading the listings in no campaign\u2026</div></div>';
     if (PK.nocampErr) return h + '<div class="pkt-empty">' + esc(PK.nocampErr) + '</div></div>';
     var on = {}; manualAll().forEach(function (r) { on[String(r.item_id)] = 1; });
+    blacklistRows().forEach(function (r) { on[String(r.item_id)] = 1; });
     var rows = PK.nocamp.filter(function (r) { return !on[String(r.item_id)]; });
     if (!rows.length) return h + '<div class="pkt-empty">Every listing in no campaign is already on the list' + (PK.account ? ' for ' + esc(PK.account) : '') + '.</div></div>';
     h += '<div class="pkt-sub2">' + cnt(rows.length) + ' ' + plural(rows.length, 'listing', 'listings') + ' not yet on the list' + (PK.account ? ' \u00b7 ' + esc(PK.account) : '') + '</div>';
@@ -1295,12 +1310,18 @@
     h += '<div class="pkt-preset">' + PRESETS.map(function (p, i) {
       return '<button type="button" data-pkpreset="' + i + '">' + esc(p[0]) + '</button>';
     }).join('') + '</div>';
-    h += '<div class="pkt-rng">' + PK.ranges.map(function (r, i) {
-      return '<div class="pkt-rngrow">On at <select data-pkfrom="' + i + '">' + hourOptions(r.from) + '</select>' +
-        ' off at <select data-pkto="' + i + '">' + hourOptions(r.to) + '</select>' +
-        (PK.ranges.length > 1 ? ' <button type="button" class="x" data-pkdel="' + i + '">Remove</button>' : '') + '</div>';
-    }).join('') + '</div>';
-    h += '<button type="button" class="pkt-btn ghost" data-pkmore="1">Add another range</button>';
+    /* 28 Nov (owner): "four more slots, so the running-time choice is in one place on all three peak
+       pages" — five On at / off at rows always on show; an unused row says so and comes alive the
+       moment an hour is picked in it */
+    h += '<div class="pkt-rng">';
+    for (var si = 0; si < PK_SLOTS; si++) {
+      var rr = PK.ranges[si] || null;
+      var blank = '<option value="" selected>not used</option>' + hourOptions(-1);
+      h += '<div class="pkt-rngrow' + (rr ? '' : ' off') + '"><span class="sl">Slot ' + (si + 1) + '</span> On at <select data-pkfrom="' + si + '">' + (rr ? hourOptions(rr.from) : blank) + '</select>' +
+        ' off at <select data-pkto="' + si + '">' + (rr ? hourOptions(rr.to) : blank) + '</select>' +
+        (rr && PK.ranges.length > 1 ? ' <button type="button" class="x" data-pkdel="' + si + '">Clear</button>' : '') + '</div>';
+    }
+    h += '</div>';
     h += '<div class="pkt-out">' + (bad
       ? '<span class="pkt-bad">' + esc(bad) + '</span>'
       : 'The system will be told <code>' + esc(txt) + '</code>, which means <b>' + esc(rangesWords(PK.ranges)) + '</b>, UK time.') + '</div>';
@@ -1857,16 +1878,42 @@
     return h + '</div>';
   }
   /* the page's listings: the morning or evening rows of the list, or the all-day ones */
-  function bandRows() {
+  function bandRowsBase() {
     if (PK.band === 'allday') {
       var D = PK.data || {}, all = (D.all_day || []).filter(function (r) { return r && typeof r === 'object'; });
       return PK.allMode === 'best' ? all.filter(function (r) { return r.best; }) : all;
     }
     return manual();
   }
+  function blacklistRows() { return ((PK.data && PK.data.blacklist) || []).filter(function (r) { return r && typeof r === 'object'; }); }
+  function bandRows() {
+    if (PK.view === 'stopped') return bandRowsBase().filter(function (r) { return !!r.stopped_today; });
+    if (PK.view === 'blacklist') return blacklistRows();
+    return bandRowsBase();
+  }
+  /* 28 Nov (owner): two boxes after the overview tiles — the listings paused today by the spend rule,
+     and the CPC blacklist — each a button that brings exactly those listings up below */
+  function pkTilesPaint() {
+    var host = $('pktTiles'); if (!host) return;
+    if (!PK.band) { host.innerHTML = ''; return; }
+    var stopped = bandRowsBase().filter(function (r) { return !!r.stopped_today; }).length, bl = blacklistRows().length;
+    var tile = function (key, k, v, d, cls) {
+      var on = PK.view === key;
+      return '<div class="pkt-kpi click' + (on ? ' on' : '') + '" data-pkview="' + key + '" title="' + (on ? 'show every listing again' : 'show these listings below') + '">' +
+        '<div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div><div class="d">' + d + (on ? ' \u00b7 <b>showing below \u00b7 click to show all</b>' : ' \u00b7 click to show them') + '</div></div>';
+    };
+    host.innerHTML = '<div class="pk-tiles">' +
+      tile('stopped', 'Paused today by the spend rule', cnt(stopped), 'spent the limit on ads today without a sale', stopped ? 'pk-bad' : '') +
+      tile('blacklist', 'CPC blacklisted', cnt(bl), 'never turned on in any CPC campaign, never picked by automation, until a person takes it off', bl ? 'pk-warn' : '') + '</div>';
+    var ts = host.querySelectorAll('[data-pkview]');
+    for (var i = 0; i < ts.length; i++) ts[i].onclick = function () {
+      var k = this.getAttribute('data-pkview'); PK.view = PK.view === k ? '' : k; draw();
+      var p = $('pktRows'); if (p && PK.view) { try { p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+    };
+  }
   function bandRowsPanel(B) {
     var D = PK.data || {}, rows = bandRows();
-    var h = '<div class="pkt-panel"><h3>' + esc(B.label) + ' \u00b7 the listings</h3>' +
+    var h = '<div class="pkt-panel"><h3>' + esc(B.label) + ' \u00b7 ' + (PK.view === 'stopped' ? 'paused today by the spend rule' : PK.view === 'blacklist' ? 'the CPC blacklist' : 'the listings') + '</h3>' +
       '<div class="pkt-sub">' + (PK.band === 'allday'
         ? 'Every listing with a live ad that nobody has put on the peak list, so its ad runs all day. <b>The best performing ones</b> \u2014 ' + cnt(num(D.all_day_best_units) == null ? 50 : num(D.all_day_best_units)) + ' or more units sold through a cost-per-click campaign, with a CPC ad still live \u2014 are what this page shows by default.'
         : 'The listings on the list whose hours fall in the ' + PK.band + '. Each row is drawn as the Ads command centre draws it: today and the window side by side, its Product history underneath, and its 24-hour box.') + '</div>';
@@ -1888,7 +1935,11 @@
     if (m.stopped_today) { var st = m.stopped_today; parts.push('<b style="color:var(--bad)">stopped today</b>' + (num(st.spend) != null ? ' at \u00a3' + Number(st.spend).toFixed(2) : '') + (st.mode === 'live' ? ' \u00b7 sent to eBay' : st.mode ? ' \u00b7 ' + esc(st.mode) : '')); }
     if (S.why) parts.push((S.boxed ? '<b style="color:var(--warn)">Rerun box</b> \u00b7 ' : '') + esc(S.why));
     if (m.best) parts.push('<span class="pkt-mark">best performing \u00b7 ' + cnt(m.cpc_units) + ' sold via CPC</span>');
+    var bl = m.cpc_blacklisted ? (m.blacklist || { by: m.added_by, at: m.added_at, note: m.note }) : null;
+    if (bl) parts.push('<b style="color:var(--warn)">CPC BLACKLISTED</b>' + (bl.by ? ' by ' + esc(String(bl.by).split('@')[0]) : '') + (bl.at ? ' on ' + esc(String(bl.at).slice(0, 10)) : '') + (bl.note ? ' \u00b7 ' + esc(bl.note) : ''));
     var acts = '';
+    acts += bl ? '<button class="minibtn" data-pkunbl="' + esc(String(m.item_id)) + '" title="a person taking it off: its hours, schedule and the rules apply again">Take off the blacklist</button>'
+      : '<button class="minibtn" data-pkbl="' + esc(String(m.item_id)) + '" title="pause every live CPC ad now and never turn it on again in any CPC campaign until a person takes it off">CPC blacklist</button>';
     if (PK.band !== 'allday') acts += '<button class="minibtn" data-pkrm="' + esc(String(m.item_id)) + '">Remove</button>';
     else acts += '<button class="minibtn" data-pkadd="' + esc(String(m.item_id)) + '" title="put this listing on the peak list; the hours are picked on the list">Add to the list</button>';
     if (S.boxed && !S.waiting && mayDecide()) acts += '<button class="minibtn" data-pkrerun="' + esc(String(m.item_id)) + '">Run again tomorrow</button>';
@@ -1915,6 +1966,21 @@
     for (i = 0; i < ad.length; i++) ad[i].onclick = function () { add({ item_id: this.getAttribute('data-pkadd') }, this); };
     var rr = box.querySelectorAll('[data-pkrerun]');
     for (i = 0; i < rr.length; i++) rr[i].onclick = function () { decideRerun(this.getAttribute('data-pkrerun'), this); };
+    var bl1 = box.querySelectorAll('[data-pkbl]');
+    for (i = 0; i < bl1.length; i++) bl1[i].onclick = function () { blacklistSet(this.getAttribute('data-pkbl'), true, this); };
+    var bl0 = box.querySelectorAll('[data-pkunbl]');
+    for (i = 0; i < bl0.length; i++) bl0[i].onclick = function () { blacklistSet(this.getAttribute('data-pkunbl'), false, this); };
+  }
+  function blacklistSet(id, on, el) {
+    if (!id) return;
+    var note = '';
+    if (on) { note = prompt('CPC blacklist this listing? Every live cost-per-click ad is paused now, and nothing turns it on again in any CPC campaign until a person takes it off.\n\nA short reason (optional):'); if (note === null) return; }
+    else if (!confirm('Take this listing off the CPC blacklist? Its hours, its schedule and the rules apply to it again from the next tick.')) return;
+    if (el) { el.disabled = true; el.textContent = '\u2026'; }
+    api('adtoolCpcBlacklist', { item_id: id, on: !!on, note: String(note || '').slice(0, 300) }).then(function (R) {
+      toast((R && R.note_to_reader) || (on ? 'CPC blacklisted.' : 'Taken off the blacklist.'));
+      return load(true);
+    }).catch(function (e) { if (el) { el.disabled = false; el.textContent = on ? 'CPC blacklist' : 'Take off the blacklist'; } toast((e && e.message) || 'That did not go through.'); });
   }
   function decideRerun(id, el) {
     if (!id) return;
@@ -2001,6 +2067,7 @@
       if (PK.band === 'morning') h += noCampPanel();
       box.innerHTML = h;
       wire();
+      pkTilesPaint();
       pkHoursMount();
       bandRowsMount(B);
       return;
@@ -2044,12 +2111,12 @@
     var froms = box.querySelectorAll('[data-pkfrom]');
     for (i = 0; i < froms.length; i++) froms[i].onchange = function () {
       var n = Number(this.getAttribute('data-pkfrom'));
-      if (PK.ranges[n]) { PK.ranges[n].from = Number(this.value); draw(); }
+      pkSlotPick(n, 'from', this.value); draw();
     };
     var tos = box.querySelectorAll('[data-pkto]');
     for (i = 0; i < tos.length; i++) tos[i].onchange = function () {
       var n = Number(this.getAttribute('data-pkto'));
-      if (PK.ranges[n]) { PK.ranges[n].to = Number(this.value); draw(); }
+      pkSlotPick(n, 'to', this.value); draw();
     };
     var dels = box.querySelectorAll('[data-pkdel]');
     for (i = 0; i < dels.length; i++) dels[i].onclick = function () {
