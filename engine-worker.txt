@@ -16825,6 +16825,9 @@ async function adtoolPeakCompute(env, acct, band) {
   }
   first.sort((a, b) => (b.v.units_in_peak - a.v.units_in_peak) || (b.v.peak_share - a.v.peak_share));
   const picked = first.slice(0, ADTOOL_PEAK_SUGGEST_CAP);
+  /* 28 Nov (owner): the CPC blacklist, read here because the suggestions below leave a blacklisted
+     listing out, and every row further down carries it */
+  const blSetP = await adtCpcBlacklistSet(env);
 
   /* the hour bands Running today prints, over the same hours, and the money outside them */
   const bandIds = picked.map(x => x.item_id);
@@ -16956,9 +16959,6 @@ async function adtoolPeakCompute(env, acct, band) {
      route ask as well, so the count in the strip, the line on the centre and the row under a listing
      are one answer and not three. */
   const stopsToday = await adtPeakStopsRead(env, today, acct);
-  /* 28 Nov (owner): the CPC blacklist, on every row and as its own list; a blacklisted listing is never
-     suggested and never a best performer */
-  const blSetP = await adtCpcBlacklistSet(env);
   /* 27 Nov (owner): the strikes of every row this answer carries, and the band limits in force */
   const planR = adPeakPlanRules(cfg);
   let strikesBy = {};
