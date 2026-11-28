@@ -17788,7 +17788,18 @@ function adPeakStopLoss(input) {
   if (Math.round(spend * 100) < Math.round(thr * 100)) return no('it has spent ' + money(spend) + ' of ' + money(thr) + ' today with no sale');
   return Object.assign({ stop: true, why: 'it has spent ' + money(spend) + ' today, which is the limit of ' + money(thr) + ', and nothing has sold' }, base);
 }
-function adPeakApplyCaps(state) {
+/* 28 Nov (owner): "when the listing was paused just after crossing £2 through the API, why has the
+   wastage built to almost double?" Because the pause was BLOCKED: the stop shared the switching's
+   twenty-a-day allowance, which the hour switches and the reruns had already used by mid-morning, so
+   six of the day's seven stops sent nothing and the ads kept spending. A stop that saves money now has
+   an allowance of its own, counted over the stop rows alone, and the switches no longer count a stop. */
+const ADTOOL_PEAK_STOP_CAP = 60;
+function adPeakApplyCaps(state, kind) {
+  if (String(kind || '') === 'stop') {
+    const s = Number((state && state.account_switches_today) || 0) || 0;
+    if (s >= ADTOOL_PEAK_STOP_CAP) return { allowed: false, reason: 'this account has already had ' + ADTOOL_PEAK_STOP_CAP + ' spend-rule stops today' };
+    return { allowed: true, reason: '' };
+  }
   /* the peak switch's own daily ceiling: twenty switches per account per day, counted over the rows
      THIS job wrote and no others.
      The two ceilings are SEPARATE and neither counts the other's rows. It was written as one shared
@@ -20881,7 +20892,7 @@ async function adtoolPeakSwitch(env) {
     let boxedBy = {};
     try { const rl = await adtPeakPlanRulesFor(env); const sb = await adtPeakStrikesRead(env, ids, today, rl.strikes_max); for (const k of Object.keys(sb)) if (sb[k].boxed) boxedBy[k] = 1; } catch (e) { boxedBy = {}; }
     const doneToday = {};
-    for (const r of ((await env.DB.prepare("SELECT account, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'peak' AND mode = 'live' AND day = ?1 GROUP BY account").bind(today).all()).results || [])) doneToday[String(r.account)] = Number(r.n) || 0;
+    for (const r of ((await env.DB.prepare("SELECT account, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'peak' AND mode = 'live' AND day = ?1 AND payload_json NOT LIKE '%peak spend rule%' GROUP BY account").bind(today).all()).results || [])) doneToday[String(r.account)] = Number(r.n) || 0;
     /* the listing-and-campaign pairs already written down as blocked today. The mismatch below is a
        standing data fault, not a passing one: left to itself it would write the same blocked row
        every quarter hour and bury a day's real work under ninety-six copies of one complaint. One
@@ -21029,8 +21040,9 @@ async function adPeakSendStatus(env, s) {
   const day = String(o.day || ''), acct = String(o.account || ''), id = String(o.item_id || ''), cid = String(o.campaign_id || '');
   const to = String(o.to || '').toUpperCase();
   const asked = String(o.mode || '');
-  const done = o.done || {};
-  const cap = adPeakApplyCaps({ account_switches_today: done[acct] || 0 });
+  const isStop = String(o.audit || '') === 'ADTOOL_PEAK_STOPLOSS';
+  const done = (isStop && o.done_stops) ? o.done_stops : (o.done || {});
+  const cap = adPeakApplyCaps({ account_switches_today: done[acct] || 0 }, isStop ? 'stop' : '');
   const mode = asked === 'live' && !cap.allowed ? 'blocked' : asked;
   const step = { op: 'status', campaign_id: cid, listing_id: id, to: to, peak: true, hours: String(o.hours || ''), why: String(o.why || ''), undo: { op: 'status', campaign_id: cid, listing_id: id, to: to === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' } };
   let status = 0, resp = mode === 'live' ? '' : (mode === 'would-send' ? 'account switch off, nothing sent' : cap.reason || 'held back');
@@ -21158,7 +21170,11 @@ async function adtPeakStopLossRun(env, opts) {
   /* already stopped today, so a listing is stopped once a day at most whatever the readings do after */
   const already = {};
   try {
-    for (const r of ((await env.DB.prepare('SELECT item_id FROM adtool_peak_stops WHERE day = ?1 LIMIT 2000').bind(today).all()).results || [])) already[String(r.item_id)] = 1;
+    /* 28 Nov: a stop the ceiling BLOCKED sent nothing, so it is not a stop yet: the listing is judged
+       again on the next tick, and the row is written over when the pause finally goes */
+    for (const r of ((await env.DB.prepare('SELECT item_id, mode, sent FROM adtool_peak_stops WHERE day = ?1 LIMIT 2000').bind(today).all()).results || [])) {
+      if (Number(r.sent) || String(r.mode || '') !== 'blocked') already[String(r.item_id)] = 1;
+    }
   } catch (e) { /* no table yet: nothing has been stopped */ }
   /* THE RULE, over every row this hour could act on, BEFORE anything else is read. On a normal tick not
      one listing has earned a stop, and the campaign memberships, the account switches and the day's
@@ -21204,8 +21220,10 @@ async function adtPeakStopLossRun(env, opts) {
   const switches = await adtPeakLiveSwitches(env);
   /* the SAME ceiling the switch job counts, over the same rows, so the two senders share one allowance
      per account per day rather than each keeping its own twenty */
-  const doneToday = {};
-  for (const r of ((await env.DB.prepare("SELECT account, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'peak' AND mode = 'live' AND day = ?1 GROUP BY account").bind(today).all()).results || [])) doneToday[String(r.account)] = Number(r.n) || 0;
+  const doneToday = {}, doneStops = {};
+  for (const r of ((await env.DB.prepare("SELECT account, CASE WHEN payload_json LIKE '%peak spend rule%' THEN 1 ELSE 0 END AS st, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'peak' AND mode = 'live' AND day = ?1 GROUP BY account, st").bind(today).all()).results || [])) {
+    if (Number(r.st)) doneStops[String(r.account)] = Number(r.n) || 0; else doneToday[String(r.account)] = Number(r.n) || 0;
+  }
   const stmts = [];
   let stops = 0, sentN = 0, written = 0, nothingToSwitch = 0, mismatched = 0;
   const details = [];
@@ -21231,7 +21249,7 @@ async function adtPeakStopLossRun(env, opts) {
         day: today, account: macct, item_id: id, campaign_id: cid, to: 'PAUSED',
         mode: switches[macct] ? 'live' : 'would-send',
         hours: x.allday ? 'all day' : adPeakHoursText(x.ranges), why: 'peak spend rule (' + x.band + ', limit \u00a3' + Number(verdict.threshold).toFixed(2) + '): ' + verdict.why,
-        believed: '', done: doneToday, audit: 'ADTOOL_PEAK_STOPLOSS', actor: 'adtool (peak spend rule)',
+        believed: '', done: doneToday, done_stops: doneStops, audit: 'ADTOOL_PEAK_STOPLOSS', actor: 'adtool (peak spend rule)',
       });
       campsSent.push(cid);
       if (!mode || out.mode === 'live') mode = out.mode;
@@ -21248,12 +21266,12 @@ async function adtPeakStopLossRun(env, opts) {
     const stopWhy = String(verdict.why).slice(0, 300);
     const stopIns = await env.DB.prepare(
       'INSERT INTO adtool_peak_stops (account, item_id, day, at, spend, orders, threshold, sent, http_status, mode, campaign_id, reason, band) ' +
-      "VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT(account, item_id, day) DO NOTHING"
+      "VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT(account, item_id, day) DO UPDATE SET at = datetime('now'), spend = excluded.spend, orders = excluded.orders, sent = excluded.sent, http_status = excluded.http_status, mode = excluded.mode, campaign_id = excluded.campaign_id, reason = excluded.reason WHERE adtool_peak_stops.mode = 'blocked'"
     ).bind(acct, id, today, verdict.spend, verdict.orders, verdict.threshold, ok ? 1 : 0, status, mode, campsSent.join(','), stopWhy, String(x.band || '')).run().then(() => true).catch(() => false);
     if (!stopIns) {
       await env.DB.prepare(
         'INSERT INTO adtool_peak_stops (account, item_id, day, at, spend, orders, threshold, sent, http_status, mode, campaign_id, reason) ' +
-        "VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) ON CONFLICT(account, item_id, day) DO NOTHING"
+        "VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) ON CONFLICT(account, item_id, day) DO UPDATE SET at = datetime('now'), spend = excluded.spend, orders = excluded.orders, sent = excluded.sent, http_status = excluded.http_status, mode = excluded.mode, campaign_id = excluded.campaign_id, reason = excluded.reason WHERE adtool_peak_stops.mode = 'blocked'"
       ).bind(acct, id, today, verdict.spend, verdict.orders, verdict.threshold, ok ? 1 : 0, status, mode, campsSent.join(','), stopWhy).run().catch(() => {});
     }
     already[id] = 1;

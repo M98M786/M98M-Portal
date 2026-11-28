@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 28 Nov 2026 — the spend rule's pauses no longer blocked
+
+- **Why a listing stopped at £2.28 reached £5.13**: the pause was *blocked* — the stop shared the peak switching's 20-a-day live ceiling per account, used up by the hour switches and the reruns by mid-morning, so 6 of the day's 7 stops sent nothing to eBay. Stops now have their own allowance (`ADTOOL_PEAK_STOP_CAP` 60 a day, counted over stop rows alone), the switches no longer count a stop, and a blocked stop is judged again every tick and its row written over when the pause goes.
+
 ## 27 Nov 2026 — Ads command centre: every listing's ROAS; tables moved
 
 - **Ads command centre**: two new columns, *ROAS today* and *ROAS · window*, on every listing row (green at 5× or better, amber under, red where the ad brought nothing, a dash where nothing was spent; the credited revenue in the tooltip). The item column now takes a fixed share of the width, so the figures sit closer to the listing. The *Day by day* and *Account to account* tables are gone from the centre.
