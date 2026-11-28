@@ -23870,6 +23870,11 @@ async function supplierDeskCore(p, ctx) {
     });
   }
   /* ---- the board ---- */
+  /* 28 Nov (owner): "remove the numbers of Yaseen and Rabia for now, till instruction to include them
+     back" — the two accounts worked by hand are left out of every figure on this board: the missing
+     list, the cost moves and the feeds. One list, so putting them back is one edit. */
+  const excl = SUPPLIER_DESK_EXCLUDED_ACCOUNTS;
+  const keep = (r) => excl.indexOf(String((r && r.account) || '')) < 0;
   const miss = (await DB.prepare(
     "SELECT i.item_id, i.account, i.title, i.image, COALESCE(i.sold_30d,0) AS sold_30d, COALESCE(i.price,0) AS price, " +
     "  (SELECT COUNT(*) FROM orders o WHERE o.item_id = i.item_id AND o.created_at >= ?1 AND o.status NOT IN ('CANCELLED','NOT_FOUND')) AS orders_14d, " +
@@ -23883,12 +23888,12 @@ async function supplierDeskCore(p, ctx) {
     "AND NOT EXISTS (SELECT 1 FROM item_links il WHERE il.item_id = i.item_id AND COALESCE(il.ali_link,'') != '') " +
     "AND NOT EXISTS (SELECT 1 FROM provenance p2 JOIN hunt_rows h ON h.hunt_id = p2.hunt_id WHERE p2.item_id = i.item_id AND COALESCE(json_extract(h.vals, '$.\"Product Link 1 Main supplier\"'),'') != '') " +
     'ORDER BY sold_30d DESC, orders_14d DESC LIMIT 500'
-  ).bind(d14).all().catch(() => ({ results: [] }))).results || [];
-  const movesToday = (await DB.prepare(
+  ).bind(d14).all().catch(() => ({ results: [] }))).results.filter(keep) || [];
+  const movesToday = ((await DB.prepare(
     'SELECT h.item_id, h.account, h.old_cost, h.new_cost, MAX(h.delta_p) AS delta_p, MAX(h.tier) AS tier, MAX(h.supplier) AS supplier, MAX(h.seen_at) AS seen_at, MAX(i.title) AS title ' +
     'FROM cost_history h LEFT JOIN items_api i ON i.item_id = h.item_id WHERE h.seen_day >= ?1 ' +
     'GROUP BY h.item_id, h.old_cost, h.new_cost, h.seen_day ORDER BY delta_p DESC LIMIT 200'
-  ).bind(day(1)).all().catch(() => ({ results: [] }))).results || [];
+  ).bind(day(1)).all().catch(() => ({ results: [] }))).results || []).filter(keep);
   /* which of those are the Main Sheet's one cost cell flipping between two variations' real costs */
   const mvIds = Array.from(new Set(movesToday.map((h) => String(h.item_id))));
   const paidBy = {};
@@ -23904,11 +23909,12 @@ async function supplierDeskCore(p, ctx) {
   const feeds = (await DB.prepare(
     "SELECT account, COUNT(*) AS n, SUM(CASE WHEN cost > 0 THEN 1 ELSE 0 END) AS with_cost, SUM(CASE WHEN COALESCE(ali_link,'') != '' THEN 1 ELSE 0 END) AS with_link " +
     "FROM orders WHERE created_at >= ?1 AND status NOT IN ('CANCELLED','NOT_FOUND') GROUP BY account ORDER BY account"
-  ).bind(d14).all().catch(() => ({ results: [] }))).results || [];
+  ).bind(d14).all().catch(() => ({ results: [] }))).results.filter(keep) || [];
   const byAcct = {};
   for (const r of miss) byAcct[r.account] = (byAcct[r.account] || 0) + 1;
   return {
     board: true, as_of: new Date().toISOString(),
+    excluded_accounts: excl.slice(),
     no_supplier: miss.map((r) => ({ item_id: r.item_id, account: r.account, title: r.title, image: r.image || '', sold_30d: n(r.sold_30d), price: n(r.price), orders_14d: n(r.orders_14d), orders_with_link: n(r.orders_with_link), hunt_id: r.hunt_id, hunter: r.hunter })),
     no_supplier_by_account: byAcct,
     moves: movesToday.map((h) => ({ item_id: h.item_id, account: h.account, title: h.title || '', old_cost: n(h.old_cost), new_cost: n(h.new_cost), delta: round2(n(h.delta_p) / 100), tier: h.tier || '', supplier: h.supplier || '', at: h.seen_at, flip: !!h.flip })),
@@ -23919,6 +23925,9 @@ async function supplierDeskCore(p, ctx) {
     today,
   };
 }
+/* 28 Nov (owner): the accounts the Supplier sourcing board leaves out "for now, till instruction to
+   include them back". Empty this list to bring them back. */
+const SUPPLIER_DESK_EXCLUDED_ACCOUNTS = ['Yaseen Bhai', 'Rabia Masood'];
 const PR_TIER_RANK = { '': 0, low: 1, moderate: 2, serious: 3, red: 4, critical: 5 };
 const PR_TIER_LABEL = { '': 'Under 10p', low: 'Low risk', moderate: 'Moderate risk', serious: 'Serious risk', red: 'Red alert', critical: 'Critical alert' };
 function prTier(delta) {

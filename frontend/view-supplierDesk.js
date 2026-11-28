@@ -258,6 +258,10 @@
       tile('selling', 'Of those, sold in 30 days', sdN(c.no_supplier_selling), c.no_supplier_selling ? 'sd-up' : 'sd-down') +
       tile('moves', 'Real cost moves 30p+ · since yesterday', sdN(c.moves_serious) + (c.moves_flips ? '<small style="font-size:11px;color:var(--text-3);font-weight:600"> + ' + sdN(c.moves_flips) + ' variation flips</small>' : ''), c.moves_serious ? 'sd-up' : 'sd-down') +
       tile('feeds', 'Accounts with no cost feed', sdN(c.accounts_no_book), c.accounts_no_book ? 'sd-up' : 'sd-down') + '</div>';
+    /* 28 Nov (owner): the accounts left out of every figure on this board, named so nobody reads a smaller total as progress */
+    if (d.excluded_accounts && d.excluded_accounts.length) {
+      h += '<div class="sd-sub" style="margin:-6px 0 12px">' + esc(d.excluded_accounts.join(' and ')) + (d.excluded_accounts.length === 1 ? ' is' : ' are') + ' left out of every figure on this page for now, on the owner\u2019s word, until told to include them back.</div>';
+    }
 
     if (SD.tab === 'missing' || SD.tab === 'selling') {
       var rows = (d.no_supplier || []).filter(function (r) { return SD.tab === 'missing' || r.sold_30d > 0; });
