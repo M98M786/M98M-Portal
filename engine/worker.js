@@ -17422,6 +17422,7 @@ const ADTOOL_ACTIONS_P15 = {
       await ensureAdtoolPhase15Register(ctx.env);
       await adtGate(ctx, 'adtool_page_peak');
       await ensureAdtoolPhase16Schema(ctx.env);
+      await ensureAdtoolPeakBoxSchema(ctx.env);
       const u = ctx.user || {};
       if (['Management', 'Ops Head', 'Advertising Manager'].indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management, the Ops Head or the Advertising Manager may change the CPC blacklist');
       const env = ctx.env, iid = String((p && p.item_id) || '').replace(/\D/g, '');
@@ -17464,6 +17465,7 @@ const ADTOOL_ACTIONS_P15 = {
       await ensureAdtoolPhase15Register(ctx.env);
       await adtGate(ctx, 'adtool_page_peak');
       await ensureAdtoolPhase16Schema(ctx.env);
+      await ensureAdtoolPeakBoxSchema(ctx.env);
       const u = ctx.user || {};
       if (MGMT_ROLES.indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management can decide a listing in the Rerun box runs again');
       const env = ctx.env, iid = String((p && p.item_id) || '').replace(/\D/g, '');
@@ -18922,10 +18924,26 @@ function adPeakPlanRules(cfg) {
     recent_days: 7,
   };
 }
+/* 28 Nov: THE RERUN BOX AND THE BLACKLIST'S OWN TABLES. ensureAdtoolPhase16Schema returns at once on a
+   database whose schema marker is set, so a table added to its list later never reaches the live
+   database. These three (and the stop's band column) therefore have an ensure of their own, run once
+   per isolate from every reader and writer that needs them. */
+let ADTOOL_PEAKBOX_SCHEMA_OK = false;
+async function ensureAdtoolPeakBoxSchema(env) {
+  if (ADTOOL_PEAKBOX_SCHEMA_OK) return;
+  await adtDdlRun(env, [
+    "CREATE TABLE IF NOT EXISTS adtool_peak_rerun (account TEXT DEFAULT '', item_id TEXT NOT NULL, band TEXT DEFAULT '', decided_by TEXT DEFAULT '', decided_at TEXT NOT NULL, run_day TEXT DEFAULT '', strikes INTEGER DEFAULT 0, note TEXT DEFAULT '', PRIMARY KEY (item_id, decided_at))",
+    "CREATE TABLE IF NOT EXISTS adtool_peak_rerun_sent (item_id TEXT NOT NULL, day TEXT NOT NULL, at TEXT, mode TEXT DEFAULT '', http_status INTEGER DEFAULT 0, PRIMARY KEY (item_id, day))",
+    "CREATE TABLE IF NOT EXISTS adtool_cpc_blacklist (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', added_by TEXT DEFAULT '', added_at TEXT, note TEXT DEFAULT '', removed_by TEXT DEFAULT '', removed_at TEXT DEFAULT '')",
+  ]);
+  await adtDdlOne(env, "ALTER TABLE adtool_peak_stops ADD COLUMN band TEXT DEFAULT ''");
+  ADTOOL_PEAKBOX_SCHEMA_OK = true;
+}
 /* 28 Nov (owner): the open CPC blacklist as a set, {item_id: row}. Empty on a database without the table. */
 async function adtCpcBlacklistSet(env) {
   const out = {};
   try {
+    await ensureAdtoolPeakBoxSchema(env);
     for (const r of ((await env.DB.prepare("SELECT item_id, account, added_by, added_at, note FROM adtool_cpc_blacklist WHERE COALESCE(removed_at, '') = '' LIMIT 5000").all()).results || [])) out[String(r.item_id)] = r;
   } catch (e) { /* no table yet: nobody is blacklisted */ }
   return out;
@@ -18961,6 +18979,7 @@ async function adtPeakStrikesRead(env, ids, today, maxStrikes) {
   /* every listing's strikes in one pass: the week's stop rows and every decision, both small tables */
   const out = {}, list = Array.from(new Set((ids || []).map(x => String(x || '')).filter(Boolean)));
   if (!list.length) return out;
+  try { await ensureAdtoolPeakBoxSchema(env); } catch (e) { /* the reads below fall back on their own */ }
   const floor = adtAddDays(today, -7), stops = {}, dec = {};
   try { for (const r of ((await env.DB.prepare('SELECT item_id, day FROM adtool_peak_stops WHERE day >= ?1 AND day <= ?2 LIMIT 20000').bind(floor, today).all()).results || [])) (stops[String(r.item_id)] = stops[String(r.item_id)] || []).push(String(r.day)); } catch (e) { /* no stops table: no strikes */ }
   try { for (const r of ((await env.DB.prepare('SELECT item_id, run_day, decided_by, decided_at FROM adtool_peak_rerun ORDER BY decided_at ASC LIMIT 20000').all()).results || [])) dec[String(r.item_id)] = r; } catch (e) { /* no decisions yet */ }
@@ -21187,6 +21206,7 @@ async function adtPeakStopLossRun(env, opts) {
   const O = opts || {};
   await ensureAdtoolPhase16Schema(env);
   await ensureAdtoolPhase8Schema(env);
+  try { await ensureAdtoolPeakBoxSchema(env); } catch (e) { /* the writes below are each behind their own catch */ }
   /* the same two gates the switch job has, in the same order and read the same way: the page flag takes
      the peak list away from everybody, the job flag stops the SENDING while the list stays readable.
      Either one off and this decides nothing and writes nothing. */
