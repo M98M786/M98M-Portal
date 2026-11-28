@@ -550,8 +550,8 @@ VIEW_CSS.push(
      function, shared through window.ADT_DAILY, with the same Day / Week / Month tabs; the box only
      provides the element and remembers which tab each listing is on. */
   function dDaily(D, id) {
-    var days = (D.days || []).filter(function (d) { return d && d.day; });
     var A = window.ADT_DAILY, mode = (AC_DET[id] && AC_DET[id].mode) || 'day';
+    var days = A && A.withToday ? A.withToday(D) : (D.days || []).filter(function (d) { return d && d.day; });
     var h = '<div class="ac-dsec"><h4>All-time daily ' + dSrc('orders') + dSrc('eBay ads report') + '</h4>' +
       '<div class="ac-dsub">' + esc(A && A.sub ? A.sub : 'Units sold (green), ad spend (red) and the average ad spend (white).') + '</div>';
     if (!days.length) { return h + '<div class="ac-dwait">No day held for this listing yet.</div></div>'; }
@@ -563,7 +563,7 @@ VIEW_CSS.push(
     var A = window.ADT_DAILY, e = AC_DET[id];
     if (!A || !e || !e.data) { return; }
     var el = root.querySelector('[data-ac-daily="' + id + '"]'); if (!el) { return; }
-    var days = (e.data.days || []).filter(function (d) { return d && d.day; });
+    var days = A.withToday ? A.withToday(e.data) : (e.data.days || []).filter(function (d) { return d && d.day; });
     var tabs = root.querySelectorAll('.ac-dtabs button');
     var draw = function () { A.ensure().then(function () { A.draw(el, days, e.mode || 'day'); })['catch'](function (err) { el.innerHTML = '<div class="ac-dwait">' + esc((err && err.message) || 'The chart library did not load.') + '</div>'; }); };
     for (var i = 0; i < tabs.length; i++) tabs[i].onclick = function () { e.mode = this.getAttribute('data-dmode') || 'day'; for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j] === this); draw(); };

@@ -837,7 +837,7 @@
   function dailyRows(days, mode) {
     if (mode !== 'week' && mode !== 'month') {
       var spendD = days.map(function (d) { return Math.round((Number(d.spend) || 0) * 100) / 100; });
-      var dayRows = days.map(function (d, i) { var a = spendD.slice(Math.max(0, i - 6), i + 1); return { label: d.day.slice(5), tip: d.day, day: d.day, units: Number(d.units) || 0, spend: spendD[i], avg: Math.round(a.reduce(function (t, v) { return t + v; }, 0) / a.length * 100) / 100, held: 1 }; });
+      var dayRows = days.map(function (d, i) { var a = spendD.slice(Math.max(0, i - 6), i + 1); return { label: d.day.slice(5), tip: d.day + (d.live ? ' \u00b7 today so far, still updating' : ''), day: d.day, units: Number(d.units) || 0, spend: spendD[i], avg: Math.round(a.reduce(function (t, v) { return t + v; }, 0) / a.length * 100) / 100, held: 1 }; });
       if (mode !== 'lastweek' && mode !== 'week7') return dayRows;
       /* 20 Nov (owner): "add a last week option, and one week". LAST WEEK is the previous Monday-to-
          Sunday week; ONE WEEK is the last seven days up to the newest day held. Both are the day rows
@@ -938,9 +938,25 @@
   function dailyTabsHtml(mode, extraClass) {
     return '<div class="at-tabs at-dtabs' + (extraClass ? ' ' + extraClass : '') + '">' + [['day', 'Day by day'], ['week7', 'One week'], ['lastweek', 'Last week'], ['week', 'Week by week'], ['month', 'Month by month']].map(function (t) { return '<button data-dmode="' + t[0] + '" class="' + ((mode || 'day') === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>';
   }
-  window.ADT_DAILY = { draw: drawDailyInto, tabs: dailyTabsHtml, rows: dailyRows, ensure: loadECharts,
+  window.ADT_DAILY = { draw: drawDailyInto, tabs: dailyTabsHtml, rows: dailyRows, ensure: loadECharts, withToday: daysWithToday,
     sub: 'Units sold (green), ad spend (red) and the average ad spend (white): day by day with a 7-day average \u2014 all days, the last seven (One week) or the previous Monday-to-Sunday week (Last week) \u2014 or summed by week or by month with the average per day.' };
-  function drawDaily() { drawDailyInto(document.getElementById('atDaily'), AT.data.days, AT.dmode || 'day'); }
+  /* 28 Nov (owner): "why are the graphs for all listings not updated?" — the day rows are finished days
+     only, so the chart stopped at yesterday all day. Today's bar is the By period table's own Today so
+     far figure (the live readings), appended as a provisional day until the night's roll-up replaces
+     it. One helper, so the Product history page and every box that borrows this chart agree. */
+  function daysWithToday(D) {
+    var days = ((D && D.days) || []).filter(function (d) { return d && d.day; }).slice();
+    var T = D && D.kpis && D.kpis.today && typeof D.kpis.today === 'object' ? D.kpis.today : null;
+    if (!T) return days;
+    var today = typeof adtUkDay === 'function' ? adtUkDay() : new Date().toISOString().slice(0, 10);
+    var last = days.length ? String(days[days.length - 1].day) : '';
+    if (last >= today) return days;
+    var sp = Number(T.spend), un = Number(T.units);
+    if (!(sp > 0) && !(un > 0)) return days;
+    days.push({ day: today, spend: isFinite(sp) ? sp : 0, units: isFinite(un) ? un : 0, live: true });
+    return days;
+  }
+  function drawDaily() { drawDailyInto(document.getElementById('atDaily'), daysWithToday(AT.data), AT.dmode || 'day'); }
   /* 20 Nov (owner: "rather than a line showing profit, show it as a bar graph in green"): profit is the
      third bar of each week or month, green, on its own £ scale on the right, with the figure on the
      bar. A week that lost money is a bar below the line, drawn red so a loss never reads as a gain;
