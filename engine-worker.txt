@@ -419,6 +419,11 @@ export default {
       } else if (route.auth === 'tracking') {
         /* Tracking Fetch Agent: its own key (TRACKING_KEY secret or portal_config tracking_fetch_key), never the sync key */
         if (!(await tfKeyOk(env, body.key))) throw new AuthError('auth');
+      } else if (route.auth === 'sheet') {
+        /* Order books' tracking hand-in (29 Nov 2026): their own key (SHEET_TRACKING_KEY secret or portal_config
+           sheet_tracking_key), never the sync key. The key opens exactly one thing: handing in a tracking number
+           for an order the portal already knows. */
+        if (!(await sheetKeyOk(env, body.key))) throw new AuthError('auth');
       } else if (route.auth !== 'public') {
         ctx2 = await authorize(env, String(body.idToken || ''), String(body.session || ''));
         officeGate(env, req, ctx2.email);
@@ -24471,6 +24476,21 @@ if (prior && String(prior.tracking) === tracking && /^LIVE/.test(String(prior.pu
   return { shadow: false, pushed: true, already: true, carrier_auto: prior.courier_ebay,
     note: 'already on eBay — sent ' + prior.pushed_at + ', not re-sent' };
 }
+/* SHEET HAND-IN (owner, 29 Nov 2026): the order books post what the processors pasted and nobody is watching the
+   answer, so in auto mode this path never corrects eBay on its own. The ledger already holding a DIFFERENT number
+   that went to eBay (sent by us, or seen there) means a person decides; the SAME number seen on eBay is 'already'. */
+if (p.auto && prior && String(prior.tracking || '') !== '') {
+  const pt = String(prior.tracking).trim().toUpperCase(), ps = String(prior.push_status || '');
+  const onEbay = /^LIVE/.test(ps) || ps === 'EBAY';
+  if (onEbay && pt === tracking.toUpperCase()) {
+    return { shadow: false, pushed: false, already: true, carrier_auto: prior.courier_ebay,
+      note: 'already on eBay (' + ps + ' ' + String(prior.pushed_at || '').slice(0, 16) + ') — not re-sent' };
+  }
+  if (onEbay && pt !== tracking.toUpperCase()) {
+    return { shadow: false, pushed: false, held: true, reason: 'differs', ebay_tracking: prior.tracking,
+      note: 'eBay already has ' + prior.tracking + ' on this order (' + ps + '); the sheet says ' + tracking + ' — NOT sent, a person decides' };
+  }
+}
 const tok0 = await ebayAccessToken(ctx.env, account);
 const accepted = await acceptedCarriers(ctx.env, account, tok0);
 /* The courier is NEVER guessed from the number's shape. Owner (19 Nov 2026): "stop guessing DHL" — the old
@@ -24498,6 +24518,40 @@ const or_ = await fetch('https://api.ebay.com/sell/fulfillment/v1/order/' + enco
 if (!or_.ok) throw new Error('SAY: order ' + orderId + ' not found on ' + account + ' (' + or_.status + ')');
 const order = await or_.json();
 fulfillment.lineItems = (order.lineItems || []).map(li => ({ lineItemId: li.lineItemId, quantity: li.quantity }));
+if (p.auto) {
+  /* Cancelled on eBay (or a cancel request open): never dispatch it. Dispatched already (by hand on eBay, by the
+     Orders screen, by the extension): read eBay's fulfilments — the same number is recorded as eBay's and reported
+     'already'; any other number is HELD and nothing is sent. Only an order with no dispatch at all goes on. */
+  const cs0 = String((order.cancelStatus || {}).cancelState || '');
+  if (cs0 === 'CANCELED' || cs0 === 'IN_PROGRESS') {
+    return { shadow: false, pushed: false, held: true, reason: 'cancelled', note: 'order is ' + cs0 + ' on eBay — not sent' };
+  }
+  if (String(order.orderFulfillmentStatus || '') === 'FULFILLED' || (order.fulfillmentHrefs || []).length) {
+    const rb0 = await fetch('https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId) + '/shipping_fulfillment',
+      { headers: { authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!rb0 || !rb0.ok) {
+      return { shadow: false, pushed: false, held: true, reason: 'ebay_read',
+        note: 'eBay shows this order dispatched but its fulfilment could not be read (' + (rb0 ? rb0.status : 'no answer') + ') — not sent, retried next run' };
+    }
+    const fs0 = ((await rb0.json().catch(() => ({}))).fulfillments || []);
+    const nums0 = fs0.map(f => String(f.shipmentTrackingNumber || '').trim()).filter(Boolean);
+    if (nums0.length) {
+      const same0 = fs0.find(f => String(f.shipmentTrackingNumber || '').trim().toUpperCase() === tracking.toUpperCase());
+      if (same0) {
+        const shown0 = String(same0.shippingCarrierCode || '').trim().slice(0, 30);
+        await ctx.env.DB.prepare(
+          "INSERT INTO trackings (order_id, tracking, courier_ebay, pushed_at, push_status) VALUES (?1, ?2, ?3, ?4, 'EBAY') " +
+          "ON CONFLICT(order_id) DO UPDATE SET tracking = ?2, courier_ebay = CASE WHEN ?3 != '' THEN ?3 ELSE courier_ebay END, " +
+          "push_status = CASE WHEN push_status LIKE 'LIVE%' THEN push_status ELSE 'EBAY' END"
+        ).bind(orderId, tracking.slice(0, 60), shown0, String(same0.shippedDate || new Date().toISOString())).run().catch(() => {});
+        return { shadow: false, pushed: false, already: true, ebay: true, carrier_auto: shown0,
+          note: 'already on eBay (uploaded there before) — courier ' + (shown0 || 'not shown yet') + ', not re-sent' };
+      }
+      return { shadow: false, pushed: false, held: true, reason: 'differs', ebay_tracking: nums0[0],
+        note: 'eBay already has ' + nums0.join(', ') + ' on this order; the sheet says ' + tracking + ' — NOT sent, a person decides' };
+    }
+  }
+}
 if (String(ctx.env.TRACKING_LIVE) !== 'true' && !p.force_live) {
   await ctx.env.DB.prepare(
     "INSERT INTO trackings (order_id, tracking, courier_ebay, pushed_at, push_status) VALUES (?1, ?2, ?3, datetime('now'), 'SHADOW') " +
@@ -24648,6 +24702,92 @@ async function tfKeyOk(env, key) {
   if (envKey && k === envKey) return true;
   const cfg = await tfFlag(env, 'tracking_fetch_key', '');
   return cfg !== '' && k === cfg;
+}
+
+/* ======================================================= SHEET TRACKING HAND-IN (29 Nov 2026) ====
+   Owner: "the order processor only pastes the tracking into the sheet; every 10–15 minutes the portal picks it
+   up from the sheet itself and uploads it to eBay." Each account's order book runs its own Apps Script every
+   15 minutes; since v3.6 it reads the 'Tracking number' column of its last 14 day tabs and posts the numbers it
+   has no verdict for yet to sheetTrackingIntake, under its own key. Every number goes through pushTracking in
+   auto mode — the SAME path the Orders screen's "Upload to eBay" button uses: no courier is guessed, eBay's own
+   recognition names it (proven 20 Nov: 201 uploads, 0 DHL, 0 Other), the trackings ledger keeps eBay's answer,
+   and the bridge flips the day tab's Delivery Status to 'Tracking'. With nobody watching the answer the path never
+   corrects eBay: a number already on the order is 'already', a different one is 'held', a cancelled order is never
+   sent, an order the portal has not imported yet is 'waiting' and comes back next run. The verdicts go back to
+   the book, which keeps them in its hidden _TrackingUpload tab and shows a held/refused/invalid one as a note on
+   the cell itself, so a processor sees it where they pasted. sheet_trackings is the engine's own copy. */
+const ST_MAX_ROWS = 20;     // one hand-in; Apps Script's UrlFetch allows ~60 s and a fresh push is 1–3 s each
+let SHEET_TRACKING_SCHEMA_OK = false;
+async function ensureSheetTrackingSchema(env) {
+  if (SHEET_TRACKING_SCHEMA_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sheet_trackings (order_id TEXT PRIMARY KEY, tracking TEXT DEFAULT '', account TEXT DEFAULT '', book_id TEXT DEFAULT '', tab TEXT DEFAULT '', status TEXT DEFAULT '', note TEXT DEFAULT '', courier TEXT DEFAULT '', tries INTEGER DEFAULT 0, first_at TEXT, last_at TEXT)").run().catch(() => {});
+  SHEET_TRACKING_SCHEMA_OK = true;
+}
+async function sheetKeyOk(env, key) {
+  const k = String(key || '');
+  if (k.length < 24) return false;
+  const envKey = String(env.SHEET_TRACKING_KEY || '');
+  if (envKey && k === envKey) return true;
+  const cfg = await tfFlag(env, 'sheet_tracking_key', '');
+  return cfg !== '' && k === cfg;
+}
+async function sheetTrackingIntake(env, p) {
+  await ensureSheetTrackingSchema(env);
+  const bookId = String(p.book_id || '').slice(0, 80), bookName = String(p.book || '').slice(0, 80);
+  const rowsIn = (Array.isArray(p.rows) ? p.rows : []).slice(0, ST_MAX_ROWS);
+  const out = [], seen = {}, counts = {};
+  for (const r of rowsIn) {
+    const orderId = String(r.order_id || '').trim();
+    const raw = String(r.tracking || '').trim();
+    const tracking = tfTracking(raw);
+    const v = { order_id: orderId, tracking: tracking || raw.slice(0, 60), tab: String(r.tab || '').slice(0, 40), status: '', note: '', courier: '', account: '' };
+    out.push(v);
+    if (!/^\d{2}-\d{5}-\d{5}$/.test(orderId)) { v.status = 'invalid'; v.note = 'not an eBay order number'; counts[v.status] = (counts[v.status] || 0) + 1; continue; }
+    if (seen[orderId]) { v.status = 'duplicate'; v.note = 'the same order twice in one hand-in'; counts[v.status] = (counts[v.status] || 0) + 1; continue; }
+    seen[orderId] = true;
+    if (!tracking) { v.status = 'invalid'; v.note = 'not a tracking number: 8–35 letters/digits with at least one digit, nothing else in the cell'; }
+    else {
+      const o = await env.DB.prepare('SELECT account, cancel_state FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null);
+      if (!o || !o.account) { v.status = 'waiting'; v.note = 'the portal has not imported this order yet — tried again next run'; }
+      else {
+        v.account = String(o.account);
+        const cs = String(o.cancel_state || '');
+        if (cs === 'CANCELED' || cs === 'IN_PROGRESS') { v.status = 'cancelled'; v.note = 'order is ' + cs + ' on eBay — not sent'; }
+        else {
+          try {
+            const res = await pushTracking({ account: v.account, order_id: orderId, tracking, courier: '', by: 'sheet:' + (bookName || bookId), force_live: true, auto: true }, { env });
+            if (res.held) { v.status = res.reason === 'cancelled' ? 'cancelled' : (res.reason === 'ebay_read' ? 'waiting' : 'held'); v.note = String(res.note || '').slice(0, 200); v.ebay_tracking = String(res.ebay_tracking || ''); }
+            else if (res.already) { v.status = 'already'; v.note = String(res.note || '').slice(0, 200); v.courier = String(res.carrier_auto || '').slice(0, 30); }
+            else if (res.pushed) { v.status = 'uploaded'; v.courier = String(res.carrier_auto || res.carrier_sent || '').slice(0, 30); v.note = 'sent to eBay' + (v.courier ? ' — courier ' + v.courier : ''); }
+            else { v.status = 'failed'; v.note = String(res.note || 'no answer from the push').slice(0, 200); }
+          } catch (e) {
+            v.status = 'failed'; v.note = String(e && e.message || e).replace(/^SAY: /, '').slice(0, 200);
+          }
+        }
+      }
+    }
+    counts[v.status] = (counts[v.status] || 0) + 1;
+    await env.DB.prepare(
+      "INSERT INTO sheet_trackings (order_id, tracking, account, book_id, tab, status, note, courier, tries, first_at, last_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, datetime('now'), datetime('now')) " +
+      "ON CONFLICT(order_id) DO UPDATE SET tracking = ?2, account = ?3, book_id = ?4, tab = ?5, status = ?6, note = ?7, courier = ?8, tries = tries + 1, last_at = datetime('now')"
+    ).bind(orderId, v.tracking.slice(0, 60), v.account, bookId, v.tab, v.status, v.note, v.courier).run().catch(() => {});
+  }
+  return { received: rowsIn.length, rows: out, counts };
+}
+async function sheetTrackingRead(env, p) {
+  await ensureSheetTrackingSchema(env);
+  const counts = {};
+  ((await env.DB.prepare('SELECT status, COUNT(*) AS n FROM sheet_trackings GROUP BY status').all()).results || []).forEach(r => { counts[r.status] = Number(r.n) || 0; });
+  const status = String(p.status || '').slice(0, 20), account = String(p.account || '').slice(0, 40);
+  const lim = Math.max(1, Math.min(500, Number(p.limit) || 200));
+  const where = [], binds = [];
+  if (status) { binds.push(status); where.push('status = ?' + binds.length); }
+  if (account) { binds.push(account); where.push('account = ?' + binds.length); }
+  const sql = 'SELECT order_id, tracking, account, book_id, tab, status, note, courier, tries, first_at, last_at FROM sheet_trackings ' +
+    (where.length ? 'WHERE ' + where.join(' AND ') + ' ' : '') + 'ORDER BY last_at DESC LIMIT ' + lim;
+  const rows = (await env.DB.prepare(sql).bind(...binds).all()).results || [];
+  const keySet = !!String(env.SHEET_TRACKING_KEY || '') || (await tfFlag(env, 'sheet_tracking_key', '')) !== '';
+  return { key_set: keySet, counts, rows };
 }
 
 /* Which AliExpress order numbers one extension profile should look up now. Oldest first inside
@@ -28123,6 +28263,28 @@ const ROUTES = {
       const pulls = (await ctx.env.DB.prepare('SELECT COUNT(*) AS n, MAX(last_checked_at) AS last FROM tracking_pulls').first().catch(() => null)) || {};
       const job = (await ctx.env.DB.prepare("SELECT cursor, last_ok, last_error FROM sync_state WHERE job = 'trackingInboxRetry' AND account = ''").first().catch(() => null)) || null;
       return { live, key_set: keySet, counts, rows, pulls, job, hold: TF_HOLD };
+    },
+  },
+  /* ---- Order books hand in what the processors pasted (owner, 29 Nov 2026) — see SHEET TRACKING HAND-IN. ---- */
+  sheetTrackingIntake: {
+    auth: 'sheet', fn: async (p, ctx) => sheetTrackingIntake(ctx.env, p),
+  },
+  sheetTrackingRead: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ORDER_DATA_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return sheetTrackingRead(ctx.env, p);
+    },
+  },
+  /* The books' key is set once from the Mac with the sync key (a 24+ character secret, kept in portal_config
+     like tracking_fetch_key); the same route reads the ledger for the night watch. */
+  sheetTrackingAdmin: {
+    auth: 'sync', fn: async (p, ctx) => {
+      await ensureSheetTrackingSchema(ctx.env);
+      if (typeof p.key === 'string' && p.key.length >= 24) {
+        await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind('sheet_tracking_key', p.key.slice(0, 120)).run();
+        return { set: ['sheet_tracking_key'] };
+      }
+      return sheetTrackingRead(ctx.env, p);
     },
   },
   trackingFetchSet: {
