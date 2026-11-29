@@ -281,21 +281,23 @@
     if (prSpendOnly()) return '';
     var nl = F(r, 'new_list'), req = F(r, 'required'), seg = F(r, 'segment');
     if (nl) {
-      return '<div class="m" style="margin-top:2px">' + prNewPriceBox(nl, req, 'New list price') + ' <span style="color:var(--text-3)">\u00b7 list price scaled by the same ratio</span></div>';
+      return '<div class="m" style="margin-top:2px">' + prNewPriceBox(nl, req, 'New list price', r.sale) + ' <span style="color:var(--text-3)">\u00b7 from the Order earning calculator' + (r.sale ? ', before the sale discount' : '') + '</span></div>';
     }
     if (seg === 'cost_missing' || !r.price) return '';
     return '<div class="m" style="margin-top:2px"><span class="pr-newp same">New list price ' + prM(r.price) + '</span> <span style="color:var(--text-3)">\u00b7 no change needed at today\u2019s cost</span></div>';
   }
   /* the one box for a new-price suggestion: the list price, and what buyers must pay where the two differ */
-  function prNewPriceBox(nl, req, lead) {
+  function prNewPriceBox(nl, req, lead, sale) {
     var diff = req && Math.abs(prN(nl) - prN(req)) > 0.01;
-    return '<span class="pr-newp" title="the list price that clears both targets' + (diff ? '; buyers pay ' + prM(req) + ' after the discount in force' : '') + '">' + esc(lead) + ' ' + prM(nl) + (diff ? '<small>buyers must pay ' + prM(req) + '</small>' : '') + '</span>';
+    var pct = sale ? String(prS(sale.discount) || '').match(/(\d+(?:\.\d+)?)\s*%/) : null;
+    var why = diff ? (pct ? ' so buyers pay ' + prM(req) + ' after the ' + pct[1] + '% sale' : ' \u00b7 buyers must pay ' + prM(req)) : '';
+    return '<span class="pr-newp" title="' + esc('the list price the calculator asks for: buyers must pay ' + prM(req) + ' to clear both targets' + (diff && pct ? '; the list price is that figure before the ' + pct[1] + '% sale discount' : '')) + '">' + esc(lead) + ' ' + prM(nl) + (diff ? '<small>' + esc(why.trim()) + '</small>' : '') + '</span>';
   }
   function prVerdictCell(r) {
     var seg = F(r, 'segment'), h = prTag(PR_SEG, seg);
     var nl = F(r, 'new_list'), req = F(r, 'required');
-    if (seg === 'raise' && nl) { h += '<div>' + prNewPriceBox(nl, req, 'list at') + '</div>'; }
-    else if (seg === 'ads_high') { h += '<div class="pr-sub">' + (prSpendOnly() ? (nl ? prNewPriceBox(nl, req, 'list at') : 'the CPC is too high for this price') : 'CPC may be at most ' + prM(F(r, 'cpc_max')) + ' a unit at this price' + (nl ? '<br>' + prNewPriceBox(nl, req, 'or list at') : '')) + '</div>'; }
+    if (seg === 'raise' && nl) { h += '<div>' + prNewPriceBox(nl, req, 'list at', r.sale) + '</div>'; }
+    else if (seg === 'ads_high') { h += '<div class="pr-sub">' + (prSpendOnly() ? (nl ? prNewPriceBox(nl, req, 'list at', r.sale) : 'the CPC is too high for this price') : 'CPC may be at most ' + prM(F(r, 'cpc_max')) + ' a unit at this price' + (nl ? '<br>' + prNewPriceBox(nl, req, 'or list at', r.sale) : '')) + '</div>'; }
     else if (seg === 'reduce' && !prSpendOnly()) { h += '<div class="pr-sub">' + prM(F(r, 'gap')) + ' above target</div>'; }
     else if (seg === 'spending_no_sales') { h += '<div class="pr-sub">' + prM(r.spend_14d) + ' ads · 14d · ' + prN(r.clicks_14d) + ' clicks</div>'; }
     else if (seg === 'cost_missing') { h += '<div class="pr-sub">add the cost on the Main Sheet</div>'; }
@@ -700,7 +702,7 @@
       row('eBay order earning', prM(ch.earn), 'tot big') + row('AliExpress cost', '−' + prM(j.ali)) + (ch.cpc_incl ? row('CPC a unit + 20% VAT', '−' + prM(ch.cpc_incl), '', prM(j.cpc_per_unit_14d) + ' ex VAT — 14-day CPC ÷ 14-day units') : '') +
       row('Net profit', prM(ch.net), 'tot') + row('VAT to HMRC', '−' + prM(ch.vat_hmrc)) + row('Actual profit a unit', '<span class="' + prTone(ch.actual) + '">' + prM(ch.actual) + '</span>', 'tot big') +
       row('Target a unit', prM(j.target), '', 'tier ' + prM(j.target_tier) + ' · 15% = ' + prM(j.target_pct)) + row('Gap', '<span class="' + prTone(gap) + '">' + prM(gap) + '</span>', 'tot') +
-      (req ? row('Buyers must pay', prM(req), '', 'to clear both targets') + row('New list price', '<span class="pr-newp" style="font-size:14px">' + prM(nl) + '</span>', 'big', 'list price scaled by the same ratio') : '') +
+      (req ? row('Buyers must pay', prM(req), '', 'to clear both targets') + row('New list price', '<span class="pr-newp" style="font-size:14px">' + prM(nl) + '</span>', 'big', Math.abs(prN(nl) - prN(req)) > 0.01 ? 'that figure before the sale discount in force' : 'the same figure: no sale discount in force') : '') +
       (cm !== null && cm !== undefined ? row('CPC the price can carry', prM(cm), '', 'per unit at today\'s price') : '') +
       '<div style="margin-top:6px">' + prTag(PR_SEG, j[pfx + 'segment']) + (j[pfx + 'loss'] ? '<span class="pr-tag bad">LOSING MONEY</span>' : '') + '</div></div>';
   }

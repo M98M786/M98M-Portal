@@ -24182,7 +24182,14 @@ function prJudge(x) {
     const actual = chain ? chain.actual : null;
     const gap = (actual !== null && target !== null) ? round2(actual - target) : null;
     const req = (ali > 0 && paid > 0) ? prRequiredPrice(band, adRate, ali, cpcU, tierT, 0.15) : null;
-    const newList = (req !== null && paid > 0) ? round2(price * req / paid) : null;
+    /* 29 Nov (owner): "your recommended price is less than what buyers must pay, which does not add
+       up". It was the list price scaled by paid/list, and where buyers had been paying MORE than the
+       list price (postage, an older price) the scaled list came out under the price that clears the
+       targets. The list price now follows the calculator the way a person uses it: buyers must pay
+       `req`; with a sale discount in force the list price is req / (1 − discount), so the buyer's
+       discounted price is req; with no sale the list price IS req. Never under req. */
+    const salePct = Math.max(0, Math.min(90, n(x.sale_pct)));
+    const newList = req === null ? null : round2(Math.max(req, salePct > 0 ? req / (1 - salePct / 100) : req));
     const cpcMax = (chain && target !== null) ? round2(Math.max(0, 0.8 * (paid - chain.deduct - ali) - target)) : null;
     let seg, loss = false;
     if (!(ali > 0) || gap === null) seg = 'cost_missing';
@@ -30437,7 +30444,7 @@ const ROUTES = {
         const j = prJudge({ price: it.price, ali: it.ali_cost, units30: o.units, units14: o.units_14d, orders30: o.orders_n, revenue30: o.revenue, revenue14: o.revenue_14d,
           cost30: o.cost, cost_units30: o.cost_units, cost180: ol.cost, cost_units180: ol.cost_units, hunt_cost: hu.cost, link_cost: linkCost,
           fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks,
-          cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign: camp[it.item_id] || null, band: prBandFor(it.path, it.sheet_cat) });
+          cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign: camp[it.item_id] || null, band: prBandFor(it.path, it.sheet_cat), sale_pct: (promo[it.item_id] || {}).pct || 0 });
         delete j.n_chain; delete j.a_chain;
         const h = hm[it.item_id] || null, d = lastDec[it.item_id] || null;
         const held = !!(d && d.verdict === 'keep' && String(d.at || '').slice(0, 10) >= dHold);
@@ -30566,7 +30573,7 @@ const ROUTES = {
       const linkCost = [s && s.s1, it.f1, g && g.ali_link, hunt && hunt.link1].map(prLinkCost).filter((c) => c > 0)[0] || 0;
       const j = prJudge({ price: it.price, ali: it.ali_cost, units30: o.units, units14: o.units_14d, orders30: o.orders_n, revenue30: o.revenue, revenue14: o.revenue_14d,
         cost30: o.cost, cost_units30: o.cost_units, cost180: o.cost180, cost_units180: o.cost_units180, hunt_cost: hunt ? prHuntCost(hunt.source_price) : 0, link_cost: linkCost,
-        fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks, cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign, band });
+        fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks, cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign, band, sale_pct: sale ? sale.pct : 0 });
       const nChain = j.n_chain, aChain = j.a_chain;
       delete j.n_chain; delete j.a_chain;
       const history = (await DB.prepare('SELECT old_cost, new_cost, delta_p, tier, supplier, seen_at, seen_day FROM cost_history WHERE item_id = ?1 ORDER BY seen_at DESC LIMIT 60').bind(id).all().catch(() => ({ results: [] }))).results || [];
