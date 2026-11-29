@@ -68,6 +68,10 @@
     '.pr-scroll{overflow:visible}' +
     '.pr-t.click{cursor:pointer;transition:border-color .12s,transform .12s}.pr-t.click:hover{border-color:var(--gold-a);transform:translateY(-1px)}.pr-t.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
     '.pf-t.click{cursor:pointer;transition:border-color .12s,transform .12s}.pf-t.click:hover{border-color:var(--gold-a);transform:translateY(-1px)}.pf-t.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
+    /* the Profit & ads tab fits the page: the four buttons stand in a column, cells sit closer, the verdict flags wrap */
+    '#prProfit .pr-acts{display:flex;flex-direction:column;gap:4px;min-width:108px}#prProfit .pr-acts .minibtn{width:100%;text-align:center}' +
+    '#prProfit .ir-tbl th,#prProfit .ir-tbl td{padding-left:5px;padding-right:5px}#prProfit .ir-tbl td .pf-flag{white-space:normal}' +
+    '#prProfit .pr-item{max-width:300px}' +
     '.minibtn.pr-done{border-color:rgba(138,180,255,.75);color:#9fc1ff;background:rgba(138,180,255,.10)}.pr-tag.blue{border-color:rgba(138,180,255,.6);color:#9fc1ff}' +
     '.pr-item{display:flex;gap:9px;align-items:flex-start;min-width:260px;max-width:360px;white-space:normal}' +
     '.pr-item img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:var(--panel-2)}' +
