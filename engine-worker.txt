@@ -30644,9 +30644,12 @@ const ROUTES = {
       const id = String(p.item_id || '').replace(/\D/g, '');
       const verdict = String(p.verdict || '').toLowerCase();
       if (!/^\d{9,14}$/.test(id)) throw new Error('SAY: item id missing');
-      if (['revise', 'keep', 'end', 'flag'].indexOf(verdict) < 0) throw new Error('SAY: verdict must be revise, keep, end or flag');
+      /* 29 Nov (owner): 'done' — the revision was carried out; the row leaves the Revise list until the
+         rules fail the listing again (a new suggestion 5p or more away). The target recorded is the
+         suggestion that was done, which is what the page compares against. */
+      if (['revise', 'keep', 'end', 'flag', 'done'].indexOf(verdict) < 0) throw new Error('SAY: verdict must be revise, keep, end, flag or done');
       const note = String(p.note || '').trim().slice(0, 300);
-      if (verdict !== 'keep' && note.length < 3) throw new Error('SAY: write a short note — it goes on the record');
+      if (verdict !== 'keep' && verdict !== 'done' && note.length < 3) throw new Error('SAY: write a short note — it goes on the record');
       const it = await DB.prepare('SELECT account, title FROM items_api WHERE item_id = ?1').bind(id).first().catch(() => null);
       const money = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? null : round2(v);
       const r = await DB.prepare(

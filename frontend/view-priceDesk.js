@@ -64,7 +64,10 @@
     '.pr-tbl th.l,.pr-tbl td.l{text-align:left}.pr-tbl td.w{white-space:normal}.pr-tbl tr.hot td{background:var(--bad-soft)}' +
     '.pr-tbl th.s{cursor:pointer;user-select:none}.pr-tbl th.s:hover{color:var(--text-2)}.pr-tbl th.s.on{color:var(--gold-a)}' +
     '.pr-ar{display:inline-block;width:9px;font-size:8px;margin-left:3px;vertical-align:1px}' +
-    '.pr-scroll{overflow:auto;max-height:680px}' +
+    /* 29 Nov (owner): "make the inner page one with the outer page" — the table scrolls with the page */
+    '.pr-scroll{overflow:visible}' +
+    '.pr-t.click{cursor:pointer;transition:border-color .12s,transform .12s}.pr-t.click:hover{border-color:var(--gold-a);transform:translateY(-1px)}.pr-t.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
+    '.minibtn.pr-done{border-color:rgba(138,180,255,.75);color:#9fc1ff;background:rgba(138,180,255,.10)}.pr-tag.blue{border-color:rgba(138,180,255,.6);color:#9fc1ff}' +
     '.pr-item{display:flex;gap:9px;align-items:flex-start;min-width:260px;max-width:360px;white-space:normal}' +
     '.pr-item img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:var(--panel-2)}' +
     '.pr-item .t{font-weight:800;font-size:12.5px;line-height:1.3}.pr-item .t a{color:inherit}' +
@@ -204,6 +207,26 @@
       (prSpendOnly() ? '' : '<div class="pr-t gold"><span class="k">Short of target · month</span><b>' + prM(m.gap_month) + '</b><span class="s">' + esc(prModeLabel(true)) + ', at today\'s volume</span></div>') +
     '</div>';
     setHTML('prTiles', h);
+    /* 29 Nov (owner): "make these boxes interactive: a click produces their respective data" — every
+       box is a button to the tab and the chip that hold exactly its listings */
+    var GO = { 'live listings': ['all', 'all'], 'raise price': ['revise', 'all'], 'below minimum profit': ['revise', 'all'], 'ads too high': ['all', 'ads_high'], 'losing money after ads': ['all', 'loss'], 'losing money': ['all', 'loss'], 'spending, no sales': ['all', 'spending_no_sales'], 'room to reduce': ['all', 'reduce'], 'on target': ['all', 'on_target'], 'cost missing': ['all', 'cost_missing'], 'supplier cost alerts': ['alerts', 'all'], 'suppliers': ['suppliers', 'all'], 'short of target \u00b7 month': ['revise', 'all'] };
+    Array.prototype.forEach.call(document.querySelectorAll('#prTiles .pr-t'), function (t) {
+      var k = String((t.querySelector('.k') || {}).textContent || '').trim().toLowerCase(), go = GO[k];
+      if (!go) return;
+      t.classList.add('click'); t.setAttribute('data-pr-go', go[0] + '|' + go[1]); t.title = 'show these listings below';
+      t.onclick = function () {
+        PR.tab = go[0]; PR.seg = go[1]; prPaint();
+        var b = document.querySelector('[data-pr-tab]'); if (b) { try { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+      };
+    });
+    prTilesSync();
+  }
+  /* the box whose list is showing is lit */
+  function prTilesSync() {
+    Array.prototype.forEach.call(document.querySelectorAll('#prTiles .pr-t[data-pr-go]'), function (t) {
+      var p = String(t.getAttribute('data-pr-go') || '').split('|');
+      t.classList.toggle('on', PR.tab === p[0] && (p[0] !== 'all' || PR.seg === p[1]));
+    });
   }
 
   /* ---------- the shared listing cell + verdict ---------- */
@@ -223,7 +246,7 @@
       (r.sale ? '<span class="pr-tag sale" title="' + esc(prS(r.sale.name)) + '">sale ' + esc(prS(r.sale.discount) || prS(r.sale.type)) + '</span>' : '') +
       (r.cost_changes_30d ? '<span class="pr-tag ' + (r.cost_drift_30d > 0 ? 'warn' : 'mute') + '">cost moved ' + r.cost_changes_30d + '× in 30d' + (r.cost_changed_yesterday ? ' · yesterday too' : '') + '</span>' : '') +
       (PR_SRC[r.ali_source] ? '<span class="pr-tag mute" title="the Main Sheet has no cost for this item">' + esc(PR_SRC[r.ali_source]) + '</span>' : '') +
-      (dec ? '<span class="pr-tag ' + (dec.verdict === 'end' ? 'bad' : dec.verdict === 'revise' ? 'gold' : 'mute') + '">' + esc(prS(dec.verdict)) + ' · ' + esc(prS(dec.by).split('@')[0]) + ' · ' + esc(prS(dec.at).slice(0, 10)) + '</span>' : '') +
+      (dec ? '<span class="pr-tag ' + (dec.verdict === 'end' ? 'bad' : dec.verdict === 'revise' ? 'gold' : dec.verdict === 'done' ? 'blue' : 'mute') + '">' + esc(prS(dec.verdict)) + (dec.verdict === 'done' && dec.price_target ? ' at ' + prM(dec.price_target) : '') + ' · ' + esc(prS(dec.by).split('@')[0]) + ' · ' + esc(prS(dec.at).slice(0, 10)) + '</span>' : '') +
       '</div></div></div>';
   }
   function prNewListLine(r) {
@@ -257,7 +280,17 @@
     return '<div class="pr-acts">' +
       '<button class="minibtn" data-pr-act="revise" data-id="' + id + '" data-k="' + kind + '" style="border-color:var(--gold-a);color:var(--gold-a)">Revise price</button>' +
       '<button class="minibtn" data-pr-act="keep" data-id="' + id + '" data-k="' + kind + '">' + (kind === 'alert' ? 'Absorb it' : 'Keep') + '</button>' +
-      '<button class="minibtn" data-pr-act="end" data-id="' + id + '" data-k="' + kind + '" style="border-color:var(--bad);color:var(--bad)">End listing</button></div>';
+      '<button class="minibtn" data-pr-act="end" data-id="' + id + '" data-k="' + kind + '" style="border-color:var(--bad);color:var(--bad)">End listing</button>' +
+      /* 29 Nov (owner): Done — the revision was carried out; the row leaves the list until the rules fail it again */
+      '<button class="minibtn pr-done" data-pr-act="done" data-id="' + id + '" data-k="' + kind + '" title="the suggested change was made; the row leaves the Revise list until the rules fail this listing again">Done</button></div>';
+  }
+  /* a row marked Done stays off the Revise list while the same suggestion stands; a suggestion 5p or
+     more away from the one that was done means the rules have failed it again, and it comes back */
+  function prIsDone(r) {
+    var dec = r && r.decision; if (!dec || dec.verdict !== 'done') return false;
+    var nl = prN(F(r, 'new_list')), tgt = prN(dec.price_target);
+    if (tgt && nl && Math.abs(nl - tgt) >= 0.05) return false;
+    return true;
   }
 
   /* ---------- paint ---------- */
@@ -392,6 +425,9 @@
     box.querySelectorAll('[data-pr-dcol]').forEach(function (x) { x.onclick = function () { prSortClick(this.getAttribute('data-pr-dcol'), PR_DEC_COLS, 'decSort', 'decDir'); }; });
     var kept = $('prKept');
     if (kept) { kept.onclick = function () { PR.showKept = !PR.showKept; prPaint(); }; }
+    var dn = $('prDone');
+    if (dn) { dn.onclick = function () { PR.showDone = !PR.showDone; prPaint(); }; }
+    prTilesSync();
     var sold = $('prSold');
     if (sold) { sold.onclick = function () { PR.onlySold = !PR.onlySold; prPaint(); }; }
     prWire(box);
@@ -402,6 +438,8 @@
     var rows = (d.rows || []).filter(function (r) { var s = F(r, 'segment'); return s === 'raise' || s === 'ads_high' || s === 'spending_no_sales' || F(r, 'loss'); });
     var hidden = rows.filter(function (r) { return r.held; }).length;
     if (!PR.showKept) { rows = rows.filter(function (r) { return !r.held; }); }
+    var doneN = rows.filter(prIsDone).length;
+    if (!PR.showDone) { rows = rows.filter(function (r) { return !prIsDone(r); }); }
     var unsold = rows.filter(function (r) { return !r.units_30d && F(r, 'segment') !== 'spending_no_sales'; }).length;
     if (PR.onlySold) { rows = rows.filter(function (r) { return r.units_30d > 0 || F(r, 'segment') === 'spending_no_sales'; }); }
     rows = prSorted(prFiltered(rows));
@@ -409,6 +447,7 @@
     return '<div class="pr-tools"><span class="pr-sub">sort</span>' + (prSpendOnly() ? '' : chip('gap', 'Furthest from target') + chip('short', 'Most money short') + chip('actual', 'Lowest profit')) + chip('units', 'Most sold') + (PR.mode === 'ads' ? chip('cpc', 'Highest CPC') : '') +
       (unsold ? '<button class="pr-chip' + (PR.onlySold ? ' on' : '') + '" id="prSold">' + (PR.onlySold ? 'sold in 30 days only · ' + unsold + ' unsold hidden' : 'showing ' + unsold + ' unsold too') + '</button>' : '') +
       (hidden ? '<button class="pr-chip' + (PR.showKept ? ' on' : '') + '" id="prKept">' + (PR.showKept ? 'hide' : 'show') + ' ' + hidden + ' kept in the last 14 days</button>' : '') +
+      (doneN ? '<button class="pr-chip' + (PR.showDone ? ' on' : '') + '" id="prDone" title="marked Done; they come back on their own if the rules fail them again">' + (PR.showDone ? 'hide' : 'show') + ' ' + doneN + ' done</button>' : '') +
       '<span class="pr-sub" style="margin-left:auto">' + rows.length + ' listings</span></div>' +
       prTable(rows, true, 'row');
   }
@@ -501,6 +540,14 @@
         var id = this.getAttribute('data-id'), act = this.getAttribute('data-pr-act'), kind = this.getAttribute('data-k');
         var r = prRow(id) || (PR.detail && String(PR.detail.item.item_id) === String(id) ? prDetailRow() : null);
         if (!r) { toast('Refresh the desk — the listing is not loaded.'); return; }
+        if (act === 'done') {
+          var nl0 = F(r, 'new_list');
+          if (!confirm('Mark this listing as done?\n\nIt leaves the Revise list now and stays off it until the rules fail it again: a new price suggestion 5p or more away from ' + (nl0 ? prM(nl0) : 'today\u2019s') + ', or a fresh loss.')) return;
+          var btn = this; btn.disabled = true;
+          prDecide(r, 'done', { note: 'done on the portal', price: nl0 }).then(function () { toast('Done. It comes back only if the rules fail it again.'); PR.data = null; prLoad(); })
+            .catch(function (e) { btn.disabled = false; toast(e.message); });
+          return;
+        }
         prOpenBox(root, r, act, kind);
       };
     });
@@ -581,9 +628,9 @@
      task raises nothing and records nothing; a failed record after a sent task says so plainly. */
   function prDecide(r, act, o) {
     var rec = function (taskId) {
-      return api('priceDecide', { item_id: r.item_id, account: r.account, verdict: act, note: o.note, price_now: r.paid, price_target: act === 'revise' ? o.price : null, segment: F(r, 'segment'), task_id: taskId || '' });
+      return api('priceDecide', { item_id: r.item_id, account: r.account, verdict: act, note: o.note, price_now: r.paid, price_target: (act === 'revise' || act === 'done') ? o.price : null, segment: F(r, 'segment'), task_id: taskId || '' });
     };
-    if (act === 'keep' || act === 'flag') { return rec('').then(function () { return {}; }); }
+    if (act === 'keep' || act === 'flag' || act === 'done') { return rec('').then(function () { return {}; }); }
     var reason = act === 'revise' ? 'price revision' : 'price revision — not viable';
     return api('decisionAct', { item_id: r.item_id, kind: act === 'end' ? 'end' : 'revise', account: r.account, title: r.title, deadline_days: o.days, reason: reason, note: o.note })
       .then(function (t) {
