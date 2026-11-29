@@ -58,7 +58,7 @@
      this is; '' is Peak time listings as it was. Each page asks the Overview actions for its own
      cohort, so the tiles at the top count that page's listings and nothing else. */
   var PK_BANDS = {
-    morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning, and the new listings in no campaign picked to join them', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
+    morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning; every listing made live joins here at 09-13 the night after, by rule', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
     evening: { key: 'adtoolPeakEvening', label: 'Evening Peak time', sub: 'The listings whose peak hours are in the evening', order: 93.2, cohort: 'peak_evening', ranges: [{ from: 17, to: 22 }], hours: '17-22' },
     allday:  { key: 'adtoolPeakAllDay',  label: 'All day Peak Time',  sub: 'Every advertised listing that is not on the peak list, so its ad runs all day', order: 93.3, cohort: 'all_day', ranges: [{ from: 17, to: 22 }], hours: '' }
   };
@@ -1857,7 +1857,8 @@
         '. It is run again the second and third day the same way. On its ' + cnt(mx) + (mx === 3 ? 'rd' : 'th') + ' stop it goes into the <b>Rerun box</b> below, held off, where Management alone decides that it runs again on the next day.' +
         ' The pause and the rerun go to eBay only on an account whose live-apply switch is on; elsewhere they are written down.'
         : 'The spend rule is switched off in Management, so nothing here is paused for spending.') +
-      (PK.data && PK.data.band_limits_text ? ' <span class="pkt-sm">Limits in force: ' + esc(PK.data.band_limits_text) + '.</span>' : '') + '</div>';
+      (PK.data && PK.data.band_limits_text ? ' <span class="pkt-sm">Limits in force: ' + esc(PK.data.band_limits_text) + '.</span>' : '') +
+      (PK.band === 'morning' ? ' <b>New listings join by rule.</b> Every night at midnight UK the listings made live the day before are put on this list at 09-13, switching themselves; one already on the list, one a person took off, one CPC blacklisted, and the hand-worked accounts are left alone.' : '') + '</div>';
   }
   function rerunBoxPanel(B) {
     var all = ((PK.data && PK.data.rerun_box) || []).filter(function (r) { return r && String(r.band || '') === PK.band; });

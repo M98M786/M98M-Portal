@@ -353,7 +353,7 @@ function cronMap() {
        crons.json is untouched: both of the planner's slots were already registered. */
     '30 23 * * *': [adtoolDecisionsBoundary, adtoolPeakPlan],
     /* today-only pauses come back at 00:05 UK */
-    '5 0 * * *': [adtoolResume],
+    '5 0 * * *': [adtoolResume, adtoolPeakNewListings],
     /* 12 Sept (owner: "make detection also every 15 minutes"): signal detection gets its own
        quarter-hour trigger (:05/:20/:35/:50). The Apps Script side fingerprints its inputs and
        skips the heavy scan when no workbook changed, so this costs almost nothing on a quiet
@@ -12145,6 +12145,58 @@ async function adtoolApply(env) {
     await adtJobEnd(env, 'adtoolApply', t, rows, 'ok', (accountsOn.length ? 'live for ' + accountsOn.join(', ') + ': ' + live + ' sent, ' + capped + ' held by a cap' : 'no account is switched on — ' + shadow + ' actions written as would-send, nothing sent to eBay') + (blocked ? ' · ' + blocked + ' the tool cannot send (no bid percentage on a cost-per-click ad)' : ''));
   } catch (e) { await adtJobEnd(env, 'adtoolApply', t, rows, 'error', String(e && e.message || e)); throw e; }
 }
+/* ---- 29 Nov (owner): NEW LISTINGS JOIN THE MORNING PEAK ----------------------------------------
+   "Every night at midnight UK standard time pick all new listings made live on the previous day and
+   add them to Morning Peak time." A listing's go-live is eBay's start time, or the day the portal
+   first saw it where eBay gave none. Each one goes on the peak list at the morning hours, switching
+   itself, noted as the rule's own doing. Left alone: a listing already on the list, one a person took
+   off the list before (that was a decision), one on the CPC blacklist, and the two hand-worked
+   accounts. The one-off backfill is the same function over more days. */
+const ADTOOL_NEWLIST_HOURS = '09-13';
+async function adtPeakEnrolNewListings(env, opts) {
+  const O = opts || {}, today = ukDate('');
+  const days = Math.min(14, Math.max(1, Math.round(Number(O.days) || 1)));
+  const fromDay = adtAddDays(today, -days), lastDay = adtAddDays(today, -1);
+  const b1 = adtUkDayUtcBounds(fromDay), b2 = adtUkDayUtcBounds(lastDay);
+  if (!b1 || !b2) throw new Error('the day window could not be worked out');
+  await ensureAdtoolPhase16Schema(env);
+  await ensureAdtoolPeakBoxSchema(env);
+  const bornExpr = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
+  const rows = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + bornExpr + ' >= ?1 AND ' + bornExpr + ' < ?2 ORDER BY born').bind(b1[0], b2[1]).all()).results || [];
+  const bl = await adtCpcBlacklistSet(env);
+  const onList = {};
+  for (const r of ((await env.DB.prepare("SELECT item_id, COALESCE(removed_at, '') AS removed_at FROM adtool_peak_items").all()).results || [])) onList[String(r.item_id)] = String(r.removed_at || '') === '' ? 'open' : 'removed';
+  let added = 0, skippedOn = 0, skippedRemoved = 0, skippedBl = 0, skippedAcct = 0;
+  const addedIds = [], by = 'adtool (new-listing rule)';
+  for (const r of rows) {
+    const id = String(r.item_id), a = String(r.account || '');
+    if (REVISION_EXCLUDE_ACCOUNTS.indexOf(a) >= 0) { skippedAcct++; continue; }
+    if (bl[id]) { skippedBl++; continue; }
+    if (onList[id] === 'open') { skippedOn++; continue; }
+    if (onList[id] === 'removed') { skippedRemoved++; continue; }
+    const note = 'new listing, live ' + String(r.born || '').slice(0, 10) + ' \u00b7 added to the Morning peak by the nightly rule';
+    let ok = false;
+    try { await env.DB.prepare("INSERT INTO adtool_peak_items (account, item_id, hours, note, added_by, added_at, removed_by, removed_at, auto, campaign_id) VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'), '', '', 1, '') ON CONFLICT(item_id) DO NOTHING").bind(a, id, ADTOOL_NEWLIST_HOURS, note, by).run(); ok = true; }
+    catch (e) { try { await env.DB.prepare("INSERT INTO adtool_peak_items (account, item_id, hours, note, added_by, added_at, removed_by, removed_at) VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'), '', '') ON CONFLICT(item_id) DO NOTHING").bind(a, id, ADTOOL_NEWLIST_HOURS, note, by).run(); ok = true; } catch (e2) { ok = false; } }
+    if (ok) { added++; addedIds.push(id); onList[id] = 'open'; }
+  }
+  if (added) {
+    try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PEAK_NEWLIST', ?2, '', ?3, datetime('now'))").bind(by, fromDay + '..' + lastDay, added + ' added at ' + ADTOOL_NEWLIST_HOURS + ': ' + addedIds.slice(0, 60).join(',')).run(); } catch (e) { /* the trail must never block the rule */ }
+    try { await adtPeakCacheClear(env, ''); } catch (e) {}
+    for (const a2 of Array.from(new Set(rows.map(r => String(r.account || ''))))) { try { await adtPeakCacheClear(env, a2); } catch (e) {} }
+  }
+  const note = rows.length + ' new listing' + (rows.length === 1 ? '' : 's') + ' live ' + fromDay + (lastDay !== fromDay ? ' to ' + lastDay : '') + ': ' + added + ' added to the Morning peak at ' + ADTOOL_NEWLIST_HOURS +
+    (skippedOn ? ', ' + skippedOn + ' already on the list' : '') + (skippedRemoved ? ', ' + skippedRemoved + ' taken off the list by a person before and left alone' : '') +
+    (skippedBl ? ', ' + skippedBl + ' CPC blacklisted' : '') + (skippedAcct ? ', ' + skippedAcct + ' on a hand-worked account' : '');
+  return { ok: true, from: fromDay, to: lastDay, found: rows.length, added: added, added_ids: addedIds, skipped_on_list: skippedOn, skipped_removed: skippedRemoved, skipped_blacklisted: skippedBl, skipped_account: skippedAcct, hours: ADTOOL_NEWLIST_HOURS, note: note,
+    listings: rows.map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), live: String(r.born || '').slice(0, 10), added: addedIds.indexOf(String(r.item_id)) >= 0 })) };
+}
+async function adtoolPeakNewListings(env) {
+  if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
+  const t = await adtJobStart(env, 'adtoolPeakNewListings');
+  try { const r = await adtPeakEnrolNewListings(env, { days: 1 }); await adtJobEnd(env, 'adtoolPeakNewListings', t, r.added, 'ok', r.note); }
+  catch (e) { await adtJobEnd(env, 'adtoolPeakNewListings', t, 0, 'error', String(e && e.message || e)); throw e; }
+}
 async function adtoolResume(env) {
   /* R1 pauses are for one day: resume anything paused yesterday by an R1 decision, at 00:05 UK */
   await ensureAdtoolPhase8Schema(env);
@@ -17454,6 +17506,17 @@ const ADTOOL_ACTIONS_P15 = {
       await adtListingCacheClear(env, iid).catch(() => {});
       return { ok: true, item_id: iid, account: a, on: on, paused_now: paused, mode: modeOut,
         note_to_reader: on ? ('CPC blacklisted. ' + (paused ? paused + ' live cost-per-click ad' + (paused === 1 ? '' : 's') + (modeOut === 'live' ? ' paused on eBay' : ' written down to pause (' + modeOut + ')') + '. ' : '') + 'Nothing will turn it on in any CPC campaign, and no automation will pick it, until a person takes it off the list.') : 'Taken off the CPC blacklist. Its hours, schedule and the rules apply to it again from the next tick.' };
+    },
+  },
+  adtoolPeakNewListingsRun: {
+    auth: 'any', fn: async (p, ctx) => {
+      /* the same rule over the last N days, run by hand: the one-off backfill of 29 Nov, and a check */
+      await adtGate(ctx, null);
+      await ensureAdtoolPhase15Register(ctx.env);
+      await adtGate(ctx, 'adtool_page_peak');
+      const u = ctx.user || {};
+      if (MGMT_ROLES.indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management can run the new-listing rule by hand');
+      return adtPeakEnrolNewListings(ctx.env, { days: Number((p && p.days) || 1) });
     },
   },
   adtoolPeakRerun: {

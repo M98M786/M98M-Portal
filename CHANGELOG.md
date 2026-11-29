@@ -2,6 +2,7 @@
 
 ## 29 Nov 2026 — Price desk: the new list price on every row
 
+- **New listings join the Morning peak by rule** (owner): every night at 00:05 UTC (UK midnight, standard time) the listings made live the previous UK day go on the peak list at 09-13, switching themselves (`adtoolPeakNewListings` on the 00:05 slot, `adtPeakEnrolNewListings`); a listing already on the list, one a person removed before, a CPC-blacklisted one and the hand-worked accounts are left alone. `adtoolPeakNewListingsRun {days}` runs it by hand (Management); the 29 Nov backfill covered the last three days.
 - **Price desk**: under every listing's title, the card's *New list price* figure (the list price scaled by the ratio that clears both targets, with what buyers must pay where the two differ); a row already on target shows its present price with “no change needed”.
 
 ## 29 Nov 2026 — order books hand their pasted tracking numbers to eBay themselves
