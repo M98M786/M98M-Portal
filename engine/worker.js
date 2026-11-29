@@ -12156,9 +12156,12 @@ const ADTOOL_NEWLIST_HOURS = '09-13';
 async function adtPeakEnrolNewListings(env, opts) {
   const O = opts || {}, today = ukDate('');
   const days = Math.min(14, Math.max(1, Math.round(Number(O.days) || 1)));
-  const fromDay = adtAddDays(today, -days), lastDay = adtAddDays(today, -1);
+  /* by hand the window may run to this minute ("27/11 to present"); the nightly run ends yesterday */
+  const lastDay = O.include_today ? today : adtAddDays(today, -1);
+  const fromDay = O.from_day && /^\d{4}-\d{2}-\d{2}$/.test(String(O.from_day)) ? String(O.from_day) : adtAddDays(today, -days);
   const b1 = adtUkDayUtcBounds(fromDay), b2 = adtUkDayUtcBounds(lastDay);
   if (!b1 || !b2) throw new Error('the day window could not be worked out');
+  if (O.include_today) b2[1] = new Date().toISOString().slice(0, 19).replace('T', ' ');
   await ensureAdtoolPhase16Schema(env);
   await ensureAdtoolPeakBoxSchema(env);
   const bornExpr = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
@@ -17516,7 +17519,29 @@ const ADTOOL_ACTIONS_P15 = {
       await adtGate(ctx, 'adtool_page_peak');
       const u = ctx.user || {};
       if (MGMT_ROLES.indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management can run the new-listing rule by hand');
-      return adtPeakEnrolNewListings(ctx.env, { days: Number((p && p.days) || 1) });
+      return adtPeakEnrolNewListings(ctx.env, { days: Number((p && p.days) || 1), from_day: String((p && p.from_day) || ''), include_today: !!(p && p.include_today) });
+    },
+  },
+  adtoolPeakNewListingsUndo: {
+    auth: 'any', fn: async (p, ctx) => {
+      /* 29 Nov (owner): "undo the previous command" — the rows the rule itself added for listings made
+         live on the days named come off the list, stamped as removed by the person asking, so the rule
+         never puts them back. Nothing a person added is touched. */
+      await adtGate(ctx, null);
+      await ensureAdtoolPhase15Register(ctx.env);
+      await adtGate(ctx, 'adtool_page_peak');
+      const u = ctx.user || {};
+      if (MGMT_ROLES.indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management can undo the new-listing rule');
+      const env = ctx.env, by = String(u.email || '');
+      const from = String((p && p.live_from) || ''), to = String((p && p.live_to) || from);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('SAY: give the live days as YYYY-MM-DD');
+      const rows = (await env.DB.prepare("SELECT item_id, account, note FROM adtool_peak_items WHERE added_by = 'adtool (new-listing rule)' AND COALESCE(removed_at, '') = ''").all()).results || [];
+      const hit = rows.filter(r => { const m = /live (\d{4}-\d{2}-\d{2})/.exec(String(r.note || '')); return m && m[1] >= from && m[1] <= to; });
+      for (const r of hit) await env.DB.prepare("UPDATE adtool_peak_items SET removed_by = ?2, removed_at = datetime('now') WHERE item_id = ?1 AND COALESCE(removed_at, '') = ''").bind(String(r.item_id), by + ' (undo of the new-listing rule)').run();
+      try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PEAK_NEWLIST_UNDO', ?2, ?3, '', datetime('now'))").bind(by, from + '..' + to, hit.length + ' taken off: ' + hit.slice(0, 60).map(r => r.item_id).join(',')).run(); } catch (e) {}
+      try { await adtPeakCacheClear(env, ''); } catch (e) {}
+      for (const a of Array.from(new Set(hit.map(r => String(r.account || ''))))) { try { await adtPeakCacheClear(env, a); } catch (e) {} }
+      return { ok: true, live_from: from, live_to: to, removed: hit.length, item_ids: hit.map(r => String(r.item_id)), note: hit.length + ' listing' + (hit.length === 1 ? '' : 's') + ' the rule added for ' + from + (to !== from ? ' to ' + to : '') + ' taken off the list; the rule will not put them back' };
     },
   },
   adtoolPeakRerun: {
