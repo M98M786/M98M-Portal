@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261129-0159';
+var BUILD = '20261129-0206';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -43753,6 +43753,9 @@ function saveSchedule() {
     '.sd-tbl{width:100%;border-collapse:collapse;font-size:12.5px}.sd-tbl th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800;padding:6px 8px;border-bottom:1px solid var(--gold-line);white-space:nowrap}' +
     '.sd-tbl td{padding:6px 8px;border-bottom:1px solid var(--gold-line);vertical-align:top}.sd-tbl td.r,.sd-tbl th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}' +
     '.sd-tbl tr.sel td{background:rgba(233,169,60,.10)}.sd-tbl tr.v td{cursor:pointer}.sd-tbl tr.v:hover td{background:rgba(61,155,240,.06)}' +
+    /* 29 Nov (owner): the three supplier links typed straight on the board's row */
+    '.sd-add{display:flex;gap:4px;align-items:center;flex-wrap:nowrap}.sd-add input{width:132px;background:var(--panel);border:1px solid var(--gold-line);color:var(--text);border-radius:7px;padding:4px 7px;font:inherit;font-size:11px}' +
+    '.sd-add input:focus{outline:2px solid var(--gold-b);outline-offset:1px}.sd-add input.bad{border-color:var(--bad)}.sd-add .ok{color:var(--ok);font-size:11px;font-weight:800}' +
     '.sd-wrap{overflow-x:auto}.sd-blk{margin-bottom:14px}.sd-blk h3{font-size:13px;margin:0 0 6px;display:flex;align-items:center;gap:8px}.sd-blk h3 .n{font-size:11px;color:var(--text-3);font-weight:600}' +
     '.sd-chain{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:8px 8px 10px}' +
     '.sd-ch{background:var(--panel);border:1px solid var(--gold-line);border-radius:10px;padding:8px 10px;font-size:12px}.sd-ch .h{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800;margin-bottom:4px}' +
@@ -43945,6 +43948,39 @@ function saveSchedule() {
     }
     var sa = $('sdAcct');
     if (sa) { sa.onchange = function () { SD.acct = sa.value; sdPaintBoard(); }; }
+    /* 29 Nov (owner): "along each item, the option to add the supplier 1, 2, 3 links, copied everywhere
+       in the system and saved in the back end" — each filled field goes through sourcingSave, the same
+       save the item card uses, and the portal's saved link is the first the chain reads everywhere */
+    var sv = box.querySelectorAll('[data-sd-savelinks]');
+    for (var s = 0; s < sv.length; s++) {
+      sv[s].onclick = function () {
+        var id = this.getAttribute('data-sd-savelinks'), wrap = this.closest('.sd-add'), btn = this;
+        var ins = wrap ? Array.prototype.slice.call(wrap.querySelectorAll('input[data-slot]')) : [];
+        var jobs = [], bad = false;
+        ins.forEach(function (inp) {
+          var v = String(inp.value || '').trim(); inp.classList.remove('bad');
+          if (!v) { return; }
+          if (!/^https:\/\/\S+$/i.test(v)) { inp.classList.add('bad'); bad = true; return; }
+          jobs.push({ slot: Number(inp.getAttribute('data-slot')), url: v });
+        });
+        if (bad) { toast('A supplier link must be a full https:// address.'); return; }
+        if (!jobs.length) { toast('Paste at least one supplier link first.'); return; }
+        btn.disabled = true; btn.textContent = 'Saving\u2026';
+        var next = function (i) {
+          if (i >= jobs.length) {
+            toast('Saved ' + jobs.length + ' supplier link' + (jobs.length === 1 ? '' : 's') + ' \u2014 the portal\u2019s link now leads everywhere for this item.');
+            if (wrap) { wrap.innerHTML = '<span class="ok">saved \u2713 \u00b7 ' + jobs.map(function (j) { return 'supplier ' + j.slot; }).join(', ') + '</span>'; }
+            SD.board = null; setTimeout(function () { if (!SD.id) sdLoadBoard(); }, 900);
+            return;
+          }
+          api('sourcingSave', { item_id: id, slot: jobs[i].slot, url: jobs[i].url }).then(function () { next(i + 1); })
+            .catch(function (e) { btn.disabled = false; btn.textContent = 'Save'; toast('Supplier ' + jobs[i].slot + ' did not save: ' + sdS(e && e.message).replace(/^SAY:\s*/, '')); });
+        };
+        next(0);
+      };
+    }
+    var ins2 = box.querySelectorAll('.sd-add input');
+    for (var q = 0; q < ins2.length; q++) { ins2[q].onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); var b = this.closest('.sd-add').querySelector('[data-sd-savelinks]'); if (b) b.click(); } }; }
     var ad = $('sdAdopt');
     if (ad) {
       ad.onclick = function () {
@@ -43984,11 +44020,12 @@ function saveSchedule() {
       h += '<div class="sd-blk"><h3>' + (SD.tab === 'selling' ? 'Selling with no supplier on file' : 'No supplier on file') + ' <span class="n">no link in the Main Sheet, the portal, the go-live record, past orders or the hunt</span>' +
         '<select id="sdAcct" class="minibtn" style="margin-left:auto;padding:4px 8px"><option value="">All accounts</option>' + accts.map(function (a) { return '<option value="' + esc(a) + '"' + (SD.acct === a ? ' selected' : '') + '>' + esc(a) + ' · ' + d.no_supplier_by_account[a] + '</option>'; }).join('') + '</select></h3>';
       if (SD.acct) { rows = rows.filter(function (r) { return r.account === SD.acct; }); }
-      h += rows.length ? '<div class="sd-wrap"><table class="sd-tbl"><thead><tr><th>Item</th><th>Account</th><th class="r">Price</th><th class="r">Sold 30d</th><th class="r">Orders 14d</th><th>Hunt record</th><th>Past orders with a link</th></tr></thead><tbody>' +
+      h += rows.length ? '<div class="sd-wrap"><table class="sd-tbl"><thead><tr><th>Item</th><th>Account</th><th class="r">Price</th><th class="r">Sold 30d</th><th class="r">Orders 14d</th><th>Hunt record</th><th>Past orders with a link</th><th title="paste the AliExpress links; the portal\u2019s saved link wins over the sheet everywhere: All Account Listings, Product sourcing, this card and the price desk">Add supplier links 1 \u00b7 2 \u00b7 3</th></tr></thead><tbody>' +
         rows.slice(0, 300).map(function (r) {
           return '<tr><td>' + sdItemLink(r.item_id, r.item_id) + ' · ' + esc(sdS(r.title).slice(0, 60)) + '</td><td>' + esc(r.account) + '</td><td class="r">' + sdM(r.price) + '</td><td class="r">' + r.sold_30d + '</td><td class="r">' + r.orders_14d + '</td>' +
             '<td>' + (r.hunt_id ? '<span class="sd-pill ok">' + esc(r.hunt_id) + (r.hunter ? ' · ' + esc(sdS(r.hunter).split('@')[0]) : '') + '</span>' : '<span class="sd-pill">none</span>') + '</td>' +
-            '<td>' + (r.orders_with_link ? '<span class="sd-pill gold">' + r.orders_with_link + ' order' + (r.orders_with_link === 1 ? '' : 's') + ' · open card to adopt</span>' : '<span class="sd-pill">0</span>') + '</td></tr>';
+            '<td>' + (r.orders_with_link ? '<span class="sd-pill gold">' + r.orders_with_link + ' order' + (r.orders_with_link === 1 ? '' : 's') + ' · open card to adopt</span>' : '<span class="sd-pill">0</span>') + '</td>' +
+            '<td><div class="sd-add" data-sd-add="' + esc(sdS(r.item_id)) + '"><input type="url" data-slot="1" placeholder="Supplier 1 link" autocomplete="off"><input type="url" data-slot="2" placeholder="Supplier 2 link" autocomplete="off"><input type="url" data-slot="3" placeholder="Supplier 3 link" autocomplete="off"><button class="minibtn" data-sd-savelinks="' + esc(sdS(r.item_id)) + '">Save</button></div></td></tr>';
         }).join('') + '</tbody></table></div>' + (rows.length > 300 ? '<div class="sd-sub">first 300 shown</div>' : '') : '<div class="sd-empty">nothing missing' + (SD.acct ? ' on ' + esc(SD.acct) : '') + '</div>';
       h += '</div>';
     }
