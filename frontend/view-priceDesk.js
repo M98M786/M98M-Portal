@@ -212,12 +212,27 @@
       (r.supplier ? ' · ' + prSupHtml(r.supplier) : '') +
       (r.band ? ' · ' + esc(prS(r.band).replace(/\s*\(.*\)$/, '').slice(0, 30)) + ' ' + prN(r.band_rate) + '%' + (r.band_source === 'unmatched' || r.band_source === 'none' ? ' (assumed)' : '') : '') +
       (cmp ? ' · ' + esc(prS(cmp.name).slice(0, 26)) + (cmp.is_cpc ? ' · CPC' : ' · general') : ' · no campaign') + '</div>' +
+      /* 29 Nov (owner): "along with the title, for all listings, their new estimated price" — the card's
+         own New list price figure (the list price scaled by the ratio that clears both targets), on
+         every row; a row already on target says its present price needs no change */
+      prNewListLine(r) +
       '<div>' + (F(r, 'loss') ? '<span class="pr-tag bad">LOSING MONEY</span>' : '') +
       (r.sale ? '<span class="pr-tag sale" title="' + esc(prS(r.sale.name)) + '">sale ' + esc(prS(r.sale.discount) || prS(r.sale.type)) + '</span>' : '') +
       (r.cost_changes_30d ? '<span class="pr-tag ' + (r.cost_drift_30d > 0 ? 'warn' : 'mute') + '">cost moved ' + r.cost_changes_30d + '× in 30d' + (r.cost_changed_yesterday ? ' · yesterday too' : '') + '</span>' : '') +
       (PR_SRC[r.ali_source] ? '<span class="pr-tag mute" title="the Main Sheet has no cost for this item">' + esc(PR_SRC[r.ali_source]) + '</span>' : '') +
       (dec ? '<span class="pr-tag ' + (dec.verdict === 'end' ? 'bad' : dec.verdict === 'revise' ? 'gold' : 'mute') + '">' + esc(prS(dec.verdict)) + ' · ' + esc(prS(dec.by).split('@')[0]) + ' · ' + esc(prS(dec.at).slice(0, 10)) + '</span>' : '') +
       '</div></div></div>';
+  }
+  function prNewListLine(r) {
+    if (prSpendOnly()) return '';
+    var nl = F(r, 'new_list'), req = F(r, 'required'), seg = F(r, 'segment');
+    if (nl) {
+      return '<div class="m" style="margin-top:2px"><b style="color:var(--gold-a)">New list price ' + prM(nl) + '</b>' +
+        (req && Math.abs(prN(nl) - prN(req)) > 0.01 ? ' <span style="color:var(--text-3)">\u00b7 buyers must pay ' + prM(req) + '</span>' : '') +
+        ' <span style="color:var(--text-3)">\u00b7 list price scaled by the same ratio</span></div>';
+    }
+    if (seg === 'cost_missing' || !r.price) return '';
+    return '<div class="m" style="margin-top:2px"><b style="color:var(--text-2)">New list price ' + prM(r.price) + '</b> <span style="color:var(--text-3)">\u00b7 no change needed at today\u2019s cost</span></div>';
   }
   function prVerdictCell(r) {
     var seg = F(r, 'segment'), h = prTag(PR_SEG, seg);

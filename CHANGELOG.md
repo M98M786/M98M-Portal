@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 29 Nov 2026 — Price desk: the new list price on every row
+
+- **Price desk**: under every listing's title, the card's *New list price* figure (the list price scaled by the ratio that clears both targets, with what buyers must pay where the two differ); a row already on target shows its present price with “no change needed”.
+
 ## 29 Nov 2026 — order books hand their pasted tracking numbers to eBay themselves
 
 - **Tracking from the sheet (owner, 29 Nov)**: the Order Processor only pastes the tracking number into the order book; every 15 minutes the book's own script (v3.6) reads the 'Tracking number' column of its last 14 day tabs and hands anything new to the engine (`sheetTrackingIntake`, its own key `sheet_tracking_key`), which sends it through `pushTracking` exactly as the Orders screen's *Upload to eBay* button does — no courier guessed, eBay's own recognition names it, the ledger keeps eBay's answer, Delivery Status flips to 'Tracking'. In auto mode the path never corrects eBay: the same number already on the order is *already*, a different one is *held* for a person, a cancelled order is never sent, an order not yet imported is *waiting*. Verdicts go back to the book (`_TrackingUpload`, a note on the cell for held/refused/invalid rows) and into `sheet_trackings` (`sheetTrackingRead` for the order chain, `sheetTrackingAdmin` by sync key). The button on the Orders screen stays as the fallback.
