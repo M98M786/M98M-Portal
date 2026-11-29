@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261129-0133';
+var BUILD = '20261129-0135';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36755,13 +36755,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<input class="src-input" id="pfQ" placeholder="Search title or item id…" value="' + esc(PF.q) + '" style="margin-left:auto">' +
       '<span class="pf-sub">' + rows.length + ' of ' + (d.rows || []).length + '</span></div>';
 
-    var withActs = typeof O.actions === 'function', nCols = 15 + (withActs ? 1 : 0);
+    var withActs = typeof O.actions === 'function', withCamp = typeof O.itemCell !== 'function', nCols = 14 + (withCamp ? 1 : 0) + (withActs ? 1 : 0);
     /* inside the desk the table flows with the page, like the desk's own; the campaign column is the
        desk's listing cell's business there, so it stays only on the standalone page */
-    h += '<div class="scroll" style="' + (O.flat ? 'overflow:visible' : 'max-height:640px') + '"><table class="ir-tbl" style="min-width:1240px"><thead><tr>' +
+    h += '<div class="scroll" style="' + (O.flat ? 'overflow:visible' : 'max-height:640px') + '"><table class="ir-tbl" style="min-width:' + (O.flat ? '1040' : '1240') + 'px"><thead><tr>' +
       '<th style="text-align:left">Item</th><th>Price</th><th>Ali cost</th><th>Margin now</th><th style="text-align:left">Sale event</th><th>After sale</th>' +
       '<th>Units 7d</th><th>Profit 7d</th><th>Per unit 7d</th><th>Units 30d</th><th>Per unit 30d</th>' +
-      '<th>Ads 7d</th><th>CPC / unit 7d</th><th style="text-align:left">Campaign</th><th style="text-align:left">Verdict</th>' + (withActs ? '<th></th>' : '') + '</tr></thead><tbody>';
+      '<th>Ads 7d</th><th>CPC / unit 7d</th>' + (withCamp ? '<th style="text-align:left">Campaign</th>' : '') + '<th style="text-align:left">Verdict</th>' + (withActs ? '<th></th>' : '') + '</tr></thead><tbody>';
     if (!rows.length) { h += '<tr><td colspan="' + nCols + '" style="text-align:left"><div class="empty">Nothing matches.</div></td></tr>'; }
     rows.slice(0, 600).forEach(function (r) {
       var cmp = r.campaign, sale = r.sale;
@@ -36780,8 +36780,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<td>' + (r.units_30d || '—') + '</td><td class="' + pfTone(r.profit_per_unit_30d) + '">' + pfM(r.profit_per_unit_30d) + '</td>' +
         '<td>' + (r.ads_7d ? pfM(r.ads_7d) : '—') + '</td>' +
         '<td' + (r.cpc_per_unit_7d !== null && r.cpc_per_unit_7d !== undefined && r.cpc_per_unit_7d > (b.max_cpc_per_unit || 2.1) ? ' class="pf-neg"' : '') + '>' + pfM(r.cpc_per_unit_7d) + '</td>' +
-        '<td style="text-align:left">' + (cmp ? '<div class="pf-camp">' + esc(pfS(cmp.name).slice(0, 36)) + '<div class="s">' + esc(pfS(cmp.status)) + (cmp.is_cpc ? ' · CPC' : ' · general') +
-          (cmp.bid_pct ? ' · ' + esc(pfS(cmp.bid_pct)) + '%' : '') + (pfS(cmp.ad_status) ? ' · ad ' + esc(pfS(cmp.ad_status)) : '') + '</div></div>' : '<span class="pf-sub">no campaign</span>') + '</td>' +
+        (withCamp ? '<td style="text-align:left">' + (cmp ? '<div class="pf-camp">' + esc(pfS(cmp.name).slice(0, 36)) + '<div class="s">' + esc(pfS(cmp.status)) + (cmp.is_cpc ? ' · CPC' : ' · general') +
+          (cmp.bid_pct ? ' · ' + esc(pfS(cmp.bid_pct)) + '%' : '') + (pfS(cmp.ad_status) ? ' · ad ' + esc(pfS(cmp.ad_status)) : '') + '</div></div>' : '<span class="pf-sub">no campaign</span>') + '</td>' : '') +
         '<td style="text-align:left;max-width:260px;white-space:normal">' + ((r.flags || []).length
           ? r.flags.map(function (f) { return '<span class="pf-flag' + (/cost rose|ads take/.test(f) ? ' warn' : '') + '">' + esc(f) + '</span>'; }).join('')
           : '<span class="pf-sub">fine</span>') + '</td>' + (withActs ? '<td>' + (O.actions(r) || '') + '</td>' : '') + '</tr>';
