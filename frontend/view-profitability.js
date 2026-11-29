@@ -9,7 +9,29 @@
   'use strict';
 
   var PF_ROLES = ['Management', 'Ops Head', 'Pricing', 'Advertising Manager'];
-  var PF = { data: null, acct: '', q: '', only: 'all', sort: 'flags' };
+  var PF = { data: null, acct: '', q: '', only: 'all', sort: 'flags', host: null, opts: null, cache: {} };
+  /* 29 Nov (owner): "merge all the data of this page with Price revision" — the board is a block the
+     Price desk mounts as its Profit & ads tab, with the desk's own listing cell and action buttons on
+     every row; the counts feed the desk's second row of boxes. This page itself leaves the sidebar. */
+  window.PROFIT_BOARD = {
+    load: function (acct) {
+      var k = String(acct || ''), c = PF.cache[k];
+      if (c && c.data && Date.now() - c.at < 120000) return Promise.resolve(c.data);
+      if (c && c.p) return c.p;
+      var p = api('profitBoard', k ? { account: k } : {}).then(function (d) { PF.cache[k] = { data: d || {}, at: Date.now() }; return d || {}; })['catch'](function (e) { delete PF.cache[k]; throw e; });
+      PF.cache[k] = { p: p };
+      return p;
+    },
+    mount: function (host, opts) {
+      if (!host) return;
+      opts = opts || {};
+      PF.host = host; PF.opts = opts; PF.acct = String(opts.account || '');
+      if (opts.only) PF.only = opts.only;
+      host.innerHTML = '<div class="spinner"></div>';
+      window.PROFIT_BOARD.load(PF.acct).then(function (d) { if (PF.host !== host || !document.body.contains(host)) return; PF.data = d; pfPaint(); })
+        ['catch'](function (e) { host.innerHTML = '<div class="empty">The board did not answer \u2014 ' + esc(e.message) + '</div>'; });
+    }
+  };
 
   VIEW_CSS.push(
     '.pf-tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}' +
@@ -44,6 +66,7 @@
     label: 'Product profitability',
     icon: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
     roles: PF_ROLES,
+    hidden: true,   /* 29 Nov (owner): merged into the Price desk's Profit & ads tab; the route still answers */
     order: 12.4,
     prefetch: function () { return api('profitBoard', {}); },
     render: function () {
@@ -56,6 +79,7 @@
         '<div class="card enter d2"><div class="bd" id="pfBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
+      PF.host = null; PF.opts = null;
       var sa = $('pfAcct');
       if (sa) { fillAccountSelect(sa, PF.acct, function () { PF.acct = sa.value; PF.data = null; pfLoad(); }); }
       $('pfRefresh').onclick = function () { PF.data = null; pfLoad(); };
@@ -72,10 +96,10 @@
   }
 
   function pfPaint() {
-    var d = PF.data, box = $('pfBody');
+    var d = PF.data, box = PF.host || $('pfBody'), O = PF.opts || {};
     if (!d || !box) { return; }
     var c = d.counts || {}, b = d.benchmarks || {};
-    setHTML('pfTiles', '<div class="pf-tiles">' +
+    if (!PF.host) setHTML('pfTiles', '<div class="pf-tiles">' +
       '<div class="pf-t"><span class="k">Active items</span><b>' + (c.items || 0) + '</b></div>' +
       '<div class="pf-t bad"><span class="k">Need a price revision</span><b>' + (c.revise || 0) + '</b></div>' +
       '<div class="pf-t bad"><span class="k">Loss after ads · 7 days</span><b>' + (c.loss_7d || 0) + '</b></div>' +
@@ -89,6 +113,8 @@
     else if (PF.only === 'sale') { rows = rows.filter(function (r) { return r.sale; }); }
     else if (PF.only === 'cpc') { rows = rows.filter(function (r) { return r.campaign && r.campaign.is_cpc; }); }
     else if (PF.only === 'selling') { rows = rows.filter(function (r) { return r.units_7d > 0; }); }
+    else if (PF.only === 'loss') { rows = rows.filter(function (r) { return r.units_7d > 0 && pfN(r.profit_7d) < 0; }); }
+    else if (PF.only === 'rises') { rows = rows.filter(function (r) { return (r.flags || []).some(function (f) { return /cost rose/.test(String(f)); }); }); }
     if (PF.q) {
       var q = PF.q.toLowerCase();
       rows = rows.filter(function (r) { return pfS(r.title).toLowerCase().indexOf(q) >= 0 || pfS(r.item_id).indexOf(q) >= 0; });
@@ -102,23 +128,28 @@
     var h = '<div class="pf-tools">' +
       chip('all', 'All', PF.only, 'pf-only') + chip('revise', 'Needs revision', PF.only, 'pf-only') + chip('selling', 'Selling · 7d', PF.only, 'pf-only') +
       chip('sale', 'In a sale event', PF.only, 'pf-only') + chip('cpc', 'On CPC', PF.only, 'pf-only') +
+      chip('loss', 'Loss after ads \u00b7 7d', PF.only, 'pf-only') + chip('rises', 'Cost rose', PF.only, 'pf-only') +
       '<span class="pf-sub" style="margin-left:8px">sort</span>' +
       chip('flags', 'Worst first', PF.sort, 'pf-sort') + chip('profit7', 'Profit 7d', PF.sort, 'pf-sort') + chip('margin', 'Margin', PF.sort, 'pf-sort') +
       chip('cpc', 'CPC/unit', PF.sort, 'pf-sort') + chip('units', 'Units 7d', PF.sort, 'pf-sort') +
       '<input class="src-input" id="pfQ" placeholder="Search title or item id…" value="' + esc(PF.q) + '" style="margin-left:auto">' +
       '<span class="pf-sub">' + rows.length + ' of ' + (d.rows || []).length + '</span></div>';
 
-    h += '<div class="scroll" style="max-height:640px"><table class="ir-tbl" style="min-width:1240px"><thead><tr>' +
+    var withActs = typeof O.actions === 'function', nCols = 15 + (withActs ? 1 : 0);
+    /* inside the desk the table flows with the page, like the desk's own; the campaign column is the
+       desk's listing cell's business there, so it stays only on the standalone page */
+    h += '<div class="scroll" style="' + (O.flat ? 'overflow:visible' : 'max-height:640px') + '"><table class="ir-tbl" style="min-width:1240px"><thead><tr>' +
       '<th style="text-align:left">Item</th><th>Price</th><th>Ali cost</th><th>Margin now</th><th style="text-align:left">Sale event</th><th>After sale</th>' +
       '<th>Units 7d</th><th>Profit 7d</th><th>Per unit 7d</th><th>Units 30d</th><th>Per unit 30d</th>' +
-      '<th>Ads 7d</th><th>CPC / unit 7d</th><th style="text-align:left">Campaign</th><th style="text-align:left">Verdict</th></tr></thead><tbody>';
-    if (!rows.length) { h += '<tr><td colspan="15" style="text-align:left"><div class="empty">Nothing matches.</div></td></tr>'; }
+      '<th>Ads 7d</th><th>CPC / unit 7d</th><th style="text-align:left">Campaign</th><th style="text-align:left">Verdict</th>' + (withActs ? '<th></th>' : '') + '</tr></thead><tbody>';
+    if (!rows.length) { h += '<tr><td colspan="' + nCols + '" style="text-align:left"><div class="empty">Nothing matches.</div></td></tr>'; }
     rows.slice(0, 600).forEach(function (r) {
       var cmp = r.campaign, sale = r.sale;
-      h += '<tr' + (r.revise ? ' class="ir-hot"' : '') + '>' +
-        '<td style="text-align:left;max-width:300px"><a href="https://www.ebay.co.uk/itm/' + esc(pfS(r.item_id)) + '" target="_blank" rel="noopener noreferrer" style="color:inherit;font-weight:700">' + esc(pfS(r.title).slice(0, 70) || pfS(r.item_id)) + '</a>' +
-          '<div class="pf-sub"><span class="mono">' + esc(pfS(r.item_id)) + '</span> · ' + esc(pfS(r.account)) +
-          (r.cost_pending_7d ? ' · ' + r.cost_pending_7d + ' order' + (r.cost_pending_7d === 1 ? '' : 's') + ' awaiting cost' : '') + '</div></td>' +
+      var cell = typeof O.itemCell === 'function' ? O.itemCell(r) : '';
+      h += '<tr' + (r.revise ? ' class="ir-hot"' : '') + ' data-pr-row="' + esc(pfS(r.item_id)) + '">' +
+        '<td style="text-align:left;max-width:320px">' + (cell || ('<a href="https://www.ebay.co.uk/itm/' + esc(pfS(r.item_id)) + '" target="_blank" rel="noopener noreferrer" style="color:inherit;font-weight:700">' + esc(pfS(r.title).slice(0, 70) || pfS(r.item_id)) + '</a>' +
+          '<div class="pf-sub"><span class="mono">' + esc(pfS(r.item_id)) + '</span> · ' + esc(pfS(r.account)) + '</div>')) +
+          (r.cost_pending_7d ? '<div class="pf-sub">' + r.cost_pending_7d + ' order' + (r.cost_pending_7d === 1 ? '' : 's') + ' awaiting cost</div>' : '') + '</td>' +
         '<td>' + pfM(r.price) + '</td><td>' + (r.ali_cost ? pfM(r.ali_cost) : '—') + '</td>' +
         '<td class="' + pfTone(r.margin_now) + '">' + pfM(r.margin_now) + '</td>' +
         '<td style="text-align:left">' + (sale ? '<span class="pf-sale" title="' + esc(pfS(sale.name)) + '">' + esc(pfS(sale.discount) || pfS(sale.type)) + '</span>' +
@@ -133,14 +164,15 @@
           (cmp.bid_pct ? ' · ' + esc(pfS(cmp.bid_pct)) + '%' : '') + (pfS(cmp.ad_status) ? ' · ad ' + esc(pfS(cmp.ad_status)) : '') + '</div></div>' : '<span class="pf-sub">no campaign</span>') + '</td>' +
         '<td style="text-align:left;max-width:260px;white-space:normal">' + ((r.flags || []).length
           ? r.flags.map(function (f) { return '<span class="pf-flag' + (/cost rose|ads take/.test(f) ? ' warn' : '') + '">' + esc(f) + '</span>'; }).join('')
-          : '<span class="pf-sub">fine</span>') + '</td></tr>';
+          : '<span class="pf-sub">fine</span>') + '</td>' + (withActs ? '<td>' + (O.actions(r) || '') + '</td>' : '') + '</tr>';
     });
     h += '</tbody></table></div>' +
       '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Benchmarks — revise when profit is under ' + pfM(b.min_profit_per_unit || 1) + ' a unit or CPC over ' +
       pfM(b.max_cpc_per_unit || 2.1) + ' a unit (7 days); a loss after ads → stop the ads; ads at ' + Math.round((b.ads_share_cut || 0.7) * 100) + '% of the margin → cut the bid. ' +
       esc(pfS(d.note)) + ' Supplier cost rises are acknowledged on the Price revisions desk.</p>';
     box.innerHTML = h;
-    box.querySelectorAll('[data-pf-only]').forEach(function (x) { x.onclick = function () { PF.only = this.getAttribute('data-pf-only'); pfPaint(); }; });
+    if (typeof O.onPaint === 'function') { try { O.onPaint(box); } catch (e) {} }
+    box.querySelectorAll('[data-pf-only]').forEach(function (x) { x.onclick = function () { PF.only = this.getAttribute('data-pf-only'); if (typeof O.onOnly === 'function') O.onOnly(PF.only); pfPaint(); }; });
     box.querySelectorAll('[data-pf-sort]').forEach(function (x) { x.onclick = function () { PF.sort = this.getAttribute('data-pf-sort'); pfPaint(); }; });
     var qi = $('pfQ');
     if (qi) {

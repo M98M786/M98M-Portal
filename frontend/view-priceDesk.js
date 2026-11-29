@@ -67,6 +67,7 @@
     /* 29 Nov (owner): "make the inner page one with the outer page" — the table scrolls with the page */
     '.pr-scroll{overflow:visible}' +
     '.pr-t.click{cursor:pointer;transition:border-color .12s,transform .12s}.pr-t.click:hover{border-color:var(--gold-a);transform:translateY(-1px)}.pr-t.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
+    '.pf-t.click{cursor:pointer;transition:border-color .12s,transform .12s}.pf-t.click:hover{border-color:var(--gold-a);transform:translateY(-1px)}.pf-t.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
     '.minibtn.pr-done{border-color:rgba(138,180,255,.75);color:#9fc1ff;background:rgba(138,180,255,.10)}.pr-tag.blue{border-color:rgba(138,180,255,.6);color:#9fc1ff}' +
     '.pr-item{display:flex;gap:9px;align-items:flex-start;min-width:260px;max-width:360px;white-space:normal}' +
     '.pr-item img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:var(--panel-2)}' +
@@ -162,6 +163,8 @@
   };
 
   function prLoad(quiet) {
+    /* the profitability counts ride with every desk load, for the second row of boxes and the tab's count */
+    if (window.PROFIT_BOARD) { window.PROFIT_BOARD.load(PR.acct || '').then(function (d) { PR.pfCounts = (d && d.counts) || null; prTilesPf(); prTilesSync(); var ch = document.querySelector('[data-pr-tab="profit"] b'); if (ch && PR.pfCounts) ch.textContent = prN(PR.pfCounts.items); })['catch'](function () {}); }
     var box = $('prBody');
     if (!box) { return; }
     if (!PR.data && !quiet) { box.innerHTML = '<div class="spinner"></div>'; }
@@ -219,13 +222,34 @@
         var b = document.querySelector('[data-pr-tab]'); if (b) { try { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
       };
     });
+    prTilesPf();
     prTilesSync();
+  }
+  /* 29 Nov (owner): the profitability page's own boxes, as a second row under the desk's, each a button
+     to the Profit & ads tab on its own chip. "Active items" is the desk's Live listings and is not repeated. */
+  function prTilesPf() {
+    var host = $('prTiles'); if (!host) return;
+    var old = host.querySelector('.pr-tiles-pf'); if (old) old.parentNode.removeChild(old);
+    var c = PR.pfCounts; if (!c) return;
+    var T = [['revise', 'Need a price revision', c.revise, 'bad', 'profit under \u00a31 a unit or CPC over \u00a32.10 a unit, 7 days'], ['loss', 'Loss after ads \u00b7 7 days', c.loss_7d, 'bad', 'the ads take it below zero'], ['sale', 'In a sale event', c.in_sale, 'gold', 'with the margin after the sale'],
+      ['cpc', 'On CPC campaigns', c.cpc_items, '', 'cost-per-click ads'], ['selling', 'Selling \u00b7 7 days', c.selling_7d, 'ok', 'sold at least once'], ['rises', 'Open cost rises', c.cost_rises, c.cost_rises ? 'bad' : '', 'supplier cost rose']];
+    var h = '<div class="pf-tiles pr-tiles-pf" style="margin-top:10px">' + T.map(function (t) {
+      var on = PR.tab === 'profit' && (PR.pfOnly || 'all') === t[0];
+      return '<div class="pf-t click' + (t[3] ? ' ' + t[3] : '') + (on ? ' on' : '') + '" data-pr-pf="' + t[0] + '" title="' + esc(t[4]) + ' \u00b7 click to show them"><span class="k">' + esc(t[1]) + '</span><b>' + prN(t[2]) + '</b></div>';
+    }).join('') + '</div>';
+    host.insertAdjacentHTML('beforeend', h);
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pr-pf]'), function (t) {
+      t.onclick = function () { PR.tab = 'profit'; PR.pfOnly = this.getAttribute('data-pr-pf'); prPaint(); var b = document.querySelector('[data-pr-tab]'); if (b) { try { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } };
+    });
   }
   /* the box whose list is showing is lit */
   function prTilesSync() {
     Array.prototype.forEach.call(document.querySelectorAll('#prTiles .pr-t[data-pr-go]'), function (t) {
       var p = String(t.getAttribute('data-pr-go') || '').split('|');
       t.classList.toggle('on', PR.tab === p[0] && (p[0] !== 'all' || PR.seg === p[1]));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#prTiles [data-pr-pf]'), function (t) {
+      t.classList.toggle('on', PR.tab === 'profit' && (PR.pfOnly || 'all') === t.getAttribute('data-pr-pf'));
     });
   }
 
@@ -406,17 +430,32 @@
       chip('alerts', 'Supplier risk', PR.tab, 'pr-tab', prN(c.alerts_open)) +
       chip('suppliers', 'Suppliers', PR.tab, 'pr-tab', prN(c.suppliers)) +
       chip('all', 'All listings', PR.tab, 'pr-tab', prN(c.items)) +
+      /* 29 Nov (owner): Product profitability merged here: margin now, the sale event and the margin after it,
+         profit after ads over 7 and 30 days, CPC a unit and the verdict flags, on every active listing */
+      chip('profit', 'Profit & ads', PR.tab, 'pr-tab', PR.pfCounts ? prN(PR.pfCounts.items) : '\u2026') +
       chip('decisions', 'Decisions', PR.tab, 'pr-tab', (d.decisions || []).length) +
       '<span class="pr-sub" style="margin-left:auto">' + esc(prModeLabel()) + ' · as of ' + prWhen(d.as_of) + '</span></div>';
     if (PR.tab === 'revise') { h += prTabRevise(); }
     else if (PR.tab === 'alerts') { h += prTabAlerts(); }
     else if (PR.tab === 'suppliers') { h += prTabSuppliers(); }
+    else if (PR.tab === 'profit') { h += '<div id="prProfit"><div class="spinner"></div></div>'; }
     else if (PR.tab === 'all') { h += prTabAll(); }
     else { h += prTabDecisions(); }
     h += '<p class="pr-note">' + esc(prS(d.note)) + ' Supplier cost moves: +10p low · +20p moderate · +30p serious · +50p red alert · +£1 critical alert; every move, up or down, is kept so a supplier is judged on its pattern. A verdict here raises the listing task (revise → the item\'s lister, end → the Team Lead) and settles the item\'s open cost alert.</p>';
     box.innerHTML = h;
     box.querySelectorAll('[data-pr-tab]').forEach(function (x) { x.onclick = function () { PR.tab = this.getAttribute('data-pr-tab'); PR.seg = 'all'; prPaint(); }; });
     box.querySelectorAll('[data-pr-seg]').forEach(function (x) { x.onclick = function () { PR.seg = this.getAttribute('data-pr-seg'); prPaint(); }; });
+    if (PR.tab === 'profit' && $('prProfit')) {
+      if (window.PROFIT_BOARD) {
+        window.PROFIT_BOARD.mount($('prProfit'), {
+          account: PR.acct || '', only: PR.pfOnly || 'all', flat: true,
+          itemCell: function (r) { var row = prRow(r.item_id); return prItemCell(row || { item_id: r.item_id, account: r.account, title: r.title, image: r.image || '', campaign: r.campaign, sale: r.sale }); },
+          actions: function (r) { var row = prRow(r.item_id); return row ? prActions(row, 'row') : ''; },
+          onPaint: function (root) { prWire(root); },
+          onOnly: function (k) { PR.pfOnly = k; prTilesSync(); }
+        });
+      } else { $('prProfit').innerHTML = '<div class="empty">The profitability block is not on this build.</div>'; }
+    }
     box.querySelectorAll('[data-pr-sort]').forEach(function (x) {
       x.onclick = function () { var p = PR_PRESETS[this.getAttribute('data-pr-sort')]; if (p) { PR.sort = p[0]; PR.dir = p[1]; prPaint(); } };
     });
