@@ -613,6 +613,10 @@ VIEW_CSS.push(
     if (!e || (!e.data && !e.err)) { return top + '<div class="ac-dwait">Reading this listing\u2019s Product history\u2026</div>'; }
     if (e.err) { return top + '<div class="ac-dwait">The Product history could not be read: ' + esc(e.err) + '</div>'; }
     var D = e.data;
+    /* 30 Nov (owner, All Account Listings): "not the all-time daily graph — only the small By period
+       one: all time, last 30, last 7, yesterday, today so far; the big one makes the page huge" — a
+       caller may ask for the By period table alone */
+    if (o && o.sections === 'periods') { return top + dPeriods(D); }
     return top + dPeriods(D) + dDaily(D, id) + dWhere(D);
   }
   /* the red rows' Product histories are read one after another, never all at once, and kept for ten
@@ -650,7 +654,7 @@ VIEW_CSS.push(
      the All Account Listings page draws the same box with the same reader; shared here, like the
      task Details card is. A box already read is filled at once from the ten-minute memory. */
   window.M98M_productBoxes = {
-    html: function (id, intro) { return acDetailHtml(id, intro ? { intro: intro } : null); },
+    html: function (id, intro, sections) { return acDetailHtml(id, (intro || sections) ? { intro: intro || '', sections: sections || '' } : null); },
     load: function (box, ids, introOf) { return acDetailsLoad(box, { ids: ids, introOf: introOf }); },
     mount: function (root, id) { return acDailyMount(root, id); },
     has: function (id) { var e = AC_DET[id]; return !!(e && (e.data || e.err)); }

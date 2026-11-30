@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261130-1448';
+var BUILD = '20261130-1515';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -2420,19 +2420,19 @@ VIEWS.home = {
     var flush = function () {
       ALX_IO_T = null;
       var ids = ALX_IO_PEND.splice(0); if (!ids.length) { return; }
-      P.load(box, ids, function (el) { return { intro: el.getAttribute('data-ac-intro') || '' }; });
+      P.load(box, ids, function (el) { return { intro: el.getAttribute('data-ac-intro') || '', sections: 'periods' }; });
     };
     /* the rows at the top are on screen the moment the page opens: their histories are asked for at
        once rather than waiting on a scroll event (which a background tab never raises) */
     var eager = [];
     Array.prototype.forEach.call(box.querySelectorAll('[data-ac-det]'), function (el, i) { if (i < 6) { eager.push(el.getAttribute('data-ac-det')); } });
-    if (eager.length) { P.load(box, eager, function (el) { return { intro: el.getAttribute('data-ac-intro') || '' }; }); }
+    if (eager.length) { P.load(box, eager, function (el) { return { intro: el.getAttribute('data-ac-intro') || '', sections: 'periods' }; }); }
     ALX_IO = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         if (!en.isIntersecting) { return; }
         var el = en.target, id = el.getAttribute('data-ac-det');
         ALX_IO.unobserve(el);
-        if (P.has(id)) { el.innerHTML = P.html(id, el.getAttribute('data-ac-intro') || ''); P.mount(el, id); return; }
+        if (P.has(id)) { el.innerHTML = P.html(id, el.getAttribute('data-ac-intro') || '', 'periods'); return; }
         if (ALX_IO_PEND.indexOf(id) < 0) { ALX_IO_PEND.push(id); }
         if (!ALX_IO_T) { ALX_IO_T = setTimeout(flush, 250); }
       });
@@ -2679,7 +2679,7 @@ VIEWS.home = {
       /* the embedded Product history: the command centre's own box under the row, filled as it
          scrolls into view; only for the roles the Product history page admits */
       if (embed && /^\d{9,13}$/.test(axStr(r.item_id))) {
-        h += '<tr class="ac-sub"><td colspan="' + ncols + '"><div class="ac-d" data-ac-det="' + esc(axStr(r.item_id)) + '" data-ac-intro="' + esc('Its Product history, as the Product history page draws it:') + '">' +
+        h += '<tr class="ac-sub"><td colspan="' + ncols + '"><div class="ac-d" data-ac-det="' + esc(axStr(r.item_id)) + '" data-ac-intro="' + esc('By period \u2014 today so far, yesterday, the last 7 and 30 days, and all time:') + '">' +
           '<div class="ac-dwait">Its Product history is read when this row comes into view\u2026</div></div></td></tr>';
       }
     });
@@ -3566,6 +3566,10 @@ VIEW_CSS.push(
     if (!e || (!e.data && !e.err)) { return top + '<div class="ac-dwait">Reading this listing\u2019s Product history\u2026</div>'; }
     if (e.err) { return top + '<div class="ac-dwait">The Product history could not be read: ' + esc(e.err) + '</div>'; }
     var D = e.data;
+    /* 30 Nov (owner, All Account Listings): "not the all-time daily graph — only the small By period
+       one: all time, last 30, last 7, yesterday, today so far; the big one makes the page huge" — a
+       caller may ask for the By period table alone */
+    if (o && o.sections === 'periods') { return top + dPeriods(D); }
     return top + dPeriods(D) + dDaily(D, id) + dWhere(D);
   }
   /* the red rows' Product histories are read one after another, never all at once, and kept for ten
@@ -3603,7 +3607,7 @@ VIEW_CSS.push(
      the All Account Listings page draws the same box with the same reader; shared here, like the
      task Details card is. A box already read is filled at once from the ten-minute memory. */
   window.M98M_productBoxes = {
-    html: function (id, intro) { return acDetailHtml(id, intro ? { intro: intro } : null); },
+    html: function (id, intro, sections) { return acDetailHtml(id, (intro || sections) ? { intro: intro || '', sections: sections || '' } : null); },
     load: function (box, ids, introOf) { return acDetailsLoad(box, { ids: ids, introOf: introOf }); },
     mount: function (root, id) { return acDailyMount(root, id); },
     has: function (id) { var e = AC_DET[id]; return !!(e && (e.data || e.err)); }

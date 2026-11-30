@@ -119,19 +119,19 @@
     var flush = function () {
       ALX_IO_T = null;
       var ids = ALX_IO_PEND.splice(0); if (!ids.length) { return; }
-      P.load(box, ids, function (el) { return { intro: el.getAttribute('data-ac-intro') || '' }; });
+      P.load(box, ids, function (el) { return { intro: el.getAttribute('data-ac-intro') || '', sections: 'periods' }; });
     };
     /* the rows at the top are on screen the moment the page opens: their histories are asked for at
        once rather than waiting on a scroll event (which a background tab never raises) */
     var eager = [];
     Array.prototype.forEach.call(box.querySelectorAll('[data-ac-det]'), function (el, i) { if (i < 6) { eager.push(el.getAttribute('data-ac-det')); } });
-    if (eager.length) { P.load(box, eager, function (el) { return { intro: el.getAttribute('data-ac-intro') || '' }; }); }
+    if (eager.length) { P.load(box, eager, function (el) { return { intro: el.getAttribute('data-ac-intro') || '', sections: 'periods' }; }); }
     ALX_IO = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         if (!en.isIntersecting) { return; }
         var el = en.target, id = el.getAttribute('data-ac-det');
         ALX_IO.unobserve(el);
-        if (P.has(id)) { el.innerHTML = P.html(id, el.getAttribute('data-ac-intro') || ''); P.mount(el, id); return; }
+        if (P.has(id)) { el.innerHTML = P.html(id, el.getAttribute('data-ac-intro') || '', 'periods'); return; }
         if (ALX_IO_PEND.indexOf(id) < 0) { ALX_IO_PEND.push(id); }
         if (!ALX_IO_T) { ALX_IO_T = setTimeout(flush, 250); }
       });
@@ -378,7 +378,7 @@
       /* the embedded Product history: the command centre's own box under the row, filled as it
          scrolls into view; only for the roles the Product history page admits */
       if (embed && /^\d{9,13}$/.test(axStr(r.item_id))) {
-        h += '<tr class="ac-sub"><td colspan="' + ncols + '"><div class="ac-d" data-ac-det="' + esc(axStr(r.item_id)) + '" data-ac-intro="' + esc('Its Product history, as the Product history page draws it:') + '">' +
+        h += '<tr class="ac-sub"><td colspan="' + ncols + '"><div class="ac-d" data-ac-det="' + esc(axStr(r.item_id)) + '" data-ac-intro="' + esc('By period \u2014 today so far, yesterday, the last 7 and 30 days, and all time:') + '">' +
           '<div class="ac-dwait">Its Product history is read when this row comes into view\u2026</div></div></td></tr>';
       }
     });
