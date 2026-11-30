@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261130-1835';
+var BUILD = '20261130-1838';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -8932,7 +8932,8 @@ window.M98M_ADS_ONLY = true;
     api('adtoolHourWindow', p).then(function (W) { PK.h24[key] = { data: W || {} }; })
       ['catch'](function (e) { PK.h24[key] = { data: null, err: (e && e.message) || 'no answer' }; })
       .then(function () {
-        var el2 = box.querySelector('[data-pk24="' + id + '"]');
+        /* `box` is usually the chart box itself; on the first pass it may be the table around it */
+        var el2 = (box.getAttribute && box.getAttribute('data-pk24') === id) ? box : box.querySelector('[data-pk24="' + id + '"]');
         if (el2 && h24Win(id) === win) {
           var r = PK.h24[key];
           if (r.data) h24Draw(el2, id, r.data, m);

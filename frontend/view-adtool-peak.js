@@ -2059,7 +2059,8 @@
     api('adtoolHourWindow', p).then(function (W) { PK.h24[key] = { data: W || {} }; })
       ['catch'](function (e) { PK.h24[key] = { data: null, err: (e && e.message) || 'no answer' }; })
       .then(function () {
-        var el2 = box.querySelector('[data-pk24="' + id + '"]');
+        /* `box` is usually the chart box itself; on the first pass it may be the table around it */
+        var el2 = (box.getAttribute && box.getAttribute('data-pk24') === id) ? box : box.querySelector('[data-pk24="' + id + '"]');
         if (el2 && h24Win(id) === win) {
           var r = PK.h24[key];
           if (r.data) h24Draw(el2, id, r.data, m);
