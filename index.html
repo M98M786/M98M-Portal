@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261130-0034';
+var BUILD = '20261130-0038';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -8594,8 +8594,24 @@ VIEW_CSS.push(
       var missing = [];
       if (!curve) missing.push('Spend by hour is not available yet.');
       if (!ords) missing.push(D.today_hours ? 'No orders yet today.' : 'Orders by hour are not available yet.');
-      body = (!curve && !ords) ? '<div class="ov-empty">' + esc(missing.join(' ')) + '</div>'
-        : hourChart(curve, ords, { live: true, missing: missing, carry: num(D.carry_spend), carry_hour: num(D.carry_hour_uk) });
+      if (!curve && !ords) {
+        /* 30 Nov (owner): "the graph is not showing on a different computer" — a box left on Today
+           before eBay's first reading of the day (about 08:05 UK) had nothing to draw and sat empty.
+           Until today has figures, yesterday's hours are drawn under a note that says so. */
+        var fv = { key: 'yesterday' }, note = '<div class="ov-sub" style="margin:0 0 8px"><b>No ad figures for today yet</b> \u2014 eBay\u2019s first reading of a day comes at about 08:05 UK. Showing <b>yesterday\u2019s hours</b> until today\u2019s arrive; orders are live.</div>';
+        if (HR.data && HR.key === hrKey(fv)) {
+          var W0 = HR.data, hs0 = Array.isArray(W0.hours) ? W0.hours : [];
+          body = note + (!hs0.length ? '<div class="ov-empty">Nothing is recorded by the hour for yesterday' + (hrAccount() ? ' on ' + esc(hrAccount()) : '') + '.</div>'
+            : hourChart(hs0.map(function (h) { return { hour_uk: h.hour_uk, spend: h.spend }; }), hs0.map(function (h) { return { hour_uk: h.hour_uk, orders: h.orders, units: h.units }; }), { live: false, days: Number(W0.days_with_data) || 0, period: W0.period || {}, first: W0.first_day, last: W0.last_day, carry: num(W0.carry_spend), totals: W0.totals || {}, published: W0.published || null, overnight: W0.overnight || null }));
+        } else if (HR.err && HR.key === hrKey(fv)) {
+          body = note + '<div class="ov-empty">Yesterday\u2019s hours could not be read: ' + esc(HR.err) + '</div>';
+        } else {
+          HR.wantFallback = true;
+          body = note + '<div class="ov-empty">Reading yesterday\u2019s hours\u2026</div>';
+        }
+      } else {
+        body = hourChart(curve, ords, { live: true, missing: missing, carry: num(D.carry_spend), carry_hour: num(D.carry_hour_uk) });
+      }
     } else if (HR.data && HR.key === hrKey(v)) {
       var W = HR.data, hs = Array.isArray(W.hours) ? W.hours : [];
       var wc = hs.map(function (h) { return { hour_uk: h.hour_uk, spend: h.spend }; });
@@ -8628,6 +8644,15 @@ VIEW_CSS.push(
        account chip moved under it) is asked for now; a read already in flight is left alone */
     var v = HR.period || { key: 'today' };
     if (v.key !== 'today' && HR.key !== hrKey(v)) hourRefresh();
+    /* Today with nothing to draw yet: fetch yesterday's hours once, for the fallback above */
+    if (v.key === 'today' && HR.wantFallback) { HR.wantFallback = false; var fv = { key: 'yesterday' }; if (HR.key !== hrKey(fv)) hourFetch(fv); }
+  }
+  function hourFetch(v) {
+    var key = hrKey(v);
+    HR.key = key; HR.data = null; HR.err = '';
+    var p = adtPeriodParams(v); var a = hrAccount(); if (a) p.account = a; if (HR.cohort) p.cohort = HR.cohort;
+    api('adtoolHourWindow', p).then(function (d) { if (HR.key !== key) return; HR.data = d || {}; hourRepaint(); })
+      ['catch'](function (e) { if (HR.key !== key) return; HR.err = (e && e.message) || 'no answer'; hourRepaint(); });
   }
   function hourRepaint() { var pn = $('ovHourPanel'); if (!pn) return; pn.outerHTML = hourBlock(HR.lastD || OV.cmd || {}, HR.opts || { picker: true }); wireHour(); }
   function hourRefresh() {
