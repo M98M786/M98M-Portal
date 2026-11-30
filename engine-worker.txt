@@ -5752,8 +5752,12 @@ function adtPeriodOr(p, todayUk, defaultKey) {
    readings alone. The moment the report lands, spend is no longer NULL and the readings step aside. */
 function adtYdaySplice(todayUk) {
   const t = String(todayUk), y = adtAddDays(t, -1), wd = adtWeekdayOf(y), dom = adtDom(y);
+  /* the LATEST-reading table, one row per listing and family (what the stop rule reads), never the full
+     five-minute history: a scan of yesterday's every sample on every tile was heavy enough to time the
+     database out on the night this landed. Before today's first reading (about 08:05 UK) the latest rows
+     are still yesterday's closing totals, which is exactly the window this fallback exists for. */
   const closing = '(SELECT account, item_id, ROUND(SUM(cum_spend), 2) AS spend, ROUND(SUM(CASE WHEN family = \'cpc\' THEN cum_spend ELSE 0 END), 2) AS cpc_spend, SUM(cum_clicks) AS clicks, SUM(cum_units) AS attr_units, ROUND(SUM(cum_revenue), 2) AS attr_revenue ' +
-    'FROM (SELECT account, item_id, family, MAX(sampled_at) AS at, cum_spend, cum_clicks, cum_units, cum_revenue FROM adtool_ads_intraday WHERE report_day = \'' + y + '\' GROUP BY account, item_id, family) GROUP BY account, item_id)';
+    'FROM adtool_intraday_latest WHERE report_day = \'' + y + '\' GROUP BY account, item_id)';
   const useC = 'd.spend IS NULL AND d.day = \'' + y + '\'';
   const pick = c => 'CASE WHEN ' + useC + ' THEN c.' + c + ' ELSE d.' + c + ' END AS ' + c;
   return '(SELECT d.account, d.item_id, d.day, d.weekday, d.dom, d.orders, d.units, d.revenue, d.actual_profit, d.pending_cost_orders, d.pending_fee_orders, d.refunds, ' +
