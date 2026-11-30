@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 30 Nov 2026 — yesterday before eBay publishes it
+
+- **Every day-window read** (the Peak-time overview on the three Peak pages, the Overview's own tiles, categories, cases, the Yesterday / 7 d / 30 d tiles of the command block): until eBay publishes a day's advertising report (about 08:05 UK the next morning) yesterday now carries each listing's last five-minute reading as the day's closing total, the rule the Ads command centre already used (`adtYdaySplice`, used by `adtDaySrc` and the command tiles). Before, yesterday read as £0 from midnight until the report landed.
+- **Peak pages**: the Hour by hour block waits for the Overview's chart code to load instead of staying blank, and says so if it never comes.
+
 ## 29 Nov 2026 — Price desk: the new list price on every row
 
 - **Supplier sourcing**: every row of the *No supplier on file* table ends with Supplier 1 / 2 / 3 link fields and Save (Enter saves too). Each filled link goes through the portal's `sourcingSave`, which every reader of supplier links puts first, so it shows at once on All Account Listings, Product sourcing, the item card and the price desk; the row then leaves the missing list.

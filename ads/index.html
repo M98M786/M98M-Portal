@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261129-0206';
+var BUILD = '20261130-0028';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -8887,9 +8887,18 @@ window.M98M_ADS_ONLY = true;
   }
 
   /* the Hour by hour block, with its own 30-day picker and account chips, over this page's cohort alone */
-  function pkHoursMount() {
-    var host = $('pktHours'), B = OVB(); if (!host || !B || !B.hourly) return;
-    var Bd = PK_BANDS[PK.band]; if (!Bd) return;
+  function pkHoursMount(tries) {
+    var host = $('pktHours'); if (!host) return;
+    var B = OVB(), Bd = PK_BANDS[PK.band]; if (!Bd) return;
+    /* 30 Nov (owner): "the graph is not showing on a different computer" — the Overview's blocks are
+       another file's; where they have not finished loading yet the block waits for them instead of
+       staying blank, and says so if they never come */
+    if (!B || !B.hourly) {
+      var n = Number(tries || 0);
+      if (n < 12) { host.innerHTML = '<div class="pkt-panel"><h3>Hour by hour</h3><div class="pkt-empty">Loading the chart\u2026</div></div>'; setTimeout(function () { pkHoursMount(n + 1); }, 700); }
+      else { host.innerHTML = '<div class="pkt-panel"><h3>Hour by hour</h3><div class="pkt-empty">The chart could not load on this browser. Press Refresh; if it stays blank, reload the page.</div></div>'; }
+      return;
+    }
     host.innerHTML = B.hourly(PK.pkoCmd || {}, { picker: true, cohort: Bd.cohort, account: PK.account || '', accounts: accountNames(), pageKey: 'adtoolPeakHours', def: 'd30' });
     if (B.wireHour) B.wireHour();
   }

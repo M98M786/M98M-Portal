@@ -5742,21 +5742,46 @@ function adtPeriodOr(p, todayUk, defaultKey) {
      keeps showing exactly what it showed */
   return (p && (p.period || (p.from && p.to))) ? adtPeriod(p, todayUk) : adtPeriod({ period: defaultKey }, todayUk);
 }
+/* 30 Nov (owner): "why are yesterday's and today's figures not accurate on the three Peak pages?" — eBay
+   publishes a day's advertising report at about 08:05 UK the next morning, so from midnight until then
+   yesterday's day rows carry no ad columns and every window that reaches yesterday read it as nought.
+   The Ads command centre already takes each listing's LAST five-minute reading of yesterday as the day's
+   closing total until the report lands; this is that same rule as a FROM source every day-window read
+   can use: yesterday's rows whose report has not landed (spend IS NULL) take the closing readings, and a
+   listing that advertised yesterday without an order (so has no day row yet) gets a row from the
+   readings alone. The moment the report lands, spend is no longer NULL and the readings step aside. */
+function adtYdaySplice(todayUk) {
+  const t = String(todayUk), y = adtAddDays(t, -1), wd = adtWeekdayOf(y), dom = adtDom(y);
+  const closing = '(SELECT account, item_id, ROUND(SUM(cum_spend), 2) AS spend, ROUND(SUM(CASE WHEN family = \'cpc\' THEN cum_spend ELSE 0 END), 2) AS cpc_spend, SUM(cum_clicks) AS clicks, SUM(cum_units) AS attr_units, ROUND(SUM(cum_revenue), 2) AS attr_revenue ' +
+    'FROM (SELECT account, item_id, family, MAX(sampled_at) AS at, cum_spend, cum_clicks, cum_units, cum_revenue FROM adtool_ads_intraday WHERE report_day = \'' + y + '\' GROUP BY account, item_id, family) GROUP BY account, item_id)';
+  const useC = 'd.spend IS NULL AND d.day = \'' + y + '\'';
+  const pick = c => 'CASE WHEN ' + useC + ' THEN c.' + c + ' ELSE d.' + c + ' END AS ' + c;
+  return '(SELECT d.account, d.item_id, d.day, d.weekday, d.dom, d.orders, d.units, d.revenue, d.actual_profit, d.pending_cost_orders, d.pending_fee_orders, d.refunds, ' +
+    pick('clicks') + ', ' + pick('spend') + ', ' + pick('cpc_spend') + ', ' + pick('attr_units') + ', ' + pick('attr_revenue') + ', ' +
+    'CASE WHEN ' + useC + ' THEN (CASE WHEN c.spend > 0 THEN c.attr_revenue / c.spend END) ELSE d.roas END AS roas ' +
+    'FROM adtool_listing_day d LEFT JOIN ' + closing + ' c ON c.item_id = d.item_id AND d.day = \'' + y + '\' AND d.spend IS NULL ' +
+    'UNION ALL SELECT c.account, c.item_id, \'' + y + '\' AS day, ' + wd + ' AS weekday, ' + dom + ' AS dom, 0 AS orders, 0 AS units, 0 AS revenue, ROUND(0 - COALESCE(c.cpc_spend, 0) * 1.2, 2) AS actual_profit, 0 AS pending_cost_orders, 0 AS pending_fee_orders, 0 AS refunds, ' +
+    'c.clicks, c.spend, c.cpc_spend, c.attr_units, c.attr_revenue, CASE WHEN c.spend > 0 THEN c.attr_revenue / c.spend END AS roas ' +
+    'FROM ' + closing + ' c WHERE NOT EXISTS (SELECT 1 FROM adtool_listing_day d2 WHERE d2.item_id = c.item_id AND d2.day = \'' + y + '\'))';
+}
 function adtDaySrc(period, todayUk, todayUtc) {
   /* The FROM source for a window: adtool_listing_day alone for a window that ends yesterday; for a window that
      includes today, listing_day for days before today UNION ALL the today grain — never listing_day's own today
      row, whose ad columns are empty until the report lands. Dates are the helper's own YYYY-MM-DD strings.
      A today-grain row whose report_day is not the current UTC day holds YESTERDAY's cumulative ad figures (the
      UK day turns at 23:00 UTC in summer and no same-day sample exists until ~07:05 UTC): its ad columns read as
-     0 and its profit as the law over priced orders without the cpc leg, exactly as an order-only row. */
-  if (!period.includes_today) return 'adtool_listing_day';
+     0 and its profit as the law over priced orders without the cpc leg, exactly as an order-only row.
+     30 Nov: a window that reaches yesterday reads yesterday through adtYdaySplice, so an unpublished yesterday
+     carries its closing readings rather than nought. */
+  const t0 = String(todayUk), y0 = adtAddDays(t0, -1);
+  if (!period.includes_today) return String(period.to || '') >= y0 ? adtYdaySplice(t0) : 'adtool_listing_day';
   const t = String(todayUk), u = String(todayUtc || todayUk), wd = adtWeekdayOf(t), dom = adtDom(t);
   /* live = the row's ad sample is for the current UTC report day AND the UK day has not rolled ahead of it: between UK
      midnight and 00:00 UTC (BST) uk_day = D+1 while report_day = D, and D's whole cumulative ad day must not land on
      the new UK day's row — it reads exactly like the post-midnight case (ad columns 0, profit without the cpc leg) */
   const live = "(report_day = '" + u + "' AND uk_day = report_day)";
   const ad = c => 'CASE WHEN ' + live + ' THEN COALESCE(' + c + ', 0) ELSE 0 END';
-  return '(SELECT account, item_id, day, weekday, dom, orders, units, revenue, actual_profit, pending_cost_orders, pending_fee_orders, refunds, clicks, spend, cpc_spend, attr_units, attr_revenue, roas FROM adtool_listing_day WHERE day < \'' + t + '\' ' +
+  return '(SELECT account, item_id, day, weekday, dom, orders, units, revenue, actual_profit, pending_cost_orders, pending_fee_orders, refunds, clicks, spend, cpc_spend, attr_units, attr_revenue, roas FROM ' + adtYdaySplice(t) + ' WHERE day < \'' + t + '\' ' +
     'UNION ALL SELECT account, item_id, uk_day AS day, ' + wd + ' AS weekday, ' + dom + ' AS dom, orders, units, revenue, CASE WHEN ' + live + ' THEN actual_profit ELSE ROUND(0.8 * COALESCE(raw_priced_sum, 0) - COALESCE(refunds, 0), 2) END AS actual_profit, pending_cost_orders, pending_fee_orders, refunds, ' + ad('clicks') + ', ' + ad('spend') + ', ' + ad('cpc_spend') + ', ' + ad('attr_units') + ', ' + ad('attr_revenue') + ', CASE WHEN ' + live + ' AND spend > 0 THEN attr_revenue / spend END AS roas FROM adtool_listing_today WHERE uk_day = \'' + t + '\')';
 }
 function adtTodayRowHonest(r, todayUtc) {
@@ -10951,7 +10976,8 @@ const ADTOOL_ACTIONS_P5 = {
          eBay report has not landed, counted and named. A conditional SUM over such a day is nought
          and nought is the figure the owner was shown for the whole of 10 November, so the tile has
          to be able to tell the two apart without a second read. */
-      const tileSql = (from, to) => env.DB.prepare('SELECT ROUND(SUM(spend), 2) AS spend, SUM(clicks) AS clicks, SUM(attr_units) AS attr_units, ROUND(SUM(attr_revenue), 2) AS attr_revenue, SUM(orders) AS orders, SUM(units) AS units, ROUND(SUM(revenue), 2) AS revenue, SUM(pending_cost_orders) AS pending, COUNT(DISTINCT day) AS days, COUNT(DISTINCT CASE WHEN spend IS NULL THEN day END) AS landing, GROUP_CONCAT(DISTINCT CASE WHEN spend IS NULL THEN day END) AS landing_days FROM adtool_listing_day' + coJoin('item_id', 'day') + ' WHERE day >= ?1 AND day <= ?2' + (acct ? ' AND account = ?3' : '')).bind(...(acct ? [from, to, acct] : [from, to])).first();
+      /* 30 Nov: yesterday before its report lands reads its closing readings (adtYdaySplice), as the Ads command centre does */
+      const tileSql = (from, to) => env.DB.prepare('SELECT ROUND(SUM(spend), 2) AS spend, SUM(clicks) AS clicks, SUM(attr_units) AS attr_units, ROUND(SUM(attr_revenue), 2) AS attr_revenue, SUM(orders) AS orders, SUM(units) AS units, ROUND(SUM(revenue), 2) AS revenue, SUM(pending_cost_orders) AS pending, COUNT(DISTINCT day) AS days, COUNT(DISTINCT CASE WHEN spend IS NULL THEN day END) AS landing, GROUP_CONCAT(DISTINCT CASE WHEN spend IS NULL THEN day END) AS landing_days FROM ' + adtYdaySplice(today) + coJoin('item_id', 'day') + ' WHERE day >= ?1 AND day <= ?2' + (acct ? ' AND account = ?3' : '')).bind(...(acct ? [from, to, acct] : [from, to])).first();
       const tile = (r, extra) => { const x = Object.assign({ spend: 0, clicks: 0, attr_units: 0, attr_revenue: 0, orders: 0, units: 0, revenue: 0, pending: 0 }, r || {}); for (const k of ['spend', 'clicks', 'attr_units', 'attr_revenue', 'orders', 'units', 'revenue', 'pending']) x[k] = Number(x[k]) || 0; x.roas = x.spend > 0 ? round2(x.attr_revenue / x.spend) : null; x.cpc = x.clicks > 0 ? round2(x.spend / x.clicks) : null; x.cvr = x.clicks > 0 ? round2(x.attr_units / x.clicks) : null;
         /* and through the ONE mark the By period windows end with, so a tile and a table cannot say
            different things about one day. Orders, units and revenue are the order book's and stay. */

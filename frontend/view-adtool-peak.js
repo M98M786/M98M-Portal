@@ -2039,9 +2039,18 @@
   }
 
   /* the Hour by hour block, with its own 30-day picker and account chips, over this page's cohort alone */
-  function pkHoursMount() {
-    var host = $('pktHours'), B = OVB(); if (!host || !B || !B.hourly) return;
-    var Bd = PK_BANDS[PK.band]; if (!Bd) return;
+  function pkHoursMount(tries) {
+    var host = $('pktHours'); if (!host) return;
+    var B = OVB(), Bd = PK_BANDS[PK.band]; if (!Bd) return;
+    /* 30 Nov (owner): "the graph is not showing on a different computer" — the Overview's blocks are
+       another file's; where they have not finished loading yet the block waits for them instead of
+       staying blank, and says so if they never come */
+    if (!B || !B.hourly) {
+      var n = Number(tries || 0);
+      if (n < 12) { host.innerHTML = '<div class="pkt-panel"><h3>Hour by hour</h3><div class="pkt-empty">Loading the chart\u2026</div></div>'; setTimeout(function () { pkHoursMount(n + 1); }, 700); }
+      else { host.innerHTML = '<div class="pkt-panel"><h3>Hour by hour</h3><div class="pkt-empty">The chart could not load on this browser. Press Refresh; if it stays blank, reload the page.</div></div>'; }
+      return;
+    }
     host.innerHTML = B.hourly(PK.pkoCmd || {}, { picker: true, cohort: Bd.cohort, account: PK.account || '', accounts: accountNames(), pageKey: 'adtoolPeakHours', def: 'd30' });
     if (B.wireHour) B.wireHour();
   }
