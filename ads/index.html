@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261130-1838';
+var BUILD = '20261130-1923';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -6945,7 +6945,7 @@ window.M98M_ADS_ONLY = true;
     if (rs.every(function (r) { return r[0] >= 15; })) return 'evening';
     return 'mixed';
   }
-  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, view: '', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
+  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, view: '', gview: '', dailyMode: '', h24WinAll: '', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
     item: '', note: '', pick: '', pickName: '', camps: null, campFor: '', campNote: '', campErr: '', campBusy: false,
     /* CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov): the listing whose campaign is open for
        changing, which is not `edit` (the hours) and never both at once. It is the row's own control,
@@ -7015,6 +7015,9 @@ window.M98M_ADS_ONLY = true;
     '.pk-h24 .l{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:9px;color:var(--text-3);margin-top:3px;text-align:center}',
     '.pk-h24 .k{font-size:10.5px;color:var(--text-3);margin-top:5px}',
     '.pk-h24-bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:4px 0 6px}.pk-h24-bar .pkt-chip{padding:3px 9px;font-size:10.5px}.pk-h24-c{width:100%;min-height:40px}',
+    /* 30 Nov (owner): the two graph pickers on every listing's bar; a pick shows that graph alone, everywhere */
+    '.pk-gsel{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--text-3);font-weight:800}.pk-gsel select{background:var(--panel);border:1px solid var(--gold-line);color:var(--text-2);border-radius:7px;padding:2px 6px;font:inherit;font-size:10.5px;font-weight:700;cursor:pointer}.pk-gsel select.on{border-color:var(--gold-a);color:var(--gold-a)}',
+    '#pktRows.pk-only-daily .pk-h24{display:none}#pktRows.pk-only-h24 .ac-dsec:has([data-ac-daily]){display:none}',
     '.pk-rline{font-size:10.5px;color:var(--text-2);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
     '.pk-rline .minibtn{padding:2px 8px;font-size:10px}',
     '.pk-box{border-color:rgba(242,176,53,.45)}',
@@ -8818,6 +8821,7 @@ window.M98M_ADS_ONLY = true;
     if (PK.band !== 'allday') acts += '<button class="minibtn" data-pkrm="' + esc(String(m.item_id)) + '">Remove</button>';
     else acts += '<button class="minibtn" data-pkadd="' + esc(String(m.item_id)) + '" title="put this listing on the peak list; the hours are picked on the list">Add to the list</button>';
     if (S.boxed && !S.waiting && mayDecide()) acts += '<button class="minibtn" data-pkrerun="' + esc(String(m.item_id)) + '">Run again tomorrow</button>';
+    acts += pkGraphSelects();
     return '<div class="pk-rline">' + parts.join(' \u00b7 ') + acts + '</div>';
   }
   function bandRowsMount(B) {
@@ -8845,6 +8849,11 @@ window.M98M_ADS_ONLY = true;
     for (i = 0; i < bl1.length; i++) bl1[i].onclick = function () { blacklistSet(this.getAttribute('data-pkbl'), true, this); };
     var bl0 = box.querySelectorAll('[data-pkunbl]');
     for (i = 0; i < bl0.length; i++) bl0[i].onclick = function () { blacklistSet(this.getAttribute('data-pkunbl'), false, this); };
+    var gs = box.querySelectorAll('[data-pkgsel]');
+    for (i = 0; i < gs.length; i++) gs[i].onchange = function () { pkGraphPick(this.getAttribute('data-pkgsel'), this.value); };
+    /* the page's standing choice applies to rows drawn after it was made */
+    var host0 = $('pktRows');
+    if (host0) { host0.classList.toggle('pk-only-daily', PK.gview === 'daily'); host0.classList.toggle('pk-only-h24', PK.gview === 'h24'); if (PK.gview === 'daily' && window.ADS_CENTRE_ROWS && window.ADS_CENTRE_ROWS.redrawDaily) window.ADS_CENTRE_ROWS.redrawDaily(host0, PK.dailyMode); }
   }
   function blacklistSet(id, on, el) {
     if (!id) return;
@@ -8873,7 +8882,37 @@ window.M98M_ADS_ONLY = true;
      listing from the hourly roll-up (adtoolHourWindow with item_id), one listing after another, kept
      while the page is open; the listing's own hours are shaded. */
   var H24_WINS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['d7', 'One week'], ['last_week', 'Last week'], ['d30', 'One month'], ['this_month', 'This month']];
-  function h24Win(id) { PK.h24Win = PK.h24Win || {}; return PK.h24Win[id] || 'd7'; }
+  function h24Win(id) { PK.h24Win = PK.h24Win || {}; return PK.h24Win[id] || PK.h24WinAll || 'd7'; }
+  var PK_DAILY_MODES = [['day', 'Day by day'], ['week7', 'One week'], ['lastweek', 'Last week'], ['week', 'Week by week'], ['month', 'Month by month']];
+  /* the two pickers: a choice shows THAT graph alone, in that window, under every listing on the page;
+     "show both graphs" brings the pair back */
+  function pkGraphSelects() {
+    var opt = function (list, cur, on) { return '<option value="both"' + (!on ? ' selected' : '') + '>show both graphs</option>' + list.map(function (x) { return '<option value="' + x[0] + '"' + (on && cur === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join(''); };
+    return '<span class="pk-gsel">All-time daily <select data-pkgsel="daily" class="' + (PK.gview === 'daily' ? 'on' : '') + '">' + opt(PK_DAILY_MODES, PK.dailyMode || 'day', PK.gview === 'daily') + '</select></span>' +
+      '<span class="pk-gsel">24 hours <select data-pkgsel="h24" class="' + (PK.gview === 'h24' ? 'on' : '') + '">' + opt(H24_WINS, PK.h24WinAll || 'd7', PK.gview === 'h24') + '</select></span>';
+  }
+  function pkGraphPick(kind, v) {
+    var host = $('pktRows'); if (!host) return;
+    if (!v || v === 'both') { PK.gview = ''; }
+    else { PK.gview = kind; if (kind === 'daily') PK.dailyMode = v; else { PK.h24WinAll = v; PK.h24Win = {}; } }
+    host.classList.toggle('pk-only-daily', PK.gview === 'daily');
+    host.classList.toggle('pk-only-h24', PK.gview === 'h24');
+    if (PK.gview === 'daily' && window.ADS_CENTRE_ROWS && window.ADS_CENTRE_ROWS.redrawDaily) window.ADS_CENTRE_ROWS.redrawDaily(host, PK.dailyMode);
+    if (PK.gview === 'h24') {
+      Array.prototype.forEach.call(host.querySelectorAll('.pk-h24[data-pk24]'), function (wrap) {
+        var id = wrap.getAttribute('data-pk24');
+        Array.prototype.forEach.call(wrap.querySelectorAll('[data-pk24win]'), function (x) { x.classList.toggle('on', x.getAttribute('data-pk24win') === PK.h24WinAll); });
+        var cc = wrap.querySelector('[data-pk24-c]'); if (cc) { try { var inst = window.echarts && window.echarts.getInstanceByDom(cc); if (inst) inst.dispose(); } catch (e) {} cc.innerHTML = '<div class="k">Reading the hours\u2026</div>'; }
+        h24Fetch(wrap, id, h24Row(id));
+      });
+    }
+    /* every bar on the page shows the same choice */
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pkgsel]'), function (s) {
+      var k = s.getAttribute('data-pkgsel');
+      s.value = PK.gview === k ? (k === 'daily' ? PK.dailyMode : PK.h24WinAll) : 'both';
+      s.classList.toggle('on', PK.gview === k);
+    });
+  }
   function h24Shell(id) {
     var w = h24Win(id);
     return '<div class="t">24 hours \u00b7 <span style="color:#5fd49a">units sold</span>, <span style="color:#ff8a73">ad spend</span> and the <span style="color:#d7dde6">average per day</span> by UK hour \u00b7 its hours shaded</div>' +
@@ -13767,7 +13806,15 @@ VIEW_CSS.push(
      opts: { ids, account, days, meta: {id: {account,title,image}}, line(id,row) -> html under the
      title, intro(id,row) -> the box's opening sentence, extra(id,row) -> html after the box,
      empty, after(host, rows) }. A listing with no ad activity in the window still gets its row. ── */
-  window.ADS_CENTRE_ROWS = { mount: function (host, opts) {
+  window.ADS_CENTRE_ROWS = { redrawDaily: function (host, mode) {
+    /* every box under `host` takes this daily mode and redraws from the answer it already holds */
+    AC_DEF_MODE = mode || 'day';
+    Array.prototype.forEach.call((host || document).querySelectorAll('[data-ac-det]'), function (el) {
+      var id = el.getAttribute('data-ac-det'), e = AC_DET[id];
+      if (e) { e.mode = AC_DEF_MODE; }
+      if (e && e.data) { el.innerHTML = acDetailHtml(id, acIntroFor(el)); acDailyMount(el, id); }
+    });
+  }, mount: function (host, opts) {
     if (!host) { return; }
     opts = opts || {};
     var ids = (opts.ids || []).map(String), want = {}; ids.forEach(function (i) { want[i] = 1; });
@@ -13933,6 +13980,9 @@ VIEW_CSS.push(
   } };
   /* the Product history answers, per listing, for the red rows' boxes; {data, err, at} */
   var AC_DET = {}, AC_DET_TTL = 10 * 60 * 1000, AC_DET_MAX = 80;
+  /* 30 Nov (owner): the daily chart's mode for boxes that have not chosen their own — the Peak pages
+     set it from the picker on every listing's bar, so one pick shows that graph the same way everywhere */
+  var AC_DEF_MODE = 'day';
   function dNum(v) { return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); }
   function dGbp(v, dp) { var n = dNum(v); if (n == null) { return '\u2014'; } var a = Math.abs(n); return (n < 0 ? '\u2212\u00a3' : '\u00a3') + (dp === 0 ? Math.round(a).toLocaleString('en-GB') : a.toFixed(2)); }
   function dCnt(v) { var n = dNum(v); return n == null ? '\u2014' : Math.round(n).toLocaleString('en-GB'); }
@@ -13977,7 +14027,7 @@ VIEW_CSS.push(
      function, shared through window.ADT_DAILY, with the same Day / Week / Month tabs; the box only
      provides the element and remembers which tab each listing is on. */
   function dDaily(D, id) {
-    var A = window.ADT_DAILY, mode = (AC_DET[id] && AC_DET[id].mode) || 'day';
+    var A = window.ADT_DAILY, mode = (AC_DET[id] && AC_DET[id].mode) || AC_DEF_MODE;
     var days = A && A.withToday ? A.withToday(D) : (D.days || []).filter(function (d) { return d && d.day; });
     var h = '<div class="ac-dsec"><h4>All-time daily ' + dSrc('orders') + dSrc('eBay ads report') + '</h4>' +
       '<div class="ac-dsub">' + esc(A && A.sub ? A.sub : 'Units sold (green), ad spend (red) and the average ad spend (white).') + '</div>';
@@ -13992,7 +14042,7 @@ VIEW_CSS.push(
     var el = root.querySelector('[data-ac-daily="' + id + '"]'); if (!el) { return; }
     var days = A.withToday ? A.withToday(e.data) : (e.data.days || []).filter(function (d) { return d && d.day; });
     var tabs = root.querySelectorAll('.ac-dtabs button');
-    var draw = function () { A.ensure().then(function () { A.draw(el, days, e.mode || 'day'); })['catch'](function (err) { el.innerHTML = '<div class="ac-dwait">' + esc((err && err.message) || 'The chart library did not load.') + '</div>'; }); };
+    var draw = function () { A.ensure().then(function () { A.draw(el, days, e.mode || AC_DEF_MODE); })['catch'](function (err) { el.innerHTML = '<div class="ac-dwait">' + esc((err && err.message) || 'The chart library did not load.') + '</div>'; }); };
     for (var i = 0; i < tabs.length; i++) tabs[i].onclick = function () { e.mode = this.getAttribute('data-dmode') || 'day'; for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j] === this); draw(); };
     draw();
   }

@@ -72,7 +72,7 @@
     if (rs.every(function (r) { return r[0] >= 15; })) return 'evening';
     return 'mixed';
   }
-  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, view: '', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
+  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, view: '', gview: '', dailyMode: '', h24WinAll: '', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
     item: '', note: '', pick: '', pickName: '', camps: null, campFor: '', campNote: '', campErr: '', campBusy: false,
     /* CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov): the listing whose campaign is open for
        changing, which is not `edit` (the hours) and never both at once. It is the row's own control,
@@ -142,6 +142,9 @@
     '.pk-h24 .l{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:9px;color:var(--text-3);margin-top:3px;text-align:center}',
     '.pk-h24 .k{font-size:10.5px;color:var(--text-3);margin-top:5px}',
     '.pk-h24-bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:4px 0 6px}.pk-h24-bar .pkt-chip{padding:3px 9px;font-size:10.5px}.pk-h24-c{width:100%;min-height:40px}',
+    /* 30 Nov (owner): the two graph pickers on every listing's bar; a pick shows that graph alone, everywhere */
+    '.pk-gsel{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--text-3);font-weight:800}.pk-gsel select{background:var(--panel);border:1px solid var(--gold-line);color:var(--text-2);border-radius:7px;padding:2px 6px;font:inherit;font-size:10.5px;font-weight:700;cursor:pointer}.pk-gsel select.on{border-color:var(--gold-a);color:var(--gold-a)}',
+    '#pktRows.pk-only-daily .pk-h24{display:none}#pktRows.pk-only-h24 .ac-dsec:has([data-ac-daily]){display:none}',
     '.pk-rline{font-size:10.5px;color:var(--text-2);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
     '.pk-rline .minibtn{padding:2px 8px;font-size:10px}',
     '.pk-box{border-color:rgba(242,176,53,.45)}',
@@ -1945,6 +1948,7 @@
     if (PK.band !== 'allday') acts += '<button class="minibtn" data-pkrm="' + esc(String(m.item_id)) + '">Remove</button>';
     else acts += '<button class="minibtn" data-pkadd="' + esc(String(m.item_id)) + '" title="put this listing on the peak list; the hours are picked on the list">Add to the list</button>';
     if (S.boxed && !S.waiting && mayDecide()) acts += '<button class="minibtn" data-pkrerun="' + esc(String(m.item_id)) + '">Run again tomorrow</button>';
+    acts += pkGraphSelects();
     return '<div class="pk-rline">' + parts.join(' \u00b7 ') + acts + '</div>';
   }
   function bandRowsMount(B) {
@@ -1972,6 +1976,11 @@
     for (i = 0; i < bl1.length; i++) bl1[i].onclick = function () { blacklistSet(this.getAttribute('data-pkbl'), true, this); };
     var bl0 = box.querySelectorAll('[data-pkunbl]');
     for (i = 0; i < bl0.length; i++) bl0[i].onclick = function () { blacklistSet(this.getAttribute('data-pkunbl'), false, this); };
+    var gs = box.querySelectorAll('[data-pkgsel]');
+    for (i = 0; i < gs.length; i++) gs[i].onchange = function () { pkGraphPick(this.getAttribute('data-pkgsel'), this.value); };
+    /* the page's standing choice applies to rows drawn after it was made */
+    var host0 = $('pktRows');
+    if (host0) { host0.classList.toggle('pk-only-daily', PK.gview === 'daily'); host0.classList.toggle('pk-only-h24', PK.gview === 'h24'); if (PK.gview === 'daily' && window.ADS_CENTRE_ROWS && window.ADS_CENTRE_ROWS.redrawDaily) window.ADS_CENTRE_ROWS.redrawDaily(host0, PK.dailyMode); }
   }
   function blacklistSet(id, on, el) {
     if (!id) return;
@@ -2000,7 +2009,37 @@
      listing from the hourly roll-up (adtoolHourWindow with item_id), one listing after another, kept
      while the page is open; the listing's own hours are shaded. */
   var H24_WINS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['d7', 'One week'], ['last_week', 'Last week'], ['d30', 'One month'], ['this_month', 'This month']];
-  function h24Win(id) { PK.h24Win = PK.h24Win || {}; return PK.h24Win[id] || 'd7'; }
+  function h24Win(id) { PK.h24Win = PK.h24Win || {}; return PK.h24Win[id] || PK.h24WinAll || 'd7'; }
+  var PK_DAILY_MODES = [['day', 'Day by day'], ['week7', 'One week'], ['lastweek', 'Last week'], ['week', 'Week by week'], ['month', 'Month by month']];
+  /* the two pickers: a choice shows THAT graph alone, in that window, under every listing on the page;
+     "show both graphs" brings the pair back */
+  function pkGraphSelects() {
+    var opt = function (list, cur, on) { return '<option value="both"' + (!on ? ' selected' : '') + '>show both graphs</option>' + list.map(function (x) { return '<option value="' + x[0] + '"' + (on && cur === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join(''); };
+    return '<span class="pk-gsel">All-time daily <select data-pkgsel="daily" class="' + (PK.gview === 'daily' ? 'on' : '') + '">' + opt(PK_DAILY_MODES, PK.dailyMode || 'day', PK.gview === 'daily') + '</select></span>' +
+      '<span class="pk-gsel">24 hours <select data-pkgsel="h24" class="' + (PK.gview === 'h24' ? 'on' : '') + '">' + opt(H24_WINS, PK.h24WinAll || 'd7', PK.gview === 'h24') + '</select></span>';
+  }
+  function pkGraphPick(kind, v) {
+    var host = $('pktRows'); if (!host) return;
+    if (!v || v === 'both') { PK.gview = ''; }
+    else { PK.gview = kind; if (kind === 'daily') PK.dailyMode = v; else { PK.h24WinAll = v; PK.h24Win = {}; } }
+    host.classList.toggle('pk-only-daily', PK.gview === 'daily');
+    host.classList.toggle('pk-only-h24', PK.gview === 'h24');
+    if (PK.gview === 'daily' && window.ADS_CENTRE_ROWS && window.ADS_CENTRE_ROWS.redrawDaily) window.ADS_CENTRE_ROWS.redrawDaily(host, PK.dailyMode);
+    if (PK.gview === 'h24') {
+      Array.prototype.forEach.call(host.querySelectorAll('.pk-h24[data-pk24]'), function (wrap) {
+        var id = wrap.getAttribute('data-pk24');
+        Array.prototype.forEach.call(wrap.querySelectorAll('[data-pk24win]'), function (x) { x.classList.toggle('on', x.getAttribute('data-pk24win') === PK.h24WinAll); });
+        var cc = wrap.querySelector('[data-pk24-c]'); if (cc) { try { var inst = window.echarts && window.echarts.getInstanceByDom(cc); if (inst) inst.dispose(); } catch (e) {} cc.innerHTML = '<div class="k">Reading the hours\u2026</div>'; }
+        h24Fetch(wrap, id, h24Row(id));
+      });
+    }
+    /* every bar on the page shows the same choice */
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pkgsel]'), function (s) {
+      var k = s.getAttribute('data-pkgsel');
+      s.value = PK.gview === k ? (k === 'daily' ? PK.dailyMode : PK.h24WinAll) : 'both';
+      s.classList.toggle('on', PK.gview === k);
+    });
+  }
   function h24Shell(id) {
     var w = h24Win(id);
     return '<div class="t">24 hours \u00b7 <span style="color:#5fd49a">units sold</span>, <span style="color:#ff8a73">ad spend</span> and the <span style="color:#d7dde6">average per day</span> by UK hour \u00b7 its hours shaded</div>' +

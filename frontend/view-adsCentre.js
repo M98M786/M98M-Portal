@@ -340,7 +340,15 @@ VIEW_CSS.push(
      opts: { ids, account, days, meta: {id: {account,title,image}}, line(id,row) -> html under the
      title, intro(id,row) -> the box's opening sentence, extra(id,row) -> html after the box,
      empty, after(host, rows) }. A listing with no ad activity in the window still gets its row. ── */
-  window.ADS_CENTRE_ROWS = { mount: function (host, opts) {
+  window.ADS_CENTRE_ROWS = { redrawDaily: function (host, mode) {
+    /* every box under `host` takes this daily mode and redraws from the answer it already holds */
+    AC_DEF_MODE = mode || 'day';
+    Array.prototype.forEach.call((host || document).querySelectorAll('[data-ac-det]'), function (el) {
+      var id = el.getAttribute('data-ac-det'), e = AC_DET[id];
+      if (e) { e.mode = AC_DEF_MODE; }
+      if (e && e.data) { el.innerHTML = acDetailHtml(id, acIntroFor(el)); acDailyMount(el, id); }
+    });
+  }, mount: function (host, opts) {
     if (!host) { return; }
     opts = opts || {};
     var ids = (opts.ids || []).map(String), want = {}; ids.forEach(function (i) { want[i] = 1; });
@@ -506,6 +514,9 @@ VIEW_CSS.push(
   } };
   /* the Product history answers, per listing, for the red rows' boxes; {data, err, at} */
   var AC_DET = {}, AC_DET_TTL = 10 * 60 * 1000, AC_DET_MAX = 80;
+  /* 30 Nov (owner): the daily chart's mode for boxes that have not chosen their own — the Peak pages
+     set it from the picker on every listing's bar, so one pick shows that graph the same way everywhere */
+  var AC_DEF_MODE = 'day';
   function dNum(v) { return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); }
   function dGbp(v, dp) { var n = dNum(v); if (n == null) { return '\u2014'; } var a = Math.abs(n); return (n < 0 ? '\u2212\u00a3' : '\u00a3') + (dp === 0 ? Math.round(a).toLocaleString('en-GB') : a.toFixed(2)); }
   function dCnt(v) { var n = dNum(v); return n == null ? '\u2014' : Math.round(n).toLocaleString('en-GB'); }
@@ -550,7 +561,7 @@ VIEW_CSS.push(
      function, shared through window.ADT_DAILY, with the same Day / Week / Month tabs; the box only
      provides the element and remembers which tab each listing is on. */
   function dDaily(D, id) {
-    var A = window.ADT_DAILY, mode = (AC_DET[id] && AC_DET[id].mode) || 'day';
+    var A = window.ADT_DAILY, mode = (AC_DET[id] && AC_DET[id].mode) || AC_DEF_MODE;
     var days = A && A.withToday ? A.withToday(D) : (D.days || []).filter(function (d) { return d && d.day; });
     var h = '<div class="ac-dsec"><h4>All-time daily ' + dSrc('orders') + dSrc('eBay ads report') + '</h4>' +
       '<div class="ac-dsub">' + esc(A && A.sub ? A.sub : 'Units sold (green), ad spend (red) and the average ad spend (white).') + '</div>';
@@ -565,7 +576,7 @@ VIEW_CSS.push(
     var el = root.querySelector('[data-ac-daily="' + id + '"]'); if (!el) { return; }
     var days = A.withToday ? A.withToday(e.data) : (e.data.days || []).filter(function (d) { return d && d.day; });
     var tabs = root.querySelectorAll('.ac-dtabs button');
-    var draw = function () { A.ensure().then(function () { A.draw(el, days, e.mode || 'day'); })['catch'](function (err) { el.innerHTML = '<div class="ac-dwait">' + esc((err && err.message) || 'The chart library did not load.') + '</div>'; }); };
+    var draw = function () { A.ensure().then(function () { A.draw(el, days, e.mode || AC_DEF_MODE); })['catch'](function (err) { el.innerHTML = '<div class="ac-dwait">' + esc((err && err.message) || 'The chart library did not load.') + '</div>'; }); };
     for (var i = 0; i < tabs.length; i++) tabs[i].onclick = function () { e.mode = this.getAttribute('data-dmode') || 'day'; for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('on', tabs[j] === this); draw(); };
     draw();
   }
