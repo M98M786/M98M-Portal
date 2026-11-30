@@ -35650,9 +35650,12 @@ const ROUTES = {
          rest of that product range has to come off sale with it. EndFixedPriceItem is the only way to do
          that from here. It ENDS a listing — orders already placed are untouched, but the listing and its
          sales history stop. Nothing calls it on a schedule; it is only ever run from a named list. */
+      /* 30 Nov (owner): a £2.00 order on a £8.06 listing, and no reader of the listing's price saw it.
+         GetItemTransactions is the one read that says HOW a line item was priced — Best Offer / seller
+         offer, the price paid, when. Read-only; it returns nothing to anyone but the seller. */
       const TRADE_CALLS = ['GetItem', 'ReviseFixedPriceItem', 'GetSellerList', 'GetMyMessages', 'GetMemberMessages',
         'VerifyAddFixedPriceItem', 'AddFixedPriceItem', 'UploadSiteHostedPictures', 'GetUserPreferences',
-        'EndFixedPriceItem'];
+        'EndFixedPriceItem', 'GetItemTransactions'];
       if (TRADE_CALLS.indexOf(call) < 0) {
         throw new Error('SAY: call must be one of ' + TRADE_CALLS.join(', ') + ' or taxonomyAspects');
       }
