@@ -5758,12 +5758,14 @@ function adtYdaySplice(todayUk) {
      are still yesterday's closing totals, which is exactly the window this fallback exists for. */
   const closing = '(SELECT account, item_id, ROUND(SUM(cum_spend), 2) AS spend, ROUND(SUM(CASE WHEN family = \'cpc\' THEN cum_spend ELSE 0 END), 2) AS cpc_spend, SUM(cum_clicks) AS clicks, SUM(cum_units) AS attr_units, ROUND(SUM(cum_revenue), 2) AS attr_revenue ' +
     'FROM adtool_intraday_latest WHERE report_day = \'' + y + '\' GROUP BY account, item_id)';
-  const useC = 'd.spend IS NULL AND d.day = \'' + y + '\'';
+  /* "not landed" is an empty ad column OR a nought written at the roll-up before the report (the roll-up
+     runs at 00:21 UK, the report lands about 08:05), where a closing reading says money was spent */
+  const useC = '(d.spend IS NULL OR d.spend = 0) AND c.spend > 0 AND d.day = \'' + y + '\'';
   const pick = c => 'CASE WHEN ' + useC + ' THEN c.' + c + ' ELSE d.' + c + ' END AS ' + c;
   return '(SELECT d.account, d.item_id, d.day, d.weekday, d.dom, d.orders, d.units, d.revenue, d.actual_profit, d.pending_cost_orders, d.pending_fee_orders, d.refunds, ' +
     pick('clicks') + ', ' + pick('spend') + ', ' + pick('cpc_spend') + ', ' + pick('attr_units') + ', ' + pick('attr_revenue') + ', ' +
     'CASE WHEN ' + useC + ' THEN (CASE WHEN c.spend > 0 THEN c.attr_revenue / c.spend END) ELSE d.roas END AS roas ' +
-    'FROM adtool_listing_day d LEFT JOIN ' + closing + ' c ON c.item_id = d.item_id AND d.day = \'' + y + '\' AND d.spend IS NULL ' +
+    'FROM adtool_listing_day d LEFT JOIN ' + closing + ' c ON c.item_id = d.item_id AND d.day = \'' + y + '\' AND (d.spend IS NULL OR d.spend = 0) ' +
     'UNION ALL SELECT c.account, c.item_id, \'' + y + '\' AS day, ' + wd + ' AS weekday, ' + dom + ' AS dom, 0 AS orders, 0 AS units, 0 AS revenue, ROUND(0 - COALESCE(c.cpc_spend, 0) * 1.2, 2) AS actual_profit, 0 AS pending_cost_orders, 0 AS pending_fee_orders, 0 AS refunds, ' +
     'c.clicks, c.spend, c.cpc_spend, c.attr_units, c.attr_revenue, CASE WHEN c.spend > 0 THEN c.attr_revenue / c.spend END AS roas ' +
     'FROM ' + closing + ' c WHERE NOT EXISTS (SELECT 1 FROM adtool_listing_day d2 WHERE d2.item_id = c.item_id AND d2.day = \'' + y + '\'))';
