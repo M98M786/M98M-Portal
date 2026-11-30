@@ -141,6 +141,7 @@
     '.pk-h24 .g .b i.u{background:#2fb170}.pk-h24 .g .b i.s{background:#e0563f}',
     '.pk-h24 .l{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:9px;color:var(--text-3);margin-top:3px;text-align:center}',
     '.pk-h24 .k{font-size:10.5px;color:var(--text-3);margin-top:5px}',
+    '.pk-h24-bar{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:4px 0 6px}.pk-h24-bar .pkt-chip{padding:3px 9px;font-size:10.5px}.pk-h24-c{width:100%;min-height:40px}',
     '.pk-rline{font-size:10.5px;color:var(--text-2);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
     '.pk-rline .minibtn{padding:2px 8px;font-size:10px}',
     '.pk-box{border-color:rgba(242,176,53,.45)}',
@@ -1955,7 +1956,7 @@
       ids: rows.map(function (m) { return String(m.item_id); }), account: PK.account || '', days: 14, meta: meta,
       line: function (id) { return byId[id] ? bandRowLine(byId[id]) : ''; },
       intro: function (id) { var m = byId[id] || {}; return 'Its Product history, in the page\u2019s own order' + (m.rule && m.rule.boxed ? ' \u2014 this listing waits in the Rerun box' : '') + ':'; },
-      extra: function (id) { return '<div class="pk-h24" data-pk24="' + esc(id) + '"><div class="t">24 hours \u00b7 the last 7 days</div><div class="k">Reading the hours\u2026</div></div>'; },
+      extra: function (id) { return '<div class="pk-h24" data-pk24="' + esc(id) + '"></div>'; },
       empty: PK.band === 'allday' ? 'No all-day listing matches.' : 'Nothing on the list with ' + PK.band + ' hours' + (PK.account ? ' for ' + PK.account : '') + '.',
       after: function (h2) { wireBandRows(h2); h24Load(h2); }
     });
@@ -1992,48 +1993,103 @@
       return load(true);
     }).catch(function (e) { if (el) { el.disabled = false; el.textContent = 'Run again tomorrow'; } toast((e && e.message) || 'The decision did not go through.'); });
   }
-  /* THE 24-HOUR BOX: the listing's own hours over the last seven days, units sold (green) and ad spend
-     (red) by UK hour, from the same profile read the Peak page already makes; the page's own hours are
-     shaded. One listing after another, kept while the page is open. */
-  function h24Html(id, P, m) {
-    var hours = (P && P.profile && P.profile.hours) || null;
-    if (!Array.isArray(hours) || hours.length !== 24) return '<div class="t">24 hours \u00b7 the last 7 days</div><div class="k">No hour-by-hour reading for this listing yet.</div>';
-    var inH = {}, rs = m && m.hours ? String(m.hours).split(',') : [];
-    rs.forEach(function (p) { var mm = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(p.trim()); if (!mm) return; var a = Number(mm[1]), b = Number(mm[2]), x = a; var guard = 0; while (x !== b && guard++ < 24) { inH[x] = 1; x = (x + 1) % 24; } });
-    var maxU = 0, maxS = 0, i;
-    for (i = 0; i < 24; i++) { var hh0 = hours[i] || {}; maxU = Math.max(maxU, num(hh0.units_raw) || 0); maxS = Math.max(maxS, num(hh0.spend_raw) || 0); }
-    var nowH = ukHourNow(), tu = 0, ts = 0;
-    var g = '';
-    for (i = 0; i < 24; i++) {
-      var hx = hours[i] || {}, u = num(hx.units_raw) || 0, s = num(hx.spend_raw) || 0; tu += u; ts += s;
-      g += '<div class="b' + (inH[i] ? ' in' : '') + (nowH === i ? ' now' : '') + '" title="' + esc(clock(i) + ' UK \u00b7 ' + cnt(u) + ' units \u00b7 ' + gbp(s) + ' ad spend' + (inH[i] ? ' \u00b7 inside its hours' : '')) + '">' +
-        '<i class="u" style="height:' + (maxU > 0 ? Math.max(u > 0 ? 4 : 0, Math.round(u / maxU * 100)) : 0) + '%"></i>' +
-        '<i class="s" style="height:' + (maxS > 0 ? Math.max(s > 0 ? 4 : 0, Math.round(s / maxS * 100)) : 0) + '%"></i></div>';
-    }
-    var l = ''; for (i = 0; i < 24; i++) l += '<div>' + (i % 3 === 0 ? i : '') + '</div>';
-    return '<div class="t">24 hours \u00b7 the last 7 days \u00b7 <span style="color:#5fd49a">units</span> and <span style="color:#ff8a73">ad spend</span> by UK hour' + (rs.length ? ' \u00b7 its hours shaded' : '') + '</div>' +
-      '<div class="g">' + g + '</div><div class="l">' + l + '</div>' +
-      '<div class="k">' + cnt(tu) + ' units and ' + gbp(ts) + ' of ad spend over the seven days' + (P && P.profile && P.profile.days != null ? ' \u00b7 ' + cnt(P.profile.days) + ' days read' : '') + '</div>';
+  /* THE 24-HOUR CHART (30 Nov, owner): "present it the same way as the All-time daily chart, but every
+     figure the reflection of the 24 hours, with Today / Yesterday / one week / week / month on offer".
+     The same bars as the daily chart — units sold green, ad spend red, the average per day white, the
+     figure on every bar — over the 24 UK hours, summed across the window chosen on the chips. Read per
+     listing from the hourly roll-up (adtoolHourWindow with item_id), one listing after another, kept
+     while the page is open; the listing's own hours are shaded. */
+  var H24_WINS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['d7', 'One week'], ['last_week', 'Last week'], ['d30', 'One month'], ['this_month', 'This month']];
+  function h24Win(id) { PK.h24Win = PK.h24Win || {}; return PK.h24Win[id] || 'd7'; }
+  function h24Shell(id) {
+    var w = h24Win(id);
+    return '<div class="t">24 hours \u00b7 <span style="color:#5fd49a">units sold</span>, <span style="color:#ff8a73">ad spend</span> and the <span style="color:#d7dde6">average per day</span> by UK hour \u00b7 its hours shaded</div>' +
+      '<div class="pk-h24-bar">' + H24_WINS.map(function (x) { return '<button type="button" class="pkt-chip' + (w === x[0] ? ' on' : '') + '" data-pk24win="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '<span class="k" data-pk24-lab style="margin:0 0 0 8px"></span></div>' +
+      '<div class="pk-h24-c" data-pk24-c="' + esc(id) + '"><div class="k">Reading the hours\u2026</div></div><div class="k" data-pk24-note></div>';
   }
+  function h24Rows(m) {
+    var inH = {}, rs = m && m.hours ? String(m.hours).split(',') : [];
+    rs.forEach(function (p) { var mm = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(p.trim()); if (!mm) return; var a = Number(mm[1]), b = Number(mm[2]), x = a, guard = 0; while (x !== b && guard++ < 24) { inH[x] = 1; x = (x + 1) % 24; } });
+    return inH;
+  }
+  function h24Draw(box, id, W, m) {
+    var c = box.querySelector('[data-pk24-c]'), lab = box.querySelector('[data-pk24-lab]'), note = box.querySelector('[data-pk24-note]');
+    if (!c) return;
+    var hs = Array.isArray(W && W.hours) ? W.hours : [], by = {};
+    hs.forEach(function (h) { by[Number(h.hour_uk)] = h; });
+    var days = Math.max(1, num(W && W.days_with_data) || 0), per = (W && W.period) || {};
+    if (lab) lab.textContent = (per.label || '') + (per.from ? ' \u00b7 ' + (per.from === per.to ? per.from : per.from + ' \u2192 ' + per.to) : '') + (days > 1 ? ' \u00b7 ' + days + ' days with hours' : '');
+    var units = [], spend = [], avg = [], x = [], tu = 0, ts = 0, i;
+    for (i = 0; i < 24; i++) { var h = by[i] || {}; var u = num(h.units) || 0, s = num(h.spend) || 0; units.push(u); spend.push(Math.round(s * 100) / 100); avg.push(Math.round(s / days * 100) / 100); x.push(clock(i)); tu += u; ts += s; }
+    if (!hs.length) { c.innerHTML = '<div class="k">Nothing is recorded by the hour for this listing over ' + esc(String(per.label || 'this window').toLowerCase()) + '.</div>'; if (note) note.textContent = ''; return; }
+    var inH = h24Rows(m), areas = [], start = null;
+    for (i = 0; i <= 24; i++) { var on = i < 24 && inH[i]; if (on && start === null) start = i; if (!on && start !== null) { areas.push([{ xAxis: clock(start) }, { xAxis: clock(i - 1) }]); start = null; } }
+    var A = window.ADT_DAILY;
+    var draw = function () {
+      if (!window.echarts) { c.innerHTML = '<div class="k">The chart library did not load.</div>'; return; }
+      c.innerHTML = ''; c.style.height = '230px';
+      var inst = window.echarts.getInstanceByDom(c) || window.echarts.init(c, null, { renderer: 'canvas' });
+      var money = function (v) { return v > 0 ? '\u00a3' + Number(v).toFixed(2) : ''; };
+      var lbl = function (f, color) { return { show: true, position: 'top', color: color, fontSize: 9, fontWeight: 700, formatter: function (p2) { return f(p2.value); } }; };
+      inst.setOption({
+        backgroundColor: 'transparent', animation: false,
+        grid: { left: 44, right: 50, top: 34, bottom: 26 },
+        tooltip: { trigger: 'axis', backgroundColor: 'rgba(4,6,10,.92)', borderColor: 'rgba(255,255,255,.14)', textStyle: { color: '#fff', fontSize: 12 }, formatter: function (ps) { var k = ps && ps.length ? ps[0].dataIndex : 0; return clock(k) + ' UK' + (inH[k] ? ' \u00b7 inside its hours' : '') + '<br>' + units[k] + ' unit' + (units[k] === 1 ? '' : 's') + ' sold<br>ad spend \u00a3' + spend[k].toFixed(2) + '<br>average per day \u00a3' + avg[k].toFixed(2); } },
+        legend: { top: 0, right: 0, textStyle: { color: '#9aa4b1', fontSize: 10 }, itemWidth: 10, itemHeight: 10, data: ['Units sold', 'Ad spend', 'Average per day'] },
+        xAxis: { type: 'category', data: x, axisLine: { lineStyle: { color: 'rgba(255,255,255,.18)' } }, axisTick: { show: false }, axisLabel: { color: '#66707c', fontSize: 9, interval: 2 } },
+        yAxis: [{ type: 'value', minInterval: 1, max: Math.max(2, Math.ceil(Math.max.apply(null, [0].concat(units)) * 1.25)), splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, axisLabel: { color: '#66707c', fontSize: 9 } },
+          { type: 'value', max: Math.max(1, Math.ceil(Math.max.apply(null, [0].concat(spend, avg)) * 1.3 * 100) / 100), splitLine: { show: false }, axisLabel: { color: '#66707c', fontSize: 9, formatter: '\u00a3{value}' } }],
+        series: [
+          { name: 'Units sold', type: 'bar', data: units, itemStyle: { color: '#2fb170', borderRadius: [3, 3, 0, 0] }, barMaxWidth: 9, barGap: '15%', barCategoryGap: '35%', label: lbl(function (v) { return v > 0 ? String(v) : ''; }, '#5fd49a'),
+            markArea: areas.length ? { silent: true, itemStyle: { color: 'rgba(242,176,53,.12)' }, data: areas } : undefined },
+          { name: 'Ad spend', type: 'bar', yAxisIndex: 1, data: spend, itemStyle: { color: '#e0563f', borderRadius: [3, 3, 0, 0] }, barMaxWidth: 9, label: lbl(money, '#ff8a73') },
+          { name: 'Average per day', type: 'bar', yAxisIndex: 1, data: avg, itemStyle: { color: 'rgba(230,236,245,.85)', borderRadius: [3, 3, 0, 0] }, barMaxWidth: 9, label: lbl(days > 1 ? money : function () { return ''; }, 'rgba(255,255,255,.85)') }
+        ]
+      }, true);
+      inst.resize();
+    };
+    if (A && A.ensure) { A.ensure().then(draw)['catch'](function () { c.innerHTML = '<div class="k">The chart library did not load.</div>'; }); } else { draw(); }
+    if (note) note.textContent = cnt(tu) + ' unit' + (tu === 1 ? '' : 's') + ' and \u00a3' + ts.toFixed(2) + ' of ad spend over ' + String(per.label || 'the window').toLowerCase() + (days > 1 ? ' \u00b7 average per day \u00a3' + (ts / days).toFixed(2) : '') + (W.published && W.published.before_first_reading ? ' \u00b7 \u00a3' + Number(W.published.before_first_reading).toFixed(2) + ' of overnight money has no hour and is not on the chart' : '');
+  }
+  function h24Fetch(box, id, m, done) {
+    var win = h24Win(id), key = id + '|' + win;
+    var c = PK.h24[key];
+    if (c && c.data) { h24Draw(box, id, c.data, m); if (done) done(); return; }
+    var p = adtPeriodParams({ key: win }); p.item_id = id;
+    api('adtoolHourWindow', p).then(function (W) { PK.h24[key] = { data: W || {} }; })
+      ['catch'](function (e) { PK.h24[key] = { data: null, err: (e && e.message) || 'no answer' }; })
+      .then(function () {
+        var el2 = box.querySelector('[data-pk24="' + id + '"]');
+        if (el2 && h24Win(id) === win) {
+          var r = PK.h24[key];
+          if (r.data) h24Draw(el2, id, r.data, m);
+          else { var cc = el2.querySelector('[data-pk24-c]'); if (cc) cc.innerHTML = '<div class="k">The hours could not be read: ' + esc(r.err || '') + '</div>'; }
+        }
+        if (done) done();
+      });
+  }
+  function h24Row(id) { return manualAll().concat(((PK.data || {}).all_day) || []).concat(blacklistRows()).filter(function (x) { return String(x.item_id) === id; })[0]; }
   function h24Load(box) {
     var els = box.querySelectorAll('[data-pk24]'), ids = [], i;
-    for (i = 0; i < els.length && ids.length < 60; i++) {
+    for (i = 0; i < els.length && ids.length < 80; i++) {
       var id = els[i].getAttribute('data-pk24');
-      if (PK.h24[id] && PK.h24[id].data) { els[i].innerHTML = h24Html(id, PK.h24[id].data, manualAll().concat(((PK.data || {}).all_day) || []).filter(function (m) { return String(m.item_id) === id; })[0]); continue; }
+      els[i].innerHTML = h24Shell(id);
       ids.push(id);
     }
+    /* the chips: one listing's window at a time, and the chart redraws from the read it already holds */
+    Array.prototype.forEach.call(box.querySelectorAll('[data-pk24win]'), function (b) {
+      b.onclick = function () {
+        var wrap = this.closest('[data-pk24]'), id2 = wrap && wrap.getAttribute('data-pk24'); if (!id2) return;
+        PK.h24Win = PK.h24Win || {}; PK.h24Win[id2] = this.getAttribute('data-pk24win');
+        Array.prototype.forEach.call(wrap.querySelectorAll('[data-pk24win]'), function (x) { x.classList.toggle('on', x === b); });
+        var cc = wrap.querySelector('[data-pk24-c]'); if (cc) { try { var inst = window.echarts && window.echarts.getInstanceByDom(cc); if (inst) inst.dispose(); } catch (e) {} cc.innerHTML = '<div class="k">Reading the hours\u2026</div>'; }
+        h24Fetch(wrap, id2, h24Row(id2));
+      };
+    });
     var next = function () {
       var id = ids.shift(); if (!id) return;
-      api('adtoolPeakProfile', { item_id: id, days: 7 }).then(function (P) { PK.h24[id] = { data: P || {} }; })
-        .catch(function (e) { PK.h24[id] = { data: null, err: (e && e.message) || 'no answer' }; })
-        .then(function () {
-          var el2 = box.querySelector('[data-pk24="' + id + '"]');
-          if (el2) {
-            var m = manualAll().concat(((PK.data || {}).all_day) || []).filter(function (x) { return String(x.item_id) === id; })[0];
-            el2.innerHTML = PK.h24[id].data ? h24Html(id, PK.h24[id].data, m) : '<div class="t">24 hours</div><div class="k">The hours could not be read: ' + esc(PK.h24[id].err || '') + '</div>';
-          }
-          next();
-        });
+      var wrap = box.querySelector('[data-pk24="' + id + '"]'); if (!wrap) { next(); return; }
+      h24Fetch(wrap, id, h24Row(id), next);
     };
     next();
   }

@@ -3,6 +3,7 @@
 ## 30 Nov 2026 — yesterday before eBay publishes it
 
 - **Every day-window read** (the Peak-time overview on the three Peak pages, the Overview's own tiles, categories, cases, the Yesterday / 7 d / 30 d tiles of the command block): until eBay publishes a day's advertising report (about 08:05 UK the next morning) yesterday now carries each listing's last five-minute reading as the day's closing total, the rule the Ads command centre already used (`adtYdaySplice`, used by `adtDaySrc` and the command tiles). Before, yesterday read as £0 from midnight until the report landed.
+- **The 24-hour chart under every Peak listing** (owner): drawn like the All-time daily chart — units sold green, ad spend red, the average per day white, the figure on every bar — over the 24 UK hours, summed across the window picked on its own chips (Today, Yesterday, One week, Last week, One month, This month), the listing's hours shaded; read per listing from the hourly roll-up (`adtoolHourWindow` now takes `item_id`).
 - **Hour by hour on Today before 08:05 UK** (Overview and the Peak pages): with no ad reading of the day yet, the block draws yesterday's hours under a note saying so instead of sitting empty; today's figures take over as they arrive.
 - **Peak pages**: the Hour by hour block waits for the Overview's chart code to load instead of staying blank, and says so if it never comes.
 

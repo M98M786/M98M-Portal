@@ -9893,8 +9893,12 @@ const ADTOOL_ACTIONS_P3 = {
       const today = ukDate('');
       const w = adtPeriodOr(p, today, 'yesterday');
       const acct = String((p && p.account) || '').trim();
-      const bind = [w.from, w.to]; if (acct) bind.push(acct);
-      const aw = acct ? ' AND account = ?3' : '';
+      /* 30 Nov (owner): the same read for ONE listing — the 24-hour box under every row of the Peak
+         pages asks it with item_id and any window: today, yesterday, a week, a month */
+      const iid = String((p && p.item_id) || '').replace(/\D/g, '').slice(0, 20);
+      const bind = [w.from, w.to]; if (acct) bind.push(acct); if (iid) bind.push(iid);
+      const aw = (acct ? ' AND account = ?3' : '') + (iid ? ' AND item_id = ?' + (acct ? 4 : 3) : '');
+      const bindFor = (a, b) => { const arr = [a, b]; if (acct) arr.push(acct); if (iid) arr.push(iid); return arr; };
       /* 28 Nov (owner): "the data on the Peak pages must be exclusively the listings in play in their
          peak time, not all listings in CPC" — the same cohort join the Overview's two actions take,
          so the hours here are the hours of that page's listings and no others */
@@ -9924,7 +9928,7 @@ const ADTOOL_ACTIONS_P3 = {
       const pubTo = w.to < today ? w.to : adtAddDays(today, -1);
       const pub = pubTo >= w.from ? ((await env.DB.prepare(
         'SELECT ROUND(SUM(COALESCE(spend, 0)), 2) AS spend, SUM(COALESCE(orders, 0)) AS orders, COUNT(DISTINCT day) AS days FROM adtool_listing_day' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
-      ).bind(...(acct ? [w.from, pubTo, acct] : [w.from, pubTo])).first().catch(() => null)) || {}) : {};
+      ).bind(...bindFor(w.from, pubTo)).first().catch(() => null)) || {}) : {};
       /* THE MONEY WITH NO HOUR, NAMED (6 Nov, the owner: "between 1 am and 6 am I do not see any
          CPC deducted"). eBay dates a report task in Pacific time and refuses one for a day Pacific has
          not reached, so no reading of a day exists before ~08:05 UK: everything spent from midnight to
@@ -9933,7 +9937,7 @@ const ADTOOL_ACTIONS_P3 = {
          estimate, said as one. */
       const raw = pubTo >= w.from ? ((await env.DB.prepare(
         'SELECT ROUND(SUM(COALESCE(spend_s, 0)), 2) AS spend_s, ROUND(SUM(COALESCE(carry_spend, 0)), 2) AS carry_all FROM adtool_listing_hour' + cj + ' WHERE day >= ?1 AND day <= ?2' + aw
-      ).bind(...(acct ? [w.from, pubTo, acct] : [w.from, pubTo])).first().catch(() => null)) || {}) : {};
+      ).bind(...bindFor(w.from, pubTo)).first().catch(() => null)) || {}) : {};
       const base = (Number(raw.spend_s) || 0) + (Number(raw.carry_all) || 0), pubSpend = Number(pub.spend) || 0;
       const beforeFirst = pubSpend > 0 && base > 0 ? round2(pubSpend * (Number(raw.carry_all) || 0) / base) : 0;
       /* THE LUMP BY THE HOUR IT ARRIVED IN (6 Nov, the owner: "yes, estimate it"). A day's first
@@ -9946,7 +9950,7 @@ const ADTOOL_ACTIONS_P3 = {
       for (const r of rows) { const c = Number(r.carry_all) || 0; if (c > 0) { carryAll += c; arr.push({ hour: Number(r.hour), raw: c }); } }
       const nightTotal = round2(beforeFirst + carry);
       const arrivals = carryAll > 0 ? arr.map(a => ({ hour: a.hour, amount: round2(nightTotal * a.raw / carryAll) })) : [];
-      return { period: w, account: acct || 'all', today, hours, cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null,
+      return { period: w, account: acct || 'all', today, hours, cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null, item_id: iid || null,
         published: { spend: round2(pubSpend), orders: Number(pub.orders) || 0, days: Number(pub.days) || 0, to: pubTo, before_first_reading: beforeFirst, first_reading_uk: 'about 08:05' },
         overnight: { total: nightTotal, published_part: beforeFirst, unpublished_part: round2(carry), arrivals, first_reading_uk: 'about 08:05', basis: 'spread by the page over the hours before each arrival: half evenly, half by those hours\u2019 orders' },
         days_with_data: Number(dayRow.days) || 0, first_day: dayRow.first_day || null, last_day: dayRow.last_day || null,
@@ -35650,9 +35654,12 @@ const ROUTES = {
          rest of that product range has to come off sale with it. EndFixedPriceItem is the only way to do
          that from here. It ENDS a listing — orders already placed are untouched, but the listing and its
          sales history stop. Nothing calls it on a schedule; it is only ever run from a named list. */
+      /* 30 Nov (owner): a £2.00 order on a £8.06 listing, and no reader of the listing's price saw it.
+         GetItemTransactions is the one read that says HOW a line item was priced — Best Offer / seller
+         offer, the price paid, when. Read-only; it returns nothing to anyone but the seller. */
       const TRADE_CALLS = ['GetItem', 'ReviseFixedPriceItem', 'GetSellerList', 'GetMyMessages', 'GetMemberMessages',
         'VerifyAddFixedPriceItem', 'AddFixedPriceItem', 'UploadSiteHostedPictures', 'GetUserPreferences',
-        'EndFixedPriceItem'];
+        'EndFixedPriceItem', 'GetItemTransactions'];
       if (TRADE_CALLS.indexOf(call) < 0) {
         throw new Error('SAY: call must be one of ' + TRADE_CALLS.join(', ') + ' or taxonomyAspects');
       }
