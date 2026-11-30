@@ -186,6 +186,10 @@ function pushEngineSync() {
   try { costs = pushEngineCosts(); }
   catch (e) { logActivity_('system', 'ENGINE_COST_FAIL', 'all', '', '', String(e && e.message || e).slice(0, 160)); }
 
+  /* 30 Nov: go-live → Central Main Sheet supplier links, pull model (see centralFillPull_) */
+  try { logActivity_('system', 'ENGINE_CENTRAL_FILL_PULL', 'all', '', '', String(centralFillPull_()).slice(0, 160)); }
+  catch (e) { logActivity_('system', 'ENGINE_CENTRAL_FILL_FAIL', 'all', '', '', String(e && e.message || e).slice(0, 160)); }
+
   /* SPEED Phase 2 (25 Aug). Every department's landing page used to re-read the TASKS tab on
    * each open — 4.2 seconds, on the first screen a person sees each morning. The tab stays the
    * master record; this mirrors it into D1 so the boards can answer in ~50ms. Dates go through
@@ -285,8 +289,13 @@ const CENTRAL_FILL_ALIASES = {
 function actionEngineCentralFill_(payload) {
   const key = PropertiesService.getScriptProperties().getProperty('ENGINE_SYNC_KEY');
   if (!key || String(payload.key || '') !== key) throw new Error('auth');
-  const account = String(payload.account || '').trim(), itemId = String(payload.item_id || '').replace(/\D/g, '');
-  const values = payload.values || {};
+  return centralFillWrite_(String(payload.account || ''), String(payload.item_id || ''), payload.values || {});
+}
+/* The write itself, shared by the deployed action above and the hourly PULL below (30 Nov): every
+   Main Sheet row of the item (variation listings have two), BLANK CELLS ONLY, under the script lock. */
+function centralFillWrite_(accountIn, itemIn, values) {
+  const account = String(accountIn || '').trim(), itemId = String(itemIn || '').replace(/\D/g, '');
+  values = values || {};
   if (!account || !/^\d{9,14}$/.test(itemId)) throw new Error('SAY: account and item_id are needed');
   const id = bridgeResolveSheetId_('account', account, 'central');
   if (!id) return { ok: false, reason: 'no central sheet connected for ' + account, guard: 'central_fill' };
@@ -338,6 +347,29 @@ function actionEngineCentralFill_(payload) {
   logActivity_('engine@worker', 'ENGINE_CENTRAL_FILL', id + '!Main Sheet!' + itemId, '', JSON.stringify(values).slice(0, 180),
     'rows ' + rows.join(',') + ' · written ' + written.length + ' · kept ' + kept.length);
   return { ok: true, shadow: false, rows: rows, written: written, kept: kept, missing_headers: missing, guard: 'central_fill' };
+}
+
+
+/* PULL model (30 Nov, owner: "do it by yourself"): this runs from the hourly pushEngineSync, which
+   executes SAVED code — so a Save makes it live and the 200-version deploy wall never stands between
+   a go-live and its supplier links. Asks the engine for the queue, writes with the shared core, posts
+   each reply back for the ledger. Never throws into the hourly job; 60 s budget. */
+function centralFillPull_() {
+  const t0 = Date.now();
+  let q;
+  try { q = enginePost_('centralFillQueue', { limit: 20 }); } catch (e) { return 'queue unreachable: ' + String(e && e.message || e).slice(0, 100); }
+  const items = (q && q.items) || [];
+  if (!items.length) return 'nothing queued';
+  const results = [];
+  for (let i = 0; i < items.length && Date.now() - t0 < 60000; i++) {
+    const it = items[i] || {};
+    let reply;
+    try { reply = centralFillWrite_(String(it.account || ''), String(it.item_id || ''), it.values || {}); }
+    catch (e) { reply = { ok: false, reason: String(e && e.message || e).slice(0, 120) }; }
+    results.push({ item_id: String(it.item_id || ''), account: String(it.account || ''), hunt_id: String(it.hunt_id || ''), live_at: String(it.live_at || ''), reply: reply });
+  }
+  try { enginePost_('centralFillResult', { results: results }); } catch (e) { return results.length + ' written, results not posted: ' + String(e && e.message || e).slice(0, 80); }
+  return results.length + ' item(s) handled';
 }
 
 /* Run one background job on demand, key-gated (19 Aug). Apps Script's Run button and its trigger

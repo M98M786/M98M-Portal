@@ -1157,6 +1157,51 @@ async function supplierLinkFill(env) {
    hourly listingSync creates the row, so a fresh go-live is retried each quarter hour until the
    row exists (up to 13 days). central_fill remembers each item's state so nothing is sent twice. */
 let CENTRAL_FILL_SCHEMA_OK = false;
+/* ---- go-live → Central Main Sheet copy, PULL model (30 Nov). The push model above needs the
+   Apps Script DEPLOYED (/exec), and the project sits at its 200-version wall. The hourly Apps
+   Script job runs SAVED code, so a Save alone makes it live: it asks for the queue here, writes
+   the sheets with the same core, and posts each reply back; the ledger is kept identically. */
+async function centralFillCandidates(env, limit) {
+  if (!CENTRAL_FILL_SCHEMA_OK) {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS central_fill (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', hunt_id TEXT DEFAULT '', status TEXT DEFAULT '', rows TEXT DEFAULT '', written INTEGER DEFAULT 0, kept INTEGER DEFAULT 0, tries INTEGER DEFAULT 0, last_at TEXT, note TEXT DEFAULT '')").run().catch(() => {});
+    CENTRAL_FILL_SCHEMA_OK = true;
+  }
+  const rs = await env.DB.prepare(
+    "SELECT g.item_id, g.account, g.live_at, p.hunt_id, h.vals, COALESCE(cf.status, '') AS status, COALESCE(cf.tries, 0) AS tries " +
+    'FROM golive g JOIN provenance p ON p.item_id = g.item_id JOIN hunt_rows h ON h.hunt_id = p.hunt_id ' +
+    'LEFT JOIN central_fill cf ON cf.item_id = g.item_id ' +
+    "WHERE g.live_at >= datetime('now', '-14 day') AND COALESCE(cf.status, '') NOT IN ('done', 'gave_up', 'no_sheet') " +
+    'ORDER BY g.live_at DESC LIMIT ?1'
+  ).bind(Math.max(1, Math.min(50, Number(limit) || 20))).all().catch(() => ({ results: [] }));
+  const out = [];
+  for (const r of (rs.results || [])) {
+    let v = {};
+    try { v = JSON.parse(r.vals || '{}') || {}; } catch (e) { v = {}; }
+    const link = (k) => { const s = String(v[k] || '').trim(); return /^https?:\/\//i.test(s) ? s : ''; };
+    const cost = prHuntCost(v['Source Price']);
+    const values = { link1: link('Product Link 1 Main supplier'), link2: link('Product Link 2'), link3: link('Product Link 3') };
+    if (cost > 0) values.cost = cost;
+    if (!values.link1 && !values.link2 && !values.link3 && !values.cost) { await centralFillUpsert(env, r, 'gave_up', '', 0, 0, 'hunt record carries no links'); continue; }
+    out.push({ item_id: String(r.item_id), account: String(r.account || ''), hunt_id: String(r.hunt_id || ''), live_at: String(r.live_at || ''), values });
+  }
+  return out;
+}
+function centralFillUpsert(env, r, status, rows, written, kept, note) {
+  return env.DB.prepare(
+    "INSERT INTO central_fill (item_id, account, hunt_id, status, rows, written, kept, tries, last_at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, datetime('now'), ?8) " +
+    "ON CONFLICT(item_id) DO UPDATE SET status = ?4, rows = ?5, written = ?6, kept = ?7, tries = tries + 1, last_at = datetime('now'), note = ?8"
+  ).bind(String(r.item_id), String(r.account || ''), String(r.hunt_id || ''), status, String(rows || ''), Number(written) || 0, Number(kept) || 0, String(note || '').slice(0, 200)).run().catch(() => {});
+}
+/* one Apps Script reply → the ledger, the same reading the push model gives it */
+async function centralFillApply(env, r, d) {
+  d = d || {};
+  const reason = String(d.reason || '');
+  if (d.ok && !d.shadow && (d.rows || []).length) return centralFillUpsert(env, r, 'done', (d.rows || []).join(','), (d.written || []).length, (d.kept || []).length, (d.missing_headers || []).length ? 'no column for ' + d.missing_headers.join(',') : ((d.written || []).length ? 'written' : 'every cell already filled'));
+  if (d.ok && d.shadow) return centralFillUpsert(env, r, 'shadow', (d.rows || []).join(','), 0, 0, 'sheet writes are in shadow');
+  if (/row not found/.test(reason)) { const old = Date.parse(String(r.live_at || '').replace(' ', 'T')) < Date.now() - 13 * 86400000; return centralFillUpsert(env, r, old ? 'gave_up' : 'waiting', '', 0, 0, old ? 'no Main Sheet row in 13 days' : 'no Main Sheet row yet — the Central bot adds it hourly'); }
+  if (/no central sheet/.test(reason)) return centralFillUpsert(env, r, 'no_sheet', '', 0, 0, reason);
+  return centralFillUpsert(env, r, 'waiting', '', 0, 0, (reason || 'no answer').slice(0, 120));
+}
 async function goliveCentralFill(env) {
   if (!CENTRAL_FILL_SCHEMA_OK) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS central_fill (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', hunt_id TEXT DEFAULT '', status TEXT DEFAULT '', rows TEXT DEFAULT '', written INTEGER DEFAULT 0, kept INTEGER DEFAULT 0, tries INTEGER DEFAULT 0, last_at TEXT, note TEXT DEFAULT '')").run().catch(() => {});
@@ -30678,6 +30723,22 @@ const ROUTES = {
     auth: 'sync', fn: async (p, ctx) => supplierDeskCore(p, Object.assign({}, ctx, { user: { role: 'Management', email: 'sync-key', super: true } })),
   },
   /* run the go-live → Central fill now and read its ledger (sync key) */
+  /* pull model (30 Nov): the Apps Script hourly job asks for the queue and posts back what it wrote */
+  centralFillQueue: {
+    auth: 'sync', fn: async (p, ctx) => { const items = await centralFillCandidates(ctx.env, p.limit); return { items, n: items.length }; },
+  },
+  centralFillResult: {
+    auth: 'sync', fn: async (p, ctx) => {
+      let n = 0;
+      for (const x of (Array.isArray(p.results) ? p.results : []).slice(0, 100)) {
+        if (!x || !/^\d{9,14}$/.test(String(x.item_id || ''))) continue;
+        await centralFillApply(ctx.env, { item_id: x.item_id, account: x.account, hunt_id: x.hunt_id, live_at: x.live_at }, x.reply || {});
+        n++;
+      }
+      await ctx_setSync(ctx.env, 'goliveCentralFill', 'pull', ukDate(''));
+      return { applied: n };
+    },
+  },
   centralFillRun: {
     auth: 'sync', fn: async (p, ctx) => {
       const out = p.run === false ? 'not run' : await goliveCentralFill(ctx.env);
