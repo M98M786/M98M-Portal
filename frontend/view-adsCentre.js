@@ -617,10 +617,17 @@ VIEW_CSS.push(
   }
   /* the red rows' Product histories are read one after another, never all at once, and kept for ten
      minutes so the two-minute board refresh does not re-ask for every one of them */
-  function acDetailsLoad(box) {
+  function acDetailsLoad(box, opts) {
+    /* 30 Nov: a caller may name the ids it wants (the All Account Listings page feeds the ones that
+       scrolled into view) and its own intro reader; without them this is the centre's own pass */
+    opts = opts || {};
+    var introOf = typeof opts.introOf === 'function' ? opts.introOf : acIntroFor;
+    var want = opts.ids ? opts.ids.slice() : null;
     var els = box.querySelectorAll('[data-ac-det]'), ids = [], now = Date.now();
     for (var i = 0; i < els.length && ids.length < AC_DET_MAX; i++) {
       var id = els[i].getAttribute('data-ac-det'), e = AC_DET[id];
+      if (want && want.indexOf(id) < 0) { continue; }
+      if (ids.indexOf(id) >= 0) { continue; }
       if (!e || (!e.loading && (!e.at || now - e.at > AC_DET_TTL))) { ids.push(id); }
     }
     var next = function () {
@@ -633,12 +640,21 @@ VIEW_CSS.push(
       }).then(function () {
         /* the same listing can be a went-negative row AND a red row: every box asking for it is filled */
         var els2 = box.querySelectorAll('[data-ac-det="' + id + '"]');
-        for (var j = 0; j < els2.length; j++) { els2[j].innerHTML = acDetailHtml(id, acIntroFor(els2[j])); acDailyMount(els2[j], id); }
+        for (var j = 0; j < els2.length; j++) { els2[j].innerHTML = acDetailHtml(id, introOf(els2[j])); acDailyMount(els2[j], id); }
         next();
       });
     };
     next();
   }
+  /* 30 Nov (owner): "under every item, its Product history graph, like the command centre has" —
+     the All Account Listings page draws the same box with the same reader; shared here, like the
+     task Details card is. A box already read is filled at once from the ten-minute memory. */
+  window.M98M_productBoxes = {
+    html: function (id, intro) { return acDetailHtml(id, intro ? { intro: intro } : null); },
+    load: function (box, ids, introOf) { return acDetailsLoad(box, { ids: ids, introOf: introOf }); },
+    mount: function (root, id) { return acDailyMount(root, id); },
+    has: function (id) { var e = AC_DET[id]; return !!(e && (e.data || e.err)); }
+  };
 
   function acGBP(v) { var n = Number(v) || 0; return '£' + n.toFixed(2); }
   function acROAS(rev, sp) { return Number(sp) > 0.005 ? (Number(rev) / Number(sp)).toFixed(1) + '\u00d7' : '\u2014'; }

@@ -28601,6 +28601,16 @@ const ROUTES = {
           r.born = String(r.start_time || r.first_seen || '');
         }
       }
+      /* 30 Nov (owner): "two boxes at the top — items WITH product history and items WITHOUT". A
+         listing has a Product history when the day ledger the Product history page draws from
+         (adtool_listing_day) holds at least one day for it. The count and the first day ride each
+         row; a database without that table answers with the fields absent, never with nought. */
+      try {
+        const hd = await ctx.env.DB.prepare('SELECT item_id, COUNT(*) AS n, MIN(day) AS first_day FROM adtool_listing_day GROUP BY item_id').all();
+        const histBy = {};
+        for (const r of (hd.results || [])) histBy[String(r.item_id)] = r;
+        for (const r of rows) { const hx = histBy[String(r.item_id)]; r.hist_days = hx ? Number(hx.n) || 0 : 0; r.hist_first = hx ? String(hx.first_day || '') : ''; }
+      } catch (e) { /* no day ledger on this database: the page shows the boxes without a split */ }
       /* Owner (18 Oct): "weekly average sales of all items in active listings — across all weeks".
          eBay's own sold_qty resets on a quantity revision, so the rate is built from OUR orders:
          every non-cancelled, non-refunded unit the item ever sold in the mirror, over the weeks the

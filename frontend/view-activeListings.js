@@ -101,7 +101,43 @@
   /* 26 Nov (owner): "7, 14, 30 — make it a dropdown selection" — `win` is the sold window the one
      Sold column shows; the Suppliers and Source columns are gone (the supplier links ride on the
      listing cell now) */
-  var ALX = { account: '', rows: [], q: '', tab: 'all', kind: '', win: 7 };
+  var ALX = { account: '', rows: [], q: '', tab: 'all', kind: '', win: 7, hist: '' };
+  /* 30 Nov (owner): "two boxes at the very top — Items with product history and Items without.
+     Click the first and every item carries its Product history graph underneath, the way the
+     command centre and the Product history page embed it; everything below stays as it is."
+     A listing HAS a Product history when the engine's day ledger holds at least one day for it
+     (hist_days on the row). The graph is the command centre's own box (window.M98M_productBoxes),
+     read one listing at a time and only as its row scrolls into view, so fifteen hundred rows do
+     not ask for fifteen hundred histories at once. */
+  function alxHistKnown() { return ALX.rows.some(function (r) { return r.hist_days !== undefined; }); }
+  function alxHasHist(r) { return r.hist_days === undefined ? true : (Number(r.hist_days) || 0) > 0; }
+  var ALX_IO = null, ALX_IO_PEND = [], ALX_IO_T = null;
+  function alxBoxesWatch(box) {
+    if (ALX_IO) { try { ALX_IO.disconnect(); } catch (e) {} ALX_IO = null; }
+    var P = window.M98M_productBoxes;
+    if (!P || !('IntersectionObserver' in window)) { if (P) { P.load(box); } return; }
+    var flush = function () {
+      ALX_IO_T = null;
+      var ids = ALX_IO_PEND.splice(0); if (!ids.length) { return; }
+      P.load(box, ids, function (el) { return { intro: el.getAttribute('data-ac-intro') || '' }; });
+    };
+    /* the rows at the top are on screen the moment the page opens: their histories are asked for at
+       once rather than waiting on a scroll event (which a background tab never raises) */
+    var eager = [];
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ac-det]'), function (el, i) { if (i < 6) { eager.push(el.getAttribute('data-ac-det')); } });
+    if (eager.length) { P.load(box, eager, function (el) { return { intro: el.getAttribute('data-ac-intro') || '' }; }); }
+    ALX_IO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) { return; }
+        var el = en.target, id = el.getAttribute('data-ac-det');
+        ALX_IO.unobserve(el);
+        if (P.has(id)) { el.innerHTML = P.html(id, el.getAttribute('data-ac-intro') || ''); P.mount(el, id); return; }
+        if (ALX_IO_PEND.indexOf(id) < 0) { ALX_IO_PEND.push(id); }
+        if (!ALX_IO_T) { ALX_IO_T = setTimeout(flush, 250); }
+      });
+    }, { root: null, rootMargin: '400px 0px' });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ac-det]'), function (el, i) { if (i >= 6) { ALX_IO.observe(el); } });
+  }
   /* today's ROAS in its colour, the spend and credited sales underneath; a dash where nothing was spent today */
   function alxRoasCell(r) {
     var sp = Number(r.ad_spend_today) || 0;
@@ -245,6 +281,20 @@
       });
     }
     var hasLive = ALX.rows.some(function (r) { return r.live_kind !== undefined; });
+    var hb = $('alxHist');
+    if (hb) {
+      var known = alxHistKnown(), nWith = ALX.rows.filter(alxHasHist).length, nWithout = ALX.rows.length - nWith;
+      var tile = function (key, label, n, sub) {
+        return '<div class="alx-htile' + (ALX.hist === key ? ' on' : '') + '" data-alx-hist="' + key + '" role="button" tabindex="0">' +
+          '<div class="k">' + esc(label) + '</div><b>' + (known ? n : '\u2014') + '</b><div class="s">' + esc(sub) + '</div></div>';
+      };
+      hb.innerHTML = tile('with', 'Items with product history', nWith, ALX.hist === 'with' ? 'showing \u2014 each item carries its graph below \u00b7 click to let go' : 'click: every item with its Product history graph underneath') +
+        tile('without', 'Items without product history', nWithout, ALX.hist === 'without' ? 'showing \u2014 click to let go' : (known ? 'no day held for these yet' : 'the engine has not said which'));
+      Array.prototype.forEach.call(hb.querySelectorAll('[data-alx-hist]'), function (t) {
+        var go = function () { var k = t.getAttribute('data-alx-hist'); ALX.hist = ALX.hist === k ? '' : k; alxPaint(); };
+        t.onclick = go; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } };
+      });
+    }
     var chips = $('alxTabs');
     if (chips) {
       var kindN = function (k) { return ALX.rows.filter(function (r) { return r.live_kind === k; }).length; };
@@ -265,6 +315,8 @@
     }
     var all = alxTabFilter(ALX.rows, ALX.tab);
     if (ALX.kind) { all = all.filter(function (r) { return r.live_kind === ALX.kind; }); }
+    if (ALX.hist === 'with') { all = all.filter(alxHasHist); }
+    else if (ALX.hist === 'without') { all = all.filter(function (r) { return !alxHasHist(r); }); }
     var q = axStr(ALX.q).toLowerCase();
     if (q) {
       all = all.filter(function (r) {
@@ -272,7 +324,7 @@
       });
     }
     var cnt = $('alxCount');
-    if (cnt) { cnt.textContent = all.length + (q || ALX.tab !== 'all' || ALX.kind ? ' of ' + ALX.rows.length : '') + ' listing(s)'; }
+    if (cnt) { cnt.textContent = all.length + (q || ALX.tab !== 'all' || ALX.kind || ALX.hist ? ' of ' + ALX.rows.length : '') + ' listing(s)'; }
     var finder = (/^\d{9,14}$/.test(axStr(ALX.q)) && all.length && all.length <= 5) ? alxFinder(all) : '';
     if (!all.length) {
       box.innerHTML = q
@@ -290,6 +342,8 @@
        sent the revenue for this role; the same live figure as the Ads command centre's column */
     var hasRoas = ALX.rows.some(function (r) { return r.roas_today !== undefined; });
     var canHistory = alxCanHistory();
+    var embed = ALX.hist === 'with' && canHistory && !!window.M98M_productBoxes;
+    var ncols = 7 + (hasOE ? 1 : 0) + (hasProfit ? 1 : 0) + (hasAds ? 1 : 0) + (hasRoas ? 1 : 0) + (hasCampaign ? 1 : 0);
     var h = '<div class="scroll"><table class="alx-tbl"><thead><tr>' +
       '<th>Listing</th><th>Listed</th><th>Price</th><th>Qty</th><th>Sold yet</th><th title="Average units per week across every week the listing has been live in our order history">Avg / week</th><th title="units sold in the window picked above">Sold · ' + ALX.win + 'd</th>' +
       (hasOE ? '<th>Order earning</th>' : '') +
@@ -321,8 +375,15 @@
         (hasCampaign ? '<td>' + alxCampaignCell(r) + '</td>' : '') +
 
       '</tr>';
+      /* the embedded Product history: the command centre's own box under the row, filled as it
+         scrolls into view; only for the roles the Product history page admits */
+      if (embed && /^\d{9,13}$/.test(axStr(r.item_id))) {
+        h += '<tr class="ac-sub"><td colspan="' + ncols + '"><div class="ac-d" data-ac-det="' + esc(axStr(r.item_id)) + '" data-ac-intro="' + esc('Its Product history, as the Product history page draws it:') + '">' +
+          '<div class="ac-dwait">Its Product history is read when this row comes into view\u2026</div></div></td></tr>';
+      }
     });
     box.innerHTML = finder + h + '</tbody></table></div>';
+    if (embed) { alxBoxesWatch(box); }
   }
 
   function alxLoad() {
@@ -340,6 +401,16 @@
     });
   }
 
+  VIEW_CSS.push(
+    '.alx-hist{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:0 0 12px}' +
+    '.alx-htile{border:1px solid var(--gold-line);border-radius:12px;padding:12px 14px;background:var(--panel-2);cursor:pointer;transition:border-color .12s,transform .12s}' +
+    '.alx-htile:hover{border-color:var(--gold-line-hi);transform:translateY(-1px)}' +
+    '.alx-htile.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
+    '.alx-htile .k{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
+    '.alx-htile b{display:block;font-size:22px;margin-top:4px}.alx-htile.on b{color:var(--gold-a)}' +
+    '.alx-htile .s{font-size:10.5px;color:var(--text-3);font-weight:700;margin-top:4px}' +
+    '.alx-tbl tr.ac-sub > td{padding:0 0 10px;background:transparent}'
+  );
   VIEWS.activeListings = {
     /* 26 Nov (owner): "change the name from Active listings to All Account Listings" */
     label: 'All Account Listings',
@@ -351,7 +422,7 @@
       return '<div class="hgroup enter d1"><h1>All Account <span class="goldtext">Listings</span></h1>' +
           '<span class="sub">Live from eBay every 15 minutes · joined with the sheet facts · what you may see is decided server-side</span></div>' +
         '<div class="card enter d2"><div class="bd">' +
-          '<div class="alx-bar" id="alxTabs" style="margin-bottom:8px"></div>' +
+          '<div class="alx-hist" id="alxHist"></div><div class="alx-bar" id="alxTabs" style="margin-bottom:8px"></div>' +
           '<div class="alx-bar"><select class="alx-sel" id="alxAcc"><option value="">All accounts</option></select>' +
           '<select class="alx-sel" id="alxWin" title="the window the Sold column counts">' + [7, 14, 30].map(function (n) { return '<option value="' + n + '"' + (ALX.win === n ? ' selected' : '') + '>Sold \u00b7 ' + n + ' days</option>'; }).join('') + '</select>' +
           '<input class="alx-sel alx-q" id="alxQ" type="search" autocomplete="off" placeholder="Item ID → its campaign · or search title / campaign…">' +
