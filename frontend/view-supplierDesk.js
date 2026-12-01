@@ -174,7 +174,10 @@
     /* cost by variation + shadow reprice */
     var rows = v.rows || [];
     if (rows.length) {
-      h += '<div class="sd-blk"><h3>Cost by variation <span class="n">each variation judged on the cost paid for THAT variation · click a row for its calculator chain</span></h3><div class="sd-wrap"><table class="sd-tbl"><thead><tr>' +
+      /* 1 Dec (owner): the same £2-of-ads reading the Price revision By-variation table uses, so
+         the two pages can never disagree about a variation's verdict */
+      var adDefSd = Number(v.ad_default) || 0, pfxSd = adDefSd > 0 ? 'd_' : 'n_';
+      h += '<div class="sd-blk"><h3>Cost by variation <span class="n">each variation judged on the cost paid for THAT variation' + (adDefSd > 0 ? ', carrying ' + sdM(adDefSd) + ' of ads a unit' : '') + ' · click a row for its calculator chain</span></h3><div class="sd-wrap"><table class="sd-tbl"><thead><tr>' +
         '<th>Variation</th><th class="r">Sold 30d</th><th class="r">Buyers pay</th><th class="r">Ali cost</th><th>Cost source</th>' +
         (spend ? '' : '<th class="r">Actual / unit</th><th class="r">Target</th><th class="r">Gap</th><th>Verdict</th><th class="r">Would set <span class="sd-pill gold" style="margin:0">shadow</span></th>') + '</tr></thead><tbody>';
       rows.forEach(function (r, i) {
@@ -184,12 +187,14 @@
         h += '<tr class="v' + (sel ? ' sel' : '') + '" data-sd-var="' + i + '"><td>' + esc(sdS(r.label).slice(0, 70)) + '</td><td class="r">' + r.units_30d + '</td><td class="r">' + (r.paid ? sdM(r.paid) : '—') + '</td>' +
           '<td class="r">' + (j.ali ? sdM(j.ali) : '—') + '</td><td class="sd-sub">' + esc(sdS(j.ali_source) || 'none') + (r.last_cost_at ? ' · last paid ' + esc(r.last_cost_at) : '') + '</td>';
         if (!spend) {
-          h += '<td class="r ' + sdTone(j.n_actual) + '">' + (j.n_actual === null || j.n_actual === undefined ? '—' : sdM(j.n_actual)) + '</td><td class="r">' + (j.target ? sdM(j.target) : '—') + '</td>' +
-            '<td class="r ' + sdTone(j.n_gap) + '">' + (j.n_gap === null || j.n_gap === undefined ? '—' : sdM(j.n_gap)) + '</td><td><span class="sd-pill ' + (j.n_segment === 'raise' ? 'bad' : j.n_segment === 'on_target' ? 'ok' : j.n_segment === 'reduce' ? 'gold' : '') + '">' + esc(SD_SEG[j.n_segment] || sdS(j.n_segment)) + '</span>' + (j.n_loss ? ' <span class="sd-pill bad">losing</span>' : '') + '</td>' +
+          h += '<td class="r ' + sdTone(j[pfxSd + 'actual']) + '">' + (j[pfxSd + 'actual'] === null || j[pfxSd + 'actual'] === undefined ? '—' : sdM(j[pfxSd + 'actual'])) + '</td><td class="r">' + (j.target ? sdM(j.target) : '—') + '</td>' +
+            '<td class="r ' + sdTone(j[pfxSd + 'gap']) + '">' + (j[pfxSd + 'gap'] === null || j[pfxSd + 'gap'] === undefined ? '—' : sdM(j[pfxSd + 'gap'])) + '</td><td><span class="sd-pill ' + (j[pfxSd + 'segment'] === 'raise' ? 'bad' : j[pfxSd + 'segment'] === 'on_target' ? 'ok' : j[pfxSd + 'segment'] === 'reduce' ? 'gold' : '') + '">' + esc(SD_SEG[j[pfxSd + 'segment']] || sdS(j[pfxSd + 'segment'])) + '</span>' + (j.n_loss ? ' <span class="sd-pill bad">losing</span>' : '') + '</td>' +
             '<td class="r">' + (dir === 'raise' ? '<span class="sd-up">↑ ' + sdM(would) + '</span>' : dir === 'lower' ? '<span class="sd-down">↓ ' + sdM(would) + '</span>' : (srow ? '<span class="sd-mute">hold</span>' : '—')) + (dir && dir !== 'hold' && fl.locked_in_sale ? ' <span class="sd-pill bad" style="margin:0">locked</span>' : '') + '</td>';
         }
         h += '</tr>';
-        if (sel && !spend) { h += '<tr><td colspan="10"><div class="sd-chain">' + sdChainBox('Neutral · no ads', r.chain_neutral, j, 'n_') + sdChainBox('With ads · last 14 days', r.chain_ads, j, 'a_') + '</div></td></tr>'; }
+        if (sel && !spend) { h += '<tr><td colspan="10"><div class="sd-chain">' +
+          (adDefSd > 0 && r.chain_default ? sdChainBox('With ' + sdM(adDefSd) + ' of ads a unit', r.chain_default, j, 'd_') : '') +
+          sdChainBox('Neutral · no ads', r.chain_neutral, j, 'n_') + sdChainBox('With ads · last 14 days', r.chain_ads, j, 'a_') + '</div></td></tr>'; }
       });
       h += '</tbody></table></div>' +
         '<div class="sd-sub" style="margin-top:6px">' + esc(sdS(v.note)) + (sh.rows && sh.rows.length ? ' · <b>shadow</b>: ' + sh.rows.filter(function (x) { return x.direction === 'raise'; }).length + ' would raise · ' + sh.rows.filter(function (x) { return x.direction === 'lower'; }).length + ' would lower · ' + sh.rows.filter(function (x) { return x.direction === 'hold'; }).length + ' hold — ' + esc(sdS(sh.note)) : '') + '</div></div>';

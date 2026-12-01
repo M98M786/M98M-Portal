@@ -24238,6 +24238,12 @@ function prHuntCost(v) {
    the 30 Sept law: under target with CPC under £2 a unit → raise the price; CPC £2+ → the campaign is
    the problem; £1+ above tier AND 20%+ margin → room to reduce; within 5p = on target. The cost chain:
    the Main Sheet → the orders' own paid cost (30 days, then 180) → the hunt's source price → the link. */
+/* 1 Dec (owner, on the By-variation box): "I need the item price calculated with £2 default
+   advertising cost — this box is showing data without advertising cost calculation." Every item on
+   the fleet is advertised sooner or later, so a per-variation price judged on no ads at all reads
+   better than the listing will ever trade. This is the advertising cost a unit the By-variation
+   reading carries by default. */
+const PR_VAR_AD_DEFAULT = 2;
 function prJudge(x) {
   const n = (v) => Number(v) || 0;
   const price = n(x.price), units30 = n(x.units30), units14 = n(x.units14);
@@ -24286,6 +24292,7 @@ function prJudge(x) {
     out[prefix + 'chain'] = chain;
     return out;
   };
+  const adDefault = n(x.ad_default);
   const cpcU14 = units14 > 0 ? round2(n(x.cpc14) / units14) : 0;
   const adRate14 = (units14 > 0 && n(x.revenue14) > 0) ? Math.min(0.3, n(x.gen14) / n(x.revenue14)) : 0;
   const feeShare = n(x.fee_rev30) > 0 ? round2(n(x.fees30) / n(x.fee_rev30) * 100) : null;
@@ -24295,8 +24302,14 @@ function prJudge(x) {
     cpc_30d: round2(n(x.cpc30)), gen_30d: round2(n(x.gen30)), cpc_14d: round2(n(x.cpc14)), gen_14d: round2(n(x.gen14)), spend_14d: spend14,
     clicks_14d: n(x.clicks14), clicks_30d: n(x.clicks30), cpc_per_unit_14d: cpcU14, ad_rate_14d_pct: round2(adRate14 * 100),
     fee_share_observed: feeShare, band: band.name, band_rate: band.tiers[0][1], band_source: band.source || '',
-    target, target_tier: tierT, target_pct: pctT, is_cpc: !!(x.campaign && x.campaign.is_cpc) },
-    judge(0, 0, 'n_', 'neutral'), judge(cpcU14, adRate14, 'a_', 'ads'));
+    target, target_tier: tierT, target_pct: pctT, is_cpc: !!(x.campaign && x.campaign.is_cpc),
+    ad_default: adDefault },
+    judge(0, 0, 'n_', 'neutral'), judge(cpcU14, adRate14, 'a_', 'ads'),
+    /* the third reading, computed ONLY where it is asked for (the per-variation rows), so the
+       board's own payload is untouched: the same chain with a flat advertising cost a unit carried
+       into it. Judged the NEUTRAL way on purpose — a shortfall here means the price is too low for
+       an item that advertises, not that its ads are running hot, so the verdict reads Raise price. */
+    adDefault > 0 ? judge(adDefault, 0, 'd_', 'neutral') : {});
 }
 /* ---- Per-variation truth (27 Nov, owner): "never compare the 120cm light's cost with the 80cm".
    The listing's orders, split by the eBay variation each one was for (orders.variation, filled from
@@ -24305,8 +24318,9 @@ function prJudge(x) {
    variation's real cost exists. The item's 14/30-day ad spend is shared out by units sold, so a
    variation carries its share of the ads and not the whole listing's. Used by priceItemDetail (the
    item card every price page opens) and by supplierDesk. */
-function prVariationRows(orders, it, band, a, campaign, d30, d14, d7, huntCost, linkCost) {
+function prVariationRows(orders, it, band, a, campaign, d30, d14, d7, huntCost, linkCost, adDefault) {
   const n = (v) => Number(v) || 0;
+  const adDef = n(adDefault) > 0 ? n(adDefault) : PR_VAR_AD_DEFAULT;
   const by = {};
   let u30 = 0, u14 = 0;
   for (const r of orders) {
@@ -24338,18 +24352,18 @@ function prVariationRows(orders, it, band, a, campaign, d30, d14, d7, huntCost, 
       cost30: g.cost, cost_units30: g.cost_units, cost180: g.cost180, cost_units180: g.cost_units180, hunt_cost: huntCost, link_cost: linkCost,
       fees30: g.fees, fee_rev30: g.fee_rev, refunded30: g.refunded, units7: g.units7,
       cpc30: n(a.cpc) * sh30, gen30: n(a.gen) * sh30, clicks30: Math.round(n(a.clicks) * sh30), cpc14: n(a.cpc14) * sh14, gen14: n(a.gen14) * sh14, clicks14: Math.round(n(a.clicks14) * sh14),
-      campaign, band });
-    const cn = j.n_chain, ca = j.a_chain; delete j.n_chain; delete j.a_chain;
+      campaign, band, ad_default: adDef });
+    const cn = j.n_chain, ca = j.a_chain, cd = j.d_chain; delete j.n_chain; delete j.a_chain; delete j.d_chain;
     const label = k ? k : (named.length ? 'variation not recorded (orders before 27 Nov)' : 'single listing · no variations');
     return { variation: k, label, orders_30d: g.orders, units_30d: g.units, units_14d: g.units14, orders_180d: g.orders180, paid,
       last_cost: g.last_cost, last_cost_at: g.last_cost_at,
       costs_seen: Object.keys(g.costs).map((c) => ({ cost: Number(c), orders: g.costs[c] })).sort((x, y) => y.orders - x.orders).slice(0, 4),
-      judge: j, chain_neutral: cn, chain_ads: ca };
+      judge: j, chain_neutral: cn, chain_ads: ca, chain_default: cd };
   }).sort((x, y) => (y.units_30d - x.units_30d) || (y.orders_180d - x.orders_180d));
   const costs = rows.filter((r) => r.judge.ali > 0).map((r) => r.judge.ali);
-  return { multi, rows: rows.slice(0, 60), variations_n: named.length,
+  return { multi, rows: rows.slice(0, 60), variations_n: named.length, ad_default: adDef,
     cost_low: costs.length ? Math.min(...costs) : 0, cost_high: costs.length ? Math.max(...costs) : 0,
-    note: 'each variation is judged on the cost paid for THAT variation; the Main Sheet\'s single cost is used only when a variation never had a cost typed' };
+    note: 'each variation is judged on the cost paid for THAT variation, and on \u00a3' + adDef.toFixed(2) + ' of advertising a unit; the Main Sheet\'s single cost is used only when a variation never had a cost typed' };
 }
 function prDaysBetween(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
 /* The formal supplier assessment Zaid asked for: every cost move in 90 days grouped by the supplier

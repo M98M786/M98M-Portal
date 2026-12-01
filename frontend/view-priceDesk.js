@@ -754,8 +754,15 @@
        judged by the same calculator. Click a variation to open its chain. */
     var vr = (d.variations || {}).rows || [];
     if (vr.length && (vr.length > 1 || (d.variations || {}).multi)) {
-      var pfxV = prPfx();
-      h += '<div class="pr-blk" style="grid-column:1/-1"><h3>By variation <span class="pr-sub">· ' + ((d.variations || {}).variations_n || vr.length) + ' sold · each on the cost paid for that variation · ' + esc(prModeLabel(true)) + '</span></h3>' +
+      /* 1 Dec (owner): "in the By variation box I need the item price calculated with £2 default
+         advertising cost — this box is showing data without advertising cost calculation." This
+         table no longer follows the page's neutral/with-ads switch: every variation is read with a
+         flat advertising cost a unit (the engine's ad_default, £2), because every one of these
+         items is advertised sooner or later and a no-ads reading flatters the price. The two
+         switch readings are still there, under the row, when a variation is opened. */
+      var adDef = Number((d.variations || {}).ad_default) || 0;
+      var pfxV = adDef > 0 ? 'd_' : prPfx();
+      h += '<div class="pr-blk" style="grid-column:1/-1"><h3>By variation <span class="pr-sub">· ' + ((d.variations || {}).variations_n || vr.length) + ' sold · each on the cost paid for that variation · ' + esc(adDef > 0 ? 'carrying ' + prM(adDef) + ' of ads a unit' : prModeLabel(true)) + '</span></h3>' +
         '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>' +
         ['Variation', 'Sold 30d', 'Buyers pay', 'Ali cost', 'Source'].concat(d.spend_only ? [] : ['Actual', 'Target', 'Gap', 'Verdict', 'Must sell at']).map(function (t, k) { return '<th style="text-align:' + (k === 0 || k === 4 || k === 8 ? 'left' : 'right') + ';font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);font-weight:800;padding:6px 8px;border-bottom:1px solid var(--gold-line);white-space:nowrap">' + t + '</th>'; }).join('') + '</tr></thead><tbody>';
       vr.forEach(function (r, i) {
@@ -768,7 +775,10 @@
         }
         h += '</tr>';
         if (on && !d.spend_only) {
-          h += '<tr><td colspan="10" style="padding:0 0 8px"><div class="pr-grid" style="margin:6px 0">' + prChainBlock('Neutral · no ads · ' + prS(r.label).slice(0, 40), r.chain_neutral, jv, 'n_', PR.mode === 'neutral') + prChainBlock('With ads · last 14 days · ' + prS(r.label).slice(0, 40), r.chain_ads, jv, 'a_', PR.mode === 'ads') + '</div></td></tr>';
+          h += '<tr><td colspan="10" style="padding:0 0 8px"><div class="pr-grid" style="margin:6px 0">' +
+            (adDef > 0 && r.chain_default ? prChainBlock('With ' + prM(adDef) + ' of ads a unit · ' + prS(r.label).slice(0, 40), r.chain_default, jv, 'd_', true) : '') +
+            prChainBlock('Neutral · no ads · ' + prS(r.label).slice(0, 40), r.chain_neutral, jv, 'n_', false) +
+            prChainBlock('With ads · last 14 days · ' + prS(r.label).slice(0, 40), r.chain_ads, jv, 'a_', false) + '</div></td></tr>';
         }
       });
       h += '</tbody></table></div><div class="pr-sub" style="margin-top:4px">' + esc(prS((d.variations || {}).note)) + '</div></div>';
