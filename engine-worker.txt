@@ -30549,8 +30549,13 @@ const ROUTES = {
         const j = prJudge({ price: it.price, ali: it.ali_cost, units30: o.units, units14: o.units_14d, orders30: o.orders_n, revenue30: o.revenue, revenue14: o.revenue_14d,
           cost30: o.cost, cost_units30: o.cost_units, cost180: ol.cost, cost_units180: ol.cost_units, hunt_cost: hu.cost, link_cost: linkCost,
           fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks,
-          cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign: camp[it.item_id] || null, band: prBandFor(it.path, it.sheet_cat), sale_pct: (promo[it.item_id] || {}).pct || 0 });
-        delete j.n_chain; delete j.a_chain;
+          cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign: camp[it.item_id] || null, band: prBandFor(it.path, it.sheet_cat), sale_pct: (promo[it.item_id] || {}).pct || 0,
+          /* 1 Dec (owner): "neither neutral nor the last 14 days is any use for deciding a revision —
+             I need the default-CPC calculation to act on". Every row on the board now also carries the
+             reading that charges a flat advertising cost a unit; the three chains are dropped here, as
+             the two always were, so the board's payload grows by numbers alone. */
+          ad_default: PR_VAR_AD_DEFAULT });
+        delete j.n_chain; delete j.a_chain; delete j.d_chain;
         const h = hm[it.item_id] || null, d = lastDec[it.item_id] || null;
         const held = !!(d && d.verdict === 'keep' && String(d.at || '').slice(0, 10) >= dHold);
         return Object.assign({ item_id: it.item_id, account: it.account, title: it.title, image: it.image || '', supplier: it.supplier || '', facts_at: it.facts_at || '',
@@ -30601,8 +30606,9 @@ const ROUTES = {
         cost_sources: rows.reduce((m, r) => { const k = r.ali_source || 'none'; m[k] = (m[k] || 0) + 1; return m; }, {}),
         alerts_open: alerts.filter((a) => a.open).length, alerts_by_tier: alerts.filter((a) => a.open).reduce((m, a) => { m[a.tier || 'none'] = (m[a.tier || 'none'] || 0) + 1; return m; }, {}),
         suppliers: suppliers.length, suppliers_downgrade: suppliers.filter((s) => s.verdict === 'downgrade').length, suppliers_watch: suppliers.filter((s) => s.verdict === 'watch').length,
-        neutral: modeCounts('n_'), ads: modeCounts('a_') };
+        neutral: modeCounts('n_'), ads: modeCounts('a_'), default: modeCounts('d_') };
       const board = { rows, alerts, suppliers, decisions: decs.slice(0, 120), counts, as_of: new Date().toISOString(), windows: { d7, d14, d30, d90, today },
+        ad_default: PR_VAR_AD_DEFAULT,
         can_act: MGMT_ROLES.indexOf(ctx.user.role) >= 0 || !!ctx.user.super,
         benchmarks: { tier_targets: { under_5: 1.5, to_10: 2, over_10: 3 }, margin_pct: 15, cpc_line: 2, tolerance: 0.05, ads_window_days: 14, tiers: { low: 10, moderate: 20, serious: 30, red: 50, critical: 100 } },
         note: 'Judged exactly as the Order earning calculator: banded FVF for the eBay category, the per-order fee, 0.35% regulatory, 20% VAT on eBay fees, CPC × 1.2, and the sheet\'s VAT-to-HMRC column — Actual profit a unit at the price buyers paid in the last 30 days (the list price when nothing sold). Neutral = no advertising cost at all; With ads = the last 14 days\' CPC and General spend charged per unit sold in those 14 days. Ali cost: the Central Main Sheet\'s cost, else the orders\' own paid cost, else the hunt\'s source price, else the sourcing link\'s price. Targets: £1.50 / £2 / £3 a unit by Ali tier and 15% of the price, whichever binds; within 5p counts as on target.' };
@@ -30678,8 +30684,9 @@ const ROUTES = {
       const linkCost = [s && s.s1, it.f1, g && g.ali_link, hunt && hunt.link1].map(prLinkCost).filter((c) => c > 0)[0] || 0;
       const j = prJudge({ price: it.price, ali: it.ali_cost, units30: o.units, units14: o.units_14d, orders30: o.orders_n, revenue30: o.revenue, revenue14: o.revenue_14d,
         cost30: o.cost, cost_units30: o.cost_units, cost180: o.cost180, cost_units180: o.cost_units180, hunt_cost: hunt ? prHuntCost(hunt.source_price) : 0, link_cost: linkCost,
-        fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks, cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign, band, sale_pct: sale ? sale.pct : 0 });
-      const nChain = j.n_chain, aChain = j.a_chain;
+        fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks, cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign, band, sale_pct: sale ? sale.pct : 0,
+        ad_default: PR_VAR_AD_DEFAULT });
+      const nChain = j.n_chain, aChain = j.a_chain, dChain = j.d_chain;
       delete j.n_chain; delete j.a_chain;
       const history = (await DB.prepare('SELECT old_cost, new_cost, delta_p, tier, supplier, seen_at, seen_day FROM cost_history WHERE item_id = ?1 ORDER BY seen_at DESC LIMIT 60').bind(id).all().catch(() => ({ results: [] }))).results || [];
       const alerts = (await DB.prepare("SELECT old_cost, new_cost, sell_price, margin_after, alerted_at, COALESCE(tier, '') AS tier, acked_by, acked_at, note FROM price_watch WHERE item_id = ?1 ORDER BY alerted_at DESC LIMIT 20").bind(id).all().catch(() => ({ results: [] }))).results || [];
@@ -30705,7 +30712,8 @@ const ROUTES = {
           paid_costs_seen: Object.keys(paidCosts).map((c) => ({ cost: Number(c), orders: paidCosts[c] })).sort((x, y) => y.orders - x.orders).slice(0, 8),
           hunt_source_price: hunt ? hunt.source_price || '' : '', link_price: linkCost, used: j.ali, source: j.ali_source },
         links, hunt, sourcing_saved_by: s ? s.updated_by || '' : '', sourcing_saved_at: s ? s.updated_at || '' : '',
-        judge: j, chain_neutral: nChain, chain_ads: aChain, band: { name: band.name, rate: band.tiers[0][1], red: !!band.red, source: band.source },
+        judge: j, chain_neutral: nChain, chain_ads: aChain, chain_default: dChain, ad_default: PR_VAR_AD_DEFAULT,
+        band: { name: band.name, rate: band.tiers[0][1], red: !!band.red, source: band.source },
         campaign, sale,
         history, alerts, decisions,
         fluctuation: { changes_30d: h30.length, changes_all: history.length, rises_30d: h30.filter((h) => n(h.delta_p) > 0).length, drops_30d: h30.filter((h) => n(h.delta_p) < 0).length,

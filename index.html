@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261201-1630';
+var BUILD = '20261201-1640';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -35871,12 +35871,25 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   function prWhen(iso) { return esc(fmtPkt(iso, true) || prS(iso).slice(0, 16) || '—'); }
   function prMe() { return STATE.user ? prS(STATE.user.email) : ''; }
   function prCan() { return !!(PR.data && PR.data.can_act); }
-  function prLoadMode() { try { return localStorage.getItem('m98m_price_mode') === 'ads' ? 'ads' : 'neutral'; } catch (e) { return 'neutral'; } }
-  function prSetMode(m) { PR.mode = m === 'ads' ? 'ads' : 'neutral'; try { localStorage.setItem('m98m_price_mode', PR.mode); } catch (e) { /* private window */ } prPaint(); if (PR.detail) { prPaintDetail(); } }
-  function prPfx() { return PR.mode === 'ads' ? 'a_' : 'n_'; }
-  function prOtherPfx() { return PR.mode === 'ads' ? 'n_' : 'a_'; }
+  /* 1 Dec (owner): "neither neutral nor the last 14 days is any use to me for deciding a revision —
+     I need the default-CPC calculation in front of me so I can revise straight away." A third
+     reading of the whole desk: every listing judged carrying a flat advertising cost a unit (the
+     engine's ad_default, £2), the same reading the By-variation table already uses. It is what the page
+     opens on when nobody has chosen otherwise, because it is the one a revision is decided from. */
+  var PR_MODES = { neutral: 'n_', ads: 'a_', 'default': 'd_' };
+  function prLoadMode() { try { var v = localStorage.getItem('m98m_price_mode'); return PR_MODES[v] ? v : 'default'; } catch (e) { return 'default'; } }
+  function prSetMode(m) { PR.mode = PR_MODES[m] ? m : 'default'; try { localStorage.setItem('m98m_price_mode', PR.mode); } catch (e) { /* private window */ } prPaint(); if (PR.detail) { prPaintDetail(); } }
+  function prAdDefault() { return Number(PR.data && PR.data.ad_default) || 0; }
+  function prPfx() { return PR_MODES[PR.mode] || 'n_'; }
+  /* the column that shows the other reading beside the one in force: against the default it is the
+     neutral figure, so the gap the advertising opens is visible on the row */
+  function prOtherPfx() { return PR.mode === 'ads' ? 'n_' : PR.mode === 'default' ? 'n_' : 'a_'; }
   function F(r, k) { return r[prPfx() + k]; }
-  function prModeLabel(short) { return PR.mode === 'ads' ? (short ? 'after 14-day ads' : 'with ads · last 14 days') : (short ? 'neutral' : 'neutral · no ads'); }
+  function prModeLabel(short) {
+    if (PR.mode === 'ads') { return short ? 'after 14-day ads' : 'with ads · last 14 days'; }
+    if (PR.mode === 'default') { var a = prAdDefault(); return short ? ('carrying ' + prM(a) + ' ads') : ('carrying ' + prM(a) + ' of ads a unit'); }
+    return short ? 'neutral' : 'neutral · no ads';
+  }
   function prSupHtml(s) {
     s = prS(s).trim();
     if (!s) { return ''; }
@@ -35940,12 +35953,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   function prModeBar() {
     setHTML('prMode', '<div class="pr-mode">' +
       '<button class="pr-modebtn' + (PR.mode === 'neutral' ? ' on' : '') + '" data-pr-mode="neutral"><b>Neutral · no ads</b><span>no advertising cost at all — does the price itself meet the minimum profit? Whether to run CPC on it is decided after.</span></button>' +
-      '<button class="pr-modebtn' + (PR.mode === 'ads' ? ' on' : '') + '" data-pr-mode="ads"><b>With ads · last 14 days</b><span>the last 14 days\' CPC (incl VAT) and General spend charged per unit sold in those 14 days.</span></button></div>');
+      '<button class="pr-modebtn' + (PR.mode === 'ads' ? ' on' : '') + '" data-pr-mode="ads"><b>With ads · last 14 days</b><span>the last 14 days\' CPC (incl VAT) and General spend charged per unit sold in those 14 days.</span></button>' +
+      '<button class="pr-modebtn' + (PR.mode === 'default' ? ' on' : '') + '" data-pr-mode="default"><b>Default ads · ' + prM(prAdDefault()) + ' a unit</b><span>every listing charged a flat ' + prM(prAdDefault()) + ' of advertising a unit, whatever it actually spent — the reading a revision is decided from.</span></button></div>');
     var box = $('prMode');
     if (box) { box.querySelectorAll('[data-pr-mode]').forEach(function (b) { b.onclick = function () { prSetMode(this.getAttribute('data-pr-mode')); }; }); }
   }
   function prTiles() {
-    var d = PR.data, c = d.counts || {}, m = (PR.mode === 'ads' ? c.ads : c.neutral) || {}, bt = c.alerts_by_tier || {}, cs = c.cost_sources || {};
+    var d = PR.data, c = d.counts || {}, m = (PR.mode === 'ads' ? c.ads : PR.mode === 'default' ? c['default'] : c.neutral) || {}, bt = c.alerts_by_tier || {}, cs = c.cost_sources || {};
     var tierLine = ['critical', 'red', 'serious', 'moderate', 'low'].filter(function (k) { return bt[k]; })
       .map(function (k) { return bt[k] + ' ' + PR_TIER[k][0].toLowerCase(); }).join(' · ');
     var srcLine = ['orders', 'orders 180d', 'hunt', 'link'].filter(function (k) { return cs[k]; }).map(function (k) { return cs[k] + ' from ' + (k === 'orders 180d' ? 'older orders' : k === 'link' ? 'the link' : k === 'hunt' ? 'the hunt' : 'orders'); }).join(' · ');
@@ -35956,6 +35970,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<div class="pr-t warn"><span class="k">Ads too high</span><b>' + prN(m.ads_high) + '</b><span class="s">CPC £2+ a unit, under target</span></div>' +
         '<div class="pr-t bad"><span class="k">Losing money after ads</span><b>' + prN(m.loss) + '</b><span class="s">14-day ads per unit take it below zero</span></div>' +
         '<div class="pr-t bad"><span class="k">Spending, no sales</span><b>' + prN(m.spending_no_sales) + '</b><span class="s">ads in 14 days, nothing sold</span></div>';
+    } else if (PR.mode === 'default') {
+      h += '<div class="pr-t bad"><span class="k">Revise the price</span><b>' + prN(m.raise) + '</b><span class="s">' + prN(m.raise_sold) + ' of them sold in 30 days · under target once they carry ' + prM(prAdDefault()) + ' of ads</span></div>' +
+        '<div class="pr-t bad"><span class="k">Losing money</span><b>' + prN(m.loss) + '</b><span class="s">below zero once the ads are carried</span></div>' +
+        '<div class="pr-t gold"><span class="k">Room to reduce</span><b>' + prN(m.reduce) + '</b><span class="s">£1+ above tier and 20%+ margin, ads included</span></div>';
     } else {
       h += '<div class="pr-t bad"><span class="k">Below minimum profit</span><b>' + prN(m.raise) + '</b><span class="s">' + prN(m.raise_sold) + ' of them sold in 30 days</span></div>' +
         '<div class="pr-t bad"><span class="k">Losing money</span><b>' + prN(m.loss) + '</b><span class="s">below zero before any advertising</span></div>' +
@@ -36500,6 +36518,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       h += '<div class="pr-note">The Order earning calculator breakdown is not shown on this portal. ' +
         'Everything this listing costs and sells is above; what it earns is kept to management.</div>';
     } else {
+      /* the owner's own order: the reading he revises from first */
+      if (d.chain_default) { h += prChainBlock('With ' + prM(d.ad_default) + ' of ads a unit · default', d.chain_default, j, 'd_', PR.mode === 'default'); }
       h += prChainBlock('Neutral · no ads', d.chain_neutral, j, 'n_', PR.mode === 'neutral');
       h += prChainBlock('With ads · last 14 days', d.chain_ads, j, 'a_', PR.mode === 'ads');
     }
