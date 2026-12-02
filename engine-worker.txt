@@ -1925,6 +1925,9 @@ function ttJudge(r, rules, nowMs) {
   const flags = [];
   let late = '';
   const sinceLatest = r.latest_at ? (nowMs - Date.parse(r.latest_at)) / 86400000 : null;
+  if (r.unchecked) {
+    return { age, flags, late, sentence: 'Waiting for the engine’s first read of ' + r.tracking + ' from the global tracking' + (r.last_error ? ' (last try: ' + String(r.last_error).slice(0, 80) + ')' : '') + '.' };
+  }
   if (!r.tracking) {
     if (age >= rules.no_tracking_days) late = 'no tracking ' + age + ' days after the order';
   } else if (r.stage === 'delivered') {
@@ -1994,7 +1997,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     }
   }
   const rows = [], days = {}, accts = {};
-  const boxZero = () => { const b = { orders: 0, cancelled: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; b.problems = 0; return b; };
+  const boxZero = () => { const b = { orders: 0, cancelled: 0, unchecked: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; b.problems = 0; return b; };
   const total = boxZero();
   for (const r of raw) {
     const day = String(r.created_at || '').slice(0, 10);
@@ -2018,7 +2021,8 @@ async function ttBoardBase(env, rules, from, to, account) {
     row.age = J.age; row.flags = J.flags; row.late = J.late; row.sentence = J.sentence;
     rows.push(row);
     for (const B of [total, D, A]) {
-      B.orders++; B[stage] = (B[stage] || 0) + 1;
+      B.orders++;
+      if (row.unchecked) B.unchecked++; else B[stage] = (B[stage] || 0) + 1;
       for (const f of J.flags) B[f] = (B[f] || 0) + 1;
       if (J.flags.length) B.problems++;
     }
@@ -2038,7 +2042,7 @@ async function ttBoardBase(env, rules, from, to, account) {
 }
 function ttInBox(r, box) {
   if (!box || box === 'orders') return true;
-  if (TT_STAGES.indexOf(box) >= 0) return r.stage === box;
+  if (TT_STAGES.indexOf(box) >= 0) return r.stage === box && !r.unchecked;
   if (box === 'problems') return r.flags.length > 0;
   if (box === 'in_uk') return ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
   if (box === 'unchecked') return !!r.unchecked;

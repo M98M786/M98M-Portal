@@ -60,7 +60,8 @@
   var STAGE_TILES = [
     ['orders', 'Orders', 'the day’s orders, cancellations left out', ''],
     ['no_tracking', 'No tracking yet', 'no tracking number on the order', 'warn'],
-    ['no_scan', 'Not scanned yet', 'number known, no scan recorded by the global tracking', ''],
+    ['unchecked', 'Not read yet', 'number known, the engine has not read it from the global tracking yet', ''],
+    ['no_scan', 'Not scanned yet', 'number known and read, no scan recorded by the global tracking', ''],
     ['in_china', 'In China', 'scanned, not yet left the departure country', ''],
     ['left_china', 'Left China', 'in the air or at sea, not yet arrived in the UK', ''],
     ['arrived_uk', 'Arrived in UK', 'arrived, in import customs or waiting for the courier scan', ''],
@@ -220,7 +221,7 @@
     var d = TK.data, el = q('tkDays'); if (!el) return;
     var days = d.days || [];
     if (!days.length) { el.innerHTML = '<div class="tk-empty">No orders in this window.</div>'; return; }
-    var cols = [['orders', 'Orders'], ['no_tracking', 'No trk'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'In UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['late', 'Late'], ['problems', 'Problems']];
+    var cols = [['orders', 'Orders'], ['no_tracking', 'No trk'], ['unchecked', 'Not read'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'In UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['late', 'Late'], ['problems', 'Problems']];
     var h = '<table class="tk-table"><thead><tr><th>Order day</th>' + cols.map(function (c) { return '<th>' + esc(c[1]) + '</th>'; }).join('') + '<th>Delivered %</th></tr></thead><tbody>';
     days.forEach(function (r) {
       h += '<tr class="tk-row' + (TK.day === r.day ? ' on' : '') + '" data-tkday="' + esc(r.day) + '"><td><b>' + esc(niceDay(r.day)) + '</b> <span class="dim" style="color:var(--text-3)">' + esc(r.day) + '</span></td>';
