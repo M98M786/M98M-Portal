@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2 Dec 2026 — Tracking page: where every parcel is, read three times a day
+
+- **Tracking** (Orders group, pinned): the team's ORDER CHECK SHEET done by the engine. Every tracking number the accounts' eBay fulfilments carry is enrolled and read from the global tracking (global.cainiao.com, the same source and the same event wording the team reads by hand), then re-read every 8 hours until delivered (`trackingTrace`, on the 5-59/15 slot, 40 numbers a call, up to 320 a tick; `trackingTraceRun` by hand). The page counts the window's orders by order day and by account into click boxes — No tracking yet, Not scanned, In China, Left China, Arrived in UK, Cleared customs, National courier, Local courier, Out for delivery, Delivered — and the trouble boxes: Late vs rule (3/4/7/8/11 days, `portal_config.tracking_trace_rules`), Customs stuck, Delivery failed, Address problem, Refused, Returned, Awaiting collection, Delayed, Held at customs, No movement, Possibly lost, Exception. Windows: Today, Yesterday, Last 10 days, Last 30 days, Custom (to 62 days); a day row narrows to that day. Pressing a box lists its orders, worst first, each with its chain in plain words and its scan list. Engine: `trackingBoard`, `trackingOrder`; tables `track_trace`, `track_trace_runs`. Nothing writes to eBay or a sheet.
+
 ## 2 Dec 2026 — All day Peak Time: information only
 
 - **All day Peak Time** now shows the listings with a live cost-per-click ad that are not on the Morning or Evening peak list (CPC only; a listing only in Dynamic or General is not counted), opening on every one of them, with *Best performing* as a filter. Nothing on it is decided by the system: the all-day spend limit, pause and rerun are switched off in the rule, the rule line says so, and the Rerun box and Paused-today box are gone from that page. The Morning and Evening rules are unchanged.

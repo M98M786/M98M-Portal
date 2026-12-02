@@ -358,7 +358,11 @@ function cronMap() {
        quarter-hour trigger (:05/:20/:35/:50). The Apps Script side fingerprints its inputs and
        skips the heavy scan when no workbook changed, so this costs almost nothing on a quiet
        quarter-hour and reacts within 15 minutes when staff edit a day tab. */
-    '5-59/15 * * * *': [signalsPull],
+    /* 2 Dec (owner): trackingTrace rides FIRST here — the Tracking page's read of the global tracking.
+       Up to eight small fetches a tick and D1 writes, bounded by its own time budget, so it cannot eat
+       the budget of the Apps Script pull behind it; and first because a parcel's place is what the
+       owner reads three times a day, while the signals pull can wait a tick. */
+    '5-59/15 * * * *': [trackingTrace, signalsPull],
     /* Item-level ad membership and the money-beats-status repair, on an invocation of their own
        (:08, :23, :38, :53) so their fetches can never eat another slot’s subrequest budget, and
        the other way about. The minute is three past the 5-minute campaign sync, so the campaign
@@ -606,7 +610,7 @@ const HOTMEM = new Map();
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
-  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch']);
+  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard']);
 async function memo(key, ttlMs, fn) {
   const hit = HOTMEM.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.v;
@@ -1662,6 +1666,377 @@ async function noSupplierScan(env) {
       'engine:nosup:' + r.item_id);
   }
 }
+
+/* ============================ TRACKING TRACE (owner, 2 Dec 2026) ============================
+   "Build a Tracking page: the day's orders, how many left China, arrived in the UK, are with the
+   national courier, the local courier, out for delivery, delivered, refused — every detail in boxes.
+   Check every tracking three times a day and keep the system updated: where each order is, which is
+   lost, which has an issue, with its description."
+   The source is the global tracking the team reads by hand today (global.cainiao.com). One call
+   answers up to forty numbers with the full event list, and its event wording is the wording of the
+   team's own ORDER CHECK SHEET ("Received by local delivery company", "Departed from customs",
+   "Delivery attempt unsuccessful"). Every tracking number the engine knows — eBay's fulfilments in
+   `trackings`, else the order's own column — is enrolled, read, and re-read every eight hours until it
+   is delivered, so each open parcel is looked at three times a day. Delivered parcels are read once
+   more and then left alone; orders older than the horizon are let go.
+   Nothing in this block writes to eBay or to a sheet. */
+const TT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const TT_RULES_DEFAULT = {
+  no_tracking_days: 3,     /* a tracking number should be on the order by day 3 */
+  left_china_days: 4,      /* the sheet's CHINA check: left China by day 4 */
+  uk_days: 7,              /* the sheet's UK First / Second check: in the UK by day 7 */
+  courier_days: 8,         /* with a UK courier by day 8 */
+  delivered_days: 11,      /* the sheet's UK 3rd check: delivered by day 11 */
+  customs_stuck_days: 3,   /* import clearance started and not finished for 3 days = custom stuck */
+  no_move_days: 5,         /* no new scan for 5 days = no movement */
+  lost_days: 15,           /* no new scan for 15 days and not delivered = possibly lost */
+  horizon_days: 45,        /* orders older than this are no longer traced */
+  recheck_hours: 8,        /* three reads a day */
+  per_tick: 320, per_call: 40,
+};
+const TT_STAGES = ['no_tracking', 'no_scan', 'in_china', 'left_china', 'arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery', 'delivered'];
+const TT_STAGE_LABEL = { no_tracking: 'No tracking yet', no_scan: 'Not scanned yet', in_china: 'In China', left_china: 'Left China', arrived_uk: 'Arrived in UK', customs_cleared: 'Cleared customs', national: 'National courier', local: 'Local courier', out_for_delivery: 'Out for delivery', delivered: 'Delivered' };
+const TT_FLAG_LABEL = { refused: 'Refused by the buyer', returned: 'Returned / going back', attempt_failed: 'Delivery attempt failed', address: 'Address problem', awaiting_collection: 'Awaiting collection', delayed: 'Delayed by the courier', customs_hold: 'Held at customs', exception: 'Exception / abnormal',
+  customs_stuck: 'Customs stuck', no_move: 'No movement', lost: 'Possibly lost', late: 'Late against the rule' };
+let TT_SCHEMA_OK = false;
+async function ensureTrackTraceSchema(env) {
+  if (TT_SCHEMA_OK) return;
+  await adtDdlRun(env, [
+    "CREATE TABLE IF NOT EXISTS track_trace (tracking TEXT PRIMARY KEY, order_id TEXT DEFAULT '', account TEXT DEFAULT '', order_day TEXT DEFAULT '', courier TEXT DEFAULT '', source TEXT DEFAULT '', " +
+      "status TEXT DEFAULT '', status_desc TEXT DEFAULT '', stage TEXT DEFAULT '', stage_at TEXT DEFAULT '', flag TEXT DEFAULT '', flag_desc TEXT DEFAULT '', " +
+      "latest_desc TEXT DEFAULT '', latest_at TEXT DEFAULT '', latest_code TEXT DEFAULT '', first_scan_at TEXT DEFAULT '', left_china_at TEXT DEFAULT '', arrived_uk_at TEXT DEFAULT '', " +
+      "customs_in_at TEXT DEFAULT '', customs_out_at TEXT DEFAULT '', national_at TEXT DEFAULT '', local_at TEXT DEFAULT '', ofd_at TEXT DEFAULT '', delivered_at TEXT DEFAULT '', " +
+      "events_n INTEGER DEFAULT 0, events TEXT DEFAULT '', checks INTEGER DEFAULT 0, first_checked_at TEXT DEFAULT '', last_checked_at TEXT DEFAULT '', changed_at TEXT DEFAULT '', " +
+      "next_due_at TEXT DEFAULT '', closed INTEGER DEFAULT 0, dest TEXT DEFAULT '', last_error TEXT DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS idx_tt_due ON track_trace(closed, next_due_at)',
+    'CREATE INDEX IF NOT EXISTS idx_tt_day ON track_trace(order_day, account)',
+    'CREATE INDEX IF NOT EXISTS idx_tt_order ON track_trace(order_id)',
+    "CREATE TABLE IF NOT EXISTS track_trace_runs (at TEXT PRIMARY KEY, picked INTEGER DEFAULT 0, answered INTEGER DEFAULT 0, changed INTEGER DEFAULT 0, delivered INTEGER DEFAULT 0, errors INTEGER DEFAULT 0, enrolled INTEGER DEFAULT 0, ms INTEGER DEFAULT 0, by TEXT DEFAULT '', note TEXT DEFAULT '')",
+  ]);
+  TT_SCHEMA_OK = true;
+}
+async function ttRules(env) {
+  const out = Object.assign({}, TT_RULES_DEFAULT);
+  try {
+    const row = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tracking_trace_rules'").first();
+    if (row && String(row.value || '').trim()) {
+      const j = JSON.parse(row.value);
+      for (const k of Object.keys(TT_RULES_DEFAULT)) { const v = Number(j[k]); if (isFinite(v) && v > 0) out[k] = v; }
+    }
+  } catch (e) { /* a broken row keeps the defaults */ }
+  return out;
+}
+/* one tracking number out of whatever the cell held: upper-case, no spaces, the first token when two
+   numbers share a cell, and nothing shorter than a real number */
+function ttNormNum(s) {
+  let v = String(s || '').toUpperCase().trim();
+  v = v.split(/[,\/;|\n]+|\s{2,}|\s+(?=[A-Z0-9]{8,}$)/)[0] || '';
+  v = v.replace(/[^A-Z0-9-]/g, '');
+  return (v.length >= 8 && v.length <= 40) ? v : '';
+}
+function ttIso(ms) { const n = Number(ms); return n > 0 ? new Date(n).toISOString() : ''; }
+/* the stage and the trouble, read off the event list the global tracking answers with */
+function ttClassify(m) {
+  const list = (m && Array.isArray(m.detailList) ? m.detailList : []).slice().sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+  const R = { status: String((m && m.status) || ''), status_desc: String((m && m.statusDesc) || ''), dest: String((m && m.destCountry) || ''),
+    first_scan_at: '', left_china_at: '', arrived_uk_at: '', customs_in_at: '', customs_out_at: '', national_at: '', local_at: '', ofd_at: '', delivered_at: '',
+    latest_desc: '', latest_at: '', latest_code: '', flag: '', flag_desc: '', events_n: list.length, events: '[]', stage: 'no_scan', stage_at: '' };
+  const ev = [];
+  for (const e of list) {
+    const d = String(e.standerdDesc || e.desc || '').trim(), c = String(e.actionCode || ''), at = ttIso(e.time);
+    ev.push({ t: at, d: d.slice(0, 160), c: c.slice(0, 40) });
+    if (!R.first_scan_at) R.first_scan_at = at;
+    if (!R.left_china_at && (/^(LH_HO_AIRLINE|LH_DEPART)/.test(c) || /leaving from departure|departed from (the )?(departure|origin)|left (the )?(departure|origin) country|flight (has )?departed|hand(ed)? over to (the )?airline|departed from (the )?airport of origin/i.test(d))) R.left_china_at = at;
+    const isArrive = /^(LH_ARRIVE|CC_IM_START|CC_IM_SUCCESS)/.test(c) || /arrived (at|in) (the )?destination|arrived at (the )?(destination )?(country|region)|import customs|arrived at (the )?linehaul office|arrived at (the )?destination (sorting|transport) (hub|cent)|arrived in (the )?united kingdom|arrived at (the )?port of (entry|destination)/i.test(d);
+    if (!R.arrived_uk_at && isArrive) R.arrived_uk_at = at;
+    if (!R.customs_in_at && (/^CC_IM_START/.test(c) || /import customs clearance (started|in progress)|customs clearance (started|in progress|processing)|arrived at customs|hand(ed)? over to customs|held by customs/i.test(d))) R.customs_in_at = at;
+    if (!R.customs_out_at && (/^CC_IM_SUCCESS/.test(c) || /departed from customs|import customs clearance (complete|success|finished)|customs clearance (complete|success|released|finished)|released (by|from) customs|cleared customs/i.test(d))) R.customs_out_at = at;
+    if (!R.national_at && (/^GTMS_ACCEPT/.test(c) || /received by (the )?local delivery company|collected by (the )?local courier|hand(ed)? over to (the )?(local )?(delivery|courier)|local delivery company|arrived at (the )?linehaul office|received by (the )?(carrier|courier)|collected from (the )?sender|in transit to (the )?(local )?depot|arrived at (the )?national (hub|sorting)/i.test(d))) R.national_at = at;
+    if (!R.local_at && (/^(GTMS_STATION_IN|GTMS_DO_ARRIVE|GTMS_ARRIVE)/.test(c) || /arrived at (the )?local delivery cent|arrived at (the )?(local |delivery )?(depot|branch|office|facility|hub)|arrived at (your )?local (depot|delivery)|at (the )?delivery depot|received at (the )?delivery (depot|office)|arrived at (the )?parcel ?shop|arrived at (the )?locker|at (the )?local (sorting|service) cent|processed at (the )?delivery (depot|unit)/i.test(d))) R.local_at = at;
+    if (!R.ofd_at && (/^GTMS_DELIVERING/.test(c) || /out for delivery|now left facility|delivery in process|on its way to you|with (the )?courier for delivery|courier is on (the|its) way|loaded (on|onto) (the )?(van|vehicle)|driver is on/i.test(d))) R.ofd_at = at;
+    if (!R.delivered_at && !/sender|cannot|can't|unsuccessful|fail|not /i.test(d) && (/^GTMS_SIGNED/.test(c) || /^delivered\b|successfully delivered|has been delivered|delivered to (the |your )?(recipient|neighbou?r|safe place|parcel ?shop|locker|front|mailbox|reception|address|door|porch)|collected by (the )?recipient|signed for by|parcel (was )?collected|delivery (was )?successful|delivered and signed|package delivered to (the )?(customer|buyer|recipient)/i.test(d))) R.delivered_at = at;
+  }
+  if (R.status === 'DELIVERED' && !R.delivered_at) R.delivered_at = ev.length ? ev[ev.length - 1].t : new Date().toISOString();
+  if (ev.length) { const last = ev[ev.length - 1]; R.latest_desc = last.d; R.latest_at = last.t; R.latest_code = last.c; }
+  R.events = JSON.stringify(ev.slice(-40));
+  /* a later stage proves the earlier ones even when their own scan was never shown */
+  if ((R.delivered_at || R.ofd_at || R.local_at || R.national_at || R.customs_out_at || R.customs_in_at) && !R.arrived_uk_at) R.arrived_uk_at = R.customs_in_at || R.customs_out_at || R.national_at || R.local_at || R.ofd_at || R.delivered_at;
+  if (R.arrived_uk_at && !R.left_china_at) R.left_china_at = R.arrived_uk_at;
+  if (R.delivered_at) { R.stage = 'delivered'; R.stage_at = R.delivered_at; }
+  else if (R.ofd_at) { R.stage = 'out_for_delivery'; R.stage_at = R.ofd_at; }
+  else if (R.local_at) { R.stage = 'local'; R.stage_at = R.local_at; }
+  else if (R.national_at) { R.stage = 'national'; R.stage_at = R.national_at; }
+  else if (R.customs_out_at) { R.stage = 'customs_cleared'; R.stage_at = R.customs_out_at; }
+  else if (R.arrived_uk_at) { R.stage = 'arrived_uk'; R.stage_at = R.arrived_uk_at; }
+  else if (R.left_china_at) { R.stage = 'left_china'; R.stage_at = R.left_china_at; }
+  else if (ev.length) { R.stage = 'in_china'; R.stage_at = R.first_scan_at; }
+  else { R.stage = 'no_scan'; R.stage_at = ''; }
+  /* the trouble is read off the LATEST event — a failed attempt three scans ago that was then delivered
+     is not trouble. Refused and returned stand even after a "delivered to sender" line. */
+  const d0 = R.latest_desc, lowDesc = d0.toLowerCase();
+  const flagOf = () => {
+    if (/refused|rejected by (the )?recipient|recipient declined|goods not ordered|refusal/i.test(d0)) return 'refused';
+    if (/return(ed|ing)? to (the )?(sender|shipper|origin|warehouse)|delivered to sender|going back to (the )?sender|returned to local warehouse|redirected to (the )?sender|return to sender|being returned|\brts\b|returned to china/i.test(d0)) return 'returned';
+    if (R.stage === 'delivered') return '';
+    if (/address (is )?(incorrect|query|updated|insufficient|incomplete|wrong|not found)|incorrect address|wrong address|provide the correct (details|address)|geofence|not deliverable as addressed|address (details )?(needed|required)/i.test(d0)) return 'address';
+    if (/attempt unsuccessful|delivery (attempt )?(failed|unsuccessful)|delivery failed|not at home|no one (to receive|at home|available)|unable to deliver|not been able to deliver|outside business hours|business closed|unable to gain access|no access|recipient unavailable|try (again )?on the next working day|could not be delivered|card(ed)? left|we missed you/i.test(d0)) return 'attempt_failed';
+    if (/ready (for|to) collect|awaiting collection|available for collection|collect(ion)? from (the )?(parcel ?shop|locker|post office|depot)|held (for|awaiting) collection|please collect|waiting for (you to )?collect/i.test(d0)) return 'awaiting_collection';
+    if (/customs (hold|inspection|detained|exception|delay|issue|query|problem)|detained by customs|held by customs|duty (payment|unpaid|due)|tax (payment|unpaid|due)|awaiting (payment|clearance)|clearance (failed|delay|exception|event)/i.test(d0)) return 'customs_hold';
+    if (/lost|missing|damaged|destroyed|disposed|abnormal|exception|cancelled|canceled|investigation/i.test(d0)) return 'exception';
+    if (/delay|held|retention|bad weather|road closure|vehicle breakdown|unforeseen|not been processed|being redirected|misrouted|mis-?sort|rerouted|possible delay|parcel returned to delivery depot|returned to (the )?depot/i.test(d0)) return 'delayed';
+    if (R.status === 'FAILED' || R.status === 'FAILURE') return 'attempt_failed';
+    if (R.status === 'EXPIRED') return 'exception';
+    if (R.status === 'RETURNED' || R.status === 'RETURNING') return 'returned';
+    return '';
+  };
+  R.flag = flagOf();
+  R.flag_desc = R.flag ? d0.slice(0, 160) : '';
+  void lowDesc;
+  return R;
+}
+async function ttFetch(nums) {
+  const url = 'https://global.cainiao.com/global/detail.json?mailNos=' + nums.join(',') + '&lang=en-US&language=en-US';
+  const r = await fetch(url, { headers: { 'user-agent': TT_UA, accept: 'application/json, text/plain, */*', 'accept-language': 'en-GB,en;q=0.9', referer: 'https://global.cainiao.com/newDetail.htm?mailNoList=' + nums[0] } });
+  const txt = await r.text();
+  let j = null; try { j = JSON.parse(txt); } catch (e) { j = null; }
+  if (!j || !Array.isArray(j.module)) throw new Error('global tracking answered HTTP ' + r.status + (j ? ' without a module list' : ' with no JSON') + ' — ' + txt.replace(/\s+/g, ' ').slice(0, 120));
+  const out = {};
+  for (const m of j.module) out[String(m.mailNo || '').toUpperCase()] = m;
+  return out;
+}
+/* every tracking number the engine knows and has not yet enrolled: eBay's fulfilments first, then the
+   order's own column. A cell that holds no usable number gets a BAD row so it is not asked again. */
+async function ttEnrol(env, rules) {
+  const since = new Date(Date.now() - rules.horizon_days * 86400000).toISOString();
+  const a = await env.DB.prepare(
+    "SELECT t.order_id, t.tracking, t.courier_ebay AS courier, o.account, o.created_at, 'ebay' AS src FROM trackings t JOIN orders o ON o.order_id = t.order_id " +
+    "WHERE t.tracking != '' AND o.created_at >= ?1 AND o.status NOT IN ('CANCELLED','NOT_FOUND') " +
+    'AND NOT EXISTS (SELECT 1 FROM track_trace x WHERE x.order_id = t.order_id) ORDER BY o.created_at DESC LIMIT 500').bind(since).all();
+  const b = await env.DB.prepare(
+    "SELECT o.order_id, o.tracking, o.courier, o.account, o.created_at, 'order' AS src FROM orders o " +
+    "WHERE o.tracking != '' AND o.created_at >= ?1 AND o.status NOT IN ('CANCELLED','NOT_FOUND') " +
+    "AND NOT EXISTS (SELECT 1 FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '') " +
+    'AND NOT EXISTS (SELECT 1 FROM track_trace x WHERE x.order_id = o.order_id) ORDER BY o.created_at DESC LIMIT 200').bind(since).all();
+  const stmts = [], seen = {};
+  let n = 0;
+  for (const r of [...(a.results || []), ...(b.results || [])]) {
+    const num = ttNormNum(r.tracking);
+    const day = String(r.created_at || '').slice(0, 10);
+    if (!num) {
+      stmts.push(env.DB.prepare("INSERT OR IGNORE INTO track_trace (tracking, order_id, account, order_day, courier, source, closed, last_error) VALUES (?1, ?2, ?3, ?4, '', ?5, 3, 'no usable tracking number in the cell')")
+        .bind('BAD:' + String(r.order_id), String(r.order_id), String(r.account || ''), day, String(r.src)));
+      continue;
+    }
+    if (seen[num]) continue; seen[num] = 1;
+    /* the same number on two orders (one parcel, two orders): the second order points at the first's
+       row through a SHARED row keyed by order, so the page can still find it */
+    stmts.push(env.DB.prepare("INSERT INTO track_trace (tracking, order_id, account, order_day, courier, source, next_due_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, '') " +
+      "ON CONFLICT(tracking) DO UPDATE SET order_id = CASE WHEN track_trace.order_id = '' THEN excluded.order_id ELSE track_trace.order_id END")
+      .bind(num, String(r.order_id), String(r.account || ''), day, String(r.courier || '').slice(0, 30), String(r.src)));
+    stmts.push(env.DB.prepare("INSERT OR IGNORE INTO track_trace (tracking, order_id, account, order_day, courier, source, closed, last_error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 4, ?7)")
+      .bind('SHARED:' + String(r.order_id), String(r.order_id), String(r.account || ''), day, String(r.courier || '').slice(0, 30), String(r.src), num));
+    n++;
+  }
+  for (let i = 0; i < stmts.length; i += 50) { try { await env.DB.batch(stmts.slice(i, i + 50)); } catch (e) { /* the next tick enrols what this batch missed */ } }
+  return n;
+}
+/* the job: enrol, pick what is due, read it from the global tracking in batches, write what changed */
+async function trackingTrace(env, opts) {
+  await ensureTrackTraceSchema(env);
+  const rules = await ttRules(env);
+  const t0 = Date.now(), nowIso = new Date().toISOString();
+  const o = opts || {};
+  const enrolled = await ttEnrol(env, rules);
+  const horizonDay = new Date(Date.now() - rules.horizon_days * 86400000).toISOString().slice(0, 10);
+  await env.DB.prepare('UPDATE track_trace SET closed = 2 WHERE closed = 0 AND order_day < ?1').bind(horizonDay).run().catch(() => {});
+  const perTick = Math.min(1600, Math.max(40, Number(o.max) || rules.per_tick));
+  const due = await env.DB.prepare(
+    "SELECT tracking, stage, latest_at, events_n, checks FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND (next_due_at = '' OR next_due_at <= ?1) " +
+    'ORDER BY CASE WHEN checks = 0 THEN 0 ELSE 1 END, next_due_at ASC, order_day DESC LIMIT ?2').bind(nowIso, perTick).all();
+  const rows = due.results || [];
+  const prev = {}; for (const r of rows) prev[String(r.tracking)] = r;
+  let answered = 0, changed = 0, delivered = 0, errors = 0, note = '';
+  const stmts = [];
+  const nextDue = new Date(Date.now() + rules.recheck_hours * 3600000).toISOString();
+  const retryDue = new Date(Date.now() + 2 * 3600000).toISOString();
+  const deadline = t0 + (Number(o.budget_ms) || 50000);
+  for (let i = 0; i < rows.length; i += rules.per_call) {
+    if (Date.now() > deadline) { note = 'stopped at the time budget after ' + i + ' of ' + rows.length; break; }
+    const nums = rows.slice(i, i + rules.per_call).map(r => String(r.tracking));
+    let map = null;
+    try { map = await ttFetch(nums); } catch (e) {
+      errors += nums.length; note = String(e && e.message || e).slice(0, 200);
+      for (const n of nums) stmts.push(env.DB.prepare("UPDATE track_trace SET next_due_at = ?2, last_error = ?3, checks = checks + 1, last_checked_at = ?4, first_checked_at = CASE WHEN first_checked_at = '' THEN ?4 ELSE first_checked_at END WHERE tracking = ?1").bind(n, retryDue, note, nowIso));
+      break;   /* one refusal is every refusal on this tick: spend no more of the budget on it */
+    }
+    for (const n of nums) {
+      const m = map[n.toUpperCase()];
+      if (!m) {
+        errors++;
+        stmts.push(env.DB.prepare("UPDATE track_trace SET next_due_at = ?2, last_error = 'not in the answer', checks = checks + 1, last_checked_at = ?3, first_checked_at = CASE WHEN first_checked_at = '' THEN ?3 ELSE first_checked_at END WHERE tracking = ?1").bind(n, retryDue, nowIso));
+        continue;
+      }
+      answered++;
+      const R = ttClassify(m);
+      const p = prev[n] || {};
+      const isChange = String(p.stage || '') !== R.stage || String(p.latest_at || '') !== R.latest_at || Number(p.events_n || 0) !== R.events_n;
+      if (isChange) changed++;
+      if (R.stage === 'delivered') delivered++;
+      stmts.push(env.DB.prepare(
+        'UPDATE track_trace SET status = ?2, status_desc = ?3, stage = ?4, stage_at = ?5, flag = ?6, flag_desc = ?7, latest_desc = ?8, latest_at = ?9, latest_code = ?10, ' +
+        'first_scan_at = ?11, left_china_at = ?12, arrived_uk_at = ?13, customs_in_at = ?14, customs_out_at = ?15, national_at = ?16, local_at = ?17, ofd_at = ?18, delivered_at = ?19, ' +
+        "events_n = ?20, events = ?21, checks = checks + 1, first_checked_at = CASE WHEN first_checked_at = '' THEN ?22 ELSE first_checked_at END, last_checked_at = ?22, " +
+        'changed_at = CASE WHEN ?23 = 1 THEN ?22 ELSE changed_at END, next_due_at = ?24, closed = ?25, dest = ?26, last_error = \'\' WHERE tracking = ?1'
+      ).bind(n, R.status, R.status_desc.slice(0, 60), R.stage, R.stage_at, R.flag, R.flag_desc, R.latest_desc, R.latest_at, R.latest_code,
+        R.first_scan_at, R.left_china_at, R.arrived_uk_at, R.customs_in_at, R.customs_out_at, R.national_at, R.local_at, R.ofd_at, R.delivered_at,
+        R.events_n, R.events, nowIso, isChange ? 1 : 0, R.stage === 'delivered' ? '' : nextDue, R.stage === 'delivered' ? 1 : 0, R.dest.slice(0, 40)));
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 40) { try { await env.DB.batch(stmts.slice(i, i + 40)); } catch (e) { note = (note ? note + ' · ' : '') + 'write: ' + String(e && e.message || e).slice(0, 100); } }
+  const ms = Date.now() - t0;
+  await env.DB.prepare('INSERT OR REPLACE INTO track_trace_runs (at, picked, answered, changed, delivered, errors, enrolled, ms, by, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)')
+    .bind(nowIso, rows.length, answered, changed, delivered, errors, enrolled, ms, String(o.by || 'cron'), note).run().catch(() => {});
+  await env.DB.prepare(
+    "INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES ('trackingTrace', '', ?1, datetime('now'), ?2) " +
+    "ON CONFLICT(job, account) DO UPDATE SET cursor = ?1, last_ok = datetime('now'), last_error = ?2"
+  ).bind(rows.length + ' picked, ' + answered + ' answered, ' + changed + ' changed, ' + delivered + ' delivered, ' + enrolled + ' enrolled, ' + ms + ' ms', note.slice(0, 200)).run().catch(() => {});
+  return { picked: rows.length, answered, changed, delivered, errors, enrolled, ms, note };
+}
+function ttShiftDay(ymd, n) { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function ttDaysBetween(aIso, bIso) { const a = Date.parse(aIso), b = Date.parse(bIso); return (isFinite(a) && isFinite(b)) ? Math.max(0, Math.round((b - a) / 86400000 * 10) / 10) : null; }
+function ttNice(iso) {
+  if (!iso) return '';
+  const d = new Date(iso); if (isNaN(d)) return String(iso).slice(0, 16);
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+  const g = (t) => (p.find(x => x.type === t) || {}).value || '';
+  return g('day') + ' ' + g('month') + ' ' + g('hour') + ':' + g('minute');
+}
+/* one order's place in the chain, in the words the team uses, plus the rule it has broken if any */
+function ttJudge(r, rules, nowMs) {
+  const age = r.created_ms ? Math.floor((nowMs - r.created_ms) / 86400000) : 0;
+  const flags = [];
+  let late = '';
+  const sinceLatest = r.latest_at ? (nowMs - Date.parse(r.latest_at)) / 86400000 : null;
+  if (!r.tracking) {
+    if (age >= rules.no_tracking_days) late = 'no tracking ' + age + ' days after the order';
+  } else if (r.stage === 'delivered') {
+    /* done */
+  } else {
+    if (r.flag) flags.push(r.flag);
+    if (r.customs_in_at && !r.customs_out_at && (nowMs - Date.parse(r.customs_in_at)) / 86400000 >= rules.customs_stuck_days) flags.push('customs_stuck');
+    if (sinceLatest !== null && sinceLatest >= rules.lost_days) flags.push('lost');
+    else if (sinceLatest !== null && sinceLatest >= rules.no_move_days) flags.push('no_move');
+    if (!r.left_china_at && age >= rules.left_china_days) late = 'not left China ' + age + ' days after the order (rule: ' + rules.left_china_days + ')';
+    else if (!r.arrived_uk_at && age >= rules.uk_days) late = 'not in the UK ' + age + ' days after the order (rule: ' + rules.uk_days + ')';
+    else if (!r.national_at && !r.local_at && !r.ofd_at && age >= rules.courier_days) late = 'not with a UK courier ' + age + ' days after the order (rule: ' + rules.courier_days + ')';
+    else if (age >= rules.delivered_days) late = 'not delivered ' + age + ' days after the order (rule: ' + rules.delivered_days + ')';
+  }
+  if (late) flags.push('late');
+  /* the sentence */
+  let s;
+  const who = r.courier ? r.courier : 'the national courier';
+  if (!r.tracking) s = 'No tracking number on the order yet' + (late ? ' — ' + age + ' days after the order, past the ' + rules.no_tracking_days + '-day mark.' : '.');
+  else if (r.stage === 'no_scan') s = 'The global tracking does not know ' + r.tracking + ' yet: no scan recorded' + (r.checks ? ' in ' + r.checks + ' check' + (r.checks === 1 ? '' : 's') : '') + '.';
+  else {
+    const parts = [];
+    if (r.left_china_at) parts.push('left China ' + ttNice(r.left_china_at)); else parts.push('still in China (first scan ' + ttNice(r.first_scan_at) + ')');
+    if (r.arrived_uk_at) parts.push('arrived in the UK ' + ttNice(r.arrived_uk_at));
+    if (r.customs_in_at && !r.customs_out_at) parts.push('in customs since ' + ttNice(r.customs_in_at));
+    if (r.customs_out_at) parts.push('cleared customs ' + ttNice(r.customs_out_at));
+    if (r.national_at) parts.push('with ' + who + ' from ' + ttNice(r.national_at));
+    if (r.local_at) parts.push('at the local depot ' + ttNice(r.local_at));
+    if (r.ofd_at) parts.push('out for delivery ' + ttNice(r.ofd_at));
+    if (r.delivered_at) parts.push('delivered ' + ttNice(r.delivered_at));
+    s = parts.join(', ') + '.';
+    if (r.stage !== 'delivered' && r.latest_desc) s += ' Latest scan: "' + r.latest_desc + '" (' + ttNice(r.latest_at) + ').';
+  }
+  if (flags.indexOf('customs_stuck') >= 0) s += ' Customs stuck: clearance started ' + Math.floor((nowMs - Date.parse(r.customs_in_at)) / 86400000) + ' days ago and has not finished.';
+  if (flags.indexOf('lost') >= 0) s += ' No scan for ' + Math.floor(sinceLatest) + ' days — possibly lost.';
+  else if (flags.indexOf('no_move') >= 0) s += ' No scan for ' + Math.floor(sinceLatest) + ' days.';
+  if (late) s += ' Late: ' + late + '.';
+  return { age, flags, late, sentence: s };
+}
+async function ttBoardBase(env, rules, from, to, account) {
+  const nowMs = Date.now();
+  const acctSql = account ? ' AND o.account = ?3' : '';
+  const q = env.DB.prepare(
+    'SELECT o.order_id, o.account, o.item_id, o.status, o.created_at, o.refunded, o.tracking AS o_tracking, o.courier AS o_courier, i.title, ' +
+    't.tracking AS t_tracking, t.courier_ebay, x.tracking AS x_tracking, x.stage, x.stage_at, x.flag, x.flag_desc, x.latest_desc, x.latest_at, x.first_scan_at, x.left_china_at, x.arrived_uk_at, ' +
+    'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier ' +
+    'FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
+    "LEFT JOIN trackings t ON t.order_id = o.order_id AND t.tracking != '' " +
+    "LEFT JOIN track_trace x ON x.order_id = o.order_id AND substr(x.tracking, 1, 4) NOT IN ('BAD:', 'SHAR') " +
+    "WHERE o.status != 'NOT_FOUND' AND substr(o.created_at, 1, 10) >= ?1 AND substr(o.created_at, 1, 10) <= ?2" + acctSql +
+    ' ORDER BY o.created_at DESC LIMIT 9000');
+  const rs = await (account ? q.bind(from, to, account) : q.bind(from, to)).all();
+  const raw = rs.results || [];
+  /* orders whose number sits on another order's row (one parcel, two orders) */
+  const shared = raw.filter(r => !r.x_tracking && (r.t_tracking || r.o_tracking)).map(r => ({ r, num: ttNormNum(r.t_tracking || r.o_tracking) })).filter(x => x.num);
+  if (shared.length) {
+    const byNum = {};
+    for (let i = 0; i < shared.length; i += 80) {
+      const chunk = shared.slice(i, i + 80);
+      const sr = await env.DB.prepare('SELECT * FROM track_trace WHERE tracking IN (' + chunk.map(() => '?').join(',') + ')').bind(...chunk.map(x => x.num)).all().catch(() => ({ results: [] }));
+      for (const x of (sr.results || [])) byNum[String(x.tracking)] = x;
+    }
+    for (const s of shared) {
+      const x = byNum[s.num]; if (!x) continue;
+      for (const k of ['stage', 'stage_at', 'flag', 'flag_desc', 'latest_desc', 'latest_at', 'first_scan_at', 'left_china_at', 'arrived_uk_at', 'customs_in_at', 'customs_out_at', 'national_at', 'local_at', 'ofd_at', 'delivered_at', 'checks', 'last_checked_at', 'last_error', 'closed']) s.r[k] = x[k];
+      s.r.x_tracking = x.tracking; s.r.x_status = x.status; s.r.x_courier = x.courier;
+    }
+  }
+  const rows = [], days = {}, accts = {};
+  const boxZero = () => { const b = { orders: 0, cancelled: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; b.problems = 0; return b; };
+  const total = boxZero();
+  for (const r of raw) {
+    const day = String(r.created_at || '').slice(0, 10);
+    const D = (days[day] = days[day] || Object.assign({ day }, boxZero()));
+    const A = (accts[r.account] = accts[r.account] || Object.assign({ account: r.account }, boxZero()));
+    const cancelled = /CANCEL/i.test(String(r.status || ''));
+    if (cancelled) { total.cancelled++; D.cancelled++; A.cancelled++; continue; }
+    const tracking = String(r.x_tracking || ttNormNum(r.t_tracking || r.o_tracking) || '');
+    const stage = tracking ? (r.stage ? String(r.stage) : (r.checks ? 'no_scan' : 'no_scan')) : 'no_tracking';
+    const row = {
+      order_id: r.order_id, account: r.account, day, item_id: r.item_id, title: String(r.title || '').slice(0, 90),
+      tracking, courier: String(r.courier_ebay || r.x_courier || r.o_courier || '').slice(0, 30),
+      stage, stage_at: r.stage_at || '', flag: tracking ? String(r.flag || '') : '', flag_desc: r.flag_desc || '',
+      latest_desc: r.latest_desc || '', latest_at: r.latest_at || '', first_scan_at: r.first_scan_at || '', left_china_at: r.left_china_at || '', arrived_uk_at: r.arrived_uk_at || '',
+      customs_in_at: r.customs_in_at || '', customs_out_at: r.customs_out_at || '', national_at: r.national_at || '', local_at: r.local_at || '', ofd_at: r.ofd_at || '', delivered_at: r.delivered_at || '',
+      checks: Number(r.checks) || 0, last_checked_at: r.last_checked_at || '', last_error: r.last_error || '', created_ms: Date.parse(r.created_at) || 0, created_at: r.created_at,
+      refunded: Number(r.refunded) > 0, status: r.status,
+      unchecked: !!(tracking && !r.checks),
+    };
+    const J = ttJudge(row, rules, nowMs);
+    row.age = J.age; row.flags = J.flags; row.late = J.late; row.sentence = J.sentence;
+    rows.push(row);
+    for (const B of [total, D, A]) {
+      B.orders++; B[stage] = (B[stage] || 0) + 1;
+      for (const f of J.flags) B[f] = (B[f] || 0) + 1;
+      if (J.flags.length) B.problems++;
+    }
+  }
+  const dayList = Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1));
+  const acctList = Object.values(accts).sort((a, b) => b.orders - a.orders);
+  /* how fresh the reads are */
+  const nowIso = new Date().toISOString(), eightAgo = new Date(nowMs - rules.recheck_hours * 3600000).toISOString(), dayStart = ukDate('') + 'T00:00:00';
+  const st = await env.DB.prepare("SELECT COUNT(*) AS open, SUM(CASE WHEN next_due_at = '' OR next_due_at <= ?1 THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN last_checked_at >= ?2 THEN 1 ELSE 0 END) AS fresh8, SUM(CASE WHEN checks = 0 THEN 1 ELSE 0 END) AS never FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, eightAgo).first().catch(() => null);
+  const last = await env.DB.prepare('SELECT at, picked, answered, changed, delivered, errors, enrolled, ms, by, note FROM track_trace_runs ORDER BY at DESC LIMIT 1').first().catch(() => null);
+  const today = await env.DB.prepare('SELECT COUNT(*) AS runs, COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(changed), 0) AS changed, COALESCE(SUM(errors), 0) AS errors FROM track_trace_runs WHERE at >= ?1').bind(new Date(Date.parse(dayStart + 'Z') - 0).toISOString()).first().catch(() => null);
+  const closedN = await env.DB.prepare("SELECT SUM(CASE WHEN closed = 1 THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN closed = 2 THEN 1 ELSE 0 END) AS aged FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").first().catch(() => null);
+  return { rows, boxes: total, days: dayList, accounts: acctList, computed_at: nowIso,
+    fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0,
+      delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
+      last_run: last || null, today: today || null } };
+}
+function ttInBox(r, box) {
+  if (!box || box === 'orders') return true;
+  if (TT_STAGES.indexOf(box) >= 0) return r.stage === box;
+  if (box === 'problems') return r.flags.length > 0;
+  if (box === 'in_uk') return ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
+  if (box === 'unchecked') return !!r.unchecked;
+  return r.flags.indexOf(box) >= 0;
+}
+/* ---------------------------- end TRACKING TRACE ---------------------------- */
 
 /* R7-3 (Hasib): "update trackings of all previous orders … you can take it from api too."
    eBay's own shipping fulfillments are the record of every tracking ever uploaded — from the
@@ -33557,7 +33932,9 @@ const ROUTES = {
         /* the price pulse (22 Nov): shadow by construction, so running it by key deals and stamps
            the plan and sends nothing */
         adtoolPricePulse,
-        adtoolPeakCampaignFill, adtoolPeakHoursSet, adtoolPeakPlan };
+        adtoolPeakCampaignFill, adtoolPeakHoursSet, adtoolPeakPlan,
+        /* 2 Dec: the Tracking page's read of the global tracking, by hand to drain a backlog */
+        trackingTrace };
       const fn = jobs[String(p.job || '')];
       if (!fn) throw new Error('SAY: unknown job — one of ' + Object.keys(jobs).join(', '));
       await runJob(ctx.env, fn);
@@ -35159,6 +35536,100 @@ const ROUTES = {
      eBay returns a BLANK order_id on every item-not-received case, so a case is matched to its
      order by the buyer and the item they bought; feedback is matched the same way. Both proofs are
      read once for the oldest checkpoint and shared, not re-queried per checker. */
+  /* TRACKING (owner, 2 Dec 2026): where every order's parcel is, from the global tracking, counted
+     by order day the way the team's ORDER CHECK SHEET counts — the orders of a day, how many left
+     China, arrived in the UK, are with the national courier, the local courier, out for delivery,
+     delivered, refused — and the trouble: failed attempts, address problems, returns, customs stuck,
+     no movement, possibly lost, late against the rule. Order lists carry no money and no buyer, so
+     any signed-in user may read them. The order rows are kept in memory for two minutes per window
+     so pressing one box after another costs one read, not ten. */
+  trackingBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTrackTraceSchema(ctx.env);
+      const rules = await ttRules(ctx.env);
+      const today = ukDate('');
+      let win = String(p.window || 'd10'), from, to;
+      const okDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+      if (win === 'today') { from = to = today; }
+      else if (win === 'yesterday') { from = to = ttShiftDay(today, -1); }
+      else if (win === 'd30') { from = ttShiftDay(today, -29); to = today; }
+      else if (win === 'custom' && okDay(p.from) && okDay(p.to)) {
+        from = String(p.from); to = String(p.to); if (from > to) { const t = from; from = to; to = t; }
+        if (ttDaysBetween(from + 'T00:00:00Z', to + 'T00:00:00Z') > 62) from = ttShiftDay(to, -61);
+      } else { win = 'd10'; from = ttShiftDay(today, -9); to = today; }
+      const account = String(p.account || '').slice(0, 40);
+      const key = 'tt:' + from + ':' + to + ':' + account;
+      const base = p._fresh ? await ttBoardBase(ctx.env, rules, from, to, account) : await memo(key, 120000, () => ttBoardBase(ctx.env, rules, from, to, account));
+      if (p._fresh) HOTMEM.set(key, { v: base, at: Date.now() });
+      const box = String(p.box || '').slice(0, 30), day = okDay(p.day) ? String(p.day) : '';
+      let list = [], listTotal = 0;
+      if (box) {
+        const all = base.rows.filter(r => (!day || r.day === day) && ttInBox(r, box));
+        listTotal = all.length;
+        const rank = (r) => (r.flags.indexOf('lost') >= 0 ? 0 : r.flags.indexOf('late') >= 0 ? 1 : r.flags.length ? 2 : r.stage === 'delivered' ? 9 : 5);
+        all.sort((a, b) => rank(a) - rank(b) || a.created_ms - b.created_ms);
+        list = all.slice(0, 300).map(r => Object.assign({}, r));
+        const nums = list.map(r => r.tracking).filter(Boolean);
+        const evBy = {};
+        for (let i = 0; i < nums.length; i += 80) {
+          const chunk = nums.slice(i, i + 80);
+          const er = await ctx.env.DB.prepare('SELECT tracking, events, status, status_desc, dest FROM track_trace WHERE tracking IN (' + chunk.map(() => '?').join(',') + ')').bind(...chunk).all().catch(() => ({ results: [] }));
+          for (const e of (er.results || [])) { let ev = []; try { ev = JSON.parse(e.events || '[]'); } catch (x) { ev = []; } evBy[String(e.tracking)] = { events: ev, status: e.status, status_desc: e.status_desc, dest: e.dest }; }
+        }
+        for (const r of list) { const e = evBy[r.tracking]; r.events = e ? e.events : []; r.status_desc = e ? e.status_desc : ''; r.dest = e ? e.dest : ''; delete r.created_ms; }
+      }
+      /* the day rows and the account rows for the picked day: the sheet's own cut */
+      const dayRow = day ? (base.days.find(d => d.day === day) || null) : null;
+      let dayAccounts = null;
+      if (day) {
+        const m = {};
+        for (const r of base.rows) {
+          if (r.day !== day) continue;
+          const A = (m[r.account] = m[r.account] || { account: r.account, orders: 0, delivered: 0, in_uk: 0, left_china: 0, in_china: 0, no_tracking: 0, no_scan: 0, problems: 0, late: 0 });
+          A.orders++;
+          if (r.stage === 'delivered') A.delivered++;
+          else if (ttInBox(r, 'in_uk')) A.in_uk++;
+          else if (r.stage === 'left_china') A.left_china++;
+          else if (r.stage === 'in_china') A.in_china++;
+          else if (r.stage === 'no_tracking') A.no_tracking++;
+          else if (r.stage === 'no_scan') A.no_scan++;
+          if (r.flags.length) A.problems++;
+          if (r.late) A.late++;
+        }
+        dayAccounts = Object.values(m).sort((a, b) => b.orders - a.orders);
+      }
+      return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
+        boxes: base.boxes, days: base.days, accounts: base.accounts, day_row: dayRow, day_accounts: dayAccounts,
+        list, list_total: listTotal, fresh: base.fresh, computed_at: base.computed_at,
+        source: 'Tracking numbers from each account’s eBay fulfilments; scans from the global tracking (global.cainiao.com), re-read every ' + rules.recheck_hours + ' hours until delivered.' };
+    },
+  },
+  /* one order's full scan list, for the row a person opens */
+  trackingOrder: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTrackTraceSchema(ctx.env);
+      const id = String(p.order_id || '').trim().slice(0, 40);
+      const num = ttNormNum(p.tracking || '');
+      if (!id && !num) throw new Error('SAY: which order?');
+      const row = num
+        ? await ctx.env.DB.prepare('SELECT * FROM track_trace WHERE tracking = ?1').bind(num).first()
+        : await ctx.env.DB.prepare("SELECT * FROM track_trace WHERE order_id = ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') LIMIT 1").bind(id).first();
+      if (!row) return { found: false, order_id: id, tracking: num };
+      let ev = []; try { ev = JSON.parse(row.events || '[]'); } catch (e) { ev = []; }
+      const out = Object.assign({}, row); delete out.events;
+      return { found: true, row: out, events: ev };
+    },
+  },
+  /* run the read by hand (Management): one tick of up to `max` numbers, so a backlog can be drained
+     without waiting for the quarter-hour slot */
+  trackingTraceRun: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      const res = await trackingTrace(ctx.env, { max: Number(p.max) || 320, budget_ms: Math.min(55000, Number(p.budget_ms) || 45000), by: String(ctx.email || 'mgmt') });
+      HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
+      return res;
+    },
+  },
+
   deliveryCheckpoints: {
     auth: 'any', fn: async (p, ctx) => {
       /* 1 Oct (owner): the archive — any past day answers exactly as it would have on the day. */
