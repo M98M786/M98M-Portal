@@ -1794,10 +1794,16 @@ function ttClassify(m) {
   void lowDesc;
   return R;
 }
-async function ttFetch(nums) {
+async function ttFetch(nums, timeoutMs) {
   const url = 'https://global.cainiao.com/global/detail.json?mailNos=' + nums.join(',') + '&lang=en-US&language=en-US';
-  const r = await fetch(url, { headers: { 'user-agent': TT_UA, accept: 'application/json, text/plain, */*', 'accept-language': 'en-GB,en;q=0.9', referer: 'https://global.cainiao.com/newDetail.htm?mailNoList=' + nums[0] } });
-  const txt = await r.text();
+  /* a source that stalls must not stall the tick: ten seconds, then it counts as not answered */
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), Number(timeoutMs) || 10000);
+  let r, txt;
+  try {
+    r = await fetch(url, { signal: ctl.signal, headers: { 'user-agent': TT_UA, accept: 'application/json, text/plain, */*', 'accept-language': 'en-GB,en;q=0.9', referer: 'https://global.cainiao.com/newDetail.htm?mailNoList=' + nums[0] } });
+    txt = await r.text();
+  } catch (e) { throw new Error('global tracking did not answer within ' + ((Number(timeoutMs) || 10000) / 1000) + ' s: ' + String(e && e.message || e).slice(0, 80)); }
+  finally { clearTimeout(tm); }
   let j = null; try { j = JSON.parse(txt); } catch (e) { j = null; }
   if (!j || !Array.isArray(j.module)) throw new Error('global tracking answered HTTP ' + r.status + (j ? ' without a module list' : ' with no JSON') + ' — ' + txt.replace(/\s+/g, ' ').slice(0, 120));
   const out = {};
@@ -1846,7 +1852,8 @@ async function trackingTrace(env, opts) {
   const rules = await ttRules(env);
   const t0 = Date.now(), nowIso = new Date().toISOString();
   const o = opts || {};
-  const enrolled = await ttEnrol(env, rules);
+  const enrolled = o.no_enrol ? 0 : await ttEnrol(env, rules);
+  const tEnrol = Date.now() - t0;
   const horizonDay = new Date(Date.now() - rules.horizon_days * 86400000).toISOString().slice(0, 10);
   await env.DB.prepare('UPDATE track_trace SET closed = 2 WHERE closed = 0 AND order_day < ?1').bind(horizonDay).run().catch(() => {});
   const perTick = Math.min(1600, Math.max(40, Number(o.max) || rules.per_tick));
@@ -1900,7 +1907,7 @@ async function trackingTrace(env, opts) {
     "INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES ('trackingTrace', '', ?1, datetime('now'), ?2) " +
     "ON CONFLICT(job, account) DO UPDATE SET cursor = ?1, last_ok = datetime('now'), last_error = ?2"
   ).bind(rows.length + ' picked, ' + answered + ' answered, ' + changed + ' changed, ' + delivered + ' delivered, ' + enrolled + ' enrolled, ' + ms + ' ms', note.slice(0, 200)).run().catch(() => {});
-  return { picked: rows.length, answered, changed, delivered, errors, enrolled, ms, note };
+  return { picked: rows.length, answered, changed, delivered, errors, enrolled, ms, enrol_ms: tEnrol, note };
 }
 function ttShiftDay(ymd, n) { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function ttDaysBetween(aIso, bIso) { const a = Date.parse(aIso), b = Date.parse(bIso); return (isFinite(a) && isFinite(b)) ? Math.max(0, Math.round((b - a) / 86400000 * 10) / 10) : null; }
@@ -35602,6 +35609,19 @@ const ROUTES = {
         boxes: base.boxes, days: base.days, accounts: base.accounts, day_row: dayRow, day_accounts: dayAccounts,
         list, list_total: listTotal, fresh: base.fresh, computed_at: base.computed_at,
         source: 'Tracking numbers from each account’s eBay fulfilments; scans from the global tracking (global.cainiao.com), re-read every ' + rules.recheck_hours + ' hours until delivered.' };
+    },
+  },
+  /* a timed read of the global tracking for a few numbers, to see whether and how fast it answers
+     from the engine's own network (Management) */
+  trackingProbe: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      const nums = String(p.nums || 'JJD0002219994795998').toUpperCase().split(/[,\s]+/).map(ttNormNum).filter(Boolean).slice(0, 40);
+      const t0 = Date.now();
+      try {
+        const map = await ttFetch(nums, Number(p.timeout_ms) || 15000);
+        const ks = Object.keys(map);
+        return { ok: true, ms: Date.now() - t0, asked: nums.length, answered: ks.length, sample: ks.slice(0, 3).map(k => ({ mailNo: k, status: map[k].status, events: (map[k].detailList || []).length, latest: (map[k].latestTrace || {}).desc || '' })) };
+      } catch (e) { return { ok: false, ms: Date.now() - t0, error: String(e && e.message || e).slice(0, 300) }; }
     },
   },
   /* one order's full scan list, for the row a person opens */
