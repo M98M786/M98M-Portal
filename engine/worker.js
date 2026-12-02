@@ -1817,12 +1817,12 @@ async function ttEnrol(env, rules) {
   const a = await env.DB.prepare(
     "SELECT t.order_id, t.tracking, t.courier_ebay AS courier, o.account, o.created_at, 'ebay' AS src FROM trackings t JOIN orders o ON o.order_id = t.order_id " +
     "WHERE t.tracking != '' AND o.created_at >= ?1 AND o.status NOT IN ('CANCELLED','NOT_FOUND') " +
-    'AND NOT EXISTS (SELECT 1 FROM track_trace x WHERE x.order_id = t.order_id) ORDER BY o.created_at DESC LIMIT 500').bind(since).all();
+    'AND NOT EXISTS (SELECT 1 FROM track_trace x WHERE x.order_id = t.order_id) ORDER BY o.created_at DESC LIMIT 250').bind(since).all();
   const b = await env.DB.prepare(
     "SELECT o.order_id, o.tracking, o.courier, o.account, o.created_at, 'order' AS src FROM orders o " +
     "WHERE o.tracking != '' AND o.created_at >= ?1 AND o.status NOT IN ('CANCELLED','NOT_FOUND') " +
     "AND NOT EXISTS (SELECT 1 FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '') " +
-    'AND NOT EXISTS (SELECT 1 FROM track_trace x WHERE x.order_id = o.order_id) ORDER BY o.created_at DESC LIMIT 200').bind(since).all();
+    'AND NOT EXISTS (SELECT 1 FROM track_trace x WHERE x.order_id = o.order_id) ORDER BY o.created_at DESC LIMIT 100').bind(since).all();
   const stmts = [], seen = {};
   let n = 0;
   for (const r of [...(a.results || []), ...(b.results || [])]) {
@@ -1856,10 +1856,11 @@ async function trackingTrace(env, opts) {
   const tEnrol = Date.now() - t0;
   const horizonDay = new Date(Date.now() - rules.horizon_days * 86400000).toISOString().slice(0, 10);
   await env.DB.prepare('UPDATE track_trace SET closed = 2 WHERE closed = 0 AND order_day < ?1').bind(horizonDay).run().catch(() => {});
-  const perTick = Math.min(1600, Math.max(40, Number(o.max) || rules.per_tick));
-  const due = await env.DB.prepare(
+  const perTick = o.enrol_only ? 0 : Math.min(1600, Math.max(40, Number(o.max) || rules.per_tick));
+  /* `offset` lets several by-hand runs drain a backlog side by side, each on its own slice of the due list */
+  const due = perTick ? await env.DB.prepare(
     "SELECT tracking, stage, latest_at, events_n, checks FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND (next_due_at = '' OR next_due_at <= ?1) " +
-    'ORDER BY CASE WHEN checks = 0 THEN 0 ELSE 1 END, next_due_at ASC, order_day DESC LIMIT ?2').bind(nowIso, perTick).all();
+    'ORDER BY CASE WHEN checks = 0 THEN 0 ELSE 1 END, next_due_at ASC, order_day DESC LIMIT ?2 OFFSET ?3').bind(nowIso, perTick, Math.max(0, Number(o.offset) || 0)).all() : { results: [] };
   const rows = due.results || [];
   const prev = {}; for (const r of rows) prev[String(r.tracking)] = r;
   let answered = 0, changed = 0, delivered = 0, errors = 0, note = '';
@@ -35649,7 +35650,7 @@ const ROUTES = {
          size goes BEHIND the answer (waitUntil, ~30 s of its own): the answer says it started, and the run
          log (track_trace_runs) says what it did */
       if (p.background && typeof ctx.waitUntil === 'function') {
-        const opts = { max: Number(p.max) || 160, budget_ms: Math.min(22000, Number(p.budget_ms) || 20000), no_enrol: !!p.no_enrol, by: String(ctx.email || 'mgmt') };
+        const opts = { max: Number(p.max) || 160, budget_ms: Math.min(22000, Number(p.budget_ms) || 20000), no_enrol: !!p.no_enrol, enrol_only: !!p.enrol_only, offset: Number(p.offset) || 0, by: String(ctx.email || 'mgmt') };
         ctx.waitUntil(trackingTrace(ctx.env, opts).then(clear, clear));
         return { started: true, opts };
       }
