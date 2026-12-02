@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2 Dec 2026 — All day Peak Time: information only
+
+- **All day Peak Time** now shows the listings with a live cost-per-click ad that are not on the Morning or Evening peak list (CPC only; a listing only in Dynamic or General is not counted), opening on every one of them, with *Best performing* as a filter. Nothing on it is decided by the system: the all-day spend limit, pause and rerun are switched off in the rule, the rule line says so, and the Rerun box and Paused-today box are gone from that page. The Morning and Evening rules are unchanged.
+
 ## 30 Nov 2026 — yesterday before eBay publishes it
 
 - **Every day-window read** (the Peak-time overview on the three Peak pages, the Overview's own tiles, categories, cases, the Yesterday / 7 d / 30 d tiles of the command block): until eBay publishes a day's advertising report (about 08:05 UK the next morning) yesterday now carries each listing's last five-minute reading as the day's closing total, the rule the Ads command centre already used (`adtYdaySplice`, used by `adtDaySrc` and the command tiles). Before, yesterday read as £0 from midnight until the report landed.

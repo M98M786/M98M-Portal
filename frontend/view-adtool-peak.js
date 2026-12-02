@@ -60,7 +60,7 @@
   var PK_BANDS = {
     morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning; every listing made live joins here at 09-13 the night after, by rule', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
     evening: { key: 'adtoolPeakEvening', label: 'Evening Peak time', sub: 'The listings whose peak hours are in the evening', order: 93.2, cohort: 'peak_evening', ranges: [{ from: 17, to: 22 }], hours: '17-22' },
-    allday:  { key: 'adtoolPeakAllDay',  label: 'All day Peak Time',  sub: 'Every advertised listing that is not on the peak list, so its ad runs all day', order: 93.3, cohort: 'all_day', ranges: [{ from: 17, to: 22 }], hours: '' }
+    allday:  { key: 'adtoolPeakAllDay',  label: 'All day Peak Time',  sub: 'The CPC listings not playing in the Morning or Evening peak \u2014 their data only; no rule acts on them', order: 93.3, cohort: 'all_day', ranges: [{ from: 17, to: 22 }], hours: '' }
   };
   /* which part of the day a row's hours belong to — the engine's adPeakBandOf, rule for rule */
   function pkBandOf(hours) {
@@ -72,7 +72,7 @@
     if (rs.every(function (r) { return r[0] >= 15; })) return 'evening';
     return 'mixed';
   }
-  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'best', h24: {}, h24Busy: false, view: '', gview: 'none', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
+  var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'all', h24: {}, h24Busy: false, view: '', gview: 'none', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
     item: '', note: '', pick: '', pickName: '', camps: null, campFor: '', campNote: '', campErr: '', campBusy: false,
     /* CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov): the listing whose campaign is open for
        changing, which is not `edit` (the hours) and never both at once. It is the row's own control,
@@ -1853,6 +1853,10 @@
   function mayDecide() { var u = (typeof STATE !== 'undefined' && STATE && STATE.user) || {}; var r = String(u.role || ''); return r === 'Management' || r === 'Ops Head' || !!u.super; }
   function bandLimit(b) { var L = (PK.data && PK.data.band_limits) || {}; var v = num(L[b]); return v == null ? null : v; }
   function bandRuleLine(B) {
+    if (PK.band === 'allday') {
+      return '<div class="pkt-rules"><b>Information only.</b> These are the listings with a live cost-per-click ad that are not on the Morning or Evening peak list, so their CPC runs all day. ' +
+        'Nothing here is decided by the system: no spending limit, no pause, no rerun. The Morning and Evening rules apply only to the listings on those lists.</div>';
+    }
     var lim = bandLimit(PK.band), mx = num(PK.data && PK.data.strikes_max) || 3;
     var R = stopRules();
     var on = !R || String(R.on) === 'on';
@@ -1909,7 +1913,7 @@
         '<div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div><div class="d">' + d + (on ? ' \u00b7 <b>showing below \u00b7 click to show all</b>' : ' \u00b7 click to show them') + '</div></div>';
     };
     host.innerHTML = '<div class="pk-tiles">' +
-      tile('stopped', 'Paused today by the spend rule', cnt(stopped), 'spent the limit on ads today without a sale', stopped ? 'pk-bad' : '') +
+      (PK.band === 'allday' ? '' : tile('stopped', 'Paused today by the spend rule', cnt(stopped), 'spent the limit on ads today without a sale', stopped ? 'pk-bad' : '')) +
       tile('blacklist', 'CPC blacklisted', cnt(bl), 'never turned on in any CPC campaign, never picked by automation, until a person takes it off', bl ? 'pk-warn' : '') + '</div>';
     var ts = host.querySelectorAll('[data-pkview]');
     for (var i = 0; i < ts.length; i++) ts[i].onclick = function () {
@@ -1921,7 +1925,7 @@
     var D = PK.data || {}, rows = bandRows();
     var h = '<div class="pkt-panel"><h3>' + esc(B.label) + ' \u00b7 ' + (PK.view === 'stopped' ? 'paused today by the spend rule' : PK.view === 'blacklist' ? 'the CPC blacklist' : 'the listings') + '</h3>' +
       '<div class="pkt-sub">' + (PK.band === 'allday'
-        ? 'Every listing with a live ad that nobody has put on the peak list, so its ad runs all day. <b>The best performing ones</b> \u2014 ' + cnt(num(D.all_day_best_units) == null ? 50 : num(D.all_day_best_units)) + ' or more units sold through a cost-per-click campaign, with a CPC ad still live \u2014 are what this page shows by default.'
+        ? 'Every listing with a live cost-per-click ad that is not on the Morning or Evening peak list, so its CPC runs all day. Data only: nothing on this page is decided by the system. <b>Best performing</b> marks the ones with ' + cnt(num(D.all_day_best_units) == null ? 50 : num(D.all_day_best_units)) + ' or more units sold through a CPC campaign.'
         : 'The listings on the list whose hours fall in the ' + PK.band + '. Each row is drawn as the Ads command centre draws it: today and the window side by side, its Product history underneath, and its 24-hour box.') + '</div>';
     if (PK.band === 'allday' && PK.data) {
       var all = (D.all_day || []), best = all.filter(function (r) { return r && r.best; });
@@ -1936,10 +1940,10 @@
   /* the line under a listing's title: its hours, its limit, its strikes, what happened today, and the controls */
   function bandRowLine(m) {
     var S = m.rule || {}, lim = num(S.limit_gbp), parts = [];
-    parts.push(PK.band === 'allday' ? 'advertised all day' : 'hours <b>' + esc(String(m.hours || '')) + '</b> UK');
-    if (lim != null) parts.push('limit \u00a3' + lim.toFixed(2) + ' without a sale');
+    parts.push(PK.band === 'allday' ? 'CPC all day \u00b7 not on the Morning or Evening peak' : 'hours <b>' + esc(String(m.hours || '')) + '</b> UK');
+    if (lim != null && PK.band !== 'allday') parts.push('limit \u00a3' + lim.toFixed(2) + ' without a sale');
     if (m.stopped_today) { var st = m.stopped_today; parts.push('<b style="color:var(--bad)">stopped today</b>' + (num(st.spend) != null ? ' at \u00a3' + Number(st.spend).toFixed(2) : '') + (st.mode === 'live' ? ' \u00b7 sent to eBay' : st.mode ? ' \u00b7 ' + esc(st.mode) : '')); }
-    if (S.why) parts.push((S.boxed ? '<b style="color:var(--warn)">Rerun box</b> \u00b7 ' : '') + esc(S.why));
+    if (S.why && PK.band !== 'allday') parts.push((S.boxed ? '<b style="color:var(--warn)">Rerun box</b> \u00b7 ' : '') + esc(S.why));
     if (m.best) parts.push('<span class="pkt-mark">best performing \u00b7 ' + cnt(m.cpc_units) + ' sold via CPC</span>');
     var bl = m.cpc_blacklisted ? (m.blacklist || { by: m.added_by, at: m.added_at, note: m.note }) : null;
     if (bl) parts.push('<b style="color:var(--warn)">CPC BLACKLISTED</b>' + (bl.by ? ' by ' + esc(String(bl.by).split('@')[0]) : '') + (bl.at ? ' on ' + esc(String(bl.at).slice(0, 10)) : '') + (bl.note ? ' \u00b7 ' + esc(bl.note) : ''));
@@ -2159,7 +2163,7 @@
          listings drawn as the Ads command centre draws its rows, each with its Product history and
          its 24-hour box; nothing red */
       h += bandRuleLine(B);
-      h += rerunBoxPanel(B);
+      if (PK.band !== 'allday') h += rerunBoxPanel(B);
       if (PK.band !== 'allday') { h += (PK.edit === '' || PK.edit == null) && !PK.campEdit ? pickerHtml('Add a listing to the ' + B.label + ' list', 'pktAdd', true, true) : ''; }
       /* 28 Nov (owner): "build the Hour by hour graph on all peak pages, before the listings, for the
          listings in play in that peak time only" — the Overview's own block, asked for this page's cohort */

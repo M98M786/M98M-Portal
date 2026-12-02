@@ -16634,14 +16634,17 @@ async function adAllDayCohortRead(env, acct) {
   const live = (await env.DB.prepare(ADTOOL_LIVE_AD_SQL + (a ? ' AND c.account = ?1' : '')).bind(...(a ? [a] : [])).all().catch(() => ({ results: [] }))).results || [];
   const onList = {};
   for (const r of ((await env.DB.prepare("SELECT item_id FROM adtool_peak_items WHERE COALESCE(removed_at, '') = ''").all().catch(() => ({ results: [] }))).results || [])) onList[String(r.item_id)] = 1;
+  /* 2 Dec (owner): "the remaining CPC listings that are not playing Morning or Evening peak" — the
+     cost-per-click ads alone; a listing only in a Dynamic or General campaign is not an all-day CPC one */
   const seen = {}, entries = [];
   for (const r of live) {
     const id = String(r.item_id || '').replace(/[^0-9]/g, '');
     if (!id || seen[id] || onList[id]) continue;
+    if (String(r.funding_model || '') !== 'COST_PER_CLICK') continue;
     seen[id] = 1;
     entries.push({ item_id: id, account: String(r.account || ''), hours: '', ranges: [], hours_problem: '', auto: null, campaign_id: null, added_by: '', added_at: '', removed_at: '', added_day: ADTOOL_VIDEO_DATA_START, removed_day: '', open: true });
   }
-  const sql = '(SELECT DISTINCT lv.item_id AS pk_item, \'' + ADTOOL_VIDEO_DATA_START + '\' AS pk_from, \'\' AS pk_to FROM (' + ADTOOL_LIVE_AD_SQL + acctLit + ") lv WHERE lv.item_id NOT IN (SELECT item_id FROM adtool_peak_items WHERE COALESCE(removed_at, '') = ''))";
+  const sql = '(SELECT DISTINCT lv.item_id AS pk_item, \'' + ADTOOL_VIDEO_DATA_START + '\' AS pk_from, \'\' AS pk_to FROM (' + ADTOOL_LIVE_AD_SQL + acctLit + ") lv WHERE lv.funding_model = 'COST_PER_CLICK' AND lv.item_id NOT IN (SELECT item_id FROM adtool_peak_items WHERE COALESCE(removed_at, '') = ''))";
   return { entries: entries, sql: sql, rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a, as_of: new Date().toISOString() };
 }
 /* one door for every cohort the two Overview actions take */
@@ -16969,7 +16972,7 @@ async function adtoolPeakCompute(env, acct, band) {
   const bandIds = picked.map(x => x.item_id);
   const bl = await adtBandsAndLevers(env, bandIds, today, acct);
   /* 27 Nov: the all-day listings — live ad, not on the list — when the All day page asks */
-  const allDayIds = band === 'allday' ? Object.keys(liveBy).filter(id => !manualSet[id]) : [];
+  const allDayIds = band === 'allday' ? Object.keys(liveBy).filter(id => !manualSet[id] && (liveBy[id] || []).some(r => String(r.funding_model || '') === 'COST_PER_CLICK')) : [];
   const moneyIds = Array.from(new Set(bandIds.concat(Object.keys(manualSet)).concat(allDayIds)));
   const mStmts = [], mKinds = [];
   for (const ch of adtChunks(moneyIds)) {
@@ -21405,12 +21408,10 @@ async function adtPeakStopLossRun(env, opts) {
   /* 27 Nov (owner): "for All day Peak time listings a £5.00 wastage limit is allowed" — every listing
      with a live ad that is NOT on the list is judged the same way, all day, against the all-day limit.
      Its ad runs all day, so there are no hours to be outside of. */
-  let allDayEntries = [];
-  try { allDayEntries = (await adAllDayCohortRead(env, '')).entries || []; } catch (e) { allDayEntries = []; }
-  for (const e of allDayEntries) {
-    if (!e || !e.item_id || onList[e.item_id]) continue;
-    inHours.push({ row: { item_id: e.item_id, account: e.account, hours: '', auto: 1, campaign_id: '', hold: 'auto' }, ranges: [[0, 0]], band: 'allday', limit: adPeakBandLimit(rules, 'allday'), allday: true });
-  }
+  /* 2 Dec (owner): "present the listing data only; you will not take decisions on those listings" — the
+     all-day CPC listings are no longer judged, paused or rerun by this rule. The morning and evening
+     rules stand for the listings on those lists. */
+  const allDayEntries = [];
   const base = { ran: true, threshold: rules.stoploss_gbp, limits: rules.stoploss_bands, strikes_max: rules.strikes_max, considered: inHours.length, stops: 0, sent: 0, written: 0, reruns: 0 };
   if (!inHours.length) return Object.assign({}, base, { why: 'nothing on the list is inside its own hours this hour, and nothing is advertised off the list' });
   const ids = inHours.map(x => String(x.row.item_id));
