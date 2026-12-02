@@ -1843,7 +1843,7 @@ async function ttEnrol(env, rules) {
       .bind('SHARED:' + String(r.order_id), String(r.order_id), String(r.account || ''), day, String(r.courier || '').slice(0, 30), String(r.src), num));
     n++;
   }
-  for (let i = 0; i < stmts.length; i += 50) { try { await env.DB.batch(stmts.slice(i, i + 50)); } catch (e) { /* the next tick enrols what this batch missed */ } }
+  for (let i = 0; i < stmts.length; i += 100) { try { await env.DB.batch(stmts.slice(i, i + 100)); } catch (e) { /* the next tick enrols what this batch missed */ } }
   return n;
 }
 /* the job: enrol, pick what is due, read it from the global tracking in batches, write what changed */
@@ -35644,8 +35644,17 @@ const ROUTES = {
      without waiting for the quarter-hour slot */
   trackingTraceRun: {
     auth: 'mgmt', fn: async (p, ctx) => {
-      const res = await trackingTrace(ctx.env, { max: Number(p.max) || 320, budget_ms: Math.min(55000, Number(p.budget_ms) || 45000), by: String(ctx.email || 'mgmt') });
-      HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
+      const clear = () => HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
+      /* the page's own call gives up after 24 s and a dropped call ends the Worker with it, so a run of any
+         size goes BEHIND the answer (waitUntil, ~30 s of its own): the answer says it started, and the run
+         log (track_trace_runs) says what it did */
+      if (p.background && typeof ctx.waitUntil === 'function') {
+        const opts = { max: Number(p.max) || 160, budget_ms: Math.min(22000, Number(p.budget_ms) || 20000), no_enrol: !!p.no_enrol, by: String(ctx.email || 'mgmt') };
+        ctx.waitUntil(trackingTrace(ctx.env, opts).then(clear, clear));
+        return { started: true, opts };
+      }
+      const res = await trackingTrace(ctx.env, { max: Number(p.max) || 320, budget_ms: Math.min(55000, Number(p.budget_ms) || 45000), no_enrol: !!p.no_enrol, by: String(ctx.email || 'mgmt') });
+      clear();
       return res;
     },
   },
