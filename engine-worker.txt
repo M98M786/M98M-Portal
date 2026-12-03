@@ -1688,7 +1688,7 @@ const TT_RULES_DEFAULT = {
   left_china_days: 4,      /* the sheet's CHINA check: left China by day 4 */
   uk_days: 7,              /* the sheet's UK First / Second check: in the UK by day 7 */
   courier_days: 8,         /* with a UK courier by day 8 */
-  delivered_days: 11,      /* the sheet's UK 3rd check: delivered by day 11 */
+  delivered_days: 10,      /* 3 Dec (owner): "our delivery rule is 10 days" — delivered by day 10 (day 9 = one day before) */
   customs_stuck_days: 3,   /* import clearance started and not finished for 3 days = custom stuck */
   no_move_days: 5,         /* no new scan for 5 days = no movement */
   lost_days: 15,           /* no new scan for 15 days and not delivered = possibly lost */
@@ -2066,6 +2066,22 @@ async function ttBoardBase(env, rules, from, to, account) {
     fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0,
       delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
       last_run: last || null, today: today || null } };
+}
+/* one day's orders cut by account (or, with `all`, as one line), every stage box and every issue box counted */
+function ttCutByAccount(rows, day, all) {
+  const m = {};
+  const zero = (acct) => { const b = { account: acct, orders: 0, cancelled: 0, unchecked: 0, in_uk: 0, problems: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; };
+  for (const r of rows) {
+    if (r.day !== day) continue;
+    const k = all ? 'All accounts' : r.account;
+    const A = (m[k] = m[k] || zero(k));
+    A.orders++;
+    if (r.unchecked) A.unchecked++; else A[r.stage] = (A[r.stage] || 0) + 1;
+    if (ttInBox(r, 'in_uk')) A.in_uk++;
+    for (const f of r.flags) A[f] = (A[f] || 0) + 1;
+    if (r.flags.length) A.problems++;
+  }
+  return Object.values(m).sort((a, b) => b.orders - a.orders);
 }
 function ttInBox(r, box) {
   if (!box || box === 'orders') return true;
@@ -35620,26 +35636,20 @@ const ROUTES = {
       }
       /* the day rows and the account rows for the picked day: the sheet's own cut */
       const dayRow = day ? (base.days.find(d => d.day === day) || null) : null;
-      let dayAccounts = null;
-      if (day) {
-        const m = {};
-        for (const r of base.rows) {
-          if (r.day !== day) continue;
-          const A = (m[r.account] = m[r.account] || { account: r.account, orders: 0, delivered: 0, in_uk: 0, left_china: 0, in_china: 0, no_tracking: 0, no_scan: 0, problems: 0, late: 0 });
-          A.orders++;
-          if (r.stage === 'delivered') A.delivered++;
-          else if (ttInBox(r, 'in_uk')) A.in_uk++;
-          else if (r.stage === 'left_china') A.left_china++;
-          else if (r.stage === 'in_china') A.in_china++;
-          else if (r.stage === 'no_tracking') A.no_tracking++;
-          else if (r.stage === 'no_scan') A.no_scan++;
-          if (r.flags.length) A.problems++;
-          if (r.late) A.late++;
-        }
-        dayAccounts = Object.values(m).sort((a, b) => b.orders - a.orders);
+      const dayAccounts = day ? ttCutByAccount(base.rows, day) : null;
+      /* 3 Dec (owner): two fixed account-by-account cuts whatever the span — the orders of day 9 (one day before
+         the 10-day delivery rule runs out) and of day 10 (the final day of delivery), in the owner's numbering
+         where 1 day = today's orders */
+      const focus = [];
+      for (const n of [rules.delivered_days - 1, rules.delivered_days]) {
+        const fd = ttShiftDay(today, -(n - 1));
+        let rowsF = base.rows;
+        if (fd < from || fd > to) { const fb = await memo('tt:' + fd + ':' + fd + ':' + account, 120000, () => ttBoardBase(ctx.env, rules, fd, fd, account)); rowsF = fb.rows; }
+        const dr = {}; for (const r of rowsF) { if (r.day !== fd) continue; }
+        focus.push({ n, day: fd, title: n === rules.delivered_days ? 'Final day of delivery' : 'One day before the delivery deadline', accounts: ttCutByAccount(rowsF, fd), total: ttCutByAccount(rowsF, fd, true)[0] || null });
       }
       return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
-        boxes: base.boxes, days: base.days, accounts: base.accounts, all_accounts: base.all_accounts, round: base.round, day_row: dayRow, day_accounts: dayAccounts,
+        boxes: base.boxes, days: base.days, accounts: base.accounts, all_accounts: base.all_accounts, round: base.round, day_row: dayRow, day_accounts: dayAccounts, focus,
         list, list_total: listTotal, fresh: base.fresh, computed_at: base.computed_at,
         source: 'Tracking numbers and couriers from each account’s eBay fulfilments (eBay API); scans from the global tracking (global.cainiao.com), read four times a day at ' + (base.round.hours || []).join(', ') + ' UK time until delivered.' };
     },

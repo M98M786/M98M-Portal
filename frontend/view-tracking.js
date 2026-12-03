@@ -127,7 +127,8 @@
           '<div class="tk-tiles" id="tkFlags"></div>' +
         '</div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to look at that day alone</span></div><div class="bd tk-wrap" id="tkDays"></div></div>' +
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account <span class="hint" id="tkByAcctHint">the same days, one line per account · press an account to look at it alone</span></div><div class="bd tk-wrap" id="tkByAcct"></div></div>' +
+        '<div id="tkFocus"></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account — whole span <span class="hint" id="tkByAcctHint">the same days, one line per account · press an account to look at it alone</span></div><div class="bd tk-wrap" id="tkByAcct"></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd" id="tkListHd">Orders</div><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></div>' +
         '<div class="card enter d1"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>';
     },
@@ -269,7 +270,36 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) {
       b.onclick = function () { var k = this.getAttribute('data-tkbox'); TK.box = (TK.box === k) ? '' : k; TK.open = {}; paintBoxes(); load(false); };
     });
-    paintDays(); paintAccts(); paintList(); paintRules();
+    paintDays(); paintFocus(); paintAccts(); paintList(); paintRules();
+  }
+  /* the two fixed account-by-account cards: day 9 (one day before the 10-day delivery rule runs out) and
+     day 10 (the final day of delivery), whatever span is pressed above */
+  var FOCUS_COLS = [['orders', 'Orders'], ['no_tracking', 'No trk'], ['unchecked', 'Not read'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'Arrived UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['late', 'Late'], ['problems', 'Any issue']];
+  function paintFocus() {
+    var d = TK.data, el = q('tkFocus'); if (!el) return;
+    var fs = d.focus || [];
+    if (!fs.length) { el.innerHTML = ''; return; }
+    var h = '';
+    fs.forEach(function (f) {
+      var rows = f.accounts || [], T = f.total || {};
+      h += '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account — ' + esc(f.n + ' days · ' + f.title) + ' <span class="hint">orders of ' + esc(dowOf(f.day) + ' ' + niceDay(f.day)) + ' · ' + cnt(T.orders) + ' orders, ' + cnt(T.delivered) + ' delivered (' + pct(T.delivered, T.orders) + '), ' + cnt(T.in_uk) + ' in the UK not yet delivered, ' + cnt(T.problems) + ' with an issue · press an account to open that day and account above</span></div><div class="bd tk-wrap">';
+      if (!rows.length) h += '<div class="tk-empty">No orders on ' + esc(niceDay(f.day)) + '.</div>';
+      else {
+        h += '<table class="tk-table"><thead><tr><th>Account</th>' + FOCUS_COLS.map(function (c) { return '<th>' + esc(c[1]) + '</th>'; }).join('') + '<th>Delivered %</th></tr></thead><tbody>';
+        rows.concat(T.orders ? [T] : []).forEach(function (a) {
+          var isT = a === T;
+          h += '<tr class="tk-row' + (isT ? '' : '') + '" data-tkfocus="' + esc(f.day) + '" data-tkfacct="' + (isT ? '' : esc(a.account)) + '"' + (isT ? ' style="font-weight:800;border-top:2px solid var(--gold-line)"' : '') + '><td><b>' + esc(isT ? 'All accounts' : a.account) + '</b></td>';
+          FOCUS_COLS.forEach(function (c) { var v = n0(a[c[0]]); h += '<td class="' + cellCls(c[0], v) + '">' + (v ? cnt(v) : '·') + '</td>'; });
+          h += '<td>' + pct(a.delivered, a.orders) + '</td></tr>';
+        });
+        h += '</tbody></table>';
+      }
+      h += '</div></div>';
+    });
+    el.innerHTML = h;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tkfocus]'), function (tr) {
+      tr.onclick = function () { var dd = this.getAttribute('data-tkfocus'), a = this.getAttribute('data-tkfacct'); TK.day = dd; TK.open = {}; pick({ account: a }); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };
+    });
   }
   function paintBoxes() { Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tkbox') === TK.box); }); }
 
