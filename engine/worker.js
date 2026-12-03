@@ -1969,6 +1969,7 @@ function ttPkDay(ms) { return new Date((ms || Date.now()) + 5 * 3600000).toISOSt
 function ttSheetStatus(s) {
   const t = String(s == null ? '' : s).trim();
   if (!t) return '';
+  if (/^[0-9 ]{8,}$/.test(t) || /\bcard\b/i.test(t)) return '';   /* a tracking number typed in the wrong column, or a payment note */
   const k = t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   if (/^delivered$/.test(k)) return 'Delivered';
   if (/contact customer|late/.test(k)) return 'Contact Customer / Late';
@@ -2049,7 +2050,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     source = 'ebay';
   }
   /* one order once, even when a book carries it on two tabs */
-  const seenO = {}; raw = raw.filter(r => { const k = String(r.order_id); if (seenO[k]) return false; seenO[k] = 1; return true; });
+  const seenO = {}, dupN = {}; raw = raw.filter(r => { const k = String(r.order_id); if (seenO[k]) { dupN[k] = (dupN[k] || 0) + 1; return false; } seenO[k] = 1; return true; });
   /* orders whose number sits on another order's row (one parcel, two orders) */
   const shared = raw.filter(r => !r.x_tracking && (r.s_tracking || r.t_tracking)).map(r => ({ r, num: ttNormNum(r.s_tracking || r.t_tracking) })).filter(x => x.num);
   if (shared.length) {
@@ -2076,7 +2077,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     const sk = 'sheet:' + (sheetStatus || '(blank)');
     sheetKeys[sk] = sheetStatus || '(blank)';
     const row = {
-      order_id: r.order_id, account: r.account, day, title: String(r.title || '').slice(0, 90), tab: r.tab || '',
+      order_id: r.order_id, account: r.account, day, title: String(r.title || '').slice(0, 90), tab: r.tab || '', dups: dupN[String(r.order_id)] || 0,
       tracking, courier: String(r.courier_ebay || r.x_courier || '').slice(0, 30),
       stage, stage_at: r.stage_at || '', flag: tracking && !unchecked ? String(r.flag || '') : '', flag_desc: r.flag_desc || '',
       latest_desc: r.latest_desc || '', latest_at: r.latest_at || '', first_scan_at: r.first_scan_at || '', left_china_at: r.left_china_at || '', arrived_uk_at: r.arrived_uk_at || '',
@@ -2101,6 +2102,7 @@ async function ttBoardBase(env, rules, from, to, account) {
   const today = await env.DB.prepare('SELECT COUNT(*) AS runs, COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(changed), 0) AS changed, COALESCE(SUM(errors), 0) AS errors FROM track_trace_runs WHERE at >= ?1').bind(new Date(Date.parse(dayStart + 'Z') - 0).toISOString()).first().catch(() => null);
   const closedN = await env.DB.prepare("SELECT SUM(CASE WHEN closed = 1 THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN closed = 2 THEN 1 ELSE 0 END) AS aged FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").first().catch(() => null);
   const mirror = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(synced_at) AS at, COUNT(DISTINCT account) AS books, MIN(day) AS first_day, MAX(day) AS last_day FROM order_book_rows').first().catch(() => null);
+  const mirrorList = await env.DB.prepare('SELECT account, workbook_id, COUNT(*) AS n, COUNT(DISTINCT day) AS days, MIN(day) AS first_day, MAX(day) AS last_day, MAX(synced_at) AS at FROM order_book_rows GROUP BY account, workbook_id ORDER BY account').all().catch(() => ({ results: [] }));
   /* every account that has a book row inside the horizon (else an order), so the account boxes stand even on an empty day */
   const horizonDay = new Date(nowMs - rules.horizon_days * 86400000).toISOString().slice(0, 10);
   let al = await env.DB.prepare("SELECT account, COUNT(*) AS n FROM order_book_rows WHERE day >= ?1 AND account != '' GROUP BY account ORDER BY n DESC").bind(horizonDay).all().catch(() => ({ results: [] }));
@@ -2108,12 +2110,13 @@ async function ttBoardBase(env, rules, from, to, account) {
   return { rows, boxes: total, days: dayList, cuts, accounts: acctList, computed_at: nowIso, source, sheet_keys: sheetKeys,
     all_accounts: (al.results || []).map(r => String(r.account)),
     round: { last_start: RT.last, next_start: RT.next, hours: RT.hours },
-    mirror: mirror ? { rows: Number(mirror.n) || 0, at: mirror.at || '', books: Number(mirror.books) || 0, first_day: mirror.first_day || '', last_day: mirror.last_day || '' } : null,
+    mirror: mirror ? { rows: Number(mirror.n) || 0, at: mirror.at || '', books: Number(mirror.books) || 0, first_day: mirror.first_day || '', last_day: mirror.last_day || '',
+      books_list: (mirrorList.results || []).map(r => ({ account: String(r.account || ''), workbook_id: String(r.workbook_id || ''), rows: Number(r.n) || 0, days: Number(r.days) || 0, first_day: r.first_day || '', last_day: r.last_day || '', at: r.at || '' })) } : null,
     fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0,
       delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
       last_run: last || null, today: today || null } };
 }
-function ttCutZero(acct) { const b = { account: acct, orders: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
+function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
 /* one day's orders (or the whole set when day is '') cut by account, or as one line with `all`:
    every stage box, every issue box and every team-status box counted */
 function ttCutByAccount(rows, day, all) {
@@ -2122,7 +2125,7 @@ function ttCutByAccount(rows, day, all) {
     if (day && r.day !== day) continue;
     const k = all ? 'All accounts' : r.account;
     const A = (m[k] = m[k] || ttCutZero(k));
-    A.orders++;
+    A.orders++; A.book_rows += 1 + (Number(r.dups) || 0);
     A[r.stage] = (A[r.stage] || 0) + 1;
     if (r.unchecked) A.unchecked++;
     if (r.tracking) A.with_tracking++;

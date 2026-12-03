@@ -71,7 +71,7 @@
   var WINS = [['d13', '13 days'], ['d15', '15 days'], ['d20', '20 days'], ['d25', '25 days'], ['d30', '30 days'], ['custom', 'Custom']];
   var STAGE_TILES = [
     ['orders', 'Orders', 'the day’s orders in the books', ''],
-    ['no_tracking', 'No tracking yet', 'no tracking number on the order’s row yet (the books fill it within 48 hours)', 'warn'],
+    ['no_tracking', 'No tracking in the book yet', 'the order’s row has no tracking number yet (the books fill it within 48 hours)', 'warn'],
     ['no_scan', 'Not scanned yet', 'number on the row, no scan recorded by the global tracking yet', ''],
     ['in_china', 'In China', 'scanned, not yet left the departure country', ''],
     ['left_china', 'Left China', 'in the air or at sea, not yet arrived in the UK', ''],
@@ -268,6 +268,7 @@
     fh += '<span>Reads at <b>' + esc((R.hours || [8, 11, 14, 17]).map(function (x) { return (x < 10 ? '0' : '') + x + ':00'; }).join(', ')) + '</b> UK · next <b>' + (R.next_start ? esc(ukHM(R.next_start)) : '—') + '</b></span>';
     fh += '<span>Open parcels: <b>' + cnt(F.open) + '</b> · read this round: <b>' + cnt(F.fresh8) + '</b>' + (n0(F.never) ? ' · <b>' + cnt(F.never) + '</b> new numbers waiting for their first read' : '') + '</span>';
     if (M && M.rows) fh += '<span>Books mirrored <b>' + esc(ago(M.at)) + '</b> (' + cnt(M.books) + ' books, ' + cnt(M.rows) + ' order rows, ' + esc(niceDay(M.first_day)) + ' – ' + esc(niceDay(M.last_day)) + ')</span>';
+    if (M && M.books_list && M.books_list.length) fh += '<span>' + M.books_list.map(function (b) { return '<a href="https://docs.google.com/spreadsheets/d/' + esc(b.workbook_id) + '/edit" target="_blank" rel="noopener">' + esc(b.account) + '</a> to ' + esc(niceDay(b.last_day)); }).join(' · ') + '</span>';
     else fh += '<span style="color:var(--warn)">The books are not mirrored yet — counting eBay orders on the books’ day clock until the first mirror lands.</span>';
     q('tkFresh').innerHTML = fh;
     drawDayBar(); drawAccts();
@@ -296,7 +297,7 @@
   }
   function paintBoxes() { Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tkbox') === TK.box); }); }
 
-  var DAY_COLS = [['orders', 'Orders'], ['with_tracking', 'With trk'], ['no_tracking', 'No trk'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'Arrived UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['problems', 'Courier alerts'], ['sheet:Delivered', 'Sheet: delivered'], ['sheet:Contact Customer / Late', 'Sheet: contact/late']];
+  var DAY_COLS = [['orders', 'Orders'], ['book_rows', 'Rows in book'], ['with_tracking', 'With trk'], ['no_tracking', 'No trk'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'Arrived UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['problems', 'Courier alerts'], ['sheet:Delivered', 'Sheet: delivered'], ['sheet:Contact Customer / Late', 'Sheet: contact/late']];
   function colsFor() {
     var cols = DAY_COLS.slice();
     if (TK.box && TK.box !== 'orders' && !cols.some(function (c) { return c[0] === TK.box; })) cols.push([TK.box, tileName(TK.box)]);
@@ -332,6 +333,15 @@
     });
   }
   /* the two account cards: a day strip above the table, opening at 9 days and at 10 days */
+  /* the owner tallies the page with the book: an order on two rows of a tab counts once, so say so */
+  function rowsNote(t) { return n0(t && t.book_rows) > n0(t && t.orders) ? ' (' + cnt(t.book_rows) + ' rows in the books — an order on two rows counts once)' : ''; }
+  /* an account with no row on a day has no tab for that day in its book (the sync that makes the tabs has not made it) */
+  function missingHtml(d, cut) {
+    var have = {}; ((cut && cut.accounts) || []).forEach(function (a) { have[a.account] = 1; });
+    var miss = (d.all_accounts || []).filter(function (a) { return !have[a]; });
+    if (!miss.length || !d.mirror || !d.mirror.rows) return '';
+    return '<div class="tk-note" style="margin:0 0 6px;color:var(--warn)">No tab for this day in the book of <b>' + esc(miss.join(', ')) + '</b> — nothing to count until the book has the day’s tab.</div>';
+  }
   function paintAcctCard(i) {
     var d = TK.data, bar = q('tkAcctBar' + i), el = q('tkByAcct' + i); if (!bar || !el || !d) return;
     var R = d.rules || {}, want = n0(R.delivered_days) - (i === 0 ? 1 : 0);
@@ -343,7 +353,7 @@
     var cut = (d.cuts || {})[sel];
     if (!cut || !cut.accounts || !cut.accounts.length) { el.innerHTML = '<div class="tk-empty">No orders on ' + esc(dowOf(sel) + ' ' + niceDay(sel)) + ' (' + esc(dayTitle(sel, today)) + ').</div>'; return; }
     var rows = cut.accounts.slice().sort(function (a, b) { return a.account < b.account ? -1 : 1; });
-    el.innerHTML = '<div class="tk-note" style="margin:8px 0 6px"><b>' + esc(dayTitle(sel, today)) + '</b> · orders of ' + esc(dowOf(sel) + ' ' + niceDay(sel)) + ' · ' + cnt(cut.total.orders) + ' orders, <b>' + cnt(cut.total.delivered) + '</b> delivered (' + pct(cut.total.delivered, cut.total.orders) + '), <b>' + cnt(cut.total.in_uk) + '</b> in the UK not yet delivered, <b>' + cnt(n0(cut.total.left_china)) + '</b> flying, <b>' + cnt(n0(cut.total.in_china) + n0(cut.total.no_scan)) + '</b> still in China' + (n0(cut.total.problems) ? ', <b>' + cnt(cut.total.problems) + '</b> with a courier alert' : '') + ' · press an account to open that day and account above</div>' +
+    el.innerHTML = '<div class="tk-note" style="margin:8px 0 6px"><b>' + esc(dayTitle(sel, today)) + '</b> · orders of ' + esc(dowOf(sel) + ' ' + niceDay(sel)) + ' · ' + cnt(cut.total.orders) + ' orders' + rowsNote(cut.total) + ', <b>' + cnt(cut.total.delivered) + '</b> delivered (' + pct(cut.total.delivered, cut.total.orders) + '), <b>' + cnt(cut.total.in_uk) + '</b> in the UK not yet delivered, <b>' + cnt(n0(cut.total.left_china)) + '</b> flying, <b>' + cnt(n0(cut.total.in_china) + n0(cut.total.no_scan)) + '</b> still in China' + (n0(cut.total.problems) ? ', <b>' + cnt(cut.total.problems) + '</b> with a courier alert' : '') + ' · press an account to open that day and account above</div>' + missingHtml(d, cut) +
       tableHtml(d, rows, 'Account', 'data-tkfa' + i, function (a) { return a.account; }, cut.total, TK.day === sel ? TK.account : '');
     Array.prototype.forEach.call(el.querySelectorAll('[data-tkfa' + i + ']'), function (tr) {
       tr.onclick = function () { var a = this.getAttribute('data-tkfa' + i); TK.day = sel; TK.open = {}; pick({ account: a }); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} };

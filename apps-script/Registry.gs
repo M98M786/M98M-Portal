@@ -1093,6 +1093,9 @@ function truthMoneyBooks_() {
  * Tracking page counts the days from the books and reads the global tracking for the books' numbers.
  * Rides pushSheetRowsHot: the newest 3 days on every walk, the 11 older days once an hour. Read-only
  * on the books, always. Only the columns the page needs travel. */
+/* books the Tracking page reads that are not CONNECTIONS rows yet: Rabia Masood's order book (her account is
+   not in the portal's registry, so nothing else — cost sync, Ali sweep, backups — starts touching her book) */
+const ORDERBOOK_EXTRA_BOOKS = [{ account: 'Rabia Masood', id: '1SMxftEVJgHoh_KK8IXfUKygXSL8bE5vjh90BKu_cskY' }];
 function truthOrderBooks_() {
   const out = [];
   readTab_('CONNECTIONS').forEach(function (c) {
@@ -1101,6 +1104,7 @@ function truthOrderBooks_() {
     const id = String(c.spreadsheet_id || '').trim(); if (!id) return;
     out.push({ account: String(c.account_name || '').trim(), id: id });
   });
+  ORDERBOOK_EXTRA_BOOKS.forEach(function (b) { if (!out.some(function (o) { return o.id === b.id; })) out.push({ account: b.account, id: b.id }); });
   return out;
 }
 function truthOrderDayKey_(name) { return String(name || '').toLowerCase().replace(/([0-9])([a-z])/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim(); }
