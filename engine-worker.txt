@@ -191,7 +191,9 @@ function cronMap() {
        the accounts are spread across the ticks of one cycle so a tick is one or two eBay calls rather
        than eight. That is why the sampler did not simply move to a slower slot: a quota that rises
        should speed it up without a cron change, and a quota that falls should slow it down. */
-    '4-59/5 * * * *': [trafficNow, adtoolPagesWarm],
+    /* 3 Dec (owner): trackingTrace also rides the five-minute slot (first, bounded by its own 50 s budget), so a
+       round of several thousand open parcels is read inside the hour after 8, 11, 14 and 17 UK */
+    '4-59/5 * * * *': [trackingTrace, trafficNow, adtoolPagesWarm],
     /* THE SAMPLER'S OWN TWO-MINUTE SLOT (owner, 10 Nov: "that system should get updated every 2
        minutes"). adsIntraday LEFT the five-minute slot above, where it rode fourth behind three API
        syncs. Two reasons, and the second is the one that matters: a turn every two minutes is a turn
@@ -1691,9 +1693,28 @@ const TT_RULES_DEFAULT = {
   no_move_days: 5,         /* no new scan for 5 days = no movement */
   lost_days: 15,           /* no new scan for 15 days and not delivered = possibly lost */
   horizon_days: 45,        /* orders older than this are no longer traced */
-  recheck_hours: 8,        /* three reads a day */
+  recheck_hours: 8,        /* kept for old rows; the rounds below are what sets the next read now */
+  rounds: [8, 11, 14, 17], /* 3 Dec (owner): four reads a day, at 8, 11, 14 and 17 UK time */
   per_tick: 320, per_call: 40,
 };
+/* the rounds: a parcel read in one round is next due at the start of the next round (UK clock), so every
+   open parcel is read once per round and the quarter-hour ticks drain the round in the hour after it starts */
+function ttUkParts(ms) {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  const g = (t) => Number((p.find(x => x.type === t) || {}).value || 0);
+  const ukAsUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'));
+  return { y: g('year'), m: g('month'), d: g('day'), h: g('hour'), offsetMs: ukAsUtc - Math.floor(ms / 60000) * 60000 };
+}
+function ttRoundTimes(rules, nowMs) {
+  const rs = (Array.isArray(rules.rounds) && rules.rounds.length ? rules.rounds : [8, 11, 14, 17]).map(Number).filter(h => h >= 0 && h < 24).sort((a, b) => a - b);
+  const u = ttUkParts(nowMs);
+  const at = (dayShift, h) => new Date(Date.UTC(u.y, u.m - 1, u.d + dayShift, h, 0) - u.offsetMs).toISOString();
+  let next = null, last = null;
+  for (const h of rs) { if (h > u.h && !next) next = at(0, h); if (h <= u.h) last = at(0, h); }
+  if (!next) next = at(1, rs[0]);
+  if (!last) last = at(-1, rs[rs.length - 1]);
+  return { next, last, hours: rs };
+}
 const TT_STAGES = ['no_tracking', 'no_scan', 'in_china', 'left_china', 'arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery', 'delivered'];
 const TT_STAGE_LABEL = { no_tracking: 'No tracking yet', no_scan: 'Not scanned yet', in_china: 'In China', left_china: 'Left China', arrived_uk: 'Arrived in UK', customs_cleared: 'Cleared customs', national: 'National courier', local: 'Local courier', out_for_delivery: 'Out for delivery', delivered: 'Delivered' };
 const TT_FLAG_LABEL = { refused: 'Refused by the buyer', returned: 'Returned / going back', attempt_failed: 'Delivery attempt failed', address: 'Address problem', awaiting_collection: 'Awaiting collection', delayed: 'Delayed by the courier', customs_hold: 'Held at customs', exception: 'Exception / abnormal',
@@ -1865,13 +1886,14 @@ async function trackingTrace(env, opts) {
   const prev = {}; for (const r of rows) prev[String(r.tracking)] = r;
   let answered = 0, changed = 0, delivered = 0, errors = 0, note = '';
   const stmts = [];
-  const nextDue = new Date(Date.now() + rules.recheck_hours * 3600000).toISOString();
+  const nextDue = ttRoundTimes(rules, Date.now()).next;
   const retryDue = new Date(Date.now() + 2 * 3600000).toISOString();
   const deadline = t0 + (Number(o.budget_ms) || 50000);
   for (let i = 0; i < rows.length; i += rules.per_call) {
     if (Date.now() > deadline) { note = 'stopped at the time budget after ' + i + ' of ' + rows.length; break; }
     const nums = rows.slice(i, i + rules.per_call).map(r => String(r.tracking));
     let map = null;
+    if (i > 0) await new Promise(r => setTimeout(r, 1200));
     try { map = await ttFetch(nums); } catch (e) {
       errors += nums.length; note = String(e && e.message || e).slice(0, 200);
       for (const n of nums) stmts.push(env.DB.prepare("UPDATE track_trace SET next_due_at = ?2, last_error = ?3, checks = checks + 1, last_checked_at = ?4, first_checked_at = CASE WHEN first_checked_at = '' THEN ?4 ELSE first_checked_at END WHERE tracking = ?1").bind(n, retryDue, note, nowIso));
@@ -2030,12 +2052,17 @@ async function ttBoardBase(env, rules, from, to, account) {
   const dayList = Object.values(days).sort((a, b) => (a.day < b.day ? 1 : -1));
   const acctList = Object.values(accts).sort((a, b) => b.orders - a.orders);
   /* how fresh the reads are */
-  const nowIso = new Date().toISOString(), eightAgo = new Date(nowMs - rules.recheck_hours * 3600000).toISOString(), dayStart = ukDate('') + 'T00:00:00';
+  const RT = ttRoundTimes(rules, nowMs);
+  const nowIso = new Date().toISOString(), eightAgo = RT.last, dayStart = ukDate('') + 'T00:00:00';
   const st = await env.DB.prepare("SELECT COUNT(*) AS open, SUM(CASE WHEN next_due_at = '' OR next_due_at <= ?1 THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN last_checked_at >= ?2 THEN 1 ELSE 0 END) AS fresh8, SUM(CASE WHEN checks = 0 THEN 1 ELSE 0 END) AS never FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, eightAgo).first().catch(() => null);
   const last = await env.DB.prepare('SELECT at, picked, answered, changed, delivered, errors, enrolled, ms, by, note FROM track_trace_runs ORDER BY at DESC LIMIT 1').first().catch(() => null);
   const today = await env.DB.prepare('SELECT COUNT(*) AS runs, COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(changed), 0) AS changed, COALESCE(SUM(errors), 0) AS errors FROM track_trace_runs WHERE at >= ?1').bind(new Date(Date.parse(dayStart + 'Z') - 0).toISOString()).first().catch(() => null);
   const closedN = await env.DB.prepare("SELECT SUM(CASE WHEN closed = 1 THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN closed = 2 THEN 1 ELSE 0 END) AS aged FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").first().catch(() => null);
-  return { rows, boxes: total, days: dayList, accounts: acctList, computed_at: nowIso,
+  /* every account that had an order inside the horizon, so the account boxes stand even on an empty day */
+  const horizon = new Date(nowMs - rules.horizon_days * 86400000).toISOString();
+  const al = await env.DB.prepare("SELECT account, COUNT(*) AS n FROM orders WHERE created_at >= ?1 AND account != '' GROUP BY account ORDER BY n DESC").bind(horizon).all().catch(() => ({ results: [] }));
+  return { rows, boxes: total, days: dayList, accounts: acctList, computed_at: nowIso, all_accounts: (al.results || []).map(r => String(r.account)),
+    round: { last_start: RT.last, next_start: RT.next, hours: RT.hours },
     fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0,
       delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
       last_run: last || null, today: today || null } };
@@ -35562,13 +35589,14 @@ const ROUTES = {
       const today = ukDate('');
       let win = String(p.window || 'd10'), from, to;
       const okDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+      const dn = /^d(\d{1,2})$/.exec(win);
       if (win === 'today') { from = to = today; }
       else if (win === 'yesterday') { from = to = ttShiftDay(today, -1); }
-      else if (win === 'd30') { from = ttShiftDay(today, -29); to = today; }
+      else if (dn && Number(dn[1]) >= 1 && Number(dn[1]) <= 62) { from = ttShiftDay(today, -(Number(dn[1]) - 1)); to = today; }
       else if (win === 'custom' && okDay(p.from) && okDay(p.to)) {
         from = String(p.from); to = String(p.to); if (from > to) { const t = from; from = to; to = t; }
         if (ttDaysBetween(from + 'T00:00:00Z', to + 'T00:00:00Z') > 62) from = ttShiftDay(to, -61);
-      } else { win = 'd10'; from = ttShiftDay(today, -9); to = today; }
+      } else { win = 'd13'; from = ttShiftDay(today, -12); to = today; }
       const account = String(p.account || '').slice(0, 40);
       const key = 'tt:' + from + ':' + to + ':' + account;
       const base = p._fresh ? await ttBoardBase(ctx.env, rules, from, to, account) : await memo(key, 120000, () => ttBoardBase(ctx.env, rules, from, to, account));
@@ -35611,9 +35639,9 @@ const ROUTES = {
         dayAccounts = Object.values(m).sort((a, b) => b.orders - a.orders);
       }
       return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
-        boxes: base.boxes, days: base.days, accounts: base.accounts, day_row: dayRow, day_accounts: dayAccounts,
+        boxes: base.boxes, days: base.days, accounts: base.accounts, all_accounts: base.all_accounts, round: base.round, day_row: dayRow, day_accounts: dayAccounts,
         list, list_total: listTotal, fresh: base.fresh, computed_at: base.computed_at,
-        source: 'Tracking numbers from each account’s eBay fulfilments; scans from the global tracking (global.cainiao.com), re-read every ' + rules.recheck_hours + ' hours until delivered.' };
+        source: 'Tracking numbers and couriers from each account’s eBay fulfilments (eBay API); scans from the global tracking (global.cainiao.com), read four times a day at ' + (base.round.hours || []).join(', ') + ' UK time until delivered.' };
     },
   },
   /* a timed read of the global tracking for a few numbers, to see whether and how fast it answers
