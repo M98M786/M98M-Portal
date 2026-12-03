@@ -10,7 +10,9 @@
  * costs. Every figure comes from the same engine read as the Price revision item card. */
 (function () {
 
-  var SD_ROLES = ['Management', 'Ops Head', 'Pricing'];
+  /* 3 Dec (owner): "add this sheet to all order processing team portal pages" — the order team
+     (Order Processors and their Team Lead) opens it too; the engine strips earnings for them. */
+  var SD_ROLES = ['Management', 'Ops Head', 'Pricing', 'Team Lead', 'Order Processor'];
   var SD = { id: '', data: null, board: null, tab: 'missing', acct: '', open: null };
   var SD_TIER = { '': 'under 10p', low: 'low 10p', moderate: 'moderate 20p', serious: 'serious 30p', red: 'red 50p', critical: 'critical £1' };
   var SD_SEG = { raise: 'raise price', ads_high: 'ads too high', reduce: 'room to reduce', on_target: 'on target', cost_missing: 'cost missing', dormant: 'dormant', spending_no_sales: 'spending, no sales' };

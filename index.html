@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261203-0023';
+var BUILD = '20261203-0053';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -43986,7 +43986,9 @@ function saveSchedule() {
  * costs. Every figure comes from the same engine read as the Price revision item card. */
 (function () {
 
-  var SD_ROLES = ['Management', 'Ops Head', 'Pricing'];
+  /* 3 Dec (owner): "add this sheet to all order processing team portal pages" — the order team
+     (Order Processors and their Team Lead) opens it too; the engine strips earnings for them. */
+  var SD_ROLES = ['Management', 'Ops Head', 'Pricing', 'Team Lead', 'Order Processor'];
   var SD = { id: '', data: null, board: null, tab: 'missing', acct: '', open: null };
   var SD_TIER = { '': 'under 10p', low: 'low 10p', moderate: 'moderate 20p', serious: 'serious 30p', red: 'red 50p', critical: 'critical £1' };
   var SD_SEG = { raise: 'raise price', ads_high: 'ads too high', reduce: 'room to reduce', on_target: 'on target', cost_missing: 'cost missing', dormant: 'dormant', spending_no_sales: 'spending, no sales' };
@@ -50394,7 +50396,7 @@ function enterApp(user){
         'rota','reports','reportsGrid','staffReports','perf','team','meetings','agenda'] },
     /* 28 Oct: Activated today merged into Activated and stopped (adtoolStopped), so its key left. */
     { name:'Advertising', keys:['tasksAds','adSignals','adsCentre','adtoolStopped','adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay','marketing','campaignWatch','traffic','liveSplit','wrongAds','advertising','cpc','potentialCpc','keywordApprovals'] },
-    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','orders','replacements','dispatch','sourcing','recheck','wrongOrders'] },
+    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','orders','replacements','dispatch','sourcing','supplierDesk','recheck','wrongOrders'] },
     { name:'Listings',    keys:['tasksListing','listDesk','listingCorrections','goLive','revisionDesk','rev72','rev20','revApproval','videoRev','activeListings','listingDecisions','listing','listingArchive','pipeline','calculator'] },
     { name:'Hunting',     keys:['tasksHunting','huntDesk','hunting','huntQueue','approvedArchive','huntRevised','huntRevisions','huntRecords','ideaBox'] },
     { name:'Customer Service', keys:['tasksCS','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','cs','returns','refunds','inbox','feedback'] },
@@ -50403,6 +50405,15 @@ function enterApp(user){
        left the Business overview, last in the sidebar */
     { name:'Extras',      keys:['overviewExtras'] }
   ];
+  /* 3 Dec (owner): "add this sheet to all order processing team portal pages" — Supplier sourcing
+     sits in the Orders group for the order team (Order Processors, Team Lead) and stays in
+     Management for everyone else; one entry per sidebar, never two. */
+  (function(){
+    var orderTeam = ['Order Processor', 'Team Lead'].indexOf((STATE.user && STATE.user.role) || '') >= 0;
+    NAV_DEPTS.forEach(function(dept){
+      if (dept.name === (orderTeam ? 'Management' : 'Orders')) { dept.keys = dept.keys.filter(function(k){ return k !== 'supplierDesk'; }); }
+    });
+  })();
   /* The advertising portal at /ads/ is THIS shell with only the adtool views spliced in. It sets
      M98M_ADS_ONLY before boot and everything that differs is cosmetic: those views stop being
      hidden, the sidebar carries them grouped the way the morning actually runs, and the landing

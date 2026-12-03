@@ -24395,6 +24395,11 @@ const PR_SEE_ROLES = ['Management', 'Ops Head', 'Pricing'];   // per-unit profit
 const PR_OPEN_ROLES = PR_SEE_ROLES.concat(['Team Lead']);
 function prCanSee(user) { return PR_OPEN_ROLES.indexOf(String((user || {}).role || '')) >= 0 || !!(user && user.super); }
 function prCanDecide(user) { return PR_SEE_ROLES.indexOf(String((user || {}).role || '')) >= 0 || !!(user && user.super); }
+/* 3 Dec (owner): "add this sheet to all order processing team portal pages" — the Supplier sourcing
+   page opens to the Order Processors too (they already see item costs and save the supplier links).
+   Like the Team Lead they read it without earnings; the Price revision desk itself stays closed. */
+const SD_OPEN_ROLES = PR_OPEN_ROLES.concat(['Order Processor']);
+function sdCanSee(user) { return SD_OPEN_ROLES.indexOf(String((user || {}).role || '')) >= 0 || !!(user && user.super); }
 /* The calculator's category bands. l1 is tested on the FIRST segment of eBay's "A > B > C" path,
    sub (when present) on the rest — sub-bands sit above their parent so they win. */
 const PR_BANDS = [
@@ -24522,7 +24527,10 @@ async function supplierDeskCore(p, ctx) {
   const today = ukDate(''), d14 = day(13), d30 = day(29), d180 = day(179);
   if (id) {
     if (!/^\d{9,14}$/.test(id)) throw new Error('SAY: type the 12-digit eBay item ID');
-    const base = await ROUTES.priceItemDetail.fn({ item_id: id }, ctx);
+    /* an Order Processor reads the item card through the Team Lead's read-only, earnings-free view;
+       the caller's own role still decides what leaves the page (stripEarnings in the route) */
+    const innerCtx = prCanSee(ctx.user) ? ctx : Object.assign({}, ctx, { user: Object.assign({}, ctx.user, { role: 'Team Lead', super: false }) });
+    const base = await ROUTES.priceItemDetail.fn({ item_id: id }, innerCtx);
     const slots = (base.links || []).map((l, i) => ({ slot: i + 1, url: l.url, src: l.src, ali_item: aliId(l.url), link_price: n(l.price), name: String(l.supplier || ''),
       orders_via: 0, units_via: 0, cost_via: 0, cost_units_via: 0, last_used: '', paid_via: 0 }));
     const rs = (await DB.prepare(
@@ -31170,7 +31178,7 @@ const ROUTES = {
      eBay refuses a price revision on it until a person takes it out of the event in Seller Hub. */
   supplierDesk: {
     auth: 'any', fn: async (p, ctx) => {
-      if (!prCanSee(ctx.user)) throw new AuthError('auth');
+      if (!sdCanSee(ctx.user)) throw new AuthError('auth');
       const out = await supplierDeskCore(p, ctx);
       return canSeeEarnings(ctx.user) ? out : stripEarnings(out);
     },
