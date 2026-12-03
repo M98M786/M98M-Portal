@@ -1087,6 +1087,81 @@ function truthMoneyBooks_() {
   });
   return out;
 }
+/* ==================================================================================== 3 Dec —
+ * TRACKING: the order books are the basis. Every account's ORDER PROCESSING book has a day tab per
+ * Pakistan-clock day; this walk hands the last 14 days' tabs to the engine (syncOrderSheetRows) so the
+ * Tracking page counts the days from the books and reads the global tracking for the books' numbers.
+ * Rides pushSheetRowsHot: the newest 3 days on every walk, the 11 older days once an hour. Read-only
+ * on the books, always. Only the columns the page needs travel. */
+function truthOrderBooks_() {
+  const out = [];
+  readTab_('CONNECTIONS').forEach(function (c) {
+    if (String(c.sheet_kind).trim() !== 'order_processing') return;
+    if (String(c.status || '').trim().toLowerCase() !== 'linked') return;
+    const id = String(c.spreadsheet_id || '').trim(); if (!id) return;
+    out.push({ account: String(c.account_name || '').trim(), id: id });
+  });
+  return out;
+}
+function truthOrderDayKey_(name) { return String(name || '').toLowerCase().replace(/([0-9])([a-z])/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function truthOrderFindTab_(ss, ymd) {
+  const cands = ordersDayTabCandidates_(ymd).map(truthOrderDayKey_);
+  const sheets = ss.getSheets();
+  for (let i = 0; i < cands.length; i++) {
+    for (let j = 0; j < sheets.length; j++) { if (truthOrderDayKey_(sheets[j].getName()) === cands[i]) return sheets[j]; }
+  }
+  return null;
+}
+/* a cell as the text a person reads: a numeric tracking number keeps every digit (no 3.07E+15) */
+function truthCellText_(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return isFinite(v) ? (Math.abs(v) >= 1e15 ? v.toFixed(0) : String(v)) : '';
+  if (v instanceof Date) return Utilities.formatDate(v, 'Etc/GMT', 'yyyy-MM-dd');
+  return String(v);
+}
+function truthPushOrderTab_(sh, wbId, account, ymd) {
+  const lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 40);
+  if (lr < 2) return { rows: 0 };
+  const head = sh.getRange(1, 1, 1, lc).getValues()[0].map(function (h) { return String(h).trim().toLowerCase().replace(/\s+/g, ' '); });
+  const col = function (name) { return head.indexOf(name); };
+  const iO = col('order number'), iT = col('tracking number'), iS = col('delivery status'), iI = col('item title'), iA = head.lastIndexOf('order number'), iC = col('cost');
+  if (iO < 0) return { rows: 0, why: 'no Order number header' };
+  const vals = sh.getRange(2, 1, lr - 1, lc).getValues();
+  const rows = [];
+  for (let r = 0; r < vals.length; r++) {
+    const oid = truthCellText_(vals[r][iO]).trim();
+    if (!/^\d{2}-\d{5}-\d{5}$/.test(oid)) continue;
+    rows.push({ row_no: r + 2, order_id: oid, tracking: iT >= 0 ? truthCellText_(vals[r][iT]) : '', status: iS >= 0 ? truthCellText_(vals[r][iS]) : '',
+      title: iI >= 0 ? truthCellText_(vals[r][iI]).slice(0, 120) : '', ali_order: (iA >= 0 && iA !== iO) ? truthCellText_(vals[r][iA]) : '', cost: iC >= 0 ? truthCellText_(vals[r][iC]) : '' });
+  }
+  const res = enginePost_('syncOrderSheetRows', { workbook_id: wbId, account: account, tab: sh.getName(), day: ymd, rows: rows });
+  return { rows: rows.length, res: res };
+}
+function truthPushOrderBooks_(deep) {
+  const props = PropertiesService.getScriptProperties();
+  const days = [];
+  const n = deep ? 14 : 3;
+  for (let k = 0; k < n; k++) days.push(Utilities.formatDate(new Date(Date.now() + 5 * 3600000 - k * 86400000), 'Etc/GMT', 'yyyy-MM-dd'));
+  let pushed = 0, tabs = 0, books = 0;
+  truthOrderBooks_().forEach(function (b) {
+    try {
+      const ss = SpreadsheetApp.openById(b.id);
+      books++;
+      days.forEach(function (ymd) {
+        const sh = truthOrderFindTab_(ss, ymd);
+        if (!sh) return;
+        const res = truthPushOrderTab_(sh, b.id, b.account, ymd);
+        tabs++; pushed += res.rows || 0;
+      });
+    } catch (e) { logActivity_('system', 'ORDERBOOK_MIRROR_FAIL', b.account, '', '', String(e && e.message || e).slice(0, 120)); }
+  });
+  props.setProperty('ORDERBOOK_MIRROR_AT', String(Date.now()));
+  if (deep) props.setProperty('ORDERBOOK_MIRROR_DEEP_AT', String(Date.now()));
+  return { books: books, tabs: tabs, rows: pushed, days: days.length };
+}
+/* by hand from the editor: the full 14-day walk once */
+function pushOrderBooksDeep() { return JSON.stringify(truthPushOrderBooks_(true)); }
+
 function pushSheetRowsHot() {
   /* 10 Sept (owner: portal-wide "overloaded", approvals/taskings dying): the money-book walk
      below opens every account's external spreadsheet × 4 day-tabs and was doing it EVERY 5
@@ -1139,6 +1214,13 @@ function pushSheetRowsHot() {
     try { hotProps.setProperty('SHEETMIRROR_BOOK_FP', JSON.stringify(fpMap).slice(0, 8000)); } catch (e) {}
   }
   stepDone('books');
+  /* 3 Dec (owner): the order books feed the Tracking page — newest 3 days each walk, 14 days once an hour */
+  try {
+    const obProps = PropertiesService.getScriptProperties();
+    const obDeep = (Date.now() - Number(obProps.getProperty('ORDERBOOK_MIRROR_DEEP_AT') || 0)) >= 55 * 60000;
+    if (runBooks || obDeep) { const obr = truthPushOrderBooks_(obDeep); logActivity_('system', 'ORDERBOOK_MIRROR', '', '', '', JSON.stringify(obr).slice(0, 160)); }
+  } catch (e) { logActivity_('system', 'ORDERBOOK_MIRROR_FAIL', '', '', '', String(e && e.message || e).slice(0, 120)); }
+  stepDone('orderbooks');
   try { notifSweep_(); } catch (e) { logActivity_('system', 'NOTIF_SWEEP_FAIL', '', '', '', String(e && e.message || e).slice(0, 120)); }
   stepDone('notif');
   /* 13 Sept: the hunt sweep already ran FIRST in this tick (top of the function); running it a
