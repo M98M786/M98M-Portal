@@ -64,6 +64,7 @@
     '.tk-o .tk-s{font-size:12px;color:var(--text-2);margin-top:5px;line-height:1.45}',
     '.tk-o .tk-ev{margin-top:6px;border-top:1px dashed var(--gold-line);padding-top:6px;display:none}.tk-o.open .tk-ev{display:block}.tk-ev table{font-size:11.5px;border-collapse:collapse}.tk-ev td{padding:2px 10px 2px 0;vertical-align:top;color:var(--text-2)}.tk-ev td:first-child{white-space:nowrap;color:var(--text-3)}.tk-ev td.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:var(--text-3)}',
     '.tk-o .tk-tog{background:none;border:0;color:var(--gold-a);font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;padding:0;margin-left:auto}',
+    '.tk-help{margin:-2px 0 10px;font-size:12px;color:var(--text-2);line-height:1.5}.tk-help summary{cursor:pointer;font-weight:700;color:var(--text-1);list-style:none;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--gold-line);border-radius:999px;background:var(--panel)}.tk-help summary::-webkit-details-marker{display:none}.tk-help summary::before{content:"?";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--gold-soft);color:var(--gold-a);font-size:11px;font-weight:900}.tk-help[open] summary{border-radius:12px 12px 0 0}.tk-help .bx{border:1px solid var(--gold-line);border-top:0;border-radius:0 12px 12px 12px;background:var(--panel);padding:10px 12px}.tk-help table{width:100%;border-collapse:collapse;font-size:12px}.tk-help th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);padding:4px 8px 4px 0;border-bottom:1px solid var(--gold-line)}.tk-help td{padding:6px 8px 6px 0;border-bottom:1px solid var(--gold-line);vertical-align:top}.tk-help td:first-child{white-space:nowrap;font-weight:700;color:var(--text-1)}.tk-help i{color:var(--text-3)}.tk-help .grp{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--gold-a);padding:10px 0 2px}.tk-why{font-size:12px;line-height:1.5;margin-top:4px;padding:6px 8px;border-radius:8px;background:rgba(224,168,0,.08);border:1px solid rgba(224,168,0,.3)}.tk-why.bad{background:rgba(229,83,61,.08);border-color:rgba(229,83,61,.35)}.tk-why b{color:var(--text-1)}',
     '.tk-rules{font-size:12px;color:var(--text-2);line-height:1.5}.tk-rules b{color:var(--text-1)}.tk-rules .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 16px;margin-top:6px}',
     '.tk-empty{font-size:12.5px;color:var(--text-3);padding:14px 4px}.tk-err{border:1px solid rgba(229,83,61,.5);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--text-2);margin-bottom:10px}'
   );
@@ -127,6 +128,7 @@
           '<div class="tk-sec">What the courier reports</div>' +
           '<div class="tk-note">Only what the carrier itself says on the latest scan, plus three clocks (customs not cleared for 3 days, no new scan for 5 days, no scan for 15 days). Press a box: its orders are listed at the bottom with the account, the order number, the whole scan history and the eBay order link.</div>' +
           '<div class="tk-tiles" id="tkFlags"></div>' +
+          '<details class="tk-help" id="tkHelp"><summary>What a courier alert is, and how the page notices one</summary><div class="bx" id="tkHelpBody"></div></details>' +
           '<div class="tk-sec">The team’s own Delivery Status <span class="hint">the Delivery Status column of the same books, as the team filled it</span></div>' +
           '<div class="tk-tiles" id="tkSheet"></div>' +
         '</div></div>' +
@@ -293,7 +295,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) {
       b.onclick = function () { var k = this.getAttribute('data-tkbox'); TK.box = (TK.box === k) ? '' : k; TK.open = {}; paintBoxes(); load(false); };
     });
-    paintDays(); paintAcctCard(0); paintAcctCard(1); paintList(); paintRules();
+    paintDays(); paintAcctCard(0); paintAcctCard(1); paintList(); paintRules(); paintHelp();
   }
   function paintBoxes() { Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tkbox') === TK.box); }); }
 
@@ -393,6 +395,7 @@
           (r.tracking ? '<button class="tk-tog" data-tktog="' + esc(key) + '">' + (TK.open[key] ? 'hide scans' : 'scans (' + cnt((r.events || []).length) + ')') + '</button>' : '') + '</div>' +
         (r.title ? '<div class="tk-s" style="color:var(--text-3)">' + esc(r.title) + '</div>' : '') +
         '<div class="tk-s">' + esc(r.sentence || '') + (r.last_error && !r.unchecked ? ' <span style="color:var(--warn)">(' + esc(r.last_error) + ')</span>' : '') + '</div>' +
+        alertWhy(r, d) +
         (r.tracking ? '<div class="tk-ev">' + evTable(r) + '</div>' : '') +
       '</div>';
     });
@@ -408,6 +411,48 @@
     var h = (r.status_desc ? '<div style="font-size:11px;color:var(--text-3);margin-bottom:4px">Global tracking status: <b>' + esc(r.status_desc) + '</b>' + (r.dest ? ' · destination ' + esc(r.dest) : '') + ' · last read ' + esc(ago(r.last_checked_at)) + ' · ' + cnt(r.checks) + ' read' + (r.checks === 1 ? '' : 's') + '</div>' : '') + '<table>';
     ev.forEach(function (e) { h += '<tr><td>' + esc(niceAt(e.t)) + '</td><td>' + esc(e.d) + '</td><td class="mono">' + esc(e.c || '') + '</td></tr>'; });
     return h + '</table>';
+  }
+  /* 4 Dec (owner): "explain what a courier alert is, its nature, how you noted it" — one table, the same words
+     the engine's rules match on, so anyone can hold the latest scan against it and see why the box lit */
+  var ALERT_HELP = [
+    ['courier', 'From the courier’s own words', 'the page reads the LATEST scan of the parcel; when its wording matches one of these, the parcel gets that alert. An earlier scan that was followed by a newer one no longer counts — a failed attempt three scans ago that was then delivered is not an alert.'],
+    ['attempt_failed', 'the courier came and could not hand the parcel over', '“delivery attempt unsuccessful”, “delivery failed”, “not at home”, “no one to receive”, “unable to deliver”, “no access”, “business closed”, “we missed you”, “card left”', 'usually a second attempt or a collection follows; two failed attempts and the courier returns it'],
+    ['address', 'the courier says the address does not work', '“address is incorrect”, “wrong address”, “insufficient / incomplete address”, “address query”, “not deliverable as addressed”, “provide the correct details”', 'compare the eBay address with the book’s address; the courier holds the parcel a few days, then returns it'],
+    ['refused', 'the buyer turned the parcel away at the door', '“refused”, “rejected by the recipient”, “recipient declined”, “goods not ordered”', 'stands even after a later “delivered to sender” line'],
+    ['returned', 'the parcel is travelling back', '“return to sender”, “returned to shipper / origin / warehouse”, “delivered to sender”, “being returned”, “RTS”, “returned to China”, or the tracking’s own status RETURNED / RETURNING', 'stands even after a later “delivered” line (it was delivered back to the sender, not to the buyer)'],
+    ['awaiting_collection', 'the parcel waits for the buyer at a shop, locker, post office or depot', '“ready for collection”, “awaiting collection”, “available for collection”, “collect from the parcel shop / locker / post office / depot”, “please collect”', 'the buyer has a few days to collect before it goes back'],
+    ['delayed', 'the courier itself says the parcel is held up or sent the wrong way', '“delay”, “held”, “retention”, “bad weather”, “road closure”, “vehicle breakdown”, “being redirected”, “misrouted / mis-sorted / rerouted”, “returned to the depot”', 'normally clears on its own within a day or two'],
+    ['customs_hold', 'customs is holding the parcel for inspection, duty or a question', '“customs hold / inspection / detained / exception”, “held by customs”, “duty payment / unpaid”, “tax due”, “awaiting payment / clearance”, “clearance failed / delay / exception”', 'different from Customs stuck below: here the courier SAYS it is held; below it is only silence'],
+    ['exception', 'the courier reports something abnormal', '“lost”, “missing”, “damaged”, “destroyed”, “disposed”, “abnormal”, “exception”, “cancelled”, “investigation”, or the tracking’s own status EXPIRED', 'read the scan history — the word tells what happened'],
+    ['clocks', 'From the page’s own three clocks', 'the courier has not said anything is wrong; the page counts the days since the last scan and raises its hand when the silence is too long. These are not courier words — they are the engine’s arithmetic on the scan dates.'],
+    ['customs_stuck', 'import clearance started and has not finished', 'a scan said “import customs clearance started” (or arrived at customs) {CS} days ago or more, and no scan since says it cleared', 'the courier has not reported a hold; the parcel is simply still in customs'],
+    ['no_move', 'nothing new from the courier for {NM} days', 'the latest scan is {NM} days old or older, the parcel is not delivered, and it has at least one scan', 'most often a parcel that is moving but whose courier does not scan every step; it clears when any new scan lands'],
+    ['lost', 'nothing new from the courier for {LS} days', 'the latest scan is {LS} days old or older and the parcel is not delivered', 'the strongest clock — by now the parcel is usually lost, not just unscanned; replaces No movement when it fires']
+  ];
+  function paintHelp() {
+    var d = TK.data, el = q('tkHelpBody'); if (!el || !d) return;
+    var R = d.rules || {}, fill = function (t) { return String(t).replace(/\{CS\}/g, String(R.customs_stuck_days || 3)).replace(/\{NM\}/g, String(R.no_move_days || 5)).replace(/\{LS\}/g, String(R.lost_days || 15)); };
+    var h = '<div>A <b>courier alert</b> is the page’s word for “the courier’s latest scan says something other than normal movement”, or “the courier has gone quiet for too long”. It is not a judgement about the team or about lateness: a parcel on day 12 with normal scans has <b>no</b> alert; a parcel on day 3 whose courier says “address incorrect” has one. An alert never hides the parcel’s stage — it sits on top of it (a parcel can be “National courier” <i>and</i> “Delivery failed”). Delivered parcels carry no alert, except Refused and Returned, which stand.</div>';
+    h += '<table><tr><th>Alert</th><th>What it means</th><th>How the page notices it</th><th>What usually follows</th></tr>';
+    ALERT_HELP.forEach(function (a) {
+      if (a[0] === 'courier' || a[0] === 'clocks') { h += '<tr><td colspan="4"><div class="grp">' + esc(a[1]) + '</div>' + esc(fill(a[2])) + '</td></tr>'; return; }
+      var lab = (d.flag_label && d.flag_label[a[0]]) || tileName(a[0]);
+      h += '<tr><td>' + esc(lab) + '</td><td>' + esc(fill(a[1])) + '</td><td>' + esc(fill(a[2])) + '</td><td><i>' + esc(fill(a[3] || '')) + '</i></td></tr>';
+    });
+    h += '</table><div style="margin-top:8px">Press any alert box and every order in it is listed below with a line that says <b>which words</b> of the courier, or <b>which clock</b>, raised the alert — so the alert can be checked against the scan history on the spot.</div>';
+    el.innerHTML = h;
+  }
+  /* the one line under a flagged order that says WHY: the courier's words that matched, or the clock that ran out */
+  function alertWhy(r, d) {
+    var fl = r.flags || []; if (!fl.length) return '';
+    var R = d.rules || {}, now = Date.now(), lab = function (f) { return (d.flag_label && d.flag_label[f]) || f; };
+    var bad = fl.some(function (f) { return f === 'lost' || f === 'refused' || f === 'returned' || f === 'customs_stuck' || f === 'customs_hold' || f === 'exception'; });
+    var parts = fl.map(function (f) {
+      if (f === 'no_move' || f === 'lost') { var days = r.latest_at ? Math.floor((now - Date.parse(r.latest_at)) / 86400000) : 0; return '<b>' + esc(lab(f)) + '</b>: the page’s clock — the courier’s last scan was ' + esc(niceAt(r.latest_at)) + ', ' + days + ' days ago, and the rule is ' + (f === 'lost' ? n0(R.lost_days) : n0(R.no_move_days)) + ' days without a new scan.'; }
+      if (f === 'customs_stuck') { var cd = r.customs_in_at ? Math.floor((now - Date.parse(r.customs_in_at)) / 86400000) : 0; return '<b>' + esc(lab(f)) + '</b>: the page’s clock — clearance started ' + esc(niceAt(r.customs_in_at)) + ', ' + cd + ' days ago, no scan since says it cleared (rule ' + n0(R.customs_stuck_days) + ' days).'; }
+      return '<b>' + esc(lab(f)) + '</b>: the courier’s latest scan says “' + esc(r.flag_desc || r.latest_desc || '') + '” (' + esc(niceAt(r.latest_at)) + ').';
+    });
+    return '<div class="tk-why' + (bad ? ' bad' : '') + '">Courier alert — ' + parts.join(' ') + '</div>';
   }
   function paintRules() {
     var d = TK.data, el = q('tkRules'); if (!el || !d) return;
