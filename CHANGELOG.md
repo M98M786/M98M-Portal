@@ -2,6 +2,7 @@
 
 ## 4 Dec 2026 — Tracking: what a courier alert is
 
+- **Tracking mirror** (owner: “books mirrored 21 h ago — why were HAFIZA and Rabia not checked daily?”): the mirror had run once, by hand. Its call rode `pushSheetRowsHot`, whose time trigger is pinned to deployment **version 201**, so code added in the editor never ran from it. The mirror now has its own Head trigger `pushOrderBooksMirror` (every 15 min: newest 3 Pakistan days; once an hour: 14 days), installed by `installOrderBookMirrorTrigger()`. The date after each account on the freshness line is the newest day tab mirrored from that book.
 - **Tracking** (owner: “explain what courier alerts are, their nature, how you noted them”): a **What a courier alert is** panel now sits under the courier boxes — one table of every alert with what it means, the exact courier wording the engine matches on (delivery failed, address problem, refused, returned, awaiting collection, delayed, held at customs, exception) and the three clocks that are the page’s own arithmetic (customs stuck, no movement, possibly lost, with the day counts read from the live rules). Every flagged order in the list carries a **Courier alert —** line saying which words of the courier’s latest scan, or which clock, raised it, so an alert can be checked against the scan history on the spot.
 
 ## 3 Dec 2026 — Tracking: the order books are the basis
