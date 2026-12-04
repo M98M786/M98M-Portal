@@ -739,6 +739,13 @@
 
   // ---------- the effort study: how many replies each kind costs, and why ----------
   var CXE = { study: null, kind: null, cause: null, acct: 'ALL', ex: null, open: false, loading: false };
+  /* a kind's name on one or two short lines for the axis (no ECharts wrapping: it misplaces rich fragments) */
+  function cxeWrap(v) {
+    if (v.length <= 11) { return v; }
+    var w = v.split(' '), a = '', b = '';
+    w.forEach(function (x) { if (a.length + x.length <= 11 && !b) { a = (a ? a + ' ' : '') + x; } else { b = (b ? b + ' ' : '') + x; } });
+    return b ? a + '\n' + b : a;
+  }
   function cxeTone(v) { return v <= 1.5 ? CX_HEX.sent : v <= 2.5 ? CX_HEX.hand : CX_HEX.needs; }
   function cxeName(a) { return a === 'ALL' ? 'All accounts' : cxName(a); }
   function cxeKind(k) { return (CXE.study && CXE.study.kinds || []).filter(function (x) { return x.key === k; })[0] || null; }
@@ -814,7 +821,7 @@
         formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.name) + '</b> · ' + r.threads + ' conversations<br>■ ' + r.avg.toFixed(2) + ' replies from us per conversation<br>□ ' + r.buyer.toFixed(2) + ' messages from the buyer<br>◆ ' + r.one + '% closed in one reply · ' + r.three + '% needed three or more' + (r.hours != null ? '<br>median ' + r.hours + ' h to close' : '') + (r.open ? '<br><span style="color:#e5533d">' + r.open + ' still waiting on us</span>' : '') + '<br><i>press to study this kind</i>'; } },
       legend: { top: 0, left: 0, textStyle: { color: '#9aa4b1', fontSize: 10 }, itemWidth: 10, itemHeight: 8, data: ['Replies from us', 'Messages from the buyer', 'Closed in one reply'] },
       grid: { left: 36, right: 44, top: 34, bottom: 56 },
-      xAxis: { type: 'category', data: rows.map(function (r) { return r.name.split(' /')[0].replace('Says delivered, not received', 'Says delivered').replace('Damaged in transit', 'Damaged'); }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.kind ? '#e9a93c' : '#aab2bd'; }, fontSize: 10, fontWeight: 700, interval: 0, width: 78, overflow: 'break', lineHeight: 12, formatter: function (v, i) { return v + '\n{n|' + rows[i].threads + ' conv.}'; }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 14 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
+      xAxis: { type: 'category', data: rows.map(function (r) { return r.name.split(' /')[0].replace('Says delivered, not received', 'Says delivered').replace('Damaged in transit', 'Damaged'); }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.kind ? '#e9a93c' : '#aab2bd'; }, fontSize: 10, fontWeight: 700, interval: 0, lineHeight: 13, formatter: function (v, i) { return cxeWrap(v) + '\n{n|' + rows[i].threads + ' conv.}'; }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 14 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
       yAxis: [
         { type: 'value', min: 0, axisLabel: { color: CX_AX.color, fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, max: function (v) { return Math.ceil(v.max * 1.25 * 2) / 2 || 1; } },
         { type: 'value', min: 0, max: 100, interval: 25, axisLabel: { color: '#b89a3a', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
@@ -824,7 +831,7 @@
           label: { show: true, position: 'top', color: '#e9edf3', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value.toFixed(2); } } },
         { name: 'Messages from the buyer', type: 'bar', data: rows.map(function (r) { return r.buyer; }), itemStyle: { color: 'rgba(91,156,246,.35)', borderColor: '#5b9cf6', borderWidth: 1, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 34,
           label: { show: true, position: 'top', color: '#8fb6f5', fontSize: 9.5, fontWeight: 800, formatter: function (p) { return p.value.toFixed(1); } } },
-        { name: 'Closed in one reply', type: 'scatter', yAxisIndex: 1, data: rows.map(function (r) { return r.one; }), symbol: 'diamond', symbolSize: 13, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 }, label: { show: true, position: 'right', color: '#f1c54a', fontSize: 9.5, fontWeight: 800, formatter: function (p) { return p.value + '%'; } }, z: 6 },
+        { name: 'Closed in one reply', type: 'scatter', yAxisIndex: 1, data: rows.map(function (r) { return r.one; }), symbol: 'diamond', symbolSize: 13, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 }, label: { show: true, position: 'top', distance: 4, color: '#f1c54a', fontSize: 9.5, fontWeight: 800, backgroundColor: 'rgba(4,6,10,.72)', padding: [1, 3], borderRadius: 3, formatter: function (p) { return p.value + '%'; } }, z: 6 },
         { name: 'Target: one reply', type: 'line', data: rows.map(function () { return 1; }), symbol: 'none', lineStyle: { width: 1, color: 'rgba(47,177,112,.6)', type: 'dashed' }, tooltip: { show: false }, z: 2 }
       ]
     }, function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.kind = CXE.kind === r.key ? null : r.key; CXE.cause = null; CXE.ex = null; cxePaint(); });
@@ -882,7 +889,7 @@
       ],
       series: [
         { name: 'Replies per conversation', type: 'bar', barGap: '10%', barCategoryGap: '38%', data: rows.map(function (r) { return { value: r.avg, itemStyle: { color: cxeTone(r.avg), borderRadius: [3, 3, 0, 0] } }; }), barMaxWidth: 34, label: { show: true, position: 'top', color: '#e9edf3', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value.toFixed(2); } } },
-        { name: 'Closed in one reply', type: 'scatter', yAxisIndex: 1, data: rows.map(function (r) { return r.one; }), symbol: 'diamond', symbolSize: 13, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 }, label: { show: true, position: 'right', color: '#f1c54a', fontSize: 9.5, fontWeight: 800, formatter: function (p) { return p.value + '%'; } }, z: 6 }
+        { name: 'Closed in one reply', type: 'scatter', yAxisIndex: 1, data: rows.map(function (r) { return r.one; }), symbol: 'diamond', symbolSize: 13, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 }, label: { show: true, position: 'top', distance: 4, color: '#f1c54a', fontSize: 9.5, fontWeight: 800, backgroundColor: 'rgba(4,6,10,.72)', padding: [1, 3], borderRadius: 3, formatter: function (p) { return p.value + '%'; } }, z: 6 }
       ]
     }, function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.acct = CXE.acct === r.acct ? 'ALL' : r.acct; CXE.ex = null; cxePaint(); });
   }
