@@ -425,6 +425,9 @@ export default {
       } else if (route.auth === 'tracking') {
         /* Tracking Fetch Agent: its own key (TRACKING_KEY secret or portal_config tracking_fetch_key), never the sync key */
         if (!(await tfKeyOk(env, body.key))) throw new AuthError('auth');
+      } else if (route.auth === 'cskey') {
+        /* eBay Customer Service page (4 Dec 2026): the PC-side shadow's own key (CS_SHADOW_KEY secret or portal_config cs_shadow_key), never the sync key */
+        if (!(await csShadowKeyOk(env, body.key))) throw new AuthError('auth');
       } else if (route.auth === 'sheet') {
         /* Order books' tracking hand-in (29 Nov 2026): their own key (SHEET_TRACKING_KEY secret or portal_config
            sheet_tracking_key), never the sync key. The key opens exactly one thing: handing in a tracking number
@@ -25560,6 +25563,51 @@ async function ensureSheetTrackingSchema(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS sheet_trackings (order_id TEXT PRIMARY KEY, tracking TEXT DEFAULT '', account TEXT DEFAULT '', book_id TEXT DEFAULT '', tab TEXT DEFAULT '', status TEXT DEFAULT '', note TEXT DEFAULT '', courier TEXT DEFAULT '', tries INTEGER DEFAULT 0, first_at TEXT, last_at TEXT)").run().catch(() => {});
   SHEET_TRACKING_SCHEMA_OK = true;
 }
+/* CS-SHADOW (owner, 4 Dec 2026): the eBay Customer Service page. The PC-side shadow (m98m-profit
+   tools/cs_shadow_live.py) reads every account's inbox through the API, drafts the reply it would send
+   and hands the cases here (csShadowPush, its own narrow key). Management approves, amends (an amended
+   reply becomes a standing POLICY for that kind of enquiry, which the drafter applies from then on),
+   rejects, or EXECUTES: the chosen text goes to the buyer through eBay from here. Nothing is sent
+   without that click; the kill switch is portal_config cs_shadow_live = 'off'. */
+let CS_SHADOW_SCHEMA_OK = false;
+async function ensureCsShadowSchema(env) {
+  if (CS_SHADOW_SCHEMA_OK) return;
+  await adtDdlRun(env, [
+    "CREATE TABLE IF NOT EXISTS cs_shadow_cases (case_key TEXT PRIMARY KEY, account TEXT DEFAULT '', account_name TEXT DEFAULT '', seller TEXT DEFAULT '', buyer TEXT DEFAULT '', item_id TEXT DEFAULT '', item_title TEXT DEFAULT '', item_image TEXT DEFAULT '', item_url TEXT DEFAULT '', price TEXT DEFAULT '', at TEXT DEFAULT '', day TEXT DEFAULT '', time_uk TEXT DEFAULT '', nature TEXT DEFAULT '', nature_name TEXT DEFAULT '', action TEXT DEFAULT '', why TEXT DEFAULT '', buyer_msg TEXT DEFAULT '', history_json TEXT DEFAULT '[]', draft TEXT DEFAULT '', handoff_json TEXT DEFAULT '[]', evidence_json TEXT DEFAULT '{}', team_json TEXT DEFAULT 'null', reply_to_id TEXT DEFAULT '', channel TEXT DEFAULT 'member', policy_id INTEGER DEFAULT 0, pushed_at TEXT DEFAULT '', decision TEXT DEFAULT '', final_text TEXT DEFAULT '', decided_by TEXT DEFAULT '', decided_at TEXT DEFAULT '', note TEXT DEFAULT '', sent_at TEXT DEFAULT '', sent_detail TEXT DEFAULT '', done INTEGER DEFAULT 0)",
+    'CREATE INDEX IF NOT EXISTS idx_cssc_day ON cs_shadow_cases(day, account)',
+    "CREATE TABLE IF NOT EXISTS cs_shadow_policy (id INTEGER PRIMARY KEY AUTOINCREMENT, nature TEXT DEFAULT '', action TEXT DEFAULT '', account TEXT DEFAULT '', statement TEXT DEFAULT '', template TEXT DEFAULT '', from_case TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at TEXT DEFAULT '', active INTEGER DEFAULT 1)",
+    "CREATE TABLE IF NOT EXISTS cs_shadow_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '', updated_at TEXT DEFAULT '')",
+  ]);
+  CS_SHADOW_SCHEMA_OK = true;
+}
+async function csShadowKeyOk(env, key) {
+  const k = String(key || '');
+  if (k.length < 24) return false;
+  const envKey = String(env.CS_SHADOW_KEY || '');
+  if (envKey && k === envKey) return true;
+  const cfg = await tfFlag(env, 'cs_shadow_key', '');
+  return cfg !== '' && k === cfg;
+}
+function csShadowMayRead(u) { return !!u && (MGMT_ROLES.indexOf(u.role) >= 0 || !!u.super); }
+/* the engine's own accounts.name for a shadow slug (hasib, saif, hafiza, amna, azhar, abrt): the pushed
+   display name when it is a row, else the one connected row whose name carries the slug */
+async function csShadowAccountName(env, slug, hint) {
+  const rs = await env.DB.prepare('SELECT name FROM accounts WHERE api_enabled = 1').all().catch(() => ({ results: [] }));
+  const names = (rs.results || []).map(r => String(r.name || '')).filter(Boolean);
+  const h = String(hint || '').trim().toLowerCase();
+  const exact = names.find(n => n.toLowerCase() === h);
+  if (exact) return exact;
+  const sl = String(slug || '').toLowerCase();
+  const cands = names.filter(n => n.toLowerCase().indexOf(sl) >= 0 && (sl !== 'azhar' || n.toLowerCase().indexOf('abrt') < 0));
+  return cands.length === 1 ? cands[0] : '';
+}
+/* the owner's reply as a reusable template: greeting name → {name}, sign-off name → {sign} */
+function csShadowTemplate(text) {
+  let t = String(text || '').replace(/\r/g, '');
+  t = t.replace(/^(\s*)(Dear|Hi|Hello|Hey)\s+([^,\n]{1,40}),/i, '$1$2 {name},');
+  t = t.replace(/((?:Kind regards|Regards|Best regards|Warm regards|Many thanks|Thanks|Thank you|Best wishes),?\s*\n\s*)([A-Z][a-z]{2,20})\s*$/, '$1{sign}');
+  return t;
+}
 async function sheetKeyOk(env, key) {
   const k = String(key || '');
   if (k.length < 24) return false;
@@ -35713,6 +35761,193 @@ const ROUTES = {
   /* 3 Dec (owner): the books hand their order day tabs here (Apps Script, pushSheetRowsHot → truthPushOrderBooks_).
      One tab replaces its own rows whole, so a row the team deletes or moves does not linger. Only rows that
      carry an eBay order number are kept. */
+  /* ---- eBay Customer Service page (CS-SHADOW, 4 Dec 2026) ---- */
+  csShadowPush: {
+    auth: 'cskey', fn: async (p, ctx) => {
+      await ensureCsShadowSchema(ctx.env);
+      const acct = String(p.account || '').slice(0, 20);
+      if (!acct) throw new Error('SAY: account is needed');
+      const cases = Array.isArray(p.cases) ? p.cases.slice(0, 60) : [];
+      const stamp = new Date().toISOString();
+      const hint = cases.length ? cases[0].account_name : '';
+      const engName = await csShadowAccountName(ctx.env, acct, hint);
+      const S = (v, n) => String(v == null ? '' : v).slice(0, n);
+      const J = (v) => JSON.stringify(v == null ? null : v).slice(0, 60000);
+      const stmts = [];
+      for (const c of cases) {
+        const key = S(c.case_key, 160);
+        if (!key) continue;
+        stmts.push(ctx.env.DB.prepare(
+          'INSERT INTO cs_shadow_cases (case_key, account, account_name, seller, buyer, item_id, item_title, item_image, item_url, price, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, handoff_json, evidence_json, team_json, reply_to_id, channel, policy_id, pushed_at) ' +
+          'VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27) ' +
+          'ON CONFLICT(case_key) DO UPDATE SET account_name=?3, seller=?4, item_title=?7, item_image=?8, item_url=?9, price=?10, nature=?14, nature_name=?15, action=?16, why=?17, buyer_msg=?18, history_json=?19, ' +
+          "draft=CASE WHEN cs_shadow_cases.decision = '' THEN ?20 ELSE cs_shadow_cases.draft END, handoff_json=?21, evidence_json=?22, team_json=?23, " +
+          "reply_to_id=CASE WHEN ?24 != '' THEN ?24 ELSE cs_shadow_cases.reply_to_id END, policy_id=CASE WHEN cs_shadow_cases.decision = '' THEN ?26 ELSE cs_shadow_cases.policy_id END, pushed_at=?27"
+        ).bind(key, acct, engName || S(c.account_name, 60), S(c.seller, 60), S(c.buyer, 80), S(c.item_id, 20), S(c.item_title, 160), S(c.item_image, 300), S(c.item_url, 300), S(c.price, 20),
+          S(c.at, 30), S(c.day, 10), S(c.time_uk, 5), S(c.nature, 20), S(c.nature_name, 60), S(c.action, 40), S(c.why, 400), S(c.buyer_msg, 4000), J(c.history || []), S(c.draft, 4000),
+          J(c.handoff || []), J(c.evidence || {}), J(c.team), S(c.reply_to_id, 40), S(c.channel || 'member', 60), Number(c.policy_id) || 0, stamp));
+      }
+      const meta = p.meta && typeof p.meta === 'object' ? p.meta : {};
+      const metaRows = [];
+      if (meta.understanding_md) metaRows.push(['understanding_md', S(meta.understanding_md, 60000)]);
+      if (meta.notes_md) metaRows.push(['notes_md:' + acct, S(meta.notes_md, 20000)]);
+      if (cases.length || meta.last_run) metaRows.push(['last_push:' + acct, JSON.stringify({ at: stamp, cases: cases.length, signature: S(meta.signature, 40), last_run: S(meta.last_run, 30), engine_account: engName })]);
+      for (const kv of metaRows) stmts.push(ctx.env.DB.prepare('INSERT INTO cs_shadow_meta (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=?3').bind(kv[0], kv[1], stamp));
+      for (let i = 0; i < stmts.length; i += 40) await ctx.env.DB.batch(stmts.slice(i, i + 40));
+      return { kept: cases.length, engine_account: engName };
+    },
+  },
+  csShadowPolicies: {
+    auth: 'cskey', fn: async (p, ctx) => {
+      await ensureCsShadowSchema(ctx.env);
+      const rs = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active FROM cs_shadow_policy WHERE active = 1 ORDER BY id').all();
+      return { policies: rs.results || [] };
+    },
+  },
+  csShadowBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const days = Math.max(1, Math.min(62, Number(p.days) || 7));
+      const from = ukDate(new Date(Date.now() - (days - 1) * 86400000).toISOString());
+      const rs = await ctx.env.DB.prepare(
+        'SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, substr(buyer_msg, 1, 240) AS snippet, ' +
+        "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id " +
+        'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
+      const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
+      const meta = await ctx.env.DB.prepare('SELECT key, value, updated_at FROM cs_shadow_meta').all().catch(() => ({ results: [] }));
+      const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
+      return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off' };
+    },
+  },
+  csShadowCase: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const row = await ctx.env.DB.prepare('SELECT * FROM cs_shadow_cases WHERE case_key = ?1').bind(String(p.case_key || '')).first();
+      if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      const parse = (v, d) => { try { return JSON.parse(v); } catch (e) { return d; } };
+      return Object.assign({}, row, { history: parse(row.history_json, []), handoff: parse(row.handoff_json, []), evidence: parse(row.evidence_json, {}), team: parse(row.team_json, null),
+        history_json: undefined, handoff_json: undefined, evidence_json: undefined, team_json: undefined });
+    },
+  },
+  csShadowDecide: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      await ensureCsShadowSchema(ctx.env);
+      const key = String(p.case_key || ''), d = String(p.decision || '');
+      if (!key || ['approve', 'amend', 'reject', 'done', 'reopen'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (approve, amend, reject, done, reopen) are needed');
+      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      const who = String(ctx.email || ''), now = new Date().toISOString();
+      const text = String(p.text || '').replace(/\r/g, '').trim().slice(0, 4000);
+      let policyId = 0;
+      if (d === 'reopen') {
+        if (row.sent_at) throw new Error('SAY: this reply has been sent — it cannot be reopened');
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = '', final_text = '', decided_by = '', decided_at = '', note = '', done = 0 WHERE case_key = ?1").bind(key).run();
+      } else if (d === 'done') {
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decided_by = CASE WHEN decided_by = '' THEN ?2 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?3 ELSE decided_at END WHERE case_key = ?1").bind(key, who, now).run();
+      } else {
+        if (d === 'amend' && !text) throw new Error('SAY: write the amended reply first');
+        const finalText = d === 'reject' ? '' : (text || String(row.draft || ''));
+        if (d === 'amend' && p.policy) {
+          const scope = String(p.scope || 'all') === 'account' ? String(row.account || '') : '';
+          const statement = String(p.statement || '').trim().slice(0, 600) || ('For "' + String(row.nature || '') + '" enquiries, reply in these words.');
+          const ins = await ctx.env.DB.prepare('INSERT INTO cs_shadow_policy (nature, action, account, statement, template, from_case, created_by, created_at, active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)')
+            .bind(String(row.nature || ''), p.by_action ? String(row.action || '') : '', scope, statement, csShadowTemplate(finalText), key, who, now).run();
+          policyId = Number(ins.meta && ins.meta.last_row_id) || 0;
+        }
+        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET decision = ?2, final_text = ?3, decided_by = ?4, decided_at = ?5, note = ?6, done = ?7, policy_id = CASE WHEN ?8 > 0 THEN ?8 ELSE policy_id END WHERE case_key = ?1')
+          .bind(key, d === 'approve' ? 'approved' : d === 'amend' ? 'amended' : 'rejected', finalText, who, now, String(p.note || '').slice(0, 600), d === 'reject' ? 1 : 0, policyId).run();
+      }
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(who, key, String(row.decision || ''), d + (policyId ? ' policy#' + policyId : '')).run(); } catch (e) {}
+      return { ok: true, decision: d, policy_id: policyId };
+    },
+  },
+  csShadowExecute: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      await ensureCsShadowSchema(ctx.env);
+      const key = String(p.case_key || '');
+      const row = await ctx.env.DB.prepare('SELECT * FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      if (row.sent_at) throw new Error('SAY: this reply was already sent at ' + String(row.sent_at).slice(0, 16).replace('T', ' ') + ' UTC');
+      if ((await tfFlag(ctx.env, 'cs_shadow_live', 'on')) === 'off') throw new Error('SAY: sending from this page is switched off (cs_shadow_live)');
+      const text = String(p.text || row.final_text || row.draft || '').replace(/\r/g, '').trim().slice(0, 4000);
+      if (!text) throw new Error('SAY: there is no reply text to send');
+      if (!row.buyer || !row.item_id) throw new Error('SAY: this enquiry carries no buyer or item to answer against');
+      let acctName = String(row.account_name || '');
+      const known = acctName ? await ctx.env.DB.prepare('SELECT 1 AS x FROM accounts WHERE name = ?1 AND api_enabled = 1').bind(acctName).first() : null;
+      if (!known) acctName = await csShadowAccountName(ctx.env, row.account, row.account_name);
+      if (!acctName) throw new Error('SAY: no connected eBay account matches ' + row.account);
+      const claim = await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET sent_detail = 'sending' WHERE case_key = ?1 AND sent_at = '' AND sent_detail != 'sending'").bind(key).run();
+      if (!claim.meta || !claim.meta.changes) throw new Error('SAY: this reply is already being sent — refresh in a moment');
+      const who = String(ctx.email || '');
+      let ok = false, detail = '', how = '';
+      try {
+        const tok = await ebayAccessToken(ctx.env, acctName);
+        const m = String(row.channel || 'member').match(/^(RETURN|INR):(.+)$/);
+        if (m) {
+          const url = 'https://api.ebay.com/post-order/v2/' + (m[1] === 'RETURN' ? 'return/' : 'inquiry/') + encodeURIComponent(m[2]) + '/send_message';
+          const r = await fetch(url, { method: 'POST', headers: { authorization: 'IAF ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ message: { content: text } }) });
+          how = m[1] === 'RETURN' ? 'return thread' : 'inquiry thread';
+          ok = r.ok; detail = ok ? 'sent via the ' + how : (r.status + ': ' + (await r.text()).slice(0, 200));
+        } else {
+          const post = async (call, xml) => {
+            const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': call, 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xml });
+            const rx = await r.text();
+            return { ok: r.ok && rx.indexOf('<Ack>Failure</Ack>') < 0, err: (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200) };
+          };
+          if (row.reply_to_id) {
+            const x = await post('AddMemberMessageRTQ', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender><ParentMessageID>' + xmlEsc(row.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>');
+            ok = x.ok; how = 'reply in the buyer\'s thread'; detail = ok ? 'sent as a reply in the buyer\'s own thread' : 'thread reply refused: ' + x.err;
+          }
+          if (!ok) {
+            const subj = ('Re: ' + String(row.item_title || 'your order')).slice(0, 95);
+            const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
+            if (x.ok) { ok = true; how = 'member message'; detail = (detail ? detail + '; then ' : '') + 'sent as a member message about the item'; }
+            else detail = (detail ? detail + '; ' : '') + 'member message refused: ' + x.err;
+          }
+        }
+      } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
+      const now = new Date().toISOString();
+      if (ok) {
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET sent_at = ?2, sent_detail = ?3, final_text = ?4, decision = CASE WHEN decision = '' THEN 'approved' ELSE decision END, decided_by = CASE WHEN decided_by = '' THEN ?5 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?2 ELSE decided_at END, done = 1 WHERE case_key = ?1").bind(key, now, detail, text, who).run();
+      } else {
+        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET sent_detail = ?2 WHERE case_key = ?1').bind(key, ('failed ' + now.slice(0, 16).replace('T', ' ') + ': ' + detail).slice(0, 300)).run();
+      }
+      try {
+        await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'CS_SHADOW_SENT' : 'CS_SHADOW_SEND_FAIL', key, (acctName + ' -> ' + row.buyer + ': ' + detail).slice(0, 300)).run();
+        if (ok) await queueNotify(ctx.env, 'management', 'CS reply', '🔵 ' + who + ' sent a reply to ' + row.buyer + ' (' + acctName + ') from the eBay Customer Service page.', 'engine:csshadow:' + key);
+      } catch (e) {}
+      if (!ok) throw new Error('SAY: eBay did not accept the reply — ' + detail);
+      return { sent: true, how, detail, account: acctName };
+    },
+  },
+  csShadowPolicySet: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      await ensureCsShadowSchema(ctx.env);
+      const id = Number(p.id) || 0;
+      if (!id) throw new Error('SAY: policy id is needed');
+      const row = await ctx.env.DB.prepare('SELECT id, statement, template, active FROM cs_shadow_policy WHERE id = ?1').bind(id).first();
+      if (!row) throw new Error('SAY: no such policy');
+      const statement = p.statement != null ? String(p.statement).trim().slice(0, 600) : String(row.statement || '');
+      const template = p.template != null ? String(p.template).replace(/\r/g, '').trim().slice(0, 4000) : String(row.template || '');
+      const active = p.active == null ? Number(row.active) : (p.active ? 1 : 0);
+      await ctx.env.DB.prepare('UPDATE cs_shadow_policy SET statement = ?2, template = ?3, active = ?4 WHERE id = ?1').bind(id, statement, template, active).run();
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_POLICY', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), 'policy#' + id, String(row.active), String(active)).run(); } catch (e) {}
+      return { ok: true, id, active };
+    },
+  },
+  csShadowKeySet: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      const rows = [];
+      if (typeof p.key === 'string' && p.key.length >= 24) rows.push(['cs_shadow_key', p.key.slice(0, 120)]);
+      if (p.live === 'on' || p.live === 'off') rows.push(['cs_shadow_live', p.live]);
+      if (!rows.length) throw new Error('SAY: nothing to set (key of 24+ characters, or live on/off)');
+      for (const kv of rows) await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=datetime('now')").bind(kv[0], kv[1]).run();
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_CONFIG', ?2, '', ?3, datetime('now'))").bind(String(ctx.email || ''), rows.map(r => r[0]).join(','), rows.map(r => r[0] === 'cs_shadow_key' ? 'key set' : r[1]).join(',')).run(); } catch (e) {}
+      return { set: rows.map(r => r[0]) };
+    },
+  },
   syncOrderSheetRows: {
     auth: 'sync', fn: async (p, ctx) => {
       await ensureOrderBookSchema(ctx.env);
