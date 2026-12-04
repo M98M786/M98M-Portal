@@ -1697,8 +1697,9 @@ const TT_RULES_DEFAULT = {
   lost_days: 15,           /* no new scan for 15 days and not delivered = possibly lost */
   horizon_days: 45,        /* orders older than this are no longer traced */
   recheck_hours: 8,        /* kept for old rows; the rounds below are what sets the next read now */
-  rounds: [8, 11, 14, 17, 20], /* 3 Dec (owner): reads at 8, 11, 14, 17 UK; 4 Dec: and 20:00 */
-  per_tick: 320, per_call: 40,
+  rounds: [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], /* 5 Dec (owner): "the data must update every hour" — a round every hour 07:00-21:00 UK (was 8, 11, 14, 17, 20) */
+  final_hour: 20,          /* 5 Dec: on the final day a parcel WITH a courier counts as "will miss" only from this UK hour (49 in 50 that are not delivered by 20:00 miss) */
+  per_tick: 400, per_call: 40,
 };
 /* the rounds: a parcel read in one round is next due at the start of the next round (UK clock), so every
    open parcel is read once per round and the quarter-hour ticks drain the round in the hour after it starts */
@@ -1759,6 +1760,23 @@ function ttNormNum(s) {
   return (v.length >= 8 && v.length <= 40) ? v : '';
 }
 function ttIso(ms) { const n = Number(ms); return n > 0 ? new Date(n).toISOString() : ''; }
+/* 5 Dec 2026: the global tracking's `time` is the scan's LOCAL clock read as if it were China time (UTC+8) for
+   every event — a UK "Delivered 10:17 GMT+0" arrives as 02:17Z, eight hours early. The true instant is timeStr in
+   its own timeZone ("GMT+0", "GMT+8", "GMT+0800"); `time` is only the fallback when either is missing. Found when
+   the delivered-hour histogram peaked at 04:00 UK. */
+function ttEventIso(e) {
+  const ts = String((e && e.timeStr) || '').trim(), tz = String((e && e.timeZone) || '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(ts);
+  if (m) {
+    let off = 8;
+    const z = /^(?:GMT|UTC)?\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?$/i.exec(tz);
+    if (z) off = (z[1] === '-' ? -1 : 1) * (Number(z[2]) + Number(z[3] || 0) / 60);
+    else if (/^(GMT|UTC|Z)$/i.test(tz)) off = 0;
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - off * 3600000;
+    if (isFinite(ms) && ms > 0) return new Date(ms).toISOString();
+  }
+  return ttIso(e && e.time);
+}
 /* the stage and the trouble, read off the event list the global tracking answers with */
 function ttClassify(m) {
   const list = (m && Array.isArray(m.detailList) ? m.detailList : []).slice().sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
@@ -1767,7 +1785,7 @@ function ttClassify(m) {
     latest_desc: '', latest_at: '', latest_code: '', flag: '', flag_desc: '', events_n: list.length, events: '[]', stage: 'no_scan', stage_at: '' };
   const ev = [];
   for (const e of list) {
-    const d = String(e.standerdDesc || e.desc || '').trim(), c = String(e.actionCode || ''), at = ttIso(e.time);
+    const d = String(e.standerdDesc || e.desc || '').trim(), c = String(e.actionCode || ''), at = ttEventIso(e);
     ev.push({ t: at, d: d.slice(0, 160), c: c.slice(0, 40) });
     if (!R.first_scan_at) R.first_scan_at = at;
     if (!R.left_china_at && (/^(LH_HO_AIRLINE|LH_DEPART)/.test(c) || /leaving from departure|departed from (the )?(departure|origin)|left (the )?(departure|origin) country|flight (has )?departed|hand(ed)? over to (the )?airline|departed from (the )?airport of origin/i.test(d))) R.left_china_at = at;
@@ -2021,23 +2039,41 @@ function ttJudge(r, rules, nowMs) {
   if (flags.indexOf('customs_stuck') >= 0) s += ' Customs stuck: clearance started ' + Math.floor((nowMs - Date.parse(r.customs_in_at)) / 86400000) + ' days ago and has not finished.';
   if (flags.indexOf('lost') >= 0) s += ' No scan for ' + Math.floor(sinceLatest) + ' days — possibly lost.';
   else if (flags.indexOf('no_move') >= 0) s += ' No scan for ' + Math.floor(sinceLatest) + ' days.';
-  /* 4 Dec (owner): "the parcels that will not clear in the 10 days — on day 10, by the second read, not yet with
-     the local courier — show them separately, and the ones you can see will be late". Three reasons, one box:
-       day10   — it is day 10, the 11:00 read is done, and the parcel is not yet local / out for delivery
-       not_uk  — day 8 or later and the parcel has not even reached the UK (it cannot make the door in time)
-       past    — past the rule and still not delivered */
-  let late = '';
+  /* 4 Dec (owner): "the parcels that will not clear in the 10 days — show them separately, and the ones you can
+     see will be late". 5 Dec (owner): "on what basis do you speculate? if a parcel is in the UK why would it not
+     deliver?" — so every reason below was MEASURED on the last 45 days of delivered parcels (8,575, see ttEvidence)
+     and only what missed every time, or 49 times in 50, is called "will miss"; the rest is "at risk":
+       past        — day 11 or more and no delivery scan (a fact, not a forecast)
+       not_uk      — day 8 or later and not in the UK: 0 of 45 such parcels made the door by day 10
+       no_courier  — in the UK but no courier has taken it (arrived / customs only) on day 10, or day 9 after 12:00:
+                     0 of 47 (day 10) and 0 of 57 (day 9 afternoon) made it
+       day10       — final day, WITH a courier, not delivered by final_hour (20:00 UK): 8 of 422 still arrived after 20:00
+     at risk (amber, not counted as will miss):
+       not_uk      — day 7 and not in the UK (1 in 4 of these still made it)
+       no_courier  — day 8 / day 9 morning, in the UK, no courier yet (15% / 3% made it)
+       national    — final day, with the national courier, after 12:00 (1 in 4 still arrive the same day) */
+  let late = '', risk = '';
   if (r.day && r.stage !== 'delivered' && !r.cancelled) {
     const D = rules.delivered_days, inUk = ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
+    const noCourier = r.stage === 'arrived_uk' || r.stage === 'customs_cleared';
     const ukHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(new Date(nowMs)));
+    const FH = Number(rules.final_hour) || 20;
     if (age > D) late = 'past';
-    else if (age === D && ukHour >= 12 && r.stage !== 'local' && r.stage !== 'out_for_delivery') late = 'day10';
     else if (age >= D - 2 && !inUk) late = 'not_uk';
+    else if (noCourier && (age === D || (age === D - 1 && ukHour >= 12))) late = 'no_courier';
+    else if (age === D && ukHour >= FH) late = 'day10';
+    else if (age === D - 3 && !inUk) risk = 'not_uk';
+    else if (noCourier && age >= D - 2) risk = 'no_courier';
+    else if (age === D && r.stage === 'national' && ukHour >= 12) risk = 'national';
   }
   if (late === 'past') s += ' Past the ' + rules.delivered_days + '-day rule and not delivered.';
-  else if (late === 'day10') s += ' Will miss the ' + rules.delivered_days + '-day rule: final day, the 11:00 read is done and the parcel is not with the local courier yet.';
+  else if (late === 'day10') s += ' Will miss the ' + rules.delivered_days + '-day rule: final day, and the courier has not delivered by ' + (Number(rules.final_hour) || 20) + ':00 UK.';
   else if (late === 'not_uk') s += ' Will miss the ' + rules.delivered_days + '-day rule: day ' + age + ' and the parcel has not reached the UK.';
-  return { age, flags, late, sentence: s };
+  else if (late === 'no_courier') s += ' Will miss the ' + rules.delivered_days + '-day rule: day ' + age + ', in the UK but no courier has taken it yet.';
+  else if (risk === 'not_uk') s += ' At risk: day ' + age + ' and not in the UK yet.';
+  else if (risk === 'no_courier') s += ' At risk: day ' + age + ', in the UK but no courier has taken it yet.';
+  else if (risk === 'national') s += ' At risk: final day, still with the national courier after 12:00.';
+  return { age, flags, late, risk, sentence: s };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -2110,7 +2146,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     };
     const J = ttJudge(row, rules, nowMs);
     if (row.cancelled) J.sentence = 'Cancelled in the book (' + (row.mark || 'yellow row') + ') — not counted. ' + J.sentence;
-    row.age = J.age; row.flags = J.flags; row.sentence = J.sentence; row.late = J.late;
+    row.age = J.age; row.flags = J.flags; row.sentence = J.sentence; row.late = J.late; row.risk = J.risk;
     rows.push(row);
   }
   /* the owner's tally: every eBay order of the day (Pakistan clock, not cancelled) against the books. An order the
@@ -2142,7 +2178,9 @@ async function ttBoardBase(env, rules, from, to, account) {
   /* how fresh the reads are */
   const RT = ttRoundTimes(rules, nowMs);
   const nowIso = new Date().toISOString(), dayStart = ukDate('') + 'T00:00:00';
-  const st = await env.DB.prepare("SELECT COUNT(*) AS open, SUM(CASE WHEN next_due_at = '' OR next_due_at <= ?1 THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN last_checked_at >= ?2 THEN 1 ELSE 0 END) AS fresh8, SUM(CASE WHEN checks = 0 THEN 1 ELSE 0 END) AS never FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, RT.last).first().catch(() => null);
+  const st = await env.DB.prepare("SELECT COUNT(*) AS open, SUM(CASE WHEN next_due_at = '' OR next_due_at <= ?1 THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN last_checked_at >= ?2 THEN 1 ELSE 0 END) AS fresh8, SUM(CASE WHEN checks = 0 THEN 1 ELSE 0 END) AS never, " +
+    "SUM(CASE WHEN checks > 0 AND last_checked_at < ?3 THEN 1 ELSE 0 END) AS stale, SUM(CASE WHEN checks = 0 AND order_day < ?4 THEN 1 ELSE 0 END) AS never_old " +
+    "FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, RT.last, new Date(nowMs - 150 * 60000).toISOString(), ttPkDay(nowMs)).first().catch(() => null);
   const last = await env.DB.prepare('SELECT at, picked, answered, changed, delivered, errors, enrolled, ms, by, note FROM track_trace_runs ORDER BY at DESC LIMIT 1').first().catch(() => null);
   const today = await env.DB.prepare('SELECT COUNT(*) AS runs, COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(changed), 0) AS changed, COALESCE(SUM(errors), 0) AS errors FROM track_trace_runs WHERE at >= ?1').bind(new Date(Date.parse(dayStart + 'Z') - 0).toISOString()).first().catch(() => null);
   const closedN = await env.DB.prepare("SELECT SUM(CASE WHEN closed = 1 THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN closed = 2 THEN 1 ELSE 0 END) AS aged FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").first().catch(() => null);
@@ -2157,9 +2195,96 @@ async function ttBoardBase(env, rules, from, to, account) {
     round: { last_start: RT.last, next_start: RT.next, hours: RT.hours },
     mirror: mirror ? { rows: Number(mirror.n) || 0, at: mirror.at || '', books: Number(mirror.books) || 0, first_day: mirror.first_day || '', last_day: mirror.last_day || '',
       books_list: (mirrorList.results || []).map(r => ({ account: String(r.account || ''), workbook_id: String(r.workbook_id || ''), rows: Number(r.n) || 0, days: Number(r.days) || 0, first_day: r.first_day || '', last_day: r.last_day || '', at: r.at || '' })) } : null,
-    fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0,
+    fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0, stale: Number(st && st.stale) || 0, never_old: Number(st && st.never_old) || 0,
       delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
       last_run: last || null, today: today || null } };
+}
+/* 5 Dec 2026 (owner): "on what basis do you speculate the parcel will not deliver?" — the basis, measured on the
+   engine's own record of every parcel delivered in the last 45 days (orders at least 12 days old, so they had their
+   chance): where each parcel stood at the start of day 7, 8, 9, 10 and at the hours of its final day, and whether it
+   still reached the door by day 10. Memoised six hours; the page prints these figures beside every rule. */
+async function ttEvidence(env, rules) {
+  return memo('tt:evidence:' + rules.delivered_days + ':' + (rules.final_hour || 20), 6 * 3600000, async () => {
+    const nowMs = Date.now(), D = rules.delivered_days, FH = Number(rules.final_hour) || 20;
+    const until = ttShiftDay(ttPkDay(nowMs), -(D + 2)), since = ttShiftDay(ttPkDay(nowMs), -45);
+    const rs = await env.DB.prepare("SELECT order_day, first_scan_at, left_china_at, arrived_uk_at, customs_out_at, national_at, local_at, ofd_at, delivered_at, stage FROM track_trace WHERE order_day >= ?1 AND order_day <= ?2 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND closed != 3 LIMIT 20000").bind(since, until).all().catch(() => ({ results: [] }));
+    const off = ttUkParts(nowMs).offsetMs;
+    const ukYmd = (iso) => iso ? new Date(Date.parse(iso) + off).toISOString().slice(0, 10) : '';
+    const ukH = (iso) => { const d = new Date(Date.parse(iso) + off); return d.getUTCHours() + d.getUTCMinutes() / 60; };
+    const dayN = (ymd, iso) => Math.round((Date.parse(ukYmd(iso) + 'T12:00:00Z') - Date.parse(ymd + 'T12:00:00Z')) / 86400000) + 1;
+    const before = (iso, ymd, h) => !!iso && (ukYmd(iso) < ymd || (ukYmd(iso) === ymd && ukH(iso) < h));
+    const tally = () => ({ made: 0, missed: 0 });
+    const E = { since, until, n: 0, delivered: 0, by_rule: 0, not_uk_day7: tally(), not_uk_day8: tally(), no_courier_day8: tally(), no_courier_day9: tally(), no_courier_day9_noon: tally(), no_courier_day10: tally(),
+      courier_day10: {}, national_day10_noon: tally(), local_day10_noon: tally(), uk_leg: {}, deliver_hours: {} };
+    const hours = [9, 12, 14, 16, 18, FH, 21];
+    for (const h of hours) E.courier_day10[h] = tally();
+    const ST = [['out_for_delivery', 'ofd_at'], ['local', 'local_at'], ['national', 'national_at'], ['customs_cleared', 'customs_out_at'], ['arrived_uk', 'arrived_uk_at'], ['left_china', 'left_china_at'], ['in_china', 'first_scan_at']];
+    const stageAt = (r, ymd, h) => { for (const s of ST) if (before(r[s[1]], ymd, h)) return s[0]; return 'none'; };
+    const put = (t, made) => { if (made) t.made++; else t.missed++; };
+    for (const r of (rs.results || [])) {
+      const day = String(r.order_day || ''); if (!day) continue;
+      E.n++;
+      const dl = r.delivered_at ? dayN(day, r.delivered_at) : 0;
+      const made = dl > 0 && dl <= D;
+      if (dl > 0) { E.delivered++; if (made) E.by_rule++; const hh = Math.floor(ukH(r.delivered_at)); E.deliver_hours[hh] = (E.deliver_hours[hh] || 0) + 1; if (r.arrived_uk_at) { const k = Math.max(0, Math.min(9, dayN(day, r.delivered_at) - dayN(day, r.arrived_uk_at))); E.uk_leg[k] = (E.uk_leg[k] || 0) + 1; } }
+      const inUkBy = (k) => !!r.arrived_uk_at && dayN(day, r.arrived_uk_at) <= k;
+      if (!inUkBy(D - 4)) put(E.not_uk_day7, made);
+      if (!inUkBy(D - 3)) put(E.not_uk_day8, made);
+      const d8 = ttShiftDay(day, D - 3), d9 = ttShiftDay(day, D - 2), d10 = ttShiftDay(day, D - 1);
+      const noC = (st) => st === 'arrived_uk' || st === 'customs_cleared';
+      if (dl === 0 || dl >= D - 2) { const st = stageAt(r, d8, 0); if (noC(st)) put(E.no_courier_day8, made); }
+      if (dl === 0 || dl >= D - 1) { const st = stageAt(r, d9, 0); if (noC(st)) put(E.no_courier_day9, made); const st2 = (dl === 0 || !before(r.delivered_at, d9, 12)) ? stageAt(r, d9, 12) : 'delivered'; if (noC(st2)) put(E.no_courier_day9_noon, made); }
+      if (dl === 0 || dl >= D) {
+        const st0 = stageAt(r, d10, 0); if (noC(st0)) put(E.no_courier_day10, made);
+        for (const h of hours) { if (dl > 0 && before(r.delivered_at, d10, h)) continue; const st = stageAt(r, d10, h); if (st === 'national' || st === 'local' || st === 'out_for_delivery') put(E.courier_day10[h], made); if (h === 12 && st === 'national') put(E.national_day10_noon, made); if (h === 12 && (st === 'local' || st === 'out_for_delivery')) put(E.local_day10_noon, made); }
+      }
+    }
+    E.computed_at = new Date(nowMs).toISOString();
+    return E;
+  });
+}
+/* 5 Dec 2026 (owner): "the numbers must be exactly right — build a self-check that runs with every refresh and shows
+   any mismatch". Every figure the page shows comes from one answer; this proves the answer agrees with itself and
+   with eBay, and that its sources are fresh. ok | warn | bad per check, the worst wins. */
+function ttAudit(base, rules, nowMs, tzFixedAt) {
+  const C = [], add = (key, label, level, value, detail, box) => C.push({ key, label, level, value: value === undefined ? '' : String(value), detail: detail || '', box: box || '' });
+  const B = base.boxes || {}, rows = base.rows || [], days = base.days || [], cuts = base.cuts || {}, accts = base.accounts || [];
+  const sum = (arr, k) => arr.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const orders = Number(B.orders) || 0;
+  const sd = sum(days, 'orders'); add('days_sum', 'The day boxes add up to the total', sd === orders ? 'ok' : 'bad', sd + ' = ' + orders, 'orders in every day box, against the span total');
+  const sa = sum(accts, 'orders'); add('accts_sum', 'The accounts add up to the total', sa === orders ? 'ok' : 'bad', sa + ' = ' + orders, 'orders in every account chip, against the span total');
+  let badDays = []; for (const d of Object.keys(cuts)) { const c = cuts[d]; const t = Number(c.total && c.total.orders) || 0; const a = sum(c.accounts || [], 'orders'); if (a !== t) badDays.push(d + ' (' + a + ' vs ' + t + ')'); }
+  add('day_accts', 'Each day’s accounts add up to that day', badDays.length ? 'bad' : 'ok', badDays.length ? badDays.length + ' days off' : Object.keys(cuts).length + ' days', badDays.slice(0, 5).join(', '));
+  const stageSum = (r) => TT_STAGES.reduce((a, k) => a + (Number(r[k]) || 0), 0);
+  let badStage = []; for (const d of days) if (stageSum(d) !== (Number(d.orders) || 0)) badStage.push(d.day);
+  add('stage_partition', 'Every order sits in exactly one place', stageSum(B) === orders && !badStage.length ? 'ok' : 'bad', stageSum(B) + ' = ' + orders, 'no tracking · not scanned · China · left China · arrived · customs · national · local · out for delivery · delivered' + (badStage.length ? ' — off on ' + badStage.slice(0, 4).join(', ') : ''));
+  const place = (Number(B.delivered) || 0) + (Number(B.in_uk) || 0) + (Number(B.not_uk) || 0) + (Number(B.no_tracking) || 0);
+  add('place_partition', 'Delivered + in the UK + not in the UK + no tracking = orders', place === orders ? 'ok' : 'bad', place + ' = ' + orders, 'the four bars of the chart and the four columns of every table');
+  const lateSum = (Number(B.late_day10) || 0) + (Number(B.late_not_uk) || 0) + (Number(B.late_past) || 0) + (Number(B.late_no_courier) || 0);
+  add('late_split', 'Will-miss reasons add up to the will-miss count', lateSum === (Number(B.late_risk) || 0) ? 'ok' : 'bad', lateSum + ' = ' + (Number(B.late_risk) || 0), 'final day · not in the UK · no courier · past the rule', 'late_risk');
+  const riskSum = (Number(B.risk_not_uk) || 0) + (Number(B.risk_no_courier) || 0) + (Number(B.risk_national) || 0);
+  add('risk_split', 'At-risk reasons add up to the at-risk count', riskSum === (Number(B.risk) || 0) ? 'ok' : 'bad', riskSum + ' = ' + (Number(B.risk) || 0), '', 'risk');
+  const uniq = rows.length, canc = rows.filter(r => r.cancelled).length;
+  add('cancelled_out', 'No cancelled (yellow) row is counted', orders + canc === uniq && canc === (Number(B.cancelled) || 0) ? 'ok' : 'bad', canc + ' yellow rows out · ' + orders + ' counted · ' + uniq + ' distinct orders in the books', 'an order on two rows counts once', 'cancelled');
+  const late1 = rows.filter(r => r.late && (r.stage === 'delivered' || r.cancelled)).length;
+  add('late_live', 'No delivered or cancelled parcel is marked will-miss', late1 ? 'bad' : 'ok', late1 ? late1 + ' wrong' : 'none', '', 'late_risk');
+  const em = Number(B.ebay_missing) || 0; add('ebay_found', 'Every counted order exists in eBay', em ? 'warn' : 'ok', em ? em + ' not found' : (Number(B.ebay_ok) || 0) + ' of ' + orders + ' found', em ? 'a book row whose order number the engine’s eBay record does not hold — a typo in the book, or an order newer than the last eBay sync' : 'every book row has its eBay order', 'ebay_missing');
+  const ec = Number(B.ebay_cancelled) || 0; add('ebay_cancelled', 'Orders eBay cancelled but the book did not mark yellow', ec ? 'warn' : 'ok', ec ? ec + ' counted' : 'none', 'kept in the counts on the owner’s word (5 Dec) — the team should colour these rows yellow', 'ebay_cancelled');
+  const nb = Number(B.not_in_book) || 0; add('ebay_in_books', 'Every eBay order of the span is in some day tab', nb ? 'warn' : 'ok', nb ? nb + ' in no tab' : (Number(B.ebay_orders) || 0) + ' eBay orders, all in the books', nb ? 'eBay orders (Pakistan-clock day, not cancelled) with no row in that day’s tab or the two beside it' : '', 'not_in_book');
+  const F = base.fresh || {}, lr = F.last_run;
+  const runAge = lr && lr.at ? (nowMs - Date.parse(lr.at)) / 60000 : 1e9;
+  add('read_age', 'The global tracking was read within the hour', runAge <= 70 ? 'ok' : (runAge <= 150 ? 'warn' : 'bad'), lr ? Math.round(runAge) + ' min ago' : 'never', lr ? lr.answered + ' parcels answered, ' + lr.changed + ' changed, ' + lr.errors + ' errors' + (lr.note ? ' — ' + lr.note : '') : 'no run recorded');
+  add('read_errors', 'The last read had no errors', lr && Number(lr.errors) ? (Number(lr.errors) >= Number(lr.picked) ? 'bad' : 'warn') : 'ok', lr ? (Number(lr.errors) || 0) + ' of ' + (Number(lr.picked) || 0) : '—', lr && lr.note ? lr.note : '');
+  add('stale_scans', 'No open parcel has gone unread for 2½ hours', Number(F.stale) ? (Number(F.stale) > 50 ? 'bad' : 'warn') : 'ok', (Number(F.stale) || 0) + ' of ' + (Number(F.open) || 0) + ' open', 'a parcel the round should have read and has not — the engine catches up on the next ticks');
+  add('never_read', 'Every number from before today has had its first read', Number(F.never_old) ? 'warn' : 'ok', (Number(F.never_old) || 0) + ' waiting', 'new numbers are read on the tick after they are enrolled');
+  const M = base.mirror || {};
+  const mAge = M.at ? (nowMs - Date.parse(M.at)) / 60000 : 1e9;
+  add('mirror_age', 'The books were mirrored within the last 40 minutes', mAge <= 40 ? 'ok' : (mAge <= 90 ? 'warn' : 'bad'), M.at ? Math.round(mAge) + ' min ago' : 'never', 'Apps Script copies today, yesterday, the day before and three older days every 15 minutes; the whole 14-day span every hour');
+  const today = ttPkDay(nowMs), lagging = (M.books_list || []).filter(b => b.last_day && b.last_day < ttShiftDay(today, -1)).map(b => b.account + ' (to ' + b.last_day + ')');
+  add('books_current', 'Every book has a tab for yesterday or today', lagging.length ? 'warn' : 'ok', lagging.length ? lagging.length + ' lagging' : (M.books || 0) + ' books', lagging.join(', ') || 'a book without today’s tab has had no order processed today yet');
+  add('tz_fix', 'Scan times are read in the courier’s own clock', tzFixedAt ? 'ok' : 'warn', tzFixedAt ? 'since ' + String(tzFixedAt).slice(0, 16).replace('T', ' ') : 'repair pending', 'the global tracking labels UK scans in China time; the engine corrects it on every read, and the stored milestones were shifted once');
+  const rank = { ok: 0, warn: 1, bad: 2 }; let worst = 'ok'; for (const c of C) if (rank[c.level] > rank[worst]) worst = c.level;
+  return { level: worst, ok: worst !== 'bad', checks: C, n: C.length, n_ok: C.filter(c => c.level === 'ok').length, n_warn: C.filter(c => c.level === 'warn').length, n_bad: C.filter(c => c.level === 'bad').length, at: new Date(nowMs).toISOString() };
 }
 /* the eBay record of a book row: found and live, cancelled on eBay, or not in the engine's order list at all */
 function ttEbayCheck(r) {
@@ -2167,7 +2292,7 @@ function ttEbayCheck(r) {
   if (/CANCEL/i.test(String(r.e_status)) || String(r.e_cancel || '') === 'CANCELED' || String(r.e_status) === 'NOT_FOUND') return 'cancelled';
   return 'ok';
 }
-function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0, cancelled: 0, ebay_ok: 0, ebay_cancelled: 0, ebay_missing: 0, ebay_orders: 0, not_in_book: 0, late_risk: 0, late_day10: 0, late_not_uk: 0, late_past: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
+function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, not_uk: 0, problems: 0, with_tracking: 0, cancelled: 0, ebay_ok: 0, ebay_cancelled: 0, ebay_missing: 0, ebay_orders: 0, not_in_book: 0, late_risk: 0, late_day10: 0, late_not_uk: 0, late_past: 0, late_no_courier: 0, risk: 0, risk_not_uk: 0, risk_no_courier: 0, risk_national: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
 /* one day's orders (or the whole set when day is '') cut by account, or as one line with `all`:
    every stage box, every issue box and every team-status box counted */
 function ttCutByAccount(rows, day, all) {
@@ -2183,9 +2308,11 @@ function ttCutByAccount(rows, day, all) {
     if (r.unchecked) A.unchecked++;
     if (r.tracking) A.with_tracking++;
     if (ttInBox(r, 'in_uk')) A.in_uk++;
+    if (ttInBox(r, 'not_uk')) A.not_uk++;
     for (const f of r.flags) A[f] = (A[f] || 0) + 1;
     if (r.flags.length) A.problems++;
     if (r.late) { A.late_risk++; A['late_' + r.late] = (A['late_' + r.late] || 0) + 1; }
+    if (r.risk) { A.risk++; A['risk_' + r.risk] = (A['risk_' + r.risk] || 0) + 1; }
     A[r.sheet_key] = (A[r.sheet_key] || 0) + 1;
   }
   return Object.values(m).sort((a, b) => b.orders - a.orders);
@@ -2198,8 +2325,12 @@ function ttInBox(r, box) {
   if (TT_STAGES.indexOf(box) >= 0) return r.stage === box;
   if (box === 'problems') return r.flags.length > 0;
   if (box === 'late_risk') return !!r.late;
-  if (box === 'late_day10' || box === 'late_not_uk' || box === 'late_past') return 'late_' + r.late === box;
+  if (box.indexOf('late_') === 0) return !!r.late && 'late_' + r.late === box;
+  if (box === 'risk') return !!r.risk;
+  if (box.indexOf('risk_') === 0) return !!r.risk && 'risk_' + r.risk === box;
   if (box === 'in_uk') return ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
+  if (box === 'not_uk') return ['left_china', 'in_china', 'no_scan'].indexOf(r.stage) >= 0;
+  if (box === 'open') return r.stage !== 'delivered';
   if (box === 'unchecked') return !!r.unchecked;
   if (box === 'with_tracking') return !!r.tracking;
   if (box.indexOf('sheet:') === 0) return r.sheet_key === box;
@@ -36051,14 +36182,17 @@ const ROUTES = {
         if (!p.lean) for (const r of list) { const e = evBy[r.tracking]; r.events = e ? e.events : []; r.status_desc = e ? e.status_desc : ''; r.dest = e ? e.dest : ''; }
       }
       const dayCut = day ? (base.cuts[day] || null) : null;
-      return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
+      const tzRow = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tt_tz_fixed_at'").first().catch(() => null);
+      const evidence = await ttEvidence(ctx.env, rules).catch(() => null);
+      const audit = ttAudit(base, rules, Date.now(), tzRow && tzRow.value);
+      return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL, audit, evidence,
         boxes: base.boxes, days: base.days, cuts: base.cuts, accounts: base.accounts, all_accounts: base.all_accounts, sheet_keys: base.sheet_keys, round: base.round, mirror: base.mirror,
         day_row: dayCut ? dayCut.total : null, day_accounts: dayCut ? dayCut.accounts : null,
         list, list_total: listTotal, fresh: base.fresh, computed_at: base.computed_at, basis: base.source,
         source: (base.source === 'books'
           ? 'Orders, tracking numbers and the team’s Delivery Status from each account’s order processing book (its day tabs, Pakistan-clock days), mirrored by the portal’s Apps Script every 15 minutes; '
           : 'The books are not mirrored yet, so the eBay order list stands in (counted on the books’ Pakistan-clock day); tracking numbers from eBay fulfilments; ') +
-          'scans from the global tracking (global.cainiao.com), read ' + (base.round.hours || []).length + ' times a day at ' + (base.round.hours || []).join(', ') + ' UK time until delivered.' };
+          'scans from the global tracking (global.cainiao.com), read every hour from ' + (base.round.hours || [])[0] + ':00 to ' + (base.round.hours || []).slice(-1)[0] + ':00 UK until delivered.' };
     },
   },
   /* a timed read of the global tracking for a few numbers, to see whether and how fast it answers
@@ -36102,6 +36236,20 @@ const ROUTES = {
         const opts = { max: Number(p.max) || 160, budget_ms: Math.min(22000, Number(p.budget_ms) || 20000), no_enrol: !!p.no_enrol, enrol_only: !!p.enrol_only, offset: Number(p.offset) || 0, by: String(ctx.email || 'mgmt') };
         ctx.waitUntil(trackingTrace(ctx.env, opts).then(clear, clear));
         return { started: true, opts };
+      }
+      /* 5 Dec: the stored UK-side milestones of every row read before the time-zone fix are eight hours early (the
+         China-side ones are right). Shift them once; the flag stops a second run, and open rows are re-read within
+         the hour anyway. */
+      if (p.fix_tz) {
+        const had = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tt_tz_fixed_at'").first().catch(() => null);
+        if (had && had.value && !p.force) return { fixed: false, already: had.value };
+        const cutoff = String(p.before || new Date().toISOString());
+        const col = (c) => c + " = CASE WHEN " + c + " != '' THEN strftime('%Y-%m-%dT%H:%M:%fZ', " + c + ", '+8 hours') ELSE '' END";
+        const cols = ['arrived_uk_at', 'customs_in_at', 'customs_out_at', 'national_at', 'local_at', 'ofd_at', 'delivered_at'].map(col).join(', ');
+        const r1 = await ctx.env.DB.prepare('UPDATE track_trace SET ' + cols + ", latest_at = CASE WHEN latest_at != '' AND stage IN ('arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery', 'delivered') THEN strftime('%Y-%m-%dT%H:%M:%fZ', latest_at, '+8 hours') ELSE latest_at END, stage_at = CASE WHEN stage_at != '' AND stage IN ('arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery', 'delivered') THEN strftime('%Y-%m-%dT%H:%M:%fZ', stage_at, '+8 hours') ELSE stage_at END WHERE last_checked_at != '' AND last_checked_at < ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(cutoff).run();
+        await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('tt_tz_fixed_at', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(new Date().toISOString()).run();
+        clear(); HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:evidence') === 0) HOTMEM.delete(k); });
+        return { fixed: true, rows: (r1 && r1.meta && r1.meta.changes) || 0, before: cutoff };
       }
       const res = await trackingTrace(ctx.env, { max: Number(p.max) || 320, budget_ms: Math.min(55000, Number(p.budget_ms) || 45000), no_enrol: !!p.no_enrol, by: String(ctx.email || 'mgmt') });
       clear();

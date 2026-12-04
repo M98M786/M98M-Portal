@@ -1593,10 +1593,13 @@ function pushOrderBooksMirror() {
   try {
     const props = PropertiesService.getScriptProperties();
     let rot = Number(props.getProperty('ORDERBOOK_MIRROR_ROT') || 3); if (!(rot >= 3 && rot <= 13)) rot = 3;
-    const days = [truthPkDay_(0), truthPkDay_(1), truthPkDay_(2), truthPkDay_(rot)];
+    /* 5 Dec 2026 (owner: "the data must update every hour"): THREE older days per tick instead of one, so the
+       eleven older days (3 … 13) come round every four ticks — the whole 14-day span is refreshed every hour. */
+    const wrap = (k) => 3 + ((k - 3) % 11);
+    const days = [truthPkDay_(0), truthPkDay_(1), truthPkDay_(2), truthPkDay_(rot), truthPkDay_(wrap(rot + 1)), truthPkDay_(wrap(rot + 2))];
     const res = truthPushOrderDays_(days);
     props.setProperty('ORDERBOOK_MIRROR_AT', String(Date.now()));
-    props.setProperty('ORDERBOOK_MIRROR_ROT', String(rot >= 13 ? 3 : rot + 1));
+    props.setProperty('ORDERBOOK_MIRROR_ROT', String(wrap(rot + 3)));
     logActivity_('system', 'ORDERBOOK_MIRROR', 'hot+' + rot, '', '', JSON.stringify(res).slice(0, 120));
     return JSON.stringify(res);
   } finally { lock.releaseLock(); }
