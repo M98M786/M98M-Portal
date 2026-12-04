@@ -212,7 +212,6 @@
         '<span class="sub">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</span>' +
         '<button class="minibtn" id="tkRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="tk-fresh" id="tkFresh"><span class="spinner" style="width:14px;height:14px"></span> reading…</div>' +
-        '<div id="tkAudit"></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
           '<div class="tk-chips" id="tkWins"></div>' +
           '<div class="tk-sec" style="margin-top:0">Account</div>' +
@@ -255,7 +254,9 @@
           '<div class="tk-tiles" id="tkCheck"></div>' +
           '<details class="tk-help sh" id="tkSheetBox"><summary>Compare with the team’s Delivery Status column (not used for any count)</summary><div class="bx"><div class="tk-note" style="margin:0 0 8px">The column as the team filled it, box by box. Delivered on this page means the courier’s scan says so — these boxes only show where the book agrees or lags.</div><div class="tk-tiles" id="tkSheet"></div></div></details>' +
         '</div></details></div></div>' +
-        '<div class="card enter d1"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>';
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>' +
+        /* 5 Dec (owner): the self-check goes to the END of the page */
+        '<div id="tkAudit"></div>';
     },
     init: function () {
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
