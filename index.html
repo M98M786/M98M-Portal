@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261204-1611';
+var BUILD = '20261204-1615';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -47796,7 +47796,6 @@ function saveSchedule() {
             : '<text class="axis" x="' + (wx - 5).toFixed(1) + '" y="' + (Tt - 6) + '" text-anchor="end" style="fill:var(--bad,#e5533d);font-weight:800">past the ' + rule + '-day rule ←</text><text class="axis" x="' + (wx + 5).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--gold-a);font-weight:800">→ within the rule</text>');
       }
       var lab = '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 24) + '" text-anchor="middle" font-size="11"' + (TK.day === day && !opt.noSel ? ' style="fill:var(--gold-a);font-weight:800"' : ' style="fill:#aab2bd;font-weight:800"') + '>' + ndWord + '</text><text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(dowOf(day).slice(0, 3) + ' ' + niceDay(day)) + (day === today ? ' · today' : '') + '</text>';
-      if (opt.journey && nd === 1) lab += '<text class="axis" x="' + (L + i * slot + 2).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--gold-a);font-weight:800">ordered →</text>';
       if (!o) { bars += '<g data-tkcd="' + esc(clickDay) + '" style="cursor:pointer"><rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - Tt) + '" fill="transparent"/>' + lab + '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - B - 6) + '" text-anchor="middle">no orders</text></g>'; return; }
       var ser = [['delivered', n0(r.delivered), C.delivered], ['in the UK, not yet delivered', inUkOf(r), C.uk], ['not in the UK yet', notUkOf(r), C.china], ['no tracking in the book', n0(r.no_tracking), C.none]];
       var top = Y(Math.max.apply(null, ser.map(function (q) { return q[1]; })));
