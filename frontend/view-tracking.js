@@ -24,7 +24,7 @@
 (function () {
   'use strict';
   var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'Admin'];
-  var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '' };
+  var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '', jday: '', jrows: {}, jbusy: '', iss: '' };
   function q(id) { return document.getElementById(id); }
   function n0(v) { v = Number(v); return isFinite(v) ? v : 0; }
   function cnt(v) { return String(n0(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -98,6 +98,9 @@
     '.tk-cum .tk-chip.n{min-width:60px;text-align:center}.tk-cum .tk-chip.n .k{display:block;margin:0;font-size:10px}.tk-cum .pick{font-size:12.5px;color:var(--text-3);padding:16px 4px}',
     '.tk-journey{display:flex;flex-direction:column;gap:3px;margin:0 0 10px}.tk-j{display:grid;grid-template-columns:150px 1fr 110px;gap:10px;align-items:center;border:1px solid transparent;border-radius:9px;padding:4px 8px;cursor:pointer;background:none;font:inherit;color:inherit;text-align:left;width:100%}.tk-j:hover{border-color:var(--gold-line);background:rgba(212,175,55,.04)}.tk-j.on{border-color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-j .jl{font-size:12px;font-weight:800;color:var(--text-1);line-height:1.15}.tk-j .jl small{display:block;font-size:10px;font-weight:700;color:var(--text-3);margin-top:1px}.tk-j .jb{height:18px;border-radius:5px;background:rgba(255,255,255,.05);overflow:hidden;position:relative}.tk-j .jb i{display:block;height:100%;border-radius:5px;min-width:0;transition:width .25s}.tk-j .jn{font-size:13px;font-weight:900;color:var(--text-1);text-align:right;font-variant-numeric:tabular-nums}.tk-j .jn small{font-size:10.5px;font-weight:700;color:var(--text-3);margin-left:6px}.tk-j.zero .jl,.tk-j.zero .jn{color:var(--text-3)}.tk-j.zero .jl small{color:var(--text-3);opacity:.7}.tk-jg{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);padding:6px 8px 1px;display:flex;align-items:center;gap:8px}.tk-jg::after{content:"";flex:1;height:1px;background:var(--gold-line)}.tk-jg i{width:8px;height:8px;border-radius:2px;display:inline-block}',
     '.tk-iss{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px;padding:8px 10px;border-radius:10px;border:1px solid var(--gold-line);background:var(--panel)}.tk-iss .lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-right:4px}.tk-iss.calm{border-style:dashed}.tk-iss .calm-t{font-size:12px;color:var(--text-2)}.tk-iss .calm-t b{color:var(--ok,#4fbf6a)}.tk-ib{border:1px solid rgba(224,168,0,.45);background:rgba(224,168,0,.08);border-radius:9px;padding:5px 10px;font:inherit;color:inherit;cursor:pointer;text-align:left;display:flex;align-items:baseline;gap:8px}.tk-ib.bad{border-color:rgba(229,83,61,.5);background:rgba(229,83,61,.08)}.tk-ib.info{border-color:var(--gold-line);background:transparent;cursor:default}.tk-ib.on{box-shadow:0 0 0 1px var(--gold-a) inset;border-color:var(--gold-a)}.tk-ib .n{font-size:15px;font-weight:900;color:var(--warn,#e0a800)}.tk-ib.bad .n{color:var(--bad,#e5533d)}.tk-ib.info .n{color:var(--text-1)}.tk-ib .t{font-size:12px;font-weight:800;color:var(--text-1)}.tk-ib .d{font-size:10.5px;color:var(--text-3)}',
+    '.tk-jpick{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--text-2)}.tk-jpick .jl{color:var(--gold-a);text-transform:uppercase;letter-spacing:.05em;font-size:10.5px}.tk-jpick input[type=date]{border:1px solid var(--gold-line-hi);border-radius:8px;background:var(--panel-2);color:var(--text-1);padding:5px 9px;font:inherit;font-size:12.5px;font-weight:800;color-scheme:dark}.tk-jpick input[type=date]:focus{border-color:var(--gold-a);outline:none}.tk-jx{border:1px solid var(--gold-line-hi);border-radius:8px;background:transparent;color:var(--text-2);padding:5px 10px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}.tk-jx:hover{border-color:var(--gold-a);color:var(--text-1)}' +
+    '.tk-jsum{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;font-size:12.5px;color:var(--text-2);margin:0 0 8px}.tk-jsum b{color:var(--text-1);font-size:14px}.tk-jsum .ok{color:var(--ok,#4fbf6a)}.tk-jsum .warn{color:var(--warn,#e0a800)}.tk-jsum .bad{color:var(--bad,#e5533d)}.tk-jsum .hint{margin-left:auto}' +
+    '.tk-isspanel{border:1px solid var(--gold-a);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:rgba(212,175,55,.04)}.tk-isspanel .ih{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;margin-bottom:6px;font-size:12.5px;color:var(--text-2)}.tk-isspanel .ih b{color:var(--text-1);font-size:14px}.tk-isspanel .ih .x{margin-left:auto;border:1px solid var(--gold-line-hi);border-radius:8px;background:transparent;color:var(--text-2);padding:4px 10px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}.tk-isspanel .ih .x:hover{border-color:var(--gold-a);color:var(--text-1)}' +
     '.tk-rows{width:100%;border-collapse:collapse;font-size:12px}.tk-rows th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);padding:4px 8px 4px 0;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-rows td{padding:5px 8px 5px 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}.tk-rows td.mono,.tk-rows a.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}.tk-rows a{color:var(--gold-a);text-decoration:none;font-weight:700}.tk-rows a:hover{text-decoration:underline}.tk-rows td.w{white-space:nowrap}.tk-rows td.dim{color:var(--text-3)}.tk-rows .ti{color:var(--text-3);font-size:11px;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-rows .sc{color:var(--text-2);font-size:11.5px}.tk-rows .sc small{color:var(--text-3)}'
   );
 
@@ -194,7 +197,8 @@
         '</div></div>' +
         '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd">Combined — 1 day to ' + (TK.win === 'custom' ? 'the span' : String(TK.win).slice(1) + ' days') + ' <span class="hint">press a number: every order from today back to that day, added together · all accounts or one</span></div><div class="bd">' +
           '<div class="tk-chips" id="tkCumDays"></div><div class="tk-chips" id="tkCumAccts"></div><div id="tkCum"><div class="pick">Press a number above — nothing is added up until you do.</div></div></div></div>' +
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Where each day’s parcels are <span class="hint">four bars per order day, side by side, and the delivered line · press a day to open it</span></div><div class="bd" id="tkChart"></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd" style="flex-wrap:wrap;gap:8px 14px"><span id="tkChartTitle">Where each day’s parcels are <span class="hint">four bars per order day, side by side, and the delivered line · press a day to open it</span></span>' +
+          '<span class="tk-jpick"><span class="jl">One order date, its journey</span><input type="date" id="tkJDate" max="' + new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10) + '"><button class="tk-jx" id="tkJClear" style="display:none">✕ back to the span</button></span></div><div class="bd" id="tkChart"></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd tk-wrap" id="tkDays"></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account <span class="hint">press a day above the table: every account’s orders of that day · opens at 9 days, one day before the 10-day delivery rule runs out</span></div><div class="bd"><div class="tk-daybar sm" id="tkAcctBar0"></div><div class="tk-wrap" id="tkByAcct0"></div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account — final day of delivery <span class="hint">the same table, opening at 10 days: the orders that must be delivered today</span></div><div class="bd"><div class="tk-daybar sm" id="tkAcctBar1"></div><div class="tk-wrap" id="tkByAcct1"></div></div></div>' +
@@ -216,10 +220,10 @@
         '<div class="card enter d1"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>';
     },
     init: function () {
-      TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = '';
+      TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = '';
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
-      q('tkRefresh').onclick = function () { TK.lists = {}; load(true); };
+      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; load(true); };
       load(false);
       if (TK.timer) clearInterval(TK.timer);
       TK.timer = setInterval(function () {
@@ -252,6 +256,7 @@
   }
   function pick(changes) {
     Object.keys(changes).forEach(function (k) { TK[k] = changes[k]; });
+    if ('account' in changes) TK.jrows = {};
     remember(); drawWins();
     load(false);
   }
@@ -451,10 +456,25 @@
     if (!items.length) h += '<span class="calm-t"><b>None.</b> No courier alert, nothing set to miss the 10-day rule, and the book agrees with eBay' + (TK.day ? ' on this day' : ' across the span') + '.</span>';
     items.forEach(function (it) {
       var w = it.info ? (TK.day ? dowOf(TK.day) + ' ' + niceDay(TK.day) : 'see the eBay tally in Every box, below') : where(it.key);
-      h += '<button class="tk-ib ' + it.tone + (it.key && TK.box === it.key ? ' on' : '') + '"' + (it.key ? ' data-tkbox="' + it.key + '"' : '') + '><span class="n">' + cnt(it.n) + '</span><span class="t">' + esc(it.label) + '</span>' + (w ? '<span class="d">' + esc(w) + '</span>' : '') + '</button>';
+      h += '<button class="tk-ib ' + it.tone + (it.key && TK.iss === it.key ? ' on' : '') + '"' + (it.key ? ' data-tkiss="' + it.key + '"' : '') + '><span class="n">' + cnt(it.n) + '</span><span class="t">' + esc(it.label) + '</span>' + (w ? '<span class="d">' + esc(w) + '</span>' : '') + '</button>';
     });
-    h += '<span class="hint" style="margin-left:auto">press one: its orders list at the bottom · the full grids are folded at the end of the page</span></div>';
+    h += '<span class="hint" style="margin-left:auto">press one: its orders open right here · the full grids are folded at the end of the page</span></div>';
+    if (TK.iss && !items.some(function (it) { return it.key === TK.iss; })) TK.iss = '';
+    if (TK.iss) h += '<div class="tk-isspanel" id="tkIssPanel"><div class="tk-empty" style="padding:8px 0"><span class="spinner" style="width:12px;height:12px"></span> reading…</div></div>';
     el.innerHTML = h;
+    /* 5 Dec (owner): "make these interactive — press one and its data comes up in front of me" */
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tkiss]'), function (b) {
+      b.onclick = function () { var k = this.getAttribute('data-tkiss'); TK.iss = TK.iss === k ? '' : k; paintIssues(B, tot); };
+    });
+    if (TK.iss) {
+      var k0 = TK.iss, it0 = items.filter(function (it) { return it.key === k0; })[0];
+      fetchList(k0, function (L) {
+        var p = q('tkIssPanel'); if (!p || TK.iss !== k0) return;
+        var head = '<div class="ih"><b>' + cnt(it0.n) + '</b> ' + esc(it0.label) + '<span>' + esc(TK.day ? dowOf(TK.day) + ' ' + niceDay(TK.day) : 'across the span') + (TK.account ? ' · ' + esc(TK.account) : ' · all accounts') + '</span><button class="x" data-tkissx="1">✕ close</button></div>';
+        p.innerHTML = head + groupHtml(k0, L, TK.data);
+        var xb = p.querySelector('[data-tkissx]'); if (xb) xb.onclick = function () { TK.iss = ''; paintIssues(B, tot); };
+      });
+    }
   }
   function paintBoxes() { Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tkbox') === TK.box); }); }
 
@@ -561,9 +581,14 @@
     el.innerHTML = '<div class="tk-empty" style="padding:8px 0"><span class="spinner" style="width:12px;height:12px"></span> reading…</div>';
     fetchList(k, function (L) {
       var el2 = q('tkg_' + k); if (!el2) return;
-      var d = TK.data, list = L.list || [];
-      if (L.err) { el2.innerHTML = '<div class="tk-empty">The engine did not answer — press the group again.</div>'; return; }
-      if (!list.length) { el2.innerHTML = '<div class="tk-empty">No orders in this group.</div>'; return; }
+      el2.innerHTML = groupHtml(k, L, TK.data);
+    });
+  }
+  /* one group's rows as HTML: alerts grouped by alert, will-miss by reason, delivered by the day they arrived, else one table */
+  function groupHtml(k, L, d) {
+      var list = L.list || [];
+      if (L.err) return '<div class="tk-empty">The engine did not answer — press the group again.</div>';
+      if (!list.length) return '<div class="tk-empty">No orders in this group.</div>';
       var h = '';
       if (k === 'problems') {
         /* grouped by alert, the worst first */
@@ -578,14 +603,13 @@
         ['day10', 'not_uk', 'past', 'other'].forEach(function (f) { if (!byL[f]) return; h += '<div class="gsub">' + esc(LN[f] || f) + ' · ' + cnt(byL[f].length) + '</div>' + rowsTable(byL[f], d, k); });
       } else if (k === 'delivered') {
         /* delivered: grouped by the day they reached the door */
-        var byDay = {}; list.forEach(function (r) { var a = r.delivered_at ? daysBetween(TK.day, ukYmd(r.delivered_at)) + 1 : 0; (byDay[a] = byDay[a] || []).push(r); });
+        var byDay = {}; list.forEach(function (r) { var a = r.delivered_at ? daysBetween(r.day, ukYmd(r.delivered_at)) + 1 : 0; (byDay[a] = byDay[a] || []).push(r); });
         Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; }).forEach(function (a) {
-          h += '<div class="gsub">' + (a ? 'delivered on day ' + a + ' (' + esc(dowOf(shiftDay(TK.day, a - 1)) + ' ' + niceDay(shiftDay(TK.day, a - 1))) + ')' : 'delivered, date not given') + ' · ' + cnt(byDay[a].length) + '</div>' + rowsTable(byDay[a], d, k);
+          h += '<div class="gsub">' + (a ? 'delivered on day ' + a + (TK.day ? ' (' + esc(dowOf(shiftDay(TK.day, a - 1)) + ' ' + niceDay(shiftDay(TK.day, a - 1))) + ')' : ' of the order') : 'delivered, date not given') + ' · ' + cnt(byDay[a].length) + '</div>' + rowsTable(byDay[a], d, k);
         });
       } else h += rowsTable(list, d, k);
       if (L.total > list.length) h += '<div class="tk-empty">The first ' + cnt(list.length) + ' of ' + cnt(L.total) + ' are shown.</div>';
-      el2.innerHTML = h;
-    });
+      return h;
   }
   function rowsTable(list, d, k) {
     var showStage = k === 'problems' || k === 'late_risk' || k === 'cancelled' || k === 'ebay_cancelled' || k === 'ebay_missing';
@@ -625,15 +649,24 @@
     g += '<text class="axis" x="' + (L - 6) + '" y="' + (Tt - 14) + '" text-anchor="end">orders</text><text class="axis" x="' + (W - Rr + 6) + '" y="' + (Tt - 14) + '" style="fill:var(--gold-a)">delivered</text>';
     var pts = [], bars = '', wall = '';
     days.forEach(function (day, i) {
-      var r = rows[day], x0 = L + i * slot + gap / 2, cx = L + i * slot + slot / 2, nd = dayNo(day, today), o = r ? n0(r.orders) : 0;
+      var r = rows[day], x0 = L + i * slot + gap / 2, cx = L + i * slot + slot / 2, nd = opt.journey ? daysBetween(opt.journey, day) + 1 : dayNo(day, today), o = r ? n0(r.orders) : 0;
+      var ndWord = opt.journey ? 'day ' + nd : nd + (nd === 1 ? ' day' : ' days'), clickDay = opt.journey ? opt.journey : day;
       if (day === today) bars += '<rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - B - Tt) + '" fill="rgba(212,175,55,.06)"/>';
       if (TK.day === day && !opt.noSel) bars += '<rect x="' + (L + i * slot + 1).toFixed(1) + '" y="' + (Tt - 2) + '" width="' + (slot - 2).toFixed(1) + '" height="' + (H - B - Tt + 4) + '" fill="none" stroke="var(--gold-a)" stroke-width="1.2" rx="6"/>';
-      if (nd === rule) wall = '<line x1="' + (L + i * slot).toFixed(1) + '" y1="' + (Tt - 4) + '" x2="' + (L + i * slot).toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--bad,#e5533d)" stroke-width="1.2" stroke-dasharray="4 3"/><text class="axis" x="' + (L + i * slot - 5).toFixed(1) + '" y="' + (Tt - 6) + '" text-anchor="end" style="fill:var(--bad,#e5533d);font-weight:800">past the ' + rule + '-day rule ←</text><text class="axis" x="' + (L + i * slot + 5).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--gold-a);font-weight:800">→ within the rule</text>';
-      var lab = '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 24) + '" text-anchor="middle" font-size="11"' + (TK.day === day && !opt.noSel ? ' style="fill:var(--gold-a);font-weight:800"' : ' style="fill:#aab2bd;font-weight:800"') + '>' + nd + (nd === 1 ? ' day' : ' days') + '</text><text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(dowOf(day).slice(0, 3) + ' ' + niceDay(day)) + (day === today ? ' · today' : '') + '</text>';
-      if (!o) { bars += '<g data-tkcd="' + esc(day) + '" style="cursor:pointer"><rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - Tt) + '" fill="transparent"/>' + lab + '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - B - 6) + '" text-anchor="middle">no orders</text></g>'; return; }
+      if (nd === rule) {
+        /* the span runs newest-right (the wall stands before day 10's slot: older days are past the rule); a journey runs oldest-left (the wall stands after day 10's slot) */
+        var wx = opt.journey ? L + (i + 1) * slot : L + i * slot;
+        wall = '<line x1="' + wx.toFixed(1) + '" y1="' + (Tt - 4) + '" x2="' + wx.toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--bad,#e5533d)" stroke-width="1.2" stroke-dasharray="4 3"/>' +
+          (opt.journey
+            ? '<text class="axis" x="' + (wx - 5).toFixed(1) + '" y="' + (Tt - 6) + '" text-anchor="end" style="fill:var(--gold-a);font-weight:800">within the ' + rule + '-day rule ←</text><text class="axis" x="' + (wx + 5).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--bad,#e5533d);font-weight:800">→ past the rule</text>'
+            : '<text class="axis" x="' + (wx - 5).toFixed(1) + '" y="' + (Tt - 6) + '" text-anchor="end" style="fill:var(--bad,#e5533d);font-weight:800">past the ' + rule + '-day rule ←</text><text class="axis" x="' + (wx + 5).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--gold-a);font-weight:800">→ within the rule</text>');
+      }
+      var lab = '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 24) + '" text-anchor="middle" font-size="11"' + (TK.day === day && !opt.noSel ? ' style="fill:var(--gold-a);font-weight:800"' : ' style="fill:#aab2bd;font-weight:800"') + '>' + ndWord + '</text><text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(dowOf(day).slice(0, 3) + ' ' + niceDay(day)) + (day === today ? ' · today' : '') + '</text>';
+      if (opt.journey && nd === 1) lab += '<text class="axis" x="' + (L + i * slot + 2).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--gold-a);font-weight:800">ordered →</text>';
+      if (!o) { bars += '<g data-tkcd="' + esc(clickDay) + '" style="cursor:pointer"><rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - Tt) + '" fill="transparent"/>' + lab + '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - B - 6) + '" text-anchor="middle">no orders</text></g>'; return; }
       var ser = [['delivered', n0(r.delivered), C.delivered], ['in the UK, not yet delivered', inUkOf(r), C.uk], ['not in the UK yet', notUkOf(r), C.china], ['no tracking in the book', n0(r.no_tracking), C.none]];
       var top = Y(Math.max.apply(null, ser.map(function (q) { return q[1]; })));
-      var gg = '<g data-tkcd="' + esc(day) + '" style="cursor:pointer"><title>' + esc(dayTitle(day, today) + ' · ' + dowOf(day) + ' ' + niceDay(day) + ' · ' + cnt(o) + ' orders · ' + ser.map(function (q) { return cnt(q[1]) + ' ' + q[0]; }).join(' · ') + (n0(r.problems) ? ' · ' + cnt(r.problems) + ' courier alerts' : '') + (n0(r.late_risk) ? ' · ' + cnt(r.late_risk) + ' will miss the rule' : '')) + '</title>';
+      var gg = '<g data-tkcd="' + esc(clickDay) + '" style="cursor:pointer"><title>' + esc((opt.journey ? 'day ' + nd + ' of the journey' : dayTitle(day, today)) + ' · ' + dowOf(day) + ' ' + niceDay(day) + ' · ' + cnt(o) + ' orders · ' + ser.map(function (q) { return cnt(q[1]) + ' ' + q[0]; }).join(' · ') + (n0(r.problems) ? ' · ' + cnt(r.problems) + ' courier alerts' : '') + (n0(r.late_risk) ? ' · ' + cnt(r.late_risk) + ' will miss the rule' : '')) + '</title>';
       gg += '<rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - Tt) + '" fill="transparent"/>';
       ser.forEach(function (q, j) { var hh = q[1] / mx * (H - B - Tt); if (hh < 1.5 && q[1]) hh = 1.5; gg += '<rect x="' + (x0 + j * bw).toFixed(1) + '" y="' + (H - B - hh).toFixed(1) + '" width="' + Math.max(2, bw - 1.5).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="2" fill="' + q[2] + '"' + (q[1] ? '' : ' opacity=".25"') + '/>' + (q[1] && bw > 11 ? '<text x="' + (x0 + j * bw + (bw - 1.5) / 2).toFixed(1) + '" y="' + (H - B - hh - 3).toFixed(1) + '" text-anchor="middle" font-size="9" font-weight="800" fill="#c9ced6">' + cnt(q[1]) + '</text>' : ''); });
       gg += '<text x="' + cx.toFixed(1) + '" y="' + (Math.min(top, H - B) - 16).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="900" fill="#e8ebef">' + cnt(o) + '</text>';
@@ -647,8 +680,75 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g + wall + bars + line + '</svg>' +
       '<div class="tk-legend" style="margin-top:6px"><span><i style="background:' + C.delivered + '"></i>delivered (courier scan)</span><span><i style="background:' + C.uk + '"></i>in the UK, not yet delivered</span><span><i style="background:' + C.china + '"></i>not in the UK yet (flying, China, no scan)</span><span><i style="background:' + C.none + '"></i>no tracking in the book</span><span><i style="background:var(--gold-a);border-radius:50%"></i>delivered share, right axis</span><span><i style="background:var(--bad,#e5533d);border-radius:50%"></i>will miss the 10-day rule</span><span style="color:var(--text-3)">cancelled (yellow) rows are not in the bars</span></div>';
   }
+  /* 5 Dec (owner): "next to the first date I want a date option: I pick any calendar date and the chart shows
+     that date's orders and their 13-day journey so far — the same bars, but day 1 … day 13 from the order date".
+     The rows of that one day come from the engine (every row carries its milestone times: first scan, left China,
+     arrived UK, delivered), and each day's bar is where every parcel stood by the END of that day (UK clock):
+     delivered by then · in the UK by then · not yet in the UK · no tracking number on the row (as it is today) */
+  function journeyRows(D, rows, today) {
+    var R = (TK.data && TK.data.rules) || {}, rule = n0(R.delivered_days) || 10;
+    var live = rows.filter(function (r) { return !r.cancelled; });
+    var n = Math.min(Math.max(rule + 3, 13), dayNo(D, today)), out = [];
+    for (var i = 0; i < n; i++) {
+      var day = shiftDay(D, i), row = { day: day, orders: live.length, delivered: 0, arrived_uk: 0, left_china: 0, in_china: 0, no_tracking: 0, problems: 0, late_risk: 0, cancelled: rows.length - live.length };
+      live.forEach(function (r) {
+        var by = function (ts) { return ts && ukYmd(ts) <= day; };
+        if (!r.tracking) row.no_tracking++;
+        else if (by(r.delivered_at)) row.delivered++;
+        else if (by(r.arrived_uk_at)) row.arrived_uk++;
+        else if (by(r.left_china_at)) row.left_china++;
+        else row.in_china++;
+        if (day === today) { if (r.flags && r.flags.length) row.problems++; if (r.late) row.late_risk++; }
+      });
+      out.push(row);
+    }
+    return out;
+  }
+  function journeyFetch(D, done) {
+    var key = D + '|' + TK.account;
+    if (TK.jrows[key]) { done(TK.jrows[key]); return; }
+    if (TK.jbusy === key) return;
+    TK.jbusy = key;
+    api('trackingBoard', { window: 'custom', from: D, to: D, account: TK.account, box: 'orders', lean: 1 }).then(function (d) {
+      TK.jbusy = ''; TK.jrows[key] = { list: d.list || [], total: n0(d.list_total), today: d.today }; done(TK.jrows[key]);
+    })['catch'](function (e) { TK.jbusy = ''; done({ list: [], total: 0, err: String((e && e.message) || e) }); });
+  }
+  function paintJourneyChart() {
+    var d = TK.data, el = q('tkChart'), D = TK.jday; if (!el || !d || !D) return;
+    var title = q('tkChartTitle'); if (title) title.innerHTML = 'The journey of ' + esc(dowOf(D) + ' ' + niceDay(D)) + '’s orders <span class="hint">day 1 = the order day · each bar is where the parcels stood by the end of that day · ' + (TK.account ? esc(TK.account) : 'all accounts') + '</span>';
+    el.innerHTML = '<div class="tk-empty" style="padding:14px 0"><span class="spinner" style="width:12px;height:12px"></span> reading the orders of ' + esc(niceDay(D)) + '…</div>';
+    journeyFetch(D, function (L) {
+      var el2 = q('tkChart'); if (!el2 || TK.jday !== D) return;
+      if (L.err) { el2.innerHTML = '<div class="tk-err"><b>The engine did not answer.</b> ' + esc(L.err) + '</div>'; return; }
+      var today = L.today || d.today, rows = journeyRows(D, L.list, today);
+      if (!L.list.length) { el2.innerHTML = '<div class="tk-empty" style="padding:14px 0">No orders on ' + esc(dowOf(D) + ' ' + niceDay(D)) + (TK.account ? ' for ' + esc(TK.account) : '') + ' — nothing in the books or in eBay for that day.</div>'; return; }
+      var last = rows[rows.length - 1], o = n0(last.orders), age = dayNo(D, today), R = d.rules || {}, rule = n0(R.delivered_days) || 10;
+      var sum = '<div class="tk-jsum"><span><b>' + cnt(o) + '</b> orders' + (last.cancelled ? ' <span style="color:var(--text-3)">(' + cnt(last.cancelled) + ' cancelled, out)</span>' : '') + '</span>' +
+        '<span>today is <b>day ' + age + '</b>' + (age > rule ? ' <span class="bad">· past the ' + rule + '-day rule</span>' : ' of ' + rule) + '</span>' +
+        '<span class="ok"><b>' + cnt(last.delivered) + '</b> delivered · ' + pct(last.delivered, o) + '</span>' +
+        '<span><b>' + cnt(last.arrived_uk) + '</b> in the UK, not yet delivered</span>' +
+        '<span class="warn"><b>' + cnt(last.left_china + last.in_china) + '</b> not in the UK yet</span>' +
+        '<span><b>' + cnt(last.no_tracking) + '</b> no tracking</span>' +
+        (last.late_risk ? '<span class="bad"><b>' + cnt(last.late_risk) + '</b> will miss the rule</span>' : '') +
+        (last.problems ? '<span class="warn"><b>' + cnt(last.problems) + '</b> courier alerts</span>' : '') +
+        (L.total > L.list.length ? '<span style="color:var(--text-3)">first ' + cnt(L.list.length) + ' of ' + cnt(L.total) + ' drawn</span>' : '') +
+        '<span class="hint">press any bar: the day panel of ' + esc(niceDay(D)) + ' opens above with every group</span></div>';
+      var byDay = {}; rows.forEach(function (r) { byDay[r.day] = r; });
+      el2.innerHTML = sum + '<div class="tk-cbox" style="border:0;padding:0">' + groupedSvg(rows.map(function (r) { return r.day; }), function (day) { return byDay[day] || null; }, today, { journey: D, noSel: true }) + '</div>';
+      Array.prototype.forEach.call(el2.querySelectorAll('[data-tkcd]'), function (g) { g.onclick = function () { var dd = this.getAttribute('data-tkcd'); if (TK.day !== dd) openDay(dd); var p = q('tkPanel'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+    });
+  }
+  function wireJourney() {
+    var inp = q('tkJDate'), x = q('tkJClear'); if (!inp) return;
+    inp.value = TK.jday; x.style.display = TK.jday ? '' : 'none';
+    inp.onchange = function () { var v = String(inp.value || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; TK.jday = v; x.style.display = ''; paintChart(); };
+    x.onclick = function () { TK.jday = ''; inp.value = ''; x.style.display = 'none'; paintChart(); };
+  }
   function paintChart() {
     var d = TK.data, el = q('tkChart'); if (!el || !d) return;
+    wireJourney();
+    if (TK.jday) { paintJourneyChart(); return; }
+    var title = q('tkChartTitle'); if (title) title.innerHTML = 'Where each day’s parcels are <span class="hint">four bars per order day, side by side, and the delivered line · press a day to open it</span>';
     var byDay = {}; (d.days || []).forEach(function (r) { byDay[r.day] = r; });
     el.innerHTML = '<div class="tk-cbox" style="border:0;padding:0">' + groupedSvg(spanDays(d), function (day) { return byDay[day] || null; }, d.today, {}) + '</div>';
     Array.prototype.forEach.call(el.querySelectorAll('[data-tkcd]'), function (g) { g.onclick = function () { openDay(this.getAttribute('data-tkcd')); }; });
