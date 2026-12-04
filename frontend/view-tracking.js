@@ -341,7 +341,7 @@
     var sp = TK.drill; if (!sp) return;
     var host = q('tkDrill_' + sp.sec); if (!host) return;
     var d = TK.data || {};
-    var head = function (n, extraWords) { return '<div class="ih"><b>' + cnt(n) + '</b> ' + esc(sp.label || tileName(sp.box)) + '<span>' + esc(scopeWords(sp)) + (extraWords ? ' · ' + esc(extraWords) : '') + '</span><button class="x" data-tkdx="1">✕ close</button></div>'; };
+    var head = function (n, extraWords) { return '<div class="ih"><b>' + (n === '…' ? '…' : cnt(n)) + '</b> ' + esc(sp.label || tileName(sp.box)) + '<span>' + esc(scopeWords(sp)) + (extraWords ? ' · ' + esc(extraWords) : '') + '</span><button class="x" data-tkdx="1">✕ close</button></div>'; };
     var wireX = function () { var x = host.querySelector('[data-tkdx]'); if (x) x.onclick = function () { openDrill(sp); }; };
     if (sp.box === 'not_in_book') {
       /* eBay's own orders that sit in no day tab: the engine lists their ids per day in the cuts */
