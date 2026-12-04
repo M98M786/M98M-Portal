@@ -1,3 +1,10 @@
+## 4 Dec 2026 — eBay Customer Service: the issues board, Approve & send, Ignore for now, real charts
+
+- **Kinds of enquiry on top** (owner: "bring every kind of issue to the top; I press 'Where is my order', see each account's count, press the count and all its cases open below with the replies"): every kind is a box with its total, how many wait for a reply, and one count per account; pressing an account's number opens every live case of that kind for that account, all of them, replies and all. The account boxes and the state tiles stay as the other ways in.
+- **Approve & send**: Approve now means the Engine sends — one confirm, then approve + `csShadowExecute` in one go. When sending is switched off (`cs_shadow_live`) it approves only and the button says so. "Keep as my policy…" does the same with the policy saved first.
+- **Ignore for now** (owner: "observation only — do not show it again until a new enquiry arrives on it"): `csShadowDecide ignore` stores `ignored_at` and the message count; the case leaves the queue and comes back by itself, flagged "back — the buyer wrote again", when the conversation grows. A "Set aside" tile counts them.
+- **Charts** are ECharts now, the overview pages' library: enquiries per day stacked by state with the share answered within 4 h as a line (press a day); by kind, horizontal and stacked (press a kind); how the team answers, account by account, replies graded against the rules with the median hours to reply as a diamond (press an account). The account × kind grid is gone.
+
 ## 4 Dec 2026 — Tracking: the journey graph, the combined days, "will miss the 10-day rule"
 
 - **Where the parcels are** is a graph now: every stage as a bar in travel order (door, UK, air, China, book only); each bar is a box.
