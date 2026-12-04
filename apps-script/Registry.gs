@@ -1557,3 +1557,27 @@ function huntsDump(args) {
   }
   return pushed + ' hunt(s) mirrored of ' + rows.length;
 }
+
+
+/* 4 Dec 2026: the mirror rides its OWN Head trigger. pushSheetRowsHot's trigger is pinned to deployment
+   version 201, so code added to it in the editor never runs from that trigger — the books stalled 22 h.
+   Every 15 minutes: the newest 3 Pakistan days of every book; once an hour the full 14-day walk. */
+function pushOrderBooksMirror() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return 'busy';
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const deepAt = Number(props.getProperty('ORDERBOOK_MIRROR_DEEP_AT') || 0);
+    const deep = (Date.now() - deepAt) > 55 * 60000;
+    const res = truthPushOrderBooks_(deep);
+    logActivity_('system', 'ORDERBOOK_MIRROR', deep ? 'deep' : 'hot', '', '', JSON.stringify(res).slice(0, 120));
+    return JSON.stringify(res);
+  } finally { lock.releaseLock(); }
+}
+/* run once from the editor: installs the 15-minute Head trigger (and never a second one) */
+function installOrderBookMirrorTrigger() {
+  const have = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'pushOrderBooksMirror'; });
+  if (have.length) return 'already ' + have.length;
+  ScriptApp.newTrigger('pushOrderBooksMirror').timeBased().everyMinutes(15).create();
+  return 'installed';
+}
