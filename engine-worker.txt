@@ -25584,6 +25584,9 @@ async function ensureCsShadowSchema(env) {
     const names = (cols.results || []).map((c) => c.name);
     if (names.length && names.indexOf('options_json') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN options_json TEXT DEFAULT '[]'").run();
     if (names.length && names.indexOf('chosen') < 0) await env.DB.prepare('ALTER TABLE cs_shadow_cases ADD COLUMN chosen INTEGER DEFAULT 0').run();
+    /* 4 Dec evening (owner): "Ignore for now" — the enquiry leaves the queue until the buyer writes again */
+    if (names.length && names.indexOf('ignored_at') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN ignored_at TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('ignored_n') < 0) await env.DB.prepare('ALTER TABLE cs_shadow_cases ADD COLUMN ignored_n INTEGER DEFAULT 0').run();
   } catch (e) {}
   CS_SHADOW_SCHEMA_OK = true;
 }
@@ -35821,7 +35824,8 @@ const ROUTES = {
       const rs = await ctx.env.DB.prepare(
         'SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, substr(buyer_msg, 1, 240) AS snippet, ' +
         "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, " +
-        "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id " +
+        "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id, ignored_at, ignored_n, " +
+        'CASE WHEN json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END AS hist_n ' +
         'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
       const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
       const meta = await ctx.env.DB.prepare('SELECT key, value, updated_at FROM cs_shadow_meta').all().catch(() => ({ results: [] }));
@@ -35848,7 +35852,7 @@ const ROUTES = {
     auth: 'mgmt', fn: async (p, ctx) => {
       await ensureCsShadowSchema(ctx.env);
       const key = String(p.case_key || ''), d = String(p.decision || '') === 'amend' ? 'save' : String(p.decision || '');
-      if (!key || ['save', 'approve', 'reject', 'done', 'reopen'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (save, approve, reject, done, reopen) are needed');
+      if (!key || ['save', 'approve', 'reject', 'done', 'reopen', 'ignore'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (save, approve, reject, done, reopen, ignore) are needed');
       const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at, chosen FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       if (row.sent_at && d !== 'done') throw new Error('SAY: this reply has been sent — it cannot be changed');
@@ -35856,8 +35860,11 @@ const ROUTES = {
       const text = String(p.text || '').replace(/\r/g, '').trim().slice(0, 4000);
       const chosen = p.chosen == null ? Number(row.chosen) || 0 : Math.max(0, Math.min(3, Number(p.chosen) || 0));
       let policyId = 0;
-      if (d === 'reopen') {
-        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = '', decided_by = '', decided_at = '', note = '', done = 0 WHERE case_key = ?1").bind(key).run();
+      if (d === 'ignore') {
+        /* set aside: it comes back by itself the moment the conversation grows (a new buyer message lands in history_json) */
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET ignored_at = ?2, ignored_n = CASE WHEN json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END, done = 0 WHERE case_key = ?1").bind(key, now).run();
+      } else if (d === 'reopen') {
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = '', decided_by = '', decided_at = '', note = '', done = 0, ignored_at = '', ignored_n = 0 WHERE case_key = ?1").bind(key).run();
       } else if (d === 'done') {
         await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decision = CASE WHEN decision = '' OR decision = 'edited' THEN 'done' ELSE decision END, decided_by = CASE WHEN decided_by = '' THEN ?2 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?3 ELSE decided_at END, note = CASE WHEN ?4 != '' THEN ?4 ELSE note END WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600)).run();
       } else if (d === 'save') {
@@ -35879,6 +35886,7 @@ const ROUTES = {
       } else {
         await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = 'rejected', decided_by = ?2, decided_at = ?3, note = ?4, done = 1 WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600)).run();
       }
+      if (d !== 'ignore' && d !== 'reopen') await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET ignored_at = '', ignored_n = 0 WHERE case_key = ?1").bind(key).run().catch(() => {});
       try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(who, key, String(row.decision || ''), d + (policyId ? ' policy#' + policyId : '')).run(); } catch (e) {}
       return { ok: true, decision: d, policy_id: policyId };
     },
