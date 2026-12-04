@@ -192,7 +192,7 @@
           '<div class="tk-journey" id="tkJourney"></div>' +
           '<div id="tkIssues"></div>' +
         '</div></div>' +
-        '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd">Combined — 1 day to ' + (TK.win === 'custom' ? 'the span' : String(Number(String(TK.win).slice(1)) + 1) + ' days') + ' <span class="hint">press a number: every order from today back to that day, added together · all accounts or one</span></div><div class="bd">' +
+        '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd">Combined — 1 day to ' + (TK.win === 'custom' ? 'the span' : String(TK.win).slice(1) + ' days') + ' <span class="hint">press a number: every order from today back to that day, added together · all accounts or one</span></div><div class="bd">' +
           '<div class="tk-chips" id="tkCumDays"></div><div class="tk-chips" id="tkCumAccts"></div><div id="tkCum"><div class="pick">Press a number above — nothing is added up until you do.</div></div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Where each day’s parcels are <span class="hint">four bars per order day, side by side, and the delivered line · press a day to open it</span></div><div class="bd" id="tkChart"></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd tk-wrap" id="tkDays"></div></div>' +
@@ -613,7 +613,7 @@
   function groupedSvg(days, rowOf, today, opt) {
     opt = opt || {};
     var R = (TK.data && TK.data.rules) || {}, rule = n0(R.delivered_days) || 10;
-    var W = 980, H = opt.height || 260, L = 42, Rr = 44, Tt = 38, B = 44, n = Math.max(1, days.length), slot = (W - L - Rr) / n, gap = Math.min(14, slot * 0.22), bw = (slot - gap) / 4;
+    var W = 980, H = opt.height || 260, L = 42, Rr = 58, Tt = 38, B = 44, n = Math.max(1, days.length), slot = (W - L - Rr) / n, gap = Math.min(14, slot * 0.22), bw = (slot - gap) / 4;
     var mx = 1, rows = {};
     days.forEach(function (d) { var r = rowOf(d); rows[d] = r; if (r) mx = Math.max(mx, n0(r.delivered), inUkOf(r), notUkOf(r), n0(r.no_tracking)); });
     mx = Math.ceil(mx / 5) * 5 || 5;
