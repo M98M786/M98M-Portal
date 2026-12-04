@@ -25578,6 +25578,13 @@ async function ensureCsShadowSchema(env) {
     "CREATE TABLE IF NOT EXISTS cs_shadow_policy (id INTEGER PRIMARY KEY AUTOINCREMENT, nature TEXT DEFAULT '', action TEXT DEFAULT '', account TEXT DEFAULT '', statement TEXT DEFAULT '', template TEXT DEFAULT '', from_case TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at TEXT DEFAULT '', active INTEGER DEFAULT 1)",
     "CREATE TABLE IF NOT EXISTS cs_shadow_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '', updated_at TEXT DEFAULT '')",
   ]);
+  /* 4 Dec 2026 (later the same day): two or three reply options per enquiry, and which one was chosen */
+  try {
+    const cols = await env.DB.prepare('PRAGMA table_info(cs_shadow_cases)').all();
+    const names = (cols.results || []).map((c) => c.name);
+    if (names.length && names.indexOf('options_json') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN options_json TEXT DEFAULT '[]'").run();
+    if (names.length && names.indexOf('chosen') < 0) await env.DB.prepare('ALTER TABLE cs_shadow_cases ADD COLUMN chosen INTEGER DEFAULT 0').run();
+  } catch (e) {}
   CS_SHADOW_SCHEMA_OK = true;
 }
 async function csShadowKeyOk(env, key) {
@@ -35778,14 +35785,15 @@ const ROUTES = {
         const key = S(c.case_key, 160);
         if (!key) continue;
         stmts.push(ctx.env.DB.prepare(
-          'INSERT INTO cs_shadow_cases (case_key, account, account_name, seller, buyer, item_id, item_title, item_image, item_url, price, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, handoff_json, evidence_json, team_json, reply_to_id, channel, policy_id, pushed_at) ' +
-          'VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27) ' +
+          'INSERT INTO cs_shadow_cases (case_key, account, account_name, seller, buyer, item_id, item_title, item_image, item_url, price, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, handoff_json, evidence_json, team_json, reply_to_id, channel, policy_id, pushed_at, options_json) ' +
+          'VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28) ' +
           'ON CONFLICT(case_key) DO UPDATE SET account_name=?3, seller=?4, item_title=?7, item_image=?8, item_url=?9, price=?10, nature=?14, nature_name=?15, action=?16, why=?17, buyer_msg=?18, history_json=?19, ' +
           "draft=CASE WHEN cs_shadow_cases.decision = '' THEN ?20 ELSE cs_shadow_cases.draft END, handoff_json=?21, evidence_json=?22, team_json=?23, " +
-          "reply_to_id=CASE WHEN ?24 != '' THEN ?24 ELSE cs_shadow_cases.reply_to_id END, policy_id=CASE WHEN cs_shadow_cases.decision = '' THEN ?26 ELSE cs_shadow_cases.policy_id END, pushed_at=?27"
+          "reply_to_id=CASE WHEN ?24 != '' THEN ?24 ELSE cs_shadow_cases.reply_to_id END, policy_id=CASE WHEN cs_shadow_cases.decision = '' THEN ?26 ELSE cs_shadow_cases.policy_id END, pushed_at=?27, " +
+          "options_json=CASE WHEN cs_shadow_cases.decision = '' THEN ?28 ELSE cs_shadow_cases.options_json END"
         ).bind(key, acct, engName || S(c.account_name, 60), S(c.seller, 60), S(c.buyer, 80), S(c.item_id, 20), S(c.item_title, 160), S(c.item_image, 300), S(c.item_url, 300), S(c.price, 20),
           S(c.at, 30), S(c.day, 10), S(c.time_uk, 5), S(c.nature, 20), S(c.nature_name, 60), S(c.action, 40), S(c.why, 400), S(c.buyer_msg, 4000), J(c.history || []), S(c.draft, 4000),
-          J(c.handoff || []), J(c.evidence || {}), J(c.team), S(c.reply_to_id, 40), S(c.channel || 'member', 60), Number(c.policy_id) || 0, stamp));
+          J(c.handoff || []), J(c.evidence || {}), J(c.team), S(c.reply_to_id, 40), S(c.channel || 'member', 60), Number(c.policy_id) || 0, stamp, J(Array.isArray(c.options) ? c.options.slice(0, 3) : [])));
       }
       const meta = p.meta && typeof p.meta === 'object' ? p.meta : {};
       const metaRows = [];
@@ -35812,7 +35820,8 @@ const ROUTES = {
       const from = ukDate(new Date(Date.now() - (days - 1) * 86400000).toISOString());
       const rs = await ctx.env.DB.prepare(
         'SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, substr(buyer_msg, 1, 240) AS snippet, ' +
-        "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id " +
+        "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, " +
+        "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id " +
         'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
       const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
       const meta = await ctx.env.DB.prepare('SELECT key, value, updated_at FROM cs_shadow_meta').all().catch(() => ({ results: [] }));
@@ -35827,37 +35836,48 @@ const ROUTES = {
       const row = await ctx.env.DB.prepare('SELECT * FROM cs_shadow_cases WHERE case_key = ?1').bind(String(p.case_key || '')).first();
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       const parse = (v, d) => { try { return JSON.parse(v); } catch (e) { return d; } };
-      return Object.assign({}, row, { history: parse(row.history_json, []), handoff: parse(row.handoff_json, []), evidence: parse(row.evidence_json, {}), team: parse(row.team_json, null),
-        history_json: undefined, handoff_json: undefined, evidence_json: undefined, team_json: undefined });
+      return Object.assign({}, row, { history: parse(row.history_json, []), handoff: parse(row.handoff_json, []), evidence: parse(row.evidence_json, {}), team: parse(row.team_json, null), options: parse(row.options_json, []),
+        history_json: undefined, handoff_json: undefined, evidence_json: undefined, team_json: undefined, options_json: undefined });
     },
   },
   csShadowDecide: {
+    /* owner, 4 Dec 2026: Edit and Approve are separate. 'save' keeps an edited reply without approving it
+       (the enquiry stays pending as 'edited'); 'approve' fixes the text that may then be sent; a policy
+       may be kept at approve time; 'reject' closes it unanswered; 'done' closes it without sending (the
+       team answered, or nothing is owed); 'reopen' undoes a decision that was not sent. */
     auth: 'mgmt', fn: async (p, ctx) => {
       await ensureCsShadowSchema(ctx.env);
-      const key = String(p.case_key || ''), d = String(p.decision || '');
-      if (!key || ['approve', 'amend', 'reject', 'done', 'reopen'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (approve, amend, reject, done, reopen) are needed');
-      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      const key = String(p.case_key || ''), d = String(p.decision || '') === 'amend' ? 'save' : String(p.decision || '');
+      if (!key || ['save', 'approve', 'reject', 'done', 'reopen'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (save, approve, reject, done, reopen) are needed');
+      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at, chosen FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      if (row.sent_at && d !== 'done') throw new Error('SAY: this reply has been sent — it cannot be changed');
       const who = String(ctx.email || ''), now = new Date().toISOString();
       const text = String(p.text || '').replace(/\r/g, '').trim().slice(0, 4000);
+      const chosen = p.chosen == null ? Number(row.chosen) || 0 : Math.max(0, Math.min(3, Number(p.chosen) || 0));
       let policyId = 0;
       if (d === 'reopen') {
-        if (row.sent_at) throw new Error('SAY: this reply has been sent — it cannot be reopened');
-        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = '', final_text = '', decided_by = '', decided_at = '', note = '', done = 0 WHERE case_key = ?1").bind(key).run();
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = '', decided_by = '', decided_at = '', note = '', done = 0 WHERE case_key = ?1").bind(key).run();
       } else if (d === 'done') {
-        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decided_by = CASE WHEN decided_by = '' THEN ?2 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?3 ELSE decided_at END WHERE case_key = ?1").bind(key, who, now).run();
-      } else {
-        if (d === 'amend' && !text) throw new Error('SAY: write the amended reply first');
-        const finalText = d === 'reject' ? '' : (text || String(row.draft || ''));
-        if (d === 'amend' && p.policy) {
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decision = CASE WHEN decision = '' OR decision = 'edited' THEN 'done' ELSE decision END, decided_by = CASE WHEN decided_by = '' THEN ?2 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?3 ELSE decided_at END, note = CASE WHEN ?4 != '' THEN ?4 ELSE note END WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600)).run();
+      } else if (d === 'save') {
+        if (!text) throw new Error('SAY: write the reply first');
+        const dec = row.decision === 'approved' ? 'approved' : 'edited';
+        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET final_text = ?2, decision = ?3, decided_by = ?4, decided_at = ?5, chosen = ?6, done = 0 WHERE case_key = ?1').bind(key, text, dec, who, now, chosen).run();
+      } else if (d === 'approve') {
+        const finalText = text || String(row.final_text || row.draft || '');
+        if (!finalText) throw new Error('SAY: there is no reply to approve — write one, or mark it Done if nothing is owed');
+        if (p.policy) {
           const scope = String(p.scope || 'all') === 'account' ? String(row.account || '') : '';
           const statement = String(p.statement || '').trim().slice(0, 600) || ('For "' + String(row.nature || '') + '" enquiries, reply in these words.');
           const ins = await ctx.env.DB.prepare('INSERT INTO cs_shadow_policy (nature, action, account, statement, template, from_case, created_by, created_at, active) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)')
             .bind(String(row.nature || ''), p.by_action ? String(row.action || '') : '', scope, statement, csShadowTemplate(finalText), key, who, now).run();
           policyId = Number(ins.meta && ins.meta.last_row_id) || 0;
         }
-        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET decision = ?2, final_text = ?3, decided_by = ?4, decided_at = ?5, note = ?6, done = ?7, policy_id = CASE WHEN ?8 > 0 THEN ?8 ELSE policy_id END WHERE case_key = ?1')
-          .bind(key, d === 'approve' ? 'approved' : d === 'amend' ? 'amended' : 'rejected', finalText, who, now, String(p.note || '').slice(0, 600), d === 'reject' ? 1 : 0, policyId).run();
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = 'approved', final_text = ?2, decided_by = ?3, decided_at = ?4, note = ?5, chosen = ?6, done = 0, policy_id = CASE WHEN ?7 > 0 THEN ?7 ELSE policy_id END WHERE case_key = ?1")
+          .bind(key, finalText, who, now, String(p.note || '').slice(0, 600), chosen, policyId).run();
+      } else {
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = 'rejected', decided_by = ?2, decided_at = ?3, note = ?4, done = 1 WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600)).run();
       }
       try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(who, key, String(row.decision || ''), d + (policyId ? ' policy#' + policyId : '')).run(); } catch (e) {}
       return { ok: true, decision: d, policy_id: policyId };
@@ -35871,7 +35891,8 @@ const ROUTES = {
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       if (row.sent_at) throw new Error('SAY: this reply was already sent at ' + String(row.sent_at).slice(0, 16).replace('T', ' ') + ' UTC');
       if ((await tfFlag(ctx.env, 'cs_shadow_live', 'on')) === 'off') throw new Error('SAY: sending from this page is switched off (cs_shadow_live)');
-      const text = String(p.text || row.final_text || row.draft || '').replace(/\r/g, '').trim().slice(0, 4000);
+      if (row.decision !== 'approved') throw new Error('SAY: approve the reply first — only an approved reply is sent');
+      const text = String(row.final_text || row.draft || '').replace(/\r/g, '').trim().slice(0, 4000);
       if (!text) throw new Error('SAY: there is no reply text to send');
       if (!row.buyer || !row.item_id) throw new Error('SAY: this enquiry carries no buyer or item to answer against');
       let acctName = String(row.account_name || '');
