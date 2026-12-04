@@ -35802,6 +35802,7 @@ const ROUTES = {
       const metaRows = [];
       if (meta.understanding_md) metaRows.push(['understanding_md', S(meta.understanding_md, 60000)]);
       if (meta.notes_md) metaRows.push(['notes_md:' + acct, S(meta.notes_md, 20000)]);
+      if (meta.effort_json) metaRows.push(['effort_json', S(meta.effort_json, 900000)]);   // the conversation-effort study (owner, 4 Dec)
       if (cases.length || meta.last_run) metaRows.push(['last_push:' + acct, JSON.stringify({ at: stamp, cases: cases.length, signature: S(meta.signature, 40), last_run: S(meta.last_run, 30), engine_account: engName })]);
       for (const kv of metaRows) stmts.push(ctx.env.DB.prepare('INSERT INTO cs_shadow_meta (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=?3').bind(kv[0], kv[1], stamp));
       for (let i = 0; i < stmts.length; i += 40) await ctx.env.DB.batch(stmts.slice(i, i + 40));
@@ -35823,14 +35824,23 @@ const ROUTES = {
       const from = ukDate(new Date(Date.now() - (days - 1) * 86400000).toISOString());
       const rs = await ctx.env.DB.prepare(
         'SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, substr(buyer_msg, 1, 240) AS snippet, ' +
-        "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, " +
+        "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, substr(json_extract(team_json, '$.verdict'), 1, 160) AS team_verdict, " +
         "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id, ignored_at, ignored_n, " +
         'CASE WHEN json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END AS hist_n ' +
         'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
       const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
-      const meta = await ctx.env.DB.prepare('SELECT key, value, updated_at FROM cs_shadow_meta').all().catch(() => ({ results: [] }));
+      const meta = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] }));
       const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
       return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off' };
+    },
+  },
+  csShadowEffort: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const row = await ctx.env.DB.prepare("SELECT value, updated_at FROM cs_shadow_meta WHERE key = 'effort_json'").first().catch(() => null);
+      let study = null; try { study = row ? JSON.parse(row.value) : null; } catch (e) { study = null; }
+      return { study, updated_at: row ? row.updated_at : '' };
     },
   },
   csShadowCase: {
