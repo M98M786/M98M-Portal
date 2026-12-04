@@ -24,7 +24,7 @@
 (function () {
   'use strict';
   var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'Admin'];
-  var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {} };
+  var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '' };
   function q(id) { return document.getElementById(id); }
   function n0(v) { v = Number(v); return isFinite(v) ? v : 0; }
   function cnt(v) { return String(n0(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -94,6 +94,10 @@
     '.tk-split{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin:6px 0 10px}@media(max-width:900px){.tk-split{grid-template-columns:1fr}}.tk-cbox{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:10px 12px}.tk-cbox .ct{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:6px}.tk-cbox svg{width:100%;height:auto;display:block}.tk-cbox .axis{font-size:9.5px;fill:#66707c}.tk-cbox .gridln{stroke:rgba(255,255,255,.08);stroke-width:1}',
     '.tk-grps{display:flex;flex-direction:column;gap:6px;margin-top:8px}.tk-grp{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);overflow:hidden}.tk-grp .gh{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;font:inherit;color:inherit;background:none;border:0;width:100%;text-align:left}.tk-grp .gh:hover{background:rgba(212,175,55,.05)}.tk-grp .gh .sw{width:10px;height:10px;border-radius:3px;flex:none}.tk-grp .gh .gl{font-size:12.5px;font-weight:800;color:var(--text-1)}.tk-grp .gh .gs{font-size:11px;color:var(--text-3)}.tk-grp .gh .gn{margin-left:auto;font-size:15px;font-weight:900;color:var(--text-1);font-variant-numeric:tabular-nums}.tk-grp .gh .gp{font-size:10.5px;color:var(--text-3);font-weight:700;min-width:34px;text-align:right}.tk-grp .gh .car{color:var(--text-3);font-size:11px;transition:transform .15s}.tk-grp.open .gh .car{transform:rotate(90deg)}.tk-grp.zero{opacity:.55}.tk-grp.zero .gh{cursor:default}',
     '.tk-grp .gb{display:none;border-top:1px solid var(--gold-line);padding:6px 10px 10px}.tk-grp.open .gb{display:block}.tk-grp .gsub{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--gold-a);margin:8px 0 4px}',
+    '.tk-at{width:100%;border-collapse:collapse;font-size:11.5px}.tk-at th{font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:800;text-align:right;padding:3px 6px;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-at th:first-child,.tk-at td:first-child{text-align:left}.tk-at td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tk-at td b{color:var(--text-1)}.tk-at td.dim{color:var(--text-3)}.tk-at tr.tot td{font-weight:800;border-top:2px solid var(--gold-line)}.tk-at .bar{display:inline-block;width:64px;height:7px;border-radius:4px;background:rgba(255,255,255,.07);vertical-align:middle;margin-right:6px;overflow:hidden}.tk-at .bar i{display:block;height:100%;background:var(--ok,#4fbf6a)}.tk-at td.ok{color:var(--ok,#4fbf6a)}.tk-at td.warn{color:var(--warn,#e0a800);font-weight:800}.tk-at td.bad{color:var(--bad,#e5533d);font-weight:800}.tk-at tr.pick{cursor:pointer}.tk-at tr.pick:hover td{background:rgba(212,175,55,.06)}.tk-at tr.on td{background:rgba(212,175,55,.12)}',
+    '.tk-cum .tk-chip.n{min-width:60px;text-align:center}.tk-cum .tk-chip.n .k{display:block;margin:0;font-size:10px}.tk-cum .pick{font-size:12.5px;color:var(--text-3);padding:16px 4px}',
+    '.tk-journey{display:flex;flex-direction:column;gap:3px;margin:0 0 10px}.tk-j{display:grid;grid-template-columns:150px 1fr 110px;gap:10px;align-items:center;border:1px solid transparent;border-radius:9px;padding:4px 8px;cursor:pointer;background:none;font:inherit;color:inherit;text-align:left;width:100%}.tk-j:hover{border-color:var(--gold-line);background:rgba(212,175,55,.04)}.tk-j.on{border-color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-j .jl{font-size:12px;font-weight:800;color:var(--text-1);line-height:1.15}.tk-j .jl small{display:block;font-size:10px;font-weight:700;color:var(--text-3);margin-top:1px}.tk-j .jb{height:18px;border-radius:5px;background:rgba(255,255,255,.05);overflow:hidden;position:relative}.tk-j .jb i{display:block;height:100%;border-radius:5px;min-width:0;transition:width .25s}.tk-j .jn{font-size:13px;font-weight:900;color:var(--text-1);text-align:right;font-variant-numeric:tabular-nums}.tk-j .jn small{font-size:10.5px;font-weight:700;color:var(--text-3);margin-left:6px}.tk-j.zero .jl,.tk-j.zero .jn{color:var(--text-3)}.tk-j.zero .jl small{color:var(--text-3);opacity:.7}.tk-jg{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);padding:6px 8px 1px;display:flex;align-items:center;gap:8px}.tk-jg::after{content:"";flex:1;height:1px;background:var(--gold-line)}.tk-jg i{width:8px;height:8px;border-radius:2px;display:inline-block}',
+    '.tk-iss{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px;padding:8px 10px;border-radius:10px;border:1px solid var(--gold-line);background:var(--panel)}.tk-iss .lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-right:4px}.tk-iss.calm{border-style:dashed}.tk-iss .calm-t{font-size:12px;color:var(--text-2)}.tk-iss .calm-t b{color:var(--ok,#4fbf6a)}.tk-ib{border:1px solid rgba(224,168,0,.45);background:rgba(224,168,0,.08);border-radius:9px;padding:5px 10px;font:inherit;color:inherit;cursor:pointer;text-align:left;display:flex;align-items:baseline;gap:8px}.tk-ib.bad{border-color:rgba(229,83,61,.5);background:rgba(229,83,61,.08)}.tk-ib.info{border-color:var(--gold-line);background:transparent;cursor:default}.tk-ib.on{box-shadow:0 0 0 1px var(--gold-a) inset;border-color:var(--gold-a)}.tk-ib .n{font-size:15px;font-weight:900;color:var(--warn,#e0a800)}.tk-ib.bad .n{color:var(--bad,#e5533d)}.tk-ib.info .n{color:var(--text-1)}.tk-ib .t{font-size:12px;font-weight:800;color:var(--text-1)}.tk-ib .d{font-size:10.5px;color:var(--text-3)}',
     '.tk-rows{width:100%;border-collapse:collapse;font-size:12px}.tk-rows th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);padding:4px 8px 4px 0;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-rows td{padding:5px 8px 5px 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}.tk-rows td.mono,.tk-rows a.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}.tk-rows a{color:var(--gold-a);text-decoration:none;font-weight:700}.tk-rows a:hover{text-decoration:underline}.tk-rows td.w{white-space:nowrap}.tk-rows td.dim{color:var(--text-3)}.tk-rows .ti{color:var(--text-3);font-size:11px;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-rows .sc{color:var(--text-2);font-size:11.5px}.tk-rows .sc small{color:var(--text-3)}'
   );
 
@@ -125,6 +129,13 @@
     ['lost', 'Possibly lost', 'no scan for 15 days and not delivered', 'bad'],
     ['exception', 'Exception', 'the courier reports abnormal, damaged, lost or cancelled', 'bad']
   ];
+  /* the owner's "will not clear in the 10 days" box: three reasons, one count */
+  var LATE_TILES = [
+    ['late_risk', 'Will miss the 10-day rule', 'all three reasons together — press to list them', 'bad'],
+    ['late_day10', 'Final day, not with the local courier', 'day 10, the 11:00 read is done, and the parcel is not at the local depot or out for delivery', 'bad'],
+    ['late_not_uk', 'Day 8 or later, not in the UK', 'the parcel has not even arrived in the UK — it cannot reach the door in time', 'bad'],
+    ['late_past', 'Past the rule, not delivered', 'day 11 or more and still no delivery scan', 'bad']
+  ];
   /* the book and eBay side by side */
   var CHECK_TILES = [
     ['cancelled', 'Cancelled in the book', 'yellow rows in the day tab — cancelled orders, taken out of every count', ''],
@@ -144,13 +155,14 @@
     ['no_scan', 'Not scanned yet', C.china, 'number on the row, nothing recorded yet'],
     ['no_tracking', 'No tracking in the book yet', C.none, 'the row has no tracking number'],
     ['problems', 'Courier alerts', C.alert, 'what the courier reports, and the three clocks — grouped by alert'],
+    ['late_risk', 'Will miss the 10-day rule', C.bad, 'final day and not with the local courier yet · day 8+ and not in the UK · past the rule — grouped by reason'],
     ['cancelled', 'Cancelled in the book', C.cancelled, 'yellow rows — not counted as orders'],
     ['ebay_cancelled', 'Cancelled on eBay, not yellow in the book', C.bad, 'the row should probably be drawn yellow'],
     ['ebay_missing', 'Not found in eBay', C.bad, 'the engine’s eBay order list has no such order']
   ];
   function tileName(key) {
     var n = '';
-    STAGE_TILES.concat(FLAG_TILES).concat(CHECK_TILES).forEach(function (t) { if (t[0] === key) n = t[1]; });
+    STAGE_TILES.concat(FLAG_TILES).concat(CHECK_TILES).concat(LATE_TILES).forEach(function (t) { if (t[0] === key) n = t[1]; });
     if (!n && key && key.indexOf('sheet:') === 0) n = 'Team’s sheet: ' + key.slice(6);
     if (!n && key === 'problems') n = 'Courier alerts';
     if (!n && key === 'with_tracking') n = 'With tracking';
@@ -177,24 +189,34 @@
           '<div id="tkPanel"></div>' +
           '<div id="tkErr"></div>' +
           '<div class="tk-sec">Where the parcels are <span class="hint" id="tkScope"></span></div>' +
-          '<div class="tk-tiles" id="tkStages"></div>' +
-          '<div class="tk-sec">What the courier reports</div>' +
-          '<div class="tk-note">Only what the carrier itself says on the latest scan, plus three clocks (customs not cleared for 3 days, no new scan for 5 days, no scan for 15 days). Press a box: its orders are listed at the bottom with the account, the order number, the whole scan history and the eBay order link.</div>' +
-          '<div class="tk-tiles" id="tkFlags"></div>' +
-          '<details class="tk-help" id="tkHelp"><summary>What a courier alert is, and how the page notices one</summary><div class="bx" id="tkHelpBody"></div></details>' +
-          '<div class="tk-sec">The book against eBay <span class="hint">every row of the day tab checked against the engine’s eBay order record</span></div>' +
-          '<div class="tk-tiles" id="tkCheck"></div>' +
-          '<details class="tk-help sh" id="tkSheetBox"><summary>Compare with the team’s Delivery Status column (not used for any count)</summary><div class="bx"><div class="tk-note" style="margin:0 0 8px">The column as the team filled it, box by box. Delivered on this page means the courier’s scan says so — these boxes only show where the book agrees or lags.</div><div class="tk-tiles" id="tkSheet"></div></div></details>' +
+          '<div class="tk-journey" id="tkJourney"></div>' +
+          '<div id="tkIssues"></div>' +
         '</div></div>' +
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Where each day’s parcels are <span class="hint">one bar per order day, oldest first · press a bar to open that day</span></div><div class="bd" id="tkChart"></div></div>' +
+        '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd">Combined — 1 day to ' + (TK.win === 'custom' ? 'the span' : String(Number(String(TK.win).slice(1)) + 1) + ' days') + ' <span class="hint">press a number: every order from today back to that day, added together · all accounts or one</span></div><div class="bd">' +
+          '<div class="tk-chips" id="tkCumDays"></div><div class="tk-chips" id="tkCumAccts"></div><div id="tkCum"><div class="pick">Press a number above — nothing is added up until you do.</div></div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Where each day’s parcels are <span class="hint">four bars per order day, side by side, and the delivered line · press a day to open it</span></div><div class="bd" id="tkChart"></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd tk-wrap" id="tkDays"></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account <span class="hint">press a day above the table: every account’s orders of that day · opens at 9 days, one day before the 10-day delivery rule runs out</span></div><div class="bd"><div class="tk-daybar sm" id="tkAcctBar0"></div><div class="tk-wrap" id="tkByAcct0"></div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Account to account — final day of delivery <span class="hint">the same table, opening at 10 days: the orders that must be delivered today</span></div><div class="bd"><div class="tk-daybar sm" id="tkAcctBar1"></div><div class="tk-wrap" id="tkByAcct1"></div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd" id="tkListHd">Orders</div><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></div><div class="bd"><details class="tk-help" id="tkAllBoxes"><summary>Open every box</summary><div class="bx">' +
+          '<div class="tk-sec" style="margin-top:0">Where the parcels are — as boxes</div>' +
+          '<div class="tk-tiles" id="tkStages"></div>' +
+          '<div class="tk-sec">What the courier reports</div>' +
+          '<div class="tk-note">Only what the carrier itself says on the latest scan, plus three clocks (customs not cleared for 3 days, no new scan for 5 days, no scan for 15 days). Press a box: its orders are listed at the bottom with the account, the order number, the whole scan history and the eBay order link.</div>' +
+          '<div class="tk-tiles" id="tkFlags"></div>' +
+          '<div class="tk-sec">Will miss the 10-day rule</div>' +
+          '<div class="tk-note">The parcels that will not clear in the ten days: on the <b>final day</b>, once the 11:00 read is done, a parcel not yet with the local courier; from <b>day 8</b>, a parcel that has not reached the UK; and anything <b>past the rule</b> without a delivery scan. Press a box: the orders are listed at the bottom.</div>' +
+          '<div class="tk-tiles" id="tkLate"></div>' +
+          '<details class="tk-help" id="tkHelp"><summary>What a courier alert is, and how the page notices one</summary><div class="bx" id="tkHelpBody"></div></details>' +
+          '<div class="tk-sec">The book against eBay <span class="hint">every row of the day tab checked against the engine’s eBay order record</span></div>' +
+          '<div class="tk-tiles" id="tkCheck"></div>' +
+          '<details class="tk-help sh" id="tkSheetBox"><summary>Compare with the team’s Delivery Status column (not used for any count)</summary><div class="bx"><div class="tk-note" style="margin:0 0 8px">The column as the team filled it, box by box. Delivered on this page means the courier’s scan says so — these boxes only show where the book agrees or lags.</div><div class="tk-tiles" id="tkSheet"></div></div></details>' +
+        '</div></details></div></div>' +
         '<div class="card enter d1"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>';
     },
     init: function () {
-      TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {};
+      TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = '';
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
       q('tkRefresh').onclick = function () { TK.lists = {}; load(true); };
@@ -366,6 +388,9 @@
     h = '';
     FLAG_TILES.forEach(function (t) { h += tile(t[0], t[1], t[2], n0(B[t[0]]) ? t[3] : '', B[t[0]], tot); });
     q('tkFlags').innerHTML = h;
+    h = '';
+    LATE_TILES.forEach(function (t) { h += tile(t[0], t[1], t[2], n0(B[t[0]]) ? t[3] : '', B[t[0]], tot); });
+    q('tkLate').innerHTML = h;
     h = tile('ebay_ok', 'Found in eBay, live', 'the order number is in the engine’s eBay order list and not cancelled there', n0(B.ebay_ok) ? 'ok' : '', B.ebay_ok, tot);
     CHECK_TILES.forEach(function (t) { h += tile(t[0], t[1], t[2], n0(B[t[0]]) ? t[3] : '', B[t[0]], t[0] === 'cancelled' ? 0 : tot); });
     h += '<div class="tk-tile zero" style="cursor:default"><div class="t">eBay orders of the day' + (TK.day ? '' : 's') + '</div><div class="v" style="color:var(--text-1)">' + cnt(B.ebay_orders) + '</div><div class="s">eBay’s own order list, Pakistan-clock day' + (n0(B.not_in_book) ? ' · <b style="color:var(--warn)">' + cnt(B.not_in_book) + ' in no day tab of the books</b>' : ' · all of them are in the books') + '</div></div>';
@@ -378,10 +403,58 @@
       h += tile(k, lab === '(blank)' ? 'Status not filled' : lab, lab === '(blank)' ? 'the Delivery Status cell is empty' : 'as written in the books’ Delivery Status column', n0(B[k]) ? tn : '', B[k], tot);
     });
     q('tkSheet').innerHTML = h || '<div class="tk-empty">No Delivery Status values in this span.</div>';
+    paintJourney(B, tot); paintIssues(B, tot);
     Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) {
       b.onclick = function () { var k = this.getAttribute('data-tkbox'); TK.box = (TK.box === k) ? '' : k; TK.open = {}; paintBoxes(); load(false); };
     });
-    paintChart(); paintDays(); paintAcctCard(0); paintAcctCard(1); paintList(); paintRules(); paintHelp();
+    paintCum(); paintChart(); paintDays(); paintAcctCard(0); paintAcctCard(1); paintList(); paintRules(); paintHelp();
+  }
+  /* the journey graph: every stage as a horizontal bar in travel order, from the door back to China.
+     Each bar is a box — press it and the orders list at the bottom. */
+  var JOURNEY = [
+    ['door', 'At the door', C.delivered, [['delivered', 'the courier’s scan says delivered, signed for or collected']]],
+    ['uk', 'In the UK', C.uk, [['out_for_delivery', 'with the driver'], ['local', 'local depot or parcel shop'], ['national', 'Evri, Royal Mail, InPost, Yodel, DHL…'], ['customs_cleared', 'departed from customs, no courier scan yet'], ['arrived_uk', 'in import customs or waiting for the courier']]],
+    ['air', 'In the air', C.flying, [['left_china', 'left the departure country, not yet arrived']]],
+    ['china', 'In China', C.china, [['in_china', 'scanned, not yet left'], ['no_scan', 'number on the row, no scan recorded yet']]],
+    ['book', 'In the book only', C.none, [['no_tracking', 'no tracking number on the row yet']]]
+  ];
+  function paintJourney(B, tot) {
+    var el = q('tkJourney'); if (!el) return;
+    var h = '<button class="tk-j' + (TK.box === 'orders' ? ' on' : '') + '" data-tkbox="orders"><span class="jl">All orders<small>cancelled rows taken out</small></span><span class="jb"><i style="width:100%;background:linear-gradient(90deg,var(--gold-a),rgba(212,175,55,.35))"></i></span><span class="jn">' + cnt(tot) + '</span></button>';
+    JOURNEY.forEach(function (g) {
+      var sum = 0; g[3].forEach(function (st) { sum += n0(B[st[0]]); });
+      h += '<div class="tk-jg"><i style="background:' + g[2] + '"></i>' + esc(g[1]) + ' · ' + cnt(sum) + ' · ' + pct(sum, tot) + '</div>';
+      g[3].forEach(function (st) {
+        var v = n0(B[st[0]]), w = tot ? Math.max(v ? 0.6 : 0, v / tot * 100) : 0;
+        h += '<button class="tk-j' + (v ? '' : ' zero') + (TK.box === st[0] ? ' on' : '') + '" data-tkbox="' + st[0] + '"><span class="jl">' + esc(tileName(st[0])) + '<small>' + esc(st[1]) + '</small></span><span class="jb"><i style="width:' + w.toFixed(1) + '%;background:' + g[2] + '"></i></span><span class="jn">' + cnt(v) + '<small>' + pct(v, tot) + '</small></span></button>';
+      });
+    });
+    el.innerHTML = h;
+  }
+  /* the issues strip: only the boxes that are lit, with the order days they fall on — the rest stays folded at the end */
+  function paintIssues(B, tot) {
+    var el = q('tkIssues'), d = TK.data; if (!el || !d) return;
+    var days = (d.days || []).slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; });
+    function where(key) {
+      if (TK.day) return dowOf(TK.day) + ' ' + niceDay(TK.day);
+      var p = []; days.forEach(function (r) { if (n0(r[key])) p.push(niceDay(r.day) + (n0(r[key]) > 1 ? ' ×' + cnt(r[key]) : '')); });
+      return p.length > 6 ? p.slice(0, 5).join(', ') + ' +' + (p.length - 5) + ' more days' : p.join(', ');
+    }
+    var items = [];
+    LATE_TILES.slice(1).forEach(function (t) { if (n0(B[t[0]])) items.push({ key: t[0], tone: 'bad', label: t[1], n: B[t[0]] }); });
+    FLAG_TILES.forEach(function (t) { if (n0(B[t[0]])) items.push({ key: t[0], tone: t[3] === 'bad' ? 'bad' : 'warn', label: t[1], n: B[t[0]] }); });
+    if (n0(B.ebay_cancelled)) items.push({ key: 'ebay_cancelled', tone: 'warn', label: 'Cancelled on eBay, not yellow in the book', n: B.ebay_cancelled });
+    if (n0(B.ebay_missing)) items.push({ key: 'ebay_missing', tone: 'warn', label: 'Not found in eBay', n: B.ebay_missing });
+    if (n0(B.not_in_book)) items.push({ key: '', tone: 'info', label: 'eBay orders in no day tab of the books', n: B.not_in_book, info: true });
+    if (n0(B.cancelled)) items.push({ key: 'cancelled', tone: 'info', label: 'Cancelled (yellow) rows taken out', n: B.cancelled });
+    var h = '<div class="tk-iss' + (items.length ? '' : ' calm') + '"><span class="lbl">Issues</span>';
+    if (!items.length) h += '<span class="calm-t"><b>None.</b> No courier alert, nothing set to miss the 10-day rule, and the book agrees with eBay' + (TK.day ? ' on this day' : ' across the span') + '.</span>';
+    items.forEach(function (it) {
+      var w = it.info ? (TK.day ? dowOf(TK.day) + ' ' + niceDay(TK.day) : 'see the eBay tally in Every box, below') : where(it.key);
+      h += '<button class="tk-ib ' + it.tone + (it.key && TK.box === it.key ? ' on' : '') + '"' + (it.key ? ' data-tkbox="' + it.key + '"' : '') + '><span class="n">' + cnt(it.n) + '</span><span class="t">' + esc(it.label) + '</span>' + (w ? '<span class="d">' + esc(w) + '</span>' : '') + '</button>';
+    });
+    h += '<span class="hint" style="margin-left:auto">press one: its orders list at the bottom · the full grids are folded at the end of the page</span></div>';
+    el.innerHTML = h;
   }
   function paintBoxes() { Array.prototype.forEach.call(document.querySelectorAll('[data-tkbox]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tkbox') === TK.box); }); }
 
@@ -404,6 +477,7 @@
       kpi(cnt(n0(T.left_china) + chinaOf(T)), 'not in the UK yet', cnt(T.left_china) + ' flying · ' + cnt(chinaOf(T)) + ' in China', n0(T.left_china) + chinaOf(T) ? 'warn' : 'dim') +
       kpi(cnt(T.problems), 'courier alerts', n0(T.problems) ? FLAG_TILES.filter(function (f) { return n0(T[f[0]]); }).map(function (f) { return cnt(T[f[0]]) + ' ' + f[1].toLowerCase(); }).join(' · ') : 'none', n0(T.problems) ? 'warn' : 'dim') +
       kpi(cnt(T.no_tracking), 'no tracking in the book', n0(T.no_tracking) ? 'rows still without a number' : 'every order has a number', n0(T.no_tracking) ? 'warn' : 'dim') +
+      kpi(cnt(T.late_risk), 'will miss the 10-day rule', n0(T.late_risk) ? lateWhy(T) : 'none', n0(T.late_risk) ? 'bad' : 'dim') +
     '</div>';
     /* the stage bar */
     var o = n0(T.orders);
@@ -417,7 +491,7 @@
     if (!TK.account) h += missingHtml(d, { accounts: DA });
     /* the charts of the day */
     h += '<div class="tk-split"><div class="tk-cbox"><div class="ct">Delivered by day — of the day’s ' + cnt(T.orders) + ' orders, how many had reached the door by each day</div><div id="tkCurve"><div class="tk-empty" style="padding:6px 0">drawing…</div></div></div>' +
-      '<div class="tk-cbox"><div class="ct">Account to account — where the day’s parcels are</div>' + acctBarsHtml(DA, T) + '</div></div>';
+      '<div class="tk-cbox"><div class="ct">Account to account — where the day’s parcels are</div>' + acctTable(DA, T, 'data-tkpa2') + '</div></div>';
     /* the groups */
     h += '<div class="tk-sec" style="margin-top:4px">Every order of the day, by where its parcel is <span class="hint">press a group: its orders open with their trackings · press an order’s number to open it in eBay, the tracking to open the courier page</span></div><div class="tk-grps">';
     GROUPS.forEach(function (g) {
@@ -427,7 +501,7 @@
     h += '</div></div>';
     el.innerHTML = h;
     q('tkPanelX').onclick = function () { openDay(TK.day); };
-    Array.prototype.forEach.call(el.querySelectorAll('[data-tkpa]'), function (b) { b.onclick = function () { TK.grp = {}; pick({ account: this.getAttribute('data-tkpa') }); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tkpa],[data-tkpa2]'), function (b) { b.onclick = function () { TK.grp = {}; pick({ account: this.getAttribute('data-tkpa') !== null ? this.getAttribute('data-tkpa') : this.getAttribute('data-tkpa2') }); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tkgh]'), function (b) {
       b.onclick = function () {
         var k = this.getAttribute('data-tkgh'), box = el.querySelector('[data-tkg="' + k + '"]');
@@ -440,16 +514,26 @@
     /* the curve needs the delivered list */
     if (n0(T.delivered)) fetchList('delivered', function (L) { var c = q('tkCurve'); if (c) c.innerHTML = curveSvg(L.list, T, d); }); else { var c0 = q('tkCurve'); if (c0) c0.innerHTML = '<div class="tk-empty" style="padding:6px 0">Nothing delivered yet.</div>'; }
   }
-  function acctBarsHtml(DA, T) {
-    if (!DA.length) return '<div class="tk-empty" style="padding:6px 0">No accounts on this day.</div>';
-    var rows = DA.slice().sort(function (a, b) { return b.orders - a.orders; }), mx = Math.max.apply(null, rows.map(function (a) { return n0(a.orders); })) || 1;
-    return '<div style="display:flex;flex-direction:column;gap:6px">' + rows.map(function (a) {
-      var o = n0(a.orders), w = o / mx * 100;
-      var seg = [[a.delivered, C.delivered], [inUkOf(a), C.uk], [a.left_china, C.flying], [chinaOf(a), C.china], [a.no_tracking, C.none]];
-      return '<div style="display:grid;grid-template-columns:110px 1fr 86px;gap:8px;align-items:center;font-size:11.5px"><span style="font-weight:800;color:var(--text-1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.account) + '</span>' +
-        '<span style="display:block;height:12px;border-radius:6px;background:rgba(255,255,255,.05);overflow:hidden"><span style="display:flex;height:100%;width:' + w.toFixed(1) + '%">' + seg.map(function (s) { return n0(s[0]) && o ? '<i style="display:block;height:100%;width:' + (n0(s[0]) / o * 100).toFixed(1) + '%;background:' + s[1] + '"></i>' : ''; }).join('') + '</span></span>' +
-        '<span style="color:var(--text-2);text-align:right;white-space:nowrap"><b style="color:var(--text-1)">' + cnt(o) + '</b> · <span style="color:' + C.delivered + '">' + pct(a.delivered, o) + '</span>' + (n0(a.problems) ? ' · <span style="color:var(--warn)">' + cnt(a.problems) + '!</span>' : '') + '</span></div>';
-    }).join('') + '</div><div class="tk-legend" style="margin-top:8px"><span><i style="background:' + C.delivered + '"></i>delivered</span><span><i style="background:' + C.uk + '"></i>in the UK</span><span><i style="background:' + C.flying + '"></i>flying</span><span><i style="background:' + C.china + '"></i>in China</span><span><i style="background:' + C.none + '"></i>no tracking</span></div>';
+  function lateWhy(T) { var p = []; if (n0(T.late_day10)) p.push(cnt(T.late_day10) + ' final day, not local'); if (n0(T.late_not_uk)) p.push(cnt(T.late_not_uk) + ' not in the UK by day 8'); if (n0(T.late_past)) p.push(cnt(T.late_past) + ' past the rule'); return p.join(' · '); }
+  function notUkOf(r) { return n0(r.left_china) + chinaOf(r); }
+  /* one account per row, the same eight figures everywhere (the day panel and the combined card) */
+  function acctTable(rows, total, attr, sel) {
+    if (!rows || !rows.length) return '<div class="tk-empty" style="padding:6px 0">No accounts here.</div>';
+    var list = rows.slice().sort(function (a, b) { return n0(b.orders) - n0(a.orders) || (a.account < b.account ? -1 : 1); });
+    function tr(a, isT) {
+      var o = n0(a.orders), dp = o ? Math.round(n0(a.delivered) / o * 100) : 0;
+      return '<tr class="' + (isT ? 'tot' : (attr ? 'pick' : '')) + (!isT && sel && sel === a.account ? ' on' : '') + '"' + (attr && !isT ? ' ' + attr + '="' + esc(a.account) + '"' : '') + '><td><b>' + esc(isT ? 'All accounts' : a.account) + '</b></td>' +
+        '<td><b>' + cnt(o) + '</b></td>' +
+        '<td class="' + (o ? 'ok' : 'dim') + '"><span class="bar"><i style="width:' + dp + '%"></i></span>' + cnt(a.delivered) + ' <span style="color:var(--text-3);font-weight:700">' + (o ? dp + '%' : '—') + '</span></td>' +
+        '<td class="' + (inUkOf(a) ? '' : 'dim') + '">' + cnt(inUkOf(a)) + '</td>' +
+        '<td class="' + (notUkOf(a) ? 'warn' : 'dim') + '">' + cnt(notUkOf(a)) + '</td>' +
+        '<td class="' + (n0(a.no_tracking) ? 'warn' : 'dim') + '">' + cnt(a.no_tracking) + '</td>' +
+        '<td class="' + (n0(a.problems) ? 'warn' : 'dim') + '">' + cnt(a.problems) + '</td>' +
+        '<td class="' + (n0(a.late_risk) ? 'bad' : 'dim') + '">' + cnt(a.late_risk) + '</td></tr>';
+    }
+    return '<div class="tk-wrap"><table class="tk-at"><thead><tr><th>Account</th><th>Orders</th><th>Delivered</th><th>In the UK</th><th>Not in UK</th><th>No trk</th><th>Alerts</th><th>Will miss</th></tr></thead><tbody>' +
+      list.map(function (a) { return tr(a, false); }).join('') + (total && list.length > 1 ? tr(total, true) : '') + '</tbody></table></div>' +
+      '<div class="tk-note" style="margin:6px 0 0;font-size:11px">Delivered = the courier’s scan · In the UK = arrived, customs, national, local, out for delivery · Not in UK = flying, in China, no scan yet · Alerts = courier alerts · Will miss = will not clear the 10-day rule' + (attr ? ' · press an account to open it' : '') + '</div>';
   }
   /* the delivery curve: cumulative delivered by day N of the order (day 1 = the order day) */
   function curveSvg(list, T, d) {
@@ -488,6 +572,10 @@
         Object.keys(by).sort(function (a, b) { return (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)); }).forEach(function (f) {
           h += '<div class="gsub">' + esc((d.flag_label && d.flag_label[f]) || f) + ' · ' + cnt(by[f].length) + '</div>' + rowsTable(by[f], d, k);
         });
+      } else if (k === 'late_risk') {
+        var byL = {}; list.forEach(function (r) { (byL[r.late || 'other'] = byL[r.late || 'other'] || []).push(r); });
+        var LN = { day10: 'Final day — the 11:00 read is done and the parcel is not with the local courier', not_uk: 'Day 8 or later — the parcel has not reached the UK', past: 'Past the 10-day rule — not delivered' };
+        ['day10', 'not_uk', 'past', 'other'].forEach(function (f) { if (!byL[f]) return; h += '<div class="gsub">' + esc(LN[f] || f) + ' · ' + cnt(byL[f].length) + '</div>' + rowsTable(byL[f], d, k); });
       } else if (k === 'delivered') {
         /* delivered: grouped by the day they reached the door */
         var byDay = {}; list.forEach(function (r) { var a = r.delivered_at ? daysBetween(TK.day, ukYmd(r.delivered_at)) + 1 : 0; (byDay[a] = byDay[a] || []).push(r); });
@@ -500,7 +588,7 @@
     });
   }
   function rowsTable(list, d, k) {
-    var showStage = k === 'problems' || k === 'cancelled' || k === 'ebay_cancelled' || k === 'ebay_missing';
+    var showStage = k === 'problems' || k === 'late_risk' || k === 'cancelled' || k === 'ebay_cancelled' || k === 'ebay_missing';
     var h = '<div class="tk-wrap"><table class="tk-rows"><thead><tr><th>Account</th><th>Order</th><th>Tracking</th><th>Courier</th>' + (showStage ? '<th>Where</th>' : '') + '<th>' + (k === 'delivered' ? 'Delivered' : 'Latest scan') + '</th><th>eBay</th></tr></thead><tbody>';
     list.forEach(function (r) {
       var eb = r.cancelled ? '<span class="tk-pill x">' + esc(r.mark || 'yellow') + '</span>' : (r.ebay === 'ok' ? '<span class="tk-pill ok">live</span>' : (r.ebay === 'cancelled' ? '<span class="tk-pill bad">cancelled</span>' : '<span class="tk-pill warn">not found</span>'));
@@ -511,40 +599,111 @@
         '<td class="w">' + (r.tracking ? '<a class="mono" href="https://global.cainiao.com/newDetail.htm?mailNoList=' + encodeURIComponent(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="open in the global tracking">' + esc(r.tracking) + ' ↗</a>' : '<span class="dim">—</span>') + '</td>' +
         '<td class="w dim">' + esc(r.courier || '') + '</td>' +
         (showStage ? '<td class="w">' + stagePill(r, d) + '</td>' : '') +
-        '<td>' + scan + (k === 'problems' ? '<div class="sc" style="margin-top:2px">' + flagPills(r, d) + '</div>' : '') + '</td>' +
+        '<td>' + scan + (k === 'problems' || k === 'late_risk' ? '<div class="sc" style="margin-top:2px">' + (k === 'late_risk' ? '<span class="tk-pill">day ' + esc(String(r.age || '')) + '</span> ' : '') + flagPills(r, d) + '</div>' : '') + '</td>' +
         '<td class="w">' + eb + '</td></tr>';
     });
     return h + '</tbody></table></div>';
   }
 
-  /* ---------------- the span chart: one stacked bar per day ---------------- */
+  /* ---------------- the charts: four bars a day, side by side, and the delivered line ----------------
+     4 Dec (owner): "the stacked graph is simplistic — align each day's bars next to each other, make it dynamic,
+     make its meaning plain". Per order day: delivered · in the UK · not in the UK yet · no tracking, as four bars
+     from the same baseline, the delivered share as a line on the right axis, the 10-day rule as a wall, today
+     marked, and the "will miss" count flagged in red above the day. */
+  function groupedSvg(days, rowOf, today, opt) {
+    opt = opt || {};
+    var R = (TK.data && TK.data.rules) || {}, rule = n0(R.delivered_days) || 10;
+    var W = 980, H = opt.height || 260, L = 42, Rr = 44, Tt = 38, B = 44, n = Math.max(1, days.length), slot = (W - L - Rr) / n, gap = Math.min(14, slot * 0.22), bw = (slot - gap) / 4;
+    var mx = 1, rows = {};
+    days.forEach(function (d) { var r = rowOf(d); rows[d] = r; if (r) mx = Math.max(mx, n0(r.delivered), inUkOf(r), notUkOf(r), n0(r.no_tracking)); });
+    mx = Math.ceil(mx / 5) * 5 || 5;
+    function Y(v) { return H - B - v / mx * (H - B - Tt); }
+    function Yp(p) { return H - B - p / 100 * (H - B - Tt); }
+    var g = '';
+    [0.25, 0.5, 0.75, 1].forEach(function (f) { var gy = Y(mx * f); g += '<line class="gridln" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - Rr) + '" y2="' + gy.toFixed(1) + '"/><text class="axis" x="' + (L - 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end">' + Math.round(mx * f) + '</text>'; });
+    [0, 50, 100].forEach(function (p) { g += '<text class="axis" x="' + (W - Rr + 6) + '" y="' + (Yp(p) + 3).toFixed(1) + '" style="fill:var(--gold-a)">' + p + '%</text>'; });
+    g += '<text class="axis" x="' + (L - 6) + '" y="' + (Tt - 14) + '" text-anchor="end">orders</text><text class="axis" x="' + (W - Rr + 6) + '" y="' + (Tt - 14) + '" style="fill:var(--gold-a)">delivered</text>';
+    var pts = [], bars = '', wall = '';
+    days.forEach(function (day, i) {
+      var r = rows[day], x0 = L + i * slot + gap / 2, cx = L + i * slot + slot / 2, nd = dayNo(day, today), o = r ? n0(r.orders) : 0;
+      if (day === today) bars += '<rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - B - Tt) + '" fill="rgba(212,175,55,.06)"/>';
+      if (TK.day === day && !opt.noSel) bars += '<rect x="' + (L + i * slot + 1).toFixed(1) + '" y="' + (Tt - 2) + '" width="' + (slot - 2).toFixed(1) + '" height="' + (H - B - Tt + 4) + '" fill="none" stroke="var(--gold-a)" stroke-width="1.2" rx="6"/>';
+      if (nd === rule) wall = '<line x1="' + (L + i * slot).toFixed(1) + '" y1="' + (Tt - 4) + '" x2="' + (L + i * slot).toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--bad,#e5533d)" stroke-width="1.2" stroke-dasharray="4 3"/><text class="axis" x="' + (L + i * slot - 5).toFixed(1) + '" y="' + (Tt - 6) + '" text-anchor="end" style="fill:var(--bad,#e5533d);font-weight:800">past the ' + rule + '-day rule ←</text><text class="axis" x="' + (L + i * slot + 5).toFixed(1) + '" y="' + (Tt - 6) + '" style="fill:var(--gold-a);font-weight:800">→ within the rule</text>';
+      var lab = '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 24) + '" text-anchor="middle" font-size="11"' + (TK.day === day && !opt.noSel ? ' style="fill:var(--gold-a);font-weight:800"' : ' style="fill:#aab2bd;font-weight:800"') + '>' + nd + (nd === 1 ? ' day' : ' days') + '</text><text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(dowOf(day).slice(0, 3) + ' ' + niceDay(day)) + (day === today ? ' · today' : '') + '</text>';
+      if (!o) { bars += '<g data-tkcd="' + esc(day) + '" style="cursor:pointer"><rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - Tt) + '" fill="transparent"/>' + lab + '<text class="axis" x="' + cx.toFixed(1) + '" y="' + (H - B - 6) + '" text-anchor="middle">no orders</text></g>'; return; }
+      var ser = [['delivered', n0(r.delivered), C.delivered], ['in the UK, not yet delivered', inUkOf(r), C.uk], ['not in the UK yet', notUkOf(r), C.china], ['no tracking in the book', n0(r.no_tracking), C.none]];
+      var top = Y(Math.max.apply(null, ser.map(function (q) { return q[1]; })));
+      var gg = '<g data-tkcd="' + esc(day) + '" style="cursor:pointer"><title>' + esc(dayTitle(day, today) + ' · ' + dowOf(day) + ' ' + niceDay(day) + ' · ' + cnt(o) + ' orders · ' + ser.map(function (q) { return cnt(q[1]) + ' ' + q[0]; }).join(' · ') + (n0(r.problems) ? ' · ' + cnt(r.problems) + ' courier alerts' : '') + (n0(r.late_risk) ? ' · ' + cnt(r.late_risk) + ' will miss the rule' : '')) + '</title>';
+      gg += '<rect x="' + (L + i * slot).toFixed(1) + '" y="' + Tt + '" width="' + slot.toFixed(1) + '" height="' + (H - Tt) + '" fill="transparent"/>';
+      ser.forEach(function (q, j) { var hh = q[1] / mx * (H - B - Tt); if (hh < 1.5 && q[1]) hh = 1.5; gg += '<rect x="' + (x0 + j * bw).toFixed(1) + '" y="' + (H - B - hh).toFixed(1) + '" width="' + Math.max(2, bw - 1.5).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="2" fill="' + q[2] + '"' + (q[1] ? '' : ' opacity=".25"') + '/>' + (q[1] && bw > 11 ? '<text x="' + (x0 + j * bw + (bw - 1.5) / 2).toFixed(1) + '" y="' + (H - B - hh - 3).toFixed(1) + '" text-anchor="middle" font-size="9" font-weight="800" fill="#c9ced6">' + cnt(q[1]) + '</text>' : ''); });
+      gg += '<text x="' + cx.toFixed(1) + '" y="' + (Math.min(top, H - B) - 16).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="900" fill="#e8ebef">' + cnt(o) + '</text>';
+      if (n0(r.late_risk)) gg += '<text x="' + cx.toFixed(1) + '" y="' + (Math.min(top, H - B) - 28).toFixed(1) + '" text-anchor="middle" font-size="9.5" font-weight="800" fill="var(--bad,#e5533d)">' + cnt(r.late_risk) + ' will miss</text>';
+      else if (n0(r.problems)) gg += '<text x="' + cx.toFixed(1) + '" y="' + (Math.min(top, H - B) - 28).toFixed(1) + '" text-anchor="middle" font-size="9.5" font-weight="800" fill="var(--warn,#e0a800)">' + cnt(r.problems) + ' alert' + (n0(r.problems) === 1 ? '' : 's') + '</text>';
+      bars += gg + lab + '</g>';
+      pts.push({ x: cx, y: Yp(o ? n0(r.delivered) / o * 100 : 0), label: '', title: Math.round(n0(r.delivered) / o * 100) + '% delivered' });
+    });
+    var line = pts.length > 1 ? '<path d="M' + pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L') + '" fill="none" stroke="var(--gold-a)" stroke-width="2" stroke-linejoin="round" stroke-dasharray="1 0" opacity=".9"/>' : '';
+    line += pts.map(function (p) { return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3.4" fill="var(--panel)" stroke="var(--gold-a)" stroke-width="2"><title>' + esc(p.title) + '</title></circle>'; }).join('');
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g + wall + bars + line + '</svg>' +
+      '<div class="tk-legend" style="margin-top:6px"><span><i style="background:' + C.delivered + '"></i>delivered (courier scan)</span><span><i style="background:' + C.uk + '"></i>in the UK, not yet delivered</span><span><i style="background:' + C.china + '"></i>not in the UK yet (flying, China, no scan)</span><span><i style="background:' + C.none + '"></i>no tracking in the book</span><span><i style="background:var(--gold-a);border-radius:50%"></i>delivered share, right axis</span><span><i style="background:var(--bad,#e5533d);border-radius:50%"></i>will miss the 10-day rule</span><span style="color:var(--text-3)">cancelled (yellow) rows are not in the bars</span></div>';
+  }
   function paintChart() {
     var d = TK.data, el = q('tkChart'); if (!el || !d) return;
     var byDay = {}; (d.days || []).forEach(function (r) { byDay[r.day] = r; });
-    var days = spanDays(d), today = d.today;
-    var mx = 1; days.forEach(function (x) { var r = byDay[x]; if (r) mx = Math.max(mx, n0(r.orders)); });
-    var W = 980, H = 210, L = 40, Rr = 10, Tt = 26, B = 34, n = days.length, bw = (W - L - Rr) / n;
-    function Y(v) { return H - B - v / mx * (H - B - Tt); }
-    var grid = '';
-    [0.25, 0.5, 0.75, 1].forEach(function (f) { var gy = Y(mx * f); grid += '<line class="gridln" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - Rr) + '" y2="' + gy.toFixed(1) + '"/><text class="axis" x="2" y="' + (gy + 3).toFixed(1) + '">' + Math.round(mx * f) + '</text>'; });
-    var bars = '';
-    days.forEach(function (day, i) {
-      var r = byDay[day], x = L + i * bw + bw * 0.14, w = Math.max(3, bw * 0.72), nd = dayNo(day, today);
-      var lab = '<text class="axis" x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 20) + '" text-anchor="middle"' + (TK.day === day ? ' style="fill:var(--gold-a);font-weight:800"' : '') + '>' + nd + 'd</text><text class="axis" x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(niceDay(day)) + '</text>';
-      if (!r || !n0(r.orders)) { bars += '<g data-tkcd="' + esc(day) + '" style="cursor:pointer">' + lab + '</g>'; return; }
-      var o = n0(r.orders), seg = [[r.delivered, C.delivered, 'delivered'], [inUkOf(r), C.uk, 'in the UK'], [r.left_china, C.flying, 'flying'], [chinaOf(r), C.china, 'in China'], [r.no_tracking, C.none, 'no tracking']];
-      var yTop = Y(o), cur = H - B, g = '<g data-tkcd="' + esc(day) + '" style="cursor:pointer"><title>' + esc(dayTitle(day, today) + ' · ' + dowOf(day) + ' ' + niceDay(day) + ' · ' + cnt(o) + ' orders · ' + seg.map(function (s) { return cnt(s[0]) + ' ' + s[2]; }).join(' · ') + (n0(r.problems) ? ' · ' + cnt(r.problems) + ' courier alerts' : '')) + '</title>';
-      seg.forEach(function (s) { var v = n0(s[0]); if (!v) return; var hh = v / mx * (H - B - Tt); cur -= hh; g += '<rect x="' + x.toFixed(1) + '" y="' + cur.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" fill="' + s[1] + '"' + (TK.day === day ? ' stroke="var(--gold-a)" stroke-width="1.5"' : '') + '/>'; });
-      g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (yTop - 5).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="800" fill="#c9ced6">' + cnt(o) + '</text>';
-      if (n0(r.problems)) g += '<circle cx="' + (x + w - 3).toFixed(1) + '" cy="' + (yTop - 14).toFixed(1) + '" r="3.2" fill="var(--warn,#e0a800)"><title>' + cnt(r.problems) + ' courier alerts</title></circle>';
-      bars += g + lab + '</g>';
-    });
-    el.innerHTML = '<div class="tk-cbox" style="border:0;padding:0"><svg viewBox="0 0 ' + W + ' ' + H + '">' + grid + bars + '</svg></div>' +
-      '<div class="tk-legend" style="margin-top:6px"><span><i style="background:' + C.delivered + '"></i>delivered</span><span><i style="background:' + C.uk + '"></i>in the UK, not yet delivered</span><span><i style="background:' + C.flying + '"></i>flying</span><span><i style="background:' + C.china + '"></i>in China / not scanned</span><span><i style="background:' + C.none + '"></i>no tracking in the book</span><span><i style="background:var(--warn,#e0a800);border-radius:50%"></i>courier alerts on the day</span><span style="color:var(--text-3)">cancelled (yellow) rows are not in the bars</span></div>';
+    el.innerHTML = '<div class="tk-cbox" style="border:0;padding:0">' + groupedSvg(spanDays(d), function (day) { return byDay[day] || null; }, d.today, {}) + '</div>';
     Array.prototype.forEach.call(el.querySelectorAll('[data-tkcd]'), function (g) { g.onclick = function () { openDay(this.getAttribute('data-tkcd')); }; });
   }
+  /* ---------------- the combined card: 1 day … N days added together, all accounts or one ----------------
+     4 Dec (owner): "press 1 day → one day; press 2 days → two days combined; … up to 14; and account by account" */
+  var CUM_KEYS = ['orders', 'book_rows', 'cancelled', 'ebay_orders', 'not_in_book', 'ebay_ok', 'ebay_cancelled', 'ebay_missing', 'delivered', 'in_uk', 'out_for_delivery', 'local', 'national', 'customs_cleared', 'arrived_uk', 'left_china', 'in_china', 'no_scan', 'no_tracking', 'problems', 'late_risk', 'late_day10', 'late_not_uk', 'late_past'];
+  function cutRow(d, day, account) {
+    var c = (d.cuts || {})[day]; if (!c) return null;
+    if (!account) return c.total || null;
+    var f = null; (c.accounts || []).forEach(function (a) { if (a.account === account) f = a; });
+    return f;
+  }
+  function sumRows(rows, label) { var o = { account: label }; CUM_KEYS.forEach(function (k) { o[k] = 0; }); rows.forEach(function (r) { if (!r) return; CUM_KEYS.forEach(function (k) { o[k] += n0(r[k]); }); }); return o; }
+  function paintCum() {
+    var d = TK.data, dc = q('tkCumDays'), ac = q('tkCumAccts'), el = q('tkCum'); if (!dc || !ac || !el || !d) return;
+    var days = spanDays(d), today = d.today, N = Math.min(days.length, 31), names = acctNames(d);
+    var h = '<span class="tk-lbl">Days</span>';
+    for (var k = 1; k <= N; k++) {
+      var day = days[days.length - k], r = cutRow(d, day, TK.cumAcct);
+      h += '<button class="tk-chip n' + (TK.cum === k ? ' on' : '') + '" data-tkcum="' + k + '" title="' + esc('today back to ' + dowOf(day) + ' ' + niceDay(day)) + '">' + k + (k === 1 ? ' day' : ' days') + '<span class="k">' + (r ? cnt(r.orders) : '0') + '</span></button>';
+    }
+    dc.innerHTML = h;
+    ac.innerHTML = '<span class="tk-lbl">Account</span><button class="tk-chip' + (!TK.cumAcct ? ' on' : '') + '" data-tkcuma="">All accounts</button>' + names.map(function (a) { return '<button class="tk-chip' + (TK.cumAcct === a ? ' on' : '') + '" data-tkcuma="' + esc(a) + '">' + esc(a) + '</button>'; }).join('');
+    Array.prototype.forEach.call(dc.querySelectorAll('[data-tkcum]'), function (b) { b.onclick = function () { var k = Number(this.getAttribute('data-tkcum')); TK.cum = TK.cum === k ? 0 : k; paintCum(); }; });
+    Array.prototype.forEach.call(ac.querySelectorAll('[data-tkcuma]'), function (b) { b.onclick = function () { TK.cumAcct = this.getAttribute('data-tkcuma'); paintCum(); }; });
+    if (!TK.cum) { el.innerHTML = '<div class="pick">Press a number above — nothing is added up until you do.</div>'; return; }
+    var inc = days.slice(days.length - TK.cum), rows = inc.map(function (day) { return cutRow(d, day, TK.cumAcct); }), T = sumRows(rows, TK.cumAcct || 'All accounts');
+    var first = inc[0], o = n0(T.orders);
+    var out = '<div class="tk-note" style="margin:4px 0 8px"><b>' + (TK.cum === 1 ? '1 day' : TK.cum + ' days') + '</b> · every order from ' + esc(dowOf(first) + ' ' + niceDay(first)) + ' to today (' + esc(niceDay(today)) + ') added together · ' + esc(TK.cumAcct || 'all accounts') + '</div>';
+    out += '<div class="tk-kpis">' +
+      kpi(cnt(T.orders), 'orders', cnt(T.book_rows) + ' rows in the books' + (n0(T.cancelled) ? ' · <b>' + cnt(T.cancelled) + '</b> yellow taken out' : '')) +
+      kpi(cnt(T.ebay_orders), 'eBay orders', n0(T.not_in_book) ? '<b style="color:var(--warn)">' + cnt(T.not_in_book) + '</b> in no day tab' : 'all in the books', n0(T.not_in_book) ? 'warn' : (n0(T.ebay_orders) ? 'ok' : 'dim')) +
+      kpi(cnt(T.delivered) + '<span style="font-size:11px;color:var(--text-3);font-weight:700;margin-left:5px">' + pct(T.delivered, o) + '</span>', 'delivered', 'the courier’s scan says so', 'ok') +
+      kpi(cnt(T.in_uk), 'in the UK, not yet delivered', cnt(T.out_for_delivery) + ' out for delivery · ' + cnt(T.local) + ' local · ' + cnt(T.national) + ' national') +
+      kpi(cnt(notUkOf(T)), 'not in the UK yet', cnt(T.left_china) + ' flying · ' + cnt(chinaOf(T)) + ' in China / no scan', notUkOf(T) ? 'warn' : 'dim') +
+      kpi(cnt(T.no_tracking), 'no tracking in the book', '', n0(T.no_tracking) ? 'warn' : 'dim') +
+      kpi(cnt(T.problems), 'courier alerts', '', n0(T.problems) ? 'warn' : 'dim') +
+      kpi(cnt(T.late_risk), 'will miss the 10-day rule', n0(T.late_risk) ? lateWhy(T) : 'none', n0(T.late_risk) ? 'bad' : 'dim') +
+    '</div>';
+    var seg = [['Delivered', T.delivered, C.delivered], ['In the UK', T.in_uk, C.uk], ['Not in the UK yet', notUkOf(T), C.china], ['No tracking', T.no_tracking, C.none]];
+    out += '<div class="tk-stack">' + seg.map(function (s2) { return n0(s2[1]) && o ? '<i style="width:' + (n0(s2[1]) / o * 100).toFixed(1) + '%;background:' + s2[2] + '" title="' + esc(s2[0] + ' ' + cnt(s2[1])) + '"></i>' : ''; }).join('') + '</div>' +
+      '<div class="tk-legend">' + seg.map(function (s2) { return '<span><i style="background:' + s2[2] + '"></i><b>' + cnt(s2[1]) + '</b> ' + esc(s2[0]) + ' ' + pct(s2[1], o) + '</span>'; }).join('') + '</div>';
+    out += '<div class="tk-cbox" style="margin-top:6px"><div class="ct">Day by day inside the ' + (TK.cum === 1 ? 'day' : TK.cum + ' days') + ' — four bars a day and the delivered line</div>' + groupedSvg(inc, function (day) { return cutRow(d, day, TK.cumAcct); }, today, { noSel: true, height: 240 }) + '</div>';
+    if (!TK.cumAcct) {
+      var per = {}; inc.forEach(function (day) { var c = (d.cuts || {})[day]; if (!c) return; (c.accounts || []).forEach(function (a) { (per[a.account] = per[a.account] || []).push(a); }); });
+      var prow = Object.keys(per).map(function (a) { return sumRows(per[a], a); });
+      out += '<div class="tk-cbox" style="margin-top:10px"><div class="ct">Account to account, the same ' + (TK.cum === 1 ? 'day' : TK.cum + ' days') + '</div>' + acctTable(prow, T, 'data-tkcumpick') + '</div>';
+    }
+    el.innerHTML = out;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tkcd]'), function (g) { g.onclick = function () { openDay(this.getAttribute('data-tkcd')); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tkcumpick]'), function (tr) { tr.onclick = function () { TK.cumAcct = this.getAttribute('data-tkcumpick'); paintCum(); }; });
+  }
 
-  var DAY_COLS = [['orders', 'Orders'], ['book_rows', 'Rows in book'], ['cancelled', 'Cancelled'], ['ebay_orders', 'eBay orders'], ['not_in_book', 'Not in book'], ['ebay_cancelled', 'eBay cancelled'], ['ebay_missing', 'Not in eBay'], ['with_tracking', 'With trk'], ['no_tracking', 'No trk'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'Arrived UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['problems', 'Courier alerts']];
+  var DAY_COLS = [['orders', 'Orders'], ['book_rows', 'Rows in book'], ['cancelled', 'Cancelled'], ['ebay_orders', 'eBay orders'], ['not_in_book', 'Not in book'], ['ebay_cancelled', 'eBay cancelled'], ['ebay_missing', 'Not in eBay'], ['with_tracking', 'With trk'], ['no_tracking', 'No trk'], ['no_scan', 'No scan'], ['in_china', 'In China'], ['left_china', 'Left China'], ['arrived_uk', 'Arrived UK'], ['customs_cleared', 'Customs ok'], ['national', 'National'], ['local', 'Local'], ['out_for_delivery', 'OFD'], ['delivered', 'Delivered'], ['problems', 'Courier alerts'], ['late_risk', 'Will miss']];
   function colsFor() {
     var cols = DAY_COLS.slice();
     if (TK.box && TK.box !== 'orders' && !cols.some(function (c) { return c[0] === TK.box; })) cols.push([TK.box, tileName(TK.box)]);
@@ -552,6 +711,7 @@
   }
   function cellCls(key, v) {
     if (key === TK.box) return 'hi';
+    if (key === 'late_risk' && v) return 'bad';
     if ((key === 'problems' || key === 'no_tracking' || key === 'not_in_book' || key === 'ebay_cancelled' || key === 'ebay_missing') && v) return 'warn';
     if (key === 'delivered' && v) return 'ok';
     return v ? '' : 'dim';
@@ -617,6 +777,7 @@
       var cls = (f === 'lost' || f === 'refused' || f === 'returned' || f === 'customs_stuck' || f === 'customs_hold' || f === 'exception') ? 'bad' : 'warn';
       return '<span class="tk-pill ' + cls + '">' + esc(lab) + '</span>';
     }).join(' ');
+    if (r.late) h += ' <span class="tk-pill bad" title="will not clear the 10-day rule">' + (r.late === 'day10' ? 'Final day, not local yet' : (r.late === 'not_uk' ? 'Not in the UK by day ' + esc(String(r.age || '')) : 'Past the 10-day rule')) + '</span>';
     if (r.ebay === 'cancelled' && !r.cancelled) h += ' <span class="tk-pill bad" title="eBay says this order is cancelled, but the book’s row is not yellow">eBay: cancelled</span>';
     if (r.ebay === 'missing') h += ' <span class="tk-pill warn" title="the engine’s eBay order list has no such order">eBay: not found</span>';
     if (r.sheet_status) h += ' <span class="tk-pill sh" title="the team’s Delivery Status cell — a comparison, not a count">Sheet: ' + esc(r.sheet_status) + '</span>';
@@ -711,6 +872,7 @@
       '<div><b>Rounds</b> — every open parcel is read once per round; rounds start at ' + esc(hrs.map(function (x) { return x + ':00'; }).join(', ')) + ' UK and the engine works through the list in the hour that follows, 40 numbers a call; a delivered parcel is read no more</div>' +
       '<div><b>Delivered</b> — the courier’s own scan says delivered, signed for or collected; the team’s Delivery Status column is never the source of a count</div>' +
       '<div><b>Delivery rule</b> — ' + esc(String(R.delivered_days)) + ' days; day ' + esc(String(n0(R.delivered_days) - 1)) + ' is one day before the deadline, day ' + esc(String(R.delivered_days)) + ' the final day</div>' +
+      '<div><b>Will miss the rule</b> — final day after the 11:00 read and not yet local / out for delivery; or day 8+ and not in the UK; or past the rule and not delivered</div>' +
       '<div><b>Customs stuck</b> — clearance started, not finished for ' + esc(String(R.customs_stuck_days)) + ' days</div>' +
       '<div><b>No movement</b> — no new scan for ' + esc(String(R.no_move_days)) + ' days</div>' +
       '<div><b>Possibly lost</b> — no new scan for ' + esc(String(R.lost_days)) + ' days and not delivered</div>' +

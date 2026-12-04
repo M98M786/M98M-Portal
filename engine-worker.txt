@@ -2018,7 +2018,23 @@ function ttJudge(r, rules, nowMs) {
   if (flags.indexOf('customs_stuck') >= 0) s += ' Customs stuck: clearance started ' + Math.floor((nowMs - Date.parse(r.customs_in_at)) / 86400000) + ' days ago and has not finished.';
   if (flags.indexOf('lost') >= 0) s += ' No scan for ' + Math.floor(sinceLatest) + ' days — possibly lost.';
   else if (flags.indexOf('no_move') >= 0) s += ' No scan for ' + Math.floor(sinceLatest) + ' days.';
-  return { age, flags, late: '', sentence: s };
+  /* 4 Dec (owner): "the parcels that will not clear in the 10 days — on day 10, by the second read, not yet with
+     the local courier — show them separately, and the ones you can see will be late". Three reasons, one box:
+       day10   — it is day 10, the 11:00 read is done, and the parcel is not yet local / out for delivery
+       not_uk  — day 8 or later and the parcel has not even reached the UK (it cannot make the door in time)
+       past    — past the rule and still not delivered */
+  let late = '';
+  if (r.day && r.stage !== 'delivered' && !r.cancelled) {
+    const D = rules.delivered_days, inUk = ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
+    const ukHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(new Date(nowMs)));
+    if (age > D) late = 'past';
+    else if (age === D && ukHour >= 12 && r.stage !== 'local' && r.stage !== 'out_for_delivery') late = 'day10';
+    else if (age >= D - 2 && !inUk) late = 'not_uk';
+  }
+  if (late === 'past') s += ' Past the ' + rules.delivered_days + '-day rule and not delivered.';
+  else if (late === 'day10') s += ' Will miss the ' + rules.delivered_days + '-day rule: final day, the 11:00 read is done and the parcel is not with the local courier yet.';
+  else if (late === 'not_uk') s += ' Will miss the ' + rules.delivered_days + '-day rule: day ' + age + ' and the parcel has not reached the UK.';
+  return { age, flags, late, sentence: s };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -2091,7 +2107,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     };
     const J = ttJudge(row, rules, nowMs);
     if (row.cancelled) J.sentence = 'Cancelled in the book (' + (row.mark || 'yellow row') + ') — not counted. ' + J.sentence;
-    row.age = J.age; row.flags = J.flags; row.sentence = J.sentence;
+    row.age = J.age; row.flags = J.flags; row.sentence = J.sentence; row.late = J.late;
     rows.push(row);
   }
   /* the owner's tally: every eBay order of the day (Pakistan clock, not cancelled) against the books. An order the
@@ -2148,7 +2164,7 @@ function ttEbayCheck(r) {
   if (/CANCEL/i.test(String(r.e_status)) || String(r.e_cancel || '') === 'CANCELED' || String(r.e_status) === 'NOT_FOUND') return 'cancelled';
   return 'ok';
 }
-function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0, cancelled: 0, ebay_ok: 0, ebay_cancelled: 0, ebay_missing: 0, ebay_orders: 0, not_in_book: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
+function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0, cancelled: 0, ebay_ok: 0, ebay_cancelled: 0, ebay_missing: 0, ebay_orders: 0, not_in_book: 0, late_risk: 0, late_day10: 0, late_not_uk: 0, late_past: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
 /* one day's orders (or the whole set when day is '') cut by account, or as one line with `all`:
    every stage box, every issue box and every team-status box counted */
 function ttCutByAccount(rows, day, all) {
@@ -2166,6 +2182,7 @@ function ttCutByAccount(rows, day, all) {
     if (ttInBox(r, 'in_uk')) A.in_uk++;
     for (const f of r.flags) A[f] = (A[f] || 0) + 1;
     if (r.flags.length) A.problems++;
+    if (r.late) { A.late_risk++; A['late_' + r.late] = (A['late_' + r.late] || 0) + 1; }
     A[r.sheet_key] = (A[r.sheet_key] || 0) + 1;
   }
   return Object.values(m).sort((a, b) => b.orders - a.orders);
@@ -2177,6 +2194,8 @@ function ttInBox(r, box) {
   if (!box || box === 'orders') return true;
   if (TT_STAGES.indexOf(box) >= 0) return r.stage === box;
   if (box === 'problems') return r.flags.length > 0;
+  if (box === 'late_risk') return !!r.late;
+  if (box === 'late_day10' || box === 'late_not_uk' || box === 'late_past') return 'late_' + r.late === box;
   if (box === 'in_uk') return ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
   if (box === 'unchecked') return !!r.unchecked;
   if (box === 'with_tracking') return !!r.tracking;

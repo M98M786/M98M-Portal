@@ -1,3 +1,11 @@
+## 4 Dec 2026 — Tracking: the journey graph, the combined days, "will miss the 10-day rule"
+
+- **Where the parcels are** is a graph now: every stage as a bar in travel order (door, UK, air, China, book only); each bar is a box.
+- **Issues** strip under it: only the lit boxes (courier alerts, will-miss, eBay disagreements) with the order days they fall on. The full grids are folded at the end of the page.
+- **Combined — 1 day to 14 days**: press a number, every order from today back to that day added together; all accounts or one; day-by-day grouped bars inside; account table.
+- **Will miss the 10-day rule** (engine `late`): final day after the 11:00 read and not with the local courier; day 8+ and not in the UK; past the rule. A group in the day panel, a KPI, a table column, a red flag on the charts.
+- The span chart is four bars a day side by side (delivered, in the UK, not in the UK yet, no tracking) with the delivered line on the right axis and the 10-day wall. The per-account bars in the day panel are a table with named columns (the "1!" was the courier-alert count).
+
 # CHANGELOG
 
 ## 4 Dec 2026 — Tracking: the day panel, cancelled rows out, the eBay tally, a 20:00 read
