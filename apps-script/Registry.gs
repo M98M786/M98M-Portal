@@ -1123,6 +1123,15 @@ function truthCellText_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, 'Etc/GMT', 'yyyy-MM-dd');
   return String(v);
 }
+/* 4 Dec 2026 (owner): a YELLOW row in a day tab is a cancelled order (the cancellation came in, the team
+   drew the yellow line) — it must leave every count. Yellow = warm, light, little blue: #ffff00, #fff2cc,
+   #ffe599, #ffd966, #fce8b2 … White and no-fill are nothing; any other colour is not a cancellation. */
+function truthIsYellow_(hex) {
+  const h = String(hex || '').toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(h) || h === '#ffffff') return false;
+  const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
+  return r >= 220 && g >= 190 && b <= 190 && (r - b) >= 50 && (g - b) >= 25;
+}
 function truthPushOrderTab_(sh, wbId, account, ymd) {
   const lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 40);
   if (lr < 2) return { rows: 0 };
@@ -1130,28 +1139,36 @@ function truthPushOrderTab_(sh, wbId, account, ymd) {
   const col = function (name) { return head.indexOf(name); };
   const iO = col('order number'), iT = col('tracking number'), iS = col('delivery status'), iI = col('item title'), iA = head.lastIndexOf('order number'), iC = col('cost');
   if (iO < 0) return { rows: 0, why: 'no Order number header' };
-  const vals = sh.getRange(2, 1, lr - 1, lc).getValues();
+  const rng = sh.getRange(2, 1, lr - 1, lc);
+  const vals = rng.getValues();
+  let bgs = null;
+  try { bgs = rng.getBackgrounds(); } catch (e) { bgs = null; }
   const rows = [];
   for (let r = 0; r < vals.length; r++) {
     const oid = truthCellText_(vals[r][iO]).trim();
     if (!/^\d{2}-\d{5}-\d{5}$/.test(oid)) continue;
+    let cancelled = false, mark = '';
+    if (bgs && bgs[r]) {
+      const bg = bgs[r]; let y = 0, first = '';
+      for (let c = 0; c < bg.length; c++) if (truthIsYellow_(bg[c])) { y++; if (!first) first = bg[c]; }
+      /* the order cell itself yellow, or three or more cells of the row: the line is drawn */
+      if (truthIsYellow_(bg[iO]) || y >= 3) { cancelled = true; mark = 'yellow ' + first + ' x' + y; }
+    }
     rows.push({ row_no: r + 2, order_id: oid, tracking: iT >= 0 ? truthCellText_(vals[r][iT]) : '', status: iS >= 0 ? truthCellText_(vals[r][iS]) : '',
-      title: iI >= 0 ? truthCellText_(vals[r][iI]).slice(0, 120) : '', ali_order: (iA >= 0 && iA !== iO) ? truthCellText_(vals[r][iA]) : '', cost: iC >= 0 ? truthCellText_(vals[r][iC]) : '' });
+      title: iI >= 0 ? truthCellText_(vals[r][iI]).slice(0, 120) : '', ali_order: (iA >= 0 && iA !== iO) ? truthCellText_(vals[r][iA]) : '', cost: iC >= 0 ? truthCellText_(vals[r][iC]) : '',
+      cancelled: cancelled, mark: mark });
   }
   const res = enginePost_('syncOrderSheetRows', { workbook_id: wbId, account: account, tab: sh.getName(), day: ymd, rows: rows });
   return { rows: rows.length, res: res };
 }
-function truthPushOrderBooks_(deep) {
-  const props = PropertiesService.getScriptProperties();
-  const days = [];
-  const n = deep ? 14 : 3;
-  for (let k = 0; k < n; k++) days.push(Utilities.formatDate(new Date(Date.now() + 5 * 3600000 - k * 86400000), 'Etc/GMT', 'yyyy-MM-dd'));
+/* the walk: `dayList` = the Pakistan-clock days to mirror (yyyy-mm-dd), every book */
+function truthPushOrderDays_(dayList) {
   let pushed = 0, tabs = 0, books = 0;
   truthOrderBooks_().forEach(function (b) {
     try {
       const ss = SpreadsheetApp.openById(b.id);
       books++;
-      days.forEach(function (ymd) {
+      dayList.forEach(function (ymd) {
         const sh = truthOrderFindTab_(ss, ymd);
         if (!sh) return;
         const res = truthPushOrderTab_(sh, b.id, b.account, ymd);
@@ -1159,11 +1176,19 @@ function truthPushOrderBooks_(deep) {
       });
     } catch (e) { logActivity_('system', 'ORDERBOOK_MIRROR_FAIL', b.account, '', '', String(e && e.message || e).slice(0, 120)); }
   });
+  return { books: books, tabs: tabs, rows: pushed, days: dayList.length };
+}
+function truthPkDay_(k) { return Utilities.formatDate(new Date(Date.now() + 5 * 3600000 - k * 86400000), 'Etc/GMT', 'yyyy-MM-dd'); }
+function truthPushOrderBooks_(deep) {
+  const props = PropertiesService.getScriptProperties();
+  const days = [];
+  for (let k = 0; k < (deep ? 14 : 3); k++) days.push(truthPkDay_(k));
+  const out = truthPushOrderDays_(days);
   props.setProperty('ORDERBOOK_MIRROR_AT', String(Date.now()));
   if (deep) props.setProperty('ORDERBOOK_MIRROR_DEEP_AT', String(Date.now()));
-  return { books: books, tabs: tabs, rows: pushed, days: days.length };
+  return out;
 }
-/* by hand from the editor: the full 14-day walk once */
+/* by hand from the editor: the full 14-day walk once (a few minutes) */
 function pushOrderBooksDeep() { return JSON.stringify(truthPushOrderBooks_(true)); }
 
 function pushSheetRowsHot() {
@@ -1559,18 +1584,20 @@ function huntsDump(args) {
 }
 
 
-/* 4 Dec 2026: the mirror rides its OWN Head trigger. pushSheetRowsHot's trigger is pinned to deployment
-   version 201, so code added to it in the editor never runs from that trigger — the books stalled 22 h.
-   Every 15 minutes: the newest 3 Pakistan days of every book; once an hour the full 14-day walk. */
+/* the 15-minute Head trigger (4 Dec 2026; pushSheetRowsHot's trigger is pinned to deployment 201 and never
+   ran the mirror). Each tick: today, yesterday, the day before — plus ONE older day in rotation (3 … 13 days
+   back), so the whole 14-day span is refreshed about every 3 hours and no single run nears the 6-minute limit. */
 function pushOrderBooksMirror() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return 'busy';
   try {
     const props = PropertiesService.getScriptProperties();
-    const deepAt = Number(props.getProperty('ORDERBOOK_MIRROR_DEEP_AT') || 0);
-    const deep = (Date.now() - deepAt) > 55 * 60000;
-    const res = truthPushOrderBooks_(deep);
-    logActivity_('system', 'ORDERBOOK_MIRROR', deep ? 'deep' : 'hot', '', '', JSON.stringify(res).slice(0, 120));
+    let rot = Number(props.getProperty('ORDERBOOK_MIRROR_ROT') || 3); if (!(rot >= 3 && rot <= 13)) rot = 3;
+    const days = [truthPkDay_(0), truthPkDay_(1), truthPkDay_(2), truthPkDay_(rot)];
+    const res = truthPushOrderDays_(days);
+    props.setProperty('ORDERBOOK_MIRROR_AT', String(Date.now()));
+    props.setProperty('ORDERBOOK_MIRROR_ROT', String(rot >= 13 ? 3 : rot + 1));
+    logActivity_('system', 'ORDERBOOK_MIRROR', 'hot+' + rot, '', '', JSON.stringify(res).slice(0, 120));
     return JSON.stringify(res);
   } finally { lock.releaseLock(); }
 }

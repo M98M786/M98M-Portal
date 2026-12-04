@@ -1694,7 +1694,7 @@ const TT_RULES_DEFAULT = {
   lost_days: 15,           /* no new scan for 15 days and not delivered = possibly lost */
   horizon_days: 45,        /* orders older than this are no longer traced */
   recheck_hours: 8,        /* kept for old rows; the rounds below are what sets the next read now */
-  rounds: [8, 11, 14, 17], /* 3 Dec (owner): four reads a day, at 8, 11, 14 and 17 UK time */
+  rounds: [8, 11, 14, 17, 20], /* 3 Dec (owner): reads at 8, 11, 14, 17 UK; 4 Dec: and 20:00 */
   per_tick: 320, per_call: 40,
 };
 /* the rounds: a parcel read in one round is next due at the start of the next round (UK clock), so every
@@ -1706,7 +1706,7 @@ function ttUkParts(ms) {
   return { y: g('year'), m: g('month'), d: g('day'), h: g('hour'), offsetMs: ukAsUtc - Math.floor(ms / 60000) * 60000 };
 }
 function ttRoundTimes(rules, nowMs) {
-  const rs = (Array.isArray(rules.rounds) && rules.rounds.length ? rules.rounds : [8, 11, 14, 17]).map(Number).filter(h => h >= 0 && h < 24).sort((a, b) => a - b);
+  const rs = (Array.isArray(rules.rounds) && rules.rounds.length ? rules.rounds : [8, 11, 14, 17, 20]).map(Number).filter(h => h >= 0 && h < 24).sort((a, b) => a - b);
   const u = ttUkParts(nowMs);
   const at = (dayShift, h) => new Date(Date.UTC(u.y, u.m - 1, u.d + dayShift, h, 0) - u.offsetMs).toISOString();
   let next = null, last = null;
@@ -1846,6 +1846,8 @@ async function ensureOrderBookSchema(env) {
     "CREATE TABLE IF NOT EXISTS order_book_rows (workbook_id TEXT, tab TEXT, row_no INTEGER, account TEXT DEFAULT '', day TEXT DEFAULT '', order_id TEXT DEFAULT '', tracking TEXT DEFAULT '', status TEXT DEFAULT '', title TEXT DEFAULT '', ali_order TEXT DEFAULT '', cost TEXT DEFAULT '', synced_at TEXT DEFAULT '', PRIMARY KEY (workbook_id, tab, row_no))",
     'CREATE INDEX IF NOT EXISTS idx_obr_day ON order_book_rows(day, account)',
     'CREATE INDEX IF NOT EXISTS idx_obr_order ON order_book_rows(order_id)',
+    "ALTER TABLE order_book_rows ADD COLUMN cancelled INTEGER DEFAULT 0",
+    "ALTER TABLE order_book_rows ADD COLUMN mark TEXT DEFAULT ''",
   ]);
   OB_SCHEMA_OK = true;
 }
@@ -2023,10 +2025,11 @@ async function ttBoardBase(env, rules, from, to, account) {
   const nowMs = Date.now();
   const acctSql = account ? ' AND b.account = ?3' : '';
   const q = env.DB.prepare(
-    'SELECT b.order_id, b.account, b.day, b.row_no, b.tab, b.tracking AS s_tracking, b.status AS s_status, b.title, ' +
+    'SELECT b.order_id, b.account, b.day, b.row_no, b.tab, b.tracking AS s_tracking, b.status AS s_status, b.title, b.cancelled, b.mark, o.status AS e_status, o.cancel_state AS e_cancel, o.created_at AS e_created, ' +
     't.tracking AS t_tracking, t.courier_ebay, x.tracking AS x_tracking, x.stage, x.stage_at, x.flag, x.flag_desc, x.latest_desc, x.latest_at, x.first_scan_at, x.left_china_at, x.arrived_uk_at, ' +
     'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier ' +
     'FROM order_book_rows b ' +
+    'LEFT JOIN orders o ON o.order_id = b.order_id ' +
     "LEFT JOIN trackings t ON t.order_id = b.order_id AND t.tracking != '' " +
     "LEFT JOIN track_trace x ON x.order_id = b.order_id AND substr(x.tracking, 1, 4) NOT IN ('BAD:', 'SHAR') " +
     "WHERE b.order_id != '' AND b.day >= ?1 AND b.day <= ?2" + acctSql +
@@ -2037,7 +2040,7 @@ async function ttBoardBase(env, rules, from, to, account) {
   /* until the books are mirrored, the eBay order list stands in (counted on the books’ Pakistan-clock day) */
   if (!raw.length) {
     const q2 = env.DB.prepare(
-      "SELECT o.order_id, o.account, substr(datetime(o.created_at, '+5 hours'), 1, 10) AS day, 0 AS row_no, '' AS tab, o.tracking AS s_tracking, '' AS s_status, i.title, " +
+      "SELECT o.order_id, o.account, substr(datetime(o.created_at, '+5 hours'), 1, 10) AS day, 0 AS row_no, '' AS tab, o.tracking AS s_tracking, '' AS s_status, i.title, 0 AS cancelled, '' AS mark, o.status AS e_status, o.cancel_state AS e_cancel, o.created_at AS e_created, " +
       't.tracking AS t_tracking, t.courier_ebay, x.tracking AS x_tracking, x.stage, x.stage_at, x.flag, x.flag_desc, x.latest_desc, x.latest_at, x.first_scan_at, x.left_china_at, x.arrived_uk_at, ' +
       'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier ' +
       'FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
@@ -2084,16 +2087,39 @@ async function ttBoardBase(env, rules, from, to, account) {
       customs_in_at: r.customs_in_at || '', customs_out_at: r.customs_out_at || '', national_at: r.national_at || '', local_at: r.local_at || '', ofd_at: r.ofd_at || '', delivered_at: r.delivered_at || '',
       checks: Number(r.checks) || 0, last_checked_at: r.last_checked_at || '', last_error: r.last_error || '',
       sheet_status: sheetStatus, sheet_key: sk, unchecked,
+      cancelled: !!Number(r.cancelled), mark: String(r.mark || ''), ebay: ttEbayCheck(r),
     };
     const J = ttJudge(row, rules, nowMs);
+    if (row.cancelled) J.sentence = 'Cancelled in the book (' + (row.mark || 'yellow row') + ') — not counted. ' + J.sentence;
     row.age = J.age; row.flags = J.flags; row.sentence = J.sentence;
     rows.push(row);
   }
+  /* the owner's tally: every eBay order of the day (Pakistan clock, not cancelled) against the books. An order the
+     team filed under a neighbouring day's tab is not missing, so membership is the whole window plus two days. */
+  const inBook = {}; for (const r of raw) inBook[String(r.order_id)] = 1;
+  const ebayDays = {};
+  if (source === 'books') {
+    const er = await env.DB.prepare("SELECT o.order_id, o.account, substr(datetime(o.created_at, '+5 hours'), 1, 10) AS day FROM orders o WHERE o.status NOT IN ('NOT_FOUND', 'CANCELLED') AND o.cancel_state != 'CANCELED' AND substr(datetime(o.created_at, '+5 hours'), 1, 10) >= ?1 AND substr(datetime(o.created_at, '+5 hours'), 1, 10) <= ?2" + (account ? ' AND o.account = ?3' : '') + ' LIMIT 12000')
+      .bind(from, to, ...(account ? [account] : [])).all().catch(() => ({ results: [] }));
+    const near = await env.DB.prepare('SELECT order_id FROM order_book_rows WHERE day >= ?1 AND day <= ?2').bind(ttShiftDay(from, -2), ttShiftDay(to, 2)).all().catch(() => ({ results: [] }));
+    for (const n of (near.results || [])) inBook[String(n.order_id)] = 1;
+    for (const e of (er.results || [])) {
+      const d = String(e.day || ''), a = String(e.account || ''); const D = (ebayDays[d] = ebayDays[d] || {}); const A = (D[a] = D[a] || { ebay_orders: 0, not_in_book: 0, ids: [] });
+      A.ebay_orders++; if (!inBook[String(e.order_id)]) { A.not_in_book++; if (A.ids.length < 60) A.ids.push(String(e.order_id)); }
+    }
+  }
+  const addEbay = (cut, d) => {
+    const D = ebayDays[d] || {}; let eo = 0, nb = 0, ids = [];
+    for (const a of cut.accounts) { const A = D[a.account]; if (A) { a.ebay_orders = A.ebay_orders; a.not_in_book = A.not_in_book; a.not_in_book_ids = A.ids; } }
+    for (const a of Object.keys(D)) { eo += D[a].ebay_orders; nb += D[a].not_in_book; ids = ids.concat(D[a].ids.map(id => ({ id, account: a }))); if (!cut.accounts.some(x => x.account === a) && D[a].ebay_orders) { const z = ttCutZero(a); z.ebay_orders = D[a].ebay_orders; z.not_in_book = D[a].not_in_book; z.not_in_book_ids = D[a].ids; cut.accounts.push(z); } }
+    cut.total.ebay_orders = eo; cut.total.not_in_book = nb; cut.total.not_in_book_ids = ids.slice(0, 80);
+  };
   const total = ttCutByAccount(rows, '', true)[0] || ttCutZero('All accounts');
-  const dayList = []; const dset = {}; for (const r of rows) dset[r.day] = 1;
+  const dayList = []; const dset = {}; for (const r of rows) dset[r.day] = 1; for (const d of Object.keys(ebayDays)) dset[d] = 1;
   const cuts = {};
-  for (const d of Object.keys(dset).sort().reverse()) { const c = ttCutByAccount(rows, d); const t = ttCutByAccount(rows, d, true)[0]; cuts[d] = { accounts: c, total: t }; dayList.push(Object.assign({ day: d }, t)); }
+  for (const d of Object.keys(dset).sort().reverse()) { const c = ttCutByAccount(rows, d); const t = ttCutByAccount(rows, d, true)[0] || ttCutZero('All accounts'); cuts[d] = { accounts: c, total: t }; addEbay(cuts[d], d); total.ebay_orders += t.ebay_orders || 0; total.not_in_book += t.not_in_book || 0; dayList.push(Object.assign({ day: d }, t)); }
   const acctList = ttCutByAccount(rows, '');
+  for (const a of acctList) { for (const d of Object.keys(ebayDays)) { const A = ebayDays[d][a.account]; if (A) { a.ebay_orders = (a.ebay_orders || 0) + A.ebay_orders; a.not_in_book = (a.not_in_book || 0) + A.not_in_book; } } }
   /* how fresh the reads are */
   const RT = ttRoundTimes(rules, nowMs);
   const nowIso = new Date().toISOString(), dayStart = ukDate('') + 'T00:00:00';
@@ -2116,7 +2142,13 @@ async function ttBoardBase(env, rules, from, to, account) {
       delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
       last_run: last || null, today: today || null } };
 }
-function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
+/* the eBay record of a book row: found and live, cancelled on eBay, or not in the engine's order list at all */
+function ttEbayCheck(r) {
+  if (r.e_status === null || r.e_status === undefined) return 'missing';
+  if (/CANCEL/i.test(String(r.e_status)) || String(r.e_cancel || '') === 'CANCELED' || String(r.e_status) === 'NOT_FOUND') return 'cancelled';
+  return 'ok';
+}
+function ttCutZero(acct) { const b = { account: acct, orders: 0, book_rows: 0, unchecked: 0, in_uk: 0, problems: 0, with_tracking: 0, cancelled: 0, ebay_ok: 0, ebay_cancelled: 0, ebay_missing: 0, ebay_orders: 0, not_in_book: 0 }; for (const s of TT_STAGES) b[s] = 0; for (const f of Object.keys(TT_FLAG_LABEL)) b[f] = 0; return b; }
 /* one day's orders (or the whole set when day is '') cut by account, or as one line with `all`:
    every stage box, every issue box and every team-status box counted */
 function ttCutByAccount(rows, day, all) {
@@ -2125,7 +2157,9 @@ function ttCutByAccount(rows, day, all) {
     if (day && r.day !== day) continue;
     const k = all ? 'All accounts' : r.account;
     const A = (m[k] = m[k] || ttCutZero(k));
-    A.orders++; A.book_rows += 1 + (Number(r.dups) || 0);
+    A.book_rows += 1 + (Number(r.dups) || 0);
+    if (r.cancelled) { A.cancelled++; continue; }   /* a yellow row in the book: the order is cancelled, it is not one of the day's orders */
+    A.orders++; A['ebay_' + r.ebay] = (A['ebay_' + r.ebay] || 0) + 1;
     A[r.stage] = (A[r.stage] || 0) + 1;
     if (r.unchecked) A.unchecked++;
     if (r.tracking) A.with_tracking++;
@@ -2137,6 +2171,9 @@ function ttCutByAccount(rows, day, all) {
   return Object.values(m).sort((a, b) => b.orders - a.orders);
 }
 function ttInBox(r, box) {
+  if (box === 'cancelled') return !!r.cancelled;
+  if (r.cancelled) return false;
+  if (box === 'ebay_cancelled' || box === 'ebay_missing' || box === 'ebay_ok') return 'ebay_' + r.ebay === box;
   if (!box || box === 'orders') return true;
   if (TT_STAGES.indexOf(box) >= 0) return r.stage === box;
   if (box === 'problems') return r.flags.length > 0;
@@ -35671,8 +35708,8 @@ const ROUTES = {
         const oid = String(r.order_id || '').trim();
         if (!/^\d{2}-\d{5}-\d{5}$/.test(oid)) continue;
         kept++;
-        stmts.push(ctx.env.DB.prepare('INSERT OR REPLACE INTO order_book_rows (workbook_id, tab, row_no, account, day, order_id, tracking, status, title, ali_order, cost, synced_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)')
-          .bind(wb, tab, Number(r.row_no) || 0, acct, day, oid, String(r.tracking || '').trim().slice(0, 60), String(r.status || '').trim().slice(0, 60), String(r.title || '').slice(0, 120), String(r.ali_order || '').trim().slice(0, 40), String(r.cost || '').slice(0, 20), stamp));
+        stmts.push(ctx.env.DB.prepare('INSERT OR REPLACE INTO order_book_rows (workbook_id, tab, row_no, account, day, order_id, tracking, status, title, ali_order, cost, synced_at, cancelled, mark) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)')
+          .bind(wb, tab, Number(r.row_no) || 0, acct, day, oid, String(r.tracking || '').trim().slice(0, 60), String(r.status || '').trim().slice(0, 60), String(r.title || '').slice(0, 120), String(r.ali_order || '').trim().slice(0, 40), String(r.cost || '').slice(0, 20), stamp, r.cancelled ? 1 : 0, String(r.mark || '').slice(0, 40)));
       }
       for (let i = 0; i < stmts.length; i += 60) await ctx.env.DB.batch(stmts.slice(i, i + 60));
       HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
@@ -35710,15 +35747,15 @@ const ROUTES = {
         const order = { no_tracking: 0, no_scan: 1, in_china: 2, left_china: 3, arrived_uk: 4, customs_cleared: 5, national: 6, local: 7, out_for_delivery: 8, delivered: 9 };
         const rank = (r) => (r.flags.indexOf('lost') >= 0 ? 0 : r.flags.length ? 1 : 2);
         all.sort((a, b) => rank(a) - rank(b) || (order[a.stage] || 0) - (order[b.stage] || 0) || (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-        list = all.slice(0, 300).map(r => Object.assign({}, r));
-        const nums = list.map(r => r.tracking).filter(Boolean);
+        list = all.slice(0, p.lean ? 900 : 300).map(r => Object.assign({}, r));
+        const nums = p.lean ? [] : list.map(r => r.tracking).filter(Boolean);
         const evBy = {};
         for (let i = 0; i < nums.length; i += 80) {
           const chunk = nums.slice(i, i + 80);
           const er = await ctx.env.DB.prepare('SELECT tracking, events, status, status_desc, dest FROM track_trace WHERE tracking IN (' + chunk.map(() => '?').join(',') + ')').bind(...chunk).all().catch(() => ({ results: [] }));
           for (const e of (er.results || [])) { let ev = []; try { ev = JSON.parse(e.events || '[]'); } catch (x) { ev = []; } evBy[String(e.tracking)] = { events: ev, status: e.status, status_desc: e.status_desc, dest: e.dest }; }
         }
-        for (const r of list) { const e = evBy[r.tracking]; r.events = e ? e.events : []; r.status_desc = e ? e.status_desc : ''; r.dest = e ? e.dest : ''; }
+        if (!p.lean) for (const r of list) { const e = evBy[r.tracking]; r.events = e ? e.events : []; r.status_desc = e ? e.status_desc : ''; r.dest = e ? e.dest : ''; }
       }
       const dayCut = day ? (base.cuts[day] || null) : null;
       return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
@@ -35728,7 +35765,7 @@ const ROUTES = {
         source: (base.source === 'books'
           ? 'Orders, tracking numbers and the team’s Delivery Status from each account’s order processing book (its day tabs, Pakistan-clock days), mirrored by the portal’s Apps Script every 15 minutes; '
           : 'The books are not mirrored yet, so the eBay order list stands in (counted on the books’ Pakistan-clock day); tracking numbers from eBay fulfilments; ') +
-          'scans from the global tracking (global.cainiao.com), read four times a day at ' + (base.round.hours || []).join(', ') + ' UK time until delivered.' };
+          'scans from the global tracking (global.cainiao.com), read ' + (base.round.hours || []).length + ' times a day at ' + (base.round.hours || []).join(', ') + ' UK time until delivered.' };
     },
   },
   /* a timed read of the global tracking for a few numbers, to see whether and how fast it answers
