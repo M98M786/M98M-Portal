@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261204-0034';
+var BUILD = '20261204-0042';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -46854,7 +46854,7 @@ function saveSchedule() {
     [25, 50, 75, 100].forEach(function (p) { var gy = Y(o * p / 100); grid += '<line class="gridln" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - Rr) + '" y2="' + gy.toFixed(1) + '"/><text class="axis" x="2" y="' + (gy + 3).toFixed(1) + '">' + p + '%</text>'; });
     var ticks = '';
     for (var t = 1; t <= maxAge; t++) ticks += '<text class="axis" x="' + X(t).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle"' + (t === rule ? ' style="fill:var(--gold-a);font-weight:800"' : '') + '>' + t + '</text>';
-    var ruleLn = '<line x1="' + X(rule).toFixed(1) + '" y1="' + Tt + '" x2="' + X(rule).toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--gold-a)" stroke-width="1" stroke-dasharray="3 3"/><text class="axis" x="' + (X(rule) + 3).toFixed(1) + '" y="' + (Tt + 8) + '" style="fill:var(--gold-a)">' + rule + '-day rule</text>';
+    var ruleLn = '<line x1="' + X(rule).toFixed(1) + '" y1="' + Tt + '" x2="' + X(rule).toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--gold-a)" stroke-width="1" stroke-dasharray="3 3"/><text class="axis" x="' + (X(rule) + 4).toFixed(1) + '" y="' + (H - B - 5) + '" style="fill:var(--gold-a)">' + rule + '-day rule</text>';
     var area = pts.length ? 'M' + pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L') + ' L' + pts[pts.length - 1].x.toFixed(1) + ',' + (H - B) + ' L' + pts[0].x.toFixed(1) + ',' + (H - B) + ' Z' : '';
     return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + grid + ruleLn + ticks + (area ? '<path d="' + area + '" fill="rgba(79,191,106,.14)"/>' : '') + (typeof chartLineSeries === 'function' ? chartLineSeries(pts, { color: C.delivered, ink: '#04120b', fontSize: 9, minGap: 34, nudge: -11, width: 2.2 }) : '') + '</svg>' +
       '<div class="tk-legend" style="margin-top:4px"><span><i style="background:' + C.delivered + '"></i>delivered by day N (day 1 = the order day · ' + cnt(T.delivered) + ' of ' + cnt(o) + ' so far)</span>' + (L && list.length < n0(T.delivered) ? '<span style="color:var(--text-3)">first ' + cnt(list.length) + ' of ' + cnt(T.delivered) + ' drawn</span>' : '') + '</div>';
