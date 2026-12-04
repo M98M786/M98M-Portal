@@ -151,16 +151,16 @@
   var LATE_TILES = [
     ['late_risk', 'Will miss the 10-day rule', 'all four reasons together — press to list them', 'bad'],
     ['late_past', 'Past the rule, not delivered', 'day 11 or more and still no delivery scan', 'bad'],
-    ['late_not_uk', 'Day 8 or later, not in the UK', 'not one such parcel reached the door by day 10 in the last 45 days', 'bad'],
-    ['late_no_courier', 'In the UK, no courier has it (day 10, or day 9 afternoon)', 'arrived or cleared customs, but no courier scan — none of these made it', 'bad'],
+    ['late_not_uk', 'Day 9 or later, not in the UK', 'no UK scan with two days or fewer left — almost none of these made the door in the last 45 days', 'bad'],
+    ['late_no_courier', 'In the UK, no courier has it (day 10, or day 9 afternoon)', 'arrived or cleared customs, but no courier scan — almost none of these made it', 'bad'],
     ['late_day10', 'Final day, not delivered by 20:00', 'with a courier on day 10 and still not delivered by 20:00 UK', 'bad']
   ];
   /* 5 Dec: the amber tier — not called "will miss" because a real share of these still arrive */
   var RISK_TILES = [
     ['risk', 'At risk', 'the three reasons together — a real share of these still arrive, so they are not counted as will miss', 'warn'],
-    ['risk_not_uk', 'Day 7, not in the UK', 'about 1 in 4 of these still made the door by day 10', 'warn'],
-    ['risk_no_courier', 'Day 8 or 9 morning, in the UK, no courier yet', '15% (day 8) and 3% (day 9) of these still made it', 'warn'],
-    ['risk_national', 'Final day, national courier after 12:00', 'about 1 in 4 still arrive the same day', 'warn']
+    ['risk_not_uk', 'Day 7 or 8, not in the UK', 'no UK scan yet with three or four days left — a real share of these still make it', 'warn'],
+    ['risk_no_courier', 'Day 8 or 9 morning, in the UK, no courier yet', 'arrived or cleared customs, no courier scan — some of these still make it', 'warn'],
+    ['risk_national', 'Final day, national courier after 12:00', 'a real share still arrive the same day', 'warn']
   ];
   /* the book and eBay side by side */
   var CHECK_TILES = [
@@ -181,8 +181,8 @@
     ['no_scan', 'Not scanned yet', C.china, 'number on the row, nothing recorded yet'],
     ['no_tracking', 'No tracking in the book yet', C.none, 'the row has no tracking number'],
     ['problems', 'Courier alerts', C.alert, 'what the courier reports, and the three clocks — grouped by alert'],
-    ['late_risk', 'Will miss the 10-day rule', C.bad, 'past the rule · day 8+ not in the UK · in the UK with no courier on day 10 · final day not delivered by 20:00 — grouped by reason'],
-    ['risk', 'At risk', C.alert, 'day 7 not in the UK · day 8-9 in the UK with no courier · final day with the national courier after noon — grouped by reason'],
+    ['late_risk', 'Will miss the 10-day rule', C.bad, 'past the rule · day 9+ not in the UK · in the UK with no courier on day 10 · final day not delivered by 20:00 — grouped by reason'],
+    ['risk', 'At risk', C.alert, 'day 7-8 not in the UK · day 8-9 in the UK with no courier · final day with the national courier after noon — grouped by reason'],
     ['cancelled', 'Cancelled in the book', C.cancelled, 'yellow rows — not counted as orders'],
     ['ebay_cancelled', 'Cancelled on eBay, not yellow in the book', C.bad, 'the row should probably be drawn yellow'],
     ['ebay_missing', 'Not found in eBay', C.bad, 'the engine’s eBay order list has no such order']
@@ -248,7 +248,7 @@
           '<div class="tk-note">Only what the carrier itself says on the latest scan, plus three clocks (customs not cleared for 3 days, no new scan for 5 days, no scan for 15 days). Press a box: its orders are listed at the bottom with the account, the order number, the whole scan history and the eBay order link.</div>' +
           '<div class="tk-tiles" id="tkFlags"></div>' +
           '<div class="tk-sec">Will miss the 10-day rule</div>' +
-          '<div class="tk-note">The parcels that will not clear in the ten days — every reason measured on the last 45 days (the card “Why a parcel is called will miss” has the figures): <b>past the rule</b>; <b>day 8 or later and not in the UK</b>; <b>in the UK but no courier has it</b> on day 10 (or day 9 afternoon); <b>final day, not delivered by 20:00</b>. Then the amber <b>at risk</b> tier. Press a box: the orders are listed at the bottom.</div>' +
+          '<div class="tk-note">The parcels that will not clear in the ten days — every reason measured on the last 45 days (the card “Why a parcel is called will miss” has the figures): <b>past the rule</b>; <b>day 9 or later and not in the UK</b>; <b>in the UK but no courier has it</b> on day 10 (or day 9 afternoon); <b>final day, not delivered by 20:00</b>. Then the amber <b>at risk</b> tier. Press a box: the orders are listed at the bottom.</div>' +
           '<div class="tk-tiles" id="tkLate"></div>' +
           '<details class="tk-help" id="tkHelp"><summary>What a courier alert is, and how the page notices one</summary><div class="bx" id="tkHelpBody"></div></details>' +
           '<div class="tk-sec">The book against eBay <span class="hint">every row of the day tab checked against the engine’s eBay order record</span></div>' +
@@ -662,8 +662,8 @@
     /* the curve needs the delivered list */
     if (n0(T.delivered)) fetchList('delivered', function (L) { var c = q('tkCurve'); if (c) c.innerHTML = curveSvg(L.list, T, d); }); else { var c0 = q('tkCurve'); if (c0) c0.innerHTML = '<div class="tk-empty" style="padding:6px 0">Nothing delivered yet.</div>'; }
   }
-  function lateWhy(T) { var p = []; if (n0(T.late_past)) p.push(cnt(T.late_past) + ' past the rule'); if (n0(T.late_not_uk)) p.push(cnt(T.late_not_uk) + ' not in the UK by day 8'); if (n0(T.late_no_courier)) p.push(cnt(T.late_no_courier) + ' in the UK, no courier'); if (n0(T.late_day10)) p.push(cnt(T.late_day10) + ' final day, not delivered by 20:00'); return p.join(' · '); }
-  function riskWhy(T) { var p = []; if (n0(T.risk_not_uk)) p.push(cnt(T.risk_not_uk) + ' day 7, not in the UK'); if (n0(T.risk_no_courier)) p.push(cnt(T.risk_no_courier) + ' in the UK, no courier yet'); if (n0(T.risk_national)) p.push(cnt(T.risk_national) + ' final day, national after noon'); return p.join(' · '); }
+  function lateWhy(T) { var p = []; if (n0(T.late_past)) p.push(cnt(T.late_past) + ' past the rule'); if (n0(T.late_not_uk)) p.push(cnt(T.late_not_uk) + ' not in the UK on day 9+'); if (n0(T.late_no_courier)) p.push(cnt(T.late_no_courier) + ' in the UK, no courier'); if (n0(T.late_day10)) p.push(cnt(T.late_day10) + ' final day, not delivered by 20:00'); return p.join(' · '); }
+  function riskWhy(T) { var p = []; if (n0(T.risk_not_uk)) p.push(cnt(T.risk_not_uk) + ' day 7-8, not in the UK'); if (n0(T.risk_no_courier)) p.push(cnt(T.risk_no_courier) + ' in the UK, no courier yet'); if (n0(T.risk_national)) p.push(cnt(T.risk_national) + ' final day, national after noon'); return p.join(' · '); }
   function notUkOf(r) { return n0(r.left_china) + chinaOf(r); }
   /* one account per row, the same eight figures everywhere (the day panel and the combined card) */
   function acctTable(rows, total, attr, sel, ctx) {
@@ -731,11 +731,11 @@
         });
       } else if (k === 'late_risk') {
         var byL = {}; list.forEach(function (r) { (byL[r.late || 'other'] = byL[r.late || 'other'] || []).push(r); });
-        var LN = { past: 'Past the 10-day rule — not delivered', not_uk: 'Day 8 or later — the parcel has not reached the UK (0 of 45 such parcels made it in the last 45 days)', no_courier: 'In the UK, but no courier has taken it — day 10, or day 9 after 12:00 (none of these made it)', day10: 'Final day — with a courier, and not delivered by 20:00 UK (49 in 50 miss)' };
+        var LN = { past: 'Past the 10-day rule — not delivered', not_uk: 'Day 9 or later — no UK scan at all', no_courier: 'In the UK, but no courier has taken it — day 10, or day 9 after 12:00', day10: 'Final day — with a courier, and not delivered by 20:00 UK' };
         ['past', 'not_uk', 'no_courier', 'day10', 'other'].forEach(function (f) { if (!byL[f]) return; h += '<div class="gsub">' + esc(LN[f] || f) + ' · ' + cnt(byL[f].length) + '</div>' + rowsTable(byL[f], d, k); });
       } else if (k === 'risk') {
         var byR = {}; list.forEach(function (r) { (byR[r.risk || 'other'] = byR[r.risk || 'other'] || []).push(r); });
-        var RN = { not_uk: 'Day 7 — not in the UK yet (about 1 in 4 of these still made the door by day 10)', no_courier: 'Day 8 or day 9 morning — in the UK, no courier has taken it yet (15% / 3% still made it)', national: 'Final day — still with the national courier after 12:00 (about 1 in 4 arrive the same day)' };
+        var RN = { not_uk: 'Day 7 or 8 — no UK scan yet', no_courier: 'Day 8 or day 9 morning — in the UK, no courier has taken it yet', national: 'Final day — still with the national courier after 12:00' };
         ['not_uk', 'no_courier', 'national', 'other'].forEach(function (f) { if (!byR[f]) return; h += '<div class="gsub">' + esc(RN[f] || f) + ' · ' + cnt(byR[f].length) + '</div>' + rowsTable(byR[f], d, k); });
       } else if (k === 'delivered') {
         /* delivered: grouped by the day they reached the door */
@@ -994,15 +994,15 @@
     var ukLeg = E && E.uk_leg ? E.uk_leg : null, ukN = 0, ukLe2 = 0, ukLe3 = 0;
     if (ukLeg) Object.keys(ukLeg).forEach(function (k) { ukN += n0(ukLeg[k]); if (Number(k) <= 2) ukLe2 += n0(ukLeg[k]); if (Number(k) <= 3) ukLe3 += n0(ukLeg[k]); });
     var row = function (box, tone, name, ruleTxt, evTxt) { return '<div class="r ' + tone + '"><div class="t"><b>' + esc(name) + '</b><span class="n">' + numBtn(box, B[box], Object.assign({ label: name }, WX)) + '</span></div><div class="ru">' + ruleTxt + '</div>' + (evTxt ? '<div class="ev">' + evTxt + '</div>' : '') + '</div>'; };
-    var h = '<div class="tk-note" style="margin:0 0 8px">The page never guesses from a feeling. A parcel is <b>will miss</b> only for a reason that missed every time, or 49 times in 50, in the engine’s own record of the last 45 days' + (E ? ' (<b>' + cnt(E.n) + '</b> parcels ordered ' + esc(niceDay(E.since)) + ' – ' + esc(niceDay(E.until)) + ', <b>' + cnt(E.delivered) + '</b> delivered, <b>' + pct(E.by_rule, E.delivered) + '</b> of them within the ' + rule + ' days)' : '') + '. Everything softer is <b>at risk</b> (amber) and is not counted as will miss. “In the UK” on its own is never a reason: a parcel that arrived in the UK takes <b>' + (ukN ? pct(ukLe2, ukN) : '…') + '</b> of the time 2 days or less to the door and <b>' + (ukN ? pct(ukLe3, ukN) : '…') + '</b> of the time 3 days or less — so it only matters when the days left are fewer than that. The counts below are for ' + esc(TK.day ? dayTitle(TK.day, d.today) + ' (' + niceDay(TK.day) + ')' : 'the whole span') + (TK.account ? ', ' + esc(TK.account) : '') + '; press one and the orders open here.</div>';
+    var h = '<div class="tk-note" style="margin:0 0 8px">The page never guesses from a feeling. A parcel is <b>will miss</b> only for a reason that, in the engine’s own record of the last 45 days, missed every time or as near as makes no difference — the exact figures stand beside each reason' + (E ? ' (<b>' + cnt(E.n) + '</b> parcels ordered ' + esc(niceDay(E.since)) + ' – ' + esc(niceDay(E.until)) + ', <b>' + cnt(E.delivered) + '</b> delivered, <b>' + pct(E.by_rule, E.delivered) + '</b> of them within the ' + rule + ' days)' : '') + '. Everything softer is <b>at risk</b> (amber) and is not counted as will miss. “In the UK” on its own is never a reason: a parcel that arrived in the UK takes <b>' + (ukN ? pct(ukLe2, ukN) : '…') + '</b> of the time 2 days or less to the door and <b>' + (ukN ? pct(ukLe3, ukN) : '…') + '</b> of the time 3 days or less — so it only matters when the days left are fewer than that. The counts below are for ' + esc(TK.day ? dayTitle(TK.day, d.today) + ' (' + niceDay(TK.day) + ')' : 'the whole span') + (TK.account ? ', ' + esc(TK.account) : '') + '; press one and the orders open here.</div>';
     h += '<div class="tk-sec" style="margin:4px 0 6px">Will miss — counted in red</div><div class="tk-w10">' +
       row('late_past', 'bad', 'Past the rule', 'Day <b>' + (rule + 1) + ' or more</b> and no delivered scan. A fact, not a forecast: the ten days are over.', '') +
-      row('late_not_uk', 'bad', 'Day 8 or later, not in the UK', 'From <b>day ' + (rule - 2) + '</b> (three days left including today) the parcel has no scan in the UK: still in China, in the air, or no scan at all. The flight, customs and a courier cannot all happen in the days left.', E ? rec(E.not_uk_day8, 'parcels not in the UK at the start of day 8') : '') +
+      row('late_not_uk', 'bad', 'Day 9 or later, not in the UK', 'From <b>day ' + (rule - 1) + '</b> (two days left including today) the parcel has no scan in the UK at all: still in China, in the air, or no scan. Arrival, customs and a courier cannot all happen in the days left. (Day 8 was measured too and is amber, not red: some couriers’ first UK scan is the delivery itself, so a parcel with no UK scan on day 8 still arrives more often than a red label allows.)', E ? rec(E.not_uk_day9, 'parcels with no UK scan at the start of day 9') + ' · day 8: ' + rec(E.not_uk_day8, '') : '') +
       row('late_no_courier', 'bad', 'In the UK, no courier has it', 'Arrived or cleared customs, but no courier scan yet, on <b>day ' + rule + '</b> or on <b>day ' + (rule - 1) + ' after 12:00</b>. A courier that has not collected the parcel by then cannot deliver it in the day left.', E ? rec(E.no_courier_day10, 'parcels in that state at the start of day 10') + ' · ' + rec(E.no_courier_day9_noon, 'at 12:00 on day 9') : '') +
       row('late_day10', 'bad', 'Final day, not delivered by ' + FH + ':00', 'Day <b>' + rule + '</b>, the parcel is with a courier (national, local or out for delivery) and still has no delivered scan at <b>' + FH + ':00 UK</b>. Deliveries run 08:00–21:00; after ' + FH + ':00 almost nothing more arrives. Before that hour a parcel with a courier is never called will miss — it is at risk at most.', E && E.courier_day10 ? ('of final-day parcels with a courier and not yet delivered: at 12:00 <b>' + (pc(E.courier_day10[12]) === null ? '…' : pc(E.courier_day10[12]) + '%') + '</b> still arrived that day · at 14:00 <b>' + (pc(E.courier_day10[14]) === null ? '…' : pc(E.courier_day10[14]) + '%') + '</b> · at 16:00 <b>' + (pc(E.courier_day10[16]) === null ? '…' : pc(E.courier_day10[16]) + '%') + '</b> · at 18:00 <b>' + (pc(E.courier_day10[18]) === null ? '…' : pc(E.courier_day10[18]) + '%') + '</b> · at ' + FH + ':00 <b>' + (pc(E.courier_day10[FH]) === null ? '…' : pc(E.courier_day10[FH]) + '%') + '</b> (' + rec(E.courier_day10[FH], '') + ')') : '') +
     '</div>';
     h += '<div class="tk-sec" style="margin:10px 0 6px">At risk — amber, not counted as will miss</div><div class="tk-w10">' +
-      row('risk_not_uk', 'warn', 'Day 7, not in the UK', 'Four days left including today and no UK scan yet. Most of these miss, but a real share still arrive, so it is a warning, not a verdict.', E ? rec(E.not_uk_day7, 'parcels not in the UK at the start of day 7') : '') +
+      row('risk_not_uk', 'warn', 'Day 7 or 8, not in the UK', 'Three or four days left including today and no UK scan yet. Most of these miss, but a real share still arrive, so it is a warning, not a verdict; it turns red on day 9.', E ? rec(E.not_uk_day7, 'parcels with no UK scan at the start of day 7') + ' · ' + rec(E.not_uk_day8, 'at the start of day 8') : '') +
       row('risk_no_courier', 'warn', 'Day 8 or 9 morning, in the UK, no courier yet', 'Arrived or cleared customs, no courier scan, with two or three days left. Becomes will miss at 12:00 on day 9.', E ? rec(E.no_courier_day8, 'at the start of day 8') + ' · ' + rec(E.no_courier_day9, 'at the start of day 9') : '') +
       row('risk_national', 'warn', 'Final day, national courier after 12:00', 'Day ' + rule + ', the parcel is with the national courier (not yet at the local depot or out for delivery) after 12:00. About a quarter still arrive the same day, so it is amber until ' + FH + ':00.', E ? rec(E.national_day10_noon, 'parcels still “national” at 12:00 on day 10') + ' · local depot or out for delivery at 12:00: ' + rec(E.local_day10_noon, '') : '') +
     '</div>';
@@ -1191,8 +1191,8 @@
       '<div><b>Rounds</b> — every open parcel is read once an hour, ' + esc(hrs[0] + ':00') + ' to ' + esc(hrs[hrs.length - 1] + ':00') + ' UK (a round starts on the hour and the engine works through the list in the minutes that follow, 40 numbers a call, never in parallel); a delivered parcel is read no more</div>' +
       '<div><b>Delivered</b> — the courier’s own scan says delivered, signed for or collected; the team’s Delivery Status column is never the source of a count</div>' +
       '<div><b>Delivery rule</b> — ' + esc(String(R.delivered_days)) + ' days; day ' + esc(String(n0(R.delivered_days) - 1)) + ' is one day before the deadline, day ' + esc(String(R.delivered_days)) + ' the final day</div>' +
-      '<div><b>Will miss the rule</b> — past the rule; or day 8+ and not in the UK; or in the UK with no courier on day 10 (day 9 after noon); or final day with a courier and not delivered by ' + esc(String(R.final_hour || 20)) + ':00 — each measured, see the card “Why a parcel is called will miss”</div>' +
-      '<div><b>At risk</b> — day 7 not in the UK; day 8-9 morning in the UK with no courier; final day with the national courier after noon — amber, not counted as will miss</div>' +
+      '<div><b>Will miss the rule</b> — past the rule; or day 9+ and not in the UK; or in the UK with no courier on day 10 (day 9 after noon); or final day with a courier and not delivered by ' + esc(String(R.final_hour || 20)) + ':00 — each measured, see the card “Why a parcel is called will miss”</div>' +
+      '<div><b>At risk</b> — day 7-8 not in the UK; day 8-9 morning in the UK with no courier; final day with the national courier after noon — amber, not counted as will miss</div>' +
       '<div><b>Self-check</b> — with every answer the engine reconciles the day boxes, the accounts and the tables with the total, the stages with the orders, the will-miss reasons with the count, the cancelled rows, the eBay tally, and the age of the reads and the mirror; the card at the top shows every check</div>' +
       '<div><b>Customs stuck</b> — clearance started, not finished for ' + esc(String(R.customs_stuck_days)) + ' days</div>' +
       '<div><b>No movement</b> — no new scan for ' + esc(String(R.no_move_days)) + ' days</div>' +

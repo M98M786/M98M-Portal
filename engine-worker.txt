@@ -2042,16 +2042,17 @@ function ttJudge(r, rules, nowMs) {
   /* 4 Dec (owner): "the parcels that will not clear in the 10 days — show them separately, and the ones you can
      see will be late". 5 Dec (owner): "on what basis do you speculate? if a parcel is in the UK why would it not
      deliver?" — so every reason below was MEASURED on the last 45 days of delivered parcels (8,575, see ttEvidence)
-     and only what missed every time, or 49 times in 50, is called "will miss"; the rest is "at risk":
+     and only what missed (almost) every time there is called "will miss"; the rest is "at risk". The page prints the
+     live figures beside each reason, so none are repeated here:
        past        — day 11 or more and no delivery scan (a fact, not a forecast)
-       not_uk      — day 8 or later and not in the UK: 0 of 45 such parcels made the door by day 10
-       no_courier  — in the UK but no courier has taken it (arrived / customs only) on day 10, or day 9 after 12:00:
-                     0 of 47 (day 10) and 0 of 57 (day 9 afternoon) made it
-       day10       — final day, WITH a courier, not delivered by final_hour (20:00 UK): 8 of 422 still arrived after 20:00
+       not_uk      — day 9 or later and no UK scan at all (day 8 was measured at ~92% right only: some couriers'
+                     first UK scan is the delivery itself, so day 8 is the amber tier)
+       no_courier  — in the UK but no courier has taken it (arrived / customs only) on day 10, or day 9 after 12:00
+       day10       — final day, WITH a courier, not delivered by final_hour (20:00 UK)
      at risk (amber, not counted as will miss):
-       not_uk      — day 7 and not in the UK (1 in 4 of these still made it)
-       no_courier  — day 8 / day 9 morning, in the UK, no courier yet (15% / 3% made it)
-       national    — final day, with the national courier, after 12:00 (1 in 4 still arrive the same day) */
+       not_uk      — day 7 or 8 and not in the UK
+       no_courier  — day 8 / day 9 morning, in the UK, no courier yet
+       national    — final day, with the national courier, after 12:00 */
   let late = '', risk = '';
   if (r.day && r.stage !== 'delivered' && !r.cancelled) {
     const D = rules.delivered_days, inUk = ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
@@ -2059,10 +2060,10 @@ function ttJudge(r, rules, nowMs) {
     const ukHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(new Date(nowMs)));
     const FH = Number(rules.final_hour) || 20;
     if (age > D) late = 'past';
-    else if (age >= D - 2 && !inUk) late = 'not_uk';
+    else if (age >= D - 1 && !inUk) late = 'not_uk';
     else if (noCourier && (age === D || (age === D - 1 && ukHour >= 12))) late = 'no_courier';
     else if (age === D && ukHour >= FH) late = 'day10';
-    else if (age === D - 3 && !inUk) risk = 'not_uk';
+    else if ((age === D - 3 || age === D - 2) && !inUk) risk = 'not_uk';
     else if (noCourier && age >= D - 2) risk = 'no_courier';
     else if (age === D && r.stage === 'national' && ukHour >= 12) risk = 'national';
   }
@@ -2180,7 +2181,7 @@ async function ttBoardBase(env, rules, from, to, account) {
   const nowIso = new Date().toISOString(), dayStart = ukDate('') + 'T00:00:00';
   const st = await env.DB.prepare("SELECT COUNT(*) AS open, SUM(CASE WHEN next_due_at = '' OR next_due_at <= ?1 THEN 1 ELSE 0 END) AS due, SUM(CASE WHEN last_checked_at >= ?2 THEN 1 ELSE 0 END) AS fresh8, SUM(CASE WHEN checks = 0 THEN 1 ELSE 0 END) AS never, " +
     "SUM(CASE WHEN checks > 0 AND last_checked_at < ?3 THEN 1 ELSE 0 END) AS stale, SUM(CASE WHEN checks = 0 AND order_day < ?4 THEN 1 ELSE 0 END) AS never_old " +
-    "FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, RT.last, new Date(nowMs - 150 * 60000).toISOString(), ttPkDay(nowMs)).first().catch(() => null);
+    "FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, RT.last, new Date(Date.parse(RT.last) - 90 * 60000).toISOString(), ttPkDay(nowMs)).first().catch(() => null);
   const last = await env.DB.prepare('SELECT at, picked, answered, changed, delivered, errors, enrolled, ms, by, note FROM track_trace_runs ORDER BY at DESC LIMIT 1').first().catch(() => null);
   const today = await env.DB.prepare('SELECT COUNT(*) AS runs, COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(changed), 0) AS changed, COALESCE(SUM(errors), 0) AS errors FROM track_trace_runs WHERE at >= ?1').bind(new Date(Date.parse(dayStart + 'Z') - 0).toISOString()).first().catch(() => null);
   const closedN = await env.DB.prepare("SELECT SUM(CASE WHEN closed = 1 THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN closed = 2 THEN 1 ELSE 0 END) AS aged FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").first().catch(() => null);
@@ -2214,7 +2215,7 @@ async function ttEvidence(env, rules) {
     const dayN = (ymd, iso) => Math.round((Date.parse(ukYmd(iso) + 'T12:00:00Z') - Date.parse(ymd + 'T12:00:00Z')) / 86400000) + 1;
     const before = (iso, ymd, h) => !!iso && (ukYmd(iso) < ymd || (ukYmd(iso) === ymd && ukH(iso) < h));
     const tally = () => ({ made: 0, missed: 0 });
-    const E = { since, until, n: 0, delivered: 0, by_rule: 0, not_uk_day7: tally(), not_uk_day8: tally(), no_courier_day8: tally(), no_courier_day9: tally(), no_courier_day9_noon: tally(), no_courier_day10: tally(),
+    const E = { since, until, n: 0, delivered: 0, by_rule: 0, not_uk_day7: tally(), not_uk_day8: tally(), not_uk_day9: tally(), no_courier_day8: tally(), no_courier_day9: tally(), no_courier_day9_noon: tally(), no_courier_day10: tally(),
       courier_day10: {}, national_day10_noon: tally(), local_day10_noon: tally(), uk_leg: {}, deliver_hours: {} };
     const hours = [9, 12, 14, 16, 18, FH, 21];
     for (const h of hours) E.courier_day10[h] = tally();
@@ -2230,6 +2231,7 @@ async function ttEvidence(env, rules) {
       const inUkBy = (k) => !!r.arrived_uk_at && dayN(day, r.arrived_uk_at) <= k;
       if (!inUkBy(D - 4)) put(E.not_uk_day7, made);
       if (!inUkBy(D - 3)) put(E.not_uk_day8, made);
+      if (!inUkBy(D - 2)) put(E.not_uk_day9, made);
       const d8 = ttShiftDay(day, D - 3), d9 = ttShiftDay(day, D - 2), d10 = ttShiftDay(day, D - 1);
       const noC = (st) => st === 'arrived_uk' || st === 'customs_cleared';
       if (dl === 0 || dl >= D - 2) { const st = stageAt(r, d8, 0); if (noC(st)) put(E.no_courier_day8, made); }
@@ -2275,7 +2277,7 @@ function ttAudit(base, rules, nowMs, tzFixedAt) {
   const runAge = lr && lr.at ? (nowMs - Date.parse(lr.at)) / 60000 : 1e9;
   add('read_age', 'The global tracking was read within the hour', runAge <= 70 ? 'ok' : (runAge <= 150 ? 'warn' : 'bad'), lr ? Math.round(runAge) + ' min ago' : 'never', lr ? lr.answered + ' parcels answered, ' + lr.changed + ' changed, ' + lr.errors + ' errors' + (lr.note ? ' — ' + lr.note : '') : 'no run recorded');
   add('read_errors', 'The last read had no errors', lr && Number(lr.errors) ? (Number(lr.errors) >= Number(lr.picked) ? 'bad' : 'warn') : 'ok', lr ? (Number(lr.errors) || 0) + ' of ' + (Number(lr.picked) || 0) : '—', lr && lr.note ? lr.note : '');
-  add('stale_scans', 'No open parcel has gone unread for 2½ hours', Number(F.stale) ? (Number(F.stale) > 50 ? 'bad' : 'warn') : 'ok', (Number(F.stale) || 0) + ' of ' + (Number(F.open) || 0) + ' open', 'a parcel the round should have read and has not — the engine catches up on the next ticks');
+  add('stale_scans', 'Every open parcel was read in the last round or the one before', Number(F.stale) ? (Number(F.stale) > Math.max(50, (Number(F.open) || 0) * 0.25) ? 'bad' : 'warn') : 'ok', (Number(F.stale) || 0) + ' of ' + (Number(F.open) || 0) + ' open not read', 'a round starts every hour 07:00–21:00 UK and is worked through in the minutes after; a parcel not read since 90 minutes before the last round start counts here — the engine catches up on the next ticks');
   add('never_read', 'Every number from before today has had its first read', Number(F.never_old) ? 'warn' : 'ok', (Number(F.never_old) || 0) + ' waiting', 'new numbers are read on the tick after they are enrolled');
   const M = base.mirror || {};
   const mAge = M.at ? (nowMs - Date.parse(M.at)) / 60000 : 1e9;
