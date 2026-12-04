@@ -1130,7 +1130,7 @@ function truthIsYellow_(hex) {
   const h = String(hex || '').toLowerCase();
   if (!/^#[0-9a-f]{6}$/.test(h) || h === '#ffffff') return false;
   const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
-  return r >= 220 && g >= 190 && b <= 190 && (r - b) >= 50 && (g - b) >= 25;
+  return r >= 220 && g >= 190 && b <= 190 && (r - b) >= 50 && (g - b) >= 25 && (r - g) <= 40; /* peach #f9cb9c (r-g 46) is the team's other marker, not a cancellation */
 }
 function truthPushOrderTab_(sh, wbId, account, ymd) {
   const lr = sh.getLastRow(), lc = Math.min(sh.getLastColumn(), 40);
