@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261204-1727';
+var BUILD = '20261204-1732';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21990,7 +21990,7 @@ function createMeeting() {
     });
     series.push({ name: 'Total', type: 'line', data: days.map(function (d) { return byDay[d].n; }), symbol: 'none', lineStyle: { width: 0 }, label: { show: true, position: 'top', color: '#c9cfd8', fontSize: 11, fontWeight: 900, formatter: function (p) { return p.value || ''; } }, tooltip: { show: false }, z: 1 });
     series.push({ name: 'Answered within 4 h', type: 'line', yAxisIndex: 1, data: days.map(function (d) { var r = byDay[d]; return r.replied ? Math.round(r.fast / r.replied * 100) : null; }), connectNulls: true, symbol: 'circle', symbolSize: 8, smooth: 0.25, lineStyle: { width: 2, color: '#f1c54a', type: 'dashed' }, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 },
-      label: { show: true, position: 'top', distance: 6, color: '#f1c54a', fontSize: 10, fontWeight: 800, formatter: function (p) { return p.value == null ? '' : p.value + '%'; } }, z: 5 });
+      label: { show: true, position: 'right', distance: 8, color: '#f1c54a', fontSize: 10, fontWeight: 800, backgroundColor: 'rgba(4,6,10,.7)', padding: [1, 4], borderRadius: 3, formatter: function (p) { return p.value == null ? '' : p.value + '%'; } }, z: 5 });
     cxChart('cxChDay', {
       backgroundColor: 'transparent', animation: false,
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
@@ -22042,7 +22042,7 @@ function createMeeting() {
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
         formatter: function (ps) { var i = ps && ps.length ? ps[0].dataIndex : 0, a = accts[i]; if (!a) { return ''; } var g = grade[a]; return '<b>' + esc(cxName(a)) + '</b> · ' + nrep[a] + ' replies graded<br>' + gk.map(function (k) { return g[k] ? '<span style="color:' + CX_GRADE[k][1] + '">■</span> ' + pctOf(a, k) + '% ' + CX_GRADE[k][0] + ' (' + g[k] + ')' : ''; }).filter(Boolean).join('<br>') + (med[a] != null ? '<br><span style="color:#f1c54a">◆</span> median ' + med[a].toFixed(1) + ' h to reply (fleet ' + (fleetMed == null ? '–' : fleetMed.toFixed(1)) + ' h)' : '') + '<br><i>press to open this account</i>'; } },
       legend: { top: 0, left: 0, textStyle: { color: '#9aa4b1', fontSize: 10 }, itemWidth: 10, itemHeight: 8, data: gk.map(function (k) { return CX_GRADE[k][0]; }).concat(['Median hours to reply']) },
-      grid: { left: 40, right: 48, top: 34, bottom: 26 },
+      grid: { left: 40, right: 48, top: 34, bottom: 44 },
       xAxis: { type: 'category', data: accts.map(function (a) { return cxName(a); }), axisLabel: { color: function (v, i) { return accts[i] === CX.acct ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700, interval: 0, formatter: function (v, i) { return v + '\n{n|' + nrep[accts[i]] + ' replies}'; }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 14 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
       yAxis: [
         { type: 'value', min: 0, max: 100, interval: 25, axisLabel: { color: CX_AX.color, fontSize: 10, formatter: '{value}%' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } } },
