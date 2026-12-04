@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261204-1253';
+var BUILD = '20261204-1301';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21928,7 +21928,8 @@ function createMeeting() {
     else if (d.sent_detail && d.sent_detail.indexOf('failed') === 0) { status = '<div class="cx-done" style="color:var(--bad)">' + esc(d.sent_detail) + '</div>'; }
     var acts = '';
     if (!d.sent_at) {
-      acts = '<div class="cx-acts">' +
+      acts = (d.team ? '<div class="cx-hand">⚠ The team has already answered this one (above). Execute would send the buyer a second reply.</div>' : '') +
+        '<div class="cx-acts">' +
         (decided ? '' : '<button class="cx-btn ok" data-cx-act="approve">Approve</button>') +
         '<button class="cx-btn amend" data-cx-act="amend">' + (decided ? 'Amend' : 'Amend &amp; approve') + '</button>' +
         (decided && decided !== 'rejected' ? '' : '') +
@@ -21979,7 +21980,7 @@ function createMeeting() {
     var ta = $('cxText');
     var text = ta ? ta.value.trim() : '';
     if (!text) { toast('Write the reply first'); return; }
-    if (!window.confirm('Send this reply to ' + d.buyer + ' on ' + cxName(d.account) + ' through eBay now?\n\n' + text.slice(0, 400) + (text.length > 400 ? '…' : ''))) { return; }
+    if (!window.confirm('Send this reply to ' + d.buyer + ' on ' + cxName(d.account) + ' through eBay now?' + (d.team ? '\n\nNOTE: the team has already replied to this enquiry; this would be a second message.' : '') + '\n\n' + text.slice(0, 400) + (text.length > 400 ? '…' : ''))) { return; }
     cxBusy(true);
     api('csShadowExecute', { case_key: d.case_key, text: text }).then(function (r) {
       toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
