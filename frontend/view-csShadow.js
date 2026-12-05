@@ -107,6 +107,11 @@
     '.cx-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cx-chip{border:1px solid var(--gold-line-hi);border-radius:99px;padding:3px 10px;font-size:11px;font-weight:800;color:var(--text-2);background:var(--panel);cursor:pointer}.cx-chip b{color:var(--text);margin-left:4px}.cx-chip:hover{border-color:var(--gold-a)}.cx-chip.on{border-color:var(--gold-a);background:rgba(233,169,60,.18);color:var(--text)}.cx-chip.q{cursor:default}' +
     '.cx-dist{display:flex;gap:4px;align-items:flex-end;height:46px;margin-top:6px}.cx-dist .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:9.5px;color:var(--text-3);font-weight:800}.cx-dist .b i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--blue);min-height:2px}.cx-dist .b.hot i{background:var(--bad)}.cx-dist .b.one i{background:var(--ok)}' +
     '.cx-ex{border:1px solid var(--gold-line);border-radius:12px;margin-top:8px;background:var(--panel);overflow:hidden}.cx-ex .h{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:9px 12px;cursor:pointer;font-size:12.5px}.cx-ex .h:hover{background:rgba(233,169,60,.05)}.cx-ex .h .who{font-weight:800;color:var(--text)}.cx-ex .h .it{color:var(--text-2);flex:1;min-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cx-ex .h .m{font-size:11px;font-weight:800;color:var(--text-3);white-space:nowrap}.cx-ex .h .m b{color:var(--text)}.cx-ex .h .m b.hot{color:var(--bad)}' +
+    '.cx-effwin{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cx-effwin .cx-box.sm{padding:5px 10px;font-size:11px}.cx-effwin input[type=date]{background:var(--panel-2);color:var(--text);border:1px solid var(--gold-line-hi);border-radius:8px;padding:4px 8px;font:inherit;font-size:11.5px;font-weight:700}.cx-effwin input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.8)}' +
+    '.cx-effwrap{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px;align-items:start}@media(max-width:980px){.cx-effwrap{grid-template-columns:1fr}}' +
+    '.cx-effside{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel-2);padding:10px 12px;font-size:12px;line-height:1.5}.cx-effside h4{margin:0 0 6px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--gold-a);font-weight:900}.cx-effside .i{display:grid;grid-template-columns:14px 1fr;gap:8px;margin:0 0 8px;align-items:start}.cx-effside .i i{display:block;width:12px;height:12px;border-radius:3px;margin-top:3px}.cx-effside .i b{color:var(--text);display:block}.cx-effside .i span{color:var(--text-2)}.cx-effside p{margin:8px 0 0;color:var(--text-2);border-top:1px dashed var(--gold-line);padding-top:8px}.cx-effside p b{color:var(--text)}' +
+    '.cx-clock{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.cx-clock .k{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel-2)}.cx-clock .k .l{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}.cx-clock .k .v{font-size:26px;font-weight:900;margin-top:3px;font-variant-numeric:tabular-nums;color:var(--tone,var(--text))}.cx-clock .k .s{font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.4}' +
+    '.cx-cdays{margin-top:10px;display:flex;flex-direction:column;gap:4px}.cx-cday{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 10px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);font-size:12px;color:var(--text-2);cursor:pointer}.cx-cday:hover{border-color:var(--gold-a)}.cx-cday.on{border-color:var(--gold-a);background:rgba(233,169,60,.1)}.cx-cday b{color:var(--text);min-width:52px}.cx-cday .ok{color:var(--ok);font-weight:800}.cx-cday .bad{color:var(--bad);font-weight:800}.cx-cday .mute{color:var(--text-3)}.cx-cday .go{margin-left:auto;color:var(--text-3);font-size:11px}' +
     '.cx-ex .body{display:none;padding:4px 12px 12px;border-top:1px dashed var(--gold-line)}.cx-ex.open .body{display:block}.cx-ex .body .cx-msg{font-size:12px}.cx-ex .st{display:inline-block;border-radius:99px;padding:1px 8px;font-size:10px;font-weight:800;background:var(--panel-2);color:var(--text-2)}.cx-ex .st.open{background:var(--bad-soft);color:var(--bad)}.cx-ex .st.done{background:var(--ok-soft);color:var(--ok)}' +
     '.cx-acts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;margin-top:8px}.cx-act2{border:1px solid var(--gold-line-hi);border-radius:12px;padding:10px 12px;background:var(--panel);cursor:pointer;transition:all .15s}.cx-act2:hover{border-color:var(--gold-a)}.cx-act2.on{border-color:var(--gold-a);background:rgba(233,169,60,.12)}.cx-act2 .r{font-size:10px;font-weight:900;color:var(--gold-a);letter-spacing:.06em}.cx-act2 .t{font-size:12.5px;font-weight:800;color:var(--text);margin-top:2px;line-height:1.3}.cx-act2 .s{font-size:11px;color:var(--text-3);margin-top:3px;line-height:1.4}.cx-act2 .s b{color:var(--bad)}' +
     /* the team notes under the grading chart */
@@ -304,62 +309,37 @@
     var pool = cxPool({ anyNat: true, anyStatus: true, anyDay: true });
     var who = CX.acct && CX.acct !== 'ALL' ? cxName(CX.acct) : 'all accounts';
     if (!pool.length) { box.innerHTML = '<div class="cx-hint">No enquiries in this window' + (CX.acct && CX.acct !== 'ALL' ? ' for ' + esc(who) : '') + '.</div>'; return; }
-    box.innerHTML = '<div class="cx-split"><div class="cx-cbox"><div class="ct">Enquiries per day, by where they stand · press a day to work it<span class="r">' + esc(who) + '</span></div><div class="ch" id="cxChDay"></div></div>' +
-      '<div class="cx-cbox"><div class="ct">By kind · press a bar to filter<span class="r">red = waiting</span></div><div class="ch" id="cxChKind"></div></div></div>' +
+    box.innerHTML = '<div class="cx-cbox"><div class="ct">The 4-hour clock, in numbers · every team reply in the window · press a day to work it<span class="r">' + esc(who) + ' · last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span></div><div id="cxClock"></div></div>' +
       '<div class="cx-cbox" style="margin-top:12px"><div class="ct">How the team answers, account by account · press an account<span class="r">bars = share of that account’s replies in each grade (count on top) · diamonds = median hours to reply</span></div><div class="ch" id="cxChTeam" style="height:250px"></div><div id="cxTeamNotes"></div></div>';
 
-    /* 1. per day: stacked by state + the share answered within 4 h (line, right axis). Only days with data: the
-       shadow started on 2 Dec, so a longer window would otherwise open with empty columns. */
+    /* 1. the 4-hour clock as numbers (owner, 5 Dec: no chart — say what share we achieve and what share fails),
+       then one line per day, each a press that works that day. Only days with data: the shadow started on 2 Dec. */
     var days = [], d0 = new Date((CX.data.from || CX.data.today) + 'T00:00:00Z'), d1 = new Date(CX.data.today + 'T00:00:00Z');
     for (var t = d0.getTime(); t <= d1.getTime(); t += 86400000) { days.push(new Date(t).toISOString().slice(0, 10)); }
-    var byDay = {}; days.forEach(function (d) { byDay[d] = { needs: 0, team: 0, hand: 0, sent: 0, ignored: 0, closed: 0, n: 0, fast: 0, replied: 0 }; });
-    pool.forEach(function (c) { var r = byDay[c.day]; if (!r) { return; } var s = cxStatusOf(c); r[s === 'edited' || s === 'approved' ? 'hand' : s]++; r.n++; if (Number(c.has_team) && c.team_gap != null && c.team_gap !== '') { r.replied++; if (Number(c.team_gap) <= 4) { r.fast++; } } });
-    var firstData = days.filter(function (d) { return byDay[d].n > 0; })[0];
-    var trimmed = 0;
-    if (firstData) { var fi = days.indexOf(firstData); trimmed = fi; days = days.slice(fi); }
-    var dayTitle = $('cxChDay') && $('cxChDay').parentNode.querySelector('.ct .r');
-    if (dayTitle && trimmed) { dayTitle.textContent = who + ' · data begins ' + cxDayLbl(days[0]) + ' (the shadow started on 2 Dec)'; }
-    var states = [['needs', 'Need a reply', CX_HEX.needs], ['team', 'Team answered', CX_HEX.team], ['hand', 'In your hands', CX_HEX.hand], ['sent', 'Sent from here', CX_HEX.sent], ['ignored', 'Set aside', CX_HEX.ignored], ['closed', 'Closed', CX_HEX.closed]];
-    var labels = days.map(function (d) { return cxDayLbl(d); });
-    var usedStates = states.filter(function (st) { return days.some(function (d) { return byDay[d][st[0]] > 0; }); });
-    var series = usedStates.map(function (s, i) {
-      return { name: s[1], type: 'bar', stack: 'st', data: days.map(function (d) { return byDay[d][s[0]] || 0; }), itemStyle: { color: s[2], borderRadius: i === usedStates.length - 1 ? [4, 4, 0, 0] : 0 }, barMaxWidth: 64, emphasis: { focus: 'series' },
-        label: { show: s[0] === 'needs' || s[0] === 'team', position: 'inside', color: '#fff', fontSize: 10, fontWeight: 800, formatter: function (p) { return p.value || ''; } } };
+    var byDay = {}; days.forEach(function (d) { byDay[d] = { needs: 0, team: 0, hand: 0, sent: 0, ignored: 0, closed: 0, n: 0, fast: 0, replied: 0, late: [] }; });
+    var tot = { needs: 0, team: 0, hand: 0, sent: 0, ignored: 0, closed: 0, n: 0, fast: 0, replied: 0, late: [] };
+    pool.forEach(function (c) {
+      var r = byDay[c.day]; var s = cxStatusOf(c), key = s === 'edited' || s === 'approved' ? 'hand' : s;
+      [r, tot].forEach(function (x) { if (!x) { return; } x[key]++; x.n++; if (Number(c.has_team) && c.team_gap != null && c.team_gap !== '') { x.replied++; if (Number(c.team_gap) <= 4) { x.fast++; } else { x.late.push(Number(c.team_gap)); } } });
     });
-    series.push({ name: 'Total', type: 'line', data: days.map(function (d) { return byDay[d].n; }), symbol: 'none', lineStyle: { width: 0 }, label: { show: true, position: 'top', color: '#c9cfd8', fontSize: 11, fontWeight: 900, formatter: function (p) { return p.value || ''; } }, tooltip: { show: false }, z: 1 });
-    series.push({ name: 'Answered within 4 h', type: 'line', yAxisIndex: 1, data: days.map(function (d) { var r = byDay[d]; return r.replied ? Math.round(r.fast / r.replied * 100) : null; }), connectNulls: true, symbol: 'circle', symbolSize: 8, smooth: 0.25, lineStyle: { width: 2, color: '#f1c54a', type: 'dashed' }, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 },
-      label: { show: true, position: 'right', distance: 8, color: '#f1c54a', fontSize: 10, fontWeight: 800, backgroundColor: 'rgba(4,6,10,.7)', padding: [1, 4], borderRadius: 3, formatter: function (p) { return p.value == null ? '' : p.value + '%'; } }, z: 5 });
-    cxChart('cxChDay', {
-      backgroundColor: 'transparent', animation: false,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
-        formatter: function (ps) { var i = ps && ps.length ? ps[0].dataIndex : 0, d = days[i], r = byDay[d]; if (!r) { return ''; } return '<b>' + esc(cxDayLbl(d)) + '</b> · ' + r.n + ' enquiries<br>' + states.map(function (s) { return r[s[0]] ? '<span style="color:' + s[2] + '">■</span> ' + r[s[0]] + ' ' + s[1].toLowerCase() : ''; }).filter(Boolean).join('<br>') + (r.replied ? '<br><span style="color:#f1c54a">◆</span> ' + Math.round(r.fast / r.replied * 100) + '% of the team’s ' + r.replied + ' replies within 4 h' : '') + '<br><i>press to work this day</i>'; } },
-      legend: { top: 0, left: 0, textStyle: { color: '#9aa4b1', fontSize: 10 }, itemWidth: 10, itemHeight: 8, data: usedStates.map(function (s) { return s[1]; }).concat(['Answered within 4 h']) },
-      grid: { left: 36, right: 44, top: 34, bottom: 26 },
-      xAxis: { type: 'category', data: labels, axisLabel: { color: CX_AX.color, fontSize: 10.5, fontWeight: 700, interval: days.length > 16 ? Math.ceil(days.length / 16) - 1 : 0, formatter: function (v, i) { return days[i] === CX.data.today ? '{t|' + v + '}' : v; }, rich: { t: { color: '#e9a93c', fontWeight: 800, fontSize: 10.5 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
-      yAxis: [
-        { type: 'value', minInterval: 1, axisLabel: CX_AX, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, max: function (v) { var m = Math.ceil(v.max * 1.15); var step = m > 100 ? 50 : m > 40 ? 20 : m > 16 ? 10 : 5; return Math.ceil(m / step) * step || step; } },
-        { type: 'value', min: 0, max: 100, interval: 25, axisLabel: { color: '#b89a3a', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
-      ],
-      series: series
-    }, function (p) { if (p.componentType !== 'series') { return; } var d = days[p.dataIndex]; if (!d) { return; } CX.day = CX.day === d ? null : d; cxReset(); if (!CX.acct) { CX.acct = 'ALL'; } cxRepaint(); });
-
-    /* 2. by kind: horizontal, stacked by state, biggest first */
-    var keys = cxNatKeys(pool), kr = {};
-    keys.forEach(function (k) { kr[k] = cxCounts(pool.filter(function (c) { return (c.nature || 'OTHER') === k; })); });
-    keys.sort(function (a, b) { return kr[a].n - kr[b].n; });
-    var kstates = [['needs', 'Need a reply', CX_HEX.needs], ['team', 'Team answered', CX_HEX.team], ['hand', 'In your hands', CX_HEX.hand], ['sent', 'Sent from here', CX_HEX.sent], ['ignored', 'Set aside', CX_HEX.ignored], ['closed', 'Closed', CX_HEX.closed]];
-    cxChart('cxChKind', {
-      backgroundColor: 'transparent', animation: false,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
-        formatter: function (ps) { var i = ps && ps.length ? ps[0].dataIndex : 0, k = keys[i], r = kr[k]; if (!r) { return ''; } return '<b>' + esc(cxNatName(k)) + '</b> · ' + r.n + '<br>' + kstates.map(function (s) { return r[s[0]] ? '<span style="color:' + s[2] + '">■</span> ' + r[s[0]] + ' ' + s[1].toLowerCase() : ''; }).filter(Boolean).join('<br>') + '<br><i>press to filter the page</i>'; } },
-      grid: { left: 6, right: 30, top: 6, bottom: 6, containLabel: true },
-      xAxis: { type: 'value', minInterval: 1, axisLabel: CX_AX, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } } },
-      yAxis: { type: 'category', data: keys.map(function (k) { return cxNatName(k).split(' /')[0]; }), axisLabel: { color: function (v, i) { return keys[i] === CX.nature ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
-      series: kstates.map(function (s, i) {
-        return { name: s[1], type: 'bar', stack: 'k', data: keys.map(function (k) { return kr[k][s[0]] || 0; }), itemStyle: { color: s[2], borderRadius: i === kstates.length - 1 ? [0, 3, 3, 0] : 0 }, barMaxWidth: 18,
-          label: { show: s[0] === 'needs', position: 'inside', color: '#fff', fontSize: 9, fontWeight: 800, formatter: function (p) { return p.value || ''; } } };
-      }).concat([{ name: 'Total', type: 'bar', stack: 'k', data: keys.map(function () { return 0; }), label: { show: true, position: 'right', color: '#c9cfd8', fontSize: 10, fontWeight: 800, formatter: function (p) { return kr[keys[p.dataIndex]].n; } }, itemStyle: { color: 'transparent' }, tooltip: { show: false } }])
-    }, function (p) { if (p.componentType !== 'series') { return; } var k = keys[p.dataIndex]; if (!k) { return; } CX.nature = CX.nature === k ? 'ALL' : k; cxReset(); cxRepaint(); });
+    days = days.filter(function (d) { return byDay[d].n > 0; }).reverse();
+    var fastPct = tot.replied ? Math.round(tot.fast / tot.replied * 100) : null, slow = tot.replied - tot.fast, medLate = cxMedian(tot.late);
+    var kp = function (l, v, s2, tone) { return '<div class="k"' + (tone ? ' style="--tone:' + tone + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s2 + '</div></div>'; };
+    var ch = '<div class="cx-clock">' +
+      kp('Answered within 4 hours', fastPct == null ? '–' : fastPct + '%', tot.replied ? tot.fast + ' of the team’s ' + tot.replied + ' timed replies' : 'no team reply timed in this window', fastPct == null ? null : fastPct >= 70 ? CX_HEX.sent : fastPct >= 50 ? CX_HEX.hand : CX_HEX.needs) +
+      kp('Failed the 4-hour clock', fastPct == null ? '–' : (100 - fastPct) + '%', slow ? slow + ' replies came later' + (medLate != null ? ' · typically after ' + Math.round(medLate) + ' h' : '') : 'every timed reply was inside 4 hours', fastPct == null ? null : (100 - fastPct) <= 30 ? CX_HEX.sent : (100 - fastPct) <= 50 ? CX_HEX.hand : CX_HEX.needs) +
+      kp('Still waiting for a reply', tot.needs, 'nobody has answered yet · the clock is running on these', tot.needs ? CX_HEX.needs : CX_HEX.sent) +
+      kp('Enquiries in the window', tot.n, tot.team + ' team answered · ' + tot.hand + ' in your hands · ' + tot.sent + ' sent from here' + (tot.ignored ? ' · ' + tot.ignored + ' set aside' : '') + (tot.closed ? ' · ' + tot.closed + ' closed' : '')) +
+      '</div>';
+    if (days.length > 1 || CX.day) {
+      ch += '<div class="cx-cdays">' + days.map(function (d) {
+        var r = byDay[d], p = r.replied ? Math.round(r.fast / r.replied * 100) : null;
+        return '<div class="cx-cday' + (CX.day === d ? ' on' : '') + '" data-cx-day="' + d + '"><b>' + esc(cxDayLbl(d)) + (d === CX.data.today ? ' · today' : '') + '</b><span>' + r.n + ' enquiries</span><span class="' + (r.needs ? 'bad' : 'mute') + '">' + r.needs + ' need a reply</span><span>' + r.team + ' team answered</span>' +
+          (p == null ? '<span class="mute">no team reply timed yet</span>' : '<span class="ok">' + p + '% within 4 h</span><span class="' + (r.replied - r.fast ? 'bad' : 'mute') + '">' + (100 - p) + '% failed · ' + (r.replied - r.fast) + ' of ' + r.replied + '</span>') +
+          '<span class="go">' + (CX.day === d ? 'working this day · press to release' : 'press to work this day ▸') + '</span></div>';
+      }).join('') + '</div>';
+    }
+    setHTML('cxClock', ch);
 
     /* 3. the team: per account, the four grades side by side as a share of that account's replies (so accounts of
        different size compare), the count inside each bar, the median hours to reply as a diamond on the right axis;
@@ -737,8 +717,13 @@
   function cxRepaint() { cxPaintTop(); cxPaintFilters(); cxPaintCharts(); if (CX.acct) { cxPaintQueue(); } }
   function cxScrollQueue() { var q = $('cxQueue'); if (q) { setTimeout(function () { q.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); } }
 
-  // ---------- the effort study: how many replies each kind costs, and why ----------
-  var CXE = { study: null, kind: null, cause: null, acct: 'ALL', ex: null, open: false, loading: false };
+  // ---------- the effort study: how many replies each kind costs, and why (permanent, owner 5 Dec) ----------
+  /* The responder hands over one compact row per buyer conversation of the last 60 days (account, kind, UK day of
+     the first message, buyer messages, our replies, status, closed, first reply after h, hours to close, reasons).
+     Everything below is cut on the page itself: window, account, kind. Rebuilt on every 15-minute tick. */
+  var CXE = { study: null, rows: [], kind: null, cause: null, acct: 'ALL', win: '7', from: '', to: '', ex: null, loading: false, updated: '', err: '' };
+  var CXE_WINS = [['1', 'Today'], ['2', '2 days'], ['3', '3 days'], ['4', '4 days'], ['5', '5 days'], ['6', '6 days'], ['7', '7 days'], ['14', '2 weeks'], ['21', '3 weeks'], ['28', '4 weeks'], ['month', 'This month'], ['pastmonth', 'Last month'], ['custom', 'Custom']];
+  var CXE_COL = { us: '#e9a93c', buyer: '#5b9cf6', one: '#2fb170', two: '#e9a93c', three: '#f0783c', four: '#e5533d', none: '#8a93a0', open: '#e5533d', wob: '#5b9cf6', more: '#f0783c' };
   /* a kind's name on one or two short lines for the axis (no ECharts wrapping: it misplaces rich fragments) */
   function cxeWrap(v) {
     if (v.length <= 11) { return v; }
@@ -749,174 +734,263 @@
   function cxeTone(v) { return v <= 1.5 ? CX_HEX.sent : v <= 2.5 ? CX_HEX.hand : CX_HEX.needs; }
   function cxeName(a) { return a === 'ALL' ? 'All accounts' : cxName(a); }
   function cxeKind(k) { return (CXE.study && CXE.study.kinds || []).filter(function (x) { return x.key === k; })[0] || null; }
+  function cxeKindName(k) { var S = CXE.study; if (S && S.kind_names && S.kind_names[k]) { return S.kind_names[k]; } var kk = cxeKind(k); return kk ? kk.name : cxNatName(k); }
+  function cxeKindShort(k) { return cxeKindName(k).split(' /')[0].replace('Says delivered, not received', 'Says delivered').replace('Damaged in transit', 'Damaged'); }
   function cxeCause(k) { return CXE.study && CXE.study.causes ? CXE.study.causes[k] : null; }
-  function cxeOpen() {
-    CXE.open = !CXE.open;
-    var card = $('cxEffortCard'), btn = $('cxEffortBtn');
-    if (card) { card.style.display = CXE.open ? '' : 'none'; }
-    if (btn) { btn.classList.toggle('on', CXE.open); }
-    if (!CXE.open) { return; }
-    if (CXE.study) { cxePaint(); }
-    else {
-      setHTML('cxEffort', '<div class="spinner"></div>');
-      api('csShadowEffort', {}).then(function (d) {
-        CXE.study = d && d.study; CXE.updated = d && d.updated_at;
-        if (!CXE.study) { setHTML('cxEffort', '<div class="cx-hint">The study has not been handed over yet — it is built on the long tick every two hours.</div>'); return; }
-        cxePaint();
-      }).catch(function (e) { setHTML('cxEffort', '<div class="cx-hint">Could not load the study: ' + esc((e && e.message) || e) + '</div>'); });
-    }
-    setTimeout(function () { var c = $('cxEffortCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 60);
+  function cxeToday() { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  function cxeShift(day, n) { var d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function cxeRange() {
+    var t = cxeToday(), w = CXE.win;
+    if (w === 'month') { return [t.slice(0, 8) + '01', t]; }
+    if (w === 'pastmonth') { var f = new Date(t.slice(0, 8) + '01T00:00:00Z'); f.setUTCMonth(f.getUTCMonth() - 1); return [f.toISOString().slice(0, 10), cxeShift(t.slice(0, 8) + '01', -1)]; }
+    if (w === 'custom') { var a = CXE.from || cxeShift(t, -6), b = CXE.to || t; return a <= b ? [a, b] : [b, a]; }
+    var n = Number(w) || 7; return [cxeShift(t, -(n - 1)), t];
+  }
+  function cxeRangeWords() { var r = cxeRange(), w = CXE_WINS.filter(function (x) { return x[0] === CXE.win; })[0]; return (w ? w[1] : 'window') + ' · ' + (r[0] === r[1] ? cxDayLbl(r[0]) : cxDayLbl(r[0]) + ' – ' + cxDayLbl(r[1])); }
+  /* the rows inside the window and the account (and the kind, when asked) */
+  function cxeCut(o) {
+    o = o || {}; var rg = cxeRange(), a = o.acct !== undefined ? o.acct : CXE.acct, k = o.kind !== undefined ? o.kind : null;
+    return CXE.rows.filter(function (r) { return r[2] >= rg[0] && r[2] <= rg[1] && (a === 'ALL' || r[0] === a) && (!k || r[1] === k); });
+  }
+  function cxeSum(lst) {
+    var s = { threads: lst.length, closed: 0, open: 0, fresh: 0, wob: 0, replies: 0, buyer: 0, one: 0, two: 0, three: 0, zero: 0, extra: 0, dist: [0, 0, 0, 0, 0, 0], causes: {} };
+    var cOuts = [], outs = [], hrs = [], gaps = [];
+    lst.forEach(function (r) {
+      outs.push(r[4]); s.replies += r[4]; s.buyer += r[3]; s.extra += Math.max(0, r[4] - 1);
+      if (r[5] === 0) { s.open++; } else if (r[5] === 1) { s.fresh++; } else if (r[5] === 4) { s.wob++; }
+      if (r[6]) { s.closed++; if (r[4] > 0) { cOuts.push(r[4]); } if (r[8] != null) { hrs.push(r[8]); } if (r[4] === 1) { s.one++; } else if (r[4] === 2) { s.two++; } else if (r[4] >= 3) { s.three++; } else { s.zero++; } }
+      if (r[7] != null && r[7] >= 0) { gaps.push(r[7]); }
+      s.dist[Math.min(r[4], 5)]++;
+      if (r[9]) { r[9].split(',').forEach(function (c) { if (c) { s.causes[c] = (s.causes[c] || 0) + 1; } }); }
+    });
+    var mean = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; };
+    s.avg = Math.round(mean(cOuts.length ? cOuts : outs) * 100) / 100; s.avgAll = Math.round(mean(outs) * 100) / 100;
+    s.buyerAvg = lst.length ? Math.round(s.buyer / lst.length * 100) / 100 : 0;
+    s.max = outs.length ? Math.max.apply(null, outs) : 0; s.medOut = cxMedian(cOuts) || 0;
+    s.onePct = s.closed ? Math.round(s.one / s.closed * 100) : 0; s.threePct = s.closed ? Math.round(s.three / s.closed * 100) : 0; s.notOnePct = s.closed ? 100 - s.onePct : 0;
+    s.medHours = hrs.length ? cxMedian(hrs) : null; s.medGap = gaps.length ? cxMedian(gaps) : null;
+    s.unans = s.open + s.fresh;
+    return s;
+  }
+  function cxeSide(title, items, note) {
+    return '<div class="cx-effside"><h4>' + title + '</h4>' + items.map(function (it) { return '<div class="i"><i style="background:' + it[0] + '"></i><div><b>' + it[1] + '</b><span>' + it[2] + '</span></div></div>'; }).join('') + (note ? '<p>' + note + '</p>' : '') + '</div>';
+  }
+  function cxeLoad(quiet) {
+    if (!quiet && !CXE.study) { setHTML('cxEffort', '<div class="spinner"></div>'); }
+    return api('csShadowEffort', {}).then(function (d) {
+      CXE.study = d && d.study; CXE.updated = d && d.updated_at; CXE.rows = (CXE.study && CXE.study.rows) || []; CXE.err = '';
+      cxePaint();
+    }).catch(function (e) { CXE.err = String((e && e.message) || e); if (!CXE.study) { setHTML('cxEffort', '<div class="cx-hint">Could not load the study: ' + esc(CXE.err) + '</div>'); } });
   }
   function cxePaint() {
     var S = CXE.study, box = $('cxEffort'); if (!S || !box) { return; }
-    var o = S.overall, kinds = S.kinds.filter(function (k) { return k.threads >= 2; });
-    var where = CXE.acct === 'ALL' ? o : (o.by_acct[CXE.acct] || o);
-    var extra = where.extra_replies, firstReplyAll = where.replies - extra;
+    if (!S.rows) { box.innerHTML = '<div class="cx-hint">The responder has not handed over the per-conversation rows yet — the next 15-minute tick brings them.</div>'; return; }
+    var cut = cxeCut(), where = cxeSum(cut), rg = cxeRange();
     box.innerHTML =
-      '<div class="cx-eff"><h2>How many replies each kind of enquiry costs us</h2>' +
-      '<p class="lead">Every buyer conversation of the last <b>' + S.window_days + ' days</b> on ' + (CXE.acct === 'ALL' ? 'all six accounts' : esc(cxeName(CXE.acct))) + ', read the way the responder reads it. <b>Replies per conversation</b> is how many messages we sent before the conversation ended; a conversation closed in one reply is the target, and every reply after the first is a cost: time, a buyer kept waiting, and the risk of a case. Press a bar for the kind, a reason for the conversations behind it, a conversation to read it.</p>' +
-      '<div class="cx-row" id="cxeAccts" style="margin-bottom:10px"></div>' +
-      '<div class="cx-effk" id="cxeKpis"></div>' +
-      '<div class="cx-cbox"><div class="ct">Replies per conversation, by kind of enquiry · press a bar<span class="r">green ≤ 1.5 · amber ≤ 2.5 · red above · ◆ = closed in one reply</span></div><div class="ch tall" id="cxeChKinds" style="height:340px"></div></div>' +
+      '<div class="cx-eff"><h2>Replies per enquiry · what each kind costs us, and why</h2>' +
+      '<p class="lead">Every buyer conversation whose first message arrived in the window, on ' + (CXE.acct === 'ALL' ? 'all six accounts' : esc(cxeName(CXE.acct))) + ', read the way the responder reads it. <b>Replies per conversation</b> is how many messages we sent before the conversation ended. One reply is the target; every reply after the first is a cost — our time, a buyer kept waiting, the risk of a case. Press a kind, an account or a reason anywhere below and everything follows it; press again to release.</p>' +
+      '<div class="cx-lbl" style="margin-top:0">Window<span class="r">by the day the buyer first wrote · UK calendar · ' + esc(cxeRangeWords()) + '</span></div><div class="cx-effwin" id="cxeWins"></div>' +
+      '<div class="cx-lbl">Account</div><div class="cx-row" id="cxeAccts" style="margin-bottom:12px"></div>' +
+      '<div class="cx-effwrap"><div class="cx-cbox"><div class="ct" id="cxeStageTitle">Enquiries by kind · where they stand · press a bar to follow that kind</div><div class="ch" id="cxeChStage" style="height:330px"></div></div><div id="cxeStageSide"></div></div>' +
+      '<div class="cx-effk" id="cxeKpis" style="margin-top:12px"></div>' +
+      '<div class="cx-effwrap"><div class="cx-cbox"><div class="ct">Replies per conversation, by kind · press a bar</div><div class="ch tall" id="cxeChKinds" style="height:340px"></div></div><div id="cxeKindsSide"></div></div>' +
+      '<div class="cx-effwrap" style="margin-top:12px"><div class="cx-cbox"><div class="ct">How many replies each conversation took · press a bar</div><div class="ch" id="cxeChVol" style="height:300px"></div></div><div id="cxeVolSide"></div></div>' +
       '<div id="cxeKindCard"></div>' +
-      '<div class="cx-effgrid"><div class="cx-cbox"><div class="ct" id="cxeCauseTitle">Why they take more than one reply · press a reason</div><div class="ch" id="cxeChCauses" style="height:300px"></div></div>' +
-      '<div class="cx-cbox"><div class="ct" id="cxeAcctTitle">Account by account · press an account</div><div class="ch" id="cxeChAccts" style="height:300px"></div></div></div>' +
+      '<div class="cx-effwrap" style="margin-top:12px"><div class="cx-cbox"><div class="ct" id="cxeAcctTitle">Account by account · press an account</div><div class="ch" id="cxeChAccts" style="height:320px"></div></div><div id="cxeAcctSide"></div></div>' +
+      '<div class="cx-effwrap" style="margin-top:12px"><div class="cx-cbox"><div class="ct" id="cxeCauseTitle">Why they take more than one reply · press a reason</div><div class="ch" id="cxeChCauses" style="height:320px"></div></div><div id="cxeCauseSide"></div></div>' +
       '<div id="cxeCauseCard"></div>' +
       '<div id="cxeActions"></div>' +
       '<div id="cxeExamples"></div></div>';
-    /* account boxes */
-    var ah = cxBox(CXE.acct === 'ALL', 'All accounts', null, 'data-cxe-acct="ALL"', true);
-    CX_ACCTS.forEach(function (a) { if (o.by_acct[a] && o.by_acct[a].threads) { ah += cxBox(CXE.acct === a, cxName(a), o.by_acct[a].threads, 'data-cxe-acct="' + a + '"', true); } });
-    ah += '<span class="cx-step">study built ' + esc(cxUk(S.built_at)) + ' UK · rebuilt on every long tick</span>';
+    /* window boxes */
+    var wh = '';
+    CXE_WINS.forEach(function (w) { wh += cxBox(CXE.win === w[0], w[1], null, 'data-cxe-win="' + w[0] + '"', true); });
+    if (CXE.win === 'custom') { wh += '<input type="date" id="cxeFrom" value="' + esc(rg[0]) + '" max="' + cxeToday() + '"> <span style="color:var(--text-3);font-size:11px">to</span> <input type="date" id="cxeTo" value="' + esc(rg[1]) + '" max="' + cxeToday() + '">'; }
+    wh += '<span class="cx-step">rows cover ' + esc(S.rows_days || 60) + ' days · built ' + esc(cxUk(S.built_at)) + ' UK · rebuilt every 15 minutes</span>';
+    setHTML('cxeWins', wh);
+    /* account boxes, with the conversations in this window */
+    var ah = cxBox(CXE.acct === 'ALL', 'All accounts', cxeCut({ acct: 'ALL' }).length, 'data-cxe-acct="ALL"', true);
+    CX_ACCTS.forEach(function (a) { ah += cxBox(CXE.acct === a, cxName(a), cxeCut({ acct: a }).length, 'data-cxe-acct="' + a + '"', true); });
+    if (CXE.kind) { ah += '<span class="cx-box sm on" data-cxe-kind="' + esc(CXE.kind) + '">' + esc(cxeKindName(CXE.kind)) + ' ✕</span>'; }
     setHTML('cxeAccts', ah);
     /* the numbers */
-    var kp = function (l, v, s, tone) { return '<div class="k"' + (tone ? ' style="--tone:' + tone + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s + '</div></div>'; };
+    var kp = function (l, v, s2, tone) { return '<div class="k"' + (tone ? ' style="--tone:' + tone + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s2 + '</div></div>'; };
+    var kcut = CXE.kind ? cxeSum(cxeCut({ kind: CXE.kind })) : where;
     setHTML('cxeKpis',
-      kp('Conversations', where.threads, where.closed + ' ended · ' + where.open_on_us + ' still waiting on us' + (where.waiting_on_buyer ? ' · ' + where.waiting_on_buyer + ' with the buyer' : '')) +
-      kp('Replies per conversation', (where.avg_out_closed || where.avg_out).toFixed(2), 'median ' + where.med_out_closed + ' · the longest took ' + where.max_out, cxeTone(where.avg_out_closed || where.avg_out)) +
-      kp('Closed in one reply', where.one_reply_pct + '%', where.one_reply + ' of ' + where.closed + ' ended conversations', where.one_reply_pct >= 60 ? CX_HEX.sent : where.one_reply_pct >= 40 ? CX_HEX.hand : CX_HEX.needs) +
-      kp('Needed three or more', where.three_plus_pct + '%', where.three_plus + ' conversations · ' + where.two_reply + ' took two', where.three_plus_pct <= 15 ? CX_HEX.sent : where.three_plus_pct <= 30 ? CX_HEX.hand : CX_HEX.needs) +
-      kp('Replies that should not have been needed', extra, 'every reply after the first · ' + (where.replies ? Math.round(extra / where.replies * 100) : 0) + '% of all ' + where.replies + ' replies sent', CX_HEX.needs) +
-      kp('Hours to close', where.med_hours == null ? '–' : where.med_hours, 'median, first message to last reply · first reply after ' + (where.med_gap_h == null ? '–' : where.med_gap_h) + ' h'));
-    cxeChartKinds(kinds);
+      kp('Conversations', kcut.threads, kcut.closed + ' ended · <b style="color:var(--bad)">' + kcut.unans + ' unanswered</b>' + (kcut.wob ? ' · ' + kcut.wob + ' with the buyer' : '') + (CXE.kind ? ' · ' + esc(cxeKindShort(CXE.kind)) : '')) +
+      kp('Replies per conversation', kcut.avg.toFixed(2), 'average over the ended ones · median ' + kcut.medOut + ' · longest ' + kcut.max, cxeTone(kcut.avg)) +
+      kp('Closed in one reply', kcut.onePct + '%', kcut.one + ' of ' + kcut.closed + ' ended conversations', kcut.onePct >= 60 ? CX_HEX.sent : kcut.onePct >= 40 ? CX_HEX.hand : CX_HEX.needs) +
+      kp('Not closed in one', kcut.notOnePct + '%', kcut.two + ' took two · ' + kcut.three + ' took three or more', kcut.notOnePct <= 40 ? CX_HEX.sent : kcut.notOnePct <= 60 ? CX_HEX.hand : CX_HEX.needs) +
+      kp('Replies after the first', kcut.extra, (kcut.replies ? Math.round(kcut.extra / kcut.replies * 100) : 0) + '% of all ' + kcut.replies + ' replies sent — the cost', CX_HEX.needs) +
+      kp('Hours to close', kcut.medHours == null ? '–' : kcut.medHours, 'median, first message to last reply · first reply after ' + (kcut.medGap == null ? '–' : kcut.medGap) + ' h'));
+    cxeChartStage(cut);
+    cxeChartKinds(cut);
+    cxeChartVolume(cut);
     cxePaintKindCard();
-    cxeChartCauses();
     cxeChartAccts();
+    cxeChartCauses();
     cxePaintCauseCard();
     cxePaintActions();
     cxePaintExamples();
   }
-  function cxeKindRows(kinds) {
-    return kinds.map(function (k) {
-      var w = CXE.acct === 'ALL' ? k : (k.by_acct[CXE.acct] || null);
-      return w && w.threads ? { key: k.key, name: k.name, threads: w.threads, avg: w.avg_out_closed || w.avg_out, buyer: w.threads ? Math.round(w.buyer_msgs / w.threads * 100) / 100 : 0, one: w.one_reply_pct, three: w.three_plus_pct, open: w.open_on_us, hours: w.med_hours } : null;
-    }).filter(Boolean).sort(function (a, b) { return b.avg - a.avg; });
+  /* the kinds in this cut, biggest first; rows with their summaries */
+  function cxeKindRows(cut, minN) {
+    var by = {}; cut.forEach(function (r) { (by[r[1]] = by[r[1]] || []).push(r); });
+    return Object.keys(by).map(function (k) { var sm = cxeSum(by[k]); sm.key = k; sm.name = cxeKindName(k); return sm; }).filter(function (x) { return x.threads >= (minN || 1); });
   }
-  function cxeChartKinds(kinds) {
-    var rows = cxeKindRows(kinds);
-    if (!rows.length) { setHTML('cxeChKinds', '<div class="empty">No conversations for this account in the window.</div>'); return; }
-    cxChart('cxeChKinds', {
+  function cxeAxisX(rows) {
+    return { type: 'category', data: rows.map(function (r) { return cxeKindShort(r.key); }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.kind ? '#e9a93c' : '#aab2bd'; }, fontSize: 10, fontWeight: 700, interval: 0, lineHeight: 13, formatter: function (v, i) { return cxeWrap(v) + '\n{n|' + rows[i].threads + ' conv.}'; }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 14 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } };
+  }
+  function cxeTip() { return { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle }; }
+  function cxeKindClick(rows) { return function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.kind = CXE.kind === r.key ? null : r.key; CXE.cause = null; CXE.ex = null; cxePaint(); }; }
+  /* A. the By-kind chart: horizontal, every kind, split by where the conversation stands now */
+  function cxeChartStage(cut) {
+    var rows = cxeKindRows(cut).sort(function (a, b) { return a.threads - b.threads; });
+    var segs = [['unans', 'Unanswered', CXE_COL.open, function (r) { return r.unans; }], ['wob', 'Answered, not ended', CXE_COL.wob, function (r) { return r.threads - r.unans - r.closed; }], ['one', 'Ended in one reply', CXE_COL.one, function (r) { return r.one; }], ['more', 'Ended after 2+ replies', CXE_COL.more, function (r) { return r.two + r.three; }], ['zero', 'Ended without a reply', CXE_COL.none, function (r) { return r.zero; }]];
+    setHTML('cxeStageSide', cxeSide('What the colours mean', segs.map(function (sg) { return [sg[2], sg[1], sg[0] === 'unans' ? 'the buyer wrote last and nobody has replied yet — these need us now' : sg[0] === 'wob' ? 'we replied last, less than 48 hours ago; the buyer may still come back' : sg[0] === 'one' ? 'our single reply ended it — the target' : sg[0] === 'more' ? 'it took two or more replies from us to end it — the cost' : 'the buyer closed it, or it went quiet, before we replied']; }),
+      '<b>' + where_n(cut) + ' conversations</b> in the window; the number at the end of each bar is that kind’s total. These counts move every 15 minutes: an answered enquiry leaves <i>Unanswered</i> on the next tick.'));
+    if (!rows.length) { setHTML('cxeChStage', '<div class="empty">No conversations in this window' + (CXE.acct !== 'ALL' ? ' for ' + esc(cxeName(CXE.acct)) : '') + '.</div>'); return; }
+    cxChart('cxeChStage', {
       backgroundColor: 'transparent', animation: false,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
-        formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.name) + '</b> · ' + r.threads + ' conversations<br>■ ' + r.avg.toFixed(2) + ' replies from us per conversation<br>□ ' + r.buyer.toFixed(2) + ' messages from the buyer<br>◆ ' + r.one + '% closed in one reply · ' + r.three + '% needed three or more' + (r.hours != null ? '<br>median ' + r.hours + ' h to close' : '') + (r.open ? '<br><span style="color:#e5533d">' + r.open + ' still waiting on us</span>' : '') + '<br><i>press to study this kind</i>'; } },
-      legend: { top: 0, left: 0, textStyle: { color: '#9aa4b1', fontSize: 10 }, itemWidth: 10, itemHeight: 8, data: ['Replies from us', 'Messages from the buyer', 'Closed in one reply'] },
-      grid: { left: 36, right: 44, top: 34, bottom: 56 },
-      xAxis: { type: 'category', data: rows.map(function (r) { return r.name.split(' /')[0].replace('Says delivered, not received', 'Says delivered').replace('Damaged in transit', 'Damaged'); }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.kind ? '#e9a93c' : '#aab2bd'; }, fontSize: 10, fontWeight: 700, interval: 0, lineHeight: 13, formatter: function (v, i) { return cxeWrap(v) + '\n{n|' + rows[i].threads + ' conv.}'; }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 14 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
-      yAxis: [
-        { type: 'value', min: 0, axisLabel: { color: CX_AX.color, fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, max: function (v) { return Math.ceil(v.max * 1.25 * 2) / 2 || 1; } },
-        { type: 'value', min: 0, max: 100, interval: 25, axisLabel: { color: '#b89a3a', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
-      ],
-      series: [
-        { name: 'Replies from us', type: 'bar', barGap: '10%', barCategoryGap: '38%', data: rows.map(function (r) { return { value: r.avg, itemStyle: { color: cxeTone(r.avg), borderRadius: [3, 3, 0, 0] } }; }), barMaxWidth: 34,
-          label: { show: true, position: 'top', color: '#e9edf3', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value.toFixed(2); } } },
-        { name: 'Messages from the buyer', type: 'bar', data: rows.map(function (r) { return r.buyer; }), itemStyle: { color: 'rgba(91,156,246,.35)', borderColor: '#5b9cf6', borderWidth: 1, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 34,
-          label: { show: true, position: 'top', color: '#8fb6f5', fontSize: 9.5, fontWeight: 800, formatter: function (p) { return p.value.toFixed(1); } } },
-        { name: 'Closed in one reply', type: 'scatter', yAxisIndex: 1, data: rows.map(function (r) { return r.one; }), symbol: 'diamond', symbolSize: 13, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 }, label: { show: true, position: 'top', distance: 4, color: '#f1c54a', fontSize: 9.5, fontWeight: 800, backgroundColor: 'rgba(4,6,10,.72)', padding: [1, 3], borderRadius: 3, formatter: function (p) { return p.value + '%'; } }, z: 6 },
-        { name: 'Target: one reply', type: 'line', data: rows.map(function () { return 1; }), symbol: 'none', lineStyle: { width: 1, color: 'rgba(47,177,112,.6)', type: 'dashed' }, tooltip: { show: false }, z: 2 }
-      ]
-    }, function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.kind = CXE.kind === r.key ? null : r.key; CXE.cause = null; CXE.ex = null; cxePaint(); });
-  }
-  function cxePaintKindCard() {
-    var k = CXE.kind ? cxeKind(CXE.kind) : null, box = $('cxeKindCard'); if (!box) { return; }
-    if (!k) { box.innerHTML = ''; return; }
-    var w = CXE.acct === 'ALL' ? k : (k.by_acct[CXE.acct] || k);
-    var dist = k.dist || {}, mx = 1; Object.keys(dist).forEach(function (n) { mx = Math.max(mx, dist[n]); });
-    var dh = '<div class="cx-dist">' + ['0', '1', '2', '3', '4', '5'].map(function (n) { var v = dist[n] || 0; return '<div class="b' + (n === '1' ? ' one' : Number(n) >= 3 ? ' hot' : '') + '" title="' + v + ' conversations with ' + (n === '5' ? '5 or more' : n) + ' replies"><span>' + (v || '') + '</span><i style="height:' + Math.max(2, v / mx * 30) + 'px"></i><span>' + (n === '5' ? '5+' : n) + '</span></div>'; }).join('') + '</div>';
-    var causes = Object.keys(k.causes || {}).map(function (c) { var m = cxeCause(c); return m ? '<span class="cx-chip' + (CXE.cause === c ? ' on' : '') + '" data-cxe-cause="' + c + '">' + esc(m.title) + '<b>' + k.causes[c] + '</b></span>' : ''; }).join('');
-    box.innerHTML = '<div class="cx-cause"><h3>' + esc(k.name) + '</h3><div class="n"><b>' + w.threads + '</b> conversations · <b>' + (w.avg_out_closed || w.avg_out).toFixed(2) + '</b> replies each · <b>' + w.one_reply_pct + '%</b> closed in one · <b>' + w.three_plus_pct + '%</b> needed three or more' + (w.med_hours != null ? ' · median <b>' + w.med_hours + ' h</b> to close' : '') + (w.open_on_us ? ' · <b style="color:var(--bad)">' + w.open_on_us + ' waiting on us</b>' : '') + '</div>' +
-      '<div class="four"><div class="f"><h4>How many replies they took</h4>' + dh + '<div style="font-size:11px;color:var(--text-3);margin-top:4px">green = closed in one · red = three or more</div></div>' +
-      '<div class="f"><h4>Why this kind runs long</h4>' + (causes ? '<div class="cx-chips" style="margin-top:2px">' + causes + '</div>' : '<div>No pattern found in these conversations.</div>') + '<div style="font-size:11px;color:var(--text-3);margin-top:8px">press a reason for the explanation and the conversations</div></div>' +
-      (k.mine ? '<div class="f mine"><h4>How I answer this kind in one reply · ' + esc(k.mine.action || '') + (k.mine.why ? ' · ' + esc(k.mine.why) : '') + '</h4><pre>' + esc(k.mine.text) + '</pre></div>' : '') + '</div></div>';
-  }
-  function cxeCauseRows() {
-    var S = CXE.study, k = CXE.kind ? cxeKind(CXE.kind) : null, rows = [];
-    Object.keys(S.causes).forEach(function (c) {
-      var m = S.causes[c], n = k ? (k.causes[c] || 0) : (CXE.acct === 'ALL' ? m.n : (m.by_acct[CXE.acct] || 0));
-      if (n) { rows.push({ key: c, title: m.title, n: n, extra: m.extra_replies, avg: m.avg_out }); }
-    });
-    return rows.sort(function (a, b) { return a.n - b.n; });
-  }
-  function cxeChartCauses() {
-    var rows = cxeCauseRows(), k = CXE.kind ? cxeKind(CXE.kind) : null;
-    setHTML('cxeCauseTitle', 'Why ' + (k ? esc(k.name.toLowerCase()) : 'conversations') + ' take more than one reply · press a reason<span class="r">conversations affected</span>');
-    if (!rows.length) { setHTML('cxeChCauses', '<div class="empty">No pattern found here.</div>'); return; }
-    cxChart('cxeChCauses', {
-      backgroundColor: 'transparent', animation: false,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
-        formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.title) + '</b><br>' + r.n + ' conversations' + (k ? ' of this kind' : '') + '<br>' + r.avg.toFixed(2) + ' replies each where it happened · ' + r.extra + ' replies after the first, fleet-wide<br><i>press for the explanation and the conversations</i>'; } },
+      tooltip: Object.assign(cxeTip(), { formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.name) + '</b> · ' + r.threads + ' conversations<br>' + segs.map(function (sg) { var v = sg[3](r); return v ? '<span style="color:' + sg[2] + '">■</span> ' + v + ' ' + sg[1].toLowerCase() : ''; }).filter(Boolean).join('<br>') + '<br><i>press to follow this kind</i>'; } }),
       grid: { left: 6, right: 40, top: 6, bottom: 6, containLabel: true },
       xAxis: { type: 'value', minInterval: 1, axisLabel: CX_AX, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } } },
-      yAxis: { type: 'category', data: rows.map(function (r) { return r.title; }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.cause ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700, width: 190, overflow: 'truncate' }, axisTick: { show: false }, axisLine: { show: false } },
-      series: [{ type: 'bar', data: rows.map(function (r) { return { value: r.n, itemStyle: { color: r.key === CXE.cause ? '#e9a93c' : r.key === 'unanswered' ? CX_HEX.needs : '#5b9cf6', borderRadius: [0, 3, 3, 0] } }; }), barMaxWidth: 18,
-        label: { show: true, position: 'right', color: '#c9cfd8', fontSize: 10.5, fontWeight: 800 } }]
-    }, function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.cause = CXE.cause === r.key ? null : r.key; CXE.ex = null; cxePaint(); });
+      yAxis: { type: 'category', data: rows.map(function (r) { return cxeKindShort(r.key); }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.kind ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
+      series: segs.map(function (sg, i) { return { name: sg[1], type: 'bar', stack: 'k', data: rows.map(function (r) { return sg[3](r) || 0; }), itemStyle: { color: sg[2], borderRadius: i === segs.length - 1 ? [0, 3, 3, 0] : 0 }, barMaxWidth: 20, label: { show: sg[0] === 'unans' || sg[0] === 'one' || sg[0] === 'more', position: 'inside', color: '#fff', fontSize: 9, fontWeight: 800, formatter: function (p) { return p.value || ''; } } }; })
+        .concat([{ name: 'Total', type: 'bar', stack: 'k', data: rows.map(function () { return 0; }), label: { show: true, position: 'right', color: '#c9cfd8', fontSize: 10.5, fontWeight: 800, formatter: function (p) { return rows[p.dataIndex].threads; } }, itemStyle: { color: 'transparent' }, tooltip: { show: false } }])
+    }, cxeKindClick(rows));
   }
+  function where_n(cut) { return cut.length; }
+  /* B. replies per conversation by kind: three plain bars, explained at the side */
+  function cxeChartKinds(cut) {
+    var rows = cxeKindRows(cut, 2).sort(function (a, b) { return b.avg - a.avg; });
+    setHTML('cxeKindsSide', cxeSide('The three bars', [
+      [CXE_COL.us, 'Replies from us', 'the average number of messages we sent per conversation of that kind, counted over the conversations that have ended. <b>2.50</b> means two and a half replies for every enquiry of that kind. 1.00 is the target.'],
+      [CXE_COL.buyer, 'Messages from the buyer', 'the average number of messages the buyer sent in the same conversations. When this is high too, the buyer kept coming back.'],
+      [CXE_COL.one, 'Closed in one reply', 'the share of ended conversations that needed exactly one reply from us — read on the right-hand % scale. Higher is better.']],
+      'The number under each kind is how many conversations it has in the window. Kinds with a single conversation are left out here.'));
+    if (!rows.length) { setHTML('cxeChKinds', '<div class="empty">Not enough conversations in this window.</div>'); return; }
+    cxChart('cxeChKinds', {
+      backgroundColor: 'transparent', animation: false,
+      tooltip: Object.assign(cxeTip(), { formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.name) + '</b> · ' + r.threads + ' conversations, ' + r.closed + ' ended<br><span style="color:' + CXE_COL.us + '">■</span> ' + r.avg.toFixed(2) + ' replies from us per ended conversation<br><span style="color:' + CXE_COL.buyer + '">■</span> ' + r.buyerAvg.toFixed(2) + ' messages from the buyer<br><span style="color:' + CXE_COL.one + '">■</span> ' + r.onePct + '% closed in one reply · ' + r.notOnePct + '% needed more' + (r.medHours != null ? '<br>median ' + r.medHours + ' h to close' : '') + (r.unans ? '<br><span style="color:#e5533d">' + r.unans + ' unanswered right now</span>' : '') + '<br><i>press to follow this kind</i>'; } }),
+      grid: { left: 36, right: 44, top: 18, bottom: 56 },
+      xAxis: cxeAxisX(rows),
+      yAxis: [
+        { type: 'value', min: 0, name: 'messages', nameTextStyle: { color: '#66707c', fontSize: 9.5 }, axisLabel: { color: CX_AX.color, fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, max: function (v) { return Math.ceil(v.max * 1.25 * 2) / 2 || 1; } },
+        { type: 'value', min: 0, max: 100, interval: 25, name: 'closed in one', nameTextStyle: { color: '#2fb170', fontSize: 9.5 }, axisLabel: { color: '#2fb170', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
+      ],
+      series: [
+        { name: 'Replies from us', type: 'bar', barGap: '12%', barCategoryGap: '34%', data: rows.map(function (r) { return r.avg; }), itemStyle: { color: CXE_COL.us, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 30, label: { show: true, position: 'top', color: '#f1c54a', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value.toFixed(2); } } },
+        { name: 'Messages from the buyer', type: 'bar', data: rows.map(function (r) { return r.buyerAvg; }), itemStyle: { color: CXE_COL.buyer, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 30, label: { show: true, position: 'top', color: '#8fb6f5', fontSize: 10, fontWeight: 800, formatter: function (p) { return p.value.toFixed(2); } } },
+        { name: 'Closed in one reply', type: 'bar', yAxisIndex: 1, data: rows.map(function (r) { return r.onePct; }), itemStyle: { color: CXE_COL.one, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 30, label: { show: true, position: 'top', color: '#5fd99a', fontSize: 10, fontWeight: 800, formatter: function (p) { return p.value + '%'; } } },
+        { name: 'Target: one reply', type: 'line', data: rows.map(function () { return 1; }), symbol: 'none', lineStyle: { width: 1, color: 'rgba(47,177,112,.6)', type: 'dashed' }, tooltip: { show: false }, z: 2 }
+      ]
+    }, cxeKindClick(rows));
+  }
+  /* C. how many replies each conversation took: counts stacked per kind */
+  function cxeChartVolume(cut) {
+    var rows = cxeKindRows(cut, 2).sort(function (a, b) { return b.avg - a.avg; });
+    var segs = [['1', 'One reply', CXE_COL.one, function (r) { return r.dist[1]; }], ['2', 'Two replies', CXE_COL.two, function (r) { return r.dist[2]; }], ['3', 'Three replies', CXE_COL.three, function (r) { return r.dist[3]; }], ['4', 'Four or more', CXE_COL.four, function (r) { return r.dist[4] + r.dist[5]; }], ['0', 'No reply yet', CXE_COL.none, function (r) { return r.dist[0]; }]];
+    var tot = cxeSum(cut);
+    setHTML('cxeVolSide', cxeSide('Conversations by replies we sent', segs.map(function (sg) { return [sg[2], sg[1], sg[0] === '1' ? 'closed or carried with a single message from us' : sg[0] === '2' ? 'we had to write twice' : sg[0] === '3' ? 'three messages from us' : sg[0] === '4' ? 'four or more — the conversations that eat the day' : 'the buyer has not been answered, or closed it first']; }),
+      'In this window: <b>' + tot.dist[1] + '</b> conversations took one reply, <b>' + tot.dist[2] + '</b> took two, <b>' + tot.dist[3] + '</b> took three, <b>' + (tot.dist[4] + tot.dist[5]) + '</b> took four or more, <b>' + tot.dist[0] + '</b> have none yet. Every conversation counts here, ended or not.'));
+    if (!rows.length) { setHTML('cxeChVol', '<div class="empty">Not enough conversations in this window.</div>'); return; }
+    cxChart('cxeChVol', {
+      backgroundColor: 'transparent', animation: false,
+      tooltip: Object.assign(cxeTip(), { formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.name) + '</b> · ' + r.threads + ' conversations<br>' + segs.map(function (sg) { var v = sg[3](r); return v ? '<span style="color:' + sg[2] + '">■</span> ' + v + ' took ' + sg[1].toLowerCase() + ' (' + Math.round(v / r.threads * 100) + '%)' : ''; }).filter(Boolean).join('<br>') + '<br><i>press to follow this kind</i>'; } }),
+      grid: { left: 36, right: 20, top: 14, bottom: 56 },
+      xAxis: cxeAxisX(rows),
+      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: CX_AX.color, fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } } },
+      series: segs.map(function (sg, i) { return { name: sg[1], type: 'bar', stack: 'v', data: rows.map(function (r) { return sg[3](r) || 0; }), itemStyle: { color: sg[2], borderRadius: i === segs.length - 1 ? [3, 3, 0, 0] : 0 }, barMaxWidth: 40, label: { show: true, position: 'inside', color: '#fff', fontSize: 9.5, fontWeight: 800, formatter: function (p) { return p.value >= 2 ? p.value : ''; } } }; })
+    }, cxeKindClick(rows));
+  }
+  function cxePaintKindCard() {
+    var k = CXE.kind, box = $('cxeKindCard'); if (!box) { return; }
+    if (!k) { box.innerHTML = ''; return; }
+    var meta = cxeKind(k), w = cxeSum(cxeCut({ kind: k }));
+    var dist = w.dist, mx = 1; dist.forEach(function (v) { mx = Math.max(mx, v); });
+    var dh = '<div class="cx-dist">' + dist.map(function (v, n) { return '<div class="b' + (n === 1 ? ' one' : n >= 3 ? ' hot' : '') + '" title="' + v + ' conversations with ' + (n === 5 ? '5 or more' : n) + ' replies"><span>' + (v || '') + '</span><i style="height:' + Math.max(2, v / mx * 30) + 'px"></i><span>' + (n === 5 ? '5+' : n) + '</span></div>'; }).join('') + '</div>';
+    var causes = Object.keys(w.causes).sort(function (a, b) { return w.causes[b] - w.causes[a]; }).map(function (c) { var m = cxeCause(c); return m ? '<span class="cx-chip' + (CXE.cause === c ? ' on' : '') + '" data-cxe-cause="' + c + '">' + esc(m.title) + '<b>' + w.causes[c] + '</b></span>' : ''; }).join('');
+    box.innerHTML = '<div class="cx-cause"><h3>' + esc(cxeKindName(k)) + ' · ' + esc(cxeRangeWords()) + '</h3><div class="n"><b>' + w.threads + '</b> conversations · <b>' + w.avg.toFixed(2) + '</b> replies each · <b>' + w.onePct + '%</b> closed in one · <b>' + w.notOnePct + '%</b> needed more' + (w.medHours != null ? ' · median <b>' + w.medHours + ' h</b> to close' : '') + (w.unans ? ' · <b style="color:var(--bad)">' + w.unans + ' unanswered</b>' : '') + '</div>' +
+      '<div class="four"><div class="f"><h4>How many replies they took</h4>' + dh + '<div style="font-size:11px;color:var(--text-3);margin-top:4px">green = one reply · red = three or more</div></div>' +
+      '<div class="f"><h4>Why this kind runs long</h4>' + (causes ? '<div class="cx-chips" style="margin-top:2px">' + causes + '</div>' : '<div>No pattern found in these conversations.</div>') + '<div style="font-size:11px;color:var(--text-3);margin-top:8px">press a reason for the explanation and the conversations</div></div>' +
+      (meta && meta.mine ? '<div class="f mine"><h4>How I answer this kind in one reply · ' + esc(meta.mine.action || '') + (meta.mine.why ? ' · ' + esc(meta.mine.why) : '') + '</h4><pre>' + esc(meta.mine.text) + '</pre></div>' : '') + '</div></div>';
+  }
+  /* D. account by account: closed in one vs not, and the replies per conversation */
   function cxeChartAccts() {
-    var S = CXE.study, k = CXE.kind ? cxeKind(CXE.kind) : null;
-    var rows = CX_ACCTS.map(function (a) { var w = k ? k.by_acct[a] : S.overall.by_acct[a]; return w && w.threads ? { acct: a, name: cxShort(a), threads: w.threads, avg: w.avg_out_closed || w.avg_out, one: w.one_reply_pct, open: w.open_on_us, gap: w.med_gap_h } : null; }).filter(Boolean);
-    setHTML('cxeAcctTitle', (k ? esc(k.name) + ' · ' : '') + 'account by account · press an account<span class="r">◆ = closed in one reply</span>');
+    var rows = CX_ACCTS.map(function (a) { var w = cxeSum(cxeCut({ acct: a, kind: CXE.kind })); if (!w.threads) { return null; } w.acct = a; w.name = cxShort(a); return w; }).filter(Boolean);
+    setHTML('cxeAcctTitle', (CXE.kind ? esc(cxeKindName(CXE.kind)) + ' · ' : '') + 'account by account · press an account');
+    setHTML('cxeAcctSide', cxeSide('The three bars, per account', [
+      [CXE_COL.one, 'Closed in one reply', 'share of that account’s ended conversations that needed one reply — right-hand % scale'],
+      [CXE_COL.four, 'Not closed in one', 'the rest: ended conversations that took two or more replies. The two green and red bars add up to 100%.'],
+      [CXE_COL.us, 'Replies per conversation', 'the account’s average replies per ended conversation — left-hand scale']],
+      'Under each account: its conversations in the window and how many are unanswered right now.'));
     if (!rows.length) { setHTML('cxeChAccts', '<div class="empty">Nothing here.</div>'); return; }
     cxChart('cxeChAccts', {
       backgroundColor: 'transparent', animation: false,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: CX_TIP.backgroundColor, borderColor: CX_TIP.borderColor, textStyle: CX_TIP.textStyle,
-        formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(cxName(r.acct)) + '</b> · ' + r.threads + ' conversations<br>■ ' + r.avg.toFixed(2) + ' replies each · ◆ ' + r.one + '% closed in one' + (r.gap != null ? '<br>first reply after ' + r.gap + ' h (median)' : '') + (r.open ? '<br><span style="color:#e5533d">' + r.open + ' waiting on us</span>' : '') + '<br><i>press to study this account</i>'; } },
-      legend: { top: 0, left: 0, textStyle: { color: '#9aa4b1', fontSize: 10 }, itemWidth: 10, itemHeight: 8, data: ['Replies per conversation', 'Closed in one reply'] },
-      grid: { left: 36, right: 44, top: 34, bottom: 58 },
-      xAxis: { type: 'category', data: rows.map(function (r) { return r.name; }), axisLabel: { color: function (v, i) { return rows[i].acct === CXE.acct ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700, interval: 0, formatter: function (v, i) { return v + '\n{n|' + rows[i].threads + ' conv.}' + (rows[i].open ? '\n{w|' + rows[i].open + ' waiting}' : ''); }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 13 }, w: { color: '#e5533d', fontSize: 9.5, fontWeight: 800, lineHeight: 13 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
+      tooltip: Object.assign(cxeTip(), { formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(cxName(r.acct)) + '</b> · ' + r.threads + ' conversations, ' + r.closed + ' ended<br><span style="color:' + CXE_COL.one + '">■</span> ' + r.onePct + '% closed in one (' + r.one + ')<br><span style="color:' + CXE_COL.four + '">■</span> ' + r.notOnePct + '% not closed in one (' + (r.two + r.three + r.zero) + ')<br><span style="color:' + CXE_COL.us + '">■</span> ' + r.avg.toFixed(2) + ' replies per conversation' + (r.medGap != null ? '<br>first reply after ' + r.medGap + ' h (median)' : '') + (r.unans ? '<br><span style="color:#e5533d">' + r.unans + ' unanswered</span>' : '') + '<br><i>press to follow this account</i>'; } }),
+      grid: { left: 36, right: 44, top: 18, bottom: 58 },
+      xAxis: { type: 'category', data: rows.map(function (r) { return r.name; }), axisLabel: { color: function (v, i) { return rows[i].acct === CXE.acct ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700, interval: 0, formatter: function (v, i) { return v + '\n{n|' + rows[i].threads + ' conv.}' + (rows[i].unans ? '\n{w|' + rows[i].unans + ' unanswered}' : ''); }, rich: { n: { color: '#66707c', fontSize: 9.5, fontWeight: 700, lineHeight: 13 }, w: { color: '#e5533d', fontSize: 9.5, fontWeight: 800, lineHeight: 13 } } }, axisTick: { show: false }, axisLine: { lineStyle: { color: 'rgba(255,255,255,.15)' } } },
       yAxis: [
-        { type: 'value', min: 0, axisLabel: { color: CX_AX.color, fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, max: function (v) { return Math.ceil(v.max * 1.25 * 2) / 2 || 1; } },
-        { type: 'value', min: 0, max: 100, interval: 25, axisLabel: { color: '#b89a3a', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
+        { type: 'value', min: 0, name: 'replies', nameTextStyle: { color: '#66707c', fontSize: 9.5 }, axisLabel: { color: CX_AX.color, fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, max: function (v) { return Math.ceil(v.max * 1.25 * 2) / 2 || 1; } },
+        { type: 'value', min: 0, max: 100, interval: 25, name: '% of ended', nameTextStyle: { color: '#66707c', fontSize: 9.5 }, axisLabel: { color: '#9aa4b1', fontSize: 10, formatter: '{value}%' }, splitLine: { show: false } }
       ],
       series: [
-        { name: 'Replies per conversation', type: 'bar', barGap: '10%', barCategoryGap: '38%', data: rows.map(function (r) { return { value: r.avg, itemStyle: { color: cxeTone(r.avg), borderRadius: [3, 3, 0, 0] } }; }), barMaxWidth: 34, label: { show: true, position: 'top', color: '#e9edf3', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value.toFixed(2); } } },
-        { name: 'Closed in one reply', type: 'scatter', yAxisIndex: 1, data: rows.map(function (r) { return r.one; }), symbol: 'diamond', symbolSize: 13, itemStyle: { color: '#f1c54a', borderColor: '#1a1200', borderWidth: 1 }, label: { show: true, position: 'top', distance: 4, color: '#f1c54a', fontSize: 9.5, fontWeight: 800, backgroundColor: 'rgba(4,6,10,.72)', padding: [1, 3], borderRadius: 3, formatter: function (p) { return p.value + '%'; } }, z: 6 }
+        { name: 'Closed in one reply', type: 'bar', yAxisIndex: 1, barGap: '12%', barCategoryGap: '34%', data: rows.map(function (r) { return r.onePct; }), itemStyle: { color: CXE_COL.one, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 30, label: { show: true, position: 'top', color: '#5fd99a', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value + '%'; } } },
+        { name: 'Not closed in one', type: 'bar', yAxisIndex: 1, data: rows.map(function (r) { return r.notOnePct; }), itemStyle: { color: CXE_COL.four, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 30, label: { show: true, position: 'top', color: '#f08a7a', fontSize: 10.5, fontWeight: 900, formatter: function (p) { return p.value + '%'; } } },
+        { name: 'Replies per conversation', type: 'bar', data: rows.map(function (r) { return r.avg; }), itemStyle: { color: CXE_COL.us, borderRadius: [3, 3, 0, 0] }, barMaxWidth: 30, label: { show: true, position: 'top', color: '#f1c54a', fontSize: 10, fontWeight: 800, formatter: function (p) { return p.value.toFixed(2); } } }
       ]
     }, function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.acct = CXE.acct === r.acct ? 'ALL' : r.acct; CXE.ex = null; cxePaint(); });
+  }
+  /* E. the reasons, counted inside the cut */
+  function cxeCauseRows() {
+    var S = CXE.study, w = cxeSum(cxeCut({ kind: CXE.kind })), rows = [];
+    Object.keys(S.causes).forEach(function (c) { var n = w.causes[c] || 0; if (n) { rows.push({ key: c, title: S.causes[c].title, n: n }); } });
+    return rows.sort(function (a, b) { return a.n - b.n; });
+  }
+  function cxeChartCauses() {
+    var rows = cxeCauseRows(), k = CXE.kind;
+    setHTML('cxeCauseTitle', 'Why ' + (k ? esc(cxeKindName(k).toLowerCase()) : 'conversations') + ' take more than one reply · press a reason');
+    setHTML('cxeCauseSide', cxeSide('How to read it', [[CXE_COL.buyer, 'Conversations affected', 'how many conversations in the window show that pattern in our replies or the buyer’s follow-ups. One conversation can show several.'], [CXE_COL.open, 'Unanswered', 'the buyer is waiting for a reply right now — the one reason that is pure cost']],
+      'Press a reason: what it looks like, why it costs replies, how to close it in one, and the conversations behind it.'));
+    if (!rows.length) { setHTML('cxeChCauses', '<div class="empty">No pattern found here.</div>'); return; }
+    cxChart('cxeChCauses', {
+      backgroundColor: 'transparent', animation: false,
+      tooltip: Object.assign(cxeTip(), { formatter: function (ps) { var r = rows[ps[0].dataIndex]; if (!r) { return ''; } return '<b>' + esc(r.title) + '</b><br>' + r.n + ' conversations' + (k ? ' of this kind' : '') + ' in the window<br><i>press for the explanation and the conversations</i>'; } }),
+      grid: { left: 6, right: 40, top: 6, bottom: 6, containLabel: true },
+      xAxis: { type: 'value', minInterval: 1, axisLabel: CX_AX, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } } },
+      yAxis: { type: 'category', data: rows.map(function (r) { return r.title; }), axisLabel: { color: function (v, i) { return rows[i].key === CXE.cause ? '#e9a93c' : '#aab2bd'; }, fontSize: 10.5, fontWeight: 700, width: 190, overflow: 'truncate' }, axisTick: { show: false }, axisLine: { show: false } },
+      series: [{ type: 'bar', data: rows.map(function (r) { return { value: r.n, itemStyle: { color: r.key === CXE.cause ? '#e9a93c' : r.key === 'unanswered' ? CX_HEX.needs : '#5b9cf6', borderRadius: [0, 3, 3, 0] } }; }), barMaxWidth: 18, label: { show: true, position: 'right', color: '#c9cfd8', fontSize: 10.5, fontWeight: 800 } }]
+    }, function (p) { if (p.componentType !== 'series') { return; } var r = rows[p.dataIndex]; if (!r) { return; } CXE.cause = CXE.cause === r.key ? null : r.key; CXE.ex = null; cxePaint(); });
   }
   function cxePaintCauseCard() {
     var box = $('cxeCauseCard'); if (!box) { return; }
     var m = CXE.cause ? cxeCause(CXE.cause) : null;
     if (!m) { box.innerHTML = ''; return; }
-    var kinds = Object.keys(m.by_kind).map(function (k) { var kk = cxeKind(k); return '<span class="cx-chip' + (CXE.kind === k ? ' on' : '') + '" data-cxe-kind="' + esc(k) + '">' + esc(kk ? kk.name : k) + '<b>' + m.by_kind[k] + '</b></span>'; }).join('');
-    var accts = Object.keys(m.by_acct).map(function (a) { return '<span class="cx-chip' + (CXE.acct === a ? ' on' : '') + '" data-cxe-acct="' + a + '">' + esc(cxShort(a)) + '<b>' + m.by_acct[a] + '</b></span>'; }).join('');
-    box.innerHTML = '<div class="cx-cause"><h3>' + esc(m.title) + '</h3><div class="n"><b>' + m.n + '</b> conversations in ' + CXE.study.window_days + ' days · <b>' + m.avg_out.toFixed(2) + '</b> replies each where it happened · <b>' + m.extra_replies + '</b> replies after the first, fleet-wide</div>' +
+    var hit = cxeCut({ kind: CXE.kind }).filter(function (r) { return (',' + r[9] + ',').indexOf(',' + CXE.cause + ',') >= 0; }), w = cxeSum(hit);
+    var byK = {}, byA = {}; hit.forEach(function (r) { byK[r[1]] = (byK[r[1]] || 0) + 1; byA[r[0]] = (byA[r[0]] || 0) + 1; });
+    var kinds = Object.keys(byK).sort(function (a, b) { return byK[b] - byK[a]; }).map(function (k) { return '<span class="cx-chip' + (CXE.kind === k ? ' on' : '') + '" data-cxe-kind="' + esc(k) + '">' + esc(cxeKindName(k)) + '<b>' + byK[k] + '</b></span>'; }).join('');
+    var accts = Object.keys(byA).sort(function (a, b) { return byA[b] - byA[a]; }).map(function (a) { return '<span class="cx-chip' + (CXE.acct === a ? ' on' : '') + '" data-cxe-acct="' + a + '">' + esc(cxShort(a)) + '<b>' + byA[a] + '</b></span>'; }).join('');
+    box.innerHTML = '<div class="cx-cause"><h3>' + esc(m.title) + '</h3><div class="n"><b>' + w.threads + '</b> conversations in the window · <b>' + w.avgAll.toFixed(2) + '</b> replies each where it happened · <b>' + w.extra + '</b> replies after the first</div>' +
       '<div class="four"><div class="f"><h4>What it looks like</h4>' + esc(m.sign) + '</div><div class="f"><h4>Why it costs replies</h4>' + esc(m.cost) + '</div><div class="f"><h4>How to close it in one</h4>' + esc(m.fix) + '</div>' +
       (m.mine ? '<div class="f mine"><h4>My response in that situation</h4><pre>' + esc(m.mine) + '</pre></div>' : '') + '</div>' +
       '<div class="cx-chips"><span class="cx-chip q">Where it happens:</span>' + kinds + '</div><div class="cx-chips"><span class="cx-chip q">Which accounts:</span>' + accts + '</div></div>';
   }
   function cxePaintActions() {
     var box = $('cxeActions'); if (!box) { return; }
-    var acts = (CXE.study.actions || []).slice(0, 6);
+    var S = CXE.study, cut = cxeCut({ kind: CXE.kind }), acts = [];
+    Object.keys(S.causes).forEach(function (c) { var hit = cut.filter(function (r) { return (',' + r[9] + ',').indexOf(',' + c + ',') >= 0; }); if (hit.length) { acts.push({ key: c, title: S.causes[c].title, fix: S.causes[c].fix, threads: hit.length, extra: hit.reduce(function (x, r) { return x + Math.max(0, r[4] - 1); }, 0) }); } });
+    acts.sort(function (a, b) { return b.extra - a.extra; }); acts = acts.slice(0, 6);
     if (!acts.length) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="cx-lbl" style="margin-top:14px">What would save the most replies · press one<span class="r">ranked by the replies after the first in the conversations where it happened</span></div><div class="cx-acts2">' +
-      acts.map(function (a, i) { return '<div class="cx-act2' + (CXE.cause === a.key ? ' on' : '') + '" data-cxe-cause="' + a.key + '"><div class="r">' + (i + 1) + ' · ' + a.threads + ' CONVERSATIONS · <b style="color:var(--bad)">' + a.extra_replies + '</b> EXTRA REPLIES</div><div class="t">' + esc(a.title) + '</div><div class="s">' + esc(a.fix) + '</div></div>'; }).join('') + '</div>';
+    box.innerHTML = '<div class="cx-lbl" style="margin-top:14px">What would save the most replies in this window · press one<span class="r">ranked by the replies after the first in the conversations where it happened</span></div><div class="cx-acts2">' +
+      acts.map(function (a, i) { return '<div class="cx-act2' + (CXE.cause === a.key ? ' on' : '') + '" data-cxe-cause="' + a.key + '"><div class="r">' + (i + 1) + ' · ' + a.threads + ' CONVERSATIONS · <b style="color:var(--bad)">' + a.extra + '</b> EXTRA REPLIES</div><div class="t">' + esc(a.title) + '</div><div class="s">' + esc(a.fix) + '</div></div>'; }).join('') + '</div>';
   }
   function cxeExamplesList() {
-    var m = CXE.cause ? cxeCause(CXE.cause) : null, k = CXE.kind ? cxeKind(CXE.kind) : null;
+    var m = CXE.cause ? cxeCause(CXE.cause) : null, k = CXE.kind ? cxeKind(CXE.kind) : null, rg = cxeRange();
     var list = m ? m.examples : k ? k.examples : [];
     if (m && k) { list = list.filter(function (e) { return e.nat === k.key; }); if (!list.length) { list = k.examples.filter(function (e) { return e.causes.indexOf(m.key) >= 0; }); } }
     if (CXE.acct !== 'ALL') { list = list.filter(function (e) { return e.acct === CXE.acct; }); }
-    return list;
+    var inWin = list.filter(function (e) { var d = String(e.first_at || '').slice(0, 10); return d >= rg[0] && d <= rg[1]; });
+    return inWin.length ? inWin : list;
   }
   function cxeStatusWord(st) { return st === 'open_on_us' ? ['waiting on us', 'open'] : st === 'fresh' ? ['buyer wrote today', 'open'] : st === 'waiting_on_buyer' ? ['with the buyer', ''] : st === 'closed_by_buyer' ? ['buyer closed it', 'done'] : ['ended', 'done']; }
   function cxePaintExamples() {
@@ -924,7 +998,8 @@
     var list = cxeExamplesList(), m = CXE.cause ? cxeCause(CXE.cause) : null, k = CXE.kind ? cxeKind(CXE.kind) : null;
     if (!m && !k) { box.innerHTML = '<div class="cx-hint">Press a kind or a reason above: the conversations behind it open here, each one readable, and openable on the page when it is still in the window.</div>'; return; }
     if (!list.length) { box.innerHTML = '<div class="cx-hint">No example conversations kept for this combination' + (CXE.acct !== 'ALL' ? ' on ' + esc(cxName(CXE.acct)) : '') + '.</div>'; return; }
-    var h = '<div class="cx-lbl" style="margin-top:14px">The conversations · press one to read it<span class="r">' + list.length + ' kept · longest first</span></div>';
+    var rg0 = cxeRange(), outside = list.some(function (e) { var d = String(e.first_at || '').slice(0, 10); return d < rg0[0] || d > rg0[1]; });
+    var h = '<div class="cx-lbl" style="margin-top:14px">The conversations · press one to read it<span class="r">' + list.length + ' kept · longest first' + (outside ? ' · none kept inside this window, so the longest of the last 30 days are shown' : '') + '</span></div>';
     list.forEach(function (e, i) {
       var id = (e.acct + '|' + e.buyer + '|' + e.item_id).replace(/[^\w|.-]/g, '_'), sw = cxeStatusWord(e.status);
       var live = cxAll().filter(function (c) { return c.account === e.acct && cxStr(c.buyer).toLowerCase() === cxStr(e.buyer).toLowerCase() && cxStr(c.item_id) === cxStr(e.item_id); })[0];
@@ -953,7 +1028,7 @@
     render: function () {
       return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Customer Service</span></h1>' +
         '<span class="sub">Every buyer enquiry on every account, read through eBay’s API · how I would answer, beside the team’s reply · approve & send, edit, keep as policy, set aside</span>' +
-        '<span class="cx-effbtn" id="cxEffortBtn" data-cx-effort="1"><i>▮▮▮</i> How many replies each issue costs us</span><button class="minibtn" id="cxRefresh">Refresh</button></div>' +
+        '<button class="minibtn" id="cxRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="cx-top" id="cxTop"></div>' +
         '<div class="card enter d2"><div class="bd">' +
         '<div class="cx-kpis" id="cxTiles"></div>' +
@@ -961,22 +1036,22 @@
         '<div class="cx-lbl">Account<span class="r">red number = enquiries nobody has answered</span></div><div class="cx-accts" id="cxAccts"></div>' +
         '<div class="cx-lbl">Window</div><div class="cx-row" id="cxWin"></div>' +
         '</div></div>' +
-        '<div class="card" id="cxEffortCard" style="display:none;margin-top:14px"><div class="bd" id="cxEffort"></div></div>' +
         '<div id="cxQueue"></div>' +
+        '<div class="card enter d3" id="cxEffortCard" style="margin-top:14px"><div class="bd" id="cxEffort"><div class="spinner"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:14px"><div class="bd"><div id="cxCharts"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:16px"><div class="bd" id="cxUnd"></div></div></div>';
     },
     init: function () {
       CX.open = []; CX.skipped = {}; CX.det = {}; CX.more = false; CX.day = null; CX.drill = false;
-      CXE.open = false; CXE.ex = null;
-      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }; }
+      CXE.ex = null; CXE.cause = null;
+      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }; }
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {
-        var te = ev.target.closest('[data-cx-effort],[data-cxe-acct],[data-cxe-kind],[data-cxe-cause],[data-cxe-ex],[data-cxe-live]');
+        var te = ev.target.closest('[data-cxe-win],[data-cxe-acct],[data-cxe-kind],[data-cxe-cause],[data-cxe-ex],[data-cxe-live]');
         if (te) {
           ev.stopPropagation();
-          if (te.hasAttribute('data-cx-effort')) { cxeOpen(); }
+          if (te.hasAttribute('data-cxe-win')) { CXE.win = te.getAttribute('data-cxe-win'); CXE.ex = null; cxePaint(); }
           else if (te.hasAttribute('data-cxe-live')) { cxeOpenLive(te.getAttribute('data-cxe-live')); }
           else if (te.hasAttribute('data-cxe-ex')) { var ex = te.getAttribute('data-cxe-ex'); CXE.ex = CXE.ex === ex ? null : ex; cxePaintExamples(); }
           else if (te.hasAttribute('data-cxe-acct')) { var ea = te.getAttribute('data-cxe-acct'); CXE.acct = CXE.acct === ea && ea !== 'ALL' ? 'ALL' : ea; CXE.ex = null; cxePaint(); }
@@ -984,7 +1059,7 @@
           else if (te.hasAttribute('data-cxe-cause')) { var ec = te.getAttribute('data-cxe-cause'); CXE.cause = CXE.cause === ec ? null : ec; CXE.ex = null; cxePaint(); var cc = $('cxeCauseCard'); if (cc && cc.firstChild) { cc.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
           return;
         }
-        var t = ev.target.closest('[data-cx-drill],[data-cx-acct],[data-cx-nat],[data-cx-natclear],[data-cx-status],[data-cx-days],[data-cx-dayclear],[data-cx-pick],[data-cx-open],[data-cx-openmore],[data-cx-more],[data-cx-pol]');
+        var t = ev.target.closest('[data-cx-drill],[data-cx-acct],[data-cx-nat],[data-cx-natclear],[data-cx-status],[data-cx-days],[data-cx-day],[data-cx-dayclear],[data-cx-pick],[data-cx-open],[data-cx-openmore],[data-cx-more],[data-cx-pol]');
         if (!t) { return; }
         if (t.hasAttribute('data-cx-drill')) {
           /* the owner's drill: this kind, this account, every open case, all of them opened */
@@ -1001,6 +1076,7 @@
         else if (t.hasAttribute('data-cx-natclear')) { CX.nature = 'ALL'; cxReset(); cxRepaint(); }
         else if (t.hasAttribute('data-cx-status')) { CX.status = t.getAttribute('data-cx-status'); cxReset(); if (!CX.acct) { CX.acct = 'ALL'; } cxRepaint(); cxScrollQueue(); }
         else if (t.hasAttribute('data-cx-dayclear')) { CX.day = null; cxReset(); cxRepaint(); }
+        else if (t.hasAttribute('data-cx-day')) { var dd = t.getAttribute('data-cx-day'); CX.day = CX.day === dd ? null : dd; cxReset(); if (!CX.acct) { CX.acct = 'ALL'; } cxRepaint(); if (CX.day) { cxScrollQueue(); } }
         else if (t.hasAttribute('data-cx-pick')) { CX.pick = Number(t.getAttribute('data-cx-pick')) || 1; cxPaintFilters(); if (CX.acct) { cxPaintQueue(); } }
         else if (t.hasAttribute('data-cx-days')) { CX.days = Number(t.getAttribute('data-cx-days')) || 7; CX.day = null; cxReset(); CX.det = {}; cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }
         else if (t.hasAttribute('data-cx-open')) { var k = t.getAttribute('data-cx-open'); delete CX.skipped[k]; if (CX.open.indexOf(k) < 0) { if (CX.open.length >= Math.max(CX.pick, 10)) { CX.open.shift(); } CX.open.push(k); } cxPaintQueue(); var el = cxCardEl(k); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
@@ -1011,14 +1087,20 @@
             .then(function () { toast('Policy updated'); return cxLoad(true); }).catch(function (e) { toast(String((e && e.message) || e)); });
         }
       };
+      root.onchange = function (ev) {
+        var id = ev.target && ev.target.id;
+        if (id === 'cxeFrom' || id === 'cxeTo') { var v = ev.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { return; } if (id === 'cxeFrom') { CXE.from = v; } else { CXE.to = v; } CXE.win = 'custom'; cxePaint(); }
+      };
       if (CX.timer) { clearInterval(CX.timer); }
       CX.timer = setInterval(function () {
         if (!$('cxRoot')) { clearInterval(CX.timer); CX.timer = null; return; }
         if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') { return; }
         cxLoad(true).then(function () { if (CX.acct) { cxPaintQueue(); } });
+        cxeLoad(true);
       }, 5 * 60 * 1000);
-      if (!CX.resized) { CX.resized = true; window.addEventListener('resize', function () { var ec = window.echarts; if (!ec) { return; } ['cxChDay', 'cxChKind', 'cxChTeam', 'cxeChKinds', 'cxeChCauses', 'cxeChAccts'].forEach(function (id) { var el = $(id); var i = el && ec.getInstanceByDom(el); if (i) { i.resize(); } }); }); }
+      if (!CX.resized) { CX.resized = true; window.addEventListener('resize', function () { var ec = window.echarts; if (!ec) { return; } ['cxChTeam', 'cxeChStage', 'cxeChKinds', 'cxeChVol', 'cxeChCauses', 'cxeChAccts'].forEach(function (id) { var el = $(id); var i = el && ec.getInstanceByDom(el); if (i) { i.resize(); } }); }); }
       cxLoad(false);
+      cxeLoad(false);
     }
   };
 })();
