@@ -44,7 +44,7 @@
   function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000); }
   /* the owner's day numbering: 1 day = today's orders, 2 days = yesterday's, 13 days = thirteen days back */
   function dayNo(ymd, today) { return daysBetween(ymd, today) + 1; }
-  function dayTitle(ymd, today) { var n = dayNo(ymd, today); return n === 1 ? '1 day' : n + ' days'; }
+  function dayTitle(ymd, today) { var n = dayNo(ymd, today); return n < 1 ? 'tonight' : n === 1 ? '1 day' : n + ' days'; }
   function niceAt(iso) {
     if (!iso) return '';
     var d = new Date(iso); if (isNaN(d)) return String(iso).slice(0, 16);
@@ -286,6 +286,9 @@
     TK.busy = true;
     if (!quiet) { var f = q('tkFresh'); if (f && !TK.data) f.innerHTML = '<span class="spinner" style="width:14px;height:14px"></span> reading…'; }
     return api('trackingBoard', payload(fresh)).then(function (d) {
+      /* 5 Dec: ages, "N days" labels and the deadline card count on the UK calendar (d.today_uk), as the engine judges;
+         the span itself (from/to, the day tabs) stays on the books' Pakistan-clock day */
+      if (d.today_uk) d.today = d.today_uk;
       TK.data = d; TK.err = ''; TK.busy = false; paint();
     })['catch'](function (e) {
       TK.busy = false; TK.err = String((e && e.message) || e || 'request failed');
@@ -845,7 +848,7 @@
     if (TK.jbusy === key) return;
     TK.jbusy = key;
     api('trackingBoard', { window: 'custom', from: D, to: D, account: cumAcct(), box: 'orders', lean: 1 }).then(function (d) {
-      TK.jbusy = ''; TK.jrows[key] = { list: d.list || [], total: n0(d.list_total), today: d.today }; done(TK.jrows[key]);
+      TK.jbusy = ''; TK.jrows[key] = { list: d.list || [], total: n0(d.list_total), today: d.today_uk || d.today }; done(TK.jrows[key]);
     })['catch'](function (e) { TK.jbusy = ''; done({ list: [], total: 0, err: String((e && e.message) || e) }); });
   }
   function paintJourneyChart() {
@@ -995,7 +998,7 @@
     var ukLeg = E && E.uk_leg ? E.uk_leg : null, ukN = 0, ukLe2 = 0, ukLe3 = 0;
     if (ukLeg) Object.keys(ukLeg).forEach(function (k) { ukN += n0(ukLeg[k]); if (Number(k) <= 2) ukLe2 += n0(ukLeg[k]); if (Number(k) <= 3) ukLe3 += n0(ukLeg[k]); });
     var row = function (box, tone, name, ruleTxt, evTxt) { return '<div class="r ' + tone + '"><div class="t"><b>' + esc(name) + '</b><span class="n">' + numBtn(box, B[box], Object.assign({ label: name }, WX)) + '</span></div><div class="ru">' + ruleTxt + '</div>' + (evTxt ? '<div class="ev">' + evTxt + '</div>' : '') + '</div>'; };
-    var h = '<div class="tk-note" style="margin:0 0 8px">The page never guesses from a feeling. A parcel is <b>will miss</b> only for a reason that, in the engine’s own record of the last 45 days, missed every time or as near as makes no difference — the exact figures stand beside each reason' + (E ? ' (<b>' + cnt(E.n) + '</b> parcels ordered ' + esc(niceDay(E.since)) + ' – ' + esc(niceDay(E.until)) + ', <b>' + cnt(E.delivered) + '</b> delivered, <b>' + pct(E.by_rule, E.delivered) + '</b> of them within the ' + rule + ' days)' : '') + '. Everything softer is <b>at risk</b> (amber) and is not counted as will miss. “In the UK” on its own is never a reason: a parcel that arrived in the UK takes <b>' + (ukN ? pct(ukLe2, ukN) : '…') + '</b> of the time 2 days or less to the door and <b>' + (ukN ? pct(ukLe3, ukN) : '…') + '</b> of the time 3 days or less — so it only matters when the days left are fewer than that. The counts below are for ' + esc(TK.day ? dayTitle(TK.day, d.today) + ' (' + niceDay(TK.day) + ')' : 'the whole span') + (TK.account ? ', ' + esc(TK.account) : '') + '; press one and the orders open here.</div>';
+    var h = '<div class="tk-note" style="margin:0 0 8px">The page never guesses from a feeling. A parcel is <b>will miss</b> only for a reason that, in the engine’s own record of the last 45 days, missed every time or as near as makes no difference — the exact figures stand beside each reason' + (E ? ' (<b>' + cnt(E.n) + '</b> parcels ordered ' + esc(niceDay(E.since)) + ' – ' + esc(niceDay(E.until)) + ', <b>' + cnt(E.delivered) + '</b> delivered, <b>' + pct(E.by_rule, E.delivered) + '</b> of them within the ' + rule + ' days)' : '') + '. Everything softer is <b>at risk</b> (amber) and is not counted as will miss. “In the UK” on its own is never a reason: a parcel that arrived in the UK takes <b>' + (ukN ? pct(ukLe2, ukN) : '…') + '</b> of the time 2 days or less to the door and <b>' + (ukN ? pct(ukLe3, ukN) : '…') + '</b> of the time 3 days or less — so it only matters when the days left are fewer than that. The counts below are for ' + esc(TK.day ? dayTitle(TK.day, d.today) + ' (' + niceDay(TK.day) + ')' : 'the whole span') + (TK.account ? ', ' + esc(TK.account) : '') + '; press one and the orders open here. Days are counted on the UK calendar: day 1 is the order’s day tab, day ' + rule + ' the final day, and the hours named here are UK hours of that same day (the books’ Pakistan clock runs five hours ahead and is not used for this).</div>';
     h += '<div class="tk-sec" style="margin:4px 0 6px">Will miss — counted in red</div><div class="tk-w10">' +
       row('late_past', 'bad', 'Past the rule', 'Day <b>' + (rule + 1) + ' or more</b> and no delivered scan. A fact, not a forecast: the ten days are over.', '') +
       row('late_not_uk', 'bad', 'Day 9 or later, not in the UK', 'From <b>day ' + (rule - 1) + '</b> (two days left including today) the parcel has no scan in the UK at all: still in China, in the air, or no scan. Arrival, customs and a courier cannot all happen in the days left. (Day 8 was measured too and is amber, not red: some couriers’ first UK scan is the delivery itself, so a parcel with no UK scan on day 8 still arrives more often than a red label allows.)', E ? rec(E.not_uk_day9, 'parcels with no UK scan at the start of day 9') + ' · day 8: ' + rec(E.not_uk_day8, '') : '') +

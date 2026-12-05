@@ -1987,6 +1987,12 @@ function ttNice(iso) {
 }
 /* the Pakistan-clock day the books use (the day tabs are named on it) */
 function ttPkDay(ms) { return new Date((ms || Date.now()) + 5 * 3600000).toISOString().slice(0, 10); }
+/* the UK calendar day — the one the parcels' days are counted on (day 1 = the order's day tab, day 10 the final day),
+   so that "20:00 on the final day" is 20:00 of that same UK day. The Pakistan clock is five hours ahead: between 19:00
+   and midnight UK the books already sit on tomorrow's tab, and counting on that clock called the final day's parcels
+   "will miss" on the eve at 20:00 UK, let them go at UK midnight and "past" at 19:00 the next day (5 Dec 2026, seen
+   in the 23:00 and 02:00 hourly reads: 40 → 0 with not one delivery). */
+function ttUkYmd(ms) { const p = ttUkParts(ms || Date.now()); return p.y + '-' + String(p.m).padStart(2, '0') + '-' + String(p.d).padStart(2, '0'); }
 /* the team's own Delivery Status cell, folded to one spelling per meaning so the boxes do not split
    on case or spacing ("Contact Customer/ Late" and "contact customer/late" are one box) */
 function ttSheetStatus(s) {
@@ -2007,7 +2013,7 @@ function ttSheetStatus(s) {
 /* one order's place in the chain, in the words the team uses. 3 Dec (owner): no "late", no "any issue" —
    the day number says where the parcel is on that day; only what the courier itself reports is an issue */
 function ttJudge(r, rules, nowMs) {
-  const age = r.day ? Math.max(1, Math.round((Date.parse(ttPkDay(nowMs) + 'T00:00:00Z') - Date.parse(r.day + 'T00:00:00Z')) / 86400000) + 1) : 0;
+  const age = r.day ? Math.max(1, Math.round((Date.parse(ttUkYmd(nowMs) + 'T00:00:00Z') - Date.parse(r.day + 'T00:00:00Z')) / 86400000) + 1) : 0; // UK calendar, as ttEvidence counts
   const flags = [];
   const sinceLatest = r.latest_at ? (nowMs - Date.parse(r.latest_at)) / 86400000 : null;
   if (r.tracking && r.stage !== 'delivered' && !r.unchecked) {
@@ -2052,7 +2058,9 @@ function ttJudge(r, rules, nowMs) {
      at risk (amber, not counted as will miss):
        not_uk      — day 7 or 8 and not in the UK
        no_courier  — day 8 / day 9 morning, in the UK, no courier yet
-       national    — final day, with the national courier, after 12:00 */
+       national    — final day, with the national courier, after 12:00
+     days are counted on the UK calendar (ttUkYmd), exactly as ttEvidence measured them; the hours are UK hours of
+     that same day. */
   let late = '', risk = '';
   if (r.day && r.stage !== 'delivered' && !r.cancelled) {
     const D = rules.delivered_days, inUk = ['arrived_uk', 'customs_cleared', 'national', 'local', 'out_for_delivery'].indexOf(r.stage) >= 0;
@@ -36152,7 +36160,7 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       await ensureTrackTraceSchema(ctx.env);
       const rules = await ttRules(ctx.env);
-      const today = ttPkDay(Date.now());
+      const today = ttPkDay(Date.now()), todayUk = ttUkYmd(Date.now());
       let win = String(p.window || 'd13'), from, to;
       const okDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
       const dn = /^d(\d{1,2})$/.exec(win);
@@ -36187,7 +36195,7 @@ const ROUTES = {
       const tzRow = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tt_tz_fixed_at'").first().catch(() => null);
       const evidence = await ttEvidence(ctx.env, rules).catch(() => null);
       const audit = ttAudit(base, rules, Date.now(), tzRow && tzRow.value);
-      return { window: win, from, to, today, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL, audit, evidence,
+      return { window: win, from, to, today, today_uk: todayUk, account, box, day, rules, stages: TT_STAGES, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL, audit, evidence,
         boxes: base.boxes, days: base.days, cuts: base.cuts, accounts: base.accounts, all_accounts: base.all_accounts, sheet_keys: base.sheet_keys, round: base.round, mirror: base.mirror,
         day_row: dayCut ? dayCut.total : null, day_accounts: dayCut ? dayCut.accounts : null,
         list, list_total: listTotal, fresh: base.fresh, computed_at: base.computed_at, basis: base.source,
