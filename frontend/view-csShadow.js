@@ -746,7 +746,8 @@
     if (w === 'custom') { var a = CXE.from || cxeShift(t, -6), b = CXE.to || t; return a <= b ? [a, b] : [b, a]; }
     var n = Number(w) || 7; return [cxeShift(t, -(n - 1)), t];
   }
-  function cxeRangeWords() { var r = cxeRange(), w = CXE_WINS.filter(function (x) { return x[0] === CXE.win; })[0]; return (w ? w[1] : 'window') + ' · ' + (r[0] === r[1] ? cxDayLbl(r[0]) : cxDayLbl(r[0]) + ' – ' + cxDayLbl(r[1])); }
+  function cxeDayLbl(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch (e) { return d; } }
+  function cxeRangeWords() { var r = cxeRange(), w = CXE_WINS.filter(function (x) { return x[0] === CXE.win; })[0]; return (w ? w[1] : 'window') + ' · ' + (r[0] === r[1] ? cxeDayLbl(r[0]) : cxeDayLbl(r[0]) + ' – ' + cxeDayLbl(r[1])); }
   /* the rows inside the window and the account (and the kind, when asked) */
   function cxeCut(o) {
     o = o || {}; var rg = cxeRange(), a = o.acct !== undefined ? o.acct : CXE.acct, k = o.kind !== undefined ? o.kind : null;
@@ -817,7 +818,7 @@
     var kcut = CXE.kind ? cxeSum(cxeCut({ kind: CXE.kind })) : where;
     setHTML('cxeKpis',
       kp('Conversations', kcut.threads, kcut.closed + ' ended · <b style="color:var(--bad)">' + kcut.unans + ' unanswered</b>' + (kcut.wob ? ' · ' + kcut.wob + ' with the buyer' : '') + (CXE.kind ? ' · ' + esc(cxeKindShort(CXE.kind)) : '')) +
-      kp('Replies per conversation', kcut.avg.toFixed(2), 'average over the ended ones · median ' + kcut.medOut + ' · longest ' + kcut.max, cxeTone(kcut.avg)) +
+      kp('Replies per conversation', kcut.avg.toFixed(2), (kcut.closed ? 'average over the ' + kcut.closed + ' ended ones · median ' + kcut.medOut : 'average over all of them — none has ended yet') + ' · longest ' + kcut.max, cxeTone(kcut.avg)) +
       kp('Closed in one reply', kcut.onePct + '%', kcut.one + ' of ' + kcut.closed + ' ended conversations', kcut.onePct >= 60 ? CX_HEX.sent : kcut.onePct >= 40 ? CX_HEX.hand : CX_HEX.needs) +
       kp('Not closed in one', kcut.notOnePct + '%', kcut.two + ' took two · ' + kcut.three + ' took three or more', kcut.notOnePct <= 40 ? CX_HEX.sent : kcut.notOnePct <= 60 ? CX_HEX.hand : CX_HEX.needs) +
       kp('Replies after the first', kcut.extra, (kcut.replies ? Math.round(kcut.extra / kcut.replies * 100) : 0) + '% of all ' + kcut.replies + ' replies sent — the cost', CX_HEX.needs) +
