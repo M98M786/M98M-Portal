@@ -222,6 +222,8 @@
           '<div id="tkPanel"></div>' +
           '<div id="tkErr"></div>' +
         '</div></div>' +
+        /* 5 Dec (owner, morning): the deadline card goes straight after the order-day boxes, above the chart */
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">The 10-day deadline <span class="hint">the orders whose ten days end today, and tomorrow’s · each account: delivered, still to deliver and where, will miss · press an account to open that day and account</span></div><div class="bd"><div id="tkDeadline"></div><div class="tk-drill" id="tkDrill_dl"></div></div></div>' +
         /* 5 Dec (owner): one chart element — the date on the side, the accounts beside it, the day numbers inside,
            today on the left and 13 days on the right, the 13-day trajectory under it */
         '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd" style="flex-wrap:wrap;gap:8px 14px;align-items:center"><span id="tkChartTitle">Where each day’s parcels are <span class="hint">today on the left, 13 days on the right · four bars a day and the delivered line · press a day to open it</span></span>' +
@@ -235,8 +237,6 @@
           '<div id="tkIssues"></div>' +
         '</div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd"><div class="tk-wrap" id="tkDays"></div><div class="tk-drill" id="tkDrill_days"></div></div></div>' +
-        /* 5 Dec (owner): the two account-to-account tables were "a chunk of numbers, nothing more" — one deadline card instead */
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">The 10-day deadline <span class="hint">the orders whose ten days end today, and tomorrow’s · each account: delivered, still to deliver and where, will miss · press an account to open that day and account</span></div><div class="bd"><div id="tkDeadline"></div><div class="tk-drill" id="tkDrill_dl"></div></div></div>' +
         /* 5 Dec (owner): "on what basis do you speculate the parcel will not deliver? explain it on the page" */
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Why a parcel is called “will miss the 10-day rule” <span class="hint">each reason, its threshold, and what the last 45 days of delivered parcels say about it · press a number: those orders open here</span></div><div class="bd"><div id="tkWhy10"></div><div class="tk-drill" id="tkDrill_why"></div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd" id="tkListHd">Orders</div><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></div>' +
