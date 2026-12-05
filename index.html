@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261205-0801';
+var BUILD = '20261205-0807';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -25014,14 +25014,20 @@ VIEWS.dashboard = {
 
   /* R7-5 (Hasib): "add some auto selected reasons of disapproving the product" and "give the
      option… what more required" — chips that compose the comment; free text welcome around them. */
-  var HU_REJECT_REASONS = ['Profit too thin after fees', 'Too many competitors',
-    'Sell-through too low', 'Branded item — VeRO risk', 'Outside the £8–30 price window',
-    'Supplier delivery too slow', 'Already listed / duplicate', 'Evidence links broken or missing',
-    'Seasonal window already passed'];
-  var HU_REVISE_NEEDS = ['Better images required', 'Need 3 working supplier links',
-    'Re-check the source price', 'Selling price — margin too thin', 'Terapeak evidence missing',
-    'Competitor analysis incomplete', 'Title needs rework', 'Description too weak',
-    'Category breadcrumb missing', 'Confirm UK stock & delivery time'];
+  /* 5 Dec (owner): three more — the AliExpress-vs-competitor price gap, a margin too small to
+     ever sell in volume, and the £4 profit principle — on both lists; the chips now sit folded
+     under two buttons so the card stays short until a reason is wanted. */
+  var HU_REJECT_REASONS = ['Profit too thin after fees', 'Breaks the £4 profit principle',
+    'Profit too small — no chance of high sales', 'AliExpress price high · competitor price low',
+    'Too many competitors', 'Sell-through too low', 'Branded item — VeRO risk',
+    'Outside the £8–30 price window', 'Supplier delivery too slow', 'Already listed / duplicate',
+    'Evidence links broken or missing', 'Seasonal window already passed'];
+  var HU_REVISE_NEEDS = ['AliExpress price high · competitor price low — find a cheaper supplier',
+    'Profit too small — no chance of high sales', 'Breaks the £4 profit principle — re-price',
+    'Better images required', 'Need 3 working supplier links', 'Re-check the source price',
+    'Selling price — margin too thin', 'Terapeak evidence missing', 'Competitor analysis incomplete',
+    'Title needs rework', 'Description too weak', 'Category breadcrumb missing',
+    'Confirm UK stock & delivery time'];
 
   /* Spec §4.3 names Product Hunter and Team Lead. REALITY WINS: the live 'Selected By' dropdown is
      Wahab · Noman · Fasieh · Irfan — two Order Processors and the Ops Head hunt too — and
@@ -25300,10 +25306,22 @@ VIEWS.dashboard = {
     '.pill.hu-no{background:var(--bad-soft);color:var(--bad)}' +
     '.pill.hu-wait{background:var(--warn-soft);color:var(--warn)}' +
     '.pill.hu-rev{background:var(--warn-soft);color:var(--warn);border:1px solid rgba(255,159,67,.45)}' +
-    '.hu-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}' +
+    '.hu-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}' +
     '.hu-chipk{font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-3);font-weight:700;margin-top:10px}' +
     '.hu-chip{border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);border-radius:999px;' +
-      'padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;user-select:none;transition:border-color .15s,color .15s}' +
+      'padding:4px 10px;font-size:11.5px;font-weight:600;cursor:pointer;user-select:none;transition:border-color .15s,color .15s;line-height:1.3}' +
+    /* folded reason groups: two buttons, the chips unfold under the pressed one */
+    '.hu-rsn{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px}' +
+    '.hu-rsnb{border:1px solid var(--gold-line);border-radius:9px;background:var(--panel);color:var(--text-2);font:inherit;font-weight:800;font-size:11.5px;padding:6px 11px;cursor:pointer;transition:border-color .15s,color .15s}' +
+    '.hu-rsnb:hover{border-color:var(--gold-line-hi)}' +
+    '.hu-rsnb.on{border-color:var(--gold-a);color:var(--gold-a);background:rgba(212,175,55,.07)}' +
+    '.hu-rsnb.bad.on{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}' +
+    '.hu-rsnb.rev.on{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}' +
+    '.hu-rsnb i{font-style:normal;opacity:.7;margin-left:6px;font-size:10.5px}' +
+    '.hu-rsnb .n{display:inline-block;min-width:16px;padding:0 5px;margin-left:6px;border-radius:999px;background:var(--gold-a);color:#1a1a1a;font-size:10px;line-height:16px;text-align:center}' +
+    '.hu-rsng{display:none;padding:8px 10px 6px;border:1px dashed var(--gold-line);border-radius:10px;margin-top:8px}' +
+    '.hu-rsng.open{display:block}' +
+    '.hu-rsng .hu-chipk{margin-top:0}' +
     '.hu-chip:hover{border-color:var(--gold-line-hi)}' +
     '.hu-chip.on{border-color:var(--gold-a);color:var(--gold-a);background:rgba(212,175,55,.08)}' +
     '.hu-revbtn{border-color:rgba(255,159,67,.55)!important;color:var(--warn)!important}' +
@@ -25313,10 +25331,42 @@ VIEWS.dashboard = {
     '.hu-dec{margin-top:14px;padding-top:14px;border-top:1px solid var(--gold-line)}' +
     '.hu-empty{color:var(--text-2);font-weight:700;padding:10px 0}' +
     '.hu-empty span{display:block;color:var(--text-3);font-weight:600;font-size:12.5px;margin-top:4px}' +
+    /* 5 Dec (owner): the pulse is one card — every box is a button that opens the rows behind it */
+    '.hu-krow{font-size:10.5px;text-transform:uppercase;letter-spacing:.11em;color:var(--gold-a);font-weight:800;margin:14px 0 8px;display:flex;align-items:baseline;gap:10px}' +
+    '.hu-krow:first-child{margin-top:0}' +
+    '.hu-krow span{text-transform:none;letter-spacing:0;color:var(--text-3);font-weight:600;font-size:11.5px}' +
+    '.hu-kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}' +
+    '.hu-kpi{position:relative;text-align:left;padding:12px 14px 11px;border-radius:12px;border:1px solid var(--gold-line-hi);background:var(--panel);' +
+      'color:var(--text);font:inherit;cursor:pointer;min-width:0;transition:border-color .15s,box-shadow .15s,transform .15s}' +
+    '.hu-kpi:hover{border-color:var(--gold-a);transform:translateY(-1px);box-shadow:0 6px 18px rgba(0,0,0,.25)}' +
+    '.hu-kpi.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset;background:rgba(212,175,55,.07)}' +
+    '.hu-kpi .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-3);font-weight:800}' +
+    '.hu-kpi .num{display:block;font-size:24px;font-weight:800;margin-top:6px;line-height:1.1;font-variant-numeric:tabular-nums}' +
+    '.hu-kpi .sub{display:block;font-size:10.5px;color:var(--text-3);font-weight:600;margin-top:5px;line-height:1.35;min-height:14px}' +
+    '.hu-kpi .arrow{position:absolute;right:11px;top:11px;font-size:11px;color:var(--text-3);opacity:0;transition:opacity .15s}' +
+    '.hu-kpi:hover .arrow,.hu-kpi.on .arrow{opacity:1}' +
+    '.hu-kpi.on .arrow{color:var(--gold-a)}' +
+    '.hu-drill{margin-top:12px;border:1px solid var(--gold-line-hi);border-radius:12px;background:var(--panel-2);padding:12px 14px;animation:huDrillIn .18s ease-out}' +
+    '@keyframes huDrillIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}' +
+    '.hu-drill-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}' +
+    '.hu-drill-h b{font-size:13px;font-weight:800;color:var(--gold-a)}' +
+    '.hu-drill-h span{font-size:11.5px;color:var(--text-3);font-weight:600}' +
+    '.hu-drill-h .x{margin-left:auto;border:1px solid var(--gold-line);border-radius:8px;background:var(--panel);color:var(--text-2);font:inherit;font-weight:800;font-size:11.5px;padding:4px 10px;cursor:pointer}' +
+    '.hu-drill-h .x:hover{border-color:var(--gold-a);color:var(--gold-a)}' +
+    '.hu-drill .ir-tbl td{vertical-align:top}' +
+    '.hu-drow[data-hu-jump]{cursor:pointer}.hu-drow[data-hu-jump]:hover td{background:rgba(212,175,55,.05)}' +
+    '.hu-dsub{font-size:10.5px;color:var(--text-3);font-weight:600;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}' +
+    '.hu-hrow{cursor:pointer}.hu-hrow:hover td{background:rgba(212,175,55,.05)}' +
+    '.hu-hrow.on td{background:rgba(212,175,55,.09)}' +
+    '.hu-hrow td:first-child b{display:block}' +
+    '.hu-hrow td:first-child small{display:block;font-size:10px;color:var(--text-3);font-weight:600;margin-top:1px}' +
+    '.hu-item.hu-lit{outline:2px solid var(--gold-a);outline-offset:8px;border-radius:8px;transition:outline-color 1.2s}' +
+    '.hu-item.hu-lit.hu-fade{outline-color:transparent}' +
     '@media (max-width:880px){' +
       '.hu-grid,.hu-lg{grid-template-columns:1fr}' +
       '.hu-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}' +
       '.hu-tile b{font-size:17px}.hu-tile.big b{font-size:20px}' +
+      '.hu-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.hu-kpi .num{font-size:20px}' +
     '}'
   );
 
@@ -26138,24 +26188,15 @@ VIEWS.dashboard = {
             'style="margin-left:auto">Backup sheet</a>' +
           '<button class="minibtn" id="huQRefresh" style="margin-left:8px">Refresh</button>' +
         '</div>' +
-        /* Owner (22 Oct): "pending tasks in hunt approvals ... I just need to know about the
-           assigned new listings data, 3 to 4 main blocks." The new-listing pipeline at a glance:
-           waiting to approve · approved and waiting to be sent · with listers · listed. */
-        '<div class="card enter d1"><div class="hd">New-listing pipeline' +
-          '<span class="hint">from approval to listed · the whole flow in four numbers</span>' +
-          '<a class="minibtn" href="#approvedArchive" style="margin-left:auto">Send to listers →</a></div>' +
-          '<div class="bd"><div class="hu-tiles" id="huPipe"><div class="spinner"></div></div></div></div>' +
-        /* R6 (Hasib): "dashboard that shows number of products pending for approval, how many got
-           rejected in past 7 days, from every individual, and how much are still pending" */
-        '<div class="card enter d2" style="margin-top:14px"><div class="hd">Hunting pulse — per hunter' +
-          '<span class="hint">pending now · decided in the last 7 days</span></div>' +
+        /* Owner (22 Oct): the new-listing pipeline at a glance; R6 (Hasib): the per-hunter pulse.
+           5 Dec (owner): ONE card — pipeline + pulse merged, every box a button that opens the rows
+           it counts, the hunter table limited to Product Hunters, and the listers' load tables
+           (per lister / per account / by day) gone from the page — the With listers box holds that
+           breakdown on demand. */
+        '<div class="card enter d1"><div class="hd">Hunting pulse' +
+          '<span class="hint">pending \u2192 approved \u2192 sent \u2192 listed \u00b7 press any box to see the rows behind its number</span>' +
+          '<a class="minibtn" href="#approvedArchive" style="margin-left:auto">Send to listers \u2192</a></div>' +
           '<div class="bd" id="huQStats"><div class="spinner"></div></div></div>' +
-        /* Owner (18 Oct): "how many new listings are currently assigned to someone, how many for
-           which account, with the breakdown of pending tasks and the dates — so I can check it
-           when approving items." The listing_new workload, live from the task mirror. */
-        '<div class="card enter d2" style="margin-top:14px"><div class="hd">Listers\u2019 load right now' +
-          '<span class="hint">open new-listing tasks \u00b7 who holds them \u00b7 which account \u00b7 assigned on \u2192 due</span></div>' +
-          '<div class="bd" id="huQLoad"><div class="spinner"></div></div></div>' +
         '<div class="card enter d2" style="margin-top:14px"><div class="hd">Waiting for a decision ' +
           '<span class="hint">Approve · Send back for revision · Not approved — assigning a lister happens in the Approved archive</span></div>' +
           '<div class="bd" id="huQBody"><div class="spinner"></div></div>' +
@@ -26172,13 +26213,14 @@ VIEWS.dashboard = {
         '<datalist id="huListerList"></datalist>';
     },
     init: function () {
-      huEl('huQRefresh').onclick = function () { huLoadQueue(); huLoadQueueStats(); huLoadListingLoad(); huLoadPipeline(); };
+      huEl('huQRefresh').onclick = function () { huLoadQueue(); huLoadQueueStats(); huLoadListingLoad(); huLoadPendSend(); };
       huEl('huQRecFind').oninput = function () { huPaintRecords(this.value); };
+      HU_PULSE.drill = '';
       huLoadPickers();
       huLoadQueue();
       huLoadQueueStats();
       huLoadListingLoad();
-      huLoadPipeline();
+      huLoadPendSend();
       huPvArchLoad();
     }
   };
@@ -26251,18 +26293,11 @@ VIEWS.dashboard = {
         var k = huStr(t.assigned_to).toLowerCase();
         (HU_LOAD.by[k] = HU_LOAD.by[k] || []).push(t);
       });
-      var box = huEl('huQLoad');
-      if (box) { huPaintLoad(box); }
+      huPaintPulse();
       huPaintListerHints(huQBox());
     }).catch(function (e) {
       HU_LOAD.err = String((e && e.message) || 'no answer');
-      var box = huEl('huQLoad');
-      if (box) {
-        box.innerHTML = '<div class="hu-empty">The listing workload could not be read just now.<span>' + esc(HU_LOAD.err) +
-          (/unknown action/i.test(HU_LOAD.err) ? ' — the engine release carrying it has not landed yet' : '') + '</span>' +
-          '<button class="minibtn" id="huQLoadRetry" style="margin-top:10px">Try again</button></div>';
-        var r = huEl('huQLoadRetry'); if (r) { r.onclick = huLoadListingLoad; }
-      }
+      huPaintPulse();
       huPaintListerHints(huQBox());
     });
   }
@@ -26277,128 +26312,6 @@ VIEWS.dashboard = {
   function huCountMap(m) {   // {a: 3, b: 1} → 'a 3 · b 1', biggest first
     return Object.keys(m).sort(function (a, b) { return m[b] - m[a]; })
       .map(function (k) { return esc(k) + ' <b>' + m[k] + '</b>'; }).join(' · ') || '—';
-  }
-
-  function huPaintLoad(box) {
-    var open = HU_LOAD.tasks.filter(function (t) { return t.open; });
-    var today = huTodayPkt();
-    var n = { pending: 0, working: 0, submitted: 0, overdue: 0, dueToday: 0 };
-    open.forEach(function (t) {
-      n[huTaskWord(t)]++;
-      if (t.overdue) { n.overdue++; }
-      else if (t.due_day === today) { n.dueToday++; }
-    });
-    var wk = Date.now() - 7 * 86400000, done7 = {}, done7All = 0;
-    HU_LOAD.tasks.forEach(function (t) {
-      if (t.open) { return; }
-      var ts = Date.parse(huStr(t.done_at)) || 0;
-      if (ts >= wk) { done7[huStr(t.assigned_to).toLowerCase()] = (done7[huStr(t.assigned_to).toLowerCase()] || 0) + 1; done7All++; }
-    });
-    var tile = function (k, v, color, big) {
-      return '<div class="hu-tile' + (big ? ' big' : '') + '"><span class="k">' + k + '</span><b class="num' + (color === 'gold' ? ' goldtext' : '') + '"' +
-        (color && color !== 'gold' ? ' style="color:' + color + '"' : '') + '>' + v + '</b></div>';
-    };
-    var h = '<div class="hu-tiles" style="margin-bottom:12px">' +
-      tile('Assigned &amp; open now', open.length, 'gold', true) +
-      tile('Not started', n.pending, '') +
-      tile('Being listed', n.working, '') +
-      tile('Submitted · awaiting approval', n.submitted, 'var(--blue-2)') +
-      tile('Overdue', n.overdue, n.overdue ? 'var(--bad)' : '') +
-      tile('Due today', n.dueToday, n.dueToday ? 'var(--warn)' : '') +
-      tile('Listed · 7 days', done7All, 'var(--ok)') +
-      '</div>';
-    if (!open.length) {
-      box.innerHTML = h + '<div class="hu-hint">No new-listing task is open right now — every approved hunt has been listed.</div>';
-      return;
-    }
-
-    /* per lister */
-    var byL = {};
-    open.forEach(function (t) {
-      var k = huStr(t.assigned_to).toLowerCase() || '(nobody)';
-      var L = byL[k] = byL[k] || { email: k, open: 0, pending: 0, working: 0, submitted: 0, overdue: 0, accounts: {}, oldest: '', nextDue: '', list: [] };
-      L.open++; L[huTaskWord(t)]++;
-      if (t.overdue) { L.overdue++; }
-      L.accounts[huStr(t.account) || '—'] = (L.accounts[huStr(t.account) || '—'] || 0) + 1;
-      if (!L.oldest || t.assigned_day < L.oldest) { L.oldest = t.assigned_day; }
-      if (t.due_day && (!L.nextDue || t.due_day < L.nextDue)) { L.nextDue = t.due_day; }
-      L.list.push(t);
-    });
-    var lKeys = Object.keys(byL).sort(function (a, b) { return byL[b].open - byL[a].open; });
-    h += '<div style="font-weight:800;font-size:12px;color:var(--text-2);margin:4px 0 6px">Per lister</div>' +
-      '<div class="scroll"><table class="ir-tbl" style="min-width:820px"><thead><tr>' +
-      '<th style="text-align:left">Lister</th><th>Open</th><th style="text-align:left">Where they stand</th><th>Overdue</th>' +
-      '<th style="text-align:left">Accounts</th><th style="text-align:left">Oldest assigned</th><th style="text-align:left">Next due</th><th>Listed · 7d</th></tr></thead><tbody>' +
-      lKeys.map(function (k) {
-        var L = byL[k];
-        return '<tr><td style="text-align:left;font-weight:800">' + esc(huListerName(k, L.list)) + '<div class="mono" style="font-size:10px;color:var(--text-3);font-weight:600">' + esc(k) + '</div></td>' +
-          '<td style="font-weight:800">' + L.open + '</td>' +
-          '<td style="text-align:left;font-size:12px">' + huMixHtml(L) + '</td>' +
-          '<td style="font-weight:800;color:var(--' + (L.overdue ? 'bad' : 'text-3') + ')">' + (L.overdue || '—') + '</td>' +
-          '<td style="text-align:left;font-size:12px">' + huCountMap(L.accounts) + '</td>' +
-          '<td style="text-align:left;white-space:nowrap">' + huDayLabel(L.oldest) + (L.oldest && L.oldest < today ? '<div style="font-size:10px;color:var(--text-3)">' + Math.round((Date.parse(today) - Date.parse(L.oldest)) / 86400000) + ' day(s) ago</div>' : '') + '</td>' +
-          '<td style="text-align:left;white-space:nowrap;color:var(--' + (L.nextDue && L.nextDue < today ? 'bad' : (L.nextDue === today ? 'warn' : 'text')) + ')">' + huDayLabel(L.nextDue) + '</td>' +
-          '<td style="color:var(--ok);font-weight:800">' + (done7[k] || '—') + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-
-    /* per account */
-    var byA = {};
-    open.forEach(function (t) {
-      var k = huStr(t.account) || '(no account)';
-      var A = byA[k] = byA[k] || { open: 0, pending: 0, working: 0, submitted: 0, overdue: 0, listers: {} };
-      A.open++; A[huTaskWord(t)]++;
-      if (t.overdue) { A.overdue++; }
-      var who = huListerName(huStr(t.assigned_to).toLowerCase(), [t]);
-      A.listers[who] = (A.listers[who] || 0) + 1;
-    });
-    var aKeys = Object.keys(byA).sort(function (a, b) { return byA[b].open - byA[a].open; });
-    h += '<div style="font-weight:800;font-size:12px;color:var(--text-2);margin:14px 0 6px">Per account</div>' +
-      '<div class="scroll"><table class="ir-tbl" style="min-width:640px"><thead><tr>' +
-      '<th style="text-align:left">Account</th><th>Open</th><th style="text-align:left">Where they stand</th><th>Overdue</th><th style="text-align:left">Listers</th></tr></thead><tbody>' +
-      aKeys.map(function (k) {
-        var A = byA[k];
-        return '<tr><td style="text-align:left;font-weight:800">' + esc(k) + '</td><td style="font-weight:800">' + A.open + '</td>' +
-          '<td style="text-align:left;font-size:12px">' + huMixHtml(A) + '</td>' +
-          '<td style="font-weight:800;color:var(--' + (A.overdue ? 'bad' : 'text-3') + ')">' + (A.overdue || '—') + '</td>' +
-          '<td style="text-align:left;font-size:12px">' + huCountMap(A.listers) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-
-    /* by the day they were assigned — "which date listings assigned to which date" */
-    var byD = {};
-    open.forEach(function (t) {
-      var k = huStr(t.assigned_day) || '(no date)';
-      var D = byD[k] = byD[k] || { n: 0, pending: 0, working: 0, submitted: 0, overdue: 0, due: {}, items: [] };
-      D.n++; D[huTaskWord(t)]++;
-      if (t.overdue) { D.overdue++; }
-      D.due[t.due_day ? huDayLabel(t.due_day) : '—'] = (D.due[t.due_day ? huDayLabel(t.due_day) : '—'] || 0) + 1;
-      D.items.push(t);
-    });
-    var dKeys = Object.keys(byD).sort().reverse();
-    h += '<div style="font-weight:800;font-size:12px;color:var(--text-2);margin:14px 0 6px">By the day they were assigned <span style="font-weight:600;color:var(--text-3)">· open the row for every task</span></div>' +
-      '<div class="scroll"><table class="ir-tbl" style="min-width:760px"><thead><tr>' +
-      '<th style="text-align:left">Assigned on</th><th>Tasks</th><th style="text-align:left">Where they stand</th><th>Overdue</th><th style="text-align:left">Due on</th></tr></thead><tbody>' +
-      dKeys.map(function (k) {
-        var D = byD[k];
-        var items = D.items.slice().sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); }).map(function (t) {
-          var w = huTaskWord(t);
-          return '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;padding:4px 0;border-top:1px solid var(--gold-line);font-size:12px">' +
-            '<span style="flex:1 1 260px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + huAttr(t.title) + '">' + esc(t.title || t.task_id) + '</span>' +
-            '<span style="color:var(--text-2)">' + esc(huListerName(huStr(t.assigned_to).toLowerCase(), [t])) + '</span>' +
-            '<span style="color:var(--text-2)">' + esc(t.account || '—') + '</span>' +
-            '<span style="white-space:nowrap;color:var(--' + (t.overdue ? 'bad' : (t.due_day === today ? 'warn' : 'text-2')) + ')">due ' + huDayLabel(t.due_day) + (t.overdue ? ' · overdue' : '') + '</span>' +
-            '<span class="pill' + (w === 'submitted' ? '' : (w === 'working' ? ' hu-rev' : ' hu-wait')) + '" style="font-size:10px">' + esc(t.status || 'Pending') + '</span>' +
-            '</div>';
-        }).join('');
-        return '<tr><td style="text-align:left;white-space:nowrap;font-weight:800">' +
-            '<details><summary style="cursor:pointer;list-style:none">' + huDayLabel(k) + (k === today ? ' <span style="color:var(--text-3);font-weight:600">today</span>' : '') + ' <span style="color:var(--text-3)">▾</span></summary>' +
-            '<div style="margin-top:6px;font-weight:600;white-space:normal;min-width:560px">' + items + '</div></details></td>' +
-          '<td style="font-weight:800">' + D.n + '</td>' +
-          '<td style="text-align:left;font-size:12px">' + huMixHtml(D) + '</td>' +
-          '<td style="font-weight:800;color:var(--' + (D.overdue ? 'bad' : 'text-3') + ')">' + (D.overdue || '—') + '</td>' +
-          '<td style="text-align:left;font-size:12px">' + huCountMap(D.due) + '</td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<div class="hu-hint">Read from the task mirror ' + esc(fmtPkt(new Date(HU_LOAD.at).toISOString(), true) || '') + ' · a task just approved appears within a minute · finished tasks are kept 60 days for the hunt records.</div>';
-    box.innerHTML = h;
   }
 
   /* the hint under a card's Lister box: what that person is holding right now */
@@ -26432,99 +26345,253 @@ VIEWS.dashboard = {
     for (i = 0; i < ins.length; i++) { huListerHint(box, ins[i]); }
   }
 
-  /* Owner (22 Oct): the four-number new-listing pipeline. Pending approval comes from the hunt
-     queue; the rest from the Approved archive (approved-pending-send, with-listers, listed). */
-  function huLoadPipeline() {
-    var box = huEl('huPipe'); if (!box) { return; }
-    var pendApproval = (STATE.counts && STATE.counts.huntQueue) || 0;
+  /* ---------- the pulse: one card, three feeds, one painter ----------
+     hunts  = huntQueue {status:'all'} (every hunt, decided or not) — pending / revision / 7-day
+              decisions / submissions, per hunter;
+     pend   = approvedArchive (light call) — approved hunts not yet sent to a lister;
+     HU_LOAD= engine listingLoad — open listing_new tasks (with listers) + 60 days of finished ones.
+     approvedArchive defers its `sent` list unless asked with view:'sent' (a HUNTING_DB × TASKS
+     join) — the old pipeline read it anyway and so printed With listers 0 · Listed 0 for ever. */
+  var HU_PULSE = { hunts: null, pend: null, staff: null, staffErr: '', err: '', drill: '', hunter: '' };
+
+  function huLoadPendSend() {
     api('approvedArchive', {}).then(function (d) {
-      var sent = (d && d.sent) || [];
-      var withListers = sent.filter(function (x) { return huStr(x.status) !== 'Completed'; }).length;
-      var listed = sent.filter(function (x) { return huStr(x.status) === 'Completed'; }).length;
-      var pendSend = (d && d.counts && d.counts.pending_send) || 0;
-      box.innerHTML =
-        '<div class="hu-tile big"><span class="k">Pending approval</span><b class="num goldtext">' + pendApproval + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Approved · to send</span><b class="num" style="color:var(--warn)">' + pendSend + '</b></div>' +
-        '<div class="hu-tile"><span class="k">With listers</span><b class="num" style="color:var(--blue-2)">' + withListers + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Listed</span><b class="num" style="color:var(--ok)">' + listed + '</b></div>';
-    }).catch(function () {
-      box.innerHTML = '<div class="hu-tile big"><span class="k">Pending approval</span><b class="num goldtext">' + pendApproval + '</b></div>' +
-        '<div class="hu-hint" style="align-self:center">The rest of the pipeline could not be read just now.</div>';
-    });
+      HU_PULSE.pend = (d && d.pending_send) || [];
+      huPaintPulse();
+    }).catch(function () { HU_PULSE.pend = HU_PULSE.pend || []; huPaintPulse(); });
   }
 
   function huLoadQueueStats() {
-    var box = huEl('huQStats');
-    if (!box) { return; }
+    if (!huEl('huQStats')) { return; }
+    /* the hunter table lists Product Hunters only (5 Dec, owner: "Daniyal and Hasib are not
+       hunters — remove them") — the role comes from the staff registry, never from this file */
+    if (!HU_PULSE.staff) {
+      api('assignableStaff', { roles: ['Product Hunter'] }).then(function (d) {
+        HU_PULSE.staff = ((d && d.staff) || []).map(function (x) { return { email: huStr(x.email).toLowerCase(), name: huStr(x.name) }; });
+        HU_PULSE.staffErr = '';
+        huPaintPulse();
+      }).catch(function (e) { HU_PULSE.staffErr = String((e && e.message) || 'no answer'); huPaintPulse(); });
+    }
     api('huntQueue', { status: 'all' }).then(function (d) {
       var hunts = (d && d.hunts) || [];
-      var week = Date.now() - 7 * 86400000;
-      var per = {}, totals = { pending: 0, approved7: 0, rejected7: 0, revision: 0 };
-      hunts.forEach(function (rec) {
-        var who = huStr(rec.hunter_name) || huStr(rec.hunter_email) || '(unknown)';
-        var p = per[who] = per[who] || { pending: 0, approved7: 0, rejected7: 0, revision: 0, oldest: '' };
-        var st = huStr(rec.approval_status);
-        var ts = Date.parse(huStr(rec.ts) || huStr(rec['Date Added']) || '') || 0;
-        if (st === '') {
-          p.pending++; totals.pending++;
-          if (!p.oldest || (ts && ts < Date.parse(p.oldest))) { p.oldest = huStr(rec.ts); }
-        } else if (st === HU_REVISION) {
-          /* an in-flight state, not a rejection — counted whole, not 7-day-windowed */
-          p.revision++; totals.revision++;
-        } else if (ts >= week) {
-          if (st === HU_APPROVED) { p.approved7++; totals.approved7++; }
-          else { p.rejected7++; totals.rejected7++; }
-        }
-      });
+      HU_PULSE.hunts = hunts; HU_PULSE.err = '';
       HU_RECORDS = hunts.filter(function (r) { return huStr(r.approval_status) !== ''; });
       HU_RECORDS.sort(function (a, b) { return String(b.ts).localeCompare(String(a.ts)); });
       huPaintRecords(huEl('huQRecFind') ? huEl('huQRecFind').value : '');
-      /* R7 (Hasib): "numbering of today how many products submitted today, yesterday, weekly,
-         monthly" — counted from every hunt's own submission stamp, decided or not. */
-      var subs = { today: 0, yesterday: 0, week: 0, month: 0 };
-      var pkDay = function (ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); };
-      var todayPk = pkDay(Date.now()), ydayPk = pkDay(Date.now() - 86400000);
-      hunts.forEach(function (rec) {
-        var ts = Date.parse(huStr(rec.ts) || '') || 0;
-        if (!ts) { return; }
-        var d = pkDay(ts);
-        if (d === todayPk) { subs.today++; }
-        if (d === ydayPk) { subs.yesterday++; }
-        if (Date.now() - ts < 7 * 86400000) { subs.week++; }
-        if (Date.now() - ts < 30 * 86400000) { subs.month++; }
-      });
-      var names = Object.keys(per).sort(function (a, b) { return per[b].pending - per[a].pending; });
-      var h = '<div class="hu-tiles" style="margin-bottom:12px">' +
-        '<div class="hu-tile big"><span class="k">Pending review now</span><b class="num goldtext">' + totals.pending + '</b></div>' +
-        '<div class="hu-tile"><span class="k">In revision now</span><b class="num" style="color:var(--warn)">' + totals.revision + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Approved · 7 days</span><b class="num" style="color:var(--ok)">' + totals.approved7 + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Rejected · 7 days</span><b class="num" style="color:var(--bad)">' + totals.rejected7 + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Submitted today</span><b class="num">' + subs.today + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Yesterday</span><b class="num">' + subs.yesterday + '</b></div>' +
-        '<div class="hu-tile"><span class="k">This week</span><b class="num">' + subs.week + '</b></div>' +
-        '<div class="hu-tile"><span class="k">This month</span><b class="num">' + subs.month + '</b></div>' +
-        '</div>';
-      if (!names.length) {
-        h += '<div class="hu-hint" style="margin-top:0">No hunts on record yet.</div>';
-      } else {
-        h += '<div class="scroll"><table class="ir-tbl" style="min-width:620px"><thead><tr>' +
-          '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
-          names.map(function (n) {
-            var p = per[n];
-            return '<tr><td style="text-align:left">' + esc(n) + '</td>' +
-              '<td class="num">' + (p.pending ? '<b style="color:var(--gold-a)">' + p.pending + '</b>' : '0') + '</td>' +
-              '<td class="num"' + (p.revision ? ' style="color:var(--warn);font-weight:800"' : '') + '>' + p.revision + '</td>' +
-              '<td class="num" style="color:var(--ok)">' + p.approved7 + '</td>' +
-              '<td class="num"' + (p.rejected7 ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + p.rejected7 + '</td>' +
-              '<td style="text-align:left;font-size:11.5px;color:var(--text-3)">' + (p.oldest ? esc(fmtPkt(p.oldest, true) || p.oldest) : '—') + '</td></tr>';
-          }).join('') + '</tbody></table></div>';
-      }
-      box.innerHTML = h;
+      huPaintPulse();
     }).catch(function (e) {
-      box.innerHTML = '<div class="hu-hint" style="margin-top:0">The pulse could not load: ' + esc(e.message) + '</div>';
+      HU_PULSE.err = String((e && e.message) || 'no answer');
+      huPaintPulse();
       var rb = huEl('huQRecords');
       if (rb) { rb.innerHTML = '<div class="hu-hint" style="margin-top:0">Records ride the same fetch — press Refresh to retry.</div>'; }
     });
+  }
+
+  function huPkDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); }
+  function huIsHunter(rec) {
+    var st = HU_PULSE.staff;
+    if (!st) { return true; }   // registry not read yet / refused — show everyone rather than nobody
+    var em = huStr(rec.hunter_email).toLowerCase(), nm = huStr(rec.hunter_name).toLowerCase();
+    for (var i = 0; i < st.length; i++) {
+      if (em && st[i].email === em) { return true; }
+      if (!em && nm && st[i].name.toLowerCase() === nm) { return true; }
+    }
+    return false;
+  }
+  function huHunterLabel(rec) { return huStr(rec.hunter_name) || huStr(rec.hunter_email) || '(unknown)'; }
+
+  /* one row of a drill table: {id, title, who, acct, when, st, cls, sub, jump} */
+  function huDrillRows(rows, cols) {
+    if (!rows.length) { return '<div class="hu-hint" style="margin-top:0">Nothing behind this number right now.</div>'; }
+    var cap = 150, shown = rows.slice(0, cap);
+    return '<div class="scroll"><table class="ir-tbl" style="min-width:680px"><thead><tr>' +
+      '<th style="text-align:left">Product</th><th style="text-align:left">' + esc(cols.who) + '</th>' +
+      '<th style="text-align:left">Account</th><th style="text-align:left">' + esc(cols.when) + '</th><th style="text-align:left">Where it stands</th></tr></thead><tbody>' +
+      shown.map(function (r) {
+        return '<tr class="hu-drow"' + (r.jump ? ' data-hu-jump="' + huAttr(r.jump) + '" title="Jump to this product in the queue"' : '') + '>' +
+          '<td style="text-align:left;max-width:440px"><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + huAttr(r.title) + '">' + esc(r.title || r.id || '—') + '</div>' +
+            '<div class="hu-dsub"><span class="mono">' + esc(r.id || '') + '</span>' + (r.sub ? ' · ' + esc(r.sub) : '') + '</div></td>' +
+          '<td style="text-align:left;white-space:nowrap">' + esc(r.who || '—') + '</td>' +
+          '<td style="text-align:left;white-space:nowrap">' + esc(r.acct || '—') + '</td>' +
+          '<td style="text-align:left;white-space:nowrap;font-size:11.5px;color:var(--text-3)">' + esc(r.when || '—') + '</td>' +
+          '<td style="text-align:left;white-space:nowrap"><span class="pill ' + (r.cls || 'hu-view') + '" style="font-size:10px">' + esc(r.st || '—') + '</span></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      (rows.length > cap ? '<div class="hu-hint">Showing ' + cap + ' of ' + rows.length + ' rows.</div>' : '');
+  }
+  function huHuntRow(rec) {
+    var st = huStr(rec.approval_status), came = huIsReturned(rec);
+    var r = { id: huStr(rec.hunt_id), title: huStr(rec['Title']), who: huHunterLabel(rec), acct: huStr(rec['Account Selected']),
+      when: fmtPkt(rec.ts, true) || huStr(rec['Date Added']) };
+    if (st === '') { r.st = came ? 'Revised — decide again' : 'Awaiting review'; r.cls = 'hu-wait'; r.jump = r.id; }
+    else if (st === HU_REVISION) { r.st = 'Sent back for revision'; r.cls = 'hu-rev'; }
+    else if (st === HU_APPROVED) { r.st = 'Approved'; r.cls = 'hu-ok'; }
+    else { r.st = st === HU_NOT_APPROVED ? 'Not approved' : st; r.cls = 'hu-no'; }
+    if (st !== '') { r.sub = huStr(rec['Comments']).replace(/\s+/g, ' ').slice(0, 110); }
+    return r;
+  }
+  function huTaskRow(t) {
+    var w = huTaskWord(t);
+    return { id: huStr(t.task_id), title: huStr(t.title), who: huListerName(huStr(t.assigned_to).toLowerCase(), [t]), acct: huStr(t.account),
+      when: (t.open ? 'assigned ' + huDayLabel(t.assigned_day) + ' · due ' + huDayLabel(t.due_day) : 'listed ' + (fmtPkt(t.done_at, true) || huDayLabel(huStr(t.done_at).slice(0, 10)))) + (t.overdue ? ' · overdue' : ''),
+      st: t.open ? huStr(t.status) || 'Pending' : 'Listed', cls: !t.open ? 'hu-ok' : (w === 'submitted' ? 'hu-view' : (w === 'working' ? 'hu-rev' : 'hu-wait')) };
+  }
+
+  function huPaintPulse() {
+    var box = huEl('huQStats');
+    if (!box) { return; }
+    if (HU_PULSE.err && !HU_PULSE.hunts) {
+      box.innerHTML = '<div class="hu-hint" style="margin-top:0">The pulse could not load: ' + esc(HU_PULSE.err) + ' — press Refresh to retry.</div>';
+      return;
+    }
+    if (!HU_PULSE.hunts) { box.innerHTML = '<div class="spinner"></div>'; return; }
+    var hunts = HU_PULSE.hunts, now = Date.now(), week = now - 7 * 86400000;
+    var todayPk = huPkDay(now), ydayPk = huPkDay(now - 86400000), todayPkt = huTodayPkt();
+    var S = { pending: [], fresh: [], returned: [], revision: [], approved7: [], rejected7: [], decided7: 0,
+      today: [], yday: [], week: [], month: [] };
+    var per = {}, others = {};
+    hunts.forEach(function (rec) {
+      var st = huStr(rec.approval_status);
+      var ts = Date.parse(huStr(rec.ts) || huStr(rec['Date Added']) || '') || 0;
+      var isH = huIsHunter(rec), who = huHunterLabel(rec);
+      var p = per[who] = per[who] || { pending: 0, revision: 0, approved7: 0, rejected7: 0, sub7: 0, oldest: '', key: huQHunterKey(rec), isH: isH };
+      if (st === '') {
+        S.pending.push(rec); (huIsReturned(rec) ? S.returned : S.fresh).push(rec);
+        p.pending++; if (!p.oldest || (ts && ts < Date.parse(p.oldest))) { p.oldest = huStr(rec.ts); }
+        if (!isH) { others[who] = (others[who] || 0) + 1; }
+      } else if (st === HU_REVISION) {
+        S.revision.push(rec); p.revision++;
+      } else if (ts >= week) {
+        S.decided7++;
+        if (st === HU_APPROVED) { S.approved7.push(rec); p.approved7++; } else { S.rejected7.push(rec); p.rejected7++; }
+      }
+      if (ts) {
+        var d = huPkDay(ts);
+        if (d === todayPk) { S.today.push(rec); }
+        if (d === ydayPk) { S.yday.push(rec); }
+        if (now - ts < 7 * 86400000) { S.week.push(rec); p.sub7++; }
+        if (now - ts < 30 * 86400000) { S.month.push(rec); }
+      }
+    });
+    var pend = HU_PULSE.pend;
+    var openT = HU_LOAD.at ? HU_LOAD.tasks.filter(function (t) { return t.open; }) : null;
+    var listed7 = HU_LOAD.at ? HU_LOAD.tasks.filter(function (t) { return !t.open && (Date.parse(huStr(t.done_at)) || 0) >= week; }) : null;
+    var overdue = openT ? openT.filter(function (t) { return t.overdue; }).length : 0;
+    var dueToday = openT ? openT.filter(function (t) { return !t.overdue && t.due_day === todayPkt; }).length : 0;
+    var rate = S.decided7 ? Math.round(100 * S.approved7.length / S.decided7) : null;
+    var byHunt = function (list) { return list.slice().sort(function (a, b) { return String(b.ts).localeCompare(String(a.ts)); }).map(huHuntRow); };
+    var hc = { who: 'Hunter', when: 'Submitted' };
+
+    /* the boxes: [key, row, label, value, colour, sub-caption, drill title, drill note, rows fn, cols] */
+    var K = [
+      ['pending', 1, 'Pending approval', S.pending.length, 'goldtext', S.fresh.length + ' fresh' + (S.returned.length ? ' · ' + S.returned.length + ' revised returns' : ''),
+        'Waiting for a decision', 'every undecided hunt — press a row to jump to its card', function () { return byHunt(S.pending); }, hc],
+      ['revision', 1, 'In revision', S.revision.length, 'var(--warn)', 'sent back · with the hunter',
+        'Sent back for revision', 'awaiting the hunter\u2019s rework — they come back as revised returns', function () { return byHunt(S.revision); }, hc],
+      ['tosend', 1, 'Approved · to send', pend ? pend.length : '…', 'var(--warn)', pend ? 'approved, no lister yet' : 'reading the archive…',
+        'Approved, waiting to be sent', 'assign a lister on Send to listers', function () {
+          return (pend || []).map(function (c) { return { id: huStr(c.hunt_id), title: huStr(c['Title']), who: huStr(c.hunter_name) || huStr(c.hunter_email) || huStr(c['Selected By']),
+            acct: huStr(c['Account Selected']), when: fmtPkt(c.ts, true) || huStr(c['Date Added']), st: 'Approved · to send', cls: 'hu-ok' }; });
+        }, hc],
+      ['listers', 1, 'With listers', openT ? openT.length : (HU_LOAD.err ? '—' : '…'), 'var(--blue-2)',
+        openT ? ((overdue ? '<span style="color:var(--bad)">' + overdue + ' overdue</span>' : 'none overdue') + (dueToday ? ' · ' + dueToday + ' due today' : '')) : (HU_LOAD.err ? 'task mirror not readable' : 'reading the task mirror…'),
+        'Open new-listing tasks', 'who holds them · which account · assigned → due', function () {
+          return (openT || []).slice().sort(function (a, b) { return String(a.due_day).localeCompare(String(b.due_day)); }).map(huTaskRow);
+        }, { who: 'Lister', when: 'Assigned → due' }],
+      ['listed', 1, 'Listed · 7 days', listed7 ? listed7.length : (HU_LOAD.err ? '—' : '…'), 'var(--ok)', 'tasks finished this week',
+        'Listed in the last 7 days', 'finished listing tasks, newest first', function () {
+          return (listed7 || []).slice().sort(function (a, b) { return String(b.done_at).localeCompare(String(a.done_at)); }).map(huTaskRow);
+        }, { who: 'Lister', when: 'Listed on' }],
+      ['approved7', 2, 'Approved · 7 days', S.approved7.length, 'var(--ok)', rate === null ? 'nothing decided this week' : rate + '% of ' + S.decided7 + ' decided',
+        'Approved in the last 7 days', 'by the hunt\u2019s submission date', function () { return byHunt(S.approved7); }, hc],
+      ['rejected7', 2, 'Rejected · 7 days', S.rejected7.length, S.rejected7.length ? 'var(--bad)' : '', rate === null ? '' : (100 - rate) + '% of ' + S.decided7 + ' decided',
+        'Not approved in the last 7 days', 'the reason sits under each title', function () { return byHunt(S.rejected7); }, hc],
+      ['today', 2, 'Submitted today', S.today.length, '', 'yesterday ' + S.yday.length,
+        'Submitted today', 'PKT day · decided or not', function () { return byHunt(S.today); }, hc],
+      ['yday', 2, 'Yesterday', S.yday.length, '', 'submitted', 'Submitted yesterday', 'PKT day', function () { return byHunt(S.yday); }, hc],
+      ['week', 2, 'This week', S.week.length, '', Math.round(S.week.length / 7 * 10) / 10 + ' a day', 'Submitted in the last 7 days', '', function () { return byHunt(S.week); }, hc],
+      ['month', 2, 'This month', S.month.length, '', Math.round(S.month.length / 30 * 10) / 10 + ' a day', 'Submitted in the last 30 days', '', function () { return byHunt(S.month); }, hc]
+    ];
+    var kpi = function (k) {
+      var color = k[4] === 'goldtext' ? ' goldtext' : '', style = (k[4] && k[4] !== 'goldtext') ? ' style="color:' + k[4] + '"' : '';
+      return '<button type="button" class="hu-kpi' + (HU_PULSE.drill === k[0] ? ' on' : '') + '" data-hu-kpi="' + k[0] + '">' +
+        '<span class="k">' + k[2] + '</span><b class="num' + color + '"' + style + '>' + k[3] + '</b><span class="sub">' + (k[5] || '') + '</span>' +
+        '<span class="arrow">' + (HU_PULSE.drill === k[0] ? '\u25B2' : '\u25BC') + '</span></button>';
+    };
+    var drillHtml = function (row) {
+      var k = null; K.forEach(function (x) { if (x[0] === HU_PULSE.drill && x[1] === row) { k = x; } });
+      if (!k) { return ''; }
+      return '<div class="hu-drill" id="huDrill"><div class="hu-drill-h"><b>' + k[6] + '</b><span>' + k[3] + (k[7] ? ' · ' + k[7] : '') + '</span>' +
+        '<button type="button" class="x" data-hu-kpi="' + k[0] + '">Close \u00d7</button></div>' + huDrillRows(k[8](), k[9]) + '</div>';
+    };
+    var h = '<div class="hu-krow">Pipeline <span>from approval to listed</span></div>' +
+      '<div class="hu-kpis">' + K.filter(function (k) { return k[1] === 1; }).map(kpi).join('') + '</div>' + drillHtml(1) +
+      '<div class="hu-krow">Decisions &amp; submissions <span>last 7 days · PKT days</span></div>' +
+      '<div class="hu-kpis">' + K.filter(function (k) { return k[1] === 2; }).map(kpi).join('') + '</div>' + drillHtml(2);
+
+    /* per hunter — Product Hunters only; a row filters the queue below to that person */
+    var names = Object.keys(per).filter(function (n) { return per[n].isH; })
+      .sort(function (a, b) { return per[b].pending - per[a].pending || per[b].sub7 - per[a].sub7; });
+    var othersTxt = Object.keys(others).sort().map(function (n) { return esc(n) + ' ' + others[n]; }).join(' · ');
+    h += '<div class="hu-krow" style="margin-top:16px">Per hunter <span>' +
+      (HU_PULSE.staff ? 'Product Hunters from the staff registry · press a row to see only their products in the queue' : (HU_PULSE.staffErr ? 'staff registry not readable — showing everyone' : 'reading the staff registry…')) + '</span></div>';
+    if (!names.length) {
+      h += '<div class="hu-hint" style="margin-top:0">No hunter has anything on record' + (HU_PULSE.staff && !HU_PULSE.staff.length ? ' — nobody holds the Product Hunter role' : '') + '.</div>';
+    } else {
+      h += '<div class="scroll"><table class="ir-tbl" style="min-width:680px"><thead><tr>' +
+        '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th>Submitted · 7d</th><th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
+        names.map(function (n) {
+          var p = per[n], on = HU_QF.hunter && HU_QF.hunter === p.key;
+          return '<tr class="hu-hrow' + (on ? ' on' : '') + '" data-hu-hunter="' + huAttr(p.key) + '" title="Show only ' + huAttr(n) + '\u2019s products in the queue">' +
+            '<td style="text-align:left"><b>' + esc(n) + '</b>' + (on ? '<small style="color:var(--gold-a)">filtering the queue \u00b7 press again to clear</small>' : '') + '</td>' +
+            '<td class="num">' + (p.pending ? '<b style="color:var(--gold-a)">' + p.pending + '</b>' : '0') + '</td>' +
+            '<td class="num"' + (p.revision ? ' style="color:var(--warn);font-weight:800"' : '') + '>' + p.revision + '</td>' +
+            '<td class="num" style="color:var(--ok)">' + p.approved7 + '</td>' +
+            '<td class="num"' + (p.rejected7 ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + p.rejected7 + '</td>' +
+            '<td class="num">' + p.sub7 + '</td>' +
+            '<td style="text-align:left;font-size:11.5px;color:var(--text-3)">' + (p.oldest ? esc(fmtPkt(p.oldest, true) || p.oldest) : '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (othersTxt) {
+      h += '<div class="hu-hint">Pending hunts from people outside the hunter role — counted in the boxes, not in this table: ' + othersTxt + '.</div>';
+    }
+    box.innerHTML = h;
+
+    box.querySelectorAll('[data-hu-kpi]').forEach(function (b) {
+      b.onclick = function () {
+        var k = this.getAttribute('data-hu-kpi');
+        HU_PULSE.drill = HU_PULSE.drill === k ? '' : k;
+        huPaintPulse();
+        var d = huEl('huDrill');
+        if (d && HU_PULSE.drill) { try { d.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {} }
+      };
+    });
+    box.querySelectorAll('[data-hu-jump]').forEach(function (r) {
+      r.onclick = function () { huJumpTo(this.getAttribute('data-hu-jump')); };
+    });
+    box.querySelectorAll('[data-hu-hunter]').forEach(function (r) {
+      r.onclick = function () {
+        var k = this.getAttribute('data-hu-hunter');
+        HU_QF.hunter = HU_QF.hunter === k ? '' : k;
+        huLoadQueue();
+        huPaintPulse();
+        var q = huQBox();
+        if (HU_QF.hunter && q) { try { q.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+      };
+    });
+  }
+
+  /* a drill row → its card in the queue below (clearing filters that would hide it) */
+  function huJumpTo(id) {
+    var q = huQBox();
+    if (!q || !id) { return; }
+    var find = function () { return q.querySelector('[data-hunt-id="' + id.replace(/"/g, '') + '"]'); };
+    var el = find();
+    if (!el) { HU_QF = { day: '', hunter: '', q: '' }; HU_QK = 'all'; huLoadQueue(); el = find(); }
+    if (!el) { toast('That product is on the Revision returns desk.'); location.hash = 'huntRevised'; return; }
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { el.scrollIntoView(); }
+    el.classList.add('hu-lit'); el.classList.remove('hu-fade');
+    setTimeout(function () { el.classList.add('hu-fade'); }, 1600);
+    setTimeout(function () { el.classList.remove('hu-lit', 'hu-fade'); }, 3000);
   }
 
   /* R7-5: the decision records — every decided row from the same 'all' fetch the pulse uses. */
@@ -26769,7 +26836,7 @@ VIEWS.dashboard = {
     var hasProfit = Object.prototype.hasOwnProperty.call(rec, 'Our Profit');
 
     var came = huIsReturned(rec);
-    return '<div class="hu-item">' +
+    return '<div class="hu-item" data-hunt-id="' + huAttr(id) + '">' +
       '<div class="hu-h"><span class="hu-t">' + esc(huStr(rec['Title']) || id) + '</span>' +
         (came ? '<span class="pill hu-wait" style="border-color:var(--warn);color:var(--warn)">&#8617; Revised — decide again</span>'
               : '<span class="pill hu-wait">Awaiting review</span>') + '</div>' +
@@ -26817,20 +26884,35 @@ VIEWS.dashboard = {
         '<div class="field hu-wide"><label>Comment <span class="hu-req">required to reject or send back</span></label>' +
           /* R7-5: the chips below write straight into this box — tap to add, tap again to remove;
              anything typed by hand stays untouched. */
-          '<div class="hu-chipk">Not approving? Tap the reasons</div>' +
-          '<div class="hu-chips">' + HU_REJECT_REASONS.map(function (r) {
-            return '<span class="hu-chip" data-rsn="' + huAttr(r) + '" data-for="' + huAttr(id) + '">' + esc(r) + '</span>';
-          }).join('') + '</div>' +
-          '<div class="hu-chipk">Sending back for revision? Tap what more is required</div>' +
-          '<div class="hu-chips">' + HU_REVISE_NEEDS.map(function (r) {
-            return '<span class="hu-chip" data-rsn="' + huAttr(r) + '" data-for="' + huAttr(id) + '">' + esc(r) + '</span>';
-          }).join('') + '</div>' +
+          '<div class="hu-rsn">' +
+            '<button type="button" class="hu-rsnb bad" data-rsng="no" data-for="' + huAttr(id) + '">Not approving \u2014 reasons<i>\u25BE</i></button>' +
+            '<button type="button" class="hu-rsnb rev" data-rsng="rev" data-for="' + huAttr(id) + '">Send back \u2014 what is required<i>\u25BE</i></button>' +
+            '<span class="hu-hint" style="margin:0">tap to unfold \u00b7 tap a reason to add it to the comment, again to take it out</span></div>' +
+          '<div class="hu-rsng" data-rsng-box="no" data-for="' + huAttr(id) + '"><div class="hu-chipk" style="color:var(--bad)">Not approving \u2014 tap the reasons</div>' +
+            '<div class="hu-chips">' + HU_REJECT_REASONS.map(function (r) {
+              return '<span class="hu-chip" data-rsn="' + huAttr(r) + '" data-for="' + huAttr(id) + '" data-grp="no">' + esc(r) + '</span>';
+            }).join('') + '</div></div>' +
+          '<div class="hu-rsng" data-rsng-box="rev" data-for="' + huAttr(id) + '"><div class="hu-chipk" style="color:var(--warn)">Sending back \u2014 tap what more is required</div>' +
+            '<div class="hu-chips">' + HU_REVISE_NEEDS.map(function (r) {
+              return '<span class="hu-chip" data-rsn="' + huAttr(r) + '" data-for="' + huAttr(id) + '" data-grp="rev">' + esc(r) + '</span>';
+            }).join('') + '</div></div>' +
           '<textarea class="hu-ta" data-cmt="' + huAttr(id) + '" style="margin-top:8px" placeholder="Why this item is not approved, what more is required, or anything the lister should know"></textarea></div>' +
       '</div>' +
       '<div class="hu-btns"><button class="btn-gold" data-hd="approve" data-id="' + huAttr(id) + '">Approve</button>' +
         '<button class="minibtn hu-revbtn" data-hd="revise" data-id="' + huAttr(id) + '">Send for revision</button>' +
         '<button class="minibtn" data-hd="reject" data-id="' + huAttr(id) + '">Not approved</button></div>' +
     '</div>';
+  }
+
+  /* the fold buttons carry how many of their reasons are in the comment */
+  function huRsnCounts(box, id) {
+    ['no', 'rev'].forEach(function (g) {
+      var n = box.querySelectorAll('.hu-chip.on[data-for="' + id + '"][data-grp="' + g + '"]').length;
+      var b = box.querySelector('.hu-rsnb[data-rsng="' + g + '"][data-for="' + id + '"]');
+      if (!b) { return; }
+      var old = b.querySelector('.n'); if (old) { old.remove(); }
+      if (n) { var sp = document.createElement('span'); sp.className = 'n'; sp.textContent = n; b.appendChild(sp); }
+    });
   }
 
   function huWireQueue(box) {
@@ -26842,7 +26924,18 @@ VIEWS.dashboard = {
     }
     var chips = box.querySelectorAll('.hu-chip[data-rsn]');
     for (i = 0; i < chips.length; i++) {
-      (function (c) { c.onclick = function () { huChipToggle(box, c); }; })(chips[i]);
+      (function (c) { c.onclick = function () { huChipToggle(box, c); huRsnCounts(box, c.getAttribute('data-for')); }; })(chips[i]);
+    }
+    var gb = box.querySelectorAll('.hu-rsnb[data-rsng]');
+    for (i = 0; i < gb.length; i++) {
+      (function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute('data-for'), g = b.getAttribute('data-rsng');
+          var open = !b.classList.contains('on');
+          box.querySelectorAll('.hu-rsnb[data-for="' + id + '"]').forEach(function (x) { x.classList.toggle('on', open && x === b); });
+          box.querySelectorAll('.hu-rsng[data-for="' + id + '"]').forEach(function (x) { x.classList.toggle('open', open && x.getAttribute('data-rsng-box') === g); });
+        };
+      })(gb[i]);
     }
     /* 18 Oct: as the approver picks a lister, the hint under the box says what that person is
        already holding — so the check happens at the moment of assigning, not afterwards. */
@@ -26908,7 +27001,7 @@ VIEWS.dashboard = {
       toast('Approved ✓ — open “Send to listers” to choose a lister and send it.');
       huCount('huntQueue', Math.max(0, ((STATE.counts && STATE.counts.huntQueue) || 1) - 1));
       huLoadQueueStats();
-      huLoadPipeline();
+      huLoadPendSend();
     }).catch(function (e) { huDecideCatch(box, id, e, 'the approval'); });
   }
 
