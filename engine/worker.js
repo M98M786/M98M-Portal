@@ -2191,6 +2191,9 @@ async function ttBoardBase(env, rules, from, to, account) {
     "SUM(CASE WHEN checks > 0 AND last_checked_at < ?3 THEN 1 ELSE 0 END) AS stale, SUM(CASE WHEN checks = 0 AND order_day < ?4 THEN 1 ELSE 0 END) AS never_old " +
     "FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(nowIso, RT.last, new Date(Date.parse(RT.last) - 90 * 60000).toISOString(), ttPkDay(nowMs)).first().catch(() => null);
   const last = await env.DB.prepare('SELECT at, picked, answered, changed, delivered, errors, enrolled, ms, by, note FROM track_trace_runs ORDER BY at DESC LIMIT 1').first().catch(() => null);
+  /* 5 Dec: when parcels sit unread (the stale check), show why — where their next read is booked and the last day's runs */
+  const staleWhy = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(next_due_at) AS due_min, MAX(next_due_at) AS due_max, SUM(CASE WHEN next_due_at > ?1 THEN 1 ELSE 0 END) AS due_future, MIN(last_checked_at) AS seen_min, MAX(last_checked_at) AS seen_max, SUM(CASE WHEN last_error != '' THEN 1 ELSE 0 END) AS with_error FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND checks > 0 AND last_checked_at < ?2").bind(nowIso, new Date(Date.parse(RT.last) - 90 * 60000).toISOString()).first().catch(() => null);
+  const runs24 = await env.DB.prepare('SELECT substr(at, 12, 5) AS hm, picked, answered, errors, note FROM track_trace_runs WHERE at >= ?1 ORDER BY at DESC LIMIT 60').bind(new Date(Date.now() - 24 * 3600000).toISOString()).all().catch(() => ({ results: [] }));
   const today = await env.DB.prepare('SELECT COUNT(*) AS runs, COALESCE(SUM(answered), 0) AS answered, COALESCE(SUM(changed), 0) AS changed, COALESCE(SUM(errors), 0) AS errors FROM track_trace_runs WHERE at >= ?1').bind(new Date(Date.parse(dayStart + 'Z') - 0).toISOString()).first().catch(() => null);
   const closedN = await env.DB.prepare("SELECT SUM(CASE WHEN closed = 1 THEN 1 ELSE 0 END) AS delivered, SUM(CASE WHEN closed = 2 THEN 1 ELSE 0 END) AS aged FROM track_trace WHERE substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").first().catch(() => null);
   const mirror = await env.DB.prepare('SELECT COUNT(*) AS n, MAX(synced_at) AS at, COUNT(DISTINCT account) AS books, MIN(day) AS first_day, MAX(day) AS last_day FROM order_book_rows').first().catch(() => null);
@@ -2206,7 +2209,7 @@ async function ttBoardBase(env, rules, from, to, account) {
       books_list: (mirrorList.results || []).map(r => ({ account: String(r.account || ''), workbook_id: String(r.workbook_id || ''), rows: Number(r.n) || 0, days: Number(r.days) || 0, first_day: r.first_day || '', last_day: r.last_day || '', at: r.at || '' })) } : null,
     fresh: { open: Number(st && st.open) || 0, due: Number(st && st.due) || 0, fresh8: Number(st && st.fresh8) || 0, never: Number(st && st.never) || 0, stale: Number(st && st.stale) || 0, never_old: Number(st && st.never_old) || 0,
       delivered_closed: Number(closedN && closedN.delivered) || 0, aged_out: Number(closedN && closedN.aged) || 0,
-      last_run: last || null, today: today || null } };
+      last_run: last || null, today: today || null, stale_why: staleWhy || null, runs_24h: (runs24.results || []).map(r => [r.hm, Number(r.picked) || 0, Number(r.answered) || 0, Number(r.errors) || 0, String(r.note || '').slice(0, 60)]) } };
 }
 /* 5 Dec 2026 (owner): "on what basis do you speculate the parcel will not deliver?" — the basis, measured on the
    engine's own record of every parcel delivered in the last 45 days (orders at least 12 days old, so they had their
