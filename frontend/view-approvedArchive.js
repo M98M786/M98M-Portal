@@ -87,10 +87,16 @@
       .map(function (l) { return l.email; });
   }
   /* 13 Nov (owner): "auto selections of all accounts except for Rabia & Yaseen" — every pending card
-     gets an account, dealt round-robin across the accounts that are not Rabia's or Yaseen's. */
+     gets an account, dealt round-robin across the accounts that are not Rabia's or Yaseen's.
+     5 Dec (owner): ABRT is in hibernation (account switched off, not working) — never auto-pick it
+     either; it stays in the list so it can be chosen by hand when wanted. */
+  var AA_NO_AUTO = /\b(rabia|yaseen|abrt)\b/i;
   function aaComputeAutoAccounts() {
-    AA.autoAccounts = AA.accounts.filter(function (a) { return !/\b(rabia|yaseen)\b/i.test(a); });
+    AA.autoAccounts = AA.accounts.filter(function (a) { return !AA_NO_AUTO.test(a); });
   }
+  /* the hunter's own "Account Selected" still pre-fills the box — unless it names a hibernated
+     account (ABRT): then the card falls back to the auto-pick like any other */
+  function aaAccountHint(v) { v = aaStr(v); return /\babrt\b/i.test(v) ? '' : v; }
 
   function aaStr(v) { return String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); }
   function aaAttr(v) { return esc(aaStr(v)).replace(/"/g, '&quot;'); }
@@ -130,7 +136,7 @@
     if (canSend) {
       send = '<div class="aa-send">' +
         '<div class="aa-row">' +
-          '<div><label>Account</label><select class="aa-in" data-aa-acc="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaAccountOpts(aaStr(h.account_hint) || autoA) + '</select></div>' +
+          '<div><label>Account</label><select class="aa-in" data-aa-acc="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaAccountOpts(aaAccountHint(h.account_hint) || autoA) + '</select></div>' +
           '<div><label>Campaign type</label><select class="aa-in" data-aa-camp="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaCampOpts(h['CPC Selling Chance']) + '</select></div>' +
         '</div>' +
         '<div class="aa-row">' +

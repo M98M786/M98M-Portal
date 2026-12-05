@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261205-0836';
+var BUILD = '20261205-0953';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17879,10 +17879,16 @@ function createMeeting() {
       .map(function (l) { return l.email; });
   }
   /* 13 Nov (owner): "auto selections of all accounts except for Rabia & Yaseen" — every pending card
-     gets an account, dealt round-robin across the accounts that are not Rabia's or Yaseen's. */
+     gets an account, dealt round-robin across the accounts that are not Rabia's or Yaseen's.
+     5 Dec (owner): ABRT is in hibernation (account switched off, not working) — never auto-pick it
+     either; it stays in the list so it can be chosen by hand when wanted. */
+  var AA_NO_AUTO = /\b(rabia|yaseen|abrt)\b/i;
   function aaComputeAutoAccounts() {
-    AA.autoAccounts = AA.accounts.filter(function (a) { return !/\b(rabia|yaseen)\b/i.test(a); });
+    AA.autoAccounts = AA.accounts.filter(function (a) { return !AA_NO_AUTO.test(a); });
   }
+  /* the hunter's own "Account Selected" still pre-fills the box — unless it names a hibernated
+     account (ABRT): then the card falls back to the auto-pick like any other */
+  function aaAccountHint(v) { v = aaStr(v); return /\babrt\b/i.test(v) ? '' : v; }
 
   function aaStr(v) { return String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); }
   function aaAttr(v) { return esc(aaStr(v)).replace(/"/g, '&quot;'); }
@@ -17922,7 +17928,7 @@ function createMeeting() {
     if (canSend) {
       send = '<div class="aa-send">' +
         '<div class="aa-row">' +
-          '<div><label>Account</label><select class="aa-in" data-aa-acc="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaAccountOpts(aaStr(h.account_hint) || autoA) + '</select></div>' +
+          '<div><label>Account</label><select class="aa-in" data-aa-acc="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaAccountOpts(aaAccountHint(h.account_hint) || autoA) + '</select></div>' +
           '<div><label>Campaign type</label><select class="aa-in" data-aa-camp="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaCampOpts(h['CPC Selling Chance']) + '</select></div>' +
         '</div>' +
         '<div class="aa-row">' +
