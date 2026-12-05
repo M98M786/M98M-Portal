@@ -227,7 +227,7 @@ function cronMap() {
        the Cloudflare side as well as written here, and a slot nobody registered never fires.
        adsItemsNet is one D1 read on a normal tick and runs the job only if no account has had a
        tick for 40 minutes. */
-    '*/15 * * * *': [reportsRelayToSheet, adsItemsNet, adsReportPoll, statusRefresh, markEndedListings, violationsSync, sleepWatch, trackingBackfill, truthTier1, signalReeval, ladderWatch, trackingInboxRetry, goliveCentralFill],
+    '*/15 * * * *': [reportsRelayToSheet, adsItemsNet, adsReportPoll, statusRefresh, markEndedListings, violationsSync, sleepWatch, trackingBackfill, truthTier1, signalReeval, ladderWatch, trackingInboxRetry, goliveCentralFill, huntSourcingFill],
     /* adtoolPeakSwitch has an INVOCATION OF ITS OWN, at :01 :16 :31 :46. It is one of the two jobs
        in this file that can write to eBay, and riding first in the twelve-job quarter-hour slot
        above was not enough: every job in a slot shares one invocation's subrequest budget, this one
@@ -1257,6 +1257,90 @@ async function goliveCentralFill(env) {
   }
   await ctx_setSync(env, 'goliveCentralFill', '', ukDate(''));
   return 'goliveCentralFill: ' + done + ' filled, ' + waiting + ' waiting, ' + failed + ' failed';
+}
+
+/* ---------------- Hunt → sourcing adoption (owner, 5 Dec 2026) ----------------
+   "As soon as a listed product is made live, the hunt's supplier links should land in the portal's
+   supplier stores by themselves." At go-live the item is tied to its hunt through `provenance`, and
+   the hunt row (hunt_rows.vals: Product Link 1 Main supplier / Product Link 2 / Product Link 3) holds
+   the links the hunter found. This copies the three into `sourcing` — the store every supplier-link
+   reader consults FIRST (sourcing board, supplier desk, orders board, active listings, item risk, the
+   missing-link scans and the 09:00 summary) — filling EMPTY slots only, never over a link somebody
+   saved by hand, and fills golive.ali_link when the go-live row stored none. Three doors: provenanceSet
+   and goliveRecord call it at go-live (Apps Script fires both in parallel, so whichever lands second
+   finds the pair), and huntSourcingFill sweeps every 15 minutes for anything the moment missed (a hunt
+   mirrored late, an older listing, a link added to the hunt afterwards). items_facts is NOT written:
+   syncFacts overwrites it from the Main Sheet every hour; goliveCentralFill fills that sheet instead. */
+let HUNT_SOURCING_SCHEMA_OK = false;
+const HUNT_SOURCING_BY = 'hunt@golive';
+async function huntSourcingSchema(env) {
+  if (HUNT_SOURCING_SCHEMA_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS sourcing (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', s1 TEXT DEFAULT '', s2 TEXT DEFAULT '', s3 TEXT DEFAULT '', updated_by TEXT DEFAULT '', updated_at TEXT)").run().catch(() => {});
+  HUNT_SOURCING_SCHEMA_OK = true;
+}
+function huntLinksOf(vals) {
+  let v = {};
+  try { v = JSON.parse(vals || '{}') || {}; } catch (e) { v = {}; }
+  const link = (k) => { const t = String(v[k] || '').trim().slice(0, ALI_LINK_MAX); return /^https?:\/\//i.test(t) ? t : ''; };
+  return { s1: link('Product Link 1 Main supplier'), s2: link('Product Link 2'), s3: link('Product Link 3') };
+}
+/* fill-only upsert: an existing non-empty slot always wins; updated_by/at move only when the row held no link */
+function huntSourcingStmt(env, itemId, account, L) {
+  return env.DB.prepare(
+    'INSERT INTO sourcing (item_id, account, s1, s2, s3, updated_by, updated_at) ' +
+    "VALUES (?1, ?2, ?3, ?4, ?5, ?6, datetime('now')) " +
+    'ON CONFLICT(item_id) DO UPDATE SET ' +
+    "account = CASE WHEN COALESCE(account, '') = '' THEN excluded.account ELSE account END, " +
+    "s1 = CASE WHEN COALESCE(s1, '') = '' THEN excluded.s1 ELSE s1 END, " +
+    "s2 = CASE WHEN COALESCE(s2, '') = '' THEN excluded.s2 ELSE s2 END, " +
+    "s3 = CASE WHEN COALESCE(s3, '') = '' THEN excluded.s3 ELSE s3 END, " +
+    "updated_by = CASE WHEN COALESCE(s1, '') = '' AND COALESCE(s2, '') = '' AND COALESCE(s3, '') = '' THEN ?6 ELSE updated_by END, " +
+    "updated_at = CASE WHEN COALESCE(s1, '') = '' AND COALESCE(s2, '') = '' AND COALESCE(s3, '') = '' THEN datetime('now') ELSE updated_at END"
+  ).bind(String(itemId), String(account || '').slice(0, 40), L.s1, L.s2, L.s3, HUNT_SOURCING_BY);
+}
+const HUNT_GOLIVE_LINK_SQL = "UPDATE golive SET ali_link = ?2 WHERE item_id = ?1 AND COALESCE(ali_link, '') = ''";
+/* one item, at go-live: resolve its hunt (given, else provenance), copy the links */
+async function huntSourcingAdopt(env, itemId, huntId) {
+  const id = String(itemId || '').replace(/\D/g, '');
+  if (!/^\d{9,15}$/.test(id)) return { ok: false, reason: 'item id looks wrong' };
+  await huntSourcingSchema(env);
+  let hid = String(huntId || '').trim(), account = '';
+  const pr = await env.DB.prepare('SELECT hunt_id, account FROM provenance WHERE item_id = ?1').bind(id).first().catch(() => null);
+  if (pr) { if (!hid) hid = String(pr.hunt_id || ''); account = String(pr.account || ''); }
+  if (!hid) return { ok: false, reason: 'no hunt tied to this item yet' };
+  const h = await env.DB.prepare('SELECT vals, account FROM hunt_rows WHERE hunt_id = ?1').bind(hid).first().catch(() => null);
+  if (!h) return { ok: false, reason: 'hunt ' + hid + ' not mirrored into the engine yet' };
+  const L = huntLinksOf(h.vals);
+  const n = [L.s1, L.s2, L.s3].filter(Boolean).length;
+  if (!n) return { ok: false, hunt_id: hid, reason: 'the hunt carries no web links' };
+  await huntSourcingStmt(env, id, account || h.account, L).run();
+  if (L.s1) await env.DB.prepare(HUNT_GOLIVE_LINK_SQL).bind(id, L.s1).run().catch(() => {});
+  return { ok: true, item_id: id, hunt_id: hid, links: n };
+}
+/* the 15-minute sweep: every provenance-tied item whose sourcing row lacks a slot the hunt can fill */
+const HUNT_SOURCING_GAP_SQL =
+  'FROM provenance pr JOIN hunt_rows h ON h.hunt_id = pr.hunt_id LEFT JOIN sourcing s ON s.item_id = pr.item_id ' +
+  "WHERE (COALESCE(s.s1, '') = '' AND json_extract(h.vals, '$.\"Product Link 1 Main supplier\"') LIKE 'http%') " +
+  "   OR (COALESCE(s.s2, '') = '' AND json_extract(h.vals, '$.\"Product Link 2\"') LIKE 'http%') " +
+  "   OR (COALESCE(s.s3, '') = '' AND json_extract(h.vals, '$.\"Product Link 3\"') LIKE 'http%') ";
+async function huntSourcingFill(env) {
+  await huntSourcingSchema(env);
+  const rs = await env.DB.prepare(
+    "SELECT pr.item_id, COALESCE(NULLIF(pr.account, ''), h.account, '') AS account, h.vals " + HUNT_SOURCING_GAP_SQL +
+    'ORDER BY pr.listed_at DESC LIMIT 300'
+  ).all().catch(() => ({ results: [] }));
+  const stmts = [];
+  let items = 0;
+  for (const r of (rs.results || [])) {
+    const L = huntLinksOf(r.vals);
+    if (!L.s1 && !L.s2 && !L.s3) continue;
+    items++;
+    stmts.push(huntSourcingStmt(env, r.item_id, r.account, L));
+    if (L.s1) stmts.push(env.DB.prepare(HUNT_GOLIVE_LINK_SQL).bind(String(r.item_id), L.s1));
+  }
+  for (let i = 0; i < stmts.length; i += 50) { try { await env.DB.batch(stmts.slice(i, i + 50)); } catch (e) {} }
+  await ctx_setSync(env, 'huntSourcingFill', '', ukDate(''));
+  return 'huntSourcingFill: ' + items + ' items adopted hunt links';
 }
 
 /* ---------------- Item policy violations — the email archive (owner, 25 Sept) ----------------
@@ -31159,6 +31243,8 @@ const ROUTES = {
         "hunt_id = CASE WHEN ?5 != '' THEN ?5 ELSE hunt_id END"
       ).bind(id, String(p.account || ''), String(p.hunter_email || '').toLowerCase(),
         String(p.lister_email || '').toLowerCase(), String(p.hunt_id || ''), String(p.listed_at || '')).run();
+      /* 5 Dec: the hunt's supplier links follow the item into `sourcing` the moment it is tied to its hunt */
+      try { await huntSourcingAdopt(ctx.env, id, String(p.hunt_id || '')); } catch (e) {}
       /* 11 Sept: a corrected lister flows into the ladder rows too, so Zain's desks and the
          who-listed-it revision routing name the person who actually listed it. */
       const le = String(p.lister_email || '').toLowerCase();
@@ -31864,7 +31950,10 @@ const ROUTES = {
       ).bind(id, String(p.account || ''), String(p.title || '').slice(0, 160),
         link, String(p.lister || ''), String(p.by || ''),
         String(p.at || new Date().toISOString())).run();
-      return { ok: true, item_id: id, ali_link: link ? 'stored' : 'none known yet' };
+      /* 5 Dec: and into `sourcing` (fill-only) — provenanceSet may land after this call, so both doors adopt */
+      let adopted = null;
+      try { adopted = await huntSourcingAdopt(ctx.env, id, ''); } catch (e) { adopted = { ok: false, reason: String((e && e.message) || e) }; }
+      return { ok: true, item_id: id, ali_link: link ? 'stored' : 'none known yet', sourcing: adopted };
     },
   },
 
@@ -35846,6 +35935,20 @@ const ROUTES = {
     },
   },
 
+  /* 5 Dec: run the hunt-link adoption by hand — one item ({item_id[, hunt_id]}) or the whole sweep;
+     answers with how many items still have a slot the hunt could fill. */
+  huntSourcingFillRun: {
+    auth: 'any', fn: async (p, ctx) => {
+      const u = ctx.user || {};
+      if (MGMT_ROLES.indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management can run the hunt-link adoption by hand');
+      if (p && p.item_id) return huntSourcingAdopt(ctx.env, p.item_id, p.hunt_id || '');
+      let rounds = 0, notes = [];
+      do { notes.push(await huntSourcingFill(ctx.env)); rounds++; } while (rounds < Number((p && p.rounds) || 1));
+      const gap = await ctx.env.DB.prepare('SELECT COUNT(*) AS n ' + HUNT_SOURCING_GAP_SQL).first().catch(() => ({ n: -1 }));
+      const by = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM sourcing WHERE updated_by = ?1').bind(HUNT_SOURCING_BY).first().catch(() => ({ n: -1 }));
+      return { ok: true, notes, still_open: Number(gap && gap.n), rows_adopted_from_hunts: Number(by && by.n) };
+    },
+  },
   sourcingSave: {
     auth: 'any', fn: async (p, ctx) => {
       if (['Order Processor', 'Management', 'Ops Head', 'Team Lead'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
