@@ -232,9 +232,12 @@
     'Image Link of Zik analytics', 'Terapeak overview', 'Terapeak Second Page', 'Temu Link',
     'Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3', 'Ebay Link',
     'High Price Link', 'Image Link'];
-  var HU_NUMBERS = ['Source Price', 'E-Bey Caluclator + £4', 'Sell Through', 'Competitors',
-    'TOP THREE SALES', 'Total Competitors on main keyword', 'Price Range ANALYSIS', 'Sold Unit ANALYSIS',
-    'Prime Competitor Selling Price', 'Competitor High Selling Price'];
+  /* 5 Dec (owner): Sell Through, Competitors, TOP THREE SALES, Total Competitors, Price Range /
+     Sold Unit analysis and Competitor High Selling Price are filled in the hunters' back sheet,
+     never fed to the portal — they were seven empty dashes on every approval card, so the card
+     no longer shows them (the hunting form still asks for them; the CPC suggestion still reads
+     TOP THREE SALES when it does arrive). */
+  var HU_NUMBERS = ['Source Price', 'E-Bey Caluclator + £4', 'Prime Competitor Selling Price'];
 
   var HU_FLAT = [];
   (function () {
