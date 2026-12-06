@@ -36141,7 +36141,7 @@ const ROUTES = {
           live.tried.push(a);
           let r; try { r = await ebayRestFetch(env, a, 'GET', '/sell/fulfillment/v1/order/' + encodeURIComponent(orderId)); } catch (e) { live.error = String(e && e.message || e).slice(0, 160); continue; }
           if (r.ok) { live.order = J(r.body, null); account = a; break; }
-          if (r.status !== 404) live.error = a + ': eBay answered HTTP ' + r.status;
+          if (r.status !== 404 && r.status !== 400) live.error = a + ': eBay answered HTTP ' + r.status;   // 400 = eBay rejects the number's shape, 404 = not this account's
         }
         if (!live.order && !live.error) live.error = 'eBay does not know an order ' + orderId + (account ? ' on ' + account : ' on any account') + '.';
         if (live.order) {
