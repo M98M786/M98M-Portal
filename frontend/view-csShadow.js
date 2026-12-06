@@ -112,6 +112,18 @@
     '.cx-effside{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel-2);padding:10px 12px;font-size:12px;line-height:1.5}.cx-effside h4{margin:0 0 6px;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--gold-a);font-weight:900}.cx-effside .i{display:grid;grid-template-columns:14px 1fr;gap:8px;margin:0 0 8px;align-items:start}.cx-effside .i i{display:block;width:12px;height:12px;border-radius:3px;margin-top:3px}.cx-effside .i b{color:var(--text);display:block}.cx-effside .i span{color:var(--text-2)}.cx-effside p{margin:8px 0 0;color:var(--text-2);border-top:1px dashed var(--gold-line);padding-top:8px}.cx-effside p b{color:var(--text)}' +
     '.cx-clock{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.cx-clock .k{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel-2)}.cx-clock .k .l{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}.cx-clock .k .v{font-size:26px;font-weight:900;margin-top:3px;font-variant-numeric:tabular-nums;color:var(--tone,var(--text))}.cx-clock .k .s{font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.4}' +
     '.cx-cdays{margin-top:10px;display:flex;flex-direction:column;gap:4px}.cx-cday{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:7px 10px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);font-size:12px;color:var(--text-2);cursor:pointer}.cx-cday:hover{border-color:var(--gold-a)}.cx-cday.on{border-color:var(--gold-a);background:rgba(233,169,60,.1)}.cx-cday b{color:var(--text);min-width:52px}.cx-cday .ok{color:var(--ok);font-weight:800}.cx-cday .bad{color:var(--bad);font-weight:800}.cx-cday .mute{color:var(--text-3)}.cx-cday .go{margin-left:auto;color:var(--text-3);font-size:11px}' +
+    '.cx-find{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;border:1px solid var(--gold-a);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:linear-gradient(135deg,rgba(233,169,60,.12),var(--panel) 60%)}@media(max-width:860px){.cx-find{grid-template-columns:1fr}}' +
+    '.cx-find label{display:block;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-a);margin-bottom:5px}.cx-find input{width:100%;box-sizing:border-box;background:var(--panel-2);color:var(--text);border:1px solid var(--gold-line-hi);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;font-weight:700;letter-spacing:.02em}.cx-find input:focus{outline:none;border-color:var(--gold-a);box-shadow:0 0 0 2px rgba(233,169,60,.25)}.cx-find input::placeholder{color:var(--text-3);font-weight:600}' +
+    '.cx-find .go{display:flex;gap:8px;align-items:center}.cx-find .go .cx-box{padding:10px 18px;font-size:13px}.cx-find .hint{grid-column:1/-1;font-size:11px;color:var(--text-3);margin-top:-2px}' +
+    '.cx-dos{margin:0 0 14px}.cx-dos .card{margin-top:12px}.cx-dos h2{font-size:17px;font-weight:900;margin:0}.cx-dos h3{font-size:13px;font-weight:900;margin:14px 0 6px;color:var(--gold-a);text-transform:uppercase;letter-spacing:.06em}.cx-dos .hd{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}.cx-dos .hd img{width:84px;height:84px;object-fit:cover;border-radius:10px;background:#fff;flex:none}.cx-dos .hd .t{flex:1;min-width:240px}.cx-dos .hd .t .sub{font-size:12.5px;color:var(--text-2);margin-top:4px;line-height:1.5}.cx-dos .hd .t .sub b{color:var(--text)}' +
+    '.cx-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cx-pill{border-radius:99px;padding:3px 10px;font-size:11px;font-weight:800;background:var(--panel-2);color:var(--text-2);border:1px solid var(--gold-line)}.cx-pill.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}.cx-pill.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}.cx-pill.warn{background:rgba(233,169,60,.16);color:var(--gold-a);border-color:transparent}' +
+    '.cx-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}.cx-fact{border:1px solid var(--gold-line);border-radius:12px;padding:9px 12px;background:var(--panel-2)}.cx-fact .l{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}.cx-fact .v{font-size:15px;font-weight:900;margin-top:3px;color:var(--tone,var(--text))}.cx-fact .s{font-size:11px;color:var(--text-3);margin-top:2px;line-height:1.4}' +
+    '.cx-verd{border:1px solid var(--gold-a);border-radius:12px;padding:10px 14px;margin-top:12px;background:linear-gradient(180deg,rgba(233,169,60,.09),var(--panel) 60px)}.cx-verd ul{margin:6px 0 0;padding-left:18px}.cx-verd li{font-size:12.5px;line-height:1.55;margin:3px 0}.cx-verd li b{color:var(--text)}.cx-verd li.bad{color:var(--bad)}.cx-verd li.ok{color:var(--ok)}' +
+    '.cx-tl{display:flex;flex-wrap:wrap;gap:0;margin-top:8px;border:1px solid var(--gold-line);border-radius:12px;overflow:hidden}.cx-tl .st{flex:1 1 110px;min-width:110px;padding:9px 10px;border-right:1px solid var(--gold-line);background:var(--panel-2);font-size:11px;color:var(--text-3);position:relative}.cx-tl .st:last-child{border-right:0}.cx-tl .st .n{font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}.cx-tl .st .d{font-size:12px;font-weight:800;color:var(--text);margin-top:3px}.cx-tl .st .a{font-size:10.5px;color:var(--text-3)}.cx-tl .st.done{background:rgba(47,177,112,.12)}.cx-tl .st.done .n{color:var(--ok)}.cx-tl .st.now{background:rgba(233,169,60,.16)}.cx-tl .st.now .n{color:var(--gold-a)}.cx-tl .st.miss .d{color:var(--text-3);font-weight:600}' +
+    '.cx-scan{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:12px;margin-top:6px;max-height:320px;overflow:auto;padding-right:4px}.cx-scan .w{color:var(--text-3);white-space:nowrap;font-variant-numeric:tabular-nums}.cx-scan .d{color:var(--text-2)}.cx-scan .d.hot{color:var(--bad);font-weight:800}.cx-scan .d.del{color:var(--ok);font-weight:800}' +
+    '.cx-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}.cx-tbl th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);text-align:left;padding:6px 8px;border-bottom:1px solid var(--gold-line)}.cx-tbl td{padding:6px 8px;border-bottom:1px solid var(--gold-line);vertical-align:top;color:var(--text-2)}.cx-tbl td b{color:var(--text)}.cx-tbl tr.me td{background:rgba(233,169,60,.08)}.cx-tbl .r{text-align:right;font-variant-numeric:tabular-nums}' +
+    '.cx-dos details{border:1px solid var(--gold-line);border-radius:10px;padding:6px 12px;margin-top:8px;background:var(--panel-2)}.cx-dos details summary{cursor:pointer;font-weight:800;font-size:12px;color:var(--text-2)}.cx-dos pre.raw{white-space:pre-wrap;word-break:break-word;font-size:11px;max-height:420px;overflow:auto;margin:8px 0 0;color:var(--text-2)}' +
+    '.cx-conv{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;margin-top:8px;background:var(--panel)}.cx-conv .h{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12px;color:var(--text-2);margin-bottom:4px}.cx-conv .h b{color:var(--text)}.cx-conv .h .cx-box{margin-left:auto}' +
     '.cx-ex .body{display:none;padding:4px 12px 12px;border-top:1px dashed var(--gold-line)}.cx-ex.open .body{display:block}.cx-ex .body .cx-msg{font-size:12px}.cx-ex .st{display:inline-block;border-radius:99px;padding:1px 8px;font-size:10px;font-weight:800;background:var(--panel-2);color:var(--text-2)}.cx-ex .st.open{background:var(--bad-soft);color:var(--bad)}.cx-ex .st.done{background:var(--ok-soft);color:var(--ok)}' +
     '.cx-acts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;margin-top:8px}.cx-act2{border:1px solid var(--gold-line-hi);border-radius:12px;padding:10px 12px;background:var(--panel);cursor:pointer;transition:all .15s}.cx-act2:hover{border-color:var(--gold-a)}.cx-act2.on{border-color:var(--gold-a);background:rgba(233,169,60,.12)}.cx-act2 .r{font-size:10px;font-weight:900;color:var(--gold-a);letter-spacing:.06em}.cx-act2 .t{font-size:12.5px;font-weight:800;color:var(--text);margin-top:2px;line-height:1.3}.cx-act2 .s{font-size:11px;color:var(--text-3);margin-top:3px;line-height:1.4}.cx-act2 .s b{color:var(--bad)}' +
     /* the team notes under the grading chart */
@@ -1021,6 +1033,139 @@
     cxRepaint(); var el = cxCardEl(key); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else { cxScrollQueue(); }
   }
 
+  // ---------- case lookup: an order number or a tracking number → the whole case under the bars (owner, 6 Dec) ----------
+  var CXL = { busy: false, data: null, last: '' };
+  function cxlTone(k) { return k === 'ok' ? CX_HEX.sent : k === 'bad' ? CX_HEX.needs : k === 'warn' ? CX_HEX.hand : ''; }
+  function cxlFact(l, v, s2, tone) { return '<div class="cx-fact"' + (tone ? ' style="--tone:' + cxlTone(tone) + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div>' + (s2 ? '<div class="s">' + s2 + '</div>' : '') + '</div>'; }
+  function cxlDays(aIso, bIso) { var a = Date.parse(aIso), b = bIso ? Date.parse(bIso) : Date.now(); if (!isFinite(a) || !isFinite(b)) { return null; } return Math.round((b - a) / 864e5 * 10) / 10; }
+  function cxlAgo(iso) { var d = cxlDays(iso); if (d == null) { return ''; } return d < 1 ? Math.max(1, Math.round(d * 24)) + ' h ago' : d.toFixed(d < 10 ? 1 : 0).replace(/\.0$/, '') + ' days ago'; }
+  function cxlMoney(v) { var n = Number(v); return isFinite(n) ? '£' + n.toFixed(2) : ''; }
+  function cxlPill(t, k) { return '<span class="cx-pill' + (k ? ' ' + k : '') + '">' + t + '</span>'; }
+  function cxlRun() {
+    var o = ($('cxlOrder') || {}).value || '', t = ($('cxlTrack') || {}).value || '';
+    o = o.trim(); t = t.trim();
+    if (!o && !t) { toast('Type an eBay order number or a tracking number'); return; }
+    if (CXL.busy) { return; }
+    CXL.busy = true; CXL.last = o + '|' + t;
+    setHTML('cxLook', '<div class="card"><div class="bd"><div class="spinner"></div><div class="cx-hint" style="padding:6px 0 0">Reading eBay, the global tracking and the engine for ' + esc(o || t) + ' …</div></div></div>');
+    api('csCaseLookup', { order_id: o, tracking: t }).then(function (d) { CXL.data = d; cxlPaint(); }).catch(function (e) {
+      setHTML('cxLook', '<div class="card"><div class="bd"><div class="cx-hint">Could not look that up: ' + esc(String((e && e.message) || e)) + '</div></div></div>');
+    }).then(function () { CXL.busy = false; });
+  }
+  function cxlPaint() {
+    var d = CXL.data, box = $('cxLook'); if (!d || !box) { return; }
+    var lo = d.order_live || {}, od = d.order_db || {}, item0 = (d.items || [])[0] || {}, li = (lo.lineItems || []);
+    var title = item0.title || (li[0] && li[0].title) || (d.books[0] && d.books[0].title) || (d.cases[0] && d.cases[0].item_title) || '';
+    var image = item0.image || (d.cases[0] && d.cases[0].item_image) || '';
+    var tr = (d.trace_live && d.trace_live.ok && d.trace_live.row) || d.trace || null;
+    var trSrc = d.trace_live && d.trace_live.ok ? 'read from the global tracking just now' : d.trace ? 'the engine’s last read ' + esc(cxlAgo(d.trace.last_checked_at)) : '';
+    if (!d.found && !tr) {
+      box.innerHTML = '<div class="card"><div class="bd"><h2 style="font-size:16px;margin:0 0 6px">Nothing found for ' + esc(d.query.order_id || d.query.tracking) + '</h2><div class="cx-hint" style="padding:0">' + esc(d.order_live_error || '') + (d.trace_live && d.trace_live.error ? ' · ' + esc(d.trace_live.error) : '') + (d.tried && d.tried.length ? ' · accounts asked: ' + esc(d.tried.join(', ')) : '') + '<br>Check the number: an eBay order number looks like 12-34567-89012; a tracking number is 10–30 letters and digits.</div></div></div>';
+      return;
+    }
+    var created = lo.creationDate || od.created_at || '', orderAge = created ? cxlDays(created) : null;
+    var fsi = ((lo.fulfillmentStartInstructions || [])[0] || {});
+    var estMin = fsi.minEstimatedDeliveryDate || '', estMax = fsi.maxEstimatedDeliveryDate || od.est_delivery || '';
+    var shipBy = ''; li.forEach(function (x) { var sb = ((x.lineItemFulfillmentInstructions || {}).shipByDate) || ''; if (sb && (!shipBy || sb < shipBy)) { shipBy = sb; } }); shipBy = shipBy || od.ship_by || '';
+    var shipped = (d.fulfilments[0] && d.fulfilments[0].shipped_at) || '';
+    var fulfil = lo.orderFulfillmentStatus || od.status || '', pay = lo.orderPaymentStatus || od.payment_status || '', cancel = ((lo.cancelStatus || {}).cancelState) || od.cancel_state || '';
+    var total = lo.pricingSummary && lo.pricingSummary.total ? lo.pricingSummary.total.value : od.sold;
+    var refunds = ((lo.paymentSummary || {}).refunds || []), refunded = refunds.reduce(function (x, r) { return x + (Number((r.amount || {}).value) || 0); }, 0);
+    var delivered = tr && tr.delivered_at ? tr.delivered_at : '';
+    var stage = tr ? (d.stage_label[tr.stage] || tr.stage) : (d.tracking ? 'no scan yet' : 'no tracking number');
+    var flag = tr && tr.flag ? (d.flag_label[tr.flag] || tr.flag) : '';
+    var lastScan = tr && tr.latest_at ? tr.latest_at : '';
+    var book = d.books[0] || null;
+    var unansCases = d.cases.filter(function (c) { return !c.done && !c.sent_at && !(c.team && c.team.body) && !c.ignored_at; });
+    var openPO = d.post_order.filter(function (c) { return !/CLOSED/i.test(c.status || ''); });
+    /* the verdict: what matters for a decision, in order */
+    var V = [];
+    if (cancel === 'CANCELED') { V.push(['bad', 'This order is <b>cancelled</b> on eBay' + (refunded ? ' and ' + cxlMoney(refunded) + ' has been refunded' : '') + '.']); }
+    if (delivered) { V.push(['ok', '<b>Delivered</b> ' + esc(cxUk(delivered)) + ' UK (' + esc(cxlAgo(delivered)) + ')' + (orderAge != null ? ', ' + Math.round(cxlDays(created, delivered)) + ' days after the order' : '') + (tr.latest_desc ? ' — last scan: “' + esc(tr.latest_desc) + '”' : '') + '.']); }
+    else if (tr && tr.stage !== 'no_scan') { V.push([flag ? 'bad' : '', '<b>Not delivered.</b> The parcel is at <b>' + esc(stage) + '</b>' + (tr.stage_at ? ' since ' + esc(cxUk(tr.stage_at)) + ' (' + esc(cxlAgo(tr.stage_at)) + ')' : '') + (flag ? ' with trouble: <b>' + esc(flag) + '</b> — “' + esc(tr.flag_desc || tr.latest_desc) + '”' : '') + (lastScan ? '. Last scan ' + esc(cxlAgo(lastScan)) : '') + '.']); }
+    else if (d.tracking) { V.push(['bad', '<b>No scan yet</b> on ' + esc(d.tracking) + (shipped ? ' although eBay was told it was dispatched ' + esc(cxUk(shipped)) : '') + '.']); }
+    else { V.push(['bad', '<b>No tracking number anywhere</b> — not on eBay, not in the books, not in the engine.' + (shipped ? ' eBay shows a dispatch on ' + esc(cxUk(shipped)) + ' without a number.' : '') ]); }
+    if (orderAge != null) { V.push(['', 'Ordered <b>' + esc(cxUk(created)) + ' UK</b> — day <b>' + (Math.floor(orderAge) + 1) + '</b> today' + (shipBy ? '; eBay’s ship-by was ' + esc(cxUk(shipBy)) + (shipped ? (shipped <= shipBy ? ' and it was marked dispatched in time (' + esc(cxUk(shipped)) + ')' : ' and it was marked dispatched <b>late</b> (' + esc(cxUk(shipped)) + ')') : ' and eBay has <b>no dispatch</b> recorded') : '') + '.']); }
+    if (estMax) { var late = !delivered && Date.now() > Date.parse(estMax); V.push([late ? 'bad' : '', 'eBay promised the buyer delivery ' + (estMin ? 'between ' + esc(cxUk(estMin).replace(/, .*$/, '')) + ' and ' : 'by ') + '<b>' + esc(cxUk(estMax).replace(/, .*$/, '')) + '</b>' + (late ? ' — that window closed <b>' + esc(cxlAgo(estMax)) + '</b>; the buyer can open an item-not-received case from the day after it.' : delivered ? (delivered <= estMax ? ' — delivered inside the window.' : ' — delivered <b>after</b> the window.') : ' — still inside the window.') ]); }
+    if (orderAge != null) { V.push([orderAge > 30 ? 'bad' : '', 'Our 30-day window from the order date ' + (orderAge > 30 ? '<b>has passed</b> (day ' + (Math.floor(orderAge) + 1) + '): policy says no further remedy conversation.' : 'runs until <b>' + esc(cxUk(new Date(Date.parse(created) + 30 * 864e5).toISOString()).replace(/, .*$/, '')) + '</b> (' + (30 - Math.floor(orderAge)) + ' days left).')]); }
+    if (unansCases.length) { V.push(['bad', '<b>' + unansCases.length + ' enquir' + (unansCases.length === 1 ? 'y' : 'ies') + ' from this buyer ' + (unansCases.length === 1 ? 'is' : 'are') + ' unanswered</b> on the page (' + unansCases.map(function (c) { return esc(c.nature_name || c.nature); }).join(', ') + ').']); }
+    else if (d.cases.length) { V.push(['', 'The buyer has written <b>' + d.cases.length + '</b> time' + (d.cases.length === 1 ? '' : 's') + ' since the shadow began; every conversation is answered or closed.']); }
+    else { V.push(['ok', 'No customer-service conversation with this buyer in the shadow’s window.']); }
+    if (openPO.length) { V.push(['bad', '<b>Open on eBay:</b> ' + openPO.map(function (c) { return esc(c.kind) + ' ' + esc(c.status) + (c.reason ? ' (' + esc(c.reason) + ')' : ''); }).join('; ') + '.']); }
+    if (refunded && cancel !== 'CANCELED') { V.push(['warn', '<b>' + cxlMoney(refunded) + ' refunded</b> on this order already.']); }
+    if (d.buyer_orders.length > 1) { var others = d.buyer_orders.filter(function (o) { return o.order_id !== d.order_id; }); V.push(['', 'This buyer has <b>' + others.length + '</b> other order' + (others.length === 1 ? '' : 's') + ' with us' + (others.some(function (o) { return o.account !== d.account; }) ? ' across ' + Object.keys(others.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' accounts' : '') + ' — listed below.']); }
+    if (book) { V.push(['', 'Order book: tab <b>' + esc(book.tab) + '</b>, the team’s Delivery Status “<b>' + esc(book.status || '—') + '</b>”' + (book.ali_order ? ', supplier order ' + esc(book.ali_order) : '') + (book.cost ? ', cost ' + esc(book.cost) : '') + (Number(book.cancelled) ? ', <b style="color:var(--bad)">marked cancelled (yellow)</b>' : '') + '.']); }
+    d.notes.forEach(function (n) { V.push(['warn', esc(n)]); });
+    /* the header */
+    var h = '<div class="cx-dos">';
+    h += '<div class="card"><div class="bd"><div class="hd">' + (image ? '<img src="' + esc(image) + '" alt="">' : '') + '<div class="t"><h2>' + (title ? esc(title) : 'Order ' + esc(d.order_id || '')) + '</h2>' +
+      '<div class="sub">' + (d.order_id ? 'Order <b>' + esc(d.order_id) + '</b> · ' : '') + (d.account_name ? 'account <b>' + esc(d.account_name) + '</b> · ' : '') + (d.buyer ? 'buyer <b>' + esc(d.buyer) + '</b>' + (d.buyer_name ? ' (' + esc(d.buyer_name) + ')' : '') : '') +
+      (d.ship_to && d.ship_to.contactAddress ? '<br>Ships to: ' + esc([d.ship_to.contactAddress.addressLine1, d.ship_to.contactAddress.addressLine2, d.ship_to.contactAddress.city, d.ship_to.contactAddress.postalCode].filter(Boolean).join(', ')) + (d.ship_to.email ? ' · ' + esc(d.ship_to.email) : '') + (d.ship_to.primaryPhone && d.ship_to.primaryPhone.phoneNumber ? ' · ' + esc(d.ship_to.primaryPhone.phoneNumber) : '') : '') +
+      (li.length ? '<br>' + li.map(function (x) { return esc(String(x.quantity || 1)) + ' × ' + esc(x.title || x.legacyItemId) + (x.variationAspects && x.variationAspects.length ? ' [' + esc(x.variationAspects.map(function (a) { return a.name + ': ' + a.value; }).join(', ')) + ']' : '') + (x.lineItemCost ? ' · ' + cxlMoney(x.lineItemCost.value) : ''); }).join('<br>') : '') + '</div>' +
+      '<div class="cx-pills">' + (cancel === 'CANCELED' ? cxlPill('Cancelled', 'bad') : '') + (fulfil ? cxlPill('eBay: ' + esc(fulfil.replace(/_/g, ' ').toLowerCase()), fulfil === 'FULFILLED' ? 'ok' : 'warn') : '') + (pay ? cxlPill(esc(pay.toLowerCase()), pay === 'PAID' ? 'ok' : 'warn') : '') + (delivered ? cxlPill('Delivered', 'ok') : tr ? cxlPill(esc(stage), flag ? 'bad' : 'warn') : cxlPill('no tracking', 'bad')) + (flag ? cxlPill(esc(flag), 'bad') : '') + (total ? cxlPill(cxlMoney(total)) : '') + (refunded ? cxlPill('refunded ' + cxlMoney(refunded), 'warn') : '') + (d.trackings || []).map(function (t) { return cxlPill(esc(t.tracking) + ' <span style="font-weight:600;opacity:.7">' + esc(t.src.join(' · ')) + '</span>', t.tracking === d.tracking ? 'warn' : ''); }).join('') + '</div></div></div>';
+    h += '<div class="cx-verd"><div class="cx-lbl" style="margin:0">Where this case stands<span class="r">read ' + esc(cxUk(d.now)) + ' UK · ' + d.ms + ' ms</span></div><ul>' + V.map(function (v) { return '<li' + (v[0] ? ' class="' + v[0] + '"' : '') + '>' + v[1] + '</li>'; }).join('') + '</ul></div>';
+    /* the numbers */
+    h += '<div class="cx-facts">' +
+      cxlFact('Ordered', created ? esc(cxUk(created)) : '–', orderAge != null ? 'day ' + (Math.floor(orderAge) + 1) + ' today' : '') +
+      cxlFact('Dispatched on eBay', shipped ? esc(cxUk(shipped)) : 'not recorded', shipBy ? 'ship-by ' + esc(cxUk(shipBy)) : '', shipped ? (shipBy && shipped > shipBy ? 'bad' : 'ok') : 'bad') +
+      cxlFact('Promised delivery', estMax ? esc(cxUk(estMax).replace(/, .*$/, '')) : '–', estMin ? 'from ' + esc(cxUk(estMin).replace(/, .*$/, '')) : '', estMax && !delivered && Date.now() > Date.parse(estMax) ? 'bad' : '') +
+      cxlFact('Parcel now', esc(stage), tr && tr.stage_at ? esc(cxUk(tr.stage_at)) + ' · ' + esc(cxlAgo(tr.stage_at)) : (trSrc || ''), delivered ? 'ok' : flag ? 'bad' : 'warn') +
+      cxlFact('Last scan', lastScan ? esc(cxlAgo(lastScan)) : '–', tr && tr.latest_desc ? esc(tr.latest_desc) : '', lastScan && cxlDays(lastScan) > 4 && !delivered ? 'bad' : '') +
+      cxlFact('Conversations', d.cases.length, unansCases.length ? '<b style="color:var(--bad)">' + unansCases.length + ' unanswered</b>' : d.cases.length ? 'all answered or closed' : 'none in the shadow', unansCases.length ? 'bad' : 'ok') +
+      cxlFact('eBay cases / returns / INR', d.post_order.length, openPO.length ? '<b style="color:var(--bad)">' + openPO.length + ' open</b>' : d.post_order.length ? 'all closed' : 'none', openPO.length ? 'bad' : 'ok') +
+      cxlFact('Buyer’s orders with us', d.buyer_orders.length, d.buyer_orders.length > 1 ? 'on ' + Object.keys(d.buyer_orders.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' account(s)' : '') + '</div>';
+    /* the journey */
+    var steps = [['Ordered', created], ['Dispatched', shipped], ['First scan', tr && tr.first_scan_at], ['Left China', tr && tr.left_china_at], ['Arrived UK', tr && tr.arrived_uk_at], ['Customs cleared', tr && tr.customs_out_at], ['With UK courier', tr && tr.national_at], ['Local depot', tr && tr.local_at], ['Out for delivery', tr && tr.ofd_at], ['Delivered', delivered]];
+    var lastDone = -1; steps.forEach(function (st, i) { if (st[1]) { lastDone = i; } });
+    h += '<h3>The journey</h3><div class="cx-tl">' + steps.map(function (st, i) { var cls = st[1] ? (i === lastDone && !delivered ? 'now' : 'done') : 'miss'; return '<div class="st ' + cls + '"><div class="n">' + st[0] + '</div><div class="d">' + (st[1] ? esc(cxUk(st[1])) : '—') + '</div>' + (st[1] && i > 0 && created ? '<div class="a">day ' + (Math.floor(cxlDays(created, st[1])) + 1) + '</div>' : '') + '</div>'; }).join('') + '</div>';
+    if (tr && tr.events && tr.events.length) {
+      h += '<details open><summary>Every scan · ' + tr.events.length + (trSrc ? ' · ' + trSrc : '') + (tr.origin || tr.dest ? ' · ' + esc((tr.origin || '?') + ' → ' + (tr.dest || '?')) : '') + '</summary><div class="cx-scan">' + tr.events.slice().reverse().map(function (e) { return '<div class="w">' + esc(cxUk(e.t)) + '</div><div class="d' + (/deliver(ed)? to|^delivered|signed/i.test(e.d) && !/sender|fail|unsuccess/i.test(e.d) ? ' del' : /fail|unsuccess|refus|return|address|cannot|unable|held|customs (hold|detain)/i.test(e.d) ? ' hot' : '') + '">' + esc(e.d) + (e.c ? ' <span style="opacity:.5">' + esc(e.c) + '</span>' : '') + '</div>'; }).join('') + '</div></details>';
+    } else if (d.tracking) { h += '<div class="cx-hint" style="padding:8px 0 0">No scans for ' + esc(d.tracking) + (d.trace_live && d.trace_live.error ? ' — ' + esc(d.trace_live.error) : '') + '.</div>'; }
+    h += '</div></div>';
+    /* conversations */
+    h += '<div class="card"><div class="bd"><h3 style="margin-top:0">Customer service · every conversation with ' + esc(d.buyer || 'this buyer') + '</h3>';
+    if (!d.cases.length && !d.member.list.length && !d.headers.length) { h += '<div class="cx-hint" style="padding:4px 0">No messages from this buyer in the shadow, on the listing, or in the message headers.</div>'; }
+    d.cases.forEach(function (c) {
+      var st = c.sent_at ? ['sent from here', 'ok'] : c.team && c.team.body ? ['team answered', ''] : c.done ? ['closed', ''] : c.ignored_at ? ['set aside', ''] : c.decision === 'approve' ? ['approved, not sent', 'warn'] : ['needs a reply', 'bad'];
+      h += '<div class="cx-conv"><div class="h"><b>' + esc(c.nature_name || c.nature) + '</b><span>' + esc(c.account_name || c.account) + '</span><span>' + esc(cxUk(c.at)) + ' UK</span><span>' + esc(c.item_title || c.item_id) + '</span>' + cxlPill(st[0], st[1]) + (c.policy_id ? cxlPill('policy ' + c.policy_id) : '') + '<span class="cx-box sm" data-cxe-live="' + esc(c.case_key) + '">Open on the page ▸</span></div>';
+      (c.history || []).forEach(function (m) { h += '<div class="cx-msg ' + (m.dir === 'out' ? 'out' : 'in') + '"><div class="w">' + (m.dir === 'out' ? 'Us' : 'Buyer') + ' · ' + esc(cxUk(m.at)) + '</div>' + esc(m.body || m.text || '') + '</div>'; });
+      if (!(c.history || []).length && c.buyer_msg) { h += '<div class="cx-msg in"><div class="w">Buyer · ' + esc(cxUk(c.at)) + '</div>' + esc(c.buyer_msg) + '</div>'; }
+      if (c.team && c.team.body) { h += '<div class="cx-msg out"><div class="w">The team’s reply' + (c.team.at ? ' · ' + esc(cxUk(c.team.at)) : '') + (c.team.grade ? ' · ' + esc(c.team.grade) : '') + '</div>' + esc(c.team.body) + '</div>'; }
+      if (c.sent_at) { h += '<div class="cx-msg out"><div class="w">Sent from the page · ' + esc(cxUk(c.sent_at)) + '</div>' + esc(c.final_text || c.draft || '') + '</div>'; }
+      else if (c.draft) { h += '<details><summary>How I would answer · ' + esc(c.action || '') + '</summary><div class="cx-msg out" style="margin-top:6px">' + esc(c.final_text || c.draft) + '</div>' + (c.why ? '<div style="font-size:11px;color:var(--text-3);padding:4px 0">' + esc(c.why) + '</div>' : '') + '</details>'; }
+      h += '</div>';
+    });
+    if (d.member.list.length) {
+      h += '<h3>On the listing, as eBay holds it · ' + d.member.list.length + ' exchange' + (d.member.list.length === 1 ? '' : 's') + '</h3>';
+      d.member.list.forEach(function (m) { h += '<div class="cx-conv"><div class="h"><b>' + esc(m.sender || 'buyer') + '</b><span>' + esc(cxUk(m.at)) + ' UK</span><span>' + esc(m.subject) + '</span>' + (m.status ? cxlPill(esc(m.status.toLowerCase()), m.status === 'Answered' ? 'ok' : 'bad') : '') + '</div><div class="cx-msg in"><div class="w">Buyer</div>' + esc(m.body) + '</div>' + (m.responses || []).map(function (r) { return '<div class="cx-msg out"><div class="w">Our reply</div>' + esc(r) + '</div>'; }).join('') + '</div>'; });
+    } else if (d.member.error) { h += '<div class="cx-hint" style="padding:4px 0;font-size:12px">eBay’s member messages on the listing: ' + esc(d.member.error) + '</div>'; }
+    if (d.headers.length) {
+      h += '<details><summary>Every message header from this buyer the engine has seen · ' + d.headers.length + '</summary><table class="cx-tbl"><tr><th>When</th><th>Account</th><th>Subject</th><th>Item</th><th>Read</th></tr>' + d.headers.map(function (m) { return '<tr><td>' + esc(cxUk(m.received_at)) + '</td><td>' + esc(m.account) + '</td><td>' + esc(m.text) + '</td><td>' + esc(m.item_id || '') + '</td><td>' + (Number(m.answered) ? 'yes' : '<b style="color:var(--bad)">no</b>') + '</td></tr>'; }).join('') + '</table></details>';
+    }
+    h += '</div></div>';
+    /* eBay cases */
+    if (d.post_order.length) {
+      h += '<div class="card"><div class="bd"><h3 style="margin-top:0">eBay cases, returns and item-not-received inquiries</h3><table class="cx-tbl"><tr><th>Kind</th><th>Opened</th><th>Status</th><th>Order</th><th>Reason</th><th>Account</th></tr>' + d.post_order.map(function (c) { return '<tr><td><b>' + esc(c.kind) + '</b> ' + esc(c.case_id) + '</td><td>' + esc(cxUk(c.opened_at)) + '</td><td>' + (/CLOSED/i.test(c.status) ? esc(c.status) : '<b style="color:var(--bad)">' + esc(c.status) + '</b>') + '</td><td>' + esc(c.order_id || '') + '</td><td>' + esc(c.reason || '') + '</td><td>' + esc(c.account) + '</td></tr>'; }).join('') + '</table></div></div>';
+    }
+    /* the buyer's other orders */
+    if (d.buyer_orders.length) {
+      h += '<div class="card"><div class="bd"><h3 style="margin-top:0">' + esc(d.buyer) + '’s orders with us · ' + d.buyer_orders.length + '</h3><table class="cx-tbl"><tr><th>Ordered</th><th>Account</th><th>Order</th><th>Item</th><th class="r">Paid</th><th>eBay status</th><th>Parcel</th><th>Team’s status</th></tr>' +
+        d.buyer_orders.map(function (o) { var t = o.trace; return '<tr' + (o.order_id === d.order_id ? ' class="me"' : '') + '><td>' + esc(cxUk(o.created_at)) + '</td><td>' + esc(o.account) + '</td><td><b>' + esc(o.order_id) + '</b></td><td>' + esc(o.title || o.item_id) + (o.variation ? ' <span style="opacity:.6">' + esc(o.variation) + '</span>' : '') + '</td><td class="r">' + cxlMoney(o.sold) + '</td><td>' + esc((o.cancel_state === 'CANCELED' ? 'CANCELLED' : o.status || '').replace(/_/g, ' ').toLowerCase()) + '</td><td>' + (t ? (t.delivered_at ? '<b style="color:var(--ok)">delivered</b> ' + esc(cxUk(t.delivered_at)) : esc(d.stage_label[t.stage] || t.stage) + (t.flag ? ' · <b style="color:var(--bad)">' + esc(d.flag_label[t.flag] || t.flag) + '</b>' : '')) : (o.tracking ? esc(o.tracking) : '<span style="opacity:.6">no tracking</span>')) + '</td><td>' + (o.book ? esc(o.book.status || '—') + (Number(o.book.cancelled) ? ' <b style="color:var(--bad)">yellow</b>' : '') : '') + '</td></tr>'; }).join('') + '</table></div></div>';
+    }
+    /* the books, the item, the raw answer */
+    h += '<div class="card"><div class="bd">';
+    if (d.books.length || d.proc) {
+      h += '<h3 style="margin-top:0">The order books</h3><table class="cx-tbl"><tr><th>Book / tab</th><th>Day</th><th>Account</th><th>Tracking</th><th>Delivery Status</th><th>Supplier order</th><th>Cost</th><th>Mark</th><th>Synced</th></tr>' + d.books.map(function (b) { return '<tr><td>' + esc(b.tab) + '</td><td>' + esc(b.day) + '</td><td>' + esc(b.account) + '</td><td>' + esc(b.tracking) + '</td><td><b>' + esc(b.status || '—') + '</b>' + (Number(b.cancelled) ? ' <b style="color:var(--bad)">yellow</b>' : '') + '</td><td>' + esc(b.ali_order) + '</td><td>' + esc(b.cost) + '</td><td>' + esc(b.mark || '') + '</td><td>' + esc(cxUk(b.synced_at)) + '</td></tr>'; }).join('') + '</table>';
+      if (d.proc) { h += '<div style="font-size:12px;color:var(--text-2);margin-top:6px">Processing row: tab ' + esc(d.proc.tab) + ' · supplier order ' + esc(d.proc.ali_order || '—') + ' · cost ' + esc(d.proc.cost || '—') + ' · delivery status “' + esc(d.proc.delivery_status || '—') + '” · sheet status ' + esc(d.proc.sheet_status || '—') + (d.proc.updated_by ? ' · by ' + esc(d.proc.updated_by) + ' ' + esc(cxUk(d.proc.updated_at)) : '') + '</div>'; }
+    } else { h += '<div class="cx-hint" style="padding:0 0 6px">This order is not in any mirrored order book (the books cover the last 14 days).</div>'; }
+    if (d.items.length) { h += '<h3>The listing</h3>' + d.items.map(function (it) { var f = (d.item_facts || []).filter(function (x) { return x.item_id === it.item_id; })[0]; return '<div style="font-size:12.5px;color:var(--text-2)"><b style="color:var(--text)">' + esc(it.title) + '</b> · item ' + esc(it.item_id) + ' · ' + esc(it.account) + ' · ' + cxlMoney(it.price) + ' · ' + esc(it.status || '') + (f && f.ali_cost ? ' · supplier cost ' + cxlMoney(f.ali_cost) : '') + (f && f.sup1_link ? ' · <a href="' + esc(f.sup1_link) + '" target="_blank" rel="noopener">supplier link</a>' : '') + ' · <a href="https://www.ebay.co.uk/itm/' + esc(it.item_id) + '" target="_blank" rel="noopener">on eBay</a></div>'; }).join(''); }
+    if (d.order_live) { h += '<details><summary>Everything eBay returned for this order</summary><pre class="raw">' + esc(JSON.stringify(d.order_live, null, 1)) + '</pre></details>'; }
+    else if (d.order_live_error) { h += '<div class="cx-hint" style="padding:8px 0 0;font-size:12px">eBay’s order record: ' + esc(d.order_live_error) + '</div>'; }
+    if (d.fulfilments.length) { h += '<details><summary>eBay’s dispatch records · ' + d.fulfilments.length + '</summary><pre class="raw">' + esc(JSON.stringify(d.fulfilments, null, 1)) + '</pre></details>'; }
+    h += '</div></div></div>';
+    box.innerHTML = h;
+  }
+
   VIEWS.csShadow = {
     label: 'eBay Customer Service',
     order: 11.5,
@@ -1030,6 +1175,11 @@
       return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Customer Service</span></h1>' +
         '<span class="sub">Every buyer enquiry on every account, read through eBay’s API · how I would answer, beside the team’s reply · approve & send, edit, keep as policy, set aside</span>' +
         '<button class="minibtn" id="cxRefresh" style="margin-left:auto">Refresh</button></div>' +
+        '<div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
+        '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
+        '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
+        '<div class="hint">Either number on its own, or both. Enter works too. The case builds right under these bars: the order from eBay, the parcel from the global tracking, every message with the buyer, eBay cases, the buyer’s other orders, the books.</div></div>' +
+        '<div id="cxLook"></div>' +
         '<div class="cx-top" id="cxTop"></div>' +
         '<div class="card enter d2"><div class="bd">' +
         '<div class="cx-kpis" id="cxTiles"></div>' +
@@ -1088,6 +1238,10 @@
             .then(function () { toast('Policy updated'); return cxLoad(true); }).catch(function (e) { toast(String((e && e.message) || e)); });
         }
       };
+      var go = $('cxlGo'); if (go) { go.onclick = cxlRun; }
+      var clr = $('cxlClear'); if (clr) { clr.onclick = function () { ['cxlOrder', 'cxlTrack'].forEach(function (id) { var el = $(id); if (el) { el.value = ''; } }); CXL.data = null; setHTML('cxLook', ''); var f = $('cxlOrder'); if (f) { f.focus(); } }; }
+      ['cxlOrder', 'cxlTrack'].forEach(function (id) { var el = $(id); if (el) { el.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); cxlRun(); } }; } });
+      if (CXL.data) { cxlPaint(); var o0 = $('cxlOrder'), t0 = $('cxlTrack'); if (o0) { o0.value = CXL.data.query.order_id || ''; } if (t0) { t0.value = CXL.data.query.tracking || ''; } }
       root.onchange = function (ev) {
         var id = ev.target && ev.target.id;
         if (id === 'cxeFrom' || id === 'cxeTo') { var v = ev.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { return; } if (id === 'cxeFrom') { CXE.from = v; } else { CXE.to = v; } CXE.win = 'custom'; cxePaint(); }

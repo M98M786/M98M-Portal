@@ -36090,6 +36090,163 @@ const ROUTES = {
       return { study, updated_at: row ? row.updated_at : '' };
     },
   },
+  /* CASE LOOKUP (owner, 6 Dec 2026): "two search bars at the top — the eBay order number, the tracking number —
+     and under them everything the API has on that order: where it is, when it was delivered, every customer-service
+     message, the buyer's whole history, so a decision can be made from one page."
+     Resolves either number to the order through every table that links them, then reads: the order from eBay itself
+     (Fulfillment getOrder + its fulfilments), the parcel from the global tracking live (and the engine's own trace),
+     the shadow's conversations with that buyer, eBay member messages on the item (Trading GetMemberMessages),
+     the buyer's message headers, eBay cases / returns / INR for the buyer, the order books' rows, and the buyer's
+     other orders on every account. Reads only; nothing is written and nothing is sent. */
+  csCaseLookup: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      const env = ctx.env;
+      await ensureTrackTraceSchema(env); await ensureOrderBookSchema(env); await ensureCsShadowSchema(env); await ensureSheetTrackingSchema(env);
+      const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
+      const J = (v, d) => { try { return JSON.parse(v); } catch (e) { return d; } };
+      const q = async (sql, ...b) => { const r = await env.DB.prepare(sql).bind(...b).all().catch(() => ({ results: [] })); return r.results || []; };
+      const one = async (sql, ...b) => env.DB.prepare(sql).bind(...b).first().catch(() => null);
+      let orderId = S(p.order_id, 40).replace(/\s+/g, '');
+      let tracking = ttNormNum(p.tracking || '');
+      if (!orderId && !tracking) throw new Error('SAY: type an eBay order number or a tracking number');
+      const notes = [], t0 = Date.now();
+      /* 1. the order row, and the tracking's links to an order */
+      let order = orderId ? await one('SELECT * FROM orders WHERE order_id = ?1', orderId) : null;
+      const links = [];
+      if (tracking) {
+        for (const r of await q("SELECT order_id, account, tracking, order_day AS day, 'track_trace' AS src FROM track_trace WHERE tracking = ?1", tracking)) links.push(r);
+        for (const r of await q("SELECT order_id, account, tracking, day, 'order_book' AS src FROM order_book_rows WHERE tracking = ?1 LIMIT 5", tracking)) links.push(r);
+        for (const r of await q("SELECT order_id, account, tracking, '' AS day, 'sheet_trackings' AS src FROM sheet_trackings WHERE tracking = ?1 LIMIT 5", tracking)) links.push(r);
+        for (const r of await q("SELECT order_id, account, tracking, '' AS day, 'orders' AS src FROM orders WHERE tracking = ?1 LIMIT 5", tracking)) links.push(r);
+        for (const r of await q("SELECT order_id, account, tracking, '' AS day, 'order_processing' AS src FROM order_processing WHERE tracking = ?1 LIMIT 5", tracking)) links.push(r);
+        const ids = []; for (const r of links) { const id = S(r.order_id, 40); if (id && ids.indexOf(id) < 0) ids.push(id); }
+        if (!orderId && ids.length) orderId = ids[0];
+        if (orderId && ids.length && ids.indexOf(orderId) < 0) notes.push('In the engine this tracking number belongs to order ' + ids[0] + ', not to ' + orderId + ' — both are shown below where they differ.');
+        if (ids.length > 1) notes.push('This tracking number is linked to ' + ids.length + ' orders in the engine: ' + ids.join(', ') + '.');
+        if (!order && orderId) order = await one('SELECT * FROM orders WHERE order_id = ?1', orderId);
+      }
+      let account = S(order && order.account, 60) || S((links.find(r => r.account) || {}).account, 60);
+      /* 2. the books and the processing row */
+      const books = orderId ? await q('SELECT * FROM order_book_rows WHERE order_id = ?1 ORDER BY synced_at DESC LIMIT 6', orderId) : [];
+      if (!account && books.length) account = S(books[0].account, 60);
+      const proc = orderId ? await one('SELECT * FROM order_processing WHERE order_id = ?1', orderId) : null;
+      if (!account && proc) account = S(proc.account, 60);
+      const sheetTrk = orderId ? await one('SELECT * FROM sheet_trackings WHERE order_id = ?1', orderId) : null;
+      /* 3. eBay itself: the order and its fulfilments (the account's own token; unknown account → every account until one answers) */
+      const live = { order: null, fulfilments: [], error: '', tried: [] };
+      if (orderId) {
+        const tryAccts = account ? [account] : await apiAccounts(env);
+        for (const a of tryAccts) {
+          live.tried.push(a);
+          let r; try { r = await ebayRestFetch(env, a, 'GET', '/sell/fulfillment/v1/order/' + encodeURIComponent(orderId)); } catch (e) { live.error = String(e && e.message || e).slice(0, 160); continue; }
+          if (r.ok) { live.order = J(r.body, null); account = a; break; }
+          if (r.status !== 404) live.error = a + ': eBay answered HTTP ' + r.status;
+        }
+        if (!live.order && !live.error) live.error = 'eBay does not know an order ' + orderId + (account ? ' on ' + account : ' on any account') + '.';
+        if (live.order) {
+          for (const href of (live.order.fulfillmentHrefs || []).slice(0, 4)) {
+            const path = String(href).replace(/^https?:\/\/[^/]+/, '');
+            try { const fr = await ebayRestFetch(env, account, 'GET', path); if (fr.ok) { const f = J(fr.body, null); if (f) live.fulfilments.push({ tracking: S(f.shipmentTrackingNumber, 60), carrier: S(f.shippingCarrierCode, 40), shipped_at: S(f.shippedDate, 40), line_items: (f.lineItems || []).map(li => ({ item_id: S(li.lineItemId, 40), qty: Number(li.quantity) || 0 })) }); } } catch (e) { /* one fulfilment unread is not the end of the page */ }
+          }
+          if (!tracking) { const ft = live.fulfilments.map(f => ttNormNum(f.tracking)).filter(Boolean)[0]; if (ft) tracking = ft; }
+        }
+      }
+      /* every tracking number anyone holds for this order */
+      const trackings = [];
+      const addT = (t, src) => { const n = ttNormNum(t); if (!n) return; const hit = trackings.find(x => x.tracking === n); if (hit) { if (hit.src.indexOf(src) < 0) hit.src.push(src); } else trackings.push({ tracking: n, src: [src] }); };
+      if (tracking) addT(tracking, p.tracking ? 'typed' : 'eBay fulfilment');
+      for (const f of live.fulfilments) addT(f.tracking, 'eBay fulfilment');
+      for (const b of books) addT(b.tracking, 'order book ' + S(b.tab, 20));
+      if (proc) addT(proc.tracking, 'processing row');
+      if (sheetTrk) addT(sheetTrk.tracking, 'sheet tracking');
+      if (order) addT(order.tracking, 'orders table');
+      if (orderId) for (const r of await q("SELECT tracking FROM track_trace WHERE order_id = ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') LIMIT 5", orderId)) addT(r.tracking, 'engine trace');
+      if (!tracking && trackings.length) tracking = trackings[0].tracking;
+      /* 4. the parcel: the engine's trace, then the global tracking live */
+      let trace = tracking ? await one('SELECT * FROM track_trace WHERE tracking = ?1', tracking) : null;
+      if (trace) { trace = Object.assign({}, trace, { events: J(trace.events, []) }); }
+      const traceLive = { ok: false, error: '', row: null, raw: null };
+      if (tracking) {
+        try {
+          const map = await ttFetch([tracking], 12000);
+          const m = map[tracking] || map[Object.keys(map)[0]];
+          if (m) { const R = ttClassify(m); traceLive.ok = true; traceLive.row = Object.assign({}, R, { events: J(R.events, []), origin: S(m.originCountry, 10), dest: S(m.destCountry, 10), mail_no: S(m.mailNo, 60), latest: S((m.latestTrace || {}).desc || (m.latestTrace || {}).standerdDesc, 200) }); }
+          else traceLive.error = 'the global tracking has no record of ' + tracking;
+        } catch (e) { traceLive.error = String(e && e.message || e).slice(0, 200); }
+      }
+      /* 5. who the buyer is */
+      const lo = live.order || {};
+      const buyer = S((lo.buyer && lo.buyer.username) || (order && order.buyer), 80);
+      const shipTo = (((lo.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo || {};
+      const buyerName = S(shipTo.fullName || (order && order.buyer_name) || (lo.buyer && lo.buyer.buyerRegistrationAddress && lo.buyer.buyerRegistrationAddress.fullName), 80);
+      /* 6. the items */
+      const itemIds = []; const addI = (id) => { const v = S(id, 20); if (v && itemIds.indexOf(v) < 0) itemIds.push(v); };
+      for (const li of (lo.lineItems || [])) addI(li.legacyItemId);
+      if (order) addI(order.item_id);
+      let items = [];
+      if (itemIds.length) items = await q('SELECT item_id, account, title, price, status, image FROM items_api WHERE item_id IN (' + itemIds.map(() => '?').join(',') + ')', ...itemIds);
+      const facts = itemIds.length ? await q('SELECT item_id, ali_cost, sup1, sup1_link, sup2, sup2_link, sup3, sup3_link FROM items_facts WHERE item_id IN (' + itemIds.map(() => '?').join(',') + ')', ...itemIds) : [];
+      /* 7. the conversations: the shadow's cases with this buyer (every account, every item), newest first */
+      let cases = [];
+      if (buyer) cases = await q('SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json FROM cs_shadow_cases WHERE lower(buyer) = lower(?1) ORDER BY at DESC LIMIT 40', buyer);
+      else if (itemIds.length) cases = await q('SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json FROM cs_shadow_cases WHERE item_id IN (' + itemIds.map(() => '?').join(',') + ') ORDER BY at DESC LIMIT 20', ...itemIds);
+      cases = cases.map(c => Object.assign({}, c, { history: J(c.history_json, []), team: J(c.team_json, null), options: J(c.options_json, []), history_json: undefined, team_json: undefined, options_json: undefined }));
+      const headers = buyer ? await q('SELECT msg_id, account, buyer, text, received_at, answered, item_id FROM buyer_messages WHERE lower(buyer) = lower(?1) ORDER BY received_at DESC LIMIT 60', buyer) : [];
+      /* 8. eBay member messages on the item, live (Trading GetMemberMessages: the buyer's questions and our answers on that listing) */
+      const member = { ok: false, error: '', list: [] };
+      if (account && itemIds.length) {
+        try {
+          const tok = await ebayAccessToken(env, account);
+          const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetMemberMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
+          for (const iid of itemIds.slice(0, 2)) {
+            const body = '<?xml version="1.0" encoding="utf-8"?><GetMemberMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + iid + '</ItemID><MailMessageType>All</MailMessageType>' +
+              (buyer ? '<SenderID>' + buyer.replace(/[<>&]/g, '') + '</SenderID>' : '') + '<Pagination><EntriesPerPage>50</EntriesPerPage><PageNumber>1</PageNumber></Pagination></GetMemberMessagesRequest>';
+            const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body });
+            const xml = await r.text();
+            if (!r.ok || xml.indexOf('<Ack>Failure</Ack>') >= 0) { member.error = (xmlTag(xml, 'LongMessage') || ('HTTP ' + r.status)).slice(0, 160); continue; }
+            member.ok = true;
+            for (const ex of (xml.match(/<MemberMessageExchange>[\s\S]*?<\/MemberMessageExchange>/g) || [])) {
+              const qb = xmlTag(ex, 'Question');
+              const dec = (t) => String(t || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+              const responses = []; for (const rm of (ex.match(/<Response>[\s\S]*?<\/Response>/g) || [])) responses.push(dec(rm.replace(/<\/?Response>/g, '')).slice(0, 2000));
+              member.list.push({ item_id: iid, message_id: S(xmlTag(qb, 'MessageID'), 40), sender: S(xmlTag(qb, 'SenderID'), 80), recipient: S(xmlTag(qb, 'RecipientID'), 80), subject: dec(xmlTag(qb, 'Subject')).slice(0, 300), body: dec(xmlTag(qb, 'Body')).slice(0, 3000), at: S(xmlTag(ex, 'CreationDate') || xmlTag(qb, 'CreationDate'), 40), status: S(xmlTag(ex, 'MessageStatus'), 30), responses });
+            }
+          }
+          member.list.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+        } catch (e) { member.error = String(e && e.message || e).slice(0, 160); }
+      }
+      /* 9. eBay cases, returns and item-not-received inquiries (the engine's hourly mirror of the post-order API) */
+      let postOrder = [];
+      if (buyer || orderId) postOrder = await q('SELECT case_id, account, kind, order_id, item_id, buyer, reason, status, opened_at, closed_at, payload_json FROM cases WHERE (?1 != \'\' AND order_id = ?1) OR (?2 != \'\' AND lower(buyer) = lower(?2)) ORDER BY opened_at DESC LIMIT 20', orderId || '', buyer || '');
+      postOrder = postOrder.map(c => { const pl = J(c.payload_json, null); return Object.assign({}, c, { payload_json: undefined, payload: pl }); });
+      /* 10. the buyer's other orders on every account, with where each parcel stands */
+      let buyerOrders = [];
+      if (buyer) {
+        buyerOrders = await q('SELECT order_id, account, item_id, variation, sold, status, buyer_name, created_at, qty, est_delivery, ship_by, payment_status, cancel_state, tracking FROM orders WHERE lower(buyer) = lower(?1) ORDER BY created_at DESC LIMIT 30', buyer);
+        const oids = buyerOrders.map(o => o.order_id);
+        if (oids.length) {
+          const tr = await q("SELECT order_id, tracking, stage, stage_at, flag, delivered_at, latest_desc, latest_at FROM track_trace WHERE order_id IN (" + oids.map(() => '?').join(',') + ") AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')", ...oids);
+          const by = {}; for (const t of tr) if (!by[t.order_id]) by[t.order_id] = t;
+          const iids = []; for (const o of buyerOrders) { const v = S(o.item_id, 20); if (v && iids.indexOf(v) < 0) iids.push(v); }
+          const ti = iids.length ? await q('SELECT item_id, title, image FROM items_api WHERE item_id IN (' + iids.map(() => '?').join(',') + ')', ...iids) : [];
+          const tby = {}; for (const t of ti) tby[t.item_id] = t;
+          const bk = await q('SELECT order_id, status, tab, cancelled FROM order_book_rows WHERE order_id IN (' + oids.map(() => '?').join(',') + ')', ...oids);
+          const bby = {}; for (const b of bk) if (!bby[b.order_id]) bby[b.order_id] = b;
+          buyerOrders = buyerOrders.map(o => Object.assign({}, o, { trace: by[o.order_id] || null, title: (tby[o.item_id] || {}).title || '', image: (tby[o.item_id] || {}).image || '', book: bby[o.order_id] || null }));
+        }
+      }
+      /* 11. the account's display name */
+      let accountName = account;
+      try { const an = await one('SELECT account_name FROM cs_shadow_cases WHERE account = ?1 AND account_name != \'\' LIMIT 1', account); if (an && an.account_name) accountName = an.account_name; } catch (e) { /* the slug will do */ }
+      const found = !!(live.order || order || trace || (traceLive.ok) || books.length);
+      return { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found,
+        buyer, buyer_name: buyerName, ship_to: shipTo, order_db: order, order_live: live.order, order_live_error: live.error, tried: live.tried, fulfilments: live.fulfilments,
+        trackings, trace, trace_live: traceLive, items, item_facts: facts, books, proc, sheet_tracking: sheetTrk, links,
+        cases, headers, member, post_order: postOrder, buyer_orders: buyerOrders, notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
+        now: new Date().toISOString(), today_uk: ttUkYmd(Date.now()), ms: Date.now() - t0 };
+    },
+  },
   csShadowCase: {
     auth: 'any', fn: async (p, ctx) => {
       if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
