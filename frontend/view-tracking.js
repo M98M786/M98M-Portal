@@ -116,6 +116,7 @@
     '.tk-audit{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:8px 12px;margin:0 0 12px}.tk-audit.ok{border-color:rgba(79,191,106,.45)}.tk-audit.warn{border-color:rgba(224,168,0,.5)}.tk-audit.bad{border-color:rgba(229,83,61,.6)}.tk-audit .ah{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--text-2);cursor:pointer}.tk-audit .ah b{color:var(--text-1)}.tk-audit .pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px;font-size:11.5px;font-weight:800;border:1px solid var(--gold-line)}.tk-audit .pill.ok{color:var(--ok,#4fbf6a);border-color:rgba(79,191,106,.5)}.tk-audit .pill.warn{color:var(--warn,#e0a800);border-color:rgba(224,168,0,.55)}.tk-audit .pill.bad{color:var(--bad,#e5533d);border-color:rgba(229,83,61,.6)}.tk-audit .ah .car{margin-left:auto;color:var(--text-3);font-size:11px}' +
     '.tk-audit table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tk-audit td{padding:5px 8px 5px 0;border-top:1px solid rgba(255,255,255,.05);vertical-align:top;color:var(--text-2)}.tk-audit td.k{white-space:nowrap;font-weight:800;color:var(--text-1)}.tk-audit td.v{white-space:nowrap;font-variant-numeric:tabular-nums}.tk-audit td.d{color:var(--text-3);font-size:11.5px}.tk-audit .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:var(--ok,#4fbf6a)}.tk-audit .dot.warn{background:var(--warn,#e0a800)}.tk-audit .dot.bad{background:var(--bad,#e5533d)}.tk-audit .showb{border:1px solid var(--gold-line);border-radius:7px;background:transparent;color:var(--gold-a);padding:2px 8px;font:inherit;font-size:11px;font-weight:800;cursor:pointer}' +
     '.tk-why{}.tk-w10{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0}.tk-w10 .r{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:10px 12px;font-size:12px;color:var(--text-2);line-height:1.5}.tk-w10 .r.bad{border-color:rgba(229,83,61,.45)}.tk-w10 .r.warn{border-color:rgba(224,168,0,.45)}.tk-w10 .r .t{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}.tk-w10 .r .t b{font-size:13px;color:var(--text-1)}.tk-w10 .r .t .n{margin-left:auto;font-size:20px;font-weight:900;color:var(--bad,#e5533d)}.tk-w10 .r.warn .t .n{color:var(--warn,#e0a800)}.tk-w10 .r .ev{margin-top:6px;padding-top:6px;border-top:1px dashed var(--gold-line);color:var(--text-3);font-size:11.5px}.tk-w10 .r .ev b{color:var(--text-1)}.tk-w10 .r .ru{color:var(--text-2)}.tk-w10 .r .ru b{color:var(--text-1)}' +
+    '.tk-mbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 8px;padding:8px 10px;border:1px solid var(--gold-line);border-radius:10px;background:rgba(212,175,55,.05);font-size:12px}.tk-mbar label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--text-2);font-weight:700}.tk-mbar .mn{color:var(--text-3);font-weight:700}.tk-mbar .mn b{color:var(--gold-a)}.tk-mopt{border:1px solid var(--gold-line);background:transparent;color:var(--text-2);border-radius:8px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer}.tk-mopt.on{background:var(--gold-a);color:#111;border-color:var(--gold-a)}.tk-mopt.empty{opacity:.45}.tk-msend{border:0;background:#2f6fde;color:#fff;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer}.tk-msend:disabled{opacity:.5;cursor:default}.tk-medit{color:var(--gold-a);font-weight:700;cursor:pointer;text-decoration:underline;font-size:11.5px;background:none;border:0}.tk-mck{width:15px;height:15px;cursor:pointer;accent-color:#2f6fde}.tk-mconf{flex-basis:100%;margin-top:4px;padding:8px 10px;border-radius:8px;border:1px solid rgba(47,111,222,.55);background:rgba(47,111,222,.08);color:var(--text-2);font-size:12px;line-height:1.5}.tk-mconf pre{white-space:pre-wrap;font-family:inherit;margin:6px 0;padding:8px;border-radius:6px;background:rgba(0,0,0,.25);color:var(--text-1)}.tk-mconf .row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.tk-mconf .bad{color:#ff8a76}.tk-mconf .ok{color:#6fd98a}.tk-tpls{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.tk-tpl{border:1px solid var(--gold-line);border-radius:10px;padding:10px}.tk-tpl input{width:100%;box-sizing:border-box;margin-bottom:6px;background:rgba(0,0,0,.2);border:1px solid var(--gold-line);color:var(--text-1);border-radius:6px;padding:5px 8px;font-weight:800}.tk-tpl textarea{width:100%;box-sizing:border-box;min-height:150px;background:rgba(0,0,0,.2);border:1px solid var(--gold-line);color:var(--text-1);border-radius:6px;padding:8px;font:inherit;font-size:12.5px;line-height:1.45;resize:vertical}.tk-tpl .k{font-size:10.5px;color:var(--text-3);font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}.tk-cl{font-size:10.5px;color:var(--text-3);margin-left:4px;font-weight:700}.tk-cl a{color:var(--text-3)!important;font-weight:700}.tk-hint2{display:block;color:#9fc1ff;font-size:11px;margin-top:2px}',
     '.tk-rows{width:100%;border-collapse:collapse;font-size:12px}.tk-rows th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);padding:4px 8px 4px 0;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-rows td{padding:5px 8px 5px 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}.tk-rows td.mono,.tk-rows a.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}.tk-rows a{color:var(--gold-a);text-decoration:none;font-weight:700}.tk-rows a:hover{text-decoration:underline}.tk-rows td.w{white-space:nowrap}.tk-rows td.dim{color:var(--text-3)}.tk-rows .ti{color:var(--text-3);font-size:11px;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-rows .sc{color:var(--text-2);font-size:11.5px}.tk-rows .sc small{color:var(--text-3)}'
   );
 
@@ -254,6 +255,8 @@
           '<div class="tk-tiles" id="tkCheck"></div>' +
           '<details class="tk-help sh" id="tkSheetBox"><summary>Compare with the team’s Delivery Status column (not used for any count)</summary><div class="bx"><div class="tk-note" style="margin:0 0 8px">The column as the team filled it, box by box. Delivered on this page means the courier’s scan says so — these boxes only show where the book agrees or lags.</div><div class="tk-tiles" id="tkSheet"></div></div></details>' +
         '</div></details></div></div>' +
+        /* 7 Dec (owner): the three buyer messages, kept here; every list of parcels on the page can send one */
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkTplCard"><div class="hd">Buyer messages <span class="hint">your three options · on any list of parcels on this page tick the orders, press an option (Option 1 is the default) and Submit to eBay customer service: the engine sends it to each buyer through eBay</span></div><div class="bd" id="tkTpls"><div class="tk-empty">reading…</div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>' +
         /* 5 Dec (owner): the self-check goes to the END of the page */
         '<div id="tkAudit"></div>';
@@ -265,11 +268,15 @@
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
       q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; load(true); };
+      if (!TK.msgBound) { document.addEventListener('click', msgClick); TK.msgBound = true; }
+      TK.mopt = TK.mopt || 1; loadTpl(function () { if (TK.data) paint(); });
       load(false);
       if (TK.timer) clearInterval(TK.timer);
       TK.timer = setInterval(function () {
         if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') { clearInterval(TK.timer); TK.timer = null; return; }
         if (document.hidden) return;
+        /* 7 Dec: never repaint under someone ticking buyers to message */
+        if (document.querySelector('input[data-tkmo]:checked') || document.querySelector('[data-tkmconf][style*="block"]')) return;
         TK.lists = {};
         load(false, true);
       }, 300000);
@@ -284,19 +291,23 @@
     return p;
   }
   function load(fresh, quiet) {
-    if (TK.busy) return Promise.resolve();
+    /* 7 Dec: a press while a read is under way used to be dropped; now it runs as soon as that read lands */
+    if (TK.busy) { TK.again = [fresh, quiet]; return TK.busyP || Promise.resolve(); }
     TK.busy = true;
     if (!quiet) { var f = q('tkFresh'); if (f && !TK.data) f.innerHTML = '<span class="spinner" style="width:14px;height:14px"></span> reading…'; }
-    return api('trackingBoard', payload(fresh)).then(function (d) {
+    return (TK.busyP = api('trackingBoard', payload(fresh)).then(function (d) {
       /* 5 Dec: ages, "N days" labels and the deadline card count on the UK calendar (d.today_uk), as the engine judges;
          the span itself (from/to, the day tabs) stays on the books' Pakistan-clock day */
       if (d.today_uk) d.today = d.today_uk;
+      applyDay(d);
       TK.data = d; TK.err = ''; TK.busy = false; paint();
+      if (TK.again) { var a = TK.again; TK.again = null; load(a[0], a[1]); }
     })['catch'](function (e) {
       TK.busy = false; TK.err = String((e && e.message) || e || 'request failed');
       var el = q('tkErr'); if (el) el.innerHTML = '<div class="tk-err"><b>The engine did not answer.</b> ' + esc(TK.err) + ' — press Refresh.</div>';
       var f = q('tkFresh'); if (f && !TK.data) f.innerHTML = '';
-    });
+      if (TK.again) { var a2 = TK.again; TK.again = null; load(a2[0], a2[1]); }
+    }));
   }
   function pick(changes) {
     Object.keys(changes).forEach(function (k) { TK[k] = changes[k]; });
@@ -362,7 +373,7 @@
     var key = 'D|' + drillKey(sp), done = function (L) {
       if (!TK.drill || drillKey(TK.drill) !== drillKey(sp)) return;
       var h2 = q('tkDrill_' + sp.sec); if (!h2) return;
-      h2.innerHTML = '<div class="tk-isspanel">' + head(L.total) + (L.err ? '<div class="tk-err"><b>The engine did not answer.</b> ' + esc(L.err) + '</div>' : groupHtml(sp.box, L, d)) + '</div>';
+      h2.innerHTML = '<div class="tk-isspanel tk-mscope">' + head(L.total) + (L.err ? '<div class="tk-err"><b>The engine did not answer.</b> ' + esc(L.err) + '</div>' : ((L.list || []).length ? msgBar() : '') + groupHtml(sp.box, L, d)) + '</div>';
       var x = h2.querySelector('[data-tkdx]'); if (x) x.onclick = function () { openDrill(sp); };
       try { h2.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
     };
@@ -428,9 +439,19 @@
     });
     return h;
   }
+  /* 7 Dec (owner: "pressing a day is slow"): the board already holds every day's figures (cuts), so a day opens from
+     them at once; only the order list of a picked box needs the engine, and that follows behind */
+  function applyDay(d) {
+    if (!d) return;
+    var c = TK.day && d.cuts ? d.cuts[TK.day] : null;
+    d.day = TK.day; d.day_row = c ? c.total : null; d.day_accounts = c ? c.accounts : null;
+  }
   function openDay(dd) {
     TK.day = (TK.day === dd) ? '' : dd; TK.open = {}; TK.grp = {};
-    load(false).then(function () { var p = q('tkPanel'); if (TK.day && p) { try { p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } });
+    if (!TK.data) { load(false); return; }
+    applyDay(TK.data); paint();
+    var p = q('tkPanel'); if (TK.day && p) { try { p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+    if (TK.box) load(false, true);
   }
   function drawDayBar() {
     var d = TK.data, el = q('tkDayBar'); if (!el || !d) return;
@@ -719,7 +740,7 @@
     el.innerHTML = '<div class="tk-empty" style="padding:8px 0"><span class="spinner" style="width:12px;height:12px"></span> reading…</div>';
     fetchList(k, function (L) {
       var el2 = q('tkg_' + k); if (!el2) return;
-      el2.innerHTML = groupHtml(k, L, TK.data);
+      el2.innerHTML = '<div class="tk-mscope">' + ((L.list || []).length ? msgBar() : '') + groupHtml(k, L, TK.data) + '</div>';
     });
   }
   /* one group's rows as HTML: alerts grouped by alert, will-miss by reason, delivered by the day they arrived, else one table */
@@ -753,20 +774,174 @@
       if (L.total > list.length) h += '<div class="tk-empty">The first ' + cnt(list.length) + ' of ' + cnt(L.total) + ' are shown.</div>';
       return h;
   }
+  /* 7 Dec (owner): until the parcel reaches the UK courier the global tracking is the page to open; once the courier has it
+     (national, local, out for delivery, delivered) the number opens THAT courier's own page with the number filled in.
+     The courier is the one the global tracking names (dest_cp), else the one eBay holds for the upload. */
+  var HANDED = { national: 1, local: 1, out_for_delivery: 1, delivered: 1 };
+  function courierKey(r) {
+    var s = String((r && (r.dest_cp || r.courier)) || '').toLowerCase();
+    if (/inpost/.test(s)) return 'inpost';
+    if (/evri|hermes/.test(s)) return 'evri';
+    if (/parcelforce/.test(s)) return 'parcelforce';
+    if (/royal ?mail/.test(s)) return 'royalmail';
+    if (/yodel/.test(s)) return 'yodel';
+    if (/dhl/.test(s)) return 'dhl';
+    return '';
+  }
+  var COURIER = {
+    inpost: ['InPost', function (n) { return 'https://inpost.co.uk/tracking?number=' + n; }],
+    evri: ['Evri', function (n) { return 'https://www.evri.com/track/parcel/' + n + '/details'; }],
+    royalmail: ['Royal Mail', function (n) { return 'https://www.royalmail.com/track-your-item#/tracking-results/' + n; }],
+    parcelforce: ['Parcelforce', function (n) { return 'https://www.parcelforce.com/track-trace?trackNumber=' + n; }],
+    yodel: ['Yodel', function (n) { return 'https://www.yodel.co.uk/tracking/' + n; }],
+    dhl: ['DHL', function (n) { return 'https://www.dhl.com/gb-en/home/tracking/tracking-parcel.html?submit=1&tracking-id=' + n; }]
+  };
+  function globalHref(n) { return 'https://global.cainiao.com/newDetail.htm?mailNoList=' + encodeURIComponent(n); }
+  function trkLink(r) {
+    if (!r.tracking) return '<span class="dim">—</span>';
+    var n = encodeURIComponent(r.tracking), ck = HANDED[r.stage] ? courierKey(r) : '';
+    if (ck && COURIER[ck]) return '<a class="mono" href="' + esc(COURIER[ck][1](n)) + '" target="_blank" rel="noopener noreferrer" title="' + esc('open on ' + COURIER[ck][0] + '’s own tracking page (the UK courier has it)') + '">' + esc(r.tracking) + ' ↗</a><span class="tk-cl">' + esc(COURIER[ck][0]) + ' · <a href="' + globalHref(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="the global tracking (China leg)">global ↗</a></span>';
+    return '<a class="mono" href="' + globalHref(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="open in the global tracking (the parcel has not reached the UK courier yet)">' + esc(r.tracking) + ' ↗</a>';
+  }
+  /* InPost's own scans after its depot do not reach the global tracking (checked 7 Dec: last global line "arrived at depot"
+     while InPost's page moved on), and InPost's site does not let a machine read it — so the row says so */
+  function quietHint(r) {
+    if (!r.tracking || !HANDED[r.stage] || r.stage === 'delivered' || courierKey(r) !== 'inpost') return '';
+    var t = Date.parse(r.latest_at || ''); if (!t || Date.now() - t < 36 * 3600000) return '';
+    return '<span class="tk-hint2">InPost’s later scans do not reach the global tracking — press the number for InPost’s own page</span>';
+  }
+  /* ---- 7 Dec (owner): message the buyers of any list of parcels ---- */
+  function msgPill(r) {
+    if (!r.msg) return '';
+    return ' <span class="tk-pill sh" title="' + esc('Option ' + r.msg[0] + ' sent ' + niceAt(r.msg[1])) + '">msg ' + esc(String(r.msg[0])) + ' · ' + esc(niceAt(r.msg[1]).split(' ').slice(0, 2).join(' ')) + '</span>';
+  }
+  function canMsg() { return !!(TK.tpl && TK.tpl.can_send); }
+  function msgCk(r) { return canMsg() && r.order_id && !r.cancelled ? '<input type="checkbox" class="tk-mck" data-tkmo="' + esc(r.order_id) + '" title="tick to message this buyer">' : ''; }
+  function msgBar() {
+    if (!canMsg()) return '';
+    var T = (TK.tpl && TK.tpl.templates) || [], o = TK.mopt || 1;
+    return '<div class="tk-mbar"><label><input type="checkbox" class="tk-mck" data-tkmall="1"> select all</label><span class="mn" data-tkmn="1"><b>0</b> ticked</span>' +
+      '<span class="tk-lbl" style="margin-left:6px">Message</span>' +
+      [1, 2, 3].map(function (i) { var t = T[i - 1] || {}; return '<button type="button" class="tk-mopt' + (o === i ? ' on' : '') + (String(t.text || '').trim() ? '' : ' empty') + '" data-tkmopt="' + i + '" title="' + esc(String(t.text || '(no text yet)').slice(0, 300)) + '">' + esc(t.name || ('Option ' + i)) + '</button>'; }).join('') +
+      '<button type="button" class="tk-msend" data-tkmsend="1">Submit to eBay customer service</button>' +
+      '<button type="button" class="tk-medit" data-tkmedit="1">edit the options</button>' +
+      (TK.tpl && TK.tpl.live === false ? '<span class="mn" style="color:var(--warn)">sending is switched off (tk_notify_live)</span>' : '') +
+      '<div class="tk-mconf" data-tkmconf="1" style="display:none"></div></div>';
+  }
+  function scopeOf(el) { while (el && !(el.classList && el.classList.contains('tk-mscope'))) el = el.parentNode; return el; }
+  function ticked(sc) { return Array.prototype.map.call(sc.querySelectorAll('input[data-tkmo]:checked'), function (c) { return c.getAttribute('data-tkmo'); }); }
+  function countTicks(sc) { var n = ticked(sc).length, m = sc.querySelector('[data-tkmn] b'); if (m) m.textContent = String(n); }
+  function markSent(ids, opt, at) {
+    var set = {}; ids.forEach(function (i) { set[i] = 1; });
+    Object.keys(TK.lists || {}).forEach(function (k) { ((TK.lists[k] || {}).list || []).forEach(function (r) { if (set[r.order_id]) r.msg = [opt, at]; }); });
+    ((TK.data || {}).list || []).forEach(function (r) { if (set[r.order_id]) r.msg = [opt, at]; });
+    Array.prototype.forEach.call(document.querySelectorAll('input[data-tkmo]'), function (c) {
+      if (!set[c.getAttribute('data-tkmo')]) return;
+      c.checked = false;
+      var tr = c.closest ? c.closest('tr,.tk-o') : null, cell = tr ? tr.querySelector('[data-tkeb]') : null;
+      if (cell && !cell.querySelector('.tk-pill.sh')) cell.insertAdjacentHTML('beforeend', msgPill({ msg: [opt, at] }));
+    });
+  }
+  function msgClick(e) {
+    var t = e.target; if (!t || !t.getAttribute) return;
+    var sc;
+    if (t.getAttribute('data-tkmopt')) {
+      TK.mopt = Number(t.getAttribute('data-tkmopt')) || 1;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-tkmopt]'), function (b) { b.classList.toggle('on', Number(b.getAttribute('data-tkmopt')) === TK.mopt); });
+      return;
+    }
+    if (t.getAttribute('data-tkmedit')) { var c = q('tkTplCard'); if (c) try { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {} return; }
+    if (t.getAttribute('data-tkmall')) { sc = scopeOf(t); if (!sc) return; Array.prototype.forEach.call(sc.querySelectorAll('input[data-tkmo]'), function (c) { c.checked = t.checked; }); countTicks(sc); return; }
+    if (t.getAttribute('data-tkmo')) { sc = scopeOf(t); if (sc) countTicks(sc); return; }
+    if (t.getAttribute('data-tkmsend')) { sc = scopeOf(t); if (sc) msgAsk(sc); return; }
+    if (t.getAttribute('data-tkmgo')) { sc = scopeOf(t); if (sc) msgGo(sc); return; }
+    if (t.getAttribute('data-tkmno')) { sc = scopeOf(t); var bx = sc && sc.querySelector('[data-tkmconf]'); if (bx) { bx.style.display = 'none'; bx.innerHTML = ''; } return; }
+  }
+  /* first a preview of the exact text for the first ticked buyer, then Send now */
+  function msgAsk(sc) {
+    var ids = ticked(sc), bx = sc.querySelector('[data-tkmconf]'), o = TK.mopt || 1, T = ((TK.tpl || {}).templates || [])[o - 1] || {};
+    if (!bx) return;
+    bx.style.display = 'block';
+    if (!ids.length) { bx.innerHTML = 'Tick the orders whose buyers should get the message first (or “select all”).'; return; }
+    if (!String(T.text || '').trim()) { bx.innerHTML = '<span class="bad">' + esc(T.name || ('Option ' + o)) + ' has no text yet.</span> Write it in “Buyer messages” on this page and save, then press Submit again.'; return; }
+    bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> preparing the message…';
+    api('trackingNotifySend', { opt: o, order_ids: ids.slice(0, 1) }).then(function (r) {
+      var x = (r.results || [])[0] || {};
+      var before = ids.filter(function (id) { var hit = null; Object.keys(TK.lists || {}).forEach(function (k) { ((TK.lists[k] || {}).list || []).forEach(function (rr) { if (rr.order_id === id && rr.msg) hit = rr.msg; }); }); return hit && hit[0] === o; }).length;
+      bx.innerHTML = 'Send <b>' + esc(T.name || ('Option ' + o)) + '</b> to <b>' + cnt(ids.length) + '</b> buyer' + (ids.length === 1 ? '' : 's') + ' through eBay?' +
+        (x.ok ? ' This is exactly what the first one (' + esc(x.buyer || '') + ', ' + esc(x.account || '') + ') will read:<pre>' + esc(x.preview || '') + '</pre>' : '<div class="bad">' + esc(x.why || 'the first order could not be prepared') + '</div>') +
+        (before ? '<div>' + cnt(before) + ' of them already had this option — they are skipped.</div>' : '') +
+        '<div class="row"><button type="button" class="tk-msend" data-tkmgo="1">Send now</button><button type="button" class="tk-mopt" data-tkmno="1">Cancel</button></div>';
+      sc.setAttribute('data-tkmids', JSON.stringify(ids));
+    })['catch'](function (e) { bx.innerHTML = '<span class="bad">' + esc(String((e && e.message) || e)) + '</span>'; });
+  }
+  function msgGo(sc) {
+    var ids = []; try { ids = JSON.parse(sc.getAttribute('data-tkmids') || '[]'); } catch (x) { ids = []; }
+    var bx = sc.querySelector('[data-tkmconf]'), o = TK.mopt || 1; if (!bx || !ids.length) return;
+    var okN = 0, fails = [], i = 0, sentIds = [];
+    var step = function () {
+      if (i >= ids.length) {
+        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' + (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
+        if (sentIds.length) markSent(sentIds, o, new Date().toISOString());
+        countTicks(sc); loadTpl();
+        return;
+      }
+      var chunk = ids.slice(i, i + 10); i += 10;
+      bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(Math.min(i, ids.length)) + ' of ' + cnt(ids.length);
+      api('trackingNotifySend', { opt: o, order_ids: chunk, send: 1 }).then(function (r) {
+        (r.results || []).forEach(function (x) { if (x.ok) { okN++; sentIds.push(x.order_id); } else fails.push(x); });
+        step();
+      })['catch'](function (e) { chunk.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) }); }); step(); });
+    };
+    step();
+  }
+  /* the three options: Management writes them, everyone who may send reads them */
+  function loadTpl(cb) {
+    api('trackingNotifyTemplates', {}).then(function (r) { TK.tpl = r; paintTpl(); if (cb) cb(); })['catch'](function (e) { var el = q('tkTpls'); if (el) el.innerHTML = '<div class="tk-err">' + esc(String((e && e.message) || e)) + '</div>'; });
+  }
+  function paintTpl() {
+    var el = q('tkTpls'), R = TK.tpl; if (!el || !R) return;
+    var T = R.templates || [], ed = !!R.can_edit;
+    var ex = 'Hi {name}, thank you for your order of {item}. Your parcel is in the UK with {courier} and is running a few days later than we planned. Please allow a few more days — it is on its way to you. Thank you for your patience.';
+    var h = '<div class="tk-note" style="margin:0 0 10px">Write each message once; it is kept by the engine and used every time you press Submit. <b>Option 1</b> is picked by default — press another option on the list to use it instead. ' +
+      'Words in braces are filled in for each buyer: <b>{name}</b> first name · <b>{item}</b> the item · <b>{order}</b> the order number · <b>{tracking}</b> the tracking number · <b>{courier}</b> the UK courier. ' +
+      'The engine will not message an order cancelled on eBay or older than 30 days, and never sends the same option twice to one order. ' +
+      (R.sent_total ? 'Sent so far: <b>' + cnt(R.sent_total) + '</b>, the last ' + esc(niceAt(R.last_sent)) + '.' : 'Nothing sent from this page yet.') +
+      (R.updated_at ? ' Options last saved ' + esc(String(R.updated_at).slice(0, 16)) + ' UTC.' : '') + '</div><div class="tk-tpls">';
+    [0, 1, 2].forEach(function (i) {
+      var t = T[i] || {};
+      h += '<div class="tk-tpl"><div class="k">Option ' + (i + 1) + (i === 0 ? ' · the default' : '') + '</div>' +
+        '<input type="text" id="tkTplN' + i + '" maxlength="60" value="' + esc(t.name || ('Option ' + (i + 1))) + '"' + (ed ? '' : ' readonly') + '>' +
+        '<textarea id="tkTplT' + i + '" maxlength="2000" placeholder="' + esc(i === 0 ? 'e.g. ' + ex : 'the text of this option') + '"' + (ed ? '' : ' readonly') + '>' + esc(t.text || '') + '</textarea></div>';
+    });
+    h += '</div>' + (ed ? '<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><button class="minibtn" id="tkTplSave">Save the three options</button><span class="tk-note" id="tkTplMsg" style="margin:0"></span></div>' : '<div class="tk-note" style="margin-top:8px">Only Management can change these.</div>');
+    el.innerHTML = h;
+    var sv = q('tkTplSave');
+    if (sv) sv.onclick = function () {
+      var arr = [0, 1, 2].map(function (i) { return { name: q('tkTplN' + i).value, text: q('tkTplT' + i).value }; });
+      var warn = arr.some(function (a) { return /refund|replace(ment)?/i.test(a.text); });
+      var m = q('tkTplMsg'); if (m) m.textContent = 'saving…';
+      api('trackingNotifyTemplates', { save: 1, templates: arr }).then(function (r) {
+        TK.tpl = r; paintTpl();
+        var m2 = q('tkTplMsg'); if (m2) m2.innerHTML = 'Saved.' + (warn ? ' <span style="color:var(--warn)">Note: an option names a refund or replacement — the customer-service policy keeps those unnamed.</span>' : '');
+        Array.prototype.forEach.call(document.querySelectorAll('[data-tkmopt]'), function (b) { var t = (r.templates || [])[Number(b.getAttribute('data-tkmopt')) - 1] || {}; b.textContent = t.name || ('Option ' + b.getAttribute('data-tkmopt')); b.classList.toggle('empty', !String(t.text || '').trim()); b.title = String(t.text || '(no text yet)').slice(0, 300); });
+      })['catch'](function (e) { var m3 = q('tkTplMsg'); if (m3) m3.innerHTML = '<span style="color:var(--warn)">' + esc(String((e && e.message) || e)) + '</span>'; });
+    };
+  }
   function rowsTable(list, d, k) {
     var showStage = !(STAGE_TILES.some(function (t) { return t[0] === k; }) && k !== 'orders');
-    var h = '<div class="tk-wrap"><table class="tk-rows"><thead><tr><th>Account</th><th>Order</th><th>Tracking</th><th>Courier</th>' + (showStage ? '<th>Where</th>' : '') + '<th>' + (k === 'delivered' ? 'Delivered' : 'Latest scan') + '</th><th>eBay</th></tr></thead><tbody>';
+    var h = '<div class="tk-wrap"><table class="tk-rows"><thead><tr>' + (canMsg() ? '<th></th>' : '') + '<th>Account</th><th>Order</th><th>Tracking</th><th>Courier</th>' + (showStage ? '<th>Where</th>' : '') + '<th>' + (k === 'delivered' ? 'Delivered' : 'Latest scan') + '</th><th>eBay</th></tr></thead><tbody>';
     list.forEach(function (r) {
       var eb = r.cancelled ? '<span class="tk-pill x">' + esc(r.mark || 'yellow') + '</span>' : (r.ebay === 'ok' ? '<span class="tk-pill ok">live</span>' : (r.ebay === 'cancelled' ? '<span class="tk-pill bad">cancelled</span>' : '<span class="tk-pill warn">not found</span>'));
       var scan = k === 'delivered' ? '<span class="sc">' + esc(niceAt(r.delivered_at)) + '</span>'
         : (r.tracking ? '<span class="sc">' + (r.latest_desc ? '“' + esc(r.latest_desc) + '” <small>' + esc(niceAt(r.latest_at)) + '</small>' : (r.unchecked ? '<small>first read in the queue</small>' : '<small>no scan yet · ' + cnt(r.checks) + ' read' + (r.checks === 1 ? '' : 's') + '</small>')) + '</span>' : '<span class="sc"><small>no number in the book</small></span>');
-      h += '<tr><td class="w"><b>' + esc(r.account) + '</b></td>' +
+      h += '<tr>' + (canMsg() ? '<td class="w">' + msgCk(r) + '</td>' : '') + '<td class="w"><b>' + esc(r.account) + '</b></td>' +
         '<td class="w"><a class="mono" href="https://www.ebay.co.uk/sh/ord/details?orderid=' + encodeURIComponent(r.order_id) + '" target="_blank" rel="noopener noreferrer" title="open in eBay Seller Hub (sign in to ' + esc(r.account) + ' first)">' + esc(r.order_id) + ' ↗</a>' + (r.title ? '<span class="ti" title="' + esc(r.title) + '">' + esc(r.title) + '</span>' : '') + '</td>' +
-        '<td class="w">' + (r.tracking ? '<a class="mono" href="https://global.cainiao.com/newDetail.htm?mailNoList=' + encodeURIComponent(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="open in the global tracking">' + esc(r.tracking) + ' ↗</a>' : '<span class="dim">—</span>') + '</td>' +
-        '<td class="w dim">' + esc(r.courier || '') + '</td>' +
+        '<td class="w">' + trkLink(r) + '</td>' +
+        '<td class="w dim">' + esc(r.dest_cp && courierKey({ dest_cp: r.dest_cp }) !== courierKey({ courier: r.courier }) ? r.dest_cp : (r.courier || r.dest_cp || '')) + '</td>' +
         (showStage ? '<td class="w">' + stagePill(r, d) + '</td>' : '') +
-        '<td>' + scan + (k === 'problems' || k === 'late_risk' || k === 'risk' || k === 'in_uk' || k === 'not_uk' || k === 'open' || k === 'orders' ? '<div class="sc" style="margin-top:2px"><span class="tk-pill">day ' + esc(String(r.age || '')) + '</span> ' + flagPills(r, d) + '</div>' : '') + '</td>' +
-        '<td class="w">' + eb + '</td></tr>';
+        '<td>' + scan + quietHint(r) + (k === 'problems' || k === 'late_risk' || k === 'risk' || k === 'in_uk' || k === 'not_uk' || k === 'open' || k === 'orders' ? '<div class="sc" style="margin-top:2px"><span class="tk-pill">day ' + esc(String(r.age || '')) + '</span> ' + flagPills(r, d) + '</div>' : '') + '</td>' +
+        '<td class="w" data-tkeb="1">' + eb + msgPill(r) + '</td></tr>';
     });
     return h + '</tbody></table></div>';
   }
@@ -1114,24 +1289,24 @@
     hd.innerHTML = esc(tileName(TK.box)) + ' <span class="hint">' + cnt(d.list_total) + ' order' + (n0(d.list_total) === 1 ? '' : 's') + (n0(d.list_total) > (d.list || []).length ? ', the first ' + cnt((d.list || []).length) + ' shown' : '') + (TK.day ? ' · ' + esc(dayTitle(TK.day, d.today) + ' · ' + niceDay(TK.day)) : '') + (d.account ? ' · ' + esc(d.account) : '') + '</span>';
     var list = d.list || [];
     if (!list.length) { el.innerHTML = '<div class="tk-empty">No orders in this box.</div>'; return; }
-    var h = '<div class="tk-list">';
+    var h = '<div class="tk-mscope">' + msgBar() + '<div class="tk-list">';
     list.forEach(function (r) {
       var tone = r.flags && r.flags.length ? ((r.flags.indexOf('lost') >= 0 || r.flags.indexOf('refused') >= 0 || r.flags.indexOf('returned') >= 0) ? 'bad' : 'warn') : (r.stage === 'delivered' ? 'ok' : '');
       var key = r.order_id;
       h += '<div class="tk-o ' + tone + (TK.open[key] ? ' open' : '') + '" data-tko="' + esc(key) + '">' +
-        '<div class="tk-h"><b>' + esc(r.account) + '</b>' +
+        '<div class="tk-h" data-tkeb="1">' + msgCk(r) + '<b>' + esc(r.account) + '</b>' +
           '<a href="https://www.ebay.co.uk/sh/ord/details?orderid=' + encodeURIComponent(r.order_id) + '" target="_blank" rel="noopener noreferrer" class="mono" title="open this order in eBay Seller Hub (sign in to ' + esc(r.account) + ' first)">' + esc(r.order_id) + ' ↗</a>' +
           '<span class="dim">' + esc(dayTitle(r.day, d.today)) + ' · ordered ' + esc(dowOf(r.day) + ' ' + niceDay(r.day)) + (r.tab ? ' · tab ' + esc(r.tab) : '') + '</span>' +
-          (r.tracking ? '<a href="https://global.cainiao.com/newDetail.htm?mailNoList=' + encodeURIComponent(r.tracking) + '" target="_blank" rel="noopener noreferrer" class="mono" title="open in the global tracking">' + esc(r.tracking) + ' ↗</a>' + (r.courier ? '<span class="dim">' + esc(r.courier) + '</span>' : '') : '') +
-          stagePill(r, d) + ' ' + flagPills(r, d) +
+          (r.tracking ? trkLink(r) + (r.courier ? '<span class="dim">' + esc(r.courier) + '</span>' : '') : '') +
+          stagePill(r, d) + ' ' + flagPills(r, d) + msgPill(r) +
           (r.tracking ? '<button class="tk-tog" data-tktog="' + esc(key) + '">' + (TK.open[key] ? 'hide scans' : 'scans (' + cnt((r.events || []).length) + ')') + '</button>' : '') + '</div>' +
         (r.title ? '<div class="tk-s" style="color:var(--text-3)">' + esc(r.title) + '</div>' : '') +
-        '<div class="tk-s">' + esc(r.sentence || '') + (r.last_error && !r.unchecked ? ' <span style="color:var(--warn)">(' + esc(r.last_error) + ')</span>' : '') + '</div>' +
+        '<div class="tk-s">' + esc(r.sentence || '') + (r.last_error && !r.unchecked ? ' <span style="color:var(--warn)">(' + esc(r.last_error) + ')</span>' : '') + quietHint(r) + '</div>' +
         alertWhy(r, d) +
         (r.tracking ? '<div class="tk-ev">' + evTable(r) + '</div>' : '') +
       '</div>';
     });
-    h += '</div>';
+    h += '</div></div>';
     el.innerHTML = h;
     Array.prototype.forEach.call(el.querySelectorAll('[data-tktog]'), function (b) {
       b.onclick = function () { var k = this.getAttribute('data-tktog'); TK.open[k] = !TK.open[k]; var box = el.querySelector('[data-tko="' + k.replace(/"/g, '\\"') + '"]'); if (box) box.classList.toggle('open', !!TK.open[k]); this.textContent = TK.open[k] ? 'hide scans' : 'scans'; };

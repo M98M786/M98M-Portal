@@ -608,6 +608,7 @@ export default {
 
 class AuthError extends Error {}
 
+const TT_REBUILDING = {};   /* trackingBoard: the board keys being rebuilt behind an answer (one rebuild per key at a time) */
 /* §9's 60-second hot cache — in-isolate memory, NOT KV (the free plan's 1k KV writes/day cannot
    carry a per-minute cache). Best-effort by design: a fresh isolate simply misses. Only used for
    responses that are identical for every caller who passes the route's gate. */
@@ -1835,6 +1836,11 @@ async function ensureTrackTraceSchema(env) {
     'CREATE INDEX IF NOT EXISTS idx_tt_day ON track_trace(order_day, account)',
     'CREATE INDEX IF NOT EXISTS idx_tt_order ON track_trace(order_id)',
     "CREATE TABLE IF NOT EXISTS track_trace_runs (at TEXT PRIMARY KEY, picked INTEGER DEFAULT 0, answered INTEGER DEFAULT 0, changed INTEGER DEFAULT 0, delivered INTEGER DEFAULT 0, errors INTEGER DEFAULT 0, enrolled INTEGER DEFAULT 0, ms INTEGER DEFAULT 0, by TEXT DEFAULT '', note TEXT DEFAULT '')",
+    /* 7 Dec (owner): the buyer messages sent from the tracking page, one row per order per send */
+    "CREATE TABLE IF NOT EXISTS track_notify (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT DEFAULT '', account TEXT DEFAULT '', buyer TEXT DEFAULT '', item_id TEXT DEFAULT '', opt INTEGER DEFAULT 0, text TEXT DEFAULT '', status TEXT DEFAULT '', detail TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS idx_tn_order ON track_notify(order_id)',
+    /* 7 Dec (owner): the UK courier the global tracking says took the parcel (destCpInfo.cpName: InPost, EVRI, Royal Mail…) */
+    "ALTER TABLE track_trace ADD COLUMN dest_cp TEXT DEFAULT ''",
   ]);
   TT_SCHEMA_OK = true;
 }
@@ -1880,7 +1886,8 @@ function ttClassify(m) {
   const list = (m && Array.isArray(m.detailList) ? m.detailList : []).slice().sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
   const R = { status: String((m && m.status) || ''), status_desc: String((m && m.statusDesc) || ''), dest: String((m && m.destCountry) || ''),
     first_scan_at: '', left_china_at: '', arrived_uk_at: '', customs_in_at: '', customs_out_at: '', national_at: '', local_at: '', ofd_at: '', delivered_at: '',
-    latest_desc: '', latest_at: '', latest_code: '', flag: '', flag_desc: '', events_n: list.length, events: '[]', stage: 'no_scan', stage_at: '' };
+    latest_desc: '', latest_at: '', latest_code: '', flag: '', flag_desc: '', events_n: list.length, events: '[]', stage: 'no_scan', stage_at: '',
+    dest_cp: String((m && m.destCpInfo && m.destCpInfo.cpName) || '').trim().slice(0, 30) };
   const ev = [];
   for (const e of list) {
     const d = String(e.standerdDesc || e.desc || '').trim(), c = String(e.actionCode || ''), at = ttEventIso(e);
@@ -2023,7 +2030,10 @@ async function trackingTrace(env, opts) {
   /* `offset` lets several by-hand runs drain a backlog side by side, each on its own slice of the due list */
   const due = perTick ? await env.DB.prepare(
     "SELECT tracking, stage, latest_at, events_n, checks FROM track_trace WHERE closed = 0 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') AND (next_due_at = '' OR next_due_at <= ?1) " +
-    'ORDER BY CASE WHEN checks = 0 THEN 0 ELSE 1 END, next_due_at ASC, order_day DESC LIMIT ?2 OFFSET ?3').bind(nowIso, perTick, Math.max(0, Number(o.offset) || 0)).all() : { results: [] };
+    /* 7 Dec (owner: "the data lags"): a round reads 240-280 of its 400 inside the budget and the rest follow next tick;
+       it used to read the NEWEST orders first, so the final-day parcels with the UK courier were the ones left over.
+       Now: never-read first, then the parcels already in the UK (closest to the door), oldest order day first. */
+    "ORDER BY CASE WHEN checks = 0 THEN 0 ELSE 1 END, CASE WHEN stage IN ('out_for_delivery', 'local', 'national', 'customs_cleared', 'arrived_uk') THEN 0 ELSE 1 END, order_day ASC, next_due_at ASC LIMIT ?2 OFFSET ?3").bind(nowIso, perTick, Math.max(0, Number(o.offset) || 0)).all() : { results: [] };
   const rows = due.results || [];
   const prev = {}; for (const r of rows) prev[String(r.tracking)] = r;
   let answered = 0, changed = 0, delivered = 0, errors = 0, note = '';
@@ -2058,10 +2068,10 @@ async function trackingTrace(env, opts) {
         'UPDATE track_trace SET status = ?2, status_desc = ?3, stage = ?4, stage_at = ?5, flag = ?6, flag_desc = ?7, latest_desc = ?8, latest_at = ?9, latest_code = ?10, ' +
         'first_scan_at = ?11, left_china_at = ?12, arrived_uk_at = ?13, customs_in_at = ?14, customs_out_at = ?15, national_at = ?16, local_at = ?17, ofd_at = ?18, delivered_at = ?19, ' +
         "events_n = ?20, events = ?21, checks = checks + 1, first_checked_at = CASE WHEN first_checked_at = '' THEN ?22 ELSE first_checked_at END, last_checked_at = ?22, " +
-        'changed_at = CASE WHEN ?23 = 1 THEN ?22 ELSE changed_at END, next_due_at = ?24, closed = ?25, dest = ?26, last_error = \'\' WHERE tracking = ?1'
+        'changed_at = CASE WHEN ?23 = 1 THEN ?22 ELSE changed_at END, next_due_at = ?24, closed = ?25, dest = ?26, last_error = \'\', dest_cp = CASE WHEN ?27 != \'\' THEN ?27 ELSE dest_cp END WHERE tracking = ?1'
       ).bind(n, R.status, R.status_desc.slice(0, 60), R.stage, R.stage_at, R.flag, R.flag_desc, R.latest_desc, R.latest_at, R.latest_code,
         R.first_scan_at, R.left_china_at, R.arrived_uk_at, R.customs_in_at, R.customs_out_at, R.national_at, R.local_at, R.ofd_at, R.delivered_at,
-        R.events_n, R.events, nowIso, isChange ? 1 : 0, R.stage === 'delivered' ? '' : nextDue, R.stage === 'delivered' ? 1 : 0, R.dest.slice(0, 40)));
+        R.events_n, R.events, nowIso, isChange ? 1 : 0, R.stage === 'delivered' ? '' : nextDue, R.stage === 'delivered' ? 1 : 0, R.dest.slice(0, 40), R.dest_cp || ''));
     }
   }
   for (let i = 0; i < stmts.length; i += 40) { try { await env.DB.batch(stmts.slice(i, i + 40)); } catch (e) { note = (note ? note + ' · ' : '') + 'write: ' + String(e && e.message || e).slice(0, 100); } }
@@ -2189,7 +2199,7 @@ async function ttBoardBase(env, rules, from, to, account) {
   const q = env.DB.prepare(
     'SELECT b.order_id, b.account, b.day, b.row_no, b.tab, b.tracking AS s_tracking, b.status AS s_status, b.title, b.cancelled, b.mark, o.status AS e_status, o.cancel_state AS e_cancel, o.created_at AS e_created, ' +
     't.tracking AS t_tracking, t.courier_ebay, x.tracking AS x_tracking, x.stage, x.stage_at, x.flag, x.flag_desc, x.latest_desc, x.latest_at, x.first_scan_at, x.left_china_at, x.arrived_uk_at, ' +
-    'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier ' +
+    'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier, x.dest_cp ' +
     'FROM order_book_rows b ' +
     'LEFT JOIN orders o ON o.order_id = b.order_id ' +
     "LEFT JOIN trackings t ON t.order_id = b.order_id AND t.tracking != '' " +
@@ -2204,7 +2214,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     const q2 = env.DB.prepare(
       "SELECT o.order_id, o.account, substr(datetime(o.created_at, '+5 hours'), 1, 10) AS day, 0 AS row_no, '' AS tab, o.tracking AS s_tracking, '' AS s_status, i.title, 0 AS cancelled, '' AS mark, o.status AS e_status, o.cancel_state AS e_cancel, o.created_at AS e_created, " +
       't.tracking AS t_tracking, t.courier_ebay, x.tracking AS x_tracking, x.stage, x.stage_at, x.flag, x.flag_desc, x.latest_desc, x.latest_at, x.first_scan_at, x.left_china_at, x.arrived_uk_at, ' +
-      'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier ' +
+      'x.customs_in_at, x.customs_out_at, x.national_at, x.local_at, x.ofd_at, x.delivered_at, x.checks, x.last_checked_at, x.last_error, x.closed, x.status AS x_status, x.courier AS x_courier, x.dest_cp ' +
       'FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
       "LEFT JOIN trackings t ON t.order_id = o.order_id AND t.tracking != '' " +
       "LEFT JOIN track_trace x ON x.order_id = o.order_id AND substr(x.tracking, 1, 4) NOT IN ('BAD:', 'SHAR') " +
@@ -2227,7 +2237,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     }
     for (const s of shared) {
       const x = byNum[s.num]; if (!x) continue;
-      for (const k of ['stage', 'stage_at', 'flag', 'flag_desc', 'latest_desc', 'latest_at', 'first_scan_at', 'left_china_at', 'arrived_uk_at', 'customs_in_at', 'customs_out_at', 'national_at', 'local_at', 'ofd_at', 'delivered_at', 'checks', 'last_checked_at', 'last_error', 'closed']) s.r[k] = x[k];
+      for (const k of ['stage', 'stage_at', 'flag', 'flag_desc', 'latest_desc', 'latest_at', 'first_scan_at', 'left_china_at', 'arrived_uk_at', 'customs_in_at', 'customs_out_at', 'national_at', 'local_at', 'ofd_at', 'delivered_at', 'checks', 'last_checked_at', 'last_error', 'closed', 'dest_cp']) s.r[k] = x[k];
       s.r.x_tracking = x.tracking; s.r.x_status = x.status; s.r.x_courier = x.courier;
     }
   }
@@ -2243,7 +2253,7 @@ async function ttBoardBase(env, rules, from, to, account) {
     sheetKeys[sk] = sheetStatus || '(blank)';
     const row = {
       order_id: r.order_id, account: r.account, day, title: String(r.title || '').slice(0, 90), tab: r.tab || '', dups: dupN[String(r.order_id)] || 0,
-      tracking, courier: String(r.courier_ebay || r.x_courier || '').slice(0, 30),
+      tracking, courier: String(r.courier_ebay || r.x_courier || '').slice(0, 30), dest_cp: String(r.dest_cp || '').slice(0, 30),
       stage, stage_at: r.stage_at || '', flag: tracking && !unchecked ? String(r.flag || '') : '', flag_desc: r.flag_desc || '',
       latest_desc: r.latest_desc || '', latest_at: r.latest_at || '', first_scan_at: r.first_scan_at || '', left_china_at: r.left_china_at || '', arrived_uk_at: r.arrived_uk_at || '',
       customs_in_at: r.customs_in_at || '', customs_out_at: r.customs_out_at || '', national_at: r.national_at || '', local_at: r.local_at || '', ofd_at: r.ofd_at || '', delivered_at: r.delivered_at || '',
@@ -36745,8 +36755,18 @@ const ROUTES = {
       } else { win = 'd13'; from = ttShiftDay(today, -12); to = today; }
       const account = String(p.account || '').slice(0, 40);
       const key = 'tt:' + from + ':' + to + ':' + account;
-      const base = p._fresh ? await ttBoardBase(ctx.env, rules, from, to, account) : await memo(key, 120000, () => ttBoardBase(ctx.env, rules, from, to, account));
-      if (p._fresh) HOTMEM.set(key, { v: base, at: Date.now() });
+      /* 7 Dec (owner: "pressing a day is slow"): a board older than 2 minutes used to be rebuilt in front of the person
+         (10-24 s). Now one up to 10 minutes old answers at once and is rebuilt behind the answer, so the next press is current. */
+      let base;
+      const hit = HOTMEM.get(key), ageMs = hit ? Date.now() - hit.at : Infinity;
+      if (p._fresh || ageMs >= 600000) { base = await ttBoardBase(ctx.env, rules, from, to, account); HOTMEM.set(key, { v: base, at: Date.now() }); }
+      else {
+        base = hit.v;
+        if (ageMs >= 120000 && !TT_REBUILDING[key] && typeof ctx.waitUntil === 'function') {
+          TT_REBUILDING[key] = 1;
+          ctx.waitUntil(ttBoardBase(ctx.env, rules, from, to, account).then(v => { HOTMEM.set(key, { v, at: Date.now() }); }, () => {}).then(() => { delete TT_REBUILDING[key]; }));
+        }
+      }
       const box = String(p.box || '').slice(0, 40), day = okDay(p.day) ? String(p.day) : '';
       let list = [], listTotal = 0;
       if (box) {
@@ -36765,6 +36785,16 @@ const ROUTES = {
         }
         if (!p.lean) for (const r of list) { const e = evBy[r.tracking]; r.events = e ? e.events : []; r.status_desc = e ? e.status_desc : ''; r.dest = e ? e.dest : ''; }
       }
+      /* 7 Dec (owner): the buyer messages already sent for the listed orders, so the page shows them on the row */
+      if (list.length) {
+        const ids = list.map(r => String(r.order_id)), by = {};
+        for (let i = 0; i < ids.length; i += 90) {
+          const ch = ids.slice(i, i + 90);
+          const nr = await ctx.env.DB.prepare("SELECT order_id, opt, at FROM track_notify WHERE status = 'SENT' AND order_id IN (" + ch.map(() => '?').join(',') + ') ORDER BY at').bind(...ch).all().catch(() => ({ results: [] }));
+          for (const x of (nr.results || [])) by[String(x.order_id)] = [Number(x.opt) || 0, String(x.at || '')];
+        }
+        for (const r of list) if (by[r.order_id]) r.msg = by[r.order_id];
+      }
       const dayCut = day ? (base.cuts[day] || null) : null;
       const tzRow = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tt_tz_fixed_at'").first().catch(() => null);
       const evidence = await ttEvidence(ctx.env, rules).catch(() => null);
@@ -36777,6 +36807,85 @@ const ROUTES = {
           ? 'Orders, tracking numbers and the team’s Delivery Status from each account’s order processing book (its day tabs, Pakistan-clock days), mirrored by the portal’s Apps Script every 15 minutes; '
           : 'The books are not mirrored yet, so the eBay order list stands in (counted on the books’ Pakistan-clock day); tracking numbers from eBay fulfilments; ') +
           'scans from the global tracking (global.cainiao.com), read every hour from ' + (base.round.hours || [])[0] + ':00 to ' + (base.round.hours || []).slice(-1)[0] + ':00 UK until delivered.' };
+    },
+  },
+  /* 7 Dec (owner): the buyer messages of the eBay Live Tracking page. Three options the owner writes and keeps here
+     (portal_config.tk_notify_templates); on any list of parcels a person ticks orders, picks an option (Option 1 is the
+     default) and presses Send: the engine sends that text to each ticked order's buyer as an eBay member message about
+     the item. Placeholders: {name} buyer's first name · {order} · {item} · {tracking} · {courier}. Who may send: the
+     people who may answer buyers on the eBay Customer Service page; who may change the options: Management. */
+  trackingNotifyTemplates: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTrackTraceSchema(ctx.env);
+      const isM = MGMT_ROLES.indexOf(ctx.user.role) >= 0 || !!ctx.user.super;
+      const row = await ctx.env.DB.prepare("SELECT value, updated_at FROM portal_config WHERE key = 'tk_notify_templates'").first().catch(() => null);
+      let T = []; try { T = JSON.parse((row && row.value) || '[]'); } catch (e) { T = []; }
+      const clean = (a) => [0, 1, 2].map(i => { const x = (Array.isArray(a) ? a[i] : null) || {}; return { name: String(x.name || ('Option ' + (i + 1))).slice(0, 60), text: String(x.text || '').replace(/\r/g, '').slice(0, 2000) }; });
+      T = clean(T);
+      if (p.save) {
+        if (!isM) throw new Error('SAY: only Management can change the message options');
+        T = clean(p.templates);
+        await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('tk_notify_templates', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(T)).run();
+        try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'TK_NOTIFY_TEMPLATES', 'tk_notify_templates', ?2, ?3, datetime('now'))").bind(String(ctx.email || ''), String((row && row.value) || '').slice(0, 1500), JSON.stringify(T).slice(0, 1500)).run(); } catch (e) {}
+      }
+      const live = (await tfFlag(ctx.env, 'tk_notify_live', 'on')) !== 'off';
+      const sent = await ctx.env.DB.prepare("SELECT COUNT(*) AS n, MAX(at) AS last FROM track_notify WHERE status = 'SENT'").first().catch(() => null);
+      return { templates: T, saved: !!p.save, updated_at: (row && row.updated_at) || '', can_send: csShadowMayRead(ctx.user), can_edit: isM, live,
+        sent_total: Number(sent && sent.n) || 0, last_sent: (sent && sent.last) || '' };
+    },
+  },
+  trackingNotifySend: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureTrackTraceSchema(ctx.env);
+      const opt = Math.max(1, Math.min(3, Number(p.opt) || 1));
+      const row = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tk_notify_templates'").first().catch(() => null);
+      let T = []; try { T = JSON.parse((row && row.value) || '[]'); } catch (e) { T = []; }
+      const tpl = String(((T[opt - 1] || {}).text) || '').replace(/\r/g, '').trim();
+      if (!tpl) throw new Error('SAY: Option ' + opt + ' has no text yet — write it in "Buyer messages" on this page and save');
+      const ids = [...new Set((Array.isArray(p.order_ids) ? p.order_ids : String(p.order_ids || '').split(',')).map(s => String(s || '').trim()).filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw new Error('SAY: tick at least one order');
+      const doSend = !!p.send;
+      if (doSend && (await tfFlag(ctx.env, 'tk_notify_live', 'on')) === 'off') throw new Error('SAY: sending from this page is switched off (tk_notify_live)');
+      const who = String(ctx.email || '');
+      const out = [];
+      for (const id of ids) {
+        const o = await ctx.env.DB.prepare("SELECT o.order_id, o.account, o.buyer, o.buyer_name, o.item_id, o.created_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.order_id = ?1").bind(id).first().catch(() => null);
+        if (!o) { out.push({ order_id: id, ok: false, why: 'not in the engine\'s eBay orders' }); continue; }
+        if (String(o.status || '') === 'CANCELLED' || String(o.cancel_state || '') === 'CANCELED') { out.push({ order_id: id, ok: false, why: 'cancelled on eBay' }); continue; }
+        const ageD = (Date.now() - (Date.parse(o.created_at) || 0)) / 86400000;
+        if (ageD > 30) { out.push({ order_id: id, ok: false, why: 'ordered more than 30 days ago (policy: no messages after day 30)' }); continue; }
+        if (!o.buyer || !o.item_id) { out.push({ order_id: id, ok: false, why: 'no buyer or item on the order' }); continue; }
+        const tr = await ctx.env.DB.prepare("SELECT tracking, courier, dest_cp FROM track_trace WHERE order_id = ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') LIMIT 1").bind(id).first().catch(() => null);
+        const first = String(o.buyer_name || '').trim().split(/\s+/)[0] || '';
+        const nice = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'there';
+        const title = String(o.title || 'your item').slice(0, 80);
+        const text = tpl.replace(/\{name\}/gi, nice).replace(/\{order\}/gi, String(o.order_id)).replace(/\{item\}/gi, title)
+          .replace(/\{tracking\}/gi, String((tr && tr.tracking) || '')).replace(/\{courier\}/gi, String((tr && (tr.dest_cp || tr.courier)) || 'the courier')).slice(0, 2000);
+        const prior = await ctx.env.DB.prepare("SELECT opt, at FROM track_notify WHERE order_id = ?1 AND status = 'SENT' ORDER BY at DESC LIMIT 1").bind(id).first().catch(() => null);
+        if (!doSend) { out.push({ order_id: id, ok: true, preview: text, buyer: o.buyer, account: o.account, prior: prior ? [Number(prior.opt), prior.at] : null }); continue; }
+        if (prior && Number(prior.opt) === opt && !p.again) { out.push({ order_id: id, ok: false, why: 'Option ' + opt + ' was already sent ' + String(prior.at).slice(0, 16).replace('T', ' ') + ' UTC' }); continue; }
+        const ins = await ctx.env.DB.prepare("INSERT INTO track_notify (order_id, account, buyer, item_id, opt, text, status, detail, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'SENDING', '', ?7, ?8)")
+          .bind(id, String(o.account || ''), String(o.buyer), String(o.item_id), opt, text, who, new Date().toISOString()).run();
+        const rid = ins && ins.meta && ins.meta.last_row_id;
+        let ok = false, detail = '';
+        try {
+          const tok = await ebayAccessToken(ctx.env, o.account);
+          const subj = ('About your order: ' + title).slice(0, 95);
+          const xml = '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(o.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><QuestionType>Shipping</QuestionType><RecipientID>' + xmlEsc(o.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>';
+          const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'AddMemberMessageAAQToPartner', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xml });
+          const rx = await r.text();
+          ok = r.ok && rx.indexOf('<Ack>Failure</Ack>') < 0;
+          detail = ok ? 'sent as an eBay member message' : (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200);
+        } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
+        const at = new Date().toISOString();
+        if (rid) await ctx.env.DB.prepare('UPDATE track_notify SET status = ?2, detail = ?3, at = ?4 WHERE id = ?1').bind(rid, ok ? 'SENT' : 'FAIL', detail, at).run().catch(() => {});
+        try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'TK_NOTIFY_SENT' : 'TK_NOTIFY_FAIL', id, (String(o.account) + ' -> ' + o.buyer + ' (Option ' + opt + '): ' + detail).slice(0, 300)).run(); } catch (e) {}
+        out.push({ order_id: id, ok, why: ok ? '' : detail, at: ok ? at : '' });
+      }
+      const nSent = out.filter(x => x.ok).length;
+      if (doSend && nSent) { try { await queueNotify(ctx.env, 'management', 'Tracking message', '🔵 ' + who + ' sent Option ' + opt + ' to ' + nSent + ' buyer' + (nSent === 1 ? '' : 's') + ' from the eBay Live Tracking page.', 'engine:tknotify:' + Date.now()); } catch (e) {} }
+      return { opt, sent: doSend, n_ok: nSent, results: out };
     },
   },
   /* a timed read of the global tracking for a few numbers, to see whether and how fast it answers
