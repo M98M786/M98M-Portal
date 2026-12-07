@@ -881,7 +881,21 @@ async function ebayRestFetch(env, account, method, path, body) {
       'content-language': 'en-GB', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' },
     body: ((m === 'POST' || m === 'PUT') && body) ? JSON.stringify(body) : undefined,
   });
-  const text = await r.text();
+  /* 7 Dec: a Promoted Listings report comes back as a GZIPPED TSV (TSV_GZIP is the only format
+     eBay offers for it), and r.text() over those bytes is rubbish. Decompress when the response
+     says it is a file; fall back to the raw bytes if it turns out not to be gzip after all. */
+  let text;
+  const ctype = String(r.headers.get('content-type') || '');
+  if (/gzip|octet-stream|application\/zip/i.test(ctype)) {
+    const buf = await r.arrayBuffer();
+    try {
+      text = await new Response(new Response(buf).body.pipeThrough(new DecompressionStream('gzip'))).text();
+    } catch (e) {
+      try { text = new TextDecoder().decode(buf); } catch (e2) { text = ''; }
+    }
+  } else {
+    text = await r.text();
+  }
   /* 22 Nov: createVideo answers 201 with an EMPTY body and the new video's address in the
      Location header — without this field the id a create just made cannot be read back. */
   return { status: r.status, ok: r.ok, body: text, host: host, path: p, account: String(account || ''),
@@ -37563,6 +37577,14 @@ const ROUTES = {
            an update_* subpath can change a campaign's own settings, never another seller's data. */
         /^\/sell\/marketing\/v1\/ad_campaign\/\d+\/update_[a-z_]+$/,
         /^\/sell\/marketing\/v1\/ad_campaign\/find_campaign_by_ad_reference(\?|$)/,
+        /* 7 Dec (owner: "SQR automatically download kar sakte ho?"): the Promoted Listings report
+           family, so a campaign's own search query report is pulled by API instead of exported by
+           hand from Seller Hub every time. Create a report task, poll it, download the file. It
+           reads OUR campaigns' own performance and writes nothing to a listing or a campaign. */
+        /^\/sell\/marketing\/v1\/ad_report_task(\?|$)/,
+        /^\/sell\/marketing\/v1\/ad_report_task\/\d+$/,
+        /^\/sell\/marketing\/v1\/ad_report\/\d+$/,
+        /^\/sell\/marketing\/v1\/ad_report_metadata(\/[A-Z_]+)?$/,
         /* 23 Nov (owner): "remove all these items from sale event" — the seven listings whose 5% sale
            pushes profit under £1. A markdown sale's membership can only be changed by rewriting the
            promotion, so this one path is read AND written (GET to read it, PUT with the same body minus
