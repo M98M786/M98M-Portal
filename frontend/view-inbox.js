@@ -1,4 +1,8 @@
 /* ===================== INBOX — direct messages + notifications (§24, §14) =====================
+ * 7 Dec: DO NOT DELETE THIS FILE to retire the Inbox page. startPolling() below is the portal's ONE shared
+ * 45 s poll (bell, badges, notifications, meeting banner) and the shell calls it after boot. The Inbox PAGE
+ * itself is the VIEWS.inbox block in view-truthInbox.js (loaded later, it overrides the block here): retire
+ * the page by removing both VIEWS.inbox blocks and keep everything else in this file.
  * Owns the ONE shared 45s poll (§24): bell, DM badge, inbox lists and the ⏰ meeting banner all
  * ride on api('poll') so the portal stays inside Apps Script quotas.
  * RL-3: message bodies are plain text — they reach the DOM through createTextNode only, and a URL

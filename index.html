@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261206-0057';
+var BUILD = '20261207-0138';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21681,11 +21681,13 @@ function createMeeting() {
  * Engine), Ignore for now (Engine keeps ignored_at + the message count; the case returns by itself when the
  * conversation grows), and ECharts for the three charts (per day, by kind, how the team answers), each bar a
  * filter. Engine: csShadowBoard · csShadowCase · csShadowDecide · csShadowExecute · csShadowPolicySet.
- * Management / Ops Head only. */
+ * Management / Ops Head decide and send; 7 Dec (owner): the Customer Service team (roles CS / Customer
+ * Service) and the Team Lead read everything on the page — queue, drafts, study, case lookup — read-only. */
 (function () {
   'use strict';
 
-  var CX_ROLES = ['Management', 'Ops Head'];
+  var CX_ROLES = ['Management', 'Ops Head', 'Team Lead', 'CS', 'Customer Service'];
+  function cxMgmt() { return ['Management', 'Ops Head'].indexOf(String(STATE.user && STATE.user.role)) >= 0 || !!(STATE.user && STATE.user.super); }
   var CX_ACCTS = ['hasib', 'saif', 'hafiza', 'amna', 'azhar', 'abrt'];
   var CX_NAT_ORDER = ['WIMO', 'POD', 'FAULT', 'DAMAGE', 'WRONG', 'NAD', 'RETURN', 'CANCEL', 'PRESALE', 'POSTSALE_Q', 'INVOICE', 'FEEDBACK', 'ACK', 'OTHER'];
   var CX_WINDOWS = [[1, 'Today'], [2, 'Since yesterday'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']];
@@ -22222,7 +22224,9 @@ function createMeeting() {
     else if (decided) { status = '<div class="cx-done">' + esc(decided.charAt(0).toUpperCase() + decided.slice(1)) + ' by ' + esc(d.decided_by || '') + ' · ' + esc(cxUk(d.decided_at)) + (d.note ? ' · ' + esc(d.note) : '') + '</div>'; }
     if (ignAt && !d.sent_at && !Number(d.done)) { status += '<div class="cx-done">' + (Number(d.hist_n || hist.length) > ignN ? '<span style="color:var(--bad)">Back: the buyer wrote again after you set it aside ' + esc(cxUk(ignAt)) + '.</span>' : 'Set aside ' + esc(cxUk(ignAt)) + ' — it stays out of the queue until the buyer writes again.') + '</div>'; }
     var acts = '';
-    if (d.sent_at) {
+    if (!cxMgmt()) {
+      acts = '<div class="cx-hand">Read-only: approving, sending and policies are Management\u2019s. ' + (d.sent_at ? 'This reply was sent ' + esc(cxUk(d.sent_at)) + '.' : (decided ? 'Decision so far: ' + esc(decided) + '.' : 'No decision yet.')) + '</div><div class="cx-acts"><button class="cx-btn" data-cx-act="close">Next</button></div>';
+    } else if (d.sent_at) {
       acts = '<div class="cx-acts"><button class="cx-btn" data-cx-act="close">Next</button></div>';
     } else {
       var closed = Number(d.done) === 1;
@@ -22373,7 +22377,7 @@ function createMeeting() {
     var pols = (CX.data && CX.data.policies) || [];
     var ph = pols.length ? pols.map(function (p) {
       return '<div class="p' + (Number(p.active) ? '' : ' off') + '"><b>#' + p.id + '</b> · ' + esc(p.nature) + (p.action ? ' · ' + esc(p.action) : '') + ' · ' + esc(p.account ? cxName(p.account) + ' only' : 'all accounts') + ' · ' + esc(cxUk(p.created_at)) + ' · ' + esc(p.created_by || '') +
-        ' <span class="cx-box sm" data-cx-pol="' + p.id + '" data-cx-polon="' + (Number(p.active) ? 0 : 1) + '" style="float:right">' + (Number(p.active) ? 'Switch off' : 'Switch on') + '</span>' +
+        (cxMgmt() ? ' <span class="cx-box sm" data-cx-pol="' + p.id + '" data-cx-polon="' + (Number(p.active) ? 0 : 1) + '" style="float:right">' + (Number(p.active) ? 'Switch off' : 'Switch on') + '</span>' : '') +
         '<div style="margin-top:4px">' + esc(p.statement || '') + '</div><pre>' + esc(p.template || '') + '</pre></div>';
     }).join('') : '<div class="cx-hint" style="padding:8px 0">No policy yet. Press “Keep as my policy…” on an enquiry: the reply in the box becomes the standing answer for that kind of enquiry, and the responder drafts from it from the next tick on.</div>';
     var pushes = CX_ACCTS.map(function (a) { var m = cxMeta('last_push:' + a); return m ? esc(cxName(a)) + ' ' + esc(cxUk(m.at)) : esc(cxName(a)) + ' not yet'; }).join(' · ');
@@ -27431,6 +27435,10 @@ VIEWS.dashboard = {
 
 /* ---------- view-inbox.js ---------- */
 /* ===================== INBOX — direct messages + notifications (§24, §14) =====================
+ * 7 Dec: DO NOT DELETE THIS FILE to retire the Inbox page. startPolling() below is the portal's ONE shared
+ * 45 s poll (bell, badges, notifications, meeting banner) and the shell calls it after boot. The Inbox PAGE
+ * itself is the VIEWS.inbox block in view-truthInbox.js (loaded later, it overrides the block here): retire
+ * the page by removing both VIEWS.inbox blocks and keep everything else in this file.
  * Owns the ONE shared 45s poll (§24): bell, DM badge, inbox lists and the ⏰ meeting banner all
  * ride on api('poll') so the portal stays inside Apps Script quotas.
  * RL-3: message bodies are plain text — they reach the DOM through createTextNode only, and a URL
@@ -28599,6 +28607,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   /* 26 Nov (owner): "in the Business overview, at the bottom after Account health, merge Account
      KPIs". The overview hands over a tools strip; the account select and the day chips are built
      there and the body paints into #k2Body exactly as on this page — one code path, two homes. */
+  /* 7 Dec: the Business overview embeds these KPI tools through K2_MOUNT (view-overview.js oK2Mount). Retire
+     the Account KPIs PAGE by removing the VIEWS.kpis block only; deleting this file would blank that section. */
   window.K2_MOUNT = function (toolsEl, opts) {
     if (opts && opts.acct !== undefined) { K2.acct = opts.acct || ''; }
     if (toolsEl) {
@@ -47783,7 +47793,7 @@ function saveSchedule() {
  * the engine's reconciliation (every check, its figures, ok / warn / bad) — see ttAudit / ttEvidence in the engine. */
 (function () {
   'use strict';
-  var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'Admin'];
+  var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'CS', 'Admin'];   // 7 Dec (owner): the CS department (role 'CS') reads this page
   var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '', jday: '', jrows: {}, jbusy: '', iss: '', drill: null, auditOpen: false };
   function q(id) { return document.getElementById(id); }
   function n0(v) { v = Number(v); return isFinite(v) ? v : 0; }
@@ -52544,10 +52554,10 @@ function enterApp(user){
         'rota','reports','reportsGrid','staffReports','perf','team','meetings','agenda'] },
     /* 28 Oct: Activated today merged into Activated and stopped (adtoolStopped), so its key left. */
     { name:'Advertising', keys:['tasksAds','adSignals','adsCentre','adtoolStopped','adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay','marketing','campaignWatch','traffic','liveSplit','wrongAds','advertising','cpc','potentialCpc','keywordApprovals'] },
-    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','orders','replacements','dispatch','sourcing','supplierDesk','recheck','wrongOrders'] },
+    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','csShadow','orders','replacements','dispatch','sourcing','supplierDesk','recheck','wrongOrders'] },   // 7 Dec: eBay Customer Service right after eBay Live Tracking
     { name:'Listings',    keys:['tasksListing','listDesk','listingCorrections','goLive','revisionDesk','rev72','rev20','revApproval','videoRev','activeListings','listingDecisions','listing','listingArchive','pipeline','calculator'] },
     { name:'Hunting',     keys:['tasksHunting','huntDesk','hunting','huntQueue','approvedArchive','huntRevised','huntRevisions','huntRecords','ideaBox'] },
-    { name:'Customer Service', keys:['tasksCS','csShadow','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','cs','returns','refunds','inbox','feedback'] },
+    { name:'Customer Service', keys:['tasksCS','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','cs','returns','refunds','inbox','feedback'] },
     { name:'Library',     keys:['tools','rules'] },
     /* 21 Nov (owner): "show them under an Extras title at the end of the portal" — the sections that
        left the Business overview, last in the sidebar */
@@ -52560,6 +52570,32 @@ function enterApp(user){
     var orderTeam = ['Order Processor', 'Team Lead'].indexOf((STATE.user && STATE.user.role) || '') >= 0;
     NAV_DEPTS.forEach(function(dept){
       if (dept.name === (orderTeam ? 'Management' : 'Orders')) { dept.keys = dept.keys.filter(function(k){ return k !== 'supplierDesk'; }); }
+    });
+  })();
+  /* 7 Dec (owner): "Bring eBay Customer Service after eBay Live Tracking" — the pair sits in the Orders
+     group for everyone; the Customer Service team (roles CS / Customer Service) gets the same two pages at the
+     top of its own Customer Service group instead. One entry per sidebar, never two. */
+  (function(){
+    var role = (STATE.user && STATE.user.role) || '';
+    if (['CS', 'Customer Service'].indexOf(role) < 0) { return; }
+    NAV_DEPTS.forEach(function(dept){
+      if (dept.name === 'Orders') { dept.keys = dept.keys.filter(function(k){ return k !== 'tracking' && k !== 'csShadow'; }); }
+      if (dept.name === 'Customer Service') { dept.keys = ['tracking', 'csShadow'].concat(dept.keys); }
+    });
+  })();
+  /* 7 Dec (owner): the pages whose numbers now live on other screens move under Extras. Management and
+     Ops Head sidebars only: staff keep each page inside its department until the owner retires it. The
+     pages are untouched and stay routable by hash; when a page's VIEWS block is deleted its key simply
+     drops out of the group (buildGroup lists only the keys that exist), so this list never breaks. */
+  var MGMT_EXTRAS = ['kpis', 'dailyReport', 'alerts', 'staffOversight', 'rota', 'reports', 'team', 'meetings', 'agenda',
+    'campaignWatch', 'wrongAds', 'advertising', 'orders', 'replacements', 'dispatch', 'recheck', 'wrongOrders',
+    'rev72', 'rev20', 'revApproval', 'videoRev', 'cs', 'refunds', 'inbox'];
+  (function(){
+    var role = (STATE.user && STATE.user.role) || '';
+    if (['Management', 'Ops Head'].indexOf(role) < 0 && !(STATE.user && STATE.user.super)) { return; }
+    NAV_DEPTS.forEach(function(dept){
+      if (dept.name === 'Extras') { dept.keys = dept.keys.concat(MGMT_EXTRAS); }
+      else { dept.keys = dept.keys.filter(function(k){ return MGMT_EXTRAS.indexOf(k) < 0; }); }
     });
   })();
   /* The advertising portal at /ads/ is THIS shell with only the adtool views spliced in. It sets

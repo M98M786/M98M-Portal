@@ -195,6 +195,8 @@
   /* 26 Nov (owner): "in the Business overview, at the bottom after Account health, merge Account
      KPIs". The overview hands over a tools strip; the account select and the day chips are built
      there and the body paints into #k2Body exactly as on this page — one code path, two homes. */
+  /* 7 Dec: the Business overview embeds these KPI tools through K2_MOUNT (view-overview.js oK2Mount). Retire
+     the Account KPIs PAGE by removing the VIEWS.kpis block only; deleting this file would blank that section. */
   window.K2_MOUNT = function (toolsEl, opts) {
     if (opts && opts.acct !== undefined) { K2.acct = opts.acct || ''; }
     if (toolsEl) {

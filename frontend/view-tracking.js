@@ -30,7 +30,7 @@
  * the engine's reconciliation (every check, its figures, ok / warn / bad) — see ttAudit / ttEvidence in the engine. */
 (function () {
   'use strict';
-  var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'Admin'];
+  var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'CS', 'Admin'];   // 7 Dec (owner): the CS department (role 'CS') reads this page
   var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '', jday: '', jrows: {}, jbusy: '', iss: '', drill: null, auditOpen: false };
   function q(id) { return document.getElementById(id); }
   function n0(v) { v = Number(v); return isFinite(v) ? v : 0; }

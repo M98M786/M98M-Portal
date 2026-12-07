@@ -25826,7 +25826,10 @@ async function csShadowKeyOk(env, key) {
   const cfg = await tfFlag(env, 'cs_shadow_key', '');
   return cfg !== '' && k === cfg;
 }
-function csShadowMayRead(u) { return !!u && (MGMT_ROLES.indexOf(u.role) >= 0 || !!u.super); }
+/* 7 Dec (owner): the Customer Service team (roles CS / Customer Service) and the Team Lead read the shadow —
+   board, cases, study, case lookup. Deciding, sending and policies stay auth:'mgmt'. */
+const CS_SHADOW_READ_ROLES = ['Team Lead', 'CS', 'Customer Service'];
+function csShadowMayRead(u) { return !!u && (MGMT_ROLES.indexOf(u.role) >= 0 || CS_SHADOW_READ_ROLES.indexOf(u.role) >= 0 || !!u.super); }
 /* the engine's own accounts.name for a shadow slug (hasib, saif, hafiza, amna, azhar, abrt): the pushed
    display name when it is a row, else the one connected row whose name carries the slug */
 async function csShadowAccountName(env, slug, hint) {

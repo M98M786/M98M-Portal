@@ -13,11 +13,13 @@
  * Engine), Ignore for now (Engine keeps ignored_at + the message count; the case returns by itself when the
  * conversation grows), and ECharts for the three charts (per day, by kind, how the team answers), each bar a
  * filter. Engine: csShadowBoard · csShadowCase · csShadowDecide · csShadowExecute · csShadowPolicySet.
- * Management / Ops Head only. */
+ * Management / Ops Head decide and send; 7 Dec (owner): the Customer Service team (roles CS / Customer
+ * Service) and the Team Lead read everything on the page — queue, drafts, study, case lookup — read-only. */
 (function () {
   'use strict';
 
-  var CX_ROLES = ['Management', 'Ops Head'];
+  var CX_ROLES = ['Management', 'Ops Head', 'Team Lead', 'CS', 'Customer Service'];
+  function cxMgmt() { return ['Management', 'Ops Head'].indexOf(String(STATE.user && STATE.user.role)) >= 0 || !!(STATE.user && STATE.user.super); }
   var CX_ACCTS = ['hasib', 'saif', 'hafiza', 'amna', 'azhar', 'abrt'];
   var CX_NAT_ORDER = ['WIMO', 'POD', 'FAULT', 'DAMAGE', 'WRONG', 'NAD', 'RETURN', 'CANCEL', 'PRESALE', 'POSTSALE_Q', 'INVOICE', 'FEEDBACK', 'ACK', 'OTHER'];
   var CX_WINDOWS = [[1, 'Today'], [2, 'Since yesterday'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']];
@@ -554,7 +556,9 @@
     else if (decided) { status = '<div class="cx-done">' + esc(decided.charAt(0).toUpperCase() + decided.slice(1)) + ' by ' + esc(d.decided_by || '') + ' · ' + esc(cxUk(d.decided_at)) + (d.note ? ' · ' + esc(d.note) : '') + '</div>'; }
     if (ignAt && !d.sent_at && !Number(d.done)) { status += '<div class="cx-done">' + (Number(d.hist_n || hist.length) > ignN ? '<span style="color:var(--bad)">Back: the buyer wrote again after you set it aside ' + esc(cxUk(ignAt)) + '.</span>' : 'Set aside ' + esc(cxUk(ignAt)) + ' — it stays out of the queue until the buyer writes again.') + '</div>'; }
     var acts = '';
-    if (d.sent_at) {
+    if (!cxMgmt()) {
+      acts = '<div class="cx-hand">Read-only: approving, sending and policies are Management\u2019s. ' + (d.sent_at ? 'This reply was sent ' + esc(cxUk(d.sent_at)) + '.' : (decided ? 'Decision so far: ' + esc(decided) + '.' : 'No decision yet.')) + '</div><div class="cx-acts"><button class="cx-btn" data-cx-act="close">Next</button></div>';
+    } else if (d.sent_at) {
       acts = '<div class="cx-acts"><button class="cx-btn" data-cx-act="close">Next</button></div>';
     } else {
       var closed = Number(d.done) === 1;
@@ -705,7 +709,7 @@
     var pols = (CX.data && CX.data.policies) || [];
     var ph = pols.length ? pols.map(function (p) {
       return '<div class="p' + (Number(p.active) ? '' : ' off') + '"><b>#' + p.id + '</b> · ' + esc(p.nature) + (p.action ? ' · ' + esc(p.action) : '') + ' · ' + esc(p.account ? cxName(p.account) + ' only' : 'all accounts') + ' · ' + esc(cxUk(p.created_at)) + ' · ' + esc(p.created_by || '') +
-        ' <span class="cx-box sm" data-cx-pol="' + p.id + '" data-cx-polon="' + (Number(p.active) ? 0 : 1) + '" style="float:right">' + (Number(p.active) ? 'Switch off' : 'Switch on') + '</span>' +
+        (cxMgmt() ? ' <span class="cx-box sm" data-cx-pol="' + p.id + '" data-cx-polon="' + (Number(p.active) ? 0 : 1) + '" style="float:right">' + (Number(p.active) ? 'Switch off' : 'Switch on') + '</span>' : '') +
         '<div style="margin-top:4px">' + esc(p.statement || '') + '</div><pre>' + esc(p.template || '') + '</pre></div>';
     }).join('') : '<div class="cx-hint" style="padding:8px 0">No policy yet. Press “Keep as my policy…” on an enquiry: the reply in the box becomes the standing answer for that kind of enquiry, and the responder drafts from it from the next tick on.</div>';
     var pushes = CX_ACCTS.map(function (a) { var m = cxMeta('last_push:' + a); return m ? esc(cxName(a)) + ' ' + esc(cxUk(m.at)) : esc(cxName(a)) + ' not yet'; }).join(' · ');

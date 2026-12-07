@@ -1932,10 +1932,10 @@ function enterApp(user){
         'rota','reports','reportsGrid','staffReports','perf','team','meetings','agenda'] },
     /* 28 Oct: Activated today merged into Activated and stopped (adtoolStopped), so its key left. */
     { name:'Advertising', keys:['tasksAds','adSignals','adsCentre','adtoolStopped','adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay','marketing','campaignWatch','traffic','liveSplit','wrongAds','advertising','cpc','potentialCpc','keywordApprovals'] },
-    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','orders','replacements','dispatch','sourcing','supplierDesk','recheck','wrongOrders'] },
+    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','csShadow','orders','replacements','dispatch','sourcing','supplierDesk','recheck','wrongOrders'] },   // 7 Dec: eBay Customer Service right after eBay Live Tracking
     { name:'Listings',    keys:['tasksListing','listDesk','listingCorrections','goLive','revisionDesk','rev72','rev20','revApproval','videoRev','activeListings','listingDecisions','listing','listingArchive','pipeline','calculator'] },
     { name:'Hunting',     keys:['tasksHunting','huntDesk','hunting','huntQueue','approvedArchive','huntRevised','huntRevisions','huntRecords','ideaBox'] },
-    { name:'Customer Service', keys:['tasksCS','csShadow','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','cs','returns','refunds','inbox','feedback'] },
+    { name:'Customer Service', keys:['tasksCS','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','cs','returns','refunds','inbox','feedback'] },
     { name:'Library',     keys:['tools','rules'] },
     /* 21 Nov (owner): "show them under an Extras title at the end of the portal" — the sections that
        left the Business overview, last in the sidebar */
@@ -1948,6 +1948,32 @@ function enterApp(user){
     var orderTeam = ['Order Processor', 'Team Lead'].indexOf((STATE.user && STATE.user.role) || '') >= 0;
     NAV_DEPTS.forEach(function(dept){
       if (dept.name === (orderTeam ? 'Management' : 'Orders')) { dept.keys = dept.keys.filter(function(k){ return k !== 'supplierDesk'; }); }
+    });
+  })();
+  /* 7 Dec (owner): "Bring eBay Customer Service after eBay Live Tracking" — the pair sits in the Orders
+     group for everyone; the Customer Service team (roles CS / Customer Service) gets the same two pages at the
+     top of its own Customer Service group instead. One entry per sidebar, never two. */
+  (function(){
+    var role = (STATE.user && STATE.user.role) || '';
+    if (['CS', 'Customer Service'].indexOf(role) < 0) { return; }
+    NAV_DEPTS.forEach(function(dept){
+      if (dept.name === 'Orders') { dept.keys = dept.keys.filter(function(k){ return k !== 'tracking' && k !== 'csShadow'; }); }
+      if (dept.name === 'Customer Service') { dept.keys = ['tracking', 'csShadow'].concat(dept.keys); }
+    });
+  })();
+  /* 7 Dec (owner): the pages whose numbers now live on other screens move under Extras. Management and
+     Ops Head sidebars only: staff keep each page inside its department until the owner retires it. The
+     pages are untouched and stay routable by hash; when a page's VIEWS block is deleted its key simply
+     drops out of the group (buildGroup lists only the keys that exist), so this list never breaks. */
+  var MGMT_EXTRAS = ['kpis', 'dailyReport', 'alerts', 'staffOversight', 'rota', 'reports', 'team', 'meetings', 'agenda',
+    'campaignWatch', 'wrongAds', 'advertising', 'orders', 'replacements', 'dispatch', 'recheck', 'wrongOrders',
+    'rev72', 'rev20', 'revApproval', 'videoRev', 'cs', 'refunds', 'inbox'];
+  (function(){
+    var role = (STATE.user && STATE.user.role) || '';
+    if (['Management', 'Ops Head'].indexOf(role) < 0 && !(STATE.user && STATE.user.super)) { return; }
+    NAV_DEPTS.forEach(function(dept){
+      if (dept.name === 'Extras') { dept.keys = dept.keys.concat(MGMT_EXTRAS); }
+      else { dept.keys = dept.keys.filter(function(k){ return MGMT_EXTRAS.indexOf(k) < 0; }); }
     });
   })();
   /* The advertising portal at /ads/ is THIS shell with only the adtool views spliced in. It sets
