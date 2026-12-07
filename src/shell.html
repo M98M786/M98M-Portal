@@ -1874,10 +1874,11 @@ function enterApp(user){
      first group a signed-in address matches is the one that paints. */
   var PIN_GROUPS = [
     { emails: ['zaidkaleem987@gmail.com', 'm98m786@gmail.com', 'mrhasibullah91@gmail.com', 'mrhasibullah@googlemail.com'],
-      keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard', 'adsCentre', 'activeListings',
-             /* Price automation (22 Nov): the owner asked for the new page in the ads portal AND
-                pinned here, the same second-link road the three hidden tool pages already ride */
-             'adtoolProduct', 'adtoolItemCampaigns', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolStopped', 'potentialCpc', 'goLive', 'huntQueue',
+      /* 7 Dec (owner): "delete all advertising from the Operations Intelligence System ... except the
+         Advertising overview" — Traffic, Ads command centre, Product history, Where each listing advertises,
+         the three Peak times, Price automation, Activated & stopped and Potential CPC left this list; every
+         one of them stands unchanged in the /ads/ portal, same files, same data. */
+      keys: ['overview', 'adtoolOverview', 'dashboard', 'activeListings', 'goLive', 'huntQueue',
              /* 7 Dec (owner): eBay Live Tracking and eBay Live Customer Service together, right after Hunt approvals */
              'tracking', 'csShadow'] },
     /* Husnain Naeem. Price revision and Product history are new to this role and open with every
@@ -1885,13 +1886,14 @@ function enterApp(user){
        profit in his portal"); Ads command centre was already in his sidebar but the engine refused
        the read, which is the "not properly working" he is pointing at; Active listings already worked. */
     { emails: ['m98mtwo@gmail.com'],
-      keys: ['priceDesk', 'adsCentre', 'adtoolProduct', 'activeListings'] },
+      keys: ['priceDesk', 'activeListings'] },   /* 7 Dec: Ads command centre and Product history left with the rest of advertising; the /ads/ portal keeps them */
     /* 22 Nov (owner): Muhammad Ahmad (Product Hunter) — "so he can see the ads product history".
        Product history is hidden from every sidebar, so a pin is the only way it shows; it opens
        only once his USERS modules carry adtoolProduct (the engine reads the same grant), and the
        engine answers him spend-only like the Team Lead. */
+    /* 7 Dec (owner): no advertising page in this portal — Product history is reached in the /ads/ portal */
     { emails: ['m98mfour@gmail.com'],
-      keys: ['adtoolProduct'] }
+      keys: [] }
   ];
   /* a label that reads right in a mixed list: "Overview" alone says nothing next to Business overview */
   var PIN_LABEL = { adtoolOverview: 'Advertising overview', dashboard: 'Sales analysis', adtoolStopped: 'Activated & stopped' };
@@ -1971,6 +1973,18 @@ function enterApp(user){
      rechecking + Wrong orders → eBay Live Tracking; 7-day, 14-day, Video revisions, Revision approval → Revision
      desk), kept Advertising (money) for the /ads/ portal only, and keeps these five as pages. */
   var MGMT_EXTRAS = ['reports', 'orders', 'replacements', 'refunds', 'inbox'];
+  /* 7 Dec (owner): "delete all advertising from the Operations Intelligence System, every department page,
+     except the Advertising overview page, while keeping all data intact". This portal lists no advertising
+     page any more: the Advertising group empties out (buildGroup draws no empty group) and the advertising
+     tool pages stay hidden. The pages, their files and their data are untouched — the /ads/ portal is the
+     same shell with the same files and un-hides every one of them there. Hidden has always meant "not
+     listed, still routable", so the Business overview's links into them keep working. */
+  var OIS_NO_ADS = ['tasksAds', 'adSignals', 'adsCentre', 'adtoolStopped', 'adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening',
+    'adtoolPeakAllDay', 'marketing', 'traffic', 'liveSplit', 'potentialCpc', 'keywordApprovals', 'advertising', 'cpc', 'adtoolVideos'];
+  if (!window.M98M_ADS_ONLY) {
+    OIS_NO_ADS.forEach(function(k){ if (VIEWS[k]) { VIEWS[k].hidden = true; } });
+    Object.keys(VIEWS).forEach(function(k){ if (k.indexOf('adtool') === 0 && k !== 'adtoolOverview') { VIEWS[k].hidden = true; } });
+  }
   (function(){
     var role = (STATE.user && STATE.user.role) || '';
     if (['Management', 'Ops Head'].indexOf(role) < 0 && !(STATE.user && STATE.user.super)) { return; }
