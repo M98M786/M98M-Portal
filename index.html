@@ -614,7 +614,7 @@ var API_BATCH_MAX = 6;   // 27 Aug: 10 actions serial in one doPost ran 20-40s; 
 var SHEET_WRITE_ACTIONS = [
   'listerDraft','startTask','submitTask','approveTask','returnTask','createTask','taskAdmin','taskAdminBulk','reassignTasks',
   'listerNeedTime','listerNeedInfo','listerRejectRequest','listerClearFlag','enterItemId','goLiveReturn','goLiveDelete','createRevision','revisionRevisit',
-  'revisionStatus','decisionAct','zeroSaleDecide','submitHunt','reviseHunt','decideHunt','huntSendToLister','huntTakeBack','mgmtRejectDecide','submitReport','clockIn','clockOut',
+  'revisionStatus','decisionAct','zeroSaleDecide','submitHunt','reviseHunt','decideHunt','huntSendToLister','huntSendPick','huntTakeBack','mgmtRejectDecide','submitReport','clockIn','clockOut',
   'updateStaff','addStaff','deactivateStaff','reactivateStaff','saveAccount','approveUser','setSchedule','staffReviewSave','saveEvaluation',
   'submitRecheck','submitPotentialCpc','decidePotentialCpc','switchPotentialCpcCampaign','submitCpcResearch','keywordDecide','approveKeywords','returnKeywords',
   'sourcingSave','logWrongOrder','replacementCreate','replacementDecide','replacementFulfil','refundRequestCreate','refundRequestDecide','refundRequestProcess','createCase','updateCase','recoveryUpsert','resolveAlert','priceAck',
@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261207-0505';
+var BUILD = '20261207-0509';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17845,6 +17845,12 @@ function createMeeting() {
     '.aa-send .aa-row{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-bottom:8px}' +
     '.aa-in{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--gold-line-hi);background:var(--panel-2);color:var(--text);font:inherit;font-weight:700;font-size:12px}' +
     '.aa-send label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:800;margin-bottom:3px}' +
+    /* 7 Dec (owner): a pick of yours is final — the label says so, the line under the form says what is kept */
+    '.aa-send label .pk{color:var(--ok);text-transform:none;letter-spacing:0;font-weight:800}.aa-send label .au{color:var(--text-3);text-transform:none;letter-spacing:0;font-weight:600}' +
+    '.aa-in.picked{border-color:rgba(72,199,142,.6);box-shadow:inset 0 0 0 1px rgba(72,199,142,.25)}' +
+    '.aa-lock{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:10.5px;color:var(--text-3);font-weight:600;margin:-2px 0 8px;line-height:1.4}.aa-lock b{color:var(--ok);font-weight:800}.aa-lock a{color:var(--text-3);cursor:pointer;white-space:nowrap}.aa-lock a:hover{color:var(--bad)}' +
+    '.aa-card.leaving{opacity:0;transform:scale(.97);transition:opacity .25s,transform .25s}' +
+    '.aa-stale{font-size:11px;color:var(--text-3);font-weight:600;margin:-6px 0 10px}' +
     '.aa-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}' +
     '.aa-tab{padding:9px 15px;border-radius:10px;border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);font-weight:800;font-size:12.5px;cursor:pointer}' +
     '.aa-tab.on{background:var(--gold-a);color:#1a1204;border-color:var(--gold-a)}' +
@@ -17856,7 +17862,13 @@ function createMeeting() {
 
   /* `load` is deliberately absent until listingLoad answers: undefined means "not asked yet" and
      draws nothing, null means "asked and refused" and says so. */
-  var AA = { data: null, sentData: null, tab: 'pending', accounts: [], listers: [], autoListers: [], autoAccounts: [], seq: 0, sentSeq: 0, loadErr: '' };
+  var AA = { data: null, sentData: null, tab: 'pending', accounts: [], listers: [], autoListers: [], autoAccounts: [], seq: 0, sentSeq: 0, loadErr: '',
+    /* 7 Dec (owner): picks are FINAL and the auto-deal is STABLE. `picks` = the owner's own choices per card (kept
+       on the server in the pending card, so a reload, another screen and the night's top-up all see them);
+       `auto` = the dealt account/lister a card got the first time it was drawn — a card leaving no longer
+       shifts every other card's deal; `dirty` = picks saved here but not yet confirmed by the server. */
+    picks: {}, auto: {}, autoN: 0, dirty: {}, saveT: {}, lastIds: '', fromCache: false };
+  var AA_CACHE_KEY = 'm98m:aa:cache';
 
   /* 22 Oct (owner): auto-select the deadline as a datetime-local value, so the owner never types it.
      13 Nov (owner): "auto select the date two days into the future, don't select Sunday rather skip
@@ -17907,10 +17919,28 @@ function createMeeting() {
     return '<span class="pill hu-wait">Not started</span>';
   }
 
+  function aaPickFrom(pk) {
+    pk = pk || {};
+    return { account: aaStr(pk.account), lister_email: aaStr(pk.lister_email), advertising_type: aaStr(pk.advertising_type), deadline_pkt: aaStr(pk.deadline_pkt) };
+  }
+  function aaHasPick(pk) { return !!(pk && (pk.account || pk.lister_email || pk.advertising_type || pk.deadline_pkt)); }
+  /* the dealt account/lister for a card, decided once and remembered (the hunter's own account hint still wins for the account) */
+  function aaAutoFor(id, h) {
+    if (AA.auto[id]) { return AA.auto[id]; }
+    var n = AA.autoN++;
+    AA.auto[id] = { account: aaAccountHint(h.account_hint) || (AA.autoAccounts.length ? AA.autoAccounts[n % AA.autoAccounts.length] : ''),
+      lister: AA.autoListers.length ? AA.autoListers[n % AA.autoListers.length] : '' };
+    return AA.auto[id];
+  }
   function aaCard(h, canSend, idx) {
     var id = aaStr(h.hunt_id);
-    var autoL = AA.autoListers.length ? AA.autoListers[(idx || 0) % AA.autoListers.length] : '';
-    var autoA = AA.autoAccounts.length ? AA.autoAccounts[(idx || 0) % AA.autoAccounts.length] : '';
+    var au = aaAutoFor(id, h), pk = AA.picks[id] || null;
+    var autoL = (pk && pk.lister_email) || au.lister;
+    var autoA = (pk && pk.account) || au.account;
+    var campSel = (pk && pk.advertising_type) || aaStr(h['CPC Selling Chance']);
+    var dueSel = (pk && pk.deadline_pkt) || aaTodayEndPkt();
+    var tag = function (k) { return pk && pk[k] ? ' <span class="pk">· your pick ✓</span>' : ' <span class="au">· auto</span>'; };
+    var cls = function (k) { return pk && pk[k] ? ' picked' : ''; };
     var img = aaStr(h['Image Link']);
     var nums = '';
     function num(label, v, money) { var val = money ? aaMoney(v) : aaStr(v); if (!val || val === '0') { return; } nums += '<span class="aa-num">' + esc(label) + ' <b>' + esc(val) + '</b></span>'; }
@@ -17928,13 +17958,14 @@ function createMeeting() {
     if (canSend) {
       send = '<div class="aa-send">' +
         '<div class="aa-row">' +
-          '<div><label>Account</label><select class="aa-in" data-aa-acc="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaAccountOpts(aaAccountHint(h.account_hint) || autoA) + '</select></div>' +
-          '<div><label>Campaign type</label><select class="aa-in" data-aa-camp="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaCampOpts(h['CPC Selling Chance']) + '</select></div>' +
+          '<div><label>Account' + tag('account') + '</label><select class="aa-in' + cls('account') + '" data-aa-acc="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaAccountOpts(autoA) + '</select></div>' +
+          '<div><label>Campaign type' + (pk && pk.advertising_type ? tag('advertising_type') : '') + '</label><select class="aa-in' + cls('advertising_type') + '" data-aa-camp="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaCampOpts(campSel, aaStr(h['CPC Selling Chance'])) + '</select></div>' +
         '</div>' +
         '<div class="aa-row">' +
-          '<div><label>Lister' + (autoL ? ' <span style="color:var(--text-3);font-weight:600;text-transform:none;letter-spacing:0">· auto</span>' : '') + '</label><select class="aa-in" data-aa-lister="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaListerOpts(autoL) + '</select></div>' +
-          '<div><label>Deadline (PKT)</label><input class="aa-in" type="datetime-local" data-aa-due="' + aaAttr(id) + '" value="' + aaTodayEndPkt() + '"></div>' +
+          '<div><label>Lister' + tag('lister_email') + '</label><select class="aa-in' + cls('lister_email') + '" data-aa-lister="' + aaAttr(id) + '"><option value="">— choose —</option>' + aaListerOpts(autoL) + '</select></div>' +
+          '<div><label>Deadline (PKT)' + (pk && pk.deadline_pkt ? tag('deadline_pkt') : '') + '</label><input class="aa-in' + cls('deadline_pkt') + '" type="datetime-local" data-aa-due="' + aaAttr(id) + '" value="' + aaAttr(dueSel) + '"></div>' +
         '</div>' +
+        '<div class="aa-lock" data-aa-lockline="' + aaAttr(id) + '">' + aaLockLine(id) + '</div>' +
         '<button class="btn-gold" data-aa-send="' + aaAttr(id) + '" style="width:100%">Send to lister</button>' +
       '</div>';
     } else {
@@ -17959,9 +17990,65 @@ function createMeeting() {
       return '<option value="' + aaAttr(a) + '"' + (aaStr(hint) && aaStr(hint) === a ? ' selected' : '') + '>' + esc(a) + '</option>';
     }).join('');
   }
-  function aaCampOpts(cur) {
+  function aaCampOpts(cur, hunt) {
     var types = (AA.data && AA.data.advertising_types) || [];
-    return types.map(function (t) { return '<option value="' + aaAttr(t) + '"' + (aaStr(cur) === aaStr(t) ? ' selected' : '') + '>' + esc(t) + (aaStr(cur) === aaStr(t) ? ' — hunt pick' : '') + '</option>'; }).join('');
+    return types.map(function (t) { return '<option value="' + aaAttr(t) + '"' + (aaStr(cur) === aaStr(t) ? ' selected' : '') + '>' + esc(t) + (aaStr(hunt == null ? cur : hunt) === aaStr(t) ? ' — hunt pick' : '') + '</option>'; }).join('');
+  }
+  /* the line under the form: what of yours is kept, and that the night sends it exactly so */
+  function aaLockLine(id) {
+    var pk = AA.picks[id];
+    if (!aaHasPick(pk)) { return '<span>Auto picks — change any box and your choice is kept as final, here and for the night’s top-up.</span>'; }
+    var kept = [];
+    if (pk.account) { kept.push('account'); } if (pk.lister_email) { kept.push('lister'); } if (pk.advertising_type) { kept.push('campaign'); } if (pk.deadline_pkt) { kept.push('deadline'); }
+    return '<span><b>Your ' + kept.join(', ') + ' kept as final</b>' + (AA.dirty[id] ? ' · saving…' : ' ✓') + ' — the night’s top-up sends it exactly so (11 per lister at most).</span><a data-aa-unpick="' + aaAttr(id) + '">forget my picks</a>';
+  }
+  function aaPaintLock(id) {
+    var el = document.querySelector('[data-aa-lockline="' + id.replace(/"/g, '') + '"]'); if (el) { el.innerHTML = aaLockLine(id); }
+    var card = document.querySelector('[data-aa-card="' + id.replace(/"/g, '') + '"]'); if (!card) { return; }
+    var pk = AA.picks[id] || {};
+    var map = { 'data-aa-acc': 'account', 'data-aa-camp': 'advertising_type', 'data-aa-lister': 'lister_email', 'data-aa-due': 'deadline_pkt' };
+    Object.keys(map).forEach(function (a) {
+      var inp = card.querySelector('[' + a + ']'); if (!inp) { return; }
+      inp.classList.toggle('picked', !!pk[map[a]]);
+      var lab = inp.parentNode && inp.parentNode.querySelector('label'); if (!lab) { return; }
+      var base = lab.textContent.replace(/\s*·.*$/, '');
+      lab.innerHTML = esc(base) + (pk[map[a]] ? ' <span class="pk">· your pick ✓</span>' : (map[a] === 'account' || map[a] === 'lister_email' ? ' <span class="au">· auto</span>' : ''));
+    });
+  }
+  /* 7 Dec (owner): "whatever I overwrite with my own selection, take it as final." A change in any box is kept on
+     the card itself through the sheet (huntSendPick) — a reload, another manager's screen and the night's top-up
+     all see it. Saved 700 ms after the last change; an empty field clears that field. */
+  function aaSavePick(id) {
+    clearTimeout(AA.saveT[id]);
+    AA.dirty[id] = true; aaPaintLock(id);
+    AA.saveT[id] = setTimeout(function () {
+      var pk = AA.picks[id] || aaPickFrom(null);
+      api('huntSendPick', { hunt_id: id, account: pk.account, lister_email: pk.lister_email, advertising_type: pk.advertising_type, deadline_pkt: pk.deadline_pkt }).then(function (r) {
+        delete AA.dirty[id];
+        if (r && r.pick) { AA.picks[id] = aaPickFrom(r.pick); }
+        var h = ((AA.data && AA.data.pending_send) || []).filter(function (c) { return aaStr(c.hunt_id) === id; })[0]; if (h) { h.pick = r && r.pick ? r.pick : null; aaCacheWrite(); }
+        aaPaintLock(id);
+      }).catch(function (e) {
+        delete AA.dirty[id]; aaPaintLock(id);
+        toast('Your pick on ' + id + ' was NOT kept — ' + String((e && e.message) || e));
+      });
+    }, 700);
+  }
+  function aaForgetPick(id) {
+    delete AA.picks[id]; delete AA.dirty[id]; clearTimeout(AA.saveT[id]);
+    api('huntSendPick', { hunt_id: id, clear: true }).catch(function () {});
+    var h = ((AA.data && AA.data.pending_send) || []).filter(function (c) { return aaStr(c.hunt_id) === id; })[0]; if (h) { delete h.pick; aaCacheWrite(); }
+    var card = document.querySelector('[data-aa-card="' + id.replace(/"/g, '') + '"]');
+    if (card && h) { var tmp = document.createElement('div'); tmp.innerHTML = aaCard(h, true, 0); card.parentNode.replaceChild(tmp.firstChild, card); }
+  }
+  /* 7 Dec (owner: "pathetically slow"): the last good archive is kept in this browser, so the page paints the
+     instant it opens and the fresh read only reconciles — cards that left go, new ones arrive, picks stay. */
+  function aaCacheWrite() {
+    try { if (AA.data) { localStorage.setItem(AA_CACHE_KEY, JSON.stringify({ at: Date.now(), data: { pending_send: AA.data.pending_send || [], counts: AA.data.counts || {}, can_send: AA.data.can_send, advertising_types: AA.data.advertising_types || [] }, accounts: AA.accounts, listers: AA.listers })); } } catch (e) {}
+  }
+  function aaCacheRead() {
+    try { var c = JSON.parse(localStorage.getItem(AA_CACHE_KEY) || 'null'); if (c && c.data && Date.now() - (c.at || 0) < 3 * 86400000) { return c; } } catch (e) {}
+    return null;
   }
   function aaListerOpts(sel) {
     return AA.listers.map(function (l) { return '<option value="' + aaAttr(l.email) + '"' + (aaStr(sel) && aaStr(sel) === aaStr(l.email) ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('');
@@ -18099,8 +18186,8 @@ function createMeeting() {
       sd.counts.sent = (Number(sd.counts.sent) || 0) + 1;
       sd.counts.with_listers = (Number(sd.counts.with_listers) || 0) + 1;
     }
-    aaPaintTop();
-    if (AA.tab === 'sent' || !d || !d.pending_send.length) { aaPaint(); }   /* the Sent table, or the empty state */
+    aaPaintTop(); aaCacheWrite();
+    if (AA.tab === 'sent' || !d || !d.pending_send.length) { AA.lastIds = ''; aaPaint(); }   /* the Sent table, or the empty state */
     setTimeout(aaLoadLoad, 1500);
   }
   /* 26 Nov (owner: "why does this page show products already sent?"): the PENDING_SEND store on the
@@ -18127,7 +18214,11 @@ function createMeeting() {
       var hidden = ((d.pending_send || []).length - items.length);
       if (STATE.counts) { STATE.counts.approvedArchive = items.length; if (typeof refreshBadges === 'function') { try { refreshBadges(); } catch (e) {} } }
       if (!items.length) { body.innerHTML = '<div class="aa-empty">Nothing waiting to be sent.<span>Approved items land here; choose a lister and send each one.' + (hidden ? ' ' + hidden + ' item' + (hidden === 1 ? '' : 's') + ' the store still lists ' + (hidden === 1 ? 'is' : 'are') + ' already with a lister and ' + (hidden === 1 ? 'is' : 'are') + ' not shown.' : '') + '</span></div>'; return; }
-      body.innerHTML = (hidden ? '<div class="aa-load-h" style="margin-bottom:8px"><span>' + hidden + ' item' + (hidden === 1 ? '' : 's') + ' the store still lists ' + (hidden === 1 ? 'is' : 'are') + ' already with a lister and ' + (hidden === 1 ? 'is' : 'are') + ' not shown.</span></div>' : '') +
+      var ids = items.map(function (h) { return aaStr(h.hunt_id); }).join('|') + '#' + hidden + '#' + (AA.fromCache ? 'c' : 'f') + '#' + AA.listers.length + '#' + AA.accounts.length;
+      if (ids === AA.lastIds && body.querySelector('.aa-grid')) { return; }   /* nothing moved: leave the forms exactly as the owner has them */
+      AA.lastIds = ids;
+      body.innerHTML = (AA.fromCache ? '<div class="aa-stale">Showing the last read while the fresh one arrives…</div>' : '') +
+        (hidden ? '<div class="aa-load-h" style="margin-bottom:8px"><span>' + hidden + ' item' + (hidden === 1 ? '' : 's') + ' the store still lists ' + (hidden === 1 ? 'is' : 'are') + ' already with a lister and ' + (hidden === 1 ? 'is' : 'are') + ' not shown.</span></div>' : '') +
         '<div class="aa-grid">' + items.map(function (h, i) { return aaCard(h, !!d.can_send, i); }).join('') + '</div>';
       aaWireSend(body);
     } else {
@@ -18169,39 +18260,59 @@ function createMeeting() {
   }
 
   function aaWireSend(box) {
-    Array.prototype.forEach.call(box.querySelectorAll('[data-aa-send]'), function (b) {
-      b.onclick = function () {
-        var id = this.getAttribute('data-aa-send');
-        var acc = box.querySelector('[data-aa-acc="' + id.replace(/"/g, '') + '"]');
-        var camp = box.querySelector('[data-aa-camp="' + id.replace(/"/g, '') + '"]');
-        var lst = box.querySelector('[data-aa-lister="' + id.replace(/"/g, '') + '"]');
-        var due = box.querySelector('[data-aa-due="' + id.replace(/"/g, '') + '"]');
-        var account = acc ? aaStr(acc.value) : '', campV = camp ? aaStr(camp.value) : '', lister = lst ? aaStr(lst.value) : '';
-        if (!account) { toast('Choose the account this item lists on.'); if (acc) { acc.focus(); } return; }
-        if (!campV) { toast('Choose the campaign type.'); if (camp) { camp.focus(); } return; }
-        if (!lister) { toast('Choose the lister to send it to.'); if (lst) { lst.focus(); } return; }
-        var btn = this; btn.disabled = true; btn.textContent = 'Sending…';
-        var card = box.querySelector('[data-aa-card="' + id.replace(/"/g, '') + '"]');
-        api('huntSendToLister', { hunt_id: id, account: account, advertising_type: campV,
-          lister_email: lister, deadline_pkt: due ? aaStr(due.value) : '' }).then(function (r) {
-          if (card) { card.style.transition = 'opacity .3s'; card.style.opacity = '0'; setTimeout(function () { if (card.parentNode) { card.parentNode.removeChild(card); } }, 300); }
-          toast('Sent to ' + (aaStr(r && r.assigned_to).split('@')[0] || 'the lister') + ' ✓');
-          aaAfterSent(id, r, account, lister);
-        }).catch(function (e) {
-          var msg = String((e && e.message) || '');
-          /* 26 Nov (owner): "this item is already with … — refresh the archive" is the sheet telling us
-             a lister holds it; the card leaves the board here and now rather than asking for a refresh */
-          if (/already with/i.test(msg)) {
-            if (AA.data && AA.data.pending_send) { AA.data.pending_send = AA.data.pending_send.filter(function (c) { return String(c.hunt_id || '') !== id; }); }
-            if (card) { card.style.transition = 'opacity .3s'; card.style.opacity = '0'; setTimeout(function () { aaPaint(); }, 320); }
-            toast('Already with a lister \u2014 ' + msg.replace(/\s*\u2014\s*refresh the archive\.?$/i, '').replace(/^this item is already with\s*/i, '') + ' \u00b7 taken off the board');
-            return;
-          }
-          btn.disabled = false; btn.textContent = 'Send to lister';
-          toast('NOT sent \u2014 ' + msg);
-        });
-      };
-    });
+    /* a change in any box is the owner's pick — kept as final (the save rides 700 ms behind the last change) */
+    box.onchange = function (ev) {
+      var t = ev.target; if (!t || !t.getAttribute) { return; }
+      var id = t.getAttribute('data-aa-acc') || t.getAttribute('data-aa-camp') || t.getAttribute('data-aa-lister') || t.getAttribute('data-aa-due');
+      if (!id) { return; }
+      var pk = AA.picks[id] || (AA.picks[id] = aaPickFrom(null));
+      if (t.hasAttribute('data-aa-acc')) { pk.account = aaStr(t.value); }
+      else if (t.hasAttribute('data-aa-camp')) { pk.advertising_type = aaStr(t.value); }
+      else if (t.hasAttribute('data-aa-lister')) { pk.lister_email = aaStr(t.value); }
+      else { pk.deadline_pkt = aaStr(t.value); }
+      aaSavePick(id);
+    };
+    box.onclick = function (ev) {
+      var u = ev.target.closest('[data-aa-unpick]');
+      if (u) { ev.preventDefault(); aaForgetPick(u.getAttribute('data-aa-unpick')); return; }
+      var b = ev.target.closest('[data-aa-send]'); if (!b) { return; }
+      var id = b.getAttribute('data-aa-send');
+      var acc = box.querySelector('[data-aa-acc="' + id.replace(/"/g, '') + '"]');
+      var camp = box.querySelector('[data-aa-camp="' + id.replace(/"/g, '') + '"]');
+      var lst = box.querySelector('[data-aa-lister="' + id.replace(/"/g, '') + '"]');
+      var due = box.querySelector('[data-aa-due="' + id.replace(/"/g, '') + '"]');
+      var account = acc ? aaStr(acc.value) : '', campV = camp ? aaStr(camp.value) : '', lister = lst ? aaStr(lst.value) : '';
+      if (!account) { toast('Choose the account this item lists on.'); if (acc) { acc.focus(); } return; }
+      if (!campV) { toast('Choose the campaign type.'); if (camp) { camp.focus(); } return; }
+      if (!lister) { toast('Choose the lister to send it to.'); if (lst) { lst.focus(); } return; }
+      /* 7 Dec (owner): "the moment I press Send, take it off my page" — the card leaves now; the sheet is told in the
+         background (it takes seconds); only a refusal brings the card back, with the reason */
+      var card = box.querySelector('[data-aa-card="' + id.replace(/"/g, '') + '"]');
+      var h = ((AA.data && AA.data.pending_send) || []).filter(function (c) { return aaStr(c.hunt_id) === id; })[0] || null;
+      if (card) { card.classList.add('leaving'); setTimeout(function () { if (card.parentNode) { card.parentNode.removeChild(card); } var g = box.querySelector('.aa-grid'); if (g && !g.children.length) { AA.lastIds = ''; aaPaint(); } }, 260); }
+      if (AA.data && AA.data.pending_send) { AA.data.pending_send = AA.data.pending_send.filter(function (c) { return aaStr(c.hunt_id) !== id; }); AA.data.counts = AA.data.counts || {}; AA.data.counts.pending_send = AA.data.pending_send.length; }
+      clearTimeout(AA.saveT[id]);
+      aaPaintTop(); aaCacheWrite();
+      toast('Sending ' + id + ' to ' + (aaStr(lister).split('@')[0] || 'the lister') + '…');
+      api('huntSendToLister', { hunt_id: id, account: account, advertising_type: campV,
+        lister_email: lister, deadline_pkt: due ? aaStr(due.value) : '' }).then(function (r) {
+        delete AA.picks[id];
+        toast('Sent to ' + (aaStr(r && r.assigned_to).split('@')[0] || 'the lister') + ' ✓');
+        aaAfterSent(id, r, account, lister);
+      }).catch(function (e) {
+        var msg = String((e && e.message) || '');
+        /* 26 Nov (owner): "this item is already with … — refresh the archive" is the sheet telling us
+           a lister holds it; the card stays off the board */
+        if (/already with/i.test(msg)) {
+          toast('Already with a lister \u2014 ' + msg.replace(/\s*\u2014\s*refresh the archive\.?$/i, '').replace(/^this item is already with\s*/i, '') + ' \u00b7 taken off the board');
+          return;
+        }
+        /* refused: the card comes back at the top with the picks as they were */
+        if (h && AA.data) { AA.data.pending_send = [h].concat(AA.data.pending_send || []); AA.data.counts.pending_send = AA.data.pending_send.length; }
+        AA.lastIds = ''; aaPaint();
+        toast('NOT sent \u2014 ' + msg + ' \u00b7 the card is back on the board');
+      });
+    };
   }
 
   function aaLoadSent() {
@@ -18213,10 +18324,26 @@ function createMeeting() {
     }).catch(function () { /* leave the tiles at … ; the pending workflow is unaffected */ });
   }
 
+  /* the server's picks become the page's picks — except a card whose pick is still being saved from here */
+  function aaAdoptPicks() {
+    ((AA.data && AA.data.pending_send) || []).forEach(function (h) {
+      var id = aaStr(h.hunt_id); if (!id || AA.dirty[id]) { return; }
+      if (h.pick && aaHasPick(h.pick)) { AA.picks[id] = aaPickFrom(h.pick); } else if (!AA.dirty[id]) { delete AA.picks[id]; }
+    });
+  }
   function aaLoad() {
     AA.sentData = null;
     var seq = ++AA.seq;
-    var body = $('aaBody'); if (body && !AA.data) { body.innerHTML = '<div class="spinner"></div>'; }
+    var body = $('aaBody');
+    if (!AA.data) {
+      var c = aaCacheRead();
+      if (c) {
+        AA.data = c.data; AA.accounts = c.accounts || []; AA.listers = c.listers || []; AA.fromCache = true;
+        aaComputeAutoListers(); aaComputeAutoAccounts(); aaAdoptPicks(); AA.lastIds = '';
+        aaPaint();
+      } else if (body) { body.innerHTML = '<div class="spinner"></div>'; }
+    }
+    aaLoadLoad();   // who is holding how much — the engine, asked at once (it does not wait for the sheet)
     Promise.all([
       api('approvedArchive', {}),
       api('accountList', {}).catch(function () { return { accounts: [] }; }),
@@ -18226,15 +18353,18 @@ function createMeeting() {
       AA.data = res[0] || {};
       AA.accounts = ((res[1] && res[1].accounts) || []).map(function (a) { return aaStr(a.account); }).filter(Boolean);
       AA.listers = ((res[2] && res[2].staff) || []).map(function (s) { return { email: aaStr(s.email), role: aaStr(s.role), name: aaStr(s.name) + ' — ' + aaStr(s.role) }; });
+      AA.fromCache = false;
       aaComputeAutoListers();
       aaComputeAutoAccounts();
+      aaAdoptPicks();
+      aaCacheWrite();
       if (STATE.counts) { STATE.counts.approvedArchive = (AA.data.counts && AA.data.counts.pending_send) || 0; }
       if (typeof refreshBadges === 'function') { try { refreshBadges(); } catch (e) {} }
-      aaPaint();
+      AA.lastIds = ''; aaPaint();
       aaLoadSent();   // the heavy list, in the background, so the tiles fill and the Sent tab is ready
-      aaLoadLoad();   // and who is holding how much, so the choice of lister is an informed one
     }).catch(function (e) {
       if (seq !== AA.seq) { return; }
+      if (AA.data && AA.fromCache) { toast('The fresh archive did not arrive — showing the last read. ' + String((e && e.message) || '')); return; }
       var b = $('aaBody'); if (b) { b.innerHTML = '<div class="aa-empty">Could not load the archive.<span>' + esc((e && e.message) || 'no answer') + '</span></div>'; }
     });
   }
@@ -18247,7 +18377,7 @@ function createMeeting() {
     badge: function () { return (STATE.counts && STATE.counts.approvedArchive) || 0; },
     render: function () {
       return '<div class="hgroup enter d1"><h1>Approved — <span class="goldtext">send to listers</span></h1>' +
-          '<span class="sub">every approved product, waiting for you to pick a lister and send it · the listing task is created the moment you send</span>' +
+          '<span class="sub">every approved product, waiting for you to pick a lister and send it · the listing task is created the moment you send · your own picks are kept as final, and the night’s top-up sends them exactly so, 11 per lister at most</span>' +
           '<button class="minibtn" id="aaRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="aa-tiles enter d1" id="aaTiles"></div>' +
         '<div class="aa-load enter d2" id="aaLoad"></div>' +

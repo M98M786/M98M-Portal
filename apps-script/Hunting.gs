@@ -1422,6 +1422,7 @@ const ACTIONS_HUNTING = {
   reviseHunt: [actionReviseHunt_, 'any'],  // hunter-own or management, gated inside
   approvedArchive: [actionApprovedArchive_, 'any'],   // 22 Oct — the send-to-lister archive (read; hunt roles gated inside)
   huntSendToLister: [actionHuntSendToLister_, 'any'], // 22 Oct — create the listing task from the archive (mgmt gated inside)
+  huntSendPick: [actionHuntSendPick_, 'any'],         // 7 Dec — the owner's account / lister / campaign / deadline pick on a pending card, kept as final (mgmt gated inside)
   huntTakeBack: [actionHuntTakeBack_, 'any'],         // 23 Nov — withdraw a listing task back into the send tray (mgmt gated inside)
   huntSendBackToHunter: [actionHuntSendBackToHunter_, 'any'], // 24 Nov — withdraw a listing task and send the hunt back to a chosen hunter for rework (mgmt gated inside)
 };
@@ -1741,6 +1742,39 @@ function actionHuntSendToLister_(payload, ctx) {
   return huntSendCore_(payload, ctx.ident.email);
 }
 
+/* 7 Dec (owner): "whatever I overwrite with my own selection, take it as final and work around it."
+   A pick made on the Send page is written into the pending card itself (PENDING_SEND card_json.pick), so
+   it survives a reload, every manager's screen shows it, and the night's top-up sends that card to THAT
+   lister on THAT account with THAT campaign and deadline. An empty value clears that one field; `clear`
+   drops the whole pick. */
+function actionHuntSendPick_(payload, ctx) {
+  if (!isMgmt_(ctx.user.role, ctx.ident.email)) throw authErr_('not a hunt approver', ctx.ident.email);
+  const huntId = String((payload && payload.hunt_id) || '').trim();
+  if (!huntId) throw new Error(SAFE_ERROR_PREFIX + 'hunt_id is needed');
+  const lk = LockService.getScriptLock();
+  try {
+    try { lk.waitLock(8000); } catch (e) { throw new Error(SAFE_ERROR_PREFIX + 'the send tray is busy — your pick was not kept, try once more'); }
+    const sh = pendingSendTab_();
+    const row = pendingSendHas_(huntId);
+    if (!row) throw new Error(SAFE_ERROR_PREFIX + 'this item is no longer waiting to be sent');
+    const cell = sh.getRange(row, 3);
+    let card = {}; try { card = JSON.parse(String(cell.getValue() || '')) || {}; } catch (e) { card = {}; }
+    if (payload.clear) { delete card.pick; }
+    else {
+      const pick = Object.assign({}, card.pick || {});
+      const put = function (k, v, n) { if (v === undefined) return; v = String(v == null ? '' : v).trim().slice(0, n || 120); if (v) pick[k] = v; else delete pick[k]; };
+      put('account', payload.account); put('lister_email', payload.lister_email); put('advertising_type', payload.advertising_type); put('deadline_pkt', payload.deadline_pkt, 40);
+      if (pick.account) pick.account = huntAccount_(pick.account);                  // a real account name, or it refuses
+      if (pick.lister_email) pick.lister_email = huntResolveLister_(pick.lister_email).email;
+      if (pick.advertising_type) { try { pick.advertising_type = huntAdvertisingType_(pick.advertising_type, true); } catch (e) { delete pick.advertising_type; } }
+      pick.by = String(ctx.ident.email || ''); pick.at = now_();
+      card.pick = pick;
+    }
+    cell.setValue(JSON.stringify(card));
+    return { ok: true, hunt_id: huntId, pick: card.pick || null };
+  } finally { try { lk.releaseLock(); } catch (e) {} }
+}
+
 /* 23 Nov: the Send itself, apart from its gate, so the nightly top-up (listerTopUp, below) sends
    exactly as a manager's click does — same checks, same task row, same mirror pushes, same bells.
    `by` is who the task says assigned it: the manager's email from the page, 'system:lister-top-up'
@@ -2012,7 +2046,10 @@ function actionHuntSendBackToHunter_(payload, ctx) {
    A submitted one is waiting on US, not on them, and the Send page's own workload boxes count the
    same way. Oldest approval goes first. The pool is dealt one at a time round the listers still
    under 12, so a short night is shared and nobody is filled while another gets none. */
-const LISTER_TOP_UP_TARGET = 12;
+/* 7 Dec (owner): "through the system, never more than 11 to any lister in a day; if someone needs more they ask me
+   and I send it by hand." 11 is now both the desk ceiling the night fills up to and the most one night sends. */
+const LISTER_TOP_UP_TARGET = 11;
+const LISTER_TOP_UP_NIGHT_CAP = 11;
 const LISTER_TOP_UP_ROLES = ['Item Lister', 'Listing Manager'];   // the Send form's own list (the Team Lead left it 14 Nov)
 const LISTER_TOP_UP_DEFAULT_ADV = '100 % Strong ';
 const LISTER_TOP_UP_BUDGET_MS = 240000;                          // one /exec call stays well under the 6-minute ceiling; the clock calls again while `more`
@@ -2064,10 +2101,54 @@ function listerTopUp(args) {
     const open = counts[normalizeEmail(l.email)] || 0;
     return { email: l.email, name: l.name, open: open, need: Math.max(0, target - open), sent: 0 };
   });
-  const errors = [];
+  plan.forEach(function (p) { p.need = Math.min(p.need, LISTER_TOP_UP_NIGHT_CAP); });
+  const errors = [], held = [];
   let sent = 0, ai = 0, budgetHit = false;
   const skipped = {};                                                       // a card that refuses once is not retried tonight
-  /* deal one card per lister per round, round after round, while cards and room remain */
+  /* what a card goes out as: the owner's pick on the card is final (7 Dec); otherwise the 13 Nov rules */
+  const planFor = function (card) {
+    const h = card.card || {}, pick = (h.pick && typeof h.pick === 'object') ? h.pick : {};
+    let account = String(pick.account || '').trim();
+    if (account) { try { account = huntAccount_(account); } catch (e) { account = ''; } }
+    if (!account) {
+      account = String(h.account_hint || '').trim();
+      if (!account || listerTopUpSkipAccount_(account) || accountPaused_(account)) account = '';
+      if (account) { try { huntAccount_(account); } catch (e) { account = ''; } }
+      if (!account && accounts.length) account = accounts[ai++ % accounts.length];
+    }
+    let adv = '';
+    try { adv = huntAdvertisingType_(pick.advertising_type || h['CPC Selling Chance'], false); } catch (e) { adv = ''; }
+    if (!adv) adv = LISTER_TOP_UP_DEFAULT_ADV;
+    let due = String(pick.deadline_pkt || '').trim();
+    if (!due || !(Date.parse(due + (due.length <= 16 ? ':00+05:00' : '')) > Date.now())) due = deadline;   // a pick whose date has passed takes the night's default
+    return { account: account, adv: adv, due: due, lister: String(pick.lister_email || '').trim().toLowerCase(), picked: !!(pick.account || pick.lister_email) };
+  };
+  const sendOne = function (card, p, w) {
+    try {
+      huntSendCore_({ hunt_id: card.hunt_id, account: w.account, advertising_type: w.adv, lister_email: p.email, deadline_pkt: w.due }, LISTER_TOP_UP_BY);
+      p.need--; p.sent++; sent++; return true;
+    } catch (e) {
+      skipped[card.hunt_id] = 1;
+      errors.push(card.hunt_id + ': ' + String(e && e.message || e).replace(SAFE_ERROR_PREFIX, '').slice(0, 90));
+      return false;
+    }
+  };
+  /* pass 1 — the cards the owner already picked a lister for go to that lister, first, while that lister is under 11;
+     a picked card whose lister is full waits for the owner's own hand (it is never dealt elsewhere) */
+  for (let ci = 0; ci < pool.length; ci++) {
+    const card = pool[ci];
+    if (skipped[card.hunt_id]) continue;
+    const w = planFor(card);
+    if (!w.lister) continue;
+    if (Date.now() - started > LISTER_TOP_UP_BUDGET_MS) { budgetHit = true; break; }
+    const p = plan.filter(function (x) { return normalizeEmail(x.email) === w.lister; })[0];
+    if (!p) { errors.push(card.hunt_id + ': picked lister ' + w.lister + ' is not an approved lister'); skipped[card.hunt_id] = 1; continue; }
+    if (!w.account) { errors.push(card.hunt_id + ': no account to deal'); skipped[card.hunt_id] = 1; continue; }
+    if (p.need <= 0) { held.push(card.hunt_id + ' → ' + p.name + ' (at ' + LISTER_TOP_UP_TARGET + ')'); skipped[card.hunt_id] = 1; continue; }
+    sendOne(card, p, w);
+    skipped[card.hunt_id] = 1;                                              // out of the pool either way
+  }
+  /* pass 2 — the rest, one card per lister per round, round after round, while cards and room remain */
   for (;;) {
     let dealt = false;
     for (let li = 0; li < plan.length; li++) {
@@ -2077,21 +2158,9 @@ function listerTopUp(args) {
       let card = null;
       while (pool.length) { const c = pool.shift(); if (!skipped[c.hunt_id]) { card = c; break; } }
       if (!card) break;
-      const h = card.card || {};
-      let account = String(h.account_hint || '').trim();
-      if (!account || listerTopUpSkipAccount_(account) || accountPaused_(account)) account = '';
-      if (account) { try { huntAccount_(account); } catch (e) { account = ''; } }
-      if (!account) { if (!accounts.length) { errors.push(card.hunt_id + ': no account to deal'); skipped[card.hunt_id] = 1; continue; } account = accounts[ai++ % accounts.length]; }
-      let adv = '';
-      try { adv = huntAdvertisingType_(h['CPC Selling Chance'], false); } catch (e) { adv = ''; }
-      if (!adv) adv = LISTER_TOP_UP_DEFAULT_ADV;
-      try {
-        huntSendCore_({ hunt_id: card.hunt_id, account: account, advertising_type: adv, lister_email: p.email, deadline_pkt: deadline }, LISTER_TOP_UP_BY);
-        p.need--; p.sent++; sent++; dealt = true;
-      } catch (e) {
-        skipped[card.hunt_id] = 1;
-        errors.push(card.hunt_id + ': ' + String(e && e.message || e).replace(SAFE_ERROR_PREFIX, '').slice(0, 90));
-      }
+      const w = planFor(card);
+      if (!w.account) { errors.push(card.hunt_id + ': no account to deal'); skipped[card.hunt_id] = 1; continue; }
+      if (sendOne(card, p, w)) dealt = true;
     }
     if (budgetHit || !dealt) break;
   }
@@ -2101,7 +2170,7 @@ function listerTopUp(args) {
     ok: true, sent: sent, target: target, deadline: deadline, pool_left: poolLeft,
     more: budgetHit && stillShort && poolLeft > 0,
     listers: plan.map(function (p) { return { lister: p.name, had: p.open, sent: p.sent, now: p.open + p.sent }; }),
-    errors: errors.slice(0, 12), seconds: Math.round((Date.now() - started) / 1000),
+    held_for_owner: held.slice(0, 12), errors: errors.slice(0, 12), seconds: Math.round((Date.now() - started) / 1000),
   };
   logActivity_('system', 'LISTER_TOP_UP', '', '', String(sent) + ' sent', JSON.stringify(summary).slice(0, 900));
   return JSON.stringify(summary);
