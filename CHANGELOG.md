@@ -1,3 +1,17 @@
+## 7 Dec 2026 — The Extras list acted on: 10 pages retired, 8 folded into their host pages, 5 kept
+
+The owner went through the 24 pages under Extras and marked each one. Nothing a page showed is lost: a retired page's numbers already live on another screen, and a folded page is the same code painted inside its host.
+
+- **Deleted outright**: Account KPIs (its KPI tools stay at the foot of the Business overview; the old Account report link now lands there), Daily report, Staff oversight, Team performance, Meetings, Daily agenda, Campaign watch, Wrong advertising, Dispatch, the old Customer service page. Where a file carried a second page (Returns & INAD, My performance, Live split, Sales analysis + VAT breakdown, Account report) only the retired block was removed. Links that pointed at them were re-aimed: the overview's "Campaign gaps" tile and link → Where each listing advertises; the staff-ledger fallback → My performance; "Letters · 48h" → Management desk; the Management desk's "Late right now" tile → eBay Live Tracking.
+- **Folded as click-box sections** (`frontend/view-aa-fold.js` holds the FOLD / FOLDBAR helpers; the host keeps its own body under the first box, the other boxes paint the retired page's own render and init in place):
+  - Management desk → **Alerts** tab (the Alerts centre, letters and sheet alerts, resolve and all). The triangle icon in the header and the "Price alerts open" / "Strict alerts unacked" tiles open that tab; roles without the desk still reach the page by hash.
+  - Staff & accounts → **Shifts & hours** (the Rota: the week grid, shift hours, breaks, working days, the editor).
+  - eBay Live Tracking → **Order rechecking** and **Wrong orders** (checkpoint cards, recheck notes, the stage forms, the wrong-order log). People who cannot see those pages see no bar.
+  - Revision desk → **7-day revision**, **14-day review**, **Video revisions**, **Revision approval**; the desk's badge now carries the 7-day and approval counts those pages used to show.
+- **Advertising (money)** stays exactly as it is in the /ads/ portal and is simply off the company portal's sidebar (still routable).
+- **Kept as pages under Extras**: My reports (every staff member's checkpoints), Today's orders, Replacement orders, Refunds, Inbox.
+- Sidebar lists in the shell pruned to match; `MGMT_EXTRAS` is now the five kept pages.
+
 ## 7 Dec 2026 — Sidebar: eBay Customer Service after eBay Live Tracking, 24 pages under Extras, the CS team reads both pages
 
 - **eBay Customer Service now follows eBay Live Tracking** in the Orders group (owner: "bring eBay Customer Service after eBay Live Tracking"). The Customer Service team (roles CS / Customer Service) sees the same two pages at the top of its own Customer Service group instead; one entry per sidebar, never two.
