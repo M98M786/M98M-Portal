@@ -1878,7 +1878,8 @@ function enterApp(user){
          Advertising overview" — Traffic, Ads command centre, Product history, Where each listing advertises,
          the three Peak times, Price automation, Activated & stopped and Potential CPC left this list; every
          one of them stands unchanged in the /ads/ portal, same files, same data. */
-      keys: ['overview', 'adtoolOverview', 'dashboard', 'activeListings', 'goLive', 'huntQueue',
+      /* 7 Dec, later (owner): Traffic pinned again */
+      keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard', 'activeListings', 'goLive', 'huntQueue',
              /* 7 Dec (owner): eBay Live Tracking and eBay Live Customer Service together, right after Hunt approvals */
              'tracking', 'csShadow'] },
     /* Husnain Naeem. Price revision and Product history are new to this role and open with every
@@ -2009,7 +2010,8 @@ function enterApp(user){
     /* 28 Oct spec: Advertising signals, Wrong advertising, Campaign watch and Live listings fold
        into merged advertising pages (Past situation, Where each listing advertises, Entire live
        listings); Keyword approvals leaves the portal. The company portal keeps all five as they are. */
-    var ADS_MERGED = { adsCentre: 1, marketing: 1, traffic: 1, advertising: 1, potentialCpc: 1 };
+    /* 7 Dec (owner): Keyword approvals joins the advertising portal, now that the company portal lists no advertising page */
+    var ADS_MERGED = { adsCentre: 1, marketing: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1 };
     /* The sidebar line and the page's own heading must read the same, or a reader cannot tell which
        page they landed on. These three were renamed here when their TOOL names were "Command centre"
        and the like and collided with the eleven above; the copy pass has since retitled the pages
@@ -2034,7 +2036,7 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolCpc', 'adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre'] },
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolCpc', 'adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
       { name: 'Management',  keys: ['advertising', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
       { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolSpendingToday', 'adtoolCampaignBoard', 'adtoolCampaigns', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolNewListings', 'adtoolAlerts', 'adtoolDepts'] }
     ];

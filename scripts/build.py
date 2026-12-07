@@ -164,6 +164,7 @@ ADS_MERGED_FILES = [
     'view-traffic.js',          # Traffic
     'view-advertisingMoney.js', # Advertising (money)
     'view-potential-cpc.js',    # Potential CPC
+    'view-cpc.js',              # Keyword approvals (7 Dec, owner); the file's CPC research page rides along hidden
     # view-signals.js rides along HIDDEN: Past situation shows that day's advertising signals, but
     # acknowledging one (comment required, server-enforced) lives on the signals page. It is not in
     # ADS_MERGED, so it never appears in the sidebar; a hidden view is still routable by hash, and
@@ -174,7 +175,7 @@ ADS_MERGED_FILES = [
 # The five merged pages the 28 Oct spec keeps, which the shell's ADS_MERGED allowlist must also carry.
 # ADS_HIDDEN_KEYS ride along hidden (routable by hash, never in the sidebar): Past situation's
 # acknowledgement link opens #adSignals, so losing it would silently break that page.
-ADS_MERGED_KEYS = ['adsCentre', 'marketing', 'traffic', 'advertising', 'potentialCpc']
+ADS_MERGED_KEYS = ['adsCentre', 'marketing', 'traffic', 'advertising', 'potentialCpc', 'keywordApprovals']
 ADS_HIDDEN_KEYS = ['adSignals']
 
 
