@@ -36828,15 +36828,20 @@ const ROUTES = {
       if (bin.length > 7 * 1024 * 1024) throw new Error('SAY: the picture is too big — 7 MB at most');
       const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const name = String(p.name || 'picture').replace(/\.\w+$/, '').replace(/[^\w .-]/g, '').slice(0, 40) || 'picture';
+      /* eBay retired UploadSiteHostedPictures (7 Dec: every form of it answers 404 'Resource not found'); its
+         successor is the Media API on apim.ebay.com, which takes the file and gives back an i.ebayimg.com address */
       const tok = await ebayAccessToken(ctx.env, acctName);
-      const xml = '<?xml version="1.0" encoding="utf-8"?><UploadSiteHostedPicturesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><PictureName>' + xmlEsc(name) + '</PictureName></UploadSiteHostedPicturesRequest>';
       const fd = new FormData();
-      fd.append('XML Payload', new Blob([xml], { type: 'text/xml' }));
       fd.append('image', new Blob([bytes], { type: m[1] }), name.replace(/\s+/g, '_') + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]));
-      const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'UploadSiteHostedPictures', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok }, body: fd });
-      const rx = await r.text();
-      const url = String(xmlTag(rx, 'FullURL') || '').replace(/&amp;/g, '&');
-      if (!r.ok || rx.indexOf('<Ack>Failure</Ack>') >= 0 || !url) throw new Error('SAY: eBay did not take the picture — ' + (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200));
+      const r = await fetch('https://apim.ebay.com/commerce/media/v1_beta/image/create_image_from_file', { method: 'POST', headers: { authorization: 'Bearer ' + tok, accept: 'application/json', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' }, body: fd });
+      const rt = await r.text();
+      let j = null; try { j = JSON.parse(rt); } catch (e) { j = null; }
+      let url = String((j && j.imageUrl) || '');
+      if (r.ok && !url) {
+        const loc = String(r.headers.get('location') || ''), id = (loc.match(/image\/([^/?#]+)/) || [])[1];
+        if (id) { const g = await ebayRestFetch(ctx.env, acctName, 'GET', '/commerce/media/v1_beta/image/' + encodeURIComponent(id)); try { url = String(JSON.parse(g.body || '{}').imageUrl || ''); } catch (e) {} }
+      }
+      if (!r.ok || !url) throw new Error('SAY: eBay did not take the picture — ' + ((j && j.errors && j.errors[0] && (j.errors[0].longMessage || j.errors[0].message)) || ('HTTP ' + r.status)).slice(0, 200));
       try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_IMAGE_UP', ?2, '', ?3, datetime('now'))").bind(String(ctx.email || ''), String(p.case_key || '').slice(0, 160), url.slice(0, 300)).run(); } catch (e) {}
       return { url, name, account: acctName, bytes: bin.length };
     },
