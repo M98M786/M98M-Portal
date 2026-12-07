@@ -216,7 +216,9 @@ function cronMap() {
        the owner's two minutes: the account somebody has open is re-read from eBay every two minutes
        while their page keeps asking for it. On a tick when nobody is watching it is ONE D1 read and
        nothing else, so the slot costs no more than it did before. */
-    '*/2 * * * *': [adsIntraday, adsItemsWatched],
+    /* 7 Dec 2026 (owner): "update every 2 minutes" — csLiveWatch reads each account's eBay inbox on this slot
+       while the Trading pool can carry it (it slows itself down when the pool runs low; see csWatchEvery). */
+    '*/2 * * * *': [csLiveWatch, adsIntraday, adsItemsWatched],
     /* R8 speed (Hasib): tracking chases every 15 minutes now, not hourly — the paid plan
        carries 1000 subrequests per invocation, so the backfill batch grew 18 → 60 too. */
     /* adsItems LEFT this slot on 24 Oct. It used to read 2 campaigns per account per tick, which
@@ -26054,17 +26056,18 @@ function csLookupThreads(cases, memberList) {
     if (!t.item_image && c.item_image) t.item_image = c.item_image;
     if (!t.account && c.account) { t.account = c.account; t.account_name = c.account_name || c.account; }
     for (const m of (Array.isArray(c.history) ? c.history : [])) add(t, m.dir === 'out' ? 'out' : 'in', m.at, m.body || m.text, 'shadow');
-    const mine = add(t, 'in', c.at, c.buyer_msg, 'shadow');
+    const mine = add(t, 'in', c.at, c.buyer_msg, 'shadow', Array.isArray(c.media) && c.media.length ? { media: c.media } : null);
     if (mine) { mine.cases = mine.cases || []; if (mine.cases.indexOf(c.case_key) < 0) mine.cases.push(c.case_key); }
     if (c.team && c.team.body) add(t, 'out', c.team.at || '', c.team.body, 'team', { team: true, grade: String(c.team.grade || '') });
-    if (c.sent_at) add(t, 'out', c.sent_at, c.final_text || c.draft, 'page', { sent: true });
+    if (c.sent_at) add(t, 'out', c.sent_at, c.final_text || c.draft, 'page', Object.assign({ sent: true }, Array.isArray(c.sent_media) && c.sent_media.length ? { media: c.sent_media } : {}));
     t.cases.push({ case_key: c.case_key, at: c.at, nature: c.nature, nature_name: c.nature_name, action: c.action, why: c.why, draft: c.draft, final_text: c.final_text,
       decision: c.decision, sent_at: c.sent_at, ignored_at: c.ignored_at, done: Number(c.done) || 0, policy_id: c.policy_id, has_team: !!(c.team && c.team.body), team_at: (c.team && c.team.at) || '', team_grade: (c.team && c.team.grade) || '' });
   }
   for (const m of (memberList || [])) {
-    const t = get(m.sender, m.item_id);
-    add(t, 'in', m.at, m.body, 'listing', { subject: m.subject || '' });
-    for (const r of (m.responses || [])) add(t, 'out', '', r, 'listing');
+    /* m.mine: a message WE started (to the buyer) — it sits in the buyer's thread as ours, and their answers as theirs */
+    const t = get(m.mine ? m.recipient : m.sender, m.item_id);
+    add(t, m.mine ? 'out' : 'in', m.at, m.body, m.src || 'listing', Object.assign({ subject: m.subject || '' }, m.media && m.media.length ? { media: m.media } : {}));
+    for (const r of (m.responses || [])) add(t, m.mine ? 'in' : 'out', '', r, 'listing');
   }
   const out = [];
   for (const k of order) {
@@ -26079,6 +26082,159 @@ function csLookupThreads(cases, memberList) {
   }
   out.sort((a, b) => (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0));
   return out;
+}
+/* the pictures in a Trading message block (GetMemberMessages Question, GetMyMessages Message) */
+function csMedia(x) {
+  const out = [];
+  for (const mm of (String(x || '').match(/<MessageMedia>[\s\S]*?<\/MessageMedia>/g) || [])) {
+    const u = String(xmlTag(mm, 'MediaURL') || '').replace(/&amp;/g, '&').trim();
+    if (/^https?:\/\//.test(u) && out.length < 10) out.push({ url: u.slice(0, 500), name: String(xmlTag(mm, 'MediaName') || '').slice(0, 80) });
+  }
+  return out;
+}
+function csCleanHtml(s) {
+  const un = (t) => String(t || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&');
+  let h = un(s).replace(/<!\[CDATA\[|\]\]>/g, '');
+  const ui = /<div[^>]*id="UserInputtedText"[^>]*>([\s\S]*?)<\/div>/i.exec(h);   /* eBay's mail wraps the member's own words in this div */
+  if (ui) h = ui[1];
+  h = h.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi, '\n').replace(/<[^>]+>/g, ' ');
+  return un(h).replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+}
+/* ---- 7 Dec 2026 (owner): "change the update from 15 minutes to 2 minutes" ---------------------------------
+   The responder on the PC drafts every 15 minutes; this watch only makes a new buyer message APPEAR within two:
+   each account's inbox headers since its last look (one Trading call), the bodies of messages not seen before
+   (one call per ten), and a card for each new message under the very key the responder will use
+   (slug|buyer|item|ReceiveDate), so its draft lands on the same card later. The Trading API's daily pool is
+   shared by every job on the application (5,000), so the watch reads eBay's own figure for what is left and
+   spaces itself: every 2 minutes while there is room, slower when there is not, paused under the reserve,
+   at least 10 minutes in the UK night. Off switch: portal_config cs_live_watch = off. */
+let CSW_APPTOK = { tok: '', exp: 0 };
+async function csWatchQuota(env, st) {
+  if (st.q && Date.now() - Number(st.q.read || 0) < 600000) return st.q;
+  try {
+    if (!CSW_APPTOK.tok || Date.now() > CSW_APPTOK.exp) {
+      const appId = await secret(env, 'EBAY_APP_ID'), cert = await secret(env, 'EBAY_CERT_ID');
+      const tr = await fetch('https://api.ebay.com/identity/v1/oauth2/token', { method: 'POST',
+        headers: { authorization: 'Basic ' + btoa(appId + ':' + cert), 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'grant_type=client_credentials&scope=' + encodeURIComponent('https://api.ebay.com/oauth/api_scope') });
+      const tj = tr.ok ? await tr.json() : null;
+      if (!tj || !tj.access_token) return st.q || null;
+      CSW_APPTOK = { tok: tj.access_token, exp: Date.now() + (Number(tj.expires_in) || 7200) * 1000 - 300000 };
+    }
+    const ar = await fetch('https://api.ebay.com/developer/analytics/v1_beta/rate_limit', { headers: { authorization: 'Bearer ' + CSW_APPTOK.tok, accept: 'application/json' } });
+    if (!ar.ok) return st.q || null;
+    const j = await ar.json();
+    let best = null;
+    for (const rl of (j.rateLimits || [])) {
+      if (!/trading/i.test(String(rl.apiContext || '') + ' ' + String(rl.apiName || ''))) continue;
+      for (const rs of (rl.resources || [])) for (const r of (rs.rates || [])) {
+        const rem = Number(r.remaining), lim = Number(r.limit);
+        if (!isFinite(rem) || Number(r.timeWindow) < 3600) continue;
+        if (!best || rem < best.remaining) best = { remaining: rem, limit: lim, reset: String(r.reset || ''), window: Number(r.timeWindow) || 86400 };
+      }
+    }
+    if (best) { best.read = Date.now(); st.q = best; }
+  } catch (e) {}
+  return st.q || null;
+}
+/* minutes between looks: 0 = paused. Keeps back 600 calls plus ~90 an hour for every other job until eBay's reset. */
+function csWatchEvery(q, nAcct, hUk) {
+  let every;
+  if (!q) every = 6;
+  else {
+    const rt = Date.parse(q.reset), hoursLeft = isFinite(rt) ? Math.max(0.25, (rt - Date.now()) / 3.6e6) : 12;
+    const spend = q.remaining - (600 + 90 * hoursLeft);
+    if (spend <= 0) return 0;
+    const mins = hoursLeft * 60 / (spend / (nAcct * 1.2));
+    every = Math.max(2, Math.ceil(mins / 2) * 2);
+  }
+  if (hUk < 6) every = Math.max(every, 10);
+  return Math.min(every, 30);
+}
+async function csLiveWatch(env) {
+  if ((await tfFlag(env, 'cs_live_watch', 'on')) === 'off') return;
+  await ensureCsShadowSchema(env);
+  const SK = 'cs_watch_state';
+  const row = await env.DB.prepare('SELECT value FROM portal_config WHERE key = ?1').bind(SK).first().catch(() => null);
+  let st = {}; try { st = JSON.parse((row && row.value) || '{}') || {}; } catch (e) { st = {}; }
+  st.since = st.since || {};
+  const save = () => env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind(SK, JSON.stringify(st)).run().catch(() => {});
+  const accts = ((await env.DB.prepare("SELECT account, MAX(account_name) AS account_name FROM cs_shadow_cases WHERE day >= ?1 AND account != '' GROUP BY account").bind(ttUkYmd(Date.now() - 30 * 864e5)).all()).results || []);
+  if (!accts.length) return;
+  const q = await csWatchQuota(env, st);
+  const every = csWatchEvery(q, accts.length, ttUkParts(Date.now()).h);
+  st.every = every;
+  if (!every || (st.last && Date.now() - Number(st.last) < every * 60000 - 30000)) { if (!st.q || st.q.read > Number(st.saved_q || 0)) { st.saved_q = st.q ? st.q.read : 0; await save(); } return; }
+  st.last = Date.now();
+  const res = { at: new Date().toISOString(), seen: 0, new_cards: 0, bodies: 0, calls: 0, errors: [] };
+  for (const a of accts) {
+    const slug = String(a.account);
+    try {
+      const name = await csShadowAccountName(env, slug, a.account_name);
+      if (!name) { res.errors.push(slug + ': no connected account'); continue; }
+      const tok = await ebayAccessToken(env, name);
+      const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetMyMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
+      const from = new Date(Math.max(Date.now() - 6 * 36e5, (Number(st.since[slug]) || Date.now() - 36e5) - 15 * 60000));
+      const iso = (d) => d.toISOString().replace(/\.\d+Z$/, '.000Z');
+      const started = Date.now();
+      const hr = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnHeaders</DetailLevel><FolderID>0</FolderID>' +
+        '<StartTime>' + iso(from) + '</StartTime><EndTime>' + iso(new Date(Date.now() + 120000)) + '</EndTime><Pagination><EntriesPerPage>100</EntriesPerPage><PageNumber>1</PageNumber></Pagination></GetMyMessagesRequest>' });
+      res.calls++;
+      const hx = await hr.text();
+      if (!hr.ok || hx.indexOf('<Ack>Failure</Ack>') >= 0) { res.errors.push(slug + ': ' + (xmlTag(hx, 'LongMessage') || 'HTTP ' + hr.status).slice(0, 120)); continue; }
+      const heads = [];
+      for (const mm of (hx.match(/<Message>[\s\S]*?<\/Message>/g) || [])) {
+        const sender = String(xmlTag(mm, 'Sender') || '').trim(), item = String(xmlTag(mm, 'ItemID') || '').trim(), at = String(xmlTag(mm, 'ReceiveDate') || '').trim(), id = String(xmlTag(mm, 'MessageID') || '');
+        if (!sender || !item || !at || !id || sender.indexOf('@') >= 0 || /^(ebay|csfeedback|noreply|no-reply)\b/i.test(sender)) continue;
+        heads.push({ id, sender, item, at, ext: String(xmlTag(mm, 'ExternalMessageID') || ''), subject: String(xmlTag(mm, 'Subject') || '').slice(0, 300), title: String(xmlTag(mm, 'ItemTitle') || '').slice(0, 160), read: /<Read>true<\/Read>/.test(mm) ? 1 : 0 });
+      }
+      res.seen += heads.length;
+      /* headers into the shared message table (the desk and the lookup read it) */
+      const hs = heads.map(h => env.DB.prepare('INSERT INTO buyer_messages (msg_id, account, buyer, text, received_at, answered, item_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(msg_id) DO UPDATE SET answered = ?6').bind(h.id, name, h.sender, h.subject, h.at, h.read, h.item));
+      for (let i = 0; i < hs.length; i += 40) await env.DB.batch(hs.slice(i, i + 40)).catch(() => {});
+      /* which have no card yet, or a card whose pictures were never read */
+      const keyOf = (h) => slug + '|' + h.sender.toLowerCase() + '|' + h.item + '|' + h.at;
+      const have = {};
+      for (let i = 0; i < heads.length; i += 40) {
+        const ks = heads.slice(i, i + 40).map(keyOf);
+        const rs = await env.DB.prepare('SELECT case_key, media_json FROM cs_shadow_cases WHERE case_key IN (' + ks.map(() => '?').join(',') + ')').bind(...ks).all().catch(() => ({ results: [] }));
+        for (const r of (rs.results || [])) have[r.case_key] = r.media_json == null ? 'unread' : 'done';
+      }
+      const need = heads.filter(h => have[keyOf(h)] !== 'done').slice(0, 20);
+      for (let i = 0; i < need.length; i += 10) {
+        const grp = need.slice(i, i + 10);
+        const br = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><MessageIDs>' + grp.map(g => '<MessageID>' + xmlEsc(g.id) + '</MessageID>').join('') + '</MessageIDs><DetailLevel>ReturnMessages</DetailLevel></GetMyMessagesRequest>' });
+        res.calls++;
+        const bx = await br.text();
+        if (!br.ok || bx.indexOf('<Ack>Failure</Ack>') >= 0) { res.errors.push(slug + ' bodies: ' + (xmlTag(bx, 'LongMessage') || 'HTTP ' + br.status).slice(0, 120)); break; }
+        const by = {};
+        for (const bm of (bx.match(/<Message>[\s\S]*?<\/Message>/g) || [])) by[String(xmlTag(bm, 'MessageID') || '')] = bm;
+        const stmts = [];
+        for (const g of grp) {
+          const bm = by[g.id]; if (!bm) continue;
+          res.bodies++;
+          const media = csMedia(bm), body = csCleanHtml(xmlTag(bm, 'Text') || xmlTag(bm, 'Content')).slice(0, 4000);
+          const k = keyOf(g);
+          if (have[k] === 'unread') { stmts.push(env.DB.prepare('UPDATE cs_shadow_cases SET media_json = ?2 WHERE case_key = ?1').bind(k, JSON.stringify(media))); continue; }
+          const p = ttUkParts(Date.parse(g.at) || Date.now());
+          const img = await env.DB.prepare('SELECT image, title FROM items_api WHERE item_id = ?1').bind(g.item).first().catch(() => null);
+          stmts.push(env.DB.prepare(
+            'INSERT INTO cs_shadow_cases (case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, reply_to_id, channel, media_json, pushed_at) ' +
+            "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'just_in', 'Just arrived', '', ?11, ?12, ?13, ?14, 'member', ?15, '') " +
+            "ON CONFLICT(case_key) DO UPDATE SET media_json = CASE WHEN cs_shadow_cases.media_json IS NULL THEN ?15 ELSE cs_shadow_cases.media_json END"
+          ).bind(k, slug, String(a.account_name || name), g.sender, g.item, (img && img.title) || g.title, (img && img.image) || '', g.at,
+            p.y + '-' + String(p.m).padStart(2, '0') + '-' + String(p.d).padStart(2, '0'), String(p.h).padStart(2, '0') + ':' + new Date(Date.parse(g.at) + p.offsetMs).toISOString().slice(14, 16),
+            'Arrived ' + new Date().toISOString().slice(11, 16) + ' UTC — picked up by the Engine’s 2-minute watch. The responder writes its suggested reply on its next round; you can answer it now.',
+            body || g.subject, JSON.stringify([{ dir: 'in', at: g.at, subject: g.subject, body: body || g.subject }]), g.ext || g.id, JSON.stringify(media)));
+          res.new_cards++;
+        }
+        for (let j = 0; j < stmts.length; j += 40) await env.DB.batch(stmts.slice(j, j + 40));
+      }
+      st.since[slug] = started;
+    } catch (e) { res.errors.push(slug + ': ' + String(e && e.message || e).slice(0, 120)); }
+  }
+  st.result = res;
+  await save();
 }
 async function ensureCsShadowSchema(env) {
   if (CS_SHADOW_SCHEMA_OK) return;
@@ -26097,6 +26253,9 @@ async function ensureCsShadowSchema(env) {
     /* 4 Dec evening (owner): "Ignore for now" — the enquiry leaves the queue until the buyer writes again */
     if (names.length && names.indexOf('ignored_at') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN ignored_at TEXT DEFAULT ''").run();
     if (names.length && names.indexOf('ignored_n') < 0) await env.DB.prepare('ALTER TABLE cs_shadow_cases ADD COLUMN ignored_n INTEGER DEFAULT 0').run();
+    /* 7 Dec 2026 (owner): pictures. media_json = what the buyer attached (NULL = body not read yet); sent_media = what we sent */
+    if (names.length && names.indexOf('media_json') < 0) await env.DB.prepare('ALTER TABLE cs_shadow_cases ADD COLUMN media_json TEXT').run();
+    if (names.length && names.indexOf('sent_media') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN sent_media TEXT DEFAULT ''").run();
   } catch (e) {}
   CS_SHADOW_SCHEMA_OK = true;
 }
@@ -36364,7 +36523,9 @@ const ROUTES = {
       const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
       const meta = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] }));
       const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
-      return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off' };
+      let watch = null;
+      try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null }; } catch (e) {}
+      return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch };
     },
   },
   csShadowEffort: {
@@ -36400,7 +36561,18 @@ const ROUTES = {
       const one = async (sql, ...b) => env.DB.prepare(sql).bind(...b).first().catch(() => null);
       let orderId = S(p.order_id, 40).replace(/\s+/g, '');
       let tracking = ttNormNum(p.tracking || '');
-      if (!orderId && !tracking) throw new Error('SAY: type an eBay order number or a tracking number');
+      /* 7 Dec (owner): the same dossier on top of every enquiry card — asked by the case itself: its buyer, item and
+         account, and the order that buyer placed for that item (none = a question before buying) */
+      let caseRow = null, caseAcct = '';
+      if (p.case_key) {
+        await ensureCsShadowSchema(env);
+        caseRow = await one('SELECT case_key, account, account_name, buyer, item_id, evidence_json FROM cs_shadow_cases WHERE case_key = ?1', S(p.case_key, 200));
+        if (!caseRow) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+        caseAcct = (await csShadowAccountName(env, caseRow.account, caseRow.account_name)) || '';
+        if (!orderId) { const ev = J(caseRow.evidence_json, {}) || {}; orderId = S(ev.order_id, 40).replace(/\s+/g, ''); }
+        if (!orderId && caseRow.buyer && caseRow.item_id) { const o0 = await one('SELECT order_id FROM orders WHERE buyer = ?1 COLLATE NOCASE AND item_id = ?2 ORDER BY created_at DESC LIMIT 1', caseRow.buyer, caseRow.item_id); if (o0) orderId = S(o0.order_id, 40); }
+      }
+      if (!orderId && !tracking && !caseRow) throw new Error('SAY: type an eBay order number or a tracking number');
       const notes = [], t0 = Date.now(), timing = {};
       const lap = (k) => { timing[k] = Date.now() - t0; };
       /* 1. the order row, and the tracking's links to an order — the five link tables asked together */
@@ -36430,6 +36602,7 @@ const ROUTES = {
       ]);
       if (!account && books.length) account = S(books[0].account, 60);
       if (!account && proc) account = S(proc.account, 60);
+      if (!account && caseAcct) account = caseAcct;
       lap('resolve');
       /* 3. the parcel from the global tracking, started the moment the number is known */
       const traceLive = { ok: false, error: '', row: null, raw: null };
@@ -36482,13 +36655,14 @@ const ROUTES = {
       if (tracking && !ttP) ttP = ttLive(tracking);
       /* 5. who the buyer is */
       const lo = live.order || {};
-      const buyer = S((lo.buyer && lo.buyer.username) || (order && order.buyer), 80);
+      const buyer = S((lo.buyer && lo.buyer.username) || (order && order.buyer) || (caseRow && caseRow.buyer), 80);
       const shipTo = (((lo.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo || {};
       const buyerName = S(shipTo.fullName || (order && order.buyer_name) || (lo.buyer && lo.buyer.buyerRegistrationAddress && lo.buyer.buyerRegistrationAddress.fullName), 80);
       /* 6. the items */
       const itemIds = []; const addI = (id) => { const v = S(id, 20); if (v && itemIds.indexOf(v) < 0) itemIds.push(v); };
       for (const li of (lo.lineItems || [])) addI(li.legacyItemId);
       if (order) addI(order.item_id);
+      if (caseRow) addI(caseRow.item_id);
       const inList = (arr) => arr.map(() => '?').join(',');
       /* 8. eBay member messages on the item, live (Trading GetMemberMessages: the buyer's questions and our answers on that listing) */
       const member = { ok: false, error: '', list: [] };
@@ -36499,7 +36673,7 @@ const ROUTES = {
           const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetMemberMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
           const xs = await Promise.all(itemIds.slice(0, 2).map(async (iid) => {
             const body = '<?xml version="1.0" encoding="utf-8"?><GetMemberMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + iid + '</ItemID><MailMessageType>All</MailMessageType>' +
-              (buyer ? '<SenderID>' + buyer.replace(/[<>&]/g, '') + '</SenderID>' : '') + '<Pagination><EntriesPerPage>50</EntriesPerPage><PageNumber>1</PageNumber></Pagination></GetMemberMessagesRequest>';
+              '<Pagination><EntriesPerPage>200</EntriesPerPage><PageNumber>1</PageNumber></Pagination></GetMemberMessagesRequest>';
             const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body });
             return { iid, ok: r.ok, status: r.status, xml: await r.text() };
           }));
@@ -36510,7 +36684,10 @@ const ROUTES = {
               const qb = xmlTag(ex, 'Question');
               const dec = (t) => String(t || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
               const responses = []; for (const rm of (ex.match(/<Response>[\s\S]*?<\/Response>/g) || [])) responses.push(dec(rm.replace(/<\/?Response>/g, '')).slice(0, 2000));
-              member.list.push({ item_id: x.iid, message_id: S(xmlTag(qb, 'MessageID'), 40), sender: S(xmlTag(qb, 'SenderID'), 80), recipient: S(xmlTag(qb, 'RecipientID'), 80), subject: dec(xmlTag(qb, 'Subject')).slice(0, 300), body: dec(xmlTag(qb, 'Body')).slice(0, 3000), at: S(xmlTag(ex, 'CreationDate') || xmlTag(qb, 'CreationDate'), 40), status: S(xmlTag(ex, 'MessageStatus'), 30), responses });
+              const snd = S(xmlTag(qb, 'SenderID'), 80).toLowerCase(), rcp = S(xmlTag(qb, 'RecipientID'), 80).toLowerCase(), bl = buyer.toLowerCase();
+              if (bl && snd !== bl && rcp !== bl) continue;   /* another buyer's question on the same listing */
+              const mine = !!bl && snd !== bl;
+              member.list.push({ mine, media: csMedia(qb), item_id: x.iid, message_id: S(xmlTag(qb, 'MessageID'), 40), sender: S(xmlTag(qb, 'SenderID'), 80), recipient: S(xmlTag(qb, 'RecipientID'), 80), subject: dec(xmlTag(qb, 'Subject')).slice(0, 300), body: dec(xmlTag(qb, 'Body')).slice(0, 3000), at: S(xmlTag(ex, 'CreationDate') || xmlTag(qb, 'CreationDate'), 40), status: S(xmlTag(ex, 'MessageStatus'), 30), responses });
             }
           }
           member.list.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
@@ -36535,7 +36712,7 @@ const ROUTES = {
         return rows.map(o => Object.assign({}, o, { trace: by[o.order_id] || null, title: (tby[o.item_id] || {}).title || '', image: (tby[o.item_id] || {}).image || '', book: bby[o.order_id] || null }));
       };
       /* 7 + 9 + 11: everything about the buyer, the item and the parcel at once */
-      const caseCols = 'case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json';
+      const caseCols = 'case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json, media_json, sent_media';
       const [traceRow, items, facts, casesRaw, headers, postRaw, buyerOrders, an] = await Promise.all([
         tracking ? one('SELECT * FROM track_trace WHERE tracking = ?1', tracking) : null,
         itemIds.length ? q('SELECT item_id, account, title, price, status, image FROM items_api WHERE item_id IN (' + inList(itemIds) + ')', ...itemIds) : [],
@@ -36551,8 +36728,10 @@ const ROUTES = {
       ]);
       lap('buyer_reads');
       let trace = traceRow ? Object.assign({}, traceRow, { events: J(traceRow.events, []) }) : null;
-      const casesFull = casesRaw.map(c => Object.assign({}, c, { history: J(c.history_json, []), team: J(c.team_json, null), options: J(c.options_json, []), history_json: undefined, team_json: undefined, options_json: undefined }));
-      const threads = csLookupThreads(casesFull, member.list);
+      const casesFull = casesRaw.map(c => Object.assign({}, c, { history: J(c.history_json, []), team: J(c.team_json, null), options: J(c.options_json, []), media: J(c.media_json, []) || [], sent_media: J(c.sent_media, []) || [], history_json: undefined, team_json: undefined, options_json: undefined, media_json: undefined }));
+      /* the late-delivery notes sent from the tracking page are part of the conversation too */
+      const tn = buyer ? await q("SELECT buyer, item_id, text, at FROM track_notify WHERE buyer = ?1 COLLATE NOCASE AND status = 'SENT' ORDER BY at LIMIT 20", buyer) : [];
+      const threads = csLookupThreads(casesFull, member.list.concat(tn.map(n => ({ mine: true, src: 'tracking page', recipient: n.buyer, sender: '', item_id: n.item_id, body: n.text, at: n.at, subject: 'from the tracking page' }))));
       /* the page draws the conversation from `threads`; each case travels without its (repeated) history */
       const cases = casesFull.map(c => Object.assign({}, c, { history: undefined, history_n: (c.history || []).length }));
       const postOrder = postRaw.map(c => { const pl = J(c.payload_json, null); return Object.assign({}, c, { payload_json: undefined, payload: pl }); });
@@ -36574,6 +36753,7 @@ const ROUTES = {
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       const parse = (v, d) => { try { return JSON.parse(v); } catch (e) { return d; } };
       return Object.assign({}, row, { history: parse(row.history_json, []), handoff: parse(row.handoff_json, []), evidence: parse(row.evidence_json, {}), team: parse(row.team_json, null), options: parse(row.options_json, []),
+        media: parse(row.media_json, []) || [], sent_media: parse(row.sent_media, []) || [], media_json: undefined,
         history_json: undefined, handoff_json: undefined, evidence_json: undefined, team_json: undefined, options_json: undefined });
     },
   },
@@ -36625,6 +36805,36 @@ const ROUTES = {
       return { ok: true, decision: d, policy_id: policyId };
     },
   },
+  csUploadImage: {
+    /* 7 Dec (owner): pictures with a reply. The page shrinks the picture; the Engine puts it on eBay's own picture
+       service (UploadSiteHostedPictures, with the enquiry's account) and hands back the i.ebayimg.com address that
+       the reply then carries. Nothing goes to any buyer here. */
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const row = await ctx.env.DB.prepare('SELECT account, account_name FROM cs_shadow_cases WHERE case_key = ?1').bind(String(p.case_key || '')).first();
+      if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      const acctName = await csShadowAccountName(ctx.env, row.account, row.account_name);
+      if (!acctName) throw new Error('SAY: no connected eBay account matches ' + row.account);
+      const m = /^data:(image\/(jpeg|png|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(p.data || ''));
+      if (!m) throw new Error('SAY: that file is not a picture (JPEG, PNG, GIF or WebP)');
+      const bin = atob(m[3]);
+      if (bin.length > 7 * 1024 * 1024) throw new Error('SAY: the picture is too big — 7 MB at most');
+      const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const name = String(p.name || 'picture').replace(/\.\w+$/, '').replace(/[^\w .-]/g, '').slice(0, 40) || 'picture';
+      const tok = await ebayAccessToken(ctx.env, acctName);
+      const xml = '<?xml version="1.0" encoding="utf-8"?><UploadSiteHostedPicturesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><PictureName>' + xmlEsc(name) + '</PictureName></UploadSiteHostedPicturesRequest>';
+      const fd = new FormData();
+      fd.append('XML Payload', new Blob([xml], { type: 'text/xml' }));
+      fd.append('image', new Blob([bytes], { type: m[1] }), name.replace(/\s+/g, '_') + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]));
+      const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'UploadSiteHostedPictures', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok }, body: fd });
+      const rx = await r.text();
+      const url = String(xmlTag(rx, 'FullURL') || '').replace(/&amp;/g, '&');
+      if (!r.ok || rx.indexOf('<Ack>Failure</Ack>') >= 0 || !url) throw new Error('SAY: eBay did not take the picture — ' + (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200));
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_IMAGE_UP', ?2, '', ?3, datetime('now'))").bind(String(ctx.email || ''), String(p.case_key || '').slice(0, 160), url.slice(0, 300)).run(); } catch (e) {}
+      return { url, name, account: acctName, bytes: bin.length };
+    },
+  },
   csShadowExecute: {
     auth: 'any', fn: async (p, ctx) => {
       if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
@@ -36642,6 +36852,12 @@ const ROUTES = {
       const known = acctName ? await ctx.env.DB.prepare('SELECT 1 AS x FROM accounts WHERE name = ?1 AND api_enabled = 1').bind(acctName).first() : null;
       if (!known) acctName = await csShadowAccountName(ctx.env, row.account, row.account_name);
       if (!acctName) throw new Error('SAY: no connected eBay account matches ' + row.account);
+      /* 7 Dec (owner): pictures with the reply — only addresses on eBay's own picture service (csUploadImage puts them there) */
+      const media = (Array.isArray(p.media) ? p.media : []).slice(0, 5).map(m => ({ url: String((m && m.url) || '').trim(), name: String((m && m.name) || 'picture').replace(/[^\w .-]/g, '').slice(0, 40) || 'picture' }))
+        .filter(m => /^https:\/\/i\.ebayimg\.com\//.test(m.url));
+      if (Array.isArray(p.media) && media.length !== Math.min(5, p.media.length)) throw new Error('SAY: a picture is not on eBay’s picture service — add it again');
+      if (media.length && /^(RETURN|INR):/.test(String(row.channel || ''))) throw new Error('SAY: pictures go only with a member message — this enquiry is answered inside a return or inquiry thread');
+      const mediaXml = media.map(m => '<MessageMedia><MediaURL>' + xmlEsc(m.url) + '</MediaURL><MediaName>' + xmlEsc(m.name) + '</MediaName></MessageMedia>').join('');
       const claim = await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET sent_detail = 'sending' WHERE case_key = ?1 AND sent_at = '' AND sent_detail != 'sending'").bind(key).run();
       if (!claim.meta || !claim.meta.changes) throw new Error('SAY: this reply is already being sent — refresh in a moment');
       const who = String(ctx.email || '');
@@ -36661,18 +36877,22 @@ const ROUTES = {
             return { ok: r.ok && rx.indexOf('<Ack>Failure</Ack>') < 0, err: (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200) };
           };
           if (row.reply_to_id) {
-            const x = await post('AddMemberMessageRTQ', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender><ParentMessageID>' + xmlEsc(row.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>');
+            const x = await post('AddMemberMessageRTQ', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender>' + mediaXml + '<ParentMessageID>' + xmlEsc(row.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>');
             ok = x.ok; how = 'reply in the buyer\'s thread'; detail = ok ? 'sent as a reply in the buyer\'s own thread' : 'thread reply refused: ' + x.err;
           }
           if (!ok) {
             const subj = ('Re: ' + String(row.item_title || 'your order')).slice(0, 95);
-            const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
+            const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body>' + mediaXml + '<QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
             if (x.ok) { ok = true; how = 'member message'; detail = (detail ? detail + '; then ' : '') + 'sent as a member message about the item'; }
             else detail = (detail ? detail + '; ' : '') + 'member message refused: ' + x.err;
           }
         }
       } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
       const now = new Date().toISOString();
+      if (ok && media.length) {
+        detail += ' · with ' + media.length + ' picture' + (media.length === 1 ? '' : 's');
+        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET sent_media = ?2 WHERE case_key = ?1').bind(key, JSON.stringify(media)).run().catch(() => {});
+      }
       if (ok) {
         await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET sent_at = ?2, sent_detail = ?3, final_text = ?4, decision = CASE WHEN decision = '' THEN 'approved' ELSE decision END, decided_by = CASE WHEN decided_by = '' THEN ?5 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?2 ELSE decided_at END, done = 1 WHERE case_key = ?1").bind(key, now, detail, text, who).run();
       } else {
