@@ -1288,15 +1288,31 @@ document.addEventListener('click', function (ev) {
     if (isFinite(num) && /^[\u00a3\u2212\-]?[\d.,]+[%\u00d7]?/.test(t)) { return { n: num, t: t.toLowerCase() }; }
     return { n: null, t: t.toLowerCase() };
   }
-  var rows = Array.prototype.slice.call(tbody.rows);
-  rows.sort(function (a, b) {
-    var va = val(a), vb = val(b);
+  /* 7 Dec (owner, All Account Listings with every item's Product history open: "when I sort by
+     sold, or by any number, it does not sort"). A detail row drawn UNDER a listing — the Product
+     history box on this page and on the Ads command centre, an opened variation's chain on Price
+     revision — is one cell spanning the table. The sort used to treat it as a row of its own: it
+     has no cell in the sorted column, so every box sank to one end together while the listings
+     above them reordered, and each box ended up under the wrong item or nowhere near it. A row
+     that spans the table now travels with the row above it: the sort compares the listings and
+     moves each one together with its box. Nothing changes for a table with no such rows. */
+  var isAttached = function (tr) {
+    if (/\bac-sub\b/.test(tr.className || '')) { return true; }
+    return tr.children.length === 1 && Number(tr.children[0].colSpan) > 1;
+  };
+  var units = [], cur = null;
+  Array.prototype.slice.call(tbody.rows).forEach(function (tr) {
+    if (cur && isAttached(tr)) { cur.tail.push(tr); return; }
+    cur = { head: tr, tail: [] }; units.push(cur);
+  });
+  units.sort(function (a, b) {
+    var va = val(a.head), vb = val(b.head);
     var cmp;
     if (va.n !== null && vb.n !== null) { cmp = va.n - vb.n; }
     else { cmp = va.t < vb.t ? -1 : va.t > vb.t ? 1 : 0; }
     return dir === 'asc' ? cmp : -cmp;
   });
-  rows.forEach(function (r) { tbody.appendChild(r); });
+  units.forEach(function (u) { tbody.appendChild(u.head); u.tail.forEach(function (t) { tbody.appendChild(t); }); });
 });
 
 function cacheKey(action, payload){
