@@ -13091,6 +13091,19 @@ function adtPeakOwnCampaignBody(itemId, title, startIso) {
     budget: { daily: { amount: { currency: 'GBP', value: ADTOOL_PEAK_OWN_BUDGET } } },
   };
 }
+function adtPeakOwnStartIso(hours, nowMs) {
+  const now = Number(nowMs) || Date.now();
+  const soon = new Date(now + 60000).toISOString();
+  const parsed = adPeakHoursParse(hours);
+  const first = (parsed.ranges || [])[0];
+  if (!first) return soon;
+  const uk = adtUkParts(now);
+  if (uk.hour >= Number(first.from)) return soon;
+  const mid = adtUkMidnightUtcMs(uk.date);
+  if (isNaN(mid)) return soon;
+  const at = mid + Number(first.from) * 3600000;
+  return at > now + 60000 ? new Date(at).toISOString() : soon;
+}
 async function adtPeakOwnSchema(env) {
   await adtDdlRun(env, ["CREATE TABLE IF NOT EXISTS adtool_peak_own_campaigns (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', campaign_id TEXT DEFAULT '', campaign_name TEXT DEFAULT '', budget TEXT DEFAULT '', step TEXT DEFAULT '', http_status INTEGER DEFAULT 0, response TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at TEXT, updated_at TEXT)"]);
   try { await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('adtool_job_peakown', 'on', datetime('now')) ON CONFLICT(key) DO NOTHING").run(); } catch (e) {}
@@ -13112,7 +13125,7 @@ async function adtPeakOwnCampaigns(env, opts) {
   const bl = await adtCpcBlacklistSet(env);
   const switches = await adtPeakLiveSwitches(env);
   const have = {};
-  for (const r of ((await env.DB.prepare('SELECT item_id, campaign_id, step, response FROM adtool_peak_own_campaigns').all()).results || [])) have[String(r.item_id)] = r;
+  for (const r of ((await env.DB.prepare("SELECT o.item_id, o.campaign_id, o.step, o.response, COALESCE(c.status, '') AS c_status FROM adtool_peak_own_campaigns o LEFT JOIN campaigns c ON c.account = o.account AND c.campaign_id = o.campaign_id").all()).results || [])) have[String(r.item_id)] = r;
   const out = { ok: true, dry_run: dry, found: cands.length, created: 0, ad_added: 0, failed: 0, skipped: 0, remaining: 0, budget: ADTOOL_PEAK_OWN_BUDGET, rows: [] };
   const touched = {};
   let done = 0;
@@ -13126,7 +13139,11 @@ async function adtPeakOwnCampaigns(env, opts) {
     else if (bl[id]) why = 'CPC blacklisted';
     else if (String(r.status || '').toUpperCase() !== 'ACTIVE') why = 'eBay does not show it as active (' + (r.status || 'not read') + ')';
     else if (!switches[acct]) why = 'this account\u2019s live switch is off, so nothing could pause the ad outside its hours';
-    else if (prev && String(prev.step || '') === 'done') why = 'it already has its own campaign ' + prev.campaign_id + ' and that ad is not running: look at it on eBay';
+    else if (prev && String(prev.step || '') === 'done') {
+      const cs = String(prev.c_status || '').toUpperCase();
+      if (cs === 'SCHEDULED' || cs === '') { row.result = 'own campaign ' + prev.campaign_id + ' made; eBay starts it at its hours (' + (cs || 'not read yet') + ')'; row.campaign_id = String(prev.campaign_id); out.pending = (out.pending || 0) + 1; continue; }
+      why = 'it already has its own campaign ' + prev.campaign_id + ' (' + cs + ') and that ad is not running: look at it on eBay';
+    }
     if (why) { row.result = 'left alone: ' + why; out.skipped++; continue; }
     if (done >= limit) { row.result = 'waiting for the next run'; out.remaining++; continue; }
     done++;
@@ -13136,7 +13153,7 @@ async function adtPeakOwnCampaigns(env, opts) {
     let cid = prev && prev.campaign_id ? String(prev.campaign_id) : '', name = '', status = 0, resp = '';
     try {
       if (!cid) {
-        const body = adtPeakOwnCampaignBody(id, r.title, new Date(Date.now() + 60000).toISOString());
+        const body = adtPeakOwnCampaignBody(id, r.title, adtPeakOwnStartIso(r.hours, Date.now()));
         name = body.campaignName;
         const c = await fetch('https://api.ebay.com/sell/marketing/v1/ad_campaign', { method: 'POST', headers: H, body: JSON.stringify(body) });
         status = c.status; resp = (await c.text()).slice(0, 400);
@@ -13182,7 +13199,7 @@ async function adtPeakOwnCampaigns(env, opts) {
   out.still_without_ad = after;
   out.note = (dry ? 'dry run: ' : '') + cands.length + ' listing' + (cands.length === 1 ? '' : 's') + ' on the peak list had no pay-per-click ad: ' +
     out.created + ' own campaign' + (out.created === 1 ? '' : 's') + ' made, ' + out.ad_added + ' listing' + (out.ad_added === 1 ? '' : 's') + ' added' +
-    (out.failed ? ', ' + out.failed + ' failed' : '') + (out.skipped ? ', ' + out.skipped + ' left alone' : '') + (out.remaining ? ', ' + out.remaining + ' wait for the next run' : '') +
+    (out.failed ? ', ' + out.failed + ' failed' : '') + (out.pending ? ', ' + out.pending + ' made and waiting for eBay to start them' : '') + (out.skipped ? ', ' + out.skipped + ' left alone' : '') + (out.remaining ? ', ' + out.remaining + ' wait for the next run' : '') +
     (after == null ? '' : '; ' + after + ' still without an ad');
   return out;
 }
