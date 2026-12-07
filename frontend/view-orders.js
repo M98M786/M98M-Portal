@@ -25,7 +25,19 @@
   /* 4 Oct (owner): "Husnain Naeem can upload tracking too" — the Team Lead gets this desk with the
      TRACKING step live (number · Upload to eBay · Mark uploaded); the purchase fields stay the
      processors' (the server sends can_write for them and can_track for the tracking step). */
-  var OD_VIEW_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead'];
+  /* 8 Dec (owner): "update today's orders page in daniyal's portal." CS is the one designed reader
+     this gate had forgotten. Every read the page makes has always answered a CS session — the sheet
+     side carries CS in ORDERS_READ_ROLES and names it in ordersView_'s pii rule (so he sees the
+     buyer), the engine carries it in ORDER_DATA_ROLES and ORDER_PII_ROLES, which is what ordersLive
+     and orderFind gate on, and courierList asks no role at all. Its own sibling in the same sidebar
+     group, All orders, has carried CS since 7 Dec. Only this gate withheld the page, so CS could
+     never open what it was already allowed to read. He reads; he writes nothing — the server sends
+     neither can_write nor can_track, so the purchase and tracking steps render disabled and the
+     summary chip says "Read only". Daniyal is the only CS account. */
+  var OD_VIEW_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'CS'];
+  /* Roles that read every row and write none. Used before the first payload lands, where the
+     server's own can_write / can_track are not known yet. */
+  var OD_READ_ONLY_ROLES = ['CS'];
   var OD_DISPATCH_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead'];
 
   var OD_TZ_PKT = 'Asia/Karachi';
@@ -210,6 +222,13 @@
     return null;
   }
   function odRole() { return (STATE.user && STATE.user.role) || ''; }
+  /* A reader, not a worker. The server decides once a payload is in hand; until then the role does.
+     Every lever the engine would answer 'auth' to is kept off a reader's screen — a button that
+     refuses is worse than no button (the 8 Dec reason CS reached this page at all). */
+  function odReadOnly() {
+    if (OD_DATA) { return !OD_DATA.can_write && !OD_DATA.can_track; }
+    return OD_READ_ONLY_ROLES.indexOf(odRole()) >= 0;
+  }
 
   /** 'Sold for' is TEXT carrying its own '£' on the live tabs; 'Cost' is a float. Print money as
    *  the sheet stores it, and only format what is genuinely numeric. */
@@ -312,7 +331,9 @@
       } catch (e) {}
       OD_DATE = OD_DATE || odTodayPkt();
       return '<div class="hgroup enter d1"><h1>Today\'s orders</h1>' +
-          '<span class="sub">Purchase on AliExpress · record Cost, the AliExpress order number and the purchasing account · tracking follows</span>' +
+          '<span class="sub">' + (odReadOnly()
+            ? 'Every order on the day tab · buyer, item, what it cost, the AliExpress order and its tracking · read only'
+            : 'Purchase on AliExpress · record Cost, the AliExpress order number and the purchasing account · tracking follows') + '</span>' +
           '<button class="minibtn" id="odRefresh" style="margin-left:auto">Refresh</button>' +
         '</div>' +
         '<div class="card enter d1"><div class="hd">Account and day ' +
@@ -781,10 +802,14 @@
       /* Req 16: the seller link is captured ONCE, here, on the first order — it lands in the
        * Engine and (through the v19 bridge, under the sheet law) in the day tab's own
        * 'New Ali Link' column. */
-      links += '<span class="od-note od-warn">No ' + esc(OD_H.aliLink) + ' yet</span>' +
-        '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">' +
-        '<input class="od-in" style="width:220px;padding:6px 9px;font-size:12px" placeholder="paste the AliExpress link once" data-od-alilink-in="' + odAttr(odStr(o[OD_H.orderNo])) + '">' +
-        '<button class="minibtn" data-od-alilink-save="' + odAttr(odStr(o[OD_H.orderNo])) + '">Save link</button></span>';
+      links += '<span class="od-note od-warn">No ' + esc(OD_H.aliLink) + ' yet</span>';
+      /* orderAddAliLink is the one engine write this card can reach, and it answers 'auth' to a
+         reader. A reader sees the gap, not a lever that refuses (8 Dec). */
+      if (!odReadOnly()) {
+        links += '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">' +
+          '<input class="od-in" style="width:220px;padding:6px 9px;font-size:12px" placeholder="paste the AliExpress link once" data-od-alilink-in="' + odAttr(odStr(o[OD_H.orderNo])) + '">' +
+          '<button class="minibtn" data-od-alilink-save="' + odAttr(odStr(o[OD_H.orderNo])) + '">Save link</button></span>';
+      }
     }
     if (newAli) {
       links += '<a class="minibtn" href="' + odAttr(newAli) + '" target="_blank" rel="noopener noreferrer">' + esc(OD_H.newAliLink) + '</a>';
