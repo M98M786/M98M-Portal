@@ -1071,3 +1071,30 @@ hostname only. The dark banner and the login message carry **Test this network**
 next screenshot of it decides: sibling worker OK + main FAIL = hostname block (door fixes); all workers.dev FAIL =
 domain block (office filter, or a custom domain on a Cloudflare zone — m98mltd.co.uk is on Namecheap DNS, so
 engine.m98mltd.co.uk was never possible and is retired). Build 20261127-1404, commit 042d455.
+
+## 2026-12-07 16:50 UTC · MAC · Search query reports now pull by API, no Seller Hub export
+
+**Owner's ask.** "SQR automatically download kar sakte ho API se?" Yes. eBay's Promoted Listings report
+family carries SEARCH_QUERY_PERFORMANCE_REPORT, which is the same data as the Seller Hub search query export.
+
+**Engine.** `ebayRestCall` allow-list gains four read/create paths — `ad_report_task` (list + create),
+`ad_report_task/{id}`, `ad_report/{id}`, `ad_report_metadata[/{TYPE}]` — and `ebayRestFetch` now
+DECOMPRESSES a gzipped response body: TSV_GZIP is the only format eBay offers for these reports and
+`r.text()` over those bytes is rubbish. Content-type decides; it falls back to the raw bytes if the body
+turns out not to be gzip. Commit `82f2d9d`, deployed 16:30 UTC, bindings and office gate verified.
+
+**Two eBay traps, both cost an hour.** (1) `fundingModels: ["COST_PER_CLICK"]` is REQUIRED or every
+`cpc_*` metric is refused with 35122 "metric key is not supported for the funding model" — the request
+otherwise defaults to cost-per-sale. (2) The dimension set must be search_query + campaign_id +
+ad_group_id TOGETHER. With only the two the error names as the minimum (35119) it still refuses, and it
+confusingly also claims each key is "not supported for the reportType" until the funding model is set.
+Money arrives as "GBP 12.34"; keyword columns only exist on MANUAL campaigns, SMART has no seller keywords.
+
+**Tool.** `M98M-SQR-Agent/lib/sqr_pull.py` — `--account`, `--all-accounts`, `--campaign`, `--all-cpc`,
+`--days`, `--out`. Creates the task, polls, downloads, and writes the file in the SELLER HUB CSV shape
+(notice line, then the 25 Seller Hub headers) so `lib/sqr.py` and `lib/plan2.py` read it unchanged.
+Verified: the 30-day pull of campaign 163893245019 parsed to 2,031 searches, 390 clicks, 22 units,
+£65.63 fees, £261.28 sales, a clean slice of the hand export's 1 Jul-7 Dec totals.
+
+**Not done, offered:** a nightly or weekly cron that pulls every CPC campaign on all eight accounts.
+Report calls are capped at 200/hour per seller.
