@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261207-1336';
+var BUILD = '20261207-1353';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -43961,6 +43961,30 @@ function saveSchedule() {
   var TK_GRACE_MS = 24 * 3600000;   // the quiet day (owner, 18 Nov) — same constant in the engine and Tasks.gs
   function tkDeptOf(t) { return TK_DEPT_OF_TYPE[tkStr(t.type) || 'general'] || 'General'; }
   var TKV = { scope: 'mine', sel: {}, dept: 'all', kind: 'all', who: 'all', showAll: false, lastData: null };
+  /* ══ THE DRAFT HAND-OFF (owner, 7 Dec: "listers get an error adding the draft link, or the task
+     comes back after they submit") ══════════════════════════════════════════════════════════════
+     Three faults, one chain. The hand-off is an Apps Script write to the TASKS tab, but My tasks is
+     drawn from the ENGINE'S COPY of that tab, refreshed on a timer — and actionListerDraft_ is one
+     of the few writers that never pushes its row across. So a hand-off that had LANDED left the card
+     sitting there; the slow-write check then re-read that same lagging copy, decided it had not gone
+     through, and told the lister to press again; pressing again asks Apps Script to hand off a task
+     that is no longer theirs, which answers "not your task" — the error being reported.
+     Now the card leaves the list the moment they press and stays gone until the engine's copy agrees
+     (or 45 minutes). A real refusal brings it straight back with the reason. A slow write is settled
+     against THE SHEET ITSELF — apiViaSheet('myTasks') runs actionMyTasks_, which reads the tab and
+     returns only what is still assigned to them, so an absent task is proof the hand-off landed. */
+  var TK_SENT_KEY = 'm98m:tkDraftSent', TK_SENT_TTL = 45 * 60000;
+  var TK_SENT = (function () {
+    try {
+      var o = JSON.parse(localStorage.getItem(TK_SENT_KEY) || '{}') || {}, now = Date.now(), out = {};
+      Object.keys(o).forEach(function (k) { if (o[k] && now - Number(o[k].at || 0) < TK_SENT_TTL) { out[k] = o[k]; } });
+      return out;
+    } catch (e) { return {}; }
+  })();
+  function tkSentSave() { try { localStorage.setItem(TK_SENT_KEY, JSON.stringify(TK_SENT)); } catch (e) {} }
+  function tkSentSet(id) { TK_SENT[id] = { at: Date.now() }; tkSentSave(); }
+  function tkSentClear(id) { if (TK_SENT[id]) { delete TK_SENT[id]; tkSentSave(); } }
+  function tkRepaint() { var b = $('tkBody'); if (b && TKV.lastData) { try { tkPaintTasks(b, TKV.lastData); } catch (e) {} } }
   /* 18 Nov (owner): "individualize it too — which individual holds how many tasks." A second chip
      row cuts the board person by person. Its counts are taken WITHIN the pressed department, so
      Advertising → people reads as "who holds the advertising work"; with All departments it is the
@@ -44598,12 +44622,19 @@ function saveSchedule() {
   function tkPaintTasks(box, d) {
     TKV.lastData = d;   // the chips repaint from memory — no refetch for a filter click
     var all = (d && d.tasks) || [], i, open = 0, tasks;
+    /* the engine's copy has caught up with a hand-off: stop remembering it */
+    if (TKV.scope === 'mine') {
+      var present = {};
+      for (i = 0; i < all.length; i++) { present[tkStr(all[i].task_id)] = 1; }
+      Object.keys(TK_SENT).forEach(function (k) { if (!present[k]) { tkSentClear(k); } });
+    }
     if (TKV.scope === 'archive') {
       tasks = all.filter(function (t) { return tkStr(t.status) === TK_COMPLETED; });
     } else {
       tasks = all.filter(function (t) {
         if (tkStr(t.status) === TK_COMPLETED) { return false; }        // finished work leaves the active list → Archive
         if (tkStr(t.type) === 'listing_new') { var fl = tkFlag(t); if (fl && fl.flag === 'draft') { return false; } }   // go-live drafts live on the Go-live desk
+        if (TKV.scope === 'mine' && TK_SENT[tkStr(t.task_id)]) { return false; }   // handed off; the engine's copy has not caught up yet
         return true;
       });
     }
@@ -45335,40 +45366,54 @@ function saveSchedule() {
     var link = l ? tkStr(l.value) : '';
     if (!safeUrl(link)) { toast('Paste the eBay draft link (it must start with http/https).'); if (l) { l.focus(); } return; }
     btn.disabled = true;
-    api('listerDraft', { task_id: id, draft_link: link, note: n ? tkStr(n.value) : '' }).then(function (res) {
-      toast('Handed to ' + (tkStr(res && res.assigned_to_name) || 'go-live') + ' ✓ — the draft is on their desk.');
+    var note = n ? tkStr(n.value) : '';
+    /* off the list at once — the lister is finished with it, whatever the sheet takes to agree */
+    tkSentSet(id);
+    tkRepaint();
+    toast('Handed to go-live \u2713 \u2014 off your list.');
+    api('listerDraft', { task_id: id, draft_link: link, note: note }).then(function (res) {
+      toast('Handed to ' + (tkStr(res && res.assigned_to_name) || 'go-live') + ' \u2713 \u2014 the draft is on their desk.');
       tkLoadTasks();
-    }).catch(function (err) {
+    })['catch'](function (err) {
       var msg = String((err && err.message) || '');
-      /* 11 Sept (owner: "backend overloaded"): the hand-off is an Apps Script sheet write that can
-         pass the 25 s client abort on a busy night even though it LANDED. Verify before crying
-         failure — re-read My tasks and see whether this task has left the lister's queue (moved to
-         the go-live desk); only show an error if it truly did not move. */
+      /* a real refusal is an answer: the draft comes back with the reason on it */
       if (!/overloaded|timeout|did not answer|taking long|aborted|busy|request failed|unexpected token|failed to fetch|networkerror/i.test(msg)) {
-        btn.disabled = false; toast('Not handed off: ' + msg); return;
+        tkSentClear(id); tkRepaint();
+        toast('Not handed off \u2014 ' + msg);
+        return;
       }
-      toast('The server is slow — checking whether the hand-off went through\u2026');
-      setTimeout(function () {
-        api('myTasks', {}).then(function (d) {
-          var mine = (d && (d.tasks || d.listings || [])) || [];
-          if (Array.isArray(d)) { mine = d; }
-          var still = false;
-          for (var k = 0; k < mine.length; k++) {
-            var tt = mine[k] || {};
-            if (String(tt.task_id) === String(id) && String(tt.type) === 'listing_new' && String(tt.status) !== 'Completed') {
-              var flag = String(tt.comments || tt.details || '');
-              if (flag.indexOf('@LFLAG@') < 0 && !/draft/i.test(flag)) { still = true; }
-              break;
-            }
-          }
-          if (still) { btn.disabled = false; toast('Not handed off — the server was too busy. Nothing changed; press Hand to go-live again.'); }
-          else { toast('Handed to go-live \u2713 — it went through despite the slow server.'); }
-          tkLoadTasks();
-        }).catch(function () {
-          toast('The server is slow — could not confirm. Press Refresh: the hand-off may have gone through.');
-          tkLoadTasks();
-        });
-      }, 4000);
+      /* slow, not broken: Apps Script almost always finishes the write after the browser gives up.
+         Ask the SHEET whether it landed — never the engine's copy, which is what used to lie here. */
+      toast('The server is slow \u2014 checking the sheet itself\u2026');
+      setTimeout(function () { tkDraftSettle(id, 1); }, 6000);
+    });
+  }
+
+  /* Did the hand-off land? actionMyTasks_ reads the TASKS tab and returns ONLY what is still
+     assigned to this person, so a task that is absent (or now carries its draft flag) has moved on.
+     Two tries, because one slow minute should not put a draft back on a lister's list by mistake. */
+  function tkDraftSettle(id, attempt) {
+    var ask = (typeof apiViaSheet === 'function') ? apiViaSheet('myTasks', {}) : api('myTasks', {});
+    ask.then(function (d) {
+      var mine = (d && (d.tasks || d.listings)) || (Array.isArray(d) ? d : []) || [];
+      var stuck = false;
+      for (var k = 0; k < mine.length; k++) {
+        var tt = mine[k] || {};
+        if (tkStr(tt.task_id) !== tkStr(id)) { continue; }
+        var fl = tkFlag(tt);
+        if (tkStr(tt.status) !== TK_COMPLETED && !(fl && fl.flag === 'draft')) { stuck = true; }
+        break;
+      }
+      if (stuck) {
+        tkSentClear(id); tkRepaint();
+        toast('It did not go through \u2014 the draft is back on your list, please send it again.');
+      } else {
+        toast('Handed to go-live \u2713 \u2014 it went through despite the slow server.');
+      }
+      tkLoadTasks();
+    })['catch'](function () {
+      if (attempt < 2) { setTimeout(function () { tkDraftSettle(id, attempt + 1); }, 20000); return; }
+      toast('Could not reach the sheet to confirm \u2014 it is off your list, and comes back by itself if it never landed.');
     });
   }
 
