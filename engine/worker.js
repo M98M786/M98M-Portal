@@ -26124,16 +26124,22 @@ async function csWatchQuota(env, st) {
     const ar = await fetch('https://api.ebay.com/developer/analytics/v1_beta/rate_limit', { headers: { authorization: 'Bearer ' + CSW_APPTOK.tok, accept: 'application/json' } });
     if (!ar.ok) return st.q || null;
     const j = await ar.json();
-    let best = null;
+    /* eBay counts some Trading calls apart (7 Dec: GetMemberMessages ran out while GetMyMessages had thousands left),
+       so the pace follows GetMyMessages, the one call the watch makes; the others are only noted when low */
+    let best = null, any = null; const low = [];
     for (const rl of (j.rateLimits || [])) {
       if (!/trading/i.test(String(rl.apiContext || '') + ' ' + String(rl.apiName || ''))) continue;
       for (const rs of (rl.resources || [])) for (const r of (rs.rates || [])) {
         const rem = Number(r.remaining), lim = Number(r.limit);
         if (!isFinite(rem) || Number(r.timeWindow) < 3600) continue;
-        if (!best || rem < best.remaining) best = { remaining: rem, limit: lim, reset: String(r.reset || ''), window: Number(r.timeWindow) || 86400 };
+        const o = { remaining: rem, limit: lim, reset: String(r.reset || ''), window: Number(r.timeWindow) || 86400, call: String(rs.name || '') };
+        if (o.call === 'GetMyMessages' && (!best || rem < best.remaining)) best = o;
+        if (!any || rem > any.remaining) any = o;
+        if (lim > 0 && rem < lim * 0.1 && low.length < 8) low.push(o.call + ' ' + rem + '/' + lim);
       }
     }
-    if (best) { best.read = Date.now(); st.q = best; }
+    best = best || any;
+    if (best) { best.read = Date.now(); best.low = low; st.q = best; }
   } catch (e) {}
   return st.q || null;
 }
@@ -36524,7 +36530,7 @@ const ROUTES = {
       const meta = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] }));
       const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
       let watch = null;
-      try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null }; } catch (e) {}
+      try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [] }; } catch (e) {}
       return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch };
     },
   },

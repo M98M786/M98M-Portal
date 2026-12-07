@@ -332,7 +332,7 @@
     var last = pushes.length ? pushes[pushes.length - 1] : '';
     setHTML('cxTop', '<span><span class="dot' + (CX.data && CX.data.live ? '' : ' off') + '"></span>Sending from this page: <b>' + (CX.data && CX.data.live ? 'armed — Approve sends' : 'switched off — Approve only approves') + '</b></span>' +
       '<span>Last hand-over from the responder: <b>' + (last ? esc(cxUk(last)) + ' UK (' + esc(cxAgo(last)) + ' ago)' : 'not yet') + '</b> · drafts every 15 minutes</span>' +
-      (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — eBay’s daily call pool is low') + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay calls left today' : '') + ' · page refreshes every 2 min</span>'; })() +
+      (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — eBay’s daily call pool is low') + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · page refreshes every 2 min</span>'; })() +
       '<span>' + all.length + ' enquiries in the last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span>');
   }
 
@@ -561,6 +561,7 @@
     if (others.length) {
       s += '<details class="cx-earlier"><summary>Other conversations with ' + esc(d.buyer) + ' · ' + others.length + '</summary>' + others.map(function (t) { return '<div class="cx-why" style="margin-top:8px"><b>' + esc(t.item_title || t.item_id) + '</b>' + (t.account_name ? ' · ' + esc(t.account_name) : '') + '</div>' + cxConvAll(t, { buyer: d.buyer, at: '', media: null }); }).join('') + '</details>';
     }
+    if (L.member && L.member.error && !L.member.list.length) { s += '<div class="cx-hint" style="padding:4px 0;font-size:11.5px">eBay’s own record of the listing’s messages was not read just now (' + esc(L.member.error.slice(0, 90)) + ') — the conversation shows every message the responder and this page hold.</div>'; }
     return s + '</details>';
   }
   function cxDossier(key, d) {
