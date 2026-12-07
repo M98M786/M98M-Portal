@@ -144,59 +144,7 @@
   };
 
   /* ————— Wrong advertising: MULTI_RUNNING + NO_CAMPAIGN from the register ————— */
-  VIEWS.wrongAds = {
-    label: 'Wrong advertising',
-    icon: '<path d="M12 3 2.6 20h18.8L12 3z"/><path d="M12 9.5v5"/><path d="M12 17.6h.01"/>',
-    roles: ['Advertising Manager', 'Management', 'Ops Head', 'Team Lead'],
-    order: 24,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Wrong <span class="goldtext">advertising</span></h1>' +
-        '<span class="sub">listings paying twice, and stock paying nothing — live from eBay campaign state, chips per membership</span>' +
-        '<span style="margin-left:auto;display:flex;gap:6px">' +
-        '<select class="alx-sel" id="taWaAcct"><option value="">All accounts</option></select>' +
-        '<button class="minibtn" id="taWaRefresh">Refresh</button></span></div>' +
-        '<div id="taWaBody"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      var paint = function () {
-        var b = $('taWaBody');
-        if (!b) { return; }
-        b.innerHTML = '<div class="spinner"></div>';
-        taLoad().then(function (d) {
-          if (!$('taWaBody')) { return; }
-          var s = d.split;
-          var tile = function (key, l, v, s2) {
-            return '<div class="ta-tile' + (TA.tab === key ? ' on' : '') + '" data-ta-tab="' + key + '"><span class="l">' + l + '</span><b>' + v + '</b><span class="s">' + s2 + '</span></div>';
-          };
-          var h = '<div class="ta-tiles" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">' +
-            tile('multi', 'Multi running', s.multi, 'live in 2+ campaigns at once') +
-            tile('both', 'CPC + General both live', s.both, 'double-charged listings') +
-            tile('none', 'No campaign', s.none, 'unadvertised ACTIVE stock') +
-            '</div>';
-          var rows = TA.tab === 'none' ? (d.none || []) : (d.multi || []);
-          if (TA.tab === 'both') { rows = (d.multi || []).filter(function (r) { var c = 0, g = 0; (r.memberships || []).forEach(function (m) { if (m.live) { if (m.funding === 'COST_PER_CLICK') { c = 1; } else { g = 1; } } }); return c && g; }); }
-          h += '<div class="card"><div class="hd">' + (TA.tab === 'none' ? 'Unadvertised — first ' + rows.length : 'Rows — every membership shown as eBay shows it') +
-            '<span class="hint">✕ pauses a CPC ad on eBay (Advanced only — General ads are removed on eBay itself)</span></div><div class="bd">' +
-            (rows.length ? rows.map(function (r) {
-              return '<div class="ta-row"><div class="t">' + esc(r.title || r.listing_id) + '</div>' +
-                '<div class="m">' + esc(r.account) + ' · ' + esc(r.listing_id) + '</div>' +
-                (r.memberships ? '<div style="margin-top:4px">' + taMemberChips(r, true) + '</div>' : '') + '</div>';
-            }).join('') : '<div class="alx-empty">Nothing in this bucket — clean.</div>') +
-            '</div></div>';
-          h += '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Counted from the latest campaign sync in D1 (R8 — never Google/eBay live on page load) · as of ' + esc(String(d.as_of).slice(11, 16)) + ' UTC.</p>';
-          b.innerHTML = h;
-          b.querySelectorAll('[data-ta-tab]').forEach(function (el) {
-            el.onclick = function () { TA.tab = this.getAttribute('data-ta-tab'); paint(); };
-          });
-          taWirePause(b, paint);
-        }).catch(function (e) { b.innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>'; });
-      };
-      fillAccountSelect($('taWaAcct'), TA.acct, function () { TA.acct = $('taWaAcct').value; TA.at = 0; paint(); });
-      var rf = $('taWaRefresh');
-      if (rf) { rf.onclick = function () { TA.at = 0; paint(); }; }
-      paint();
-    }
-  };
+  /* wrongAds page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
   /* ————— Campaign watch: wrap, don't replace — the events/CSV machinery stays; the duplicate
      story on top now comes from the register with per-membership chips and the CPC ✕. ————— */

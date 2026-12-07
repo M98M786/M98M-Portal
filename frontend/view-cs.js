@@ -330,47 +330,7 @@
   }
 
   // ============================== CUSTOMER SERVICE ==============================
-  VIEWS.cs = {
-    label: 'Customer service',
-    icon: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 14h3v6H6a2 2 0 0 1-2-2z"/>' +
-      '<path d="M20 14h-3v6h1a2 2 0 0 0 2-2z"/><path d="M17 20a3 3 0 0 1-3 2h-2"/>',
-    roles: CS_ROLES,
-    order: 30,
-    prefetch: function () {
-      return api('accountList').then(function (d) { if (typeof cacheWrite === 'function') { cacheWrite('accountList', {}, d); } });
-    },
-    badge: function () { return (STATE.counts && STATE.counts.cs) || 0; },
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Customer service</h1>' +
-          '<span class="sub">Returns, refunds and appeals · the 19-column case, on ' + esc(csLabel(CS_CASE_TAB)) + '</span>' +
-          '<button class="minibtn" id="csNewBtn" style="margin-left:auto">New case</button>' +
-          '<button class="minibtn" id="csRefresh">Refresh</button>' +
-        '</div>' +
-        csPiiBanner('Buyer addresses, order numbers and the order’s earning are on this screen.') +
-        '<div class="card enter d1"><div class="hd">Account ' +
-          '<span class="hint">the case tab lives with this account’s sheets</span></div>' +
-          '<div class="bd"><div class="cs-bar" id="csBar">' + csAccountBar('csAcc') + '</div>' +
-            '<div class="cs-note" id="csWhere">Choose an account to load its cases.</div></div>' +
-        '</div>' +
-        '<div class="card enter d2" style="margin-top:16px"><div class="hd">Open a case ' +
-          '<span class="hint" id="csLiveHint">live listing figures load with the account</span></div>' +
-          '<div class="bd" id="csComposer"></div>' +
-        '</div>' +
-        '<div class="card enter d3" style="margin-top:16px"><div class="hd">Cases ' +
-          '<span class="hint" id="csCasesHint">newest first</span></div>' +
-          '<div class="bd"><div class="cs-tiles" id="csTiles"></div>' +
-            '<div id="csList"><div class="spinner"></div></div></div>' +
-        '</div>' +
-        '<datalist id="csProdList"></datalist>';
-    },
-    init: function () {
-      $('csRefresh').onclick = function () { csLoadCases(); csLoadLive(); };
-      $('csNewBtn').onclick = function () { csToggleComposer(!CS_COMPOSER); };
-      csWireAccount('csAcc', function () { csWhereRefresh(); csLoadCases(); csLoadLive(); });
-      csToggleComposer(CS_COMPOSER || !!CS_PREFILL);
-      csLoadAccounts(function () { csLoadCases(); csLoadLive(); });
-    }
-  };
+  /* cs page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
   function csPiiBanner(what) {
     return '<div class="cs-pii enter d1"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/>' +

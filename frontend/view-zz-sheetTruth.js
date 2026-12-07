@@ -595,28 +595,5 @@
     }).catch(function (e) { body.innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>'; });
   }
 
-  VIEWS.dailyReport = {
-    label: 'Daily report',
-    icon: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
-    roles: ['Management', 'Ops Head'],
-    order: 9,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Daily <span class="goldtext">report</span></h1>' +
-        '<span class="sub">one day, every account — straight from that day’s tabs</span>' +
-        '<span style="margin-left:auto;display:flex;gap:6px;align-items:center">' +
-        '<button class="minibtn" id="dxPrev">←</button>' +
-        '<b id="dxDayLbl" style="font-size:12.5px;font-variant-numeric:tabular-nums">' + esc(DX.day) + '</b>' +
-        '<button class="minibtn" id="dxNext">→</button>' +
-        '<input type="date" id="dxPick" value="' + esc(DX.day) + '">' +
-        '</span></div>' +
-        '<div id="dxBody"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      var pv = $('dxPrev'), nx = $('dxNext'), pk = $('dxPick');
-      if (pv) { pv.onclick = function () { DX.day = sxShift(DX.day, -1); if (pk) { pk.value = DX.day; } dxLoad(); }; }
-      if (nx) { nx.onclick = function () { DX.day = sxShift(DX.day, 1); if (pk) { pk.value = DX.day; } dxLoad(); }; }
-      if (pk) { pk.onchange = function () { if (this.value) { DX.day = this.value; dxLoad(); } }; }
-      dxLoad();
-    }
-  };
+  /* dailyReport page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 })();

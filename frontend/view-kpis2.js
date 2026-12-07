@@ -163,34 +163,7 @@
     if (!window.__k2Resize) { window.__k2Resize = true; window.addEventListener('resize', function () { var e2 = $('k2Chart'), ec2 = window.echarts; if (e2 && ec2) { var i2 = ec2.getInstanceByDom(e2); if (i2) { i2.resize(); } } }); }
   }
 
-  VIEWS.kpis = {
-    label: 'Account KPIs',
-    icon: '<path d="M4 19V5M4 19h16"/><rect x="7" y="11" width="3" height="5"/><rect x="12" y="8" width="3" height="8"/><rect x="17" y="13" width="3" height="3"/>',
-    roles: ['Management', 'Ops Head'],
-    order: 8,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Account <span class="goldtext">KPIs</span></h1>' +
-        '<span class="sub">one page, one register — every account, every number with its verification chip</span>' +
-        '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">' +
-        '<select class="alx-sel" id="k2Acct"><option value="">All accounts</option></select>' +
-        [[7, '7 days'], [30, '30 days'], [90, '90 days']].map(function (p) {
-          return '<button class="minibtn' + (K2.days === p[0] ? ' on' : '') + '" data-k2-d="' + p[0] + '">' + p[1] + '</button>';
-        }).join('') + '</span></div>' +
-        '<div id="k2Body"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      fillAccountSelect($('k2Acct'), K2.acct, function () { K2.acct = $('k2Acct').value; k2Load(); });
-      document.querySelectorAll('[data-k2-d]').forEach(function (b) {
-        b.onclick = function () {
-          document.querySelectorAll('[data-k2-d]').forEach(function (x) { x.classList.remove('on'); });
-          this.classList.add('on');
-          K2.days = Number(this.getAttribute('data-k2-d')) || 30;
-          k2Load();
-        };
-      });
-      k2Load();
-    }
-  };
+  /* kpis page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
   /* 26 Nov (owner): "in the Business overview, at the bottom after Account health, merge Account
      KPIs". The overview hands over a tools strip; the account select and the day chips are built
@@ -225,9 +198,9 @@
     order: 9.5,
     hidden: true,
     render: function () {
-      setTimeout(function () { location.hash = 'kpis'; }, 30);
+      setTimeout(function () { location.hash = 'overview'; }, 30);   // 7 Dec: Account KPIs page retired; the KPIs sit at the foot of the Business overview
       return '<div class="hgroup enter d1"><h1>Account <span class="goldtext">report</span></h1>' +
-        '<span class="sub">merged into Account KPIs — taking you there…</span></div>';
+        '<span class="sub">merged into the Business overview — taking you there…</span></div>';
     },
     init: function () {}
   };

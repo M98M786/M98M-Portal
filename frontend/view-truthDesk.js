@@ -254,7 +254,7 @@
       box.querySelectorAll('[data-td-go]').forEach(function (c) {
         c.onclick = function () {
           var k = this.getAttribute('data-td-go');
-          if (k === 'mgmtDesk') { TD.tab = 'waiting'; tdPaint(); } else if (k) { tdGo(k); }
+          if (k === 'mgmtDesk') { TD.tab = 'waiting'; tdPaint(); } else if (k === 'alerts') { TD.tab = 'alerts'; tdPaint(); } else if (k) { tdGo(k); }
         };
       });
     });
@@ -316,6 +316,7 @@
     if (TD.tab === 'waiting') { tdWaiting(box); }
     else if (TD.tab === 'queues') { tdQueues(box); }
     else if (TD.tab === 'manage') { tdManage(box); }
+    else if (TD.tab === 'alerts') { FOLD(box, 'alerts'); }
     else { tdDepts(box); }
   }
 
@@ -398,6 +399,7 @@
         '<button class="td-tab" data-td-tab="queues">Queues</button>' +
         '<button class="td-tab" data-td-tab="departments">Departments</button>' +
         (tdIsMgmt() ? '<button class="td-tab" data-td-tab="manage">Manage a task</button>' : '') +
+        (VIEWS.alerts && canSee(VIEWS.alerts) ? '<button class="td-tab" data-td-tab="alerts">Alerts</button>' : '') +   /* 7 Dec: the Alerts centre lives here */
         '</div>' +
         '<div id="tdBody" class="enter d2"><div class="spinner"></div></div>';
     },
@@ -406,6 +408,7 @@
         b.onclick = function () { TD.tab = this.getAttribute('data-td-tab'); tdPaint(); };
       });
       $('tdRefresh').onclick = tdPaint;
+      if (window.__tdTab) { TD.tab = window.__tdTab; window.__tdTab = ''; }   // the triangle icon / tiles arrive on a chosen tab
       tdCounts();
       tdPaint();
     }

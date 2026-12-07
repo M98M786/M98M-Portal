@@ -104,7 +104,7 @@
   var AM_ROLES = ['Advertising Manager', 'Management', 'Ops Head']; /* review 4 */
 
   VIEWS.advertising = {
-    label: 'Advertising',
+    label: 'Advertising', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at the /ads/ portal only (its shell un-hides it there) */
     icon: '<path d="M4 10v4a1 1 0 0 0 1 1h2.5l4.5 4V5L7.5 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.8 6a8 8 0 0 1 0 12"/>',
     roles: AM_ROLES,
     order: 23,

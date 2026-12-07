@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261207-0509';
+var BUILD = '20261207-1250';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -1740,8 +1740,8 @@ VIEWS.home = {
          Dispatch and Business overview render (HOME_EQUALS_OVERVIEW). */
       truthPage({}).then(function(d){
         var L=d.metrics.LATE_NOW.value;
-        slots.late=tile('Late right now', String(L.n), (L.n?gbp(L.gbp)+' of orders past eBay\u2019s own ship-by':'nothing past its ship-by')+' '+mChip(d.metrics.LATE_NOW), 'dispatch', L.n?'bad':'ok'); paint();
-      }).catch(function(){ slots.late=tile('Late right now','—','the register did not answer','dispatch',''); paint(); });
+        slots.late=tile('Late right now', String(L.n), (L.n?gbp(L.gbp)+' of orders past eBay\u2019s own ship-by':'nothing past its ship-by')+' '+mChip(d.metrics.LATE_NOW), 'tracking', L.n?'bad':'ok'); paint();
+      }).catch(function(){ slots.late=tile('Late right now','—','the register did not answer','tracking',''); paint(); });
       api('csDesk',{}).then(function(d){
         var ours=0; ((d&&d.open)||[]).forEach(function(c){ if(c.our_move){ ours++; } });
         slots.cs=tile('Customer Service needs our reply', String(ours), ((d&&d.open)||[]).length-ours+' more waiting on the buyer or the post', 'csDesk', ours?'warn':'ok'); paint();
@@ -1800,6 +1800,68 @@ VIEWS.home = {
     hc.done.catch(function(){ if(!hc.painted && $('agendaBox')){ $('agendaBox').textContent='No agenda posted for today yet.'; } });
   }
 };
+
+/* ---------- view-aa-fold.js ---------- */
+/* view-aa-fold.js — 7 Dec 2026 (owner): retired sidebar pages live on INSIDE their host page as click-box
+ * sections, so nothing they showed is lost and nothing is drawn twice. The host keeps its own body under the
+ * first box; every other box paints a retired page's own render() + init() in its place — the same code,
+ * the same data, one home. Loads first (aa-) so every host can call it.
+ *   FOLD(boxEl, key)                       paint VIEWS[key] into boxEl (role gate honoured)
+ *   FOLDBAR(anchorId, prefix, items)       items = [[hostLabel], [key, label], ...]; the bar sits under the
+ *                                          host's hgroup (found from the anchor button), the host body moves
+ *                                          into #<prefix>Main, the sections paint into #<prefix>Fold.
+ * window.__foldOpen = { prefix: key } before renderView() opens that section on arrival (links from elsewhere). */
+(function () {
+  'use strict';
+  VIEW_CSS.push(
+    '.fold-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}' +
+    '.fold-box{padding:7px 14px;border-radius:10px;border:1px solid var(--gold-line);font-weight:800;font-size:12.5px;cursor:pointer;color:var(--text-2);background:transparent;user-select:none}' +
+    '.fold-box:hover{color:var(--text)}' +
+    '.fold-box.on{color:var(--gold);border-color:var(--gold);background:rgba(212,175,55,.12)}' +
+    '.fold-sub .hgroup h1{font-size:20px}'
+  );
+  function foldInto(boxEl, key) {
+    var v = VIEWS[key];
+    if (!boxEl) { return false; }
+    if (!v || !canSee(v)) { boxEl.innerHTML = '<div class="card"><div class="bd">This section is not part of your version.</div></div>'; return false; }
+    try { boxEl.innerHTML = '<div class="fold-sub">' + v.render() + '</div>'; }
+    catch (e) { boxEl.innerHTML = '<div class="card"><div class="bd">This section could not be drawn. Nothing was changed.</div></div>'; return false; }
+    if (typeof v.init === 'function') { try { v.init(); } catch (e2) { try { console.error('fold ' + key, e2); } catch (e3) {} } }
+    return true;
+  }
+  window.FOLD = foldInto;
+  window.FOLDBAR = function (anchorId, prefix, items) {
+    var anchor = document.getElementById(anchorId);
+    if (!anchor) { return; }
+    var hg = anchor.closest ? (anchor.closest('.hgroup') || anchor) : anchor;
+    var parent = hg.parentNode;
+    if (!parent) { return; }
+    var shown = items.filter(function (it, i) { return i === 0 || (VIEWS[it[0]] && canSee(VIEWS[it[0]])); });
+    if (shown.length < 2) { return; }                    // nothing to fold for this person: the host stays as it was
+    var main = document.createElement('div'); main.id = prefix + 'Main';
+    var fold = document.createElement('div'); fold.id = prefix + 'Fold'; fold.style.display = 'none';
+    var bar = document.createElement('div'); bar.className = 'fold-bar enter d1';
+    var next = hg.nextSibling, moved = [];
+    while (next) { moved.push(next); next = next.nextSibling; }
+    moved.forEach(function (n) { main.appendChild(n); });
+    parent.appendChild(bar); parent.appendChild(main); parent.appendChild(fold);
+    var cur = '';
+    function paint() { bar.querySelectorAll('.fold-box').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-fold') === cur); }); }
+    function go(key) {
+      cur = key || '';
+      if (!cur) { fold.style.display = 'none'; fold.innerHTML = ''; main.style.display = ''; }
+      else { main.style.display = 'none'; fold.style.display = ''; foldInto(fold, cur); }
+      paint();
+    }
+    bar.innerHTML = shown.map(function (it, i) {
+      return '<span class="fold-box" data-fold="' + (i === 0 ? '' : esc(it[0])) + '">' + esc(i === 0 ? it[0] : it[1]) + '</span>';
+    }).join('');
+    bar.querySelectorAll('.fold-box').forEach(function (b) { b.onclick = function () { go(this.getAttribute('data-fold')); }; });
+    var want = (window.__foldOpen && window.__foldOpen[prefix]) || '';
+    if (window.__foldOpen) { delete window.__foldOpen[prefix]; }
+    go(want && VIEWS[want] && canSee(VIEWS[want]) ? want : '');
+  };
+})();
 
 /* ---------- view-accountHealth.js ---------- */
 /* view-accountHealth.js — V2 Phase C (§9-C "account health, own menu"): one row per selling
@@ -15833,7 +15895,7 @@ VIEW_CSS.push(
   var AM_ROLES = ['Advertising Manager', 'Management', 'Ops Head']; /* review 4 */
 
   VIEWS.advertising = {
-    label: 'Advertising',
+    label: 'Advertising', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at the /ads/ portal only (its shell un-hides it there) */
     icon: '<path d="M4 10v4a1 1 0 0 0 1 1h2.5l4.5 4V5L7.5 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.8 6a8 8 0 0 1 0 12"/>',
     roles: AM_ROLES,
     order: 23,
@@ -15874,971 +15936,6 @@ VIEW_CSS.push(
       amLoad();
     }
   };
-})();
-
-/* ---------- view-agenda.js ---------- */
-/* §20.1 Daily agenda + §20.2 Meetings.
-   Views: VIEWS.agenda, VIEWS.meetings.
-   Backend: todayAgenda, setAgenda, congratulate, agendaHistory, createMeeting, rsvp, myMeetings, meetingGrid. */
-(function () {
-'use strict';
-
-/* §26.1 departments and the composer roles of §20.1/§20.2. Hiding a control here is cosmetic —
-   the server refuses the same calls from the same roles (RL-1/RL-4). */
-var DEPTS = ['Hunting', 'Listing', 'Advertising', 'CS', 'Order Processing'];
-var COMPOSER_ROLES = ['Management', 'Ops Head', 'Team Lead'];
-var HISTORY_ROLES = ['Management', 'Ops Head'];
-
-/* §20.2 — the two RSVP answers are fixed company copy: button label and stored answer are this text. */
-var RSVP_YES = 'Yes sir, I will be there';
-var RSVP_NO = "Can't attend (+reason)";
-
-var REFRESH_MS = 300000;   /* today's agenda is set once a day — a 5-min poll is plenty and spares the sheet backend (was 60s, 8 Sept overload work) */
-var DEFAULT_DURATION = 30;
-var DEFAULT_REMINDERS = '60,10';                 // §20.2 default reminder_offsets
-
-var agenda = null;
-var hitSeen = null;        // null until the first payload — so a page load can never celebrate (§25.5)
-var composerRows = [];
-var historyRows = [];
-var people = {};           // email -> name, learned only from payloads this user already holds
-
-var meetings = [];
-var gridOpenId = '';
-var gridData = null;
-
-VIEW_CSS.push([
-  /* .scroll and .minibtn belong to the Royal preview but are not in the shell's stylesheet yet;
-     these are the preview's own values, identical in every view module. */
-  '.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}',
-  '.minibtn{padding:6px 12px;border:1px solid rgba(120,132,152,.35);border-radius:8px;font-weight:800;font-size:12px;color:var(--text-2);transition:all .15s}',
-  '.minibtn:hover{border-color:var(--blue);color:var(--blue-2);box-shadow:var(--glow-blue)}',
-
-  '.ag-col{display:grid;gap:16px;align-content:start}',
-  '.ag-empty{color:var(--text-3);font-weight:600;font-size:13px;padding:4px 0}',
-  '.ag-t{padding:12px 0}',
-  '.ag-t+.ag-t{border-top:1px solid var(--gold-line)}',
-  '.ag-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}',
-  '.ag-txt{font-weight:700;font-size:13.5px}',
-  '.ag-metric{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--blue-2)}',
-  '.ag-nums{display:flex;align-items:baseline;gap:6px;margin-top:7px;font-size:13px;font-weight:800;color:var(--text-2)}',
-  '.ag-sep{color:var(--text-3);font-weight:700}',
-  '.ag-pc{margin-left:auto;font-size:14px;font-weight:800;color:var(--blue-2)}',
-  '.ag-bar{position:relative;height:8px;border-radius:99px;background:rgba(120,132,152,.22);margin-top:8px;overflow:hidden}',
-  '.ag-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:99px;background:linear-gradient(90deg,var(--blue-deep),var(--blue-2));box-shadow:var(--glow-blue);transition:width .9s cubic-bezier(.2,.8,.2,1)}',
-  '.ag-t.hit .ag-fill{background:linear-gradient(90deg,var(--gold-c),var(--gold-a) 52%,var(--gold-b));box-shadow:var(--glow-gold)}',
-  '.ag-t.hit .ag-txt{color:var(--gold-a)}',
-  '.pill.ag-hit{background:linear-gradient(135deg,rgba(233,169,60,.2),rgba(233,169,60,.05));color:var(--gold-a);border:1px solid var(--gold-line-hi)}',
-  '.pill.ag-miss{background:var(--bad-soft);color:var(--bad)}',
-  '.ag-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}',
-  '.ag-note{padding:9px 0;font-size:13px;font-weight:600;white-space:pre-line}',
-  '.ag-note+.ag-note{border-top:1px solid var(--gold-line)}',
-
-  '.medal{display:flex;align-items:flex-start;gap:11px;padding:11px 0}',
-  '.medal+.medal{border-top:1px solid var(--gold-line)}',
-  '.medal .m-ico{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:14px;background:linear-gradient(135deg,var(--gold-a),var(--gold-c));box-shadow:var(--glow-gold)}',
-  '.medal .m-body{flex:1;min-width:0}',
-  '.medal .m-text{font-size:13px;font-weight:700}',
-  '.medal .m-meta{font-size:11.5px;font-weight:700;color:var(--text-3);margin-top:3px}',
-
-  '.ag-cg{margin-top:10px;padding:12px 13px;border:1px solid var(--gold-line-hi);border-radius:10px;background:rgba(61,155,240,.06)}',
-  '.ag-2col{display:grid;grid-template-columns:1fr 1fr;gap:12px}',
-  '.ag-lab{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);margin:16px 0 8px}',
-  '.ag-hintline{display:block;font-size:11.5px;font-weight:600;color:var(--text-3);margin-top:10px}',
-  '.ag-trow{display:grid;grid-template-columns:1fr 92px 200px 34px;gap:8px;align-items:center;margin-bottom:8px}',
-  '.ag-trow input,.ag-trow select,.ag-ta{width:100%;padding:9px 11px;border-radius:9px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-weight:600}',
-  '.ag-trow input:focus,.ag-trow select:focus,.ag-ta:focus{outline:none;border-color:var(--blue);box-shadow:var(--glow-blue)}',
-  '.ag-ta{resize:vertical;min-height:72px}',
-  '.ag-hrow{padding:12px 0}',
-  '.ag-hrow+.ag-hrow{border-top:1px solid var(--gold-line)}',
-  '.ag-hmeta{font-size:11.5px;font-weight:700;color:var(--text-3);margin-top:3px}',
-  '.ag-hitem{font-size:12.5px;font-weight:600;color:var(--text-2);padding:3px 0}',
-
-  '.mt-item{padding:14px 0}',
-  '.mt-item+.mt-item{border-top:1px solid var(--gold-line)}',
-  '.mt-hd{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:6px}',
-  '.mt-title{font-size:14.5px;font-weight:800}',
-  '.pill.mt-yes{background:var(--ok-soft);color:var(--ok)}',
-  '.pill.mt-no{background:var(--bad-soft);color:var(--bad)}',
-  '.pill.mt-wait{background:var(--warn-soft);color:var(--warn)}',
-  '.pill.mt-live{background:linear-gradient(135deg,rgba(233,169,60,.2),rgba(233,169,60,.05));color:var(--gold-a);border:1px solid var(--gold-line-hi)}',
-  '.mt-soon{animation:mt-pulse 2.4s ease-in-out infinite}',
-  '@keyframes mt-pulse{0%,100%{box-shadow:0 0 0 rgba(61,155,240,0)}50%{box-shadow:var(--glow-blue)}}',
-  '.mt-rsvp{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}',
-  '.mt-reason{margin-top:10px}',
-  '.mt-reason input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-weight:600}',
-  '.mt-reason input:focus{outline:none;border-color:var(--blue);box-shadow:var(--glow-blue)}',
-  '.mt-grid{width:100%;border-collapse:collapse;font-size:12.5px;min-width:520px}',
-  '.mt-grid th{text-align:left;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);padding:8px 10px;border-bottom:1px solid var(--gold-line);white-space:nowrap}',
-  '.mt-grid td{padding:9px 10px;border-bottom:1px solid var(--gold-line);font-weight:600}',
-  '.mt-counts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}',
-
-  '.ag-confetti{position:fixed;top:0;left:0;right:0;bottom:0;pointer-events:none;z-index:60;overflow:hidden}',
-  '.ag-cp{position:absolute;top:-16px;width:8px;height:14px;border-radius:2px;background:linear-gradient(180deg,var(--gold-a),var(--gold-c));animation:ag-fall linear forwards}',
-  '.ag-cp.b{background:linear-gradient(180deg,var(--blue-2),var(--blue-deep))}',
-  '@keyframes ag-fall{to{transform:translateY(106vh) rotate(540deg);opacity:.1}}',
-
-  '@media (max-width:640px){.ag-2col{grid-template-columns:1fr}.ag-trow{grid-template-columns:1fr 1fr 34px}.ag-trow .tr-text{grid-column:1/-1}}'
-].join('\n'));
-
-/* ---------- shared helpers ---------- */
-
-/* esc() escapes & < > but leaves quotes, so anything landing in an HTML attribute needs this (RL-3). */
-function attr(v) { return esc(v).replace(/"/g, '&quot;'); }
-function has(list, v) { return list.indexOf(v) >= 0; }
-function myRole() { return (STATE.user && STATE.user.role) || ''; }
-function sameEmail(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
-function isMe(email) { return sameEmail(email, STATE.user && STATE.user.email); }
-function reduceMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
-function fail(what, e) { toast(what + ' — ' + ((e && e.message) || 'request failed')); }
-
-function dayLabel(ymd) {
-  var d = new Date(String(ymd || '') + 'T12:00:00+05:00');
-  if (isNaN(d.getTime())) return String(ymd || '');
-  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Karachi' });
-}
-
-function countUp(el, to, suffix) {
-  if (!el) return;
-  to = Number(to) || 0; suffix = suffix || '';
-  if (reduceMotion() || !window.requestAnimationFrame) { el.textContent = to + suffix; return; }
-  var start = 0;
-  function step(ts) {
-    if (!start) start = ts;
-    var p = Math.min(1, (ts - start) / 700);
-    el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))) + suffix;
-    if (p < 1) window.requestAnimationFrame(step);
-  }
-  window.requestAnimationFrame(step);
-}
-
-/* §25.5 — 110 gold+blue particles, fired ONLY when a target that was not hit becomes hit. */
-function celebrate() {
-  if (reduceMotion()) return;
-  var wrap = document.createElement('div');
-  wrap.className = 'ag-confetti';
-  for (var i = 0; i < 110; i++) {
-    var p = document.createElement('i');
-    p.className = 'ag-cp' + (i % 2 ? ' b' : '');
-    p.style.left = (Math.random() * 100) + '%';
-    p.style.transform = 'rotate(' + Math.round(Math.random() * 360) + 'deg)';
-    p.style.animationDelay = (Math.random() * 0.5).toFixed(2) + 's';
-    p.style.animationDuration = (1.6 + Math.random() * 1.3).toFixed(2) + 's';
-    wrap.appendChild(p);
-  }
-  document.body.appendChild(wrap);
-  setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 3400);
-}
-
-/* A view has no unmount hook: the timer stops itself once its sentinel leaves the DOM. */
-function keepFresh(sentinelId, fn) {
-  var t = setInterval(function () {
-    if (!document.getElementById(sentinelId)) { clearInterval(t); return; }
-    fn();
-  }, REFRESH_MS);
-}
-
-function learnPerson(email, name) {
-  var e = String(email || '').trim();
-  if (e.indexOf('@') > 0) people[e] = String(name || '') || e;
-}
-function paintPeople(listId) {
-  var dl = $(listId);
-  if (!dl) return;
-  var h = '', k;
-  for (k in people) {
-    if (!people.hasOwnProperty(k)) continue;
-    h += '<option value="' + attr(k) + '">' + esc(people[k]) + '</option>';
-  }
-  dl.innerHTML = h;
-}
-
-function audienceSelectHtml(id, withAny, personLabel) {
-  var h = '<select id="' + attr(id) + '">';
-  if (withAny) h += '<option value="">Any audience</option>';
-  h += '<option value="ALL">ALL</option>';
-  for (var i = 0; i < DEPTS.length; i++) h += '<option value="' + attr(DEPTS[i]) + '">' + esc(DEPTS[i]) + '</option>';
-  h += '<option value="__person">' + esc(personLabel) + '</option></select>';
-  return h;
-}
-
-/* =====================================================================
-   §20.1 — DAILY AGENDA
-   ===================================================================== */
-
-VIEWS.agenda = {
-  label: 'Daily agenda',
-  order: 10,
-  roles: '*',
-  prefetch: function () { return agFetch(); },
-  icon: '<path d="M8 3v3M16 3v3"/><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M3 11h18"/><path d="M8 15.5l2.2 2.2L16 12"/>',
-  render: function () {
-    return '<div class="hgroup enter d1"><h1>Daily <span class="goldtext">agenda</span></h1>' +
-        '<span class="sub" id="agSub">Loading today’s agenda…</span></div>' +
-      '<div class="grid g-2">' +
-        '<div class="ag-col enter d2">' +
-          '<div class="card"><div class="hd">Today’s targets <span class="hint">live progress</span></div>' +
-            '<div class="bd" id="agTargets"><div class="spinner"></div></div></div>' +
-          '<div class="card"><div class="hd">Yesterday <span class="hint" id="agYHint"></span></div>' +
-            '<div class="bd" id="agYesterday"><div class="ag-empty">Loading…</div></div></div>' +
-        '</div>' +
-        '<div class="ag-col enter d3">' +
-          '<div class="card ideas"><div class="hd">Shoutouts 🎉 <span class="hint">congratulations today</span></div>' +
-            '<div class="bd" id="agShoutouts"><div class="ag-empty">Loading…</div></div></div>' +
-          '<div class="card"><div class="hd">Notes &amp; announcements</div>' +
-            '<div class="bd" id="agNotes"><div class="ag-empty">Loading…</div></div></div>' +
-        '</div>' +
-      '</div>' +
-      '<div id="agComposeWrap"></div><div id="agHistoryWrap"></div>' +
-      '<datalist id="agPeopleList"></datalist>';
-  },
-  init: function () {
-    load(false);
-    keepFresh('agTargets', function () { load(true); });
-  }
-};
-
-/* Fetch and paint are separated so the sign-in warm-up can share the fetch, and so a return
-   visit paints the last agenda at once and lets the fresh one replace it — same rhythm as the
-   business overview. */
-function agFetch() {
-  return api('todayAgenda').then(function (a) {
-    if (typeof cacheWrite === 'function') { cacheWrite('todayAgenda', {}, a); }
-    return a;
-  });
-}
-
-function agApply(a) {
-  agenda = a;
-  var s = a.shoutouts || [];
-  for (var i = 0; i < s.length; i++) { learnPerson(s[i].from, s[i].from_name); learnPerson(s[i].to, s[i].to_name); }
-  paintPeople('agPeopleList');
-  paintHeader();
-  paintTargets();
-  paintYesterday();
-  paintShoutouts();
-  paintNotes();
-  buildComposer();
-  checkCelebration();
-}
-
-function load(silent) {
-  var had = (typeof cacheRead === 'function') ? cacheRead('todayAgenda', {}) : null;
-  if (had && !silent) { try { agApply(had); } catch (e) { had = null; } }
-  return agFetch().then(function (a) {
-    agApply(a);
-  }).catch(function (e) {
-    if (silent || had) return;
-    var box = $('agTargets');
-    if (box) box.innerHTML = '<div class="ag-empty">Could not load the agenda. Nothing was changed.</div>';
-    fail('Could not load the agenda', e);
-  });
-}
-
-/* A hit is only ever announced on a refresh that flips it — never on the first payload (§25.5). */
-function checkCelebration() {
-  var now = {}, list = (agenda && agenda.targets) || [], i, key, fresh = null;
-  for (i = 0; i < list.length; i++) {
-    if (!list[i].tracked || !(Number(list[i].progress) >= 100)) continue;
-    key = list[i].id || ('#' + i + ':' + list[i].text);
-    now[key] = list[i].text;
-  }
-  if (hitSeen === null) { hitSeen = now; return; }
-  for (key in now) { if (now.hasOwnProperty(key) && !hitSeen[key]) fresh = now[key]; }
-  hitSeen = now;
-  if (fresh) { celebrate(); toast('🎉 Target hit: ' + fresh); }
-}
-
-function paintHeader() {
-  var sub = $('agSub');
-  if (!sub || !agenda) return;
-  var dept = (agenda.audience && agenda.audience.dept) || '';
-  sub.innerHTML = esc(dayLabel(agenda.date)) + ' · <span class="pill role">' +
-    esc(dept === '*' ? 'All departments' : dept) + '</span>';
-}
-
-function targetHtml(t, i, isY) {
-  var hit = isY ? (t.hit === true) : !!(t.tracked && Number(t.progress) >= 100);
-  var missed = isY && t.hit === false;
-  var h = '<div class="ag-t' + (hit ? ' hit' : '') + '">' +
-    '<div class="ag-head"><span class="ag-txt">' + esc(t.text) + '</span>';
-  if (t.metric_label) h += '<span class="ag-metric">' + esc(t.metric_label) + '</span>';
-  if (hit) h += '<span class="pill ag-hit">Hit</span>';
-  else if (missed) h += '<span class="pill ag-miss">Missed</span>';
-  h += '</div>';
-  if (t.tracked) {
-    h += '<div class="ag-nums"><span class="num ag-val" data-to="' + Number(t.value || 0) + '">0</span>' +
-      '<span class="ag-sep">/</span><span class="num">' + Number(t.target || 0) + '</span>' +
-      '<span class="ag-pc num' + (hit ? ' goldtext' : '') + '" data-to="' + Number(t.progress || 0) + '">0%</span></div>' +
-      '<div class="ag-bar"><span class="ag-fill" data-w="' + Number(t.progress || 0) + '"></span></div>';
-  } else if (t.target) {
-    h += '<div class="ag-nums"><span class="ag-sep">Target</span><span class="num">' + Number(t.target) + '</span></div>';
-  }
-  if (hit) {
-    h += '<div class="ag-act"><button class="minibtn ag-congrat" data-i="' + i + '" data-y="' + (isY ? 1 : 0) + '">' +
-      '🎉 congratulate</button></div>';
-  }
-  return h + '</div>';
-}
-
-function animateBox(box) {
-  var i, els = box.querySelectorAll('.ag-fill');
-  for (i = 0; i < els.length; i++) {
-    (function (el) {
-      var w = Number(el.getAttribute('data-w')) || 0;
-      setTimeout(function () { el.style.width = w + '%'; }, 40);
-    })(els[i]);
-  }
-  els = box.querySelectorAll('.ag-val');
-  for (i = 0; i < els.length; i++) countUp(els[i], els[i].getAttribute('data-to'), '');
-  els = box.querySelectorAll('.ag-pc');
-  for (i = 0; i < els.length; i++) countUp(els[i], els[i].getAttribute('data-to'), '%');
-}
-
-function wireCongrat(box, list) {
-  var btns = box.querySelectorAll('.ag-congrat');
-  for (var i = 0; i < btns.length; i++) {
-    (function (btn) {
-      btn.onclick = function () {
-        var t = list[Number(btn.getAttribute('data-i'))];
-        if (!t) return;
-        openCongrat(btn.parentNode.parentNode, t.text, t.id || '');   /* .ag-congrat > .ag-act > .ag-t */
-      };
-    })(btns[i]);
-  }
-}
-
-function paintTargets() {
-  var box = $('agTargets');
-  if (!box) return;
-  var list = (agenda && agenda.targets) || [];
-  if (!list.length) { box.innerHTML = '<div class="ag-empty">No targets set for today yet.</div>'; return; }
-  var h = '';
-  for (var i = 0; i < list.length; i++) h += targetHtml(list[i], i, false);
-  box.innerHTML = h;
-  animateBox(box);
-  wireCongrat(box, list);
-}
-
-function paintYesterday() {
-  var box = $('agYesterday');
-  if (!box) return;
-  var y = (agenda && agenda.yesterday) || {};
-  var hint = $('agYHint');
-  if (hint) hint.textContent = y.date ? dayLabel(y.date) : '';
-  var list = y.targets || [];
-  if (!list.length) { box.innerHTML = '<div class="ag-empty">No targets were set yesterday.</div>'; return; }
-  var h = '';
-  for (var i = 0; i < list.length; i++) h += targetHtml(list[i], i, true);
-  box.innerHTML = h;
-  animateBox(box);
-  wireCongrat(box, list);
-}
-
-function paintShoutouts() {
-  var box = $('agShoutouts');
-  if (!box) return;
-  var list = (agenda && agenda.shoutouts) || [];
-  if (!list.length) {
-    box.innerHTML = '<div class="ag-empty">No shoutouts yet today — send the first one.</div>';
-    return;
-  }
-  var h = '', i, s;
-  for (i = 0; i < list.length; i++) {
-    s = list[i];
-    h += '<div class="medal"><span class="m-ico">🥇</span><div class="m-body">' +
-      '<div class="m-text">' + esc(s.text) + '</div>' +
-      '<div class="m-meta">' + esc(s.from_name || s.from) + ' → ' + esc(s.to_name || s.to) +
-      (s.at ? ' · ' + esc(fmtPkt(s.at)) : '') + '</div></div>';
-    if (s.to && !isMe(s.to)) {
-      h += '<button class="minibtn ag-again" data-i="' + i + '">🎉 congratulate</button>';
-    }
-    h += '</div>';
-  }
-  box.innerHTML = h;
-  var btns = box.querySelectorAll('.ag-again');
-  for (i = 0; i < btns.length; i++) {
-    (function (btn) {
-      btn.onclick = function () {
-        var s2 = list[Number(btn.getAttribute('data-i'))];
-        if (!s2) return;
-        btn.disabled = true;
-        sendCongrat(s2.to, '', '', function () { btn.disabled = false; });
-      };
-    })(btns[i]);
-  }
-}
-
-function paintNotes() {
-  var box = $('agNotes');
-  if (!box) return;
-  var list = (agenda && agenda.notes) || [];
-  if (!list.length) { box.innerHTML = '<div class="ag-empty">Nothing announced today.</div>'; return; }
-  var h = '';
-  for (var i = 0; i < list.length; i++) h += '<div class="ag-note">' + esc(list[i]) + '</div>';
-  box.innerHTML = h;
-}
-
-/* §20.1 one-click congratulate. The panel only asks who it is for — the backend refuses a
-   congratulation to yourself and refuses a reference that is not real credit already earned. */
-function openCongrat(row, prefill, ref) {
-  if (!row) return;
-  var old = row.querySelector ? row.querySelector('.ag-cg') : null;
-  if (old) { old.parentNode.removeChild(old); return; }
-  var panel = document.createElement('div');
-  panel.className = 'ag-cg';
-  panel.innerHTML = '<div class="field"><label>Congratulate (email)</label>' +
-      '<input type="email" class="cg-to" list="agPeopleList" placeholder="teammate’s email"></div>' +
-    '<div class="field"><label>Message</label><input type="text" class="cg-msg" maxlength="240"></div>' +
-    '<div class="ag-act"><button class="btn-gold cg-send">🎉 congratulate</button>' +
-    '<button class="btn-ghost cg-cancel">Cancel</button></div>';
-  row.appendChild(panel);
-  var to = panel.querySelector('.cg-to');
-  var msg = panel.querySelector('.cg-msg');
-  msg.value = prefill ? String(prefill) : '';
-  to.focus();
-  panel.querySelector('.cg-cancel').onclick = function () { panel.parentNode.removeChild(panel); };
-  panel.querySelector('.cg-send').onclick = function () {
-    sendCongrat(to.value, msg.value, ref, null);
-  };
-}
-
-function sendCongrat(to, text, ref, done) {
-  to = String(to || '').trim();
-  if (to.indexOf('@') < 1) { toast('Type the email address of the person you are congratulating.'); if (done) done(); return; }
-  api('congratulate', { to: to, text: String(text || '').trim(), ref: ref || '' }).then(function () {
-    toast('🎉 Congratulations sent.');
-    load(true);
-  }).catch(function (e) {
-    fail('Could not send the congratulation', e);
-  }).then(function () { if (done) done(); });
-}
-
-/* ---------- composer (Management / Ops Head / Team Lead) ---------- */
-
-function buildComposer() {
-  var wrap = $('agComposeWrap');
-  if (!wrap) return;
-  if (!agenda || !agenda.canCompose) { wrap.innerHTML = ''; return; }
-  if (wrap.getAttribute('data-built') === '1') return;
-  wrap.setAttribute('data-built', '1');
-  if (!composerRows.length) composerRows = [{ id: '', text: '', target: '', metric: '' }];
-
-  wrap.innerHTML = '<div class="grid g-2" style="margin-top:16px">' +
-      '<div class="card enter d2"><div class="hd">Compose the agenda ' +
-        '<span class="hint">Management · Ops Head · Team Lead</span></div><div class="bd">' +
-        '<div class="ag-2col">' +
-          '<div class="field"><label>Date</label><input type="date" id="agcDate"></div>' +
-          '<div class="field"><label>Audience</label>' + audienceSelectHtml('agcAud', false, 'Person…') + '</div>' +
-        '</div>' +
-        '<div class="field hidden" id="agcPersonWrap"><label>Person (email)</label>' +
-          '<input type="email" id="agcPerson" list="agPeopleList" placeholder="teammate’s email"></div>' +
-        '<div class="ag-lab">Day targets</div><div id="agcRows"></div>' +
-        '<button class="minibtn" id="agcAdd">+ Add target</button>' +
-        '<div class="field"><label>Notes / announcements</label><textarea class="ag-ta" id="agcNotes"></textarea></div>' +
-        '<button class="btn-gold" id="agcSave" style="margin-top:14px">Post agenda</button>' +
-        '<span class="ag-hintline">Posting replaces the targets and notes for that date and audience. ' +
-        'A linked metric fills its bar from your own approved work only.</span>' +
-      '</div></div>' +
-      '<div class="card ideas enter d3"><div class="hd">Shoutout 🎉 <span class="hint">lands on today’s agenda</span></div><div class="bd">' +
-        '<div class="field"><label>To (email)</label><input type="email" id="agcTo" list="agPeopleList" placeholder="teammate’s email"></div>' +
-        '<div class="field"><label>Message</label><input type="text" id="agcMsg" maxlength="240"></div>' +
-        '<button class="btn-gold" id="agcSend" style="margin-top:14px">🎉 congratulate</button>' +
-        '<span class="ag-hintline">Everyone sees it, and the person is notified.</span>' +
-      '</div></div>' +
-    '</div>';
-
-  $('agcDate').value = agenda.date || '';
-  $('agcAud').onchange = function () {
-    $('agcPersonWrap').classList.toggle('hidden', this.value !== '__person');
-  };
-  $('agcAdd').onclick = function () {
-    readComposerRows();
-    composerRows.push({ id: '', text: '', target: '', metric: '' });
-    paintComposerRows();
-  };
-  $('agcSave').onclick = saveAgenda;
-  $('agcSend').onclick = function () {
-    var to = $('agcTo'), msg = $('agcMsg');
-    sendCongrat(to.value, msg.value, '', function () { to.value = ''; msg.value = ''; });
-  };
-  paintComposerRows();
-  buildHistory();
-}
-
-function metricOptions(selected) {
-  var list = (agenda && agenda.metrics) || [];
-  var h = '<option value="">No linked metric</option>';
-  for (var i = 0; i < list.length; i++) {
-    h += '<option value="' + attr(list[i].key) + '"' + (list[i].key === selected ? ' selected' : '') + '>' +
-      esc(list[i].label) + '</option>';
-  }
-  return h;
-}
-
-function paintComposerRows() {
-  var box = $('agcRows');
-  if (!box) return;
-  var h = '', i, r;
-  for (i = 0; i < composerRows.length; i++) {
-    r = composerRows[i];
-    h += '<div class="ag-trow" data-r="' + i + '">' +
-      '<input type="text" class="tr-text" maxlength="200" placeholder="e.g. 20 listings today" value="' + attr(r.text) + '">' +
-      '<input type="number" class="tr-num" min="1" step="1" placeholder="No." value="' + attr(r.target) + '">' +
-      '<select class="tr-metric">' + metricOptions(r.metric) + '</select>' +
-      '<button class="minibtn tr-del" title="Remove">✕</button>' +
-      '</div>';
-  }
-  box.innerHTML = h;
-  var dels = box.querySelectorAll('.tr-del');
-  for (i = 0; i < dels.length; i++) {
-    (function (btn) {
-      btn.onclick = function () {
-        readComposerRows();
-        composerRows.splice(Number(btn.parentNode.getAttribute('data-r')), 1);
-        if (!composerRows.length) composerRows = [{ id: '', text: '', target: '', metric: '' }];
-        paintComposerRows();
-      };
-    })(dels[i]);
-  }
-}
-
-function readComposerRows() {
-  var box = $('agcRows');
-  if (!box) return;
-  var rows = box.querySelectorAll('.ag-trow');
-  for (var i = 0; i < rows.length; i++) {
-    var idx = Number(rows[i].getAttribute('data-r'));
-    if (!composerRows[idx]) continue;
-    composerRows[idx].text = rows[i].querySelector('.tr-text').value;
-    composerRows[idx].target = rows[i].querySelector('.tr-num').value;
-    composerRows[idx].metric = rows[i].querySelector('.tr-metric').value;
-  }
-}
-
-function saveAgenda() {
-  readComposerRows();
-  var date = String($('agcDate').value || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Pick a date for this agenda.'); return; }
-  if (agenda && agenda.date && date < agenda.date) { toast('That date has passed — pick today or a later date.'); return; }
-
-  var aud = $('agcAud').value;
-  if (aud === '__person') {
-    aud = String($('agcPerson').value || '').trim();
-    if (aud.indexOf('@') < 1) { toast('Type the email address of the person this agenda is for.'); return; }
-  }
-
-  var targets = [], i, r;
-  for (i = 0; i < composerRows.length; i++) {
-    r = composerRows[i];
-    var text = String(r.text || '').trim();
-    var num = String(r.target || '').trim();
-    if (!text && !num && !r.metric) continue;
-    if (!text) { toast('Every target needs its text.'); return; }
-    if (r.metric && !num) { toast('A linked metric needs a number to count towards.'); return; }
-    if (num && !(Number(num) > 0)) { toast('A target number must be greater than zero.'); return; }
-    targets.push({ id: r.id || '', text: text, target: num === '' ? '' : Number(num), metric: r.metric || '' });
-  }
-
-  var btn = $('agcSave');
-  btn.disabled = true;
-  api('setAgenda', { date: date, audience: aud, targets: targets, notes: String($('agcNotes').value || '') })
-    .then(function () {
-      toast('Agenda posted for ' + dayLabel(date) + '.');
-      composerRows = [{ id: '', text: '', target: '', metric: '' }];
-      paintComposerRows();
-      $('agcNotes').value = '';
-      load(true);
-    })
-    .catch(function (e) { fail('Could not post the agenda', e); })
-    .then(function () { btn.disabled = false; });
-}
-
-/* ---------- history browser (agendaHistory is Management-side on the server too) ---------- */
-
-function buildHistory() {
-  var wrap = $('agHistoryWrap');
-  if (!wrap) return;
-  if (!has(HISTORY_ROLES, myRole())) { wrap.innerHTML = ''; return; }
-  wrap.innerHTML = '<div class="card enter d3" style="margin-top:16px">' +
-    '<div class="hd">Agenda history <span class="hint">browse by date</span></div><div class="bd">' +
-      '<div class="ag-2col">' +
-        '<div class="field"><label>From</label><input type="date" id="aghFrom"></div>' +
-        '<div class="field"><label>To</label><input type="date" id="aghTo"></div>' +
-      '</div>' +
-      '<div class="field"><label>Audience</label>' + audienceSelectHtml('aghAud', true, 'Person…') + '</div>' +
-      '<div class="field hidden" id="aghPersonWrap"><label>Person (email)</label>' +
-        '<input type="email" id="aghPerson" list="agPeopleList" placeholder="teammate’s email"></div>' +
-      '<button class="btn-ghost" id="aghGo" style="margin-top:14px">Browse</button>' +
-      '<div id="aghOut" style="margin-top:6px"></div>' +
-    '</div></div>';
-  // Pre-fill BOTH ends. Filling only "To" made the obvious next click send a range with no start,
-  // which the server rejected — and the person only saw "request failed".
-  $('aghTo').value = agenda.date || '';
-  $('aghFrom').value = agDaysBefore(agenda.date, 13);
-  $('aghAud').onchange = function () { $('aghPersonWrap').classList.toggle('hidden', this.value !== '__person'); };
-  $('aghGo').onclick = browseHistory;
-  enhanceDateRange($('aghFrom'), $('aghTo'), { tz: 'Pakistan' });
-}
-
-function agDaysBefore(ymd, days) {
-  var s = String(ymd || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
-  var p = s.split('-');
-  var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
-  d.setUTCDate(d.getUTCDate() - days);
-  var mm = String(d.getUTCMonth() + 1), dd = String(d.getUTCDate());
-  return d.getUTCFullYear() + '-' + (mm.length < 2 ? '0' + mm : mm) + '-' + (dd.length < 2 ? '0' + dd : dd);
-}
-
-function browseHistory() {
-  var payload = {};
-  var from = String($('aghFrom').value || '').trim();
-  var to = String($('aghTo').value || '').trim();
-  // Someone picking the two dates the wrong way round means "show me these two weeks", not an
-  // error. Swap them rather than refusing.
-  if (from && to && from > to) { var swap = from; from = to; to = swap; $('aghFrom').value = from; $('aghTo').value = to; }
-  if (from) payload.from = from;
-  if (to) payload.to = to;
-  var aud = $('aghAud').value;
-  if (aud === '__person') {
-    aud = String($('aghPerson').value || '').trim();
-    if (aud.indexOf('@') < 1) { toast('Type the email address to filter by.'); return; }
-  }
-  if (aud) payload.audience = aud;
-
-  var out = $('aghOut');
-  out.innerHTML = '<div class="spinner"></div>';
-  api('agendaHistory', payload).then(function (res) {
-    historyRows = res.agendas || [];
-    paintHistory(res);
-  }).catch(function (e) {
-    out.innerHTML = '<div class="ag-empty">Could not load the history.</div>';
-    fail('Could not load the history', e);
-  });
-}
-
-function paintHistory(res) {
-  var out = $('aghOut');
-  if (!out) return;
-  if (!historyRows.length) {
-    out.innerHTML = '<div class="ag-empty">No agendas in ' + esc(res.from) + ' → ' + esc(res.to) + '.</div>';
-    return;
-  }
-  var h = '', i, j, row, t;
-  for (i = 0; i < historyRows.length; i++) {
-    row = historyRows[i];
-    h += '<div class="ag-hrow"><div class="ag-head"><span class="ag-txt">' + esc(dayLabel(row.date)) + '</span>' +
-      '<span class="pill role">' + esc(row.audience) + '</span>' +
-      '<button class="minibtn agh-load" data-i="' + i + '" style="margin-left:auto">Load into composer</button></div>';
-    for (j = 0; j < (row.targets || []).length; j++) {
-      t = row.targets[j];
-      h += '<div class="ag-hitem">• ' + esc(t.text) + (t.target ? ' — <span class="num">' + Number(t.target) + '</span>' : '') +
-        (t.metric ? ' · ' + esc(t.metric) : '') + '</div>';
-    }
-    if (row.notes) h += '<div class="ag-note">' + esc(row.notes) + '</div>';
-    h += '<div class="ag-hmeta">' + (row.shoutouts || []).length + ' shoutout' + ((row.shoutouts || []).length === 1 ? '' : 's') +
-      ' · set by ' + esc(row.set_by) + (row.set_at ? ' · ' + esc(fmtPkt(row.set_at, true)) : '') + '</div></div>';
-  }
-  out.innerHTML = h;
-  var btns = out.querySelectorAll('.agh-load');
-  for (i = 0; i < btns.length; i++) {
-    (function (btn) {
-      btn.onclick = function () { loadIntoComposer(historyRows[Number(btn.getAttribute('data-i'))]); };
-    })(btns[i]);
-  }
-}
-
-function loadIntoComposer(row) {
-  if (!row || !$('agcRows')) return;
-  composerRows = [];
-  for (var i = 0; i < (row.targets || []).length; i++) {
-    composerRows.push({
-      id: row.targets[i].id || '',
-      text: row.targets[i].text || '',
-      target: row.targets[i].target || '',
-      metric: row.targets[i].metric || ''
-    });
-  }
-  if (!composerRows.length) composerRows = [{ id: '', text: '', target: '', metric: '' }];
-  paintComposerRows();
-  $('agcNotes').value = row.notes || '';
-  var aud = String(row.audience || 'ALL');
-  var sel = $('agcAud'), known = false;
-  for (var j = 0; j < sel.options.length; j++) { if (sel.options[j].value === aud) known = true; }
-  if (known) { sel.value = aud; $('agcPersonWrap').classList.add('hidden'); }
-  else { sel.value = '__person'; $('agcPersonWrap').classList.remove('hidden'); $('agcPerson').value = aud; }
-  $('agcDate').value = (agenda && agenda.date) || '';
-  toast('Loaded into the composer — check the date before posting.');
-  $('agcDate').scrollIntoView({ block: 'center' });
-}
-
-/* =====================================================================
-   §20.2 — MEETINGS
-   ===================================================================== */
-
-VIEWS.meetings = {
-  label: 'Meetings',
-  order: 45,
-  roles: '*',
-  prefetch: function () {
-    return api('myMeetings').then(function (d) { if (typeof cacheWrite === 'function') { cacheWrite('myMeetings', {}, d); } });
-  },
-  icon: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M5 3 2.5 5.5M19 3l2.5 2.5"/>',
-  render: function () {
-    return '<div class="hgroup enter d1"><h1>Meetings</h1>' +
-        '<span class="sub">Every time here is Pakistan time (PKT).</span></div>' +
-      '<div class="card enter d2"><div class="hd">My upcoming meetings <span class="hint" id="mtHint">…</span></div>' +
-        '<div class="bd" id="mtList"><div class="spinner"></div></div></div>' +
-      '<div id="mtGridWrap"></div><div id="mtCreateWrap"></div>' +
-      '<datalist id="mtPeopleList"></datalist>';
-  },
-  init: function () {
-    loadMeetings(false);
-    buildMeetingComposer();
-    keepFresh('mtList', function () { loadMeetings(true); });
-  }
-};
-
-function loadMeetings(silent) {
-  var mc = cachedCall('myMeetings', {}, function (res) {
-    meetings = res.meetings || [];
-    for (var i = 0; i < meetings.length; i++) learnPerson(meetings[i].created_by, meetings[i].created_by);
-    paintPeople('mtPeopleList');
-    paintMeetings();
-    var pending = 0;
-    for (i = 0; i < meetings.length; i++) { if (!meetings[i].myRsvp || !meetings[i].myRsvp.answer) pending++; }
-    STATE.counts.meetings = pending;
-    if (typeof refreshBadges === 'function') refreshBadges();
-    if (gridOpenId) loadGrid(gridOpenId, true);
-  });
-  return mc.done.catch(function (e) {
-    if (silent || mc.painted) return;
-    var box = $('mtList');
-    if (box) box.innerHTML = '<div class="ag-empty">Could not load your meetings.</div>';
-    fail('Could not load your meetings', e);
-  });
-}
-
-function startsIn(min) {
-  min = Number(min) || 0;
-  if (min < 1) return 'starts now';
-  if (min < 60) return 'starts in ' + min + ' min';
-  if (min < 1440) return 'starts in ' + Math.floor(min / 60) + ' h ' + (min % 60) + ' min';
-  return 'starts in ' + Math.round(min / 1440) + ' day' + (Math.round(min / 1440) === 1 ? '' : 's');
-}
-
-function whereHtml(v) {
-  var raw = String(v || '');
-  if (!raw) return '<span style="color:var(--text-3)">—</span>';
-  var url = safeUrl(raw);                       /* RL-3: only http/https ever becomes a link */
-  if (!url) return esc(raw);
-  return '<a href="' + attr(url) + '" target="_blank" rel="noopener noreferrer" style="color:var(--blue-2);font-weight:700">' + esc(raw) + '</a>';
-}
-
-function paintMeetings() {
-  var box = $('mtList');
-  if (!box) return;
-  var hint = $('mtHint');
-  if (hint) hint.textContent = meetings.length + (meetings.length === 1 ? ' meeting' : ' meetings');
-  if (!meetings.length) {
-    box.innerHTML = '<div class="ag-empty">No meetings scheduled for you right now.</div>';
-    return;
-  }
-  var h = '', i, m, ans, state;
-  for (i = 0; i < meetings.length; i++) {
-    m = meetings[i];
-    ans = (m.myRsvp && m.myRsvp.answer) ? String(m.myRsvp.answer) : '';
-    state = ans === RSVP_YES ? 'yes' : (ans ? 'no' : 'pending');
-    h += '<div class="mt-item" data-i="' + i + '"><div class="mt-hd">' +
-      '<span class="mt-title">' + esc(m.title) + '</span>' +
-      (state === 'yes' ? '<span class="pill mt-yes">Yes</span>' : '') +
-      (state === 'no' ? '<span class="pill mt-no">No</span>' : '') +
-      (state === 'pending' ? '<span class="pill mt-wait">Pending</span>' : '') +
-      (m.inProgress ? '<span class="pill mt-live">In progress</span>' :
-        '<span class="pill mt-wait' + (Number(m.minutesUntil) <= 60 ? ' mt-soon' : '') + '">' + esc(startsIn(m.minutesUntil)) + '</span>') +
-      '</div>' +
-      '<div class="tl-row"><span class="k">When</span><b>' + esc(fmtPkt(m.datetime_pkt, true)) + ' PKT</b>' +
-        '<span style="color:var(--text-3);font-weight:700">· ' + Number(m.duration) + ' min</span></div>' +
-      '<div class="tl-row"><span class="k">Where</span>' + whereHtml(m.location_link) + '</div>' +
-      '<div class="tl-row"><span class="k">Invited by</span><b>' + esc(m.created_by) + '</b></div>';
-    if (ans) {
-      h += '<div class="tl-row"><span class="k">My reply</span><b>' + esc(ans) + '</b>' +
-        (m.myRsvp.reason ? '<span style="color:var(--text-3);font-weight:700">· ' + esc(m.myRsvp.reason) + '</span>' : '') + '</div>';
-    }
-    h += '<div class="mt-rsvp">' +
-      '<button class="btn-gold mt-yes-btn" data-i="' + i + '">' + esc(RSVP_YES) + '</button>' +
-      '<button class="btn-ghost mt-no-btn" data-i="' + i + '">' + esc(RSVP_NO) + '</button>';
-    if (m.isCreator || has(HISTORY_ROLES, myRole())) {
-      h += '<button class="minibtn mt-grid-btn" data-id="' + attr(m.meeting_id) + '">Attendance grid</button>';
-    }
-    h += '</div><div class="mt-reason hidden"><input type="text" maxlength="500" placeholder="Reason for not attending"></div></div>';
-  }
-  box.innerHTML = h;
-  wireMeetings(box);
-}
-
-function wireMeetings(box) {
-  var i, btns = box.querySelectorAll('.mt-yes-btn');
-  for (i = 0; i < btns.length; i++) {
-    (function (btn) {
-      btn.onclick = function () {
-        var m = meetings[Number(btn.getAttribute('data-i'))];
-        if (!m) return;
-        btn.disabled = true;
-        sendRsvp(m.meeting_id, RSVP_YES, '', function () { btn.disabled = false; });
-      };
-    })(btns[i]);
-  }
-  btns = box.querySelectorAll('.mt-no-btn');
-  for (i = 0; i < btns.length; i++) {
-    (function (btn) {
-      btn.onclick = function () {
-        var item = btn.parentNode.parentNode;
-        var pane = item.querySelector('.mt-reason');
-        var input = pane.querySelector('input');
-        var m = meetings[Number(btn.getAttribute('data-i'))];
-        if (!m) return;
-        if (pane.className.indexOf('hidden') >= 0) {
-          pane.classList.remove('hidden');
-          input.focus();
-          return;
-        }
-        var reason = String(input.value || '').trim();
-        if (!reason) { toast('Add the reason you cannot attend.'); input.focus(); return; }
-        btn.disabled = true;
-        sendRsvp(m.meeting_id, RSVP_NO, reason, function () { btn.disabled = false; });
-      };
-    })(btns[i]);
-  }
-  btns = box.querySelectorAll('.mt-grid-btn');
-  for (i = 0; i < btns.length; i++) {
-    (function (btn) {
-      btn.onclick = function () {
-        var id = btn.getAttribute('data-id');
-        if (gridOpenId === id) { gridOpenId = ''; gridData = null; paintGrid(); return; }
-        gridOpenId = id;
-        loadGrid(id, false);
-      };
-    })(btns[i]);
-  }
-}
-
-function sendRsvp(meetingId, answer, reason, done) {
-  api('rsvp', { meeting_id: meetingId, answer: answer, reason: reason }).then(function () {
-    toast(answer === RSVP_YES ? 'Reply sent: ' + RSVP_YES : 'Reply sent — the organiser has your reason.');
-    loadMeetings(true);
-  }).catch(function (e) {
-    fail('Could not send your reply', e);
-  }).then(function () { if (done) done(); });
-}
-
-/* ---------- creator's live attendance grid (§20.2: pending / yes / no+reason) ---------- */
-
-function loadGrid(meetingId, silent) {
-  var wrap = $('mtGridWrap');
-  if (!wrap) return;
-  if (!silent) wrap.innerHTML = '<div class="card enter d2" style="margin-top:16px"><div class="bd"><div class="spinner"></div></div></div>';
-  api('meetingGrid', { meeting_id: meetingId }).then(function (res) {
-    if (gridOpenId !== meetingId) return;
-    gridData = res;
-    for (var i = 0; i < (res.grid || []).length; i++) learnPerson(res.grid[i].email, res.grid[i].name);
-    paintPeople('mtPeopleList');
-    paintGrid();
-  }).catch(function (e) {
-    gridOpenId = ''; gridData = null;
-    wrap.innerHTML = '';
-    fail('Could not load the attendance grid', e);
-  });
-}
-
-function paintGrid() {
-  var wrap = $('mtGridWrap');
-  if (!wrap) return;
-  if (!gridOpenId || !gridData) { wrap.innerHTML = ''; return; }
-  var g = gridData, c = g.counts || {}, rows = g.grid || [];
-  var h = '<div class="card enter d2" style="margin-top:16px">' +
-    '<div class="hd">Attendance · ' + esc(g.title) + ' <span class="hint">' + esc(fmtPkt(g.datetime_pkt, true)) + ' PKT</span></div>' +
-    '<div class="bd"><div class="mt-counts">' +
-      '<span class="pill mt-wait">Pending ' + Number(c.pending || 0) + '</span>' +
-      '<span class="pill mt-yes">Yes ' + Number(c.yes || 0) + '</span>' +
-      '<span class="pill mt-no">No ' + Number(c.no || 0) + '</span>' +
-    '</div>' +
-    '<div class="scroll"><table class="mt-grid"><thead><tr><th>Person</th><th>Role</th><th>RSVP</th><th>Reason</th><th>Replied</th></tr></thead><tbody>';
-  if (!rows.length) h += '<tr><td colspan="5">No invitees.</td></tr>';
-  for (var i = 0; i < rows.length; i++) {
-    var r = rows[i];
-    var pill = r.status === 'yes' ? '<span class="pill mt-yes">Yes</span>' :
-      (r.status === 'no' ? '<span class="pill mt-no">No</span>' : '<span class="pill mt-wait">Pending</span>');
-    h += '<tr><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.role) + '</td><td>' + pill + '</td>' +
-      '<td>' + esc(r.reason || '') + '</td><td>' + esc(r.responded_at ? fmtPkt(r.responded_at, true) : '') + '</td></tr>';
-  }
-  h += '</tbody></table></div>';
-  if (g.pending_flagged_at) {
-    h += '<div class="ag-hintline">Pending replies were flagged to you at ' + esc(fmtPkt(g.pending_flagged_at, true)) + ' PKT.</div>';
-  }
-  h += '</div></div>';
-  wrap.innerHTML = h;
-}
-
-/* ---------- schedule a meeting (Management / Ops Head / Team Lead) ---------- */
-
-function buildMeetingComposer() {
-  var wrap = $('mtCreateWrap');
-  if (!wrap) return;
-  if (!has(COMPOSER_ROLES, myRole())) { wrap.innerHTML = ''; return; }
-  wrap.innerHTML = '<div class="card enter d3" style="margin-top:16px">' +
-    '<div class="hd">Schedule meeting <span class="hint">Management · Ops Head · Team Lead</span></div><div class="bd">' +
-      '<div class="field"><label>Title</label><input type="text" id="mtTitle" maxlength="200" placeholder="What is this meeting about?"></div>' +
-      '<div class="ag-2col" style="margin-top:12px">' +
-        '<div class="field"><label>Date &amp; time (PKT)</label><input type="datetime-local" id="mtWhen"></div>' +
-        '<div class="field"><label>Duration (minutes)</label><input type="number" id="mtDur" min="5" max="480" step="5" value="' + DEFAULT_DURATION + '"></div>' +
-      '</div>' +
-      '<div class="ag-2col" style="margin-top:12px">' +
-        '<div class="field"><label>Audience</label>' + audienceSelectHtml('mtAud', false, 'Chosen people…') + '</div>' +
-        '<div class="field"><label>Reminders (minutes before)</label><input type="text" id="mtRem" value="' + DEFAULT_REMINDERS + '"></div>' +
-      '</div>' +
-      '<div class="field hidden" id="mtPeopleWrap"><label>People (emails, comma separated)</label>' +
-        '<input type="text" id="mtPeople" list="mtPeopleList" placeholder="one@gmail.com, two@gmail.com"></div>' +
-      '<div class="field" style="margin-top:12px"><label>Where (place or https link)</label>' +
-        '<input type="text" id="mtLoc" maxlength="300" placeholder="Office / https://meet…"></div>' +
-      '<button class="btn-gold" id="mtCreate" style="margin-top:16px">Schedule meeting</button>' +
-      '<span class="ag-hintline">The time you type is Pakistan time. Everyone invited is notified, ' +
-      'and the ⏰ banner opens at the first reminder.</span>' +
-    '</div></div>';
-  $('mtAud').onchange = function () { $('mtPeopleWrap').classList.toggle('hidden', this.value !== '__person'); };
-  $('mtCreate').onclick = createMeeting;
-}
-
-function createMeeting() {
-  var title = String($('mtTitle').value || '').trim();
-  if (!title) { toast('Give the meeting a title.'); return; }
-  /* datetime-local yields YYYY-MM-DDTHH:MM and the server reads it as PKT (§20.2) — never a device clock. */
-  var when = String($('mtWhen').value || '').trim();
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(when)) { toast('Pick the date and time (PKT).'); return; }
-  var dur = Number($('mtDur').value || DEFAULT_DURATION);
-  if (!(dur >= 5 && dur <= 480)) { toast('Duration must be between 5 and 480 minutes.'); return; }
-  var aud = $('mtAud').value;
-  if (aud === '__person') {
-    aud = String($('mtPeople').value || '').trim();
-    if (aud.indexOf('@') < 1) { toast('Type the email addresses of the people to invite.'); return; }
-  }
-
-  var btn = $('mtCreate');
-  btn.disabled = true;
-  api('createMeeting', {
-    title: title, datetime_pkt: when, duration: dur, audience: aud,
-    location_link: String($('mtLoc').value || '').trim(),
-    reminder_offsets: String($('mtRem').value || DEFAULT_REMINDERS).trim()
-  }).then(function (res) {
-    toast('Meeting scheduled — ' + Number(res.invited) + ' invited and notified.');
-    $('mtTitle').value = ''; $('mtWhen').value = ''; $('mtLoc').value = '';
-    loadMeetings(true);
-  }).catch(function (e) {
-    fail('Could not schedule the meeting', e);
-  }).then(function () { btn.disabled = false; });
-}
-
 })();
 
 /* ---------- view-alerts.js ---------- */
@@ -17146,7 +16243,7 @@ function createMeeting() {
   );
 
   VIEWS.alerts = {
-    label: 'Alerts centre',
+    label: 'Alerts centre', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Management desk → Alerts */
     icon: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
     roles: AL_ROLES,
     order: 6,
@@ -18763,442 +17860,6 @@ function createMeeting() {
   };
 })();
 
-/* ---------- view-campaignWatch.js ---------- */
-/* view-campaignWatch.js — V2 Phase C (req 21/22): Zain's live campaign watch, served by the
- * Engine. Three truths on one screen: every campaign as eBay had it at the last read, every item
- * sitting in MORE than one RUNNING campaign (double-charged ads), and the recent change feed
- * with the honesty rule intact — external changes never carry a name. Role gate is server-side
- * (Advertising Manager + Management); this file renders what arrives. */
-(function () {
-
-  VIEW_CSS.push(
-    '.cw-dupbox{border:1px solid var(--bad);border-radius:12px;padding:12px 14px;margin-bottom:14px;background:var(--bad-soft, rgba(220,60,60,.07))}' +
-    '.cw-dupbox h3{margin:0 0 8px;font-size:13px;color:var(--bad)}' +
-    '.cw-tbl{width:100%;border-collapse:collapse;font-size:12.5px;min-width:720px}' +
-    '.cw-tbl th{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);text-align:left;padding:8px 12px;border-bottom:1px solid var(--gold-line);font-weight:800;white-space:nowrap}' +
-    '.cw-tbl td{padding:8px 12px;border-bottom:1px solid var(--gold-line);vertical-align:middle}' +
-    '.cw-tbl tbody tr:hover{background:var(--blue-soft)}' +
-    '.cw-pill{font-size:10px;font-weight:800;letter-spacing:.06em;padding:2px 8px;border-radius:99px}' +
-    '.cw-pill.run{background:var(--ok-soft);color:var(--ok)}' +
-    '.cw-pill.paused{background:var(--warn-soft);color:var(--warn)}' +
-    '.cw-pill.ended{background:var(--panel-2);color:var(--text-3)}' +
-    '.cw-num{font-variant-numeric:tabular-nums;font-weight:700}' +
-    '.cw-feed{font-size:12.5px}' +
-    '.cw-feed li{padding:7px 0;border-bottom:1px solid var(--gold-line);list-style:none}' +
-    '.cw-when{color:var(--text-3);font-size:11px;white-space:nowrap;margin-right:8px}' +
-    '.cw-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}' +
-    '.cw-count{margin-left:auto;font-size:11.5px;color:var(--text-3);font-weight:700}' +
-    /* an ad status is a READING: its date rides under it, and a reading a day or more old is
-       written brighter so it cannot be skimmed as a present-tense fact. #e0563f is the only
-       loss colour, and it is used here for money at risk, never for age alone. */
-    '.cw-age{display:block;font-size:9.5px;color:var(--text-3);font-weight:600;line-height:1.5;margin-top:2px;white-space:normal;letter-spacing:0;text-transform:none}' +
-    '.cw-age.old{color:var(--text-2)}' +
-    '.cw-clash{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border:1px solid rgba(224,86,63,.55);color:#e0563f;white-space:nowrap}' +
-    '.cw-clash-why{display:block;font-size:10px;color:#e0563f;font-weight:600;line-height:1.5;margin-top:2px;white-space:normal}'
-  );
-
-  function cwStr(v) { return String(v == null ? '' : v).trim(); }
-  /* Attribute context needs more than esc(): esc() leaves quotes alone, and a campaign named
-   * on eBay with a double-quote would walk straight out of a data-attribute (RL-3). */
-  function cwAttr(v) { return esc(cwStr(v)).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-  function cwPKT(sqlUtc) {
-    if (!sqlUtc) { return ''; }
-    var d = new Date(cwStr(sqlUtc).replace(' ', 'T') + 'Z');
-    if (isNaN(d)) { return cwStr(sqlUtc); }
-    return d.toLocaleString('en-GB', { timeZone: 'Asia/Karachi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' PKT';
-  }
-  function cwGbp(v) {
-    var n = Number(v);
-    if (v == null || v === '' || isNaN(n)) { return '—'; }
-    return (n < 0 ? '−£' : '£') + Math.abs(n).toFixed(2);
-  }
-  function cwPill(status) {
-    var s = cwStr(status).toUpperCase();
-    var cls = /RUNNING/.test(s) ? 'run' : /PAUSED|PENDING/.test(s) ? 'paused' : 'ended';
-    return '<span class="cw-pill ' + cls + '">' + esc(s || '—') + '</span>';
-  }
-
-  /* ── AN AD STATUS IS A READING, NOT A LIVE FACT ───────────────────────────────────────────────
-     The portal re-reads a campaign's ads on a rotation, a couple of campaigns per account per tick,
-     and a campaign that is not running is not re-read at all. So an ad status on this page can be
-     hours or weeks old. It used to be printed as current, under a tag claiming every 15 minutes.
-     Every status now carries the date of the reading behind it, and a reading a day or more old is
-     written in the past tense. None of this changes what a status IS.
-     The engine sends ads_synced_at, when that campaign's ads were last read, and ad_records, how
-     many ad records eBay returned for that listing in that campaign. Both are read defensively,
-     falling back to the per-ad synced_at the payload already carries, so the page is honest whether
-     or not the engine half has landed. This block is deliberately the same in the five advertising
-     views that show an ad status: change one and change all five. */
-  var AD_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  function adReadAt(o) {
-    if (!o || typeof o !== 'object') return '';
-    var v = o.ads_synced_at != null && o.ads_synced_at !== '' ? o.ads_synced_at
-      : (o.ad_synced_at != null && o.ad_synced_at !== '' ? o.ad_synced_at : o.synced_at);
-    return v == null ? '' : String(v).trim();
-  }
-  function adReadMs(at) {
-    if (!at) return null;
-    var s = String(at).trim().replace(' ', 'T');
-    if (!/(?:Z|[+-]\d\d:?\d\d)$/.test(s)) s += 'Z';
-    var t = new Date(s).getTime();
-    return isNaN(t) ? null : t;
-  }
-  function adReadDay(ms) {
-    var d = new Date(ms);
-    return d.getUTCDate() + ' ' + AD_MONTHS[d.getUTCMonth()] +
-      (d.getUTCFullYear() === new Date().getUTCFullYear() ? '' : ' ' + d.getUTCFullYear());
-  }
-  /* band: 'now' under an hour, with nothing to say · 'hours' · 'days' · 'unknown' no usable date */
-  function adFresh(o) {
-    var at = adReadAt(o), ms = adReadMs(at);
-    if (ms == null) return { band: 'unknown', at: '', mins: null, words: 'we do not hold when this was read' };
-    var mins = (Date.now() - ms) / 60000;
-    if (mins < 0) mins = 0;
-    if (mins < 60) return { band: 'now', at: at, mins: mins, words: '' };
-    if (mins < 1440) {
-      var hrs = Math.max(1, Math.round(mins / 60));
-      return { band: 'hours', at: at, mins: mins, words: 'read ' + hrs + ' hour' + (hrs === 1 ? '' : 's') + ' ago' };
-    }
-    var dys = Math.max(1, Math.floor(mins / 1440));
-    return { band: 'days', at: at, mins: mins, words: 'last read on ' + adReadDay(ms) + ', ' + dys + ' day' + (dys === 1 ? '' : 's') + ' ago' };
-  }
-  function adArchived(s) { return /archiv/i.test(String(s == null ? '' : s)); }
-  /* A CAMPAIGN row's own synced_at is when the CAMPAIGN was read, which is a far faster job than
-     reading all of its ads, so it must never stand in for an ad reading. Ask a campaign object
-     for ads_synced_at and nothing else. An ad row's own synced_at IS when that ad was read, so
-     adFresh keeps it as the fallback there. */
-  function adFreshCamp(o) {
-    return adFresh({ ads_synced_at: o && (o.ads_synced_at != null && o.ads_synced_at !== '' ? o.ads_synced_at : o.ad_synced_at) });
-  }
-  function adRecords(o) {
-    if (!o || typeof o !== 'object') return null;
-    var n = Number(o.ad_records != null ? o.ad_records : o.ad_record_count);
-    return isNaN(n) || n < 1 ? null : Math.round(n);
-  }
-  /* the oldest reading in a set of rows, so a panel can say how old its worst status is instead of
-     claiming one cadence for all of them. An entry that is already an adFresh() answer is taken as
-     it stands, which is how a caller passes readings it has already worked out per row. */
-  function adOldest(rows) {
-    var worst = null, unknown = 0;
-    (rows || []).forEach(function (r) {
-      var f = (r && typeof r.band === 'string') ? r : adFresh(r);
-      if (f.band === 'unknown') { unknown++; return; }
-      if (!worst || f.mins > worst.mins) worst = f;
-    });
-    return { worst: worst, unknown: unknown };
-  }
-  function adPanelNote(rows) {
-    var o = adOldest(rows), bits = [];
-    if (o.worst && o.worst.band !== 'now') bits.push('The oldest reading here was taken ' + (o.worst.band === 'days' ? 'on ' + adReadDay(adReadMs(o.worst.at)) : Math.max(1, Math.round(o.worst.mins / 60)) + ' hours ago') + '.');
-    else if (o.worst) bits.push('Every reading here was taken within the last hour.');
-    if (o.unknown) bits.push(o.unknown + (o.unknown === 1 ? ' reading does' : ' readings do') + ' not carry a date, so ' + (o.unknown === 1 ? 'it' : 'they') + ' could be hours or weeks old.');
-    return bits.join(' ');
-  }
-  /* `quietUnknown` is for dense tables that say once, at panel level, that they do not hold
-     the read times, rather than repeating it on every row. `prefix` names what was read
-     when the line sits beside a different date, as in "its ads read 4 hours ago". */
-  function adAgeLine(f, quietUnknown, prefix) {
-    if (!f.words || (quietUnknown && f.band === 'unknown')) return '';
-    return '<span class="cw-age' + (f.band === 'days' ? ' old' : '') + '">' +
-      (prefix ? esc(prefix) + ' ' : '') + esc(f.words) + '</span>';
-  }
-  function adDupLine(o) {
-    var n = adRecords(o);
-    if (n == null || n < 2) return '';
-    return '<span class="cw-age old">eBay returned ' + n + ' ad records for this listing in this campaign.</span>';
-  }
-  /* THE CONTRADICTION, said plainly. An archived ad cannot be charged, so a row reading ARCHIVED on
-     a listing the same campaign billed has one of the two wrong, and the money is the half to
-     believe. `money` is a figure already in this payload, never a fresh request. */
-  function adClash(status, money, when) {
-    var v = Number(money);
-    if (!adArchived(status) || money == null || money === '' || isNaN(v) || v <= 0) return '';
-    return '<span class="cw-clash" title="an archived ad cannot be charged, so one of the two is wrong">archived but spending</span>' +
-      '<span class="cw-clash-why">Charged ' + cwGbp(v) + ' in this campaign ' + esc(String(when || '')) + '. An archived ad cannot spend, so believe the money, not this status.</span>';
-  }
-
-  var CW = { account: '', data: null };
-
-  /* Zain's pull: everything this screen knows, as a CSV he can open in Sheets. The data has
-   * already been role-stripped server-side — the export can never carry more than the screen. */
-  function cwCsv(rows, cols, name) {
-    var esc1 = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var out = cols.join(',') + '\n';
-    rows.forEach(function (r) { out += cols.map(function (c) { return esc1(r[c]); }).join(',') + '\n'; });
-    var a = document.createElement('a');
-    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(out);
-    a.download = name + '-' + new Date().toISOString().slice(0, 10) + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    toast(rows.length + ' row(s) exported.');
-  }
-
-  function cwFetch() {
-    return api('campaignWatch', {}).then(function (d) {
-      if (typeof cacheWrite === 'function') { cacheWrite('campaignWatch', {}, d); }
-      return d;
-    });
-  }
-
-  function cwPaint(d) {
-    var box = $('cwBody');
-    if (!box) { return; }
-    CW.data = d || {};
-    var acc = CW.account;
-    var camps = (d.campaigns || []).filter(function (c) { return !acc || c.account === acc; });
-    var dupRows = (d.duplicates || []).filter(function (c) { return !acc || c.account === acc; });
-    var events = (d.events || []).filter(function (e) { return !acc || e.account === acc; });
-
-    // one server row per (item, campaign) — group per item so each campaign gets its own ✕
-    var groups = {}, gOrder = [];
-    dupRows.forEach(function (r) {
-      var k = r.account + '|' + r.listing_id;
-      if (!groups[k]) { groups[k] = []; gOrder.push(k); }
-      groups[k].push(r);
-    });
-    var cnt = $('cwCount');
-    if (cnt) { cnt.textContent = camps.length + ' campaign(s) · ' + gOrder.length + ' duplicate item(s)'; }
-
-    var h = '';
-    (d.sync || []).forEach(function (s) {
-      if (cwStr(s.job) !== 'adsEnrolment') { return; }
-      if (acc && cwStr(s.account) !== acc) { return; }
-      h += '<div class="cw-dupbox" style="border-color:var(--warn);background:var(--warn-soft)">' +
-        '<h3 style="color:var(--warn)">' + esc(cwStr(s.account)) + ' — ' + esc(cwStr(s.last_error)) + '</h3>' +
-        '<p style="margin:0;font-size:11.5px;color:var(--text-3);font-weight:600">Nothing is broken: that shop\'s orders, listings and CS keep syncing. Enrol it in Promoted Listings on eBay and its campaigns appear here on the next 5-minute tick.</p></div>';
-    });
-    /* review 4b: the dynamic-campaign price rules, red and named */
-    var dA = (d.dyn_over15 || []).filter(function (r) { return !acc || cwStr(r.account) === acc; });
-    var dB = (d.dyn_high_rate || []).filter(function (r) { return !acc || cwStr(r.account) === acc; });
-    if (dA.length || dB.length) {
-      h += '<div class="cw-dupbox"><h3>\ud83d\udfe0 ' + (dA.length + dB.length) + ' dynamic-campaign price rule violation(s) \u2014 management has been lettered</h3>';
-      dA.slice(0, 8).forEach(function (r) {
-        h += '<div style="margin-top:4px">\u00a3' + Number(r.price).toFixed(2) + ' item in DYNAMIC \u2014 <b>' + esc(cwStr(r.title) || cwStr(r.item_id)).slice(0, 60) + '</b> \u00b7 ' + esc(cwStr(r.account)) + ' \u00b7 \u201c' + esc(cwStr(r.cname)).slice(0, 35) + '\u201d \u00b7 over-\u00a315 items do not belong in dynamic</div>';
-      });
-      dB.slice(0, 8).forEach(function (r) {
-        h += '<div style="margin-top:4px">' + Number(r.bid_pct).toFixed(1) + '% rate on \u00a3' + Number(r.price).toFixed(2) + ' item \u2014 <b>' + esc(cwStr(r.title) || cwStr(r.item_id)).slice(0, 60) + '</b> \u00b7 ' + esc(cwStr(r.account)) + ' \u00b7 \u201c' + esc(cwStr(r.cname)).slice(0, 35) + '\u201d \u00b7 over-\u00a310 items stay at 15% or below in dynamic general</div>';
-      });
-      h += '</div>';
-    }
-    if (gOrder.length) {
-      /* Review 3: every chip carries the campaign's REAL status — running (red-hot, double fees,
-         removable) vs paused/ended (grey, informational). The urgent count is only the listings
-         truly RUNNING in more than one place. */
-      var urgentN = 0;
-      gOrder.forEach(function (k) {
-        if (groups[k].filter(function (r) { return r.live; }).length > 1) { urgentN++; }
-      });
-      h += '<div class="cw-dupbox"><h3>🔴 URGENT: ' + urgentN + ' item(s) LIVE in more than one RUNNING campaign at the last reading of each. eBay can charge each of them in every running campaign they sit in</h3>' +
-        '<p style="margin:0 0 8px;font-size:11.5px;color:var(--text-3);font-weight:600">Each campaign the listing sits in shows the state of its last reading. Only <b style="color:var(--bad)">LIVE</b> memberships (running campaign · active ad · active listing) cost money and carry ✕ to remove. <b>Paused ads, paused campaigns and ended listings are grey and harmless.</b> A fresh move echoes here until that campaign\'s ads are read again, which is hours rather than minutes, and a campaign that is not running may not be read again at all. Each chip carries the date of its own reading. ' + esc(adPanelNote(dupRows)) + '</p>' +
-        '<div class="scroll"><table class="cw-tbl"><thead><tr><th>Account</th><th>Item</th><th>Sits in — live status per campaign · ✕ removes from that one</th></tr></thead><tbody>';
-      gOrder.forEach(function (k) {
-        var list = groups[k];
-        var r0 = list[0];
-        var liveN = list.filter(function (r) { return r.live; }).length;
-        var chips = list.map(function (r) {
-          var live = !!r.live;
-          var chip = cwStr(r.chip) || (/RUNNING/i.test(cwStr(r.status)) ? 'LIVE' : cwStr(r.status));
-          var paused = /PAUSED/i.test(chip);
-          var tone = live ? 'background:var(--bad-soft);border:1px solid rgba(240,96,90,.5);color:var(--bad)'
-            : paused ? 'background:rgba(120,132,152,.12);border:1px solid rgba(120,132,152,.35);color:var(--text-3)'
-            : 'background:rgba(120,132,152,.08);border:1px solid rgba(120,132,152,.25);color:var(--text-3);opacity:.7';
-          return '<span class="cw-pill" style="margin:2px 6px 2px 0;display:inline-block;' + tone + '">' +
-            adtCampaignLink(r.campaign_id, cwStr(r.name)) +
-            ' <b style="font-size:9px;letter-spacing:.05em">' + esc(chip) + '</b>' +
-            /* the chip is a reading: its date rides inside it, quietly where we do not hold one */
-            adAgeLine(adFresh(r), true) + adDupLine(r) +
-            (live ? ' <a href="#" data-cw-rm="1" data-acc="' + cwAttr(r.account) + '" data-cid="' + cwAttr(r.campaign_id) + '" data-lid="' + cwAttr(r.listing_id) + '" data-nm="' + cwAttr(r.name) + '" style="color:var(--bad);font-weight:900;text-decoration:none">✕</a>' : '') +
-            '</span>';
-        }).join('');
-        h += '<tr' + (liveN > 1 ? ' style="background:var(--bad-soft)"' : '') + '><td>' + esc(cwStr(r0.account)) + '</td>' +
-          '<td><div style="font-weight:700;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(cwStr(r0.title) || '(title not synced yet)') + '</div>' +
-          '<div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(cwStr(r0.listing_id)) + (liveN > 1 ? ' · <b style="color:var(--bad)">' + liveN + ' LIVE at once</b>' : '') + '</div></td>' +
-          '<td style="max-width:460px">' + chips + '</td></tr>';
-      });
-      h += '</tbody></table></div></div>';
-    } else {
-      h += '<div class="cw-dupbox" style="border-color:var(--ok);background:var(--ok-soft)"><h3 style="color:var(--ok)">✓ No item was in more than one running campaign at the last reading of each' + (acc ? ' on ' + esc(acc) : '') + '</h3></div>';
-    }
-
-    /* Hasib item 9, the other half: ACTIVE listings sitting in NO campaign at all.
-       Owner, 18 Oct, "one home per number": in the ADVERTISING portal this list now lives on
-       "Where each listing advertises", which holds every active listing, the campaigns each one is
-       in, and the in-no-campaign group as a chip with the same count from the same membership rule.
-       So that portal keeps the COUNT and points at the page for the rows, and this page stays whole
-       on the company portal, where those pages do not exist and the rows have nowhere else to go. */
-    var unc = (d.uncampaigned || []).filter(function (r) { return !acc || r.account === acc; });
-    if (window.M98M_ADS_ONLY) {
-      h += '<div class="cw-dupbox"' + (unc.length ? ' style="border-color:var(--warn)"' : ' style="border-color:var(--ok);background:var(--ok-soft)"') + '>' +
-        '<h3' + (unc.length ? ' style="color:var(--warn)"' : ' style="color:var(--ok)"') + '>' +
-        (unc.length ? '🟡 ' + unc.length + ' active listing(s) in NO campaign' + (acc ? ' on ' + esc(acc) : '')
-                    : '✓ Every active listing sits in at least one campaign' + (acc ? ' on ' + esc(acc) : '')) + '</h3>' +
-        '<p style="margin:4px 0 0;font-size:11.5px;color:var(--text-3);font-weight:600">' +
-        (unc.length ? 'The listings themselves, with their price, what they have sold and the campaigns every other listing is in, are on the <a href="#adtoolItemCampaigns" style="color:var(--gold-a);font-weight:800">Where each listing advertises</a> page under its <b>In no campaign</b> chip. The Advertising Manager gets one digest bell a day while that list is not empty.'
-                    : 'Where each listing advertises carries the same check listing by listing.') +
-        '</p></div>';
-    } else if (unc.length) {
-      h += '<div class="cw-dupbox" style="border-color:var(--warn)"><h3 style="color:var(--warn)">🟡 ' + unc.length + ' active listing(s) in NO campaign — unadvertised reach</h3>' +
-        '<div class="scroll" style="max-height:280px"><table class="cw-tbl"><thead><tr><th>Account</th><th>Item</th><th>Price</th><th>Sold 30d</th></tr></thead><tbody>';
-      unc.forEach(function (r) {
-        h += '<tr><td>' + esc(cwStr(r.account)) + '</td>' +
-          '<td><div style="font-weight:700;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
-          '<a href="https://www.ebay.co.uk/itm/' + esc(cwStr(r.item_id)) + '" target="_blank" rel="noopener noreferrer" style="color:inherit">' + esc(cwStr(r.title) || cwStr(r.item_id)) + '</a></div>' +
-          '<div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(cwStr(r.item_id)) +
-          /* rule 2 of the spec: every listing row carries a History link to Product history, in BOTH
-             portals. This table is the company portal's only home for the in-no-campaign rows (the
-             advertising portal sends them to Where each listing advertises), so without this they
-             were the one set of listing rows in that build with no way through to their own
-             history: an eBay link and nothing else. */
-          (/^\d{9,13}$/.test(cwStr(r.item_id)) ? ' <a href="#adtoolProduct/' + esc(cwStr(r.item_id)) + '" target="_blank" rel="noopener" title="open this listing\'s Product history in a new tab" style="color:var(--gold-a);font-weight:700">History &#8599;</a>' : '') +
-          '</div></td>' +
-          '<td class="cw-num">£' + (Number(r.price) || 0).toFixed(2) + '</td>' +
-          '<td class="cw-num">' + (Number(r.sold_30d) || 0) + '</td></tr>';
-      });
-      h += '</tbody></table></div><p style="margin:8px 0 0;font-size:11px;color:var(--text-3);font-weight:600">The Advertising Manager gets one digest bell a day while this list is not empty.</p></div>';
-    } else {
-      h += '<div class="cw-dupbox" style="border-color:var(--ok);background:var(--ok-soft)"><h3 style="color:var(--ok)">✓ Every active listing sits in at least one campaign' + (acc ? ' on ' + esc(acc) : '') + '</h3></div>';
-    }
-
-    /* Owner, 18 Oct, "one home per number": in the ADVERTISING portal the campaign LIST is the
-       Campaigns page, which carries these same rows with real spend, clicks, sales and return over
-       any period, the listings inside each campaign, and an account-to-account roll-up. This page is
-       the campaign FAULTS, so it keeps the count and points at the list. The company portal has no
-       such page, so there it keeps the table. */
-    if (window.M98M_ADS_ONLY) {
-      h += '<div class="cw-dupbox"><h3>' + camps.length + ' campaign(s)' + (acc ? ' on ' + esc(acc) : ' across the fleet') + '</h3>' +
-        '<p style="margin:4px 0 0;font-size:11.5px;color:var(--text-3);font-weight:600">Every campaign with its status, daily budget, listings, spend, clicks, sales from ads and return on ad spend over any period, and account by account, is on the <a href="#adtoolCampaignBoard" style="color:var(--gold-a);font-weight:800">Campaigns</a> page.</p></div>';
-    } else {
-    h += '<div class="scroll"><table class="cw-tbl"><thead><tr><th>Account</th><th>Campaign</th><th>Status</th><th>Budget/day</th><th>Items</th><th>Campaign read</th></tr></thead><tbody>';
-    if (!camps.length) {
-      h += '<tr><td colspan="6" style="color:var(--text-2);font-weight:700">No campaigns synced yet for this filter.</td></tr>';
-    }
-    camps.forEach(function (c) {
-      h += '<tr><td>' + esc(cwStr(c.account)) + '</td>' +
-        '<td style="font-weight:700">' + adtCampaignLink(c.campaign_id, cwStr(c.name)) + '</td>' +
-        '<td>' + cwPill(c.status) + '</td>' +
-        '<td class="cw-num">' + (Number(c.budget) ? '£' + Number(c.budget).toFixed(2) : '—') + '</td>' +
-        '<td class="cw-num">' + (Number(c.items) || 0) + '</td>' +
-        /* the campaign itself is read every 5 minutes; its ADS are a separate, much slower
-           rotation, so the two dates are printed as two different things and the ads one only
-           where the payload carries it */
-        '<td class="cw-when">' + esc(cwPKT(c.synced_at)) +
-          adAgeLine(adFreshCamp(c), true, 'its ads') + '</td></tr>';
-    });
-    h += '</tbody></table></div>';
-    }
-
-    var cpq = (d.cpq || []).filter(function (r) { return !acc || r.account === acc; });
-    if (cpq.length) {
-      h += '<h3 style="margin:16px 0 6px;font-size:13px">CPQ — ad cost per unit sold, last 14 days <span style="color:var(--text-3);font-weight:600">(burners first: spend with zero sales)</span></h3>' +
-        '<div class="scroll"><table class="cw-tbl"><thead><tr><th>Item</th><th>Account</th><th>Spend 14d</th><th>Clicks</th><th>Units</th><th>CPQ</th></tr></thead><tbody>';
-      cpq.forEach(function (r) {
-        var burner = !Number(r.units);
-        h += '<tr><td><div style="font-weight:700;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(cwStr(r.title) || '(title not synced)') + '</div>' +
-          '<div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(cwStr(r.item_id)) + '</div></td>' +
-          '<td>' + esc(cwStr(r.account)) + '</td>' +
-          '<td class="cw-num' + (burner ? '" style="color:var(--bad);font-weight:800' : '') + '">£' + (Number(r.spend) || 0).toFixed(2) + '</td>' +
-          '<td class="cw-num">' + (Number(r.clicks) || 0) + '</td>' +
-          '<td class="cw-num' + (burner ? '" style="color:var(--bad);font-weight:800' : '') + '">' + (Number(r.units) || 0) + '</td>' +
-          '<td class="cw-num">' + (burner ? '<span style="color:var(--bad);font-weight:800">burning</span>' : '£' + (Number(r.cpq) || 0).toFixed(2)) + '</td></tr>';
-      });
-      h += '</tbody></table></div>';
-    }
-
-    h += '<h3 style="margin:16px 0 6px;font-size:13px">Recent changes <span style="color:var(--text-3);font-weight:600">(external edits say so — the portal cannot see who acts on eBay)</span></h3><ul class="cw-feed" style="margin:0;padding:0">';
-    if (!events.length) { h += '<li style="color:var(--text-2)">Nothing yet. A change to a campaign appears within 5 minutes; a change to one ad appears when that campaign\'s ads are next read, which is hours rather than minutes.</li>'; }
-    events.slice(0, 30).forEach(function (e) {
-      var what = cwStr(e.change_type);
-      /* RL-3: campaign names are free text typed on eBay — EVERY interpolation goes through esc(). */
-      var line = what === 'duplicate_active'
-        ? '🔴 duplicate-ACTIVE: item ' + esc(cwStr(e.item_id)) + ' in ' + esc(cwStr(e.new)) + ' running campaigns (' + esc(cwStr(e.campaign)) + ')'
-        : esc(cwStr(e.campaign)) + ' — ' + esc(what) + (cwStr(e.old) || cwStr(e.new) ? ': ' + esc(cwStr(e.old)) + ' → ' + esc(cwStr(e.new)) : '');
-      h += '<li><span class="cw-when">' + esc(cwPKT(e.at)) + '</span>' + esc(cwStr(e.account)) + ' · ' + line + (cwStr(e.actor) ? ' · by ' + esc(cwStr(e.actor)) : '') + '</li>';
-    });
-    /* this feed is the LAST THIRTY changes of every kind, live. Whole days of them, read as stops and
-       starts with the listing behind each one, are on the change page, which keeps a fortnight. The
-       two change pages became one on 28 Oct, so this points at the one that remains. */
-    h += '</ul><p style="margin:6px 0 0;font-size:11.5px;color:var(--text-3);font-weight:600">One whole day at a time, both directions, with the listings behind each change and a fortnight of archive, is on <a href="#adtoolStopped" style="color:var(--gold-a);font-weight:800">Activated and stopped</a>.</p>';
-    box.innerHTML = h;
-  }
-
-  function cwLoad() {
-    var box = $('cwBody');
-    if (!box) { return; }
-    var had = (typeof cacheRead === 'function') ? cacheRead('campaignWatch', {}) : null;
-    if (had) { try { cwPaint(had); } catch (e) { had = null; } }
-    if (!had) { box.innerHTML = '<div class="spinner"></div>'; }
-    cwFetch().then(cwPaint).catch(function (e) {
-      if (had) { toast('Showing the last snapshot — could not refresh just now.'); return; }
-      box.innerHTML = '<div style="color:var(--text-2);font-weight:700;padding:18px 0">Could not load the campaign watch.<span style="display:block;color:var(--text-3);font-weight:600;font-size:12.5px;margin-top:5px">' + esc(e.message) + '</span></div>';
-    });
-  }
-
-  VIEWS.campaignWatch = {
-    label: 'Campaign watch',
-    order: 7,
-    roles: ['Management', 'Ops Head', 'Advertising Manager'],
-    icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
-    prefetch: function () { return cwFetch(); },
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Campaign <span class="goldtext">watch</span></h1>' +
-          '<span class="sub">Campaigns read from eBay every 5 minutes · an ad status is a reading, dated where we hold the date · external changes carry no name</span></div>' +
-        '<div class="card enter d2"><div class="bd">' +
-          '<div class="cw-bar"><select class="alx-sel" id="cwAcc"><option value="">All accounts</option></select>' +
-          '<button class="minibtn" id="cwRefresh">Refresh</button>' +
-          '<button class="minibtn" id="cwExpCamps">⬇ Campaigns CSV</button>' +
-          '<button class="minibtn" id="cwExpDups">⬇ Duplicates CSV</button>' +
-          '<button class="minibtn" id="cwExpCpq">⬇ CPQ CSV</button>' +
-          '<span class="cw-count" id="cwCount"></span></div>' +
-          '<div id="cwBody"><div class="spinner"></div></div>' +
-        '</div></div>';
-    },
-    init: function () {
-      cachedCall('accountList', {}, function (d) {
-        var sel = $('cwAcc');
-        if (!sel) { return; }
-        var keep = sel.value;
-        sel.innerHTML = '<option value="">All accounts</option>' + ((d && d.accounts) || []).map(function (a) {
-          var n = cwStr(a.account);
-          return n ? '<option' + (n === keep ? ' selected' : '') + '>' + esc(n) + '</option>' : '';
-        }).join('');
-      });
-      var sel = $('cwAcc');
-      if (sel) { sel.onchange = function () { CW.account = cwStr(this.value); if (CW.data) { cwPaint(CW.data); } }; }
-      var rf = $('cwRefresh');
-      if (rf) { rf.onclick = cwLoad; }
-      var f = function (list) { return (list || []).filter(function (r) { return !CW.account || r.account === CW.account; }); };
-      var e1 = $('cwExpCamps');
-      if (e1) { e1.onclick = function () { cwCsv(f(CW.data && CW.data.campaigns), ['account', 'campaign_id', 'name', 'status', 'budget', 'items', 'synced_at'], 'campaigns'); }; }
-      var e2 = $('cwExpDups');
-      if (e2) { e2.onclick = function () { cwCsv(f(CW.data && CW.data.duplicates), ['account', 'listing_id', 'campaign_id', 'name', 'title'], 'duplicate-active'); }; }
-      var e3 = $('cwExpCpq');
-      if (e3) { e3.onclick = function () { cwCsv(f(CW.data && CW.data.cpq), ['account', 'item_id', 'title', 'spend', 'clicks', 'units', 'cpq'], 'cpq-14d'); }; }
-      var body = $('cwBody');
-      if (body) {
-        body.onclick = function (ev) {
-          var a = ev.target && ev.target.closest ? ev.target.closest('[data-cw-rm]') : null;
-          if (!a) { return; }
-          ev.preventDefault();
-          var nm = a.getAttribute('data-nm') || a.getAttribute('data-cid');
-          if (!window.confirm('Remove item ' + a.getAttribute('data-lid') + ' from "' + nm + '"?')) { return; }
-          a.textContent = '…';
-          api('campaignRemoveItem', {
-            account: a.getAttribute('data-acc'),
-            campaign_id: a.getAttribute('data-cid'),
-            listing_id: a.getAttribute('data-lid'),
-          }).then(function (res) {
-            toast(res && res.shadow ? 'Shadow mode — recorded, nothing sent: ' + (res.would_do || '') : 'Removed from "' + ((res && res.campaign) || nm) + '".');
-            cwLoad();
-          }).catch(function (e) {
-            a.textContent = '✕';
-            toast(e.message || 'Could not remove it.');
-          });
-        };
-      }
-      cwLoad();
-    }
-  };
-})();
-
 /* ---------- view-cpc.js ---------- */
 /* view-cpc.js — §8.3 CPC RESEARCH WORKSPACE + the §8 / §8.0b KEYWORD APPROVAL LOOP.
  * Views: cpc (CPC research, the lister's workspace) · keywordApprovals (Zain's queue).
@@ -20395,47 +19056,7 @@ function createMeeting() {
   }
 
   // ============================== CUSTOMER SERVICE ==============================
-  VIEWS.cs = {
-    label: 'Customer service',
-    icon: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 14h3v6H6a2 2 0 0 1-2-2z"/>' +
-      '<path d="M20 14h-3v6h1a2 2 0 0 0 2-2z"/><path d="M17 20a3 3 0 0 1-3 2h-2"/>',
-    roles: CS_ROLES,
-    order: 30,
-    prefetch: function () {
-      return api('accountList').then(function (d) { if (typeof cacheWrite === 'function') { cacheWrite('accountList', {}, d); } });
-    },
-    badge: function () { return (STATE.counts && STATE.counts.cs) || 0; },
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Customer service</h1>' +
-          '<span class="sub">Returns, refunds and appeals · the 19-column case, on ' + esc(csLabel(CS_CASE_TAB)) + '</span>' +
-          '<button class="minibtn" id="csNewBtn" style="margin-left:auto">New case</button>' +
-          '<button class="minibtn" id="csRefresh">Refresh</button>' +
-        '</div>' +
-        csPiiBanner('Buyer addresses, order numbers and the order’s earning are on this screen.') +
-        '<div class="card enter d1"><div class="hd">Account ' +
-          '<span class="hint">the case tab lives with this account’s sheets</span></div>' +
-          '<div class="bd"><div class="cs-bar" id="csBar">' + csAccountBar('csAcc') + '</div>' +
-            '<div class="cs-note" id="csWhere">Choose an account to load its cases.</div></div>' +
-        '</div>' +
-        '<div class="card enter d2" style="margin-top:16px"><div class="hd">Open a case ' +
-          '<span class="hint" id="csLiveHint">live listing figures load with the account</span></div>' +
-          '<div class="bd" id="csComposer"></div>' +
-        '</div>' +
-        '<div class="card enter d3" style="margin-top:16px"><div class="hd">Cases ' +
-          '<span class="hint" id="csCasesHint">newest first</span></div>' +
-          '<div class="bd"><div class="cs-tiles" id="csTiles"></div>' +
-            '<div id="csList"><div class="spinner"></div></div></div>' +
-        '</div>' +
-        '<datalist id="csProdList"></datalist>';
-    },
-    init: function () {
-      $('csRefresh').onclick = function () { csLoadCases(); csLoadLive(); };
-      $('csNewBtn').onclick = function () { csToggleComposer(!CS_COMPOSER); };
-      csWireAccount('csAcc', function () { csWhereRefresh(); csLoadCases(); csLoadLive(); });
-      csToggleComposer(CS_COMPOSER || !!CS_PREFILL);
-      csLoadAccounts(function () { csLoadCases(); csLoadLive(); });
-    }
-  };
+  /* cs page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
   function csPiiBanner(what) {
     return '<div class="cs-pii enter d1"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/>' +
@@ -23111,194 +21732,6 @@ function createMeeting() {
       cxLoad(false);
       cxeLoad(false);
     }
-  };
-})();
-
-/* ---------- view-dailyReport.js ---------- */
-/* view-dailyReport.js — V2 Phase C (§9-C "daily report, own dashboard"): sales_daily from the
- * Engine, UK business dates (timezone law T-1). Profit is the books' identity from the central
- * sheet — T = 0.8 × (order earning − cost), VAT netted, ads in their own column and deducted at
- * period level. Management/Ops only, enforced server-side (collective profit, §6/A9). */
-(function () {
-
-  VIEW_CSS.push(
-    '.dr-tbl{width:100%;border-collapse:collapse;font-size:12.5px;min-width:700px}' +
-    '.dr-tbl th{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);text-align:left;padding:9px 12px;border-bottom:1px solid var(--gold-line);font-weight:800;white-space:nowrap}' +
-    '.dr-tbl td{padding:8px 12px;border-bottom:1px solid var(--gold-line)}' +
-    '.dr-day{background:var(--panel-2);font-weight:800}' +
-    '.dr-day td{padding:9px 12px}' +
-    '.dr-acct td:first-child{padding-left:26px;color:var(--text-2)}' +
-    '.dr-num{font-variant-numeric:tabular-nums;font-weight:700;text-align:right}' +
-    '.dr-neg{color:var(--bad)}.dr-pos{color:var(--ok)}' +
-    '.dr-note{font-size:11.5px;color:var(--text-3);font-weight:600;margin:8px 0 0}' +
-    '.dr-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}' +
-    '.dr-kpi{flex:1 1 150px;border:1px solid var(--gold-line);border-radius:12px;padding:10px 14px;background:var(--panel-2)}' +
-    '.dr-kpi .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
-    '.dr-kpi .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}' +
-    '.dr-kpi .d{font-size:11px;font-weight:800;margin-top:2px}'
-  );
-
-  function drGBP(v) { var n = Number(v) || 0; return '£' + n.toFixed(2); }
-
-  function drFetch() {
-    return api('dailyReport', {}).then(function (d) {
-      if (typeof cacheWrite === 'function') { cacheWrite('dailyReport', {}, d); }
-      return d;
-    });
-  }
-
-  function drPaint(d) {
-    var box = $('drBody');
-    if (!box) { return; }
-    var rows = (d && d.rows) || [];
-    /* Today rides the live overlay. The books only materialise at the nightly rollup, so the
-       raw rows for today are ads-only zeros — noise dressed as data. Swap them for the Engine's
-       live pulse: real orders, real paid cost, intraday ads. Profit stays "—" until the fees
-       land — OE is only known for fee-landed orders, and netting a partial OE against a full
-       day's cost would print a fake loss. */
-    var liveDay = (d && d.today) || '';
-    var liveRows = (d && d.today_live) || [];
-    if (liveDay && liveRows.length) {
-      rows = rows.filter(function (r) { return r.date !== liveDay; });
-      liveRows.forEach(function (l) {
-        rows.push({ account: l.account, date: liveDay, sold: l.sold, oe: l.oe_known,
-          cost: l.cost, ads: l.ads, profit: null, _live: true });
-      });
-    }
-    /* Night review 2 ("daily report is all wrong, with no sense"): a dormant account painted a
-       £0.00 row under every single day — noise dressed as data. An account with literally
-       nothing across the whole window leaves the table; the day it earns a penny it is back. */
-    var alive = {};
-    rows.forEach(function (r) {
-      if ((Number(r.sold) || 0) || (Number(r.cost) || 0) || (Number(r.ads) || 0)) { alive[r.account] = 1; }
-    });
-    rows = rows.filter(function (r) { return alive[r.account]; });
-    if (!rows.length) {
-      box.innerHTML = '<div style="color:var(--text-2);font-weight:700;padding:18px 0">No rolled-up days yet.<span style="display:block;color:var(--text-3);font-weight:600;font-size:12.5px;margin-top:5px">The nightly rollup fills this after the first 2 AM run — or the moment an order lands on a new day.</span></div>';
-      return;
-    }
-    var byDay = {};
-    var order = [];
-    rows.forEach(function (r) {
-      if (!byDay[r.date]) { byDay[r.date] = []; order.push(r.date); }
-      byDay[r.date].push(r);
-    });
-    order.sort().reverse(); /* live rows append out of order — ISO dates sort lexically */
-
-    /* Weekly/monthly KPIs (§9-C) from the same rows — UK dates, so "this week" is the last 7
-     * UK days vs the 7 before, and "month" is month-to-date vs the whole previous month. */
-    function sumRange(from, to) {
-      var t = { sold: 0, profit: 0, actual: 0, ads: 0, adsRev: 0 };
-      rows.forEach(function (r) {
-        if (r.date >= from && r.date <= to) {
-          t.sold += Number(r.sold) || 0; t.profit += Number(r.profit) || 0;
-          t.actual += Number(r.actual) || 0; t.ads += (r._live ? (Number(r.ads) || 0) : (Number(r.pri) || 0) * 1.2); t.adsRev += Number(r.ads_rev) || 0;
-        }
-      });
-      return t;
-    }
-    function drROAS(rev, ads) { return ads > 0.005 ? (rev / ads).toFixed(1) + '×' : '—'; }
-    function dShift(iso, days) {
-      var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days);
-      return d.toISOString().slice(0, 10);
-    }
-    var kpiHtml = '';
-    if (order.length) {
-      /* KPI tiles compare CLOSED books only — anchoring "7 days" on a half-finished today
-         would grade a full prior week against six days and a stub */
-      var newest = (order[0] === liveDay && order.length > 1) ? order[1] : order[0];
-      var w1 = sumRange(dShift(newest, -6), newest);
-      var w0 = sumRange(dShift(newest, -13), dShift(newest, -7));
-      var mStart = newest.slice(0, 8) + '01';
-      var pmEnd = dShift(mStart, -1);
-      var pmStart = pmEnd.slice(0, 8) + '01';
-      var m1 = sumRange(mStart, newest);
-      /* like-for-like: 14 days of this month against the FIRST 14 days of last month — the
-         whole prior month made every MTD read as a collapse */
-      var daysIn = Math.round((new Date(newest + 'T12:00:00Z') - new Date(mStart + 'T12:00:00Z')) / 86400000) + 1;
-      var m0 = sumRange(pmStart, dShift(pmStart, daysIn - 1));
-      function tile(label, cur, prev, prevLabel) {
-        var d = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
-        return '<div class="dr-kpi"><div class="l">' + esc(label) + '</div><div class="v">' + drGBP(cur) + '</div>' +
-          (d === null ? '<div class="d" style="color:var(--text-3)">' + esc(prevLabel) + ': —</div>'
-            : '<div class="d ' + (d >= 0 ? 'dr-pos' : 'dr-neg') + '">' + (d >= 0 ? '▲' : '▼') + Math.abs(d) + '% vs ' + esc(prevLabel) + '</div>') +
-          '</div>';
-      }
-      kpiHtml = '<div class="dr-kpis">' +
-        tile('Revenue · 7 days', w1.sold, w0.sold, 'prior 7') +
-        tile('Actual profit · 7 days', w1.actual, w0.actual, 'prior 7') +
-        '<div class="dr-kpi"><div class="l">ROAS · 7 days</div><div class="v">' + drROAS(w1.adsRev, w1.ads) + '</div>' +
-          '<div class="d" style="color:var(--text-3)">eBay-attributed £' + Math.round(w1.adsRev) + ' on £' + Math.round(w1.ads) + ' ads · blended ' + drROAS(w1.sold, w1.ads) + '</div></div>' +
-        tile('Revenue · month to date', m1.sold, m0.sold, 'same ' + daysIn + 'd last month') +
-        tile('Actual · month to date', m1.actual, m0.actual, 'same ' + daysIn + 'd last month') +
-        '</div>';
-    }
-
-    var h = kpiHtml + '<div class="scroll"><table class="dr-tbl"><thead><tr>' +
-      '<th>Day (UK)</th><th style="text-align:right">Revenue</th><th style="text-align:right">Order earning</th><th style="text-align:right">Cost</th>' +
-      '<th style="text-align:right" title="the sheet\u2019s N column: CPC ads incl VAT \u00b7 \u23f3 = eBay has not billed the day yet, an estimate from the account\u2019s own recent ratio stands in">Ads (N) incl VAT</th><th style="text-align:right">Ad revenue</th><th style="text-align:right">ROAS</th>' +
-      '<th style="text-align:right" title="T = 0.8 × (OE − cost) — the sheet law, before ads">T</th>' +
-      '<th style="text-align:right" title="Actual = T − CPC ads − returns — the sales-analysis brain, per day">Actual</th></tr></thead><tbody>';
-    order.slice(0, 31).forEach(function (dte) {
-      var list = byDay[dte];
-      var isLive = dte === liveDay && list.some(function (r) { return r._live; });
-      var t = { sold: 0, oe: 0, cost: 0, ads: 0, profit: 0, actual: 0, adsRev: 0, est: 0 };
-      list.forEach(function (r) { t.sold += Number(r.sold) || 0; t.oe += Number(r.oe) || 0; t.cost += Number(r.cost) || 0;
-        t.ads += r._live ? (Number(r.ads) || 0) : (Number(r.pri) || 0) * 1.2;   /* the sheet's N: CPC incl VAT (live overlay already reports intraday spend) */
-        t.profit += Number(r.profit) || 0; t.actual += Number(r.actual) || 0; t.adsRev += Number(r.ads_rev) || 0;
-        if (Number(r.pri_est)) { t.est = 1; } });
-      var wait = '<span title="closes at the nightly rollup, once every fee has landed" style="color:var(--text-3)">tonight</span>';
-      var estMark = t.est ? ' <span title="the CPC bill for this day has not landed yet \u2014 ads ride the account\u2019s own recent ratio until eBay bills it (~2 days)" style="cursor:help">\u23f3</span>' : '';
-      h += '<tr class="dr-day"><td>' + esc(dte) + (isLive ? ' <span style="color:var(--gold);font-size:10px;font-weight:800">LIVE</span>' : '') + estMark + '</td>' +
-        '<td class="dr-num">' + drGBP(t.sold) + '</td><td class="dr-num">' + drGBP(t.oe) + '</td>' +
-        '<td class="dr-num">' + drGBP(t.cost) + '</td>' +
-        '<td class="dr-num">' + (t.ads ? drGBP(t.ads) : '—') + '</td>' +
-        '<td class="dr-num">' + (t.adsRev ? drGBP(t.adsRev) : '—') + '</td>' +
-        '<td class="dr-num">' + drROAS(t.adsRev, t.ads) + '</td>' +
-        '<td class="dr-num">' + (isLive ? wait : drGBP(t.profit)) + '</td>' +
-        '<td class="dr-num ' + (t.actual < 0 ? 'dr-neg' : 'dr-pos') + '">' + (isLive ? wait : drGBP(t.actual)) + '</td></tr>';
-      list.forEach(function (r) {
-        var rN = r._live ? (Number(r.ads) || 0) : (Number(r.pri) || 0) * 1.2;
-        h += '<tr class="dr-acct"><td>' + esc(String(r.account || '')) + (Number(r.pri_est) ? ' \u23f3' : '') + '</td>' +
-          '<td class="dr-num">' + drGBP(r.sold) + '</td><td class="dr-num">' + drGBP(r.oe) + '</td>' +
-          '<td class="dr-num">' + drGBP(r.cost) + '</td>' +
-          '<td class="dr-num">' + (rN ? drGBP(rN) : '—') + '</td>' +
-          '<td class="dr-num">' + (Number(r.ads_rev) ? drGBP(r.ads_rev) : '—') + '</td>' +
-          '<td class="dr-num">' + drROAS(Number(r.ads_rev) || 0, rN) + '</td>' +
-          '<td class="dr-num">' + (r._live ? '<span style="color:var(--text-3)">—</span>' : drGBP(r.profit)) + '</td>' +
-          '<td class="dr-num ' + (Number(r.actual) < 0 ? 'dr-neg' : '') + '">' +
-            (r._live ? '<span style="color:var(--text-3)">—</span>' : drGBP(r.actual)) + '</td></tr>';
-      });
-    });
-    h += '</tbody></table></div>';
-    if (d && d.note) { h += '<p class="dr-note">' + esc(String(d.note)) + '</p>'; }
-    box.innerHTML = h;
-  }
-
-  function drLoad() {
-    var box = $('drBody');
-    if (!box) { return; }
-    var had = (typeof cacheRead === 'function') ? cacheRead('dailyReport', {}) : null;
-    if (had) { try { drPaint(had); } catch (e) { had = null; } }
-    if (!had) { box.innerHTML = '<div class="spinner"></div>'; }
-    drFetch().then(drPaint).catch(function (e) {
-      if (had) { toast('Showing the last report — could not refresh just now.'); return; }
-      box.innerHTML = '<div style="color:var(--text-2);font-weight:700;padding:18px 0">Could not load the daily report.<span style="display:block;color:var(--text-3);font-weight:600;font-size:12.5px;margin-top:5px">' + esc(e.message) + '</span></div>';
-    });
-  }
-
-  VIEWS.dailyReport = {
-    label: 'Daily report',
-    order: 9,
-    roles: ['Management', 'Ops Head'],
-    icon: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
-    prefetch: function () { return drFetch(); },
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Daily <span class="goldtext">report</span></h1>' +
-          '<span class="sub">UK business days \u00b7 per-account and day totals \u00b7 T = 0.8 \u00d7 (earning \u2212 cost), Actual = T \u2212 CPC ads \u2212 returns \u2014 the sales-analysis brain per day \u00b7 ROAS = eBay-attributed ad revenue \u00f7 ad spend</span></div>' +
-        '<div class="card enter d2"><div class="bd"><div id="drBody"><div class="spinner"></div></div></div></div>';
-    },
-    init: function () { drLoad(); }
   };
 })();
 
@@ -28757,34 +27190,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (!window.__k2Resize) { window.__k2Resize = true; window.addEventListener('resize', function () { var e2 = $('k2Chart'), ec2 = window.echarts; if (e2 && ec2) { var i2 = ec2.getInstanceByDom(e2); if (i2) { i2.resize(); } } }); }
   }
 
-  VIEWS.kpis = {
-    label: 'Account KPIs',
-    icon: '<path d="M4 19V5M4 19h16"/><rect x="7" y="11" width="3" height="5"/><rect x="12" y="8" width="3" height="8"/><rect x="17" y="13" width="3" height="3"/>',
-    roles: ['Management', 'Ops Head'],
-    order: 8,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Account <span class="goldtext">KPIs</span></h1>' +
-        '<span class="sub">one page, one register — every account, every number with its verification chip</span>' +
-        '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">' +
-        '<select class="alx-sel" id="k2Acct"><option value="">All accounts</option></select>' +
-        [[7, '7 days'], [30, '30 days'], [90, '90 days']].map(function (p) {
-          return '<button class="minibtn' + (K2.days === p[0] ? ' on' : '') + '" data-k2-d="' + p[0] + '">' + p[1] + '</button>';
-        }).join('') + '</span></div>' +
-        '<div id="k2Body"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      fillAccountSelect($('k2Acct'), K2.acct, function () { K2.acct = $('k2Acct').value; k2Load(); });
-      document.querySelectorAll('[data-k2-d]').forEach(function (b) {
-        b.onclick = function () {
-          document.querySelectorAll('[data-k2-d]').forEach(function (x) { x.classList.remove('on'); });
-          this.classList.add('on');
-          K2.days = Number(this.getAttribute('data-k2-d')) || 30;
-          k2Load();
-        };
-      });
-      k2Load();
-    }
-  };
+  /* kpis page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
   /* 26 Nov (owner): "in the Business overview, at the bottom after Account health, merge Account
      KPIs". The overview hands over a tools strip; the account select and the day chips are built
@@ -28819,9 +27225,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     order: 9.5,
     hidden: true,
     render: function () {
-      setTimeout(function () { location.hash = 'kpis'; }, 30);
+      setTimeout(function () { location.hash = 'overview'; }, 30);   // 7 Dec: Account KPIs page retired; the KPIs sit at the foot of the Business overview
       return '<div class="hgroup enter d1"><h1>Account <span class="goldtext">report</span></h1>' +
-        '<span class="sub">merged into Account KPIs — taking you there…</span></div>';
+        '<span class="sub">merged into the Business overview — taking you there…</span></div>';
     },
     init: function () {}
   };
@@ -32720,148 +31126,6 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
      in its own view file replaced it at the module flip (R9). */
 })();
 
-/* ---------- view-orders2-dispatch.js ---------- */
-/* view-dispatch2.js — TRUTH v2 WO-07: the Dispatch page on the order truth model. Loads after
- * view-orders.js, so this registration replaces the old dispatch page (old code deleted in
- * Phase 6). Every tab IS a register metric's rows; every tile IS its count — they cannot
- * disagree. The workbook day-tab counters are gone: eBay's own order objects decide the state,
- * and refunded-never-sent orders sit in their own tab instead of haunting "late". */
-(function () {
-  'use strict';
-
-  var D2 = { tab: 'LATE_NOW', data: null };
-
-  var D2_TABS = [
-    { id: 'LATE_NOW', label: 'Late now', money: true, tone: 'bad' },
-    { id: 'DUE_3D', label: 'Due within 3 days' },
-    { id: 'AWAITING_ONLY', label: 'Awaiting' },
-    { id: 'SHIPPED_7D', label: 'Shipped · 7d', countOnly: true },
-    { id: 'REFUNDED_NEVER_SENT', label: 'Refunded — never sent', money: true },
-    { id: 'CANCELLED_30D', label: 'Cancelled · 30d', countOnly: true },
-    { id: 'PENDING_PAYMENT', label: 'Pending payment' }
-  ];
-
-  VIEW_CSS.push(
-    '.d2-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}' +
-    '.d2-tab{padding:9px 14px;border-radius:10px;border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);font-weight:800;font-size:12px;cursor:pointer}' +
-    '.d2-tab.on{background:var(--gold-a);color:#1a1204;border-color:var(--gold-a)}' +
-    '.d2-tab .n{font-variant-numeric:tabular-nums;margin-left:7px;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--panel);border:1px solid var(--gold-line);color:var(--text-2)}' +
-    '.d2-tab.on .n{background:rgba(0,0,0,.16);border-color:transparent;color:#1a1204}' +
-    '.d2-tbl{width:100%;border-collapse:collapse;font-size:12.5px;min-width:760px}' +
-    '.d2-tbl th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);text-align:left;padding:8px 11px;border-bottom:1px solid var(--gold-line);font-weight:800;white-space:nowrap}' +
-    '.d2-tbl td{padding:8px 11px;border-bottom:1px solid var(--gold-line);font-variant-numeric:tabular-nums}' +
-    '.d2-hero{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px}' +
-    '.d2-h{border:1px solid var(--gold-line);border-radius:12px;padding:12px 15px;background:var(--panel-2)}' +
-    '.d2-h .k{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
-    '.d2-h b{display:block;font-size:23px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}'
-  );
-
-  function d2S(v) { return String(v == null ? '' : v); }
-  function d2GBP(v) { return '£' + (Number(v) || 0).toFixed(2); }
-
-  function d2Reason(o, tab) {
-    var sb = d2S(o.ship_by).slice(0, 10);
-    if (tab === 'LATE_NOW') {
-      var days = Math.floor((Date.now() - Date.parse(d2S(o.ship_by))) / 86400000);
-      return 'no dispatch; ship-by ' + sb + ' passed ' + (isFinite(days) ? days : '?') + ' day(s) ago';
-    }
-    if (tab === 'DUE_3D') { return 'paid, unshipped; ship-by ' + sb; }
-    if (tab === 'AWAITING_ONLY') { return sb ? 'paid, unshipped; ship-by ' + sb : 'paid, unshipped; no ship-by from eBay'; }
-    if (tab === 'REFUNDED_NEVER_SENT') { return 'FULLY_REFUNDED, no dispatch ever'; }
-    if (tab === 'PENDING_PAYMENT') { return 'payment ' + d2S(o.payment_status); }
-    return '';
-  }
-
-  function d2Paint() {
-    var box = $('d2Body');
-    if (!box || !D2.data) { return; }
-    var M = D2.data.metrics;
-    var tabs = '<div class="d2-tabs">' + D2_TABS.map(function (t) {
-      var m = M[t.id];
-      var n = t.countOnly ? m.value : (m.value && m.value.n !== undefined ? m.value.n : m.value);
-      return '<button class="d2-tab' + (D2.tab === t.id ? ' on' : '') + '" data-d2="' + t.id + '">' + esc(t.label) +
-        '<span class="n">' + n + (t.money && m.value && m.value.gbp ? ' · ' + d2GBP(m.value.gbp) : '') + '</span></button>';
-    }).join('') + '</div>';
-
-    var hero = '<div class="d2-hero">' +
-      '<div class="d2-h"><span class="k">Open orders</span><b>' + M.AWAITING_DISPATCH.value + '</b><span style="font-size:10.5px;color:var(--text-3);font-weight:700">late + due + awaiting ' + mChip(M.AWAITING_DISPATCH) + '</span></div>' +
-      '<div class="d2-h"><span class="k">Late right now</span><b style="color:var(--' + (M.LATE_NOW.value.n ? 'bad' : 'ok') + ')">' + M.LATE_NOW.value.n + '</b><span style="font-size:10.5px;color:var(--text-3);font-weight:700">' + d2GBP(M.LATE_NOW.value.gbp) + ' of orders ' + mChip(M.LATE_NOW) + '</span></div>' +
-      '<div class="d2-h"><span class="k">Refunded — never sent</span><b>' + M.REFUNDED_NEVER_SENT.value.n + '</b><span style="font-size:10.5px;color:var(--text-3);font-weight:700">' + d2GBP(M.REFUNDED_NEVER_SENT.value.gbp) + ' · 120-day window</span></div>' +
-      '</div>';
-
-    var t = D2_TABS.filter(function (x) { return x.id === D2.tab; })[0];
-    var m = M[D2.tab];
-    var rows = (m.value && m.value.rows) || [];
-    var body;
-    if (t.countOnly) {
-      body = '<div class="alx-empty">' + m.value + ' order(s) in this state. Counts come from the 120-day order history; the open tabs carry the row lists.</div>';
-    } else if (!rows.length) {
-      body = '<div class="alx-empty" style="color:var(--ok);font-weight:700">Nothing in this state — from eBay’s own open-order set, checked ' + esc(d2S((m.verify || {}).checkedAt).slice(11, 16)) + ' UTC.</div>';
-    } else {
-      var capNote = '';
-      var totalN = (m.value && m.value.n !== undefined) ? m.value.n : rows.length;
-      if (rows.length < totalN) { capNote = '<p style="font-size:11px;color:var(--text-3);font-weight:700;margin:0 0 8px">Showing the first ' + rows.length + ' of ' + totalN + ' — in eBay\u2019s pull order; the count above is the full truth.</p>'; }
-      body = capNote + '<div class="scroll"><table class="d2-tbl"><thead><tr><th>Account</th><th>Order</th><th>Value</th><th>Ship by</th><th>State reason</th></tr></thead><tbody>' +
-        rows.map(function (o) {
-          return '<tr><td style="font-weight:700">' + esc(d2S(o.account)) + '</td>' +
-            '<td class="mono" style="font-size:11.5px">' + esc(d2S(o.order_id)) + '</td>' +
-            '<td>' + d2GBP(o.sold) + '</td>' +
-            '<td>' + esc(d2S(o.ship_by).slice(0, 10) || '—') + '</td>' +
-            '<td style="font-size:11.5px;color:var(--text-2)">' + esc(d2Reason(o, D2.tab)) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }
-
-    box.innerHTML = tabs + hero + '<div class="card"><div class="hd">' + esc(t.label) + ' <span class="hint">the tile IS this list — same metric, same rows (TILE_EQUALS_LIST)</span></div><div class="bd">' + body + '</div></div>' +
-      '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Source: eBay Fulfillment API — the order object alone decides the state (WO-07). The open buckets read each account’s latest complete open pull, refreshed every 5 minutes; no workbook is consulted. As of ' + esc(d2S(D2.data.asOf).slice(11, 16)) + ' UTC.</p>';
-
-    Array.prototype.forEach.call(box.querySelectorAll('[data-d2]'), function (b) {
-      b.onclick = function () { D2.tab = this.getAttribute('data-d2'); d2Paint(); };
-    });
-  }
-
-  function d2Load() {
-    var box = $('d2Body');
-    if (!box) { return; }
-    /* re-entry: show what we already know THIS second, then refresh behind — an empty screen
-       while a refetch runs read as broken (found in the 1 Sept click-through) */
-    if (D2.data) { d2Paint(); } else { box.innerHTML = '<div class="spinner"></div>'; }
-    truthPage({}).then(function (d) {
-      D2.data = d;
-      d2Paint();
-    }).catch(function (e) {
-      if ($('d2Body')) { $('d2Body').innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>'; }
-    });
-  }
-
-  VIEWS.dispatch = {
-    label: 'Dispatch',
-    icon: '<path d="M3 7h11v8H3zM14 10h4l3 3v2h-7z"/><circle cx="7" cy="17" r="1.6"/><circle cx="17" cy="17" r="1.6"/>',
-    roles: ['Management', 'Ops Head', 'Order Processor', 'CS', 'Team Lead'],
-    order: 3.6,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Dispatch</h1>' +
-        '<span class="sub">every order in exactly one state, decided by eBay’s own order object — late means late</span>' +
-        '<button class="minibtn" id="d2Refresh" style="margin-left:auto">Refresh</button></div>' +
-        '<div id="d2Body"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      var rf = $('d2Refresh');
-      if (rf) {
-        rf.onclick = function () {
-          rf.disabled = true; rf.textContent = 'Re-pulling from eBay…';
-          api('runJobNow', { job: 'openSync' }).catch(function () {}).then(function () {
-            TRUTH_CACHE = {};
-            D2.data = null;
-            d2Load();
-            rf.disabled = false; rf.textContent = 'Refresh';
-          });
-        };
-      }
-      d2Load();
-    }
-  };
-})();
-
 /* ---------- view-ordersBoard.js ---------- */
 /* view-ordersBoard.js — Hasib's item 2 (19 Aug review): eBay's own order-status dropdown as a
  * screen. Every bucket counted across ALL dates from the statusRefresh-converged Engine truth —
@@ -33889,7 +32153,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     dups.forEach(function (d) {
       h += '<div>🔴 <b>' + oN(d.n) + ' item(s) in more than one ACTIVE campaign</b> on ' + esc(oS(d.account)) + ' — double ad fees</div>';
     });
-    h += '<div style="margin-top:6px"><a href="#" data-o2-nav="campaignWatch">Campaign watch →</a> · <a href="#" data-o2-nav="activeListings">Active listings →</a></div>';
+    h += '<div style="margin-top:6px"><a href="#" data-o2-nav="adtoolItemCampaigns">Where each listing advertises →</a> · <a href="#" data-o2-nav="activeListings">Active listings →</a></div>';
     box.innerHTML = h; box.style.display = '';
   }
 
@@ -34626,7 +32890,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     sb.innerHTML = '<div class="empty">Loading…</div>';
     oFeed('teamPerformance', { period: 'week' }, 0).then(oPaintStaff).catch(function () {
       var b = $('o2Staff');
-      if (b) { b.innerHTML = '<div class="o-card"><div class="empty">The staff ledger did not answer just now — <a href="#team" style="font-weight:800">Team performance</a> has the full desk.</div></div>'; }
+      if (b) { b.innerHTML = '<div class="o-card"><div class="empty">The staff ledger did not answer just now — <a href="#perf" style="font-weight:800">My performance</a> has the full desk.</div></div>'; }
     });
   };
   VIEWS.overviewExtras = {
@@ -34914,8 +33178,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         t('adsCentre', 'Wasting £3+ today', d.waste_n, 'no order yet', Number(d.waste_n) > 0) +
         t('traffic', 'Impressions · ' + (d.traffic_date ? esc(String(d.traffic_date).slice(5)) : 'latest'), (Number(d.impressions_today) >= 10000 ? (d.impressions_today / 1000).toFixed(1) + 'k' : d.impressions_today), d.views_today + ' listing views · eBay trails a day') +
         t('listingDecisions', 'Zero-sale decisions', d.zero_sale_pending, 'waiting on Management', Number(d.zero_sale_pending) > 0) +
-        t('campaignWatch', 'Campaign gaps', (Number(d.uncampaigned) || 0) + ' / ' + (Number(d.duplicates) || 0), 'no campaign / duplicated', Number(d.duplicates) > 0) +
-        t('alerts', 'Letters · 48h', d.letters_open,
+        t('adtoolItemCampaigns', 'Campaign gaps', (Number(d.uncampaigned) || 0) + ' / ' + (Number(d.duplicates) || 0), 'no campaign / duplicated', Number(d.duplicates) > 0) +
+        t('mgmtDesk', 'Letters · 48h', d.letters_open,
           Number(d.letters_backlog) > Number(d.letters_open)
             ? Number(d.letters_backlog).toLocaleString('en-GB') + ' unread in total'
             : 'the Engine’s own bells', Number(d.letters_open) > 0) +
@@ -35732,100 +33996,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     });
   }
 
-  VIEWS.team = {
-    label: 'Team performance',
-    icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 15c3 0 5 1.7 5 5"/>',
-    roles: TEAM_ROLES,
-    order: 56,
-    render: function () {
-      /* Staff never reach this screen: it is absent from their nav, renderView refuses it, and
-       * actionTeamPerformance_ refuses the request even if it is called directly. */
-      return '<div class="hgroup enter d1"><h1>Team <span class="goldtext">performance</span></h1>' +
-        '<span class="sub">Everyone · ' + esc(str(STATE.user.role)) + '</span></div>' +
-        '<div class="card enter d1"><div class="bd">' +
-          '<div class="pf-bar">' +
-            '<span class="pf-seg" id="pfTeamSeg">' +
-              '<button data-kind="day" class="on">Today</button>' +
-              '<button data-kind="week">This week</button>' +
-            '</span>' +
-            (mayRefresh() ? '<button class="minibtn" id="pfTeamRefresh">Refresh now</button>' : '') +
-            '<span class="pf-note" style="margin-left:auto" id="pfTeamStamp">Loading…</span>' +
-          '</div>' +
-          '<div class="pf-chips" id="pfScopes" style="margin-top:12px"></div>' +
-        '</div></div>' +
-        '<div class="card enter d2" style="margin-top:16px"><div class="hd">The grid ' +
-          '<span class="hint">tap a column to sort · arrow = against the period before</span></div>' +
-          '<div class="bd" id="pfTeamGrid"><div class="spinner"></div></div></div>' +
-        (mayEvaluate()
-          ? '<div class="card enter d3" style="margin-top:16px"><div class="hd">Monthly evaluation ' +
-              '<span class="hint" id="pfEvMonthLbl"></span></div><div class="bd">' +
-              '<div class="pf-bar" style="margin-bottom:14px">' +
-                '<div class="field" style="margin-top:0;min-width:170px"><label>Month</label>' +
-                  '<input type="month" id="pfEvMonth"></div>' +
-              '</div>' +
-              '<div id="pfEvForm"><div class="spinner"></div></div>' +
-            '</div></div>' +
-            '<div class="card enter d3" style="margin-top:16px"><div class="hd">Evaluations on record ' +
-              '<span class="hint">portal rows and the workbook’s own history</span></div>' +
-              '<div class="bd" id="pfEvHist"><div class="spinner"></div></div></div>'
-          : '<div class="card enter d3" style="margin-top:16px"><div class="bd pf-note">' +
-              'The monthly evaluation is filled in by Management and the Team Lead.</div></div>');
-    },
-    init: function () {
-      TEAM = { day: null, week: null };
-      TEAM_KIND = 'day';
-      TEAM_SCOPE = 'all';
-      SORT = { key: 'name', dir: 'asc' };
-      EVAL = null;
-      EVAL_BUSY = false;
-      EVAL_MONTH = pktToday().slice(0, 7);
-
-      var segs = document.querySelectorAll('#pfTeamSeg button'), i;
-      for (i = 0; i < segs.length; i++) {
-        segs[i].onclick = (function (el) {
-          return function () {
-            TEAM_KIND = el.getAttribute('data-kind');
-            if (TEAM[TEAM_KIND]) { teamPaint(); } else { teamLoad(false); }
-          };
-        }(segs[i]));
-      }
-      var ref = $('pfTeamRefresh');
-      if (ref) {
-        ref.onclick = function () {
-          ref.disabled = true;
-          var was = ref.textContent;
-          ref.textContent = 'Recomputing…';
-          teamLoad(true).then(function () {
-            ref.disabled = false; ref.textContent = was; toast('Figures recomputed');
-          }).catch(function () { ref.disabled = false; ref.textContent = was; });
-        };
-      }
-      var lbl = $('pfEvMonthLbl');
-      if (lbl) { lbl.textContent = monthLabel(EVAL_MONTH); }
-      var mon = $('pfEvMonth');
-      if (mon) {
-        enhanceDate(mon, { kind: 'month', tz: 'Pakistan' });
-        mon.value = EVAL_MONTH;
-        mon.onchange = function () {
-          if (!/^\d{4}-\d{2}$/.test(mon.value)) { return; }
-          EVAL_MONTH = mon.value;
-          if (lbl) { lbl.textContent = monthLabel(EVAL_MONTH); }
-          evalLoad();
-        };
-      }
-
-      /* One round trip for the whole screen: both grid periods, the month's evaluations and the
-       * roster are fired together so the batcher sends them as a single request. */
-      teamLoad(false);
-      if (mayEvaluate()) {
-        api('assignableStaff').then(function (d) {
-          EVAL_STAFF = (d && d.staff) || [];
-          evalPaintForm();
-        }).catch(function () {});
-        evalLoad();
-      }
-    }
-  };
+  /* team page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
 })();
 
@@ -38844,7 +37015,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 
   // ============================== §11.1 ORDER RECHECKING ==============================
   VIEWS.recheck = {
-    label: 'Order rechecking',
+    label: 'Order rechecking', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at eBay Live Tracking → Order rechecking */
     icon: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/><path d="m9 12 2 2 4-4"/>',
     roles: RC_ROLES,
     order: 11,
@@ -39394,7 +37565,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 
   // ============================== §11.3 WRONG ORDERS ==============================
   VIEWS.wrongOrders = {
-    label: 'Wrong orders',
+    label: 'Wrong orders', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at eBay Live Tracking → Wrong orders */
     icon: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     roles: RC_ROLES,
     order: 29,
@@ -41099,7 +39270,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   }
 
   VIEWS.rev20 = {
-    label: '14-day review',
+    label: '14-day review', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → 14-day review */
     order: 17.66,
     roles: L20_ROLES,
     icon: '<path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="M9 16l2 2 4-4"/>',
@@ -41482,7 +39653,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   }
 
   VIEWS.rev72 = {
-    label: '7-day revision',
+    label: '7-day revision', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → 7-day revision */
     order: 17.65,
     roles: LR_ROLES,
     icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
@@ -41557,7 +39728,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   }
 
   VIEWS.revApproval = {
-    label: 'Revision approval',
+    label: 'Revision approval', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → Revision approval */
     icon: '<path d="M4 4v6h6"/><path d="M20 9a8 8 0 0 0-14-3L4 8"/><path d="m8 14 3 3 5-6"/>',
     roles: RA_ROLES,
     order: 17.67,
@@ -41752,10 +39923,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<span class="hint">soonest deadline first · AUTO = qualified by the nightly rule (7+ days live, no sales)</span></div>' +
           '<div class="bd" id="rdQueue"><div class="spinner"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:14px"><div class="hd">Recently completed' +
-          '<span class="hint">the full 72-hour archive lives on the 72-hour revisions page</span></div>' +
+          '<span class="hint">the full archive is under 7-day revision above</span></div>' +
           '<div class="bd" id="rdDone"><div class="spinner"></div></div></div>';
     },
+    badge: function () { var c = STATE.counts || {}; return (Number(c.rev72) || 0) + (Number(c.revApproval) || 0); },   // 7 Dec: the folded pages' counts
     init: function () {
+      /* 7 Dec (owner): 7-day revision, 14-day review, Video revisions and Revision approval are sections here */
+      FOLDBAR('rdRefresh', 'rd', [['Revision desk'], ['rev72', '7-day revision'], ['rev20', '14-day review'], ['videoRev', 'Video revisions'], ['revApproval', 'Revision approval']]);
       $('rdRefresh').onclick = function () { rdLoad(); };
       rdPaintForm(rdCanRaise());   // the raise form is instant — it never needed the slow queue read
       rdLoad();
@@ -42322,7 +40496,7 @@ function renderAckDetail(d) {
 var rota = null, editing = null;
 
 VIEWS.rota = {
-  label: 'Rota',
+  label: 'Rota', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Staff & accounts → Shifts & hours */
   order: 60,
   roles: ['Management', 'Ops Head'],
   icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7.5 14h2M14.5 14h2M7.5 17.5h2M14.5 17.5h2"/>',
@@ -44887,7 +43061,7 @@ function saveSchedule() {
         '<button class="btn-ghost" id="stRefresh" style="margin-left:auto">Refresh</button></div>';
 
       h += '<div class="card enter d2"><div class="hd">The team ' +
-          '<span class="hint">Edit changes a name, role, shift or accounts · hours live on the Rota screen</span></div>' +
+          '<span class="hint">Edit changes a name, role, shift or accounts · hours and working days under Shifts &amp; hours above</span></div>' +
           '<div class="bd" id="stList">' + spinnerCard('Reading the staff list…') + '</div></div>';
 
       if (mgr) {
@@ -44917,6 +43091,8 @@ function saveSchedule() {
     },
 
     init: function () {
+      /* 7 Dec (owner): the Rota (shift hours, working days, the week grid) is a section here */
+      FOLDBAR('stRefresh', 'st', [['Team & accounts'], ['rota', 'Shifts & hours']]);
       S.editing = ''; S.removing = ''; S.handover = null; S.archHand = '';
       ['stQueue', 'stAdd', 'stList', 'stRemoved', 'stAccounts'].forEach(function (id) {
         var el = $(id);
@@ -44934,158 +43110,6 @@ function saveSchedule() {
       if (canManage()) { axLoad(); }
     }
   };
-})();
-
-/* ---------- view-staffOversight.js ---------- */
-/* view-staffOversight.js — the Sales Operations dossier (26 Aug). One staff member, everything
- * about them on one screen: live workflow, every letter that reached them, their behaviour/working
- * reviews (the mindset), and the hard facts. Read-only. Backend: staffDossier (R8). The oversight
- * tier only — Sales Operations plus Management / Ops Head / Team Lead. */
-(function () {
-  'use strict';
-
-  var SO_ROLES = ['Sales Operations', 'Management', 'Ops Head', 'Team Lead'];
-
-  VIEW_CSS.push(
-    '.so-tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:14px 0}' +
-    '.so-t{border:1px solid var(--gold-line);border-radius:12px;padding:13px 15px;background:var(--panel-2)}' +
-    '.so-t .k{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);font-weight:800}' +
-    '.so-t b{display:block;font-size:23px;font-weight:800;margin-top:5px;font-variant-numeric:tabular-nums}' +
-    '.so-t.bad b{color:var(--bad)}.so-t.warn b{color:var(--warn)}.so-t.ok b{color:var(--ok)}.so-t.gold b{color:var(--gold-a)}' +
-    '.so-row{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--gold-line);font-size:12.5px}' +
-    '.so-row .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
-    '.so-row .m{color:var(--text-3);font-size:11px;font-weight:700;white-space:nowrap}' +
-    '.so-row .pill{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--gold-line)}' +
-    '.so-row.over .t{color:var(--bad)}' +
-    '.so-stars{letter-spacing:1px;font-weight:800}' +
-    '.so-sec{font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-3);font-weight:800;margin:16px 0 4px}'
-  );
-
-  function soS(v) { return String(v == null ? '' : v); }
-  function soStars(n) { n = Math.max(0, Math.min(5, Math.round(Number(n) || 0))); return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
-
-  var SO = { who: '' };
-
-  VIEWS.staffOversight = {
-    label: 'Staff oversight',
-    icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/><path d="M12 12v0"/>',
-    roles: SO_ROLES,
-    order: 61.5,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Staff <span class="goldtext">oversight</span></h1>' +
-          '<span class="sub">one person, everything — their workflow, their alerts, their reviews, in one place</span>' +
-          '<button class="minibtn" id="soRefresh" style="margin-left:auto">Refresh</button></div>' +
-        '<div class="card enter d1"><div class="bd" id="soPick"><div class="spinner"></div></div></div>' +
-        '<div id="soBody" class="enter d2"></div>';
-    },
-    init: function () {
-      $('soRefresh').onclick = function () { soLoad(SO.who); };
-      soLoadRoster();
-    }
-  };
-
-  function soLoadRoster() {
-    api('staffDossier', {}).then(function (d) {
-      var roster = (d && d.roster) || [];
-      if (!soSetIfHost('soPick')) { return; }
-      if (!roster.length) { setHTML('soPick', '<div class="hu-hint" style="margin-top:0">No approved staff to show.</div>'); return; }
-      if (!SO.who) { SO.who = roster[0].email; }
-      setHTML('soPick', '<label style="font-weight:800;font-size:12px">Who<select id="soWho" style="margin-left:10px;min-width:260px;padding:8px 10px;border-radius:9px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-weight:700">' +
-        roster.map(function (r) {
-          return '<option value="' + esc(r.email) + '"' + (r.email === SO.who ? ' selected' : '') + '>' +
-            esc(r.name) + ' — ' + esc(r.role) + '</option>';
-        }).join('') + '</select></label>');
-      var sel = $('soWho');
-      if (sel) { sel.onchange = function () { SO.who = this.value; soLoad(SO.who); }; }
-      soLoad(SO.who);
-    }).catch(function (e) {
-      if (soSetIfHost('soPick')) { setHTML('soPick', '<div class="hu-hint">Could not load the roster: ' + esc(e.message) + '</div>'); }
-    });
-  }
-
-  function soSetIfHost(id) { return !!document.getElementById(id); }
-
-  function soLoad(email) {
-    if (!email) { return; }
-    setHTML('soBody', '<div class="card"><div class="bd"><div class="spinner"></div></div></div>');
-    api('staffDossier', { email: email }).then(function (d) {
-      if (!soSetIfHost('soBody')) { return; }
-      d = d || {};
-      var p = d.profile || {}, w = d.workflow || {}, al = d.alerts || {}, rv = d.reviews || {};
-      var last = rv.last;
-
-      var tiles = '<div class="so-tiles">' +
-        '<div class="so-t gold"><span class="k">Open workflow</span><b>' + ((w.open || []).length) + '</b></div>' +
-        '<div class="so-t ' + (w.overdue_now ? 'bad' : 'ok') + '"><span class="k">Overdue now</span><b>' + (w.overdue_now || 0) + '</b></div>' +
-        '<div class="so-t"><span class="k">Done · 7 days</span><b>' + (w.done_7d || 0) + '</b></div>' +
-        '<div class="so-t ' + (al.unread ? 'warn' : '') + '"><span class="k">Unread alerts</span><b>' + (al.unread || 0) + '</b><span class="k" style="font-weight:700;text-transform:none">of ' + (al.total || 0) + '</span></div>' +
-        '<div class="so-t"><span class="k">Avg turnaround</span><b>' + soMins(w.avg_turnaround_min) + '</b></div>' +
-      '</div>';
-
-      var mind = last
-        ? '<div class="so-sec">Mindset — latest review (' + esc(soS(last.week)) + ')</div>' +
-          '<div class="so-row"><span class="t">Behaviour <span class="so-stars" style="color:var(--gold-a)">' + soStars(last.behavior) + '</span> &nbsp; Working <span class="so-stars" style="color:var(--ok)">' + soStars(last.working) + '</span></span>' +
-            '<span class="m">' + esc(soS(last.rated_by).split('@')[0]) + '</span></div>' +
-          (last.notes ? '<div style="font-size:12px;color:var(--text-2);font-weight:600;padding:6px 0 2px;white-space:pre-wrap">' + esc(soS(last.notes)) + '</div>' : '')
-        : '<div class="so-sec">Mindset</div><div class="hu-hint" style="margin-top:0">No review on record yet — rate them on Staff reviews.</div>';
-
-      var open = (w.open || []).length
-        ? '<div class="so-sec">Live workflow — open tasks, soonest deadline first</div>' +
-          (w.open).map(function (t) {
-            return '<div class="so-row' + (t.overdue ? ' over' : '') + '"><span class="pill">' + esc(soS(t.dept)) + '</span>' +
-              '<span class="t">' + esc(soS(t.title)) + '</span>' +
-              '<span class="m">' + esc(soS(t.status)) + ' · ' + esc(fmtPkt(t.deadline_pkt, true) || 'no deadline') + '</span></div>';
-          }).join('')
-        : '<div class="so-sec">Live workflow</div><div class="hu-hint" style="margin-top:0">Nothing open — clear.</div>';
-
-      var alerts = (al.items || []).length
-        ? '<div class="so-sec">Every alert that reached them · newest first</div>' +
-          (al.items).map(function (a) {
-            return '<div class="so-row"><span class="pill">' + esc(soS(a.type) || 'letter') + '</span>' +
-              '<span class="t" style="font-weight:600' + (a.read ? '' : ';color:var(--text)') + '">' + esc(soS(a.message)) + '</span>' +
-              '<span class="m">' + esc(fmtPkt(a.created_at, true) || '') + (a.read ? '' : ' · <b style="color:var(--warn)">unread</b>') + '</span></div>';
-          }).join('')
-        : '<div class="so-sec">Alerts</div><div class="hu-hint" style="margin-top:0">No letters on record.</div>';
-
-      var done = (w.recent_done || []).length
-        ? '<div class="so-sec">Recently finished</div>' +
-          (w.recent_done).map(function (t) {
-            return '<div class="so-row"><span class="pill">' + esc(soS(t.dept)) + '</span>' +
-              '<span class="t" style="font-weight:600">' + esc(soS(t.title)) + '</span>' +
-              '<span class="m">' + esc(fmtPkt(t.decided_at, true) || '') + '</span></div>';
-          }).join('')
-        : '';
-
-      var hist = (rv.history || []).length > 1
-        ? '<div class="so-sec">Review history</div>' +
-          (rv.history).map(function (r) {
-            return '<div class="so-row"><b style="min-width:74px">' + esc(soS(r.week)) + '</b>' +
-              '<span class="t" style="font-weight:600">B <span class="so-stars">' + soStars(r.behavior) + '</span> · W <span class="so-stars">' + soStars(r.working) + '</span>' +
-              (r.notes ? ' — ' + esc(soS(r.notes)) : '') + '</span>' +
-              '<span class="m">' + esc(soS(r.rated_by).split('@')[0]) + '</span></div>';
-          }).join('')
-        : '';
-
-      setHTML('soBody',
-        '<div class="card enter d1"><div class="hd">' + esc(soS(p.name)) + ' · ' + esc(soS(p.role)) +
-          '<span class="hint">' + esc(soS(p.shift) || 'no shift') + (p.joined_at ? ' · since ' + esc(fmtPkt(p.joined_at, false) || '') : '') + '</span></div>' +
-          '<div class="bd">' + tiles + mind + '</div></div>' +
-        '<div class="card enter d2" style="margin-top:14px"><div class="bd">' + open + done + '</div></div>' +
-        '<div class="card enter d2" style="margin-top:14px"><div class="bd">' + alerts + '</div></div>' +
-        (hist ? '<div class="card enter d3" style="margin-top:14px"><div class="bd">' + hist + '</div></div>' : ''));
-    }).catch(function (e) {
-      if (soSetIfHost('soBody')) { setHTML('soBody', '<div class="card"><div class="bd"><div class="hu-hint">Could not load: ' + esc(e.message) + '</div></div></div>'); }
-    });
-  }
-
-  function soMins(m) {
-    m = Number(m) || 0;
-    if (!m) { return '—'; }
-    if (m < 60) { return m + 'm'; }
-    var h = Math.floor(m / 60), r = m % 60;
-    return h + 'h' + (r ? ' ' + r + 'm' : '');
-  }
-
 })();
 
 /* ---------- view-staffReports.js ---------- */
@@ -48204,6 +46228,8 @@ function saveSchedule() {
         '<div id="tkAudit"></div>';
     },
     init: function () {
+      /* 7 Dec (owner): Order rechecking and Wrong orders are sections of this page now */
+      FOLDBAR('tkRefresh', 'tk', [['Live tracking'], ['recheck', 'Order rechecking'], ['wrongOrders', 'Wrong orders']]);
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
@@ -50100,59 +48126,7 @@ function saveSchedule() {
   };
 
   /* ————— Wrong advertising: MULTI_RUNNING + NO_CAMPAIGN from the register ————— */
-  VIEWS.wrongAds = {
-    label: 'Wrong advertising',
-    icon: '<path d="M12 3 2.6 20h18.8L12 3z"/><path d="M12 9.5v5"/><path d="M12 17.6h.01"/>',
-    roles: ['Advertising Manager', 'Management', 'Ops Head', 'Team Lead'],
-    order: 24,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Wrong <span class="goldtext">advertising</span></h1>' +
-        '<span class="sub">listings paying twice, and stock paying nothing — live from eBay campaign state, chips per membership</span>' +
-        '<span style="margin-left:auto;display:flex;gap:6px">' +
-        '<select class="alx-sel" id="taWaAcct"><option value="">All accounts</option></select>' +
-        '<button class="minibtn" id="taWaRefresh">Refresh</button></span></div>' +
-        '<div id="taWaBody"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      var paint = function () {
-        var b = $('taWaBody');
-        if (!b) { return; }
-        b.innerHTML = '<div class="spinner"></div>';
-        taLoad().then(function (d) {
-          if (!$('taWaBody')) { return; }
-          var s = d.split;
-          var tile = function (key, l, v, s2) {
-            return '<div class="ta-tile' + (TA.tab === key ? ' on' : '') + '" data-ta-tab="' + key + '"><span class="l">' + l + '</span><b>' + v + '</b><span class="s">' + s2 + '</span></div>';
-          };
-          var h = '<div class="ta-tiles" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">' +
-            tile('multi', 'Multi running', s.multi, 'live in 2+ campaigns at once') +
-            tile('both', 'CPC + General both live', s.both, 'double-charged listings') +
-            tile('none', 'No campaign', s.none, 'unadvertised ACTIVE stock') +
-            '</div>';
-          var rows = TA.tab === 'none' ? (d.none || []) : (d.multi || []);
-          if (TA.tab === 'both') { rows = (d.multi || []).filter(function (r) { var c = 0, g = 0; (r.memberships || []).forEach(function (m) { if (m.live) { if (m.funding === 'COST_PER_CLICK') { c = 1; } else { g = 1; } } }); return c && g; }); }
-          h += '<div class="card"><div class="hd">' + (TA.tab === 'none' ? 'Unadvertised — first ' + rows.length : 'Rows — every membership shown as eBay shows it') +
-            '<span class="hint">✕ pauses a CPC ad on eBay (Advanced only — General ads are removed on eBay itself)</span></div><div class="bd">' +
-            (rows.length ? rows.map(function (r) {
-              return '<div class="ta-row"><div class="t">' + esc(r.title || r.listing_id) + '</div>' +
-                '<div class="m">' + esc(r.account) + ' · ' + esc(r.listing_id) + '</div>' +
-                (r.memberships ? '<div style="margin-top:4px">' + taMemberChips(r, true) + '</div>' : '') + '</div>';
-            }).join('') : '<div class="alx-empty">Nothing in this bucket — clean.</div>') +
-            '</div></div>';
-          h += '<p style="font-size:11px;color:var(--text-3);font-weight:600;margin-top:8px">Counted from the latest campaign sync in D1 (R8 — never Google/eBay live on page load) · as of ' + esc(String(d.as_of).slice(11, 16)) + ' UTC.</p>';
-          b.innerHTML = h;
-          b.querySelectorAll('[data-ta-tab]').forEach(function (el) {
-            el.onclick = function () { TA.tab = this.getAttribute('data-ta-tab'); paint(); };
-          });
-          taWirePause(b, paint);
-        }).catch(function (e) { b.innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>'; });
-      };
-      fillAccountSelect($('taWaAcct'), TA.acct, function () { TA.acct = $('taWaAcct').value; TA.at = 0; paint(); });
-      var rf = $('taWaRefresh');
-      if (rf) { rf.onclick = function () { TA.at = 0; paint(); }; }
-      paint();
-    }
-  };
+  /* wrongAds page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 
   /* ————— Campaign watch: wrap, don't replace — the events/CSV machinery stays; the duplicate
      story on top now comes from the register with per-membership chips and the CPC ✕. ————— */
@@ -50562,7 +48536,7 @@ function saveSchedule() {
       box.querySelectorAll('[data-td-go]').forEach(function (c) {
         c.onclick = function () {
           var k = this.getAttribute('data-td-go');
-          if (k === 'mgmtDesk') { TD.tab = 'waiting'; tdPaint(); } else if (k) { tdGo(k); }
+          if (k === 'mgmtDesk') { TD.tab = 'waiting'; tdPaint(); } else if (k === 'alerts') { TD.tab = 'alerts'; tdPaint(); } else if (k) { tdGo(k); }
         };
       });
     });
@@ -50624,6 +48598,7 @@ function saveSchedule() {
     if (TD.tab === 'waiting') { tdWaiting(box); }
     else if (TD.tab === 'queues') { tdQueues(box); }
     else if (TD.tab === 'manage') { tdManage(box); }
+    else if (TD.tab === 'alerts') { FOLD(box, 'alerts'); }
     else { tdDepts(box); }
   }
 
@@ -50706,6 +48681,7 @@ function saveSchedule() {
         '<button class="td-tab" data-td-tab="queues">Queues</button>' +
         '<button class="td-tab" data-td-tab="departments">Departments</button>' +
         (tdIsMgmt() ? '<button class="td-tab" data-td-tab="manage">Manage a task</button>' : '') +
+        (VIEWS.alerts && canSee(VIEWS.alerts) ? '<button class="td-tab" data-td-tab="alerts">Alerts</button>' : '') +   /* 7 Dec: the Alerts centre lives here */
         '</div>' +
         '<div id="tdBody" class="enter d2"><div class="spinner"></div></div>';
     },
@@ -50714,6 +48690,7 @@ function saveSchedule() {
         b.onclick = function () { TD.tab = this.getAttribute('data-td-tab'); tdPaint(); };
       });
       $('tdRefresh').onclick = tdPaint;
+      if (window.__tdTab) { TD.tab = window.__tdTab; window.__tdTab = ''; }   // the triangle icon / tiles arrive on a chosen tab
       tdCounts();
       tdPaint();
     }
@@ -51404,7 +49381,7 @@ function saveSchedule() {
   }
 
   VIEWS.videoRev = {
-    label: 'Video revisions',
+    label: 'Video revisions', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → Video revisions */
     order: 17.67,
     roles: VR_ROLES,
     icon: '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/>',
@@ -51979,7 +49956,11 @@ function saveSchedule() {
     var bell = $('bellBtn');
     if (bell) { bell.onclick = function () { try { location.hash = 'notifications'; renderView('notifications'); } catch (e) {} }; }
     var al = $('alertBtn');
-    if (al) { al.onclick = function () { try { location.hash = 'alerts'; renderView('alerts'); } catch (e) {} }; }
+    if (al) { al.onclick = function () { try {
+      /* 7 Dec: the Alerts centre is a tab of the Management desk; roles without the desk still open the page itself */
+      if (VIEWS.mgmtDesk && canSee(VIEWS.mgmtDesk)) { window.__tdTab = 'alerts'; location.hash = 'mgmtDesk'; renderView('mgmtDesk'); }
+      else { location.hash = 'alerts'; renderView('alerts'); }
+    } catch (e) {} }; }
   })();
 })();
 
@@ -52581,30 +50562,7 @@ function saveSchedule() {
     }).catch(function (e) { body.innerHTML = '<div class="alx-empty">The register did not answer — ' + esc(e.message) + '</div>'; });
   }
 
-  VIEWS.dailyReport = {
-    label: 'Daily report',
-    icon: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
-    roles: ['Management', 'Ops Head'],
-    order: 9,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Daily <span class="goldtext">report</span></h1>' +
-        '<span class="sub">one day, every account — straight from that day’s tabs</span>' +
-        '<span style="margin-left:auto;display:flex;gap:6px;align-items:center">' +
-        '<button class="minibtn" id="dxPrev">←</button>' +
-        '<b id="dxDayLbl" style="font-size:12.5px;font-variant-numeric:tabular-nums">' + esc(DX.day) + '</b>' +
-        '<button class="minibtn" id="dxNext">→</button>' +
-        '<input type="date" id="dxPick" value="' + esc(DX.day) + '">' +
-        '</span></div>' +
-        '<div id="dxBody"><div class="spinner"></div></div>';
-    },
-    init: function () {
-      var pv = $('dxPrev'), nx = $('dxNext'), pk = $('dxPick');
-      if (pv) { pv.onclick = function () { DX.day = sxShift(DX.day, -1); if (pk) { pk.value = DX.day; } dxLoad(); }; }
-      if (nx) { nx.onclick = function () { DX.day = sxShift(DX.day, 1); if (pk) { pk.value = DX.day; } dxLoad(); }; }
-      if (pk) { pk.onchange = function () { if (this.value) { DX.day = this.value; dxLoad(); } }; }
-      dxLoad();
-    }
-  };
+  /* dailyReport page retired 7 Dec 2026 (owner) — its numbers live on other screens */
 })();
 
 /* A person's screens = their role's defaults PLUS the modules Management granted them on the
@@ -52643,9 +50601,7 @@ function enterApp(user){
      "first page" Hasib asked for — otherwise the management overview, otherwise home. */
   var DEPT_LANDING = { 'Item Lister':'tasksListing', 'Listing Manager':'tasksListing',
     'Product Hunter':'tasksHunting', 'Order Processor':'tasksOrders',
-    'Advertising Manager':'tasksAds', 'CS':'tasksCS',
-    /* Sales Operations watches people, not a queue — land them on the oversight dossier. */
-    'Sales Operations':'staffOversight' };
+    'Advertising Manager':'tasksAds', 'CS':'tasksCS' };   /* 7 Dec: Staff oversight retired; Sales Operations lands on the overview like everyone else */
   var myDeptView = DEPT_LANDING[(STATE.user && STATE.user.role) || ''];
   var landing = (myDeptView && VIEWS[myDeptView] && canSee(VIEWS[myDeptView])) ? myDeptView
     : ((VIEWS.overview&&canSee(VIEWS.overview))?'overview':'home');
@@ -52731,17 +50687,17 @@ function enterApp(user){
     { name:'My desk',     keys:['home','tasks','approvals','reports'] },   // owner 10 Sept: My reports on every staff member's own desk
     { name:'Management',  keys:[
         'mgmtDesk','deptBoard',
-        'dashboard','overview','kpis','dailyReport','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','supplierDesk','productSourcing',
-        'alerts','truthCheck',
-        'staffAdmin','staffOversight','staffReviews',
+        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','supplierDesk','productSourcing',
+        'truthCheck',
+        'staffAdmin','staffReviews',
         /* less important — kept in a line at the end */
-        'rota','reports','reportsGrid','staffReports','perf','team','meetings','agenda'] },
+        'reports','reportsGrid','staffReports','perf'] },
     /* 28 Oct: Activated today merged into Activated and stopped (adtoolStopped), so its key left. */
-    { name:'Advertising', keys:['tasksAds','adSignals','adsCentre','adtoolStopped','adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay','marketing','campaignWatch','traffic','liveSplit','wrongAds','advertising','cpc','potentialCpc','keywordApprovals'] },
-    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','csShadow','orders','replacements','dispatch','sourcing','supplierDesk','recheck','wrongOrders'] },   // 7 Dec: eBay Customer Service right after eBay Live Tracking
-    { name:'Listings',    keys:['tasksListing','listDesk','listingCorrections','goLive','revisionDesk','rev72','rev20','revApproval','videoRev','activeListings','listingDecisions','listing','listingArchive','pipeline','calculator'] },
+    { name:'Advertising', keys:['tasksAds','adSignals','adsCentre','adtoolStopped','adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay','marketing','traffic','liveSplit','cpc','potentialCpc','keywordApprovals'] },
+    { name:'Orders',      keys:['tasksOrders','ordersBoard','tracking','csShadow','orders','replacements','sourcing','supplierDesk'] },   // 7 Dec: eBay Customer Service right after eBay Live Tracking
+    { name:'Listings',    keys:['tasksListing','listDesk','listingCorrections','goLive','revisionDesk','activeListings','listingDecisions','listing','listingArchive','pipeline','calculator'] },
     { name:'Hunting',     keys:['tasksHunting','huntDesk','hunting','huntQueue','approvedArchive','huntRevised','huntRevisions','huntRecords','ideaBox'] },
-    { name:'Customer Service', keys:['tasksCS','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','cs','returns','refunds','inbox','feedback'] },
+    { name:'Customer Service', keys:['tasksCS','csSignals','csDesk','csReplyDesk','csDefenseDesk','csRecoveryDesk','returns','refunds','inbox','feedback'] },
     { name:'Library',     keys:['tools','rules'] },
     /* 21 Nov (owner): "show them under an Extras title at the end of the portal" — the sections that
        left the Business overview, last in the sidebar */
@@ -52771,9 +50727,12 @@ function enterApp(user){
      Ops Head sidebars only: staff keep each page inside its department until the owner retires it. The
      pages are untouched and stay routable by hash; when a page's VIEWS block is deleted its key simply
      drops out of the group (buildGroup lists only the keys that exist), so this list never breaks. */
-  var MGMT_EXTRAS = ['kpis', 'dailyReport', 'alerts', 'staffOversight', 'rota', 'reports', 'team', 'meetings', 'agenda',
-    'campaignWatch', 'wrongAds', 'advertising', 'orders', 'replacements', 'dispatch', 'recheck', 'wrongOrders',
-    'rev72', 'rev20', 'revApproval', 'videoRev', 'cs', 'refunds', 'inbox'];
+  /* 7 Dec, later: of the 24 the owner retired 10 outright (Account KPIs, Daily report, Staff oversight, Team
+     performance, Meetings, Daily agenda, Campaign watch, Wrong advertising, Dispatch, the old Customer service),
+     folded 8 into their host pages as sections (Alerts → Management desk; Rota → Staff & accounts; Order
+     rechecking + Wrong orders → eBay Live Tracking; 7-day, 14-day, Video revisions, Revision approval → Revision
+     desk), kept Advertising (money) for the /ads/ portal only, and keeps these five as pages. */
+  var MGMT_EXTRAS = ['reports', 'orders', 'replacements', 'refunds', 'inbox'];
   (function(){
     var role = (STATE.user && STATE.user.role) || '';
     if (['Management', 'Ops Head'].indexOf(role) < 0 && !(STATE.user && STATE.user.super)) { return; }

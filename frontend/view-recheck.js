@@ -211,7 +211,7 @@
 
   // ============================== §11.1 ORDER RECHECKING ==============================
   VIEWS.recheck = {
-    label: 'Order rechecking',
+    label: 'Order rechecking', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at eBay Live Tracking → Order rechecking */
     icon: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/><path d="m9 12 2 2 4-4"/>',
     roles: RC_ROLES,
     order: 11,
@@ -761,7 +761,7 @@
 
   // ============================== §11.3 WRONG ORDERS ==============================
   VIEWS.wrongOrders = {
-    label: 'Wrong orders',
+    label: 'Wrong orders', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at eBay Live Tracking → Wrong orders */
     icon: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     roles: RC_ROLES,
     order: 29,

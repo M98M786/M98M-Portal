@@ -1114,7 +1114,7 @@
         '<button class="btn-ghost" id="stRefresh" style="margin-left:auto">Refresh</button></div>';
 
       h += '<div class="card enter d2"><div class="hd">The team ' +
-          '<span class="hint">Edit changes a name, role, shift or accounts · hours live on the Rota screen</span></div>' +
+          '<span class="hint">Edit changes a name, role, shift or accounts · hours and working days under Shifts &amp; hours above</span></div>' +
           '<div class="bd" id="stList">' + spinnerCard('Reading the staff list…') + '</div></div>';
 
       if (mgr) {
@@ -1144,6 +1144,8 @@
     },
 
     init: function () {
+      /* 7 Dec (owner): the Rota (shift hours, working days, the week grid) is a section here */
+      FOLDBAR('stRefresh', 'st', [['Team & accounts'], ['rota', 'Shifts & hours']]);
       S.editing = ''; S.removing = ''; S.handover = null; S.archHand = '';
       ['stQueue', 'stAdd', 'stList', 'stRemoved', 'stAccounts'].forEach(function (id) {
         var el = $(id);

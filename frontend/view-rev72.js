@@ -366,7 +366,7 @@
   }
 
   VIEWS.rev72 = {
-    label: '7-day revision',
+    label: '7-day revision', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → 7-day revision */
     order: 17.65,
     roles: LR_ROLES,
     icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',

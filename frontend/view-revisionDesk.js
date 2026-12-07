@@ -46,10 +46,13 @@
           '<span class="hint">soonest deadline first · AUTO = qualified by the nightly rule (7+ days live, no sales)</span></div>' +
           '<div class="bd" id="rdQueue"><div class="spinner"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:14px"><div class="hd">Recently completed' +
-          '<span class="hint">the full 72-hour archive lives on the 72-hour revisions page</span></div>' +
+          '<span class="hint">the full archive is under 7-day revision above</span></div>' +
           '<div class="bd" id="rdDone"><div class="spinner"></div></div></div>';
     },
+    badge: function () { var c = STATE.counts || {}; return (Number(c.rev72) || 0) + (Number(c.revApproval) || 0); },   // 7 Dec: the folded pages' counts
     init: function () {
+      /* 7 Dec (owner): 7-day revision, 14-day review, Video revisions and Revision approval are sections here */
+      FOLDBAR('rdRefresh', 'rd', [['Revision desk'], ['rev72', '7-day revision'], ['rev20', '14-day review'], ['videoRev', 'Video revisions'], ['revApproval', 'Revision approval']]);
       $('rdRefresh').onclick = function () { rdLoad(); };
       rdPaintForm(rdCanRaise());   // the raise form is instant — it never needed the slow queue read
       rdLoad();

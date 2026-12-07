@@ -732,7 +732,7 @@
     dups.forEach(function (d) {
       h += '<div>🔴 <b>' + oN(d.n) + ' item(s) in more than one ACTIVE campaign</b> on ' + esc(oS(d.account)) + ' — double ad fees</div>';
     });
-    h += '<div style="margin-top:6px"><a href="#" data-o2-nav="campaignWatch">Campaign watch →</a> · <a href="#" data-o2-nav="activeListings">Active listings →</a></div>';
+    h += '<div style="margin-top:6px"><a href="#" data-o2-nav="adtoolItemCampaigns">Where each listing advertises →</a> · <a href="#" data-o2-nav="activeListings">Active listings →</a></div>';
     box.innerHTML = h; box.style.display = '';
   }
 
@@ -1469,7 +1469,7 @@
     sb.innerHTML = '<div class="empty">Loading…</div>';
     oFeed('teamPerformance', { period: 'week' }, 0).then(oPaintStaff).catch(function () {
       var b = $('o2Staff');
-      if (b) { b.innerHTML = '<div class="o-card"><div class="empty">The staff ledger did not answer just now — <a href="#team" style="font-weight:800">Team performance</a> has the full desk.</div></div>'; }
+      if (b) { b.innerHTML = '<div class="o-card"><div class="empty">The staff ledger did not answer just now — <a href="#perf" style="font-weight:800">My performance</a> has the full desk.</div></div>'; }
     });
   };
   VIEWS.overviewExtras = {
@@ -1757,8 +1757,8 @@
         t('adsCentre', 'Wasting £3+ today', d.waste_n, 'no order yet', Number(d.waste_n) > 0) +
         t('traffic', 'Impressions · ' + (d.traffic_date ? esc(String(d.traffic_date).slice(5)) : 'latest'), (Number(d.impressions_today) >= 10000 ? (d.impressions_today / 1000).toFixed(1) + 'k' : d.impressions_today), d.views_today + ' listing views · eBay trails a day') +
         t('listingDecisions', 'Zero-sale decisions', d.zero_sale_pending, 'waiting on Management', Number(d.zero_sale_pending) > 0) +
-        t('campaignWatch', 'Campaign gaps', (Number(d.uncampaigned) || 0) + ' / ' + (Number(d.duplicates) || 0), 'no campaign / duplicated', Number(d.duplicates) > 0) +
-        t('alerts', 'Letters · 48h', d.letters_open,
+        t('adtoolItemCampaigns', 'Campaign gaps', (Number(d.uncampaigned) || 0) + ' / ' + (Number(d.duplicates) || 0), 'no campaign / duplicated', Number(d.duplicates) > 0) +
+        t('mgmtDesk', 'Letters · 48h', d.letters_open,
           Number(d.letters_backlog) > Number(d.letters_open)
             ? Number(d.letters_backlog).toLocaleString('en-GB') + ' unread in total'
             : 'the Engine’s own bells', Number(d.letters_open) > 0) +

@@ -422,7 +422,7 @@ function renderAckDetail(d) {
 var rota = null, editing = null;
 
 VIEWS.rota = {
-  label: 'Rota',
+  label: 'Rota', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Staff & accounts → Shifts & hours */
   order: 60,
   roles: ['Management', 'Ops Head'],
   icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7.5 14h2M14.5 14h2M7.5 17.5h2M14.5 17.5h2"/>',

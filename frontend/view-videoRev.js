@@ -44,7 +44,7 @@
   }
 
   VIEWS.videoRev = {
-    label: 'Video revisions',
+    label: 'Video revisions', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → Video revisions */
     order: 17.67,
     roles: VR_ROLES,
     icon: '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3z"/>',

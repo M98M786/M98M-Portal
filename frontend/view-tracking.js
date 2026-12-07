@@ -259,6 +259,8 @@
         '<div id="tkAudit"></div>';
     },
     init: function () {
+      /* 7 Dec (owner): Order rechecking and Wrong orders are sections of this page now */
+      FOLDBAR('tkRefresh', 'tk', [['Live tracking'], ['recheck', 'Order rechecking'], ['wrongOrders', 'Wrong orders']]);
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();

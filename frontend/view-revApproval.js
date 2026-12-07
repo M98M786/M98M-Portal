@@ -57,7 +57,7 @@
   }
 
   VIEWS.revApproval = {
-    label: 'Revision approval',
+    label: 'Revision approval', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → Revision approval */
     icon: '<path d="M4 4v6h6"/><path d="M20 9a8 8 0 0 0-14-3L4 8"/><path d="m8 14 3 3 5-6"/>',
     roles: RA_ROLES,
     order: 17.67,

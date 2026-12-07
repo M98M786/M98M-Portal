@@ -65,7 +65,7 @@
   }
 
   VIEWS.rev20 = {
-    label: '14-day review',
+    label: '14-day review', hidden: true,   /* 7 Dec (owner): off the sidebar; lives on at Revision desk → 14-day review */
     order: 17.66,
     roles: L20_ROLES,
     icon: '<path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="M9 16l2 2 4-4"/>',

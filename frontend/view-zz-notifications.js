@@ -139,6 +139,10 @@
     var bell = $('bellBtn');
     if (bell) { bell.onclick = function () { try { location.hash = 'notifications'; renderView('notifications'); } catch (e) {} }; }
     var al = $('alertBtn');
-    if (al) { al.onclick = function () { try { location.hash = 'alerts'; renderView('alerts'); } catch (e) {} }; }
+    if (al) { al.onclick = function () { try {
+      /* 7 Dec: the Alerts centre is a tab of the Management desk; roles without the desk still open the page itself */
+      if (VIEWS.mgmtDesk && canSee(VIEWS.mgmtDesk)) { window.__tdTab = 'alerts'; location.hash = 'mgmtDesk'; renderView('mgmtDesk'); }
+      else { location.hash = 'alerts'; renderView('alerts'); }
+    } catch (e) {} }; }
   })();
 })();
