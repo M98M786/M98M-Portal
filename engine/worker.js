@@ -13075,6 +13075,7 @@ async function adtoolPeakNewListings(env) {
    already has an own campaign on record (never a second one; the row says why it is not playing). */
 const ADTOOL_PEAK_OWN_BUDGET = '5.00';
 const ADTOOL_PEAK_OWN_PREFIX = 'PK ';
+const ADTOOL_PEAK_OWN_MAX_CPC = '0.20';
 function adtPeakOwnCampaignBody(itemId, title, startIso) {
   const id = String(itemId == null ? '' : itemId).replace(/\D/g, '');
   const t = String(title == null ? '' : title).replace(/[^A-Za-z0-9 &+\-.,'()\/]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -13082,7 +13083,10 @@ function adtPeakOwnCampaignBody(itemId, title, startIso) {
     campaignName: (ADTOOL_PEAK_OWN_PREFIX + id + ' ' + t).trim().slice(0, 80),
     marketplaceId: 'EBAY_GB',
     startDate: String(startIso || new Date().toISOString()),
-    fundingStrategy: { fundingModel: 'COST_PER_CLICK' },
+    /* the shape of the account's own smart campaigns, read from eBay on 7 Dec: a maximum cost per click
+       under bidPreferences and the on-site channel. The ceiling is the owner's standard top bid (SQR rules). */
+    fundingStrategy: { fundingModel: 'COST_PER_CLICK', bidPreferences: [{ maxCpc: { amount: { currency: 'GBP', value: ADTOOL_PEAK_OWN_MAX_CPC } } }] },
+    channels: ['ON_SITE'],
     campaignTargetingType: 'SMART',
     budget: { daily: { amount: { currency: 'GBP', value: ADTOOL_PEAK_OWN_BUDGET } } },
   };
