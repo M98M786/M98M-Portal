@@ -299,11 +299,19 @@
       /* 5 Dec: ages, "N days" labels and the deadline card count on the UK calendar (d.today_uk), as the engine judges;
          the span itself (from/to, the day tabs) stays on the books' Pakistan-clock day */
       if (d.today_uk) d.today = d.today_uk;
-      applyDay(d);
+      applyDay(d); TK.tries = 0;
       TK.data = d; TK.err = ''; TK.busy = false; paint();
       if (TK.again) { var a = TK.again; TK.again = null; load(a[0], a[1]); }
     })['catch'](function (e) {
       TK.busy = false; TK.err = String((e && e.message) || e || 'request failed');
+      /* 7 Dec: a cold board is finished behind the answer — ask again shortly instead of showing an error */
+      if (/being built|taking long/i.test(TK.err) && (TK.tries || 0) < 6) {
+        TK.tries = (TK.tries || 0) + 1;
+        var f0 = q('tkFresh'); if (f0 && !TK.data) f0.innerHTML = '<span class="spinner" style="width:14px;height:14px"></span> building the board… (' + TK.tries + ')';
+        setTimeout(function () { load(false, quiet); }, 4000);
+        if (TK.again) { TK.again = null; }
+        return;
+      }
       var el = q('tkErr'); if (el) el.innerHTML = '<div class="tk-err"><b>The engine did not answer.</b> ' + esc(TK.err) + ' — press Refresh.</div>';
       var f = q('tkFresh'); if (f && !TK.data) f.innerHTML = '';
       if (TK.again) { var a2 = TK.again; TK.again = null; load(a2[0], a2[1]); }

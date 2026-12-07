@@ -608,6 +608,7 @@ export default {
 
 class AuthError extends Error {}
 
+const TT_BUILDS = {};       /* trackingBoard: a build in flight per key, shared by every call that needs it */
 const TT_REBUILDING = {};   /* trackingBoard: the board keys being rebuilt behind an answer (one rebuild per key at a time) */
 /* §9's 60-second hot cache — in-isolate memory, NOT KV (the free plan's 1k KV writes/day cannot
    carry a per-minute cache). Best-effort by design: a fresh isolate simply misses. Only used for
@@ -36759,7 +36760,16 @@ const ROUTES = {
          (10-24 s). Now one up to 10 minutes old answers at once and is rebuilt behind the answer, so the next press is current. */
       let base;
       const hit = HOTMEM.get(key), ageMs = hit ? Date.now() - hit.at : Infinity;
-      if (p._fresh || ageMs >= 600000) { base = await ttBoardBase(ctx.env, rules, from, to, account); HOTMEM.set(key, { v: base, at: Date.now() }); }
+      if (p._fresh || ageMs >= 600000) {
+        /* a cold build takes 12-24 s and the page gives up at 24 s, which used to throw the build away with the call. One build
+           per key at a time; past 20 s it carries on behind the answer and the page asks again a few seconds later. */
+        let b = TT_BUILDS[key];
+        if (!b) b = TT_BUILDS[key] = ttBoardBase(ctx.env, rules, from, to, account).then(v => { HOTMEM.set(key, { v, at: Date.now() }); return v; }).finally(() => { delete TT_BUILDS[key]; });
+        const slow = Symbol('slow');
+        const got = await Promise.race([b, new Promise(r => setTimeout(() => r(slow), 20000))]);
+        if (got === slow) { if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); throw new Error('SAY: the tracking board is being built — it shows in a few seconds'); }
+        base = got;
+      }
       else {
         base = hit.v;
         if (ageMs >= 120000 && !TT_REBUILDING[key] && typeof ctx.waitUntil === 'function') {
