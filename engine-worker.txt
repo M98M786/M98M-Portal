@@ -13050,8 +13050,171 @@ async function adtPeakEnrolNewListings(env, opts) {
 async function adtoolPeakNewListings(env) {
   if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
   const t = await adtJobStart(env, 'adtoolPeakNewListings');
-  try { const r = await adtPeakEnrolNewListings(env, { days: 1 }); await adtJobEnd(env, 'adtoolPeakNewListings', t, r.added, 'ok', r.note); }
+  try {
+    const r = await adtPeakEnrolNewListings(env, { days: 1 });
+    /* 7 Dec (owner): straight after the enrolment, every listing on the list with no pay-per-click ad
+       gets a campaign of its own, so it plays in the morning peak the same day it joins */
+    let own = '';
+    try { const c = await adtPeakOwnCampaigns(env, { by: 'adtool (new-listing rule)' }); own = ' \u00b7 ' + c.note; } catch (e2) { own = ' \u00b7 own campaigns failed: ' + String(e2 && e2.message || e2).slice(0, 120); }
+    await adtJobEnd(env, 'adtoolPeakNewListings', t, r.added, 'ok', r.note + own);
+  }
   catch (e) { await adtJobEnd(env, 'adtoolPeakNewListings', t, 0, 'error', String(e && e.message || e)); throw e; }
+}
+/* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY ----------------------
+   "Every new listing made live: first put it in its own individual campaign, at most five pounds a
+   listing, then show it here and make sure it plays in the next morning's peak. Then do the same for
+   every listing already on the system that did not play because it was in no campaign."
+   The peak switch can only pause and resume a pay-per-click ad that already exists, so a listing in no
+   campaign sat on the list and did nothing. This gives each such listing ONE campaign of its own: cost
+   per click, eBay's smart targeting, a daily budget of five pounds (the most it can spend in a day),
+   named after the listing. The peak row is then pointed at that campaign, so its hours switch that ad
+   and nothing else. The new ad starts running, and the next quarter-hour tick pauses it if it is outside
+   its hours, the same as every other listing on the list.
+   Left alone: the two hand-worked accounts, a CPC-blacklisted listing, a listing eBay no longer shows
+   as active, an account whose live switch is off (nothing could pause the ad there), and a listing that
+   already has an own campaign on record (never a second one; the row says why it is not playing). */
+const ADTOOL_PEAK_OWN_BUDGET = '5.00';
+const ADTOOL_PEAK_OWN_PREFIX = 'PK ';
+const ADTOOL_PEAK_OWN_MAX_CPC = '0.20';
+function adtPeakOwnCampaignBody(itemId, title, startIso) {
+  const id = String(itemId == null ? '' : itemId).replace(/\D/g, '');
+  const t = String(title == null ? '' : title).replace(/[^A-Za-z0-9 &+\-.,'()\/]/g, ' ').replace(/\s+/g, ' ').trim();
+  return {
+    campaignName: (ADTOOL_PEAK_OWN_PREFIX + id + ' ' + t).trim().slice(0, 80),
+    marketplaceId: 'EBAY_GB',
+    startDate: String(startIso || new Date().toISOString()),
+    /* the shape of the account's own smart campaigns, read from eBay on 7 Dec: a maximum cost per click
+       under bidPreferences and the on-site channel. The ceiling is the owner's standard top bid (SQR rules). */
+    fundingStrategy: { fundingModel: 'COST_PER_CLICK', bidPreferences: [{ maxCpc: { amount: { currency: 'GBP', value: ADTOOL_PEAK_OWN_MAX_CPC } } }] },
+    channels: ['ON_SITE'],
+    campaignTargetingType: 'SMART',
+    budget: { daily: { amount: { currency: 'GBP', value: ADTOOL_PEAK_OWN_BUDGET } } },
+  };
+}
+function adtPeakOwnStartIso(hours, nowMs) {
+  const now = Number(nowMs) || Date.now();
+  const soon = new Date(now + 60000).toISOString();
+  const parsed = adPeakHoursParse(hours);
+  const first = (parsed.ranges || [])[0];
+  if (!first) return soon;
+  const uk = adtUkParts(now);
+  if (uk.hour >= Number(first.from)) return soon;
+  const mid = adtUkMidnightUtcMs(uk.date);
+  if (isNaN(mid)) return soon;
+  const at = mid + Number(first.from) * 3600000;
+  return at > now + 60000 ? new Date(at).toISOString() : soon;
+}
+async function adtPeakOwnSchema(env) {
+  await adtDdlRun(env, ["CREATE TABLE IF NOT EXISTS adtool_peak_own_campaigns (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', campaign_id TEXT DEFAULT '', campaign_name TEXT DEFAULT '', budget TEXT DEFAULT '', step TEXT DEFAULT '', http_status INTEGER DEFAULT 0, response TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at TEXT, updated_at TEXT)"]);
+  try { await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('adtool_job_peakown', 'on', datetime('now')) ON CONFLICT(key) DO NOTHING").run(); } catch (e) {}
+}
+async function adtPeakOwnCandidates(env, only) {
+  /* every open row of the peak list whose listing has no pay-per-click ad the switch could act on */
+  const rows = (await env.DB.prepare("SELECT p.account, p.item_id, COALESCE(p.campaign_id, '') AS campaign_id, COALESCE(p.auto, 0) AS auto, COALESCE(p.hours, '') AS hours, COALESCE(p.note, '') AS note, COALESCE(i.status, '') AS status, COALESCE(i.title, '') AS title FROM adtool_peak_items p LEFT JOIN items_api i ON i.item_id = p.item_id WHERE COALESCE(p.removed_at, '') = ''" + (only ? ' AND p.account = ?1' : '')).bind(...(only ? [only] : [])).all()).results || [];
+  const sw = await adtPeakSwitchable(env, rows.map(r => String(r.item_id)));
+  return rows.filter(r => !(sw[String(r.item_id)] || []).length);
+}
+async function adtPeakOwnCampaigns(env, opts) {
+  const O = opts || {}, dry = !!O.dry_run, only = String(O.account || '').trim(), by = String(O.by || 'adtool (peak own campaign)');
+  const limit = Math.max(1, Math.min(300, Math.round(Number(O.limit) || 300)));
+  await ensureAdtoolPhase16Schema(env);
+  await ensureAdtoolPeakBoxSchema(env);
+  await adtPeakOwnSchema(env);
+  if (!dry && (await adtFlag(env, 'adtool_job_peakown')) !== 'on') return { ok: true, ran: false, note: 'own campaigns are switched off (adtool_job_peakown)' };
+  const cands = await adtPeakOwnCandidates(env, only);
+  const bl = await adtCpcBlacklistSet(env);
+  const switches = await adtPeakLiveSwitches(env);
+  const have = {};
+  for (const r of ((await env.DB.prepare("SELECT o.item_id, o.campaign_id, o.step, o.response, COALESCE(c.status, '') AS c_status FROM adtool_peak_own_campaigns o LEFT JOIN campaigns c ON c.account = o.account AND c.campaign_id = o.campaign_id").all()).results || [])) have[String(r.item_id)] = r;
+  const out = { ok: true, dry_run: dry, found: cands.length, created: 0, ad_added: 0, failed: 0, skipped: 0, remaining: 0, budget: ADTOOL_PEAK_OWN_BUDGET, rows: [] };
+  const touched = {};
+  let done = 0;
+  for (const r of cands) {
+    const id = String(r.item_id), acct = String(r.account || '');
+    const row = { item_id: id, account: acct, title: String(r.title || '').slice(0, 80), hours: String(r.hours || ''), auto: Number(r.auto) ? 1 : 0, result: '', campaign_id: '' };
+    out.rows.push(row);
+    const prev = have[id];
+    let why = '';
+    if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) why = 'hand-worked account';
+    else if (bl[id]) why = 'CPC blacklisted';
+    else if (String(r.status || '').toUpperCase() !== 'ACTIVE') why = 'eBay does not show it as active (' + (r.status || 'not read') + ')';
+    else if (!switches[acct]) why = 'this account\u2019s live switch is off, so nothing could pause the ad outside its hours';
+    else if (prev && String(prev.step || '') === 'done') {
+      const cs = String(prev.c_status || '').toUpperCase();
+      if (cs === 'SCHEDULED' || cs === '') { row.result = 'own campaign ' + prev.campaign_id + ' made; eBay starts it at its hours (' + (cs || 'not read yet') + ')'; row.campaign_id = String(prev.campaign_id); out.pending = (out.pending || 0) + 1; continue; }
+      why = 'it already has its own campaign ' + prev.campaign_id + ' (' + cs + ') and that ad is not running: look at it on eBay';
+    }
+    if (why) { row.result = 'left alone: ' + why; out.skipped++; continue; }
+    if (done >= limit) { row.result = 'waiting for the next run'; out.remaining++; continue; }
+    done++;
+    if (dry) { row.result = prev && prev.campaign_id ? 'would add the listing to its campaign ' + prev.campaign_id : 'would create its own campaign at \u00a3' + ADTOOL_PEAK_OWN_BUDGET + ' a day and add the listing'; continue; }
+    const tok = await ebayAccessToken(env, acct);
+    const H = { authorization: 'Bearer ' + tok, 'content-type': 'application/json' };
+    let cid = prev && prev.campaign_id ? String(prev.campaign_id) : '', name = '', status = 0, resp = '';
+    try {
+      if (!cid) {
+        const body = adtPeakOwnCampaignBody(id, r.title, adtPeakOwnStartIso(r.hours, Date.now()));
+        name = body.campaignName;
+        const c = await fetch('https://api.ebay.com/sell/marketing/v1/ad_campaign', { method: 'POST', headers: H, body: JSON.stringify(body) });
+        status = c.status; resp = (await c.text()).slice(0, 400);
+        const m = /ad_campaign\/(\d+)/.exec(String(c.headers.get('location') || ''));
+        if (m) cid = m[1];
+        if (!cid) {
+          /* a run cut short after eBay made the campaign leaves the name taken: find it by name */
+          const g = await fetch('https://api.ebay.com/sell/marketing/v1/ad_campaign/get_campaign_by_name?campaign_name=' + encodeURIComponent(name), { headers: H });
+          if (g.ok) { const gj = await g.json().catch(() => ({})); if (gj && gj.campaignId) cid = String(gj.campaignId); }
+        }
+        await env.DB.prepare("INSERT INTO adtool_peak_own_campaigns (item_id, account, campaign_id, campaign_name, budget, step, http_status, response, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, datetime('now'), datetime('now')) ON CONFLICT(item_id) DO UPDATE SET campaign_id = ?3, campaign_name = ?4, step = ?6, http_status = ?7, response = ?8, updated_at = datetime('now')")
+          .bind(id, acct, cid, name, ADTOOL_PEAK_OWN_BUDGET, cid ? 'campaign' : 'failed', status, resp, by).run();
+        if (!cid) { row.result = 'eBay did not create the campaign (HTTP ' + status + '): ' + resp.slice(0, 200); out.failed++; continue; }
+        out.created++;
+        try {
+          await env.DB.prepare("INSERT INTO campaigns (account, campaign_id, name, status, budget, funding_model, synced_at) VALUES (?1, ?2, ?3, 'RUNNING', ?4, 'COST_PER_CLICK', datetime('now')) ON CONFLICT(account, campaign_id) DO NOTHING").bind(acct, cid, name, ADTOOL_PEAK_OWN_BUDGET).run();
+        } catch (e) { /* the hourly campaign read writes it anyway */ }
+      }
+      const a = await fetch('https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(cid) + '/bulk_create_ads_by_listing_id', { method: 'POST', headers: H, body: JSON.stringify({ requests: [{ listingId: id }] }) });
+      status = a.status; resp = (await a.text()).slice(0, 400);
+      let aj = {}; try { aj = JSON.parse(resp); } catch (e) { aj = {}; }
+      const first = (aj.responses || [])[0] || {};
+      const adOk = (a.ok || a.status === 207) && (!first.statusCode || (Number(first.statusCode) >= 200 && Number(first.statusCode) < 300));
+      await env.DB.prepare("UPDATE adtool_peak_own_campaigns SET step = ?2, http_status = ?3, response = ?4, updated_at = datetime('now') WHERE item_id = ?1").bind(id, adOk ? 'done' : 'campaign', status, resp).run();
+      if (!adOk) { row.result = 'campaign ' + cid + ' made, but eBay refused the ad (HTTP ' + status + '): ' + resp.slice(0, 200); row.campaign_id = cid; out.failed++; continue; }
+      out.ad_added++;
+      row.campaign_id = cid;
+      await env.DB.prepare("INSERT INTO campaign_ads (account, campaign_id, listing_id, ad_id, bid_pct, ad_status, ad_group, ad_records, synced_at) VALUES (?1, ?2, ?3, ?4, '', 'ACTIVE', '', 1, datetime('now')) ON CONFLICT(account, campaign_id, listing_id) DO UPDATE SET ad_status = 'ACTIVE', synced_at = datetime('now')").bind(acct, cid, id, String(first.adId || '')).run();
+      const tail = ' \u00b7 own campaign ' + cid + ' at \u00a3' + ADTOOL_PEAK_OWN_BUDGET + '/day, made ' + ukDate('');
+      await env.DB.prepare("UPDATE adtool_peak_items SET campaign_id = ?2, note = substr(COALESCE(note, '') || ?3, 1, 400) WHERE item_id = ?1 AND COALESCE(removed_at, '') = ''").bind(id, cid, tail).run();
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PEAK_OWN_CAMPAIGN', ?2, '', ?3, datetime('now'))").bind(by, id + '|' + cid, 'own CPC campaign, budget \u00a3' + ADTOOL_PEAK_OWN_BUDGET + '/day, ad added').run();
+      row.result = 'own campaign ' + cid + ' made and the listing added';
+      touched[acct] = 1;
+    } catch (e) {
+      row.result = 'failed: ' + String(e && e.message || e).slice(0, 200); out.failed++;
+    }
+  }
+  if (Object.keys(touched).length) {
+    try { await adtPeakCacheClear(env, ''); } catch (e) {}
+    for (const a of Object.keys(touched)) { try { await adtPeakCacheClear(env, a); } catch (e) {} }
+  }
+  const after = dry ? null : (await adtPeakOwnCandidates(env, only)).length;
+  out.still_without_ad = after;
+  out.note = (dry ? 'dry run: ' : '') + cands.length + ' listing' + (cands.length === 1 ? '' : 's') + ' on the peak list had no pay-per-click ad: ' +
+    out.created + ' own campaign' + (out.created === 1 ? '' : 's') + ' made, ' + out.ad_added + ' listing' + (out.ad_added === 1 ? '' : 's') + ' added' +
+    (out.failed ? ', ' + out.failed + ' failed' : '') + (out.pending ? ', ' + out.pending + ' made and waiting for eBay to start them' : '') + (out.skipped ? ', ' + out.skipped + ' left alone' : '') + (out.remaining ? ', ' + out.remaining + ' wait for the next run' : '') +
+    (after == null ? '' : '; ' + after + ' still without an ad');
+  return out;
+}
+async function adtPeakOwnProbe(env, acct) {
+  /* READ ONLY: what eBay says one of this account's existing pay-per-click campaigns looks like, so the
+     shape a new one is made in is checked against a real one rather than guessed */
+  const cs = (await env.DB.prepare("SELECT campaign_id, name FROM campaigns WHERE account = ?1 AND funding_model = 'COST_PER_CLICK' AND status LIKE '%RUNNING%' ORDER BY synced_at DESC LIMIT 3").bind(acct).all()).results || [];
+  const tok = await ebayAccessToken(env, acct);
+  const out = [];
+  for (const c of cs) {
+    const g = await fetch('https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(c.campaign_id), { headers: { authorization: 'Bearer ' + tok } });
+    const ads = await fetch('https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(c.campaign_id) + '/ad?limit=2', { headers: { authorization: 'Bearer ' + tok } });
+    out.push({ campaign_id: c.campaign_id, name: c.name, status: g.status, campaign: (await g.text()).slice(0, 1600), ads_status: ads.status, ads: (await ads.text()).slice(0, 900) });
+  }
+  return { account: acct, campaigns: out, body_we_would_send: adtPeakOwnCampaignBody('123456789012', 'Example listing title', new Date().toISOString()) };
 }
 async function adtoolResume(env) {
   /* R1 pauses are for one day: resume anything paused yesterday by an R1 decision, at 00:05 UK */
@@ -18378,6 +18541,20 @@ const ADTOOL_ACTIONS_P15 = {
       return adtPeakEnrolNewListings(ctx.env, { days: Number((p && p.days) || 1), from_day: String((p && p.from_day) || ''), include_today: !!(p && p.include_today) });
     },
   },
+  adtoolPeakOwnCampaigns: {
+    auth: 'any', fn: async (p, ctx) => {
+      /* 7 Dec (owner): the backlog of listings on the peak list with no pay-per-click ad, given a campaign
+         of their own each. Management only; dry_run lists what would happen, probe reads one real
+         campaign of the account and changes nothing. */
+      await adtGate(ctx, null);
+      await ensureAdtoolPhase15Register(ctx.env);
+      await adtGate(ctx, 'adtool_page_peak');
+      const u = ctx.user || {};
+      if (MGMT_ROLES.indexOf(String(u.role || '')) < 0 && !u.super) throw new Error('SAY: only Management can make the peak list\u2019s own campaigns');
+      if (p && p.probe) return adtPeakOwnProbe(ctx.env, String(p.account || ''));
+      return adtPeakOwnCampaigns(ctx.env, { dry_run: !!(p && p.dry_run), account: String((p && p.account) || ''), limit: Number((p && p.limit) || 0), by: String(u.email || 'management') + ' (by hand)' });
+    },
+  },
   adtoolPeakNewListingsUndo: {
     auth: 'any', fn: async (p, ctx) => {
       /* 29 Nov (owner): "undo the previous command" — the rows the rule itself added for listings made
@@ -18639,7 +18816,10 @@ function adPotentialBucket(verdict, rules) {
 }
 
 /* ---- pure: peak hours, and the switching ---- */
-const ADTOOL_PEAK_SWITCH_CAP = 20;
+/* 7 Dec (owner): twenty a day ran out by midday on Sir Hasib, Hafiza and Azhar Bhai (39, 50 and 48
+   listings on the list, two switches each), so morning listings were never turned on and others were never
+   turned off. Two hundred carries every account's list with room for the schedule's extra splits. */
+const ADTOOL_PEAK_SWITCH_CAP = 200;
 /* THE STANDARD PEAK HOURS (owner, 7 Nov 2026: "from now on, the peak time listings will start at 5pm and stop
    at 10pm"). Every row on the by-hand list is held to this by adtoolPeakHoursSet, and the add form opens on it. */
 const ADTOOL_PEAK_HOURS_STANDARD = '17-22';

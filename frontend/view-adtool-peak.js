@@ -58,7 +58,7 @@
      this is; '' is Peak time listings as it was. Each page asks the Overview actions for its own
      cohort, so the tiles at the top count that page's listings and nothing else. */
   var PK_BANDS = {
-    morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning; every listing made live joins here at 09-13 the night after, by rule', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
+    morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning; every listing made live joins here at 09-13 the night after, by rule, in a pay-per-click campaign of its own (£5 a day at most) that starts at 09:00', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
     evening: { key: 'adtoolPeakEvening', label: 'Evening Peak time', sub: 'The listings whose peak hours are in the evening', order: 93.2, cohort: 'peak_evening', ranges: [{ from: 17, to: 22 }], hours: '17-22' },
     allday:  { key: 'adtoolPeakAllDay',  label: 'All day Peak Time',  sub: 'The CPC listings not playing in the Morning or Evening peak \u2014 their data only; no rule acts on them', order: 93.3, cohort: 'all_day', ranges: [{ from: 17, to: 22 }], hours: '' }
   };

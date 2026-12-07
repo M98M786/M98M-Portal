@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261207-1408';
+var BUILD = '20261207-1614';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -9273,7 +9273,7 @@ VIEW_CSS.push(
      this is; '' is Peak time listings as it was. Each page asks the Overview actions for its own
      cohort, so the tiles at the top count that page's listings and nothing else. */
   var PK_BANDS = {
-    morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning; every listing made live joins here at 09-13 the night after, by rule', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
+    morning: { key: 'adtoolPeakMorning', label: 'Morning Peak time', sub: 'The listings whose peak hours are in the morning; every listing made live joins here at 09-13 the night after, by rule, in a pay-per-click campaign of its own (£5 a day at most) that starts at 09:00', order: 93.1, cohort: 'peak_morning', ranges: [{ from: 9, to: 13 }], hours: '09-13' },
     evening: { key: 'adtoolPeakEvening', label: 'Evening Peak time', sub: 'The listings whose peak hours are in the evening', order: 93.2, cohort: 'peak_evening', ranges: [{ from: 17, to: 22 }], hours: '17-22' },
     allday:  { key: 'adtoolPeakAllDay',  label: 'All day Peak Time',  sub: 'The CPC listings not playing in the Morning or Evening peak \u2014 their data only; no rule acts on them', order: 93.3, cohort: 'all_day', ranges: [{ from: 17, to: 22 }], hours: '' }
   };
