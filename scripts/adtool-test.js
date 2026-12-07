@@ -2417,7 +2417,7 @@ function run(argv) {
     }
     return true;
   })(), null);
-  t('peak switch: the daily ceiling holds a change back and says so, and nothing is marked live', (() => { const d = pkAt(17, 'PAUSED', { account_switches_today: F.ADTOOL_PEAK_SWITCH_CAP }); return d.send === 'ACTIVE' && d.mode === 'blocked' && /already had/.test(d.why); })(), pkAt(17, 'PAUSED', { account_switches_today: 20 }));
+  t('peak switch: the daily ceiling holds a change back and says so, and nothing is marked live', (() => { const d = pkAt(17, 'PAUSED', { account_switches_today: F.ADTOOL_PEAK_SWITCH_CAP }); return d.send === 'ACTIVE' && d.mode === 'blocked' && /already had/.test(d.why); })(), pkAt(17, 'PAUSED', { account_switches_today: 200 }));
   t('peak caps: twenty a day for an account, and the morning job’s quiet hours are deliberately not one of the rules here', F.adPeakApplyCaps({ account_switches_today: 19 }).allowed === true && F.adPeakApplyCaps({ account_switches_today: 20 }).allowed === false && F.ADTOOL_PEAK_SWITCH_CAP === 20 && F.adtApplyCaps({ account_actions_today: 0, listing_bid_changes_week: 0 }, 'status', 23).allowed === false && F.adPeakApplyCaps({ account_switches_today: 0 }).allowed === true, [F.adPeakApplyCaps({ account_switches_today: 20 }), F.adtApplyCaps({ account_actions_today: 0, listing_bid_changes_week: 0 }, 'status', 23)]);
   t('peak switch: what the ad is doing now comes from whichever of eBay’s reading and our own record is the newer', (() => {
     const rows = [{ ad_status: 'PAUSED', ad_synced_at: '2026-10-28 10:00:00' }];
@@ -3922,7 +3922,7 @@ function run(argv) {
       ];
       let at = -1;
       for (const line of order) { const k = fn.indexOf(line); if (k <= at) return false; at = k; }
-      return !/fetch\(/.test(fn) && /ADTOOL_PEAK_SWITCH_CAP = 20/.test(src);
+      return !/fetch\(/.test(fn) && /ADTOOL_PEAK_SWITCH_CAP = 200/.test(src);
     })(), null);
   t('§3 switch: the job reads today’s schedule and the hold through the one pure function, and hands them in as an override rather than deciding twice (real source)',
     (() => {
