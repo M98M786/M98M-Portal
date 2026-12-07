@@ -1076,7 +1076,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261207-2041';
+var BUILD = '20261207-2047';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20767,7 +20767,7 @@ VIEW_CSS.push(
     var last = pushes.length ? pushes[pushes.length - 1] : '';
     setHTML('cxTop', '<span><span class="dot' + (CX.data && CX.data.live ? '' : ' off') + '"></span>Sending from this page: <b>' + (CX.data && CX.data.live ? 'armed — Approve sends' : 'switched off — Approve only approves') + '</b></span>' +
       '<span>Last hand-over from the responder: <b>' + (last ? esc(cxUk(last)) + ' UK (' + esc(cxAgo(last)) + ' ago)' : 'not yet') + '</b> · drafts every 15 minutes</span>' +
-      (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — eBay’s daily call pool is low') + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · page refreshes every 2 min</span>'; })() +
+      (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — the Engine’s eBay calls for today are used up' + (w.reset ? '; resumes ' + esc(cxUk(w.reset)) + ' UK' : '')) + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · page refreshes every 2 min</span>'; })() +
       '<span>' + all.length + ' enquiries in the last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span>');
   }
 

@@ -36530,7 +36530,7 @@ const ROUTES = {
       const meta = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] }));
       const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
       let watch = null;
-      try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [] }; } catch (e) {}
+      try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [], reset: ws.q ? ws.q.reset || '' : '', read: ws.q && ws.q.read ? new Date(Number(ws.q.read)).toISOString() : '', call: ws.q ? ws.q.call || '' : '' }; } catch (e) {}
       return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch };
     },
   },
