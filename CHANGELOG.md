@@ -1,3 +1,8 @@
+## 7 Dec 2026 — No advertising page in the company portal, except the Advertising overview
+
+- Owner: "delete all advertising from the Operations Intelligence System, every department page, except the Advertising overview page, while keeping all data intact". The company portal's Advertising group is gone from every sidebar (Advertising tasks, Advertising signals, Ads command centre, Activated and stopped, Morning / Evening / All day Peak time, Marketing, Traffic, Live listings, Potential CPC, Keyword approvals), the advertising tool pages stay hidden, and the advertising pins left every pinned list; **Advertising overview stays pinned** under My desk.
+- Nothing was deleted from the code or the data: the **/ads/ portal** is the same shell with the same files and shows every one of these pages exactly as before. Hidden pages remain routable by hash, so the Business overview's links into them keep working.
+
 ## 7 Dec 2026 — The Extras list acted on: 10 pages retired, 8 folded into their host pages, 5 kept
 
 The owner went through the 24 pages under Extras and marked each one. Nothing a page showed is lost: a retired page's numbers already live on another screen, and a folded page is the same code painted inside its host.
