@@ -25826,8 +25826,9 @@ async function csShadowKeyOk(env, key) {
   const cfg = await tfFlag(env, 'cs_shadow_key', '');
   return cfg !== '' && k === cfg;
 }
-/* 7 Dec (owner): the Customer Service team (roles CS / Customer Service) and the Team Lead read the shadow —
-   board, cases, study, case lookup. Deciding, sending and policies stay auth:'mgmt'. */
+/* 7 Dec (owner): the Customer Service team (roles CS / Customer Service) and the Team Lead have the shadow in
+   full — board, cases, study, lookup, decide, send, policies ("no element withheld"). Only the sending-key setup
+   (csShadowKeySet) stays Management's. */
 const CS_SHADOW_READ_ROLES = ['Team Lead', 'CS', 'Customer Service'];
 function csShadowMayRead(u) { return !!u && (MGMT_ROLES.indexOf(u.role) >= 0 || CS_SHADOW_READ_ROLES.indexOf(u.role) >= 0 || !!u.super); }
 /* the engine's own accounts.name for a shadow slug (hasib, saif, hafiza, amna, azhar, abrt): the pushed
@@ -36266,7 +36267,8 @@ const ROUTES = {
        (the enquiry stays pending as 'edited'); 'approve' fixes the text that may then be sent; a policy
        may be kept at approve time; 'reject' closes it unanswered; 'done' closes it without sending (the
        team answered, or nothing is owed); 'reopen' undoes a decision that was not sent. */
-    auth: 'mgmt', fn: async (p, ctx) => {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
       await ensureCsShadowSchema(ctx.env);
       const key = String(p.case_key || ''), d = String(p.decision || '') === 'amend' ? 'save' : String(p.decision || '');
       if (!key || ['save', 'approve', 'reject', 'done', 'reopen', 'ignore'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (save, approve, reject, done, reopen, ignore) are needed');
@@ -36309,7 +36311,8 @@ const ROUTES = {
     },
   },
   csShadowExecute: {
-    auth: 'mgmt', fn: async (p, ctx) => {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
       await ensureCsShadowSchema(ctx.env);
       const key = String(p.case_key || '');
       const row = await ctx.env.DB.prepare('SELECT * FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
@@ -36369,7 +36372,8 @@ const ROUTES = {
     },
   },
   csShadowPolicySet: {
-    auth: 'mgmt', fn: async (p, ctx) => {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
       await ensureCsShadowSchema(ctx.env);
       const id = Number(p.id) || 0;
       if (!id) throw new Error('SAY: policy id is needed');

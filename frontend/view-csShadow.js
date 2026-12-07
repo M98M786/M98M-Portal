@@ -1,4 +1,4 @@
-/* view-csShadow.js — eBay Customer Service (owner, 4 Dec 2026; rebuilt the same night).
+/* view-csShadow.js — eBay Live Customer Service (owner, 4 Dec 2026; rebuilt the same night; renamed 7 Dec).
  * Every buyer enquiry on every account, read through eBay's API by the shadow responder (m98m-profit
  * tools/cs_shadow_live.py, a tick every 15 minutes), with the whole conversation, two or three replies the
  * responder would send, and the team's actual reply when one exists.
@@ -13,13 +13,13 @@
  * Engine), Ignore for now (Engine keeps ignored_at + the message count; the case returns by itself when the
  * conversation grows), and ECharts for the three charts (per day, by kind, how the team answers), each bar a
  * filter. Engine: csShadowBoard · csShadowCase · csShadowDecide · csShadowExecute · csShadowPolicySet.
- * Management / Ops Head decide and send; 7 Dec (owner): the Customer Service team (roles CS / Customer
- * Service) and the Team Lead read everything on the page — queue, drafts, study, case lookup — read-only. */
+ * 7 Dec (owner): the Customer Service team (roles CS / Customer Service) and the Team Lead have the page in
+ * full — approve, send, policies, lookup — "no element withheld"; the engine admits the same roles. */
 (function () {
   'use strict';
 
   var CX_ROLES = ['Management', 'Ops Head', 'Team Lead', 'CS', 'Customer Service'];
-  function cxMgmt() { return ['Management', 'Ops Head'].indexOf(String(STATE.user && STATE.user.role)) >= 0 || !!(STATE.user && STATE.user.super); }
+  function cxMgmt() { return CX_ROLES.indexOf(String(STATE.user && STATE.user.role)) >= 0 || !!(STATE.user && STATE.user.super); }   // 7 Dec: every role on the page acts in full
   var CX_ACCTS = ['hasib', 'saif', 'hafiza', 'amna', 'azhar', 'abrt'];
   var CX_NAT_ORDER = ['WIMO', 'POD', 'FAULT', 'DAMAGE', 'WRONG', 'NAD', 'RETURN', 'CANCEL', 'PRESALE', 'POSTSALE_Q', 'INVOICE', 'FEEDBACK', 'ACK', 'OTHER'];
   var CX_WINDOWS = [[1, 'Today'], [2, 'Since yesterday'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']];
@@ -1171,12 +1171,12 @@
   }
 
   VIEWS.csShadow = {
-    label: 'eBay Customer Service',
+    label: 'eBay Live Customer Service',   // 7 Dec (owner): renamed from eBay Customer Service
     order: 11.5,
     roles: CX_ROLES,
     icon: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
     render: function () {
-      return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Customer Service</span></h1>' +
+      return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Live Customer Service</span></h1>' +
         '<span class="sub">Every buyer enquiry on every account, read through eBay’s API · how I would answer, beside the team’s reply · approve & send, edit, keep as policy, set aside</span>' +
         '<button class="minibtn" id="cxRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
