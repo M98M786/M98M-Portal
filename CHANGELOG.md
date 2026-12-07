@@ -2,6 +2,7 @@
 
 - Owner: "delete all advertising from the Operations Intelligence System, every department page, except the Advertising overview page, while keeping all data intact". The company portal's Advertising group is gone from every sidebar (Advertising tasks, Advertising signals, Ads command centre, Activated and stopped, Morning / Evening / All day Peak time, Marketing, Traffic, Live listings, Potential CPC, Keyword approvals), the advertising tool pages stay hidden, and the advertising pins left every pinned list; **Advertising overview stays pinned** under My desk.
 - **Later**: Keyword approvals now stands in the /ads/ portal's Advertising group (its file joins the ads build), and Traffic is pinned again at the front of the owner's pinned list in the company portal.
+- **Evening**: the Team Lead's portal had lost Ads command centre and the other advertising pages with this rule, and he needs them (owner: "restore everything removed from his page"). The rule now applies to the owner's own sidebar only (Management / Ops Head): every staff sidebar lists the Advertising group exactly as before, and the Team Lead's pins (Ads command centre, Product history) and the hunter's Product history pin are back.
 - Nothing was deleted from the code or the data: the **/ads/ portal** is the same shell with the same files and shows every one of these pages exactly as before. Hidden pages remain routable by hash, so the Business overview's links into them keep working.
 
 ## 7 Dec 2026 — The Extras list acted on: 10 pages retired, 8 folded into their host pages, 5 kept
