@@ -26417,7 +26417,8 @@ function csPoHistory(o, depth) {
 }
 function csPoNorm(kind, raw) {
   const o = raw || {};
-  const f = (...n) => { const v = csPoFind(o, n, 0); return v == null ? '' : String(v); };
+  const un = (s) => String(s).replace(/&#0?38;|&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const f = (...n) => { const v = csPoFind(o, n, 0); return v == null ? '' : un(v); };
   const hist = (csPoHistory(o, 0) || []).map((e) => ({
     at: String(csPoFind(e, ['creationDate', 'date', 'actionDate', 'activityDate', 'eventDate'], 0) || ''),
     who: String(csPoFind(e, ['author', 'actor', 'activityParty', 'party', 'role'], 0) || ''),

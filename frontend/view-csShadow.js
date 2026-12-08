@@ -1401,7 +1401,7 @@
       '<div><span class="st' + (open ? ' open' : '') + '">' + esc(cxpWords(r.status || n.status || '')) + '</span><div class="mute" style="margin-top:3px">' + esc(cxpKindName(r)) + '</div></div>' +
       '<div><span class="due' + (open && due && cxpDueHot(due) ? ' hot' : '') + '">' + (due && open ? dueLbl + '<br><b>' + esc(cxUk(due)) + '</b>' : '<span class="mute">requested</span><br>' + esc(cxUk(n.requested || r.opened_at))) + '</span></div>' +
       '<div><b>' + esc(cxpWords(n.reason) || '—') + '</b>' + (n.comment ? '<div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">“' + esc(n.comment.slice(0, 120)) + '”</div>' : '') + '</div>' +
-      '<div class="it">' + (r.image ? '<img src="' + esc(r.image) + '" alt="">' : '') + '<span>' + (r.title ? esc(r.title) : 'item ' + esc(r.item_id || n.item || '')) + '<br><span class="mute">buyer ' + esc(r.buyer || n.buyer || '') + ' · order ' + esc(r.order_id || n.order || '') + '</span></span></div>' +
+      '<div class="it">' + (r.image ? '<img src="' + esc(r.image) + '" alt="">' : '') + '<span>' + (r.title ? esc(r.title) : 'item ' + esc(r.item_id || n.item || '')) + '<br><span class="mute">buyer ' + esc(r.buyer || n.buyer || '') + ((r.order_id || n.order) ? ' · order ' + esc(r.order_id || n.order) : '') + '</span></span></div>' +
       '<div><b>' + esc(cxpMoney(n) || '—') + '</b><div class="mute">' + esc(r.account || '') + '</div></div>' +
       '<div><span class="cx-box sm">' + (CXP.openRec[r.case_id] ? 'Hide details' : 'See details') + '</span></div>' +
       '</div><div class="cxp-slot">' + (CXP.openRec[r.case_id] && CXP.det[r.case_id] ? cxpDetailHtml(CXP.det[r.case_id]) : '') + '</div></div>';
