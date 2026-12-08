@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261208-2110';
+var BUILD = '20261208-2127';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -11211,7 +11211,7 @@ VIEW_CSS.push(
         '<button class="pkt-chip' + (PK.allMode === 'all' ? ' on' : '') + '" data-pkall="all">Every all-day listing<span class="n" style="margin-left:6px">' + cnt(all.length) + '</span></button></div>';
     }
     if (!PK.data) return h + '<div class="pkt-empty">Loading\u2026</div></div>';
-    h += '<div class="pkt-sub2">' + cnt(rows.length) + ' ' + plural(rows.length, 'listing', 'listings') + (PK.account ? ' \u00b7 ' + esc(PK.account) : ' \u00b7 all accounts') + '</div>';
+    h += '<div class="pkt-sub2" id="pktCount">' + bandCountText() + '</div>';
     return h + '<div id="pktRows"><div class="pkt-empty">Reading the board\u2026</div></div></div>';
   }
   /* the line under a listing's title: its hours, its limit, its strikes, what happened today, and the controls */
@@ -11433,7 +11433,7 @@ VIEW_CSS.push(
     var D = PK.data || {}, C = counts(), B = PK.band && PK_BANDS[PK.band] ? PK_BANDS[PK.band] : null;
     var h = '<div class="pkt-top"><span><b>' + esc(B ? B.label : 'Peak time listings') + '</b></span><span>·</span>' +
       '<span>' + esc(PK.account || 'all accounts') + '</span><span>·</span>' +
-      '<span>' + (PK.band === 'allday' ? cnt(((D.all_day || [])).length) + ' advertised all day' : B ? cnt(manual().length) + ' on the list with ' + PK.band + ' hours' : cnt(C.suggested) + ' suggested · ' + cnt(C.manual) + ' on the list') + '</span>' +
+      '<span id="pktTopN">' + topCountText() + '</span>' +
       (D.computed_at ? '<span>·</span><span>worked out at ' + esc(String(D.computed_at).slice(11, 16)) + ' UTC</span>' : '') + '</div>';
     if (B) {
       /* 27 Nov (owner): a band page is the rule in force, the Rerun box, the add form, and the page's
@@ -11710,19 +11710,77 @@ VIEW_CSS.push(
       toast((e && e.message) || 'That could not be saved.');
     });
   }
+  /* The two lines that say how many listings the page is showing. One source, so taking a row off
+     can refresh them without redrawing anything around them. */
+  function topCountText() {
+    var D = PK.data || {}, C = counts(), B = PK.band && PK_BANDS[PK.band] ? PK_BANDS[PK.band] : null;
+    return PK.band === 'allday' ? cnt(((D.all_day || [])).length) + ' advertised all day'
+      : B ? cnt(manual().length) + ' on the list with ' + PK.band + ' hours'
+      : cnt(C.suggested) + ' suggested \u00b7 ' + cnt(C.manual) + ' on the list';
+  }
+  function bandCountText() {
+    var rows = bandRows();
+    return cnt(rows.length) + ' ' + plural(rows.length, 'listing', 'listings') + (PK.account ? ' \u00b7 ' + esc(PK.account) : ' \u00b7 all accounts');
+  }
+  function pkCountsRefresh() {
+    var t = $('pktTopN'); if (t) { t.innerHTML = topCountText(); }
+    var c = $('pktCount'); if (c) { c.innerHTML = bandCountText(); }
+    try { pkTilesPaint(); } catch (e) {}      /* the two tiles count from PK.data — no read either */
+  }
+  /* 9 Dec (owner): "jab main remove karta hoon … poora page dobara load hone lag jata hai · ye page
+     waise ka waisa hi rahe, bas remove ho jaye." Remove answered with load(false) — a fresh
+     adtoolPeak read and then draw(), which re-mounts the hour-by-hour chart AND asks the board again
+     for every listing on the page: 73 products, their Product history boxes and their 24-hour charts
+     all read and redrawn to delete one row, with the reader's place on the page lost. The row simply
+     leaves now and the write runs behind it. A refusal puts the row back exactly where it was.
+     A listing's Product history box is a row of one cell spanning the table, so it travels with its
+     listing — the same rule the portal's sorter uses — and so do the timetable's own sub-rows. */
+  function pkDetachRow(el) {
+    var tr = el && el.closest ? el.closest('tr') : null;
+    if (!tr || !tr.parentNode) { return null; }
+    var nodes = [tr], n = tr.nextSibling;
+    while (n) {
+      if (n.nodeType !== 1 || String(n.tagName).toUpperCase() !== 'TR') { break; }
+      var attached = /\bac-sub\b|\bpkt-sub2\b/.test(n.className || '') ||
+        (n.children.length === 1 && Number(n.children[0].colSpan) > 1);
+      if (!attached) { break; }
+      nodes.push(n); n = n.nextSibling;
+    }
+    var u = { parent: tr.parentNode, before: nodes[nodes.length - 1].nextSibling, nodes: nodes };
+    nodes.forEach(function (x) { u.parent.removeChild(x); });
+    return u;
+  }
+  function pkReattachRow(u) {
+    if (!u || !u.parent) { return; }
+    u.nodes.forEach(function (x) { u.parent.insertBefore(x, u.before); });
+  }
+  /* and the page's own copy of the list agrees, so nothing puts the row back on the next repaint */
+  function pkForgetRow(id) {
+    var D = PK.data || {}, undo = [];
+    ['manual', 'all_day'].forEach(function (k) {
+      var list = D[k];
+      if (!Array.isArray(list)) { return; }
+      for (var i = list.length - 1; i >= 0; i--) {
+        if (list[i] && String(list[i].item_id) === String(id)) { undo.push({ list: list, at: i, row: list[i] }); list.splice(i, 1); }
+      }
+    });
+    return function () { undo.forEach(function (u) { u.list.splice(u.at, 0, u.row); }); };
+  }
   function remove(id, el) {
-    if (PK.busy) return;
-    PK.busy = true;
+    /* no page-wide busy latch any more: the row is gone from the screen with its button, so it
+       cannot be pressed twice, and one removal must never make the next one feel dead */
     if (el) el.disabled = true;
+    var undoRow = pkDetachRow(el), undoData = pkForgetRow(id);
+    pkCountsRefresh();
+    toast('Taken off the list');
+    PK.edit = null; PK.campEdit = null;
     api('adtoolPeakRemove', { item_id: id }).then(function () {
-      toast('Taken off the list');
-      PK.edit = null; PK.campEdit = null;
-      PK.busy = false;
-      return load(false);
-    }).catch(function (e) {
-      PK.busy = false;
+    })['catch'](function (e) {
+      undoData();
+      pkReattachRow(undoRow);
+      pkCountsRefresh();
       if (el) el.disabled = false;
-      toast((e && e.message) || 'That could not be removed.');
+      toast((e && e.message) || 'That could not be removed \u2014 the listing is back on the list.');
     });
   }
 })();
