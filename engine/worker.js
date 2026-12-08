@@ -26276,6 +26276,16 @@ const CS_NAT_NAMES = { WIMO: 'Where is my order', POD: 'Says delivered, not rece
   WRONG: 'Wrong item / variant / missing', NAD: 'Not as described / quality', RETURN: 'Return / refund', CANCEL: 'Cancel / address',
   PRESALE: 'Pre-sale question', POSTSALE_Q: 'How to use', INVOICE: 'Invoice / VAT', FEEDBACK: 'Feedback revision', ACK: 'Courtesy / closure', OTHER: 'Other / unclear' };
 const CS_AUTO_CLOSER_TEXT = "You're very welcome. If you need anything in future, just reply here and I will help straight away.";
+/* the buyer's own words must be a courtesy and nothing else: thanks / ok / received / look forward — and no question,
+   request, complaint, address, remedy or fault word anywhere (8 Dec: the dry run showed "refund please", "the cable has
+   fallen out" and "send it to the original address" read as courtesies by the responder; those stay with a person) */
+function csPureCourtesy(msg) {
+  let t = String(msg || '').replace(/sent from (my )?\S+( for \S+)?/ig, ' ').replace(/_{3,}[\s\S]*$/, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 320) return false;
+  if (!/thank|thanks|thx|cheers|appreciat|great|perfect|lovely|brilliant|excellent|wonderful|no problem|no worries|\bnp\b|\bok\b|okay|welcome|received|arrived|got (it|them)|look forward|much obliged|\bta\b/i.test(t)) return false;
+  const neg = t.replace(/no problems?|no worries|not a problem/ig, ' ');
+  return !/\?|\bplease\b|\bpls\b|\bplz\b|\bsend\b|address|cancel|refund|return|replac|track|\bwhen\b|\bwhere\b|\bwhy\b|\bhow\b|can you|could you|would you|will you|\bneed|\bwant|\bstill\b|\bnot\b|n't|\bnever\b|no longer|broke|damag|fault|wrong|missing|\blost\b|\bwork|fallen|stopp|issue|problem|squash|crack|leak|stolen|money|compensat|feedback|review|case|claim|dispute|disappoint|unhappy|poor|terrible|awful|late|delay|waiting|wait\b|but\b|however|unfortunately|although|only\b|instead|other options|elsewhere/i.test(neg);
+}
 function csLooksCloser(body) { const b = String(body || '').trim(); return !!b && b.length < 320 && b.indexOf('?') < 0 && /welcome|thank you|thanks|glad/i.test(b); }
 /* one member message to the buyer: a reply in their own thread, else a new message about the item */
 async function csShadowSendMember(env, acctName, row, text) {
@@ -26314,7 +26324,7 @@ async function csAutoClosers(env, opts) {
   const live = (await tfFlag(env, 'cs_shadow_live', 'on')) !== 'off';
   const from = ttUkYmd(Date.now() - 14 * 864e5);
   const binds = opts.account ? [from, String(opts.account)] : [from];
-  const rs = await env.DB.prepare("SELECT case_key, account, account_name, buyer, item_id, item_title, at, nature, nature_set, action, why, draft, history_json, team_json, replied_at, reply_to_id, channel, handoff_json, decision, done, sent_at, sent_detail FROM cs_shadow_cases WHERE day >= ?1" + (opts.account ? ' AND account = ?2' : '')).bind(...binds).all();
+  const rs = await env.DB.prepare("SELECT case_key, account, account_name, buyer, item_id, item_title, at, nature, nature_set, action, why, draft, buyer_msg, history_json, team_json, replied_at, reply_to_id, channel, handoff_json, decision, done, sent_at, sent_detail FROM cs_shadow_cases WHERE day >= ?1" + (opts.account ? ' AND account = ?2' : '')).bind(...binds).all();
   const newest = {};
   for (const c of (rs.results || [])) { const k = c.account + '|' + String(c.buyer || '').toLowerCase() + '|' + c.item_id; if (!newest[k] || String(c.at) > String(newest[k].at)) newest[k] = c; }
   let sends = 0;
@@ -26324,6 +26334,7 @@ async function csAutoClosers(env, opts) {
     const closer = nat === 'ACK' && (c.nature_set === 'ACK' || act === 'CLOSER' || act === 'CLOSER_KEEP' || (act === 'NONE' && /closing courtesy/i.test(String(c.why || ''))));
     if (!closer) continue;
     out.looked++;
+    if (!csPureCourtesy(c.buyer_msg)) { out.left++; out.rows.push({ case_key: c.case_key, buyer: c.buyer, at: c.at, result: 'left for a person: the buyer\'s words carry more than a thank-you' }); continue; }
     if (/^failed .*auto thank-you/.test(String(c.sent_detail || ''))) { out.left++; out.rows.push({ case_key: c.case_key, result: 'left for a person: the automatic thank-you failed once' }); continue; }
     let hist = []; try { hist = JSON.parse(c.history_json || '[]') || []; } catch (e) { hist = []; }
     let handoff = []; try { handoff = JSON.parse(c.handoff_json || '[]') || []; } catch (e) { handoff = []; }
@@ -26331,7 +26342,11 @@ async function csAutoClosers(env, opts) {
     const prevOut = hist.filter(m => m.dir === 'out' && m.at && String(m.at) < String(c.at)).slice(-1)[0];
     const team = (c.team_json && c.team_json !== 'null') || String(c.replied_at || '') || outsAfter.length;
     const ageH = (Date.now() - Date.parse(c.at)) / 36e5;
-    const text = String(c.draft || '').trim() || CS_AUTO_CLOSER_TEXT;
+    let text = String(c.draft || '').trim() || CS_AUTO_CLOSER_TEXT;
+    /* a name the buyer mentions as someone else ("Finley is my nephew") is the parcel's name, not theirs: drop it */
+    const nm = (/^(?:Dear|Thank you(?: so much)?|You're very welcome|Thank you for letting me know),? ([A-Z][a-z]+)[,.;]/.exec(text) || [])[1];
+    if (nm) { const bm = String(c.buyer_msg || ''), ix = bm.indexOf(nm); if (ix >= 0 && ix < bm.length - 40) text = text.replace(new RegExp(',? ' + nm + '(?=[,.;])'), '').replace(/^Dear,\s*/, 'Hello,\n\n'); }
+    if (/thank you for your order/i.test(text) && !/order|arriv|receiv|deliver|parcel|item/i.test(String(c.buyer_msg || '')) && !(hist.some(m => m.dir === 'out'))) text = text.replace(/\s*Thank you for your order\.?/i, '');
     let mode = 'send', note = '';
     if (team) { mode = 'quiet'; note = 'the buyer\'s thank-you; the team had already answered it'; }
     else if (ageH > 48) { mode = 'quiet'; note = 'the buyer\'s thank-you is older than 48 hours: closed without a message'; }
