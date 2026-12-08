@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; font-src https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com https://*.workers.dev https://engine.m98mltd.co.uk; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https: data:; font-src https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com https://*.workers.dev https://m98m-gate.pages.dev https://engine.m98mltd.co.uk; frame-src https://accounts.google.com; base-uri 'none'; form-action 'none'">
 <title>M98M Advertising</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
 <link rel="apple-touch-icon" href="/assets/icon-192.png">
@@ -780,12 +780,17 @@ var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
    for networks that block the engine's own name by hostname. engine.m98mltd.co.uk never existed —
    the domain's DNS is not on Cloudflare, so a Workers custom domain could not be made there. */
 var ENGINE_URL_ALT = 'https://m98m-door.m98m786.workers.dev/';
+/* 8 Dec (Daniyal: the dark banner, both doors dead while the portal page loads): his network blocks EVERY
+   *.workers.dev name. The third door is a Cloudflare Pages pass-through on pages.dev, a different domain
+   (engine/gate, service binding to the engine). Tried after the other two fail to connect, pinned like them. */
+var ENGINE_URL_GATE = 'https://m98m-gate.pages.dev/';
+var ENGINE_SIDE_DOORS = [ENGINE_URL_ALT, ENGINE_URL_GATE];
 var ENGINE_HOST_KEY = 'm98m:engineHost';
 function engineBase(){
-  try{ if(localStorage.getItem(ENGINE_HOST_KEY) === ENGINE_URL_ALT){ return ENGINE_URL_ALT; } }catch(e){}
+  try{ var pin = localStorage.getItem(ENGINE_HOST_KEY); if(ENGINE_SIDE_DOORS.indexOf(pin) >= 0){ return pin; } }catch(e){}
   return (STATE.config && STATE.config.engine_url) || ENGINE_URL_DEFAULT;
 }
-function enginePin(u){ try{ if(u === ENGINE_URL_ALT){ localStorage.setItem(ENGINE_HOST_KEY, u); } else { localStorage.removeItem(ENGINE_HOST_KEY); } }catch(e){} }
+function enginePin(u){ try{ if(ENGINE_SIDE_DOORS.indexOf(u) >= 0){ localStorage.setItem(ENGINE_HOST_KEY, u); } else { localStorage.removeItem(ENGINE_HOST_KEY); } }catch(e){} }
 /* 18 Nov (Zaid's portal: "Failed to fetch" on every sign-in while everyone else was fine).
    Reproduced in the in-app browser: the FIRST request to the engine from a fresh browser dies
    after ~4 s with a QUIC protocol error — Chrome opens workers.dev over HTTP/3 (UDP 443), some
@@ -883,6 +888,7 @@ function engineNetTest(host){
     ['this page (GitHub)', function(){ return fetch('version.txt?cb=' + Date.now(), { cache:'no-store' }); }],
     ['engine · main door', function(){ return fetch(ENGINE_URL_DEFAULT, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ action:'getPublicConfig', payload:{} }) }); }],
     ['engine · second door', function(){ return fetch(ENGINE_URL_ALT, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ action:'getPublicConfig', payload:{} }) }); }],
+    ['engine · third door (pages.dev)', function(){ return fetch(ENGINE_URL_GATE, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ action:'getPublicConfig', payload:{} }) }); }],
     ['another workers.dev host', function(){ return fetch('https://m98m-calculator.m98m786.workers.dev/', { mode:'no-cors', cache:'no-store' }); }],
     ['Google script host', function(){ return fetch(BACKEND, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({ action:'ping', payload:{} }), redirect:'follow' }); }]
   ];
@@ -929,13 +935,17 @@ function engineCall(action, payload, timeoutMs){
     if(navGone(e)){ throw e; }
     var netFail = e && e.name === 'TypeError';
     if(!canRetry || !netFail){ throw e; }
-    if(url !== ENGINE_URL_ALT){
-      /* the default door is dark for this browser: try the second door once, pin it if it answers */
-      return once(ENGINE_URL_ALT).then(function(d){ enginePin(ENGINE_URL_ALT); return d; });
-    }
-    /* the pinned second door is dark: let go of it and give the default one more chance */
-    enginePin(null);
-    return once(ENGINE_URL_DEFAULT);
+    /* the door in use is dark for this browser: try every other door once, in order (main, second, third),
+       and pin the first that answers. A side door that answers is pinned; the main door unpins. */
+    var rest = [ENGINE_URL_DEFAULT].concat(ENGINE_SIDE_DOORS).filter(function(d){ return d !== url; });
+    var next = function(i, lastErr){
+      if(i >= rest.length){ enginePin(null); throw lastErr; }
+      return once(rest[i]).then(function(d){ enginePin(rest[i]); return d; }, function(e2){
+        if(navGone(e2) || !(e2 && e2.name === 'TypeError')){ throw e2; }
+        return next(i + 1, e2);
+      });
+    };
+    return next(0, e);
   }).catch(function(e){
     /* every door has been tried. A TypeError escaping here means not one of them formed a
        connection — this network blocks the engine host; raise the banner. A timeout (AbortError)
@@ -1076,7 +1086,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261207-2047';
+var BUILD = '20261208-1108';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
