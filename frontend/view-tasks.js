@@ -825,7 +825,10 @@
         '<div class="tk-sub" style="margin-top:6px">' +
           (wHunter ? wHunter + ' with the hunter' : '') + (wHunter && wMgmt ? ' \u00b7 ' : '') +
           (wMgmt ? wMgmt + ' with Management' : '') +
-          ' \u2014 off your list until they answer. <b>Clear this flag</b> puts one straight back.</div>' +
+          ' \u2014 off your list until they answer. <b>Clear this flag</b> puts one straight back.' +
+          /* the loop, said out loud: the hunter's revision task carries the lister as assigned_by,
+             so when the hunter submits it, it lands on the lister's OWN approvals page */
+          (wHunter ? ' The hunter\u2019s answer arrives on your <b>Pending approvals</b> page.' : '') + '</div>' +
         '<div id="tkWaitBox" class="hidden" style="margin-top:10px"><div class="scroll"><table class="tk-tbl">' +
           '<thead><tr><th>Task</th><th>Account</th><th>Item ID</th><th>Deadline</th><th>Status</th><th></th></tr></thead>' +
           '<tbody>' + waiting.map(function (w) { return tkRow(w.t, false, false); }).join('') + '</tbody>' +
