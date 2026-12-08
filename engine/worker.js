@@ -26281,9 +26281,10 @@ const CS_AUTO_CLOSER_TEXT = "You're very welcome. If you need anything in future
    fallen out" and "send it to the original address" read as courtesies by the responder; those stay with a person) */
 function csPureCourtesy(msg) {
   let t = String(msg || '').replace(/sent from (my )?\S+( for \S+)?/ig, ' ').replace(/_{3,}[\s\S]*$/, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || t.length > 320) return false;
-  if (!/thank|thanks|thx|cheers|appreciat|great|perfect|lovely|brilliant|excellent|wonderful|no problem|no worries|\bnp\b|\bok\b|okay|welcome|received|arrived|got (it|them)|look forward|much obliged|\bta\b/i.test(t)) return false;
-  const neg = t.replace(/no problems?|no worries|not a problem/ig, ' ');
+  if (!t || t.length > 400) return false;
+  if (!/thank|thanks|thx|\bty\b|th\w? ?k ?(you|u)|t\w?ank (you|u|yiu)|cheers|appreciat|great|perfect|lovely|brilliant|excellent|wonderful|amazing|love it|no problem|no worries|\bnp\b|\bok\b|okay|\bye fine|welcome|received|arrived|got (it|them)|look forward|much obliged|\bta\b|same to you|you too|wish (you|the same)|merry christmas|happy (new year|christmas)|have a (good|great|nice|lovely)|take care|buying again|come back|👍|🙏|👌|👏|😊|😘|😇|❤|♥|😁|😀|🙂/i.test(t)) return false;
+  const neg = t.replace(/no problems?|no worries|not a problem/ig, ' ').replace(/(left|leave|leaving|given|give) (you )?(a )?(positive|good|5 star|five star) (feedback|review)|positive (feedback|review)( left)?/ig, ' ')
+    .replace(/thank(s| you)( so much| very much)? for (processing |issuing |sorting |the |my |your )*refund|(the |my )?refund (has )?(now )?(come through|been received|received|arrived|reached|landed|gone through|showing)/ig, ' thanks ');
   return !/\?|\bplease\b|\bpls\b|\bplz\b|\bsend\b|address|cancel|refund|return|replac|track|\bwhen\b|\bwhere\b|\bwhy\b|\bhow\b|can you|could you|would you|will you|\bneed|\bwant|\bstill\b|\bnot\b|n['’]t|\bnever\b|there (was|is|were|are) no|\bwithout\b|\bno (magnet|stick|cable|charger|instruction|manual|screw|plug|batter|remote|lead|part|box|lid|cover|sound|light|power)|courier|driver|porch|dustbin|\bbins?\b|left (it|outside|at)|\bhid(ing|den)?\b|no longer|broke|damag|fault|wrong|missing|\blost\b|\bwork|fallen|stopp|issue|problem|squash|crack|leak|stolen|money|compensat|feedback|review|case|claim|dispute|disappoint|unhappy|poor|terrible|awful|late|delay|waiting|wait\b|but\b|however|unfortunately|although|only\b|instead|other options|elsewhere/i.test(neg);
 }
 function csLooksCloser(body) { const b = String(body || '').trim(); return !!b && b.length < 320 && b.indexOf('?') < 0 && /welcome|thank you|thanks|glad/i.test(b); }
