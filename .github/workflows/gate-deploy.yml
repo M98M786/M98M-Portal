@@ -1,0 +1,26 @@
+name: gate deploy
+# Deploys m98m-gate (engine/gate): a Cloudflare Pages pass-through to the engine on pages.dev,
+# the portal's third door for networks that block every *.workers.dev name.
+on:
+  push:
+    branches: [main]
+    paths: ['engine/gate/**', '.github/workflows/gate-deploy.yml']
+  workflow_dispatch: {}
+concurrency: gate-deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: create the Pages project if missing, then deploy
+        working-directory: engine/gate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 22159c26d5386e3ac543be2bbed95e6d
+        run: |
+          npx -y wrangler@3 pages project list | grep -q m98m-gate || npx -y wrangler@3 pages project create m98m-gate --production-branch main
+          npx -y wrangler@3 pages deploy --branch main --commit-dirty=true
