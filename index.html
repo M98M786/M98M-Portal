@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261208-1119';
+var BUILD = '20261208-1754';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -44157,6 +44157,40 @@ function saveSchedule() {
   function tkSentSet(id) { TK_SENT[id] = { at: Date.now() }; tkSentSave(); }
   function tkSentClear(id) { if (TK_SENT[id]) { delete TK_SENT[id]; tkSentSave(); } }
   function tkRepaint() { var b = $('tkBody'); if (b && TKV.lastData) { try { tkPaintTasks(b, TKV.lastData); } catch (e) {} } }
+  /* 8 Dec (owner): "jo listers ne wapas item reject karni hoti hai within 1 second ho jaye, aur jo
+     send back karni hoti hai wo bhi within 1 second." Both levers wrote their flag and left the card
+     sitting on the lister's board — one of the stuck cards had been flagged on 23 Nov. Two faults in
+     one: the board never dropped a flagged listing at all (only the go-live 'draft' flag left, just
+     below), and the flag itself rides the engine's copy of TASKS, which is minutes behind the sheet,
+     so even a board that dropped them would have waited out the mirror. The card now leaves the
+     moment it is pressed and stays off while the sheet catches up — the same memory a handed-off
+     draft uses — and the listing is never lost: it waits in its own block, where Clear this flag
+     brings it straight back. */
+  var TK_WAIT_KEY = 'm98m:tkWaiting', TK_WAIT_TTL = 45 * 60000;
+  var TK_WAIT = (function () {
+    try {
+      var o = JSON.parse(localStorage.getItem(TK_WAIT_KEY) || '{}') || {}, now = Date.now(), out = {};
+      Object.keys(o).forEach(function (k) { if (o[k] && now - Number(o[k].at || 0) < TK_WAIT_TTL) { out[k] = o[k]; } });
+      return out;
+    } catch (e) { return {}; }
+  })();
+  function tkWaitSave() { try { localStorage.setItem(TK_WAIT_KEY, JSON.stringify(TK_WAIT)); } catch (e) {} }
+  function tkWaitSet(id, kind) { TK_WAIT[id] = { at: Date.now(), kind: kind }; tkWaitSave(); }
+  function tkWaitClear(id) { if (TK_WAIT[id]) { delete TK_WAIT[id]; tkWaitSave(); } }
+  /* A slow Apps Script is not a failed write — the same words tkSendDraft settles on. */
+  var TK_SLOW_RE = /overloaded|timeout|did not answer|taking long|aborted|busy|request failed|unexpected token|failed to fetch|networkerror/i;
+  /* Who the listing is with now, '' while it is still the lister's own work. The browser's memory
+     answers first (the press just happened), the row's own flag after the mirror catches up. */
+  function tkWaitKind(t) {
+    if (tkStr(t.type) !== 'listing_new') { return ''; }
+    var w = TK_WAIT[tkStr(t.task_id)];
+    if (w) { return w.kind || ''; }          // remembered empty = cleared by hand, back on the board
+    var f = tkFlag(t);
+    if (!f) { return ''; }
+    if (f.flag === 'needinfo') { return 'hunter'; }
+    if (f.flag === 'rejreq') { return 'mgmt'; }
+    return '';
+  }
   /* 18 Nov (owner): "individualize it too — which individual holds how many tasks." A second chip
      row cuts the board person by person. Its counts are taken WITHIN the pressed department, so
      Advertising → people reads as "who holds the advertising work"; with All departments it is the
@@ -44793,12 +44827,22 @@ function saveSchedule() {
 
   function tkPaintTasks(box, d) {
     TKV.lastData = d;   // the chips repaint from memory — no refetch for a filter click
-    var all = (d && d.tasks) || [], i, open = 0, tasks;
+    var all = (d && d.tasks) || [], i, open = 0, tasks, waiting = [];
     /* the engine's copy has caught up with a hand-off: stop remembering it */
     if (TKV.scope === 'mine') {
       var present = {};
       for (i = 0; i < all.length; i++) { present[tkStr(all[i].task_id)] = 1; }
       Object.keys(TK_SENT).forEach(function (k) { if (!present[k]) { tkSentClear(k); } });
+      /* same for a send-back: forgotten when the task is gone, and when the row itself finally
+         carries the flag — from then on the flag holds it off the board on its own */
+      Object.keys(TK_WAIT).forEach(function (k) { if (!present[k]) { tkWaitClear(k); } });
+      for (i = 0; i < all.length; i++) {
+        var wk0 = tkStr(all[i].task_id), wrec = TK_WAIT[wk0];
+        if (!wrec) { continue; }
+        var fw = tkFlag(all[i]);
+        var flagged = !!(fw && (fw.flag === 'needinfo' || fw.flag === 'rejreq'));
+        if (wrec.kind ? flagged : !flagged) { tkWaitClear(wk0); }   // the row says it too now
+      }
     }
     if (TKV.scope === 'archive') {
       tasks = all.filter(function (t) { return tkStr(t.status) === TK_COMPLETED; });
@@ -44807,6 +44851,12 @@ function saveSchedule() {
         if (tkStr(t.status) === TK_COMPLETED) { return false; }        // finished work leaves the active list → Archive
         if (tkStr(t.type) === 'listing_new') { var fl = tkFlag(t); if (fl && fl.flag === 'draft') { return false; } }   // go-live drafts live on the Go-live desk
         if (TKV.scope === 'mine' && TK_SENT[tkStr(t.task_id)]) { return false; }   // handed off; the engine's copy has not caught up yet
+        if (TKV.scope === 'mine') {
+          /* asked the hunter for more, or asked Management to reject it: not his work until they
+             answer. Off the board, into the block below — never off the portal (8 Dec). */
+          var wk = tkWaitKind(t);
+          if (wk) { waiting.push({ t: t, kind: wk }); return false; }
+        }
         return true;
       });
     }
@@ -44849,10 +44899,31 @@ function saveSchedule() {
         }).join('') + '</div>';
       if (TKV.who !== 'all') { tasks = tasks.filter(function (t) { return tkStr(t.assigned_to).toLowerCase() === TKV.who; }); }
     }
+    /* 8 Dec (owner): the two send-backs leave the board and land here — a lister reads a clean list
+       of his OWN work, and every waiting listing is still one click away with its reason on it.
+       Collapsed by default: this is a parking bay, not work. */
+    var waitHtml = '';
+    if (waiting.length) {
+      var wHunter = 0, wMgmt = 0;
+      for (i = 0; i < waiting.length; i++) { if (waiting[i].kind === 'hunter') { wHunter++; } else { wMgmt++; } }
+      waitHtml = '<div style="margin-top:16px">' +
+        '<button class="minibtn" id="tkWaitToggle">\u23F8 Waiting on someone else ' +
+          '<span style="font-weight:800;opacity:.75">' + waiting.length + '</span></button>' +
+        '<div class="tk-sub" style="margin-top:6px">' +
+          (wHunter ? wHunter + ' with the hunter' : '') + (wHunter && wMgmt ? ' \u00b7 ' : '') +
+          (wMgmt ? wMgmt + ' with Management' : '') +
+          ' \u2014 off your list until they answer. <b>Clear this flag</b> puts one straight back.</div>' +
+        '<div id="tkWaitBox" class="hidden" style="margin-top:10px"><div class="scroll"><table class="tk-tbl">' +
+          '<thead><tr><th>Task</th><th>Account</th><th>Item ID</th><th>Deadline</th><th>Status</th><th></th></tr></thead>' +
+          '<tbody>' + waiting.map(function (w) { return tkRow(w.t, false, false); }).join('') + '</tbody>' +
+        '</table></div></div></div>';
+    }
     if (!tasks.length) {
       box.innerHTML = chips + '<div class="tk-empty">' + (TKV.scope === 'archive' ? 'Nothing completed yet.' : TKV.scope === 'everyone' ? (TKV.dept === 'all' ? 'No open tasks anywhere — the board is clear.' : 'Nothing open in ' + esc(TKV.dept) + '.') : 'No tasks on you right now.') +
-        '<span>' + (TKV.scope === 'mine' ? 'New work lands here the moment someone assigns it.' : '') + '</span></div>';
+        '<span>' + (TKV.scope === 'mine' ? 'New work lands here the moment someone assigns it.' : '') + '</span></div>' + waitHtml;
       tkWireDeptChips(box);
+      tkWireWait(box);
+      if (waiting.length) { tkWireRows(box); }
       return;
     }
     var showWho = TKV.scope !== 'mine';
@@ -44865,12 +44936,21 @@ function saveSchedule() {
       '<thead><tr>' + (selectable ? '<th class="tk-sel-cell"><input type="checkbox" class="tk-selall" title="Select all on this page"></th>' : '') +
         '<th>Task</th><th>Account</th><th>Item ID</th><th>Deadline</th><th>Status</th><th></th></tr></thead>' +
       '<tbody>' + shown.map(function (t) { return tkRow(t, showWho, selectable); }).join('') + '</tbody></table></div>' +
-      (capped ? '<div style="padding:12px 0 2px;text-align:center"><button class="minibtn" id="tkShowAll">Show all ' + total + ' — the first ' + TK_PAGE + ' are above</button></div>' : '');
+      (capped ? '<div style="padding:12px 0 2px;text-align:center"><button class="minibtn" id="tkShowAll">Show all ' + total + ' — the first ' + TK_PAGE + ' are above</button></div>' : '') +
+      waitHtml;
     tkWireDeptChips(box);
+    tkWireWait(box);
     var sa = box.querySelector('#tkShowAll');
     if (sa) { sa.onclick = function () { TKV.showAll = true; tkPaintTasks(box, TKV.lastData); }; }
     tkWireRows(box);
     tkUpdateBulkBar();
+  }
+  /* The parking bay opens on a press and stays shut otherwise — tkWireRows has already wired every
+     lever inside it, so Clear this flag works from here exactly as it did on the board. */
+  function tkWireWait(box) {
+    var tg = box.querySelector('#tkWaitToggle'), bx = box.querySelector('#tkWaitBox');
+    if (!tg || !bx) { return; }
+    tg.onclick = function () { bx.classList.toggle('hidden'); };
   }
   function tkWireDeptChips(box) {
     [].slice.call(box.querySelectorAll('[data-tk-dept]')).forEach(function (b) {
@@ -45162,6 +45242,13 @@ function saveSchedule() {
       cls += ' tk-flag-info';
       body = '<div class="k">🟠 Waiting on the hunter</div><div class="tk-txt">' + esc(tkStr(f.note)) +
         (f.hunter ? '<div class="tk-sub" style="margin-top:6px">Alerted: ' + esc(f.hunter) + '</div>' : '') + '</div>';
+    } else if (f.flag === 'rejreq') {
+      /* 8 Dec: this flag had no case here at all, so a requested rejection drew an EMPTY orange box
+         with nothing but its date — four of them on one lister's board. Say what it is. */
+      cls += ' tk-flag-info';
+      body = '<div class="k">\uD83D\uDEAB Rejection requested \u2014 with Management</div>' +
+        '<div class="tk-txt">' + esc(tkStr(f.reason)) +
+          '<div class="tk-sub" style="margin-top:6px">They approve or deny it \u2014 a denial puts this listing straight back on your list.</div></div>';
     } else if (f.flag === 'draft') {
       cls += ' tk-flag-draft';
       var url = safeUrl(tkStr(f.link));
@@ -45335,8 +45422,17 @@ function saveSchedule() {
     if (act === 'reject') { tkSendReject(box, id, btn); return; }
     if (act === 'flagClear') {
       btn.disabled = true;
-      api('listerClearFlag', { task_id: id }).then(function () { toast('Flag cleared.'); tkLoadTasks(); })
-        .catch(function (e) { btn.disabled = false; toast('Not cleared: ' + e.message); });
+      /* back on the board the moment it is pressed — the engine's copy still carries the flag for
+         a few minutes, so the memory has to answer for the gap in this direction too (8 Dec) */
+      var hadWait = TK_WAIT[id] ? TK_WAIT[id].kind : null;
+      tkWaitSet(id, '');
+      tkRepaint();
+      api('listerClearFlag', { task_id: id }).then(function () { toast('Flag cleared \u2014 the listing is back on your list.'); tkLoadTasks(); })
+        ['catch'](function (e) {
+          if (hadWait === null) { tkWaitClear(id); } else { tkWaitSet(id, hadWait); }
+          tkRepaint();
+          btn.disabled = false; toast('Not cleared: ' + e.message);
+        });
       return;
     }
     if (act === 'mgmt') { var mp = tkPick(box, 'data-mgmt', id); if (mp) { mp.classList.toggle('hidden'); } return; }
@@ -45497,10 +45593,19 @@ function saveSchedule() {
     var notev = n ? tkStr(n.value) : '';
     if (!notev) { toast('Say what you need from the hunter.'); if (n) { n.focus(); } return; }
     btn.disabled = true;
+    /* off the working list at once — it is the hunter's move now, whatever the sheet takes to agree */
+    tkWaitSet(id, 'hunter');
+    tkRepaint();
+    toast('Sent back to the hunter \u2713 \u2014 off your list until he answers.');
     api('listerNeedInfo', { task_id: id, note: notev }).then(function (res) {
-      toast(res && res.hunter ? 'The hunter (' + res.hunter + ') has been alerted.' : 'Management notified — no hunter was on file.');
+      toast(res && res.hunter ? 'The hunter (' + res.hunter + ') has been alerted.' : 'Management notified \u2014 no hunter was on file.');
       tkLoadTasks();
-    }).catch(function (err) { btn.disabled = false; toast('Not sent: ' + err.message); });
+    })['catch'](function (err) {
+      var msg = String((err && err.message) || '');
+      if (!TK_SLOW_RE.test(msg)) { tkWaitClear(id); tkRepaint(); toast('NOT sent \u2014 ' + msg); return; }
+      toast('The server is slow \u2014 checking the sheet itself\u2026');
+      setTimeout(function () { tkFlagSettle(id, 'needinfo', 1); }, 6000);
+    });
   }
 
   /* The lister's rejection reasons are Management-managed data (huntReasons.lister_reject).
@@ -45527,10 +45632,49 @@ function saveSchedule() {
     var reason = sel ? tkStr(sel.value) : '';
     if (!reason) { toast('Pick a reason first.'); if (sel) { sel.focus(); } return; }
     btn.disabled = true;
+    /* off the working list at once — Management decides now; a denial clears the flag on their
+       side and the listing comes back on its own */
+    tkWaitSet(id, 'mgmt');
+    tkRepaint();
+    toast('Rejection requested \u2713 \u2014 off your list, with Management.');
     api('listerRejectRequest', { task_id: id, reason: reason }).then(function () {
-      toast('Sent to Management — they approve or deny the rejection.');
+      toast('Sent to Management \u2014 they approve or deny the rejection.');
       tkLoadTasks();
-    }).catch(function (err) { btn.disabled = false; toast('Not sent: ' + err.message); });
+    })['catch'](function (err) {
+      var msg = String((err && err.message) || '');
+      if (!TK_SLOW_RE.test(msg)) { tkWaitClear(id); tkRepaint(); toast('NOT sent \u2014 ' + msg); return; }
+      toast('The server is slow \u2014 checking the sheet itself\u2026');
+      setTimeout(function () { tkFlagSettle(id, 'rejreq', 1); }, 6000);
+    });
+  }
+
+  /* Did the send-back land? Ask THE SHEET, never the engine's copy — actionMyTasks_ reads the tab
+     itself, so the flag it reports is the truth within a second of the write. Absent means it moved
+     on; the wanted flag means it landed; anything else puts the listing straight back on the board
+     with its reason, rather than leaving the lister to find out tomorrow. */
+  function tkFlagSettle(id, want, attempt) {
+    var ask = (typeof apiViaSheet === 'function') ? apiViaSheet('myTasks', {}) : api('myTasks', {});
+    ask.then(function (d) {
+      var mine = (d && (d.tasks || d.listings)) || (Array.isArray(d) ? d : []) || [];
+      var seen = false, landed = false;
+      for (var k = 0; k < mine.length; k++) {
+        var tt = mine[k] || {};
+        if (tkStr(tt.task_id) !== tkStr(id)) { continue; }
+        seen = true;
+        var fl = tkFlag(tt);
+        if (fl && fl.flag === want) { landed = true; }
+        break;
+      }
+      if (!seen || landed) { toast('Sent \u2713 \u2014 it went through despite the slow server.'); }
+      else {
+        tkWaitClear(id); tkRepaint();
+        toast('It did not go through \u2014 the listing is back on your list, please send it again.');
+      }
+      tkLoadTasks();
+    })['catch'](function () {
+      if (attempt < 2) { setTimeout(function () { tkFlagSettle(id, want, attempt + 1); }, 20000); return; }
+      toast('Could not reach the sheet to confirm \u2014 it is off your list, and comes back by itself if it never landed.');
+    });
   }
 
   function tkSendDraft(box, id, btn) {
