@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261208-1757';
+var BUILD = '20261208-2110';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -3408,32 +3408,56 @@ VIEW_CSS.push(
         var m = meta[id] || {};
         return { item_id: id, account: m.account || '', title: m.title || '', image: m.image || null, spend_today: 0, clicks_today: 0, cpc_today: 0, sold_today: 0, spend_14d: 0, clicks_14d: 0, sold_14d: 0, roas_today: null, roas_14d: null, rev_today: 0, rev_14d: 0, quiet: true };
       });
+      /* the page's own order, kept as the answer to "nothing chosen": biggest spend today, then
+         biggest spend over the window so the long tail of nought-today rows does not tie */
       rows.sort(function (a, b) { return ((acNum(b.spend_today) || 0) - (acNum(a.spend_today) || 0)) || ((acNum(b.spend_14d) || 0) - (acNum(a.spend_14d) || 0)); });
-      var saveWin = AC.win, saveLast = AC.lastDays; AC.win = days + 'd'; AC.lastDays = days;
       var cols = AC_COLS.filter(function (c) { return !(c.money && so); });
-      var head = '<thead><tr>' + cols.map(function (c) { return '<th>' + esc(acLabel(c)) + '</th>'; }).join('') + '</tr></thead>';
-      var h = '';
-      if (!rows.length) {
-        h = '<div class="ac-split-note">' + esc(opts.empty || 'Nothing to show.') + '</div>';
-      } else {
-        h = '<div class="scroll"><table class="acc-tbl">' + head + '<tbody>';
-        rows.forEach(function (r) {
-          var id = String(r.item_id);
-          var line = typeof opts.line === 'function' ? (opts.line(id, r) || '') : '';
-          h += '<tr>' + cols.map(function (c, i) { return '<td>' + (i === 0 ? acItemCell(r, line) : c.cell(r)) + '</td>'; }).join('') + '</tr>';
-          if (/^\d{9,13}$/.test(id)) {
-            var intro = typeof opts.intro === 'function' ? String(opts.intro(id, r) || '') : 'Its Product history, in the page\u2019s own order:';
-            h += '<tr class="ac-sub ac-subp"><td colspan="' + cols.length + '"><div class="ac-d" data-ac-det="' + esc(id) + '" data-ac-intro="' + esc(intro) + '">' + acDetailHtml(id, { intro: esc(intro) }) + '</div>' +
-              (typeof opts.extra === 'function' ? (opts.extra(id, r) || '') : '') + '</td></tr>';
-          }
-        });
-        h += '</tbody></table></div>';
-      }
-      AC.win = saveWin; AC.lastDays = saveLast;
-      host.innerHTML = (d && d.ads_landing ? '<div class="ac-split-note">' + esc(String(d.landing_note || '')) + '</div>' : '') + h;
-      Array.prototype.forEach.call(host.querySelectorAll('[data-ac-det]'), function (el) { acDailyMount(el, el.getAttribute('data-ac-det')); });
-      acDetailsLoad(host);
-      if (typeof opts.after === 'function') { try { opts.after(host, rows); } catch (e) {} }
+      var landing = (d && d.ads_landing) ? '<div class="ac-split-note">' + esc(String(d.landing_note || '')) + '</div>' : '';
+      /* 9 Dec (owner): the headings sort, and sorting repaints from the rows already in hand —
+         pressing a column never asks the board for the figures a second time. */
+      var paint = function () {
+        var list = acSortByCol(rows, AC_MSORT) || rows;
+        var saveWin = AC.win, saveLast = AC.lastDays; AC.win = days + 'd'; AC.lastDays = days;
+        var head = '<thead><tr>' + cols.map(function (c) {
+          var on = AC_MSORT.key === c.key;
+          return '<th class="acc-s" data-acm-k="' + esc(c.key) + '" title="' + esc('Sort by ' + c.sorts) + '">' +
+            esc(acLabel(c)) + (on ? '<span class="acc-ar">' + (AC_MSORT.dir < 0 ? '\u25bc' : '\u25b2') + '</span>' : '') + '</th>';
+        }).join('') + '</tr></thead>';
+        var h = '';
+        if (!list.length) {
+          h = '<div class="ac-split-note">' + esc(opts.empty || 'Nothing to show.') + '</div>';
+        } else {
+          h = '<div class="scroll"><table class="acc-tbl">' + head + '<tbody>';
+          list.forEach(function (r) {
+            var id = String(r.item_id);
+            var line = typeof opts.line === 'function' ? (opts.line(id, r) || '') : '';
+            h += '<tr>' + cols.map(function (c, i) { return '<td>' + (i === 0 ? acItemCell(r, line) : c.cell(r)) + '</td>'; }).join('') + '</tr>';
+            if (/^\d{9,13}$/.test(id)) {
+              var intro = typeof opts.intro === 'function' ? String(opts.intro(id, r) || '') : 'Its Product history, in the page\u2019s own order:';
+              h += '<tr class="ac-sub ac-subp"><td colspan="' + cols.length + '"><div class="ac-d" data-ac-det="' + esc(id) + '" data-ac-intro="' + esc(intro) + '">' + acDetailHtml(id, { intro: esc(intro) }) + '</div>' +
+                (typeof opts.extra === 'function' ? (opts.extra(id, r) || '') : '') + '</td></tr>';
+            }
+          });
+          h += '</tbody></table></div>';
+        }
+        AC.win = saveWin; AC.lastDays = saveLast;
+        host.innerHTML = landing + h;
+        Array.prototype.forEach.call(host.querySelectorAll('[data-ac-det]'), function (el) { acDailyMount(el, el.getAttribute('data-ac-det')); });
+        acDetailsLoad(host);          /* a box already read keeps its answer — a repaint costs no call */
+        var ths = host.querySelectorAll('th[data-acm-k]'), i;
+        for (i = 0; i < ths.length; i++) {
+          ths[i].onclick = function () {
+            var k = this.getAttribute('data-acm-k'), col = acCol(k);
+            if (!col) { return; }
+            if (AC_MSORT.key === k) { AC_MSORT.dir = -AC_MSORT.dir; }
+            else { AC_MSORT = { key: k, dir: col.text ? 1 : -1 }; }   /* a name reads A→Z, a figure biggest first */
+            acMSortSave();
+            paint();
+          };
+        }
+        if (typeof opts.after === 'function') { try { opts.after(host, list); } catch (e) {} }
+      };
+      paint();
     })['catch'](function (e) { host.innerHTML = '<div class="ac-split-note">The board did not answer \u2014 ' + esc((e && e.message) || 'no answer') + '</div>'; });
   } };
   /* ── 27 Nov (owner): "build and present this graph on the Advertising overview and the Ads command
@@ -3815,8 +3839,18 @@ VIEW_CSS.push(
         return (acNum(b.spend_14d) || 0) - (acNum(a.spend_14d) || 0);
       });
     }
-    var dir = AC.sort.dir;
-    return out.sort(function (a, b) {
+    return acSortByCol(out, AC.sort);
+  }
+  /* The column sort itself, on any rows and any chosen column: the board sorts with its own choice
+     above, and ADS_CENTRE_ROWS.mount — the Morning, Evening and All-day Peak time listings — with
+     theirs. Returns null when nothing is chosen, so each caller keeps its own default order.
+     Comparing col.val(r) and not the printed cell is the point: ROAS prints as '3.0×' and spend as
+     '£4.29', and a figure that is not there at all must sink rather than read as nought. */
+  function acSortByCol(rows, sort) {
+    var col = sort && sort.key ? acCol(sort.key) : null;
+    if (!col) { return null; }
+    var dir = Number(sort.dir) < 0 ? -1 : 1;
+    return rows.slice().sort(function (a, b) {
       var va = col.val(a), vb = col.val(b);
       if (col.text) {
         va = String(va == null ? '' : va).toLowerCase(); vb = String(vb == null ? '' : vb).toLowerCase();
@@ -3830,6 +3864,21 @@ VIEW_CSS.push(
       return (va - vb) * dir;
     });
   }
+  /* 9 Dec (owner): "in morning peak time listings and evening peak time listings add options to
+     sort it with numbers." Those pages draw their rows through ADS_CENTRE_ROWS.mount, which built a
+     plain <thead> — so the one table on the portal that looked exactly like the Ads command centre's
+     was the one table whose headings did nothing. It now carries the centre's own sortable headings.
+     Its choice is remembered apart from the board's, so sorting the peak listings never reorders the
+     command centre and the reader's choice survives moving between Morning and Evening. */
+  var AC_MSORT_KEY = 'm98m:acMountSort';
+  var AC_MSORT = (function () {
+    try {
+      var s = JSON.parse(localStorage.getItem(AC_MSORT_KEY) || 'null');
+      if (s && s.key) { return { key: String(s.key), dir: Number(s.dir) < 0 ? -1 : 1 }; }
+    } catch (e) {}
+    return { key: '', dir: -1 };
+  })();
+  function acMSortSave() { try { localStorage.setItem(AC_MSORT_KEY, JSON.stringify(AC_MSORT)); } catch (e) {} }
   /* the went-negative tile's figure: yesterday's un-acted listings, and how many older ones still wait */
   function acNegTile(neg) {
     var n = $('acNegN'), s = $('acNegS');
