@@ -5312,6 +5312,14 @@ async function csSync(env) {
         opened: m => String((m.creationDate || {}).value || ''), buyer: m => String(m.buyer || ''),
         item: m => String(m.itemId || ''), reason: m => 'item not received · £' + String(((m.claimAmount || {}).value) || '?'),
         due: m => String((m.respondByDate || {}).value || ''), openish: s => !/CLOSED/i.test(s) },
+      /* 8 Dec 2026 (owner): the Cancellations box — Seller Hub's cancellation requests. Optional: a refusal here
+         never stops the other feeds. No bell for these (the first read would ring for every one on record). */
+      { kind: 'CANCEL', optional: true, url: 'https://api.ebay.com/post-order/v2/cancellation/search?limit=100',
+        list: d => d.cancellations || d.members || [], id: m => String(m.cancelId || ''),
+        status: m => { const st = String(m.cancelState || ''); const s2 = String(m.cancelStatus || ''); return (/CLOSED/i.test(st) && !/CLOSED/i.test(s2)) ? st : (s2 || st); },
+        opened: m => String((m.cancelRequestDate || {}).value || m.creationDate && m.creationDate.value || ''), buyer: m => String(m.buyerLoginName || m.buyer || ''),
+        item: m => String(m.itemId || ''), reason: m => 'cancellation · ' + String(m.cancelReason || '') + (m.requestorType ? ' (by ' + String(m.requestorType).toLowerCase() + ')' : ''),
+        due: m => String((m.sellerResponseDueDate || {}).value || ''), openish: s => !/CLOSED|COMPLETE/i.test(s) },
     ];
 
     // status per known id, so unchanged rows cost ZERO writes — D1's daily write budget is
@@ -5325,6 +5333,7 @@ async function csSync(env) {
       const pages = [f.url];
       for (let pi = 0; pi < pages.length && pi < 2; pi++) {
         const r = await fetch(pages[pi], { headers: { authorization: 'IAF ' + tok } });
+        if (!r.ok && f.optional) break;
         if (!r.ok) throw new Error(acct + ' ' + f.kind + ' ' + r.status + ': ' + (await r.text()).slice(0, 120));
         const d = await r.json();
         const total = Number(d.total || d.totalNumberOfCases || d.totalNumberOfInquiries || 0);
@@ -5341,9 +5350,9 @@ async function csSync(env) {
             'INSERT INTO cases (case_id, account, kind, order_id, item_id, buyer, reason, status, opened_at, closed_at, payload_json) ' +
             "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '', ?10) " +
             'ON CONFLICT(case_id) DO UPDATE SET status = ?8, payload_json = ?10'
-          ).bind(key, acct, f.kind, String(m.orderId || ''), f.item(m), f.buyer(m),
-            f.reason(m).slice(0, 300), status, f.opened(m), JSON.stringify(m).slice(0, 4000)).run();
-          if (isNew && f.openish(status)) {
+          ).bind(key, acct, f.kind, String(m.orderId || m.legacyOrderId || ''), f.item(m), f.buyer(m),
+            f.reason(m).slice(0, 300), status, f.opened(m), JSON.stringify(m).slice(0, 16000)).run();
+          if (isNew && f.openish(status) && f.kind !== 'CANCEL') {
             const label = f.kind === 'CASE' ? 'eBay case' : f.kind === 'RETURN' ? 'Return opened' : 'Item-not-received inquiry';
             const due = f.due(m);
             const msg = '🔴 ' + label + ' · ' + acct + ' · item ' + f.item(m) + ' · buyer ' + f.buyer(m) +
@@ -5370,6 +5379,7 @@ async function csSync(env) {
       const bare = String(row.case_id).split(':')[1] || '';
       const kindUrl = row.kind === 'CASE' ? 'https://api.ebay.com/post-order/v2/casemanagement/' + bare
         : row.kind === 'RETURN' ? 'https://api.ebay.com/post-order/v2/return/' + bare
+        : row.kind === 'CANCEL' ? 'https://api.ebay.com/post-order/v2/cancellation/' + bare
         : 'https://api.ebay.com/post-order/v2/inquiry/' + bare;
       try {
         const rr = await fetch(kindUrl, { headers: { authorization: 'IAF ' + tok } });
@@ -5379,13 +5389,13 @@ async function csSync(env) {
         }
         if (!rr.ok) continue;                                      // transient — next run retries
         const j = await rr.json();
-        const detail = j.caseDetails || j.detail || j;
-        const st0 = String(detail.state || '');
-        const st1 = String(detail.status || detail.caseStatusEnum || detail.inquiryStatusEnum || '');
+        const detail = j.caseDetails || j.cancelDetail || j.detail || j;
+        const st0 = String(detail.state || detail.cancelState || '');
+        const st1 = String(detail.status || detail.caseStatusEnum || detail.inquiryStatusEnum || detail.cancelStatus || '');
         const fresh = (/CLOSED/i.test(st1) && !/CLOSED/i.test(st0)) ? st1 : (st0 || st1);
         if (fresh) {
           await env.DB.prepare('UPDATE cases SET status = ?2, payload_json = ?3 WHERE case_id = ?1')
-            .bind(row.case_id, fresh, JSON.stringify(detail).slice(0, 4000)).run();
+            .bind(row.case_id, fresh, JSON.stringify(detail).slice(0, 16000)).run();
         }
       } catch (e) { /* one bad fetch must not kill the sweep — the next run retries */ }
     }
@@ -26151,7 +26161,7 @@ function csWatchEvery(q, nAcct, hUk) {
     const rt = Date.parse(q.reset), hoursLeft = isFinite(rt) ? Math.max(0.25, (rt - Date.now()) / 3.6e6) : 12;
     const spend = q.remaining - (600 + 90 * hoursLeft);
     if (spend <= 0) return 0;
-    const mins = hoursLeft * 60 / (spend / (nAcct * 1.2));
+    const mins = hoursLeft * 60 / (spend / (nAcct * 2.2));   // inbox + Sent folder per account (8 Dec)
     every = Math.max(2, Math.ceil(mins / 2) * 2);
   }
   if (hUk < 6) every = Math.max(every, 10);
@@ -26236,11 +26246,185 @@ async function csLiveWatch(env) {
         }
         for (let j = 0; j < stmts.length; j += 40) await env.DB.batch(stmts.slice(j, j + 40));
       }
+      /* 8 Dec 2026 (owner): "as soon as a reply happens on eBay, the number must come down" — the Sent folder's
+         headers since the last look (one call); every enquiry from that buyer about that item before the reply
+         is answered (replied_at), so it leaves "Needs a reply" within the watch's minutes, not the next round. */
+      try {
+        const sr = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnHeaders</DetailLevel><FolderID>1</FolderID>' +
+          '<StartTime>' + iso(from) + '</StartTime><EndTime>' + iso(new Date(Date.now() + 120000)) + '</EndTime><Pagination><EntriesPerPage>100</EntriesPerPage><PageNumber>1</PageNumber></Pagination></GetMyMessagesRequest>' });
+        res.calls++;
+        const sx = await sr.text();
+        if (sr.ok && sx.indexOf('<Ack>Failure</Ack>') < 0) {
+          const ups = [];
+          for (const mm of (sx.match(/<Message>[\s\S]*?<\/Message>/g) || [])) {
+            const to = String(xmlTag(mm, 'SendToName') || xmlTag(mm, 'RecipientUserID') || '').trim(), item = String(xmlTag(mm, 'ItemID') || '').trim(), at = String(xmlTag(mm, 'ReceiveDate') || '').trim();
+            if (!to || !item || !at) continue;
+            ups.push(env.DB.prepare("UPDATE cs_shadow_cases SET replied_at = ?4 WHERE account = ?1 AND buyer = ?2 COLLATE NOCASE AND item_id = ?3 AND at < ?4 AND sent_at = '' AND COALESCE(replied_at, '') = ''").bind(slug, to, item, at));
+          }
+          res.sent_seen = (res.sent_seen || 0) + ups.length;
+          for (let i = 0; i < ups.length; i += 40) { const br = await env.DB.batch(ups.slice(i, i + 40)).catch(() => []); for (const x of (br || [])) res.replied = (res.replied || 0) + Number((x && x.meta && x.meta.changes) || 0); }
+        } else res.errors.push(slug + ' sent: ' + (xmlTag(sx, 'LongMessage') || 'HTTP ' + sr.status).slice(0, 120));
+      } catch (e) { res.errors.push(slug + ' sent: ' + String(e && e.message || e).slice(0, 100)); }
       st.since[slug] = started;
     } catch (e) { res.errors.push(slug + ': ' + String(e && e.message || e).slice(0, 120)); }
   }
   st.result = res;
   await save();
+}
+/* 8 Dec 2026 (owner): the kinds of enquiry, by name (the responder's list), for a category the owner moves a case to */
+const CS_NAT_NAMES = { WIMO: 'Where is my order', POD: 'Says delivered, not received', FAULT: 'Faulty / dead', DAMAGE: 'Damaged in transit',
+  WRONG: 'Wrong item / variant / missing', NAD: 'Not as described / quality', RETURN: 'Return / refund', CANCEL: 'Cancel / address',
+  PRESALE: 'Pre-sale question', POSTSALE_Q: 'How to use', INVOICE: 'Invoice / VAT', FEEDBACK: 'Feedback revision', ACK: 'Courtesy / closure', OTHER: 'Other / unclear' };
+const CS_AUTO_CLOSER_TEXT = "You're very welcome. If you need anything in future, just reply here and I will help straight away.";
+function csLooksCloser(body) { const b = String(body || '').trim(); return !!b && b.length < 320 && b.indexOf('?') < 0 && /welcome|thank you|thanks|glad/i.test(b); }
+/* one member message to the buyer: a reply in their own thread, else a new message about the item */
+async function csShadowSendMember(env, acctName, row, text) {
+  const tok = await ebayAccessToken(env, acctName);
+  const post = async (call, xml) => {
+    const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': call, 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xml });
+    const rx = await r.text();
+    return { ok: r.ok && rx.indexOf('<Ack>Failure</Ack>') < 0, err: (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200) };
+  };
+  let ok = false, detail = '';
+  if (row.reply_to_id) {
+    const x = await post('AddMemberMessageRTQ', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender><ParentMessageID>' + xmlEsc(row.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>');
+    ok = x.ok; detail = ok ? 'sent as a reply in the buyer\'s own thread' : 'thread reply refused: ' + x.err;
+  }
+  if (!ok) {
+    const subj = ('Re: ' + String(row.item_title || 'your order')).slice(0, 95);
+    const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
+    if (x.ok) { ok = true; detail = (detail ? detail + '; then ' : '') + 'sent as a member message about the item'; }
+    else detail = (detail ? detail + '; ' : '') + 'member message refused: ' + x.err;
+  }
+  return { ok, detail };
+}
+/* 8 Dec 2026 (owner): "when the buyer's last message is only a thank-you or a welcome note, take it as the final
+   response: answer it yourself with a thank-you, close it, and keep it out of my pending — until the buyer sends a new
+   enquiry". Runs after every hand-over from the responder. Only the newest message of a conversation, read by the
+   responder as a courtesy with nothing asked (ACK: CLOSER / CLOSER_KEEP / closing courtesy), or one the owner moved to
+   Courtesy. Closed WITHOUT a message when the team already answered it, when it is older than 48 hours, when our last
+   message was itself a thank-you (no thank-you ping-pong), inside a return/inquiry thread, or while sending is off.
+   Left for a person when the text would name a remedy or carries a hand-off. A new buyer message makes a new card.
+   Off switch: portal_config cs_auto_closer = off. */
+async function csAutoClosers(env, opts) {
+  opts = opts || {};
+  await ensureCsShadowSchema(env);
+  const out = { at: new Date().toISOString(), dry_run: !!opts.dry_run, looked: 0, sent: 0, closed_quiet: 0, left: 0, rows: [] };
+  if ((await tfFlag(env, 'cs_auto_closer', 'off')) !== 'on') { out.off = true; if (!opts.dry_run) return out; }   // armed by csAutoCloseRun {switch:'on'}
+  const live = (await tfFlag(env, 'cs_shadow_live', 'on')) !== 'off';
+  const from = ttUkYmd(Date.now() - 14 * 864e5);
+  const binds = opts.account ? [from, String(opts.account)] : [from];
+  const rs = await env.DB.prepare("SELECT case_key, account, account_name, buyer, item_id, item_title, at, nature, nature_set, action, why, draft, history_json, team_json, replied_at, reply_to_id, channel, handoff_json, decision, done, sent_at, sent_detail FROM cs_shadow_cases WHERE day >= ?1" + (opts.account ? ' AND account = ?2' : '')).bind(...binds).all();
+  const newest = {};
+  for (const c of (rs.results || [])) { const k = c.account + '|' + String(c.buyer || '').toLowerCase() + '|' + c.item_id; if (!newest[k] || String(c.at) > String(newest[k].at)) newest[k] = c; }
+  let sends = 0;
+  for (const c of Object.values(newest)) {
+    if (c.sent_at || Number(c.done) || c.decision) continue;
+    const nat = c.nature_set || c.nature, act = String(c.action || '');
+    const closer = nat === 'ACK' && (c.nature_set === 'ACK' || act === 'CLOSER' || act === 'CLOSER_KEEP' || (act === 'NONE' && /closing courtesy/i.test(String(c.why || ''))));
+    if (!closer) continue;
+    out.looked++;
+    if (/^failed .*auto thank-you/.test(String(c.sent_detail || ''))) { out.left++; out.rows.push({ case_key: c.case_key, result: 'left for a person: the automatic thank-you failed once' }); continue; }
+    let hist = []; try { hist = JSON.parse(c.history_json || '[]') || []; } catch (e) { hist = []; }
+    let handoff = []; try { handoff = JSON.parse(c.handoff_json || '[]') || []; } catch (e) { handoff = []; }
+    const outsAfter = hist.filter(m => m.dir === 'out' && String(m.at || '') > String(c.at));
+    const prevOut = hist.filter(m => m.dir === 'out' && m.at && String(m.at) < String(c.at)).slice(-1)[0];
+    const team = (c.team_json && c.team_json !== 'null') || String(c.replied_at || '') || outsAfter.length;
+    const ageH = (Date.now() - Date.parse(c.at)) / 36e5;
+    const text = String(c.draft || '').trim() || CS_AUTO_CLOSER_TEXT;
+    let mode = 'send', note = '';
+    if (team) { mode = 'quiet'; note = 'the buyer\'s thank-you; the team had already answered it'; }
+    else if (ageH > 48) { mode = 'quiet'; note = 'the buyer\'s thank-you is older than 48 hours: closed without a message'; }
+    else if (prevOut && csLooksCloser(prevOut.body) && (Date.parse(c.at) - Date.parse(prevOut.at)) < 14 * 864e5) { mode = 'quiet'; note = 'our last message was already a thank-you: closed without another'; }
+    else if (/refund|replac|money|return label|compensat/i.test(text) || handoff.length) { out.left++; out.rows.push({ case_key: c.case_key, result: 'left for a person: the closing text names a remedy or carries a hand-off' }); continue; }
+    else if (/^(RETURN|INR):/.test(String(c.channel || ''))) { mode = 'quiet'; note = 'inside a return / inquiry thread: closed without a message'; }
+    else if (!live) { mode = 'quiet'; note = 'sending from the page is switched off: closed without a message'; }
+    if (opts.dry_run) { out.rows.push({ case_key: c.case_key, buyer: c.buyer, at: c.at, result: mode === 'send' ? 'would send: ' + text.slice(0, 160) : 'would close: ' + note }); if (mode === 'send') out.sent++; else out.closed_quiet++; continue; }
+    const who = 'auto (thank-you rule)', now = new Date().toISOString();
+    if (mode === 'quiet') {
+      await env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decision = 'done', decided_by = ?2, decided_at = ?3, note = ?4 WHERE case_key = ?1 AND sent_at = '' AND decision = ''").bind(c.case_key, who, now, note).run();
+      out.closed_quiet++; out.rows.push({ case_key: c.case_key, result: 'closed: ' + note }); continue;
+    }
+    if (sends >= 25) { out.left++; continue; }
+    const claim = await env.DB.prepare("UPDATE cs_shadow_cases SET sent_detail = 'sending' WHERE case_key = ?1 AND sent_at = '' AND decision = '' AND sent_detail != 'sending'").bind(c.case_key).run();
+    if (!claim.meta || !claim.meta.changes) continue;
+    sends++;
+    let r = { ok: false, detail: '' }, acctName = '';
+    try { acctName = await csShadowAccountName(env, c.account, c.account_name); if (!acctName) throw new Error('no connected eBay account for ' + c.account); r = await csShadowSendMember(env, acctName, c, text); }
+    catch (e) { r = { ok: false, detail: String(e && e.message || e).slice(0, 200) }; }
+    if (r.ok) {
+      await env.DB.prepare("UPDATE cs_shadow_cases SET sent_at = ?2, sent_detail = ?3, final_text = ?4, decision = 'approved', decided_by = ?5, decided_at = ?2, done = 1 WHERE case_key = ?1").bind(c.case_key, now, ('auto thank-you · ' + r.detail).slice(0, 300), text, who).run();
+      out.sent++; out.rows.push({ case_key: c.case_key, result: 'sent: ' + text.slice(0, 120) });
+      try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_AUTO_CLOSER', ?2, '', ?3, datetime('now'))").bind(who, c.case_key, (acctName + ' -> ' + c.buyer + ': ' + r.detail).slice(0, 300)).run(); } catch (e) {}
+    } else {
+      await env.DB.prepare('UPDATE cs_shadow_cases SET sent_detail = ?2 WHERE case_key = ?1').bind(c.case_key, ('failed ' + now.slice(0, 16).replace('T', ' ') + ': auto thank-you: ' + r.detail).slice(0, 300)).run();
+      out.left++; out.rows.push({ case_key: c.case_key, result: 'not sent: ' + r.detail });
+    }
+  }
+  if (!opts.dry_run) {
+    const keep = Object.assign({}, out, { rows: out.rows.slice(0, 40) });
+    await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_auto_closer_last', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(keep).slice(0, 20000)).run().catch(() => {});
+  }
+  return out;
+}
+/* 8 Dec 2026 (owner): the three Seller Hub boxes — Cancellations, Returns, Requests & disputes — and "See details".
+   eBay's post-order records (csSync mirrors them hourly into `cases`) read into one shape; a press reads the record
+   live from eBay (cases.detail_json keeps the last read). */
+let CS_PO_SCHEMA_OK = false;
+async function csPoSchema(env) {
+  if (CS_PO_SCHEMA_OK) return;
+  try {
+    const cols = await env.DB.prepare('PRAGMA table_info(cases)').all();
+    const names = (cols.results || []).map((c) => c.name);
+    if (names.length && names.indexOf('detail_json') < 0) await env.DB.prepare("ALTER TABLE cases ADD COLUMN detail_json TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('detail_at') < 0) await env.DB.prepare("ALTER TABLE cases ADD COLUMN detail_at TEXT DEFAULT ''").run();
+  } catch (e) {}
+  CS_PO_SCHEMA_OK = true;
+}
+function csPoFind(o, names, depth) {
+  if (!o || typeof o !== 'object' || (depth || 0) > 7) return undefined;
+  if (!Array.isArray(o)) for (const n of names) {
+    const v = o[n];
+    if (v == null || v === '') continue;
+    if (typeof v !== 'object') return v;
+    if (v.value != null && typeof v.value !== 'object') return v.value;
+    if (v.amount && v.amount.value != null) return v.amount.value;
+    if (v.formattedValue != null) return v.formattedValue;
+  }
+  for (const k of Object.keys(o)) { const v = o[k]; if (v && typeof v === 'object') { const r = csPoFind(v, names, (depth || 0) + 1); if (r !== undefined) return r; } }
+  return undefined;
+}
+function csPoHistory(o, depth) {
+  if (!o || typeof o !== 'object' || (depth || 0) > 6) return null;
+  for (const k of Object.keys(o)) { const v = o[k]; if (/histor/i.test(k) && Array.isArray(v) && v.length && typeof v[0] === 'object') return v; }
+  for (const k of Object.keys(o)) { const v = o[k]; if (v && typeof v === 'object') { const r = csPoHistory(v, (depth || 0) + 1); if (r) return r; } }
+  return null;
+}
+function csPoNorm(kind, raw) {
+  const o = raw || {};
+  const f = (...n) => { const v = csPoFind(o, n, 0); return v == null ? '' : String(v); };
+  const hist = (csPoHistory(o, 0) || []).map((e) => ({
+    at: String(csPoFind(e, ['creationDate', 'date', 'actionDate', 'activityDate', 'eventDate'], 0) || ''),
+    who: String(csPoFind(e, ['author', 'actor', 'activityParty', 'party', 'role'], 0) || ''),
+    what: String(csPoFind(e, ['activity', 'action', 'activityType', 'eventType', 'description'], 0) || ''),
+    to: String(csPoFind(e, ['toState', 'state', 'status'], 0) || ''),
+    note: String(csPoFind(e, ['notes', 'note', 'content', 'comments', 'message'], 0) || '').slice(0, 600),
+  })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const status = f('status', 'caseStatusEnum', 'inquiryStatusEnum', 'cancelStatus'), state = f('state', 'cancelState');
+  return {
+    id: f('returnId', 'inquiryId', 'caseId', 'cancelId'), kind,
+    status: (/CLOSED/i.test(state) && !/CLOSED/i.test(status)) ? state : (status || state), state,
+    type: f('caseType', 'currentType', 'inquiryType', 'returnType', 'type'), requestor: f('requestorType', 'initiator'),
+    reason: f('reason', 'cancelReason', 'reasonType', 'caseReason'), comment: f('content', 'buyerComments', 'buyerComment'),
+    requested: f('creationDate', 'cancelRequestDate', 'requestDate', 'openDate', 'creationTime'),
+    respond_by: f('respondByDate', 'sellerResponseDueDate', 'responseDueDate', 'resolveByDate', 'escalationEligibilityDate'),
+    refund: f('actualRefundAmount', 'estimatedRefundAmount', 'requestRefundAmount', 'claimAmount', 'refundAmount', 'totalAmount'), currency: f('currency') || 'GBP',
+    buyer: f('buyerLoginName', 'buyer', 'buyerUserId', 'buyerUserName'), order: f('legacyOrderId', 'orderId'), item: f('itemId', 'legacyItemId'),
+    qty: f('returnQuantity', 'quantity'), tracking: f('trackingNumber'), carrier: f('carrierName', 'carrierEnum', 'carrierUsed', 'shippingCarrierName'),
+    delivery: f('deliveryStatus', 'shipmentStatus'), closed: f('cancelCloseDate', 'closedDate', 'closeDate', 'closingDate'),
+    close_reason: f('cancelCloseReason', 'closeReason', 'closureReason', 'closedReason'), payment: f('paymentStatus'),
+    escalated: f('escalationStatus', 'escalateDate'), timeline: hist.slice(0, 60),
+  };
 }
 async function ensureCsShadowSchema(env) {
   if (CS_SHADOW_SCHEMA_OK) return;
@@ -26262,6 +26446,12 @@ async function ensureCsShadowSchema(env) {
     /* 7 Dec 2026 (owner): pictures. media_json = what the buyer attached (NULL = body not read yet); sent_media = what we sent */
     if (names.length && names.indexOf('media_json') < 0) await env.DB.prepare('ALTER TABLE cs_shadow_cases ADD COLUMN media_json TEXT').run();
     if (names.length && names.indexOf('sent_media') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN sent_media TEXT DEFAULT ''").run();
+    /* 8 Dec 2026 (owner): a reply seen in eBay's Sent folder; the category the owner moved an enquiry to */
+    if (names.length && names.indexOf('replied_at') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN replied_at TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('nature_set') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN nature_set TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('nature_set_by') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN nature_set_by TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('nature_set_at') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN nature_set_at TEXT DEFAULT ''").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_nature_learn (id INTEGER PRIMARY KEY AUTOINCREMENT, case_key TEXT DEFAULT '', account TEXT DEFAULT '', from_nature TEXT DEFAULT '', to_nature TEXT DEFAULT '', action TEXT DEFAULT '', text TEXT DEFAULT '', note TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '')").run();
   } catch (e) {}
   CS_SHADOW_SCHEMA_OK = true;
 }
@@ -36504,14 +36694,18 @@ const ROUTES = {
       if (cases.length || meta.last_run) metaRows.push(['last_push:' + acct, JSON.stringify({ at: stamp, cases: cases.length, signature: S(meta.signature, 40), last_run: S(meta.last_run, 30), engine_account: engName })]);
       for (const kv of metaRows) stmts.push(ctx.env.DB.prepare('INSERT INTO cs_shadow_meta (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=?3').bind(kv[0], kv[1], stamp));
       for (let i = 0; i < stmts.length; i += 40) await ctx.env.DB.batch(stmts.slice(i, i + 40));
-      return { kept: cases.length, engine_account: engName };
+      let auto = null;
+      if (cases.length) { try { auto = await csAutoClosers(ctx.env, { account: acct }); auto = { sent: auto.sent, closed_quiet: auto.closed_quiet, left: auto.left, off: !!auto.off }; } catch (e) { auto = { error: String(e && e.message || e).slice(0, 160) }; } }
+      return { kept: cases.length, engine_account: engName, auto };
     },
   },
   csShadowPolicies: {
     auth: 'cskey', fn: async (p, ctx) => {
       await ensureCsShadowSchema(ctx.env);
       const rs = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active FROM cs_shadow_policy WHERE active = 1 ORDER BY id').all();
-      return { policies: rs.results || [] };
+      /* 8 Dec (owner): every enquiry the owner moved to another category — the responder learns placement from these */
+      const mv = await ctx.env.DB.prepare('SELECT case_key, account, from_nature, to_nature, action, text, at FROM cs_nature_learn ORDER BY id DESC LIMIT 600').all().catch(() => ({ results: [] }));
+      return { policies: rs.results || [], moves: mv.results || [] };
     },
   },
   csShadowBoard: {
@@ -36521,8 +36715,8 @@ const ROUTES = {
       const days = Math.max(1, Math.min(62, Number(p.days) || 7));
       const from = ukDate(new Date(Date.now() - (days - 1) * 86400000).toISOString());
       const rs = await ctx.env.DB.prepare(
-        'SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, substr(buyer_msg, 1, 240) AS snippet, ' +
-        "CASE WHEN team_json IS NOT NULL AND team_json != 'null' AND team_json != '' THEN 1 ELSE 0 END AS has_team, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, substr(json_extract(team_json, '$.verdict'), 1, 160) AS team_verdict, " +
+        "SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, CASE WHEN COALESCE(nature_set, '') != '' THEN nature_set ELSE nature END AS nature, nature_name, nature AS nature_orig, COALESCE(nature_set, '') AS nature_set, action, substr(buyer_msg, 1, 240) AS snippet, " +
+        "CASE WHEN (team_json IS NOT NULL AND team_json != 'null' AND team_json != '') OR COALESCE(replied_at, '') != '' THEN 1 ELSE 0 END AS has_team, COALESCE(replied_at, '') AS replied_at, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, substr(json_extract(team_json, '$.verdict'), 1, 160) AS team_verdict, " +
         "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id, ignored_at, ignored_n, " +
         'CASE WHEN json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END AS hist_n ' +
         'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
@@ -36531,7 +36725,115 @@ const ROUTES = {
       const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
       let watch = null;
       try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [], reset: ws.q ? ws.q.reset || '' : '', read: ws.q && ws.q.read ? new Date(Number(ws.q.read)).toISOString() : '', call: ws.q ? ws.q.call || '' : '' }; } catch (e) {}
-      return { from, days, today: ukDate(''), cases: rs.results || [], policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch };
+      const casesOut = (rs.results || []).map(c => (c.nature_set && CS_NAT_NAMES[c.nature_set] ? Object.assign(c, { nature_name: CS_NAT_NAMES[c.nature_set] }) : c));
+      let auto = null; try { const a0 = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_auto_closer_last'").first(); auto = a0 ? JSON.parse(a0.value) : null; } catch (e) { auto = null; }
+      return { from, days, today: ukDate(''), cases: casesOut, policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch, auto, nat_names: CS_NAT_NAMES };
+    },
+  },
+  /* 8 Dec 2026 (owner): "if you placed a response in the wrong segment, let me select another and move it there —
+     and it becomes your learning for where this kind fits". The moved category shows everywhere at once; the
+     responder reads every move (csShadowPolicies.moves) and places messages like it the same way from then on. */
+  csShadowMove: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const key = String(p.case_key || ''), to = String(p.nature || '').toUpperCase();
+      if (!CS_NAT_NAMES[to]) throw new Error('SAY: pick one of the kinds: ' + Object.keys(CS_NAT_NAMES).join(', '));
+      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, nature_set, action, buyer_msg FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      const from = String(row.nature_set || row.nature || ''), who = String(ctx.email || ''), now = new Date().toISOString();
+      if (from === to) return { ok: true, unchanged: true, nature: to, name: CS_NAT_NAMES[to] };
+      const setTo = to === String(row.nature || '') ? '' : to;
+      await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET nature_set = ?2, nature_set_by = ?3, nature_set_at = ?4 WHERE case_key = ?1').bind(key, setTo, who, now).run();
+      await ctx.env.DB.prepare('INSERT INTO cs_nature_learn (case_key, account, from_nature, to_nature, action, text, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)')
+        .bind(key, String(row.account || ''), from, to, String(row.action || ''), String(row.buyer_msg || '').slice(0, 1200), String(p.note || '').slice(0, 200), who, now).run();
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_MOVE', ?2, ?3, ?4, datetime('now'))").bind(who, key, from, to + (p.note ? ' · ' + String(p.note).slice(0, 80) : '')).run(); } catch (e) {}
+      return { ok: true, from, nature: to, name: CS_NAT_NAMES[to] };
+    },
+  },
+  /* the thank-you rule on demand: dry_run lists what it would do */
+  csAutoCloseRun: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user || (MGMT_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super)) throw new AuthError('auth');
+      if (p.switch === 'on' || p.switch === 'off') {
+        await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_auto_closer', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(p.switch).run();
+        try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_CONFIG', 'cs_auto_closer', '', ?2, datetime('now'))").bind(String(ctx.email || ''), p.switch).run(); } catch (e) {}
+        if (!p.run) return { switched: p.switch };
+      }
+      return await csAutoClosers(ctx.env, { dry_run: !!p.dry_run, account: p.account ? String(p.account) : '' });
+    },
+  },
+  csPostOrderBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await csPoSchema(ctx.env);
+      const days = Math.max(7, Math.min(180, Number(p.days) || 60));
+      const from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+      const rs = await ctx.env.DB.prepare(
+        "SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json, c.detail_at, " +
+        "(SELECT o.item_id FROM orders o WHERE o.order_id = c.order_id LIMIT 1) AS o_item, (SELECT o.buyer FROM orders o WHERE o.order_id = c.order_id LIMIT 1) AS o_buyer, " +
+        "(SELECT o.sold FROM orders o WHERE o.order_id = c.order_id LIMIT 1) AS o_sold, (SELECT o.created_at FROM orders o WHERE o.order_id = c.order_id LIMIT 1) AS o_created " +
+        "FROM cases c WHERE c.kind IN ('CANCEL', 'RETURN', 'INR', 'CASE') AND (c.status NOT LIKE '%CLOSED%' OR c.opened_at >= ?1) ORDER BY c.opened_at DESC LIMIT 900").bind(from).all();
+      const rows = rs.results || [];
+      const iids = []; for (const r of rows) { const v = String(r.item_id || r.o_item || ''); if (v && iids.indexOf(v) < 0) iids.push(v); }
+      const items = {};
+      for (let i = 0; i < iids.length; i += 90) {
+        const ch = iids.slice(i, i + 90);
+        const ir = await ctx.env.DB.prepare('SELECT item_id, title, image FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
+        for (const it of (ir.results || [])) items[it.item_id] = it;
+      }
+      const out = rows.map((r) => {
+        let pl = null; try { pl = JSON.parse(r.payload_json || 'null'); } catch (e) { pl = null; }
+        const n = csPoNorm(r.kind, pl), item = String(r.item_id || r.o_item || n.item || ''), it = items[item] || {};
+        return { case_id: r.case_id, account: r.account, kind: r.kind, box: r.kind === 'CANCEL' ? 'cancel' : r.kind === 'RETURN' ? 'return' : 'dispute',
+          status: r.status, open: !/CLOSED|COMPLETE/i.test(String(r.status || '')), opened_at: r.opened_at, order_id: r.order_id || n.order, item_id: item,
+          buyer: r.buyer || r.o_buyer || n.buyer, sold: r.o_sold, order_date: r.o_created, title: it.title || '', image: it.image || '', reason: r.reason, detail_at: r.detail_at, n };
+      });
+      return { from, days, rows: out, now: new Date().toISOString() };
+    },
+  },
+  csPostOrderDetail: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await csPoSchema(ctx.env);
+      const row = await ctx.env.DB.prepare('SELECT * FROM cases WHERE case_id = ?1').bind(String(p.case_id || '')).first();
+      if (!row) throw new Error('SAY: that record is not on file');
+      const bare = String(row.case_id).split(':').slice(1).join(':');
+      const url = row.kind === 'RETURN' ? 'https://api.ebay.com/post-order/v2/return/' + encodeURIComponent(bare) + '?fieldgroups=FULL'
+        : row.kind === 'CANCEL' ? 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(bare) + '?fieldgroups=FULL'
+        : row.kind === 'CASE' ? 'https://api.ebay.com/post-order/v2/casemanagement/' + encodeURIComponent(bare)
+        : 'https://api.ebay.com/post-order/v2/inquiry/' + encodeURIComponent(bare);
+      let pl = null; try { pl = JSON.parse(row.payload_json || 'null'); } catch (e) { pl = null; }
+      let detail = null, error = '', at = String(row.detail_at || '');
+      try {
+        const tok = await ebayAccessToken(ctx.env, row.account);
+        const r = await fetch(url, { headers: { authorization: 'IAF ' + tok, accept: 'application/json', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' } });
+        const t = await r.text();
+        if (r.ok) { detail = JSON.parse(t); at = new Date().toISOString(); await ctx.env.DB.prepare('UPDATE cases SET detail_json = ?2, detail_at = ?3 WHERE case_id = ?1').bind(row.case_id, t.slice(0, 90000), at).run().catch(() => {}); }
+        else error = 'eBay answered HTTP ' + r.status + ': ' + t.slice(0, 200);
+      } catch (e) { error = String(e && e.message || e).slice(0, 200); }
+      if (!detail && row.detail_json) { try { detail = JSON.parse(row.detail_json); } catch (e) { detail = null; } }
+      const n = csPoNorm(row.kind, { d: detail || {}, s: pl || {} });
+      let order = null; if (row.order_id) order = await ctx.env.DB.prepare('SELECT order_id, account, item_id, variation, sold, buyer, buyer_name, created_at, qty, tracking, status FROM orders WHERE order_id = ?1').bind(row.order_id).first().catch(() => null);
+      return { case_id: row.case_id, account: row.account, kind: row.kind, status: row.status, opened_at: row.opened_at, order_id: row.order_id, n, order, detail, summary: pl, read_at: at, error };
+    },
+  },
+  csPostOrderSyncNow: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user || (MGMT_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super)) throw new AuthError('auth');
+      await csSync(ctx.env);
+      const rs = await ctx.env.DB.prepare("SELECT account, kind, COUNT(*) AS n, SUM(CASE WHEN status NOT LIKE '%CLOSED%' THEN 1 ELSE 0 END) AS open FROM cases GROUP BY account, kind").all();
+      return { counts: rs.results || [] };
+    },
+  },
+  csPostOrderProbe: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user || (MGMT_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super)) throw new AuthError('auth');
+      const u = String(p.url || 'https://api.ebay.com/post-order/v2/cancellation/search?limit=3');
+      if (!/^https:\/\/api\.ebay\.com\/post-order\/v2\//.test(u)) throw new Error('SAY: post-order addresses only');
+      const tok = await ebayAccessToken(ctx.env, String(p.account || ''));
+      const r = await fetch(u, { headers: { authorization: 'IAF ' + tok, accept: 'application/json', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' } });
+      return { status: r.status, body: (await r.text()).slice(0, 12000) };
     },
   },
   csShadowEffort: {
@@ -36718,7 +37020,7 @@ const ROUTES = {
         return rows.map(o => Object.assign({}, o, { trace: by[o.order_id] || null, title: (tby[o.item_id] || {}).title || '', image: (tby[o.item_id] || {}).image || '', book: bby[o.order_id] || null }));
       };
       /* 7 + 9 + 11: everything about the buyer, the item and the parcel at once */
-      const caseCols = 'case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json, media_json, sent_media';
+      const caseCols = 'case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json, media_json, sent_media, nature_set, replied_at';
       const [traceRow, items, facts, casesRaw, headers, postRaw, buyerOrders, an] = await Promise.all([
         tracking ? one('SELECT * FROM track_trace WHERE tracking = ?1', tracking) : null,
         itemIds.length ? q('SELECT item_id, account, title, price, status, image FROM items_api WHERE item_id IN (' + inList(itemIds) + ')', ...itemIds) : [],
@@ -36734,13 +37036,13 @@ const ROUTES = {
       ]);
       lap('buyer_reads');
       let trace = traceRow ? Object.assign({}, traceRow, { events: J(traceRow.events, []) }) : null;
-      const casesFull = casesRaw.map(c => Object.assign({}, c, { history: J(c.history_json, []), team: J(c.team_json, null), options: J(c.options_json, []), media: J(c.media_json, []) || [], sent_media: J(c.sent_media, []) || [], history_json: undefined, team_json: undefined, options_json: undefined, media_json: undefined }));
+      const casesFull = casesRaw.map(c => Object.assign({}, c, c.nature_set && CS_NAT_NAMES[c.nature_set] ? { nature: c.nature_set, nature_name: CS_NAT_NAMES[c.nature_set] } : {}, { history: J(c.history_json, []), team: J(c.team_json, null), options: J(c.options_json, []), media: J(c.media_json, []) || [], sent_media: J(c.sent_media, []) || [], history_json: undefined, team_json: undefined, options_json: undefined, media_json: undefined }));
       /* the late-delivery notes sent from the tracking page are part of the conversation too */
       const tn = buyer ? await q("SELECT buyer, item_id, text, at FROM track_notify WHERE buyer = ?1 COLLATE NOCASE AND status = 'SENT' ORDER BY at LIMIT 20", buyer) : [];
       const threads = csLookupThreads(casesFull, member.list.concat(tn.map(n => ({ mine: true, src: 'tracking page', recipient: n.buyer, sender: '', item_id: n.item_id, body: n.text, at: n.at, subject: 'from the tracking page' }))));
       /* the page draws the conversation from `threads`; each case travels without its (repeated) history */
       const cases = casesFull.map(c => Object.assign({}, c, { history: undefined, history_n: (c.history || []).length }));
-      const postOrder = postRaw.map(c => { const pl = J(c.payload_json, null); return Object.assign({}, c, { payload_json: undefined, payload: pl }); });
+      const postOrder = postRaw.map(c => { const pl = J(c.payload_json, null); return Object.assign({}, c, { payload_json: undefined, payload: pl, n: csPoNorm(c.kind, pl) }); });
       const accountName = (an && an.account_name) || account;
       const found = !!(live.order || order || trace || (traceLive.ok) || books.length);
       lap('total');
@@ -36758,6 +37060,7 @@ const ROUTES = {
       const row = await ctx.env.DB.prepare('SELECT * FROM cs_shadow_cases WHERE case_key = ?1').bind(String(p.case_key || '')).first();
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       const parse = (v, d) => { try { return JSON.parse(v); } catch (e) { return d; } };
+      if (row.nature_set && CS_NAT_NAMES[row.nature_set]) { row.nature_orig = row.nature; row.nature = row.nature_set; row.nature_name = CS_NAT_NAMES[row.nature_set]; }
       return Object.assign({}, row, { history: parse(row.history_json, []), handoff: parse(row.handoff_json, []), evidence: parse(row.evidence_json, {}), team: parse(row.team_json, null), options: parse(row.options_json, []),
         media: parse(row.media_json, []) || [], sent_media: parse(row.sent_media, []) || [], media_json: undefined,
         history_json: undefined, handoff_json: undefined, evidence_json: undefined, team_json: undefined, options_json: undefined });

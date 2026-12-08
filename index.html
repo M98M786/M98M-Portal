@@ -744,7 +744,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['csShadowBoard','csShadowCase','csShadowEffort','csCaseLookup','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
+var ENGINE_ACTIONS = ['csShadowBoard','csShadowCase','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csPostOrderDetail','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261208-2127';
+var BUILD = '20261208-2140';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20702,6 +20702,14 @@ VIEW_CSS.push(
     /* the team notes under the grading chart */
     '.cx-tnotes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:10px}.cx-tn{border:1px solid var(--gold-line);border-radius:12px;padding:9px 11px;background:var(--panel);cursor:pointer;transition:all .15s}.cx-tn:hover{border-color:var(--gold-a)}.cx-tn.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}.cx-tn .nm{font-weight:800;font-size:12.5px;color:var(--text)}.cx-tn .big{display:flex;align-items:baseline;gap:6px;margin-top:3px}.cx-tn .big b{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}.cx-tn .big small{font-size:10.5px;font-weight:800;color:var(--text-3)}.cx-tn .d{font-size:11px;color:var(--text-2);line-height:1.45;margin-top:4px}.cx-tn .d i{font-style:normal;font-weight:800}.cx-tn .d i.up{color:var(--bad)}.cx-tn .d i.dn{color:var(--ok)}' +
     '.cx-tkey{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 14px;font-size:11.5px;color:var(--text-2);margin-top:10px;line-height:1.45}.cx-tkey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}.cx-tkey b{color:var(--text)}' +
+    /* 8 Dec (owner): move to another kind; the three eBay boxes */
+    '.cx-move{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:12px 0 2px;padding-top:10px;border-top:1px dashed var(--gold-line)}.cx-move .l{font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);margin-right:4px}.cx-move .cx-box.sm{padding:4px 9px;font-size:11px}.cx-move .n{font-size:11px;color:var(--warn);font-weight:700;margin-left:4px}' +
+    '.cxp-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}.cxp-box{border:1px solid var(--gold-line-hi);border-radius:14px;padding:11px 13px;background:var(--panel);cursor:pointer;transition:all .15s;user-select:none}.cxp-box:hover{border-color:var(--gold-a)}.cxp-box.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset;background:linear-gradient(135deg,rgba(233,169,60,.16),rgba(233,169,60,.03))}' +
+    '.cxp-box .nm{font-weight:900;font-size:13px;color:var(--text)}.cxp-box .s0{font-size:10.5px;color:var(--text-3);margin-top:1px}.cxp-box .big{display:flex;align-items:baseline;gap:8px;margin-top:6px}.cxp-box .big b{font-size:26px;font-weight:900;color:var(--bad);font-variant-numeric:tabular-nums}.cxp-box .big b.z{color:var(--text-3)}.cxp-box .big small{font-size:11px;font-weight:800;color:var(--text-2)}.cxp-box .sm{font-size:11px;color:var(--text-2);margin-top:3px}.cxp-box .sm b{color:var(--bad)}' +
+    '.cxp-rec{border:1px solid var(--gold-line);border-radius:12px;margin-top:6px;background:var(--panel);overflow:hidden}.cxp-rec.on{border-color:var(--gold-a)}.cxp-line{display:grid;grid-template-columns:150px 120px minmax(150px,1.3fr) minmax(160px,1.6fr) 110px 90px;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;font-size:12px;color:var(--text-2)}@media(max-width:980px){.cxp-line{grid-template-columns:1fr 1fr}}.cxp-line:hover{background:rgba(233,169,60,.05)}' +
+    '.cxp-line b{color:var(--text)}.cxp-line .it{display:flex;gap:8px;align-items:center;min-width:0}.cxp-line .it img{width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.cxp-line .it span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-line .due.hot{color:var(--bad);font-weight:800}.cxp-line .mute{color:var(--text-3);font-size:11px}.cxp-line .st{display:inline-block;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:800;background:var(--panel-2);color:var(--text-2)}.cxp-line .st.open{background:var(--bad-soft);color:var(--bad)}' +
+    '.cxp-slot{padding:0 12px 12px;border-top:1px dashed var(--gold-line)}.cxp-slot:empty{display:none}.cxp-flat{display:grid;grid-template-columns:minmax(180px,38%) 1fr;gap:3px 12px;font-size:11.5px;max-height:420px;overflow:auto;margin-top:6px}.cxp-flat .k{color:var(--text-3)}.cxp-flat .v{color:var(--text);word-break:break-word}' +
+    '.cxp-tl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:12px;margin-top:6px}.cxp-tl .w{color:var(--text-3);font-variant-numeric:tabular-nums}.cxp-tl .d b{color:var(--text)}.cxp-tl .d i{font-style:normal;color:var(--text-3)}' +
     '.cx-plist{font-size:12.5px}.cx-plist .p{border:1px solid var(--gold-line);border-radius:10px;padding:8px 12px;margin:6px 0;background:var(--panel-2)}.cx-plist .p.off{opacity:.55}.cx-plist pre{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:12px;margin:6px 0 0;color:var(--text-2)}'
   );
 
@@ -20805,7 +20813,7 @@ VIEW_CSS.push(
   }
   function cxCounts(list) {
     var r = { n: list.length, needs: 0, team: 0, edited: 0, approved: 0, sent: 0, ignored: 0, closed: 0, hand: 0, back: 0 };
-    list.forEach(function (c) { var s = cxStatusOf(c); r[s]++; if (s === 'edited' || s === 'approved') { r.hand++; } if (cxReturned(c)) { r.back++; } });
+    list.forEach(function (c) { var s = cxStatusOf(c); if (s !== 'sent' && s !== 'closed' && cxSuperseded(c)) { return; } r[s]++; if (s === 'edited' || s === 'approved') { r.hand++; } if (cxReturned(c)) { r.back++; } });   // 8 Dec (owner): one count per conversation, only what is still unanswered
     return r;
   }
   /* the chart library, the same file the Business overview loads */
@@ -20888,6 +20896,7 @@ VIEW_CSS.push(
     setHTML('cxTop', '<span><span class="dot' + (CX.data && CX.data.live ? '' : ' off') + '"></span>Sending from this page: <b>' + (CX.data && CX.data.live ? 'armed — Approve sends' : 'switched off — Approve only approves') + '</b></span>' +
       '<span>Last hand-over from the responder: <b>' + (last ? esc(cxUk(last)) + ' UK (' + esc(cxAgo(last)) + ' ago)' : 'not yet') + '</b> · drafts every 15 minutes</span>' +
       (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — the Engine’s eBay calls for today are used up' + (w.reset ? '; resumes ' + esc(cxUk(w.reset)) + ' UK' : '')) + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · page refreshes every 2 min</span>'; })() +
+      (function () { var a = CX.data && CX.data.auto; if (!a) { return ''; } return '<span>Thank-you notes: <b>' + (a.off ? 'switched off' : 'answered and closed by themselves') + '</b>' + (a.at ? ' · last round ' + esc(cxAgo(a.at)) + ' ago: ' + a.sent + ' thanked, ' + a.closed_quiet + ' closed quietly' + (a.left ? ', ' + a.left + ' left for you' : '') : '') + '</span>'; })() +
       '<span>' + all.length + ' enquiries in the last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span>');
   }
 
@@ -21091,7 +21100,7 @@ VIEW_CSS.push(
     return (L.threads || []).filter(function (t) { return cxStr(t.buyer).toLowerCase() === b && String(t.item_id) === String(d.item_id); })[0] || null;
   }
   function cxConvAll(t, d) {
-    var n = t.msgs.length, day = '', fold = n > 30 ? n - 20 : 0;
+    var n = t.msgs.length, day = '', fold = 0;   // 8 Dec (owner policy): every message, first to last, none folded
     var s = '<div class="cx-hint" style="padding:0 0 4px">Every message with ' + esc(d.buyer) + ' about this item, first to last · <b>' + n + '</b> (' + t.n_in + ' from the buyer, ' + t.n_out + ' from us)' + (t.first_at ? ' · began ' + esc(cxUk(t.first_at)) + ' UK' : '') + '</div>';
     if (fold) { s += '<details class="cx-earlier"><summary>The first ' + fold + ' messages</summary>'; }
     t.msgs.forEach(function (m, i) {
@@ -21115,6 +21124,9 @@ VIEW_CSS.push(
     }
     if (others.length) {
       s += '<details class="cx-earlier"><summary>Other conversations with ' + esc(d.buyer) + ' · ' + others.length + '</summary>' + others.map(function (t) { return '<div class="cx-why" style="margin-top:8px"><b>' + esc(t.item_title || t.item_id) + '</b>' + (t.account_name ? ' · ' + esc(t.account_name) : '') + '</div>' + cxConvAll(t, { buyer: d.buyer, at: '', media: null }); }).join('') + '</details>';
+    }
+    if ((L.post_order || []).length) {
+      s += '<div class="cx-lbl" style="margin-top:12px">eBay cancellation, return, request or dispute · ' + L.post_order.length + '<span class="r">press See details for everything eBay holds</span></div>' + L.post_order.map(function (c) { return cxpRec({ case_id: c.case_id, account: c.account, kind: c.kind, status: c.status, open: !/CLOSED|COMPLETE/i.test(c.status || ''), opened_at: c.opened_at, order_id: c.order_id, item_id: c.item_id, buyer: c.buyer, title: '', image: '', n: c.n || {} }, true); }).join('');
     }
     if (L.member && L.member.error && !L.member.list.length) { s += '<div class="cx-hint" style="padding:4px 0;font-size:11.5px">eBay’s own record of the listing’s messages was not read just now (' + esc(L.member.error.slice(0, 90)) + ') — the conversation shows every message the responder and this page hold.</div>'; }
     return s + '</details>';
@@ -21207,8 +21219,10 @@ VIEW_CSS.push(
       var fresh = ignAt && i >= ignN;
       return '<div class="cx-msg ' + (m.dir === 'in' ? 'in' : 'out') + (cls || '') + '"><div class="w">' + (m.dir === 'in' ? 'Buyer' : 'Team') + ' · ' + esc(cxUk(m.at)) + (m.subject && m.dir === 'in' ? ' · ' + esc(m.subject) : '') + (fresh ? ' · <span style="color:var(--bad)">new since you set it aside</span>' : '') + '</div>' + esc(m.body || '') + cxMediaHtml((m.media || []).length ? m.media : (m.dir === 'in' && m.at === d.at ? d.media : null)) + '</div>';
     };
-    var conv = '';
-    if (before.length) { conv += '<details class="cx-earlier"><summary>Earlier in this conversation · ' + before.length + ' message' + (before.length === 1 ? '' : 's') + '</summary>' + before.map(function (m, i) { return msg(m, '', i); }).join('') + '</details>'; }
+    /* 8 Dec 2026 (owner, a standing policy): every message of the conversation, from the very first to the very last, ours
+       included, in the order it happened — never starting from the buyer's message, nothing folded away */
+    var conv = '<div class="cx-hint" style="padding:0 0 4px">The whole conversation, first message to last · <b>' + hist.length + '</b></div>';
+    if (before.length) { conv += before.map(function (m, i) { return msg(m, '', i); }).join(''); }
     conv += now ? msg(now, ' now', idx) : '<div class="cx-msg in now"><div class="w">Buyer · ' + esc(cxUk(d.at)) + '</div>' + esc(d.buyer_msg || '') + '</div>';
     if (after.length) { conv += after.map(function (m, i) { return msg(m, '', idx + 1 + i); }).join(''); }
     var team = '';
@@ -21269,9 +21283,16 @@ VIEW_CSS.push(
       '<textarea class="cx-ta"' + (d.sent_at ? ' readonly' : '') + '>' + esc(d.sent_at ? (d.final_text || d.draft || '') : text) + '</textarea>' + att +
       '<div class="cx-why"><b>Why this line:</b> ' + esc(d.why || '') + (d.policy_id ? ' · <b>owner policy #' + d.policy_id + '</b>' : '') + (o.opts[o.sel] && o.opts[o.sel].note ? ' · <b>' + esc(o.opts[o.sel].label) + ':</b> ' + esc(o.opts[o.sel].note) : '') + '</div>' +
       ((d.handoff || []).length ? '<div class="cx-hand">' + (d.handoff || []).map(function (h) { return '⚠ ' + esc(h); }).join('<br>') + '</div>' : '') +
-      status + acts + '</div></div>';
+      cxMoveHtml(d) + status + acts + '</div></div>';
   }
 
+  /* 8 Dec 2026 (owner): "if you put it in the wrong place, let me pick another and move it — it is your learning" */
+  function cxNatLabel(k) { return ((CX.data && CX.data.nat_names) || {})[k] || cxNatName(k); }
+  function cxMoveHtml(d) {
+    if (!cxMgmt()) { return ''; }
+    return '<div class="cx-move"><span class="l">Wrong kind? Move it to</span>' + CX_NAT_ORDER.map(function (k) { return '<span class="cx-box sm' + (k === d.nature ? ' on' : '') + '" data-cx-move="' + k + '" title="' + (k === d.nature ? 'its kind now' : 'move it here; messages like this go here from now on') + '">' + esc(cxNatLabel(k)) + '</span>'; }).join('') +
+      (d.nature_orig && d.nature_orig !== d.nature ? '<span class="n">moved from ' + esc(cxNatLabel(d.nature_orig)) + (d.nature_set_by ? ' by ' + esc(d.nature_set_by) : '') + '</span>' : '') + '</div>';
+  }
   // ---------- actions ----------
   function cxAfter(key, dropIfGone) {
     delete CX.det[key];
@@ -21335,9 +21356,19 @@ VIEW_CSS.push(
     card.onclick = function (ev) {
       var up = ev.target.closest('[data-cx-unpic]');
       if (up) { ev.stopPropagation(); var Lm = CX.media[d.case_key] || []; Lm.splice(Number(up.getAttribute('data-cx-unpic')), 1); cxPaintPics(card, d.case_key); return; }
-      var t = ev.target.closest('[data-cx-act],[data-cx-scope],[data-cx-byact],[data-cx-opt]');
+      var t = ev.target.closest('[data-cx-act],[data-cx-scope],[data-cx-byact],[data-cx-opt],[data-cx-move]');
       if (!t) { return; }
       ev.stopPropagation();
+      if (t.hasAttribute('data-cx-move')) {
+        var to = t.getAttribute('data-cx-move'); if (to === d.nature) { return; }
+        cxBusy(card, true);
+        api('csShadowMove', { case_key: d.case_key, nature: to }).then(function (r) {
+          toast('Moved to ' + ((r && r.name) || to) + ' — messages like this go there from now on');
+          delete CX.det[d.case_key]; delete CX.dos[d.case_key];
+          return cxLoad(true).then(function () { cxPaintQueue(); });
+        }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); });
+        return;
+      }
       if (t.hasAttribute('data-cx-opt')) {
         var i = Number(t.getAttribute('data-cx-opt')), o = cxOptions(d);
         Array.prototype.forEach.call(card.querySelectorAll('.cx-opt'), function (x) { x.classList.toggle('on', x === t); });
@@ -21767,7 +21798,7 @@ VIEW_CSS.push(
     var open = t.cases.filter(function (c) { var s0 = cxlStatus(c); return s0[1] === 'bad' || s0[1] === 'warn'; });
     var focus = open.length ? open[open.length - 1] : newest;
     var st = focus ? cxlStatus(focus) : null;
-    var n = t.msgs.length, fold = n > CXL_FOLD + 2 ? n - CXL_FOLD : 0;
+    var n = t.msgs.length, fold = 0;   // 8 Dec (owner policy): every message, first to last, none folded
     var s = '<details class="cx-thread" open id="cxlT' + ti + '"><summary><div class="h">' +
       '<span class="k">' + (kinds.length ? kinds.map(function (k) { return '<b>' + esc(k) + '</b>'; }).join('<span class="sep">·</span>') : '<b>On the listing</b>') + '</span>' +
       (t.account_name || t.account ? '<span>' + esc(t.account_name || t.account) + '</span>' : '') + '<span>' + esc(t.item_title || t.item_id) + '</span>' +
@@ -21905,6 +21936,110 @@ VIEW_CSS.push(
     };
   }
 
+  /* ---------- 8 Dec 2026 (owner): Cancellations · Returns · Requests & disputes, as in Seller Hub ----------
+     "make me boxes of these, and in each, every detail eBay gives — the See details page, up to date". The list is
+     eBay's post-order records (read every hour); a press reads the record live from eBay and shows it in full. */
+  var CXP = { data: null, box: null, all: false, acct: 'ALL', det: {}, openRec: {} };
+  var CXP_BOX = [['cancel', 'Cancellations', 'buyers asking to cancel an order'], ['return', 'Returns', 'return requests, refunds'], ['dispute', 'Requests & disputes', 'item not received requests, and cases eBay steps into']];
+  function cxpKindName(r) { var n = r.n || {}; return r.kind === 'CANCEL' ? 'Cancellation' : r.kind === 'RETURN' ? 'Return' + (n.type ? ' · ' + cxpWords(n.type) : '') : r.kind === 'INR' ? 'Item not received' : 'Case' + (n.type ? ' · ' + cxpWords(n.type) : ''); }
+  function cxpWords(s) { return cxStr(s).replace(/_/g, ' ').toLowerCase().replace(/^\w/, function (x) { return x.toUpperCase(); }); }
+  function cxpMoney(n) { return n.refund ? (n.currency === 'GBP' || !n.currency ? '£' : n.currency + ' ') + Number(n.refund).toFixed(2) : ''; }
+  function cxpDueHot(iso) { var t = Date.parse(iso); return isFinite(t) && t - Date.now() < 24 * 36e5; }
+  function cxpLoad() {
+    return api('csPostOrderBoard', { days: 60 }).then(function (d) { CXP.data = d; cxpPaint(); })
+      .catch(function (e) { setHTML('cxPo', '<div class="cx-hint">eBay cancellations, returns and disputes did not load: ' + esc((e && e.message) || e) + '</div>'); });
+  }
+  function cxpRec(r, inCard) {
+    var n = r.n || {}, open = r.open, due = n.respond_by || '';
+    var dueLbl = r.kind === 'RETURN' ? 'respond by' : r.kind === 'CANCEL' ? 'respond by' : 'resolve by';
+    return '<div class="cxp-rec' + (CXP.openRec[r.case_id] ? ' on' : '') + '" data-cxp-rec="' + esc(r.case_id) + '"><div class="cxp-line" data-cxp-det="' + esc(r.case_id) + '">' +
+      '<div><span class="st' + (open ? ' open' : '') + '">' + esc(cxpWords(r.status || n.status || '')) + '</span><div class="mute" style="margin-top:3px">' + esc(cxpKindName(r)) + '</div></div>' +
+      '<div><span class="due' + (open && due && cxpDueHot(due) ? ' hot' : '') + '">' + (due && open ? dueLbl + '<br><b>' + esc(cxUk(due)) + '</b>' : '<span class="mute">requested</span><br>' + esc(cxUk(n.requested || r.opened_at))) + '</span></div>' +
+      '<div><b>' + esc(cxpWords(n.reason) || '—') + '</b>' + (n.comment ? '<div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">“' + esc(n.comment.slice(0, 120)) + '”</div>' : '') + '</div>' +
+      '<div class="it">' + (r.image ? '<img src="' + esc(r.image) + '" alt="">' : '') + '<span>' + (r.title ? esc(r.title) : 'item ' + esc(r.item_id || n.item || '')) + '<br><span class="mute">buyer ' + esc(r.buyer || n.buyer || '') + ' · order ' + esc(r.order_id || n.order || '') + '</span></span></div>' +
+      '<div><b>' + esc(cxpMoney(n) || '—') + '</b><div class="mute">' + esc(r.account || '') + '</div></div>' +
+      '<div><span class="cx-box sm">' + (CXP.openRec[r.case_id] ? 'Hide details' : 'See details') + '</span></div>' +
+      '</div><div class="cxp-slot">' + (CXP.openRec[r.case_id] && CXP.det[r.case_id] ? cxpDetailHtml(CXP.det[r.case_id]) : '') + '</div></div>';
+  }
+  function cxpPaint() {
+    var box = $('cxPo'); if (!box || !CXP.data) { return; }
+    var rows = CXP.data.rows || [];
+    var h = '<div class="cx-lbl" style="margin-top:0">eBay cancellations, returns, requests &amp; disputes · press a box<span class="r">read from eBay every hour · press a row for everything eBay holds on it, read live</span></div><div class="cxp-boxes">';
+    CXP_BOX.forEach(function (b) {
+      var list = rows.filter(function (r) { return r.box === b[0]; }), open = list.filter(function (r) { return r.open; });
+      var hot = open.filter(function (r) { return r.n && r.n.respond_by && cxpDueHot(r.n.respond_by); }).length;
+      h += '<div class="cxp-box' + (CXP.box === b[0] ? ' on' : '') + '" data-cxp-box="' + b[0] + '"><div class="nm">' + b[1] + '</div><div class="s0">' + b[2] + '</div>' +
+        '<div class="big"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b><small>open</small><small style="color:var(--text-3)">· ' + list.length + ' in the last ' + CXP.data.days + ' days</small></div>' +
+        '<div class="sm">' + (hot ? '<b>' + hot + ' due within 24 hours</b>' : (open.length ? 'none due within 24 hours' : 'nothing waiting')) + '</div></div>';
+    });
+    h += '</div>';
+    if (CXP.box) {
+      var bdef = CXP_BOX.filter(function (b) { return b[0] === CXP.box; })[0];
+      var pool = rows.filter(function (r) { return r.box === CXP.box; });
+      var accts = []; pool.forEach(function (r) { if (accts.indexOf(r.account) < 0) { accts.push(r.account); } });
+      var shown = pool.filter(function (r) { return (CXP.all || r.open) && (CXP.acct === 'ALL' || r.account === CXP.acct); });
+      shown.sort(function (a, b) { var da = (a.open && a.n.respond_by) || '9', db = (b.open && b.n.respond_by) || '9'; if (CXP.all) { return cxStr(b.opened_at).localeCompare(cxStr(a.opened_at)); } return da.localeCompare(db); });
+      h += '<div class="cx-row" style="margin:12px 0 4px">' + cxBox(!CXP.all, 'Open', pool.filter(function (r) { return r.open; }).length, 'data-cxp-open="0"', true) + cxBox(CXP.all, 'Everything, ' + CXP.data.days + ' days', pool.length, 'data-cxp-open="1"', true) +
+        '<span style="width:12px"></span>' + cxBox(CXP.acct === 'ALL', 'All accounts', null, 'data-cxp-acct="ALL"', true) + accts.map(function (a) { return cxBox(CXP.acct === a, a, pool.filter(function (r) { return r.account === a && (CXP.all || r.open); }).length, 'data-cxp-acct="' + esc(a) + '"', true); }).join('') + '</div>';
+      h += shown.length ? shown.map(function (r) { return cxpRec(r, false); }).join('') : '<div class="cx-hint">No ' + (CXP.all ? '' : 'open ') + esc(bdef[1].toLowerCase()) + (CXP.acct === 'ALL' ? '' : ' on ' + esc(CXP.acct)) + '.</div>';
+    }
+    box.innerHTML = h;
+  }
+  function cxpFlat(o, pre, out) {
+    if (out.length > 500 || o == null) { return out; }
+    if (typeof o !== 'object') { if (cxStr(o) !== '') { out.push([pre, cxStr(o)]); } return out; }
+    if (Array.isArray(o)) { o.forEach(function (x, i) { cxpFlat(x, pre + ' ' + (i + 1), out); }); return out; }
+    Object.keys(o).forEach(function (k) { cxpFlat(o[k], (pre ? pre + ' › ' : '') + k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(), out); });
+    return out;
+  }
+  function cxpDetailHtml(D) {
+    if (D.loading) { return '<div class="cx-hint" style="padding:8px 0"><span class="spinner" style="width:12px;height:12px;display:inline-block;vertical-align:middle"></span> Reading it from eBay…</div>'; }
+    if (D.err) { return '<div class="cx-hint" style="padding:8px 0">Not read: ' + esc(D.err) + '</div>'; }
+    var n = D.n || {}, o = D.order || {};
+    var f = function (l, val, s2, tone) { return val ? '<div class="cx-fact"' + (tone ? ' style="--tone:' + tone + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + val + '</div>' + (s2 ? '<div class="s">' + s2 + '</div>' : '') + '</div>' : ''; };
+    var idName = D.kind === 'RETURN' ? 'Return ID' : D.kind === 'CANCEL' ? 'Cancellation ID' : D.kind === 'INR' ? 'Request ID' : 'Case ID';
+    var open = !/CLOSED|COMPLETE/i.test(cxStr(D.status || n.status));
+    var h = '<div class="cx-facts">' +
+      f('Status', esc(cxpWords(n.status || D.status)), n.state && n.state !== n.status ? esc(cxpWords(n.state)) : '', open ? 'var(--bad)' : 'var(--ok)') +
+      f(D.kind === 'RETURN' || D.kind === 'CANCEL' ? 'Respond by' : 'Resolve by', n.respond_by ? esc(cxUk(n.respond_by)) + ' UK' : '', '', open && n.respond_by && cxpDueHot(n.respond_by) ? 'var(--bad)' : '') +
+      f('Type', esc(cxpKindName(D)), n.requestor ? 'requested by ' + esc(cxpWords(n.requestor)) : '') +
+      f(idName, esc(n.id || cxStr(D.case_id).split(':')[1] || '')) +
+      f('Requested', n.requested ? esc(cxUk(n.requested)) + ' UK' : esc(cxUk(D.opened_at))) +
+      f('Reason', esc(cxpWords(n.reason))) +
+      f('Buyer comments', n.comment ? esc(n.comment) : '') +
+      f(D.kind === 'INR' || D.kind === 'CASE' ? 'Amount' : 'Refund amount', esc(cxpMoney(n))) +
+      f('Buyer', esc(n.buyer || o.buyer || ''), o.buyer_name ? esc(o.buyer_name) : '') +
+      f('Order', esc(D.order_id || n.order || ''), o.variation ? esc(o.variation) : '') +
+      f('Date purchased', o.created_at ? esc(cxUk(o.created_at)) : '', o.sold ? '£' + esc(o.sold) + (o.qty ? ' · qty ' + esc(o.qty) : '') : '') +
+      f('Quantity', n.qty ? esc(n.qty) : '') +
+      f('Return tracking', n.tracking ? esc(n.tracking) : '', [n.carrier, n.delivery].filter(Boolean).map(cxpWords).map(esc).join(' · ')) +
+      f('Closed', n.closed ? esc(cxUk(n.closed)) + ' UK' : '', n.close_reason ? esc(cxpWords(n.close_reason)) : '') +
+      f('Payment', n.payment ? esc(cxpWords(n.payment)) : '') +
+      f('Escalation', n.escalated ? esc(cxpWords(n.escalated)) : '') +
+      f('Account', esc(D.account || '')) + '</div>';
+    if ((n.timeline || []).length) {
+      h += '<div class="cx-lbl">Timeline · ' + n.timeline.length + '</div><div class="cxp-tl">' + n.timeline.map(function (e) { return '<div class="w">' + esc(cxUk(e.at)) + '</div><div class="d"><b>' + esc(cxpWords(e.what) || '—') + '</b>' + (e.who ? ' <i>· ' + esc(cxpWords(e.who)) + '</i>' : '') + (e.to ? ' <i>→ ' + esc(cxpWords(e.to)) + '</i>' : '') + (e.note ? '<div>' + esc(e.note) + '</div>' : '') + '</div>'; }).join('') + '</div>';
+    }
+    var flat = cxpFlat({ detail: D.detail || {}, summary: D.summary || {} }, '', []);
+    h += '<details open style="margin-top:10px"><summary style="cursor:pointer;font-size:12px;font-weight:800;color:var(--text-2)">Every field eBay holds on it · ' + flat.length + '</summary><div class="cxp-flat">' + flat.map(function (kv) { return '<div class="k">' + esc(kv[0]) + '</div><div class="v">' + esc(kv[1]) + '</div>'; }).join('') + '</div></details>';
+    h += '<div class="cx-hint" style="padding:6px 0 0;font-size:11px">' + (D.read_at ? 'Read from eBay ' + esc(cxUk(D.read_at)) + ' UK' : 'Not read live yet') + (D.error ? ' · <span style="color:var(--warn)">live read: ' + esc(D.error) + ' — showing the last copy</span>' : '') + '</div>';
+    return h;
+  }
+  function cxpClick(t) {
+    if (t.hasAttribute('data-cxp-box')) { var b = t.getAttribute('data-cxp-box'); CXP.box = CXP.box === b ? null : b; CXP.acct = 'ALL'; cxpPaint(); return; }
+    if (t.hasAttribute('data-cxp-open')) { CXP.all = t.getAttribute('data-cxp-open') === '1'; cxpPaint(); return; }
+    if (t.hasAttribute('data-cxp-acct')) { CXP.acct = t.getAttribute('data-cxp-acct'); cxpPaint(); return; }
+    if (t.hasAttribute('data-cxp-det')) {
+      var id = t.getAttribute('data-cxp-det'), rec = t.closest('.cxp-rec'), slot = rec && rec.querySelector('.cxp-slot');
+      if (!slot) { return; }
+      if (CXP.openRec[id]) { delete CXP.openRec[id]; slot.innerHTML = ''; rec.classList.remove('on'); var bx0 = t.querySelector('.cx-box'); if (bx0) { bx0.textContent = 'See details'; } return; }
+      CXP.openRec[id] = 1; rec.classList.add('on'); var bx = t.querySelector('.cx-box'); if (bx) { bx.textContent = 'Hide details'; }
+      slot.innerHTML = cxpDetailHtml({ loading: true });
+      api('csPostOrderDetail', { case_id: id }).then(function (D) { CXP.det[id] = D; Array.prototype.forEach.call(document.querySelectorAll('.cxp-rec'), function (r) { if (r.getAttribute('data-cxp-rec') === id && CXP.openRec[id]) { var s2 = r.querySelector('.cxp-slot'); if (s2) { s2.innerHTML = cxpDetailHtml(D); } } }); })
+        .catch(function (e) { slot.innerHTML = cxpDetailHtml({ err: String((e && e.message) || e) }); });
+    }
+  }
+
   VIEWS.csShadow = {
     label: 'eBay Live Customer Service',   // 7 Dec (owner): renamed from eBay Customer Service
     order: 11.5,
@@ -21926,6 +22061,7 @@ VIEW_CSS.push(
         '<div class="cx-lbl">Account<span class="r">red number = enquiries nobody has answered</span></div><div class="cx-accts" id="cxAccts"></div>' +
         '<div class="cx-lbl">Window</div><div class="cx-row" id="cxWin"></div>' +
         '</div></div>' +
+        '<div class="card enter d2" style="margin-top:14px"><div class="bd" id="cxPo"><div class="spinner"></div></div></div>' +
         '<div id="cxQueue"></div>' +
         '<div class="card enter d3" id="cxEffortCard" style="margin-top:14px"><div class="bd" id="cxEffort"><div class="spinner"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:14px"><div class="bd"><div id="cxCharts"></div></div></div>' +
@@ -21934,10 +22070,12 @@ VIEW_CSS.push(
     init: function () {
       CX.open = []; CX.skipped = {}; CX.det = {}; CX.more = false; CX.day = null; CX.drill = false;
       CXE.ex = null; CXE.cause = null;
-      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }; }
+      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }; }
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {
+        var tp = ev.target.closest('[data-cxp-box],[data-cxp-open],[data-cxp-acct],[data-cxp-det]');
+        if (tp) { ev.stopPropagation(); cxpClick(tp); return; }
         var te = ev.target.closest('[data-cxe-win],[data-cxe-acct],[data-cxe-kind],[data-cxe-cause],[data-cxe-ex],[data-cxe-live]');
         if (te) {
           ev.stopPropagation();
@@ -21996,11 +22134,13 @@ VIEW_CSS.push(
           if (CX.acct && !busy) { cxPaintQueue(); }
         });
         CX.ticks++;
-        if (CX.ticks % 5 === 0) { cxeLoad(true); }
+        if (CX.ticks % 5 === 0) { cxeLoad(true); cxpLoad(); }
       }, 2 * 60 * 1000);
       if (!CX.resized) { CX.resized = true; window.addEventListener('resize', function () { var ec = window.echarts; if (!ec) { return; } ['cxChTeam', 'cxeChStage', 'cxeChKinds', 'cxeChVol', 'cxeChCauses', 'cxeChAccts'].forEach(function (id) { var el = $(id); var i = el && ec.getInstanceByDom(el); if (i) { i.resize(); } }); }); }
       cxLoad(false);
       cxeLoad(false);
+      if (CXP.data) { cxpPaint(); }
+      cxpLoad();
     }
   };
 })();
