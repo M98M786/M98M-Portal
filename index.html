@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-1604';
+var BUILD = '20261209-1643';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20652,7 +20652,7 @@ VIEW_CSS.push(
     '.cx-thumb{position:relative;display:inline-block}.cx-thumb img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#fff}.cx-thumb b{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:var(--bad);color:#fff;font-size:12px;line-height:18px;text-align:center;cursor:pointer}' +
     '.cx-dslot{margin:0 0 10px}.cx-dslot .cx-dos{margin:0}.cx-dslot .cx-dos .card{margin-top:0}.cx-dosbox>summary{cursor:pointer;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--gold-a);padding:4px 0}' +
     '.cx-conv{max-height:620px;overflow:auto;padding-right:4px}' +
-    '.cx-wline{display:flex;align-items:center;gap:12px;flex-wrap:nowrap;width:100%}.cx-wline .cx-dstrip{flex:1 1 auto;min-width:0;padding:0 0 2px}.cx-wline .cx-dbox{min-width:96px;padding:5px 8px;font-size:11px}.cx-wline .cx-dbox b{font-size:11.5px}.cx-wctl{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,auto);gap:4px;align-items:center}.cx-wctl>.cx-row{grid-column:1/-1;gap:4px}.cx-wctl .cx-box{padding:3px 9px;font-size:11px}@media(max-width:900px){.cx-wline{flex-wrap:wrap}}' +
+    '.cx-wline{display:flex;align-items:center;gap:12px;flex-wrap:nowrap;width:100%}.cx-wline .cx-dstrip{flex:1 1 auto;min-width:0;padding:0 0 2px}.cx-wline .cx-dbox{min-width:96px;padding:5px 8px;font-size:11px}.cx-wline .cx-dbox b{font-size:11.5px}.cx-wctl{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:4px;align-items:center;max-width:560px;justify-content:flex-end}.cx-wctl>.cx-row{grid-column:1/-1;gap:4px}.cx-wctl .cx-box{padding:3px 9px;font-size:11px}@media(max-width:900px){.cx-wline{flex-wrap:wrap}}' +
     '.cx-dstrip{flex-basis:100%;display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px}.cx-dbox{flex:0 0 auto;min-width:118px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:12px;background:var(--bg-2,transparent)}.cx-dbox b{font-size:12.5px}.cx-dbox .bad{color:var(--bad);font-weight:800}.cx-dbox .mute{color:var(--text-3)}.cx-dbox.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}.cx-dbox:hover{border-color:var(--gold-a)}' +
     '.cx-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 8px}' +
     '.cx-opt{border:1px solid var(--gold-line-hi);border-radius:12px;padding:9px 11px;cursor:pointer;background:var(--panel);transition:all .15s;position:relative}.cx-opt:hover{border-color:var(--blue)}.cx-opt.on{border-color:var(--gold-a);background:linear-gradient(135deg,rgba(233,169,60,.2),rgba(233,169,60,.05));box-shadow:0 0 0 1px var(--gold-a) inset}' +
@@ -20935,11 +20935,26 @@ VIEW_CSS.push(
   // ---------- the dates: Today · Yesterday · 7 / 14 / 30 days · one day · from–to ----------
   function cxPaintFilters() {
     var h = '', mx = esc(cxToday());
+    /* 9 Dec 16:50 (owner): the seven day boxes are back — each day's date, its orders and its pending enquiries; press one to work that day */
+    var dstrip = '';
+    if (CX.data && CX.data.today) {
+      var obd = CX.data.orders_by_day || {}, t1 = new Date(CX.data.today + 'T12:00:00Z').getTime();
+      var acctOk = function (a) { return CX.acct === 'ALL' || a === CX.acct || cxName(a) === cxName(CX.acct); };
+      var un = {}; cxAll().forEach(function (c) { if (!acctOk(c.account) || cxSuperseded(c) || !cxInStatus(c, 'pending')) { return; } un[c.day] = (un[c.day] || 0) + 1; });
+      var dh = '';
+      for (var k = 0; k < 7; k++) {
+        var dy = new Date(t1 - k * 86400000).toISOString().slice(0, 10), oo = obd[dy] || {}, on = 0;
+        Object.keys(oo).forEach(function (a) { if (acctOk(a)) { on += oo[a]; } });
+        dh += '<div class="cx-dbox' + (CX.win === 'day' && CX.day === dy ? ' on' : '') + '" data-cx-day="' + dy + '"><b>' + esc(cxDayLbl(dy)) + (dy === CX.data.today ? ' · today' : '') + '</b>' +
+          '<span>' + on.toLocaleString('en-GB') + ' order' + (on === 1 ? '' : 's') + '</span><span class="' + (un[dy] ? 'bad' : 'mute') + '">' + (un[dy] || 0) + ' pending</span></div>';
+      }
+      dstrip = '<div class="cx-dstrip">' + dh + '</div>';
+    }
     CX_WINS.forEach(function (w) { h += cxBox(CX.win === w[0], w[1], null, 'data-cx-win="' + w[0] + '"', true); });
     h += '<span class="cx-dpick' + (CX.win === 'day' ? ' on' : '') + '"><label for="cxDayIn">One day</label><input type="date" id="cxDayIn" value="' + esc(CX.day || '') + '" max="' + mx + '"></span>';
     h += '<span class="cx-dpick' + (CX.win === 'custom' ? ' on' : '') + '"><label for="cxFromIn">From</label><input type="date" id="cxFromIn" value="' + esc(CX.from) + '" max="' + mx + '"><label for="cxToIn">to</label><input type="date" id="cxToIn" value="' + esc(CX.to) + '" max="' + mx + '"></span>';
     h += '<span class="cx-rw">' + esc(cxRangeWords()) + '</span>';
-    setHTML('cxWin', h);
+    setHTML('cxWin', '<div class="cx-wline">' + dstrip + '<div class="cx-wctl">' + h + '</div></div>');
   }
   /* a date change: repaint from what is loaded when the dates are inside it, else read the wider window first */
   function cxReload() { cxReset(); if (cxDaysBack() <= CX.loadedDays) { cxRepaint(); } else { CX.det = {}; cxLoad(false); } }
@@ -22194,6 +22209,13 @@ VIEW_CSS.push(
         '<span class="sub">Every buyer message on every account · which need attention, which are answered · open one, pick a suggestion, send</span>' +
         '<span style="margin-left:auto;display:flex;gap:6px;flex:0 0 auto"><button class="minibtn" id="cxUpd" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></span></div>' +
         '<div class="cx-top shut" id="cxTop"></div>' +
+        /* 9 Dec 16:50 (owner): the research bar and the eBay cases boxes stay on top, open, exactly as before — never folded */
+        '<div class="cx-main"><div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
+        '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
+        '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
+        '<div class="hint">Either number on its own, or both. Enter works too. The case builds right under these bars: the order from eBay, the parcel from the global tracking, every message with the buyer, eBay cases, the buyer’s other orders, the books.</div></div>' +
+        '<div id="cxLook"></div>' +
+        '<div class="card enter d2" style="margin-bottom:14px"><div class="bd" id="cxPo"><div class="spinner"></div></div></div></div>' +
         '<div class="cx-main"><div class="card enter d2"><div class="bd">' +
         '<div class="cx-lbl" style="margin-top:0">Account</div><div class="cx-accts" id="cxAccts"></div>' +
         '<div class="cx-lbl">Dates</div><div class="cx-row" id="cxWin"></div>' +
@@ -22201,13 +22223,7 @@ VIEW_CSS.push(
         '<div class="cx-lbl">Kind of enquiry<span class="r">press one: only its cases stay in the list</span></div><div class="cx-chips" id="cxKinds" style="margin-top:2px"></div>' +
         '</div></div></div>' +
         '<div id="cxQueue"></div>' +
-        '<div class="cx-main" id="cxMore" style="margin-top:16px">' + cxFoldBar([['find', 'Research an order', 'an order number or a tracking number → the whole case'], ['po', 'Open on eBay', 'cancellations, returns, requests and disputes eBay holds'], ['picks', 'Suggestions used', 'which of the three suggestions the replies are built from'], ['pol', 'Your policies', 'standing answers you kept'], ['charts', 'Reply clock & team', 'the 4-hour clock and how each account answers'], ['effort', 'Replies per issue', 'the effort study'], ['und', 'What I understand', 'the responder’s notes']]) +
-        '<div class="card' + cxFoldAt('find') + '"><div class="bd"><div class="cx-find" style="margin:0"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
-        '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
-        '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
-        '<div class="hint">Either number on its own, or both. Enter works too. The case builds right under these bars: the order from eBay, the parcel from the global tracking, every message with the buyer, eBay cases, the buyer’s other orders, the books.</div></div>' +
-        '<div id="cxLook"></div></div></div>' +
-        '<div class="card' + cxFoldAt('po') + '"><div class="bd" id="cxPo"><div class="spinner"></div></div></div>' +
+        '<div class="cx-main" id="cxMore" style="margin-top:16px">' + cxFoldBar([['picks', 'Suggestions used', 'which of the three suggestions the replies are built from'], ['pol', 'Your policies', 'standing answers you kept'], ['charts', 'Reply clock & team', 'the 4-hour clock and how each account answers'], ['effort', 'Replies per issue', 'the effort study'], ['und', 'What I understand', 'the responder’s notes']]) +
         '<div class="card' + cxFoldAt('picks') + '"><div class="bd" id="cxPicks"></div></div>' +
         '<div class="card' + cxFoldAt('pol') + '"><div class="bd" id="cxPol"></div></div>' +
         '<div class="card' + cxFoldAt('charts') + '"><div class="bd"><div id="cxCharts"></div></div></div>' +
