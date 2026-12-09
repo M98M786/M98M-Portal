@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261208-2152';
+var BUILD = '20261209-0218';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20643,6 +20643,7 @@ VIEW_CSS.push(
     '.cx-thumb{position:relative;display:inline-block}.cx-thumb img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#fff}.cx-thumb b{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:var(--bad);color:#fff;font-size:12px;line-height:18px;text-align:center;cursor:pointer}' +
     '.cx-dslot{margin:0 0 10px}.cx-dslot .cx-dos{margin:0}.cx-dslot .cx-dos .card{margin-top:0}.cx-dosbox>summary{cursor:pointer;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--gold-a);padding:4px 0}' +
     '.cx-conv{max-height:620px;overflow:auto;padding-right:4px}' +
+    '.cx-dstrip{flex-basis:100%;display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px}.cx-dbox{flex:0 0 auto;min-width:118px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:12px;background:var(--bg-2,transparent)}.cx-dbox b{font-size:12.5px}.cx-dbox .bad{color:var(--bad);font-weight:800}.cx-dbox .mute{color:var(--text-3)}.cx-dbox.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}.cx-dbox:hover{border-color:var(--gold-a)}' +
     '.cx-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 8px}' +
     '.cx-opt{border:1px solid var(--gold-line-hi);border-radius:12px;padding:9px 11px;cursor:pointer;background:var(--panel);transition:all .15s;position:relative}.cx-opt:hover{border-color:var(--blue)}.cx-opt.on{border-color:var(--gold-a);background:linear-gradient(135deg,rgba(233,169,60,.2),rgba(233,169,60,.05));box-shadow:0 0 0 1px var(--gold-a) inset}' +
     '.cx-opt .k{font-size:9.5px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-a)}.cx-opt .k i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--gold-a);color:#1a1200;font-style:normal;font-size:10px;margin-right:6px}.cx-opt .t{font-size:12px;font-weight:800;color:var(--text);margin-top:3px;line-height:1.3}.cx-opt .p{font-size:11px;color:var(--text-3);margin-top:4px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.cx-opt.empty .t{color:var(--text-3)}' +
@@ -20907,6 +20908,21 @@ VIEW_CSS.push(
     if (CX.day) { wh += '<span class="cx-box sm on" data-cx-dayclear="1">Day ' + esc(cxDayLbl(CX.day)) + ' ✕</span>'; }
     if (CX.nature !== 'ALL') { wh += '<span class="cx-box sm on" data-cx-natclear="1">' + esc(cxNatName(CX.nature)) + ' ✕</span>'; }
     wh += '<span style="margin-left:auto" class="cx-row"><span class="cx-lbl" style="margin:0">Open at a time</span>' + [1, 3, 5, 10].map(function (n) { return cxBox(CX.pick === n, String(n), null, 'data-cx-pick="' + n + '"', true); }).join('') + '</span>';
+    /* 9 Dec (owner): one box per day of the window — the orders that came in that day and the enquiries nobody has
+       answered yet (answered ones, here or in Seller Hub, are not counted). Press a day to work it; press again to release. */
+    if (CX.data && CX.data.today) {
+      var obd = CX.data.orders_by_day || {}, nd = Math.max(1, CX.days), t1 = new Date(CX.data.today + 'T12:00:00Z').getTime();
+      var acctOk = function (a) { return !CX.acct || CX.acct === 'ALL' || a === CX.acct || cxName(a) === cxName(CX.acct); };
+      var un = {}; (CX.data.cases || []).forEach(function (c) { if (!acctOk(c.account) || cxSuperseded(c) || cxStatusOf(c) !== 'needs') { return; } un[c.day] = (un[c.day] || 0) + 1; });
+      var dh = '';
+      for (var k = 0; k < nd; k++) {
+        var dy = new Date(t1 - k * 86400000).toISOString().slice(0, 10), oo = obd[dy] || {}, on = 0;
+        Object.keys(oo).forEach(function (a) { if (acctOk(a)) { on += oo[a]; } });
+        dh += '<div class="cx-dbox' + (CX.day === dy ? ' on' : '') + '" data-cx-day="' + dy + '"><b>' + esc(cxDayLbl(dy)) + (dy === CX.data.today ? ' · today' : '') + '</b>' +
+          '<span>' + on.toLocaleString('en-GB') + ' order' + (on === 1 ? '' : 's') + '</span><span class="' + (un[dy] ? 'bad' : 'mute') + '">' + (un[dy] || 0) + ' unanswered</span></div>';
+      }
+      wh += '<div class="cx-dstrip">' + dh + '</div>';
+    }
     setHTML('cxWin', wh);
   }
 
@@ -21057,6 +21073,10 @@ VIEW_CSS.push(
     }
     box.innerHTML = html;
     CX.open.forEach(cxLoadDetail);
+    /* read ahead: the next cards are ready before they are pressed */
+    var ahead = rest.slice(0, 8).map(function (c) { return c.case_key; });
+    cxReadAhead(ahead);
+    ahead.forEach(function (k) { if (!CX.det[k]) { api('csShadowCase', { case_key: k }).then(function (d) { if (!CX.det[k]) { CX.det[k] = d; } }).catch(function () {}); } });
   }
   function cxRow(c) {
     var st = cxStatusOf(c), age = cxAgo(c.at), hot = st === 'needs' && (Date.now() - new Date(c.at).getTime()) > 6 * 36e5;
@@ -21086,6 +21106,7 @@ VIEW_CSS.push(
   function cxLoadDetail(key) {
     var paint = function (d) { var card = cxCardEl(key); if (!card) { return; } var det = card.querySelector('.cx-det'); if (det) { det.innerHTML = cxDetailHtml(d); cxWireCard(card, d); cxPaintPics(card, key); cxDossier(key, d); } };
     if (CX.det[key]) { paint(CX.det[key]); return; }
+    cxDosFast(key).catch(function () {});   /* the order card is asked for at the same time as the enquiry itself */
     api('csShadowCase', { case_key: key }).then(function (d) { CX.det[key] = d; paint(d); })
       .catch(function (e) { var card = cxCardEl(key); if (card) { card.querySelector('.cx-det').innerHTML = '<div class="cx-hint">Could not load this enquiry: ' + esc((e && e.message) || e) + '</div>'; } });
   }
@@ -21140,10 +21161,69 @@ VIEW_CSS.push(
       var cv = card.querySelector('.cx-conv'), th = cxThreadFor(L, d);
       if (cv && th && th.msgs && th.msgs.length) { cv.innerHTML = cxConvAll(th, d); }
     };
+    /* 9 Dec (owner): "pathetically slow". The card draws at once from what is already here or from the Engine's fast
+       answer (the last full read kept for this enquiry, else its own tables only), then the full read (eBay, the
+       live parcel scans) lands behind it and repaints. */
     var c0 = CX.dos[key];
-    if (c0 && Date.now() - c0.t < 5 * 60000) { put(c0.L); return; }
-    cxEng('csCaseLookup', { case_key: key }, 30000).then(function (L) { CX.dos[key] = { L: L, t: Date.now() }; put(L); })
-      .catch(function (e) { put(null, e && e.name === 'AbortError' ? 'the Engine took longer than 30 s' : String((e && e.message) || e)); });
+    if (c0 && c0.full && Date.now() - c0.t < 5 * 60000) { put(c0.L); cxProofFill(key, c0.L, d); return; }
+    var painted = false;
+    if (c0) { put(c0.L); painted = true; }
+    cxDosFast(key).then(function (L) { if (L && !(CX.dos[key] && CX.dos[key].full)) { put(L); painted = true; } }).catch(function () {});
+    cxEng('csCaseLookup', { case_key: key }, 30000).then(function (L) { CX.dos[key] = { L: L, t: Date.now(), full: true }; put(L); cxProofFill(key, L, d); })
+      .catch(function (e) { if (!painted) { put(null, e && e.name === 'AbortError' ? 'the Engine took longer than 30 s' : String((e && e.message) || e)); } });
+  }
+  /* 9 Dec (owner): a "says delivered, not received" reply opens with the proof — when it was dispatched (eBay's own
+     dispatch record, the carrier and the number), when the UK courier took it in, and when and how it was delivered
+     (the courier's scan, date and time, UK). Put into the suggested reply while it is unedited; never into one being
+     edited or already sent. */
+  function cxProof(L) {
+    if (!L) { return null; }
+    var tr = (L.trace_live && L.trace_live.ok && L.trace_live.row) || L.trace || null;
+    var f = (L.fulfilments || [])[0] || {};
+    var od = L.order_db || {};
+    var shipped = f.shipped_at || od.shipped_at || od.dispatched_at || '';
+    var num = f.tracking || L.tracking || '';
+    if (!tr && !shipped) { return null; }
+    var ev = (tr && tr.events) || [], del = tr && tr.delivered_at, nat = tr && (tr.national_at || tr.local_at);
+    var descAt = function (iso) { var e = ev.filter(function (x) { return x.t === iso; })[0]; return e ? cxStr(e.d) : ''; };
+    var when = function (iso) { return cxUk(iso) + ' (UK time)'; };
+    var courier = (tr && tr.dest_cp) || '';
+    var lines = [];
+    if (shipped) { lines.push('• Dispatched: ' + when(shipped) + (num ? ', tracking number ' + num : '')); }
+    if (nat) { lines.push('• Received by ' + (courier || 'the UK courier') + ': ' + when(nat)); }
+    if (del) { var dd = descAt(del); lines.push('• Delivered: ' + when(del) + (dd ? ' — the courier’s record reads "' + dd + '"' : '')); }
+    else if (tr && tr.latest_at) { lines.push('• Latest courier scan: ' + when(tr.latest_at) + (tr.latest_desc ? ' — "' + cxStr(tr.latest_desc) + '"' : '')); }
+    if (!lines.length) { return null; }
+    return { delivered: !!del, text: 'Here is what our records and the courier show for ' + (L.order_id ? 'order ' + L.order_id : 'your order') + ':\n' + lines.join('\n') };
+  }
+  function cxProofFill(key, L, d) {
+    if (!d || d.sent_at || (d.nature !== 'POD')) { return; }
+    var card = cxCardEl(key); if (!card) { return; }
+    var ta = card.querySelector('textarea.cx-ta'); if (!ta || ta.readOnly || ta.classList.contains('dirty')) { return; }
+    var pr = cxProof(L); if (!pr) { return; }
+    if (/Dispatched: /.test(ta.value)) { return; }
+    var v = ta.value, cut = v.indexOf('\n\n');
+    var first = cut > 0 ? v.slice(0, cut) : '', rest = cut > 0 ? v.slice(cut + 2) : v;
+    ta.value = (first ? first + '\n\n' : '') + pr.text + '\n\n' + rest;
+    var note = card.querySelector('.cx-proofnote');
+    if (!note) { note = document.createElement('div'); note.className = 'cx-why cx-proofnote'; ta.parentNode.insertBefore(note, ta.nextSibling); }
+    note.innerHTML = '<b>Proof added to the reply:</b> eBay’s dispatch record and the courier’s scans, read ' + esc(cxUk(L.now)) + ' UK' + (pr.delivered ? '' : ' — <b style="color:var(--bad)">no delivery scan yet</b>, so it shows the latest scan instead');
+  }
+  /* the fast answer, asked once per enquiry; also used to read ahead for the next cards in the list */
+  var CX_FAST = {};
+  function cxDosFast(key) {
+    if (CX.dos[key]) { return Promise.resolve(CX.dos[key].L); }
+    if (CX_FAST[key]) { return CX_FAST[key]; }
+    CX_FAST[key] = cxEng('csCaseLookup', { case_key: key, fast: true }, 12000).then(function (L) {
+      if (!CX.dos[key]) { CX.dos[key] = { L: L, t: Date.now(), full: false }; }
+      return L;
+    }).catch(function (e) { delete CX_FAST[key]; throw e; });
+    return CX_FAST[key];
+  }
+  function cxReadAhead(keys) {
+    var list = (keys || []).filter(function (k) { return !CX.dos[k] && !CX_FAST[k]; }).slice(0, 12), i = 0;
+    var next = function () { if (i >= list.length) { return; } var k = list[i++]; cxDosFast(k).catch(function () {}).then(next); };
+    next(); next(); next();
   }
   /* 7 Dec (owner): pictures with a reply — shrunk here (1600 px JPEG), put on eBay's picture service by the Engine */
   function cxShrink(file) {
@@ -21259,6 +21339,7 @@ VIEW_CSS.push(
         (closed ? '' : '<button class="cx-btn ghost" data-cx-act="ignore" title="Watch only: out of the queue until the buyer writes again">Ignore for now</button>') +
         (closed ? '' : '<button class="cx-btn bad" data-cx-act="reject">Reject</button>') +
         (closed ? '' : '<button class="cx-btn ghost" data-cx-act="done">Done · no send</button>') +
+        (closed ? '' : '<button class="cx-btn ok" data-cx-act="completed" title="We have answered this buyer (here or in Seller Hub): confirm, and it leaves the screen until the buyer writes again">Completed ✓</button>') +
         (decided === 'approved' && live ? '<button class="cx-btn exec" data-cx-act="execute">Send now</button>' : '') +
         (decided || ignAt ? '<button class="cx-btn ghost" data-cx-act="reopen">Reopen</button>' : '') +
         (closed ? '' : '<span class="cx-step">' + (live ? 'Approve & send asks once, then the Engine sends exactly this text' : 'sending is off — Approve keeps the text ready') + '</span>') +
@@ -21269,6 +21350,7 @@ VIEW_CSS.push(
         '<span class="cx-box sm on" data-cx-byact="0">Any wording of this kind</span><span class="cx-box sm" data-cx-byact="1">Only when the system picks ' + esc(d.action || '') + '</span></div>' +
         '<input type="text" data-cx-poltext placeholder="One line on what the policy says" value="' + esc('For ' + (d.nature_name || d.nature) + ' enquiries, reply in these words.') + '">' +
         '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="approve-policy">' + (live ? 'Approve, keep as policy & send' : 'Approve & keep as policy') + '</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>' +
+        '<div class="cx-pol" data-cx-panel="comp" style="display:none"><div style="font-weight:800;margin-bottom:6px">Confirm: this buyer has been answered and nothing more is owed now.</div><div class="cx-hint" style="padding:0 0 6px">It leaves the screen and the pending count straight away, and comes back by itself if the buyer writes again.</div><div class="cx-acts"><button class="cx-btn ok" data-cx-act="completed-yes">Yes, completed</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>' +
         '<div class="cx-pol" data-cx-panel="rej" style="display:none"><input type="text" data-cx-rejnote placeholder="Why it is rejected (optional)"><div class="cx-acts"><button class="cx-btn bad" data-cx-act="reject-save">Reject this reply</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>';
     }
     var att = '';
@@ -21308,7 +21390,7 @@ VIEW_CSS.push(
     var payload = Object.assign({ case_key: d.case_key, decision: decision, text: ta ? ta.value : '', chosen: sel ? Number(sel.getAttribute('data-cx-opt')) + 1 : 0 }, extra || {});
     cxBusy(card, true);
     return api('csShadowDecide', payload).then(function (r) {
-      var word = { save: 'Edit saved, left pending', reject: 'Rejected', reopen: 'Reopened', done: 'Marked done', ignore: 'Set aside — it comes back when the buyer writes again' }[decision] || ('Approved' + (r && r.policy_id ? ' · kept as policy #' + r.policy_id : ''));
+      var word = (extra && extra.completed) ? 'Completed — off the screen until the buyer writes again' : { save: 'Edit saved, left pending', reject: 'Rejected', reopen: 'Reopened', done: 'Marked done', ignore: 'Set aside — it comes back when the buyer writes again' }[decision] || ('Approved' + (r && r.policy_id ? ' · kept as policy #' + r.policy_id : ''));
       toast(word);
       return r;
     }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); throw e; });
@@ -21393,6 +21475,8 @@ VIEW_CSS.push(
       else if (act === 'panel-close') { panel(''); }
       else if (act === 'reject-save') { var rn = card.querySelector('[data-cx-rejnote]'); simple('reject', { note: rn ? rn.value : '' }, true); }
       else if (act === 'done') { simple('done', null, true); }
+      else if (act === 'completed') { panel('comp'); }
+      else if (act === 'completed-yes') { simple('done', { completed: true, note: 'completed: the buyer has been answered' }, true); }
       else if (act === 'execute') { cxExecute(card, d); }
       else if (act === 'reopen') { simple('reopen', null, false); }
     };

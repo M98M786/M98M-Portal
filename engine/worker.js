@@ -26019,6 +26019,13 @@ let CS_SHADOW_SCHEMA_OK = false;
    and reads everything about one buyer — each of those reads was a full scan. One pass of indexes, once per isolate;
    a refused index only costs speed, never the page. The buyer comparisons use COLLATE NOCASE so the index serves them. */
 let CS_LOOKUP_IDX_OK = false;
+let CS_LOOKUP_CACHE_OK = false;
+async function csLookupCacheSchema(env) {
+  if (CS_LOOKUP_CACHE_OK) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS cs_lookup_cache (case_key TEXT PRIMARY KEY, json TEXT, at TEXT)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS cs_member_cache (k TEXT PRIMARY KEY, json TEXT, at TEXT)').run();
+  CS_LOOKUP_CACHE_OK = true;
+}
 async function ensureCsLookupIndexes(env) {
   if (CS_LOOKUP_IDX_OK) return;
   CS_LOOKUP_IDX_OK = true;
@@ -36744,7 +36751,11 @@ const ROUTES = {
       try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [], reset: ws.q ? ws.q.reset || '' : '', read: ws.q && ws.q.read ? new Date(Number(ws.q.read)).toISOString() : '', call: ws.q ? ws.q.call || '' : '' }; } catch (e) {}
       const casesOut = (rs.results || []).map(c => (c.nature_set && CS_NAT_NAMES[c.nature_set] ? Object.assign(c, { nature_name: CS_NAT_NAMES[c.nature_set] }) : c));
       let auto = null; try { const a0 = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_auto_closer_last'").first(); auto = a0 ? JSON.parse(a0.value) : null; } catch (e) { auto = null; }
-      return { from, days, today: ukDate(''), cases: casesOut, policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch, auto, nat_names: CS_NAT_NAMES };
+      /* 9 Dec (owner): a box per day — how many orders came in that day, beside its enquiries (orders by UK day, per account) */
+      const oFrom = ukDate(new Date(Date.now() - (Math.max(days, 7) - 1) * 86400000).toISOString());
+      const od = await ctx.env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, account, COUNT(*) AS n FROM orders WHERE substr(created_at, 1, 10) >= ?1 GROUP BY 1, 2").bind(oFrom).all().catch(() => ({ results: [] }));
+      const orders_by_day = {}; for (const r of (od.results || [])) { const k = String(r.day || ''); if (!k) continue; (orders_by_day[k] = orders_by_day[k] || {})[r.account] = Number(r.n) || 0; }
+      return { from, days, today: ukDate(''), cases: casesOut, policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch, auto, nat_names: CS_NAT_NAMES, orders_by_day };
     },
   },
   /* 8 Dec 2026 (owner): "if you placed a response in the wrong segment, let me select another and move it there —
@@ -36898,6 +36909,15 @@ const ROUTES = {
         if (!orderId && caseRow.buyer && caseRow.item_id) { const o0 = await one('SELECT order_id FROM orders WHERE buyer = ?1 COLLATE NOCASE AND item_id = ?2 ORDER BY created_at DESC LIMIT 1', caseRow.buyer, caseRow.item_id); if (o0) orderId = S(o0.order_id, 40); }
       }
       if (!orderId && !tracking && !caseRow) throw new Error('SAY: type an eBay order number or a tracking number');
+      /* 9 Dec (owner): "it must show in microseconds". The last full read of this enquiry is kept (cs_lookup_cache);
+         `fast` answers from it at once, else `quick` builds the card from the engine's own tables only (no eBay, no
+         global tracking); the page then asks for the full read behind it and repaints. */
+      await csLookupCacheSchema(env);
+      if (p.fast && caseRow) {
+        const c = await one('SELECT json, at FROM cs_lookup_cache WHERE case_key = ?1', caseRow.case_key);
+        if (c && c.json && Date.now() - Date.parse(c.at) < 12 * 3600000) { const o = J(c.json, null); if (o) return Object.assign(o, { cached_at: c.at, from_cache: true }); }
+      }
+      const quick = !!(p.quick || p.fast);
       const notes = [], t0 = Date.now(), timing = {};
       const lap = (k) => { timing[k] = Date.now() - t0; };
       /* 1. the order row, and the tracking's links to an order — the five link tables asked together */
@@ -36940,11 +36960,11 @@ const ROUTES = {
         } catch (e) { traceLive.error = String(e && e.message || e).slice(0, 200); }
         lap('tracking_live');
       };
-      let ttP = tracking ? ttLive(tracking) : null;
+      let ttP = (tracking && !quick) ? ttLive(tracking) : null;
       /* 4. eBay itself: the order and its fulfilments (the account's own token; unknown account → every account asked at once) */
       const live = { order: null, fulfilments: [], error: '', tried: [] };
       const ebayOrder = async () => {
-        if (!orderId) return;
+        if (!orderId || quick) return;
         const tryAccts = account ? [account] : await apiAccounts(env);
         const hits = await Promise.all(tryAccts.map(async (a) => {
           live.tried.push(a);
@@ -36977,7 +36997,7 @@ const ROUTES = {
       if (order) addT(order.tracking, 'orders table');
       if (orderId) for (const r of await q("SELECT tracking FROM track_trace WHERE order_id = ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') LIMIT 5", orderId)) addT(r.tracking, 'engine trace');
       if (!tracking && trackings.length) tracking = trackings[0].tracking;
-      if (tracking && !ttP) ttP = ttLive(tracking);
+      if (tracking && !ttP && !quick) ttP = ttLive(tracking);
       /* 5. who the buyer is */
       const lo = live.order || {};
       const buyer = S((lo.buyer && lo.buyer.username) || (order && order.buyer) || (caseRow && caseRow.buyer), 80);
@@ -36991,8 +37011,30 @@ const ROUTES = {
       const inList = (arr) => arr.map(() => '?').join(',');
       /* 8. eBay member messages on the item, live (Trading GetMemberMessages: the buyer's questions and our answers on that listing) */
       const member = { ok: false, error: '', list: [] };
+      /* 9 Dec: this one eBay read took 26 s on a busy listing (every message on the item, 200 a page). It is kept per
+         buyer+item for 15 minutes, and the card waits at most 4 s for it: a slower answer finishes in the background,
+         lands in the store and is on the card at its next read. */
+      const memKey = S(account, 60) + '|' + itemIds.slice(0, 2).join(',') + '|' + buyer.toLowerCase();
       const memberRead = async () => {
         if (!(account && itemIds.length)) return;
+        const mc = await one('SELECT json, at FROM cs_member_cache WHERE k = ?1', memKey);
+        if (mc && Date.now() - Date.parse(mc.at) < 15 * 60000) { const o = J(mc.json, null); if (o) { Object.assign(member, o, { cached_at: mc.at }); lap('member_messages'); return; } }
+        if (quick) { if (mc) { const o = J(mc.json, null); if (o) Object.assign(member, o, { cached_at: mc.at }); } return; }
+        const full = { ok: false, error: '', list: [] };
+        const work = memberFetch(full).then(async () => {
+          if (full.ok) await env.DB.prepare("INSERT INTO cs_member_cache (k, json, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET json = ?2, at = ?3").bind(memKey, JSON.stringify(full), new Date().toISOString()).run().catch(() => {});
+          return true;
+        });
+        const done = await Promise.race([work, new Promise(r => setTimeout(() => r(false), 4000))]);
+        if (done) Object.assign(member, full);
+        else {
+          if (typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
+          if (mc) { const o = J(mc.json, null); if (o) Object.assign(member, o, { cached_at: mc.at }); }
+          member.slow = true; if (!member.list.length) member.error = 'eBay is slow to give the listing’s messages; they will be on the card at its next read';
+        }
+        lap('member_messages');
+      };
+      const memberFetch = async (member) => {
         try {
           const tok = await ebayAccessToken(env, account);
           const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetMemberMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
@@ -37063,11 +37105,16 @@ const ROUTES = {
       const accountName = (an && an.account_name) || account;
       const found = !!(live.order || order || trace || (traceLive.ok) || books.length);
       lap('total');
-      return { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found,
+      const out = { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found,
         buyer, buyer_name: buyerName, ship_to: shipTo, order_db: order, order_live: live.order, order_live_error: live.error, tried: live.tried, fulfilments: live.fulfilments,
         trackings, trace, trace_live: traceLive, items, item_facts: facts, books, proc, sheet_tracking: sheetTrk, links,
         cases, threads, headers, member, post_order: postOrder, buyer_orders: buyerOrders, notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
-        now: new Date().toISOString(), today_uk: ttUkYmd(Date.now()), ms: Date.now() - t0, timing };
+        now: new Date().toISOString(), today_uk: ttUkYmd(Date.now()), ms: Date.now() - t0, timing, quick };
+      if (!quick && caseRow) {
+        const w = env.DB.prepare("INSERT INTO cs_lookup_cache (case_key, json, at) VALUES (?1, ?2, ?3) ON CONFLICT(case_key) DO UPDATE SET json = ?2, at = ?3").bind(caseRow.case_key, JSON.stringify(out), out.now).run().catch(() => {});
+        if (typeof ctx.waitUntil === 'function') ctx.waitUntil(w); else await w;
+      }
+      return out;
     },
   },
   csShadowCase: {
@@ -37106,7 +37153,9 @@ const ROUTES = {
       } else if (d === 'reopen') {
         await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = '', decided_by = '', decided_at = '', note = '', done = 0, ignored_at = '', ignored_n = 0 WHERE case_key = ?1").bind(key).run();
       } else if (d === 'done') {
-        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decision = CASE WHEN decision = '' OR decision = 'edited' THEN 'done' ELSE decision END, decided_by = CASE WHEN decided_by = '' THEN ?2 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' THEN ?3 ELSE decided_at END, note = CASE WHEN ?4 != '' THEN ?4 ELSE note END WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600)).run();
+        /* 9 Dec (owner): "Completed" = we have answered this buyer (here or in Seller Hub); it leaves the screen until the buyer writes again */
+        const dv = p.completed ? 'completed' : 'done';
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decision = CASE WHEN decision = '' OR decision = 'edited' OR ?5 = 'completed' THEN ?5 ELSE decision END, decided_by = CASE WHEN decided_by = '' OR ?5 = 'completed' THEN ?2 ELSE decided_by END, decided_at = CASE WHEN decided_at = '' OR ?5 = 'completed' THEN ?3 ELSE decided_at END, note = CASE WHEN ?4 != '' THEN ?4 ELSE note END, replied_at = CASE WHEN ?5 = 'completed' AND replied_at = '' THEN ?3 ELSE replied_at END WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600), dv).run();
       } else if (d === 'save') {
         if (!text) throw new Error('SAY: write the reply first');
         const dec = row.decision === 'approved' ? 'approved' : 'edited';
