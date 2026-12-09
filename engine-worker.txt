@@ -20300,6 +20300,13 @@ function adPeakPlanRules(cfg) {
    database. These three (and the stop's band column) therefore have an ensure of their own, run once
    per isolate from every reader and writer that needs them. */
 let ADTOOL_PEAKBOX_SCHEMA_OK = false;
+/* 9 Dec 2026: the weekly Staff performance rubric store (one row per person per ISO week). */
+let STAFF_EVAL_SCHEMA_OK = false;
+async function staffEvalEnsure(env) {
+  if (STAFF_EVAL_SCHEMA_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS staff_eval (email TEXT NOT NULL, week TEXT NOT NULL, date TEXT DEFAULT '', name TEXT DEFAULT '', role TEXT DEFAULT '', filled_by TEXT DEFAULT '', filled_at TEXT DEFAULT '', vals_json TEXT DEFAULT '{}', comments TEXT DEFAULT '', score INTEGER, s_discipline INTEGER, s_work INTEGER, s_attitude INTEGER, PRIMARY KEY (email, week))").run().catch(() => {});
+  STAFF_EVAL_SCHEMA_OK = true;
+}
 async function ensureAdtoolPeakBoxSchema(env) {
   if (ADTOOL_PEAKBOX_SCHEMA_OK) return;
   await adtDdlRun(env, [
@@ -33417,33 +33424,8 @@ const ROUTES = {
     },
   },
 
-  /* One person's submission history across days — mgmt may read anyone's (pass email); anyone
-     may read their OWN (so staff can see their archive of submitted reports). Newest day first. */
-  staffReportsArchive: {
-    auth: 'any', fn: async (p, ctx) => {
-      await ensureTruthSchema(ctx.env);
-      const mgmt = ['Management', 'Ops Head', 'Team Lead'].indexOf(ctx.user.role) >= 0 || ctx.user.super;
-      const me = String(ctx.user.email || '').toLowerCase();
-      const asked = String(p.email || '').toLowerCase();
-      const target = (mgmt && asked) ? asked : me;
-      const u = await ctx.env.DB.prepare('SELECT email, name, role FROM users WHERE email = ?1').bind(target).first().catch(() => null);
-      const labels = REP_COUNT_FIELDS[String((u && u.role) || '')] || [];
-      const rr = await ctx.env.DB.prepare(
-        'SELECT date, checkpoint, work_summary, count_1, count_2, count_3, count_4, submitted_at, flag ' +
-        'FROM reports_2h WHERE email = ?1 ORDER BY date DESC, checkpoint ASC LIMIT 500'
-      ).bind(target).all().catch(() => ({ results: [] }));
-      const byDate = {};
-      for (const r of (rr.results || [])) {
-        const d = String(r.date); (byDate[d] = byDate[d] || []).push({
-          checkpoint: repHm(r.checkpoint), flag: String(r.flag || ''), submitted_at: String(r.submitted_at || ''),
-          work_summary: String(r.work_summary || ''),
-          counts: labels.map((label, n) => ({ label, value: String(r['count_' + (n + 1)] == null ? '' : r['count_' + (n + 1)]) })),
-        });
-      }
-      const days = Object.keys(byDate).sort().reverse().map((d) => ({ date: d, reports: byDate[d] }));
-      return { email: target, name: String((u && u.name) || target), role: String((u && u.role) || ''), days };
-    },
-  },
+  /* 9 Dec 2026 (owner): the Staff reports page is deleted; staffReportsArchive went with it.
+     staffReportsDay stays — the Management home's "4-hourly reports" card reads it. */
 
   /* ————— the listing department, served from the engine (2 Sept: "listing department and all
      submissions, approvals, drafts doing issues") — reads only; every write stays on Apps
@@ -33939,6 +33921,95 @@ const ROUTES = {
       }
       return { period: kind, rows, columns: snap.columns || [], sortable: snap.sortable || [],
         computed_at: row.computed_at || snap.computed_at || '', stale: false, source: 'D1_SNAPSHOT' };
+    },
+  },
+
+  /* 9 Dec 2026 (owner): Staff performance — Zaid's weekly rubric reproduced in the portal with click-box
+     answers, one row per person per ISO week (saving again replaces that week). The old weekly Staff
+     reviews (1-5 stars) fold into the same page; its archive is read back for history. Staff do not
+     see their own evaluation (the same rule the Apps Script rubric kept). */
+  staffEvalBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const role = String(ctx.user.role || '');
+      if (['Management', 'Ops Head', 'Team Lead'].indexOf(role) < 0 && !ctx.user.super) throw new AuthError('management only');
+      await staffEvalEnsure(ctx.env);
+      const weeks = Math.max(1, Math.min(52, Number(p.weeks) || 12));
+      const cut = new Date(Date.now() - weeks * 7 * 86400000).toISOString().slice(0, 10);
+      const us = await ctx.env.DB.prepare("SELECT email, name, role, status, shift, checkpoints, working_days FROM users WHERE status = 'approved' ORDER BY name").all().catch(() => ({ results: [] }));
+      const roster = (us.results || [])
+        .filter((u) => ['Management', 'Ops Head'].indexOf(String(u.role || '')) < 0)
+        .map((u) => ({ email: String(u.email || '').toLowerCase(), name: String(u.name || u.email), role: String(u.role || ''), shift: String(u.shift || '') }));
+      const ev = await ctx.env.DB.prepare('SELECT * FROM staff_eval WHERE week >= ?1 ORDER BY week DESC, name ASC').bind(cut).all().catch(() => ({ results: [] }));
+      const rows = (ev.results || []).map((r) => {
+        let vals = {}; try { vals = JSON.parse(String(r.vals_json || '{}')) || {}; } catch (e) { vals = {}; }
+        return { email: String(r.email || ''), week: String(r.week || ''), date: String(r.date || ''), name: String(r.name || ''), role: String(r.role || ''),
+          filled_by: String(r.filled_by || ''), filled_at: String(r.filled_at || ''), vals, comments: String(r.comments || ''),
+          score: r.score == null ? null : Number(r.score), s_discipline: r.s_discipline == null ? null : Number(r.s_discipline),
+          s_work: r.s_work == null ? null : Number(r.s_work), s_attitude: r.s_attitude == null ? null : Number(r.s_attitude) };
+      });
+      /* the week's work context per person: tasks done in 7 days, overdue now, open now */
+      const nowMs = Date.now() + 5 * 3600000, cut7 = new Date(Date.now() - 7 * 86400000).toISOString();
+      const OPEN = ['Pending', 'Working', 'Updated', 'Submitted — awaiting approval'];
+      const ts = await ctx.env.DB.prepare("SELECT assigned_to, status, decided_at, deadline_pkt FROM tasks WHERE status IN ('Pending','Working','Updated','Submitted — awaiting approval') OR (status = 'Completed' AND decided_at >= ?1)").bind(cut7).all().catch(() => ({ results: [] }));
+      const ctxBy = {};
+      for (const t of (ts.results || [])) {
+        const who = String(t.assigned_to || '').toLowerCase(); if (!who) continue;
+        const c = ctxBy[who] = ctxBy[who] || { done_7d: 0, open: 0, overdue: 0 };
+        if (String(t.status) === 'Completed') { c.done_7d++; continue; }
+        if (OPEN.indexOf(String(t.status)) < 0) continue;
+        c.open++;
+        const dl = Date.parse(String(t.deadline_pkt || ''));
+        if (isFinite(dl) && dl < nowMs - TASK_GRACE_MS && String(t.status) !== 'Submitted — awaiting approval') c.overdue++;
+      }
+      const rv = await ctx.env.DB.prepare('SELECT email, week, behavior, working, notes, rated_by FROM staff_reviews ORDER BY week DESC LIMIT 400').all().catch(() => ({ results: [] }));
+      const legacy = (rv.results || []).map((r) => ({ email: String(r.email || '').toLowerCase(), week: String(r.week || ''), behavior: Number(r.behavior) || 0, working: Number(r.working) || 0, notes: String(r.notes || ''), rated_by: String(r.rated_by || '') }));
+      /* 9 Dec (owner): the Reports grid and Staff reports pages fold in here — per person per week (Monday
+         start): checkpoints expected on working days to date, filed, on time, late (reports_2h flags). */
+      const rep = await ctx.env.DB.prepare('SELECT email, date, flag, COUNT(*) AS n FROM reports_2h WHERE date >= ?1 GROUP BY email, date, flag').bind(cut).all().catch(() => ({ results: [] }));
+      const mondayOf = (d) => { const t = Date.parse(String(d) + 'T00:00:00Z'); if (!isFinite(t)) return ''; const dow = (new Date(t).getUTCDay() + 6) % 7; return new Date(t - dow * 86400000).toISOString().slice(0, 10); };
+      const repBy = {};
+      const cell = (e, w) => { const a = repBy[e] = repBy[e] || {}; return a[w] = a[w] || { expected: 0, filed: 0, ontime: 0, late: 0 }; };
+      for (const r of (rep.results || [])) {
+        const e = String(r.email || '').toLowerCase(), w = mondayOf(r.date); if (!e || !w) continue;
+        const c = cell(e, w), n = Number(r.n) || 0, f = String(r.flag || '');
+        c.filed += n; if (f === 'ontime') c.ontime += n; else if (f === 'late') c.late += n;
+      }
+      const today = repPktNow().day;
+      for (const u of (us.results || [])) {
+        const cps = String(u.checkpoints || '').split(',').map(repHm).filter(Boolean); if (!cps.length) continue;
+        const e = String(u.email || '').toLowerCase();
+        for (let d = cut; d <= today; d = repAddDays(d, 1)) { if (!repIsWorkingDayJs(u.working_days, d)) continue; cell(e, mondayOf(d)).expected += cps.length; }
+      }
+      return { roster, rows, ctx: ctxBy, legacy, reports: repBy, weeks, may_evaluate: ['Management', 'Team Lead'].indexOf(role) >= 0 || !!ctx.user.super, as_of: new Date().toISOString() };
+    },
+  },
+  staffEvalSave: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const role = String(ctx.user.role || '');
+      if (['Management', 'Team Lead'].indexOf(role) < 0 && !ctx.user.super) throw new AuthError('Management and the Team Lead fill evaluations');
+      await staffEvalEnsure(ctx.env);
+      const email = String(p.email || '').trim().toLowerCase();
+      const week = String(p.week || ''), date = String(p.date || '');
+      if (!email || email.indexOf('@') < 0) throw new Error('SAY: whose evaluation is this?');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(week) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('SAY: the week and the date are needed');
+      const u = await ctx.env.DB.prepare('SELECT email, name, role FROM users WHERE email = ?1').bind(email).first().catch(() => null);
+      if (!u) throw new Error('SAY: that person is not on the staff list');
+      const src = (p.vals && typeof p.vals === 'object') ? p.vals : {};
+      const vals = {}; let n = 0;
+      for (const k of Object.keys(src)) {
+        if (!/^[a-z_]{2,40}$/.test(k) || n > 40) continue;
+        const v = String(src[k] == null ? '' : src[k]).trim().slice(0, 300);
+        if (v) { vals[k] = v; n++; }
+      }
+      if (!n) throw new Error('SAY: pick at least one answer');
+      const num = (x) => (x == null || x === '' || !isFinite(Number(x))) ? null : Math.max(0, Math.min(100, Math.round(Number(x))));
+      const comments = String(p.comments || '').trim().slice(0, 1000);
+      const at = new Date().toISOString();
+      await ctx.env.DB.prepare('INSERT INTO staff_eval (email, week, date, name, role, filled_by, filled_at, vals_json, comments, score, s_discipline, s_work, s_attitude) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(email, week) DO UPDATE SET date=?3, name=?4, role=?5, filled_by=?6, filled_at=?7, vals_json=?8, comments=?9, score=?10, s_discipline=?11, s_work=?12, s_attitude=?13')
+        .bind(email, week, date, String(u.name || email), String(u.role || ''), String(ctx.user.email || ''), at, JSON.stringify(vals), comments, num(p.score), num(p.s_discipline), num(p.s_work), num(p.s_attitude)).run();
+      return { ok: true, email, week, date, filled_at: at, filled_by: String(ctx.user.email || '') };
     },
   },
 

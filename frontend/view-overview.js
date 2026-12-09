@@ -1469,7 +1469,7 @@
     sb.innerHTML = '<div class="empty">Loading…</div>';
     oFeed('teamPerformance', { period: 'week' }, 0).then(oPaintStaff).catch(function () {
       var b = $('o2Staff');
-      if (b) { b.innerHTML = '<div class="o-card"><div class="empty">The staff ledger did not answer just now — <a href="#perf" style="font-weight:800">My performance</a> has the full desk.</div></div>'; }
+      if (b) { b.innerHTML = '<div class="o-card"><div class="empty">The staff ledger did not answer just now — <a href="#staffPerformance" style="font-weight:800">Staff performance</a> has the weekly evaluations.</div></div>'; }
     });
   };
   VIEWS.overviewExtras = {

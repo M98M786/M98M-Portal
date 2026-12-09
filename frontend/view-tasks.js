@@ -599,7 +599,7 @@
         /* 21 Nov (owner): "staff performance — move that to my tasks page". The Business overview's
            weekly staff block, for Management only, drawn by the overview module's own painter. */
         (tkIsMgmt() && typeof window.renderStaffPerformance === 'function'
-          ? '<div class="ov2" style="margin-top:26px"><div class="sec enter d3"><div class="sec-h"><h2>Staff performance</h2><span class="hint">this week · from the portal\'s own activity ledger · management excluded</span></div><div id="o2Staff"><div class="empty">Loading…</div></div></div></div>'
+          ? '<div class="ov2" style="margin-top:26px"><div class="sec enter d3"><div class="sec-h"><h2>Staff activity</h2><span class="hint">this week · from the portal\'s own activity ledger · management excluded · <a href="#staffPerformance" style="font-weight:800">weekly evaluations</a></span></div><div id="o2Staff"><div class="empty">Loading…</div></div></div></div>'
           : '');
     },
     init: function () {
