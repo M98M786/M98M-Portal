@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-0220';
+var BUILD = '20261209-0222';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21204,6 +21204,10 @@ VIEW_CSS.push(
     if (/Dispatched: /.test(ta.value)) { return; }
     var v = ta.value, cut = v.indexOf('\n\n');
     var first = cut > 0 ? v.slice(0, cut) : '', rest = cut > 0 ? v.slice(cut + 2) : v;
+    /* the holding line ("I am checking the courier's record … and will come back") is answered by the proof itself */
+    if (pr.delivered) {
+      rest = rest.replace(/I am checking the courier'?’?s record[^.]*\./i, 'The delivery photo and the exact spot are on the courier’s tracking page under the tracking number below. Could you check your porch, any safe place, and with neighbours or anyone else at the address? If it is still not there after that, reply here and I will take it up with the courier for you.');
+    }
     ta.value = (first ? first + '\n\n' : '') + pr.text + '\n\n' + rest;
     var note = card.querySelector('.cx-proofnote');
     if (!note) { note = document.createElement('div'); note.className = 'cx-why cx-proofnote'; ta.parentNode.insertBefore(note, ta.nextSibling); }

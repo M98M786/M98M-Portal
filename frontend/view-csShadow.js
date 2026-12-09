@@ -649,6 +649,10 @@
     if (/Dispatched: /.test(ta.value)) { return; }
     var v = ta.value, cut = v.indexOf('\n\n');
     var first = cut > 0 ? v.slice(0, cut) : '', rest = cut > 0 ? v.slice(cut + 2) : v;
+    /* the holding line ("I am checking the courier's record … and will come back") is answered by the proof itself */
+    if (pr.delivered) {
+      rest = rest.replace(/I am checking the courier'?’?s record[^.]*\./i, 'The delivery photo and the exact spot are on the courier’s tracking page under the tracking number below. Could you check your porch, any safe place, and with neighbours or anyone else at the address? If it is still not there after that, reply here and I will take it up with the courier for you.');
+    }
     ta.value = (first ? first + '\n\n' : '') + pr.text + '\n\n' + rest;
     var note = card.querySelector('.cx-proofnote');
     if (!note) { note = document.createElement('div'); note.className = 'cx-why cx-proofnote'; ta.parentNode.insertBefore(note, ta.nextSibling); }
