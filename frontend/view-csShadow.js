@@ -69,6 +69,7 @@
     /* charts */
     '.cx-split{display:grid;grid-template-columns:1.45fr 1fr;gap:12px}@media(max-width:980px){.cx-split{grid-template-columns:1fr}}' +
     '.cx-cbox{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:10px 12px;min-width:0}.cx-cbox .ct{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;display:flex;gap:8px;align-items:center}.cx-cbox .ct .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:700}' +
+    '.cx-foldbar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.cx-fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--gold-line-hi);border-radius:9px;padding:5px 10px;font-size:11.5px;font-weight:800;color:var(--text-2);background:var(--panel);cursor:pointer;user-select:none}.cx-fchip svg{color:var(--gold-a)}.cx-fchip i{font-style:normal;color:var(--text-3);font-size:10px}.cx-fchip:hover{border-color:var(--gold-a)}.cx-fchip.on{border-color:var(--gold-a);color:var(--text);background:linear-gradient(135deg,rgba(233,169,60,.16),rgba(233,169,60,.03))}.cx-fbody:not(.open){display:none!important}.cx-fbody.open{margin-top:10px}' +
     '.cx-cbox .ch{width:100%;height:250px}.cx-cbox .ch.tall{height:290px}.cx-cbox .empty{color:var(--text-3);font-size:12px;padding:30px 0;text-align:center}' +
     '.cx-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--text-2);margin:6px 0 0}.cx-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}.cx-legend b{color:var(--text)}' +
     /* queue */
@@ -286,6 +287,19 @@
       inst.resize();
     })['catch'](function () { var e3 = $(id); if (e3) { e3.innerHTML = '<div class="empty">The chart library did not load.</div>'; } });
   }
+  var CX_FOLD = {};
+  var CX_FOLD_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>';
+  function cxFoldBar(items) {
+    return '<div class="cx-foldbar">' + items.map(function (k) { return '<span class="cx-fchip' + (CX_FOLD[k[0]] ? ' on' : '') + '" data-cx-fold="' + k[0] + '" title="' + esc(k[2] || '') + '">' + CX_FOLD_ICON + '<span>' + esc(k[1]) + '</span><i>' + (CX_FOLD[k[0]] ? '▴' : '▾') + '</i></span>'; }).join('') + '</div>';
+  }
+  function cxFoldAt(key) { return ' cx-fbody' + (CX_FOLD[key] ? ' open' : '') + '" data-fold-body="' + key; }
+  function cxFoldToggle(t) {
+    var k = t.getAttribute('data-cx-fold'); CX_FOLD[k] = !CX_FOLD[k];
+    t.classList.toggle('on', !!CX_FOLD[k]); var ic = t.querySelector('i'); if (ic) { ic.textContent = CX_FOLD[k] ? '▴' : '▾'; }
+    var b = document.querySelector('[data-fold-body="' + k + '"]'); if (!b) { return; }
+    b.classList.toggle('open', !!CX_FOLD[k]);
+    if (CX_FOLD[k] && window.echarts) { Array.prototype.forEach.call(b.querySelectorAll('.ch'), function (el) { var i = window.echarts.getInstanceByDom(el); if (i) { i.resize(); } }); }
+  }
   var CX_TIP = { backgroundColor: 'rgba(4,6,10,.92)', borderColor: 'rgba(255,255,255,.14)', textStyle: { color: '#fff', fontSize: 12 } };
   var CX_AX = { color: '#66707c', fontSize: 10 };
 
@@ -377,8 +391,9 @@
     var pool = cxPool({ anyNat: true, anyStatus: true, anyDay: true });
     var who = CX.acct && CX.acct !== 'ALL' ? cxName(CX.acct) : 'all accounts';
     if (!pool.length) { box.innerHTML = '<div class="cx-hint">No enquiries in this window' + (CX.acct && CX.acct !== 'ALL' ? ' for ' + esc(who) : '') + '.</div>'; return; }
-    box.innerHTML = '<div class="cx-cbox"><div class="ct">The 4-hour clock, in numbers · every team reply in the window · press a day to work it<span class="r">' + esc(who) + ' · last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span></div><div id="cxClock"></div></div>' +
-      '<div class="cx-cbox" style="margin-top:12px"><div class="ct">How the team answers, account by account · press an account<span class="r">bars = share of that account’s replies in each grade (count on top) · diamonds = median hours to reply</span></div><div class="ch" id="cxChTeam" style="height:250px"></div><div id="cxTeamNotes"></div></div>';
+    box.innerHTML = cxFoldBar([['clock', '4-hour reply clock', 'share of team replies inside 4 hours, day by day'], ['team', 'Team replies by account', 'how each account’s replies grade, and hours to reply']]) +
+      '<div class="cx-cbox' + cxFoldAt('clock') + '"><div class="ct">The 4-hour clock, in numbers · every team reply in the window · press a day to work it<span class="r">' + esc(who) + ' · last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span></div><div id="cxClock"></div></div>' +
+      '<div class="cx-cbox' + cxFoldAt('team') + '"><div class="ct">How the team answers, account by account · press an account<span class="r">bars = share of that account’s replies in each grade (count on top) · diamonds = median hours to reply</span></div><div class="ch" id="cxChTeam" style="height:250px"></div><div id="cxTeamNotes"></div></div>';
 
     /* 1. the 4-hour clock as numbers (owner, 5 Dec: no chart — say what share we achieve and what share fails),
        then one line per day, each a press that works that day. Only days with data: the shadow started on 2 Dec. */
@@ -1062,13 +1077,14 @@
       '<p class="lead">Every buyer conversation whose first message arrived in the window, on ' + (CXE.acct === 'ALL' ? 'all six accounts' : esc(cxeName(CXE.acct))) + ', read the way the responder reads it. <b>Replies per conversation</b> is how many messages we sent before the conversation ended. One reply is the target; every reply after the first is a cost — our time, a buyer kept waiting, the risk of a case. Press a kind, an account or a reason anywhere below and everything follows it; press again to release.</p>' +
       '<div class="cx-lbl" style="margin-top:0">Window<span class="r">by the day the buyer first wrote · UK calendar · ' + esc(cxeRangeWords()) + '</span></div><div class="cx-effwin" id="cxeWins"></div>' +
       '<div class="cx-lbl">Account</div><div class="cx-row" id="cxeAccts" style="margin-bottom:12px"></div>' +
-      '<div class="cx-effwrap"><div class="cx-cbox"><div class="ct" id="cxeStageTitle">Enquiries by kind · where they stand · press a bar to follow that kind</div><div class="ch" id="cxeChStage" style="height:330px"></div></div><div id="cxeStageSide"></div></div>' +
       '<div class="cx-effk" id="cxeKpis" style="margin-top:12px"></div>' +
-      '<div class="cx-effwrap"><div class="cx-cbox"><div class="ct">Replies per conversation, by kind · press a bar</div><div class="ch tall" id="cxeChKinds" style="height:340px"></div></div><div id="cxeKindsSide"></div></div>' +
-      '<div class="cx-effwrap" style="margin-top:12px"><div class="cx-cbox"><div class="ct">How many replies each conversation took · press a bar</div><div class="ch" id="cxeChVol" style="height:300px"></div></div><div id="cxeVolSide"></div></div>' +
+      cxFoldBar([['stage', 'Enquiries by kind', 'every kind, split by where it stands now'], ['kinds', 'Replies per kind', 'replies per conversation, buyer messages, closed in one reply'], ['vol', 'Replies per conversation', 'how many replies each conversation took'], ['accts', 'Account by account', 'replies per conversation on each account'], ['causes', 'Why more than one reply', 'the reasons conversations go past one reply']]) +
+      '<div class="cx-effwrap' + cxFoldAt('stage') + '"><div class="cx-cbox"><div class="ct" id="cxeStageTitle">Enquiries by kind · where they stand · press a bar to follow that kind</div><div class="ch" id="cxeChStage" style="height:330px"></div></div><div id="cxeStageSide"></div></div>' +
+      '<div class="cx-effwrap' + cxFoldAt('kinds') + '"><div class="cx-cbox"><div class="ct">Replies per conversation, by kind · press a bar</div><div class="ch tall" id="cxeChKinds" style="height:340px"></div></div><div id="cxeKindsSide"></div></div>' +
+      '<div class="cx-effwrap' + cxFoldAt('vol') + '"><div class="cx-cbox"><div class="ct">How many replies each conversation took · press a bar</div><div class="ch" id="cxeChVol" style="height:300px"></div></div><div id="cxeVolSide"></div></div>' +
       '<div id="cxeKindCard"></div>' +
-      '<div class="cx-effwrap" style="margin-top:12px"><div class="cx-cbox"><div class="ct" id="cxeAcctTitle">Account by account · press an account</div><div class="ch" id="cxeChAccts" style="height:320px"></div></div><div id="cxeAcctSide"></div></div>' +
-      '<div class="cx-effwrap" style="margin-top:12px"><div class="cx-cbox"><div class="ct" id="cxeCauseTitle">Why they take more than one reply · press a reason</div><div class="ch" id="cxeChCauses" style="height:320px"></div></div><div id="cxeCauseSide"></div></div>' +
+      '<div class="cx-effwrap' + cxFoldAt('accts') + '"><div class="cx-cbox"><div class="ct" id="cxeAcctTitle">Account by account · press an account</div><div class="ch" id="cxeChAccts" style="height:320px"></div></div><div id="cxeAcctSide"></div></div>' +
+      '<div class="cx-effwrap' + cxFoldAt('causes') + '"><div class="cx-cbox"><div class="ct" id="cxeCauseTitle">Why they take more than one reply · press a reason</div><div class="ch" id="cxeChCauses" style="height:320px"></div></div><div id="cxeCauseSide"></div></div>' +
       '<div id="cxeCauseCard"></div>' +
       '<div id="cxeActions"></div>' +
       '<div id="cxeExamples"></div></div>';
@@ -1582,7 +1598,7 @@
     render: function () {
       return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Live Customer Service</span></h1>' +
         '<span class="sub">Every buyer enquiry on every account, read through eBay’s API · how I would answer, beside the team’s reply · approve & send, edit, keep as policy, set aside</span>' +
-        '<button class="minibtn" id="cxUpd" style="margin-left:auto" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></div>' +
+        '<span style="margin-left:auto;display:flex;gap:6px;flex:0 0 auto"><button class="minibtn" id="cxUpd" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></span></div>' +
         '<div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
@@ -1610,6 +1626,8 @@
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {
+        var tf = ev.target.closest('[data-cx-fold]');
+        if (tf) { ev.stopPropagation(); cxFoldToggle(tf); return; }
         var tp = ev.target.closest('[data-cxp-box],[data-cxp-open],[data-cxp-acct],[data-cxp-det]');
         if (tp) { ev.stopPropagation(); cxpClick(tp); return; }
         var te = ev.target.closest('[data-cxe-win],[data-cxe-acct],[data-cxe-kind],[data-cxe-cause],[data-cxe-ex],[data-cxe-live]');
