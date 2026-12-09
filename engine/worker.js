@@ -1844,8 +1844,151 @@ async function ensureTrackTraceSchema(env) {
     'CREATE INDEX IF NOT EXISTS idx_tn_order ON track_notify(order_id)',
     /* 7 Dec (owner): the UK courier the global tracking says took the parcel (destCpInfo.cpName: InPost, EVRI, Royal Mail…) */
     "ALTER TABLE track_trace ADD COLUMN dest_cp TEXT DEFAULT ''",
+    /* 9 Dec (owner): the buyer's delivery postcode, read from eBay once per order, for couriers whose page asks for it (Evri) */
+    "CREATE TABLE IF NOT EXISTS tk_order_addr (order_id TEXT PRIMARY KEY, postcode TEXT DEFAULT '', town TEXT DEFAULT '', at TEXT DEFAULT '')",
   ]);
   TT_SCHEMA_OK = true;
+}
+/* ---- 9 Dec 2026 (owner): replies written from each parcel's own latest scan ----
+   "Under each row show what Option 1, 2, 3 (and 4) would say to THAT buyer, from the nature of the latest scan: received by
+   the local delivery company -> where it is now and 1-2 days; delivery attempt unsuccessful / address incorrect / not at home
+   -> when it was tried, every detail we have and what the courier advises next. Factual from the scan, reassuring, buys us
+   time, keeps the buyer happy." Policy (m98m-cs-policy): the buyer's first name, never a refund or a replacement, signed
+   Rebecca. The text is built HERE from the stored scan, for the preview under the row and again at the moment of sending,
+   so what goes is what the row showed — or the newer scan's version if the parcel moved in between. */
+function tkUkWhen(iso, withTime) {
+  const t = Date.parse(iso || ''); if (!t) return '';
+  try {
+    const p = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(t)).forEach(x => { p[x.type] = x.value; });
+    return p.weekday + ' ' + p.day + ' ' + p.month + (withTime ? ' at ' + p.hour + ':' + p.minute : '');
+  } catch (e) { return new Date(t).toISOString().slice(0, withTime ? 16 : 10).replace('T', ' '); }
+}
+function tkCourierName(t) {
+  const s = String((t && (t.dest_cp || t.courier)) || '').toLowerCase();
+  if (/inpost/.test(s)) return 'InPost';
+  if (/evri|hermes/.test(s)) return 'Evri';
+  if (/parcelforce/.test(s)) return 'Parcelforce';
+  if (/royal ?mail/.test(s)) return 'Royal Mail';
+  if (/yodel/.test(s)) return 'Yodel';
+  if (/\bdpd\b/.test(s)) return 'DPD';
+  if (/dhl/.test(s)) return 'DHL';
+  return '';
+}
+function tkScanText(s) { return String(s || '').replace(/^\s*\[[A-Z]{2}\]\s*/, '').replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, ''); }
+const TK_KIND_LABEL = { no_tracking: 'no tracking number yet', no_scan: 'no scan yet', origin: 'at the sending end', in_flight: 'on its way to the UK',
+  arrived_uk: 'arrived in the UK', customs_hold: 'held at UK customs', customs_cleared: 'cleared UK customs', uk_courier: 'with the UK courier',
+  ofd: 'out for delivery', attempt: 'delivery attempt failed', address: 'address problem', collect: 'waiting to be collected',
+  delayed: 'delayed by the courier', returned: 'going back / refused', delivered: 'delivered', other: 'other scan' };
+function tkScanKind(t) {
+  if (!t || !t.tracking) return 'no_tracking';
+  const d = tkScanText(t.latest_desc).toLowerCase(), st = String(t.stage || '');
+  if (!d) return 'no_scan';
+  if (/return(ed|ing)? to (the )?sender|being returned|returned to sender|on its way back|refused/.test(d)) return 'returned';
+  if (/address (is |was )?(incorrect|insufficient|incomplete|wrong|invalid|unknown|not found)|incorrect address|wrong address|insufficient address|unable to locate|could not find the address|address problem/.test(d)) return 'address';
+  if (/not (at )?home|no one (was )?(at )?home|nobody (was )?(at )?home|recipient (was )?(not|absent|unavailable)|unsuccessful|attempt(ed)? (delivery|to deliver)|could not be delivered|couldn.?t (be )?deliver|missed (you|delivery)|card (was )?left|re-?attempt|delivery failed|failed delivery|try again/.test(d)) return 'attempt';
+  if (/locker|parcel ?shop|pick ?-?up point|collection point|ready (for|to) (collect|pick)|awaiting collection|available for collection|collect (it|your parcel)/.test(d) && !/collected by (the )?(recipient|customer)/.test(d)) return 'collect';
+  if (st === 'delivered') return 'delivered';
+  if (/held (by|at|in) customs|customs (hold|inspection|examination)|awaiting (customs|clearance)|duty|import tax/.test(d)) return 'customs_hold';
+  if (/delay|disrupt|weather|later than (expected|planned)|running late|rescheduled/.test(d)) return 'delayed';
+  if (st === 'out_for_delivery') return 'ofd';
+  if (st === 'local' || st === 'national') return 'uk_courier';
+  if (st === 'customs_cleared') return 'customs_cleared';
+  if (st === 'arrived_uk') return 'arrived_uk';
+  if (st === 'left_china') return 'in_flight';
+  if (st === 'in_china') return 'origin';
+  return 'other';
+}
+function tkReplyOptions(o, t) {
+  t = t || {};
+  const first = String((o && o.buyer_name) || '').trim().split(/\s+/)[0] || '';
+  const name = first && /[a-z]/i.test(first) ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'there';
+  const hi = 'Hi ' + name + ',\n\n', bye = '\n\nKind regards,\nRebecca';
+  let item = String((o && o.title) || '').replace(/\s+/g, ' ').trim();
+  if (item.length > 60) item = item.slice(0, 60).replace(/\s+\S*$/, '');
+  const what = item ? 'your order of ' + item : 'your order', What = 'Y' + what.slice(1);
+  const cpN = tkCourierName(t), cp = cpN || 'the UK courier', Cp = cpN || 'The UK courier';
+  const num = String(t.tracking || '');
+  const scan = tkScanText(t.latest_desc), when = tkUkWhen(t.latest_at, true), day = tkUkWhen(t.latest_at, false);
+  const kind = tkScanKind(t);
+  const ageScan = t.latest_at ? (Date.now() - Date.parse(t.latest_at)) / 86400000 : 0;
+  const quiet = kind !== 'delivered' && kind !== 'no_tracking' && kind !== 'no_scan' && ageScan >= 4;
+  const pcNeed = cpN === 'Evri' || cpN === 'Yodel';
+  const follow = num ? (cpN ? 'You can follow it on the ' + cpN + ' website or app with the tracking number ' + num + (pcNeed ? ' and your postcode' : '') + '.' : 'Your tracking number is ' + num + '.') : '';
+  const quoted = scan ? '"' + scan + '"' : '';
+  const lastScan = scan ? 'The latest scan' + (when ? ', on ' + when + ',' : '') + ' says: ' + quoted + '.' : '';
+  let ev = []; try { ev = JSON.parse(t.events || '[]'); } catch (e) { ev = []; }
+  const tl = (Array.isArray(ev) ? ev : []).slice(-4).reverse().map(e => { const w = tkUkWhen(e && e.t, true), d = tkScanText(e && e.d); return d ? '- ' + (w ? w + ': ' : '') + d : ''; }).filter(Boolean).join('\n');
+  const timeline = tl ? 'Here are the latest updates on your parcel' + (num ? ' (tracking number ' + num + ')' : '') + ':\n' + tl : lastScan;
+  const by = (n) => tkUkWhen(new Date(Date.now() + n * 86400000).toISOString(), false);
+  const quietLine = quiet ? ' The tracking has not updated since ' + day + ' — that happens when a courier does not scan every step — so I am checking on it every day.' : '';
+  const O = [];
+  const add = (nm, body) => O.push({ n: O.length + 1, name: nm, text: (hi + String(body).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + bye).slice(0, 1900) });
+  /* the stages that are simply "on the way": where it is, what comes next, when to expect it */
+  const WAY = {
+    uk_courier: { now: 'your parcel has arrived in the UK and ' + cp + ' has it now' + (when ? ' (scanned ' + when + ')' : '') + '. It is on the last part of its journey', eta: 'It should reach you within the next 1–2 working days.', chase: 3 },
+    ofd: { now: 'your parcel is out for delivery with ' + cp + (when ? ' (it went out on ' + when + ')' : ''), eta: 'It should be with you later today.', chase: 1 },
+    customs_cleared: { now: 'your parcel has cleared UK customs' + (when ? ' (' + when + ')' : '') + ' and is being handed to the UK courier for delivery', eta: 'Parcels at this stage usually reach you within 1–3 working days.', chase: 4 },
+    arrived_uk: { now: 'your parcel has arrived in the UK' + (when ? ' (' + when + ')' : '') + ' and is going through import clearance before the UK courier takes it', eta: 'Parcels at this stage usually reach you within 2–4 working days.', chase: 5 },
+    customs_hold: { now: 'your parcel has reached the UK and is with UK customs for the routine import checks' + (when ? ' (since ' + when + ')' : ''), eta: 'Once it is released it goes straight to the UK courier for delivery, usually within a few working days.', chase: 5 },
+    in_flight: { now: 'your parcel has left the international sorting centre and is on its way to the UK' + (when ? ' (latest scan ' + when + ')' : ''), eta: 'When it lands it is cleared and handed to the UK courier, who delivers it to you.', chase: 6 },
+    origin: { now: 'your parcel has been dispatched and is at the international sorting centre, being prepared for its flight to the UK' + (when ? ' (latest scan ' + when + ')' : ''), eta: 'It then flies to the UK and is handed to the UK courier for delivery.', chase: 7 },
+    no_scan: { now: 'your parcel has been dispatched with the tracking number ' + num + ', and the tracking will show its first scan when the carrier logs it, which can take a day or two at the start', eta: 'You will then be able to see each step of its journey.', chase: 5 },
+    delayed: { now: cp + ' has reported a delay with your parcel' + (when ? ' on ' + when : '') + ': ' + quoted + '. It is still on its way to you', eta: 'Delays like this usually clear within a day or two.', chase: 3 },
+    other: { now: 'your parcel is on its way to you. ' + lastScan, eta: 'I am following it every day until it reaches you.', chase: 4 },
+  };
+  if (WAY[kind]) {
+    const w = WAY[kind];
+    add('Where it is now', 'Here is an update on ' + what + ': ' + w.now + '. ' + w.eta + (follow ? '\n\n' + follow : ''));
+    add('Full update', timeline + '\n\n' + w.eta + quietLine + (follow && !/tracking number/.test(timeline) ? '\n\n' + follow : ''));
+    add('Sorry for the wait', 'I am sorry ' + what + ' is taking a little longer than you hoped. Rest assured it is on its way: ' + w.now + '.' + (quietLine || ' I am keeping an eye on it every day until it is with you.') + ' ' + w.eta + ' Thank you for bearing with us.');
+    add('If it has not arrived', What + ' is on its way: ' + w.now + '. ' + w.eta + ' If it has not arrived by ' + by(w.chase) + ', please message me here and I will chase it for you straight away.' + (follow ? '\n\n' + follow : ''));
+  } else if (kind === 'attempt' || kind === 'address') {
+    const tried = Cp + ' tried to deliver ' + what + (when ? ' on ' + when : '') + ', but the delivery did not go through. Their note says: ' + quoted + '.';
+    const next = cp + ' normally tries again on the next working day, or leaves a card telling you how to rearrange the delivery or collect the parcel.';
+    const how = 'To get it quickly you can rearrange the delivery, choose a safe place or a neighbour, or collect it from a collection point' + (cpN ? ' on the ' + cpN + ' website or app' + (num ? ' with the tracking number ' + num + (pcNeed ? ' and your postcode' : '') : '') : '') + ', or with the card they left.';
+    const ask = 'Could you please reply with your full delivery address — house number or name, street, town and postcode — and any delivery notes (for example a safe place or a door code)? I will pass them straight to ' + cp + ' so the next attempt goes through.';
+    if (kind === 'address') {
+      add('Check the address', Cp + ' tried to deliver ' + what + (when ? ' on ' + when : '') + ' and reported a problem with the address: ' + quoted + '. ' + ask);
+      add('What happened', tried + ' ' + next);
+    } else {
+      add('What happened', tried + ' ' + next + (follow ? '\n\n' + follow : ''));
+      add('How to get it', 'Good news — your parcel is already with ' + cp + ' and they tried to deliver it' + (when ? ' on ' + when : '') + ' (' + quoted + '). ' + how);
+    }
+    add(kind === 'address' ? 'How to get it' : 'Check the address', kind === 'address' ? 'About ' + what + ': ' + how.charAt(0).toLowerCase() + how.slice(1) + ' ' + ask : tried + ' Just in case, ' + ask.charAt(0).toLowerCase() + ask.slice(1));
+    add('Full update', timeline + '\n\nYour parcel is safe with ' + cp + ' in the UK; it just needs another attempt or a collection. Please message me here if you need any help with it.');
+  } else if (kind === 'collect') {
+    const ready = What + ' is waiting for you to collect' + (when ? ' (since ' + when + ')' : '') + '. ' + lastScan;
+    add('Ready to collect', ready + ' ' + cp + ' will have sent you the collection details (a code or a card) by email, text or their app. Please collect it as soon as you can, as collection points only keep parcels for a limited time.');
+    add('Full update', timeline + '\n\nIt is ready for you to collect now.' + (follow ? '\n\n' + follow : ''));
+    add('Collection details', 'Your parcel is ready to collect' + (when ? ' since ' + when : '') + '. If you have not received the collection code or card, ' + (cpN ? 'the ' + cpN + ' website or app will show it' + (num ? ' with the tracking number ' + num + (pcNeed ? ' and your postcode' : '') : '') : 'the courier can resend it') + '. Please message me here if you have any trouble getting it.');
+    add('Reminder', 'Just a friendly reminder that ' + what + ' is waiting for you at the collection point' + (day ? ' since ' + day : '') + '. Please collect it soon so it is not sent back. Thank you!');
+  } else if (kind === 'delivered') {
+    const note = scan ? ' The courier\'s note says: ' + quoted + '.' : '';
+    add('Delivered — where to look', 'The tracking shows ' + what + ' was delivered' + (when ? ' on ' + when : '') + ' by ' + cp + '.' + note + ' If you have not found it yet, please check around the property — a porch, a safe place, the bins or a shed — and with your neighbours and anyone else at the address.');
+    add('Full delivery record', timeline + '\n\nIf you find it, wonderful — I hope you enjoy it. If not, please let me know and I will take it up with ' + cp + ' for you.');
+    add('Not found — we are checking', 'I am sorry you have not found ' + what + '. ' + Cp + ' recorded it as delivered' + (when ? ' on ' + when : '') + (scan ? ' (' + quoted + ')' : '') + '. I am asking ' + cp + ' for their proof of delivery and will come back to you with what they say. In the meantime, please check with your neighbours and around the property.');
+    add('Hope you like it', 'I can see ' + what + ' was delivered' + (when ? ' on ' + when : '') + '. I hope you are happy with it — if anything is not right, please message me here first and I will help straight away.');
+  } else if (kind === 'returned') {
+    add('Checking with the courier', 'I have seen that the tracking for ' + what + ' shows: ' + quoted + (when ? ' (' + when + ')' : '') + '. I am checking with ' + cp + ' now. Could you please confirm your full delivery address, including the house number and postcode, so I can make sure the details are right?');
+    add('Full update', timeline + '\n\nI am looking into this with ' + cp + ' and will update you as soon as I hear back.');
+    add('Confirm your details', 'About ' + what + ': ' + Cp + ' has reported ' + quoted + (when ? ' on ' + when : '') + '. So I can sort this out quickly, please reply with your full address and a phone number the courier can use, and tell me if you will be away in the next few days.');
+    add('We are on it', 'I wanted to let you know I am on top of ' + what + '. ' + lastScan + ' I am following it up with ' + cp + ' and will message you with the next step within 1–2 working days.');
+  } else {
+    /* no tracking number in the books yet */
+    add('Being prepared', 'Thank you for your order' + (item ? ' of ' + item : '') + '. I am checking its dispatch details now and will send you the tracking number as soon as it is available.');
+    add('Thank you for waiting', 'Thank you for your patience with ' + what + '. It is being looked after and I will update you with the tracking as soon as it is on its way.');
+    add('We are on it', 'I am personally following ' + what + ' and will message you here the moment there is tracking to share.');
+    add('If you have any questions', 'Thank you for your order' + (item ? ' of ' + item : '') + '. If you have any questions while it is on its way, please message me here and I will help straight away.');
+  }
+  return { kind, kind_label: TK_KIND_LABEL[kind] || kind, scan, scan_at: String(t.latest_at || ''), courier: cpN, options: O.slice(0, 4) };
+}
+async function tkReplyData(env, id) {
+  const o = await env.DB.prepare('SELECT o.order_id, o.account, o.buyer, o.buyer_name, o.item_id, o.created_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.order_id = ?1').bind(id).first().catch(() => null);
+  if (!o) return null;
+  const t = await env.DB.prepare("SELECT tracking, courier, dest_cp, stage, flag, flag_desc, latest_desc, latest_at, events, delivered_at FROM track_trace WHERE order_id = ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') ORDER BY latest_at DESC LIMIT 1").bind(id).first().catch(() => null);
+  return { o, t: t || {} };
 }
 async function ttRules(env) {
   const out = Object.assign({}, TT_RULES_DEFAULT);
@@ -37446,39 +37589,91 @@ const ROUTES = {
         sent_total: Number(sent && sent.n) || 0, last_sent: (sent && sent.last) || '' };
     },
   },
+  /* 9 Dec (owner): under each row, the four replies built from that parcel's latest scan, and the buyer's postcode for the
+     couriers whose tracking page asks for it (Evri, Yodel) — read once from eBay's order (Fulfillment, not the Trading pool) */
+  trackingReplyOptions: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureTrackTraceSchema(ctx.env);
+      const ids = [...new Set((Array.isArray(p.order_ids) ? p.order_ids : String(p.order_ids || '').split(',')).map(s => String(s || '').trim()).filter(Boolean))].slice(0, 40);
+      const addrFor = new Set((Array.isArray(p.addr) ? p.addr : []).map(s => String(s || '').trim()));
+      const out = [], need = [];
+      for (const id of ids) {
+        const d = await tkReplyData(ctx.env, id);
+        if (!d) { out.push({ order_id: id, ok: false, why: 'not in the engine’s eBay orders' }); continue; }
+        const R = tkReplyOptions(d.o, d.t);
+        const a = await ctx.env.DB.prepare('SELECT postcode, town FROM tk_order_addr WHERE order_id = ?1').bind(id).first().catch(() => null);
+        const x = { order_id: id, ok: true, account: d.o.account, tracking: String(d.t.tracking || ''), postcode: a ? String(a.postcode || '') : '', town: a ? String(a.town || '') : '',
+          kind: R.kind, kind_label: R.kind_label, scan: R.scan, scan_at: R.scan_at, courier: R.courier, options: R.options };
+        if (!a && addrFor.has(id)) need.push(x);
+        out.push(x);
+      }
+      for (let i = 0; i < need.length; i += 8) {
+        await Promise.all(need.slice(i, i + 8).map(async (x) => {
+          try {
+            const r = await ebayRestFetch(ctx.env, x.account, 'GET', '/sell/fulfillment/v1/order/' + encodeURIComponent(x.order_id));
+            if (!r.ok) { x.addr_err = 'eBay answered HTTP ' + r.status; return; }
+            let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { j = {}; }
+            const ca = ((((j.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo || {}).contactAddress || {};
+            x.postcode = String(ca.postalCode || '').toUpperCase().trim().slice(0, 12); x.town = String(ca.city || '').trim().slice(0, 60);
+            await ctx.env.DB.prepare("INSERT INTO tk_order_addr (order_id, postcode, town, at) VALUES (?1, ?2, ?3, datetime('now')) ON CONFLICT(order_id) DO UPDATE SET postcode = ?2, town = ?3, at = datetime('now')").bind(x.order_id, x.postcode, x.town).run();
+          } catch (e) { x.addr_err = String(e && e.message || e).slice(0, 120); }
+        }));
+      }
+      return { results: out };
+    },
+  },
   trackingNotifySend: {
     auth: 'any', fn: async (p, ctx) => {
       if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
       await ensureTrackTraceSchema(ctx.env);
+      /* two kinds of send: one of the owner's three saved options for every ticked order (opt 1-3), or (9 Dec, scan: 1)
+         each order its own pick of the four replies built from its latest scan — stored as opt 11-14 */
+      const scanMode = !!p.scan;
       const opt = Math.max(1, Math.min(3, Number(p.opt) || 1));
-      const row = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tk_notify_templates'").first().catch(() => null);
-      let T = []; try { T = JSON.parse((row && row.value) || '[]'); } catch (e) { T = []; }
-      const tpl = String(((T[opt - 1] || {}).text) || '').replace(/\r/g, '').trim();
-      if (!tpl) throw new Error('SAY: Option ' + opt + ' has no text yet — write it in "Buyer messages" on this page and save');
-      const ids = [...new Set((Array.isArray(p.order_ids) ? p.order_ids : String(p.order_ids || '').split(',')).map(s => String(s || '').trim()).filter(Boolean))].slice(0, 10);
-      if (!ids.length) throw new Error('SAY: tick at least one order');
+      const picks = {};
+      if (scanMode) for (const x of (Array.isArray(p.picks) ? p.picks : [])) { const n = Math.max(0, Math.min(4, Number(x && x.opt) || 0)); const id = String((x && x.order_id) || '').trim(); if (id && n) picks[id] = n; }
+      let tpl = '';
+      if (!scanMode) {
+        const row = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'tk_notify_templates'").first().catch(() => null);
+        let T = []; try { T = JSON.parse((row && row.value) || '[]'); } catch (e) { T = []; }
+        tpl = String(((T[opt - 1] || {}).text) || '').replace(/\r/g, '').trim();
+        if (!tpl) throw new Error('SAY: Option ' + opt + ' has no text yet — write it in "Buyer messages" on this page and save');
+      }
+      const ids = scanMode ? Object.keys(picks).slice(0, 10)
+        : [...new Set((Array.isArray(p.order_ids) ? p.order_ids : String(p.order_ids || '').split(',')).map(s => String(s || '').trim()).filter(Boolean))].slice(0, 10);
+      if (!ids.length) throw new Error(scanMode ? 'SAY: pick a reply option (1-4) for at least one ticked order' : 'SAY: tick at least one order');
       const doSend = !!p.send;
       if (doSend && (await tfFlag(ctx.env, 'tk_notify_live', 'on')) === 'off') throw new Error('SAY: sending from this page is switched off (tk_notify_live)');
       const who = String(ctx.email || '');
       const out = [];
       for (const id of ids) {
-        const o = await ctx.env.DB.prepare("SELECT o.order_id, o.account, o.buyer, o.buyer_name, o.item_id, o.created_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.order_id = ?1").bind(id).first().catch(() => null);
+        const d = await tkReplyData(ctx.env, id);
+        const o = d && d.o;
         if (!o) { out.push({ order_id: id, ok: false, why: 'not in the engine\'s eBay orders' }); continue; }
         if (String(o.status || '') === 'CANCELLED' || String(o.cancel_state || '') === 'CANCELED') { out.push({ order_id: id, ok: false, why: 'cancelled on eBay' }); continue; }
         const ageD = (Date.now() - (Date.parse(o.created_at) || 0)) / 86400000;
         if (ageD > 30) { out.push({ order_id: id, ok: false, why: 'ordered more than 30 days ago (policy: no messages after day 30)' }); continue; }
         if (!o.buyer || !o.item_id) { out.push({ order_id: id, ok: false, why: 'no buyer or item on the order' }); continue; }
-        const tr = await ctx.env.DB.prepare("SELECT tracking, courier, dest_cp FROM track_trace WHERE order_id = ?1 AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR') LIMIT 1").bind(id).first().catch(() => null);
-        const first = String(o.buyer_name || '').trim().split(/\s+/)[0] || '';
-        const nice = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'there';
+        const tr = d.t || {};
+        let text = '', useOpt = opt, optName = 'Option ' + opt;
+        if (scanMode) {
+          const R = tkReplyOptions(o, tr), oo = R.options[picks[id] - 1];
+          if (!oo) { out.push({ order_id: id, ok: false, why: 'this parcel has no reply option ' + picks[id] }); continue; }
+          text = oo.text; useOpt = 10 + picks[id]; optName = 'Reply ' + picks[id] + ' (' + oo.name + ')';
+        } else {
+          const first = String(o.buyer_name || '').trim().split(/\s+/)[0] || '';
+          const nice = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'there';
+          const title = String(o.title || 'your item').slice(0, 80);
+          text = tpl.replace(/\{name\}/gi, nice).replace(/\{order\}/gi, String(o.order_id)).replace(/\{item\}/gi, title)
+            .replace(/\{tracking\}/gi, String(tr.tracking || '')).replace(/\{courier\}/gi, String(tr.dest_cp || tr.courier || 'the courier')).slice(0, 2000);
+        }
         const title = String(o.title || 'your item').slice(0, 80);
-        const text = tpl.replace(/\{name\}/gi, nice).replace(/\{order\}/gi, String(o.order_id)).replace(/\{item\}/gi, title)
-          .replace(/\{tracking\}/gi, String((tr && tr.tracking) || '')).replace(/\{courier\}/gi, String((tr && (tr.dest_cp || tr.courier)) || 'the courier')).slice(0, 2000);
         const prior = await ctx.env.DB.prepare("SELECT opt, at FROM track_notify WHERE order_id = ?1 AND status = 'SENT' ORDER BY at DESC LIMIT 1").bind(id).first().catch(() => null);
-        if (!doSend) { out.push({ order_id: id, ok: true, preview: text, buyer: o.buyer, account: o.account, prior: prior ? [Number(prior.opt), prior.at] : null }); continue; }
-        if (prior && Number(prior.opt) === opt && !p.again) { out.push({ order_id: id, ok: false, why: 'Option ' + opt + ' was already sent ' + String(prior.at).slice(0, 16).replace('T', ' ') + ' UTC' }); continue; }
+        if (!doSend) { out.push({ order_id: id, ok: true, opt: useOpt, opt_name: optName, preview: text, buyer: o.buyer, account: o.account, prior: prior ? [Number(prior.opt), prior.at] : null }); continue; }
+        if (prior && Number(prior.opt) === useOpt && !p.again) { out.push({ order_id: id, ok: false, why: optName + ' was already sent ' + String(prior.at).slice(0, 16).replace('T', ' ') + ' UTC' }); continue; }
         const ins = await ctx.env.DB.prepare("INSERT INTO track_notify (order_id, account, buyer, item_id, opt, text, status, detail, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'SENDING', '', ?7, ?8)")
-          .bind(id, String(o.account || ''), String(o.buyer), String(o.item_id), opt, text, who, new Date().toISOString()).run();
+          .bind(id, String(o.account || ''), String(o.buyer), String(o.item_id), useOpt, text, who, new Date().toISOString()).run();
         const rid = ins && ins.meta && ins.meta.last_row_id;
         let ok = false, detail = '';
         try {
@@ -37492,12 +37687,12 @@ const ROUTES = {
         } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
         const at = new Date().toISOString();
         if (rid) await ctx.env.DB.prepare('UPDATE track_notify SET status = ?2, detail = ?3, at = ?4 WHERE id = ?1').bind(rid, ok ? 'SENT' : 'FAIL', detail, at).run().catch(() => {});
-        try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'TK_NOTIFY_SENT' : 'TK_NOTIFY_FAIL', id, (String(o.account) + ' -> ' + o.buyer + ' (Option ' + opt + '): ' + detail).slice(0, 300)).run(); } catch (e) {}
-        out.push({ order_id: id, ok, why: ok ? '' : detail, at: ok ? at : '' });
+        try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'TK_NOTIFY_SENT' : 'TK_NOTIFY_FAIL', id, (String(o.account) + ' -> ' + o.buyer + ' (' + optName + '): ' + detail).slice(0, 300)).run(); } catch (e) {}
+        out.push({ order_id: id, ok, opt: useOpt, why: ok ? '' : detail, at: ok ? at : '' });
       }
       const nSent = out.filter(x => x.ok).length;
-      if (doSend && nSent) { try { await queueNotify(ctx.env, 'management', 'Tracking message', '🔵 ' + who + ' sent Option ' + opt + ' to ' + nSent + ' buyer' + (nSent === 1 ? '' : 's') + ' from the eBay Live Tracking page.', 'engine:tknotify:' + Date.now()); } catch (e) {} }
-      return { opt, sent: doSend, n_ok: nSent, results: out };
+      if (doSend && nSent) { try { await queueNotify(ctx.env, 'management', 'Tracking message', '🔵 ' + who + ' sent ' + (scanMode ? 'scan replies' : 'Option ' + opt) + ' to ' + nSent + ' buyer' + (nSent === 1 ? '' : 's') + ' from the eBay Live Tracking page.', 'engine:tknotify:' + Date.now()); } catch (e) {} }
+      return { opt, scan: scanMode, sent: doSend, n_ok: nSent, results: out };
     },
   },
   /* a timed read of the global tracking for a few numbers, to see whether and how fast it answers

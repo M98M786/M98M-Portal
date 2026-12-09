@@ -744,7 +744,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['csShadowBoard','csShadowCase','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csPostOrderDetail','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
+var ENGINE_ACTIONS = ['csShadowBoard','csShadowCase','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csPostOrderDetail','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-0222';
+var BUILD = '20261209-0237';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -46801,7 +46801,12 @@ function saveSchedule() {
     '.tk-audit table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.tk-audit td{padding:5px 8px 5px 0;border-top:1px solid rgba(255,255,255,.05);vertical-align:top;color:var(--text-2)}.tk-audit td.k{white-space:nowrap;font-weight:800;color:var(--text-1)}.tk-audit td.v{white-space:nowrap;font-variant-numeric:tabular-nums}.tk-audit td.d{color:var(--text-3);font-size:11.5px}.tk-audit .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:-1px;background:var(--ok,#4fbf6a)}.tk-audit .dot.warn{background:var(--warn,#e0a800)}.tk-audit .dot.bad{background:var(--bad,#e5533d)}.tk-audit .showb{border:1px solid var(--gold-line);border-radius:7px;background:transparent;color:var(--gold-a);padding:2px 8px;font:inherit;font-size:11px;font-weight:800;cursor:pointer}' +
     '.tk-why{}.tk-w10{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:8px 0}.tk-w10 .r{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:10px 12px;font-size:12px;color:var(--text-2);line-height:1.5}.tk-w10 .r.bad{border-color:rgba(229,83,61,.45)}.tk-w10 .r.warn{border-color:rgba(224,168,0,.45)}.tk-w10 .r .t{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}.tk-w10 .r .t b{font-size:13px;color:var(--text-1)}.tk-w10 .r .t .n{margin-left:auto;font-size:20px;font-weight:900;color:var(--bad,#e5533d)}.tk-w10 .r.warn .t .n{color:var(--warn,#e0a800)}.tk-w10 .r .ev{margin-top:6px;padding-top:6px;border-top:1px dashed var(--gold-line);color:var(--text-3);font-size:11.5px}.tk-w10 .r .ev b{color:var(--text-1)}.tk-w10 .r .ru{color:var(--text-2)}.tk-w10 .r .ru b{color:var(--text-1)}' +
     '.tk-mbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 8px;padding:8px 10px;border:1px solid var(--gold-line);border-radius:10px;background:rgba(212,175,55,.05);font-size:12px}.tk-mbar label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--text-2);font-weight:700}.tk-mbar .mn{color:var(--text-3);font-weight:700}.tk-mbar .mn b{color:var(--gold-a)}.tk-mopt{border:1px solid var(--gold-line);background:transparent;color:var(--text-2);border-radius:8px;padding:4px 10px;font-size:11.5px;font-weight:800;cursor:pointer}.tk-mopt.on{background:var(--gold-a);color:#111;border-color:var(--gold-a)}.tk-mopt.empty{opacity:.45}.tk-msend{border:0;background:#2f6fde;color:#fff;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:800;cursor:pointer}.tk-msend:disabled{opacity:.5;cursor:default}.tk-medit{color:var(--gold-a);font-weight:700;cursor:pointer;text-decoration:underline;font-size:11.5px;background:none;border:0}.tk-mck{width:15px;height:15px;cursor:pointer;accent-color:#2f6fde}.tk-mconf{flex-basis:100%;margin-top:4px;padding:8px 10px;border-radius:8px;border:1px solid rgba(47,111,222,.55);background:rgba(47,111,222,.08);color:var(--text-2);font-size:12px;line-height:1.5}.tk-mconf pre{white-space:pre-wrap;font-family:inherit;margin:6px 0;padding:8px;border-radius:6px;background:rgba(0,0,0,.25);color:var(--text-1)}.tk-mconf .row{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.tk-mconf .bad{color:#ff8a76}.tk-mconf .ok{color:#6fd98a}.tk-tpls{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.tk-tpl{border:1px solid var(--gold-line);border-radius:10px;padding:10px}.tk-tpl input{width:100%;box-sizing:border-box;margin-bottom:6px;background:rgba(0,0,0,.2);border:1px solid var(--gold-line);color:var(--text-1);border-radius:6px;padding:5px 8px;font-weight:800}.tk-tpl textarea{width:100%;box-sizing:border-box;min-height:150px;background:rgba(0,0,0,.2);border:1px solid var(--gold-line);color:var(--text-1);border-radius:6px;padding:8px;font:inherit;font-size:12.5px;line-height:1.45;resize:vertical}.tk-tpl .k{font-size:10.5px;color:var(--text-3);font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}.tk-cl{font-size:10.5px;color:var(--text-3);margin-left:4px;font-weight:700}.tk-cl a{color:var(--text-3)!important;font-weight:700}.tk-hint2{display:block;color:#9fc1ff;font-size:11px;margin-top:2px}',
-    '.tk-rows{width:100%;border-collapse:collapse;font-size:12px}.tk-rows th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);padding:4px 8px 4px 0;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-rows td{padding:5px 8px 5px 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}.tk-rows td.mono,.tk-rows a.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}.tk-rows a{color:var(--gold-a);text-decoration:none;font-weight:700}.tk-rows a:hover{text-decoration:underline}.tk-rows td.w{white-space:nowrap}.tk-rows td.dim{color:var(--text-3)}.tk-rows .ti{color:var(--text-3);font-size:11px;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-rows .sc{color:var(--text-2);font-size:11.5px}.tk-rows .sc small{color:var(--text-3)}'
+    '.tk-rows{width:100%;border-collapse:collapse;font-size:12px}.tk-rows th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3);padding:4px 8px 4px 0;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-rows td{padding:5px 8px 5px 0;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}.tk-rows td.mono,.tk-rows a.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}.tk-rows a{color:var(--gold-a);text-decoration:none;font-weight:700}.tk-rows a:hover{text-decoration:underline}.tk-rows td.w{white-space:nowrap}.tk-rows td.dim{color:var(--text-3)}.tk-rows .ti{color:var(--text-3);font-size:11px;display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tk-rows .sc{color:var(--text-2);font-size:11.5px}.tk-rows .sc small{color:var(--text-3)}',
+    /* 9 Dec (owner): copy lines under the tracking link, the four scan replies under each row, the 1-4 pick beside the tick */
+    '.tk-cp{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text-3);margin-top:3px;white-space:nowrap}.tk-cp code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--text-1);user-select:all}.tk-cp .dim{color:var(--text-3)}.tk-cpb{border:1px solid var(--gold-line);background:transparent;color:var(--gold-a);border-radius:5px;padding:0 6px;font-size:10px;font-weight:800;cursor:pointer;line-height:16px}.tk-cpb:hover{border-color:var(--gold-a)}.tk-cpb.ok{color:#6fd98a;border-color:rgba(79,191,106,.5)}' +
+    '.tk-rows tr.tk-rx td{padding:0 0 10px 0;border-bottom:1px solid rgba(255,255,255,.09)}.tk-rxk{font-size:10.5px;color:var(--text-3);margin:0 0 4px}.tk-rxk b{color:var(--text-1)}.tk-rxw{display:grid;grid-template-columns:repeat(4,minmax(210px,1fr));gap:6px}@media(max-width:1200px){.tk-rxw{grid-template-columns:repeat(2,minmax(210px,1fr))}}' +
+    '.tk-rxo{border:1px solid var(--gold-line);border-radius:8px;padding:6px 8px;background:rgba(0,0,0,.14)}.tk-rxo.on{border-color:#2f6fde;box-shadow:0 0 0 1px #2f6fde inset;background:rgba(47,111,222,.10)}.tk-rxo .h{font-size:10.5px;font-weight:800;color:var(--gold-a);margin-bottom:3px;cursor:pointer}.tk-rxo .h:hover{text-decoration:underline}.tk-rxo.on .h{color:#8fb4ff}.tk-rxo .x{white-space:pre-wrap;font-size:11.5px;line-height:1.42;color:var(--text-2);max-height:10.5em;overflow:auto}.tk-o .tk-rxc{margin-top:8px}' +
+    '.tk-pk{display:inline-flex;gap:2px;margin-left:5px;vertical-align:middle}.tk-pk button{width:19px;height:19px;border:1px solid var(--gold-line);background:transparent;color:var(--text-2);border-radius:4px;font-size:10.5px;font-weight:800;cursor:pointer;padding:0;line-height:17px}.tk-pk button:hover{border-color:#2f6fde}.tk-pk button.on{background:#2f6fde;border-color:#2f6fde;color:#fff}'
   );
 
   var WINS = [['d13', '13 days'], ['d15', '15 days'], ['d20', '20 days'], ['d25', '25 days'], ['d30', '30 days'], ['custom', 'Custom']];
@@ -46940,7 +46945,7 @@ function saveSchedule() {
           '<details class="tk-help sh" id="tkSheetBox"><summary>Compare with the team’s Delivery Status column (not used for any count)</summary><div class="bx"><div class="tk-note" style="margin:0 0 8px">The column as the team filled it, box by box. Delivered on this page means the courier’s scan says so — these boxes only show where the book agrees or lags.</div><div class="tk-tiles" id="tkSheet"></div></div></details>' +
         '</div></details></div></div>' +
         /* 7 Dec (owner): the three buyer messages, kept here; every list of parcels on the page can send one */
-        '<div class="card enter d1" style="margin-bottom:14px" id="tkTplCard"><div class="hd">Buyer messages <span class="hint">your three options · on any list of parcels on this page tick the orders, press an option (Option 1 is the default) and Submit to eBay customer service: the engine sends it to each buyer through eBay</span></div><div class="bd" id="tkTpls"><div class="tk-empty">reading…</div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkTplCard"><div class="hd">Buyer messages <span class="hint">on any list of parcels on this page, under each row are four replies written from that parcel’s latest scan — pick 1–4 for each buyer (or one number for all ticked); a ticked row with no pick gets your saved option below (Option 1 is the default) · then Submit to eBay customer service: the engine sends each buyer its message through eBay</span></div><div class="bd" id="tkTpls"><div class="tk-empty">reading…</div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>' +
         /* 5 Dec (owner): the self-check goes to the END of the page */
         '<div id="tkAudit"></div>';
@@ -46951,7 +46956,13 @@ function saveSchedule() {
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
-      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; load(true); };
+      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; TK.rx = {}; load(true); };
+      TK.rx = TK.rx || {}; TK.pick = TK.pick || {};
+      if (TK.rxTimer) clearInterval(TK.rxTimer);
+      TK.rxTimer = setInterval(function () {
+        if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') { clearInterval(TK.rxTimer); TK.rxTimer = null; return; }
+        rxTick();
+      }, 1200);
       if (!TK.msgBound) { document.addEventListener('click', msgClick); TK.msgBound = true; }
       TK.mopt = TK.mopt || 1; loadTpl(function () { if (TK.data) paint(); });
       load(false);
@@ -46961,7 +46972,7 @@ function saveSchedule() {
         if (document.hidden) return;
         /* 7 Dec: never repaint under someone ticking buyers to message */
         if (document.querySelector('input[data-tkmo]:checked') || document.querySelector('[data-tkmconf][style*="block"]')) return;
-        TK.lists = {};
+        TK.lists = {}; TK.rx = {};
         load(false, true);
       }, 300000);
     }
@@ -47492,8 +47503,8 @@ function saveSchedule() {
   function trkLink(r) {
     if (!r.tracking) return '<span class="dim">—</span>';
     var n = encodeURIComponent(r.tracking), ck = HANDED[r.stage] ? courierKey(r) : '';
-    if (ck && COURIER[ck]) return '<a class="mono" href="' + esc(COURIER[ck][1](n)) + '" target="_blank" rel="noopener noreferrer" title="' + esc('open on ' + COURIER[ck][0] + '’s own tracking page (the UK courier has it)') + '">' + esc(r.tracking) + ' ↗</a><span class="tk-cl">' + esc(COURIER[ck][0]) + ' · <a href="' + globalHref(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="the global tracking (China leg)">global ↗</a></span>';
-    return '<a class="mono" href="' + globalHref(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="open in the global tracking (the parcel has not reached the UK courier yet)">' + esc(r.tracking) + ' ↗</a>';
+    if (ck && COURIER[ck]) return '<a class="mono" href="' + esc(COURIER[ck][1](n)) + '" target="_blank" rel="noopener noreferrer" title="' + esc('open on ' + COURIER[ck][0] + '’s own tracking page (the UK courier has it)') + '">' + esc(r.tracking) + ' ↗</a><span class="tk-cl">' + esc(COURIER[ck][0]) + ' · <a href="' + globalHref(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="the global tracking (China leg)">global ↗</a></span>' + copyLines(r);
+    return '<a class="mono" href="' + globalHref(r.tracking) + '" target="_blank" rel="noopener noreferrer" title="open in the global tracking (the parcel has not reached the UK courier yet)">' + esc(r.tracking) + ' ↗</a>' + copyLines(r);
   }
   /* InPost's own scans after its depot do not reach the global tracking (checked 7 Dec: last global line "arrived at depot"
      while InPost's page moved on), and InPost's site does not let a machine read it — so the row says so */
@@ -47505,15 +47516,18 @@ function saveSchedule() {
   /* ---- 7 Dec (owner): message the buyers of any list of parcels ---- */
   function msgPill(r) {
     if (!r.msg) return '';
-    return ' <span class="tk-pill sh" title="' + esc('Option ' + r.msg[0] + ' sent ' + niceAt(r.msg[1])) + '">msg ' + esc(String(r.msg[0])) + ' · ' + esc(niceAt(r.msg[1]).split(' ').slice(0, 2).join(' ')) + '</span>';
+    var sc = Number(r.msg[0]) > 10, lab = sc ? 'reply ' + (Number(r.msg[0]) - 10) : 'msg ' + r.msg[0];
+    return ' <span class="tk-pill sh" title="' + esc((sc ? 'Scan reply Option ' + (Number(r.msg[0]) - 10) : 'Saved Option ' + r.msg[0]) + ' sent ' + niceAt(r.msg[1])) + '">' + esc(lab) + ' · ' + esc(niceAt(r.msg[1]).split(' ').slice(0, 2).join(' ')) + '</span>';
   }
   function canMsg() { return !!(TK.tpl && TK.tpl.can_send); }
-  function msgCk(r) { return canMsg() && r.order_id && !r.cancelled ? '<input type="checkbox" class="tk-mck" data-tkmo="' + esc(r.order_id) + '" title="tick to message this buyer">' : ''; }
+  function msgCk(r) { return canMsg() && r.order_id && !r.cancelled ? '<input type="checkbox" class="tk-mck" data-tkmo="' + esc(r.order_id) + '" title="tick to message this buyer">' + pickerHtml(r) : ''; }
   function msgBar() {
     if (!canMsg()) return '';
     var T = (TK.tpl && TK.tpl.templates) || [], o = TK.mopt || 1;
     return '<div class="tk-mbar"><label><input type="checkbox" class="tk-mck" data-tkmall="1"> select all</label><span class="mn" data-tkmn="1"><b>0</b> ticked</span>' +
-      '<span class="tk-lbl" style="margin-left:6px">Message</span>' +
+      '<span class="tk-lbl" style="margin-left:6px">Reply for all ticked</span>' +
+      [1, 2, 3, 4].map(function (n) { return '<button type="button" class="tk-mopt" data-tkpall="' + n + '" title="' + esc('give every ticked buyer reply Option ' + n + ' — the four replies are written under each row from that parcel’s latest scan') + '">' + n + '</button>'; }).join('') +
+      '<span class="tk-lbl" style="margin-left:6px" title="sent to ticked rows that have no reply picked">or saved message</span>' +
       [1, 2, 3].map(function (i) { var t = T[i - 1] || {}; return '<button type="button" class="tk-mopt' + (o === i ? ' on' : '') + (String(t.text || '').trim() ? '' : ' empty') + '" data-tkmopt="' + i + '" title="' + esc(String(t.text || '(no text yet)').slice(0, 300)) + '">' + esc(t.name || ('Option ' + i)) + '</button>'; }).join('') +
       '<button type="button" class="tk-msend" data-tkmsend="1">Submit to eBay customer service</button>' +
       '<button type="button" class="tk-medit" data-tkmedit="1">edit the options</button>' +
@@ -47537,6 +47551,16 @@ function saveSchedule() {
   function msgClick(e) {
     var t = e.target; if (!t || !t.getAttribute) return;
     var sc;
+    if (t.getAttribute('data-tkcopy')) { copyText(t.getAttribute('data-tkcopy'), t); return; }
+    if (t.getAttribute('data-tkpick')) { var pp = String(t.getAttribute('data-tkpick')).split('|'), pn = Number(pp[1]) || 0; setPick(pp[0], ((TK.pick || {})[pp[0]] === pn) ? 0 : pn, true); return; }
+    if (t.getAttribute('data-tkpall')) {
+      sc = scopeOf(t); if (!sc) return;
+      var ids0 = ticked(sc), pa = Number(t.getAttribute('data-tkpall')) || 0, bx0 = sc.querySelector('[data-tkmconf]');
+      if (!ids0.length) { if (bx0) { bx0.style.display = 'block'; bx0.innerHTML = 'Tick the orders first (or “select all”), then press the reply number for all of them.'; } return; }
+      ids0.forEach(function (id) { setPick(id, pa, false); });
+      if (bx0) { bx0.style.display = 'block'; bx0.innerHTML = 'Reply Option ' + pa + ' picked for the <b>' + cnt(ids0.length) + '</b> ticked buyer' + (ids0.length === 1 ? '' : 's') + ' — each one’s own text is under its row. Change any row’s pick with its 1–4 boxes, then press Submit.'; }
+      return;
+    }
     if (t.getAttribute('data-tkmopt')) {
       TK.mopt = Number(t.getAttribute('data-tkmopt')) || 1;
       Array.prototype.forEach.call(document.querySelectorAll('[data-tkmopt]'), function (b) { b.classList.toggle('on', Number(b.getAttribute('data-tkmopt')) === TK.mopt); });
@@ -47549,43 +47573,136 @@ function saveSchedule() {
     if (t.getAttribute('data-tkmgo')) { sc = scopeOf(t); if (sc) msgGo(sc); return; }
     if (t.getAttribute('data-tkmno')) { sc = scopeOf(t); var bx = sc && sc.querySelector('[data-tkmconf]'); if (bx) { bx.style.display = 'none'; bx.innerHTML = ''; } return; }
   }
-  /* first a preview of the exact text for the first ticked buyer, then Send now */
+  /* first a preview of the exact text for the first ticked buyer of each kind, then Send now. 9 Dec (owner): a ticked row
+     with a reply picked (1-4) gets that reply, written from its own latest scan; a ticked row with no pick gets the saved option */
+  function prevMsg(id) {
+    var hit = null;
+    Object.keys(TK.lists || {}).forEach(function (k) { ((TK.lists[k] || {}).list || []).forEach(function (rr) { if (rr.order_id === id && rr.msg) hit = rr.msg; }); });
+    ((TK.data || {}).list || []).forEach(function (rr) { if (rr.order_id === id && rr.msg) hit = rr.msg; });
+    return hit;
+  }
   function msgAsk(sc) {
     var ids = ticked(sc), bx = sc.querySelector('[data-tkmconf]'), o = TK.mopt || 1, T = ((TK.tpl || {}).templates || [])[o - 1] || {};
     if (!bx) return;
     bx.style.display = 'block';
-    if (!ids.length) { bx.innerHTML = 'Tick the orders whose buyers should get the message first (or “select all”).'; return; }
-    if (!String(T.text || '').trim()) { bx.innerHTML = '<span class="bad">' + esc(T.name || ('Option ' + o)) + ' has no text yet.</span> Write it in “Buyer messages” on this page and save, then press Submit again.'; return; }
-    bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> preparing the message…';
-    api('trackingNotifySend', { opt: o, order_ids: ids.slice(0, 1) }).then(function (r) {
-      var x = (r.results || [])[0] || {};
-      var before = ids.filter(function (id) { var hit = null; Object.keys(TK.lists || {}).forEach(function (k) { ((TK.lists[k] || {}).list || []).forEach(function (rr) { if (rr.order_id === id && rr.msg) hit = rr.msg; }); }); return hit && hit[0] === o; }).length;
-      bx.innerHTML = 'Send <b>' + esc(T.name || ('Option ' + o)) + '</b> to <b>' + cnt(ids.length) + '</b> buyer' + (ids.length === 1 ? '' : 's') + ' through eBay?' +
-        (x.ok ? ' This is exactly what the first one (' + esc(x.buyer || '') + ', ' + esc(x.account || '') + ') will read:<pre>' + esc(x.preview || '') + '</pre>' : '<div class="bad">' + esc(x.why || 'the first order could not be prepared') + '</div>') +
-        (before ? '<div>' + cnt(before) + ' of them already had this option — they are skipped.</div>' : '') +
-        '<div class="row"><button type="button" class="tk-msend" data-tkmgo="1">Send now</button><button type="button" class="tk-mopt" data-tkmno="1">Cancel</button></div>';
-      sc.setAttribute('data-tkmids', JSON.stringify(ids));
+    if (!ids.length) { bx.innerHTML = 'Tick the orders whose buyers should get a message first (or “select all”).'; return; }
+    var P = TK.pick || {}, scan = ids.filter(function (id) { return P[id]; }), tpl = ids.filter(function (id) { return !P[id]; });
+    if (tpl.length && !String(T.text || '').trim()) { bx.innerHTML = '<span class="bad">' + cnt(tpl.length) + ' ticked order' + (tpl.length === 1 ? ' has' : 's have') + ' no reply picked (1–4), and the saved ' + esc(T.name || ('Option ' + o)) + ' has no text.</span> Pick a reply for ' + (tpl.length === 1 ? 'it' : 'them') + ' with the 1–4 boxes, or write the saved option in “Buyer messages” and save.'; return; }
+    bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> preparing the messages…';
+    var p1 = scan.length ? api('trackingNotifySend', { scan: 1, picks: [{ order_id: scan[0], opt: P[scan[0]] }] }) : Promise.resolve(null);
+    p1.then(function (r1) {
+      var p2 = tpl.length ? api('trackingNotifySend', { opt: o, order_ids: tpl.slice(0, 1) }) : Promise.resolve(null);
+      return p2.then(function (r2) { return [r1, r2]; });
+    }).then(function (rr) {
+      var x1 = rr[0] && (rr[0].results || [])[0], x2 = rr[1] && (rr[1].results || [])[0];
+      var tally = {}; scan.forEach(function (id) { tally[P[id]] = (tally[P[id]] || 0) + 1; });
+      var already = ids.filter(function (id) { var m = prevMsg(id); return m && Number(m[0]) === (P[id] ? 10 + P[id] : o); }).length;
+      var h = 'Send to <b>' + cnt(ids.length) + '</b> buyer' + (ids.length === 1 ? '' : 's') + ' through eBay?<ul style="margin:4px 0 0 18px;padding:0">' +
+        (scan.length ? '<li><b>' + cnt(scan.length) + '</b> get the reply picked for them, written from their own latest scan (' + Object.keys(tally).sort().map(function (n) { return 'Option ' + n + ' × ' + tally[n]; }).join(', ') + ')</li>' : '') +
+        (tpl.length ? '<li><b>' + cnt(tpl.length) + '</b> have no reply picked and get the saved <b>' + esc(T.name || ('Option ' + o)) + '</b></li>' : '') + '</ul>';
+      if (x1) h += x1.ok ? '<div>The first picked reply (' + esc(x1.buyer || '') + ', ' + esc(x1.account || '') + ', ' + esc(x1.opt_name || '') + ') reads exactly:</div><pre>' + esc(x1.preview || '') + '</pre>' : '<div class="bad">' + esc(x1.why || 'the first picked order could not be prepared') + '</div>';
+      if (x2) h += x2.ok ? '<div>The first saved message (' + esc(x2.buyer || '') + ', ' + esc(x2.account || '') + ') reads exactly:</div><pre>' + esc(x2.preview || '') + '</pre>' : '<div class="bad">' + esc(x2.why || 'the first order could not be prepared') + '</div>';
+      if (already) h += '<div>' + cnt(already) + ' of them already had exactly this message — they are skipped.</div>';
+      h += '<div class="row"><button type="button" class="tk-msend" data-tkmgo="1">Send now</button><button type="button" class="tk-mopt" data-tkmno="1">Cancel</button></div>';
+      bx.innerHTML = h;
+      sc.setAttribute('data-tkmids', JSON.stringify({ scan: scan.map(function (id) { return [id, P[id]]; }), tpl: tpl, o: o }));
     })['catch'](function (e) { bx.innerHTML = '<span class="bad">' + esc(String((e && e.message) || e)) + '</span>'; });
   }
   function msgGo(sc) {
-    var ids = []; try { ids = JSON.parse(sc.getAttribute('data-tkmids') || '[]'); } catch (x) { ids = []; }
-    var bx = sc.querySelector('[data-tkmconf]'), o = TK.mopt || 1; if (!bx || !ids.length) return;
-    var okN = 0, fails = [], i = 0, sentIds = [];
+    var J = {}; try { J = JSON.parse(sc.getAttribute('data-tkmids') || '{}'); } catch (x) { J = {}; }
+    var bx = sc.querySelector('[data-tkmconf]'), SC = J.scan || [], TP = J.tpl || [], o = J.o || TK.mopt || 1, total = SC.length + TP.length;
+    if (!bx || !total) return;
+    var jobs = [], i;
+    for (i = 0; i < SC.length; i += 10) jobs.push({ ids: SC.slice(i, i + 10).map(function (x) { return x[0]; }), body: { scan: 1, send: 1, picks: SC.slice(i, i + 10).map(function (x) { return { order_id: x[0], opt: x[1] }; }) } });
+    for (i = 0; i < TP.length; i += 10) jobs.push({ ids: TP.slice(i, i + 10), body: { opt: o, send: 1, order_ids: TP.slice(i, i + 10) } });
+    var okN = 0, fails = [], done = 0, k = 0;
     var step = function () {
-      if (i >= ids.length) {
+      if (k >= jobs.length) {
         bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' + (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
-        if (sentIds.length) markSent(sentIds, o, new Date().toISOString());
         countTicks(sc); loadTpl();
         return;
       }
-      var chunk = ids.slice(i, i + 10); i += 10;
-      bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(Math.min(i, ids.length)) + ' of ' + cnt(ids.length);
-      api('trackingNotifySend', { opt: o, order_ids: chunk, send: 1 }).then(function (r) {
-        (r.results || []).forEach(function (x) { if (x.ok) { okN++; sentIds.push(x.order_id); } else fails.push(x); });
-        step();
-      })['catch'](function (e) { chunk.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) }); }); step(); });
+      var jb = jobs[k++];
+      bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(done) + ' of ' + cnt(total);
+      api('trackingNotifySend', jb.body).then(function (r) {
+        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else fails.push(x); });
+        done += jb.ids.length; step();
+      })['catch'](function (e) { jb.ids.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) }); }); done += jb.ids.length; step(); });
     };
     step();
+  }
+  /* ---- 9 Dec (owner): copy lines, the four scan replies under each row, and a pick of 1-4 per buyer ----
+     "Evri will not open the details without the buyer's postcode — show it under the link with a copy button; Royal Mail
+     and InPost: the number again as text with a copy button; under each row the replies Option 1, 2, 3 (and 4) built from
+     the nature of the latest scan; beside the tick a box to pick which option that buyer is sent." The replies and the
+     postcode come from the engine (trackingReplyOptions), forty rows at a time, only for rows on or near the screen. */
+  var PC_NEED = { evri: 1, yodel: 1 };
+  function copyBtn(v, what) { return '<button type="button" class="tk-cpb" data-tkcopy="' + esc(v) + '" title="copy the ' + esc(what) + '">copy</button>'; }
+  function copyText(v, btn) {
+    var done = function () { btn.textContent = 'copied'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'copy'; btn.classList.remove('ok'); }, 1500); };
+    var fb = function () { try { var ta = document.createElement('textarea'); ta.value = v; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); } catch (x) {} done(); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done, fb); else fb(); } catch (x) { fb(); }
+  }
+  function copyLines(r) {
+    if (!r.tracking) return '';
+    var h = '<div class="tk-cp"><span>No.</span><code>' + esc(r.tracking) + '</code>' + copyBtn(r.tracking, 'tracking number') + '</div>';
+    if (r.order_id && PC_NEED[courierKey(r)]) {
+      var x = (TK.rx || {})[r.order_id];
+      h += '<div class="tk-cp" data-tkpc="' + esc(r.order_id) + '"' + (x && x.addr_tried ? ' data-rxd="1"' : '') + '>' + pcHtml(x && x.addr_tried ? x : null) + '</div>';
+    }
+    return h;
+  }
+  function pcHtml(x) {
+    if (!x) return '<span>Postcode</span><span class="dim">reading…</span>';
+    if (x.postcode) return '<span>Postcode</span><code>' + esc(x.postcode) + '</code>' + copyBtn(x.postcode, 'postcode');
+    return '<span>Postcode</span><span class="dim">' + esc(x.addr_err ? 'not read — ' + x.addr_err : (x.ok === false ? 'not read' : 'not given')) + '</span>';
+  }
+  function pickerHtml(r) {
+    var pk = (TK.pick || {})[r.order_id] || 0;
+    return '<span class="tk-pk" title="which reply this buyer gets — the four are written under the row">' + [1, 2, 3, 4].map(function (n) { return '<button type="button" class="' + (pk === n ? 'on' : '') + '" data-tkpick="' + esc(r.order_id) + '|' + n + '" title="' + esc('send this buyer reply Option ' + n) + '">' + n + '</button>'; }).join('') + '</span>';
+  }
+  function rxHtml(id) {
+    var x = (TK.rx || {})[id];
+    if (!x) return '<div class="tk-rxk"><span class="spinner" style="width:10px;height:10px"></span> writing the replies for this buyer…</div>';
+    if (!x.ok) return '<div class="tk-rxk">No replies for this order: ' + esc(x.why || '') + '</div>';
+    var pk = (TK.pick || {})[id] || 0;
+    return '<div class="tk-rxk">Replies for this buyer · latest scan read as <b>' + esc(x.kind_label || x.kind) + '</b>' + (x.scan ? ' — “' + esc(x.scan) + '”' : '') + ' · press an option’s heading (or its number beside the tick) to pick it</div><div class="tk-rxw">' +
+      (x.options || []).map(function (op) { return '<div class="tk-rxo' + (pk === op.n ? ' on' : '') + '"><div class="h" data-tkpick="' + esc(id) + '|' + op.n + '" title="pick this reply for this buyer">' + (pk === op.n ? '✓ ' : '') + 'Option ' + op.n + ' · ' + esc(op.name) + '</div><div class="x">' + esc(op.text) + '</div></div>'; }).join('') + '</div>';
+  }
+  function cssq(v) { return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"'); }
+  function setPick(id, n, tick) {
+    TK.pick = TK.pick || {};
+    if (n) TK.pick[id] = n; else delete TK.pick[id];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tkpick^="' + cssq(id) + '|"]'), function (b) {
+      var m = Number(String(b.getAttribute('data-tkpick')).split('|')[1]);
+      b.classList.toggle('on', m === n);
+      if (b.classList.contains('h')) { b.textContent = (m === n ? '✓ ' : '') + b.textContent.replace(/^✓ /, ''); if (b.parentNode) b.parentNode.classList.toggle('on', m === n); }
+    });
+    if (tick && n) Array.prototype.forEach.call(document.querySelectorAll('input[data-tkmo="' + cssq(id) + '"]'), function (c) { if (!c.checked) { c.checked = true; var s2 = scopeOf(c); if (s2) countTicks(s2); } });
+  }
+  function rxNear(el) { if (!el.offsetParent) return false; var r = el.getBoundingClientRect(); return r.bottom > -1500 && r.top < (window.innerHeight || 900) + 1500; }
+  function paintRx(id) {
+    var x = TK.rx[id];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tkrx="' + cssq(id) + '"]'), function (el) { el.innerHTML = rxHtml(id); el.setAttribute('data-rxd', '1'); });
+    if (x && x.addr_tried) Array.prototype.forEach.call(document.querySelectorAll('[data-tkpc="' + cssq(id) + '"]'), function (el) { el.innerHTML = pcHtml(x); el.setAttribute('data-rxd', '1'); });
+  }
+  function rxTick() {
+    if (TK.rxBusy || document.hidden || !canMsg() || Date.now() < (TK.rxWait || 0)) return;
+    TK.rx = TK.rx || {};
+    var want = [], addr = [], seen = {};
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tkrx]:not([data-rxd]),[data-tkpc]:not([data-rxd])'), function (el) {
+      var isPc = el.hasAttribute('data-tkpc'), id = el.getAttribute(isPc ? 'data-tkpc' : 'data-tkrx'), x = TK.rx[id];
+      if (x && (!isPc || x.addr_tried)) { paintRx(id); return; }
+      if (seen[id] || want.length >= 40 || !rxNear(el)) return;
+      seen[id] = 1; want.push(id);
+      if (isPc || document.querySelector('[data-tkpc="' + cssq(id) + '"]')) addr.push(id);
+    });
+    if (!want.length) return;
+    TK.rxBusy = true;
+    api('trackingReplyOptions', { order_ids: want, addr: addr }).then(function (r) {
+      TK.rxBusy = false;
+      (r.results || []).forEach(function (x) { if (addr.indexOf(x.order_id) >= 0) x.addr_tried = 1; TK.rx[x.order_id] = x; paintRx(x.order_id); });
+    })['catch'](function () { TK.rxBusy = false; TK.rxWait = Date.now() + 20000; });
   }
   /* the three options: Management writes them, everyone who may send reads them */
   function loadTpl(cb) {
@@ -47633,7 +47750,8 @@ function saveSchedule() {
         '<td class="w dim">' + esc(r.dest_cp && courierKey({ dest_cp: r.dest_cp }) !== courierKey({ courier: r.courier }) ? r.dest_cp : (r.courier || r.dest_cp || '')) + '</td>' +
         (showStage ? '<td class="w">' + stagePill(r, d) + '</td>' : '') +
         '<td>' + scan + quietHint(r) + (k === 'problems' || k === 'late_risk' || k === 'risk' || k === 'in_uk' || k === 'not_uk' || k === 'open' || k === 'orders' ? '<div class="sc" style="margin-top:2px"><span class="tk-pill">day ' + esc(String(r.age || '')) + '</span> ' + flagPills(r, d) + '</div>' : '') + '</td>' +
-        '<td class="w" data-tkeb="1">' + eb + msgPill(r) + '</td></tr>';
+        '<td class="w" data-tkeb="1">' + eb + msgPill(r) + '</td></tr>' +
+        (canMsg() && r.order_id && !r.cancelled ? '<tr class="tk-rx"><td colspan="' + ((canMsg() ? 1 : 0) + 6 + (showStage ? 1 : 0)) + '" data-tkrx="' + esc(r.order_id) + '"' + (TK.rx && TK.rx[r.order_id] ? ' data-rxd="1"' : '') + '>' + rxHtml(r.order_id) + '</td></tr>' : '');
     });
     return h + '</tbody></table></div>';
   }
@@ -47995,6 +48113,7 @@ function saveSchedule() {
         (r.title ? '<div class="tk-s" style="color:var(--text-3)">' + esc(r.title) + '</div>' : '') +
         '<div class="tk-s">' + esc(r.sentence || '') + (r.last_error && !r.unchecked ? ' <span style="color:var(--warn)">(' + esc(r.last_error) + ')</span>' : '') + quietHint(r) + '</div>' +
         alertWhy(r, d) +
+        (canMsg() && r.order_id && !r.cancelled ? '<div class="tk-rxc" data-tkrx="' + esc(r.order_id) + '"' + (TK.rx && TK.rx[r.order_id] ? ' data-rxd="1"' : '') + '>' + rxHtml(r.order_id) + '</div>' : '') +
         (r.tracking ? '<div class="tk-ev">' + evTable(r) + '</div>' : '') +
       '</div>';
     });
