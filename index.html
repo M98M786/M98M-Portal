@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-0237';
+var BUILD = '20261209-0239';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -47322,7 +47322,9 @@ function saveSchedule() {
       fetchList(k0, function (L) {
         var p = q('tkIssPanel'); if (!p || TK.iss !== k0) return;
         var head = '<div class="ih"><b>' + cnt(it0.n) + '</b> ' + esc(it0.label) + '<span>' + esc(TK.day ? dowOf(TK.day) + ' ' + niceDay(TK.day) : 'across the span') + (TK.account ? ' · ' + esc(TK.account) : ' · all accounts') + '</span><button class="x" data-tkissx="1">✕ close</button></div>';
-        p.innerHTML = head + groupHtml(k0, L, TK.data);
+        /* 9 Dec: the issue lists (delivery failed, address problem…) carry the message bar too, so their buyers can be sent the scan replies */
+        p.className = 'tk-isspanel tk-mscope';
+        p.innerHTML = head + ((L.list || []).length && !L.err ? msgBar() : '') + groupHtml(k0, L, TK.data);
         var xb = p.querySelector('[data-tkissx]'); if (xb) xb.onclick = function () { TK.iss = ''; paintIssues(B, tot); };
       });
     }

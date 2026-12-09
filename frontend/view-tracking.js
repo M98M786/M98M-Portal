@@ -638,7 +638,9 @@
       fetchList(k0, function (L) {
         var p = q('tkIssPanel'); if (!p || TK.iss !== k0) return;
         var head = '<div class="ih"><b>' + cnt(it0.n) + '</b> ' + esc(it0.label) + '<span>' + esc(TK.day ? dowOf(TK.day) + ' ' + niceDay(TK.day) : 'across the span') + (TK.account ? ' · ' + esc(TK.account) : ' · all accounts') + '</span><button class="x" data-tkissx="1">✕ close</button></div>';
-        p.innerHTML = head + groupHtml(k0, L, TK.data);
+        /* 9 Dec: the issue lists (delivery failed, address problem…) carry the message bar too, so their buyers can be sent the scan replies */
+        p.className = 'tk-isspanel tk-mscope';
+        p.innerHTML = head + ((L.list || []).length && !L.err ? msgBar() : '') + groupHtml(k0, L, TK.data);
         var xb = p.querySelector('[data-tkissx]'); if (xb) xb.onclick = function () { TK.iss = ''; paintIssues(B, tot); };
       });
     }
