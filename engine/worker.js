@@ -37025,7 +37025,7 @@ const ROUTES = {
           if (full.ok) await env.DB.prepare("INSERT INTO cs_member_cache (k, json, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET json = ?2, at = ?3").bind(memKey, JSON.stringify(full), new Date().toISOString()).run().catch(() => {});
           return true;
         });
-        const done = await Promise.race([work, new Promise(r => setTimeout(() => r(false), 4000))]);
+        const done = await Promise.race([work, new Promise(r => setTimeout(() => r(false), 3000))]);
         if (done) Object.assign(member, full);
         else {
           if (typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
@@ -37039,7 +37039,9 @@ const ROUTES = {
           const tok = await ebayAccessToken(env, account);
           const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetMemberMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
           const xs = await Promise.all(itemIds.slice(0, 2).map(async (iid) => {
+            /* 9 Dec: the last 60 days only — a busy listing's whole history took eBay 26 s */
             const body = '<?xml version="1.0" encoding="utf-8"?><GetMemberMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + iid + '</ItemID><MailMessageType>All</MailMessageType>' +
+              '<StartCreationTime>' + new Date(Date.now() - 60 * 86400000).toISOString() + '</StartCreationTime><EndCreationTime>' + new Date().toISOString() + '</EndCreationTime>' +
               '<Pagination><EntriesPerPage>200</EntriesPerPage><PageNumber>1</PageNumber></Pagination></GetMemberMessagesRequest>';
             const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body });
             return { iid, ok: r.ok, status: r.status, xml: await r.text() };
