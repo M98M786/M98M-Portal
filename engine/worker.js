@@ -26167,6 +26167,9 @@ async function csLookupCacheSchema(env) {
   if (CS_LOOKUP_CACHE_OK) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS cs_lookup_cache (case_key TEXT PRIMARY KEY, json TEXT, at TEXT)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS cs_member_cache (k TEXT PRIMARY KEY, json TEXT, at TEXT)').run();
+  /* 9 Dec (owner): every message WE sent on eBay (the Sent folder's headers) is kept, so a conversation shows from our first message */
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS cs_sent_msgs (k TEXT PRIMARY KEY, account TEXT, buyer TEXT, item_id TEXT, at TEXT, subject TEXT)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_cssm_buyer_nc ON cs_sent_msgs(buyer COLLATE NOCASE)').run().catch(() => {});
   CS_LOOKUP_CACHE_OK = true;
 }
 async function ensureCsLookupIndexes(env) {
@@ -26406,10 +26409,13 @@ async function csLiveWatch(env) {
         const sx = await sr.text();
         if (sr.ok && sx.indexOf('<Ack>Failure</Ack>') < 0) {
           const ups = [];
+          await csLookupCacheSchema(env).catch(() => {});
           for (const mm of (sx.match(/<Message>[\s\S]*?<\/Message>/g) || [])) {
             const to = String(xmlTag(mm, 'SendToName') || xmlTag(mm, 'RecipientUserID') || '').trim(), item = String(xmlTag(mm, 'ItemID') || '').trim(), at = String(xmlTag(mm, 'ReceiveDate') || '').trim();
             if (!to || !item || !at) continue;
             ups.push(env.DB.prepare("UPDATE cs_shadow_cases SET replied_at = ?4 WHERE account = ?1 AND buyer = ?2 COLLATE NOCASE AND item_id = ?3 AND at < ?4 AND sent_at = '' AND COALESCE(replied_at, '') = ''").bind(slug, to, item, at));
+            /* 9 Dec (owner): the message itself is remembered, so the buyer's conversation shows it even when we wrote first */
+            ups.push(env.DB.prepare('INSERT OR IGNORE INTO cs_sent_msgs (k, account, buyer, item_id, at, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(slug + '|' + to.toLowerCase() + '|' + item + '|' + at, slug, to, item, at, String(xmlTag(mm, 'Subject') || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)));
           }
           res.sent_seen = (res.sent_seen || 0) + ups.length;
           for (let i = 0; i < ups.length; i += 40) { const br = await env.DB.batch(ups.slice(i, i + 40)).catch(() => []); for (const x of (br || [])) res.replied = (res.replied || 0) + Number((x && x.meta && x.meta.changes) || 0); }
@@ -37244,6 +37250,22 @@ const ROUTES = {
       /* the late-delivery notes sent from the tracking page are part of the conversation too */
       const tn = buyer ? await q("SELECT buyer, item_id, text, at FROM track_notify WHERE buyer = ?1 COLLATE NOCASE AND status = 'SENT' ORDER BY at LIMIT 20", buyer) : [];
       const threads = csLookupThreads(casesFull, member.list.concat(tn.map(n => ({ mine: true, src: 'tracking page', recipient: n.buyer, sender: '', item_id: n.item_id, body: n.text, at: n.at, subject: 'from the tracking page' }))));
+      /* 9 Dec (owner): "show the conversation from OUR first message" — every message we sent on eBay to this buyer (the Sent
+         folder, kept by the 2-minute watch) joins the thread, unless a copy of it with its words is already there (within 5 min) */
+      try {
+        const sm = buyer ? await q('SELECT account, buyer, item_id, at, subject FROM cs_sent_msgs WHERE buyer = ?1 COLLATE NOCASE ORDER BY at LIMIT 60', buyer) : [];
+        for (const s of sm) {
+          const key = String(s.buyer || '').toLowerCase() + '|' + String(s.item_id || '');
+          let t = threads.filter(x => x.key === key)[0];
+          if (!t) { t = { key, buyer: s.buyer, item_id: String(s.item_id || ''), item_title: '', item_image: '', account: s.account, account_name: s.account, cases: [], msgs: [], n_in: 0, n_out: 0, first_at: '', last_at: '' }; threads.push(t); }
+          const ts = Date.parse(s.at) || 0;
+          if (t.msgs.some(m => m.dir === 'out' && Math.abs((Date.parse(m.at) || 0) - ts) < 5 * 60000)) continue;
+          t.msgs.push({ dir: 'out', at: s.at, body: (s.subject ? s.subject + ' — ' : '') + '(sent to the buyer on eBay; the words are in Seller Hub, not here)', src: 'sent', team: true, header_only: true });
+          t.msgs.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+          t.n_out = t.msgs.filter(m => m.dir === 'out').length; t.n_in = t.msgs.length - t.n_out;
+          t.first_at = t.msgs[0].at; t.last_at = t.msgs[t.msgs.length - 1].at;
+        }
+      } catch (e) { lap('sent_msgs_skipped'); }
       /* the page draws the conversation from `threads`; each case travels without its (repeated) history */
       const cases = casesFull.map(c => Object.assign({}, c, { history: undefined, history_n: (c.history || []).length }));
       const postOrder = postRaw.map(c => { const pl = J(c.payload_json, null); return Object.assign({}, c, { payload_json: undefined, payload: pl, n: csPoNorm(c.kind, pl) }); });
