@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-0254';
+var BUILD = '20261209-0255';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20593,7 +20593,7 @@ VIEW_CSS.push(
   var CX_GRADE = { same: ['same line as the rule', '#2fb170'], breach: ['against a rule', '#e5533d'], long: ['long where short would do', '#e9a93c'], unmatched: ['not matched to a rule', '#6b7480'] };
 
   VIEW_CSS.push(
-    '.cx-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.cx-top b{color:var(--text)}.cx-top .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}.cx-top .dot.off{background:var(--bad)}' +
+    '.cx-top.shut{display:none}.cx-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.cx-top b{color:var(--text)}.cx-top .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}.cx-top .dot.off{background:var(--bad)}' +
     '.cx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-bottom:14px}' +
     '.cx-kpi{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;position:relative;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s}' +
     '.cx-kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--tone,var(--gold-b));opacity:.75}' +
@@ -22137,13 +22137,13 @@ VIEW_CSS.push(
     render: function () {
       return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Live Customer Service</span></h1>' +
         '<span class="sub">Every buyer enquiry on every account, read through eBay’s API · how I would answer, beside the team’s reply · approve & send, edit, keep as policy, set aside</span>' +
-        '<button class="minibtn" id="cxRefresh" style="margin-left:auto">Refresh</button></div>' +
+        '<button class="minibtn" id="cxUpd" style="margin-left:auto" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></div>' +
         '<div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
         '<div class="hint">Either number on its own, or both. Enter works too. The case builds right under these bars: the order from eBay, the parcel from the global tracking, every message with the buyer, eBay cases, the buyer’s other orders, the books.</div></div>' +
         '<div id="cxLook"></div>' +
-        '<div class="cx-top" id="cxTop"></div>' +
+        '<div class="cx-top shut" id="cxTop"></div>' +
         '<div class="card enter d2"><div class="bd">' +
         '<div class="cx-kpis" id="cxTiles"></div>' +
         '<div class="cx-lbl" style="margin-top:0">Kinds of enquiry · press a kind, then an account’s number: its cases open below<span class="r">red = waiting for a reply · All = every account</span></div><div class="cx-issues" id="cxIssues"></div>' +
@@ -22160,6 +22160,7 @@ VIEW_CSS.push(
     init: function () {
       CX.open = []; CX.skipped = {}; CX.det = {}; CX.more = false; CX.day = null; CX.drill = false;
       CXE.ex = null; CXE.cause = null;
+      var up = $('cxUpd'); if (up) { up.onclick = function () { var tp = $('cxTop'); if (!tp) { return; } var shut = tp.classList.toggle('shut'); up.textContent = shut ? 'Updates ▾' : 'Updates ▴'; up.setAttribute('aria-expanded', shut ? 'false' : 'true'); up.classList.toggle('on', !shut); }; }
       var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }; }
       var root = $('cxRoot');
       if (!root) { return; }
