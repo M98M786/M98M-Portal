@@ -1033,7 +1033,7 @@
 
   // ---------- load ----------
   function cxLoad(quiet) {
-    var days = Math.max(cxDaysBack(), CX.loadedDays || 0);
+    var days = Math.max(cxDaysBack(), CX.loadedDays || 0, 7);   /* the seven day boxes always have their counts */
     if (!quiet) { setHTML('cxQueue', '<div class="spinner"></div>'); }
     return api('csShadowBoard', { days: days }).then(function (d) {
       CX.data = d; CX.loadedDays = days; CX.days = days;
