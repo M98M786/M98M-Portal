@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-0239';
+var BUILD = '20261209-0252';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20643,6 +20643,7 @@ VIEW_CSS.push(
     '.cx-thumb{position:relative;display:inline-block}.cx-thumb img{width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#fff}.cx-thumb b{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:var(--bad);color:#fff;font-size:12px;line-height:18px;text-align:center;cursor:pointer}' +
     '.cx-dslot{margin:0 0 10px}.cx-dslot .cx-dos{margin:0}.cx-dslot .cx-dos .card{margin-top:0}.cx-dosbox>summary{cursor:pointer;font-size:12px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--gold-a);padding:4px 0}' +
     '.cx-conv{max-height:620px;overflow:auto;padding-right:4px}' +
+    '.cx-wline{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;width:100%}.cx-wline .cx-dstrip{flex:0 1 auto;padding:0}.cx-wctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}' +
     '.cx-dstrip{flex-basis:100%;display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px}.cx-dbox{flex:0 0 auto;min-width:118px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:12px;background:var(--bg-2,transparent)}.cx-dbox b{font-size:12.5px}.cx-dbox .bad{color:var(--bad);font-weight:800}.cx-dbox .mute{color:var(--text-3)}.cx-dbox.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}.cx-dbox:hover{border-color:var(--gold-a)}' +
     '.cx-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 8px}' +
     '.cx-opt{border:1px solid var(--gold-line-hi);border-radius:12px;padding:9px 11px;cursor:pointer;background:var(--panel);transition:all .15s;position:relative}.cx-opt:hover{border-color:var(--blue)}.cx-opt.on{border-color:var(--gold-a);background:linear-gradient(135deg,rgba(233,169,60,.2),rgba(233,169,60,.05));box-shadow:0 0 0 1px var(--gold-a) inset}' +
@@ -20705,8 +20706,8 @@ VIEW_CSS.push(
     '.cx-tkey{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 14px;font-size:11.5px;color:var(--text-2);margin-top:10px;line-height:1.45}.cx-tkey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}.cx-tkey b{color:var(--text)}' +
     /* 8 Dec (owner): move to another kind; the three eBay boxes */
     '.cx-move{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:12px 0 2px;padding-top:10px;border-top:1px dashed var(--gold-line)}.cx-move .l{font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);margin-right:4px}.cx-move .cx-box.sm{padding:4px 9px;font-size:11px}.cx-move .n{font-size:11px;color:var(--warn);font-weight:700;margin-left:4px}' +
-    '.cxp-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}.cxp-box{border:1px solid var(--gold-line-hi);border-radius:14px;padding:11px 13px;background:var(--panel);cursor:pointer;transition:all .15s;user-select:none}.cxp-box:hover{border-color:var(--gold-a)}.cxp-box.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset;background:linear-gradient(135deg,rgba(233,169,60,.16),rgba(233,169,60,.03))}' +
-    '.cxp-box .nm{font-weight:900;font-size:13px;color:var(--text)}.cxp-box .s0{font-size:10.5px;color:var(--text-3);margin-top:1px}.cxp-box .big{display:flex;align-items:baseline;gap:8px;margin-top:6px}.cxp-box .big b{font-size:26px;font-weight:900;color:var(--bad);font-variant-numeric:tabular-nums}.cxp-box .big b.z{color:var(--text-3)}.cxp-box .big small{font-size:11px;font-weight:800;color:var(--text-2)}.cxp-box .sm{font-size:11px;color:var(--text-2);margin-top:3px}.cxp-box .sm b{color:var(--bad)}' +
+    '.cxp-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}.cxp-box{border:1px solid var(--gold-line-hi);border-radius:12px;padding:7px 11px;background:var(--panel);cursor:pointer;transition:all .15s;user-select:none}.cxp-box:hover{border-color:var(--gold-a)}.cxp-box.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset;background:linear-gradient(135deg,rgba(233,169,60,.16),rgba(233,169,60,.03))}' +
+    '.cxp-box .nm{font-weight:900;font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-box .nm .s0{font-weight:500;font-size:10.5px;color:var(--text-3)}.cxp-box .ln{font-size:11px;color:var(--text-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-box .ln b{font-size:15px;font-weight:900;color:var(--bad);font-variant-numeric:tabular-nums}.cxp-box .ln b.z{color:var(--text-3)}.cxp-box .ln .hot{color:var(--bad);font-weight:800}.cxp-box .s0{font-size:10.5px;color:var(--text-3);margin-top:1px}.cxp-box .big{display:flex;align-items:baseline;gap:8px;margin-top:6px}.cxp-box .big b{font-size:26px;font-weight:900;color:var(--bad);font-variant-numeric:tabular-nums}.cxp-box .big b.z{color:var(--text-3)}.cxp-box .big small{font-size:11px;font-weight:800;color:var(--text-2)}.cxp-box .sm{font-size:11px;color:var(--text-2);margin-top:3px}.cxp-box .sm b{color:var(--bad)}' +
     '.cxp-rec{border:1px solid var(--gold-line);border-radius:12px;margin-top:6px;background:var(--panel);overflow:hidden}.cxp-rec.on{border-color:var(--gold-a)}.cxp-line{display:grid;grid-template-columns:150px 120px minmax(150px,1.3fr) minmax(160px,1.6fr) 110px 90px;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;font-size:12px;color:var(--text-2)}@media(max-width:980px){.cxp-line{grid-template-columns:1fr 1fr}}.cxp-line:hover{background:rgba(233,169,60,.05)}' +
     '.cxp-line b{color:var(--text)}.cxp-line .it{display:flex;gap:8px;align-items:center;min-width:0}.cxp-line .it img{width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.cxp-line .it span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-line .due.hot{color:var(--bad);font-weight:800}.cxp-line .mute{color:var(--text-3);font-size:11px}.cxp-line .st{display:inline-block;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:800;background:var(--panel-2);color:var(--text-2)}.cxp-line .st.open{background:var(--bad-soft);color:var(--bad)}' +
     '.cxp-slot{padding:0 12px 12px;border-top:1px dashed var(--gold-line)}.cxp-slot:empty{display:none}.cxp-flat{display:grid;grid-template-columns:minmax(180px,38%) 1fr;gap:3px 12px;font-size:11.5px;max-height:420px;overflow:auto;margin-top:6px}.cxp-flat .k{color:var(--text-3)}.cxp-flat .v{color:var(--text);word-break:break-word}' +
@@ -20881,12 +20882,10 @@ VIEW_CSS.push(
 
     var natf = function (c) { return (CX.nature === 'ALL' || c.nature === CX.nature) && dayf(c); };
     var acctBox = function (a, label, list) {
-      var r = cxCounts(list), n = list.length || 1;
-      var seg = [[r.needs, CX_HEX.needs], [r.team, CX_HEX.team], [r.hand, CX_HEX.hand], [r.sent, CX_HEX.sent], [r.ignored, CX_HEX.ignored], [r.closed, CX_HEX.closed]];
+      /* 9 Dec (owner): only the enquiries still waiting for our reply; the team-answered / in-hand / sent detail is gone */
+      var r = cxCounts(list);
       return '<div class="cx-acct' + (CX.acct === a ? ' on' : '') + '" data-cx-acct="' + a + '"><div class="nm">' + esc(label) + '</div>' +
-        '<div class="big' + (r.needs ? '' : ' z') + '">' + r.needs + '<small>need a reply</small></div>' +
-        '<div class="sm"><b>' + r.team + '</b> team answered · <b>' + r.hand + '</b> in hand · <b>' + r.sent + '</b> sent' + (r.ignored ? ' · <b>' + r.ignored + '</b> aside' : '') + '</div>' +
-        '<div class="cx-mini">' + seg.map(function (s) { return s[0] ? '<i style="width:' + (s[0] / n * 100).toFixed(1) + '%;background:' + s[1] + '"></i>' : ''; }).join('') + '</div></div>';
+        '<div class="big' + (r.needs ? '' : ' z') + '">' + r.needs + '<small>need a reply</small></div></div>';
     };
     var ah = acctBox('ALL', 'All accounts', all.filter(natf));
     CX_ACCTS.forEach(function (a) { ah += acctBox(a, cxName(a), all.filter(function (c) { return c.account === a && natf(c); })); });
@@ -20903,11 +20902,11 @@ VIEW_CSS.push(
 
   // ---------- window + open-at-a-time ----------
   function cxPaintFilters() {
-    var wh = '';
+    var wh = '', dstrip = '';
     CX_WINDOWS.forEach(function (w) { wh += cxBox(CX.days === w[0], w[1], null, 'data-cx-days="' + w[0] + '"', true); });
     if (CX.day) { wh += '<span class="cx-box sm on" data-cx-dayclear="1">Day ' + esc(cxDayLbl(CX.day)) + ' ✕</span>'; }
     if (CX.nature !== 'ALL') { wh += '<span class="cx-box sm on" data-cx-natclear="1">' + esc(cxNatName(CX.nature)) + ' ✕</span>'; }
-    wh += '<span style="margin-left:auto" class="cx-row"><span class="cx-lbl" style="margin:0">Open at a time</span>' + [1, 3, 5, 10].map(function (n) { return cxBox(CX.pick === n, String(n), null, 'data-cx-pick="' + n + '"', true); }).join('') + '</span>';
+    wh += '<span class="cx-row"><span class="cx-lbl" style="margin:0">Open at a time</span>' + [1, 3, 5, 10].map(function (n) { return cxBox(CX.pick === n, String(n), null, 'data-cx-pick="' + n + '"', true); }).join('') + '</span>';
     /* 9 Dec (owner): one box per day of the window — the orders that came in that day and the enquiries nobody has
        answered yet (answered ones, here or in Seller Hub, are not counted). Press a day to work it; press again to release. */
     if (CX.data && CX.data.today) {
@@ -20921,9 +20920,10 @@ VIEW_CSS.push(
         dh += '<div class="cx-dbox' + (CX.day === dy ? ' on' : '') + '" data-cx-day="' + dy + '"><b>' + esc(cxDayLbl(dy)) + (dy === CX.data.today ? ' · today' : '') + '</b>' +
           '<span>' + on.toLocaleString('en-GB') + ' order' + (on === 1 ? '' : 's') + '</span><span class="' + (un[dy] ? 'bad' : 'mute') + '">' + (un[dy] || 0) + ' unanswered</span></div>';
       }
-      wh += '<div class="cx-dstrip">' + dh + '</div>';
+      dstrip = '<div class="cx-dstrip">' + dh + '</div>';
     }
-    setHTML('cxWin', wh);
+    /* 9 Dec (owner): the window boxes go on the line of the day boxes, so the page is shorter */
+    setHTML('cxWin', '<div class="cx-wline">' + dstrip + '<div class="cx-wctl">' + wh + '</div></div>');
   }
 
   // ---------- charts (ECharts, the overview pages' library) ----------
@@ -21521,8 +21521,9 @@ VIEW_CSS.push(
         '<div style="margin-top:4px">' + esc(p.statement || '') + '</div><pre>' + esc(p.template || '') + '</pre></div>';
     }).join('') : '<div class="cx-hint" style="padding:8px 0">No policy yet. Press “Keep as my policy…” on an enquiry: the reply in the box becomes the standing answer for that kind of enquiry, and the responder drafts from it from the next tick on.</div>';
     var pushes = CX_ACCTS.map(function (a) { var m = cxMeta('last_push:' + a); return m ? esc(cxName(a)) + ' ' + esc(cxUk(m.at)) : esc(cxName(a)) + ' not yet'; }).join(' · ');
+    /* 9 Dec (owner): the policies show above the charts */
+    setHTML('cxPol', '<details open><summary>Your policies · ' + pols.filter(function (p) { return Number(p.active); }).length + ' active</summary><div class="cx-plist">' + ph + '</div></details>');
     setHTML('cxUnd',
-      '<details open><summary>Your policies · ' + pols.filter(function (p) { return Number(p.active); }).length + ' active</summary><div class="cx-plist">' + ph + '</div></details>' +
       '<details><summary>What I understand so far, and how I respond</summary><div class="cx-und">' + (und ? cxMd(und) : '<p>Not written yet.</p>') + '</div></details>' +
       '<div class="cx-why" style="margin-top:10px">Hand-overs: ' + pushes + '.</div>');
   }
@@ -22056,9 +22057,9 @@ VIEW_CSS.push(
     CXP_BOX.forEach(function (b) {
       var list = rows.filter(function (r) { return r.box === b[0]; }), open = list.filter(function (r) { return r.open; });
       var hot = open.filter(function (r) { return r.n && r.n.respond_by && cxpDueHot(r.n.respond_by); }).length;
-      h += '<div class="cxp-box' + (CXP.box === b[0] ? ' on' : '') + '" data-cxp-box="' + b[0] + '"><div class="nm">' + b[1] + '</div><div class="s0">' + b[2] + '</div>' +
-        '<div class="big"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b><small>open</small><small style="color:var(--text-3)">· ' + list.length + ' in the last ' + CXP.data.days + ' days</small></div>' +
-        '<div class="sm">' + (hot ? '<b>' + hot + ' due within 24 hours</b>' : (open.length ? 'none due within 24 hours' : 'nothing waiting')) + '</div></div>';
+      h += '<div class="cxp-box' + (CXP.box === b[0] ? ' on' : '') + '" data-cxp-box="' + b[0] + '"><div class="nm">' + b[1] + ' <span class="s0">— ' + b[2] + '</span></div>' +
+        '<div class="ln"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b> open · ' + list.length + ' in the last ' + CXP.data.days + ' days · ' +
+        (hot ? '<span class="hot">' + hot + ' due within 24 hours</span>' : (open.length ? 'none due within 24 hours' : 'nothing waiting')) + '</div></div>';
     });
     h += '</div>';
     if (CXP.box) {
@@ -22151,6 +22152,7 @@ VIEW_CSS.push(
         '</div></div>' +
         '<div class="card enter d2" style="margin-top:14px"><div class="bd" id="cxPo"><div class="spinner"></div></div></div>' +
         '<div id="cxQueue"></div>' +
+        '<div class="card enter d3" style="margin-top:14px"><div class="bd" id="cxPol"></div></div>' +
         '<div class="card enter d3" id="cxEffortCard" style="margin-top:14px"><div class="bd" id="cxEffort"><div class="spinner"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:14px"><div class="bd"><div id="cxCharts"></div></div></div>' +
         '<div class="card enter d3" style="margin-top:16px"><div class="bd" id="cxUnd"></div></div></div>';
