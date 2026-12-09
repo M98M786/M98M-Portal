@@ -26691,6 +26691,11 @@ async function ensureCsShadowSchema(env) {
     if (names.length && names.indexOf('nature_set') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN nature_set TEXT DEFAULT ''").run();
     if (names.length && names.indexOf('nature_set_by') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN nature_set_by TEXT DEFAULT ''").run();
     if (names.length && names.indexOf('nature_set_at') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN nature_set_at TEXT DEFAULT ''").run();
+    /* 9 Dec 2026 (owner, the reply-desk redesign): when an agent opened the enquiry here (read/unread), and which of the
+       three suggestions the reply was built from (pick_json = {opt, label, edited, sim, by, at}) */
+    if (names.length && names.indexOf('read_at') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN read_at TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('read_by') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN read_by TEXT DEFAULT ''").run();
+    if (names.length && names.indexOf('pick_json') < 0) await env.DB.prepare("ALTER TABLE cs_shadow_cases ADD COLUMN pick_json TEXT DEFAULT ''").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_nature_learn (id INTEGER PRIMARY KEY AUTOINCREMENT, case_key TEXT DEFAULT '', account TEXT DEFAULT '', from_nature TEXT DEFAULT '', to_nature TEXT DEFAULT '', action TEXT DEFAULT '', text TEXT DEFAULT '', note TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '')").run();
   } catch (e) {}
   CS_SHADOW_SCHEMA_OK = true;
@@ -36957,9 +36962,17 @@ const ROUTES = {
       const rs = await ctx.env.DB.prepare(
         "SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, CASE WHEN COALESCE(nature_set, '') != '' THEN nature_set ELSE nature END AS nature, nature_name, nature AS nature_orig, COALESCE(nature_set, '') AS nature_set, action, substr(buyer_msg, 1, 240) AS snippet, " +
         "CASE WHEN (team_json IS NOT NULL AND team_json != 'null' AND team_json != '') OR COALESCE(replied_at, '') != '' THEN 1 ELSE 0 END AS has_team, COALESCE(replied_at, '') AS replied_at, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, substr(json_extract(team_json, '$.verdict'), 1, 160) AS team_verdict, " +
-        "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id, ignored_at, ignored_n, " +
+        "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id, ignored_at, ignored_n, COALESCE(read_at, '') AS read_at, COALESCE(pick_json, '') AS pick_json, " +
+        "CASE WHEN COALESCE(draft, '') != '' THEN 1 ELSE 0 END AS has_draft, CASE WHEN json_valid(options_json) THEN json_array_length(options_json) ELSE 0 END AS n_opts, " +
         'CASE WHEN json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END AS hist_n ' +
         'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
+      /* 9 Dec (redesign): eBay's own read flag for each enquiry's message (the watch and csSync keep buyer_messages.answered = <Read>) */
+      const ebayRead = {};
+      try {
+        const bm = await ctx.env.DB.prepare('SELECT buyer, item_id, received_at, answered FROM buyer_messages WHERE received_at >= ?1').bind(from + 'T00:00:00').all();
+        for (const r of (bm.results || [])) ebayRead[String(r.buyer || '').toLowerCase() + '|' + String(r.item_id || '') + '|' + String(r.received_at || '')] = Number(r.answered) ? 1 : 0;
+      } catch (e) {}
+      for (const c of (rs.results || [])) { const v = ebayRead[String(c.buyer || '').toLowerCase() + '|' + String(c.item_id || '') + '|' + String(c.at || '')]; c.ebay_read = v == null ? -1 : v; }
       const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
       const meta = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] }));
       const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
@@ -37364,6 +37377,35 @@ const ROUTES = {
         history_json: undefined, handoff_json: undefined, evidence_json: undefined, team_json: undefined, options_json: undefined });
     },
   },
+  /* 9 Dec 2026 (owner, the reply-desk redesign): an agent opened the enquiry — it is read here (read_at), and the
+     message is marked read on eBay too (one ReviseMyMessages call, only when eBay still holds it unread), so the
+     Unread count on the page and in Seller Hub agree. */
+  csShadowRead: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const key = String(p.case_key || ''), who = String(ctx.email || ''), now = new Date().toISOString();
+      const row = await ctx.env.DB.prepare('SELECT case_key, account, account_name, buyer, item_id, at, read_at FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
+      if (!row.read_at) await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET read_at = ?2, read_by = ?3 WHERE case_key = ?1').bind(key, now, who).run();
+      const out = { ok: true, read_at: row.read_at || now, ebay: 'unchanged' };
+      try {
+        const bm = await ctx.env.DB.prepare('SELECT msg_id, answered FROM buyer_messages WHERE buyer = ?1 COLLATE NOCASE AND item_id = ?2 AND received_at = ?3 LIMIT 1').bind(String(row.buyer || ''), String(row.item_id || ''), String(row.at || '')).first();
+        if (bm && !Number(bm.answered) && bm.msg_id) {
+          const name = await csShadowAccountName(ctx.env, String(row.account || ''), row.account_name);
+          if (name) {
+            const tok = await ebayAccessToken(ctx.env, name);
+            const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'ReviseMyMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' },
+              body: '<?xml version="1.0" encoding="utf-8"?><ReviseMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><MessageIDs><MessageID>' + xmlEsc(String(bm.msg_id)) + '</MessageID></MessageIDs><Read>true</Read></ReviseMyMessagesRequest>' });
+            const x = await r.text();
+            if (r.ok && x.indexOf('<Ack>Failure</Ack>') < 0) { await ctx.env.DB.prepare('UPDATE buyer_messages SET answered = 1 WHERE msg_id = ?1').bind(String(bm.msg_id)).run(); out.ebay = 'marked read'; }
+            else out.ebay = 'not marked: ' + (xmlTag(x, 'LongMessage') || 'HTTP ' + r.status).slice(0, 120);
+          }
+        } else if (bm) out.ebay = 'already read';
+      } catch (e) { out.ebay = 'not marked: ' + String(e && e.message || e).slice(0, 100); }
+      return out;
+    },
+  },
   csShadowDecide: {
     /* owner, 4 Dec 2026: Edit and Approve are separate. 'save' keeps an edited reply without approving it
        (the enquiry stays pending as 'edited'); 'approve' fixes the text that may then be sent; a policy
@@ -37374,12 +37416,23 @@ const ROUTES = {
       await ensureCsShadowSchema(ctx.env);
       const key = String(p.case_key || ''), d = String(p.decision || '') === 'amend' ? 'save' : String(p.decision || '');
       if (!key || ['save', 'approve', 'reject', 'done', 'reopen', 'ignore'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (save, approve, reject, done, reopen, ignore) are needed');
-      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at, chosen FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at, chosen, options_json FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       if (row.sent_at && d !== 'done') throw new Error('SAY: this reply has been sent — it cannot be changed');
       const who = String(ctx.email || ''), now = new Date().toISOString();
       const text = String(p.text || '').replace(/\r/g, '').trim().slice(0, 4000);
       const chosen = p.chosen == null ? Number(row.chosen) || 0 : Math.max(0, Math.min(3, Number(p.chosen) || 0));
+      /* 9 Dec (redesign): which suggestion the reply came from, and how far the agent moved from it (word overlap) */
+      const pickOf = () => {
+        let opts = []; try { opts = JSON.parse(row.options_json || '[]') || []; } catch (e) { opts = []; }
+        const words = (s) => { const o = {}; String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 2).forEach(w => { o[w] = 1; }); return o; };
+        const sim = (a, b) => { const A = words(a), B = words(b); const ka = Object.keys(A), kb = Object.keys(B); if (!ka.length || !kb.length) return 0; let both = 0; for (const w of ka) if (B[w]) both++; return Math.round(both / (ka.length + kb.length - both) * 100) / 100; };
+        let best = -1, bestSim = 0;
+        opts.forEach((o, i) => { const s = sim(o && o.text, text); if (s > bestSim) { bestSim = s; best = i; } });
+        const picked = chosen > 0 && opts[chosen - 1] ? chosen - 1 : best;
+        const pSim = picked >= 0 ? sim(opts[picked] && opts[picked].text, text) : 0;
+        return JSON.stringify({ opt: picked + 1, label: picked >= 0 ? String((opts[picked] && opts[picked].label) || '').slice(0, 60) : 'own words', edited: pSim < 0.97, sim: pSim, own: pSim < 0.35, by: who, at: now, n_opts: opts.length });
+      };
       let policyId = 0;
       if (d === 'ignore') {
         /* set aside: it comes back by itself the moment the conversation grows (a new buyer message lands in history_json) */
@@ -37393,7 +37446,7 @@ const ROUTES = {
       } else if (d === 'save') {
         if (!text) throw new Error('SAY: write the reply first');
         const dec = row.decision === 'approved' ? 'approved' : 'edited';
-        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET final_text = ?2, decision = ?3, decided_by = ?4, decided_at = ?5, chosen = ?6, done = 0 WHERE case_key = ?1').bind(key, text, dec, who, now, chosen).run();
+        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET final_text = ?2, decision = ?3, decided_by = ?4, decided_at = ?5, chosen = ?6, done = 0, pick_json = ?7 WHERE case_key = ?1').bind(key, text, dec, who, now, chosen, pickOf()).run();
       } else if (d === 'approve') {
         const finalText = text || String(row.final_text || row.draft || '');
         if (!finalText) throw new Error('SAY: there is no reply to approve — write one, or mark it Done if nothing is owed');
@@ -37404,8 +37457,8 @@ const ROUTES = {
             .bind(String(row.nature || ''), p.by_action ? String(row.action || '') : '', scope, statement, csShadowTemplate(finalText), key, who, now).run();
           policyId = Number(ins.meta && ins.meta.last_row_id) || 0;
         }
-        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = 'approved', final_text = ?2, decided_by = ?3, decided_at = ?4, note = ?5, chosen = ?6, done = 0, policy_id = CASE WHEN ?7 > 0 THEN ?7 ELSE policy_id END WHERE case_key = ?1")
-          .bind(key, finalText, who, now, String(p.note || '').slice(0, 600), chosen, policyId).run();
+        await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = 'approved', final_text = ?2, decided_by = ?3, decided_at = ?4, note = ?5, chosen = ?6, done = 0, policy_id = CASE WHEN ?7 > 0 THEN ?7 ELSE policy_id END, pick_json = ?8 WHERE case_key = ?1")
+          .bind(key, finalText, who, now, String(p.note || '').slice(0, 600), chosen, policyId, pickOf()).run();
       } else {
         await ctx.env.DB.prepare("UPDATE cs_shadow_cases SET decision = 'rejected', decided_by = ?2, decided_at = ?3, note = ?4, done = 1 WHERE case_key = ?1").bind(key, who, now, String(p.note || '').slice(0, 600)).run();
       }

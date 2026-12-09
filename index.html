@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-1115';
+var BUILD = '20261209-1600';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20593,6 +20593,14 @@ VIEW_CSS.push(
   var CX_GRADE = { same: ['same line as the rule', '#2fb170'], breach: ['against a rule', '#e5533d'], long: ['long where short would do', '#e9a93c'], unmatched: ['not matched to a rule', '#6b7480'] };
 
   VIEW_CSS.push(
+    /* 9 Dec 2026 (owner): the reply desk — the focus view hides everything but the case; the list rows; the date pickers */
+    '#cxRoot.cx-focus .cx-main{display:none}' +
+    '.cx-fnav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}.cx-fnav .d{font-size:12px;color:var(--text-3);font-weight:700;flex:1;min-width:160px}' +
+    '.cx-list{display:flex;flex-direction:column}.cx-rowi .dot{width:8px;height:8px;border-radius:50%;background:transparent;border:1px solid var(--gold-line-hi);flex:none}.cx-rowi .dot.on{background:var(--blue);border-color:var(--blue)}.cx-rowi .b{font-weight:800;color:var(--text-2);flex:none;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cx-rowi.un .b,.cx-rowi.un .s{color:var(--text)}.cx-rowi .t{flex:none;font-variant-numeric:tabular-nums;color:var(--text-3);font-size:11.5px;font-weight:700;min-width:38px}' +
+    '.cx-rowi .pill.nat{background:var(--blue-soft);color:var(--blue-2)}.cx-rowi .pill.need{background:var(--bad-soft);color:var(--bad)}.cx-rowi .pill.team{background:var(--ok-soft);color:var(--ok)}.cx-rowi .pill.sent{background:var(--ok);color:#fff}.cx-rowi .pill.dec{background:var(--warn-soft);color:var(--warn)}.cx-rowi .pill.new{background:var(--bad);color:#fff}.cx-rowi .pill.po{background:rgba(229,83,61,.18);color:#ff8a75}' +
+    '.cx-dpick{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--gold-line-hi);border-radius:12px;padding:3px 9px;font-size:11px;font-weight:800;color:var(--text-3);background:var(--panel)}.cx-dpick.on{border-color:var(--gold-a);background:rgba(233,169,60,.12);color:var(--text)}.cx-dpick label{cursor:pointer}.cx-dpick input[type=date]{background:var(--panel-2);color:var(--text);border:1px solid var(--gold-line-hi);border-radius:8px;padding:3px 7px;font:inherit;font-size:11.5px;font-weight:700}.cx-dpick input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.8)}' +
+    '.cx-rw{font-size:11.5px;color:var(--text-2);font-weight:700;margin-left:auto}.cx-chip.z{opacity:.5}' +
+    '#cxMore .card{margin-top:10px}#cxMore .cx-fbody:not(.open){display:none!important}' +
     '.cx-top.shut{display:none}.cx-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.cx-top b{color:var(--text)}.cx-top .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}.cx-top .dot.off{background:var(--bad)}' +
     '.cx-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-bottom:14px}' +
     '.cx-kpi{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;position:relative;overflow:hidden;cursor:pointer;transition:border-color .15s,transform .15s}' +
@@ -20716,7 +20724,32 @@ VIEW_CSS.push(
     '.cx-plist{font-size:12.5px}.cx-plist .p{border:1px solid var(--gold-line);border-radius:10px;padding:8px 12px;margin:6px 0;background:var(--panel-2)}.cx-plist .p.off{opacity:.55}.cx-plist pre{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:12px;margin:6px 0 0;color:var(--text-2)}'
   );
 
-  var CX = { data: null, acct: null, nature: 'ALL', status: 'needs', days: 7, day: null, pick: 1, open: [], skipped: {}, det: {}, dos: {}, media: {}, uploading: 0, more: false, timer: null, drill: false, loading: null, ticks: 0 };
+  /* 9 Dec 2026 (owner, the reply-desk redesign): one account picker on top, one date picker, five tiles that filter,
+     the kinds as a chip row, ONE list with Load more, and ONE case open at a time with nothing else on the screen.
+     Tiles: pending = nobody has answered, or it is in our hands · responded = the team answered on eBay, or it was
+     sent from here · resolved = closed, completed or rejected · unread = the buyer's message not opened yet, here or on eBay. */
+  var CX = { data: null, acct: 'ALL', nature: 'ALL', tile: 'pending', win: 'today', from: '', to: '', day: null, days: 1, loadedDays: 0, focus: null, shown: 20, det: {}, dos: {}, media: {}, uploading: 0, timer: null, loading: null, ticks: 0, status: 'live', open: [], skipped: {}, more: false, drill: false, pick: 1 };
+  var CX_TILES = [
+    ['all', 'Total cases', 'every conversation in these dates', 'dim'],
+    ['pending', 'Pending', 'nobody has answered yet, or it is in your hands', 'bad'],
+    ['responded', 'Responded', 'the team answered on eBay, or it was sent from here', 'blue'],
+    ['resolved', 'Resolved', 'closed, completed or rejected', 'ok'],
+    ['unread', 'Unread', 'waiting, and not opened yet here or on eBay', 'warn']];
+  var CX_WINS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7', '7 days'], ['14', '14 days'], ['30', '30 days']];
+  function cxToday() { return (CX.data && CX.data.today) || cxeToday(); }
+  function cxRange() {
+    var t = cxToday();
+    if (CX.win === 'today') { return [t, t]; }
+    if (CX.win === 'yesterday') { var y = cxeShift(t, -1); return [y, y]; }
+    if (CX.win === 'day' && CX.day) { return [CX.day, CX.day]; }
+    if (CX.win === 'custom' && CX.from && CX.to) { return CX.from <= CX.to ? [CX.from, CX.to] : [CX.to, CX.from]; }
+    var n = Number(CX.win) || 7; return [cxeShift(t, -(n - 1)), t];
+  }
+  function cxDaysBack() { var r = cxRange(), t = cxToday(); var n = Math.round((Date.parse(t + 'T00:00:00Z') - Date.parse(r[0] + 'T00:00:00Z')) / 864e5) + 1; return Math.max(1, Math.min(62, isFinite(n) ? n : 1)); }
+  function cxInRange(c) { var r = cxRange(); return cxStr(c.day) >= r[0] && cxStr(c.day) <= r[1]; }
+  function cxRangeWords() { var r = cxRange(), w = CX_WINS.filter(function (x) { return x[0] === CX.win; })[0]; return (w ? w[1] : (CX.win === 'day' ? 'One day' : 'Custom dates')) + ' · ' + (r[0] === r[1] ? cxeDayLbl(r[0]) : cxeDayLbl(r[0]) + ' – ' + cxeDayLbl(r[1])); }
+  function cxUnread(c) { return cxStatusOf(c) === 'needs' && !cxStr(c.read_at) && Number(c.ebay_read) !== 1; }
+  function cxTileDef(k) { return CX_TILES.filter(function (t) { return t[0] === k; })[0] || CX_TILES[0]; }
 
   // ---------- small helpers ----------
   function cxStr(v) { return String(v == null ? '' : v); }
@@ -20777,9 +20810,12 @@ VIEW_CSS.push(
   function cxSuperseded(c) { var n = cxNewest()[cxConvKey(c)]; return !!n && n.case_key !== c.case_key; }
   function cxInStatus(c, st) {
     var s = cxStatusOf(c);
+    if (st !== 'sent' && st !== 'closed' && st !== 'resolved' && st !== 'responded' && cxSuperseded(c)) { return false; }
     if (st === 'all') { return true; }
-    if (st !== 'sent' && st !== 'closed' && cxSuperseded(c)) { return false; }
-    if (st === 'live') { return s === 'needs' || s === 'edited' || s === 'approved'; }   /* 9 Dec (owner): answered on eBay = gone from here */
+    if (st === 'live' || st === 'pending') { return s === 'needs' || s === 'edited' || s === 'approved'; }   /* 9 Dec (owner): answered on eBay = gone from here */
+    if (st === 'responded') { return s === 'team' || s === 'sent'; }
+    if (st === 'resolved') { return s === 'closed'; }
+    if (st === 'unread') { return cxUnread(c); }
     return s === st;
   }
   function cxStatusDef(k) { return CX_STATUS.filter(function (s) { return s[0] === k; })[0] || CX_STATUS[0]; }
@@ -20789,18 +20825,15 @@ VIEW_CSS.push(
     return cxAll().filter(function (c) {
       if (!opts.anyAcct && CX.acct && CX.acct !== 'ALL' && c.account !== CX.acct) { return false; }
       if (!opts.anyNat && CX.nature !== 'ALL' && c.nature !== CX.nature) { return false; }
-      if (!opts.anyStatus && !cxInStatus(c, CX.status)) { return false; }
-      if (!opts.anyDay && CX.day && c.day !== CX.day) { return false; }
+      if (!opts.anyStatus && !cxInStatus(c, CX.tile)) { return false; }
+      if (!opts.anyDay && !cxInRange(c)) { return false; }
       return true;
     });
   }
   function cxSorted(pool) {
-    var asc = CX.status !== 'sent' && CX.status !== 'closed' && CX.status !== 'all';
-    var order = {}; CX_ACCTS.forEach(function (a, i) { order[a] = i; });
-    var rank = function (c) { var s = cxStatusOf(c); return s === 'needs' ? 0 : s === 'team' ? 1 : s === 'edited' ? 2 : s === 'approved' ? 3 : 4; };
+    /* 9 Dec (redesign): what waits is oldest first (the buyer who has waited longest is on top); everything else newest first */
+    var asc = CX.tile === 'pending' || CX.tile === 'unread';
     return pool.slice().sort(function (a, b) {
-      if (CX.acct === 'ALL' && a.account !== b.account) { return (order[a.account] || 0) - (order[b.account] || 0); }
-      if (CX.status === 'live' && rank(a) !== rank(b)) { return rank(a) - rank(b); }
       return asc ? cxStr(a.at).localeCompare(cxStr(b.at)) : cxStr(b.at).localeCompare(cxStr(a.at));
     });
   }
@@ -20858,86 +20891,75 @@ VIEW_CSS.push(
   var CX_TIP = { backgroundColor: 'rgba(4,6,10,.92)', borderColor: 'rgba(255,255,255,.14)', textStyle: { color: '#fff', fontSize: 12 } };
   var CX_AX = { color: '#66707c', fontSize: 10 };
 
-  // ---------- head: tiles + the issues board + accounts ----------
+  // ---------- head: accounts · dates · tiles · kinds (9 Dec redesign) ----------
   function cxPaintTop() {
-    var all = cxAll();
-    var byS = cxCounts(all);
-    var today = CX.data ? CX.data.today : '';
-    var todayN = all.filter(function (c) { return c.day === today; }).length;
-    var th = '';
-    CX_STATUS.forEach(function (s) {
-      if (s[0] === 'all' || s[0] === 'live') { return; }
-      var extra = s[0] === 'ignored' && byS.back ? ' · <b style="color:var(--bad)">' + byS.back + ' back with a new message</b>' : '';
-      th += '<div class="cx-kpi' + (CX.status === s[0] ? ' on' : '') + '" style="--tone:' + CX_TONE[s[3]] + '" data-cx-status="' + s[0] + '"><div class="l">' + esc(s[1]) + '</div><div class="v">' + byS[s[0]] + '</div><div class="s">' + esc(s[2]) + extra + '</div></div>';
+    var all = cxAll().filter(cxInRange);
+    var acctOf = function (a) { return a === 'ALL' ? all : all.filter(function (c) { return c.account === a; }); };
+    /* 1. the account: every account or one; the number is what waits for us there */
+    var ah = '';
+    ['ALL'].concat(CX_ACCTS).forEach(function (a) {
+      var L = acctOf(a), r = cxCounts(L), un = L.filter(function (c) { return !cxSuperseded(c) && cxUnread(c); }).length, pend = r.needs + r.hand;
+      ah += '<div class="cx-acct' + (CX.acct === a ? ' on' : '') + '" data-cx-acct="' + a + '"><div class="nm">' + esc(a === 'ALL' ? 'All accounts' : cxName(a)) + '</div>' +
+        '<div class="big' + (pend ? '' : ' z') + '">' + pend + '<small>pending' + (un ? ' · <b style="color:var(--blue-2)">' + un + ' unread</b>' : '') + '</small></div></div>';
     });
-    th += '<div class="cx-kpi' + (CX.status === 'all' ? ' on' : '') + '" style="--tone:var(--text-3)" data-cx-status="all"><div class="l">In the window</div><div class="v" style="color:var(--text)">' + all.length + '</div><div class="s">' + todayN + ' new today · every enquiry, any state</div></div>';
-    setHTML('cxTiles', th);
-
-    /* the issues board: every kind, its total, what waits, and the account split — each number a press */
-    var dayf = function (c) { return !CX.day || c.day === CX.day; };
-    var pool = all.filter(dayf);
-    var keys = cxNatKeys(pool);
-    var ih = '';
-    var maxN = 1; keys.forEach(function (k) { maxN = Math.max(maxN, pool.filter(function (c) { return (c.nature || 'OTHER') === k; }).length); });
-    keys.forEach(function (k) {
-      var list = pool.filter(function (c) { return (c.nature || 'OTHER') === k; }), r = cxCounts(list), on = CX.nature === k;
-      var seg = [[r.needs, CX_HEX.needs], [r.team, CX_HEX.team], [r.hand, CX_HEX.hand], [r.sent, CX_HEX.sent], [r.ignored, CX_HEX.ignored], [r.closed, CX_HEX.closed]];
-      var acc = '<span class="a all' + (on && CX.acct === 'ALL' ? ' on' : '') + (r.needs ? '' : ' z') + '" data-cx-drill="ALL|' + esc(k) + '">All<b>' + r.needs + '</b></span>';
-      CX_ACCTS.forEach(function (a) {
-        var la = list.filter(function (c) { return c.account === a; }), ra = cxCounts(la);
-        acc += '<span class="a' + (ra.needs ? '' : ' z') + (on && CX.acct === a ? ' on' : '') + '" data-cx-drill="' + a + '|' + esc(k) + '" title="' + esc(cxName(a) + ': ' + ra.needs + ' need a reply · ' + ra.team + ' answered by the team on eBay') + '">' + esc(cxShort(a)) + '<b>' + ra.needs + '</b></span>';
-      });
-      ih += '<div class="cx-is' + (on ? ' on' : '') + (r.n ? '' : ' z') + '" data-cx-nat="' + esc(k) + '"><div class="nm">' + esc(cxNatName(k)) + '</div>' +
-        '<div class="big"><b' + (r.needs ? '' : ' class="z"') + '>' + r.needs + '</b><small' + (r.needs ? '' : ' class="z"') + '>' + (r.needs ? 'need a reply' : 'nothing waiting') + '</small>' + (r.back ? '<small>· ' + r.back + ' back</small>' : '') + '</div>' +
-        '<div class="bar">' + seg.map(function (s) { return s[0] ? '<i style="width:' + (s[0] / maxN * 100).toFixed(1) + '%;background:' + s[1] + '"></i>' : ''; }).join('') + '</div>' +
-        '<div class="ac">' + acc + '</div></div>';
-    });
-    setHTML('cxIssues', ih || '<div class="cx-hint">No enquiries in this window.</div>');
-
-    var natf = function (c) { return (CX.nature === 'ALL' || c.nature === CX.nature) && dayf(c); };
-    var acctBox = function (a, label, list) {
-      /* 9 Dec (owner): only the enquiries still waiting for our reply; the team-answered / in-hand / sent detail is gone */
-      var r = cxCounts(list);
-      return '<div class="cx-acct' + (CX.acct === a ? ' on' : '') + '" data-cx-acct="' + a + '"><div class="nm">' + esc(label) + '</div>' +
-        '<div class="big' + (r.needs ? '' : ' z') + '">' + r.needs + '<small>need a reply</small></div></div>';
-    };
-    var ah = acctBox('ALL', 'All accounts', all.filter(natf));
-    CX_ACCTS.forEach(function (a) { ah += acctBox(a, cxName(a), all.filter(function (c) { return c.account === a && natf(c); })); });
     setHTML('cxAccts', ah);
-
+    /* 2. the tiles, for this account and these dates; each one is the list's filter */
+    var mine = acctOf(CX.acct);
+    var cnt = {}; CX_TILES.forEach(function (t) { cnt[t[0]] = mine.filter(function (c) { return cxInStatus(c, t[0]); }).length; });
+    var aside = mine.filter(function (c) { return !cxSuperseded(c) && cxStatusOf(c) === 'ignored'; }).length;
+    var th = '';
+    CX_TILES.forEach(function (t) {
+      var sub = t[0] === 'all' ? t[2] + (aside ? ' · ' + aside + ' set aside' : '') : t[2];
+      th += '<div class="cx-kpi' + (CX.tile === t[0] ? ' on' : '') + '" style="--tone:' + CX_TONE[t[3]] + '" data-cx-tile="' + t[0] + '"><div class="l">' + esc(t[1]) + '</div><div class="v">' + cnt[t[0]] + '</div><div class="s">' + esc(sub) + '</div></div>';
+    });
+    setHTML('cxTiles', th);
+    /* 3. the kinds, counted inside the tile */
+    var inTile = mine.filter(function (c) { return cxInStatus(c, CX.tile); });
+    var keys = cxNatKeys(inTile.length ? inTile : mine);
+    var kh = '<span class="cx-chip' + (CX.nature === 'ALL' ? ' on' : '') + '" data-cx-nat="ALL">All kinds<b>' + inTile.length + '</b></span>';
+    keys.forEach(function (k) {
+      var n = inTile.filter(function (c) { return (c.nature || 'OTHER') === k; }).length;
+      kh += '<span class="cx-chip' + (CX.nature === k ? ' on' : '') + (n ? '' : ' z') + '" data-cx-nat="' + esc(k) + '">' + esc(cxNatName(k)) + '<b>' + n + '</b></span>';
+    });
+    setHTML('cxKinds', kh);
+    /* 4. the updates line (folded behind the Updates button) */
     var pushes = CX_ACCTS.map(function (a) { return cxMeta('last_push:' + a); }).filter(Boolean).map(function (m) { return m.at; }).sort();
     var last = pushes.length ? pushes[pushes.length - 1] : '';
     setHTML('cxTop', '<span><span class="dot' + (CX.data && CX.data.live ? '' : ' off') + '"></span>Sending from this page: <b>' + (CX.data && CX.data.live ? 'armed — Approve sends' : 'switched off — Approve only approves') + '</b></span>' +
-      '<span>Last hand-over from the responder: <b>' + (last ? esc(cxUk(last)) + ' UK (' + esc(cxAgo(last)) + ' ago)' : 'not yet') + '</b> · drafts every 15 minutes</span>' +
-      (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — the Engine’s eBay calls for today are used up' + (w.reset ? '; resumes ' + esc(cxUk(w.reset)) + ' UK' : '')) + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · page refreshes every 2 min</span>'; })() +
+      '<span>Last hand-over from the responder: <b>' + (last ? esc(cxUk(last)) + ' UK (' + esc(cxAgo(last)) + ' ago)' : 'not yet') + '</b> · suggestions every 15 minutes</span>' +
+      (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — the Engine’s eBay calls for today are used up' + (w.reset ? '; resumes ' + esc(cxUk(w.reset)) + ' UK' : '')) + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · this page refreshes every minute</span>'; })() +
       (function () { var a = CX.data && CX.data.auto; if (!a) { return ''; } return '<span>Thank-you notes: <b>' + (a.off ? 'switched off' : 'answered and closed by themselves') + '</b>' + (a.at ? ' · last round ' + esc(cxAgo(a.at)) + ' ago: ' + a.sent + ' thanked, ' + a.closed_quiet + ' closed quietly' + (a.left ? ', ' + a.left + ' left for you' : '') : '') + '</span>'; })() +
-      '<span>' + all.length + ' enquiries in the last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span>');
+      '<span>' + all.length + ' enquiries · ' + esc(cxRangeWords()) + '</span>');
   }
 
-  // ---------- window + open-at-a-time ----------
+  // ---------- the dates: Today · Yesterday · 7 / 14 / 30 days · one day · from–to ----------
   function cxPaintFilters() {
-    var wh = '', dstrip = '';
-    CX_WINDOWS.forEach(function (w) { wh += cxBox(CX.days === w[0], w[1], null, 'data-cx-days="' + w[0] + '"', true); });
-    if (CX.day) { wh += '<span class="cx-box sm on" data-cx-dayclear="1">Day ' + esc(cxDayLbl(CX.day)) + ' ✕</span>'; }
-    if (CX.nature !== 'ALL') { wh += '<span class="cx-box sm on" data-cx-natclear="1">' + esc(cxNatName(CX.nature)) + ' ✕</span>'; }
-    wh += '<span class="cx-row"><span class="cx-lbl" style="margin:0">Open at a time</span>' + [1, 3, 5, 10].map(function (n) { return cxBox(CX.pick === n, String(n), null, 'data-cx-pick="' + n + '"', true); }).join('') + '</span>';
-    /* 9 Dec (owner): one box per day of the window — the orders that came in that day and the enquiries nobody has
-       answered yet (answered ones, here or in Seller Hub, are not counted). Press a day to work it; press again to release. */
-    if (CX.data && CX.data.today) {
-      var obd = CX.data.orders_by_day || {}, nd = Math.max(1, CX.days), t1 = new Date(CX.data.today + 'T12:00:00Z').getTime();
-      var acctOk = function (a) { return !CX.acct || CX.acct === 'ALL' || a === CX.acct || cxName(a) === cxName(CX.acct); };
-      var un = {}; (CX.data.cases || []).forEach(function (c) { if (!acctOk(c.account) || cxSuperseded(c) || cxStatusOf(c) !== 'needs') { return; } un[c.day] = (un[c.day] || 0) + 1; });
-      var dh = '';
-      for (var k = 0; k < nd; k++) {
-        var dy = new Date(t1 - k * 86400000).toISOString().slice(0, 10), oo = obd[dy] || {}, on = 0;
-        Object.keys(oo).forEach(function (a) { if (acctOk(a)) { on += oo[a]; } });
-        dh += '<div class="cx-dbox' + (CX.day === dy ? ' on' : '') + '" data-cx-day="' + dy + '"><b>' + esc(cxDayLbl(dy)) + (dy === CX.data.today ? ' · today' : '') + '</b>' +
-          '<span>' + on.toLocaleString('en-GB') + ' order' + (on === 1 ? '' : 's') + '</span><span class="' + (un[dy] ? 'bad' : 'mute') + '">' + (un[dy] || 0) + ' unanswered</span></div>';
-      }
-      dstrip = '<div class="cx-dstrip">' + dh + '</div>';
-    }
-    /* 9 Dec (owner): the window boxes go on the line of the day boxes, so the page is shorter */
-    setHTML('cxWin', '<div class="cx-wline">' + dstrip + '<div class="cx-wctl">' + wh + '</div></div>');
+    var h = '', mx = esc(cxToday());
+    CX_WINS.forEach(function (w) { h += cxBox(CX.win === w[0], w[1], null, 'data-cx-win="' + w[0] + '"', true); });
+    h += '<span class="cx-dpick' + (CX.win === 'day' ? ' on' : '') + '"><label for="cxDayIn">One day</label><input type="date" id="cxDayIn" value="' + esc(CX.day || '') + '" max="' + mx + '"></span>';
+    h += '<span class="cx-dpick' + (CX.win === 'custom' ? ' on' : '') + '"><label for="cxFromIn">From</label><input type="date" id="cxFromIn" value="' + esc(CX.from) + '" max="' + mx + '"><label for="cxToIn">to</label><input type="date" id="cxToIn" value="' + esc(CX.to) + '" max="' + mx + '"></span>';
+    h += '<span class="cx-rw">' + esc(cxRangeWords()) + '</span>';
+    setHTML('cxWin', h);
+  }
+  /* a date change: repaint from what is loaded when the dates are inside it, else read the wider window first */
+  function cxReload() { cxReset(); if (cxDaysBack() <= CX.loadedDays) { cxRepaint(); } else { CX.det = {}; cxLoad(false); } }
+
+  /* 9 Dec (redesign): which suggestion the agents build their replies from — counted from every decided reply in the dates */
+  function cxPaintPicks() {
+    var box = $('cxPicks'); if (!box) { return; }
+    var rows = cxAll().filter(function (c) { return cxInRange(c) && (CX.acct === 'ALL' || c.account === CX.acct); });
+    var dec = rows.filter(function (c) { return cxStr(c.pick_json); }), by = { 1: 0, 2: 0, 3: 0, own: 0 }, edited = 0;
+    dec.forEach(function (c) { var p = {}; try { p = JSON.parse(c.pick_json) || {}; } catch (e) { p = {}; } if (p.own || !p.opt) { by.own++; } else { by[p.opt] = (by[p.opt] || 0) + 1; } if (p.edited && !p.own) { edited++; } });
+    var pend = rows.filter(function (c) { return cxInStatus(c, 'pending'); }), withOpts = pend.filter(function (c) { return Number(c.n_opts) >= 3; }).length, noDraft = pend.filter(function (c) { return !Number(c.has_draft); }).length;
+    var sent = rows.filter(function (c) { return c.sent_at; }).length, team = rows.filter(function (c) { return Number(c.has_team) && !c.sent_at; }).length;
+    var kp = function (l, v, s2, tone) { return '<div class="k"' + (tone ? ' style="--tone:' + tone + '"' : '') + '><div class="l">' + l + '</div><div class="v">' + v + '</div><div class="s">' + s2 + '</div></div>'; };
+    box.innerHTML = '<div class="cx-clock">' +
+      kp('Replies decided here', dec.length, sent + ' sent from this page · ' + team + ' answered by the team on eBay') +
+      kp('Option 1 used', by[1], 'the recommended house line', CX_HEX.sent) + kp('Option 2 used', by[2], 'the team template', CX_HEX.team) + kp('Option 3 used', by[3], 'the facts-first line', CX_HEX.hand) +
+      kp('Own words', by.own, 'the agent wrote something else' + (dec.length ? ' · ' + Math.round(by.own / dec.length * 100) + '%' : ''), by.own ? CX_HEX.needs : null) +
+      kp('Edited before sending', edited, 'an option was picked, then changed', edited ? CX_HEX.hand : null) +
+      kp('Pending with 3 suggestions', pend.length ? withOpts + ' of ' + pend.length : '–', noDraft ? noDraft + ' have no suggestion yet (the responder writes them within 15 minutes)' : 'every pending case has its suggestions', pend.length && withOpts < pend.length ? CX_HEX.hand : CX_HEX.sent) +
+      '</div>';
   }
 
   // ---------- charts (ECharts, the overview pages' library) ----------
@@ -20947,7 +20969,7 @@ VIEW_CSS.push(
     var who = CX.acct && CX.acct !== 'ALL' ? cxName(CX.acct) : 'all accounts';
     if (!pool.length) { box.innerHTML = '<div class="cx-hint">No enquiries in this window' + (CX.acct && CX.acct !== 'ALL' ? ' for ' + esc(who) : '') + '.</div>'; return; }
     box.innerHTML = cxFoldBar([['clock', '4-hour reply clock', 'share of team replies inside 4 hours, day by day'], ['team', 'Team replies by account', 'how each account’s replies grade, and hours to reply']]) +
-      '<div class="cx-cbox' + cxFoldAt('clock') + '"><div class="ct">The 4-hour clock, in numbers · every team reply in the window · press a day to work it<span class="r">' + esc(who) + ' · last ' + CX.days + ' day' + (CX.days === 1 ? '' : 's') + '</span></div><div id="cxClock"></div></div>' +
+      '<div class="cx-cbox' + cxFoldAt('clock') + '"><div class="ct">The 4-hour clock, in numbers · every team reply in the window · press a day to work it<span class="r">' + esc(who) + ' · ' + esc(cxRangeWords()) + '</span></div><div id="cxClock"></div></div>' +
       '<div class="cx-cbox' + cxFoldAt('team') + '"><div class="ct">How the team answers, account by account · press an account<span class="r">bars = share of that account’s replies in each grade (count on top) · diamonds = median hours to reply</span></div><div class="ch" id="cxChTeam" style="height:250px"></div><div id="cxTeamNotes"></div></div>';
 
     /* 1. the 4-hour clock as numbers (owner, 5 Dec: no chart — say what share we achieve and what share fails),
@@ -21045,64 +21067,58 @@ VIEW_CSS.push(
     return v ? v.split(/[:;.]/)[0].slice(0, 40) : 'other';
   }
 
-  // ---------- the queue ----------
-  function cxReset() { CX.open = []; CX.skipped = {}; CX.more = false; CX.drill = false; }
-  function cxEnsureOpen(pool) {
-    var keys = {}; cxAll().forEach(function (c) { keys[c.case_key] = 1; });
-    CX.open = CX.open.filter(function (k) { return keys[k]; });
-    var want = CX.drill ? Math.max(CX.pick, 10) : CX.pick;
-    for (var i = 0; i < pool.length && CX.open.length < want; i++) { if (CX.open.indexOf(pool[i].case_key) < 0 && !CX.skipped[pool[i].case_key]) { CX.open.push(pool[i].case_key); } }
-  }
+  // ---------- the list, and one case at a time (9 Dec redesign) ----------
+  function cxReset() { CX.shown = 20; CX.focus = null; var r = $('cxRoot'); if (r) { r.classList.remove('cx-focus'); } }
+  function cxList() { return cxSorted(cxPool()); }
+  function cxWhere() { return (CX.acct === 'ALL' ? 'All accounts' : cxName(CX.acct)) + (CX.nature === 'ALL' ? '' : ' · ' + cxNatName(CX.nature)) + ' · ' + cxRangeWords(); }
   function cxPaintQueue() {
     var box = $('cxQueue'); if (!box) { return; }
-    if (!CX.acct) {
-      box.innerHTML = '<div class="cx-hint">Press a kind of enquiry above, then an account’s number — its cases open here with the replies. Or press an account box, or a state tile.</div>';
-      return;
-    }
-    var pool = cxSorted(cxPool());
-    if (CX.status !== 'all' && CX.status !== 'sent' && CX.status !== 'closed') { CX.open = CX.open.filter(function (k) { var c = cxAll().filter(function (x) { return x.case_key === k; })[0]; return c && !cxSuperseded(c); }); }
-    var sd = cxStatusDef(CX.status);
-    var where = esc(cxName(CX.acct)) + (CX.nature === 'ALL' ? '' : ' · ' + esc(cxNatName(CX.nature))) + (CX.day ? ' · ' + esc(cxDayLbl(CX.day)) : '');
-    if (!pool.length) {
-      CX.open = [];
-      box.innerHTML = '<div class="cx-qhead"><h3>' + esc(sd[1]) + '</h3><span class="d">' + where + '</span></div><div class="cx-hint">Nothing here — ' + esc(sd[2]) + '. Press another tile, kind or account.</div>';
-      return;
-    }
-    cxEnsureOpen(pool);
-    var html = '<div class="cx-qhead"><h3>' + esc(sd[1]) + ' · ' + pool.length + '</h3><span class="d">' + where + ' · ' + CX.open.length + ' open</span>' +
-      (pool.length > CX.open.length ? '<span class="cx-box sm" data-cx-openmore="5">Open 5 more</span>' : '') + '</div>';
-    CX.open.forEach(function (k) {
-      var c = cxAll().filter(function (x) { return x.case_key === k; })[0];
-      if (c) { html += '<div class="cx-case ' + cxStatusOf(c) + '" data-key="' + esc(k) + '">' + cxCardShell(c) + '<div class="cx-det"><div class="spinner"></div></div></div>'; }
-    });
-    var rest = pool.filter(function (c) { return CX.open.indexOf(c.case_key) < 0; });
-    if (rest.length) {
-      var shown = CX.more ? rest : rest.slice(0, 15);
-      html += '<div class="cx-next"><h4>Next in this pick · ' + rest.length + '</h4>';
-      var lastA = null;
-      shown.forEach(function (c) {
-        if (CX.acct === 'ALL' && c.account !== lastA) { lastA = c.account; html += '<div class="cx-gh">' + esc(cxName(c.account)) + '<small>' + rest.filter(function (x) { return x.account === c.account; }).length + '</small></div>'; }
-        html += cxRow(c);
-      });
-      html += (rest.length > shown.length ? '<span class="cx-box sm" data-cx-more="1">Show all ' + rest.length + '</span>' : '') + '</div>';
-    }
+    if (CX.focus) { cxPaintFocus(); return; }
+    var pool = cxList(), td = cxTileDef(CX.tile);
+    if (!pool.length) { box.innerHTML = '<div class="cx-qhead"><h3>' + esc(td[1]) + ' · 0</h3><span class="d">' + esc(cxWhere()) + '</span></div><div class="cx-hint">Nothing here — ' + esc(td[2]) + '. Pick another tile, kind, account or date.</div>'; return; }
+    var shown = pool.slice(0, CX.shown);
+    var html = '<div class="cx-qhead"><h3>' + esc(td[1]) + ' · ' + pool.length + '</h3><span class="d">' + esc(cxWhere()) + ' · ' + (CX.tile === 'pending' || CX.tile === 'unread' ? 'longest waiting first' : 'newest first') + ' · press a case to open it on its own</span></div><div class="cx-list">';
+    var lastDay = '';
+    shown.forEach(function (c) { if (c.day !== lastDay) { lastDay = c.day; html += '<div class="cx-gh">' + esc(cxlDayName(c.at)) + '</div>'; } html += cxRow(c); });
+    html += '</div>';
+    if (pool.length > shown.length) { html += '<div class="cx-acts" style="justify-content:center"><button class="cx-btn" data-cx-loadmore="1">Load more · ' + (pool.length - shown.length) + ' left</button></div>'; }
     box.innerHTML = html;
-    CX.open.forEach(cxLoadDetail);
-    /* read ahead: the next cards are ready before they are pressed */
-    var ahead = rest.slice(0, 8).map(function (c) { return c.case_key; });
-    cxReadAhead(ahead);
-    ahead.forEach(function (k) { if (!CX.det[k]) { api('csShadowCase', { case_key: k }).then(function (d) { if (!CX.det[k]) { CX.det[k] = d; } }).catch(function () {}); } });
+    cxReadAhead(shown.slice(0, 8).map(function (c) { return c.case_key; }));
   }
   function cxRow(c) {
-    var st = cxStatusOf(c), age = cxAgo(c.at), hot = st === 'needs' && (Date.now() - new Date(c.at).getTime()) > 6 * 36e5;
-    return '<div class="cx-rowi" data-cx-open="' + esc(c.case_key) + '">' +
-      (c.item_image ? '<img src="' + esc(c.item_image) + '" alt="">' : '<span style="width:34px"></span>') +
-      (CX.acct === 'ALL' ? '' : '<span class="pill">' + esc(cxName(c.account)) + '</span>') + '<span class="pill">' + esc(c.nature_name || c.nature) + '</span>' +
+    var st = cxStatusOf(c), age = cxAgo(c.at), hot = st === 'needs' && (Date.now() - new Date(c.at).getTime()) > 4 * 36e5, un = cxUnread(c);
+    var sp = st === 'needs' ? ['no reply yet', 'need'] : st === 'team' ? ['team replied', 'team'] : st === 'sent' ? ['sent from here', 'sent'] : st === 'edited' ? ['edited, not approved', 'dec'] : st === 'approved' ? ['approved, not sent', 'dec'] : st === 'ignored' ? ['set aside', ''] : ['closed', ''];
+    return '<div class="cx-rowi' + (un ? ' un' : '') + '" data-cx-open="' + esc(c.case_key) + '">' +
+      '<i class="dot' + (un ? ' on' : '') + '" title="' + (un ? 'unread' : 'read') + '"></i>' +
+      (c.item_image ? '<img src="' + esc(c.item_image) + '" alt="">' : '<span style="width:34px;flex:none"></span>') +
+      '<span class="t" title="' + esc(cxUk(c.at)) + ' UK">' + esc(cxlTime(c.at)) + '</span>' +
+      (CX.acct === 'ALL' ? '<span class="pill">' + esc(cxShort(c.account)) + '</span>' : '') +
+      '<span class="b">' + esc(c.buyer) + '</span><span class="pill nat">' + esc(c.nature_name || c.nature) + '</span>' +
       '<span class="s">' + esc(c.snippet || '') + '</span>' +
-      (cxReturned(c) ? '<span class="pill" style="background:var(--bad);color:#fff">new message</span>' : '') +
-      (st === 'team' ? '<span class="pill" style="background:var(--ok-soft);color:var(--ok)">team replied</span>' : st === 'needs' ? '<span class="pill" style="background:var(--bad-soft);color:var(--bad)">no reply yet</span>' : st === 'ignored' ? '<span class="pill">set aside</span>' : '') +
-      (c.sent_at ? '<span class="pill" style="background:var(--ok);color:#fff">sent</span>' : cxStr(c.decision) ? '<span class="pill" style="background:var(--warn-soft);color:var(--warn)">' + esc(c.decision) + '</span>' : '') +
-      '<span class="age' + (hot ? ' hot' : '') + '" title="' + esc(cxUk(c.at)) + '">' + esc(age) + '</span></div>';
+      (cxReturned(c) ? '<span class="pill new">new message</span>' : '') + (cxOpenPo(c).length ? '<span class="pill po">open on eBay</span>' : '') +
+      (!Number(c.has_draft) && st === 'needs' ? '<span class="pill" title="the responder has not written its suggestions yet">no suggestion yet</span>' : '') +
+      '<span class="pill ' + sp[1] + '">' + sp[0] + '</span>' +
+      '<span class="age' + (hot ? ' hot' : '') + '">' + esc(age) + '</span></div>';
+  }
+  /* one case, nothing else: the conversation in order, the order card, the three suggestions, the actions */
+  function cxPaintFocus() {
+    var box = $('cxQueue'), key = CX.focus; if (!box) { return; }
+    var c = cxAll().filter(function (x) { return x.case_key === key; })[0];
+    var pool = cxList(), i = -1; pool.forEach(function (x, j) { if (x.case_key === key) { i = j; } });
+    var nav = '<div class="cx-fnav"><button class="cx-btn" data-cx-back="1">◂ Back to the list</button><span class="d">' + (i >= 0 ? (i + 1) + ' of ' + pool.length + ' · ' : '') + esc(cxTileDef(CX.tile)[1]) + ' · ' + esc(cxWhere()) + '</span>' +
+      (i > 0 ? '<button class="cx-btn ghost" data-cx-prev="1">◂ Previous</button>' : '') + (i >= 0 && i < pool.length - 1 ? '<button class="cx-btn ghost" data-cx-nextc="1">Next ▸</button>' : '') + '</div>';
+    if (!c) { box.innerHTML = nav + '<div class="cx-hint">This enquiry is not in the list any more — answered, moved, or outside the dates chosen.</div>'; return; }
+    box.innerHTML = nav + '<div class="cx-case ' + cxStatusOf(c) + '" data-key="' + esc(key) + '">' + cxCardShell(c) + '<div class="cx-det"><div class="spinner"></div></div></div>';
+    cxLoadDetail(key);
+    /* opened = read, here and on eBay (the Engine marks eBay's message read when it still holds it unread) */
+    if (!cxStr(c.read_at)) { c.read_at = new Date().toISOString(); api('csShadowRead', { case_key: key }).then(function (r) { if (r && (r.ebay === 'marked read' || r.ebay === 'already read')) { c.ebay_read = 1; } }).catch(function () {}); }
+  }
+  function cxOpen(key) { CX.focus = key; var r = $('cxRoot'); if (r) { r.classList.add('cx-focus'); } cxPaintQueue(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function cxBack() { CX.focus = null; var r = $('cxRoot'); if (r) { r.classList.remove('cx-focus'); } cxPaintTop(); cxPaintQueue(); cxScrollQueue(); }
+  function cxStep(dir, fromIdx) {
+    var pool = cxList(), i = fromIdx != null ? fromIdx - 1 : -1;
+    if (fromIdx == null) { pool.forEach(function (x, j) { if (x.case_key === CX.focus) { i = j; } }); }
+    var n = pool[i + dir]; if (n) { cxOpen(n.case_key); } else { cxBack(); }
   }
   /* 9 Dec (owner): "before I reply I must know whether a return, cancellation or INR is open on this buyer" */
   function cxOpenPo(c) {
@@ -21122,7 +21138,7 @@ VIEW_CSS.push(
       (cxReturned(c) ? '<span class="pill new">back — the buyer wrote again after you set it aside</span>' : cxIgnored(c) ? '<span class="pill">set aside ' + esc(cxUk(c.ignored_at)) + '</span>' : '') +
       (c.sent_at ? '<span class="pill sent">sent from here</span>' : cxStr(c.decision) ? '<span class="pill dec">' + esc(c.decision) + '</span>' : '') +
       '<span style="color:var(--text-3);font-size:11.5px">buyer ' + esc(c.buyer) + '</span>' +
-      '<button class="x" data-cx-act="close" title="Put this one back and open the next">✕ next</button></div>';
+      '<button class="x" data-cx-act="close" title="Open the next case in the list">Next ▸</button></div>';
   }
   function cxCardEl(key) {
     var els = document.querySelectorAll('.cx-case');
@@ -21353,6 +21369,7 @@ VIEW_CSS.push(
     if (d.sent_at) { status = '<div class="cx-done sent">✔ Sent to the buyer ' + esc(cxUk(d.sent_at)) + ' — ' + esc(d.sent_detail || '') + '</div>'; }
     else if (decided === 'approved') { status = '<div class="cx-done ap">Approved by ' + esc(d.decided_by || '') + ' · ' + esc(cxUk(d.decided_at)) + (d.policy_id ? ' · kept as policy #' + d.policy_id : '') + ' — not sent yet' + (d.sent_detail && d.sent_detail.indexOf('failed') === 0 ? ' · <span style="color:var(--bad)">' + esc(d.sent_detail) + '</span>' : '') + '</div>'; }
     else if (decided) { status = '<div class="cx-done">' + esc(decided.charAt(0).toUpperCase() + decided.slice(1)) + ' by ' + esc(d.decided_by || '') + ' · ' + esc(cxUk(d.decided_at)) + (d.note ? ' · ' + esc(d.note) : '') + '</div>'; }
+    if (cxStr(d.pick_json)) { try { var pk = JSON.parse(d.pick_json) || {}; status += '<div class="cx-done" style="color:var(--text-3)">Reply built from ' + (pk.own || !pk.opt ? '<b>the agent’s own words</b>' : '<b>option ' + pk.opt + '</b> (' + esc(pk.label || '') + ')' + (pk.edited ? ' · edited, ' + Math.round((pk.sim || 0) * 100) + '% of the words kept' : ' · unchanged')) + (pk.by ? ' · ' + esc(pk.by) : '') + '</div>'; } catch (e) {} }
     if (ignAt && !d.sent_at && !Number(d.done)) { status += '<div class="cx-done">' + (Number(d.hist_n || hist.length) > ignN ? '<span style="color:var(--bad)">Back: the buyer wrote again after you set it aside ' + esc(cxUk(ignAt)) + '.</span>' : 'Set aside ' + esc(cxUk(ignAt)) + ' — it stays out of the queue until the buyer writes again.') + '</div>'; }
     var acts = '';
     if (!cxMgmt()) {
@@ -21408,9 +21425,9 @@ VIEW_CSS.push(
   // ---------- actions ----------
   function cxAfter(key, dropIfGone) {
     delete CX.det[key];
+    var idx = -1; cxList().forEach(function (c, j) { if (c.case_key === key) { idx = j; } });
     return cxLoad(true).then(function () {
-      var pool = cxPool();
-      if (dropIfGone && !pool.some(function (c) { return c.case_key === key; })) { CX.open = CX.open.filter(function (k) { return k !== key; }); }
+      if (CX.focus === key && dropIfGone && !cxList().some(function (c) { return c.case_key === key; })) { cxStep(0, idx >= 0 ? idx + 1 : null); return; }
       cxPaintQueue();
     });
   }
@@ -21492,7 +21509,7 @@ VIEW_CSS.push(
       var act = t.getAttribute('data-cx-act');
       var panel = function (which) { Array.prototype.forEach.call(card.querySelectorAll('[data-cx-panel]'), function (p) { p.style.display = p.getAttribute('data-cx-panel') === which ? '' : 'none'; }); };
       var simple = function (dec, extra, drop) { cxDecide(card, d, dec, extra).then(function () { return cxAfter(d.case_key, drop); }).catch(function () {}); };
-      if (act === 'close') { CX.open = CX.open.filter(function (k) { return k !== d.case_key; }); CX.skipped[d.case_key] = 1; cxPaintQueue(); }
+      if (act === 'close') { cxStep(1); }
       else if (act === 'save') { simple('save', null, false); }
       else if (act === 'approve') { cxApproveSend(card, d, null); }
       else if (act === 'policy') { panel('pol'); }
@@ -21556,16 +21573,17 @@ VIEW_CSS.push(
 
   // ---------- load ----------
   function cxLoad(quiet) {
+    var days = Math.max(cxDaysBack(), CX.loadedDays || 0);
     if (!quiet) { setHTML('cxQueue', '<div class="spinner"></div>'); }
-    return api('csShadowBoard', { days: CX.days }).then(function (d) {
-      CX.data = d;
-      cxPaintTop(); cxPaintFilters(); cxPaintCharts(); cxPaintUnd();
+    return api('csShadowBoard', { days: days }).then(function (d) {
+      CX.data = d; CX.loadedDays = days; CX.days = days;
+      cxPaintTop(); cxPaintFilters(); cxPaintCharts(); cxPaintUnd(); cxPaintPicks();
       if (!quiet) { cxPaintQueue(); }
     }).catch(function (e) {
       setHTML('cxQueue', '<div class="cx-hint">Could not load: ' + esc((e && e.message) || e) + '</div>');
     });
   }
-  function cxRepaint() { cxPaintTop(); cxPaintFilters(); cxPaintCharts(); if (CX.acct) { cxPaintQueue(); } }
+  function cxRepaint() { cxPaintTop(); cxPaintFilters(); cxPaintCharts(); cxPaintPicks(); cxPaintQueue(); }
   function cxScrollQueue() { var q = $('cxQueue'); if (q) { setTimeout(function () { q.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); } }
 
   // ---------- the effort study: how many replies each kind costs, and why (permanent, owner 5 Dec) ----------
@@ -21869,8 +21887,8 @@ VIEW_CSS.push(
   }
   function cxeOpenLive(key) {
     var c = cxAll().filter(function (x) { return x.case_key === key; })[0]; if (!c) { return; }
-    CX.acct = c.account; CX.nature = 'ALL'; CX.status = 'all'; CX.day = null; cxReset(); CX.open = [key];
-    cxRepaint(); var el = cxCardEl(key); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else { cxScrollQueue(); }
+    CX.acct = c.account; CX.nature = 'ALL'; CX.tile = 'all'; CX.win = '30'; cxReset();
+    if (cxDaysBack() > CX.loadedDays) { cxLoad(true).then(function () { cxOpen(key); }); } else { cxPaintTop(); cxPaintFilters(); cxOpen(key); }
   }
 
   // ---------- case lookup: an order number or a tracking number → the whole case under the bars (owner, 6 Dec) ----------
@@ -22170,33 +22188,38 @@ VIEW_CSS.push(
     roles: CX_ROLES,
     icon: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
     render: function () {
+      /* 9 Dec 2026 (owner): the reply desk — account, dates, five tiles, the kinds, the list; one case at a time;
+         research, eBay cases, policies, charts, the effort study and the understanding folded away under "More" */
       return '<div id="cxRoot"><div class="hgroup enter d1"><h1>eBay <span class="goldtext">Live Customer Service</span></h1>' +
-        '<span class="sub">Every buyer enquiry on every account, read through eBay’s API · how I would answer, beside the team’s reply · approve & send, edit, keep as policy, set aside</span>' +
+        '<span class="sub">Every buyer message on every account · which need attention, which are answered · open one, pick a suggestion, send</span>' +
         '<span style="margin-left:auto;display:flex;gap:6px;flex:0 0 auto"><button class="minibtn" id="cxUpd" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></span></div>' +
-        '<div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
+        '<div class="cx-top shut" id="cxTop"></div>' +
+        '<div class="cx-main"><div class="card enter d2"><div class="bd">' +
+        '<div class="cx-lbl" style="margin-top:0">Account</div><div class="cx-accts" id="cxAccts"></div>' +
+        '<div class="cx-lbl">Dates</div><div class="cx-row" id="cxWin"></div>' +
+        '<div class="cx-kpis" id="cxTiles" style="margin:12px 0 4px"></div>' +
+        '<div class="cx-lbl">Kind of enquiry<span class="r">press one: only its cases stay in the list</span></div><div class="cx-chips" id="cxKinds" style="margin-top:2px"></div>' +
+        '</div></div></div>' +
+        '<div id="cxQueue"></div>' +
+        '<div class="cx-main" id="cxMore" style="margin-top:16px">' + cxFoldBar([['find', 'Research an order', 'an order number or a tracking number → the whole case'], ['po', 'Open on eBay', 'cancellations, returns, requests and disputes eBay holds'], ['picks', 'Suggestions used', 'which of the three suggestions the replies are built from'], ['pol', 'Your policies', 'standing answers you kept'], ['charts', 'Reply clock & team', 'the 4-hour clock and how each account answers'], ['effort', 'Replies per issue', 'the effort study'], ['und', 'What I understand', 'the responder’s notes']]) +
+        '<div class="card' + cxFoldAt('find') + '"><div class="bd"><div class="cx-find" style="margin:0"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
         '<div class="hint">Either number on its own, or both. Enter works too. The case builds right under these bars: the order from eBay, the parcel from the global tracking, every message with the buyer, eBay cases, the buyer’s other orders, the books.</div></div>' +
-        '<div id="cxLook"></div>' +
-        '<div class="cx-top shut" id="cxTop"></div>' +
-        '<div class="card enter d2"><div class="bd">' +
-        '<div class="cx-kpis" id="cxTiles"></div>' +
-        '<div class="cx-lbl" style="margin-top:0">Kinds of enquiry · press a kind, then an account’s number: its cases open below<span class="r">red = waiting for a reply · All = every account</span></div><div class="cx-issues" id="cxIssues"></div>' +
-        '<div class="cx-lbl">Account<span class="r">red number = enquiries nobody has answered</span></div><div class="cx-accts" id="cxAccts"></div>' +
-        '<div class="cx-lbl">Window</div><div class="cx-row" id="cxWin"></div>' +
-        '</div></div>' +
-        '<div class="card enter d2" style="margin-top:14px"><div class="bd" id="cxPo"><div class="spinner"></div></div></div>' +
-        '<div id="cxQueue"></div>' +
-        '<div class="card enter d3" style="margin-top:14px"><div class="bd" id="cxPol"></div></div>' +
-        '<div class="card enter d3" id="cxEffortCard" style="margin-top:14px"><div class="bd" id="cxEffort"><div class="spinner"></div></div></div>' +
-        '<div class="card enter d3" style="margin-top:14px"><div class="bd"><div id="cxCharts"></div></div></div>' +
-        '<div class="card enter d3" style="margin-top:16px"><div class="bd" id="cxUnd"></div></div></div>';
+        '<div id="cxLook"></div></div></div>' +
+        '<div class="card' + cxFoldAt('po') + '"><div class="bd" id="cxPo"><div class="spinner"></div></div></div>' +
+        '<div class="card' + cxFoldAt('picks') + '"><div class="bd" id="cxPicks"></div></div>' +
+        '<div class="card' + cxFoldAt('pol') + '"><div class="bd" id="cxPol"></div></div>' +
+        '<div class="card' + cxFoldAt('charts') + '"><div class="bd"><div id="cxCharts"></div></div></div>' +
+        '<div class="card' + cxFoldAt('effort') + '" id="cxEffortCard"><div class="bd" id="cxEffort"><div class="spinner"></div></div></div>' +
+        '<div class="card' + cxFoldAt('und') + '"><div class="bd" id="cxUnd"></div></div>' +
+        '</div></div>';
     },
     init: function () {
-      CX.open = []; CX.skipped = {}; CX.det = {}; CX.more = false; CX.day = null; CX.drill = false;
+      CX.det = {}; CX.focus = null; CX.shown = 20;
       CXE.ex = null; CXE.cause = null;
       var up = $('cxUpd'); if (up) { up.onclick = function () { var tp = $('cxTop'); if (!tp) { return; } var shut = tp.classList.toggle('shut'); up.textContent = shut ? 'Updates ▾' : 'Updates ▴'; up.setAttribute('aria-expanded', shut ? 'false' : 'true'); up.classList.toggle('on', !shut); }; }
-      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }; }
+      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); cxLoad(true).then(function () { cxPaintQueue(); }); }; }
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {
@@ -22215,29 +22238,19 @@ VIEW_CSS.push(
           else if (te.hasAttribute('data-cxe-cause')) { var ec = te.getAttribute('data-cxe-cause'); CXE.cause = CXE.cause === ec ? null : ec; CXE.ex = null; cxePaint(); var cc = $('cxeCauseCard'); if (cc && cc.firstChild) { cc.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
           return;
         }
-        var t = ev.target.closest('[data-cx-drill],[data-cx-acct],[data-cx-nat],[data-cx-natclear],[data-cx-status],[data-cx-days],[data-cx-day],[data-cx-dayclear],[data-cx-pick],[data-cx-open],[data-cx-openmore],[data-cx-more],[data-cx-pol]');
+        var t = ev.target.closest('[data-cx-acct],[data-cx-nat],[data-cx-tile],[data-cx-win],[data-cx-day],[data-cx-open],[data-cx-loadmore],[data-cx-back],[data-cx-prev],[data-cx-nextc],[data-cx-pol]');
         if (!t) { return; }
-        if (t.hasAttribute('data-cx-drill')) {
-          /* the owner's drill: this kind, this account, every open case, all of them opened */
-          ev.stopPropagation();
-          var parts = t.getAttribute('data-cx-drill').split('|');
-          var same = CX.acct === parts[0] && CX.nature === parts[1] && CX.drill;
-          cxReset();
-          if (same) { CX.acct = null; CX.nature = 'ALL'; CX.status = 'needs'; cxRepaint(); return; }
-          CX.acct = parts[0]; CX.nature = parts[1]; CX.status = 'live'; CX.drill = true;
-          cxRepaint(); cxScrollQueue();
-        }
-        else if (t.hasAttribute('data-cx-acct')) { CX.acct = CX.acct === t.getAttribute('data-cx-acct') ? null : t.getAttribute('data-cx-acct'); cxReset(); cxRepaint(); if (CX.acct) { cxScrollQueue(); } }
-        else if (t.hasAttribute('data-cx-nat')) { var k0 = t.getAttribute('data-cx-nat'); CX.nature = CX.nature === k0 ? 'ALL' : k0; cxReset(); cxRepaint(); }
-        else if (t.hasAttribute('data-cx-natclear')) { CX.nature = 'ALL'; cxReset(); cxRepaint(); }
-        else if (t.hasAttribute('data-cx-status')) { CX.status = t.getAttribute('data-cx-status'); cxReset(); if (!CX.acct) { CX.acct = 'ALL'; } cxRepaint(); cxScrollQueue(); }
-        else if (t.hasAttribute('data-cx-dayclear')) { CX.day = null; cxReset(); cxRepaint(); }
-        else if (t.hasAttribute('data-cx-day')) { var dd = t.getAttribute('data-cx-day'); CX.day = CX.day === dd ? null : dd; cxReset(); if (!CX.acct) { CX.acct = 'ALL'; } cxRepaint(); if (CX.day) { cxScrollQueue(); } }
-        else if (t.hasAttribute('data-cx-pick')) { CX.pick = Number(t.getAttribute('data-cx-pick')) || 1; cxPaintFilters(); if (CX.acct) { cxPaintQueue(); } }
-        else if (t.hasAttribute('data-cx-days')) { CX.days = Number(t.getAttribute('data-cx-days')) || 7; CX.day = null; cxReset(); CX.det = {}; cxLoad(!!CX.acct).then(function () { if (CX.acct) { cxPaintQueue(); } }); }
-        else if (t.hasAttribute('data-cx-open')) { var k = t.getAttribute('data-cx-open'); delete CX.skipped[k]; if (CX.open.indexOf(k) < 0) { if (CX.open.length >= Math.max(CX.pick, 10)) { CX.open.shift(); } CX.open.push(k); } cxPaintQueue(); var el = cxCardEl(k); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
-        else if (t.hasAttribute('data-cx-openmore')) { var pool = cxSorted(cxPool()); var added = 0; for (var i = 0; i < pool.length && added < 5; i++) { if (CX.open.indexOf(pool[i].case_key) < 0) { CX.open.push(pool[i].case_key); added++; } } cxPaintQueue(); }
-        else if (t.hasAttribute('data-cx-more')) { CX.more = true; cxPaintQueue(); }
+        ev.stopPropagation();
+        if (t.hasAttribute('data-cx-acct')) { CX.acct = t.getAttribute('data-cx-acct') || 'ALL'; cxReset(); cxRepaint(); }
+        else if (t.hasAttribute('data-cx-nat')) { var k0 = t.getAttribute('data-cx-nat'); CX.nature = CX.nature === k0 ? 'ALL' : k0; cxReset(); cxRepaint(); cxScrollQueue(); }
+        else if (t.hasAttribute('data-cx-tile')) { CX.tile = t.getAttribute('data-cx-tile'); cxReset(); cxRepaint(); cxScrollQueue(); }
+        else if (t.hasAttribute('data-cx-win')) { CX.win = t.getAttribute('data-cx-win'); cxReload(); }
+        else if (t.hasAttribute('data-cx-day')) { var dd = t.getAttribute('data-cx-day'); if (CX.win === 'day' && CX.day === dd) { CX.win = 'today'; CX.day = null; } else { CX.win = 'day'; CX.day = dd; } cxReload(); }
+        else if (t.hasAttribute('data-cx-open')) { cxOpen(t.getAttribute('data-cx-open')); }
+        else if (t.hasAttribute('data-cx-loadmore')) { CX.shown += 20; cxPaintQueue(); }
+        else if (t.hasAttribute('data-cx-back')) { cxBack(); }
+        else if (t.hasAttribute('data-cx-prev')) { cxStep(-1); }
+        else if (t.hasAttribute('data-cx-nextc')) { cxStep(1); }
         else if (t.hasAttribute('data-cx-pol')) {
           api('csShadowPolicySet', { id: Number(t.getAttribute('data-cx-pol')), active: t.getAttribute('data-cx-polon') === '1' })
             .then(function () { toast('Policy updated'); return cxLoad(true); }).catch(function (e) { toast(String((e && e.message) || e)); });
@@ -22248,22 +22261,26 @@ VIEW_CSS.push(
       ['cxlOrder', 'cxlTrack'].forEach(function (id) { var el = $(id); if (el) { el.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); cxlRun(); } }; } });
       if (CXL.data) { cxlPaint(); var o0 = $('cxlOrder'), t0 = $('cxlTrack'); if (o0) { o0.value = CXL.data.query.order_id || ''; } if (t0) { t0.value = CXL.data.query.tracking || ''; } }
       root.onchange = function (ev) {
-        var id = ev.target && ev.target.id;
-        if (id === 'cxeFrom' || id === 'cxeTo') { var v = ev.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { return; } if (id === 'cxeFrom') { CXE.from = v; } else { CXE.to = v; } CXE.win = 'custom'; cxePaint(); }
+        var id = ev.target && ev.target.id, v = ev.target && ev.target.value;
+        if (id === 'cxeFrom' || id === 'cxeTo') { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { return; } if (id === 'cxeFrom') { CXE.from = v; } else { CXE.to = v; } CXE.win = 'custom'; cxePaint(); return; }
+        if (id === 'cxDayIn') { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { return; } CX.win = 'day'; CX.day = v; cxReload(); return; }
+        if (id === 'cxFromIn' || id === 'cxToIn') { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { return; } if (id === 'cxFromIn') { CX.from = v; } else { CX.to = v; } if (CX.from && CX.to) { CX.win = 'custom'; cxReload(); } else { cxPaintFilters(); var nx = $(id === 'cxFromIn' ? 'cxToIn' : 'cxFromIn'); if (nx) { nx.focus(); } } }
       };
       if (CX.timer) { clearInterval(CX.timer); }
       CX.timer = setInterval(function () {
         if (!$('cxRoot')) { clearInterval(CX.timer); CX.timer = null; return; }
         if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') { return; }
-        /* 7 Dec (owner): every 2 minutes. A card being worked on (edited text, pictures) is never redrawn under the hand. */
+        /* 9 Dec (redesign): every minute (the board is one D1 read, no eBay call). A card being worked on (edited text, pictures) is never redrawn under the hand. */
         var busy = !!document.querySelector('#cxQueue .cx-ta.dirty') || CX.uploading > 0 || Object.keys(CX.media).some(function (k) { return (CX.media[k] || []).length; });
         cxLoad(true).then(function () {
-          (CX.data && CX.data.cases || []).forEach(function (c) { var dd = CX.det[c.case_key]; if (dd && Number(c.hist_n || 0) !== (dd.history || []).length) { delete CX.det[c.case_key]; delete CX.dos[c.case_key]; } });
-          if (CX.acct && !busy) { cxPaintQueue(); }
+          var grew = false;
+          (CX.data && CX.data.cases || []).forEach(function (c) { var dd = CX.det[c.case_key]; if (dd && Number(c.hist_n || 0) !== (dd.history || []).length) { delete CX.det[c.case_key]; delete CX.dos[c.case_key]; if (c.case_key === CX.focus) { grew = true; } } });
+          if (busy) { return; }
+          if (!CX.focus || grew) { cxPaintQueue(); }
         });
         CX.ticks++;
-        if (CX.ticks % 5 === 0) { cxeLoad(true); cxpLoad(); }
-      }, 2 * 60 * 1000);
+        if (CX.ticks % 10 === 0) { cxeLoad(true); cxpLoad(); }
+      }, 60 * 1000);
       if (!CX.resized) { CX.resized = true; window.addEventListener('resize', function () { var ec = window.echarts; if (!ec) { return; } ['cxChTeam', 'cxeChStage', 'cxeChKinds', 'cxeChVol', 'cxeChCauses', 'cxeChAccts'].forEach(function (id) { var el = $(id); var i = el && ec.getInstanceByDom(el); if (i) { i.resize(); } }); }); }
       cxLoad(false);
       cxeLoad(false);
