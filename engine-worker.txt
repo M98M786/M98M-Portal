@@ -2027,7 +2027,7 @@ function tkTplRender(tpl, V) {
 }
 async function tkReplyTpls(env) {
   const h = HOTMEM.get('tkrt');
-  if (h && Date.now() - h.at < 30000) return h.v;
+  if (h && Date.now() - h.at < 3000) return h.v;
   const r = await env.DB.prepare('SELECT kind, n, text, by, at FROM tk_reply_tpl').all().catch(() => ({ results: [] }));
   const v = {};
   for (const x of (r.results || [])) v[String(x.kind) + '|' + Number(x.n)] = { text: String(x.text || ''), by: String(x.by || ''), at: String(x.at || '') };

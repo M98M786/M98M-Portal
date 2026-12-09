@@ -991,7 +991,8 @@
       (x.options || []).map(function (op) {
         var ed = E.id === id && E.n === op.n, key = esc(id) + '|' + op.n;
         var tools = ce ? '<span class="tk-rxt">' + (ed ? '<button type="button" class="sv" data-tkrxsave="' + key + '">Save</button><button type="button" data-tkrxcancel="' + key + '">Cancel</button>'
-          : '<button type="button" data-tkrxedit="' + key + '" title="edit this reply; Save keeps it for every parcel of this kind">Edit</button>' + (op.saved ? '<button type="button" data-tkrxreset="' + key + '" title="go back to the standard text for this kind">standard</button>' : '')) + '</span>' : '';
+          : (TK.rxReset === id + '|' + op.n ? '<button type="button" class="sv" data-tkrxreset2="' + key + '">Yes, standard text</button><button type="button" data-tkrxno="' + key + '">No</button>'
+            : '<button type="button" data-tkrxedit="' + key + '" title="edit this reply; Save keeps it for every parcel of this kind">Edit</button>' + (op.saved ? '<button type="button" data-tkrxreset="' + key + '" title="go back to the standard text for this kind">standard</button>' : ''))) + '</span>' : '';
         var badge = op.saved ? '<div class="tk-rxs">✓ saved text' + (op.saved.at ? ' · ' + esc(niceAt(op.saved.at)) : '') + (op.saved.by ? ' · ' + esc(String(op.saved.by).split('@')[0]) : '') + '</div>' : (op.saved_skip ? '<div class="tk-rxs dim">' + esc(op.saved_skip) + '</div>' : '');
         return '<div class="tk-rxo' + (pk === op.n ? ' on' : '') + (ed ? ' ed' : '') + '"><div class="hr"><div class="h" data-tkpick="' + key + '" title="pick this reply for this buyer">' + (pk === op.n ? '✓ ' : '') + 'Option ' + op.n + ' · ' + esc(op.name) + '</div>' + tools + '</div>' + badge +
           (ed ? '<textarea class="tk-rxta" data-tkrxta="' + key + '">' + esc(op.text) + '</textarea><div class="tk-rxs dim">' + (E.msg ? esc(E.msg) : 'Write it for this buyer: the name, item, tracking number, courier, scan words and dates are swapped for each buyer’s own when it is used for other parcels.') + '</div>' : '<div class="x">' + esc(op.text) + '</div>') + '</div>';
@@ -1000,14 +1001,17 @@
   /* 9 Dec (owner): Edit / Save on every reply option — what is saved becomes the reply for every parcel of that scan kind */
   function rxEditClick(t) {
     var a = function (k) { return t.getAttribute(k); };
-    var k = a('data-tkrxedit') || a('data-tkrxsave') || a('data-tkrxcancel') || a('data-tkrxreset');
+    var k = a('data-tkrxedit') || a('data-tkrxsave') || a('data-tkrxcancel') || a('data-tkrxreset') || a('data-tkrxreset2') || a('data-tkrxno');
     if (!k) return false;
     var pp = String(k).split('|'), id = pp[0], n = Number(pp[1]) || 0, x = (TK.rx || {})[id];
     if (!x || !n) return true;
     if (a('data-tkrxedit')) { TK.rxEdit = { id: id, n: n }; paintRx(id); var ta = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (ta) ta.focus(); return true; }
     if (a('data-tkrxcancel')) { TK.rxEdit = null; paintRx(id); return true; }
-    var reset = !!a('data-tkrxreset'), body = { kind: x.kind, n: n, order_id: id };
-    if (reset) { if (!window.confirm('Go back to the standard text for Option ' + n + ' of every “' + (x.kind_label || x.kind) + '” parcel?')) return true; body.reset = 1; }
+    /* "standard" asks once, in place: Yes, standard text / No */
+    if (a('data-tkrxreset')) { TK.rxReset = id + '|' + n; paintRx(id); return true; }
+    if (a('data-tkrxno')) { TK.rxReset = ''; paintRx(id); return true; }
+    var reset = !!a('data-tkrxreset2'), body = { kind: x.kind, n: n, order_id: id };
+    if (reset) { TK.rxReset = ''; body.reset = 1; t.disabled = true; t.textContent = 'saving…'; }
     else {
       var ta2 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (!ta2) return true;
       body.text = ta2.value;
@@ -1021,10 +1025,9 @@
       x.options = r.options || x.options; paintRx(id); rxTick();
     })['catch'](function (e) {
       var keep2 = (document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]') || {}).value;
-      TK.rxEdit = reset ? null : { id: id, n: n, msg: 'Not saved: ' + String((e && e.message) || e) };
+      TK.rxEdit = { id: id, n: n, msg: (reset ? 'Not put back to the standard text: ' : 'Not saved: ') + String((e && e.message) || e) };
       paintRx(id);
       var t4 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (t4 && keep2 != null) t4.value = keep2;
-      if (reset) alert('Not saved: ' + String((e && e.message) || e));
     });
     return true;
   }
@@ -1039,7 +1042,8 @@
     });
     if (tick && n) Array.prototype.forEach.call(document.querySelectorAll('input[data-tkmo="' + cssq(id) + '"]'), function (c) { if (!c.checked) { c.checked = true; var s2 = scopeOf(c); if (s2) countTicks(s2); } });
   }
-  function rxNear(el) { if (!el.offsetParent) return false; var r = el.getBoundingClientRect(); return r.bottom > -1500 && r.top < (window.innerHeight || 900) + 1500; }
+  /* 9 Dec (owner: "instant"): every open list's replies are read ahead, forty at a time, before the person scrolls to them */
+  function rxNear(el) { return !!el.offsetParent; }
   function paintRx(id) {
     var x = TK.rx[id];
     Array.prototype.forEach.call(document.querySelectorAll('[data-tkrx="' + cssq(id) + '"]'), function (el) { el.innerHTML = rxHtml(id); el.setAttribute('data-rxd', '1'); });
