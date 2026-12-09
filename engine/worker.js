@@ -1846,6 +1846,8 @@ async function ensureTrackTraceSchema(env) {
     "ALTER TABLE track_trace ADD COLUMN dest_cp TEXT DEFAULT ''",
     /* 9 Dec (owner): the buyer's delivery postcode, read from eBay once per order, for couriers whose page asks for it (Evri) */
     "CREATE TABLE IF NOT EXISTS tk_order_addr (order_id TEXT PRIMARY KEY, postcode TEXT DEFAULT '', town TEXT DEFAULT '', at TEXT DEFAULT '')",
+    /* 9 Dec (owner): a reply option edited and saved on the page becomes THE text for every parcel of that scan kind */
+    "CREATE TABLE IF NOT EXISTS tk_reply_tpl (kind TEXT NOT NULL, n INTEGER NOT NULL, text TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '', PRIMARY KEY (kind, n))",
   ]);
   TT_SCHEMA_OK = true;
 }
@@ -1900,7 +1902,7 @@ function tkScanKind(t) {
   if (st === 'in_china') return 'origin';
   return 'other';
 }
-function tkReplyOptions(o, t) {
+function tkReplyOptions(o, t, saved) {
   t = t || {};
   const first = String((o && o.buyer_name) || '').trim().split(/\s+/)[0] || '';
   const name = first && /[a-z]/i.test(first) ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'there';
@@ -1946,7 +1948,7 @@ function tkReplyOptions(o, t) {
     add('If it has not arrived', What + ' is on its way: ' + w.now + '. ' + w.eta + ' If it has not arrived by ' + by(w.chase) + ', please message me here and I will chase it for you straight away.' + (follow ? '\n\n' + follow : ''));
   } else if (kind === 'attempt' || kind === 'address') {
     const tried = Cp + ' tried to deliver ' + what + (when ? ' on ' + when : '') + ', but the delivery did not go through. Their note says: ' + quoted + '.';
-    const next = cp + ' normally tries again on the next working day, or leaves a card telling you how to rearrange the delivery or collect the parcel.';
+    const next = Cp + ' normally tries again on the next working day, or leaves a card telling you how to rearrange the delivery or collect the parcel.';
     const how = 'To get it quickly you can rearrange the delivery, choose a safe place or a neighbour, or collect it from a collection point' + (cpN ? ' on the ' + cpN + ' website or app' + (num ? ' with the tracking number ' + num + (pcNeed ? ' and your postcode' : '') : '') : '') + ', or with the card they left.';
     const ask = 'Could you please reply with your full delivery address — house number or name, street, town and postcode — and any delivery notes (for example a safe place or a door code)? I will pass them straight to ' + cp + ' so the next attempt goes through.';
     if (kind === 'address') {
@@ -1982,7 +1984,72 @@ function tkReplyOptions(o, t) {
     add('We are on it', 'I am personally following ' + what + ' and will message you here the moment there is tracking to share.');
     add('If you have any questions', 'Thank you for your order' + (item ? ' of ' + item : '') + '. If you have any questions while it is on its way, please message me here and I will help straight away.');
   }
-  return { kind, kind_label: TK_KIND_LABEL[kind] || kind, scan, scan_at: String(t.latest_at || ''), courier: cpN, options: O.slice(0, 4) };
+  /* this buyer's own values: a saved text carries {tokens} where they stood, and gets this buyer's values back */
+  const V = { timeline: tl ? timeline : '', quiet: quietLine.trim(), item, scan, when, day, tracking: num, courier: cpN, name: name === 'there' ? '' : name,
+    chase: WAY[kind] ? by(WAY[kind].chase) : '' };
+  const opts = O.slice(0, 4);
+  if (saved) for (const op of opts) {
+    const sv = saved[kind + '|' + op.n];
+    if (!sv || !sv.text) continue;
+    const r = tkTplRender(sv.text, V);
+    if (r.ok) { op.default_text = op.text; op.text = r.text; op.saved = { by: sv.by, at: sv.at }; }
+    else op.saved_skip = r.why;
+  }
+  return { kind, kind_label: TK_KIND_LABEL[kind] || kind, scan, scan_at: String(t.latest_at || ''), courier: cpN, options: opts, vars: V };
+}
+/* 9 Dec (owner): "an Edit and a Save on every option; once saved, that message is final for parcels of that nature, and every
+   later save replaces it". The edited text is for one buyer; before it is kept, that buyer's own values (name, item, tracking,
+   courier, scan words, dates, scan list) are turned back into {tokens}, so every other parcel of the kind gets its own. */
+const TK_TOKENS = ['timeline', 'quiet', 'item', 'scan', 'when', 'chase', 'day', 'tracking', 'courier', 'name'];
+function tkTplTokenize(text, V) {
+  let s = String(text || '').replace(/\r/g, '');
+  const rx = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const k of TK_TOKENS) {
+    const v = String(V[k] || '');
+    if (k === 'courier' && !v) { s = s.replace(/\b[Tt]he UK courier\b/g, '{courier}'); continue; }
+    if (v.length < (k === 'name' ? 2 : 3)) continue;
+    s = s.replace(new RegExp((k === 'name' || k === 'courier' ? '\\b' : '') + rx(v) + (k === 'name' || k === 'courier' ? '\\b' : ''), 'g'), '{' + k + '}');
+  }
+  return s.trim();
+}
+function tkTplRender(tpl, V) {
+  let miss = '';
+  let s = String(tpl || '').replace(/\{(timeline|quiet|item|scan|when|chase|day|tracking|courier|name)\}/g, (m, k) => {
+    let v = String(V[k] || '');
+    if (k === 'courier') v = v || 'the UK courier';
+    if (k === 'name') v = v || 'there';
+    if (!v && k !== 'quiet') miss = miss || k;
+    return v;
+  });
+  if (miss) return { ok: false, why: 'this parcel has no ' + miss + ' for the saved text, so the standard text is shown' };
+  s = s.replace(/(^|[.!?]\s+|\n)the UK courier/g, (m, a) => a + 'The UK courier').replace(/[ \t]+\n/g, '\n').replace(/ {2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  return { ok: true, text: s.slice(0, 1900) };
+}
+async function tkReplyTpls(env) {
+  const h = HOTMEM.get('tkrt');
+  if (h && Date.now() - h.at < 30000) return h.v;
+  const r = await env.DB.prepare('SELECT kind, n, text, by, at FROM tk_reply_tpl').all().catch(() => ({ results: [] }));
+  const v = {};
+  for (const x of (r.results || [])) v[String(x.kind) + '|' + Number(x.n)] = { text: String(x.text || ''), by: String(x.by || ''), at: String(x.at || '') };
+  HOTMEM.set('tkrt', { v, at: Date.now() });
+  return v;
+}
+/* 9 Dec (owner: "the replies come up very late"): forty rows used to cost 120 one-by-one reads (24 s+). Now three reads in one batch. */
+async function tkReplyDataMany(env, ids) {
+  const out = {};
+  if (!ids.length) return out;
+  const ph = ids.map(() => '?').join(',');
+  const res = await env.DB.batch([
+    env.DB.prepare('SELECT o.order_id, o.account, o.buyer, o.buyer_name, o.item_id, o.created_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.order_id IN (' + ph + ')').bind(...ids),
+    env.DB.prepare("SELECT order_id, tracking, courier, dest_cp, stage, flag, flag_desc, latest_desc, latest_at, events, delivered_at FROM track_trace WHERE order_id IN (" + ph + ") AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')").bind(...ids),
+    env.DB.prepare('SELECT order_id, postcode, town FROM tk_order_addr WHERE order_id IN (' + ph + ')').bind(...ids),
+  ]);
+  const O = {}, T = {}, A = {};
+  for (const r of ((res[0] && res[0].results) || [])) { const k = String(r.order_id); if (!O[k]) O[k] = r; }
+  for (const r of ((res[1] && res[1].results) || [])) { const k = String(r.order_id); if (!T[k] || String(r.latest_at || '') > String(T[k].latest_at || '')) T[k] = r; }
+  for (const r of ((res[2] && res[2].results) || [])) A[String(r.order_id)] = r;
+  for (const id of ids) if (O[id]) out[id] = { o: O[id], t: T[id] || {}, a: A[id] || null };
+  return out;
 }
 async function tkReplyData(env, id) {
   const o = await env.DB.prepare('SELECT o.order_id, o.account, o.buyer, o.buyer_name, o.item_id, o.created_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.order_id = ?1').bind(id).first().catch(() => null);
@@ -37513,25 +37580,33 @@ const ROUTES = {
       await ensureTrackTraceSchema(ctx.env);
       const rules = await ttRules(ctx.env);
       const today = ttPkDay(Date.now()), todayUk = ttUkYmd(Date.now());
-      let win = String(p.window || 'd13'), from, to;
+      let win = String(p.window || 'd14'), from, to;
       const okDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
       const dn = /^d(\d{1,2})$/.exec(win);
       if (dn && Number(dn[1]) >= 1 && Number(dn[1]) <= 62) { from = ttShiftDay(today, -(Number(dn[1]) - 1)); to = today; }
       else if (win === 'custom' && okDay(p.from) && okDay(p.to)) {
         from = String(p.from); to = String(p.to); if (from > to) { const t = from; from = to; to = t; }
         if (ttDaysBetween(from + 'T00:00:00Z', to + 'T00:00:00Z') > 62) from = ttShiftDay(to, -61);
-      } else { win = 'd13'; from = ttShiftDay(today, -12); to = today; }
+      } else { win = 'd14'; from = ttShiftDay(today, -13); to = today; }
       const account = String(p.account || '').slice(0, 40);
       const key = 'tt:' + from + ':' + to + ':' + account;
       /* 7 Dec (owner: "pressing a day is slow"): a board older than 2 minutes used to be rebuilt in front of the person
          (10-24 s). Now one up to 10 minutes old answers at once and is rebuilt behind the answer, so the next press is current. */
       let base;
-      const hit = HOTMEM.get(key), ageMs = hit ? Date.now() - hit.at : Infinity;
+      let hit = HOTMEM.get(key);
+      /* 9 Dec (owner: "pressing is slow"): the engine runs in several copies and each kept its own board, so a press that landed
+         on a copy without one waited 9-24 s for a build. The last board is now also kept in KV (ttb:<key>), so any copy answers
+         from it at once and rebuilds behind the answer. */
+      if (!hit && !p._fresh && ctx.env.HOT) {
+        try { const kv = await ctx.env.HOT.get('ttb:' + key, 'json'); if (kv && kv.v && kv.at && Date.now() - kv.at < 600000) { hit = { v: kv.v, at: kv.at }; HOTMEM.set(key, hit); } } catch (e) {}
+      }
+      const ageMs = hit ? Date.now() - hit.at : Infinity;
+      const keep = (v) => { const now = Date.now(); HOTMEM.set(key, { v, at: now }); const w = HOTMEM.get('ttbw:' + key); if (ctx.env.HOT && (!w || now - w.at > 240000)) { HOTMEM.set('ttbw:' + key, { v: 1, at: now }); const pr = ctx.env.HOT.put('ttb:' + key, JSON.stringify({ at: now, v }), { expirationTtl: 900 }).catch(() => {}); if (typeof ctx.waitUntil === 'function') ctx.waitUntil(pr); } };
       if (p._fresh || ageMs >= 600000) {
         /* a cold build takes 12-24 s and the page gives up at 24 s, which used to throw the build away with the call. One build
            per key at a time; past 20 s it carries on behind the answer and the page asks again a few seconds later. */
         let b = TT_BUILDS[key];
-        if (!b) b = TT_BUILDS[key] = ttBoardBase(ctx.env, rules, from, to, account).then(v => { HOTMEM.set(key, { v, at: Date.now() }); return v; }).finally(() => { delete TT_BUILDS[key]; });
+        if (!b) b = TT_BUILDS[key] = ttBoardBase(ctx.env, rules, from, to, account).then(v => { keep(v); return v; }).finally(() => { delete TT_BUILDS[key]; });
         const slow = Symbol('slow');
         const got = await Promise.race([b, new Promise(r => setTimeout(() => r(slow), 20000))]);
         if (got === slow) { if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); throw new Error('SAY: the tracking board is being built — it shows in a few seconds'); }
@@ -37541,7 +37616,7 @@ const ROUTES = {
         base = hit.v;
         if (ageMs >= 120000 && !TT_REBUILDING[key] && typeof ctx.waitUntil === 'function') {
           TT_REBUILDING[key] = 1;
-          ctx.waitUntil(ttBoardBase(ctx.env, rules, from, to, account).then(v => { HOTMEM.set(key, { v, at: Date.now() }); }, () => {}).then(() => { delete TT_REBUILDING[key]; }));
+          ctx.waitUntil(ttBoardBase(ctx.env, rules, from, to, account).then(v => { keep(v); }, () => {}).then(() => { delete TT_REBUILDING[key]; }));
         }
       }
       const box = String(p.box || '').slice(0, 40), day = okDay(p.day) ? String(p.day) : '';
@@ -37620,13 +37695,16 @@ const ROUTES = {
       const ids = [...new Set((Array.isArray(p.order_ids) ? p.order_ids : String(p.order_ids || '').split(',')).map(s => String(s || '').trim()).filter(Boolean))].slice(0, 40);
       const addrFor = new Set((Array.isArray(p.addr) ? p.addr : []).map(s => String(s || '').trim()));
       const out = [], need = [];
+      const saved = await tkReplyTpls(ctx.env);
+      let many = null;
+      try { many = await tkReplyDataMany(ctx.env, ids); } catch (e) { many = null; }
       for (const id of ids) {
-        const d = await tkReplyData(ctx.env, id);
+        const d = many ? (many[id] || null) : await tkReplyData(ctx.env, id);
         if (!d) { out.push({ order_id: id, ok: false, why: 'not in the engine’s eBay orders' }); continue; }
-        const R = tkReplyOptions(d.o, d.t);
-        const a = await ctx.env.DB.prepare('SELECT postcode, town FROM tk_order_addr WHERE order_id = ?1').bind(id).first().catch(() => null);
+        const R = tkReplyOptions(d.o, d.t, saved);
+        const a = many ? d.a : await ctx.env.DB.prepare('SELECT postcode, town FROM tk_order_addr WHERE order_id = ?1').bind(id).first().catch(() => null);
         const x = { order_id: id, ok: true, account: d.o.account, tracking: String(d.t.tracking || ''), postcode: a ? String(a.postcode || '') : '', town: a ? String(a.town || '') : '',
-          kind: R.kind, kind_label: R.kind_label, scan: R.scan, scan_at: R.scan_at, courier: R.courier, options: R.options };
+          kind: R.kind, kind_label: R.kind_label, scan: R.scan, scan_at: R.scan_at, courier: R.courier, options: R.options.map(op => { const c = Object.assign({}, op); delete c.default_text; return c; }) };
         if (!a && addrFor.has(id)) need.push(x);
         out.push(x);
       }
@@ -37642,7 +37720,40 @@ const ROUTES = {
           } catch (e) { x.addr_err = String(e && e.message || e).slice(0, 120); }
         }));
       }
-      return { results: out };
+      return { results: out, can_edit: MGMT_ROLES.indexOf(ctx.user.role) >= 0 || !!ctx.user.super };
+    },
+  },
+  /* 9 Dec (owner): Edit + Save on each reply option. The text as edited for one buyer is kept for its scan kind with that buyer's
+     values turned back into {tokens}; reset: 1 brings back the standard text. Management only, like the saved options. */
+  trackingReplyTplSave: {
+    auth: 'any', fn: async (p, ctx) => {
+      const isM = MGMT_ROLES.indexOf(ctx.user.role) >= 0 || !!ctx.user.super;
+      if (!isM) throw new Error('SAY: only Management can change the replies');
+      await ensureTrackTraceSchema(ctx.env);
+      const kind = String(p.kind || ''), n = Number(p.n) || 0, id = String(p.order_id || '').trim();
+      if (!TK_KIND_LABEL[kind]) throw new Error('SAY: unknown kind of scan');
+      if (!(n >= 1 && n <= 4)) throw new Error('SAY: the option must be 1-4');
+      const d = await tkReplyData(ctx.env, id);
+      if (!d) throw new Error('SAY: that order is not in the engine’s eBay orders');
+      const R0 = tkReplyOptions(d.o, d.t, {});
+      if (R0.kind !== kind) throw new Error('SAY: this parcel’s latest scan has changed since the page was drawn — press Refresh and edit again');
+      const old = await ctx.env.DB.prepare('SELECT text FROM tk_reply_tpl WHERE kind = ?1 AND n = ?2').bind(kind, n).first().catch(() => null);
+      let tpl = '';
+      if (p.reset) {
+        await ctx.env.DB.prepare('DELETE FROM tk_reply_tpl WHERE kind = ?1 AND n = ?2').bind(kind, n).run();
+      } else {
+        const text = String(p.text || '').replace(/\r/g, '').trim();
+        if (text.length < 20) throw new Error('SAY: the reply is too short');
+        if (text.length > 1900) throw new Error('SAY: the reply is too long (1,900 characters at most)');
+        if (/\brefund|\breplacement|money back/i.test(text)) throw new Error('SAY: the policy is never to name a refund or a replacement in a reply — take those words out and save again');
+        tpl = tkTplTokenize(text, R0.vars);
+        await ctx.env.DB.prepare("INSERT INTO tk_reply_tpl (kind, n, text, by, at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(kind, n) DO UPDATE SET text = ?3, by = ?4, at = ?5")
+          .bind(kind, n, tpl, String(ctx.email || ''), new Date().toISOString()).run();
+      }
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'TK_REPLY_TPL', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), kind + '|' + n, String((old && old.text) || '').slice(0, 1500), p.reset ? '(standard text)' : tpl.slice(0, 1500)).run(); } catch (e) {}
+      HOTMEM.delete('tkrt');
+      const R = tkReplyOptions(d.o, d.t, await tkReplyTpls(ctx.env));
+      return { ok: true, kind, n, reset: !!p.reset, template: tpl, options: R.options.map(op => { const c = Object.assign({}, op); delete c.default_text; return c; }) };
     },
   },
   trackingNotifySend: {
@@ -37680,7 +37791,7 @@ const ROUTES = {
         const tr = d.t || {};
         let text = '', useOpt = opt, optName = 'Option ' + opt;
         if (scanMode) {
-          const R = tkReplyOptions(o, tr), oo = R.options[picks[id] - 1];
+          const R = tkReplyOptions(o, tr, await tkReplyTpls(ctx.env)), oo = R.options[picks[id] - 1];
           if (!oo) { out.push({ order_id: id, ok: false, why: 'this parcel has no reply option ' + picks[id] }); continue; }
           text = oo.text; useOpt = 10 + picks[id]; optName = 'Reply ' + picks[id] + ' (' + oo.name + ')';
         } else {

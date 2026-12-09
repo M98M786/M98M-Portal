@@ -31,7 +31,7 @@
 (function () {
   'use strict';
   var TK_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'Customer Service', 'CS', 'Admin'];   // 7 Dec (owner): the CS department (role 'CS') reads this page
-  var TK = { win: 'd13', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '', jday: '', jrows: {}, jbusy: '', iss: '', drill: null, auditOpen: false };
+  var TK = { win: 'd14', from: '', to: '', account: '', box: '', day: '', data: null, busy: false, err: '', open: {}, timer: null, acctDay: ['', ''], grp: {}, lists: {}, loading: {}, cum: 0, cumAcct: '', jday: '', jrows: {}, jbusy: '', iss: '', drill: null, auditOpen: false };
   function q(id) { return document.getElementById(id); }
   function n0(v) { v = Number(v); return isFinite(v) ? v : 0; }
   function cnt(v) { return String(n0(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -122,10 +122,11 @@
     '.tk-cp{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text-3);margin-top:3px;white-space:nowrap}.tk-cp code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--text-1);user-select:all}.tk-cp .dim{color:var(--text-3)}.tk-cpb{border:1px solid var(--gold-line);background:transparent;color:var(--gold-a);border-radius:5px;padding:0 6px;font-size:10px;font-weight:800;cursor:pointer;line-height:16px}.tk-cpb:hover{border-color:var(--gold-a)}.tk-cpb.ok{color:#6fd98a;border-color:rgba(79,191,106,.5)}' +
     '.tk-rows tr.tk-rx td{padding:0 0 10px 0;border-bottom:1px solid rgba(255,255,255,.09)}.tk-rxk{font-size:10.5px;color:var(--text-3);margin:0 0 4px}.tk-rxk b{color:var(--text-1)}.tk-rxw{display:grid;grid-template-columns:repeat(4,minmax(210px,1fr));gap:6px}@media(max-width:1200px){.tk-rxw{grid-template-columns:repeat(2,minmax(210px,1fr))}}' +
     '.tk-rxo{border:1px solid var(--gold-line);border-radius:8px;padding:6px 8px;background:rgba(0,0,0,.14)}.tk-rxo.on{border-color:#2f6fde;box-shadow:0 0 0 1px #2f6fde inset;background:rgba(47,111,222,.10)}.tk-rxo .h{font-size:10.5px;font-weight:800;color:var(--gold-a);margin-bottom:3px;cursor:pointer}.tk-rxo .h:hover{text-decoration:underline}.tk-rxo.on .h{color:#8fb4ff}.tk-rxo .x{white-space:pre-wrap;font-size:11.5px;line-height:1.42;color:var(--text-2);max-height:10.5em;overflow:auto}.tk-o .tk-rxc{margin-top:8px}' +
+    '.tk-rxo .hr{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}.tk-rxt{display:inline-flex;gap:3px;flex:none}.tk-rxt button{border:1px solid var(--gold-line);background:transparent;color:var(--gold-a);border-radius:5px;padding:0 6px;font-size:10px;font-weight:800;cursor:pointer;line-height:16px}.tk-rxt button:hover{border-color:var(--gold-a)}.tk-rxt button.sv{background:#2f6fde;border-color:#2f6fde;color:#fff}.tk-rxs{font-size:10px;color:#6fd98a;margin:0 0 3px}.tk-rxs.dim{color:var(--text-3)}.tk-rxo.ed{border-color:#e0b252}.tk-rxta{width:100%;box-sizing:border-box;min-height:13em;resize:vertical;font:11.5px/1.42 inherit;font-family:inherit;color:var(--text-1);background:rgba(0,0,0,.3);border:1px solid var(--gold-line);border-radius:6px;padding:6px}' +
     '.tk-pk{display:inline-flex;gap:2px;margin-left:5px;vertical-align:middle}.tk-pk button{width:19px;height:19px;border:1px solid var(--gold-line);background:transparent;color:var(--text-2);border-radius:4px;font-size:10.5px;font-weight:800;cursor:pointer;padding:0;line-height:17px}.tk-pk button:hover{border-color:#2f6fde}.tk-pk button.on{background:#2f6fde;border-color:#2f6fde;color:#fff}'
   );
 
-  var WINS = [['d13', '13 days'], ['d15', '15 days'], ['d20', '20 days'], ['d25', '25 days'], ['d30', '30 days'], ['custom', 'Custom']];
+  var WINS = [['d14', '14 days'], ['d15', '15 days'], ['d20', '20 days'], ['d25', '25 days'], ['d30', '30 days'], ['custom', 'Custom']];
   var STAGE_TILES = [
     ['orders', 'Orders', 'the day’s orders in the books (cancelled rows taken out)', ''],
     ['no_tracking', 'No tracking in the book yet', 'the order’s row has no tracking number yet (the books fill it within 48 hours)', 'warn'],
@@ -232,7 +233,7 @@
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">The 10-day deadline <span class="hint">the orders whose ten days end today, and tomorrow’s · each account: delivered, still to deliver and where, will miss · press an account to open that day and account</span></div><div class="bd"><div id="tkDeadline"></div><div class="tk-drill" id="tkDrill_dl"></div></div></div>' +
         /* 5 Dec (owner): one chart element — the date on the side, the accounts beside it, the day numbers inside,
            today on the left and 13 days on the right, the 13-day trajectory under it */
-        '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd" style="flex-wrap:wrap;gap:8px 14px;align-items:center"><span id="tkChartTitle">Where each day’s parcels are <span class="hint">today on the left, 13 days on the right · four bars a day and the delivered line · press a day to open it</span></span>' +
+        '<div class="card enter d1 tk-cum" style="margin-bottom:14px"><div class="hd" style="flex-wrap:wrap;gap:8px 14px;align-items:center"><span id="tkChartTitle">Where each day’s parcels are <span class="hint">today on the left, 14 days on the right · four bars a day and the delivered line · press a day to open it</span></span>' +
           '<span class="tk-jpick"><span class="jl">One order date</span><input type="date" id="tkJDate" max="' + new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10) + '"><button class="tk-jx" id="tkJClear" style="display:none">✕ back to the span</button></span>' +
           '<span class="tk-chips" id="tkCumAccts" style="margin:0"></span></div>' +
           '<div class="bd"><div class="tk-chips" id="tkCumDays"></div><div id="tkChart"></div><div id="tkCum"></div><div class="tk-drill" id="tkDrill_cum"></div></div></div>' +
@@ -270,7 +271,7 @@
       /* 7 Dec (owner): Order rechecking and Wrong orders are sections of this page now */
       FOLDBAR('tkRefresh', 'tk', [['Live tracking'], ['recheck', 'Order rechecking'], ['wrongOrders', 'Wrong orders']]);
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
-      try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
+      try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10' && saved.win !== 'd13') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
       q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; TK.rx = {}; load(true); };
       TK.rx = TK.rx || {}; TK.pick = TK.pick || {};
@@ -278,7 +279,7 @@
       TK.rxTimer = setInterval(function () {
         if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') { clearInterval(TK.rxTimer); TK.rxTimer = null; return; }
         rxTick();
-      }, 1200);
+      }, 400);
       if (!TK.msgBound) { document.addEventListener('click', msgClick); TK.msgBound = true; }
       TK.mopt = TK.mopt || 1; loadTpl(function () { if (TK.data) paint(); });
       load(false);
@@ -287,7 +288,7 @@
         if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') { clearInterval(TK.timer); TK.timer = null; return; }
         if (document.hidden) return;
         /* 7 Dec: never repaint under someone ticking buyers to message */
-        if (document.querySelector('input[data-tkmo]:checked') || document.querySelector('[data-tkmconf][style*="block"]')) return;
+        if (document.querySelector('input[data-tkmo]:checked') || document.querySelector('[data-tkmconf][style*="block"]') || TK.rxEdit) return;
         TK.lists = {}; TK.rx = {};
         load(false, true);
       }, 300000);
@@ -413,7 +414,7 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-tkwin]'), function (b) {
       b.onclick = function () {
         var w = this.getAttribute('data-tkwin');
-        if (w === 'custom') { TK.win = 'custom'; if (!TK.from) { var t = new Date(Date.now() + 5 * 3600000); TK.to = t.toISOString().slice(0, 10); t.setUTCDate(t.getUTCDate() - 12); TK.from = t.toISOString().slice(0, 10); } drawWins(); return; }
+        if (w === 'custom') { TK.win = 'custom'; if (!TK.from) { var t = new Date(Date.now() + 5 * 3600000); TK.to = t.toISOString().slice(0, 10); t.setUTCDate(t.getUTCDate() - 13); TK.from = t.toISOString().slice(0, 10); } drawWins(); return; }
         pick({ win: w, day: '' });
       };
     });
@@ -870,6 +871,7 @@
     var t = e.target; if (!t || !t.getAttribute) return;
     var sc;
     if (t.getAttribute('data-tkcopy')) { copyText(t.getAttribute('data-tkcopy'), t); return; }
+    if (rxEditClick(t)) return;
     if (t.getAttribute('data-tkpick')) { var pp = String(t.getAttribute('data-tkpick')).split('|'), pn = Number(pp[1]) || 0; setPick(pp[0], ((TK.pick || {})[pp[0]] === pn) ? 0 : pn, true); return; }
     if (t.getAttribute('data-tkpall')) {
       sc = scopeOf(t); if (!sc) return;
@@ -984,8 +986,47 @@
     if (!x) return '<div class="tk-rxk"><span class="spinner" style="width:10px;height:10px"></span> writing the replies for this buyer…</div>';
     if (!x.ok) return '<div class="tk-rxk">No replies for this order: ' + esc(x.why || '') + '</div>';
     var pk = (TK.pick || {})[id] || 0;
-    return '<div class="tk-rxk">Replies for this buyer · latest scan read as <b>' + esc(x.kind_label || x.kind) + '</b>' + (x.scan ? ' — “' + esc(x.scan) + '”' : '') + ' · press an option’s heading (or its number beside the tick) to pick it</div><div class="tk-rxw">' +
-      (x.options || []).map(function (op) { return '<div class="tk-rxo' + (pk === op.n ? ' on' : '') + '"><div class="h" data-tkpick="' + esc(id) + '|' + op.n + '" title="pick this reply for this buyer">' + (pk === op.n ? '✓ ' : '') + 'Option ' + op.n + ' · ' + esc(op.name) + '</div><div class="x">' + esc(op.text) + '</div></div>'; }).join('') + '</div>';
+    var ce = !!TK.rxCanEdit, E = TK.rxEdit || {};
+    return '<div class="tk-rxk">Replies for this buyer · latest scan read as <b>' + esc(x.kind_label || x.kind) + '</b>' + (x.scan ? ' — “' + esc(x.scan) + '”' : '') + ' · press an option’s heading (or its number beside the tick) to pick it' + (ce ? ' · <b>Edit</b> changes the reply for every “' + esc(x.kind_label || x.kind) + '” parcel once saved' : '') + '</div><div class="tk-rxw">' +
+      (x.options || []).map(function (op) {
+        var ed = E.id === id && E.n === op.n, key = esc(id) + '|' + op.n;
+        var tools = ce ? '<span class="tk-rxt">' + (ed ? '<button type="button" class="sv" data-tkrxsave="' + key + '">Save</button><button type="button" data-tkrxcancel="' + key + '">Cancel</button>'
+          : '<button type="button" data-tkrxedit="' + key + '" title="edit this reply; Save keeps it for every parcel of this kind">Edit</button>' + (op.saved ? '<button type="button" data-tkrxreset="' + key + '" title="go back to the standard text for this kind">standard</button>' : '')) + '</span>' : '';
+        var badge = op.saved ? '<div class="tk-rxs">✓ saved text' + (op.saved.at ? ' · ' + esc(niceAt(op.saved.at)) : '') + (op.saved.by ? ' · ' + esc(String(op.saved.by).split('@')[0]) : '') + '</div>' : (op.saved_skip ? '<div class="tk-rxs dim">' + esc(op.saved_skip) + '</div>' : '');
+        return '<div class="tk-rxo' + (pk === op.n ? ' on' : '') + (ed ? ' ed' : '') + '"><div class="hr"><div class="h" data-tkpick="' + key + '" title="pick this reply for this buyer">' + (pk === op.n ? '✓ ' : '') + 'Option ' + op.n + ' · ' + esc(op.name) + '</div>' + tools + '</div>' + badge +
+          (ed ? '<textarea class="tk-rxta" data-tkrxta="' + key + '">' + esc(op.text) + '</textarea><div class="tk-rxs dim">' + (E.msg ? esc(E.msg) : 'Write it for this buyer: the name, item, tracking number, courier, scan words and dates are swapped for each buyer’s own when it is used for other parcels.') + '</div>' : '<div class="x">' + esc(op.text) + '</div>') + '</div>';
+      }).join('') + '</div>';
+  }
+  /* 9 Dec (owner): Edit / Save on every reply option — what is saved becomes the reply for every parcel of that scan kind */
+  function rxEditClick(t) {
+    var a = function (k) { return t.getAttribute(k); };
+    var k = a('data-tkrxedit') || a('data-tkrxsave') || a('data-tkrxcancel') || a('data-tkrxreset');
+    if (!k) return false;
+    var pp = String(k).split('|'), id = pp[0], n = Number(pp[1]) || 0, x = (TK.rx || {})[id];
+    if (!x || !n) return true;
+    if (a('data-tkrxedit')) { TK.rxEdit = { id: id, n: n }; paintRx(id); var ta = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (ta) ta.focus(); return true; }
+    if (a('data-tkrxcancel')) { TK.rxEdit = null; paintRx(id); return true; }
+    var reset = !!a('data-tkrxreset'), body = { kind: x.kind, n: n, order_id: id };
+    if (reset) { if (!window.confirm('Go back to the standard text for Option ' + n + ' of every “' + (x.kind_label || x.kind) + '” parcel?')) return true; body.reset = 1; }
+    else {
+      var ta2 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (!ta2) return true;
+      body.text = ta2.value;
+      if (/refund|replacement/i.test(body.text)) { TK.rxEdit = { id: id, n: n, msg: 'The policy is never to name a refund or a replacement — take those words out, then Save.' }; var keep = ta2.value; paintRx(id); var t3 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (t3) t3.value = keep; return true; }
+      t.disabled = true; t.textContent = 'saving…';
+    }
+    api('trackingReplyTplSave', body).then(function (r) {
+      TK.rxEdit = null;
+      /* every parcel of this kind is written again with the saved text */
+      Object.keys(TK.rx || {}).forEach(function (oid) { var y = TK.rx[oid]; if (y && y.kind === x.kind && oid !== id) { delete TK.rx[oid]; Array.prototype.forEach.call(document.querySelectorAll('[data-tkrx="' + cssq(oid) + '"]'), function (el) { el.removeAttribute('data-rxd'); }); } });
+      x.options = r.options || x.options; paintRx(id); rxTick();
+    })['catch'](function (e) {
+      var keep2 = (document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]') || {}).value;
+      TK.rxEdit = reset ? null : { id: id, n: n, msg: 'Not saved: ' + String((e && e.message) || e) };
+      paintRx(id);
+      var t4 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (t4 && keep2 != null) t4.value = keep2;
+      if (reset) alert('Not saved: ' + String((e && e.message) || e));
+    });
+    return true;
   }
   function cssq(v) { return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"'); }
   function setPick(id, n, tick) {
@@ -994,7 +1035,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-tkpick^="' + cssq(id) + '|"]'), function (b) {
       var m = Number(String(b.getAttribute('data-tkpick')).split('|')[1]);
       b.classList.toggle('on', m === n);
-      if (b.classList.contains('h')) { b.textContent = (m === n ? '✓ ' : '') + b.textContent.replace(/^✓ /, ''); if (b.parentNode) b.parentNode.classList.toggle('on', m === n); }
+      if (b.classList.contains('h')) { b.textContent = (m === n ? '✓ ' : '') + b.textContent.replace(/^✓ /, ''); var cd = b.closest ? b.closest('.tk-rxo') : null; if (cd) cd.classList.toggle('on', m === n); }
     });
     if (tick && n) Array.prototype.forEach.call(document.querySelectorAll('input[data-tkmo="' + cssq(id) + '"]'), function (c) { if (!c.checked) { c.checked = true; var s2 = scopeOf(c); if (s2) countTicks(s2); } });
   }
@@ -1018,7 +1059,8 @@
     if (!want.length) return;
     TK.rxBusy = true;
     api('trackingReplyOptions', { order_ids: want, addr: addr }).then(function (r) {
-      TK.rxBusy = false;
+      TK.rxBusy = false; TK.rxCanEdit = !!r.can_edit;
+      setTimeout(rxTick, 0);
       (r.results || []).forEach(function (x) { if (addr.indexOf(x.order_id) >= 0) x.addr_tried = 1; TK.rx[x.order_id] = x; paintRx(x.order_id); });
     })['catch'](function () { TK.rxBusy = false; TK.rxWait = Date.now() + 20000; });
   }
@@ -1131,7 +1173,7 @@
   function journeyRows(D, rows, today) {
     var R = (TK.data && TK.data.rules) || {}, rule = n0(R.delivered_days) || 10;
     var live = rows.filter(function (r) { return !r.cancelled; });
-    var n = Math.min(Math.max(rule + 3, 13), dayNo(D, today)), out = [];
+    var n = Math.min(Math.max(rule + 4, 14), dayNo(D, today)), out = [];
     for (var i = 0; i < n; i++) {
       var day = shiftDay(D, i), row = { day: day, orders: live.length, delivered: 0, arrived_uk: 0, left_china: 0, in_china: 0, no_tracking: 0, problems: 0, late_risk: 0, cancelled: rows.length - live.length };
       live.forEach(function (r) {
@@ -1495,7 +1537,7 @@
     var R = d.rules || {}, hrs = (d.round && d.round.hours) || [8, 11, 14, 17, 20];
     el.innerHTML = '<div>' + esc(d.source || '') + '</div>' +
       '<div class="g" style="margin-top:8px">' +
-      '<div><b>Days</b> — the books’ day tabs (Pakistan clock), numbered the owner’s way: 1 day = today’s orders, 13 days = thirteen days back; each midnight every day moves one place</div>' +
+      '<div><b>Days</b> — the books’ day tabs (Pakistan clock), numbered the owner’s way: 1 day = today’s orders, 14 days = fourteen days back; each midnight every day moves one place</div>' +
       '<div><b>Cancelled rows</b> — a yellow row in a day tab is a cancelled order; the mirror reads the row colour and the page leaves it out of every count (it is listed under “Cancelled in the book”)</div>' +
       '<div><b>The eBay tally</b> — every book row is looked up in the engine’s eBay order list (found and live / cancelled on eBay / not found), and every eBay order of the day is checked for a row in some day tab of the books</div>' +
       '<div><b>Rounds</b> — every open parcel is read once an hour, ' + esc(hrs[0] + ':00') + ' to ' + esc(hrs[hrs.length - 1] + ':00') + ' UK (a round starts on the hour and the engine works through the list in the minutes that follow, 40 numbers a call, never in parallel); a delivered parcel is read no more</div>' +
