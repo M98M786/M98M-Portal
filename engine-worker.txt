@@ -37708,7 +37708,16 @@ const ROUTES = {
       if (row.decision !== 'approved') throw new Error('SAY: approve the reply first — only an approved reply is sent');
       const text = String(row.final_text || row.draft || '').replace(/\r/g, '').trim().slice(0, 4000);
       if (!text) throw new Error('SAY: there is no reply text to send');
-      if (!row.buyer || !row.item_id) throw new Error('SAY: this enquiry carries no buyer or item to answer against');
+      if (!row.buyer) throw new Error('SAY: this enquiry carries no buyer name to answer');
+      /* 10 Dec (owner): nothing approved is held back. A buyer's follow-up sometimes arrives with no item on it;
+         the reply still goes — into the buyer's thread by message id, with the item recovered from the buyer's
+         latest enquiry on this account when eBay wants one. */
+      let itemId = String(row.item_id || '').trim();
+      if (!itemId) {
+        const prev = await ctx.env.DB.prepare("SELECT item_id FROM cs_shadow_cases WHERE account = ?1 AND buyer = ?2 AND item_id != '' ORDER BY at DESC LIMIT 1").bind(String(row.account || ''), String(row.buyer)).first().catch(() => null);
+        itemId = String((prev && prev.item_id) || '').trim();
+        if (!itemId) { const mm = /item\s*#?\s*(\d{9,15})/i.exec(String(row.history_json || '') + ' ' + String(row.buyer_msg || '')); if (mm) itemId = mm[1]; }
+      }
       let acctName = String(row.account_name || '');
       const known = acctName ? await ctx.env.DB.prepare('SELECT 1 AS x FROM accounts WHERE name = ?1 AND api_enabled = 1').bind(acctName).first() : null;
       if (!known) acctName = await csShadowAccountName(ctx.env, row.account, row.account_name);
@@ -37737,13 +37746,14 @@ const ROUTES = {
             const rx = await r.text();
             return { ok: r.ok && rx.indexOf('<Ack>Failure</Ack>') < 0, err: (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200) };
           };
+          if (!row.reply_to_id && !itemId) throw new Error('eBay offers no thread to reply into (the message carries neither a message id nor an item) — answer it from Seller Hub messages');
           if (row.reply_to_id) {
-            const x = await post('AddMemberMessageRTQ', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender>' + mediaXml + '<ParentMessageID>' + xmlEsc(row.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>');
+            const x = await post('AddMemberMessageRTQ', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents">' + (itemId ? '<ItemID>' + xmlEsc(itemId) + '</ItemID>' : '') + '<MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender>' + mediaXml + '<ParentMessageID>' + xmlEsc(row.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>');
             ok = x.ok; how = 'reply in the buyer\'s thread'; detail = ok ? 'sent as a reply in the buyer\'s own thread' : 'thread reply refused: ' + x.err;
           }
-          if (!ok) {
+          if (!ok && itemId) {
             const subj = ('Re: ' + String(row.item_title || 'your order')).slice(0, 95);
-            const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(row.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body>' + mediaXml + '<QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
+            const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(itemId) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body>' + mediaXml + '<QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
             if (x.ok) { ok = true; how = 'member message'; detail = (detail ? detail + '; then ' : '') + 'sent as a member message about the item'; }
             else detail = (detail ? detail + '; ' : '') + 'member message refused: ' + x.err;
           }
