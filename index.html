@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261209-2047';
+var BUILD = '20261210-0124';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -51148,7 +51148,9 @@ function enterApp(user){
          the three Peak times, Price automation, Activated & stopped and Potential CPC left this list; every
          one of them stands unchanged in the /ads/ portal, same files, same data. */
       /* 7 Dec, later (owner): Traffic pinned again */
-      keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard', 'activeListings', 'goLive', 'huntQueue',
+      keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard',
+             /* 10 Dec (owner): Ads command centre back in this portal, right under Sales analysis */
+             'adsCentre', 'activeListings', 'goLive', 'huntQueue',
              /* 7 Dec (owner): eBay Live Tracking and eBay Live Customer Service together, right after Hunt approvals */
              'tracking', 'csShadow'] },
     /* Husnain Naeem. Price revision and Product history are new to this role and open with every
