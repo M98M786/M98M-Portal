@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261210-1902';
+var BUILD = '20261210-1911';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -10434,12 +10434,13 @@ window.M98M_ADS_ONLY = true;
  * morning the price goes back up and the re-add runs again. Only a listing whose own thirty days
  * say it can afford the cut takes it, and the reason is written on every refusal.
  *
- * SHADOW MODE, said at the top of the page and in every row: this build decides and stamps every
- * step and sends NOTHING to eBay. The engine refuses a live config row out loud; there is no live
- * switch on this page at all.
+ * LIVE since 24 Nov (owner): when the engine's mode is live and an account's own switch is on, every
+ * step is SENT to eBay. 10 Dec (owner): every sentence on the page now follows the engine's `shadow`
+ * flag — the banner, the settings note and the warnings used to keep saying "shadow, nothing sent"
+ * while the job was live. There is no live switch on this page.
  *
  * Read-mostly: the two writes are the five settings (Management / Ops Head, clamped server-side)
- * and Run now, which deals the plan without waiting for the five-minute slot — both shadow-safe.
+ * and Run now, which runs the job without waiting for the five-minute slot (and so sends when live).
  * Galaxy tokens only, gold the accent, #e0563f the loss colour. Engine actions: adtoolPulse,
  * adtoolPulseSet, adtoolPulseRun. Own class prefix: .ppl-
  */
@@ -10586,8 +10587,13 @@ window.M98M_ADS_ONLY = true;
         fld('amount', 'Cut (£)', cfg.amount) + fld('start_hour', 'Peak start (UK hour)', cfg.start_hour) +
         fld('restore_hour', 'Restore (UK hour)', cfg.restore_hour) + fld('readd_min', 'Re-add after (min)', cfg.readd_min) +
         fld('min_unit_profit', 'Profit floor (£/unit)', cfg.min_unit_profit) +
-        '<button class="ppl-btn go" id="pplRun">Run now</button>' +
-        '<div class="note">Settings are Management / Ops Head only and clamped to sane bands by the engine. Run now deals tonight\'s plan without waiting for the five-minute slot — still shadow, still nothing sent.</div>' +
+        (pplMayEdit() ? '<button class="ppl-btn go" id="pplRun">Run now</button>' : '') +
+        '<div class="note">' + (pplMayEdit()
+          ? 'Settings are Management / Ops Head only and clamped to sane bands by the engine. Changing a setting sends nothing by itself. ' +
+            (D.shadow === false
+              ? '<b>Run now runs the live job straight away: any step that is due is sent to eBay for ' + esc((D.accounts_live || []).join(', ')) + '.</b>'
+              : 'Run now deals tonight\'s plan without waiting for the five-minute slot — shadow, nothing sent.')
+          : 'These settings are read-only for your role: Management and the Ops Head change them.') + '</div>' +
         '</div>';
       var ks = st.querySelectorAll('[data-pplk]');
       for (var i = 0; i < ks.length; i++) ks[i].onchange = function () { save(this.getAttribute('data-pplk'), this); };
@@ -10606,8 +10612,14 @@ window.M98M_ADS_ONLY = true;
     drawBody();
   }
 
+  /* only Management / Ops Head may save (the engine refuses anyone else), so nobody else is offered a box
+     that only fails when they leave it */
+  function pplMayEdit() {
+    var u = (typeof STATE !== 'undefined' && STATE.user) || {};
+    return !!u.super || u.role === 'Management' || u.role === 'Ops Head';
+  }
   function fld(key, label, val) {
-    return '<div class="f"><label>' + esc(label) + '</label><input type="number" step="any" data-pplk="' + key + '" value="' + esc(String(val == null ? '' : val)) + '"></div>';
+    return '<div class="f"><label>' + esc(label) + '</label><input type="number" step="any" data-pplk="' + key + '" value="' + esc(String(val == null ? '' : val)) + '"' + (pplMayEdit() ? '' : ' disabled') + '></div>';
   }
 
   function drawBar() {
@@ -12250,7 +12262,8 @@ window.M98M_ADS_ONLY = true;
 
 /* ---------- view-adtool-stop.js ---------- */
 /* view-adtool-stop.js — Advertising Tool · Live apply (owner's Change Spec, 28 Oct 2026). Management only.
- * This is the ONLY place anything in the tool can reach eBay, and every account's switch is off until
+ * 10 Dec (owner): this page holds the per-account switch that most automatic eBay writes obey, but it is NOT
+ * the only thing that reaches eBay — the senders panel (SENDERS below) names every one. Every account's switch is off until
  * Management turns it on after a read-only preflight. The page carries the per-account switches, the
  * preflight stamp, the caps, the apply log and its undo, the clock the two runs keep, how each decision
  * rule has scored, whether each rule repeats, the days scored, and the team's own action log.
@@ -12325,8 +12338,9 @@ window.M98M_ADS_ONLY = true;
       return h + '<div class="an-sub">The peak switch\'s own rows are not in this answer yet, so there is nothing to show here. It is not that nothing has been switched.</div>';
     }
     h += '<div class="an-sub">' + peakCounts(D.peak_counts_today) +
-      ' One row is one listing put back on or paused at the hours Management set for it on ' +
-      '<a href="#adtoolPeak" style="color:var(--gold-a);font-weight:800">Peak time listings</a>.</div>';
+      ' One row is one listing put back on or paused at the hours Management set for it on the ' +
+      '<a href="#adtoolPeakMorning" style="color:var(--gold-a);font-weight:800">Morning</a> and ' +
+      '<a href="#adtoolPeakEvening" style="color:var(--gold-a);font-weight:800">Evening</a> Peak time pages.</div>';
     return h + logTable(D.peak_log, 'nothing switched or rehearsed yet');
   }
   function src(t, shown) { return '<span class="an-src" data-adtreg="' + esc(t) + '" title="how is this worked out">' + esc(shown || t) + '</span>'; }
@@ -12434,11 +12448,31 @@ window.M98M_ADS_ONLY = true;
     PEAK_KEYS.forEach(function (k) { named[k[1]] = 1; });
     return Object.keys(R).filter(function (f) { return !named[f] && !PLAN_DERIVED[f]; });
   }
+  /* 10 Dec (owner): the page used to say it was "the only place this tool can change anything on eBay" and
+     that "the only thing that reaches eBay is the quarter-hourly switch". Neither was true any more, so the
+     page now names every sender, what it sends, how often, and which switch it obeys. Wording only: no
+     figure here is a setting (caps and limits are printed from the engine's own answers elsewhere). */
+  var SENDERS = [
+    ['Peak hour switch', 'every 15 minutes', 'Puts a peak listing\'s ad back on at the start of its hours and pauses it at the end (Morning / Evening Peak time pages).', 'this page\'s account switch'],
+    ['Peak spend rule', 'every 2 minutes', 'Pauses a peak listing for the rest of the UK day when it has spent its band limit inside its hours with no order today.', 'this page\'s account switch'],
+    ['New listings + own campaigns', '00:05 UTC nightly', 'Puts yesterday\'s new listings on the Morning peak, and gives every peak listing with no CPC ad its own CPC campaign.', 'this page\'s account switch'],
+    ['Morning apply + resume', '05:55 UTC daily, resume 00:05 UTC', 'Sends this morning\'s confident Stop / Reduce / Push calls, and turns back on yesterday\'s "pause for today" ads.', 'this page\'s account switch'],
+    ['Dynamic price automation', 'every 5 minutes', 'The evening price cut and morning restore on Dynamic and General campaign listings, and their re-adds.', 'its own switches, on the Dynamic Listings Price automation page'],
+    ['Buttons', 'when pressed', 'CPC blacklist (Peak pages); Pause this ad / Remove from this campaign (Where each listing advertises); Undo (this page).', 'the button\'s own role check']
+  ];
+  function sendersBlock() {
+    return '<div class="an-panel"><h3>Everything that can change eBay</h3>' +
+      '<div class="an-sub">Six senders reach eBay. Anything an account switch governs is written as would-send, and not sent, while that account is off below.</div>' +
+      '<table class="an-tbl"><thead><tr><th>Sender</th><th>When</th><th>What it sends</th><th>Obeys</th></tr></thead><tbody>' +
+      SENDERS.map(function (r) { return '<tr><td><b>' + esc(r[0]) + '</b></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
   function cfgBlock() {
     var h = '<div class="an-panel"><h3>Pattern engine settings' + src('dead hours', 'how') + '</h3>';
     var R = planRules();
-    h += '<div class="an-sub">The six figures behind the 24-hour pattern on ' +
-      '<a href="#adtoolPeak?tab=manual" style="color:var(--gold-a);font-weight:800">Peak time listings</a>. ' +
+    h += '<div class="an-sub">The figures behind the 24-hour pattern on the ' +
+      '<a href="#adtoolPeakMorning" style="color:var(--gold-a);font-weight:800">Morning</a> and ' +
+      '<a href="#adtoolPeakEvening" style="color:var(--gold-a);font-weight:800">Evening</a> Peak time pages. ' +
       'They decide when a listing\'s ad is kept paused inside the hours somebody typed for it. The hours stay the ' +
       'envelope whatever these say: the pattern can only switch a listing off inside them, never on outside them.' +
       (ST.plan && ST.plan.plan_rules_text ? ' In the engine\'s own words: ' + esc(String(ST.plan.plan_rules_text)) + '.' : '') +
@@ -12480,7 +12514,7 @@ window.M98M_ADS_ONLY = true;
     h += '</tbody></table>';
     h += '<div class="an-sub" style="margin-top:8px">' +
       (mayEditCfg()
-        ? 'A change is written to the portal\'s own settings with who made it, and the planner picks it up on its next run. <b>Nothing is sent to eBay by changing one of these.</b> They decide what the system wants; the only thing that reaches eBay is the quarter-hourly switch, on an account switched on above.'
+        ? 'A change is written to the portal\'s own settings with who made it, and the planner picks it up on its next run. <b>Nothing is sent to eBay by changing one of these.</b> They decide what the system wants; what then reaches eBay is sent by the peak hour switch and the peak spend rule, and only on an account switched on above.'
         : 'These are read-only for your role. Changing one is for Management and the Ops Head.') +
       (ST.plan && ST.plan.plan_note ? '<br>' + esc(String(ST.plan.plan_note)) + '.' : '') + '</div>';
     return h + '</div>';
@@ -12633,8 +12667,8 @@ window.M98M_ADS_ONLY = true;
     label: 'Live apply', hidden: true, order: 93, roles: ROLES,
     icon: '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6"/>',
     render: function () {
-      return '<div class="an-wrap"><div class="hgroup enter d1"><h1>Live apply</h1><span class="sub">The only place this tool can change anything on eBay</span></div>' +
-        '<div id="stLive"><div class="an-empty">Loading…</div></div><div id="stCfg"></div><div id="stBody"></div></div>';
+      return '<div class="an-wrap"><div class="hgroup enter d1"><h1>Live apply</h1><span class="sub">The account switches every automatic eBay write obeys, the six senders that can reach eBay, and the log of what was sent</span></div>' +
+        sendersBlock() + '<div id="stLive"><div class="an-empty">Loading…</div></div><div id="stCfg"></div><div id="stBody"></div></div>';
     },
     init: function () {
       /* a closure outlives a visit: drop both answers on entry so a page re-opened later asks again
@@ -12665,7 +12699,7 @@ window.M98M_ADS_ONLY = true;
            switch sends at the hours Management set on its own list, which is exactly why the quiet
            hours do not apply to it, and its rows have their own table below. Saying "nothing
            between 22:00 and 06:00" without this reads as a promise this page can no longer keep. */
-        ' <b><a href="#adtoolPeak" style="color:var(--gold-a);font-weight:800">Peak time listings</a> also sends</b>, on an account switched on below: it puts an ad back on at the start of the hours Management set and pauses it at the end, so the quiet hours do not apply to it' +
+        ' <b>The peak hour switch and the peak spend rule also send</b>, on an account switched on below: it puts an ad back on at the start of the hours Management set and pauses it at the end, so the quiet hours do not apply to it' +
         (caps.peak_switches_per_account_per_day != null ? ', and it has a <b>separate</b> ceiling of ' + esc(String(caps.peak_switches_per_account_per_day)) + ' switches per account per day' : ', and it keeps a separate ceiling of its own') +
         '. The two ceilings are counted apart, so one running out does not stop the other. Its rows are in <b>Peak switching</b> below.</div>';
       h += '<div style="margin:8px 0">' + (D.accounts || []).map(function (a) {
@@ -18912,6 +18946,15 @@ function enterApp(user){
       if (own && VIEWS[k].label) { VIEWS[k].label = VIEWS[k].label.replace(/\s*\(ads\)\s*$/, ''); }
       if (ADS_RENAME[k]) { VIEWS[k].label = ADS_RENAME[k]; }
     });
+    /* 10 Dec (owner): four pages whose figures already stand on other pages leave this portal:
+       Advertising money (= Ads command centre + Overview spend-vs-earning chart), Listings spending
+       today (= Ads command centre), New listings (= the New department on Listing departments),
+       Campaign problems (= Campaigns + Alerts). Peak time listings, the old master peak page, is
+       hidden as decided on 27 Nov: Morning / Evening / All day replace it. Hidden = off the sidebar,
+       still routable by hash, so no old link breaks and no data is touched. */
+    ['advertising', 'adtoolSpendingToday', 'adtoolNewListings', 'adtoolCampaigns', 'adtoolPeak'].forEach(function (k) {
+      if (VIEWS[k]) { VIEWS[k].hidden = true; }
+    });
     /* Grouped by the question each group answers, and a merged page sits in the SAME group as the
        tool page covering its subject, so the two are read together instead of being hunted for. */
     /* 28 Oct, the owner's Change Spec: ten pages in a fixed order, then Management (management
@@ -18920,9 +18963,9 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolCpc', 'adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
-      { name: 'Management',  keys: ['advertising', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
-      { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolSpendingToday', 'adtoolCampaignBoard', 'adtoolCampaigns', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolNewListings', 'adtoolAlerts', 'adtoolDepts'] }
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Management',  keys: ['adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
+      { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }
     ];
     /* "Only management email accounts can see it; staff email accounts get no access." Enforced in
        ONE place rather than in four view files: the Management group's pages are re-gated here to

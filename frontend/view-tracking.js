@@ -943,7 +943,7 @@
     var okN = 0, fails = [], done = 0, k = 0;
     var step = function () {
       if (k >= jobs.length) {
-        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' + (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
+        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' + (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + (f.link ? ' <a href="' + esc(f.link) + '" target="_blank" rel="noopener">open the order on eBay (Contact buyer)</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
         countTicks(sc); loadTpl();
         return;
       }

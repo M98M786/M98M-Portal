@@ -38089,11 +38089,27 @@ const ROUTES = {
           const rx = await r.text();
           ok = r.ok && rx.indexOf('<Ack>Failure</Ack>') < 0;
           detail = ok ? 'sent as an eBay member message' : (xmlTag(rx, 'LongMessage') || xmlTag(rx, 'ShortMessage') || ('HTTP ' + r.status)).slice(0, 200);
+          /* 10 Dec (owner): eBay answered 16202 "We did not find your item in our system" for two Hasib buyers of a
+             live listing, from the Engine's token and from the owner's own — the item resolves (a made-up recipient
+             gets "not the partner of the transaction"), so eBay itself refuses item-based contact for that buyer. Second
+             door: reply inside the buyer's own thread (AddMemberMessageRTQ) when this account holds a message from them. */
+          if (!ok && /did not find your item|16202/i.test(detail + ' ' + (xmlTag(rx, 'ErrorCode') || ''))) {
+            const prior = await ctx.env.DB.prepare("SELECT reply_to_id, item_id FROM cs_shadow_cases WHERE buyer = ?1 COLLATE NOCASE AND reply_to_id != '' AND (account_name = ?2 OR account = ?2) ORDER BY at DESC LIMIT 1").bind(String(o.buyer), String(o.account)).first().catch(() => null);
+            if (prior && prior.reply_to_id) {
+              const xml2 = '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(prior.item_id || o.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender><ParentMessageID>' + xmlEsc(prior.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(o.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>';
+              const r2 = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'AddMemberMessageRTQ', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xml2 });
+              const rx2 = await r2.text();
+              ok = r2.ok && rx2.indexOf('<Ack>Failure</Ack>') < 0;
+              detail = ok ? 'sent as a reply in the buyer\'s own eBay thread (eBay refused the item-based message)' : ('eBay refused both doors: item message 16202; thread reply: ' + (xmlTag(rx2, 'LongMessage') || xmlTag(rx2, 'ShortMessage') || ('HTTP ' + r2.status))).slice(0, 200);
+            } else {
+              detail = 'eBay refused (16202, item-based contact not open for this buyer) and the buyer has no thread to reply into — message them from Seller Hub';
+            }
+          }
         } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
         const at = new Date().toISOString();
         if (rid) await ctx.env.DB.prepare('UPDATE track_notify SET status = ?2, detail = ?3, at = ?4 WHERE id = ?1').bind(rid, ok ? 'SENT' : 'FAIL', detail, at).run().catch(() => {});
         try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'TK_NOTIFY_SENT' : 'TK_NOTIFY_FAIL', id, (String(o.account) + ' -> ' + o.buyer + ' (' + optName + '): ' + detail).slice(0, 300)).run(); } catch (e) {}
-        out.push({ order_id: id, ok, opt: useOpt, why: ok ? '' : detail, at: ok ? at : '' });
+        out.push({ order_id: id, ok, opt: useOpt, why: ok ? '' : detail, at: ok ? at : '', link: ok ? '' : ('https://www.ebay.co.uk/sh/ord/details?orderid=' + encodeURIComponent(id)) });
       }
       const nSent = out.filter(x => x.ok).length;
       if (doSend && nSent) { try { await queueNotify(ctx.env, 'management', 'Tracking message', '🔵 ' + who + ' sent ' + (scanMode ? 'scan replies' : 'Option ' + opt) + ' to ' + nSent + ' buyer' + (nSent === 1 ? '' : 's') + ' from the eBay Live Tracking page.', 'engine:tknotify:' + Date.now()); } catch (e) {} }
@@ -39395,16 +39411,21 @@ async function adtoolPulseCompute(env, day, acct) {
   }
   const accounts = {};
   for (const m of members) accounts[m.account] = (accounts[m.account] || 0) + 1;
+  /* 10 Dec (owner): the first warning said "Shadow mode … nothing is sent" even while the pulse was live.
+     It now says which it is, from the same two keys the job obeys. */
+  const pulseShadow = !(cfg.mode === 'live' && (cfg.accounts_live || []).length);
   return {
     day: d, today, day_index: adtPulseDayIndex(d), cfg,
-    shadow: !(cfg.mode === 'live' && (cfg.accounts_live || []).length),
+    shadow: pulseShadow,
     accounts_live: cfg.accounts_live || [],
     members_total: members.length, wheel,
     accounts: Object.keys(accounts).sort().map(a => ({ account: a, members: accounts[a] })),
     rows, steps, reasons: Object.keys(reasons).map(k => ({ reason: k, listings: reasons[k] })).sort((a, b) => b.listings - a.listings),
     hist,
     warnings: [
-      'Shadow mode: every step is decided on the clock and written down here, and nothing is sent to eBay — no price changes, no campaign changes.',
+      pulseShadow
+        ? 'Shadow mode: every step is decided on the clock and written down here, and nothing is sent to eBay — no price changes, no campaign changes.'
+        : 'Live: the price cut, the re-add, the morning restore and its re-add are sent to eBay for ' + (cfg.accounts_live || []).join(', ') + '. A step is marked done only once eBay has accepted it.',
       'eBay counts 14 days at the same price before a listing can join a markdown sale. A four-day price pulse keeps every pulsed listing out of the sale-event system for as long as it runs — the two systems want the same listings, and which one wins is an owner decision.',
       'A price change drops a listing out of its Dynamic campaign on eBay — that is why every price move here is followed, ' + cfg.readd_min + ' minutes later, by a re-add step back into the campaign it came from. Live mode would read the campaign back first and re-add only what is missing.',
     ],
@@ -39445,7 +39466,7 @@ const ADTOOL_ACTIONS_PULSE = {
   },
   adtoolPulseRun: {
     auth: 'any', fn: async (p, ctx) => {
-      /* run the shadow job by hand, so the page need not wait five minutes to show a dealt plan */
+      /* run the job by hand, so the page need not wait five minutes (when the pulse is live this SENDS) */
       await adtGate(ctx, null);
       await ensureAdtoolPulseSchema(ctx.env);
       await adtGate(ctx, 'adtool_page_pulse');
@@ -39455,7 +39476,8 @@ const ADTOOL_ACTIONS_PULSE = {
       await adtPulseCacheClear(ctx.env);
       const uk = adtUkParts(Date.now());
       const counts = (await ctx.env.DB.prepare('SELECT step, COUNT(*) AS n FROM adtool_pulse_plan WHERE day = ?1 GROUP BY step').bind(uk.date).all()).results || [];
-      return { ran: 'adtoolPricePulse', day: uk.date, steps: counts, sent_to_ebay: false };
+      const pc = await adtPulseConfig(ctx.env);
+      return { ran: 'adtoolPricePulse', day: uk.date, steps: counts, sent_to_ebay: pc.mode === 'live' && (pc.accounts_live || []).length > 0 };
     },
   },
 };
