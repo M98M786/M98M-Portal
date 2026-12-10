@@ -1664,8 +1664,12 @@
     var who = PK.band === 'allday' ? 'the advertised listings that are NOT on the peak list' : PK.band === 'morning' ? 'the peak list\u2019s morning-hour listings' : PK.band === 'evening' ? 'the peak list\u2019s evening-hour listings' : 'the listings on the peak list';
     return '<div class="pkt-panel"><h3>Peak-time overview' + reg('listings on peak', 'how') + '</h3>' +
       '<div class="pkt-sub">The same figures as the Overview, over ' + who + ' and nothing else. ' +
-      'A listing counts from the day somebody put it on the list and stops counting on the day it was taken off, ' +
-      'so its history before that stays. The account chips above choose the account for this section and for the ' +
+      (PK.band === 'allday'
+        /* 10 Dec (owner): the all-day cohort is counted day by day (engine adAllDayCohortRead) */
+        ? 'A listing counts on every day its CPC ad ran and it was not on the Morning or Evening list: today that is every live CPC ad off the peak lists, and on past days it includes listings that ran all day then and have since moved to a peak list or stopped. '
+        : 'A listing counts from the day somebody put it on the list and stops counting on the day it was taken off, ' +
+          'so its history before that stays. ') +
+      'The account chips above choose the account for this section and for the ' +
       'lists further down.</div>' +
       '<div id="pkoBar"></div></div>';
   }
