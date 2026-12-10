@@ -37833,6 +37833,13 @@ const ROUTES = {
             const x = await post('AddMemberMessageAAQToPartner', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(itemId) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body>' + mediaXml + '<QuestionType>General</QuestionType><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>');
             if (x.ok) { ok = true; how = 'member message'; detail = (detail ? detail + '; then ' : '') + 'sent as a member message about the item'; }
             else detail = (detail ? detail + '; ' : '') + 'member message refused: ' + x.err;
+            /* 10 Dec (owner): third door — the member-about-this-item route Seller Hub itself uses when eBay will not
+               pair buyer and order (16202 on the partner route) */
+            if (!ok && /did not find your item/i.test(x.err || '')) {
+              const xb = await post('AddMemberMessagesAAQToBidder', '<?xml version="1.0" encoding="utf-8"?><AddMemberMessagesAAQToBidderRequest xmlns="urn:ebay:apis:eBLBaseComponents"><AddMemberMessagesAAQToBidderRequestContainer><CorrelationID>1</CorrelationID><ItemID>' + xmlEsc(itemId) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><RecipientID>' + xmlEsc(row.buyer) + '</RecipientID><EmailCopyToSender>false</EmailCopyToSender></MemberMessage></AddMemberMessagesAAQToBidderRequestContainer></AddMemberMessagesAAQToBidderRequest>');
+              if (xb.ok) { ok = true; how = 'item member message'; detail = detail + '; then sent as a member message about the item (item-member route)'; }
+              else detail = detail + '; item-member route refused: ' + xb.err;
+            }
           }
         }
       } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
@@ -38171,15 +38178,26 @@ const ROUTES = {
              gets "not the partner of the transaction"), so eBay itself refuses item-based contact for that buyer. Second
              door: reply inside the buyer's own thread (AddMemberMessageRTQ) when this account holds a message from them. */
           if (!ok && /did not find your item|16202/i.test(detail + ' ' + (xmlTag(rx, 'ErrorCode') || ''))) {
+            /* 10 Dec 19:30 (owner): Seller Hub itself sent those two buyers' messages as "AskSellerQuestion" — the
+               member-about-this-item route, not the transaction-partner one. Its API twin is AddMemberMessagesAAQToBidder,
+               so that is the second door, before the thread reply. */
+            const xmlB = '<?xml version="1.0" encoding="utf-8"?><AddMemberMessagesAAQToBidderRequest xmlns="urn:ebay:apis:eBLBaseComponents"><AddMemberMessagesAAQToBidderRequestContainer><CorrelationID>1</CorrelationID><ItemID>' + xmlEsc(o.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><RecipientID>' + xmlEsc(o.buyer) + '</RecipientID><EmailCopyToSender>false</EmailCopyToSender></MemberMessage></AddMemberMessagesAAQToBidderRequestContainer></AddMemberMessagesAAQToBidderRequest>';
+            const rb = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'AddMemberMessagesAAQToBidder', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xmlB });
+            const rxb = await rb.text();
+            ok = rb.ok && rxb.indexOf('<Ack>Failure</Ack>') < 0;
+            if (ok) detail = 'sent as an eBay member message about the item (eBay refused the order-partner route, 16202)';
+            else detail = 'order-partner route 16202; item-member route: ' + (xmlTag(rxb, 'LongMessage') || xmlTag(rxb, 'ShortMessage') || ('HTTP ' + rb.status)).slice(0, 120);
+          }
+          if (!ok && /16202/.test(detail)) {
             const prior = await ctx.env.DB.prepare("SELECT reply_to_id, item_id FROM cs_shadow_cases WHERE buyer = ?1 COLLATE NOCASE AND reply_to_id != '' AND (account_name = ?2 OR account = ?2) ORDER BY at DESC LIMIT 1").bind(String(o.buyer), String(o.account)).first().catch(() => null);
             if (prior && prior.reply_to_id) {
               const xml2 = '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageRTQRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(prior.item_id || o.item_id) + '</ItemID><MemberMessage><Body>' + xmlEsc(text) + '</Body><DisplayToPublic>false</DisplayToPublic><EmailCopyToSender>false</EmailCopyToSender><ParentMessageID>' + xmlEsc(prior.reply_to_id) + '</ParentMessageID><RecipientID>' + xmlEsc(o.buyer) + '</RecipientID></MemberMessage></AddMemberMessageRTQRequest>';
               const r2 = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'AddMemberMessageRTQ', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xml2 });
               const rx2 = await r2.text();
               ok = r2.ok && rx2.indexOf('<Ack>Failure</Ack>') < 0;
-              detail = ok ? 'sent as a reply in the buyer\'s own eBay thread (eBay refused the item-based message)' : ('eBay refused both doors: item message 16202; thread reply: ' + (xmlTag(rx2, 'LongMessage') || xmlTag(rx2, 'ShortMessage') || ('HTTP ' + r2.status))).slice(0, 200);
+              detail = ok ? 'sent as a reply in the buyer\'s own eBay thread (eBay refused the item routes)' : ('eBay refused all three doors — ' + detail + '; thread reply: ' + (xmlTag(rx2, 'LongMessage') || xmlTag(rx2, 'ShortMessage') || ('HTTP ' + r2.status))).slice(0, 220);
             } else {
-              detail = 'eBay refused (16202, item-based contact not open for this buyer) and the buyer has no thread to reply into — message them from Seller Hub';
+              detail = ('eBay refused both item routes (' + detail + ') and the buyer has no thread to reply into — message them from Seller Hub').slice(0, 220);
             }
           }
         } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
