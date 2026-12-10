@@ -10975,7 +10975,7 @@ const ADTOOL_ACTIONS_P3 = {
       for (const r of rows) { const c = Number(r.carry_all) || 0; if (c > 0) { carryAll += c; arr.push({ hour: Number(r.hour), raw: c }); } }
       const nightTotal = round2(beforeFirst + carry);
       const arrivals = carryAll > 0 ? arr.map(a => ({ hour: a.hour, amount: round2(nightTotal * a.raw / carryAll) })) : [];
-      return { period: w, account: acct || 'all', today, hours, cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null, item_id: iid || null,
+      return { period: w, account: acct || 'all', today, hours, cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null, cohort_history: CO ? (CO.history || null) : null, item_id: iid || null,
         published: { spend: round2(pubSpend), orders: Number(pub.orders) || 0, days: Number(pub.days) || 0, to: pubTo, before_first_reading: beforeFirst, first_reading_uk: 'about 08:05' },
         overnight: { total: nightTotal, published_part: beforeFirst, unpublished_part: round2(carry), arrivals, first_reading_uk: 'about 08:05', basis: 'spread by the page over the hours before each arrival: half evenly, half by those hours\u2019 orders' },
         days_with_data: Number(dayRow.days) || 0, first_day: dayRow.first_day || null, last_day: dayRow.last_day || null,
@@ -13977,7 +13977,7 @@ const ADTOOL_ACTIONS_P9 = {
         account: acct || 'all', accounts,
         /* the cohort answer and nothing else carries these. Null on the whole-fleet answer, so one
            shape serves both. */
-        cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null,
+        cohort: cohort || null, cohort_listings: CO ? CO.entries.length : null, cohort_history: CO ? (CO.history || null) : null,
         freshness_rules: await adtoolFreshnessRules(env),
         hero, by_account, by_day, weekday,
         frontier: Object.assign(frontier, { note: w.includes_today ? 'today\'s rows are sampled and provisional; an order placed today is unpriced until its fees and cost land' : null }),
@@ -17832,9 +17832,74 @@ async function adAllDayCohortRead(env, acct) {
     seen[id] = 1;
     entries.push({ item_id: id, account: String(r.account || ''), hours: '', ranges: [], hours_problem: '', auto: null, campaign_id: null, added_by: '', added_at: '', removed_at: '', added_day: ADTOOL_VIDEO_DATA_START, removed_day: '', open: true });
   }
-  const sql = '(SELECT DISTINCT lv.item_id AS pk_item, \'' + ADTOOL_VIDEO_DATA_START + '\' AS pk_from, \'\' AS pk_to FROM (' + ADTOOL_LIVE_AD_SQL + acctLit + ") lv WHERE lv.funding_model = 'COST_PER_CLICK' AND lv.item_id NOT IN (SELECT item_id FROM adtool_peak_items WHERE COALESCE(removed_at, '') = ''))";
-  return { entries: entries, sql: sql, rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a, as_of: new Date().toISOString() };
+  const oldSql = '(SELECT DISTINCT lv.item_id AS pk_item, \'' + ADTOOL_VIDEO_DATA_START + '\' AS pk_from, \'\' AS pk_to FROM (' + ADTOOL_LIVE_AD_SQL + acctLit + ") lv WHERE lv.funding_model = 'COST_PER_CLICK' AND lv.item_id NOT IN (SELECT item_id FROM adtool_peak_items WHERE COALESCE(removed_at, '') = ''))";
+  /* 10 Dec (owner): "every listing that runs through the day without pause, and every figure on the page
+     tailored to those listings". The list above was right, but every PAST day in a window used to count
+     each of today's members from the day history begins — the days a listing sat on the Morning or Evening
+     list and the days it was not on CPC at all included — while a listing that ran all day last week and
+     has since moved to a peak list or stopped was left out of those days altogether.
+     Membership is now DAY BY DAY, like the peak cohorts: a listing belongs to a day when it was advertised
+     on CPC that day (CPC spend on the day, from the listing's first CPC day in the last
+     ADTOOL_ALLDAY_HISTORY_DAYS) and was not on the peak list that day. Today's members run from their first
+     CPC day with no end; a listing that has left runs to its last CPC day. Days on the peak list (open or
+     removed rows) are cut out of both. `entries` stays today's members only, so every count of listings
+     and every today figure is unchanged; only `sql`, the history join, carries the intervals. If the
+     history cannot be read the old join is kept rather than an empty page. */
+  try {
+    const today = ukDate(''), since = adtAddDays(today, -ADTOOL_ALLDAY_HISTORY_DAYS);
+    const hist = (await env.DB.prepare('SELECT item_id, MIN(day) AS f, MAX(day) AS l FROM adtool_listing_day WHERE day >= ?1 AND cpc_spend > 0' + (a ? ' AND account = ?2' : '') + ' GROUP BY item_id').bind(...[since].concat(a ? [a] : [])).all()).results || [];
+    const peakRows = (await env.DB.prepare("SELECT item_id, added_at, COALESCE(removed_at, '') AS removed_at FROM adtool_peak_items").all()).results || [];
+    const peakBy = {};
+    for (const r of peakRows) {
+      const id = String(r.item_id || ''); const f = adPeakUkDayOf(r.added_at); if (!id || !f) continue;
+      (peakBy[id] = peakBy[id] || []).push([f, adPeakUkDayOf(r.removed_at) || '']);
+    }
+    const base = {};
+    for (const r of hist) {
+      const id = String(r.item_id || '').replace(/[^0-9]/g, ''); if (!id) continue;
+      base[id] = [String(r.f), seen[id] ? '' : adtAddDays(String(r.l), 1)];
+    }
+    /* a member with no CPC day yet in the history (live since yesterday's roll-up) counts from yesterday */
+    for (const e of entries) if (!base[e.item_id]) base[e.item_id] = [adtAddDays(today, -1), ''];
+    const cut = (iv, holes) => {
+      let out = [iv];
+      for (const h of holes) {
+        const next = [];
+        for (const [f, t] of out) {
+          const hf = h[0], ht = h[1];
+          const endsBefore = ht !== '' && ht <= f, startsAfter = t !== '' && hf >= t;
+          if (endsBefore || startsAfter) { next.push([f, t]); continue; }
+          if (hf > f) next.push([f, hf]);
+          if (ht !== '' && (t === '' || ht < t)) next.push([ht, t]);
+        }
+        out = next;
+      }
+      return out.filter(([f, t]) => t === '' || f < t);
+    };
+    const parts = [];
+    /* today's members first, so a cap can only ever trim the history of listings that have left */
+    const order = Object.keys(base).sort((x, y) => (seen[y] ? 1 : 0) - (seen[x] ? 1 : 0));
+    for (const id of order) {
+      for (const [f, t] of cut(base[id], peakBy[id] || [])) {
+        if (parts.length >= ADTOOL_ALLDAY_PARTS_CAP) break;
+        parts.push({ item_id: id, added_day: f, removed_day: t });
+      }
+    }
+    const membersToday = entries.length;
+    for (const e of entries) { const iv = base[e.item_id]; if (iv) e.added_day = iv[0]; }
+    return { entries: entries, sql: adPeakCohortSql(parts), rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a,
+      as_of: new Date().toISOString(), history: { days: ADTOOL_ALLDAY_HISTORY_DAYS, since: since, intervals: parts.length, listings_ever: Object.keys(base).length, listings_today: membersToday,
+        rule: 'a listing counts on a day it was advertised on CPC and was not on the Morning or Evening list' } };
+  } catch (e) {
+    return { entries: entries, sql: oldSql, rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a, as_of: new Date().toISOString(),
+      history: { problem: 'day-by-day history could not be read (' + String((e && e.message) || e).slice(0, 120) + '), so every member counts from the start of history' } };
+  }
 }
+/* the page's longest window is a custom 120 days (ADT_PERIOD_MAX_DAYS in the shell); 150 covers it with room.
+   The intervals travel as one JSON literal inside the statement (~55 bytes each), so the cap keeps the
+   statement far under D1's size limit; today's members are written first and never trimmed. */
+const ADTOOL_ALLDAY_HISTORY_DAYS = 150;
+const ADTOOL_ALLDAY_PARTS_CAP = 1100;
 /* one door for every cohort the two Overview actions take */
 async function adCohortRead(env, cohort, acct) {
   if (cohort === 'peak') return adPeakCohortRead(env, acct);

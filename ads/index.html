@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261210-1911';
+var BUILD = '20261210-1915';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -9842,7 +9842,19 @@ window.M98M_ADS_ONLY = true;
      under its schedule. Off the list: says so, with the day it was taken off if it ever was. Null = the
      peak tables could not be read, which is "not known", never "no". Links to the Peak page. */
   function peakLines(P) {
-    var link = ' <a href="#adtoolPeak" style="color:var(--gold-a);font-weight:700">Peak time listings</a>';
+    /* 10 Dec: the old master peak page is off the sidebar; link to the page this listing really sits on */
+    var bandOf = function (h) {
+      var rs = String(h || '').match(/\d{1,2}\s*-\s*\d{1,2}/g) || [];
+      if (!rs.length) return '';
+      var st = rs.map(function (r) { return r.split('-').map(Number); });
+      if (st.every(function (x) { return x[0] < 15 && x[1] <= 15 && x[1] > x[0]; })) return 'morning';
+      if (st.every(function (x) { return x[0] >= 15; })) return 'evening';
+      return '';
+    };
+    var bk = P && P.on_list ? bandOf(P.hours) : 'allday';
+    var pg = bk === 'morning' ? ['adtoolPeakMorning', 'Morning Peak time'] : bk === 'evening' ? ['adtoolPeakEvening', 'Evening Peak time']
+      : bk === 'allday' ? ['adtoolPeakAllDay', 'All day Peak Time'] : ['adtoolPeak', 'Peak time listings'];
+    var link = ' <a href="#' + pg[0] + '" style="color:var(--gold-a);font-weight:700">' + pg[1] + '</a>';
     if (P == null) return '<div>Peak time: <b style="color:var(--text)">not known</b></div>';
     if (!P.on_list) {
       return '<div>Peak time: <b style="color:var(--text)">not on the list</b>' +

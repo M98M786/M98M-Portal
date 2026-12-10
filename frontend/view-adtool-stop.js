@@ -1,5 +1,6 @@
 /* view-adtool-stop.js — Advertising Tool · Live apply (owner's Change Spec, 28 Oct 2026). Management only.
- * This is the ONLY place anything in the tool can reach eBay, and every account's switch is off until
+ * 10 Dec (owner): this page holds the per-account switch that most automatic eBay writes obey, but it is NOT
+ * the only thing that reaches eBay — the senders panel (SENDERS below) names every one. Every account's switch is off until
  * Management turns it on after a read-only preflight. The page carries the per-account switches, the
  * preflight stamp, the caps, the apply log and its undo, the clock the two runs keep, how each decision
  * rule has scored, whether each rule repeats, the days scored, and the team's own action log.
@@ -74,8 +75,9 @@
       return h + '<div class="an-sub">The peak switch\'s own rows are not in this answer yet, so there is nothing to show here. It is not that nothing has been switched.</div>';
     }
     h += '<div class="an-sub">' + peakCounts(D.peak_counts_today) +
-      ' One row is one listing put back on or paused at the hours Management set for it on ' +
-      '<a href="#adtoolPeak" style="color:var(--gold-a);font-weight:800">Peak time listings</a>.</div>';
+      ' One row is one listing put back on or paused at the hours Management set for it on the ' +
+      '<a href="#adtoolPeakMorning" style="color:var(--gold-a);font-weight:800">Morning</a> and ' +
+      '<a href="#adtoolPeakEvening" style="color:var(--gold-a);font-weight:800">Evening</a> Peak time pages.</div>';
     return h + logTable(D.peak_log, 'nothing switched or rehearsed yet');
   }
   function src(t, shown) { return '<span class="an-src" data-adtreg="' + esc(t) + '" title="how is this worked out">' + esc(shown || t) + '</span>'; }
@@ -183,11 +185,31 @@
     PEAK_KEYS.forEach(function (k) { named[k[1]] = 1; });
     return Object.keys(R).filter(function (f) { return !named[f] && !PLAN_DERIVED[f]; });
   }
+  /* 10 Dec (owner): the page used to say it was "the only place this tool can change anything on eBay" and
+     that "the only thing that reaches eBay is the quarter-hourly switch". Neither was true any more, so the
+     page now names every sender, what it sends, how often, and which switch it obeys. Wording only: no
+     figure here is a setting (caps and limits are printed from the engine's own answers elsewhere). */
+  var SENDERS = [
+    ['Peak hour switch', 'every 15 minutes', 'Puts a peak listing\'s ad back on at the start of its hours and pauses it at the end (Morning / Evening Peak time pages).', 'this page\'s account switch'],
+    ['Peak spend rule', 'every 2 minutes', 'Pauses a peak listing for the rest of the UK day when it has spent its band limit inside its hours with no order today.', 'this page\'s account switch'],
+    ['New listings + own campaigns', '00:05 UTC nightly', 'Puts yesterday\'s new listings on the Morning peak, and gives every peak listing with no CPC ad its own CPC campaign.', 'this page\'s account switch'],
+    ['Morning apply + resume', '05:55 UTC daily, resume 00:05 UTC', 'Sends this morning\'s confident Stop / Reduce / Push calls, and turns back on yesterday\'s "pause for today" ads.', 'this page\'s account switch'],
+    ['Dynamic price automation', 'every 5 minutes', 'The evening price cut and morning restore on Dynamic and General campaign listings, and their re-adds.', 'its own switches, on the Dynamic Listings Price automation page'],
+    ['Buttons', 'when pressed', 'CPC blacklist (Peak pages); Pause this ad / Remove from this campaign (Where each listing advertises); Undo (this page).', 'the button\'s own role check']
+  ];
+  function sendersBlock() {
+    return '<div class="an-panel"><h3>Everything that can change eBay</h3>' +
+      '<div class="an-sub">Six senders reach eBay. Anything an account switch governs is written as would-send, and not sent, while that account is off below.</div>' +
+      '<table class="an-tbl"><thead><tr><th>Sender</th><th>When</th><th>What it sends</th><th>Obeys</th></tr></thead><tbody>' +
+      SENDERS.map(function (r) { return '<tr><td><b>' + esc(r[0]) + '</b></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  }
   function cfgBlock() {
     var h = '<div class="an-panel"><h3>Pattern engine settings' + src('dead hours', 'how') + '</h3>';
     var R = planRules();
-    h += '<div class="an-sub">The six figures behind the 24-hour pattern on ' +
-      '<a href="#adtoolPeak?tab=manual" style="color:var(--gold-a);font-weight:800">Peak time listings</a>. ' +
+    h += '<div class="an-sub">The figures behind the 24-hour pattern on the ' +
+      '<a href="#adtoolPeakMorning" style="color:var(--gold-a);font-weight:800">Morning</a> and ' +
+      '<a href="#adtoolPeakEvening" style="color:var(--gold-a);font-weight:800">Evening</a> Peak time pages. ' +
       'They decide when a listing\'s ad is kept paused inside the hours somebody typed for it. The hours stay the ' +
       'envelope whatever these say: the pattern can only switch a listing off inside them, never on outside them.' +
       (ST.plan && ST.plan.plan_rules_text ? ' In the engine\'s own words: ' + esc(String(ST.plan.plan_rules_text)) + '.' : '') +
@@ -229,7 +251,7 @@
     h += '</tbody></table>';
     h += '<div class="an-sub" style="margin-top:8px">' +
       (mayEditCfg()
-        ? 'A change is written to the portal\'s own settings with who made it, and the planner picks it up on its next run. <b>Nothing is sent to eBay by changing one of these.</b> They decide what the system wants; the only thing that reaches eBay is the quarter-hourly switch, on an account switched on above.'
+        ? 'A change is written to the portal\'s own settings with who made it, and the planner picks it up on its next run. <b>Nothing is sent to eBay by changing one of these.</b> They decide what the system wants; what then reaches eBay is sent by the peak hour switch and the peak spend rule, and only on an account switched on above.'
         : 'These are read-only for your role. Changing one is for Management and the Ops Head.') +
       (ST.plan && ST.plan.plan_note ? '<br>' + esc(String(ST.plan.plan_note)) + '.' : '') + '</div>';
     return h + '</div>';
@@ -382,8 +404,8 @@
     label: 'Live apply', hidden: true, order: 93, roles: ROLES,
     icon: '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6"/>',
     render: function () {
-      return '<div class="an-wrap"><div class="hgroup enter d1"><h1>Live apply</h1><span class="sub">The only place this tool can change anything on eBay</span></div>' +
-        '<div id="stLive"><div class="an-empty">Loading…</div></div><div id="stCfg"></div><div id="stBody"></div></div>';
+      return '<div class="an-wrap"><div class="hgroup enter d1"><h1>Live apply</h1><span class="sub">The account switches every automatic eBay write obeys, the six senders that can reach eBay, and the log of what was sent</span></div>' +
+        sendersBlock() + '<div id="stLive"><div class="an-empty">Loading…</div></div><div id="stCfg"></div><div id="stBody"></div></div>';
     },
     init: function () {
       /* a closure outlives a visit: drop both answers on entry so a page re-opened later asks again
@@ -414,7 +436,7 @@
            switch sends at the hours Management set on its own list, which is exactly why the quiet
            hours do not apply to it, and its rows have their own table below. Saying "nothing
            between 22:00 and 06:00" without this reads as a promise this page can no longer keep. */
-        ' <b><a href="#adtoolPeak" style="color:var(--gold-a);font-weight:800">Peak time listings</a> also sends</b>, on an account switched on below: it puts an ad back on at the start of the hours Management set and pauses it at the end, so the quiet hours do not apply to it' +
+        ' <b>The peak hour switch and the peak spend rule also send</b>, on an account switched on below: it puts an ad back on at the start of the hours Management set and pauses it at the end, so the quiet hours do not apply to it' +
         (caps.peak_switches_per_account_per_day != null ? ', and it has a <b>separate</b> ceiling of ' + esc(String(caps.peak_switches_per_account_per_day)) + ' switches per account per day' : ', and it keeps a separate ceiling of its own') +
         '. The two ceilings are counted apart, so one running out does not stop the other. Its rows are in <b>Peak switching</b> below.</div>';
       h += '<div style="margin:8px 0">' + (D.accounts || []).map(function (a) {

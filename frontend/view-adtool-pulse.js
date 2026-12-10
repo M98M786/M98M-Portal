@@ -6,12 +6,13 @@
  * morning the price goes back up and the re-add runs again. Only a listing whose own thirty days
  * say it can afford the cut takes it, and the reason is written on every refusal.
  *
- * SHADOW MODE, said at the top of the page and in every row: this build decides and stamps every
- * step and sends NOTHING to eBay. The engine refuses a live config row out loud; there is no live
- * switch on this page at all.
+ * LIVE since 24 Nov (owner): when the engine's mode is live and an account's own switch is on, every
+ * step is SENT to eBay. 10 Dec (owner): every sentence on the page now follows the engine's `shadow`
+ * flag — the banner, the settings note and the warnings used to keep saying "shadow, nothing sent"
+ * while the job was live. There is no live switch on this page.
  *
  * Read-mostly: the two writes are the five settings (Management / Ops Head, clamped server-side)
- * and Run now, which deals the plan without waiting for the five-minute slot — both shadow-safe.
+ * and Run now, which runs the job without waiting for the five-minute slot (and so sends when live).
  * Galaxy tokens only, gold the accent, #e0563f the loss colour. Engine actions: adtoolPulse,
  * adtoolPulseSet, adtoolPulseRun. Own class prefix: .ppl-
  */
@@ -158,8 +159,13 @@
         fld('amount', 'Cut (£)', cfg.amount) + fld('start_hour', 'Peak start (UK hour)', cfg.start_hour) +
         fld('restore_hour', 'Restore (UK hour)', cfg.restore_hour) + fld('readd_min', 'Re-add after (min)', cfg.readd_min) +
         fld('min_unit_profit', 'Profit floor (£/unit)', cfg.min_unit_profit) +
-        '<button class="ppl-btn go" id="pplRun">Run now</button>' +
-        '<div class="note">Settings are Management / Ops Head only and clamped to sane bands by the engine. Run now deals tonight\'s plan without waiting for the five-minute slot — still shadow, still nothing sent.</div>' +
+        (pplMayEdit() ? '<button class="ppl-btn go" id="pplRun">Run now</button>' : '') +
+        '<div class="note">' + (pplMayEdit()
+          ? 'Settings are Management / Ops Head only and clamped to sane bands by the engine. Changing a setting sends nothing by itself. ' +
+            (D.shadow === false
+              ? '<b>Run now runs the live job straight away: any step that is due is sent to eBay for ' + esc((D.accounts_live || []).join(', ')) + '.</b>'
+              : 'Run now deals tonight\'s plan without waiting for the five-minute slot — shadow, nothing sent.')
+          : 'These settings are read-only for your role: Management and the Ops Head change them.') + '</div>' +
         '</div>';
       var ks = st.querySelectorAll('[data-pplk]');
       for (var i = 0; i < ks.length; i++) ks[i].onchange = function () { save(this.getAttribute('data-pplk'), this); };
@@ -178,8 +184,14 @@
     drawBody();
   }
 
+  /* only Management / Ops Head may save (the engine refuses anyone else), so nobody else is offered a box
+     that only fails when they leave it */
+  function pplMayEdit() {
+    var u = (typeof STATE !== 'undefined' && STATE.user) || {};
+    return !!u.super || u.role === 'Management' || u.role === 'Ops Head';
+  }
   function fld(key, label, val) {
-    return '<div class="f"><label>' + esc(label) + '</label><input type="number" step="any" data-pplk="' + key + '" value="' + esc(String(val == null ? '' : val)) + '"></div>';
+    return '<div class="f"><label>' + esc(label) + '</label><input type="number" step="any" data-pplk="' + key + '" value="' + esc(String(val == null ? '' : val)) + '"' + (pplMayEdit() ? '' : ' disabled') + '></div>';
   }
 
   function drawBar() {

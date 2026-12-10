@@ -2061,6 +2061,15 @@ function enterApp(user){
       if (own && VIEWS[k].label) { VIEWS[k].label = VIEWS[k].label.replace(/\s*\(ads\)\s*$/, ''); }
       if (ADS_RENAME[k]) { VIEWS[k].label = ADS_RENAME[k]; }
     });
+    /* 10 Dec (owner): four pages whose figures already stand on other pages leave this portal:
+       Advertising money (= Ads command centre + Overview spend-vs-earning chart), Listings spending
+       today (= Ads command centre), New listings (= the New department on Listing departments),
+       Campaign problems (= Campaigns + Alerts). Peak time listings, the old master peak page, is
+       hidden as decided on 27 Nov: Morning / Evening / All day replace it. Hidden = off the sidebar,
+       still routable by hash, so no old link breaks and no data is touched. */
+    ['advertising', 'adtoolSpendingToday', 'adtoolNewListings', 'adtoolCampaigns', 'adtoolPeak'].forEach(function (k) {
+      if (VIEWS[k]) { VIEWS[k].hidden = true; }
+    });
     /* Grouped by the question each group answers, and a merged page sits in the SAME group as the
        tool page covering its subject, so the two are read together instead of being hunted for. */
     /* 28 Oct, the owner's Change Spec: ten pages in a fixed order, then Management (management
@@ -2069,9 +2078,9 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolCpc', 'adtoolPeak', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
-      { name: 'Management',  keys: ['advertising', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
-      { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolSpendingToday', 'adtoolCampaignBoard', 'adtoolCampaigns', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolNewListings', 'adtoolAlerts', 'adtoolDepts'] }
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Management',  keys: ['adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
+      { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }
     ];
     /* "Only management email accounts can see it; staff email accounts get no access." Enforced in
        ONE place rather than in four view files: the Management group's pages are re-gated here to
