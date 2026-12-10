@@ -1092,11 +1092,12 @@
     var sv = q('tkTplSave');
     if (sv) sv.onclick = function () {
       var arr = [0, 1, 2].map(function (i) { return { name: q('tkTplN' + i).value, text: q('tkTplT' + i).value }; });
-      var warn = arr.some(function (a) { return /refund|replace(ment)?/i.test(a.text); });
+      /* 10 Dec 2026 (owner): the courier-confirmed lost-in-transit message may name the remedy (replacement or full refund, the buyer's choice); every other option keeps it unnamed */
+      var warn = arr.some(function (a) { return /refund|replace(ment)?/i.test(a.text) && !/lost in transit/i.test(a.text); });
       var m = q('tkTplMsg'); if (m) m.textContent = 'saving…';
       api('trackingNotifyTemplates', { save: 1, templates: arr }).then(function (r) {
         TK.tpl = r; paintTpl();
-        var m2 = q('tkTplMsg'); if (m2) m2.innerHTML = 'Saved.' + (warn ? ' <span style="color:var(--warn)">Note: an option names a refund or replacement — the customer-service policy keeps those unnamed.</span>' : '');
+        var m2 = q('tkTplMsg'); if (m2) m2.innerHTML = 'Saved.' + (warn ? ' <span style="color:var(--warn)">Note: an option names a refund or replacement — the customer-service policy keeps those unnamed, except in the courier-confirmed lost-in-transit message.</span>' : '');
         Array.prototype.forEach.call(document.querySelectorAll('[data-tkmopt]'), function (b) { var t = (r.templates || [])[Number(b.getAttribute('data-tkmopt')) - 1] || {}; b.textContent = t.name || ('Option ' + b.getAttribute('data-tkmopt')); b.classList.toggle('empty', !String(t.text || '').trim()); b.title = String(t.text || '(no text yet)').slice(0, 300); });
       })['catch'](function (e) { var m3 = q('tkTplMsg'); if (m3) m3.innerHTML = '<span style="color:var(--warn)">' + esc(String((e && e.message) || e)) + '</span>'; });
     };
