@@ -987,45 +987,53 @@
     if (!x.ok) return '<div class="tk-rxk">No replies for this order: ' + esc(x.why || '') + '</div>';
     var pk = (TK.pick || {})[id] || 0;
     var ce = !!TK.rxCanEdit, E = TK.rxEdit || {};
-    return '<div class="tk-rxk">Replies for this buyer · latest scan read as <b>' + esc(x.kind_label || x.kind) + '</b>' + (x.scan ? ' — “' + esc(x.scan) + '”' : '') + ' · press an option’s heading (or its number beside the tick) to pick it' + (ce ? ' · <b>Edit</b> changes the reply for every “' + esc(x.kind_label || x.kind) + '” parcel once saved' : '') + '</div><div class="tk-rxw">' +
+    /* 10 Dec (owner): the four boxes are independent — Save makes that box's text THE standard Option n for every parcel, whatever its
+       scan; Clear empties the box (not offered); "scan text" brings the scan-built wording back. The owner's words are kept as written. */
+    var hidden = [1, 2, 3, 4].filter(function (n) { return !(x.options || []).some(function (op) { return op.n === n; }); });
+    return '<div class="tk-rxk">Replies for this buyer · latest scan read as <b>' + esc(x.kind_label || x.kind) + '</b>' + (x.scan ? ' — “' + esc(x.scan) + '”' : '') + ' · press an option’s heading (or its number beside the tick) to pick it' + (ce ? ' · <b>Edit</b> + Save makes that box the standard message for every parcel; <b>Clear</b> empties it' : '') + '</div><div class="tk-rxw">' +
       (x.options || []).map(function (op) {
         var ed = E.id === id && E.n === op.n, key = esc(id) + '|' + op.n;
         var tools = ce ? '<span class="tk-rxt">' + (ed ? '<button type="button" class="sv" data-tkrxsave="' + key + '">Save</button><button type="button" data-tkrxcancel="' + key + '">Cancel</button>'
-          : (TK.rxReset === id + '|' + op.n ? '<button type="button" class="sv" data-tkrxreset2="' + key + '">Yes, standard text</button><button type="button" data-tkrxno="' + key + '">No</button>'
-            : '<button type="button" data-tkrxedit="' + key + '" title="edit this reply; Save keeps it for every parcel of this kind">Edit</button>' + (op.saved ? '<button type="button" data-tkrxreset="' + key + '" title="go back to the standard text for this kind">standard</button>' : ''))) + '</span>' : '';
-        var badge = op.saved ? '<div class="tk-rxs">✓ saved text' + (op.saved.at ? ' · ' + esc(niceAt(op.saved.at)) : '') + (op.saved.by ? ' · ' + esc(String(op.saved.by).split('@')[0]) : '') + '</div>' : (op.saved_skip ? '<div class="tk-rxs dim">' + esc(op.saved_skip) + '</div>' : '');
+          : (TK.rxReset === id + '|' + op.n ? '<button type="button" class="sv" data-tkrxreset2="' + key + '">Yes, scan text</button><button type="button" data-tkrxno="' + key + '">No</button>'
+            : (TK.rxClear === id + '|' + op.n ? '<button type="button" class="sv" data-tkrxclear2="' + key + '">Yes, empty it</button><button type="button" data-tkrxno="' + key + '">No</button>'
+            : '<button type="button" data-tkrxedit="' + key + '" title="edit this message; Save keeps it as Option ' + op.n + ' for every parcel">Edit</button><button type="button" data-tkrxclear="' + key + '" title="empty Option ' + op.n + ' so it is not offered on any parcel">Clear</button>' + (op.saved ? '<button type="button" data-tkrxreset="' + key + '" title="go back to the wording built from each parcel’s own scan">scan text</button>' : '')))) + '</span>' : '';
+        var badge = op.saved ? '<div class="tk-rxs">✓ ' + (op.saved.all ? 'standard message for every parcel' : 'saved text for this kind of scan') + (op.saved.at ? ' · ' + esc(niceAt(op.saved.at)) : '') + (op.saved.by ? ' · ' + esc(String(op.saved.by).split('@')[0]) : '') + '</div>' : (op.saved_skip ? '<div class="tk-rxs dim">' + esc(op.saved_skip) + '</div>' : '');
         return '<div class="tk-rxo' + (pk === op.n ? ' on' : '') + (ed ? ' ed' : '') + '"><div class="hr"><div class="h" data-tkpick="' + key + '" title="pick this reply for this buyer">' + (pk === op.n ? '✓ ' : '') + 'Option ' + op.n + ' · ' + esc(op.name) + '</div>' + tools + '</div>' + badge +
-          (ed ? '<textarea class="tk-rxta" data-tkrxta="' + key + '">' + esc(op.text) + '</textarea><div class="tk-rxs dim">' + (E.msg ? esc(E.msg) : 'Write it for this buyer: the name, item, tracking number, courier, scan words and dates are swapped for each buyer’s own when it is used for other parcels.') + '</div>' : '<div class="x">' + esc(op.text) + '</div>') + '</div>';
-      }).join('') + '</div>';
+          (ed ? '<input type="text" class="tk-rxnm" maxlength="60" data-tkrxnm="' + key + '" value="' + esc(op.name) + '" placeholder="name of this option" style="width:100%;margin:4px 0;font:inherit;padding:4px 6px;background:#0b0e14;color:inherit;border:1px solid #2a3140;border-radius:6px"><textarea class="tk-rxta" data-tkrxta="' + key + '">' + esc(op.text) + '</textarea><div class="tk-rxs dim">' + (E.msg ? esc(E.msg) : 'Save keeps this as Option ' + op.n + ' for every parcel. {name}, {item}, {tracking}, {courier}, {scan}, {when} are filled in for each buyer; this buyer’s own values are turned into those words when you save.') + '</div>' : '<div class="x">' + esc(op.text) + '</div>') + '</div>';
+      }).join('') + (hidden.length && ce ? '<div class="tk-rxo" style="opacity:.7"><div class="hr"><div class="h">Option ' + hidden.join(', Option ') + ' · empty (not offered)</div><span class="tk-rxt">' + hidden.map(function (n) { return '<button type="button" data-tkrxreset2="' + esc(id) + '|' + n + '" title="bring Option ' + n + ' back with the scan-built wording">bring back ' + n + '</button>'; }).join('') + '</span></div></div>' : '') + '</div>';
   }
   /* 9 Dec (owner): Edit / Save on every reply option — what is saved becomes the reply for every parcel of that scan kind */
   function rxEditClick(t) {
     var a = function (k) { return t.getAttribute(k); };
-    var k = a('data-tkrxedit') || a('data-tkrxsave') || a('data-tkrxcancel') || a('data-tkrxreset') || a('data-tkrxreset2') || a('data-tkrxno');
+    var k = a('data-tkrxedit') || a('data-tkrxsave') || a('data-tkrxcancel') || a('data-tkrxreset') || a('data-tkrxreset2') || a('data-tkrxno') || a('data-tkrxclear') || a('data-tkrxclear2');
     if (!k) return false;
     var pp = String(k).split('|'), id = pp[0], n = Number(pp[1]) || 0, x = (TK.rx || {})[id];
     if (!x || !n) return true;
-    if (a('data-tkrxedit')) { TK.rxEdit = { id: id, n: n }; paintRx(id); var ta = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (ta) ta.focus(); return true; }
+    if (a('data-tkrxedit')) { TK.rxEdit = { id: id, n: n }; TK.rxClear = ''; TK.rxReset = ''; paintRx(id); var ta = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (ta) ta.focus(); return true; }
     if (a('data-tkrxcancel')) { TK.rxEdit = null; paintRx(id); return true; }
-    /* "standard" asks once, in place: Yes, standard text / No */
-    if (a('data-tkrxreset')) { TK.rxReset = id + '|' + n; paintRx(id); return true; }
-    if (a('data-tkrxno')) { TK.rxReset = ''; paintRx(id); return true; }
-    var reset = !!a('data-tkrxreset2'), body = { kind: x.kind, n: n, order_id: id };
+    /* "scan text" and "Clear" ask once, in place: Yes / No */
+    if (a('data-tkrxreset')) { TK.rxReset = id + '|' + n; TK.rxClear = ''; paintRx(id); return true; }
+    if (a('data-tkrxclear')) { TK.rxClear = id + '|' + n; TK.rxReset = ''; paintRx(id); return true; }
+    if (a('data-tkrxno')) { TK.rxReset = ''; TK.rxClear = ''; paintRx(id); return true; }
+    /* 10 Dec (owner): every save is for every parcel (all: 1) — the four boxes are independent standards */
+    var reset = !!a('data-tkrxreset2'), blank = !!a('data-tkrxclear2'), body = { kind: x.kind, n: n, order_id: id, all: 1 };
     if (reset) { TK.rxReset = ''; body.reset = 1; t.disabled = true; t.textContent = 'saving…'; }
+    else if (blank) { TK.rxClear = ''; body.blank = 1; t.disabled = true; t.textContent = 'saving…'; }
     else {
       var ta2 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (!ta2) return true;
       body.text = ta2.value;
-      if (/refund|replacement/i.test(body.text)) { TK.rxEdit = { id: id, n: n, msg: 'The policy is never to name a refund or a replacement — take those words out, then Save.' }; var keep = ta2.value; paintRx(id); var t3 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (t3) t3.value = keep; return true; }
+      var nm = document.querySelector('input[data-tkrxnm="' + cssq(k) + '"]'); if (nm) body.name = nm.value;
       t.disabled = true; t.textContent = 'saving…';
     }
     api('trackingReplyTplSave', body).then(function (r) {
       TK.rxEdit = null;
-      /* every parcel of this kind is written again with the saved text */
-      Object.keys(TK.rx || {}).forEach(function (oid) { var y = TK.rx[oid]; if (y && y.kind === x.kind && oid !== id) { delete TK.rx[oid]; Array.prototype.forEach.call(document.querySelectorAll('[data-tkrx="' + cssq(oid) + '"]'), function (el) { el.removeAttribute('data-rxd'); }); } });
+      /* every open parcel is written again: a standard option applies to all of them */
+      Object.keys(TK.rx || {}).forEach(function (oid) { if (oid !== id) { delete TK.rx[oid]; Array.prototype.forEach.call(document.querySelectorAll('[data-tkrx="' + cssq(oid) + '"]'), function (el) { el.removeAttribute('data-rxd'); }); } });
       x.options = r.options || x.options; paintRx(id); rxTick();
+      if (r.note) { var nt = document.querySelector('[data-tkrx="' + cssq(id) + '"] .tk-rxk'); if (nt) nt.innerHTML += ' <span style="color:var(--warn)">Note: ' + esc(r.note) + '</span>'; }
     })['catch'](function (e) {
       var keep2 = (document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]') || {}).value;
-      TK.rxEdit = { id: id, n: n, msg: (reset ? 'Not put back to the standard text: ' : 'Not saved: ') + String((e && e.message) || e) };
+      TK.rxEdit = { id: id, n: n, msg: (reset ? 'Not put back to the scan text: ' : blank ? 'Not emptied: ' : 'Not saved: ') + String((e && e.message) || e) };
       paintRx(id);
       var t4 = document.querySelector('textarea[data-tkrxta="' + cssq(k) + '"]'); if (t4 && keep2 != null) t4.value = keep2;
     });

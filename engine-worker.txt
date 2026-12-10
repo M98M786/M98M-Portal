@@ -1848,6 +1848,9 @@ async function ensureTrackTraceSchema(env) {
     "CREATE TABLE IF NOT EXISTS tk_order_addr (order_id TEXT PRIMARY KEY, postcode TEXT DEFAULT '', town TEXT DEFAULT '', at TEXT DEFAULT '')",
     /* 9 Dec (owner): a reply option edited and saved on the page becomes THE text for every parcel of that scan kind */
     "CREATE TABLE IF NOT EXISTS tk_reply_tpl (kind TEXT NOT NULL, n INTEGER NOT NULL, text TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '', PRIMARY KEY (kind, n))",
+    /* 10 Dec (owner): each option box is independent — a saved option is THE standard text for that option number on every parcel
+       (kind '*'), whatever its scan; an option may be left empty (text '') and is then not offered; a saved option carries its own name */
+    "ALTER TABLE tk_reply_tpl ADD COLUMN name TEXT DEFAULT ''",
   ]);
   TT_SCHEMA_OK = true;
 }
@@ -1987,14 +1990,17 @@ function tkReplyOptions(o, t, saved) {
   /* this buyer's own values: a saved text carries {tokens} where they stood, and gets this buyer's values back */
   const V = { timeline: tl ? timeline : '', quiet: quietLine.trim(), item, scan, when, day, tracking: num, courier: cpN, name: name === 'there' ? '' : name,
     chase: WAY[kind] ? by(WAY[kind].chase) : '' };
-  const opts = O.slice(0, 4);
+  let opts = O.slice(0, 4);
+  /* 10 Dec (owner): the standard text for an option number (kind '*') wins over the scan-kind text; an empty saved option is not offered */
   if (saved) for (const op of opts) {
-    const sv = saved[kind + '|' + op.n];
-    if (!sv || !sv.text) continue;
+    const sv = saved['*|' + op.n] || saved[kind + '|' + op.n];
+    if (!sv) continue;
+    if (!String(sv.text || '').trim()) { op.hidden = true; op.saved = { by: sv.by, at: sv.at, empty: true }; continue; }
     const r = tkTplRender(sv.text, V);
-    if (r.ok) { op.default_text = op.text; op.text = r.text; op.saved = { by: sv.by, at: sv.at }; }
+    if (r.ok) { op.default_text = op.text; op.text = r.text; op.saved = { by: sv.by, at: sv.at, all: !!saved['*|' + op.n] }; if (sv.name) op.name = sv.name; }
     else op.saved_skip = r.why;
   }
+  opts = opts.filter(op => !op.hidden);
   return { kind, kind_label: TK_KIND_LABEL[kind] || kind, scan, scan_at: String(t.latest_at || ''), courier: cpN, options: opts, vars: V };
 }
 /* 9 Dec (owner): "an Edit and a Save on every option; once saved, that message is final for parcels of that nature, and every
@@ -2028,9 +2034,9 @@ function tkTplRender(tpl, V) {
 async function tkReplyTpls(env) {
   const h = HOTMEM.get('tkrt');
   if (h && Date.now() - h.at < 3000) return h.v;
-  const r = await env.DB.prepare('SELECT kind, n, text, by, at FROM tk_reply_tpl').all().catch(() => ({ results: [] }));
+  const r = await env.DB.prepare('SELECT kind, n, text, by, at, name FROM tk_reply_tpl').all().catch(() => ({ results: [] }));
   const v = {};
-  for (const x of (r.results || [])) v[String(x.kind) + '|' + Number(x.n)] = { text: String(x.text || ''), by: String(x.by || ''), at: String(x.at || '') };
+  for (const x of (r.results || [])) v[String(x.kind) + '|' + Number(x.n)] = { text: String(x.text || ''), by: String(x.by || ''), at: String(x.at || ''), name: String(x.name || '') };
   HOTMEM.set('tkrt', { v, at: Date.now() });
   return v;
 }
@@ -37971,30 +37977,41 @@ const ROUTES = {
       const isM = MGMT_ROLES.indexOf(ctx.user.role) >= 0 || !!ctx.user.super;
       if (!isM) throw new Error('SAY: only Management can change the replies');
       await ensureTrackTraceSchema(ctx.env);
-      const kind = String(p.kind || ''), n = Number(p.n) || 0, id = String(p.order_id || '').trim();
-      if (!TK_KIND_LABEL[kind]) throw new Error('SAY: unknown kind of scan');
+      /* 10 Dec (owner): "make the four boxes independent — one box adopts one message, for every parcel". A save is the standard text
+         for that option number on every parcel (kind '*'); 'blank' empties the option so it is not offered; 'reset' brings the
+         scan-built text back. The owner's own words are kept as written: no refusal on the wording (the confirmed lost-in-transit
+         message names the remedy by policy, 10 Dec). */
+      const n = Number(p.n) || 0, id = String(p.order_id || '').trim();
       if (!(n >= 1 && n <= 4)) throw new Error('SAY: the option must be 1-4');
-      const d = await tkReplyData(ctx.env, id);
-      if (!d) throw new Error('SAY: that order is not in the engine’s eBay orders');
-      const R0 = tkReplyOptions(d.o, d.t, {});
-      if (R0.kind !== kind) throw new Error('SAY: this parcel’s latest scan has changed since the page was drawn — press Refresh and edit again');
+      const d = id ? await tkReplyData(ctx.env, id) : null;
+      if (id && !d) throw new Error('SAY: that order is not in the engine’s eBay orders');
+      const R0 = d ? tkReplyOptions(d.o, d.t, {}) : null;
+      const kind = p.all === 0 || p.all === '0' ? String(p.kind || (R0 && R0.kind) || '') : '*';
+      if (kind !== '*' && !TK_KIND_LABEL[kind]) throw new Error('SAY: unknown kind of scan');
       const old = await ctx.env.DB.prepare('SELECT text FROM tk_reply_tpl WHERE kind = ?1 AND n = ?2').bind(kind, n).first().catch(() => null);
-      let tpl = '';
+      let tpl = '', what = '';
       if (p.reset) {
-        await ctx.env.DB.prepare('DELETE FROM tk_reply_tpl WHERE kind = ?1 AND n = ?2').bind(kind, n).run();
+        await ctx.env.DB.prepare('DELETE FROM tk_reply_tpl WHERE n = ?1 AND (kind = ?2 OR kind = ?3)').bind(n, kind, '*').run();
+        what = '(standard text)';
+      } else if (p.blank) {
+        await ctx.env.DB.prepare("INSERT INTO tk_reply_tpl (kind, n, text, by, at, name) VALUES (?1, ?2, '', ?3, ?4, '') ON CONFLICT(kind, n) DO UPDATE SET text = '', by = ?3, at = ?4, name = ''")
+          .bind(kind, n, String(ctx.email || ''), new Date().toISOString()).run();
+        what = '(empty — not offered)';
       } else {
-        const text = String(p.text || '').replace(/\r/g, '').trim();
+        const text = String(p.text || '').replace(/\r/g, '').replace(/\[BUYER NAME\]|\[NAME\]|\[Buyer name\]/g, '{name}').trim();
         if (text.length < 20) throw new Error('SAY: the reply is too short');
         if (text.length > 1900) throw new Error('SAY: the reply is too long (1,900 characters at most)');
-        if (/\brefund|\breplacement|money back/i.test(text)) throw new Error('SAY: the policy is never to name a refund or a replacement in a reply — take those words out and save again');
-        tpl = tkTplTokenize(text, R0.vars);
-        await ctx.env.DB.prepare("INSERT INTO tk_reply_tpl (kind, n, text, by, at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(kind, n) DO UPDATE SET text = ?3, by = ?4, at = ?5")
-          .bind(kind, n, tpl, String(ctx.email || ''), new Date().toISOString()).run();
+        tpl = R0 ? tkTplTokenize(text, R0.vars) : text;
+        const nm = String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        await ctx.env.DB.prepare("INSERT INTO tk_reply_tpl (kind, n, text, by, at, name) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(kind, n) DO UPDATE SET text = ?3, by = ?4, at = ?5, name = ?6")
+          .bind(kind, n, tpl, String(ctx.email || ''), new Date().toISOString(), nm).run();
+        what = tpl.slice(0, 1500);
       }
-      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'TK_REPLY_TPL', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), kind + '|' + n, String((old && old.text) || '').slice(0, 1500), p.reset ? '(standard text)' : tpl.slice(0, 1500)).run(); } catch (e) {}
+      try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'TK_REPLY_TPL', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), kind + '|' + n, String((old && old.text) || '').slice(0, 1500), what).run(); } catch (e) {}
       HOTMEM.delete('tkrt');
-      const R = tkReplyOptions(d.o, d.t, await tkReplyTpls(ctx.env));
-      return { ok: true, kind, n, reset: !!p.reset, template: tpl, options: R.options.map(op => { const c = Object.assign({}, op); delete c.default_text; return c; }) };
+      const R = d ? tkReplyOptions(d.o, d.t, await tkReplyTpls(ctx.env)) : { options: [] };
+      const note = !p.reset && !p.blank && /\brefund|\breplacement|money back/i.test(tpl) && !/lost in transit/i.test(tpl) ? 'this option names a refund or a replacement; the customer-service policy keeps those unnamed except in the confirmed lost-in-transit message' : '';
+      return { ok: true, kind, n, all: kind === '*', reset: !!p.reset, blank: !!p.blank, template: tpl, note, options: R.options.map(op => { const c = Object.assign({}, op); delete c.default_text; return c; }) };
     },
   },
   trackingNotifySend: {
@@ -38032,7 +38049,7 @@ const ROUTES = {
         const tr = d.t || {};
         let text = '', useOpt = opt, optName = 'Option ' + opt;
         if (scanMode) {
-          const R = tkReplyOptions(o, tr, await tkReplyTpls(ctx.env)), oo = R.options[picks[id] - 1];
+          const R = tkReplyOptions(o, tr, await tkReplyTpls(ctx.env)), oo = R.options.find(x => x.n === picks[id]) || null;
           if (!oo) { out.push({ order_id: id, ok: false, why: 'this parcel has no reply option ' + picks[id] }); continue; }
           text = oo.text; useOpt = 10 + picks[id]; optName = 'Reply ' + picks[id] + ' (' + oo.name + ')';
         } else {
