@@ -1123,3 +1123,25 @@ nightly rule fires at 00:05 UTC and the morning band at 09:00 UK; the red is rec
 (keep 12, pause 27), both-band 2 (pause 2). All-day under 3x: 264 listings with a live CPC ad, £608 CPC spend over
 3 days; 13 more sit between 3x and 4x and were left alone. 564 campaign-listing pairs to check, 281 adds.
 Nothing is ENDED: a paused ad in a running campaign spends nothing and can be resumed; ending cannot be undone.
+
+## 2026-12-10 23:27 UTC · MAC · Results of the 11 Dec order: 283 peak listings held off and moved, 246 pay-per-click ads paused, programme stood down
+
+**Sent, all through `ebayRestCall`, every call in a ledger with its undo** (ledger-pause.jsonl, ledger-add.jsonl,
+ledger-holds.jsonl, plan.json copied to M98M-Advertising-Tool-handover/):
+- Holds: 283 peak rows set to **off** via the new `adsPeakHoldSet` (morning 254, evening 27, both-band 2); 22 kept at
+  5x+. A single call of 283 rows timed out client-side at 170 s but kept running on the worker; chunks of 40 are safe.
+- Adds: **281 added** to pay-per-sale campaigns (0 refused): under £15 → the account's DYNAMIC-rate Dynamic/Top
+  Listings campaign with `{listingId}` only; £15+ → the FIXED General with its bidPercentage. 2 skipped, already in one.
+- Pauses: 564 campaign-listing pairs read first; **246 ads PAUSED** (44 straight, **202 on retry with `adGroupId`**:
+  manual keyword campaigns answer 404/36210 "No ad group found for ad group ID null" without it), 318 already PAUSED
+  because their hours had ended, 0 refused after the retry. By account: Hafiza 71, Amna 68, Saif 55, Hasib 33, Azhar
+  Bhai 19; 241 of them all-day listings under 3x over 7-9 Dec, 5 peak rows. **203 sit in the SQR desk's "SQR <item>"
+  manual campaigns (1-7 Dec)** — in scope by the owner's 3-day rule; he was told and offered a one-call reversal of
+  that group alone. Read-back: 20/20 sampled pauses PAUSED, 10/10 sampled adds present.
+- Flags: `adtool_job_peakown` off (23:04 UTC), `adtool_job_newlist_paused` on (23:09 UTC). The 00:05 run should
+  write "stood down" — checked in the next entry.
+
+**Page for the owner:** "Peak Stand-down 11 Dec" https://claude.ai/code/artifact/be7a21df-98ee-4ee8-8f80-82d6a915da06
+(per account: kept / held off and moved / all-day paused, SQR rows marked). **Nothing ended.**
+**To reverse:** holds back to auto (`adsPeakHoldSet` rows hold 'auto'), `adtool_job_newlist_paused` off,
+`adtool_job_peakown` on, and the ledger's `undo` bodies replayed (adStatus ACTIVE; adds are archived by ad id).
