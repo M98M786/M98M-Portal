@@ -20305,8 +20305,19 @@ let STAFF_EVAL_SCHEMA_OK = false;
 async function staffEvalEnsure(env) {
   if (STAFF_EVAL_SCHEMA_OK) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS staff_eval (email TEXT NOT NULL, week TEXT NOT NULL, date TEXT DEFAULT '', name TEXT DEFAULT '', role TEXT DEFAULT '', filled_by TEXT DEFAULT '', filled_at TEXT DEFAULT '', vals_json TEXT DEFAULT '{}', comments TEXT DEFAULT '', score INTEGER, s_discipline INTEGER, s_work INTEGER, s_attitude INTEGER, PRIMARY KEY (email, week))").run().catch(() => {});
+  /* 10 Dec (owner: "daily as well as weekly; late arrivals, absences and sickness documents must be recorded"):
+     the day log, the documents (sick notes, leave letters — stored whole in D1, base64, under 900 KB), and
+     the notes/warnings/praise timeline. Nothing is ever hard-deleted. */
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS staff_day (email TEXT NOT NULL, day TEXT NOT NULL, status TEXT DEFAULT '', arrival TEXT DEFAULT '', minutes_late INTEGER DEFAULT 0, late_reason TEXT DEFAULT '', absence_kind TEXT DEFAULT '', flags_json TEXT DEFAULT '[]', note TEXT DEFAULT '', doc_ids TEXT DEFAULT '', filled_by TEXT DEFAULT '', filled_at TEXT DEFAULT '', source TEXT DEFAULT '', PRIMARY KEY (email, day))").run().catch(() => {});
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS staff_doc (doc_id TEXT PRIMARY KEY, email TEXT NOT NULL, day TEXT DEFAULT '', kind TEXT DEFAULT '', name TEXT DEFAULT '', mime TEXT DEFAULT '', size INTEGER DEFAULT 0, data TEXT DEFAULT '', note TEXT DEFAULT '', by_email TEXT DEFAULT '', at TEXT DEFAULT '')").run().catch(() => {});
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS staff_note (note_id TEXT PRIMARY KEY, email TEXT NOT NULL, day TEXT DEFAULT '', kind TEXT DEFAULT '', text TEXT DEFAULT '', doc_id TEXT DEFAULT '', by_email TEXT DEFAULT '', at TEXT DEFAULT '')").run().catch(() => {});
+  for (const col of ['s_rubric', 's_attend', 's_output']) await env.DB.prepare('ALTER TABLE staff_eval ADD COLUMN ' + col + ' INTEGER').run().catch(() => {});
   STAFF_EVAL_SCHEMA_OK = true;
 }
+const STAFF_DAY_STATUS = ['present', 'late', 'absent', 'off', 'half'];
+const STAFF_ABS_KIND = ['informed', 'uninformed', 'sick', 'leave'];
+const STAFF_NOTE_KIND = ['note', 'praise', 'warning', 'meeting'];
+const STAFF_DOC_KIND = ['sick', 'leave', 'warning', 'other'];
 async function ensureAdtoolPeakBoxSchema(env) {
   if (ADTOOL_PEAKBOX_SCHEMA_OK) return;
   await adtDdlRun(env, [
@@ -33946,7 +33957,8 @@ const ROUTES = {
         return { email: String(r.email || ''), week: String(r.week || ''), date: String(r.date || ''), name: String(r.name || ''), role: String(r.role || ''),
           filled_by: String(r.filled_by || ''), filled_at: String(r.filled_at || ''), vals, comments: String(r.comments || ''),
           score: r.score == null ? null : Number(r.score), s_discipline: r.s_discipline == null ? null : Number(r.s_discipline),
-          s_work: r.s_work == null ? null : Number(r.s_work), s_attitude: r.s_attitude == null ? null : Number(r.s_attitude) };
+          s_work: r.s_work == null ? null : Number(r.s_work), s_attitude: r.s_attitude == null ? null : Number(r.s_attitude),
+          s_rubric: r.s_rubric == null ? null : Number(r.s_rubric), s_attend: r.s_attend == null ? null : Number(r.s_attend), s_output: r.s_output == null ? null : Number(r.s_output) };
       });
       /* the week's work context per person: tasks done in 7 days, overdue now, open now */
       const nowMs = Date.now() + 5 * 3600000, cut7 = new Date(Date.now() - 7 * 86400000).toISOString();
@@ -33981,7 +33993,112 @@ const ROUTES = {
         const e = String(u.email || '').toLowerCase();
         for (let d = cut; d <= today; d = repAddDays(d, 1)) { if (!repIsWorkingDayJs(u.working_days, d)) continue; cell(e, mondayOf(d)).expected += cps.length; }
       }
-      return { roster, rows, ctx: ctxBy, legacy, reports: repBy, weeks, may_evaluate: ['Management', 'Team Lead'].indexOf(role) >= 0 || !!ctx.user.super, as_of: new Date().toISOString() };
+      /* the day log, the notes timeline and the documents (metadata only — the bytes come through staffDocGet) */
+      const dq = await ctx.env.DB.prepare('SELECT * FROM staff_day WHERE day >= ?1 ORDER BY day DESC').bind(cut).all().catch(() => ({ results: [] }));
+      const days = (dq.results || []).map((r) => { let flags = []; try { flags = JSON.parse(String(r.flags_json || '[]')) || []; } catch (e) { flags = []; }
+        return { email: String(r.email || ''), day: String(r.day || ''), status: String(r.status || ''), arrival: String(r.arrival || ''), minutes_late: Number(r.minutes_late) || 0, late_reason: String(r.late_reason || ''), absence_kind: String(r.absence_kind || ''), flags, note: String(r.note || ''), doc_ids: String(r.doc_ids || '').split(',').filter(Boolean), filled_by: String(r.filled_by || ''), filled_at: String(r.filled_at || ''), source: String(r.source || '') }; });
+      const nq = await ctx.env.DB.prepare('SELECT * FROM staff_note ORDER BY at DESC LIMIT 600').all().catch(() => ({ results: [] }));
+      const notes = (nq.results || []).map((r) => ({ note_id: String(r.note_id), email: String(r.email || ''), day: String(r.day || ''), kind: String(r.kind || ''), text: String(r.text || ''), doc_id: String(r.doc_id || ''), by: String(r.by_email || ''), at: String(r.at || '') }));
+      const docq = await ctx.env.DB.prepare('SELECT doc_id, email, day, kind, name, mime, size, note, by_email, at FROM staff_doc ORDER BY at DESC LIMIT 600').all().catch(() => ({ results: [] }));
+      const docs = (docq.results || []).map((r) => ({ doc_id: String(r.doc_id), email: String(r.email || ''), day: String(r.day || ''), kind: String(r.kind || ''), name: String(r.name || ''), mime: String(r.mime || ''), size: Number(r.size) || 0, note: String(r.note || ''), by: String(r.by_email || ''), at: String(r.at || '') }));
+      /* hunters: hunts sent and approved per week (hunt_rows.ts is the submission stamp) */
+      const hq = await ctx.env.DB.prepare('SELECT hunter_email, status, ts FROM hunt_rows WHERE ts >= ?1').bind(cut).all().catch(() => ({ results: [] }));
+      const hunts = {};
+      for (const r of (hq.results || [])) {
+        const e = String(r.hunter_email || '').toLowerCase(), w = mondayOf(String(r.ts || '').slice(0, 10)); if (!e || !w) continue;
+        const a = hunts[e] = hunts[e] || {}; const c = a[w] = a[w] || { sent: 0, approved: 0, rejected: 0 };
+        c.sent++; const s = String(r.status || '').toUpperCase(); if (s === 'APPROVED') c.approved++; else if (s === 'NOT APPROVED') c.rejected++;
+      }
+      /* tasks done per week with on-time flag, per person (the output score) */
+      const tq = await ctx.env.DB.prepare("SELECT assigned_to, decided_at, deadline_pkt, type FROM tasks WHERE status = 'Completed' AND decided_at >= ?1").bind(cut).all().catch(() => ({ results: [] }));
+      const tasksBy = {};
+      for (const t of (tq.results || [])) {
+        const e = String(t.assigned_to || '').toLowerCase(), d = String(t.decided_at || '').slice(0, 10), w = mondayOf(d); if (!e || !w) continue;
+        const a = tasksBy[e] = tasksBy[e] || {}; const c = a[w] = a[w] || { done: 0, ontime: 0 };
+        c.done++; const dl = Date.parse(String(t.deadline_pkt || '')), dm = Date.parse(String(t.decided_at || '')); if (!isFinite(dl) || !isFinite(dm) || dm <= dl + TASK_GRACE_MS) c.ontime++;
+      }
+      const shifts = {}; for (const u of (us.results || [])) shifts[String(u.email || '').toLowerCase()] = { shift: String(u.shift || ''), checkpoints: String(u.checkpoints || ''), working_days: String(u.working_days || '') };
+      return { roster, rows, days, notes, docs, hunts, tasks: tasksBy, shifts, ctx: ctxBy, legacy, reports: repBy, weeks, today, may_evaluate: ['Management', 'Team Lead'].indexOf(role) >= 0 || !!ctx.user.super, as_of: new Date().toISOString() };
+    },
+  },
+  /* the day log: one row per person per day, saved in a batch for the day (owner fills the roster in one go) */
+  staffDaySave: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const role = String(ctx.user.role || '');
+      if (['Management', 'Team Lead'].indexOf(role) < 0 && !ctx.user.super) throw new AuthError('Management and the Team Lead keep the day log');
+      await staffEvalEnsure(ctx.env);
+      const list = Array.isArray(p.rows) ? p.rows.slice(0, 80) : [];
+      const at = new Date().toISOString(), by = String(ctx.user.email || '');
+      const stmts = [];
+      for (const r of list) {
+        const email = String(r.email || '').trim().toLowerCase(), day = String(r.day || '');
+        if (!email || email.indexOf('@') < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+        const status = STAFF_DAY_STATUS.indexOf(String(r.status || '')) >= 0 ? String(r.status) : '';
+        if (!status) continue;
+        const arrival = /^\d{2}:\d{2}$/.test(String(r.arrival || '')) ? String(r.arrival) : '';
+        const minutes = Math.max(0, Math.min(720, Math.round(Number(r.minutes_late) || 0)));
+        const kind = STAFF_ABS_KIND.indexOf(String(r.absence_kind || '')) >= 0 ? String(r.absence_kind) : '';
+        const flags = (Array.isArray(r.flags) ? r.flags : []).map((f) => String(f).slice(0, 40)).filter((f) => /^[a-z_]+$/.test(f)).slice(0, 12);
+        const docIds = (Array.isArray(r.doc_ids) ? r.doc_ids : String(r.doc_ids || '').split(',')).map((d) => String(d).trim()).filter((d) => /^D[0-9a-f]{8,12}$/.test(d)).slice(0, 10).join(',');
+        stmts.push(ctx.env.DB.prepare('INSERT INTO staff_day (email, day, status, arrival, minutes_late, late_reason, absence_kind, flags_json, note, doc_ids, filled_by, filled_at, source) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(email, day) DO UPDATE SET status=?3, arrival=?4, minutes_late=?5, late_reason=?6, absence_kind=?7, flags_json=?8, note=?9, doc_ids=?10, filled_by=?11, filled_at=?12, source=?13')
+          .bind(email, day, status, arrival, minutes, String(r.late_reason || '').trim().slice(0, 300), kind, JSON.stringify(flags), String(r.note || '').trim().slice(0, 600), docIds, by, at, String(r.source || 'manual').slice(0, 20)));
+      }
+      for (let i = 0; i < stmts.length; i += 30) await ctx.env.DB.batch(stmts.slice(i, i + 30));
+      return { ok: true, saved: stmts.length, at, by };
+    },
+  },
+  staffDocUpload: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const role = String(ctx.user.role || '');
+      if (['Management', 'Team Lead'].indexOf(role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      await staffEvalEnsure(ctx.env);
+      const email = String(p.email || '').trim().toLowerCase();
+      if (!email || email.indexOf('@') < 0) throw new Error('SAY: whose document is this?');
+      const m = /^data:([a-z0-9.+\/-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(String(p.data || ''));
+      if (!m) throw new Error('SAY: the file could not be read');
+      const mime = m[1].toLowerCase(), data = m[2];
+      if (!/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(mime)) throw new Error('SAY: pictures (JPEG, PNG, WebP) or PDF only');
+      if (data.length > 900000) throw new Error('SAY: the file is too big — under 650 KB please (pictures are shrunk automatically)');
+      const kind = STAFF_DOC_KIND.indexOf(String(p.kind || '')) >= 0 ? String(p.kind) : 'other';
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) ? String(p.day) : '';
+      const id = 'D' + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+      const at = new Date().toISOString();
+      await ctx.env.DB.prepare('INSERT INTO staff_doc (doc_id, email, day, kind, name, mime, size, data, note, by_email, at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)')
+        .bind(id, email, day, kind, String(p.name || 'document').slice(0, 120), mime, Math.round(data.length * 3 / 4), data, String(p.note || '').slice(0, 300), String(ctx.user.email || ''), at).run();
+      return { ok: true, doc_id: id, email, day, kind, name: String(p.name || 'document').slice(0, 120), mime, size: Math.round(data.length * 3 / 4), at, by: String(ctx.user.email || '') };
+    },
+  },
+  staffDocGet: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const role = String(ctx.user.role || '');
+      if (['Management', 'Ops Head', 'Team Lead'].indexOf(role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      await staffEvalEnsure(ctx.env);
+      const id = String(p.doc_id || '');
+      if (!/^D[0-9a-f]{8,12}$/.test(id)) throw new Error('SAY: which document?');
+      const r = await ctx.env.DB.prepare('SELECT * FROM staff_doc WHERE doc_id = ?1').bind(id).first();
+      if (!r) throw new Error('SAY: that document is not held');
+      return { doc_id: id, name: String(r.name || ''), mime: String(r.mime || ''), size: Number(r.size) || 0, data: 'data:' + String(r.mime || '') + ';base64,' + String(r.data || ''), email: String(r.email || ''), day: String(r.day || ''), kind: String(r.kind || '') };
+    },
+  },
+  staffNoteSave: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const role = String(ctx.user.role || '');
+      if (['Management', 'Team Lead'].indexOf(role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      await staffEvalEnsure(ctx.env);
+      const email = String(p.email || '').trim().toLowerCase();
+      if (!email || email.indexOf('@') < 0) throw new Error('SAY: whose note is this?');
+      const text = String(p.text || '').trim().slice(0, 1000);
+      if (!text) throw new Error('SAY: write the note first');
+      const kind = STAFF_NOTE_KIND.indexOf(String(p.kind || '')) >= 0 ? String(p.kind) : 'note';
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) ? String(p.day) : new Date().toISOString().slice(0, 10);
+      const doc = /^D[0-9a-f]{8,12}$/.test(String(p.doc_id || '')) ? String(p.doc_id) : '';
+      const id = 'N' + crypto.randomUUID().replace(/-/g, '').slice(0, 10), at = new Date().toISOString();
+      await ctx.env.DB.prepare('INSERT INTO staff_note (note_id, email, day, kind, text, doc_id, by_email, at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)').bind(id, email, day, kind, text, doc, String(ctx.user.email || ''), at).run();
+      return { ok: true, note_id: id, email, day, kind, text, doc_id: doc, by: String(ctx.user.email || ''), at };
     },
   },
   staffEvalSave: {
@@ -34007,8 +34124,8 @@ const ROUTES = {
       const num = (x) => (x == null || x === '' || !isFinite(Number(x))) ? null : Math.max(0, Math.min(100, Math.round(Number(x))));
       const comments = String(p.comments || '').trim().slice(0, 1000);
       const at = new Date().toISOString();
-      await ctx.env.DB.prepare('INSERT INTO staff_eval (email, week, date, name, role, filled_by, filled_at, vals_json, comments, score, s_discipline, s_work, s_attitude) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(email, week) DO UPDATE SET date=?3, name=?4, role=?5, filled_by=?6, filled_at=?7, vals_json=?8, comments=?9, score=?10, s_discipline=?11, s_work=?12, s_attitude=?13')
-        .bind(email, week, date, String(u.name || email), String(u.role || ''), String(ctx.user.email || ''), at, JSON.stringify(vals), comments, num(p.score), num(p.s_discipline), num(p.s_work), num(p.s_attitude)).run();
+      await ctx.env.DB.prepare('INSERT INTO staff_eval (email, week, date, name, role, filled_by, filled_at, vals_json, comments, score, s_discipline, s_work, s_attitude, s_rubric, s_attend, s_output) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(email, week) DO UPDATE SET date=?3, name=?4, role=?5, filled_by=?6, filled_at=?7, vals_json=?8, comments=?9, score=?10, s_discipline=?11, s_work=?12, s_attitude=?13, s_rubric=?14, s_attend=?15, s_output=?16')
+        .bind(email, week, date, String(u.name || email), String(u.role || ''), String(ctx.user.email || ''), at, JSON.stringify(vals), comments, num(p.score), num(p.s_discipline), num(p.s_work), num(p.s_attitude), num(p.s_rubric), num(p.s_attend), num(p.s_output)).run();
       return { ok: true, email, week, date, filled_at: at, filled_by: String(ctx.user.email || '') };
     },
   },
