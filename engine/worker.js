@@ -38048,7 +38048,11 @@ const ROUTES = {
       if (doSend && (await tfFlag(ctx.env, 'tk_notify_live', 'on')) === 'off') throw new Error('SAY: sending from this page is switched off (tk_notify_live)');
       const who = String(ctx.email || '');
       const out = [];
+      /* 10 Dec (owner): the page waits 12 s for an answer; a batch that would run past ~9 s of sending is cut there
+         and the rest handed back as pending, so the page sends them in its next call instead of timing out */
+      const t0 = Date.now();
       for (const id of ids) {
+        if (doSend && out.length && Date.now() - t0 > 9000) { out.push({ order_id: id, ok: false, pending: true, why: 'not reached in this call' }); continue; }
         const d = await tkReplyData(ctx.env, id);
         const o = d && d.o;
         if (!o) { out.push({ order_id: id, ok: false, why: 'not in the engine\'s eBay orders' }); continue; }

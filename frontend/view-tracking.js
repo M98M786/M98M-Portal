@@ -932,9 +932,14 @@
     var J = {}; try { J = JSON.parse(sc.getAttribute('data-tkmids') || '{}'); } catch (x) { J = {}; }
     var bx = sc.querySelector('[data-tkmconf]'), SC = J.scan || [], TP = J.tpl || [], o = J.o || TK.mopt || 1, total = SC.length + TP.length;
     if (!bx || !total) return;
+    /* 10 Dec (owner): "4 sent, 10 not sent — the Engine is taking long". Ten buyers in one call meant ten eBay
+       calls in a row behind one answer, and the screen gave up at 12 s while the Engine was still sending.
+       Now ONE buyer per call, in turn: each answer comes back in a second or two, every buyer is reached, and
+       a buyer whose call did fail is retried once before being reported. The Engine's own "already sent"
+       guard makes a retry safe (the same option is never sent twice). */
     var jobs = [], i;
-    for (i = 0; i < SC.length; i += 10) jobs.push({ ids: SC.slice(i, i + 10).map(function (x) { return x[0]; }), body: { scan: 1, send: 1, picks: SC.slice(i, i + 10).map(function (x) { return { order_id: x[0], opt: x[1] }; }) } });
-    for (i = 0; i < TP.length; i += 10) jobs.push({ ids: TP.slice(i, i + 10), body: { opt: o, send: 1, order_ids: TP.slice(i, i + 10) } });
+    for (i = 0; i < SC.length; i++) jobs.push({ ids: [SC[i][0]], body: { scan: 1, send: 1, picks: [{ order_id: SC[i][0], opt: SC[i][1] }] }, tries: 0 });
+    for (i = 0; i < TP.length; i++) jobs.push({ ids: [TP[i]], body: { opt: o, send: 1, order_ids: [TP[i]] }, tries: 0 });
     var okN = 0, fails = [], done = 0, k = 0;
     var step = function () {
       if (k >= jobs.length) {
@@ -942,12 +947,18 @@
         countTicks(sc); loadTpl();
         return;
       }
-      var jb = jobs[k++];
-      bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(done) + ' of ' + cnt(total);
+      var jb = jobs[k];
+      bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(done) + ' of ' + cnt(total) + (jb.tries ? ' (retrying ' + esc(jb.ids[0]) + ')' : '');
       api('trackingNotifySend', jb.body).then(function (r) {
-        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else fails.push(x); });
-        done += jb.ids.length; step();
-      })['catch'](function (e) { jb.ids.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) }); }); done += jb.ids.length; step(); });
+        var pend = [];
+        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else if (x.pending) pend.push(x.order_id); else fails.push(x); });
+        if (pend.length && jb.tries < 2) { jb.tries++; step(); return; }
+        pend.forEach(function (id) { fails.push({ order_id: id, why: 'the Engine did not reach this buyer in time — press Send again' }); });
+        done += jb.ids.length; k++; step();
+      })['catch'](function (e) {
+        if (jb.tries < 1) { jb.tries++; setTimeout(step, 1500); return; }
+        jb.ids.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) }); }); done += jb.ids.length; k++; step();
+      });
     };
     step();
   }
