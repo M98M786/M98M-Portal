@@ -17878,17 +17878,29 @@ async function adAllDayCohortRead(env, acct) {
     };
     const parts = [];
     /* today's members first, so a cap can only ever trim the history of listings that have left */
-    const order = Object.keys(base).sort((x, y) => (seen[y] ? 1 : 0) - (seen[x] ? 1 : 0));
+    /* then the listings that have left, the most recently active first, so a long window is the only
+       thing a full budget can ever shorten */
+    const order = Object.keys(base).sort((x, y) => ((seen[y] ? 1 : 0) - (seen[x] ? 1 : 0)) || String(base[y][1] || '9').localeCompare(String(base[x][1] || '9')));
+    let bytes = 0, dropped = 0;
     for (const id of order) {
       for (const [f, t] of cut(base[id], peakBy[id] || [])) {
-        if (parts.length >= ADTOOL_ALLDAY_PARTS_CAP) break;
-        parts.push({ item_id: id, added_day: f, removed_day: t });
+        if (!/^[0-9]{1,19}$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(f) || (t && !/^\d{4}-\d{2}-\d{2}$/.test(t))) continue;
+        const piece = JSON.stringify([id, f, t]);
+        if (bytes + piece.length + 1 > ADTOOL_ALLDAY_SQL_BYTES) { dropped++; continue; }
+        bytes += piece.length + 1;
+        parts.push(piece);
       }
     }
     const membersToday = entries.length;
     for (const e of entries) { const iv = base[e.item_id]; if (iv) e.added_day = iv[0]; }
-    return { entries: entries, sql: adPeakCohortSql(parts), rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a,
-      as_of: new Date().toISOString(), history: { days: ADTOOL_ALLDAY_HISTORY_DAYS, since: since, intervals: parts.length, listings_ever: Object.keys(base).length, listings_today: membersToday,
+    /* the same (pk_item, pk_from, pk_to) table adPeakCohortJoin expects, written as compact [id, from, to]
+       triples (digits and dates only, each checked above) to fit three hundred more listings than the
+       object form in the same statement size */
+    const sqlC = parts.length
+      ? "(SELECT json_extract(value, '$[0]') AS pk_item, json_extract(value, '$[1]') AS pk_from, json_extract(value, '$[2]') AS pk_to FROM json_each('[" + parts.join(',') + "]'))"
+      : "(SELECT '' AS pk_item, '' AS pk_from, '' AS pk_to WHERE 1 = 0)";
+    return { entries: entries, sql: sqlC, rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a,
+      as_of: new Date().toISOString(), history: { days: ADTOOL_ALLDAY_HISTORY_DAYS, since: since, intervals: parts.length, intervals_left_out: dropped, listings_ever: Object.keys(base).length, listings_today: membersToday,
         rule: 'a listing counts on a day it was advertised on CPC and was not on the Morning or Evening list' } };
   } catch (e) {
     return { entries: entries, sql: oldSql, rows_read: live.length, cap: null, band: 'allday', held_back: 0, account: a, as_of: new Date().toISOString(),
@@ -17899,7 +17911,7 @@ async function adAllDayCohortRead(env, acct) {
    The intervals travel as one JSON literal inside the statement (~55 bytes each), so the cap keeps the
    statement far under D1's size limit; today's members are written first and never trimmed. */
 const ADTOOL_ALLDAY_HISTORY_DAYS = 150;
-const ADTOOL_ALLDAY_PARTS_CAP = 1100;
+const ADTOOL_ALLDAY_SQL_BYTES = 62000;   // the object form ran live at ~60 KB per statement on 10 Dec
 /* one door for every cohort the two Overview actions take */
 async function adCohortRead(env, cohort, acct) {
   if (cohort === 'peak') return adPeakCohortRead(env, acct);
