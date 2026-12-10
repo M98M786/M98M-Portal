@@ -9390,6 +9390,25 @@ function run(argv) {
       (sh.match(/_fresh/g) || []).length === 2;
   })(), null);
 
+  /* ── 11 Dec (owner): morning peak paused for a week, holds through the sync key ───────────────── */
+  t('peak (11 Dec): the nightly new-listing rule stands down while adtool_job_newlist_paused is on — it writes its job row and says so, joins nothing and mints nothing; any other value runs it as before', (() => {
+    const fn = src.slice(src.indexOf('async function adtoolPeakNewListings(env) {'), src.indexOf('/* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY'));
+    return /const ADTOOL_NEWLIST_PAUSE_KEY = 'adtool_job_newlist_paused';/.test(src) &&
+      fn.indexOf("await adtJobStart(env, 'adtoolPeakNewListings')") < fn.indexOf("if ((await adtFlag(env, ADTOOL_NEWLIST_PAUSE_KEY)) === 'on') {") &&
+      fn.indexOf("=== 'on') {") < fn.indexOf('await adtPeakEnrolNewListings(env, { days: 1 })') &&
+      /stood down: the new-listing programme is paused by/.test(fn) && /no listing joined the morning peak and no campaign was minted/.test(fn) &&
+      /return;\n  }\n  try \{\n    const r = await adtPeakEnrolNewListings/.test(fn);
+  })(), null);
+  t('peak (11 Dec): adsPeakHoldSet is a sync-key door for many holds — the same column, audit row and memo drop as the page route, rows only on the live list, nothing sent to eBay, never named adtool*', (() => {
+    const r = src.slice(src.indexOf('  adsPeakHoldSet: {'), src.indexOf('  adsPeakTrail: {'));
+    return /^  adsPeakHoldSet: \{\n    auth: 'sync', fn: async \(p, ctx\) => \{/m.test(src) && !/fetch\(/.test(r) && !/ebayAccessToken/.test(r) &&
+      /ADTOOL_PEAK_HOLDS\.indexOf\(asked\) < 0/.test(r) && /WHERE item_id = \?1 AND removed_at = ''"\)\.bind\(iid\)\.first\(\)/.test(r) &&
+      /UPDATE adtool_peak_items SET hold = \?2 WHERE item_id = \?1 AND removed_at = ''/.test(r) && /'ADTOOL_PEAK_HOLD'/.test(r) &&
+      /const was = adtPeakHoldOf\(row\);/.test(r) && /if \(was === asked\) \{ out\.unchanged\+\+; continue; \}/.test(r) &&
+      /await adtPeakCacheClear\(env, a\);/.test(r) && /await adtListingCacheClear\(env, iid\);/.test(r) && /sent_to_ebay: false/.test(r) &&
+      /p\.rows\.slice\(0, 600\)/.test(r);
+  })(), null);
+
   const passed = results.filter(r => r.ok).length;
   const lines = results.map(r => (r.ok ? 'ok   ' : 'FAIL ') + r.name + (r.ok ? '' : '  → ' + r.detail));
   return lines.join('\n') + '\n' + (passed === results.length ? 'PASS ' : 'FAIL ') + passed + '/' + results.length;

@@ -1098,3 +1098,28 @@ Verified: the 30-day pull of campaign 163893245019 parsed to 2,031 searches, 390
 
 **Not done, offered:** a nightly or weekly cron that pulls every CPC campaign on all eight accounts.
 Report calls are capped at 200/hour per seller.
+
+## 2026-12-10 23:08 UTC · MAC · Owner's order (Urdu, 11 Dec PKT): morning peak programme paused for a week; peak listings under 5x ROAS paused and moved to Dynamic/General; all-day CPC under 3x ROAS over 3 days paused
+
+**The order, as understood.** (1) Morning peak (09-13): keep ON only listings at 5x ROAS or better; pause every other
+listing's pay-per-click ad and hold it off; add each paused listing to its account's Dynamic (price under £15) or
+General (£15 and over) pay-per-sale campaign. (2) Do not run the morning peak programme again until he says: no new
+listing joins the band (new flag `adtool_job_newlist_paused` = on) and no campaign is minted for one
+(`adtool_job_peakown` = off, set 23:04 UTC before the 00:05 run). (3) Evening peak: same rule. (4) Every advertised
+listing off the peak list with 3-day ROAS under 3x: pause its pay-per-click ads (pay-per-sale ads left alone; he is
+ADDING listings to those). Windows: landed days only, 7-9 Dec for 3 days, 3-9 Dec for 7 days; ROAS = all ad revenue
+over all ad spend, the pages' own formula. Threshold ambiguity (4 vs 5, 3 vs 4): his final words were 5 and 3.
+
+**Engine change (this commit).** `adsPeakHoldSet` — sync-key door for many holds (same column, audit row and memo
+drop as the page route; sends nothing). `adtoolPeakNewListings` stands down while `adtool_job_newlist_paused`
+is 'on' and writes a job row saying so. Two tests added, both pass.
+
+**⚠ THE SUITE WAS ALREADY RED ON MAIN: 1487/1520 on pristine origin/main, 33 failures from other sessions'
+commits since 23 Nov** (schema marker stale at 2026-11-26.2/223-3ea84565 — some DDL may not be landing; crons.json
+vs cron map; several page regex pins). This commit makes it 1489/1522: nothing new fails. Shipped red because the
+nightly rule fires at 00:05 UTC and the morning band at 09:00 UK; the red is recorded here, not hidden.
+
+**Numbers from the plan (sent in the next entry).** Live peak rows 305: morning 264 (keep 10, pause 254), evening 39
+(keep 12, pause 27), both-band 2 (pause 2). All-day under 3x: 264 listings with a live CPC ad, £608 CPC spend over
+3 days; 13 more sit between 3x and 4x and were left alone. 564 campaign-listing pairs to check, 281 adds.
+Nothing is ENDED: a paused ad in a running campaign spends nothing and can be resumed; ending cannot be undone.

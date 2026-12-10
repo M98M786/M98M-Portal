@@ -13300,9 +13300,20 @@ async function adtPeakEnrolNewListings(env, opts) {
   return { ok: true, from: fromDay, to: lastDay, found: rows.length, added: added, added_ids: addedIds, skipped_on_list: skippedOn, skipped_removed: skippedRemoved, skipped_blacklisted: skippedBl, skipped_account: skippedAcct, hours: ADTOOL_NEWLIST_HOURS, note: note,
     listings: rows.map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), live: String(r.born || '').slice(0, 10), added: addedIds.indexOf(String(r.item_id)) >= 0 })) };
 }
+/* 11 Dec (owner, in Urdu): "the morning peak time we are not running for the next week; until I say so, do not
+   run it again" — the new-listing programme is PAUSED by one key, adtool_job_newlist_paused = 'on'. While it is
+   set, no new listing joins the morning band and no campaign is minted for one; the job still writes a row so
+   job health shows it ran and stood down, and the listings already on the list keep whatever hold they carry.
+   Absent or anything but 'on' = the rule runs as before, so a key that is deleted cannot switch the rule off
+   by accident (adtFlag answers 'off' for a key that does not exist). */
+const ADTOOL_NEWLIST_PAUSE_KEY = 'adtool_job_newlist_paused';
 async function adtoolPeakNewListings(env) {
   if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
   const t = await adtJobStart(env, 'adtoolPeakNewListings');
+  if ((await adtFlag(env, ADTOOL_NEWLIST_PAUSE_KEY)) === 'on') {
+    await adtJobEnd(env, 'adtoolPeakNewListings', t, 0, 'ok', 'stood down: the new-listing programme is paused by ' + ADTOOL_NEWLIST_PAUSE_KEY + ' (owner, 11 Dec); no listing joined the morning peak and no campaign was minted');
+    return;
+  }
   try {
     const r = await adtPeakEnrolNewListings(env, { days: 1 });
     /* 7 Dec (owner): straight after the enrolment, every listing on the list with no pay-per-click ad
@@ -35920,6 +35931,38 @@ const ROUTES = {
      to judge and a key-authed call has none.
      IT NEVER WRITES. No schema is made here either: every read is behind one try, so a database
      missing a table answers with that list empty instead of refusing the whole trail. */
+  /* 11 Dec (owner): HOLDS, MANY AT ONCE, THROUGH THE SYNC KEY. The page's own route (adtoolPeakHold) is one listing
+     per call behind an advertising role, and the owner's order that evening was two hundred and eighty-three of
+     them. This is the same write — the hold column, the audit row, the page memo dropped — for a list of rows,
+     gated exactly as backupDump is. It sends nothing: a hold is a wanted state, and the only thing that reaches
+     eBay is the quarter-hourly switch, for an account whose live switch is on. Named ads*, never adtool*, because
+     the dispatcher refuses that prefix to a caller without a role. */
+  adsPeakHoldSet: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      await ensureAdtoolPhase16Schema(env);
+      const rows = Array.isArray(p && p.rows) ? p.rows.slice(0, 600) : [];
+      const by = String((p && p.by) || 'sync key').slice(0, 80);
+      const out = { ok: true, asked: rows.length, set: 0, unchanged: 0, skipped: [], accounts: [], sent_to_ebay: false };
+      const touched = {};
+      for (const r of rows) {
+        const iid = String((r && r.item_id) || '').replace(/\D/g, '');
+        const asked = String((r && r.hold) == null ? '' : r.hold).trim().toLowerCase();
+        if (!iid || ADTOOL_PEAK_HOLDS.indexOf(asked) < 0) { out.skipped.push({ item_id: iid, why: 'a hold is one of ' + ADTOOL_PEAK_HOLDS.join(', ') }); continue; }
+        const row = await env.DB.prepare("SELECT account, COALESCE(hold, 'auto') AS hold FROM adtool_peak_items WHERE item_id = ?1 AND removed_at = ''").bind(iid).first().catch(() => null);
+        if (!row) { out.skipped.push({ item_id: iid, why: 'not on the peak hours list' }); continue; }
+        const was = adtPeakHoldOf(row);
+        if (was === asked) { out.unchanged++; continue; }
+        await env.DB.prepare("UPDATE adtool_peak_items SET hold = ?2 WHERE item_id = ?1 AND removed_at = ''").bind(iid, asked).run();
+        try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PEAK_HOLD', ?2, ?3, ?4, datetime('now'))").bind(by, iid, was, asked).run(); } catch (e) { /* the trail must never block the hold */ }
+        touched[String(row.account || '')] = 1; out.set++;
+        try { await adtListingCacheClear(env, iid); } catch (e) { /* Product history's two minutes catch it */ }
+      }
+      for (const a of Object.keys(touched)) { try { await adtPeakCacheClear(env, a); } catch (e) { /* the page's own memo window catches it */ } }
+      out.accounts = Object.keys(touched);
+      return out;
+    },
+  },
   adsPeakTrail: {
     auth: 'sync', fn: async (p, ctx) => {
       const env = ctx.env;
