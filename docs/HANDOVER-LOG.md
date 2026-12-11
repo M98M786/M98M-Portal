@@ -1145,3 +1145,8 @@ ledger-holds.jsonl, plan.json copied to M98M-Advertising-Tool-handover/):
 (per account: kept / held off and moved / all-day paused, SQR rows marked). **Nothing ended.**
 **To reverse:** holds back to auto (`adsPeakHoldSet` rows hold 'auto'), `adtool_job_newlist_paused` off,
 `adtool_job_peakown` on, and the ledger's `undo` bodies replayed (adStatus ACTIVE; adds are archived by ad id).
+
+**00:05:40 UTC, 11 Dec — confirmed.** `adtoolPeakNewListings` ran and wrote: "stood down: the new-listing programme is
+paused by adtool_job_newlist_paused (owner, 11 Dec); no listing joined the morning peak and no campaign was minted".
+The run before it (10 Dec 00:05) had added 39 listings to the morning band and minted 41 own campaigns. Zero peak rows
+added and zero campaigns created today, read from the list and the campaign mirror at 00:08.
