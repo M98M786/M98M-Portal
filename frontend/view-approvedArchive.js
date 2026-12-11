@@ -59,6 +59,8 @@
     '.aa-lock{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:10.5px;color:var(--text-3);font-weight:600;margin:-2px 0 8px;line-height:1.4}.aa-lock b{color:var(--ok);font-weight:800}.aa-lock a{color:var(--text-3);cursor:pointer;white-space:nowrap}.aa-lock a:hover{color:var(--bad)}' +
     '.aa-card.leaving{opacity:0;transform:scale(.97);transition:opacity .25s,transform .25s}' +
     '.aa-stale{font-size:11px;color:var(--text-3);font-weight:600;margin:-6px 0 10px}' +
+    '.aa-q{border:1px solid var(--gold-a);background:var(--panel-2);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;color:var(--text-2)}.aa-q b{color:var(--text)}' +
+    '.aa-q-list{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.aa-q-item{font-size:12px}.aa-q-item i{color:var(--text-3);font-style:normal;font-weight:700}' +
     '.aa-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}' +
     '.aa-tab{padding:9px 15px;border-radius:10px;border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);font-weight:800;font-size:12.5px;cursor:pointer}' +
     '.aa-tab.on{background:var(--gold-a);color:#1a1204;border-color:var(--gold-a)}' +
@@ -75,8 +77,18 @@
        on the server in the pending card, so a reload, another screen and the night's top-up all see them);
        `auto` = the dealt account/lister a card got the first time it was drawn — a card leaving no longer
        shifts every other card's deal; `dirty` = picks saved here but not yet confirmed by the server. */
-    picks: {}, auto: {}, autoN: 0, dirty: {}, saveT: {}, lastIds: '', fromCache: false };
+    picks: {}, auto: {}, autoN: 0, dirty: {}, saveT: {}, lastIds: '', fromCache: false,
+    /* 11 Dec (owner: "three times they reverted back to me"): `queue` = Sends the sheet has not yet taken.
+       The sheet refuses a Send with "the hunting sheet is busy" whenever its one script lock is held by
+       anything else (another Send, the engine's order-book writes, the 15-minute mirror and signals jobs)
+       and the page used to put the card straight back. Now a pressed Send is a promise: it waits in this
+       queue (kept in localStorage too, so a reload or a closed tab does not lose it) and is retried until
+       the sheet takes it. Only a real refusal (not busy, not a timeout) brings a card back. */
+    queue: [], qBusy: {}, qTimer: null };
   var AA_CACHE_KEY = 'm98m:aa:cache';
+  var AA_QUEUE_KEY = 'm98m:aa:sendq';
+  var AA_Q_GIVE_UP_MS = 30 * 60000;          /* half an hour of "busy" is no longer a busy sheet — the card comes back with the reason */
+  var AA_Q_RETRYABLE = /busy|request failed|did not answer|still connecting|overloaded|timed? ?out|failed to fetch|network|load failed|abort|rate limit|too many|try again|navigated away/i;
 
   /* 22 Oct (owner): auto-select the deadline as a datetime-local value, so the owner never types it.
      13 Nov (owner): "auto select the date two days into the future, don't select Sunday rather skip
@@ -258,6 +270,82 @@
     try { var c = JSON.parse(localStorage.getItem(AA_CACHE_KEY) || 'null'); if (c && c.data && Date.now() - (c.at || 0) < 3 * 86400000) { return c; } } catch (e) {}
     return null;
   }
+  /* ---- the sending queue ---- */
+  function aaQRead() {
+    try { var q = JSON.parse(localStorage.getItem(AA_QUEUE_KEY) || '[]'); if (Array.isArray(q)) { return q.filter(function (x) { return x && x.id && x.payload; }); } } catch (e) {}
+    return [];
+  }
+  function aaQWrite() { try { localStorage.setItem(AA_QUEUE_KEY, JSON.stringify(AA.queue)); } catch (e) {} }
+  function aaQueued(id) { return AA.queue.filter(function (x) { return x.id === id; })[0] || null; }
+  function aaQDrop(id) { AA.queue = AA.queue.filter(function (x) { return x.id !== id; }); delete AA.qBusy[id]; aaQWrite(); }
+  /* a Send the owner pressed: the card is already gone from the board; from here the queue owns it */
+  function aaQueueAdd(id, payload, card, account, lister) {
+    if (aaQueued(id)) { return; }
+    AA.queue.push({ id: id, payload: payload, card: card || null, account: account, lister: lister, since: Date.now(), tries: 0, last: '' });
+    aaQWrite();
+    aaQueueRun();
+  }
+  /* one pass: every queued Send that is not in flight goes to the sheet; busy answers come back here */
+  function aaQueueRun() {
+    clearTimeout(AA.qTimer); AA.qTimer = null;
+    if (!AA.queue.length) { aaPaintQueue(); return; }
+    if (typeof STATE === 'undefined' || !(STATE.idToken || STATE.session)) { AA.qTimer = setTimeout(aaQueueRun, 4000); return; }
+    AA.queue.forEach(function (q) {
+      if (AA.qBusy[q.id]) { return; }
+      var waitMs = q.tries ? Math.min(8000 * q.tries, 30000) : 0;
+      if (q.nextAt && q.nextAt > Date.now()) { return; }
+      if (!q.nextAt && waitMs) { q.nextAt = Date.now() + waitMs; return; }
+      AA.qBusy[q.id] = true; q.tries += 1; q.nextAt = 0; aaQWrite();
+      var id = q.id;
+      api('huntSendToLister', q.payload).then(function (r) {
+        delete AA.qBusy[id];
+        if (!aaQueued(id)) { return; }
+        aaQDrop(id); delete AA.picks[id];
+        toast('Sent ' + id + ' to ' + (aaStr(r && r.assigned_to).split('@')[0] || aaStr(q.lister).split('@')[0] || 'the lister') + ' \u2713');
+        aaAfterSent(id, r, q.account, q.lister);
+        aaPaintQueue();
+      }).catch(function (e) {
+        delete AA.qBusy[id];
+        if (!aaQueued(id)) { return; }
+        var msg = String((e && e.message) || '');
+        /* the sheet says a lister already holds it — a retry after a lost answer, or an earlier Send that did land */
+        if (/already with/i.test(msg)) {
+          aaQDrop(id); delete AA.picks[id];
+          toast('Already with a lister \u2014 ' + msg.replace(/\s*\u2014\s*refresh the archive\.?$/i, '').replace(/^this item is already with\s*/i, '') + ' \u00b7 off the board');
+          aaAfterSent(id, null, q.account, q.lister);
+          aaPaintQueue();
+          return;
+        }
+        var busy = AA_Q_RETRYABLE.test(msg) || !msg;
+        if (busy && Date.now() - (q.since || 0) < AA_Q_GIVE_UP_MS) {
+          q.last = msg || 'no answer'; q.nextAt = Date.now() + Math.min(8000 * q.tries, 30000); aaQWrite();
+          aaPaintQueue();
+          return;
+        }
+        /* a real refusal: the card comes back at the top with the picks as they were */
+        aaQDrop(id);
+        if (q.card && AA.data) { AA.data.pending_send = [q.card].concat((AA.data.pending_send || []).filter(function (c) { return aaStr(c.hunt_id) !== id; })); AA.data.counts = AA.data.counts || {}; AA.data.counts.pending_send = AA.data.pending_send.length; }
+        AA.lastIds = ''; aaPaint();
+        toast('NOT sent \u2014 ' + (msg || 'no answer') + ' \u00b7 the card is back on the board');
+      });
+    });
+    aaPaintQueue();
+    var soonest = 0;
+    AA.queue.forEach(function (q) { if (!AA.qBusy[q.id] && q.nextAt && (!soonest || q.nextAt < soonest)) { soonest = q.nextAt; } });
+    if (soonest) { AA.qTimer = setTimeout(aaQueueRun, Math.max(500, soonest - Date.now())); }
+    else if (AA.queue.length) { AA.qTimer = setTimeout(aaQueueRun, 10000); }   /* all in flight: look again when they answer */
+  }
+  /* the strip above the cards: what is waiting for the sheet right now */
+  function aaPaintQueue() {
+    var box = $('aaQueue'); if (!box) { return; }
+    if (!AA.queue.length) { box.innerHTML = ''; box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = '<div class="aa-q"><b>' + AA.queue.length + ' Send' + (AA.queue.length === 1 ? '' : 's') + ' in the queue</b> \u2014 the sheet takes each one as soon as it is free; nothing comes back to the board for a busy sheet.' +
+      '<div class="aa-q-list">' + AA.queue.map(function (q) {
+        var st = AA.qBusy[q.id] ? 'sending now\u2026' : (q.tries ? 'sheet busy \u00b7 retry ' + (q.tries + 1) + ' in a moment' : 'waiting');
+        return '<span class="aa-q-item"><span class="mono">' + esc(q.id) + '</span> ' + esc(aaStr((q.card && q.card['Title']) || '').slice(0, 48)) + ' \u2192 ' + esc(aaStr(q.lister).split('@')[0] || '?') + ' \u00b7 ' + esc(aaStr(q.account)) + ' <i>' + st + '</i></span>';
+      }).join('') + '</div></div>';
+  }
   function aaListerOpts(sel) {
     return AA.listers.map(function (l) { return '<option value="' + aaAttr(l.email) + '"' + (aaStr(sel) && aaStr(sel) === aaStr(l.email) ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('');
   }
@@ -407,6 +495,7 @@
     var held = {};
     (AA.load || []).forEach(function (t) { if (t && t.hunt_id) { held[String(t.hunt_id)] = t; } });
     ((AA.sentData && AA.sentData.sent) || []).forEach(function (s) { if (s && s.hunt_id) { held[String(s.hunt_id)] = held[String(s.hunt_id)] || s; } });
+    (AA.queue || []).forEach(function (q) { if (q && q.id) { held[String(q.id)] = held[String(q.id)] || q; } });   /* pressed Send: the queue owns it */
     return held;
   }
   function aaPending() {
@@ -502,24 +591,8 @@
       clearTimeout(AA.saveT[id]);
       aaPaintTop(); aaCacheWrite();
       toast('Sending ' + id + ' to ' + (aaStr(lister).split('@')[0] || 'the lister') + '…');
-      api('huntSendToLister', { hunt_id: id, account: account, advertising_type: campV,
-        lister_email: lister, deadline_pkt: due ? aaStr(due.value) : '' }).then(function (r) {
-        delete AA.picks[id];
-        toast('Sent to ' + (aaStr(r && r.assigned_to).split('@')[0] || 'the lister') + ' ✓');
-        aaAfterSent(id, r, account, lister);
-      }).catch(function (e) {
-        var msg = String((e && e.message) || '');
-        /* 26 Nov (owner): "this item is already with … — refresh the archive" is the sheet telling us
-           a lister holds it; the card stays off the board */
-        if (/already with/i.test(msg)) {
-          toast('Already with a lister \u2014 ' + msg.replace(/\s*\u2014\s*refresh the archive\.?$/i, '').replace(/^this item is already with\s*/i, '') + ' \u00b7 taken off the board');
-          return;
-        }
-        /* refused: the card comes back at the top with the picks as they were */
-        if (h && AA.data) { AA.data.pending_send = [h].concat(AA.data.pending_send || []); AA.data.counts.pending_send = AA.data.pending_send.length; }
-        AA.lastIds = ''; aaPaint();
-        toast('NOT sent \u2014 ' + msg + ' \u00b7 the card is back on the board');
-      });
+      /* 11 Dec (owner): the Send is queued and retried until the sheet takes it — see aaQueueRun */
+      aaQueueAdd(id, { hunt_id: id, account: account, advertising_type: campV, lister_email: lister, deadline_pkt: due ? aaStr(due.value) : '' }, h, account, lister);
     };
   }
 
@@ -590,11 +663,14 @@
         '<div class="aa-tiles enter d1" id="aaTiles"></div>' +
         '<div class="aa-load enter d2" id="aaLoad"></div>' +
         '<div class="aa-tabs enter d2" id="aaTabs"></div>' +
+        '<div class="enter d2" id="aaQueue" style="display:none"></div>' +
         '<div class="card enter d2"><div class="bd" id="aaBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
       var r = $('aaRefresh'); if (r) { r.onclick = aaLoad; }
+      AA.queue = aaQRead(); AA.qBusy = {};
       aaLoad();
+      if (AA.queue.length) { aaQueueRun(); }   /* Sends pressed before a reload or on another day: still owed to the listers */
     }
   };
 })();
