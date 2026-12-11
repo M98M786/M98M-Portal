@@ -38196,7 +38196,7 @@ const ROUTES = {
       const rows = (await ctx.env.DB.prepare(
         "SELECT t.* FROM track_notify t WHERE t.status = 'FAIL' AND t.text != '' " +
         "AND t.id = (SELECT MAX(t2.id) FROM track_notify t2 WHERE t2.order_id = t.order_id AND t2.opt = t.opt AND t2.status = 'FAIL') " +
-        "AND NOT EXISTS (SELECT 1 FROM track_notify s WHERE s.order_id = t.order_id AND s.opt = t.opt AND s.status IN ('SENT','HELD','SENDING')) " +
+        "AND NOT EXISTS (SELECT 1 FROM track_notify s WHERE s.order_id = t.order_id AND s.status IN ('SENT','HELD','SENDING') AND (s.opt = t.opt OR s.at >= t.at)) " +
         "AND NOT EXISTS (SELECT 1 FROM msg_held h WHERE h.src = 'tracking' AND h.ref = CAST(t.id AS TEXT)) ORDER BY t.at DESC LIMIT 300").all()).results || [];
       const out = { found: rows.length, held: 0, skipped: [], rows: [] };
       for (const r of rows) {
