@@ -32030,6 +32030,67 @@ const ROUTES = {
     },
   },
 
+  /* 11 Dec 2026 (owner): the decisions eBay's own case pages offer, taken from the portal — accept / decline a
+     cancellation, accept / decline a return, refund a return or an item-not-received request, tell a request the
+     parcel's tracking. Same hands as csRefund: Management / Ops Head / CS; SHADOW until CS_WRITE_LIVE='true';
+     every decision audited and belled. Formal cases (eBay stepped in) are not decided here: eBay offers appeals only. */
+  csPostOrderAct: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      const key = String(p.case_key || p.case_id || ''), act = String(p.act || '').toUpperCase();
+      const m = key.match(/^(RETURN|INR|CANCEL):(.+)$/);
+      if (!m) throw new Error('SAY: the portal decides cancellations, returns and item-not-received requests — a formal case is appealed on eBay itself');
+      const row = await ctx.env.DB.prepare('SELECT account, buyer, item_id, reason, status, order_id FROM cases WHERE case_id = ?1').bind(key).first();
+      if (!row) throw new Error('SAY: that record is not on the desk');
+      if (/CLOSED|COMPLETE|REFUND_SENT/i.test(String(row.status || ''))) throw new Error('SAY: that one is already closed — refresh the desk');
+      const note = String(p.note || '').trim().slice(0, 900);
+      const id = encodeURIComponent(m[2]);
+      let url = '', body = {}, label = '';
+      if (act === 'REFUND') { return ROUTES.csRefund.fn({ case_key: key }, ctx); }
+      if (m[1] === 'CANCEL' && act === 'APPROVE') { url = 'https://api.ebay.com/post-order/v2/cancellation/' + id + '/approve'; body = {}; label = 'accepted the cancellation'; }
+      else if (m[1] === 'CANCEL' && act === 'DECLINE') {
+        const trk = String(p.tracking || '').trim().slice(0, 60);
+        url = 'https://api.ebay.com/post-order/v2/cancellation/' + id + '/reject';
+        body = trk ? { shipmentDate: { value: String(p.shipped_at || new Date().toISOString()) }, trackingNumber: trk } : {};
+        label = 'declined the cancellation' + (trk ? ' (parcel ' + trk + ' already sent)' : '');
+      }
+      else if (m[1] === 'RETURN' && (act === 'APPROVE' || act === 'DECLINE')) {
+        url = 'https://api.ebay.com/post-order/v2/return/' + id + '/decide';
+        body = { decision: act === 'APPROVE' ? 'APPROVE' : 'DECLINE' }; if (note) body.comments = { content: note };
+        label = (act === 'APPROVE' ? 'accepted' : 'declined') + ' the return';
+      }
+      else if (m[1] === 'INR' && act === 'SHIP') {
+        const trk = String(p.tracking || '').trim().slice(0, 60), car = String(p.carrier || '').trim().slice(0, 60) || 'Other';
+        if (!trk) throw new Error('SAY: the tracking number is needed to answer an item-not-received request');
+        url = 'https://api.ebay.com/post-order/v2/inquiry/' + id + '/provide_shipment_info';
+        body = { shippingCarrierName: car, trackingNumber: trk, shippedWithTracking: true, shippedDate: { value: String(p.shipped_at || new Date().toISOString()) } }; if (note) body.comments = { content: note };
+        label = 'answered the request with tracking ' + trk;
+      }
+      else throw new Error('SAY: that decision is not one eBay offers on this kind of record');
+      const who = String(ctx.user.name || ctx.email);
+      if (String(ctx.env.CS_WRITE_LIVE) !== 'true') {
+        await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_DECIDE_SHADOW', ?2, ?3, ?4, datetime('now'))").bind(ctx.email, key, String(row.status || ''), (m[1] + ' ' + act + ' ' + JSON.stringify(body)).slice(0, 300)).run();
+        return { shadow: true, would_do: 'POST ' + url + ' ' + JSON.stringify(body), note: 'SHADOW — recorded, nothing sent to eBay. CS_WRITE_LIVE=true on the Engine arms decisions.' };
+      }
+      const claim = await ctx.env.DB.prepare("UPDATE cases SET status = 'DECIDING' WHERE case_id = ?1 AND status NOT LIKE '%CLOSED%' AND status NOT IN ('REFUND_SENT', 'DECIDING')").bind(key).run();
+      if (!claim.meta || !claim.meta.changes) throw new Error('SAY: a decision on this one is already in flight — refresh the desk');
+      let r;
+      try {
+        const tok = await ebayAccessToken(ctx.env, row.account);
+        r = await fetch(url, { method: 'POST', headers: { authorization: 'IAF ' + tok, 'content-type': 'application/json', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' }, body: JSON.stringify(body) });
+      } catch (e) { await ctx.env.DB.prepare('UPDATE cases SET status = ?2 WHERE case_id = ?1').bind(key, String(row.status || '')).run(); throw e; }
+      if (!r.ok) { await ctx.env.DB.prepare('UPDATE cases SET status = ?2 WHERE case_id = ?1').bind(key, String(row.status || '')).run(); throw new Error('SAY: eBay refused (' + r.status + '): ' + (await r.text()).slice(0, 200)); }
+      /* done on eBay — bookkeeping may not turn into a retry-inviting error */
+      try {
+        await ctx.env.DB.prepare('UPDATE cases SET status = ?2 WHERE case_id = ?1').bind(key, act === 'APPROVE' && m[1] === 'CANCEL' ? 'CLOSED' : String(row.status || '')).run();
+        await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_DECIDE', ?2, ?3, ?4, datetime('now'))").bind(ctx.email, key, String(row.status || ''), (m[1] + ' ' + act).slice(0, 100)).run();
+        await queueNotify(ctx.env, 'management', 'eBay decision', '🟠 ' + who + ' ' + label + ' on ' + key + ' (' + row.account + ', buyer ' + row.buyer + ') through the portal.', 'engine:csdecide:' + key + ':' + act);
+        await flushNotifyQueue(ctx.env);
+      } catch (e) { console.log('post-decision bookkeeping failed', String(e).slice(0, 120)); }
+      return { done: true, label };
+    },
+  },
+
   /* Violations carry an accountability field — §11.3's spirit: someone must SEE it. */
   ackViolation: {
     auth: 'any', fn: async (p, ctx) => {
@@ -37405,8 +37466,23 @@ const ROUTES = {
       } catch (e) { error = String(e && e.message || e).slice(0, 200); }
       if (!detail && row.detail_json) { try { detail = JSON.parse(row.detail_json); } catch (e) { detail = null; } }
       const n = csPoNorm(row.kind, { d: detail || {}, s: pl || {} });
-      let order = null; if (row.order_id) order = await ctx.env.DB.prepare('SELECT order_id, account, item_id, variation, sold, buyer, buyer_name, created_at, qty, tracking, status FROM orders WHERE order_id = ?1').bind(row.order_id).first().catch(() => null);
-      return { case_id: row.case_id, account: row.account, kind: row.kind, status: row.status, opened_at: row.opened_at, order_id: row.order_id, n, order, detail, summary: pl, read_at: at, error };
+      /* 11 Dec (owner): the order behind the record — by its number, else the buyer's order for that item (item-not-received
+         cases come with a blank order id) — and the AliExpress order number from every place that holds it */
+      let orderId = String(row.order_id || n.order || '');
+      const oCols = 'order_id, account, item_id, variation, sold, buyer, buyer_name, created_at, qty, tracking, status, ali_order, ali_link, cancel_state, est_delivery, ship_by';
+      let order = null; if (orderId) order = await ctx.env.DB.prepare('SELECT ' + oCols + ' FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null);
+      if (!order && (row.buyer || n.buyer) && (row.item_id || n.item)) { order = await ctx.env.DB.prepare('SELECT ' + oCols + ' FROM orders WHERE buyer = ?1 COLLATE NOCASE AND item_id = ?2 ORDER BY created_at DESC LIMIT 1').bind(String(row.buyer || n.buyer), String(row.item_id || n.item)).first().catch(() => null); if (order) orderId = String(order.order_id); }
+      let aliOrder = String((order && order.ali_order) || ''), aliSrc = aliOrder ? 'orders table' : '';
+      if (!aliOrder && orderId) {
+        const b = await ctx.env.DB.prepare("SELECT ali_order, tab FROM order_book_rows WHERE order_id = ?1 AND ali_order != '' ORDER BY synced_at DESC LIMIT 1").bind(orderId).first().catch(() => null);
+        if (b) { aliOrder = String(b.ali_order); aliSrc = 'order book ' + String(b.tab || ''); }
+        else { const pr = await ctx.env.DB.prepare("SELECT ali_order FROM order_processing WHERE order_id = ?1 AND ali_order != ''").bind(orderId).first().catch(() => null); if (pr) { aliOrder = String(pr.ali_order); aliSrc = 'processing row'; }
+          else { const ti = await ctx.env.DB.prepare("SELECT ali_order FROM tracking_inbox WHERE order_id = ?1 AND ali_order != '' ORDER BY received_at DESC LIMIT 1").bind(orderId).first().catch(() => null); if (ti) { aliOrder = String(ti.ali_order); aliSrc = 'tracking inbox'; } } }
+      }
+      let item = null; const iid = String(row.item_id || n.item || (order && order.item_id) || '');
+      if (iid) item = await ctx.env.DB.prepare('SELECT item_id, title, image, price FROM items_api WHERE item_id = ?1').bind(iid).first().catch(() => null);
+      const live = String(ctx.env.CS_WRITE_LIVE) === 'true';
+      return { case_id: row.case_id, account: row.account, kind: row.kind, status: row.status, opened_at: row.opened_at, order_id: orderId, n, order, item, ali_order: aliOrder, ali_src: aliSrc, detail, summary: pl, read_at: at, error, write_live: live };
     },
   },
   csPostOrderSyncNow: {
@@ -37687,8 +37763,13 @@ const ROUTES = {
       const postOrder = postRaw.map(c => { const pl = J(c.payload_json, null); return Object.assign({}, c, { payload_json: undefined, payload: pl, n: csPoNorm(c.kind, pl) }); });
       const accountName = (an && an.account_name) || account;
       const found = !!(live.order || order || trace || (traceLive.ok) || books.length);
+      /* 11 Dec (owner): "the AliExpress order id must show on every case" — it lived only on the order-book line, so an
+         order outside the 14-day book mirror showed none. Every place that holds it is asked, first hit wins. */
+      const aliPick = [[order && order.ali_order, 'orders table']].concat(books.map(b => [b.ali_order, 'order book ' + S(b.tab, 20)]), [[proc && proc.ali_order, 'processing row']]).find(x => S(x[0], 40) !== '');
+      let aliOrder = aliPick ? S(aliPick[0], 40) : '', aliSrc = aliPick ? aliPick[1] : '';
+      if (!aliOrder && orderId) { const ti = await one("SELECT ali_order FROM tracking_inbox WHERE order_id = ?1 AND ali_order != '' ORDER BY received_at DESC LIMIT 1", orderId); if (ti) { aliOrder = S(ti.ali_order, 40); aliSrc = 'tracking inbox'; } }
       lap('total');
-      const out = { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found,
+      const out = { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found, ali_order: aliOrder, ali_src: aliSrc,
         buyer, buyer_name: buyerName, ship_to: shipTo, order_db: order, order_live: live.order, order_live_error: live.error, tried: live.tried, fulfilments: live.fulfilments,
         trackings, trace, trace_live: traceLive, items, item_facts: facts, books, proc, sheet_tracking: sheetTrk, links,
         cases, threads, headers, member, post_order: postOrder, buyer_orders: buyerOrders, feedback: feedback || [], notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
@@ -37711,6 +37792,30 @@ const ROUTES = {
       const rows = rs.results || [];
       const byAcct = {};
       for (const r of rows) { const k = String(r.account || '?'); byAcct[k] = byAcct[k] || { account: k, n: 0, unread: 0 }; byAcct[k].n++; if (!r.read) byAcct[k].unread++; }
+      /* 11 Dec (owner): a notice about a cancellation / return / request / case opens THAT record on the page, not eBay.
+         Match: a long number in the subject that is the record's own id; else the same item on the same account, the
+         record opened within 3 days either side of the notice (nearest wins). */
+      try {
+        const iids = []; for (const r of rows) { const v = String(r.item_id || ''); if (v && iids.indexOf(v) < 0) iids.push(v); }
+        const nums = {}; for (const r of rows) for (const m of (String(r.subject || '').match(/\b\d{9,13}\b/g) || [])) nums[m] = 1;
+        const cs = [];
+        for (let i = 0; i < iids.length; i += 80) { const ch = iids.slice(i, i + 80); const cr = await ctx.env.DB.prepare('SELECT case_id, account, kind, item_id, buyer, status, opened_at, order_id FROM cases WHERE item_id IN (' + ch.map(() => '?').join(',') + ') AND opened_at >= ?' + (ch.length + 1)).bind(...ch, new Date(Date.now() - (days + 45) * 864e5).toISOString()).all().catch(() => ({ results: [] })); for (const c of (cr.results || [])) cs.push(c); }
+        const nk = Object.keys(nums);
+        for (let i = 0; i < nk.length; i += 80) { const ch = nk.slice(i, i + 80); const cr = await ctx.env.DB.prepare('SELECT case_id, account, kind, item_id, buyer, status, opened_at, order_id FROM cases WHERE case_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch.map(x => 'CASE:' + x).concat()).all().catch(() => ({ results: [] })); for (const c of (cr.results || [])) cs.push(c); }
+        for (const kind of ['RETURN', 'INR', 'CANCEL']) for (let i = 0; i < nk.length; i += 80) { const ch = nk.slice(i, i + 80); const cr = await ctx.env.DB.prepare('SELECT case_id, account, kind, item_id, buyer, status, opened_at, order_id FROM cases WHERE case_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch.map(x => kind + ':' + x)).all().catch(() => ({ results: [] })); for (const c of (cr.results || [])) cs.push(c); }
+        const byId = {}; for (const c of cs) byId[String(c.case_id).split(':').slice(1).join(':')] = c;
+        const sameAcct = (a, b) => { const x = String(a || '').toLowerCase(), y = String(b || '').toLowerCase(); return !x || !y || x === y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0; };
+        for (const r of rows) {
+          let hit = null;
+          for (const m of (String(r.subject || '').match(/\b\d{9,13}\b/g) || [])) if (byId[m]) { hit = byId[m]; break; }
+          if (!hit && r.item_id) {
+            const t = Date.parse(r.at) || 0; let best = null, bd = 3.01 * 864e5;
+            for (const c of cs) { if (String(c.item_id) !== String(r.item_id) || !sameAcct(c.account, r.account)) continue; const d = Math.abs((Date.parse(c.opened_at) || 0) - t); if (d < bd) { bd = d; best = c; } }
+            hit = best;
+          }
+          if (hit) { r.case_id = hit.case_id; r.case_kind = hit.kind; r.case_status = hit.status; r.case_box = hit.kind === 'CANCEL' ? 'cancel' : hit.kind === 'RETURN' ? 'return' : 'dispute'; r.case_open = !/CLOSED|COMPLETE/i.test(String(hit.status || '')); r.case_order = hit.order_id || ''; r.case_buyer = hit.buyer || ''; }
+        }
+      } catch (e) { /* the join is a convenience; the list stands without it */ }
       return { days, since, rows, accounts: Object.values(byAcct).sort((a, b) => b.n - a.n), now: new Date().toISOString() };
     },
   },
