@@ -26540,16 +26540,23 @@ async function csLiveWatch(env) {
       res.calls++;
       const hx = await hr.text();
       if (!hr.ok || hx.indexOf('<Ack>Failure</Ack>') >= 0) { res.errors.push(slug + ': ' + (xmlTag(hx, 'LongMessage') || 'HTTP ' + hr.status).slice(0, 120)); continue; }
-      const heads = [];
+      const heads = [], ebayHeads = [];
       for (const mm of (hx.match(/<Message>[\s\S]*?<\/Message>/g) || [])) {
         const sender = String(xmlTag(mm, 'Sender') || '').trim(), item = String(xmlTag(mm, 'ItemID') || '').trim(), at = String(xmlTag(mm, 'ReceiveDate') || '').trim(), id = String(xmlTag(mm, 'MessageID') || '');
-        if (!sender || !item || !at || !id || sender.indexOf('@') >= 0 || /^(ebay|csfeedback|noreply|no-reply)\b/i.test(sender)) continue;
+        /* 11 Dec (owner): eBay's own notices (sender eBay) are kept too, headers only, for the "eBay messages" box */
+        if (sender && id && at && /^(ebay|csfeedback|noreply|no-reply)\b/i.test(sender)) { ebayHeads.push({ id, sender, item, at, subject: String(xmlTag(mm, 'Subject') || '').slice(0, 300), read: /<Read>true<\/Read>/.test(mm) ? 1 : 0 }); continue; }
+        if (!sender || !item || !at || !id || sender.indexOf('@') >= 0) continue;
         heads.push({ id, sender, item, at, ext: String(xmlTag(mm, 'ExternalMessageID') || ''), subject: String(xmlTag(mm, 'Subject') || '').slice(0, 300), title: String(xmlTag(mm, 'ItemTitle') || '').slice(0, 160), read: /<Read>true<\/Read>/.test(mm) ? 1 : 0 });
       }
       res.seen += heads.length;
       /* headers into the shared message table (the desk and the lookup read it) */
       const hs = heads.map(h => env.DB.prepare('INSERT INTO buyer_messages (msg_id, account, buyer, text, received_at, answered, item_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(msg_id) DO UPDATE SET answered = ?6').bind(h.id, name, h.sender, h.subject, h.at, h.read, h.item));
       for (let i = 0; i < hs.length; i += 40) await env.DB.batch(hs.slice(i, i + 40)).catch(() => {});
+      if (ebayHeads.length) {
+        const es = ebayHeads.map(h => env.DB.prepare('INSERT INTO ebay_notices (msg_id, account, sender, subject, item_id, at, read) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(msg_id) DO UPDATE SET read = ?7').bind(h.id, String(a.account_name || name), h.sender, h.subject, h.item, h.at, h.read));
+        for (let i = 0; i < es.length; i += 40) await env.DB.batch(es.slice(i, i + 40)).catch(() => {});
+        res.ebay = (res.ebay || 0) + ebayHeads.length;
+      }
       /* which have no card yet, or a card whose pictures were never read */
       const keyOf = (h) => slug + '|' + h.sender.toLowerCase() + '|' + h.item + '|' + h.at;
       const have = {};
@@ -26795,6 +26802,9 @@ async function ensureCsShadowSchema(env) {
     'CREATE INDEX IF NOT EXISTS idx_cssc_day ON cs_shadow_cases(day, account)',
     "CREATE TABLE IF NOT EXISTS cs_shadow_policy (id INTEGER PRIMARY KEY AUTOINCREMENT, nature TEXT DEFAULT '', action TEXT DEFAULT '', account TEXT DEFAULT '', statement TEXT DEFAULT '', template TEXT DEFAULT '', from_case TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at TEXT DEFAULT '', active INTEGER DEFAULT 1)",
     "CREATE TABLE IF NOT EXISTS cs_shadow_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '', updated_at TEXT DEFAULT '')",
+    /* 11 Dec (owner): eBay's own messages to each account (sender eBay / csfeedback / noreply), headers only */
+    "CREATE TABLE IF NOT EXISTS ebay_notices (msg_id TEXT PRIMARY KEY, account TEXT DEFAULT '', sender TEXT DEFAULT '', subject TEXT DEFAULT '', item_id TEXT DEFAULT '', at TEXT DEFAULT '', read INTEGER DEFAULT 0)",
+    'CREATE INDEX IF NOT EXISTS idx_ebn_at ON ebay_notices(at)',
   ]);
   /* 4 Dec 2026 (later the same day): two or three reply options per enquiry, and which one was chosen */
   try {
@@ -37635,7 +37645,7 @@ const ROUTES = {
       };
       /* 7 + 9 + 11: everything about the buyer, the item and the parcel at once */
       const caseCols = 'case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json, media_json, sent_media, nature_set, replied_at';
-      const [traceRow, items, facts, casesRaw, headers, postRaw, buyerOrders, an] = await Promise.all([
+      const [traceRow, items, facts, casesRaw, headers, postRaw, buyerOrders, an, memberVoid, ttVoid, feedback] = await Promise.all([
         tracking ? one('SELECT * FROM track_trace WHERE tracking = ?1', tracking) : null,
         itemIds.length ? q('SELECT item_id, account, title, price, status, image FROM items_api WHERE item_id IN (' + inList(itemIds) + ')', ...itemIds) : [],
         itemIds.length ? q('SELECT item_id, ali_cost, sup1, sup1_link, sup2, sup2_link, sup3, sup3_link FROM items_facts WHERE item_id IN (' + inList(itemIds) + ')', ...itemIds) : [],
@@ -37647,6 +37657,8 @@ const ROUTES = {
         account ? one("SELECT account_name FROM cs_shadow_cases WHERE account = ?1 AND account_name != '' LIMIT 1", account) : null,
         memberRead(),
         ttP,
+        /* 11 Dec (owner): the feedback this buyer left us, on this order and on any other (feedbackSync keeps the last 100 per account hourly) */
+        buyer ? q('SELECT account, type, item_id, order_line, text, at FROM feedback WHERE buyer = ?1 COLLATE NOCASE ORDER BY at DESC LIMIT 20', buyer) : [],
       ]);
       lap('buyer_reads');
       let trace = traceRow ? Object.assign({}, traceRow, { events: J(traceRow.events, []) }) : null;
@@ -37679,13 +37691,27 @@ const ROUTES = {
       const out = { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found,
         buyer, buyer_name: buyerName, ship_to: shipTo, order_db: order, order_live: live.order, order_live_error: live.error, tried: live.tried, fulfilments: live.fulfilments,
         trackings, trace, trace_live: traceLive, items, item_facts: facts, books, proc, sheet_tracking: sheetTrk, links,
-        cases, threads, headers, member, post_order: postOrder, buyer_orders: buyerOrders, notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
+        cases, threads, headers, member, post_order: postOrder, buyer_orders: buyerOrders, feedback: feedback || [], notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
         now: new Date().toISOString(), today_uk: ttUkYmd(Date.now()), ms: Date.now() - t0, timing, quick };
       if (!quick && caseRow) {
         const w = env.DB.prepare("INSERT INTO cs_lookup_cache (case_key, json, at) VALUES (?1, ?2, ?3) ON CONFLICT(case_key) DO UPDATE SET json = ?2, at = ?3").bind(caseRow.case_key, JSON.stringify(out), out.now).run().catch(() => {});
         if (typeof ctx.waitUntil === 'function') ctx.waitUntil(w); else await w;
       }
       return out;
+    },
+  },
+  /* 11 Dec (owner): eBay's own messages across every account, newest first, for the folded box on the CS page */
+  csEbayNotices: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await ensureCsShadowSchema(ctx.env);
+      const days = Math.max(1, Math.min(30, Number(p.days) || 7));
+      const since = new Date(Date.now() - days * 864e5).toISOString();
+      const rs = await ctx.env.DB.prepare('SELECT msg_id, account, sender, subject, item_id, at, read FROM ebay_notices WHERE at >= ?1 ORDER BY at DESC LIMIT 300').bind(since).all().catch(() => ({ results: [] }));
+      const rows = rs.results || [];
+      const byAcct = {};
+      for (const r of rows) { const k = String(r.account || '?'); byAcct[k] = byAcct[k] || { account: k, n: 0, unread: 0 }; byAcct[k].n++; if (!r.read) byAcct[k].unread++; }
+      return { days, since, rows, accounts: Object.values(byAcct).sort((a, b) => b.n - a.n), now: new Date().toISOString() };
     },
   },
   csShadowCase: {

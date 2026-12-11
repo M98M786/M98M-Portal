@@ -134,6 +134,8 @@
     '.cx-find label{display:block;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-a);margin-bottom:5px}.cx-find input{width:100%;box-sizing:border-box;background:var(--panel-2);color:var(--text);border:1px solid var(--gold-line-hi);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;font-weight:700;letter-spacing:.02em}.cx-find input:focus{outline:none;border-color:var(--gold-a);box-shadow:0 0 0 2px rgba(233,169,60,.25)}.cx-find input::placeholder{color:var(--text-3);font-weight:600}' +
     '.cx-find .go{display:flex;gap:8px;align-items:center}.cx-find .go .cx-box{padding:10px 18px;font-size:13px}.cx-find .hint{grid-column:1/-1;font-size:11px;color:var(--text-3);margin-top:-2px}' +
     '.cx-dos{margin:0 0 14px}.cx-dos .card{margin-top:12px}.cx-dos h2{font-size:17px;font-weight:900;margin:0}.cx-dos h3{font-size:13px;font-weight:900;margin:14px 0 6px;color:var(--gold-a);text-transform:uppercase;letter-spacing:.06em}.cx-dos .hd{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}.cx-dos .hd img{width:84px;height:84px;object-fit:cover;border-radius:10px;background:#fff;flex:none}.cx-dos .hd .t{flex:1;min-width:240px}.cx-dos .hd .t .sub{font-size:12.5px;color:var(--text-2);margin-top:4px;line-height:1.5}.cx-dos .hd .t .sub b{color:var(--text)}' +
+    '.cx-ebbox>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.cx-ebbox>summary::-webkit-details-marker{display:none}.cx-ebbox>summary .t{font-weight:900;font-size:15px}.cx-ebbox>summary .n{font-size:12px;color:var(--text-3)}.cx-ebbox>summary .n b.u{color:var(--bad)}.cx-ebbox>summary .ch{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}.cx-ebbox>summary .tog::after{content:"▾";color:var(--text-3)}.cx-ebbox[open]>summary .tog::after{content:"▴"}' +
+    '.cx-eblist{display:flex;flex-direction:column;gap:2px;max-height:420px;overflow:auto;padding-right:4px}.cx-ebrow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;text-decoration:none;color:var(--text);font-size:12px;border:1px solid transparent}.cx-ebrow:hover{border-color:var(--gold-line-hi);background:var(--panel)}.cx-ebrow.unread .s{font-weight:800}.cx-ebrow .w{color:var(--text-3);flex:0 0 42px}.cx-ebrow .a{color:var(--text-2);font-weight:700;flex:0 0 auto}.cx-ebrow .s{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cx-ebrow .i{color:var(--text-3);font-size:11px;flex:0 0 auto}' +
     '.cx-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cx-pill{border-radius:99px;padding:3px 10px;font-size:11px;font-weight:800;background:var(--panel-2);color:var(--text-2);border:1px solid var(--gold-line)}.cx-pill.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}.cx-pill.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}.cx-pill.warn{background:rgba(233,169,60,.16);color:var(--gold-a);border-color:transparent}' +
     '.cx-facts{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:10px}@media (max-width:1100px){.cx-facts{grid-template-columns:repeat(4,minmax(0,1fr))}}.cx-fact{min-width:0;border:1px solid var(--gold-line);border-radius:10px;padding:6px 8px;background:var(--panel-2)}.cx-fact .l{font-size:8.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cx-fact .v{font-size:13px;font-weight:900;margin-top:2px;color:var(--tone,var(--text));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cx-fact .s{font-size:10.5px;color:var(--text-3);margin-top:1px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.cx-verd{border:1px solid var(--gold-a);border-radius:12px;padding:10px 14px;margin-top:12px;background:linear-gradient(180deg,rgba(233,169,60,.09),var(--panel) 60px)}.cx-verd ul{margin:6px 0 0;padding-left:18px}.cx-verd li{font-size:12.5px;line-height:1.55;margin:3px 0}.cx-verd li b{color:var(--text)}.cx-verd li.bad{color:var(--bad)}.cx-verd li.ok{color:var(--ok)}' +
@@ -1459,6 +1461,16 @@
     else { V.push(['ok', 'No customer-service conversation with this buyer in the shadow’s window.']); }
     if (openPO.length) { V.push(['bad', '<b>Open on eBay:</b> ' + openPO.map(function (c) { return esc(c.kind) + ' ' + esc(c.status) + (c.reason ? ' (' + esc(c.reason) + ')' : ''); }).join('; ') + '.']); }
     if (refunded && cancel !== 'CANCELED') { V.push(['warn', '<b>' + cxlMoney(refunded) + ' refunded</b> on this order already.']); }
+    /* 11 Dec (owner): the feedback this buyer left us — on this order first, then on any other */
+    var fbAll = d.feedback || [], itemIds = {};
+    if (item0.item_id) { itemIds[String(item0.item_id)] = 1; } li.forEach(function (x) { if (x.legacyItemId) { itemIds[String(x.legacyItemId)] = 1; } });
+    var fbThis = fbAll.filter(function (f) { return itemIds[String(f.item_id)] && (!created || !f.at || f.at >= created); });
+    var fbOther = fbAll.filter(function (f) { return fbThis.indexOf(f) < 0; });
+    var fbTone = function (t) { return /neg/i.test(t) ? 'bad' : /neu/i.test(t) ? 'warn' : 'ok'; };
+    var fbWord = function (t) { return /neg/i.test(t) ? 'NEGATIVE' : /neu/i.test(t) ? 'NEUTRAL' : 'POSITIVE'; };
+    if (fbThis.length) { var f0 = fbThis[0]; V.push([fbTone(f0.type), 'The buyer left <b>' + fbWord(f0.type) + ' feedback</b> on this order ' + esc(cxUk(f0.at)) + ' UK' + (f0.text ? ': “' + esc(f0.text) + '”' : '') + '.']); }
+    else if (fbOther.length) { var neg = fbOther.filter(function (f) { return /neg/i.test(f.type); }).length; V.push([neg ? 'warn' : '', 'No feedback on this order yet; this buyer left <b>' + fbOther.length + '</b> feedback' + (fbOther.length === 1 ? '' : 's') + ' on other orders' + (neg ? ', <b>' + neg + ' negative</b>' : ', none negative') + '.']); }
+    else { V.push(['', 'No feedback from this buyer yet.']); }
     if (d.buyer_orders.length > 1) { var others = d.buyer_orders.filter(function (o) { return o.order_id !== d.order_id; }); V.push(['', 'This buyer has <b>' + others.length + '</b> other order' + (others.length === 1 ? '' : 's') + ' with us' + (others.some(function (o) { return o.account !== d.account; }) ? ' across ' + Object.keys(others.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' accounts' : '') + ' — listed below.']); }
     if (book) { V.push(['', 'Order book: tab <b>' + esc(book.tab) + '</b>, the team’s Delivery Status “<b>' + esc(book.status || '—') + '</b>”' + (book.ali_order ? ', supplier order ' + esc(book.ali_order) : '') + (book.cost ? ', cost ' + esc(book.cost) : '') + (Number(book.cancelled) ? ', <b style="color:var(--bad)">marked cancelled (yellow)</b>' : '') + '.']); }
     d.notes.forEach(function (n) { V.push(['warn', esc(n)]); });
@@ -1479,7 +1491,8 @@
       cxlFact('Last scan', lastScan ? esc(cxlAgo(lastScan)) : '–', tr && tr.latest_desc ? esc(tr.latest_desc) : '', lastScan && cxlDays(lastScan) > 4 && !delivered ? 'bad' : '') +
       cxlFact('Conversations', d.cases.length, unansCases.length ? '<b style="color:var(--bad)">' + unansCases.length + ' unanswered</b>' : d.cases.length ? 'all answered or closed' : 'none in the shadow', unansCases.length ? 'bad' : 'ok') +
       cxlFact('Cases / returns / INR', d.post_order.length, openPO.length ? '<b style="color:var(--bad)">' + openPO.length + ' open</b>' : d.post_order.length ? 'all closed' : 'none', openPO.length ? 'bad' : 'ok') +
-      cxlFact('Buyer’s orders', d.buyer_orders.length, d.buyer_orders.length > 1 ? 'on ' + Object.keys(d.buyer_orders.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' account(s)' : '') + '</div>';
+      cxlFact('Buyer’s orders', d.buyer_orders.length, d.buyer_orders.length > 1 ? 'on ' + Object.keys(d.buyer_orders.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' account(s)' : '') +
+      cxlFact('Feedback', fbThis.length ? fbWord(fbThis[0].type).toLowerCase().replace(/^\w/, function (x) { return x.toUpperCase(); }) : fbOther.length ? 'none on this order' : 'none yet', fbThis.length ? (fbThis[0].text ? esc(fbThis[0].text.slice(0, 60)) : esc(cxUk(fbThis[0].at))) : fbOther.length ? fbOther.length + ' on other orders' : '', fbThis.length ? fbTone(fbThis[0].type) : '') + '</div>';
     /* the journey */
     var steps = [['Ordered', created], ['Dispatched', shipped], ['First scan', tr && tr.first_scan_at], ['Left China', tr && tr.left_china_at], ['Arrived UK', tr && tr.arrived_uk_at], ['Customs cleared', tr && tr.customs_out_at], ['With UK courier', tr && tr.national_at], ['Local depot', tr && tr.local_at], ['Out for delivery', tr && tr.ofd_at], ['Delivered', delivered]];
     var lastDone = -1; steps.forEach(function (st, i) { if (st[1]) { lastDone = i; } });
@@ -1540,8 +1553,46 @@
   function cxpMoney(n) { return n.refund ? (n.currency === 'GBP' || !n.currency ? '£' : n.currency + ' ') + Number(n.refund).toFixed(2) : ''; }
   function cxpDueHot(iso) { var t = Date.parse(iso); return isFinite(t) && t - Date.now() < 24 * 36e5; }
   function cxpLoad() {
+    cxEbLoad();
     return api('csPostOrderBoard', { days: 60 }).then(function (d) { CXP.data = d; cxpPaint(); })
       .catch(function (e) { setHTML('cxPo', '<div class="cx-hint">eBay cancellations, returns and disputes did not load: ' + esc((e && e.message) || e) + '</div>'); });
+  }
+  /* 11 Dec (owner): eBay's own messages (sender eBay) across all accounts — a folded box: counts on the summary, the
+     list only when opened, so the page stays light. Each line opens that account's eBay inbox in a new tab. */
+  var CXEB = { data: null, acct: 'ALL' };
+  function cxEbLoad() {
+    return api('csEbayNotices', { days: 7 }).then(function (d) { CXEB.data = d; cxEbPaint(); })
+      .catch(function (e) { setHTML('cxEb', '<div class="cx-hint">eBay’s messages did not load: ' + esc((e && e.message) || e) + '</div>'); });
+  }
+  function cxEbKind(s) {
+    s = String(s || '');
+    return /negative|neutral|feedback/i.test(s) ? ['Feedback', 'warn'] : /return|refund|dispute|case|inquiry|item not received|INR/i.test(s) ? ['Case', 'bad'] : /policy|violation|restrict|suspend|defect|below standard|warning/i.test(s) ? ['Policy', 'bad'] : /payout|funds|payment|fee|invoice/i.test(s) ? ['Money', ''] : /sold|order|shipped|dispatch|tracking|label/i.test(s) ? ['Order', 'ok'] : /promot|offer|coupon|listing|best match|insights|tips/i.test(s) ? ['Promo', ''] : ['Notice', ''];
+  }
+  function cxEbPaint() {
+    var d = CXEB.data, box = $('cxEb'); if (!d || !box) { return; }
+    var rows = d.rows || [], accts = d.accounts || [];
+    var unread = rows.filter(function (r) { return !r.read; }).length;
+    var shown = CXEB.acct === 'ALL' ? rows : rows.filter(function (r) { return r.account === CXEB.acct; });
+    var kinds = {}; shown.forEach(function (r) { var k = cxEbKind(r.subject)[0]; kinds[k] = (kinds[k] || 0) + 1; });
+    var h = '<details class="cx-ebbox"><summary><span class="t">eBay’s own messages</span><span class="n">' + rows.length + ' in ' + d.days + ' days' + (unread ? ' · <b class="u">' + unread + ' unread</b>' : '') + '</span>' +
+      '<span class="ch">' + accts.map(function (a) { return '<span class="cx-pill' + (a.unread ? ' warn' : '') + '">' + esc(a.account) + ' ' + a.n + '</span>'; }).join('') + '</span><span class="tog"></span></summary>';
+    h += '<div class="body"><div class="cx-chips" style="margin:6px 0 8px"><span class="cx-chip' + (CXEB.acct === 'ALL' ? ' on' : '') + '" data-cxeb-acct="ALL">All accounts</span>' + accts.map(function (a) { return '<span class="cx-chip' + (CXEB.acct === a.account ? ' on' : '') + '" data-cxeb-acct="' + esc(a.account) + '">' + esc(a.account) + ' · ' + a.n + '</span>'; }).join('') +
+      '<span class="cx-rw">' + Object.keys(kinds).map(function (k) { return k + ' ' + kinds[k]; }).join(' · ') + '</span></div>';
+    if (!shown.length) { h += '<div class="cx-hint" style="padding:0 0 4px">No messages from eBay in the last ' + d.days + ' days' + (CXEB.acct === 'ALL' ? '' : ' on ' + esc(CXEB.acct)) + '.</div>'; }
+    else {
+      var day = '';
+      h += '<div class="cx-eblist">';
+      shown.slice(0, 120).forEach(function (r) {
+        var dk = cxlDayKey(r.at); if (dk !== day) { day = dk; h += '<div class="cx-dayline"><span>' + esc(cxlDayName(r.at)) + '</span></div>'; }
+        var k = cxEbKind(r.subject);
+        h += '<a class="cx-ebrow' + (r.read ? '' : ' unread') + '" href="https://mesg.ebay.co.uk/mesgweb/ViewMessages/0" target="_blank" rel="noopener" title="opens eBay messages in a new tab">' +
+          '<span class="w">' + esc(cxlTime(r.at)) + '</span><span class="cx-pill' + (k[1] ? ' ' + k[1] : '') + '">' + k[0] + '</span><span class="a">' + esc(r.account) + '</span><span class="s">' + esc(r.subject || '(no subject)') + '</span>' + (r.item_id ? '<span class="i">item ' + esc(r.item_id) + '</span>' : '') + '</a>';
+      });
+      h += '</div>';
+      if (shown.length > 120) { h += '<div class="cx-hint" style="padding:6px 0 0">' + (shown.length - 120) + ' older messages not shown.</div>'; }
+    }
+    h += '<div class="cx-hint" style="padding:8px 0 0">Headers as eBay delivers them to each account’s inbox, read by the Engine’s 2-minute watch since 11 Dec. The words of each message are on eBay.</div></div></details>';
+    box.innerHTML = h;
   }
   function cxpRec(r, inCard) {
     var n = r.n || {}, open = r.open, due = n.respond_by || '';
@@ -1660,7 +1711,9 @@
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
         '<div class="hint">Either number on its own, or both. Enter works too. The case builds right under these bars: the order from eBay, the parcel from the global tracking, every message with the buyer, eBay cases, the buyer’s other orders, the books.</div></div>' +
         '<div id="cxLook"></div>' +
-        '<div class="card enter d2" style="margin-bottom:14px"><div class="bd" id="cxPo"><div class="spinner"></div></div></div></div>' +
+        '<div class="card enter d2" style="margin-bottom:14px"><div class="bd" id="cxPo"><div class="spinner"></div></div></div>' +
+        /* 11 Dec (owner): eBay's own messages to every account, one folded box, counts in the summary */
+        '<div class="card enter d2" style="margin-bottom:14px"><div class="bd" id="cxEb"><div class="spinner"></div></div></div></div>' +
         '<div class="cx-main"><div class="card enter d2"><div class="bd">' +
         '<div class="cx-lbl" style="margin-top:0">Account</div><div class="cx-accts" id="cxAccts"></div>' +
         '<div class="cx-lbl">Dates</div><div class="cx-row" id="cxWin"></div>' +
@@ -1688,6 +1741,8 @@
         if (tf) { ev.stopPropagation(); cxFoldToggle(tf); return; }
         var tp = ev.target.closest('[data-cx-po],[data-cxp-box],[data-cxp-open],[data-cxp-acct],[data-cxp-det]');
         if (tp) { ev.stopPropagation(); cxpClick(tp); return; }
+        var tb = ev.target.closest('[data-cxeb-acct]');
+        if (tb) { ev.stopPropagation(); CXEB.acct = tb.getAttribute('data-cxeb-acct'); cxEbPaint(); var od = $('cxEb') && $('cxEb').querySelector('details'); if (od) { od.open = true; } return; }
         var te = ev.target.closest('[data-cxe-win],[data-cxe-acct],[data-cxe-kind],[data-cxe-cause],[data-cxe-ex],[data-cxe-live]');
         if (te) {
           ev.stopPropagation();
