@@ -13,7 +13,7 @@
   }
   var CSS = '.hm-box{border:1px solid var(--gold-line,#5a4a2a);border-radius:12px;margin:0 0 14px;background:var(--panel,#1d1b17)}' +
     '.hm-box>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px 14px;font-size:13px}.hm-box>summary::-webkit-details-marker{display:none}' +
-    '.hm-box .t{font-weight:800}.hm-box .n{color:var(--text-2,#aaa)}.hm-box .n b{color:var(--bad,#e5533d)}.hm-box .ok0{color:var(--ok,#3fb950)}' +
+    '.hm-box .hm-car{width:10px;color:var(--text-2,#aaa)}.hm-box .hm-open{margin-left:auto;font-size:11.5px;color:var(--gold,#d4a94a);white-space:nowrap}.hm-box .t{font-weight:800}.hm-box .n{color:var(--text-2,#aaa)}.hm-box .n b{color:var(--bad,#e5533d)}.hm-box .ok0{color:var(--ok,#3fb950)}' +
     '.hm-list{padding:0 14px 12px}.hm-row{border-top:1px solid var(--gold-line,#3a3326);padding:10px 0;display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,2.4fr) auto;gap:12px;align-items:start;font-size:12.5px}' +
     '@media(max-width:900px){.hm-row{grid-template-columns:1fr}}.hm-row .who b{font-size:13px}.hm-row .mute{color:var(--text-2,#aaa);font-size:11.5px}' +
     '.hm-row .msg{white-space:pre-wrap;max-height:110px;overflow:auto;background:rgba(255,255,255,.03);border-radius:8px;padding:6px 8px;font-size:12px}' +
@@ -25,8 +25,14 @@
     var d = HM.data;
     if (!d) { el.innerHTML = ''; return; }
     var held = d.held || [];
-    var h = '<details class="hm-box"' + (HM.open || held.length ? ' open' : '') + '><summary><span class="t">Held for Seller Hub</span>' +
-      (held.length ? '<span class="n"><b>' + held.length + '</b> message' + (held.length === 1 ? '' : 's') + ' eBay did not take — send from Seller Hub (nothing is lost)</span>' : '<span class="n ok0">nothing waiting — every message went</span>') + '</summary>';
+    /* 12 Dec (owner): the box stays folded to ONE line — how many wait and why — and opens on a press; the open/closed
+       state is kept through the 2-minute refreshes */
+    var cut = held.filter(function (r) { return /cut off while sending/.test(r.why || ''); }).length, other = held.length - cut;
+    var parts = [];
+    if (cut) parts.push(cut + ' cut off mid-send (look in Seller Hub first)');
+    if (other) parts.push(other + ' refused by eBay (send from Seller Hub)');
+    var h = '<details class="hm-box"' + (HM.open && held.length ? ' open' : '') + '><summary><span class="hm-car">' + (held.length ? (HM.open ? '▾' : '▸') : '') + '</span><span class="t">Held for Seller Hub</span>' +
+      (held.length ? '<span class="n"><b>' + held.length + '</b> message' + (held.length === 1 ? '' : 's') + ' waiting — ' + parts.join(' · ') + ' · nothing is lost</span><span class="hm-open">' + (HM.open ? 'press to fold' : 'press to see them') + '</span>' : '<span class="n ok0">nothing waiting — every message went</span>') + '</summary>';
     if (held.length) {
       h += '<div class="hm-list">';
       held.forEach(function (r) {
@@ -65,7 +71,11 @@
     mount: function (el) {
       if (!el) return;
       hmStyle();
-      if (!el.__hm) { el.__hm = 1; el.addEventListener('click', function (ev) { hmClick(ev, el); }); }
+      if (!el.__hm) {
+        el.__hm = 1;
+        el.addEventListener('click', function (ev) { hmClick(ev, el); });
+        el.addEventListener('toggle', function (ev) { var dt = ev.target; if (!dt || !dt.classList || !dt.classList.contains('hm-box')) return; if (HM.open !== dt.open) { HM.open = dt.open; hmPaint(el); } }, true);
+      }
       hmPaint(el); hmLoad(el);
       var tick = setInterval(function () { if (!document.body.contains(el)) { clearInterval(tick); return; } hmLoad(el); }, 120000);
     },
