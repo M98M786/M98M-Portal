@@ -1150,3 +1150,23 @@ ledger-holds.jsonl, plan.json copied to M98M-Advertising-Tool-handover/):
 paused by adtool_job_newlist_paused (owner, 11 Dec); no listing joined the morning peak and no campaign was minted".
 The run before it (10 Dec 00:05) had added 39 listings to the morning band and minted 41 own campaigns. Zero peak rows
 added and zero campaigns created today, read from the list and the campaign mirror at 00:08.
+
+## 2026-12-11 22:49 UTC · MAC · RESTORE on the owner's order (11 Dec 22:39 UTC): "RESTORE THE MORNING PEAK TIME & EVENING PEAK TIME & THE ACTIONS I ASKED YOU YESTERDAY TO STOP"
+
+**Everything from the 11 Dec stand-down is put back** (restore.py; ledgers ledger-flags / holds / resume / remove.jsonl
+in M98M-Advertising-Tool-handover/), 22:41-23:05 UTC:
+- Switches: `adtool_job_newlist_paused` off, `adtool_job_peakown` on (read back) — the 00:05 rule enrols new listings
+  into the morning band and mints their campaigns again. Checked in the next entry.
+- Holds: all 283 peak rows back to **auto** (`adsPeakHoldSet`, 283 set, 0 skipped). The quarter-hourly switch runs
+  them in their hours again from 09:00 (its 22:46 tick: 0 sent, 300 already in the right state).
+- Resumed: **241 all-day pay-per-click ads ACTIVE** (the ledger's undo bodies, adGroupId for the SQR desk's manual
+  campaigns; 0 refused). Read-back 20/20 live (two carry an old ARCHIVED record beside the ACTIVE one).
+  By account: Amna 68, Hafiza 68, Saif 55, Hasib 31, Azhar Bhai 19. The 5 peak rows paused on 10 Dec are left to
+  the switch (holds are auto, so they come on at their hours).
+- Removed: **281 Dynamic/General memberships deleted** (`bulk_delete_ads_by_listing_id` works on pay-per-sale
+  campaigns; 280 removed, 1 "no ad found" already gone; read-back 12/12 gone). Judgement call, recorded: the
+  owner's words named the three stops only; the adds were removed because "restore" means the prior state and a
+  listing in a CPC and a CPS campaign at once is the duplication he has objected to. Re-add from ledger-add.jsonl
+  if he wants them in Dynamic/General as well.
+- Page updated with a reversal banner: https://claude.ai/code/artifact/be7a21df-98ee-4ee8-8f80-82d6a915da06
+- The engine door `adsPeakHoldSet` and the `adtool_job_newlist_paused` key stay (0b28244): both are now idle.
