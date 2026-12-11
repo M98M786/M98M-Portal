@@ -26,7 +26,7 @@
     if (!d) { el.innerHTML = ''; return; }
     var held = d.held || [];
     var h = '<details class="hm-box"' + (HM.open || held.length ? ' open' : '') + '><summary><span class="t">Held for Seller Hub</span>' +
-      (held.length ? '<span class="n"><b>' + held.length + '</b> message' + (held.length === 1 ? '' : 's') + ' eBay’s API would not deliver — send from Seller Hub</span>' : '<span class="n ok0">nothing waiting — every message went</span>') + '</summary>';
+      (held.length ? '<span class="n"><b>' + held.length + '</b> message' + (held.length === 1 ? '' : 's') + ' eBay did not take — send from Seller Hub (nothing is lost)</span>' : '<span class="n ok0">nothing waiting — every message went</span>') + '</summary>';
     if (held.length) {
       h += '<div class="hm-list">';
       held.forEach(function (r) {

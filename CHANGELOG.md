@@ -1,3 +1,11 @@
+## 12 Dec 2026 — Held for Seller Hub catches every buyer message eBay does not take (Tracking + CS)
+
+- Owner: "put the Held for Seller Hub box on eBay Live Tracking too, so every message that fails is addressed there; going forward no buyer message may be lost". The box was already at the top of the Tracking page (11 Dec), but it only caught the 16202/20965 refusals: any other eBay error, a token or network failure, or a send the Engine was cut off in the middle of still ended as a plain "failed".
+- Tracking (`trackingNotifySend`): EVERY message eBay did not take is now held (track_notify HELD, msg_held row) with its words, the reason and the Seller Hub order link; audit TK_NOTIFY_HELD. A later successful send of the same option closes the older held copy. The result line on the page names each held order with its reason and says nothing is lost.
+- CS desk (`csShadowExecute`): every reply eBay did not take (any error, member message or return/inquiry thread) is held instead of thrown; audit CS_SHADOW_HELD. The auto thank-you closer holds a thank-you eBay refused instead of only noting it.
+- Cut-off sends: a tracking message left SENDING or a CS reply left 'sending' for 5 minutes moves into Held for Seller Hub by itself (`heldSweep`, from heldMsgList every 2 min and the CS live tick), worded "look in Seller Hub first — it may already have gone". The CS send lock now carries its time (`sending <iso>`) so a stuck lock no longer blocks the enquiry for ever.
+- Not held (by policy, shown with the reason as before): cancelled orders, orders older than 30 days, the same option already sent, a parcel with no reply of that number.
+
 ## 9 Dec 2026 (later) — eBay Live Tracking: 14 days, lists and replies at once, Edit + Save on every reply
 
 - Owner: "it showed 13 days; make it 14". The page opens on 14 days (14 days … 1 day); a person who had 13 saved is moved to 14. The engine's default span is 14 days too.

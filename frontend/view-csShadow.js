@@ -921,7 +921,7 @@
     cxDecide(card, d, 'approve', extra).then(function () {
       if (!live) { return cxAfter(d.case_key, false); }
       return api('csShadowExecute', { case_key: d.case_key, media: pics }).then(function (r) {
-        if (r && r.held) { toast('Waiting for Seller Hub — eBay’s API will not reach this buyer; the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
+        if (r && r.held) { toast('Waiting for Seller Hub — ' + ((r && r.detail) || 'eBay did not take it') + '. Nothing is lost: the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
         delete CX.media[d.case_key];
         return cxAfter(d.case_key, true);
       }).catch(function (e) { toast('Approved, but not sent: ' + String((e && e.message) || e)); return cxAfter(d.case_key, false); });
@@ -935,7 +935,7 @@
     if (!window.confirm('Send this approved reply to ' + d.buyer + ' on ' + cxName(d.account) + ' through eBay now?' + (pics.length ? '\n\nWith ' + pics.length + ' picture' + (pics.length === 1 ? '' : 's') + '.' : '') + (d.team ? '\n\nNOTE: the team has already replied to this enquiry; this would be a second message.' : '') + '\n\n' + text.slice(0, 500) + (text.length > 500 ? '…' : ''))) { return; }
     cxBusy(card, true);
     api('csShadowExecute', { case_key: d.case_key, media: pics }).then(function (r) {
-      if (r && r.held) { toast('Waiting for Seller Hub — eBay’s API will not reach this buyer; the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
+      if (r && r.held) { toast('Waiting for Seller Hub — ' + ((r && r.detail) || 'eBay did not take it') + '. Nothing is lost: the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
       delete CX.media[d.case_key];
       return cxAfter(d.case_key, true);
     }).catch(function (e) { toast(String((e && e.message) || e)); return cxAfter(d.case_key, false); });

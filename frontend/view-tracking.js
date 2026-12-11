@@ -948,7 +948,7 @@
       if (k >= jobs.length) {
         if (held.length && window.HeldMsgs) window.HeldMsgs.refresh();
         bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' +
-          (held.length ? ' <span style="color:var(--warn,#e0a800)"><b>' + cnt(held.length) + '</b> waiting for Seller Hub</span> — eBay’s API will not reach ' + (held.length === 1 ? 'this buyer' : 'these buyers') + ' (' + held.map(function (x) { return esc(x.order_id); }).join(', ') + '). ' + (held.length === 1 ? 'It is' : 'They are') + ' in “Held for Seller Hub” at the top of this page: one press copies the message and opens the order.' : '') +
+          (held.length ? ' <span style="color:var(--warn,#e0a800)"><b>' + cnt(held.length) + '</b> waiting for Seller Hub</span> — eBay did not take ' + (held.length === 1 ? 'it' : 'them') + ' (' + held.map(function (x) { return esc(x.order_id) + ': ' + esc(String(x.why || '').replace(/ — waiting in .*$/, '')); }).join('; ') + '). Nothing is lost: ' + (held.length === 1 ? 'it is' : 'they are') + ' in “Held for Seller Hub” at the top of this page — one press copies the message and opens the order.' : '') +
           (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + (f.link ? ' <a href="' + esc(f.link) + '" target="_blank" rel="noopener">open the order on eBay (Contact buyer)</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
         countTicks(sc); loadTpl();
         return;
@@ -958,12 +958,14 @@
       api('trackingNotifySend', jb.body).then(function (r) {
         var pend = [];
         (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else if (x.held) { held.push(x); setPick(x.order_id, 0, false); } else if (x.pending) pend.push(x.order_id); else fails.push(x); });
-        if (pend.length && jb.tries < 2) { jb.tries++; step(); return; }
+        if (pend.length && jb.tries < 4) { jb.tries++; step(); return; }
         pend.forEach(function (id) { fails.push({ order_id: id, why: 'the Engine did not reach this buyer in time — press Send again' }); });
         done += jb.ids.length; k++; step();
       })['catch'](function (e) {
         if (jb.tries < 1) { jb.tries++; setTimeout(step, 1500); return; }
-        jb.ids.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) }); }); done += jb.ids.length; k++; step();
+        /* 12 Dec: the page lost the Engine's answer — if the Engine had started the send and eBay did not take it, the
+           message moves into Held for Seller Hub by itself within 5 minutes; if it never started, the tick stays here */
+        jb.ids.forEach(function (id) { fails.push({ order_id: id, why: String((e && e.message) || e) + ' — the tick stays; if the Engine had begun the send it appears in “Held for Seller Hub” within 5 minutes, otherwise press Send again' }); }); done += jb.ids.length; k++; step();
       });
     };
     step();
