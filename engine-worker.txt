@@ -38379,8 +38379,9 @@ const ROUTES = {
           const first = String(o.buyer_name || '').trim().split(/\s+/)[0] || '';
           const nice = first ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : 'there';
           const title = String(o.title || 'your item').slice(0, 80);
-          text = tpl.replace(/\{name\}/gi, nice).replace(/\{order\}/gi, String(o.order_id)).replace(/\{item\}/gi, title)
-            .replace(/\{tracking\}/gi, String(tr.tracking || '')).replace(/\{courier\}/gi, String(tr.dest_cp || tr.courier || 'the courier')).slice(0, 2000);
+          /* 11 Dec (owner): the saved options are written with [BUYER NAME] / [NAME] as well as {name} — every spelling is filled */
+          text = tpl.replace(/\{name\}|\[\s*(buyer\s*)?name\s*\]/gi, nice).replace(/\{order\}|\[\s*order(\s*(number|no|id))?\s*\]/gi, String(o.order_id)).replace(/\{item\}|\[\s*item(\s*(name|title))?\s*\]/gi, title)
+            .replace(/\{tracking\}|\[\s*tracking(\s*(number|no))?\s*\]/gi, String(tr.tracking || '')).replace(/\{courier\}|\[\s*courier\s*\]/gi, String(tr.dest_cp || tr.courier || 'the courier')).slice(0, 2000);
         }
         const title = String(o.title || 'your item').slice(0, 80);
         const prior = await ctx.env.DB.prepare("SELECT opt, at FROM track_notify WHERE order_id = ?1 AND status = 'SENT' ORDER BY at DESC LIMIT 1").bind(id).first().catch(() => null);
@@ -38421,8 +38422,21 @@ const ROUTES = {
               const rx2 = await r2.text();
               ok = r2.ok && rx2.indexOf('<Ack>Failure</Ack>') < 0;
               detail = ok ? 'sent as a reply in the buyer\'s own eBay thread (eBay refused the item routes)' : ('eBay refused all three doors — ' + detail + '; thread reply: ' + (xmlTag(rx2, 'LongMessage') || xmlTag(rx2, 'ShortMessage') || ('HTTP ' + r2.status))).slice(0, 220);
-            } else {
-              detail = ('eBay refused both item routes (' + detail + ') and the buyer has no thread to reply into — message them from Seller Hub').slice(0, 220);
+            }
+            /* 11 Dec 17:30 (owner): fourth door — the same buyer's OTHER orders with this account in the last 90 days; eBay
+               pairs buyer and item per transaction, so a refusal on one item says nothing about another */
+            if (!ok) {
+              const others = (await ctx.env.DB.prepare("SELECT DISTINCT item_id, order_id FROM orders WHERE buyer = ?1 COLLATE NOCASE AND account = ?2 AND item_id != ?3 AND item_id != '' AND created_at >= ?4 ORDER BY created_at DESC LIMIT 3")
+                .bind(String(o.buyer), String(o.account), String(o.item_id), new Date(Date.now() - 90 * 86400000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
+              for (const ot of others) {
+                const xml3 = '<?xml version="1.0" encoding="utf-8"?><AddMemberMessageAAQToPartnerRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + xmlEsc(ot.item_id) + '</ItemID><MemberMessage><Subject>' + xmlEsc(subj) + '</Subject><Body>' + xmlEsc(text) + '</Body><QuestionType>Shipping</QuestionType><RecipientID>' + xmlEsc(o.buyer) + '</RecipientID></MemberMessage></AddMemberMessageAAQToPartnerRequest>';
+                const r3 = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'AddMemberMessageAAQToPartner', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body: xml3 });
+                const rx3 = await r3.text();
+                if (r3.ok && rx3.indexOf('<Ack>Failure</Ack>') < 0) { ok = true; detail = 'sent as an eBay member message on the buyer\'s other order ' + ot.order_id + ' (eBay refused the routes on this item)'; break; }
+              }
+            }
+            if (!ok && !/thread reply:/.test(detail)) {
+              detail = ('eBay\'s API refuses every door to this buyer (' + detail + '); the message can only go from Seller Hub — held for a Seller Hub send').slice(0, 220);
             }
           }
         } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
