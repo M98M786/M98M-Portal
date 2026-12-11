@@ -38162,7 +38162,7 @@ const ROUTES = {
     auth: 'cskey', fn: async (p, ctx) => {
       if (p.ok) return heldMsgFinish(ctx.env, p.id, true, 'sent from Seller Hub by the browser helper', 'helper');
       await heldMsgSchema(ctx.env);
-      await ctx.env.DB.prepare("UPDATE msg_held SET claimed_at = '', why = ?2 WHERE id = ?1 AND status = 'HELD'").bind(Number(p.id) || 0, ('helper could not send: ' + String(p.detail || '')).slice(0, 300)).run();
+      await ctx.env.DB.prepare("UPDATE msg_held SET claimed_at = '', why = ?2 WHERE id = ?1 AND status = 'HELD'").bind(Number(p.id) || 0, ('helper could not send: ' + String(p.detail || '')).slice(0, 1500)).run();
       return { status: 'HELD' };
     },
   },
