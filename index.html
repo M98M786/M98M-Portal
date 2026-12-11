@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261211-1305';
+var BUILD = '20261211-1308';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -22261,8 +22261,9 @@ VIEW_CSS.push(
       shown.slice(0, 120).forEach(function (r) {
         var dk = cxlDayKey(r.at); if (dk !== day) { day = dk; h += '<div class="cx-dayline"><span>' + esc(cxlDayName(r.at)) + '</span></div>'; }
         var k = cxEbKind(r.subject);
+        var subj = String(r.subject || '').replace(/&apos;|&#39;/g, '’').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
         h += '<a class="cx-ebrow' + (r.read ? '' : ' unread') + '" href="https://mesg.ebay.co.uk/mesgweb/ViewMessages/0" target="_blank" rel="noopener" title="opens eBay messages in a new tab">' +
-          '<span class="w">' + esc(cxlTime(r.at)) + '</span><span class="cx-pill' + (k[1] ? ' ' + k[1] : '') + '">' + k[0] + '</span><span class="a">' + esc(r.account) + '</span><span class="s">' + esc(r.subject || '(no subject)') + '</span>' + (r.item_id ? '<span class="i">item ' + esc(r.item_id) + '</span>' : '') + '</a>';
+          '<span class="w">' + esc(cxlTime(r.at)) + '</span><span class="cx-pill' + (k[1] ? ' ' + k[1] : '') + '">' + k[0] + '</span><span class="a">' + esc(r.account) + '</span><span class="s">' + esc(subj || '(no subject)') + '</span>' + (r.item_id ? '<span class="i">item ' + esc(r.item_id) + '</span>' : '') + '</a>';
       });
       h += '</div>';
       if (shown.length > 120) { h += '<div class="cx-hint" style="padding:6px 0 0">' + (shown.length - 120) + ' older messages not shown.</div>'; }
