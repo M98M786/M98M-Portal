@@ -37714,6 +37714,47 @@ const ROUTES = {
       return { days, since, rows, accounts: Object.values(byAcct).sort((a, b) => b.n - a.n), now: new Date().toISOString() };
     },
   },
+  /* 11 Dec (owner): one-off catch-up of eBay's own messages — the last N days of inbox headers per account (2 pages of 100),
+     so the box is not empty on its first day. Owner only; about 12 eBay calls. */
+  csEbayNoticesBackfill: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user || (['Management', 'Ops Head'].indexOf(ctx.user.role) < 0 && !ctx.user.super)) throw new AuthError('auth');
+      const env = ctx.env;
+      await ensureCsShadowSchema(env);
+      const days = Math.max(1, Math.min(7, Number(p.days) || 3));
+      const accts = ((await env.DB.prepare("SELECT account, MAX(account_name) AS account_name FROM cs_shadow_cases WHERE day >= ?1 AND account != '' GROUP BY account").bind(ttUkYmd(Date.now() - 30 * 864e5)).all()).results || []);
+      const iso = (d) => d.toISOString().replace(/\.\d+Z$/, '.000Z');
+      const out = { accounts: [], kept: 0, errors: [] };
+      for (const a of accts) {
+        const slug = String(a.account);
+        try {
+          const name = await csShadowAccountName(env, slug, a.account_name);
+          if (!name) { out.errors.push(slug + ': no connected account'); continue; }
+          const tok = await ebayAccessToken(env, name);
+          const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetMyMessages', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
+          let kept = 0;
+          for (let page = 1; page <= 2; page++) {
+            const hr = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetMyMessagesRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnHeaders</DetailLevel><FolderID>0</FolderID>' +
+              '<StartTime>' + iso(new Date(Date.now() - days * 864e5)) + '</StartTime><EndTime>' + iso(new Date(Date.now() + 120000)) + '</EndTime><Pagination><EntriesPerPage>100</EntriesPerPage><PageNumber>' + page + '</PageNumber></Pagination></GetMyMessagesRequest>' });
+            const hx = await hr.text();
+            if (!hr.ok || hx.indexOf('<Ack>Failure</Ack>') >= 0) { out.errors.push(slug + ': ' + (xmlTag(hx, 'LongMessage') || 'HTTP ' + hr.status).slice(0, 120)); break; }
+            const stmts = [];
+            const msgs = hx.match(/<Message>[\s\S]*?<\/Message>/g) || [];
+            for (const mm of msgs) {
+              const sender = String(xmlTag(mm, 'Sender') || '').trim(), id = String(xmlTag(mm, 'MessageID') || ''), at = String(xmlTag(mm, 'ReceiveDate') || '').trim();
+              if (!sender || !id || !at || !/^(ebay|csfeedback|noreply|no-reply)\b/i.test(sender)) continue;
+              stmts.push(env.DB.prepare('INSERT INTO ebay_notices (msg_id, account, sender, subject, item_id, at, read) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(msg_id) DO UPDATE SET read = ?7').bind(id, String(a.account_name || name), sender, String(xmlTag(mm, 'Subject') || '').slice(0, 300), String(xmlTag(mm, 'ItemID') || '').trim(), at, /<Read>true<\/Read>/.test(mm) ? 1 : 0));
+            }
+            for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40)).catch(() => {});
+            kept += stmts.length;
+            if (msgs.length < 100) break;
+          }
+          out.accounts.push({ account: String(a.account_name || name), kept }); out.kept += kept;
+        } catch (e) { out.errors.push(slug + ': ' + String(e && e.message || e).slice(0, 120)); }
+      }
+      return out;
+    },
+  },
   csShadowCase: {
     auth: 'any', fn: async (p, ctx) => {
       if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');

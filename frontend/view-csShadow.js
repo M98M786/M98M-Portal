@@ -1559,9 +1559,9 @@
   }
   /* 11 Dec (owner): eBay's own messages (sender eBay) across all accounts — a folded box: counts on the summary, the
      list only when opened, so the page stays light. Each line opens that account's eBay inbox in a new tab. */
-  var CXEB = { data: null, acct: 'ALL' };
+  var CXEB = { data: null, acct: 'ALL', kind: null };
   function cxEbLoad() {
-    return api('csEbayNotices', { days: 7 }).then(function (d) { CXEB.data = d; cxEbPaint(); })
+    return api('csEbayNotices', { days: 3 }).then(function (d) { CXEB.data = d; cxEbPaint(); })
       .catch(function (e) { setHTML('cxEb', '<div class="cx-hint">eBay’s messages did not load: ' + esc((e && e.message) || e) + '</div>'); });
   }
   function cxEbKind(s) {
@@ -1574,10 +1574,11 @@
     var unread = rows.filter(function (r) { return !r.read; }).length;
     var shown = CXEB.acct === 'ALL' ? rows : rows.filter(function (r) { return r.account === CXEB.acct; });
     var kinds = {}; shown.forEach(function (r) { var k = cxEbKind(r.subject)[0]; kinds[k] = (kinds[k] || 0) + 1; });
+    if (CXEB.kind) { shown = shown.filter(function (r) { return cxEbKind(r.subject)[0] === CXEB.kind; }); }
     var h = '<details class="cx-ebbox"><summary><span class="t">eBay’s own messages</span><span class="n">' + rows.length + ' in ' + d.days + ' days' + (unread ? ' · <b class="u">' + unread + ' unread</b>' : '') + '</span>' +
       '<span class="ch">' + accts.map(function (a) { return '<span class="cx-pill' + (a.unread ? ' warn' : '') + '">' + esc(a.account) + ' ' + a.n + '</span>'; }).join('') + '</span><span class="tog"></span></summary>';
     h += '<div class="body"><div class="cx-chips" style="margin:6px 0 8px"><span class="cx-chip' + (CXEB.acct === 'ALL' ? ' on' : '') + '" data-cxeb-acct="ALL">All accounts</span>' + accts.map(function (a) { return '<span class="cx-chip' + (CXEB.acct === a.account ? ' on' : '') + '" data-cxeb-acct="' + esc(a.account) + '">' + esc(a.account) + ' · ' + a.n + '</span>'; }).join('') +
-      '<span class="cx-rw">' + Object.keys(kinds).map(function (k) { return k + ' ' + kinds[k]; }).join(' · ') + '</span></div>';
+      '<span class="cx-rw" style="display:flex;gap:4px;flex-wrap:wrap">' + ['Case', 'Feedback', 'Policy', 'Money', 'Order', 'Promo', 'Notice'].filter(function (k) { return kinds[k]; }).map(function (k) { return '<span class="cx-chip' + (CXEB.kind === k ? ' on' : '') + '" data-cxeb-kind="' + k + '">' + k + ' · ' + kinds[k] + '</span>'; }).join('') + '</span></div>';
     if (!shown.length) { h += '<div class="cx-hint" style="padding:0 0 4px">No messages from eBay in the last ' + d.days + ' days' + (CXEB.acct === 'ALL' ? '' : ' on ' + esc(CXEB.acct)) + '.</div>'; }
     else {
       var day = '';
@@ -1741,8 +1742,8 @@
         if (tf) { ev.stopPropagation(); cxFoldToggle(tf); return; }
         var tp = ev.target.closest('[data-cx-po],[data-cxp-box],[data-cxp-open],[data-cxp-acct],[data-cxp-det]');
         if (tp) { ev.stopPropagation(); cxpClick(tp); return; }
-        var tb = ev.target.closest('[data-cxeb-acct]');
-        if (tb) { ev.stopPropagation(); CXEB.acct = tb.getAttribute('data-cxeb-acct'); cxEbPaint(); var od = $('cxEb') && $('cxEb').querySelector('details'); if (od) { od.open = true; } return; }
+        var tb = ev.target.closest('[data-cxeb-acct],[data-cxeb-kind]');
+        if (tb) { ev.stopPropagation(); if (tb.hasAttribute('data-cxeb-acct')) { CXEB.acct = tb.getAttribute('data-cxeb-acct'); } else { var kk = tb.getAttribute('data-cxeb-kind'); CXEB.kind = CXEB.kind === kk ? null : kk; } cxEbPaint(); var od = $('cxEb') && $('cxEb').querySelector('details'); if (od) { od.open = true; } return; }
         var te = ev.target.closest('[data-cxe-win],[data-cxe-acct],[data-cxe-kind],[data-cxe-cause],[data-cxe-ex],[data-cxe-live]');
         if (te) {
           ev.stopPropagation();
