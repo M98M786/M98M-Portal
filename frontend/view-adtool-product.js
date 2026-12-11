@@ -438,11 +438,11 @@
       var st = rs.map(function (r) { return r.split('-').map(Number); });
       if (st.every(function (x) { return x[0] < 15 && x[1] <= 15 && x[1] > x[0]; })) return 'morning';
       if (st.every(function (x) { return x[0] >= 15; })) return 'evening';
-      return '';
+      return st.length && st[0][0] >= 15 ? 'evening' : 'morning';
     };
     var bk = P && P.on_list ? bandOf(P.hours) : 'allday';
     var pg = bk === 'morning' ? ['adtoolPeakMorning', 'Morning Peak time'] : bk === 'evening' ? ['adtoolPeakEvening', 'Evening Peak time']
-      : bk === 'allday' ? ['adtoolPeakAllDay', 'All day Peak Time'] : ['adtoolPeak', 'Peak time listings'];
+      : bk === 'allday' ? ['adtoolPeakAllDay', 'All day Peak Time'] : ['adtoolPeakMorning', 'Morning Peak time'];
     var link = ' <a href="#' + pg[0] + '" style="color:var(--gold-a);font-weight:700">' + pg[1] + '</a>';
     if (P == null) return '<div>Peak time: <b style="color:var(--text)">not known</b></div>';
     if (!P.on_list) {

@@ -466,7 +466,7 @@
            its own and nobody knows where to turn it back on. */
         api('adtoolApplyPage', { op: 'undo', id: Number(id) }).then(function (r) {
           toast(r && r.peak_disarmed
-            ? 'Undone. This listing\'s own switching has been turned off: turn it back on from Peak time listings.'
+            ? 'Undone. This listing\'s own switching has been turned off: turn it back on with Change hours on its Morning or Evening Peak time row.'
             : 'Undone');
           loadLive();
         })['catch'](function (e) { toast(e.message); });

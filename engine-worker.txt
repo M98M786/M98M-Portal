@@ -17815,7 +17815,7 @@ async function adPeakCohortRead(env, acct, band) {
   }
   const all = adPeakCohortEntries(rows);
   /* 27 Nov: one band of the list — the rows whose hours fall in the morning or in the evening */
-  const entries = band ? all.filter(e => adPeakBandOf(e.ranges) === band) : all;
+  const entries = band ? all.filter(e => adPeakHomeBand(e.ranges) === band) : all;
   return {
     entries: entries, sql: adPeakCohortSql(entries), rows_read: rows.length, cap: ADTOOL_PEAK_COHORT_CAP, band: band || '',
     held_back: Math.max(0, rows.length - all.length), account: acct || '', as_of: new Date().toISOString(),
@@ -19214,6 +19214,16 @@ function adPeakBandOf(ranges) {
   if (rs.every(r => Number(r[0]) < 15 && Number(r[1]) > Number(r[0]) && Number(r[1]) <= 15)) return 'morning';
   if (rs.every(r => Number(r[0]) >= 15)) return 'evening';
   return 'mixed';
+}
+/* 11 Dec (owner): the page a row lives on, now the Peak time listings page is gone. Morning and
+   evening rows stay where they are; a row crossing both lives on the page of its FIRST stretch, and
+   a row with no hours on Morning. Only for placing a row — the spend-rule limit still reads
+   adPeakBandOf, so a mixed row keeps the general limit. */
+function adPeakHomeBand(ranges) {
+  const b = adPeakBandOf(ranges);
+  if (b === 'morning' || b === 'evening') return b;
+  const rs = (ranges || []).filter(r => Array.isArray(r) && r.length >= 2);
+  return rs.length && Number(rs[0][0]) >= 15 ? 'evening' : 'morning';
 }
 function adPeakHoursText(ranges) {
   const pad = h => String(Number(h)).padStart(2, '0');

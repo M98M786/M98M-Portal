@@ -72,6 +72,16 @@
     if (rs.every(function (r) { return r[0] >= 15; })) return 'evening';
     return 'mixed';
   }
+  /* 11 Dec (owner): the Peak time listings page is gone, so every row needs a page of its own. A row
+     whose hours cross both parts of the day (12-17, 09-13,17-22) lives on the page of its FIRST
+     stretch; a row with no hours readable lives on Morning, marked, until somebody gives it hours.
+     The engine's adPeakHomeBand is this rule, so the cohort and the page agree. */
+  function pkHomeBand(hours) {
+    var b = pkBandOf(hours);
+    if (b === 'morning' || b === 'evening') return b;
+    var m = /(\d{1,2})\s*-\s*\d{1,2}/.exec(String(hours == null ? '' : hours));
+    return m && Number(m[1]) >= 15 ? 'evening' : 'morning';
+  }
   var PK = { band: '', nocamp: null, nocampErr: '', allMode: 'all', h24: {}, h24Busy: false, view: '', gview: 'none', tab: 'suggested', account: '', data: null, busy: false, edit: null, ranges: [],
     item: '', note: '', pick: '', pickName: '', camps: null, campFor: '', campNote: '', campErr: '', campBusy: false,
     /* CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov): the listing whose campaign is open for
@@ -148,6 +158,7 @@
     '#pktRows.pk-g-none .ac-dsec:has([data-ac-daily]),#pktRows.pk-g-h24 .ac-dsec:has([data-ac-daily]){display:none}',
     '.pk-rline{font-size:10.5px;color:var(--text-2);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
     '.pk-rline .minibtn{padding:2px 8px;font-size:10px}',
+    '.pk-holdbar{display:inline-flex;gap:0;border-radius:6px;overflow:hidden}.pk-holdbar .minibtn{border-radius:0;margin:0}.pk-holdbar .minibtn.on{background:rgba(242,193,78,.2);border-color:var(--gold-a);color:#fff;opacity:1}',
     '.pk-box{border-color:rgba(242,176,53,.45)}',
     '.pk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:0 0 12px}',
     '.pk-tiles .pkt-kpi.on{border-color:var(--gold-b);box-shadow:0 0 0 1px var(--gold-b) inset}',
@@ -377,10 +388,13 @@
        and appears in both sidebars. */
     /* 27 Nov (owner): "remove Peak time listings first shown on the top" — hidden from the sidebar;
        the three band pages carry the list now, and this route still answers a copied link */
+    /* 11 Dec (owner): RETIRED. Everything it did is on the Morning, Evening and All day pages (the
+       hold, new hours, the campaign, the suggestions, the both-peaks rows), so the page is gone and
+       an old link to it lands on Morning Peak time. */
     hidden: true, order: 93, roles: ROLES,
     icon: PK_ICON,
-    render: function () { PK.band = ''; return pkRender('Peak time listings', 'The hours each listing should advertise in, and who switches it'); },
-    init: function () { pkInit(''); }
+    render: function () { return '<div class="hgroup enter d1"><h1>Peak time listings</h1><span class="sub">This page has been folded into Morning, Evening and All day Peak Time. Opening Morning Peak time…</span></div>'; },
+    init: function () { setTimeout(function () { location.hash = 'adtoolPeakMorning'; }, 0); }
   };
   Object.keys(PK_BANDS).forEach(function (b) {
     var B = PK_BANDS[b];
@@ -495,7 +509,7 @@
   function manualAll() { return ((PK.data && PK.data.manual) || []).filter(function (r) { return r && typeof r === 'object'; }); }
   function manual() {
     var all = manualAll();
-    if (PK.band === 'morning' || PK.band === 'evening') { return all.filter(function (r) { return pkBandOf(r.hours) === PK.band; }); }
+    if (PK.band === 'morning' || PK.band === 'evening') { return all.filter(function (r) { return pkHomeBand(r.hours) === PK.band; }); }
     return all;
   }
 
@@ -1899,10 +1913,24 @@
     }
     return manual();
   }
+  /* the system's suggestions, by listing, for the All day rows (they were the old page's first tab) */
+  function suggestedById() {
+    var o = {}; suggested().forEach(function (r) { if (r.item_id) o[String(r.item_id)] = r; }); return o;
+  }
+  /* the suggestion's hours in the form a save takes (17-22): run bands are inclusive hours */
+  function pkSuggestHours(r) {
+    var pad = function (n) { n = Number(n); return (n < 10 ? '0' : '') + n; };
+    var run = ((r && r.run) || []).filter(function (p) { return Array.isArray(p) && p.length >= 2; }).slice(0, 3);
+    if (run.length) return run.map(function (p) { return pad(p[0]) + '-' + pad(Math.min(24, Number(p[1]) + 1)); }).join(',');
+    var s = num(r && r.peak_slot);
+    return s == null ? '' : (['00-06', '06-12', '12-17', '17-24'][s] || '');
+  }
   function blacklistRows() { return ((PK.data && PK.data.blacklist) || []).filter(function (r) { return r && typeof r === 'object'; }); }
   function bandRows() {
     if (PK.view === 'stopped') return bandRowsBase().filter(function (r) { return !!r.stopped_today; });
     if (PK.view === 'blacklist') return blacklistRows();
+    if (PK.view === 'held_off' || PK.view === 'held_on') { var hv = PK.view.slice(5); return bandRowsBase().filter(function (r) { return String(r.hold || '') === hv; }); }
+    if (PK.view === 'suggested') { var sg = suggestedById(); return bandRowsBase().filter(function (r) { return !!sg[String(r.item_id)]; }); }
     return bandRowsBase();
   }
   /* 28 Nov (owner): two boxes after the overview tiles — the listings paused today by the spend rule,
@@ -1911,6 +1939,9 @@
     var host = $('pktTiles'); if (!host) return;
     if (!PK.band) { host.innerHTML = ''; return; }
     var stopped = bandRowsBase().filter(function (r) { return !!r.stopped_today; }).length, bl = blacklistRows().length;
+    var heldOff = bandRowsBase().filter(function (r) { return String(r.hold || '') === 'off'; }).length;
+    var heldOn = bandRowsBase().filter(function (r) { return String(r.hold || '') === 'on'; }).length;
+    var sgm = suggestedById(), suggN = bandRowsBase().filter(function (r) { return !!sgm[String(r.item_id)]; }).length;
     var tile = function (key, k, v, d, cls) {
       var on = PK.view === key;
       return '<div class="pkt-kpi click' + (on ? ' on' : '') + '" data-pkview="' + key + '" title="' + (on ? 'show every listing again' : 'show these listings below') + '">' +
@@ -1918,6 +1949,9 @@
     };
     host.innerHTML = '<div class="pk-tiles">' +
       (PK.band === 'allday' ? '' : tile('stopped', 'Paused today by the spend rule', cnt(stopped), 'spent the limit on ads today without a sale', stopped ? 'pk-bad' : '')) +
+      (PK.band === 'allday' ? '' : tile('held_off', 'Held off', cnt(heldOff), 'paused all day by a person, whatever its hours say', heldOff ? 'pk-warn' : '')) +
+      (PK.band === 'allday' ? '' : tile('held_on', 'Held on', cnt(heldOn), 'running all day by a person, whatever its hours say', heldOn ? 'pk-warn' : '')) +
+      (PK.band === 'allday' ? tile('suggested', 'System suggests peak hours', cnt(suggN), 'their units sell mostly in one part of the day; each row offers the suggested hours', '') : '') +
       tile('blacklist', 'CPC blacklisted', cnt(bl), 'never turned on in any CPC campaign, never picked by automation, until a person takes it off', bl ? 'pk-warn' : '') + '</div>';
     var ts = host.querySelectorAll('[data-pkview]');
     for (var i = 0; i < ts.length; i++) ts[i].onclick = function () {
@@ -1927,10 +1961,10 @@
   }
   function bandRowsPanel(B) {
     var D = PK.data || {}, rows = bandRows();
-    var h = '<div class="pkt-panel"><h3>' + esc(B.label) + ' \u00b7 ' + (PK.view === 'stopped' ? 'paused today by the spend rule' : PK.view === 'blacklist' ? 'the CPC blacklist' : 'the listings') + '</h3>' +
+    var h = '<div class="pkt-panel"><h3>' + esc(B.label) + ' \u00b7 ' + (PK.view === 'stopped' ? 'paused today by the spend rule' : PK.view === 'blacklist' ? 'the CPC blacklist' : PK.view === 'held_off' ? 'held off by a person' : PK.view === 'held_on' ? 'held on by a person' : PK.view === 'suggested' ? 'the system suggests peak hours for these' : 'the listings') + '</h3>' +
       '<div class="pkt-sub">' + (PK.band === 'allday'
-        ? 'Every listing with a live cost-per-click ad that is not on the Morning or Evening peak list, so its CPC runs all day. Data only: nothing on this page is decided by the system. <b>Best performing</b> marks the ones with ' + cnt(num(D.all_day_best_units) == null ? 50 : num(D.all_day_best_units)) + ' or more units sold through a CPC campaign.'
-        : 'The listings on the list whose hours fall in the ' + PK.band + '. Each row is drawn as the Ads command centre draws it: today and the window side by side, its Product history underneath, and its 24-hour box.') + '</div>';
+        ? 'Every listing with a live cost-per-click ad that is not on the Morning or Evening peak list, so its CPC runs all day (it is, in effect, held on). No hours rule switches these. Each row can be put on the Morning or Evening list (or at the hours the system suggests), and the <b>CPC blacklist</b> button pauses its CPC ads for good, which is how an all-day listing is held off. <b>Best performing</b> marks the ones with ' + cnt(num(D.all_day_best_units) == null ? 50 : num(D.all_day_best_units)) + ' or more units sold through a CPC campaign.'
+        : 'The listings on the list whose hours fall in the ' + PK.band + (PK.band === 'morning' ? ', plus any row whose hours cross both peaks or have no hours yet' : ', plus any row whose hours start in the evening and cross both peaks') + '. Each row carries its controls: <b>Automatic / Hold on / Hold off</b>, Change hours, Change campaign, Move to the other peak, Remove, and CPC blacklist. Each is drawn as the Ads command centre draws it, with its Product history and its 24-hour box.') + '</div>';
     if (PK.band === 'allday' && PK.data) {
       var all = (D.all_day || []), best = all.filter(function (r) { return r && r.best; });
       h += '<div class="pkt-chips" style="margin:0 0 10px">' +
@@ -1954,8 +1988,31 @@
     var acts = '';
     acts += bl ? '<button class="minibtn" data-pkunbl="' + esc(String(m.item_id)) + '" title="a person taking it off: its hours, schedule and the rules apply again">Take off the blacklist</button>'
       : '<button class="minibtn" data-pkbl="' + esc(String(m.item_id)) + '" title="pause every live CPC ad now and never turn it on again in any CPC campaign until a person takes it off">CPC blacklist</button>';
-    if (PK.band !== 'allday') acts += '<button class="minibtn" data-pkrm="' + esc(String(m.item_id)) + '">Remove</button>';
-    else acts += '<button class="minibtn" data-pkadd="' + esc(String(m.item_id)) + '" title="put this listing on the peak list; the hours are picked on the list">Add to the list</button>';
+    var mid = esc(String(m.item_id));
+    if (PK.band !== 'allday') {
+      /* 11 Dec (owner): everything the old Peak time listings page did for a row is on the row now —
+         the hold, new hours, the campaign, and moving it to the other part of the day */
+      if (pkBandOf(m.hours) !== PK.band) parts.push('<b style="color:var(--warn)">' + (pkBandOf(m.hours) === 'none' ? 'no hours yet · press Change hours' : 'hours cross both peaks · listed under its first stretch') + '</b>');
+      var hold = String(m.hold == null ? '' : m.hold);
+      if (hold === 'on' || hold === 'off') parts.push('<b style="color:var(--warn)">HELD ' + hold.toUpperCase() + '</b>' + (PK.holdBy[String(m.item_id)] ? ' by ' + esc(String(PK.holdBy[String(m.item_id)].by).split('@')[0]) : ''));
+      if (hold) {
+        acts += '<span class="pk-holdbar" title="Automatic: its hours switch it. Hold on: runs all day. Hold off: paused all day.">' +
+          [['auto', 'Automatic'], ['on', 'Hold on'], ['off', 'Hold off']].map(function (o) {
+            return '<button class="minibtn' + (hold === o[0] ? ' on' : '') + '" data-pkhold="' + esc(String(m.item_id) + '|' + o[0]) + '"' + (hold === o[0] || PK.holdBusy === String(m.item_id) ? ' disabled' : '') + '>' + o[1] + '</button>';
+          }).join('') + '</span>';
+      }
+      acts += '<button class="minibtn" data-pkedit="' + mid + '">Change hours</button>';
+      acts += '<button class="minibtn" data-pkcampedit="' + mid + '">Change campaign</button>';
+      var other = PK.band === 'morning' ? PK_BANDS.evening : PK_BANDS.morning;
+      acts += '<button class="minibtn" data-pkmove="' + mid + '" title="save it at ' + other.hours + ', the ' + other.label + ' hours, keeping its campaign and note">Move to ' + (PK.band === 'morning' ? 'Evening' : 'Morning') + ' ' + other.hours + '</button>';
+      acts += '<button class="minibtn" data-pkrm="' + mid + '">Remove</button>';
+    } else {
+      var sg = suggestedById()[String(m.item_id)], sgh = sg ? pkSuggestHours(sg) : '';
+      if (sg) parts.push('<span class="pkt-mark">system suggests ' + esc(sgh || slotName(sg)) + ' UK · ' + shareOf(sg) + ' of its units sell then</span>');
+      if (sgh) acts += '<button class="minibtn" data-pkaddh="' + esc(String(m.item_id) + '|' + sgh) + '" title="put it on the peak list at the hours its own sales point to">Add at suggested ' + esc(sgh) + '</button>';
+      acts += '<button class="minibtn" data-pkaddh="' + esc(String(m.item_id) + '|' + PK_BANDS.morning.hours) + '" title="put it on the Morning peak list, switched by the system">Add to Morning ' + PK_BANDS.morning.hours + '</button>';
+      acts += '<button class="minibtn" data-pkaddh="' + esc(String(m.item_id) + '|' + PK_BANDS.evening.hours) + '" title="put it on the Evening peak list, switched by the system">Add to Evening ' + PK_BANDS.evening.hours + '</button>';
+    }
     if (S.boxed && !S.waiting && mayDecide()) acts += '<button class="minibtn" data-pkrerun="' + esc(String(m.item_id)) + '">Run again tomorrow</button>';
     acts += pkGraphButtons();
     return '<div class="pk-rline">' + parts.join(' \u00b7 ') + acts + '</div>';
@@ -1985,6 +2042,17 @@
     for (i = 0; i < bl1.length; i++) bl1[i].onclick = function () { blacklistSet(this.getAttribute('data-pkbl'), true, this); };
     var bl0 = box.querySelectorAll('[data-pkunbl]');
     for (i = 0; i < bl0.length; i++) bl0[i].onclick = function () { blacklistSet(this.getAttribute('data-pkunbl'), false, this); };
+    /* 11 Dec (owner): the old Peak time listings page's row controls, now on every band row */
+    var hs = box.querySelectorAll('[data-pkhold]');
+    for (i = 0; i < hs.length; i++) hs[i].onclick = function () { var p = String(this.getAttribute('data-pkhold') || '').split('|'); if (p[0] && p[1]) setHold(p[0], p[1], this); };
+    var eds = box.querySelectorAll('[data-pkedit]');
+    for (i = 0; i < eds.length; i++) eds[i].onclick = function () { pkOpenEdit(this.getAttribute('data-pkedit')); };
+    var ces = box.querySelectorAll('[data-pkcampedit]');
+    for (i = 0; i < ces.length; i++) ces[i].onclick = function () { pkOpenCamp(this.getAttribute('data-pkcampedit')); };
+    var mv = box.querySelectorAll('[data-pkmove]');
+    for (i = 0; i < mv.length; i++) mv[i].onclick = function () { pkMove(this.getAttribute('data-pkmove'), this); };
+    var ah = box.querySelectorAll('[data-pkaddh]');
+    for (i = 0; i < ah.length; i++) ah[i].onclick = function () { var p = String(this.getAttribute('data-pkaddh') || '').split('|'); pkAddAt(p[0], p[1], this); };
     var gb = box.querySelectorAll('[data-pkg]');
     for (i = 0; i < gb.length; i++) gb[i].onclick = function () { pkGraphPick(this.getAttribute('data-pkg')); };
     /* the page's standing choice applies to rows drawn after it was made */
@@ -2168,7 +2236,16 @@
          its 24-hour box; nothing red */
       h += bandRuleLine(B);
       if (PK.band !== 'allday') h += rerunBoxPanel(B);
-      if (PK.band !== 'allday') { h += (PK.edit === '' || PK.edit == null) && !PK.campEdit ? pickerHtml('Add a listing to the ' + B.label + ' list', 'pktAdd', true, true) : ''; }
+      if (PK.band !== 'allday') {
+        /* 11 Dec: a row's Change hours / Change campaign opens HERE, in the add form's place, so one
+           picker is on the page at a time (the rule the old list page kept) */
+        var er = PK.edit ? pkRowOf(PK.edit) : PK.campEdit ? pkRowOf(PK.campEdit) : null;
+        var who = er ? ' · ' + esc(String(er.title || '').slice(0, 70)) : '';
+        h += '<div id="pktFormTop">' + (PK.edit
+          ? '<div class="pkt-panel">' + pickerHtml('New hours for ' + PK.edit + who, 'pktEd', false, false) + '</div>'
+          : PK.campEdit ? '<div class="pkt-panel">' + campaignForm(PK.campEdit, er) + '</div>'
+          : pickerHtml('Add a listing to the ' + B.label + ' list', 'pktAdd', true, true)) + '</div>';
+      }
       /* 28 Nov (owner): "build the Hour by hour graph on all peak pages, before the listings, for the
          listings in play in that peak time only" — the Overview's own block, asked for this page's cohort */
       h += '<div id="pktHours"></div>';
@@ -2271,53 +2348,20 @@
       var id = PK.edit;
       var bad = rangesBad(PK.ranges);
       if (bad) { toast(bad); return; }
-      var row = null;
-      manual().forEach(function (r) { if (String(r.item_id || '') === id) row = r; });
-      add({ item_id: id, hours: rangesText(PK.ranges), note: row ? String(row.note || '') : '', campaign_id: campForSave(id, row) }, this);
+      var row = pkRowOf(id);
+      add({ item_id: id, hours: rangesText(PK.ranges), note: row ? String(row.note || '') : '', auto: autoForSave(row), campaign_id: campForSave(id, row) }, this);
     };
     var edCancel = $('pktEdCancel');
     if (edCancel) edCancel.onclick = function () { PK.edit = null; draw(); };
 
     var eds = box.querySelectorAll('[data-pkedit]');
-    for (i = 0; i < eds.length; i++) eds[i].onclick = function () {
-      var id = this.getAttribute('data-pkedit');
-      var row = null;
-      manual().forEach(function (r) { if (String(r.item_id || '') === id) row = r; });
-      var p = row ? parsedRanges(row) : null;
-      PK.ranges = (p && p.length) ? p : [{ from: 17, to: 22 }];
-      /* the change form opens on the campaign the row already runs in, so saving new hours keeps it
-         rather than quietly putting the listing back across every campaign */
-      PK.pick = String((row && row.campaign_id) || '');
-      PK.pickName = String((row && row.campaign_name) || '');
-      PK.campFor = ''; PK.camps = null; PK.campNote = ''; PK.campErr = ''; PK.campBusy = false;
-      PK.edit = id; PK.campEdit = null;
-      draw();
-      loadCampaigns(id);
-    };
-
-    /* ── CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov, item 2) ──────────────────────────── */
+    for (i = 0; i < eds.length; i++) eds[i].onclick = function () { pkOpenEdit(this.getAttribute('data-pkedit')); };
     var ces = box.querySelectorAll('[data-pkcampedit]');
-    for (i = 0; i < ces.length; i++) ces[i].onclick = function () {
-      var id = this.getAttribute('data-pkcampedit');
-      if (!id) { toast('This row has no item number.'); return; }
-      var row = null;
-      manual().forEach(function (r) { if (String(r.item_id || '') === id) row = r; });
-      /* the form opens ON THE CAMPAIGN THE ROW ALREADY NAMES, so a save with nothing touched
-         changes nothing at all, and the hours form is closed because one picker serves both */
-      PK.pick = String((row && row.campaign_id) || '');
-      PK.pickName = String((row && row.campaign_name) || '');
-      PK.campFor = ''; PK.camps = null; PK.campNote = ''; PK.campErr = ''; PK.campBusy = true;
-      PK.edit = null; PK.campEdit = id;
-      /* busy BEFORE the first paint, so the form opens saying it is reading this listing's
-         campaigns rather than asking for an item number nobody has to type here */
-      draw();
-      loadCampaigns(id);
-    };
+    for (i = 0; i < ces.length; i++) ces[i].onclick = function () { pkOpenCamp(this.getAttribute('data-pkcampedit')); };
     var cmSave = $('pktCmSave');
     if (cmSave) cmSave.onclick = function () {
       var id = String(PK.campEdit || '');
-      var row = null;
-      manual().forEach(function (r) { if (String(r.item_id || '') === id) row = r; });
+      var row = pkRowOf(id);
       if (!row) { toast('That listing is not on the list any more.'); return; }
       /* the whole row goes back, because the save writes the whole row: its hours as they stand, its
          note, and its own switch, so changing a campaign can never arm a listing or wipe its hours */
@@ -2329,6 +2373,12 @@
     };
     var cmCancel = $('pktCmCancel');
     if (cmCancel) cmCancel.onclick = function () { PK.campEdit = null; draw(); };
+    var hs = box.querySelectorAll('[data-pkhold]');
+    for (i = 0; i < hs.length; i++) hs[i].onclick = function () {
+      var p = String(this.getAttribute('data-pkhold') || '').split('|');
+      if (p.length < 2 || !p[0]) { toast('This row has no item number.'); return; }
+      setHold(p[0], p[1], this);
+    };
 
     var rs = box.querySelectorAll('[data-pkrm]');
     for (i = 0; i < rs.length; i++) rs[i].onclick = function () {
@@ -2337,29 +2387,51 @@
       if (!confirm('Take ' + id + ' off the peak times list?\n\nThe row is kept as a record of what was decided, and the system stops switching it.')) return;
       remove(id, this);
     };
-
-    /* ── the 24-hour pattern's own controls ─────────────────────────────────────────────────── */
-    var cs = box.querySelectorAll('[data-pkcell]');
-    for (i = 0; i < cs.length; i++) cs[i].onclick = function () {
-      var k = this.getAttribute('data-pkcell') || '';
-      PK.cell = PK.cell === k ? '' : k;
-      draw();
-    };
-    var dts = box.querySelectorAll('[data-pkdata]');
-    for (i = 0; i < dts.length; i++) dts[i].onclick = function () {
-      var id = this.getAttribute('data-pkdata') || '';
-      PK.dataFor = PK.dataFor === id ? '' : id;
-      if (PK.dataFor) loadProfile(PK.dataFor);
-      draw();
-    };
-    var dcs = box.querySelectorAll('[data-pkdataclose]');
-    for (i = 0; i < dcs.length; i++) dcs[i].onclick = function () { PK.dataFor = ''; draw(); };
-    var hs = box.querySelectorAll('[data-pkhold]');
-    for (i = 0; i < hs.length; i++) hs[i].onclick = function () {
-      var p = String(this.getAttribute('data-pkhold') || '').split('|');
-      if (p.length < 2 || !p[0]) { toast('This row has no item number.'); return; }
-      setHold(p[0], p[1], this);
-    };
+  }
+  /* 11 Dec: the row buttons' own work, shared by the band pages' rows (drawn after wire() runs) */
+  function pkRowOf(id) { var row = null; manualAll().forEach(function (r) { if (String(r.item_id || '') === String(id)) row = r; }); return row; }
+  function pkFormIntoView() { setTimeout(function () { var f = $('pktFormTop'); if (f) { try { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } }, 60); }
+  function pkOpenEdit(id) {
+    if (!id) { toast('This row has no item number.'); return; }
+    var row = pkRowOf(id);
+    var p = row ? parsedRanges(row) : null;
+    PK.ranges = (p && p.length) ? p : [{ from: 17, to: 22 }];
+    /* the change form opens on the campaign the row already runs in, so saving new hours keeps it
+       rather than quietly putting the listing back across every campaign */
+    PK.pick = String((row && row.campaign_id) || '');
+    PK.pickName = String((row && row.campaign_name) || '');
+    PK.campFor = ''; PK.camps = null; PK.campNote = ''; PK.campErr = ''; PK.campBusy = false;
+    PK.edit = String(id); PK.campEdit = null;
+    draw(); pkFormIntoView();
+    loadCampaigns(id);
+  }
+  /* ── CHANGING THE CAMPAIGN FROM THE ROW (owner, 2 Nov, item 2) ── the form opens ON THE CAMPAIGN
+     THE ROW ALREADY NAMES, so a save with nothing touched changes nothing at all */
+  function pkOpenCamp(id) {
+    if (!id) { toast('This row has no item number.'); return; }
+    var row = pkRowOf(id);
+    PK.pick = String((row && row.campaign_id) || '');
+    PK.pickName = String((row && row.campaign_name) || '');
+    PK.campFor = ''; PK.camps = null; PK.campNote = ''; PK.campErr = ''; PK.campBusy = true;
+    PK.edit = null; PK.campEdit = String(id);
+    draw(); pkFormIntoView();
+    loadCampaigns(id);
+  }
+  /* 11 Dec (owner): move a row to the other part of the day at that page's hours, keeping its
+     campaign, note and its own switch — the same whole-row save Change hours makes */
+  function pkMove(id, el) {
+    var row = pkRowOf(id); if (!row) { toast('That listing is not on the list any more.'); return; }
+    var to = pkHomeBand(row.hours) === 'morning' ? PK_BANDS.evening : PK_BANDS.morning;
+    if (!confirm('Move ' + id + ' to the ' + to.label + ' list at ' + to.hours + ' UK?\n\nIts campaign and note stay. Its hold stays as it is. Nothing is sent to eBay by this on its own: the next quarter-hourly tick switches it at the new hours, on an account whose live-apply switch is on.')) return;
+    add({ item_id: id, hours: to.hours, note: String(row.note || ''), auto: autoForSave(row), campaign_id: String(row.campaign_id || '') }, el,
+      'Moved to the ' + to.label + ' list at ' + to.hours);
+  }
+  /* 11 Dec (owner): an All day row put on a peak list at the hours pressed, switched by the system */
+  function pkAddAt(id, hours, el) {
+    if (!id || !hours) return;
+    var bnd = pkHomeBand(hours), B = PK_BANDS[bnd];
+    if (!confirm('Put ' + id + ' on the ' + B.label + ' list at ' + hours + ' UK?\n\nFrom then on its CPC ad is switched on inside those hours and off outside them, on an account whose live-apply switch is on. It leaves this All day page.')) return;
+    add({ item_id: id, hours: hours, note: 'added from All day Peak Time' }, el, 'Added to the ' + B.label + ' list at ' + hours);
   }
 
   /* HOLDING A LISTING ON OR OFF BY HAND. It sends nothing itself: a hold is a wanted state in a

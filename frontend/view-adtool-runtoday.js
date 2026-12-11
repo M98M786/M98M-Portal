@@ -164,7 +164,7 @@
     }).join('') + '</div>';
     h += peakOffPanel();
     h += decisionTiles();
-    h += '<div class="rt-note"><b>How to read a row.</b> <b>Stop</b> means the listing lost money on at least three of the last four same weekdays and over the last 7 days. <b>Run</b> means it made money. <b>Watch</b> means some orders are not costed yet, so we cannot say. The <b>Stop, Reduce, Push and Keep</b> tiles are this morning\'s own call on each listing, scored the next day against the profit it actually made. The hours on a row are a suggestion: eBay cannot schedule ads by the hour, and the only place the portal switches an ad at an hour of its own is <a href="#adtoolPeak" style="color:var(--gold-a);font-weight:800">Peak time listings</a>, for the listings Management puts on that list.</div>';
+    h += '<div class="rt-note"><b>How to read a row.</b> <b>Stop</b> means the listing lost money on at least three of the last four same weekdays and over the last 7 days. <b>Run</b> means it made money. <b>Watch</b> means some orders are not costed yet, so we cannot say. The <b>Stop, Reduce, Push and Keep</b> tiles are this morning\'s own call on each listing, scored the next day against the profit it actually made. The hours on a row are a suggestion: eBay cannot schedule ads by the hour, and the only place the portal switches an ad at an hour of its own is the <a href="#adtoolPeakMorning" style="color:var(--gold-a);font-weight:800">Morning</a> and <a href="#adtoolPeakEvening" style="color:var(--gold-a);font-weight:800">Evening Peak time</a> lists, for the listings Management puts on them.</div>';
     h += '<div class="an-filters">' + [['', 'All'], ['stop', 'Stop'], ['run', 'Run'], ['watch', 'Watch'], ['REDUCE', 'Reduce'], ['PUSH', 'Push']].map(function (x) { return '<button class="' + (RT.filter === x[0] ? 'on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     var shown = rows.filter(rowPasses)
       .sort(function (a, b) { var oa = ORDER[String(a.verdict || 'watch').toLowerCase()], ob = ORDER[String(b.verdict || 'watch').toLowerCase()]; if (oa == null) oa = 3; if (ob == null) ob = 3; if (oa !== ob) return oa - ob; return (num(b.today && b.today.spend) || 0) - (num(a.today && a.today.spend) || 0); });
@@ -419,7 +419,7 @@
     return '<div class="rt-pkp"><h4>Held off today by the pattern engine' + src('the 24-hour pattern', 'how') + '</h4>' +
       '<div class="s">' + esc(String((RT.data && RT.data.peak_off_note) || '')) + ' The hours somebody typed are the most these listings can run; ' +
       'these stretches sit inside those hours. <b>Hold on</b> keeps a listing running all day instead, whatever its hours and its ' +
-      'pattern say, and is undone from <a href="#adtoolPeak?tab=manual" style="color:var(--gold-a);font-weight:800">Peak time listings</a>.</div>' +
+      'pattern say, and is undone with the row\u2019s <b>Automatic</b> button on <a href="#adtoolPeakMorning" style="color:var(--gold-a);font-weight:800">Morning</a> or <a href="#adtoolPeakEvening" style="color:var(--gold-a);font-weight:800">Evening Peak time</a>.</div>' +
       L.map(function (r) {
         var id = String(r.item_id || '');
         var held = String(r.hold || '') === 'on';
@@ -439,7 +439,7 @@
   function holdOn(id, el) {
     if (RT.peakBusy) return;
     if (!confirm('Keep listing ' + id + ' running all day?\n\nIts hours and its pattern stop deciding anything for it until somebody puts it back ' +
-      'on the schedule from Peak time listings. Nothing is sent to eBay by this on its own: the next quarter-hourly tick puts the ad right, ' +
+      'on the schedule with Automatic on its Morning or Evening Peak time row. Nothing is sent to eBay by this on its own: the next quarter-hourly tick puts the ad right, ' +
       'and only on an account whose live-apply switch is on.')) return;
     RT.peakBusy = String(id);
     if (el) el.disabled = true;
