@@ -38185,6 +38185,39 @@ const ROUTES = {
       return { held: held.map(add), done: done.map(add), now: new Date().toISOString() };
     },
   },
+  /* 12 Dec 2026 (owner: "yes, add the older ones"): tracking-page messages that ended FAIL before every failure was held
+     are put into Held for Seller Hub — the newest failed copy per order and option, only when that order+option was never
+     sent or held since, the order is not cancelled and is still inside the 30-day message window. dry_run counts only. */
+  heldBackfill: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      await heldMsgSchema(ctx.env);
+      await ensureTrackTraceSchema(ctx.env);
+      const since = new Date(Date.now() - 30 * 86400000).toISOString();
+      const rows = (await ctx.env.DB.prepare(
+        "SELECT t.* FROM track_notify t WHERE t.status = 'FAIL' AND t.text != '' " +
+        "AND t.id = (SELECT MAX(t2.id) FROM track_notify t2 WHERE t2.order_id = t.order_id AND t2.opt = t.opt AND t2.status = 'FAIL') " +
+        "AND NOT EXISTS (SELECT 1 FROM track_notify s WHERE s.order_id = t.order_id AND s.opt = t.opt AND s.status IN ('SENT','HELD','SENDING')) " +
+        "AND NOT EXISTS (SELECT 1 FROM msg_held h WHERE h.src = 'tracking' AND h.ref = CAST(t.id AS TEXT)) ORDER BY t.at DESC LIMIT 300").all()).results || [];
+      const out = { found: rows.length, held: 0, skipped: [], rows: [] };
+      for (const r of rows) {
+        const o = await ctx.env.DB.prepare('SELECT status, cancel_state, created_at FROM orders WHERE order_id = ?1').bind(String(r.order_id)).first().catch(() => null);
+        let skip = '';
+        if (!o) skip = 'not in the engine’s eBay orders';
+        else if (String(o.status || '') === 'CANCELLED' || String(o.cancel_state || '') === 'CANCELED') skip = 'cancelled on eBay';
+        else if (String(o.created_at || '') < since) skip = 'ordered more than 30 days ago';
+        if (skip) { out.skipped.push([r.order_id, r.opt, skip]); continue; }
+        out.rows.push([r.order_id, r.account, r.buyer, r.opt, String(r.at).slice(0, 16), String(r.detail || '').slice(0, 100)]);
+        if (p.dry_run) continue;
+        const why = ('failed on ' + String(r.at).slice(0, 16).replace('T', ' ') + ' UTC, before failed sends were held: ' + String(r.detail || 'eBay did not take it')).slice(0, 300);
+        await heldMsgPut(ctx.env, { src: 'tracking', ref: String(r.id), account: r.account, buyer: r.buyer, item_id: r.item_id, order_id: r.order_id, subject: 'About your order ' + String(r.order_id || ''), text: r.text, why, by: r.by });
+        await ctx.env.DB.prepare("UPDATE track_notify SET status = 'HELD' WHERE id = ?1 AND status = 'FAIL'").bind(r.id).run();
+        out.held++;
+      }
+      if (!p.dry_run && out.held) { try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'MSG_HELD_BACKFILL', 'tracking', 'FAIL', ?2, datetime('now'))").bind(String(ctx.email || ''), out.held + ' older failed tracking messages held').run(); } catch (e) {} }
+      out.skipped = out.skipped.slice(0, 60); out.rows = out.rows.slice(0, 120);
+      return out;
+    },
+  },
   /* a person sent it from Seller Hub (how: 'sent'), or it is no longer wanted (how: 'drop') */
   heldMsgDone: {
     auth: 'any', fn: async (p, ctx) => {
