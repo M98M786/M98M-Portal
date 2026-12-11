@@ -921,7 +921,7 @@
     cxDecide(card, d, 'approve', extra).then(function () {
       if (!live) { return cxAfter(d.case_key, false); }
       return api('csShadowExecute', { case_key: d.case_key, media: pics }).then(function (r) {
-        toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
+        if (r && r.held) { toast('Waiting for Seller Hub — eBay’s API will not reach this buyer; the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
         delete CX.media[d.case_key];
         return cxAfter(d.case_key, true);
       }).catch(function (e) { toast('Approved, but not sent: ' + String((e && e.message) || e)); return cxAfter(d.case_key, false); });
@@ -935,7 +935,7 @@
     if (!window.confirm('Send this approved reply to ' + d.buyer + ' on ' + cxName(d.account) + ' through eBay now?' + (pics.length ? '\n\nWith ' + pics.length + ' picture' + (pics.length === 1 ? '' : 's') + '.' : '') + (d.team ? '\n\nNOTE: the team has already replied to this enquiry; this would be a second message.' : '') + '\n\n' + text.slice(0, 500) + (text.length > 500 ? '…' : ''))) { return; }
     cxBusy(card, true);
     api('csShadowExecute', { case_key: d.case_key, media: pics }).then(function (r) {
-      toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
+      if (r && r.held) { toast('Waiting for Seller Hub — eBay’s API will not reach this buyer; the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
       delete CX.media[d.case_key];
       return cxAfter(d.case_key, true);
     }).catch(function (e) { toast(String((e && e.message) || e)); return cxAfter(d.case_key, false); });
@@ -1793,6 +1793,7 @@
         '<span style="margin-left:auto;display:flex;gap:6px;flex:0 0 auto"><button class="minibtn" id="cxUpd" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></span></div>' +
         '<div class="cx-top shut" id="cxTop"></div>' +
         /* 9 Dec 16:50 (owner): the research bar and the eBay cases boxes stay on top, open, exactly as before — never folded */
+        '<div id="cxHeld" data-hm-mount></div>' +
         '<div class="cx-main"><div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
@@ -1820,7 +1821,8 @@
       CX.det = {}; CX.focus = null; CX.shown = 20;
       CXE.ex = null; CXE.cause = null;
       var up = $('cxUpd'); if (up) { up.onclick = function () { var tp = $('cxTop'); if (!tp) { return; } var shut = tp.classList.toggle('shut'); up.textContent = shut ? 'Updates ▾' : 'Updates ▴'; up.setAttribute('aria-expanded', shut ? 'false' : 'true'); up.classList.toggle('on', !shut); }; }
-      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); cxLoad(true).then(function () { cxPaintQueue(); }); }; }
+      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } cxLoad(true).then(function () { cxPaintQueue(); }); }; }
+      if (window.HeldMsgs) { window.HeldMsgs.mount($('cxHeld')); }
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {

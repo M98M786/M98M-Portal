@@ -26832,6 +26832,40 @@ async function ensureCsShadowSchema(env) {
   } catch (e) {}
   CS_SHADOW_SCHEMA_OK = true;
 }
+/* 11 Dec 2026 (owner): "no message may come back failed". eBay's API refuses a few buyers on every door (16202 on the
+   order-partner route, 20965 on the item-member route) while Seller Hub's website still reaches them. Such a message is
+   never dropped: it waits here, with its words and the Seller Hub order link, until it goes from Seller Hub (by a person
+   with one touch on the page, or by the browser helper in a signed-in eBay session) and is marked sent. */
+let HELD_SCHEMA_OK = false;
+async function heldMsgSchema(env) {
+  if (HELD_SCHEMA_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS msg_held (id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT DEFAULT '', ref TEXT DEFAULT '', account TEXT DEFAULT '', buyer TEXT DEFAULT '', item_id TEXT DEFAULT '', order_id TEXT DEFAULT '', subject TEXT DEFAULT '', text TEXT DEFAULT '', why TEXT DEFAULT '', status TEXT DEFAULT 'HELD', by TEXT DEFAULT '', at TEXT DEFAULT '', claimed_at TEXT DEFAULT '', done_by TEXT DEFAULT '', done_at TEXT DEFAULT '', done_how TEXT DEFAULT '')").run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_msgheld_st ON msg_held(status, at)').run();
+  HELD_SCHEMA_OK = true;
+}
+function heldOrderLink(orderId) { return orderId ? 'https://www.ebay.co.uk/sh/ord/details?orderid=' + encodeURIComponent(orderId) : 'https://www.ebay.co.uk/sh/ord'; }
+async function heldMsgPut(env, r) {
+  await heldMsgSchema(env);
+  const dup = await env.DB.prepare("SELECT id FROM msg_held WHERE src = ?1 AND ref = ?2 AND status = 'HELD'").bind(String(r.src), String(r.ref)).first().catch(() => null);
+  if (dup) { await env.DB.prepare('UPDATE msg_held SET text = ?2, subject = ?3, why = ?4, at = ?5 WHERE id = ?1').bind(dup.id, String(r.text || ''), String(r.subject || ''), String(r.why || '').slice(0, 300), new Date().toISOString()).run(); return dup.id; }
+  const ins = await env.DB.prepare('INSERT INTO msg_held (src, ref, account, buyer, item_id, order_id, subject, text, why, status, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, \'HELD\', ?10, ?11)')
+    .bind(String(r.src), String(r.ref), String(r.account || ''), String(r.buyer || ''), String(r.item_id || ''), String(r.order_id || ''), String(r.subject || '').slice(0, 120), String(r.text || '').slice(0, 4000), String(r.why || '').slice(0, 300), String(r.by || ''), new Date().toISOString()).run();
+  return ins && ins.meta && ins.meta.last_row_id;
+}
+/* marks a held message sent and carries that back to where it came from (the tracking row / the CS enquiry) */
+async function heldMsgFinish(env, id, ok, how, who) {
+  await heldMsgSchema(env);
+  const row = await env.DB.prepare('SELECT * FROM msg_held WHERE id = ?1').bind(Number(id) || 0).first();
+  if (!row) throw new Error('SAY: that held message is not on file');
+  if (row.status !== 'HELD') return { already: row.status, row };
+  const now = new Date().toISOString();
+  const st = ok ? 'SENT' : 'DROPPED';
+  await env.DB.prepare('UPDATE msg_held SET status = ?2, done_by = ?3, done_at = ?4, done_how = ?5 WHERE id = ?1').bind(row.id, st, String(who || ''), now, String(how || '').slice(0, 200)).run();
+  if (ok && row.src === 'tracking') await env.DB.prepare("UPDATE track_notify SET status = 'SENT', detail = ?2, at = ?3 WHERE id = ?1").bind(Number(row.ref) || 0, 'sent from Seller Hub (' + String(how || 'by hand') + ')', now).run().catch(() => {});
+  if (ok && row.src === 'cs') await env.DB.prepare("UPDATE cs_shadow_cases SET sent_at = ?2, sent_detail = ?3, final_text = CASE WHEN final_text = '' THEN ?4 ELSE final_text END, done = 1 WHERE case_key = ?1").bind(row.ref, now, 'sent from Seller Hub (' + String(how || 'by hand') + ')', row.text).run().catch(() => {});
+  try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, 'HELD', ?4, datetime('now'))").bind(String(who || ''), ok ? 'MSG_HELD_SENT' : 'MSG_HELD_DROPPED', row.src + ':' + row.ref, (row.account + ' -> ' + row.buyer + ': ' + String(how || '')).slice(0, 300)).run(); } catch (e) {}
+  return { status: st };
+}
 async function csShadowKeyOk(env, key) {
   const k = String(key || '');
   if (k.length < 24) return false;
@@ -38078,12 +38112,58 @@ const ROUTES = {
       } else {
         await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET sent_detail = ?2 WHERE case_key = ?1').bind(key, ('failed ' + now.slice(0, 16).replace('T', ' ') + ': ' + detail).slice(0, 300)).run();
       }
+      /* 11 Dec (owner): a member message eBay's API refuses for this buyer is held for Seller Hub, never lost */
+      if (!ok && !/^(RETURN|INR):/.test(String(row.channel || '')) && /did not find your item|Fail to add member message|16202|20965|no thread to reply into/i.test(detail)) {
+        let ord = null; try { ord = await ctx.env.DB.prepare('SELECT order_id FROM orders WHERE buyer = ?1 COLLATE NOCASE AND (?2 = \'\' OR item_id = ?2) ORDER BY created_at DESC LIMIT 1').bind(String(row.buyer), itemId).first(); } catch (e) { ord = null; }
+        const hid = await heldMsgPut(ctx.env, { src: 'cs', ref: key, account: acctName, buyer: row.buyer, item_id: itemId, order_id: ord ? ord.order_id : '', subject: ('Re: ' + String(row.item_title || 'your order')).slice(0, 95), text, why: detail, by: who }).catch(() => 0);
+        await ctx.env.DB.prepare('UPDATE cs_shadow_cases SET sent_detail = ?2 WHERE case_key = ?1').bind(key, 'held for Seller Hub: eBay’s API will not reach this buyer').run().catch(() => {});
+        return { sent: false, held: true, hid, link: heldOrderLink(ord ? ord.order_id : ''), detail: 'eBay’s API will not reach this buyer — the reply waits in “Held for Seller Hub” with the order link', account: acctName };
+      }
       try {
         await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'CS_SHADOW_SENT' : 'CS_SHADOW_SEND_FAIL', key, (acctName + ' -> ' + row.buyer + ': ' + detail).slice(0, 300)).run();
         if (ok) await queueNotify(ctx.env, 'management', 'CS reply', '🔵 ' + who + ' sent a reply to ' + row.buyer + ' (' + acctName + ') from the eBay Customer Service page.', 'engine:csshadow:' + key);
       } catch (e) {}
       if (!ok) throw new Error('SAY: eBay did not accept the reply — ' + detail);
       return { sent: true, how, detail, account: acctName };
+    },
+  },
+  /* 11 Dec (owner): the messages eBay's API refused, waiting for Seller Hub — newest first, plus the last ones done */
+  heldMsgList: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      await heldMsgSchema(ctx.env);
+      const held = ((await ctx.env.DB.prepare("SELECT * FROM msg_held WHERE status = 'HELD' ORDER BY at DESC LIMIT 100").all()).results || []);
+      const done = ((await ctx.env.DB.prepare("SELECT * FROM msg_held WHERE status != 'HELD' ORDER BY done_at DESC LIMIT 20").all()).results || []);
+      const add = (r) => Object.assign({}, r, { link: heldOrderLink(r.order_id), reply_link: 'https://www.ebay.co.uk/cnt/ReplyToMessages?M2MContact&item=' + encodeURIComponent(r.item_id || '') + '&requested=' + encodeURIComponent(r.buyer || '') });
+      return { held: held.map(add), done: done.map(add), now: new Date().toISOString() };
+    },
+  },
+  /* a person sent it from Seller Hub (how: 'sent'), or it is no longer wanted (how: 'drop') */
+  heldMsgDone: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      const drop = String(p.how || 'sent') === 'drop';
+      return heldMsgFinish(ctx.env, p.id, !drop, drop ? 'dropped on the page' : 'sent from Seller Hub by ' + String((ctx.user && ctx.user.name) || ctx.email), ctx.email);
+    },
+  },
+  /* the browser helper in a signed-in eBay session: the next held message for one account (claimed for 10 minutes) */
+  heldMsgNext: {
+    auth: 'cskey', fn: async (p, ctx) => {
+      await heldMsgSchema(ctx.env);
+      const cut = new Date(Date.now() - 10 * 60000).toISOString();
+      const acct = String(p.account || '');
+      const row = await ctx.env.DB.prepare("SELECT * FROM msg_held WHERE status = 'HELD' AND (claimed_at = '' OR claimed_at < ?1) AND (?2 = '' OR account = ?2) ORDER BY at LIMIT 1").bind(cut, acct).first();
+      if (!row) return { none: true };
+      await ctx.env.DB.prepare('UPDATE msg_held SET claimed_at = ?2 WHERE id = ?1').bind(row.id, new Date().toISOString()).run();
+      return { id: row.id, account: row.account, buyer: row.buyer, item_id: row.item_id, order_id: row.order_id, subject: row.subject, text: row.text, link: heldOrderLink(row.order_id) };
+    },
+  },
+  heldMsgResult: {
+    auth: 'cskey', fn: async (p, ctx) => {
+      if (p.ok) return heldMsgFinish(ctx.env, p.id, true, 'sent from Seller Hub by the browser helper', 'helper');
+      await heldMsgSchema(ctx.env);
+      await ctx.env.DB.prepare("UPDATE msg_held SET claimed_at = '', why = ?2 WHERE id = ?1 AND status = 'HELD'").bind(Number(p.id) || 0, ('helper could not send: ' + String(p.detail || '')).slice(0, 300)).run();
+      return { status: 'HELD' };
     },
   },
   csShadowPolicySet: {
@@ -38441,7 +38521,12 @@ const ROUTES = {
           }
         } catch (e) { ok = false; detail = String(e && e.message || e).slice(0, 200); }
         const at = new Date().toISOString();
-        if (rid) await ctx.env.DB.prepare('UPDATE track_notify SET status = ?2, detail = ?3, at = ?4 WHERE id = ?1').bind(rid, ok ? 'SENT' : 'FAIL', detail, at).run().catch(() => {});
+        /* 11 Dec (owner): a buyer eBay's API will not reach is held for Seller Hub, never dropped */
+        const held = !ok && /held for a Seller Hub send/.test(detail);
+        let hid = 0;
+        if (held && rid) { try { hid = await heldMsgPut(ctx.env, { src: 'tracking', ref: String(rid), account: o.account, buyer: o.buyer, item_id: o.item_id, order_id: id, subject: ('About your order: ' + title).slice(0, 95), text, why: detail, by: who }); } catch (e) { hid = 0; } }
+        if (rid) await ctx.env.DB.prepare('UPDATE track_notify SET status = ?2, detail = ?3, at = ?4 WHERE id = ?1').bind(rid, ok ? 'SENT' : held ? 'HELD' : 'FAIL', detail, at).run().catch(() => {});
+        if (held) { out.push({ order_id: id, ok: false, held: true, hid, opt: useOpt, why: 'eBay’s API will not reach this buyer — waiting in “Held for Seller Hub”', text, buyer: o.buyer, account: o.account, link: heldOrderLink(id) }); continue; }
         try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, ok ? 'TK_NOTIFY_SENT' : 'TK_NOTIFY_FAIL', id, (String(o.account) + ' -> ' + o.buyer + ' (' + optName + '): ' + detail).slice(0, 300)).run(); } catch (e) {}
         out.push({ order_id: id, ok, opt: useOpt, why: ok ? '' : detail, at: ok ? at : '', link: ok ? '' : ('https://www.ebay.co.uk/sh/ord/details?orderid=' + encodeURIComponent(id)) });
       }

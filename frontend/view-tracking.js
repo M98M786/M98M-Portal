@@ -219,6 +219,8 @@
         '<span class="sub">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</span>' +
         '<button class="minibtn" id="tkRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="tk-fresh" id="tkFresh"><span class="spinner" style="width:14px;height:14px"></span> reading…</div>' +
+        /* 11 Dec (owner): messages eBay's API would not deliver wait here for a one-touch Seller Hub send */
+        '<div id="tkHeld" data-hm-mount></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
           '<div class="tk-chips" id="tkWins"></div>' +
           '<div class="tk-sec" style="margin-top:0">Account</div>' +
@@ -273,7 +275,8 @@
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10' && saved.win !== 'd13') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
-      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; TK.rx = {}; load(true); };
+      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; TK.rx = {}; load(true); if (window.HeldMsgs) window.HeldMsgs.refresh(); };
+      if (window.HeldMsgs) window.HeldMsgs.mount(q('tkHeld'));
       TK.rx = TK.rx || {}; TK.pick = TK.pick || {};
       if (TK.rxTimer) clearInterval(TK.rxTimer);
       TK.rxTimer = setInterval(function () {
@@ -940,10 +943,13 @@
     var jobs = [], i;
     for (i = 0; i < SC.length; i++) jobs.push({ ids: [SC[i][0]], body: { scan: 1, send: 1, picks: [{ order_id: SC[i][0], opt: SC[i][1] }] }, tries: 0 });
     for (i = 0; i < TP.length; i++) jobs.push({ ids: [TP[i]], body: { opt: o, send: 1, order_ids: [TP[i]] }, tries: 0 });
-    var okN = 0, fails = [], done = 0, k = 0;
+    var okN = 0, fails = [], held = [], done = 0, k = 0;
     var step = function () {
       if (k >= jobs.length) {
-        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' + (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + (f.link ? ' <a href="' + esc(f.link) + '" target="_blank" rel="noopener">open the order on eBay (Contact buyer)</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
+        if (held.length && window.HeldMsgs) window.HeldMsgs.refresh();
+        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' +
+          (held.length ? ' <span style="color:var(--warn,#e0a800)"><b>' + cnt(held.length) + '</b> waiting for Seller Hub</span> — eBay’s API will not reach ' + (held.length === 1 ? 'this buyer' : 'these buyers') + ' (' + held.map(function (x) { return esc(x.order_id); }).join(', ') + '). ' + (held.length === 1 ? 'It is' : 'They are') + ' in “Held for Seller Hub” at the top of this page: one press copies the message and opens the order.' : '') +
+          (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + (f.link ? ' <a href="' + esc(f.link) + '" target="_blank" rel="noopener">open the order on eBay (Contact buyer)</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
         countTicks(sc); loadTpl();
         return;
       }
@@ -951,7 +957,7 @@
       bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(done) + ' of ' + cnt(total) + (jb.tries ? ' (retrying ' + esc(jb.ids[0]) + ')' : '');
       api('trackingNotifySend', jb.body).then(function (r) {
         var pend = [];
-        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else if (x.pending) pend.push(x.order_id); else fails.push(x); });
+        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else if (x.held) { held.push(x); setPick(x.order_id, 0, false); } else if (x.pending) pend.push(x.order_id); else fails.push(x); });
         if (pend.length && jb.tries < 2) { jb.tries++; step(); return; }
         pend.forEach(function (id) { fails.push({ order_id: id, why: 'the Engine did not reach this buyer in time — press Send again' }); });
         done += jb.ids.length; k++; step();

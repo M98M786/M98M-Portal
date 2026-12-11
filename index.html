@@ -744,7 +744,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','csPostOrderDetail','csPostOrderAct','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
+var ENGINE_ACTIONS = ['staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldMsgNext','heldMsgResult','csPostOrderDetail','csPostOrderAct','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -762,7 +762,7 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute'];
+var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone'];
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261211-1717';
+var BUILD = '20261211-1751';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -1827,6 +1827,82 @@ VIEWS.home = {
     hc.done.catch(function(){ if(!hc.painted && $('agendaBox')){ $('agendaBox').textContent='No agenda posted for today yet.'; } });
   }
 };
+
+/* ---------- held-msgs.js ---------- */
+/* 11 Dec 2026 (owner): "no message to a buyer may come back failed".
+   eBay's API refuses a few buyers on every door (16202 / 20965) while Seller Hub's website still reaches them. Those
+   messages are never dropped: the Engine keeps them (msg_held) with their words and the Seller Hub order link. This box
+   shows them on the Tracking and Customer Service pages. One press copies the words and opens the order in Seller Hub
+   (Contact buyer, paste, send); "Sent" closes it here and marks the tracking row / the enquiry as sent. */
+(function () {
+  var HM = { data: null, busy: false, open: false };
+  function hmEsc(s) { return (typeof esc === 'function') ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hmWhen(iso) { try { return new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(iso || '').slice(0, 16); } }
+  function hmCopy(v) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(v); return; } } catch (e) {}
+    try { var ta = document.createElement('textarea'); ta.value = v; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); } catch (e) {}
+  }
+  var CSS = '.hm-box{border:1px solid var(--gold-line,#5a4a2a);border-radius:12px;margin:0 0 14px;background:var(--panel,#1d1b17)}' +
+    '.hm-box>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px 14px;font-size:13px}.hm-box>summary::-webkit-details-marker{display:none}' +
+    '.hm-box .t{font-weight:800}.hm-box .n{color:var(--text-2,#aaa)}.hm-box .n b{color:var(--bad,#e5533d)}.hm-box .ok0{color:var(--ok,#3fb950)}' +
+    '.hm-list{padding:0 14px 12px}.hm-row{border-top:1px solid var(--gold-line,#3a3326);padding:10px 0;display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,2.4fr) auto;gap:12px;align-items:start;font-size:12.5px}' +
+    '@media(max-width:900px){.hm-row{grid-template-columns:1fr}}.hm-row .who b{font-size:13px}.hm-row .mute{color:var(--text-2,#aaa);font-size:11.5px}' +
+    '.hm-row .msg{white-space:pre-wrap;max-height:110px;overflow:auto;background:rgba(255,255,255,.03);border-radius:8px;padding:6px 8px;font-size:12px}' +
+    '.hm-act{display:flex;flex-direction:column;gap:6px;min-width:170px}.hm-act button{cursor:pointer;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;border:1px solid var(--gold-line,#5a4a2a);background:transparent;color:var(--text,#eee)}' +
+    '.hm-act button.go{background:#1f6feb;border-color:#1f6feb;color:#fff}.hm-act button.done{border-color:var(--ok,#3fb950);color:var(--ok,#3fb950)}.hm-act button.x{opacity:.7}';
+  function hmStyle() { if (document.getElementById('hmCss')) return; var st = document.createElement('style'); st.id = 'hmCss'; st.textContent = CSS; document.head.appendChild(st); }
+  function hmPaint(el) {
+    if (!el) return;
+    var d = HM.data;
+    if (!d) { el.innerHTML = ''; return; }
+    var held = d.held || [];
+    var h = '<details class="hm-box"' + (HM.open || held.length ? ' open' : '') + '><summary><span class="t">Held for Seller Hub</span>' +
+      (held.length ? '<span class="n"><b>' + held.length + '</b> message' + (held.length === 1 ? '' : 's') + ' eBay’s API would not deliver — send from Seller Hub</span>' : '<span class="n ok0">nothing waiting — every message went</span>') + '</summary>';
+    if (held.length) {
+      h += '<div class="hm-list">';
+      held.forEach(function (r) {
+        h += '<div class="hm-row" data-hmid="' + r.id + '"><div class="who"><b>' + hmEsc(r.buyer) + '</b><div class="mute">' + hmEsc(r.account) + (r.order_id ? ' · order ' + hmEsc(r.order_id) : '') + '</div>' +
+          '<div class="mute">' + (r.src === 'cs' ? 'Customer Service reply' : 'Tracking page message') + ' · held ' + hmEsc(hmWhen(r.at)) + (r.by ? ' · ' + hmEsc(String(r.by).split('@')[0]) : '') + '</div></div>' +
+          '<div><div class="msg">' + hmEsc(r.text) + '</div><div class="mute" style="margin-top:4px">' + hmEsc(r.why || '') + '</div></div>' +
+          '<div class="hm-act"><button type="button" class="go" data-hmgo="' + r.id + '">Copy message &amp; open order</button>' +
+          '<button type="button" class="done" data-hmdone="' + r.id + '">Sent from Seller Hub ✓</button><button type="button" class="x" data-hmdrop="' + r.id + '">Not needed</button></div></div>';
+      });
+      h += '<div class="mute" style="padding-top:8px;font-size:11.5px;color:var(--text-2,#aaa)">On the eBay order page press <b>Contact buyer</b>, paste (Ctrl+V) and send, then press <b>Sent from Seller Hub</b> here. The tracking row or enquiry is then marked sent.</div></div>';
+    }
+    h += '</details>';
+    el.innerHTML = h;
+  }
+  function hmLoad(el) {
+    if (HM.busy || typeof api !== 'function') return;
+    HM.busy = true;
+    api('heldMsgList', {}).then(function (d) { HM.busy = false; HM.data = d; hmPaint(el); })['catch'](function () { HM.busy = false; });
+  }
+  function hmClick(ev, el) {
+    var t = ev.target.closest('[data-hmgo],[data-hmdone],[data-hmdrop]');
+    if (!t) return false;
+    ev.stopPropagation();
+    var id = Number(t.getAttribute('data-hmgo') || t.getAttribute('data-hmdone') || t.getAttribute('data-hmdrop'));
+    var r = ((HM.data && HM.data.held) || []).filter(function (x) { return x.id === id; })[0];
+    if (!r) return true;
+    if (t.hasAttribute('data-hmgo')) { hmCopy(r.text); window.open(r.link, '_blank', 'noopener'); t.textContent = 'Copied — paste in Contact buyer'; return true; }
+    var drop = t.hasAttribute('data-hmdrop');
+    if (drop && !window.confirm('Take this message off the list without sending it?')) return true;
+    t.disabled = true; t.textContent = '…';
+    api('heldMsgDone', { id: id, how: drop ? 'drop' : 'sent' }).then(function () { HM.data.held = HM.data.held.filter(function (x) { return x.id !== id; }); hmPaint(el); })['catch'](function (e) { t.disabled = false; t.textContent = String((e && e.message) || e); });
+    return true;
+  }
+  /* mount(el): fills el and keeps it current every 2 minutes while el is on the page */
+  window.HeldMsgs = {
+    mount: function (el) {
+      if (!el) return;
+      hmStyle();
+      if (!el.__hm) { el.__hm = 1; el.addEventListener('click', function (ev) { hmClick(ev, el); }); }
+      hmPaint(el); hmLoad(el);
+      var tick = setInterval(function () { if (!document.body.contains(el)) { clearInterval(tick); return; } hmLoad(el); }, 120000);
+    },
+    refresh: function () { var els = document.querySelectorAll('[data-hm-mount]'); for (var i = 0; i < els.length; i++) hmLoad(els[i]); },
+  };
+})();
 
 /* ---------- view-aa-fold.js ---------- */
 /* view-aa-fold.js — 7 Dec 2026 (owner): retired sidebar pages live on INSIDE their host page as click-box
@@ -21672,7 +21748,7 @@ VIEW_CSS.push(
     cxDecide(card, d, 'approve', extra).then(function () {
       if (!live) { return cxAfter(d.case_key, false); }
       return api('csShadowExecute', { case_key: d.case_key, media: pics }).then(function (r) {
-        toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
+        if (r && r.held) { toast('Waiting for Seller Hub — eBay’s API will not reach this buyer; the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
         delete CX.media[d.case_key];
         return cxAfter(d.case_key, true);
       }).catch(function (e) { toast('Approved, but not sent: ' + String((e && e.message) || e)); return cxAfter(d.case_key, false); });
@@ -21686,7 +21762,7 @@ VIEW_CSS.push(
     if (!window.confirm('Send this approved reply to ' + d.buyer + ' on ' + cxName(d.account) + ' through eBay now?' + (pics.length ? '\n\nWith ' + pics.length + ' picture' + (pics.length === 1 ? '' : 's') + '.' : '') + (d.team ? '\n\nNOTE: the team has already replied to this enquiry; this would be a second message.' : '') + '\n\n' + text.slice(0, 500) + (text.length > 500 ? '…' : ''))) { return; }
     cxBusy(card, true);
     api('csShadowExecute', { case_key: d.case_key, media: pics }).then(function (r) {
-      toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
+      if (r && r.held) { toast('Waiting for Seller Hub — eBay’s API will not reach this buyer; the reply is in “Held for Seller Hub” at the top of the page'); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } return cxAfter(d.case_key, false); } toast('Sent — ' + ((r && r.detail) || 'eBay accepted it'));
       delete CX.media[d.case_key];
       return cxAfter(d.case_key, true);
     }).catch(function (e) { toast(String((e && e.message) || e)); return cxAfter(d.case_key, false); });
@@ -22544,6 +22620,7 @@ VIEW_CSS.push(
         '<span style="margin-left:auto;display:flex;gap:6px;flex:0 0 auto"><button class="minibtn" id="cxUpd" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></span></div>' +
         '<div class="cx-top shut" id="cxTop"></div>' +
         /* 9 Dec 16:50 (owner): the research bar and the eBay cases boxes stay on top, open, exactly as before — never folded */
+        '<div id="cxHeld" data-hm-mount></div>' +
         '<div class="cx-main"><div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
@@ -22571,7 +22648,8 @@ VIEW_CSS.push(
       CX.det = {}; CX.focus = null; CX.shown = 20;
       CXE.ex = null; CXE.cause = null;
       var up = $('cxUpd'); if (up) { up.onclick = function () { var tp = $('cxTop'); if (!tp) { return; } var shut = tp.classList.toggle('shut'); up.textContent = shut ? 'Updates ▾' : 'Updates ▴'; up.setAttribute('aria-expanded', shut ? 'false' : 'true'); up.classList.toggle('on', !shut); }; }
-      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); cxLoad(true).then(function () { cxPaintQueue(); }); }; }
+      var rf = $('cxRefresh'); if (rf) { rf.onclick = function () { CX.det = {}; cxeLoad(true); cxpLoad(); if (window.HeldMsgs) { window.HeldMsgs.refresh(); } cxLoad(true).then(function () { cxPaintQueue(); }); }; }
+      if (window.HeldMsgs) { window.HeldMsgs.mount($('cxHeld')); }
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {
@@ -46966,6 +47044,8 @@ function saveSchedule() {
         '<span class="sub">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</span>' +
         '<button class="minibtn" id="tkRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="tk-fresh" id="tkFresh"><span class="spinner" style="width:14px;height:14px"></span> reading…</div>' +
+        /* 11 Dec (owner): messages eBay's API would not deliver wait here for a one-touch Seller Hub send */
+        '<div id="tkHeld" data-hm-mount></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
           '<div class="tk-chips" id="tkWins"></div>' +
           '<div class="tk-sec" style="margin-top:0">Account</div>' +
@@ -47020,7 +47100,8 @@ function saveSchedule() {
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10' && saved.win !== 'd13') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
-      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; TK.rx = {}; load(true); };
+      q('tkRefresh').onclick = function () { TK.lists = {}; TK.jrows = {}; TK.rx = {}; load(true); if (window.HeldMsgs) window.HeldMsgs.refresh(); };
+      if (window.HeldMsgs) window.HeldMsgs.mount(q('tkHeld'));
       TK.rx = TK.rx || {}; TK.pick = TK.pick || {};
       if (TK.rxTimer) clearInterval(TK.rxTimer);
       TK.rxTimer = setInterval(function () {
@@ -47687,10 +47768,13 @@ function saveSchedule() {
     var jobs = [], i;
     for (i = 0; i < SC.length; i++) jobs.push({ ids: [SC[i][0]], body: { scan: 1, send: 1, picks: [{ order_id: SC[i][0], opt: SC[i][1] }] }, tries: 0 });
     for (i = 0; i < TP.length; i++) jobs.push({ ids: [TP[i]], body: { opt: o, send: 1, order_ids: [TP[i]] }, tries: 0 });
-    var okN = 0, fails = [], done = 0, k = 0;
+    var okN = 0, fails = [], held = [], done = 0, k = 0;
     var step = function () {
       if (k >= jobs.length) {
-        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' + (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + (f.link ? ' <a href="' + esc(f.link) + '" target="_blank" rel="noopener">open the order on eBay (Contact buyer)</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
+        if (held.length && window.HeldMsgs) window.HeldMsgs.refresh();
+        bx.innerHTML = '<span class="ok"><b>' + cnt(okN) + '</b> sent.</span>' +
+          (held.length ? ' <span style="color:var(--warn,#e0a800)"><b>' + cnt(held.length) + '</b> waiting for Seller Hub</span> — eBay’s API will not reach ' + (held.length === 1 ? 'this buyer' : 'these buyers') + ' (' + held.map(function (x) { return esc(x.order_id); }).join(', ') + '). ' + (held.length === 1 ? 'It is' : 'They are') + ' in “Held for Seller Hub” at the top of this page: one press copies the message and opens the order.' : '') +
+          (fails.length ? ' <span class="bad"><b>' + cnt(fails.length) + '</b> not sent:</span><ul style="margin:4px 0 0 18px;padding:0">' + fails.map(function (f) { return '<li>' + esc(f.order_id) + ' — ' + esc(f.why || '') + (f.link ? ' <a href="' + esc(f.link) + '" target="_blank" rel="noopener">open the order on eBay (Contact buyer)</a>' : '') + '</li>'; }).join('') + '</ul>' : '') + '<div class="row"><button type="button" class="tk-mopt" data-tkmno="1">Close</button></div>';
         countTicks(sc); loadTpl();
         return;
       }
@@ -47698,7 +47782,7 @@ function saveSchedule() {
       bx.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> sending… ' + cnt(done) + ' of ' + cnt(total) + (jb.tries ? ' (retrying ' + esc(jb.ids[0]) + ')' : '');
       api('trackingNotifySend', jb.body).then(function (r) {
         var pend = [];
-        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else if (x.pending) pend.push(x.order_id); else fails.push(x); });
+        (r.results || []).forEach(function (x) { if (x.ok) { okN++; markSent([x.order_id], x.opt || o, x.at || new Date().toISOString()); setPick(x.order_id, 0, false); } else if (x.held) { held.push(x); setPick(x.order_id, 0, false); } else if (x.pending) pend.push(x.order_id); else fails.push(x); });
         if (pend.length && jb.tries < 2) { jb.tries++; step(); return; }
         pend.forEach(function (id) { fails.push({ order_id: id, why: 'the Engine did not reach this buyer in time — press Send again' }); });
         done += jb.ids.length; k++; step();
