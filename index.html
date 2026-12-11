@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261211-1710';
+var BUILD = '20261211-1714';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -22439,8 +22439,8 @@ VIEW_CSS.push(
     /* the refund summary, as the record carries it */
     var money = [];
     if (n.refund) { money.push(['Total refund', cxpMoney(n)]); }
-    if (o.sold) { money.push(['Purchase price', '£' + Number(o.sold).toFixed(2)]); }
-    pick(/postage|shipping ?cost|fee ?credit|seller ?total|buyer ?total|amount ?you ?owe|refund ?to ?buyer|actual ?refund|partial/i).forEach(function (kv) { if (/^[£$]?-?\d/.test(kv[1]) && money.length < 10 && !money.some(function (m) { return m[0] === kv[0]; })) { money.push([kv[0].replace(/^(detail|summary) › /, ''), kv[1]]); } });
+    if (o.sold) { money.push(['Order total (our record)', '£' + Number(o.sold).toFixed(2)]); }
+    pick(/postage|shipping ?cost|fee ?credit|seller ?total|buyer ?total|amount ?you ?owe|refund ?to ?buyer|actual ?refund|partial/i).forEach(function (kv) { var kk = kv[0].replace(/^(detail|summary) › /, '').replace(/ › (value|amount)$/, ''); if (/^[£$]?-?\d/.test(kv[1]) && Number(kv[1]) !== 0 && money.length < 10 && !money.some(function (m) { return m[0] === kk; })) { money.push([kk, kv[1]]); } });
     if (money.length) { h += '<div class="cx-lbl">Refund summary</div><div class="cxp-sum">' + money.map(function (m, i) { return '<div class="k' + (i === 0 ? ' big' : '') + '">' + esc(m[0]) + '</div><div class="v' + (i === 0 ? ' big' : '') + '">' + esc(m[1]) + '</div>'; }).join('') + '</div>'; }
     /* the decisions eBay offers on it */
     if (open && D.kind !== 'CASE') {
@@ -22463,7 +22463,7 @@ VIEW_CSS.push(
       (o.created_at ? '<div class="k">Date purchased</div><div class="v">' + esc(cxUk(o.created_at).replace(/, .*$/, '')) + '</div>' : '') +
       '<div class="k">AliExpress order</div><div class="v' + (D.ali_order ? '' : ' bad') + '">' + (D.ali_order ? esc(D.ali_order) + (D.ali_src ? ' <span style="opacity:.6;font-weight:500">' + esc(D.ali_src) + '</span>' : '') : 'none on file') + '</div>' +
       (o.tracking ? '<div class="k">Our tracking</div><div class="v">' + esc(o.tracking) + '</div>' : '') +
-      (n.tracking ? '<div class="k">Return tracking</div><div class="v">' + esc(n.tracking) + (n.carrier ? ' · ' + esc(cxpWords(n.carrier)) : '') + '</div>' : '') +
+      (n.tracking ? '<div class="k">' + (D.kind === 'RETURN' ? 'Return tracking' : 'Tracking on the record') + '</div><div class="v">' + esc(n.tracking) + (n.carrier ? ' · ' + esc(cxpWords(n.carrier)) : '') + '</div>' : '') +
       '<div class="k">Account</div><div class="v">' + esc(D.account || '') + '</div></div></div>';
     h += '<div class="cx-facts">' +
       f('Status', esc(cxpWords(n.status || D.status)), n.state && n.state !== n.status ? esc(cxpWords(n.state)) : '', open ? 'var(--bad)' : 'var(--ok)') +
