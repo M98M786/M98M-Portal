@@ -744,7 +744,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csPostOrderAct','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
+var ENGINE_ACTIONS = ['staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csPostOrderAct','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -762,7 +762,7 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct','returnsBridgeSet','returnsSheetRun','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone'];
+var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone'];
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261212-1810';
+var BUILD = '20261212-1944';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21709,6 +21709,9 @@ VIEW_CSS.push(
         (closed ? '' : '<button class="cx-btn bad" data-cx-act="reject">Reject</button>') +
         (closed ? '' : '<button class="cx-btn ghost" data-cx-act="done">Done · no send</button>') +
         (closed ? '' : '<button class="cx-btn ok" data-cx-act="completed" title="We have answered this buyer (here or in Seller Hub): confirm, and it leaves the screen until the buyer writes again">Completed ✓</button>') +
+        /* 12 Dec 2026 (owner): Replacement → the order on today's order-processing tab (yellow); Refund → Full / Partial → Midnight + RETURNS & REFUNDS */
+        '<button class="cx-btn amend" data-cx-act="repl" title="Put this order on today’s tab of the account’s order-processing sheet as a replacement, in yellow">Replacement</button>' +
+        '<button class="cx-btn amend" data-cx-act="refund" title="Full or partial refund: filed on the Midnight Return Tasks sheet and the RETURNS & REFUNDS sheet">Refund</button>' +
         (decided === 'approved' && live ? '<button class="cx-btn exec" data-cx-act="execute">Send now</button>' : '') +
         (decided || ignAt ? '<button class="cx-btn ghost" data-cx-act="reopen">Reopen</button>' : '') +
         (closed ? '' : '<span class="cx-step">' + (live ? 'Approve & send asks once, then the Engine sends exactly this text' : 'sending is off — Approve keeps the text ready') + '</span>') +
@@ -21720,7 +21723,9 @@ VIEW_CSS.push(
         '<input type="text" data-cx-poltext placeholder="One line on what the policy says" value="' + esc('For ' + (d.nature_name || d.nature) + ' enquiries, reply in these words.') + '">' +
         '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="approve-policy">' + (live ? 'Approve, keep as policy & send' : 'Approve & keep as policy') + '</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>' +
         '<div class="cx-pol" data-cx-panel="comp" style="display:none"><div style="font-weight:800;margin-bottom:6px">Confirm: this buyer has been answered and nothing more is owed now.</div><div class="cx-hint" style="padding:0 0 6px">It leaves the screen and the pending count straight away, and comes back by itself if the buyer writes again.</div><div class="cx-acts"><button class="cx-btn ok" data-cx-act="completed-yes">Yes, completed</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>' +
-        '<div class="cx-pol" data-cx-panel="rej" style="display:none"><input type="text" data-cx-rejnote placeholder="Why it is rejected (optional)"><div class="cx-acts"><button class="cx-btn bad" data-cx-act="reject-save">Reject this reply</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>';
+        '<div class="cx-pol" data-cx-panel="rej" style="display:none"><input type="text" data-cx-rejnote placeholder="Why it is rejected (optional)"><div class="cx-acts"><button class="cx-btn bad" data-cx-act="reject-save">Reject this reply</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div></div>' +
+        '<div class="cx-pol" data-cx-panel="repl" style="display:none"><div class="cx-hint" style="padding:0">Reading the order…</div></div>' +
+        '<div class="cx-pol" data-cx-panel="refund" style="display:none"><div class="cx-hint" style="padding:0">Reading the order…</div></div>';
     }
     var att = '';
     if (d.sent_at) { att = (d.sent_media && d.sent_media.length) ? '<div class="cx-why"><b>Pictures sent with it:</b></div>' + cxMediaHtml(d.sent_media) : ''; }
@@ -21848,7 +21853,79 @@ VIEW_CSS.push(
       else if (act === 'completed-yes') { simple('done', { completed: true, note: 'completed: the buyer has been answered' }, true); }
       else if (act === 'execute') { cxExecute(card, d); }
       else if (act === 'reopen') { simple('reopen', null, false); }
+      else if (act === 'repl') { panel('repl'); cxReplPanel(card, d); }
+      else if (act === 'refund') { panel('refund'); cxRefundPanel(card, d); }
+      else if (act === 'repl-go') { cxReplGo(card, d); }
+      else if (act === 'refund-go') { cxRefundGo(card, d); }
     };
+  }
+
+  /* ---------- 12 Dec 2026 (owner): Replacement and Refund boxes on the case ---------- */
+  var CX_REPL_REASONS = ['Item arrived damaged / broken', 'Wrong item received', 'Item lost in transit / never arrived', 'Missing parts or accessories', 'Item defective / not working', 'Wrong size, colour or variation sent'];
+  var CX_REPL_BY_NATURE = { DAMAGE: 0, WRONG: 1, WIMO: 2, POD: 2, FAULT: 4, NAD: 4 };
+  function cxQtyBoxes(attr, n, sel) {
+    var out = '';
+    for (var i = 1; i <= Math.min(Math.max(n, 1), 12); i++) { out += '<span class="cx-box sm' + (i === sel ? ' on' : '') + '" ' + attr + '="' + i + '">' + i + '</span>'; }
+    return out;
+  }
+  function cxPickBox(panel, attr, el) { Array.prototype.forEach.call(panel.querySelectorAll('[' + attr + ']'), function (x) { x.classList.toggle('on', x === el); }); }
+  function cxDoneLines(acts) {
+    return (acts || []).map(function (a) { return '<div class="cx-done ap">' + esc(a.kind === 'REPLACEMENT' ? 'Replacement already on the order sheet' : 'Refund already filed') + ' — ' + esc(a.tab || '') + (a.row_no ? ' row ' + a.row_no : '') + ' · ' + esc(a.detail || '') + ' · ' + esc(cxUk(a.at)) + (a.by ? ' · ' + esc(a.by) : '') + '</div>'; }).join('');
+  }
+  function cxReplPanel(card, d) {
+    var pn = card.querySelector('[data-cx-panel="repl"]');
+    api('csCaseReplacement', { case_key: d.case_key, info: true }).then(function (i) {
+      var sel = CX_REPL_BY_NATURE[i.nature] != null ? CX_REPL_BY_NATURE[i.nature] : -1;
+      var already = (i.actions || []).some(function (a) { return a.kind === 'REPLACEMENT' && a.row_no > 0; });
+      pn.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Replacement order — ' + esc(cxName(i.account)) + ' · order ' + esc(i.order_id) + '</div>' +
+        '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + (i.variation ? ' · ' + esc(i.variation) : '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It goes on today’s tab (' + esc((i.day_tabs || [])[0] || '') + ') of the ' + esc(cxName(i.account)) + ' order-processing sheet with the image, title, address, earning, supplier links and Delivery Status Pending, painted yellow' + (i.ali_link ? '' : ' — <b>no AliExpress link is on file for this item</b>') + '.</div>' +
+        cxDoneLines(i.actions) +
+        (already ? '' : '<div class="cx-row" style="margin-top:6px"><span class="l" style="font-size:12px;color:var(--text-2);margin-right:4px">Why:</span>' + CX_REPL_REASONS.map(function (r, k) { return '<span class="cx-box sm' + (k === sel ? ' on' : '') + '" data-cx-rreason="' + k + '">' + esc(r) + '</span>'; }).join('') + '</div>' +
+        '<input type="text" data-cx-rtext placeholder="Or write the reason in your own words" value="">' +
+        '<div class="cx-row" style="margin-top:6px"><span style="font-size:12px;color:var(--text-2);margin-right:4px">Quantity:</span>' + cxQtyBoxes('data-cx-rqty', i.qty, i.qty) + '</div>' +
+        '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="repl-go">Yes — put it on the order sheet</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div>');
+      pn.onclick = function (ev) { var t = ev.target.closest('[data-cx-rreason],[data-cx-rqty]'); if (!t) { return; } ev.stopPropagation(); cxPickBox(pn, t.hasAttribute('data-cx-rreason') ? 'data-cx-rreason' : 'data-cx-rqty', t); };
+    }).catch(function (e) { pn.innerHTML = '<div class="cx-hand">' + esc(String((e && e.message) || e)) + '</div><div class="cx-acts"><button class="cx-btn" data-cx-act="panel-close">Close</button></div>'; });
+  }
+  function cxReplGo(card, d) {
+    var pn = card.querySelector('[data-cx-panel="repl"]');
+    var rb = pn.querySelector('[data-cx-rreason].on'), rt = pn.querySelector('[data-cx-rtext]'), qb = pn.querySelector('[data-cx-rqty].on');
+    var reason = (rt && rt.value.trim()) || (rb ? CX_REPL_REASONS[Number(rb.getAttribute('data-cx-rreason'))] : '');
+    if (!reason) { toast('Pick a reason, or write one'); return; }
+    var qty = qb ? Number(qb.getAttribute('data-cx-rqty')) : 1;
+    if (!window.confirm('Put a REPLACEMENT row for this order on today’s order-processing tab of ' + cxName(d.account) + ' (yellow)?\n\nReason: ' + reason + '\nQuantity: ' + qty)) { return; }
+    cxBusy(card, true);
+    api('csCaseReplacement', { case_key: d.case_key, reason: reason, qty: qty }).then(function (r) {
+      toast('Replacement row added — ' + r.tab + ' row ' + r.row + (r.marked_return_row ? ' · RETURNS tab marked REPLACEMENT (' + r.marked_return_row + ')' : ''));
+      cxBusy(card, false); cxReplPanel(card, d);
+    }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); });
+  }
+  function cxRefundPanel(card, d) {
+    var pn = card.querySelector('[data-cx-panel="refund"]');
+    api('csCaseRefund', { case_key: d.case_key, info: true }).then(function (i) {
+      var already = (i.actions || []).some(function (a) { return a.kind === 'REFUND'; });
+      pn.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Refund — ' + esc(cxName(i.account)) + ' · order ' + esc(i.order_id) + '</div>' +
+        '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It is filed on the Midnight Return Tasks sheet (this month’s tab) and on the ' + esc(cxName(i.account)) + ' tab of the RETURNS & REFUNDS sheet. The refund itself is still given on eBay.</div>' +
+        cxDoneLines(i.actions) +
+        (already ? '' : '<div class="cx-row" style="margin-top:6px"><span class="cx-box sm on" data-cx-ftype="FULL">Full refund · £' + esc(i.sold) + '</span><span class="cx-box sm" data-cx-ftype="PARTIAL">Partial refund</span></div>' +
+        '<div data-cx-famt-wrap style="display:none"><input type="text" data-cx-famt placeholder="Partial amount in £ (for example 4.99)" inputmode="decimal"></div>' +
+        (i.qty > 1 ? '<div class="cx-row" style="margin-top:6px"><span style="font-size:12px;color:var(--text-2);margin-right:4px">How many of the ' + esc(i.qty) + ':</span>' + cxQtyBoxes('data-cx-fqty', i.qty, i.qty) + '</div>' : '') +
+        '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="refund-go">Yes — file the refund</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div>');
+      pn.onclick = function (ev) { var t = ev.target.closest('[data-cx-ftype],[data-cx-fqty]'); if (!t) { return; } ev.stopPropagation(); if (t.hasAttribute('data-cx-ftype')) { cxPickBox(pn, 'data-cx-ftype', t); var w = pn.querySelector('[data-cx-famt-wrap]'); if (w) { w.style.display = t.getAttribute('data-cx-ftype') === 'PARTIAL' ? '' : 'none'; if (t.getAttribute('data-cx-ftype') === 'PARTIAL') { var a = pn.querySelector('[data-cx-famt]'); if (a) { a.focus(); } } } } else { cxPickBox(pn, 'data-cx-fqty', t); } };
+    }).catch(function (e) { pn.innerHTML = '<div class="cx-hand">' + esc(String((e && e.message) || e)) + '</div><div class="cx-acts"><button class="cx-btn" data-cx-act="panel-close">Close</button></div>'; });
+  }
+  function cxRefundGo(card, d) {
+    var pn = card.querySelector('[data-cx-panel="refund"]');
+    var tb = pn.querySelector('[data-cx-ftype].on'), type = tb ? tb.getAttribute('data-cx-ftype') : 'FULL';
+    var amtEl = pn.querySelector('[data-cx-famt]'), amount = amtEl ? amtEl.value.replace(/[£,\s]/g, '') : '';
+    if (type === 'PARTIAL' && !(Number(amount) > 0)) { toast('Type the partial amount'); if (amtEl) { amtEl.focus(); } return; }
+    var qb = pn.querySelector('[data-cx-fqty].on'), qty = qb ? Number(qb.getAttribute('data-cx-fqty')) : 0;
+    if (!window.confirm('File a ' + (type === 'FULL' ? 'FULL refund' : 'PARTIAL refund of £' + Number(amount).toFixed(2)) + (qty ? ' for ' + qty : '') + ' on the Midnight Return Tasks sheet and the RETURNS & REFUNDS sheet for ' + cxName(d.account) + '?')) { return; }
+    cxBusy(card, true);
+    api('csCaseRefund', { case_key: d.case_key, type: type, amount: amount, qty: qty }).then(function (r) {
+      toast('Refund filed — Midnight ' + r.midnight.tab + ' row ' + (r.midnight.row || '?') + (r.midnight.already ? ' (was already there)' : '') + (r.returns && r.returns.row ? ' · RETURNS ' + r.returns.tab + ' row ' + r.returns.row : ''));
+      cxBusy(card, false); cxRefundPanel(card, d);
+    }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); });
   }
 
   // ---------- understanding + policies ----------
