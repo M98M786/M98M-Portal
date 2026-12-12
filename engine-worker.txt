@@ -6229,6 +6229,8 @@ async function csAutoRefundRun(env, opts) {
   const cAcct = col(/ACCOUNT/), cIdent = col(/IDENTIFICATION/), cId = col(/^ID NUMBER|ID NO/), cTyp = col(/REFUND TYP/), cName = col(/PRODUCT NAME/), cReason = col(/REASON/), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
   /* the team's own "REDUNDED TO CUSTOMER DATE" (sic) column: a date there = refunded by a person, never touched again */
   const cDone = col(/REDUNDED|REFUNDED TO CUSTOMER/);
+  /* …and its "REFUND WINDOW 3 DAYS" column, where the team writes DONE on a finished row */
+  const cWin = col(/REFUND WINDOW/);
   if (cId < 0 || cAppr < 0 || cRes < 0) { rep.errors.push('midnight tab columns not found (ID Number / APPROVAL / SYSTEM RESULT)'); return rep; }
   const isOid = s => /^\d{2}-\d{5}-\d{5}$/.test(String(s || '').trim());
   /* one read each for the record and the returns (a hand run lives 30 s after the screen's answer) */
@@ -6243,6 +6245,9 @@ async function csAutoRefundRun(env, opts) {
     const result = g(cRes), appr = g(cAppr), typ = g(cTyp);
     if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT|^CLOSED ON EBAY/i.test(result)) continue;
     if (cDone >= 0 && g(cDone)) continue;
+    /* the team's words there (studied 13 Dec): DONE / DOND / done = finished, TRACKING UPLOAD = answered with tracking
+       (no refund); CONFIRMED RECEIVED alone = the parcel is back and the refund is still to do */
+    if (cWin >= 0 && /\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(g(cWin))) { if (prevMap['REFUND:' + idVal + ':FULL'] && prevMap['REFUND:' + idVal + ':FULL'].status === 'PENDING') await env.DB.prepare("UPDATE cs_auto SET status = 'TEAM_DONE', note = 'the team marked the row DONE', updated_at = ?2 WHERE k = ?1").bind('REFUND:' + idVal + ':FULL', new Date().toISOString()).run().catch(() => {}); continue; }
     rep.looked++;
     const decision = /^APPROVED/i.test(appr) ? 'APPROVED' : /^DISAPPROVED/i.test(appr) ? 'DISAPPROVED' : 'NONE';
     const account = csAutoAccountOf(cfg, g(cAcct));
