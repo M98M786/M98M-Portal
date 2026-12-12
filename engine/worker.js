@@ -5954,7 +5954,7 @@ async function returnsRowFacts(env, c, tokCache) {
 function returnsCells(c, f, bare) {
   const reason = String(f.n.reason || String(c.reason || '').split(' ')[0] || '').toUpperCase();
   const words = (RETURN_REASON_WORDS[reason] || [reason.replace(/_/g, ' ').toLowerCase()]).slice();
-  return { 'DATE': String(c.opened_at || '').slice(0, 10), 'CASE ID': bare, 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': { pick: words, fallback: reason.replace(/_/g, ' ').toLowerCase() }, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'QTY': String(f.qty || 1) };
+  return { 'DATE': String(c.opened_at || '').slice(0, 10), 'CASE ID': bare, 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': { pick: words, fallback: reason.replace(/_/g, ' ').toLowerCase() }, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'EMAIL': f.email || '', 'QTY': String(f.qty || 1) };
 }
 /* which facts were missing when the row went (filled in later as they arrive) */
 function returnsBlanks(f) { const b = []; if (!f.title) b.push('PRODUCT NAME'); if (f.earning === '') b.push('PRODUCT ORDER EARNING'); if (!f.ali) b.push('ALI EXPRESS ORDER NUMBER'); if (f.cost === '') b.push('ALI EXPRESS COST'); if (!f.address) b.push('CUSTOMER ADDRESS DETAIL'); if (!f.tracking) b.push('TRACKING'); return b.join(','); }
