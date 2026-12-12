@@ -37910,8 +37910,18 @@ const ROUTES = {
         const bby = {}; for (const b of bk) if (!bby[b.order_id]) bby[b.order_id] = b;
         return rows.map(o => Object.assign({}, o, { trace: by[o.order_id] || null, title: (tby[o.item_id] || {}).title || '', image: (tby[o.item_id] || {}).image || '', book: bby[o.order_id] || null }));
       };
+      /* 12 Dec (owner): eBay's feedback on this order's line items, asked now, side by side with the buyer reads */
+      const fbLines = (lo.lineItems || []).slice(0, 3).map(li => S(li.legacyItemId, 20) + '-' + S(li.lineItemId, 30)).filter(l => l.length > 3);
+      const fbLiveP = (!quick && account && fbLines.length) ? (async () => {
+        const tok = await ebayAccessToken(env, account);
+        const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetFeedback', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
+        return Promise.all(fbLines.map(async (ol) => {
+          const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetFeedbackRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnAll</DetailLevel><OrderLineItemID>' + ol + '</OrderLineItemID><FeedbackType>FeedbackReceived</FeedbackType></GetFeedbackRequest>' });
+          return { ol, ok: r.ok, xml: await r.text() };
+        }));
+      })().catch(e => ({ error: String(e && e.message || e).slice(0, 160) })) : null;
       /* 7 + 9 + 11: everything about the buyer, the item and the parcel at once */
-      const caseCols = 'case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json, media_json, sent_media, nature_set, replied_at';
+      const caseCols ='case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, nature, nature_name, action, why, buyer_msg, history_json, draft, team_json, decision, final_text, sent_at, sent_detail, ignored_at, done, policy_id, chosen, options_json, media_json, sent_media, nature_set, replied_at';
       const [traceRow, items, facts, casesRaw, headers, postRaw, buyerOrders, an, memberVoid, ttVoid, feedback] = await Promise.all([
         tracking ? one('SELECT * FROM track_trace WHERE tracking = ?1', tracking) : null,
         itemIds.length ? q('SELECT item_id, account, title, price, status, image FROM items_api WHERE item_id IN (' + inList(itemIds) + ')', ...itemIds) : [],
@@ -37931,24 +37941,19 @@ const ROUTES = {
       /* 12 Dec (owner): "re-confirm every figure each time it is shown" — the feedback on THIS order is read from eBay now
          (GetFeedback by order line), the stored row is corrected in place when it changed (a negative revised to positive,
          a comment replaced, a withdrawal), and the card says when it was confirmed. The hourly sync covers the rest. */
-      let fbLive = { ok: false, error: '', checked_at: '' };
-      if (!quick && account && (lo.lineItems || []).length) {
+      let fbLive = { ok: false, error: '', checked_at: '', lines: fbLines };
+      if (fbLiveP) {
         try {
-          await ensureFeedbackCols(env);
-          const tok = await ebayAccessToken(env, account);
-          const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetFeedback', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
-          const lines = (lo.lineItems || []).slice(0, 3).map(li => S(li.legacyItemId, 20) + '-' + S(li.lineItemId, 30)).filter(l => l.length > 3);
-          const xs = await Promise.all(lines.map(async (ol) => {
-            const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetFeedbackRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnAll</DetailLevel><OrderLineItemID>' + ol + '</OrderLineItemID><FeedbackType>FeedbackReceived</FeedbackType></GetFeedbackRequest>' });
-            return { ol, ok: r.ok, xml: await r.text() };
-          }));
-          const known = {}; for (const f of feedback) known[S(f.account, 60) + '|' + S(f.item_id, 20) + '|' + S(f.buyer || buyer, 80) + '|' + S(f.at, 40)] = { type: S(f.type, 30), text: S(f.text, 400) };
+          const xs = await fbLiveP;
+          if (!Array.isArray(xs)) throw new Error((xs && xs.error) || 'no answer');
           const seen = [];
           for (const x of xs) {
             if (!x.ok || x.xml.indexOf('<Ack>Failure</Ack>') >= 0) { fbLive.error = (xmlTag(x.xml, 'LongMessage') || 'HTTP').slice(0, 120); continue; }
             fbLive.ok = true;
-            for (const e0 of (x.xml.match(/<FeedbackDetail>[\s\S]*?<\/FeedbackDetail>/g) || [])) { const f = feedbackEntry(account, e0); if (!/Buyer/i.test(xmlTag(e0, 'Role') || 'Buyer') || (buyer && f.user.toLowerCase() !== buyer.toLowerCase())) continue; seen.push(f); }
+            /* every entry on this order line is the buyer's (FeedbackReceived on our own line); the commenting user is kept as eBay gives it */
+            for (const e0 of (x.xml.match(/<FeedbackDetail>[\s\S]*?<\/FeedbackDetail>/g) || [])) { const f = feedbackEntry(account, e0); if (buyer && f.user && f.user.toLowerCase() !== buyer.toLowerCase()) continue; seen.push(f); }
           }
+          fbLive.seen = seen.length;
           if (fbLive.ok) {
             fbLive.checked_at = new Date().toISOString();
             /* the stored rows for this buyer are read again, so the card shows the key fields the sync keeps (prev_type …) */
