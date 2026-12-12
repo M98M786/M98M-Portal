@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261212-0013';
+var BUILD = '20261212-0015';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -46908,7 +46908,10 @@ function saveSchedule() {
   var C = { delivered: 'var(--ok,#4fbf6a)', uk: '#5b9cf6', flying: '#b48cff', china: '#f1c54a', none: '#7c8694', cancelled: '#4a5059', alert: 'var(--warn,#e0a800)', bad: 'var(--bad,#e5533d)' };
 
   VIEW_CSS.push(
-    '.tk-fold{margin:0 0 10px;font-size:12px;color:var(--text-2)}.tk-fold>summary{cursor:pointer;list-style:none;display:inline-flex;gap:4px;align-items:center;padding:3px 10px;border:1px solid var(--gold-line,#3a3326);border-radius:999px}.tk-fold>summary::-webkit-details-marker{display:none}.tk-fold>summary b{color:var(--text-1)}.tk-fold .tk-foldh{color:var(--gold,#d4a94a);margin-left:6px}.tk-fold>summary .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block}.tk-fold>summary .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fold>summary .tk-dot.bad{background:var(--bad,#d9534f)}.tk-fold .tk-fresh{margin:8px 0 2px}' +
+    '.tk-jfold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;padding:2px 0 8px}.tk-jfold>summary::-webkit-details-marker{display:none}.tk-jfold .tk-car{color:var(--text-2);width:10px}.tk-jfold .tk-jt{font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;color:var(--text-2)}' +
+    '.tk-jfold .tk-jsum{color:var(--text-2)}.tk-jfold .tk-jsum b{color:var(--text-1)}.tk-jfold .tk-jsum i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.tk-jfold .tk-jsum small{opacity:.75}.tk-jfold .tk-foldh{margin-left:auto;color:var(--gold,#d4a94a);font-size:11.5px}.tk-jfold[open]>summary{margin-bottom:6px}' +
+    '.tk-winrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.tk-winrow>.tk-chips{flex:0 1 auto}.tk-freshbox{margin-left:auto;font-size:12px;color:var(--text-2)}' +
+    '.tk-fold{position:relative;font-size:12px;color:var(--text-2)}.tk-fold>summary{cursor:pointer;list-style:none;display:inline-flex;gap:4px;align-items:center;padding:3px 10px;border:1px solid var(--gold-line,#3a3326);border-radius:999px}.tk-fold>summary::-webkit-details-marker{display:none}.tk-fold>summary b{color:var(--text-1)}.tk-fold .tk-foldh{color:var(--gold,#d4a94a);margin-left:6px}.tk-fold>summary .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block}.tk-fold>summary .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fold>summary .tk-dot.bad{background:var(--bad,#d9534f)}.tk-fold .tk-fresh{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(760px,86vw);margin:0;padding:10px 12px;background:var(--panel,#1d1b17);border:1px solid var(--gold-line,#3a3326);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
     '.tk-fresh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.tk-fresh b{color:var(--text-1)}.tk-fresh .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block;margin-right:4px}.tk-fresh .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fresh .tk-dot.bad{background:var(--bad,#d9534f)}',
     '.tk-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.tk-chip{border:1px solid var(--gold-line);background:var(--panel);color:var(--text-2);border-radius:99px;padding:5px 12px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}.tk-chip.on{border-color:var(--gold-a);color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-chip .k{opacity:.7;font-weight:700;margin-left:4px}',
     '.tk-chips input[type=date]{background:var(--panel);border:1px solid var(--gold-line);color:var(--text-1);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px}.tk-chips .tk-lbl{font-size:11px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;margin-right:2px}',
@@ -47057,11 +47060,11 @@ function saveSchedule() {
       return '<div class="hgroup enter d1"><h1>eBay Live Tracking</h1>' +
         '<span class="sub">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</span>' +
         '<button class="minibtn" id="tkRefresh" style="margin-left:auto">Refresh</button></div>' +
-        '<div class="tk-fresh" id="tkFresh"><span class="spinner" style="width:14px;height:14px"></span> reading…</div>' +
         /* 11 Dec (owner): messages eBay's API would not deliver wait here for a one-touch Seller Hub send */
         '<div id="tkHeld" data-hm-mount data-hm-src="tracking"></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
-          '<div class="tk-chips" id="tkWins"></div>' +
+          /* 12 Dec (owner): the read / books pill sits in the free space at the end of the Span row and opens as a drop-down */
+          '<div class="tk-winrow"><div class="tk-chips" id="tkWins"></div><div id="tkFresh" class="tk-freshbox"><span class="spinner" style="width:14px;height:14px"></span> reading…</div></div>' +
           '<div class="tk-sec" style="margin-top:0">Account</div>' +
           '<div class="tk-chips" id="tkAccts"></div>' +
           '<div class="tk-sec">Order days <span class="hint">1 day = today’s orders, 2 days = yesterday’s … each midnight every day moves one place · press a day: everything about that day opens underneath</span></div>' +
@@ -47079,9 +47082,10 @@ function saveSchedule() {
           '<span class="tk-chips" id="tkCumAccts" style="margin:0"></span></div>' +
           '<div class="bd"><div class="tk-chips" id="tkCumDays"></div><div id="tkChart"></div><div id="tkCum"></div><div class="tk-drill" id="tkDrill_cum"></div></div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
-          '<div class="tk-sec" style="margin-top:0">Where the parcels are <span class="hint" id="tkScope"></span></div>' +
+          /* 12 Dec (owner): the journey bars fold into ONE line (each stage's count and share) with an arrow; press it to see the bars */
+          '<details class="tk-jfold" id="tkJFold"><summary><span class="tk-car">▸</span><span class="tk-jt">Where the parcels are</span> <span class="hint" id="tkScope"></span><span class="tk-jsum" id="tkJSum"></span><span class="tk-foldh">see the bars</span></summary>' +
           '<div class="tk-journey" id="tkJourney"></div>' +
-          '<div class="tk-drill" id="tkDrill_j"></div>' +
+          '<div class="tk-drill" id="tkDrill_j"></div></details>' +
           '<div id="tkIssues"></div>' +
         '</div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd"><div class="tk-wrap" id="tkDays"></div><div class="tk-drill" id="tkDrill_days"></div></div></div>' +
@@ -47440,6 +47444,14 @@ function saveSchedule() {
     });
     el.innerHTML = h;
     bindNums(el);
+    var js = q('tkJSum');
+    if (js) {
+      var bits = ['<b>' + cnt(tot) + '</b> orders'];
+      JOURNEY.forEach(function (g) { var sm = 0; g[3].forEach(function (st) { sm += n0(B[st[0]]); }); if (sm || g[0] === 'door') bits.push('<i style="background:' + g[2] + '"></i>' + esc(g[1]) + ' <b>' + cnt(sm) + '</b> <small>' + pct(sm, tot) + '</small>'); });
+      js.innerHTML = bits.join(' · ');
+    }
+    var jf = q('tkJFold');
+    if (jf && !jf.__tk) { jf.__tk = 1; jf.addEventListener('toggle', function () { var c = jf.querySelector('.tk-car'), f = jf.querySelector('.tk-foldh'); if (c) c.textContent = jf.open ? '▾' : '▸'; if (f) f.textContent = jf.open ? 'fold' : 'see the bars'; }); }
   }
   /* the issues strip: only the boxes that are lit, with the order days they fall on — the rest stays folded at the end */
   function paintIssues(B, tot) {
