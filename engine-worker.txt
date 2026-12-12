@@ -6019,8 +6019,12 @@ async function returnsSheetFeed(env, opts) {
         const acctWant = String(cfg.mid[c.account] || c.account);
         /* the Midnight sheet's own word for this is "Customer Return Recieved" (sic); the bridge picks it from the dropdown */
         const rw = (RETURN_REASON_WORDS[String(f.n.reason || '').toUpperCase()] || []).slice();
-        const cells = { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId || bare, 'Reason for Refund': { pick: ['return reciev', 'return receiv'].concat(rw), fallback: 'Customer Return Recieved' }, 'Refund TYP': { pick: ['full refund'], fallback: 'FULL REFUND' } };
-        rows.push({ ref: c.case_id, cells, keys: [{ header: 'ID Number', value: f.orderId || bare }, { header: 'ID Number', value: bare }], red: true, _c: c, _f: f });
+        /* the team's own convention on this sheet (studied 12 Dec): Product Identification "Return ID", ID Number = the
+           return case id, and the "Refund TYP" column carries eBay's refund-by date ("16 Dec") — sellerResponseDue of the return */
+        let refundBy = '';
+        try { const pl = JSON.parse(c.payload_json || '{}'); const d = pl.sellerResponseDue && pl.sellerResponseDue.respondByDate && pl.sellerResponseDue.respondByDate.value; if (d && /REFUND/i.test(String(pl.sellerResponseDue.activityDue || 'REFUND'))) refundBy = new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }); } catch (e) {}
+        const cells = { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['return id'], fallback: 'Return ID' }, 'ID Number': bare, 'Reason for Refund': { pick: ['return reciev', 'return receiv'].concat(rw), fallback: 'Customer Return Recieved' }, 'Refund TYP': refundBy };
+        rows.push({ ref: c.case_id, cells, keys: [{ header: 'ID Number', value: bare }].concat(f.orderId ? [{ header: 'ID Number', value: f.orderId }] : []), red: true, _c: c, _f: f });
       }
       if (rows.length) {
         let res; try { res = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: mt.name, rows: rows.map(r => ({ ref: r.ref, cells: r.cells, keys: r.keys, red: true })) }); } catch (e) { report.errors.push('midnight: ' + e.message); res = null; }
