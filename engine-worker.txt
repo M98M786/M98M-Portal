@@ -6231,6 +6231,11 @@ async function csAutoRefundRun(env, opts) {
   const cDone = col(/REDUNDED|REFUNDED TO CUSTOMER/);
   if (cId < 0 || cAppr < 0 || cRes < 0) { rep.errors.push('midnight tab columns not found (ID Number / APPROVAL / SYSTEM RESULT)'); return rep; }
   const isOid = s => /^\d{2}-\d{5}-\d{5}$/.test(String(s || '').trim());
+  /* one read each for the record and the returns (a hand run lives 30 s after the screen's answer) */
+  const prevMap = {}, retById = {}, retByOrder = {};
+  { const pr = await env.DB.prepare("SELECT * FROM cs_auto WHERE kind = 'REFUND'").all().catch(() => ({ results: [] })); for (const x of (pr.results || [])) prevMap[x.k] = x; }
+  { const cr = await env.DB.prepare("SELECT case_id, order_id, status, opened_at, json_extract(payload_json, '$.sellerResponseDue.activityDue') AS due_kind, json_extract(payload_json, '$.sellerResponseDue.respondByDate.value') AS due_at FROM cases WHERE kind = 'RETURN' AND opened_at >= ?1").bind(new Date(Date.now() - 120 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
+    for (const x of (cr.results || [])) { retById[String(x.case_id).split(':')[1] || ''] = x; const o = String(x.order_id || ''); if (o && (!retByOrder[o] || String(x.opened_at) > String(retByOrder[o].opened_at))) retByOrder[o] = x; } }
   const writeResult = async (rowNo, idVal, text) => { try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: rowNo, cells: { [cRes + 1]: text }, guard: { col: cId + 1, value: idVal } }); } catch (e) { rep.errors.push('row ' + rowNo + ' result not written: ' + String(e && e.message || e).slice(0, 100)); } };
   for (const r of (sheet.rows || [])) {
     const cells = r.cells || [], g = i => i >= 0 ? String(cells[i] || '').trim() : '';
@@ -6245,15 +6250,14 @@ async function csAutoRefundRun(env, opts) {
     const amount = partial ? Math.round(Number(partial[1]) * 100) / 100 : 0;   /* 0 = full */
     const retKind = isOid(idVal) ? 'ORDER' : 'RETURN';
     const k = 'REFUND:' + idVal + ':' + (amount || 'FULL');
-    const prev = await csAutoGet(env, k);
+    const prev = prevMap[k] || null;
     if (prev && prev.status === 'DONE') continue;
     if (decision === 'DISAPPROVED') { rep.disapproved++; if (!prev || prev.decision !== 'DISAPPROVED') await csAutoPut(env, k, { kind: 'REFUND', account, ref: idVal, order_id: retKind === 'ORDER' ? idVal : '', decision: 'DISAPPROVED', status: 'STOPPED', note: appr + ' — not refunded (row ' + r._row + ')', mode }); continue; }
     if (!account) { if (!prev || prev.status !== 'REVIEW') { await csAutoPut(env, k, { kind: 'REFUND', ref: idVal, decision, status: 'REVIEW', note: 'account "' + g(cAcct) + '" on row ' + r._row + ' is not one of the Engine accounts', mode, flag: 'REVIEW' }); if (!result) await writeResult(r._row, idVal, 'NEEDS A PERSON: account name not recognised'); } rep.errors.push('row ' + r._row + ' account ' + g(cAcct)); continue; }
     /* the eBay return behind the row, and its refund deadline */
     let returnId = retKind === 'RETURN' ? idVal : '', deadline = '', orderId = retKind === 'ORDER' ? idVal : '';
-    const caseRow = returnId ? await env.DB.prepare("SELECT case_id, order_id, payload_json, status FROM cases WHERE case_id = ?1").bind('RETURN:' + returnId).first().catch(() => null)
-      : await env.DB.prepare("SELECT case_id, order_id, payload_json, status FROM cases WHERE kind = 'RETURN' AND order_id = ?1 ORDER BY opened_at DESC LIMIT 1").bind(orderId).first().catch(() => null);
-    if (caseRow) { if (!returnId) returnId = String(caseRow.case_id).split(':')[1] || ''; if (!orderId) orderId = String(caseRow.order_id || ''); try { const pl = JSON.parse(caseRow.payload_json || '{}'); const sd = pl.sellerResponseDue || {}; if (/REFUND/i.test(String(sd.activityDue || '')) && sd.respondByDate) deadline = String(sd.respondByDate.value || ''); } catch (e) {} }
+    const caseRow = returnId ? (retById[returnId] || null) : (retByOrder[orderId] || null);
+    if (caseRow) { if (!returnId) returnId = String(caseRow.case_id).split(':')[1] || ''; if (!orderId) orderId = String(caseRow.order_id || ''); if (/REFUND/i.test(String(caseRow.due_kind || '')) && caseRow.due_at) deadline = String(caseRow.due_at); }
     const hoursLeft = csAutoHoursLeft(deadline);
     const base = { kind: 'REFUND', account, ref: idVal, order_id: orderId, deadline, amount, mode };
     /* a return eBay already closed or refunded is never refunded again; a deadline already past goes to a person */
