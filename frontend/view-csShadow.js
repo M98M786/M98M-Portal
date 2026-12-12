@@ -1793,7 +1793,7 @@
         '<span style="margin-left:auto;display:flex;gap:6px;flex:0 0 auto"><button class="minibtn" id="cxUpd" aria-expanded="false">Updates ▾</button><button class="minibtn" id="cxRefresh">Refresh</button></span></div>' +
         '<div class="cx-top shut" id="cxTop"></div>' +
         /* 9 Dec 16:50 (owner): the research bar and the eBay cases boxes stay on top, open, exactly as before — never folded */
-        '<div id="cxHeld" data-hm-mount></div>' +
+        '<div id="cxHeld" data-hm-mount data-hm-src="cs"></div>' +
         '<div class="cx-main"><div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +

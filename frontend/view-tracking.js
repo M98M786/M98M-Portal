@@ -220,7 +220,7 @@
         '<button class="minibtn" id="tkRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="tk-fresh" id="tkFresh"><span class="spinner" style="width:14px;height:14px"></span> reading…</div>' +
         /* 11 Dec (owner): messages eBay's API would not deliver wait here for a one-touch Seller Hub send */
-        '<div id="tkHeld" data-hm-mount></div>' +
+        '<div id="tkHeld" data-hm-mount data-hm-src="tracking"></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
           '<div class="tk-chips" id="tkWins"></div>' +
           '<div class="tk-sec" style="margin-top:0">Account</div>' +

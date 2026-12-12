@@ -24,20 +24,23 @@
     if (!el) return;
     var d = HM.data;
     if (!d) { el.innerHTML = ''; return; }
-    var held = d.held || [];
+    /* 12 Dec (owner): each page shows only its own — Tracking the tracking-page messages, Customer Service the CS replies
+       (data-hm-src on the mount); before, both boxes listed every held message, so each one showed twice */
+    var only = el.getAttribute('data-hm-src') || '';
+    var held = (d.held || []).filter(function (r) { return !only || r.src === only; });
     /* 12 Dec (owner): the box stays folded to ONE line — how many wait and why — and opens on a press; the open/closed
        state is kept through the 2-minute refreshes */
     var cut = held.filter(function (r) { return /cut off while sending/.test(r.why || ''); }).length, other = held.length - cut;
     var parts = [];
     if (cut) parts.push(cut + ' cut off mid-send (look in Seller Hub first)');
     if (other) parts.push(other + ' refused by eBay (send from Seller Hub)');
-    var h = '<details class="hm-box"' + (HM.open && held.length ? ' open' : '') + '><summary><span class="hm-car">' + (held.length ? (HM.open ? '▾' : '▸') : '') + '</span><span class="t">Held for Seller Hub</span>' +
+    var h = '<details class="hm-box"' + (HM.open && held.length ? ' open' : '') + '><summary><span class="hm-car">' + (held.length ? (HM.open ? '▾' : '▸') : '') + '</span><span class="t">Held for Seller Hub' + (only === 'cs' ? ' · customer service replies' : only === 'tracking' ? ' · tracking messages' : '') + '</span>' +
       (held.length ? '<span class="n"><b>' + held.length + '</b> message' + (held.length === 1 ? '' : 's') + ' waiting — ' + parts.join(' · ') + ' · nothing is lost</span><span class="hm-open">' + (HM.open ? 'press to fold' : 'press to see them') + '</span>' : '<span class="n ok0">nothing waiting — every message went</span>') + '</summary>';
     if (held.length) {
       h += '<div class="hm-list">';
       held.forEach(function (r) {
         h += '<div class="hm-row" data-hmid="' + r.id + '"><div class="who"><b>' + hmEsc(r.buyer) + '</b><div class="mute">' + hmEsc(r.account) + (r.order_id ? ' · order ' + hmEsc(r.order_id) : '') + '</div>' +
-          '<div class="mute">' + (r.src === 'cs' ? 'Customer Service reply' : 'Tracking page message') + ' · held ' + hmEsc(hmWhen(r.at)) + (r.by ? ' · ' + hmEsc(String(r.by).split('@')[0]) : '') + '</div></div>' +
+          '<div class="mute">held ' + hmEsc(hmWhen(r.at)) + (r.by ? ' · ' + hmEsc(String(r.by).split('@')[0]) : '') + '</div></div>' +
           '<div><div class="msg">' + hmEsc(r.text) + '</div><div class="mute" style="margin-top:4px">' + hmEsc(r.why || '') + '</div></div>' +
           '<div class="hm-act"><button type="button" class="go" data-hmgo="' + r.id + '">Copy message &amp; open order</button>' +
           '<button type="button" class="done" data-hmdone="' + r.id + '">Sent from Seller Hub ✓</button><button type="button" class="x" data-hmdrop="' + r.id + '">Not needed</button></div></div>';
