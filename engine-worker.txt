@@ -32475,8 +32475,22 @@ const ROUTES = {
       const done = await csCaseActionsOf(ctx.env, f.row.case_key);
       const info = { account: f.account, order_id: f.orderId, title: f.title, qty: f.qty, sold: f.sold, variation: f.variation, nature: f.nature, nature_name: f.nature_name, ali_link: !!f.ali_link, supplier_links: [f.s1, f.s2, f.s3].filter(Boolean).length, address: !!f.post.a1, day_tabs: orderDayTabCandidates(), actions: done };
       if (p.info) return info;
-      if (done.some(a => a.kind === 'REPLACEMENT' && a.row_no > 0)) throw new Error('SAY: a replacement row is already on the order sheet for this order (' + done.filter(a => a.kind === 'REPLACEMENT').map(a => a.tab + ' row ' + a.row_no).join(', ') + ')');
       const cfg = await returnsCfg(ctx.env);
+      /* undo (Management): the yellow row comes off the order sheet, the mark off the RETURNS row, the action off the case */
+      if (p.undo) {
+        const acts = done.filter(a => a.kind === 'REPLACEMENT' && a.row_no > 0);
+        if (!acts.length) throw new Error('SAY: nothing to undo — no replacement row is logged for this enquiry');
+        const outU = [];
+        for (const a of acts) {
+          const book = String(a.sheet || '').replace(/^order book /, '');
+          const r = await returnsBridge(cfg, { action: 'remove', sheet_id: book, tab: a.tab, row: a.row_no, keys: [{ header: 'Order number', value: f.orderId }] });
+          outU.push(a.tab + ' row ' + a.row_no + ': ' + (r && r.removed ? 'removed' : 'not removed — ' + (r && r.note || '?')));
+          if (/RETURNS .* marked REPLACEMENT/.test(String(a.note || ''))) { const rt = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account]; try { await returnsBridge(cfg, { action: 'set', sheet: 'returns', tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: {}, clear: ['FINAL RESULT'] }] }); outU.push('RETURNS mark cleared'); } catch (e) { outU.push('RETURNS mark not cleared: ' + e.message); } }
+        }
+        await ctx.env.DB.prepare("DELETE FROM cs_case_actions WHERE case_key = ?1 AND kind IN ('REPLACEMENT', 'DRY')").bind(f.row.case_key).run();
+        return { undone: outU };
+      }
+      if (done.some(a => a.kind === 'REPLACEMENT' && a.row_no > 0)) throw new Error('SAY: a replacement row is already on the order sheet for this order (' + done.filter(a => a.kind === 'REPLACEMENT').map(a => a.tab + ' row ' + a.row_no).join(', ') + ')');
       const book = await csOrderBookFor(ctx.env, f.account);
       if (!book) throw new Error('SAY: no order-processing workbook is known for ' + f.account + ' yet (its day tabs have not synced to the Engine)');
       const qty = Math.max(1, Math.min(99, Math.round(Number(p.qty) || f.qty || 1)));
@@ -32493,7 +32507,7 @@ const ROUTES = {
          the card reads cs_case_actions for the outcome (row, or the failure in words) */
       const run = async () => {
         try {
-          const names = await returnsBridge(cfg, { action: 'tabs', sheet_id: book });
+          const names = (await returnsBridge(cfg, { action: 'inspect', sheet_id: book, tabs: cand.concat(['REPLACEMENT']), cols: ['Delivery Status'] }) || {}).tabs || [];
           const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
           let tab = null; for (const c of cand) { tab = (names || []).find(t => norm(t.name) === norm(c)); if (tab) break; }
           if (!tab) tab = (names || []).find(t => norm(t.name) === 'REPLACEMENT');
@@ -32523,6 +32537,20 @@ const ROUTES = {
       const f = await csCaseOrderFacts(ctx.env, String(p.case_key || ''));
       const done = await csCaseActionsOf(ctx.env, f.row.case_key);
       if (p.info) return { account: f.account, order_id: f.orderId, title: f.title, qty: f.qty, sold: f.sold, nature: f.nature, nature_name: f.nature_name, actions: done };
+      if (p.undo) {
+        const cfgU = await returnsCfg(ctx.env);
+        const acts = done.filter(a => a.kind === 'REFUND' && a.row_no > 0);
+        if (!acts.length) throw new Error('SAY: nothing to undo — no refund is logged for this enquiry');
+        const outU = [];
+        for (const a of acts) {
+          const note = String(a.note || '');
+          if (!/was already there/.test(note)) { const r = await returnsBridge(cfgU, { action: 'remove', sheet: 'midnight', tab: a.tab, row: a.row_no, keys: [{ header: 'ID Number', value: f.orderId }] }); outU.push('Midnight ' + a.tab + ' row ' + a.row_no + ': ' + (r && r.removed ? 'removed' : 'not removed — ' + (r && r.note || '?'))); }
+          const m = note.match(/RETURNS (.+?) row (\d+) \((new row|[^)]*)\)/);
+          if (m) { const rt = cfgU.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account]; try { if (m[3] === 'new row') { const r2 = await returnsBridge(cfgU, { action: 'remove', sheet: 'returns', tab: rt, row: Number(m[2]), keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] }); outU.push('RETURNS row ' + m[2] + ': ' + (r2 && r2.removed ? 'removed' : 'not removed — ' + (r2 && r2.note || '?'))); } else { const written = m[3].split(' filled')[0].split(',').map(s => s.trim()).filter(Boolean); if (written.length) { await returnsBridge(cfgU, { action: 'set', sheet: 'returns', tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: {}, clear: written }] }); outU.push('RETURNS row ' + m[2] + ': ' + written.join(', ') + ' cleared'); } } } catch (e) { outU.push('RETURNS: ' + e.message); } }
+        }
+        await ctx.env.DB.prepare("DELETE FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND'").bind(f.row.case_key).run();
+        return { undone: outU };
+      }
       if (done.some(a => a.kind === 'REFUND' && a.row_no > 0)) throw new Error('SAY: a refund is already filed for this enquiry (' + done.filter(a => a.kind === 'REFUND').map(a => a.detail).join('; ') + ')');
       const type = String(p.type || '').toUpperCase() === 'PARTIAL' ? 'PARTIAL' : 'FULL';
       const qty = Math.max(1, Math.min(99, Math.round(Number(p.qty) || f.qty || 1)));

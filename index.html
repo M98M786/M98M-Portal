@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261212-1950';
+var BUILD = '20261212-1955';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21857,6 +21857,13 @@ VIEW_CSS.push(
       else if (act === 'refund') { panel('refund'); cxRefundPanel(card, d); }
       else if (act === 'repl-go') { cxReplGo(card, d); }
       else if (act === 'refund-go') { cxRefundGo(card, d); }
+      else if (act === 'repl-undo' || act === 'refund-undo') {
+        var isR = act === 'repl-undo';
+        if (!window.confirm(isR ? 'Take the replacement row OFF the order sheet again (and the REPLACEMENT mark off the RETURNS row)?' : 'Take this refund OFF the Midnight sheet and the RETURNS & REFUNDS sheet again?')) { return; }
+        cxBusy(card, true);
+        api(isR ? 'csCaseReplacement' : 'csCaseRefund', { case_key: d.case_key, undo: true }).then(function (r) { toast('Undone — ' + ((r && r.undone) || []).join(' · ')); cxBusy(card, false); if (isR) { cxReplPanel(card, d); } else { cxRefundPanel(card, d); } })
+          .catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); });
+      }
     };
   }
 
@@ -21897,7 +21904,7 @@ VIEW_CSS.push(
       pn.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Replacement order — ' + esc(cxName(i.account)) + ' · order ' + esc(i.order_id) + '</div>' +
         '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + (i.variation ? ' · ' + esc(i.variation) : '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It goes on today’s tab (' + esc((i.day_tabs || [])[0] || '') + ') of the ' + esc(cxName(i.account)) + ' order-processing sheet with the image, title, address, earning, supplier links and Delivery Status Pending, painted yellow' + (i.ali_link ? '' : ' — <b>no AliExpress link is on file for this item</b>') + '.</div>' +
         cxDoneLines(i.actions) +
-        (already ? '' : '<div class="cx-row" style="margin-top:6px"><span class="l" style="font-size:12px;color:var(--text-2);margin-right:4px">Why:</span>' + CX_REPL_REASONS.map(function (r, k) { return '<span class="cx-box sm' + (k === sel ? ' on' : '') + '" data-cx-rreason="' + k + '">' + esc(r) + '</span>'; }).join('') + '</div>' +
+        (already ? '<div class="cx-acts"><button class="cx-btn ghost" data-cx-act="repl-undo" title="Clicked by mistake: the yellow row comes off the order sheet">Undo — take it off the order sheet</button><button class="cx-btn" data-cx-act="panel-close">Close</button></div>' : '<div class="cx-row" style="margin-top:6px"><span class="l" style="font-size:12px;color:var(--text-2);margin-right:4px">Why:</span>' + CX_REPL_REASONS.map(function (r, k) { return '<span class="cx-box sm' + (k === sel ? ' on' : '') + '" data-cx-rreason="' + k + '">' + esc(r) + '</span>'; }).join('') + '</div>' +
         '<input type="text" data-cx-rtext placeholder="Or write the reason in your own words" value="">' +
         '<div class="cx-row" style="margin-top:6px"><span style="font-size:12px;color:var(--text-2);margin-right:4px">Quantity:</span>' + cxQtyBoxes('data-cx-rqty', i.qty, i.qty) + '</div>' +
         '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="repl-go">Yes — put it on the order sheet</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div>');
@@ -21928,7 +21935,7 @@ VIEW_CSS.push(
       pn.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Refund — ' + esc(cxName(i.account)) + ' · order ' + esc(i.order_id) + '</div>' +
         '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It is filed on the Midnight Return Tasks sheet (this month’s tab) and on the ' + esc(cxName(i.account)) + ' tab of the RETURNS & REFUNDS sheet. The refund itself is still given on eBay.</div>' +
         cxDoneLines(i.actions) +
-        (already ? '' : '<div class="cx-row" style="margin-top:6px"><span class="cx-box sm on" data-cx-ftype="FULL">Full refund · £' + esc(i.sold) + '</span><span class="cx-box sm" data-cx-ftype="PARTIAL">Partial refund</span></div>' +
+        (already ? '<div class="cx-acts"><button class="cx-btn ghost" data-cx-act="refund-undo" title="Clicked by mistake: the rows come off both sheets">Undo — take it off both sheets</button><button class="cx-btn" data-cx-act="panel-close">Close</button></div>' : '<div class="cx-row" style="margin-top:6px"><span class="cx-box sm on" data-cx-ftype="FULL">Full refund · £' + esc(i.sold) + '</span><span class="cx-box sm" data-cx-ftype="PARTIAL">Partial refund</span></div>' +
         '<div data-cx-famt-wrap style="display:none"><input type="text" data-cx-famt placeholder="Partial amount in £ (for example 4.99)" inputmode="decimal"></div>' +
         (i.qty > 1 ? '<div class="cx-row" style="margin-top:6px"><span style="font-size:12px;color:var(--text-2);margin-right:4px">How many of the ' + esc(i.qty) + ':</span>' + cxQtyBoxes('data-cx-fqty', i.qty, i.qty) + '</div>' : '') +
         '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="refund-go">Yes — file the refund</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div>');
