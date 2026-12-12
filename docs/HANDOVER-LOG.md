@@ -1186,3 +1186,11 @@ so the nightly new-listing rule will not re-enrol them ("a person took it off th
 
 **Engine (this commit):** `adsPeakRemoveSet` — sync-key door mirroring adtoolPeakRemove for many rows (stamp,
 ADTOOL_PEAK_REMOVE audit row, memo drops; sends nothing). One test, passes. Suite on pristine main: FAIL 1487/1522; this worktree FAIL 1488/1523 — nothing new fails.
+
+**Result (02:15 UTC).** 8 of 8 taken off the list (`adsPeakRemoveSet`, live rows 303 → 295; ledger-five-remove.jsonl).
+Ads: 7 were already PAUSED (outside hours) and now stay so; the 8th (Azhar Bhai 407399900834, £6.59, 49 clicks, 0
+sales, 7-11 Dec) sits in its own campaign "PK 407399900834 Resistance Bands Set", already PAUSED at campaign level,
+so nothing to send. The eight, by spend: Sir Hasib 237217747265 £17.12 · HAFIZA BHAJI 366852579603 £6.76 · Azhar Bhai
+407399900834 £6.59 · Amna Baji 840200242704 £6.24 · HAFIZA BHAJI 366852582000 £5.97 · HAFIZA BHAJI 366866135353 £5.85 ·
+Azhar Bhai 407402726475 £5.47 · Sir Hasib 237217743479 £5.00. Undo: `adtoolPeakAdd` on the Peak page (or the add
+route by key) puts a row back; the ads resume through the switch once on the list again.
