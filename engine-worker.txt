@@ -5950,6 +5950,14 @@ async function returnsRowFacts(env, c, tokCache) {
   if (!address) address = [S(o && o.buyer_name, 120), S(c.buyer || (o && o.buyer), 80)].filter(Boolean).join('\n');
   return { n, orderId, o, ali, cost: costRaw ? Math.round(costRaw * 100) / 100 : '', tracking, title, earning, address, email, qty: Number(n.qty) || Number(o && o.qty) || 1 };
 }
+/* the row's cells, DATE … QTY; ISSUE is a {pick} the bridge resolves against the tab's own dropdown */
+function returnsCells(c, f, bare) {
+  const reason = String(f.n.reason || String(c.reason || '').split(' ')[0] || '').toUpperCase();
+  const words = (RETURN_REASON_WORDS[reason] || [reason.replace(/_/g, ' ').toLowerCase()]).slice();
+  return { 'DATE': String(c.opened_at || '').slice(0, 10), 'CASE ID': bare, 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': { pick: words, fallback: reason.replace(/_/g, ' ').toLowerCase() }, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'QTY': String(f.qty || 1) };
+}
+/* which facts were missing when the row went (filled in later as they arrive) */
+function returnsBlanks(f) { const b = []; if (!f.title) b.push('PRODUCT NAME'); if (f.earning === '') b.push('PRODUCT ORDER EARNING'); if (!f.ali) b.push('ALI EXPRESS ORDER NUMBER'); if (f.cost === '') b.push('ALI EXPRESS COST'); if (!f.address) b.push('CUSTOMER ADDRESS DETAIL'); if (!f.tracking) b.push('TRACKING'); return b.join(','); }
 async function returnsSheetFeed(env, opts) {
   opts = opts || {};
   await ensureReturnsLog(env);
@@ -5980,10 +5988,8 @@ async function returnsSheetFeed(env, opts) {
       const t = tabOf(retInspect, cfg.tabs[c.account]);
       const f = facts[c.case_id]; if (!f) continue;
       const bare = String(c.case_id).split(':')[1] || '';
-      const issue = returnsPickOption((t.validation || {})['ISSUE'] || (t.validation || {})['Issue'] || [], f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || '').replace(/_/g, ' ').toLowerCase();
-      const cells = { 'DATE': String(c.opened_at || '').slice(0, 10), 'CASE ID': bare, 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': issue, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'QTY': f.qty };
-      if (f.email && (t.headers || []).some(h => /^EMAIL$/i.test(String(h).trim()))) cells['EMAIL'] = f.email;
-      (byTab[t.name] = byTab[t.name] || []).push({ ref: c.case_id, cells, keys: [{ header: 'CASE ID', value: bare }].concat(f.orderId ? [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] : []), _c: c, _f: f });
+      const cells = returnsCells(c, f, bare);
+      (byTab[t.name] = byTab[t.name] || []).push({ ref: c.case_id, cells, keys: [{ header: 'CASE ID', value: bare }].concat(f.orderId ? [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] : []), _c: c, _f: f, _blanks: returnsBlanks(f) });
     }
     /* every tab in ONE bridge call */
     let feedRes = [];
@@ -5992,7 +5998,7 @@ async function returnsSheetFeed(env, opts) {
       const tab = String(res.tab || ''), rows = byTab[tab] || [];
       if (res.error) { report.errors.push(tab + ': ' + res.error); continue; }
       const stmts = [];
-      for (const a of (res.added || [])) { const r = rows.find(x => x.ref === a.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(a.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number(a.row) || 0, a.dropped ? 'issue dropdown refused: ' + a.dropped : '', r ? String(r._c.status || '') : '')); report.filed.push(tab + ' row ' + a.row + ' · ' + a.ref + (r && r._f.orderId ? ' · ' + r._f.orderId : '')); }
+      for (const a of (res.added || [])) { const r = rows.find(x => x.ref === a.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(a.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number(a.row) || 0, (a.dropped ? 'dropdown: ' + a.dropped + '; ' : '') + (r && r._blanks ? 'blank: ' + r._blanks : ''), r ? String(r._c.status || '') : '')); report.filed.push(tab + ' row ' + a.row + ' · ' + a.ref + (r && r._f.orderId ? ' · ' + r._f.orderId : '') + (a.dropped ? ' (' + a.dropped + ')' : '')); }
       for (const s of (res.skipped || [])) { const r = rows.find(x => x.ref === s.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(s.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number((s.dup || {}).row) || 0, 'already on the tab (' + String((s.dup || {}).header) + ' ' + String((s.dup || {}).value) + ')', r ? String(r._c.status || '') : '')); report.filed_dup.push(tab + ' row ' + (s.dup || {}).row + ' · ' + s.ref); }
       for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40)).catch(() => {});
       if ((res.unknown_headers || []).length) report.errors.push(tab + ': headers not on the tab: ' + res.unknown_headers.join(', '));
@@ -6010,13 +6016,10 @@ async function returnsSheetFeed(env, opts) {
       for (const c of list2) {
         const f = facts2[c.case_id]; if (!f) continue;
         const bare = String(c.case_id).split(':')[1] || '';
-        const acctOpts = (mt.validation || {})['Account Name'] || [];
-        const acctWant = cfg.mid[c.account] || c.account;
-        const acctName = acctOpts.find(x => String(x).toLowerCase() === String(acctWant).toLowerCase()) || acctOpts.find(x => String(x).toLowerCase().indexOf(String(acctWant).toLowerCase().split(' ')[0]) >= 0) || acctWant;
-        /* the Midnight sheet's own word for this is "Customer Return Recieved" (sic) — that option when the tab has it */
-        const reasonOpts = (mt.validation || {})['Reason for Refund'] || [];
-        const reason = reasonOpts.find(o => /return.*rec/i.test(String(o))) || returnsPickOption(reasonOpts, f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || c.reason || '').replace(/_/g, ' ').toLowerCase();
-        const cells = { 'Account Name': acctName, 'Product Name': f.title, 'Product Identification': 'Order Number ID', 'ID Number': f.orderId || bare, 'Reason for Refund': reason, 'Refund TYP': 'FULL REFUND' };
+        const acctWant = String(cfg.mid[c.account] || c.account);
+        /* the Midnight sheet's own word for this is "Customer Return Recieved" (sic); the bridge picks it from the dropdown */
+        const rw = (RETURN_REASON_WORDS[String(f.n.reason || '').toUpperCase()] || []).slice();
+        const cells = { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId || bare, 'Reason for Refund': { pick: ['return reciev', 'return receiv'].concat(rw), fallback: 'Customer Return Recieved' }, 'Refund TYP': { pick: ['full refund'], fallback: 'FULL REFUND' } };
         rows.push({ ref: c.case_id, cells, keys: [{ header: 'ID Number', value: f.orderId || bare }, { header: 'ID Number', value: bare }], red: true, _c: c, _f: f });
       }
       if (rows.length) {
@@ -6029,6 +6032,24 @@ async function returnsSheetFeed(env, opts) {
           if ((res.unknown_headers || []).length) report.errors.push('midnight: headers not on the tab: ' + res.unknown_headers.join(', '));
         }
       }
+    }
+  }
+  /* 3. rows that went with blanks (AliExpress order not yet placed, address not read …): BLANK cells filled as the facts arrive */
+  report.refilled = [];
+  if (retInspect && !opts.noRefill) {
+    const rs = await env.DB.prepare("SELECT l.case_id, l.tab, l.filed_note, c.account, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json FROM returns_sheet_log l JOIN cases c ON c.case_id = l.case_id WHERE l.filed_at != '' AND l.filed_note NOT LIKE 'already%' AND l.filed_at >= datetime('now', '-14 day') AND (l.filed_note LIKE '%blank:%' OR l.filed_note = '' OR l.filed_note LIKE 'dropdown%') ORDER BY l.filed_at DESC LIMIT ?1").bind(Math.min(Number(opts.limit) || 12, 12)).all().catch(() => ({ results: [] }));
+    const list3 = rs.results || [], facts3 = {};
+    for (let i = 0; i < list3.length; i += 5) await Promise.all(list3.slice(i, i + 5).map(async c => { try { facts3[c.case_id] = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push('refill ' + c.case_id + ': ' + e.message); } }));
+    const byTab3 = {};
+    for (const c of list3) { const f = facts3[c.case_id]; if (!f) continue; const bare = String(c.case_id).split(':')[1] || ''; (byTab3[c.tab] = byTab3[c.tab] || []).push({ ref: c.case_id, keys: [{ header: 'CASE ID', value: bare }].concat(f.orderId ? [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] : []), cells: returnsCells(c, f, bare), _blanks: returnsBlanks(f) }); }
+    if (Object.keys(byTab3).length) {
+      let fr = []; try { fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: Object.keys(byTab3).map(tab => ({ tab, rows: byTab3[tab].map(r => ({ ref: r.ref, keys: r.keys, cells: r.cells })) })) }); } catch (e) { report.errors.push('refill: ' + e.message); fr = []; }
+      const stmts = [];
+      for (const res of (fr || [])) {
+        if (res.error) { report.errors.push('refill ' + res.tab + ': ' + res.error); continue; }
+        for (const x of (res.filled || [])) { const r = (byTab3[res.tab] || []).find(y => y.ref === x.ref); const note = (x.row ? (r && r._blanks ? 'blank: ' + r._blanks : 'complete') : 'row not found') + (x.dropped ? '; dropdown: ' + x.dropped : ''); stmts.push(env.DB.prepare("UPDATE returns_sheet_log SET filed_note = ?2, updated_at = datetime('now') WHERE case_id = ?1").bind(x.ref, note)); if ((x.written || []).length) report.refilled.push(res.tab + ' row ' + x.row + ' · ' + x.ref + ' · ' + x.written.join(', ')); }
+      }
+      for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40)).catch(() => {});
     }
   }
   await flushNotifyQueue(env).catch(() => {});
