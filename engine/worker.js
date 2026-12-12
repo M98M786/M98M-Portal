@@ -36119,6 +36119,32 @@ const ROUTES = {
       return out;
     },
   },
+  /* 12 Dec (owner): TAKE MANY LISTINGS OFF THE PEAK LIST THROUGH THE SYNC KEY — the same write as adtoolPeakRemove
+     (the row STAYS, stamped with who took it off and when; the page memos dropped), for a list of rows. A row taken
+     off this way is one "a person took off the list before", so the nightly new-listing rule leaves it alone. Sends
+     nothing to eBay. Named ads*, never adtool*. */
+  adsPeakRemoveSet: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const rows = Array.isArray(p && p.rows) ? p.rows.slice(0, 600) : [];
+      const by = String((p && p.by) || 'sync key').slice(0, 80);
+      const out = { ok: true, asked: rows.length, removed: 0, skipped: [], accounts: [], sent_to_ebay: false };
+      const touched = {};
+      for (const r of rows) {
+        const iid = String((r && r.item_id) || '').replace(/\D/g, '');
+        if (!iid) { out.skipped.push({ item_id: iid, why: 'no listing number' }); continue; }
+        const row = await env.DB.prepare("SELECT account FROM adtool_peak_items WHERE item_id = ?1 AND removed_at = ''").bind(iid).first().catch(() => null);
+        if (!row) { out.skipped.push({ item_id: iid, why: 'not on the live peak hours list' }); continue; }
+        await env.DB.prepare("UPDATE adtool_peak_items SET removed_by = ?2, removed_at = datetime('now') WHERE item_id = ?1 AND removed_at = ''").bind(iid, by).run();
+        try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PEAK_REMOVE', ?2, 'on list', 'removed', datetime('now'))").bind(by, iid).run(); } catch (e) { /* the trail must never block the removal */ }
+        touched[String(row.account || '')] = 1; out.removed++;
+        try { await adtListingCacheClear(env, iid); } catch (e) { /* Product history's two minutes catch it */ }
+      }
+      for (const a of Object.keys(touched)) { try { await adtPeakCacheClear(env, a); } catch (e) { /* the page's own memo window catches it */ } }
+      out.accounts = Object.keys(touched);
+      return out;
+    },
+  },
   adsPeakTrail: {
     auth: 'sync', fn: async (p, ctx) => {
       const env = ctx.env;

@@ -9409,6 +9409,14 @@ function run(argv) {
       /p\.rows\.slice\(0, 600\)/.test(r);
   })(), null);
 
+  t('peak (12 Dec): adsPeakRemoveSet is a sync-key door for taking many listings off the list — the same stamp as the page route (row kept, removed_by + removed_at), an audit row, the memos dropped, rows only on the live list, nothing sent to eBay', (() => {
+    const r = src.slice(src.indexOf('  adsPeakRemoveSet: {'), src.indexOf('  adsPeakTrail: {'));
+    return /^  adsPeakRemoveSet: \{\n    auth: 'sync', fn: async \(p, ctx\) => \{/m.test(src) && !/fetch\(/.test(r) && !/ebayAccessToken/.test(r) && !/DELETE /.test(r) &&
+      /SELECT account FROM adtool_peak_items WHERE item_id = \?1 AND removed_at = ''/.test(r) &&
+      /UPDATE adtool_peak_items SET removed_by = \?2, removed_at = datetime\('now'\) WHERE item_id = \?1 AND removed_at = ''/.test(r) &&
+      /'ADTOOL_PEAK_REMOVE'/.test(r) && /await adtPeakCacheClear\(env, a\);/.test(r) && /await adtListingCacheClear\(env, iid\);/.test(r) && /sent_to_ebay: false/.test(r) && /p\.rows\.slice\(0, 600\)/.test(r);
+  })(), null);
+
   const passed = results.filter(r => r.ok).length;
   const lines = results.map(r => (r.ok ? 'ok   ' : 'FAIL ') + r.name + (r.ok ? '' : '  → ' + r.detail));
   return lines.join('\n') + '\n' + (passed === results.length ? 'PASS ' : 'FAIL ') + passed + '/' + results.length;

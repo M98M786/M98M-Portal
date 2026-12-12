@@ -1175,3 +1175,14 @@ in M98M-Advertising-Tool-handover/), 22:41-23:05 UTC:
 listings live 2026-12-11: 0 added to the Morning peak at 09-13, 15 on a hand-worked account · 2 listings on the peak
 list had no pay-per-click ad: 0 own campaigns made, 2 left alone". Nothing joined only because every listing made
 live on 11 Dec was on Yaseen Bhai or Rabia Masood, which the rule excludes by design.
+
+## 2026-12-12 02:11 UTC · MAC · Owner (Urdu): peak listings that have eaten £5 with no sale — pause and take off both peak lists
+
+**Rule applied.** Live peak rows (303): lifetime ad spend (ads_daily 13 Aug to 11 Dec, spend + cpc_spend) >= £5.00,
+zero ad-attributed sales ever, zero sold in 30 days (items_api.sold_30d). **8 qualify, all morning band, £59.00
+between them** (Hafiza 3, Azhar Bhai 2, Sir Hasib 2, Amna 1); 223 peak rows have no sale but under £5 and are left
+alone; none sold organically. Their pay-per-click ads are paused and the rows taken off the list (row kept, stamped),
+so the nightly new-listing rule will not re-enrol them ("a person took it off the list before").
+
+**Engine (this commit):** `adsPeakRemoveSet` — sync-key door mirroring adtoolPeakRemove for many rows (stamp,
+ADTOOL_PEAK_REMOVE audit row, memo drops; sends nothing). One test, passes. Suite on pristine main: FAIL 1487/1522; this worktree FAIL 1488/1523 — nothing new fails.
