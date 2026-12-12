@@ -263,7 +263,7 @@ function cronMap() {
        ahead of the API syncs so a stretched invocation can never be the reason the listers' desks
        were not filled. The owner's rule and the dealing live in Apps Script (listerTopUp there), which
        owns the TASKS and PENDING_SEND tabs; this entry is only the clock. */
-    '0 * * * *': [adtoolPeakPlan, listerTopUp, financeSync, csSync, stockWatch, lateDeliveryWatch, truthTier3Gate, standardsSync],
+    '0 * * * *': [adtoolPeakPlan, listerTopUp, financeSync, csSync, returnsSheetFeed, stockWatch, lateDeliveryWatch, truthTier3Gate, standardsSync],
     /* 12 Sept (owner: "3D Sellers sent perfect messages at the perfect time, no matter how many
        orders"). Buyer auto-messages get their OWN 5-minute invocation, offset two minutes after
        the five-minute order sync (:02, :07, :12 …): the sync lands a new order, and this tick scans it
@@ -5873,6 +5873,153 @@ async function marketingSync(env) {
 
 /* Review 4: FEEDBACK — per-account score and every comment, from Trading GetFeedback + GetUser.
    A NEW NEGATIVE files letters to management AND the CS role the moment the sync sees it. */
+/* ===== 12 Dec 2026 (owner): RETURNS → the month's "RETURNS & REFUNDS FOR ALL ACCOUNTS" workbook, one tab per account,
+   DATE … QTY filled the hour the Engine first sees the return, never a duplicate (the tab's own CASE ID / order number
+   decide). A return eBay shows DELIVERED BACK to us (state ITEM_DELIVERED) goes the same hour into the "Midnight Return
+   Tasks" workbook, month tab, painted red, so the refund is done that day. The writes go through a tiny Apps Script web
+   app under the owner's own Google account ("M98M Returns Sheet Bridge"); its URL and key sit in portal_config. */
+const RETURNS_TAB_DEFAULT = { 'Saif Bhai': 'SAIF BHAI', 'Azhar Bhai': 'AZHAR BHAI', 'Sir Hasib': 'SIR HASIB', 'Amna Baji': 'AMNA BAJI', 'HAFIZA BHAJI': 'HAFIZA BAJI', 'AZHAR ABRT': 'ABRT', 'Yaseen Bhai': 'YASEEN BHAI', 'Rabia Masood': 'RABIA BAJI' };
+const MIDNIGHT_ACCOUNT_DEFAULT = { 'Saif Bhai': 'Saif Ullah', 'Azhar Bhai': 'Azhar', 'Sir Hasib': 'SIR HASIB', 'Amna Baji': 'Amna Saif', 'HAFIZA BHAJI': 'HAFIZA', 'AZHAR ABRT': 'ABRT', 'Yaseen Bhai': 'Yaseen', 'Rabia Masood': 'Rabia' };
+/* eBay's return reason → the words the team's ISSUE / Reason-for-Refund dropdowns use (first match on the tab's own list wins) */
+const RETURN_REASON_WORDS = {
+  NOT_AS_DESCRIBED: ['not as described', "didn't match", 'didnt match', 'not match'], DEFECTIVE_ITEM: ['defective', 'faulty', 'not working'],
+  ARRIVED_DAMAGED: ['damage', 'broken'], WRONG_ITEM: ['received the wrong', 'wrong item sent', 'wrong item'], ORDERED_WRONG_ITEM: ['ordered the wrong', 'ordered wrong', 'wrong item'],
+  ORDERED_DIFFERENT_ITEM: ['ordered the wrong', 'received the wrong', 'wrong item'], MISSING_PARTS: ['missing', 'incomplete'], DOESNT_FIT: ["doesn't fit", 'doesnt fit', 'fit'],
+  NO_LONGER_NEED_ITEM: ['no longer', 'not needed', 'changed mind', 'change of mind'], FOUND_BETTER_PRICE: ['better price', 'changed mind', 'no longer'],
+  NOT_WORKING: ['not working', 'defective', 'faulty'], ITEM_NOT_RECEIVED: ['not deliver', 'not received'], UNDELIVERED: ['not deliver', 'not received'],
+};
+async function returnsCfg(env) {
+  const rs = await env.DB.prepare("SELECT key, value FROM portal_config WHERE key IN ('returns_bridge_url', 'returns_bridge_key', 'returns_sheet_from', 'returns_tab_map', 'returns_midnight_accounts', 'returns_midnight_tab')").all().catch(() => ({ results: [] }));
+  const c = {}; for (const r of (rs.results || [])) c[r.key] = String(r.value || '');
+  let tabs = RETURNS_TAB_DEFAULT, mid = MIDNIGHT_ACCOUNT_DEFAULT;
+  try { if (c.returns_tab_map) tabs = Object.assign({}, tabs, JSON.parse(c.returns_tab_map)); } catch (e) {}
+  try { if (c.returns_midnight_accounts) mid = Object.assign({}, mid, JSON.parse(c.returns_midnight_accounts)); } catch (e) {}
+  const now = new Date(), monthName = now.toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' }).toUpperCase();
+  return { url: c.returns_bridge_url || '', key: c.returns_bridge_key || '', from: c.returns_sheet_from || '2026-12-01', tabs, mid, midnightTab: c.returns_midnight_tab || monthName };
+}
+async function returnsBridge(cfg, body) {
+  if (!cfg.url || !cfg.key) throw new Error('returns bridge not configured (returnsBridgeSet)');
+  const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow', body: JSON.stringify(Object.assign({ key: cfg.key }, body)), signal: AbortSignal.timeout(60000) });
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch (e) { throw new Error('bridge answered ' + r.status + ': ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)); }
+  if (!j.ok) throw new Error('bridge: ' + String(j.error || 'failed'));
+  return j.result;
+}
+function returnsPickOption(list, reason, comment) {
+  const opts = (list || []).map(o => String(o)), lo = opts.map(o => o.toLowerCase());
+  const words = RETURN_REASON_WORDS[String(reason || '').toUpperCase()] || [String(reason || '').replace(/_/g, ' ').toLowerCase()];
+  for (const w of words) { const i = lo.findIndex(o => o.indexOf(w) >= 0); if (i >= 0) return opts[i]; }
+  return '';
+}
+let RETURNS_LOG_OK = false;
+async function ensureReturnsLog(env) {
+  if (RETURNS_LOG_OK) return; RETURNS_LOG_OK = true;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS returns_sheet_log (case_id TEXT PRIMARY KEY, account TEXT DEFAULT '', order_id TEXT DEFAULT '', tab TEXT DEFAULT '', filed_at TEXT DEFAULT '', filed_row INTEGER DEFAULT 0, filed_note TEXT DEFAULT '', midnight_at TEXT DEFAULT '', midnight_row INTEGER DEFAULT 0, midnight_note TEXT DEFAULT '', last_status TEXT DEFAULT '', error TEXT DEFAULT '', updated_at TEXT DEFAULT '')").run().catch(() => {});
+}
+/* everything the sheet row needs about one return: the order (our table), the AliExpress order and cost (orders → order book →
+   processing row → tracking inbox), the buyer's address as eBay holds it (Fulfillment getOrder), the title */
+async function returnsRowFacts(env, c, tokCache) {
+  const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
+  const n = (() => { try { return csPoNorm('RETURN', JSON.parse(c.payload_json || '{}')); } catch (e) { return {}; } })();
+  const orderId = S(c.order_id || n.order, 40);
+  const o = orderId ? await env.DB.prepare('SELECT order_id, account, item_id, sold, ebay_fees, cost, qty, buyer, buyer_name, tracking, ali_order, created_at FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null) : null;
+  const books = orderId ? (await env.DB.prepare("SELECT ali_order, cost, tracking, title FROM order_book_rows WHERE order_id = ?1 AND (ali_order != '' OR cost != '' OR tracking != '') ORDER BY synced_at DESC LIMIT 3").bind(orderId).all().catch(() => ({ results: [] }))).results || [] : [];
+  const proc = orderId ? await env.DB.prepare('SELECT ali_order, cost, tracking FROM order_processing WHERE order_id = ?1').bind(orderId).first().catch(() => null) : null;
+  let ali = S(o && o.ali_order, 40) || S((books.find(b => S(b.ali_order, 40)) || {}).ali_order, 40) || S(proc && proc.ali_order, 40);
+  if (!ali && orderId) { const ti = await env.DB.prepare("SELECT ali_order FROM tracking_inbox WHERE order_id = ?1 AND ali_order != '' ORDER BY received_at DESC LIMIT 1").bind(orderId).first().catch(() => null); if (ti) ali = S(ti.ali_order, 40); }
+  const costRaw = (o && Number(o.cost) > 0) ? Number(o.cost) : Number(S((books.find(b => Number(String(b.cost).replace(/[^0-9.]/g, '')) > 0) || {}).cost, 20).replace(/[^0-9.]/g, '')) || Number(S(proc && proc.cost, 20).replace(/[^0-9.]/g, '')) || 0;
+  const tracking = S(o && o.tracking, 60) || S((books.find(b => S(b.tracking, 60)) || {}).tracking, 60) || S(proc && proc.tracking, 60);
+  const item = c.item_id ? await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(String(c.item_id)).first().catch(() => null) : null;
+  const title = S(item && item.title, 200) || S((books.find(b => S(b.title, 200)) || {}).title, 200);
+  const earning = (o && Number(o.sold) > 0 && Number(o.ebay_fees) > 0) ? Math.round((Number(o.sold) - Number(o.ebay_fees)) * 100) / 100 : '';
+  /* the address exactly as eBay gives it to us */
+  let address = '', email = '';
+  if (orderId) {
+    try {
+      if (!tokCache[c.account]) tokCache[c.account] = await ebayAccessToken(env, c.account);
+      const r = await fetch('https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId), { headers: { authorization: 'Bearer ' + tokCache[c.account] }, signal: AbortSignal.timeout(10000) });
+      if (r.ok) {
+        const od = await r.json();
+        const st = ((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo) || {};
+        const a = st.contactAddress || {};
+        address = [st.fullName, a.addressLine1, a.addressLine2, a.city, [a.stateOrProvince, a.postalCode].filter(Boolean).join(' '), a.countryCode === 'GB' ? 'United Kingdom' : a.countryCode, (st.primaryPhone || {}).phoneNumber].map(x => S(x, 120)).filter(Boolean).join('\n');
+        email = S(st.email, 120);
+      }
+    } catch (e) { /* the row still goes, without the address */ }
+  }
+  if (!address) address = [S(o && o.buyer_name, 120), S(c.buyer || (o && o.buyer), 80)].filter(Boolean).join('\n');
+  return { n, orderId, o, ali, cost: costRaw ? Math.round(costRaw * 100) / 100 : '', tracking, title, earning, address, email, qty: Number(n.qty) || Number(o && o.qty) || 1 };
+}
+async function returnsSheetFeed(env, opts) {
+  opts = opts || {};
+  await ensureReturnsLog(env);
+  const cfg = await returnsCfg(env);
+  const report = { filed: [], filed_dup: [], midnight: [], midnight_dup: [], errors: [], skipped_no_tab: [] };
+  if (!cfg.url || !cfg.key) { report.errors.push('bridge not configured'); return report; }
+  /* the tabs' own dropdown words, read once a run */
+  let retInspect = null, midInspect = null;
+  try { retInspect = await returnsBridge(cfg, { action: 'inspect', sheet: 'returns' }); } catch (e) { report.errors.push('returns inspect: ' + e.message); }
+  try { midInspect = await returnsBridge(cfg, { action: 'inspect', sheet: 'midnight' }); } catch (e) { report.errors.push('midnight inspect: ' + e.message); }
+  const tabOf = (insp, name) => ((insp && insp.tabs) || []).find(t => String(t.name).trim().toUpperCase() === String(name).trim().toUpperCase());
+  const tokCache = {};
+  /* 1. every return of the month not yet on its account's tab */
+  if (retInspect) {
+    const rs = await env.DB.prepare("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.filed_at = '') ORDER BY c.opened_at ASC LIMIT ?2").bind(cfg.from, Number(opts.limit) || 60).all();
+    const byTab = {};
+    for (const c of (rs.results || [])) {
+      const tab = cfg.tabs[c.account];
+      const t = tab && tabOf(retInspect, tab);
+      if (!t) { report.skipped_no_tab.push(c.account + ' ' + c.case_id); continue; }
+      let f; try { f = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push(c.case_id + ': ' + e.message); continue; }
+      const bare = String(c.case_id).split(':')[1] || '';
+      const issue = returnsPickOption((t.validation || {})['ISSUE'] || (t.validation || {})['Issue'] || [], f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || '').replace(/_/g, ' ').toLowerCase();
+      const cells = { 'DATE': String(c.opened_at || '').slice(0, 10), 'CASE ID': bare, 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': issue, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'QTY': f.qty };
+      if (f.email && (t.headers || []).some(h => /^EMAIL$/i.test(String(h).trim()))) cells['EMAIL'] = f.email;
+      (byTab[t.name] = byTab[t.name] || []).push({ ref: c.case_id, cells, keys: [{ header: 'CASE ID', value: bare }].concat(f.orderId ? [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] : []), _c: c, _f: f });
+    }
+    for (const tab of Object.keys(byTab)) {
+      const rows = byTab[tab];
+      let res; try { res = await returnsBridge(cfg, { action: 'append', sheet: 'returns', tab, rows: rows.map(r => ({ ref: r.ref, cells: r.cells, keys: r.keys })) }); } catch (e) { report.errors.push(tab + ': ' + e.message); continue; }
+      const stmts = [];
+      for (const a of (res.added || [])) { const r = rows.find(x => x.ref === a.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(a.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number(a.row) || 0, a.dropped ? 'issue dropdown refused: ' + a.dropped : '', r ? String(r._c.status || '') : '')); report.filed.push(tab + ' row ' + a.row + ' · ' + a.ref + (r && r._f.orderId ? ' · ' + r._f.orderId : '')); }
+      for (const s of (res.skipped || [])) { const r = rows.find(x => x.ref === s.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(s.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number((s.dup || {}).row) || 0, 'already on the tab (' + String((s.dup || {}).header) + ' ' + String((s.dup || {}).value) + ')', r ? String(r._c.status || '') : '')); report.filed_dup.push(tab + ' row ' + (s.dup || {}).row + ' · ' + s.ref); }
+      for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40)).catch(() => {});
+      if ((res.unknown_headers || []).length) report.errors.push(tab + ': headers not on the tab: ' + res.unknown_headers.join(', '));
+    }
+  }
+  /* 2. returns eBay shows delivered back to us → Midnight Return Tasks, month tab, red */
+  if (midInspect) {
+    const mt = tabOf(midInspect, cfg.midnightTab) || tabOf(midInspect, 'Main Sheet');
+    if (!mt) report.errors.push('midnight tab ' + cfg.midnightTab + ' not found');
+    else {
+      const rs = await env.DB.prepare("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.status LIKE '%ITEM_DELIVERED%' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.midnight_at = '') ORDER BY c.opened_at ASC LIMIT ?2").bind(cfg.from, Number(opts.limit) || 60).all();
+      const rows = [];
+      for (const c of (rs.results || [])) {
+        let f; try { f = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push(c.case_id + ': ' + e.message); continue; }
+        const bare = String(c.case_id).split(':')[1] || '';
+        const acctOpts = (mt.validation || {})['Account Name'] || [];
+        const acctWant = cfg.mid[c.account] || c.account;
+        const acctName = acctOpts.find(x => String(x).toLowerCase() === String(acctWant).toLowerCase()) || acctOpts.find(x => String(x).toLowerCase().indexOf(String(acctWant).toLowerCase().split(' ')[0]) >= 0) || acctWant;
+        const reason = returnsPickOption((mt.validation || {})['Reason for Refund'] || [], f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || c.reason || '').replace(/_/g, ' ').toLowerCase();
+        const cells = { 'Account Name': acctName, 'Product Name': f.title, 'Product Identification': 'Order Number ID', 'ID Number': f.orderId || bare, 'Reason for Refund': reason, 'Refund TYP': 'FULL REFUND' };
+        rows.push({ ref: c.case_id, cells, keys: [{ header: 'ID Number', value: f.orderId || bare }, { header: 'ID Number', value: bare }], red: true, _c: c, _f: f });
+      }
+      if (rows.length) {
+        let res; try { res = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: mt.name, rows: rows.map(r => ({ ref: r.ref, cells: r.cells, keys: r.keys, red: true })) }); } catch (e) { report.errors.push('midnight: ' + e.message); res = null; }
+        if (res) {
+          const stmts = [];
+          for (const a of (res.added || [])) { const r = rows.find(x => x.ref === a.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, midnight_at, midnight_row, midnight_note, last_status, updated_at) VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET midnight_at = datetime('now'), midnight_row = ?4, midnight_note = ?5, last_status = ?6, updated_at = datetime('now')").bind(a.ref, r ? r._c.account : '', r ? r._f.orderId : '', Number(a.row) || 0, a.dropped ? 'reason dropdown refused: ' + a.dropped : '', r ? String(r._c.status || '') : '')); report.midnight.push(mt.name + ' row ' + a.row + ' · ' + a.ref + (r && r._f.orderId ? ' · ' + r._f.orderId : '')); if (r) { const msg = '📦 RETURN RECEIVED BACK · ' + r._c.account + ' · order ' + r._f.orderId + ' · ' + String(r._f.title).slice(0, 60) + ' · buyer ' + r._c.buyer + ' — filed on Midnight Return Tasks (' + mt.name + ' row ' + a.row + ', red): refund today.'; await queueNotify(env, 'management', 'Return received back', msg, 'engine:retback:' + a.ref); } }
+          for (const s of (res.skipped || [])) { const r = rows.find(x => x.ref === s.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, midnight_at, midnight_row, midnight_note, last_status, updated_at) VALUES (?1, ?2, ?3, datetime('now'), ?4, ?5, ?6, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET midnight_at = datetime('now'), midnight_row = ?4, midnight_note = ?5, last_status = ?6, updated_at = datetime('now')").bind(s.ref, r ? r._c.account : '', r ? r._f.orderId : '', Number((s.dup || {}).row) || 0, 'already on the sheet (' + String((s.dup || {}).header) + ' ' + String((s.dup || {}).value) + ')', r ? String(r._c.status || '') : '')); report.midnight_dup.push(mt.name + ' row ' + (s.dup || {}).row + ' · ' + s.ref); }
+          for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40)).catch(() => {});
+          if ((res.unknown_headers || []).length) report.errors.push('midnight: headers not on the tab: ' + res.unknown_headers.join(', '));
+        }
+      }
+    }
+  }
+  await flushNotifyQueue(env).catch(() => {});
+  return report;
+}
+
 /* 12 Dec 2026 (owner): "a negative you captured does not stay negative for ever" — a buyer revises feedback after
    CS talks to them, or eBay withdraws it. The row keeps its key (account | item | buyer | time) and now UPDATES in
    place: the current type and words, what it was before, and when the change was seen. */
@@ -32145,6 +32292,47 @@ const ROUTES = {
      cancellation, accept / decline a return, refund a return or an item-not-received request, tell a request the
      parcel's tracking. Same hands as csRefund: Management / Ops Head / CS; SHADOW until CS_WRITE_LIVE='true';
      every decision audited and belled. Formal cases (eBay stepped in) are not decided here: eBay offers appeals only. */
+  /* 12 Dec 2026 (owner): the returns workbooks — set the bridge, run the filing now, see what was filed */
+  returnsBridgeSet: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      const rows = [];
+      if (p.url != null) rows.push(['returns_bridge_url', String(p.url).trim().slice(0, 400)]);
+      if (p.key != null) rows.push(['returns_bridge_key', String(p.key).trim().slice(0, 200)]);
+      for (const k of ['returns_sheet_from', 'returns_tab_map', 'returns_midnight_accounts', 'returns_midnight_tab']) if (p[k] != null) rows.push([k, String(p[k]).slice(0, 4000)]);
+      for (const [k, v] of rows) await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind(k, v).run();
+      const cfg = await returnsCfg(ctx.env);
+      return { set: rows.map(r => r[0]), url: cfg.url, key_set: !!cfg.key, from: cfg.from, midnight_tab: cfg.midnightTab };
+    },
+  },
+  returnsSheetInspect: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      const cfg = await returnsCfg(ctx.env);
+      const out = { cfg: { url: cfg.url, key_set: !!cfg.key, from: cfg.from, tabs: cfg.tabs, mid: cfg.mid, midnight_tab: cfg.midnightTab } };
+      if (p.sheet && p.tab) out.rows = await returnsBridge(cfg, { action: 'rows', sheet: String(p.sheet), tab: String(p.tab), cols: p.cols || null, limit: Number(p.limit) || 0 });
+      else { out.returns = await returnsBridge(cfg, { action: 'inspect', sheet: 'returns' }); out.midnight = await returnsBridge(cfg, { action: 'inspect', sheet: 'midnight' }); }
+      return out;
+    },
+  },
+  returnsSheetRun: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return await returnsSheetFeed(ctx.env, { limit: Number(p.limit) || 60 });
+    },
+  },
+  returnsSheetStatus: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      await ensureReturnsLog(ctx.env);
+      const cfg = await returnsCfg(ctx.env);
+      const sum = await ctx.env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN filed_at != '' THEN 1 ELSE 0 END) AS filed, SUM(CASE WHEN filed_note LIKE 'already%' THEN 1 ELSE 0 END) AS filed_dup, SUM(CASE WHEN midnight_at != '' THEN 1 ELSE 0 END) AS midnight, SUM(CASE WHEN midnight_note LIKE 'already%' THEN 1 ELSE 0 END) AS midnight_dup FROM returns_sheet_log").first();
+      const pend = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.filed_at = '')").bind(cfg.from).first();
+      const pendMid = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.status LIKE '%ITEM_DELIVERED%' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.midnight_at = '')").bind(cfg.from).first();
+      const recent = await ctx.env.DB.prepare('SELECT case_id, account, order_id, tab, filed_at, filed_row, filed_note, midnight_at, midnight_row, midnight_note, last_status FROM returns_sheet_log ORDER BY updated_at DESC LIMIT ?1').bind(Number(p.limit) || 40).all();
+      return { configured: !!(cfg.url && cfg.key), from: cfg.from, midnight_tab: cfg.midnightTab, totals: sum, waiting_to_file: Number(pend && pend.n) || 0, waiting_for_midnight: Number(pendMid && pendMid.n) || 0, recent: recent.results || [] };
+    },
+  },
   csPostOrderAct: {
     auth: 'any', fn: async (p, ctx) => {
       if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
@@ -35740,7 +35928,7 @@ const ROUTES = {
       const jobs = { listingSync, orderSync, adsSync, adsItems, rollups, backup, adsReportKick, adsReportPoll,
         csSync, violationsSync, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday,
         trafficSync, trafficNow, zeroSaleScan, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan,
-        selfTestJob, nightlyCatchup, marketingSync, feedbackSync, securitySweep, processWatch, sleepWatch,
+        selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, securitySweep, processWatch, sleepWatch,
         trackingBackfill, markEndedListings, openSync, truthTier1, truthTier3, signalReeval, truthAlertSweep, policyScan, trackingInboxRetry,
         adtoolRollups, adtoolTruth, adtoolVideoSweep, trafficQuota,
         /* the catch-up half of the roll-up (5 Nov), so a slot that was missed can be made up by
@@ -39266,7 +39454,7 @@ const ROUTES = {
      fires on its own, and the '@lock' lease keeps a forced run from racing a real tick. */
   runJobNow: {
     auth: 'mgmt', fn: async (p, ctx) => {
-      const jobs = { listingSync, orderSync, adsSync, adsItems, adsItemsWatched, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, zeroSaleScan, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
+      const jobs = { listingSync, orderSync, adsSync, adsItems, adsItemsWatched, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, zeroSaleScan, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
       const fn = jobs[String(p.job || '')];
       if (!fn) throw new Error('SAY: unknown job — one of ' + Object.keys(jobs).join(', '));
       await runJob(ctx.env, fn);
