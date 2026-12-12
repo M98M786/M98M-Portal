@@ -5958,19 +5958,27 @@ async function returnsSheetFeed(env, opts) {
   if (!cfg.url || !cfg.key) { report.errors.push('bridge not configured'); return report; }
   /* the tabs' own dropdown words, read once a run */
   let retInspect = null, midInspect = null;
-  try { retInspect = await returnsBridge(cfg, { action: 'inspect', sheet: 'returns' }); } catch (e) { report.errors.push('returns inspect: ' + e.message); }
-  try { midInspect = await returnsBridge(cfg, { action: 'inspect', sheet: 'midnight' }); } catch (e) { report.errors.push('midnight inspect: ' + e.message); }
+  const started = Date.now();
+  await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('returns_last_report', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify({ running: true, started_at: new Date().toISOString() })).run().catch(() => {});
+  const saveReport = async () => { report.ms = Date.now() - started; report.finished_at = new Date().toISOString(); await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('returns_last_report', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(report).slice(0, 7900)).run().catch(() => {}); };
+  const [ri, mi] = await Promise.all([
+    returnsBridge(cfg, { action: 'inspect', sheet: 'returns' }).catch(e => { report.errors.push('returns inspect: ' + e.message); return null; }),
+    returnsBridge(cfg, { action: 'inspect', sheet: 'midnight' }).catch(e => { report.errors.push('midnight inspect: ' + e.message); return null; }),
+  ]);
+  retInspect = ri; midInspect = mi;
   const tabOf = (insp, name) => ((insp && insp.tabs) || []).find(t => String(t.name).trim().toUpperCase() === String(name).trim().toUpperCase());
   const tokCache = {};
   /* 1. every return of the month not yet on its account's tab */
   if (retInspect) {
     const rs = await env.DB.prepare("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.filed_at = '') ORDER BY c.opened_at ASC LIMIT ?2").bind(cfg.from, Number(opts.limit) || 60).all();
     const byTab = {};
-    for (const c of (rs.results || [])) {
-      const tab = cfg.tabs[c.account];
-      const t = tab && tabOf(retInspect, tab);
-      if (!t) { report.skipped_no_tab.push(c.account + ' ' + c.case_id); continue; }
-      let f; try { f = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push(c.case_id + ': ' + e.message); continue; }
+    const list = (rs.results || []).filter(c => { const tab = cfg.tabs[c.account]; if (tab && tabOf(retInspect, tab)) return true; report.skipped_no_tab.push(c.account + ' ' + c.case_id); return false; });
+    /* the facts (one eBay order read each) five at a time */
+    const facts = {};
+    for (let i = 0; i < list.length; i += 5) await Promise.all(list.slice(i, i + 5).map(async c => { try { facts[c.case_id] = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push(c.case_id + ': ' + e.message); } }));
+    for (const c of list) {
+      const t = tabOf(retInspect, cfg.tabs[c.account]);
+      const f = facts[c.case_id]; if (!f) continue;
       const bare = String(c.case_id).split(':')[1] || '';
       const issue = returnsPickOption((t.validation || {})['ISSUE'] || (t.validation || {})['Issue'] || [], f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || '').replace(/_/g, ' ').toLowerCase();
       const cells = { 'DATE': String(c.opened_at || '').slice(0, 10), 'CASE ID': bare, 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': issue, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'QTY': f.qty };
@@ -5994,8 +6002,10 @@ async function returnsSheetFeed(env, opts) {
     else {
       const rs = await env.DB.prepare("SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.status LIKE '%ITEM_DELIVERED%' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.midnight_at = '') ORDER BY c.opened_at ASC LIMIT ?2").bind(cfg.from, Number(opts.limit) || 60).all();
       const rows = [];
-      for (const c of (rs.results || [])) {
-        let f; try { f = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push(c.case_id + ': ' + e.message); continue; }
+      const list2 = rs.results || [], facts2 = {};
+      for (let i = 0; i < list2.length; i += 5) await Promise.all(list2.slice(i, i + 5).map(async c => { try { facts2[c.case_id] = await returnsRowFacts(env, c, tokCache); } catch (e) { report.errors.push(c.case_id + ': ' + e.message); } }));
+      for (const c of list2) {
+        const f = facts2[c.case_id]; if (!f) continue;
         const bare = String(c.case_id).split(':')[1] || '';
         const acctOpts = (mt.validation || {})['Account Name'] || [];
         const acctWant = cfg.mid[c.account] || c.account;
@@ -6019,6 +6029,7 @@ async function returnsSheetFeed(env, opts) {
     }
   }
   await flushNotifyQueue(env).catch(() => {});
+  await saveReport();
   return report;
 }
 
@@ -32320,7 +32331,12 @@ const ROUTES = {
   returnsSheetRun: {
     auth: 'any', fn: async (p, ctx) => {
       if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
-      return await returnsSheetFeed(ctx.env, { limit: Number(p.limit) || 60 });
+      /* the run reads one eBay order per return and talks to Apps Script, so it outlives the screen's wait:
+         it runs on in the background and returnsSheetStatus carries its report */
+      const run = returnsSheetFeed(ctx.env, { limit: Number(p.limit) || 60 }).catch(e => ({ errors: [String(e && e.message || e)] }));
+      if (p.wait) return await run;
+      if (ctx && typeof ctx.waitUntil === 'function') { ctx.waitUntil(run); return { started: true, note: 'running in the background — returnsSheetStatus shows the report when it finishes' }; }
+      return await run;
     },
   },
   returnsSheetStatus: {
@@ -32332,7 +32348,9 @@ const ROUTES = {
       const pend = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.filed_at = '')").bind(cfg.from).first();
       const pendMid = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM cases c LEFT JOIN returns_sheet_log l ON l.case_id = c.case_id WHERE c.kind = 'RETURN' AND c.status LIKE '%ITEM_DELIVERED%' AND c.opened_at >= ?1 AND (l.case_id IS NULL OR l.midnight_at = '')").bind(cfg.from).first();
       const recent = await ctx.env.DB.prepare('SELECT case_id, account, order_id, tab, filed_at, filed_row, filed_note, midnight_at, midnight_row, midnight_note, last_status FROM returns_sheet_log ORDER BY updated_at DESC LIMIT ?1').bind(Number(p.limit) || 40).all();
-      return { configured: !!(cfg.url && cfg.key), from: cfg.from, midnight_tab: cfg.midnightTab, totals: sum, waiting_to_file: Number(pend && pend.n) || 0, waiting_for_midnight: Number(pendMid && pendMid.n) || 0, recent: recent.results || [] };
+      const lr = await ctx.env.DB.prepare("SELECT value, updated_at FROM portal_config WHERE key = 'returns_last_report'").first().catch(() => null);
+      let lastReport = null; try { lastReport = lr ? JSON.parse(lr.value) : null; } catch (e) {}
+      return { configured: !!(cfg.url && cfg.key), from: cfg.from, midnight_tab: cfg.midnightTab, totals: sum, waiting_to_file: Number(pend && pend.n) || 0, waiting_for_midnight: Number(pendMid && pendMid.n) || 0, recent: recent.results || [], last_report: lastReport, last_report_at: lr ? lr.updated_at : '' };
     },
   },
   csPostOrderAct: {
