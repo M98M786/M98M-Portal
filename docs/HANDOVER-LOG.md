@@ -1170,3 +1170,8 @@ in M98M-Advertising-Tool-handover/), 22:41-23:05 UTC:
   if he wants them in Dynamic/General as well.
 - Page updated with a reversal banner: https://claude.ai/code/artifact/be7a21df-98ee-4ee8-8f80-82d6a915da06
 - The engine door `adsPeakHoldSet` and the `adtool_job_newlist_paused` key stay (0b28244): both are now idle.
+
+**00:05:40 UTC, 12 Dec — confirmed running again.** `adtoolPeakNewListings` ran as before (no "stood down"): "15 new
+listings live 2026-12-11: 0 added to the Morning peak at 09-13, 15 on a hand-worked account · 2 listings on the peak
+list had no pay-per-click ad: 0 own campaigns made, 2 left alone". Nothing joined only because every listing made
+live on 11 Dec was on Yaseen Bhai or Rabia Masood, which the rule excludes by design.
