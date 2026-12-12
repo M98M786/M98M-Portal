@@ -5962,8 +5962,8 @@ async function returnsSheetFeed(env, opts) {
   await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('returns_last_report', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify({ running: true, started_at: new Date().toISOString() })).run().catch(() => {});
   const saveReport = async () => { report.ms = Date.now() - started; report.finished_at = new Date().toISOString(); await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('returns_last_report', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(report).slice(0, 7900)).run().catch(() => {}); };
   const [ri, mi] = await Promise.all([
-    returnsBridge(cfg, { action: 'inspect', sheet: 'returns' }).catch(e => { report.errors.push('returns inspect: ' + e.message); return null; }),
-    returnsBridge(cfg, { action: 'inspect', sheet: 'midnight' }).catch(e => { report.errors.push('midnight inspect: ' + e.message); return null; }),
+    returnsBridge(cfg, { action: 'inspect', sheet: 'returns', cols: ['ISSUE'] }).catch(e => { report.errors.push('returns inspect: ' + e.message); return null; }),
+    returnsBridge(cfg, { action: 'inspect', sheet: 'midnight', cols: ['Account Name', 'Reason for Refund', 'Product Identification'], tabs: [cfg.midnightTab, 'Main Sheet'] }).catch(e => { report.errors.push('midnight inspect: ' + e.message); return null; }),
   ]);
   retInspect = ri; midInspect = mi;
   const tabOf = (insp, name) => ((insp && insp.tabs) || []).find(t => String(t.name).trim().toUpperCase() === String(name).trim().toUpperCase());
@@ -5985,9 +5985,12 @@ async function returnsSheetFeed(env, opts) {
       if (f.email && (t.headers || []).some(h => /^EMAIL$/i.test(String(h).trim()))) cells['EMAIL'] = f.email;
       (byTab[t.name] = byTab[t.name] || []).push({ ref: c.case_id, cells, keys: [{ header: 'CASE ID', value: bare }].concat(f.orderId ? [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] : []), _c: c, _f: f });
     }
-    for (const tab of Object.keys(byTab)) {
-      const rows = byTab[tab];
-      let res; try { res = await returnsBridge(cfg, { action: 'append', sheet: 'returns', tab, rows: rows.map(r => ({ ref: r.ref, cells: r.cells, keys: r.keys })) }); } catch (e) { report.errors.push(tab + ': ' + e.message); continue; }
+    /* every tab in ONE bridge call */
+    let feedRes = [];
+    if (Object.keys(byTab).length) { try { feedRes = await returnsBridge(cfg, { action: 'feed', sheet: 'returns', tabs: Object.keys(byTab).map(tab => ({ tab, rows: byTab[tab].map(r => ({ ref: r.ref, cells: r.cells, keys: r.keys })) })) }); } catch (e) { report.errors.push('returns feed: ' + e.message); feedRes = []; } }
+    for (const res of (feedRes || [])) {
+      const tab = String(res.tab || ''), rows = byTab[tab] || [];
+      if (res.error) { report.errors.push(tab + ': ' + res.error); continue; }
       const stmts = [];
       for (const a of (res.added || [])) { const r = rows.find(x => x.ref === a.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(a.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number(a.row) || 0, a.dropped ? 'issue dropdown refused: ' + a.dropped : '', r ? String(r._c.status || '') : '')); report.filed.push(tab + ' row ' + a.row + ' · ' + a.ref + (r && r._f.orderId ? ' · ' + r._f.orderId : '')); }
       for (const s of (res.skipped || [])) { const r = rows.find(x => x.ref === s.ref); stmts.push(env.DB.prepare("INSERT INTO returns_sheet_log (case_id, account, order_id, tab, filed_at, filed_row, filed_note, last_status, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, ?7, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET filed_at = datetime('now'), filed_row = ?5, filed_note = ?6, tab = ?4, updated_at = datetime('now')").bind(s.ref, r ? r._c.account : '', r ? r._f.orderId : '', tab, Number((s.dup || {}).row) || 0, 'already on the tab (' + String((s.dup || {}).header) + ' ' + String((s.dup || {}).value) + ')', r ? String(r._c.status || '') : '')); report.filed_dup.push(tab + ' row ' + (s.dup || {}).row + ' · ' + s.ref); }
@@ -32333,7 +32336,8 @@ const ROUTES = {
       if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       /* the run reads one eBay order per return and talks to Apps Script, so it outlives the screen's wait:
          it runs on in the background and returnsSheetStatus carries its report */
-      const run = returnsSheetFeed(ctx.env, { limit: Number(p.limit) || 60 }).catch(e => ({ errors: [String(e && e.message || e)] }));
+      /* a hand run is small (the background allowance after an answer is short); the hourly cron takes 60 a turn */
+      const run = returnsSheetFeed(ctx.env, { limit: Number(p.limit) || 12 }).catch(e => ({ errors: [String(e && e.message || e)] }));
       if (p.wait) return await run;
       if (ctx && typeof ctx.waitUntil === 'function') { ctx.waitUntil(run); return { started: true, note: 'running in the background — returnsSheetStatus shows the report when it finishes' }; }
       return await run;
