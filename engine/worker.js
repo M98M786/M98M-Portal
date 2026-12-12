@@ -6165,7 +6165,8 @@ async function csAutoCancelRun(env, opts) {
         capUsed[c.account] = (capUsed[c.account] || 0) + 1;
         let sheetNote = '';
         try {
-          const cells = {}; if (row.sCol > 0) cells[row.sCol] = { pick: ['cancel'], value: 'CANCELLED' }; if (row.tCol > 0) cells[row.tCol] = { only_blank: true, value: 'CANCELLED ' + csAutoUk(new Date().toISOString()) + ' — buyer request accepted, eBay refunds £' + amount.toFixed(2) };
+          /* Delivery Status only (the tracking column feeds the tracking upload to eBay — never text there) */
+          const cells = {}; if (row.sCol > 0) cells[row.sCol] = { pick: ['cancel'], value: 'CANCELLED' };
           const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: row.book, tab: row.tab, row: row.row, cells, guard: { col: row.eCol, value: orderId }, color: '#ffff00' });
           sheetNote = w && w.ok ? 'row ' + row.row + ' marked CANCELLED, yellow' : 'sheet not marked: ' + ((w && w.note) || '?');
         } catch (e) { sheetNote = 'sheet not marked: ' + String(e && e.message || e).slice(0, 120); }
@@ -6226,6 +6227,8 @@ async function csAutoRefundRun(env, opts) {
   const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
   const col = re => H.findIndex(h => re.test(h));
   const cAcct = col(/ACCOUNT/), cIdent = col(/IDENTIFICATION/), cId = col(/^ID NUMBER|ID NO/), cTyp = col(/REFUND TYP/), cName = col(/PRODUCT NAME/), cReason = col(/REASON/), cAppr = H.indexOf(CS_AUTO_APPROVAL_COL), cRes = H.indexOf(CS_AUTO_RESULT_COL);
+  /* the team's own "REDUNDED TO CUSTOMER DATE" (sic) column: a date there = refunded by a person, never touched again */
+  const cDone = col(/REDUNDED|REFUNDED TO CUSTOMER/);
   if (cId < 0 || cAppr < 0 || cRes < 0) { rep.errors.push('midnight tab columns not found (ID Number / APPROVAL / SYSTEM RESULT)'); return rep; }
   const isOid = s => /^\d{2}-\d{5}-\d{5}$/.test(String(s || '').trim());
   const writeResult = async (rowNo, idVal, text) => { try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: rowNo, cells: { [cRes + 1]: text }, guard: { col: cId + 1, value: idVal } }); } catch (e) { rep.errors.push('row ' + rowNo + ' result not written: ' + String(e && e.message || e).slice(0, 100)); } };
@@ -6233,7 +6236,8 @@ async function csAutoRefundRun(env, opts) {
     const cells = r.cells || [], g = i => i >= 0 ? String(cells[i] || '').trim() : '';
     const idVal = g(cId); if (!idVal) continue;
     const result = g(cRes), appr = g(cAppr), typ = g(cTyp);
-    if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT/i.test(result)) continue;
+    if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT|^CLOSED ON EBAY/i.test(result)) continue;
+    if (cDone >= 0 && g(cDone)) continue;
     rep.looked++;
     const decision = /^APPROVED/i.test(appr) ? 'APPROVED' : /^DISAPPROVED/i.test(appr) ? 'DISAPPROVED' : 'NONE';
     const account = csAutoAccountOf(cfg, g(cAcct));
@@ -6252,6 +6256,9 @@ async function csAutoRefundRun(env, opts) {
     if (caseRow) { if (!returnId) returnId = String(caseRow.case_id).split(':')[1] || ''; if (!orderId) orderId = String(caseRow.order_id || ''); try { const pl = JSON.parse(caseRow.payload_json || '{}'); const sd = pl.sellerResponseDue || {}; if (/REFUND/i.test(String(sd.activityDue || '')) && sd.respondByDate) deadline = String(sd.respondByDate.value || ''); } catch (e) {} }
     const hoursLeft = csAutoHoursLeft(deadline);
     const base = { kind: 'REFUND', account, ref: idVal, order_id: orderId, deadline, amount, mode };
+    /* a return eBay already closed or refunded is never refunded again; a deadline already past goes to a person */
+    if (caseRow && /CLOSED|REFUND_SENT|REFUNDED/i.test(String(caseRow.status || ''))) { if (!prev || prev.status !== 'MOOT') { await csAutoPut(env, k, Object.assign({}, base, { status: 'MOOT', note: 'eBay shows the return ' + caseRow.status + ' — nothing to refund (row ' + r._row + ')' })); if (!result) await writeResult(r._row, idVal, 'CLOSED ON EBAY (' + String(caseRow.status).slice(0, 30) + ') — no refund sent by the Engine'); } continue; }
+    if (isFinite(hoursLeft) && hoursLeft < 0) { if (!prev || prev.status !== 'REVIEW') { await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', flag: 'REVIEW', note: 'eBay refund deadline ' + csAutoUk(deadline) + ' UK has passed — a person checks it (row ' + r._row + ')' })); if (!result) await writeResult(r._row, idVal, 'NEEDS A PERSON: eBay deadline ' + csAutoUk(deadline) + ' UK passed'); } continue; }
     let go = false, how = '';
     if (decision === 'APPROVED') { if (midnight || (isFinite(hoursLeft) && hoursLeft <= CS_AUTO_DEADLINE_H)) { go = true; how = appr; } else { rep.waiting.push(account + ' ' + idVal); if (!prev || prev.status !== 'WAITING') await csAutoPut(env, k, Object.assign({}, base, { decision: 'APPROVED', status: 'WAITING', note: appr + ' — refund at midnight (Pakistan)' })); continue; } }
     else {
@@ -6269,6 +6276,10 @@ async function csAutoRefundRun(env, opts) {
     try {
       let res, paid = amount;
       if (returnId) {
+        /* the return as eBay holds it NOW: closed or already refunded = nothing to send */
+        const live0 = await csAutoPostOrder(env, account, 'GET', 'https://api.ebay.com/post-order/v2/return/' + encodeURIComponent(returnId));
+        const st0 = live0.json ? String((live0.json.summary || live0.json).status || (live0.json.summary || live0.json).state || '') : '';
+        if (live0.status === 404 || /CLOSED|REFUND_ISSUED|REFUNDED/i.test(st0)) { await csAutoPut(env, k, Object.assign({}, base, { status: 'MOOT', note: 'eBay shows the return ' + (st0 || live0.status) + ' — nothing sent' })); await writeResult(r._row, idVal, 'CLOSED ON EBAY (' + (st0 || live0.status) + ') — no refund sent by the Engine'); continue; }
         const body = amount ? { refundDetail: { itemizedRefundDetail: [{ refundAmount: { value: amount, currency: 'GBP' }, refundFeeType: 'PURCHASE_PRICE' }], totalAmount: { value: amount, currency: 'GBP' } }, comments: { content: 'Refund issued as agreed.' } } : {};
         res = await csAutoPostOrder(env, account, 'POST', 'https://api.ebay.com/post-order/v2/return/' + encodeURIComponent(returnId) + '/issue_refund', body);
         if (!paid && res.ok) { const rd = res.json || {}; paid = Number((((rd.refundDetail || {}).totalAmount || {}).value) || 0); }
@@ -6288,6 +6299,7 @@ async function csAutoRefundRun(env, opts) {
       const stamp = csAutoUk(new Date().toISOString());
       await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', amount: paid, decision: decision === 'APPROVED' ? 'APPROVED' : 'DEADLINE', flag: decision === 'APPROVED' ? '' : 'DEADLINE', done_at: new Date().toISOString(), note: 'REFUNDED £' + Number(paid).toFixed(2) + ' · ' + how + (returnId ? ' · return ' + returnId : ' · order ' + orderId) }));
       await writeResult(r._row, idVal, 'REFUNDED £' + Number(paid).toFixed(2) + ' · ' + stamp + ' UK · ' + how);
+      if (cDone >= 0) { try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: r._row, cells: { [cDone + 1]: { only_blank: true, value: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) } }, guard: { col: cId + 1, value: idVal } }); } catch (e) {} }
       if (returnId) await env.DB.prepare("UPDATE cases SET status = 'REFUND_SENT' WHERE case_id = ?1 AND status NOT LIKE '%CLOSED%'").bind('RETURN:' + returnId).run().catch(() => {});
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('engine', 'CS_AUTO_REFUND', ?1, '', ?2, datetime('now'))").bind(k, (account + ' £' + Number(paid).toFixed(2) + ' ' + how).slice(0, 300)).run().catch(() => {});
       rep.refunded.push(account + ' ' + idVal + ' £' + Number(paid).toFixed(2));
