@@ -32351,7 +32351,10 @@ const ROUTES = {
       if (['Management', 'Ops Head', 'CS'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       const cfg = await returnsCfg(ctx.env);
       const out = { cfg: { url: cfg.url, key_set: !!cfg.key, from: cfg.from, tabs: cfg.tabs, mid: cfg.mid, midnight_tab: cfg.midnightTab } };
+      /* 'set' (Management only): overwrite named cells of ONE row found by key — a correction of a row the Engine itself wrote */
+      if (p.set && typeof p.set === 'object') { if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth'); out.set = await returnsBridge(cfg, { action: 'set', sheet: String(p.set.sheet || 'returns'), tab: String(p.set.tab || ''), rows: p.set.rows || [] }); return out; }
       if (p.sheet && p.tab) out.rows = await returnsBridge(cfg, { action: 'rows', sheet: String(p.sheet), tab: String(p.tab), cols: p.cols || null, limit: Number(p.limit) || 0 });
+      else if (p.sheet) out[String(p.sheet)] = await returnsBridge(cfg, { action: 'inspect', sheet: String(p.sheet), cols: p.cols || null, tabs: p.tabs || null });
       else { out.returns = await returnsBridge(cfg, { action: 'inspect', sheet: 'returns' }); out.midnight = await returnsBridge(cfg, { action: 'inspect', sheet: 'midnight' }); }
       return out;
     },
