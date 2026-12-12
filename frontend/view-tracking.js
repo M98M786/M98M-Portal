@@ -70,6 +70,7 @@
   var C = { delivered: 'var(--ok,#4fbf6a)', uk: '#5b9cf6', flying: '#b48cff', china: '#f1c54a', none: '#7c8694', cancelled: '#4a5059', alert: 'var(--warn,#e0a800)', bad: 'var(--bad,#e5533d)' };
 
   VIEW_CSS.push(
+    '.tk-fold{margin:0 0 10px;font-size:12px;color:var(--text-2)}.tk-fold>summary{cursor:pointer;list-style:none;display:inline-flex;gap:4px;align-items:center;padding:3px 10px;border:1px solid var(--gold-line,#3a3326);border-radius:999px}.tk-fold>summary::-webkit-details-marker{display:none}.tk-fold>summary b{color:var(--text-1)}.tk-fold .tk-foldh{color:var(--gold,#d4a94a);margin-left:6px}.tk-fold>summary .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block}.tk-fold>summary .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fold>summary .tk-dot.bad{background:var(--bad,#d9534f)}.tk-fold .tk-fresh{margin:8px 0 2px}' +
     '.tk-fresh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.tk-fresh b{color:var(--text-1)}.tk-fresh .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block;margin-right:4px}.tk-fresh .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fresh .tk-dot.bad{background:var(--bad,#d9534f)}',
     '.tk-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.tk-chip{border:1px solid var(--gold-line);background:var(--panel);color:var(--text-2);border-radius:99px;padding:5px 12px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}.tk-chip.on{border-color:var(--gold-a);color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-chip .k{opacity:.7;font-weight:700;margin-left:4px}',
     '.tk-chips input[type=date]{background:var(--panel);border:1px solid var(--gold-line);color:var(--text-1);border-radius:8px;padding:4px 8px;font:inherit;font-size:12px}.tk-chips .tk-lbl{font-size:11px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;margin-right:2px}',
@@ -532,7 +533,13 @@
     }
     if (M && M.books_list && M.books_list.length) fh += '<span title="the newest day tab the mirror has copied from each book">' + M.books_list.map(function (b) { return '<a href="https://docs.google.com/spreadsheets/d/' + esc(b.workbook_id) + '/edit" target="_blank" rel="noopener">' + esc(b.account) + '</a> to ' + esc(niceDay(b.last_day)); }).join(' · ') + '</span>';
     else fh += '<span style="color:var(--warn)">The books are not mirrored yet — counting eBay orders on the books’ day clock until the first mirror lands.</span>';
-    q('tkFresh').innerHTML = fh;
+    /* 12 Dec (owner): the read / books lines fold into one small box — only the dot and the last-read age show until it is
+       pressed; a late read or a stale mirror still shows on the folded line */
+    var mOld = M && M.at && Date.now() - Date.parse(M.at) > 50 * 60000;
+    var fx = q('tkFresh');
+    fx.innerHTML = '<details class="tk-fold"' + (TK.freshOpen ? ' open' : '') + '><summary><span class="tk-dot ' + tone + '"></span>Reads &amp; books · last read <b>' + (lr ? esc(ago(lr.at)) : 'never') + '</b>' +
+      (mOld ? ' · <span style="color:var(--warn)">books mirror ' + esc(ago(M.at)) + '</span>' : '') + ' <span class="tk-foldh">' + (TK.freshOpen ? 'fold' : 'details') + '</span></summary><div class="tk-fresh">' + fh + '</div></details>';
+    if (!fx.__tkf) { fx.__tkf = 1; fx.addEventListener('toggle', function (ev) { var dt = ev.target; if (!dt || !dt.classList || !dt.classList.contains('tk-fold')) return; TK.freshOpen = dt.open; var h = dt.querySelector('.tk-foldh'); if (h) h.textContent = dt.open ? 'fold' : 'details'; }, true); }
     paintAudit();
     drawDayBar(); drawAccts(); paintPanel();
     var sc = q('tkScope'); if (sc) sc.textContent = (TK.day ? dayTitle(TK.day, d.today) + ' · orders of ' + dowOf(TK.day) + ' ' + niceDay(TK.day) : 'orders from ' + niceDay(d.from) + ' to ' + niceDay(d.to)) + (d.account ? ' · ' + d.account : ' · all accounts');
