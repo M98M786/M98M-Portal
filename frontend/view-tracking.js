@@ -70,6 +70,9 @@
   var C = { delivered: 'var(--ok,#4fbf6a)', uk: '#5b9cf6', flying: '#b48cff', china: '#f1c54a', none: '#7c8694', cancelled: '#4a5059', alert: 'var(--warn,#e0a800)', bad: 'var(--bad,#e5533d)' };
 
   VIEW_CSS.push(
+    '.tk-fcard>summary{list-style:none;cursor:pointer;flex-wrap:nowrap!important;align-items:center!important}.tk-fcard>summary::-webkit-details-marker{display:none}.tk-fcard:not([open])>summary{border-bottom:0}.tk-fcard>summary .hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;font-weight:500}.tk-fcard>summary .tk-car::before{content:"▸";color:var(--text-2)}.tk-fcard[open]>summary .tk-car::before{content:"▾"}.tk-fcard>summary #tkListHd{display:flex;gap:10px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap}' +
+    '.tk-about{position:relative}.tk-about>summary{list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;color:var(--text-2);border:1px solid var(--gold-line);border-radius:999px;padding:3px 10px;white-space:nowrap}.tk-about>summary::-webkit-details-marker{display:none}.tk-about[open]>summary{color:var(--gold,#d4a94a)}.tk-aboutp{position:absolute;left:0;top:calc(100% + 6px);z-index:60;width:min(520px,80vw);padding:10px 12px;background:#14171d;border:1px solid var(--gold-line);border-radius:10px;font-size:12.5px;line-height:1.55;color:var(--text-2);box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
+    '.hgroup .fold-bar.tk-hbar{margin:0;gap:6px}.hgroup .tk-hbar .fold-box{padding:5px 12px;font-size:12px}' +
     '.tk-jfold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;padding:2px 0 8px}.tk-jfold>summary::-webkit-details-marker{display:none}.tk-jfold .tk-car{color:var(--text-2);width:10px}.tk-jfold .tk-jt{font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;color:var(--text-2)}' +
     '.tk-jfold .tk-jsum{color:var(--text-2)}.tk-jfold .tk-jsum b{color:var(--text-1)}.tk-jfold .tk-jsum i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.tk-jfold .tk-jsum small{opacity:.75}.tk-jfold .tk-foldh{margin-left:auto;color:var(--gold,#d4a94a);font-size:11.5px}.tk-jfold[open]>summary{margin-bottom:6px}' +
     '.tk-winrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 10px}.tk-winrow>.tk-chips{flex:0 1 auto;margin:0;gap:4px}.tk-winrow .tk-chip{padding:4px 8px;font-size:11px;white-space:nowrap}.tk-winrow .tk-chip .k{margin-left:4px}.tk-winrow>.tk-lbl{font-size:11px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}.tk-rowsep{width:1px;height:22px;background:var(--gold-line,#3a3326);margin:0 4px}.tk-freshbox{font-size:12px;color:var(--text-2);position:relative;z-index:60}' +
@@ -220,7 +223,8 @@
     order: 11.5,
     render: function () {
       return '<div class="hgroup enter d1"><h1>eBay Live Tracking</h1>' +
-        '<span class="sub">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</span>' +
+        /* 12 Dec (owner): the long line folds into a small 'About' drop-down; the three tabs sit beside the title (moved in init) */
+        '<details class="tk-about"><summary>About this page ▾</summary><div class="tk-aboutp">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</div></details>' +
         /* 12 Dec (owner): the read / books pill sits beside Refresh at the top; its drop-down opens under it */
         '<span id="tkFresh" class="tk-freshbox" style="margin-left:auto"><span class="spinner" style="width:14px;height:14px"></span> reading…</span>' +
         '<button class="minibtn" id="tkRefresh">Refresh</button></div>' +
@@ -254,8 +258,9 @@
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd"><div class="tk-wrap" id="tkDays"></div><div class="tk-drill" id="tkDrill_days"></div></div></div>' +
         /* 5 Dec (owner): "on what basis do you speculate the parcel will not deliver? explain it on the page" */
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Why a parcel is called “will miss the 10-day rule” <span class="hint">each reason, its threshold, and what the last 45 days of delivered parcels say about it · press a number: those orders open here</span></div><div class="bd"><div id="tkWhy10"></div><div class="tk-drill" id="tkDrill_why"></div></div></div>' +
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd" id="tkListHd">Orders</div><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></div>' +
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></div><div class="bd"><details class="tk-help" id="tkAllBoxes"><summary>Open every box</summary><div class="bx">' +
+        /* 12 Dec (owner): every card from here down is a one-line drop-down, folded until pressed */
+        '<details class="card enter d1 tk-fcard" id="tkListCard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span><span id="tkListHd">Orders</span></summary><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></details>' +
+        '<details class="card enter d1 tk-fcard" id="tkAllBoxes" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></summary><div class="bd"><div class="bx">' +
           '<div class="tk-sec" style="margin-top:0">Where the parcels are — as boxes</div>' +
           '<div class="tk-tiles" id="tkStages"></div>' +
           '<div class="tk-sec">What the courier reports</div>' +
@@ -268,16 +273,18 @@
           '<div class="tk-sec">The book against eBay <span class="hint">every row of the day tab checked against the engine’s eBay order record</span></div>' +
           '<div class="tk-tiles" id="tkCheck"></div>' +
           '<details class="tk-help sh" id="tkSheetBox"><summary>Compare with the team’s Delivery Status column (not used for any count)</summary><div class="bx"><div class="tk-note" style="margin:0 0 8px">The column as the team filled it, box by box. Delivered on this page means the courier’s scan says so — these boxes only show where the book agrees or lags.</div><div class="tk-tiles" id="tkSheet"></div></div></details>' +
-        '</div></details></div></div>' +
+        '</div></div></details>' +
         /* 7 Dec (owner): the three buyer messages, kept here; every list of parcels on the page can send one */
-        '<div class="card enter d1" style="margin-bottom:14px" id="tkTplCard"><div class="hd">Buyer messages <span class="hint">on any list of parcels on this page, under each row are four replies written from that parcel’s latest scan — pick 1–4 for each buyer (or one number for all ticked); a ticked row with no pick gets your saved option below (Option 1 is the default) · then Submit to eBay customer service: the engine sends each buyer its message through eBay</span></div><div class="bd" id="tkTpls"><div class="tk-empty">reading…</div></div></div>' +
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">How this page is made</div><div class="bd tk-rules" id="tkRules"></div></div>' +
+        '<details class="card enter d1 tk-fcard" style="margin-bottom:14px" id="tkTplCard"><summary class="hd"><span class="tk-car"></span>Buyer messages <span class="hint">on any list of parcels on this page, under each row are four replies written from that parcel’s latest scan — pick 1–4 for each buyer (or one number for all ticked); a ticked row with no pick gets your saved option below (Option 1 is the default) · then Submit to eBay customer service: the engine sends each buyer its message through eBay</span></summary><div class="bd" id="tkTpls"><div class="tk-empty">reading…</div></div></details>' +
+        '<details class="card enter d1 tk-fcard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>How this page is made <span class="hint">where every figure comes from, and what each word on the page means</span></summary><div class="bd tk-rules" id="tkRules"></div></details>' +
         /* 5 Dec (owner): the self-check goes to the END of the page */
         '<div id="tkAudit"></div>';
     },
     init: function () {
       /* 7 Dec (owner): Order rechecking and Wrong orders are sections of this page now */
       FOLDBAR('tkRefresh', 'tk', [['Live tracking'], ['recheck', 'Order rechecking'], ['wrongOrders', 'Wrong orders']]);
+      /* 12 Dec (owner): title · About · the three tabs · (corner) reads pill · Refresh — one line */
+      (function () { var rb = q('tkRefresh'), hg = rb && rb.closest ? rb.closest('.hgroup') : null; if (!hg || !hg.parentNode) return; var fb = null; Array.prototype.forEach.call(hg.parentNode.children, function (c) { if (!fb && c.classList && c.classList.contains('fold-bar')) fb = c; }); if (!fb) return; fb.classList.add('tk-hbar'); var ab = hg.querySelector('.tk-about'); hg.insertBefore(fb, ab ? ab.nextSibling : (hg.children[1] || null)); })();
       TK.data = null; TK.err = ''; TK.box = ''; TK.day = ''; TK.open = {}; TK.acctDay = ['', '']; TK.grp = {}; TK.lists = {}; TK.loading = {}; TK.cum = 0; TK.cumAcct = ''; TK.jday = ''; TK.jrows = {}; TK.iss = ''; TK.drill = null;
       try { var saved = JSON.parse(localStorage.getItem('tk.win') || '{}'); if (saved.win && /^(d\d{1,2}|custom)$/.test(saved.win) && saved.win !== 'd10' && saved.win !== 'd13') { TK.win = saved.win; TK.from = saved.from || ''; TK.to = saved.to || ''; } if (saved.account !== undefined) TK.account = saved.account; } catch (e) {}
       drawWins(); drawAccts();
@@ -909,7 +916,7 @@
       Array.prototype.forEach.call(document.querySelectorAll('[data-tkmopt]'), function (b) { b.classList.toggle('on', Number(b.getAttribute('data-tkmopt')) === TK.mopt); });
       return;
     }
-    if (t.getAttribute('data-tkmedit')) { var c = q('tkTplCard'); if (c) try { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {} return; }
+    if (t.getAttribute('data-tkmedit')) { var c = q('tkTplCard'); if (c) c.open = true; if (c) try { c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {} return; }
     if (t.getAttribute('data-tkmall')) { sc = scopeOf(t); if (!sc) return; Array.prototype.forEach.call(sc.querySelectorAll('input[data-tkmo]'), function (c) { c.checked = t.checked; }); countTicks(sc); return; }
     if (t.getAttribute('data-tkmo')) { sc = scopeOf(t); if (sc) countTicks(sc); return; }
     if (t.getAttribute('data-tkmsend')) { sc = scopeOf(t); if (sc) msgAsk(sc); return; }
@@ -1424,8 +1431,9 @@
     var h = '<div class="tk-audit ' + A.level + '"><div class="ah" id="tkAuditHd"><span class="pill ' + A.level + '"><span class="dot ' + A.level + '"></span>Self-check · ' + esc(lvlWord) + '</span>' +
       '<span><b>' + cnt(A.n_ok) + '</b> ok' + (n0(A.n_warn) ? ' · <b style="color:var(--warn,#e0a800)">' + cnt(A.n_warn) + '</b> warning' + (n0(A.n_warn) === 1 ? '' : 's') : '') + (n0(A.n_bad) ? ' · <b style="color:var(--bad,#e5533d)">' + cnt(A.n_bad) + '</b> failed' : '') + ' · of ' + cnt(A.n) + ' checks</span>' +
       '<span>the figures of this page reconcile with each other and with eBay; checked <b>' + esc(ago(A.at)) + '</b>' + (d.computed_at ? ', page data from ' + esc(ago(d.computed_at)) : '') + '</span>' +
-      '<span class="car">' + (TK.auditOpen ? '▲ hide the checks' : '▼ every check') + '</span></div>';
-    var show = (A.checks || []).filter(function (c) { return TK.auditOpen || c.level !== 'ok'; });
+      '<span class="car">' + (TK.auditOpen ? '▾ fold' : '▸ see the checks') + '</span></div>';
+    /* 12 Dec (owner): folded to the one line until pressed; the pill's colour still says warn / failed */
+    var show = TK.auditOpen ? (A.checks || []) : [];
     if (show.length) {
       h += '<table>' + show.map(function (c) {
         var sp = c.box ? { sec: 'audit', from: d.from, to: d.to, account: TK.account, box: c.box, label: c.label } : null;
@@ -1507,6 +1515,7 @@
   }
   function paintList() {
     var d = TK.data, el = q('tkList'), hd = q('tkListHd'); if (!el) return;
+    var lc = q('tkListCard'); if (lc && TK.box && !lc.open) lc.open = true;
     if (!TK.box) { hd.textContent = 'Orders'; el.innerHTML = '<div class="tk-empty">Press a box above to see those orders here.</div>'; return; }
     hd.innerHTML = esc(tileName(TK.box)) + ' <span class="hint">' + cnt(d.list_total) + ' order' + (n0(d.list_total) === 1 ? '' : 's') + (n0(d.list_total) > (d.list || []).length ? ', the first ' + cnt((d.list || []).length) + ' shown' : '') + (TK.day ? ' · ' + esc(dayTitle(TK.day, d.today) + ' · ' + niceDay(TK.day)) : '') + (d.account ? ' · ' + esc(d.account) : '') + '</span>';
     var list = d.list || [];
