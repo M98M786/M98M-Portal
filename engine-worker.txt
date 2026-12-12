@@ -5879,11 +5879,11 @@ async function marketingSync(env) {
    Tasks" workbook, month tab, painted red, so the refund is done that day. The writes go through a tiny Apps Script web
    app under the owner's own Google account ("M98M Returns Sheet Bridge"); its URL and key sit in portal_config. */
 const RETURNS_TAB_DEFAULT = { 'Saif Bhai': 'SAIF BHAI', 'Azhar Bhai': 'AZHAR BHAI', 'Sir Hasib': 'SIR HASIB', 'Amna Baji': 'AMNA BAJI', 'HAFIZA BHAJI': 'HAFIZA BAJI', 'AZHAR ABRT': 'ABRT', 'Yaseen Bhai': 'YASEEN BHAI', 'Rabia Masood': 'RABIA BAJI' };
-const MIDNIGHT_ACCOUNT_DEFAULT = { 'Saif Bhai': 'Saif Ullah', 'Azhar Bhai': 'Azhar', 'Sir Hasib': 'SIR HASIB', 'Amna Baji': 'Amna Saif', 'HAFIZA BHAJI': 'HAFIZA', 'AZHAR ABRT': 'ABRT', 'Yaseen Bhai': 'Yaseen', 'Rabia Masood': 'Rabia' };
+const MIDNIGHT_ACCOUNT_DEFAULT = { 'Saif Bhai': 'Saif Ullah', 'Azhar Bhai': 'Azhar', 'Sir Hasib': 'SIR HASIB', 'Amna Baji': 'Amna Saif', 'HAFIZA BHAJI': 'HAFIZA', 'AZHAR ABRT': 'ABRT', 'Yaseen Bhai': 'YASEEN BHAI', 'Rabia Masood': 'RABIA' };
 /* eBay's return reason → the words the team's ISSUE / Reason-for-Refund dropdowns use (first match on the tab's own list wins) */
 const RETURN_REASON_WORDS = {
   NOT_AS_DESCRIBED: ['not as described', "didn't match", 'didnt match', 'not match'], DEFECTIVE_ITEM: ['defective', 'faulty', 'not working'],
-  ARRIVED_DAMAGED: ['damage', 'broken'], WRONG_ITEM: ['received the wrong', 'wrong item sent', 'wrong item'], ORDERED_WRONG_ITEM: ['ordered the wrong', 'ordered wrong', 'wrong item'],
+  ARRIVED_DAMAGED: ['item damaged', 'arrived damaged', 'damage', 'broken'], WRONG_ITEM: ['received the wrong', 'wrong item sent', 'wrong item'], ORDERED_WRONG_ITEM: ['ordered the wrong', 'ordered wrong', 'wrong item'],
   ORDERED_DIFFERENT_ITEM: ['ordered the wrong', 'received the wrong', 'wrong item'], MISSING_PARTS: ['missing', 'incomplete'], DOESNT_FIT: ["doesn't fit", 'doesnt fit', 'fit'],
   NO_LONGER_NEED_ITEM: ['no longer', 'not needed', 'changed mind', 'change of mind'], FOUND_BETTER_PRICE: ['better price', 'changed mind', 'no longer'],
   NOT_WORKING: ['not working', 'defective', 'faulty'], ITEM_NOT_RECEIVED: ['not deliver', 'not received'], UNDELIVERED: ['not deliver', 'not received'],
@@ -6000,7 +6000,9 @@ async function returnsSheetFeed(env, opts) {
         const acctOpts = (mt.validation || {})['Account Name'] || [];
         const acctWant = cfg.mid[c.account] || c.account;
         const acctName = acctOpts.find(x => String(x).toLowerCase() === String(acctWant).toLowerCase()) || acctOpts.find(x => String(x).toLowerCase().indexOf(String(acctWant).toLowerCase().split(' ')[0]) >= 0) || acctWant;
-        const reason = returnsPickOption((mt.validation || {})['Reason for Refund'] || [], f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || c.reason || '').replace(/_/g, ' ').toLowerCase();
+        /* the Midnight sheet's own word for this is "Customer Return Recieved" (sic) — that option when the tab has it */
+        const reasonOpts = (mt.validation || {})['Reason for Refund'] || [];
+        const reason = reasonOpts.find(o => /return.*rec/i.test(String(o))) || returnsPickOption(reasonOpts, f.n.reason || String(c.reason || '').split(' ')[0], f.n.comment) || String(f.n.reason || c.reason || '').replace(/_/g, ' ').toLowerCase();
         const cells = { 'Account Name': acctName, 'Product Name': f.title, 'Product Identification': 'Order Number ID', 'ID Number': f.orderId || bare, 'Reason for Refund': reason, 'Refund TYP': 'FULL REFUND' };
         rows.push({ ref: c.case_id, cells, keys: [{ header: 'ID Number', value: f.orderId || bare }, { header: 'ID Number', value: bare }], red: true, _c: c, _f: f });
       }
