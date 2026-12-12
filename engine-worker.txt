@@ -32481,13 +32481,15 @@ const ROUTES = {
       if (!book) throw new Error('SAY: no order-processing workbook is known for ' + f.account + ' yet (its day tabs have not synced to the Engine)');
       const qty = Math.max(1, Math.min(99, Math.round(Number(p.qty) || f.qty || 1)));
       const reason = String(p.reason || f.nature_name || '').trim().slice(0, 160);
-      const cand = orderDayTabCandidates();
+      /* today's tab first; just after midnight (Pakistan) it is not born yet, so yesterday's — the one the processors are
+         still working on — then the book's standing REPLACEMENT tab */
+      const cand = orderDayTabCandidates().concat(orderDayTabCandidates(Date.now() - 86400000));
       const ins = await returnsBridge(cfg, { action: 'inspect', sheet_id: book, tabs: cand.concat(['REPLACEMENT']), cols: ['Delivery Status'] });
       const tabs = (ins.tabs || []);
       const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
       let tab = null; for (const c of cand) { tab = tabs.find(t => norm(t.name) === norm(c)); if (tab) break; }
       if (!tab) tab = tabs.find(t => norm(t.name) === 'REPLACEMENT');
-      if (!tab) throw new Error('SAY: ' + f.account + '’s order book has no tab for today (' + cand[0] + ') and no REPLACEMENT tab — ask the sync to make today’s tab, then press again');
+      if (!tab) throw new Error('SAY: ' + f.account + '’s order book has no tab for today (' + cand[0] + '), none for yesterday and no REPLACEMENT tab — ask the sync to make today’s tab, then press again');
       const title = 'REPLACEMENT ORDER — ' + f.title + ' — Reason: ' + reason + (f.row.buyer ? ' (buyer ' + f.row.buyer + ')' : '');
       const cells = { 'Image Link': f.image, 'Order number': f.orderId, 'Item title': title, 'Sold for': f.sold || '', 'Full Address': f.address, 'Order Earning': f.earning, 'Ali Express Link': f.ali_link, 'New Ali Link': f.ali_link, 'Quantity': String(qty), 'Variation details': f.variation,
         'Supplier Link 1': f.s1, 'Supplier Link 2': f.s2, 'Supplier Link 3': f.s3, 'Post to name': f.post.name, 'Post to address 1': f.post.a1, 'Post to address 2': f.post.a2, 'Post to city': f.post.city, 'Post to county': f.post.county, 'Post to postcode': f.post.postcode,
