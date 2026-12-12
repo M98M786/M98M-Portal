@@ -9,6 +9,7 @@
 - Owner: "Tracking's box should show only tracking messages and Customer Service's only CS replies — the same messages were showing twice". Each mount carries data-hm-src (tracking | cs) and lists only its own; titles say "· tracking messages" / "· customer service replies". Build 20261212-0005: Tracking 5, CS 1.
 - Owner: "fold the read / books lines into a small drop-down, in the free space after the Span row". The freshness strip is now a pill at the right end of the Span row ("● Reads & books · last read N min ago · details"; a stale books mirror still shows on it), opening as a solid drop-down panel. Build 20261212-0017.
 - Owner: "the Where the parcels are bars as a drop-down with an arrow, one line otherwise". The journey graph folds into one summary line (orders · At the door · In the UK · In the air · In China · In the book only, each count and share) with ▸ / "see the bars"; the Issues strip stays open under it.
+- Owner: "take the reads pill up beside Refresh — where it opens now the data is smudged; and put Span and Account on one line". The pill moved to the page header next to Refresh (its drop-down has a solid background); Span and Account chips now share one row (compact chips, a divider and an ACCOUNT label). Build 20261212-0026.
 - Not held (by policy, shown with the reason as before): cancelled orders, orders older than 30 days, the same option already sent, a parcel with no reply of that number.
 
 ## 9 Dec 2026 (later) — eBay Live Tracking: 14 days, lists and replies at once, Edit + Save on every reply
