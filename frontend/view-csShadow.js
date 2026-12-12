@@ -1471,11 +1471,19 @@
     if (item0.item_id) { itemIds[String(item0.item_id)] = 1; } li.forEach(function (x) { if (x.legacyItemId) { itemIds[String(x.legacyItemId)] = 1; } });
     var fbThis = fbAll.filter(function (f) { return itemIds[String(f.item_id)] && (!created || !f.at || f.at >= created); });
     var fbOther = fbAll.filter(function (f) { return fbThis.indexOf(f) < 0; });
-    var fbTone = function (t) { return /neg/i.test(t) ? 'bad' : /neu/i.test(t) ? 'warn' : 'ok'; };
-    var fbWord = function (t) { return /neg/i.test(t) ? 'NEGATIVE' : /neu/i.test(t) ? 'NEUTRAL' : 'POSITIVE'; };
-    if (fbThis.length) { var f0 = fbThis[0]; V.push([fbTone(f0.type), 'The buyer left <b>' + fbWord(f0.type) + ' feedback</b> on this order ' + esc(cxUk(f0.at)) + ' UK' + (f0.text ? ': “' + esc(f0.text) + '”' : '') + '.']); }
+    var fbTone = function (t) { return /neg/i.test(t) ? 'bad' : /neu|withdr/i.test(t) ? 'warn' : 'ok'; };
+    var fbWord = function (t) { return /neg/i.test(t) ? 'NEGATIVE' : /neu/i.test(t) ? 'NEUTRAL' : /withdr/i.test(t) ? 'WITHDRAWN' : 'POSITIVE'; };
+    /* 12 Dec (owner): feedback is re-read from eBay on every full read of the card, and a revision is said in words —
+       a negative the team turned positive never stays negative on the page */
+    var fbl = d.feedback_live || {};
+    var fbWhen = function (f) { return f.live ? ' <span style="opacity:.65">(confirmed with eBay just now)</span>' : f.checked_at ? ' <span style="opacity:.65">(last confirmed ' + esc(cxUk(f.checked_at)) + ' UK)</span>' : fbl.error ? ' <span style="color:var(--warn)">(eBay could not be asked just now: ' + esc(fbl.error) + ' — this is the stored copy)</span>' : ''; };
+    if (fbThis.length) {
+      var f0 = fbThis[0];
+      if (f0.prev_type && fbWord(f0.prev_type) !== fbWord(f0.type)) { V.push([fbTone(f0.type), 'The buyer’s feedback on this order was <b>' + fbWord(f0.prev_type) + '</b>' + (f0.prev_text ? ' (“' + esc(f0.prev_text) + '”)' : '') + ' and is now <b>' + fbWord(f0.type) + '</b>' + (f0.revised_at ? ', seen ' + esc(cxUk(f0.revised_at)) + ' UK' : '') + (f0.text ? ': “' + esc(f0.text) + '”' : '') + '.' + fbWhen(f0)]); }
+      else { V.push([fbTone(f0.type), 'The buyer left <b>' + fbWord(f0.type) + ' feedback</b> on this order ' + esc(cxUk(f0.at)) + ' UK' + (f0.text ? ': “' + esc(f0.text) + '”' : '') + (f0.revised && /REVISED|REPLACED/.test(f0.revised) ? ' (revised by the buyer)' : '') + '.' + fbWhen(f0)]); }
+    }
     else if (fbOther.length) { var neg = fbOther.filter(function (f) { return /neg/i.test(f.type); }).length; V.push([neg ? 'warn' : '', 'No feedback on this order yet; this buyer left <b>' + fbOther.length + '</b> feedback' + (fbOther.length === 1 ? '' : 's') + ' on other orders' + (neg ? ', <b>' + neg + ' negative</b>' : ', none negative') + '.']); }
-    else { V.push(['', 'No feedback from this buyer yet.']); }
+    else { V.push(['', 'No feedback from this buyer yet' + (fbl.ok ? ' <span style="opacity:.65">(confirmed with eBay just now)</span>' : fbl.error ? ' <span style="color:var(--warn)">(eBay could not be asked just now)</span>' : '') + '.']); }
     if (d.buyer_orders.length > 1) { var others = d.buyer_orders.filter(function (o) { return o.order_id !== d.order_id; }); V.push(['', 'This buyer has <b>' + others.length + '</b> other order' + (others.length === 1 ? '' : 's') + ' with us' + (others.some(function (o) { return o.account !== d.account; }) ? ' across ' + Object.keys(others.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' accounts' : '') + ' — listed below.']); }
     if (book) { V.push(['', 'Order book: tab <b>' + esc(book.tab) + '</b>, the team’s Delivery Status “<b>' + esc(book.status || '—') + '</b>”' + (book.ali_order ? ', supplier order ' + esc(book.ali_order) : '') + (book.cost ? ', cost ' + esc(book.cost) : '') + (Number(book.cancelled) ? ', <b style="color:var(--bad)">marked cancelled (yellow)</b>' : '') + '.']); }
     /* 11 Dec (owner): the AliExpress order number on every case, from whichever place holds it */
@@ -1501,7 +1509,7 @@
       cxlFact('Cases / returns / INR', d.post_order.length, openPO.length ? '<b style="color:var(--bad)">' + openPO.length + ' open</b>' : d.post_order.length ? 'all closed' : 'none', openPO.length ? 'bad' : 'ok') +
       cxlFact('Buyer’s orders', d.buyer_orders.length, d.buyer_orders.length > 1 ? 'on ' + Object.keys(d.buyer_orders.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' account(s)' : '') +
       cxlFact('AliExpress order', d.ali_order ? '<span style="font-size:13px;letter-spacing:.01em">' + esc(d.ali_order) + '</span>' : 'none on file', d.ali_order ? esc(d.ali_src || '') : (d.order_id ? 'not in any record' : ''), d.ali_order ? 'ok' : (d.order_id ? 'bad' : '')) +
-      cxlFact('Feedback', fbThis.length ? fbWord(fbThis[0].type).toLowerCase().replace(/^\w/, function (x) { return x.toUpperCase(); }) : fbOther.length ? 'none on this order' : 'none yet', fbThis.length ? (fbThis[0].text ? esc(fbThis[0].text.slice(0, 60)) : esc(cxUk(fbThis[0].at))) : fbOther.length ? fbOther.length + ' on other orders' : '', fbThis.length ? fbTone(fbThis[0].type) : '') + '</div>';
+      cxlFact('Feedback', fbThis.length ? fbWord(fbThis[0].type).toLowerCase().replace(/^\w/, function (x) { return x.toUpperCase(); }) + (fbThis[0].prev_type && fbWord(fbThis[0].prev_type) !== fbWord(fbThis[0].type) ? ' <span style="font-size:11px;opacity:.7">was ' + fbWord(fbThis[0].prev_type).toLowerCase() + '</span>' : '') : fbOther.length ? 'none on this order' : 'none yet', fbThis.length ? (fbThis[0].text ? esc(fbThis[0].text.slice(0, 60)) : esc(cxUk(fbThis[0].at))) : fbOther.length ? fbOther.length + ' on other orders' : '', fbThis.length ? fbTone(fbThis[0].type) : '') + '</div>';
     /* the journey */
     var steps = [['Ordered', created], ['Dispatched', shipped], ['First scan', tr && tr.first_scan_at], ['Left China', tr && tr.left_china_at], ['Arrived UK', tr && tr.arrived_uk_at], ['Customs cleared', tr && tr.customs_out_at], ['With UK courier', tr && tr.national_at], ['Local depot', tr && tr.local_at], ['Out for delivery', tr && tr.ofd_at], ['Delivered', delivered]];
     var lastDone = -1; steps.forEach(function (st, i) { if (st[1]) { lastDone = i; } });

@@ -5873,7 +5873,53 @@ async function marketingSync(env) {
 
 /* Review 4: FEEDBACK — per-account score and every comment, from Trading GetFeedback + GetUser.
    A NEW NEGATIVE files letters to management AND the CS role the moment the sync sees it. */
+/* 12 Dec 2026 (owner): "a negative you captured does not stay negative for ever" — a buyer revises feedback after
+   CS talks to them, or eBay withdraws it. The row keeps its key (account | item | buyer | time) and now UPDATES in
+   place: the current type and words, what it was before, and when the change was seen. */
+let FEEDBACK_COLS_OK = false;
+async function ensureFeedbackCols(env) {
+  if (FEEDBACK_COLS_OK) return;
+  FEEDBACK_COLS_OK = true;
+  try {
+    const cols = await env.DB.prepare('PRAGMA table_info(feedback)').all();
+    const names = (cols.results || []).map((c) => c.name);
+    if (!names.length) return;
+    for (const [c, d] of [['prev_type', "TEXT DEFAULT ''"], ['prev_text', "TEXT DEFAULT ''"], ['revised_at', "TEXT DEFAULT ''"], ['revised', "TEXT DEFAULT ''"], ['checked_at', "TEXT DEFAULT ''"]]) {
+      if (names.indexOf(c) < 0) await env.DB.prepare('ALTER TABLE feedback ADD COLUMN ' + c + ' ' + d).run().catch(() => {});
+    }
+  } catch (e) { /* the sync still runs on the old shape */ }
+}
+/* one GetFeedback entry → the row the engine keeps; `revised` = eBay's own flags (FeedbackRevised / CommentReplaced) */
+function feedbackEntry(acct, e0) {
+  const type = xmlTag(e0, 'CommentType'), user = xmlTag(e0, 'CommentingUser'), at = xmlTag(e0, 'CommentTime'), item = xmlTag(e0, 'ItemID');
+  const flags = [];
+  if (/<FeedbackRevised>true<\/FeedbackRevised>/i.test(e0)) flags.push('REVISED');
+  if (/<CommentReplaced>true<\/CommentReplaced>/i.test(e0)) flags.push('REPLACED');
+  if (/Withdrawn/i.test(type)) flags.push('WITHDRAWN');
+  return { key: acct + '|' + item + '|' + user + '|' + at, type, user, at, item, line: xmlTag(e0, 'OrderLineItemID'), text: xmlTag(e0, 'CommentText').slice(0, 400), revised: flags.join(','), response: xmlTag(e0, 'FeedbackResponse').slice(0, 400) };
+}
+/* upsert a set of entries: new rows inserted, changed rows (type / words) updated keeping what they were */
+async function feedbackUpsert(env, acct, items, knownMap) {
+  const stmts = [], fresh = [], changed = [];
+  for (const f of items) {
+    const k = knownMap[f.key];
+    if (!k) {
+      knownMap[f.key] = { type: f.type, text: f.text };
+      stmts.push(env.DB.prepare("INSERT OR IGNORE INTO feedback (fb_key, account, type, item_id, order_line, buyer, text, at, synced_at, revised, checked_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'), ?9, datetime('now'))").bind(f.key, acct, f.type, f.item, f.line, f.user, f.text, f.at, f.revised));
+      fresh.push(f);
+    } else if (k.type !== f.type || k.text !== f.text) {
+      stmts.push(env.DB.prepare("UPDATE feedback SET prev_type = CASE WHEN prev_type = '' THEN type ELSE prev_type END, prev_text = CASE WHEN prev_text = '' THEN text ELSE prev_text END, type = ?2, text = ?3, revised = ?4, revised_at = datetime('now'), checked_at = datetime('now') WHERE fb_key = ?1").bind(f.key, f.type, f.text, f.revised || 'CHANGED'));
+      changed.push(Object.assign({ prev_type: k.type }, f));
+      knownMap[f.key] = { type: f.type, text: f.text };
+    } else {
+      stmts.push(env.DB.prepare("UPDATE feedback SET checked_at = datetime('now'), revised = CASE WHEN ?2 != '' THEN ?2 ELSE revised END WHERE fb_key = ?1").bind(f.key, f.revised));
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50)).catch(() => {});
+  return { fresh, changed };
+}
 async function feedbackSync(env) {
+  await ensureFeedbackCols(env);
   await perAccount(env, 'feedbackSync', async (acct) => {
     const tok = await ebayAccessToken(env, acct);
     const fbReq = '<?xml version="1.0" encoding="utf-8"?>' +
@@ -5890,27 +5936,17 @@ async function feedbackSync(env) {
     const entries = fx.match(/<FeedbackDetail>[\s\S]*?<\/FeedbackDetail>/g) || [];
     /* one read of the known keys + batched inserts — a first run carries 100 entries per
        account and per-row SELECT+INSERT pairs blew the invocation's subrequest budget */
-    const knownRs = await env.DB.prepare('SELECT fb_key FROM feedback WHERE account = ?1').bind(acct).all();
+    const knownRs = await env.DB.prepare('SELECT fb_key, type, text FROM feedback WHERE account = ?1').bind(acct).all();
     const known = {};
-    for (const k0 of (knownRs.results || [])) known[String(k0.fb_key)] = 1;
-    const stmts = [];
-    const newNegs = [];
-    for (const e0 of entries) {
-      const type = xmlTag(e0, 'CommentType');
-      const user = xmlTag(e0, 'CommentingUser');
-      const at = xmlTag(e0, 'CommentTime');
-      const item = xmlTag(e0, 'ItemID');
-      const key = acct + '|' + item + '|' + user + '|' + at;
-      if (known[key]) continue;
-      known[key] = 1;
-      stmts.push(env.DB.prepare(
-        "INSERT OR IGNORE INTO feedback (fb_key, account, type, item_id, order_line, buyer, text, at, synced_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))"
-      ).bind(key, acct, type, item, xmlTag(e0, 'OrderLineItemID'), user, xmlTag(e0, 'CommentText').slice(0, 400), at));
-      if (/Negative/i.test(type)) {
-        newNegs.push({ key, item, user, text: xmlTag(e0, 'CommentText').slice(0, 140), line: xmlTag(e0, 'OrderLineItemID') });
-      }
+    for (const k0 of (knownRs.results || [])) known[String(k0.fb_key)] = { type: String(k0.type || ''), text: String(k0.text || '') };
+    const parsed = entries.map((e0) => feedbackEntry(acct, e0));
+    const up = await feedbackUpsert(env, acct, parsed, known);
+    const newNegs = up.fresh.filter((f) => /Negative/i.test(f.type)).map((f) => ({ key: f.key, item: f.item, user: f.user, text: f.text.slice(0, 140), line: f.line }));
+    /* a revision is news too: a negative that became positive, or a positive that turned */
+    for (const c of up.changed.slice(0, 10)) {
+      const msg = (/Negative/i.test(c.prev_type) && !/Negative/i.test(c.type) ? '🟢 Feedback REVISED on ' : /Negative/i.test(c.type) ? '🔴 Feedback turned NEGATIVE on ' : '🟡 Feedback changed on ') + acct + ' · item ' + c.item + ' · buyer ' + c.user + ' — was ' + c.prev_type + ', now ' + c.type + (c.text ? ': “' + c.text.slice(0, 120) + '”' : '');
+      await queueNotify(env, 'management', 'Feedback changed', msg, 'engine:fbrev:' + c.key + ':' + c.type);
     }
-    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
     for (const n of newNegs.slice(0, 10)) {
       const msg = '🔴 NEGATIVE FEEDBACK on ' + acct + ' · item ' + n.item + ' · buyer ' + n.user +
         ' — “' + n.text + '” · order ' + n.line + ' — CS: respond and try to resolve for a revision.';
@@ -37684,7 +37720,7 @@ const ROUTES = {
       if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
       const env = ctx.env;
       await ensureTrackTraceSchema(env); await ensureOrderBookSchema(env); await ensureCsShadowSchema(env); await ensureSheetTrackingSchema(env);
-      await ensureCsLookupIndexes(env);
+      await ensureCsLookupIndexes(env); await ensureFeedbackCols(env);
       const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
       const J = (v, d) => { try { return JSON.parse(v); } catch (e) { return d; } };
       const q = async (sql, ...b) => { const r = await env.DB.prepare(sql).bind(...b).all().catch(() => ({ results: [] })); return r.results || []; };
@@ -37889,9 +37925,43 @@ const ROUTES = {
         memberRead(),
         ttP,
         /* 11 Dec (owner): the feedback this buyer left us, on this order and on any other (feedbackSync keeps the last 100 per account hourly) */
-        buyer ? q('SELECT account, type, item_id, order_line, text, at FROM feedback WHERE buyer = ?1 COLLATE NOCASE ORDER BY at DESC LIMIT 20', buyer) : [],
+        buyer ? q('SELECT account, type, item_id, order_line, text, at, prev_type, prev_text, revised, revised_at, checked_at FROM feedback WHERE buyer = ?1 COLLATE NOCASE ORDER BY at DESC LIMIT 20', buyer).catch(() => q('SELECT account, type, item_id, order_line, text, at FROM feedback WHERE buyer = ?1 COLLATE NOCASE ORDER BY at DESC LIMIT 20', buyer)) : [],
       ]);
       lap('buyer_reads');
+      /* 12 Dec (owner): "re-confirm every figure each time it is shown" — the feedback on THIS order is read from eBay now
+         (GetFeedback by order line), the stored row is corrected in place when it changed (a negative revised to positive,
+         a comment replaced, a withdrawal), and the card says when it was confirmed. The hourly sync covers the rest. */
+      let fbLive = { ok: false, error: '', checked_at: '' };
+      if (!quick && account && (lo.lineItems || []).length) {
+        try {
+          await ensureFeedbackCols(env);
+          const tok = await ebayAccessToken(env, account);
+          const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetFeedback', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
+          const lines = (lo.lineItems || []).slice(0, 3).map(li => S(li.legacyItemId, 20) + '-' + S(li.lineItemId, 30)).filter(l => l.length > 3);
+          const xs = await Promise.all(lines.map(async (ol) => {
+            const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: H, body: '<?xml version="1.0" encoding="utf-8"?><GetFeedbackRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnAll</DetailLevel><OrderLineItemID>' + ol + '</OrderLineItemID><FeedbackType>FeedbackReceived</FeedbackType></GetFeedbackRequest>' });
+            return { ol, ok: r.ok, xml: await r.text() };
+          }));
+          const known = {}; for (const f of feedback) known[S(f.account, 60) + '|' + S(f.item_id, 20) + '|' + S(f.buyer || buyer, 80) + '|' + S(f.at, 40)] = { type: S(f.type, 30), text: S(f.text, 400) };
+          const seen = [];
+          for (const x of xs) {
+            if (!x.ok || x.xml.indexOf('<Ack>Failure</Ack>') >= 0) { fbLive.error = (xmlTag(x.xml, 'LongMessage') || 'HTTP').slice(0, 120); continue; }
+            fbLive.ok = true;
+            for (const e0 of (x.xml.match(/<FeedbackDetail>[\s\S]*?<\/FeedbackDetail>/g) || [])) { const f = feedbackEntry(account, e0); if (!/Buyer/i.test(xmlTag(e0, 'Role') || 'Buyer') || (buyer && f.user.toLowerCase() !== buyer.toLowerCase())) continue; seen.push(f); }
+          }
+          if (fbLive.ok) {
+            fbLive.checked_at = new Date().toISOString();
+            /* the stored rows for this buyer are read again, so the card shows the key fields the sync keeps (prev_type …) */
+            const kmap = {}; for (const f of feedback) kmap[S(f.account, 60) + '|' + S(f.item_id, 20) + '|' + S(buyer, 80) + '|' + S(f.at, 40)] = { type: S(f.type, 30), text: S(f.text, 400) };
+            const up = await feedbackUpsert(env, account, seen, kmap);
+            const byKey = {}; for (const f of seen) byKey[f.key] = f;
+            for (const f of feedback) { const k = S(f.account, 60) + '|' + S(f.item_id, 20) + '|' + S(buyer, 80) + '|' + S(f.at, 40); const l = byKey[k]; if (l) { if (f.type !== l.type || f.text !== l.text) { f.prev_type = f.prev_type || f.type; f.prev_text = f.prev_text || f.text; f.revised_at = fbLive.checked_at; } f.type = l.type; f.text = l.text; f.revised = l.revised || f.revised || (f.prev_type ? 'CHANGED' : ''); f.checked_at = fbLive.checked_at; f.live = true; delete byKey[k]; } }
+            for (const k of Object.keys(byKey)) { const l = byKey[k]; feedback.unshift({ account, type: l.type, item_id: l.item, order_line: l.line, text: l.text, at: l.at, buyer: l.user, revised: l.revised, checked_at: fbLive.checked_at, live: true }); }
+            fbLive.changed = up.changed.length;
+          }
+        } catch (e) { fbLive.error = String(e && e.message || e).slice(0, 160); }
+        lap('feedback_live');
+      }
       let trace = traceRow ? Object.assign({}, traceRow, { events: J(traceRow.events, []) }) : null;
       const casesFull = casesRaw.map(c => Object.assign({}, c, c.nature_set && CS_NAT_NAMES[c.nature_set] ? { nature: c.nature_set, nature_name: CS_NAT_NAMES[c.nature_set] } : {}, { history: J(c.history_json, []), team: J(c.team_json, null), options: J(c.options_json, []), media: J(c.media_json, []) || [], sent_media: J(c.sent_media, []) || [], history_json: undefined, team_json: undefined, options_json: undefined, media_json: undefined }));
       /* the late-delivery notes sent from the tracking page are part of the conversation too */
@@ -37927,7 +37997,7 @@ const ROUTES = {
       const out = { query: { order_id: S(p.order_id, 40), tracking: S(p.tracking, 60) }, order_id: orderId, tracking, account, account_name: accountName, found, ali_order: aliOrder, ali_src: aliSrc,
         buyer, buyer_name: buyerName, ship_to: shipTo, order_db: order, order_live: live.order, order_live_error: live.error, tried: live.tried, fulfilments: live.fulfilments,
         trackings, trace, trace_live: traceLive, items, item_facts: facts, books, proc, sheet_tracking: sheetTrk, links,
-        cases, threads, headers, member, post_order: postOrder, buyer_orders: buyerOrders, feedback: feedback || [], notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
+        cases, threads, headers, member, post_order: postOrder, buyer_orders: buyerOrders, feedback: feedback || [], feedback_live: fbLive, notes, stage_label: TT_STAGE_LABEL, flag_label: TT_FLAG_LABEL,
         now: new Date().toISOString(), today_uk: ttUkYmd(Date.now()), ms: Date.now() - t0, timing, quick };
       if (!quick && caseRow) {
         const w = env.DB.prepare("INSERT INTO cs_lookup_cache (case_key, json, at) VALUES (?1, ?2, ?3) ON CONFLICT(case_key) DO UPDATE SET json = ?2, at = ?3").bind(caseRow.case_key, JSON.stringify(out), out.now).run().catch(() => {});
