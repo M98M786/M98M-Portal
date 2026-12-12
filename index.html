@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261212-0017';
+var BUILD = '20261212-0024';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -46910,7 +46910,7 @@ function saveSchedule() {
   VIEW_CSS.push(
     '.tk-jfold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;padding:2px 0 8px}.tk-jfold>summary::-webkit-details-marker{display:none}.tk-jfold .tk-car{color:var(--text-2);width:10px}.tk-jfold .tk-jt{font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;color:var(--text-2)}' +
     '.tk-jfold .tk-jsum{color:var(--text-2)}.tk-jfold .tk-jsum b{color:var(--text-1)}.tk-jfold .tk-jsum i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.tk-jfold .tk-jsum small{opacity:.75}.tk-jfold .tk-foldh{margin-left:auto;color:var(--gold,#d4a94a);font-size:11.5px}.tk-jfold[open]>summary{margin-bottom:6px}' +
-    '.tk-winrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.tk-winrow>.tk-chips{flex:0 1 auto}.tk-freshbox{margin-left:auto;font-size:12px;color:var(--text-2)}' +
+    '.tk-winrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px}.tk-winrow>.tk-chips{flex:0 1 auto;margin:0}.tk-rowsep{width:1px;height:22px;background:var(--gold-line,#3a3326);margin:0 4px}.tk-freshbox{font-size:12px;color:var(--text-2);position:relative;z-index:60}' +
     '.tk-fold{position:relative;font-size:12px;color:var(--text-2)}.tk-fold>summary{cursor:pointer;list-style:none;display:inline-flex;gap:4px;align-items:center;padding:3px 10px;border:1px solid var(--gold-line,#3a3326);border-radius:999px}.tk-fold>summary::-webkit-details-marker{display:none}.tk-fold>summary b{color:var(--text-1)}.tk-fold .tk-foldh{color:var(--gold,#d4a94a);margin-left:6px}.tk-fold>summary .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block}.tk-fold>summary .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fold>summary .tk-dot.bad{background:var(--bad,#d9534f)}.tk-fold .tk-fresh{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(760px,86vw);margin:0;padding:10px 12px;background:#14171d;border:1px solid var(--gold-line,#3a3326);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
     '.tk-fresh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.tk-fresh b{color:var(--text-1)}.tk-fresh .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block;margin-right:4px}.tk-fresh .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fresh .tk-dot.bad{background:var(--bad,#d9534f)}',
     '.tk-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.tk-chip{border:1px solid var(--gold-line);background:var(--panel);color:var(--text-2);border-radius:99px;padding:5px 12px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}.tk-chip.on{border-color:var(--gold-a);color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-chip .k{opacity:.7;font-weight:700;margin-left:4px}',
@@ -47059,14 +47059,15 @@ function saveSchedule() {
     render: function () {
       return '<div class="hgroup enter d1"><h1>eBay Live Tracking</h1>' +
         '<span class="sub">Where every order’s parcel is — China, the UK, the courier, the door — from the books’ tracking numbers, read every hour and tallied with eBay · press any number: its orders open right there</span>' +
-        '<button class="minibtn" id="tkRefresh" style="margin-left:auto">Refresh</button></div>' +
+        /* 12 Dec (owner): the read / books pill sits beside Refresh at the top; its drop-down opens under it */
+        '<span id="tkFresh" class="tk-freshbox" style="margin-left:auto"><span class="spinner" style="width:14px;height:14px"></span> reading…</span>' +
+        '<button class="minibtn" id="tkRefresh">Refresh</button></div>' +
         /* 11 Dec (owner): messages eBay's API would not deliver wait here for a one-touch Seller Hub send */
         '<div id="tkHeld" data-hm-mount data-hm-src="tracking"></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="bd">' +
           /* 12 Dec (owner): the read / books pill sits in the free space at the end of the Span row and opens as a drop-down */
-          '<div class="tk-winrow"><div class="tk-chips" id="tkWins"></div><div id="tkFresh" class="tk-freshbox"><span class="spinner" style="width:14px;height:14px"></span> reading…</div></div>' +
-          '<div class="tk-sec" style="margin-top:0">Account</div>' +
-          '<div class="tk-chips" id="tkAccts"></div>' +
+          /* 12 Dec (owner): Span and Account on one line */
+          '<div class="tk-winrow"><div class="tk-chips" id="tkWins"></div><span class="tk-rowsep"></span><span class="tk-lbl">Account</span><div class="tk-chips" id="tkAccts"></div></div>' +
           '<div class="tk-sec">Order days <span class="hint">1 day = today’s orders, 2 days = yesterday’s … each midnight every day moves one place · press a day: everything about that day opens underneath</span></div>' +
           '<div class="tk-daybar" id="tkDayBar"></div>' +
           '<div class="tk-drill" id="tkDrill_day"></div>' +
