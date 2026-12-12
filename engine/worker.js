@@ -32484,27 +32484,36 @@ const ROUTES = {
       /* today's tab first; just after midnight (Pakistan) it is not born yet, so yesterday's — the one the processors are
          still working on — then the book's standing REPLACEMENT tab */
       const cand = orderDayTabCandidates().concat(orderDayTabCandidates(Date.now() - 86400000));
-      const ins = await returnsBridge(cfg, { action: 'inspect', sheet_id: book, tabs: cand.concat(['REPLACEMENT']), cols: ['Delivery Status'] });
-      const tabs = (ins.tabs || []);
-      const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
-      let tab = null; for (const c of cand) { tab = tabs.find(t => norm(t.name) === norm(c)); if (tab) break; }
-      if (!tab) tab = tabs.find(t => norm(t.name) === 'REPLACEMENT');
-      if (!tab) throw new Error('SAY: ' + f.account + '’s order book has no tab for today (' + cand[0] + '), none for yesterday and no REPLACEMENT tab — ask the sync to make today’s tab, then press again');
       const title = 'REPLACEMENT ORDER — ' + f.title + ' — Reason: ' + reason + (f.row.buyer ? ' (buyer ' + f.row.buyer + ')' : '');
       const cells = { 'Image Link': f.image, 'Order number': f.orderId, 'Item title': title, 'Sold for': f.sold || '', 'Full Address': f.address, 'Order Earning': f.earning, 'Ali Express Link': f.ali_link, 'New Ali Link': f.ali_link, 'Quantity': String(qty), 'Variation details': f.variation,
         'Supplier Link 1': f.s1, 'Supplier Link 2': f.s2, 'Supplier Link 3': f.s3, 'Post to name': f.post.name, 'Post to address 1': f.post.a1, 'Post to address 2': f.post.a2, 'Post to city': f.post.city, 'Post to county': f.post.county, 'Post to postcode': f.post.postcode,
         'Delivery Status': { pick: ['pending'], fallback: 'Pending' } };
-      if (p.dry) return { dry: true, book, tab: tab.name, headers: tab.headers, cells, candidates: cand };
-      const res = await returnsBridge(cfg, { action: 'append', sheet_id: book, tab: tab.name, rows: [{ ref: f.row.case_key, cells, keys: [{ header: 'Item title', value: title }], color: '#ffff00' }] });
-      const added = (res.added || [])[0], skipped = (res.skipped || [])[0];
-      if (skipped) throw new Error('SAY: that replacement row is already on ' + tab.name + ' (row ' + (skipped.dup && skipped.dup.row) + ')');
-      await csCaseActionLog(ctx.env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + reason, 'order book ' + book, tab.name, added && added.row, (added && added.dropped) || '', ctx.email);
-      /* the return row of this order on the RETURNS & REFUNDS tab, if there is one, learns the outcome */
-      let marked = '';
-      try { const rt = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account]; if (rt) { const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: { 'FINAL RESULT': 'REPLACEMENT' } }] }] }); const x = ((fr[0] || {}).filled || [])[0]; if (x && x.row) marked = rt.trim() + ' row ' + x.row; } } catch (e) {}
-      await queueNotify(ctx.env, 'management', 'cs_replacement', '🔁 REPLACEMENT — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + ' · qty ' + qty + ' — on the ' + tab.name + ' tab, row ' + (added && added.row) + ' (yellow) — by ' + String(ctx.email || ''), 'cs:' + f.row.case_key).catch(() => {});
-      await flushNotifyQueue(ctx.env).catch(() => {});
-      return { ok: true, tab: tab.name, row: added && added.row, dropped: added && added.dropped, unknown_headers: res.unknown_headers || [], marked_return_row: marked, account: f.account, order_id: f.orderId };
+      const email = String(ctx.email || ''), env = ctx.env;
+      /* the order workbook is big: opening it takes longer than the screen waits, so the write runs behind the screen and
+         the card reads cs_case_actions for the outcome (row, or the failure in words) */
+      const run = async () => {
+        try {
+          const names = await returnsBridge(cfg, { action: 'tabs', sheet_id: book });
+          const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+          let tab = null; for (const c of cand) { tab = (names || []).find(t => norm(t.name) === norm(c)); if (tab) break; }
+          if (!tab) tab = (names || []).find(t => norm(t.name) === 'REPLACEMENT');
+          if (!tab) throw new Error(f.account + '’s order book has no tab for today (' + cand[0] + '), none for yesterday and no REPLACEMENT tab — ask the sync to make today’s tab, then press again');
+          if (p.dry) { await csCaseActionLog(env, f, 'DRY', 'would go to ' + tab.name + ' · ' + JSON.stringify(cells).slice(0, 280), 'order book ' + book, tab.name, 0, '', email); return; }
+          const res = await returnsBridge(cfg, { action: 'append', sheet_id: book, tab: tab.name, rows: [{ ref: f.row.case_key, cells, keys: [{ header: 'Item title', value: title }], color: '#ffff00' }] });
+          const added = (res.added || [])[0], skipped = (res.skipped || [])[0];
+          if (skipped) throw new Error('that replacement row is already on ' + tab.name + ' (row ' + (skipped.dup && skipped.dup.row) + ')');
+          /* the return row of this order on the RETURNS & REFUNDS tab, if there is one, learns the outcome */
+          let marked = '';
+          try { const rt = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account]; if (rt) { const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: { 'FINAL RESULT': 'REPLACEMENT' } }] }] }); const x = ((fr[0] || {}).filled || [])[0]; if (x && x.row && (x.written || []).length) marked = 'RETURNS ' + rt.trim() + ' row ' + x.row + ' marked REPLACEMENT'; } } catch (e) {}
+          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + reason, 'order book ' + book, tab.name, added && added.row, [(added && added.dropped) || '', (res.unknown_headers || []).length ? 'no column for ' + res.unknown_headers.join(', ') : '', marked].filter(Boolean).join(' · '), email);
+          await queueNotify(env, 'management', 'cs_replacement', '🔁 REPLACEMENT — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + ' · qty ' + qty + ' — on the ' + tab.name + ' tab, row ' + (added && added.row) + ' (yellow) — by ' + email, 'cs:' + f.row.case_key).catch(() => {});
+          await flushNotifyQueue(env).catch(() => {});
+        } catch (e) {
+          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + reason, 'order book ' + book, '', 0, 'failed: ' + String(e && e.message || e).slice(0, 240), email);
+        }
+      };
+      if (ctx.waitUntil) ctx.waitUntil(run()); else await run();
+      return { started: true, account: f.account, order_id: f.orderId };
     },
   },
   /* 12 Dec 2026 (owner): the Refund box — Full or Partial (amount, quantity) → Midnight month tab + the month's RETURNS & REFUNDS tab */
@@ -32514,7 +32523,7 @@ const ROUTES = {
       const f = await csCaseOrderFacts(ctx.env, String(p.case_key || ''));
       const done = await csCaseActionsOf(ctx.env, f.row.case_key);
       if (p.info) return { account: f.account, order_id: f.orderId, title: f.title, qty: f.qty, sold: f.sold, nature: f.nature, nature_name: f.nature_name, actions: done };
-      if (done.some(a => a.kind === 'REFUND')) throw new Error('SAY: a refund is already filed for this enquiry (' + done.filter(a => a.kind === 'REFUND').map(a => a.detail).join('; ') + ')');
+      if (done.some(a => a.kind === 'REFUND' && a.row_no > 0)) throw new Error('SAY: a refund is already filed for this enquiry (' + done.filter(a => a.kind === 'REFUND').map(a => a.detail).join('; ') + ')');
       const type = String(p.type || '').toUpperCase() === 'PARTIAL' ? 'PARTIAL' : 'FULL';
       const qty = Math.max(1, Math.min(99, Math.round(Number(p.qty) || f.qty || 1)));
       let amount = Number(String(p.amount == null ? '' : p.amount).replace(/[£,\s]/g, ''));
@@ -32529,29 +32538,39 @@ const ROUTES = {
       /* 1. Midnight Return Tasks, the month tab, in the team's words */
       const acctWant = String(cfg.mid[f.account] || f.account);
       if (p.dry) return { dry: true, typ: typ + qtyNote, midnight_tab: cfg.midnightTab, returns_tab: cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account], account_word: acctWant, reason_words: w, title: f.title, ali: f.ali, cost: f.cost, tracking: f.tracking, address: f.address, earning: f.earning };
-      const mRes = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: cfg.midnightTab, rows: [{ ref: f.row.case_key, keys: [{ header: 'ID Number', value: f.orderId }],
-        cells: { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId, 'Reason for Refund': { pick: w.reason, fallback: f.nature_name }, 'Refund TYP': typ + qtyNote } }] });
-      const mAdd = (mRes.added || [])[0], mSkip = (mRes.skipped || [])[0];
-      out.midnight = mAdd ? { tab: cfg.midnightTab, row: mAdd.row, dropped: mAdd.dropped } : { tab: cfg.midnightTab, row: mSkip && mSkip.dup && mSkip.dup.row, already: true };
-      /* 2. the month's RETURNS & REFUNDS workbook, the account's tab: the order's row learns the outcome, or a new row goes */
-      const rt = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account];
-      if (rt) {
-        const fin = type === 'FULL' ? 'FULL REFUND' : 'PARTIAL REFUND';
-        const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: { 'FINAL RESULT': fin, 'EBAY REFUND': amount, 'QTY': String(qty) } }] }] });
-        const x = ((fr[0] || {}).filled || [])[0];
-        if (x && x.row) out.returns = { tab: rt.trim(), row: x.row, filled: x.written || [], kept: x.kept || [] };
-        else {
-          const today = new Date().toISOString().slice(0, 10);
-          const cells = { 'DATE': today, 'CASE ID': '', 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': { pick: w.issue, fallback: f.nature_name }, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'EMAIL': f.email || '', 'QTY': String(qty), 'FINAL RESULT': fin, 'EBAY REFUND': amount };
-          const ar = await returnsBridge(cfg, { action: 'append', sheet: 'returns', tab: rt, rows: [{ ref: f.orderId, cells, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] }] });
-          const a = (ar.added || [])[0];
-          out.returns = { tab: rt.trim(), row: a && a.row, added: true, dropped: a && a.dropped };
+      const email = String(ctx.email || ''), env = ctx.env;
+      /* two workbooks to write: behind the screen, the card reads cs_case_actions for the outcome */
+      const run = async () => {
+        try {
+          const mRes = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: cfg.midnightTab, rows: [{ ref: f.row.case_key, keys: [{ header: 'ID Number', value: f.orderId }],
+            cells: { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId, 'Reason for Refund': { pick: w.reason, fallback: f.nature_name }, 'Refund TYP': typ + qtyNote } }] });
+          const mAdd = (mRes.added || [])[0], mSkip = (mRes.skipped || [])[0];
+          out.midnight = mAdd ? { tab: cfg.midnightTab, row: mAdd.row, dropped: mAdd.dropped } : { tab: cfg.midnightTab, row: mSkip && mSkip.dup && mSkip.dup.row, already: true };
+          /* 2. the month's RETURNS & REFUNDS workbook, the account's tab: the order's row learns the outcome, or a new row goes */
+          const rt = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account];
+          if (rt) {
+            const fin = type === 'FULL' ? 'FULL REFUND' : 'PARTIAL REFUND';
+            const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: { 'FINAL RESULT': fin, 'EBAY REFUND': amount, 'QTY': String(qty) } }] }] });
+            const x = ((fr[0] || {}).filled || [])[0];
+            if (x && x.row) out.returns = { tab: rt.trim(), row: x.row, filled: x.written || [], kept: x.kept || [] };
+            else {
+              const today = new Date().toISOString().slice(0, 10);
+              const cells = { 'DATE': today, 'CASE ID': '', 'E-BEY ORDER NUMBER': f.orderId, 'ISSUE': { pick: w.issue, fallback: f.nature_name }, 'PRODUCT NAME': f.title, 'PRODUCT ORDER EARNING': f.earning, 'ALI EXPRESS ORDER NUMBER': f.ali, 'ALI EXPRESS COST': f.cost, 'CUSTOMER ADDRESS DETAIL': f.address, 'TRACKING': f.tracking, 'EMAIL': f.email || '', 'QTY': String(qty), 'FINAL RESULT': fin, 'EBAY REFUND': amount };
+              const ar = await returnsBridge(cfg, { action: 'append', sheet: 'returns', tab: rt, rows: [{ ref: f.orderId, cells, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }] }] });
+              const a = (ar.added || [])[0];
+              out.returns = { tab: rt.trim(), row: a && a.row, added: true, dropped: a && a.dropped };
+            }
+          } else out.returns = { error: 'no RETURNS tab known for ' + f.account };
+          const where = 'Midnight ' + cfg.midnightTab + ' row ' + (out.midnight.row || '?') + (out.midnight.already ? ' (was already there)' : '') + (out.returns && out.returns.row ? ' · RETURNS ' + out.returns.tab + ' row ' + out.returns.row + (out.returns.added ? ' (new row)' : ' (' + (out.returns.filled || []).join(', ') + ' filled' + ((out.returns.kept || []).length ? ', ' + out.returns.kept.join(', ') + ' already filled by the team' : '') + ')') : '');
+          await csCaseActionLog(env, f, 'REFUND', typ + qtyNote, 'midnight', cfg.midnightTab, out.midnight.row, where, email);
+          await queueNotify(env, 'management', 'cs_refund', '💷 ' + typ + qtyNote + ' — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + ' — ' + where + ' — by ' + email, 'cs:' + f.row.case_key).catch(() => {});
+          await flushNotifyQueue(env).catch(() => {});
+        } catch (e) {
+          await csCaseActionLog(env, f, 'REFUND', typ + qtyNote, 'midnight', '', 0, 'failed: ' + String(e && e.message || e).slice(0, 240), email);
         }
-      } else out.returns = { error: 'no RETURNS tab known for ' + f.account };
-      await csCaseActionLog(ctx.env, f, 'REFUND', typ + qtyNote, 'midnight ' + cfg.midnightTab + (out.returns && out.returns.row ? ' + returns ' + out.returns.tab + ' row ' + out.returns.row : ''), cfg.midnightTab, out.midnight.row, out.midnight.already ? 'already on Midnight' : '', ctx.email);
-      await queueNotify(ctx.env, 'management', 'cs_refund', '💷 ' + typ + qtyNote + ' — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + ' — Midnight ' + cfg.midnightTab + ' row ' + (out.midnight.row || '?') + (out.returns && out.returns.row ? ', RETURNS ' + out.returns.tab + ' row ' + out.returns.row : '') + ' — by ' + String(ctx.email || ''), 'cs:' + f.row.case_key).catch(() => {});
-      await flushNotifyQueue(ctx.env).catch(() => {});
-      return out;
+      };
+      if (ctx.waitUntil) ctx.waitUntil(run()); else await run();
+      return { started: true, account: f.account, order_id: f.orderId };
     },
   },
   csPostOrderAct: {

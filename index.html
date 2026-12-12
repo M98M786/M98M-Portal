@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261212-1946';
+var BUILD = '20261212-1950';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21870,7 +21870,24 @@ VIEW_CSS.push(
   }
   function cxPickBox(panel, attr, el) { Array.prototype.forEach.call(panel.querySelectorAll('[' + attr + ']'), function (x) { x.classList.toggle('on', x === el); }); }
   function cxDoneLines(acts) {
-    return (acts || []).map(function (a) { return '<div class="cx-done ap">' + esc(a.kind === 'REPLACEMENT' ? 'Replacement already on the order sheet' : 'Refund already filed') + ' — ' + esc(a.tab || '') + (a.row_no ? ' row ' + a.row_no : '') + ' · ' + esc(a.detail || '') + ' · ' + esc(cxUk(a.at)) + (a.by ? ' · ' + esc(a.by) : '') + '</div>'; }).join('');
+    return (acts || []).filter(function (a) { return a.kind !== 'DRY'; }).map(function (a) {
+      var failed = !(a.row_no > 0);
+      return '<div class="cx-done' + (failed ? '' : ' ap') + '"' + (failed ? ' style="color:var(--bad)"' : '') + '>' + esc(a.kind === 'REPLACEMENT' ? (failed ? 'Replacement did not land' : 'Replacement is on the order sheet') : (failed ? 'Refund did not land' : 'Refund filed')) + ' — ' + esc(a.tab || '') + (a.row_no ? ' row ' + a.row_no + ' (yellow)' : '') + ' · ' + esc(a.detail || '') + (a.note ? ' · ' + esc(a.note) : '') + ' · ' + esc(cxUk(a.at)) + (a.by ? ' · ' + esc(a.by) : '') + '</div>';
+    }).join('');
+  }
+  /* the write runs behind the screen (the order workbook is big): wait for its line in the case's actions */
+  function cxWaitAction(d, action, kind, sinceN) {
+    var t0 = Date.now();
+    return new Promise(function (resolve, reject) {
+      (function tick() {
+        api(action, { case_key: d.case_key, info: true }).then(function (i) {
+          var acts = (i.actions || []).filter(function (a) { return a.kind === kind; });
+          if (acts.length > sinceN) { resolve(acts[acts.length - 1]); return; }
+          if (Date.now() - t0 > 120000) { reject(new Error('still writing after two minutes — press the box again in a moment to see where it landed')); return; }
+          setTimeout(tick, 3000);
+        }).catch(reject);
+      })();
+    });
   }
   function cxReplPanel(card, d) {
     var pn = card.querySelector('[data-cx-panel="repl"]');
@@ -21895,15 +21912,19 @@ VIEW_CSS.push(
     var qty = qb ? Number(qb.getAttribute('data-cx-rqty')) : 1;
     if (!window.confirm('Put a REPLACEMENT row for this order on today’s order-processing tab of ' + cxName(d.account) + ' (yellow)?\n\nReason: ' + reason + '\nQuantity: ' + qty)) { return; }
     cxBusy(card, true);
-    api('csCaseReplacement', { case_key: d.case_key, reason: reason, qty: qty }).then(function (r) {
-      toast('Replacement row added — ' + r.tab + ' row ' + r.row + (r.marked_return_row ? ' · RETURNS tab marked REPLACEMENT (' + r.marked_return_row + ')' : ''));
+    var before = pn.querySelectorAll('.cx-done').length;
+    pn.insertAdjacentHTML('beforeend', '<div class="cx-hint" data-cx-wait><span class="spinner" style="width:12px;height:12px;display:inline-block;vertical-align:middle"></span> Writing the row on the order sheet…</div>');
+    api('csCaseReplacement', { case_key: d.case_key, reason: reason, qty: qty }).then(function () {
+      return cxWaitAction(d, 'csCaseReplacement', 'REPLACEMENT', before);
+    }).then(function (a) {
+      toast(a.row_no > 0 ? 'Replacement row added — ' + a.tab + ' row ' + a.row_no + ' (yellow)' : String(a.note || 'did not land'));
       cxBusy(card, false); cxReplPanel(card, d);
-    }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); });
+    }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); var w = pn.querySelector('[data-cx-wait]'); if (w) { w.remove(); } });
   }
   function cxRefundPanel(card, d) {
     var pn = card.querySelector('[data-cx-panel="refund"]');
     api('csCaseRefund', { case_key: d.case_key, info: true }).then(function (i) {
-      var already = (i.actions || []).some(function (a) { return a.kind === 'REFUND'; });
+      var already = (i.actions || []).some(function (a) { return a.kind === 'REFUND' && a.row_no > 0; });
       pn.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Refund — ' + esc(cxName(i.account)) + ' · order ' + esc(i.order_id) + '</div>' +
         '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It is filed on the Midnight Return Tasks sheet (this month’s tab) and on the ' + esc(cxName(i.account)) + ' tab of the RETURNS & REFUNDS sheet. The refund itself is still given on eBay.</div>' +
         cxDoneLines(i.actions) +
@@ -21922,10 +21943,14 @@ VIEW_CSS.push(
     var qb = pn.querySelector('[data-cx-fqty].on'), qty = qb ? Number(qb.getAttribute('data-cx-fqty')) : 0;
     if (!window.confirm('File a ' + (type === 'FULL' ? 'FULL refund' : 'PARTIAL refund of £' + Number(amount).toFixed(2)) + (qty ? ' for ' + qty : '') + ' on the Midnight Return Tasks sheet and the RETURNS & REFUNDS sheet for ' + cxName(d.account) + '?')) { return; }
     cxBusy(card, true);
-    api('csCaseRefund', { case_key: d.case_key, type: type, amount: amount, qty: qty }).then(function (r) {
-      toast('Refund filed — Midnight ' + r.midnight.tab + ' row ' + (r.midnight.row || '?') + (r.midnight.already ? ' (was already there)' : '') + (r.returns && r.returns.row ? ' · RETURNS ' + r.returns.tab + ' row ' + r.returns.row : ''));
+    var before = pn.querySelectorAll('.cx-done').length;
+    pn.insertAdjacentHTML('beforeend', '<div class="cx-hint" data-cx-wait><span class="spinner" style="width:12px;height:12px;display:inline-block;vertical-align:middle"></span> Filing on the Midnight sheet and the RETURNS & REFUNDS sheet…</div>');
+    api('csCaseRefund', { case_key: d.case_key, type: type, amount: amount, qty: qty }).then(function () {
+      return cxWaitAction(d, 'csCaseRefund', 'REFUND', before);
+    }).then(function (a) {
+      toast(a.row_no > 0 ? 'Refund filed — ' + a.note : String(a.note || 'did not land'));
       cxBusy(card, false); cxRefundPanel(card, d);
-    }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); });
+    }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); var w = pn.querySelector('[data-cx-wait]'); if (w) { w.remove(); } });
   }
 
   // ---------- understanding + policies ----------
