@@ -1222,6 +1222,7 @@
     },
     init: function () {
       huEl('huQRefresh').onclick = function () { huLoadQueue(); huLoadQueueStats(); huLoadListingLoad(); huLoadPendSend(); };
+      huDecQRun();   // 12 Dec: decisions still being saved from an earlier visit carry on
       huEl('huQRecFind').oninput = function () { huPaintRecords(this.value); };
       HU_PULSE.drill = '';
       huLoadPickers();
@@ -1256,6 +1257,7 @@
     },
     init: function () {
       huEl('huRvRefresh').onclick = function () { huLoadQueue(); };
+      huDecQRun();
       huLoadPickers();
       huLoadQueue();
     }
@@ -1776,7 +1778,7 @@
 
     var tray = HU_QK === 'all' ? all : all.filter(function (r) { return huKindOf(r) === HU_QK; });
     var words = huQWords();
-    var hunts = tray.filter(function (r) { return huQDayOk(r) && huQHunterOk(r) && huQTextOk(r, words); });
+    var hunts = tray.filter(function (r) { return !huDecQueued(huStr(r.hunt_id)) && huQDayOk(r) && huQHunterOk(r) && huQTextOk(r, words); });
     var filtered = hunts.length !== tray.length;
 
     var body;
@@ -1797,7 +1799,7 @@
     /* the tabs row always shows on the returned desk (it carries the way back), and on the fresh
        desk whenever there is anything to show or to point at */
     var typing = document.activeElement && document.activeElement.id === 'huQFind';
-    box.innerHTML = ((all.length || mode === 'returned' || returned.length) ? tabs : '') + (all.length ? huQFilterRow(all) : '') + body;
+    box.innerHTML = ((all.length || mode === 'returned' || returned.length) ? tabs : '') + (all.length ? huQFilterRow(all) : '') + '<div id="huDecQStrip">' + huDecQStripHtml() + '</div>' + body;
     box.querySelectorAll('[data-qk]').forEach(function (b) {
       b.onclick = function () { HU_QK = this.getAttribute('data-qk'); huPaintQueue(box, d); };
     });
@@ -1980,10 +1982,7 @@
       if (!comment) { toast('Say what more is required — tap the chips or type it.'); if (cmt) { cmt.focus(); } return; }
       payload.decision = HU_REVISION;
       huCardGone(box, id, 'Sent back for revision ✓');
-      api('decideHunt', payload).then(function () {
-        huQDrop(box);
-        huLoadQueueStats();
-      }).catch(function (e) { huDecideCatch(box, id, e, 'the revision'); });
+      huDecQueueAdd(id, payload, 'the revision');
       return;
     }
 
@@ -1994,10 +1993,7 @@
          OPTIMISTIC — the card leaves the screen the moment the click lands; the server call
          runs behind it. A refusal brings the card back with the reason, nothing is lost. */
       huCardGone(box, id, 'Not approved ✓');
-      api('decideHunt', payload).then(function () {
-        huQDrop(box);
-        huLoadQueueStats();
-      }).catch(function (e) { huDecideCatch(box, id, e, 'the rejection'); });
+      huDecQueueAdd(id, payload, 'the rejection');
       return;
     }
 
@@ -2005,12 +2001,100 @@
     /* 22 Oct: approve only — no account/lister/campaign here. The item moves to the Approved
        archive; it is sent to a lister from there. Optimistic: the card collapses now. */
     huCardGone(box, id, 'Approved ✓ — in the archive');
-    api('decideHunt', payload).then(function () {
+    huDecQueueAdd(id, payload, 'the approval');
+  }
+
+  /* 12 Dec 2026 (owner: "I press Approve ten times and everything comes back"). The backend's ledger
+     showed why: ten decideHunt calls in a row refused with "the hunting sheet is busy" — Apps
+     Script's one global lock was held by engine order-book writes and the signals scan — and each
+     refusal brought the card straight back. Now a decision is (1) marked on the engine mirror the
+     queue is read from, so the card stays gone whatever the sheet is doing, and (2) kept in a
+     queue in this browser (localStorage, so a reload or a closed tab loses nothing) and retried
+     with a backoff until the sheet takes it. "Already decided" is a landed retry. Only a real
+     refusal (a conflict, a validation) unmarks the mirror and brings the card back with the
+     reason. Same shape as the Send page's queue. */
+  var HU_DECQ_KEY = 'm98m:hu:decq';
+  var HU_DECQ_GIVE_UP_MS = 30 * 60000;
+  var HU_DECQ_RETRYABLE = /busy|request failed|did not answer|still connecting|overloaded|timed? ?out|failed to fetch|network|load failed|abort|rate limit|too many|try again|finishing|navigated away/i;
+  var HU_DECQ = null, HU_DECQ_BUSY = {}, HU_DECQ_TIMER = null;
+  function huDecQ() {
+    if (HU_DECQ) { return HU_DECQ; }
+    try { var q = JSON.parse(localStorage.getItem(HU_DECQ_KEY) || '[]'); HU_DECQ = Array.isArray(q) ? q.filter(function (x) { return x && x.id && x.payload; }) : []; }
+    catch (e) { HU_DECQ = []; }
+    return HU_DECQ;
+  }
+  function huDecQWrite() { try { localStorage.setItem(HU_DECQ_KEY, JSON.stringify(huDecQ())); } catch (e) {} }
+  function huDecQueued(id) { var q = huDecQ(); for (var i = 0; i < q.length; i++) { if (q[i].id === id) { return q[i]; } } return null; }
+  function huDecQDrop(id) { HU_DECQ = huDecQ().filter(function (x) { return x.id !== id; }); delete HU_DECQ_BUSY[id]; huDecQWrite(); }
+  function huDecQMark(id, decision, clear) {
+    if (typeof engineCall !== 'function') { return Promise.resolve(); }
+    return engineCall('huntDecideMark', clear ? { hunt_id: id, decision: decision, clear: true } : { hunt_id: id, decision: decision }, 8000).catch(function () {});
+  }
+  function huDecQueueAdd(id, payload, verb) {
+    if (huDecQueued(id)) { return; }
+    huDecQ().push({ id: id, payload: payload, verb: verb, since: Date.now(), tries: 0, last: '' });
+    huDecQWrite();
+    huDecQMark(id, payload.decision, false);
+    huDecQRun();
+  }
+  function huDecQStripHtml() {
+    var q = huDecQ(); if (!q.length) { return ''; }
+    var late = q.filter(function (x) { return x.tries > 1; }).length;
+    return '<div class="hu-hint" style="margin:0 0 10px;padding:8px 11px;border:1px solid var(--gold-line);border-radius:9px">' +
+      '<b>' + q.length + '</b> decision' + (q.length === 1 ? '' : 's') + ' being saved to the sheet… ' +
+      (late ? 'the sheet is busy, retrying (' + esc(q[0].last || 'no answer') + ')' : 'this takes a few seconds') + '</div>';
+  }
+  function huDecQPaintStrip() { var el = huEl('huDecQStrip'); if (el) { el.innerHTML = huDecQStripHtml(); } }
+  function huDecQRun() {
+    clearTimeout(HU_DECQ_TIMER); HU_DECQ_TIMER = null;
+    var q = huDecQ();
+    if (!q.length) { huDecQPaintStrip(); return; }
+    if (typeof STATE === 'undefined' || !(STATE.idToken || STATE.session)) { HU_DECQ_TIMER = setTimeout(huDecQRun, 4000); return; }
+    q.forEach(function (d) {
+      if (HU_DECQ_BUSY[d.id]) { return; }
+      if (d.nextAt && d.nextAt > Date.now()) { return; }
+      HU_DECQ_BUSY[d.id] = true; d.tries += 1; d.nextAt = 0; huDecQWrite();
+      var id = d.id, dec = d.payload.decision;
+      api('decideHunt', d.payload).then(function () {
+        delete HU_DECQ_BUSY[id];
+        if (!huDecQueued(id)) { return; }
+        huDecQDrop(id);
+        huDecQDone(id, dec);
+      }).catch(function (e) {
+        delete HU_DECQ_BUSY[id];
+        if (!huDecQueued(id)) { return; }
+        var msg = String((e && e.message) || '');
+        /* the sheet already carries this decision — a retry after a lost answer */
+        if (/already/i.test(msg)) { huDecQDrop(id); huDecQDone(id, dec); return; }
+        var busy = HU_DECQ_RETRYABLE.test(msg) || !msg;
+        if (busy && Date.now() - (d.since || 0) < HU_DECQ_GIVE_UP_MS) {
+          d.last = msg || 'no answer'; d.nextAt = Date.now() + Math.min(8000 * d.tries, 30000); huDecQWrite();
+          huDecQPaintStrip();
+          return;
+        }
+        /* a real refusal, or half an hour of busy: unmark, bring the card back, say why */
+        huDecQDrop(id);
+        huDecQMark(id, dec, true).then(function () { try { huLoadQueue(); } catch (x) {} });
+        var box = huQBox(); if (box) { huCardBack(box, id); }
+        toast('NOT done — ' + (msg || 'the sheet did not answer for half an hour') + ' · the card is back');
+        huDecQPaintStrip();
+      });
+    });
+    huDecQPaintStrip();
+    var soonest = 0;
+    huDecQ().forEach(function (d) { if (!HU_DECQ_BUSY[d.id] && d.nextAt && (!soonest || d.nextAt < soonest)) { soonest = d.nextAt; } });
+    if (soonest) { HU_DECQ_TIMER = setTimeout(huDecQRun, Math.max(500, soonest - Date.now())); }
+    else if (huDecQ().length) { HU_DECQ_TIMER = setTimeout(huDecQRun, 10000); }
+  }
+  function huDecQDone(id, dec) {
+    var box = huQBox();
+    if (dec === HU_APPROVED) {
       toast('Approved ✓ — open “Send to listers” to choose a lister and send it.');
       huCount('huntQueue', Math.max(0, ((STATE.counts && STATE.counts.huntQueue) || 1) - 1));
-      huLoadQueueStats();
       huLoadPendSend();
-    }).catch(function (e) { huDecideCatch(box, id, e, 'the approval'); });
+    } else if (box) { huQDrop(box); }
+    huLoadQueueStats();
+    huDecQPaintStrip();
   }
 
   /* A slow/overloaded sheet usually still LANDS the decision (the backend treats a repeat of the
@@ -2019,14 +2103,10 @@
      not land, the hunt reappears there. Only a genuine refusal brings the card back. (owner,
      8 Sept — approvals hitting "request failed / backend overloaded".) */
   function huDecideCatch(box, id, e, verb) {
-    var msg = String((e && e.message) || '');
-    if (/overloaded|timeout|did not answer|taking long|aborted|busy|finishing/i.test(msg)) {
-      toast('The server is slow — ' + verb + ' is finishing. Confirming…');
-      setTimeout(function () { try { huLoadQueue(); huLoadQueueStats(); } catch (x) {} }, 5000);
-    } else {
-      huCardBack(box, id);
-      toast('NOT done — ' + msg);
-    }
+    /* 12 Dec: decisions ride huDecQRun now (retry until the sheet takes them); this is the plain
+       refusal path, kept for any caller that still has a direct answer in hand. */
+    huCardBack(box, id);
+    toast('NOT done — ' + String((e && e.message) || '') + ' (' + verb + ')');
   }
 
   /** The optimistic pair: collapse a decided card instantly; resurrect it if the server says no. */

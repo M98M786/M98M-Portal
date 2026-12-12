@@ -1557,6 +1557,7 @@ function huntsSweep_() {
     });
     for (let i = 0; i < out.length; i += 200) enginePost_('syncHunts', { rows: out.slice(i, i + 200) });
   } catch (e) {}
+  try { if (typeof pendingSendPurge_ === 'function') pendingSendPurge_(); } catch (e) {}   // 12 Dec: drop the send-tray zombies
 }
 
 /* JSON-native: arrays/objects (criteria_flags!) survive intact — String() flattened them and

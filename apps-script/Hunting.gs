@@ -1821,6 +1821,9 @@ function huntSendCore_(payload, by) {
 
   rec.approval_status = HUNT_APPROVED;
   try { pendingSendRemove_(rec.hunt_id); } catch (e) {}   // it is with a lister now — out of the send queue
+  /* 12 Dec: that delete swallows a lost lock, and the Send page then counted 17 "pending" items that
+     were all with listers already. One more try after a breath; the sweep's purge catches the rest. */
+  try { if (pendingSendHas_(rec.hunt_id)) { Utilities.sleep(1200); pendingSendRemove_(rec.hunt_id); } } catch (e) {}
   const title = String(rec[HC_TITLE] || rec.hunt_id).slice(0, 120);
   logActivity_(by, 'HUNT_SEND_TO_LISTER', rec.hunt_id, 'approved', lister.email,
     account + ' · ' + advertising + ' · due ' + deadline + ' · task ' + taskId);
@@ -2240,6 +2243,21 @@ function pendingSendRemove_(huntId) {
     const row = pendingSendHas_(huntId);
     if (row) pendingSendTab_().deleteRow(row);
   } catch (e) {} finally { try { lk.releaseLock(); } catch (e) {} }
+}
+
+/* 12 Dec 2026: every PENDING_SEND row whose hunt already holds a listing_new task (the delete after
+   its Send lost the lock) is dropped. The engine's task mirror answers which ids are held — one
+   small call — so this never reads TASKS. Rides the 15-minute hunt sweep. */
+function pendingSendPurge_() {
+  const cards = pendingSendCards_();
+  if (!cards.length) return 0;
+  const ids = cards.map(function (c) { return c.hunt_id; });
+  const held = enginePost_('huntPendingSendHeld', { ids: ids });
+  const drop = (held && held.held) || [];
+  let n = 0;
+  drop.forEach(function (id) { try { if (pendingSendHas_(id)) { pendingSendRemove_(id); n++; } } catch (e) {} });
+  if (n) logActivity_('system', 'PENDING_SEND_PURGE', String(n) + ' row(s)', '', '', drop.slice(0, 40).join(','));
+  return n;
 }
 
 /* One-shot: rebuild the PENDING_SEND tab from scratch — the new-flow approvals (DECIDE_HUNT log

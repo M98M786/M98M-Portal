@@ -402,14 +402,26 @@ function bridgeUpdateRow_(spec, matchHeader, matchValue, values, whitelist, acto
   }
 
   const onlyIfEmpty = !!(opts && opts.onlyIfEmpty);
+  /* 12 Dec 2026 (owner: approvals refused ten times with "the hunting sheet is busy"): the ledger
+     showed this write — 60-80 an hour from the engine's tracking and cost pushes — holding the
+     portal's ONE global lock for the whole scan of the order book's match column (thousands of
+     rows) plus the cells, 7-20 s each, so every staff decision queued behind it. The scan is a
+     read: it runs here, outside the lock. Inside, the match cell of the found row is read back
+     once — if a row was inserted or deleted meanwhile and the key moved, the row is found again
+     under the lock, exactly as before. */
+  const pre = bridgeFindRow_(open, matchCol, matchValue, spec.row);
+  if (!pre.ok) return pre;
   const lock = LockService.getScriptLock();
   const changed = [], unchanged = [], kept = [], logs = [];
   let row = 0;
   try {
     lock.waitLock(10000);
-    const hit = bridgeFindRow_(open, matchCol, matchValue, spec.row);
-    if (!hit.ok) return hit;
-    row = hit.row;
+    row = pre.row;
+    if (bridgeMatchKey_(open.sheet.getRange(row, matchCol).getValue()) !== bridgeMatchKey_(matchValue)) {
+      const hit = bridgeFindRow_(open, matchCol, matchValue, spec.row);
+      if (!hit.ok) return hit;
+      row = hit.row;
+    }
     plan.cells.forEach(function (c) {
       const cell = open.sheet.getRange(row, c.col);
       const old = cell.getValue();

@@ -35985,6 +35985,59 @@ const ROUTES = {
   /* 13 Sept: the 15-minute hunt sweep used to page the WHOLE hunt_rows table (every column, the
      vals JSON blob included) through backupDump just to learn which hunts are still in flight.
      One small answer instead: the ids whose mirror state is pending or revision. */
+  /* 12 Dec 2026 (owner: "I press Approve ten times and it all comes back"). The decision is written
+     to the HUNTING_DB sheet by Apps Script, whose single global lock was held by engine order-book
+     writes and the signals scan — ten decideHunt calls in a row answered "the hunting sheet is busy"
+     and the queue (read from THIS mirror) showed the card again every time. The page now marks the
+     mirror row the moment the approver decides, then keeps retrying the sheet write in the background
+     until it lands (same pattern as the Send page's queue). The mark only touches `status`; `vals`
+     keeps the sheet's last synced truth, so a mark can be undone only while the sheet still says
+     pending — once the sheet write lands and syncs, the row is decided for real and an unmark is a
+     no-op. The 15-minute sweep re-pushes the newest sheet rows, which would show a marked-but-not-yet
+     -landed card again; the page hides every id it is still retrying. */
+  huntDecideMark: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureTruthSchema(ctx.env);
+      const mgmt = ['Management', 'Ops Head'].indexOf(ctx.user.role) >= 0 || ctx.user.super;
+      if (!mgmt) throw new AuthError('auth');
+      const id = String((p && p.hunt_id) || '').trim();
+      const ALLOWED = ['APPROVED', 'NOT APPROVED', 'REVISION REQUIRED'];
+      const decision = String((p && p.decision) || '').trim();
+      if (!id) throw new Error('hunt_id is needed');
+      if (p && p.clear) {
+        const r = await ctx.env.DB.prepare(
+          "UPDATE hunt_rows SET status = '' WHERE hunt_id = ?1 AND status = ?2 AND COALESCE(json_extract(vals, '$.approval_status'), '') = ''"
+        ).bind(id, decision).run();
+        return { ok: true, cleared: !!(r && r.meta && r.meta.changes) };
+      }
+      if (ALLOWED.indexOf(decision) < 0) throw new Error('decision must be APPROVED, NOT APPROVED or REVISION REQUIRED');
+      const r = await ctx.env.DB.prepare(
+        "UPDATE hunt_rows SET status = ?2 WHERE hunt_id = ?1 AND (status = '' OR status = 'REVISION REQUIRED')"
+      ).bind(id, decision).run();
+      return { ok: true, marked: !!(r && r.meta && r.meta.changes) };
+    },
+  },
+
+  /* 12 Dec 2026: the PENDING_SEND tab on the sheet keeps a row when its delete after a Send loses the
+     lock, so the Send page counted 17 "pending" items that every one already had a listing task. The
+     sheet's sweep asks here which of its pending ids already hold a listing_new task, and drops those. */
+  huntPendingSendHeld: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const ids = Array.isArray(p && p.ids) ? p.ids.map((x) => String(x || '')).filter(Boolean).slice(0, 2000) : [];
+      if (!ids.length) return { held: [] };
+      const want = {}; ids.forEach((id) => { want[id] = true; });
+      const rs = await ctx.env.DB.prepare("SELECT details FROM tasks WHERE type = 'listing_new'").all().catch(() => ({ results: [] }));
+      const held = {};
+      for (const r of (rs.results || [])) {
+        let hid = '';
+        try { hid = String((JSON.parse(r.details || '{}') || {}).hunt_id || ''); } catch (e) {}
+        if (!hid) { const m = String(r.details || '').match(/H[0-9a-f]{8}/); if (m) hid = m[0]; }
+        if (hid && want[hid]) held[hid] = true;
+      }
+      return { held: Object.keys(held) };
+    },
+  },
+
   huntInflightIds: {
     auth: 'sync', fn: async (p, ctx) => {
       const rs = await ctx.env.DB.prepare("SELECT hunt_id FROM hunt_rows WHERE status = '' OR status = 'REVISION REQUIRED' LIMIT 5000").all().catch(() => ({ results: [] }));

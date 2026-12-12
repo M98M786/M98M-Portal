@@ -371,8 +371,9 @@
       AA.loadIss = (d && d.issues) || [];
       AA.loadDays = (d && d.history_days) || 60;
       AA.loadErr = '';
-      aaPaintLoad();
-      if (AA.tab === 'pending') { aaPaint(); }
+      aaSentFromLoad();
+      aaPaintTop();
+      aaPaint();
     }).catch(function (e) {
       AA.load = null; AA.loadErr = (e && e.message) || 'no answer';
       aaPaintLoad();
@@ -541,7 +542,8 @@
       var sc = AA.sentData && AA.sentData.counts;
       var withL = sc ? sc.with_listers : null, listed = sc ? sc.listed : null;
       tiles.innerHTML =
-        '<div class="aa-tile"><span class="k">Approved · pending send</span><b class="goldtext">' + (d.counts ? d.counts.pending_send : 0) + '</b></div>' +
+        '<div class="aa-tile"><span class="k">Approved · pending send</span><b class="goldtext">' + aaPending().length + '</b>' +
+          (((d.pending_send || []).length - aaPending().length) > 0 ? '<span class="k" style="display:block;margin-top:4px">' + ((d.pending_send || []).length - aaPending().length) + ' more already with a lister (not shown)</span>' : '') + '</div>' +
         '<div class="aa-tile"><span class="k">With listers · in progress</span><b style="color:var(--warn)">' + (withL == null ? '…' : withL) + '</b></div>' +
         '<div class="aa-tile"><span class="k">Listed</span><b style="color:var(--ok)">' + (listed == null ? '…' : listed) + '</b></div>';
     }
@@ -596,13 +598,26 @@
     };
   }
 
+  /* 12 Dec 2026 (owner: "I sent 20-30 listings and nothing shows here"): the Sent list and the
+     With-listers / Listed tiles were a 10-second sheet read (every TASKS row joined to every hunt),
+     so after a round of sends the page sat on "…" and an empty board. The engine's task mirror
+     already carries every listing_new task with its hunt id, lister, status and the moment it was
+     assigned (the same read that draws the lister boxes) — the Sent list is built from it here, at
+     once, and a just-sent card is on it the moment the mirror has the task (seconds). Finished
+     tasks older than the mirror's window (60 days) are not listed. */
+  function aaSentFromLoad() {
+    var tasks = AA.load || [];
+    var sent = tasks.filter(function (t) { return t && t.hunt_id; }).map(function (t) {
+      return { hunt_id: t.hunt_id, title: t.title, account: t.account, lister: t.lister || t.assigned_to, status: t.status, task_id: t.task_id, created_at: t.assigned_at };
+    });
+    sent.sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
+    AA.sentData = { sent: sent.slice(0, 300),
+      counts: { sent: sent.length, with_listers: tasks.filter(function (t) { return t && t.open; }).length, listed: tasks.filter(function (t) { return t && !t.open; }).length },
+      days: AA.loadDays || 60 };
+  }
   function aaLoadSent() {
-    var seq = ++AA.sentSeq;
-    api('approvedArchive', { view: 'sent' }).then(function (d) {
-      if (seq !== AA.sentSeq) { return; }
-      AA.sentData = d || { sent: [], counts: {} };
-      aaPaint();
-    }).catch(function () { /* leave the tiles at … ; the pending workflow is unaffected */ });
+    if (AA.load) { aaSentFromLoad(); aaPaintTop(); aaPaint(); return; }
+    aaLoadLoad();   // the mirror read fills the Sent list when it lands
   }
 
   /* the server's picks become the page's picks — except a card whose pick is still being saved from here */
