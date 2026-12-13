@@ -21,10 +21,10 @@ const pure = cut('/* SECURITY-PURE-BEGIN */', '/* SECURITY-PURE-END */');
    has never heard of, so the only honest way to unit-test its pure parts is to cut them out and
    hand them back by name. `new Function` (not eval) because a strict-mode eval keeps its own
    bindings to itself. */
-const NAMES = ['GOOGLE_AUD', 'audOk'];
+const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked'];
 const PURE = new Function(pure + '\nreturn {' + NAMES.join(', ') + '};')();
 for (const n of NAMES) if (PURE[n] === undefined) { console.log('FAIL: the pure block does not define ' + n); process.exit(1); }
-const { GOOGLE_AUD, audOk } = PURE;
+const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked } = PURE;
 
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
 
@@ -35,6 +35,45 @@ ok(!audOk('999-attacker.apps.googleusercontent.com'), 'a foreign client id was a
 ok(!audOk(undefined), 'a token with no aud was accepted');
 ok(!audOk(''), 'an empty aud was accepted');
 ok(!audOk(null), 'a null aud was accepted');
+
+/* ---- 2. per-IP throttle ---------------------------------------------------- */
+/* 20 failures in 10 minutes buys a 15-minute lock. */
+const S = new Map();
+for (let i = 0; i < 19; i++) throttleNote(S, '1.2.3.4', 1000);
+ok(!throttleLocked(S, '1.2.3.4', 1000), 'locked before the 20th failure');
+const r20 = throttleNote(S, '1.2.3.4', 1000);
+ok(r20.locked && r20.justLocked, 'the 20th failure did not lock');
+ok(throttleLocked(S, '1.2.3.4', 1000 + 14 * 60000), 'the lock expired before 15 minutes');
+ok(!throttleLocked(S, '1.2.3.4', 1000 + 16 * 60000), 'the lock outlived 15 minutes');
+ok(!throttleNote(S, '1.2.3.4', 1000 + 16 * 60000).justLocked, 'justLocked fired a second time for one lock');
+
+/* A SLOW stream must not be handed a fresh 20 by crossing a boundary. A fixed 10-minute bucket
+   would reset this to 1; a rolling window keeps the 18 failures that are still inside it. */
+const B = new Map();
+for (let i = 0; i < 19; i++) throttleNote(B, '5.6.7.8', i * 30000);    // t = 0 .. 540000 (9 min)
+const after = throttleNote(B, '5.6.7.8', 630000);                      // 10.5 min in
+ok(after.count >= 18, 'crossing the window boundary reset the count — a fresh 20 was granted (count=' + after.count + ')');
+throttleNote(B, '5.6.7.8', 640000);
+ok(throttleNote(B, '5.6.7.8', 650000).locked, 'twenty failures inside the rolling window did not lock');
+
+/* An address we cannot see shares no bucket with anyone: a direct workers.dev call can arrive
+   with no cf-connecting-ip, and one shared bucket would lock every anonymous caller at once. */
+ok(ipKey('') === '' && ipKey(undefined) === '' && ipKey(null) === '', 'an absent IP was given a bucket');
+ok(ipKey(' 9.9.9.9 ') === '9.9.9.9', 'ipKey did not trim');
+const N = new Map();
+for (let i = 0; i < 40; i++) throttleNote(N, ipKey(''), 1000);
+ok(!throttleLocked(N, ipKey(''), 1000), 'anonymous callers were locked as one');
+
+/* The office is NEVER locked — exactly the rule officeGate uses (exact match, or an entry
+   ending in '.' or ':' matching by prefix). */
+ok(officeExempt('203.0.113.9', '203.0.113.9'), 'an exact office IP was not exempt');
+ok(officeExempt('198.51.100.2, 203.0.113.9', '203.0.113.9'), 'a listed office IP was not exempt');
+ok(officeExempt('203.0.113.', '203.0.113.44'), 'an office prefix was not exempt');
+ok(officeExempt('2001:db8:', '2001:db8::5'), 'an IPv6 office prefix was not exempt');
+ok(!officeExempt('', '203.0.113.9'), 'an empty OFFICE_IP exempted everyone');
+ok(!officeExempt('203.0.113.9', '198.51.100.7'), 'a stranger was treated as office');
+ok(!officeExempt('203.0.113.9', ''), 'an absent IP was treated as office');
+ok(!officeExempt('203.0.113', '203.0.113.44'), 'an entry with no trailing dot matched by prefix anyway');
 
 console.log(fails.length ? 'FAIL (' + fails.length + ')\n' + fails.join('\n') : 'ALL PASS');
 process.exit(fails.length ? 1 : 0);

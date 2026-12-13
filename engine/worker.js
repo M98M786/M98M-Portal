@@ -421,7 +421,15 @@ export default {
        INSERT threw ReferenceError into an empty catch, and the ledger stayed at zero rows for a
        day while every refusal looked like "no errors". Declared here, visible to both. */
     let ctx2 = { env, user: null, email: '' };
+    /* read once: the catch below needs the same two answers the lock check used */
+    const callerIp = ipKey(req.headers.get('cf-connecting-ip'));
+    const ipFree = officeExempt(env.OFFICE_IP, callerIp);
     try {
+      /* An address that has failed 20 times in 10 minutes is refused for 15, before a single
+         byte of auth work is done — no tokeninfo round trip, no D1 read, nothing to run a bill
+         up with. The refusal is the ORDINARY 'auth', never a distinct message: a lock that
+         announces itself is a lock that tells the guesser when to come back. */
+      if (!ipFree && throttleLocked(THROTTLE, callerIp, Date.now())) throw new AuthError('auth');
       if (route.auth === 'sync') {
         if (String(body.key || '') !== (await secret(env, 'SYNC_KEY'))) throw new AuthError('auth');
       } else if (route.auth === 'tracking') {
@@ -535,6 +543,23 @@ export default {
           const c = Number(await env.HOT.get(k)) || 0;
           await env.HOT.put(k, String(c + 1), { expirationTtl: 172800 });
         } catch (e2) {}
+        /* and per ADDRESS, in memory. Only the moment it locks is written down. */
+        if (!ipFree) {
+          const hit = throttleNote(THROTTLE, callerIp, Date.now());
+          if (hit.justLocked) {
+            try {
+              await ensureSecuritySchema(env);
+              await env.DB.prepare(
+                "INSERT INTO security_events (kind, subject, detail, ip, created_at) VALUES ('ip_lockout', ?1, ?2, ?1, datetime('now'))"
+              ).bind(callerIp || '(no address)',
+                hit.count + ' refused calls in 10 minutes — locked for 15. Last action attempted: ' + String(action).slice(0, 60)).run();
+              await queueNotify(env, 'management', 'Security',
+                'ADDRESS LOCKED: ' + (callerIp || 'an unknown address') + ' was refused ' + hit.count
+                + ' times in 10 minutes and is now blocked for 15 minutes (last tried: ' + String(action).slice(0, 60) + ')',
+                'engine:lock:' + ukDate('') + ':' + (callerIp || 'none').replace(/[^a-z0-9]/gi, ''));
+            } catch (e3) { /* the lock itself already holds; the paperwork must never break it */ }
+          }
+        }
       }
       /* a LocationError is a signed-in person in the wrong place: the message is shown as-is and
          is NOT 'auth', so the client never treats it as a lapsed session and loops on re-login */
@@ -616,6 +641,8 @@ const TT_REBUILDING = {};   /* trackingBoard: the board keys being rebuilt behin
    carry a per-minute cache). Best-effort by design: a fresh isolate simply misses. Only used for
    responses that are identical for every caller who passes the route's gate. */
 const HOTMEM = new Map();
+/* per-address failure counters for the throttle — isolate memory on purpose (see throttleNote) */
+const THROTTLE = new Map();
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
@@ -683,7 +710,69 @@ async function secret(env, name) {
    the check can never drift apart. */
 const GOOGLE_AUD = '1054155928251-ehfifr8bgd8bfaqa28uqm3bs225pkikr.apps.googleusercontent.com';
 function audOk(aud) { return String(aud || '') === GOOGLE_AUD; }
+
+/* ---- the cost of guessing ---------------------------------------------------
+   Before 13 Dec 2026 a refused call ticked one daily counter that the NIGHTLY sweep read at
+   >50 — so an address could guess all day and hear about it the following night. Failures are
+   now counted per address, in isolate memory: free, and a locked address is refused without
+   touching D1 or KV at all. That is deliberate — a durable write per failure is exactly what
+   took the Cloudflare bill from $5 to $55 in October, and it would hand an attacker a way to
+   run up the bill on purpose. Only the LOCKOUT is durable: one row, one bell.
+   THE OFFICE IS NEVER LOCKED. Staff get the day's work wrong and retry; the gate's own rule
+   (exact match, or an entry ending '.'/':' matching by prefix) decides who the office is, read
+   here exactly as officeGate reads it so the two can never disagree. */
+const THROTTLE_WINDOW_MS = 600000;    // 10 minutes, rolling — never a fixed bucket that resets
+const THROTTLE_MAX = 20;              // failures inside that window
+const THROTTLE_LOCK_MS = 900000;      // 15 minutes of refusal
+
+function ipKey(ip) { return String(ip == null ? '' : ip).trim(); }
+
+function officeExempt(officeIp, ip) {
+  const addr = ipKey(ip);
+  if (!addr) return false;
+  const allow = String(officeIp || '').split(',').map((x) => x.trim()).filter(Boolean);
+  for (const a of allow) {
+    if (a === addr) return true;
+    if (/[.:]$/.test(a) && addr.indexOf(a) === 0) return true;
+  }
+  return false;
+}
+
+function throttleLocked(state, key, now) {
+  if (!key) return false;
+  const e = state.get(key);
+  return !!(e && e.until > (now == null ? Date.now() : now));
+}
+
+/* Returns {count, locked, justLocked}. justLocked is true on the TRANSITION only, so one lock
+   raises one bell however many more times the address knocks. */
+function throttleNote(state, key, now) {
+  const t = (now == null ? Date.now() : now);
+  if (!key) return { count: 0, locked: false, justLocked: false };
+  let e = state.get(key);
+  if (!e) { e = { hits: [], until: 0 }; state.set(key, e); }
+  if (state.size > 2000) { state.clear(); state.set(key, e); }   // crude bound, as memo() does
+  e.hits = e.hits.filter((x) => t - x < THROTTLE_WINDOW_MS);
+  e.hits.push(t);
+  const wasLocked = e.until > t;
+  let justLocked = false;
+  if (!wasLocked && e.hits.length >= THROTTLE_MAX) { e.until = t + THROTTLE_LOCK_MS; justLocked = true; }
+  return { count: e.hits.length, locked: e.until > t, justLocked: justLocked };
+}
 /* SECURITY-PURE-END */
+
+/* security_events is created HERE rather than in one of the versioned schema families above: it is
+   touched only when an address actually locks (at most once per 15 minutes per address), so the two
+   round trips cost nothing on any page load, and adding it to a family would bump the schema version
+   and make every isolate re-run all 187 statements once. Mirrors engine/migrations/007. */
+async function ensureSecuritySchema(env) {
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS security_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, '
+    + "subject TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)"
+  ).run().catch(() => {});
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS security_events_at ON security_events (created_at)').run().catch(() => {});
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS security_events_kind_at ON security_events (kind, created_at)').run().catch(() => {});
+}
 
 /* ---------------- auth: Google ID token → users row (RL-11) ----------------
    Same trust chain as Apps Script: verify with Google's tokeninfo AND that the token was
@@ -6671,6 +6760,22 @@ async function feedbackSync(env) {
    and the day's failed-auth counter (probing detection). Human-side duties live in SECURITY.md. */
 async function securitySweep(env) {
   const findings = [];
+  await ensureSecuritySchema(env);
+  /* the day's lockouts, so a night of guessing is in the morning letter even if the bell was read
+     and dismissed while it was happening */
+  try {
+    const locks = await env.DB.prepare(
+      "SELECT ip, COUNT(*) AS n FROM security_events WHERE kind = 'ip_lockout' AND created_at >= datetime('now', '-1 day') GROUP BY ip ORDER BY n DESC"
+    ).all();
+    for (const r of (locks.results || []).slice(0, 5)) {
+      findings.push('🟠 ' + r.ip + ' was locked out ' + r.n + ' time(s) in the last 24h — sustained guessing from one address');
+    }
+  } catch (e) { /* a sweep that cannot read the ledger still has every other check to do */ }
+  /* a token minted for a foreign OAuth client is the loudest thing this engine can hear */
+  try {
+    const af = Number(await env.HOT.get('audfail:' + ukDate(''))) || 0;
+    if (af) findings.push('🔴 ' + af + ' token(s) today were minted for a DIFFERENT OAuth client and refused — see sync_state job securityAud');
+  } catch (e) {}
   await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= datetime('now')").run();
   const bad = await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE length(token) != 64').first();
   if (Number(bad && bad.n)) findings.push('🔴 ' + bad.n + ' malformed session token(s) in the sessions table');
