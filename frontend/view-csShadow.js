@@ -1753,7 +1753,7 @@
     if (pull) { CXAR.msg = 'Pulling the approved rows from the sheet and reading eBay…'; cxArPaint(); }
     return api('csRefundBox', pull ? { pull: true } : {}).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
   }
-  function cxArSendable(r) { return r.status === 'AWAITING' || r.status === 'FAILED' || r.status === 'ALREADY'; }
+  function cxArSendable(r) { return r.status === 'AWAITING' || r.status === 'FAILED' || r.status === 'ALREADY' || (r.status === 'SENDING' && r.stale); }
   function cxArPaint() {
     var box = $('cxAr'); if (!box || !CXAR.data) { return; }
     var rows = CXAR.data.rows || [];
@@ -1761,11 +1761,11 @@
     var sum = 0, n = 0;
     rows.forEach(function (r) {
       if (!cxArSendable(r)) { return; }
-      var p = CXAR.pick[r.ref] || (r.status === 'ALREADY' ? 'FULL' : (/PARTIAL/i.test(r.sheet_typ) ? 'PARTIAL' : 'FULL'));
+      var p = CXAR.pick[r.ref] || (!r.go ? 'FULL' : (/PARTIAL/i.test(r.sheet_typ) ? 'PARTIAL' : 'FULL'));
       CXAR.pick[r.ref] = p;
       if (CXAR.amt[r.ref] == null) { var m = String(r.sheet_typ || '').match(/PARTIAL\s*£?\s*([\d.]+)/i); CXAR.amt[r.ref] = m ? m[1] : ''; }
       if (p === 'HOLD') { return; }
-      n++; if (r.status !== 'ALREADY') { sum += p === 'PARTIAL' ? (Number(CXAR.amt[r.ref]) || 0) : (Number(r.ebay_amount) || 0); }
+      n++; if (r.go) { sum += p === 'PARTIAL' ? (Number(CXAR.amt[r.ref]) || 0) : (Number(r.ebay_amount) || 0); }
     });
     var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #f0b429"><div class="bd">' +
       '<div class="cx-lbl" style="margin-top:0">Approved refunds · 11:30 PM UK<span class="r">pulled from Midnight Return Tasks every night at 23:30 UK' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span></div>';
@@ -1773,11 +1773,11 @@
     else {
       h += '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:6px 4px">Row</th><th>Account · case</th><th>Buyer · deadline</th><th>Checks</th><th>eBay holds</th><th style="min-width:250px">Your pick</th><th>Status</th></tr></thead><tbody>';
       rows.forEach(function (r) {
-        var st = CXAR_ST[r.status] || [r.status, '#8b949e'], can = cxArSendable(r) && !CXAR.busy, p = CXAR.pick[r.ref];
+        var st = r.stale ? ['Stopped before eBay answered — nothing sent; press Send again', '#f85149'] : (CXAR_ST[r.status] || [r.status, '#8b949e']), can = cxArSendable(r) && !CXAR.busy, p = CXAR.pick[r.ref];
         var bad = (r.checks || []).filter(function (c) { return !c.ok; });
         var pick = '';
         if (can) {
-          pick = r.status === 'ALREADY' ? '<span class="cx-box sm' + (p !== 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL">Record it</span> <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="HOLD">Hold</span>'
+          pick = !r.go ? '<span class="cx-box sm' + (p !== 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL">Record it</span> <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="HOLD">Hold</span>'
             : '<span class="cx-box sm' + (p === 'FULL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL">Full £' + Number(r.ebay_amount || 0).toFixed(2) + '</span> <span class="cx-box sm' + (p === 'PARTIAL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="PARTIAL">Partial</span>' +
               (p === 'PARTIAL' ? ' £<input data-ar-amt="' + esc(r.ref) + '" value="' + esc(CXAR.amt[r.ref] || '') + '" inputmode="decimal" style="width:62px">' : '') + ' <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="HOLD">Hold</span>';
         } else if (r.status === 'SENT' || r.status === 'ALREADY_DONE') { pick = '<b>' + esc(r.choice === 'PARTIAL' ? 'Partial £' + Number(r.amount).toFixed(2) : 'Full') + '</b>' + (r.sent_at ? '<div class="mute">' + esc(cxUk(r.sent_at)) + '</div>' : ''); }
@@ -1809,7 +1809,7 @@
           if (p === 'PARTIAL' && !(a > 0)) { bad = 'Row ' + r.row_no + ': type the partial amount'; }
           if (p === 'PARTIAL' && a > Number(r.ebay_amount || 0) + 0.005 && Number(r.ebay_amount) > 0) { bad = 'Row ' + r.row_no + ': partial £' + a + ' is more than eBay holds (£' + Number(r.ebay_amount).toFixed(2) + ')'; }
           items.push({ ref: r.ref, choice: p, amount: a });
-          lines.push('row ' + r.row_no + ' · ' + r.account + ' · ' + r.ref + ' · ' + (r.status === 'ALREADY' ? 'record only (eBay already refunded)' : p === 'PARTIAL' ? 'PARTIAL £' + a.toFixed(2) : 'FULL £' + Number(r.ebay_amount || 0).toFixed(2)));
+          lines.push('row ' + r.row_no + ' · ' + r.account + ' · ' + r.ref + ' · ' + (!r.go ? 'record only (eBay already refunded)' : p === 'PARTIAL' ? 'PARTIAL £' + a.toFixed(2) : 'FULL £' + Number(r.ebay_amount || 0).toFixed(2)));
         });
         if (bad) { toast(bad); return; }
         if (!items.length || !window.confirm('Send these refunds on eBay now?\n\n' + lines.join('\n'))) { return; }
