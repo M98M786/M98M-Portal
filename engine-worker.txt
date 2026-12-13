@@ -6840,16 +6840,31 @@ async function csRefundBoxOne(env, row, choice, amt) {
   };
   try {
     if (row.kind === 'RETURN') {
-      const g = await csAutoPostOrder(env, account, 'GET', 'https://api.ebay.com/post-order/v2/return/' + encodeURIComponent(ref));
+      const g = await csAutoPostOrder(env, account, 'GET', 'https://api.ebay.com/post-order/v2/return/' + encodeURIComponent(ref) + '?fieldgroups=FULL');
       const s = (g.json && (g.json.summary || g.json)) || {};
       const st = String(s.status || '') + ' ' + String(s.state || '');
       if (!g.ok) return await finish('FAILED', 'eBay return read failed (' + g.status + ')', '', 0, false);
       if (/CLOSED|REFUND_ISSUED|REFUNDED/i.test(st)) return await finish('CLOSED_ON_EBAY', 'eBay shows the return ' + st.trim() + ' — nothing sent', 'CLOSED ON EBAY (' + st.trim().slice(0, 30) + ') — no refund sent · ' + stamp(), 0, false);
-      const body = amt ? { refundDetail: { itemizedRefundDetail: [{ refundAmount: { value: amt, currency: 'GBP' }, refundFeeType: 'PURCHASE_PRICE' }], totalAmount: { value: amt, currency: 'GBP' } }, comments: { content: 'Refund issued as agreed.' } } : {};
+      /* 13 Dec 2026: an empty body is refused (400 errorId 1616 "planId only or refundLineItem only") — eBay wants the
+         refund LINES named. FULL = eBay's own estimate, line by line (refundInfo.estimatedRefundDetail); PARTIAL = one
+         purchase-price line of the owner's amount, only where eBay marks the amount editable. */
+      const det = ((g.json || {}).detail) || {};
+      const est = (((det.refundInfo || {}).estimatedRefundDetail || {}).itemizedRefundDetails) || [];
+      if (!est.length) return await finish('FAILED', 'eBay shows no refund lines on this return — a person checks it in Seller Hub', '', 0, false);
+      let lines;
+      if (amt) {
+        const pp = est.find(x => x.refundFeeType === 'PURCHASE_PRICE') || est[0];
+        if (pp && pp.amountEditable === false) return await finish('FAILED', 'eBay does not allow a partial amount on this return (amount not editable) — choose Full, or a person refunds it in Seller Hub', '', 0, false);
+        lines = [{ refundFeeType: (pp && pp.refundFeeType) || 'PURCHASE_PRICE', refundAmount: { value: amt, currency: 'GBP' } }];
+      } else {
+        lines = est.map(x => ({ refundFeeType: x.refundFeeType, refundAmount: { value: Number((x.estimatedAmount || {}).value) || 0, currency: (x.estimatedAmount || {}).currency || 'GBP' } }));
+      }
+      const tot = Math.round(lines.reduce((a, x) => a + Number(x.refundAmount.value || 0), 0) * 100) / 100;
+      const body = { refundDetail: { itemizedRefundDetail: lines, totalAmount: { value: tot, currency: 'GBP' } }, comments: { content: 'Refund issued as agreed.' } };
       const r = await csAutoSignedPost(env, account, 'https://api.ebay.com/post-order/v2/return/' + encodeURIComponent(ref) + '/issue_refund', body);
       if (!r.ok) return await finish('FAILED', 'eBay refused (' + r.status + '): ' + r.text.slice(0, 200), '', 0, false);
       const rd = r.json || {};
-      const paid = amt || Number((((rd.refundDetail || {}).totalAmount || {}).value) || 0) || Number(row.ebay_amount) || 0;
+      const paid = amt || tot || Number((((rd.refundDetail || {}).totalAmount || {}).value) || 0) || Number(row.ebay_amount) || 0;
       await env.DB.prepare("UPDATE cases SET status = 'REFUND_SENT' WHERE case_id = ?1 AND status NOT LIKE '%CLOSED%'").bind('RETURN:' + ref).run().catch(() => {});
       return await finish('SENT', (amt ? 'PARTIAL' : 'FULL') + ' £' + paid.toFixed(2) + ' on return ' + ref + ' · eBay status ' + String(rd.refundStatus || 'accepted'), 'REFUNDED £' + paid.toFixed(2) + ' · ' + stamp() + ' · ' + (row.approval || 'Approved') + ' · sent on the owner\'s press', paid, true);
     }
