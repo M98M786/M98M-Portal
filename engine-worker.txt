@@ -6184,7 +6184,12 @@ async function csAutoPreview(env, ids) {
         const already = ((oj.paymentSummary || {}).refunds || []).reduce((s, x) => s + Number(((x.amount || {}).value) || 0), 0);
         d.ebay.order = { http: o.status, id: orderId, status: oj.orderFulfillmentStatus, payment: oj.orderPaymentStatus, cancel: (oj.cancelStatus || {}).cancelState, total, already_refunded: already, buyer: (oj.buyer || {}).username, error: o.ok ? '' : o.text.slice(0, 200) };
         chk(o.ok, 'eBay order ' + orderId + ' read live (HTTP ' + o.status + ')');
-        chk(!(already > 0 && already >= (amount || total) - 0.005), 'not already refunded on eBay (refunded so far £' + already.toFixed(2) + ')');
+        /* 13 Dec 2026 caught in the preview: a cancelled order shows payment FULLY_REFUNDED while its refunds add up to
+           LESS than pricingSummary.total (£5.69 of £6.89 — the total carries eBay-collected VAT). eBay's own status wins. */
+        const fullyDone = /FULLY_REFUNDED/i.test(String(oj.orderPaymentStatus || '')) || /CANCELED|CANCELLED/i.test(String((oj.cancelStatus || {}).cancelState || ''));
+        chk(!fullyDone, 'eBay does not already show the order cancelled / fully refunded (payment ' + (oj.orderPaymentStatus || '?') + ', cancel ' + (((oj.cancelStatus || {}).cancelState) || 'none') + ')');
+        chk(!(already > 0), 'nothing refunded on eBay yet (refunded so far £' + already.toFixed(2) + ')');
+        if (fullyDone) { d.plan = { what: 'NOTHING — eBay already cancelled and refunded this order (£' + already.toFixed(2) + ' back to the buyer). SYSTEM RESULT would say ALREADY REFUNDED.', call: '', body: null }; d.writes = ['Midnight ' + cfg.midnightTab + ' row ' + r._row + ' SYSTEM RESULT ← "ALREADY REFUNDED on eBay £' + already.toFixed(2) + '"']; d.go = false; out.push(d); continue; }
         const reason = /not deliver|not received/i.test(get(/REASON/i)) ? 'ITEM_NOT_RECEIVED' : /cancel/i.test(get(/REASON/i)) ? 'BUYER_CANCEL' : amount ? 'OTHER_ADJUSTMENT' : 'BUYER_RETURN';
         d.plan = { what: (amount ? 'PARTIAL £' + amount.toFixed(2) : 'FULL £' + total.toFixed(2)) + ' refund on the order (no return/cancellation open)', call: 'POST https://apiz.ebay.com/sell/fulfillment/v1/order/' + orderId + '/issue_refund', body: { reasonForRefund: reason, comment: 'Refund issued as agreed.', orderLevelRefundAmount: { value: (amount || total).toFixed(2), currency: 'GBP' } } };
       }
@@ -6394,7 +6399,10 @@ async function csAutoRefundRun(env, opts) {
         if (!o.ok) throw new Error('order read ' + o.status + ': ' + o.text.slice(0, 120));
         const oj = o.json || {}; const total = Number((((oj.pricingSummary || {}).total || {}).value) || 0);
         const already = ((oj.paymentSummary || {}).refunds || []).reduce((s, x) => s + Number(((x.amount || {}).value) || 0), 0);
-        if (already > 0 && already >= (amount || total) - 0.005) { await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', done_at: new Date().toISOString(), note: 'already refunded on eBay (£' + already.toFixed(2) + ') — nothing sent' })); await writeResult(r._row, idVal, 'ALREADY REFUNDED on eBay £' + already.toFixed(2) + ' · ' + csAutoUk(new Date().toISOString())); rep.refunded.push(account + ' ' + idVal + ' already'); continue; }
+        const fullyDone = /FULLY_REFUNDED/i.test(String(oj.orderPaymentStatus || '')) || /CANCELED|CANCELLED/i.test(String((oj.cancelStatus || {}).cancelState || ''));
+        if (fullyDone || (already > 0 && already >= (amount || total) - 0.005)) { await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', done_at: new Date().toISOString(), note: 'already refunded on eBay (£' + already.toFixed(2) + ') — nothing sent' })); await writeResult(r._row, idVal, 'ALREADY REFUNDED on eBay £' + already.toFixed(2) + ' · ' + csAutoUk(new Date().toISOString())); rep.refunded.push(account + ' ' + idVal + ' already'); continue; }
+        /* some money already went back but not all: never stack a second refund on a guess — a person decides */
+        if (already > 0) { await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', flag: 'REVIEW', note: '£' + already.toFixed(2) + ' already refunded on eBay — a person decides the rest' })); await writeResult(r._row, idVal, 'NEEDS A PERSON: £' + already.toFixed(2) + ' already refunded on eBay'); continue; }
         paid = amount || total;
         const reason = /not deliver|not received/i.test(g(cReason)) ? 'ITEM_NOT_RECEIVED' : /cancel/i.test(g(cReason)) ? 'BUYER_CANCEL' : amount ? 'OTHER_ADJUSTMENT' : 'BUYER_RETURN';
         res = await csAutoPostOrder(env, account, 'POST', 'https://apiz.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId) + '/issue_refund', { reasonForRefund: reason, comment: 'Refund issued as agreed.', orderLevelRefundAmount: { value: paid.toFixed(2), currency: 'GBP' } });
