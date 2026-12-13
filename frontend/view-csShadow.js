@@ -1756,7 +1756,7 @@
   function cxBoxTitle(k, title, summary) {
     var f = cxBoxFolded(k);
     return '<span data-box-fold="' + k + '" title="' + (f ? 'Open this box' : 'Close this box') + '" style="cursor:pointer;user-select:none">' +
-      '<span class="cx-box sm" style="padding:0 10px;margin-right:8px;font-size:13px">' + (f ? '▸' : '▾') + '</span>' + title +
+      '<span class="cx-box sm" style="padding:3px 12px;margin-right:10px;font-size:12.5px;font-weight:700;letter-spacing:0;text-transform:none;color:#e6edf3;border:1px solid rgba(230,237,243,.55);background:rgba(230,237,243,.08)">' + (f ? '▼ Open' : '▲ Close') + '</span>' + title +
       (f && summary ? '<span style="text-transform:none;letter-spacing:0;font-weight:600;margin-left:10px;color:#c9d1d9">' + summary + '</span>' : '') + '</span>';
   }
   function cxClearedList(key, open, items, label) {
