@@ -33337,6 +33337,36 @@ const ROUTES = {
   },
   /* 13 Dec 2026 (owner): the midnight automation — a run by hand (dry = decide and log only, never eBay; force = act as
      if it were midnight), the record, and the LIVE switch (owner's word only) */
+  /* 13 Dec 2026 (owner, asked twice): ONE named order refunded from this desk by sync key. Narrow on purpose —
+     one order, never more than eBay says was paid, a typed confirm and an audit row. It does NOT touch the midnight
+     automation: that still refunds only "Approved..." rows from the Midnight sheet, and this writes nothing there. */
+  ebayOrderRefund: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const account = String(p.account || '').trim(), orderId = String(p.order_id || '').trim();
+      if (!account || !orderId) throw new Error('SAY: account and order_id');
+      if (String(p.confirm || '') !== 'REFUND') throw new Error('SAY: confirm REFUND');
+      /* eBay's own live word on the order, never the mirror */
+      const o = await csAutoPostOrder(env, account, 'GET', 'https://apiz.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId));
+      if (!o.ok) throw new Error('order read failed ' + o.status + ' ' + String(o.text || '').slice(0, 160));
+      const ord = o.json || {}, pay = String(ord.orderPaymentStatus || '');
+      const cancelled = String(((ord.cancelStatus || {}).cancelState) || '');
+      if (/FULLY_REFUNDED/i.test(pay) || /CANCELED|CANCELLED/i.test(cancelled)) return { already: true, order_id: orderId, payment_status: pay, cancel_state: cancelled };
+      const tot = (ord.pricingSummary || {}).total || {};
+      const paid = Number(tot.value || 0);
+      if (!(paid > 0)) throw new Error('no amount to refund on ' + orderId);
+      const amount = p.amount == null ? paid : Math.round(Number(String(p.amount).replace(/[^0-9.]/g, '')) * 100) / 100;
+      if (!(amount > 0) || amount > paid + 0.001) throw new Error('SAY: amount must be above 0 and at most the ' + paid.toFixed(2) + ' paid');
+      if (p.dry) return { dry: true, account, order_id: orderId, paid, would_refund: amount, buyer: (ord.buyer || {}).username || '', payment_status: pay };
+      const body = { reasonForRefund: String(p.reason || 'OTHER_CAUSE'), comment: String(p.comment || 'Refund issued as agreed.').slice(0, 100),
+                     orderLevelRefundAmount: { value: amount.toFixed(2), currency: String(tot.currency || 'GBP') } };
+      const r = await csAutoPostOrder(env, account, 'POST', 'https://apiz.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId) + '/issue_refund', body);
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'ORDER_REFUND', ?1, ?2, ?3, datetime('now'))")
+        .bind((account + ' ' + orderId).slice(0, 200), 'paid ' + paid.toFixed(2), ((r.ok ? 'REFUNDED ' : 'FAILED ' + r.status + ' ') + amount.toFixed(2)).slice(0, 300)).run().catch(() => {});
+      if (!r.ok) throw new Error('eBay refused the refund: ' + r.status + ' ' + String(r.text || '').slice(0, 200));
+      return { refunded: true, account, order_id: orderId, amount, refundId: (r.json || {}).refundId || '', refundStatus: (r.json || {}).refundStatus || '' };
+    },
+  },
   csAutoRun: {
     auth: 'any', fn: async (p, ctx) => {
       if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
