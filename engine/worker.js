@@ -6377,7 +6377,13 @@ async function csAutoPreview(env, ids) {
   for (const r of (sheet.rows || [])) {
     const cells = r.cells || []; const rowObj = {}; H.forEach((h, i) => { if (h) rowObj[h] = String(cells[i] || '').trim(); });
     const idVal = String(rowObj['ID Number'] || rowObj['ID NUMBER'] || Object.keys(rowObj).filter(k => /^ID N/i.test(k)).map(k => rowObj[k])[0] || '').trim();
-    if (ids.indexOf(idVal) < 0) continue;
+    if (ids) { if (ids.indexOf(idVal) < 0) continue; }
+    else {
+      /* no list = every row Approved in the sheet and not finished yet (the owner's "Refund approved rows" panel) */
+      const ap = String(rowObj['APPROVAL'] || ''), rs = String(rowObj['SYSTEM RESULT'] || '');
+      const doneDate = Object.keys(rowObj).filter(k => /REDUNDED|REFUNDED TO CUSTOMER/i.test(k)).map(k => rowObj[k])[0] || '';
+      if (!idVal || !/^APPROVED/i.test(ap) || doneDate || /^REFUNDED|^ALREADY REFUNDED|^REFUND SENT|^CLOSED ON EBAY/i.test(rs)) continue;
+    }
     const get = re => { const k = Object.keys(rowObj).find(x => re.test(x)); return k ? rowObj[k] : ''; };
     const appr = get(/^APPROVAL$/i), typ = get(/REFUND TYP/i), acctWord = get(/ACCOUNT/i);
     const account = csAutoAccountOf(cfg, acctWord);
@@ -33299,8 +33305,7 @@ const ROUTES = {
       if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
       await ensureCsAutoSchema(ctx.env);
       const ids = (Array.isArray(p.ids) ? p.ids : []).map(x => String(x).trim()).filter(Boolean);
-      if (!ids.length) throw new Error('SAY: ids');
-      return { at: new Date().toISOString(), uk_hour: csAutoUkHour(), cases: await csAutoPreview(ctx.env, ids) };
+      return { at: new Date().toISOString(), uk_hour: csAutoUkHour(), cases: await csAutoPreview(ctx.env, ids.length ? ids : null) };
     },
   },
   csAutoStatus: {
