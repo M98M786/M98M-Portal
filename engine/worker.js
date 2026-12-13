@@ -176,7 +176,7 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
    this file cannot matter. */
 function cronMap() {
   return {
-    '*/5 * * * *': [orderSync, adsSync, cpcAudit, openSync],
+    '*/5 * * * *': [orderSync, adsSync, cpcAudit, openSync, ttBoardWarm],   /* 13 Dec: ttBoardWarm last — keeps the tracking page's board warm */
     /* trafficNow LEFT this slot on 2 Nov, the same day it joined it. It rode LAST, behind four heavy
        API syncs, and this file's own law is that a job queued after them can silently never run once
        the invocation's subrequest budget is gone. It is also the one job here that must not be
@@ -2692,6 +2692,29 @@ function ttJudge(r, rules, nowMs) {
   else if (risk === 'no_courier') s += ' At risk: day ' + age + ', in the UK but no courier has taken it yet.';
   else if (risk === 'national') s += ' At risk: final day, still with the national courier after 12:00.';
   return { age, flags, late, risk, sentence: s };
+}
+/* 13 Dec: the tracking board's last build, in this copy's memory and in KV for a day (any copy answers from it at once) */
+function ttBoardKeep(env, key, v, ctx) {
+  const now = Date.now(); HOTMEM.set(key, { v, at: now });
+  if (!env.HOT) return Promise.resolve();
+  /* KV carries about a thousand writes a day for the whole worker: one write per board per 10 minutes per copy */
+  const w = HOTMEM.get('ttbw:' + key); if (w && now - w.at < 600000) return Promise.resolve();
+  HOTMEM.set('ttbw:' + key, { v: 1, at: now });
+  const pr = env.HOT.put('ttb:' + key, JSON.stringify({ at: now, v }), { expirationTtl: 86400 }).catch(() => {});
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(pr);
+  return pr;
+}
+/* 13 Dec: every 5 minutes the board the page opens on (last 14 days, every account) is rebuilt, so nobody meets a cold one */
+async function ttBoardWarm(env) {
+  await ensureTrackTraceSchema(env);
+  const rules = await ttRules(env);
+  const today = ttPkDay(Date.now()), from = ttShiftDay(today, -13), key = 'tt:' + from + ':' + today + ':';
+  const t0 = Date.now();
+  /* a board under 9 minutes old (built by a page press or the last warm) is left alone: ~one build and one KV write per 10 minutes */
+  try { const kv = env.HOT ? await env.HOT.get('ttb:' + key, 'json') : null; if (kv && kv.at && t0 - kv.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv.at) / 1000) }; } catch (e) {}
+  const v = await ttBoardBase(env, rules, from, today, '');
+  await ttBoardKeep(env, key, v, null);
+  return { warmed: key, ms: Date.now() - t0 };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -40563,27 +40586,39 @@ const ROUTES = {
       /* 9 Dec (owner: "pressing is slow"): the engine runs in several copies and each kept its own board, so a press that landed
          on a copy without one waited 9-24 s for a build. The last board is now also kept in KV (ttb:<key>), so any copy answers
          from it at once and rebuilds behind the answer. */
-      if (!hit && !p._fresh && ctx.env.HOT) {
-        try { const kv = await ctx.env.HOT.get('ttb:' + key, 'json'); if (kv && kv.v && kv.at && Date.now() - kv.at < 600000) { hit = { v: kv.v, at: kv.at }; HOTMEM.set(key, hit); } } catch (e) {}
+      /* 13 Dec (owner: "pressed it ten times over half an hour, the page never opened"). The page waits 12 s; a cold build
+         takes 11-17 s and the engine only let go at 20 s, so the page hung up first — and hanging up cancelled the build,
+         so no build ever finished and every press started another from zero. Now: the last board (KV, up to a day old) is
+         always shown at once and refreshed behind the answer; a build keeps running when the caller hangs up; the "being
+         built" answer comes at 8 s, inside the page's patience; ttBoardWarm keeps the usual board warm every 5 minutes. */
+      if (!hit && ctx.env.HOT) {
+        try { const kv = await ctx.env.HOT.get('ttb:' + key, 'json'); if (kv && kv.v && kv.at && Date.now() - kv.at < 86400000) { hit = { v: kv.v, at: kv.at }; HOTMEM.set(key, hit); } } catch (e) {}
       }
       const ageMs = hit ? Date.now() - hit.at : Infinity;
-      const keep = (v) => { const now = Date.now(); HOTMEM.set(key, { v, at: now }); const w = HOTMEM.get('ttbw:' + key); if (ctx.env.HOT && (!w || now - w.at > 240000)) { HOTMEM.set('ttbw:' + key, { v: 1, at: now }); const pr = ctx.env.HOT.put('ttb:' + key, JSON.stringify({ at: now, v }), { expirationTtl: 900 }).catch(() => {}); if (typeof ctx.waitUntil === 'function') ctx.waitUntil(pr); } };
-      if (p._fresh || ageMs >= 600000) {
-        /* a cold build takes 12-24 s and the page gives up at 24 s, which used to throw the build away with the call. One build
-           per key at a time; past 20 s it carries on behind the answer and the page asks again a few seconds later. */
+      const keep = (v) => ttBoardKeep(ctx.env, key, v, ctx);
+      const startBuild = () => {
         let b = TT_BUILDS[key];
         if (!b) b = TT_BUILDS[key] = ttBoardBase(ctx.env, rules, from, to, account).then(v => { keep(v); return v; }).finally(() => { delete TT_BUILDS[key]; });
+        if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {}));   /* survives the caller hanging up */
+        return b;
+      };
+      if (!hit) {
+        const b = startBuild();
         const slow = Symbol('slow');
-        const got = await Promise.race([b, new Promise(r => setTimeout(() => r(slow), 20000))]);
-        if (got === slow) { if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); throw new Error('SAY: the tracking board is being built — it shows in a few seconds'); }
+        const got = await Promise.race([b, new Promise(r => setTimeout(() => r(slow), 8000))]);
+        if (got === slow) throw new Error('SAY: the tracking board is being built — it shows in a few seconds');
         base = got;
+      }
+      else if (p._fresh && ageMs >= 60000) {
+        /* Refresh: wait up to 8 s for a new board, else show the last one and let the new one land behind it */
+        const b = startBuild();
+        const slow = Symbol('slow');
+        const got = await Promise.race([b, new Promise(r => setTimeout(() => r(slow), 8000))]);
+        base = got === slow ? hit.v : got;
       }
       else {
         base = hit.v;
-        if (ageMs >= 120000 && !TT_REBUILDING[key] && typeof ctx.waitUntil === 'function') {
-          TT_REBUILDING[key] = 1;
-          ctx.waitUntil(ttBoardBase(ctx.env, rules, from, to, account).then(v => { keep(v); }, () => {}).then(() => { delete TT_REBUILDING[key]; }));
-        }
+        if (ageMs >= 120000 && !TT_BUILDS[key]) startBuild();
       }
       const box = String(p.box || '').slice(0, 40), day = okDay(p.day) ? String(p.day) : '';
       let list = [], listTotal = 0;
