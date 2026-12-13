@@ -681,6 +681,25 @@ function hasWriteIntent(payload) {
    working day legitimately holds a laptop, a desktop, a phone and a handful of tabs opened through
    "open link in new tab", and ten was simply too few to survive an ordinary morning. */
 const SESSION_CAP_PER_EMAIL = 25;
+/* authorize() reads sessions.last_seen to decide whether to renew. Nothing in this repo PROVES
+   that column exists on the live table: it has only ever been written inside a silent catch
+   (here and in the renewal), so if it were missing, both would have been failing unnoticed for
+   months — and a SELECT naming a missing column would refuse EVERY signed-in call. So it is
+   checked the way this engine checks every other late-added column (cf. ensureFeedbackCols):
+   PRAGMA once per isolate, ALTER if absent. One round trip on a cold isolate, never again. */
+let SESSION_COLS_OK = false;
+async function ensureSessionCols(env) {
+  if (SESSION_COLS_OK) return;
+  SESSION_COLS_OK = true;
+  try {
+    const cols = await env.DB.prepare('PRAGMA table_info(sessions)').all();
+    const names = (cols.results || []).map((c) => c.name);
+    if (!names.length) return;                                   // no table yet: sign-in will make it
+    for (const [c, d] of [['last_seen', "TEXT DEFAULT ''"], ['created_at', "TEXT DEFAULT ''"]]) {
+      if (names.indexOf(c) < 0) await env.DB.prepare('ALTER TABLE sessions ADD COLUMN ' + c + ' ' + d).run().catch(() => {});
+    }
+  } catch (e) { /* worst case the SELECT below falls back to the old two columns */ }
+}
 async function capSessions(env, email) {
   try {
     await env.DB.prepare(
@@ -759,6 +778,23 @@ function throttleNote(state, key, now) {
   if (!wasLocked && e.hits.length >= THROTTLE_MAX) { e.until = t + THROTTLE_LOCK_MS; justLocked = true; }
   return { count: e.hits.length, locked: e.until > t, justLocked: justLocked };
 }
+
+/* ---- a killed session dies within the minute --------------------------------
+   The session memo used to be FIVE minutes, and not for speed: it doubled as the throttle on the
+   sliding 7-day renewal ("at most once per 5-minute memo window"). The side effect was that
+   signing someone out, or deleting their session after a laptop went missing, left them working
+   for up to five more minutes on every isolate that had already seen the token.
+   The renewal now rides on last_seen instead of on the memo window, which unties the two: the
+   memo drops to a minute (revocation is 5x faster) and the write happens at most hourly rather
+   than every five minutes (roughly 12x FEWER session writes than before). Both numbers improved;
+   nothing was traded. */
+const SESSION_TOUCH_MS = 3600000;                                     // renew at most once an hour
+function sqlNow(ms) { return new Date(ms).toISOString().slice(0, 19).replace('T', ' '); }
+function sessionNeedsTouch(lastSeen, nowMs) {
+  const seen = String(lastSeen == null ? '' : lastSeen).trim();
+  if (!seen) return true;                                             // never stamped: stamp it
+  return seen.slice(0, 19) < sqlNow(nowMs - SESSION_TOUCH_MS);
+}
 /* SECURITY-PURE-END */
 
 /* security_events is created HERE rather than in one of the versioned schema families above: it is
@@ -784,17 +820,28 @@ async function authorize(env, idToken, session) {
      its own 7-day token at sign-in, so a reload or a new tab never begs Google again. The role
      STILL comes from the users table on every call — a session only answers "who", never "may". */
   if (session && /^[0-9a-f]{64}$/.test(String(session))) {
-    email = await memo('sess:' + session, 300000, async () => {
-      const row = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token = ?1').bind(String(session)).first();
+    email = await memo('sess:' + session, 60000, async () => {
+      await ensureSessionCols(env);
+      let row = null;
+      try {
+        row = await env.DB.prepare('SELECT email, expires_at, last_seen FROM sessions WHERE token = ?1').bind(String(session)).first();
+      } catch (e) {
+        /* belt as well as braces: if last_seen is somehow still not there, a signed-in person
+           keeps working on the old two columns rather than being thrown out. */
+        row = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token = ?1').bind(String(session)).first();
+      }
       if (!row) return '';
       const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
       if (String(row.expires_at) <= nowStr) return '';
       /* 11 Sept (staff sessions minted at the 4-Sept onboarding all hit their 7th day mid-shift:
          engine-only actions started refusing 'auth' while AS fallbacks kept the portal looking
          fine — the keyword-research save was the visible casualty). SLIDING sessions: a session
-         seen alive rides forward 7 days from now, at most once per 5-minute memo window. A staff
+         seen alive rides forward 7 days from now, at most once an HOUR (13 Dec: it used to be once
+         per 5-minute memo window, which is why the memo had to be 5 minutes long). A staff
          member working every day never expires; 7 idle days still ends it. */
-      try { await env.DB.prepare("UPDATE sessions SET expires_at = datetime('now', '+7 day'), last_seen = datetime('now') WHERE token = ?1").bind(String(session)).run(); } catch (e) {}
+      if (sessionNeedsTouch(row.last_seen, Date.now())) {
+        try { await env.DB.prepare("UPDATE sessions SET expires_at = datetime('now', '+7 day'), last_seen = datetime('now') WHERE token = ?1").bind(String(session)).run(); } catch (e) {}
+      }
       return String(row.email).toLowerCase();
     });
   }

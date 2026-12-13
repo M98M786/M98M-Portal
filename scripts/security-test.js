@@ -21,10 +21,10 @@ const pure = cut('/* SECURITY-PURE-BEGIN */', '/* SECURITY-PURE-END */');
    has never heard of, so the only honest way to unit-test its pure parts is to cut them out and
    hand them back by name. `new Function` (not eval) because a strict-mode eval keeps its own
    bindings to itself. */
-const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked'];
+const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked', 'sqlNow', 'sessionNeedsTouch'];
 const PURE = new Function(pure + '\nreturn {' + NAMES.join(', ') + '};')();
 for (const n of NAMES) if (PURE[n] === undefined) { console.log('FAIL: the pure block does not define ' + n); process.exit(1); }
-const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked } = PURE;
+const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked, sqlNow, sessionNeedsTouch } = PURE;
 
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
 
@@ -74,6 +74,22 @@ ok(!officeExempt('', '203.0.113.9'), 'an empty OFFICE_IP exempted everyone');
 ok(!officeExempt('203.0.113.9', '198.51.100.7'), 'a stranger was treated as office');
 ok(!officeExempt('203.0.113.9', ''), 'an absent IP was treated as office');
 ok(!officeExempt('203.0.113', '203.0.113.44'), 'an entry with no trailing dot matched by prefix anyway');
+
+/* ---- 3. sign-out means sign-out ------------------------------------------- */
+/* The memo used to double as the throttle on the sliding 7-day renewal, which is why it was five
+   minutes long and why a killed session stayed usable for five minutes. The renewal now rides on
+   last_seen instead, so the memo can be short AND the write happens hourly rather than 5-minutely. */
+const T0 = Date.parse('2026-12-13T06:00:00Z');
+const ago = (ms) => sqlNow(T0 - ms);
+ok(sessionNeedsTouch('', T0), 'a session never seen was not renewed');
+ok(sessionNeedsTouch(null, T0), 'a null last_seen was not renewed');
+ok(sessionNeedsTouch(undefined, T0), 'a missing last_seen was not renewed');
+ok(sessionNeedsTouch(ago(2 * 3600000), T0), 'a two-hour-old session was not renewed');
+ok(!sessionNeedsTouch(ago(5 * 60000), T0), 'a session seen five minutes ago was renewed anyway (the 5-minute write is back)');
+ok(!sessionNeedsTouch(ago(59 * 60000), T0), 'a session seen 59 minutes ago was renewed early');
+ok(sessionNeedsTouch(ago(61 * 60000), T0), 'a session seen 61 minutes ago was not renewed');
+ok(!sessionNeedsTouch(sqlNow(T0 + 86400000), T0), 'a last_seen in the future triggered a write');
+ok(sqlNow(T0) === '2026-12-13 06:00:00', 'sqlNow does not match SQLite datetime() shape: ' + sqlNow(T0));
 
 console.log(fails.length ? 'FAIL (' + fails.length + ')\n' + fails.join('\n') : 'ALL PASS');
 process.exit(fails.length ? 1 : 0);
