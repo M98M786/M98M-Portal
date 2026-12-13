@@ -1764,7 +1764,7 @@
       var p = CXAR.pick[r.ref] || (!r.go ? 'FULL' : (/PARTIAL/i.test(r.sheet_typ) ? 'PARTIAL' : 'FULL'));
       CXAR.pick[r.ref] = p;
       if (CXAR.amt[r.ref] == null) { var m = String(r.sheet_typ || '').match(/PARTIAL\s*£?\s*([\d.]+)/i); CXAR.amt[r.ref] = m ? m[1] : ''; }
-      if (p === 'HOLD') { return; }
+      if (p === 'HOLD' || !r.go) { return; }
       n++; if (r.go) { sum += p === 'PARTIAL' ? (Number(CXAR.amt[r.ref]) || 0) : (Number(r.ebay_amount) || 0); }
     });
     var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #f0b429"><div class="bd">' +
@@ -1777,9 +1777,12 @@
         var bad = (r.checks || []).filter(function (c) { return !c.ok; });
         var pick = '';
         if (can) {
-          pick = !r.go ? '<span class="cx-box sm' + (p !== 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL">Record it</span> <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="HOLD">Hold</span>'
+          var armed = CXAR.arm === r.ref && Date.now() - CXAR.armAt < 10000;
+          var what = p === 'PARTIAL' ? 'Partial £' + (Number(CXAR.amt[r.ref]) || 0).toFixed(2) : 'Full £' + Number(r.ebay_amount || 0).toFixed(2);
+          pick = !r.go ? '<span class="mute">recorded by the Engine on the next pull — eBay already refunded it</span>'
             : '<span class="cx-box sm' + (p === 'FULL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL">Full £' + Number(r.ebay_amount || 0).toFixed(2) + '</span> <span class="cx-box sm' + (p === 'PARTIAL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="PARTIAL">Partial</span>' +
-              (p === 'PARTIAL' ? ' £<input data-ar-amt="' + esc(r.ref) + '" value="' + esc(CXAR.amt[r.ref] || '') + '" inputmode="decimal" style="width:62px">' : '') + ' <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="HOLD">Hold</span>';
+              (p === 'PARTIAL' ? ' £<input data-ar-amt="' + esc(r.ref) + '" value="' + esc(CXAR.amt[r.ref] || '') + '" inputmode="decimal" style="width:62px">' : '') + ' <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="HOLD">Hold</span>' +
+              (p !== 'HOLD' ? '<div style="margin-top:6px"><span class="cx-box sm on" data-ar-send="' + esc(r.ref) + '" style="' + (armed ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' + (armed ? 'Press again to send ' + esc(what) + ' ▸' : 'Send ' + esc(what) + ' ▸') + '</span></div>' : '');
         } else if (r.status === 'SENT' || r.status === 'ALREADY_DONE') { pick = '<b>' + esc(r.choice === 'PARTIAL' ? 'Partial £' + Number(r.amount).toFixed(2) : 'Full') + '</b>' + (r.sent_at ? '<div class="mute">' + esc(cxUk(r.sent_at)) + '</div>' : ''); }
         h += '<tr style="border-top:1px solid rgba(255,255,255,.08);vertical-align:top"><td style="padding:8px 4px">' + r.row_no + '</td>' +
           '<td><b>' + esc(r.account) + '</b> · ' + (r.kind === 'RETURN' ? 'return ' : 'order ') + esc(r.ref) + '<div class="mute">' + esc(String(r.title || '').slice(0, 70)) + '</div><div class="mute">' + esc(r.approval || '') + '</div></td>' +
@@ -1791,36 +1794,44 @@
       h += '</tbody></table>';
     }
     h += '<div style="display:flex;align-items:center;gap:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)">' +
-      (n ? '<span class="cx-box on" id="cxArGo">' + (CXAR.busy ? 'Sending…' : 'Send ' + n + ' refund' + (n > 1 ? 's' : '') + (sum ? ' · £' + sum.toFixed(2) : '') + ' ▸') + '</span>' : '') +
+      (n > 1 || CXAR.busy ? '<span class="cx-box on" id="cxArGo" style="' + (CXAR.arm === 'ALL' && Date.now() - CXAR.armAt < 10000 ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' + (CXAR.busy ? 'Sending…' : (CXAR.arm === 'ALL' && Date.now() - CXAR.armAt < 10000 ? 'Press again to send all ' + n : 'Send all ' + n + ' picked') + (sum ? ' · £' + sum.toFixed(2) : '') + ' ▸') + '</span>' : '') +
       '<span class="mute">' + esc(CXAR.msg || (open.length ? 'Each row is re-checked on eBay the moment before it is sent. A case sent once can never be sent again.' : '')) + '</span></div></div></div>';
     box.innerHTML = h;
     var pl = $('cxArPull'); if (pl) { pl.onclick = function () { if (!CXAR.busy) { cxArLoad(true); } }; }
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar]'), function (el) { el.onclick = function () { CXAR.pick[el.getAttribute('data-ar')] = el.getAttribute('data-p'); cxArPaint(); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-amt]'), function (el) { el.oninput = function () { CXAR.amt[el.getAttribute('data-ar-amt')] = el.value; }; el.onchange = function () { cxArPaint(); }; });
-    var go = $('cxArGo');
-    if (go) {
-      go.onclick = function () {
-        if (CXAR.busy) { return; }
-        var items = [], lines = [], bad = '';
-        rows.forEach(function (r) {
-          if (!cxArSendable(r)) { return; }
-          var p = CXAR.pick[r.ref]; if (p === 'HOLD') { return; }
-          var a = p === 'PARTIAL' ? Number(CXAR.amt[r.ref]) : 0;
-          if (p === 'PARTIAL' && !(a > 0)) { bad = 'Row ' + r.row_no + ': type the partial amount'; }
-          if (p === 'PARTIAL' && a > Number(r.ebay_amount || 0) + 0.005 && Number(r.ebay_amount) > 0) { bad = 'Row ' + r.row_no + ': partial £' + a + ' is more than eBay holds (£' + Number(r.ebay_amount).toFixed(2) + ')'; }
-          items.push({ ref: r.ref, choice: p, amount: a });
-          lines.push('row ' + r.row_no + ' · ' + r.account + ' · ' + r.ref + ' · ' + (!r.go ? 'record only (eBay already refunded)' : p === 'PARTIAL' ? 'PARTIAL £' + a.toFixed(2) : 'FULL £' + Number(r.ebay_amount || 0).toFixed(2)));
-        });
-        if (bad) { toast(bad); return; }
-        if (!items.length || !window.confirm('Send these refunds on eBay now?\n\n' + lines.join('\n'))) { return; }
-        CXAR.busy = true; CXAR.msg = 'Sending to eBay — do not close the page…'; cxArPaint();
-        api('csRefundBoxSend', { items: items, confirm: 'SEND' }).then(function (r) {
-          var res = (r && r.results) || [];
-          CXAR.busy = false; CXAR.msg = 'Done ' + new Date().toLocaleTimeString('en-GB') + ' — ' + res.map(function (x) { return x.ref + ' ' + x.status + (x.amount ? ' £' + Number(x.amount).toFixed(2) : ''); }).join(' · ');
-          toast(CXAR.msg); cxArLoad(false);
-        }).catch(function (e) { CXAR.busy = false; CXAR.msg = 'Not sent: ' + ((e && e.message) || e); cxArLoad(false); });
-      };
-    }
+    /* 13 Dec 2026: no browser pop-up (it never showed on the owner's screen, so the first Send never left the page) —
+       the confirm is a second press on the same button within 10 seconds, red when armed */
+    var send = function (only) {
+      if (CXAR.busy) { return; }
+      var items = [], bad = '';
+      rows.forEach(function (r) {
+        if (!cxArSendable(r) || !r.go) { return; }
+        if (only && r.ref !== only) { return; }
+        var p = CXAR.pick[r.ref]; if (p === 'HOLD') { return; }
+        var a = p === 'PARTIAL' ? Number(CXAR.amt[r.ref]) : 0;
+        if (p === 'PARTIAL' && !(a > 0)) { bad = 'Row ' + r.row_no + ': type the partial amount'; }
+        if (p === 'PARTIAL' && a > Number(r.ebay_amount || 0) + 0.005 && Number(r.ebay_amount) > 0) { bad = 'Row ' + r.row_no + ': partial £' + a + ' is more than eBay holds (£' + Number(r.ebay_amount).toFixed(2) + ')'; }
+        items.push({ ref: r.ref, choice: p, amount: a });
+      });
+      if (bad) { toast(bad); return; }
+      if (!items.length) { return; }
+      CXAR.arm = null; CXAR.busy = true; CXAR.msg = 'Sending to eBay…'; cxArPaint();
+      var t0 = Date.now();
+      api('csRefundBoxSend', { items: items, confirm: 'SEND' }).then(function (r) {
+        var res = (r && r.results) || [];
+        CXAR.busy = false; CXAR.msg = 'Done in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s — ' + res.map(function (x) { return x.ref + ' ' + x.status + (x.amount ? ' £' + Number(x.amount).toFixed(2) : '') + (x.status !== 'SENT' && x.note ? ' (' + x.note + ')' : ''); }).join(' · ');
+        toast(CXAR.msg); cxArLoad(false);
+      }).catch(function (e) { CXAR.busy = false; CXAR.msg = 'Not sent: ' + ((e && e.message) || e); cxArLoad(false); });
+    };
+    var arm = function (key) {
+      if (CXAR.busy) { return; }
+      if (CXAR.arm === key && Date.now() - CXAR.armAt < 10000) { send(key === 'ALL' ? null : key); return; }
+      CXAR.arm = key; CXAR.armAt = Date.now(); cxArPaint();
+      setTimeout(function () { if (CXAR.arm === key && Date.now() - CXAR.armAt >= 10000) { CXAR.arm = null; cxArPaint(); } }, 10100);
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ar-send]'), function (el) { el.onclick = function () { arm(el.getAttribute('data-ar-send')); }; });
+    var go = $('cxArGo'); if (go) { go.onclick = function () { arm('ALL'); }; }
   }
   function cxpPaint() {
     var box = $('cxPo'); if (!box || !CXP.data) { return; }

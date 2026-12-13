@@ -6743,6 +6743,11 @@ async function csRefundBoxBuild(env, opts) {
       .bind(ref, day, c.row, c.account || '', c.ebay.return ? 'RETURN' : 'ORDER', String(s['Product Name'] || '').slice(0, 160), String(e.buyer || ''), ebayAmt, String(s['Refund TYP'] || ''), String(c.approval || ''), String(e.deadline || ''), c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, now, JSON.stringify(c.cols || {}), String(e.order_id || (c.ebay.order && c.ebay.order.id) || '')).run();
     rep.added++;
   }
+  /* rows eBay already refunded leave the box on their own (read-only record, no money) */
+  const alr = await env.DB.prepare("SELECT ref FROM cs_refund_box WHERE kind = 'ORDER' AND (status = 'ALREADY' OR (status = 'SENDING' AND go = 0))").all().catch(() => ({ results: [] }));
+  const recs = [];
+  for (const a of (alr.results || [])) { const d = await csRefundBoxRecordOnly(env, a.ref).catch(() => null); if (d) recs.push(d); }
+  if (recs.length) { rep.recorded = recs.map(d => d.ref); await csRefundBoxSheet(env, recs).catch(() => {}); }
   if (opts.notify && (rep.added || rep.refreshed)) {
     const w = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(ebay_amount) AS amt FROM cs_refund_box WHERE status IN ('AWAITING','FAILED')").first().catch(() => null);
     if (w && Number(w.n)) await queueNotify(env, 'management', 'refund_box', '💷 ' + w.n + ' approved refund' + (Number(w.n) > 1 ? 's' : '') + ' waiting for you (about £' + Number(w.amt || 0).toFixed(2) + ') — eBay Live Customer Service page, "Approved refunds · 11:30 PM" box. Pick Full or Partial and press Send.', 'refundbox:' + day);
@@ -6784,19 +6789,35 @@ async function csRefundBoxSend(env, items, by, waitUntil) {
   const finished = await Promise.all(jobs);
   for (const d of finished) out.push({ ref: d.ref, status: d.status, amount: d.amount, note: d.note, ms: d.ms });
   /* the sheet, after the answer */
-  const sheetWrites = async () => {
-    const cfg = await returnsCfg(env);
-    await Promise.all(finished.map(async d => {
-      if (!d.sheet_text || !d.cols || !d.cols.res) return;
-      const cells = { [d.cols.res]: d.sheet_text };
-      if (d.fill_date && d.cols.done) cells[d.cols.done] = { only_blank: true, value: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) };
-      try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: d.row_no, cells, guard: d.cols.id ? { col: d.cols.id, value: d.ref } : undefined }); await env.DB.prepare("UPDATE cs_refund_box SET note = note || ' · sheet written' WHERE ref = ?1").bind(d.ref).run(); }
-      catch (e) { await env.DB.prepare("UPDATE cs_refund_box SET note = note || ' · SHEET NOT WRITTEN: ' || ?2 WHERE ref = ?1").bind(d.ref, String(e && e.message || e).slice(0, 80)).run().catch(() => {}); }
-    }));
-    await flushNotifyQueue(env).catch(() => {});
-  };
-  if (waitUntil) waitUntil(sheetWrites().catch(() => {})); else await sheetWrites();
+  if (waitUntil) waitUntil(csRefundBoxSheet(env, finished).catch(() => {})); else await csRefundBoxSheet(env, finished);
   return { at: nowIso(), results: out };
+}
+async function csRefundBoxSheet(env, finished) {
+  const cfg = await returnsCfg(env);
+  await Promise.all(finished.map(async d => {
+    if (!d.sheet_text || !d.cols || !d.cols.res) return;
+    const cells = { [d.cols.res]: d.sheet_text };
+    if (d.fill_date && d.cols.done) cells[d.cols.done] = { only_blank: true, value: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) };
+    try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: d.row_no, cells, guard: d.cols.id ? { col: d.cols.id, value: d.ref } : undefined }); await env.DB.prepare("UPDATE cs_refund_box SET note = note || ' · sheet written' WHERE ref = ?1").bind(d.ref).run(); }
+    catch (e) { await env.DB.prepare("UPDATE cs_refund_box SET note = note || ' · SHEET NOT WRITTEN: ' || ?2 WHERE ref = ?1").bind(d.ref, String(e && e.message || e).slice(0, 80)).run().catch(() => {}); }
+  }));
+  await flushNotifyQueue(env).catch(() => {});
+}
+/* a row eBay ALREADY refunded is recorded by the Engine on its own — READ ONLY, it never sends anything: if eBay no
+   longer shows the order fully refunded / cancelled, the row stays in the box for the owner */
+async function csRefundBoxRecordOnly(env, ref) {
+  const row = await env.DB.prepare('SELECT * FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+  if (!row || row.kind !== 'ORDER' || /^(SENT|ALREADY_DONE|CLOSED_ON_EBAY)$/.test(String(row.status))) return null;
+  const o = await csAutoPostOrder(env, row.account, 'GET', 'https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(ref));
+  const oj = o.json || {};
+  if (!o.ok || !(/FULLY_REFUNDED/i.test(String(oj.orderPaymentStatus || '')) || /CANCELED|CANCELLED/i.test(String((oj.cancelStatus || {}).cancelState || '')))) return null;
+  const already = ((oj.paymentSummary || {}).refunds || []).reduce((s, x) => s + Number(((x.amount || {}).value) || 0), 0);
+  const note = 'eBay had already refunded £' + already.toFixed(2) + ' (' + (oj.orderPaymentStatus || '') + ') — recorded, nothing sent';
+  const cl = await env.DB.prepare("UPDATE cs_refund_box SET status = 'ALREADY_DONE', note = ?2, sent_at = ?3, amount = ?4 WHERE ref = ?1 AND status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY')").bind(ref, note, new Date().toISOString(), already).run();
+  if (!cl.meta || !cl.meta.changes) return null;
+  await csAutoPut(env, 'REFUND:' + ref + ':FULL', { kind: 'REFUND', account: row.account, ref, order_id: ref, amount: already, decision: 'APPROVED', status: 'DONE', note, mode: 'LIVE', done_at: new Date().toISOString() }).catch(() => {});
+  let cols = {}; try { cols = JSON.parse(row.cols || '{}'); } catch (e) {}
+  return { ref, row_no: row.row_no, cols, sheet_text: 'ALREADY REFUNDED on eBay £' + already.toFixed(2) + ' · ' + csAutoUk(new Date().toISOString()) + ' UK', fill_date: true };
 }
 /* one box row, straight to eBay */
 async function csRefundBoxOne(env, row, choice, amt) {
