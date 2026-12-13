@@ -267,8 +267,14 @@ function cronMap() {
     /* 13 Dec 2026 (owner): "Ask eBay to step in" — its OWN invocation at :01 every hour. At 00:01 UK it steps in on every
        item-not-received request the owner queued whose make-it-right window has closed (eBay closes it at 23:59); 01:01–05:01
        take what eBay opened later; every hour it finishes half-done checks and reads the cases eBay is deciding. It writes to
-       eBay, so it rides alone: no other job can spend its subrequest budget. */
+       eBay, so it rides alone: no other job can spend its subrequest budget.
+       :01 is also a peak-switch and price-pulse minute right after the heavy :00 slot, and :31 (the same kind of minute) once
+       never fired a job because the database refused work. So :03 — a minute nothing else in this map occupies — runs the
+       same job as the safety net: whatever :01 did not finish (or never started) is taken two minutes later. No double
+       step-in is possible: runJob's lock skips :03 while :01 is still running, every send is a conditional claim on its
+       row, and eBay is re-read the moment before each one. */
     '1 * * * *': [csStepInCron],
+    '3 * * * *': [csStepInCron],
     /* 12 Sept (owner: "3D Sellers sent perfect messages at the perfect time, no matter how many
        orders"). Buyer auto-messages get their OWN 5-minute invocation, offset two minutes after
        the five-minute order sync (:02, :07, :12 …): the sync lands a new order, and this tick scans it
@@ -6921,7 +6927,7 @@ async function ensureStepIn(env) {
 function stepinDay(iso) { const t = Date.parse(iso || ''); return isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }) : ''; }
 /* the courier's name as people write it; the first named candidate wins, else the tracking number's own shape */
 function stepinCarrier(cands, tracking) {
-  const NAMES = [[/royal\s*mail|^rm$/i, 'Royal Mail'], [/evri|hermes/i, 'Evri'], [/parcel\s*force/i, 'Parcelforce'], [/inpost/i, 'InPost'], [/^dpd|\bdpd\b/i, 'DPD'], [/yodel/i, 'Yodel'], [/dhl/i, 'DHL'], [/^ups$|\bups\b/i, 'UPS'], [/fedex/i, 'FedEx'], [/amazon/i, 'Amazon Logistics'], [/\bgls\b/i, 'GLS'], [/\btnt\b/i, 'TNT']];
+  const NAMES = [[/royal[\s_-]*mail|^rm$/i, 'Royal Mail'], [/evri|hermes/i, 'Evri'], [/parcel[\s_-]*force/i, 'Parcelforce'], [/inpost/i, 'InPost'], [/^dpd|\bdpd\b/i, 'DPD'], [/yodel/i, 'Yodel'], [/dhl/i, 'DHL'], [/^ups$|\bups\b/i, 'UPS'], [/fedex/i, 'FedEx'], [/amazon/i, 'Amazon Logistics'], [/\bgls\b/i, 'GLS'], [/\btnt\b/i, 'TNT']];
   for (const c of (cands || [])) {
     const v = String(c || '').trim();
     if (!v || /^other$/i.test(v) || /cainiao|china|yanwen|4px|yun\s*express|sunyou|wanb/i.test(v)) continue;
@@ -6942,12 +6948,14 @@ function stepinUkAt(day, hh, mm) {
   const h = csAutoUkHour(t); if (h !== hh) t -= ((h - hh + 24) % 24) * 3600000;
   return t;
 }
-/* the run that will take a queued row: the next hourly :01 tick while inside tonight's window (00:01–05:01 UK), else 00:01 UK of the next night */
+/* the run that will take a queued row: the next hourly :01 tick while inside the night window (00:01–05:01 UK, as
+   csStepInCron runs it), else 00:01 UK of the next night */
 function stepinRunAt(opensIso, nowMs) {
   const base = Math.max(nowMs || Date.now(), Date.parse(opensIso || '') || 0);
-  const h = csAutoUkHour(base);
-  if (h < 5) { let t = Math.floor(base / 3600000) * 3600000 + 60000; if (t < base) t += 3600000; return new Date(t).toISOString(); }
-  return new Date(stepinUkAt(csAutoUkDay(base + (24 - h) * 3600000 + 1800000), 0, 1)).toISOString();
+  let t = Math.floor(base / 3600000) * 3600000 + 60000; if (t < base) t += 3600000;
+  const h = csAutoUkHour(t);
+  if (h < 6) return new Date(t).toISOString();
+  return new Date(stepinUkAt(csAutoUkDay(t + (24 - h) * 3600000 + 1800000), 0, 1)).toISOString();
 }
 /* the eBay case a step-in (or the buyer) opened from a request: same account, item and buyer, the transaction when the copy names it */
 async function stepinFindCase(env, account, itemId, buyer, txn, since) {
@@ -7084,7 +7092,9 @@ async function stepinInrFacts(env, account, d, dispatchMode) {
   const courierFirst = P ? S(P.national_at || P.arrived_uk_at || P.first_scan_at, 40) : '';
   if (dispatchMode === 'courier' && courierFirst) { o.dispatch = courierFirst; o.dispatch_src = "courier's first UK scan"; }
   else { o.dispatch = o.shipped_at || (P ? S(P.first_scan_at, 40) : ''); o.dispatch_src = o.shipped_at ? "eBay's dispatch record" : 'first courier scan'; }
-  o.carrier = stepinCarrier([P && P.dest_cp], o.tracking) || stepinCarrier([o.f_carrier, o.ebay_carrier, P && P.courier], '');
+  /* the UK courier that delivered (the parcel record), else the carrier the dispatch was marked with on eBay, else the
+     tracking number's own shape */
+  o.carrier = stepinCarrier([P && P.dest_cp, o.f_carrier, o.ebay_carrier, P && P.courier], o.tracking);
   return o;
 }
 /* one row of the box, checked: eBay live + the parcel record → facts, checks, the text, and where it stands */
@@ -33994,11 +34004,14 @@ const ROUTES = {
       const rs = await env.DB.prepare("SELECT * FROM cs_stepin WHERE status != 'DISMISSED' AND NOT (status IN ('CONCLUDED','CLOSED','NOT_INR') AND COALESCE(NULLIF(concluded_at, ''), checked_at, '') < ?1) ORDER BY CASE status WHEN 'CHECKING' THEN 0 WHEN 'CHECKED' THEN 1 WHEN 'FAILED' THEN 2 WHEN 'HELD' THEN 3 WHEN 'QUEUED' THEN 4 WHEN 'SENDING' THEN 5 WHEN 'STEPPED_IN' THEN 6 WHEN 'WATCHING' THEN 7 WHEN 'CONCLUDED' THEN 8 ELSE 9 END, opens_at ASC, added_at ASC LIMIT 300").bind(old).all().catch(() => ({ results: [] }));
       const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
       const rows = (rs.results || []).map(r => Object.assign({}, r, { facts: J(r.facts || '{}', {}), checks: J(r.checks || '[]', []),
-        open_now: !r.opens_at || Date.parse(r.opens_at) <= Date.now(), run_at: (r.status === 'QUEUED' || r.status === 'CHECKED') ? stepinRunAt(r.opens_at) : '',
+        open_now: !r.opens_at || Date.parse(r.opens_at) <= Date.now(), run_at: /^(QUEUED|CHECKED|FAILED)$/.test(r.status) ? stepinRunAt(r.opens_at) : '',
         stale: r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 5 * 60000) }));
       const ib = await env.DB.prepare("SELECT token, status, note, refs, at FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING','NOT_FOUND','NOT_INR') OR (status = 'DONE' AND note != '' AND at >= ?1) ORDER BY at DESC LIMIT 100").bind(new Date(Date.now() - 86400000).toISOString()).all().catch(() => ({ results: [] }));
       const runs = await env.DB.prepare('SELECT at, kind, report FROM cs_stepin_runs ORDER BY id DESC LIMIT 6').all().catch(() => ({ results: [] }));
-      return { at: nowIso, uk_hour: csAutoUkHour(), next_run: stepinRunAt('', Date.now()), took, pending: work.pending || 0,
+      /* proof the hourly tick is alive: runJob's own record of the job (a success clears last_error) */
+      const tk = await env.DB.prepare("SELECT last_ok, last_error FROM sync_state WHERE job = 'csStepInCron' AND account = ''").first().catch(() => null);
+      const tick = tk ? { ok: tk.last_ok ? String(tk.last_ok).replace(' ', 'T') + 'Z' : '', err: String(tk.last_error || '').slice(0, 200) } : null;
+      return { at: nowIso, uk_hour: csAutoUkHour(), next_run: stepinRunAt('', Date.now()), took, pending: work.pending || 0, tick,
         auto: await tfFlag(env, 'cs_stepin_auto', 'off'), dispatch: await tfFlag(env, 'cs_stepin_dispatch', 'ebay'), template: await stepinTpl(env), default_template: STEPIN_TPL_DEFAULT,
         rows, inbox: ib.results || [], runs: (runs.results || []).map(x => ({ at: x.at, kind: x.kind, report: J(x.report, null) })) };
     },

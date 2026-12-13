@@ -1837,26 +1837,54 @@
      numbers (one or hundreds, any account) or take every open request; the Engine finds whose each is, reads eBay and the
      parcel record, and writes the owner's SOP text with that parcel's own facts in paragraph 2. Nothing reaches eBay until
      a row is sent: Tonight 00:01 (queued for the 00:01 UK run) or Step in now (only where eBay's window is already over),
-     each a two-press button. After the step-in the Engine reads eBay every hour until the case is closed and reports back.
+     After the step-in the Engine reads eBay every hour until the case is closed and reports back.
+     Same day (owner): "show me which message you are going to attach and send, so I can confirm" — every row shows its own
+     paragraph 2, and every send opens a confirmation listing the FULL message eBay will get with each case; nothing is
+     queued until "Yes". The box is the FIRST thing on the page (the owner could not find it under the refund box), and it
+     draws at once with a loading line instead of waiting for the Engine.
      Click boxes only, never dropdowns. Management only; hidden for everyone else. */
-  var CXSI = { data: null, pick: {}, open: {}, busy: false, msg: '', arm: null, armAt: 0, poll: null, tplOpen: false, draft: '', tplDraft: null };
+  var CXSI = { data: null, err: '', pick: {}, open: {}, busy: false, msg: '', arm: null, armAt: 0, poll: null, tplOpen: false, draft: '', tplDraft: null, confirm: null, confirmScroll: false };
+  function cxSiOk() { return !!(STATE.user && (STATE.user.role === 'Management' || STATE.user.super)); }
+  /* the case's own lines — paragraph 2 exactly as the message carries it */
+  function cxSiP2(f) { f = f || {}; return 'Carrier: ' + (f.carrier || '[missing]') + '\nTracking Number: ' + (f.tracking || '[missing]') + '\nDispatch Date: ' + (f.dispatch_date || '[missing]') + '\nDelivery Date: ' + (f.delivery_date || '[missing]') + '\nDelivery Status: ' + (f.delivery_status || '[missing]'); }
+  function cxSiConfirmHtml(d) {
+    var c = CXSI.confirm, now = c.when === 'now';
+    var rows = (d.rows || []).filter(function (r) { return c.refs.indexOf(r.ref) >= 0; });
+    var n = rows.length;
+    var h = '<div id="cxSiConf" style="margin:6px 0 14px;padding:12px 14px;border:2px solid #f0b429;border-radius:8px;background:rgba(240,180,41,.06)">' +
+      '<div style="font-weight:700;font-size:14px">' + (now ? 'Step in now on ' : 'Queue for the 00:01 UK run: ') + n + ' case' + (n > 1 ? 's' : '') + ' — below is the exact message eBay will get with ' + (n > 1 ? 'each one' : 'it') + '. Please read and confirm.</div>';
+    rows.forEach(function (r) {
+      h += '<div style="margin-top:12px"><b>' + esc(r.account) + '</b> · request ' + esc(r.inquiry_id) + (r.order_id ? ' · order ' + esc(r.order_id) : '') + (r.buyer ? ' · ' + esc(r.buyer) : '') +
+        ' — <span style="color:#58a6ff;font-weight:600">' + (now ? (r.open_now ? 'steps in the moment you press Yes' : 'eBay opens it ' + esc(cxUk(r.opens_at)) + ' UK, so it is queued for that night') : 'steps in ' + esc(cxUk(r.run_at || d.next_run)) + ' UK') + '</span>' +
+        '<pre style="white-space:pre-wrap;margin:6px 0 0;padding:10px 12px;background:rgba(255,255,255,.05);border-radius:6px;font:13px/1.45 ui-sans-serif,system-ui">' + esc(r.message || '') + '</pre></div>';
+    });
+    if (!n) { h += '<div class="mute" style="margin-top:8px">These cases are no longer waiting to be sent.</div>'; }
+    h += '<div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">' +
+      (n ? '<span class="cx-box on" id="cxSiYes" style="background:#238636;border-color:#238636;color:#fff">' + (CXSI.busy ? 'Working…' : now ? 'Yes — step in now with ' + (n > 1 ? 'these ' + n + ' messages' : 'this message') + ' ▸' : 'Yes — queue ' + (n > 1 ? 'these ' + n + ' messages' : 'this message') + ' for 00:01 ▸') + '</span>' : '') +
+      '<span class="cx-box sm" id="cxSiNo">Cancel</span><span class="mute">Nothing goes to eBay until you press Yes.</span></div></div>';
+    return h;
+  }
   var CXSI_ST = { CHECKING: ['Checking on eBay…', '#58a6ff'], CHECKED: ['Ready — pick and send', '#f0b429'], HELD: ['Not sendable', '#f85149'], FAILED: ['eBay refused', '#f85149'], QUEUED: ['Queued for the 00:01 run', '#58a6ff'], SENDING: ['Stepping in…', '#58a6ff'],
     STEPPED_IN: ['Stepped in — waiting for eBay’s decision', '#3fb950'], WATCHING: ['eBay already on it — waiting for eBay’s decision', '#3fb950'], CONCLUDED: ['Concluded', '#3fb950'], CLOSED: ['Closed on eBay — nothing needed', '#8b949e'], NOT_INR: ['Not item-not-received', '#8b949e'] };
   function cxSiLoad(payload) {
     var box = $('cxSi'); if (!box) { return; }
-    return api('csStepIn', payload || {}).then(function (r) { CXSI.data = r; if (payload) { CXSI.busy = false; } cxSiPaint(); cxSiPollIf(); })
-      .catch(function (e) { if (payload) { CXSI.busy = false; CXSI.msg = 'Not checked: ' + ((e && e.message) || e); cxSiPaint(); cxSiPollIf(); } else if (!CXSI.data) { box.innerHTML = ''; } else { cxSiPollIf(); } });
+    if (!cxSiOk()) { box.innerHTML = ''; return; }
+    if (!CXSI.data) { cxSiPaint(); }
+    return api('csStepIn', payload || {}).then(function (r) { CXSI.data = r; CXSI.err = ''; if (payload) { CXSI.busy = false; } cxSiPaint(); cxSiPollIf(); })
+      .catch(function (e) { var m = (e && e.message) || String(e); if (payload) { CXSI.busy = false; CXSI.msg = 'Not checked: ' + m; } else { CXSI.err = m; } cxSiPaint(); cxSiPollIf(); });
   }
   function cxSiPollIf() {
     clearTimeout(CXSI.poll);
-    var d = CXSI.data; if (!d) { return; }
+    var d = CXSI.data;
+    if (!d) { if (CXSI.err) { CXSI.poll = setTimeout(function () { if ($('cxSi')) { cxSiLoad(); } }, 15000); } return; }
     var busy = (d.pending || 0) > 0 || (d.rows || []).some(function (r) { return r.status === 'CHECKING' || r.status === 'SENDING'; });
     if (busy) { CXSI.poll = setTimeout(function () { if ($('cxSi')) { cxSiLoad(); } }, 3000); }
   }
   function cxSiPaint() {
-    var box = $('cxSi'); if (!box || !CXSI.data) { return; }
+    var box = $('cxSi'); if (!box) { return; }
     var fa = document.activeElement, faId = fa && box.contains(fa) ? fa.id : '', sel = faId ? [fa.selectionStart, fa.selectionEnd] : null;
-    var d = CXSI.data, rows = d.rows || [];
+    var loading = !CXSI.data;
+    var d = CXSI.data || { rows: [], inbox: [], runs: [], auto: 'off', dispatch: 'ebay', template: '', default_template: '', next_run: '' }, rows = d.rows || [];
     var armed = function (k) { return CXSI.arm === k && Date.now() - CXSI.armAt < 10000; };
     var red = 'background:#da3633;border-color:#da3633;color:#fff';
     var of = function (sts) { return rows.filter(function (r) { return sts.indexOf(r.status) >= 0; }); };
@@ -1865,11 +1893,14 @@
     var picked = ready.filter(function (r) { return CXSI.pick[r.ref] === 'TONIGHT'; });
     var nQ = of(['QUEUED', 'SENDING']).length, nE = of(['STEPPED_IN', 'WATCHING']).length, nC = of(['CONCLUDED', 'CLOSED']).length, nH = of(['HELD']).length + of(['FAILED']).filter(function (r) { return !r.go; }).length, nK = of(['CHECKING']).length;
     var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #58a6ff"><div class="bd">' +
-      '<div class="cx-lbl" style="margin-top:0">Ask eBay to step in · item not received · 00:01 UK<span class="r">next run ' + esc(cxUk(d.next_run)) + ' UK · after a step-in eBay is read every hour until the case is closed</span></div>';
+      '<div class="cx-lbl" style="margin-top:0">Ask eBay to step in · item not received · 00:01 UK<span class="r">' + (d.next_run ? 'next run ' + esc(cxUk(d.next_run)) + ' UK · ' : '') + 'after a step-in eBay is read every hour until the case is closed</span></div>';
+    if (CXSI.confirm && !loading) { h += cxSiConfirmHtml(d); }
     var tally = [[ready.length, 'ready for you', '#f0b429'], [nQ, 'queued for 00:01', '#58a6ff'], [nE, 'with eBay, waiting for its decision', '#3fb950'], [nC, 'concluded', '#3fb950'], [nH, 'not sendable', '#f85149'], [nK, 'being checked', '#58a6ff']].filter(function (x) { return x[0]; });
     h += '<div style="display:flex;flex-wrap:wrap;gap:16px;margin:2px 0 10px;font-size:13px">' + tally.map(function (x) { return '<span><b style="color:' + x[2] + '">' + x[0] + '</b> ' + x[1] + '</span>'; }).join('') +
-      (nC && !ready.length && !nQ && !nE && !nK ? '<span style="color:#3fb950;font-weight:700">All clear — every case sent is concluded ✓</span>' : '') + (!rows.length ? '<span class="mute">Nothing on the box yet.</span>' : '') + '</div>';
-    h += '<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><textarea id="cxSiIn" rows="3" spellcheck="false" placeholder="Paste request, case, order or tracking numbers — one per line, or separated by spaces or commas. Any account: the Engine finds whose each one is." style="flex:1 1 420px;min-height:66px;font:13px/1.4 ui-monospace,monospace">' + esc(CXSI.draft || '') + '</textarea>' +
+      (nC && !ready.length && !nQ && !nE && !nK ? '<span style="color:#3fb950;font-weight:700">All clear — every case sent is concluded ✓</span>' : '') +
+      (loading ? '<span class="mute">' + (CXSI.err ? 'Could not load the list (' + esc(CXSI.err) + ') — trying again; pasting IDs still works' : 'Loading the list…') + '</span>' : !rows.length ? '<span class="mute">Nothing on the box yet.</span>' : '') + '</div>';
+    h += '<div style="font-size:12.5px;font-weight:600;margin:0 0 4px">Paste the IDs here — case, request, order or tracking numbers, one or many, any account:</div>' +
+      '<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><textarea id="cxSiIn" rows="3" spellcheck="false" placeholder="e.g. 5392101018 or 12-15495-64236 or QP296181700GB — one per line, or separated by spaces or commas. The Engine finds whose account each one is." style="flex:1 1 420px;min-height:66px;font:13px/1.4 ui-monospace,monospace">' + esc(CXSI.draft || '') + '</textarea>' +
       '<div style="display:flex;flex-direction:column;gap:6px"><span class="cx-box on" id="cxSiGo">' + (CXSI.busy ? 'Checking…' : 'Check these ▸') + '</span><span class="cx-box sm" id="cxSiOpen">Take every open request ▸</span></div></div>';
     h += '<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin-top:8px;font-size:12.5px">' +
       '<span>Every night at 00:01: <span class="cx-box sm' + (d.auto !== 'on' ? ' on' : '') + '" data-si-auto="off">Only what I send</span> <span class="cx-box sm' + (d.auto === 'on' ? ' on' : '') + '" data-si-auto="on" style="' + (armed('AUTO') ? red : '') + '">' + (armed('AUTO') ? 'Press again: every open request, every night' : 'Every open request') + '</span></span>' +
@@ -1897,8 +1928,8 @@
         if ((r.status === 'CHECKED' || r.status === 'FAILED') && r.go) {
           var p = CXSI.pick[r.ref];
           pick = '<span class="cx-box sm' + (p === 'TONIGHT' ? ' on' : '') + '" data-si-p="' + esc(r.ref) + '" data-v="TONIGHT">Tonight 00:01</span> <span class="cx-box sm' + (p === 'HOLD' ? ' on' : '') + '" data-si-p="' + esc(r.ref) + '" data-v="HOLD">Hold</span>' +
-            (p === 'TONIGHT' ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="cx-box sm on" data-si-send="' + esc(r.ref) + '" style="' + (armed('T:' + r.ref) ? red : '') + '">' + (armed('T:' + r.ref) ? 'Press again to queue ▸' : 'Send to tonight ▸') + '</span>' +
-              (r.open_now ? '<span class="cx-box sm" data-si-now="' + esc(r.ref) + '" style="' + (armed('N:' + r.ref) ? red : '') + '">' + (armed('N:' + r.ref) ? 'Press again to step in now ▸' : 'Step in now ▸') + '</span>' : '') + '</div>' : '');
+            (p === 'TONIGHT' ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><span class="cx-box sm on" data-si-send="' + esc(r.ref) + '">Send to tonight ▸</span>' +
+              (r.open_now ? '<span class="cx-box sm" data-si-now="' + esc(r.ref) + '">Step in now ▸</span>' : '') + '</div>' : '');
         } else if (r.status === 'QUEUED') {
           pick = '<div>steps in <b>' + esc(cxUk(r.run_at)) + '</b> UK</div><span class="cx-box sm" data-si-unq="' + esc(r.ref) + '" style="margin-top:4px">Take off the queue</span>';
         } else if (r.status === 'HELD' || r.status === 'FAILED') {
@@ -1910,10 +1941,12 @@
         h += '<tr style="border-top:1px solid rgba(255,255,255,.08);vertical-align:top"><td style="padding:8px 4px"><b>' + esc(r.account) + '</b> · ' + (r.kind === 'CASE' ? 'case ' + esc(r.case_id) : 'request ' + esc(r.inquiry_id)) +
             (r.order_id ? '<div class="mute">order ' + esc(r.order_id) + '</div>' : '') + (r.kind === 'INR' && r.case_id ? '<div class="mute">eBay case ' + esc(r.case_id) + '</div>' : '') + (Number(r.claim) ? '<div class="mute">claim £' + Number(r.claim).toFixed(2) + '</div>' : '') + '</td>' +
           '<td>' + esc(r.buyer || '') + '<div class="mute">' + esc(String(r.title || (r.item_id ? 'item ' + r.item_id : '')).slice(0, 64)) + '</div></td>' +
-          '<td>' + (f.tracking ? esc(f.carrier || '?') + ' · ' + esc(f.tracking) + (r.kind === 'INR' ? '<div class="mute">dispatched ' + esc(f.dispatch_date || '—') + ' · delivered ' + esc(f.delivery_date || '—') + '</div>' : '') : '<span class="mute">—</span>') +
-            (r.message ? '<div><span class="cx-box sm" data-si-msg="' + esc(r.ref) + '" style="margin-top:4px">' + (CXSI.open[r.ref] ? 'Hide the text' : 'See the text') + '</span></div>' : '') + '</td>' +
+          '<td>' + (r.kind === 'INR' && r.message ? '<pre style="white-space:pre-wrap;margin:0;padding:6px 8px;background:rgba(255,255,255,.04);border-radius:6px;font:12.5px/1.45 ui-sans-serif,system-ui">' + esc(cxSiP2(f)) + '</pre>'
+              : f.tracking ? esc(f.carrier || '?') + ' · ' + esc(f.tracking) : '<span class="mute">—</span>') +
+            (r.message ? '<div><span class="cx-box sm" data-si-msg="' + esc(r.ref) + '" style="margin-top:4px">' + (CXSI.open[r.ref] ? 'Hide the full message' : 'See the full message') + '</span></div>' : '') + '</td>' +
           '<td>' + (r.status === 'CHECKING' ? '<span class="mute">…</span>' : badC.length ? badC.map(function (c) { return '<div style="color:#f85149">✘ ' + esc(c.text) + '</div>'; }).join('') : allOk ? '<span style="color:#3fb950">✔ all ' + r.checks.length + ' passed</span>' + (CXSI.open[r.ref] ? (r.checks || []).map(function (c) { return '<div class="mute">✔ ' + esc(c.text) + '</div>'; }).join('') : '') : '') + '</td>' +
-          '<td>' + (r.kind === 'INR' && r.opens_at && /^(CHECKED|FAILED|HELD|QUEUED)$/.test(r.status) ? esc(cxUk(r.opens_at)) + (r.open_now ? '<div class="mute">open now</div>' : '') : '<span class="mute">—</span>') + '</td>' +
+          '<td>' + (r.kind === 'INR' && r.opens_at && /^(CHECKED|FAILED|HELD|QUEUED)$/.test(r.status) ? esc(cxUk(r.opens_at)) + (r.open_now ? '<div class="mute">open now</div>' : '') +
+              (r.run_at && r.go && r.status !== 'HELD' ? '<div style="color:#58a6ff">we step in ' + esc(cxUk(r.run_at)) + '</div>' : '') : '<span class="mute">—</span>') + '</td>' +
           '<td>' + pick + '</td>' +
           '<td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' +
             (r.outcome ? '<div style="font-weight:600;color:' + (/refunded £/.test(r.outcome) ? '#f0b429' : '#3fb950') + '">' + esc(r.outcome) + '</div>' : '') +
@@ -1925,8 +1958,9 @@
       h += '</tbody></table>';
     }
     h += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:10px;margin-top:6px;border-top:1px solid rgba(255,255,255,.08)">' +
-      (picked.length > 1 ? '<span class="cx-box on" id="cxSiAll" style="' + (armed('ALL') ? red : '') + '">' + (CXSI.busy ? 'Sending…' : armed('ALL') ? 'Press again to queue all ' + picked.length + ' ▸' : 'Send all ' + picked.length + ' picked to tonight’s 00:01 run ▸') + '</span>' : '') +
-      '<span class="mute">' + esc(CXSI.msg || 'Nothing reaches eBay until you send a row. Each request is stepped in once, ever; eBay is read again the moment before.') + '</span></div>';
+      (picked.length > 1 ? '<span class="cx-box on" id="cxSiAll">' + (CXSI.busy ? 'Sending…' : 'Send all ' + picked.length + ' picked to the 00:01 run ▸') + '</span>' : '') +
+      '<span class="mute">' + esc(CXSI.msg || 'Nothing reaches eBay until you confirm the message. Each request is stepped in once, ever; eBay is read again the moment before.') + '</span></div>';
+    if (!loading) { h += '<div class="mute" style="margin-top:6px;font-size:12px">Engine’s step-in tick (every hour at :01, safety net :03): ' + (d.tick && d.tick.err ? '<span style="color:#f85149">last attempt failed — ' + esc(d.tick.err) + '</span>' : d.tick && d.tick.ok ? 'last ran ' + esc(cxUk(d.tick.ok)) + ' UK ✓' : 'not run yet') + '</div>'; }
     var lastRun = (d.runs || []).filter(function (x) { return x.kind === 'RUN' && x.report; })[0];
     if (lastRun) { var rp = lastRun.report; h += '<div class="mute" style="margin-top:6px;font-size:12px">Last run ' + esc(cxUk(lastRun.at)) + ' UK: ' + (rp.stepped || []).length + ' stepped in' + ((rp.failed || []).length ? ' · ' + rp.failed.length + ' refused by eBay' : '') + ((rp.held || []).length ? ' · ' + rp.held.length + ' held' : '') + ((rp.closed || []).length ? ' · ' + rp.closed.length + ' already closed' : '') + (rp.waiting ? ' · ' + rp.waiting + ' waiting for eBay to open' : '') + '</div>'; }
     h += '</div></div>';
@@ -1947,7 +1981,7 @@
       var t0 = Date.now();
       api('csStepInSend', { refs: refs, when: when, confirm: 'STEPIN' }).then(function (r) {
         var res = (r && r.results) || [];
-        CXSI.busy = false;
+        CXSI.busy = false; CXSI.confirm = null;
         CXSI.msg = (when === 'now' ? 'Done in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s — ' : 'Queued for ' + cxUk(r.run_at) + ' UK — ') + res.map(function (x) { return x.ref + ' ' + x.status + (x.status !== 'QUEUED' && x.status !== 'STEPPED_IN' && x.note ? ' (' + x.note + ')' : ''); }).join(' · ');
         toast(CXSI.msg); cxSiLoad();
       }).catch(function (e) { CXSI.busy = false; CXSI.msg = 'Not sent: ' + ((e && e.message) || e); cxSiLoad(); });
@@ -1962,12 +1996,17 @@
     var cl = $('cxSiClr'); if (cl) { cl.onclick = function () { set({ clear_inbox: true }); }; }
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-p]'), function (el) { el.onclick = function () { CXSI.pick[el.getAttribute('data-si-p')] = el.getAttribute('data-v'); cxSiPaint(); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-msg]'), function (el) { el.onclick = function () { var k = el.getAttribute('data-si-msg'); CXSI.open[k] = !CXSI.open[k]; cxSiPaint(); }; });
-    Array.prototype.forEach.call(box.querySelectorAll('[data-si-send]'), function (el) { el.onclick = function () { var k = el.getAttribute('data-si-send'); arm('T:' + k, function () { send([k], 'tonight'); }); }; });
-    Array.prototype.forEach.call(box.querySelectorAll('[data-si-now]'), function (el) { el.onclick = function () { var k = el.getAttribute('data-si-now'); arm('N:' + k, function () { send([k], 'now'); }); }; });
+    /* every send first shows the full message(s) to confirm; "Yes" is the send */
+    var ask = function (refs, when) { if (CXSI.busy || !refs.length) { return; } CXSI.confirm = { refs: refs, when: when }; CXSI.confirmScroll = true; CXSI.msg = ''; cxSiPaint(); };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-si-send]'), function (el) { el.onclick = function () { ask([el.getAttribute('data-si-send')], 'tonight'); }; });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-si-now]'), function (el) { el.onclick = function () { ask([el.getAttribute('data-si-now')], 'now'); }; });
+    var yes = $('cxSiYes'); if (yes) { yes.onclick = function () { if (CXSI.busy || !CXSI.confirm) { return; } var c = CXSI.confirm; send(c.refs.filter(function (k) { return rows.some(function (r) { return r.ref === k; }); }), c.when); }; }
+    var no = $('cxSiNo'); if (no) { no.onclick = function () { CXSI.confirm = null; cxSiPaint(); }; }
+    var cf = $('cxSiConf'); if (cf && CXSI.confirmScroll) { CXSI.confirmScroll = false; try { cf.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { cf.scrollIntoView(); } }
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-unq]'), function (el) { el.onclick = function () { set({ unqueue: [el.getAttribute('data-si-unq')] }, 'Taken off the queue'); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-re]'), function (el) { el.onclick = function () { set({ recheck: [el.getAttribute('data-si-re')] }); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-dis]'), function (el) { el.onclick = function () { set({ dismiss: [el.getAttribute('data-si-dis')] }); }; });
-    var all = $('cxSiAll'); if (all) { all.onclick = function () { arm('ALL', function () { send(picked.map(function (r) { return r.ref; }), 'tonight'); }); }; }
+    var all = $('cxSiAll'); if (all) { all.onclick = function () { ask(picked.map(function (r) { return r.ref; }), 'tonight'); }; }
   }
   function cxpPaint() {
     var box = $('cxPo'); if (!box || !CXP.data) { return; }
@@ -2138,8 +2177,8 @@
         '<div class="cx-top shut" id="cxTop"></div>' +
         /* 9 Dec 16:50 (owner): the research bar and the eBay cases boxes stay on top, open, exactly as before — never folded */
         '<div id="cxHeld" data-hm-mount data-hm-src="cs"></div>' +
-        '<div id="cxAr"></div>' +
         '<div id="cxSi"></div>' +
+        '<div id="cxAr"></div>' +
         '<div class="cx-main"><div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
