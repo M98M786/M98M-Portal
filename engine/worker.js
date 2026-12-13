@@ -421,15 +421,26 @@ export default {
        INSERT threw ReferenceError into an empty catch, and the ledger stayed at zero rows for a
        day while every refusal looked like "no errors". Declared here, visible to both. */
     let ctx2 = { env, user: null, email: '' };
-    /* read once: the catch below needs the same two answers the lock check used */
-    const callerIp = ipKey(req.headers.get('cf-connecting-ip'));
-    const ipFree = officeExempt(env.OFFICE_IP, callerIp);
+    /* read once, and outside nothing: fetch() has no outer catch, so a throw up here would answer
+       1101 with no CORS headers — the "Failed to fetch" that once locked the whole staff out. */
+    let callerIp = '', ipFree = false;
     try {
-      /* An address that has failed 20 times in 10 minutes is refused for 15, before a single
-         byte of auth work is done — no tokeninfo round trip, no D1 read, nothing to run a bill
-         up with. The refusal is the ORDINARY 'auth', never a distinct message: a lock that
-         announces itself is a lock that tells the guesser when to come back. */
-      if (!ipFree && throttleLocked(THROTTLE, callerIp, Date.now())) throw new AuthError('auth');
+      callerIp = ipKey(req.headers.get('cf-connecting-ip'));
+      ipFree = officeExempt(env.OFFICE_IP, callerIp);
+    } catch (e) { callerIp = ''; ipFree = false; }
+    /* A locked address is ANSWERED here, never thrown. Thrown, it landed in the catch below, was
+       counted as one more failure, and re-armed the lock off its own refusal for ever — measured
+       at two refused calls a minute holding an address locked indefinitely, with a management bell
+       every 15 minutes all night. Answering also skips the catch's own per-failure writes, which
+       is the only way the "nothing to run a bill up with" claim is actually true.
+       A 'public' route is never locked: getPublicConfig is where a browser learns which Google
+       client to sign in with, and a locked caller who cannot read it sees only "Backend not
+       reachable yet." The refusal stays the ORDINARY 'auth' — a lock that announces itself tells
+       the guesser when to come back. */
+    if (!ipFree && route.auth !== 'public' && throttleLocked(THROTTLE, callerIp, Date.now())) {
+      return json({ ok: false, error: 'auth' }, 200, cors);
+    }
+    try {
       if (route.auth === 'sync') {
         if (String(body.key || '') !== (await secret(env, 'SYNC_KEY'))) throw new AuthError('auth');
       } else if (route.auth === 'tracking') {
@@ -543,20 +554,29 @@ export default {
           const c = Number(await env.HOT.get(k)) || 0;
           await env.HOT.put(k, String(c + 1), { expirationTtl: 172800 });
         } catch (e2) {}
-        /* and per ADDRESS, in memory. Only the moment it locks is written down. */
-        if (!ipFree) {
+        /* and per ADDRESS, in memory. Only a GUESSABLE credential counts (see authFailCountable):
+           a role refusal of an identified person, or a tab whose session simply lapsed, is not an
+           attack. Only the moment it locks is written down. */
+        if (!ipFree && authFailCountable(body, ctx2.user, officeGateOff())) {
           const hit = throttleNote(THROTTLE, callerIp, Date.now());
           if (hit.justLocked) {
+            const lockRef = 'engine:lock:' + ukDate('') + ':' + (callerIp || 'none').replace(/[^a-z0-9]/gi, '');
             try {
               await ensureSecuritySchema(env);
               await env.DB.prepare(
                 "INSERT INTO security_events (kind, subject, detail, ip, created_at) VALUES ('ip_lockout', ?1, ?2, ?1, datetime('now'))"
               ).bind(callerIp || '(no address)',
                 hit.count + ' refused calls in 10 minutes — locked for 15. Last action attempted: ' + String(action).slice(0, 60)).run();
-              await queueNotify(env, 'management', 'Security',
+              /* notif_live's unique index is on as_id only and is PARTIAL on as_id != '', which
+                 queueNotify leaves empty — so without this check every lockout files a fresh bell
+                 to every manager plus a full approved-users scan. alert_log already dedupes by
+                 (to_addr, ref); the bell has to be checked against it by hand, as securitySweep does. */
+              const seen = await env.DB.prepare('SELECT 1 AS x FROM alert_log WHERE to_addr = ?1 AND ref = ?2')
+                .bind('management', lockRef).first();
+              if (!seen) await queueNotify(env, 'management', 'Security',
                 'ADDRESS LOCKED: ' + (callerIp || 'an unknown address') + ' was refused ' + hit.count
                 + ' times in 10 minutes and is now blocked for 15 minutes (last tried: ' + String(action).slice(0, 60) + ')',
-                'engine:lock:' + ukDate('') + ':' + (callerIp || 'none').replace(/[^a-z0-9]/gi, ''));
+                lockRef);
             } catch (e3) { /* the lock itself already holds; the paperwork must never break it */ }
           }
         }
@@ -744,7 +764,40 @@ const THROTTLE_WINDOW_MS = 600000;    // 10 minutes, rolling — never a fixed b
 const THROTTLE_MAX = 20;              // failures inside that window
 const THROTTLE_LOCK_MS = 900000;      // 15 minutes of refusal
 
-function ipKey(ip) { return String(ip == null ? '' : ip).trim(); }
+/* IPv6 is bucketed by /64, not by address: a home connection is handed a whole /64, so keying on
+   the full address gave one attacker 2^64 buckets of 20 free guesses each, and privacy-extension
+   rotation defeated the counter by accident. IPv4 keeps its exact address. */
+function ipKey(ip) {
+  const a = String(ip == null ? '' : ip).trim().toLowerCase();
+  if (!a || a.indexOf(':') < 0) return a;
+  const head = a.split(':').slice(0, 4);
+  while (head.length < 4) head.push('');
+  return head.join(':') + '::/64';
+}
+
+/* WHAT MAY EVER FEED THE LOCK. The first cut counted every AuthError, and AuthError is overloaded
+   in this engine: of 149 throw sites, 97 are ROLE refusals of somebody we have already identified
+   (route.auth === 'mgmt', the adtool role gate, 130-odd per-route checks). Counting those meant a
+   Lister opening a screen whose cached rail still listed a module they had lost looked exactly like
+   a brute-force attack. Two rules, both necessary:
+     1. If we know WHO is asking, it is not guessing. A role refusal never counts.
+     2. A 64-hex session token cannot be guessed (1 in 2^256), so a session that merely lapsed is a
+        tab that needs to sign in again, not an attacker. index.html records one idle tab firing an
+        auth failure a MINUTE for eight hours — that single tab would have locked the office.
+   What is left is what the lock is actually for: a wrong shared KEY, a forged or foreign ID TOKEN,
+   and bare credential-less probing. */
+function authFailCountable(body, user, gateOff) {
+  if (user) return false;                                   // identified: a permission answer, not a guess
+  const b = body || {};
+  const sessionShaped = /^[0-9a-f]{64}$/i.test(String(b.session || ''));
+  if (sessionShaped && !b.key && !b.idToken) return false;   // a lapsed tab
+  /* While the office gate is STOOD DOWN (officeGateOff — true until 2027-01-31) we cannot say where
+     the office is, OFFICE_IP exempts nobody, and staff sign in from home and tethering. A failed
+     Google sign-in is then not evidence of an attack. A wrong shared KEY still is: SYNC_KEY opens
+     forty routes and no member of staff has ever sent one. */
+  if (gateOff && !b.key && b.idToken) return false;
+  return true;
+}
 
 function officeExempt(officeIp, ip) {
   const addr = ipKey(ip);
@@ -770,7 +823,16 @@ function throttleNote(state, key, now) {
   if (!key) return { count: 0, locked: false, justLocked: false };
   let e = state.get(key);
   if (!e) { e = { hits: [], until: 0 }; state.set(key, e); }
-  if (state.size > 2000) { state.clear(); state.set(key, e); }   // crude bound, as memo() does
+  /* BOUNDED WITHOUT BECOMING A BYPASS. memo() may clear itself because a cache that forgets costs
+     one re-read; a lock that forgets is an attacker's reset button — rotating 2,500 addresses used
+     to free every victim. Expired entries are evicted instead, and an ACTIVE LOCK is never dropped. */
+  if (state.size > 2000) {
+    for (const [k, v] of state) {
+      if (v.until > t) continue;                                     // a live lock stays, always
+      if (v.hits.length && t - v.hits[v.hits.length - 1] < THROTTLE_WINDOW_MS) continue;
+      state.delete(k);
+    }
+  }
   e.hits = e.hits.filter((x) => t - x < THROTTLE_WINDOW_MS);
   e.hits.push(t);
   const wasLocked = e.until > t;
@@ -801,7 +863,10 @@ function sessionNeedsTouch(lastSeen, nowMs) {
    touched only when an address actually locks (at most once per 15 minutes per address), so the two
    round trips cost nothing on any page load, and adding it to a family would bump the schema version
    and make every isolate re-run all 187 statements once. Mirrors engine/migrations/007. */
+let SECURITY_SCHEMA_OK = false;
 async function ensureSecuritySchema(env) {
+  if (SECURITY_SCHEMA_OK) return;                 // once per isolate, as ensureSessionCols does
+  SECURITY_SCHEMA_OK = true;
   await env.DB.prepare(
     'CREATE TABLE IF NOT EXISTS security_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, '
     + "subject TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)"
@@ -822,10 +887,11 @@ async function authorize(env, idToken, session) {
   if (session && /^[0-9a-f]{64}$/.test(String(session))) {
     email = await memo('sess:' + session, 60000, async () => {
       await ensureSessionCols(env);
-      let row = null;
+      let row = null, lastSeenReadable = true;
       try {
         row = await env.DB.prepare('SELECT email, expires_at, last_seen FROM sessions WHERE token = ?1').bind(String(session)).first();
       } catch (e) {
+        lastSeenReadable = false;
         /* belt as well as braces: if last_seen is somehow still not there, a signed-in person
            keeps working on the old two columns rather than being thrown out. */
         row = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token = ?1').bind(String(session)).first();
@@ -839,7 +905,10 @@ async function authorize(env, idToken, session) {
          seen alive rides forward 7 days from now, at most once an HOUR (13 Dec: it used to be once
          per 5-minute memo window, which is why the memo had to be 5 minutes long). A staff
          member working every day never expires; 7 idle days still ends it. */
-      if (sessionNeedsTouch(row.last_seen, Date.now())) {
+      /* On the fallback path last_seen is simply unreadable, so "renew when stale" would read as
+         "renew always" and write once per memo miss — a MINUTE, five times more often than the
+         five-minute cadence this change replaced. Unreadable means leave it alone. */
+      if (lastSeenReadable && sessionNeedsTouch(row.last_seen, Date.now())) {
         try { await env.DB.prepare("UPDATE sessions SET expires_at = datetime('now', '+7 day'), last_seen = datetime('now') WHERE token = ?1").bind(String(session)).run(); } catch (e) {}
       }
       return String(row.email).toLowerCase();
@@ -861,8 +930,12 @@ async function authorize(env, idToken, session) {
       if (!audOk(t.aud)) {
         try {
           const ak = 'audfail:' + ukDate('');
-          await env.HOT.put(ak, String((Number(await env.HOT.get(ak)) || 0) + 1), { expirationTtl: 172800 });
-          await ctx_setSync(env, 'securityAud', '', 'REFUSED a token minted for aud "'
+          const prior = Number(await env.HOT.get(ak)) || 0;
+          await env.HOT.put(ak, String(prior + 1), { expirationTtl: 172800 });
+          /* the D1 note is written ONCE A DAY, on the first mismatch, not once per refusal: a
+             durable write per failure is the very thing the throttle commit forbids, and a
+             repeated mismatch says nothing the first one did not. */
+          if (!prior) await ctx_setSync(env, 'securityAud', '', 'REFUSED a token minted for aud "'
             + String(t.aud || '(none)').slice(0, 120) + '" — email ' + String(t.email || '?').slice(0, 60));
         } catch (e2) { /* telemetry must never turn a refusal into a 500 */ }
         throw new AuthError('auth');
@@ -6820,8 +6893,12 @@ async function securitySweep(env) {
   } catch (e) { /* a sweep that cannot read the ledger still has every other check to do */ }
   /* a token minted for a foreign OAuth client is the loudest thing this engine can hear */
   try {
-    const af = Number(await env.HOT.get('audfail:' + ukDate(''))) || 0;
-    if (af) findings.push('🔴 ' + af + ' token(s) today were minted for a DIFFERENT OAuth client and refused — see sync_state job securityAud');
+    /* the sweep fires at 02:10, so "today" is barely two hours old: a token presented at any other
+       hour lands under YESTERDAY's key. Both are read, or this alarm could almost never fire. */
+    const yday = ukDate(new Date(Date.now() - 86400000).toISOString());
+    const af = (Number(await env.HOT.get('audfail:' + ukDate(''))) || 0)
+             + (Number(await env.HOT.get('audfail:' + yday)) || 0);
+    if (af) findings.push('🔴 ' + af + ' token(s) in the last day were minted for a DIFFERENT OAuth client and refused — see sync_state job securityAud');
   } catch (e) {}
   await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= datetime('now')").run();
   const bad = await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE length(token) != 64').first();

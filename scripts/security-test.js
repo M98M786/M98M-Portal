@@ -21,10 +21,10 @@ const pure = cut('/* SECURITY-PURE-BEGIN */', '/* SECURITY-PURE-END */');
    has never heard of, so the only honest way to unit-test its pure parts is to cut them out and
    hand them back by name. `new Function` (not eval) because a strict-mode eval keeps its own
    bindings to itself. */
-const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked', 'sqlNow', 'sessionNeedsTouch'];
+const NAMES = ['GOOGLE_AUD', 'audOk', 'ipKey', 'officeExempt', 'throttleNote', 'throttleLocked', 'sqlNow', 'sessionNeedsTouch', 'authFailCountable'];
 const PURE = new Function(pure + '\nreturn {' + NAMES.join(', ') + '};')();
 for (const n of NAMES) if (PURE[n] === undefined) { console.log('FAIL: the pure block does not define ' + n); process.exit(1); }
-const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked, sqlNow, sessionNeedsTouch } = PURE;
+const { GOOGLE_AUD, audOk, ipKey, officeExempt, throttleNote, throttleLocked, sqlNow, sessionNeedsTouch, authFailCountable } = PURE;
 
 const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
 
@@ -90,6 +90,68 @@ ok(!sessionNeedsTouch(ago(59 * 60000), T0), 'a session seen 59 minutes ago was r
 ok(sessionNeedsTouch(ago(61 * 60000), T0), 'a session seen 61 minutes ago was not renewed');
 ok(!sessionNeedsTouch(sqlNow(T0 + 86400000), T0), 'a last_seen in the future triggered a write');
 ok(sqlNow(T0) === '2026-12-13 06:00:00', 'sqlNow does not match SQLite datetime() shape: ' + sqlNow(T0));
+
+/* ---- 4. WHAT MAY EVER FEED THE LOCK (review findings C1, C2, I4) ----------
+   The first cut of this throttle counted every AuthError. 97 of the 149 AuthError sites in this
+   engine are ROLE refusals of someone we have already identified — a Lister opening a screen whose
+   cached rail still lists a module they lost reads as 20 "failures" in seconds. And index.html
+   records a single idle tab firing one auth failure a MINUTE for eight hours. Both of those would
+   have locked the office out of its own portal. Only a guessable credential may ever count. */
+const who = { email: 'staff@m98mltd.co.uk', role: 'Item Lister' };
+ok(!authFailCountable({ session: 'a'.repeat(64) }, who), 'a role refusal of an identified person counted toward the lock');
+ok(!authFailCountable({ idToken: 'x', key: 'y' }, who), 'any refusal of an identified person counted toward the lock');
+/* a tab whose session simply lapsed is not a guesser: a 64-hex token cannot be guessed */
+ok(!authFailCountable({ session: 'a'.repeat(64) }, null), 'a lapsed session counted — one idle tab would lock the office');
+ok(!authFailCountable({ session: 'A'.repeat(64) }, null), 'an upper-case session token counted');
+/* a guessable credential, from someone we could not identify, is exactly what the lock is for */
+ok(authFailCountable({ key: 'wrong-sync-key' }, null), 'a wrong shared key did NOT count');
+ok(authFailCountable({ idToken: 'forged' }, null), 'a bad ID token did NOT count');
+ok(authFailCountable({ session: 'a'.repeat(64), key: 'wrong' }, null), 'a key guess hidden behind a session token did NOT count');
+ok(authFailCountable({}, null), 'a bare credential-less probe did NOT count');
+ok(authFailCountable({ session: 'not-64-hex' }, null), 'a malformed session did NOT count');
+
+/* ---- 5. the bound must not be a bypass (review finding I8) ---------------- */
+const V = new Map();
+for (let i = 0; i < 20; i++) throttleNote(V, '9.9.9.9', 1000);
+ok(throttleLocked(V, '9.9.9.9', 1000), 'victim not locked to begin with');
+for (let i = 0; i < 2500; i++) throttleNote(V, '10.0.' + ((i >> 8) & 255) + '.' + (i & 255), 1000);
+ok(throttleLocked(V, '9.9.9.9', 1000), 'rotating 2500 addresses CLEARED an active lock — the bound is a bypass');
+
+/* ---- 6. IPv6 is bucketed by /64, not /128 (review finding I9) ------------- */
+ok(ipKey('2001:db8:1:2::1') === ipKey('2001:db8:1:2::9999'), 'two addresses in one /64 got separate buckets (2^64 free guesses)');
+ok(ipKey('2001:db8:1:2::1') !== ipKey('2001:db8:1:3::1'), 'two different /64s share a bucket');
+ok(ipKey('203.0.113.9') === '203.0.113.9', 'IPv4 keying changed');
+
+/* ---- 7. the office stand-down (review finding I11) ------------------------
+   OFFICE_GATE_OFF_UNTIL is 2027-01-31: officeGate returns early for EVERYONE right now, so staff
+   legitimately sign in from home and tethering and OFFICE_IP exempts none of them. While we cannot
+   say where the office is, a failed Google sign-in is not evidence of an attack. A wrong SHARED KEY
+   always is — SYNC_KEY opens forty routes and no member of staff ever sends one. */
+ok(!authFailCountable({ idToken: 'stale' }, null, true), 'a failed sign-in counted during a stand-down — a home-working staff member can lock themselves out');
+ok(authFailCountable({ key: 'wrong-sync-key' }, null, true), 'a shared-key guess stopped counting during a stand-down — that is the one thing worth locking');
+ok(authFailCountable({}, null, true), 'bare probing stopped counting during a stand-down');
+ok(authFailCountable({ idToken: 'forged' }, null, false), 'a bad ID token stopped counting when the gate IS enforcing');
+ok(!authFailCountable({ idToken: 'x' }, { email: 'a@b.c' }, true), 'an identified person counted during a stand-down');
+
+/* ---- 8. the lock must RELEASE (review finding C1) -------------------------
+   The first cut threw AuthError for a locked address. The throw landed in the request catch, was
+   counted as one more failure, and so the lock re-armed off its own refusals: measured at two
+   refused calls a minute, an address stayed locked indefinitely and belled management every 15
+   minutes all night. The dispatch now ANSWERS a locked address, so its knocks are never counted.
+   This loop is that wiring: skip (answer) while locked, count only otherwise. */
+const L = new Map();
+for (let i = 0; i < 20; i++) throttleNote(L, '7.7.7.7', 1000);
+ok(throttleLocked(L, '7.7.7.7', 1000), 'the address was not locked to begin with');
+for (let t = 2000; t < 901000; t += 1000) {
+  if (throttleLocked(L, '7.7.7.7', t)) continue;          // answered by the dispatch, NOT counted
+  throttleNote(L, '7.7.7.7', t);
+}
+ok(!throttleLocked(L, '7.7.7.7', 901000), 'the lock did not release on schedule');
+/* and it must take 20 FRESH failures to lock again — not one, on top of a window still full of
+   knocks taken during the lock. (A real attacker who does produce 20 fresh failures is re-locked,
+   and should be; that is the control working, not the defect.) */
+for (let i = 0; i < 19; i++) throttleNote(L, '7.7.7.7', 901000 + i);
+ok(!throttleLocked(L, '7.7.7.7', 901500), 'it re-locked without 20 fresh failures — the knocks taken during the lock were counted');
 
 console.log(fails.length ? 'FAIL (' + fails.length + ')\n' + fails.join('\n') : 'ALL PASS');
 process.exit(fails.length ? 1 : 0);
