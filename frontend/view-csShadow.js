@@ -1746,7 +1746,30 @@
      Tasks row marked Approved into its own box (one entry per case ID, for ever). The owner picks Full or Partial £x
      on each row (click boxes, never dropdowns) and presses Send; only then does eBay get the refund. A case already
      sent shows in the day's table and can never be taken again. Management only; hidden for everyone else. */
-  var CXAR = { data: null, pick: {}, amt: {}, busy: false, msg: '' };
+  var CXAR = { data: null, pick: {}, amt: {}, busy: false, msg: '', showCleared: false };
+  /* 13 Dec 2026 (owner): both boxes (approved refunds, step-in) fold — the arrow on the bar closes and opens each one,
+     remembered on this browser; closed, the bar still says what is inside. Each row has "Done ✓" to clear it off the
+     page (kept, never deleted; "Cleared (N)" at the bottom brings it back). A row with work still pending (an unsent
+     refund, a queued step-in) takes a second press, red, because clearing it means the Engine will not do it. */
+  function cxBoxFolded(k) { try { return localStorage.getItem('cx.box.' + k) === '1'; } catch (e) { return false; } }
+  function cxBoxSetFold(k, v) { try { localStorage.setItem('cx.box.' + k, v ? '1' : '0'); } catch (e) {} }
+  function cxBoxTitle(k, title, summary) {
+    var f = cxBoxFolded(k);
+    return '<span data-box-fold="' + k + '" title="' + (f ? 'Open this box' : 'Close this box') + '" style="cursor:pointer;user-select:none">' +
+      '<span class="cx-box sm" style="padding:0 10px;margin-right:8px;font-size:13px">' + (f ? '▸' : '▾') + '</span>' + title +
+      (f && summary ? '<span style="text-transform:none;letter-spacing:0;font-weight:600;margin-left:10px;color:#c9d1d9">' + summary + '</span>' : '') + '</span>';
+  }
+  function cxClearedList(key, open, items, label) {
+    if (!items.length) { return ''; }
+    return '<div style="margin-top:8px"><span class="cx-box sm' + (open ? ' on' : '') + '" id="' + key + '">Cleared (' + items.length + ') ' + (open ? '▴' : '▾') + '</span>' +
+      (open ? '<div style="margin-top:6px;font-size:12.5px">' + items.map(label).join('') + '</div>' : '') + '</div>';
+  }
+  function cxBoxBind(box, repaint) {
+    Array.prototype.forEach.call(box.querySelectorAll('[data-box-fold]'), function (el) { el.onclick = function () { var k = el.getAttribute('data-box-fold'); cxBoxSetFold(k, !cxBoxFolded(k)); repaint(); }; });
+  }
+  function cxClearedRow(main, extra, back) {
+    return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:4px 0;border-top:1px solid rgba(255,255,255,.05)"><span>' + main + ' <span class="mute">' + extra + '</span></span>' + back + '</div>';
+  }
   var CXAR_ST = { AWAITING: ['Waiting for you', '#f0b429'], FAILED: ['eBay refused — press again to retry', '#f85149'], ALREADY: ['eBay already refunded — Send only records it', '#8b949e'], BLOCKED: ['Check failed — not sendable', '#f85149'], SENDING: ['Sending…', '#58a6ff'], CHECK: ['Unclear — a person checks eBay', '#f85149'], SENT: ['Refunded', '#3fb950'], ALREADY_DONE: ['Recorded: eBay had refunded it', '#3fb950'], CLOSED_ON_EBAY: ['Closed on eBay — nothing sent', '#8b949e'] };
   function cxArLoad(pull) {
     var box = $('cxAr'); if (!box) { return; }
@@ -1767,12 +1790,22 @@
       if (p === 'HOLD' || !r.go) { return; }
       n++; if (r.go) { sum += p === 'PARTIAL' ? (Number(CXAR.amt[r.ref]) || 0) : (Number(r.ebay_amount) || 0); }
     });
+    var folded = cxBoxFolded('ar'), clr = CXAR.data.cleared || [], finN = rows.length - open.length;
     var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #f0b429"><div class="bd">' +
-      '<div class="cx-lbl" style="margin-top:0">Approved refunds · 11:30 PM UK<span class="r">pulled from Midnight Return Tasks every night at 23:30 UK' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span></div>';
+      '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('ar', 'Approved refunds · 11:30 PM UK', (open.length ? open.length + ' waiting' : 'nothing waiting') + (finN ? ' · ' + finN + ' finished' : '')) +
+      (folded ? '' : '<span class="r">pulled from Midnight Return Tasks every night at 23:30 UK' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span>') + '</div>';
+    if (folded) { box.innerHTML = h + '</div></div>'; cxBoxBind(box, cxArPaint); return; }
     if (!rows.length) { h += '<div class="mute" style="padding:6px 0">Nothing approved is waiting. Rows marked Approved in the sheet arrive here at 23:30 UK.</div>'; }
     else {
-      h += '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:6px 4px">Row</th><th>Account · case</th><th>Buyer · deadline</th><th>Checks</th><th>eBay holds</th><th style="min-width:250px">Your pick</th><th>Status</th></tr></thead><tbody>';
+      h += '<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:6px 4px">Row</th><th>Account · case</th><th>Buyer · deadline</th><th>Checks</th><th>eBay holds</th><th style="min-width:250px">Your pick</th><th>Status</th><th>Done</th></tr></thead><tbody>';
       rows.forEach(function (r) {
+        /* Done ✓ — one press for a finished row; a row still waiting for a refund takes a second (red) press, because
+           clearing it means nothing is sent from here. A send eBay is answering right now cannot be cleared. */
+        var dn = '';
+        if (!(r.status === 'SENDING' && !r.stale)) {
+          var pendR = ['SENT', 'ALREADY_DONE', 'CLOSED_ON_EBAY'].indexOf(r.status) < 0, armedD = CXAR.arm === 'D:' + r.ref && Date.now() - CXAR.armAt < 10000;
+          dn = '<span class="cx-box sm" data-ar-done="' + esc(r.ref) + '" data-pend="' + (pendR ? 1 : 0) + '" style="white-space:nowrap;' + (armedD ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' + (armedD ? 'Press again: clear, no refund' : 'Done ✓') + '</span>';
+        }
         var st = r.stale ? ['Stopped before eBay answered — nothing sent; press Send again', '#f85149'] : (CXAR_ST[r.status] || [r.status, '#8b949e']), can = cxArSendable(r) && !CXAR.busy, p = CXAR.pick[r.ref];
         var bad = (r.checks || []).filter(function (c) { return !c.ok; });
         var pick = '';
@@ -1789,10 +1822,15 @@
           '<td>' + esc(r.buyer || '') + (r.deadline ? '<div class="mute">eBay deadline ' + esc(cxUk(r.deadline)) + '</div>' : '') + '</td>' +
           '<td>' + (bad.length ? bad.map(function (c) { return '<div style="color:#f85149">✘ ' + esc(c.text) + '</div>'; }).join('') : '<span style="color:#3fb950">✔ all ' + (r.checks || []).length + ' passed</span>') + '</td>' +
           '<td><b>£' + Number(r.ebay_amount || 0).toFixed(2) + '</b>' + (r.sheet_typ ? '<div class="mute">sheet: ' + esc(r.sheet_typ) + '</div>' : '') + '</td>' +
-          '<td>' + pick + '</td><td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' + (r.note && (!can || r.status === 'FAILED') ? '<div class="mute" style="max-width:260px">' + esc(String(r.note).slice(0, 140)) + '</div>' : '') + '</td></tr>';
+          '<td>' + pick + '</td><td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' + (r.note && (!can || r.status === 'FAILED') ? '<div class="mute" style="max-width:260px">' + esc(String(r.note).slice(0, 140)) + '</div>' : '') + '</td>' +
+          '<td>' + dn + '</td></tr>';
       });
       h += '</tbody></table>';
     }
+    h += cxClearedList('cxArClr', CXAR.showCleared, clr, function (c) {
+      return cxClearedRow('Row ' + esc(c.row_no) + ' · <b>' + esc(c.account) + '</b> · ' + (c.kind === 'RETURN' ? 'return ' : 'order ') + esc(c.ref) + (c.buyer ? ' · ' + esc(c.buyer) : ''),
+        esc((CXAR_ST[c.status] || [c.status])[0]) + ' · cleared ' + esc(cxUk(c.cleared_at)) + ' UK', '<span class="cx-box sm" data-ar-back="' + esc(c.ref) + '">Bring back</span>');
+    });
     h += '<div style="display:flex;align-items:center;gap:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)">' +
       (n > 1 || CXAR.busy ? '<span class="cx-box on" id="cxArGo" style="' + (CXAR.arm === 'ALL' && Date.now() - CXAR.armAt < 10000 ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' + (CXAR.busy ? 'Sending…' : (CXAR.arm === 'ALL' && Date.now() - CXAR.armAt < 10000 ? 'Press again to send all ' + n : 'Send all ' + n + ' picked') + (sum ? ' · £' + sum.toFixed(2) : '') + ' ▸') + '</span>' : '') +
       '<span class="mute">' + esc(CXAR.msg || (open.length ? 'Each row is re-checked on eBay the moment before it is sent. A case sent once can never be sent again.' : '')) + '</span></div></div></div>';
@@ -1832,6 +1870,22 @@
     };
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-send]'), function (el) { el.onclick = function () { arm(el.getAttribute('data-ar-send')); }; });
     var go = $('cxArGo'); if (go) { go.onclick = function () { arm('ALL'); }; }
+    var arDone = function (ref, done) {
+      api('csRefundBox', done ? { done: [ref] } : { undone: [ref] }).then(function (r) { CXAR.data = r; cxArPaint(); toast(done ? 'Cleared off the box — it is under “Cleared” if you need it back' : 'Back on the box'); })
+        .catch(function (e) { toast('Not saved: ' + ((e && e.message) || e)); });
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ar-done]'), function (el) {
+      el.onclick = function () {
+        if (CXAR.busy) { return; }
+        var ref = el.getAttribute('data-ar-done'), k = 'D:' + ref;
+        if (el.getAttribute('data-pend') !== '1' || (CXAR.arm === k && Date.now() - CXAR.armAt < 10000)) { CXAR.arm = null; arDone(ref, true); return; }
+        CXAR.arm = k; CXAR.armAt = Date.now(); cxArPaint();
+        setTimeout(function () { if (CXAR.arm === k && Date.now() - CXAR.armAt >= 10000) { CXAR.arm = null; cxArPaint(); } }, 10100);
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ar-back]'), function (el) { el.onclick = function () { arDone(el.getAttribute('data-ar-back'), false); }; });
+    var ct = $('cxArClr'); if (ct) { ct.onclick = function () { CXAR.showCleared = !CXAR.showCleared; cxArPaint(); }; }
+    cxBoxBind(box, cxArPaint);
   }
   /* 13 Dec 2026 (owner): "Ask eBay to step in · item not received · 00:01 UK". Paste any request / case / order / tracking
      numbers (one or hundreds, any account) or take every open request; the Engine finds whose each is, reads eBay and the
@@ -1843,7 +1897,8 @@
      queued until "Yes". The box is the FIRST thing on the page (the owner could not find it under the refund box), and it
      draws at once with a loading line instead of waiting for the Engine.
      Click boxes only, never dropdowns. Management only; hidden for everyone else. */
-  var CXSI = { data: null, err: '', pick: {}, open: {}, busy: false, msg: '', arm: null, armAt: 0, poll: null, tplOpen: false, draft: '', tplDraft: null, confirm: null, confirmScroll: false };
+  var CXSI = { data: null, err: '', pick: {}, open: {}, busy: false, msg: '', arm: null, armAt: 0, poll: null, tplOpen: false, draft: '', tplDraft: null, confirm: null, confirmScroll: false, showCleared: false, reading: false };
+  function cxSiAgo(iso) { var ms = Date.now() - Date.parse(iso || ''); if (!(ms >= 0)) { return ''; } var hr = Math.floor(ms / 3600000); return hr < 1 ? 'just now' : hr < 48 ? hr + ' h ago' : Math.floor(hr / 24) + ' days ago'; }
   function cxSiOk() { return !!(STATE.user && (STATE.user.role === 'Management' || STATE.user.super)); }
   /* the case's own lines — paragraph 2 exactly as the message carries it */
   function cxSiP2(f) { f = f || {}; return 'Carrier: ' + (f.carrier || '[missing]') + '\nTracking Number: ' + (f.tracking || '[missing]') + '\nDispatch Date: ' + (f.dispatch_date || '[missing]') + '\nDelivery Date: ' + (f.delivery_date || '[missing]') + '\nDelivery Status: ' + (f.delivery_status || '[missing]'); }
@@ -1892,11 +1947,15 @@
     ready.forEach(function (r) { if (!CXSI.pick[r.ref]) { CXSI.pick[r.ref] = r.status === 'FAILED' ? 'HOLD' : 'TONIGHT'; } });
     var picked = ready.filter(function (r) { return CXSI.pick[r.ref] === 'TONIGHT'; });
     var nQ = of(['QUEUED', 'SENDING']).length, nE = of(['STEPPED_IN', 'WATCHING']).length, nC = of(['CONCLUDED', 'CLOSED']).length, nH = of(['HELD']).length + of(['FAILED']).filter(function (r) { return !r.go; }).length, nK = of(['CHECKING']).length;
-    var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #58a6ff"><div class="bd">' +
-      '<div class="cx-lbl" style="margin-top:0">Ask eBay to step in · item not received · 00:01 UK<span class="r">' + (d.next_run ? 'next run ' + esc(cxUk(d.next_run)) + ' UK · ' : '') + 'after a step-in eBay is read every hour until the case is closed</span></div>';
-    if (CXSI.confirm && !loading) { h += cxSiConfirmHtml(d); }
     var tally = [[ready.length, 'ready for you', '#f0b429'], [nQ, 'queued for 00:01', '#58a6ff'], [nE, 'with eBay, waiting for its decision', '#3fb950'], [nC, 'concluded', '#3fb950'], [nH, 'not sendable', '#f85149'], [nK, 'being checked', '#58a6ff']].filter(function (x) { return x[0]; });
-    h += '<div style="display:flex;flex-wrap:wrap;gap:16px;margin:2px 0 10px;font-size:13px">' + tally.map(function (x) { return '<span><b style="color:' + x[2] + '">' + x[0] + '</b> ' + x[1] + '</span>'; }).join('') +
+    var folded = cxBoxFolded('si');
+    var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #58a6ff"><div class="bd">' +
+      '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('si', 'Ask eBay to step in · item not received · 00:01 UK', loading ? 'loading…' : (tally.map(function (x) { return x[0] + ' ' + x[1]; }).join(' · ') || 'nothing on the box')) +
+      (folded ? '' : '<span class="r">' + (d.next_run ? 'next run ' + esc(cxUk(d.next_run)) + ' UK · ' : '') + 'every case with eBay is read every hour until it closes — a bell the moment eBay acts</span>') + '</div>';
+    if (folded) { box.innerHTML = h + '</div></div>'; cxBoxBind(box, cxSiPaint); return; }
+    if (CXSI.confirm && !loading) { h += cxSiConfirmHtml(d); }
+    h += '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:2px 0 10px;font-size:13px">' + tally.map(function (x) { return '<span><b style="color:' + x[2] + '">' + x[0] + '</b> ' + x[1] + '</span>'; }).join('') +
+      (nE ? '<span class="cx-box sm" id="cxSiRead">' + (CXSI.reading ? 'Reading eBay…' : 'Read eBay now ▸') + '</span>' : '') +
       (nC && !ready.length && !nQ && !nE && !nK ? '<span style="color:#3fb950;font-weight:700">All clear — every case sent is concluded ✓</span>' : '') +
       (loading ? '<span class="mute">' + (CXSI.err ? 'Could not load the list (' + esc(CXSI.err) + ') — trying again; pasting IDs still works' : 'Loading the list…') + '</span>' : !rows.length ? '<span class="mute">Nothing on the box yet.</span>' : '') + '</div>';
     h += '<div style="font-size:12.5px;font-weight:600;margin:0 0 4px">Paste the IDs here — case, request, order or tracking numbers, one or many, any account:</div>' +
@@ -1920,7 +1979,7 @@
         (badIb.length ? '<span class="cx-box sm" id="cxSiClr" style="margin-top:4px">Clear these notes</span>' : '') + '</div>';
     }
     if (rows.length) {
-      h += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:6px 4px">Account · request</th><th>Buyer · item</th><th>Parcel (paragraph 2)</th><th>Checks</th><th>eBay opens step-in</th><th style="min-width:220px">Your pick</th><th>Status</th></tr></thead><tbody>';
+      h += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:6px 4px">Account · request</th><th>Buyer · item</th><th>Parcel (paragraph 2)</th><th>Checks</th><th>eBay opens step-in</th><th style="min-width:220px">Your pick</th><th>Status</th><th>Done</th></tr></thead><tbody>';
       rows.forEach(function (r) {
         var f = r.facts || {}, st = r.stale ? ['Stopped before eBay answered — sent again on the next tick (eBay re-read first)', '#f85149'] : (CXSI_ST[r.status] || [r.status, '#8b949e']);
         var badC = (r.checks || []).filter(function (c) { return !c.ok; });
@@ -1933,10 +1992,21 @@
         } else if (r.status === 'QUEUED') {
           pick = '<div>steps in <b>' + esc(cxUk(r.run_at)) + '</b> UK</div><span class="cx-box sm" data-si-unq="' + esc(r.ref) + '" style="margin-top:4px">Take off the queue</span>';
         } else if (r.status === 'HELD' || r.status === 'FAILED') {
-          pick = '<span class="cx-box sm" data-si-re="' + esc(r.ref) + '">Check again</span> <span class="cx-box sm" data-si-dis="' + esc(r.ref) + '">Remove</span>';
-        } else if (/^(CONCLUDED|CLOSED|NOT_INR)$/.test(r.status)) {
-          pick = '<span class="cx-box sm" data-si-dis="' + esc(r.ref) + '">Remove</span>';
+          pick = '<span class="cx-box sm" data-si-re="' + esc(r.ref) + '">Check again</span>';
         }
+        /* Done ✓ — a queued row or a case still with eBay takes a second (red) press: clearing it means it is not stepped
+           in / no longer read. A row being checked or a step-in eBay is answering right now cannot be cleared. */
+        var dn = '';
+        if (r.status !== 'CHECKING' && !(r.status === 'SENDING' && !r.stale)) {
+          var pendS = /^(QUEUED|SENDING|STEPPED_IN|WATCHING)$/.test(r.status), dk = 'D:' + r.ref;
+          dn = '<span class="cx-box sm" data-si-done="' + esc(r.ref) + '" data-pend="' + (pendS ? 1 : 0) + '" style="white-space:nowrap;' + (armed(dk) ? red : '') + '">' +
+            (armed(dk) ? (/^(QUEUED|SENDING)$/.test(r.status) ? 'Press again: not stepped in' : 'Press again: stop watching') : 'Done ✓') + '</span>';
+        }
+        /* eBay's own activity log, read every hour: its newest step, and how long eBay has been silent */
+        var withEbay = /^(STEPPED_IN|WATCHING)$/.test(r.status), quiet = withEbay && f.last_at && Date.now() - Date.parse(f.last_at) > 48 * 3600000;
+        var ebayLog = (f.last_plain && (withEbay || r.status === 'CONCLUDED') ? '<div style="margin-top:3px">eBay’s last step: <b>' + esc(f.last_plain) + '</b>' + (f.last_at ? ' <span class="mute">' + esc(cxUk(f.last_at)) + ' UK' + (withEbay ? ' · ' + esc(cxSiAgo(f.last_at)) : '') + '</span>' : '') + '</div>' : '') +
+          (quiet ? '<div style="color:#f0b429;font-weight:600;max-width:300px">No decision from eBay for ' + esc(cxSiAgo(f.last_at).replace(' ago', '')) + ' — worth chasing eBay (phone or chat) with this case number</div>' : '') +
+          (withEbay && r.watched_at ? '<div class="mute">read from eBay ' + esc(cxUk(r.watched_at)) + ' UK · again every hour</div>' : '');
         var allOk = (r.checks || []).length && !badC.length;
         h += '<tr style="border-top:1px solid rgba(255,255,255,.08);vertical-align:top"><td style="padding:8px 4px"><b>' + esc(r.account) + '</b> · ' + (r.kind === 'CASE' ? 'case ' + esc(r.case_id) : 'request ' + esc(r.inquiry_id)) +
             (r.order_id ? '<div class="mute">order ' + esc(r.order_id) + '</div>' : '') + (r.kind === 'INR' && r.case_id ? '<div class="mute">eBay case ' + esc(r.case_id) + '</div>' : '') + (Number(r.claim) ? '<div class="mute">claim £' + Number(r.claim).toFixed(2) + '</div>' : '') + '</td>' +
@@ -1952,10 +2022,18 @@
             (r.outcome ? '<div style="font-weight:600;color:' + (/refunded £/.test(r.outcome) ? '#f0b429' : '#3fb950') + '">' + esc(r.outcome) + '</div>' : '') +
             (r.sent_at && /^(STEPPED_IN|CONCLUDED)$/.test(r.status) ? '<div class="mute">stepped in ' + esc(cxUk(r.sent_at)) + ' UK</div>' : '') +
             (r.concluded_at && r.status === 'CONCLUDED' ? '<div class="mute">concluded ' + esc(cxUk(r.concluded_at)) + ' UK</div>' : '') +
-            (r.note ? '<div class="mute" style="max-width:300px">' + esc(String(r.note).slice(0, 260)) + '</div>' : '') + '</td></tr>' +
-          (CXSI.open[r.ref] && r.message ? '<tr><td colspan="7" style="padding:2px 4px 12px"><pre style="white-space:pre-wrap;margin:0;padding:10px 12px;background:rgba(255,255,255,.04);border-radius:6px;font:13px/1.45 ui-sans-serif,system-ui">' + esc(r.message) + '</pre></td></tr>' : '');
+            ebayLog +
+            (r.note ? '<div class="mute" style="max-width:300px">' + esc(String(r.note).slice(0, 260)) + '</div>' : '') + '</td>' +
+          '<td>' + dn + '</td></tr>' +
+          (CXSI.open[r.ref] && r.message ? '<tr><td colspan="8" style="padding:2px 4px 12px"><pre style="white-space:pre-wrap;margin:0;padding:10px 12px;background:rgba(255,255,255,.04);border-radius:6px;font:13px/1.45 ui-sans-serif,system-ui">' + esc(r.message) + '</pre></td></tr>' : '');
       });
       h += '</tbody></table>';
+    }
+    if (!loading) {
+      h += cxClearedList('cxSiClrL', CXSI.showCleared, d.cleared || [], function (c) {
+        return cxClearedRow('<b>' + esc(c.account) + '</b> · ' + (c.kind === 'CASE' ? 'case ' + esc(c.case_id) : 'request ' + esc(c.inquiry_id)) + (c.buyer ? ' · ' + esc(c.buyer) : ''),
+          'was: ' + esc((CXSI_ST[c.prev_status] || [c.prev_status || '—'])[0]) + ' · cleared ' + esc(cxUk(c.cleared_at)) + ' UK', '<span class="cx-box sm" data-si-back="' + esc(c.ref) + '">Bring back</span>');
+      });
     }
     h += '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:10px;margin-top:6px;border-top:1px solid rgba(255,255,255,.08)">' +
       (picked.length > 1 ? '<span class="cx-box on" id="cxSiAll">' + (CXSI.busy ? 'Sending…' : 'Send all ' + picked.length + ' picked to the 00:01 run ▸') + '</span>' : '') +
@@ -2005,8 +2083,25 @@
     var cf = $('cxSiConf'); if (cf && CXSI.confirmScroll) { CXSI.confirmScroll = false; try { cf.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { cf.scrollIntoView(); } }
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-unq]'), function (el) { el.onclick = function () { set({ unqueue: [el.getAttribute('data-si-unq')] }, 'Taken off the queue'); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-re]'), function (el) { el.onclick = function () { set({ recheck: [el.getAttribute('data-si-re')] }); }; });
-    Array.prototype.forEach.call(box.querySelectorAll('[data-si-dis]'), function (el) { el.onclick = function () { set({ dismiss: [el.getAttribute('data-si-dis')] }); }; });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-si-done]'), function (el) {
+      el.onclick = function () {
+        var k = el.getAttribute('data-si-done'), fire = function () { set({ dismiss: [k] }, 'Cleared off the box — it is under “Cleared” if you need it back'); };
+        if (el.getAttribute('data-pend') === '1') { arm('D:' + k, fire); } else { fire(); }
+      };
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-si-back]'), function (el) { el.onclick = function () { set({ restore: [el.getAttribute('data-si-back')] }, 'Back on the box'); }; });
+    var cll = $('cxSiClrL'); if (cll) { cll.onclick = function () { CXSI.showCleared = !CXSI.showCleared; cxSiPaint(); }; }
+    /* "Read eBay now": every case with eBay is read this minute (any new step or decision also rings the bell) */
+    var rd = $('cxSiRead'); if (rd) {
+      rd.onclick = function () {
+        if (CXSI.reading) { return; }
+        CXSI.reading = true; cxSiPaint();
+        api('csStepIn', { watch: true }).then(function (r) { CXSI.reading = false; CXSI.data = r; cxSiPaint(); toast('Read from eBay just now'); setTimeout(function () { if ($('cxSi')) { cxSiLoad(); } }, 8000); })
+          .catch(function (e) { CXSI.reading = false; cxSiPaint(); toast('Not read: ' + ((e && e.message) || e)); });
+      };
+    }
     var all = $('cxSiAll'); if (all) { all.onclick = function () { ask(picked.map(function (r) { return r.ref; }), 'tonight'); }; }
+    cxBoxBind(box, cxSiPaint);
   }
   function cxpPaint() {
     var box = $('cxPo'); if (!box || !CXP.data) { return; }
