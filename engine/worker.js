@@ -33347,7 +33347,7 @@ const ROUTES = {
       if (!account || !orderId) throw new Error('SAY: account and order_id');
       if (String(p.confirm || '') !== 'REFUND') throw new Error('SAY: confirm REFUND');
       /* eBay's own live word on the order, never the mirror */
-      const o = await csAutoPostOrder(env, account, 'GET', 'https://apiz.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId));
+      const o = await csAutoPostOrder(env, account, 'GET', 'https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId));
       if (!o.ok) throw new Error('order read failed ' + o.status + ' ' + String(o.text || '').slice(0, 160));
       const ord = o.json || {}, pay = String(ord.orderPaymentStatus || '');
       const cancelled = String(((ord.cancelStatus || {}).cancelState) || '');
