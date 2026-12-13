@@ -672,9 +672,22 @@ async function secret(env, name) {
   return v;
 }
 
+/* SECURITY-PURE-BEGIN */
+/* The ONE OAuth client this company has. Google's tokeninfo will happily verify a token minted
+   by ANY app for the same person, so "the signature is good and the email is verified" is not
+   who-asked — it is only who-answered. Until 13 Dec 2026 this engine checked signature, expiry
+   and email_verified but never the AUDIENCE, so a token any other site minted with its own
+   "Sign in with Google" button could be replayed here as that member of staff. Apps Script has
+   always checked it (verifyGoogleToken_: `t.aud !== clientId`); the engine was the weaker of the
+   two front doors. getPublicConfig serves this same constant to the browser, so the button and
+   the check can never drift apart. */
+const GOOGLE_AUD = '1054155928251-ehfifr8bgd8bfaqa28uqm3bs225pkikr.apps.googleusercontent.com';
+function audOk(aud) { return String(aud || '') === GOOGLE_AUD; }
+/* SECURITY-PURE-END */
+
 /* ---------------- auth: Google ID token → users row (RL-11) ----------------
-   Same trust chain as Apps Script: verify with Google's tokeninfo, then the role
-   comes from OUR users table, never from the client. Token verdicts are cached
+   Same trust chain as Apps Script: verify with Google's tokeninfo AND that the token was
+   minted for OUR client (audOk), then the role comes from OUR users table, never the client. Token verdicts are cached
    in KV for 5 minutes keyed by a digest, mirroring verifyGoogleToken_. */
 async function authorize(env, idToken, session) {
   let email = '';
@@ -705,6 +718,19 @@ async function authorize(env, idToken, session) {
       const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
       if (!r.ok) throw new AuthError('auth');
       const t = await r.json();
+      /* WHO ASKED, before who answered. A token for any other OAuth client is refused here, and
+         refused LOUDLY: the only innocent cause is a client id nobody told this constant about,
+         and that would otherwise present as staff being mysteriously unable to sign in. The
+         counter and the sync_state line are what the nightly sweep reads. */
+      if (!audOk(t.aud)) {
+        try {
+          const ak = 'audfail:' + ukDate('');
+          await env.HOT.put(ak, String((Number(await env.HOT.get(ak)) || 0) + 1), { expirationTtl: 172800 });
+          await ctx_setSync(env, 'securityAud', '', 'REFUSED a token minted for aud "'
+            + String(t.aud || '(none)').slice(0, 120) + '" — email ' + String(t.email || '?').slice(0, 60));
+        } catch (e2) { /* telemetry must never turn a refusal into a 500 */ }
+        throw new AuthError('auth');
+      }
       if (String(t.email_verified) !== 'true' || !t.email) throw new AuthError('auth');
       if (Number(t.exp) * 1000 < Date.now()) throw new AuthError('auth');
       email = String(t.email).toLowerCase();
@@ -29345,7 +29371,7 @@ const ROUTES = {
     auth: 'public', fn: async (p, ctx) => ({
       service: 'M98M Operations Intelligence System', phase: 2,
       engine_url: 'https://m98m-engine.m98m786.workers.dev/',
-      oauth_client_id: '1054155928251-ehfifr8bgd8bfaqa28uqm3bs225pkikr.apps.googleusercontent.com',
+      oauth_client_id: GOOGLE_AUD,   // same constant the audience check enforces — they cannot drift
       roles: ['Management', 'Ops Head', 'Team Lead', 'Listing Manager', 'Advertising Manager', 'CS', 'Product Hunter', 'Item Lister', 'Order Processor', 'Pricing'],
     }),
   },
