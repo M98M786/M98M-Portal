@@ -1,3 +1,9 @@
+## 13 Dec 2026 — eBay Live Tracking: the page always opens
+
+- Owner: "I pressed it ten times over half an hour and the page never opened". Cause: the page waits 12 s for the Engine; a board built from scratch takes 11-17 s, and the Engine only let go at 20 s. The page hung up first, and hanging up cancelled the build, so no build ever finished and every press started another from zero — the page sat on "reading…" for as long as the kept board was gone (it was kept only 15 minutes).
+- Now: the last board is kept for a day and shown at once from any copy of the Engine, refreshed behind the answer when it is over 2 minutes old; a build carries on when the page hangs up; a board that truly has to be built says "being built" at 8 s (inside the page's patience) and the page's second ask gets it; the usual board (last 14 days, every account) is rebuilt every 5 minutes by `ttBoardWarm` (5-minute slot, at most one build and one KV write per 10 minutes). Refresh waits up to 8 s for a new board, else shows the last one.
+- Measured after the fix: page open from a reload 2.0 s; the board itself 0.85-1.1 s; a span never built before 12.8 s on the first press, then instant.
+
 ## 12 Dec 2026 — Held for Seller Hub catches every buyer message eBay does not take (Tracking + CS)
 
 - Owner: "put the Held for Seller Hub box on eBay Live Tracking too, so every message that fails is addressed there; going forward no buyer message may be lost". The box was already at the top of the Tracking page (11 Dec), but it only caught the 16202/20965 refusals: any other eBay error, a token or network failure, or a send the Engine was cut off in the middle of still ended as a plain "failed".
