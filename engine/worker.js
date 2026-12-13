@@ -284,7 +284,7 @@ function cronMap() {
        documented trap and the reason half the watches were dead. Split across three minutes. */
     /* cheap D1 work first, the API job last: on 5 Nov zeroSaleScan and cpcRevisionWatch had run only
        at 00:31 for days, because processWatch ahead of them spends the invocation in the daytime. */
-    '30 * * * *': [zeroSaleScan, cpcRevisionWatch, standardsSync, processWatch],
+    '30 * * * *': [zeroSaleScan, cpcRevisionWatch, standardsSync, processWatch, csRefundBoxCron],
     /* :31 was registered on 5 Nov and never fired a single job, while :32 fired at once; the minute
        is shared with the peak switch and the database was refusing work there. Moved to a quiet one. */
     '33 * * * *': [alertAckWatch, uncampaignedDigest, darkAccountWatch],
@@ -6549,7 +6549,11 @@ async function csAutoRefundRun(env, opts) {
   /* opts.only = the sheet IDs of a hand-picked set; opts.execute (only with opts.only, and only on the owner's typed
      confirmation at the route) runs those rows LIVE now, whatever the switch says — nothing else on the sheet moves */
   const only = Array.isArray(opts.only) && opts.only.length ? opts.only.map(x => String(x).trim()) : null;
-  const live = !opts.dry && (only && opts.execute ? true : await csAutoLive(env));
+  /* 13 Dec 2026 (owner): refund money moves ONLY when the owner presses Send in the 11:30 PM box (opts.execute with a
+     named list). The hourly/midnight watch never sends a refund, whatever cs_auto_live says — it only records,
+     flags URGENT and writes notes. */
+  const live = !opts.dry && !!(only && opts.execute);
+  const amountsBy = (opts.amounts && typeof opts.amounts === 'object') ? opts.amounts : {};
   const mode = live ? 'LIVE' : 'SHADOW';
   const midnight = !!opts.force || csAutoUkHour() === 0;
   const cfg = await returnsCfg(env);
@@ -6587,11 +6591,15 @@ async function csAutoRefundRun(env, opts) {
     const decision = /^APPROVED/i.test(appr) ? 'APPROVED' : /^DISAPPROVED/i.test(appr) ? 'DISAPPROVED' : 'NONE';
     const account = csAutoAccountOf(cfg, g(cAcct));
     const partial = typ.match(/PARTIAL\s*£?\s*([\d.]+)/i);
-    const amount = partial ? Math.round(Number(partial[1]) * 100) / 100 : 0;   /* 0 = full */
+    /* the owner's own pick in the 11:30 PM box wins over the sheet's Refund TYP: 0 = FULL, a number = PARTIAL £x */
+    const own = Object.prototype.hasOwnProperty.call(amountsBy, idVal) ? Math.round(Number(amountsBy[idVal]) * 100) / 100 : null;
+    const amount = own !== null && isFinite(own) ? own : (partial ? Math.round(Number(partial[1]) * 100) / 100 : 0);   /* 0 = full */
     const retKind = isOid(idVal) ? 'ORDER' : 'RETURN';
     const k = 'REFUND:' + idVal + ':' + (amount || 'FULL');
     const prev = prevMap[k] || null;
     if (prev && prev.status === 'DONE') continue;
+    /* ONE refund per sheet ID, ever: a DONE or SENDING record under any amount for this ID stops a second one */
+    if (Object.keys(prevMap).some(x => x.indexOf('REFUND:' + idVal + ':') === 0 && /^(DONE|SENDING)$/.test(String(prevMap[x].status)))) { if (live) rep.errors.push(idVal + ' already refunded / in flight by the Engine — not sent again'); continue; }
     if (decision === 'DISAPPROVED') { rep.disapproved++; if (!prev || prev.decision !== 'DISAPPROVED') await csAutoPut(env, k, { kind: 'REFUND', account, ref: idVal, order_id: retKind === 'ORDER' ? idVal : '', decision: 'DISAPPROVED', status: 'STOPPED', note: appr + ' — not refunded (row ' + r._row + ')', mode }); continue; }
     if (!account) { if (!prev || prev.status !== 'REVIEW') { await csAutoPut(env, k, { kind: 'REFUND', ref: idVal, decision, status: 'REVIEW', note: 'account "' + g(cAcct) + '" on row ' + r._row + ' is not one of the Engine accounts', mode, flag: 'REVIEW' }); if (!result) await writeResult(r._row, idVal, 'NEEDS A PERSON: account name not recognised'); } rep.errors.push('row ' + r._row + ' account ' + g(cAcct)); continue; }
     /* the eBay return behind the row, and its refund deadline */
@@ -6604,7 +6612,10 @@ async function csAutoRefundRun(env, opts) {
     if (caseRow && /CLOSED|REFUND_SENT|REFUNDED/i.test(String(caseRow.status || ''))) { if (!prev || prev.status !== 'MOOT') { await csAutoPut(env, k, Object.assign({}, base, { status: 'MOOT', note: 'eBay shows the return ' + caseRow.status + ' — nothing to refund (row ' + r._row + ')' })); if (!result) await writeResult(r._row, idVal, 'CLOSED ON EBAY (' + String(caseRow.status).slice(0, 30) + ') — no refund sent by the Engine'); } continue; }
     if (isFinite(hoursLeft) && hoursLeft < 0) { if (!prev || prev.status !== 'REVIEW') { await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', flag: 'REVIEW', note: 'eBay refund deadline ' + csAutoUk(deadline) + ' UK has passed — a person checks it (row ' + r._row + ')' })); if (!result) await writeResult(r._row, idVal, 'NEEDS A PERSON: eBay deadline ' + csAutoUk(deadline) + ' UK passed'); } continue; }
     let go = false, how = '';
-    if (decision === 'APPROVED') { if (midnight || (isFinite(hoursLeft) && hoursLeft <= CS_AUTO_DEADLINE_H)) { go = true; how = appr; } else { rep.waiting.push(account + ' ' + idVal); if (!prev || prev.status !== 'WAITING') await csAutoPut(env, k, Object.assign({}, base, { decision: 'APPROVED', status: 'WAITING', note: appr + ' — refund at midnight (UK)' })); continue; } }
+    if (decision === 'APPROVED') {
+      if (live) { go = true; how = appr + ' · sent on the owner\'s press'; }
+      else { rep.waiting.push(account + ' ' + idVal); if (!prev || prev.status !== 'AWAITING_OWNER') await csAutoPut(env, k, Object.assign({}, base, { decision: 'APPROVED', status: 'AWAITING_OWNER', note: appr + ' — waits for the owner\'s Send in the 11:30 PM UK box' })); continue; }
+    }
     else {
       /* 13 Dec 2026 (owner): NO money moves without "Approved" picked in the sheet — not even to save an eBay
          deadline. An undecided row near its deadline is only flagged URGENT (sheet + Management note), loudly. */
@@ -6665,6 +6676,78 @@ async function csAutoRefundRun(env, opts) {
   return rep;
 }
 /* the hourly rider: midnight at 00:00 UK (Europe/London), deadline watch every other hour */
+/* ===== 13 Dec 2026 (owner): THE 11:30 PM REFUND BOX. Every night at 23:30 UK the Engine pulls every Midnight Return
+   Tasks row marked Approved (and not finished) into cs_refund_box — one row per sheet ID, FOREVER (the ID is the
+   primary key, so a case can never be picked twice). The owner sees them on the CS page, picks Full or Partial £x per
+   row and presses Send; only then does money move (csAutoRefundRun execute, which re-reads eBay live first). */
+async function ensureRefundBox(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_refund_box (ref TEXT PRIMARY KEY, day TEXT DEFAULT '', row_no INTEGER DEFAULT 0, account TEXT DEFAULT '', kind TEXT DEFAULT '', title TEXT DEFAULT '', buyer TEXT DEFAULT '', ebay_amount REAL DEFAULT 0, sheet_typ TEXT DEFAULT '', approval TEXT DEFAULT '', deadline TEXT DEFAULT '', go INTEGER DEFAULT 0, checks TEXT DEFAULT '', plan TEXT DEFAULT '', status TEXT DEFAULT '', choice TEXT DEFAULT '', amount REAL DEFAULT 0, by TEXT DEFAULT '', added_at TEXT DEFAULT '', checked_at TEXT DEFAULT '', sent_at TEXT DEFAULT '', note TEXT DEFAULT '')").run();
+}
+async function csRefundBoxBuild(env, opts) {
+  opts = opts || {};
+  await ensureCsAutoSchema(env); await ensureRefundBox(env);
+  const cases = await csAutoPreview(env, null);
+  const now = new Date().toISOString(), day = csAutoUkDay(Date.now());
+  const rep = { at: now, day, pulled: cases.length, added: 0, refreshed: 0, kept: 0 };
+  for (const c of cases) {
+    const s = c.sheet_row || {}; const ref = String(s['ID Number'] || '').trim(); if (!ref) continue;
+    const e = c.ebay.return || c.ebay.order || {};
+    const ebayAmt = Number((c.ebay.return && c.ebay.return.refund_estimate && c.ebay.return.refund_estimate.value) || (c.ebay.cancellation && c.ebay.cancellation.refund_requested) || (c.ebay.order && c.ebay.order.total) || 0);
+    const already = !!(c.plan && /^NOTHING/i.test(c.plan.what));
+    const st = c.go ? 'AWAITING' : already ? 'ALREADY' : 'BLOCKED';
+    const ex = await env.DB.prepare('SELECT status FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+    if (ex) {
+      /* a row already in the box keeps its place; only an unsent one gets eBay's fresh state */
+      if (/^(AWAITING|BLOCKED|ALREADY|FAILED)$/.test(String(ex.status))) { await env.DB.prepare('UPDATE cs_refund_box SET row_no = ?2, go = ?3, checks = ?4, plan = ?5, status = CASE WHEN status = \'FAILED\' THEN status ELSE ?6 END, ebay_amount = ?7, deadline = ?8, checked_at = ?9, approval = ?10 WHERE ref = ?1').bind(ref, c.row, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, ebayAmt, String(e.deadline || ''), now, String(c.approval || '')).run(); rep.refreshed++; }
+      else rep.kept++;
+      continue;
+    }
+    await env.DB.prepare('INSERT OR IGNORE INTO cs_refund_box (ref, day, row_no, account, kind, title, buyer, ebay_amount, sheet_typ, approval, deadline, go, checks, plan, status, added_at, checked_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?16)')
+      .bind(ref, day, c.row, c.account || '', c.ebay.return ? 'RETURN' : 'ORDER', String(s['Product Name'] || '').slice(0, 160), String(e.buyer || ''), ebayAmt, String(s['Refund TYP'] || ''), String(c.approval || ''), String(e.deadline || ''), c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, now).run();
+    rep.added++;
+  }
+  if (opts.notify && (rep.added || rep.refreshed)) {
+    const w = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(ebay_amount) AS amt FROM cs_refund_box WHERE status IN ('AWAITING','FAILED')").first().catch(() => null);
+    if (w && Number(w.n)) await queueNotify(env, 'management', 'refund_box', '💷 ' + w.n + ' approved refund' + (Number(w.n) > 1 ? 's' : '') + ' waiting for you (about £' + Number(w.amt || 0).toFixed(2) + ') — eBay Live Customer Service page, "Approved refunds · 11:30 PM" box. Pick Full or Partial and press Send.', 'refundbox:' + day);
+    await flushNotifyQueue(env).catch(() => {});
+  }
+  return rep;
+}
+/* the :30 slot — fires the build only in the 23:xx UK hour (BST and GMT alike) */
+async function csRefundBoxCron(env) {
+  if (csAutoUkHour() !== 23) return;
+  await csRefundBoxBuild(env, { notify: true });
+}
+async function csRefundBoxSend(env, items, by) {
+  await ensureCsAutoSchema(env); await ensureRefundBox(env);
+  const picked = [], amounts = {}, out = [];
+  for (const it of (items || [])) {
+    const ref = String(it.ref || '').trim(); const choice = String(it.choice || '').toUpperCase();
+    if (!ref || (choice !== 'FULL' && choice !== 'PARTIAL')) continue;
+    const amt = choice === 'PARTIAL' ? Math.round(Number(it.amount) * 100) / 100 : 0;
+    if (choice === 'PARTIAL' && !(amt > 0)) { out.push({ ref, status: 'REFUSED', note: 'partial needs an amount above £0' }); continue; }
+    const row = await env.DB.prepare('SELECT ebay_amount, go, status FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+    if (!row) { out.push({ ref, status: 'REFUSED', note: 'not in the box' }); continue; }
+    if (choice === 'PARTIAL' && Number(row.ebay_amount) > 0 && amt > Number(row.ebay_amount) + 0.005) { out.push({ ref, status: 'REFUSED', note: 'partial £' + amt.toFixed(2) + ' is more than the £' + Number(row.ebay_amount).toFixed(2) + ' eBay holds' }); continue; }
+    /* the claim: only a row still waiting (or one that failed) can be taken — a second press finds it SENDING/SENT */
+    const cl = await env.DB.prepare("UPDATE cs_refund_box SET status = 'SENDING', choice = ?2, amount = ?3, by = ?4 WHERE ref = ?1 AND status IN ('AWAITING','FAILED','ALREADY')").bind(ref, choice, amt, String(by || '')).run().catch(() => ({ meta: { changes: 0 } }));
+    if (!cl.meta || !cl.meta.changes) { out.push({ ref, status: 'REFUSED', note: 'already ' + String(row.status).toLowerCase() + ' — never sent twice' }); continue; }
+    picked.push(ref); amounts[ref] = amt;
+  }
+  let rep = null;
+  if (picked.length) {
+    try { rep = await csAutoRefundRun(env, { only: picked, execute: true, force: true, amounts }); }
+    catch (e) { rep = { errors: [String(e && e.message || e).slice(0, 200)] }; }
+  }
+  for (const ref of picked) {
+    const a = await env.DB.prepare("SELECT status, amount, note, done_at FROM cs_auto WHERE kind = 'REFUND' AND ref = ?1 ORDER BY updated_at DESC LIMIT 1").bind(ref).first().catch(() => null);
+    const st = !a ? 'FAILED' : a.status === 'DONE' ? (/already refunded/i.test(String(a.note)) ? 'ALREADY_DONE' : 'SENT') : a.status === 'MOOT' ? 'CLOSED_ON_EBAY' : (a.status === 'SENDING' ? 'CHECK' : 'FAILED');
+    const note = a ? String(a.note || '').slice(0, 300) : 'the Engine did not reach this row (' + ((rep && rep.errors) || []).join(' · ').slice(0, 200) + ')';
+    await env.DB.prepare('UPDATE cs_refund_box SET status = ?2, note = ?3, sent_at = ?4 WHERE ref = ?1').bind(ref, st, note, new Date().toISOString()).run();
+    out.push({ ref, status: st, amount: a ? a.amount : 0, note });
+  }
+  return { at: new Date().toISOString(), results: out, errors: (rep && rep.errors) || [] };
+}
 async function csAutoWatch(env) {
   if ((await tfFlag(env, 'cs_auto_watch', 'on')) === 'off') return;
   try { await csAutoCancelRun(env, {}); } catch (e) { console.log('csAutoCancel', String(e && e.message || e).slice(0, 160)); }
@@ -33298,6 +33381,26 @@ const ROUTES = {
       if (p.wait) return await run();
       if (ctx.waitUntil) { ctx.waitUntil(run().catch(e => console.log('csAutoRun', String(e && e.message || e)))); return { started: true, dry: opts.dry, force: opts.force, kind }; }
       return await run();
+    },
+  },
+  csRefundBox: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      await ensureRefundBox(ctx.env);
+      let built = null;
+      if (p.pull) built = await csRefundBoxBuild(ctx.env, {});
+      const day = csAutoUkDay(Date.now());
+      const rs = await ctx.env.DB.prepare("SELECT * FROM cs_refund_box WHERE status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') OR substr(sent_at, 1, 10) >= ?1 ORDER BY CASE WHEN status IN ('AWAITING','FAILED','ALREADY','CHECK','SENDING','BLOCKED') THEN 0 ELSE 1 END, deadline ASC, added_at ASC LIMIT 300").bind(new Date(Date.now() - 36 * 3600000).toISOString().slice(0, 10)).all().catch(() => ({ results: [] }));
+      const last = await ctx.env.DB.prepare('SELECT MAX(checked_at) AS t FROM cs_refund_box').first().catch(() => null);
+      return { day, uk_hour: csAutoUkHour(), last_pull: last && last.t, built, rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} return Object.assign({}, r, { checks: ch, plan: pl }); }) };
+    },
+  },
+  csRefundBoxSend: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      if (String(p.confirm || '') !== 'SEND') throw new Error('SAY: confirm SEND');
+      await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_BOX_SEND', ?2, '', ?3, datetime('now'))").bind(String(ctx.email || ''), (p.items || []).map(i => i.ref).join(',').slice(0, 300), JSON.stringify(p.items || []).slice(0, 600)).run().catch(() => {});
+      return await csRefundBoxSend(ctx.env, p.items || [], ctx.email);
     },
   },
   csAutoPreview: {
