@@ -890,6 +890,19 @@ async function ensureSecuritySchema(env) {
    Same trust chain as Apps Script: verify with Google's tokeninfo AND that the token was
    minted for OUR client (audOk), then the role comes from OUR users table, never the client. Token verdicts are cached
    in KV for 5 minutes keyed by a digest, mirroring verifyGoogleToken_. */
+/* One mailbox, one person. Apps Script has read googlemail.com as gmail.com and ignored the dots in
+   a gmail local part since the portal was built (Config.gs normalizeEmail), and it normalises BOTH
+   sides before comparing — the row's spelling and the signed-in spelling — so the sheet has always
+   known the two are the same person. The engine compared raw strings and nothing else. */
+function mailKey(e) {
+  let s = String(e || '').trim().toLowerCase();
+  const at = s.lastIndexOf('@');
+  if (at < 0) return s;
+  let local = s.slice(0, at), domain = s.slice(at + 1);
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain === 'gmail.com') local = local.replace(/\./g, '');
+  return local + '@' + domain;
+}
 async function authorize(env, idToken, session) {
   let email = '';
   /* PORTAL SESSIONS (Hasib's night list: "one refresh and it goes to login"): the Engine mints
@@ -925,10 +938,12 @@ async function authorize(env, idToken, session) {
       return String(row.email).toLowerCase();
     });
   }
+  let tokKey = '';
   if (!email) {
     if (!idToken) throw new AuthError('auth');
     const digest = await sha256(idToken);
     const kvKey = 'tok:' + digest;
+    tokKey = kvKey;
     email = await env.HOT.get(kvKey);
     if (!email) {
       const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
@@ -957,9 +972,30 @@ async function authorize(env, idToken, session) {
       await env.HOT.put(kvKey, email, { expirationTtl: 300 });
     }
   }
-  const user = await env.DB.prepare(
+  let user = await env.DB.prepare(
     'SELECT email, name, role, status, modules, tools, super FROM users WHERE email = ?1'
   ).bind(email).first();
+  if (!user) {
+    /* 13 Dec (owner): "allow mrhasibullah91@gmail.com properly to login portal as hasib as
+       management." His row is spelt mrhasibullah91@googlemail.com, which is the SAME Google
+       mailbox; every Apps Script action let him in and the engine refused him, so the portal was
+       half-open to him and the refusal read as a sign-in failure. The fold runs only when the
+       exact spelling misses — the ordinary sign-in is the one lookup it always was — and the
+       users table is a handful of rows. Two rows folding to one key is ambiguous, so nobody is
+       let in on a guess. */
+    const key = mailKey(email);
+    const rs = await env.DB.prepare(
+      'SELECT email, name, role, status, modules, tools, super FROM users'
+    ).all().catch(() => ({ results: [] }));
+    const twins = (rs.results || []).filter((u) => mailKey(u.email) === key);
+    if (twins.length === 1) {
+      user = twins[0];
+      /* the ROW's spelling becomes the session's identity: his tasks, his sessions, his bell and
+         every list that names him are written that way and must keep matching */
+      email = String(user.email).toLowerCase();
+      if (tokKey) { try { await env.HOT.put(tokKey, email, { expirationTtl: 300 }); } catch (e) {} }
+    }
+  }
   if (!user || (user.status !== 'approved' && !user.super)) throw new AuthError('auth');
   if (user.super) user.role = 'Management';
   return { env, user, email };
