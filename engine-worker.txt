@@ -264,6 +264,11 @@ function cronMap() {
        were not filled. The owner's rule and the dealing live in Apps Script (listerTopUp there), which
        owns the TASKS and PENDING_SEND tabs; this entry is only the clock. */
     '0 * * * *': [adtoolPeakPlan, listerTopUp, financeSync, csSync, returnsSheetFeed, csAutoWatch, stockWatch, lateDeliveryWatch, truthTier3Gate, standardsSync],
+    /* 13 Dec 2026 (owner): "Ask eBay to step in" — its OWN invocation at :01 every hour. At 00:01 UK it steps in on every
+       item-not-received request the owner queued whose make-it-right window has closed (eBay closes it at 23:59); 01:01–05:01
+       take what eBay opened later; every hour it finishes half-done checks and reads the cases eBay is deciding. It writes to
+       eBay, so it rides alone: no other job can spend its subrequest budget. */
+    '1 * * * *': [csStepInCron],
     /* 12 Sept (owner: "3D Sellers sent perfect messages at the perfect time, no matter how many
        orders"). Buyer auto-messages get their OWN 5-minute invocation, offset two minutes after
        the five-minute order sync (:02, :07, :12 …): the sync lands a new order, and this tick scans it
@@ -6886,6 +6891,421 @@ async function csRefundBoxOne(env, row, choice, amt) {
     if (!r.ok) return await finish('FAILED', 'eBay refused (' + r.status + '): ' + r.text.slice(0, 200), '', 0, false);
     return await finish('SENT', (amt ? 'PARTIAL' : 'FULL') + ' £' + paid.toFixed(2) + ' on order ' + ref + ' · refund ' + String((r.json || {}).refundId || '') + ' ' + String((r.json || {}).refundStatus || ''), 'REFUNDED £' + paid.toFixed(2) + ' · ' + stamp() + ' · ' + (row.approval || 'Approved'), paid, true);
   } catch (e) { return await finish('FAILED', 'error: ' + String(e && e.message || e).slice(0, 200), '', 0, false); }
+}
+/* ===== 13 Dec 2026 (owner): ASK EBAY TO STEP IN on item-not-received requests, at 00:01 UK.
+   The owner's SOP text: paragraph 1 and the closing exactly as written; paragraph 2 = THIS parcel's own facts (carrier,
+   tracking, dispatch date, delivery date, delivery status). The owner pastes request / case / order / tracking numbers
+   (one or hundreds, any account — the Engine finds whose each is) or takes every open request; the Engine reads eBay
+   live, gathers the facts and writes the text per case. NOTHING reaches eBay until the owner sends a row: "Tonight
+   00:01" queues it for the 00:01 UK run (eBay opens the step-in when the seller's make-it-right window closes at 23:59),
+   "Step in now" only where that window is already over. One step-in per request, ever: the request id is the key, the
+   send is a conditional claim, and eBay is re-read the moment before. After the step-in the Engine reads the case every
+   hour until eBay closes it, then reports the night's run and, per batch the owner sent, "all concluded". */
+const STEPIN_TPL_DEFAULT = [
+  'Hello eBay Support Team,', '', 'Hope you are doing well.', '',
+  "We would like to confirm that the item was dispatched on time and has been successfully delivered according to the courier's tracking information.", '',
+  'Carrier: {carrier}', 'Tracking Number: {tracking}', 'Dispatch Date: {dispatch_date}', 'Delivery Date: {delivery_date}', 'Delivery Status: {delivery_status}', '',
+  "Courier tracking confirms that the parcel was successfully delivered to the buyer's address. Full delivery history confirms that the shipment was completed successfully, and the Proof of Delivery has been provided as evidence.", '',
+  'As the tracking confirms successful delivery, we kindly request eBay to close the "Item Not Received" case in our favour and ensure no defect is recorded against our account.', '',
+  'Kind regards,', 'Customer Support Team'].join('\n');
+let STEPIN_SCHEMA_OK = false;
+async function ensureStepIn(env) {
+  if (STEPIN_SCHEMA_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin (ref TEXT PRIMARY KEY, kind TEXT DEFAULT '', account TEXT DEFAULT '', inquiry_id TEXT DEFAULT '', case_id TEXT DEFAULT '', order_id TEXT DEFAULT '', item_id TEXT DEFAULT '', txn_id TEXT DEFAULT '', buyer TEXT DEFAULT '', title TEXT DEFAULT '', claim REAL DEFAULT 0, input TEXT DEFAULT '', facts TEXT DEFAULT '{}', message TEXT DEFAULT '', opens_at TEXT DEFAULT '', ebay_status TEXT DEFAULT '', checks TEXT DEFAULT '[]', go INTEGER DEFAULT 0, status TEXT DEFAULT '', outcome TEXT DEFAULT '', batch TEXT DEFAULT '', by TEXT DEFAULT '', added_at TEXT DEFAULT '', checked_at TEXT DEFAULT '', queued_at TEXT DEFAULT '', claimed_at TEXT DEFAULT '', sent_at TEXT DEFAULT '', concluded_at TEXT DEFAULT '', watched_at TEXT DEFAULT '', attempts INTEGER DEFAULT 0, note TEXT DEFAULT '')").run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_stepin_status ON cs_stepin(status, opens_at)').run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_inbox (token TEXT PRIMARY KEY, status TEXT DEFAULT 'PENDING', note TEXT DEFAULT '', refs TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '', done_at TEXT DEFAULT '')").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', kind TEXT DEFAULT '', report TEXT DEFAULT '')").run();
+  STEPIN_SCHEMA_OK = true;
+}
+/* "23 November" — the date as the SOP writes it, on the UK calendar */
+function stepinDay(iso) { const t = Date.parse(iso || ''); return isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }) : ''; }
+/* the courier's name as people write it; the first named candidate wins, else the tracking number's own shape */
+function stepinCarrier(cands, tracking) {
+  const NAMES = [[/royal\s*mail|^rm$/i, 'Royal Mail'], [/evri|hermes/i, 'Evri'], [/parcel\s*force/i, 'Parcelforce'], [/inpost/i, 'InPost'], [/^dpd|\bdpd\b/i, 'DPD'], [/yodel/i, 'Yodel'], [/dhl/i, 'DHL'], [/^ups$|\bups\b/i, 'UPS'], [/fedex/i, 'FedEx'], [/amazon/i, 'Amazon Logistics'], [/\bgls\b/i, 'GLS'], [/\btnt\b/i, 'TNT']];
+  for (const c of (cands || [])) {
+    const v = String(c || '').trim();
+    if (!v || /^other$/i.test(v) || /cainiao|china|yanwen|4px|yun\s*express|sunyou|wanb/i.test(v)) continue;
+    for (const [re, n] of NAMES) if (re.test(v)) return n;
+    return v.slice(0, 40);
+  }
+  const t = String(tracking || '').toUpperCase();
+  if (/^JJD\d{10,}$/.test(t)) return 'DHL';
+  if (/^H[0-9A-Z]{15}$/.test(t)) return 'Evri';
+  if (/^[A-Z]{2}\d{9}GB$/.test(t)) return 'Royal Mail';
+  return '';
+}
+function stepinFill(tpl, f) { return String(tpl || STEPIN_TPL_DEFAULT).replace(/\{(carrier|tracking|dispatch_date|delivery_date|delivery_status)\}/g, (m, k) => String((f && f[k]) || '[missing]')); }
+async function stepinTpl(env) { return (await tfFlag(env, 'cs_stepin_tpl', '')) || STEPIN_TPL_DEFAULT; }
+/* hh:mm on a UK calendar day, as an instant (GMT in winter, BST in summer) */
+function stepinUkAt(day, hh, mm) {
+  let t = Date.parse(day + 'T' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00Z');
+  const h = csAutoUkHour(t); if (h !== hh) t -= ((h - hh + 24) % 24) * 3600000;
+  return t;
+}
+/* the run that will take a queued row: the next hourly :01 tick while inside tonight's window (00:01–05:01 UK), else 00:01 UK of the next night */
+function stepinRunAt(opensIso, nowMs) {
+  const base = Math.max(nowMs || Date.now(), Date.parse(opensIso || '') || 0);
+  const h = csAutoUkHour(base);
+  if (h < 5) { let t = Math.floor(base / 3600000) * 3600000 + 60000; if (t < base) t += 3600000; return new Date(t).toISOString(); }
+  return new Date(stepinUkAt(csAutoUkDay(base + (24 - h) * 3600000 + 1800000), 0, 1)).toISOString();
+}
+/* the eBay case a step-in (or the buyer) opened from a request: same account, item and buyer, the transaction when the copy names it */
+async function stepinFindCase(env, account, itemId, buyer, txn, since) {
+  if (!itemId || !buyer) return '';
+  const rs = await env.DB.prepare("SELECT case_id, payload_json, opened_at FROM cases WHERE kind = 'CASE' AND account = ?1 AND item_id = ?2 AND buyer = ?3 COLLATE NOCASE ORDER BY opened_at DESC LIMIT 6").bind(account, itemId, buyer).all().catch(() => ({ results: [] }));
+  let list = rs.results || [];
+  const tx = (c) => { try { return String((JSON.parse(c.payload_json || '{}') || {}).transactionId || ''); } catch (e) { return ''; } };
+  if (txn) { const exact = list.filter(c => tx(c) === txn); if (exact.length) list = exact; else list = list.filter(c => !tx(c)); }
+  const s = Date.parse(since || '');
+  if (isFinite(s)) list = list.filter(c => !c.opened_at || Date.parse(c.opened_at) >= s - 2 * 86400000);
+  return list.length ? String(list[0].case_id).split(':').slice(1).join(':') : '';
+}
+/* what eBay's closing meant for us: the order's refunds tell whether money left */
+async function stepinOutcome(env, row, c) {
+  let refunded = 0;
+  if (row.order_id) { try { const o = await csAutoPostOrder(env, row.account, 'GET', 'https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(row.order_id)); refunded = (((o.json || {}).paymentSummary || {}).refunds || []).reduce((s, x) => s + Number(((x.amount || {}).value) || 0), 0); } catch (e) {} }
+  const why = [c && c.sellerClosureReason, c && c.buyerClosureReason, c && (c.caseDetails || {}).buyerFinalAcceptResolution].filter(Boolean).map(s => String(s).replace(/_/g, ' ').toLowerCase()).join(' · ');
+  return (refunded > 0.004 ? 'eBay closed it — buyer refunded £' + refunded.toFixed(2) + ' on the order' : 'eBay closed it — no refund taken from the order') + (why ? ' (' + why + ')' : '');
+}
+/* one number the owner typed → the requests / cases / returns it points at, with their account */
+async function csStepInFind(env, token) {
+  const out = [], T = String(token || '').trim().toUpperCase();
+  const add = (kind, id, account, x) => { if (id && account && !out.some(o => o.kind === kind && o.id === String(id))) out.push(Object.assign({ kind, id: String(id), account }, x || {})); };
+  const fromCases = (rows) => { for (const r of rows) { const parts = String(r.case_id).split(':'); add(parts[0], parts.slice(1).join(':'), r.account, { item_id: String(r.item_id || ''), buyer: String(r.buyer || ''), status: String(r.status || '') }); } };
+  if (/^\d{9,12}$/.test(T)) {
+    const rs = await env.DB.prepare('SELECT case_id, account, item_id, buyer, status FROM cases WHERE case_id IN (?1, ?2, ?3, ?4)').bind('INR:' + T, 'CASE:' + T, 'RETURN:' + T, 'CANCEL:' + T).all().catch(() => ({ results: [] }));
+    fromCases(rs.results || []);
+    if (out.length) return out;
+    /* not in the Engine's copy yet: every account is asked, request first, then case, then return */
+    const accts = await apiAccounts(env);
+    for (const [kind, path] of [['INR', 'inquiry/'], ['CASE', 'casemanagement/'], ['RETURN', 'return/']]) {
+      const hits = await Promise.all(accts.map(a => csAutoPostOrder(env, a, 'GET', 'https://api.ebay.com/post-order/v2/' + path + encodeURIComponent(T)).then(g => (g.ok && g.json ? { a, j: g.json } : null)).catch(() => null)));
+      const h = hits.find(Boolean);
+      if (h) { const j = h.j; add(kind, T, h.a, { item_id: String(j.itemId || ''), buyer: String(typeof j.buyer === 'string' ? j.buyer : ''), status: String(j.status || (j.summary || {}).status || '') }); return out; }
+    }
+    return out;
+  }
+  let orderId = '', account = '', buyer = '', legacyTxn = '';
+  const items = [];
+  if (/^\d{2}-\d{5}-\d{5}$/.test(T)) orderId = T;
+  else if (/^\d{10,13}-\d{10,16}$/.test(T)) { const p = T.split('-'); items.push(p[0]); legacyTxn = p[1]; }
+  else {
+    const tn = ttNormNum(T);
+    if (tn) {
+      const tt = (await env.DB.prepare('SELECT order_id, account FROM track_trace WHERE tracking = ?1').bind(tn).first().catch(() => null))
+        || (await env.DB.prepare('SELECT order_id, account FROM orders WHERE tracking = ?1 LIMIT 1').bind(tn).first().catch(() => null))
+        || (await env.DB.prepare('SELECT order_id, account FROM order_book_rows WHERE tracking = ?1 LIMIT 1').bind(tn).first().catch(() => null));
+      if (tt) { orderId = String(tt.order_id || ''); account = String(tt.account || ''); }
+    }
+  }
+  if (orderId) {
+    const o = await env.DB.prepare('SELECT account, item_id, buyer FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null);
+    if (o) { account = account || String(o.account || ''); buyer = String(o.buyer || ''); if (o.item_id) items.push(String(o.item_id)); }
+    /* eBay's own order: every line item and the buyer (unknown account = every account asked at once) */
+    const accts = account ? [account] : await apiAccounts(env);
+    const hits = await Promise.all(accts.map(a => ebayRestFetch(env, a, 'GET', '/sell/fulfillment/v1/order/' + encodeURIComponent(orderId)).then(r => (r.ok ? { a, j: JSON.parse(r.body || '{}') } : null)).catch(() => null)));
+    const h = hits.find(Boolean);
+    if (h) { account = h.a; buyer = String((h.j.buyer || {}).username || buyer); for (const li of (h.j.lineItems || [])) { const v = String(li.legacyItemId || ''); if (v && items.indexOf(v) < 0) items.push(v); } }
+  }
+  if (!orderId && !items.length) return out;
+  const ph = items.map((_, i) => '?' + (i + 3)).join(',');
+  const sql = "SELECT case_id, account, item_id, buyer, status, payload_json FROM cases WHERE kind IN ('INR','CASE','RETURN','CANCEL') AND (order_id = ?1" +
+    (items.length ? " OR (item_id IN (" + ph + ") AND (?2 = '' OR buyer = ?2 COLLATE NOCASE))" : '') + ') ORDER BY opened_at DESC LIMIT 20';
+  const st = env.DB.prepare(sql);
+  const rs = await (items.length ? st.bind(orderId || '#none#', buyer, ...items) : st.bind(orderId || '#none#')).all().catch(() => ({ results: [] }));
+  let rows = rs.results || [];
+  if (legacyTxn) rows = rows.filter(r => { try { const t = String((JSON.parse(r.payload_json || '{}') || {}).transactionId || ''); return !t || t === legacyTxn; } catch (e) { return true; } });
+  fromCases(rows);
+  return out;
+}
+/* one typed number: found, sorted, and put on the box as rows to check */
+async function csStepInResolveOne(env, token, by) {
+  const now = new Date().toISOString();
+  const fin = (status, note, refs) => env.DB.prepare('UPDATE cs_stepin_inbox SET status = ?2, note = ?3, refs = ?4, done_at = ?5 WHERE token = ?1').bind(token, status, String(note || '').slice(0, 400), (refs || []).join(','), now).run();
+  const hits = await csStepInFind(env, token);
+  if (!hits.length) return fin('NOT_FOUND', 'nothing found on any account (request, case, order or tracking number)');
+  let use = hits.filter(h => h.kind === 'INR' || h.kind === 'CASE');
+  const other = hits.filter(h => h.kind !== 'INR' && h.kind !== 'CASE');
+  const label = (h) => (h.kind === 'RETURN' ? 'return ' : h.kind === 'CANCEL' ? 'cancellation ' : h.kind.toLowerCase() + ' ') + h.id + ' (' + h.account + ')';
+  if (!use.length) return fin('NOT_INR', other.map(label).join(', ') + ' — not an item-not-received request; the step-in text is for item-not-received');
+  /* a request the buyer already escalated, and its case: the case is the live one */
+  const cases = use.filter(h => h.kind === 'CASE');
+  if (cases.length) use = use.filter(h => !(h.kind === 'INR' && /CLOSED_WITH_ESCALATION/i.test(h.status || '') && cases.some(c => c.item_id && c.item_id === h.item_id)));
+  const refs = [];
+  for (const h of use) {
+    if (h.kind === 'CASE') { const ex = await env.DB.prepare('SELECT ref FROM cs_stepin WHERE case_id = ?1 LIMIT 1').bind(h.id).first().catch(() => null); if (ex) { refs.push(ex.ref); continue; } }
+    const ref = h.kind + ':' + h.id;
+    await env.DB.prepare("INSERT OR IGNORE INTO cs_stepin (ref, kind, account, inquiry_id, case_id, item_id, buyer, input, status, by, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'CHECKING', ?9, ?10)")
+      .bind(ref, h.kind, h.account, h.kind === 'INR' ? h.id : '', h.kind === 'CASE' ? h.id : '', h.item_id || '', h.buyer || '', token, String(by || ''), now).run();
+    /* a row already on the box is checked again only while nothing has been sent for it */
+    await env.DB.prepare("UPDATE cs_stepin SET status = 'CHECKING', claimed_at = '', input = ?2 WHERE ref = ?1 AND status IN ('CHECKED','HELD','FAILED','DISMISSED','NOT_INR')").bind(ref, token).run();
+    refs.push(ref);
+  }
+  return fin('DONE', other.length ? 'also found ' + other.map(label).join(', ') + ' — not item-not-received, left alone' : '', refs);
+}
+/* the facts of one item-not-received request, read live from eBay and from the Engine's own parcel record */
+async function stepinInrFacts(env, account, d, dispatchMode) {
+  const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
+  const idt = d.inquiryDetails || {}, tr = ((d.inquiryHistoryDetails || {}).shipmentTrackingDetails) || {};
+  const buyer = S(typeof d.buyer === 'string' ? d.buyer : ((d.buyer || {}).userId || (d.buyer || {}).username || ''), 80);
+  const o = { status: S(d.status, 40), item_id: S(d.itemId, 20), txn_id: S(d.transactionId, 30), buyer, claim: Number(((d.claimAmount || {}).value)) || 0,
+    escalated_at: S(((idt.escalationDate || {}).value), 40), window_end: S(((d.sellerMakeItRightByDate || {}).value), 40), tracking: ttNormNum(tr.trackingNumber || ''),
+    ebay_track: S(tr.currentStatus, 30), ebay_carrier: S(tr.carrier, 40), title: S(((d.itemDetails || {}).itemTitle), 160), order_id: '', order_ok: false, shipped_at: '', f_carrier: '' };
+  const trace = o.tracking ? await env.DB.prepare('SELECT * FROM track_trace WHERE tracking = ?1').bind(o.tracking).first().catch(() => null) : null;
+  let orderId = S(trace && trace.order_id, 40);
+  if (!orderId && o.item_id && buyer) { const r = await env.DB.prepare('SELECT order_id FROM orders WHERE item_id = ?1 AND buyer = ?2 COLLATE NOCASE ORDER BY created_at DESC LIMIT 1').bind(o.item_id, buyer).first().catch(() => null); if (r) orderId = S(r.order_id, 40); }
+  o.order_id = orderId;
+  if (orderId) {
+    try {
+      const r = await ebayRestFetch(env, account, 'GET', '/sell/fulfillment/v1/order/' + encodeURIComponent(orderId));
+      if (r.ok) {
+        const oj = JSON.parse(r.body || '{}');
+        const li = (oj.lineItems || []).find(x => S(x.legacyItemId, 20) === o.item_id);
+        o.order_ok = !!li && S((oj.buyer || {}).username, 80).toLowerCase() === buyer.toLowerCase();
+        if (li && !o.title) o.title = S(li.title, 160);
+        /* eBay's dispatch record: the fulfilment that carries this tracking number (or this line) */
+        for (const href of (oj.fulfillmentHrefs || []).slice(0, 5)) {
+          const fr = await ebayRestFetch(env, account, 'GET', String(href).replace(/^https?:\/\/[^/]+/, ''));
+          if (!fr.ok) continue;
+          const f = JSON.parse(fr.body || '{}');
+          if ((o.tracking && ttNormNum(f.shipmentTrackingNumber || '') === o.tracking) || (f.lineItems || []).some(x => S(x.lineItemId, 30) === o.txn_id)) { o.shipped_at = S(f.shippedDate, 40); o.f_carrier = S(f.shippingCarrierCode, 40); break; }
+        }
+      }
+    } catch (e) { /* one order unread is not the end of the check: the courier's dates stand in */ }
+  }
+  if (!o.title && o.item_id) { const t = await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(o.item_id).first().catch(() => null); if (t) o.title = S(t.title, 160); }
+  const isDel = (p) => !!p && (String(p.stage || '') === 'delivered' || /^DELIVERED$/i.test(String(p.status || '')));
+  /* a parcel the record does not show delivered gets one live read of the global tracking (7 s) */
+  let P = trace;
+  if (o.tracking && !isDel(trace)) { try { const map = await ttFetch([o.tracking], 5000); const m = map[o.tracking] || map[Object.keys(map)[0]]; if (m) { const R = ttClassify(m); if (isDel(R) || !P) P = R; } } catch (e) {} }
+  o.delivered = isDel(P);
+  o.delivered_at = o.delivered ? S(P.delivered_at || P.stage_at, 40) : '';
+  o.trace_desc = P ? S(P.status_desc || P.latest_desc || P.stage, 80) : '';
+  const courierFirst = P ? S(P.national_at || P.arrived_uk_at || P.first_scan_at, 40) : '';
+  if (dispatchMode === 'courier' && courierFirst) { o.dispatch = courierFirst; o.dispatch_src = "courier's first UK scan"; }
+  else { o.dispatch = o.shipped_at || (P ? S(P.first_scan_at, 40) : ''); o.dispatch_src = o.shipped_at ? "eBay's dispatch record" : 'first courier scan'; }
+  o.carrier = stepinCarrier([P && P.dest_cp], o.tracking) || stepinCarrier([o.f_carrier, o.ebay_carrier, P && P.courier], '');
+  return o;
+}
+/* one row of the box, checked: eBay live + the parcel record → facts, checks, the text, and where it stands */
+async function csStepInBuild(env, ref, tpl, dispatchMode) {
+  const row = await env.DB.prepare('SELECT * FROM cs_stepin WHERE ref = ?1').bind(ref).first();
+  if (!row || row.status !== 'CHECKING') return null;
+  const now = new Date().toISOString();
+  const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
+  const put = async (f) => {
+    const v = Object.assign({}, row, f);
+    await env.DB.prepare("UPDATE cs_stepin SET kind=?2, account=?3, inquiry_id=?4, case_id=?5, order_id=?6, item_id=?7, txn_id=?8, buyer=?9, title=?10, claim=?11, facts=?12, message=?13, opens_at=?14, ebay_status=?15, checks=?16, go=?17, status=?18, outcome=?19, note=?20, checked_at=?21, claimed_at='', concluded_at=?22 WHERE ref=?1 AND status='CHECKING'")
+      .bind(ref, v.kind, v.account, v.inquiry_id || '', v.case_id || '', v.order_id || '', v.item_id || '', v.txn_id || '', v.buyer || '', S(v.title, 160), Number(v.claim) || 0,
+        typeof v.facts === 'string' ? v.facts : JSON.stringify(v.facts || {}), v.message || '', v.opens_at || '', v.ebay_status || '',
+        typeof v.checks === 'string' ? v.checks : JSON.stringify(v.checks || []), v.go ? 1 : 0, v.status, v.outcome || '', S(v.note, 400), now, v.concluded_at || '').run();
+    return v;
+  };
+  if (row.kind === 'CASE') {
+    const g = await csAutoPostOrder(env, row.account, 'GET', 'https://api.ebay.com/post-order/v2/casemanagement/' + encodeURIComponent(row.case_id));
+    if (!g.ok || !g.json) return put({ status: 'HELD', go: 0, note: 'eBay did not give case ' + row.case_id + ' on ' + row.account + ' (HTTP ' + g.status + ')' });
+    const d = g.json, st = S(d.status, 40);
+    if (/RETURN/i.test(S(d.caseType))) return put({ status: 'NOT_INR', go: 0, ebay_status: st, note: 'a return case, not item-not-received — left alone' });
+    const tr = ((d.caseHistoryDetails || {}).shipmentTrackingDetails) || {};
+    const facts = { carrier: stepinCarrier([tr.carrier], tr.trackingNumber), tracking: ttNormNum(tr.trackingNumber || ''), ebay_tracking: S(tr.currentStatus, 30) };
+    const base = { item_id: S(d.itemId, 20), txn_id: S(d.transactionId, 30), buyer: S(typeof d.buyer === 'string' ? d.buyer : '', 80) || row.buyer, claim: Number(((d.claimAmount || {}).value)) || 0, facts, ebay_status: st, go: 0 };
+    if (!base.title && base.item_id) { const t = await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(base.item_id).first().catch(() => null); if (t) base.title = S(t.title, 160); }
+    const escAt = S((((d.caseDetails || {}).escalationDate) || {}).value, 40);
+    if (/CLOSED/i.test(st)) return put(Object.assign(base, { status: 'CONCLUDED', concluded_at: now, outcome: await stepinOutcome(env, row, d), note: 'case ' + row.case_id + ' is closed on eBay' }));
+    return put(Object.assign(base, { status: 'WATCHING', note: 'eBay is already on this case' + (escAt ? ' (since ' + csAutoUk(escAt) + ' UK)' : '') + ' — nothing to step in; read every hour until eBay decides' }));
+  }
+  const g = await csAutoPostOrder(env, row.account, 'GET', 'https://api.ebay.com/post-order/v2/inquiry/' + encodeURIComponent(row.inquiry_id));
+  if (!g.ok || !g.json) return put({ status: 'HELD', go: 0, note: 'eBay did not give request ' + row.inquiry_id + ' on ' + row.account + ' (HTTP ' + g.status + ')' });
+  const f = await stepinInrFacts(env, row.account, g.json, dispatchMode);
+  const closed = /CLOSED/i.test(f.status) && !/CLOSED_WITH_ESCALATION/i.test(f.status);
+  const escalated = !!f.escalated_at || /CLOSED_WITH_ESCALATION/i.test(f.status);
+  const facts = { carrier: f.carrier, tracking: f.tracking, dispatch_date: stepinDay(f.dispatch), delivery_date: stepinDay(f.delivered_at), delivery_status: f.delivered ? 'Delivered' : '',
+    dispatch_src: f.dispatch_src, ebay_tracking: f.ebay_track, courier_says: f.trace_desc, shipped_at: f.shipped_at, delivered_at: f.delivered_at };
+  const checks = [
+    { ok: !closed, text: 'Request open on eBay (' + f.status.replace(/_/g, ' ').toLowerCase() + ')' },
+    { ok: !!f.tracking, text: f.tracking ? 'eBay holds tracking ' + f.tracking : 'eBay holds no tracking for this order' },
+    { ok: /DELIVERED/i.test(f.ebay_track), text: "eBay's own tracking: " + (f.ebay_track ? f.ebay_track.toLowerCase() : 'nothing') },
+    { ok: f.delivered && !!f.delivered_at, text: f.delivered ? 'Courier: delivered ' + facts.delivery_date : 'Courier record does not show delivered' + (f.trace_desc ? ' (' + f.trace_desc + ')' : ' (no record)') },
+    { ok: !!f.dispatch, text: f.dispatch ? 'Dispatched ' + facts.dispatch_date + ' (' + f.dispatch_src + ')' : 'Dispatch date not found' },
+    { ok: !!f.carrier, text: f.carrier ? 'Carrier: ' + f.carrier : 'Carrier not known' },
+    { ok: !f.order_id || f.order_ok, text: f.order_id ? (f.order_ok ? 'Order ' + f.order_id + ' matches the request (item and buyer)' : 'Order ' + f.order_id + ' does NOT match the request') : 'Order not found in the Engine — dates from the courier' },
+  ];
+  const go = !closed && !escalated && checks.every(c => c.ok);
+  const opens = f.window_end && isFinite(Date.parse(f.window_end)) ? new Date(Date.parse(f.window_end) + 1000).toISOString() : '';
+  const caseId = escalated ? (row.case_id || await stepinFindCase(env, row.account, f.item_id, f.buyer, f.txn_id, f.escalated_at)) : row.case_id;
+  const status = closed ? 'CLOSED' : escalated ? 'WATCHING' : go ? 'CHECKED' : 'HELD';
+  const note = closed ? 'closed on eBay (' + f.status.replace(/_/g, ' ').toLowerCase() + ') — nothing to step in'
+    : escalated ? 'eBay is already on it' + (f.escalated_at ? ' (since ' + csAutoUk(f.escalated_at) + ' UK)' : '') + (caseId ? ' · case ' + caseId : '') + ' — read every hour until eBay decides'
+    : go ? '' : 'not sendable: ' + checks.filter(c => !c.ok).map(c => c.text).join('; ');
+  return put({ order_id: f.order_id, item_id: f.item_id, txn_id: f.txn_id, buyer: f.buyer || row.buyer, title: f.title, claim: f.claim, facts, message: stepinFill(tpl, facts), opens_at: opens,
+    ebay_status: f.status, checks, go: go ? 1 : 0, status, note, case_id: caseId || '', concluded_at: closed ? now : '', outcome: closed ? 'closed on eBay before any step-in' : '' });
+}
+/* the checking engine: typed numbers → rows → checked rows, inside a time budget. Driven by the press, by the page's
+   polls while anything is left, and by the hourly tick; every piece is claimed first, so two drivers never do one twice */
+async function csStepInWork(env, budgetMs) {
+  await ensureStepIn(env);
+  const t0 = Date.now(), left = () => budgetMs - (Date.now() - t0);
+  await env.DB.prepare("UPDATE cs_stepin_inbox SET status = 'PENDING' WHERE status = 'RESOLVING' AND done_at < ?1").bind(new Date(Date.now() - 120000).toISOString()).run().catch(() => {});
+  let resolved = 0, built = 0;
+  while (left() > 3000) {
+    const ts = ((await env.DB.prepare("SELECT token, by FROM cs_stepin_inbox WHERE status = 'PENDING' ORDER BY at ASC LIMIT 6").all()).results || []);
+    if (!ts.length) break;
+    const mine = [];
+    for (const t of ts) { const c = await env.DB.prepare("UPDATE cs_stepin_inbox SET status = 'RESOLVING', done_at = ?2 WHERE token = ?1 AND status = 'PENDING'").bind(t.token, new Date().toISOString()).run(); if (c.meta && c.meta.changes) mine.push(t); }
+    await Promise.all(mine.map(t => csStepInResolveOne(env, t.token, t.by).catch(e => env.DB.prepare("UPDATE cs_stepin_inbox SET status = 'NOT_FOUND', note = ?2 WHERE token = ?1").bind(t.token, 'lookup failed: ' + String(e && e.message || e).slice(0, 160)).run())));
+    resolved += mine.length;
+  }
+  const tpl = await stepinTpl(env), mode = await tfFlag(env, 'cs_stepin_dispatch', 'ebay');
+  while (left() > 4000) {
+    const stale = new Date(Date.now() - 90000).toISOString();
+    const rows = ((await env.DB.prepare("SELECT ref FROM cs_stepin WHERE status = 'CHECKING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?1) ORDER BY added_at ASC LIMIT 5").bind(stale).all()).results || []);
+    if (!rows.length) break;
+    const mine = [];
+    for (const r of rows) { const c = await env.DB.prepare("UPDATE cs_stepin SET claimed_at = ?2 WHERE ref = ?1 AND status = 'CHECKING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?3)").bind(r.ref, new Date().toISOString(), stale).run(); if (c.meta && c.meta.changes) mine.push(r.ref); }
+    await Promise.all(mine.map(ref => csStepInBuild(env, ref, tpl, mode).catch(e => env.DB.prepare("UPDATE cs_stepin SET status = 'HELD', go = 0, note = ?2, claimed_at = '' WHERE ref = ?1 AND status = 'CHECKING'").bind(ref, 'check failed: ' + String(e && e.message || e).slice(0, 160)).run())));
+    built += mine.length;
+  }
+  const pend = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING')) AS t, (SELECT COUNT(*) FROM cs_stepin WHERE status = 'CHECKING') AS r").first().catch(() => null);
+  return { resolved, built, pending: (Number(pend && pend.t) || 0) + (Number(pend && pend.r) || 0) };
+}
+/* ONE step-in: claimed, eBay re-read, then the request is escalated with the owner's text. Never twice: the claim only
+   takes a queued row (or, on the owner's own "now" press, a checked one), and a request eBay already holds is recorded,
+   not sent again. */
+async function csStepInOne(env, ref, by, pressNow) {
+  const t0 = Date.now(), nowIso = new Date().toISOString(), staleIso = new Date(Date.now() - 5 * 60000).toISOString();
+  const cl = await env.DB.prepare("UPDATE cs_stepin SET status = 'SENDING', claimed_at = ?2, attempts = attempts + 1, by = CASE WHEN ?3 != '' THEN ?3 ELSE by END WHERE ref = ?1 AND kind = 'INR' AND go = 1 AND (status = 'QUEUED' OR (?4 = 1 AND status IN ('CHECKED','FAILED')) OR (status = 'SENDING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?5)))")
+    .bind(ref, nowIso, String(by || ''), pressNow ? 1 : 0, staleIso).run().catch(() => ({ meta: { changes: 0 } }));
+  if (!cl.meta || !cl.meta.changes) return { ref, status: 'REFUSED', note: 'not waiting to be sent (already sent, taken off, or a check failed)' };
+  const row = await env.DB.prepare('SELECT * FROM cs_stepin WHERE ref = ?1').bind(ref).first();
+  const set = async (status, note, x) => {
+    x = x || {};
+    await env.DB.prepare("UPDATE cs_stepin SET status = ?2, note = ?3, sent_at = CASE WHEN ?4 != '' THEN ?4 ELSE sent_at END, ebay_status = CASE WHEN ?5 != '' THEN ?5 ELSE ebay_status END, concluded_at = CASE WHEN ?6 != '' THEN ?6 ELSE concluded_at END, outcome = CASE WHEN ?7 != '' THEN ?7 ELSE outcome END, claimed_at = '' WHERE ref = ?1")
+      .bind(ref, status, String(note || '').slice(0, 400), x.sent_at || '', x.ebay_status || '', x.concluded_at || '', x.outcome || '').run();
+    return { ref, account: row.account, inquiry_id: row.inquiry_id, status, note: String(note || ''), ms: Date.now() - t0 };
+  };
+  const url = 'https://api.ebay.com/post-order/v2/inquiry/' + encodeURIComponent(row.inquiry_id);
+  try {
+    const g = await csAutoPostOrder(env, row.account, 'GET', url);
+    const soft = (s) => s >= 500 || s === 429;
+    if (!g.ok || !g.json) return await set(soft(g.status) ? 'QUEUED' : 'FAILED', 'eBay read of the request failed (HTTP ' + g.status + ')' + (soft(g.status) ? ' — tried again on the next tick' : ''));
+    const d = g.json, st = String(d.status || ''), escAt = String((((d.inquiryDetails || {}).escalationDate) || {}).value || '');
+    if (escAt || /CLOSED_WITH_ESCALATION/i.test(st)) return await set('WATCHING', 'eBay was already on it' + (escAt ? ' (since ' + csAutoUk(escAt) + ' UK)' : '') + ' — nothing sent; read every hour until eBay decides', { ebay_status: st });
+    if (/CLOSED/i.test(st)) return await set('CLOSED', 'closed on eBay before the step-in (' + st.replace(/_/g, ' ').toLowerCase() + ') — nothing sent', { ebay_status: st, concluded_at: nowIso, outcome: 'closed on eBay before any step-in' });
+    const cur = String((((d.inquiryHistoryDetails || {}).shipmentTrackingDetails) || {}).currentStatus || '');
+    if (!/DELIVERED/i.test(cur)) return await set('HELD', "eBay's own tracking now shows " + (cur ? cur.toLowerCase() : 'nothing') + ' — not sent', { ebay_status: st });
+    const opens = Date.parse(row.opens_at || '');
+    if (isFinite(opens) && Date.now() < opens) return await set('QUEUED', 'eBay opens the step-in at ' + csAutoUk(row.opens_at) + ' UK — waiting for that night', { ebay_status: st });
+    if (!row.message || /\[missing\]/.test(row.message)) return await set('HELD', 'the text has a missing fact — not sent');
+    /* eBay's field table names the reason escalateInquiryReason, its own sample escalationReason: a 400 on the first
+       form (nothing changes on eBay with a 400) is answered with the second, once */
+    let r = await csAutoSignedPost(env, row.account, url + '/escalate', { comments: { content: row.message }, escalateInquiryReason: 'SHIPPED_ITEM' });
+    if (!r.ok && r.status === 400) {
+      const r2 = await csAutoSignedPost(env, row.account, url + '/escalate', { comments: { content: row.message }, escalationReason: 'SHIPPED_ITEM' });
+      r = r2.ok ? r2 : Object.assign({}, r2, { text: String(r.text || '').slice(0, 180) + ' | ' + String(r2.text || '').slice(0, 180) });
+    }
+    if (!r.ok) return await set(soft(r.status) ? 'QUEUED' : 'FAILED', 'eBay refused the step-in (HTTP ' + r.status + '): ' + String(r.text || '').slice(0, 300) + (soft(r.status) ? ' — tried again on the next tick' : ''), { ebay_status: st });
+    const g2 = await csAutoPostOrder(env, row.account, 'GET', url).catch(() => null);
+    const st2 = String(((g2 && g2.json) || {}).status || '');
+    await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_STEP_IN', ?2, ?3, ?4, datetime('now'))").bind(String(by || 'engine'), (row.account + ' request ' + row.inquiry_id).slice(0, 200), st, ('stepped in · eBay now ' + st2).slice(0, 300)).run().catch(() => {});
+    return await set('STEPPED_IN', 'eBay accepted the step-in' + (st2 ? ' · request now ' + st2.replace(/_/g, ' ').toLowerCase() : ''), { sent_at: new Date().toISOString(), ebay_status: st2 || st });
+  } catch (e) { return await set('QUEUED', 'stopped before eBay answered: ' + String(e && e.message || e).slice(0, 160) + ' — tried again on the next tick (eBay is re-read first)'); }
+}
+/* the night run: every queued request whose step-in eBay has opened, four at a time; the owner gets the night's report */
+async function csStepInRun(env, opts) {
+  opts = opts || {};
+  await ensureStepIn(env);
+  const nowIso = new Date().toISOString(), staleIso = new Date(Date.now() - 5 * 60000).toISOString();
+  const rs = await env.DB.prepare("SELECT ref FROM cs_stepin WHERE kind = 'INR' AND go = 1 AND (status = 'QUEUED' OR (status = 'SENDING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?2))) AND (opens_at = '' OR opens_at <= ?1) ORDER BY opens_at ASC, queued_at ASC LIMIT 80").bind(nowIso, staleIso).all().catch(() => ({ results: [] }));
+  const refs = (rs.results || []).map(r => r.ref), res = [];
+  for (let i = 0; i < refs.length; i += 4) res.push(...await Promise.all(refs.slice(i, i + 4).map(ref => csStepInOne(env, ref, opts.by || 'Engine · 00:01 run', false))));
+  const w = await env.DB.prepare("SELECT COUNT(*) AS n, MIN(opens_at) AS first FROM cs_stepin WHERE status = 'QUEUED' AND opens_at > ?1").bind(nowIso).first().catch(() => null);
+  const who = (x) => x.account + ' ' + x.inquiry_id;
+  const rep = { at: nowIso, uk_hour: csAutoUkHour(), tried: refs.length, stepped: res.filter(x => x.status === 'STEPPED_IN').map(who), already: res.filter(x => x.status === 'WATCHING').map(who),
+    closed: res.filter(x => x.status === 'CLOSED').map(who), held: res.filter(x => x.status === 'HELD').map(x => who(x) + ': ' + x.note.slice(0, 100)),
+    failed: res.filter(x => x.status === 'FAILED').map(x => who(x) + ': ' + x.note.slice(0, 160)), retry: res.filter(x => x.status === 'QUEUED').length, waiting: Number(w && w.n) || 0, next_opens: (w && w.first) || '' };
+  if (refs.length) {
+    await env.DB.prepare("INSERT INTO cs_stepin_runs (at, kind, report) VALUES (?1, 'RUN', ?2)").bind(nowIso, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
+    const msg = '🛡 Step-in run ' + csAutoUk(nowIso) + ' UK: ' + rep.stepped.length + ' stepped in' + (rep.stepped.length ? ' (' + rep.stepped.join(', ') + ')' : '') +
+      (rep.already.length ? ' · ' + rep.already.length + ' eBay was already on' : '') + (rep.closed.length ? ' · ' + rep.closed.length + ' already closed on eBay' : '') +
+      (rep.failed.length ? ' · ' + rep.failed.length + ' REFUSED by eBay: ' + rep.failed.join(' | ') : '') + (rep.held.length ? ' · ' + rep.held.length + ' held: ' + rep.held.join(' | ') : '') +
+      (rep.retry ? ' · ' + rep.retry + ' to try again on the next tick' : '') + (rep.waiting ? ' · ' + rep.waiting + ' waiting for eBay to open (first ' + csAutoUk(rep.next_opens) + ' UK)' : '') +
+      ' — eBay Live Customer Service page, "Ask eBay to step in" box.';
+    await queueNotify(env, 'management', 'stepin_run', msg.slice(0, 1800), 'stepin:run:' + nowIso).catch(() => {});
+    await flushNotifyQueue(env).catch(() => {});
+  }
+  return Object.assign(rep, { results: res });
+}
+/* every hour: each stepped-in (or buyer-escalated) request is read on eBay until its case closes; a batch the owner
+   sent is reported once, when every case in it is concluded */
+async function csStepInWatch(env, opts) {
+  opts = opts || {};
+  await ensureStepIn(env);
+  const nowIso = new Date().toISOString(), cut = new Date(Date.now() - 50 * 60000).toISOString();
+  const rs = await env.DB.prepare("SELECT * FROM cs_stepin WHERE status IN ('STEPPED_IN','WATCHING') AND (watched_at = '' OR watched_at IS NULL OR watched_at < ?1) ORDER BY watched_at ASC LIMIT ?2").bind(opts.force ? nowIso : cut, Number(opts.limit) || 30).all().catch(() => ({ results: [] }));
+  const done = [];
+  for (const row of (rs.results || [])) {
+    try {
+      let caseId = row.case_id, closed = false, outcome = '', est = row.ebay_status;
+      if (!caseId && row.kind === 'INR') caseId = await stepinFindCase(env, row.account, row.item_id, row.buyer, row.txn_id, row.sent_at || row.checked_at);
+      if (caseId) {
+        const g = await csAutoPostOrder(env, row.account, 'GET', 'https://api.ebay.com/post-order/v2/casemanagement/' + encodeURIComponent(caseId));
+        if (g.ok && g.json) { const s = String(g.json.status || ''); est = 'case ' + s; if (/CLOSED/i.test(s)) { closed = true; outcome = await stepinOutcome(env, row, g.json); } }
+      } else if (row.kind === 'INR') {
+        const g = await csAutoPostOrder(env, row.account, 'GET', 'https://api.ebay.com/post-order/v2/inquiry/' + encodeURIComponent(row.inquiry_id));
+        if (g.ok && g.json) { const s = String(g.json.status || ''); est = s; if (/CLOSED/i.test(s) && !/CLOSED_WITH_ESCALATION/i.test(s)) { closed = true; outcome = await stepinOutcome(env, row, null); } }
+      }
+      if (closed) {
+        await env.DB.prepare("UPDATE cs_stepin SET status = 'CONCLUDED', concluded_at = ?2, outcome = ?3, case_id = ?4, ebay_status = ?5, watched_at = ?2 WHERE ref = ?1 AND status IN ('STEPPED_IN','WATCHING')").bind(row.ref, nowIso, outcome.slice(0, 300), caseId || '', est).run();
+        done.push(row.account + ' ' + (row.inquiry_id || row.case_id) + ': ' + outcome);
+      } else await env.DB.prepare('UPDATE cs_stepin SET watched_at = ?2, case_id = ?3, ebay_status = ?4 WHERE ref = ?1').bind(row.ref, nowIso, caseId || '', est).run();
+    } catch (e) { await env.DB.prepare('UPDATE cs_stepin SET watched_at = ?2 WHERE ref = ?1').bind(row.ref, nowIso).run().catch(() => {}); }
+  }
+  const bs = await env.DB.prepare("SELECT batch, COUNT(*) AS n, SUM(CASE WHEN status IN ('CONCLUDED','CLOSED') THEN 1 ELSE 0 END) AS fin FROM cs_stepin WHERE batch != '' GROUP BY batch HAVING n = fin").all().catch(() => ({ results: [] }));
+  let told = 0;
+  for (const b of (bs.results || [])) {
+    const k = 'DONE:' + b.batch;
+    if (await env.DB.prepare('SELECT id FROM cs_stepin_runs WHERE kind = ?1').bind(k).first().catch(() => null)) continue;
+    const rows = ((await env.DB.prepare('SELECT account, inquiry_id, case_id, outcome FROM cs_stepin WHERE batch = ?1').bind(b.batch).all()).results || []);
+    const n = Number(b.n) || rows.length, refundedN = rows.filter(r => /refunded £/.test(r.outcome || '')).length;
+    const msg = '✅ All ' + n + ' step-in case' + (n > 1 ? 's' : '') + ' sent ' + csAutoUk(b.batch) + ' UK are concluded: ' + (n - refundedN) + ' closed with no refund taken from the order' + (refundedN ? ', ' + refundedN + ' with the buyer refunded' : '') + '. ' +
+      rows.map(r => r.account + ' ' + (r.inquiry_id || r.case_id) + ' — ' + r.outcome).join(' | ');
+    await env.DB.prepare('INSERT INTO cs_stepin_runs (at, kind, report) VALUES (?1, ?2, ?3)').bind(nowIso, k, JSON.stringify({ batch: b.batch, n, rows }).slice(0, 6000)).run().catch(() => {});
+    await queueNotify(env, 'management', 'stepin_done', msg.slice(0, 1800), 'stepin:done:' + b.batch).catch(() => {});
+    told++;
+  }
+  if (done.length || told) await flushNotifyQueue(env).catch(() => {});
+  return { checked: (rs.results || []).length, concluded: done, batches_reported: told };
+}
+/* the owner's "every open request, every night" switch: at 00:01 every open item-not-received request is checked and,
+   when every check passes and eBay has opened the step-in, queued as that night's batch (off unless the owner turns it on) */
+async function csStepInAutoQueue(env) {
+  await ensureStepIn(env);
+  const rs = await env.DB.prepare("SELECT case_id, account, item_id, buyer FROM cases WHERE kind = 'INR' AND status IN ('WAITING_BUYER_RESPONSE','WAITING_SELLER_RESPONSE','OPEN','PENDING') ORDER BY opened_at ASC LIMIT 60").all().catch(() => ({ results: [] }));
+  const batch = new Date().toISOString(), tpl = await stepinTpl(env), mode = await tfFlag(env, 'cs_stepin_dispatch', 'ebay');
+  let n = 0;
+  for (const c of (rs.results || [])) {
+    const id = String(c.case_id).split(':').slice(1).join(':'), ref = 'INR:' + id;
+    await env.DB.prepare("INSERT OR IGNORE INTO cs_stepin (ref, kind, account, inquiry_id, item_id, buyer, input, status, by, added_at) VALUES (?1, 'INR', ?2, ?3, ?4, ?5, 'every night', 'CHECKING', 'Engine · every night', ?6)").bind(ref, c.account, id, String(c.item_id || ''), String(c.buyer || ''), batch).run();
+    await env.DB.prepare("UPDATE cs_stepin SET status = 'CHECKING', claimed_at = '' WHERE ref = ?1 AND status IN ('CHECKED','HELD')").bind(ref).run();
+    const v = await csStepInBuild(env, ref, tpl, mode).catch(() => null);
+    if (v && v.status === 'CHECKED' && v.go && (!v.opens_at || v.opens_at <= new Date().toISOString())) {
+      const q = await env.DB.prepare("UPDATE cs_stepin SET status = 'QUEUED', queued_at = ?2, batch = ?2, by = 'Engine · every night' WHERE ref = ?1 AND status = 'CHECKED'").bind(ref, batch).run();
+      if (q.meta && q.meta.changes) n++;
+    }
+  }
+  return n;
+}
+/* the :01 slot — 00:01 UK is the night run; 01:01–05:01 take what eBay opened later (or answered 5xx to); every hour
+   finishes half-done checks and reads the cases eBay is deciding */
+async function csStepInCron(env) {
+  await ensureStepIn(env);
+  const h = csAutoUkHour();
+  if (h < 6) {
+    if (h === 0 && (await tfFlag(env, 'cs_stepin_auto', 'off')) === 'on') { try { await csStepInAutoQueue(env); } catch (e) { console.log('stepin auto', String(e && e.message || e).slice(0, 160)); } }
+    await csStepInRun(env, {});
+  }
+  await csStepInWork(env, 20000).catch(() => {});
+  await csStepInWatch(env, {});
 }
 async function csAutoWatch(env) {
   if ((await tfFlag(env, 'cs_auto_watch', 'on')) === 'off') return;
@@ -33540,6 +33960,110 @@ const ROUTES = {
       if (String(p.confirm || '') !== 'SEND') throw new Error('SAY: confirm SEND');
       await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_BOX_SEND', ?2, '', ?3, datetime('now'))").bind(String(ctx.email || ''), (p.items || []).map(i => i.ref).join(',').slice(0, 300), JSON.stringify(p.items || []).slice(0, 600)).run().catch(() => {});
       return await csRefundBoxSend(ctx.env, p.items || [], ctx.email, ctx.waitUntil ? (pr) => ctx.waitUntil(pr) : null);
+    },
+  },
+  /* 13 Dec 2026 (owner): the "Ask eBay to step in" box. {} = the list (and a few seconds of any check still running);
+     {check:'numbers…'} = find and check them; {open:true} = every open item-not-received request. Reads eBay only:
+     nothing here sends anything to eBay. */
+  csStepIn: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      const env = ctx.env; await ensureStepIn(env);
+      const by = String(ctx.email || ''), nowIso = new Date().toISOString();
+      let took = 0;
+      if (p.check || p.open) {
+        let toks = [];
+        if (p.open) { const rs = await env.DB.prepare("SELECT case_id FROM cases WHERE kind = 'INR' AND status IN ('WAITING_BUYER_RESPONSE','WAITING_SELLER_RESPONSE','OPEN','PENDING') ORDER BY opened_at ASC LIMIT 300").all().catch(() => ({ results: [] })); toks = (rs.results || []).map(r => String(r.case_id).split(':').slice(1).join(':')); }
+        else toks = String(p.check).split(/[\s,;]+/).map(s => s.trim().replace(/^#/, '')).filter(s => s.length >= 6);
+        toks = Array.from(new Set(toks.map(s => s.toUpperCase()))).slice(0, 300);
+        const st = env.DB.prepare("INSERT INTO cs_stepin_inbox (token, status, note, refs, by, at, done_at) VALUES (?1, 'PENDING', '', '', ?2, ?3, '') ON CONFLICT(token) DO UPDATE SET status = 'PENDING', note = '', refs = '', by = ?2, at = ?3, done_at = ''");
+        for (let i = 0; i < toks.length; i += 50) await env.DB.batch(toks.slice(i, i + 50).map(t => st.bind(t, by, nowIso)));
+        took = toks.length;
+      }
+      /* the checking runs a few seconds on the press itself, then carries on BEHIND the answer — one background worker at
+         a time (a 28-second lease), so the page's polls answer at once and never pile eBay reads on top of each other */
+      const pendingNow = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING')) + (SELECT COUNT(*) FROM cs_stepin WHERE status = 'CHECKING') AS n").first().catch(() => null);
+      let work = { pending: Number(pendingNow && pendingNow.n) || 0 };
+      if (work.pending && took) work = await csStepInWork(env, 6000);
+      if (work.pending && ctx.waitUntil) {
+        const lease = await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_stepin_worker', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now') WHERE portal_config.value < ?2")
+          .bind(new Date().toISOString(), new Date(Date.now() - 28000).toISOString()).run().catch(() => ({ meta: { changes: 0 } }));
+        if (lease.meta && lease.meta.changes) ctx.waitUntil(csStepInWork(env, 25000).catch(() => {}));
+      }
+      const old = new Date(Date.now() - 14 * 86400000).toISOString();
+      const rs = await env.DB.prepare("SELECT * FROM cs_stepin WHERE status != 'DISMISSED' AND NOT (status IN ('CONCLUDED','CLOSED','NOT_INR') AND COALESCE(NULLIF(concluded_at, ''), checked_at, '') < ?1) ORDER BY CASE status WHEN 'CHECKING' THEN 0 WHEN 'CHECKED' THEN 1 WHEN 'FAILED' THEN 2 WHEN 'HELD' THEN 3 WHEN 'QUEUED' THEN 4 WHEN 'SENDING' THEN 5 WHEN 'STEPPED_IN' THEN 6 WHEN 'WATCHING' THEN 7 WHEN 'CONCLUDED' THEN 8 ELSE 9 END, opens_at ASC, added_at ASC LIMIT 300").bind(old).all().catch(() => ({ results: [] }));
+      const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
+      const rows = (rs.results || []).map(r => Object.assign({}, r, { facts: J(r.facts || '{}', {}), checks: J(r.checks || '[]', []),
+        open_now: !r.opens_at || Date.parse(r.opens_at) <= Date.now(), run_at: (r.status === 'QUEUED' || r.status === 'CHECKED') ? stepinRunAt(r.opens_at) : '',
+        stale: r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 5 * 60000) }));
+      const ib = await env.DB.prepare("SELECT token, status, note, refs, at FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING','NOT_FOUND','NOT_INR') OR (status = 'DONE' AND note != '' AND at >= ?1) ORDER BY at DESC LIMIT 100").bind(new Date(Date.now() - 86400000).toISOString()).all().catch(() => ({ results: [] }));
+      const runs = await env.DB.prepare('SELECT at, kind, report FROM cs_stepin_runs ORDER BY id DESC LIMIT 6').all().catch(() => ({ results: [] }));
+      return { at: nowIso, uk_hour: csAutoUkHour(), next_run: stepinRunAt('', Date.now()), took, pending: work.pending || 0,
+        auto: await tfFlag(env, 'cs_stepin_auto', 'off'), dispatch: await tfFlag(env, 'cs_stepin_dispatch', 'ebay'), template: await stepinTpl(env), default_template: STEPIN_TPL_DEFAULT,
+        rows, inbox: ib.results || [], runs: (runs.results || []).map(x => ({ at: x.at, kind: x.kind, report: J(x.report, null) })) };
+    },
+  },
+  /* the owner's send: {refs, when:'tonight'|'now', confirm:'STEPIN'}. Tonight = queued for the 00:01 UK run; now = stepped
+     in at once where eBay's window is already over (a row eBay has not opened yet is queued for its night instead). */
+  csStepInSend: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      if (String(p.confirm || '') !== 'STEPIN') throw new Error('SAY: confirm STEPIN');
+      const env = ctx.env; await ensureStepIn(env);
+      const refs = Array.from(new Set((Array.isArray(p.refs) ? p.refs : []).map(String).filter(Boolean))).slice(0, 300);
+      if (!refs.length) throw new Error('SAY: pick at least one case');
+      const by = String(ctx.email || ''), nowIso = new Date().toISOString(), when = p.when === 'now' ? 'now' : 'tonight';
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_STEP_IN_SEND', ?2, '', ?3, datetime('now'))").bind(by, refs.join(',').slice(0, 300), when).run().catch(() => {});
+      const out = [];
+      if (when === 'now') {
+        for (let i = 0; i < refs.length; i += 4) out.push(...await Promise.all(refs.slice(i, i + 4).map(async (ref) => {
+          const r = await env.DB.prepare('SELECT opens_at, status, go FROM cs_stepin WHERE ref = ?1').bind(ref).first().catch(() => null);
+          if (r && r.go && r.opens_at && Date.parse(r.opens_at) > Date.now() && /^(CHECKED|FAILED)$/.test(r.status)) {
+            await env.DB.prepare("UPDATE cs_stepin SET status = 'QUEUED', queued_at = ?2, batch = ?2, by = ?3, note = '' WHERE ref = ?1 AND status IN ('CHECKED','FAILED') AND go = 1").bind(ref, nowIso, by).run();
+            return { ref, status: 'QUEUED', note: 'eBay opens the step-in at ' + csAutoUk(r.opens_at) + ' UK — queued for that night' };
+          }
+          await env.DB.prepare("UPDATE cs_stepin SET batch = ?2, queued_at = ?2 WHERE ref = ?1 AND status IN ('CHECKED','FAILED','QUEUED') AND go = 1").bind(ref, nowIso).run();
+          return csStepInOne(env, ref, by, true);
+        })));
+        await flushNotifyQueue(env).catch(() => {});
+        return { at: nowIso, when, results: out };
+      }
+      for (const ref of refs) {
+        const c = await env.DB.prepare("UPDATE cs_stepin SET status = 'QUEUED', queued_at = ?2, batch = ?2, by = ?3, note = '' WHERE ref = ?1 AND kind = 'INR' AND go = 1 AND status IN ('CHECKED','FAILED')").bind(ref, nowIso, by).run();
+        out.push(c.meta && c.meta.changes ? { ref, status: 'QUEUED' } : { ref, status: 'REFUSED', note: 'not sendable (already queued or sent, or a check failed)' });
+      }
+      return { at: nowIso, when, queued: out.filter(x => x.status === 'QUEUED').length, run_at: stepinRunAt('', Date.now()), results: out };
+    },
+  },
+  /* the box's settings and row tools: {auto}, {dispatch}, {template}, {unqueue:[refs]}, {recheck:[refs]}, {dismiss:[refs]}, {clear_inbox} */
+  csStepInSet: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      const env = ctx.env; await ensureStepIn(env);
+      const cfg = (k, v) => env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind(k, v).run();
+      const list = (a) => (Array.isArray(a) ? a : []).map(String).filter(Boolean).slice(0, 300);
+      const out = {};
+      if (p.auto) { const v = String(p.auto).toLowerCase(); if (v !== 'on' && v !== 'off') throw new Error('SAY: auto on or off'); await cfg('cs_stepin_auto', v); out.auto = v; }
+      if (p.dispatch) {
+        const v = String(p.dispatch).toLowerCase(); if (v !== 'ebay' && v !== 'courier') throw new Error('SAY: dispatch ebay or courier');
+        await cfg('cs_stepin_dispatch', v); out.dispatch = v;
+        /* rows not yet sent are checked again with the new date; a queued row keeps the text the owner sent it with */
+        await env.DB.prepare("UPDATE cs_stepin SET status = 'CHECKING', claimed_at = '' WHERE status IN ('CHECKED','HELD','FAILED') AND kind = 'INR'").run();
+      }
+      if (typeof p.template === 'string') {
+        const t = p.template.replace(/\r\n/g, '\n').trim();
+        if (t.length < 40) throw new Error('SAY: the text is too short');
+        if (!/\{tracking\}/.test(t) || !/\{delivery_date\}/.test(t)) throw new Error('SAY: the text must keep {tracking} and {delivery_date} — that is where each case’s own facts go');
+        await cfg('cs_stepin_tpl', t === STEPIN_TPL_DEFAULT ? '' : t.slice(0, 3000)); out.template = 'saved';
+        const rs = await env.DB.prepare("SELECT ref, facts FROM cs_stepin WHERE status IN ('CHECKED','HELD','FAILED')").all().catch(() => ({ results: [] }));
+        for (const r of (rs.results || [])) { let f = {}; try { f = JSON.parse(r.facts || '{}'); } catch (e) {} await env.DB.prepare("UPDATE cs_stepin SET message = ?2 WHERE ref = ?1 AND status IN ('CHECKED','HELD','FAILED')").bind(r.ref, stepinFill(t, f)).run(); }
+      }
+      for (const ref of list(p.unqueue)) await env.DB.prepare("UPDATE cs_stepin SET status = 'CHECKED', note = 'taken off the queue', batch = '', queued_at = '' WHERE ref = ?1 AND status = 'QUEUED'").bind(ref).run();
+      for (const ref of list(p.recheck)) await env.DB.prepare("UPDATE cs_stepin SET status = 'CHECKING', claimed_at = '' WHERE ref = ?1 AND status IN ('CHECKED','HELD','FAILED','NOT_INR')").bind(ref).run();
+      for (const ref of list(p.dismiss)) await env.DB.prepare("UPDATE cs_stepin SET status = 'DISMISSED' WHERE ref = ?1 AND status IN ('CHECKED','HELD','FAILED','NOT_INR','CLOSED','CONCLUDED')").bind(ref).run();
+      if (p.clear_inbox) await env.DB.prepare("DELETE FROM cs_stepin_inbox WHERE status IN ('NOT_FOUND','NOT_INR','DONE')").run();
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_STEP_IN_SET', 'cs_stepin', '', ?2, datetime('now'))").bind(String(ctx.email || ''), JSON.stringify(Object.assign({}, p, { template: typeof p.template === 'string' ? '(text ' + p.template.length + ' chars)' : undefined })).slice(0, 300)).run().catch(() => {});
+      return out;
     },
   },
   csAutoPreview: {
