@@ -22644,7 +22644,7 @@ VIEW_CSS.push(
           '<td>' + esc(r.buyer || '') + (r.deadline ? '<div class="mute">eBay deadline ' + esc(cxUk(r.deadline)) + '</div>' : '') + '</td>' +
           '<td>' + (bad.length ? bad.map(function (c) { return '<div style="color:#f85149">✘ ' + esc(c.text) + '</div>'; }).join('') : '<span style="color:#3fb950">✔ all ' + (r.checks || []).length + ' passed</span>') + '</td>' +
           '<td><b>£' + Number(r.ebay_amount || 0).toFixed(2) + '</b>' + (r.sheet_typ ? '<div class="mute">sheet: ' + esc(r.sheet_typ) + '</div>' : '') + '</td>' +
-          '<td>' + pick + '</td><td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' + (r.note && !can ? '<div class="mute" style="max-width:260px">' + esc(String(r.note).slice(0, 140)) + '</div>' : '') + '</td></tr>';
+          '<td>' + pick + '</td><td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' + (r.note && (!can || r.status === 'FAILED') ? '<div class="mute" style="max-width:260px">' + esc(String(r.note).slice(0, 140)) + '</div>' : '') + '</td></tr>';
       });
       h += '</tbody></table>';
     }
