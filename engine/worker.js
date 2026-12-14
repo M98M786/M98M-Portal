@@ -6588,6 +6588,12 @@ async function csAutoCancelRun(env, opts) {
     const hoursLeft = csAutoHoursLeft(deadline);
     const amount = Number(((pl.requestRefundAmount || {}).value) || 0);
     const base = { kind: 'CANCEL', account: c.account, ref: cancelId, order_id: orderId, buyer: String(c.buyer || pl.buyerLoginName || ''), item_id: String(c.item_id || (((pl.lineItems || [])[0] || {}).itemId) || ''), deadline, amount, mode };
+    /* 14 Dec 2026: eBay's cancellation search carries no buyer user ID (and often no item) — the order has both, and the
+       decline's message to the buyer and every bell need them */
+    if ((!base.buyer || !base.item_id) && orderId) {
+      const o = await env.DB.prepare('SELECT buyer, item_id FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null);
+      if (o) { if (!base.buyer) base.buyer = String(o.buyer || ''); if (!base.item_id) base.item_id = String(o.item_id || ''); }
+    }
     const urgent = isFinite(hoursLeft) && hoursLeft <= CS_AUTO_DEADLINE_H;
     if (!midnight && !urgent) { if (!prev) await csAutoPut(env, k, Object.assign({}, base, { status: 'WAITING', note: 'waits for midnight (UK)' + (isFinite(hoursLeft) ? ' · eBay deadline ' + csAutoUk(deadline) + ' UK' : '') })); rep.waiting.push(c.account + ' ' + orderId); continue; }
     try {
@@ -34349,6 +34355,9 @@ const ROUTES = {
         if (String(pl.requestorType || '').toUpperCase() !== 'BUYER') continue;
         const cancelId = String(c.case_id).split(':')[1] || '';
         const a = await csAutoGet(env, 'CANCEL:' + cancelId);
+        const oid = String(c.order_id || pl.legacyOrderId || '');
+        const o = (!c.buyer || !c.item_id) && oid ? await env.DB.prepare('SELECT buyer, item_id FROM orders WHERE order_id = ?1').bind(oid).first().catch(() => null) : null;
+        if (o) { c.buyer = c.buyer || o.buyer; c.item_id = c.item_id || o.item_id; }
         const it = c.item_id ? await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(String(c.item_id)).first().catch(() => null) : null;
         const note = String((a && a.note) || '');
         const at = note.match(/ on (.+? row \d+)/);
