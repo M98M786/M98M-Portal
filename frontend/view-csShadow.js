@@ -1931,7 +1931,32 @@
      SHADOW / LIVE switch. LIVE is the owner's own press (Management only) after a confirmation listing what LIVE does
      with the requests open right now; SHADOW is one press, any time. Everyone else on the page sees it read-only.
      Click boxes only, never dropdowns. */
-  var CXCN = { data: null, confirm: false, busy: false, showDone: false };
+  var CXCN = { data: null, confirm: false, busy: false, showDone: false, arm: null, armAt: 0, sending: {} };
+  /* 14 Dec 2026 (owner: "if I approve, I should have the acceptance option here so its refund happens"): after a press
+     the Engine answers the request on eBay in the background — the box reads itself every 3 s until the row is
+     answered (it moves to "Finished") or eBay refused it (red), and says which in a toast */
+  function cxCnPollFor(ref) {
+    var n = 0;
+    var tick = function () {
+      if (!$('cxCn')) { return; }
+      n++;
+      api('csCancelBox', {}).then(function (r) {
+        CXCN.data = r;
+        var row = (r.rows || []).filter(function (x) { return String(x.ref) === String(ref); })[0];
+        var fin = (r.recent || []).filter(function (x) { return String(x.ref) === String(ref); })[0];
+        var over = !row || row.auto === 'FAILED' || !!fin || n >= 20;
+        if (over) {
+          delete CXCN.sending[ref];
+          if (fin) { CXCN.showDone = true; toast((fin.status === 'MOOT' ? 'Already closed on eBay — nothing sent. ' : fin.decision === 'ACCEPT' ? 'Accepted on eBay — eBay refunds the buyer. ' : 'Declined on eBay. ') + String(fin.note || '').slice(0, 160)); }
+          else if (row && row.auto === 'FAILED') { toast('eBay refused it — ' + String(row.note || '').slice(0, 160)); }
+          else if (n >= 20) { toast('Still with eBay — the box shows the answer when it comes'); }
+        }
+        cxCnPaint();
+        if (!over) { setTimeout(tick, 3000); }
+      }).catch(function () { if (n < 20) { setTimeout(tick, 3000); } else { delete CXCN.sending[ref]; cxCnPaint(); } });
+    };
+    setTimeout(tick, 2500);
+  }
   function cxCnUkHour(t) { try { return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t))) % 24; } catch (e) { return new Date(t).getUTCHours(); } }
   /* the Engine's hourly run answers a request at 00:00 UK, or earlier at the first hour eBay's deadline is dh hours away or less */
   function cxCnWhen(deadline, dh) {
@@ -1985,7 +2010,8 @@
         ? '<span class="cx-box sm' + (!live ? ' on' : '') + '" data-cn-sw="off">SHADOW · watch only</span><span class="cx-box sm' + (live ? ' on' : '') + '" data-cn-sw="on">LIVE · answers on eBay</span>'
         : '<span class="cx-box sm on">' + (live ? 'LIVE · answers on eBay' : 'SHADOW · watch only') + '</span><span class="mute">only Management switches this</span>') +
       (sw && Date.parse(sw.at) ? '<span class="mute">· switched to ' + (String(sw.to).toLowerCase() === 'on' ? 'LIVE' : 'SHADOW') + ' by ' + esc(sw.by || 'Management') + ', ' + esc(cxUk(sw.at)) + ' UK</span>' : '') + '</div>';
-    h += '<div class="mute" style="font-size:12.5px;line-height:1.5;margin-bottom:8px">At 00:00 UK the Engine reads each buyer’s request on eBay and the order’s row on its order book again: AliExpress order and cost both blank → <b>accept</b> on eBay (eBay refunds the buyer) and the row turns yellow CANCELLED · either one filled → <b>decline</b> on eBay and the buyer gets the dispatched message. At most ' + cap + ' accepted per account per day. A request whose eBay deadline is under ' + dh + ' hours away is answered at that hour instead. No order book (Yaseen Bhai) → a person decides.</div>';
+    h += '<div class="mute" style="font-size:12.5px;line-height:1.5;margin-bottom:8px">At 00:00 UK the Engine reads each buyer’s request on eBay and the order’s row on its order book again: AliExpress order and cost both blank → <b>accept</b> on eBay (eBay refunds the buyer) and the row turns yellow CANCELLED · either one filled → <b>decline</b> on eBay and the buyer gets the dispatched message. At most ' + cap + ' accepted per account per day. A request whose eBay deadline is under ' + dh + ' hours away is answered at that hour instead. No order book (Yaseen Bhai) → a person decides.' +
+      (d.may_act ? '<br><b style="color:#e6edf3">Your own pick, any time:</b> press <b>Accept now</b> or <b>Decline</b> on a row (twice — it asks) and the Engine answers that request on eBay at once — nobody needs to be here at night. Rows nobody presses: SHADOW → they wait; LIVE → answered at 00:00 UK by the rule above.' : '') + '</div>';
     if (CXCN.confirm && d.may_switch && !live) {
       h += '<div style="border:1px solid #3fb950;border-radius:8px;padding:10px 12px;margin:0 0 12px;background:rgba(63,185,80,.07)">' +
         '<div style="font-weight:700;font-size:14px;margin-bottom:4px">Turn LIVE on?</div>' +
@@ -2001,15 +2027,27 @@
     }
     if (!rows.length) { h += '<div class="mute" style="padding:4px 0">No buyer cancellation request is open on eBay right now.</div>'; }
     else {
-      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th style="padding-right:12px">Buyer · item</th><th style="padding-right:12px">Refund</th><th style="padding-right:12px">eBay deadline</th><th style="padding-right:12px">The Engine’s decision</th><th>When</th></tr></thead><tbody>';
+      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th style="padding-right:12px">Buyer · item</th><th style="padding-right:12px">Refund</th><th style="padding-right:12px">eBay deadline</th><th style="padding-right:12px">The Engine’s decision</th><th style="padding-right:12px">When</th>' + (d.may_act ? '<th style="min-width:210px">Your pick</th>' : '') + '</tr></thead><tbody>';
       rows.forEach(function (r) {
         var s = cxCnSay(r, live, cap);
+        var pick = '';
+        if (d.may_act) {
+          if (r.auto === 'SENDING' || CXCN.sending[r.ref]) { pick = '<span style="color:#58a6ff;font-weight:600">Sending to eBay…</span>'; }
+          else {
+            var armA = CXCN.arm === 'A:' + r.ref && Date.now() - CXCN.armAt < 10000, armD = CXCN.arm === 'D:' + r.ref && Date.now() - CXCN.armAt < 10000;
+            var amt = '£' + Number(r.amount || 0).toFixed(2);
+            pick = '<span class="cx-box sm" data-cn-act="A" data-ref="' + esc(r.ref) + '" style="white-space:nowrap;' + (armA ? 'background:#da3633;border-color:#da3633;color:#fff' : 'border-color:#3fb950;color:#3fb950') + '">' +
+                (armA ? 'Press again: accept · eBay refunds ' + amt + ' ▸' : (r.decision === 'DECLINE' ? 'Accept anyway' : 'Accept now') + ' · eBay refunds ' + amt) + '</span>' +
+              '<div style="margin-top:6px"><span class="cx-box sm" data-cn-act="D" data-ref="' + esc(r.ref) + '" style="white-space:nowrap;' + (armD ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' +
+                (armD ? 'Press again: decline + dispatched message ▸' : 'Decline') + '</span></div>';
+          }
+        }
         h += '<tr style="border-top:1px solid rgba(255,255,255,.06);vertical-align:top"><td style="padding:6px 4px"><b>' + esc(r.account) + '</b><div class="mute">order ' + esc(r.order_id) + '</div></td>' +
           '<td style="padding-right:12px">' + esc(r.buyer) + (r.title ? '<div class="mute">' + esc(String(r.title).slice(0, 60)) + '</div>' : '') + '</td>' +
           '<td style="padding-right:12px"><b>£' + Number(r.amount || 0).toFixed(2) + '</b></td>' +
           '<td style="padding-right:12px">' + (r.deadline ? esc(cxUk(r.deadline)) + ' UK' : '<span class="mute">—</span>') + '</td>' +
           '<td style="max-width:340px;padding-right:12px"><span style="color:' + s[1] + ';font-weight:600">' + esc(s[0]) + '</span></td>' +
-          '<td>' + esc(cxCnWhenTxt(r, live, dh)) + '</td></tr>';
+          '<td style="padding-right:12px">' + esc(cxCnWhenTxt(r, live, dh)) + '</td>' + (d.may_act ? '<td>' + pick + '</td>' : '') + '</tr>';
       });
       h += '</tbody></table>';
     }
@@ -2054,6 +2092,24 @@
     var yes = $('cxCnYes'); if (yes) { yes.onclick = function () { setLive(true); }; }
     var no = $('cxCnNo'); if (no) { no.onclick = function () { CXCN.confirm = false; cxCnPaint(); }; }
     var dn = $('cxCnDone'); if (dn) { dn.onclick = function () { CXCN.showDone = !CXCN.showDone; cxCnPaint(); }; }
+    /* Accept / Decline: no browser pop-up (it never showed on the owner's screen for the refund Send) — the confirm is a
+       second press on the same button within 10 seconds, red when armed */
+    Array.prototype.forEach.call(box.querySelectorAll('[data-cn-act]'), function (el) {
+      el.onclick = function () {
+        var ref = el.getAttribute('data-ref'), a = el.getAttribute('data-cn-act'), key = a + ':' + ref;
+        if (CXCN.sending[ref]) { return; }
+        if (CXCN.arm === key && Date.now() - CXCN.armAt < 10000) {
+          CXCN.arm = null; CXCN.sending[ref] = a; cxCnPaint();
+          api('csCancelAct', { ref: ref, act: a === 'A' ? 'ACCEPT' : 'DECLINE', confirm: 'CANCEL' }).then(function () {
+            toast(a === 'A' ? 'Accepting on eBay — the row updates in a moment' : 'Declining on eBay — the row updates in a moment');
+            cxCnPollFor(ref);
+          }).catch(function (e) { delete CXCN.sending[ref]; toast('Not sent: ' + ((e && e.message) || e)); cxCnLoad(); });
+          return;
+        }
+        CXCN.arm = key; CXCN.armAt = Date.now(); cxCnPaint();
+        setTimeout(function () { if (CXCN.arm === key && Date.now() - CXCN.armAt >= 10000) { CXCN.arm = null; cxCnPaint(); } }, 10100);
+      };
+    });
   }
   /* 13 Dec 2026 (owner): "Ask eBay to step in · item not received · 00:01 UK". Paste any request / case / order / tracking
      numbers (one or hundreds, any account) or take every open request; the Engine finds whose each is, reads eBay and the

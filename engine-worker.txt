@@ -6558,9 +6558,16 @@ async function csAutoPreview(env, ids) {
 async function csAutoCancelRun(env, opts) {
   opts = opts || {};
   await ensureCsAutoSchema(env);
-  const live = !opts.dry && (await csAutoLive(env));
-  const mode = live ? 'LIVE' : 'SHADOW';
-  const midnight = !!opts.force || csAutoUkHour() === 0;
+  /* 14 Dec 2026 (owner: "if I approve, I should have the acceptance option here so its refund happens"): a request
+     answered BY HAND from the CS page — opts.only = [cancelId], opts.execute, opts.act ACCEPT | DECLINE, opts.by — goes to
+     eBay at once, whatever the SHADOW/LIVE switch says and whatever the hour. It is the presser's decision, so neither
+     the order-book rule nor the daily cap applies (a hand accept still counts toward the cap of the automatic runs). */
+  const only = Array.isArray(opts.only) && opts.only.length ? opts.only.map(x => String(x).trim()) : null;
+  const hand = !!(only && opts.execute && (opts.act === 'ACCEPT' || opts.act === 'DECLINE'));
+  const by = hand ? String(opts.by || 'a person') : '';
+  const live = hand || (!opts.dry && (await csAutoLive(env)));
+  const mode = hand ? 'BY HAND' : live ? 'LIVE' : 'SHADOW';
+  const midnight = hand || !!opts.force || csAutoUkHour() === 0;
   const cfg = await returnsCfg(env);
   const rep = { at: new Date().toISOString(), midnight, mode, looked: 0, accepted: [], declined: [], deferred: [], waiting: [], review: [], moot: [], errors: [] };
   const rs = await env.DB.prepare("SELECT case_id, account, order_id, buyer, item_id, status, opened_at, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at ASC LIMIT 120").all().catch(() => ({ results: [] }));
@@ -6580,9 +6587,10 @@ async function csAutoCancelRun(env, opts) {
     let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; }
     if (String(pl.requestorType || '').toUpperCase() !== 'BUYER') continue;
     const cancelId = String(c.case_id).split(':')[1] || '', orderId = String(c.order_id || pl.legacyOrderId || '');
+    if (only && only.indexOf(cancelId) < 0) continue;
     const k = 'CANCEL:' + cancelId;
     const prev = await csAutoGet(env, k);
-    if (prev && (prev.status === 'DONE' || prev.status === 'MOOT' || (prev.status === 'FAILED' && Number(prev.tries) >= 3))) continue;
+    if (prev && (prev.status === 'DONE' || prev.status === 'MOOT' || (!hand && prev.status === 'FAILED' && Number(prev.tries) >= 3))) { if (hand) rep.errors.push(c.account + ' ' + orderId + ': already ' + prev.status + ' — ' + String(prev.note || '').slice(0, 120)); continue; }
     rep.looked++;
     const deadline = String((pl.sellerResponseDueDate || {}).value || '');
     const hoursLeft = csAutoHoursLeft(deadline);
@@ -6604,40 +6612,48 @@ async function csAutoCancelRun(env, opts) {
       if (d.status === 404 || /CLOSED|COMPLETE|REJECTED|APPROVED/i.test(st) && !/APPROVAL_PENDING|REQUESTED/i.test(st)) { await csAutoPut(env, k, Object.assign({}, base, { status: 'MOOT', note: 'eBay already shows it ' + (st || d.status) })); await env.DB.prepare("UPDATE cases SET status = 'CLOSED' WHERE case_id = ?1").bind(c.case_id).run().catch(() => {}); rep.moot.push(c.account + ' ' + orderId + ' ' + st); continue; }
       if (!d.ok) throw new Error('eBay read ' + d.status + ': ' + d.text.slice(0, 120));
       const row = await csAutoOrderRow(env, cfg, orderId, c.account);
-      if (!row.found) { await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', note: 'manual review — ' + row.why, flag: 'REVIEW' })); rep.review.push(c.account + ' ' + orderId + ': ' + row.why); if (!prev || prev.status !== 'REVIEW') await queueNotify(env, 'management', 'cancel_review', '⚠️ CANCELLATION needs a person — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' — ' + row.why + ' · eBay deadline ' + csAutoUk(deadline) + ' UK', 'csauto:' + k); continue; }
-      const processed = !!(row.ali || row.cost);
-      const where = row.tab + ' row ' + row.row;
-      if (!processed) {
-        const over = (capUsed[c.account] || 0) >= CS_AUTO_CAP;
+      /* by hand, a missing book row (Yaseen Bhai has no book) does not stop the presser's decision — only the sheet mark */
+      if (!row.found && !hand) { await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', note: 'manual review — ' + row.why, flag: 'REVIEW' })); rep.review.push(c.account + ' ' + orderId + ': ' + row.why); if (!prev || prev.status !== 'REVIEW') await queueNotify(env, 'management', 'cancel_review', '⚠️ CANCELLATION needs a person — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' — ' + row.why + ' · eBay deadline ' + csAutoUk(deadline) + ' UK', 'csauto:' + k); continue; }
+      const processed = !!(row.found && (row.ali || row.cost));
+      const where = row.found ? row.tab + ' row ' + row.row : 'no order-book row (' + (row.why || 'not found') + ')';
+      const byNote = hand ? ' · pressed by ' + by : '';
+      /* a claim that sets its own time, so a send that died half-way (SENDING for 5+ minutes) can be taken again — eBay is
+         re-read above before every claim, so a request that did go through is only recorded, never answered twice */
+      const claimed = async (decision) => {
+        if (!prev) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SENDING', decision, tries: 1 })); return true; }
+        const cl = await env.DB.prepare("UPDATE cs_auto SET status = 'SENDING', tries = tries + 1, updated_at = ?2 WHERE k = ?1 AND (status NOT IN ('SENDING', 'DONE', 'MOOT') OR (status = 'SENDING' AND updated_at < ?3))").bind(k, new Date().toISOString(), new Date(Date.now() - 5 * 60e3).toISOString()).run().catch(() => ({ meta: { changes: 0 } }));
+        return !!(cl.meta && cl.meta.changes);
+      };
+      if (hand ? opts.act === 'ACCEPT' : !processed) {
+        const over = !hand && (capUsed[c.account] || 0) >= CS_AUTO_CAP;
         if (over && !urgent) { await csAutoPut(env, k, Object.assign({}, base, { status: 'DEFERRED', decision: 'ACCEPT', note: 'not processed (' + where + ') — ' + CS_AUTO_CAP + ' cancellations already accepted today on ' + c.account + '; next midnight' + (isFinite(hoursLeft) ? ' · eBay deadline ' + csAutoUk(deadline) + ' UK' : '') })); rep.deferred.push(c.account + ' ' + orderId); continue; }
-        const flag = (over ? 'OVER_CAP_DEADLINE' : '') + (urgent && !midnight ? (over ? '+' : '') + 'DEADLINE' : '');
+        const flag = hand ? 'BY HAND' + (processed ? ' (ordered on AliExpress)' : '') : (over ? 'OVER_CAP_DEADLINE' : '') + (urgent && !midnight ? (over ? '+' : '') + 'DEADLINE' : '');
         if (!live) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SHADOW', decision: 'ACCEPT', flag, note: 'SHADOW — would ACCEPT (not processed: AliExpress order and cost blank on ' + where + '), mark the row CANCELLED + yellow, eBay refunds £' + amount.toFixed(2) + (flag ? ' · ' + flag : '') })); rep.accepted.push('SHADOW ' + c.account + ' ' + orderId + ' (' + where + ')'); continue; }
-        /* LIVE: claim, accept on eBay, then the sheet */
-        const claim = await env.DB.prepare("UPDATE cs_auto SET status = 'SENDING', tries = tries + 1 WHERE k = ?1 AND status NOT IN ('SENDING', 'DONE')").bind(k).run().catch(() => ({ meta: { changes: 0 } }));
-        if (!prev) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SENDING', decision: 'ACCEPT', tries: 1 })); } else if (!claim.meta || !claim.meta.changes) continue;
+        /* LIVE (or by hand): claim, accept on eBay, then the sheet */
+        if (!(await claimed('ACCEPT'))) { if (hand) rep.errors.push(c.account + ' ' + orderId + ': already being sent'); continue; }
         /* signed (RFC 9421 + Content-Digest): eBay refuses unsigned money calls from UK sellers — the 13 Dec refund press
            came back 403 "Missing content-digest header", and accepting a cancellation makes eBay refund the buyer */
         const a = await csAutoSignedPost(env, c.account, 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(cancelId) + '/approve', {});
         if (!a.ok) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', decision: 'ACCEPT', flag, note: 'eBay refused the approval (' + a.status + '): ' + a.text.slice(0, 200) })); rep.errors.push(c.account + ' ' + orderId + ' approve ' + a.status); await failBell(base, 'eBay refused the accept (' + a.status + ')'); continue; }
         capUsed[c.account] = (capUsed[c.account] || 0) + 1;
         let sheetNote = '';
-        try {
+        if (!row.found) sheetNote = 'order book not marked — ' + (row.why || 'no row found') + ', mark it by hand';
+        else try {
           /* Delivery Status only (the tracking column feeds the tracking upload to eBay — never text there) */
           const cells = {}; if (row.sCol > 0) cells[row.sCol] = { pick: ['cancel'], value: 'CANCELLED' };
           const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: row.book, tab: row.tab, row: row.row, cells, guard: { col: row.eCol, value: orderId }, color: '#ffff00' });
-          sheetNote = w && w.ok ? 'row ' + row.row + ' marked CANCELLED, yellow' : 'sheet not marked: ' + ((w && w.note) || '?');
+          sheetNote = w && w.ok ? row.tab + ' row ' + row.row + ' marked CANCELLED, yellow' : 'sheet not marked: ' + ((w && w.note) || '?');
         } catch (e) { sheetNote = 'sheet not marked: ' + String(e && e.message || e).slice(0, 120); }
-        await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', decision: 'ACCEPT', flag, done_at: new Date().toISOString(), note: 'ACCEPTED on eBay (refund £' + amount.toFixed(2) + ' by eBay) · ' + row.tab + ' ' + sheetNote + (flag ? ' · ' + flag : '') }));
+        await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', decision: 'ACCEPT', flag, done_at: new Date().toISOString(), note: 'ACCEPTED on eBay (refund £' + amount.toFixed(2) + ' by eBay) · ' + sheetNote + (flag ? ' · ' + flag : '') + byNote }));
         await env.DB.prepare("UPDATE cases SET status = 'CLOSED' WHERE case_id = ?1").bind(c.case_id).run().catch(() => {});
-        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('engine', 'CS_AUTO_CANCEL', ?1, '', ?2, datetime('now'))").bind(k, ('ACCEPT ' + c.account + ' ' + orderId + ' ' + sheetNote).slice(0, 300)).run().catch(() => {});
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_AUTO_CANCEL', ?2, '', ?3, datetime('now'))").bind(hand ? String(opts.email || by) : 'engine', k, ('ACCEPT ' + c.account + ' ' + orderId + ' ' + sheetNote + byNote).slice(0, 300)).run().catch(() => {});
         rep.accepted.push(c.account + ' ' + orderId + ' (' + where + ')');
-        await queueNotify(env, 'management', 'cancel_accepted', '✅ CANCELLATION ACCEPTED — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' · £' + amount.toFixed(2) + ' refunded by eBay · ' + row.tab + ' ' + sheetNote + (flag ? ' · ' + flag : ''), 'csauto:' + k);
+        await queueNotify(env, 'management', 'cancel_accepted', '✅ CANCELLATION ACCEPTED — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' · £' + amount.toFixed(2) + ' refunded by eBay · ' + sheetNote + (flag ? ' · ' + flag : '') + byNote, 'csauto:' + k);
       } else {
-        const why = 'processed (' + (row.ali ? 'AliExpress order ' + row.ali : '') + (row.ali && row.cost ? ', ' : '') + (row.cost ? 'cost ' + row.cost : '') + ' on ' + where + ')';
-        const flag = urgent && !midnight ? 'DEADLINE' : '';
+        const why = processed ? 'processed (' + (row.ali ? 'AliExpress order ' + row.ali : '') + (row.ali && row.cost ? ', ' : '') + (row.cost ? 'cost ' + row.cost : '') + ' on ' + where + ')' : 'not ordered yet (' + where + ')';
+        const flag = hand ? 'BY HAND' : urgent && !midnight ? 'DEADLINE' : '';
         if (!live) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SHADOW', decision: 'DECLINE', flag, note: 'SHADOW — would DECLINE (' + why + ') and send the buyer the dispatched message' })); rep.declined.push('SHADOW ' + c.account + ' ' + orderId + ' (' + why + ')'); continue; }
-        const claim = await env.DB.prepare("UPDATE cs_auto SET status = 'SENDING', tries = tries + 1 WHERE k = ?1 AND status NOT IN ('SENDING', 'DONE')").bind(k).run().catch(() => ({ meta: { changes: 0 } }));
-        if (!prev) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SENDING', decision: 'DECLINE', tries: 1 })); } else if (!claim.meta || !claim.meta.changes) continue;
+        if (!(await claimed('DECLINE'))) { if (hand) rep.errors.push(c.account + ' ' + orderId + ': already being sent'); continue; }
         const body = row.tracking ? { shipmentDate: { value: new Date().toISOString() }, trackingNumber: row.tracking.slice(0, 60) } : {};
         const a = await csAutoSignedPost(env, c.account, 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(cancelId) + '/reject', body);
         if (!a.ok) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', decision: 'DECLINE', flag, note: 'eBay refused the decline (' + a.status + '): ' + a.text.slice(0, 200) })); rep.errors.push(c.account + ' ' + orderId + ' reject ' + a.status); await failBell(base, 'eBay refused the decline (' + a.status + ')'); continue; }
@@ -6648,15 +6664,17 @@ async function csAutoCancelRun(env, opts) {
           if (s.ok) msgNote = 'buyer told (' + s.detail + ')';
           else { await heldMsgPut(env, { src: 'cs_auto', ref: k, account: c.account, buyer: base.buyer, item_id: base.item_id, order_id: orderId, subject: 'About your cancellation request', text: CS_AUTO_DECLINE_TEXT, why: 'eBay refused the message: ' + s.detail, by: 'engine' }); msgNote = 'buyer message HELD for Seller Hub (' + s.detail + ')'; }
         } catch (e) { msgNote = 'buyer message failed: ' + String(e && e.message || e).slice(0, 120); }
-        await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', decision: 'DECLINE', flag, done_at: new Date().toISOString(), note: 'DECLINED on eBay (' + why + ') · ' + msgNote + (flag ? ' · ' + flag : '') }));
+        await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', decision: 'DECLINE', flag, done_at: new Date().toISOString(), note: 'DECLINED on eBay (' + why + ') · ' + msgNote + (flag ? ' · ' + flag : '') + byNote }));
         await env.DB.prepare("UPDATE cases SET status = 'CLOSED' WHERE case_id = ?1").bind(c.case_id).run().catch(() => {});
-        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('engine', 'CS_AUTO_CANCEL', ?1, '', ?2, datetime('now'))").bind(k, ('DECLINE ' + c.account + ' ' + orderId + ' ' + msgNote).slice(0, 300)).run().catch(() => {});
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_AUTO_CANCEL', ?2, '', ?3, datetime('now'))").bind(hand ? String(opts.email || by) : 'engine', k, ('DECLINE ' + c.account + ' ' + orderId + ' ' + msgNote + byNote).slice(0, 300)).run().catch(() => {});
         rep.declined.push(c.account + ' ' + orderId + ' (' + why + ')');
-        await queueNotify(env, 'management', 'cancel_declined', '⛔ CANCELLATION DECLINED — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' · ' + why + ' · ' + msgNote, 'csauto:' + k);
+        await queueNotify(env, 'management', 'cancel_declined', '⛔ CANCELLATION DECLINED — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' · ' + why + ' · ' + msgNote + byNote, 'csauto:' + k);
       }
     } catch (e) { rep.errors.push(c.account + ' ' + orderId + ': ' + String(e && e.message || e).slice(0, 160)); await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', note: String(e && e.message || e).slice(0, 300), tries: ((prev && prev.tries) || 0) + 1 })); await failBell(base, String(e && e.message || e)); }
   }
-  await env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES ('CANCEL', ?1, ?2, ?3, ?4)").bind(rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
+  /* a press is its own run kind, so the box's "last run" line keeps telling the hourly story */
+  if (hand) rep.by = by;
+  await env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES (?1, ?2, ?3, ?4, ?5)").bind(hand ? 'CANCEL_HAND' : 'CANCEL', rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
   await flushNotifyQueue(env).catch(() => {});
   return rep;
 }
@@ -34373,8 +34391,34 @@ const ROUTES = {
       const sw = await env.DB.prepare("SELECT actor, new, at FROM audit WHERE action = 'CS_AUTO_SWITCH' AND target = 'cs_auto_live' ORDER BY at DESC LIMIT 1").first().catch(() => null);
       let swBy = '';
       if (sw && sw.actor) { const u = await env.DB.prepare('SELECT name FROM users WHERE email = ?1').bind(String(sw.actor)).first().catch(() => null); swBy = String((u && u.name) || 'Management'); }
-      return { live, may_switch: ctx.user.role === 'Management' || !!ctx.user.super, cap: CS_AUTO_CAP, deadline_h: CS_AUTO_DEADLINE_H, rows,
+      return { live, may_switch: ctx.user.role === 'Management' || !!ctx.user.super, may_act: csOwnerMay(ctx.user), cap: CS_AUTO_CAP, deadline_h: CS_AUTO_DEADLINE_H, rows,
         recent: rec.results || [], last_run: lastRun, switched: sw ? { to: String(sw.new || ''), at: String(sw.at || '').replace(' ', 'T') + 'Z', by: swBy } : null };
+    },
+  },
+  /* 14 Dec 2026 (owner: "if I approve, I should have the acceptance option here so its refund happens — will you refund
+     it automatically or must I come at night?"): Accept / Decline pressed on a row of the Buyer cancellations box. The
+     owner's (or the Team Lead's) own press — the page asks twice — and the Engine answers that one request on eBay at
+     once: re-read on eBay, signed accept (eBay refunds the buyer itself) or decline + the dispatched message, the order
+     book row marked CANCELLED yellow, the record, the bell. Runs in the background; the box polls csCancelBox. */
+  csCancelAct: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csOwnerMay(ctx.user)) throw new AuthError('auth');
+      const ref = String(p.ref || '').trim(), act = String(p.act || '').toUpperCase();
+      if (!/^\d+$/.test(ref)) throw new Error('SAY: which request? (the cancellation number)');
+      if (act !== 'ACCEPT' && act !== 'DECLINE') throw new Error('SAY: Accept or Decline');
+      if (String(p.confirm || '') !== 'CANCEL') throw new Error('SAY: press it again to confirm');
+      const env = ctx.env;
+      await ensureCsAutoSchema(env);
+      const c = await env.DB.prepare('SELECT status FROM cases WHERE case_id = ?1').bind('CANCEL:' + ref).first().catch(() => null);
+      if (!c) throw new Error('SAY: that request is not on the desk — refresh the page');
+      if (/CLOSED|COMPLETE/i.test(String(c.status || ''))) throw new Error('SAY: eBay has already closed that request — refresh the page');
+      const cur = await csAutoGet(env, 'CANCEL:' + ref);
+      if (cur && cur.status === 'DONE') throw new Error('SAY: already answered on eBay — ' + String(cur.note || '').slice(0, 140));
+      if (cur && cur.status === 'SENDING' && Date.parse(cur.updated_at || '') > Date.now() - 5 * 60e3) throw new Error('SAY: it is being sent to eBay right now — the box updates in a moment');
+      const run = csAutoCancelRun(env, { only: [ref], execute: true, act, by: String(ctx.user.name || ctx.email || ''), email: String(ctx.email || '') })
+        .catch(e => console.log('cancel by hand', String(e && e.message || e).slice(0, 160)));
+      if (typeof ctx.waitUntil === 'function') ctx.waitUntil(run); else await run;
+      return { started: true, ref, act };
     },
   },
   csPostOrderAct: {
