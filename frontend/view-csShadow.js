@@ -207,6 +207,9 @@
   function cxStr(v) { return String(v == null ? '' : v); }
   function cxUk(iso) {
     if (!iso) { return ''; }
+    /* 14 Dec 2026: the Engine's "2026-12-14 15:47:46" (SQLite, UTC, no zone) was read as the BROWSER's local time — on a
+       Pakistan-clock screen a 15:47 UK press showed as 10:47. A zone-less stamp is UTC. */
+    if (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(iso)) { iso = iso.replace(' ', 'T') + 'Z'; }
     try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); }
     catch (e) { return cxStr(iso).slice(0, 16).replace('T', ' '); }
   }

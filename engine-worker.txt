@@ -6398,6 +6398,8 @@ async function csCaseRefundFile(env, f, o) {
       }
     }
     const where = 'Midnight ' + midTab + ' row ' + (mid.row || '?') + (mid.already ? ' (was already there)' : '') + (ret && ret.row ? ' · RETURNS ' + ret.tab + ' row ' + ret.row + (ret.added ? ' (new row)' : ' (' + (ret.filled || []).join(', ') + ' filled' + ((ret.kept || []).length ? ', ' + ret.kept.join(', ') + ' already filled by the team' : '') + ')') : (rtWant ? '' : ' · no RETURNS tab known for ' + f.account));
+    /* a re-file that overlapped another (both sheet writes are keyed, so the sheets hold ONE row) logs nothing twice */
+    if (o.once) { const had = await env.DB.prepare("SELECT id FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND' AND row_no > 0 LIMIT 1").bind(f.row.case_key).first().catch(() => null); if (had) return { ok: true, where, duplicate: true }; }
     await csCaseActionLog(env, f, 'REFUND', typ + qtyNote, 'midnight', midTab, mid.row, where, by);
     await queueNotify(env, 'management', 'cs_refund', '💷 ' + typ + qtyNote + ' — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + ' — ' + where + ' — by ' + by, 'cs:' + f.row.case_key).catch(() => {});
     await flushNotifyQueue(env).catch(() => {});
@@ -34160,6 +34162,13 @@ const ROUTES = {
         const a = await env.DB.prepare('SELECT case_key, account, order_id, detail, note, by, at FROM cs_case_actions WHERE id = ?1').bind(r.last_id).first().catch(() => null);
         if (a) list.push({ case_key: a.case_key, account: a.account, order_id: a.order_id, detail: a.detail, last_note: a.note, by: a.by, at: a.at, tries: r.tries });
       }
+      /* tidy: a second "filed" line of the same enquiry that wrote nothing (two overlapping re-files on 14 Dec) comes off */
+      if (p.tidy) {
+        const ls = await env.DB.prepare("SELECT id, tab, row_no, note FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND' AND row_no > 0 ORDER BY id ASC").bind(String(p.tidy)).all().catch(() => ({ results: [] }));
+        const first = (ls.results || [])[0]; let gone = 0;
+        for (const x of (ls.results || []).slice(1)) if (first && x.tab === first.tab && x.row_no === first.row_no && /already filled by the team\)$/.test(String(x.note || '')) && / \( filled, /.test(String(x.note || ''))) { await env.DB.prepare('DELETE FROM cs_case_actions WHERE id = ?1').bind(x.id).run(); gone++; }
+        return { tidied: gone };
+      }
       if (!p.case_key) return { failed: list };
       const one = list.find(x => x.case_key === String(p.case_key));
       if (!one) throw new Error('SAY: no failed refund waits on that enquiry (it may be filed already)');
@@ -34173,7 +34182,7 @@ const ROUTES = {
       const qtyNote = qm ? ' · ' + qm[1] + ' of ' + qm[2] : '';
       const qty = qm ? Number(qm[1]) : Math.max(1, Number(f.qty) || 1);
       const w = CS_NAT_SHEET_WORDS[f.nature] || { issue: [f.nature_name.toLowerCase()], reason: [f.nature_name.toLowerCase()] };
-      const res = await csCaseRefundFile(env, f, { type, amount, qty, typ, qtyNote, w, by: String(one.by || '') + ' · re-filed by ' + String(ctx.user.name || ctx.email || '') + ' after the tab fix' });
+      const res = await csCaseRefundFile(env, f, { once: true, type, amount, qty, typ, qtyNote, w, by: String(one.by || '') + ' · re-filed by ' + String(ctx.user.name || ctx.email || '') + ' after the tab fix' });
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REFUND_REFILE', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), one.case_key.slice(0, 200), d.slice(0, 100), (res.ok ? 'OK ' + res.where : 'FAILED ' + res.error).slice(0, 300)).run().catch(() => {});
       return Object.assign({ case_key: one.case_key, account: f.account, order_id: f.orderId, typ: typ + qtyNote }, res);
     },
