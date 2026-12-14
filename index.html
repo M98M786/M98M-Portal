@@ -744,7 +744,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
+var ENGINE_ACTIONS = ['staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -762,7 +762,7 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone'];
+var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone'];
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261214-1232';
+var BUILD = '20261214-1600';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -20962,7 +20962,7 @@ VIEW_CSS.push(
     '.cx-team{border:1px dashed var(--gold-line-hi);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12.5px;background:var(--panel-2)}.cx-team pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:6px 0}.cx-team .v{font-weight:800;color:var(--blue-2)}.cx-team .g{display:inline-block;border-radius:99px;padding:1px 8px;font-size:10.5px;font-weight:800;margin-left:6px;color:#fff}' +
     '.cx-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}' +
     '.cx-btn{border:1px solid var(--gold-line-hi);border-radius:10px;padding:9px 16px;font-weight:800;font-size:12.5px;cursor:pointer;background:var(--panel-2);color:var(--text);transition:all .15s}.cx-btn:hover{filter:brightness(1.08)}' +
-    '.cx-btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}.cx-btn.amend{background:var(--blue);color:#fff;border-color:var(--blue)}.cx-btn.bad{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}.cx-btn.exec{background:linear-gradient(135deg,var(--gold-c),var(--gold-a));color:var(--gold-ink,#1a1200);border-color:var(--gold-a)}.cx-btn.ghost{background:transparent}.cx-btn:disabled{opacity:.5;cursor:default}' +
+    '.cx-btn.ok{background:var(--ok);color:#fff;border-color:var(--ok)}.cx-btn.amend{background:var(--blue);color:#fff;border-color:var(--blue)}.cx-btn.pink{background:#ff69b4;color:#1a0712;border-color:#ff69b4}.cx-btn.bad{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}.cx-btn.exec{background:linear-gradient(135deg,var(--gold-c),var(--gold-a));color:var(--gold-ink,#1a1200);border-color:var(--gold-a)}.cx-btn.ghost{background:transparent}.cx-btn:disabled{opacity:.5;cursor:default}' +
     '.cx-step{font-size:11.5px;color:var(--text-3);font-weight:700;margin-left:auto}' +
     '.cx-pol{border:1px solid var(--gold-line);border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--panel-2);font-size:12.5px}.cx-pol input[type=text]{width:100%;border:1px solid var(--gold-line-hi);border-radius:8px;background:var(--panel);color:var(--text);padding:7px 10px;font:inherit;font-size:12.5px;margin-top:6px}.cx-pol label{display:flex;gap:8px;align-items:center;font-weight:700}' +
     '.cx-done{font-size:12.5px;color:var(--text-2);margin-top:10px;font-weight:700}.cx-done.sent{color:var(--ok)}.cx-done.ap{color:var(--gold-a)}' +
@@ -21709,8 +21709,9 @@ VIEW_CSS.push(
         (closed ? '' : '<button class="cx-btn bad" data-cx-act="reject">Reject</button>') +
         (closed ? '' : '<button class="cx-btn ghost" data-cx-act="done">Done · no send</button>') +
         (closed ? '' : '<button class="cx-btn ok" data-cx-act="completed" title="We have answered this buyer (here or in Seller Hub): confirm, and it leaves the screen until the buyer writes again">Completed ✓</button>') +
-        /* 12 Dec 2026 (owner): Replacement → the order on today's order-processing tab (yellow); Refund → Full / Partial → Midnight + RETURNS & REFUNDS */
-        '<button class="cx-btn amend" data-cx-act="repl" title="Put this order on today’s tab of the account’s order-processing sheet as a replacement, in yellow">Replacement</button>' +
+        /* 12 Dec 2026 (owner): Replacement → the order on today's order-processing tab; Refund → Full / Partial → Midnight + RETURNS & REFUNDS.
+           14 Dec 2026 (owner): Replacement is PINK, here and on the sheet (yellow is the team's cancellation mark) */
+        '<button class="cx-btn pink" data-cx-act="repl" title="Put this order on today’s tab of the account’s order-processing sheet as a replacement, in pink">Replacement</button>' +
         '<button class="cx-btn amend" data-cx-act="refund" title="Full or partial refund: filed on the Midnight Return Tasks sheet and the RETURNS & REFUNDS sheet">Refund</button>' +
         (decided === 'approved' && live ? '<button class="cx-btn exec" data-cx-act="execute">Send now</button>' : '') +
         (decided || ignAt ? '<button class="cx-btn ghost" data-cx-act="reopen">Reopen</button>' : '') +
@@ -21877,10 +21878,17 @@ VIEW_CSS.push(
   }
   function cxPickBox(panel, attr, el) { Array.prototype.forEach.call(panel.querySelectorAll('[' + attr + ']'), function (x) { x.classList.toggle('on', x === el); }); }
   function cxDoneLines(acts) {
-    return (acts || []).filter(function (a) { return a.kind !== 'DRY'; }).map(function (a) {
+    var list = (acts || []).filter(function (a) { return a.kind !== 'DRY'; });
+    /* 14 Dec 2026: a try that failed and was then filed (pressed again, or re-filed after a fix) is history, not an error
+       on screen — once a line of the same kind landed, the failed ones before it fold into one quiet line */
+    var landedAt = {}; list.forEach(function (a, i) { if (a.row_no > 0) { landedAt[a.kind] = i; } });
+    var hidden = 0;
+    var html = list.map(function (a, i) {
       var failed = !(a.row_no > 0);
-      return '<div class="cx-done' + (failed ? '' : ' ap') + '"' + (failed ? ' style="color:var(--bad)"' : '') + '>' + esc(a.kind === 'REPLACEMENT' ? (failed ? 'Replacement did not land' : 'Replacement is on the order sheet') : (failed ? 'Refund did not land' : 'Refund filed')) + ' — ' + esc(a.tab || '') + (a.row_no ? ' row ' + a.row_no + ' (yellow)' : '') + ' · ' + esc(a.detail || '') + (a.note ? ' · ' + esc(a.note) : '') + ' · ' + esc(cxUk(a.at)) + (a.by ? ' · ' + esc(a.by) : '') + '</div>';
+      if (failed && landedAt[a.kind] != null && i < landedAt[a.kind]) { hidden++; return ''; }
+      return '<div class="cx-done' + (failed ? '' : ' ap') + '"' + (failed ? ' style="color:var(--bad)"' : '') + '>' + esc(a.kind === 'REPLACEMENT' ? (failed ? 'Replacement did not land' : 'Replacement is on the order sheet') : (failed ? 'Refund did not land' : 'Refund filed')) + ' — ' + esc(a.tab || '') + (a.row_no ? ' row ' + a.row_no + (a.kind === 'REPLACEMENT' ? ' (pink)' : '') : '') + ' · ' + esc(a.detail || '') + (a.note ? ' · ' + esc(a.note) : '') + ' · ' + esc(cxUk(a.at)) + (a.by ? ' · ' + esc(a.by) : '') + '</div>';
     }).join('');
+    return html + (hidden ? '<div class="cx-hint" style="padding:2px 0">' + hidden + ' earlier ' + (hidden === 1 ? 'try' : 'tries') + ' did not land before this one (the sheet tab-name glitch of 14 Dec, fixed).</div>' : '');
   }
   /* the write runs behind the screen (the order workbook is big): wait for its line in the case's actions */
   function cxWaitAction(d, action, kind, sinceN) {
@@ -21902,9 +21910,9 @@ VIEW_CSS.push(
       var sel = CX_REPL_BY_NATURE[i.nature] != null ? CX_REPL_BY_NATURE[i.nature] : -1;
       var already = (i.actions || []).some(function (a) { return a.kind === 'REPLACEMENT' && a.row_no > 0; });
       pn.innerHTML = '<div style="font-weight:800;margin-bottom:6px">Replacement order — ' + esc(cxName(i.account)) + ' · order ' + esc(i.order_id) + '</div>' +
-        '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + (i.variation ? ' · ' + esc(i.variation) : '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It goes on today’s tab (' + esc((i.day_tabs || [])[0] || '') + ', or yesterday’s while today’s is not made yet) of the ' + esc(cxName(i.account)) + ' order-processing sheet with the image, title, address, earning, supplier links and Delivery Status Pending, painted yellow' + (i.ali_link ? '' : ' — <b>no AliExpress link is on file for this item</b>') + '.</div>' +
+        '<div class="cx-hint" style="padding:0 0 6px">' + esc(i.title || '') + (i.variation ? ' · ' + esc(i.variation) : '') + ' · sold £' + esc(i.sold) + ' · bought qty ' + esc(i.qty) + '. It goes on today’s tab (' + esc((i.day_tabs || [])[0] || '') + ', or yesterday’s while today’s is not made yet) of the ' + esc(cxName(i.account)) + ' order-processing sheet with the image, title, address, earning, supplier links and Delivery Status Pending, painted pink' + (i.ali_link ? '' : ' — <b>no AliExpress link is on file for this item</b>') + '.</div>' +
         cxDoneLines(i.actions) +
-        (already ? '<div class="cx-acts"><button class="cx-btn ghost" data-cx-act="repl-undo" title="Clicked by mistake: the yellow row comes off the order sheet">Undo — take it off the order sheet</button><button class="cx-btn" data-cx-act="panel-close">Close</button></div>' : '<div class="cx-row" style="margin-top:6px"><span class="l" style="font-size:12px;color:var(--text-2);margin-right:4px">Why:</span>' + CX_REPL_REASONS.map(function (r, k) { return '<span class="cx-box sm' + (k === sel ? ' on' : '') + '" data-cx-rreason="' + k + '">' + esc(r) + '</span>'; }).join('') + '</div>' +
+        (already ? '<div class="cx-acts"><button class="cx-btn ghost" data-cx-act="repl-undo" title="Clicked by mistake: the pink row comes off the order sheet">Undo — take it off the order sheet</button><button class="cx-btn" data-cx-act="panel-close">Close</button></div>' : '<div class="cx-row" style="margin-top:6px"><span class="l" style="font-size:12px;color:var(--text-2);margin-right:4px">Why:</span>' + CX_REPL_REASONS.map(function (r, k) { return '<span class="cx-box sm' + (k === sel ? ' on' : '') + '" data-cx-rreason="' + k + '">' + esc(r) + '</span>'; }).join('') + '</div>' +
         '<input type="text" data-cx-rtext placeholder="Or write the reason in your own words" value="">' +
         '<div class="cx-row" style="margin-top:6px"><span style="font-size:12px;color:var(--text-2);margin-right:4px">Quantity:</span>' + cxQtyBoxes('data-cx-rqty', i.qty, i.qty) + '</div>' +
         '<div class="cx-acts"><button class="cx-btn ok" data-cx-act="repl-go">Yes — put it on the order sheet</button><button class="cx-btn" data-cx-act="panel-close">Cancel</button></div>');
@@ -21917,14 +21925,14 @@ VIEW_CSS.push(
     var reason = (rt && rt.value.trim()) || (rb ? CX_REPL_REASONS[Number(rb.getAttribute('data-cx-rreason'))] : '');
     if (!reason) { toast('Pick a reason, or write one'); return; }
     var qty = qb ? Number(qb.getAttribute('data-cx-rqty')) : 1;
-    if (!window.confirm('Put a REPLACEMENT row for this order on today’s order-processing tab of ' + cxName(d.account) + ' (yellow)?\n\nReason: ' + reason + '\nQuantity: ' + qty)) { return; }
+    if (!window.confirm('Put a REPLACEMENT row for this order on today’s order-processing tab of ' + cxName(d.account) + ' (pink)?\n\nReason: ' + reason + '\nQuantity: ' + qty)) { return; }
     cxBusy(card, true);
     var before = pn.querySelectorAll('.cx-done').length;
     pn.insertAdjacentHTML('beforeend', '<div class="cx-hint" data-cx-wait><span class="spinner" style="width:12px;height:12px;display:inline-block;vertical-align:middle"></span> Writing the row on the order sheet…</div>');
     api('csCaseReplacement', { case_key: d.case_key, reason: reason, qty: qty }).then(function () {
       return cxWaitAction(d, 'csCaseReplacement', 'REPLACEMENT', before);
     }).then(function (a) {
-      toast(a.row_no > 0 ? 'Replacement row added — ' + a.tab + ' row ' + a.row_no + ' (yellow)' : String(a.note || 'did not land'));
+      toast(a.row_no > 0 ? 'Replacement row added — ' + a.tab + ' row ' + a.row_no + ' (pink)' : String(a.note || 'did not land'));
       cxBusy(card, false); cxReplPanel(card, d);
     }).catch(function (e) { toast(String((e && e.message) || e)); cxBusy(card, false); var w = pn.querySelector('[data-cx-wait]'); if (w) { w.remove(); } });
   }
@@ -22607,7 +22615,31 @@ VIEW_CSS.push(
      Tasks row marked Approved into its own box (one entry per case ID, for ever). The owner picks Full or Partial £x
      on each row (click boxes, never dropdowns) and presses Send; only then does eBay get the refund. A case already
      sent shows in the day's table and can never be taken again. Management only; hidden for everyone else. */
-  var CXAR = { data: null, pick: {}, amt: {}, busy: false, msg: '', showCleared: false, sheetAll: false };
+  var CXAR = { data: null, pick: {}, amt: {}, busy: false, msg: '', showCleared: false, sheetAll: false, dec: {} };
+  /* 14 Dec 2026: after Approve / Disapprove the Engine writes the sheet behind the screen — the box reads itself every 3 s
+     until that row's write is finished (or failed), then says which */
+  function cxArPollDecide(id, decision) {
+    var n = 0;
+    var tick = function () {
+      if (!$('cxAr')) { return; }
+      n++;
+      api('csRefundBox', {}).then(function (r) {
+        CXAR.data = r;
+        var x = (((r.sheet || {}).rows) || []).filter(function (y) { return String(y.id) === String(id); })[0];
+        var over = !x || !x.pending || n >= 25;
+        if (over) {
+          delete CXAR.dec[id];
+          if (x && x.err) { toast('Not written on the sheet: ' + x.err); }
+          else if (x && !x.pending) { toast((decision === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + ' — written on the Midnight sheet, row ' + x.row); }
+          else if (!x) { toast('Done — the row has moved on (refresh if it does not show)'); }
+          else { toast('Still writing — the row shows the result when the sheet answers'); }
+        }
+        cxArPaint();
+        if (!over) { setTimeout(tick, 3000); }
+      }).catch(function () { if (n < 25) { setTimeout(tick, 3000); } else { delete CXAR.dec[id]; cxArPaint(); } });
+    };
+    setTimeout(tick, 2500);
+  }
   /* 14 Dec 2026 (owner: "the Midnight sheet's return cases don't show in the portal"): the sheet's open rows that
      have no decision yet, as the hourly watch last read them — what each one waits for and how long eBay gives */
   function cxArLeft(hrs) { if (hrs == null) { return ''; } if (hrs < 0) { return 'passed'; } return hrs < 48 ? hrs + ' h left' : Math.floor(hrs / 24) + ' days left'; }
@@ -22617,20 +22649,33 @@ VIEW_CSS.push(
     var lst = rows.slice().sort(function (a, b) { var d1 = (ord[a.state] || 9) - (ord[b.state] || 9); if (d1) { return d1; } var ha = a.hours == null ? 1e9 : a.hours, hb = b.hours == null ? 1e9 : b.hours; return ha - hb; });
     var und = rows.filter(function (x) { return x.state === 'URGENT' || x.state === 'PENDING'; }).length, urg = rows.filter(function (x) { return x.state === 'URGENT'; }).length;
     var h = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)"><div style="font-weight:700;font-size:13px">On the Midnight sheet' + (sh.tab ? ' (' + esc(sh.tab) + ' tab)' : '') + ', waiting for the team’s Approved / Disapproved: ' + und +
-      (urg ? ' · <span style="color:#f85149">' + urg + ' urgent</span>' : '') + '<span class="mute" style="font-weight:400"> · read from the sheet ' + esc(cxUk(sh.at)) + ' UK, every hour · the Engine refunds only rows the team marks Approved</span></div>';
+      (urg ? ' · <span style="color:#f85149">' + urg + ' urgent</span>' : '') + '<span class="mute" style="font-weight:400"> · read from the sheet ' + esc(cxUk(sh.at)) + ' UK, every hour · Approve / Disapprove here writes the sheet too · the Engine refunds only Approved rows, on your Send in this box</span></div>';
     if (!lst.length) { return h + '<div class="mute" style="padding:4px 0">Every open row on the sheet has a decision.</div></div>'; }
-    h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Row</th><th>Account · case</th><th>Product · reason</th><th>eBay refund deadline</th><th>Where it stands</th></tr></thead><tbody>';
+    h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Row</th><th>Account · case</th><th>Product · reason</th><th>eBay refund deadline</th><th style="padding-right:12px">Where it stands</th><th style="min-width:200px">Your pick · written on the sheet</th></tr></thead><tbody>';
     lst.slice(0, CXAR.sheetAll ? lst.length : 8).forEach(function (x) {
       var isOrd = /^\d{2}-\d{5}-\d{5}$/.test(String(x.id || ''));
-      var st = x.state === 'URGENT' ? ['Decide now — eBay deadline in ' + x.hours + ' h', '#f85149']
+      var busy = x.pending || CXAR.dec[x.id];
+      var st = busy ? ['Writing “' + ((busy.decision || busy) === 'DISAPPROVE' ? 'Disapproved' : 'Approved') + '” on the sheet…', '#58a6ff']
+        : x.state === 'URGENT' ? ['Decide now — eBay deadline in ' + x.hours + ' h', '#f85149']
         : x.state === 'REVIEW' ? ['A person checks it: ' + (x.why || 'see the sheet'), '#f85149']
         : x.state === 'APPROVED' ? ['Approved — joins this box at 23:30 UK (or press Pull now)', '#3fb950']
+        : x.state === 'DISAPPROVED' ? ['Disapproved — no refund', '#8b949e']
         : ['Waiting for Approved / Disapproved', '#f0b429'];
+      /* 14 Dec 2026 (owner): Approve / Disapprove right here — the Engine writes the word in the sheet's APPROVAL cell (the
+         tab's own dropdown spelling) and this row shows it. No money moves: an approved row still goes to eBay only on
+         Send in this box at 23:30 UK */
+      var isA = x.state === 'APPROVED' || /^APPROVED/i.test(String(x.approval || '')), isD = x.state === 'DISAPPROVED' || /^DISAPPROVED/i.test(String(x.approval || ''));
+      var pick = busy ? '<span class="mute">…</span>'
+        : '<span class="cx-box sm" data-ar-dec="APPROVE" data-id="' + esc(x.id) + '" data-row="' + esc(x.row) + '" style="white-space:nowrap;' + (isA ? 'background:#238636;border-color:#238636;color:#fff' : 'border-color:#3fb950;color:#3fb950') + '">' + (isA ? '✓ Approved' : 'Approve') + '</span> ' +
+          '<span class="cx-box sm" data-ar-dec="DISAPPROVE" data-id="' + esc(x.id) + '" data-row="' + esc(x.row) + '" style="white-space:nowrap;' + (isD ? 'background:#6e7681;border-color:#6e7681;color:#fff' : '') + '">' + (isD ? '✓ Disapproved' : 'Disapprove') + '</span>';
+      var by = x.by ? '<div class="mute">' + esc((isD ? 'Disapproved' : 'Approved') + ' here by ' + x.by + (x.decided_at ? ' · ' + cxUk(x.decided_at) + ' UK' : '')) + '</div>' : (x.approval ? '<div class="mute">sheet says: ' + esc(x.approval) + '</div>' : '');
+      var err = x.err ? '<div style="color:#f85149;font-size:12px">Not written on the sheet: ' + esc(x.err) + '</div>' : '';
       h += '<tr style="border-top:1px solid rgba(255,255,255,.06);vertical-align:top"><td style="padding:5px 4px">' + esc(x.row) + '</td>' +
         '<td><b>' + esc(x.account || '') + '</b> · ' + (isOrd ? 'order ' : 'return ') + esc(x.id) + (x.ebay ? '<div class="mute">eBay: ' + esc(cxpWords(x.ebay)) + '</div>' : '') + '</td>' +
         '<td>' + esc(x.name || '') + (x.reason ? '<div class="mute">' + esc(x.reason) + (x.typ ? ' · ' + esc(x.typ) : '') + '</div>' : '') + '</td>' +
         '<td>' + (x.deadline ? esc(cxUk(x.deadline)) + ' UK<div class="mute">' + esc(cxArLeft(x.hours)) + '</div>' : '<span class="mute">none on record</span>') + '</td>' +
-        '<td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span></td></tr>';
+        '<td style="padding-right:12px"><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' + by + err + '</td>' +
+        '<td>' + pick + '</td></tr>';
     });
     h += '</tbody></table>';
     if (lst.length > 8) { h += '<span class="cx-box sm" id="cxArSheetAll" style="margin-top:6px">' + (CXAR.sheetAll ? 'Show the first 8' : 'Show all ' + lst.length) + '</span>'; }
@@ -22730,6 +22775,17 @@ VIEW_CSS.push(
     box.innerHTML = h;
     var pl = $('cxArPull'); if (pl) { pl.onclick = function () { if (!CXAR.busy) { cxArLoad(true); } }; }
     var sa = $('cxArSheetAll'); if (sa) { sa.onclick = function () { CXAR.sheetAll = !CXAR.sheetAll; cxArPaint(); }; }
+    /* Approve / Disapprove on a sheet row: one press — it only writes the sheet (no money), and the other button turns it back */
+    Array.prototype.forEach.call(box.querySelectorAll('[data-ar-dec]'), function (el) {
+      el.onclick = function () {
+        var id = el.getAttribute('data-id'), dec = el.getAttribute('data-ar-dec');
+        if (CXAR.dec[id]) { return; }
+        CXAR.dec[id] = dec; cxArPaint();
+        api('csRefundSheetDecide', { id: id, row: Number(el.getAttribute('data-row')) || 0, decision: dec }).then(function () {
+          cxArPollDecide(id, dec);
+        }).catch(function (e) { delete CXAR.dec[id]; toast('Not written: ' + ((e && e.message) || e)); cxArPaint(); });
+      };
+    });
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar]'), function (el) { el.onclick = function () { CXAR.pick[el.getAttribute('data-ar')] = el.getAttribute('data-p'); cxArPaint(); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-amt]'), function (el) { el.oninput = function () { CXAR.amt[el.getAttribute('data-ar-amt')] = el.value; }; el.onchange = function () { cxArPaint(); }; });
     /* 13 Dec 2026: no browser pop-up (it never showed on the owner's screen, so the first Send never left the page) —
