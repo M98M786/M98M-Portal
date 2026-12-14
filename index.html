@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261214-1612';
+var BUILD = '20261214-1615';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -22648,7 +22648,9 @@ VIEW_CSS.push(
   function cxArLeft(hrs) { if (hrs == null) { return ''; } if (hrs < 0) { return 'passed'; } return hrs < 48 ? hrs + ' h left' : Math.floor(hrs / 24) + ' days left'; }
   function cxArSheetHtml(sh) {
     var rows = (sh && sh.rows) || [];
-    var ord = { URGENT: 1, REVIEW: 2, APPROVED: 3, PENDING: 4 };   /* from 1: a 0 here read as "no rank" and sank the urgent rows */
+    /* from 1: a 0 here read as "no rank" and sank the urgent rows. 14 Dec 2026: the rows still waiting for a decision come
+       first — they are what the Approve / Disapprove presses are for; the approved ones follow */
+    var ord = { URGENT: 1, PENDING: 2, REVIEW: 3, APPROVED: 4, DISAPPROVED: 5 };
     var lst = rows.slice().sort(function (a, b) { var d1 = (ord[a.state] || 9) - (ord[b.state] || 9); if (d1) { return d1; } var ha = a.hours == null ? 1e9 : a.hours, hb = b.hours == null ? 1e9 : b.hours; return ha - hb; });
     var und = rows.filter(function (x) { return x.state === 'URGENT' || x.state === 'PENDING'; }).length, urg = rows.filter(function (x) { return x.state === 'URGENT'; }).length;
     var h = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)"><div style="font-weight:700;font-size:13px">On the Midnight sheet' + (sh.tab ? ' (' + esc(sh.tab) + ' tab)' : '') + ', waiting for the team’s Approved / Disapproved: ' + und +
