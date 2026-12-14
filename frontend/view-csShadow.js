@@ -164,7 +164,9 @@
     '.cx-move{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:12px 0 2px;padding-top:10px;border-top:1px dashed var(--gold-line)}.cx-move .l{font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);margin-right:4px}.cx-move .cx-box.sm{padding:4px 9px;font-size:11px}.cx-move .n{font-size:11px;color:var(--warn);font-weight:700;margin-left:4px}' +
     '.cxp-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}.cxp-box{border:1px solid var(--gold-line-hi);border-radius:12px;padding:7px 11px;background:var(--panel);cursor:pointer;transition:all .15s;user-select:none}.cxp-box:hover{border-color:var(--gold-a)}.cxp-box.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset;background:linear-gradient(135deg,rgba(233,169,60,.16),rgba(233,169,60,.03))}' +
     '.cxp-box .nm{font-weight:900;font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-box .nm .s0{font-weight:500;font-size:10.5px;color:var(--text-3)}.cxp-box .ln{font-size:11px;color:var(--text-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-box .ln b{font-size:15px;font-weight:900;color:var(--bad);font-variant-numeric:tabular-nums}.cxp-box .ln b.z{color:var(--text-3)}.cxp-box .ln .hot{color:var(--bad);font-weight:800}.cxp-box .s0{font-size:10.5px;color:var(--text-3);margin-top:1px}.cxp-box .big{display:flex;align-items:baseline;gap:8px;margin-top:6px}.cxp-box .big b{font-size:26px;font-weight:900;color:var(--bad);font-variant-numeric:tabular-nums}.cxp-box .big b.z{color:var(--text-3)}.cxp-box .big small{font-size:11px;font-weight:800;color:var(--text-2)}.cxp-box .sm{font-size:11px;color:var(--text-2);margin-top:3px}.cxp-box .sm b{color:var(--bad)}' +
-    '.cxp-rec{border:1px solid var(--gold-line);border-radius:12px;margin-top:6px;background:var(--panel);overflow:hidden}.cxp-rec.on{border-color:var(--gold-a)}.cxp-line{display:grid;grid-template-columns:150px 120px minmax(150px,1.3fr) minmax(160px,1.6fr) 110px 90px;gap:10px;align-items:center;padding:8px 12px;cursor:pointer;font-size:12px;color:var(--text-2)}@media(max-width:980px){.cxp-line{grid-template-columns:1fr 1fr}}.cxp-line:hover{background:rgba(233,169,60,.05)}' +
+    /* 14 Dec 2026 (owner): "tighten it — too much space": two lines a record, no column of "—", smaller picture */
+    '.cxp-rec{border:1px solid var(--gold-line);border-radius:10px;margin-top:4px;background:var(--panel);overflow:hidden}.cxp-rec.on{border-color:var(--gold-a)}.cxp-rec.done{opacity:.8}.cxp-line{display:grid;grid-template-columns:158px 196px minmax(0,1fr) 92px auto;gap:10px;align-items:center;padding:5px 10px;cursor:pointer;font-size:12px;line-height:1.35;color:var(--text-2)}@media(max-width:980px){.cxp-line{grid-template-columns:1fr 1fr}}.cxp-line:hover{background:rgba(233,169,60,.05)}' +
+    '.cxp-line .acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}.cxp-line .acts .cx-box{padding:4px 10px}.cxp-line .acts .cx-box.dn{border-color:rgba(63,185,80,.6);color:#3fb950}.cxp-line .st.ebay{background:rgba(240,180,41,.15);color:#f0b429}.cxp-line .cxp-note{color:#3fb950;font-size:11px;font-weight:600}.cxp-line .cxp-note.warn{color:#f0b429}' +
     '.cxp-line b{color:var(--text)}.cxp-line .it{display:flex;gap:8px;align-items:center;min-width:0}.cxp-line .it img{width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.cxp-line .it span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-line .due.hot{color:var(--bad);font-weight:800}.cxp-line .mute{color:var(--text-3);font-size:11px}.cxp-line .st{display:inline-block;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:800;background:var(--panel-2);color:var(--text-2)}.cxp-line .st.open{background:var(--bad-soft);color:var(--bad)}' +
     '.cxp-slot{padding:0 12px 12px;border-top:1px dashed var(--gold-line)}.cxp-slot:empty{display:none}.cxp-flat{display:grid;grid-template-columns:minmax(180px,38%) 1fr;gap:3px 12px;font-size:11.5px;max-height:420px;overflow:auto;margin-top:6px}.cxp-flat .k{color:var(--text-3)}.cxp-flat .v{color:var(--text);word-break:break-word}' +
     /* 11 Dec (owner): the record laid out like eBay's own case page */
@@ -598,7 +600,8 @@
   function cxPoPills(c) {
     return cxOpenPo(c).map(function (r) {
       var n = r.n || {}, due = n.respond_by || n.due || '';
-      return '<span class="pill po" data-cx-po="' + esc(r.case_id || '') + '" data-cx-pobox="' + esc(r.box || '') + '" title="press: everything eBay holds on it">⚠ OPEN ON EBAY: ' + esc(cxpKindName(r)) + (n.reason ? ' · ' + esc(cxpWords(n.reason)) : '') + (r.order_id ? ' · order ' + esc(r.order_id) : '') + (due ? ' · respond by ' + esc(cxUk(due)) : '') + '</span>';
+      var eb = cxpWithEbay(r);   /* 14 Dec 2026 (owner): eBay has stepped in → say so, not just "open" */
+      return '<span class="pill po" data-cx-po="' + esc(r.case_id || '') + '" data-cx-pobox="' + esc(r.box || '') + '" title="press: everything eBay holds on it">' + (eb ? '⏳ PENDING EBAY DECISION: ' : '⚠ OPEN ON EBAY: ') + esc(cxpKindName(r)) + (n.reason ? ' · ' + esc(cxpWords(n.reason)) : '') + (r.order_id ? ' · order ' + esc(r.order_id) : '') + (due ? (eb ? ' · resolve by ' : ' · respond by ') + esc(cxUk(due)) : '') + (r.done ? ' · done ✓' : '') + '</span>';
     }).join('');
   }
   function cxCardShell(c) {
@@ -1683,7 +1686,7 @@
   /* ---------- 8 Dec 2026 (owner): Cancellations · Returns · Requests & disputes, as in Seller Hub ----------
      "make me boxes of these, and in each, every detail eBay gives — the See details page, up to date". The list is
      eBay's post-order records (read every hour); a press reads the record live from eBay and shows it in full. */
-  var CXP = { data: null, box: null, all: false, acct: 'ALL', det: {}, openRec: {} };
+  var CXP = { data: null, box: null, all: false, doneView: false, acct: 'ALL', det: {}, openRec: {} };
   var CXP_BOX = [['cancel', 'Cancellations', 'buyers asking to cancel an order'], ['return', 'Returns', 'return requests, refunds'], ['dispute', 'Requests & disputes', 'item not received requests, and cases eBay steps into']];
   function cxpKindName(r) { var n = r.n || {}; return r.kind === 'CANCEL' ? 'Cancellation' : r.kind === 'RETURN' ? 'Return' + (n.type ? ' · ' + cxpWords(n.type) : '') : r.kind === 'INR' ? 'Item not received' : 'Case' + (n.type ? ' · ' + cxpWords(n.type) : ''); }
   function cxpWords(s) { return cxStr(s).replace(/_/g, ' ').toLowerCase().replace(/^\w/, function (x) { return x.toUpperCase(); }); }
@@ -1745,19 +1748,47 @@
     h += '<div class="cx-hint" style="padding:8px 0 0">Headers as eBay delivers them to each account’s inbox, read by the Engine’s 2-minute watch since 11 Dec. ' + (linked ? '<b>' + linked + '</b> of them are about a cancellation, return, request or case the Engine holds: those open here, on the page. ' : '') + 'The rest open eBay’s inbox.</div></div></details>';
     box.innerHTML = h;
   }
+  /* 14 Dec 2026 (owner): "if eBay has already stepped in and we wait for its decision, don't call it Open — say Pending
+     eBay decision, so it is clear where it stands". An eBay case (eBay has stepped in) that waits on eBay, not on us */
+  function cxpWithEbay(r) { return r.kind === 'CASE' && r.open && /^(OPEN|WAITING_CS|OTHER|PENDING)$/i.test(cxStr(r.status || (r.n || {}).status)); }
+  function cxpPast(iso) { var t = Date.parse(iso); if (!isFinite(t)) { return ''; } var d = Math.floor((Date.now() - t) / 864e5); return d >= 1 ? d + (d === 1 ? ' day' : ' days') + ' past' : 'past'; }
+  /* the team's Done mark: the open list leaves out what is marked done (it waits under Done) */
+  function cxpActive(r) { return r.open && !r.done; }
   function cxpRec(r, inCard) {
-    var n = r.n || {}, open = r.open, due = n.respond_by || '';
+    var n = r.n || {}, open = r.open, due = n.respond_by || '', ebay = cxpWithEbay(r), over = open && due && cxpOverdue(due);
     var dueLbl = r.kind === 'RETURN' ? 'respond by' : r.kind === 'CANCEL' ? 'respond by' : 'resolve by';
-    return '<div class="cxp-rec' + (CXP.openRec[r.case_id] ? ' on' : '') + '" data-cxp-rec="' + esc(r.case_id) + '"><div class="cxp-line" data-cxp-det="' + esc(r.case_id) + '">' +
-      '<div><span class="st' + (open ? ' open' : '') + '">' + esc(cxpWords(r.status || n.status || '')) + '</span><div class="mute" style="margin-top:3px">' + esc(cxpKindName(r)) + '</div></div>' +
-      (open && due && cxpOverdue(due)
-        ? '<div><span class="due" style="color:#f0b429">' + dueLbl + '<br><b>' + esc(cxUk(due)) + '</b><br><span style="font-weight:600">' + (r.kind === 'CASE' ? 'with eBay — no decision yet' : 'long past — still open on eBay') + '</span></span></div>'
-        : '<div><span class="due' + (open && due && cxpDueHot(due) ? ' hot' : '') + '">' + (due && open ? dueLbl + '<br><b>' + esc(cxUk(due)) + '</b>' : '<span class="mute">requested</span><br>' + esc(cxUk(n.requested || r.opened_at))) + '</span></div>') +
-      '<div><b>' + esc(cxpWords(n.reason) || '—') + '</b>' + (n.comment ? '<div class="mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">“' + esc(n.comment.slice(0, 120)) + '”</div>' : '') + '</div>' +
-      '<div class="it">' + (r.image ? '<img src="' + esc(r.image) + '" alt="">' : '') + '<span>' + (r.title ? esc(r.title) : 'item ' + esc(r.item_id || n.item || '')) + '<br><span class="mute">buyer ' + esc(r.buyer || n.buyer || '') + ((r.order_id || n.order) ? ' · order ' + esc(r.order_id || n.order) : '') + '</span></span></div>' +
+    var st = ebay ? '<span class="st ebay" title="eBay has stepped in: the decision is eBay’s, nothing waits on us">Pending eBay decision</span>'
+      : '<span class="st' + (open ? ' open' : '') + '">' + esc(cxpWords(r.status || n.status || '')) + '</span>';
+    var dueH = open && due
+      ? '<span class="due' + (!over && cxpDueHot(due) ? ' hot' : '') + '"><span class="mute">' + dueLbl + '</span> <b>' + esc(cxUk(due)) + '</b>' +
+        (over ? '<br><span style="color:#f0b429;font-weight:600">' + esc(cxpPast(due)) + (ebay ? ' — no decision from eBay yet' : ' — still open on eBay') + '</span>' : '') + '</span>'
+      : '<span class="due"><span class="mute">requested</span> ' + esc(cxUk(n.requested || r.opened_at)) + '</span>';
+    /* the reason and the buyer's own words sit under the item (their own column read "—" on every case) */
+    var why = [cxpWords(n.reason), n.comment ? '“' + n.comment.slice(0, 140) + '”' : ''].filter(Boolean).join(' — ');
+    var sub = ['buyer ' + (r.buyer || n.buyer || ''), (r.order_id || n.order) ? 'order ' + (r.order_id || n.order) : '', why].filter(Boolean).join(' · ');
+    var note = r.done ? '<br><span class="cxp-note">Done ✓ by ' + esc(r.done.by || '?') + (r.done.at ? ' · ' + esc(cxUk(r.done.at)) + ' UK' : '') + '</span>'
+      : r.back && open ? '<br><span class="cxp-note warn">Back on the list: eBay moved it on (' + esc(cxpWords(r.back.was)) + ' → ' + esc(cxpWords(r.status)) + ') after ' + esc(r.back.by || '?') + ' marked it done</span>' : '';
+    var acts = '<span class="cx-box sm">' + (CXP.openRec[r.case_id] ? 'Hide details' : 'See details') + '</span>' +
+      (r.done ? '<span class="cx-box sm" data-cxp-undone="' + esc(r.case_id) + '" title="Back to the Open list">Bring back</span>'
+        : open ? '<span class="cx-box sm dn" data-cxp-done="' + esc(r.case_id) + '" title="Handled: it moves off the Open list (nothing goes to eBay). It comes back by itself if eBay moves it on.">Done ✓</span>' : '');
+    return '<div class="cxp-rec' + (CXP.openRec[r.case_id] ? ' on' : '') + (r.done ? ' done' : '') + '" data-cxp-rec="' + esc(r.case_id) + '"><div class="cxp-line" data-cxp-det="' + esc(r.case_id) + '">' +
+      '<div>' + st + '<div class="mute" style="margin-top:2px">' + esc(cxpKindName(r)) + '</div></div>' +
+      '<div>' + dueH + '</div>' +
+      '<div class="it">' + (r.image ? '<img src="' + esc(r.image) + '" alt="">' : '') + '<span>' + (r.title ? esc(r.title) : 'item ' + esc(r.item_id || n.item || '')) + '<br><span class="mute">' + esc(sub) + '</span>' + note + '</span></div>' +
       '<div><b>' + esc(cxpMoney(n) || '—') + '</b><div class="mute">' + esc(r.account || '') + '</div></div>' +
-      '<div><span class="cx-box sm">' + (CXP.openRec[r.case_id] ? 'Hide details' : 'See details') + '</span></div>' +
+      '<div class="acts">' + acts + '</div>' +
       '</div><div class="cxp-slot">' + (CXP.openRec[r.case_id] && CXP.det[r.case_id] ? cxpDetailHtml(CXP.det[r.case_id]) : '') + '</div></div>';
+  }
+  /* 14 Dec 2026 (owner): Done ✓ moves the record off the Open list at once; the Engine keeps it (who, when), and Bring back
+     returns it. Nothing goes to eBay */
+  function cxpDone(id, done) {
+    var r = ((CXP.data || {}).rows || []).filter(function (x) { return x.case_id === id; })[0]; if (!r) { return; }
+    var was = { done: r.done, back: r.back };
+    r.done = done ? { by: 'you', at: '' } : null; r.back = null; cxpPaint();
+    api('csPostOrderDone', { case_id: id, done: !!done }).then(function (res) {
+      r.done = res && res.done ? res.done : null; cxpPaint();
+      toast(done ? 'Done ✓ — off the Open list (it waits under Done; Bring back returns it)' : 'Back on the Open list');
+    }).catch(function (e) { r.done = was.done; r.back = was.back; cxpPaint(); toast('Not saved: ' + ((e && e.message) || e)); });
   }
   /* 13 Dec 2026 (owner): "Approved refunds · 11:30 PM" — every night at 23:30 UK the Engine pulls every Midnight Return
      Tasks row marked Approved into its own box (one entry per case ID, for ever). The owner picks Full or Partial £x
@@ -2397,24 +2428,29 @@
     var rows = CXP.data.rows || [];
     var h = '<div class="cx-lbl" style="margin-top:0">eBay cancellations, returns, requests &amp; disputes · press a box<span class="r">read from eBay every hour · press a row for everything eBay holds on it, read live</span></div><div class="cxp-boxes">';
     CXP_BOX.forEach(function (b) {
-      var list = rows.filter(function (r) { return r.box === b[0]; }), open = list.filter(function (r) { return r.open; });
+      var list = rows.filter(function (r) { return r.box === b[0]; }), open = list.filter(cxpActive);
+      var dn = list.filter(function (r) { return r.open && r.done; }).length, eb = open.filter(cxpWithEbay).length;
       var hot = open.filter(function (r) { return r.n && r.n.respond_by && cxpDueHot(r.n.respond_by) && !cxpOverdue(r.n.respond_by); }).length;
       var over = open.filter(function (r) { return r.n && r.n.respond_by && cxpOverdue(r.n.respond_by); }).length;
       h += '<div class="cxp-box' + (CXP.box === b[0] ? ' on' : '') + '" data-cxp-box="' + b[0] + '"><div class="nm">' + b[1] + ' <span class="s0">— ' + b[2] + '</span></div>' +
-        '<div class="ln"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b> open · ' + list.length + ' in the last ' + CXP.data.days + ' days · ' +
+        '<div class="ln"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b> open' + (eb ? ' (' + eb + ' pending eBay decision)' : '') + ' · ' + list.length + ' in the last ' + CXP.data.days + ' days · ' +
         (hot ? '<span class="hot">' + hot + ' due within 24 hours</span>' : (open.length ? 'none due within 24 hours' : 'nothing waiting')) +
-        (over ? ' · <span style="color:#f0b429;font-weight:600">' + over + ' long past ' + (over > 1 ? 'their' : 'its') + ' date</span>' : '') + '</div></div>';
+        (over ? ' · <span style="color:#f0b429;font-weight:600">' + over + ' long past ' + (over > 1 ? 'their' : 'its') + ' date</span>' : '') +
+        (dn ? ' · <span style="color:#3fb950">' + dn + ' done</span>' : '') + '</div></div>';
     });
     h += '</div>';
     if (CXP.box) {
       var bdef = CXP_BOX.filter(function (b) { return b[0] === CXP.box; })[0];
       var pool = rows.filter(function (r) { return r.box === CXP.box; });
       var accts = []; pool.forEach(function (r) { if (accts.indexOf(r.account) < 0) { accts.push(r.account); } });
-      var shown = pool.filter(function (r) { return (CXP.all || r.open) && (CXP.acct === 'ALL' || r.account === CXP.acct); });
+      /* the view: Open (waiting, not marked done) · Done (marked done, still open on eBay) · Everything */
+      var inView = function (r) { return CXP.all ? true : CXP.doneView ? (r.open && !!r.done) : cxpActive(r); };
+      var shown = pool.filter(function (r) { return inView(r) && (CXP.acct === 'ALL' || r.account === CXP.acct); });
       shown.sort(function (a, b) { var da = (a.open && a.n.respond_by) || '9', db = (b.open && b.n.respond_by) || '9'; if (CXP.all) { return cxStr(b.opened_at).localeCompare(cxStr(a.opened_at)); } return da.localeCompare(db); });
-      h += '<div class="cx-row" style="margin:12px 0 4px">' + cxBox(!CXP.all, 'Open', pool.filter(function (r) { return r.open; }).length, 'data-cxp-open="0"', true) + cxBox(CXP.all, 'Everything, ' + CXP.data.days + ' days', pool.length, 'data-cxp-open="1"', true) +
-        '<span style="width:12px"></span>' + cxBox(CXP.acct === 'ALL', 'All accounts', null, 'data-cxp-acct="ALL"', true) + accts.map(function (a) { return cxBox(CXP.acct === a, a, pool.filter(function (r) { return r.account === a && (CXP.all || r.open); }).length, 'data-cxp-acct="' + esc(a) + '"', true); }).join('') + '</div>';
-      h += shown.length ? shown.map(function (r) { return cxpRec(r, false); }).join('') : '<div class="cx-hint">No ' + (CXP.all ? '' : 'open ') + esc(bdef[1].toLowerCase()) + (CXP.acct === 'ALL' ? '' : ' on ' + esc(CXP.acct)) + '.</div>';
+      var nDone = pool.filter(function (r) { return r.open && r.done; }).length;
+      h += '<div class="cx-row" style="margin:10px 0 2px">' + cxBox(!CXP.all && !CXP.doneView, 'Open', pool.filter(cxpActive).length, 'data-cxp-open="0"', true) + cxBox(CXP.doneView, 'Done', nDone, 'data-cxp-open="2"', true) + cxBox(CXP.all, 'Everything, ' + CXP.data.days + ' days', pool.length, 'data-cxp-open="1"', true) +
+        '<span style="width:12px"></span>' + cxBox(CXP.acct === 'ALL', 'All accounts', null, 'data-cxp-acct="ALL"', true) + accts.map(function (a) { return cxBox(CXP.acct === a, a, pool.filter(function (r) { return r.account === a && inView(r); }).length, 'data-cxp-acct="' + esc(a) + '"', true); }).join('') + '</div>';
+      h += shown.length ? shown.map(function (r) { return cxpRec(r, false); }).join('') : '<div class="cx-hint">' + (CXP.doneView ? 'Nothing marked done in ' + esc(bdef[1].toLowerCase()) : 'No ' + (CXP.all ? '' : 'open ') + esc(bdef[1].toLowerCase())) + (CXP.acct === 'ALL' ? '' : ' on ' + esc(CXP.acct)) + '.</div>';
     }
     box.innerHTML = h;
   }
@@ -2526,17 +2562,21 @@
     }).catch(function (e) { if (acts) { acts.innerHTML = '<span class="cx-hint" style="padding:0;color:var(--bad)">' + esc(String((e && e.message) || e)) + '</span>'; } });
   }
   function cxpClick(t) {
+    if (t.hasAttribute('data-cxp-done')) { cxpDone(t.getAttribute('data-cxp-done'), true); return; }
+    if (t.hasAttribute('data-cxp-undone')) { cxpDone(t.getAttribute('data-cxp-undone'), false); return; }
     if (t.hasAttribute('data-cxp-act')) { cxpAct(t); return; }
     if (t.hasAttribute('data-cx-po')) {
-      /* 9 Dec (owner): the open-on-eBay pill on a card opens that record in the eBay cases block, details and all */
-      var pid = t.getAttribute('data-cx-po'); CXP.box = t.getAttribute('data-cx-pobox') || CXP.box; CXP.acct = 'ALL'; CXP.all = false; cxpPaint();
+      /* 9 Dec (owner): the open-on-eBay pill on a card opens that record in the eBay cases block, details and all —
+         in the view that holds it (a record marked done waits under Done, a closed one under Everything) */
+      var pid = t.getAttribute('data-cx-po'), pr = ((CXP.data || {}).rows || []).filter(function (x) { return x.case_id === pid; })[0];
+      CXP.box = t.getAttribute('data-cx-pobox') || CXP.box; CXP.acct = 'ALL'; CXP.all = !!(pr && !pr.open); CXP.doneView = !!(pr && pr.open && pr.done); cxpPaint();
       var el = document.querySelector('.cxp-rec[data-cxp-rec="' + pid + '"]'), dt = el && el.querySelector('[data-cxp-det]');
       if (dt && !CXP.openRec[pid]) { cxpClick(dt); }
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       return;
     }
     if (t.hasAttribute('data-cxp-box')) { var b = t.getAttribute('data-cxp-box'); CXP.box = CXP.box === b ? null : b; CXP.acct = 'ALL'; cxpPaint(); return; }
-    if (t.hasAttribute('data-cxp-open')) { CXP.all = t.getAttribute('data-cxp-open') === '1'; cxpPaint(); return; }
+    if (t.hasAttribute('data-cxp-open')) { var vw = t.getAttribute('data-cxp-open'); CXP.all = vw === '1'; CXP.doneView = vw === '2'; cxpPaint(); return; }
     if (t.hasAttribute('data-cxp-acct')) { CXP.acct = t.getAttribute('data-cxp-acct'); cxpPaint(); return; }
     if (t.hasAttribute('data-cxp-det')) {
       var id = t.getAttribute('data-cxp-det'), rec = t.closest('.cxp-rec'), slot = rec && rec.querySelector('.cxp-slot');
@@ -2603,7 +2643,7 @@
       root.onclick = function (ev) {
         var tf = ev.target.closest('[data-cx-fold]');
         if (tf) { ev.stopPropagation(); cxFoldToggle(tf); return; }
-        var tp = ev.target.closest('[data-cxp-act],[data-cx-po],[data-cxp-box],[data-cxp-open],[data-cxp-acct],[data-cxp-det]');
+        var tp = ev.target.closest('[data-cxp-done],[data-cxp-undone],[data-cxp-act],[data-cx-po],[data-cxp-box],[data-cxp-open],[data-cxp-acct],[data-cxp-det]');
         if (tp) { ev.stopPropagation(); cxpClick(tp); return; }
         var tb = ev.target.closest('[data-cxeb-acct],[data-cxeb-kind]');
         if (tb) { ev.stopPropagation(); if (tb.hasAttribute('data-cxeb-acct')) { CXEB.acct = tb.getAttribute('data-cxeb-acct'); } else { var kk = tb.getAttribute('data-cxeb-kind'); CXEB.kind = CXEB.kind === kk ? null : kk; } cxEbPaint(); var od = $('cxEb') && $('cxEb').querySelector('details'); if (od) { od.open = true; } return; }

@@ -28680,6 +28680,9 @@ async function csPoSchema(env) {
     if (names.length && names.indexOf('detail_json') < 0) await env.DB.prepare("ALTER TABLE cases ADD COLUMN detail_json TEXT DEFAULT ''").run();
     if (names.length && names.indexOf('detail_at') < 0) await env.DB.prepare("ALTER TABLE cases ADD COLUMN detail_at TEXT DEFAULT ''").run();
   } catch (e) {}
+  /* 14 Dec 2026 (owner): a Done box on each eBay record — the team's own "handled, nothing more for us" mark. Kept with
+     eBay's status of that moment: when eBay moves the record on, it comes back to Open by itself */
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_po_done (case_id TEXT PRIMARY KEY, status TEXT DEFAULT '', by TEXT DEFAULT '', email TEXT DEFAULT '', at TEXT DEFAULT '')").run().catch(() => {});
   CS_PO_SCHEMA_OK = true;
 }
 function csPoFind(o, names, depth) {
@@ -40163,14 +40166,42 @@ const ROUTES = {
         const ir = await ctx.env.DB.prepare('SELECT item_id, title, image FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
         for (const it of (ir.results || [])) items[it.item_id] = it;
       }
+      const dn = {};
+      const dr = await ctx.env.DB.prepare('SELECT case_id, status, by, at FROM cs_po_done').all().catch(() => ({ results: [] }));
+      for (const x of (dr.results || [])) dn[x.case_id] = x;
       const out = rows.map((r) => {
         let pl = null; try { pl = JSON.parse(r.payload_json || 'null'); } catch (e) { pl = null; }
         const n = csPoNorm(r.kind, pl), item = String(r.item_id || r.o_item || n.item || ''), it = items[item] || {};
+        /* done holds while eBay's status is the one it was marked on; a new status brings it back, saying so */
+        const d = dn[r.case_id], same = d && String(d.status || '') === String(r.status || '');
         return { case_id: r.case_id, account: r.account, kind: r.kind, box: r.kind === 'CANCEL' ? 'cancel' : r.kind === 'RETURN' ? 'return' : 'dispute',
           status: r.status, open: !/CLOSED|COMPLETE/i.test(String(r.status || '')), opened_at: r.opened_at, order_id: r.order_id || n.order, item_id: item,
-          buyer: r.buyer || r.o_buyer || n.buyer, sold: r.o_sold, order_date: r.o_created, title: it.title || '', image: it.image || '', reason: r.reason, detail_at: r.detail_at, n };
+          buyer: r.buyer || r.o_buyer || n.buyer, sold: r.o_sold, order_date: r.o_created, title: it.title || '', image: it.image || '', reason: r.reason, detail_at: r.detail_at, n,
+          done: same ? { by: d.by, at: d.at } : null, back: d && !same ? { by: d.by, at: d.at, was: d.status } : null };
       });
       return { from, days, rows: out, now: new Date().toISOString() };
+    },
+  },
+  /* 14 Dec 2026 (owner): "bring a Done box in this too — I click it, the system records it and the record moves on". The
+     team's own mark on an eBay cancellation / return / request / case: it leaves the Open list (kept under Done, with who
+     and when, and Bring back). Nothing goes to eBay. It holds only while eBay's status stays the one it was marked on. */
+  csPostOrderDone: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user)) throw new AuthError('auth');
+      const env = ctx.env; await csPoSchema(env);
+      const id = String(p.case_id || '').trim();
+      const row = await env.DB.prepare('SELECT case_id, status FROM cases WHERE case_id = ?1').bind(id).first();
+      if (!row) throw new Error('SAY: that record is not on file');
+      const who = String(ctx.user.name || ctx.email || ''), email = String(ctx.email || '');
+      if (p.done === false || p.done === 0 || p.done === '0') {
+        await env.DB.prepare('DELETE FROM cs_po_done WHERE case_id = ?1').bind(id).run();
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_PO_UNDONE', ?2, 'done', 'brought back', datetime('now'))").bind(email, id).run().catch(() => {});
+        return { ok: true, done: null };
+      }
+      await env.DB.prepare("INSERT INTO cs_po_done (case_id, status, by, email, at) VALUES (?1, ?2, ?3, ?4, datetime('now')) ON CONFLICT(case_id) DO UPDATE SET status = ?2, by = ?3, email = ?4, at = datetime('now')").bind(id, String(row.status || ''), who, email).run();
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_PO_DONE', ?2, ?3, 'done', datetime('now'))").bind(email, id, String(row.status || '')).run().catch(() => {});
+      const d = await env.DB.prepare('SELECT by, at FROM cs_po_done WHERE case_id = ?1').bind(id).first();
+      return { ok: true, done: d ? { by: d.by, at: d.at } : { by: who, at: '' } };
     },
   },
   csPostOrderDetail: {
