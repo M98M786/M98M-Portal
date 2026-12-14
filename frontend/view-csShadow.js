@@ -2001,14 +2001,14 @@
     }
     if (!rows.length) { h += '<div class="mute" style="padding:4px 0">No buyer cancellation request is open on eBay right now.</div>'; }
     else {
-      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th>Buyer · item</th><th>Refund</th><th>eBay deadline</th><th>The Engine’s decision</th><th>When</th></tr></thead><tbody>';
+      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th style="padding-right:12px">Buyer · item</th><th style="padding-right:12px">Refund</th><th style="padding-right:12px">eBay deadline</th><th style="padding-right:12px">The Engine’s decision</th><th>When</th></tr></thead><tbody>';
       rows.forEach(function (r) {
         var s = cxCnSay(r, live, cap);
         h += '<tr style="border-top:1px solid rgba(255,255,255,.06);vertical-align:top"><td style="padding:6px 4px"><b>' + esc(r.account) + '</b><div class="mute">order ' + esc(r.order_id) + '</div></td>' +
-          '<td>' + esc(r.buyer) + (r.title ? '<div class="mute">' + esc(String(r.title).slice(0, 60)) + '</div>' : '') + '</td>' +
-          '<td><b>£' + Number(r.amount || 0).toFixed(2) + '</b></td>' +
-          '<td>' + (r.deadline ? esc(cxUk(r.deadline)) + ' UK' : '<span class="mute">—</span>') + '</td>' +
-          '<td style="max-width:340px"><span style="color:' + s[1] + ';font-weight:600">' + esc(s[0]) + '</span></td>' +
+          '<td style="padding-right:12px">' + esc(r.buyer) + (r.title ? '<div class="mute">' + esc(String(r.title).slice(0, 60)) + '</div>' : '') + '</td>' +
+          '<td style="padding-right:12px"><b>£' + Number(r.amount || 0).toFixed(2) + '</b></td>' +
+          '<td style="padding-right:12px">' + (r.deadline ? esc(cxUk(r.deadline)) + ' UK' : '<span class="mute">—</span>') + '</td>' +
+          '<td style="max-width:340px;padding-right:12px"><span style="color:' + s[1] + ';font-weight:600">' + esc(s[0]) + '</span></td>' +
           '<td>' + esc(cxCnWhenTxt(r, live, dh)) + '</td></tr>';
       });
       h += '</tbody></table>';
