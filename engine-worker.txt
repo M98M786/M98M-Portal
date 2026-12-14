@@ -6367,17 +6367,31 @@ async function csCaseActionLog(env, f, kind, detail, sheet, tab, rowNo, note, by
 }
 /* a Midnight Return Tasks row that is finished in the team's own words ('' when it is still open): a date under REDUNDED TO
    CUSTOMER DATE, DONE / REFUNDED / TRACKING UPLOAD under REFUND WINDOW, or the Engine's REFUNDED / CLOSED ON EBAY result */
+function csMidnightFinWords(win, dt, res) {
+  if (dt) return 'refunded to the customer ' + dt;
+  if (/\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(win)) return win;
+  if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT|^CLOSED ON EBAY/i.test(res)) return res.slice(0, 60);
+  return '';
+}
 async function csMidnightRowFinished(cfg, tab, rowNo) {
   const sheet = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab, raw: true });
   const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
   const r = (sheet.rows || []).find(x => x._row === Number(rowNo));
   if (!r) return '';
   const g = re => { const i = H.findIndex(h => re.test(h)); return i >= 0 ? String((r.cells || [])[i] || '').trim() : ''; };
-  const win = g(/REFUND WINDOW/), dt = g(/REDUNDED|REFUNDED TO CUSTOMER/), res = g(/^SYSTEM RESULT$/);
-  if (dt) return 'refunded to the customer ' + dt;
-  if (/\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(win)) return win;
-  if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT|^CLOSED ON EBAY/i.test(res)) return res.slice(0, 60);
-  return '';
+  return csMidnightFinWords(g(/REFUND WINDOW/), g(/REDUNDED|REFUNDED TO CUSTOMER/), g(/^SYSTEM RESULT$/));
+}
+/* every Midnight row of the tab holding this order / return number, top to bottom: [{ row, fin }] — fin '' = still open */
+async function csMidnightRowsFor(cfg, tab, id) {
+  const sheet = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab, raw: true });
+  const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
+  const at = re => H.findIndex(h => re.test(h));
+  const iId = at(/^ID NUMBER$/), iWin = at(/REFUND WINDOW/), iDt = at(/REDUNDED|REFUNDED TO CUSTOMER/), iRes = at(/^SYSTEM RESULT$/);
+  if (iId < 0) throw new Error('no ID Number column on Midnight ' + tab);
+  const c = (r, i) => i >= 0 ? String((r.cells || [])[i] || '').trim() : '';
+  const want = String(id || '').replace(/\s+/g, '').toUpperCase();
+  return (sheet.rows || []).filter(r => c(r, iId).replace(/\s+/g, '').toUpperCase() === want)
+    .map(r => ({ row: r._row, fin: csMidnightFinWords(c(r, iWin), c(r, iDt), c(r, iRes)) }));
 }
 /* the Refund box's two sheet writes — Midnight Return Tasks (month tab) and the account's RETURNS & REFUNDS tab. The card's
    press and the re-file of a press that did not land both come here; the outcome is one cs_case_actions line, which the
@@ -6385,6 +6399,7 @@ async function csMidnightRowFinished(cfg, tab, rowNo) {
 async function csCaseRefundFile(env, f, o) {
   const cfg = o.cfg || await returnsCfg(env);
   const typ = o.typ, qtyNote = o.qtyNote || '', w = o.w, by = String(o.by || '');
+  let addedMid = null;   /* the Midnight row this press put on — taken off again if a later step fails */
   try {
     /* 1. Midnight Return Tasks, the month tab, in the team's words */
     const acctWant = String(cfg.mid[f.account] || f.account);
@@ -6394,15 +6409,23 @@ async function csCaseRefundFile(env, f, o) {
     let mAdd = (mRes.added || [])[0];
     const mSkip = (mRes.skipped || [])[0];
     let mid = mAdd ? { row: mAdd.row } : { row: mSkip && mSkip.dup && mSkip.dup.row, already: true };
+    if (mAdd) addedMid = { tab: midTab, row: mAdd.row };
     /* 14 Dec 2026: the row already there can be an OLDER, FINISHED matter of the same order (Saif 03-15509-59601: row 10 was
-       the buyer's early-December cancellation request, answered "TRACKING UPLOAD") — this new refund decision then gets its
-       own open row, or it would never reach the 11:30 PM box */
+       the buyer's early-December cancellation request, answered "TRACKING UPLOAD") — the refund rides on a row of the order
+       that is still OPEN, or gets its own new row; never on a finished one, where it would never reach the 11:30 PM box */
     if (!mAdd && mid.row) {
-      const fin = await csMidnightRowFinished(cfg, midTab, mid.row).catch(() => '');
-      if (fin) {
-        const again = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [], cells: midCells }] });
-        mAdd = (again.added || [])[0];
-        if (mAdd) mid = { row: mAdd.row, older: mid.row, older_why: fin };
+      const same = await csMidnightRowsFor(cfg, midTab, f.orderId).catch(() => null);
+      if (same && same.length) {
+        const open = same.filter(r => !r.fin);
+        if (open.length) mid = { row: (open.find(r => r.row === mid.row) || open[open.length - 1]).row, already: true };
+        else {
+          const last = same[same.length - 1];
+          const again = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [], cells: midCells }] });
+          mAdd = (again.added || [])[0];
+          if (!mAdd) throw new Error('the order’s Midnight row ' + last.row + ' is finished (' + last.fin + ') and the new row did not go on');
+          mid = { row: mAdd.row, older: last.row, older_why: last.fin };
+          addedMid = { tab: midTab, row: mAdd.row };
+        }
       }
     }
     /* 2. the month's RETURNS & REFUNDS workbook, the account's tab: the order's row learns the outcome, or a new row goes */
@@ -6431,7 +6454,13 @@ async function csCaseRefundFile(env, f, o) {
     await flushNotifyQueue(env).catch(() => {});
     return { ok: true, where, midnight_row: mid.row, returns_row: ret && ret.row };
   } catch (e) {
-    const msg = String(e && e.message || e).slice(0, 240);
+    let msg = String(e && e.message || e).slice(0, 200);
+    /* 14 Dec 2026: a press that stops after its Midnight row went on takes that row off again, so the next press starts
+       clean (Sir Hasib 07-15519-86974: the first press left row 178 behind and the re-press read it as "already there") */
+    if (addedMid) {
+      const rb = await returnsBridge(cfg, { action: 'remove', sheet: 'midnight', tab: addedMid.tab, row: addedMid.row, keys: [{ header: 'ID Number', value: f.orderId }] }).catch(x => ({ note: String(x && x.message || x) }));
+      msg += rb && rb.removed ? ' · its Midnight row ' + addedMid.row + ' was taken off again' : ' · its Midnight row ' + addedMid.row + ' is still on the sheet (' + String((rb && rb.note) || '?').slice(0, 50) + ')';
+    }
     await csCaseActionLog(env, f, 'REFUND', typ + qtyNote, 'midnight', '', 0, 'failed: ' + msg, by);
     return { ok: false, error: msg };
   }
@@ -34194,6 +34223,27 @@ const ROUTES = {
         const first = (ls.results || [])[0]; let gone = 0;
         for (const x of (ls.results || []).slice(1)) if (first && x.tab === first.tab && x.row_no === first.row_no && /already filled by the team\)$/.test(String(x.note || '')) && / \( filled, /.test(String(x.note || ''))) { await env.DB.prepare('DELETE FROM cs_case_actions WHERE id = ?1').bind(x.id).run(); gone++; }
         return { tidied: gone };
+      }
+      /* own: the Midnight row a FAILED first press put on, which the later filed line then read as "was already there" —
+         the line learns the row is this enquiry's own, so Undo takes it off too (Sir Hasib 07-15519-86974 row 178, 14 Dec).
+         Only when a failed press came before the filed line and the row is still open */
+      if (p.own) {
+        const ck = String(p.own);
+        const line = await env.DB.prepare("SELECT id, tab, row_no, note FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND' AND row_no > 0 ORDER BY id ASC LIMIT 1").bind(ck).first().catch(() => null);
+        if (!line) throw new Error('SAY: no filed refund on that enquiry');
+        if (!/ \(was already there\)/.test(String(line.note || ''))) return { unchanged: 'its Midnight line does not say "was already there"' };
+        const fail = await env.DB.prepare("SELECT at FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND' AND row_no = 0 AND id < ?2 ORDER BY id ASC LIMIT 1").bind(ck, line.id).first().catch(() => null);
+        if (!fail) return { unchanged: 'no failed press came before the filed line' };
+        const cfg = await returnsCfg(env);
+        const f = await csCaseOrderFacts(env, ck);
+        const same = await csMidnightRowsFor(cfg, line.tab, f.orderId);
+        const it = same.find(r => r.row === Number(line.row_no));
+        if (!it) throw new Error('SAY: Midnight ' + line.tab + ' row ' + line.row_no + ' does not hold order ' + f.orderId);
+        if (it.fin) return { unchanged: 'Midnight ' + line.tab + ' row ' + line.row_no + ' is finished (' + it.fin + ')' };
+        const note = String(line.note || '').replace(' (was already there)', ' (put on by this enquiry’s first press, ' + String(fail.at || '').slice(11, 16) + ' UK, which stopped at RETURNS)');
+        await env.DB.prepare('UPDATE cs_case_actions SET note = ?2 WHERE id = ?1').bind(line.id, note.slice(0, 300)).run();
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REFUND_MIDNIGHT_OWN', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), ck.slice(0, 200), String(line.note || '').slice(0, 200), note.slice(0, 200)).run().catch(() => {});
+        return { owned: line.tab + ' row ' + line.row_no, note };
       }
       /* midnight: a filed refund whose Midnight line only pointed at an older, FINISHED row of the same order gets its own
          open row now (the fix above, for a refund filed before it) */
