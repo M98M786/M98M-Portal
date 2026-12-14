@@ -6365,6 +6365,20 @@ async function csCaseActionLog(env, f, kind, detail, sheet, tab, rowNo, note, by
   await ensureCsCaseActions(env);
   await env.DB.prepare("INSERT INTO cs_case_actions (case_key, account, order_id, kind, detail, sheet, tab, row_no, note, by, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, datetime('now'))").bind(f.row.case_key, f.account, f.orderId, kind, String(detail || '').slice(0, 300), sheet, String(tab || ''), Number(rowNo) || 0, String(note || '').slice(0, 300), String(by || '')).run().catch(() => {});
 }
+/* a Midnight Return Tasks row that is finished in the team's own words ('' when it is still open): a date under REDUNDED TO
+   CUSTOMER DATE, DONE / REFUNDED / TRACKING UPLOAD under REFUND WINDOW, or the Engine's REFUNDED / CLOSED ON EBAY result */
+async function csMidnightRowFinished(cfg, tab, rowNo) {
+  const sheet = await returnsBridge(cfg, { action: 'rows', sheet: 'midnight', tab, raw: true });
+  const H = (sheet.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
+  const r = (sheet.rows || []).find(x => x._row === Number(rowNo));
+  if (!r) return '';
+  const g = re => { const i = H.findIndex(h => re.test(h)); return i >= 0 ? String((r.cells || [])[i] || '').trim() : ''; };
+  const win = g(/REFUND WINDOW/), dt = g(/REDUNDED|REFUNDED TO CUSTOMER/), res = g(/^SYSTEM RESULT$/);
+  if (dt) return 'refunded to the customer ' + dt;
+  if (/\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(win)) return win;
+  if (/^REFUNDED|^ALREADY REFUNDED|^REFUND SENT|^CLOSED ON EBAY/i.test(res)) return res.slice(0, 60);
+  return '';
+}
 /* the Refund box's two sheet writes — Midnight Return Tasks (month tab) and the account's RETURNS & REFUNDS tab. The card's
    press and the re-file of a press that did not land both come here; the outcome is one cs_case_actions line, which the
    card reads. o = { type FULL|PARTIAL, amount, qty, typ, qtyNote, w (sheet words), by } */
@@ -6375,10 +6389,22 @@ async function csCaseRefundFile(env, f, o) {
     /* 1. Midnight Return Tasks, the month tab, in the team's words */
     const acctWant = String(cfg.mid[f.account] || f.account);
     const midTab = await returnsRealTab(cfg, { sheet: 'midnight' }, cfg.midnightTab);
-    const mRes = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [{ header: 'ID Number', value: f.orderId }],
-      cells: { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId, 'Reason for Refund': { pick: w.reason, fallback: f.nature_name }, 'Refund TYP': typ + qtyNote } }] });
-    const mAdd = (mRes.added || [])[0], mSkip = (mRes.skipped || [])[0];
-    const mid = mAdd ? { row: mAdd.row } : { row: mSkip && mSkip.dup && mSkip.dup.row, already: true };
+    const midCells = { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId, 'Reason for Refund': { pick: w.reason, fallback: f.nature_name }, 'Refund TYP': typ + qtyNote };
+    const mRes = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [{ header: 'ID Number', value: f.orderId }], cells: midCells }] });
+    let mAdd = (mRes.added || [])[0];
+    const mSkip = (mRes.skipped || [])[0];
+    let mid = mAdd ? { row: mAdd.row } : { row: mSkip && mSkip.dup && mSkip.dup.row, already: true };
+    /* 14 Dec 2026: the row already there can be an OLDER, FINISHED matter of the same order (Saif 03-15509-59601: row 10 was
+       the buyer's early-December cancellation request, answered "TRACKING UPLOAD") — this new refund decision then gets its
+       own open row, or it would never reach the 11:30 PM box */
+    if (!mAdd && mid.row) {
+      const fin = await csMidnightRowFinished(cfg, midTab, mid.row).catch(() => '');
+      if (fin) {
+        const again = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: midTab, rows: [{ ref: f.row.case_key, keys: [], cells: midCells }] });
+        mAdd = (again.added || [])[0];
+        if (mAdd) mid = { row: mAdd.row, older: mid.row, older_why: fin };
+      }
+    }
     /* 2. the month's RETURNS & REFUNDS workbook, the account's tab: the order's row learns the outcome, or a new row goes */
     let ret = null;
     const rtWant = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account];
@@ -6397,7 +6423,7 @@ async function csCaseRefundFile(env, f, o) {
         ret = { tab: rt.trim(), row: (a && a.row) || (s && s.dup && s.dup.row), added: !!a };
       }
     }
-    const where = 'Midnight ' + midTab + ' row ' + (mid.row || '?') + (mid.already ? ' (was already there)' : '') + (ret && ret.row ? ' · RETURNS ' + ret.tab + ' row ' + ret.row + (ret.added ? ' (new row)' : ' (' + (ret.filled || []).join(', ') + ' filled' + ((ret.kept || []).length ? ', ' + ret.kept.join(', ') + ' already filled by the team' : '') + ')') : (rtWant ? '' : ' · no RETURNS tab known for ' + f.account));
+    const where = 'Midnight ' + midTab + ' row ' + (mid.row || '?') + (mid.already ? ' (was already there)' : '') + (mid.older ? ' (new row — row ' + mid.older + ' is the earlier, finished matter of this order: ' + mid.older_why + ')' : '') + (ret && ret.row ? ' · RETURNS ' + ret.tab + ' row ' + ret.row + (ret.added ? ' (new row)' : ' (' + (ret.filled || []).join(', ') + ' filled' + ((ret.kept || []).length ? ', ' + ret.kept.join(', ') + ' already filled by the team' : '') + ')') : (rtWant ? '' : ' · no RETURNS tab known for ' + f.account));
     /* a re-file that overlapped another (both sheet writes are keyed, so the sheets hold ONE row) logs nothing twice */
     if (o.once) { const had = await env.DB.prepare("SELECT id FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND' AND row_no > 0 LIMIT 1").bind(f.row.case_key).first().catch(() => null); if (had) return { ok: true, where, duplicate: true }; }
     await csCaseActionLog(env, f, 'REFUND', typ + qtyNote, 'midnight', midTab, mid.row, where, by);
@@ -34168,6 +34194,27 @@ const ROUTES = {
         const first = (ls.results || [])[0]; let gone = 0;
         for (const x of (ls.results || []).slice(1)) if (first && x.tab === first.tab && x.row_no === first.row_no && /already filled by the team\)$/.test(String(x.note || '')) && / \( filled, /.test(String(x.note || ''))) { await env.DB.prepare('DELETE FROM cs_case_actions WHERE id = ?1').bind(x.id).run(); gone++; }
         return { tidied: gone };
+      }
+      /* midnight: a filed refund whose Midnight line only pointed at an older, FINISHED row of the same order gets its own
+         open row now (the fix above, for a refund filed before it) */
+      if (p.midnight) {
+        const ck = String(p.midnight);
+        const line = await env.DB.prepare("SELECT id, detail, tab, row_no, note FROM cs_case_actions WHERE case_key = ?1 AND kind = 'REFUND' AND row_no > 0 ORDER BY id ASC LIMIT 1").bind(ck).first().catch(() => null);
+        if (!line) throw new Error('SAY: no filed refund on that enquiry');
+        if (!/\(was already there\)/.test(String(line.note || ''))) return { unchanged: 'its Midnight row is its own (' + line.tab + ' row ' + line.row_no + ')' };
+        const cfg = await returnsCfg(env);
+        const fin = await csMidnightRowFinished(cfg, line.tab, line.row_no);
+        if (!fin) return { unchanged: 'Midnight ' + line.tab + ' row ' + line.row_no + ' is still open — the refund rides on it' };
+        const f = await csCaseOrderFacts(env, ck);
+        const w = CS_NAT_SHEET_WORDS[f.nature] || { issue: [f.nature_name.toLowerCase()], reason: [f.nature_name.toLowerCase()] };
+        const acctWant = String(cfg.mid[f.account] || f.account);
+        const a = await returnsBridge(cfg, { action: 'append', sheet: 'midnight', tab: line.tab, rows: [{ ref: ck, keys: [], cells: { 'Account Name': { pick: [acctWant.toLowerCase(), acctWant.toLowerCase().split(' ')[0]], fallback: acctWant }, 'Product Name': f.title, 'Product Identification': { pick: ['order number'], fallback: 'Order Number ID' }, 'ID Number': f.orderId, 'Reason for Refund': { pick: w.reason, fallback: f.nature_name }, 'Refund TYP': String(line.detail || '') } }] });
+        const added = (a.added || [])[0];
+        if (!added) throw new Error('the Midnight row did not go on — ' + JSON.stringify(a).slice(0, 160));
+        const note = String(line.note || '').replace(/Midnight (.+?) row \d+ \(was already there\)/, 'Midnight $1 row ' + added.row + ' (new row — row ' + line.row_no + ' is the earlier, finished matter of this order: ' + fin + ')');
+        await env.DB.prepare('UPDATE cs_case_actions SET row_no = ?2, note = ?3 WHERE id = ?1').bind(line.id, added.row, note.slice(0, 300)).run();
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REFUND_MIDNIGHT_ROW', ?2, ?3, ?4, datetime('now'))").bind(String(ctx.email || ''), ck.slice(0, 200), line.tab + ' row ' + line.row_no + ' (' + fin + ')', line.tab + ' row ' + added.row).run().catch(() => {});
+        return { added_row: added.row, tab: line.tab, older_row: line.row_no, older: fin, dropped: added.dropped || '' };
       }
       if (!p.case_key) return { failed: list };
       const one = list.find(x => x.case_key === String(p.case_key));
