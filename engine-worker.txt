@@ -5912,12 +5912,17 @@ async function csSync(env) {
         }
         if (!rr.ok) continue;                                      // transient — next run retries
         const j = await rr.json();
-        const detail = j.caseDetails || j.cancelDetail || j.detail || j;
+        /* 14 Dec 2026: a return's state lives in j.summary (the same shape the search serves) and a case's status at the
+           top of the answer — reading only the sub-object left both blank, so a fossilized return or case never healed
+           (Saif return 5326729451 still read "partial refund requested" on the page three months after eBay closed it
+           on 17 Sep). A case keeps its search payload; only its status is corrected. Unchanged rows cost no write. */
+        const detail = row.kind === 'RETURN' ? (j.summary || j) : row.kind === 'CASE' ? j : (j.cancelDetail || j.detail || j);
         const st0 = String(detail.state || detail.cancelState || '');
         const st1 = String(detail.status || detail.caseStatusEnum || detail.inquiryStatusEnum || detail.cancelStatus || '');
         const fresh = (/CLOSED/i.test(st1) && !/CLOSED/i.test(st0)) ? st1 : (st0 || st1);
         if (fresh) {
-          await env.DB.prepare('UPDATE cases SET status = ?2, payload_json = ?3 WHERE case_id = ?1')
+          if (row.kind === 'CASE') await env.DB.prepare('UPDATE cases SET status = ?2 WHERE case_id = ?1 AND status != ?2').bind(row.case_id, fresh).run();
+          else await env.DB.prepare('UPDATE cases SET status = ?2, payload_json = ?3 WHERE case_id = ?1')
             .bind(row.case_id, fresh, JSON.stringify(detail).slice(0, 16000)).run();
         }
       } catch (e) { /* one bad fetch must not kill the sweep — the next run retries */ }
