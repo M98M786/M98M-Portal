@@ -1926,6 +1926,135 @@
     var ct = $('cxArClr'); if (ct) { ct.onclick = function () { CXAR.showCleared = !CXAR.showCleared; cxArPaint(); }; }
     cxBoxBind(box, cxArPaint);
   }
+  /* 14 Dec 2026 (owner: "Yes, go LIVE" for the midnight cancellations): "Buyer cancellations · 00:00 UK" — every buyer's
+     cancellation request still open on eBay, what the Engine decided from the order book, when it answers, and the
+     SHADOW / LIVE switch. LIVE is the owner's own press (Management only) after a confirmation listing what LIVE does
+     with the requests open right now; SHADOW is one press, any time. Everyone else on the page sees it read-only.
+     Click boxes only, never dropdowns. */
+  var CXCN = { data: null, confirm: false, busy: false, showDone: false };
+  function cxCnUkHour(t) { try { return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t))) % 24; } catch (e) { return new Date(t).getUTCHours(); } }
+  /* the Engine's hourly run answers a request at 00:00 UK, or earlier at the first hour eBay's deadline is dh hours away or less */
+  function cxCnWhen(deadline, dh) {
+    var dl = Date.parse(deadline || ''), t = Math.ceil(Date.now() / 36e5) * 36e5;
+    for (var i = 0; i < 120; i++, t += 36e5) {
+      if (cxCnUkHour(t) === 0) { return { t: t, why: 'midnight' }; }
+      if (isFinite(dl) && (dl - t) / 36e5 <= (dh || 30)) { return { t: t, why: 'deadline' }; }
+    }
+    return null;
+  }
+  function cxCnLoad() {
+    var box = $('cxCn'); if (!box) { return; }
+    return api('csCancelBox', {}).then(function (r) { CXCN.data = r; cxCnPaint(); }).catch(function () { if (!CXCN.data) { box.innerHTML = ''; } });
+  }
+  function cxCnSay(r, live, cap) {
+    var where = r.where ? ' (' + r.where + ')' : '';
+    if (r.auto === 'FAILED') { return ['eBay refused — ' + String(r.note || '').slice(0, 140) + (r.tries < 3 ? ' · tried again next hour' : ' · a person answers it in Seller Hub'), '#f85149']; }
+    if (r.auto === 'SENDING') { return ['Sending to eBay…', '#58a6ff']; }
+    if (r.auto === 'REVIEW') { return ['A person decides — ' + String(r.note || '').replace(/^manual review — /, ''), '#f85149']; }
+    if (r.auto === 'DEFERRED') { return [(live ? 'Accept' : 'Would accept') + ' at the next 00:00 UK — ' + cap + ' already accepted today on this account', '#f0b429']; }
+    if (r.decision === 'ACCEPT') { return [(live ? 'Accept' : 'Would accept') + ' — not ordered on AliExpress yet' + where + ' · eBay refunds the buyer', live ? '#3fb950' : '#f0b429']; }
+    if (r.decision === 'DECLINE') { return [(live ? 'Decline' : 'Would decline') + ' — already ordered' + where + ' · the buyer gets the dispatched message', live ? '#3fb950' : '#f0b429']; }
+    return ['Decided at 00:00 UK from the order book', '#8b949e'];
+  }
+  function cxCnWhenTxt(r, live, dh) {
+    if (r.auto === 'REVIEW' || (r.auto === 'FAILED' && r.tries >= 3)) { return r.deadline ? 'a person, before ' + cxUk(r.deadline) + ' UK' : 'a person'; }
+    var w = cxCnWhen(r.deadline, dh); if (!w) { return ''; }
+    return (live ? 'about ' : 'if LIVE: about ') + cxUk(new Date(w.t).toISOString()) + ' UK' + (w.why === 'deadline' ? ' · eBay’s deadline is under ' + dh + ' h away by then' : '');
+  }
+  function cxCnPaint() {
+    var box = $('cxCn'), d = CXCN.data; if (!box || !d) { return; }
+    var rows = (d.rows || []).slice(), live = !!d.live, cap = d.cap || 2, dh = d.deadline_h || 30;
+    var whenOf = function (r) { var w = cxCnWhen(r.deadline, dh); return w ? w.t : 9e15; };
+    rows.sort(function (a, b) { return (whenOf(a) - whenOf(b)) || ((Date.parse(a.deadline || '') || 9e15) - (Date.parse(b.deadline || '') || 9e15)); });
+    var person = function (r) { return r.auto === 'REVIEW' || r.auto === 'FAILED'; };
+    var acc = rows.filter(function (r) { return r.decision === 'ACCEPT' && !person(r); }), dec = rows.filter(function (r) { return r.decision === 'DECLINE' && !person(r); }), rev = rows.filter(person);
+    var accSum = acc.reduce(function (s, r) { return s + (Number(r.amount) || 0); }, 0);
+    var folded = cxBoxFolded('cn');
+    var state = live ? '<b style="color:#3fb950">LIVE</b> — the Engine answers on eBay' : '<b style="color:#f0b429">SHADOW</b> — watching only, nothing goes to eBay';
+    var sum = state + ' · ' + (rows.length ? rows.length + ' open' : 'none open') +
+      (acc.length ? ' · ' + acc.length + (live ? ' to accept' : ' would be accepted') + ' (£' + accSum.toFixed(2) + ')' : '') +
+      (dec.length ? ' · ' + dec.length + (live ? ' to decline' : ' would be declined') : '') +
+      (rev.length ? ' · <span style="color:#f85149">' + rev.length + ' for a person</span>' : '');
+    var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #a371f7"><div class="bd">' +
+      '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('cn', 'Buyer cancellations · 00:00 UK', sum) +
+      (folded ? '' : '<span class="r">read from eBay every hour · decided from the order book</span>') + '</div>';
+    if (folded) { box.innerHTML = h + '</div></div>'; cxBoxBind(box, cxCnPaint); return; }
+    var sw = d.switched;
+    h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px"><span style="font-weight:700;font-size:13px">The Engine on eBay:</span>' +
+      (d.may_switch
+        ? '<span class="cx-box sm' + (!live ? ' on' : '') + '" data-cn-sw="off">SHADOW · watch only</span><span class="cx-box sm' + (live ? ' on' : '') + '" data-cn-sw="on">LIVE · answers on eBay</span>'
+        : '<span class="cx-box sm on">' + (live ? 'LIVE · answers on eBay' : 'SHADOW · watch only') + '</span><span class="mute">only Management switches this</span>') +
+      (sw && Date.parse(sw.at) ? '<span class="mute">· switched to ' + (String(sw.to).toLowerCase() === 'on' ? 'LIVE' : 'SHADOW') + ' by ' + esc(sw.by || 'Management') + ', ' + esc(cxUk(sw.at)) + ' UK</span>' : '') + '</div>';
+    h += '<div class="mute" style="font-size:12.5px;line-height:1.5;margin-bottom:8px">At 00:00 UK the Engine reads each buyer’s request on eBay and the order’s row on its order book again: AliExpress order and cost both blank → <b>accept</b> on eBay (eBay refunds the buyer) and the row turns yellow CANCELLED · either one filled → <b>decline</b> on eBay and the buyer gets the dispatched message. At most ' + cap + ' accepted per account per day. A request whose eBay deadline is under ' + dh + ' hours away is answered at that hour instead. No order book (Yaseen Bhai) → a person decides.</div>';
+    if (CXCN.confirm && d.may_switch && !live) {
+      h += '<div style="border:1px solid #3fb950;border-radius:8px;padding:10px 12px;margin:0 0 12px;background:rgba(63,185,80,.07)">' +
+        '<div style="font-weight:700;font-size:14px;margin-bottom:4px">Turn LIVE on?</div>' +
+        '<div style="font-size:13px">From the next hourly run the Engine answers buyers’ cancellation requests on eBay by itself — nobody presses anything per request. With the requests open now, that means:</div>' +
+        '<ul style="margin:6px 0 6px 18px;padding:0;font-size:13px">' + (rows.length ? rows.map(function (r) {
+          var w = cxCnWhen(r.deadline, dh), verb = person(r) ? 'A person decides' : r.decision === 'ACCEPT' ? 'Accept' : r.decision === 'DECLINE' ? 'Decline' : 'Decide at 00:00 UK';
+          return '<li style="margin:2px 0"><b>' + verb + '</b> — ' + esc(r.account) + ' · order ' + esc(r.order_id) + ' · buyer ' + esc(r.buyer) +
+            (verb === 'Accept' ? ' · eBay refunds £' + Number(r.amount || 0).toFixed(2) : '') + (verb === 'Decline' ? ' · the buyer gets the dispatched message' : '') +
+            (!person(r) && w ? ' · about ' + esc(cxUk(new Date(w.t).toISOString())) + ' UK' : '') + '</li>';
+        }).join('') : '<li>nothing is open right now — new requests are answered as they come</li>') + '</ul>' +
+        '<div class="mute" style="font-size:12.5px">Each request is read again on eBay and on the order book the moment before the Engine answers it — if the team orders one on AliExpress first, it is declined instead. A request eBay will not take rings Management at once. Press SHADOW here any time to stop.</div>' +
+        '<div style="margin-top:10px;display:flex;gap:8px;align-items:center"><span class="cx-box on" id="cxCnYes" style="background:#238636;border-color:#238636;color:#fff">' + (CXCN.busy ? 'Switching…' : 'Yes — turn LIVE on') + '</span><span class="cx-box sm" id="cxCnNo">Cancel</span></div></div>';
+    }
+    if (!rows.length) { h += '<div class="mute" style="padding:4px 0">No buyer cancellation request is open on eBay right now.</div>'; }
+    else {
+      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th>Buyer · item</th><th>Refund</th><th>eBay deadline</th><th>The Engine’s decision</th><th>When</th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        var s = cxCnSay(r, live, cap);
+        h += '<tr style="border-top:1px solid rgba(255,255,255,.06);vertical-align:top"><td style="padding:6px 4px"><b>' + esc(r.account) + '</b><div class="mute">order ' + esc(r.order_id) + '</div></td>' +
+          '<td>' + esc(r.buyer) + (r.title ? '<div class="mute">' + esc(String(r.title).slice(0, 60)) + '</div>' : '') + '</td>' +
+          '<td><b>£' + Number(r.amount || 0).toFixed(2) + '</b></td>' +
+          '<td>' + (r.deadline ? esc(cxUk(r.deadline)) + ' UK' : '<span class="mute">—</span>') + '</td>' +
+          '<td style="max-width:340px"><span style="color:' + s[1] + ';font-weight:600">' + esc(s[0]) + '</span></td>' +
+          '<td>' + esc(cxCnWhenTxt(r, live, dh)) + '</td></tr>';
+      });
+      h += '</tbody></table>';
+    }
+    var recent = d.recent || [];
+    if (recent.length) {
+      h += '<div style="margin-top:8px"><span class="cx-box sm' + (CXCN.showDone ? ' on' : '') + '" id="cxCnDone">Finished in the last 7 days (' + recent.length + ') ' + (CXCN.showDone ? '▴' : '▾') + '</span>';
+      if (CXCN.showDone) {
+        h += '<div style="margin-top:6px;font-size:12.5px">' + recent.map(function (x) {
+          var w = x.status === 'MOOT' ? 'closed on eBay before the Engine answered' : x.decision === 'ACCEPT' ? 'accepted on eBay · eBay refunded £' + Number(x.amount || 0).toFixed(2) : 'declined on eBay';
+          return '<div style="padding:4px 0;border-top:1px solid rgba(255,255,255,.05)"><b>' + esc(x.account) + '</b> · order ' + esc(x.order_id) + (x.buyer ? ' · ' + esc(x.buyer) : '') + ' — ' + esc(w) + ' <span class="mute">' + esc(cxUk(x.done_at || x.updated_at)) + ' UK · ' + esc(String(x.note || '').slice(0, 120)) + '</span></div>';
+        }).join('') + '</div>';
+      }
+      h += '</div>';
+    }
+    var lr = d.last_run, lrLive = lr && lr.mode === 'LIVE';
+    h += '<div class="mute" style="padding-top:8px;margin-top:8px;border-top:1px solid rgba(255,255,255,.08);font-size:12px">' +
+      (lr ? 'Last run ' + esc(cxUk(lr.at)) + ' UK (' + esc(lr.mode || '') + (lr.midnight ? ', midnight' : '') + '): looked at ' + (lr.looked || 0) +
+        (lr.waiting ? ' · ' + lr.waiting + ' wait for 00:00 UK' : '') + (lr.accepted ? ' · ' + lr.accepted + (lrLive ? ' accepted' : ' would accept') : '') +
+        (lr.declined ? ' · ' + lr.declined + (lrLive ? ' declined' : ' would decline') : '') + (lr.review ? ' · ' + lr.review + ' for a person' : '') +
+        (lr.deferred ? ' · ' + lr.deferred + ' to the next midnight' : '') + (lr.moot ? ' · ' + lr.moot + ' already closed on eBay' : '') +
+        (lr.errors ? ' · <span style="color:#f85149">' + lr.errors + ' not done</span>' : '') : 'No run yet') +
+      ' · every answer the Engine gives on eBay rings Management.</div>';
+    box.innerHTML = h + '</div></div>';
+    cxBoxBind(box, cxCnPaint);
+    var setLive = function (on) {
+      if (CXCN.busy) { return; }
+      CXCN.busy = true; cxCnPaint();
+      api('csAutoSwitch', { live: on ? 'on' : 'off' }).then(function () {
+        CXCN.busy = false; CXCN.confirm = false;
+        toast(on ? 'LIVE — from the next hourly run the Engine answers buyers’ cancellation requests on eBay' : 'SHADOW — the Engine only watches; nothing goes to eBay');
+        cxCnLoad();
+      }).catch(function (e) { CXCN.busy = false; toast('Not switched: ' + ((e && e.message) || e)); cxCnPaint(); });
+    };
+    Array.prototype.forEach.call(box.querySelectorAll('[data-cn-sw]'), function (el) {
+      el.onclick = function () {
+        var on = el.getAttribute('data-cn-sw') === 'on';
+        if (on === live || CXCN.busy) { return; }
+        if (on) { CXCN.confirm = true; cxCnPaint(); return; }
+        setLive(false);
+      };
+    });
+    var yes = $('cxCnYes'); if (yes) { yes.onclick = function () { setLive(true); }; }
+    var no = $('cxCnNo'); if (no) { no.onclick = function () { CXCN.confirm = false; cxCnPaint(); }; }
+    var dn = $('cxCnDone'); if (dn) { dn.onclick = function () { CXCN.showDone = !CXCN.showDone; cxCnPaint(); }; }
+  }
   /* 13 Dec 2026 (owner): "Ask eBay to step in · item not received · 00:01 UK". Paste any request / case / order / tracking
      numbers (one or hundreds, any account) or take every open request; the Engine finds whose each is, reads eBay and the
      parcel record, and writes the owner's SOP text with that parcel's own facts in paragraph 2. Nothing reaches eBay until
@@ -2319,6 +2448,7 @@
         '<div id="cxHeld" data-hm-mount data-hm-src="cs"></div>' +
         '<div id="cxSi"></div>' +
         '<div id="cxAr"></div>' +
+        '<div id="cxCn"></div>' +
         '<div class="cx-main"><div class="cx-find"><div><label for="cxlOrder">eBay order number</label><input id="cxlOrder" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="e.g. 12-34567-89012"></div>' +
         '<div><label for="cxlTrack">Tracking number</label><input id="cxlTrack" type="text" autocomplete="off" spellcheck="false" placeholder="paste the delivery number"></div>' +
         '<div class="go"><span class="cx-box on" id="cxlGo">Research ▸</span><span class="cx-box sm" id="cxlClear">Clear</span></div>' +
@@ -2350,6 +2480,7 @@
       if (window.HeldMsgs) { window.HeldMsgs.mount($('cxHeld')); }
       cxArLoad();
       cxSiLoad();
+      cxCnLoad();
       var root = $('cxRoot');
       if (!root) { return; }
       root.onclick = function (ev) {

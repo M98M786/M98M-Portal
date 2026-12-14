@@ -6566,6 +6566,13 @@ async function csAutoCancelRun(env, opts) {
   const rs = await env.DB.prepare("SELECT case_id, account, order_id, buyer, item_id, status, opened_at, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at ASC LIMIT 120").all().catch(() => ({ results: [] }));
   const ukToday = csAutoUkDay(Date.now());
   const capUsed = {};
+  /* 14 Dec 2026 (owner: "Yes, go LIVE"): a LIVE request the Engine could not finish rings Management at once, so a person
+     can still answer it in Seller Hub before eBay's deadline (one bell per request; the hourly retry re-reads eBay first,
+     so a request a person settled in the meantime is only recorded, never answered twice) */
+  const failBell = async (b, what) => {
+    if (!live) return;
+    try { await queueNotify(env, 'management', 'cancel_failed', '🔴 CANCELLATION NOT DONE — ' + b.account + ' · order ' + b.order_id + ' · buyer ' + b.buyer + ' — ' + String(what || '').slice(0, 160) + ' · answer it in Seller Hub before eBay’s deadline ' + csAutoUk(b.deadline) + ' UK', 'csauto:CANCEL:' + b.ref + ':fail'); } catch (e) {}
+  };
   /* the cap counts accepted cancellations of TODAY on the UK clock (done_at is UTC) */
   const used = await env.DB.prepare("SELECT account, done_at FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND done_at >= ?1").bind(new Date(Date.now() - 2 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
   for (const u of (used.results || [])) if (csAutoUkDay(Date.parse(u.done_at)) === ukToday) capUsed[u.account] = (capUsed[u.account] || 0) + 1;
@@ -6602,8 +6609,10 @@ async function csAutoCancelRun(env, opts) {
         /* LIVE: claim, accept on eBay, then the sheet */
         const claim = await env.DB.prepare("UPDATE cs_auto SET status = 'SENDING', tries = tries + 1 WHERE k = ?1 AND status NOT IN ('SENDING', 'DONE')").bind(k).run().catch(() => ({ meta: { changes: 0 } }));
         if (!prev) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SENDING', decision: 'ACCEPT', tries: 1 })); } else if (!claim.meta || !claim.meta.changes) continue;
-        const a = await csAutoPostOrder(env, c.account, 'POST', 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(cancelId) + '/approve', {});
-        if (!a.ok) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', decision: 'ACCEPT', flag, note: 'eBay refused the approval (' + a.status + '): ' + a.text.slice(0, 200) })); rep.errors.push(c.account + ' ' + orderId + ' approve ' + a.status); continue; }
+        /* signed (RFC 9421 + Content-Digest): eBay refuses unsigned money calls from UK sellers — the 13 Dec refund press
+           came back 403 "Missing content-digest header", and accepting a cancellation makes eBay refund the buyer */
+        const a = await csAutoSignedPost(env, c.account, 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(cancelId) + '/approve', {});
+        if (!a.ok) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', decision: 'ACCEPT', flag, note: 'eBay refused the approval (' + a.status + '): ' + a.text.slice(0, 200) })); rep.errors.push(c.account + ' ' + orderId + ' approve ' + a.status); await failBell(base, 'eBay refused the accept (' + a.status + ')'); continue; }
         capUsed[c.account] = (capUsed[c.account] || 0) + 1;
         let sheetNote = '';
         try {
@@ -6624,8 +6633,8 @@ async function csAutoCancelRun(env, opts) {
         const claim = await env.DB.prepare("UPDATE cs_auto SET status = 'SENDING', tries = tries + 1 WHERE k = ?1 AND status NOT IN ('SENDING', 'DONE')").bind(k).run().catch(() => ({ meta: { changes: 0 } }));
         if (!prev) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SENDING', decision: 'DECLINE', tries: 1 })); } else if (!claim.meta || !claim.meta.changes) continue;
         const body = row.tracking ? { shipmentDate: { value: new Date().toISOString() }, trackingNumber: row.tracking.slice(0, 60) } : {};
-        const a = await csAutoPostOrder(env, c.account, 'POST', 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(cancelId) + '/reject', body);
-        if (!a.ok) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', decision: 'DECLINE', flag, note: 'eBay refused the decline (' + a.status + '): ' + a.text.slice(0, 200) })); rep.errors.push(c.account + ' ' + orderId + ' reject ' + a.status); continue; }
+        const a = await csAutoSignedPost(env, c.account, 'https://api.ebay.com/post-order/v2/cancellation/' + encodeURIComponent(cancelId) + '/reject', body);
+        if (!a.ok) { await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', decision: 'DECLINE', flag, note: 'eBay refused the decline (' + a.status + '): ' + a.text.slice(0, 200) })); rep.errors.push(c.account + ' ' + orderId + ' reject ' + a.status); await failBell(base, 'eBay refused the decline (' + a.status + ')'); continue; }
         let msgNote = '';
         try {
           const it = base.item_id ? await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(base.item_id).first().catch(() => null) : null;
@@ -6639,7 +6648,7 @@ async function csAutoCancelRun(env, opts) {
         rep.declined.push(c.account + ' ' + orderId + ' (' + why + ')');
         await queueNotify(env, 'management', 'cancel_declined', '⛔ CANCELLATION DECLINED — ' + c.account + ' · order ' + orderId + ' · buyer ' + base.buyer + ' · ' + why + ' · ' + msgNote, 'csauto:' + k);
       }
-    } catch (e) { rep.errors.push(c.account + ' ' + orderId + ': ' + String(e && e.message || e).slice(0, 160)); await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', note: String(e && e.message || e).slice(0, 300), tries: ((prev && prev.tries) || 0) + 1 })); }
+    } catch (e) { rep.errors.push(c.account + ' ' + orderId + ': ' + String(e && e.message || e).slice(0, 160)); await csAutoPut(env, k, Object.assign({}, base, { status: 'FAILED', note: String(e && e.message || e).slice(0, 300), tries: ((prev && prev.tries) || 0) + 1 })); await failBell(base, String(e && e.message || e)); }
   }
   await env.DB.prepare("INSERT INTO cs_auto_runs (kind, at, midnight, mode, report) VALUES ('CANCEL', ?1, ?2, ?3, ?4)").bind(rep.at, midnight ? 1 : 0, mode, JSON.stringify(rep).slice(0, 6000)).run().catch(() => {});
   await flushNotifyQueue(env).catch(() => {});
@@ -34322,6 +34331,41 @@ const ROUTES = {
       await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind(key, val).run();
       await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_AUTO_SWITCH', ?2, '', ?3, datetime('now'))").bind(String(ctx.email || ''), key, val).run().catch(() => {});
       return { [key]: val };
+    },
+  },
+  /* 14 Dec 2026 (owner: "Yes, go LIVE" for the midnight cancellations): the CS page's "Buyer cancellations" box — every
+     buyer's cancellation request still open on eBay with the Engine's decision on it, the last week's finished ones, the
+     last run, and the SHADOW / LIVE switch state. The switch itself is csAutoSwitch, pressed by Management on the page. */
+  csCancelBox: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csShadowMayRead(ctx.user) && !csOwnerMay(ctx.user)) throw new AuthError('auth');
+      const env = ctx.env;
+      await ensureCsAutoSchema(env);
+      const live = await csAutoLive(env);
+      const rs = await env.DB.prepare("SELECT case_id, account, order_id, buyer, item_id, status, opened_at, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at ASC LIMIT 120").all().catch(() => ({ results: [] }));
+      const rows = [];
+      for (const c of (rs.results || [])) {
+        let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; }
+        if (String(pl.requestorType || '').toUpperCase() !== 'BUYER') continue;
+        const cancelId = String(c.case_id).split(':')[1] || '';
+        const a = await csAutoGet(env, 'CANCEL:' + cancelId);
+        const it = c.item_id ? await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(String(c.item_id)).first().catch(() => null) : null;
+        const note = String((a && a.note) || '');
+        const at = note.match(/ on (.+? row \d+)/);
+        rows.push({ ref: cancelId, account: c.account, order_id: String(c.order_id || pl.legacyOrderId || ''), buyer: String(c.buyer || pl.buyerLoginName || ''),
+          title: String((it && it.title) || ''), opened_at: String(c.opened_at || ''), deadline: String((pl.sellerResponseDueDate || {}).value || ''),
+          amount: Number(((pl.requestRefundAmount || {}).value) || 0), decision: String((a && a.decision) || ''), auto: String((a && a.status) || ''),
+          flag: String((a && a.flag) || ''), tries: Number((a && a.tries) || 0), note, where: at ? at[1] : '', decided_at: String((a && a.updated_at) || '') });
+      }
+      const rec = await env.DB.prepare("SELECT ref, account, order_id, buyer, amount, decision, status, note, done_at, updated_at FROM cs_auto WHERE kind = 'CANCEL' AND status IN ('DONE', 'MOOT') AND updated_at >= ?1 ORDER BY updated_at DESC LIMIT 40").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
+      const run = await env.DB.prepare("SELECT at, midnight, mode, report FROM cs_auto_runs WHERE kind = 'CANCEL' ORDER BY id DESC LIMIT 1").first().catch(() => null);
+      let lastRun = null;
+      if (run) { let r = null; try { r = JSON.parse(run.report); } catch (e) { r = null; } const n = k => (r && Array.isArray(r[k]) ? r[k].length : 0); lastRun = { at: run.at, midnight: !!run.midnight, mode: run.mode, looked: r ? r.looked : 0, waiting: n('waiting'), accepted: n('accepted'), declined: n('declined'), review: n('review'), deferred: n('deferred'), moot: n('moot'), errors: n('errors') }; }
+      const sw = await env.DB.prepare("SELECT actor, new, at FROM audit WHERE action = 'CS_AUTO_SWITCH' AND target = 'cs_auto_live' ORDER BY at DESC LIMIT 1").first().catch(() => null);
+      let swBy = '';
+      if (sw && sw.actor) { const u = await env.DB.prepare('SELECT name FROM users WHERE email = ?1').bind(String(sw.actor)).first().catch(() => null); swBy = String((u && u.name) || 'Management'); }
+      return { live, may_switch: ctx.user.role === 'Management' || !!ctx.user.super, cap: CS_AUTO_CAP, deadline_h: CS_AUTO_DEADLINE_H, rows,
+        recent: rec.results || [], last_run: lastRun, switched: sw ? { to: String(sw.new || ''), at: String(sw.at || '').replace(' ', 'T') + 'Z', by: swBy } : null };
     },
   },
   csPostOrderAct: {
