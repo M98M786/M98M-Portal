@@ -1761,7 +1761,7 @@
       : '<span class="st' + (open ? ' open' : '') + '">' + esc(cxpWords(r.status || n.status || '')) + '</span>';
     var dueH = open && due
       ? '<span class="due' + (!over && cxpDueHot(due) ? ' hot' : '') + '"><span class="mute">' + dueLbl + '</span> <b>' + esc(cxUk(due)) + '</b>' +
-        (over ? '<br><span style="color:#f0b429;font-weight:600">' + esc(cxpPast(due)) + (ebay ? ' — no decision from eBay yet' : ' — still open on eBay') + '</span>' : '') + '</span>'
+        (over ? '<br><span style="color:#f0b429;font-weight:600">' + esc(cxpPast(due)) + (ebay ? '' : ', still open') + '</span>' : '') + '</span>'
       : '<span class="due"><span class="mute">requested</span> ' + esc(cxUk(n.requested || r.opened_at)) + '</span>';
     /* the reason and the buyer's own words sit under the item (their own column read "—" on every case) */
     var why = [cxpWords(n.reason), n.comment ? '“' + n.comment.slice(0, 140) + '”' : ''].filter(Boolean).join(' — ');
@@ -2433,8 +2433,8 @@
       var hot = open.filter(function (r) { return r.n && r.n.respond_by && cxpDueHot(r.n.respond_by) && !cxpOverdue(r.n.respond_by); }).length;
       var over = open.filter(function (r) { return r.n && r.n.respond_by && cxpOverdue(r.n.respond_by); }).length;
       h += '<div class="cxp-box' + (CXP.box === b[0] ? ' on' : '') + '" data-cxp-box="' + b[0] + '"><div class="nm">' + b[1] + ' <span class="s0">— ' + b[2] + '</span></div>' +
-        '<div class="ln"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b> open' + (eb ? ' (' + eb + ' pending eBay decision)' : '') + ' · ' + list.length + ' in the last ' + CXP.data.days + ' days · ' +
-        (hot ? '<span class="hot">' + hot + ' due within 24 hours</span>' : (open.length ? 'none due within 24 hours' : 'nothing waiting')) +
+        '<div class="ln"><b' + (open.length ? '' : ' class="z"') + '>' + open.length + '</b> open' + (eb ? ' (' + eb + ' with eBay)' : '') + ' · ' + list.length + ' in ' + CXP.data.days + ' days · ' +
+        (hot ? '<span class="hot">' + hot + ' due in 24 h</span>' : (open.length ? 'none due in 24 h' : 'nothing waiting')) +
         (over ? ' · <span style="color:#f0b429;font-weight:600">' + over + ' long past ' + (over > 1 ? 'their' : 'its') + ' date</span>' : '') +
         (dn ? ' · <span style="color:#3fb950">' + dn + ' done</span>' : '') + '</div></div>';
     });
