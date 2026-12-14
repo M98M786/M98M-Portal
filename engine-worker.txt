@@ -6686,7 +6686,7 @@ async function csAutoRefundRun(env, opts) {
   /* one read each for the record and the returns (a hand run lives 30 s after the screen's answer) */
   const prevMap = {}, retById = {}, retByOrder = {};
   { const pr = await env.DB.prepare("SELECT * FROM cs_auto WHERE kind = 'REFUND'").all().catch(() => ({ results: [] })); for (const x of (pr.results || [])) prevMap[x.k] = x; }
-  { const cr = await env.DB.prepare("SELECT case_id, order_id, status, opened_at, json_extract(payload_json, '$.sellerResponseDue.activityDue') AS due_kind, json_extract(payload_json, '$.sellerResponseDue.respondByDate.value') AS due_at FROM cases WHERE kind = 'RETURN' AND opened_at >= ?1").bind(new Date(Date.now() - 120 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
+  { const cr = await env.DB.prepare("SELECT case_id, account, order_id, status, opened_at, json_extract(payload_json, '$.sellerResponseDue.activityDue') AS due_kind, json_extract(payload_json, '$.sellerResponseDue.respondByDate.value') AS due_at FROM cases WHERE kind = 'RETURN' AND opened_at >= ?1").bind(new Date(Date.now() - 120 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
     for (const x of (cr.results || [])) { retById[String(x.case_id).split(':')[1] || ''] = x; const o = String(x.order_id || ''); if (o && (!retByOrder[o] || String(x.opened_at) > String(retByOrder[o].opened_at))) retByOrder[o] = x; } }
   const writeResult = async (rowNo, idVal, text) => { try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: rowNo, cells: { [cRes + 1]: text }, guard: { col: cId + 1, value: idVal } }); } catch (e) { rep.errors.push('row ' + rowNo + ' result not written: ' + String(e && e.message || e).slice(0, 100)); } };
   for (const r of (sheet.rows || [])) {
@@ -6726,6 +6726,18 @@ async function csAutoRefundRun(env, opts) {
     const hoursLeft = csAutoHoursLeft(deadline);
     rec.deadline = deadline; rec.hours = isFinite(hoursLeft) ? Math.round(hoursLeft) : null; rec.ebay = caseRow ? String(caseRow.status || '').slice(0, 40) : '';
     const base = { kind: 'REFUND', account, ref: idVal, order_id: orderId, deadline, amount, mode };
+    /* 14 Dec 2026: the row's account must be the account eBay holds the return on — a typed name that points at
+       another shop would send the refund call to the wrong account (row 170 read "Sir Hasib" for a Yaseen Bhai return).
+       A person corrects the name; nothing is refunded from a row that disagrees with eBay. */
+    if (caseRow && caseRow.account && String(caseRow.account) !== account) {
+      rec.state = 'REVIEW'; rec.why = 'the sheet says ' + account + ' but eBay has this return on ' + caseRow.account + ' — correct the account name';
+      if (!prev || prev.status !== 'REVIEW') {
+        await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', flag: 'REVIEW', note: 'account on row ' + r._row + ' is ' + account + ', eBay has the return on ' + caseRow.account }));
+        if (!/^NEEDS A PERSON/i.test(result)) await writeResult(r._row, idVal, 'NEEDS A PERSON: this row says ' + account + ' but eBay has the return on ' + caseRow.account + ' — correct the Account Name');
+        await queueNotify(env, 'management', 'refund_review', '⚠ Midnight Return Tasks row ' + r._row + ' says ' + account + ', but eBay has return ' + idVal + ' on ' + caseRow.account + ' — correct the Account Name before it is approved' + (deadline ? ' (eBay refund deadline ' + csAutoUk(deadline) + ' UK)' : '') + '.', 'csauto:' + k + ':acct');
+      }
+      continue;
+    }
     /* a return eBay already closed or refunded is never refunded again; a deadline already past goes to a person */
     if (caseRow && /CLOSED|REFUND_SENT|REFUNDED/i.test(String(caseRow.status || ''))) { rec.state = 'MOOT'; if (!prev || prev.status !== 'MOOT') { await csAutoPut(env, k, Object.assign({}, base, { status: 'MOOT', note: 'eBay shows the return ' + caseRow.status + ' — nothing to refund (row ' + r._row + ')' })); if (!result) await writeResult(r._row, idVal, 'CLOSED ON EBAY (' + String(caseRow.status).slice(0, 30) + ') — no refund sent by the Engine'); } continue; }
     if (isFinite(hoursLeft) && hoursLeft < 0) { rec.state = 'REVIEW'; rec.why = 'eBay deadline passed'; if (!prev || prev.status !== 'REVIEW') { await csAutoPut(env, k, Object.assign({}, base, { status: 'REVIEW', flag: 'REVIEW', note: 'eBay refund deadline ' + csAutoUk(deadline) + ' UK has passed — a person checks it (row ' + r._row + ')' })); if (!result) await writeResult(r._row, idVal, 'NEEDS A PERSON: eBay deadline ' + csAutoUk(deadline) + ' UK passed'); } continue; }
