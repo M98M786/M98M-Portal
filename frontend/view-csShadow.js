@@ -1758,7 +1758,7 @@
   function cxArLeft(hrs) { if (hrs == null) { return ''; } if (hrs < 0) { return 'passed'; } return hrs < 48 ? hrs + ' h left' : Math.floor(hrs / 24) + ' days left'; }
   function cxArSheetHtml(sh) {
     var rows = (sh && sh.rows) || [];
-    var ord = { URGENT: 0, REVIEW: 1, APPROVED: 2, PENDING: 3 };
+    var ord = { URGENT: 1, REVIEW: 2, APPROVED: 3, PENDING: 4 };   /* from 1: a 0 here read as "no rank" and sank the urgent rows */
     var lst = rows.slice().sort(function (a, b) { var d1 = (ord[a.state] || 9) - (ord[b.state] || 9); if (d1) { return d1; } var ha = a.hours == null ? 1e9 : a.hours, hb = b.hours == null ? 1e9 : b.hours; return ha - hb; });
     var und = rows.filter(function (x) { return x.state === 'URGENT' || x.state === 'PENDING'; }).length, urg = rows.filter(function (x) { return x.state === 'URGENT'; }).length;
     var h = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)"><div style="font-weight:700;font-size:13px">On the Midnight sheet' + (sh.tab ? ' (' + esc(sh.tab) + ' tab)' : '') + ', waiting for the team’s Approved / Disapproved: ' + und +
