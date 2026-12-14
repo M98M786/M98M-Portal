@@ -1222,3 +1222,13 @@ Amna 32, Saif 24, Sir Hasib 20, Yaseen 2. Read-back 15/15 present and not archiv
 is duplicated today (the paused one serves nothing), but if anyone resumes one of those pay-per-click ads, or puts
 the listing back on the peak list, that listing becomes a genuine duplicate. 6 of them are from the 12 Dec "ate £5,
 no sale" removals. The 2 pre-existing duplicates were left alone: the owner asked for gaps, not duplication.
+
+**Verified (22:20 UTC).** All **195 of 195 confirmed live on eBay**, asked campaign by campaign. The portal's own map
+showed only 132 at first and that is lag, not loss: `campaign_ads` is refreshed when `adsItems` re-reads a campaign's
+ad list, 14 campaigns per account per pass ("money first"), and every destination had last been read BEFORE the adds.
+Seven forced `runJobKey adsItems` passes brought it to 132; the remaining 63 sit in 5 campaigns and appear as the
+sync works through them. **TRAP: a pay-per-sale ad carries NO `adStatus` at all** — eBay returns
+`{adId, bidPercentage, listingId}` and nothing else, which is why `campaign_ads.ad_status` is blank for 1,296 rows.
+A read-back that tests `adStatus == 'ACTIVE'`, or that stringifies a missing one, reads every healthy pay-per-sale ad
+as dead. Test for the presence of the ad record and `!= 'ARCHIVED'` instead. eBay set its own rate on the DYNAMIC
+campaigns (13.5% on the one inspected), as it does when `bidPercentage` is not sent.
