@@ -1194,3 +1194,31 @@ so nothing to send. The eight, by spend: Sir Hasib 237217747265 £17.12 · HAFIZ
 407399900834 £6.59 · Amna Baji 840200242704 £6.24 · HAFIZA BHAJI 366852582000 £5.97 · HAFIZA BHAJI 366866135353 £5.85 ·
 Azhar Bhai 407402726475 £5.47 · Sir Hasib 237217743479 £5.00. Undo: `adtoolPeakAdd` on the Peak page (or the add
 route by key) puts a row back; the ads resume through the switch once on the list again.
+
+## 2026-12-14 21:53 UTC · MAC · Owner: "remove the listings gaps, and add items in dynamic / general campaigns, instead of the listings that are in peak times"
+
+**What a gap is, taken from the engine and not invented:** `ADTOOL_LIVE_AD_SQL` / `liveMembershipRow` — campaign
+RUNNING or ENDING_SOON, listing ACTIVE, a pay-per-click ad ACTIVE or unstamped, a pay-per-sale ad not ARCHIVED.
+Gaps = live_count 0, the Where page's own "in none" section.
+
+**Picture before:** 2,220 ACTIVE listings · 1,789 advertised · **431 gaps** · 2 duplicated. Of the gaps, **236 are on
+the peak list** (their pay-per-click ad is paused by the hours) and the owner's words exclude them. **195 filled.**
+
+**The November law was checked first** ([[m98m-account-scope-limit]]: "not promoted must never be computed from ad
+STATUS alone"). The 195 split three ways: **A 71 never advertised anywhere** (safe by that law), **B 55 whose only
+ads sit in paused or ended campaigns**, **C 69 whose pay-per-click ad sits PAUSED in a running campaign** (45 of
+them ex-peak, 49 in their own per-item campaign). Sampled 10 of group C against eBay campaign by campaign: every one
+PAUSED or ARCHIVED, **none serving** — the map is accurate and all 195 really do advertise nowhere.
+**Why all three groups were sent:** Dynamic and General are COST_PER_SALE, so they cost nothing unless the item
+sells; the November harm was spend and duplication on listings the peak system was holding off, and every current
+peak listing is excluded here.
+
+**Sent:** 195 added through `bulk_create_ads_by_listing_id`, **0 refused, 0 already there**; DYNAMIC-rate campaigns
+take `{listingId}` only, FIXED take the campaign's bidPercentage. By account: Azhar Bhai 45, HAFIZA 38, AZHAR ABRT 34,
+Amna 32, Saif 24, Sir Hasib 20, Yaseen 2. Read-back 15/15 present and not archived. Ledger with a per-listing undo:
+`ledger-gaps.jsonl` (undo = bulk_delete_ads_by_listing_id).
+
+**⚠ Flagged, not acted on.** The 69 of group C now hold a paused pay-per-click ad AND a live pay-per-sale ad. Nothing
+is duplicated today (the paused one serves nothing), but if anyone resumes one of those pay-per-click ads, or puts
+the listing back on the peak list, that listing becomes a genuine duplicate. 6 of them are from the 12 Dec "ate £5,
+no sale" removals. The 2 pre-existing duplicates were left alone: the owner asked for gaps, not duplication.
