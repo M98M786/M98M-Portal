@@ -2151,6 +2151,11 @@
       var t0 = Date.now();
       api('csRefundBoxSend', { items: items, confirm: 'SEND', bg: true }).then(function (r) {
         var started = (r && r.started) || [], refused = ((r && r.results) || []).filter(function (x) { return x.status === 'REFUSED'; });
+        /* an Engine that answered the old way (every row already done in the request) — say what eBay said */
+        if (r && !r.started && (r.results || []).some(function (x) { return x.status !== 'REFUSED'; })) {
+          CXAR.busy = false; CXAR.msg = 'Done in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s — ' + r.results.map(function (x) { return x.ref + ' ' + x.status + (x.amount ? ' £' + Number(x.amount).toFixed(2) : '') + (x.status !== 'SENT' && x.note ? ' (' + x.note + ')' : ''); }).join(' · ');
+          toast(CXAR.msg); cxArLoad(false); return;
+        }
         if (!started.length) {
           CXAR.busy = false; CXAR.msg = 'Nothing sent' + (refused.length ? ' — ' + refused.map(function (x) { return x.ref + ': ' + x.note; }).join(' · ') : '');
           toast(CXAR.msg); cxArLoad(false); return;
