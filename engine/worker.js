@@ -34403,6 +34403,41 @@ const ROUTES = {
       return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, cleared: cl.results || [], rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 3 * 60000); return Object.assign({}, r, { checks: ch, plan: pl, stale }); }) };
     },
   },
+  /* 15 Dec 2026: eBay answered 404 "resource not found" (errorId 2002) to the owner's Send on an order refund (Yaseen
+     21-15527-74471). READ-ONLY probes, nothing is sent and no money can move: the order read on both of eBay's hosts,
+     eBay's routing of the refund address on both hosts asked with GET (a GET never refunds — an address eBay knows
+     answers 405 "method not allowed", one it does not know answers 404), and the order's sale in the account's
+     Finances. Bodies are cut to the error ids — no buyer data comes back. */
+  csRefundProbe: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!(ctx.user && (ctx.user.role === 'Management' || ctx.user.super))) throw new AuthError('auth');
+      const env = ctx.env, ref = String(p.ref || '').trim();
+      if (!/^\d{2}-\d{5}-\d{5}$/.test(ref)) throw new Error('SAY: an order number, like 12-34567-89012');
+      const row = await env.DB.prepare('SELECT account FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+      const account = String(p.account || (row && row.account) || '');
+      if (!account) throw new Error('SAY: which account?');
+      const tok = await ebayAccessToken(env, account);
+      const sum = (t) => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } if (j && Array.isArray(j.errors)) return j.errors.map(x => x.errorId + ' ' + (x.domain || '') + ' ' + (x.message || '')).join(' | ').slice(0, 200); return j ? 'json ' + Object.keys(j).slice(0, 8).join(',') : String(t || '').slice(0, 80); };
+      const one = async (label, url, signed) => {
+        try {
+          const r = signed ? await ebaySignedFetch(env, url, tok, { method: 'GET', headers: { accept: 'application/json' } })
+            : await fetch(url, { headers: { authorization: 'Bearer ' + tok, accept: 'application/json' } });
+          const t = await r.text();
+          let extra = '';
+          if (/finances/.test(url) && r.ok) { try { const j = JSON.parse(t); extra = (j.transactions || []).map(x => x.transactionType + ' ' + (x.bookingEntry || '') + ' ' + ((x.amount || {}).value || '') + ' ' + (x.transactionStatus || '')).join(' ; ').slice(0, 300); } catch (e) {} }
+          return { label, status: r.status, allow: r.headers.get('allow') || '', said: sum(t), extra };
+        } catch (e) { return { label, error: String(e && e.message || e).slice(0, 160) }; }
+      };
+      const enc = encodeURIComponent(ref);
+      const probes = [];
+      probes.push(await one('order on api.ebay.com', 'https://api.ebay.com/sell/fulfillment/v1/order/' + enc, false));
+      probes.push(await one('order on apiz.ebay.com (signed)', 'https://apiz.ebay.com/sell/fulfillment/v1/order/' + enc, true));
+      probes.push(await one('refund address on apiz, asked with GET (signed)', 'https://apiz.ebay.com/sell/fulfillment/v1/order/' + enc + '/issue_refund', true));
+      probes.push(await one('refund address on api, asked with GET (signed)', 'https://api.ebay.com/sell/fulfillment/v1/order/' + enc + '/issue_refund', true));
+      probes.push(await one('the sale in Finances (signed)', 'https://apiz.ebay.com/sell/finances/v1/transaction?filter=' + encodeURIComponent('orderId:{' + ref + '}') + '&limit=20', true));
+      return { account, ref, at: new Date().toISOString(), probes };
+    },
+  },
   csRefundBoxSend: {
     auth: 'any', fn: async (p, ctx) => {
       if (!csOwnerMay(ctx.user)) throw new AuthError('auth');
