@@ -1402,9 +1402,21 @@ async function markEndedListings(env) {
    'Ali Express Link' column. The sheet write is a SUGGESTION: it fills a blank cell and never
    touches one a person has typed in, and it is not sent at all until the Apps Script side answers
    that it honours that guard. */
+/* The order book's day tab is named '<d> <Month>' ("13 December"). Apps Script, given no tab,
+   writes to the FIRST VISIBLE sheet — on Azhar Bhai's book that is 'Dashboard', which carries no
+   'Order number' column, so every link write answered "match column not on this sheet" and was
+   lost. The engine had already stamped orders.ali_link by then, so the row was never revisited:
+   the link lived in the Engine and never reached the sheet. Name the tab and it lands. */
+function ordersDayTab(createdAt) {
+  const d = new Date(String(createdAt || '').replace(' ', 'T') + (/[Zz]|[+-]\d\d:?\d\d$/.test(String(createdAt || '')) ? '' : 'Z'));
+  if (isNaN(d.getTime())) return undefined;
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const uk = new Date(d.toLocaleString('en-US', { timeZone: 'Europe/London' }));
+  return uk.getDate() + ' ' + months[uk.getMonth()];
+}
 async function supplierLinkFill(env) {
   const rs = await env.DB.prepare(
-    'SELECT o.order_id, o.account, o.item_id, ' +
+    'SELECT o.order_id, o.account, o.item_id, o.created_at, ' +
     "  COALESCE(NULLIF(il.ali_link,''), NULLIF(s.s1,''), NULLIF(f.sup1_link,''), NULLIF(g.ali_link,''), " +
     '           NULLIF(json_extract(h.vals, \'$."Product Link 1 Main supplier"\'), \'\'), \'\') AS link, ' +
     "  CASE WHEN COALESCE(g.ali_link,'') = '' THEN 1 ELSE 0 END AS golive_blank " +
@@ -1441,7 +1453,7 @@ async function supplierLinkFill(env) {
       const resp = await fetch(env.AS_URL, {
         method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'engineSheetWrite', payload: {
-          key, whitelist: 'orders_day', account: r.account, match_header: 'Order number',
+          key, whitelist: 'orders_day', account: r.account, tab: ordersDayTab(r.created_at), match_header: 'Order number',
           match_value: r.order_id, only_if_empty: true, values: { 'Ali Express Link': link } } }),
         signal: AbortSignal.timeout(20000),
       });
