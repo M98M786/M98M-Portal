@@ -7152,7 +7152,18 @@ async function csRefundRecon(env, opts) {
     let tabNames = [];
     try { tabNames = ((await returnsBridge(cfg, { action: 'tabs', sheet: 'returns' })) || []).map(t => String(t.name)); } catch (e) { rep.errors.push('RETURNS & REFUNDS workbook not read: ' + String(e && e.message || e).slice(0, 120)); }
     const cols = ['DATE', 'CASE ID', 'E-BEY ORDER NUMBER', 'ISSUE', 'PRODUCT NAME', 'FINAL RESULT', 'EBAY REFUND'];
-    const got = await Promise.all(tabNames.filter(n => acctOfTab[norm(n)]).map(t => returnsBridge(cfg, { action: 'rows', sheet: 'returns', tab: t, cols }).then(x => ({ t, x }), e => ({ t, err: String(e && e.message || e).slice(0, 100) }))));
+    /* ONE tab at a time: the bridge holds a single script lock for every request (waitLock 25 s), so eight reads at once
+       queue behind each other — on 16 Dec seven of eight timed out ("Time-out van vergrendeling") — and would hold up
+       the box's own sheet writes. A tab that loses the lock race is tried once more. */
+    const got = [];
+    for (const t of tabNames.filter(n => acctOfTab[norm(n)])) {
+      let one = null;
+      for (let attempt = 0; attempt < 2 && !(one && one.x); attempt++) {
+        if (attempt) await new Promise(res => setTimeout(res, 3000));
+        one = await returnsBridge(cfg, { action: 'rows', sheet: 'returns', tab: t, cols }).then(x => ({ t, x }), e => ({ t, err: String(e && e.message || e).slice(0, 100) }));
+      }
+      got.push(one);
+    }
     const cand = [];
     for (const one of got) {
       if (one.err) { rep.errors.push('RETURNS & REFUNDS tab ' + T(one.t) + ' not read: ' + one.err); continue; }
@@ -7199,6 +7210,8 @@ async function csRefundRecon(env, opts) {
   rep.box_pull_at = pullAt;
   if (!pullAt || Date.now() - Date.parse(pullAt) > 2 * 3600000) rep.errors.push('the refund box was last rebuilt ' + (pullAt ? csAutoUk(pullAt) + ' UK' : 'never'));
   rep.ok = !rep.missed.length && !rep.errors.length;
+  /* a sheet that could not be read for one hour is told only when the next hour fails too (Google's lock is busy now and then) */
+  let prevErr = 0; try { prevErr = ((JSON.parse((await tfFlag(env, 'cs_refund_recon', '')) || '{}') || {}).errors || []).length; } catch (e) {}
   const keep = Object.assign({}, rep, { missed: rep.missed.slice(0, 40), cleared_open: rep.cleared_open.slice(0, 40), review: rep.review.slice(0, 40), waiting_return: rep.waiting_return.slice(0, 40) });
   await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_refund_recon', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify(keep)).run().catch(() => {});
   if (!opts.quiet) {
@@ -7212,7 +7225,7 @@ async function csRefundRecon(env, opts) {
     };
     for (const m of rep.missed.slice(0, 10)) await once('recon:' + m.src + ':' + (m.id || m.row) + ':' + day, '⚠ REFUND NOT PICKED UP — ' + (m.src === 'MIDNIGHT' ? 'Midnight Return Tasks ' + cfg.midnightTab + ' row ' + m.row : 'RETURNS & REFUNDS ' + m.tab + ' row ' + m.row) + ' · ' + (m.account || '') + ' · ' + (m.id || '(no ID)') + (m.amount ? ' · £' + Number(m.amount).toFixed(2) : '') + ' — ' + m.why + '. Listed red on the CS page refund box.');
     for (const c of rep.cleared_open.slice(0, 10)) { const hl = csAutoHoursLeft(c.deadline); if (!isFinite(hl) || hl < 30) await once('recon:cleared:' + c.id + ':' + day, '⏰ APPROVED REFUND TAKEN OFF THE BOX, NOT REFUNDED — Midnight row ' + c.row + ' · ' + c.account + ' · ' + c.id + ' · about £' + c.amount.toFixed(2) + (isFinite(hl) ? ' · eBay refund-by ' + csAutoUk(c.deadline) + ' UK' : '') + '. Bring it back in the CS page refund box and press Send, or refund it in Seller Hub.'); }
-    if (rep.errors.length) await once('recon:errors:' + day, '⚠ The refund check could not finish: ' + rep.errors.join(' · ').slice(0, 400) + '. Open the CS page refund box and press "Pull now".');
+    if (rep.errors.length && prevErr) await once('recon:errors:' + day, '⚠ The refund check could not finish: ' + rep.errors.join(' · ').slice(0, 400) + '. Open the CS page refund box and press "Pull now".');
     if (told) await flushNotifyQueue(env).catch(() => {});
   }
   return rep;
@@ -34641,10 +34654,10 @@ const ROUTES = {
       await ensureRefundBox(ctx.env);
       let built = null, reconNow = null;
       if (p.pull) built = await csRefundBoxBuild(ctx.env, {});
-      /* 16 Dec 2026: the two-sheet reconciliation (csRefundRecon) — after a Pull now it runs behind the answer; `recon`
-         asks for it at once (read-only, quiet: the hourly run is the one that tells Management) */
+      /* 16 Dec 2026: the two-sheet reconciliation (csRefundRecon), asked for by `recon` (read-only, quiet: the hourly run is
+         the one that tells Management). The page asks for it right after a Pull now; not run behind the answer here,
+         because it reads the sheet tabs one at a time and a background task gets only ~30 s after the answer */
       if (p.recon) reconNow = await csRefundRecon(ctx.env, { quiet: true });
-      else if (p.pull && ctx.waitUntil) ctx.waitUntil(csRefundRecon(ctx.env, { quiet: true }).catch(() => {}));
       /* 13 Dec 2026 (owner): "Done ✓" clears a row off the box (purpose fulfilled); "Bring back" undoes it. Only a row
          eBay is answering right now (a fresh send) cannot be cleared. Clearing moves no money and writes no sheet. */
       const nowIso = new Date().toISOString(), by = String(ctx.email || '');
