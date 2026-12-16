@@ -5755,40 +5755,43 @@ async function finRefundWalk(env, tok, sinceIso) {
     return null;                                            // over 5,000 in the reach: not a whole answer
   } catch (e) { return null; }
 }
-async function salesDailyReturnsRedo(env, pairs) {
-  /* The books carry a refund on its ORDER's UK day (sales_daily.returns, the Sales Analysis law), and that day
-     may have been rolled weeks before the refund came. For each (account, day) given: returns recomputed from
-     the orders exactly as rollupsWindow sums it (every order of the day, refunded > 0), and actual = profit −
-     pri − returns on the day's own stored profit and ads. Nothing else about the day moves: a closed day keeps
-     the sales, costs and ads it was booked with, and only the refunds that arrived late are added. Today is the
-     live overlay's. Returns the number of day rows changed. */
+async function salesDailyReturnsReconcile(env, fromDay, toDay, account, write) {
+  /* THE BOOKS' RETURNS, RE-SUMMED FROM THE ORDERS. The books carry a refund on its ORDER's UK day
+     (sales_daily.returns, the Sales Analysis law) as Σ refunded over every order of that day with refunded > 0 —
+     exactly what rollupsWindow writes, and nothing else ever writes the column. A late refund lands on a day that
+     was rolled weeks before it came, so the span [fromDay, toDay) is re-summed and ONLY the day rows that disagree
+     are rewritten: returns, and actual = profit − pri − returns on the day's own stored profit and ads. Nothing
+     else about a closed day moves. Re-summing the whole span, rather than only the days one run changed, is what
+     heals a run that died between writing a refund and booking it: the next run still finds the disagreement.
+     Today is the live overlay's and a day with no row is never created. write=false only counts. */
   const today = ukDate('');
-  const by = {};
-  for (const p of (pairs || [])) {
-    const a = String((p && p.account) || ''), d = String((p && p.day) || '');
-    if (!a || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= today) continue;
-    (by[a] = by[a] || {})[d] = true;
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(String(toDay || '')) && toDay < today ? toDay : today;   // exclusive
+  const none = { off: 0, changed: 0 };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromDay || '')) || fromDay >= end) return none;
+  const a0 = adtUkMidnightUtcMs(fromDay), a1 = adtUkMidnightUtcMs(end);
+  if (!isFinite(a0) || !isFinite(a1)) return none;
+  const acct = String(account || '');
+  const want = {};
+  const os = (await env.DB.prepare('SELECT account, created_at, refunded FROM orders WHERE refunded > 0 AND created_at >= ?1 AND created_at < ?2' + (acct ? ' AND account = ?3' : ''))
+    .bind(...[new Date(a0).toISOString(), new Date(a1).toISOString()].concat(acct ? [acct] : [])).all()).results || [];
+  for (const o of os) { const k = o.account + '|' + ukDate(o.created_at); want[k] = (want[k] || 0) + (Number(o.refunded) || 0); }
+  const ds = (await env.DB.prepare('SELECT account, date, COALESCE(returns, 0) AS returns FROM sales_daily WHERE date >= ?1 AND date < ?2' + (acct ? ' AND account = ?3' : ''))
+    .bind(...[fromDay, end].concat(acct ? [acct] : [])).all()).results || [];
+  const stmts = [];
+  for (const d of ds) {
+    const v = round2(want[d.account + '|' + d.date] || 0);
+    if (Math.abs((Number(d.returns) || 0) - v) < 0.005) continue;
+    stmts.push(env.DB.prepare('UPDATE sales_daily SET returns = ?3, actual = ROUND(COALESCE(profit, 0) - COALESCE(pri, 0) - ?3, 2) WHERE account = ?1 AND date = ?2')
+      .bind(d.account, d.date, v));
   }
   let changed = 0;
-  for (const acct of Object.keys(by)) {
-    const days = Object.keys(by[acct]).sort();
-    const a0 = adtUkMidnightUtcMs(days[0]), a1 = adtUkMidnightUtcMs(adtAddDays(days[days.length - 1], 1));
-    if (!isFinite(a0) || !isFinite(a1)) continue;
-    const rs = await env.DB.prepare('SELECT created_at, refunded FROM orders WHERE account = ?1 AND created_at >= ?2 AND created_at < ?3 AND refunded > 0')
-      .bind(acct, new Date(a0).toISOString(), new Date(a1).toISOString()).all();
-    const sum = {};
-    for (const d of days) sum[d] = 0;
-    for (const o of (rs.results || [])) { const d = ukDate(o.created_at); if (d in sum) sum[d] += Number(o.refunded) || 0; }
-    const stmts = days.map((d) => env.DB.prepare(
-      'UPDATE sales_daily SET returns = ?3, actual = ROUND(COALESCE(profit, 0) - COALESCE(pri, 0) - ?3, 2) ' +
-      'WHERE account = ?1 AND date = ?2 AND ABS(COALESCE(returns, 0) - ?3) >= 0.005'
-    ).bind(acct, d, round2(sum[d])));
+  if (write) {
     for (let i = 0; i < stmts.length; i += 50) {
       const res = await env.DB.batch(stmts.slice(i, i + 50));
       for (const r of res) changed += (r.meta && r.meta.changes) || 0;
     }
   }
-  return changed;
+  return { off: stmts.length, changed };
 }
 async function adtQueueOwedDays(env, days) {
   /* A finished day whose orders' money moved after it was rolled is a day behind its own sources: the queue the
@@ -5916,14 +5919,17 @@ async function financeSync(env) {
       }
     }
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-    /* the books: a refund is booked on its ORDER's day, which may have been rolled weeks ago. Its Returns and
-       Actual are put right now, and the ad tool is told the day owes a re-roll. Best effort: a failure here
-       leaves those day rows as they were and never touches the order figures written above. */
+    /* the ad tool is told the order's day owes a re-roll (its own nightly comparison of the last 60 days is the
+       safety net if this is missed). Best effort: never touches the order figures written above. */
     if (touched.length) {
-      try { await salesDailyReturnsRedo(env, touched); } catch (e) { /* the nightly roll still rewrites the last 8 days */ }
       try { await adtQueueOwedDays(env, touched.map((t) => t.day)); } catch (e) { /* the ad tool's tail re-rolls today-9..-3 */ }
     }
   });
+  /* the books: a refund is booked on its ORDER's day, which may have been rolled weeks ago. Every run re-sums the
+     whole reach of the refund walk against the orders and puts right only the days that disagree — so a run that
+     wrote refunds and died before booking them is healed by the next run, not left wrong for ever. */
+  try { await salesDailyReturnsReconcile(env, adtAddDays(ukDate(''), -(FIN_REFUND_WALK_DAYS + 1)), '', '', true); }
+  catch (e) { /* the next hour re-sums the same span */ }
 }
 
 /* ---------------- Phase D: the CS feeds — probed live 14 Aug, shapes are real -------------
@@ -42390,7 +42396,7 @@ const ROUTES = {
           bump(ukDate(rf.last).slice(0, 7), 'by_refund_day', rf.sum - had);
         }
         /* a fee-only repair still moves the advertising tool's profit (it reads sold − fees), so its day is re-rolled
-           too; the books' redo finds nothing to change there and writes nothing */
+           too (the books' Returns do not move with a fee) */
         if (refMove || feeMove) touched.push({ account, day: ukDate(o.created_at) });
         if (dateMove) sum.dates_set++;
         if (feeMove) { sum.fees_fixed++; sum.fees_fixed_gbp = round2(sum.fees_fixed_gbp + sf - fees); }
@@ -42398,21 +42404,24 @@ const ROUTES = {
         stmts.push(env.DB.prepare("UPDATE orders SET refunded = ?2, refunded_at = CASE WHEN ?3 != '' THEN ?3 ELSE refunded_at END, ebay_fees = CASE WHEN ?5 = 1 THEN ?4 ELSE ebay_fees END WHERE order_id = ?1")
           .bind(oid, rf.sum, rf.last || '', feeMove ? sf : 0, feeMove ? 1 : 0));
       }
-      let written = 0, booksDays = 0, adtDays = 0;
+      let written = 0, adtDays = 0;
       if (apply && stmts.length) {
         for (let i = 0; i < stmts.length; i += 50) {
           const res = await env.DB.batch(stmts.slice(i, i + 50));
           for (const r of res) written += (r.meta && r.meta.changes) || 0;
         }
-        booksDays = await salesDailyReturnsRedo(env, touched);
         try { adtDays = await adtQueueOwedDays(env, touched.map((t) => t.day)); } catch (e) { adtDays = -1; }
         await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'FINANCE_REFUND_BACKFILL', ?2, '', ?3, datetime('now'))")
           .bind(String(ctx.email || ''), account + ' from ' + from + (to ? ' to ' + to : ''), JSON.stringify(sum).slice(0, 600)).run().catch(() => {});
       }
+      /* the window's books re-summed against its orders every call: a dry run counts the days that disagree NOW
+         (before anything above would be written), an apply puts them right — so running the same window again
+         always finishes the books, even after a call that died half way */
+      const books = await salesDailyReturnsReconcile(env, from, to || '', account, apply);
       return {
         account, from, to: to || null, apply,
         ebay: { refund_tx: nRef, sale_tx: nSale, refunded_orders: Object.keys(refunds).length, refunded_orders_not_in_range: Object.keys(refunds).filter((k) => !known.has(k)).length },
-        summary: sum, by_month: byMonth, would_write: stmts.length, written, books_days_changed: booksDays, adtool_days_queued: adtDays,
+        summary: sum, by_month: byMonth, would_write: stmts.length, written, books_days_off: books.off, books_days_changed: books.changed, adtool_days_queued: adtDays,
         sample, engine_only: engineOnly, ms: Date.now() - t0, lap, pages,
       };
     },
