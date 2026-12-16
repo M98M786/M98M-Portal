@@ -7128,8 +7128,9 @@ async function csRefundRecon(env, opts) {
       if (!id) { if (acct || name) { rep.mid.rows++; rep.missed.push({ src: 'MIDNIGHT', row: r._row, id: '', account: acct.slice(0, 30), title: name.slice(0, 60), why: 'no ID Number on the row, so the Engine cannot match it to eBay' }); } continue; }
       rep.mid.rows++; if (!onMid[id]) onMid[id] = r._row;
       const res = g(cRes), appr = g(cAppr);
-      if (g(cDone) || /\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(g(cWin))) { rep.mid.team++; continue; }
+      /* the Engine's own refunds fill the refunded date too, so its money words are read first */
       if (CS_MONEY_DONE_RE.test(res)) { rep.mid.engine++; continue; }
+      if (g(cDone) || /\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(g(cWin))) { rep.mid.team++; continue; }
       if (/^DISAPPROVED/i.test(appr)) { rep.mid.disapproved++; continue; }
       if (!/^APPROVED/i.test(appr)) { if (/^NEEDS A PERSON/i.test(res)) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), why: res.slice(0, 140) }); } else rep.mid.waiting++; continue; }
       const b = box[id];
