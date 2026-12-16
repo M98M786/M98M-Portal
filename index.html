@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261216-1320';
+var BUILD = '20261216-1325';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -22752,7 +22752,9 @@ VIEW_CSS.push(
   function cxArLoad(pull) {
     var box = $('cxAr'); if (!box) { return; }
     if (pull) { CXAR.msg = 'Pulling the approved rows from the sheet and reading eBay…'; cxArPaint(); }
-    return api('csRefundBox', pull ? { pull: true } : {}).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); if (pull) { cxArReconRun(true); } }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
+    /* 16 Dec 2026: a pull reads the Midnight sheet and eBay for every approved row (~30 s for six rows) — the page's write
+       call gives up at 15 s and said "did not answer in time" while the pull went on; it gets two minutes now */
+    return (pull ? cxEng('csRefundBox', { pull: true }, 120000) : api('csRefundBox', {})).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); if (pull) { cxArReconRun(true); } }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
   }
   /* the two-sheet check, now (read-only: nothing goes to eBay, neither sheet is written). It reads the Midnight tab and
      the eight RETURNS & REFUNDS tabs one at a time, and eBay, so it gets a minute and a half instead of a page read's few
