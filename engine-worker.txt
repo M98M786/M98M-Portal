@@ -5735,15 +5735,22 @@ async function finFetch(env, url, tok, ms) {
   try { return await ebaySignedFetch(env, url, tok, { signal: ac.signal }); }
   finally { clearTimeout(t); }
 }
+/* AN OPEN-ENDED DATE FILTER IS NOT OPEN (16 Dec 2026, measured). eBay answers `transactionDate:[from..]` with
+   `from` plus about NINETY DAYS and says nothing: Amna's 120-day REFUND walk came back 18 Aug → 14 Nov (109 rows)
+   while `[from..now]` held 161, through the same afternoon. The first hourly run on the open form recorded only
+   the refunds of its last 6 days and none from mid-November on. Every Finances date filter therefore names its
+   end. Explicit ranges are not capped (1 Jun → now: 220 rows; Dec 2025 → now: the whole 362). */
+function finRange(fromIso, toIso) { return 'transactionDate:[' + fromIso + '..' + (toIso || new Date().toISOString()) + ']'; }
 async function finRefundWalk(env, tok, sinceIso) {
   /* every REFUND since `sinceIso`, 1,000 to a page (one page holds about four months of one account: Amna had
-     169 in 133 days). null whenever the walk could not be finished, and then the caller claims nothing from it. */
+     161 in 120 days). null whenever the walk could not be finished, and then the caller claims nothing from it. */
   const out = [];
+  const range = finRange(sinceIso, '');                      // one end for every page, fixed before the first
   try {
     for (let page = 0; page < 5; page++) {
       const r = await finFetch(env,
         'https://apiz.ebay.com/sell/finances/v1/transaction?limit=1000&offset=' + (page * 1000) +
-        '&filter=' + encodeURIComponent('transactionDate:[' + sinceIso + '..],transactionType:{REFUND}'), tok, 15000);
+        '&filter=' + encodeURIComponent(range + ',transactionType:{REFUND}'), tok, 15000);
       if (r.status === 204) return out;                    // no refund at all in the reach
       if (!r.ok) return null;
       const raw = await r.text();
@@ -5815,6 +5822,7 @@ async function financeSync(env) {
     // complete stored total. Their REFUNDS come from the longer refunds-only walk (16 Dec, below).
     const sinceMs = Date.now() - 6 * 86400000;
     const since = new Date(sinceMs).toISOString();
+    const range6 = finRange(since, '');                      // explicit end (finRange): an open range is not open
     const txs = [];
     /* 10 pages = 1,000 transactions per account per run. Three pages was under one busy week's
        volume (Hafiza alone holds 8,404 lifetime), and a silent cap reads as "covered". */
@@ -5824,7 +5832,7 @@ async function financeSync(env) {
          stored fees and refunds stay as they are, and the next hour tries again. */
       const r = await finFetch(env,
         'https://apiz.ebay.com/sell/finances/v1/transaction?limit=100&offset=' + (page * 100) +
-        '&filter=' + encodeURIComponent('transactionDate:[' + since + '..]'), tok, 20000);
+        '&filter=' + encodeURIComponent(range6), tok, 20000);
       if (r.status === 403) throw new Error(acct + ' finances 403 — this account\'s token still lacks sell.finances: re-consent it');
       if (!r.ok) throw new Error(acct + ' finances ' + r.status + ': ' + (await r.text()).slice(0, 120));
       /* eBay's finances endpoint answers 200 with an EMPTY BODY now and then (seen on Azhar Bhai,
@@ -42353,7 +42361,9 @@ const ROUTES = {
         throw new Error('SAY: over ' + (cap * LIM) + ' ' + type + ' transactions in the window — give a shorter from / to');
       };
       const refunds = {};
-      const nRef = await walk('REFUND', '[' + fromIso + '..]', 10, (t) => {
+      /* both ranges name their end: an open `[from..]` is silently `from` + ~90 days (finRange, above) */
+      const nowIso = new Date().toISOString();
+      const nRef = await walk('REFUND', '[' + fromIso + '..' + nowIso + ']', 10, (t) => {
         const oid = String(t.orderId || ''), amt = Number((t.amount || {}).value || 0);
         if (!oid || !amt) return;
         const r = (refunds[oid] = refunds[oid] || { sum: 0, last: '', n: 0 });
@@ -42361,7 +42371,7 @@ const ROUTES = {
         const td = String(t.transactionDate || ''); if (td > r.last) r.last = td;
       });
       const saleFees = {};
-      const saleTo = toIso ? new Date(Date.parse(toIso) + 2 * 86400000).toISOString() : '';
+      const saleTo = toIso ? new Date(Math.min(Date.parse(toIso) + 2 * 86400000, Date.parse(nowIso))).toISOString() : nowIso;
       const nSale = await walk('SALE', '[' + fromIso + '..' + saleTo + ']', 40, (t) => {
         const oid = String(t.orderId || ''), fee = Number((t.totalFeeAmount || {}).value || 0);
         if (oid && fee) saleFees[oid] = round2((saleFees[oid] || 0) + fee);
