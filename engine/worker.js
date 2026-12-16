@@ -5816,9 +5816,12 @@ async function financeSync(env) {
     /* 10 pages = 1,000 transactions per account per run. Three pages was under one busy week's
        volume (Hafiza alone holds 8,404 lifetime), and a silent cap reads as "covered". */
     for (let page = 0; page < 10; page++) {
-      const r = await ebaySignedFetch(env,
+      /* 16 Dec: deadline 20 s (finFetch). eBay's Finances host held requests open for minutes that afternoon; a
+         read with no deadline would have held this whole slot with it. A timed-out page fails this account's run,
+         stored fees and refunds stay as they are, and the next hour tries again. */
+      const r = await finFetch(env,
         'https://apiz.ebay.com/sell/finances/v1/transaction?limit=100&offset=' + (page * 100) +
-        '&filter=' + encodeURIComponent('transactionDate:[' + since + '..]'), tok);
+        '&filter=' + encodeURIComponent('transactionDate:[' + since + '..]'), tok, 20000);
       if (r.status === 403) throw new Error(acct + ' finances 403 — this account\'s token still lacks sell.finances: re-consent it');
       if (!r.ok) throw new Error(acct + ' finances ' + r.status + ': ' + (await r.text()).slice(0, 120));
       /* eBay's finances endpoint answers 200 with an EMPTY BODY now and then (seen on Azhar Bhai,
@@ -42385,8 +42388,10 @@ const ROUTES = {
           else { sum.refunds_added++; sum.refunds_added_gbp = round2(sum.refunds_added_gbp + rf.sum); }
           bump(ukDate(o.created_at).slice(0, 7), 'by_order_day', rf.sum - had);
           bump(ukDate(rf.last).slice(0, 7), 'by_refund_day', rf.sum - had);
-          touched.push({ account, day: ukDate(o.created_at) });
         }
+        /* a fee-only repair still moves the advertising tool's profit (it reads sold − fees), so its day is re-rolled
+           too; the books' redo finds nothing to change there and writes nothing */
+        if (refMove || feeMove) touched.push({ account, day: ukDate(o.created_at) });
         if (dateMove) sum.dates_set++;
         if (feeMove) { sum.fees_fixed++; sum.fees_fixed_gbp = round2(sum.fees_fixed_gbp + sf - fees); }
         if (sample.length < 12) sample.push({ order_id: oid, day: ukDate(o.created_at), status: o.status, refunded: [had, rf.sum], refund_day: ukDate(rf.last), fees: feeMove ? [fees, sf] : null });
