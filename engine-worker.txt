@@ -5727,15 +5727,23 @@ async function ebaySignedFetch(env, url, tok, init) {
       Analysis Returns column (U) and the law built on it (0.8 × (sold − sale fees − cost) − refunds), so the
       credit must not also come off the order's fees. The fees are now the SALE's own fees. */
 const FIN_REFUND_WALK_DAYS = 120;
+async function finFetch(env, url, tok, ms) {
+  /* a Finances read that cannot hang its caller: a fetch has no deadline of its own, and one that never answers
+     would hold every job queued behind it in the slot */
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms || 20000);
+  try { return await ebaySignedFetch(env, url, tok, { signal: ac.signal }); }
+  finally { clearTimeout(t); }
+}
 async function finRefundWalk(env, tok, sinceIso) {
   /* every REFUND since `sinceIso`, 1,000 to a page (one page holds about four months of one account: Amna had
      169 in 133 days). null whenever the walk could not be finished, and then the caller claims nothing from it. */
   const out = [];
   try {
     for (let page = 0; page < 5; page++) {
-      const r = await ebaySignedFetch(env,
+      const r = await finFetch(env,
         'https://apiz.ebay.com/sell/finances/v1/transaction?limit=1000&offset=' + (page * 1000) +
-        '&filter=' + encodeURIComponent('transactionDate:[' + sinceIso + '..],transactionType:{REFUND}'), tok);
+        '&filter=' + encodeURIComponent('transactionDate:[' + sinceIso + '..],transactionType:{REFUND}'), tok, 15000);
       if (r.status === 204) return out;                    // no refund at all in the reach
       if (!r.ok) return null;
       const raw = await r.text();
@@ -42305,15 +42313,25 @@ const ROUTES = {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) throw new Error('SAY: from / to as YYYY-MM-DD');
       const fromIso = from + 'T00:00:00.000Z', toIso = to ? to + 'T00:00:00.000Z' : '';
       const apply = p.apply === true;
+      const t0 = Date.now(), lap = {};
       await ensureBatchSchema(env);
+      lap.schema = Date.now() - t0;
       const tok = await ebayAccessToken(env, account);
-      const t0 = Date.now();
+      lap.token = Date.now() - t0;
+      const pages = [];
+      const LIM = Math.max(100, Math.min(1000, Number(p.limit) || 1000));
       /* the ledger, a page at a time; each page is folded into the sums and let go */
       const walk = async (type, range, cap, fold) => {
         const seen = new Set(); let n = 0;
         for (let page = 0; page < cap; page++) {
-          const r = await ebaySignedFetch(env, 'https://apiz.ebay.com/sell/finances/v1/transaction?limit=1000&offset=' + (page * 1000) +
-            '&filter=' + encodeURIComponent('transactionDate:' + range + ',transactionType:{' + type + '}'), tok);
+          const tp = Date.now();
+          let r;
+          try {
+            r = await finFetch(env, 'https://apiz.ebay.com/sell/finances/v1/transaction?limit=' + LIM + '&offset=' + (page * LIM) +
+              '&filter=' + encodeURIComponent('transactionDate:' + range + ',transactionType:{' + type + '}'), tok, 25000);
+          } catch (e) { throw new Error('SAY: eBay did not answer the ' + type + ' page ' + (page + 1) + ' within 25 s (' + JSON.stringify(lap) + ' ' + pages.join(' · ') + ') — nothing was written'); }
+          pages.push(type + ' p' + (page + 1) + ' ' + r.status + ' ' + (Date.now() - tp) + 'ms');
+          if (p.probe) return 0;
           if (r.status === 204) return n;
           if (r.status === 403) throw new Error('SAY: ' + account + ' finances 403 — this account needs re-consent');
           if (!r.ok) throw new Error('SAY: eBay answered ' + r.status + ' on ' + type + ' page ' + (page + 1) + ' — nothing was written, run it again');
@@ -42321,9 +42339,9 @@ const ROUTES = {
           if (!raw.trim()) throw new Error('SAY: eBay sent an empty ' + type + ' page ' + (page + 1) + ' — nothing was written, run it again');
           const tx = JSON.parse(raw).transactions || [];
           for (const t of tx) { const k = String(t.transactionId || ''); if (k) { if (seen.has(k)) continue; seen.add(k); } n++; fold(t); }
-          if (tx.length < 1000) return n;
+          if (tx.length < LIM) return n;
         }
-        throw new Error('SAY: over ' + cap + ',000 ' + type + ' transactions in the window — give a shorter from / to');
+        throw new Error('SAY: over ' + (cap * LIM) + ' ' + type + ' transactions in the window — give a shorter from / to');
       };
       const refunds = {};
       const nRef = await walk('REFUND', '[' + fromIso + '..]', 10, (t) => {
@@ -42339,8 +42357,11 @@ const ROUTES = {
         const oid = String(t.orderId || ''), fee = Number((t.totalFeeAmount || {}).value || 0);
         if (oid && fee) saleFees[oid] = round2((saleFees[oid] || 0) + fee);
       });
+      lap.ebay = Date.now() - t0;
+      if (p.probe) return { probe: true, lap, pages };
       const os = (await env.DB.prepare("SELECT order_id, created_at, status, ebay_fees, refunded, COALESCE(refunded_at, '') AS refunded_at FROM orders WHERE account = ?1 AND created_at >= ?2" + (toIso ? ' AND created_at < ?3' : ''))
         .bind(...[account, fromIso].concat(toIso ? [toIso] : [])).all()).results || [];
+      lap.d1 = Date.now() - t0;
       const known = new Set(os.map((o) => String(o.order_id)));
       const stmts = [], touched = [], sample = [], engineOnly = [];
       const sum = { orders: os.length, refunds_added: 0, refunds_added_gbp: 0, refunds_changed: 0, refunds_changed_gbp: 0, dates_set: 0, fees_fixed: 0, fees_fixed_gbp: 0, engine_only: 0, engine_only_gbp: 0, other_fee_diffs: 0, other_fee_diffs_gbp: 0 };
@@ -42387,7 +42408,7 @@ const ROUTES = {
         account, from, to: to || null, apply,
         ebay: { refund_tx: nRef, sale_tx: nSale, refunded_orders: Object.keys(refunds).length, refunded_orders_not_in_range: Object.keys(refunds).filter((k) => !known.has(k)).length },
         summary: sum, by_month: byMonth, would_write: stmts.length, written, books_days_changed: booksDays, adtool_days_queued: adtDays,
-        sample, engine_only: engineOnly, ms: Date.now() - t0,
+        sample, engine_only: engineOnly, ms: Date.now() - t0, lap, pages,
       };
     },
   },
