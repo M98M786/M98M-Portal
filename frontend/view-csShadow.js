@@ -171,6 +171,7 @@
     /* 15 Dec 2026 (owner): the refund box — refund-by days, ticks, Full / Partial for all ticked, one Send */
     /* 16 Dec 2026 (owner): both sheets checked every hour — every refund the team writes is accounted for, a missed one is red */
     '.cxar-rc{margin:8px 0 6px;padding:8px 10px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);font-size:12.5px;color:var(--text-2)}.cxar-rc.bad{border-color:rgba(248,81,73,.7);background:rgba(248,81,73,.06)}.cxar-rc .ln{padding:2px 0}.cxar-rc .ln b{color:var(--text)}.cxar-rc .ok{color:#3fb950;font-weight:800}.cxar-rc .no{color:#f85149;font-weight:800}.cxar-rc .wn{color:#f0b429}.cxar-rc .it{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:4px 0;border-top:1px solid rgba(255,255,255,.06)}.cxar-rc .it.red{color:#f85149}.cxar-rc .it.amb{color:#f0b429}.cxar-rc .mute{color:var(--text-3)}' +
+    '.cx-mo{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(88,166,255,.55);border-radius:9px;padding:4px 10px;background:rgba(88,166,255,.08);color:var(--text-2);white-space:nowrap;font-size:12.5px;cursor:help}.cx-mo b{color:var(--text)}.cx-mo .mo{font-weight:800;letter-spacing:.05em;color:#58a6ff;font-size:11px}.cxar-solo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px}' +
     '.cxar-due{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.cxar-due .d{border:1px solid var(--gold-line);border-radius:9px;padding:5px 10px;font-size:12px;color:var(--text-2);background:var(--panel)}.cxar-due .d b{color:var(--text)}.cxar-due .d.bad{border-color:rgba(248,81,73,.65);background:rgba(248,81,73,.07)}.cxar-due .d.bad b{color:#f85149}' +
     '.cxar-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 10px;margin:8px 0 4px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel-2);font-size:12.5px}.cxar-bar .mute{color:var(--text-3)}.cxar-chk{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--text);cursor:pointer;white-space:nowrap}.cxar-cnt{color:var(--text-2);white-space:nowrap}.cxar-cnt b{color:var(--text)}.cxar-div{width:1px;height:20px;background:var(--gold-line)}.cxar-grow{flex:1}#cxArBulkAmt{width:62px;padding:3px 6px}.cxar-send{font-weight:800;padding:6px 14px}.cxar-send.off{opacity:.45}' +
     '.cxar-msg{font-size:12px;color:var(--text-3);margin:2px 2px 6px;line-height:1.45}.cxar-msg.bad{color:#f85149;font-weight:600}.cxar-t{width:100%;border-collapse:collapse;font-size:12.5px}.cxar-t th{text-align:left;color:var(--text-3);font-weight:700;font-size:11px;letter-spacing:.02em;padding:4px 6px}.cxar-t td{padding:6px;vertical-align:top;border-top:1px solid rgba(255,255,255,.06)}.cxar-t td.by{white-space:nowrap}.cxar-t .mute{color:var(--text-3);font-size:11px}.cxar-t .ell{max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -1622,7 +1623,7 @@
     else if (fbOther.length) { var neg = fbOther.filter(function (f) { return /neg/i.test(f.type); }).length; V.push([neg ? 'warn' : '', 'No feedback on this order yet; this buyer left <b>' + fbOther.length + '</b> feedback' + (fbOther.length === 1 ? '' : 's') + ' on other orders' + (neg ? ', <b>' + neg + ' negative</b>' : ', none negative') + '.']); }
     else { V.push(['', 'No feedback from this buyer yet' + (fbl.ok ? ' <span style="opacity:.65">(confirmed with eBay just now)</span>' : fbl.error ? ' <span style="color:var(--warn)">(eBay could not be asked just now)</span>' : '') + '.']); }
     if (d.buyer_orders.length > 1) { var others = d.buyer_orders.filter(function (o) { return o.order_id !== d.order_id; }); V.push(['', 'This buyer has <b>' + others.length + '</b> other order' + (others.length === 1 ? '' : 's') + ' with us' + (others.some(function (o) { return o.account !== d.account; }) ? ' across ' + Object.keys(others.reduce(function (m, o) { m[o.account] = 1; return m; }, {})).length + ' accounts' : '') + ' — listed below.']); }
-    if (book) { V.push(['', 'Order book: tab <b>' + esc(book.tab) + '</b>, the team’s Delivery Status “<b>' + esc(book.status || '—') + '</b>”' + (book.ali_order ? ', supplier order ' + esc(book.ali_order) : '') + (book.cost ? ', cost ' + esc(book.cost) : '') + (Number(book.cancelled) ? ', <b style="color:var(--bad)">marked cancelled (yellow)</b>' : '') + '.']); }
+    if (book) { V.push(['', 'Order book: tab <b>' + esc(book.tab) + '</b>, the team’s Delivery Status “<b>' + esc(book.status || '—') + '</b>”' + (book.ali_order ? ', supplier order ' + esc(book.ali_order) : '') + (book.cost ? ', cost ' + esc(book.cost) : '') + (Number(book.cancelled) ? ', <b style="color:var(--bad)">marked cancelled (' + cxCancColour(book) + ')</b>' : '') + '.']); }
     /* 11 Dec (owner): the AliExpress order number on every case, from whichever place holds it */
     if (d.ali_order) { V.push(['', 'AliExpress order <b>' + esc(d.ali_order) + '</b>' + (d.ali_src ? ' <span style="opacity:.65">(' + esc(d.ali_src) + ')</span>' : '') + (od.ali_link ? ' · <a href="' + esc(od.ali_link) + '" target="_blank" rel="noopener">supplier listing</a>' : '') + '.']); }
     else if (d.order_id) { V.push(['bad', '<b>No AliExpress order number on file</b> for this order — not in the orders table, the order books, the processing row or the tracking inbox.']); }
@@ -1675,12 +1676,12 @@
     /* the buyer's other orders */
     if (d.buyer_orders.length) {
       h += '<div class="card"><div class="bd"><h3 style="margin-top:0">' + esc(d.buyer) + '’s orders with us · ' + d.buyer_orders.length + '</h3><table class="cx-tbl"><tr><th>Ordered</th><th>Account</th><th>Order</th><th>Item</th><th class="r">Paid</th><th>eBay status</th><th>Parcel</th><th>Team’s status</th></tr>' +
-        d.buyer_orders.map(function (o) { var t = o.trace; return '<tr' + (o.order_id === d.order_id ? ' class="me"' : '') + '><td>' + esc(cxUk(o.created_at)) + '</td><td>' + esc(o.account) + '</td><td><b>' + esc(o.order_id) + '</b></td><td>' + esc(o.title || o.item_id) + (o.variation ? ' <span style="opacity:.6">' + esc(o.variation) + '</span>' : '') + '</td><td class="r">' + cxlMoney(o.sold) + '</td><td>' + esc((o.cancel_state === 'CANCELED' ? 'CANCELLED' : o.status || '').replace(/_/g, ' ').toLowerCase()) + '</td><td>' + (t ? (t.delivered_at ? '<b style="color:var(--ok)">delivered</b> ' + esc(cxUk(t.delivered_at)) : esc(d.stage_label[t.stage] || t.stage) + (t.flag ? ' · <b style="color:var(--bad)">' + esc(d.flag_label[t.flag] || t.flag) + '</b>' : '')) : (o.tracking ? esc(o.tracking) : '<span style="opacity:.6">no tracking</span>')) + '</td><td>' + (o.book ? esc(o.book.status || '—') + (Number(o.book.cancelled) ? ' <b style="color:var(--bad)">yellow</b>' : '') : '') + '</td></tr>'; }).join('') + '</table></div></div>';
+        d.buyer_orders.map(function (o) { var t = o.trace; return '<tr' + (o.order_id === d.order_id ? ' class="me"' : '') + '><td>' + esc(cxUk(o.created_at)) + '</td><td>' + esc(o.account) + '</td><td><b>' + esc(o.order_id) + '</b></td><td>' + esc(o.title || o.item_id) + (o.variation ? ' <span style="opacity:.6">' + esc(o.variation) + '</span>' : '') + '</td><td class="r">' + cxlMoney(o.sold) + '</td><td>' + esc((o.cancel_state === 'CANCELED' ? 'CANCELLED' : o.status || '').replace(/_/g, ' ').toLowerCase()) + '</td><td>' + (t ? (t.delivered_at ? '<b style="color:var(--ok)">delivered</b> ' + esc(cxUk(t.delivered_at)) : esc(d.stage_label[t.stage] || t.stage) + (t.flag ? ' · <b style="color:var(--bad)">' + esc(d.flag_label[t.flag] || t.flag) + '</b>' : '')) : (o.tracking ? esc(o.tracking) : '<span style="opacity:.6">no tracking</span>')) + '</td><td>' + (o.book ? esc(o.book.status || '—') + (Number(o.book.cancelled) ? ' <b style="color:var(--bad)">' + cxCancColour(o.book) + '</b>' : '') : '') + '</td></tr>'; }).join('') + '</table></div></div>';
     }
     /* the books, the item, the raw answer */
     h += '<div class="card"><div class="bd">';
     if (d.books.length || d.proc) {
-      h += '<h3 style="margin-top:0">The order books</h3><table class="cx-tbl"><tr><th>Book / tab</th><th>Day</th><th>Account</th><th>Tracking</th><th>Delivery Status</th><th>Supplier order</th><th>Cost</th><th>Mark</th><th>Synced</th></tr>' + d.books.map(function (b) { return '<tr><td>' + esc(b.tab) + '</td><td>' + esc(b.day) + '</td><td>' + esc(b.account) + '</td><td>' + esc(b.tracking) + '</td><td><b>' + esc(b.status || '—') + '</b>' + (Number(b.cancelled) ? ' <b style="color:var(--bad)">yellow</b>' : '') + '</td><td>' + esc(b.ali_order) + '</td><td>' + esc(b.cost) + '</td><td>' + esc(b.mark || '') + '</td><td>' + esc(cxUk(b.synced_at)) + '</td></tr>'; }).join('') + '</table>';
+      h += '<h3 style="margin-top:0">The order books</h3><table class="cx-tbl"><tr><th>Book / tab</th><th>Day</th><th>Account</th><th>Tracking</th><th>Delivery Status</th><th>Supplier order</th><th>Cost</th><th>Mark</th><th>Synced</th></tr>' + d.books.map(function (b) { return '<tr><td>' + esc(b.tab) + '</td><td>' + esc(b.day) + '</td><td>' + esc(b.account) + '</td><td>' + esc(b.tracking) + '</td><td><b>' + esc(b.status || '—') + '</b>' + (Number(b.cancelled) ? ' <b style="color:var(--bad)">' + cxCancColour(b) + '</b>' : '') + '</td><td>' + esc(b.ali_order) + '</td><td>' + esc(b.cost) + '</td><td>' + esc(b.mark || '') + '</td><td>' + esc(cxUk(b.synced_at)) + '</td></tr>'; }).join('') + '</table>';
       if (d.proc) { h += '<div style="font-size:12px;color:var(--text-2);margin-top:6px">Processing row: tab ' + esc(d.proc.tab) + ' · supplier order ' + esc(d.proc.ali_order || '—') + ' · cost ' + esc(d.proc.cost || '—') + ' · delivery status “' + esc(d.proc.delivery_status || '—') + '” · sheet status ' + esc(d.proc.sheet_status || '—') + (d.proc.updated_by ? ' · by ' + esc(d.proc.updated_by) + ' ' + esc(cxUk(d.proc.updated_at)) : '') + '</div>'; }
     } else { h += '<div class="cx-hint" style="padding:0 0 6px">This order is not in any mirrored order book (the books cover the last 14 days).</div>'; }
     if (d.items.length) { h += '<h3>The listing</h3>' + d.items.map(function (it) { var f = (d.item_facts || []).filter(function (x) { return x.item_id === it.item_id; })[0]; return '<div style="font-size:12.5px;color:var(--text-2)"><b style="color:var(--text)">' + esc(it.title) + '</b> · item ' + esc(it.item_id) + ' · ' + esc(it.account) + ' · ' + cxlMoney(it.price) + ' · ' + esc(it.status || '') + (f && f.ali_cost ? ' · supplier cost ' + cxlMoney(f.ali_cost) : '') + (f && f.sup1_link ? ' · <a href="' + esc(f.sup1_link) + '" target="_blank" rel="noopener">supplier link</a>' : '') + ' · <a href="https://www.ebay.co.uk/itm/' + esc(it.item_id) + '" target="_blank" rel="noopener">on eBay</a></div>'; }).join(''); }
@@ -1989,7 +1990,7 @@
       '<div class="ln">RETURNS &amp; REFUNDS · ' + pl(t.refunds || 0, 'refund', 'refunds') + ' written on ' + (t.tabs || 0) + ' tabs: ' + (t.on_mid || 0) + ' on the Midnight sheet · ' + (t.paid || 0) + ' refunded on eBay directly' +
         (t.open_return ? ' · ' + t.open_return + ' waiting for an open eBay return' : '') + (t.unchecked ? ' · <span class="wn">' + t.unchecked + ' not checked yet (next hour)</span>' : '') + ' · ' + verdict(rMiss) + '</div>';
     co.forEach(function (c) {
-      h += '<div class="it red"><span>⏰ Midnight row ' + esc(c.row) + ' · <b>' + esc(c.account) + '</b> · ' + esc(c.id) + (c.amount ? ' · about ' + cxArMoney(c.amount) : '') + (c.deadline ? ' · eBay refund-by ' + esc(cxArDayName(c.deadline)) + ', ' + esc(cxArClock(c.deadline)) + ' UK' : '') +
+      h += '<div class="it red"><span>⏰ Midnight row ' + esc(c.row) + ' · <b>' + esc(c.account) + '</b> · ' + esc(c.id) + (cxEarn(c) != null ? ' · <span title="' + esc(cxEarnTip(c, c.amount)) + '">' + cxArMoney(cxEarn(c)) + ' order earning</span>' : c.amount ? ' · <span title="' + esc(cxEarnTip(c, c.amount)) + '">order earning not known yet</span>' : '') + (c.deadline ? ' · eBay refund-by ' + esc(cxArDayName(c.deadline)) + ', ' + esc(cxArClock(c.deadline)) + ' UK' : '') +
         ' — approved, but taken off this box with Done ✓ ' + esc(cxUk(c.cleared_at)) + ' UK; eBay shows it NOT refunded</span><span class="cx-box sm" data-ar-back="' + esc(c.id) + '">Bring back</span></div>';
     });
     missed.forEach(function (x) {
@@ -2025,6 +2026,37 @@
     return '<span class="cxar-left' + (h < 24 ? ' bad' : h < 48 ? ' warn' : '') + '">' + (h < 1 ? 'under 1 h left' : h < 48 ? h + ' h left' : Math.floor(h / 24) + ' days left') + '</span>';
   }
   function cxArMoney(v) { return '£' + (Number(v) || 0).toFixed(2); }
+  /* 16 Dec 2026 (owner): a cancellation the Engine accepted is ORANGE on the order sheet; the team's own mark stays yellow */
+  function cxCancColour(b) { return /orange/i.test(String((b && b.mark) || '')) ? 'orange' : 'yellow'; }
+  /* 16 Dec 2026 (owner: "don't show me the product's total price — show its ORDER EARNING, wherever you show a price"):
+     order earning = the order total less eBay's fees on the sale (the RETURNS sheet's PRODUCT ORDER EARNING), sent by the
+     Engine on every row; null until eBay's fees have landed. What the buyer gets back stays in the hover. A partial
+     refund costs only what it gives back, so its share is the smaller of the two. */
+  function cxEarn(r) { return r && r.earning != null && r.earning !== '' && isFinite(Number(r.earning)) ? Number(r.earning) : null; }
+  function cxEarnShare(r, paid) { var e = cxEarn(r); return e == null ? null : (paid != null ? Math.max(0, Math.min(e, Number(paid) || 0)) : e); }
+  function cxEarnTip(r, paid) {
+    var e = cxEarn(r), tot = Number(r && r.order_total) || 0, give = paid != null ? Number(paid) || 0 : Number(r && (r.ebay_amount || r.amount)) || 0;
+    return (e != null ? 'Order earning ' + cxArMoney(e) + (tot > 0 ? ' = order total ' + cxArMoney(tot) + ' − eBay fees ' + cxArMoney(tot - e) : '') : 'Order earning not known yet — eBay’s fees on this sale are not in') +
+      (give > 0 ? ' · the buyer gets back ' + cxArMoney(give) : '');
+  }
+  /* this UK month's tally (December = 1 Dec 00:00 UK to now; on 1 January it starts again at 0), from the Engine */
+  function cxMonthPill(m, kind) {
+    if (!m) { return ''; }
+    var mon = String(m.month || '').toUpperCase() || 'THIS MONTH';
+    if (kind === 'refunds') {
+      var R = m.refunds || {}; if (R.n == null) { return ''; }
+      var tip = mon + ' so far (UK time, from the 1st 00:00): ' + R.n + ' refund' + (R.n === 1 ? '' : 's') + ' paid back to buyers on returns and orders · order earning ' + cxArMoney(R.earning) +
+        ' (a partial refund counts only what it gave back)' + (R.unknown ? ' · ' + R.unknown + ' not priced yet (eBay’s fees not in)' : '') + (R.just_sent ? ' · ' + R.just_sent + ' sent from this box that eBay’s money record does not show yet' : '') +
+        ' · cancellations are counted in the Buyer cancellations box · starts again at 0 on the 1st of next month' + (m.at ? ' · counted ' + cxUk(m.at) + ' UK' : '');
+      return '<span class="cx-mo" title="' + esc(tip) + '"><span class="mo">' + esc(mon) + '</span><b>' + R.n + '</b> refund' + (R.n === 1 ? '' : 's') + ' · <b>' + cxArMoney(R.earning) + '</b> order earning' + (R.unknown ? ' <span class="mute">+' + R.unknown + ' not priced</span>' : '') + '</span>';
+    }
+    var C = m.cancels || {}; if (C.came == null) { return ''; }
+    var tipC = mon + ' so far (UK time, from the 1st 00:00): ' + C.came + ' cancellation' + (C.came === 1 ? '' : 's') + ' on eBay — ' + (C.by_buyer || 0) + ' asked by buyers' + (C.by_us ? ', ' + C.by_us + ' cancelled by us' : '') +
+      (C.open ? ' · ' + C.open + ' still open' : '') + ' · ' + (C.refunded || 0) + ' refunded · order earning ' + cxArMoney(C.earning) +
+      (C.us_refunded ? ' (of it ' + C.us_refunded + ' we cancelled ourselves, ' + cxArMoney(C.us_earning) + ')' : '') +
+      (C.unknown ? ' · ' + C.unknown + ' not priced yet (eBay’s fees not in)' : '') + ' · starts again at 0 on the 1st of next month' + (m.at ? ' · counted ' + cxUk(m.at) + ' UK' : '');
+    return '<span class="cx-mo" title="' + esc(tipC) + '"><span class="mo">' + esc(mon) + '</span><b>' + C.came + '</b> cancellation' + (C.came === 1 ? '' : 's') + (C.by_us ? ' <span class="mute">(' + (C.by_buyer || 0) + ' buyers · ' + C.by_us + ' ours)</span>' : '') + ' · <b>' + (C.refunded || 0) + '</b> refunded · <b>' + cxArMoney(C.earning) + '</b> order earning' + (C.unknown ? ' <span class="mute">+' + C.unknown + ' not priced</span>' : '') + '</span>';
+  }
   /* eBay's refusal in plain words; the raw answer stays on hover */
   function cxArWhy(r) {
     var n = String(r.note || ''), m = n.match(/"message"\s*:\s*"([^"]+)"/), code = (n.match(/\((\d{3})\)/) || [])[1] || '';
@@ -2077,7 +2109,7 @@
   }
   /* the Send's answer, row by row, read off the box as it stands now (so a Midnight row written later shows ✓ too) */
   function cxArResSum() {
-    var R = CXAR.res, out = { lines: [], ok: 0, no: 0, run: 0, sum: 0, okRefs: [], words: '' };
+    var R = CXAR.res, out = { lines: [], ok: 0, no: 0, run: 0, sum: 0, earn: 0, okRefs: [], words: '' };
     if (!R) { return out; }
     var by = {}; ((CXAR.data || {}).rows || []).forEach(function (x) { by[x.ref] = x; });
     ((CXAR.data || {}).cleared || []).forEach(function (c) { if (!by[c.ref]) { by[c.ref] = c; } });
@@ -2093,15 +2125,17 @@
       var gone = x.cleared_at ? ' <span class="mute">· cleared ✓</span>' : '';
       var answered = CXAR_FIN.indexOf(x.status) >= 0 || x.status === 'FAILED' || x.stale;
       if ((x.status === 'SENDING' && !x.stale) || (!R.done && !answered)) { out.run++; out.lines.push({ k: 'run', h: who + ' — with eBay now…' }); return; }
-      if (x.status === 'SENT') { out.ok++; out.sum += Number(x.amount) || 0; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — <b>refunded ' + cxArMoney(x.amount) + '</b>' + sheet(x) + gone }); return; }
-      if (x.status === 'ALREADY_DONE') { out.ok++; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — eBay had already refunded ' + cxArMoney(x.amount) + ' · recorded, nothing sent' + sheet(x) + gone }); return; }
+      /* 16 Dec 2026 (owner): the money is said as ORDER EARNING; what the buyer got back is in the hover */
+      var xe = cxEarnShare(x, x.amount || x.ebay_amount), xeTxt = xe != null ? cxArMoney(xe) + ' order earning' : 'order earning not known yet', xTip = esc(cxEarnTip(x, x.amount || x.ebay_amount));
+      if (x.status === 'SENT') { out.ok++; out.sum += Number(x.amount) || 0; out.earn += xe || 0; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — <b title="' + xTip + '">refunded · ' + xeTxt + '</b>' + sheet(x) + gone }); return; }
+      if (x.status === 'ALREADY_DONE') { out.ok++; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — <span title="' + xTip + '">eBay had already refunded it (' + xeTxt + ')</span> · recorded, nothing sent' + sheet(x) + gone }); return; }
       if (x.status === 'CLOSED_ON_EBAY') { out.ok++; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — closed on eBay · nothing sent' + gone }); return; }
       if (x.status === 'FAILED' || x.stale) { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: ' + esc(x.stale ? 'stopped before eBay answered — nothing sent' : cxArWhy(x)) + ' <span class="mute">· still ticked below: press Send again, or a person refunds it in Seller Hub</span>' }); return; }
       out.lines.push({ k: 'info', h: who + ' — ' + esc((CXAR_ST[x.status] || [x.status])[0]) });
     });
     (R.refused || []).forEach(function (x) { out.no++; out.lines.push({ k: 'no', h: esc(x.ref) + ' — not taken: ' + esc(x.note || '') }); });
     var parts = [];
-    if (out.ok) { parts.push(out.ok + ' done' + (out.sum ? ' (' + cxArMoney(out.sum) + ' refunded)' : '') + ' ✓'); }
+    if (out.ok) { parts.push(out.ok + ' done' + (out.earn ? ' (' + cxArMoney(out.earn) + ' order earning)' : '') + ' ✓'); }
     if (out.no) { parts.push(out.no + ' NOT refunded ✗'); }
     if (out.run) { parts.push(out.run + ' still with eBay'); }
     out.words = parts.join(' · ') || 'nothing to report';
@@ -2128,7 +2162,11 @@
     var canTick = function (r) { return cxArSendable(r) && !!r.go; };
     var refAmt = function (r) { return CXAR.pick[r.ref] === 'PARTIAL' ? (Number(CXAR.amt[r.ref]) || 0) : (Number(r.ebay_amount) || 0); };
     var sumOf = function (list) { return list.reduce(function (a, r) { return a + refAmt(r); }, 0); };
-    var tickable = open.filter(canTick), ticked = tickable.filter(function (r) { return CXAR.tick[r.ref]; }), tSum = sumOf(ticked);
+    /* 16 Dec 2026 (owner): every £ on this box is the ORDER EARNING — a partial costs only what it gives back */
+    var refEarn = function (r) { return cxEarnShare(r, CXAR.pick[r.ref] === 'PARTIAL' ? (Number(CXAR.amt[r.ref]) || 0) : null); };
+    var earnOf = function (list) { var o = { s: 0, u: 0 }; list.forEach(function (r) { var e = refEarn(r); if (e == null) { o.u++; } else { o.s += e; } }); return o; };
+    var earnTxt = function (list) { var o = earnOf(list); return cxArMoney(o.s) + ' order earning' + (o.u ? ' (+' + o.u + ' not priced yet)' : ''); };
+    var tickable = open.filter(canTick), ticked = tickable.filter(function (r) { return CXAR.tick[r.ref]; }), tSum = sumOf(ticked), tE = earnOf(ticked);
     /* 16 Dec 2026 (owner: "if the customer closed it there is no need to refund — end the wastage"): a row whose return or
        request the BUYER closed on eBay is never ticked by "Tick all" or a day's tick — only by its own box, on purpose */
     var warnOf = function (r) { return (r.checks || []).filter(function (c) { return c.warn; })[0] || null; };
@@ -2143,42 +2181,51 @@
     var sh = CXAR.data.sheet, shRows = (sh && sh.rows) || [];
     var shUnd = shRows.filter(function (x) { return x.state === 'URGENT' || x.state === 'PENDING'; }).length, shUrg = shRows.filter(function (x) { return x.state === 'URGENT'; }).length;
     var h = '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('ar', 'Approved refunds · 11:30 PM UK', (open.length ? open.length + ' approved, waiting for Send' : 'nothing approved waiting') +
-        (today.length ? ' · <span style="color:#f85149">' + today.length + ' due by ' + esc(cxArClock(today[0].deadline)) + ' UK today (' + cxArMoney(sumOf(today)) + ')</span>' : '') +
+        (today.length ? ' · <span style="color:#f85149">' + today.length + ' due by ' + esc(cxArClock(today[0].deadline)) + ' UK today (' + esc(earnTxt(today)) + ')</span>' : '') +
         (shUnd ? ' · ' + shUnd + ' on the Midnight sheet waiting for Approved / Disapproved' + (shUrg ? ' (<span style="color:#f85149">' + shUrg + ' urgent</span>)' : '') : '') + (fin.length ? ' · ' + fin.length + ' finished' : '') +
         (cxArReconBad(CXAR.data.recon) ? ' · <span style="color:#f85149;font-weight:800">⚠ ' + cxArReconBad(CXAR.data.recon) + ' approved refund' + (cxArReconBad(CXAR.data.recon) > 1 ? 's' : '') + ' not in this box</span>' : '')) +
       (folded ? '' : '<span class="r">read from Midnight Return Tasks every hour · a refund goes to eBay only on your Send' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span>') + '</div>';
-    if (folded) { cxBoxPut(box, '#f0b429', h); cxBoxBind(box, cxArPaint); return; }
+    if (folded) {
+      var moF = cxMonthPill(CXAR.data.month, 'refunds');
+      if (moF) { h = h.replace(/<\/div>$/, '') + '<span class="r">' + moF + '</span></div>'; }
+      cxBoxPut(box, '#f0b429', h); cxBoxBind(box, cxArPaint); return;
+    }
     h += cxArResHtml();
     h += cxArReconHtml(CXAR.data.recon);
-    if (!rows.length) { h += '<div class="mute" style="padding:6px 0">Nothing approved is waiting. Rows marked Approved in the sheet arrive here within the hour.</div>'; }
+    if (!rows.length) { var mo0 = cxMonthPill(CXAR.data.month, 'refunds'); h += (mo0 ? '<div class="cxar-solo">' + mo0 + '</div>' : '') + '<div class="mute" style="padding:6px 0">Nothing approved is waiting. Rows marked Approved in the sheet arrive here within the hour.</div>'; }
     else {
       /* by when: one line per day */
       if (open.length) {
         h += '<div class="cxar-due">' + keys.map(function (k) {
           var g = groups[k], dl = g[0].deadline, w = dl ? cxArWhen(dl) : '', hot = w === 'today' || w === 'passed';
           return '<span class="d' + (hot ? ' bad' : '') + '">' + (dl ? '<b>' + (w === 'today' ? 'Today' : w === 'tomorrow' ? 'Tomorrow' : w === 'passed' ? 'Passed' : esc(cxArDayName(dl))) + '</b> · refund by ' + esc(cxArDayName(dl)) + ', ' + esc(cxArClock(dl)) + ' UK' : '<b>Orders</b> · eBay sets no date') +
-            ' — ' + g.length + ' · ' + cxArMoney(g.reduce(function (a, r) { return a + (Number(r.ebay_amount) || 0); }, 0)) + (dl ? ' · ' + cxArLeftHtml(dl) : '') + '</span>';
+            ' — ' + g.length + ' · ' + esc(earnTxt(g)) + (dl ? ' · ' + cxArLeftHtml(dl) : '') + '</span>';
         }).join('') + '</div>';
       }
+      /* 16 Dec 2026 (owner: "next to the ticked total, a box that keeps adding up this month's refunds"): the month's
+         tally sits in the bar beside Ticked; with nothing to tick it stands on its own line */
+      var moPill = cxMonthPill(CXAR.data.month, 'refunds');
+      if (!tickable.length && moPill) { h += '<div class="cxar-solo">' + moPill + '</div>'; }
       /* the one bar: tick all, Full / Partial for every ticked row, ONE Send */
       if (tickable.length) {
         var allOn = bulkable.length > 0 && bulkable.every(function (r) { return CXAR.tick[r.ref]; }), armedAll = CXAR.arm === 'ALL' && Date.now() - CXAR.armAt < 10000;
         h += '<div class="cxar-bar">' +
           '<label class="cxar-chk"><input type="checkbox" id="cxArTickAll"' + (allOn ? ' checked' : '') + (CXAR.busy ? ' disabled' : '') + '> Tick all ' + bulkable.length + '</label>' +
           (nWarn ? '<span class="mute" style="color:#f0b429" title="The buyer closed the return or request on eBay — tick such a row by itself only if the team still wants to refund it">' + nWarn + ' the buyer closed — left out</span>' : '') +
-          '<span class="cxar-cnt">Ticked <b>' + ticked.length + '</b> · <b>' + cxArMoney(tSum) + '</b></span>' +
+          '<span class="cxar-cnt"' + (ticked.length ? ' title="' + esc('Order earning on the ticked rows · the buyers get back ' + cxArMoney(tSum) + ' in all') + '"' : '') + '>Ticked <b>' + ticked.length + '</b> · <b>' + cxArMoney(tE.s) + '</b> order earning' + (tE.u ? ' <span class="mute">(+' + tE.u + ' not priced yet)</span>' : '') + '</span>' +
+          moPill +
           '<span class="cxar-div"></span><span class="mute">For every ticked row:</span>' +
           '<span class="cx-box sm" id="cxArAllFull">Full refund — all ticked</span>' +
           '<span class="cx-box sm" id="cxArAllPart">Partial — all ticked</span>' +
           '<input id="cxArBulkAmt" value="' + esc(CXAR.bulkAmt) + '" inputmode="decimal" placeholder="' + (CXAR.bulkUnit === '%' ? '50' : '2.00') + '" title="How much of each ticked refund">' +
           '<span class="cx-box sm' + (CXAR.bulkUnit === '%' ? ' on' : '') + '" data-ar-unit="%">% of each</span><span class="cx-box sm' + (CXAR.bulkUnit === '£' ? ' on' : '') + '" data-ar-unit="£">£ each</span>' +
           '<span class="cxar-grow"></span>' +
-          '<span class="cx-box on cxar-send' + (!ticked.length && !CXAR.busy ? ' off' : '') + '" id="cxArGo" style="' + (armedAll ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' +
-            (CXAR.busy ? 'Sending…' : armedAll ? 'Press again: send ' + ticked.length + ' refund' + (ticked.length > 1 ? 's' : '') + ' · ' + cxArMoney(tSum) + ' to eBay ▸' : 'Send ' + (ticked.length ? ticked.length + ' ticked · ' + cxArMoney(tSum) : '— tick rows first') + ' ▸') + '</span>' +
+          '<span class="cx-box on cxar-send' + (!ticked.length && !CXAR.busy ? ' off' : '') + '" id="cxArGo"' + (ticked.length ? ' title="' + esc('eBay refunds the buyers ' + cxArMoney(tSum) + ' in all · order earning ' + cxArMoney(tE.s)) + '"' : '') + ' style="' + (armedAll ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' +
+            (CXAR.busy ? 'Sending…' : armedAll ? 'Press again: send ' + ticked.length + ' refund' + (ticked.length > 1 ? 's' : '') + ' to eBay · ' + cxArMoney(tE.s) + ' earning ▸' : 'Send ' + (ticked.length ? ticked.length + ' ticked · ' + cxArMoney(tE.s) + ' earning' : '— tick rows first') + ' ▸') + '</span>' +
           '</div>';
       }
       h += '<div class="cxar-msg' + (/NOT refunded|Not sent|Lost touch/.test(CXAR.msg || '') ? ' bad' : '') + '">' + esc(CXAR.msg || (open.length ? 'Each ticked row is read again on eBay the moment before it is sent. A case refunded once can never be sent again.' : '')) + '</div>';
-      h += '<table class="cxar-t"><thead><tr><th style="width:26px"></th><th>Refund by</th><th>Account · case</th><th>eBay holds</th><th>Refund</th><th>Where it stands</th><th></th></tr></thead><tbody>';
+      h += '<table class="cxar-t"><thead><tr><th style="width:26px"></th><th>Refund by</th><th>Account · case</th><th title="The order total less eBay’s fees on the sale — hover a figure for what the buyer gets back">Order earning</th><th>Refund</th><th>Where it stands</th><th></th></tr></thead><tbody>';
       var rowHtml = function (r) {
         var dn = '';
         if (!(r.status === 'SENDING' && !r.stale)) {
@@ -2193,14 +2240,19 @@
         if (r.deadline && sheetDay && sheetDay.toLowerCase() !== cxArDayShort(r.deadline).toLowerCase() && !/REFUND/i.test(sheetDay)) { by += '<div class="mute">sheet: ' + esc(sheetDay) + '</div>'; }
         /* the case */
         var cs = '<b>' + esc(r.account) + '</b> · ' + (r.kind === 'RETURN' ? 'return ' : 'order ') + esc(r.ref) + ' <span class="mute">· row ' + esc(r.row_no) + '</span><div class="mute ell" title="' + esc(r.title || '') + '">' + esc(String(r.title || '')) + '</div>';
-        var amt = '<b>' + cxArMoney(r.ebay_amount) + '</b>' + (/REFUND|PARTIAL/i.test(sheetDay) ? '<div class="mute">sheet: ' + esc(sheetDay.toLowerCase()) + '</div>' : '');
+        /* 16 Dec 2026 (owner): the ORDER EARNING, not the order total — what the buyer gets back is in the hover */
+        var e0 = cxEarn(r), eTip = cxEarnTip(r, null);
+        var amt = (e0 != null ? '<b title="' + esc(eTip) + '" style="cursor:help">' + cxArMoney(e0) + '</b>' : '<span class="mute" title="' + esc(eTip) + '" style="cursor:help">not known yet</span>') +
+          (/REFUND|PARTIAL/i.test(sheetDay) ? '<div class="mute">sheet: ' + esc(sheetDay.toLowerCase()) + '</div>' : '');
+        var fullTxt = 'Full' + (e0 != null ? ' · ' + cxArMoney(e0) : '');
+        var paidPart = function () { return r.choice === 'PARTIAL' ? 'Partial ' + cxArMoney(r.amount) : fullTxt; };
         /* the pick */
         var pick = '';
         if (can) {
-          pick = '<span class="cx-box sm' + (p === 'FULL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL">Full ' + cxArMoney(r.ebay_amount) + '</span> <span class="cx-box sm' + (p === 'PARTIAL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="PARTIAL">Partial</span>' +
-            (p === 'PARTIAL' ? ' £<input data-ar-amt="' + esc(r.ref) + '" value="' + esc(CXAR.amt[r.ref] || '') + '" inputmode="decimal" style="width:58px">' : '');
-        } else if (r.status === 'SENT' || r.status === 'ALREADY_DONE') { pick = '<b>' + esc(r.choice === 'PARTIAL' ? 'Partial ' + cxArMoney(r.amount) : 'Full ' + cxArMoney(r.amount || r.ebay_amount)) + '</b>'; }
-        else if (r.status === 'SENDING' && !r.stale) { pick = '<b>' + esc(r.choice === 'PARTIAL' ? 'Partial ' + cxArMoney(r.amount) : 'Full ' + cxArMoney(r.ebay_amount)) + '</b>'; }
+          pick = '<span class="cx-box sm' + (p === 'FULL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="FULL" title="' + esc('Full refund · ' + eTip) + '">' + esc(fullTxt) + '</span> <span class="cx-box sm' + (p === 'PARTIAL' ? ' on' : '') + '" data-ar="' + esc(r.ref) + '" data-p="PARTIAL" title="A part of the money back — type what the buyer gets">Partial</span>' +
+            (p === 'PARTIAL' ? ' £<input data-ar-amt="' + esc(r.ref) + '" value="' + esc(CXAR.amt[r.ref] || '') + '" inputmode="decimal" style="width:58px" title="What the buyer gets back">' : '');
+        } else if (r.status === 'SENT' || r.status === 'ALREADY_DONE') { pick = '<b title="' + esc(cxEarnTip(r, r.choice === 'PARTIAL' ? r.amount : (r.amount || r.ebay_amount))) + '">' + esc(paidPart()) + '</b>'; }
+        else if (r.status === 'SENDING' && !r.stale) { pick = '<b title="' + esc(eTip) + '">' + esc(paidPart()) + '</b>'; }
         else if (!r.go && r.status === 'ALREADY') { pick = '<span class="mute">recorded on the next pull — eBay already refunded it</span>'; }
         /* where it stands */
         var st = r.stale ? ['Stopped before eBay answered — nothing sent; tick it and Send again', '#f85149'] : (CXAR_ST[r.status] || [r.status, '#8b949e']);
@@ -2232,7 +2284,7 @@
         h += '<tr class="g' + (w === 'today' || w === 'passed' ? ' bad' : '') + '"><td>' + (gt.length ? '<input type="checkbox" data-ar-gtick="' + esc(k) + '"' + (gOn ? ' checked' : '') + (CXAR.busy ? ' disabled' : '') + ' title="Tick these ' + gt.length + '">' : '') + '</td><td colspan="6">' +
           (dl ? 'Refund by <b>' + esc(cxArDayName(dl)) + ', ' + esc(cxArClock(dl)) + ' UK</b>' + (w === 'today' ? ' · <b>today</b>' : w === 'tomorrow' ? ' · tomorrow' : '') + ' · ' + cxArLeftHtml(dl)
             : '<b>Orders</b> · eBay sets no refund-by date on an order — approved on the sheet, refunded when you send') +
-          ' <span class="mute">— ' + what + ' · ' + cxArMoney(g.reduce(function (a, r) { return a + (Number(r.ebay_amount) || 0); }, 0)) + '</span></td></tr>';
+          ' <span class="mute">— ' + what + ' · ' + esc(earnTxt(g)) + '</span></td></tr>';
         g.forEach(function (r) { h += rowHtml(r); });
       });
       if (fin.length) {
@@ -2299,7 +2351,7 @@
       if (CXAR.busy) { return; }
       if (!ticked.length) { toast('Tick the rows first (or Tick all)'); return; }
       ticked.forEach(function (r) { CXAR.pick[r.ref] = 'FULL'; }); CXAR.arm = null; cxArPaint();
-      toast('Full refund set on ' + ticked.length + ' ticked row' + (ticked.length > 1 ? 's' : '') + ' — ' + cxArMoney(sumOf(ticked)) + '. Press Send when ready.');
+      toast('Full refund set on ' + ticked.length + ' ticked row' + (ticked.length > 1 ? 's' : '') + ' — ' + earnTxt(ticked) + '. Press Send when ready.');
     }; }
     var bi = $('cxArBulkAmt'); if (bi) { bi.oninput = function () { CXAR.bulkAmt = bi.value; }; }
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-unit]'), function (el) { el.onclick = function () { CXAR.bulkUnit = el.getAttribute('data-ar-unit'); cxArPaint(); }; });
@@ -2316,7 +2368,7 @@
         CXAR.pick[r.ref] = 'PARTIAL'; CXAR.amt[r.ref] = a.toFixed(2);
       });
       CXAR.arm = null; cxArPaint();
-      toast('Partial set on ' + ticked.length + ' ticked row' + (ticked.length > 1 ? 's' : '') + ' — ' + cxArMoney(sumOf(ticked)) + ' in all' + (capped ? ' (' + capped + ' capped at what eBay holds)' : '') + '. Check the amounts, then Send.');
+      toast('Partial set on ' + ticked.length + ' ticked row' + (ticked.length > 1 ? 's' : '') + ' — the buyers get back ' + cxArMoney(sumOf(ticked)) + ' in all · ' + earnTxt(ticked) + (capped ? ' (' + capped + ' capped at what the buyer paid)' : '') + '. Check the amounts, then Send.');
     }; }
     /* ONE Send for every ticked row — no browser pop-up: a second press on the same button within 10 s, red when armed */
     var send = function () {
@@ -2325,7 +2377,7 @@
       ticked.forEach(function (r) {
         var p = CXAR.pick[r.ref] === 'PARTIAL' ? 'PARTIAL' : 'FULL', a = p === 'PARTIAL' ? Math.round(Number(CXAR.amt[r.ref]) * 100) / 100 : 0;
         if (p === 'PARTIAL' && !(a > 0)) { bad = 'Row ' + r.row_no + ': type the partial amount'; }
-        if (p === 'PARTIAL' && Number(r.ebay_amount) > 0 && a > Number(r.ebay_amount) + 0.005) { bad = 'Row ' + r.row_no + ': partial £' + a.toFixed(2) + ' is more than eBay holds (' + cxArMoney(r.ebay_amount) + ')'; }
+        if (p === 'PARTIAL' && Number(r.ebay_amount) > 0 && a > Number(r.ebay_amount) + 0.005) { bad = 'Row ' + r.row_no + ': partial £' + a.toFixed(2) + ' is more than the buyer paid (' + cxArMoney(r.ebay_amount) + ')'; }
         items.push({ ref: r.ref, choice: p, amount: a });
       });
       if (bad) { toast(bad); return; }
@@ -2462,23 +2514,29 @@
     rows.sort(function (a, b) { return (whenOf(a) - whenOf(b)) || ((Date.parse(a.deadline || '') || 9e15) - (Date.parse(b.deadline || '') || 9e15)); });
     var person = function (r) { return r.auto === 'REVIEW' || r.auto === 'FAILED'; };
     var acc = rows.filter(function (r) { return r.decision === 'ACCEPT' && !person(r); }), dec = rows.filter(function (r) { return r.decision === 'DECLINE' && !person(r); }), rev = rows.filter(person);
-    var accSum = acc.reduce(function (s, r) { return s + (Number(r.amount) || 0); }, 0);
+    /* 16 Dec 2026 (owner): the money is the ORDER EARNING (order total − eBay's fees), never the order total */
+    var accE = { s: 0, u: 0 }; acc.forEach(function (r) { var e = cxEarnShare(r, r.amount); if (e == null) { accE.u++; } else { accE.s += e; } });
+    var cnEarn = function (r) { var e = cxEarnShare(r, r.amount); return e != null ? cxArMoney(e) + ' order earning' : 'order earning not known yet'; };
     var folded = cxBoxFolded('cn');
     var state = live ? '<b style="color:#3fb950">LIVE</b> — the Engine answers on eBay' : '<b style="color:#f0b429">SHADOW</b> — watching only, nothing goes to eBay';
     var sum = state + ' · ' + (rows.length ? rows.length + ' open' : 'none open') +
-      (acc.length ? ' · ' + acc.length + (live ? ' to accept' : ' would be accepted') + ' (£' + accSum.toFixed(2) + ')' : '') +
+      (acc.length ? ' · ' + acc.length + (live ? ' to accept' : ' would be accepted') + ' (' + cxArMoney(accE.s) + ' order earning' + (accE.u ? ', +' + accE.u + ' not priced' : '') + ')' : '') +
       (dec.length ? ' · ' + dec.length + (live ? ' to decline' : ' would be declined') : '') +
       (rev.length ? ' · <span style="color:#f85149">' + rev.length + ' for a person</span>' : '');
+    /* 16 Dec 2026 (owner: "the same for cancellations — how many came this month, and how much they refunded in order
+       earning; each month on its own"): the month's tally, folded or open */
+    var moC = cxMonthPill(d.month, 'cancels');
     var h = '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('cn', 'Buyer cancellations · 00:00 UK', sum) +
-      (folded ? '' : '<span class="r">read from eBay every hour · decided from the order book</span>') + '</div>';
+      (folded ? (moC ? '<span class="r">' + moC + '</span>' : '') : '<span class="r">read from eBay every hour · decided from the order book</span>') + '</div>';
     if (folded) { cxBoxPut(box, '#a371f7', h); cxBoxBind(box, cxCnPaint); return; }
+    if (moC) { h += '<div class="cxar-solo" style="margin:0 0 8px">' + moC + '</div>'; }
     var sw = d.switched;
     h += '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px"><span style="font-weight:700;font-size:13px">The Engine on eBay:</span>' +
       (d.may_switch
         ? '<span class="cx-box sm' + (!live ? ' on' : '') + '" data-cn-sw="off">SHADOW · watch only</span><span class="cx-box sm' + (live ? ' on' : '') + '" data-cn-sw="on">LIVE · answers on eBay</span>'
         : '<span class="cx-box sm on">' + (live ? 'LIVE · answers on eBay' : 'SHADOW · watch only') + '</span><span class="mute">only Management switches this</span>') +
       (sw && Date.parse(sw.at) ? '<span class="mute">· switched to ' + (String(sw.to).toLowerCase() === 'on' ? 'LIVE' : 'SHADOW') + ' by ' + esc(sw.by || 'Management') + ', ' + esc(cxUk(sw.at)) + ' UK</span>' : '') + '</div>';
-    h += '<div class="mute" style="font-size:12.5px;line-height:1.5;margin-bottom:8px">At 00:00 UK the Engine reads each buyer’s request on eBay and the order’s row on its order book again: AliExpress order and cost both blank → <b>accept</b> on eBay (eBay refunds the buyer) and the row turns yellow CANCELLED · either one filled → <b>decline</b> on eBay and the buyer gets the dispatched message. At most ' + cap + ' accepted per account per day. A request whose eBay deadline is under ' + dh + ' hours away is answered at that hour instead. No order book (Yaseen Bhai) → a person decides.' +
+    h += '<div class="mute" style="font-size:12.5px;line-height:1.5;margin-bottom:8px">At 00:00 UK the Engine reads each buyer’s request on eBay and the order’s row on its order book again: AliExpress order and cost both blank → <b>accept</b> on eBay (eBay refunds the buyer) and the row turns <b style="color:#ff9900">orange</b> CANCELLED · either one filled → <b>decline</b> on eBay and the buyer gets the dispatched message. At most ' + cap + ' accepted per account per day. A request whose eBay deadline is under ' + dh + ' hours away is answered at that hour instead. No order book (Yaseen Bhai) → a person decides.' +
       (d.may_act ? '<br><b style="color:#e6edf3">Your own pick, any time:</b> press <b>Accept now</b> or <b>Decline</b> on a row (twice — it asks) and the Engine answers that request on eBay at once — nobody needs to be here at night. Rows nobody presses: SHADOW → they wait; LIVE → answered at 00:00 UK by the rule above.' : '') + '</div>';
     if (CXCN.confirm && d.may_switch && !live) {
       h += '<div style="border:1px solid #3fb950;border-radius:8px;padding:10px 12px;margin:0 0 12px;background:rgba(63,185,80,.07)">' +
@@ -2487,7 +2545,7 @@
         '<ul style="margin:6px 0 6px 18px;padding:0;font-size:13px">' + (rows.length ? rows.map(function (r) {
           var w = cxCnWhen(r.deadline, dh), verb = person(r) ? 'A person decides' : r.decision === 'ACCEPT' ? 'Accept' : r.decision === 'DECLINE' ? 'Decline' : 'Decide at 00:00 UK';
           return '<li style="margin:2px 0"><b>' + verb + '</b> — ' + esc(r.account) + ' · order ' + esc(r.order_id) + ' · buyer ' + esc(r.buyer) +
-            (verb === 'Accept' ? ' · eBay refunds £' + Number(r.amount || 0).toFixed(2) : '') + (verb === 'Decline' ? ' · the buyer gets the dispatched message' : '') +
+            (verb === 'Accept' ? ' · eBay refunds the buyer · ' + esc(cnEarn(r)) : '') + (verb === 'Decline' ? ' · the buyer gets the dispatched message' : '') +
             (!person(r) && w ? ' · about ' + esc(cxUk(new Date(w.t).toISOString())) + ' UK' : '') + '</li>';
         }).join('') : '<li>nothing is open right now — new requests are answered as they come</li>') + '</ul>' +
         '<div class="mute" style="font-size:12.5px">Each request is read again on eBay and on the order book the moment before the Engine answers it — if the team orders one on AliExpress first, it is declined instead. A request eBay will not take rings Management at once. Press SHADOW here any time to stop.</div>' +
@@ -2495,7 +2553,7 @@
     }
     if (!rows.length) { h += '<div class="mute" style="padding:4px 0">No buyer cancellation request is open on eBay right now.</div>'; }
     else {
-      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th style="padding-right:12px">Buyer · item</th><th style="padding-right:12px">Refund</th><th style="padding-right:12px">eBay deadline</th><th style="padding-right:12px">The Engine’s decision</th><th style="padding-right:12px">When</th>' + (d.may_act ? '<th style="min-width:210px">Your pick</th>' : '') + '</tr></thead><tbody>';
+      h += '<table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#8b949e"><th style="padding:4px">Account · order</th><th style="padding-right:12px">Buyer · item</th><th style="padding-right:12px" title="The order total less eBay’s fees on the sale — hover a figure for what the buyer gets back">Order earning</th><th style="padding-right:12px">eBay deadline</th><th style="padding-right:12px">The Engine’s decision</th><th style="padding-right:12px">When</th>' + (d.may_act ? '<th style="min-width:210px">Your pick</th>' : '') + '</tr></thead><tbody>';
       rows.forEach(function (r) {
         var s = cxCnSay(r, live, cap);
         var pick = '';
@@ -2503,16 +2561,16 @@
           if (r.auto === 'SENDING' || CXCN.sending[r.ref]) { pick = '<span style="color:#58a6ff;font-weight:600">Sending to eBay…</span>'; }
           else {
             var armA = CXCN.arm === 'A:' + r.ref && Date.now() - CXCN.armAt < 10000, armD = CXCN.arm === 'D:' + r.ref && Date.now() - CXCN.armAt < 10000;
-            var amt = '£' + Number(r.amount || 0).toFixed(2);
-            pick = '<span class="cx-box sm" data-cn-act="A" data-ref="' + esc(r.ref) + '" style="white-space:nowrap;' + (armA ? 'background:#da3633;border-color:#da3633;color:#fff' : 'border-color:#3fb950;color:#3fb950') + '">' +
-                (armA ? 'Press again: accept · eBay refunds ' + amt + ' ▸' : (r.decision === 'DECLINE' ? 'Accept anyway' : 'Accept now') + ' · eBay refunds ' + amt) + '</span>' +
+            var amt = cxEarnShare(r, r.amount) != null ? cxArMoney(cxEarnShare(r, r.amount)) + ' earning' : 'earning not known yet';
+            pick = '<span class="cx-box sm" data-cn-act="A" data-ref="' + esc(r.ref) + '" title="' + esc('Accept on eBay — eBay refunds the buyer · ' + cxEarnTip(r, r.amount)) + '" style="white-space:nowrap;' + (armA ? 'background:#da3633;border-color:#da3633;color:#fff' : 'border-color:#3fb950;color:#3fb950') + '">' +
+                (armA ? 'Press again: accept on eBay · ' + amt + ' ▸' : (r.decision === 'DECLINE' ? 'Accept anyway' : 'Accept now') + ' · ' + amt) + '</span>' +
               '<div style="margin-top:6px"><span class="cx-box sm" data-cn-act="D" data-ref="' + esc(r.ref) + '" style="white-space:nowrap;' + (armD ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' +
                 (armD ? 'Press again: decline + dispatched message ▸' : 'Decline') + '</span></div>';
           }
         }
         h += '<tr style="border-top:1px solid rgba(255,255,255,.06);vertical-align:top"><td style="padding:6px 4px"><b>' + esc(r.account) + '</b><div class="mute">order ' + esc(r.order_id) + '</div></td>' +
           '<td style="padding-right:12px">' + esc(r.buyer) + (r.title ? '<div class="mute">' + esc(String(r.title).slice(0, 60)) + '</div>' : '') + '</td>' +
-          '<td style="padding-right:12px"><b>£' + Number(r.amount || 0).toFixed(2) + '</b></td>' +
+          '<td style="padding-right:12px">' + (cxEarnShare(r, r.amount) != null ? '<b title="' + esc(cxEarnTip(r, r.amount)) + '" style="cursor:help">' + cxArMoney(cxEarnShare(r, r.amount)) + '</b>' : '<span class="mute" title="' + esc(cxEarnTip(r, r.amount)) + '" style="cursor:help">not known yet</span>') + '</td>' +
           '<td style="padding-right:12px">' + (r.deadline ? esc(cxUk(r.deadline)) + ' UK' : '<span class="mute">—</span>') + '</td>' +
           '<td style="max-width:340px;padding-right:12px"><span style="color:' + s[1] + ';font-weight:600">' + esc(s[0]) + '</span></td>' +
           '<td style="padding-right:12px">' + esc(cxCnWhenTxt(r, live, dh)) + '</td>' + (d.may_act ? '<td>' + pick + '</td>' : '') + '</tr>';
@@ -2524,7 +2582,7 @@
       h += '<div style="margin-top:8px"><span class="cx-box sm' + (CXCN.showDone ? ' on' : '') + '" id="cxCnDone">Finished in the last 7 days (' + recent.length + ') ' + (CXCN.showDone ? '▴' : '▾') + '</span>';
       if (CXCN.showDone) {
         h += '<div style="margin-top:6px;font-size:12.5px">' + recent.map(function (x) {
-          var w = x.status === 'MOOT' ? 'closed on eBay before the Engine answered' : x.decision === 'ACCEPT' ? 'accepted on eBay · eBay refunded £' + Number(x.amount || 0).toFixed(2) : 'declined on eBay';
+          var w = x.status === 'MOOT' ? 'closed on eBay before the Engine answered' : x.decision === 'ACCEPT' ? 'accepted on eBay · eBay refunded the buyer · ' + cnEarn(x) : 'declined on eBay';
           return '<div style="padding:4px 0;border-top:1px solid rgba(255,255,255,.05)"><b>' + esc(x.account) + '</b> · order ' + esc(x.order_id) + (x.buyer ? ' · ' + esc(x.buyer) : '') + ' — ' + esc(w) + ' <span class="mute">' + esc(cxUk(x.done_at || x.updated_at)) + ' UK · ' + esc(String(x.note || '').slice(0, 120)) + '</span></div>';
         }).join('') + '</div>';
       }

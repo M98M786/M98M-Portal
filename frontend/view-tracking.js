@@ -9,7 +9,7 @@
  *
  * 4 Dec (owner): "press a day and under it show me everything — the delivered with all their trackings,
  * the ones in the UK, in China, customs stuck, each under its own heading, collective and account by
- * account. A yellow row in the book is a cancelled order: take it out. The day's total must be absolute:
+ * account. A yellow row (or, since 16 Dec 2026, an orange one the Engine accepted) in the book is a cancelled order: take it out. The day's total must be absolute:
  * tally it with eBay through the API. Delivered is what YOU confirm from the tracking, not what the sheet
  * says. Add a 20:00 read. Make it presentable — charts, like the overview pages."
  *
@@ -178,7 +178,7 @@
   ];
   /* the book and eBay side by side */
   var CHECK_TILES = [
-    ['cancelled', 'Cancelled in the book', 'yellow rows in the day tab — cancelled orders, taken out of every count', ''],
+    ['cancelled', 'Cancelled in the book', 'yellow rows (the team) and orange rows (cancellations the Engine accepted on eBay) in the day tab — cancelled orders, taken out of every count', ''],
     ['ebay_cancelled', 'Cancelled on eBay, still counted in the book', 'the eBay record says cancelled but the row is not yellow', 'warn'],
     ['ebay_missing', 'Not found in eBay', 'the order number is in the book but not in the engine’s eBay order list', 'warn']
   ];
@@ -197,7 +197,7 @@
     ['problems', 'Courier alerts', C.alert, 'what the courier reports, and the three clocks — grouped by alert'],
     ['late_risk', 'Will miss the 10-day rule', C.bad, 'past the rule · day 9+ not in the UK · in the UK with no courier on day 10 · final day not delivered by 20:00 — grouped by reason'],
     ['risk', 'At risk', C.alert, 'day 7-8 not in the UK · day 8-9 in the UK with no courier · final day with the national courier after noon — grouped by reason'],
-    ['cancelled', 'Cancelled in the book', C.cancelled, 'yellow rows — not counted as orders'],
+    ['cancelled', 'Cancelled in the book', C.cancelled, 'yellow / orange rows — not counted as orders'],
     ['ebay_cancelled', 'Cancelled on eBay, not yellow in the book', C.bad, 'the row should probably be drawn yellow'],
     ['ebay_missing', 'Not found in eBay', C.bad, 'the engine’s eBay order list has no such order']
   ];
@@ -639,7 +639,7 @@
     if (n0(B.ebay_cancelled)) items.push({ key: 'ebay_cancelled', tone: 'warn', label: 'Cancelled on eBay, not yellow in the book', n: B.ebay_cancelled });
     if (n0(B.ebay_missing)) items.push({ key: 'ebay_missing', tone: 'warn', label: 'Not found in eBay', n: B.ebay_missing });
     if (n0(B.not_in_book)) items.push({ key: 'not_in_book', tone: 'warn', label: 'eBay orders in no day tab of the books', n: B.not_in_book, ebay: true });
-    if (n0(B.cancelled)) items.push({ key: 'cancelled', tone: 'warn', label: 'Cancelled (yellow) rows taken out', n: B.cancelled });
+    if (n0(B.cancelled)) items.push({ key: 'cancelled', tone: 'warn', label: 'Cancelled (yellow / orange) rows taken out', n: B.cancelled });
     var h = '<div class="tk-iss' + (items.length ? '' : ' calm') + '"><span class="lbl">Issues</span>';
     if (!items.length) h += '<span class="calm-t"><b>None.</b> No courier alert, nothing set to miss the 10-day rule, and the book agrees with eBay' + (TK.day ? ' on this day' : ' across the span') + '.</span>';
     items.forEach(function (it) {
@@ -694,7 +694,7 @@
     var rowsNoteS = n0(T.book_rows) > n0(T.orders) + n0(T.cancelled) ? (cnt(T.book_rows) + ' rows in the tab' + (n0(T.book_rows) - n0(T.orders) - n0(T.cancelled) ? ', an order on two rows counts once' : '')) : (cnt(T.book_rows) + ' rows in the tab');
     var PX = { sec: 'panel', from: TK.day, to: TK.day, account: TK.account }, S = function (box, n) { return Object.assign({ box: box, n: n }, PX); };
     h += '<div class="tk-kpis">' +
-      kpi(cnt(T.orders), 'orders of the day', rowsNoteS + (n0(T.cancelled) ? ' · <b>' + cnt(T.cancelled) + '</b> yellow (cancelled) taken out' : ''), '', S('orders', T.orders)) +
+      kpi(cnt(T.orders), 'orders of the day', rowsNoteS + (n0(T.cancelled) ? ' · <b>' + cnt(T.cancelled) + '</b> yellow / orange (cancelled) taken out' : ''), '', S('orders', T.orders)) +
       kpi(cnt(T.ebay_orders), 'eBay orders of the day', (n0(T.ebay_orders) ? (n0(T.not_in_book) ? '<b style="color:var(--warn)">' + cnt(T.not_in_book) + '</b> in no day tab of the books' : 'every one is in the books') : 'the engine has no eBay orders for this day'), n0(T.ebay_orders) && !n0(T.not_in_book) ? 'ok' : (n0(T.not_in_book) ? 'warn' : 'dim'), S('not_in_book', T.not_in_book)) +
       kpi(cnt(T.ebay_ok) + '<span style="font-size:11px;color:var(--text-3);font-weight:700;margin-left:5px">' + pct(T.ebay_ok, T.orders) + '</span>', 'book rows found in eBay', (n0(T.ebay_cancelled) ? '<b style="color:var(--warn)">' + cnt(T.ebay_cancelled) + '</b> cancelled on eBay, not yellow' : '') + (n0(T.ebay_missing) ? (n0(T.ebay_cancelled) ? ' · ' : '') + '<b style="color:var(--warn)">' + cnt(T.ebay_missing) + '</b> not in eBay' : ''), n0(T.ebay_cancelled) || n0(T.ebay_missing) ? 'warn' : 'ok', S(n0(T.ebay_missing) ? 'ebay_missing' : (n0(T.ebay_cancelled) ? 'ebay_cancelled' : 'ebay_ok'), n0(T.ebay_missing) || n0(T.ebay_cancelled) || n0(T.ebay_ok))) +
       kpi(cnt(T.delivered) + '<span style="font-size:11px;color:var(--text-3);font-weight:700;margin-left:5px">' + pct(T.delivered, T.orders) + '</span>', 'delivered', 'the courier’s scan says so', 'ok', S('delivered', T.delivered)) +
@@ -1222,7 +1222,7 @@
     var line = pts.length > 1 ? '<path d="M' + pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L') + '" fill="none" stroke="var(--gold-a)" stroke-width="2" stroke-linejoin="round" stroke-dasharray="1 0" opacity=".9"/>' : '';
     line += pts.map(function (p) { return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3.4" fill="var(--panel)" stroke="var(--gold-a)" stroke-width="2"><title>' + esc(p.title) + '</title></circle>'; }).join('');
     return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g + wall + bars + line + '</svg>' +
-      '<div class="tk-legend" style="margin-top:6px"><span><i style="background:' + C.delivered + '"></i>delivered (courier scan)</span><span><i style="background:' + C.uk + '"></i>in the UK, not yet delivered</span><span><i style="background:' + C.china + '"></i>not in the UK yet (flying, China, no scan)</span><span><i style="background:' + C.none + '"></i>no tracking in the book</span><span><i style="background:var(--gold-a);border-radius:50%"></i>delivered share, right axis</span><span><i style="background:var(--bad,#e5533d);border-radius:50%"></i>will miss the 10-day rule</span><span style="color:var(--text-3)">cancelled (yellow) rows are not in the bars</span></div>';
+      '<div class="tk-legend" style="margin-top:6px"><span><i style="background:' + C.delivered + '"></i>delivered (courier scan)</span><span><i style="background:' + C.uk + '"></i>in the UK, not yet delivered</span><span><i style="background:' + C.china + '"></i>not in the UK yet (flying, China, no scan)</span><span><i style="background:' + C.none + '"></i>no tracking in the book</span><span><i style="background:var(--gold-a);border-radius:50%"></i>delivered share, right axis</span><span><i style="background:var(--bad,#e5533d);border-radius:50%"></i>will miss the 10-day rule</span><span style="color:var(--text-3)">cancelled (yellow / orange) rows are not in the bars</span></div>';
   }
   /* 5 Dec (owner): "next to the first date I want a date option: I pick any calendar date and the chart shows
      that date's orders and their 13-day journey so far — the same bars, but day 1 … day 13 from the order date".
@@ -1331,7 +1331,7 @@
     var out = '<div class="tk-note" style="margin:10px 0 8px"><b>' + (TK.cum === 1 ? '1 day' : TK.cum + ' days') + '</b> · every order from ' + esc(dowOf(first) + ' ' + niceDay(first)) + ' to today (' + esc(niceDay(today)) + ') added together · ' + esc(cumAcct() || 'all accounts') + '</div>';
     var CX = { sec: 'cum', from: first, to: today, account: cumAcct() }, S2 = function (box, n) { return Object.assign({ box: box, n: n }, CX); };
     out += '<div class="tk-kpis">' +
-      kpi(cnt(T.orders), 'orders', cnt(T.book_rows) + ' rows in the books' + (n0(T.cancelled) ? ' · <b>' + cnt(T.cancelled) + '</b> yellow taken out' : ''), '', S2('orders', T.orders)) +
+      kpi(cnt(T.orders), 'orders', cnt(T.book_rows) + ' rows in the books' + (n0(T.cancelled) ? ' · <b>' + cnt(T.cancelled) + '</b> yellow / orange taken out' : ''), '', S2('orders', T.orders)) +
       kpi(cnt(T.ebay_orders), 'eBay orders', n0(T.not_in_book) ? '<b style="color:var(--warn)">' + cnt(T.not_in_book) + '</b> in no day tab' : 'all in the books', n0(T.not_in_book) ? 'warn' : (n0(T.ebay_orders) ? 'ok' : 'dim'), S2('not_in_book', T.not_in_book)) +
       kpi(cnt(T.delivered) + '<span style="font-size:11px;color:var(--text-3);font-weight:700;margin-left:5px">' + pct(T.delivered, o) + '</span>', 'delivered', 'the courier’s scan says so', 'ok', S2('delivered', T.delivered)) +
       kpi(cnt(T.in_uk), 'in the UK, not yet delivered', cnt(T.out_for_delivery) + ' out for delivery · ' + cnt(T.local) + ' local · ' + cnt(T.national) + ' national', '', S2('in_uk', T.in_uk)) +
@@ -1486,7 +1486,7 @@
     bindNums(el);
   }
   /* the owner tallies the page with the book: an order on two rows of a tab counts once, so say so */
-  function rowsNote(t) { return n0(t && t.book_rows) > n0(t && t.orders) + n0(t && t.cancelled) ? ' (' + cnt(t.book_rows) + ' rows in the books — an order on two rows counts once' + (n0(t.cancelled) ? ', ' + cnt(t.cancelled) + ' yellow rows taken out' : '') + ')' : (n0(t && t.cancelled) ? ' (' + cnt(t.cancelled) + ' yellow rows taken out)' : ''); }
+  function rowsNote(t) { return n0(t && t.book_rows) > n0(t && t.orders) + n0(t && t.cancelled) ? ' (' + cnt(t.book_rows) + ' rows in the books — an order on two rows counts once' + (n0(t.cancelled) ? ', ' + cnt(t.cancelled) + ' cancelled (yellow / orange) rows taken out' : '') + ')' : (n0(t && t.cancelled) ? ' (' + cnt(t.cancelled) + ' cancelled (yellow / orange) rows taken out)' : ''); }
   /* an account with no row on a day has no tab for that day in its book (the sync that makes the tabs has not made it) */
   function missingHtml(d, cut) {
     var have = {}; ((cut && cut.accounts) || []).forEach(function (a) { if (n0(a.book_rows) || n0(a.orders)) have[a.account] = 1; });
@@ -1599,7 +1599,7 @@
     el.innerHTML = '<div>' + esc(d.source || '') + '</div>' +
       '<div class="g" style="margin-top:8px">' +
       '<div><b>Days</b> — the books’ day tabs (Pakistan clock), numbered the owner’s way: 1 day = today’s orders, 14 days = fourteen days back; each midnight every day moves one place</div>' +
-      '<div><b>Cancelled rows</b> — a yellow row in a day tab is a cancelled order; the mirror reads the row colour and the page leaves it out of every count (it is listed under “Cancelled in the book”)</div>' +
+      '<div><b>Cancelled rows</b> — a yellow row (the team’s mark) or an orange row (a cancellation the Engine accepted on eBay) in a day tab is a cancelled order; the mirror reads the row colour, the Engine its own record, and the page leaves it out of every count (it is listed under “Cancelled in the book”)</div>' +
       '<div><b>The eBay tally</b> — every book row is looked up in the engine’s eBay order list (found and live / cancelled on eBay / not found), and every eBay order of the day is checked for a row in some day tab of the books</div>' +
       '<div><b>Rounds</b> — every open parcel is read once an hour, ' + esc(hrs[0] + ':00') + ' to ' + esc(hrs[hrs.length - 1] + ':00') + ' UK (a round starts on the hour and the engine works through the list in the minutes that follow, 40 numbers a call, never in parallel); a delivered parcel is read no more</div>' +
       '<div><b>Delivered</b> — the courier’s own scan says delivered, signed for or collected; the team’s Delivery Status column is never the source of a count</div>' +
