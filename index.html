@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261216-2047';
+var BUILD = '20261216-2052';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -23521,7 +23521,7 @@ VIEW_CSS.push(
     }
     if (r.status === 'NOT_INR') { return { k: 'info', h: who + ' — not an item-not-received request' }; }
     if (/^check failed/i.test(r.note || '')) { return { k: 'no', h: who + ' — <b>could not be checked</b>: ' + esc(String(r.note).slice(0, 160)) + ' <span class="mute">· press Check again in a minute</span>' }; }
-    return { k: 'wn', h: who + ' — <b>still not sendable</b>' + (bad.length ? ': ' + esc(bad[0].text) + (bad.length > 1 ? ' <span class="mute">(+' + (bad.length - 1) + ' more on the row)</span>' : '') : '') };
+    return { k: 'wn', h: who + ' — <b>still not sendable</b>' + (bad.length ? ': ' + bad.slice(0, 3).map(function (c) { return esc(c.text); }).join(' · ') + (bad.length > 3 ? ' <span class="mute">(+' + (bad.length - 3) + ' more on the row)</span>' : '') : '') };
   }
   function cxSiResHtml() {
     var R = CXSI.res; if (!R) { return ''; }
