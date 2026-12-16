@@ -1897,7 +1897,19 @@
   function cxArLoad(pull) {
     var box = $('cxAr'); if (!box) { return; }
     if (pull) { CXAR.msg = 'Pulling the approved rows from the sheet and reading eBay…'; cxArPaint(); }
-    return api('csRefundBox', pull ? { pull: true } : {}).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
+    return api('csRefundBox', pull ? { pull: true } : {}).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); if (pull) { cxArReconRun(true); } }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
+  }
+  /* the two-sheet check, now (read-only: nothing goes to eBay, neither sheet is written). It reads the Midnight tab and
+     the eight RETURNS & REFUNDS tabs one at a time, and eBay, so it gets a minute and a half instead of a page read's few
+     seconds. After a Pull now it runs by itself (quiet = no toast unless something is missed). */
+  function cxArReconRun(quiet) {
+    if (CXAR.rcBusy) { return; }
+    CXAR.rcBusy = true; cxArPaint();
+    cxEng('csRefundBox', { recon: true }, 90000).then(function (r) {
+      CXAR.rcBusy = false; if (r) { CXAR.data = r; } cxArPaint();
+      var b = cxArReconBad(r && r.recon);
+      if (b || !quiet) { toast(b ? b + ' approved refund' + (b > 1 ? 's are' : ' is') + ' not in the box — listed red' : 'Both sheets checked — nothing missed'); }
+    }).catch(function (e) { CXAR.rcBusy = false; cxArPaint(); if (!quiet) { toast('Check failed: ' + ((e && e.message) || e)); } });
   }
   function cxArSendable(r) { return r.status === 'AWAITING' || r.status === 'FAILED' || r.status === 'ALREADY' || (r.status === 'SENDING' && r.stale); }
   /* 16 Dec 2026 (owner, after Midnight rows 190/192/193 were never picked up: "whatever we put on the Midnight sheet or
@@ -2128,14 +2140,7 @@
     h += '</div></div>';
     box.innerHTML = h;
     var pl = $('cxArPull'); if (pl) { pl.onclick = function () { if (!CXAR.busy) { cxArLoad(true); } }; }
-    /* the two-sheet check, now (read-only: nothing goes to eBay, neither sheet is written) — it reads nine sheet tabs and
-       eBay, so it gets a minute and a half instead of a page read's few seconds */
-    var rcb = $('cxArRecon'); if (rcb) { rcb.onclick = function () {
-      if (CXAR.rcBusy) { return; }
-      CXAR.rcBusy = true; cxArPaint();
-      cxEng('csRefundBox', { recon: true }, 90000).then(function (r) { CXAR.rcBusy = false; CXAR.data = r; cxArPaint(); var b = cxArReconBad(r && r.recon); toast(b ? b + ' approved refund' + (b > 1 ? 's are' : ' is') + ' not in the box — listed red' : 'Both sheets checked — nothing missed'); })
-        .catch(function (e) { CXAR.rcBusy = false; cxArPaint(); toast('Check failed: ' + ((e && e.message) || e)); });
-    }; }
+    var rcb = $('cxArRecon'); if (rcb) { rcb.onclick = function () { cxArReconRun(false); }; }
     var sa = $('cxArSheetAll'); if (sa) { sa.onclick = function () { CXAR.sheetAll = !CXAR.sheetAll; cxArPaint(); }; }
     /* Approve / Disapprove on a sheet row: one press — it only writes the sheet (no money), and the other button turns it back */
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-dec]'), function (el) {
