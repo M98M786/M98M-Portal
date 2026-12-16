@@ -1897,7 +1897,9 @@
   function cxArLoad(pull) {
     var box = $('cxAr'); if (!box) { return; }
     if (pull) { CXAR.msg = 'Pulling the approved rows from the sheet and reading eBay…'; cxArPaint(); }
-    return api('csRefundBox', pull ? { pull: true } : {}).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); if (pull) { cxArReconRun(true); } }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
+    /* 16 Dec 2026: a pull reads the Midnight sheet and eBay for every approved row (~30 s for six rows) — the page's write
+       call gives up at 15 s and said "did not answer in time" while the pull went on; it gets two minutes now */
+    return (pull ? cxEng('csRefundBox', { pull: true }, 120000) : api('csRefundBox', {})).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); if (pull) { cxArReconRun(true); } }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
   }
   /* the two-sheet check, now (read-only: nothing goes to eBay, neither sheet is written). It reads the Midnight tab and
      the eight RETURNS & REFUNDS tabs one at a time, and eBay, so it gets a minute and a half instead of a page read's few
