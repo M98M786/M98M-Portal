@@ -2922,7 +2922,7 @@ function ttAudit(base, rules, nowMs, tzFixedAt) {
   const riskSum = (Number(B.risk_not_uk) || 0) + (Number(B.risk_no_courier) || 0) + (Number(B.risk_national) || 0);
   add('risk_split', 'At-risk reasons add up to the at-risk count', riskSum === (Number(B.risk) || 0) ? 'ok' : 'bad', riskSum + ' = ' + (Number(B.risk) || 0), '', 'risk');
   const uniq = rows.length, canc = rows.filter(r => r.cancelled).length;
-  add('cancelled_out', 'No cancelled (yellow) row is counted', orders + canc === uniq && canc === (Number(B.cancelled) || 0) ? 'ok' : 'bad', canc + ' yellow rows out · ' + orders + ' counted · ' + uniq + ' distinct orders in the books', 'an order on two rows counts once', 'cancelled');
+  add('cancelled_out', 'No cancelled (yellow / orange) row is counted', orders + canc === uniq && canc === (Number(B.cancelled) || 0) ? 'ok' : 'bad', canc + ' cancelled rows out (yellow / orange) · ' + orders + ' counted · ' + uniq + ' distinct orders in the books', 'an order on two rows counts once', 'cancelled');
   const late1 = rows.filter(r => r.late && (r.stage === 'delivered' || r.cancelled)).length;
   add('late_live', 'No delivered or cancelled parcel is marked will-miss', late1 ? 'bad' : 'ok', late1 ? late1 + ' wrong' : 'none', '', 'late_risk');
   const em = Number(B.ebay_missing) || 0; add('ebay_found', 'Every counted order exists in eBay', em ? 'warn' : 'ok', em ? em + ' not found' : (Number(B.ebay_ok) || 0) + ' of ' + orders + ' found', em ? 'a book row whose order number the engine’s eBay record does not hold — a typo in the book, or an order newer than the last eBay sync' : 'every book row has its eBay order', 'ebay_missing');
@@ -6378,6 +6378,20 @@ async function returnsRealTab(cfg, where, want) {
 /* 14 Dec 2026 (owner): a replacement row is PINK on the order sheet — yellow is the team's cancellation mark (since 4 Dec the
    registry leaves every yellow row out of the counts as a cancelled order), so a yellow replacement read as a cancellation */
 const CS_REPLACEMENT_PINK = '#ff69b4';
+/* 16 Dec 2026 (owner): a cancellation the Engine accepted (nothing ordered on AliExpress yet, no tracking) is ORANGE on the
+   order sheet — Google Sheets' own "orange", well apart from the team's yellow (#ffff00) and peach (#f9cb9c) marks */
+const CS_CANCEL_ORANGE = '#ff9900';
+/* the orders whose cancellation the Engine (or a press on the CS page) accepted on eBay — their order-book rows are out of
+   every count whatever colour the row has (the mirror's colour test only knows the team's yellow). Read at most every 5
+   minutes per worker; the mirror pushes every 15. */
+let CS_ENG_CANC = null;
+async function csEngineCancelledSet(env) {
+  if (CS_ENG_CANC && Date.now() - CS_ENG_CANC.t < 300000) return CS_ENG_CANC.set;
+  const rs = await env.DB.prepare("SELECT order_id FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND order_id != ''").all().catch(() => null);
+  if (!rs) return (CS_ENG_CANC && CS_ENG_CANC.set) || new Set();
+  CS_ENG_CANC = { t: Date.now(), set: new Set((rs.results || []).map(x => String(x.order_id || '').trim()).filter(Boolean)) };
+  return CS_ENG_CANC.set;
+}
 function returnsPickOption(list, reason, comment) {
   const opts = (list || []).map(o => String(o)), lo = opts.map(o => o.toLowerCase());
   const words = RETURN_REASON_WORDS[String(reason || '').toUpperCase()] || [String(reason || '').replace(/_/g, ' ').toLowerCase()];
@@ -6629,7 +6643,7 @@ async function csCaseRefundFile(env, f, o) {
    cs_auto_live = on — the owner's word flips it.
    CANCELLATIONS (the owner's rules): a buyer's request → the order's row on its order-processing book (the live sheet,
    not the mirror): AliExpress order number AND cost both blank = not processed → ACCEPT on eBay (eBay refunds the
-   buyer itself), the row goes CANCELLED + yellow; either filled = processed → DECLINE on eBay + the owner's message
+   buyer itself), the row goes CANCELLED + orange (16 Dec 2026; was yellow); either filled = processed → DECLINE on eBay + the owner's message
    to the buyer. Decided only at midnight; at most CS_AUTO_CAP accepted cancellations per account per day; eBay's own
    sellerResponseDueDate is the deadline of each request, and a request that would expire before the next midnight is
    decided at the hour (deadline protection, flagged) even over the cap. REFUNDS: the Midnight sheet's APPROVAL column
@@ -6929,7 +6943,7 @@ async function csAutoCancelRun(env, opts) {
         const over = !hand && (capUsed[c.account] || 0) >= CS_AUTO_CAP;
         if (over && !urgent) { await csAutoPut(env, k, Object.assign({}, base, { status: 'DEFERRED', decision: 'ACCEPT', note: 'not processed (' + where + ') — ' + CS_AUTO_CAP + ' cancellations already accepted today on ' + c.account + '; next midnight' + (isFinite(hoursLeft) ? ' · eBay deadline ' + csAutoUk(deadline) + ' UK' : '') })); rep.deferred.push(c.account + ' ' + orderId); continue; }
         const flag = hand ? 'BY HAND' + (processed ? ' (ordered on AliExpress)' : '') : (over ? 'OVER_CAP_DEADLINE' : '') + (urgent && !midnight ? (over ? '+' : '') + 'DEADLINE' : '');
-        if (!live) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SHADOW', decision: 'ACCEPT', flag, note: 'SHADOW — would ACCEPT (not processed: AliExpress order and cost blank on ' + where + '), mark the row CANCELLED + yellow, eBay refunds £' + amount.toFixed(2) + (flag ? ' · ' + flag : '') })); rep.accepted.push('SHADOW ' + c.account + ' ' + orderId + ' (' + where + ')'); continue; }
+        if (!live) { await csAutoPut(env, k, Object.assign({}, base, { status: 'SHADOW', decision: 'ACCEPT', flag, note: 'SHADOW — would ACCEPT (not processed: AliExpress order and cost blank on ' + where + '), mark the row CANCELLED + orange, eBay refunds £' + amount.toFixed(2) + (flag ? ' · ' + flag : '') })); rep.accepted.push('SHADOW ' + c.account + ' ' + orderId + ' (' + where + ')'); continue; }
         /* LIVE (or by hand): claim, accept on eBay, then the sheet */
         if (!(await claimed('ACCEPT'))) { if (hand) rep.errors.push(c.account + ' ' + orderId + ': already being sent'); continue; }
         /* signed (RFC 9421 + Content-Digest): eBay refuses unsigned money calls from UK sellers — the 13 Dec refund press
@@ -6942,8 +6956,11 @@ async function csAutoCancelRun(env, opts) {
         else try {
           /* Delivery Status only (the tracking column feeds the tracking upload to eBay — never text there) */
           const cells = {}; if (row.sCol > 0) cells[row.sCol] = { pick: ['cancel'], value: 'CANCELLED' };
-          const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: row.book, tab: row.tab, row: row.row, cells, guard: { col: row.eCol, value: orderId }, color: '#ffff00' });
-          sheetNote = w && w.ok ? row.tab + ' row ' + row.row + ' marked CANCELLED, yellow' : 'sheet not marked: ' + ((w && w.note) || '?');
+          /* 16 Dec 2026 (owner): ORANGE, not yellow — a cancellation the Engine accepted before anything was ordered on
+             AliExpress. The order mirror's colour test knows only the team's yellow, so syncOrderSheetRows takes these
+             rows out of the counts from the Engine's own record (cs_auto ACCEPT DONE) */
+          const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: row.book, tab: row.tab, row: row.row, cells, guard: { col: row.eCol, value: orderId }, color: CS_CANCEL_ORANGE });
+          sheetNote = w && w.ok ? row.tab + ' row ' + row.row + ' marked CANCELLED, orange' : 'sheet not marked: ' + ((w && w.note) || '?');
         } catch (e) { sheetNote = 'sheet not marked: ' + String(e && e.message || e).slice(0, 120); }
         await csAutoPut(env, k, Object.assign({}, base, { status: 'DONE', decision: 'ACCEPT', flag, done_at: new Date().toISOString(), note: 'ACCEPTED on eBay (refund £' + amount.toFixed(2) + ' by eBay) · ' + sheetNote + (flag ? ' · ' + flag : '') + byNote }));
         await env.DB.prepare("UPDATE cases SET status = 'CLOSED' WHERE case_id = ?1").bind(c.case_id).run().catch(() => {});
@@ -7170,6 +7187,98 @@ async function ensureRefundBox(env) {
   if (!REFUND_BOX_COLS_OK) { for (const c of ["cols TEXT DEFAULT ''", "claimed_at TEXT DEFAULT ''", "order_id TEXT DEFAULT ''", "cleared_at TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''", "sheet_text TEXT DEFAULT ''", "sheet_try TEXT DEFAULT ''", "sheet_err TEXT DEFAULT ''"]) await env.DB.prepare('ALTER TABLE cs_refund_box ADD COLUMN ' + c).run().catch(() => {}); REFUND_BOX_COLS_OK = true; }
 }
 let REFUND_BOX_COLS_OK = false;
+/* ===== 16 Dec 2026 (owner, Hindi): "don't show me the product's total price — show its ORDER EARNING, wherever you show a
+   price" and "next to the ticked total, a box that keeps adding up this month's refunds — how many, and how much in order
+   earning; December to the 31st, then January from the 1st — and the same for cancellations".
+   Order earning = the order's total minus eBay's fees on its sale (orders.sold − orders.ebay_fees): the RETURNS sheet's
+   PRODUCT ORDER EARNING, the same sum. null until eBay's fees for the sale have landed. */
+async function csOrderEarnings(env, ids) {
+  const out = {};
+  const list = [...new Set((ids || []).map(x => String(x || '').trim()).filter(x => /^\d{2}-\d{5}-\d{5}$/.test(x)))];
+  for (let i = 0; i < list.length; i += 90) {
+    const ch = list.slice(i, i + 90);
+    const rs = await env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, refunded_at FROM orders WHERE order_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
+    for (const o of (rs.results || [])) {
+      const sold = Number(o.sold) || 0, fees = Number(o.ebay_fees) || 0;
+      out[String(o.order_id)] = { sold: round2(sold), fees: round2(fees), earning: sold > 0 && fees > 0 ? round2(sold - fees) : null, refunded: round2(o.refunded), refunded_at: String(o.refunded_at || '') };
+    }
+  }
+  return out;
+}
+/* a refund's share of the order earning: the whole earning for a full refund, the refund itself when it is smaller (a partial
+   refund gives back only part of it) */
+function csEarnShare(earning, paid) { return earning == null ? null : Math.max(0, Math.min(Number(earning) || 0, Number(paid) || 0)); }
+/* the money of one UK month (Europe/London: December = 1 Dec 00:00 UK to 1 Jan 00:00 UK).
+   REFUNDS = eBay's own record of money paid back (orders.refunded / refunded_at, read from Finances every hour) plus a refund
+   sent from the CS page box a moment ago that Finances does not show yet. A refund on a cancelled order belongs to the
+   cancellations, never counted twice. CANCELLATIONS = the requests eBay received this month (Post-Order cancellations, the
+   buyer's or ours); refunded = closed with a refund, or money paid back on the order. The heavy part is read at most every
+   3 minutes per worker (the boxes poll); the box's own fresh sends are added on every read. */
+let CS_MONTH_MEMO = null, CS_MONTH_IDX = false;
+function csMonthBounds(ym) {
+  const nx = new Date(Date.parse(ym + '-01T12:00:00Z')); nx.setUTCMonth(nx.getUTCMonth() + 1);
+  return { from: ukDayStartIsoFor(ym + '-01'), to: ukDayStartIsoFor(nx.toISOString().slice(0, 7) + '-01') };
+}
+async function csMonthBase(env) {
+  const ym = ukDate('').slice(0, 7);
+  if (CS_MONTH_MEMO && CS_MONTH_MEMO.ym === ym && Date.now() - CS_MONTH_MEMO.t < 180000) return CS_MONTH_MEMO;
+  if (!CS_MONTH_IDX) { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_orders_refunded_at ON orders(refunded_at)').run().catch(() => {}); CS_MONTH_IDX = true; }
+  const { from, to } = csMonthBounds(ym);
+  const label = new Date(Date.parse(ym + '-15T12:00:00Z')).toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' });
+  /* cancellations: this month's requests; an order a cancellation refunded (this month's request or one before) */
+  const cx = (await env.DB.prepare("SELECT order_id, status, payload_json FROM cases WHERE kind = 'CANCEL' AND opened_at >= ?1 AND opened_at < ?2").bind(from, to).all().catch(() => ({ results: [] }))).results || [];
+  const back = new Date(Date.parse(from) - 62 * 86400000).toISOString();
+  const cancOrders = new Set(((await env.DB.prepare("SELECT order_id FROM cases WHERE kind = 'CANCEL' AND status = 'CANCEL_CLOSED_WITH_REFUND' AND opened_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || []).map(x => String(x.order_id || '')).filter(Boolean));
+  /* accepted by the Engine (or by a press on the box): eBay refunds the buyer on the accept, before Finances shows it */
+  const acc = new Set(((await env.DB.prepare("SELECT order_id FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND updated_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || []).map(x => String(x.order_id || '')).filter(Boolean));
+  const rf = (await env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, cancel_state, status FROM orders WHERE refunded > 0 AND refunded_at >= ?1 AND refunded_at < ?2').bind(from, to).all().catch(() => ({ results: [] }))).results || [];
+  const R = { n: 0, earning: 0, paid: 0, unknown: 0 }, ids = new Set();
+  for (const o of rf) {
+    const id = String(o.order_id || '');
+    if (o.cancel_state === 'CANCELED' || o.status === 'CANCELLED' || cancOrders.has(id) || acc.has(id)) continue;
+    const sold = Number(o.sold) || 0, fees = Number(o.ebay_fees) || 0, paid = Number(o.refunded) || 0;
+    const e = csEarnShare(sold > 0 && fees > 0 ? sold - fees : null, paid);
+    R.n++; R.paid += paid; ids.add(id);
+    if (e == null) R.unknown++; else R.earning += e;
+  }
+  const eo = await csOrderEarnings(env, cx.map(c => c.order_id));
+  /* paid = eBay's own refund record on the order (net of its fee credit), else the amount asked for */
+  const C = { came: cx.length, by_buyer: 0, by_us: 0, refunded: 0, earning: 0, paid: 0, unknown: 0, open: 0, us_refunded: 0, us_earning: 0 };
+  for (const c of cx) {
+    let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; }
+    const ours = String(pl.requestorType || '').toUpperCase() === 'SELLER';
+    if (ours) C.by_us++; else C.by_buyer++;
+    const st = String(c.status || ''), oid = String(c.order_id || ''), o = eo[oid];
+    if (!/CLOSED|COMPLETE/i.test(st)) C.open++;
+    if (!(st === 'CANCEL_CLOSED_WITH_REFUND' || (o && o.refunded > 0) || acc.has(oid))) continue;
+    const paid = o && o.refunded > 0 ? o.refunded : (Number(((pl.requestRefundAmount || {}).value) || 0) || (o ? o.sold : 0));
+    C.refunded++; C.paid += paid;
+    const e = csEarnShare(o ? o.earning : null, paid);
+    if (e == null) C.unknown++; else C.earning += e;
+    if (ours) { C.us_refunded++; C.us_earning += e || 0; }
+  }
+  for (const k of ['earning', 'paid']) { R[k] = round2(R[k]); C[k] = round2(C[k]); }
+  C.us_earning = round2(C.us_earning);
+  CS_MONTH_MEMO = { ym, t: Date.now(), at: new Date().toISOString(), from, to, label, refunds: R, ids, cancels: C };
+  return CS_MONTH_MEMO;
+}
+async function csMonthMoney(env) {
+  const B = await csMonthBase(env);
+  const R = Object.assign({}, B.refunds, { just_sent: 0 });
+  /* a refund the owner sent from the box a moment ago: in the count at once, until Finances shows it (then it is eBay's) */
+  const sent = (await env.DB.prepare("SELECT order_id, amount, ebay_amount FROM cs_refund_box WHERE status = 'SENT' AND sent_at >= ?1 AND sent_at < ?2").bind(B.from, B.to).all().catch(() => ({ results: [] }))).results || [];
+  const fresh = sent.filter(s => s.order_id && !B.ids.has(String(s.order_id)));
+  if (fresh.length) {
+    const eo = await csOrderEarnings(env, fresh.map(s => s.order_id));
+    for (const s of fresh) {
+      const paid = Number(s.amount) || Number(s.ebay_amount) || 0, o = eo[String(s.order_id)];
+      const e = csEarnShare(o ? o.earning : null, paid);
+      R.n++; R.just_sent++; R.paid = round2(R.paid + paid);
+      if (e == null) R.unknown++; else R.earning = round2(R.earning + e);
+    }
+  }
+  return { ym: B.ym, month: B.label, from: B.from, to: B.to, at: B.at, refunds: R, cancels: B.cancels };
+}
 async function csRefundBoxBuild(env, opts) {
   opts = opts || {};
   await ensureCsAutoSchema(env); await ensureRefundBox(env);
@@ -34823,6 +34932,57 @@ const ROUTES = {
       return { rows: out };
     },
   },
+  /* 16 Dec 2026 (owner: "the cancellation's colour is yellow now — change it to orange"): the rows of the cancellations the
+     Engine accepted on eBay (cs_auto CANCEL · ACCEPT · DONE) that it painted yellow become orange. Only a row that still
+     holds the order and is still the Engine's own yellow (#ffff00) is repainted — a row the team coloured otherwise is
+     left alone. Each tab is read once. dry lists without painting. */
+  csCancelRepaint: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      const env = ctx.env;
+      await ensureCsAutoSchema(env);
+      const cfg = await returnsCfg(env);
+      const acc = (await env.DB.prepare("SELECT order_id, account, done_at FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND order_id != '' ORDER BY done_at ASC LIMIT 200").all().catch(() => ({ results: [] }))).results || [];
+      const isOid = s => /^\d{2}-\d{5}-\d{5}$/.test(String(s || '').trim());
+      const groups = {}, out = [];
+      for (const a of acc) {
+        const oid = String(a.order_id).trim();
+        const m = await env.DB.prepare('SELECT workbook_id, tab, row_no FROM order_book_rows WHERE order_id = ?1 ORDER BY synced_at DESC LIMIT 1').bind(oid).first().catch(() => null);
+        let book = m ? String(m.workbook_id) : '', tab = m ? String(m.tab) : '';
+        if (!m) { const r = await csAutoOrderRow(env, cfg, oid, a.account).catch(() => null); if (r && r.found) { book = r.book; tab = r.tab; } }
+        if (!book || !tab) { out.push({ account: a.account, order_id: oid, result: 'the order is not on a known tab of its book' }); continue; }
+        const g = book + '\u0001' + tab; (groups[g] = groups[g] || { book, tab, list: [] }).list.push({ account: a.account, order_id: oid });
+      }
+      for (const g of Object.values(groups)) {
+        let raw;
+        try { raw = await returnsBridge(cfg, { action: 'rows', sheet_id: g.book, tab: g.tab, raw: true }); }
+        catch (e) { for (const x of g.list) out.push(Object.assign({ tab: g.tab, result: 'tab not read: ' + String(e && e.message || e).slice(0, 100) }, x)); continue; }
+        const H = (raw.headers || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
+        const rows = raw.rows || [];
+        let eCol = -1;
+        for (let i = 0; i < H.length && eCol < 0; i++) if (/ORDER (NUMBER|NO|#)/.test(H[i]) && rows.some(x => isOid((x.cells || [])[i]))) eCol = i;
+        for (const x of g.list) {
+          const one = Object.assign({ tab: g.tab }, x);
+          if (eCol < 0) { one.result = 'no eBay order column on the tab'; out.push(one); continue; }
+          const hit = rows.find(r => String((r.cells || [])[eCol] || '').trim() === x.order_id);
+          if (!hit) { one.result = 'the order is not on the tab any more'; out.push(one); continue; }
+          one.row = hit._row; one.was = String(hit._bg || '');
+          const bg = one.was.toLowerCase();
+          if (bg === CS_CANCEL_ORANGE) { one.result = 'already orange'; out.push(one); continue; }
+          if (bg !== '#ffff00') { one.result = 'left alone — the row has another colour (' + one.was + ')'; out.push(one); continue; }
+          if (p.dry) { one.result = 'would repaint orange'; out.push(one); continue; }
+          try {
+            const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: g.book, tab: g.tab, row: hit._row, cells: {}, guard: { col: eCol + 1, value: x.order_id }, color: CS_CANCEL_ORANGE });
+            one.result = w && w.ok ? 'repainted orange' : 'not repainted — ' + ((w && w.note) || '?');
+          } catch (e) { one.result = 'failed: ' + String(e && e.message || e).slice(0, 120); }
+          out.push(one);
+        }
+      }
+      if (!p.dry && out.some(o => o.result === 'repainted orange')) await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_CANCEL_REPAINT', 'accepted cancellation rows', 'yellow', ?2, datetime('now'))").bind(String(ctx.email || ''), out.filter(o => o.result === 'repainted orange').map(o => o.account + ' ' + o.tab + ' ' + o.row).join('; ').slice(0, 300)).run().catch(() => {});
+      const tally = {}; for (const o of out) { const k = String(o.result || '').replace(/ \(.*$/, '').replace(/ — .*$/, '').replace(/: .*$/, ''); tally[k] = (tally[k] || 0) + 1; }
+      return { accepted: acc.length, tally, rows: out };
+    },
+  },
   /* 13 Dec 2026 (owner): the midnight automation — a run by hand (dry = decide and log only, never eBay; force = act as
      if it were midnight), the record, and the LIVE switch (owner's word only) */
   /* 13 Dec 2026 (owner, asked twice): ONE named order refunded from this desk by sync key. Narrow on purpose —
@@ -34912,9 +35072,21 @@ const ROUTES = {
       /* 14 Dec 2026: a row decided from this box (Approve / Disapprove) stays listed with who decided it until the next
          hourly read of the sheet, so the press shows here as well as on the sheet */
       const sheet = sheetRec ? { at: sheetRec.at, tab: sheetRec.tab, looked: sheetRec.looked, rows: (sheetRec.rows || []).filter(x => (/^(URGENT|PENDING|REVIEW|APPROVED)$/.test(String(x.state)) || x.pending || x.err || (x.state === 'DISAPPROVED' && x.by)) && !(x.state === 'APPROVED' && inBox.has(String(x.id)))) } : null;
-      const cl = await ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
+      const cl = await ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
       const recon = reconNow || J(await tfFlag(ctx.env, 'cs_refund_recon', ''));
-      return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, cleared: cl.results || [], rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 3 * 60000); return Object.assign({}, r, { checks: ch, plan: pl, stale }); }) };
+      /* 16 Dec 2026 (owner): every row carries its ORDER EARNING (order total − eBay's fees on the sale), and the box carries
+         this UK month's refunds — how many, and their order earning */
+      const oidOf = (r) => String(r.order_id || '') || (/^\d{2}-\d{5}-\d{5}$/.test(String(r.ref || '')) ? String(r.ref) : '');
+      const allRows = (rs.results || []).concat(cl.results || []);
+      const oidByRef = {}; for (const r of (rs.results || [])) oidByRef[String(r.ref)] = oidOf(r);
+      const reconIds = ((recon && recon.cleared_open) || []).map(x => String(x.id || ''));
+      const missRefs = reconIds.filter(id => !(id in oidByRef));
+      if (missRefs.length) { const mr = await ctx.env.DB.prepare('SELECT ref, order_id FROM cs_refund_box WHERE ref IN (' + missRefs.slice(0, 90).map(() => '?').join(',') + ')').bind(...missRefs.slice(0, 90)).all().catch(() => ({ results: [] })); for (const x of (mr.results || [])) oidByRef[String(x.ref)] = oidOf(x); }
+      const earn = await csOrderEarnings(ctx.env, allRows.map(oidOf).concat(reconIds.map(id => oidByRef[id] || '')));
+      const withEarn = (r) => { const o = earn[oidOf(r)]; return { earning: o ? o.earning : null, order_total: o ? o.sold : null }; };
+      if (recon && Array.isArray(recon.cleared_open)) recon.cleared_open = recon.cleared_open.map(x => { const o = earn[oidByRef[String(x.id || '')] || '']; return Object.assign({}, x, { earning: o ? o.earning : null }); });
+      let month = null; try { month = await csMonthMoney(ctx.env); } catch (e) { month = null; }
+      return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, month, cleared: (cl.results || []).map(r => Object.assign({}, r, withEarn(r))), rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 3 * 60000); return Object.assign({}, r, { checks: ch, plan: pl, stale }, withEarn(r)); }) };
     },
   },
   /* 15 Dec 2026: eBay answered 404 "resource not found" (errorId 2002) to the owner's Send on an order refund (Yaseen
@@ -35244,15 +35416,22 @@ const ROUTES = {
       const sw = await env.DB.prepare("SELECT actor, new, at FROM audit WHERE action = 'CS_AUTO_SWITCH' AND target = 'cs_auto_live' ORDER BY at DESC LIMIT 1").first().catch(() => null);
       let swBy = '';
       if (sw && sw.actor) { const u = await env.DB.prepare('SELECT name FROM users WHERE email = ?1').bind(String(sw.actor)).first().catch(() => null); swBy = String((u && u.name) || 'Management'); }
+      /* 16 Dec 2026 (owner): each request carries its ORDER EARNING, and the box carries this UK month's cancellations —
+         how many came, how many were refunded, and their order earning */
+      const recent = rec.results || [];
+      const earn = await csOrderEarnings(env, rows.map(r => r.order_id).concat(recent.map(r => r.order_id)));
+      for (const r of rows) { const o = earn[String(r.order_id || '')]; r.earning = o ? o.earning : null; }
+      const recentOut = recent.map(r => { const o = earn[String(r.order_id || '')]; return Object.assign({}, r, { earning: o ? o.earning : null }); });
+      let month = null; try { const m = await csMonthMoney(env); month = { ym: m.ym, month: m.month, at: m.at, cancels: m.cancels }; } catch (e) { month = null; }
       return { live, may_switch: ctx.user.role === 'Management' || !!ctx.user.super, may_act: csOwnerMay(ctx.user), cap: CS_AUTO_CAP, deadline_h: CS_AUTO_DEADLINE_H, rows,
-        recent: rec.results || [], last_run: lastRun, switched: sw ? { to: String(sw.new || ''), at: String(sw.at || '').replace(' ', 'T') + 'Z', by: swBy } : null };
+        recent: recentOut, month, last_run: lastRun, switched: sw ? { to: String(sw.new || ''), at: String(sw.at || '').replace(' ', 'T') + 'Z', by: swBy } : null };
     },
   },
   /* 14 Dec 2026 (owner: "if I approve, I should have the acceptance option here so its refund happens — will you refund
      it automatically or must I come at night?"): Accept / Decline pressed on a row of the Buyer cancellations box. The
      owner's (or the Team Lead's) own press — the page asks twice — and the Engine answers that one request on eBay at
      once: re-read on eBay, signed accept (eBay refunds the buyer itself) or decline + the dispatched message, the order
-     book row marked CANCELLED yellow, the record, the bell. Runs in the background; the box polls csCancelBox. */
+     book row marked CANCELLED orange (16 Dec 2026; was yellow), the record, the bell. Runs in the background; the box polls csCancelBox. */
   csCancelAct: {
     auth: 'any', fn: async (p, ctx) => {
       if (!csOwnerMay(ctx.user)) throw new AuthError('auth');
@@ -41078,7 +41257,7 @@ const ROUTES = {
         const [tr, ti, bk] = await Promise.all([
           q("SELECT order_id, tracking, stage, stage_at, flag, delivered_at, latest_desc, latest_at FROM track_trace WHERE order_id IN (" + inList(oids) + ") AND substr(tracking, 1, 4) NOT IN ('BAD:', 'SHAR')", ...oids),
           iids.length ? q('SELECT item_id, title, image FROM items_api WHERE item_id IN (' + inList(iids) + ')', ...iids) : [],
-          q('SELECT order_id, status, tab, cancelled FROM order_book_rows WHERE order_id IN (' + inList(oids) + ')', ...oids),
+          q('SELECT order_id, status, tab, cancelled, mark FROM order_book_rows WHERE order_id IN (' + inList(oids) + ')', ...oids),
         ]);
         const by = {}; for (const t of tr) if (!by[t.order_id]) by[t.order_id] = t;
         const tby = {}; for (const t of ti) tby[t.item_id] = t;
@@ -41611,13 +41790,18 @@ const ROUTES = {
       const rows = Array.isArray(p.rows) ? p.rows.slice(0, 600) : [];
       const stamp = new Date().toISOString();
       const stmts = [ctx.env.DB.prepare('DELETE FROM order_book_rows WHERE workbook_id = ?1 AND tab = ?2').bind(wb, tab)];
+      /* 16 Dec 2026 (owner): a cancellation the Engine accepted on eBay paints its row ORANGE (it was yellow). The mirror's
+         colour test (Apps Script truthIsYellow_) knows only the team's yellow, so the Engine's own record of what it
+         accepted (cs_auto CANCEL · ACCEPT · DONE) takes those rows out of every count, whatever colour the row has */
+      const engCanc = await csEngineCancelledSet(ctx.env);
       let kept = 0;
       for (const r of rows) {
         const oid = String(r.order_id || '').trim();
         if (!/^\d{2}-\d{5}-\d{5}$/.test(oid)) continue;
         kept++;
+        const byEngine = !r.cancelled && engCanc.has(oid);
         stmts.push(ctx.env.DB.prepare('INSERT OR REPLACE INTO order_book_rows (workbook_id, tab, row_no, account, day, order_id, tracking, status, title, ali_order, cost, synced_at, cancelled, mark) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)')
-          .bind(wb, tab, Number(r.row_no) || 0, acct, day, oid, String(r.tracking || '').trim().slice(0, 60), String(r.status || '').trim().slice(0, 60), String(r.title || '').slice(0, 120), String(r.ali_order || '').trim().slice(0, 40), String(r.cost || '').slice(0, 20), stamp, r.cancelled ? 1 : 0, String(r.mark || '').slice(0, 40)));
+          .bind(wb, tab, Number(r.row_no) || 0, acct, day, oid, String(r.tracking || '').trim().slice(0, 60), String(r.status || '').trim().slice(0, 60), String(r.title || '').slice(0, 120), String(r.ali_order || '').trim().slice(0, 40), String(r.cost || '').slice(0, 20), stamp, (r.cancelled || byEngine) ? 1 : 0, (byEngine ? 'orange · Engine accepted' : String(r.mark || '')).slice(0, 40)));
       }
       for (let i = 0; i < stmts.length; i += 60) await ctx.env.DB.batch(stmts.slice(i, i + 60));
       HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
