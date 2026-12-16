@@ -5729,11 +5729,18 @@ async function ebaySignedFetch(env, url, tok, init) {
 const FIN_REFUND_WALK_DAYS = 120;
 async function finFetch(env, url, tok, ms) {
   /* a Finances read that cannot hang its caller: a fetch has no deadline of its own, and one that never answers
-     would hold every job queued behind it in the slot */
+     would hold every job queued behind it in the slot. THE DEADLINE COVERS THE BODY TOO (16 Dec, 16:09-16:17 UK:
+     reads under a 25 s deadline sat for over two minutes. The timer was cleared the moment the headers came, so
+     reading the body had no deadline at all). The body is read here, under the same timer, and handed back in a
+     fresh Response, so every caller reads status / text() / json() exactly as before. */
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), ms || 20000);
-  try { return await ebaySignedFetch(env, url, tok, { signal: ac.signal }); }
-  finally { clearTimeout(t); }
+  try {
+    const r = await ebaySignedFetch(env, url, tok, { signal: ac.signal });
+    const body = await r.text();
+    const noBody = r.status === 204 || r.status === 205 || r.status === 304;
+    return new Response(noBody ? null : body, { status: r.status, statusText: r.statusText, headers: r.headers });
+  } finally { clearTimeout(t); }
 }
 /* AN OPEN-ENDED DATE FILTER IS NOT OPEN (16 Dec 2026, measured). eBay answers `transactionDate:[from..]` with
    `from` plus about NINETY DAYS and says nothing: Amna's 120-day REFUND walk came back 18 Aug → 14 Nov (109 rows)
