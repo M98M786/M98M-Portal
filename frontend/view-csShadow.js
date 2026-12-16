@@ -2051,11 +2051,13 @@
       return '<span class="cx-mo" title="' + esc(tip) + '"><span class="mo">' + esc(mon) + '</span><b>' + R.n + '</b> refund' + (R.n === 1 ? '' : 's') + ' · <b>' + cxArMoney(R.earning) + '</b> order earning' + (R.unknown ? ' <span class="mute">+' + R.unknown + ' not priced</span>' : '') + '</span>';
     }
     var C = m.cancels || {}; if (C.came == null) { return ''; }
-    var tipC = mon + ' so far (UK time, from the 1st 00:00): ' + C.came + ' cancellation' + (C.came === 1 ? '' : 's') + ' on eBay — ' + (C.by_buyer || 0) + ' asked by buyers' + (C.by_us ? ', ' + C.by_us + ' cancelled by us' : '') +
-      (C.open ? ' · ' + C.open + ' still open' : '') + ' · ' + (C.refunded || 0) + ' refunded · order earning ' + cxArMoney(C.earning) +
-      (C.us_refunded ? ' (of it ' + C.us_refunded + ' we cancelled ourselves, ' + cxArMoney(C.us_earning) + ')' : '') +
-      (C.unknown ? ' · ' + C.unknown + ' not priced yet (eBay’s fees not in)' : '') + ' · starts again at 0 on the 1st of next month' + (m.at ? ' · counted ' + cxUk(m.at) + ' UK' : '');
-    return '<span class="cx-mo" title="' + esc(tipC) + '"><span class="mo">' + esc(mon) + '</span><b>' + C.came + '</b> cancellation' + (C.came === 1 ? '' : 's') + (C.by_us ? ' <span class="mute">(' + (C.by_buyer || 0) + ' buyers · ' + C.by_us + ' ours)</span>' : '') + ' · <b>' + (C.refunded || 0) + '</b> refunded · <b>' + cxArMoney(C.earning) + '</b> order earning' + (C.unknown ? ' <span class="mute">+' + C.unknown + ' not priced</span>' : '') + '</span>';
+    var tipC = mon + ' so far (UK time, from the 1st 00:00): ' + C.came + ' cancellation request' + (C.came === 1 ? '' : 's') + ' came on eBay — ' + (C.by_buyer || 0) + ' from buyers' + (C.by_us ? ', ' + C.by_us + ' ours' : '') +
+      (C.open ? ' · ' + C.open + ' still open' : '') + ' · ' + (C.refunded || 0) + ' cancellation refund' + ((C.refunded || 0) === 1 ? '' : 's') + ' paid this month (eBay’s refund date)' +
+      (C.no_request ? ', ' + C.no_request + ' of them without a request this month (cancelled by us on eBay, or asked last month)' : '') +
+      (C.pending ? ', ' + C.pending + ' accepted on eBay and not in eBay’s money record yet' : '') + ' · order earning ' + cxArMoney(C.earning) +
+      (C.unknown ? ' · ' + C.unknown + ' not priced yet (eBay’s fees not in)' : '') +
+      ' · starts again at 0 on the 1st of next month' + (m.at ? ' · counted ' + cxUk(m.at) + ' UK' : '');
+    return '<span class="cx-mo" title="' + esc(tipC) + '"><span class="mo">' + esc(mon) + '</span><b>' + C.came + '</b> cancellation' + (C.came === 1 ? '' : 's') + ' came' + (C.by_us ? ' <span class="mute">(' + (C.by_buyer || 0) + ' buyers · ' + C.by_us + ' ours)</span>' : '') + ' · <b>' + (C.refunded || 0) + '</b> refunded · <b>' + cxArMoney(C.earning) + '</b> order earning' + (C.unknown ? ' <span class="mute">+' + C.unknown + ' not priced</span>' : '') + '</span>';
   }
   /* eBay's refusal in plain words; the raw answer stays on hover */
   function cxArWhy(r) {

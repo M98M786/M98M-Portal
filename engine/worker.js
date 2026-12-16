@@ -7209,11 +7209,12 @@ async function csOrderEarnings(env, ids) {
    refund gives back only part of it) */
 function csEarnShare(earning, paid) { return earning == null ? null : Math.max(0, Math.min(Number(earning) || 0, Number(paid) || 0)); }
 /* the money of one UK month (Europe/London: December = 1 Dec 00:00 UK to 1 Jan 00:00 UK).
-   REFUNDS = eBay's own record of money paid back (orders.refunded / refunded_at, read from Finances every hour) plus a refund
-   sent from the CS page box a moment ago that Finances does not show yet. A refund on a cancelled order belongs to the
-   cancellations, never counted twice. CANCELLATIONS = the requests eBay received this month (Post-Order cancellations, the
-   buyer's or ours); refunded = closed with a refund, or money paid back on the order. The heavy part is read at most every
-   3 minutes per worker (the boxes poll); the box's own fresh sends are added on every read. */
+   Every refund eBay paid in the month, by its own refund date (orders.refunded / refunded_at, read from Finances every hour),
+   goes to exactly one box: a cancelled order's refund to the CANCELLATIONS, every other refund to the REFUNDS — so the two
+   add up to all of them (all = the check). REFUNDS also take a refund sent from the CS page box a moment ago that Finances
+   does not show yet; CANCELLATIONS also take a cancellation accepted on eBay this month that Finances does not show yet.
+   came = the cancellation requests eBay received this month (Post-Order: the buyer's or ours). The heavy part is read at
+   most every 3 minutes per worker (the boxes poll); the box's own fresh sends are added on every read. */
 let CS_MONTH_MEMO = null, CS_MONTH_IDX = false;
 function csMonthBounds(ym) {
   const nx = new Date(Date.parse(ym + '-01T12:00:00Z')); nx.setUTCMonth(nx.getUTCMonth() + 1);
@@ -7225,41 +7226,53 @@ async function csMonthBase(env) {
   if (!CS_MONTH_IDX) { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_orders_refunded_at ON orders(refunded_at)').run().catch(() => {}); CS_MONTH_IDX = true; }
   const { from, to } = csMonthBounds(ym);
   const label = new Date(Date.parse(ym + '-15T12:00:00Z')).toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' });
-  /* cancellations: this month's requests; an order a cancellation refunded (this month's request or one before) */
-  const cx = (await env.DB.prepare("SELECT order_id, status, payload_json FROM cases WHERE kind = 'CANCEL' AND opened_at >= ?1 AND opened_at < ?2").bind(from, to).all().catch(() => ({ results: [] }))).results || [];
+  /* the cancellation requests eBay received this month (Post-Order: the buyer's, or ours) */
+  const cx = (await env.DB.prepare("SELECT order_id, status, opened_at, closed_at, payload_json FROM cases WHERE kind = 'CANCEL' AND opened_at >= ?1 AND opened_at < ?2").bind(from, to).all().catch(() => ({ results: [] }))).results || [];
   const back = new Date(Date.parse(from) - 62 * 86400000).toISOString();
+  /* the orders a cancellation refunded: eBay's word on the request, or the Engine's own accept (or a press on the box) */
   const cancOrders = new Set(((await env.DB.prepare("SELECT order_id FROM cases WHERE kind = 'CANCEL' AND status = 'CANCEL_CLOSED_WITH_REFUND' AND opened_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || []).map(x => String(x.order_id || '')).filter(Boolean));
-  /* accepted by the Engine (or by a press on the box): eBay refunds the buyer on the accept, before Finances shows it */
-  const acc = new Set(((await env.DB.prepare("SELECT order_id FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND updated_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || []).map(x => String(x.order_id || '')).filter(Boolean));
+  const accRows = (await env.DB.prepare("SELECT order_id, amount, done_at, updated_at FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND updated_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || [];
+  const acc = new Set(accRows.map(x => String(x.order_id || '')).filter(Boolean));
+  /* EVERY refund eBay paid this month, by its own refund date (orders.refunded / refunded_at, from Finances every hour):
+     a cancelled order's refund goes to the cancellations, every other one to the refunds — the two add up to all of them */
   const rf = (await env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, cancel_state, status FROM orders WHERE refunded > 0 AND refunded_at >= ?1 AND refunded_at < ?2').bind(from, to).all().catch(() => ({ results: [] }))).results || [];
+  const cxIds = new Set(cx.map(c => String(c.order_id || '')).filter(Boolean));
   const R = { n: 0, earning: 0, paid: 0, unknown: 0 }, ids = new Set();
+  const C = { came: cx.length, by_buyer: 0, by_us: 0, open: 0, refunded: 0, earning: 0, paid: 0, unknown: 0, no_request: 0, pending: 0 };
+  const ALL = { n: 0, paid: 0 };
   for (const o of rf) {
     const id = String(o.order_id || '');
-    if (o.cancel_state === 'CANCELED' || o.status === 'CANCELLED' || cancOrders.has(id) || acc.has(id)) continue;
     const sold = Number(o.sold) || 0, fees = Number(o.ebay_fees) || 0, paid = Number(o.refunded) || 0;
     const e = csEarnShare(sold > 0 && fees > 0 ? sold - fees : null, paid);
-    R.n++; R.paid += paid; ids.add(id);
-    if (e == null) R.unknown++; else R.earning += e;
+    const canc = o.cancel_state === 'CANCELED' || o.status === 'CANCELLED' || cancOrders.has(id) || acc.has(id);
+    const T = canc ? C : R;
+    ids.add(id); ALL.n++; ALL.paid += paid;
+    if (canc) { C.refunded++; if (!cxIds.has(id)) C.no_request++; } else R.n++;
+    T.paid += paid; if (e == null) T.unknown++; else T.earning += e;
   }
-  const eo = await csOrderEarnings(env, cx.map(c => c.order_id));
-  /* paid = eBay's own refund record on the order (net of its fee credit), else the amount asked for */
-  const C = { came: cx.length, by_buyer: 0, by_us: 0, refunded: 0, earning: 0, paid: 0, unknown: 0, open: 0, us_refunded: 0, us_earning: 0 };
+  /* accepted on eBay this month (eBay refunds the buyer at once) but not in eBay's money record yet: counted now */
+  const pend = new Map();
+  for (const a of accRows) { const id = String(a.order_id || ''), at = String(a.done_at || a.updated_at || ''); if (id && !ids.has(id) && at >= from && at < to) pend.set(id, Number(a.amount) || 0); }
+  for (const c of cx) {
+    const id = String(c.order_id || '');
+    if (id && !ids.has(id) && !pend.has(id) && String(c.status || '') === 'CANCEL_CLOSED_WITH_REFUND') { let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; } pend.set(id, Number(((pl.requestRefundAmount || {}).value) || 0)); }
+  }
+  if (pend.size) {
+    const eo = await csOrderEarnings(env, [...pend.keys()]);
+    for (const [id, asked] of pend) {
+      const o = eo[id], paid = asked || (o ? o.sold : 0), e = csEarnShare(o ? o.earning : null, paid);
+      C.refunded++; C.pending++; C.paid += paid; if (!cxIds.has(id)) C.no_request++;
+      if (e == null) C.unknown++; else C.earning += e;
+    }
+  }
   for (const c of cx) {
     let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; }
-    const ours = String(pl.requestorType || '').toUpperCase() === 'SELLER';
-    if (ours) C.by_us++; else C.by_buyer++;
-    const st = String(c.status || ''), oid = String(c.order_id || ''), o = eo[oid];
-    if (!/CLOSED|COMPLETE/i.test(st)) C.open++;
-    if (!(st === 'CANCEL_CLOSED_WITH_REFUND' || (o && o.refunded > 0) || acc.has(oid))) continue;
-    const paid = o && o.refunded > 0 ? o.refunded : (Number(((pl.requestRefundAmount || {}).value) || 0) || (o ? o.sold : 0));
-    C.refunded++; C.paid += paid;
-    const e = csEarnShare(o ? o.earning : null, paid);
-    if (e == null) C.unknown++; else C.earning += e;
-    if (ours) { C.us_refunded++; C.us_earning += e || 0; }
+    if (String(pl.requestorType || '').toUpperCase() === 'SELLER') C.by_us++; else C.by_buyer++;
+    if (!/CLOSED|COMPLETE/i.test(String(c.status || ''))) C.open++;
   }
   for (const k of ['earning', 'paid']) { R[k] = round2(R[k]); C[k] = round2(C[k]); }
-  C.us_earning = round2(C.us_earning);
-  CS_MONTH_MEMO = { ym, t: Date.now(), at: new Date().toISOString(), from, to, label, refunds: R, ids, cancels: C };
+  ALL.paid = round2(ALL.paid);
+  CS_MONTH_MEMO = { ym, t: Date.now(), at: new Date().toISOString(), from, to, label, refunds: R, ids, cancels: C, all: ALL };
   return CS_MONTH_MEMO;
 }
 async function csMonthMoney(env) {
@@ -7277,7 +7290,7 @@ async function csMonthMoney(env) {
       if (e == null) R.unknown++; else R.earning = round2(R.earning + e);
     }
   }
-  return { ym: B.ym, month: B.label, from: B.from, to: B.to, at: B.at, refunds: R, cancels: B.cancels };
+  return { ym: B.ym, month: B.label, from: B.from, to: B.to, at: B.at, refunds: R, cancels: B.cancels, all: B.all };
 }
 async function csRefundBoxBuild(env, opts) {
   opts = opts || {};
@@ -35422,7 +35435,7 @@ const ROUTES = {
       const earn = await csOrderEarnings(env, rows.map(r => r.order_id).concat(recent.map(r => r.order_id)));
       for (const r of rows) { const o = earn[String(r.order_id || '')]; r.earning = o ? o.earning : null; }
       const recentOut = recent.map(r => { const o = earn[String(r.order_id || '')]; return Object.assign({}, r, { earning: o ? o.earning : null }); });
-      let month = null; try { const m = await csMonthMoney(env); month = { ym: m.ym, month: m.month, at: m.at, cancels: m.cancels }; } catch (e) { month = null; }
+      let month = null; try { const m = await csMonthMoney(env); month = { ym: m.ym, month: m.month, at: m.at, cancels: m.cancels, refunds: m.refunds, all: m.all }; } catch (e) { month = null; }
       return { live, may_switch: ctx.user.role === 'Management' || !!ctx.user.super, may_act: csOwnerMay(ctx.user), cap: CS_AUTO_CAP, deadline_h: CS_AUTO_DEADLINE_H, rows,
         recent: recentOut, month, last_run: lastRun, switched: sw ? { to: String(sw.new || ''), at: String(sw.at || '').replace(' ', 'T') + 'Z', by: swBy } : null };
     },
