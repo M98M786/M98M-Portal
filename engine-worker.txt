@@ -5712,13 +5712,96 @@ async function ebaySignedFetch(env, url, tok, init) {
   return fetch(url, Object.assign({}, init || {}, { headers }));
 }
 
+/* 16 Dec 2026 (owner: "fix the books' refund figures"). Two faults, both measured on live orders.
+   1. A REFUND THAT CAME LATE NEVER REACHED THE BOOKS. financeSync reads 6 days and only an order CREATED in
+      those 6 days was updated: the guard that keeps a partial fee sum off an older order kept its refund off
+      too. A return is refunded 10-30 days after the sale, so nearly every return refund was lost. Amna
+      16-15480-53132 (sold 28 Nov, refunded £7.29 on 10 Dec), Yaseen 09-15468-35298 (23 Nov / 15 Dec) and Saif
+      06-15513-62823 (1 Dec / 16 Dec) all read £0 here while eBay shows them FULLY_REFUNDED; Saif 23-15530-20052,
+      refunded three days after the sale, was right. Now a second walk reads REFUNDs alone,
+      FIN_REFUND_WALK_DAYS back. An order created inside that reach has every refund it will ever have inside
+      it, so its refund total is complete: the same complete-picture rule the fees have always followed.
+   2. THE FEE CREDIT WAS COUNTED TWICE. A REFUND's `amount` is what left OUR funds: the buyer's refund LESS the
+      fee eBay hands back (Amna 16-15480-53132: £8.31 back to the buyer = £7.29 amount + £1.02 fee credit, and
+      Fulfillment's paymentSummary says £7.29 too). `refunded` keeps that net amount, which is the Sales
+      Analysis Returns column (U) and the law built on it (0.8 × (sold − sale fees − cost) − refunds), so the
+      credit must not also come off the order's fees. The fees are now the SALE's own fees. */
+const FIN_REFUND_WALK_DAYS = 120;
+async function finRefundWalk(env, tok, sinceIso) {
+  /* every REFUND since `sinceIso`, 1,000 to a page (one page holds about four months of one account: Amna had
+     169 in 133 days). null whenever the walk could not be finished, and then the caller claims nothing from it. */
+  const out = [];
+  try {
+    for (let page = 0; page < 5; page++) {
+      const r = await ebaySignedFetch(env,
+        'https://apiz.ebay.com/sell/finances/v1/transaction?limit=1000&offset=' + (page * 1000) +
+        '&filter=' + encodeURIComponent('transactionDate:[' + sinceIso + '..],transactionType:{REFUND}'), tok);
+      if (r.status === 204) return out;                    // no refund at all in the reach
+      if (!r.ok) return null;
+      const raw = await r.text();
+      if (!raw.trim()) return null;                         // eBay's empty-200 quirk proves nothing about completeness
+      const tx = JSON.parse(raw).transactions || [];
+      out.push(...tx);
+      if (tx.length < 1000) return out;
+    }
+    return null;                                            // over 5,000 in the reach: not a whole answer
+  } catch (e) { return null; }
+}
+async function salesDailyReturnsRedo(env, pairs) {
+  /* The books carry a refund on its ORDER's UK day (sales_daily.returns, the Sales Analysis law), and that day
+     may have been rolled weeks before the refund came. For each (account, day) given: returns recomputed from
+     the orders exactly as rollupsWindow sums it (every order of the day, refunded > 0), and actual = profit −
+     pri − returns on the day's own stored profit and ads. Nothing else about the day moves: a closed day keeps
+     the sales, costs and ads it was booked with, and only the refunds that arrived late are added. Today is the
+     live overlay's. Returns the number of day rows changed. */
+  const today = ukDate('');
+  const by = {};
+  for (const p of (pairs || [])) {
+    const a = String((p && p.account) || ''), d = String((p && p.day) || '');
+    if (!a || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d >= today) continue;
+    (by[a] = by[a] || {})[d] = true;
+  }
+  let changed = 0;
+  for (const acct of Object.keys(by)) {
+    const days = Object.keys(by[acct]).sort();
+    const a0 = adtUkMidnightUtcMs(days[0]), a1 = adtUkMidnightUtcMs(adtAddDays(days[days.length - 1], 1));
+    if (!isFinite(a0) || !isFinite(a1)) continue;
+    const rs = await env.DB.prepare('SELECT created_at, refunded FROM orders WHERE account = ?1 AND created_at >= ?2 AND created_at < ?3 AND refunded > 0')
+      .bind(acct, new Date(a0).toISOString(), new Date(a1).toISOString()).all();
+    const sum = {};
+    for (const d of days) sum[d] = 0;
+    for (const o of (rs.results || [])) { const d = ukDate(o.created_at); if (d in sum) sum[d] += Number(o.refunded) || 0; }
+    const stmts = days.map((d) => env.DB.prepare(
+      'UPDATE sales_daily SET returns = ?3, actual = ROUND(COALESCE(profit, 0) - COALESCE(pri, 0) - ?3, 2) ' +
+      'WHERE account = ?1 AND date = ?2 AND ABS(COALESCE(returns, 0) - ?3) >= 0.005'
+    ).bind(acct, d, round2(sum[d])));
+    for (let i = 0; i < stmts.length; i += 50) {
+      const res = await env.DB.batch(stmts.slice(i, i + 50));
+      for (const r of res) changed += (r.meta && r.meta.changes) || 0;
+    }
+  }
+  return changed;
+}
+async function adtQueueOwedDays(env, days) {
+  /* A finished day whose orders' money moved after it was rolled is a day behind its own sources: the queue the
+     ad tool's catch-up slot drains a day a run (adtRollupOwedDays). Today, yesterday and the day before belong
+     to the hourly roll-up. Returns how many days were offered to the queue. */
+  if ((await adtFlag(env, 'adtool_rollups')) !== 'on') return 0;
+  const last = adtAddDays(ukDate(''), -3);
+  const add = [...new Set((days || []).map(String))].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= ADTOOL_HISTORY_START && d <= last);
+  if (!add.length) return 0;
+  const q = adtRollupOwedDays(await adtFlag(env, 'adtool_rollup_owed_days'), add, ADTOOL_OWED_CAP);
+  await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('adtool_rollup_owed_days', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(q.text).run();
+  return add.length;
+}
+
 async function financeSync(env) {
   await perAccount(env, 'financeSync', async (acct) => {
     const tok = await ebayAccessToken(env, acct);
     // The window matches orderSync's: an order CREATED in-window has its fee history inside the
     // same window, so the sum below is that order's COMPLETE fee picture. Orders older than the
-    // window are left alone entirely — a late adjustment must never let a partial in-window sum
-    // replace a complete stored total.
+    // window keep their fees — a late adjustment must never let a partial in-window sum replace a
+    // complete stored total. Their REFUNDS come from the longer refunds-only walk (16 Dec, below).
     const sinceMs = Date.now() - 6 * 86400000;
     const since = new Date(sinceMs).toISOString();
     const txs = [];
@@ -5744,64 +5827,77 @@ async function financeSync(env) {
     }
 
     await ensureBatchSchema(env);
-    const feesByOrder = {};
-    const refundsByOrder = {};
-    const refundDateByOrder = {};   // 1 Oct: eBay's transaction date — the refund's real day, for the Refunds page
-    for (const t of txs) {
+    /* 16 Dec 2026: the refunds-only reach (FIN_REFUND_WALK_DAYS, above). null = that walk failed, and then the
+       refunds stay with the 6-day walk exactly as before: a failed read never holds up the fees. */
+    const longMs = Date.now() - FIN_REFUND_WALK_DAYS * 86400000;
+    const longTx = await finRefundWalk(env, tok, new Date(longMs).toISOString());
+    /* one transaction counts once: a page that shifts while the walk is under way can hand the same one back
+       twice, and a twice-summed fee or refund is a wrong book */
+    const seenTx = new Set();
+    const saleFees = {};    // per order, its SALE's own fees: the 6-day walk only, where an in-window order's SALE is
+    const refunds = {};     // per order, { sum, last } of its REFUND amounts: net of the fee credit, the books' Returns
+    const take = (t, fromLong) => {
       const oid = String(t.orderId || '');
-      if (!oid) continue;
-      // the money handed back to the buyer — the sheet's own Returns column, per order
-      if (String(t.transactionType) === 'REFUND') {
-        const amt = Number((t.amount || {}).value || 0);
-        if (amt) {
-          refundsByOrder[oid] = round2((refundsByOrder[oid] || 0) + amt);
-          const td = String(t.transactionDate || '');
-          if (td && (!refundDateByOrder[oid] || td > refundDateByOrder[oid])) refundDateByOrder[oid] = td;
-        }
-      }
-      const fee = Number((t.totalFeeAmount || {}).value || 0);
-      if (!fee) continue;
-      /* bookingEntry describes the ORDER MONEY, not the fee: a SALE books CREDIT (money to us,
-         fee charged alongside) and a REFUND books DEBIT (money out, part of the fee handed
-         back). Keying the sign on bookingEntry read both backwards and wrote 618 orders with
-         NEGATIVE fees before the live data made it obvious. The transaction type is the truth:
-         a SALE's fee is charged, a REFUND's fee is returned; other types carry no order fee. */
+      if (!oid) return;
       const tt = String(t.transactionType || '');
-      const sign = tt === 'SALE' ? 1 : tt === 'REFUND' ? -1 : 0;
-      if (!sign) continue;
-      feesByOrder[oid] = round2((feesByOrder[oid] || 0) + sign * fee);
-    }
-    if (!Object.keys(feesByOrder).length) return;
+      const id = String(t.transactionId || '');
+      if (id) { const k = tt + '|' + id; if (seenTx.has(k)) return; seenTx.add(k); }
+      if (tt === 'REFUND') {
+        const amt = Number((t.amount || {}).value || 0);
+        if (!amt) return;
+        const r = (refunds[oid] = refunds[oid] || { sum: 0, last: '' });
+        r.sum = round2(r.sum + amt);
+        const td = String(t.transactionDate || '');   // 1 Oct: eBay's transaction date, the refund's real day, for the Refunds page
+        if (td > r.last) r.last = td;
+      } else if (tt === 'SALE' && !fromLong) {
+        /* the fee a SALE charges. A REFUND's fee credit is NOT taken off here (fault 2 above): it is already
+           inside the REFUND's own amount. Other transaction types carry no order fee. */
+        const fee = Number((t.totalFeeAmount || {}).value || 0);
+        if (fee) saleFees[oid] = round2((saleFees[oid] || 0) + fee);
+      }
+    };
+    for (const t of txs) take(t, false);
+    if (longTx) for (const t of longTx) take(t, true);
+    const ids = [...new Set(Object.keys(saleFees).concat(Object.keys(refunds)))];
+    if (!ids.length) return;
 
-    const ids = Object.keys(feesByOrder);
     const rows = {};
     for (let i = 0; i < ids.length; i += 90) {
       const chunk = ids.slice(i, i + 90);
       const rs = await env.DB.prepare(
-        "SELECT o.order_id, o.sold, o.qty, o.item_id, o.ebay_fees, o.refunded, COALESCE(o.refunded_at, '') AS refunded_at, o.created_at, f.oe FROM orders o LEFT JOIN items_facts f ON f.item_id = o.item_id " +
+        "SELECT o.order_id, o.account, o.sold, o.qty, o.item_id, o.ebay_fees, o.refunded, COALESCE(o.refunded_at, '') AS refunded_at, o.created_at, f.oe FROM orders o LEFT JOIN items_facts f ON f.item_id = o.item_id " +
         'WHERE o.order_id IN (' + chunk.map(() => '?').join(',') + ')'
       ).bind(...chunk).all();
       for (const row of (rs.results || [])) rows[row.order_id] = row;
     }
 
-    const stmts = [];
+    const stmts = [], touched = [];
     for (const oid of ids) {
       const row = rows[oid];
-      const fee = feesByOrder[oid];
       if (!row) continue;                                              // not an order we track
       const createdMs = new Date(String(row.created_at)).getTime();
-      if (isNaN(createdMs) || createdMs < sinceMs) continue;           // straddles the window — never clobber
-      const refund = refundsByOrder[oid] || 0;
-      const feeSame = Math.abs(Number(row.ebay_fees) - fee) < 0.005;
+      if (isNaN(createdMs)) continue;
+      /* An order is only ever set from a walk that holds ALL of that money: its fees from the 6-day walk while
+         it is inside it, its refunds from whichever walk began before the order was created. Anything else is
+         left exactly as it is, because a partial sum must never replace a complete stored total. */
+      const inWin = createdMs >= sinceMs;
+      const refundsWhole = inWin || (!!longTx && createdMs >= longMs);
+      const fee = inWin && saleFees[oid] != null ? saleFees[oid] : null;
+      if (fee == null && !refundsWhole) continue;
+      const rf = refunds[oid] || null;
+      const refund = refundsWhole ? (rf ? rf.sum : 0) : Number(row.refunded || 0);
+      const rDate = refundsWhole && rf ? rf.last : '';
+      const feeSame = fee == null || Math.abs(Number(row.ebay_fees) - fee) < 0.005;
       const refSame = Math.abs(Number(row.refunded || 0) - refund) < 0.005;
-      const rDate = refund ? String(refundDateByOrder[oid] || '') : '';
       const dateSame = !rDate || String(row.refunded_at || '') === rDate;
       if (feeSame && refSame && dateSame) continue;                    // unchanged → no write
-      stmts.push(env.DB.prepare("UPDATE orders SET ebay_fees = ?2, refunded = ?3, refunded_at = CASE WHEN ?4 != '' THEN ?4 ELSE refunded_at END WHERE order_id = ?1").bind(oid, fee, refund, rDate));
+      stmts.push(env.DB.prepare("UPDATE orders SET ebay_fees = CASE WHEN ?5 = 1 THEN ?2 ELSE ebay_fees END, refunded = ?3, refunded_at = CASE WHEN ?4 != '' THEN ?4 ELSE refunded_at END WHERE order_id = ?1")
+        .bind(oid, fee == null ? 0 : fee, refund, rDate, fee == null ? 0 : 1));
+      if (!refSame) touched.push({ account: String(row.account || acct), day: ukDate(row.created_at) });
       // drift is judged only on single-unit orders — multi-line orders mix items and the
       // per-unit OE of the first line would cry wolf
       const expected = round2((Number(row.sold) || 0) - (Number(row.oe) || 0));
-      if (row.oe && Number(row.qty) === 1 && expected > 0 && fee > expected * 1.15 && fee - expected > 0.5) {
+      if (fee != null && !feeSame && row.oe && Number(row.qty) === 1 && expected > 0 && fee > expected * 1.15 && fee - expected > 0.5) {
         await queueNotify(env, 'management', 'Fee drift',
           '🟠 eBay charged £' + fee.toFixed(2) + ' on order ' + oid + ' · ' + acct + ' · item ' + row.item_id +
           ' — the calculator expected ~£' + expected.toFixed(2) + '. Re-check that item\'s pricing.',
@@ -5809,6 +5905,13 @@ async function financeSync(env) {
       }
     }
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    /* the books: a refund is booked on its ORDER's day, which may have been rolled weeks ago. Its Returns and
+       Actual are put right now, and the ad tool is told the day owes a re-roll. Best effort: a failure here
+       leaves those day rows as they were and never touches the order figures written above. */
+    if (touched.length) {
+      try { await salesDailyReturnsRedo(env, touched); } catch (e) { /* the nightly roll still rewrites the last 8 days */ }
+      try { await adtQueueOwedDays(env, touched.map((t) => t.day)); } catch (e) { /* the ad tool's tail re-rolls today-9..-3 */ }
+    }
   });
 }
 
@@ -42181,6 +42284,111 @@ const ROUTES = {
       await flushNotifyQueue(ctx.env);
       const st = await ctx.env.DB.prepare('SELECT job, account, cursor, last_ok, last_error FROM sync_state WHERE job = ?1').bind(String(p.job)).all();
       return { ran: String(p.job), state: st.results || [] };
+    },
+  },
+
+  /* 16 Dec 2026 (owner: "fix the books' refund figures"): the one-time repair of what the 6-day reach and the
+     twice-counted fee credit left in the books (FIN_REFUND_WALK_DAYS says both). ONE account a call. It reads that
+     account's own eBay Finances ledger, every SALE and every REFUND since `from` (GET only: nothing is sent to
+     eBay and no money moves), and puts each order created since `from` (and before `to`, if given) right:
+     refunded = the sum of its REFUND amounts, refunded_at = the last one's date, and on a refunded order fees =
+     its SALE's own fees. Then the books' Returns on those orders' days, and the ad tool's queue of days owed a
+     re-roll. DRY unless apply is true: the dry run says what would change and writes nothing. A refund the
+     engine holds that eBay does not show is reported, never removed. */
+  financeRefundBackfill: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const account = String(p.account || '').trim();
+      const accts = await apiAccounts(env);
+      if (accts.indexOf(account) < 0) throw new Error('SAY: account — one of ' + accts.join(', '));
+      const from = String(p.from || '2026-07-01'), to = String(p.to || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) throw new Error('SAY: from / to as YYYY-MM-DD');
+      const fromIso = from + 'T00:00:00.000Z', toIso = to ? to + 'T00:00:00.000Z' : '';
+      const apply = p.apply === true;
+      await ensureBatchSchema(env);
+      const tok = await ebayAccessToken(env, account);
+      const t0 = Date.now();
+      /* the ledger, a page at a time; each page is folded into the sums and let go */
+      const walk = async (type, range, cap, fold) => {
+        const seen = new Set(); let n = 0;
+        for (let page = 0; page < cap; page++) {
+          const r = await ebaySignedFetch(env, 'https://apiz.ebay.com/sell/finances/v1/transaction?limit=1000&offset=' + (page * 1000) +
+            '&filter=' + encodeURIComponent('transactionDate:' + range + ',transactionType:{' + type + '}'), tok);
+          if (r.status === 204) return n;
+          if (r.status === 403) throw new Error('SAY: ' + account + ' finances 403 — this account needs re-consent');
+          if (!r.ok) throw new Error('SAY: eBay answered ' + r.status + ' on ' + type + ' page ' + (page + 1) + ' — nothing was written, run it again');
+          const raw = await r.text();
+          if (!raw.trim()) throw new Error('SAY: eBay sent an empty ' + type + ' page ' + (page + 1) + ' — nothing was written, run it again');
+          const tx = JSON.parse(raw).transactions || [];
+          for (const t of tx) { const k = String(t.transactionId || ''); if (k) { if (seen.has(k)) continue; seen.add(k); } n++; fold(t); }
+          if (tx.length < 1000) return n;
+        }
+        throw new Error('SAY: over ' + cap + ',000 ' + type + ' transactions in the window — give a shorter from / to');
+      };
+      const refunds = {};
+      const nRef = await walk('REFUND', '[' + fromIso + '..]', 10, (t) => {
+        const oid = String(t.orderId || ''), amt = Number((t.amount || {}).value || 0);
+        if (!oid || !amt) return;
+        const r = (refunds[oid] = refunds[oid] || { sum: 0, last: '', n: 0 });
+        r.sum = round2(r.sum + amt); r.n++;
+        const td = String(t.transactionDate || ''); if (td > r.last) r.last = td;
+      });
+      const saleFees = {};
+      const saleTo = toIso ? new Date(Date.parse(toIso) + 2 * 86400000).toISOString() : '';
+      const nSale = await walk('SALE', '[' + fromIso + '..' + saleTo + ']', 40, (t) => {
+        const oid = String(t.orderId || ''), fee = Number((t.totalFeeAmount || {}).value || 0);
+        if (oid && fee) saleFees[oid] = round2((saleFees[oid] || 0) + fee);
+      });
+      const os = (await env.DB.prepare("SELECT order_id, created_at, status, ebay_fees, refunded, COALESCE(refunded_at, '') AS refunded_at FROM orders WHERE account = ?1 AND created_at >= ?2" + (toIso ? ' AND created_at < ?3' : ''))
+        .bind(...[account, fromIso].concat(toIso ? [toIso] : [])).all()).results || [];
+      const known = new Set(os.map((o) => String(o.order_id)));
+      const stmts = [], touched = [], sample = [], engineOnly = [];
+      const sum = { orders: os.length, refunds_added: 0, refunds_added_gbp: 0, refunds_changed: 0, refunds_changed_gbp: 0, dates_set: 0, fees_fixed: 0, fees_fixed_gbp: 0, engine_only: 0, engine_only_gbp: 0, other_fee_diffs: 0, other_fee_diffs_gbp: 0 };
+      const byMonth = {};
+      const bump = (m, k, v) => { const b = (byMonth[m] = byMonth[m] || { by_order_day: 0, by_refund_day: 0 }); b[k] = round2(b[k] + v); };
+      for (const o of os) {
+        const oid = String(o.order_id);
+        const rf = refunds[oid] || null, sf = saleFees[oid];
+        const had = Number(o.refunded) || 0, fees = Number(o.ebay_fees) || 0;
+        if (!rf) {
+          if (had > 0.005) { sum.engine_only++; sum.engine_only_gbp = round2(sum.engine_only_gbp + had); if (engineOnly.length < 15) engineOnly.push({ order_id: oid, day: ukDate(o.created_at), status: o.status, engine: had }); }
+          if (sf != null && Math.abs(fees - sf) >= 0.005) { sum.other_fee_diffs++; sum.other_fee_diffs_gbp = round2(sum.other_fee_diffs_gbp + sf - fees); }
+          continue;
+        }
+        const refMove = Math.abs(had - rf.sum) >= 0.005;
+        const dateMove = !!rf.last && String(o.refunded_at || '') !== rf.last;
+        const feeMove = sf != null && Math.abs(fees - sf) >= 0.005;
+        if (!refMove && !dateMove && !feeMove) continue;
+        if (refMove) {
+          if (had > 0.005) { sum.refunds_changed++; sum.refunds_changed_gbp = round2(sum.refunds_changed_gbp + rf.sum - had); }
+          else { sum.refunds_added++; sum.refunds_added_gbp = round2(sum.refunds_added_gbp + rf.sum); }
+          bump(ukDate(o.created_at).slice(0, 7), 'by_order_day', rf.sum - had);
+          bump(ukDate(rf.last).slice(0, 7), 'by_refund_day', rf.sum - had);
+          touched.push({ account, day: ukDate(o.created_at) });
+        }
+        if (dateMove) sum.dates_set++;
+        if (feeMove) { sum.fees_fixed++; sum.fees_fixed_gbp = round2(sum.fees_fixed_gbp + sf - fees); }
+        if (sample.length < 12) sample.push({ order_id: oid, day: ukDate(o.created_at), status: o.status, refunded: [had, rf.sum], refund_day: ukDate(rf.last), fees: feeMove ? [fees, sf] : null });
+        stmts.push(env.DB.prepare("UPDATE orders SET refunded = ?2, refunded_at = CASE WHEN ?3 != '' THEN ?3 ELSE refunded_at END, ebay_fees = CASE WHEN ?5 = 1 THEN ?4 ELSE ebay_fees END WHERE order_id = ?1")
+          .bind(oid, rf.sum, rf.last || '', feeMove ? sf : 0, feeMove ? 1 : 0));
+      }
+      let written = 0, booksDays = 0, adtDays = 0;
+      if (apply && stmts.length) {
+        for (let i = 0; i < stmts.length; i += 50) {
+          const res = await env.DB.batch(stmts.slice(i, i + 50));
+          for (const r of res) written += (r.meta && r.meta.changes) || 0;
+        }
+        booksDays = await salesDailyReturnsRedo(env, touched);
+        try { adtDays = await adtQueueOwedDays(env, touched.map((t) => t.day)); } catch (e) { adtDays = -1; }
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'FINANCE_REFUND_BACKFILL', ?2, '', ?3, datetime('now'))")
+          .bind(String(ctx.email || ''), account + ' from ' + from + (to ? ' to ' + to : ''), JSON.stringify(sum).slice(0, 600)).run().catch(() => {});
+      }
+      return {
+        account, from, to: to || null, apply,
+        ebay: { refund_tx: nRef, sale_tx: nSale, refunded_orders: Object.keys(refunds).length, refunded_orders_not_in_range: Object.keys(refunds).filter((k) => !known.has(k)).length },
+        summary: sum, by_month: byMonth, would_write: stmts.length, written, books_days_changed: booksDays, adtool_days_queued: adtDays,
+        sample, engine_only: engineOnly, ms: Date.now() - t0,
+      };
     },
   },
 
