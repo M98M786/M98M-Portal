@@ -34958,15 +34958,17 @@ const ROUTES = {
       const acc = (await env.DB.prepare("SELECT order_id, account, done_at FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND order_id != '' ORDER BY done_at ASC LIMIT 200").all().catch(() => ({ results: [] }))).results || [];
       const isOid = s => /^\d{2}-\d{5}-\d{5}$/.test(String(s || '').trim());
       const groups = {}, out = [];
+      /* the returns bridge reads one tab at a time (one lock per request): a few tabs per call, start = where to go on */
+      const start = Math.max(0, Number(p.start) || 0), max = Math.min(6, Math.max(1, Number(p.max) || 3));
       for (const a of acc) {
         const oid = String(a.order_id).trim();
         const m = await env.DB.prepare('SELECT workbook_id, tab, row_no FROM order_book_rows WHERE order_id = ?1 ORDER BY synced_at DESC LIMIT 1').bind(oid).first().catch(() => null);
-        let book = m ? String(m.workbook_id) : '', tab = m ? String(m.tab) : '';
-        if (!m) { const r = await csAutoOrderRow(env, cfg, oid, a.account).catch(() => null); if (r && r.found) { book = r.book; tab = r.tab; } }
-        if (!book || !tab) { out.push({ account: a.account, order_id: oid, result: 'the order is not on a known tab of its book' }); continue; }
+        if (!m) { if (!start) out.push({ account: a.account, order_id: oid, result: 'not in the order mirror — no book tab known' }); continue; }
+        const book = String(m.workbook_id), tab = String(m.tab);
         const g = book + '\u0001' + tab; (groups[g] = groups[g] || { book, tab, list: [] }).list.push({ account: a.account, order_id: oid });
       }
-      for (const g of Object.values(groups)) {
+      const keys = Object.keys(groups).sort();
+      for (const g of keys.slice(start, start + max).map(k => groups[k])) {
         let raw;
         try { raw = await returnsBridge(cfg, { action: 'rows', sheet_id: g.book, tab: g.tab, raw: true }); }
         catch (e) { for (const x of g.list) out.push(Object.assign({ tab: g.tab, result: 'tab not read: ' + String(e && e.message || e).slice(0, 100) }, x)); continue; }
@@ -34993,7 +34995,7 @@ const ROUTES = {
       }
       if (!p.dry && out.some(o => o.result === 'repainted orange')) await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_CANCEL_REPAINT', 'accepted cancellation rows', 'yellow', ?2, datetime('now'))").bind(String(ctx.email || ''), out.filter(o => o.result === 'repainted orange').map(o => o.account + ' ' + o.tab + ' ' + o.row).join('; ').slice(0, 300)).run().catch(() => {});
       const tally = {}; for (const o of out) { const k = String(o.result || '').replace(/ \(.*$/, '').replace(/ — .*$/, '').replace(/: .*$/, ''); tally[k] = (tally[k] || 0) + 1; }
-      return { accepted: acc.length, tally, rows: out };
+      return { accepted: acc.length, tabs: keys.length, done_tabs: Math.min(keys.length, start + max), next: start + max < keys.length ? start + max : null, tally, rows: out };
     },
   },
   /* 13 Dec 2026 (owner): the midnight automation — a run by hand (dry = decide and log only, never eBay; force = act as
