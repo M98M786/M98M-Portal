@@ -169,6 +169,8 @@
     '.cxp-line .acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}.cxp-line .acts .cx-box{padding:4px 10px}.cxp-line .acts .cx-box.dn{border-color:rgba(63,185,80,.6);color:#3fb950}.cxp-line .st.ebay{background:rgba(240,180,41,.15);color:#f0b429}.cxp-line .cxp-note{color:#3fb950;font-size:11px;font-weight:600}.cxp-line .cxp-note.warn{color:#f0b429}' +
     '.cxp-line b{color:var(--text)}.cxp-line .it{display:flex;gap:8px;align-items:center;min-width:0}.cxp-line .it img{width:34px;height:34px;object-fit:cover;border-radius:6px;background:#fff;flex:none}.cxp-line .it span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cxp-line .due.hot{color:var(--bad);font-weight:800}.cxp-line .mute{color:var(--text-3);font-size:11px}.cxp-line .st{display:inline-block;border-radius:99px;padding:2px 9px;font-size:10.5px;font-weight:800;background:var(--panel-2);color:var(--text-2)}.cxp-line .st.open{background:var(--bad-soft);color:var(--bad)}' +
     /* 15 Dec 2026 (owner): the refund box — refund-by days, ticks, Full / Partial for all ticked, one Send */
+    /* 16 Dec 2026 (owner): both sheets checked every hour — every refund the team writes is accounted for, a missed one is red */
+    '.cxar-rc{margin:8px 0 6px;padding:8px 10px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);font-size:12.5px;color:var(--text-2)}.cxar-rc.bad{border-color:rgba(248,81,73,.7);background:rgba(248,81,73,.06)}.cxar-rc .ln{padding:2px 0}.cxar-rc .ln b{color:var(--text)}.cxar-rc .ok{color:#3fb950;font-weight:800}.cxar-rc .no{color:#f85149;font-weight:800}.cxar-rc .wn{color:#f0b429}.cxar-rc .it{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:4px 0;border-top:1px solid rgba(255,255,255,.06)}.cxar-rc .it.red{color:#f85149}.cxar-rc .it.amb{color:#f0b429}.cxar-rc .mute{color:var(--text-3)}' +
     '.cxar-due{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.cxar-due .d{border:1px solid var(--gold-line);border-radius:9px;padding:5px 10px;font-size:12px;color:var(--text-2);background:var(--panel)}.cxar-due .d b{color:var(--text)}.cxar-due .d.bad{border-color:rgba(248,81,73,.65);background:rgba(248,81,73,.07)}.cxar-due .d.bad b{color:#f85149}' +
     '.cxar-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 10px;margin:8px 0 4px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel-2);font-size:12.5px}.cxar-bar .mute{color:var(--text-3)}.cxar-chk{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--text);cursor:pointer;white-space:nowrap}.cxar-cnt{color:var(--text-2);white-space:nowrap}.cxar-cnt b{color:var(--text)}.cxar-div{width:1px;height:20px;background:var(--gold-line)}.cxar-grow{flex:1}#cxArBulkAmt{width:62px;padding:3px 6px}.cxar-send{font-weight:800;padding:6px 14px}.cxar-send.off{opacity:.45}' +
     '.cxar-msg{font-size:12px;color:var(--text-3);margin:2px 2px 6px;line-height:1.45}.cxar-msg.bad{color:#f85149;font-weight:600}.cxar-t{width:100%;border-collapse:collapse;font-size:12.5px}.cxar-t th{text-align:left;color:var(--text-3);font-weight:700;font-size:11px;letter-spacing:.02em;padding:4px 6px}.cxar-t td{padding:6px;vertical-align:top;border-top:1px solid rgba(255,255,255,.06)}.cxar-t td.by{white-space:nowrap}.cxar-t .mute{color:var(--text-3);font-size:11px}.cxar-t .ell{max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -1898,6 +1900,39 @@
     return api('csRefundBox', pull ? { pull: true } : {}).then(function (r) { CXAR.data = r; if (pull) { CXAR.msg = ''; } cxArPaint(); }).catch(function (e) { if (pull) { CXAR.msg = 'Pull failed: ' + ((e && e.message) || e); cxArPaint(); } else { box.innerHTML = ''; } });
   }
   function cxArSendable(r) { return r.status === 'AWAITING' || r.status === 'FAILED' || r.status === 'ALREADY' || (r.status === 'SENDING' && r.stale); }
+  /* 16 Dec 2026 (owner, after Midnight rows 190/192/193 were never picked up: "whatever we put on the Midnight sheet or
+     on the RETURNS & REFUNDS sheet, pick it up and show it on the portal — never miss one"): the Engine checks BOTH sheets
+     every hour. Every Midnight row is in one bucket; every refund written on a RETURNS tab is on the Midnight sheet or
+     refunded on eBay already. A missed one is red here (and Management gets a bell); an approved refund taken off this box
+     while eBay still shows it unrefunded is red with "Bring back". */
+  function cxArReconBad(rc) { return rc ? (rc.missed || []).length + (rc.cleared_open || []).length : 0; }
+  function cxArReconHtml(rc) {
+    if (!rc) { return '<div class="cxar-rc"><div class="ln"><b>Refund check · both sheets</b> <span class="mute">— not run yet</span> · <span class="cx-box sm" id="cxArRecon">' + (CXAR.rcBusy ? 'Checking…' : 'Check now') + '</span></div></div>'; }
+    var m = rc.mid || {}, t = rc.ret || {}, missed = rc.missed || [], co = rc.cleared_open || [], rv = rc.review || [], wr = rc.waiting_return || [], er = rc.errors || [];
+    var mMiss = missed.filter(function (x) { return x.src === 'MIDNIGHT'; }).length, rMiss = missed.length - mMiss;
+    var pl = function (x, one, many) { return x + ' ' + (x === 1 ? one : many); };
+    var verdict = function (x, extra) { return x ? '<span class="no">' + x + ' missed</span>' : (extra ? '' : '<span class="ok">0 missed ✓</span>'); };
+    var h = '<div class="cxar-rc' + (cxArReconBad(rc) ? ' bad' : '') + '">' +
+      '<div class="ln"><b>Refund check · both sheets</b> <span class="mute">— every hour' + (rc.at ? ' · last ' + esc(cxUk(rc.at)) + ' UK' : '') + '</span> <span class="cx-box sm" id="cxArRecon" style="margin-left:6px">' + (CXAR.rcBusy ? 'Checking…' : 'Check now') + '</span></div>' +
+      '<div class="ln">Midnight Return Tasks <b>' + esc(rc.tab || '') + '</b> · ' + pl(m.rows || 0, 'row', 'rows') + ': ' + (m.team || 0) + ' finished by the team · ' + (m.engine || 0) + ' refunded by the Engine · ' + (m.box || 0) + ' in this box · ' + (m.waiting || 0) + ' waiting for Approved / Disapproved' +
+        (m.disapproved ? ' · ' + m.disapproved + ' disapproved' : '') + (m.review ? ' · <span class="wn">' + pl(m.review, 'needs', 'need') + ' a person</span>' : '') +
+        (co.length ? ' · <span class="no">' + co.length + ' approved but taken off this box, not refunded</span>' : '') + ' · ' + verdict(mMiss) + '</div>' +
+      '<div class="ln">RETURNS &amp; REFUNDS · ' + pl(t.refunds || 0, 'refund', 'refunds') + ' written on ' + (t.tabs || 0) + ' tabs: ' + (t.on_mid || 0) + ' on the Midnight sheet · ' + (t.paid || 0) + ' refunded on eBay directly' +
+        (t.open_return ? ' · ' + t.open_return + ' waiting for an open eBay return' : '') + (t.unchecked ? ' · <span class="wn">' + t.unchecked + ' not checked yet (next hour)</span>' : '') + ' · ' + verdict(rMiss) + '</div>';
+    co.forEach(function (c) {
+      h += '<div class="it red"><span>⏰ Midnight row ' + esc(c.row) + ' · <b>' + esc(c.account) + '</b> · ' + esc(c.id) + (c.amount ? ' · about ' + cxArMoney(c.amount) : '') + (c.deadline ? ' · eBay refund-by ' + esc(cxArDayName(c.deadline)) + ', ' + esc(cxArClock(c.deadline)) + ' UK' : '') +
+        ' — approved, but taken off this box with Done ✓ ' + esc(cxUk(c.cleared_at)) + ' UK; eBay shows it NOT refunded</span><span class="cx-box sm" data-ar-back="' + esc(c.id) + '">Bring back</span></div>';
+    });
+    missed.forEach(function (x) {
+      h += '<div class="it red"><span>⚠ ' + (x.src === 'MIDNIGHT' ? 'Midnight row ' + esc(x.row) : 'RETURNS &amp; REFUNDS · ' + esc(x.tab) + ' row ' + esc(x.row)) + ' · <b>' + esc(x.account || '') + '</b> · ' + esc(x.id || '(no ID)') + (x.amount ? ' · ' + cxArMoney(x.amount) : '') + ' — ' + esc(x.why) + '</span></div>';
+    });
+    rv.forEach(function (x) {
+      h += '<div class="it amb"><span>Needs a person · ' + (x.src === 'MIDNIGHT' ? 'Midnight row ' + esc(x.row) : 'RETURNS &amp; REFUNDS · ' + esc(x.tab || '') + ' row ' + esc(x.row)) + ' · <b>' + esc(x.account || '') + '</b> · ' + esc(x.id || '') + ' — ' + esc(x.why) + '</span></div>';
+    });
+    er.forEach(function (e) { h += '<div class="it amb"><span>⚠ ' + esc(e) + '</span></div>'; });
+    if (wr.length) { h += '<div class="ln mute" title="' + esc(wr.map(function (x) { return x.tab + ' row ' + x.row + ' · ' + x.id + ' — ' + x.why; }).join('\n')) + '" style="cursor:help">' + pl(wr.length, 'refund', 'refunds') + ' on RETURNS &amp; REFUNDS wait for an eBay return still open — they reach the Midnight sheet when the parcel is back</div>'; }
+    return h + '</div>';
+  }
   /* 15 Dec 2026 (owner: "the date by when each refund must be given was showing until this morning — bring it back";
      "tick boxes, a Full refund for all and a Partial for all, and ONE Send"): the rows stand under the day eBay wants
      the refund by (today first, each with its hours left), orders last (eBay sets no date on an order refund). A tick
@@ -1995,10 +2030,12 @@
     var h = '<div class="card enter d2" style="margin-bottom:14px;border:1px solid #f0b429"><div class="bd">' +
       '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('ar', 'Approved refunds · 11:30 PM UK', (open.length ? open.length + ' approved, waiting for Send' : 'nothing approved waiting') +
         (today.length ? ' · <span style="color:#f85149">' + today.length + ' due by ' + esc(cxArClock(today[0].deadline)) + ' UK today (' + cxArMoney(sumOf(today)) + ')</span>' : '') +
-        (shUnd ? ' · ' + shUnd + ' on the Midnight sheet waiting for Approved / Disapproved' + (shUrg ? ' (<span style="color:#f85149">' + shUrg + ' urgent</span>)' : '') : '') + (fin.length ? ' · ' + fin.length + ' finished' : '')) +
-      (folded ? '' : '<span class="r">pulled from Midnight Return Tasks every night at 23:30 UK' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span>') + '</div>';
+        (shUnd ? ' · ' + shUnd + ' on the Midnight sheet waiting for Approved / Disapproved' + (shUrg ? ' (<span style="color:#f85149">' + shUrg + ' urgent</span>)' : '') : '') + (fin.length ? ' · ' + fin.length + ' finished' : '') +
+        (cxArReconBad(CXAR.data.recon) ? ' · <span style="color:#f85149;font-weight:800">⚠ ' + cxArReconBad(CXAR.data.recon) + ' approved refund' + (cxArReconBad(CXAR.data.recon) > 1 ? 's' : '') + ' not in this box</span>' : '')) +
+      (folded ? '' : '<span class="r">read from Midnight Return Tasks every hour · a refund goes to eBay only on your Send' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span>') + '</div>';
     if (folded) { box.innerHTML = h + '</div></div>'; cxBoxBind(box, cxArPaint); return; }
-    if (!rows.length) { h += '<div class="mute" style="padding:6px 0">Nothing approved is waiting. Rows marked Approved in the sheet arrive here at 23:30 UK.</div>'; }
+    h += cxArReconHtml(CXAR.data.recon);
+    if (!rows.length) { h += '<div class="mute" style="padding:6px 0">Nothing approved is waiting. Rows marked Approved in the sheet arrive here within the hour.</div>'; }
     else {
       /* by when: one line per day */
       if (open.length) {
@@ -2091,6 +2128,14 @@
     h += '</div></div>';
     box.innerHTML = h;
     var pl = $('cxArPull'); if (pl) { pl.onclick = function () { if (!CXAR.busy) { cxArLoad(true); } }; }
+    /* the two-sheet check, now (read-only: nothing goes to eBay, neither sheet is written) — it reads nine sheet tabs and
+       eBay, so it gets a minute and a half instead of a page read's few seconds */
+    var rcb = $('cxArRecon'); if (rcb) { rcb.onclick = function () {
+      if (CXAR.rcBusy) { return; }
+      CXAR.rcBusy = true; cxArPaint();
+      cxEng('csRefundBox', { recon: true }, 90000).then(function (r) { CXAR.rcBusy = false; CXAR.data = r; cxArPaint(); var b = cxArReconBad(r && r.recon); toast(b ? b + ' approved refund' + (b > 1 ? 's are' : ' is') + ' not in the box — listed red' : 'Both sheets checked — nothing missed'); })
+        .catch(function (e) { CXAR.rcBusy = false; cxArPaint(); toast('Check failed: ' + ((e && e.message) || e)); });
+    }; }
     var sa = $('cxArSheetAll'); if (sa) { sa.onclick = function () { CXAR.sheetAll = !CXAR.sheetAll; cxArPaint(); }; }
     /* Approve / Disapprove on a sheet row: one press — it only writes the sheet (no money), and the other button turns it back */
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-dec]'), function (el) {
