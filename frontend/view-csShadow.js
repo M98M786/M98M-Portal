@@ -2666,7 +2666,7 @@
     }
     if (r.status === 'NOT_INR') { return { k: 'info', h: who + ' — not an item-not-received request' }; }
     if (/^check failed/i.test(r.note || '')) { return { k: 'no', h: who + ' — <b>could not be checked</b>: ' + esc(String(r.note).slice(0, 160)) + ' <span class="mute">· press Check again in a minute</span>' }; }
-    return { k: 'wn', h: who + ' — <b>still not sendable</b>' + (bad.length ? ': ' + esc(bad[0].text) + (bad.length > 1 ? ' <span class="mute">(+' + (bad.length - 1) + ' more on the row)</span>' : '') : '') };
+    return { k: 'wn', h: who + ' — <b>still not sendable</b>' + (bad.length ? ': ' + bad.slice(0, 3).map(function (c) { return esc(c.text); }).join(' · ') + (bad.length > 3 ? ' <span class="mute">(+' + (bad.length - 3) + ' more on the row)</span>' : '') : '') };
   }
   function cxSiResHtml() {
     var R = CXSI.res; if (!R) { return ''; }
