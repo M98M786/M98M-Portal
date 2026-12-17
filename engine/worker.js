@@ -218,7 +218,7 @@ function cronMap() {
        nothing else, so the slot costs no more than it did before. */
     /* 7 Dec 2026 (owner): "update every 2 minutes" — csLiveWatch reads each account's eBay inbox on this slot
        while the Trading pool can carry it (it slows itself down when the pool runs low; see csWatchEvery). */
-    '*/2 * * * *': [csLiveWatch, adsIntraday, adsItemsWatched],
+    '*/2 * * * *': [csLiveWatch, adsIntraday, adsItemsWatched, ttListingWarm],   /* 17 Dec: ttListingWarm last, one KV read on most ticks */
     /* R8 speed (Hasib): tracking chases every 15 minutes now, not hourly — the paid plan
        carries 1000 subrequests per invocation, so the backfill batch grew 18 → 60 too. */
     /* adsItems LEFT this slot on 24 Oct. It used to read 2 campaigns per account per tick, which
@@ -2728,10 +2728,18 @@ async function ttBoardWarm(env) {
   try { const kv = env.HOT ? await env.HOT.get('ttb:' + key, 'json') : null; if (kv && kv.at && t0 - kv.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv.at) / 1000) }; } catch (e) {}
   const v = await ttBoardBase(env, rules, from, today, '');
   await ttBoardKeep(env, key, v, null);
-  /* 17 Dec: the fastest-listings read (60 days, every account) is kept warm on the same tick */
-  let ls = '';
-  try { const k2 = 'tls:60:'; const kv2 = env.HOT ? await env.HOT.get('ttb:' + k2, 'json') : null; if (!kv2 || !kv2.at || t0 - kv2.at > 540000) { const v2 = await ttListingSpeedBuild(env, 60, ''); await ttBoardKeep(env, k2, v2, null); ls = k2; } } catch (e) { ls = 'error: ' + String(e && e.message || e).slice(0, 80); }
-  return { warmed: key, listings: ls, ms: Date.now() - t0 };
+  return { warmed: key, ms: Date.now() - t0 };
+}
+/* 17 Dec: the fastest-listings read (60 days, every account) kept warm on the light 2-minute slot — NOT the 5-minute one,
+   where a dozen jobs share one invocation's subrequest budget and the title lookups failed silently (a title-less board
+   was kept for a day). Builds at most every ~10 minutes; one KV read otherwise. */
+async function ttListingWarm(env) {
+  const t0 = Date.now(), k2 = 'tls:60:';
+  try { const kv2 = env.HOT ? await env.HOT.get('ttb:' + k2, 'json') : null; if (kv2 && kv2.at && t0 - kv2.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv2.at) / 1000) }; } catch (e) {}
+  const v2 = await ttListingSpeedBuild(env, 60, '');
+  if (!(v2.list || []).some(x => x.title)) throw new Error('listing titles missing: not kept');
+  await ttBoardKeep(env, k2, v2, null);
+  return { warmed: k2, listings: (v2.list || []).length, ms: Date.now() - t0 };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -41850,7 +41858,9 @@ const ROUTES = {
          a first-ever build answers "being built" at 8 s so the page's second ask gets it */
       let hit = HOTMEM.get(key);
       if (!hit && env.HOT) { try { const kv = await env.HOT.get('ttb:' + key, 'json'); if (kv && kv.v && kv.at) { hit = { v: kv.v, at: kv.at }; HOTMEM.set(key, hit); } } catch (e) {} }
-      const build = () => { let b = TT_BUILDS[key]; if (!b) b = TT_BUILDS[key] = ttListingSpeedBuild(env, days, account).then(v => { ttBoardKeep(env, key, v, ctx); return v; }).finally(() => { delete TT_BUILDS[key]; }); if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); return b; };
+      const build = () => { let b = TT_BUILDS[key]; if (!b) b = TT_BUILDS[key] = ttListingSpeedBuild(env, days, account).then(v => { if ((v.list || []).some(x => x.title)) ttBoardKeep(env, key, v, ctx); return v; }).finally(() => { delete TT_BUILDS[key]; }); if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); return b; };
+      /* a kept copy without titles (the 17 Dec cron slip) is thrown away rather than shown */
+      if (hit && !(hit.v && (hit.v.list || []).some(x => x.title))) { HOTMEM.delete(key); if (env.HOT) { try { await env.HOT.delete('ttb:' + key); } catch (e) {} } hit = null; }
       if (hit && !p._fresh) { if (Date.now() - hit.at > 600000) build(); return Object.assign({}, hit.v, { cached: true }); }
       const slow = Symbol('slow');
       const got = await Promise.race([build(), new Promise(r => setTimeout(() => r(slow), 8000))]);
@@ -41908,7 +41918,8 @@ const ROUTES = {
       const meta = {};
       for (let i = 0; i < ids.length; i += 90) {
         const ch = ids.slice(i, i + 90);
-        const mr = await env.DB.prepare('SELECT item_id, title, image, status FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
+        /* no catch: a lookup that fails (a packed cron slot out of subrequests) must fail the build, never keep a title-less answer */
+        const mr = await env.DB.prepare('SELECT item_id, title, image, status FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all();
         for (const m of (mr.results || [])) meta[m.item_id] = m;
       }
       for (const x of list) { const m = meta[x.item_id] || {}; x.title = String(m.title || '').slice(0, 120); x.image = m.image || ''; x.status = m.status || ''; }
