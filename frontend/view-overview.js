@@ -495,7 +495,14 @@
     var r = oRange();
     var lbl = $('o2RangeLbl');
     if (lbl) { lbl.innerHTML = 'Showing <b>' + esc(r.label) + '</b> · ' + esc(r.from) + ' → ' + esc(r.to) + ' · <b>' + (O.view === 'individual' ? 'individual days' : 'collective') + '</b> · UK business days · drives the dispatch clock, Collective, Profitability and Advertising'; }
-    oPaintKpis(r); oPaintProfit(r);
+    oPaintKpis(r); oPaintProfit(r); oPaintRefundHist(r);
+  }
+  /* one read per chosen range and account: oPaintDated runs several times as the feeds land */
+  function oPaintRefundHist(r) {
+    var el = $('o2RefundHist'), key = r.from + '|' + r.to + '|' + (O.acct || '') + '|' + (O.fetchGen || 0);
+    if (!el || !window.M98M_REFUND_HISTORY || el.getAttribute('data-key') === key) { return; }
+    el.setAttribute('data-key', key);
+    window.M98M_REFUND_HISTORY.mount(el, { from: r.from, to: r.to, account: O.acct || '' });
   }
 
   /* INDIVIDUAL DAYS (owner, 21 Nov): the window laid out one row per UK day, newest first, from
@@ -1346,6 +1353,8 @@
         /* 27 Nov (owner): the Profitability section is gone */
         '<div class="sec enter d3"><div class="sec-h"><h2>Advertising dashboard</h2><span class="hint">the chosen range · judged against the SOP main target — ROAS ≥ 5</span></div><div id="o2Ads"><div class="empty">Loading…</div></div></div>' +
         '<div class="sec enter d3"><div class="sec-h"><h2>Returns, refunds &amp; cases</h2><span class="hint">live from eBay via the Engine</span></div><div id="o2Cases"><div class="empty">Loading…</div></div></div>' +
+        /* 17 Dec (owner): the refund history on the main dashboard — buyer, full or partial, how much */
+        '<div class="sec enter d3"><div class="sec-h"><h2>Refund history</h2><span class="hint">orders placed in the chosen dates · the exact money eBay took back</span></div><div class="o-card" id="o2RefundHist"></div></div>' +
         '<div class="sec enter d3"><div class="sec-h"><h2>Account health</h2><span class="hint">live Engine numbers · loss items red · quiet accounts amber</span></div><div id="o2Health"><div class="empty">Loading…</div></div></div>' +
         /* 26 Nov (owner): "at the bottom, after Account health, merge Account KPIs" — the Account KPIs
            page's own body, painted by its own module through K2_MOUNT */

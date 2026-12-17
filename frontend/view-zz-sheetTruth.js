@@ -412,10 +412,14 @@
       h += '<tr class="tot"><td>ALL</td><td>' + T2.rows + '</td><td>' + sxGBP(T2.sold) + '</td><td>' + sxGBP(T2.ali) + '</td><td>' + sxGBP(T2.ads) + '</td><td>' + sxGBP(T2.ret) + '</td><td>' + sxGBP(T2.vat) + '</td><td>' + sxGBP(T2.raw) + '</td><td style="font-weight:800">' + sxGBP(T2.ap) + '</td><td>' + (T2.sold > 0 ? Math.round(T2.ap / T2.sold * 1000) / 10 + '%' : '—') + '</td></tr>' +
         '</tbody></table></div></div></div>';
 
+      /* 17 Dec (owner): who got a partial refund and how much, who got a full one, and what AliExpress paid back */
+      h += '<div class="card" style="margin-top:14px"><div class="hd">Refund history <span class="hint">the money eBay took back, on the day each order was placed</span></div><div class="bd" id="sxRefundHist"></div></div>';
+
       h += '<div class="card" style="margin-top:14px"><div class="hd">Item-by-item P&amp;L <span class="hint">the day rows grouped by Item Title — losses first</span>' +
         '<button class="minibtn" id="sxItemsBest" style="margin-left:auto">Best first</button><button class="minibtn" id="sxItemsLoss">Losses first</button></div>' +
         '<div class="bd" id="sxItems"><div class="spinner"></div></div></div>';
       body.innerHTML = h;
+      if (window.M98M_REFUND_HISTORY) { window.M98M_REFUND_HISTORY.mount($('sxRefundHist'), { from: SX.from, to: SX.to, account: SX.acct || '' }); }
       if (window.M98M_BARS && $('sxEarn')) {
         window.M98M_BARS.mount($('sxEarn'), { acct: SX.acct || '', series: [
           { key: 'oe', name: 'Order earning', color: '#f2b035', label: '#f7c96a' },
