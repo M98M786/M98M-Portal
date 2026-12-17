@@ -1398,11 +1398,22 @@
   }
 
   function huPkDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); }
+  /* 18 Dec (owner): "Sunday ko include na karo — Sunday ko kaam nahi karte hamare larke, aur Sunday
+     hamara working day nahi hota." A daily average that divides by raw calendar days reads about a
+     seventh low, because it charges every hunter for a day nobody was meant to work. Every "a day"
+     figure on this page divides by the days actually worked: the non-Sundays among the N days
+     ending today, PKT — 26 of the last 30, 6 of the last 7. Work that DID land on a Sunday still
+     counts in the total: the divisor is the fix, and nobody should lose a product for working one. */
+  function huWorkDays(n) {
+    var days = 0, i, base = Date.now() + 5 * 3600000;        /* PKT, the clock this page counts by */
+    for (i = 0; i < n; i++) { if (new Date(base - i * 86400000).getUTCDay() !== 0) { days++; } }
+    return days || 1;
+  }
   /* A hunter doing a couple a day reads as 1.4; one who sent three all month must not read as a
      flat 0, so anything under one a day keeps a second decimal. Both are plain numbers, so the
      portal's own column sort still compares them as figures. */
-  function huPerDay(n) {
-    var a = (Number(n) || 0) / 30;
+  function huPerDay(n, days) {
+    var a = (Number(n) || 0) / huWorkDays(days || 30);
     return a >= 1 ? (Math.round(a * 10) / 10) : (Math.round(a * 100) / 100);
   }
   function huIsHunter(rec) {
@@ -1531,8 +1542,8 @@
       ['today', 2, 'Submitted today', S.today.length, '', 'yesterday ' + S.yday.length,
         'Submitted today', 'PKT day · decided or not', function () { return byHunt(S.today); }, hc],
       ['yday', 2, 'Yesterday', S.yday.length, '', 'submitted', 'Submitted yesterday', 'PKT day', function () { return byHunt(S.yday); }, hc],
-      ['week', 2, 'This week', S.week.length, '', Math.round(S.week.length / 7 * 10) / 10 + ' a day', 'Submitted in the last 7 days', '', function () { return byHunt(S.week); }, hc],
-      ['month', 2, 'This month', S.month.length, '', Math.round(S.month.length / 30 * 10) / 10 + ' a day', 'Submitted in the last 30 days', '', function () { return byHunt(S.month); }, hc]
+      ['week', 2, 'This week', S.week.length, '', huPerDay(S.week.length, 7) + ' a working day', 'Submitted in the last 7 days', '', function () { return byHunt(S.week); }, hc],
+      ['month', 2, 'This month', S.month.length, '', huPerDay(S.month.length, 30) + ' a working day', 'Submitted in the last 30 days', '', function () { return byHunt(S.month); }, hc]
     ];
     var kpi = function (k) {
       var color = k[4] === 'goldtext' ? ' goldtext' : '', style = (k[4] && k[4] !== 'goldtext') ? ' style="color:' + k[4] + '"' : '';
@@ -1563,7 +1574,7 @@
       h += '<div class="scroll"><table class="ir-tbl" style="min-width:680px"><thead><tr>' +
         '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th>Submitted · 7d</th>' +
         '<th title="products this hunter put on the portal since the 1st of ' + esc(monthName) + ' — every one they submitted, whatever was decided about it afterwards">Uploaded · ' + esc(monthName) + '</th>' +
-        '<th title="the last 30 days as a daily average — the 30-day total sits on each figure">30 d · a day</th>' +
+        '<th title="the last 30 days as an average per WORKING day — Sundays are not counted, because nobody works them. The 30-day total and the days divided by sit on each figure">30 d · a working day</th>' +
         '<th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
         names.map(function (n) {
           var p = per[n], on = HU_QF.hunter && HU_QF.hunter === p.key;
@@ -1575,7 +1586,7 @@
             '<td class="num"' + (p.rejected7 ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + p.rejected7 + '</td>' +
             '<td class="num">' + p.sub7 + '</td>' +
             '<td class="num">' + (p.subMonth ? '<b style="color:var(--gold-a)">' + p.subMonth + '</b>' : '0') + '</td>' +
-            '<td class="num" title="' + p.sub30 + ' in the last 30 days">' + huPerDay(p.sub30) + '</td>' +
+            '<td class="num" title="' + p.sub30 + ' in the last 30 days \u00f7 ' + huWorkDays(30) + ' working days (Sundays not counted)">' + huPerDay(p.sub30) + '</td>' +
             '<td style="text-align:left;font-size:11.5px;color:var(--text-3)">' + (p.oldest ? esc(fmtPkt(p.oldest, true) || p.oldest) : '—') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
