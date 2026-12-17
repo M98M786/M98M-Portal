@@ -29486,7 +29486,11 @@ function brNear_(a, b, tol) { return Math.abs((Number(a) || 0) - (Number(b) || 0
 function brNorm_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
 function brWrites_(mode) { return mode === 'apply' || mode === 'test'; }
 function brMonthName_(ym) { return shMonths_()[Number(String(ym).slice(5, 7)) - 1]; }
-function brLog_(account, kind, body) { try { enginePost_('booksRefundPut', { account: account, kind: kind, log: body }); } catch (e) {} }
+/* the Engine, with two more tries: a busy minute there must not cost a whole book */
+function brPost_(action, payload) {
+  for (let i = 0; ; i++) { try { return enginePost_(action, payload); } catch (e) { if (i >= 2) throw e; Utilities.sleep(4000 * (i + 1)); } }
+}
+function brLog_(account, kind, body) { try { brPost_('booksRefundPut', { account: account, kind: kind, log: body }); } catch (e) {} }
 
 /* ---------- the tick ---------- */
 function booksRefundTick() {
@@ -29495,7 +29499,7 @@ function booksRefundTick() {
   props.setProperty('BOOKS_RF_BUSY', String(Date.now()));
   const t0 = Date.now();
   try {
-    const cfg = enginePost_('booksRefundMode', {});
+    const cfg = brPost_('booksRefundMode', {});
     if (cfg.mode === 'off') return 'off';
     if (cfg.mode !== 'dry' && !bridgeWriteEnabled_()) return 'sheet writes are OFF';
     let books = truthMoneyBooks_();
@@ -29515,7 +29519,7 @@ function booksRefundTick() {
       if (Date.now() - t0 > BR_LIMIT_MS - 60000) break;
       if (Date.now() - Number(seen[b.account + cfg.mode] || 0) < 50 * 60000) continue;
       let r;
-      try { r = brBook_(b, cfg.mode, t0); } catch (e) { r = { done: true, error: String(e && e.stack || e).slice(0, 1500) }; brLog_(b.account, 'error', r.error); }
+      try { r = brBook_(b, cfg.mode, t0); } catch (e) { r = { done: false, error: String(e && e.stack || e).slice(0, 1500) }; brLog_(b.account, 'error', r.error); seen[b.account + cfg.mode] = Date.now() - 40 * 60000; }
       if (r.done) seen[b.account + cfg.mode] = Date.now();
       out.push(b.account + ': ' + (r.error ? 'ERROR' : r.days + ' day(s)' + (r.done ? '' : ', more to do')));
       props.setProperty('BOOKS_RF_SEEN', JSON.stringify(seen));
@@ -29593,7 +29597,7 @@ function brReadAli_(id, mode) {
         rows.push({ row: r + 1, date: dt instanceof Date ? Utilities.formatDate(dt, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : ((shDateCellDays_(dt) || [])[0] || ''), ebay: e, ali: ali, amount: amt });
       }
     }
-    enginePost_('booksAliRefunds', { account: a, rows: rows });
+    brPost_('booksAliRefunds', { account: a, rows: rows });
     sum[a] = rows.length;
   });
   const k = JSON.stringify(sum), props = PropertiesService.getScriptProperties();
@@ -29602,7 +29606,7 @@ function brReadAli_(id, mode) {
 
 /* ---------- one book ---------- */
 function brBook_(b, mode, t0) {
-  const feed = enginePost_('booksRefundFeed', { account: b.account });
+  const feed = brPost_('booksRefundFeed', { account: b.account });
   const ss = SpreadsheetApp.openById(b.id);
   const tabs = {};
   ss.getSheets().forEach(function (sh) {
@@ -29634,9 +29638,9 @@ function brBook_(b, mode, t0) {
       if (mode === 'apply') truthPushTab_(ss, b.id, b.account, tabs[k].getName(), k);
     }
     if (r.problems.length) log.problems.push([k, r.problems]);
-    if (res.length >= 25) { enginePost_('booksRefundPut', { account: b.account, days: res.splice(0, res.length) }); }
+    if (res.length >= 25) { brPost_('booksRefundPut', { account: b.account, days: res.splice(0, res.length) }); }
   }
-  if (res.length) enginePost_('booksRefundPut', { account: b.account, days: res });
+  if (res.length) brPost_('booksRefundPut', { account: b.account, days: res });
   const done = i >= todo.length;
   if (done) {
     log.noTab = noTab;
@@ -29666,7 +29670,7 @@ function brDay_(sh, day, f, mode) {
     const g = {}; ['B', 'H', 'I', 'N', 'P', 'T', 'U', 'V', 'K', 'O'].forEach(function (k) { g[k] = br2_(brN_(vv[gr][C[k]])); });
     const w = C.W >= 0 ? C.W : -1; g.W = w >= 0 ? br2_(brN_(vv[gr][w])) : 0;
     const rows = [];
-    for (let r = 1; r < gr; r++) { if (String(vv[r][0]).trim() === '') continue; rows.push([String(vv[r][0]), brN_(vv[r][C.K]) + brN_(vv[r][C.O]), br2_(brN_(vv[r][C.B])), Math.round(brN_(vv[r][C.V]) * 1e4) / 1e4, Math.round((brN_(vv[r][C.N]) + brN_(vv[r][C.P])) * 1e4) / 1e4, br2_(brN_(vv[r][C.U]))]); }
+    for (let r = 1; r < gr; r++) { if (String(vv[r][0]).trim() === '') continue; rows.push([String(vv[r][0]), brN_(vv[r][C.K]) + brN_(vv[r][C.O]), br2_(brN_(vv[r][C.B])), Math.round(brN_(vv[r][C.V]) * 1e4) / 1e4, Math.round((brN_(vv[r][C.N]) + 1.2 * brN_(vv[r][C.P])) * 1e4) / 1e4, br2_(brN_(vv[r][C.U]))]); }
     return { gt: g, rows: rows };
   };
   const before = read(v); out.before = before;
@@ -29703,10 +29707,15 @@ function brDay_(sh, day, f, mode) {
   /* 1 · sales cancelled after the day was closed */
   const edits = [], chg = [];
   const extra = br2_(before.gt.B - f.total.s);
-  let gone = [];
+  let gone = [], outside = {};
   if (f.cancels.length && extra > 0.011) {
     gone = brSubset_(f.cancels, extra, R, rowOf) || [];
     if (!gone.length) out.problems.push('Sold is £' + extra.toFixed(2) + ' above eBay and the cancelled orders do not explain it');
+  } else if (extra < -0.02 && f.refunds.length) {
+    /* an order refunded in full that this book never counted as a sale: the sale is not in Sold, so its refund is no loss here */
+    const never = brSubset_(f.refunds.filter(function (x) { return x.k === 'full'; }), -extra, null, null);
+    if (never) { never.forEach(function (x) { outside[x.o] = 1; }); out.problems.push('never counted as sold, so the refund is left out too: ' + never.map(function (x) { return x.o + ' (£' + x.r + ')'; }).join(', ')); }
+    else out.problems.push('Sold is £' + extra.toFixed(2) + ' away from eBay');
   } else if (Math.abs(extra) > 0.02) out.problems.push('Sold is £' + extra.toFixed(2) + ' away from eBay');
   const oF = gone.length ? sh.getRange(1, C.O + 1, gr + 1, 1).getFormulas() : null;
   const delta = { B: 0, F: 0, I: 0, P: 0 }, rowDelta = {};
@@ -29734,6 +29743,7 @@ function brDay_(sh, day, f, mode) {
   /* 2 · refunds: what every row must hold, and what has no row */
   const want = {}, notes = {}, loose = [], how2 = {};
   f.refunds.forEach(function (x) {
+    if (outside[x.o]) return;
     const r = rowOf[x.i], nt = 'eBay refund £' + x.r.toFixed(2) + ' (' + x.k + ') · order ' + x.o + (x.at ? ' · refunded ' + x.at : '');
     if (r == null) { loose.push([x.r, nt]); return; }
     want[r] = br2_((want[r] || 0) + x.r); (notes[r] = notes[r] || []).push(nt); how2[how[x.i]] = (how2[how[x.i]] || 0) + 1;
@@ -29796,9 +29806,9 @@ function brWords_(a, b) {
 }
 /* which cancelled orders are still inside Sold: the set that adds up to exactly the difference */
 function brSubset_(cs, extra, R, rowOf) {
-  const list = cs.filter(function (c) { return c.s > 0 && rowOf[c.i] != null; }).slice(0, 14);
+  const list = cs.filter(function (c) { return c.s > 0 && (!rowOf || rowOf[c.i] != null); }).slice(0, 14);
   let best = null;
-  const fits = function (set) { const by = {}; return set.every(function (c) { const r = rowOf[c.i]; by[r] = (by[r] || 0) + c.s; const x = R.filter(function (y) { return y.r === r; })[0]; return x && x.B + 0.011 >= by[r]; }); };
+  const fits = function (set) { if (!rowOf) return true; const by = {}; return set.every(function (c) { const r = rowOf[c.i]; by[r] = (by[r] || 0) + c.s; const x = R.filter(function (y) { return y.r === r; })[0]; return x && x.B + 0.011 >= by[r]; }); };
   for (let m = 1; m < (1 << list.length); m++) {
     let s = 0; const set = [];
     for (let i = 0; i < list.length; i++) if (m & (1 << i)) { s += list[i].s; set.push(list[i]); }
@@ -29929,7 +29939,7 @@ function brDashboards_(b, ss, M, feed, mode, todo) {
     if (!D.ok) { out.push(sh.getName() + ': layout not recognised'); return; }
     if (!months[D.ym]) return;
     const days = months[D.ym], live = sh.getName() === '📊 Dashboard';
-    const PT = enginePost_('booksRefundMonth', { account: b.account, month: D.ym, before: mode === 'dry' });
+    const PT = brPost_('booksRefundMonth', { account: b.account, month: D.ym, before: mode === 'dry' });
     const r = brDashWrite_(sh, D, days, PT, mode, live && BR_ROLL_BOOKS.indexOf(b.account) >= 0);
     if (r) out.push(sh.getName() + ': ' + r);
   });

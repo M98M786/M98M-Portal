@@ -27992,7 +27992,7 @@ async function booksRefundDays(env, account, from) {
     if (orderIsCancelled(o, canc)) { d.cancels.push({ o: o.order_id, i: o.item_id, s: round2(s), q, f: round2(f), c: round2(c), a: o.ali_order || b.ali_order ? 1 : 0 }); hit(k, o.item_id); continue; }
     d.total.s += s; d.total.q += q; d.total.n++; d.total.f += f;
     it.s += s; it.q += q; it.f += f; it.c += c;
-    if (Number(o.refunded) > 0) { d.refunds.push({ o: o.order_id, i: o.item_id, r: round2(o.refunded), k: refundIsFull(o) ? 'full' : 'partial', at: String(o.refunded_at || '').slice(0, 10) }); hit(k, o.item_id); }
+    if (Number(o.refunded) > 0) { d.refunds.push({ o: o.order_id, i: o.item_id, s: round2(s), r: round2(o.refunded), k: refundIsFull(o) ? 'full' : 'partial', at: String(o.refunded_at || '').slice(0, 10) }); hit(k, o.item_id); }
   }
   for (const a of ali) { day(a.day).ali.push({ o: a.ebay_order, i: a.item_id, r: a.amount, a: a.ali_order }); hit(a.day, a.item_id); }
   for (const k of Object.keys(D)) {
@@ -28012,14 +28012,15 @@ function booksHash36(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length;
 function bookProductTables(rowsList) {
   const P = {};
   for (const rows of rowsList) for (const r of rows) {
-    const p = (P[r[0]] = P[r[0]] || { t: String(r[0]), q: 0, s: 0, p: 0, a: 0, u: 0 });
+    const t = String(r[0]).slice(0, 42);                   // the dashboards' own key: the title as they print it
+    const p = (P[t] = P[t] || { t, q: 0, s: 0, p: 0, a: 0, u: 0 });
     p.q += Number(r[1]) || 0; p.s += Number(r[2]) || 0; p.p += Number(r[3]) || 0; p.a += Number(r[4]) || 0; p.u += Number(r[5]) || 0;
   }
-  const all = Object.values(P).filter(p => p.s > 0 || p.u > 0).map(p => ({ title: p.t.slice(0, 42), q: p.q, sold: round2(p.s), profit: round2(p.p), acos: p.s > 0 ? Math.round(p.a / p.s * 100) : 0, ret: round2(p.u) }));
+  const all = Object.values(P).filter(p => p.s > 0 || p.u > 0).map(p => ({ title: p.t, q: p.q, sold: round2(p.s), profit: round2(p.p), acos: p.s > 0 ? Math.round(p.a / p.s * 100) : 0, ret: round2(p.u) }));
   const win = all.filter(p => p.profit > 0).sort((a, b) => b.profit - a.profit).slice(0, 8).map(p => [p.title, p.q, p.sold, p.profit, p.acos]);
   const lose = all.filter(p => p.profit < 0).sort((a, b) => a.profit - b.profit).slice(0, 8)
     .map(p => [p.title, p.q, p.sold, p.profit, p.acos, p.ret > 0 && p.profit + p.ret >= 0 ? 'CHECK REFUNDS' : (p.acos >= 40 ? 'KILL ads' : 'TRIM ads')]);
-  const watch = all.filter(p => p.profit >= 0 && p.acos >= 36).sort((a, b) => b.acos - a.acos).slice(0, 5).map(p => [p.title, p.q, p.sold, p.profit, p.acos, 'WATCH']);
+  const watch = all.filter(p => p.profit >= 0 && p.acos >= 35).sort((a, b) => b.acos - a.acos).slice(0, 5).map(p => [p.title, p.q, p.sold, p.profit, p.acos, 'WATCH']);
   return { win, lose, watch };
 }
 
