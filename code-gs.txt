@@ -29629,14 +29629,15 @@ function brBook_(b, mode, t0) {
   let i = 0;
   for (; i < todo.length; i++) {
     if (Date.now() - t0 > BR_LIMIT_MS - 45000) break;
-    const k = todo[i];
+    const k = todo[i], was = feed.state[k] && feed.state[k].gt;
     const r = brDay_(tabs[k], k, feed.days[k] || brEmptyDay_(), mode);
     feed.state[k] = { gt: r.gt, mode: mode, hash: r.hash };
     res.push(r);
     if (r.changed) {
       log.changed.push([k, r.changed]);
-      if (mode === 'apply') truthPushTab_(ss, b.id, b.account, tabs[k].getName(), k);
     }
+    /* the portal re-reads only the last four days by itself: a day whose totals moved later (ad fees settling) goes across here */
+    if (mode === 'apply' && (r.changed || !was || !r.gt || !['B', 'T', 'U', 'V'].every(function (c) { return brNear_(was[c], r.gt[c], 0.004); }))) truthPushTab_(ss, b.id, b.account, tabs[k].getName(), k);
     if (r.problems.length) log.problems.push([k, r.problems]);
     if (res.length >= 25) { brPost_('booksRefundPut', { account: b.account, days: res.splice(0, res.length) }); }
   }
