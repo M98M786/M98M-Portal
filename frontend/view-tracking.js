@@ -108,7 +108,7 @@
     '.tk-split{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin:6px 0 10px}@media(max-width:900px){.tk-split{grid-template-columns:1fr}}.tk-cbox{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:10px 12px}.tk-cbox .ct{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:6px}.tk-cbox svg{width:100%;height:auto;display:block}.tk-cbox .axis{font-size:9.5px;fill:#66707c}.tk-cbox .gridln{stroke:rgba(255,255,255,.08);stroke-width:1}',
     '.tk-grps{display:flex;flex-direction:column;gap:6px;margin-top:8px}.tk-grp{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);overflow:hidden}.tk-grp .gh{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;font:inherit;color:inherit;background:none;border:0;width:100%;text-align:left}.tk-grp .gh:hover{background:rgba(212,175,55,.05)}.tk-grp .gh .sw{width:10px;height:10px;border-radius:3px;flex:none}.tk-grp .gh .gl{font-size:12.5px;font-weight:800;color:var(--text-1)}.tk-grp .gh .gs{font-size:11px;color:var(--text-3)}.tk-grp .gh .gn{margin-left:auto;font-size:15px;font-weight:900;color:var(--text-1);font-variant-numeric:tabular-nums}.tk-grp .gh .gp{font-size:10.5px;color:var(--text-3);font-weight:700;min-width:34px;text-align:right}.tk-grp .gh .car{color:var(--text-3);font-size:11px;transition:transform .15s}.tk-grp.open .gh .car{transform:rotate(90deg)}.tk-grp.zero{opacity:.55}.tk-grp.zero .gh{cursor:default}',
     '.tk-grp .gb{display:none;border-top:1px solid var(--gold-line);padding:6px 10px 10px}.tk-grp.open .gb{display:block}.tk-grp .gsub{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--gold-a);margin:8px 0 4px}',
-    '.tk-at{width:100%;border-collapse:collapse;font-size:11.5px}.tk-at th{font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:800;text-align:right;padding:3px 6px;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-at th:first-child,.tk-at td:first-child{text-align:left}.tk-at td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tk-at td b{color:var(--text-1)}.tk-at td.dim{color:var(--text-3)}.tk-at tr.tot td{font-weight:800;border-top:2px solid var(--gold-line)}.tk-at .bar{display:inline-block;width:64px;height:7px;border-radius:4px;background:rgba(255,255,255,.07);vertical-align:middle;margin-right:6px;overflow:hidden}.tk-at .bar i{display:block;height:100%;background:var(--ok,#4fbf6a)}.tk-at td.ok{color:var(--ok,#4fbf6a)}.tk-at td.mute{color:var(--text-3)}.tk-fast tr.tk-frow:hover td{background:rgba(255,255,255,.03)}.tk-fast tr.tk-frow.on td{background:rgba(241,197,74,.08)}.tk-fdet>td{padding:10px 8px 14px;text-align:left}.tk-flegs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.tk-fleg{border:1px solid var(--gold-line);border-radius:10px;padding:7px 10px}.tk-fleg .l{font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}.tk-fleg .v{font-size:15px;font-weight:900;margin-top:2px}.tk-fleg .s{font-size:10.5px;color:var(--text-3);margin-top:1px}.tk-at td.warn{color:var(--warn,#e0a800);font-weight:800}.tk-at td.bad{color:var(--bad,#e5533d);font-weight:800}.tk-at tr.pick{cursor:pointer}.tk-at tr.pick:hover td{background:rgba(212,175,55,.06)}.tk-at tr.on td{background:rgba(212,175,55,.12)}',
+    '.tk-at{width:100%;border-collapse:collapse;font-size:11.5px}.tk-at th{font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);font-weight:800;text-align:right;padding:3px 6px;border-bottom:1px solid var(--gold-line);white-space:nowrap}.tk-at th:first-child,.tk-at td:first-child{text-align:left}.tk-at td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.tk-at td b{color:var(--text-1)}.tk-at td.dim{color:var(--text-3)}.tk-at tr.tot td{font-weight:800;border-top:2px solid var(--gold-line)}.tk-at .bar{display:inline-block;width:64px;height:7px;border-radius:4px;background:rgba(255,255,255,.07);vertical-align:middle;margin-right:6px;overflow:hidden}.tk-at .bar i{display:block;height:100%;background:var(--ok,#4fbf6a)}.tk-at td.ok{color:var(--ok,#4fbf6a)}.tk-at td.mute{color:var(--text-3)}.tk-sp tr.sp-row td{border-left:3px solid transparent}.tk-sp tr.sp-row.red>td:first-child{border-left-color:var(--bad,#e5533d)}.tk-sp tr.sp-row.amber>td:first-child{border-left-color:var(--warn,#e0a800)}.tk-sp tr.sp-row.green>td:first-child{border-left-color:var(--ok,#4fbf6a)}.tk-sp tr.sp-row.green td{background:rgba(79,191,106,.07)}.tk-sp tr.sp-row.red td{background:rgba(229,83,61,.05)}.tk-sp tr.sp-row:hover td{filter:brightness(1.08)}.tk-sp tr.sp-row.on td{background:rgba(241,197,74,.08)}.sp-lk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.sp-lk a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--text-3)}.sp-lk .hint{font-size:10px}.tk-fast tr.tk-frow:hover td{background:rgba(255,255,255,.03)}.tk-fast tr.tk-frow.on td{background:rgba(241,197,74,.08)}.tk-fdet>td{padding:10px 8px 14px;text-align:left}.tk-flegs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}.tk-fleg{border:1px solid var(--gold-line);border-radius:10px;padding:7px 10px}.tk-fleg .l{font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}.tk-fleg .v{font-size:15px;font-weight:900;margin-top:2px}.tk-fleg .s{font-size:10.5px;color:var(--text-3);margin-top:1px}.tk-at td.warn{color:var(--warn,#e0a800);font-weight:800}.tk-at td.bad{color:var(--bad,#e5533d);font-weight:800}.tk-at tr.pick{cursor:pointer}.tk-at tr.pick:hover td{background:rgba(212,175,55,.06)}.tk-at tr.on td{background:rgba(212,175,55,.12)}',
     '.tk-cum .tk-chip.n{min-width:60px;text-align:center}.tk-cum .tk-chip.n .k{display:block;margin:0;font-size:10px}.tk-cum .pick{font-size:12.5px;color:var(--text-3);padding:16px 4px}',
     '.tk-journey{display:flex;flex-direction:column;gap:3px;margin:0 0 10px}.tk-j{display:grid;grid-template-columns:150px 1fr 110px;gap:10px;align-items:center;border:1px solid transparent;border-radius:9px;padding:4px 8px;cursor:pointer;background:none;font:inherit;color:inherit;text-align:left;width:100%}.tk-j:hover{border-color:var(--gold-line);background:rgba(212,175,55,.04)}.tk-j.on{border-color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-j .jl{font-size:12px;font-weight:800;color:var(--text-1);line-height:1.15}.tk-j .jl small{display:block;font-size:10px;font-weight:700;color:var(--text-3);margin-top:1px}.tk-j .jb{height:18px;border-radius:5px;background:rgba(255,255,255,.05);overflow:hidden;position:relative}.tk-j .jb i{display:block;height:100%;border-radius:5px;min-width:0;transition:width .25s}.tk-j .jn{font-size:13px;font-weight:900;color:var(--text-1);text-align:right;font-variant-numeric:tabular-nums}.tk-j .jn small{font-size:10.5px;font-weight:700;color:var(--text-3);margin-left:6px}.tk-j.zero .jl,.tk-j.zero .jn{color:var(--text-3)}.tk-j.zero .jl small{color:var(--text-3);opacity:.7}.tk-jg{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);padding:6px 8px 1px;display:flex;align-items:center;gap:8px}.tk-jg::after{content:"";flex:1;height:1px;background:var(--gold-line)}.tk-jg i{width:8px;height:8px;border-radius:2px;display:inline-block}',
     '.tk-iss{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px;padding:8px 10px;border-radius:10px;border:1px solid var(--gold-line);background:var(--panel)}.tk-iss .lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-right:4px}.tk-iss.calm{border-style:dashed}.tk-iss .calm-t{font-size:12px;color:var(--text-2)}.tk-iss .calm-t b{color:var(--ok,#4fbf6a)}.tk-ib{border:1px solid rgba(224,168,0,.45);background:rgba(224,168,0,.08);border-radius:9px;padding:5px 10px;font:inherit;color:inherit;cursor:pointer;text-align:left;display:flex;align-items:baseline;gap:8px}.tk-ib.bad{border-color:rgba(229,83,61,.5);background:rgba(229,83,61,.08)}.tk-ib.info{border-color:var(--gold-line);background:transparent;cursor:default}.tk-ib.on{box-shadow:0 0 0 1px var(--gold-a) inset;border-color:var(--gold-a)}.tk-ib .n{font-size:15px;font-weight:900;color:var(--warn,#e0a800)}.tk-ib.bad .n{color:var(--bad,#e5533d)}.tk-ib.info .n{color:var(--text-1)}.tk-ib .t{font-size:12px;font-weight:800;color:var(--text-1)}.tk-ib .d{font-size:10.5px;color:var(--text-3)}',
@@ -258,6 +258,8 @@
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd"><div class="tk-wrap" id="tkDays"></div><div class="tk-drill" id="tkDrill_days"></div></div></div>' +
         /* 17 Dec (owner): the listings that reach the buyer fastest */
         '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd" style="display:flex;align-items:center;gap:10px;overflow:visible">Fastest and slowest listings <details class="tk-about" style="font-weight:400"><summary>How it works ▾</summary><div class="tk-aboutp"><div>A listing’s tier is <b>the day by which EVERY finished order was delivered</b>.</div><div><b>Fastest:</b> all by day 7 / 8 / 9 / 10.</div><div><b>Slowest:</b> all by day 11 / 12 / 13 / 14–15, or not all by day 15.</div><div>Day 1 = the order day · only finished order days (day 15 over).</div><div>Press a listing for its own curve.</div><div>Re-valued every day at 00:00, 12:00 and 17:00 UK.</div></div></details></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
+        /* 17 Dec (owner, fifth word): listings that sell while their AliExpress supplier is gone */
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkSupCard"><div class="hd">Supplier problems <span class="hint">every listing that sold in the last 28 days, with its supplier links 1 / 2 / 3 · the engine reads each page itself (live or gone), the Chrome extension reads stock and ships-to-UK · a link that comes back turns its row green and rings a bell, with the link number and the stock it came back with</span></div><div class="bd"><div id="tkSup"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 12 Dec (owner): every card from here down is a one-line drop-down, folded until pressed */
         '<details class="card enter d1 tk-fcard" id="tkListCard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span><span id="tkListHd">Orders</span></summary><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></details>' +
         '<details class="card enter d1 tk-fcard" id="tkAllBoxes" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></summary><div class="bd"><div class="bx">' +
@@ -303,6 +305,7 @@
       TK.mopt = TK.mopt || 1; loadTpl(function () { if (TK.data) paint(); });
       load(false);
       TF.data = null; TF.open = ''; setTimeout(function () { fastLoad(false); }, 1500);   /* 17 Dec: the fastest-listings box, after the board */
+      SP.data = null; SP.open = ''; setTimeout(function () { spLoad(false); }, 2500); spEyesSchedule();   /* 17 Dec: supplier problems, then the Chrome eyes */
       if (TK.timer) clearInterval(TK.timer);
       TK.timer = setInterval(function () {
         if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') { clearInterval(TK.timer); TK.timer = null; return; }
@@ -918,6 +921,110 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-min]'), function (b) { b.onclick = function () { TF.min = Number(this.getAttribute('data-tf-min')); fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-days]'), function (b) { b.onclick = function () { TF.days = Number(this.getAttribute('data-tf-days')); TF.data = null; fastLoad(false); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-open]'), function (b) { b.onclick = function () { var id = this.getAttribute('data-tf-open'); TF.open = TF.open === id ? '' : id; fastPaint(); }; });
+  }
+  /* ---------------- 17 Dec (owner, fifth word): Supplier problems ----------------
+     every listing that sold in the last 28 days, its three supplier links and what each link is doing: live, gone
+     (page deleted), nouk (page exists but cannot ship to the UK — only Chrome can see that), other (not AliExpress),
+     or not read yet. A gone link that reads live again = BACK: the row turns green for a week, and the card says which
+     link and with what stock (when the Chrome extension read it). */
+  var SP = { kind: 'problem', acct: '', min: 1, data: null, busy: false, open: '', err: '', eyesBusy: false, eyesNote: '' };
+  function spLoad(fresh) {
+    var el = q('tkSup'); if (!el) return;
+    if (SP.busy) return; SP.busy = true;
+    if (!SP.data) el.innerHTML = '<div class="tk-empty"><span class="spinner" style="width:12px;height:12px"></span> reading every selling listing’s supplier links…</div>';
+    api('supplierProblems', { _fresh: fresh ? 1 : 0 }).then(function (d) { SP.busy = false; SP.data = d; SP.err = ''; spPaint(); })
+      ['catch'](function (e) { SP.busy = false; SP.err = String((e && e.message) || e); spPaint(); });
+  }
+  function spWhen(iso) { if (!iso) return '–'; try { return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); } catch (e) { return iso; } }
+  function spState(l) {
+    var st = l.state || '';
+    var pill = st === 'live' ? '<span class="pill ok">live</span>' : st === 'gone' ? '<span class="pill bad">gone</span>' : st === 'nouk' ? '<span class="pill bad">no UK</span>' : st === 'other' ? '<span class="pill">not AliExpress</span>' : st === 'blocked' ? '<span class="pill warn">blocked</span>' : '<span class="pill" style="opacity:.6">not read</span>';
+    var extra = '';
+    if (l.eyes_at) extra += '<span class="hint" title="read in Chrome ' + esc(spWhen(l.eyes_at)) + '">' + (l.eyes_qty >= 0 ? ' · ' + l.eyes_qty + ' in stock' : '') + (l.eyes_ship_uk === 0 ? ' · no UK' : l.eyes_ship_uk === 1 ? ' · UK ✓' : '') + '</span>';
+    if (l.back_at && Date.now() - Date.parse(l.back_at) < 7 * 86400000) extra += ' <span class="pill ok" title="came back ' + esc(spWhen(l.back_at)) + '">▲ back' + (l.back_qty >= 0 ? ' · ' + l.back_qty : '') + '</span>';
+    return '<span class="sp-lk">' + (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener" title="' + esc(l.url) + '">' + l.slot + '</a>' : l.slot) + ' ' + pill + extra + '</span>';
+  }
+  function spPaint() {
+    var el = q('tkSup'); if (!el) return;
+    var d = SP.data;
+    if (!d) { el.innerHTML = SP.err ? '<div class="tk-err"><b>Not read.</b> ' + esc(SP.err) + ' <button class="minibtn" id="tkSupRe">Try again</button></div>' : ''; var r0 = q('tkSupRe'); if (r0) r0.onclick = function () { spLoad(true); }; return; }
+    var all = (d.list || []).filter(function (x) { return x.d28 >= SP.min; });
+    var inAcct = all.filter(function (x) { return !SP.acct || x.account === SP.acct; });
+    var isBack = function (x) { return !!x.back; };
+    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
+    var kindFn = {}; KINDS.forEach(function (k) { kindFn[k[0]] = k[2]; });
+    var shown = inAcct.filter(kindFn[SP.kind] || kindFn.problem);
+    shown.sort(function (a, b) { return (isBack(b) - isBack(a)) || (b.d28 - a.d28) || (b.d90 - a.d90); });
+    var chip = function (on, attr, label) { return '<button class="tk-chip' + (on ? ' on' : '') + '" ' + attr + '>' + label + '</button>'; };
+    var accts = {}; all.forEach(function (x) { accts[x.account] = (accts[x.account] || 0) + 1; });
+    var h = '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Show</span>' + KINDS.map(function (k) { return chip(SP.kind === k[0], 'data-sp-kind="' + k[0] + '"', k[1] + ' <b>' + inAcct.filter(k[2]).length + '</b>'); }).join('') + '</div>' +
+      '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Account</span>' + chip(!SP.acct, 'data-sp-acct=""', 'All accounts <b>' + all.length + '</b>') +
+      Object.keys(accts).sort().map(function (a) { return chip(SP.acct === a, 'data-sp-acct="' + esc(a) + '"', esc(a) + ' <b>' + accts[a] + '</b>'); }).join('') + '</div>' +
+      '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Sold in 28 days, at least</span>' + [1, 2, 5, 10].map(function (n) { return chip(SP.min === n, 'data-sp-min="' + n + '"', n + ' order' + (n > 1 ? 's' : '')); }).join('') +
+      '<span class="hint" style="margin-left:auto">' + d.links + ' links on ' + (d.list || []).length + ' selling listings · engine read ' + d.checked + ' (last ' + esc(spWhen(d.last_check)) + ') · Chrome eyes read ' + d.eyes + (d.last_eyes ? ' (last ' + esc(spWhen(d.last_eyes)) + ')' : '') + ' · set re-collected ' + esc(spWhen(d.collected_at)) + '</span>' +
+      '<button class="minibtn" id="tkSupEyes"' + (SP.eyesBusy ? ' disabled' : '') + ' title="opens the links that matter in background tabs of this Chrome and reads stock + shipping; needs the M98M extension">' + (SP.eyesBusy ? 'Reading in Chrome…' : 'Read links in Chrome now') + '</button>' + (SP.eyesNote ? '<span class="hint">' + esc(SP.eyesNote) + '</span>' : '') + '</div>';
+    if (!shown.length) h += '<div class="tk-empty">Nothing here' + (SP.acct ? ' for ' + esc(SP.acct) : '') + ' at this threshold.</div>';
+    else {
+      h += '<div class="tk-wrap"><table class="tk-at tk-sp"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>7D</th><th>28D</th><th>Per week</th><th>90D</th><th style="text-align:left">Link 1</th><th style="text-align:left">Link 2</th><th style="text-align:left">Link 3</th><th style="text-align:left">Came back</th><th>Last read</th></tr></thead><tbody>';
+      shown.slice(0, 300).forEach(function (x) {
+        var cls = isBack(x) ? 'green' : (x.kind === 'problem' || x.kind === 'problem_part') ? 'red' : x.kind === 'main_gone' ? 'amber' : '';
+        var lk = function (slot) { var l = (x.links || []).filter(function (y) { return y.slot === slot; })[0]; return '<td style="text-align:left">' + (l ? spState(l) : (slot === 1 && x.kind === 'nolink' && x.last_ali_order ? '<span class="hint">last AliExpress order ' + esc(x.last_ali_order) + '</span>' : '<span class="hint">–</span>')) + '</td>'; };
+        var lastRead = (x.links || []).reduce(function (m, l) { return (l.checked_at > m ? l.checked_at : m); }, '');
+        var isOpen = SP.open === x.item_id;
+        h += '<tr class="sp-row ' + cls + (isOpen ? ' on' : '') + '" data-sp-open="' + esc(x.item_id) + '" style="cursor:pointer"><td>' + (x.image ? '<img src="' + esc(x.image) + '" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:6px">' : '') + '</td>' +
+          '<td style="text-align:left;max-width:340px"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.title || ('item ' + x.item_id)) + '</div><div class="hint">' + esc(x.item_id) + (x.status && !/active/i.test(x.status) ? ' · ' + esc(x.status) : '') + '</div></td>' +
+          '<td>' + esc(x.account) + '</td><td>' + x.d7 + '</td><td><b>' + x.d28 + '</b></td><td>' + x.per_week + '</td><td>' + x.d90 + '</td>' + lk(1) + lk(2) + lk(3) +
+          '<td style="text-align:left">' + (x.back ? '<b style="color:var(--ok,#4fbf6a)">link ' + x.back.slot + '</b> · ' + esc(spWhen(x.back.at)) + (x.back.qty >= 0 ? ' · <b>' + x.back.qty + '</b> in stock' : ' · stock not read yet') : '<span class="hint">–</span>') + '</td>' +
+          '<td>' + esc(lastRead ? spWhen(lastRead) : '–') + '</td></tr>';
+        if (isOpen) {
+          h += '<tr class="tk-fdet"><td colspan="12"><div class="tk-split" style="grid-template-columns:1fr 1fr"><div class="tk-cbox"><div class="ct">The three links · what each read said</div>' +
+            ((x.links || []).length ? '<table class="tk-at"><thead><tr><th>Link</th><th style="text-align:left">Address</th><th>From</th><th>State</th><th>Since</th><th>Engine read</th><th>Chrome read</th><th>Stock</th><th>Ships UK</th><th>Note</th></tr></thead><tbody>' +
+              (x.links || []).map(function (l) { return '<tr><td>' + l.slot + '</td><td style="text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis"><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.url) + '</a>' + (l.page_title ? '<div class="hint">' + esc(l.page_title) + '</div>' : '') + '</td><td>' + esc(l.src) + '</td><td>' + spState(Object.assign({}, l, { url: '' })) + '</td><td>' + esc(spWhen(l.since)) + '</td><td>' + esc(spWhen(l.checked_at)) + (l.checks ? ' <span class="hint">×' + l.checks + '</span>' : '') + '</td><td>' + esc(spWhen(l.eyes_at)) + '</td><td>' + (l.eyes_qty >= 0 ? l.eyes_qty : '–') + '</td><td>' + (l.eyes_ship_uk === 1 ? 'yes' : l.eyes_ship_uk === 0 ? 'no' : '–') + '</td><td class="hint">' + esc(l.eyes_note || l.last_error || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No supplier link on record for this listing' + (x.last_ali_order ? ' — last AliExpress order number ' + esc(x.last_ali_order) : '') + '.</div>') +
+            '<div class="tk-note" style="margin-top:6px"><a href="https://www.ebay.co.uk/itm/' + esc(x.item_id) + '" target="_blank" rel="noopener">Open the listing on eBay</a> · <a href="#productSourcing" >Sourcing page</a></div></div>' +
+            '<div class="tk-cbox"><div class="ct">What happened · last 14 days</div>' + ((x.events || []).length ? '<table class="tk-at"><thead><tr><th>When</th><th>Link</th><th style="text-align:left">Change</th><th>Stock</th><th>Seen by</th></tr></thead><tbody>' +
+              x.events.map(function (e) { return '<tr><td>' + esc(spWhen(e.at)) + '</td><td>' + e.slot + '</td><td style="text-align:left">' + esc((e.from_state || 'unread') + ' → ' + e.to_state) + (e.note ? ' <b>' + esc(e.note) + '</b>' : '') + '</td><td>' + (e.qty >= 0 ? e.qty : '–') + '</td><td>' + esc(e.by === 'eyes' ? 'Chrome' : 'engine') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No change recorded yet.</div>') + '</div></div></td></tr>';
+        }
+      });
+      h += '</tbody></table></div>' + (shown.length > 300 ? '<div class="tk-note">First 300 of ' + shown.length + ' shown.</div>' : '');
+    }
+    el.innerHTML = h;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-sp-kind]'), function (b) { b.onclick = function () { SP.kind = this.getAttribute('data-sp-kind'); spPaint(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-sp-acct]'), function (b) { b.onclick = function () { SP.acct = this.getAttribute('data-sp-acct'); spPaint(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-sp-min]'), function (b) { b.onclick = function () { SP.min = Number(this.getAttribute('data-sp-min')); spPaint(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-sp-open]'), function (b) { b.onclick = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('a')) return; var id = this.getAttribute('data-sp-open'); SP.open = SP.open === id ? '' : id; spPaint(); }; });
+    var eb = q('tkSupEyes'); if (eb) eb.onclick = function () { spEyesRun(true); };
+  }
+  /* the Chrome eyes: the page hands the extension the links that matter; the extension opens each in a background tab,
+     reads the shipping line and the stock, and hands the readings back; the page files them with the engine */
+  var SP_EYES_ID = 0;
+  function spEyesRun(byHand) {
+    if (SP.eyesBusy) return;
+    SP.eyesBusy = true; SP.eyesNote = ''; spPaint();
+    api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 60 }).then(function (r) {
+      var queue = (r && r.queue) || [];
+      if (!queue.length) { SP.eyesBusy = false; SP.eyesNote = 'nothing due for a Chrome read'; spPaint(); return; }
+      var id = ++SP_EYES_ID, got = false;
+      var onMsg = function (ev) {
+        if (ev.source !== window || !ev.data || ev.data.m98m_eyes !== 'result' || ev.data.id !== id) return;
+        got = true; window.removeEventListener('message', onMsg);
+        var reads = ev.data.reads || [];
+        api('supplierEyesReport', { reads: reads }).then(function (o) { SP.eyesBusy = false; SP.eyesNote = 'Chrome read ' + reads.length + ' link' + (reads.length === 1 ? '' : 's') + (o && o.back ? ' · ' + o.back + ' came back' : ''); spLoad(true); })
+          ['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); });
+      };
+      window.addEventListener('message', onMsg);
+      window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
+      setTimeout(function () { if (!got) { window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'no answer from the M98M Chrome extension (is it installed and reloaded?)'; spPaint(); } }, 12 * 60000);
+      setTimeout(function () { if (!got && !SP.eyesAck) { /* no ack in 15 s = the extension is not here */ window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'the M98M Chrome extension did not answer — install or reload it, then press Read links in Chrome'; spPaint(); } }, 15000);
+    })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = String((e && e.message) || e); spPaint(); });
+  }
+  window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'ack') SP.eyesAck = Date.now(); });
+  function spEyesSchedule() {
+    if (SP.eyesTimer) clearInterval(SP.eyesTimer);
+    SP.eyesTimer = setInterval(function () {
+      if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') return;
+      spEyesRun(false);
+    }, 2 * 3600000);
+    setTimeout(function () { if (String(location.hash || '').replace(/^#/, '').split('?')[0] === 'tracking') spEyesRun(false); }, 90000);
   }
   /* the delivery curve: cumulative delivered by day N of the order (day 1 = the order day) */
   function curveSvg(list, T, d) {

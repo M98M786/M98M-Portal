@@ -229,7 +229,7 @@ function cronMap() {
        the Cloudflare side as well as written here, and a slot nobody registered never fires.
        adsItemsNet is one D1 read on a normal tick and runs the job only if no account has had a
        tick for 40 minutes. */
-    '*/15 * * * *': [reportsRelayToSheet, adsItemsNet, adsReportPoll, statusRefresh, markEndedListings, violationsSync, sleepWatch, trackingBackfill, truthTier1, signalReeval, ladderWatch, trackingInboxRetry, goliveCentralFill, huntSourcingFill],
+    '*/15 * * * *': [reportsRelayToSheet, adsItemsNet, adsReportPoll, statusRefresh, markEndedListings, violationsSync, sleepWatch, trackingBackfill, truthTier1, signalReeval, ladderWatch, trackingInboxRetry, goliveCentralFill, huntSourcingFill, supplierLinkWatch],   /* 17 Dec: supplierLinkWatch last — 24 supplier pages a tick */
     /* adtoolPeakSwitch has an INVOCATION OF ITS OWN, at :01 :16 :31 :46. It is one of the two jobs
        in this file that can write to eBay, and riding first in the twelve-job quarter-hour slot
        above was not enough: every job in a slot shares one invocation's subrequest budget, this one
@@ -2818,6 +2818,207 @@ async function tlsValuedInfo(env) {
   const nextH = TLS_SLOTS.find(h => h > u.h);
   const next = (nextH == null ? '00:00 UK tomorrow' : String(nextH).padStart(2, '0') + ':00 UK today');
   return { last_at: last ? last.at : '', last_why: last ? last.why : '', last_ms: last ? last.ms : 0, next, slots: TLS_SLOTS.map(h => String(h).padStart(2, '0') + ':00') };
+}
+/* ---- 17 Dec (owner, fifth word): SUPPLIER PROBLEMS — listings that sell while their AliExpress supplier is gone ----
+   "Build the 16 Dec report's Supplier problems table into the tracking portal, with every listing's three supplier
+   links, watch those links constantly, tell us the moment a link is replenished and turn that row green, saying which
+   link (1, 2 or 3) came back and with what quantity."
+   Two pairs of eyes:
+   - the engine itself: a plain read of the public product page every so often. A live product carries its title in the
+     page head; a deleted one comes back blank. That is all a datacenter read can see — stock and "ships to the UK" are
+     drawn by the browser, and a datacenter browser meets the anti-bot slider.
+   - the browser extension in the team's own Chrome (M98M AliExpress Free Shipping Finder → supplier eyes): the
+     tracking page hands it the links that matter, it opens each in a background tab, reads the shipping line and the
+     stock count, and reports back through the page (supplierEyesReport).
+   A link is called GONE only after two gone reads in a row; a gone link that reads live again is a BACK event: a
+   supplier_events row, back_at / back_qty on the link, and a bell to Management and the Team Lead. */
+const SPL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+let SPL_SCHEMA_OK = false;
+async function ensureSupplierLinkSchema(env) {
+  if (SPL_SCHEMA_OK) return;
+  await adtDdlRun(env, [
+    "CREATE TABLE IF NOT EXISTS supplier_items (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', title TEXT DEFAULT '', image TEXT DEFAULT '', status TEXT DEFAULT '', d7 INTEGER DEFAULT 0, d28 INTEGER DEFAULT 0, d90 INTEGER DEFAULT 0, last_sale TEXT DEFAULT '', last_ali_order TEXT DEFAULT '', collected_at TEXT DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS supplier_links (item_id TEXT NOT NULL, slot INTEGER NOT NULL, url TEXT DEFAULT '', pid TEXT DEFAULT '', src TEXT DEFAULT '', state TEXT DEFAULT '', state_since TEXT DEFAULT '', checked_at TEXT DEFAULT '', checks INTEGER DEFAULT 0, gone_runs INTEGER DEFAULT 0, " +
+      "back_at TEXT DEFAULT '', back_slot_note TEXT DEFAULT '', back_qty INTEGER DEFAULT -1, page_title TEXT DEFAULT '', eyes_at TEXT DEFAULT '', eyes_exists INTEGER DEFAULT -1, eyes_ship_uk INTEGER DEFAULT -1, eyes_qty INTEGER DEFAULT -1, eyes_price TEXT DEFAULT '', eyes_note TEXT DEFAULT '', last_error TEXT DEFAULT '', PRIMARY KEY (item_id, slot))",
+    'CREATE INDEX IF NOT EXISTS idx_spl_checked ON supplier_links(checked_at)',
+    "CREATE TABLE IF NOT EXISTS supplier_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', item_id TEXT DEFAULT '', slot INTEGER DEFAULT 0, url TEXT DEFAULT '', from_state TEXT DEFAULT '', to_state TEXT DEFAULT '', qty INTEGER DEFAULT -1, by TEXT DEFAULT '', note TEXT DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS idx_spe_item ON supplier_events(item_id, at)',
+  ]);
+  SPL_SCHEMA_OK = true;
+}
+function splPid(url) {
+  const u = String(url || '').trim(); if (!/aliexpress\./i.test(u)) return '';
+  const m = u.match(/\/item\/(?:[^\/]*\/)?(\d{7,})/) || u.match(/[?&]productId=(\d{7,})/) || u.match(/(\d{12,})/);
+  return m ? m[1] : '';
+}
+function splCanon(url) { const pid = splPid(url); return pid ? 'https://www.aliexpress.com/item/' + pid + '.html' : String(url || '').trim(); }
+/* every listing that sold in the last 90 days, with its sales counts and the three supplier links the Sourcing page would show */
+async function splCollect(env) {
+  await ensureSupplierLinkSchema(env);
+  const now = new Date(), iso = (d) => new Date(now.getTime() - d * 86400000).toISOString();
+  const sales = await env.DB.prepare(
+    "SELECT item_id, MAX(account) AS account, COUNT(*) AS d90, SUM(CASE WHEN created_at >= ?1 THEN 1 ELSE 0 END) AS d7, SUM(CASE WHEN created_at >= ?2 THEN 1 ELSE 0 END) AS d28, MAX(created_at) AS last_sale " +
+    "FROM orders WHERE created_at >= ?3 AND item_id != '' AND NOT (COALESCE(status,'') LIKE '%CANCEL%' OR COALESCE(cancel_state,'') LIKE '%CANCEL%') GROUP BY item_id").bind(iso(7), iso(28), iso(90)).all();
+  const items = (sales.results || []).filter(r => Number(r.d28) > 0);
+  const ids = items.map(r => r.item_id);
+  const meta = {}, ali = {};
+  for (let i = 0; i < ids.length; i += 60) {
+    const ch = ids.slice(i, i + 60), ph = ch.map(() => '?').join(',');
+    let rs;
+    try {
+      rs = await env.DB.prepare(
+        "SELECT i.item_id, i.title, i.image, i.status, COALESCE(f.sup1_link,'') AS f1, COALESCE(f.sup2_link,'') AS f2, COALESCE(f.sup3_link,'') AS f3, COALESCE(f.current_sup,'') AS cur, " +
+        "COALESCE(s.s1,'') AS s1, COALESCE(s.s2,'') AS s2, COALESCE(s.s3,'') AS s3, COALESCE(g.ali_link,'') AS g1, COALESCE(il.ali_link,'') AS il1, COALESCE(il.last_ali_order,'') AS last_ali_order, " +
+        "COALESCE(json_extract(h.vals, '$.\"Product Link 1 Main supplier\"'),'') AS h1, COALESCE(json_extract(h.vals, '$.\"Product Link 2\"'),'') AS h2, COALESCE(json_extract(h.vals, '$.\"Product Link 3\"'),'') AS h3 " +
+        'FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id LEFT JOIN sourcing s ON s.item_id = i.item_id LEFT JOIN golive g ON g.item_id = i.item_id ' +
+        'LEFT JOIN item_links il ON il.item_id = i.item_id LEFT JOIN (SELECT item_id, MIN(hunt_id) AS hunt_id FROM provenance GROUP BY item_id) pv ON pv.item_id = i.item_id LEFT JOIN hunt_rows h ON h.hunt_id = pv.hunt_id ' +
+        'WHERE i.item_id IN (' + ph + ')').bind(...ch).all();
+    } catch (e) {
+      rs = await env.DB.prepare("SELECT i.item_id, i.title, i.image, i.status, COALESCE(f.sup1_link,'') AS f1, COALESCE(f.sup2_link,'') AS f2, COALESCE(f.sup3_link,'') AS f3, COALESCE(f.current_sup,'') AS cur, COALESCE(il.ali_link,'') AS il1, COALESCE(il.last_ali_order,'') AS last_ali_order " +
+        'FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id LEFT JOIN item_links il ON il.item_id = i.item_id WHERE i.item_id IN (' + ph + ')').bind(...ch).all();
+    }
+    for (const m of (rs.results || [])) meta[m.item_id] = m;
+    const ors = await env.DB.prepare("SELECT item_id, ali_link, ali_order, created_at FROM orders WHERE item_id IN (" + ph + ") AND (COALESCE(ali_link,'') != '' OR COALESCE(ali_order,'') != '') ORDER BY created_at").bind(...ch).all().catch(() => ({ results: [] }));
+    for (const o of (ors.results || [])) { const a = ali[o.item_id] || (ali[o.item_id] = { link: '', order: '' }); if (o.ali_link) a.link = o.ali_link; if (o.ali_order) a.order = o.ali_order; }
+  }
+  const isUrl = (v) => /^https?:\/\//i.test(String(v || '').trim());
+  const stmts = [], at = now.toISOString();
+  const qi = env.DB.prepare('INSERT OR REPLACE INTO supplier_items (item_id, account, title, image, status, d7, d28, d90, last_sale, last_ali_order, collected_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)');
+  const ql = env.DB.prepare("INSERT INTO supplier_links (item_id, slot, url, pid, src, state, state_since, checked_at) VALUES (?1,?2,?3,?4,?5,'','','') " +
+    "ON CONFLICT(item_id, slot) DO UPDATE SET url = excluded.url, pid = excluded.pid, src = excluded.src, " +
+    "state = CASE WHEN supplier_links.pid = excluded.pid AND supplier_links.url = excluded.url THEN supplier_links.state ELSE '' END, " +
+    "gone_runs = CASE WHEN supplier_links.pid = excluded.pid THEN supplier_links.gone_runs ELSE 0 END, " +
+    "checked_at = CASE WHEN supplier_links.pid = excluded.pid THEN supplier_links.checked_at ELSE '' END");
+  const qd = env.DB.prepare('DELETE FROM supplier_links WHERE item_id = ?1 AND slot = ?2');
+  let links = 0;
+  for (const r of items) {
+    const m = meta[r.item_id] || {}, a = ali[r.item_id] || {};
+    stmts.push(qi.bind(r.item_id, r.account || '', String(m.title || '').slice(0, 120), m.image || '', m.status || '', Number(r.d7) || 0, Number(r.d28) || 0, Number(r.d90) || 0, r.last_sale || '', String(m.last_ali_order || a.order || '').slice(0, 40), at));
+    const pick = (cands) => { for (const [src, v] of cands) if (isUrl(v)) return { v: String(v).trim(), src }; return null; };
+    const chosen = [
+      pick([['portal', m.s1], ['sheet', m.f1], ['go-live', m.g1], ['hunt', m.h1], ['orders', m.il1], ['orders', a.link], ['sheet', /^https?:/i.test(m.cur || '') ? m.cur : '']]),
+      pick([['portal', m.s2], ['sheet', m.f2], ['hunt', m.h2]]),
+      pick([['portal', m.s3], ['sheet', m.f3], ['hunt', m.h3]]),
+    ];
+    /* the order book's link joins as a spare slot when it is a different product from the three above */
+    const seen = {}; const out = [];
+    for (const c of chosen) { if (!c) { out.push(null); continue; } const k = splPid(c.v) || c.v; if (seen[k]) { out.push(null); continue; } seen[k] = 1; out.push(c); }
+    for (const [src, v] of [['orders', a.link], ['orders', m.il1]]) { if (!isUrl(v)) continue; const k = splPid(v) || v; if (seen[k]) continue; const empty = out.indexOf(null); if (empty < 0) break; seen[k] = 1; out[empty] = { v: String(v).trim(), src }; }
+    out.forEach((c, i) => { if (c) { links++; stmts.push(ql.bind(r.item_id, i + 1, c.v.slice(0, 500), splPid(c.v), c.src)); } else stmts.push(qd.bind(r.item_id, i + 1)); });
+  }
+  /* listings that stopped selling leave the table (their links stop being watched) */
+  stmts.push(env.DB.prepare('DELETE FROM supplier_links WHERE item_id NOT IN (SELECT item_id FROM supplier_items WHERE collected_at = ?1)').bind(at));
+  stmts.push(env.DB.prepare('DELETE FROM supplier_items WHERE collected_at != ?1').bind(at));
+  for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
+  await ctx_setSync(env, 'supplierLinkCollect', '', at);
+  return { items: items.length, links, at };
+}
+/* the engine's own read of one supplier page */
+async function splRead(url) {
+  const target = splCanon(url);
+  if (!splPid(url)) return { state: 'other' };
+  try {
+    const r = await fetch(target, { headers: { 'user-agent': SPL_UA, 'accept-language': 'en-GB,en;q=0.9', accept: 'text/html,application/xhtml+xml', cookie: 'aep_usuc_f=site=glo&c_tp=GBP&region=UK&b_locale=en_GB; intl_locale=en_GB' }, redirect: 'follow', signal: AbortSignal.timeout(12000) });
+    const h = await r.text();
+    if (r.status === 404 || r.status === 410) return { state: 'gone', http: r.status };
+    if (r.status >= 400 || h.length < 2500 || /_____tmd_____|\/punish\?|x5secdata|slidetip|nc_1_n1z|baxia-dialog|captcha-verify/i.test(h)) return { state: 'blocked', http: r.status };
+    const m = h.match(/property="og:title"\s+content="([^"]*)"/) || h.match(/<meta[^>]+name="keywords"[^>]+content="([^"]{8,})"/);
+    const t = m ? m[1].replace(/\s+/g, ' ').trim() : '';
+    if (t && !/^aliexpress/i.test(t)) return { state: 'live', title: t.slice(0, 120), http: r.status };
+    return { state: 'gone', http: r.status };   /* AliExpress serves its own "no longer available" shell with a blank head */
+  } catch (e) { return { state: 'error', err: String(e && e.message || e).slice(0, 80) }; }
+}
+async function splEvent(env, item_id, slot, url, from, to, qty, by, note) {
+  await env.DB.prepare('INSERT INTO supplier_events (at, item_id, slot, url, from_state, to_state, qty, by, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)')
+    .bind(new Date().toISOString(), item_id, slot, String(url || '').slice(0, 500), from || '', to || '', qty == null ? -1 : qty, by || '', String(note || '').slice(0, 200)).run().catch(() => {});
+}
+async function splNotifyBack(env, item_id, slot, qty, by) {
+  const it = await env.DB.prepare('SELECT account, title, d28 FROM supplier_items WHERE item_id = ?1').bind(item_id).first().catch(() => null);
+  const title = (it && it.title) || item_id;
+  const key = 'engine:supback:' + item_id + ':' + slot + ':' + new Date().toISOString().slice(0, 13);
+  const msg = (it ? it.account + ' · ' : '') + '"' + String(title).slice(0, 90) + '" (' + item_id + '): supplier link ' + slot + ' is back on AliExpress' +
+    (qty != null && qty >= 0 ? ' with ' + qty + ' in stock' : '') + (by === 'eyes' ? ' (read in Chrome: ships to the UK)' : ' (the product page is live again)') +
+    (it && Number(it.d28) ? ' · this listing sold ' + it.d28 + ' in the last 28 days.' : '.');
+  await notifyRole(env, 'Management', 'Supplier back: ' + String(title).slice(0, 60), msg, key);
+  await notifyRole(env, 'Team Lead', 'Supplier back: ' + String(title).slice(0, 60), msg, key + ':tl');
+}
+/* one link's new reading folded into its row: two gone reads make GONE; a gone link reading live is BACK */
+async function splApply(env, row, read, by, extra) {
+  const now = new Date().toISOString(), prev = String(row.state || '');
+  let state = prev, goneRuns = Number(row.gone_runs) || 0, back = false, backQty = -1;
+  if (read.state === 'live') {
+    if (prev === 'gone' || prev === 'nouk') { back = true; backQty = (extra && extra.qty != null) ? extra.qty : -1; }
+    state = 'live'; goneRuns = 0;
+  } else if (read.state === 'gone' || read.state === 'nouk') {
+    goneRuns++;
+    if (goneRuns >= 2 || by === 'eyes') state = read.state;
+  } else if (read.state === 'other') { state = 'other'; }
+  /* blocked / error: the row keeps its state; only the check time and the error move */
+  const since = state !== prev ? now : (row.state_since || now);
+  await env.DB.prepare('UPDATE supplier_links SET state = ?3, state_since = ?4, checked_at = ?5, checks = checks + 1, gone_runs = ?6, page_title = CASE WHEN ?7 != \'\' THEN ?7 ELSE page_title END, last_error = ?8' +
+    (back ? ', back_at = ?5, back_qty = ?9, back_slot_note = ?10' : '') + ' WHERE item_id = ?1 AND slot = ?2')
+    .bind(row.item_id, row.slot, state, since, now, goneRuns, (read.title || '').slice(0, 120), read.err || (read.state === 'blocked' ? 'blocked ' + (read.http || '') : ''), backQty, by === 'eyes' ? 'read in Chrome' : 'page live again').run();
+  if (state !== prev && (state === 'gone' || state === 'nouk' || state === 'live')) await splEvent(env, row.item_id, row.slot, row.url, prev, state, backQty, by, back ? 'BACK' : '');
+  if (back) await splNotifyBack(env, row.item_id, row.slot, backQty >= 0 ? backQty : null, by);
+  return { state, back };
+}
+/* the standing watch (every 15 minutes): re-collect the selling set every 6 hours; read the links that are due —
+   never-read first, then links of listings in trouble every 2 hours, then everything else once a day */
+async function supplierLinkWatch(env) {
+  const t0 = Date.now();
+  await ensureSupplierLinkSchema(env);
+  const st = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'supplierLinkCollect' AND account = ''").first().catch(() => null);
+  let collected = null;
+  if (!st || !st.cursor || t0 - Date.parse(st.cursor) > 6 * 3600000) collected = await splCollect(env);
+  const h2 = new Date(t0 - 2 * 3600000).toISOString(), d1 = new Date(t0 - 24 * 3600000).toISOString();
+  const due = await env.DB.prepare(
+    "SELECT l.* FROM supplier_links l WHERE l.pid != '' AND (l.checked_at = '' " +
+    "  OR (l.checked_at < ?1 AND EXISTS (SELECT 1 FROM supplier_links x WHERE x.item_id = l.item_id AND (x.state IN ('gone','nouk','blocked') OR x.gone_runs > 0))) " +
+    "  OR l.checked_at < ?2) " +
+    "ORDER BY CASE WHEN l.checked_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, l.checked_at LIMIT 24").bind(h2, d1).all();
+  const rows = due.results || [];
+  const out = { collected, read: rows.length, live: 0, gone: 0, blocked: 0, error: 0, other: 0, back: 0 };
+  for (let i = 0; i < rows.length; i += 6) {
+    const batch = rows.slice(i, i + 6);
+    const reads = await Promise.all(batch.map(r => splRead(r.url)));
+    for (let j = 0; j < batch.length; j++) {
+      const rd = reads[j]; out[rd.state] = (out[rd.state] || 0) + 1;
+      const ap = await splApply(env, batch[j], rd, 'engine', null); if (ap.back) out.back++;
+    }
+  }
+  out.ms = Date.now() - t0;
+  return out;
+}
+/* the board: every selling listing with its three links and what state each is in */
+async function splBoard(env) {
+  await ensureSupplierLinkSchema(env);
+  const its = await env.DB.prepare('SELECT * FROM supplier_items ORDER BY d28 DESC, d90 DESC').all();
+  const lks = await env.DB.prepare('SELECT * FROM supplier_links ORDER BY item_id, slot').all();
+  const evs = await env.DB.prepare("SELECT item_id, slot, at, from_state, to_state, qty, by, note FROM supplier_events WHERE at >= ?1 ORDER BY at DESC LIMIT 400").bind(new Date(Date.now() - 14 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
+  const byItem = {};
+  for (const l of (lks.results || [])) (byItem[l.item_id] = byItem[l.item_id] || []).push(l);
+  const evByItem = {}; for (const e of (evs.results || [])) (evByItem[e.item_id] = evByItem[e.item_id] || []).push(e);
+  const week = Date.now() - 7 * 86400000;
+  const list = (its.results || []).map(it => {
+    const links = (byItem[it.item_id] || []).map(l => ({ slot: l.slot, url: l.url, pid: l.pid, src: l.src, state: l.state, since: l.state_since, checked_at: l.checked_at, checks: l.checks, gone_runs: l.gone_runs, back_at: l.back_at, back_qty: l.back_qty, back_note: l.back_slot_note, page_title: l.page_title,
+      eyes_at: l.eyes_at, eyes_exists: l.eyes_exists, eyes_ship_uk: l.eyes_ship_uk, eyes_qty: l.eyes_qty, eyes_price: l.eyes_price, eyes_note: l.eyes_note, last_error: l.last_error }));
+    const live = links.filter(l => l.state === 'live'), dead = links.filter(l => l.state === 'gone' || l.state === 'nouk'), unknown = links.filter(l => !l.state || l.state === 'blocked' || l.state === 'error');
+    const main = links.find(l => l.slot === 1);
+    const back = links.filter(l => l.back_at && Date.parse(l.back_at) > week).sort((a, b) => (a.back_at < b.back_at ? 1 : -1))[0] || null;
+    let kind = '';
+    if (!links.length) kind = 'nolink';
+    else if (dead.length && !live.length) kind = unknown.length ? 'problem_part' : 'problem';
+    else if (main && (main.state === 'gone' || main.state === 'nouk') && live.length) kind = 'main_gone';
+    else if (live.length) kind = 'ok';
+    else kind = 'unchecked';
+    return { item_id: it.item_id, account: it.account, title: it.title, image: it.image, status: it.status, d7: it.d7, d28: it.d28, d90: it.d90, per_week: Math.round(it.d28 / 4 * 100) / 100, last_sale: it.last_sale, last_ali_order: it.last_ali_order,
+      links, kind, back: back ? { slot: back.slot, at: back.back_at, qty: back.back_qty, note: back.back_note } : null, events: (evByItem[it.item_id] || []).slice(0, 12) };
+  });
+  const st = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'supplierLinkCollect' AND account = ''").first().catch(() => null);
+  const counts = {}; for (const x of list) counts[x.kind] = (counts[x.kind] || 0) + 1;
+  const checked = (lks.results || []).filter(l => l.checked_at).length, eyes = (lks.results || []).filter(l => l.eyes_at).length;
+  const lastCheck = (lks.results || []).reduce((m, l) => (l.checked_at > m ? l.checked_at : m), ''), lastEyes = (lks.results || []).reduce((m, l) => (l.eyes_at > m ? l.eyes_at : m), '');
+  return { list, counts, links: (lks.results || []).length, checked, eyes, last_check: lastCheck, last_eyes: lastEyes, collected_at: st ? st.cursor : '', at: new Date().toISOString() };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -42260,6 +42461,70 @@ const ROUTES = {
         dropped = Object.keys(prev.map).filter(id => !have[id]).map(id => { const q = prev.map[id]; return { item_id: id, account: q.account, title: q.title, tier: q.tier, all_by: q.all_by, n: q.n }; }).slice(0, 200);
       }
       return { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, since: prev.day, dropped, at: new Date().toISOString() };
+  },
+  /* ---- 17 Dec (owner, fifth word): Supplier problems on the tracking page ---- */
+  supplierProblems: {
+    auth: 'any', fn: async (p, ctx) => {
+      const env = ctx.env, key = 'spl:board';
+      const hit = HOTMEM.get(key);
+      if (hit && Date.now() - hit.at < 300000 && !p._fresh) return Object.assign({}, hit.v, { cached: true });
+      const st = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'supplierLinkCollect' AND account = ''").first().catch(() => null);
+      if (!st || !st.cursor) { await ensureSupplierLinkSchema(env); await splCollect(env); }
+      const v = await splBoard(env);
+      HOTMEM.set(key, { v, at: Date.now() });
+      return v;
+    },
+  },
+  /* by hand: read one link now (Management), or run a watch tick now */
+  supplierLinkCheck: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ['Management', 'Admin', 'Team Lead'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      if (p.watch) { const r = await supplierLinkWatch(ctx.env); HOTMEM.delete('spl:board'); return r; }
+      if (p.collect) { const r = await splCollect(ctx.env); HOTMEM.delete('spl:board'); return r; }
+      const url = String(p.url || '').slice(0, 500);
+      const read = await splRead(url);
+      if (p.item_id && p.slot) {
+        const row = await ctx.env.DB.prepare('SELECT * FROM supplier_links WHERE item_id = ?1 AND slot = ?2').bind(String(p.item_id), Number(p.slot)).first();
+        if (row) { const ap = await splApply(ctx.env, row, read, 'engine', null); HOTMEM.delete('spl:board'); return Object.assign({ url, read }, ap); }
+      }
+      return { url, canon: splCanon(url), read };
+    },
+  },
+  /* the browser extension's eyes: which links to open, and what it saw */
+  supplierEyesQueue: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureSupplierLinkSchema(ctx.env);
+      const h2 = new Date(Date.now() - (Number(p.hours) || 2) * 3600000).toISOString();
+      const rs = await ctx.env.DB.prepare(
+        "SELECT l.item_id, l.slot, l.url, l.state, l.eyes_at, i.d28 FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id " +
+        "WHERE l.pid != '' AND (l.eyes_at = '' OR l.eyes_at < ?1) AND (l.state IN ('gone','nouk','blocked','error','') " +
+        "  OR EXISTS (SELECT 1 FROM supplier_links x WHERE x.item_id = l.item_id AND x.state IN ('gone','nouk','blocked','error',''))) " +
+        "ORDER BY CASE WHEN l.state IN ('gone','nouk') THEN 0 WHEN l.state = '' THEN 1 ELSE 2 END, i.d28 DESC, l.eyes_at LIMIT ?2").bind(h2, Math.min(120, Number(p.limit) || 60)).all();
+      return { queue: (rs.results || []).map(r => ({ item_id: r.item_id, slot: r.slot, url: splCanon(r.url), state: r.state, eyes_at: r.eyes_at })), at: new Date().toISOString() };
+    },
+  },
+  supplierEyesReport: {
+    auth: 'any', fn: async (p, ctx) => {
+      await ensureSupplierLinkSchema(ctx.env);
+      const reads = Array.isArray(p.reads) ? p.reads.slice(0, 200) : [];
+      const now = new Date().toISOString(), out = { applied: 0, back: 0, skipped: 0 };
+      for (const rd of reads) {
+        const row = await ctx.env.DB.prepare('SELECT * FROM supplier_links WHERE item_id = ?1 AND slot = ?2').bind(String(rd.item_id || ''), Number(rd.slot) || 0).first().catch(() => null);
+        if (!row) { out.skipped++; continue; }
+        const exists = rd.exists === true ? 1 : rd.exists === false ? 0 : -1, shipUk = rd.ship_uk === true ? 1 : rd.ship_uk === false ? 0 : -1;
+        const qty = (rd.qty == null || !isFinite(Number(rd.qty))) ? -1 : Math.max(0, Math.round(Number(rd.qty)));
+        await ctx.env.DB.prepare('UPDATE supplier_links SET eyes_at = ?3, eyes_exists = ?4, eyes_ship_uk = ?5, eyes_qty = ?6, eyes_price = ?7, eyes_note = ?8, page_title = CASE WHEN ?9 != \'\' THEN ?9 ELSE page_title END WHERE item_id = ?1 AND slot = ?2')
+          .bind(row.item_id, row.slot, now, exists, shipUk, qty, String(rd.price || '').slice(0, 30), String(rd.note || '').slice(0, 200), String(rd.title || '').slice(0, 120)).run();
+        /* a Chrome read outranks the datacenter read: it sees the shipping line and the stock */
+        let state = '';
+        if (exists === 0) state = 'gone'; else if (exists === 1 && shipUk === 0) state = 'nouk'; else if (exists === 1 && (shipUk === 1 || (shipUk === -1 && qty > 0))) state = 'live';
+        if (!state) { out.applied++; continue; }
+        const ap = await splApply(ctx.env, row, { state, title: rd.title || '' }, 'eyes', { qty: qty >= 0 ? qty : null });
+        out.applied++; if (ap.back) out.back++;
+      }
+      HOTMEM.delete('spl:board');
+      return Object.assign(out, { at: now });
+    },
   },
   trackingBoard: {
     auth: 'any', fn: async (p, ctx) => {
