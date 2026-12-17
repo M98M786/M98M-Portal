@@ -2913,19 +2913,29 @@ async function splCollect(env) {
   await ctx_setSync(env, 'supplierLinkCollect', '', at);
   return { items: items.length, links, at };
 }
-/* the engine's own read of one supplier page */
-async function splRead(url) {
+/* the engine's own read of one supplier page. AliExpress rate-limits the datacenter after a burst (its slider page
+   comes back with HTTP 200): such a read is 'blocked', never 'gone', and the watch backs off and waits — the Chrome
+   eyes read those links instead. */
+const SPL_BLOCK_RE = /_____tmd_____|\/punish\?|x5secdata|slidetip|nc_1_n1z|baxia-dialog|captcha-verify|<title>[^<]*(?:verify|verification|captcha|slide)[^<]*<\/title>/i;
+async function splRead(url, opt) {
   const target = splCanon(url);
   if (!splPid(url)) return { state: 'other' };
   try {
     const r = await fetch(target, { headers: { 'user-agent': SPL_UA, 'accept-language': 'en-GB,en;q=0.9', accept: 'text/html,application/xhtml+xml', cookie: 'aep_usuc_f=site=glo&c_tp=GBP&region=UK&b_locale=en_GB; intl_locale=en_GB' }, redirect: 'follow', signal: AbortSignal.timeout(12000) });
     const h = await r.text();
     if (r.status === 404 || r.status === 410) return { state: 'gone', http: r.status };
-    if (r.status >= 400 || h.length < 2500 || /_____tmd_____|\/punish\?|x5secdata|slidetip|nc_1_n1z|baxia-dialog|captcha-verify/i.test(h)) return { state: 'blocked', http: r.status };
+    const mark = h.match(SPL_BLOCK_RE);
+    if (r.status >= 400 || h.length < 2500 || mark) {
+      const out = { state: 'blocked', http: r.status, len: h.length, mark: mark ? String(mark[0]).slice(0, 60) : '' };
+      if (opt && opt.peek) out.peek = h.slice(0, 1500);
+      return out;
+    }
     const m = h.match(/property="og:title"\s+content="([^"]*)"/) || h.match(/<meta[^>]+name="keywords"[^>]+content="([^"]{8,})"/);
     const t = m ? m[1].replace(/\s+/g, ' ').trim() : '';
     if (t && !/^aliexpress/i.test(t)) return { state: 'live', title: t.slice(0, 120), http: r.status };
-    return { state: 'gone', http: r.status };   /* AliExpress serves its own "no longer available" shell with a blank head */
+    const out = { state: 'gone', http: r.status, len: h.length };   /* AliExpress serves its own "no longer available" shell with a blank head */
+    if (opt && opt.peek) out.peek = h.slice(0, 1500);
+    return out;
   } catch (e) { return { state: 'error', err: String(e && e.message || e).slice(0, 80) }; }
 }
 async function splEvent(env, item_id, slot, url, from, to, qty, by, note) {
@@ -2953,7 +2963,8 @@ async function splApply(env, row, read, by, extra) {
     goneRuns++;
     if (goneRuns >= 2 || by === 'eyes') state = read.state;
   } else if (read.state === 'other') { state = 'other'; }
-  /* blocked / error: the row keeps its state; only the check time and the error move */
+  else if (read.state === 'blocked' && !prev) { state = 'blocked'; }   /* an unread link the slider hid: marked so the 2-hour round and the Chrome eyes pick it up */
+  /* blocked / error on a read link: the row keeps its state; only the check time and the error move */
   const since = state !== prev ? now : (row.state_since || now);
   await env.DB.prepare("UPDATE supplier_links SET state = ?3, state_since = ?4, checked_at = ?5, checks = checks + 1, gone_runs = ?6, page_title = CASE WHEN ?7 != '' THEN ?7 ELSE page_title END, last_error = ?8, " +
     'back_at = CASE WHEN ?11 = 1 THEN ?5 ELSE back_at END, back_qty = CASE WHEN ?11 = 1 THEN ?9 ELSE back_qty END, back_slot_note = CASE WHEN ?11 = 1 THEN ?10 ELSE back_slot_note END WHERE item_id = ?1 AND slot = ?2')
@@ -2976,18 +2987,22 @@ async function supplierLinkWatch(env) {
     "  OR (l.checked_at < ?1 AND EXISTS (SELECT 1 FROM supplier_links x WHERE x.item_id = l.item_id AND (x.state IN ('gone','nouk','blocked') OR x.gone_runs > 0))) " +
     "  OR l.checked_at < ?2) " +
     /* never-read links first (best sellers first among them), then links of listings in trouble, then the daily round;
-       a tick reads 60 while there is a backlog of unread links, 24 otherwise */
-    "ORDER BY CASE WHEN l.checked_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, CASE WHEN l.checked_at = '' THEN -COALESCE(i.d28, 0) ELSE 0 END, l.checked_at LIMIT 60").bind(h2, d1).all();
+       a tick reads 36 while there is a backlog of unread links, 24 otherwise, 4 at a time with a pause between */
+    "ORDER BY CASE WHEN l.checked_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, CASE WHEN l.checked_at = '' THEN -COALESCE(i.d28, 0) ELSE 0 END, l.checked_at LIMIT 36").bind(h2, d1).all();
   let rows = due.results || [];
   if (!rows.some(r => !r.checked_at)) rows = rows.slice(0, 24);
-  const out = { collected, read: rows.length, live: 0, gone: 0, blocked: 0, error: 0, other: 0, back: 0 };
-  for (let i = 0; i < rows.length; i += 10) {
-    const batch = rows.slice(i, i + 10);
+  /* a tick that met the slider in the last 20 minutes reads only 8, to let the rate limit cool */
+  const cool = HOTMEM.get('spl:cool'); if (cool && t0 - cool < 20 * 60000) rows = rows.slice(0, 8);
+  const out = { collected, read: 0, live: 0, gone: 0, blocked: 0, error: 0, other: 0, back: 0, due: rows.length };
+  for (let i = 0; i < rows.length; i += 4) {
+    const batch = rows.slice(i, i + 4);
     const reads = await Promise.all(batch.map(r => splRead(r.url)));
     for (let j = 0; j < batch.length; j++) {
-      const rd = reads[j]; out[rd.state] = (out[rd.state] || 0) + 1;
+      const rd = reads[j]; out[rd.state] = (out[rd.state] || 0) + 1; out.read++;
       const ap = await splApply(env, batch[j], rd, 'engine', null); if (ap.back) out.back++;
     }
+    if (out.blocked >= 2) { HOTMEM.set('spl:cool', Date.now()); out.stopped = 'rate limit met — the rest wait for the next tick'; break; }
+    if (i + 4 < rows.length) await new Promise(r => setTimeout(r, 1200));
   }
   out.ms = Date.now() - t0;
   return out;
@@ -42485,7 +42500,7 @@ const ROUTES = {
       if (p.watch) { const r = await supplierLinkWatch(ctx.env); HOTMEM.delete('spl:board'); return r; }
       if (p.collect) { const r = await splCollect(ctx.env); HOTMEM.delete('spl:board'); return r; }
       const url = String(p.url || '').slice(0, 500);
-      const read = await splRead(url);
+      const read = await splRead(url, { peek: !!p.peek });
       if (p.item_id && p.slot) {
         const row = await ctx.env.DB.prepare('SELECT * FROM supplier_links WHERE item_id = ?1 AND slot = ?2').bind(String(p.item_id), Number(p.slot)).first();
         if (row) { const ap = await splApply(ctx.env, row, read, 'engine', null); HOTMEM.delete('spl:board'); return Object.assign({ url, read }, ap); }
