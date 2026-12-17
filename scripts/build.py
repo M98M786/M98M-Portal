@@ -22,7 +22,7 @@ GS_ORDER = [
     'Dashboard.gs', 'Alerts.gs', 'Performance.gs', 'Signals.gs', 'StaffAdmin.gs', 'Attendance.gs',
     'Integrity.gs', 'AuditAgent.gs', 'Engine.gs', 'NightBackup.gs',
     'R8.gs',
-    'Router.gs', 'Registry.gs',
+    'Router.gs', 'Registry.gs', 'BooksRefunds.gs',
 ]
 MARKER = '/* === PHASE 3 VIEW MODULES SPLICED HERE === */'
 

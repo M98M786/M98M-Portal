@@ -1589,6 +1589,7 @@ function huntsDump(args) {
    ran the mirror). Each tick: today, yesterday, the day before — plus ONE older day in rotation (3 … 13 days
    back), so the whole 14-day span is refreshed about every 3 hours and no single run nears the 6-minute limit. */
 function pushOrderBooksMirror() {
+  try { booksRefundEnsureTrigger_(); } catch (e) { logActivity_('system', 'BOOKS_REFUND_TRIGGER', '', '', '', String(e && e.message || e).slice(0, 200)); }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return 'busy';
   try {

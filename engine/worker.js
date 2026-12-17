@@ -27910,6 +27910,119 @@ function ukDate(iso) {
 }
 const round2 = v => Math.round((Number(v) || 0) * 100) / 100;
 
+/* ==================================================================================== 17 Dec 2026 (owner) —
+   THE BOOKS' REFUNDS. "eBay refunds are missing from the Sales Analysis sheets, so the profits are wrong."
+   Law: a refund is the exact money eBay took from our funds (orders.refunded = the net Finances amount), it
+   belongs to the day the ORDER was placed (UK day), and a cancelled order is never a refund. A sale cancelled
+   after its day was closed leaves Sold as well. AliExpress refunds are added back on that eBay order's own day.
+   The Engine decides what every day should hold; Apps Script (BooksRefunds.gs) writes it into the books, and
+   does it again whenever the morning rebuild wipes it. */
+const BOOKS_REFUND_FROM = '2026-08-01';
+let BOOKS_RF_SCHEMA = false;
+async function ensureBooksRefundSchema(env) {
+  if (BOOKS_RF_SCHEMA) return;
+  for (const q of [
+    "CREATE TABLE IF NOT EXISTS book_day_state (account TEXT, day TEXT, tab TEXT DEFAULT '', mode TEXT DEFAULT '', hash TEXT DEFAULT '', gt TEXT DEFAULT '', rows TEXT DEFAULT '', before TEXT DEFAULT '', note TEXT DEFAULT '', at TEXT DEFAULT '', PRIMARY KEY (account, day))",
+    "CREATE TABLE IF NOT EXISTS book_refund_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, account TEXT DEFAULT '', kind TEXT DEFAULT '', body TEXT DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS ali_refunds (account TEXT, row_no INTEGER, ref_date TEXT DEFAULT '', ebay_order TEXT DEFAULT '', ali_order TEXT DEFAULT '', amount REAL DEFAULT 0, synced_at TEXT DEFAULT '', PRIMARY KEY (account, row_no))",
+  ]) await env.DB.prepare(q).run();
+  BOOKS_RF_SCHEMA = true;
+}
+/* full = eBay took back everything the order had earned us; anything less is a partial refund */
+function refundIsFull(o) { return Number(o.refunded) >= (Number(o.sold) || 0) - (Number(o.ebay_fees) || 0) - 0.05; }
+/* every order cancelled on eBay, by whichever record says so */
+async function cancelledOrderSet(env) {
+  return memo('cancelledOrders:v1', 120000, async () => {
+    const set = new Set(await csEngineCancelledSet(env));
+    const c = await env.DB.prepare("SELECT DISTINCT order_id FROM cases WHERE kind = 'CANCEL' AND status = 'CANCEL_CLOSED_WITH_REFUND' AND order_id != ''").all();
+    for (const r of (c.results || [])) set.add(String(r.order_id));
+    return set;
+  });
+}
+const orderIsCancelled = (o, set) => o.cancel_state === 'CANCELED' || o.status === 'CANCELLED' || set.has(String(o.order_id));
+/* AliExpress refunds (one account, or all) with the eBay order each belongs to */
+async function aliRefundsMatched(env, account) {
+  await ensureBooksRefundSchema(env); await ensureOrderBookSchema(env);
+  const bind = account ? [account] : [];
+  const rs = (await env.DB.prepare('SELECT * FROM ali_refunds' + (account ? ' WHERE account = ?1' : '') + ' ORDER BY account, row_no').bind(...bind).all()).results || [];
+  if (!rs.length) return [];
+  const canc = await cancelledOrderSet(env), out = [];
+  for (const r of rs) {
+    let oid = String(r.ebay_order || '');
+    if (!oid && r.ali_order) {
+      const b = await env.DB.prepare('SELECT order_id FROM order_book_rows WHERE ali_order = ?1 AND account = ?2 LIMIT 1').bind(r.ali_order, r.account).first()
+        || await env.DB.prepare('SELECT order_id FROM orders WHERE ali_order = ?1 AND account = ?2 LIMIT 1').bind(r.ali_order, r.account).first();
+      oid = b ? String(b.order_id) : '';
+    }
+    const o = oid ? await env.DB.prepare('SELECT o.*, i.title AS i_title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.order_id = ?1').bind(oid).first() : null;
+    const x = { row: r.row_no, account: r.account, date: r.ref_date, ebay_order: oid, ali_order: r.ali_order, amount: round2(r.amount), day: '', item_id: '', title: '', buyer: '', ok: 0, why: '' };
+    if (!(x.amount > 0)) x.why = 'No amount yet';
+    else if (!oid) x.why = 'No eBay order number, so it cannot be placed on a day';
+    else if (!o) x.why = 'eBay order not found';
+    else if (o.account !== r.account) x.why = 'This order belongs to ' + o.account;
+    else {
+      x.day = ukDate(o.created_at); x.item_id = o.item_id; x.title = o.i_title || ''; x.buyer = o.buyer || '';
+      if (orderIsCancelled(o, canc)) x.why = 'Order cancelled: its cost is already out of the book';
+      else if (x.day < BOOKS_REFUND_FROM) x.why = 'Order is older than August 2026';
+      else x.ok = 1;
+    }
+    out.push(x);
+  }
+  return out;
+}
+/* what each day of one account's book must carry */
+async function booksRefundDays(env, account, from) {
+  await ensureBooksRefundSchema(env); await ensureOrderBookSchema(env);
+  const canc = await cancelledOrderSet(env);
+  const since = new Date(Date.parse(from + 'T00:00:00Z') - 86400000).toISOString();
+  const os = (await env.DB.prepare("SELECT order_id, item_id, sold, qty, cost, ali_order, ebay_fees, refunded, refunded_at, created_at, status, cancel_state FROM orders WHERE account = ?1 AND created_at >= ?2 AND status != 'NOT_FOUND'").bind(account, since).all()).results || [];
+  const bookRows = (await env.DB.prepare("SELECT order_id, title, cost, ali_order FROM order_book_rows WHERE account = ?1 AND title != ''").bind(account).all().catch(() => ({ results: [] }))).results || [];
+  const bk = {}; for (const b of bookRows) bk[b.order_id] = b;
+  const api = {}; for (const i of ((await env.DB.prepare('SELECT item_id, title FROM items_api WHERE account = ?1').bind(account).all()).results || [])) api[i.item_id] = i.title;
+  const ali = (await aliRefundsMatched(env, account)).filter(a => a.ok);
+  const D = {}, want = {}, byDayItem = {};
+  const day = k => (D[k] = D[k] || { total: { s: 0, q: 0, n: 0, f: 0 }, refunds: [], cancels: [], ali: [], items: {} });
+  const hit = (k, i) => { (want[k] = want[k] || {})[i] = 1; };
+  for (const o of os) {
+    const k = ukDate(o.created_at); if (k < from) continue;
+    const b = bk[o.order_id] || {}, d = day(k), s = Number(o.sold) || 0, q = Number(o.qty) || 1, f = Number(o.ebay_fees) || 0;
+    const c = Number(o.cost) || Number(String(b.cost || '').replace(/[^0-9.]/g, '')) || 0;
+    const key = k + '|' + o.item_id, it = (byDayItem[key] = byDayItem[key] || { s: 0, q: 0, f: 0, c: 0, t: {} });
+    if (b.title) it.t[b.title] = 1;
+    if (orderIsCancelled(o, canc)) { d.cancels.push({ o: o.order_id, i: o.item_id, s: round2(s), q, f: round2(f), c: round2(c), a: o.ali_order || b.ali_order ? 1 : 0 }); hit(k, o.item_id); continue; }
+    d.total.s += s; d.total.q += q; d.total.n++; d.total.f += f;
+    it.s += s; it.q += q; it.f += f; it.c += c;
+    if (Number(o.refunded) > 0) { d.refunds.push({ o: o.order_id, i: o.item_id, r: round2(o.refunded), k: refundIsFull(o) ? 'full' : 'partial', at: String(o.refunded_at || '').slice(0, 10) }); hit(k, o.item_id); }
+  }
+  for (const a of ali) { day(a.day).ali.push({ o: a.ebay_order, i: a.item_id, r: a.amount, a: a.ali_order }); hit(a.day, a.item_id); }
+  for (const k of Object.keys(D)) {
+    const d = D[k]; d.total.s = round2(d.total.s); d.total.f = round2(d.total.f);
+    for (const i of Object.keys(want[k] || {})) {
+      const it = byDayItem[k + '|' + i] || { s: 0, q: 0, f: 0, c: 0, t: {} };
+      if (api[i]) it.t[api[i]] = 1;
+      d.items[i] = { s: round2(it.s), q: it.q, f: round2(it.f), c: round2(it.c), t: Object.keys(it.t).slice(0, 6) };
+    }
+    d.refunds.sort((x, y) => x.o < y.o ? -1 : 1); d.cancels.sort((x, y) => x.o < y.o ? -1 : 1);
+    d.h = booksHash36(JSON.stringify([d.total.s, d.refunds.map(r => [r.o, r.r]), d.cancels.map(c => c.o), d.ali.map(a => [a.o, a.r])]));
+  }
+  return D;
+}
+function booksHash36(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = ((b * 31) + c) >>> 0; } return a.toString(36) + b.toString(36); }
+/* the product tables of a book's dashboard, from the day tabs themselves: rows = [title, qty, sold, actual profit, ads, returns] */
+function bookProductTables(rowsList) {
+  const P = {};
+  for (const rows of rowsList) for (const r of rows) {
+    const p = (P[r[0]] = P[r[0]] || { t: String(r[0]), q: 0, s: 0, p: 0, a: 0, u: 0 });
+    p.q += Number(r[1]) || 0; p.s += Number(r[2]) || 0; p.p += Number(r[3]) || 0; p.a += Number(r[4]) || 0; p.u += Number(r[5]) || 0;
+  }
+  const all = Object.values(P).filter(p => p.s > 0 || p.u > 0).map(p => ({ title: p.t.slice(0, 42), q: p.q, sold: round2(p.s), profit: round2(p.p), acos: p.s > 0 ? Math.round(p.a / p.s * 100) : 0, ret: round2(p.u) }));
+  const win = all.filter(p => p.profit > 0).sort((a, b) => b.profit - a.profit).slice(0, 8).map(p => [p.title, p.q, p.sold, p.profit, p.acos]);
+  const lose = all.filter(p => p.profit < 0).sort((a, b) => a.profit - b.profit).slice(0, 8)
+    .map(p => [p.title, p.q, p.sold, p.profit, p.acos, p.ret > 0 && p.profit + p.ret >= 0 ? 'CHECK REFUNDS' : (p.acos >= 40 ? 'KILL ads' : 'TRIM ads')]);
+  const watch = all.filter(p => p.profit >= 0 && p.acos >= 36).sort((a, b) => b.acos - a.acos).slice(0, 5).map(p => [p.title, p.q, p.sold, p.profit, p.acos, 'WATCH']);
+  return { win, lose, watch };
+}
+
 /* ---------------- Price revision desk (31 Oct, Zaid's brief) — pure helpers ----------------
    Every live listing is judged by Sir Hasib's own calculator (view-calculator.js, his v18 file
    symbol for symbol): banded FVF per eBay category, the 10p/30p/40p per-order fee, 0.35% regulatory,
@@ -33777,6 +33890,116 @@ const ROUTES = {
       const daysBack = Math.max(1, Math.min(60, Number(p.days_back) || 14));
       const rs = await ctx.env.DB.prepare("SELECT ref_date, days, account, order_id, status, note, by_email, at FROM recheck_notes WHERE at >= datetime('now', '-' || ?1 || ' day') ORDER BY at DESC LIMIT 600").bind(String(daysBack)).all();
       return { notes: rs.results || [] };
+    },
+  },
+
+  /* ---- the books' refunds (17 Dec 2026) — Apps Script asks, writes, and reports back ---- */
+  booksRefundMode: {
+    auth: 'sync', fn: async (p, ctx) => {
+      await ensureBooksRefundSchema(ctx.env);
+      const put = async (k, v) => ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=datetime('now')").bind(k, v).run();
+      if (['off', 'backup', 'dry', 'test', 'apply'].indexOf(String(p.mode || '')) >= 0) await put('books_refund_mode', String(p.mode));
+      if (/^[A-Za-z0-9_-]{30,60}$/.test(String(p.ali_sheet || ''))) await put('books_refund_alisheet', String(p.ali_sheet));
+      if (p.reset || p.again) await put('books_refund_gen', String(Date.now()));
+      if (Array.isArray(p.only)) await put('books_refund_only', JSON.stringify(p.only));
+      if (p.reset) { const a = String(p.account || ''); await ctx.env.DB.prepare('DELETE FROM book_day_state' + (a ? ' WHERE account = ?1' : '')).bind(...(a ? [a] : [])).run(); }
+      const cfg = {};
+      for (const r of ((await ctx.env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'books_refund_%'").all()).results || [])) cfg[r.key.slice(13)] = r.value;
+      let only = []; try { only = JSON.parse(cfg.only || '[]'); } catch (e) {}
+      return { mode: cfg.mode || 'off', only, ali_sheet: cfg.alisheet || '', gen: cfg.gen || '0' };
+    },
+  },
+  booksAliRefunds: {
+    auth: 'sync', fn: async (p, ctx) => {
+      await ensureBooksRefundSchema(ctx.env);
+      const acct = String(p.account || '').slice(0, 40); if (!acct) throw new Error('SAY: account required');
+      const rows = (Array.isArray(p.rows) ? p.rows : []).slice(0, 2000).map(r => [Number(r.row) || 0, String(r.date || '').slice(0, 10), String(r.ebay || '').trim().slice(0, 20), String(r.ali || '').trim().slice(0, 40), round2(r.amount)]).filter(r => r[0] > 1);
+      const old = ((await ctx.env.DB.prepare('SELECT row_no, ref_date, ebay_order, ali_order, amount FROM ali_refunds WHERE account = ?1 ORDER BY row_no').bind(acct).all()).results || []).map(r => [r.row_no, r.ref_date, r.ebay_order, r.ali_order, r.amount]);
+      if (JSON.stringify(old) === JSON.stringify(rows)) return { ok: true, same: true, n: rows.length };
+      const at = new Date().toISOString();
+      const st = [ctx.env.DB.prepare('DELETE FROM ali_refunds WHERE account = ?1').bind(acct)].concat(rows.map(r => ctx.env.DB.prepare('INSERT OR REPLACE INTO ali_refunds (account, row_no, ref_date, ebay_order, ali_order, amount, synced_at) VALUES (?1,?2,?3,?4,?5,?6,?7)').bind(acct, r[0], r[1], r[2], r[3], r[4], at)));
+      for (let i = 0; i < st.length; i += 60) await ctx.env.DB.batch(st.slice(i, i + 60));
+      return { ok: true, same: false, n: rows.length };
+    },
+  },
+  booksRefundFeed: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const acct = String(p.account || ''); if (!acct) throw new Error('SAY: account required');
+      const days = await booksRefundDays(ctx.env, acct, BOOKS_REFUND_FROM);
+      const state = {};
+      for (const r of ((await ctx.env.DB.prepare('SELECT day, tab, mode, hash, gt, at FROM book_day_state WHERE account = ?1').bind(acct).all()).results || [])) {
+        let gt = null; try { gt = JSON.parse(r.gt); } catch (e) {}
+        state[r.day] = { tab: r.tab, mode: r.mode, hash: r.hash, gt, at: r.at };
+      }
+      return { account: acct, from: BOOKS_REFUND_FROM, today: ukDate(''), days, state, ali: await aliRefundsMatched(ctx.env, acct) };
+    },
+  },
+  booksRefundPut: {
+    auth: 'sync', fn: async (p, ctx) => {
+      await ensureBooksRefundSchema(ctx.env);
+      const acct = String(p.account || '').slice(0, 40), at = new Date().toISOString();
+      const days = Array.isArray(p.days) ? p.days.slice(0, 200) : [];
+      const st = days.map(d => ctx.env.DB.prepare('INSERT OR REPLACE INTO book_day_state (account, day, tab, mode, hash, gt, rows, before, note, at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)')
+        .bind(acct, String(d.day), String(d.tab || ''), String(d.mode || ''), String(d.hash || ''), JSON.stringify(d.gt || null), JSON.stringify(d.rows || []), JSON.stringify(d.before || null), String(d.note || '').slice(0, 4000), at));
+      if (p.log) st.push(ctx.env.DB.prepare('INSERT INTO book_refund_log (at, account, kind, body) VALUES (?1,?2,?3,?4)').bind(at, acct, String(p.kind || 'run').slice(0, 30), (typeof p.log === 'string' ? p.log : JSON.stringify(p.log)).slice(0, 60000)));
+      for (let i = 0; i < st.length; i += 20) await ctx.env.DB.batch(st.slice(i, i + 20));
+      if (p.log) await ctx.env.DB.prepare('DELETE FROM book_refund_log WHERE at < ?1').bind(new Date(Date.now() - 30 * 86400000).toISOString()).run();
+      return { ok: true, n: days.length };
+    },
+  },
+  /* one month of one book, ready to be written into its dashboard or Overall Report */
+  booksRefundMonth: {
+    auth: 'sync', fn: async (p, ctx) => {
+      await ensureBooksRefundSchema(ctx.env);
+      const acct = String(p.account || ''), ym = String(p.month || ''); if (!/^\d{4}-\d{2}$/.test(ym)) throw new Error('SAY: month required');
+      const rs = (await ctx.env.DB.prepare('SELECT day, rows, before FROM book_day_state WHERE account = ?1 AND day >= ?2 AND day <= ?3 ORDER BY day').bind(acct, ym + '-01', ym + '-31').all()).results || [];
+      const J = (v, d) => { try { return JSON.parse(v) || d; } catch (e) { return d; } };
+      const out = { account: acct, month: ym, days: rs.length, now: bookProductTables(rs.map(r => J(r.rows, []))) };
+      if (p.before) out.before = bookProductTables(rs.map(r => (J(r.before, {}) || {}).rows || []));
+      return out;
+    },
+  },
+  booksRefundReport: {
+    auth: 'sync', fn: async (p, ctx) => {
+      await ensureBooksRefundSchema(ctx.env);
+      const acct = String(p.account || '');
+      if (p.log) return { log: (await ctx.env.DB.prepare('SELECT id, at, account, kind, body FROM book_refund_log WHERE id > ?1' + (acct ? ' AND account = ?2' : '') + ' ORDER BY id LIMIT ' + (Number(p.limit) || 60)).bind(...[Number(p.after) || 0].concat(acct ? [acct] : [])).all()).results || [] };
+      return { days: (await ctx.env.DB.prepare('SELECT * FROM book_day_state WHERE account = ?1 ORDER BY day').bind(acct).all()).results || [] };
+    },
+  },
+
+  /* 17 Dec (owner): the refund history on the main dashboard — "which buyer got a partial refund and how much, which
+     buyer got a full refund and how much" — on the books' own basis: the day the order was placed, the exact money
+     eBay took, cancelled orders left out. AliExpress refunds received sit beside it, account by account. */
+  refundLedger: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['CS', 'Management', 'Ops Head', 'Team Lead', 'Order Processor', 'Sales Operations'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      await ensureBatchSchema(ctx.env); await ensureBooksRefundSchema(ctx.env);
+      const isD = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+      const to = isD(p.to) ? String(p.to) : ukDate(''), from = isD(p.from) ? String(p.from) : to.slice(0, 8) + '01', acct = String(p.account || '');
+      const lo = new Date(Date.parse(from + 'T00:00:00Z') - 86400000).toISOString(), hi = new Date(Date.parse(to + 'T00:00:00Z') + 2 * 86400000).toISOString();
+      const canc = await cancelledOrderSet(ctx.env);
+      const rs = (await ctx.env.DB.prepare("SELECT o.order_id, o.account, o.item_id, o.buyer, o.sold, o.ebay_fees, o.refunded, o.created_at, COALESCE(o.refunded_at, '') AS refunded_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.refunded > 0" + (acct ? ' AND o.account = ?3' : '') + ' ORDER BY o.created_at DESC LIMIT 5000').bind(...[lo, hi].concat(acct ? [acct] : [])).all()).results || [];
+      const piiOk = ['CS', 'Order Processor', 'Management', 'Ops Head'].indexOf(ctx.user.role) >= 0 || !!ctx.user.super;
+      const by = {}, A = a => (by[a] = by[a] || { account: a, full_n: 0, full: 0, partial_n: 0, partial: 0, total: 0, ali: 0, ali_n: 0 });
+      const rows = []; let cancelled_n = 0;
+      for (const o of rs) {
+        const day = ukDate(o.created_at); if (day < from || day > to) continue;
+        if (orderIsCancelled(o, canc)) { cancelled_n++; continue; }
+        const full = refundIsFull(o), r = round2(o.refunded), a = A(o.account);
+        a[full ? 'full' : 'partial'] = round2(a[full ? 'full' : 'partial'] + r); a[full ? 'full_n' : 'partial_n']++; a.total = round2(a.total + r);
+        rows.push({ order_id: o.order_id, account: o.account, item_id: o.item_id, title: o.title || '', buyer: piiOk ? (o.buyer || '') : '', sold: round2(o.sold), refunded: r, kind: full ? 'full' : 'partial', ordered: day, refunded_on: o.refunded_at ? ukDate(o.refunded_at) : '' });
+      }
+      const ali = [];
+      for (const x of await aliRefundsMatched(ctx.env, acct)) {
+        const d = x.day || x.date; if (d && (d < from || d > to)) continue;
+        if (!(x.amount > 0)) continue;
+        if (x.ok) { const a = A(x.account); a.ali = round2(a.ali + x.amount); a.ali_n++; }
+        ali.push(Object.assign(x, piiOk ? {} : { buyer: '' }));
+      }
+      const accounts = Object.values(by).sort((x, y) => y.total - x.total);
+      const sum = k => round2(accounts.reduce((t, a) => t + a[k], 0));
+      return { from, to, account: acct, total: sum('total'), full: sum('full'), full_n: sum('full_n'), partial: sum('partial'), partial_n: sum('partial_n'), ali_total: sum('ali'), cancelled_n, accounts, rows: rows.slice(0, 3000), count: rows.length, ali };
     },
   },
 
