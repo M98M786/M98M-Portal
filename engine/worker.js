@@ -426,7 +426,7 @@ export default {
     try { body = await req.json(); } catch (e) { return json({ ok: false, error: 'bad json' }, 400, cors); }
     const action = String(body.action || '');
     const route = ROUTES[action];
-    if (!route) return json({ ok: false, error: 'unknown action' }, 200, cors);
+    if (!route || typeof route.fn !== 'function') return json({ ok: false, error: 'unknown action' }, 200, cors);
 
     /* 12 Sept: ctx2 was declared INSIDE the try — the catch below could not see it, its err_log
        INSERT threw ReferenceError into an empty catch, and the ledger stayed at zero rows for a
@@ -2705,6 +2705,8 @@ function ttJudge(r, rules, nowMs) {
   else if (risk === 'national') s += ' At risk: final day, still with the national courier after 12:00.';
   return { age, flags, late, risk, sentence: s };
 }
+/* 17 Dec: every listing's delivered-by-day curve (the body lives in ROUTES._ttListingSpeedBuildBody) */
+function ttListingSpeedBuild(env, days, account) { return ROUTES._ttListingSpeedBuildBody(env, days, account); }
 /* 13 Dec: the tracking board's last build, in this copy's memory and in KV for a day (any copy answers from it at once) */
 function ttBoardKeep(env, key, v, ctx) {
   const now = Date.now(); HOTMEM.set(key, { v, at: now });
@@ -2726,7 +2728,10 @@ async function ttBoardWarm(env) {
   try { const kv = env.HOT ? await env.HOT.get('ttb:' + key, 'json') : null; if (kv && kv.at && t0 - kv.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv.at) / 1000) }; } catch (e) {}
   const v = await ttBoardBase(env, rules, from, today, '');
   await ttBoardKeep(env, key, v, null);
-  return { warmed: key, ms: Date.now() - t0 };
+  /* 17 Dec: the fastest-listings read (60 days, every account) is kept warm on the same tick */
+  let ls = '';
+  try { const k2 = 'tls:60:'; const kv2 = env.HOT ? await env.HOT.get('ttb:' + k2, 'json') : null; if (!kv2 || !kv2.at || t0 - kv2.at > 540000) { const v2 = await ttListingSpeedBuild(env, 60, ''); await ttBoardKeep(env, k2, v2, null); ls = k2; } } catch (e) { ls = 'error: ' + String(e && e.message || e).slice(0, 80); }
+  return { warmed: key, listings: ls, ms: Date.now() - t0 };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -41841,8 +41846,20 @@ const ROUTES = {
       const days = Math.max(20, Math.min(120, Number(p.days) || 60));
       const account = String(p.account || '').slice(0, 40);
       const key = 'tls:' + days + ':' + account;
-      const hit = HOTMEM.get(key);
-      if (hit && Date.now() - hit.at < 600000 && !p._fresh) return Object.assign({}, hit.v, { cached: true });
+      /* the last answer is kept for a day (memory + KV, any copy); shown at once and rebuilt behind it past 10 minutes;
+         a first-ever build answers "being built" at 8 s so the page's second ask gets it */
+      let hit = HOTMEM.get(key);
+      if (!hit && env.HOT) { try { const kv = await env.HOT.get('ttb:' + key, 'json'); if (kv && kv.v && kv.at) { hit = { v: kv.v, at: kv.at }; HOTMEM.set(key, hit); } } catch (e) {} }
+      const build = () => { let b = TT_BUILDS[key]; if (!b) b = TT_BUILDS[key] = ttListingSpeedBuild(env, days, account).then(v => { ttBoardKeep(env, key, v, ctx); return v; }).finally(() => { delete TT_BUILDS[key]; }); if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); return b; };
+      if (hit && !p._fresh) { if (Date.now() - hit.at > 600000) build(); return Object.assign({}, hit.v, { cached: true }); }
+      const slow = Symbol('slow');
+      const got = await Promise.race([build(), new Promise(r => setTimeout(() => r(slow), 8000))]);
+      if (got === slow) { if (hit) return Object.assign({}, hit.v, { cached: true }); throw new Error('SAY: the listings are being read — it shows in a few seconds'); }
+      return got;
+    },
+  },
+  /* the build itself (not a route: no auth/fn, so the router never serves it); called by trackingListingSpeed and ttBoardWarm */
+  _ttListingSpeedBuildBody: async function (env, days, account) {
       const todayUk = ttUkYmd(Date.now());
       const lastDay = ttShiftDay(todayUk, -10), firstDay = ttShiftDay(todayUk, -(days - 1));
       const fromIso = new Date(Date.parse(firstDay + 'T00:00:00Z') - 86400000).toISOString();
@@ -41897,10 +41914,7 @@ const ROUTES = {
       for (const x of list) { const m = meta[x.item_id] || {}; x.title = String(m.title || '').slice(0, 120); x.image = m.image || ''; x.status = m.status || ''; }
       list.sort((a, b) => (b.p8 - a.p8) || (b.p10 - a.p10) || (b.n - a.n));
       const accounts = {}; for (const x of list) accounts[x.account] = (accounts[x.account] || 0) + 1;
-      const v = { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, at: new Date().toISOString() };
-      HOTMEM.set(key, { v, at: Date.now() });
-      return v;
-    },
+      return { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, at: new Date().toISOString() };
   },
   trackingBoard: {
     auth: 'any', fn: async (p, ctx) => {

@@ -778,7 +778,12 @@
     if (TF.busy) return; TF.busy = true;
     if (!TF.data) el.innerHTML = '<div class="tk-empty"><span class="spinner" style="width:12px;height:12px"></span> reading every listing’s deliveries…</div>';
     api('trackingListingSpeed', { days: TF.days, _fresh: fresh ? 1 : 0 }).then(function (d) { TF.busy = false; TF.data = d; TF.err = ''; fastPaint(); })
-      ['catch'](function (e) { TF.busy = false; TF.err = String((e && e.message) || e); fastPaint(); });
+      ['catch'](function (e) {
+        TF.busy = false; TF.err = String((e && e.message) || e);
+        /* a first-ever read is finished behind the answer: ask again shortly instead of showing an error */
+        if (/being read|taking long/i.test(TF.err) && (TF.tries || 0) < 6) { TF.tries = (TF.tries || 0) + 1; setTimeout(function () { fastLoad(false); }, 4000); return; }
+        fastPaint();
+      });
   }
   function fastCurveSvg(pct, fleet) {
     var W = 560, H = 180, L = 34, Rr = 14, Tt = 20, B = 26, maxD = 12;

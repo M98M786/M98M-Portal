@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261217-0018';
+var BUILD = '20261217-0022';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -49148,7 +49148,12 @@ function saveSchedule() {
     if (TF.busy) return; TF.busy = true;
     if (!TF.data) el.innerHTML = '<div class="tk-empty"><span class="spinner" style="width:12px;height:12px"></span> reading every listing’s deliveries…</div>';
     api('trackingListingSpeed', { days: TF.days, _fresh: fresh ? 1 : 0 }).then(function (d) { TF.busy = false; TF.data = d; TF.err = ''; fastPaint(); })
-      ['catch'](function (e) { TF.busy = false; TF.err = String((e && e.message) || e); fastPaint(); });
+      ['catch'](function (e) {
+        TF.busy = false; TF.err = String((e && e.message) || e);
+        /* a first-ever read is finished behind the answer: ask again shortly instead of showing an error */
+        if (/being read|taking long/i.test(TF.err) && (TF.tries || 0) < 6) { TF.tries = (TF.tries || 0) + 1; setTimeout(function () { fastLoad(false); }, 4000); return; }
+        fastPaint();
+      });
   }
   function fastCurveSvg(pct, fleet) {
     var W = 560, H = 180, L = 34, Rr = 14, Tt = 20, B = 26, maxD = 12;
