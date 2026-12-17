@@ -28010,10 +28010,19 @@ async function booksRefundDays(env, account, from) {
 function booksHash36(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = ((b * 31) + c) >>> 0; } return a.toString(36) + b.toString(36); }
 /* the product tables of a book's dashboard, from the day tabs themselves: rows = [title, qty, sold, actual profit, ads, returns] */
 function bookProductTables(rowsList) {
+  /* one product = one listing. A listing renamed during the month shows two titles with the same beginning that never
+     sell on the same day: those are one. Two listings whose titles merely begin alike do share days: those stay apart. */
+  const daysOf = {}, key = {};
+  rowsList.forEach((rows, d) => { for (const r of rows) (daysOf[r[0]] = daysOf[r[0]] || new Set()).add(d); });
+  const groups = {};
+  for (const t of Object.keys(daysOf).sort((x, y) => daysOf[y].size - daysOf[x].size)) {
+    const g = (groups[t.slice(0, 42)] = groups[t.slice(0, 42)] || []);
+    const at = g.find(x => { for (const d of daysOf[t]) if (x.days.has(d)) return false; return true; });
+    if (at) { key[t] = at.t; for (const d of daysOf[t]) at.days.add(d); } else { key[t] = t; g.push({ t, days: new Set(daysOf[t]) }); }
+  }
   const P = {};
   for (const rows of rowsList) for (const r of rows) {
-    const t = String(r[0]).slice(0, 42);                   // the dashboards' own key: the title as they print it
-    const p = (P[t] = P[t] || { t, q: 0, s: 0, p: 0, a: 0, u: 0 });
+    const t = key[r[0]], p = (P[t] = P[t] || { t: String(t).slice(0, 42), q: 0, s: 0, p: 0, a: 0, u: 0 });
     p.q += Number(r[1]) || 0; p.s += Number(r[2]) || 0; p.p += Number(r[3]) || 0; p.a += Number(r[4]) || 0; p.u += Number(r[5]) || 0;
   }
   const all = Object.values(P).filter(p => p.s > 0 || p.u > 0).map(p => ({ title: p.t, q: p.q, sold: round2(p.s), profit: round2(p.p), acos: p.s > 0 ? Math.round(p.a / p.s * 100) : 0, ret: round2(p.u) }));

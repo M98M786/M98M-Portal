@@ -29934,16 +29934,24 @@ function brDashboards_(b, ss, M, feed, mode, todo) {
   const list = [];
   ss.getSheets().forEach(function (sh) { if (sh.getName() === '📊 Dashboard' || / Overall Report$/.test(sh.getName().trim())) list.push(sh); });
   list.forEach(function (sh) {
-    const D = brDashFind_(sh);
-    if (D.ym && D.ym < feed.from.slice(0, 7)) return;
-    if (!D.ok) { out.push(sh.getName() + ': layout not recognised'); return; }
+    const D = brDashFind_(sh), live = sh.getName() === '📊 Dashboard';
+    /* a saved report is the month its tab is named after; one that holds another month's figures is rebuilt from the book */
+    const want = live ? D.ym : brNameYm_(sh.getName(), feed.today);
+    if (want && want < feed.from.slice(0, 7)) return;
+    if (!D.ok || !want) { out.push(sh.getName() + ': layout not recognised'); return; }
+    const wrong = D.ym !== want ? D.ym : ''; D.ym = want;
     if (!months[D.ym]) return;
-    const days = months[D.ym], live = sh.getName() === '📊 Dashboard';
+    const days = months[D.ym];
     const PT = brPost_('booksRefundMonth', { account: b.account, month: D.ym, before: mode === 'dry' });
-    const r = brDashWrite_(sh, D, days, PT, mode, live && BR_ROLL_BOOKS.indexOf(b.account) >= 0);
-    if (r) out.push(sh.getName() + ': ' + r);
+    const r = brDashWrite_(sh, D, days, PT, mode, !!wrong || (live && BR_ROLL_BOOKS.indexOf(b.account) >= 0));
+    if (r) out.push(sh.getName() + (wrong ? ' (held ' + wrong + ')' : '') + ': ' + r);
   });
   return out;
+}
+function brNameYm_(name, today) {
+  const m = shMonths_().indexOf(String(name).trim().split(' ')[0]); if (m < 0) return '';
+  const y = Number(String(today).slice(0, 4)), k = '-' + ('0' + (m + 1)).slice(-2);
+  return (y + k) <= String(today).slice(0, 7) ? y + k : (y - 1) + k;
 }
 function brDayLabel_(k) { return shYmdToOrd_(k).replace(/ \d{4}$/, ''); }
 function brDashWrite_(sh, D, days, PT, mode, grow) {
