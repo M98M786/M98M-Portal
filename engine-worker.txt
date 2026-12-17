@@ -7763,6 +7763,24 @@ async function csRefundBoxBuild(env, opts) {
       .bind(ref, day, c.row, c.account || '', kind, String(s['Product Name'] || '').slice(0, 160), String(e.buyer || (c.ebay.order && c.ebay.order.buyer) || ''), ebayAmt, String(s['Refund TYP'] || ''), String(c.approval || ''), dl, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, now, JSON.stringify(c.cols || {}), oid, inrJson).run();
     rep.added++;
   }
+  /* 17 Dec 2026: a row held by (or refused by eBay for) the buyer's open item-not-received request that the Midnight sheet no
+     longer lists as approved and unfinished — so the loop above did not read it (row 194 was marked Disapproved after
+     eBay's 400) — is still watched, six an hour: the request is read live and shown on the row (INR, red, out of Send);
+     once eBay shows nothing open it goes back to "not refunded" as it was. Nothing is sent from here. */
+  const heldOld = await env.DB.prepare("SELECT ref, account, order_id, status FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND kind = 'ORDER' AND (status = 'INR' OR (status = 'FAILED' AND note LIKE '%post-transaction case%')) AND COALESCE(checked_at, '') < ?1 ORDER BY checked_at ASC LIMIT 6").bind(now).all().catch(() => ({ results: [] }));
+  for (const h of (heldOld.results || [])) {
+    const hoid = /^\d{2}-\d{5}-\d{5}$/.test(h.ref) ? h.ref : String(h.order_id || '');
+    if (!hoid || !h.account) continue;
+    try {
+      const o = await csAutoPostOrder(env, h.account, 'GET', 'https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(hoid));
+      if (!o.ok || !o.json) continue;
+      const x = await csRefundBoxInr(env, h.account, hoid, o.json, { search: true });
+      if (x) await env.DB.prepare("UPDATE cs_refund_box SET status = 'INR', inr = ?2, checked_at = ?3 WHERE ref = ?1 AND status IN ('INR','FAILED')").bind(h.ref, JSON.stringify(x).slice(0, 1500), now).run();
+      else if (h.status === 'INR') await env.DB.prepare("UPDATE cs_refund_box SET status = 'FAILED', inr = '', checked_at = ?2, note = ?3 WHERE ref = ?1 AND status = 'INR'").bind(h.ref, now, ('Not refunded: eBay showed an item-not-received request open on this order; it is closed now (read ' + csAutoUk(now) + ' UK) — eBay is read again at Send').slice(0, 300)).run();
+      else await env.DB.prepare('UPDATE cs_refund_box SET checked_at = ?2 WHERE ref = ?1').bind(h.ref, now).run();
+      rep.held_watch = (rep.held_watch || 0) + 1;
+    } catch (e) { /* read again next hour */ }
+  }
   /* 17 Dec 2026: Management hears ONCE per row and request when an approved refund is held by the buyer's open
      item-not-received request (the letter log is the "already told" check, as in csRefundRecon) */
   if (inrSeen.length) {

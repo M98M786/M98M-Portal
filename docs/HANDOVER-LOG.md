@@ -1252,3 +1252,38 @@ refunds typed in the AliExpress refunds sheet are added to profit on the eBay or
 September figures and were left as they are. (3) The 7am machine still writes Returns 0.00; the sync restores them within the hour.
 
 **Rule.** Set `booksRefundMode` to `off` before any manual surgery on a book, then back to `apply`.
+
+---
+
+## 2026-12-17 19:30 UTC · WINDOWS · CS page: Refund the buyer on not-delivered requests; refund box holds rows an open Item Not Received request blocks; Remove beside Done
+
+**What was done (owner's request, 17 Dec).** Step-in box: an item-not-received request that is open and not with eBay,
+whose order matches it, and whose parcel neither the courier nor eBay's own tracking shows delivered now has
+**Refund the buyer** (per row, and one press for every ticked one), behind a confirmation. Engine `csStepInRefund`
+{refs, confirm:'REFUND'}, Management / Team Lead only, at most 12 a press: each row is claimed (REFUNDING), eBay's
+request, the order and the courier are read again, then Post-Order inquiry `issue_refund` (FULL only; eBay closes the
+request). Never twice. Afterwards: REFUNDED on the row, `cs_auto` INR_REFUND, audit `CS_STEP_IN_REFUND`, a Management
+bell, and the account's RETURNS & REFUNDS row (fill, else append) behind the answer and again on the hourly step-in tick.
+Refund box: `csRefundBoxInr` finds the buyer's item-not-received request or eBay case open on the order; the hourly build
+marks such a row INR (red, first, red banner, out of Send, one Management bell per row and request), Send reads it again
+before the money and holds instead of refunding, and eBay's 400 "post-transaction case" answer holds the row the same way.
+Held rows the sheet no longer lists as approved are still read, six an hour. **Remove** beside Done (two presses):
+status REMOVED, Send refuses it, the build leaves it, the reconciliation counts it, the Midnight SYSTEM RESULT says who.
+
+**Files and commits.** `engine/worker.js`, `frontend/view-csShadow.js`, CHANGELOG; 110c4cf + ca5c383, then the held-row
+watch and this entry.
+
+**Verified.** Off-line render and click tests of both boxes (sample rows, stubbed Engine): Refund opens the confirmation,
+Cancel sends nothing, Yes sends `{refs, confirm:'REFUND'}` once; Remove's first press only arms, the second sends
+`{remove:[ref]}`. Live, read-only: the engine guard redeployed the worker; the served page carries the new code; `csStepIn`
+marks exactly one request refundable (the owner's red InPost one, order matched); `csAutoPreview {ids}` on Midnight row
+194 found the buyer's open item-not-received request on that order and blocks the refund with the message. Nothing was
+pressed: no refund, no Remove.
+
+**Open.** (1) Row 194 is Disapproved on the Midnight sheet since the 400, yet the box still lists it as "not refunded,
+send again": the box never reads a later Disapproved (the hourly watch records it in `cs_auto` as STOPPED; Send does not
+check it). Pre-existing; raised with the owner. (2) eBay decommissions inquiry `issue_refund` on 30 Jun 2027 (replacement:
+Order Inquiry API). (3) An escalated request (now an eBay case) gets no Refund button: eBay has no seller refund on a case.
+
+**Rule (owner, 17 Dec).** Whenever a case shows NOT delivered (courier not delivered, Delivery Date / Status missing), give
+a refund option, for this case and every future one. A person presses it; the Engine never refunds a request by itself.
