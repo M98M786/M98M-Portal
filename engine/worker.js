@@ -2972,14 +2972,17 @@ async function supplierLinkWatch(env) {
   if (!st || !st.cursor || t0 - Date.parse(st.cursor) > 6 * 3600000) collected = await splCollect(env);
   const h2 = new Date(t0 - 2 * 3600000).toISOString(), d1 = new Date(t0 - 24 * 3600000).toISOString();
   const due = await env.DB.prepare(
-    "SELECT l.* FROM supplier_links l WHERE l.pid != '' AND (l.checked_at = '' " +
+    "SELECT l.*, COALESCE(i.d28, 0) AS d28 FROM supplier_links l LEFT JOIN supplier_items i ON i.item_id = l.item_id WHERE l.pid != '' AND (l.checked_at = '' " +
     "  OR (l.checked_at < ?1 AND EXISTS (SELECT 1 FROM supplier_links x WHERE x.item_id = l.item_id AND (x.state IN ('gone','nouk','blocked') OR x.gone_runs > 0))) " +
     "  OR l.checked_at < ?2) " +
-    "ORDER BY CASE WHEN l.checked_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, l.checked_at LIMIT 24").bind(h2, d1).all();
-  const rows = due.results || [];
+    /* never-read links first (best sellers first among them), then links of listings in trouble, then the daily round;
+       a tick reads 60 while there is a backlog of unread links, 24 otherwise */
+    "ORDER BY CASE WHEN l.checked_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, CASE WHEN l.checked_at = '' THEN -COALESCE(i.d28, 0) ELSE 0 END, l.checked_at LIMIT 60").bind(h2, d1).all();
+  let rows = due.results || [];
+  if (!rows.some(r => !r.checked_at)) rows = rows.slice(0, 24);
   const out = { collected, read: rows.length, live: 0, gone: 0, blocked: 0, error: 0, other: 0, back: 0 };
-  for (let i = 0; i < rows.length; i += 6) {
-    const batch = rows.slice(i, i + 6);
+  for (let i = 0; i < rows.length; i += 10) {
+    const batch = rows.slice(i, i + 10);
     const reads = await Promise.all(batch.map(r => splRead(r.url)));
     for (let j = 0; j < batch.length; j++) {
       const rd = reads[j]; out[rd.state] = (out[rd.state] || 0) + 1;
