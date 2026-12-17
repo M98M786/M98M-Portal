@@ -41829,6 +41829,79 @@ const ROUTES = {
      delivered — plus what the courier reports (failed attempt, address, refused, returned, customs) and
      the team's own Delivery Status column. No "late", no "any issue": the day number says where a parcel
      is on that day. Order lists carry no money and no buyer, so any signed-in user may read them. */
+  /* 17 Dec (owner): "which listings reach the buyer fastest — best: at least 90% delivered by day 8 and every one by
+     day 10; second best: at least 90% by day 10. Every account or one, and press a listing for its own delivered-by-day
+     curve and how long each leg takes". Day 1 = the order day (UK). Only order days whose day 10 is over count, so a
+     listing is judged on finished orders; cancelled orders are left out; an order with a tracking number that was never
+     delivered by day 10 counts against the listing. */
+  trackingListingSpeed: {
+    auth: 'any', fn: async (p, ctx) => {
+      const env = ctx.env;
+      await ensureTrackTraceSchema(env);
+      const days = Math.max(20, Math.min(120, Number(p.days) || 60));
+      const account = String(p.account || '').slice(0, 40);
+      const key = 'tls:' + days + ':' + account;
+      const hit = HOTMEM.get(key);
+      if (hit && Date.now() - hit.at < 600000 && !p._fresh) return Object.assign({}, hit.v, { cached: true });
+      const todayUk = ttUkYmd(Date.now());
+      const lastDay = ttShiftDay(todayUk, -10), firstDay = ttShiftDay(todayUk, -(days - 1));
+      const fromIso = new Date(Date.parse(firstDay + 'T00:00:00Z') - 86400000).toISOString();
+      const toIso = new Date(Date.parse(lastDay + 'T00:00:00Z') + 2 * 86400000).toISOString();
+      const rs = await env.DB.prepare(
+        "SELECT o.order_id, o.account, o.item_id, o.created_at, o.status, o.cancel_state, t.tracking AS t_trk, t.pushed_at, " +
+        "x.tracking AS x_trk, x.first_scan_at, x.left_china_at, x.arrived_uk_at, x.national_at, x.delivered_at " +
+        "FROM orders o LEFT JOIN trackings t ON t.order_id = o.order_id " +
+        "LEFT JOIN track_trace x ON x.order_id = o.order_id AND substr(x.tracking, 1, 4) NOT IN ('BAD:', 'SHAR') " +
+        "WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.item_id != ''" + (account ? ' AND o.account = ?3' : '') + ' LIMIT 40000')
+        .bind(...(account ? [fromIso, toIso, account] : [fromIso, toIso])).all().catch(() => ({ results: [] }));
+      const dayN = (orderDay, iso) => { if (!iso) return 0; const t = Date.parse(iso); if (!isFinite(t)) return 0; return Math.round((Date.parse(ttUkYmd(t) + 'T12:00:00Z') - Date.parse(orderDay + 'T12:00:00Z')) / 86400000) + 1; };
+      /* one order once: the row that has a delivery, else the one with the most progress */
+      const byOrder = {};
+      for (const r of (rs.results || [])) {
+        if (/CANCEL/i.test(String(r.status || '')) || /CANCEL/i.test(String(r.cancel_state || ''))) continue;
+        const od = ttUkYmd(Date.parse(r.created_at)); if (!od || od < firstDay || od > lastDay) continue;
+        const prev = byOrder[r.order_id];
+        const score = (x) => (x.delivered_at ? 4 : x.arrived_uk_at ? 3 : x.first_scan_at ? 2 : x.x_trk ? 1 : 0);
+        if (!prev || score(r) > score(prev)) byOrder[r.order_id] = Object.assign({}, r, { od });
+      }
+      const med = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+      const items = {}, fleet = { n: 0, byDay: {} };
+      for (const id in byOrder) {
+        const r = byOrder[id];
+        if (!(r.t_trk || r.x_trk)) continue;   /* never dispatched with a number: not a delivery the courier can be judged on */
+        const it = items[r.item_id] || (items[r.item_id] = { item_id: r.item_id, account: r.account, n: 0, byDay: {}, disp: [], scan: [], uk: [], del: [], late: [] });
+        it.n++; fleet.n++;
+        const dd = r.delivered_at ? Math.max(1, dayN(r.od, r.delivered_at)) : 0;
+        if (dd) { it.byDay[dd] = (it.byDay[dd] || 0) + 1; fleet.byDay[dd] = (fleet.byDay[dd] || 0) + 1; it.del.push(dd); if (dd > 10) it.late.push(r.order_id); }
+        else it.late.push(r.order_id);
+        const dp = dayN(r.od, r.pushed_at); if (dp) it.disp.push(dp);
+        const fs = dayN(r.od, r.first_scan_at); if (fs) it.scan.push(fs);
+        const uk = dayN(r.od, r.arrived_uk_at || r.national_at); if (uk) it.uk.push(uk);
+      }
+      const curve = (byDay, n) => { const out = []; let c = 0; for (let d = 1; d <= 14; d++) { c += byDay[d] || 0; out.push(n ? Math.round(c / n * 1000) / 10 : 0); } return out; };
+      const list = [];
+      for (const k in items) {
+        const it = items[k]; const pct = curve(it.byDay, it.n);
+        const p8 = pct[7], p10 = pct[9];
+        const tier = (p8 >= 90 && p10 >= 100) ? 'best' : (p10 >= 90 ? 'second' : '');
+        list.push({ item_id: it.item_id, account: it.account, n: it.n, delivered: it.del.length, pct, p8, p10, tier,
+          med_dispatch: med(it.disp), med_first_scan: med(it.scan), med_uk: med(it.uk), med_delivered: med(it.del), late: it.late.slice(0, 20), late_n: it.late.length });
+      }
+      const ids = list.map(x => x.item_id);
+      const meta = {};
+      for (let i = 0; i < ids.length; i += 90) {
+        const ch = ids.slice(i, i + 90);
+        const mr = await env.DB.prepare('SELECT item_id, title, image, status FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
+        for (const m of (mr.results || [])) meta[m.item_id] = m;
+      }
+      for (const x of list) { const m = meta[x.item_id] || {}; x.title = String(m.title || '').slice(0, 120); x.image = m.image || ''; x.status = m.status || ''; }
+      list.sort((a, b) => (b.p8 - a.p8) || (b.p10 - a.p10) || (b.n - a.n));
+      const accounts = {}; for (const x of list) accounts[x.account] = (accounts[x.account] || 0) + 1;
+      const v = { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, at: new Date().toISOString() };
+      HOTMEM.set(key, { v, at: Date.now() });
+      return v;
+    },
+  },
   trackingBoard: {
     auth: 'any', fn: async (p, ctx) => {
       await ensureTrackTraceSchema(ctx.env);
