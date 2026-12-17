@@ -1,7 +1,8 @@
 /* view-refundHistory.js — 17 Dec (owner): the refund history on the main dashboard: which buyer got a partial
  * refund and how much, which buyer got a full refund and how much, and what AliExpress paid back per account.
  * Same basis as the Sales Analysis books: the exact money eBay took, on the day the order was placed, cancelled
- * orders left out. One block, mounted by the Sales analysis page and by Business overview.
+ * orders left out. by:'refund' reads it by the day eBay paid the refund instead (Business overview, whose range is the
+ * last few days). One block, mounted by the Sales analysis page and by Business overview.
  * Backend: refundLedger (engine). No staff name, email or account name lives in this public file. */
 (function () {
   'use strict';
@@ -40,7 +41,7 @@
 
   function list(st) {
     var rows = (st.d.rows || []).filter(function (r) { return st.kind === 'all' || r.kind === st.kind; });
-    if (!rows.length) { return '<div class="rfh-empty">No ' + (st.kind === 'all' ? '' : st.kind + ' ') + 'refunds for orders placed in these dates.</div>'; }
+    if (!rows.length) { return '<div class="rfh-empty">No ' + (st.kind === 'all' ? '' : st.kind + ' ') + 'refunds ' + (st.d.by === 'refund' ? 'paid in these dates.' : 'for orders placed in these dates.') + '</div>'; }
     var show = st.all ? rows : rows.slice(0, 25);
     return '<div class="scroll"><table class="rfh-tbl"><thead><tr><th>Buyer</th><th>Refund</th><th class="n">Refunded</th><th class="n">Sold for</th><th>Product</th><th>Account</th><th>Ordered</th><th>Refunded on</th></tr></thead><tbody>' +
       show.map(function (r) {
@@ -84,7 +85,7 @@
       if (!el) { return; }
       var seq = (el._rfhSeq = (el._rfhSeq || 0) + 1);
       el.innerHTML = '<div class="spinner"></div>';
-      api('refundLedger', { from: o.from, to: o.to, account: o.account || '' }).then(function (d) {
+      api('refundLedger', { from: o.from, to: o.to, account: o.account || '', by: o.by || 'order' }).then(function (d) {
         if (el._rfhSeq !== seq || !document.body.contains(el)) { return; }
         paint(el, { d: d || {}, kind: 'all', all: false });
       }).catch(function (e) {

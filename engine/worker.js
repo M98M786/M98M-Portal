@@ -34199,21 +34199,22 @@ const ROUTES = {
 
   /* 17 Dec (owner): the refund history on the main dashboard — "which buyer got a partial refund and how much, which
      buyer got a full refund and how much" — on the books' own basis: the day the order was placed, the exact money
-     eBay took, cancelled orders left out. AliExpress refunds received sit beside it, account by account. */
+     eBay took, cancelled orders left out. AliExpress refunds received sit beside it, account by account.
+     by:'refund' reads the same list by the day eBay paid the refund, for a page that looks at the last few days. */
   refundLedger: {
     auth: 'any', fn: async (p, ctx) => {
       if (['CS', 'Management', 'Ops Head', 'Team Lead', 'Order Processor', 'Sales Operations'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       await ensureBatchSchema(ctx.env); await ensureBooksRefundSchema(ctx.env);
       const isD = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
-      const to = isD(p.to) ? String(p.to) : ukDate(''), from = isD(p.from) ? String(p.from) : to.slice(0, 8) + '01', acct = String(p.account || '');
+      const to = isD(p.to) ? String(p.to) : ukDate(''), from = isD(p.from) ? String(p.from) : to.slice(0, 8) + '01', acct = String(p.account || ''), paid = p.by === 'refund';
       const lo = new Date(Date.parse(from + 'T00:00:00Z') - 86400000).toISOString(), hi = new Date(Date.parse(to + 'T00:00:00Z') + 2 * 86400000).toISOString();
       const canc = await cancelledOrderSet(ctx.env);
-      const rs = (await ctx.env.DB.prepare("SELECT o.order_id, o.account, o.item_id, o.buyer, o.sold, o.ebay_fees, o.refunded, o.created_at, COALESCE(o.refunded_at, '') AS refunded_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.refunded > 0" + (acct ? ' AND o.account = ?3' : '') + ' ORDER BY o.created_at DESC LIMIT 5000').bind(...[lo, hi].concat(acct ? [acct] : [])).all()).results || [];
+      const rs = (await ctx.env.DB.prepare("SELECT o.order_id, o.account, o.item_id, o.buyer, o.sold, o.ebay_fees, o.refunded, o.created_at, COALESCE(o.refunded_at, '') AS refunded_at, o.status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.refunded > 0" + (paid ? " AND o.refunded_at >= '" + lo + "'" : '') + (acct ? ' AND o.account = ?3' : '') + ' ORDER BY o.created_at DESC LIMIT 5000').bind(...[paid ? new Date(Date.parse(lo) - 200 * 86400000).toISOString() : lo, hi].concat(acct ? [acct] : [])).all()).results || [];
       const piiOk = ['CS', 'Order Processor', 'Management', 'Ops Head'].indexOf(ctx.user.role) >= 0 || !!ctx.user.super;
       const by = {}, A = a => (by[a] = by[a] || { account: a, full_n: 0, full: 0, partial_n: 0, partial: 0, total: 0, ali: 0, ali_n: 0 });
       const rows = []; let cancelled_n = 0;
       for (const o of rs) {
-        const day = ukDate(o.created_at); if (day < from || day > to) continue;
+        const day = ukDate(o.created_at), at = paid ? ukDate(o.refunded_at) : day; if (at < from || at > to) continue;
         if (orderIsCancelled(o, canc)) { cancelled_n++; continue; }
         const full = refundIsFull(o), r = round2(o.refunded), a = A(o.account);
         a[full ? 'full' : 'partial'] = round2(a[full ? 'full' : 'partial'] + r); a[full ? 'full_n' : 'partial_n']++; a.total = round2(a.total + r);
@@ -34221,14 +34222,15 @@ const ROUTES = {
       }
       const ali = [];
       for (const x of await aliRefundsMatched(ctx.env, acct)) {
-        const d = x.day || x.date; if (d && (d < from || d > to)) continue;
+        const d = paid ? (x.date || x.day) : (x.day || x.date); if (d && (d < from || d > to)) continue;
         if (!(x.amount > 0)) continue;
         if (x.ok) { const a = A(x.account); a.ali = round2(a.ali + x.amount); a.ali_n++; }
         ali.push(Object.assign(x, piiOk ? {} : { buyer: '' }));
       }
+      if (paid) rows.sort((x, y) => (x.refunded_on < y.refunded_on ? 1 : x.refunded_on > y.refunded_on ? -1 : 0));
       const accounts = Object.values(by).sort((x, y) => y.total - x.total);
       const sum = k => round2(accounts.reduce((t, a) => t + a[k], 0));
-      return { from, to, account: acct, total: sum('total'), full: sum('full'), full_n: sum('full_n'), partial: sum('partial'), partial_n: sum('partial_n'), ali_total: sum('ali'), cancelled_n, accounts, rows: rows.slice(0, 3000), count: rows.length, ali };
+      return { from, to, by: paid ? 'refund' : 'order', account: acct, total: sum('total'), full: sum('full'), full_n: sum('full_n'), partial: sum('partial'), partial_n: sum('partial_n'), ali_total: sum('ali'), cancelled_n, accounts, rows: rows.slice(0, 3000), count: rows.length, ali };
     },
   },
 
