@@ -2734,7 +2734,7 @@ async function ttBoardWarm(env) {
    where a dozen jobs share one invocation's subrequest budget and the title lookups failed silently (a title-less board
    was kept for a day). Builds at most every ~10 minutes; one KV read otherwise. */
 async function ttListingWarm(env) {
-  const t0 = Date.now(), k2 = 'tls:60:';
+  const t0 = Date.now(), k2 = 'tls2:60:';
   try { const kv2 = env.HOT ? await env.HOT.get('ttb:' + k2, 'json') : null; if (kv2 && kv2.at && t0 - kv2.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv2.at) / 1000) }; } catch (e) {}
   const v2 = await ttListingSpeedBuild(env, 60, '');
   if (!(v2.list || []).some(x => x.title)) throw new Error('listing titles missing: not kept');
@@ -41853,7 +41853,7 @@ const ROUTES = {
       await ensureTrackTraceSchema(env);
       const days = Math.max(20, Math.min(120, Number(p.days) || 60));
       const account = String(p.account || '').slice(0, 40);
-      const key = 'tls:' + days + ':' + account;
+      const key = 'tls2:' + days + ':' + account;   /* tls2: four tiers (17 Dec, second word); the old copies lapse by themselves */
       /* the last answer is kept for a day (memory + KV, any copy); shown at once and rebuilt behind it past 10 minutes;
          a first-ever build answers "being built" at 8 s so the page's second ask gets it */
       let hit = HOTMEM.get(key);
@@ -41910,8 +41910,11 @@ const ROUTES = {
       for (const k in items) {
         const it = items[k]; const pct = curve(it.byDay, it.n);
         const p8 = pct[7], p10 = pct[9];
-        const tier = (p8 >= 90 && p10 >= 100) ? 'best' : (p10 >= 90 ? 'second' : '');
-        list.push({ item_id: it.item_id, account: it.account, n: it.n, delivered: it.del.length, pct, p8, p10, tier,
+        /* 17 Dec (owner, second word): the tier is the day by which EVERY finished order was delivered —
+           best = all by day 7, second = all by day 8, third = all by day 9, fourth = all by day 10 */
+        const allBy = pct[6] >= 100 ? 7 : pct[7] >= 100 ? 8 : pct[8] >= 100 ? 9 : pct[9] >= 100 ? 10 : 0;
+        const tier = allBy === 7 ? 'best' : allBy === 8 ? 'second' : allBy === 9 ? 'third' : allBy === 10 ? 'fourth' : '';
+        list.push({ item_id: it.item_id, account: it.account, n: it.n, delivered: it.del.length, pct, p8, p10, tier, all_by: allBy,
           med_dispatch: med(it.disp), med_first_scan: med(it.scan), med_uk: med(it.uk), med_delivered: med(it.del), late: it.late.slice(0, 20), late_n: it.late.length });
       }
       const ids = list.map(x => x.item_id);
@@ -41923,7 +41926,7 @@ const ROUTES = {
         for (const m of (mr.results || [])) meta[m.item_id] = m;
       }
       for (const x of list) { const m = meta[x.item_id] || {}; x.title = String(m.title || '').slice(0, 120); x.image = m.image || ''; x.status = m.status || ''; }
-      list.sort((a, b) => (b.p8 - a.p8) || (b.p10 - a.p10) || (b.n - a.n));
+      list.sort((a, b) => ((a.all_by || 99) - (b.all_by || 99)) || (b.pct[6] - a.pct[6]) || (b.p8 - a.p8) || (b.n - a.n));
       const accounts = {}; for (const x of list) accounts[x.account] = (accounts[x.account] || 0) + 1;
       return { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, at: new Date().toISOString() };
   },

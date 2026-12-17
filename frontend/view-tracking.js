@@ -256,10 +256,8 @@
           '<div id="tkIssues"></div>' +
         '</div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd"><div class="tk-wrap" id="tkDays"></div><div class="tk-drill" id="tkDrill_days"></div></div></div>' +
-        /* 5 Dec (owner): "on what basis do you speculate the parcel will not deliver? explain it on the page" */
-        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Why a parcel is called “will miss the 10-day rule” <span class="hint">each reason, its threshold, and what the last 45 days of delivered parcels say about it · press a number: those orders open here</span></div><div class="bd"><div id="tkWhy10"></div><div class="tk-drill" id="tkDrill_why"></div></div></div>' +
         /* 17 Dec (owner): the listings that reach the buyer fastest */
-        '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd">Fastest listings <span class="hint">best = at least 90% delivered by day 8 and every one by day 10 · second best = at least 90% delivered by day 10 · day 1 = the order day · only finished order days (day 10 over) · press a listing for its own curve</span></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd">Fastest listings <span class="hint">the day by which EVERY finished order was delivered: best = all by day 7 · second = all by day 8 · third = all by day 9 · fourth = all by day 10 · day 1 = the order day · only finished order days (day 10 over) · press a listing for its own curve</span></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 12 Dec (owner): every card from here down is a one-line drop-down, folded until pressed */
         '<details class="card enter d1 tk-fcard" id="tkListCard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span><span id="tkListHd">Orders</span></summary><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></details>' +
         '<details class="card enter d1 tk-fcard" id="tkAllBoxes" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></summary><div class="bd"><div class="bx">' +
@@ -280,7 +278,10 @@
         '<details class="card enter d1 tk-fcard" style="margin-bottom:14px" id="tkTplCard"><summary class="hd"><span class="tk-car"></span>Buyer messages <span class="hint">on any list of parcels on this page, under each row are four replies written from that parcel’s latest scan — pick 1–4 for each buyer (or one number for all ticked); a ticked row with no pick gets your saved option below (Option 1 is the default) · then Submit to eBay customer service: the engine sends each buyer its message through eBay</span></summary><div class="bd" id="tkTpls"><div class="tk-empty">reading…</div></div></details>' +
         '<details class="card enter d1 tk-fcard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>How this page is made <span class="hint">where every figure comes from, and what each word on the page means</span></summary><div class="bd tk-rules" id="tkRules"></div></details>' +
         /* 5 Dec (owner): the self-check goes to the END of the page */
-        '<div id="tkAudit"></div>';
+        '<div id="tkAudit"></div>' +
+        /* 17 Dec (owner): moved to the very end of the page; Fastest listings took its place above the folded cards */
+        /* 5 Dec (owner): "on what basis do you speculate the parcel will not deliver? explain it on the page" */
+        '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Why a parcel is called “will miss the 10-day rule” <span class="hint">each reason, its threshold, and what the last 45 days of delivered parcels say about it · press a number: those orders open here</span></div><div class="bd"><div id="tkWhy10"></div><div class="tk-drill" id="tkDrill_why"></div></div></div>';
     },
     init: function () {
       /* 7 Dec (owner): Order rechecking and Wrong orders are sections of this page now */
@@ -791,12 +792,12 @@
     function Y(v) { return H - B - (v / 100) * (H - B - Tt); }
     var grid = '';
     [25, 50, 75, 100].forEach(function (p) { var gy = Y(p); grid += '<line class="gridln" x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + (W - Rr) + '" y2="' + gy.toFixed(1) + '"/><text class="axis" x="2" y="' + (gy + 3).toFixed(1) + '">' + p + '%</text>'; });
-    var ticks = ''; for (var t = 1; t <= maxD; t++) ticks += '<text class="axis" x="' + X(t).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle"' + (t === 8 || t === 10 ? ' style="fill:var(--gold-a);font-weight:800"' : '') + '>' + t + '</text>';
-    var ln = function (d, lbl) { return '<line x1="' + X(d).toFixed(1) + '" y1="' + Tt + '" x2="' + X(d).toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--gold-a)" stroke-width="1" stroke-dasharray="3 3"/><text class="axis" x="' + (X(d) + 4).toFixed(1) + '" y="' + (Tt + 8) + '" style="fill:var(--gold-a)">' + lbl + '</text>'; };
+    var ticks = ''; for (var t = 1; t <= maxD; t++) ticks += '<text class="axis" x="' + X(t).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle"' + (t >= 7 && t <= 10 ? ' style="fill:var(--gold-a);font-weight:800"' : '') + '>' + t + '</text>';
+    var ln = function (d, lbl) { return '<line x1="' + X(d).toFixed(1) + '" y1="' + Tt + '" x2="' + X(d).toFixed(1) + '" y2="' + (H - B) + '" stroke="var(--gold-a)" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/><text class="axis" x="' + (X(d) + 3).toFixed(1) + '" y="' + (Tt + 8) + '" style="fill:var(--gold-a)">' + lbl + '</text>'; };
     var pts = []; for (var a = 1; a <= maxD; a++) pts.push({ x: X(a), y: Y(pct[a - 1] || 0), label: Math.round(pct[a - 1] || 0) + '%', title: 'by day ' + a + ': ' + (pct[a - 1] || 0) + '% delivered' });
     var fl = fleet ? '<path d="M' + fleet.slice(0, maxD).map(function (v, i) { return X(i + 1).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' L') + '" fill="none" stroke="var(--text-3)" stroke-width="1.4" stroke-dasharray="4 3"/>' : '';
     var area = 'M' + pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' L') + ' L' + pts[pts.length - 1].x.toFixed(1) + ',' + (H - B) + ' L' + pts[0].x.toFixed(1) + ',' + (H - B) + ' Z';
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + grid + ln(8, 'day 8') + ln(10, 'day 10') + ticks + fl + '<path d="' + area + '" fill="rgba(79,191,106,.14)"/>' +
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '">' + grid + ln(7, 'best') + ln(8, '2nd') + ln(9, '3rd') + ln(10, '4th') + ticks + fl + '<path d="' + area + '" fill="rgba(79,191,106,.14)"/>' +
       (typeof chartLineSeries === 'function' ? chartLineSeries(pts, { color: C.delivered, ink: '#04120b', fontSize: 9, minGap: 30, nudge: -11, width: 2.2 }) : '') + '</svg>' +
       '<div class="tk-legend" style="margin-top:4px"><span><i style="background:' + C.delivered + '"></i>this listing: delivered by day N (day 1 = the order day)</span>' + (fleet ? '<span><i style="background:var(--text-3)"></i>every listing (dashed)</span>' : '') + '</div>';
   }
@@ -807,21 +808,26 @@
     var pool = (d.list || []).filter(function (x) { return x.n >= TF.min && x.tier; });
     var inAcct = pool.filter(function (x) { return !TF.acct || x.account === TF.acct; });
     var shown = inAcct.filter(function (x) { return TF.tier === 'both' || x.tier === TF.tier; });
-    var nBest = inAcct.filter(function (x) { return x.tier === 'best'; }).length, nSec = inAcct.filter(function (x) { return x.tier === 'second'; }).length;
+    /* 17 Dec (owner, second word): four tiers — the day by which EVERY finished order of the listing was delivered */
+    var TIERS = [['best', 'Best · all by day 7'], ['second', 'Second · all by day 8'], ['third', 'Third · all by day 9'], ['fourth', 'Fourth · all by day 10']];
+    var nT = {}; inAcct.forEach(function (x) { nT[x.tier] = (nT[x.tier] || 0) + 1; });
     var chip = function (on, attr, label) { return '<button class="tk-chip' + (on ? ' on' : '') + '" ' + attr + '>' + label + '</button>'; };
     var accts = {}; pool.forEach(function (x) { accts[x.account] = (accts[x.account] || 0) + 1; });
     var h = '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Speed</span>' +
-      chip(TF.tier === 'best', 'data-tf-tier="best"', 'Best · 90%+ by day 8 <b>' + nBest + '</b>') +
-      chip(TF.tier === 'second', 'data-tf-tier="second"', 'Second best · 90%+ by day 10 <b>' + nSec + '</b>') +
-      chip(TF.tier === 'both', 'data-tf-tier="both"', 'Both <b>' + (nBest + nSec) + '</b>') + '</div>' +
+      TIERS.map(function (t) { return chip(TF.tier === t[0], 'data-tf-tier="' + t[0] + '"', t[1] + ' <b>' + (nT[t[0]] || 0) + '</b>'); }).join('') +
+      chip(TF.tier === 'both', 'data-tf-tier="both"', 'All four <b>' + inAcct.length + '</b>') + '</div>' +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Account</span>' + chip(!TF.acct, 'data-tf-acct=""', 'All accounts <b>' + pool.length + '</b>') +
       Object.keys(accts).sort().map(function (a) { return chip(TF.acct === a, 'data-tf-acct="' + esc(a) + '"', esc(a) + ' <b>' + accts[a] + '</b>'); }).join('') + '</div>' +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Order days</span>' + [30, 60, 90].map(function (n) { return chip(TF.days === n, 'data-tf-days="' + n + '"', 'last ' + n); }).join('') +
       '<span class="tk-lbl" style="margin-left:10px">At least</span>' + [3, 5, 10, 20].map(function (n) { return chip(TF.min === n, 'data-tf-min="' + n + '"', n + ' orders'); }).join('') +
-      '<span class="hint" style="margin-left:auto">orders placed ' + esc(d.from) + ' to ' + esc(d.to) + ' · every listing together: ' + Math.round(d.fleet.pct[7]) + '% by day 8, ' + Math.round(d.fleet.pct[9]) + '% by day 10 (' + Number(d.fleet.n).toLocaleString('en-GB') + ' orders)</span></div>';
-    if (!shown.length) { h += '<div class="tk-empty">No listing meets this with at least ' + TF.min + ' finished orders' + (TF.acct ? ' on ' + esc(TF.acct) : '') + '. Lower “At least”, or pick a longer span.</div>'; }
+      '</div>' +
+      /* 17 Dec (owner): the span / every-listing line folded into a drop-down, opened only when he wants it */
+      '<details class="tk-fcard" style="margin:0 0 8px;border:1px solid var(--gold-line);border-radius:10px;padding:0 10px"><summary class="hd" style="padding:6px 0;font-size:11.5px"><span class="tk-car"></span>About these figures <span class="hint">orders placed ' + esc(d.from) + ' to ' + esc(d.to) + ' · every listing together</span></summary>' +
+      '<div style="padding:4px 0 10px"><div class="hint" style="margin-bottom:6px">Every listing together, ' + Number(d.fleet.n).toLocaleString('en-GB') + ' finished orders with a tracking number, placed ' + esc(d.from) + ' to ' + esc(d.to) + ' (day 1 = the order day, UK). Cancelled orders are left out; an order never delivered by day 10 counts against its listing.</div>' +
+      '<div class="tk-wrap"><table class="tk-at"><thead><tr>' + [5, 6, 7, 8, 9, 10, 11, 12].map(function (i) { return '<th>By day ' + i + '</th>'; }).join('') + '</tr></thead><tbody><tr>' + [5, 6, 7, 8, 9, 10, 11, 12].map(function (i) { return '<td>' + Math.round(d.fleet.pct[i - 1] || 0) + '%</td>'; }).join('') + '</tr></tbody></table></div></div></details>';
+    if (!shown.length) { h += '<div class="tk-empty">No listing had every one of its ' + TF.min + '+ finished orders delivered by that day' + (TF.acct ? ' on ' + esc(TF.acct) : '') + '. Lower “At least”, pick a slower tier, or a longer span.</div>'; }
     else {
-      h += '<div class="tk-wrap"><table class="tk-at tk-fast"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>Orders</th><th>Day 5</th><th>Day 6</th><th>Day 7</th><th>Day 8</th><th>Day 9</th><th>Day 10</th><th>Typical day</th><th>Speed</th></tr></thead><tbody>';
+      h += '<div class="tk-wrap"><table class="tk-at tk-fast"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>Orders</th><th>Day 5</th><th>Day 6</th><th>Day 7</th><th>Day 8</th><th>Day 9</th><th>Day 10</th><th>Typical day</th><th>Every order by</th><th>Speed</th></tr></thead><tbody>';
       shown.slice(0, 300).forEach(function (x) {
         var pc = function (i) { var v = x.pct[i - 1] || 0; return '<td class="' + (v >= 90 ? 'ok' : v >= 50 ? '' : 'mute') + '">' + Math.round(v) + '%</td>'; };
         var isOpen = TF.open === x.item_id;
@@ -829,10 +835,11 @@
           '<td style="text-align:left;max-width:380px"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.title || ('item ' + x.item_id)) + '</div><div class="hint">' + esc(x.item_id) + (x.status && !/active/i.test(x.status) ? ' · ' + esc(x.status) : '') + '</div></td>' +
           '<td>' + esc(x.account) + '</td><td>' + x.n + '</td>' + pc(5) + pc(6) + pc(7) + pc(8) + pc(9) + pc(10) +
           '<td>' + (x.med_delivered != null ? 'day ' + x.med_delivered : '–') + '</td>' +
-          '<td>' + (x.tier === 'best' ? '<span class="pill ok">best</span>' : '<span class="pill warn">second</span>') + '</td></tr>';
+          '<td><b>day ' + x.all_by + '</b></td>' +
+          '<td>' + (x.tier === 'best' ? '<span class="pill ok">best</span>' : x.tier === 'second' ? '<span class="pill ok" style="opacity:.8">second</span>' : x.tier === 'third' ? '<span class="pill warn">third</span>' : '<span class="pill warn" style="opacity:.8">fourth</span>') + '</td></tr>';
         if (isOpen) {
           var leg = function (l, v, s) { return '<div class="tk-fleg"><div class="l">' + l + '</div><div class="v">' + (v != null ? 'day ' + v : '–') + '</div><div class="s">' + s + '</div></div>'; };
-          h += '<tr class="tk-fdet"><td colspan="12"><div class="tk-split"><div class="tk-cbox"><div class="ct">Delivered by day — of this listing’s ' + x.n + ' finished orders, how many had reached the door by each day</div>' + fastCurveSvg(x.pct, d.fleet.pct) + '</div>' +
+          h += '<tr class="tk-fdet"><td colspan="13"><div class="tk-split"><div class="tk-cbox"><div class="ct">Delivered by day — of this listing’s ' + x.n + ' finished orders, how many had reached the door by each day</div>' + fastCurveSvg(x.pct, d.fleet.pct) + '</div>' +
             '<div class="tk-cbox"><div class="ct">How long each leg takes · typical (median) day, day 1 = the order day</div><div class="tk-flegs">' +
             leg('Dispatched on eBay', x.med_dispatch, 'tracking number uploaded') + leg('First courier scan', x.med_first_scan, 'the parcel is with the courier') + leg('Arrived in the UK', x.med_uk, 'landed / with the UK courier') + leg('Delivered', x.med_delivered, x.delivered + ' of ' + x.n + ' delivered') + '</div>' +
             '<table class="tk-at" style="margin-top:10px"><thead><tr>' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (i) { return '<th>Day ' + i + '</th>'; }).join('') + '</tr></thead><tbody><tr>' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (i) { return '<td>' + Math.round(x.pct[i - 1] || 0) + '%</td>'; }).join('') + '</tr></tbody></table>' +
