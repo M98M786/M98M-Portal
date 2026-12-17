@@ -2734,7 +2734,7 @@ async function ttBoardWarm(env) {
    where a dozen jobs share one invocation's subrequest budget and the title lookups failed silently (a title-less board
    was kept for a day). Builds at most every ~10 minutes; one KV read otherwise. */
 async function ttListingWarm(env) {
-  const t0 = Date.now(), k2 = 'tls2:60:';
+  const t0 = Date.now(), k2 = 'tls3:60:';
   try { const kv2 = env.HOT ? await env.HOT.get('ttb:' + k2, 'json') : null; if (kv2 && kv2.at && t0 - kv2.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv2.at) / 1000) }; } catch (e) {}
   const v2 = await ttListingSpeedBuild(env, 60, '');
   if (!(v2.list || []).some(x => x.title)) throw new Error('listing titles missing: not kept');
@@ -41853,7 +41853,7 @@ const ROUTES = {
       await ensureTrackTraceSchema(env);
       const days = Math.max(20, Math.min(120, Number(p.days) || 60));
       const account = String(p.account || '').slice(0, 40);
-      const key = 'tls2:' + days + ':' + account;   /* tls2: four tiers (17 Dec, second word); the old copies lapse by themselves */
+      const key = 'tls3:' + days + ':' + account;   /* tls3: fast + slow tiers to day 16 (17 Dec, third word); the old copies lapse by themselves */
       /* the last answer is kept for a day (memory + KV, any copy); shown at once and rebuilt behind it past 10 minutes;
          a first-ever build answers "being built" at 8 s so the page's second ask gets it */
       let hit = HOTMEM.get(key);
@@ -41871,7 +41871,8 @@ const ROUTES = {
   /* the build itself (not a route: no auth/fn, so the router never serves it); called by trackingListingSpeed and ttBoardWarm */
   _ttListingSpeedBuildBody: async function (env, days, account) {
       const todayUk = ttUkYmd(Date.now());
-      const lastDay = ttShiftDay(todayUk, -10), firstDay = ttShiftDay(todayUk, -(days - 1));
+      /* 17 Dec (owner, third word): slow tiers run to day 15, so a cohort is finished once its day 15 is over */
+      const lastDay = ttShiftDay(todayUk, -15), firstDay = ttShiftDay(todayUk, -(days - 1));
       const fromIso = new Date(Date.parse(firstDay + 'T00:00:00Z') - 86400000).toISOString();
       const toIso = new Date(Date.parse(lastDay + 'T00:00:00Z') + 2 * 86400000).toISOString();
       const rs = await env.DB.prepare(
@@ -41896,25 +41897,27 @@ const ROUTES = {
       for (const id in byOrder) {
         const r = byOrder[id];
         if (!(r.t_trk || r.x_trk)) continue;   /* never dispatched with a number: not a delivery the courier can be judged on */
-        const it = items[r.item_id] || (items[r.item_id] = { item_id: r.item_id, account: r.account, n: 0, byDay: {}, disp: [], scan: [], uk: [], del: [], late: [] });
+        const it = items[r.item_id] || (items[r.item_id] = { item_id: r.item_id, account: r.account, n: 0, byDay: {}, disp: [], scan: [], uk: [], del: [], late: [], undelivered: 0 });
         it.n++; fleet.n++;
         const dd = r.delivered_at ? Math.max(1, dayN(r.od, r.delivered_at)) : 0;
         if (dd) { it.byDay[dd] = (it.byDay[dd] || 0) + 1; fleet.byDay[dd] = (fleet.byDay[dd] || 0) + 1; it.del.push(dd); if (dd > 10) it.late.push(r.order_id); }
-        else it.late.push(r.order_id);
+        else { it.late.push(r.order_id); it.undelivered++; }
         const dp = dayN(r.od, r.pushed_at); if (dp) it.disp.push(dp);
         const fs = dayN(r.od, r.first_scan_at); if (fs) it.scan.push(fs);
         const uk = dayN(r.od, r.arrived_uk_at || r.national_at); if (uk) it.uk.push(uk);
       }
-      const curve = (byDay, n) => { const out = []; let c = 0; for (let d = 1; d <= 14; d++) { c += byDay[d] || 0; out.push(n ? Math.round(c / n * 1000) / 10 : 0); } return out; };
+      const curve = (byDay, n) => { const out = []; let c = 0; for (let d = 1; d <= 16; d++) { c += byDay[d] || 0; out.push(n ? Math.round(c / n * 1000) / 10 : 0); } return out; };
       const list = [];
       for (const k in items) {
         const it = items[k]; const pct = curve(it.byDay, it.n);
         const p8 = pct[7], p10 = pct[9];
-        /* 17 Dec (owner, second word): the tier is the day by which EVERY finished order was delivered —
-           best = all by day 7, second = all by day 8, third = all by day 9, fourth = all by day 10 */
-        const allBy = pct[6] >= 100 ? 7 : pct[7] >= 100 ? 8 : pct[8] >= 100 ? 9 : pct[9] >= 100 ? 10 : 0;
-        const tier = allBy === 7 ? 'best' : allBy === 8 ? 'second' : allBy === 9 ? 'third' : allBy === 10 ? 'fourth' : '';
-        list.push({ item_id: it.item_id, account: it.account, n: it.n, delivered: it.del.length, pct, p8, p10, tier, all_by: allBy,
+        /* 17 Dec (owner, second + third word): the tier is the day by which EVERY finished order was delivered —
+           fast: best = all by day 7, second = 8, third = 9, fourth = 10; slow: all by day 11, 12, 13, 14–15;
+           'later' = not all delivered by day 15 (some past day 15, or never) */
+        let allBy = 0; for (let d = 1; d <= 16; d++) { if (pct[d - 1] >= 100) { allBy = d; break; } }
+        const tier = !allBy ? 'later' : allBy <= 7 ? 'best' : allBy === 8 ? 'second' : allBy === 9 ? 'third' : allBy === 10 ? 'fourth'
+          : allBy === 11 ? 'slow11' : allBy === 12 ? 'slow12' : allBy === 13 ? 'slow13' : allBy <= 15 ? 'slow15' : 'later';
+        list.push({ item_id: it.item_id, account: it.account, n: it.n, delivered: it.del.length, undelivered: it.undelivered, pct, p8, p10, tier, all_by: allBy, max_day: it.del.length ? Math.max.apply(null, it.del) : 0,
           med_dispatch: med(it.disp), med_first_scan: med(it.scan), med_uk: med(it.uk), med_delivered: med(it.del), late: it.late.slice(0, 20), late_n: it.late.length });
       }
       const ids = list.map(x => x.item_id);
