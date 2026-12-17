@@ -42499,6 +42499,10 @@ const ROUTES = {
       if (!ctx.user.super && ['Management', 'Admin', 'Team Lead'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       if (p.watch) { const r = await supplierLinkWatch(ctx.env); HOTMEM.delete('spl:board'); return r; }
       if (p.collect) { const r = await splCollect(ctx.env); HOTMEM.delete('spl:board'); return r; }
+      if (p.requeue) {   /* links a rate-limited read left unread go back to the front of the queue */
+        const r = await ctx.env.DB.prepare("UPDATE supplier_links SET checked_at = '' WHERE state IN ('', 'blocked') AND (last_error LIKE 'blocked%' OR checked_at = '')").run();
+        HOTMEM.delete('spl:cool'); HOTMEM.delete('spl:board'); return { requeued: (r.meta && r.meta.changes) || 0 };
+      }
       const url = String(p.url || '').slice(0, 500);
       const read = await splRead(url, { peek: !!p.peek });
       if (p.item_id && p.slot) {
