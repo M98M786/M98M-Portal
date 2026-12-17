@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261217-0056';
+var BUILD = '20261217-0224';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -48627,7 +48627,7 @@ function saveSchedule() {
         '</div></div>' +
         '<div class="card enter d1" style="margin-bottom:14px"><div class="hd">Day by day <span class="hint">each order day, oldest first, as the check sheet counts it · press a day to open it</span></div><div class="bd"><div class="tk-wrap" id="tkDays"></div><div class="tk-drill" id="tkDrill_days"></div></div></div>' +
         /* 17 Dec (owner): the listings that reach the buyer fastest */
-        '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd">Fastest and slowest listings <span class="hint">the day by which EVERY finished order was delivered · fastest: all by day 7 / 8 / 9 / 10 · slowest: all by day 11 / 12 / 13 / 14–15, or not all by 15 · day 1 = the order day · only finished order days (day 15 over) · press a listing for its own curve</span></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd">Fastest and slowest listings <span class="hint">the day by which EVERY finished order was delivered · fastest: all by day 7 / 8 / 9 / 10 · slowest: all by day 11 / 12 / 13 / 14–15, or not all by 15 · day 1 = the order day · only finished order days (day 15 over) · press a listing for its own curve · re-valued every day at 00:00, 12:00 and 17:00 UK</span></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 12 Dec (owner): every card from here down is a one-line drop-down, folded until pressed */
         '<details class="card enter d1 tk-fcard" id="tkListCard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span><span id="tkListHd">Orders</span></summary><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></details>' +
         '<details class="card enter d1 tk-fcard" id="tkAllBoxes" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></summary><div class="bd"><div class="bx">' +
@@ -49143,7 +49143,7 @@ function saveSchedule() {
   /* ---------------- 17 Dec (owner): Fastest listings ----------------
      every listing's delivered-by-day curve over finished order days; best / second best tiers; account and tier boxes;
      a press opens that listing's curve (against the fleet's) and how long each leg takes */
-  var TF = { days: 60, acct: '', side: 'fast', tier: 'all', min: 5, data: null, busy: false, open: '', err: '' };
+  var TF = { days: 60, acct: '', side: 'fast', tier: 'all', min: 5, move: 'any', data: null, busy: false, open: '', err: '' };
   /* 17 Dec (owner, second + third word): the tier is the day by which EVERY finished order of the listing was delivered.
      Fastest: best = all by day 7, second = 8, third = 9, fourth = 10. Slowest: all by day 11, 12, 13, 14–15, and 'later'
      = not all delivered by day 15 (some past day 15, or never). The owner picks Fastest, Slowest or Both. */
@@ -49155,6 +49155,19 @@ function saveSchedule() {
     var m = { best: 'pill ok', second: 'pill ok', third: 'pill warn', fourth: 'pill warn', slow11: 'pill warn', slow12: 'pill bad', slow13: 'pill bad', slow15: 'pill bad', later: 'pill bad' };
     var lbl = { best: 'best', second: 'second', third: 'third', fourth: 'fourth', slow11: 'slow', slow12: 'slower', slow13: 'slower still', slow15: 'worst', later: 'not all by 15' };
     return '<span class="' + (m[t] || 'pill') + '">' + (lbl[t] || t) + '</span>';
+  }
+  function fmtDay(ymd) { try { var dt = new Date(ymd + 'T12:00:00Z'); return dt.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'UTC' }); } catch (e) { return ymd; } }
+  function fastValuedLine(d) {
+    var v = d.valued || {};
+    var last = v.last_at ? new Date(v.last_at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) + ' UK' : 'not yet';
+    return 'Re-valued 00:00 · 12:00 · 17:00 UK daily · last ' + esc(last) + (v.next ? ' · next ' + esc(v.next) : '') + ' · figures refreshed ' + new Date(d.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) + ' UK';
+  }
+  function tfMove(x) {
+    var was = function () { return x.prev_tier === 'later' ? 'not all by 15' : 'day ' + x.prev_all_by; };
+    if (x.move === 'new') return '<span class="pill" style="color:var(--gold-a);border-color:var(--gold-a)">new</span>';
+    if (x.move === 'up') return '<span class="pill ok">▲ improved</span> <span class="hint">was ' + was() + '</span>';
+    if (x.move === 'down') return '<span class="pill bad">▼ worsened</span> <span class="hint">was ' + was() + '</span>';
+    return '<span class="hint">same' + (x.prev_n != null && x.prev_n !== x.n ? ' · ' + (x.n - x.prev_n > 0 ? '+' : '') + (x.n - x.prev_n) + ' orders' : '') + '</span>';
   }
   function fastLoad(fresh) {
     var el = q('tkFast'); if (!el) return;
@@ -49198,7 +49211,8 @@ function saveSchedule() {
     var all = (d.list || []).filter(function (x) { return x.n >= TF.min && x.tier; });
     var pool = all.filter(function (x) { return tierOk[x.tier]; });
     var inAcct = pool.filter(function (x) { return !TF.acct || x.account === TF.acct; });
-    var shown = inAcct.filter(function (x) { return TF.tier === 'all' || x.tier === TF.tier; });
+    var shown = inAcct.filter(function (x) { return (TF.tier === 'all' || x.tier === TF.tier) && (TF.move === 'any' || (x.move || 'same') === TF.move); });
+    var nM = {}; inAcct.forEach(function (x) { var m = x.move || 'same'; nM[m] = (nM[m] || 0) + 1; });
     /* fastest first on the fast side; the worst first on the slow side; both: fastest down to the worst */
     var rank = function (x) { return x.tier === 'later' ? 99 : x.all_by; };
     shown.sort(function (a, b) { return TF.side === 'slow' ? (rank(b) - rank(a)) || (a.pct[14] - b.pct[14]) || (b.n - a.n) : (rank(a) - rank(b)) || (b.pct[6] - a.pct[6]) || (b.n - a.n); });
@@ -49215,17 +49229,29 @@ function saveSchedule() {
       chip(TF.tier === 'all', 'data-tf-tier="all"', 'All <b>' + inAcct.length + '</b>') + '</div>' +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Account</span>' + chip(!TF.acct, 'data-tf-acct=""', 'All accounts <b>' + pool.length + '</b>') +
       Object.keys(accts).sort().map(function (a) { return chip(TF.acct === a, 'data-tf-acct="' + esc(a) + '"', esc(a) + ' <b>' + accts[a] + '</b>'); }).join('') + '</div>' +
+      /* 17 Dec (owner, fourth word): what moved since the last valued day; the valuation clock */
+      (d.since ? '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Since ' + esc(fmtDay(d.since)) + '</span>' +
+        chip(TF.move === 'any', 'data-tf-move="any"', 'Any <b>' + inAcct.length + '</b>') + chip(TF.move === 'new', 'data-tf-move="new"', 'New <b>' + (nM['new'] || 0) + '</b>') +
+        chip(TF.move === 'up', 'data-tf-move="up"', 'Improved <b>' + (nM.up || 0) + '</b>') + chip(TF.move === 'down', 'data-tf-move="down"', 'Worsened <b>' + (nM.down || 0) + '</b>') +
+        chip(TF.move === 'same', 'data-tf-move="same"', 'Unchanged <b>' + (nM.same || 0) + '</b>') + '</div>' : '') +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Order days</span>' + [30, 60, 90].map(function (n) { return chip(TF.days === n, 'data-tf-days="' + n + '"', 'last ' + n); }).join('') +
       '<span class="tk-lbl" style="margin-left:10px">At least</span>' + [3, 5, 10, 20].map(function (n) { return chip(TF.min === n, 'data-tf-min="' + n + '"', n + ' orders'); }).join('') +
+      '<span class="hint" style="margin-left:auto" title="every listing is re-valued at 00:00, 12:00 and 17:00 UK, every day; between valuations the figures refresh every 10 minutes">' + fastValuedLine(d) + '</span>' +
       '</div>' +
       /* 17 Dec (owner): the span / every-listing line folded into a drop-down, opened only when he wants it */
       '<details class="tk-fcard" style="margin:0 0 8px;border:1px solid var(--gold-line);border-radius:10px;padding:0 10px"><summary class="hd" style="padding:6px 0;font-size:11.5px"><span class="tk-car"></span>About these figures <span class="hint">orders placed ' + esc(d.from) + ' to ' + esc(d.to) + ' · every listing together</span></summary>' +
       '<div style="padding:4px 0 10px"><div class="hint" style="margin-bottom:6px">Every listing together, ' + Number(d.fleet.n).toLocaleString('en-GB') + ' finished orders with a tracking number, placed ' + esc(d.from) + ' to ' + esc(d.to) + ' (day 1 = the order day, UK; only order days whose day 15 is over). Cancelled orders are left out. A listing’s tier is the day by which every one of its orders was delivered; an order never delivered counts as “not all by day 15”.</div>' +
       '<div class="tk-wrap"><table class="tk-at"><thead><tr>' + [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(function (i) { return '<th>By day ' + i + '</th>'; }).join('') + '</tr></thead><tbody><tr>' + [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(function (i) { return '<td>' + Math.round(d.fleet.pct[i - 1] || 0) + '%</td>'; }).join('') + '</tr></tbody></table></div></div></details>';
+    var dropped = (d.dropped || []).filter(function (x) { return x.n >= TF.min && (!TF.acct || x.account === TF.acct); });
+    if (dropped.length) {
+      h += '<details class="tk-fcard" style="margin:0 0 8px;border:1px solid var(--gold-line);border-radius:10px;padding:0 10px"><summary class="hd" style="padding:6px 0;font-size:11.5px"><span class="tk-car"></span>Dropped since ' + esc(fmtDay(d.since)) + ' <b>' + dropped.length + '</b> <span class="hint">listings that were valued then but have no finished order in the window now</span></summary>' +
+        '<div style="padding:4px 0 10px"><div class="tk-wrap"><table class="tk-at"><thead><tr><th style="text-align:left">Listing</th><th>Account</th><th>Orders then</th><th>Was</th></tr></thead><tbody>' +
+        dropped.slice(0, 100).map(function (x) { return '<tr><td style="text-align:left">' + esc(x.title || ('item ' + x.item_id)) + ' <span class="hint">' + esc(x.item_id) + '</span></td><td>' + esc(x.account) + '</td><td>' + x.n + '</td><td>' + tfPill(x.tier) + '</td></tr>'; }).join('') + '</tbody></table></div></div></details>';
+    }
     var cols = TF.side === 'slow' ? [10, 11, 12, 13, 14, 15] : TF.side === 'fast' ? [5, 6, 7, 8, 9, 10] : [7, 8, 9, 10, 11, 13, 15];
     if (!shown.length) { h += '<div class="tk-empty">No listing with ' + TF.min + '+ finished orders falls in this tier' + (TF.acct ? ' on ' + esc(TF.acct) : '') + '. Lower “At least”, pick another tier, or a longer span.</div>'; }
     else {
-      h += '<div class="tk-wrap"><table class="tk-at tk-fast"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>Orders</th>' + cols.map(function (i) { return '<th>Day ' + i + '</th>'; }).join('') + '<th>Typical day</th><th>Every order by</th><th>Tier</th></tr></thead><tbody>';
+      h += '<div class="tk-wrap"><table class="tk-at tk-fast"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>Orders</th>' + cols.map(function (i) { return '<th>Day ' + i + '</th>'; }).join('') + '<th>Typical day</th><th>Every order by</th><th>Tier</th>' + (d.since ? '<th>Since ' + esc(fmtDay(d.since)) + '</th>' : '') + '</tr></thead><tbody>';
       shown.slice(0, 300).forEach(function (x) {
         var pc = function (i) { var v = x.pct[i - 1] || 0; return '<td class="' + (v >= 100 ? 'ok' : v >= 50 ? '' : 'mute') + '">' + Math.round(v) + '%</td>'; };
         var isOpen = TF.open === x.item_id, sd = sideOf(x);
@@ -49235,11 +49261,11 @@ function saveSchedule() {
           '<td>' + esc(x.account) + '</td><td>' + x.n + '</td>' + cols.map(pc).join('') +
           '<td>' + (x.med_delivered != null ? 'day ' + x.med_delivered : '–') + '</td>' +
           '<td><b' + (sd === 'slow' ? ' style="color:' + C.bad + '"' : '') + '>' + everyBy + '</b></td>' +
-          '<td>' + tfPill(x.tier) + '</td></tr>';
+          '<td>' + tfPill(x.tier) + '</td>' + (d.since ? '<td>' + tfMove(x) + '</td>' : '') + '</tr>';
         if (isOpen) {
           var leg = function (l, v, s) { return '<div class="tk-fleg"><div class="l">' + l + '</div><div class="v">' + (v != null ? 'day ' + v : '–') + '</div><div class="s">' + s + '</div></div>'; };
           var days16 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
-          h += '<tr class="tk-fdet"><td colspan="' + (cols.length + 7) + '"><div class="tk-split"><div class="tk-cbox"><div class="ct">Delivered by day — of this listing’s ' + x.n + ' finished orders, how many had reached the door by each day</div>' + fastCurveSvg(x.pct, d.fleet.pct, sd) + '</div>' +
+          h += '<tr class="tk-fdet"><td colspan="' + (cols.length + 8) + '"><div class="tk-split"><div class="tk-cbox"><div class="ct">Delivered by day — of this listing’s ' + x.n + ' finished orders, how many had reached the door by each day</div>' + fastCurveSvg(x.pct, d.fleet.pct, sd) + '</div>' +
             '<div class="tk-cbox"><div class="ct">How long each leg takes · typical (median) day, day 1 = the order day</div><div class="tk-flegs">' +
             leg('Dispatched on eBay', x.med_dispatch, 'tracking number uploaded') + leg('First courier scan', x.med_first_scan, 'the parcel is with the courier') + leg('Arrived in the UK', x.med_uk, 'landed / with the UK courier') + leg('Delivered', x.med_delivered, x.delivered + ' of ' + x.n + ' delivered' + (x.undelivered ? ', ' + x.undelivered + ' never' : '')) + '</div>' +
             '<div class="tk-wrap"><table class="tk-at" style="margin-top:10px"><thead><tr>' + days16.map(function (i) { return '<th>Day ' + i + '</th>'; }).join('') + '</tr></thead><tbody><tr>' + days16.map(function (i) { return '<td>' + Math.round(x.pct[i - 1] || 0) + '%</td>'; }).join('') + '</tr></tbody></table></div>' +
@@ -49252,6 +49278,7 @@ function saveSchedule() {
     el.innerHTML = h;
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-side]'), function (b) { b.onclick = function () { TF.side = this.getAttribute('data-tf-side'); TF.tier = 'all'; TF.open = ''; fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-tier]'), function (b) { b.onclick = function () { TF.tier = this.getAttribute('data-tf-tier'); fastPaint(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-tf-move]'), function (b) { b.onclick = function () { TF.move = this.getAttribute('data-tf-move'); fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-acct]'), function (b) { b.onclick = function () { TF.acct = this.getAttribute('data-tf-acct'); fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-min]'), function (b) { b.onclick = function () { TF.min = Number(this.getAttribute('data-tf-min')); fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-days]'), function (b) { b.onclick = function () { TF.days = Number(this.getAttribute('data-tf-days')); TF.data = null; fastLoad(false); }; });

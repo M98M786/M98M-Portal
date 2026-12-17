@@ -2735,11 +2735,89 @@ async function ttBoardWarm(env) {
    was kept for a day). Builds at most every ~10 minutes; one KV read otherwise. */
 async function ttListingWarm(env) {
   const t0 = Date.now(), k2 = 'tls3:60:';
+  /* 17 Dec (owner, fourth word): "re-value every listing at least twice a day — 00:00, 12:00 and 17:00 UK, for ever".
+     Every slot already passed today that carries no stamp runs now, once (so a tick missed at the hour is caught up on
+     the next); a stamp left 'started' for 15 minutes with no 'done' is treated as missed. */
+  const u = ttUkParts(t0), day = ttUkYmd(t0);
+  const due = TLS_SLOTS.filter(h => u.h >= h);
+  if (due.length && env.HOT && !HOTMEM.get('tls:val:busy')) {
+    let stamps = {}; try { stamps = (await env.HOT.get('tls:val:' + day, 'json')) || {}; } catch (e) {}
+    const missing = due.filter(h => { const s = stamps[h]; return !s || (!s.done && t0 - Date.parse(s.started || 0) > 900000); });
+    if (missing.length) {
+      HOTMEM.set('tls:val:busy', 1);
+      const put = () => env.HOT.put('tls:val:' + day, JSON.stringify(stamps), { expirationTtl: 3 * 86400 }).catch(() => {});
+      try {
+        for (const h of missing) stamps[h] = { started: new Date(t0).toISOString(), done: '' };
+        await put();
+        const r = await ttListingRevalue(env, day + ' ' + String(missing[missing.length - 1]).padStart(2, '0') + ':00 UK');
+        for (const h of missing) stamps[h].done = r.at;
+        await put();
+        return Object.assign({ revalued: missing.map(h => String(h).padStart(2, '0') + ':00 UK') }, r);
+      } catch (e) {
+        for (const h of missing) delete stamps[h]; await put(); throw e;
+      } finally { HOTMEM.delete('tls:val:busy'); }
+    }
+  }
   try { const kv2 = env.HOT ? await env.HOT.get('ttb:' + k2, 'json') : null; if (kv2 && kv2.at && t0 - kv2.at < 540000) return { warmed: '', fresh_for_s: Math.round((t0 - kv2.at) / 1000) }; } catch (e) {}
   const v2 = await ttListingSpeedBuild(env, 60, '');
   if (!(v2.list || []).some(x => x.title)) throw new Error('listing titles missing: not kept');
   await ttBoardKeep(env, k2, v2, null);
   return { warmed: k2, listings: (v2.list || []).length, ms: Date.now() - t0 };
+}
+/* ---- 17 Dec (owner, fourth word): the standing valuation of every listing's delivery speed ----
+   Three times a day (00:00, 12:00, 17:00 UK) every listing is re-read over the last 30, 60 and 90 order days, the kept
+   copies are replaced, and a snapshot of the day is written (one row per listing per span), so the page can say what is
+   new, what improved, what worsened and what dropped out since the last valued day. */
+const TLS_SLOTS = [0, 12, 17];
+let TLS_SCHEMA_OK = false;
+async function ensureListingSpeedSchema(env) {
+  if (TLS_SCHEMA_OK) return;
+  await adtDdlRun(env, [
+    "CREATE TABLE IF NOT EXISTS listing_speed_snap (day_uk TEXT NOT NULL, days INTEGER NOT NULL, item_id TEXT NOT NULL, account TEXT DEFAULT '', title TEXT DEFAULT '', " +
+      "n INTEGER DEFAULT 0, delivered INTEGER DEFAULT 0, all_by INTEGER DEFAULT 0, tier TEXT DEFAULT '', pct TEXT DEFAULT '', at TEXT DEFAULT '', PRIMARY KEY (day_uk, days, item_id))",
+    'CREATE INDEX IF NOT EXISTS idx_lss_days_day ON listing_speed_snap(days, day_uk)',
+  ]);
+  TLS_SCHEMA_OK = true;
+}
+function tlsRank(x) { return (x.tier === 'later' || !x.all_by) ? 99 : Number(x.all_by); }
+async function tlsPrevious(env, days, todayUk) {
+  try {
+    await ensureListingSpeedSchema(env);
+    const pd = await env.DB.prepare('SELECT MAX(day_uk) AS d FROM listing_speed_snap WHERE days = ?1 AND day_uk < ?2').bind(days, todayUk).first();
+    const day = pd && pd.d; if (!day) return { day: '', map: {} };
+    const rs = await env.DB.prepare('SELECT item_id, account, title, n, delivered, all_by, tier FROM listing_speed_snap WHERE days = ?1 AND day_uk = ?2').bind(days, day).all();
+    const map = {}; for (const r of (rs.results || [])) map[r.item_id] = r;
+    return { day, map };
+  } catch (e) { return { day: '', map: {} }; }
+}
+async function tlsSnapshot(env, v) {
+  await ensureListingSpeedSchema(env);
+  const at = new Date().toISOString(), stmts = [];
+  const q = env.DB.prepare('INSERT OR REPLACE INTO listing_speed_snap (day_uk, days, item_id, account, title, n, delivered, all_by, tier, pct, at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)');
+  for (const x of (v.list || [])) stmts.push(q.bind(v.today_uk, v.days, x.item_id, x.account, String(x.title || '').slice(0, 120), x.n, x.delivered, x.all_by || 0, x.tier, JSON.stringify(x.pct), at));
+  for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
+  return stmts.length;
+}
+async function ttListingRevalue(env, why) {
+  const t0 = Date.now(), out = { why, days: {} };
+  for (const days of [60, 30, 90]) {
+    const key = 'tls3:' + days + ':';
+    const v = await ttListingSpeedBuild(env, days, '');
+    if (!(v.list || []).some(x => x.title)) throw new Error('listing titles missing: not kept');
+    out.days[days] = { listings: (v.list || []).length, snap: await tlsSnapshot(env, v) };   /* movement is measured against the day BEFORE today, so today's own snapshot never compares with itself */
+    HOTMEM.delete('ttbw:' + key);   /* a valuation always writes its copy, whatever the 10-minute throttle says */
+    await ttBoardKeep(env, key, v, null);
+  }
+  out.ms = Date.now() - t0; out.at = new Date().toISOString();
+  try { await env.HOT.put('tls:val:last', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+  return out;
+}
+async function tlsValuedInfo(env) {
+  let last = null; try { last = env.HOT ? await env.HOT.get('tls:val:last', 'json') : null; } catch (e) {}
+  const u = ttUkParts(Date.now());
+  const nextH = TLS_SLOTS.find(h => h > u.h);
+  const next = (nextH == null ? '00:00 UK tomorrow' : String(nextH).padStart(2, '0') + ':00 UK today');
+  return { last_at: last ? last.at : '', last_why: last ? last.why : '', last_ms: last ? last.ms : 0, next, slots: TLS_SLOTS.map(h => String(h).padStart(2, '0') + ':00') };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -41861,11 +41939,13 @@ const ROUTES = {
       const build = () => { let b = TT_BUILDS[key]; if (!b) b = TT_BUILDS[key] = ttListingSpeedBuild(env, days, account).then(v => { if ((v.list || []).some(x => x.title)) ttBoardKeep(env, key, v, ctx); return v; }).finally(() => { delete TT_BUILDS[key]; }); if (typeof ctx.waitUntil === 'function') ctx.waitUntil(b.catch(() => {})); return b; };
       /* a kept copy without titles (the 17 Dec cron slip) is thrown away rather than shown */
       if (hit && !(hit.v && (hit.v.list || []).some(x => x.title))) { HOTMEM.delete(key); if (env.HOT) { try { await env.HOT.delete('ttb:' + key); } catch (e) {} } hit = null; }
-      if (hit && !p._fresh) { if (Date.now() - hit.at > 600000) build(); return Object.assign({}, hit.v, { cached: true }); }
+      /* 17 Dec (owner, fourth word): the page shows when the listings were last re-valued and when the next valuation is due */
+      const valued = await tlsValuedInfo(env);
+      if (hit && !p._fresh) { if (Date.now() - hit.at > 600000) build(); return Object.assign({}, hit.v, { cached: true, valued }); }
       const slow = Symbol('slow');
       const got = await Promise.race([build(), new Promise(r => setTimeout(() => r(slow), 8000))]);
-      if (got === slow) { if (hit) return Object.assign({}, hit.v, { cached: true }); throw new Error('SAY: the listings are being read — it shows in a few seconds'); }
-      return got;
+      if (got === slow) { if (hit) return Object.assign({}, hit.v, { cached: true, valued }); throw new Error('SAY: the listings are being read — it shows in a few seconds'); }
+      return Object.assign({}, got, { valued });
     },
   },
   /* the build itself (not a route: no auth/fn, so the router never serves it); called by trackingListingSpeed and ttBoardWarm */
@@ -41931,7 +42011,22 @@ const ROUTES = {
       for (const x of list) { const m = meta[x.item_id] || {}; x.title = String(m.title || '').slice(0, 120); x.image = m.image || ''; x.status = m.status || ''; }
       list.sort((a, b) => ((a.all_by || 99) - (b.all_by || 99)) || (b.pct[6] - a.pct[6]) || (b.p8 - a.p8) || (b.n - a.n));
       const accounts = {}; for (const x of list) accounts[x.account] = (accounts[x.account] || 0) + 1;
-      return { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, at: new Date().toISOString() };
+      /* 17 Dec (owner, fourth word): movement since the last valued day — new, improved, worsened, unchanged — and the
+         listings that dropped out of the window since then (the valuation writes a snapshot a day; see ttListingRevalue) */
+      let prev = { day: '', map: {} }, dropped = [];
+      if (!account) {
+        prev = await tlsPrevious(env, days, todayUk);
+        const have = {};
+        for (const x of list) {
+          have[x.item_id] = 1;
+          const q = prev.map[x.item_id];
+          if (!q) { x.move = prev.day ? 'new' : ''; continue; }
+          const a = tlsRank(x), b = tlsRank(q);
+          x.move = a < b ? 'up' : a > b ? 'down' : 'same'; x.prev_tier = q.tier; x.prev_all_by = q.all_by; x.prev_n = q.n;
+        }
+        dropped = Object.keys(prev.map).filter(id => !have[id]).map(id => { const q = prev.map[id]; return { item_id: id, account: q.account, title: q.title, tier: q.tier, all_by: q.all_by, n: q.n }; }).slice(0, 200);
+      }
+      return { from: firstDay, to: lastDay, days, account, today_uk: todayUk, fleet: { n: fleet.n, pct: curve(fleet.byDay, fleet.n) }, list, accounts, since: prev.day, dropped, at: new Date().toISOString() };
   },
   trackingBoard: {
     auth: 'any', fn: async (p, ctx) => {
