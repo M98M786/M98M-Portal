@@ -29517,7 +29517,8 @@ function booksRefundTick() {
     for (let i = 0; i < books.length; i++) {
       const b = books[i];
       if (Date.now() - t0 > BR_LIMIT_MS - 60000) break;
-      if (Date.now() - Number(seen[b.account + cfg.mode] || 0) < 50 * 60000) continue;
+      const last = Number(seen[b.account + cfg.mode] || 0);
+      if (Date.now() - last < 50 * 60000 && !(cfg.mode === 'apply' && Date.now() - last > 8 * 60000 && brTouched_(b.id, last))) continue;
       let r;
       try { r = brBook_(b, cfg.mode, t0); } catch (e) { r = { done: false, error: String(e && e.stack || e).slice(0, 1500) }; brLog_(b.account, 'error', r.error); seen[b.account + cfg.mode] = Date.now() - 40 * 60000; }
       if (r.done) seen[b.account + cfg.mode] = Date.now();
@@ -29530,6 +29531,10 @@ function booksRefundTick() {
     brLog_('', 'error', String(e && e.stack || e).slice(0, 1500));
     return 'error';
   } finally { props.deleteProperty('BOOKS_RF_BUSY'); }
+}
+/* somebody wrote in the book after our last pass (the morning machine puts Returns back to 0.00) and has been quiet for two minutes */
+function brTouched_(id, last) {
+  try { const u = DriveApp.getFileById(id).getLastUpdated().getTime(); return u > last + 60000 && Date.now() - u > 2 * 60000; } catch (e) { return false; }
 }
 function installBooksRefundTrigger_() {
   if (ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'booksRefundTick'; })) return 'already';
@@ -30014,7 +30019,7 @@ function brDashTable_(sh, which, rows, w) {
   const at = D[which];                                                   // 0-based row of the block's title
   const next = which === 'win' ? D.lose : (which === 'lose' ? D.watch : (D.waste != null ? D.waste : D.lr + 2));
   let n = 0; while (at + 2 + n < Math.min(next, D.lr) && String(D.v[at + 2 + n][0]).trim()) n++;
-  const cur = D.v.slice(at + 2, at + 2 + n).map(function (x) { return x.slice(0, w).map(function (y, i) { return i && i < 5 ? br2_(y) : y; }); });
+  const cur = D.v.slice(at + 2, at + 2 + n).map(function (x) { return x.slice(0, w).map(function (y, i) { return i && i < 5 ? br2_(y) : String(y); }); });   // a title made of digits is kept by the sheet as a number
   if (JSON.stringify(cur) === JSON.stringify(rows)) return 0;
   if (which === 'win' && n === 1 && /^No sales/.test(String(cur[0][0]))) return 0;
   const first = at + 3;                                                  // 1-based first data row
