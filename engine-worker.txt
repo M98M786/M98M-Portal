@@ -7080,6 +7080,97 @@ async function csAutoOpenCancel(env, orderId) {
   const open = d.ok && /APPROVAL_PENDING|CANCEL_REQUESTED|PENDING/i.test(String(cd.cancelState || '') + ' ' + String(cd.cancelStatus || ''));
   return open ? { cancelId, state: cd.cancelState, status: cd.cancelStatus, amount: Number(((cd.requestRefundAmount || {}).value) || 0), due: ((cd.sellerResponseDueDate || {}).value) || '', raw: cd } : null;
 }
+/* 17 Dec 2026 (owner, on Midnight row 194, an approved partial refund eBay refused with 400 "A post-transaction case
+   exists on this order, seller refund can't be triggered" — the buyer had opened an Item Not Received request): "watch
+   it till the last moment — confirm just before the final refund that the buyer has not opened an item-not-received
+   case anywhere; if so, show it on screen". The buyer's item-not-received request on THIS order, or the eBay case it
+   became, still open. Candidates: the Engine's copy (by order number, or item + buyer — the copy holds no order number
+   for these; another order of the same item is told apart by its transaction), the step-in box's rows of the order, and
+   at the press (opt.search) eBay's own search by order number, so a request opened since the hourly copy is seen too.
+   Every candidate is then read LIVE and must belong to this order (item, transaction or buyer): an escalated request
+   drops out of eBay's search and its copy stands still, so the copy alone never decides. An escalated request is
+   followed to its case — a case eBay has closed no longer holds the refund. Returns null when nothing is open, else
+   { kind INR|CASE, id, status, opened, claim, escalated, inquiry_id, src, at, more, unread }. Read-only. */
+async function csRefundBoxInr(env, account, orderId, oj, opt) {
+  opt = opt || {};
+  const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 80);
+  const lines = (oj && oj.lineItems) || [];
+  const items = [...new Set(lines.map(x => S(x.legacyItemId, 20)).filter(Boolean))].slice(0, 20);
+  const lineIds = new Set(lines.map(x => S(x.lineItemId, 30)).filter(Boolean));
+  const buyer = S(((oj && oj.buyer) || {}).username, 80);
+  const cand = new Map();
+  const add = (kind, id, src) => { id = S(id, 40); if (id && !cand.has(kind + ':' + id)) cand.set(kind + ':' + id, { kind, id, src }); };
+  const binds = [String(orderId || '')];
+  let where = 'order_id = ?1';
+  if (items.length && buyer) { where += ' OR (buyer = ?2 COLLATE NOCASE AND item_id IN (' + items.map((_, i) => '?' + (i + 3)).join(',') + '))'; binds.push(buyer, ...items); }
+  const rs = await env.DB.prepare("SELECT case_id, kind, payload_json FROM cases WHERE kind IN ('INR','CASE') AND (status NOT LIKE '%CLOSED%' OR status LIKE '%ESCALAT%') AND (" + where + ') ORDER BY opened_at DESC LIMIT 6').bind(...binds).all().catch(() => ({ results: [] }));
+  for (const c of (rs.results || [])) {
+    let pl = {}; try { pl = JSON.parse(c.payload_json || '{}') || {}; } catch (e) { pl = {}; }
+    const tx = S(pl.transactionId, 30);
+    if (tx && lineIds.size && !lineIds.has(tx)) continue;
+    add(c.kind, String(c.case_id).split(':').slice(1).join(':'), "the Engine's copy");
+  }
+  if (orderId) {
+    const sr = await env.DB.prepare("SELECT inquiry_id, case_id FROM cs_stepin WHERE order_id = ?1 AND kind IN ('INR','CASE') LIMIT 4").bind(orderId).all().catch(() => ({ results: [] }));
+    for (const x of (sr.results || [])) { if (x.case_id) add('CASE', x.case_id, 'the step-in box'); if (x.inquiry_id) add('INR', x.inquiry_id, 'the step-in box'); }
+  }
+  const base = 'https://api.ebay.com/post-order/v2/';
+  const unread = [];
+  if (opt.search && orderId) {
+    const [si, sc] = await Promise.all([
+      csAutoPostOrder(env, account, 'GET', base + 'inquiry/search?order_id=' + encodeURIComponent(orderId)).catch(() => null),
+      csAutoPostOrder(env, account, 'GET', base + 'casemanagement/search?order_id=' + encodeURIComponent(orderId)).catch(() => null)]);
+    const fit = (m) => { const it = S(m.itemId, 20); return !(it && items.length && items.indexOf(it) < 0); };
+    for (const m of ((si && si.ok && si.json && si.json.members) || []).slice(0, 10)) if (fit(m) && !/^(CLOSED|CS_CLOSED)$/i.test(S(m.inquiryStatusEnum || m.status, 40))) add('INR', m.inquiryId, "eBay's search");
+    for (const m of ((sc && sc.ok && sc.json && (sc.json.members || sc.json.cases)) || []).slice(0, 10)) if (fit(m) && !/CLOSED/i.test(S(m.caseStatusEnum || m.status, 40))) add('CASE', m.caseId, "eBay's search");
+    if (si && !si.ok && si.status !== 404) unread.push('eBay search of requests (HTTP ' + si.status + ')');
+  }
+  const mine = (d) => {
+    const it = S(d.itemId, 20), tx = S(d.transactionId, 30);
+    const by = S(typeof d.buyer === 'string' ? d.buyer : ((d.buyer || {}).userId || (d.buyer || {}).username || ''), 80);
+    if (it && items.length && items.indexOf(it) < 0) return false;
+    if (tx && lineIds.size) return lineIds.has(tx);
+    return !by || !buyer || by.toLowerCase() === buyer.toLowerCase();
+  };
+  const hits = [], now = new Date().toISOString();
+  for (const c of [...cand.values()].slice(0, 6)) {
+    const g = await csAutoPostOrder(env, account, 'GET', base + (c.kind === 'CASE' ? 'casemanagement/' : 'inquiry/') + encodeURIComponent(c.id)).catch(() => null);
+    if (!g || !g.ok || !g.json) { unread.push((c.kind === 'CASE' ? 'case ' : 'request ') + c.id + ' (HTTP ' + (g ? g.status : 0) + ')'); continue; }
+    const d = g.json, st = S(d.status, 40);
+    if (!mine(d)) continue;
+    const claim = Number(((d.claimAmount || {}).value)) || 0;
+    if (c.kind === 'CASE') {
+      if (/CLOSED/i.test(st)) continue;
+      hits.push({ kind: 'CASE', id: c.id, status: st, opened: S((((d.caseDetails || {}).creationDate || d.creationDate) || {}).value, 40), claim, escalated: true, src: c.src, at: now });
+      continue;
+    }
+    const idt = d.inquiryDetails || {}, esc = S(((idt.escalationDate || {}).value), 40), opened = S(((idt.creationDate || d.creationDate || {}).value), 40);
+    if (/CLOSED/i.test(st) && !/ESCALAT/i.test(st)) continue;
+    if (esc || /ESCALAT/i.test(st)) {
+      /* the request became an eBay case: the case decides */
+      const caseId = await stepinFindCase(env, account, S(d.itemId, 20), S(typeof d.buyer === 'string' ? d.buyer : ((d.buyer || {}).userId || ''), 80), S(d.transactionId, 30), esc).catch(() => '');
+      if (caseId && cand.has('CASE:' + caseId)) continue;   /* read on its own turn */
+      if (caseId) {
+        const gc = await csAutoPostOrder(env, account, 'GET', base + 'casemanagement/' + encodeURIComponent(caseId)).catch(() => null);
+        if (gc && gc.ok && gc.json && /CLOSED/i.test(S(gc.json.status, 40))) continue;
+        if (gc && gc.ok && gc.json) { hits.push({ kind: 'CASE', id: caseId, inquiry_id: c.id, status: S(gc.json.status, 40), opened, claim: Number(((gc.json.claimAmount || {}).value)) || claim, escalated: true, escalated_at: esc, src: c.src, at: now }); continue; }
+      }
+      hits.push({ kind: 'INR', id: c.id, status: st, opened, claim, escalated: true, escalated_at: esc, case_id: caseId || '', src: c.src, at: now });
+      continue;
+    }
+    hits.push({ kind: 'INR', id: c.id, status: st, opened, claim, escalated: false, src: c.src, at: now });
+  }
+  if (!hits.length) return null;
+  return Object.assign({}, hits[0], { more: hits.length - 1, unread: unread.slice(0, 3) });
+}
+/* the words for it, on the page, the bell and the row's note */
+function csRefundBoxInrWords(x) {
+  if (!x) return '';
+  if (!x.id) return 'eBay says a case is open on this order (the buyer\'s item-not-received request or an eBay case) — eBay takes no refund while it is open';
+  const what = x.kind === 'CASE' ? 'an eBay case' + (x.inquiry_id ? ' (their item-not-received request ' + x.inquiry_id + ' went to eBay)' : '') + ' — case ' + x.id
+    : 'an Item Not Received request' + (x.escalated ? ' that went to eBay' : '') + ' — request ' + x.id;
+  return 'The buyer opened ' + what + (x.opened ? ', opened ' + csAutoUk(x.opened) + ' UK' : '') + (x.status ? ' (' + String(x.status).replace(/_/g, ' ').toLowerCase() + ')' : '') + ' — eBay takes no refund on this order while it is open';
+}
 /* 13 Dec 2026 (owner): "show me the whole process of each approved case before you run it" — a read-only dossier of
    every row picked: the sheet row, eBay's live state of the return / cancellation / order, what the Engine WOULD do
    (the exact eBay call and body) and what it would write back. Nothing is sent anywhere. */
@@ -7098,7 +7189,8 @@ async function csAutoPreview(env, ids) {
       const doneDate = Object.keys(rowObj).filter(k => /REDUNDED|REFUNDED TO CUSTOMER/i.test(k)).map(k => rowObj[k])[0] || '';
       /* 16 Dec 2026: the team's DONE under REFUND WINDOW finishes a row here too (the hourly watch always read it so) */
       const winWord = Object.keys(rowObj).filter(k => /REFUND WINDOW/i.test(k)).map(k => rowObj[k])[0] || '';
-      if (!idVal || !/^APPROVED/i.test(ap) || doneDate || /\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(winWord) || CS_MONEY_DONE_RE.test(rs)) continue;
+      /* 17 Dec 2026: a row the owner REMOVED from the refund box (no refund) is finished too, until he brings it back */
+      if (!idVal || !/^APPROVED/i.test(ap) || doneDate || /\bDON[ED]\b|REFUNDED|COMPLETE|TRACKING UPLOAD/i.test(winWord) || CS_MONEY_DONE_RE.test(rs) || /^REMOVED FROM THE REFUND BOX/i.test(rs)) continue;
     }
     const get = re => { const k = Object.keys(rowObj).find(x => re.test(x)); return k ? rowObj[k] : ''; };
     const appr = get(/^APPROVAL$/i), typ = get(/REFUND TYP/i), acctWord = get(/ACCOUNT/i);
@@ -7171,6 +7263,15 @@ async function csAutoPreview(env, ids) {
         chk(!fullyDone, 'eBay does not already show the order cancelled / fully refunded (payment ' + (oj.orderPaymentStatus || '?') + ', cancel ' + (((oj.cancelStatus || {}).cancelState) || 'none') + ')');
         chk(!(already > 0), 'nothing refunded on eBay yet (refunded so far £' + already.toFixed(2) + ')');
         if (fullyDone) { d.plan = { what: 'NOTHING — eBay already cancelled and refunded this order (£' + already.toFixed(2) + ' back to the buyer). SYSTEM RESULT would say ALREADY REFUNDED.', call: '', body: null }; d.writes = ['Midnight ' + cfg.midnightTab + ' row ' + r._row + ' SYSTEM RESULT ← "ALREADY REFUNDED on eBay £' + already.toFixed(2) + '"']; d.go = false; out.push(d); continue; }
+        /* 17 Dec 2026 (owner): the buyer's item-not-received request (or the eBay case it became) open on this order holds
+           the refund — eBay refuses a seller refund while it is open. Read live every hour; Send reads it again. */
+        if (o.ok && orderId) {
+          /* a row already held (or refused by eBay for an open case) also asks eBay's own search each hour, so it comes
+             back only when eBay shows nothing open — the other rows read the copy's candidates live */
+          const held = await env.DB.prepare("SELECT 1 AS x FROM cs_refund_box WHERE ref = ?1 AND (status = 'INR' OR (status = 'FAILED' AND note LIKE '%post-transaction case%'))").bind(idVal).first().catch(() => null);
+          const inr = await csRefundBoxInr(env, account, orderId, oj, { search: !!held }).catch(() => null);
+          if (inr) { d.inr = inr; chk(false, csRefundBoxInrWords(inr)); }
+        }
         /* another request or return on this order that the buyer closed (an item-not-received the buyer closed = it
            arrived): read live, newest two at most; the row's own return was read above */
         if (!d.buyer_closed && orderId) {
@@ -7508,7 +7609,9 @@ async function ensureRefundBox(env) {
   /* cleared_at / cleared_by (13 Dec, owner): his "Done ✓" takes a row off the box — kept, never deleted, and "Bring back" undoes it */
   /* sheet_text / sheet_try / sheet_err (15 Dec): what the Midnight row is to say after eBay's answer, when that write was
      last tried, and why it failed — so an unwritten row is written later instead of being lost */
-  if (!REFUND_BOX_COLS_OK) { for (const c of ["cols TEXT DEFAULT ''", "claimed_at TEXT DEFAULT ''", "order_id TEXT DEFAULT ''", "cleared_at TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''", "sheet_text TEXT DEFAULT ''", "sheet_try TEXT DEFAULT ''", "sheet_err TEXT DEFAULT ''"]) await env.DB.prepare('ALTER TABLE cs_refund_box ADD COLUMN ' + c).run().catch(() => {}); REFUND_BOX_COLS_OK = true; }
+  /* inr (17 Dec): the buyer's open item-not-received request / eBay case found on the order (JSON, see csRefundBoxInr);
+     removed_* (17 Dec, owner): his "Remove" — the row leaves the box for good, no refund, and "Bring back" restores it */
+  if (!REFUND_BOX_COLS_OK) { for (const c of ["cols TEXT DEFAULT ''", "claimed_at TEXT DEFAULT ''", "order_id TEXT DEFAULT ''", "cleared_at TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''", "sheet_text TEXT DEFAULT ''", "sheet_try TEXT DEFAULT ''", "sheet_err TEXT DEFAULT ''", "inr TEXT DEFAULT ''", "removed_at TEXT DEFAULT ''", "removed_by TEXT DEFAULT ''", "removed_prev TEXT DEFAULT ''"]) await env.DB.prepare('ALTER TABLE cs_refund_box ADD COLUMN ' + c).run().catch(() => {}); REFUND_BOX_COLS_OK = true; }
 }
 let REFUND_BOX_COLS_OK = false;
 /* ===== 16 Dec 2026 (owner, Hindi): "don't show me the product's total price — show its ORDER EARNING, wherever you show a
@@ -7623,7 +7726,7 @@ async function csRefundBoxBuild(env, opts) {
   const cfg = await returnsCfg(env);
   const now = new Date().toISOString(), day = csAutoUkDay(Date.now());
   const rep = { at: now, day, pulled: cases.length, added: 0, refreshed: 0, kept: 0, reopened: [] };
-  const reopen = [];
+  const reopen = [], inrSeen = [];
   for (const c of cases) {
     const s = c.sheet_row || {}; const ref = String(s['ID Number'] || '').trim(); if (!ref) continue;
     /* 16 Dec 2026: the money path comes from the live read — a Return ID whose return eBay CLOSED without a refund is
@@ -7634,24 +7737,45 @@ async function csRefundBoxBuild(env, opts) {
     const dl = kind === 'RETURN' ? String(e.deadline || '') : '';
     const oid = String(e.order_id || (c.ebay.order && c.ebay.order.id) || '');
     const already = !!(c.plan && /^NOTHING/i.test(c.plan.what));
-    const st = c.go ? 'AWAITING' : already ? 'ALREADY' : 'BLOCKED';
+    /* 17 Dec 2026: INR = the buyer has an item-not-received request / eBay case open on the order (csRefundBoxInr) —
+       not sendable, shown red with the request; when eBay closes it the row is read again like any other */
+    let st = c.inr ? 'INR' : c.go ? 'AWAITING' : already ? 'ALREADY' : 'BLOCKED';
+    let inrJson = c.inr ? JSON.stringify(c.inr).slice(0, 1500) : '';
     /* a row the Engine had wrongly written off as "CLOSED ON EBAY" says so on the sheet once it is back in the box */
     if (/^CLOSED ON EBAY/i.test(String(s['SYSTEM RESULT'] || '')) && st !== 'ALREADY' && c.cols && c.cols.res) {
       const bad = (c.checks || []).find(x => !x.ok);
       reopen.push({ ref, row: c.row, cols: c.cols, text: 'RE-OPENED ' + csAutoUk(now) + ' UK by the Engine: eBay had closed an old return, but this order was never refunded — ' + (st === 'AWAITING' ? 'the refund is in the CS page refund box for the owner\'s Send' : 'a person checks it: ' + String(bad ? bad.text : '').slice(0, 120)) });
     }
-    const ex = await env.DB.prepare('SELECT status FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+    const ex = await env.DB.prepare('SELECT status, inr FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+    if (c.inr && (!ex || /^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY|INR)$/.test(String(ex.status)))) inrSeen.push({ ref, row: c.row, account: c.account || '', title: String(s['Product Name'] || ''), inr: c.inr });
     if (ex) {
       /* a row already in the box keeps its place; only an unsent one gets eBay's fresh state (a legacy CLOSED_ON_EBAY row
          is unsent too — nothing ever went to eBay for it — so it is checked again like any other) */
-      if (/^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY)$/.test(String(ex.status))) { await env.DB.prepare('UPDATE cs_refund_box SET row_no = ?2, go = ?3, checks = ?4, plan = ?5, status = CASE WHEN status = \'FAILED\' THEN status ELSE ?6 END, ebay_amount = ?7, deadline = ?8, checked_at = ?9, approval = ?10, cols = ?11, order_id = ?12, kind = ?13, sent_at = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sent_at END, sheet_text = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sheet_text END, note = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'re-opened: a closed return is not a refund\' ELSE note END WHERE ref = ?1').bind(ref, c.row, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, ebayAmt, dl, now, String(c.approval || ''), JSON.stringify(c.cols || {}), oid, kind).run(); rep.refreshed++; }
+      /* 17 Dec 2026: an INR row eBay itself named at the press (its 400 "a post-transaction case exists") whose request the
+         Engine could not identify stays held for 24 hours — the next Send reads eBay again anyway */
+      if (!c.inr && ex.status === 'INR') { let pv = null; try { pv = JSON.parse(ex.inr || 'null'); } catch (e) { pv = null; } if (pv && pv.src === 'ebay' && Date.parse(pv.at || '') > Date.now() - 24 * 3600000) { st = 'INR'; inrJson = ex.inr; } }
+      if (/^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY|INR)$/.test(String(ex.status))) { await env.DB.prepare('UPDATE cs_refund_box SET row_no = ?2, go = ?3, checks = ?4, plan = ?5, status = CASE WHEN ?6 = \'INR\' THEN \'INR\' WHEN status = \'FAILED\' THEN status ELSE ?6 END, ebay_amount = ?7, deadline = ?8, checked_at = ?9, approval = ?10, cols = ?11, order_id = ?12, kind = ?13, sent_at = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sent_at END, sheet_text = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sheet_text END, note = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'re-opened: a closed return is not a refund\' ELSE note END, inr = ?14 WHERE ref = ?1').bind(ref, c.row, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, ebayAmt, dl, now, String(c.approval || ''), JSON.stringify(c.cols || {}), oid, kind, inrJson).run(); rep.refreshed++; }
       else if (ex.status === 'SENDING') { await env.DB.prepare('UPDATE cs_refund_box SET cols = ?2, row_no = ?3, order_id = ?4 WHERE ref = ?1').bind(ref, JSON.stringify(c.cols || {}), c.row, oid).run(); rep.kept++; }
       else rep.kept++;
       continue;
     }
-    await env.DB.prepare('INSERT OR IGNORE INTO cs_refund_box (ref, day, row_no, account, kind, title, buyer, ebay_amount, sheet_typ, approval, deadline, go, checks, plan, status, added_at, checked_at, cols, order_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?16,?17,?18)')
-      .bind(ref, day, c.row, c.account || '', kind, String(s['Product Name'] || '').slice(0, 160), String(e.buyer || (c.ebay.order && c.ebay.order.buyer) || ''), ebayAmt, String(s['Refund TYP'] || ''), String(c.approval || ''), dl, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, now, JSON.stringify(c.cols || {}), oid).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO cs_refund_box (ref, day, row_no, account, kind, title, buyer, ebay_amount, sheet_typ, approval, deadline, go, checks, plan, status, added_at, checked_at, cols, order_id, inr) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?16,?17,?18,?19)')
+      .bind(ref, day, c.row, c.account || '', kind, String(s['Product Name'] || '').slice(0, 160), String(e.buyer || (c.ebay.order && c.ebay.order.buyer) || ''), ebayAmt, String(s['Refund TYP'] || ''), String(c.approval || ''), dl, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, now, JSON.stringify(c.cols || {}), oid, inrJson).run();
     rep.added++;
+  }
+  /* 17 Dec 2026: Management hears ONCE per row and request when an approved refund is held by the buyer's open
+     item-not-received request (the letter log is the "already told" check, as in csRefundRecon) */
+  if (inrSeen.length) {
+    rep.inr = inrSeen.map(x => x.ref + ' row ' + x.row + ' · ' + (x.inr.kind === 'CASE' ? 'case ' : 'request ') + (x.inr.id || '?'));
+    let told = 0;
+    for (const x of inrSeen.slice(0, 10)) {
+      const key = 'refundbox:inr:' + x.ref + ':' + (x.inr.id || 'ebay');
+      const seen = await env.DB.prepare('SELECT 1 AS x FROM alert_log WHERE to_addr = ?1 AND ref = ?2').bind('management', key).first().catch(() => null);
+      if (seen) continue;
+      await queueNotify(env, 'management', 'refund_box', '🔴 APPROVED REFUND ON HOLD — Midnight row ' + x.row + ' · ' + x.account + ' · ' + x.ref + (x.title ? ' · ' + x.title.slice(0, 50) : '') + '. ' + csRefundBoxInrWords(x.inr) + '. Shown red in the CS page refund box; it comes back by itself when eBay closes the request.', key).catch(() => {});
+      told++;
+    }
+    if (told) await flushNotifyQueue(env).catch(() => {});
   }
   for (const x of reopen) {
     try { await returnsBridge(cfg, { action: 'rowset', sheet: 'midnight', tab: cfg.midnightTab, row: x.row, cells: { [x.cols.res]: x.text }, guard: x.cols.id ? { col: x.cols.id, value: x.ref } : undefined }); rep.reopened.push(x.ref + ' row ' + x.row); }
@@ -7667,7 +7791,9 @@ async function csRefundBoxBuild(env, opts) {
   await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_refund_box_pull', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(JSON.stringify({ at: now, pulled: rep.pulled, added: rep.added, refreshed: rep.refreshed })).run().catch(() => {});
   if (opts.notify && (rep.added || rep.refreshed)) {
     const w = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(ebay_amount) AS amt FROM cs_refund_box WHERE status IN ('AWAITING','FAILED') AND (cleared_at = '' OR cleared_at IS NULL)").first().catch(() => null);
-    if (w && Number(w.n)) await queueNotify(env, 'management', 'refund_box', '💷 ' + w.n + ' approved refund' + (Number(w.n) > 1 ? 's' : '') + ' waiting for you (about £' + Number(w.amt || 0).toFixed(2) + ') — eBay Live Customer Service page, "Approved refunds · 11:30 PM" box. Pick Full or Partial and press Send.', 'refundbox:' + day);
+    const hold = await env.DB.prepare("SELECT COUNT(*) AS n FROM cs_refund_box WHERE status = 'INR' AND (cleared_at = '' OR cleared_at IS NULL)").first().catch(() => null);
+    const holdTxt = hold && Number(hold.n) ? ' ' + hold.n + ' more on hold: the buyer opened an Item Not Received request (shown red — eBay takes no refund while it is open).' : '';
+    if (w && Number(w.n)) await queueNotify(env, 'management', 'refund_box', '💷 ' + w.n + ' approved refund' + (Number(w.n) > 1 ? 's' : '') + ' waiting for you (about £' + Number(w.amt || 0).toFixed(2) + ') — eBay Live Customer Service page, "Approved refunds · 11:30 PM" box. Pick Full or Partial and press Send.' + holdTxt, 'refundbox:' + day);
     await flushNotifyQueue(env).catch(() => {});
   }
   return rep;
@@ -7709,7 +7835,7 @@ async function csRefundRecon(env, opts) {
   const T = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const B = s => String(s == null ? '' : s).replace(/\s+/g, '');
   const rep = { at, tab: cfg.midnightTab, errors: [], build_error: String(opts.build_error || ''),
-    mid: { rows: 0, team: 0, engine: 0, box: 0, waiting: 0, disapproved: 0, review: 0, cleared_open: 0 },
+    mid: { rows: 0, team: 0, engine: 0, box: 0, waiting: 0, disapproved: 0, review: 0, cleared_open: 0, removed: 0 },
     ret: { tabs: 0, rows: 0, refunds: 0, on_mid: 0, paid: 0, open_return: 0, checked_live: 0, unchecked: 0 },
     missed: [], cleared_open: [], review: [], waiting_return: [] };
   if (rep.build_error) rep.errors.push('the refund box could not be built this hour: ' + rep.build_error.slice(0, 120));
@@ -7736,6 +7862,8 @@ async function csRefundRecon(env, opts) {
       if (/^DISAPPROVED/i.test(appr)) { rep.mid.disapproved++; continue; }
       if (!/^APPROVED/i.test(appr)) { if (/^NEEDS A PERSON/i.test(res)) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), why: res.slice(0, 140) }); } else rep.mid.waiting++; continue; }
       const b = box[id];
+      /* 17 Dec 2026: a row the owner REMOVED from the box (no refund, on purpose) is placed — never a miss, never a bell */
+      if ((b && String(b.status) === 'REMOVED') || /^REMOVED FROM THE REFUND BOX/i.test(res)) { rep.mid.removed++; continue; }
       if (!b) { rep.missed.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), title: name.slice(0, 60), why: 'approved and not refunded, but not in the refund box' }); continue; }
       if (/^(SENT|ALREADY_DONE)$/.test(String(b.status))) {
         if (Number(b.row_no) && Number(b.row_no) !== Number(r._row)) { rep.mid.review++; rep.review.push({ src: 'MIDNIGHT', row: r._row, id, account: acct.slice(0, 30), why: 'this ID was already refunded from row ' + b.row_no + ' — a second refund on the same order needs a person' }); }
@@ -7859,7 +7987,7 @@ async function csRefundBoxSend(env, items, by, waitUntil, bg) {
        before anything is sent, so a refund that did land shows as closed/refunded and is never repeated) */
     const cl = await env.DB.prepare("UPDATE cs_refund_box SET status = 'SENDING', choice = ?2, amount = ?3, by = ?4, claimed_at = ?5 WHERE ref = ?1 AND (status IN ('AWAITING','FAILED','ALREADY') OR (status = 'SENDING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?6)))")
       .bind(ref, choice, amt, String(by || ''), nowIso(), staleIso).run().catch(() => ({ meta: { changes: 0 } }));
-    if (!cl.meta || !cl.meta.changes) { out.push({ ref, status: 'REFUSED', note: 'already ' + String(row.status).toLowerCase() + ' — never sent twice' }); continue; }
+    if (!cl.meta || !cl.meta.changes) { out.push({ ref, status: 'REFUSED', note: row.status === 'INR' ? 'the buyer has an Item Not Received request open on eBay — eBay takes no refund on this order while it is open' : row.status === 'REMOVED' ? 'removed from the box — press Bring back first' : row.status === 'BLOCKED' ? 'a check failed — not sendable' : 'already ' + String(row.status).toLowerCase() + ' — never sent twice' }); continue; }
     if (bg && waitUntil) claimed.push({ row, choice, amt });
     else jobs.push(csRefundBoxOne(env, row, choice, amt));
   }
@@ -8004,10 +8132,25 @@ async function csRefundBoxOne(env, row, choice, amt) {
     const already = ((oj.paymentSummary || {}).refunds || []).reduce((s, x) => s + Number(((x.amount || {}).value) || 0), 0);
     if (/FULLY_REFUNDED/i.test(String(oj.orderPaymentStatus || '')) || /CANCELED|CANCELLED/i.test(String((oj.cancelStatus || {}).cancelState || ''))) return await finish('ALREADY_DONE', 'eBay had already refunded £' + already.toFixed(2) + ' (' + (oj.orderPaymentStatus || '') + ') — nothing sent', 'ALREADY REFUNDED on eBay £' + already.toFixed(2) + ' · ' + stamp(), already, true);
     if (already > 0) return await finish('FAILED', '£' + already.toFixed(2) + ' already refunded on eBay — a person decides the rest', 'NEEDS A PERSON: £' + already.toFixed(2) + ' already refunded on eBay', 0, false);
+    /* 17 Dec 2026 (owner: "confirm just before the final refund that the buyer has not opened an item-not-received case
+       anywhere"): the last look before the money — the copy, the step-in box AND eBay's own search, each read live. An
+       open request or eBay case holds the row (INR, red on the page); nothing is sent. */
+    const hold = async (x, why) => {
+      await env.DB.prepare('UPDATE cs_refund_box SET inr = ?2 WHERE ref = ?1').bind(ref, JSON.stringify(x).slice(0, 1500)).run().catch(() => {});
+      return await finish('INR', (why ? why + ' — ' : '') + csRefundBoxInrWords(x) + ' · nothing sent', '', 0, false);
+    };
+    const inrNow = await csRefundBoxInr(env, account, oid, oj, { search: true }).catch(() => null);
+    if (inrNow) return await hold(inrNow, '');
     const paid = amt || total;
     /* the sheet's own reason (the pull worked it out: "Cancellation Request" → BUYER_CANCEL, not-received → ITEM_NOT_RECEIVED) */
     let plan = {}; try { plan = JSON.parse(row.plan || '{}') || {}; } catch (e) { plan = {}; }
     const r = await csAutoSignedPost(env, account, EBAY_ORDER_REFUND_HOST + '/sell/fulfillment/v1/order/' + encodeURIComponent(oid) + '/issue_refund', { reasonForRefund: csOrderRefundReason((plan.body || {}).reasonForRefund, !!amt), comment: 'Refund issued as agreed.', orderLevelRefundAmount: { value: paid.toFixed(2), currency: 'GBP' } });
+    /* eBay's own word that a case is open (400 "A post-transaction case exists on this order") holds the row the same way */
+    if (!r.ok && /post-transaction case/i.test(String(r.text || ''))) {
+      const x = (await csRefundBoxInr(env, account, oid, oj, { search: true }).catch(() => null)) || { kind: 'CASE', id: '', status: '', src: 'ebay', at: new Date().toISOString() };
+      if (!x.src || x.src !== 'ebay') x.ebay_said = true;
+      return await hold(x, 'eBay refused (' + r.status + ')');
+    }
     if (!r.ok) return await finish('FAILED', 'eBay refused (' + r.status + '): ' + r.text.slice(0, 200), '', 0, false);
     return await finish('SENT', (amt ? 'PARTIAL' : 'FULL') + ' £' + paid.toFixed(2) + ' on order ' + oid + (oid !== ref ? ' (eBay had closed return ' + ref + ' without a refund)' : '') + ' · refund ' + String((r.json || {}).refundId || '') + ' ' + String((r.json || {}).refundStatus || ''), 'REFUNDED £' + paid.toFixed(2) + ' · ' + stamp() + ' · ' + (row.approval || 'Approved'), paid, true);
   } catch (e) { return await finish('FAILED', 'error: ' + String(e && e.message || e).slice(0, 200), '', 0, false); }
@@ -8037,7 +8180,9 @@ async function ensureStepIn(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', kind TEXT DEFAULT '', report TEXT DEFAULT '')").run();
   /* 13 Dec (owner): "Done ✓" clears a row (status DISMISSED, the status it had kept in prev_status) and "Bring back" restores it */
   /* 16 Dec 2026: cleared_by — who took a row off ("Engine" when eBay shows the request closed, else the person's name) */
-  for (const c of ["cleared_at TEXT DEFAULT ''", "prev_status TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''"]) await env.DB.prepare('ALTER TABLE cs_stepin ADD COLUMN ' + c).run().catch(() => {});
+  /* 17 Dec 2026: refund_* — the owner's "Refund the buyer" on a not-delivered request (csStepInRefundOne): when, by whom,
+     how much, eBay's answer or why nothing was sent, and the status the row had while eBay was being asked */
+  for (const c of ["cleared_at TEXT DEFAULT ''", "prev_status TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''", "refund_at TEXT DEFAULT ''", "refund_by TEXT DEFAULT ''", "refund_amount REAL DEFAULT 0", "refund_note TEXT DEFAULT ''", "refund_prev TEXT DEFAULT ''", "refund_sheet TEXT DEFAULT ''"]) await env.DB.prepare('ALTER TABLE cs_stepin ADD COLUMN ' + c).run().catch(() => {});
   STEPIN_SCHEMA_OK = true;
 }
 /* 16 Dec 2026 (owner: "if the customer closed these cases there is no need to refund — the dispute is over; reflect it
@@ -8069,9 +8214,30 @@ async function stepinAutoClear(env, ref) {
 /* one box row as the page reads it */
 function stepinRowOut(r) {
   const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
-  return Object.assign({}, r, { facts: J(r.facts || '{}', {}), checks: J(r.checks || '[]', []),
+  const facts = J(r.facts || '{}', {}) || {}, checks = J(r.checks || '[]', []) || [];
+  return Object.assign({}, r, { facts, checks,
     open_now: !r.opens_at || Date.parse(r.opens_at) <= Date.now(), run_at: /^(QUEUED|CHECKED|FAILED)$/.test(r.status) ? stepinRunAt(r.opens_at) : '',
-    stale: r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 5 * 60000) });
+    stale: r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 5 * 60000),
+    refund_stale: r.status === 'REFUNDING' && stepinRefundStale(r), refund_ok: stepinRefundable(r, facts, checks) });
+}
+/* 17 Dec 2026 (owner, Hindi, on request 5392567981: "✗ eBay's own tracking: in transit", "✗ Courier: NOT delivered —
+   waiting at the InPost pick-up point", Delivery Date and Delivery Status [missing]): "where the customer has not had the
+   delivery — build me an option to refund the customer, for this case and every such case you mark red from now on".
+   The box offers "Refund the buyer" on an item-not-received request that is still open and not with eBay, whose last
+   check read eBay cleanly, that was never refunded from here, and whose parcel NEITHER the courier NOR eBay's own
+   tracking shows delivered (paragraph 2 then says Delivery Date / Delivery Status [missing]). Where eBay's own tracking
+   says delivered, the answer is a step-in, not money. The press re-reads all of it before anything is sent. */
+function stepinRefundStale(r) { return !r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 3 * 60000; }
+function stepinRefundable(r, f, checks) {
+  if (r.kind !== 'INR' || !r.inquiry_id || r.refund_at) return false;
+  if (!(/^(HELD|CHECKED|FAILED)$/.test(String(r.status)) || (r.status === 'REFUNDING' && stepinRefundStale(r)))) return false;
+  if (/CLOSED|ESCALAT/i.test(String(r.ebay_status || '')) || /^(check failed|eBay did not give)/i.test(String(r.note || ''))) return false;
+  if (!(checks || []).some(c => c && c.ok && /^Request open on eBay/.test(String(c.text || '')))) return false;
+  /* the order must be known and be this request's order (the press needs it to see what the buyer already has back) */
+  if (!r.order_id || !(checks || []).some(c => c && c.ok && /^Order .+ matches the request/.test(String(c.text || '')))) return false;
+  f = f || {};
+  const courierSays = String(f.delivery_status || '') === 'Delivered' && !!f.delivery_date;
+  return !courierSays && !/DELIVERED/i.test(String(f.ebay_tracking || ''));
 }
 /* "23 November" — the date as the SOP writes it, on the UK calendar */
 function stepinDay(iso) { const t = Date.parse(iso || ''); return isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }) : ''; }
@@ -8399,6 +8565,107 @@ async function csStepInOne(env, ref, by, pressNow) {
     return await set('STEPPED_IN', 'eBay accepted the step-in' + (st2 ? ' · request now ' + st2.replace(/_/g, ' ').toLowerCase() : ''), { sent_at: new Date().toISOString(), ebay_status: st2 || st });
   } catch (e) { return await set('QUEUED', 'stopped before eBay answered: ' + String(e && e.message || e).slice(0, 160) + ' — tried again on the next tick (eBay is re-read first)'); }
 }
+/* ===== 17 Dec 2026 (owner): REFUND THE BUYER on a not-delivered item-not-received request (see stepinRefundable).
+   Only on a person's own press and its confirmation, one request at a time, never twice: the row is claimed first
+   (REFUNDING), then eBay's request, the order and the courier are read again — the money goes only when the request is
+   still open and not with eBay, nothing is back on the order yet, and neither the courier nor eBay's own tracking shows
+   the parcel delivered. eBay's own refund on the request: Post-Order issue_refund on the inquiry (a FULL refund of the
+   request's claim — eBay's page names no amount field; eBay closes the request), signed like every money call. A parcel
+   that turned up delivered meanwhile is NOT refunded: the row says why and is read afresh. After the money: the row
+   (REFUNDED, who, when, how much, eBay's answer), the Engine's record (cs_auto INR_REFUND + audit), a Management bell —
+   and the press writes the refund on the account's RETURNS & REFUNDS tab behind its answer (stepinRefundSheet). */
+async function csStepInRefundOne(env, ref, by, byName) {
+  const t0 = Date.now(), nowIso = new Date().toISOString(), staleIso = new Date(Date.now() - 3 * 60000).toISOString();
+  const who = String(byName || by || 'a person').slice(0, 60);
+  const cl = await env.DB.prepare("UPDATE cs_stepin SET refund_prev = CASE WHEN status = 'REFUNDING' THEN refund_prev ELSE status END, status = 'REFUNDING', claimed_at = ?2, refund_by = ?3, refund_note = '' WHERE ref = ?1 AND kind = 'INR' AND COALESCE(refund_at, '') = '' AND (status IN ('HELD','CHECKED','FAILED') OR (status = 'REFUNDING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?4)))")
+    .bind(ref, nowIso, who, staleIso).run().catch(() => ({ meta: { changes: 0 } }));
+  if (!cl.meta || !cl.meta.changes) {
+    const r0 = await env.DB.prepare('SELECT status, refund_at FROM cs_stepin WHERE ref = ?1').bind(ref).first().catch(() => null);
+    return { ref, status: 'REFUSED', note: !r0 ? 'not on the box any more' : r0.refund_at ? 'already refunded ' + csAutoUk(r0.refund_at) + ' UK — never twice' : r0.status === 'REFUNDING' ? 'eBay is being asked for this refund right now' : 'not refundable from here (' + String(r0.status || '?').toLowerCase().replace(/_/g, ' ') + ')' };
+  }
+  const row = await env.DB.prepare('SELECT * FROM cs_stepin WHERE ref = ?1').bind(ref).first();
+  /* nothing went to eBay: the row goes back as it was (or is read afresh), with the reason on it */
+  const back = async (note, recheck) => {
+    await env.DB.prepare("UPDATE cs_stepin SET status = CASE WHEN ?3 = 1 THEN 'CHECKING' WHEN refund_prev IN ('HELD','CHECKED','FAILED') THEN refund_prev ELSE 'HELD' END, refund_note = ?2, claimed_at = '' WHERE ref = ?1 AND status = 'REFUNDING'")
+      .bind(ref, ('NOT refunded ' + csAutoUk(new Date().toISOString()) + ' UK — ' + String(note)).slice(0, 400), recheck ? 1 : 0).run().catch(() => {});
+    return { ref, account: row.account, inquiry_id: row.inquiry_id, status: 'NOT_REFUNDED', note: String(note), ms: Date.now() - t0 };
+  };
+  const url = 'https://api.ebay.com/post-order/v2/inquiry/' + encodeURIComponent(row.inquiry_id);
+  let f = null, st = '', amt = 0, r = null;
+  try {
+    const g = await csAutoPostOrder(env, row.account, 'GET', url);
+    if (!g.ok || !g.json) return await back('eBay did not give the request (HTTP ' + g.status + ') — nothing sent; press Refund again in a minute');
+    f = await stepinInrFacts(env, row.account, g.json, await tfFlag(env, 'cs_stepin_dispatch', 'ebay'));
+    st = String(f.status || '');
+    if (f.escalated_at || /ESCALAT/i.test(st)) return await back('the request is with eBay now (escalated' + (f.escalated_at ? ' ' + csAutoUk(f.escalated_at) + ' UK' : '') + ') — eBay decides it; nothing sent', true);
+    if (/CLOSED/i.test(st)) return await back('eBay shows the request closed (' + st.replace(/_/g, ' ').toLowerCase() + ') — nothing to refund; nothing sent', true);
+    /* the order must be read and be THIS request's order (item and buyer), so what the buyer already has back is known */
+    if (!f.order_id || !f.order_ok || f.refunded == null) return await back('the order could not be read and matched to the request on eBay just now' + (f.order_id ? ' (order ' + f.order_id + ')' : ' (no order found)') + ', so what the buyer already has back is not known — nothing sent');
+    if (Number(f.refunded) > 0.004) return await back('the buyer already has £' + Number(f.refunded).toFixed(2) + ' back on order ' + (f.order_id || '?') + ' — nothing sent');
+    if (f.delivered) return await back('the courier now shows the parcel DELIVERED' + (f.delivered_at ? ' ' + stepinDay(f.delivered_at) : '') + ' — not refunded; the row is read again', true);
+    if (/DELIVERED/i.test(String(f.ebay_track || ''))) return await back("eBay's own tracking now shows the parcel DELIVERED — not refunded (a step-in is the answer there); the row is read again", true);
+    amt = Math.round((Number(f.claim) || Number(row.claim) || 0) * 100) / 100;
+    r = await csAutoSignedPost(env, row.account, url + '/issue_refund', { comments: { content: 'Full refund issued.' } });
+  } catch (e) { return await back('stopped before eBay answered: ' + String(e && e.message || e).slice(0, 160) + ' — press Refund again (eBay is read first, so a refund that landed is never sent twice)'); }
+  const rr = ((r && r.json) || {}).refundResult || {}, rst = String(rr.refundStatus || '');
+  /* a 5xx may or may not have landed: the next press reads the request first (a refunded request shows closed) */
+  if (!r.ok || /^FAILED$/i.test(rst)) return await back('eBay refused the refund (HTTP ' + r.status + (rst ? ', ' + rst : '') + '): ' + String(r.text || '').slice(0, 220));
+  /* the money went: every record below stands on its own, and none of them can undo or repeat the refund */
+  const doneIso = new Date().toISOString();
+  let st2 = '';
+  try { const g2 = await csAutoPostOrder(env, row.account, 'GET', url); st2 = String(((g2 && g2.json) || {}).status || ''); } catch (e) {}
+  const words = 'refunded £' + amt.toFixed(2) + ' in full on the request ' + csAutoUk(doneIso) + ' UK by ' + who + (rst ? ' · eBay: ' + rst.toLowerCase() + (rr.refundSource ? ' (' + String(rr.refundSource).toLowerCase().replace(/_/g, ' ') + ')' : '') : ' · eBay accepted it') + (st2 ? ' · request now ' + st2.replace(/_/g, ' ').toLowerCase() : '');
+  const courier = String(f.latest_desc || f.trace_desc || '').replace(/\.$/, '').slice(0, 100);
+  await env.DB.prepare("UPDATE cs_stepin SET status = 'REFUNDED', refund_at = ?2, refund_amount = ?3, refund_note = ?4, outcome = ?5, concluded_at = ?2, ebay_status = CASE WHEN ?6 != '' THEN ?6 ELSE ebay_status END, order_id = CASE WHEN COALESCE(order_id, '') = '' THEN ?7 ELSE order_id END, claimed_at = '' WHERE ref = ?1")
+    .bind(ref, doneIso, amt, words.slice(0, 400), ('refunded £' + amt.toFixed(2) + ' in full — the parcel was not delivered' + (courier ? ' (courier: ' + courier + ')' : '')).slice(0, 300), st2, f.order_id || '').run().catch(() => {});
+  await ensureCsAutoSchema(env).catch(() => {});
+  await csAutoPut(env, 'INR_REFUND:' + row.inquiry_id, { kind: 'INR_REFUND', account: row.account, ref: row.inquiry_id, order_id: f.order_id || row.order_id || '', buyer: f.buyer || row.buyer || '', item_id: f.item_id || row.item_id || '', amount: amt, decision: 'REFUND', status: 'DONE', note: words, mode: 'BY HAND', done_at: doneIso }).catch(() => {});
+  await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_STEP_IN_REFUND', ?2, ?3, ?4, datetime('now'))").bind(String(by || ''), (row.account + ' request ' + row.inquiry_id + (f.order_id ? ' order ' + f.order_id : '')).slice(0, 200), st, words.slice(0, 300)).run().catch(() => {});
+  await queueNotify(env, 'management', 'refund_sent', '💷 REFUNDED £' + amt.toFixed(2) + ' in full — ' + row.account + ' · item-not-received request ' + row.inquiry_id + (f.order_id ? ' · order ' + f.order_id : '') + (f.title ? ' · ' + String(f.title).slice(0, 50) : '') + ' — the parcel was not delivered' + (courier ? ' (courier: ' + courier + ')' : '') + ' · from the step-in box by ' + who, 'stepin:refund:' + row.inquiry_id).catch(() => {});
+  return { ref, account: row.account, inquiry_id: row.inquiry_id, order_id: f.order_id || row.order_id || '', item_id: f.item_id || row.item_id || '', buyer: f.buyer || row.buyer || '', title: f.title || row.title || '', status: 'REFUNDED', amount: amt, note: words, ms: Date.now() - t0 };
+}
+/* the refund on the account's tab of the month's RETURNS & REFUNDS workbook (the team's record of every refund): the order's
+   own row learns FINAL RESULT + EBAY REFUND (blank cells only), else a new row goes on in the team's columns — ISSUE from
+   the tab's own list ("not received"), CASE ID = the request. One bridge call at a time (the bridge holds one lock). */
+async function stepinRefundSheet(env, x) {
+  const cfg = await returnsCfg(env);
+  if (!cfg.url || !cfg.key) return 'RETURNS not written: the returns bridge is not configured';
+  if (!x.order_id) return 'RETURNS not written: no order number known';
+  const want = (cfg.tabs || {})[x.account] || RETURNS_TAB_DEFAULT[x.account];
+  if (!want) return 'RETURNS not written: no RETURNS tab known for ' + x.account;
+  const rt = await returnsRealTab(cfg, { sheet: 'returns' }, want);
+  const amt = Math.round((Number(x.amount) || 0) * 100) / 100;
+  const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: x.order_id, keys: [{ header: 'E-BEY ORDER NUMBER', value: x.order_id }], cells: { 'FINAL RESULT': 'FULL REFUND', 'EBAY REFUND': amt } }] }] });
+  if (fr && fr[0] && fr[0].error) throw new Error('RETURNS ' + rt.trim() + ': ' + fr[0].error);
+  const hit = ((fr && fr[0] || {}).filled || [])[0];
+  if (hit && hit.row) return 'RETURNS ' + rt.trim() + ' row ' + hit.row + ' (' + ((hit.written || []).join(', ') || 'already filled by the team') + ')';
+  const fx = await returnsRowFacts(env, { account: x.account, order_id: x.order_id, item_id: x.item_id, buyer: x.buyer, payload_json: '{}' }, {});
+  const w = (CS_NAT_SHEET_WORDS && CS_NAT_SHEET_WORDS.WIMO) || { issue: ['not received'] };
+  const cells = { 'DATE': new Date().toISOString().slice(0, 10), 'CASE ID': x.inquiry_id, 'E-BEY ORDER NUMBER': x.order_id, 'ISSUE': { pick: w.issue, fallback: 'Item not received' }, 'PRODUCT NAME': fx.title || x.title || '', 'PRODUCT ORDER EARNING': fx.earning, 'ALI EXPRESS ORDER NUMBER': fx.ali, 'ALI EXPRESS COST': fx.cost, 'CUSTOMER ADDRESS DETAIL': fx.address, 'TRACKING': fx.tracking, 'EMAIL': fx.email || '', 'QTY': String(fx.qty || 1), 'FINAL RESULT': 'FULL REFUND', 'EBAY REFUND': amt };
+  const ar = await returnsBridge(cfg, { action: 'append', sheet: 'returns', tab: rt, rows: [{ ref: x.order_id, cells, keys: [{ header: 'E-BEY ORDER NUMBER', value: x.order_id }] }] });
+  const a = ((ar && ar.added) || [])[0], s = ((ar && ar.skipped) || [])[0];
+  return 'RETURNS ' + rt.trim() + ' row ' + ((a && a.row) || (s && s.dup && s.dup.row) || '?') + (a ? ' (new row)' : ' (already there)');
+}
+/* every refunded request whose RETURNS row is not written yet — after the press (behind its answer) and on the hourly tick
+   (a write cut short is tried again; refund_sheet holds the outcome). One at a time, each claimed first. */
+async function stepinRefundSheetSweep(env, max) {
+  const stale = new Date(Date.now() - 10 * 60000).toISOString(), retry = new Date(Date.now() - 50 * 60000).toISOString(), floor = new Date(Date.now() - 4 * 86400000).toISOString();
+  const rs = await env.DB.prepare("SELECT ref, account, inquiry_id, order_id, item_id, buyer, title, refund_amount FROM cs_stepin WHERE refund_at != '' AND refund_at >= ?3 AND (COALESCE(refund_sheet, '') = '' OR (refund_sheet LIKE 'WRITING %' AND substr(refund_sheet, 9, 24) < ?1) OR (refund_sheet LIKE 'ERR %' AND substr(refund_sheet, 5, 24) < ?2)) ORDER BY refund_at ASC LIMIT ?4")
+    .bind(stale, retry, floor, Number(max) || 3).all().catch(() => ({ results: [] }));
+  const out = [];
+  for (const r of (rs.results || [])) {
+    const cur = await env.DB.prepare('SELECT refund_sheet FROM cs_stepin WHERE ref = ?1').bind(r.ref).first().catch(() => null);
+    const mine = 'WRITING ' + new Date().toISOString();
+    const c = await env.DB.prepare('UPDATE cs_stepin SET refund_sheet = ?2 WHERE ref = ?1 AND COALESCE(refund_sheet, \'\') = ?3').bind(r.ref, mine, String((cur && cur.refund_sheet) || '')).run().catch(() => ({ meta: { changes: 0 } }));
+    if (!c.meta || !c.meta.changes) continue;
+    let res;
+    try { res = await stepinRefundSheet(env, { account: r.account, inquiry_id: r.inquiry_id, order_id: r.order_id, item_id: r.item_id, buyer: r.buyer, title: r.title, amount: r.refund_amount }); }
+    catch (e) { res = 'ERR ' + new Date().toISOString() + ' ' + String(e && e.message || e).slice(0, 200); }
+    await env.DB.prepare('UPDATE cs_stepin SET refund_sheet = ?2 WHERE ref = ?1 AND refund_sheet = ?3').bind(r.ref, String(res).slice(0, 300), mine).run().catch(() => {});
+    out.push({ ref: r.ref, sheet: String(res).slice(0, 300) });
+  }
+  return out;
+}
 /* the night run: every queued request whose step-in eBay has opened, four at a time; the owner gets the night's report */
 async function csStepInRun(env, opts) {
   opts = opts || {};
@@ -8583,6 +8850,8 @@ async function csStepInCron(env) {
   await csStepInWork(env, 20000).catch(() => {});
   await csStepInWatch(env, {});
   if (h === 9) await csStepInStaleDigest(env).catch(() => {});
+  /* 17 Dec 2026: a refund from the box whose RETURNS row did not go behind the press goes now */
+  await stepinRefundSheetSweep(env, 3).catch(e => console.log('stepin refund sheet', String(e && e.message || e).slice(0, 160)));
 }
 async function csAutoWatch(env) {
   if ((await tfFlag(env, 'cs_auto_watch', 'on')) === 'off') return;
@@ -35621,10 +35890,42 @@ const ROUTES = {
          eBay is answering right now (a fresh send) cannot be cleared. Clearing moves no money and writes no sheet. */
       const nowIso = new Date().toISOString(), by = String(ctx.email || '');
       const refsOf = (a) => (Array.isArray(a) ? a : []).map(String).filter(Boolean).slice(0, 300);
-      const doneRefs = refsOf(p.done), backRefs = refsOf(p.undone);
+      const doneRefs = refsOf(p.done), backRefs = refsOf(p.undone), remRefs = refsOf(p.remove);
       for (const ref of doneRefs) await ctx.env.DB.prepare("UPDATE cs_refund_box SET cleared_at = ?2, cleared_by = ?3 WHERE ref = ?1 AND (cleared_at = '' OR cleared_at IS NULL) AND NOT (status = 'SENDING' AND claimed_at >= ?4)").bind(ref, nowIso, by, new Date(Date.now() - 3 * 60000).toISOString()).run();
-      for (const ref of backRefs) await ctx.env.DB.prepare("UPDATE cs_refund_box SET cleared_at = '', cleared_by = '' WHERE ref = ?1").bind(ref).run();
+      /* 17 Dec 2026 (owner): "next to Done, a Remove — so I can supersede and remove any case myself". Remove takes an
+         unsent row off the box for good: no refund is ever sent from it (Send refuses it), the hourly build leaves it
+         alone, the reconciliation counts it as placed, and its Midnight row's SYSTEM RESULT says who removed it and when
+         (so the team sees it too). "Bring back" restores the status it had. Moves no money. A row eBay is answering right
+         now (SENDING), or one already refunded, cannot be removed. */
+      const who = String((ctx.user && ctx.user.name) || by);
+      const sheetJobs = [], removed = [], notRemoved = [];
+      for (const ref of remRefs) {
+        const txt = 'REMOVED FROM THE REFUND BOX by ' + who + ' · ' + csAutoUk(nowIso) + ' UK — no refund sent';
+        const c = await ctx.env.DB.prepare("UPDATE cs_refund_box SET removed_prev = status, status = 'REMOVED', removed_at = ?2, removed_by = ?3, cleared_at = ?2, cleared_by = ?4, sheet_text = ?5, sheet_err = '', sheet_try = '' WHERE ref = ?1 AND status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY','REMOVED','SENDING')")
+          .bind(ref, nowIso, who, by, txt).run().catch(() => ({ meta: { changes: 0 } }));
+        if (!c.meta || !c.meta.changes) { notRemoved.push(ref); continue; }
+        removed.push(ref);
+        const x = await ctx.env.DB.prepare('SELECT row_no, cols FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+        let cols = {}; try { cols = JSON.parse((x && x.cols) || '{}'); } catch (e) {}
+        if (x) sheetJobs.push({ ref, row_no: x.row_no, cols, sheet_text: txt, fill_date: false });
+      }
+      for (const ref of backRefs) {
+        const was = await ctx.env.DB.prepare('SELECT status, removed_prev, row_no, cols FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
+        if (was && was.status === 'REMOVED') {
+          /* back as it was (eBay is read again before any money, and the next hourly build refreshes it) */
+          const prev = /^(AWAITING|FAILED|ALREADY|BLOCKED|CHECK|INR)$/.test(String(was.removed_prev || '')) ? String(was.removed_prev) : 'BLOCKED';
+          const txt = 'BROUGHT BACK into the refund box by ' + who + ' · ' + csAutoUk(nowIso) + ' UK';
+          const c = await ctx.env.DB.prepare("UPDATE cs_refund_box SET status = ?2, cleared_at = '', cleared_by = '', removed_at = '', removed_by = '', removed_prev = '', sheet_text = ?3, sheet_err = '', sheet_try = '' WHERE ref = ?1 AND status = 'REMOVED'").bind(ref, prev, txt).run().catch(() => ({ meta: { changes: 0 } }));
+          let cols = {}; try { cols = JSON.parse(was.cols || '{}'); } catch (e) {}
+          if (c.meta && c.meta.changes) sheetJobs.push({ ref, row_no: was.row_no, cols, sheet_text: txt, fill_date: false });
+          continue;
+        }
+        await ctx.env.DB.prepare("UPDATE cs_refund_box SET cleared_at = '', cleared_by = '' WHERE ref = ?1").bind(ref).run();
+      }
       if (doneRefs.length || backRefs.length) await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_BOX_CLEAR', ?2, '', ?3, datetime('now'))").bind(by, doneRefs.concat(backRefs).join(',').slice(0, 300), (doneRefs.length ? 'done ' + doneRefs.length : '') + (backRefs.length ? ' back ' + backRefs.length : '')).run().catch(() => {});
+      if (remRefs.length) await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'REFUND_BOX_REMOVE', ?2, '', ?3, datetime('now'))").bind(by, remRefs.join(',').slice(0, 300), 'removed ' + removed.length + (notRemoved.length ? ' · refused ' + notRemoved.join(',') : '')).run().catch(() => {});
+      /* the Midnight rows learn it behind the answer (one bridge call at a time); a write that fails is tried again below */
+      if (sheetJobs.length) { if (ctx.waitUntil) ctx.waitUntil(csRefundBoxSheet(ctx.env, sheetJobs).catch(() => {})); else await csRefundBoxSheet(ctx.env, sheetJobs).catch(() => {}); }
       const day = csAutoUkDay(Date.now());
       /* 15 Dec 2026: a finished row whose Midnight row is still unwritten (the batch ran out of time, or Google refused)
          is written again here, four at a time, no more than once every 90 s — while the page reads the box after a Send */
@@ -35633,9 +35934,16 @@ const ROUTES = {
         const due = await ctx.env.DB.prepare("SELECT ref, row_no, cols, status, sheet_text FROM cs_refund_box WHERE status IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') AND sheet_text != '' AND sent_at >= ?1 AND sent_at <= ?2 AND note NOT LIKE '%sheet written%' AND (sheet_try = '' OR sheet_try IS NULL OR sheet_try <= ?3) LIMIT 4")
           .bind(ago(12 * 3600000), ago(45000), ago(90000)).all().catch(() => ({ results: [] }));
         const dd = (due.results || []).map(x => { let c = {}; try { c = JSON.parse(x.cols || '{}'); } catch (e) {} return { ref: x.ref, row_no: x.row_no, cols: c, sheet_text: x.sheet_text, fill_date: x.status !== 'CLOSED_ON_EBAY' }; });
+        /* 17 Dec 2026: a Remove / Bring back whose Midnight note did not go (the date column is never touched for these) */
+        if (!sheetJobs.length) {
+          const due2 = await ctx.env.DB.prepare("SELECT ref, row_no, cols, sheet_text FROM cs_refund_box WHERE sheet_text != '' AND sheet_err != '' AND (status = 'REMOVED' OR sheet_text LIKE 'BROUGHT BACK%') AND (sheet_try = '' OR sheet_try IS NULL OR (sheet_try <= ?1 AND sheet_try >= ?2)) LIMIT 2")
+            .bind(ago(90000), ago(12 * 3600000)).all().catch(() => ({ results: [] }));
+          for (const x of (due2.results || [])) { let c = {}; try { c = JSON.parse(x.cols || '{}'); } catch (e) {} dd.push({ ref: x.ref, row_no: x.row_no, cols: c, sheet_text: x.sheet_text, fill_date: false }); }
+        }
         if (dd.length) ctx.waitUntil(csRefundBoxSheet(ctx.env, dd).catch(() => {}));
       }
-      const rs = await ctx.env.DB.prepare("SELECT * FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND (status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') OR substr(sent_at, 1, 10) >= ?1) ORDER BY CASE WHEN status IN ('AWAITING','FAILED','ALREADY','CHECK','SENDING','BLOCKED') THEN 0 ELSE 1 END, deadline ASC, added_at ASC LIMIT 300").bind(new Date(Date.now() - 36 * 3600000).toISOString().slice(0, 10)).all().catch(() => ({ results: [] }));
+      /* 17 Dec 2026: a row held by the buyer's open item-not-received request (INR) is listed first, red */
+      const rs = await ctx.env.DB.prepare("SELECT * FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND (status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') OR substr(sent_at, 1, 10) >= ?1) ORDER BY CASE WHEN status = 'INR' THEN 0 WHEN status IN ('AWAITING','FAILED','ALREADY','CHECK','SENDING','BLOCKED') THEN 1 ELSE 2 END, deadline ASC, added_at ASC LIMIT 300").bind(new Date(Date.now() - 36 * 3600000).toISOString().slice(0, 10)).all().catch(() => ({ results: [] }));
       const last = await ctx.env.DB.prepare('SELECT MAX(checked_at) AS t FROM cs_refund_box').first().catch(() => null);
       const J = (s) => { try { return JSON.parse(s || 'null'); } catch (e) { return null; } };
       const pullRec = J(await tfFlag(ctx.env, 'cs_refund_box_pull', ''));
@@ -35646,7 +35954,7 @@ const ROUTES = {
       /* 14 Dec 2026: a row decided from this box (Approve / Disapprove) stays listed with who decided it until the next
          hourly read of the sheet, so the press shows here as well as on the sheet */
       const sheet = sheetRec ? { at: sheetRec.at, tab: sheetRec.tab, looked: sheetRec.looked, rows: (sheetRec.rows || []).filter(x => (/^(URGENT|PENDING|REVIEW|APPROVED)$/.test(String(x.state)) || x.pending || x.err || (x.state === 'DISAPPROVED' && x.by)) && !(x.state === 'APPROVED' && inBox.has(String(x.id)))) } : null;
-      const cl = await ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
+      const cl = await ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id, removed_at, removed_by, removed_prev, inr FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
       const recon = reconNow || J(await tfFlag(ctx.env, 'cs_refund_recon', ''));
       /* 16 Dec 2026 (owner): every row carries its ORDER EARNING (order total − eBay's fees on the sale), and the box carries
          this UK month's refunds — how many, and their order earning */
@@ -35660,7 +35968,7 @@ const ROUTES = {
       const withEarn = (r) => { const o = earn[oidOf(r)]; return { earning: o ? o.earning : null, order_total: o ? o.sold : null }; };
       if (recon && Array.isArray(recon.cleared_open)) recon.cleared_open = recon.cleared_open.map(x => { const o = earn[oidByRef[String(x.id || '')] || '']; return Object.assign({}, x, { earning: o ? o.earning : null }); });
       let month = null; try { month = await csMonthMoney(ctx.env); } catch (e) { month = null; }
-      return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, month, cleared: (cl.results || []).map(r => Object.assign({}, r, withEarn(r))), rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 3 * 60000); return Object.assign({}, r, { checks: ch, plan: pl, stale }, withEarn(r)); }) };
+      return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, month, remove: remRefs.length ? { removed, not_removed: notRemoved } : null, cleared: (cl.results || []).map(r => Object.assign({}, r, { inr: J(r.inr) }, withEarn(r))), rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = r.status === 'SENDING' && (!r.claimed_at || Date.parse(r.claimed_at) < Date.now() - 3 * 60000); return Object.assign({}, r, { checks: ch, plan: pl, stale, inr: J(r.inr) }, withEarn(r)); }) };
     },
   },
   /* 15 Dec 2026: eBay answered 404 "resource not found" (errorId 2002) to the owner's Send on an order refund (Yaseen
@@ -35806,15 +36114,19 @@ const ROUTES = {
         if (lease.meta && lease.meta.changes) ctx.waitUntil(csStepInWork(env, 25000).catch(() => {}));
       }
       const old = new Date(Date.now() - 14 * 86400000).toISOString();
-      const rs = await env.DB.prepare("SELECT * FROM cs_stepin WHERE status != 'DISMISSED' AND NOT (status IN ('CONCLUDED','CLOSED','NOT_INR') AND COALESCE(NULLIF(concluded_at, ''), checked_at, '') < ?1) ORDER BY CASE status WHEN 'CHECKING' THEN 0 WHEN 'CHECKED' THEN 1 WHEN 'FAILED' THEN 2 WHEN 'HELD' THEN 3 WHEN 'QUEUED' THEN 4 WHEN 'SENDING' THEN 5 WHEN 'STEPPED_IN' THEN 6 WHEN 'WATCHING' THEN 7 WHEN 'CONCLUDED' THEN 8 ELSE 9 END, opens_at ASC, added_at ASC LIMIT 300").bind(old).all().catch(() => ({ results: [] }));
+      /* 17 Dec 2026: a request refunded from the box (REFUNDED) stays listed like a concluded one, 14 days */
+      const rs = await env.DB.prepare("SELECT * FROM cs_stepin WHERE status != 'DISMISSED' AND NOT (status IN ('CONCLUDED','CLOSED','NOT_INR','REFUNDED') AND COALESCE(NULLIF(concluded_at, ''), checked_at, '') < ?1) ORDER BY CASE status WHEN 'CHECKING' THEN 0 WHEN 'CHECKED' THEN 1 WHEN 'FAILED' THEN 2 WHEN 'HELD' THEN 3 WHEN 'REFUNDING' THEN 3 WHEN 'QUEUED' THEN 4 WHEN 'SENDING' THEN 5 WHEN 'STEPPED_IN' THEN 6 WHEN 'WATCHING' THEN 7 WHEN 'CONCLUDED' THEN 8 WHEN 'REFUNDED' THEN 8 ELSE 9 END, opens_at ASC, added_at ASC LIMIT 300").bind(old).all().catch(() => ({ results: [] }));
       const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
       const rows = (rs.results || []).map(stepinRowOut);
+      /* 17 Dec 2026 (owner, 16 Dec: "show its ORDER EARNING wherever you show a price"): each request's order earning, for
+         the Refund button and its confirmation (what the buyer gets back stays the request's claim) */
+      try { const eo = await csOrderEarnings(env, rows.map(r => r.order_id)); for (const r of rows) { const o = eo[String(r.order_id || '')]; r.earning = o ? o.earning : null; r.order_total = o ? o.sold : null; } } catch (e) {}
       const ib = await env.DB.prepare("SELECT token, status, note, refs, at FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING','NOT_FOUND','NOT_INR') OR (status = 'DONE' AND note != '' AND at >= ?1) ORDER BY at DESC LIMIT 100").bind(new Date(Date.now() - 86400000).toISOString()).all().catch(() => ({ results: [] }));
       const runs = await env.DB.prepare('SELECT at, kind, report FROM cs_stepin_runs ORDER BY id DESC LIMIT 6').all().catch(() => ({ results: [] }));
       /* proof the hourly tick is alive: runJob's own record of the job (a success clears last_error) */
       const tk = await env.DB.prepare("SELECT last_ok, last_error FROM sync_state WHERE job = 'csStepInCron' AND account = ''").first().catch(() => null);
       const tick = tk ? { ok: tk.last_ok ? String(tk.last_ok).replace(' ', 'T') + 'Z' : '', err: String(tk.last_error || '').slice(0, 200) } : null;
-      const cl = await env.DB.prepare("SELECT ref, kind, account, inquiry_id, case_id, order_id, buyer, title, prev_status, cleared_at, cleared_by, note, claim FROM cs_stepin WHERE status = 'DISMISSED' ORDER BY cleared_at DESC LIMIT 60").all().catch(() => ({ results: [] }));
+      const cl = await env.DB.prepare("SELECT ref, kind, account, inquiry_id, case_id, order_id, buyer, title, prev_status, cleared_at, cleared_by, note, claim, refund_at, refund_amount FROM cs_stepin WHERE status = 'DISMISSED' ORDER BY cleared_at DESC LIMIT 60").all().catch(() => ({ results: [] }));
       let intake = null; try { intake = JSON.parse((await tfFlag(env, 'cs_stepin_intake', '')) || 'null'); } catch (e) { intake = null; }
       return { at: nowIso, uk_hour: csAutoUkHour(), next_run: stepinRunAt('', Date.now()), took, pending: work.pending || 0, tick, cleared: cl.results || [], intake,
         auto: await tfFlag(env, 'cs_stepin_auto', 'off'), dispatch: await tfFlag(env, 'cs_stepin_dispatch', 'ebay'), template: await stepinTpl(env), default_template: STEPIN_TPL_DEFAULT,
@@ -35851,6 +36163,35 @@ const ROUTES = {
         out.push(c.meta && c.meta.changes ? { ref, status: 'QUEUED' } : { ref, status: 'REFUSED', note: 'not sendable (already queued or sent, or a check failed)' });
       }
       return { at: nowIso, when, queued: out.filter(x => x.status === 'QUEUED').length, run_at: stepinRunAt('', Date.now()), results: out };
+    },
+  },
+  /* 17 Dec 2026 (owner): "Refund the buyer" on not-delivered item-not-received requests — {refs, confirm:'REFUND'}.
+     Only a person's own press (Management / Team Lead) after the page's confirmation; the Engine never refunds a request
+     by itself. Up to 12 a press, four to eBay at a time; each row is claimed and eBay, the order and the courier are read
+     again first (csStepInRefundOne). The work runs to its end even if the page goes away (waitUntil); the answer waits up
+     to 45 s and the page reads the rest off the box. The RETURNS rows go behind the answer, one at a time. */
+  csStepInRefund: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!csOwnerMay(ctx.user)) throw new AuthError('auth');
+      if (String(p.confirm || '') !== 'REFUND') throw new Error('SAY: confirm REFUND');
+      const env = ctx.env; await ensureStepIn(env);
+      const refs = Array.from(new Set((Array.isArray(p.refs) ? p.refs : []).map(String).filter(Boolean)));
+      if (!refs.length) throw new Error('SAY: pick at least one request');
+      if (refs.length > 12) throw new Error('SAY: at most 12 refunds a press — tick fewer');
+      const by = String(ctx.email || ''), name = String((ctx.user && ctx.user.name) || by), nowIso = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_STEP_IN_REFUND_PRESS', ?2, '', ?3, datetime('now'))").bind(by, refs.join(',').slice(0, 300), refs.length + ' request(s)').run().catch(() => {});
+      const out = [];
+      const job = (async () => {
+        for (let i = 0; i < refs.length; i += 4) out.push(...await Promise.all(refs.slice(i, i + 4).map(ref => csStepInRefundOne(env, ref, by, name).catch(e => ({ ref, status: 'NOT_REFUNDED', note: 'stopped: ' + String(e && e.message || e).slice(0, 200) })))));
+        await flushNotifyQueue(env).catch(() => {});
+      })();
+      /* the RETURNS rows after the money, behind the answer */
+      const after = job.then(() => (out.some(x => x.status === 'REFUNDED') ? stepinRefundSheetSweep(env, 12) : null)).catch(() => {});
+      if (ctx.waitUntil) ctx.waitUntil(after);
+      const finished = await Promise.race([job.then(() => true, () => true), new Promise(r => setTimeout(() => r(false), 45000))]);
+      const done = out.slice();
+      return { at: nowIso, finished, refunded: done.filter(x => x.status === 'REFUNDED').length, total: done.filter(x => x.status === 'REFUNDED').reduce((s, x) => s + (Number(x.amount) || 0), 0), results: done,
+        pending: refs.filter(r => !done.some(x => x.ref === r)) };
     },
   },
   /* the box's settings and row tools: {auto}, {dispatch}, {template}, {unqueue:[refs]}, {recheck:[refs]}, {dismiss:[refs]}, {clear_inbox} */
@@ -35915,14 +36256,14 @@ const ROUTES = {
       if (dis.length) {
         out.dismissed = []; out.not_dismissed = [];
         for (const ref of dis) {
-          const c = await env.DB.prepare("UPDATE cs_stepin SET prev_status = status, status = 'DISMISSED', cleared_at = ?2, cleared_by = ?4 WHERE ref = ?1 AND status != 'DISMISSED' AND NOT (status = 'SENDING' AND claimed_at >= ?3)").bind(ref, nowIso, new Date(Date.now() - 5 * 60000).toISOString(), who).run().catch(() => ({ meta: { changes: 0 } }));
+          const c = await env.DB.prepare("UPDATE cs_stepin SET prev_status = status, status = 'DISMISSED', cleared_at = ?2, cleared_by = ?4 WHERE ref = ?1 AND status != 'DISMISSED' AND NOT (status IN ('SENDING','REFUNDING') AND claimed_at >= ?3)").bind(ref, nowIso, new Date(Date.now() - 5 * 60000).toISOString(), who).run().catch(() => ({ meta: { changes: 0 } }));
           (c.meta && c.meta.changes ? out.dismissed : out.not_dismissed).push(ref);
         }
         out.cleared_at = nowIso;
       }
       /* a row that had not reached eBay (queued, ready, held) comes back to be checked again and sent again — "Bring back"
          never re-queues anything by itself; a case already with eBay (or decided) comes back as it was */
-      const KEEP = "prev_status IN ('STEPPED_IN','WATCHING','CONCLUDED','CLOSED','NOT_INR')";
+      const KEEP = "prev_status IN ('STEPPED_IN','WATCHING','CONCLUDED','CLOSED','NOT_INR','REFUNDED')";
       for (const ref of list(p.restore)) await env.DB.prepare("UPDATE cs_stepin SET status = CASE WHEN " + KEEP + " THEN prev_status ELSE 'CHECKING' END, batch = CASE WHEN " + KEEP + " THEN batch ELSE '' END, queued_at = CASE WHEN " + KEEP + " THEN queued_at ELSE '' END, prev_status = '', cleared_at = '', cleared_by = '', claimed_at = '' WHERE ref = ?1 AND status = 'DISMISSED'").bind(ref).run();
       if (p.clear_inbox) await env.DB.prepare("DELETE FROM cs_stepin_inbox WHERE status IN ('NOT_FOUND','NOT_INR','DONE')").run();
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_STEP_IN_SET', 'cs_stepin', '', ?2, datetime('now'))").bind(String(ctx.email || ''), JSON.stringify(Object.assign({}, p, { template: typeof p.template === 'string' ? '(text ' + p.template.length + ' chars)' : undefined })).slice(0, 300)).run().catch(() => {});
