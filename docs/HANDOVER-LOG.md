@@ -1232,3 +1232,23 @@ sync works through them. **TRAP: a pay-per-sale ad carries NO `adStatus` at all*
 A read-back that tests `adStatus == 'ACTIVE'`, or that stringifies a missing one, reads every healthy pay-per-sale ad
 as dead. Test for the presence of the ad record and `!= 'ARCHIVED'` instead. eBay set its own rate on the DYNAMIC
 campaigns (13.5% on the one inspected), as it does when `bidPercentage` is not sent.
+
+---
+
+## 2026-12-17 19:20 UTC · WINDOWS · Refunds in the six Sales Analysis books, AliExpress recoveries, refund history on the portal
+
+**What was done (owner's request and answers, 17 Dec).** Returns on every day tab from 1 Aug 2026 now hold the net money
+eBay Finances took, on the order's own day. Cancellations are never a return; a sale cancelled after its day closed is taken
+out of Sold with its fees and AliExpress cost. The Monthly Sheet, Dashboards and saved Overall Reports follow. AliExpress
+refunds typed in the AliExpress refunds sheet are added to profit on the eBay order's day, and each book has a tab
+`AliExpress Refund Recovery`. One account's Dashboard was still on November: it is now December, November saved as a report.
+
+**Files.** `apps-script/BooksRefunds.gs` (trigger `booksRefundTick`, 5 min, HEAD), `engine/worker.js` (`booksRefund*`,
+`refundLedger`), `frontend/view-refundHistory.js`. Switch and log: `booksRefundMode`, `booksRefundReport {log:1}`.
+
+**Verified.** Feed equals eBay Finances to the penny per account and month; each book read back day by day against the feed.
+
+**Open.** (1) Refunds on days with no day tab are not in the books. (2) Two August Overall Reports were saved half-built with
+September figures and were left as they are. (3) The 7am machine still writes Returns 0.00; the sync restores them within the hour.
+
+**Rule.** Set `booksRefundMode` to `off` before any manual surgery on a book, then back to `apply`.
