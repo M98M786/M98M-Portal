@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261217-1841';
+var BUILD = '20261217-1850';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -48737,7 +48737,7 @@ function saveSchedule() {
         /* 17 Dec (owner): the listings that reach the buyer fastest */
         '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd" style="display:flex;align-items:center;gap:10px;overflow:visible">Fastest and slowest listings <details class="tk-about" style="font-weight:400"><summary>How it works ▾</summary><div class="tk-aboutp"><div>A listing’s tier is <b>the day by which EVERY finished order was delivered</b>.</div><div><b>Fastest:</b> all by day 7 / 8 / 9 / 10.</div><div><b>Slowest:</b> all by day 11 / 12 / 13 / 14–15, or not all by day 15.</div><div>Day 1 = the order day · only finished order days (day 15 over).</div><div>Press a listing for its own curve.</div><div>Re-valued every day at 00:00, 12:00 and 17:00 UK.</div></div></details></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 17 Dec (owner, fifth word): listings that sell while their AliExpress supplier is gone */
-        '<div class="card enter d1" style="margin-bottom:14px" id="tkSupCard"><div class="hd">Supplier problems <span class="hint">every listing that sold in the last 28 days, with its supplier links 1 / 2 / 3 · the engine reads each page itself (live or gone), the Chrome extension reads stock and ships-to-UK · a link that comes back turns its row green and rings a bell, with the link number and the stock it came back with</span></div><div class="bd"><div id="tkSup"><div class="tk-empty">reading…</div></div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkSupCard"><div class="hd">Supplier problems <span class="hint">every listing that sold in the last 28 days, with its supplier links 1 / 2 / 3 · the Chrome extension reads each link the way a person would (there or gone, ships to the UK, stock) while this page is open; the engine only checks the page still exists · a link that comes back turns its row green and rings a bell, with the link number and the stock it came back with</span></div><div class="bd"><div id="tkSup"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 12 Dec (owner): every card from here down is a one-line drop-down, folded until pressed */
         '<details class="card enter d1 tk-fcard" id="tkListCard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span><span id="tkListHd">Orders</span></summary><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></details>' +
         '<details class="card enter d1 tk-fcard" id="tkAllBoxes" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></summary><div class="bd"><div class="bx">' +
@@ -49416,7 +49416,8 @@ function saveSchedule() {
   function spWhen(iso) { if (!iso) return '–'; try { return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); } catch (e) { return iso; } }
   function spState(l) {
     var st = l.state || '';
-    var pill = st === 'live' ? '<span class="pill ok">live</span>' : st === 'gone' ? '<span class="pill bad">gone</span>' : st === 'nouk' ? '<span class="pill bad">no UK</span>' : st === 'other' ? '<span class="pill">not AliExpress</span>' : st === 'blocked' ? '<span class="pill warn">blocked</span>' : '<span class="pill" style="opacity:.6">not read</span>';
+    /* live on Chrome's word is LIVE; live on the engine's word only means the page exists (AliExpress keeps the head of removed / not-for-UK products) */
+    var pill = st === 'live' ? (l.state_by === 'eyes' ? '<span class="pill ok" title="read in Chrome: the product is there and ships to the UK">live</span>' : '<span class="pill" style="border-color:var(--ok,#4fbf6a);color:var(--ok,#4fbf6a);opacity:.75" title="the engine sees the page; Chrome has not read it yet — AliExpress keeps the page of removed products, so this is not yet proof">page exists</span>') : st === 'gone' ? '<span class="pill bad">gone</span>' : st === 'nouk' ? '<span class="pill bad">no UK</span>' : st === 'other' ? '<span class="pill">not AliExpress</span>' : st === 'blocked' ? '<span class="pill warn" title="AliExpress rate-limited the engine; Chrome reads this one">rate-limited</span>' : '<span class="pill" style="opacity:.6">not read</span>';
     var extra = '';
     if (l.eyes_at) extra += '<span class="hint" title="read in Chrome ' + esc(spWhen(l.eyes_at)) + '">' + (l.eyes_qty >= 0 ? ' · ' + l.eyes_qty + ' in stock' : '') + (l.eyes_ship_uk === 0 ? ' · no UK' : l.eyes_ship_uk === 1 ? ' · UK ✓' : '') + '</span>';
     if (l.back_at && Date.now() - Date.parse(l.back_at) < 7 * 86400000) extra += ' <span class="pill ok" title="came back ' + esc(spWhen(l.back_at)) + '">▲ back' + (l.back_qty >= 0 ? ' · ' + l.back_qty : '') + '</span>';
@@ -49429,7 +49430,7 @@ function saveSchedule() {
     var all = (d.list || []).filter(function (x) { return x.d28 >= SP.min; });
     var inAcct = all.filter(function (x) { return !SP.acct || x.account === SP.acct; });
     var isBack = function (x) { return !!x.back; };
-    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
+    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['ok', 'Live · read in Chrome', function (x) { return x.kind === 'ok'; }], ['page_only', 'Page exists · awaiting Chrome read', function (x) { return x.kind === 'page_only'; }], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
     var kindFn = {}; KINDS.forEach(function (k) { kindFn[k[0]] = k[2]; });
     var shown = inAcct.filter(kindFn[SP.kind] || kindFn.problem);
     shown.sort(function (a, b) { return (isBack(b) - isBack(a)) || (b.d28 - a.d28) || (b.d90 - a.d90); });
@@ -49446,6 +49447,7 @@ function saveSchedule() {
       h += '<div class="tk-wrap"><table class="tk-at tk-sp"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>7D</th><th>28D</th><th>Per week</th><th>90D</th><th style="text-align:left">Link 1</th><th style="text-align:left">Link 2</th><th style="text-align:left">Link 3</th><th style="text-align:left">Came back</th><th>Last read</th></tr></thead><tbody>';
       shown.slice(0, 300).forEach(function (x) {
         var cls = isBack(x) ? 'green' : (x.kind === 'problem' || x.kind === 'problem_part') ? 'red' : x.kind === 'main_gone' ? 'amber' : '';
+        if (SP.kind === 'ok' && x.kind === 'ok') cls = 'green';   /* on the Live view, a Chrome-confirmed row reads green too */
         var lk = function (slot) { var l = (x.links || []).filter(function (y) { return y.slot === slot; })[0]; return '<td style="text-align:left">' + (l ? spState(l) : (slot === 1 && x.kind === 'nolink' && x.last_ali_order ? '<span class="hint">last AliExpress order ' + esc(x.last_ali_order) + '</span>' : '<span class="hint">–</span>')) + '</td>'; };
         var lastRead = (x.links || []).reduce(function (m, l) { return (l.checked_at > m ? l.checked_at : m); }, '');
         var isOpen = SP.open === x.item_id;
@@ -49475,34 +49477,41 @@ function saveSchedule() {
   /* the Chrome eyes: the page hands the extension the links that matter; the extension opens each in a background tab,
      reads the shipping line and the stock, and hands the readings back; the page files them with the engine */
   var SP_EYES_ID = 0;
+  /* While the tracking page is open, Chrome keeps reading: a batch of 40 links, the readings filed, a 45-second rest,
+     the next batch — until nothing is due (unread links first, gone / no-UK links every 2 hours, the rest daily).
+     With no extension answering, the page tries again in 10 minutes and says so on the card. */
+  var SP_EYES = { batchMs: 0 };
   function spEyesRun(byHand) {
     if (SP.eyesBusy) return;
-    SP.eyesBusy = true; SP.eyesNote = ''; spPaint();
-    api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 60 }).then(function (r) {
+    if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') return;
+    SP.eyesBusy = true; if (byHand) SP.eyesNote = ''; spPaint();
+    var again = function (ms) { clearTimeout(SP.eyesNext); SP.eyesNext = setTimeout(function () { spEyesRun(false); }, ms); };
+    api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 40 }).then(function (r) {
       var queue = (r && r.queue) || [];
-      if (!queue.length) { SP.eyesBusy = false; SP.eyesNote = 'nothing due for a Chrome read'; spPaint(); return; }
-      var id = ++SP_EYES_ID, got = false;
+      SP.eyesUnread = r && r.unread;
+      if (!queue.length) { SP.eyesBusy = false; SP.eyesNote = 'Chrome has read every link that was due' + (SP.eyesUnread > 0 ? '' : ' · all ' + 'links read at least once'); spPaint(); again(30 * 60000); return; }
+      var id = ++SP_EYES_ID, got = false; SP.eyesAck = 0;
       var onMsg = function (ev) {
         if (ev.source !== window || !ev.data || ev.data.m98m_eyes !== 'result' || ev.data.id !== id) return;
         got = true; window.removeEventListener('message', onMsg);
         var reads = ev.data.reads || [];
-        api('supplierEyesReport', { reads: reads }).then(function (o) { SP.eyesBusy = false; SP.eyesNote = 'Chrome read ' + reads.length + ' link' + (reads.length === 1 ? '' : 's') + (o && o.back ? ' · ' + o.back + ' came back' : ''); spLoad(true); })
-          ['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); });
+        if (!reads.length) { SP.eyesBusy = false; SP.eyesNote = 'the Chrome extension answered but read nothing' + (ev.data.error ? ' (' + ev.data.error + ')' : ''); spPaint(); again(10 * 60000); return; }
+        api('supplierEyesReport', { reads: reads }).then(function (o) {
+          SP.eyesBusy = false; SP.eyesDone = (SP.eyesDone || 0) + reads.length;
+          SP.eyesNote = 'Chrome read ' + SP.eyesDone + ' link' + (SP.eyesDone === 1 ? '' : 's') + ' this sitting' + (o && o.back ? ' · ' + o.back + ' came back' : '') + (SP.eyesUnread > 0 ? ' · ' + Math.max(0, SP.eyesUnread - reads.length) + ' still never read' : '') + ' · next batch in 45 s';
+          spLoad(true); again(45000);
+        })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); again(5 * 60000); });
       };
       window.addEventListener('message', onMsg);
       window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
-      setTimeout(function () { if (!got) { window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'no answer from the M98M Chrome extension (is it installed and reloaded?)'; spPaint(); } }, 12 * 60000);
-      setTimeout(function () { if (!got && !SP.eyesAck) { /* no ack in 15 s = the extension is not here */ window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'the M98M Chrome extension did not answer — install or reload it, then press Read links in Chrome'; spPaint(); } }, 15000);
-    })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = String((e && e.message) || e); spPaint(); });
+      setTimeout(function () { if (!got) { window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'no answer from the M98M Chrome extension in 15 minutes'; spPaint(); again(10 * 60000); } }, 15 * 60000);
+      setTimeout(function () { if (!got && !SP.eyesAck) { /* no ack in 15 s = the extension is not here */ window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'the M98M Chrome extension did not answer — install or reload it (chrome://extensions → reload arrow), then press Read links in Chrome now'; spPaint(); again(10 * 60000); } }, 15000);
+    })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = String((e && e.message) || e); spPaint(); again(5 * 60000); });
   }
   window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'ack') SP.eyesAck = Date.now(); });
   function spEyesSchedule() {
-    if (SP.eyesTimer) clearInterval(SP.eyesTimer);
-    SP.eyesTimer = setInterval(function () {
-      if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') return;
-      spEyesRun(false);
-    }, 2 * 3600000);
-    setTimeout(function () { if (String(location.hash || '').replace(/^#/, '').split('?')[0] === 'tracking') spEyesRun(false); }, 90000);
+    clearTimeout(SP.eyesNext);
+    SP.eyesNext = setTimeout(function () { spEyesRun(false); }, 60000);
   }
   /* the delivery curve: cumulative delivered by day N of the order (day 1 = the order day) */
   function curveSvg(list, T, d) {

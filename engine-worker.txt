@@ -2841,6 +2841,7 @@ async function ensureSupplierLinkSchema(env) {
     "CREATE TABLE IF NOT EXISTS supplier_links (item_id TEXT NOT NULL, slot INTEGER NOT NULL, url TEXT DEFAULT '', pid TEXT DEFAULT '', src TEXT DEFAULT '', state TEXT DEFAULT '', state_since TEXT DEFAULT '', checked_at TEXT DEFAULT '', checks INTEGER DEFAULT 0, gone_runs INTEGER DEFAULT 0, " +
       "back_at TEXT DEFAULT '', back_slot_note TEXT DEFAULT '', back_qty INTEGER DEFAULT -1, page_title TEXT DEFAULT '', eyes_at TEXT DEFAULT '', eyes_exists INTEGER DEFAULT -1, eyes_ship_uk INTEGER DEFAULT -1, eyes_qty INTEGER DEFAULT -1, eyes_price TEXT DEFAULT '', eyes_note TEXT DEFAULT '', last_error TEXT DEFAULT '', PRIMARY KEY (item_id, slot))",
     'CREATE INDEX IF NOT EXISTS idx_spl_checked ON supplier_links(checked_at)',
+    "ALTER TABLE supplier_links ADD COLUMN state_by TEXT DEFAULT ''",
     "CREATE TABLE IF NOT EXISTS supplier_events (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', item_id TEXT DEFAULT '', slot INTEGER DEFAULT 0, url TEXT DEFAULT '', from_state TEXT DEFAULT '', to_state TEXT DEFAULT '', qty INTEGER DEFAULT -1, by TEXT DEFAULT '', note TEXT DEFAULT '')",
     'CREATE INDEX IF NOT EXISTS idx_spe_item ON supplier_events(item_id, at)',
   ]);
@@ -2952,24 +2953,34 @@ async function splNotifyBack(env, item_id, slot, qty, by) {
   await notifyRole(env, 'Management', 'Supplier back: ' + String(title).slice(0, 60), msg, key);
   await notifyRole(env, 'Team Lead', 'Supplier back: ' + String(title).slice(0, 60), msg, key + ':tl');
 }
-/* one link's new reading folded into its row: two gone reads make GONE; a gone link reading live is BACK */
+/* one link's new reading folded into its row.
+   PROVEN 17 Dec: AliExpress keeps the page head (title) of a product the seller removed or that cannot be sold to the
+   UK — two suppliers the 16 Dec Chrome check found dead read "live" from the datacenter. So the engine's read only
+   says "the page exists" (state live, state_by engine); a Chrome reading (state_by eyes) is the judge: it outranks the
+   engine for good, and the engine can never turn a Chrome GONE into a BACK. Two engine gone reads (blank head) make
+   GONE; a Chrome gone/no-UK is immediate. BACK = a gone/no-UK link that Chrome reads live again (or, for an
+   engine-set gone, whose head returns). */
 async function splApply(env, row, read, by, extra) {
-  const now = new Date().toISOString(), prev = String(row.state || '');
-  let state = prev, goneRuns = Number(row.gone_runs) || 0, back = false, backQty = -1;
+  const now = new Date().toISOString(), prev = String(row.state || ''), prevBy = String(row.state_by || '');
+  let state = prev, stateBy = prevBy, goneRuns = Number(row.gone_runs) || 0, back = false, backQty = -1;
+  const dead = (s) => s === 'gone' || s === 'nouk';
   if (read.state === 'live') {
-    if (prev === 'gone' || prev === 'nouk') { back = true; backQty = (extra && extra.qty != null) ? extra.qty : -1; }
-    state = 'live'; goneRuns = 0;
-  } else if (read.state === 'gone' || read.state === 'nouk') {
-    goneRuns++;
-    if (goneRuns >= 2 || by === 'eyes') state = read.state;
-  } else if (read.state === 'other') { state = 'other'; }
-  else if (read.state === 'blocked' && !prev) { state = 'blocked'; }   /* an unread link the slider hid: marked so the 2-hour round and the Chrome eyes pick it up */
+    if (by === 'engine' && prevBy === 'eyes' && prev !== 'live') { /* Chrome's word stands; the engine only notes the page exists */ }
+    else {
+      if (dead(prev)) { back = true; backQty = (extra && extra.qty != null) ? extra.qty : -1; }
+      state = 'live'; stateBy = by; goneRuns = 0;
+    }
+  } else if (dead(read.state)) {
+    if (by === 'eyes') { state = read.state; stateBy = 'eyes'; goneRuns = 0; }
+    else { goneRuns++; if (goneRuns >= 2 && !(prevBy === 'eyes' && prev === 'live')) { state = read.state; stateBy = 'engine'; } }
+  } else if (read.state === 'other') { state = 'other'; stateBy = by; }
+  else if (read.state === 'blocked' && !prev) { state = 'blocked'; stateBy = by; }   /* an unread link the rate limit hid: marked so the 2-hour round and the Chrome eyes pick it up */
   /* blocked / error on a read link: the row keeps its state; only the check time and the error move */
   const since = state !== prev ? now : (row.state_since || now);
-  await env.DB.prepare("UPDATE supplier_links SET state = ?3, state_since = ?4, checked_at = ?5, checks = checks + 1, gone_runs = ?6, page_title = CASE WHEN ?7 != '' THEN ?7 ELSE page_title END, last_error = ?8, " +
+  await env.DB.prepare("UPDATE supplier_links SET state = ?3, state_since = ?4, checked_at = CASE WHEN ?12 = 'engine' THEN ?5 ELSE checked_at END, checks = checks + CASE WHEN ?12 = 'engine' THEN 1 ELSE 0 END, gone_runs = ?6, page_title = CASE WHEN ?7 != '' THEN ?7 ELSE page_title END, last_error = CASE WHEN ?12 = 'engine' THEN ?8 ELSE last_error END, state_by = ?13, " +
     'back_at = CASE WHEN ?11 = 1 THEN ?5 ELSE back_at END, back_qty = CASE WHEN ?11 = 1 THEN ?9 ELSE back_qty END, back_slot_note = CASE WHEN ?11 = 1 THEN ?10 ELSE back_slot_note END WHERE item_id = ?1 AND slot = ?2')
-    .bind(row.item_id, row.slot, state, since, now, goneRuns, (read.title || '').slice(0, 120), read.err || (read.state === 'blocked' ? 'blocked ' + (read.http || '') : ''), backQty, by === 'eyes' ? 'read in Chrome' : 'page live again', back ? 1 : 0).run();
-  if (state !== prev && (state === 'gone' || state === 'nouk' || state === 'live')) await splEvent(env, row.item_id, row.slot, row.url, prev, state, backQty, by, back ? 'BACK' : '');
+    .bind(row.item_id, row.slot, state, since, now, goneRuns, (read.title || '').slice(0, 120), read.err || (read.state === 'blocked' ? 'blocked ' + (read.http || '') : ''), backQty, by === 'eyes' ? 'read in Chrome' : 'page live again', back ? 1 : 0, by, stateBy).run();
+  if (state !== prev && (dead(state) || state === 'live')) await splEvent(env, row.item_id, row.slot, row.url, prev, state, backQty, by, back ? 'BACK' : '');
   if (back) await splNotifyBack(env, row.item_id, row.slot, backQty >= 0 ? backQty : null, by);
   return { state, back };
 }
@@ -3019,15 +3030,18 @@ async function splBoard(env) {
   const week = Date.now() - 7 * 86400000;
   const list = (its.results || []).map(it => {
     const links = (byItem[it.item_id] || []).map(l => ({ slot: l.slot, url: l.url, pid: l.pid, src: l.src, state: l.state, since: l.state_since, checked_at: l.checked_at, checks: l.checks, gone_runs: l.gone_runs, back_at: l.back_at, back_qty: l.back_qty, back_note: l.back_slot_note, page_title: l.page_title,
-      eyes_at: l.eyes_at, eyes_exists: l.eyes_exists, eyes_ship_uk: l.eyes_ship_uk, eyes_qty: l.eyes_qty, eyes_price: l.eyes_price, eyes_note: l.eyes_note, last_error: l.last_error }));
-    const live = links.filter(l => l.state === 'live'), dead = links.filter(l => l.state === 'gone' || l.state === 'nouk'), unknown = links.filter(l => !l.state || l.state === 'blocked' || l.state === 'error');
+      state_by: l.state_by || '', eyes_at: l.eyes_at, eyes_exists: l.eyes_exists, eyes_ship_uk: l.eyes_ship_uk, eyes_qty: l.eyes_qty, eyes_price: l.eyes_price, eyes_note: l.eyes_note, last_error: l.last_error }));
+    /* a link is LIVE only on Chrome's word; the engine's live means "the page exists" (AliExpress keeps the head of removed / not-for-UK products) */
+    const live = links.filter(l => l.state === 'live' && l.state_by === 'eyes'), pageOnly = links.filter(l => l.state === 'live' && l.state_by !== 'eyes');
+    const dead = links.filter(l => l.state === 'gone' || l.state === 'nouk'), unknown = links.filter(l => !l.state || l.state === 'blocked' || l.state === 'error');
     const main = links.find(l => l.slot === 1);
     const back = links.filter(l => l.back_at && Date.parse(l.back_at) > week).sort((a, b) => (a.back_at < b.back_at ? 1 : -1))[0] || null;
     let kind = '';
     if (!links.length) kind = 'nolink';
-    else if (dead.length && !live.length) kind = unknown.length ? 'problem_part' : 'problem';
-    else if (main && (main.state === 'gone' || main.state === 'nouk') && live.length) kind = 'main_gone';
+    else if (dead.length && !live.length && !pageOnly.length) kind = unknown.length ? 'problem_part' : 'problem';
+    else if (main && (main.state === 'gone' || main.state === 'nouk') && (live.length || pageOnly.length)) kind = 'main_gone';
     else if (live.length) kind = 'ok';
+    else if (pageOnly.length) kind = 'page_only';
     else kind = 'unchecked';
     return { item_id: it.item_id, account: it.account, title: it.title, image: it.image, status: it.status, d7: it.d7, d28: it.d28, d90: it.d90, per_week: Math.round(it.d28 / 4 * 100) / 100, last_sale: it.last_sale, last_ali_order: it.last_ali_order,
       links, kind, back: back ? { slot: back.slot, at: back.back_at, qty: back.back_qty, note: back.back_note } : null, events: (evByItem[it.item_id] || []).slice(0, 12) };
@@ -42516,13 +42530,15 @@ const ROUTES = {
   supplierEyesQueue: {
     auth: 'any', fn: async (p, ctx) => {
       await ensureSupplierLinkSchema(ctx.env);
-      const h2 = new Date(Date.now() - (Number(p.hours) || 2) * 3600000).toISOString();
+      /* every link gets a Chrome read: never read first (best sellers first), then gone / no-UK links every 2 hours
+         (that is where a BACK is seen), then everything else once a day */
+      const h2 = new Date(Date.now() - (Number(p.hours) || 2) * 3600000).toISOString(), d1 = new Date(Date.now() - 24 * 3600000).toISOString();
       const rs = await ctx.env.DB.prepare(
         "SELECT l.item_id, l.slot, l.url, l.state, l.eyes_at, i.d28 FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id " +
-        "WHERE l.pid != '' AND (l.eyes_at = '' OR l.eyes_at < ?1) AND (l.state IN ('gone','nouk','blocked','error','') " +
-        "  OR EXISTS (SELECT 1 FROM supplier_links x WHERE x.item_id = l.item_id AND x.state IN ('gone','nouk','blocked','error',''))) " +
-        "ORDER BY CASE WHEN l.state IN ('gone','nouk') THEN 0 WHEN l.state = '' THEN 1 ELSE 2 END, i.d28 DESC, l.eyes_at LIMIT ?2").bind(h2, Math.min(120, Number(p.limit) || 60)).all();
-      return { queue: (rs.results || []).map(r => ({ item_id: r.item_id, slot: r.slot, url: splCanon(r.url), state: r.state, eyes_at: r.eyes_at })), at: new Date().toISOString() };
+        "WHERE l.pid != '' AND (l.eyes_at = '' OR (l.eyes_at < ?1 AND l.state IN ('gone','nouk','blocked','error','')) OR l.eyes_at < ?3) " +
+        "ORDER BY CASE WHEN l.eyes_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, i.d28 DESC, l.eyes_at LIMIT ?2").bind(h2, Math.min(120, Number(p.limit) || 40), d1).all();
+      const left = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM supplier_links WHERE pid != '' AND eyes_at = ''").first().catch(() => null);
+      return { queue: (rs.results || []).map(r => ({ item_id: r.item_id, slot: r.slot, url: splCanon(r.url), state: r.state, eyes_at: r.eyes_at })), unread: left ? Number(left.n) : -1, at: new Date().toISOString() };
     },
   },
   supplierEyesReport: {
