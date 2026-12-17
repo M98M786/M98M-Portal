@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261217-1851';
+var BUILD = '20261217-1911';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -27707,6 +27707,13 @@ VIEWS.dashboard = {
   }
 
   function huPkDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); }
+  /* A hunter doing a couple a day reads as 1.4; one who sent three all month must not read as a
+     flat 0, so anything under one a day keeps a second decimal. Both are plain numbers, so the
+     portal's own column sort still compares them as figures. */
+  function huPerDay(n) {
+    var a = (Number(n) || 0) / 30;
+    return a >= 1 ? (Math.round(a * 10) / 10) : (Math.round(a * 100) / 100);
+  }
   function huIsHunter(rec) {
     var st = HU_PULSE.staff;
     if (!st) { return true; }   // registry not read yet / refused — show everyone rather than nobody
@@ -27765,6 +27772,7 @@ VIEWS.dashboard = {
     if (!HU_PULSE.hunts) { box.innerHTML = '<div class="spinner"></div>'; return; }
     var hunts = HU_PULSE.hunts, now = Date.now(), week = now - 7 * 86400000;
     var todayPk = huPkDay(now), ydayPk = huPkDay(now - 86400000), todayPkt = huTodayPkt();
+    var monthPk = todayPk.slice(0, 7), monthName = HU_MON[Number(todayPk.slice(5, 7)) - 1] || '';
     var S = { pending: [], fresh: [], returned: [], revision: [], approved7: [], rejected7: [], decided7: 0,
       today: [], yday: [], week: [], month: [] };
     var per = {}, others = {};
@@ -27772,7 +27780,7 @@ VIEWS.dashboard = {
       var st = huStr(rec.approval_status);
       var ts = Date.parse(huStr(rec.ts) || huStr(rec['Date Added']) || '') || 0;
       var isH = huIsHunter(rec), who = huHunterLabel(rec);
-      var p = per[who] = per[who] || { pending: 0, revision: 0, approved7: 0, rejected7: 0, sub7: 0, oldest: '', key: huQHunterKey(rec), isH: isH };
+      var p = per[who] = per[who] || { pending: 0, revision: 0, approved7: 0, rejected7: 0, sub7: 0, sub30: 0, subMonth: 0, oldest: '', key: huQHunterKey(rec), isH: isH };
       if (st === '') {
         S.pending.push(rec); (huIsReturned(rec) ? S.returned : S.fresh).push(rec);
         p.pending++; if (!p.oldest || (ts && ts < Date.parse(p.oldest))) { p.oldest = huStr(rec.ts); }
@@ -27788,7 +27796,12 @@ VIEWS.dashboard = {
         if (d === todayPk) { S.today.push(rec); }
         if (d === ydayPk) { S.yday.push(rec); }
         if (now - ts < 7 * 86400000) { S.week.push(rec); p.sub7++; }
-        if (now - ts < 30 * 86400000) { S.month.push(rec); }
+        if (now - ts < 30 * 86400000) { S.month.push(rec); p.sub30++; }
+        /* 18 Dec (owner): "show which individual uploaded how many products to the portal this
+           month, and their last-30-days average." Every hunt a person submitted counts, whatever
+           was decided about it afterwards — uploading is the work being measured, not approving.
+           The month is the calendar month in PKT, the same day the rest of this page counts by. */
+        if (d.slice(0, 7) === monthPk) { p.subMonth++; }
       }
     });
     var pend = HU_PULSE.pend;
@@ -27852,12 +27865,15 @@ VIEWS.dashboard = {
       .sort(function (a, b) { return per[b].pending - per[a].pending || per[b].sub7 - per[a].sub7; });
     var othersTxt = Object.keys(others).sort().map(function (n) { return esc(n) + ' ' + others[n]; }).join(' · ');
     h += '<div class="hu-krow" style="margin-top:16px">Per hunter <span>' +
-      (HU_PULSE.staff ? 'Product Hunters from the staff registry · press a row to see only their products in the queue' : (HU_PULSE.staffErr ? 'staff registry not readable — showing everyone' : 'reading the staff registry…')) + '</span></div>';
+      (HU_PULSE.staff ? 'Product Hunters from the staff registry · press a row to see only their products in the queue · press a heading to sort by it' : (HU_PULSE.staffErr ? 'staff registry not readable — showing everyone' : 'reading the staff registry…')) + '</span></div>';
     if (!names.length) {
       h += '<div class="hu-hint" style="margin-top:0">No hunter has anything on record' + (HU_PULSE.staff && !HU_PULSE.staff.length ? ' — nobody holds the Product Hunter role' : '') + '.</div>';
     } else {
       h += '<div class="scroll"><table class="ir-tbl" style="min-width:680px"><thead><tr>' +
-        '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th>Submitted · 7d</th><th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
+        '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th>Submitted · 7d</th>' +
+        '<th title="products this hunter put on the portal since the 1st of ' + esc(monthName) + ' — every one they submitted, whatever was decided about it afterwards">Uploaded · ' + esc(monthName) + '</th>' +
+        '<th title="the last 30 days as a daily average — the 30-day total sits on each figure">30 d · a day</th>' +
+        '<th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
         names.map(function (n) {
           var p = per[n], on = HU_QF.hunter && HU_QF.hunter === p.key;
           return '<tr class="hu-hrow' + (on ? ' on' : '') + '" data-hu-hunter="' + huAttr(p.key) + '" title="Show only ' + huAttr(n) + '\u2019s products in the queue">' +
@@ -27867,6 +27883,8 @@ VIEWS.dashboard = {
             '<td class="num" style="color:var(--ok)">' + p.approved7 + '</td>' +
             '<td class="num"' + (p.rejected7 ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + p.rejected7 + '</td>' +
             '<td class="num">' + p.sub7 + '</td>' +
+            '<td class="num">' + (p.subMonth ? '<b style="color:var(--gold-a)">' + p.subMonth + '</b>' : '0') + '</td>' +
+            '<td class="num" title="' + p.sub30 + ' in the last 30 days">' + huPerDay(p.sub30) + '</td>' +
             '<td style="text-align:left;font-size:11.5px;color:var(--text-3)">' + (p.oldest ? esc(fmtPkt(p.oldest, true) || p.oldest) : '—') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
