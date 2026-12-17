@@ -6759,9 +6759,9 @@ async function returnsCfg(env) {
   const now = new Date(), monthName = now.toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' }).toUpperCase();
   return { url: c.returns_bridge_url || '', key: c.returns_bridge_key || '', from: c.returns_sheet_from || '2026-12-01', tabs, mid, midnightTab: c.returns_midnight_tab || monthName };
 }
-async function returnsBridge(cfg, body) {
+async function returnsBridge(cfg, body, ms) {
   if (!cfg.url || !cfg.key) throw new Error('returns bridge not configured (returnsBridgeSet)');
-  const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow', body: JSON.stringify(Object.assign({ key: cfg.key }, body)), signal: AbortSignal.timeout(60000) });
+  const r = await fetch(cfg.url, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, redirect: 'follow', body: JSON.stringify(Object.assign({ key: cfg.key }, body)), signal: AbortSignal.timeout(ms || 60000) });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch (e) { throw new Error('bridge answered ' + r.status + ': ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)); }
   if (!j.ok) throw new Error('bridge: ' + String(j.error || 'failed'));
@@ -7371,7 +7371,37 @@ async function csAutoPreview(env, ids) {
     d.go = d.checks.every(c => c.ok) && !!(d.plan && d.plan.call);
     out.push(d);
   }
+  /* 17 Dec 2026: the whole tab's IDs and APPROVAL words ride along (not sent to the page) — the refund box takes a row the
+     sheet no longer says Approved out of Send (csRefundSheetSays) */
+  if (!ids) out.sheet_ids = csRefundSheetIds(sheet);
   return out;
+}
+/* 17 Dec 2026 (owner, "Fix it here" — Midnight row 194 was set to Disapproved after it reached the refund box, and the box
+   still offered it for Send): every ID on the Midnight tab with its row number and APPROVAL word, read by the hourly
+   build and again at the moment of Send */
+function csRefundSheetIds(sheet) {
+  const H = ((sheet && sheet.headers) || []).map(h => String(h || '').replace(/\s+/g, ' ').trim().toUpperCase());
+  const cId = H.findIndex(h => /^ID N/.test(h)), cAp = H.indexOf(CS_AUTO_APPROVAL_COL);
+  if (cId < 0 || cAp < 0) return null;
+  const map = {};
+  for (const r of ((sheet && sheet.rows) || [])) {
+    const c = r.cells || [], id = String(c[cId] || '').trim();
+    if (id) (map[id] = map[id] || []).push({ row: r._row, approval: String(c[cAp] || '').replace(/\s+/g, ' ').trim().slice(0, 60) });
+  }
+  return map;
+}
+/* what the sheet says about one box row: the box row's own sheet row first, else a row of that ID that is Approved, else
+   the first one; null when the ID is not on this tab at all (an older month's row) — nothing is concluded from a row
+   the Engine cannot see */
+function csRefundSheetSays(map, ref, rowNo) {
+  const list = (map && map[String(ref || '').trim()]) || [];
+  if (!list.length) return null;
+  const pick = list.find(x => Number(x.row) === Number(rowNo)) || list.find(x => /^APPROVED/i.test(x.approval)) || list[0];
+  return { row: pick.row, approval: pick.approval, approved: /^APPROVED/i.test(pick.approval) };
+}
+function csRefundNotApprovedNote(says, at, atSend) {
+  return ('The Midnight sheet ' + (says.approval ? 'now says "' + says.approval + '"' : 'no longer says Approved (its APPROVAL cell is blank)') + ' on row ' + says.row +
+    ' (read ' + csAutoUk(at) + ' UK' + (atSend ? ', at Send' : '') + ') — taken out of Send, nothing sent. It comes back by itself if the sheet says Approved again.').slice(0, 300);
 }
 /* ---- cancellations ---- */
 async function csAutoCancelRun(env, opts) {
@@ -7826,14 +7856,16 @@ async function csRefundBoxBuild(env, opts) {
       reopen.push({ ref, row: c.row, cols: c.cols, text: 'RE-OPENED ' + csAutoUk(now) + ' UK by the Engine: eBay had closed an old return, but this order was never refunded — ' + (st === 'AWAITING' ? 'the refund is in the CS page refund box for the owner\'s Send' : 'a person checks it: ' + String(bad ? bad.text : '').slice(0, 120)) });
     }
     const ex = await env.DB.prepare('SELECT status, inr FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
-    if (c.inr && (!ex || /^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY|INR)$/.test(String(ex.status)))) inrSeen.push({ ref, row: c.row, account: c.account || '', title: String(s['Product Name'] || ''), inr: c.inr });
+    if (c.inr && (!ex || /^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY|INR|DISAPPROVED)$/.test(String(ex.status)))) inrSeen.push({ ref, row: c.row, account: c.account || '', title: String(s['Product Name'] || ''), inr: c.inr });
     if (ex) {
       /* a row already in the box keeps its place; only an unsent one gets eBay's fresh state (a legacy CLOSED_ON_EBAY row
          is unsent too — nothing ever went to eBay for it — so it is checked again like any other) */
       /* 17 Dec 2026: an INR row eBay itself named at the press (its 400 "a post-transaction case exists") whose request the
          Engine could not identify stays held for 24 hours — the next Send reads eBay again anyway */
       if (!c.inr && ex.status === 'INR') { let pv = null; try { pv = JSON.parse(ex.inr || 'null'); } catch (e) { pv = null; } if (pv && pv.src === 'ebay' && Date.parse(pv.at || '') > Date.now() - 24 * 3600000) { st = 'INR'; inrJson = ex.inr; } }
-      if (/^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY|INR)$/.test(String(ex.status))) { await env.DB.prepare('UPDATE cs_refund_box SET row_no = ?2, go = ?3, checks = ?4, plan = ?5, status = CASE WHEN ?6 = \'INR\' THEN \'INR\' WHEN status = \'FAILED\' THEN status ELSE ?6 END, ebay_amount = ?7, deadline = ?8, checked_at = ?9, approval = ?10, cols = ?11, order_id = ?12, kind = ?13, sent_at = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sent_at END, sheet_text = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sheet_text END, note = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'re-opened: a closed return is not a refund\' ELSE note END, inr = ?14 WHERE ref = ?1').bind(ref, c.row, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, ebayAmt, dl, now, String(c.approval || ''), JSON.stringify(c.cols || {}), oid, kind, inrJson).run(); rep.refreshed++; }
+      /* 17 Dec 2026: a row taken out of Send because the sheet said Disapproved (see below) is back the moment the sheet says
+         Approved again — read afresh like a new one */
+      if (/^(AWAITING|BLOCKED|ALREADY|FAILED|CLOSED_ON_EBAY|INR|DISAPPROVED)$/.test(String(ex.status))) { await env.DB.prepare('UPDATE cs_refund_box SET row_no = ?2, go = ?3, checks = ?4, plan = ?5, status = CASE WHEN ?6 = \'INR\' THEN \'INR\' WHEN status = \'FAILED\' THEN status ELSE ?6 END, ebay_amount = ?7, deadline = ?8, checked_at = ?9, approval = ?10, cols = ?11, order_id = ?12, kind = ?13, sent_at = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sent_at END, sheet_text = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'\' ELSE sheet_text END, note = CASE WHEN status = \'CLOSED_ON_EBAY\' THEN \'re-opened: a closed return is not a refund\' WHEN status = \'DISAPPROVED\' THEN \'the Midnight sheet says Approved again — back in the box\' ELSE note END, inr = ?14 WHERE ref = ?1').bind(ref, c.row, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, ebayAmt, dl, now, String(c.approval || ''), JSON.stringify(c.cols || {}), oid, kind, inrJson).run(); rep.refreshed++; }
       else if (ex.status === 'SENDING') { await env.DB.prepare('UPDATE cs_refund_box SET cols = ?2, row_no = ?3, order_id = ?4 WHERE ref = ?1').bind(ref, JSON.stringify(c.cols || {}), c.row, oid).run(); rep.kept++; }
       else rep.kept++;
       continue;
@@ -7842,10 +7874,25 @@ async function csRefundBoxBuild(env, opts) {
       .bind(ref, day, c.row, c.account || '', kind, String(s['Product Name'] || '').slice(0, 160), String(e.buyer || (c.ebay.order && c.ebay.order.buyer) || ''), ebayAmt, String(s['Refund TYP'] || ''), String(c.approval || ''), dl, c.go ? 1 : 0, JSON.stringify(c.checks), JSON.stringify(c.plan || {}), st, now, JSON.stringify(c.cols || {}), oid, inrJson).run();
     rep.added++;
   }
+  /* 17 Dec 2026 (owner, "Fix it here"): an unsent row whose Midnight row no longer says Approved — the team set it to
+     Disapproved (row 194) or wiped the cell — is taken out of Send: status DISAPPROVED, the sheet's own word on the row.
+     Send refuses it (and reads the sheet again at the press, csRefundBoxSend). Nothing is sent and the sheet is not
+     written; the row is back in the box the hour the sheet says Approved again (the refresh above). */
+  const sheetIds = cases.sheet_ids || null;
+  if (sheetIds) {
+    const unsent = await env.DB.prepare("SELECT ref, row_no, status FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND status IN ('AWAITING','BLOCKED','ALREADY','FAILED','CLOSED_ON_EBAY','INR')").all().catch(() => ({ results: [] }));
+    for (const b of (unsent.results || [])) {
+      const says = csRefundSheetSays(sheetIds, b.ref, b.row_no);
+      if (!says || says.approved) continue;
+      const u = await env.DB.prepare("UPDATE cs_refund_box SET status = 'DISAPPROVED', note = ?2, checked_at = ?3, row_no = ?4, approval = ?5 WHERE ref = ?1 AND status = ?6").bind(b.ref, csRefundNotApprovedNote(says, now, false), now, says.row, says.approval, b.status).run().catch(() => null);
+      if (u && u.meta && u.meta.changes) (rep.disapproved = rep.disapproved || []).push(b.ref + ' row ' + says.row + ' (was ' + b.status + ')');
+    }
+  }
   /* 17 Dec 2026: a row held by (or refused by eBay for) the buyer's open item-not-received request that the Midnight sheet no
-     longer lists as approved and unfinished — so the loop above did not read it (row 194 was marked Disapproved after
-     eBay's 400) — is still watched, six an hour: the request is read live and shown on the row (INR, red, out of Send);
-     once eBay shows nothing open it goes back to "not refunded" as it was. Nothing is sent from here. */
+     longer lists as approved and unfinished — finished by the team, or on an older month's tab, so the loop above did not
+     read it (a Disapproved one is taken out just above) — is still watched, six an hour: the request is read live and
+     shown on the row (INR, red, out of Send); once eBay shows nothing open it goes back to "not refunded" as it was.
+     Nothing is sent from here. */
   const heldOld = await env.DB.prepare("SELECT ref, account, order_id, status FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND kind = 'ORDER' AND (status = 'INR' OR (status = 'FAILED' AND note LIKE '%post-transaction case%')) AND COALESCE(checked_at, '') < ?1 ORDER BY checked_at ASC LIMIT 6").bind(now).all().catch(() => ({ results: [] }));
   for (const h of (heldOld.results || [])) {
     const hoid = /^\d{2}-\d{5}-\d{5}$/.test(h.ref) ? h.ref : String(h.order_id || '');
@@ -7890,7 +7937,9 @@ async function csRefundBoxBuild(env, opts) {
     const w = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(ebay_amount) AS amt FROM cs_refund_box WHERE status IN ('AWAITING','FAILED') AND (cleared_at = '' OR cleared_at IS NULL)").first().catch(() => null);
     const hold = await env.DB.prepare("SELECT COUNT(*) AS n FROM cs_refund_box WHERE status = 'INR' AND (cleared_at = '' OR cleared_at IS NULL)").first().catch(() => null);
     const holdTxt = hold && Number(hold.n) ? ' ' + hold.n + ' more on hold: the buyer opened an Item Not Received request (shown red — eBay takes no refund while it is open).' : '';
-    if (w && Number(w.n)) await queueNotify(env, 'management', 'refund_box', '💷 ' + w.n + ' approved refund' + (Number(w.n) > 1 ? 's' : '') + ' waiting for you (about £' + Number(w.amt || 0).toFixed(2) + ') — eBay Live Customer Service page, "Approved refunds · 11:30 PM" box. Pick Full or Partial and press Send.' + holdTxt, 'refundbox:' + day);
+    const disN = await env.DB.prepare("SELECT COUNT(*) AS n FROM cs_refund_box WHERE status = 'DISAPPROVED' AND (cleared_at = '' OR cleared_at IS NULL)").first().catch(() => null);
+    const disTxt = disN && Number(disN.n) ? ' ' + disN.n + ' taken out of Send: the Midnight sheet no longer says Approved.' : '';
+    if (w && Number(w.n)) await queueNotify(env, 'management', 'refund_box', '💷 ' + w.n + ' approved refund' + (Number(w.n) > 1 ? 's' : '') + ' waiting for you (about £' + Number(w.amt || 0).toFixed(2) + ') — eBay Live Customer Service page, "Approved refunds · 11:30 PM" box. Pick Full or Partial and press Send.' + holdTxt + disTxt, 'refundbox:' + day);
     await flushNotifyQueue(env).catch(() => {});
   }
   return rep;
@@ -8069,6 +8118,15 @@ async function csRefundBoxSend(env, items, by, waitUntil, bg) {
   await ensureCsAutoSchema(env); await ensureRefundBox(env);
   const out = [], jobs = [], claimed = [], nowIso = () => new Date().toISOString();
   const staleIso = new Date(Date.now() - 3 * 60000).toISOString();
+  /* 17 Dec 2026 (owner, "Fix it here"): the Midnight sheet is read once more at the press, before anything is claimed — a
+     row the team set to Disapproved (or whose APPROVAL was wiped) since the hourly read is taken out of Send and nothing
+     goes to eBay for it. The read gets 7 seconds (the page waits 15 for this answer); a sheet that is busy or slow does
+     not stop the press — the hourly read stands, and a row it already took out can never be claimed. */
+  let sheetIds = null;
+  if ((items || []).length) {
+    try { const cfg0 = await returnsCfg(env); sheetIds = csRefundSheetIds(await returnsBridge(cfg0, { action: 'rows', sheet: 'midnight', tab: cfg0.midnightTab, raw: true }, 7000)); }
+    catch (e) { sheetIds = null; }
+  }
   for (const it of (items || [])) {
     const ref = String(it.ref || '').trim(); const choice = String(it.choice || '').toUpperCase();
     if (!ref || (choice !== 'FULL' && choice !== 'PARTIAL')) continue;
@@ -8077,6 +8135,13 @@ async function csRefundBoxSend(env, items, by, waitUntil, bg) {
     const row = await env.DB.prepare('SELECT * FROM cs_refund_box WHERE ref = ?1').bind(ref).first().catch(() => null);
     if (!row) { out.push({ ref, status: 'REFUSED', note: 'not in the box' }); continue; }
     if (choice === 'PARTIAL' && Number(row.ebay_amount) > 0 && amt > Number(row.ebay_amount) + 0.005) { out.push({ ref, status: 'REFUSED', note: 'partial £' + amt.toFixed(2) + ' is more than the £' + Number(row.ebay_amount).toFixed(2) + ' eBay holds' }); continue; }
+    const says = sheetIds ? csRefundSheetSays(sheetIds, ref, row.row_no) : null;
+    if (says && !says.approved && /^(AWAITING|FAILED|ALREADY|BLOCKED|INR|CLOSED_ON_EBAY)$/.test(String(row.status))) {
+      const nt = csRefundNotApprovedNote(says, nowIso(), true);
+      await env.DB.prepare("UPDATE cs_refund_box SET status = 'DISAPPROVED', note = ?2, checked_at = ?3, row_no = ?4, approval = ?5 WHERE ref = ?1 AND status = ?6").bind(ref, nt, nowIso(), says.row, says.approval, row.status).run().catch(() => {});
+      out.push({ ref, status: 'REFUSED', note: 'the Midnight sheet now says ' + (says.approval ? '"' + says.approval + '"' : 'nothing in APPROVAL') + ' on row ' + says.row + ' — taken out of Send, nothing sent' });
+      continue;
+    }
     /* the Engine's own record: once DONE under any amount, never again */
     const dn = await env.DB.prepare("SELECT k FROM cs_auto WHERE kind = 'REFUND' AND ref = ?1 AND status = 'DONE' LIMIT 1").bind(ref).first().catch(() => null);
     if (dn) { await env.DB.prepare("UPDATE cs_refund_box SET status = 'SENT', note = 'already refunded by the Engine (' || ?2 || ')' WHERE ref = ?1").bind(ref, dn.k).run(); out.push({ ref, status: 'REFUSED', note: 'already refunded — never sent twice' }); continue; }
@@ -8084,7 +8149,7 @@ async function csRefundBoxSend(env, items, by, waitUntil, bg) {
        before anything is sent, so a refund that did land shows as closed/refunded and is never repeated) */
     const cl = await env.DB.prepare("UPDATE cs_refund_box SET status = 'SENDING', choice = ?2, amount = ?3, by = ?4, claimed_at = ?5 WHERE ref = ?1 AND (status IN ('AWAITING','FAILED','ALREADY') OR (status = 'SENDING' AND (claimed_at = '' OR claimed_at IS NULL OR claimed_at < ?6)))")
       .bind(ref, choice, amt, String(by || ''), nowIso(), staleIso).run().catch(() => ({ meta: { changes: 0 } }));
-    if (!cl.meta || !cl.meta.changes) { out.push({ ref, status: 'REFUSED', note: row.status === 'INR' ? 'the buyer has an Item Not Received request open on eBay — eBay takes no refund on this order while it is open' : row.status === 'REMOVED' ? 'removed from the box — press Bring back first' : row.status === 'BLOCKED' ? 'a check failed — not sendable' : 'already ' + String(row.status).toLowerCase() + ' — never sent twice' }); continue; }
+    if (!cl.meta || !cl.meta.changes) { out.push({ ref, status: 'REFUSED', note: row.status === 'INR' ? 'the buyer has an Item Not Received request open on eBay — eBay takes no refund on this order while it is open' : row.status === 'REMOVED' ? 'removed from the box — press Bring back first' : row.status === 'DISAPPROVED' ? 'the Midnight sheet no longer says Approved — taken out of Send' : row.status === 'BLOCKED' ? 'a check failed — not sendable' : 'already ' + String(row.status).toLowerCase() + ' — never sent twice' }); continue; }
     if (bg && waitUntil) claimed.push({ row, choice, amt });
     else jobs.push(csRefundBoxOne(env, row, choice, amt));
   }

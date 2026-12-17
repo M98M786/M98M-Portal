@@ -1952,7 +1952,11 @@
       lines.map(function (l) { return '<div class="ln ' + (l.k || 'info') + '">' + (l.k === 'run' ? '<span class="cx-spin"></span>' : esc(mark[l.k] || '')) + l.h + '</div>'; }).join('') + '</div>';
   }
   var CXAR_ST = { AWAITING: ['Waiting for you', '#f0b429'], FAILED: ['eBay refused — press again to retry', '#f85149'], ALREADY: ['eBay already refunded — Send only records it', '#8b949e'], BLOCKED: ['Check failed — not sendable', '#f85149'], SENDING: ['Sending…', '#58a6ff'], CHECK: ['Unclear — a person checks eBay', '#f85149'], SENT: ['Refunded', '#3fb950'], ALREADY_DONE: ['Recorded: eBay had refunded it', '#3fb950'], CLOSED_ON_EBAY: ['Closed on eBay — nothing sent', '#8b949e'],
-    INR: ['Buyer opened an Item Not Received request — not sendable', '#f85149'], REMOVED: ['Removed — no refund', '#8b949e'] };
+    INR: ['Buyer opened an Item Not Received request — not sendable', '#f85149'], REMOVED: ['Removed — no refund', '#8b949e'],
+    DISAPPROVED: ['Disapproved on the Midnight sheet — left out of Send', '#8b949e'] };
+  /* 17 Dec 2026 (owner, "Fix it here" — Midnight row 194 was set to Disapproved after it reached this box and was still
+     offered for Send): the sheet is read every hour and again at the press; a row it no longer says Approved is taken out */
+  function cxArDisLabel(r) { return /no longer says Approved/i.test(r.note || '') ? 'No longer Approved on the Midnight sheet — left out of Send' : CXAR_ST.DISAPPROVED[0]; }
   /* 17 Dec 2026 (owner, on Midnight row 194: "this buyer also opened an Item Not Received case, so the refund failed —
      watch it till the last moment; if the buyer opened one, highlight the row on screen with your message"): the row's
      message, from the request the Engine found on the order (read live every hour and again at Send) */
@@ -2144,7 +2148,8 @@
       if (!x) { out.lines.push({ k: 'info', h: esc(ref) + ' — no longer on the box' }); return; }
       var who = 'Row ' + esc(x.row_no) + ' · <b>' + esc(x.account) + '</b> · ' + (x.kind === 'RETURN' ? 'return ' : 'order ') + esc(ref) + (x.title ? ' <span class="mute">· ' + esc(String(x.title).slice(0, 48)) + '</span>' : '');
       var gone = x.cleared_at ? ' <span class="mute">· cleared ✓</span>' : '';
-      var answered = CXAR_FIN.indexOf(x.status) >= 0 || x.status === 'FAILED' || x.status === 'INR' || x.stale;
+      var answered = CXAR_FIN.indexOf(x.status) >= 0 || x.status === 'FAILED' || x.status === 'INR' || x.status === 'DISAPPROVED' || x.stale;
+      if (x.status === 'DISAPPROVED') { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: ' + esc(cxArDisLabel(x).replace(/ — left out of Send$/, '')) + ' — nothing sent <span class="mute">· under “Taken out of Send” below</span>' }); return; }
       if (x.status === 'INR') { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: the buyer has ' + (x.inr && x.inr.kind === 'CASE' ? 'an eBay case' : 'an Item Not Received request') + (x.inr && x.inr.id ? ' (' + esc(x.inr.id) + ')' : '') + ' open on this order — eBay takes no refund while it is open <span class="mute">· shown red below</span>' }); return; }
       if ((x.status === 'SENDING' && !x.stale) || (!R.done && !answered)) { out.run++; out.lines.push({ k: 'run', h: who + ' — with eBay now…' }); return; }
       /* 16 Dec 2026 (owner): the money is said as ORDER EARNING; what the buyer got back is in the hover */
@@ -2174,7 +2179,9 @@
   function cxArPaint() {
     var box = $('cxAr'); if (!box || !CXAR.data) { return; }
     var rows = CXAR.data.rows || [];
-    var open = rows.filter(function (r) { return CXAR_FIN.indexOf(r.status) < 0; });
+    /* 17 Dec 2026: a row the Midnight sheet no longer says Approved is not "waiting for Send" — it has its own group */
+    var open = rows.filter(function (r) { return CXAR_FIN.indexOf(r.status) < 0 && r.status !== 'DISAPPROVED'; });
+    var dis = rows.filter(function (r) { return r.status === 'DISAPPROVED'; }).sort(function (a, b) { return Number(a.row_no) - Number(b.row_no); });
     var fin = rows.filter(function (r) { return CXAR_FIN.indexOf(r.status) >= 0; });
     rows.forEach(function (r) {
       if (!cxArSendable(r) || !r.go) { delete CXAR.tick[r.ref]; return; }
@@ -2207,6 +2214,7 @@
     var h = '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('ar', 'Approved refunds · 11:30 PM UK', (open.length ? open.length + ' approved, waiting for Send' : 'nothing approved waiting') +
         (today.length ? ' · <span style="color:#f85149">' + today.length + ' due by ' + esc(cxArClock(today[0].deadline)) + ' UK today (' + esc(earnTxt(today)) + ')</span>' : '') +
         (inrRows.length ? ' · <span style="color:#f85149;font-weight:800">🔴 ' + inrRows.length + ' on hold — the buyer opened an Item Not Received request</span>' : '') +
+        (dis.length ? ' · ' + dis.length + ' taken out of Send — the Midnight sheet no longer says Approved' : '') +
         (shUnd ? ' · ' + shUnd + ' on the Midnight sheet waiting for Approved / Disapproved' + (shUrg ? ' (<span style="color:#f85149">' + shUrg + ' urgent</span>)' : '') : '') + (fin.length ? ' · ' + fin.length + ' finished' : '') +
         (cxArReconBad(CXAR.data.recon) ? ' · <span style="color:#f85149;font-weight:800">⚠ ' + cxArReconBad(CXAR.data.recon) + ' approved refund' + (cxArReconBad(CXAR.data.recon) > 1 ? 's' : '') + ' not in this box</span>' : '')) +
       (folded ? '' : '<span class="r">read from Midnight Return Tasks every hour · a refund goes to eBay only on your Send' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span>') + '</div>';
@@ -2259,11 +2267,12 @@
       var rowHtml = function (r) {
         var dn = '';
         if (!(r.status === 'SENDING' && !r.stale)) {
-          var pendR = CXAR_FIN.indexOf(r.status) < 0, armedD = CXAR.arm === 'D:' + r.ref && Date.now() - CXAR.armAt < 10000;
+          /* a row taken out of Send (Disapproved on the sheet) has nothing pending: Done clears it in one press */
+          var unsentR = CXAR_FIN.indexOf(r.status) < 0, pendR = unsentR && r.status !== 'DISAPPROVED', armedD = CXAR.arm === 'D:' + r.ref && Date.now() - CXAR.armAt < 10000;
           dn = '<span class="cx-box sm" data-ar-done="' + esc(r.ref) + '" data-pend="' + (pendR ? 1 : 0) + '" style="white-space:nowrap;' + (armedD ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' + (armedD ? 'Press again: clear, no refund' : 'Done ✓') + '</span>';
           /* 17 Dec 2026 (owner: "next to Done, a new option so I can supersede and Remove any case myself"): Remove takes an
              unsent row off for good — no refund is ever sent from it, its Midnight row says who removed it; two presses */
-          if (pendR && r.status !== 'SENDING') {
+          if (unsentR && r.status !== 'SENDING') {
             var armedR = CXAR.arm === 'R:' + r.ref && Date.now() - CXAR.armAt < 10000;
             dn += '<div style="margin-top:5px"><span class="cx-box sm" data-ar-rm="' + esc(r.ref) + '" title="Take this row off the box for good — no refund is sent from it, and its Midnight row says who removed it and when. Under “Cleared”, Bring back undoes it." style="white-space:nowrap;' + (armedR ? 'background:#da3633;border-color:#da3633;color:#fff' : 'border-color:rgba(248,81,73,.6);color:#f85149') + '">' + (armedR ? 'Press again: remove, no refund' : 'Remove') + '</span></div>';
           }
@@ -2291,11 +2300,19 @@
         else if (r.status === 'SENDING' && !r.stale) { pick = '<b title="' + esc(eTip) + '">' + esc(paidPart()) + '</b>'; }
         else if (!r.go && r.status === 'ALREADY') { pick = '<span class="mute">recorded on the next pull — eBay already refunded it</span>'; }
         else if (r.status === 'INR') { pick = '<span style="color:#f85149;font-weight:700">On hold — left out of Send</span><div class="mute" style="font-size:11.5px">read on eBay every hour and again at Send</div>'; }
+        else if (r.status === 'DISAPPROVED') { pick = '<span style="color:#8b949e;font-weight:700">Left out of Send</span><div class="mute" style="font-size:11.5px">the sheet is read every hour and again at Send</div>'; }
         /* where it stands */
         var st = r.stale ? ['Stopped before eBay answered — nothing sent; tick it and Send again', '#f85149'] : (CXAR_ST[r.status] || [r.status, '#8b949e']);
         if (r.status === 'FAILED') { st = /a person/i.test(r.note || '') ? ['Needs a person — see why below', '#f85149'] : ['Not refunded — tick it and Send again', '#f85149']; }
+        if (r.status === 'DISAPPROVED') { st = [cxArDisLabel(r), '#8b949e']; }
         var sub = '';
         if (r.status === 'FAILED') { sub = '<div class="cxar-why" title="' + esc(r.note || '') + '">' + esc(cxArWhy(r)) + '</div>'; }
+        else if (r.status === 'DISAPPROVED') {
+          /* the sheet's own word, when it was read, and — if eBay showed one — the buyer's request, as last read */
+          var xi = r.inr || null;
+          sub = '<div class="mute" style="font-size:12px">' + esc(r.note || '') + '</div>' +
+            (xi && xi.id ? '<div style="color:#f85149;font-size:11.5px">🔴 eBay also showed the buyer’s ' + (xi.kind === 'CASE' ? 'eBay case ' : 'Item Not Received request ') + esc(xi.id) + ' open on this order' + (xi.at ? ' (checked ' + esc(cxUk(xi.at)) + ' UK)' : '') + '</div>' : '');
+        }
         else if (r.status === 'INR') {
           /* 17 Dec 2026: the buyer's open item-not-received request — the row is red and says so, with what to do */
           var badX = bad.filter(function (c) { return !/^The buyer opened|^eBay says a case is open/.test(String(c.text || '')); });
@@ -2310,7 +2327,7 @@
         else if (bad.length) { sub = bad.map(function (c) { return '<div style="color:#f85149;font-size:11.5px">✘ ' + esc(c.text) + '</div>'; }).join(''); }
         else if ((r.checks || []).length && !warnOf(r)) { sub = '<div class="mute" title="' + esc(allChecks) + '" style="cursor:help">✓ all ' + r.checks.length + ' checks passed</div>'; }
         /* the buyer closed it on eBay: said in amber on the row, and the row is left out of Tick all */
-        var wn = CXAR_FIN.indexOf(r.status) < 0 ? warnOf(r) : null;
+        var wn = CXAR_FIN.indexOf(r.status) < 0 && r.status !== 'DISAPPROVED' ? warnOf(r) : null;
         if (wn) { sub += '<div class="cxar-wn">⚠ ' + esc(wn.text) + '</div>'; }
         /* a finished row gets its own tick (for one Done for many) — never a Send tick */
         var fdone = CXAR_FIN.indexOf(r.status) >= 0, fon = fdone && CXAR.ftick[r.ref];
@@ -2329,6 +2346,13 @@
           ' <span class="mute">— ' + what + ' · ' + esc(earnTxt(g)) + '</span></td></tr>';
         g.forEach(function (r) { h += rowHtml(r); });
       });
+      /* 17 Dec 2026 (owner, "Fix it here"): rows the Midnight sheet no longer says Approved — out of Send, never ticked; they
+         come back to their day by themselves if the sheet says Approved again. Done ✓ (one press) or Remove clears them. */
+      if (dis.length) {
+        h += '<tr class="g"><td></td><td colspan="6"><b>Taken out of Send</b> <span class="mute">— the Midnight sheet no longer says Approved · ' + dis.length +
+          ' · nothing is sent from these; each comes back by itself if the sheet says Approved again · Done ✓ clears one (no refund)</span></td></tr>';
+        dis.forEach(function (r) { h += rowHtml(r); });
+      }
       if (fin.length) {
         /* 16 Dec 2026 (owner: "rows the system has cross-verified as paid should be removable in one go — select all and
            ONE Done"): a tick on every finished row, one to tick them all, one to tick only the ones whose Midnight row is
