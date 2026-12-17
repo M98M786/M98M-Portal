@@ -75,7 +75,7 @@
     '.hgroup .fold-bar.tk-hbar{margin:0;gap:6px}.hgroup .tk-hbar .fold-box{padding:5px 12px;font-size:12px}' +
     '.tk-jfold>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12.5px;padding:2px 0 8px}.tk-jfold>summary::-webkit-details-marker{display:none}.tk-jfold .tk-car{color:var(--text-2);width:10px}.tk-jfold .tk-jt{font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:11.5px;color:var(--text-2)}' +
     '.tk-jfold .tk-jsum{color:var(--text-2)}.tk-jfold .tk-jsum b{color:var(--text-1)}.tk-jfold .tk-jsum i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.tk-jfold .tk-jsum small{opacity:.75}.tk-jfold .tk-foldh{margin-left:auto;color:var(--gold,#d4a94a);font-size:11.5px}.tk-jfold[open]>summary{margin-bottom:6px}' +
-    '.tk-winrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 10px}.tk-winrow>.tk-chips{flex:0 1 auto;margin:0;gap:4px}.tk-winrow .tk-chip{padding:4px 8px;font-size:11px;white-space:nowrap}.tk-winrow .tk-chip .k{margin-left:4px}.tk-winrow>.tk-lbl{font-size:11px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}.tk-rowsep{width:1px;height:22px;background:var(--gold-line,#3a3326);margin:0 4px}.tk-freshbox{font-size:12px;color:var(--text-2);position:relative;z-index:60}' +
+    '.tk-winrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:0 0 10px}.tk-winrow>.tk-chips{flex:0 1 auto;margin:0;gap:4px}.tk-winrow .tk-chip{padding:4px 8px;font-size:11px;white-space:nowrap}.tk-winrow .tk-chip .k{margin-left:4px}.tk-winrow>.tk-lbl{font-size:11px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}.tk-rowsep{width:1px;height:22px;background:var(--gold-line,#3a3326);margin:0 4px}.tk-freshbox{font-size:12px;color:var(--text-2);position:relative;z-index:60}.tk-vclock .tk-fresh{width:min(420px,86vw);line-height:1.7}' +
     '.tk-fold{position:relative;font-size:12px;color:var(--text-2)}.tk-fold>summary{cursor:pointer;list-style:none;display:inline-flex;gap:4px;align-items:center;padding:3px 10px;border:1px solid var(--gold-line,#3a3326);border-radius:999px}.tk-fold>summary::-webkit-details-marker{display:none}.tk-fold>summary b{color:var(--text-1)}.tk-fold .tk-foldh{color:var(--gold,#d4a94a);margin-left:6px}.tk-fold>summary .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block}.tk-fold>summary .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fold>summary .tk-dot.bad{background:var(--bad,#d9534f)}.tk-fold .tk-fresh{position:absolute;right:0;top:calc(100% + 6px);z-index:40;width:min(760px,86vw);margin:0;padding:10px 12px;background:#14171d;border:1px solid var(--gold-line,#3a3326);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45)}' +
     '.tk-fresh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px;color:var(--text-2);margin:0 0 12px}.tk-fresh b{color:var(--text-1)}.tk-fresh .tk-dot{width:8px;height:8px;border-radius:50%;background:var(--ok,#5cb85c);display:inline-block;margin-right:4px}.tk-fresh .tk-dot.warn{background:var(--warn,#e0a800)}.tk-fresh .tk-dot.bad{background:var(--bad,#d9534f)}',
     '.tk-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}.tk-chip{border:1px solid var(--gold-line);background:var(--panel);color:var(--text-2);border-radius:99px;padding:5px 12px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}.tk-chip.on{border-color:var(--gold-a);color:var(--gold-a);background:rgba(212,175,55,.08)}.tk-chip .k{opacity:.7;font-weight:700;margin-left:4px}',
@@ -790,7 +790,11 @@
   function fastValuedLine(d) {
     var v = d.valued || {};
     var last = v.last_at ? new Date(v.last_at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) + ' UK' : 'not yet';
-    return 'Re-valued 00:00 · 12:00 · 17:00 UK daily · last ' + esc(last) + (v.next ? ' · next ' + esc(v.next) : '') + ' · figures refreshed ' + new Date(d.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) + ' UK';
+    var fr = new Date(d.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) + ' UK';
+    /* 17 Dec (owner): the valuation clock folded into a small drop-down at the side; the summary is one short line */
+    return '<details class="tk-fold tk-vclock"' + (TF.clockOpen ? ' open' : '') + '><summary><span class="tk-dot"></span>Valuation · next <b>' + esc(v.next || '—') + '</b><span class="tk-foldh">' + (TF.clockOpen ? 'fold' : 'details') + '</span></summary>' +
+      '<div class="tk-fresh"><div><b>Re-valued</b> every day at 00:00, 12:00 and 17:00 UK</div><div><b>Last valued</b> ' + esc(last) + '</div>' + (v.next ? '<div><b>Next</b> ' + esc(v.next) + '</div>' : '') +
+      '<div><b>Figures refreshed</b> ' + fr + ' <span class="hint">(between valuations the figures refresh every 10 minutes)</span></div></div></details>';
   }
   function tfMove(x) {
     var was = function () { return x.prev_tier === 'later' ? 'not all by 15' : 'day ' + x.prev_all_by; };
@@ -866,7 +870,7 @@
         chip(TF.move === 'same', 'data-tf-move="same"', 'Unchanged <b>' + (nM.same || 0) + '</b>') + '</div>' : '') +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Order days</span>' + [30, 60, 90].map(function (n) { return chip(TF.days === n, 'data-tf-days="' + n + '"', 'last ' + n); }).join('') +
       '<span class="tk-lbl" style="margin-left:10px">At least</span>' + [3, 5, 10, 20].map(function (n) { return chip(TF.min === n, 'data-tf-min="' + n + '"', n + ' orders'); }).join('') +
-      '<span class="hint" style="margin-left:auto" title="every listing is re-valued at 00:00, 12:00 and 17:00 UK, every day; between valuations the figures refresh every 10 minutes">' + fastValuedLine(d) + '</span>' +
+      '<span class="tk-freshbox" style="margin-left:auto">' + fastValuedLine(d) + '</span>' +
       '</div>' +
       /* 17 Dec (owner): the span / every-listing line folded into a drop-down, opened only when he wants it */
       '<details class="tk-fcard" style="margin:0 0 8px;border:1px solid var(--gold-line);border-radius:10px;padding:0 10px"><summary class="hd" style="padding:6px 0;font-size:11.5px"><span class="tk-car"></span>About these figures <span class="hint">orders placed ' + esc(d.from) + ' to ' + esc(d.to) + ' · every listing together</span></summary>' +
@@ -906,6 +910,7 @@
       h += '</tbody></table></div>' + (shown.length > 300 ? '<div class="tk-note">First 300 of ' + shown.length + ' shown.</div>' : '');
     }
     el.innerHTML = h;
+    if (!el.__tfc) { el.__tfc = 1; el.addEventListener('toggle', function (ev) { var dt = ev.target; if (!dt || !dt.classList || !dt.classList.contains('tk-vclock')) return; TF.clockOpen = dt.open; var hh = dt.querySelector('.tk-foldh'); if (hh) hh.textContent = dt.open ? 'fold' : 'details'; }, true); }
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-side]'), function (b) { b.onclick = function () { TF.side = this.getAttribute('data-tf-side'); TF.tier = 'all'; TF.open = ''; fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-tier]'), function (b) { b.onclick = function () { TF.tier = this.getAttribute('data-tf-tier'); fastPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-tf-move]'), function (b) { b.onclick = function () { TF.move = this.getAttribute('data-tf-move'); fastPaint(); }; });
