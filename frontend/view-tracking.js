@@ -259,7 +259,7 @@
         /* 17 Dec (owner): the listings that reach the buyer fastest */
         '<div class="card enter d1" style="margin-bottom:14px" id="tkFastCard"><div class="hd" style="display:flex;align-items:center;gap:10px;overflow:visible">Fastest and slowest listings <details class="tk-about" style="font-weight:400"><summary>How it works ▾</summary><div class="tk-aboutp"><div>A listing’s tier is <b>the day by which EVERY finished order was delivered</b>.</div><div><b>Fastest:</b> all by day 7 / 8 / 9 / 10.</div><div><b>Slowest:</b> all by day 11 / 12 / 13 / 14–15, or not all by day 15.</div><div>Day 1 = the order day · only finished order days (day 15 over).</div><div>Press a listing for its own curve.</div><div>Re-valued every day at 00:00, 12:00 and 17:00 UK.</div></div></details></div><div class="bd"><div id="tkFast"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 17 Dec (owner, fifth word): listings that sell while their AliExpress supplier is gone */
-        '<div class="card enter d1" style="margin-bottom:14px" id="tkSupCard"><div class="hd">Supplier problems <span class="hint">every listing that sold in the last 28 days, with its supplier links 1 / 2 / 3 · the Chrome extension reads each link the way a person would (there or gone, ships to the UK, stock) while this page is open; the engine only checks the page still exists · a link that comes back turns its row green and rings a bell, with the link number and the stock it came back with</span></div><div class="bd"><div id="tkSup"><div class="tk-empty">reading…</div></div></div></div>' +
+        '<div class="card enter d1" style="margin-bottom:14px" id="tkSupCard"><div class="hd">Supplier problems <span class="hint">every listing that sold in the last 28 days, with its supplier links 1 / 2 / 3 · the reader on the office PC opens each link in its own Chrome every hour, the way a person would (there or gone, ships to the UK, stock, rating, sold) · a link that comes back turns its row green and rings a bell, with the link number and the stock it came back with · for a listing whose supplier is gone the reader hunts AliExpress Choice for alternatives that pass the bar (rating 4.9+, 5,000+ sold, 500+ reviews, ships to the UK) and Management picks one</span></div><div class="bd"><div id="tkSup"><div class="tk-empty">reading…</div></div></div></div>' +
         /* 12 Dec (owner): every card from here down is a one-line drop-down, folded until pressed */
         '<details class="card enter d1 tk-fcard" id="tkListCard" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span><span id="tkListHd">Orders</span></summary><div class="bd" id="tkList"><div class="tk-empty">Press a box above to see those orders here.</div></div></details>' +
         '<details class="card enter d1 tk-fcard" id="tkAllBoxes" style="margin-bottom:14px"><summary class="hd"><span class="tk-car"></span>Every box <span class="hint">the full grids — courier alerts, the 10-day rule, the book against eBay, the team’s column · folded away; what matters surfaces next to Delivered above</span></summary><div class="bd"><div class="bx">' +
@@ -305,7 +305,8 @@
       TK.mopt = TK.mopt || 1; loadTpl(function () { if (TK.data) paint(); });
       load(false);
       TF.data = null; TF.open = ''; setTimeout(function () { fastLoad(false); }, 1500);   /* 17 Dec: the fastest-listings box, after the board */
-      SP.data = null; SP.open = ''; setTimeout(function () { spLoad(false); }, 2500); spEyesSchedule();   /* 17 Dec: supplier problems, then the Chrome eyes */
+      SP.data = null; SP.open = ''; setTimeout(function () { spLoad(false); }, 2500);   /* 17 Dec: supplier problems (the office-PC reader files readings every hour; the card re-reads every 10 minutes while open) */
+      clearInterval(SP.timer); SP.timer = setInterval(function () { if (q('tkSup') && /^#tracking/.test(String(location.hash || '')) && !SP.open) spLoad(true); }, 600000);
       if (TK.timer) clearInterval(TK.timer);
       TK.timer = setInterval(function () {
         if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') { clearInterval(TK.timer); TK.timer = null; return; }
@@ -939,9 +940,10 @@
   function spState(l) {
     var st = l.state || '';
     /* live on Chrome's word is LIVE; live on the engine's word only means the page exists (AliExpress keeps the head of removed / not-for-UK products) */
-    var pill = st === 'live' ? (l.state_by === 'eyes' ? '<span class="pill ok" title="read in Chrome: the product is there and ships to the UK">live</span>' : '<span class="pill" style="border-color:var(--ok,#4fbf6a);color:var(--ok,#4fbf6a);opacity:.75" title="the engine sees the page; Chrome has not read it yet — AliExpress keeps the page of removed products, so this is not yet proof">page exists</span>') : st === 'gone' ? '<span class="pill bad">gone</span>' : st === 'nouk' ? '<span class="pill bad">no UK</span>' : st === 'other' ? '<span class="pill">not AliExpress</span>' : st === 'blocked' ? '<span class="pill warn" title="AliExpress rate-limited the engine; Chrome reads this one">rate-limited</span>' : '<span class="pill" style="opacity:.6">not read</span>';
+    var pill = st === 'live' ? (l.state_by === 'eyes' ? '<span class="pill ok" title="the reader opened the page in Chrome: the product is there and ships to the UK">live</span>' : '<span class="pill" style="border-color:var(--ok,#4fbf6a);color:var(--ok,#4fbf6a);opacity:.75" title="the engine sees the page; the reader has not opened it yet — AliExpress keeps the page of removed products, so this is not yet proof">page exists</span>') : st === 'gone' ? '<span class="pill bad">gone</span>' : st === 'nouk' ? '<span class="pill bad">no UK</span>' : st === 'other' ? '<span class="pill">not AliExpress</span>' : st === 'blocked' ? '<span class="pill warn" title="AliExpress rate-limited the engine; the reader opens this one in Chrome">rate-limited</span>' : '<span class="pill" style="opacity:.6">not read</span>';
     var extra = '';
-    if (l.eyes_at) extra += '<span class="hint" title="read in Chrome ' + esc(spWhen(l.eyes_at)) + '">' + (l.eyes_qty >= 0 ? ' · ' + l.eyes_qty + ' in stock' : '') + (l.eyes_ship_uk === 0 ? ' · no UK' : l.eyes_ship_uk === 1 ? ' · UK ✓' : '') + '</span>';
+    if (l.eyes_at) extra += '<span class="hint" title="read by the reader ' + esc(spWhen(l.eyes_at)) + '">' + (l.eyes_qty >= 0 ? ' · ' + l.eyes_qty + ' in stock' : '') + (l.eyes_ship_uk === 0 ? ' · no UK' : l.eyes_ship_uk === 1 ? ' · UK ✓' : '') + '</span>';
+    if (l.src === 'pick') extra += ' <span class="pill" style="border-color:var(--gold,#d4af37);color:var(--gold,#d4af37)" title="an alternative Management picked on this card">picked</span>';
     if (l.back_at && Date.now() - Date.parse(l.back_at) < 7 * 86400000) extra += ' <span class="pill ok" title="came back ' + esc(spWhen(l.back_at)) + '">▲ back' + (l.back_qty >= 0 ? ' · ' + l.back_qty : '') + '</span>';
     return '<span class="sp-lk">' + (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener" title="' + esc(l.url) + '">' + l.slot + '</a>' : l.slot) + ' ' + pill + extra + '</span>';
   }
@@ -952,7 +954,7 @@
     var all = (d.list || []).filter(function (x) { return x.d28 >= SP.min; });
     var inAcct = all.filter(function (x) { return !SP.acct || x.account === SP.acct; });
     var isBack = function (x) { return !!x.back; };
-    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['ok', 'Live · read in Chrome', function (x) { return x.kind === 'ok'; }], ['page_only', 'Page exists · awaiting Chrome read', function (x) { return x.kind === 'page_only'; }], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
+    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['alts', 'Alternative found · pick one', function (x) { return x.alts_pass > 0; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['ok', 'Live · read by the reader', function (x) { return x.kind === 'ok'; }], ['page_only', 'Page exists · reader not there yet', function (x) { return x.kind === 'page_only'; }], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
     var kindFn = {}; KINDS.forEach(function (k) { kindFn[k[0]] = k[2]; });
     var shown = inAcct.filter(kindFn[SP.kind] || kindFn.problem);
     shown.sort(function (a, b) { return (isBack(b) - isBack(a)) || (b.d28 - a.d28) || (b.d90 - a.d90); });
@@ -962,8 +964,8 @@
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"><span class="tk-lbl">Account</span>' + chip(!SP.acct, 'data-sp-acct=""', 'All accounts <b>' + all.length + '</b>') +
       Object.keys(accts).sort().map(function (a) { return chip(SP.acct === a, 'data-sp-acct="' + esc(a) + '"', esc(a) + ' <b>' + accts[a] + '</b>'); }).join('') + '</div>' +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Sold in 28 days, at least</span>' + [1, 2, 5, 10].map(function (n) { return chip(SP.min === n, 'data-sp-min="' + n + '"', n + ' order' + (n > 1 ? 's' : '')); }).join('') +
-      '<span class="hint" style="margin-left:auto">' + d.links + ' links on ' + (d.list || []).length + ' selling listings · engine read ' + d.checked + ' (last ' + esc(spWhen(d.last_check)) + ') · Chrome eyes read ' + d.eyes + (d.last_eyes ? ' (last ' + esc(spWhen(d.last_eyes)) + ')' : '') + ' · set re-collected ' + esc(spWhen(d.collected_at)) + '</span>' +
-      '<button class="minibtn" id="tkSupEyes"' + (SP.eyesBusy ? ' disabled' : '') + ' title="opens the links that matter in background tabs of this Chrome and reads stock + shipping; needs the M98M extension">' + (SP.eyesBusy ? 'Reading in Chrome…' : 'Read links in Chrome now') + '</button>' + (SP.eyesNote ? '<span class="hint">' + esc(SP.eyesNote) + '</span>' : '') + '</div>';
+      '<span class="hint" style="margin-left:auto">' + d.links + ' links on ' + (d.list || []).length + ' selling listings · the reader has opened ' + d.eyes + (d.last_eyes ? ' (last ' + esc(spWhen(d.last_eyes)) + ')' : '') + ' · engine page check ' + d.checked + ' · set re-collected ' + esc(spWhen(d.collected_at)) + '</span></div>' +
+      '<div class="tk-note" style="margin-bottom:8px">' + spReaderLine(d.reader) + '</div>';
     if (!shown.length) h += '<div class="tk-empty">Nothing here' + (SP.acct ? ' for ' + esc(SP.acct) : '') + ' at this threshold.</div>';
     else {
       h += '<div class="tk-wrap"><table class="tk-at tk-sp"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>7D</th><th>28D</th><th>Per week</th><th>90D</th><th style="text-align:left">Link 1</th><th style="text-align:left">Link 2</th><th style="text-align:left">Link 3</th><th style="text-align:left">Came back</th><th>Last read</th></tr></thead><tbody>';
@@ -974,7 +976,8 @@
         var lastRead = (x.links || []).reduce(function (m, l) { return (l.checked_at > m ? l.checked_at : m); }, '');
         var isOpen = SP.open === x.item_id;
         h += '<tr class="sp-row ' + cls + (isOpen ? ' on' : '') + '" data-sp-open="' + esc(x.item_id) + '" style="cursor:pointer"><td>' + (x.image ? '<img src="' + esc(x.image) + '" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:6px">' : '') + '</td>' +
-          '<td style="text-align:left;max-width:340px"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.title || ('item ' + x.item_id)) + '</div><div class="hint">' + esc(x.item_id) + (x.status && !/active/i.test(x.status) ? ' · ' + esc(x.status) : '') + '</div></td>' +
+          '<td style="text-align:left;max-width:340px"><div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.title || ('item ' + x.item_id)) + '</div><div class="hint">' + esc(x.item_id) + (x.status && !/active/i.test(x.status) ? ' · ' + esc(x.status) : '') +
+            (x.alts_pass > 0 ? ' · <b style="color:var(--gold,#d4af37)">' + x.alts_pass + ' alternative' + (x.alts_pass === 1 ? '' : 's') + ' pass the bar</b> — press to pick' : (x.alts && x.alts.length && x.alts[0].pid !== '0' ? ' · ' + x.alts.length + ' candidates read, none pass the bar' : '')) + '</div></td>' +
           '<td>' + esc(x.account) + '</td><td>' + x.d7 + '</td><td><b>' + x.d28 + '</b></td><td>' + x.per_week + '</td><td>' + x.d90 + '</td>' + lk(1) + lk(2) + lk(3) +
           '<td style="text-align:left">' + (x.back ? '<b style="color:var(--ok,#4fbf6a)">link ' + x.back.slot + '</b> · ' + esc(spWhen(x.back.at)) + (x.back.qty >= 0 ? ' · <b>' + x.back.qty + '</b> in stock' : ' · stock not read yet') : '<span class="hint">–</span>') + '</td>' +
           '<td>' + esc(lastRead ? spWhen(lastRead) : '–') + '</td></tr>';
@@ -984,7 +987,8 @@
               (x.links || []).map(function (l) { return '<tr><td>' + l.slot + '</td><td style="text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis"><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.url) + '</a>' + (l.page_title ? '<div class="hint">' + esc(l.page_title) + '</div>' : '') + '</td><td>' + esc(l.src) + '</td><td>' + spState(Object.assign({}, l, { url: '' })) + '</td><td>' + esc(spWhen(l.since)) + '</td><td>' + esc(spWhen(l.checked_at)) + (l.checks ? ' <span class="hint">×' + l.checks + '</span>' : '') + '</td><td>' + esc(spWhen(l.eyes_at)) + '</td><td>' + (l.eyes_qty >= 0 ? l.eyes_qty : '–') + '</td><td>' + (l.eyes_ship_uk === 1 ? 'yes' : l.eyes_ship_uk === 0 ? 'no' : '–') + '</td><td class="hint">' + esc(l.eyes_note || l.last_error || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No supplier link on record for this listing' + (x.last_ali_order ? ' — last AliExpress order number ' + esc(x.last_ali_order) : '') + '.</div>') +
             '<div class="tk-note" style="margin-top:6px"><a href="https://www.ebay.co.uk/itm/' + esc(x.item_id) + '" target="_blank" rel="noopener">Open the listing on eBay</a> · <a href="#productSourcing" >Sourcing page</a></div></div>' +
             '<div class="tk-cbox"><div class="ct">What happened · last 14 days</div>' + ((x.events || []).length ? '<table class="tk-at"><thead><tr><th>When</th><th>Link</th><th style="text-align:left">Change</th><th>Stock</th><th>Seen by</th></tr></thead><tbody>' +
-              x.events.map(function (e) { return '<tr><td>' + esc(spWhen(e.at)) + '</td><td>' + e.slot + '</td><td style="text-align:left">' + esc((e.from_state || 'unread') + ' → ' + e.to_state) + (e.note ? ' <b>' + esc(e.note) + '</b>' : '') + '</td><td>' + (e.qty >= 0 ? e.qty : '–') + '</td><td>' + esc(e.by === 'eyes' ? 'Chrome' : 'engine') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No change recorded yet.</div>') + '</div></div></td></tr>';
+              x.events.map(function (e) { return '<tr><td>' + esc(spWhen(e.at)) + '</td><td>' + e.slot + '</td><td style="text-align:left">' + esc((e.from_state || 'unread') + ' → ' + e.to_state) + (e.note ? ' <b>' + esc(e.note) + '</b>' : '') + '</td><td>' + (e.qty >= 0 ? e.qty : '–') + '</td><td>' + esc(e.by === 'eyes' ? 'the reader' : e.by === 'pick' ? 'Management' : 'engine') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No change recorded yet.</div>') + '</div>' +
+            spAltsBox(x) + '</div></td></tr>';
         }
       });
       h += '</tbody></table></div>' + (shown.length > 300 ? '<div class="tk-note">First 300 of ' + shown.length + ' shown.</div>' : '');
@@ -994,76 +998,53 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-acct]'), function (b) { b.onclick = function () { SP.acct = this.getAttribute('data-sp-acct'); spPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-min]'), function (b) { b.onclick = function () { SP.min = Number(this.getAttribute('data-sp-min')); spPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-open]'), function (b) { b.onclick = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('a')) return; var id = this.getAttribute('data-sp-open'); SP.open = SP.open === id ? '' : id; spPaint(); }; });
-    var eb = q('tkSupEyes'); if (eb) eb.onclick = function () { spEyesRun(true); };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-sp-pick]'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); spPick(this.getAttribute('data-sp-item'), this.getAttribute('data-sp-pick'), Number(this.getAttribute('data-sp-slot')), this); }; });
   }
-  /* the Chrome eyes (M98M extension v1.2): the page hands the extension a batch of links; the extension opens each in a
-     background tab, reads it like a person would, STORES the reading at once and tells the page; the page files readings
-     with the engine in small groups as they arrive (nothing waits for the end of a batch), then asks for the next batch
-     after a 45-second rest, until nothing is due. On every start the page first collects readings the extension stored
-     while no portal tab was awake, so a sleeping tab or a stopped worker loses nothing. */
-  var SP_EYES_ID = 0;
-  function spEyesFile(reads, then) {
-    if (!reads.length) { then && then(null); return; }
-    api('supplierEyesReport', { reads: reads }).then(function (o) {
-      SP.eyesDone = (SP.eyesDone || 0) + reads.length; if (o && o.back) SP.eyesBack = (SP.eyesBack || 0) + o.back;
-      window.postMessage({ m98m_eyes: 'clear', id: 0, keys: reads.map(function (r) { return r.item_id + ':' + r.slot + ':' + r.at; }) }, location.origin);
-      then && then(o);
-    })['catch'](function (e) { SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); then && then(null); });
+  /* the reader's own line: when it last ran, what it did, and whether it is paused on a robot check */
+  function spReaderLine(r) {
+    if (!r) return 'Reader: no word yet.';
+    if (!r.key_set) return '<b>Reader not connected yet:</b> its key has not been set on the engine (Management does this once).';
+    if (!r.last_run) return 'Reader connected · no run has reported yet · it runs every hour from the office PC.';
+    var l = r.last_run, when = spWhen(l.ended || l.started);
+    var s = (l.ended ? 'Reader last ran ' : 'Reader running since ') + esc(when) + ' UK';
+    if (l.ended) s += ' · opened ' + (l.read || 0) + ' link' + (l.read === 1 ? '' : 's') + (l.back ? ' · <b>' + l.back + ' came back</b>' : '') + (l.alts ? ' · hunted alternatives for ' + l.alts + ' listing' + (l.alts === 1 ? '' : 's') : '');
+    s += ' · ' + (r.runs_24h || 0) + ' run' + (r.runs_24h === 1 ? '' : 's') + ' and ' + (r.read_24h || 0) + ' links in the last 24 hours';
+    if (l.paused) s += '<br><b style="color:var(--warn,#e0a800)">Paused: AliExpress asked the reader for a human check.</b> On the office PC open <code>C:\\Users\\mrhas\\m98m-supplier-reader\\open_window.cmd</code>, tick the box AliExpress shows in the reader’s own Chrome, close it; the next hourly run carries on.';
+    else if (l.note && /error/i.test(l.note)) s += '<br><span style="color:var(--bad,#e5533d)">Last run ended with an error: ' + esc(l.note) + '</span>';
+    return s;
   }
-  function spEyesNote(extra) {
-    SP.eyesNote = 'Chrome read ' + (SP.eyesDone || 0) + ' link' + (SP.eyesDone === 1 ? '' : 's') + ' this sitting' + (SP.eyesBack ? ' · ' + SP.eyesBack + ' came back' : '') + (SP.eyesUnread > 0 ? ' · ' + SP.eyesUnread + ' never read yet' : '') + (extra ? ' · ' + extra : '');
+  function spCanPick() { var r = String(STATE.user && STATE.user.role || ''); return !!(STATE.user && STATE.user.super) || ['Management', 'Ops Head', 'Admin', 'Team Lead'].indexOf(r) >= 0; }
+  /* the alternatives the reader found for this listing: the ones that pass the bar first, each with a pick button per slot */
+  function spAltsBox(x) {
+    var alts = (x.alts || []).filter(function (a) { return a.pid !== '0'; });
+    var hunted = (x.alts || []).length > 0;
+    var dead = (x.links || []).some(function (l) { return l.state === 'gone' || l.state === 'nouk'; });
+    var h = '<div class="tk-cbox" style="grid-column:1/-1"><div class="ct">Alternative suppliers from AliExpress · the bar: rating 4.9+, 5,000+ sold, 500+ reviews, ships to the UK</div>';
+    if (!alts.length) h += '<div class="tk-note">' + (hunted ? 'The reader searched and read ' + esc(((x.alts || [])[0] || {}).note || 'candidates') + ' · it looks again in 3 days.' : dead ? 'Not hunted yet — the reader hunts alternatives for listings whose supplier is gone, best sellers first, a few per hour.' : 'Only listings whose supplier is gone get a hunt.') + '</div></div>';
+    else {
+      h += '<table class="tk-at"><thead><tr><th>Bar</th><th style="text-align:left">Product</th><th>Choice</th><th>Rating</th><th>Reviews</th><th>Sold</th><th>Price</th><th>Stock</th><th style="text-align:left">Delivery</th><th style="text-align:left">Store</th><th>Found</th>' + (spCanPick() ? '<th style="text-align:left">Use as</th>' : '') + '</tr></thead><tbody>';
+      alts.forEach(function (a) {
+        var dim = a.passes ? '' : ' style="opacity:.6"';
+        var picked = !!a.picked_at;
+        h += '<tr' + dim + '><td>' + (a.passes ? '<span class="pill ok">passes</span>' : '<span class="pill" style="opacity:.7">below</span>') + '</td>' +
+          '<td style="text-align:left;max-width:360px;overflow:hidden;text-overflow:ellipsis"><a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.title || a.pid) + '</a><div class="hint">' + esc(a.src || '') + (a.ship_uk === 0 ? ' · <b>cannot ship to the UK</b>' : '') + (a.exists === 0 ? ' · page gone' : '') + '</div></td>' +
+          '<td>' + (a.choice ? '<span class="pill ok">Choice</span>' : '–') + '</td><td' + (a.rating >= 4.9 ? ' class="ok"' : '') + '>' + (a.rating ? a.rating.toFixed(1) : '–') + '</td><td' + (a.reviews >= 500 ? ' class="ok"' : '') + '>' + (a.reviews || '–') + '</td><td' + (a.sold >= 5000 ? ' class="ok"' : '') + '>' + (a.sold ? a.sold.toLocaleString('en-GB') + (a.sold_plus ? '+' : '') : '–') + '</td>' +
+          '<td>' + esc(a.price || '–') + '</td><td>' + (a.qty >= 0 ? a.qty : '–') + '</td><td style="text-align:left">' + esc(a.delivery || (a.free_ship ? 'free shipping' : '–')) + '</td><td style="text-align:left">' + esc(a.store || '–') + (a.store_fb ? ' <span class="hint">' + a.store_fb + '% positive</span>' : '') + '</td><td>' + esc(spWhen(a.found_at)) + '</td>' +
+          (spCanPick() ? '<td style="text-align:left">' + (picked ? '<span class="pill ok">picked ' + esc(spWhen(a.picked_at)) + '</span>' : [1, 2, 3].map(function (s) { return '<button class="minibtn" data-sp-pick="' + esc(a.pid) + '" data-sp-item="' + esc(x.item_id) + '" data-sp-slot="' + s + '" title="put this product in link ' + s + ' of this listing (the card’s record; the reader keeps watching it)">link ' + s + '</button>'; }).join(' ')) + '</td>' : '') + '</tr>';
+      });
+      h += '</tbody></table>';
+      if (spCanPick()) h += '<div class="tk-note" style="margin-top:6px">Pressing <b>link 1 / 2 / 3</b> puts the product in that slot of this card’s record (replacing what was there) and the reader keeps watching it. The Sourcing page and the sheets are not changed by this.</div>';
+      h += '</div>';
+    }
+    return h;
   }
-  function spEyesRun(byHand) {
-    if (SP.eyesBusy) return;
-    if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') return;
-    SP.eyesBusy = true; if (byHand) SP.eyesNote = ''; spPaint();
-    var again = function (ms) { clearTimeout(SP.eyesNext); SP.eyesNext = setTimeout(function () { spEyesRun(false); }, ms); };
-    var finish = function (note, ms) { SP.eyesBusy = false; if (note) SP.eyesNote = note; spPaint(); again(ms); };
-    var id = ++SP_EYES_ID, gotAck = false, gotResult = false, buffer = [], timers = [];
-    var stopListening = function () { window.removeEventListener('message', onMsg); timers.forEach(clearTimeout); };
-    var flush = function (then) { var b = buffer; buffer = []; spEyesFile(b, then); };
-    var onMsg = function (ev) {
-      if (ev.source !== window || !ev.data || !ev.data.m98m_eyes || (ev.data.id !== id && ev.data.m98m_eyes !== 'here')) return;
-      var d = ev.data;
-      if (d.m98m_eyes === 'pending') {
-        /* readings stored while no page was awake: file them first */
-        var pend = d.pending || [];
-        var go = function () {
-          if (d.busy) { stopListening(); finish('Chrome is already reading for another portal tab (' + ((d.progress && d.progress.done) || 0) + ' of ' + ((d.progress && d.progress.total) || '?') + ') · checking again in 2 minutes', 2 * 60000); return; }
-          api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 20 }).then(function (r) {
-            var queue = (r && r.queue) || []; SP.eyesUnread = r && r.unread;
-            if (!queue.length) { stopListening(); spEyesNote('every link that was due has been read · next look in 30 minutes'); finish('', 30 * 60000); return; }
-            SP.eyesTotal = queue.length; SP.eyesAt = 0; spEyesNote('starting ' + queue.length + ' links'); spPaint();
-            window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
-            timers.push(setTimeout(function () { if (!gotAck) { stopListening(); finish('the M98M Chrome extension did not answer — reload it (chrome://extensions → reload arrow on the M98M card) and press Read links in Chrome now', 10 * 60000); } }, 60000));
-            timers.push(setTimeout(function () { if (!gotResult) { stopListening(); flush(function () { finish('the Chrome batch did not finish in 20 minutes · what was read is filed · trying again', 60000); }); } }, 20 * 60000));
-          })['catch'](function (e) { stopListening(); finish(String((e && e.message) || e), 5 * 60000); });
-        };
-        if (pend.length) { spEyesFile(pend, function () { spEyesNote('filed ' + pend.length + ' stored reading' + (pend.length === 1 ? '' : 's')); spPaint(); go(); }); } else go();
-      } else if (d.m98m_eyes === 'ack') {
-        gotAck = true;
-        if (d.error) { stopListening(); finish('the Chrome extension could not start: ' + d.error, 10 * 60000); }
-        else if (d.busy) { stopListening(); finish('Chrome is already reading for another portal tab (' + ((d.progress && d.progress.done) || 0) + ' of ' + ((d.progress && d.progress.total) || '?') + ') · checking again in 2 minutes', 2 * 60000); }
-      } else if (d.m98m_eyes === 'progress') {
-        gotAck = true; SP.eyesAt = d.done; if (d.reading) buffer.push(d.reading);
-        var rd = d.reading || {}; var what = rd.exists === false ? 'gone' : rd.exists === true ? (rd.ship_uk === false ? 'no UK' : 'live' + (rd.qty != null ? ' · ' + rd.qty + ' in stock' : '')) : 'unclear';
-        spEyesNote('reading ' + d.done + ' of ' + d.total + ' · last: ' + (rd.title ? String(rd.title).slice(0, 40) + ' — ' : '') + what); spPaint();
-        if (buffer.length >= 5) flush(function () { spLoad(true); });
-      } else if (d.m98m_eyes === 'result') {
-        gotResult = true; stopListening();
-        flush(function () { spEyesNote('batch done · next batch in 45 s'); finish('', 45000); spLoad(true); });
-      }
-    };
-    window.addEventListener('message', onMsg);
-    window.postMessage({ m98m_eyes: 'collect', id: id }, location.origin);
-    timers.push(setTimeout(function () { if (!gotAck && !gotResult && buffer.length === 0 && SP.eyesBusy && !SP.eyesTotal) { /* no answer to collect: the extension is not here */ } }, 1));
-    timers.push(setTimeout(function () { if (SP.eyesBusy && !gotAck && !SP.eyesTotal) { stopListening(); finish('the M98M Chrome extension did not answer — reload it (chrome://extensions → reload arrow on the M98M card) and press Read links in Chrome now', 10 * 60000); } }, 45000));
+  function spPick(item, pid, slot, btn) {
+    if (!item || !pid || !slot) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'saving…'; }
+    api('supplierAltPick', { item_id: item, pid: pid, slot: slot }).then(function () { spLoad(true); })
+      ['catch'](function (e) { if (btn) { btn.disabled = false; btn.textContent = 'link ' + slot; } alert('Not saved: ' + String((e && e.message) || e)); });
   }
-  window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'here') SP.eyesVersion = ev.data.version; });
-  function spEyesSchedule() {
-    clearTimeout(SP.eyesNext); SP.eyesTotal = 0; SP.eyesDone = 0; SP.eyesBack = 0;
-    SP.eyesNext = setTimeout(function () { spEyesRun(false); }, 60000);
-  }
+  /* 17 Dec (owner): the browser-extension eyes were retired the same evening — the office-PC reader (reader.py, hourly) is the card's eyes now */
   /* the delivery curve: cumulative delivered by day N of the order (day 1 = the order day) */
   function curveSvg(list, T, d) {
     var o = n0(T.orders), R = d.rules || {}, rule = n0(R.delivered_days) || 10;
