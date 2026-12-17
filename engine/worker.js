@@ -2955,9 +2955,9 @@ async function splApply(env, row, read, by, extra) {
   } else if (read.state === 'other') { state = 'other'; }
   /* blocked / error: the row keeps its state; only the check time and the error move */
   const since = state !== prev ? now : (row.state_since || now);
-  await env.DB.prepare('UPDATE supplier_links SET state = ?3, state_since = ?4, checked_at = ?5, checks = checks + 1, gone_runs = ?6, page_title = CASE WHEN ?7 != \'\' THEN ?7 ELSE page_title END, last_error = ?8' +
-    (back ? ', back_at = ?5, back_qty = ?9, back_slot_note = ?10' : '') + ' WHERE item_id = ?1 AND slot = ?2')
-    .bind(row.item_id, row.slot, state, since, now, goneRuns, (read.title || '').slice(0, 120), read.err || (read.state === 'blocked' ? 'blocked ' + (read.http || '') : ''), backQty, by === 'eyes' ? 'read in Chrome' : 'page live again').run();
+  await env.DB.prepare("UPDATE supplier_links SET state = ?3, state_since = ?4, checked_at = ?5, checks = checks + 1, gone_runs = ?6, page_title = CASE WHEN ?7 != '' THEN ?7 ELSE page_title END, last_error = ?8, " +
+    'back_at = CASE WHEN ?11 = 1 THEN ?5 ELSE back_at END, back_qty = CASE WHEN ?11 = 1 THEN ?9 ELSE back_qty END, back_slot_note = CASE WHEN ?11 = 1 THEN ?10 ELSE back_slot_note END WHERE item_id = ?1 AND slot = ?2')
+    .bind(row.item_id, row.slot, state, since, now, goneRuns, (read.title || '').slice(0, 120), read.err || (read.state === 'blocked' ? 'blocked ' + (read.http || '') : ''), backQty, by === 'eyes' ? 'read in Chrome' : 'page live again', back ? 1 : 0).run();
   if (state !== prev && (state === 'gone' || state === 'nouk' || state === 'live')) await splEvent(env, row.item_id, row.slot, row.url, prev, state, backQty, by, back ? 'BACK' : '');
   if (back) await splNotifyBack(env, row.item_id, row.slot, backQty >= 0 ? backQty : null, by);
   return { state, back };
