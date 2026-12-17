@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261217-1850';
+var BUILD = '20261217-1851';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -34480,7 +34480,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var el = $('o2RefundHist'), key = r.from + '|' + r.to + '|' + (O.acct || '') + '|' + (O.fetchGen || 0);
     if (!el || !window.M98M_REFUND_HISTORY || el.getAttribute('data-key') === key) { return; }
     el.setAttribute('data-key', key);
-    window.M98M_REFUND_HISTORY.mount(el, { from: r.from, to: r.to, account: O.acct || '' });
+    window.M98M_REFUND_HISTORY.mount(el, { from: r.from, to: r.to, account: O.acct || '', by: 'refund' });
   }
 
   /* INDIVIDUAL DAYS (owner, 21 Nov): the window laid out one row per UK day, newest first, from
@@ -35332,7 +35332,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<div class="sec enter d3"><div class="sec-h"><h2>Advertising dashboard</h2><span class="hint">the chosen range · judged against the SOP main target — ROAS ≥ 5</span></div><div id="o2Ads"><div class="empty">Loading…</div></div></div>' +
         '<div class="sec enter d3"><div class="sec-h"><h2>Returns, refunds &amp; cases</h2><span class="hint">live from eBay via the Engine</span></div><div id="o2Cases"><div class="empty">Loading…</div></div></div>' +
         /* 17 Dec (owner): the refund history on the main dashboard — buyer, full or partial, how much */
-        '<div class="sec enter d3"><div class="sec-h"><h2>Refund history</h2><span class="hint">orders placed in the chosen dates · the exact money eBay took back</span></div><div class="o-card" id="o2RefundHist"></div></div>' +
+        '<div class="sec enter d3"><div class="sec-h"><h2>Refund history</h2><span class="hint">refunds paid in the chosen dates · the exact money eBay took back</span></div><div class="o-card" id="o2RefundHist"></div></div>' +
         '<div class="sec enter d3"><div class="sec-h"><h2>Account health</h2><span class="hint">live Engine numbers · loss items red · quiet accounts amber</span></div><div id="o2Health"><div class="empty">Loading…</div></div></div>' +
         /* 26 Nov (owner): "at the bottom, after Account health, merge Account KPIs" — the Account KPIs
            page's own body, painted by its own module through K2_MOUNT */
@@ -39653,7 +39653,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 /* view-refundHistory.js — 17 Dec (owner): the refund history on the main dashboard: which buyer got a partial
  * refund and how much, which buyer got a full refund and how much, and what AliExpress paid back per account.
  * Same basis as the Sales Analysis books: the exact money eBay took, on the day the order was placed, cancelled
- * orders left out. One block, mounted by the Sales analysis page and by Business overview.
+ * orders left out. by:'refund' reads it by the day eBay paid the refund instead (Business overview, whose range is the
+ * last few days). One block, mounted by the Sales analysis page and by Business overview.
  * Backend: refundLedger (engine). No staff name, email or account name lives in this public file. */
 (function () {
   'use strict';
@@ -39692,7 +39693,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
 
   function list(st) {
     var rows = (st.d.rows || []).filter(function (r) { return st.kind === 'all' || r.kind === st.kind; });
-    if (!rows.length) { return '<div class="rfh-empty">No ' + (st.kind === 'all' ? '' : st.kind + ' ') + 'refunds for orders placed in these dates.</div>'; }
+    if (!rows.length) { return '<div class="rfh-empty">No ' + (st.kind === 'all' ? '' : st.kind + ' ') + 'refunds ' + (st.d.by === 'refund' ? 'paid in these dates.' : 'for orders placed in these dates.') + '</div>'; }
     var show = st.all ? rows : rows.slice(0, 25);
     return '<div class="scroll"><table class="rfh-tbl"><thead><tr><th>Buyer</th><th>Refund</th><th class="n">Refunded</th><th class="n">Sold for</th><th>Product</th><th>Account</th><th>Ordered</th><th>Refunded on</th></tr></thead><tbody>' +
       show.map(function (r) {
@@ -39736,7 +39737,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       if (!el) { return; }
       var seq = (el._rfhSeq = (el._rfhSeq || 0) + 1);
       el.innerHTML = '<div class="spinner"></div>';
-      api('refundLedger', { from: o.from, to: o.to, account: o.account || '' }).then(function (d) {
+      api('refundLedger', { from: o.from, to: o.to, account: o.account || '', by: o.by || 'order' }).then(function (d) {
         if (el._rfhSeq !== seq || !document.body.contains(el)) { return; }
         paint(el, { d: d || {}, kind: 'all', all: false });
       }).catch(function (e) {

@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 ## 17 Dec 2026 — eBay refunds in the Sales Analysis books, AliExpress refunds back into profit, refund history on the portal
 
 - Owner: "eBay refunds are not in the Sales Analysis sheets, so the profit is wrong; the exact amount eBay cut, on the day of the order; cancellations do not count; AliExpress refunds are added to profit; show the refund history on the main dashboard: which buyer, partial or full, how much".
@@ -6,7 +5,6 @@
 - AliExpress refunds: the team types them in the AliExpress refunds sheet (one tab per account); each is added to profit on its eBay order's own day, and a new tab `AliExpress Refund Recovery` in each book lists them by month, with the reason when one is not counted.
 - Engine: `booksRefundFeed`, `booksRefundPut`, `booksRefundMonth`, `booksAliRefunds`, `booksRefundReport` (sync key) and `refundLedger` (signed-in roles). Feed checked against eBay Finances: equal to the penny, every account and month from August.
 - Portal: card **Refund history** on Sales analysis and Business overview: totals, per account, and the buyer list with All / Full / Partial.
-=======
 ## 17 Dec 2026 (evening) — eBay Live Tracking: Supplier problems
 
 - Owner's fifth word: "build the 12 Dec report's Supplier problems table (selling but supplier gone) into the tracking portal as its own card, the fastest-delivery way — with the three supplier links 1 / 2 / 3, watch them constantly, the moment a link is replenished notify us and turn the row green, saying which link came back and with what quantity".
@@ -16,7 +14,6 @@
 - AliExpress rate-limits the datacenter after a burst (its slider page comes back as HTTP 200): the first 60-a-tick burst had 57 of 120 reads refused (17919c3). The watch now reads 4 at a time with a pause, stops the tick at the second refusal and cools for 20 minutes; a refused read is never called gone. Those links go to the Chrome eyes.
 - Chrome eyes: the M98M AliExpress extension (v1.1.0 in `C:\Users\mrhas\aliexpress-free-shipping-extension`) now carries a background worker + a portal content script. With the tracking page open, every 2 hours (or on **Read links in Chrome now**) the page hands it the links that matter (`supplierEyesQueue`), it opens each in a background tab of the signed-in Chrome, reads title / ships-to-UK / stock count / price, closes the tab and the page files the readings (`supplierEyesReport`). A Chrome read outranks the engine's: it is what sets "no UK" and the stock quantity on a BACK. One-time: press reload on the extension card at chrome://extensions.
 - By hand (Management / Team Lead): `supplierLinkCheck` {url, peek} reads one page now; {watch:1} runs a tick; {collect:1} re-collects; {requeue:1} puts rate-limited unread links back at the front (c81cfbe).
->>>>>>> c01ea7a (Supplier problems: Chrome's reading is the judge — AliExpress keeps the page head of removed / not-for-UK products (two 16 Dec dead suppliers read "live" from the datacenter), so engine live = "page exists" only, a Chrome gone/no-UK stands until Chrome reads it live again (BACK), every link gets a Chrome read (unread first, gone every 2 h, rest daily), the page keeps feeding the extension in batches of 40 while open)
 
 ## 17 Dec 2026 — eBay Live Tracking: Fastest listings
 
