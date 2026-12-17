@@ -1089,7 +1089,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261217-1919';
+var BUILD = '20261217-1958';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -21037,10 +21037,6 @@ VIEW_CSS.push(
     '.cxr-res .hd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:4px}.cxr-res .hd b{color:var(--text);font-size:13px}.cxr-res .hd .g{flex:1}.cxr-res .ln{padding:3px 0;border-top:1px solid rgba(255,255,255,.05);line-height:1.4}.cxr-res .ln.ok{color:#3fb950}.cxr-res .ln.no{color:#f85149}.cxr-res .ln.wn{color:#f0b429}.cxr-res .ln.run{color:#58a6ff}.cxr-res .ln .mute{color:var(--text-3)}' +
     '.cx-spin{display:inline-block;width:11px;height:11px;border:2px solid rgba(88,166,255,.35);border-top-color:#58a6ff;border-radius:50%;animation:cxSpin .8s linear infinite;vertical-align:-1px;margin-right:5px}@keyframes cxSpin{to{transform:rotate(360deg)}}' +
     '.cxsi-t input[type=checkbox]{width:16px;height:16px;accent-color:#58a6ff;cursor:pointer;margin:0}.cxsi-t tr.on td{background:rgba(88,166,255,.07)}.cxsi-t tr.chk td{opacity:.75}.cxar-wn{color:#f0b429;font-size:11.5px;max-width:340px;line-height:1.4;margin-top:3px;font-weight:600}' +
-    /* 17 Dec 2026: a refund-box row held by the buyer's open item-not-received request — red row, red message; the step-in
-       box's "Refund the buyer" (red outline) and its confirmation */
-    '.cxar-t tr.r.inr td{background:rgba(248,81,73,.08)}.cxar-t tr.r.inr td:first-child{box-shadow:inset 3px 0 0 #f85149}.cxar-inr{margin-top:5px;padding:7px 9px;border:1px solid rgba(248,81,73,.6);border-radius:6px;background:rgba(248,81,73,.1);color:var(--text);font-size:12px;line-height:1.45;max-width:400px}.cxar-inr b{color:#f85149}' +
-    '.cx-box.cxsi-rf{border-color:rgba(248,81,73,.7);color:#f85149;font-weight:700}.cx-box.cxsi-rf:hover{background:rgba(248,81,73,.12)}.cxsi-t tr.rf td{background:rgba(248,81,73,.05)}.cxsi-rfn{font-size:11.5px;max-width:300px;line-height:1.4;margin-top:3px}' +
     '.cxp-tk{display:inline-flex;align-items:center;margin-right:6px;vertical-align:middle}.cxp-tk input{width:15px;height:15px;accent-color:#3fb950;cursor:pointer;margin:0}.cxp-bulk{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:8px 0 2px;font-size:12.5px}.cxp-bulk label{display:inline-flex;gap:6px;align-items:center;font-weight:800;color:var(--text);cursor:pointer}.cxp-bulk input{width:15px;height:15px;accent-color:#3fb950;margin:0}' +
     '.cxp-slot{padding:0 12px 12px;border-top:1px dashed var(--gold-line)}.cxp-slot:empty{display:none}.cxp-flat{display:grid;grid-template-columns:minmax(180px,38%) 1fr;gap:3px 12px;font-size:11.5px;max-height:420px;overflow:auto;margin-top:6px}.cxp-flat .k{color:var(--text-3)}.cxp-flat .v{color:var(--text);word-break:break-word}' +
     /* 11 Dec (owner): the record laid out like eBay's own case page */
@@ -22806,21 +22802,7 @@ VIEW_CSS.push(
       '<span class="cx-box sm" id="' + closeId + '">✕ Close</span></div>' +
       lines.map(function (l) { return '<div class="ln ' + (l.k || 'info') + '">' + (l.k === 'run' ? '<span class="cx-spin"></span>' : esc(mark[l.k] || '')) + l.h + '</div>'; }).join('') + '</div>';
   }
-  var CXAR_ST = { AWAITING: ['Waiting for you', '#f0b429'], FAILED: ['eBay refused — press again to retry', '#f85149'], ALREADY: ['eBay already refunded — Send only records it', '#8b949e'], BLOCKED: ['Check failed — not sendable', '#f85149'], SENDING: ['Sending…', '#58a6ff'], CHECK: ['Unclear — a person checks eBay', '#f85149'], SENT: ['Refunded', '#3fb950'], ALREADY_DONE: ['Recorded: eBay had refunded it', '#3fb950'], CLOSED_ON_EBAY: ['Closed on eBay — nothing sent', '#8b949e'],
-    INR: ['Buyer opened an Item Not Received request — not sendable', '#f85149'], REMOVED: ['Removed — no refund', '#8b949e'] };
-  /* 17 Dec 2026 (owner, on Midnight row 194: "this buyer also opened an Item Not Received case, so the refund failed —
-     watch it till the last moment; if the buyer opened one, highlight the row on screen with your message"): the row's
-     message, from the request the Engine found on the order (read live every hour and again at Send) */
-  function cxArInrMsg(r) {
-    var x = r.inr || {}, opened = x.opened ? ', opened ' + cxUk(x.opened) + ' UK' : '', st = x.status ? ' (' + String(x.status).replace(/_/g, ' ').toLowerCase() + ')' : '';
-    var head = !x.id ? 'eBay refused the refund: a case is open on this order — the buyer’s Item Not Received request, or an eBay case.'
-      : x.kind === 'CASE' ? 'The buyer’s Item Not Received request went to eBay as a case — case <b>' + esc(x.id) + '</b>' + esc(opened + st) + '. eBay decides it.'
-      : 'The buyer opened an Item Not Received request on eBay — request <b>' + esc(x.id) + '</b>' + esc(opened + st) + (x.escalated ? ', now with eBay' : '') + '.';
-    return '🔴 ' + head + ' eBay takes no refund on this order while it is open, so this row is left out of Send.' +
-      (x.kind === 'INR' && !x.escalated ? ' If the parcel never arrived, the “Ask eBay to step in” box has a <b>Refund the buyer</b> button on that request.' : '') +
-      ' When eBay closes it, this row comes back by itself. <b>Remove</b> takes it off for good (no refund).' +
-      (x.at ? ' <span class="mute">· checked ' + esc(cxUk(x.at)) + ' UK</span>' : '');
-  }
+  var CXAR_ST = { AWAITING: ['Waiting for you', '#f0b429'], FAILED: ['eBay refused — press again to retry', '#f85149'], ALREADY: ['eBay already refunded — Send only records it', '#8b949e'], BLOCKED: ['Check failed — not sendable', '#f85149'], SENDING: ['Sending…', '#58a6ff'], CHECK: ['Unclear — a person checks eBay', '#f85149'], SENT: ['Refunded', '#3fb950'], ALREADY_DONE: ['Recorded: eBay had refunded it', '#3fb950'], CLOSED_ON_EBAY: ['Closed on eBay — nothing sent', '#8b949e'] };
   function cxArLoad(pull) {
     var box = $('cxAr'); if (!box) { return; }
     if (pull) { CXAR.msg = 'Pulling the approved rows from the sheet and reading eBay…'; cxArPaint(); }
@@ -22859,7 +22841,7 @@ VIEW_CSS.push(
       '<div class="ln"><b>Refund check · both sheets</b> <span class="mute">— every hour' + (rc.at ? ' · last ' + esc(cxUk(rc.at)) + ' UK' : '') + '</span> <span class="cx-box sm" id="cxArRecon" style="margin-left:6px">' + (CXAR.rcBusy ? 'Checking…' : 'Check now') + '</span></div>' +
       '<div class="ln">Midnight Return Tasks <b>' + esc(rc.tab || '') + '</b> · ' + pl(m.rows || 0, 'row', 'rows') + ': ' + (m.team || 0) + ' finished by the team · ' + (m.engine || 0) + ' refunded by the Engine · ' + (m.box || 0) + ' in this box · ' + (m.waiting || 0) + ' waiting for Approved / Disapproved' +
         (m.disapproved ? ' · ' + m.disapproved + ' disapproved' : '') + (m.review ? ' · <span class="wn">' + pl(m.review, 'needs', 'need') + ' a person</span>' : '') +
-        (co.length ? ' · <span class="no">' + co.length + ' approved but taken off this box, not refunded</span>' : '') + (m.removed ? ' · ' + m.removed + ' removed from this box (no refund)' : '') + ' · ' + verdict(mMiss) + '</div>' +
+        (co.length ? ' · <span class="no">' + co.length + ' approved but taken off this box, not refunded</span>' : '') + ' · ' + verdict(mMiss) + '</div>' +
       '<div class="ln">RETURNS &amp; REFUNDS · ' + pl(t.refunds || 0, 'refund', 'refunds') + ' written on ' + (t.tabs || 0) + ' tabs: ' + (t.on_mid || 0) + ' on the Midnight sheet · ' + (t.paid || 0) + ' refunded on eBay directly' +
         (t.open_return ? ' · ' + t.open_return + ' waiting for an open eBay return' : '') + (t.unchecked ? ' · <span class="wn">' + t.unchecked + ' not checked yet (next hour)</span>' : '') + ' · ' + verdict(rMiss) + '</div>';
     co.forEach(function (c) {
@@ -22937,7 +22919,6 @@ VIEW_CSS.push(
     var n = String(r.note || ''), m = n.match(/"message"\s*:\s*"([^"]+)"/), code = (n.match(/\((\d{3})\)/) || [])[1] || '';
     if (/2002|Resource not found/i.test(n) && !(Date.parse(r.sent_at || '') >= CXAR_FIX_AT)) { return 'Nothing was refunded — eBay did not recognise the refund address the Engine used for orders. Fixed 15 Dec: tick it and Send again.'; }
     if (code === '403' && /digest|signature/i.test(n)) { return 'Nothing was refunded — eBay refused the Engine’s signature (403).'; }
-    if (/post-transaction case/i.test(n)) { return 'Nothing was refunded — the buyer has an Item Not Received request (or an eBay case) open on this order, and eBay takes no refund while it is open.'; }
     if (code) { return 'Nothing was refunded — eBay refused it (' + code + ')' + (m ? ': ' + m[1] : '') + '.'; }
     return n;
   }
@@ -22999,8 +22980,7 @@ VIEW_CSS.push(
       if (!x) { out.lines.push({ k: 'info', h: esc(ref) + ' — no longer on the box' }); return; }
       var who = 'Row ' + esc(x.row_no) + ' · <b>' + esc(x.account) + '</b> · ' + (x.kind === 'RETURN' ? 'return ' : 'order ') + esc(ref) + (x.title ? ' <span class="mute">· ' + esc(String(x.title).slice(0, 48)) + '</span>' : '');
       var gone = x.cleared_at ? ' <span class="mute">· cleared ✓</span>' : '';
-      var answered = CXAR_FIN.indexOf(x.status) >= 0 || x.status === 'FAILED' || x.status === 'INR' || x.stale;
-      if (x.status === 'INR') { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: the buyer has ' + (x.inr && x.inr.kind === 'CASE' ? 'an eBay case' : 'an Item Not Received request') + (x.inr && x.inr.id ? ' (' + esc(x.inr.id) + ')' : '') + ' open on this order — eBay takes no refund while it is open <span class="mute">· shown red below</span>' }); return; }
+      var answered = CXAR_FIN.indexOf(x.status) >= 0 || x.status === 'FAILED' || x.stale;
       if ((x.status === 'SENDING' && !x.stale) || (!R.done && !answered)) { out.run++; out.lines.push({ k: 'run', h: who + ' — with eBay now…' }); return; }
       /* 16 Dec 2026 (owner): the money is said as ORDER EARNING; what the buyer got back is in the hover */
       var xe = cxEarnShare(x, x.amount || x.ebay_amount), xeTxt = xe != null ? cxArMoney(xe) + ' order earning' : 'order earning not known yet', xTip = esc(cxEarnTip(x, x.amount || x.ebay_amount));
@@ -23052,16 +23032,13 @@ VIEW_CSS.push(
     var groups = {}, keys = [];
     open.forEach(function (r) { var k = r.deadline ? 'D' + cxArDayKey(r.deadline) : 'Z'; if (!groups[k]) { groups[k] = []; keys.push(k); } groups[k].push(r); });
     keys.sort();
-    /* 17 Dec 2026: a row held by the buyer's open item-not-received request leads its day, red */
-    keys.forEach(function (k) { groups[k].sort(function (a, b) { return ((a.status === 'INR' ? 0 : 1) - (b.status === 'INR' ? 0 : 1)) || String(a.deadline || '').localeCompare(String(b.deadline || '')) || (Number(a.row_no) - Number(b.row_no)); }); });
-    var inrRows = open.filter(function (r) { return r.status === 'INR'; });
+    keys.forEach(function (k) { groups[k].sort(function (a, b) { return String(a.deadline || '').localeCompare(String(b.deadline || '')) || (Number(a.row_no) - Number(b.row_no)); }); });
     var today = open.filter(function (r) { return r.deadline && cxArWhen(r.deadline) === 'today'; });
     var folded = cxBoxFolded('ar'), clr = CXAR.data.cleared || [];
     var sh = CXAR.data.sheet, shRows = (sh && sh.rows) || [];
     var shUnd = shRows.filter(function (x) { return x.state === 'URGENT' || x.state === 'PENDING'; }).length, shUrg = shRows.filter(function (x) { return x.state === 'URGENT'; }).length;
     var h = '<div class="cx-lbl" style="margin-top:0' + (folded ? ';margin-bottom:0' : '') + '">' + cxBoxTitle('ar', 'Approved refunds · 11:30 PM UK', (open.length ? open.length + ' approved, waiting for Send' : 'nothing approved waiting') +
         (today.length ? ' · <span style="color:#f85149">' + today.length + ' due by ' + esc(cxArClock(today[0].deadline)) + ' UK today (' + esc(earnTxt(today)) + ')</span>' : '') +
-        (inrRows.length ? ' · <span style="color:#f85149;font-weight:800">🔴 ' + inrRows.length + ' on hold — the buyer opened an Item Not Received request</span>' : '') +
         (shUnd ? ' · ' + shUnd + ' on the Midnight sheet waiting for Approved / Disapproved' + (shUrg ? ' (<span style="color:#f85149">' + shUrg + ' urgent</span>)' : '') : '') + (fin.length ? ' · ' + fin.length + ' finished' : '') +
         (cxArReconBad(CXAR.data.recon) ? ' · <span style="color:#f85149;font-weight:800">⚠ ' + cxArReconBad(CXAR.data.recon) + ' approved refund' + (cxArReconBad(CXAR.data.recon) > 1 ? 's' : '') + ' not in this box</span>' : '')) +
       (folded ? '' : '<span class="r">read from Midnight Return Tasks every hour · a refund goes to eBay only on your Send' + (CXAR.data.last_pull ? ' · last read ' + esc(cxUk(CXAR.data.last_pull)) : '') + ' · <span class="cx-box sm" id="cxArPull">Pull now</span></span>') + '</div>';
@@ -23071,11 +23048,6 @@ VIEW_CSS.push(
       cxBoxPut(box, '#f0b429', h); cxBoxBind(box, cxArPaint); return;
     }
     h += cxArResHtml();
-    /* 17 Dec 2026 (owner: "highlight it on screen — the buyer opened an Item Not Received case — with your message") */
-    if (inrRows.length) {
-      h += '<div class="cxar-inr" style="max-width:none;margin:6px 0 10px;font-size:13px">🔴 <b>' + inrRows.length + ' approved refund' + (inrRows.length > 1 ? 's are' : ' is') + ' on hold</b> — the buyer opened an Item Not Received request on eBay, and eBay takes no refund on the order while it is open. ' +
-        (inrRows.length > 1 ? 'They are' : 'It is') + ' shown red below and left out of Send; eBay is read again every hour and at the moment of Send. <b>Remove</b> takes a row off for good (no refund).</div>';
-    }
     h += cxArReconHtml(CXAR.data.recon);
     if (!rows.length) { var mo0 = cxMonthPill(CXAR.data.month, 'refunds'); h += (mo0 ? '<div class="cxar-solo">' + mo0 + '</div>' : '') + '<div class="mute" style="padding:6px 0">Nothing approved is waiting. Rows marked Approved in the sheet arrive here within the hour.</div>'; }
     else {
@@ -23116,12 +23088,6 @@ VIEW_CSS.push(
         if (!(r.status === 'SENDING' && !r.stale)) {
           var pendR = CXAR_FIN.indexOf(r.status) < 0, armedD = CXAR.arm === 'D:' + r.ref && Date.now() - CXAR.armAt < 10000;
           dn = '<span class="cx-box sm" data-ar-done="' + esc(r.ref) + '" data-pend="' + (pendR ? 1 : 0) + '" style="white-space:nowrap;' + (armedD ? 'background:#da3633;border-color:#da3633;color:#fff' : '') + '">' + (armedD ? 'Press again: clear, no refund' : 'Done ✓') + '</span>';
-          /* 17 Dec 2026 (owner: "next to Done, a new option so I can supersede and Remove any case myself"): Remove takes an
-             unsent row off for good — no refund is ever sent from it, its Midnight row says who removed it; two presses */
-          if (pendR && r.status !== 'SENDING') {
-            var armedR = CXAR.arm === 'R:' + r.ref && Date.now() - CXAR.armAt < 10000;
-            dn += '<div style="margin-top:5px"><span class="cx-box sm" data-ar-rm="' + esc(r.ref) + '" title="Take this row off the box for good — no refund is sent from it, and its Midnight row says who removed it and when. Under “Cleared”, Bring back undoes it." style="white-space:nowrap;' + (armedR ? 'background:#da3633;border-color:#da3633;color:#fff' : 'border-color:rgba(248,81,73,.6);color:#f85149') + '">' + (armedR ? 'Press again: remove, no refund' : 'Remove') + '</span></div>';
-          }
         }
         var can = canTick(r), on = can && CXAR.tick[r.ref], p = CXAR.pick[r.ref];
         var bad = (r.checks || []).filter(function (c) { return !c.ok; }), allChecks = (r.checks || []).map(function (c) { return (c.ok ? '✓ ' : '✘ ') + c.text; }).join('\n');
@@ -23145,17 +23111,11 @@ VIEW_CSS.push(
         } else if (r.status === 'SENT' || r.status === 'ALREADY_DONE') { pick = '<b title="' + esc(cxEarnTip(r, r.choice === 'PARTIAL' ? r.amount : (r.amount || r.ebay_amount))) + '">' + esc(paidPart()) + '</b>'; }
         else if (r.status === 'SENDING' && !r.stale) { pick = '<b title="' + esc(eTip) + '">' + esc(paidPart()) + '</b>'; }
         else if (!r.go && r.status === 'ALREADY') { pick = '<span class="mute">recorded on the next pull — eBay already refunded it</span>'; }
-        else if (r.status === 'INR') { pick = '<span style="color:#f85149;font-weight:700">On hold — left out of Send</span><div class="mute" style="font-size:11.5px">read on eBay every hour and again at Send</div>'; }
         /* where it stands */
         var st = r.stale ? ['Stopped before eBay answered — nothing sent; tick it and Send again', '#f85149'] : (CXAR_ST[r.status] || [r.status, '#8b949e']);
         if (r.status === 'FAILED') { st = /a person/i.test(r.note || '') ? ['Needs a person — see why below', '#f85149'] : ['Not refunded — tick it and Send again', '#f85149']; }
         var sub = '';
         if (r.status === 'FAILED') { sub = '<div class="cxar-why" title="' + esc(r.note || '') + '">' + esc(cxArWhy(r)) + '</div>'; }
-        else if (r.status === 'INR') {
-          /* 17 Dec 2026: the buyer's open item-not-received request — the row is red and says so, with what to do */
-          var badX = bad.filter(function (c) { return !/^The buyer opened|^eBay says a case is open/.test(String(c.text || '')); });
-          sub = '<div class="cxar-inr" title="' + esc(r.note || '') + '">' + cxArInrMsg(r) + '</div>' + badX.map(function (c) { return '<div style="color:#f85149;font-size:11.5px">✘ ' + esc(c.text) + '</div>'; }).join('');
-        }
         else if (CXAR_FIN.indexOf(r.status) >= 0) {
           sub = '<div class="mute">' + esc(r.sent_at ? cxUk(r.sent_at) + ' UK' : '') + '</div>' +
             (/sheet written/i.test(r.note || '') ? '<div class="mute" style="color:#3fb950">✓ Midnight row ' + esc(r.row_no) + ' written</div>'
@@ -23169,7 +23129,7 @@ VIEW_CSS.push(
         if (wn) { sub += '<div class="cxar-wn">⚠ ' + esc(wn.text) + '</div>'; }
         /* a finished row gets its own tick (for one Done for many) — never a Send tick */
         var fdone = CXAR_FIN.indexOf(r.status) >= 0, fon = fdone && CXAR.ftick[r.ref];
-        return '<tr class="r' + (on || fon ? ' on' : '') + (r.status === 'FAILED' ? ' failed' : '') + (r.status === 'INR' ? ' inr' : '') + '">' +
+        return '<tr class="r' + (on || fon ? ' on' : '') + (r.status === 'FAILED' ? ' failed' : '') + '">' +
           '<td>' + (can ? '<input type="checkbox" data-ar-tick="' + esc(r.ref) + '"' + (on ? ' checked' : '') + (CXAR.busy ? ' disabled' : '') + '>' : fdone ? '<input type="checkbox" data-ar-ftick="' + esc(r.ref) + '"' + (fon ? ' checked' : '') + ' title="Tick to clear it with Done ✓ (no money moves)">' : '') + '</td>' +
           '<td class="by">' + by + '</td><td>' + cs + '</td><td>' + amt + '</td><td>' + pick + '</td>' +
           '<td><span style="color:' + st[1] + ';font-weight:700">' + esc(st[0]) + '</span>' + sub + '</td><td>' + dn + '</td></tr>';
@@ -23201,10 +23161,8 @@ VIEW_CSS.push(
     }
     if (sh) { h += cxArSheetHtml(sh); }
     h += cxClearedList('cxArClr', CXAR.showCleared, clr, function (c) {
-      var rmv = c.status === 'REMOVED';
       return cxClearedRow('Row ' + esc(c.row_no) + ' · <b>' + esc(c.account) + '</b> · ' + (c.kind === 'RETURN' ? 'return ' : 'order ') + esc(c.ref) + (c.buyer ? ' · ' + esc(c.buyer) : ''),
-        (rmv ? '<span style="color:#f85149">Removed — no refund</span>' + (c.removed_by ? ' by ' + esc(c.removed_by) : '') + (c.removed_prev ? ' · was: ' + esc((CXAR_ST[c.removed_prev] || [c.removed_prev])[0]) : '') + ' · removed '
-          : esc((CXAR_ST[c.status] || [c.status])[0]) + ' · cleared ') + esc(cxUk(c.cleared_at)) + ' UK', '<span class="cx-box sm" data-ar-back="' + esc(c.ref) + '">Bring back</span>');
+        esc((CXAR_ST[c.status] || [c.status])[0]) + ' · cleared ' + esc(cxUk(c.cleared_at)) + ' UK', '<span class="cx-box sm" data-ar-back="' + esc(c.ref) + '">Bring back</span>');
     });
     var fa0 = document.activeElement, faKey = fa0 && box.contains(fa0) ? (fa0.getAttribute('data-ar-amt') ? 'amt:' + fa0.getAttribute('data-ar-amt') : fa0.id ? 'id:' + fa0.id : '') : '', faPos = faKey && typeof fa0.selectionStart === 'number' ? fa0.selectionStart : null;
     if (cxBoxPut(box, '#f0b429', h) && faKey) {
@@ -23317,7 +23275,7 @@ VIEW_CSS.push(
       } else {
         var back = (d0.cleared || []).filter(function (x) { return set[x.ref]; });
         d0.cleared = (d0.cleared || []).filter(function (x) { return !set[x.ref]; });
-        d0.rows = (d0.rows || []).concat(back.map(function (x) { return Object.assign({}, x, { cleared_at: '' }, x.status === 'REMOVED' ? { status: x.removed_prev || 'BLOCKED', removed_at: '', removed_by: '' } : {}); }));
+        d0.rows = (d0.rows || []).concat(back.map(function (x) { return Object.assign({}, x, { cleared_at: '' }); }));
       }
       refs.forEach(function (r) { delete CXAR.tick[r]; delete CXAR.ftick[r]; });
       CXAR.ep++; cxArPaint();
@@ -23343,30 +23301,6 @@ VIEW_CSS.push(
       };
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-ar-back]'), function (el) { el.onclick = function () { arDone(el.getAttribute('data-ar-back'), false); }; });
-    /* 17 Dec 2026 (owner): Remove — a second press within 10 s (red when armed); the row moves to "Cleared" as
-       "Removed — no refund" at once, then the Engine's answer is shown (put back if it did not save) */
-    var arRemove = function (ref) {
-      var d0 = CXAR.data, keep = JSON.parse(JSON.stringify({ rows: d0.rows || [], cleared: d0.cleared || [] })), now = new Date().toISOString();
-      var moved = (d0.rows || []).filter(function (x) { return x.ref === ref; });
-      d0.rows = (d0.rows || []).filter(function (x) { return x.ref !== ref; });
-      d0.cleared = moved.map(function (x) { return Object.assign({}, x, { removed_prev: x.status, status: 'REMOVED', cleared_at: now, removed_at: now, removed_by: (STATE.user && STATE.user.name) || '' }); }).concat(d0.cleared || []);
-      delete CXAR.tick[ref]; delete CXAR.ftick[ref];
-      CXAR.ep++; cxArPaint();
-      api('csRefundBox', { remove: [ref] }).then(function (r) {
-        CXAR.data = r; CXAR.ep++; cxArPaint();
-        var nr = (r && r.remove && r.remove.not_removed) || [];
-        toast(nr.length ? 'Not removed — eBay is answering it right now, or it is already refunded (the box shows it as it stands)' : 'Removed ✓ — no refund will be sent from it, and its Midnight row says so. Under “Cleared”, Bring back undoes it.');
-      }).catch(function (e) { d0.rows = keep.rows; d0.cleared = keep.cleared; CXAR.ep++; cxArPaint(); toast('Not saved — nothing changed: ' + ((e && e.message) || e)); });
-    };
-    Array.prototype.forEach.call(box.querySelectorAll('[data-ar-rm]'), function (el) {
-      el.onclick = function () {
-        if (CXAR.busy) { return; }
-        var ref = el.getAttribute('data-ar-rm'), k = 'R:' + ref;
-        if (CXAR.arm === k && Date.now() - CXAR.armAt < 10000) { CXAR.arm = null; arRemove(ref); return; }
-        CXAR.arm = k; CXAR.armAt = Date.now(); cxArPaint();
-        setTimeout(function () { if (CXAR.arm === k && Date.now() - CXAR.armAt >= 10000) { CXAR.arm = null; cxArPaint(); } }, 10100);
-      };
-    });
     var ct = $('cxArClr'); if (ct) { ct.onclick = function () { CXAR.showCleared = !CXAR.showCleared; cxArPaint(); }; }
     cxBoxBind(box, cxArPaint);
   }
@@ -23573,7 +23507,7 @@ VIEW_CSS.push(
   /* 16 Dec 2026 (owner): tick = rows ticked for one Done / one Check again; chk = rows being checked right now (ref →
      when); res = the answer of the last Check again / Done, kept on the box until closed; ep = bumped by every press, so
      a read that left before the press never paints the old state back (the "changes, then goes back" the owner saw) */
-  var CXSI = { data: null, err: '', pick: {}, open: {}, busy: false, msg: '', arm: null, armAt: 0, poll: null, tplOpen: false, draft: '', tplDraft: null, confirm: null, confirmScroll: false, showCleared: false, reading: false, tick: {}, chk: {}, res: null, ep: 0, rconfirm: null, rbusy: false };
+  var CXSI = { data: null, err: '', pick: {}, open: {}, busy: false, msg: '', arm: null, armAt: 0, poll: null, tplOpen: false, draft: '', tplDraft: null, confirm: null, confirmScroll: false, showCleared: false, reading: false, tick: {}, chk: {}, res: null, ep: 0 };
   function cxSiAgo(iso) { var ms = Date.now() - Date.parse(iso || ''); if (!(ms >= 0)) { return ''; } var hr = Math.floor(ms / 3600000); return hr < 1 ? 'just now' : hr < 48 ? hr + ' h ago' : Math.floor(hr / 24) + ' days ago'; }
   /* 14 Dec 2026 (owner): "give Husnain exactly the access you gave me on the page" — the Team Lead sees and works
      both boxes (step-in and approved refunds) as the owner does; the engine opens the same routes to him */
@@ -23598,45 +23532,7 @@ VIEW_CSS.push(
     return h;
   }
   var CXSI_ST = { CHECKING: ['Checking on eBay…', '#58a6ff'], CHECKED: ['Ready — pick and send', '#f0b429'], HELD: ['Not sendable', '#f85149'], FAILED: ['eBay refused', '#f85149'], QUEUED: ['Queued for the 00:01 run', '#58a6ff'], SENDING: ['Stepping in…', '#58a6ff'],
-    STEPPED_IN: ['Stepped in — waiting for eBay’s decision', '#3fb950'], WATCHING: ['eBay already on it — waiting for eBay’s decision', '#3fb950'], CONCLUDED: ['Concluded', '#3fb950'], CLOSED: ['Closed on eBay — nothing needed', '#8b949e'], NOT_INR: ['Not item-not-received', '#8b949e'],
-    REFUNDING: ['Refunding the buyer on eBay…', '#58a6ff'], REFUNDED: ['Refunded in full — not delivered', '#f0b429'] };
-  /* 17 Dec 2026 (owner, on request 5392567981 — "✗ eBay's own tracking: in transit", "✗ Courier: NOT delivered", Delivery
-     Date and Delivery Status [missing]: "where the buyer has not had the delivery, build me an option to refund the
-     buyer — for this case and every such case you mark red from now on"). The Engine marks such a row refund_ok; the
-     press shows what will happen first, and the Engine reads eBay, the order and the courier again before any money. */
-  function cxSiRfTip(r) { return 'The buyer gets back ' + cxArMoney(r.claim) + ' in full on the request (eBay’s own refund; eBay closes the request)' + (cxEarn(r) != null ? ' · order earning ' + cxArMoney(cxEarn(r)) : '') + ' · eBay, the order and the courier are read again first — a parcel shown delivered by then is NOT refunded'; }
-  /* a row refunded from here: order earning, who and when, and the RETURNS & REFUNDS row written behind it */
-  function cxSiRefundedHtml(r) {
-    var e = cxEarn(r), sh = String(r.refund_sheet || '');
-    var shTxt = !sh || /^WRITING /.test(sh) ? '<div class="mute">RETURNS &amp; REFUNDS row being written…</div>'
-      : /^ERR /.test(sh) ? '<div style="color:#f0b429">RETURNS &amp; REFUNDS row not written yet — tried again within the hour</div>'
-      : /^RETURNS not written/.test(sh) ? '<div style="color:#f0b429">' + esc(sh) + '</div>'
-      : '<div style="color:#3fb950">✓ ' + esc(sh.replace(/^RETURNS /, 'RETURNS & REFUNDS ')) + '</div>';
-    return '<div class="cxsi-rfn" title="' + esc((Number(r.refund_amount) ? 'The buyer got back ' + cxArMoney(r.refund_amount) + ' in full · ' : '') + (r.refund_note || '')) + '">' +
-      '<b style="color:#f0b429">' + (e != null ? cxArMoney(e) + ' order earning' : 'order earning not known yet') + '</b> · by ' + esc(r.refund_by || '?') + (r.refund_at ? ' ' + esc(cxUk(r.refund_at)) + ' UK' : '') + shTxt + '</div>';
-  }
-  function cxSiRefundConfirmHtml(d) {
-    var c = CXSI.rconfirm, rows = (d.rows || []).filter(function (r) { return c.refs.indexOf(r.ref) >= 0 && r.refund_ok; }), n = rows.length;
-    var tot = rows.reduce(function (a, r) { return a + (Number(r.claim) || 0); }, 0), te = 0, tu = 0;
-    rows.forEach(function (r) { var e = cxEarn(r); if (e == null) { tu++; } else { te += e; } });
-    var h = '<div id="cxSiRConf" style="margin:6px 0 14px;padding:12px 14px;border:2px solid #f85149;border-radius:8px;background:rgba(248,81,73,.06)">' +
-      '<div style="font-weight:700;font-size:14px">Refund ' + n + ' buyer' + (n === 1 ? '' : 's') + ' in full — the parcel was not delivered. Please read and confirm.</div>' +
-      '<div class="mute" style="margin-top:4px">eBay refunds each buyer IN FULL on their item-not-received request (the amount eBay holds on it — hover a row to see it) and closes the request. A refund cannot be undone. The moment before, the Engine reads eBay’s request, the order and the courier again — if the parcel shows delivered by then, the buyer already has money back, or the request is closed or with eBay, nothing is sent for that row.</div>';
-    rows.forEach(function (r) {
-      var f = r.facts || {}, e = cxEarn(r);
-      h += '<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)" title="' + esc(cxSiRfTip(r)) + '"><b>' + esc(r.account) + '</b> · request ' + esc(r.inquiry_id) + (r.order_id ? ' · order ' + esc(r.order_id) : '') +
-        ' — refund in full · ' + (e != null ? '<b>' + cxArMoney(e) + '</b> order earning' : 'order earning not known yet') +
-        '<div class="mute ell">' + esc(String(r.title || '').slice(0, 90)) + '</div>' +
-        (r.checks || []).filter(function (x) { return !x.ok; }).map(function (x) { return '<div style="color:#f85149;font-size:12px">✘ ' + esc(x.text) + '</div>'; }).join('') +
-        '<div style="font-size:12px">Delivery Date: ' + esc(f.delivery_date || '[missing]') + ' · Delivery Status: ' + esc(f.delivery_status || '[missing]') + '</div></div>';
-    });
-    if (!n) { h += '<div class="mute" style="margin-top:8px">These requests can no longer be refunded from here (refunded already, closed, or being read again) — the rows show why.</div>'; }
-    h += '<div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">' +
-      (n ? '<span class="cx-box on" id="cxSiRYes" title="' + esc('eBay refunds the buyer' + (n > 1 ? 's ' : ' ') + cxArMoney(tot) + (n > 1 ? ' in all' : '') + ' · order earning ' + cxArMoney(te) + (tu ? ' (+' + tu + ' not priced yet)' : '')) + '" style="background:#da3633;border-color:#da3633;color:#fff">' +
-        (CXSI.rbusy ? 'Refunding on eBay…' : 'Yes — refund ' + (n > 1 ? 'these ' + n + ' buyers' : 'this buyer') + ' in full · ' + cxArMoney(te) + ' earning' + (tu ? ' (+' + tu + ' not priced)' : '') + ' ▸') + '</span>' : '') +
-      '<span class="cx-box sm" id="cxSiRNo">Cancel</span><span class="mute">Nothing goes to eBay until you press Yes.</span></div></div>';
-    return h;
-  }
+    STEPPED_IN: ['Stepped in — waiting for eBay’s decision', '#3fb950'], WATCHING: ['eBay already on it — waiting for eBay’s decision', '#3fb950'], CONCLUDED: ['Concluded', '#3fb950'], CLOSED: ['Closed on eBay — nothing needed', '#8b949e'], NOT_INR: ['Not item-not-received', '#8b949e'] };
   function cxSiLoad(payload) {
     var box = $('cxSi'); if (!box) { return; }
     if (!cxSiOk()) { box.innerHTML = ''; box._cxBd = null; return; }
@@ -23652,7 +23548,7 @@ VIEW_CSS.push(
     clearTimeout(CXSI.poll);
     var d = CXSI.data;
     if (!d) { if (CXSI.err) { CXSI.poll = setTimeout(function () { if ($('cxSi')) { cxSiLoad(); } }, 15000); } return; }
-    var busy = (d.pending || 0) > 0 || (d.rows || []).some(function (r) { return r.status === 'CHECKING' || r.status === 'SENDING' || (r.status === 'REFUNDING' && !r.refund_stale); });
+    var busy = (d.pending || 0) > 0 || (d.rows || []).some(function (r) { return r.status === 'CHECKING' || r.status === 'SENDING'; });
     if (busy) { CXSI.poll = setTimeout(function () { if ($('cxSi')) { cxSiLoad(); } }, 3000); }
   }
   /* fresh rows from the Engine go straight into the box: a row the Engine cleared (closed on eBay) moves to "Cleared" */
@@ -23685,37 +23581,12 @@ VIEW_CSS.push(
     }
     if (r.status === 'NOT_INR') { return { k: 'info', h: who + ' — not an item-not-received request' }; }
     if (/^check failed/i.test(r.note || '')) { return { k: 'no', h: who + ' — <b>could not be checked</b>: ' + esc(String(r.note).slice(0, 160)) + ' <span class="mute">· press Check again in a minute</span>' }; }
-    return { k: 'wn', h: who + ' — <b>still not sendable</b>' + (bad.length ? ': ' + bad.slice(0, 3).map(function (c) { return esc(c.text); }).join(' · ') + (bad.length > 3 ? ' <span class="mute">(+' + (bad.length - 3) + ' more on the row)</span>' : '') : '') +
-      (r.refund_ok ? ' <span style="color:#f85149;font-weight:600">· not delivered — “Refund the buyer” is on the row</span>' : '') };
+    return { k: 'wn', h: who + ' — <b>still not sendable</b>' + (bad.length ? ': ' + bad.slice(0, 3).map(function (c) { return esc(c.text); }).join(' · ') + (bad.length > 3 ? ' <span class="mute">(+' + (bad.length - 3) + ' more on the row)</span>' : '') : '') };
   }
   function cxSiResHtml() {
     var R = CXSI.res; if (!R) { return ''; }
     var by = {}; ((CXSI.data || {}).rows || []).concat((CXSI.data || {}).cleared || []).forEach(function (r) { if (!by[r.ref]) { by[r.ref] = r; } });
     var lines = [], n = { ok: 0, wn: 0, no: 0, run: 0 };
-    /* 17 Dec 2026: the answer to "Refund the buyer" — one line per request, eBay's own answer */
-    if (R.kind === 'refund') {
-      /* money said as ORDER EARNING; what the buyer got back is in the hover (owner, 16 Dec 2026) */
-      var earnT = 0, earnU = 0;
-      var okLine = function (who, r, amt, note) {
-        var e = r ? cxEarn(r) : null; if (e == null) { earnU++; } else { earnT += e; }
-        return { k: 'ok', h: '<span title="' + esc('The buyer got back ' + cxArMoney(amt) + ' in full' + (note ? ' · ' + note : '')) + '">' + who + ' — <b>refunded in full</b>' + (e != null ? ' · <b>' + cxArMoney(e) + '</b> order earning' : ' · order earning not known yet') + ' <span class="mute">· eBay closes the request</span></span>' };
-      };
-      R.refs.forEach(function (ref) {
-        var r = by[ref], who = r ? cxSiWho(r) : esc(ref), x = (R.after || {})[ref];
-        var l;
-        if (R.err && !x) { l = { k: 'no', h: who + ' — the press did not finish: ' + esc(R.err) + ' <span class="mute">· the row shows where it stands (a refund is never sent twice)</span>' }; }
-        else if (x && x.status === 'REFUNDED') { l = okLine(who, r, x.amount, x.note); }
-        else if (x) { l = { k: 'no', h: who + ' — <b>NOT refunded</b>: ' + esc(x.note || x.status) }; }
-        else if (r && r.status === 'REFUNDED') { l = okLine(who, r, r.refund_amount, r.refund_note); }
-        else if (!R.done || (r && r.status === 'REFUNDING' && !r.refund_stale)) { l = { k: 'run', h: who + ' — eBay, the order and the courier read again, then the refund…' }; }
-        else if (r && /^NOT refunded/.test(r.refund_note || '')) { l = { k: 'no', h: who + ' — <b>NOT refunded</b>: ' + esc(String(r.refund_note).replace(/^NOT refunded [^—]*— /, '')) }; }
-        else { l = { k: 'info', h: who + ' — ' + esc((r && r.refund_note) || 'see the row') }; }
-        n[l.k] = (n[l.k] || 0) + 1; lines.push(l);
-      });
-      var tR = !R.done ? 'Refunding ' + R.refs.length + ' on eBay — reading eBay, the order and the courier again first…'
-        : 'Refund ' + cxArClock(R.at) + ' UK' + (R.secs ? ' · ' + R.secs.toFixed(1) + ' s' : '') + ' — ' + ([n.ok ? n.ok + ' refunded in full ✓ (' + cxArMoney(earnT) + ' order earning' + (earnU ? ', +' + earnU + ' not priced' : '') + ')' : '', n.no ? n.no + ' NOT refunded ✗' : '', n.run ? n.run + ' still with eBay' : ''].filter(Boolean).join(' · ') || 'done');
-      return cxResHtml({ title: tR, sub: R.done ? 'each line is eBay’s own answer · the RETURNS & REFUNDS row is written behind it' : '', lines: lines }, 'cxSiResX');
-    }
     if (R.kind === 'check') {
       R.refs.forEach(function (ref) {
         var l = !R.done ? { k: 'run', h: (by[ref] ? cxSiWho(by[ref]) : esc(ref)) + ' — reading eBay’s request, the order and the courier now…' } : R.err ? { k: 'no', h: (by[ref] ? cxSiWho(by[ref]) : esc(ref)) + ' — not checked: ' + esc(R.err) } : cxSiCheckLine(ref, R.after[ref] || by[ref]);
@@ -23751,9 +23622,7 @@ VIEW_CSS.push(
     ready.forEach(function (r) { if (!CXSI.pick[r.ref]) { CXSI.pick[r.ref] = r.status === 'FAILED' ? 'HOLD' : 'TONIGHT'; } });
     var picked = ready.filter(function (r) { return CXSI.pick[r.ref] === 'TONIGHT'; });
     var nQ = of(['QUEUED', 'SENDING']).length, nE = of(['STEPPED_IN', 'WATCHING']).length, nC = of(['CONCLUDED', 'CLOSED']).length, nH = of(['HELD']).length + of(['FAILED']).filter(function (r) { return !r.go; }).length, nK = of(['CHECKING']).length;
-    /* 17 Dec 2026: refunded from here (not delivered), being refunded, and how many of the not-sendable can be refunded */
-    var nRd = of(['REFUNDED']).length, nRg = of(['REFUNDING']).filter(function (r) { return !r.refund_stale; }).length, nRok = rows.filter(function (r) { return r.refund_ok; }).length;
-    var tally = [[ready.length, 'ready for you', '#f0b429'], [nQ, 'queued for 00:01', '#58a6ff'], [nE, 'with eBay, waiting for its decision', '#3fb950'], [nC, 'concluded', '#3fb950'], [nH, 'not sendable' + (nRok ? ' (' + nRok + ' not delivered — can be refunded)' : ''), '#f85149'], [nK, 'being checked', '#58a6ff'], [nRg, 'being refunded', '#58a6ff'], [nRd, 'refunded in full (not delivered)', '#f0b429']].filter(function (x) { return x[0]; });
+    var tally = [[ready.length, 'ready for you', '#f0b429'], [nQ, 'queued for 00:01', '#58a6ff'], [nE, 'with eBay, waiting for its decision', '#3fb950'], [nC, 'concluded', '#3fb950'], [nH, 'not sendable', '#f85149'], [nK, 'being checked', '#58a6ff']].filter(function (x) { return x[0]; });
     var folded = cxBoxFolded('si');
     /* the Engine's own clearing today: requests eBay shows closed (mostly the buyer closing it once the parcel arrived) */
     var ukToday = cxArDayKey(new Date().toISOString());
@@ -23763,7 +23632,6 @@ VIEW_CSS.push(
     if (folded) { cxBoxPut(box, '#58a6ff', h); cxBoxBind(box, cxSiPaint); return; }
     h += cxSiResHtml();
     if (CXSI.confirm && !loading) { h += cxSiConfirmHtml(d); }
-    if (CXSI.rconfirm && !loading) { h += cxSiRefundConfirmHtml(d); }
     h += '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:2px 0 10px;font-size:13px">' + tally.map(function (x) { return '<span><b style="color:' + x[2] + '">' + x[0] + '</b> ' + x[1] + '</span>'; }).join('') +
       (nE ? '<span class="cx-box sm" id="cxSiRead">' + (CXSI.reading ? 'Reading eBay…' : 'Read eBay now ▸') + '</span>' : '') +
       (nC && !ready.length && !nQ && !nE && !nK ? '<span style="color:#3fb950;font-weight:700">All clear — every case sent is concluded ✓</span>' : '') +
@@ -23794,21 +23662,17 @@ VIEW_CSS.push(
     if (rows.length) {
       /* 16 Dec 2026 (owner: "a box to tick on each row, Select all, and ONE Done — everywhere"): every row that is not
          being read or sent right now can be ticked; Done ✓ and Check again work on all ticked rows at once */
-      var canTk = function (r) { return !CXSI.chk[r.ref] && r.status !== 'CHECKING' && !(r.status === 'SENDING' && !r.stale) && !(r.status === 'REFUNDING' && !r.refund_stale); };
+      var canTk = function (r) { return !CXSI.chk[r.ref] && r.status !== 'CHECKING' && !(r.status === 'SENDING' && !r.stale); };
       var tkRows = rows.filter(canTk);
       Object.keys(CXSI.tick).forEach(function (k) { if (!tkRows.some(function (r) { return r.ref === k; })) { delete CXSI.tick[k]; } });
       var tkd = tkRows.filter(function (r) { return CXSI.tick[r.ref]; }), tkAll = tkRows.length > 0 && tkd.length === tkRows.length;
       var tkRe = tkd.filter(function (r) { return /^(CHECKED|HELD|FAILED|NOT_INR)$/.test(r.status); });
       var tkPend = tkd.filter(function (r) { return /^(QUEUED|SENDING|STEPPED_IN|WATCHING)$/.test(r.status); });
       var heldRows = tkRows.filter(function (r) { return r.status === 'HELD' || (r.status === 'FAILED' && !r.go); });
-      /* 17 Dec 2026: the not-delivered rows ("Refund the buyer"): tick them all in one press, then one Refund for every ticked one */
-      var rfRows = tkRows.filter(function (r) { return r.refund_ok; }), tkRf = tkd.filter(function (r) { return r.refund_ok; });
       var nChk = Object.keys(CXSI.chk).length;
       h += '<div class="cxar-bar" style="margin-top:10px">' +
         '<label class="cxar-chk"><input type="checkbox" id="cxSiTickAll"' + (tkAll ? ' checked' : '') + (tkRows.length ? '' : ' disabled') + '> Select all ' + tkRows.length + '</label>' +
         (heldRows.length && heldRows.length < tkRows.length ? '<span class="cx-box sm" id="cxSiTickHeld">Tick the ' + heldRows.length + ' not sendable</span>' : '') +
-        (rfRows.length ? '<span class="cx-box sm" id="cxSiTickRf" title="The requests whose parcel neither the courier nor eBay shows delivered">Tick the ' + rfRows.length + ' not delivered</span>' : '') +
-        (rfRows.length ? '<span class="cx-box sm cxsi-rf" id="cxSiRfMany" style="' + (tkRf.length && !CXSI.rbusy ? '' : 'opacity:.55') + '" title="Refund every ticked not-delivered request in full on eBay — you see each one and confirm first">' + (CXSI.rbusy ? 'Refunding…' : tkRf.length ? 'Refund the buyer — ' + tkRf.length + ' ticked ▸' : 'Refund the buyer — tick not-delivered rows') + '</span>' : '') +
         '<span class="cxar-cnt">Ticked <b>' + tkd.length + '</b></span><span class="cxar-div"></span>' +
         '<span class="cx-box sm" id="cxSiReMany" style="' + (tkRe.length ? 'border-color:#58a6ff;color:#58a6ff' : 'opacity:.45') + '">' + (tkRe.length ? 'Check again — ' + tkRe.length + ' ticked' : 'Check again — tick rows') + '</span>' +
         '<span class="cx-box sm" id="cxSiDoneMany" style="' + (armed('DM') ? red : tkd.length ? 'border-color:#3fb950;color:#3fb950' : 'opacity:.45') + '">' +
@@ -23833,21 +23697,11 @@ VIEW_CSS.push(
           pick = '<div>steps in <b>' + esc(cxUk(r.run_at)) + '</b> UK</div><span class="cx-box sm" data-si-unq="' + esc(r.ref) + '" style="margin-top:4px">Take off the queue</span>';
         } else if (r.status === 'HELD' || r.status === 'FAILED') {
           pick = '<span class="cx-box sm" data-si-re="' + esc(r.ref) + '">Check again</span>';
-        } else if (r.status === 'REFUNDING' && !r.refund_stale) {
-          pick = '<span style="color:#58a6ff;font-weight:600"><span class="cx-spin"></span>reading eBay, the order and the courier again, then refunding…</span>';
-        }
-        /* 17 Dec 2026 (owner): not delivered (neither the courier nor eBay's own tracking shows it) → Refund the buyer.
-           The Engine says which rows (refund_ok); the press shows each one to confirm first. Money said as order earning,
-           what the buyer gets back in the hover (owner, 16 Dec). */
-        if (!busyRow && r.refund_ok && cxSiOk()) {
-          var rfE = cxEarn(r);
-          pick += '<div style="margin-top:6px"><span class="cx-box sm cxsi-rf" data-si-refund="' + esc(r.ref) + '" title="' + esc(cxSiRfTip(r)) + '">' + (r.status === 'REFUNDING' ? 'Refund again — the last press stopped ▸' : 'Refund the buyer' + (rfE != null ? ' · ' + cxArMoney(rfE) + ' earning' : '') + ' ▸') + '</span>' +
-            '<div class="mute" style="font-size:11.5px;margin-top:2px;max-width:240px">not delivered — a full refund on eBay, read again first</div></div>';
         }
         /* Done ✓ — a queued row or a case still with eBay takes a second (red) press: clearing it means it is not stepped
            in / no longer read. A row being checked or a step-in eBay is answering right now cannot be cleared. */
         var dn = '';
-        if (!busyRow && r.status !== 'CHECKING' && !(r.status === 'SENDING' && !r.stale) && !(r.status === 'REFUNDING' && !r.refund_stale)) {
+        if (!busyRow && r.status !== 'CHECKING' && !(r.status === 'SENDING' && !r.stale)) {
           var pendS = /^(QUEUED|SENDING|STEPPED_IN|WATCHING)$/.test(r.status), dk = 'D:' + r.ref;
           dn = '<span class="cx-box sm" data-si-done="' + esc(r.ref) + '" data-pend="' + (pendS ? 1 : 0) + '" style="white-space:nowrap;' + (armed(dk) ? red : '') + '">' +
             (armed(dk) ? (/^(QUEUED|SENDING)$/.test(r.status) ? 'Press again: not stepped in' : 'Press again: stop watching') : 'Done ✓') + '</span>';
@@ -23858,7 +23712,7 @@ VIEW_CSS.push(
           (quiet ? '<div style="color:#f0b429;font-weight:600;max-width:300px">No decision from eBay for ' + esc(cxSiAgo(f.last_at).replace(' ago', '')) + ' — worth chasing eBay (phone or chat) with this case number</div>' : '') +
           (withEbay && r.watched_at ? '<div class="mute">read from eBay ' + esc(cxUk(r.watched_at)) + ' UK · again every hour</div>' : '');
         var allOk = (r.checks || []).length && !badC.length, tOn = canTk(r) && CXSI.tick[r.ref];
-        h += '<tr class="' + (tOn ? 'on' : '') + (busyRow ? ' chk' : '') + (r.refund_ok ? ' rf' : '') + '" style="border-top:1px solid rgba(255,255,255,.08);vertical-align:top">' +
+        h += '<tr class="' + (tOn ? 'on' : '') + (busyRow ? ' chk' : '') + '" style="border-top:1px solid rgba(255,255,255,.08);vertical-align:top">' +
           '<td style="padding:9px 4px 0">' + (canTk(r) ? '<input type="checkbox" data-si-tick="' + esc(r.ref) + '"' + (tOn ? ' checked' : '') + '>' : busyRow ? '<span class="cx-spin"></span>' : '') + '</td>' +
           '<td style="padding:8px 4px"><b>' + esc(r.account) + '</b> · ' + (r.kind === 'CASE' ? 'case ' + esc(r.case_id) : 'request ' + esc(r.inquiry_id)) +
             (r.order_id ? '<div class="mute">order ' + esc(r.order_id) + '</div>' : '') + (r.kind === 'INR' && r.case_id ? '<div class="mute">eBay case ' + esc(r.case_id) + '</div>' : '') + (Number(r.claim) ? '<div class="mute">claim £' + Number(r.claim).toFixed(2) + '</div>' : '') + '</td>' +
@@ -23871,8 +23725,7 @@ VIEW_CSS.push(
               (r.run_at && r.go && r.status !== 'HELD' ? '<div style="color:#58a6ff">we step in ' + esc(cxUk(r.run_at)) + '</div>' : '') : '<span class="mute">—</span>') + '</td>' +
           '<td>' + pick + '</td>' +
           '<td><span style="color:' + st[1] + ';font-weight:600">' + esc(st[0]) + '</span>' +
-            (r.status === 'REFUNDED' ? cxSiRefundedHtml(r) : r.outcome ? '<div style="font-weight:600;color:' + (/refunded £/.test(r.outcome) ? '#f0b429' : '#3fb950') + '">' + esc(r.outcome) + '</div>' : '') +
-            (r.refund_note && r.status !== 'REFUNDED' && /^NOT refunded/.test(r.refund_note) ? '<div class="cxsi-rfn" style="color:#f85149;font-weight:600">' + esc(String(r.refund_note).slice(0, 300)) + '</div>' : '') +
+            (r.outcome ? '<div style="font-weight:600;color:' + (/refunded £/.test(r.outcome) ? '#f0b429' : '#3fb950') + '">' + esc(r.outcome) + '</div>' : '') +
             (r.sent_at && /^(STEPPED_IN|CONCLUDED)$/.test(r.status) ? '<div class="mute">stepped in ' + esc(cxUk(r.sent_at)) + ' UK</div>' : '') +
             (r.concluded_at && r.status === 'CONCLUDED' ? '<div class="mute">concluded ' + esc(cxUk(r.concluded_at)) + ' UK</div>' : '') +
             ebayLog +
@@ -23993,43 +23846,7 @@ VIEW_CSS.push(
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-p]'), function (el) { el.onclick = function () { CXSI.pick[el.getAttribute('data-si-p')] = el.getAttribute('data-v'); cxSiPaint(); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-msg]'), function (el) { el.onclick = function () { var k = el.getAttribute('data-si-msg'); CXSI.open[k] = !CXSI.open[k]; cxSiPaint(); }; });
     /* every send first shows the full message(s) to confirm; "Yes" is the send */
-    var ask = function (refs, when) { if (CXSI.busy || !refs.length) { return; } CXSI.confirm = { refs: refs, when: when }; CXSI.rconfirm = null; CXSI.confirmScroll = true; CXSI.msg = ''; cxSiPaint(); };
-    /* 17 Dec 2026 (owner): "Refund the buyer" — every row is shown to confirm first; Yes sends the press to the Engine,
-       which reads eBay's request, the order and the courier again and refunds only what is still not delivered. The
-       answer stays on the box (one line per request, eBay's own word) until ✕. */
-    var rask = function (refs) { if (CXSI.rbusy || !refs.length) { return; } CXSI.rconfirm = { refs: refs }; CXSI.confirm = null; CXSI.confirmScroll = true; cxSiPaint(); };
-    Array.prototype.forEach.call(box.querySelectorAll('[data-si-refund]'), function (el) { el.onclick = function () { rask([el.getAttribute('data-si-refund')]); }; });
-    var strf = $('cxSiTickRf'); if (strf) { strf.onclick = function () { CXSI.tick = {}; rfRows.forEach(function (r) { CXSI.tick[r.ref] = true; }); CXSI.arm = null; cxSiPaint(); }; }
-    var srf = $('cxSiRfMany'); if (srf) { srf.onclick = function () {
-      if (CXSI.rbusy) { return; }
-      if (!tkRf.length) { toast('Tick the not-delivered rows first (“Tick the ' + rfRows.length + ' not delivered”)'); return; }
-      if (tkRf.length > 12) { toast('At most 12 refunds a press — the first 12 ticked are shown'); }
-      rask(tkRf.slice(0, 12).map(function (r) { return r.ref; }));
-    }; }
-    var ryes = $('cxSiRYes'); if (ryes) { ryes.onclick = function () {
-      if (CXSI.rbusy || !CXSI.rconfirm) { return; }
-      var refs = CXSI.rconfirm.refs.filter(function (k) { return rows.some(function (r) { return r.ref === k && r.refund_ok; }); });
-      if (!refs.length) { CXSI.rconfirm = null; cxSiPaint(); return; }
-      var t0 = Date.now();
-      CXSI.rbusy = true; CXSI.rconfirm = null;
-      refs.forEach(function (k) { delete CXSI.tick[k]; });
-      CXSI.ep++; CXSI.res = { kind: 'refund', at: new Date().toISOString(), refs: refs, after: {}, done: false };
-      cxSiPaint();
-      cxEng('csStepInRefund', { refs: refs, confirm: 'REFUND' }, 90000).then(function (r) {
-        var res = (r && r.results) || [], pend = (r && r.pending) || [];
-        CXSI.rbusy = false; CXSI.ep++;
-        if (CXSI.res && CXSI.res.refs === refs) { res.forEach(function (x) { CXSI.res.after[x.ref] = x; }); CXSI.res.done = true; CXSI.res.secs = (Date.now() - t0) / 1000; }
-        var nOk = res.filter(function (x) { return x.status === 'REFUNDED'; }).length, nNo = res.length - nOk;
-        toast([nOk ? nOk + ' refunded in full ✓' : '', nNo ? nNo + ' NOT refunded — the box says why' : '', pend.length ? pend.length + ' still with eBay — the box follows it' : ''].filter(Boolean).join(' · ') || 'Done');
-        cxSiPaint(); cxSiLoad();
-      }).catch(function (e) {
-        CXSI.rbusy = false; CXSI.ep++;
-        if (CXSI.res && CXSI.res.refs === refs) { CXSI.res.done = true; CXSI.res.err = (e && e.message) || String(e); }
-        cxSiPaint(); cxSiLoad();
-      });
-    }; }
-    var rno = $('cxSiRNo'); if (rno) { rno.onclick = function () { CXSI.rconfirm = null; cxSiPaint(); }; }
-    var rcf = $('cxSiRConf'); if (rcf && CXSI.confirmScroll) { CXSI.confirmScroll = false; try { rcf.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { rcf.scrollIntoView(); } }
+    var ask = function (refs, when) { if (CXSI.busy || !refs.length) { return; } CXSI.confirm = { refs: refs, when: when }; CXSI.confirmScroll = true; CXSI.msg = ''; cxSiPaint(); };
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-send]'), function (el) { el.onclick = function () { ask([el.getAttribute('data-si-send')], 'tonight'); }; });
     Array.prototype.forEach.call(box.querySelectorAll('[data-si-now]'), function (el) { el.onclick = function () { ask([el.getAttribute('data-si-now')], 'now'); }; });
     var yes = $('cxSiYes'); if (yes) { yes.onclick = function () { if (CXSI.busy || !CXSI.confirm) { return; } var c = CXSI.confirm; send(c.refs.filter(function (k) { return rows.some(function (r) { return r.ref === k; }); }), c.when); }; }
@@ -27890,13 +27707,6 @@ VIEWS.dashboard = {
   }
 
   function huPkDay(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); }
-  /* A hunter doing a couple a day reads as 1.4; one who sent three all month must not read as a
-     flat 0, so anything under one a day keeps a second decimal. Both are plain numbers, so the
-     portal's own column sort still compares them as figures. */
-  function huPerDay(n) {
-    var a = (Number(n) || 0) / 30;
-    return a >= 1 ? (Math.round(a * 10) / 10) : (Math.round(a * 100) / 100);
-  }
   function huIsHunter(rec) {
     var st = HU_PULSE.staff;
     if (!st) { return true; }   // registry not read yet / refused — show everyone rather than nobody
@@ -27955,7 +27765,6 @@ VIEWS.dashboard = {
     if (!HU_PULSE.hunts) { box.innerHTML = '<div class="spinner"></div>'; return; }
     var hunts = HU_PULSE.hunts, now = Date.now(), week = now - 7 * 86400000;
     var todayPk = huPkDay(now), ydayPk = huPkDay(now - 86400000), todayPkt = huTodayPkt();
-    var monthPk = todayPk.slice(0, 7), monthName = HU_MON[Number(todayPk.slice(5, 7)) - 1] || '';
     var S = { pending: [], fresh: [], returned: [], revision: [], approved7: [], rejected7: [], decided7: 0,
       today: [], yday: [], week: [], month: [] };
     var per = {}, others = {};
@@ -27963,7 +27772,7 @@ VIEWS.dashboard = {
       var st = huStr(rec.approval_status);
       var ts = Date.parse(huStr(rec.ts) || huStr(rec['Date Added']) || '') || 0;
       var isH = huIsHunter(rec), who = huHunterLabel(rec);
-      var p = per[who] = per[who] || { pending: 0, revision: 0, approved7: 0, rejected7: 0, sub7: 0, sub30: 0, subMonth: 0, oldest: '', key: huQHunterKey(rec), isH: isH };
+      var p = per[who] = per[who] || { pending: 0, revision: 0, approved7: 0, rejected7: 0, sub7: 0, oldest: '', key: huQHunterKey(rec), isH: isH };
       if (st === '') {
         S.pending.push(rec); (huIsReturned(rec) ? S.returned : S.fresh).push(rec);
         p.pending++; if (!p.oldest || (ts && ts < Date.parse(p.oldest))) { p.oldest = huStr(rec.ts); }
@@ -27979,12 +27788,7 @@ VIEWS.dashboard = {
         if (d === todayPk) { S.today.push(rec); }
         if (d === ydayPk) { S.yday.push(rec); }
         if (now - ts < 7 * 86400000) { S.week.push(rec); p.sub7++; }
-        if (now - ts < 30 * 86400000) { S.month.push(rec); p.sub30++; }
-        /* 18 Dec (owner): "show which individual uploaded how many products to the portal this
-           month, and their last-30-days average." Every hunt a person submitted counts, whatever
-           was decided about it afterwards — uploading is the work being measured, not approving.
-           The month is the calendar month in PKT, the same day the rest of this page counts by. */
-        if (d.slice(0, 7) === monthPk) { p.subMonth++; }
+        if (now - ts < 30 * 86400000) { S.month.push(rec); }
       }
     });
     var pend = HU_PULSE.pend;
@@ -28048,15 +27852,12 @@ VIEWS.dashboard = {
       .sort(function (a, b) { return per[b].pending - per[a].pending || per[b].sub7 - per[a].sub7; });
     var othersTxt = Object.keys(others).sort().map(function (n) { return esc(n) + ' ' + others[n]; }).join(' · ');
     h += '<div class="hu-krow" style="margin-top:16px">Per hunter <span>' +
-      (HU_PULSE.staff ? 'Product Hunters from the staff registry · press a row to see only their products in the queue · press a heading to sort by it' : (HU_PULSE.staffErr ? 'staff registry not readable — showing everyone' : 'reading the staff registry…')) + '</span></div>';
+      (HU_PULSE.staff ? 'Product Hunters from the staff registry · press a row to see only their products in the queue' : (HU_PULSE.staffErr ? 'staff registry not readable — showing everyone' : 'reading the staff registry…')) + '</span></div>';
     if (!names.length) {
       h += '<div class="hu-hint" style="margin-top:0">No hunter has anything on record' + (HU_PULSE.staff && !HU_PULSE.staff.length ? ' — nobody holds the Product Hunter role' : '') + '.</div>';
     } else {
       h += '<div class="scroll"><table class="ir-tbl" style="min-width:680px"><thead><tr>' +
-        '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th>Submitted · 7d</th>' +
-        '<th title="products this hunter put on the portal since the 1st of ' + esc(monthName) + ' — every one they submitted, whatever was decided about it afterwards">Uploaded · ' + esc(monthName) + '</th>' +
-        '<th title="the last 30 days as a daily average — the 30-day total sits on each figure">30 d · a day</th>' +
-        '<th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
+        '<th style="text-align:left">Hunter</th><th>Pending now</th><th>In revision</th><th>Approved · 7d</th><th>Rejected · 7d</th><th>Submitted · 7d</th><th style="text-align:left">Waiting longest since</th></tr></thead><tbody>' +
         names.map(function (n) {
           var p = per[n], on = HU_QF.hunter && HU_QF.hunter === p.key;
           return '<tr class="hu-hrow' + (on ? ' on' : '') + '" data-hu-hunter="' + huAttr(p.key) + '" title="Show only ' + huAttr(n) + '\u2019s products in the queue">' +
@@ -28066,8 +27867,6 @@ VIEWS.dashboard = {
             '<td class="num" style="color:var(--ok)">' + p.approved7 + '</td>' +
             '<td class="num"' + (p.rejected7 ? ' style="color:var(--bad);font-weight:800"' : '') + '>' + p.rejected7 + '</td>' +
             '<td class="num">' + p.sub7 + '</td>' +
-            '<td class="num">' + (p.subMonth ? '<b style="color:var(--gold-a)">' + p.subMonth + '</b>' : '0') + '</td>' +
-            '<td class="num" title="' + p.sub30 + ' in the last 30 days">' + huPerDay(p.sub30) + '</td>' +
             '<td style="text-align:left;font-size:11.5px;color:var(--text-3)">' + (p.oldest ? esc(fmtPkt(p.oldest, true) || p.oldest) : '—') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
@@ -49676,43 +49475,72 @@ function saveSchedule() {
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-open]'), function (b) { b.onclick = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('a')) return; var id = this.getAttribute('data-sp-open'); SP.open = SP.open === id ? '' : id; spPaint(); }; });
     var eb = q('tkSupEyes'); if (eb) eb.onclick = function () { spEyesRun(true); };
   }
-  /* the Chrome eyes: the page hands the extension the links that matter; the extension opens each in a background tab,
-     reads the shipping line and the stock, and hands the readings back; the page files them with the engine */
+  /* the Chrome eyes (M98M extension v1.2): the page hands the extension a batch of links; the extension opens each in a
+     background tab, reads it like a person would, STORES the reading at once and tells the page; the page files readings
+     with the engine in small groups as they arrive (nothing waits for the end of a batch), then asks for the next batch
+     after a 45-second rest, until nothing is due. On every start the page first collects readings the extension stored
+     while no portal tab was awake, so a sleeping tab or a stopped worker loses nothing. */
   var SP_EYES_ID = 0;
-  /* While the tracking page is open, Chrome keeps reading: a batch of 40 links, the readings filed, a 45-second rest,
-     the next batch — until nothing is due (unread links first, gone / no-UK links every 2 hours, the rest daily).
-     With no extension answering, the page tries again in 10 minutes and says so on the card. */
-  var SP_EYES = { batchMs: 0 };
+  function spEyesFile(reads, then) {
+    if (!reads.length) { then && then(null); return; }
+    api('supplierEyesReport', { reads: reads }).then(function (o) {
+      SP.eyesDone = (SP.eyesDone || 0) + reads.length; if (o && o.back) SP.eyesBack = (SP.eyesBack || 0) + o.back;
+      window.postMessage({ m98m_eyes: 'clear', id: 0, keys: reads.map(function (r) { return r.item_id + ':' + r.slot + ':' + r.at; }) }, location.origin);
+      then && then(o);
+    })['catch'](function (e) { SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); then && then(null); });
+  }
+  function spEyesNote(extra) {
+    SP.eyesNote = 'Chrome read ' + (SP.eyesDone || 0) + ' link' + (SP.eyesDone === 1 ? '' : 's') + ' this sitting' + (SP.eyesBack ? ' · ' + SP.eyesBack + ' came back' : '') + (SP.eyesUnread > 0 ? ' · ' + SP.eyesUnread + ' never read yet' : '') + (extra ? ' · ' + extra : '');
+  }
   function spEyesRun(byHand) {
     if (SP.eyesBusy) return;
     if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') return;
     SP.eyesBusy = true; if (byHand) SP.eyesNote = ''; spPaint();
     var again = function (ms) { clearTimeout(SP.eyesNext); SP.eyesNext = setTimeout(function () { spEyesRun(false); }, ms); };
-    api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 40 }).then(function (r) {
-      var queue = (r && r.queue) || [];
-      SP.eyesUnread = r && r.unread;
-      if (!queue.length) { SP.eyesBusy = false; SP.eyesNote = 'Chrome has read every link that was due' + (SP.eyesUnread > 0 ? '' : ' · all ' + 'links read at least once'); spPaint(); again(30 * 60000); return; }
-      var id = ++SP_EYES_ID, got = false; SP.eyesAck = 0;
-      var onMsg = function (ev) {
-        if (ev.source !== window || !ev.data || ev.data.m98m_eyes !== 'result' || ev.data.id !== id) return;
-        got = true; window.removeEventListener('message', onMsg);
-        var reads = ev.data.reads || [];
-        if (!reads.length) { SP.eyesBusy = false; SP.eyesNote = 'the Chrome extension answered but read nothing' + (ev.data.error ? ' (' + ev.data.error + ')' : ''); spPaint(); again(10 * 60000); return; }
-        api('supplierEyesReport', { reads: reads }).then(function (o) {
-          SP.eyesBusy = false; SP.eyesDone = (SP.eyesDone || 0) + reads.length;
-          SP.eyesNote = 'Chrome read ' + SP.eyesDone + ' link' + (SP.eyesDone === 1 ? '' : 's') + ' this sitting' + (o && o.back ? ' · ' + o.back + ' came back' : '') + (SP.eyesUnread > 0 ? ' · ' + Math.max(0, SP.eyesUnread - reads.length) + ' still never read' : '') + ' · next batch in 45 s';
-          spLoad(true); again(45000);
-        })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); again(5 * 60000); });
-      };
-      window.addEventListener('message', onMsg);
-      window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
-      setTimeout(function () { if (!got) { window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'no answer from the M98M Chrome extension in 15 minutes'; spPaint(); again(10 * 60000); } }, 15 * 60000);
-      setTimeout(function () { if (!got && !SP.eyesAck) { /* no ack in 15 s = the extension is not here */ window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'the M98M Chrome extension did not answer — install or reload it (chrome://extensions → reload arrow), then press Read links in Chrome now'; spPaint(); again(10 * 60000); } }, 15000);
-    })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = String((e && e.message) || e); spPaint(); again(5 * 60000); });
+    var finish = function (note, ms) { SP.eyesBusy = false; if (note) SP.eyesNote = note; spPaint(); again(ms); };
+    var id = ++SP_EYES_ID, gotAck = false, gotResult = false, buffer = [], timers = [];
+    var stopListening = function () { window.removeEventListener('message', onMsg); timers.forEach(clearTimeout); };
+    var flush = function (then) { var b = buffer; buffer = []; spEyesFile(b, then); };
+    var onMsg = function (ev) {
+      if (ev.source !== window || !ev.data || !ev.data.m98m_eyes || (ev.data.id !== id && ev.data.m98m_eyes !== 'here')) return;
+      var d = ev.data;
+      if (d.m98m_eyes === 'pending') {
+        /* readings stored while no page was awake: file them first */
+        var pend = d.pending || [];
+        var go = function () {
+          if (d.busy) { stopListening(); finish('Chrome is already reading for another portal tab (' + ((d.progress && d.progress.done) || 0) + ' of ' + ((d.progress && d.progress.total) || '?') + ') · checking again in 2 minutes', 2 * 60000); return; }
+          api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 20 }).then(function (r) {
+            var queue = (r && r.queue) || []; SP.eyesUnread = r && r.unread;
+            if (!queue.length) { stopListening(); spEyesNote('every link that was due has been read · next look in 30 minutes'); finish('', 30 * 60000); return; }
+            SP.eyesTotal = queue.length; SP.eyesAt = 0; spEyesNote('starting ' + queue.length + ' links'); spPaint();
+            window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
+            timers.push(setTimeout(function () { if (!gotAck) { stopListening(); finish('the M98M Chrome extension did not answer — reload it (chrome://extensions → reload arrow on the M98M card) and press Read links in Chrome now', 10 * 60000); } }, 60000));
+            timers.push(setTimeout(function () { if (!gotResult) { stopListening(); flush(function () { finish('the Chrome batch did not finish in 20 minutes · what was read is filed · trying again', 60000); }); } }, 20 * 60000));
+          })['catch'](function (e) { stopListening(); finish(String((e && e.message) || e), 5 * 60000); });
+        };
+        if (pend.length) { spEyesFile(pend, function () { spEyesNote('filed ' + pend.length + ' stored reading' + (pend.length === 1 ? '' : 's')); spPaint(); go(); }); } else go();
+      } else if (d.m98m_eyes === 'ack') {
+        gotAck = true;
+        if (d.error) { stopListening(); finish('the Chrome extension could not start: ' + d.error, 10 * 60000); }
+        else if (d.busy) { stopListening(); finish('Chrome is already reading for another portal tab (' + ((d.progress && d.progress.done) || 0) + ' of ' + ((d.progress && d.progress.total) || '?') + ') · checking again in 2 minutes', 2 * 60000); }
+      } else if (d.m98m_eyes === 'progress') {
+        gotAck = true; SP.eyesAt = d.done; if (d.reading) buffer.push(d.reading);
+        var rd = d.reading || {}; var what = rd.exists === false ? 'gone' : rd.exists === true ? (rd.ship_uk === false ? 'no UK' : 'live' + (rd.qty != null ? ' · ' + rd.qty + ' in stock' : '')) : 'unclear';
+        spEyesNote('reading ' + d.done + ' of ' + d.total + ' · last: ' + (rd.title ? String(rd.title).slice(0, 40) + ' — ' : '') + what); spPaint();
+        if (buffer.length >= 5) flush(function () { spLoad(true); });
+      } else if (d.m98m_eyes === 'result') {
+        gotResult = true; stopListening();
+        flush(function () { spEyesNote('batch done · next batch in 45 s'); finish('', 45000); spLoad(true); });
+      }
+    };
+    window.addEventListener('message', onMsg);
+    window.postMessage({ m98m_eyes: 'collect', id: id }, location.origin);
+    timers.push(setTimeout(function () { if (!gotAck && !gotResult && buffer.length === 0 && SP.eyesBusy && !SP.eyesTotal) { /* no answer to collect: the extension is not here */ } }, 1));
+    timers.push(setTimeout(function () { if (SP.eyesBusy && !gotAck && !SP.eyesTotal) { stopListening(); finish('the M98M Chrome extension did not answer — reload it (chrome://extensions → reload arrow on the M98M card) and press Read links in Chrome now', 10 * 60000); } }, 45000));
   }
-  window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'ack') SP.eyesAck = Date.now(); });
+  window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'here') SP.eyesVersion = ev.data.version; });
   function spEyesSchedule() {
-    clearTimeout(SP.eyesNext);
+    clearTimeout(SP.eyesNext); SP.eyesTotal = 0; SP.eyesDone = 0; SP.eyesBack = 0;
     SP.eyesNext = setTimeout(function () { spEyesRun(false); }, 60000);
   }
   /* the delivery curve: cumulative delivered by day N of the order (day 1 = the order day) */

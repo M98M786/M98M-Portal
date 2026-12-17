@@ -996,43 +996,72 @@
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-open]'), function (b) { b.onclick = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('a')) return; var id = this.getAttribute('data-sp-open'); SP.open = SP.open === id ? '' : id; spPaint(); }; });
     var eb = q('tkSupEyes'); if (eb) eb.onclick = function () { spEyesRun(true); };
   }
-  /* the Chrome eyes: the page hands the extension the links that matter; the extension opens each in a background tab,
-     reads the shipping line and the stock, and hands the readings back; the page files them with the engine */
+  /* the Chrome eyes (M98M extension v1.2): the page hands the extension a batch of links; the extension opens each in a
+     background tab, reads it like a person would, STORES the reading at once and tells the page; the page files readings
+     with the engine in small groups as they arrive (nothing waits for the end of a batch), then asks for the next batch
+     after a 45-second rest, until nothing is due. On every start the page first collects readings the extension stored
+     while no portal tab was awake, so a sleeping tab or a stopped worker loses nothing. */
   var SP_EYES_ID = 0;
-  /* While the tracking page is open, Chrome keeps reading: a batch of 40 links, the readings filed, a 45-second rest,
-     the next batch — until nothing is due (unread links first, gone / no-UK links every 2 hours, the rest daily).
-     With no extension answering, the page tries again in 10 minutes and says so on the card. */
-  var SP_EYES = { batchMs: 0 };
+  function spEyesFile(reads, then) {
+    if (!reads.length) { then && then(null); return; }
+    api('supplierEyesReport', { reads: reads }).then(function (o) {
+      SP.eyesDone = (SP.eyesDone || 0) + reads.length; if (o && o.back) SP.eyesBack = (SP.eyesBack || 0) + o.back;
+      window.postMessage({ m98m_eyes: 'clear', id: 0, keys: reads.map(function (r) { return r.item_id + ':' + r.slot + ':' + r.at; }) }, location.origin);
+      then && then(o);
+    })['catch'](function (e) { SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); then && then(null); });
+  }
+  function spEyesNote(extra) {
+    SP.eyesNote = 'Chrome read ' + (SP.eyesDone || 0) + ' link' + (SP.eyesDone === 1 ? '' : 's') + ' this sitting' + (SP.eyesBack ? ' · ' + SP.eyesBack + ' came back' : '') + (SP.eyesUnread > 0 ? ' · ' + SP.eyesUnread + ' never read yet' : '') + (extra ? ' · ' + extra : '');
+  }
   function spEyesRun(byHand) {
     if (SP.eyesBusy) return;
     if (String(location.hash || '').replace(/^#/, '').split('?')[0] !== 'tracking') return;
     SP.eyesBusy = true; if (byHand) SP.eyesNote = ''; spPaint();
     var again = function (ms) { clearTimeout(SP.eyesNext); SP.eyesNext = setTimeout(function () { spEyesRun(false); }, ms); };
-    api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 40 }).then(function (r) {
-      var queue = (r && r.queue) || [];
-      SP.eyesUnread = r && r.unread;
-      if (!queue.length) { SP.eyesBusy = false; SP.eyesNote = 'Chrome has read every link that was due' + (SP.eyesUnread > 0 ? '' : ' · all ' + 'links read at least once'); spPaint(); again(30 * 60000); return; }
-      var id = ++SP_EYES_ID, got = false; SP.eyesAck = 0;
-      var onMsg = function (ev) {
-        if (ev.source !== window || !ev.data || ev.data.m98m_eyes !== 'result' || ev.data.id !== id) return;
-        got = true; window.removeEventListener('message', onMsg);
-        var reads = ev.data.reads || [];
-        if (!reads.length) { SP.eyesBusy = false; SP.eyesNote = 'the Chrome extension answered but read nothing' + (ev.data.error ? ' (' + ev.data.error + ')' : ''); spPaint(); again(10 * 60000); return; }
-        api('supplierEyesReport', { reads: reads }).then(function (o) {
-          SP.eyesBusy = false; SP.eyesDone = (SP.eyesDone || 0) + reads.length;
-          SP.eyesNote = 'Chrome read ' + SP.eyesDone + ' link' + (SP.eyesDone === 1 ? '' : 's') + ' this sitting' + (o && o.back ? ' · ' + o.back + ' came back' : '') + (SP.eyesUnread > 0 ? ' · ' + Math.max(0, SP.eyesUnread - reads.length) + ' still never read' : '') + ' · next batch in 45 s';
-          spLoad(true); again(45000);
-        })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = 'readings not filed: ' + String((e && e.message) || e); spPaint(); again(5 * 60000); });
-      };
-      window.addEventListener('message', onMsg);
-      window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
-      setTimeout(function () { if (!got) { window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'no answer from the M98M Chrome extension in 15 minutes'; spPaint(); again(10 * 60000); } }, 15 * 60000);
-      setTimeout(function () { if (!got && !SP.eyesAck) { /* no ack in 15 s = the extension is not here */ window.removeEventListener('message', onMsg); SP.eyesBusy = false; SP.eyesNote = 'the M98M Chrome extension did not answer — install or reload it (chrome://extensions → reload arrow), then press Read links in Chrome now'; spPaint(); again(10 * 60000); } }, 15000);
-    })['catch'](function (e) { SP.eyesBusy = false; SP.eyesNote = String((e && e.message) || e); spPaint(); again(5 * 60000); });
+    var finish = function (note, ms) { SP.eyesBusy = false; if (note) SP.eyesNote = note; spPaint(); again(ms); };
+    var id = ++SP_EYES_ID, gotAck = false, gotResult = false, buffer = [], timers = [];
+    var stopListening = function () { window.removeEventListener('message', onMsg); timers.forEach(clearTimeout); };
+    var flush = function (then) { var b = buffer; buffer = []; spEyesFile(b, then); };
+    var onMsg = function (ev) {
+      if (ev.source !== window || !ev.data || !ev.data.m98m_eyes || (ev.data.id !== id && ev.data.m98m_eyes !== 'here')) return;
+      var d = ev.data;
+      if (d.m98m_eyes === 'pending') {
+        /* readings stored while no page was awake: file them first */
+        var pend = d.pending || [];
+        var go = function () {
+          if (d.busy) { stopListening(); finish('Chrome is already reading for another portal tab (' + ((d.progress && d.progress.done) || 0) + ' of ' + ((d.progress && d.progress.total) || '?') + ') · checking again in 2 minutes', 2 * 60000); return; }
+          api('supplierEyesQueue', { hours: byHand ? 0.25 : 2, limit: 20 }).then(function (r) {
+            var queue = (r && r.queue) || []; SP.eyesUnread = r && r.unread;
+            if (!queue.length) { stopListening(); spEyesNote('every link that was due has been read · next look in 30 minutes'); finish('', 30 * 60000); return; }
+            SP.eyesTotal = queue.length; SP.eyesAt = 0; spEyesNote('starting ' + queue.length + ' links'); spPaint();
+            window.postMessage({ m98m_eyes: 'queue', id: id, queue: queue }, location.origin);
+            timers.push(setTimeout(function () { if (!gotAck) { stopListening(); finish('the M98M Chrome extension did not answer — reload it (chrome://extensions → reload arrow on the M98M card) and press Read links in Chrome now', 10 * 60000); } }, 60000));
+            timers.push(setTimeout(function () { if (!gotResult) { stopListening(); flush(function () { finish('the Chrome batch did not finish in 20 minutes · what was read is filed · trying again', 60000); }); } }, 20 * 60000));
+          })['catch'](function (e) { stopListening(); finish(String((e && e.message) || e), 5 * 60000); });
+        };
+        if (pend.length) { spEyesFile(pend, function () { spEyesNote('filed ' + pend.length + ' stored reading' + (pend.length === 1 ? '' : 's')); spPaint(); go(); }); } else go();
+      } else if (d.m98m_eyes === 'ack') {
+        gotAck = true;
+        if (d.error) { stopListening(); finish('the Chrome extension could not start: ' + d.error, 10 * 60000); }
+        else if (d.busy) { stopListening(); finish('Chrome is already reading for another portal tab (' + ((d.progress && d.progress.done) || 0) + ' of ' + ((d.progress && d.progress.total) || '?') + ') · checking again in 2 minutes', 2 * 60000); }
+      } else if (d.m98m_eyes === 'progress') {
+        gotAck = true; SP.eyesAt = d.done; if (d.reading) buffer.push(d.reading);
+        var rd = d.reading || {}; var what = rd.exists === false ? 'gone' : rd.exists === true ? (rd.ship_uk === false ? 'no UK' : 'live' + (rd.qty != null ? ' · ' + rd.qty + ' in stock' : '')) : 'unclear';
+        spEyesNote('reading ' + d.done + ' of ' + d.total + ' · last: ' + (rd.title ? String(rd.title).slice(0, 40) + ' — ' : '') + what); spPaint();
+        if (buffer.length >= 5) flush(function () { spLoad(true); });
+      } else if (d.m98m_eyes === 'result') {
+        gotResult = true; stopListening();
+        flush(function () { spEyesNote('batch done · next batch in 45 s'); finish('', 45000); spLoad(true); });
+      }
+    };
+    window.addEventListener('message', onMsg);
+    window.postMessage({ m98m_eyes: 'collect', id: id }, location.origin);
+    timers.push(setTimeout(function () { if (!gotAck && !gotResult && buffer.length === 0 && SP.eyesBusy && !SP.eyesTotal) { /* no answer to collect: the extension is not here */ } }, 1));
+    timers.push(setTimeout(function () { if (SP.eyesBusy && !gotAck && !SP.eyesTotal) { stopListening(); finish('the M98M Chrome extension did not answer — reload it (chrome://extensions → reload arrow on the M98M card) and press Read links in Chrome now', 10 * 60000); } }, 45000));
   }
-  window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'ack') SP.eyesAck = Date.now(); });
+  window.addEventListener('message', function (ev) { if (ev.source === window && ev.data && ev.data.m98m_eyes === 'here') SP.eyesVersion = ev.data.version; });
   function spEyesSchedule() {
-    clearTimeout(SP.eyesNext);
+    clearTimeout(SP.eyesNext); SP.eyesTotal = 0; SP.eyesDone = 0; SP.eyesBack = 0;
     SP.eyesNext = setTimeout(function () { spEyesRun(false); }, 60000);
   }
   /* the delivery curve: cumulative delivered by day N of the order (day 1 = the order day) */
