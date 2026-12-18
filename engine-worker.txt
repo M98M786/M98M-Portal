@@ -6812,7 +6812,7 @@ async function returnsRowFacts(env, c, tokCache) {
   const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
   const n = (() => { try { return csPoNorm('RETURN', JSON.parse(c.payload_json || '{}')); } catch (e) { return {}; } })();
   const orderId = S(c.order_id || n.order, 40);
-  const o = orderId ? await env.DB.prepare('SELECT order_id, account, item_id, sold, ebay_fees, cost, qty, buyer, buyer_name, tracking, ali_order, created_at FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null) : null;
+  const o = orderId ? await env.DB.prepare('SELECT order_id, account, item_id, sold, ebay_fees, cost, qty, buyer, buyer_name, tracking, ali_order, created_at, variation FROM orders WHERE order_id = ?1').bind(orderId).first().catch(() => null) : null;
   const books = orderId ? (await env.DB.prepare("SELECT ali_order, cost, tracking, title FROM order_book_rows WHERE order_id = ?1 AND (ali_order != '' OR cost != '' OR tracking != '') ORDER BY synced_at DESC LIMIT 3").bind(orderId).all().catch(() => ({ results: [] }))).results || [] : [];
   const proc = orderId ? await env.DB.prepare('SELECT ali_order, cost, tracking FROM order_processing WHERE order_id = ?1').bind(orderId).first().catch(() => null) : null;
   let ali = S(o && o.ali_order, 40) || S((books.find(b => S(b.ali_order, 40)) || {}).ali_order, 40) || S(proc && proc.ali_order, 40);
@@ -6883,6 +6883,36 @@ async function ensureCsCaseActions(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_case_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, case_key TEXT DEFAULT '', account TEXT DEFAULT '', order_id TEXT DEFAULT '', kind TEXT DEFAULT '', detail TEXT DEFAULT '', sheet TEXT DEFAULT '', tab TEXT DEFAULT '', row_no INTEGER DEFAULT 0, note TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '')").run().catch(() => {});
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_csca_case ON cs_case_actions(case_key)').run().catch(() => {});
 }
+/* 18 Dec 2026 (owner: "the pink replacement rows carry no variation — put the variation the buyer bought in its Variation
+   details cell, so it is clear which variation goes"): the variation of THIS listing's line on the eBay order, spelled the
+   way the order sync spells the order book's Variation details ('[name:value,name:value]'). A cart order holding two
+   variations of the same listing names both, each with its quantity. '' when the listing has no variations; null when the
+   order does not say which line is this listing's (several listings on it and no item number to match). */
+function csLineVariation(od, itemId) {
+  const lis = (od && od.lineItems) || [];
+  const id = String(itemId || '').trim();
+  const mine = id ? lis.filter(li => String(li.legacyItemId || '').trim() === id) : [];
+  const use = mine.length ? mine : (lis.length === 1 ? lis : []);
+  if (!use.length) return null;
+  const seen = {}, order = [];
+  for (const li of use) {
+    const asp = li.variationAspects || [];
+    if (!asp.length) continue;
+    const v = '[' + asp.map(a => String(a.name || '').trim() + ':' + String(a.value || '').trim()).join(',') + ']';
+    if (!(v in seen)) { seen[v] = 0; order.push(v); }
+    seen[v] += Math.max(1, Number(li.quantity) || 1);
+  }
+  if (!order.length) return '';
+  if (order.length === 1) return order[0];
+  return order.map(v => v + ' ×' + seen[v]).join(' + ');
+}
+/* the order book tab's own variation column: "Variation details" on every book the order sync made; any header that
+   starts with "Variation" on a book the team laid out by hand. '' when the tab has none */
+function csVariationHeader(headers) {
+  const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const hs = (headers || []).map(String);
+  return hs.find(h => norm(h) === 'VARIATION DETAILS') || hs.find(h => /^VARIATION/.test(norm(h))) || '';
+}
 /* the CS enquiry → its order and everything the sheets want to know about it */
 async function csCaseOrderFacts(env, caseKey) {
   const S = (v, n) => String(v == null ? '' : v).trim().slice(0, n || 200);
@@ -6903,16 +6933,20 @@ async function csCaseOrderFacts(env, caseKey) {
   const lk = row.item_id ? await env.DB.prepare('SELECT ali_link FROM item_links WHERE item_id = ?1').bind(String(row.item_id)).first().catch(() => null) : null;
   const gl = row.item_id ? await env.DB.prepare('SELECT ali_link FROM golive WHERE item_id = ?1').bind(String(row.item_id)).first().catch(() => null) : null;
   const aliLink = S(o.ali_link, 500) || S(lk && lk.ali_link, 500) || S(gl && gl.ali_link, 500) || S(src && src.s1, 500);
-  /* the address, in the order book's own pieces */
-  let post = {};
+  /* the address, in the order book's own pieces — and (18 Dec) the variation the buyer bought, from the same eBay answer */
+  let post = {}, liveVar = null;
   try {
     const r = await fetch('https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(orderId), { headers: { authorization: 'Bearer ' + (tokCache[account] || await ebayAccessToken(env, account)) }, signal: AbortSignal.timeout(10000) });
     if (r.ok) { const od = await r.json(); const st = ((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo) || {}; const a = st.contactAddress || {};
-      post = { name: S(st.fullName, 120), a1: S(a.addressLine1, 120), a2: S(a.addressLine2, 120), city: S(a.city, 80), county: S(a.stateOrProvince, 80), postcode: S(a.postalCode, 20), phone: S((st.primaryPhone || {}).phoneNumber, 40) }; }
+      post = { name: S(st.fullName, 120), a1: S(a.addressLine1, 120), a2: S(a.addressLine2, 120), city: S(a.city, 80), county: S(a.stateOrProvince, 80), postcode: S(a.postalCode, 20), phone: S((st.primaryPhone || {}).phoneNumber, 40) };
+      liveVar = csLineVariation(od, row.item_id); }
   } catch (e) {}
+  /* eBay did not answer: the Engine's copy of the order's variation, only when that copy is this listing's line */
+  const dbVar = (o.variation && (!row.item_id || String(o.item_id || '') === String(row.item_id))) ? S(o.variation, 300) : '';
   const nature = S(row.nature_set || row.nature, 20).toUpperCase();
   return { row, account, orderId, nature, nature_name: (typeof CS_NAT_NAMES === 'object' && CS_NAT_NAMES[nature]) || nature, title: S(item && item.title, 200) || f.title || S(row.item_title, 200), image: S(item && item.image, 300) || S(row.item_image, 300),
-    sold: Number(o.sold) || Number(ev.price) || 0, earning: f.earning, qty: Number(o.qty) || Number(f.qty) || 1, variation: S(o.variation, 160) || S(ev.variation, 160), ali: f.ali, cost: f.cost, tracking: f.tracking, address: f.address, email: f.email,
+    sold: Number(o.sold) || Number(ev.price) || 0, earning: f.earning, qty: Number(o.qty) || Number(f.qty) || 1,
+    variation: liveVar != null ? liveVar : (dbVar || S(ev.variation, 160)), variation_src: liveVar != null ? 'eBay' : dbVar ? 'the Engine’s copy of the order' : S(ev.variation, 160) ? 'the enquiry' : '', ali: f.ali, cost: f.cost, tracking: f.tracking, address: f.address, email: f.email,
     ali_link: aliLink, s1: S(src && src.s1, 500), s2: S(src && src.s2, 500), s3: S(src && src.s3, 500), post, buyer: S(row.buyer, 80), buyer_name: S(o.buyer_name, 120), item_id: S(row.item_id, 20), order_created: S(o.created_at, 30) };
 }
 /* that account's live order-processing workbook: the one its day tabs are synced from */
@@ -35718,7 +35752,7 @@ const ROUTES = {
       if (!csOwnerMay(ctx.user)) throw new AuthError('auth');
       const f = await csCaseOrderFacts(ctx.env, String(p.case_key || ''));
       const done = await csCaseActionsOf(ctx.env, f.row.case_key);
-      const info = { account: f.account, order_id: f.orderId, title: f.title, qty: f.qty, sold: f.sold, variation: f.variation, nature: f.nature, nature_name: f.nature_name, ali_link: !!f.ali_link, supplier_links: [f.s1, f.s2, f.s3].filter(Boolean).length, address: !!f.post.a1, day_tabs: orderDayTabCandidates(), actions: done };
+      const info = { account: f.account, order_id: f.orderId, title: f.title, qty: f.qty, sold: f.sold, variation: f.variation, variation_src: f.variation_src, nature: f.nature, nature_name: f.nature_name, ali_link: !!f.ali_link, supplier_links: [f.s1, f.s2, f.s3].filter(Boolean).length, address: !!f.post.a1, day_tabs: orderDayTabCandidates(), actions: done };
       if (p.info) return info;
       const cfg = await returnsCfg(ctx.env);
       /* undo (Management): the pink row comes off the order sheet, the mark off the RETURNS row, the action off the case */
@@ -35757,6 +35791,10 @@ const ROUTES = {
           let tab = null; for (const c of cand) { tab = (names || []).find(t => norm(t.name) === norm(c)); if (tab) break; }
           if (!tab) tab = (names || []).find(t => norm(t.name) === 'REPLACEMENT');
           if (!tab) throw new Error(f.account + '’s order book has no tab for today (' + cand[0] + '), none for yesterday and no REPLACEMENT tab — ask the sync to make today’s tab, then press again');
+          /* 18 Dec (owner): the variation the buyer bought goes in the tab's own variation column, whatever the tab calls it */
+          const vHead = csVariationHeader(tab.headers || []);
+          if (vHead && norm(vHead) !== 'VARIATION DETAILS') { cells[vHead] = cells['Variation details']; delete cells['Variation details']; }
+          const varNote = !f.variation_src ? 'variation not read — eBay did not answer; check the Variation details cell' : (f.variation && !vHead) ? 'no variation column on ' + tab.name + ' — the variation is ' + f.variation : '';
           if (p.dry) { await csCaseActionLog(env, f, 'DRY', 'would go to ' + tab.name + ' · ' + JSON.stringify(cells).slice(0, 280), 'order book ' + book, tab.name, 0, '', email); return; }
           const res = await returnsBridge(cfg, { action: 'append', sheet_id: book, tab: tab.name, rows: [{ ref: f.row.case_key, cells, keys: [{ header: 'Item title', value: title }], color: CS_REPLACEMENT_PINK }] });
           const added = (res.added || [])[0], skipped = (res.skipped || [])[0];
@@ -35764,11 +35802,11 @@ const ROUTES = {
           /* the return row of this order on the RETURNS & REFUNDS tab, if there is one, learns the outcome */
           let marked = '';
           try { const rtWant = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account]; if (rtWant) { const rt = await returnsRealTab(cfg, { sheet: 'returns' }, rtWant); const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: { 'FINAL RESULT': 'REPLACEMENT' } }] }] }); const x = ((fr[0] || {}).filled || [])[0]; if (x && x.row && (x.written || []).length) marked = 'RETURNS ' + rt.trim() + ' row ' + x.row + ' marked REPLACEMENT'; } } catch (e) {}
-          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + reason, 'order book ' + book, tab.name, added && added.row, [(added && added.dropped) || '', (res.unknown_headers || []).length ? 'no column for ' + res.unknown_headers.join(', ') : '', marked].filter(Boolean).join(' · '), email);
-          await queueNotify(env, 'management', 'cs_replacement', '🔁 REPLACEMENT — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + ' · qty ' + qty + ' — on the ' + tab.name + ' tab, row ' + (added && added.row) + ' (pink) — by ' + email, 'cs:' + f.row.case_key).catch(() => {});
+          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + (f.variation ? 'variation ' + f.variation + ' · ' : '') + reason, 'order book ' + book, tab.name, added && added.row, [varNote, (added && added.dropped) || '', (res.unknown_headers || []).length ? 'no column for ' + res.unknown_headers.join(', ') : '', marked].filter(Boolean).join(' · '), email);
+          await queueNotify(env, 'management', 'cs_replacement', '🔁 REPLACEMENT — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + (f.variation ? ' · ' + f.variation : '') + ' · qty ' + qty + ' — on the ' + tab.name + ' tab, row ' + (added && added.row) + ' (pink) — by ' + email, 'cs:' + f.row.case_key).catch(() => {});
           await flushNotifyQueue(env).catch(() => {});
         } catch (e) {
-          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + reason, 'order book ' + book, '', 0, 'failed: ' + String(e && e.message || e).slice(0, 240), email);
+          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + (f.variation ? 'variation ' + f.variation + ' · ' : '') + reason, 'order book ' + book, '', 0, 'failed: ' + String(e && e.message || e).slice(0, 240), email);
         }
       };
       if (ctx.waitUntil) ctx.waitUntil(run()); else await run();
@@ -35933,6 +35971,66 @@ const ROUTES = {
       }
       if (!p.dry && out.length) await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REPLACEMENT_REPAINT', 'replacement rows', 'yellow', ?2, datetime('now'))").bind(String(ctx.email || ''), out.map(o => o.account + ' ' + o.tab + ' ' + o.row + ' ' + o.result).join('; ').slice(0, 300)).run().catch(() => {});
       return { rows: out };
+    },
+  },
+  /* 18 Dec 2026 (owner, on the pink replacement rows: "you are not putting the variation — put the variation the buyer bought
+     in its variation cell, on every replacement from now on and on the ones already made"): every replacement row the case
+     card put on an order book gets the variation of its order's line, read live from eBay, in the tab's own variation column.
+     Only an EMPTY cell is written (a cell the team filled is left as it is), only on a row that still holds the replacement
+     line (its order number and a title starting "REPLACEMENT ORDER"), and the pink stays. A listing with no variations stays
+     blank, as its order rows are. dry lists without writing. Each tab is read once; a call stops starting new rows after
+     budget_ms (default 40 s) and answers next = where to go on (start). */
+  csReplacementVariation: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
+      const env = ctx.env, t0 = Date.now(), budget = Math.max(5000, Math.min(120000, Number(p.budget_ms) || 40000));
+      await ensureCsCaseActions(env);
+      await ensureCsShadowSchema(env);
+      const cfg = await returnsCfg(env);
+      const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+      const rs = await env.DB.prepare("SELECT a.id, a.case_key, a.account, a.order_id, a.sheet, a.tab, a.row_no, c.item_id FROM cs_case_actions a LEFT JOIN cs_shadow_cases c ON c.case_key = a.case_key WHERE a.kind = 'REPLACEMENT' AND a.row_no > 0 AND a.id > ?1 ORDER BY a.id ASC LIMIT 200").bind(Number(p.start) || 0).all().catch(() => ({ results: [] }));
+      const all = rs.results || [];
+      const tabs = {}, toks = {}, out = [];
+      let next = 0;
+      for (const a of all) {
+        if (Date.now() - t0 > budget && out.length) { next = all[out.length - 1].id; break; }
+        const book = String(a.sheet || '').replace(/^order book /, '');
+        const one = { id: a.id, account: a.account, order_id: a.order_id, tab: a.tab, row: a.row_no };
+        try {
+          let itemId = String(a.item_id || '').trim();
+          if (!itemId) { const o = await env.DB.prepare('SELECT item_id FROM orders WHERE order_id = ?1').bind(a.order_id).first().catch(() => null); itemId = String((o && o.item_id) || '').trim(); }
+          if (!toks[a.account]) toks[a.account] = await ebayAccessToken(env, a.account);
+          const r = await fetch('https://api.ebay.com/sell/fulfillment/v1/order/' + encodeURIComponent(a.order_id), { headers: { authorization: 'Bearer ' + toks[a.account] }, signal: AbortSignal.timeout(10000) });
+          if (!r.ok) { one.result = 'eBay did not give the order (HTTP ' + r.status + ') — nothing written'; out.push(one); continue; }
+          const v = csLineVariation(await r.json(), itemId);
+          one.variation = v;
+          if (v == null) { one.result = 'the order holds several listings and none is this enquiry’s — nothing written'; out.push(one); continue; }
+          const tk = book + '|' + a.tab;
+          if (!tabs[tk]) tabs[tk] = await returnsBridge(cfg, { action: 'rows', sheet_id: book, tab: a.tab, raw: true });
+          const raw = tabs[tk] || {};
+          const H = (raw.headers || []).map(norm);
+          const iO = H.indexOf('ORDER NUMBER'), iT = H.indexOf('ITEM TITLE');
+          const vHead = csVariationHeader(raw.headers || []);
+          const iV = vHead ? H.indexOf(norm(vHead)) : -1;
+          if (iO < 0 || iT < 0) { one.result = 'no Order number / Item title column on the tab'; out.push(one); continue; }
+          const cand = (raw.rows || []).filter(x => norm((x.cells || [])[iO]) === norm(a.order_id) && /^REPLACEMENT ORDER/i.test(String((x.cells || [])[iT] || '').trim()));
+          const hit = cand.find(x => x._row === a.row_no) || cand[0];
+          if (!hit) { one.result = 'the replacement row is not on the tab any more'; out.push(one); continue; }
+          one.row = hit._row; one.column = vHead;
+          if (!v) { one.result = 'the listing has no variations — left blank, as its order rows are'; out.push(one); continue; }
+          if (iV < 0) { one.result = 'no variation column on the tab'; out.push(one); continue; }
+          const now = String((hit.cells || [])[iV] || '').trim();
+          if (now) { one.result = norm(now) === norm(v) ? 'already says ' + now : 'left alone — the team’s cell says ' + now; out.push(one); continue; }
+          if (p.dry) { one.result = 'would write ' + v; out.push(one); continue; }
+          const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: book, tab: a.tab, row: hit._row, cells: { [iV + 1]: { only_blank: true, value: v } }, guard: { col: iT + 1, value: String(hit.cells[iT]) } });
+          one.result = (w && w.ok) ? ((w.written || []).length ? 'written' : (w.kept || []).length ? 'left alone — the cell was filled meanwhile' : 'not written — ' + ((w.notes || []).join('; ') || '?')) : 'not written — ' + ((w && w.note) || '?');
+          if (w && w.ok && hit._row !== a.row_no) await env.DB.prepare('UPDATE cs_case_actions SET row_no = ?2 WHERE id = ?1').bind(a.id, hit._row).run().catch(() => {});
+        } catch (e) { one.result = 'failed: ' + String(e && e.message || e).slice(0, 160); }
+        out.push(one);
+      }
+      const wrote = out.filter(o => o.result === 'written');
+      if (!p.dry && wrote.length) await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REPLACEMENT_VARIATION', 'replacement rows', '', ?2, datetime('now'))").bind(String(ctx.email || ''), wrote.map(o => o.account + ' ' + o.tab + ' ' + o.row + ' ' + o.variation).join('; ').slice(0, 300)).run().catch(() => {});
+      return { rows: out, total: all.length, next };
     },
   },
   /* 16 Dec 2026 (owner: "the cancellation's colour is yellow now — change it to orange"): the rows of the cancellations the
@@ -43018,6 +43116,14 @@ const ROUTES = {
       if (!ctx.user.super && ['Management', 'Admin', 'Team Lead'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       if (p.watch) { const r = await supplierLinkWatch(ctx.env); HOTMEM.delete('spl:board'); return r; }
       if (p.collect) { const r = await splCollect(ctx.env); HOTMEM.delete('spl:board'); return r; }
+      if (p.eyesRequeue) {
+        /* 18 Dec: the reader's first pass filed 29 GONE readings in a streak right before AliExpress put up a robot check —
+           pages that had not rendered were read as gone. Those readings of that day are withdrawn: the link goes back to
+           "not read" and to the front of the reader's queue; the engine's own page check is untouched. */
+        const day = String(p.eyesRequeue).slice(0, 10);
+        const r = await ctx.env.DB.prepare("UPDATE supplier_links SET eyes_at = '', eyes_exists = -1, eyes_ship_uk = -1, eyes_qty = -1, eyes_note = 'reading of ' || ?1 || ' withdrawn: the page may not have rendered', state = CASE WHEN state_by = 'eyes' THEN '' ELSE state END, state_by = CASE WHEN state_by = 'eyes' THEN '' ELSE state_by END WHERE eyes_exists = 0 AND substr(eyes_at, 1, 10) = ?1").bind(day).run();
+        HOTMEM.delete('spl:board'); return { withdrawn: (r.meta && r.meta.changes) || 0, day };
+      }
       if (p.requeue) {   /* links a rate-limited read left unread go back to the front of the queue */
         const r = await ctx.env.DB.prepare("UPDATE supplier_links SET checked_at = '' WHERE state IN ('', 'blocked') AND (last_error LIKE 'blocked%' OR checked_at = '')").run();
         HOTMEM.delete('spl:cool'); HOTMEM.delete('spl:board'); return { requeued: (r.meta && r.meta.changes) || 0 };
