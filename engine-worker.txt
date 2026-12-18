@@ -6906,6 +6906,9 @@ function csLineVariation(od, itemId) {
   if (order.length === 1) return order[0];
   return order.map(v => v + ' ×' + seen[v]).join(' + ');
 }
+/* what a replacement row's variation cell says when eBay shows the listing has no variations: a blank cell could not tell
+   "the Engine looked, there is nothing to choose" from "the Engine did not put it" (owner, 18 Dec, row 23) */
+const CS_NO_VARIATION = 'No variation (single listing)';
 /* the order book tab's own variation column: "Variation details" on every book the order sync made; any header that
    starts with "Variation" on a book the team laid out by hand. '' when the tab has none */
 function csVariationHeader(headers) {
@@ -35778,7 +35781,7 @@ const ROUTES = {
          still working on — then the book's standing REPLACEMENT tab */
       const cand = orderDayTabCandidates().concat(orderDayTabCandidates(Date.now() - 86400000));
       const title = 'REPLACEMENT ORDER — ' + f.title + ' — Reason: ' + reason + (f.row.buyer ? ' (buyer ' + f.row.buyer + ')' : '');
-      const cells = { 'Image Link': f.image, 'Order number': f.orderId, 'Item title': title, 'Sold for': f.sold || '', 'Full Address': f.address, 'Order Earning': f.earning, 'Ali Express Link': f.ali_link, 'New Ali Link': f.ali_link, 'Quantity': String(qty), 'Variation details': f.variation,
+      const cells = { 'Image Link': f.image, 'Order number': f.orderId, 'Item title': title, 'Sold for': f.sold || '', 'Full Address': f.address, 'Order Earning': f.earning, 'Ali Express Link': f.ali_link, 'New Ali Link': f.ali_link, 'Quantity': String(qty), 'Variation details': f.variation || (f.variation_src === 'eBay' ? CS_NO_VARIATION : ''),
         'Supplier Link 1': f.s1, 'Supplier Link 2': f.s2, 'Supplier Link 3': f.s3, 'Post to name': f.post.name, 'Post to address 1': f.post.a1, 'Post to address 2': f.post.a2, 'Post to city': f.post.city, 'Post to county': f.post.county, 'Post to postcode': f.post.postcode,
         'Delivery Status': { pick: ['pending'], fallback: 'Pending' } };
       const email = String(ctx.email || ''), env = ctx.env;
@@ -35802,7 +35805,7 @@ const ROUTES = {
           /* the return row of this order on the RETURNS & REFUNDS tab, if there is one, learns the outcome */
           let marked = '';
           try { const rtWant = cfg.tabs[f.account] || RETURNS_TAB_DEFAULT[f.account]; if (rtWant) { const rt = await returnsRealTab(cfg, { sheet: 'returns' }, rtWant); const fr = await returnsBridge(cfg, { action: 'fill', sheet: 'returns', tabs: [{ tab: rt, rows: [{ ref: f.orderId, keys: [{ header: 'E-BEY ORDER NUMBER', value: f.orderId }], cells: { 'FINAL RESULT': 'REPLACEMENT' } }] }] }); const x = ((fr[0] || {}).filled || [])[0]; if (x && x.row && (x.written || []).length) marked = 'RETURNS ' + rt.trim() + ' row ' + x.row + ' marked REPLACEMENT'; } } catch (e) {}
-          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + (f.variation ? 'variation ' + f.variation + ' · ' : '') + reason, 'order book ' + book, tab.name, added && added.row, [varNote, (added && added.dropped) || '', (res.unknown_headers || []).length ? 'no column for ' + res.unknown_headers.join(', ') : '', marked].filter(Boolean).join(' · '), email);
+          await csCaseActionLog(env, f, 'REPLACEMENT', 'qty ' + qty + ' · ' + (f.variation ? 'variation ' + f.variation : f.variation_src === 'eBay' ? 'no variation (single listing)' : 'variation not read') + ' · ' + reason, 'order book ' + book, tab.name, added && added.row, [varNote, (added && added.dropped) || '', (res.unknown_headers || []).length ? 'no column for ' + res.unknown_headers.join(', ') : '', marked].filter(Boolean).join(' · '), email);
           await queueNotify(env, 'management', 'cs_replacement', '🔁 REPLACEMENT — ' + f.account + ' · order ' + f.orderId + ' · ' + f.title.slice(0, 60) + (f.variation ? ' · ' + f.variation : '') + ' · qty ' + qty + ' — on the ' + tab.name + ' tab, row ' + (added && added.row) + ' (pink) — by ' + email, 'cs:' + f.row.case_key).catch(() => {});
           await flushNotifyQueue(env).catch(() => {});
         } catch (e) {
@@ -35977,8 +35980,8 @@ const ROUTES = {
      in its variation cell, on every replacement from now on and on the ones already made"): every replacement row the case
      card put on an order book gets the variation of its order's line, read live from eBay, in the tab's own variation column.
      Only an EMPTY cell is written (a cell the team filled is left as it is), only on a row that still holds the replacement
-     line (its order number and a title starting "REPLACEMENT ORDER"), and the pink stays. A listing with no variations stays
-     blank, as its order rows are. dry lists without writing. Each tab is read once; a call stops starting new rows after
+     line (its order number and a title starting "REPLACEMENT ORDER"), and the pink stays. A listing with no variations gets
+     CS_NO_VARIATION in words, so the cell shows it was looked at. dry lists without writing. Each tab is read once; a call stops starting new rows after
      budget_ms (default 40 s) and answers next = where to go on (start). */
   csReplacementVariation: {
     auth: 'any', fn: async (p, ctx) => {
@@ -36017,19 +36020,21 @@ const ROUTES = {
           const hit = cand.find(x => x._row === a.row_no) || cand[0];
           if (!hit) { one.result = 'the replacement row is not on the tab any more'; out.push(one); continue; }
           one.row = hit._row; one.column = vHead;
-          if (!v) { one.result = 'the listing has no variations — left blank, as its order rows are'; out.push(one); continue; }
+          /* a listing with no variations says so in words (CS_NO_VARIATION), so the cell shows it was looked at */
+          const val = v || CS_NO_VARIATION;
+          one.value = val;
           if (iV < 0) { one.result = 'no variation column on the tab'; out.push(one); continue; }
           const now = String((hit.cells || [])[iV] || '').trim();
-          if (now) { one.result = norm(now) === norm(v) ? 'already says ' + now : 'left alone — the team’s cell says ' + now; out.push(one); continue; }
-          if (p.dry) { one.result = 'would write ' + v; out.push(one); continue; }
-          const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: book, tab: a.tab, row: hit._row, cells: { [iV + 1]: { only_blank: true, value: v } }, guard: { col: iT + 1, value: String(hit.cells[iT]) } });
+          if (now) { one.result = norm(now) === norm(val) ? 'already says ' + now : 'left alone — the team’s cell says ' + now; out.push(one); continue; }
+          if (p.dry) { one.result = 'would write ' + val; out.push(one); continue; }
+          const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: book, tab: a.tab, row: hit._row, cells: { [iV + 1]: { only_blank: true, value: val } }, guard: { col: iT + 1, value: String(hit.cells[iT]) } });
           one.result = (w && w.ok) ? ((w.written || []).length ? 'written' : (w.kept || []).length ? 'left alone — the cell was filled meanwhile' : 'not written — ' + ((w.notes || []).join('; ') || '?')) : 'not written — ' + ((w && w.note) || '?');
           if (w && w.ok && hit._row !== a.row_no) await env.DB.prepare('UPDATE cs_case_actions SET row_no = ?2 WHERE id = ?1').bind(a.id, hit._row).run().catch(() => {});
         } catch (e) { one.result = 'failed: ' + String(e && e.message || e).slice(0, 160); }
         out.push(one);
       }
       const wrote = out.filter(o => o.result === 'written');
-      if (!p.dry && wrote.length) await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REPLACEMENT_VARIATION', 'replacement rows', '', ?2, datetime('now'))").bind(String(ctx.email || ''), wrote.map(o => o.account + ' ' + o.tab + ' ' + o.row + ' ' + o.variation).join('; ').slice(0, 300)).run().catch(() => {});
+      if (!p.dry && wrote.length) await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_REPLACEMENT_VARIATION', 'replacement rows', '', ?2, datetime('now'))").bind(String(ctx.email || ''), wrote.map(o => o.account + ' ' + o.tab + ' ' + o.row + ' ' + o.value).join('; ').slice(0, 300)).run().catch(() => {});
       return { rows: out, total: all.length, next };
     },
   },
