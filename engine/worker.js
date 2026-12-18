@@ -43018,6 +43018,14 @@ const ROUTES = {
       if (!ctx.user.super && ['Management', 'Admin', 'Team Lead'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       if (p.watch) { const r = await supplierLinkWatch(ctx.env); HOTMEM.delete('spl:board'); return r; }
       if (p.collect) { const r = await splCollect(ctx.env); HOTMEM.delete('spl:board'); return r; }
+      if (p.eyesRequeue) {
+        /* 18 Dec: the reader's first pass filed 29 GONE readings in a streak right before AliExpress put up a robot check —
+           pages that had not rendered were read as gone. Those readings of that day are withdrawn: the link goes back to
+           "not read" and to the front of the reader's queue; the engine's own page check is untouched. */
+        const day = String(p.eyesRequeue).slice(0, 10);
+        const r = await ctx.env.DB.prepare("UPDATE supplier_links SET eyes_at = '', eyes_exists = -1, eyes_ship_uk = -1, eyes_qty = -1, eyes_note = 'reading of ' || ?1 || ' withdrawn: the page may not have rendered', state = CASE WHEN state_by = 'eyes' THEN '' ELSE state END, state_by = CASE WHEN state_by = 'eyes' THEN '' ELSE state_by END WHERE eyes_exists = 0 AND substr(eyes_at, 1, 10) = ?1").bind(day).run();
+        HOTMEM.delete('spl:board'); return { withdrawn: (r.meta && r.meta.changes) || 0, day };
+      }
       if (p.requeue) {   /* links a rate-limited read left unread go back to the front of the queue */
         const r = await ctx.env.DB.prepare("UPDATE supplier_links SET checked_at = '' WHERE state IN ('', 'blocked') AND (last_error LIKE 'blocked%' OR checked_at = '')").run();
         HOTMEM.delete('spl:cool'); HOTMEM.delete('spl:board'); return { requeued: (r.meta && r.meta.changes) || 0 };
