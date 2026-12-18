@@ -1313,3 +1313,33 @@ owner pressed Remove on row 194 himself (23:47): the row is Removed (was INR) an
 
 **Open.** No row has yet been taken out live (none in the box was Disapproved). Whether the 00:16 press's sheet read
 answered inside 7 s or timed out is not recorded.
+
+---
+
+## 2026-12-18 18:45 UTC · WINDOWS · CS Replacement: the pink row carries the variation the buyer bought
+
+**What was done (owner, with a screenshot of two pink replacement rows: "everything is right except the variation —
+put the variation the customer bought in its variation cell, from now on and on the ones already made").** Cause: the
+case card's Replacement press always sent `Variation details` empty. `returnsRowFacts` never selected `orders.variation`,
+and the enquiry's evidence has none. Now `csCaseOrderFacts` takes the variation from the live eBay order it already reads
+for the address (`csLineVariation`). It uses the line of the enquiry's own listing, spelled like the order sync
+(`[name:value,name:value]`), and names both variations, with quantities, when a cart order has two of the same listing.
+A listing with no variations gets `CS_NO_VARIATION` ("No variation (single listing)"), because a blank cell could not show
+that the Engine looked. If eBay is silent, the Engine's copy is used, but only when it is that listing's line. The press
+writes into the tab's own variation column (`csVariationHeader`) and names the variation on the action line and in the
+bell. The panel names it before the press. Backfill: `csReplacementVariation {dry, start, budget_ms}` (Management;
+engine-only write in the shell lists) fills EMPTY variation cells only, on rows still holding the replacement line.
+
+**Files and commits.** `engine/worker.js`, `frontend/view-csShadow.js`, `src/shell.html` (action lists), CHANGELOG;
+5086750 + 47dcd99, builds 1fcbe29 / ccf14f0 (20261218-1834), engine guard redeployed 18:28 and 18:35 UTC.
+
+**Verified.** Off-line: 23 new checks plus the earlier 45. Live:
+- the backfill ran over all 21 replacement rows. It wrote 6: four variations, plus the no-variation words on the
+  owner's screenshot row 23 and on one more no-variation row;
+- 14 cells the team had typed by hand were left alone. Every one matches eBay, including the owner's screenshot row 21;
+- one row is no longer on its tab, so nothing was written there;
+- a dry re-read shows the 6 cells holding the written values;
+- `csCaseReplacement {info}` on live enquiries returns eBay's variation (and "none" for a single listing).
+
+**Open.** The next real Replacement press is the first to write the variation itself. A tab that reloads on a new
+`version.txt` drops a background loop run from the page: the first backfill attempt was lost that way and was re-run.
