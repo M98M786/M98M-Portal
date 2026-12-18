@@ -1287,3 +1287,29 @@ Order Inquiry API). (3) An escalated request (now an eBay case) gets no Refund b
 
 **Rule (owner, 17 Dec).** Whenever a case shows NOT delivered (courier not delivered, Delivery Date / Status missing), give
 a refund option, for this case and every future one. A person presses it; the Engine never refunds a request by itself.
+
+---
+
+## 2026-12-18 00:40 UTC · WINDOWS · Refund box: a row the Midnight sheet no longer says Approved is taken out of Send
+
+**What was done (owner: "Fix it here", on Open (1) of the entry above).** An unsent refund-box row whose own Midnight row
+no longer says Approved (Disapproved, or the APPROVAL cell wiped) becomes `DISAPPROVED`: Send refuses it, the page shows it
+in its own group "Taken out of Send" (never tickable, not counted as waiting, Done clears it in one press, Remove works),
+and it comes back to its day by itself the hour the sheet says Approved again. Two reads: the hourly build uses the sheet
+read it already makes (`csAutoPreview(env, null)` now returns `out.sheet_ids`), and Send reads the Midnight tab once more
+at the press, before anything is claimed (`returnsBridge(..., 7000)`: 7 s cap, the page waits 15 s; a read that fails
+does not stop the press). The row's own sheet row decides (an old Disapproved duplicate of the same ID does not); an ID
+not on the current tab is left alone. The 23:xx note counts these rows.
+
+**Files and commits.** `engine/worker.js` (`csRefundSheetIds`, `csRefundSheetSays`, `csRefundNotApprovedNote`, the sweep in
+`csRefundBoxBuild`, the press check in `csRefundBoxSend`, `returnsBridge` optional timeout), `frontend/view-csShadow.js`,
+CHANGELOG; 8a49129 + build f58bf58 (20261217-2350), engine guard redeployed 23:51 UTC.
+
+**Verified.** Off-line: 20 checks (the three helpers on a sample tab: Disapproved, wiped, duplicate, moved row, not on the
+tab, no APPROVAL column; the page group, labels, no tick, one-press Done, two-press Remove, the Send answer) and the
+earlier 25 still pass. Live, read-only: the 00:30 build completed (no build error, reconciliation ok, 0 missed); the
+owner's own Send at 00:16 ran on the new code and refunded all 9 approved rows (none wrongly held). Before the deploy the
+owner pressed Remove on row 194 himself (23:47): the row is Removed (was INR) and its Midnight SYSTEM RESULT names him.
+
+**Open.** No row has yet been taken out live (none in the box was Disapproved). Whether the 00:16 press's sheet read
+answered inside 7 s or timed out is not recorded.
