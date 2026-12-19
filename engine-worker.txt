@@ -7796,9 +7796,10 @@ let REFUND_BOX_COLS_OK = false;
 async function csOrderEarnings(env, ids) {
   const out = {};
   const list = [...new Set((ids || []).map(x => String(x || '').trim()).filter(x => /^\d{2}-\d{5}-\d{5}$/.test(x)))];
-  for (let i = 0; i < list.length; i += 90) {
-    const ch = list.slice(i, i + 90);
-    const rs = await env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, refunded_at FROM orders WHERE order_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
+  /* 19 Dec 2026: the chunks of 90 are read together (they were read one after another) */
+  const parts = []; for (let i = 0; i < list.length; i += 90) parts.push(list.slice(i, i + 90));
+  const got = await Promise.all(parts.map(ch => env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, refunded_at FROM orders WHERE order_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }))));
+  for (const rs of got) {
     for (const o of (rs.results || [])) {
       const sold = Number(o.sold) || 0, fees = Number(o.ebay_fees) || 0;
       out[String(o.order_id)] = { sold: round2(sold), fees: round2(fees), earning: sold > 0 && fees > 0 ? round2(sold - fees) : null, refunded: round2(o.refunded), refunded_at: String(o.refunded_at || '') };
@@ -7827,16 +7828,20 @@ async function csMonthBase(env) {
   if (!CS_MONTH_IDX) { await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_orders_refunded_at ON orders(refunded_at)').run().catch(() => {}); CS_MONTH_IDX = true; }
   const { from, to } = csMonthBounds(ym);
   const label = new Date(Date.parse(ym + '-15T12:00:00Z')).toLocaleString('en-GB', { month: 'long', timeZone: 'Europe/London' });
-  /* the cancellation requests eBay received this month (Post-Order: the buyer's, or ours) */
-  const cx = (await env.DB.prepare("SELECT order_id, status, opened_at, closed_at, payload_json FROM cases WHERE kind = 'CANCEL' AND opened_at >= ?1 AND opened_at < ?2").bind(from, to).all().catch(() => ({ results: [] }))).results || [];
   const back = new Date(Date.parse(from) - 62 * 86400000).toISOString();
-  /* the orders a cancellation refunded: eBay's word on the request, or the Engine's own accept (or a press on the box) */
-  const cancOrders = new Set(((await env.DB.prepare("SELECT order_id FROM cases WHERE kind = 'CANCEL' AND status = 'CANCEL_CLOSED_WITH_REFUND' AND opened_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || []).map(x => String(x.order_id || '')).filter(Boolean));
-  const accRows = (await env.DB.prepare("SELECT order_id, amount, done_at, updated_at FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND updated_at >= ?1").bind(back).all().catch(() => ({ results: [] }))).results || [];
+  /* 19 Dec 2026: the month's four reads go out together (they were four database trips one after another) */
+  const rowsOf = (q) => q.all().catch(() => ({ results: [] })).then(r => r.results || []);
+  const [cx, cancRows, accRows, rf] = await Promise.all([
+    /* the cancellation requests eBay received this month (Post-Order: the buyer's, or ours) */
+    rowsOf(env.DB.prepare("SELECT order_id, status, opened_at, closed_at, payload_json FROM cases WHERE kind = 'CANCEL' AND opened_at >= ?1 AND opened_at < ?2").bind(from, to)),
+    /* the orders a cancellation refunded: eBay's word on the request, or the Engine's own accept (or a press on the box) */
+    rowsOf(env.DB.prepare("SELECT order_id FROM cases WHERE kind = 'CANCEL' AND status = 'CANCEL_CLOSED_WITH_REFUND' AND opened_at >= ?1").bind(back)),
+    rowsOf(env.DB.prepare("SELECT order_id, amount, done_at, updated_at FROM cs_auto WHERE kind = 'CANCEL' AND decision = 'ACCEPT' AND status = 'DONE' AND updated_at >= ?1").bind(back)),
+    /* EVERY refund eBay paid this month, by its own refund date (orders.refunded / refunded_at, from Finances every hour):
+       a cancelled order's refund goes to the cancellations, every other one to the refunds — the two add up to all of them */
+    rowsOf(env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, cancel_state, status FROM orders WHERE refunded > 0 AND refunded_at >= ?1 AND refunded_at < ?2').bind(from, to))]);
+  const cancOrders = new Set(cancRows.map(x => String(x.order_id || '')).filter(Boolean));
   const acc = new Set(accRows.map(x => String(x.order_id || '')).filter(Boolean));
-  /* EVERY refund eBay paid this month, by its own refund date (orders.refunded / refunded_at, from Finances every hour):
-     a cancelled order's refund goes to the cancellations, every other one to the refunds — the two add up to all of them */
-  const rf = (await env.DB.prepare('SELECT order_id, sold, ebay_fees, refunded, cancel_state, status FROM orders WHERE refunded > 0 AND refunded_at >= ?1 AND refunded_at < ?2').bind(from, to).all().catch(() => ({ results: [] }))).results || [];
   const cxIds = new Set(cx.map(c => String(c.order_id || '')).filter(Boolean));
   const R = { n: 0, earning: 0, paid: 0, unknown: 0 }, ids = new Set();
   const C = { came: cx.length, by_buyer: 0, by_us: 0, open: 0, refunded: 0, earning: 0, paid: 0, unknown: 0, no_request: 0, pending: 0 };
@@ -7877,10 +7882,13 @@ async function csMonthBase(env) {
   return CS_MONTH_MEMO;
 }
 async function csMonthMoney(env) {
-  const B = await csMonthBase(env);
+  /* 19 Dec 2026: the box's own fresh sends are read beside the month's base (they were read after it) */
+  const bnd = csMonthBounds(ukDate('').slice(0, 7));
+  const sentQ = (a, b) => env.DB.prepare("SELECT order_id, amount, ebay_amount FROM cs_refund_box WHERE status = 'SENT' AND sent_at >= ?1 AND sent_at < ?2").bind(a, b).all().catch(() => ({ results: [] }));
+  const [B, sentNow] = await Promise.all([csMonthBase(env), sentQ(bnd.from, bnd.to)]);
   const R = Object.assign({}, B.refunds, { just_sent: 0 });
   /* a refund the owner sent from the box a moment ago: in the count at once, until Finances shows it (then it is eBay's) */
-  const sent = (await env.DB.prepare("SELECT order_id, amount, ebay_amount FROM cs_refund_box WHERE status = 'SENT' AND sent_at >= ?1 AND sent_at < ?2").bind(B.from, B.to).all().catch(() => ({ results: [] }))).results || [];
+  const sent = ((B.from === bnd.from && B.to === bnd.to ? sentNow : await sentQ(B.from, B.to)).results) || [];
   const fresh = sent.filter(s => s.order_id && !B.ids.has(String(s.order_id)));
   if (fresh.length) {
     const eo = await csOrderEarnings(env, fresh.map(s => s.order_id));
@@ -8655,15 +8663,23 @@ const STEPIN_TPL_DEFAULT = [
 let STEPIN_SCHEMA_OK = false;
 async function ensureStepIn(env) {
   if (STEPIN_SCHEMA_OK) return;
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin (ref TEXT PRIMARY KEY, kind TEXT DEFAULT '', account TEXT DEFAULT '', inquiry_id TEXT DEFAULT '', case_id TEXT DEFAULT '', order_id TEXT DEFAULT '', item_id TEXT DEFAULT '', txn_id TEXT DEFAULT '', buyer TEXT DEFAULT '', title TEXT DEFAULT '', claim REAL DEFAULT 0, input TEXT DEFAULT '', facts TEXT DEFAULT '{}', message TEXT DEFAULT '', opens_at TEXT DEFAULT '', ebay_status TEXT DEFAULT '', checks TEXT DEFAULT '[]', go INTEGER DEFAULT 0, status TEXT DEFAULT '', outcome TEXT DEFAULT '', batch TEXT DEFAULT '', by TEXT DEFAULT '', added_at TEXT DEFAULT '', checked_at TEXT DEFAULT '', queued_at TEXT DEFAULT '', claimed_at TEXT DEFAULT '', sent_at TEXT DEFAULT '', concluded_at TEXT DEFAULT '', watched_at TEXT DEFAULT '', attempts INTEGER DEFAULT 0, note TEXT DEFAULT '')").run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_stepin_status ON cs_stepin(status, opens_at)').run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_inbox (token TEXT PRIMARY KEY, status TEXT DEFAULT 'PENDING', note TEXT DEFAULT '', refs TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '', done_at TEXT DEFAULT '')").run();
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', kind TEXT DEFAULT '', report TEXT DEFAULT '')").run();
+  /* 19 Dec 2026: the three tables in one database trip, and the row table's columns read once (one query) — only a
+     missing column is added. It was thirteen trips one after another on every new isolate (nine ALTERs that fail once
+     the column is there), about a second and a half on the box's first read */
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin (ref TEXT PRIMARY KEY, kind TEXT DEFAULT '', account TEXT DEFAULT '', inquiry_id TEXT DEFAULT '', case_id TEXT DEFAULT '', order_id TEXT DEFAULT '', item_id TEXT DEFAULT '', txn_id TEXT DEFAULT '', buyer TEXT DEFAULT '', title TEXT DEFAULT '', claim REAL DEFAULT 0, input TEXT DEFAULT '', facts TEXT DEFAULT '{}', message TEXT DEFAULT '', opens_at TEXT DEFAULT '', ebay_status TEXT DEFAULT '', checks TEXT DEFAULT '[]', go INTEGER DEFAULT 0, status TEXT DEFAULT '', outcome TEXT DEFAULT '', batch TEXT DEFAULT '', by TEXT DEFAULT '', added_at TEXT DEFAULT '', checked_at TEXT DEFAULT '', queued_at TEXT DEFAULT '', claimed_at TEXT DEFAULT '', sent_at TEXT DEFAULT '', concluded_at TEXT DEFAULT '', watched_at TEXT DEFAULT '', attempts INTEGER DEFAULT 0, note TEXT DEFAULT '')"),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_stepin_status ON cs_stepin(status, opens_at)'),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_inbox (token TEXT PRIMARY KEY, status TEXT DEFAULT 'PENDING', note TEXT DEFAULT '', refs TEXT DEFAULT '', by TEXT DEFAULT '', at TEXT DEFAULT '', done_at TEXT DEFAULT '')"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS cs_stepin_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', kind TEXT DEFAULT '', report TEXT DEFAULT '')")]);
   /* 13 Dec (owner): "Done ✓" clears a row (status DISMISSED, the status it had kept in prev_status) and "Bring back" restores it */
   /* 16 Dec 2026: cleared_by — who took a row off ("Engine" when eBay shows the request closed, else the person's name) */
   /* 17 Dec 2026: refund_* — the owner's "Refund the buyer" on a not-delivered request (csStepInRefundOne): when, by whom,
      how much, eBay's answer or why nothing was sent, and the status the row had while eBay was being asked */
-  for (const c of ["cleared_at TEXT DEFAULT ''", "prev_status TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''", "refund_at TEXT DEFAULT ''", "refund_by TEXT DEFAULT ''", "refund_amount REAL DEFAULT 0", "refund_note TEXT DEFAULT ''", "refund_prev TEXT DEFAULT ''", "refund_sheet TEXT DEFAULT ''"]) await env.DB.prepare('ALTER TABLE cs_stepin ADD COLUMN ' + c).run().catch(() => {});
+  const want = ["cleared_at TEXT DEFAULT ''", "prev_status TEXT DEFAULT ''", "cleared_by TEXT DEFAULT ''", "refund_at TEXT DEFAULT ''", "refund_by TEXT DEFAULT ''", "refund_amount REAL DEFAULT 0", "refund_note TEXT DEFAULT ''", "refund_prev TEXT DEFAULT ''", "refund_sheet TEXT DEFAULT ''"];
+  let have = null;
+  try { have = new Set(((await env.DB.prepare('PRAGMA table_info(cs_stepin)').all()).results || []).map(c => String(c.name))); } catch (e) { have = null; }
+  if (have && !have.size) have = null;
+  for (const c of want) if (!have || !have.has(c.split(' ')[0])) await env.DB.prepare('ALTER TABLE cs_stepin ADD COLUMN ' + c).run().catch(() => {});
   STEPIN_SCHEMA_OK = true;
 }
 /* 16 Dec 2026 (owner: "if the customer closed these cases there is no need to refund — the dispute is over; reflect it
@@ -37226,8 +37242,10 @@ const ROUTES = {
       if (!csOwnerMay(ctx.user)) throw new AuthError('auth');
       await ensureRefundBox(ctx.env);
       /* 19 Dec 2026: every read of the box closes out a SENDING row no pass can finish and starts the next pass when a
-         pressed row is still waiting (one small read when nothing is sending) — see csRefundBoxRunner */
-      await csRefundBoxKick(ctx.env, ctx.waitUntil, RB_READ_BUDGET_MS).catch(e => console.log('refund box kick', String(e && e.message || e).slice(0, 160)));
+         pressed row is still waiting (one small read when nothing is sending) — see csRefundBoxRunner. 19 Dec, later: it
+         runs behind the answer, so the page's watch after a Send never waits for it */
+      const kick = csRefundBoxKick(ctx.env, null, RB_READ_BUDGET_MS).then(k => k && k.job).catch(e => console.log('refund box kick', String(e && e.message || e).slice(0, 160)));
+      if (ctx.waitUntil) ctx.waitUntil(kick); else await kick;
       let built = null, reconNow = null;
       if (p.pull) built = await csRefundBoxBuild(ctx.env, {});
       /* 16 Dec 2026: the two-sheet reconciliation (csRefundRecon), asked for by `recon` (read-only, quiet: the hourly run is
@@ -37278,8 +37296,9 @@ const ROUTES = {
       if (sheetJobs.length) { if (ctx.waitUntil) ctx.waitUntil(csRefundBoxSheet(ctx.env, sheetJobs).catch(() => {})); else await csRefundBoxSheet(ctx.env, sheetJobs).catch(() => {}); }
       const day = csAutoUkDay(Date.now());
       /* 15 Dec 2026: a finished row whose Midnight row is still unwritten (the batch ran out of time, or Google refused)
-         is written again here, four at a time, no more than once every 90 s — while the page reads the box after a Send */
-      if (ctx.waitUntil) {
+         is written again here, four at a time, no more than once every 90 s — while the page reads the box after a Send.
+         19 Dec 2026: looked up behind the answer too (it was two database trips before every answer) */
+      if (ctx.waitUntil) ctx.waitUntil((async () => {
         const ago = (ms) => new Date(Date.now() - ms).toISOString();
         const due = await ctx.env.DB.prepare("SELECT ref, row_no, cols, status, sheet_text FROM cs_refund_box WHERE status IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') AND sheet_text != '' AND sent_at >= ?1 AND sent_at <= ?2 AND note NOT LIKE '%sheet written%' AND (sheet_try = '' OR sheet_try IS NULL OR sheet_try <= ?3) LIMIT 4")
           .bind(ago(12 * 3600000), ago(45000), ago(90000)).all().catch(() => ({ results: [] }));
@@ -37290,8 +37309,8 @@ const ROUTES = {
             .bind(ago(90000), ago(12 * 3600000)).all().catch(() => ({ results: [] }));
           for (const x of (due2.results || [])) { let c = {}; try { c = JSON.parse(x.cols || '{}'); } catch (e) {} dd.push({ ref: x.ref, row_no: x.row_no, cols: c, sheet_text: x.sheet_text, fill_date: false }); }
         }
-        if (dd.length) ctx.waitUntil(csRefundBoxSheet(ctx.env, dd).catch(() => {}));
-      }
+        if (dd.length) await csRefundBoxSheet(ctx.env, dd);
+      })().catch(() => {}));
       /* 19 Dec 2026: the page's watch after a Send asks only for the rows it sent (`lite` + `refs`) — the full box (the
          order earnings, the month's money, the sheet's open rows) took about 3 seconds a read, and it read every 2.5 s */
       if (p.lite) {
@@ -37304,20 +37323,27 @@ const ROUTES = {
         const JL = (s) => { try { return JSON.parse(s || 'null'); } catch (e) { return null; } };
         return { lite: true, at: nowIso, day, rows: got.map(r => Object.assign({}, r, { checks: JL(r.checks) || [], plan: JL(r.plan) || {}, stale: csRefundBoxStale(r), inr: JL(r.inr) })) };
       }
-      /* 17 Dec 2026: a row held by the buyer's open item-not-received request (INR) is listed first, red */
-      const rs = await ctx.env.DB.prepare("SELECT * FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND (status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') OR substr(sent_at, 1, 10) >= ?1) ORDER BY CASE WHEN status = 'INR' THEN 0 WHEN status IN ('AWAITING','FAILED','ALREADY','CHECK','SENDING','BLOCKED') THEN 1 ELSE 2 END, deadline ASC, added_at ASC LIMIT 300").bind(new Date(Date.now() - 36 * 3600000).toISOString().slice(0, 10)).all().catch(() => ({ results: [] }));
-      const last = await ctx.env.DB.prepare('SELECT MAX(checked_at) AS t FROM cs_refund_box').first().catch(() => null);
+      /* 19 Dec 2026: the box's own reads go out together (they were eight database trips one after another), and this
+         month's money is worked out beside them */
+      const monthP = csMonthMoney(ctx.env).catch(() => null);
       const J = (s) => { try { return JSON.parse(s || 'null'); } catch (e) { return null; } };
-      const pullRec = J(await tfFlag(ctx.env, 'cs_refund_box_pull', ''));
-      /* 14 Dec 2026: the Midnight sheet's open rows as the hourly watch last read them — the box lists the ones still
-         waiting for the team's Approved / Disapproved (and the ones a person must look at), with eBay's deadline */
-      const sheetRec = J(await tfFlag(ctx.env, 'cs_refund_sheet', ''));
-      const inBox = new Set(((await ctx.env.DB.prepare('SELECT ref FROM cs_refund_box').all().catch(() => ({ results: [] }))).results || []).map(x => String(x.ref)));
+      const [rs, last, pullRaw, sheetRaw, inBoxRs, cl, reconRaw] = await Promise.all([
+        /* 17 Dec 2026: a row held by the buyer's open item-not-received request (INR) is listed first, red */
+        ctx.env.DB.prepare("SELECT * FROM cs_refund_box WHERE (cleared_at = '' OR cleared_at IS NULL) AND (status NOT IN ('SENT','ALREADY_DONE','CLOSED_ON_EBAY') OR substr(sent_at, 1, 10) >= ?1) ORDER BY CASE WHEN status = 'INR' THEN 0 WHEN status IN ('AWAITING','FAILED','ALREADY','CHECK','SENDING','BLOCKED') THEN 1 ELSE 2 END, deadline ASC, added_at ASC LIMIT 300").bind(new Date(Date.now() - 36 * 3600000).toISOString().slice(0, 10)).all().catch(() => ({ results: [] })),
+        ctx.env.DB.prepare('SELECT MAX(checked_at) AS t FROM cs_refund_box').first().catch(() => null),
+        tfFlag(ctx.env, 'cs_refund_box_pull', ''),
+        /* 14 Dec 2026: the Midnight sheet's open rows as the hourly watch last read them — the box lists the ones still
+           waiting for the team's Approved / Disapproved (and the ones a person must look at), with eBay's deadline */
+        tfFlag(ctx.env, 'cs_refund_sheet', ''),
+        ctx.env.DB.prepare('SELECT ref FROM cs_refund_box').all().catch(() => ({ results: [] })),
+        ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id, removed_at, removed_by, removed_prev, inr FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] })),
+        reconNow ? null : tfFlag(ctx.env, 'cs_refund_recon', '')]);
+      const pullRec = J(pullRaw), sheetRec = J(sheetRaw);
+      const inBox = new Set(((inBoxRs && inBoxRs.results) || []).map(x => String(x.ref)));
       /* 14 Dec 2026: a row decided from this box (Approve / Disapprove) stays listed with who decided it until the next
          hourly read of the sheet, so the press shows here as well as on the sheet */
       const sheet = sheetRec ? { at: sheetRec.at, tab: sheetRec.tab, looked: sheetRec.looked, rows: (sheetRec.rows || []).filter(x => (/^(URGENT|PENDING|REVIEW|APPROVED)$/.test(String(x.state)) || x.pending || x.err || (x.state === 'DISAPPROVED' && x.by)) && !(x.state === 'APPROVED' && inBox.has(String(x.id)))) } : null;
-      const cl = await ctx.env.DB.prepare("SELECT ref, row_no, account, kind, title, buyer, status, choice, amount, ebay_amount, cleared_at, order_id, removed_at, removed_by, removed_prev, inr FROM cs_refund_box WHERE cleared_at != '' AND cleared_at >= ?1 ORDER BY cleared_at DESC LIMIT 60").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
-      const recon = reconNow || J(await tfFlag(ctx.env, 'cs_refund_recon', ''));
+      const recon = reconNow || J(reconRaw);
       /* 16 Dec 2026 (owner): every row carries its ORDER EARNING (order total − eBay's fees on the sale), and the box carries
          this UK month's refunds — how many, and their order earning */
       const oidOf = (r) => String(r.order_id || '') || (/^\d{2}-\d{5}-\d{5}$/.test(String(r.ref || '')) ? String(r.ref) : '');
@@ -37329,7 +37355,7 @@ const ROUTES = {
       const earn = await csOrderEarnings(ctx.env, allRows.map(oidOf).concat(reconIds.map(id => oidByRef[id] || '')));
       const withEarn = (r) => { const o = earn[oidOf(r)]; return { earning: o ? o.earning : null, order_total: o ? o.sold : null }; };
       if (recon && Array.isArray(recon.cleared_open)) recon.cleared_open = recon.cleared_open.map(x => { const o = earn[oidByRef[String(x.id || '')] || '']; return Object.assign({}, x, { earning: o ? o.earning : null }); });
-      let month = null; try { month = await csMonthMoney(ctx.env); } catch (e) { month = null; }
+      const month = await monthP;
       return { day, uk_hour: csAutoUkHour(), last_pull: (pullRec && pullRec.at) || (last && last.t), sheet, built, recon, month, remove: remRefs.length ? { removed, not_removed: notRemoved } : null, cleared: (cl.results || []).map(r => Object.assign({}, r, { inr: J(r.inr) }, withEarn(r))), rows: (rs.results || []).map(r => { let ch = [], pl = {}; try { ch = JSON.parse(r.checks || '[]'); } catch (e) {} try { pl = JSON.parse(r.plan || '{}'); } catch (e) {} const stale = csRefundBoxStale(r); return Object.assign({}, r, { checks: ch, plan: pl, stale, inr: J(r.inr) }, withEarn(r)); }) };
     },
   },
@@ -37465,6 +37491,19 @@ const ROUTES = {
         const w = csStepInWatch(env, { force: true, limit: 40 }).catch(() => null);
         if (ctx.waitUntil) { ctx.waitUntil(w); await Promise.race([w, new Promise(r => setTimeout(r, 9000))]); } else await w;
       }
+      /* 19 Dec 2026: the box's own reads go out together — they were nine database trips one after another (about 4.5 s a
+         read). A press that queued numbers to check (took) reads them after its few seconds of checking, as before */
+      const old = new Date(Date.now() - 14 * 86400000).toISOString();
+      const reads = () => Promise.all([
+        /* 17 Dec 2026: a request refunded from the box (REFUNDED) stays listed like a concluded one, 14 days */
+        env.DB.prepare("SELECT * FROM cs_stepin WHERE status != 'DISMISSED' AND NOT (status IN ('CONCLUDED','CLOSED','NOT_INR','REFUNDED') AND COALESCE(NULLIF(concluded_at, ''), checked_at, '') < ?1) ORDER BY CASE status WHEN 'CHECKING' THEN 0 WHEN 'CHECKED' THEN 1 WHEN 'FAILED' THEN 2 WHEN 'HELD' THEN 3 WHEN 'REFUNDING' THEN 3 WHEN 'QUEUED' THEN 4 WHEN 'SENDING' THEN 5 WHEN 'STEPPED_IN' THEN 6 WHEN 'WATCHING' THEN 7 WHEN 'CONCLUDED' THEN 8 WHEN 'REFUNDED' THEN 8 ELSE 9 END, opens_at ASC, added_at ASC LIMIT 300").bind(old).all().catch(() => ({ results: [] })),
+        env.DB.prepare("SELECT token, status, note, refs, at FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING','NOT_FOUND','NOT_INR') OR (status = 'DONE' AND note != '' AND at >= ?1) ORDER BY at DESC LIMIT 100").bind(new Date(Date.now() - 86400000).toISOString()).all().catch(() => ({ results: [] })),
+        env.DB.prepare('SELECT at, kind, report FROM cs_stepin_runs ORDER BY id DESC LIMIT 6').all().catch(() => ({ results: [] })),
+        /* proof the hourly tick is alive: runJob's own record of the job (a success clears last_error) */
+        env.DB.prepare("SELECT last_ok, last_error FROM sync_state WHERE job = 'csStepInCron' AND account = ''").first().catch(() => null),
+        env.DB.prepare("SELECT ref, kind, account, inquiry_id, case_id, order_id, buyer, title, prev_status, cleared_at, cleared_by, note, claim, refund_at, refund_amount FROM cs_stepin WHERE status = 'DISMISSED' ORDER BY cleared_at DESC LIMIT 60").all().catch(() => ({ results: [] })),
+        tfFlag(env, 'cs_stepin_intake', ''), tfFlag(env, 'cs_stepin_auto', 'off'), tfFlag(env, 'cs_stepin_dispatch', 'ebay'), stepinTpl(env)]);
+      const early = took ? null : reads();
       /* the checking runs a few seconds on the press itself, then carries on BEHIND the answer — one background worker at
          a time (a 28-second lease), so the page's polls answer at once and never pile eBay reads on top of each other */
       const pendingNow = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING')) + (SELECT COUNT(*) FROM cs_stepin WHERE status = 'CHECKING') AS n").first().catch(() => null);
@@ -37475,23 +37514,16 @@ const ROUTES = {
           .bind(new Date().toISOString(), new Date(Date.now() - 28000).toISOString()).run().catch(() => ({ meta: { changes: 0 } }));
         if (lease.meta && lease.meta.changes) ctx.waitUntil(csStepInWork(env, 25000).catch(() => {}));
       }
-      const old = new Date(Date.now() - 14 * 86400000).toISOString();
-      /* 17 Dec 2026: a request refunded from the box (REFUNDED) stays listed like a concluded one, 14 days */
-      const rs = await env.DB.prepare("SELECT * FROM cs_stepin WHERE status != 'DISMISSED' AND NOT (status IN ('CONCLUDED','CLOSED','NOT_INR','REFUNDED') AND COALESCE(NULLIF(concluded_at, ''), checked_at, '') < ?1) ORDER BY CASE status WHEN 'CHECKING' THEN 0 WHEN 'CHECKED' THEN 1 WHEN 'FAILED' THEN 2 WHEN 'HELD' THEN 3 WHEN 'REFUNDING' THEN 3 WHEN 'QUEUED' THEN 4 WHEN 'SENDING' THEN 5 WHEN 'STEPPED_IN' THEN 6 WHEN 'WATCHING' THEN 7 WHEN 'CONCLUDED' THEN 8 WHEN 'REFUNDED' THEN 8 ELSE 9 END, opens_at ASC, added_at ASC LIMIT 300").bind(old).all().catch(() => ({ results: [] }));
+      const [rs, ib, runs, tk, cl, intakeRaw, auto, dispatch, template] = await (early || reads());
       const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
       const rows = (rs.results || []).map(stepinRowOut);
       /* 17 Dec 2026 (owner, 16 Dec: "show its ORDER EARNING wherever you show a price"): each request's order earning, for
          the Refund button and its confirmation (what the buyer gets back stays the request's claim) */
       try { const eo = await csOrderEarnings(env, rows.map(r => r.order_id)); for (const r of rows) { const o = eo[String(r.order_id || '')]; r.earning = o ? o.earning : null; r.order_total = o ? o.sold : null; } } catch (e) {}
-      const ib = await env.DB.prepare("SELECT token, status, note, refs, at FROM cs_stepin_inbox WHERE status IN ('PENDING','RESOLVING','NOT_FOUND','NOT_INR') OR (status = 'DONE' AND note != '' AND at >= ?1) ORDER BY at DESC LIMIT 100").bind(new Date(Date.now() - 86400000).toISOString()).all().catch(() => ({ results: [] }));
-      const runs = await env.DB.prepare('SELECT at, kind, report FROM cs_stepin_runs ORDER BY id DESC LIMIT 6').all().catch(() => ({ results: [] }));
-      /* proof the hourly tick is alive: runJob's own record of the job (a success clears last_error) */
-      const tk = await env.DB.prepare("SELECT last_ok, last_error FROM sync_state WHERE job = 'csStepInCron' AND account = ''").first().catch(() => null);
       const tick = tk ? { ok: tk.last_ok ? String(tk.last_ok).replace(' ', 'T') + 'Z' : '', err: String(tk.last_error || '').slice(0, 200) } : null;
-      const cl = await env.DB.prepare("SELECT ref, kind, account, inquiry_id, case_id, order_id, buyer, title, prev_status, cleared_at, cleared_by, note, claim, refund_at, refund_amount FROM cs_stepin WHERE status = 'DISMISSED' ORDER BY cleared_at DESC LIMIT 60").all().catch(() => ({ results: [] }));
-      let intake = null; try { intake = JSON.parse((await tfFlag(env, 'cs_stepin_intake', '')) || 'null'); } catch (e) { intake = null; }
+      let intake = null; try { intake = JSON.parse(intakeRaw || 'null'); } catch (e) { intake = null; }
       return { at: nowIso, uk_hour: csAutoUkHour(), next_run: stepinRunAt('', Date.now()), took, pending: work.pending || 0, tick, cleared: cl.results || [], intake,
-        auto: await tfFlag(env, 'cs_stepin_auto', 'off'), dispatch: await tfFlag(env, 'cs_stepin_dispatch', 'ebay'), template: await stepinTpl(env), default_template: STEPIN_TPL_DEFAULT,
+        auto, dispatch, template, default_template: STEPIN_TPL_DEFAULT,
         rows, inbox: ib.results || [], runs: (runs.results || []).map(x => ({ at: x.at, kind: x.kind, report: J(x.report, null) })) };
     },
   },
@@ -37667,18 +37699,40 @@ const ROUTES = {
       if (!csShadowMayRead(ctx.user) && !csOwnerMay(ctx.user)) throw new AuthError('auth');
       const env = ctx.env;
       await ensureCsAutoSchema(env);
-      const live = await csAutoLive(env);
-      const rs = await env.DB.prepare("SELECT case_id, account, order_id, buyer, item_id, status, opened_at, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at ASC LIMIT 120").all().catch(() => ({ results: [] }));
-      const rows = [];
+      /* 19 Dec 2026: the box's reads go out together, and each request's record, order and listing title are read for all
+         the rows at once — it was up to three database trips per row, one after another (about 4 s a read) */
+      const monthP = csMonthMoney(env).catch(() => null);
+      const [live, rs, rec, run, sw] = await Promise.all([
+        csAutoLive(env),
+        env.DB.prepare("SELECT case_id, account, order_id, buyer, item_id, status, opened_at, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at ASC LIMIT 120").all().catch(() => ({ results: [] })),
+        env.DB.prepare("SELECT ref, account, order_id, buyer, amount, decision, status, note, done_at, updated_at FROM cs_auto WHERE kind = 'CANCEL' AND status IN ('DONE', 'MOOT') AND updated_at >= ?1 ORDER BY updated_at DESC LIMIT 40").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all().catch(() => ({ results: [] })),
+        env.DB.prepare("SELECT at, midnight, mode, report FROM cs_auto_runs WHERE kind = 'CANCEL' ORDER BY id DESC LIMIT 1").first().catch(() => null),
+        env.DB.prepare("SELECT actor, new, at FROM audit WHERE action = 'CS_AUTO_SWITCH' AND target = 'cs_auto_live' ORDER BY at DESC LIMIT 1").first().catch(() => null)]);
+      const swByP = sw && sw.actor ? env.DB.prepare('SELECT name FROM users WHERE email = ?1').bind(String(sw.actor)).first().catch(() => null) : null;
+      const cands = [];
       for (const c of (rs.results || [])) {
         let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; }
         if (String(pl.requestorType || '').toUpperCase() !== 'BUYER') continue;
-        const cancelId = String(c.case_id).split(':')[1] || '';
-        const a = await csAutoGet(env, 'CANCEL:' + cancelId);
-        const oid = String(c.order_id || pl.legacyOrderId || '');
-        const o = (!c.buyer || !c.item_id) && oid ? await env.DB.prepare('SELECT buyer, item_id FROM orders WHERE order_id = ?1').bind(oid).first().catch(() => null) : null;
-        if (o) { c.buyer = c.buyer || o.buyer; c.item_id = c.item_id || o.item_id; }
-        const it = c.item_id ? await env.DB.prepare('SELECT title FROM items_api WHERE item_id = ?1').bind(String(c.item_id)).first().catch(() => null) : null;
+        cands.push({ c, pl, cancelId: String(c.case_id).split(':')[1] || '', oid: String(c.order_id || pl.legacyOrderId || '') });
+      }
+      /* one read per kind for all the rows (90 at a time); the first row per key, as a single-row read gives */
+      const byKey = async (vals, sql, key) => {
+        const out = {}, v = [...new Set(vals.filter(Boolean))], parts = [];
+        for (let i = 0; i < v.length; i += 90) parts.push(v.slice(i, i + 90));
+        const got = await Promise.all(parts.map(part => env.DB.prepare(sql + ' (' + part.map((_, j) => '?' + (j + 1)).join(',') + ')').bind(...part).all().catch(() => ({ results: [] }))));
+        for (const r of got) for (const x of (r.results || [])) { const k = String(x[key]); if (!(k in out)) out[k] = x; }
+        return out;
+      };
+      const [autoBy, ordBy] = await Promise.all([
+        byKey(cands.map(x => 'CANCEL:' + x.cancelId), 'SELECT * FROM cs_auto WHERE k IN', 'k'),
+        byKey(cands.filter(x => (!x.c.buyer || !x.c.item_id) && x.oid).map(x => x.oid), 'SELECT order_id, buyer, item_id FROM orders WHERE order_id IN', 'order_id')]);
+      for (const x of cands) { const o = (!x.c.buyer || !x.c.item_id) && x.oid ? ordBy[x.oid] : null; if (o) { x.c.buyer = x.c.buyer || o.buyer; x.c.item_id = x.c.item_id || o.item_id; } }
+      const itBy = await byKey(cands.map(x => (x.c.item_id ? String(x.c.item_id) : '')), 'SELECT item_id, title FROM items_api WHERE item_id IN', 'item_id');
+      const rows = [];
+      for (const x of cands) {
+        const c = x.c, pl = x.pl, cancelId = x.cancelId;
+        const a = autoBy['CANCEL:' + cancelId] || null;
+        const it = c.item_id ? (itBy[String(c.item_id)] || null) : null;
         const note = String((a && a.note) || '');
         const at = note.match(/ on (.+? row \d+)/);
         rows.push({ ref: cancelId, account: c.account, order_id: String(c.order_id || pl.legacyOrderId || ''), buyer: String(c.buyer || pl.buyerLoginName || ''),
@@ -37686,20 +37740,18 @@ const ROUTES = {
           amount: Number(((pl.requestRefundAmount || {}).value) || 0), decision: String((a && a.decision) || ''), auto: String((a && a.status) || ''),
           flag: String((a && a.flag) || ''), tries: Number((a && a.tries) || 0), note, where: at ? at[1] : '', decided_at: String((a && a.updated_at) || '') });
       }
-      const rec = await env.DB.prepare("SELECT ref, account, order_id, buyer, amount, decision, status, note, done_at, updated_at FROM cs_auto WHERE kind = 'CANCEL' AND status IN ('DONE', 'MOOT') AND updated_at >= ?1 ORDER BY updated_at DESC LIMIT 40").bind(new Date(Date.now() - 7 * 864e5).toISOString()).all().catch(() => ({ results: [] }));
-      const run = await env.DB.prepare("SELECT at, midnight, mode, report FROM cs_auto_runs WHERE kind = 'CANCEL' ORDER BY id DESC LIMIT 1").first().catch(() => null);
       let lastRun = null;
       if (run) { let r = null; try { r = JSON.parse(run.report); } catch (e) { r = null; } const n = k => (r && Array.isArray(r[k]) ? r[k].length : 0); lastRun = { at: run.at, midnight: !!run.midnight, mode: run.mode, looked: r ? r.looked : 0, waiting: n('waiting'), accepted: n('accepted'), declined: n('declined'), review: n('review'), deferred: n('deferred'), moot: n('moot'), errors: n('errors') }; }
-      const sw = await env.DB.prepare("SELECT actor, new, at FROM audit WHERE action = 'CS_AUTO_SWITCH' AND target = 'cs_auto_live' ORDER BY at DESC LIMIT 1").first().catch(() => null);
       let swBy = '';
-      if (sw && sw.actor) { const u = await env.DB.prepare('SELECT name FROM users WHERE email = ?1').bind(String(sw.actor)).first().catch(() => null); swBy = String((u && u.name) || 'Management'); }
+      if (sw && sw.actor) { const u = await swByP; swBy = String((u && u.name) || 'Management'); }
       /* 16 Dec 2026 (owner): each request carries its ORDER EARNING, and the box carries this UK month's cancellations —
          how many came, how many were refunded, and their order earning */
       const recent = rec.results || [];
       const earn = await csOrderEarnings(env, rows.map(r => r.order_id).concat(recent.map(r => r.order_id)));
       for (const r of rows) { const o = earn[String(r.order_id || '')]; r.earning = o ? o.earning : null; }
       const recentOut = recent.map(r => { const o = earn[String(r.order_id || '')]; return Object.assign({}, r, { earning: o ? o.earning : null }); });
-      let month = null; try { const m = await csMonthMoney(env); month = { ym: m.ym, month: m.month, at: m.at, cancels: m.cancels, refunds: m.refunds, all: m.all }; } catch (e) { month = null; }
+      const m = await monthP;
+      const month = m ? { ym: m.ym, month: m.month, at: m.at, cancels: m.cancels, refunds: m.refunds, all: m.all } : null;
       return { live, may_switch: ctx.user.role === 'Management' || !!ctx.user.super, may_act: csOwnerMay(ctx.user), cap: CS_AUTO_CAP, deadline_h: CS_AUTO_DEADLINE_H, rows,
         recent: recentOut, month, last_run: lastRun, switched: sw ? { to: String(sw.new || ''), at: String(sw.at || '').replace(' ', 'T') + 'Z', by: swBy } : null };
     },
@@ -43130,30 +43182,33 @@ const ROUTES = {
       await ensureCsShadowSchema(ctx.env);
       const days = Math.max(1, Math.min(62, Number(p.days) || 7));
       const from = ukDate(new Date(Date.now() - (days - 1) * 86400000).toISOString());
-      const rs = await ctx.env.DB.prepare(
+      /* 9 Dec (owner): a box per day — how many orders came in that day, beside its enquiries (orders by UK day, per account) */
+      const oFrom = ukDate(new Date(Date.now() - (Math.max(days, 7) - 1) * 86400000).toISOString());
+      const kept = (pr) => pr.then(v => ({ ok: true, v }), () => ({ ok: false, v: null }));
+      /* 19 Dec 2026: the board's reads go out together (they were eight database trips one after another) */
+      const [rs, bm, pols, meta, live, w, a0, od] = await Promise.all([
+        ctx.env.DB.prepare(
         "SELECT case_key, account, account_name, buyer, item_id, item_title, item_image, at, day, time_uk, CASE WHEN COALESCE(nature_set, '') != '' THEN nature_set ELSE nature END AS nature, nature_name, nature AS nature_orig, COALESCE(nature_set, '') AS nature_set, action, substr(buyer_msg, 1, 240) AS snippet, " +
         "CASE WHEN (team_json IS NOT NULL AND team_json != 'null' AND team_json != '') OR COALESCE(replied_at, '') != '' THEN 1 ELSE 0 END AS has_team, COALESCE(replied_at, '') AS replied_at, json_extract(team_json, '$.grade') AS team_grade, json_extract(team_json, '$.gap_h') AS team_gap, substr(json_extract(team_json, '$.verdict'), 1, 160) AS team_verdict, " +
         "CASE WHEN final_text != '' THEN 1 ELSE 0 END AS has_edit, chosen, decision, done, sent_at, sent_detail, decided_by, decided_at, policy_id, ignored_at, ignored_n, COALESCE(read_at, '') AS read_at, COALESCE(pick_json, '') AS pick_json, " +
         "CASE WHEN COALESCE(draft, '') != '' THEN 1 ELSE 0 END AS has_draft, CASE WHEN json_valid(options_json) THEN json_array_length(options_json) ELSE 0 END AS n_opts, " +
         'CASE WHEN json_valid(history_json) THEN json_array_length(history_json) ELSE 0 END AS hist_n ' +
-        'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all();
-      /* 9 Dec (redesign): eBay's own read flag for each enquiry's message (the watch and csSync keep buyer_messages.answered = <Read>) */
+        'FROM cs_shadow_cases WHERE day >= ?1 ORDER BY at DESC LIMIT 1500').bind(from).all(),
+        /* 9 Dec (redesign): eBay's own read flag for each enquiry's message (the watch and csSync keep buyer_messages.answered = <Read>) */
+        ctx.env.DB.prepare('SELECT buyer, item_id, received_at, answered FROM buyer_messages WHERE received_at >= ?1').bind(from + 'T00:00:00').all().catch(() => null),
+        ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] })),
+        ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] })),
+        tfFlag(ctx.env, 'cs_shadow_live', 'on'),
+        kept(ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first()),
+        ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_auto_closer_last'").first().catch(() => null),
+        ctx.env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, account, COUNT(*) AS n FROM orders WHERE substr(created_at, 1, 10) >= ?1 GROUP BY 1, 2").bind(oFrom).all().catch(() => ({ results: [] }))]);
       const ebayRead = {};
-      try {
-        const bm = await ctx.env.DB.prepare('SELECT buyer, item_id, received_at, answered FROM buyer_messages WHERE received_at >= ?1').bind(from + 'T00:00:00').all();
-        for (const r of (bm.results || [])) ebayRead[String(r.buyer || '').toLowerCase() + '|' + String(r.item_id || '') + '|' + String(r.received_at || '')] = Number(r.answered) ? 1 : 0;
-      } catch (e) {}
+      try { for (const r of ((bm && bm.results) || [])) ebayRead[String(r.buyer || '').toLowerCase() + '|' + String(r.item_id || '') + '|' + String(r.received_at || '')] = Number(r.answered) ? 1 : 0; } catch (e) {}
       for (const c of (rs.results || [])) { const v = ebayRead[String(c.buyer || '').toLowerCase() + '|' + String(c.item_id || '') + '|' + String(c.at || '')]; c.ebay_read = v == null ? -1 : v; }
-      const pols = await ctx.env.DB.prepare('SELECT id, nature, action, account, statement, template, created_by, created_at, active, from_case FROM cs_shadow_policy ORDER BY id DESC LIMIT 200').all().catch(() => ({ results: [] }));
-      const meta = await ctx.env.DB.prepare("SELECT key, value, updated_at FROM cs_shadow_meta WHERE key != 'effort_json'").all().catch(() => ({ results: [] }));
-      const live = await tfFlag(ctx.env, 'cs_shadow_live', 'on');
       let watch = null;
-      try { const w = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first(); const ws = JSON.parse((w && w.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [], reset: ws.q ? ws.q.reset || '' : '', read: ws.q && ws.q.read ? new Date(Number(ws.q.read)).toISOString() : '', call: ws.q ? ws.q.call || '' : '' }; } catch (e) {}
+      if (w.ok) try { const ws = JSON.parse((w.v && w.v.value) || '{}'); watch = { every: ws.every, last: ws.last ? new Date(Number(ws.last)).toISOString() : '', result: ws.result || null, remaining: ws.q ? ws.q.remaining : null, limit: ws.q ? ws.q.limit : null, low: ws.q ? ws.q.low || [] : [], reset: ws.q ? ws.q.reset || '' : '', read: ws.q && ws.q.read ? new Date(Number(ws.q.read)).toISOString() : '', call: ws.q ? ws.q.call || '' : '' }; } catch (e) {}
       const casesOut = (rs.results || []).map(c => (c.nature_set && CS_NAT_NAMES[c.nature_set] ? Object.assign(c, { nature_name: CS_NAT_NAMES[c.nature_set] }) : c));
-      let auto = null; try { const a0 = await ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_auto_closer_last'").first(); auto = a0 ? JSON.parse(a0.value) : null; } catch (e) { auto = null; }
-      /* 9 Dec (owner): a box per day — how many orders came in that day, beside its enquiries (orders by UK day, per account) */
-      const oFrom = ukDate(new Date(Date.now() - (Math.max(days, 7) - 1) * 86400000).toISOString());
-      const od = await ctx.env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, account, COUNT(*) AS n FROM orders WHERE substr(created_at, 1, 10) >= ?1 GROUP BY 1, 2").bind(oFrom).all().catch(() => ({ results: [] }));
+      let auto = null; try { auto = a0 ? JSON.parse(a0.value) : null; } catch (e) { auto = null; }
       const orders_by_day = {}; for (const r of (od.results || [])) { const k = String(r.day || ''); if (!k) continue; (orders_by_day[k] = orders_by_day[k] || {})[r.account] = Number(r.n) || 0; }
       return { from, days, today: ukDate(''), cases: casesOut, policies: pols.results || [], meta: meta.results || [], live: live !== 'off', watch, auto, nat_names: CS_NAT_NAMES, orders_by_day };
     },
@@ -43197,6 +43252,9 @@ const ROUTES = {
       await csPoSchema(ctx.env);
       const days = Math.max(7, Math.min(180, Number(p.days) || 60));
       const from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+      /* 19 Dec 2026: the team's Done marks are read beside the records, and the listings' titles 90 at a time all at once
+         (they were one database trip after another — up to eleven for a full board) */
+      const drP = ctx.env.DB.prepare('SELECT case_id, status, by, at FROM cs_po_done').all().catch(() => ({ results: [] }));
       const rs = await ctx.env.DB.prepare(
         "SELECT c.case_id, c.account, c.kind, c.order_id, c.item_id, c.buyer, c.reason, c.status, c.opened_at, c.payload_json, c.detail_at, " +
         "(SELECT o.item_id FROM orders o WHERE o.order_id = c.order_id LIMIT 1) AS o_item, (SELECT o.buyer FROM orders o WHERE o.order_id = c.order_id LIMIT 1) AS o_buyer, " +
@@ -43204,14 +43262,12 @@ const ROUTES = {
         "FROM cases c WHERE c.kind IN ('CANCEL', 'RETURN', 'INR', 'CASE') AND (c.status NOT LIKE '%CLOSED%' OR c.opened_at >= ?1) ORDER BY c.opened_at DESC LIMIT 900").bind(from).all();
       const rows = rs.results || [];
       const iids = []; for (const r of rows) { const v = String(r.item_id || r.o_item || ''); if (v && iids.indexOf(v) < 0) iids.push(v); }
-      const items = {};
-      for (let i = 0; i < iids.length; i += 90) {
-        const ch = iids.slice(i, i + 90);
-        const ir = await ctx.env.DB.prepare('SELECT item_id, title, image FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }));
-        for (const it of (ir.results || [])) items[it.item_id] = it;
-      }
+      const items = {}, parts = [];
+      for (let i = 0; i < iids.length; i += 90) parts.push(iids.slice(i, i + 90));
+      const irs = await Promise.all(parts.map(ch => ctx.env.DB.prepare('SELECT item_id, title, image FROM items_api WHERE item_id IN (' + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }))));
+      for (const ir of irs) for (const it of (ir.results || [])) items[it.item_id] = it;
       const dn = {};
-      const dr = await ctx.env.DB.prepare('SELECT case_id, status, by, at FROM cs_po_done').all().catch(() => ({ results: [] }));
+      const dr = await drP;
       for (const x of (dr.results || [])) dn[x.case_id] = x;
       const out = rows.map((r) => {
         let pl = null; try { pl = JSON.parse(r.payload_json || 'null'); } catch (e) { pl = null; }
