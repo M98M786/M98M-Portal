@@ -44713,8 +44713,13 @@ const ROUTES = {
   huntAutofillQueue: {
     auth: 'splkey', fn: async (p, ctx) => {
       await haSchema(ctx.env);
-      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at FROM ha_jobs WHERE status = 'pending' ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3))).all();
-      return { jobs: rs.results || [] };
+      /* claim: the watcher on the office PC takes jobs the moment they land; a run that dies leaves its claim, which
+         lapses after 15 minutes so the job is taken again */
+      const stale = new Date(Date.now() - 15 * 60000).toISOString();
+      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at FROM ha_jobs WHERE status = 'pending' OR (status = 'running' AND done_at < ?2) ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale).all();
+      const jobs = rs.results || [];
+      if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); }
+      return { jobs };
     },
   },
   huntAutofillReport: {

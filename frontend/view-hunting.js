@@ -523,7 +523,7 @@
               '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
               '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div></div>' +
               '<div class="hu-btns" style="margin-top:8px"><button type="button" class="btn-gold" id="huAfGo">Auto-fill</button>' +
-              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research fills at once; supplier links 2–3, source price, title and description arrive within the hour. Only empty boxes are filled — check everything before you submit.</span></div></div>' +
+              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research fills in about 10 seconds; supplier links 2–3, source price, title and description follow in 2–3 minutes. Only empty boxes are filled — check everything before you submit.</span></div></div>' +
             '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.map(huSection).join('') +
             '<div id="huDupBand" style="display:none;margin:10px 0"></div>' +
             '<div class="hu-btns"><button class="btn-gold" id="huSend">Submit hunt</button>' +
@@ -641,11 +641,11 @@
         huAfMsg('The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
         clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf');
       } else {
-        huAfMsg('eBay research filled. Waiting for the hourly supplier pass (queued ' + huStr(d.created_at).replace('T', ' ').slice(0, 16) + ' UTC) — this form fills itself when it lands; keep the page open or come back.');
+        huAfMsg('eBay research filled. The supplier pass is running in Hasib\u2019s Chrome (queued ' + huStr(d.created_at).replace('T', ' ').slice(0, 16) + ' UTC) — this form fills itself in 2–3 minutes; keep the page open or come back.');
       }
     }).catch(function () {});
   }
-  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 60000); huAfPoll(); }
+  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 15000); huAfPoll(); }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
     b.onclick = function () {
@@ -659,7 +659,7 @@
         HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '' } : null;
         if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
         huAfMsg('Filled from eBay: keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
-          (HU_AF ? ' Supplier research and writing are queued for the hourly pass.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
+          (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
       }).catch(function (e) { b.disabled = false; huAfMsg('Auto-fill failed: ' + e.message); });
     };
     try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
