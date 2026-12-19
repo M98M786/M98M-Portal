@@ -32832,19 +32832,51 @@ async function hiScorecards(env, ids, ctx) {
   if (!list.length) return { cards: out };
   const rs = await env.DB.prepare('SELECT hunt_id, vals FROM hunt_rows WHERE hunt_id IN (' + list.map(() => '?').join(',') + ')').bind(...list).all().catch(() => ({ results: [] }));
   const budget = await hiBudget(env);
+  /* one D1 query for every prime competitor on the list (a round trip per hunt made 25 cards take 17 s),
+     and a finished card is kept 10 minutes in memory: the approvals page repaints on every keystroke */
+  const primeIds = [], primeMap = {}, pending = [];
   for (const r of (rs.results || [])) {
+    const hit = HOTMEM.get('hi:sc:' + r.hunt_id);
+    if (hit && Date.now() - hit.at < 600000) { out[r.hunt_id] = hit.v; continue; }
+    pending.push(r);
+    let h; try { h = JSON.parse(r.vals); } catch (e) { continue; }
+    const pm = String(h['Ebay Link'] || '').match(/(\d{9,15})/); if (pm) primeIds.push(pm[1]);
+  }
+  if (primeIds.length) {
+    const pr = await env.DB.prepare('SELECT * FROM hi_candidates WHERE item_id IN (' + primeIds.map(() => '?').join(',') + ')').bind(...primeIds).all().catch(() => ({ results: [] }));
+    for (const p of (pr.results || [])) primeMap[p.item_id] = p;
+  }
+  for (const r of pending) {
     let h; try { h = JSON.parse(r.vals); } catch (e) { continue; }
     const price = hiFirstNumber(h['E-Bey Caluclator + \u00a34']), src = hiFirstNumber(h['Source Price']);
     const comp = hiFirstNumber(h['Total Competitors on main keyword']);
     const link = String(h['Ebay Link'] || ''); const m = link.match(/(\d{9,15})/); const primeId = m ? m[1] : '';
     let prime = null;
     if (primeId) {
-      prime = await env.DB.prepare('SELECT * FROM hi_candidates WHERE item_id = ?1').bind(primeId).first().catch(() => null);
+      prime = primeMap[primeId] || null;
       const stale = !prime || !prime.sold_at || Date.parse(prime.sold_at) < Date.now() - 3 * 86400000;
       if (stale && liveReads < 6 && budget.used + liveReads < budget.cap) {
         try {
-          const j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: primeId }); liveReads++;
-          const av = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
+          let j, av, variations = 1;
+          try {
+            j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: primeId }); liveReads++;
+            av = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
+          } catch (e1) {
+            /* eBay answers 400 "The legacy Id is invalid. Use get_items_by_item_group" for a listing with
+               variations: the group read returns every variation — the listing's sold count is their sum */
+            if (!/item_group/i.test(String(e1 && e1.message || ''))) throw e1;
+            const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: primeId }); liveReads++;
+            const items = Array.isArray(g.items) ? g.items : [];
+            if (!items.length) throw e1;
+            j = items[0]; variations = items.length;
+            let soldSum = 0, qtySum = 0, any = false;
+            for (const it of items) {
+              const a = Array.isArray(it.estimatedAvailabilities) && it.estimatedAvailabilities[0] || null;
+              if (a && a.estimatedSoldQuantity != null) { soldSum += Number(a.estimatedSoldQuantity) || 0; any = true; }
+              if (a && a.estimatedAvailableQuantity != null) qtySum += Number(a.estimatedAvailableQuantity) || 0;
+            }
+            av = any ? { estimatedSoldQuantity: soldSum, estimatedAvailableQuantity: qtySum } : null;
+          }
           const now = new Date().toISOString();
           const c = { item_id: primeId, rest_id: String(j.itemId || ''), title: String(j.title || '').slice(0, 200), price: hiNum(j.price), image: String(j.image && j.image.imageUrl || '').slice(0, 400), url: String(j.itemWebUrl || link).split('?')[0].slice(0, 300), seller: String(j.seller && j.seller.username || '').slice(0, 80), seller_fb: j.seller && j.seller.feedbackPercentage != null ? Number(j.seller.feedbackPercentage) : -1, seller_score: j.seller && j.seller.feedbackScore != null ? Number(j.seller.feedbackScore) : -1, category_id: String(j.categoryId || ''), category: String(j.categoryPath || '').split('|').pop().slice(0, 80), condition: String(j.condition || '').slice(0, 30), location: String(j.itemLocation && j.itemLocation.country || ''), created: String(j.itemCreationDate || ''), free_ship: -1, ship_cost: -1, kw: 'prime:' + r.hunt_id, rank: 0, is_new: 0 };
           const sold = av && av.estimatedSoldQuantity != null ? Number(av.estimatedSoldQuantity) : -1, qty = av && av.estimatedAvailableQuantity != null ? Number(av.estimatedAvailableQuantity) : -1;
@@ -32856,7 +32888,16 @@ async function hiScorecards(env, ids, ctx) {
             env.DB.prepare('INSERT OR REPLACE INTO hi_snap (item_id, day, sold, price, qty) VALUES (?1,?2,?3,?4,?5)').bind(primeId, ukDate(''), sold, c.price, qty),
           ]);
           prime = await env.DB.prepare('SELECT * FROM hi_candidates WHERE item_id = ?1').bind(primeId).first().catch(() => prime);
-        } catch (e) { prime = prime || { item_id: primeId, error: String(e && e.message || e).slice(0, 120) }; }
+        } catch (e) {
+          const msg = String(e && e.message || e).slice(0, 120), now = new Date().toISOString(), ended = /404|not found/i.test(msg) ? 1 : 0;
+          try {
+            const ops = [];
+            if (!prime) ops.push(env.DB.prepare(HI_CAND_UPSERT).bind(primeId, '', String(h['Title'] || '').slice(0, 200), price, '', String(link).split('?')[0].slice(0, 300), '', -1, -1, '', String(h['Category'] || '').split('\n')[0].slice(0, 80), '', '', '', -1, -1, 'prime:' + r.hunt_id, now, 0, 0));
+            ops.push(env.DB.prepare("UPDATE hi_candidates SET sold_at = ?2, status = CASE WHEN ?3 = 1 THEN 'ended' WHEN status = '' THEN 'ref' ELSE status END WHERE item_id = ?1").bind(primeId, now, ended));
+            await env.DB.batch(ops);
+          } catch (e2) {}
+          prime = Object.assign({}, prime || { item_id: primeId, sold: -1, qty_avail: -1, vel7: -1, vel_all: -1, created: '', price: 0, seller: '', seller_fb: -1, reads: 0 }, { error: msg, status: ended ? 'ended' : (prime && prime.status) || '' });
+        }
       }
     }
     const row = { title: String(h['Title'] || ''), price: price || (prime && prime.price) || 0, category: prime && prime.category || String(h['Category'] || '').split('\n')[0], created: prime && prime.created || '', vel7: prime ? prime.vel7 : -1, vel_all: prime ? prime.vel_all : -1, sold: prime ? prime.sold : -1, seller_fb: prime ? prime.seller_fb : -1, kw: String(h['Main Keyword Terapeak link'] || '') };
@@ -32867,8 +32908,9 @@ async function hiScorecards(env, ids, ctx) {
     const preset = /general|^$/i.test(cpc) ? 'general' : 'general';
     const sc = hiScore(row, rules[preset], ctxN, sup, kwRow);
     out[r.hunt_id] = { score: sc.score, parts: sc.parts, gates: sc.gates, profit: sc.profit, fees: sc.fees, cost: sc.cost, cost_src: sc.cost_src, ad_cost: sc.ad_cost, vel: sc.vel, age: sc.age,
-      prime: prime ? { item_id: prime.item_id, sold: prime.sold, qty_avail: prime.qty_avail, vel7: prime.vel7, vel_all: prime.vel_all, created: prime.created, price: prime.price, seller: prime.seller, seller_fb: prime.seller_fb, sold_at: prime.sold_at, reads: prime.reads, error: prime.error } : null,
+      prime: prime ? { item_id: prime.item_id, sold: prime.sold, qty_avail: prime.qty_avail, vel7: prime.vel7, vel_all: prime.vel_all, created: prime.created, price: prime.price, seller: prime.seller, seller_fb: prime.seller_fb, sold_at: prime.sold_at, reads: prime.reads, error: prime.error, status: prime.status || '' } : null,
       our_match: sup.our_match ? { item_id: sup.our_match, account: sup.our_account, title: sup.our_title, d28: sup.our_d28 } : null, fleet_matches: sup.matches.slice(0, 3), budget_left: budget.cap - budget.used - liveReads };
+    HOTMEM.set('hi:sc:' + r.hunt_id, { at: Date.now(), v: out[r.hunt_id] });
   }
   return { cards: out, live_reads: liveReads };
 }

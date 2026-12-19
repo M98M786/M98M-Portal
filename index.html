@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-0302';
+var BUILD = '20261219-0316';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -28919,7 +28919,7 @@ VIEWS.dashboard = {
      pace, listing age, seller feedback). A card whose hunt is not on the engine yet simply shows nothing. */
   var HU_SC_CACHE = {};
   function huScorecards(box, hunts) {
-    var ids = hunts.map(function (r) { return huStr(r.hunt_id); }).filter(Boolean).slice(0, 60);
+    var ids = hunts.map(function (r) { return huStr(r.hunt_id); }).filter(Boolean).slice(0, 160);
     var paint = function (cards) {
       ids.forEach(function (id) {
         var el = box.querySelector('.hu-sc[data-hisc="' + id + '"]'), c = cards[id];
@@ -28933,7 +28933,8 @@ VIEWS.dashboard = {
           '<div style="flex:1;min-width:240px"><div class="k">Scorecard · ' + esc(c.parts && c.parts[0] ? 'house General criteria' : '') + '</div>' +
             '<div class="hu-lg" style="margin-top:4px">' +
               '<div class="hu-lr"><span class="k">Profit after fees + ads</span><span class="num" style="font-weight:800;color:' + (c.profit >= 3 ? 'var(--ok)' : c.profit > 0 ? 'var(--warn)' : 'var(--bad)') + '">£' + Number(c.profit).toFixed(2) + '</span> <span class="hu-hint" style="margin:0;display:inline">fees £' + Number(c.fees).toFixed(2) + ' · ads £' + Number(c.ad_cost).toFixed(2) + ' · cost £' + Number(c.cost).toFixed(2) + ' (' + esc(c.cost_src) + ')</span></div>' +
-              (p && !p.error ? '<div class="hu-lr"><span class="k">Prime competitor on eBay</span>' + (Number(p.sold) >= 0 ? '<b>' + p.sold + ' sold</b>' : 'sold count pending') + (pace ? ' · ' + esc(pace) : '') + (age != null ? ' · listed ' + age + ' d ago' : '') + (Number(p.qty_avail) >= 0 ? ' · ' + p.qty_avail + ' left' : '') + (Number(p.seller_fb) >= 0 ? ' · seller ' + p.seller_fb + '%' : '') + '</div>' : (p && p.error ? '<div class="hu-lr"><span class="k">Prime competitor</span><span class="hu-hint" style="margin:0;display:inline">could not be read: ' + esc(p.error) + '</span></div>' : '<div class="hu-lr"><span class="k">Prime competitor</span><span class="hu-hint" style="margin:0;display:inline">no eBay item id in the Prime eBay Link</span></div>')) +
+              (p && p.status === 'ended' ? '<div class="hu-lr"><span class="k">Prime competitor on eBay</span><span style="color:var(--warn);font-weight:700">listing has ended</span></div>' :
+               p && !p.error ? '<div class="hu-lr"><span class="k">Prime competitor on eBay</span>' + (Number(p.sold) >= 0 ? '<b>' + p.sold + ' sold</b>' : 'sold count pending') + (pace ? ' · ' + esc(pace) : '') + (age != null ? ' · listed ' + age + ' d ago' : '') + (Number(p.qty_avail) >= 0 ? ' · ' + p.qty_avail + ' left' : '') + (Number(p.seller_fb) >= 0 ? ' · seller ' + p.seller_fb + '%' : '') + '</div>' : (p && p.error ? '<div class="hu-lr"><span class="k">Prime competitor</span><span class="hu-hint" style="margin:0;display:inline">could not be read: ' + esc(p.error) + '</span></div>' : '<div class="hu-lr"><span class="k">Prime competitor</span><span class="hu-hint" style="margin:0;display:inline">no eBay item id in the Prime eBay Link</span></div>')) +
               (c.our_match ? '<div class="hu-lr"><span class="k" style="color:var(--bad)">We already sell this</span>' + esc(c.our_match.account || '') + ' · <a class="hu-link" href="https://www.ebay.co.uk/itm/' + huAttr(c.our_match.item_id) + '" target="_blank" rel="noopener noreferrer">' + esc(c.our_match.item_id) + '</a>' + (c.our_match.d28 ? ' · ' + c.our_match.d28 + ' sold/28d' : '') + '</div>' : '') +
               ((c.fleet_matches || []).length ? '<div class="hu-lr"><span class="k">Fleet already sources</span>' + c.fleet_matches.slice(0, 2).map(function (m) { return '<a class="hu-link" href="' + huAttr(m.url) + '" target="_blank" rel="noopener noreferrer">' + esc((m.account || 'hunt ' + m.hunt_id) + ' link ' + m.slot) + '</a>' + (m.price ? ' ' + esc(m.price) : ''); }).join(' · ') + '</div>' : '') +
             '</div>' +
@@ -28942,16 +28943,26 @@ VIEWS.dashboard = {
           '</div></div>';
       });
     };
-    var need = ids.filter(function (id) { return !HU_SC_CACHE[id] || Date.now() - HU_SC_CACHE[id].at > 600000; });
+    var need = ids.filter(function (id) { return (!HU_SC_CACHE[id] || Date.now() - HU_SC_CACHE[id].at > 600000) && !HU_SC_BUSY[id]; });
     var have = {}; ids.forEach(function (id) { if (HU_SC_CACHE[id]) { have[id] = HU_SC_CACHE[id].c; } });
     paint(have);
     if (!need.length) { return; }
-    api('hiScorecards', { hunt_ids: need }).then(function (d) {
-      var cards = (d && d.cards) || {};
-      Object.keys(cards).forEach(function (id) { HU_SC_CACHE[id] = { at: Date.now(), c: cards[id] }; });
-      paint(cards);
-    }).catch(function () { /* the scorecard is an extra: a card without one is still a card */ });
+    /* eight hunts per call, one call at a time, painted as each lands: a live eBay read costs ~1.5 s and the
+       engine allows six per call, so sixty at once outran the page's patience (first live test, 19 Dec) */
+    var chunks = []; for (var i = 0; i < need.length; i += 8) { chunks.push(need.slice(i, i + 8)); }
+    need.forEach(function (id) { HU_SC_BUSY[id] = 1; });
+    var run = function (k) {
+      if (k >= chunks.length) { return; }
+      api('hiScorecards', { hunt_ids: chunks[k] }).then(function (d) {
+        var cards = (d && d.cards) || {};
+        Object.keys(cards).forEach(function (id) { HU_SC_CACHE[id] = { at: Date.now(), c: cards[id] }; });
+        chunks[k].forEach(function (id) { delete HU_SC_BUSY[id]; });
+        paint(cards); run(k + 1);
+      }).catch(function () { chunks[k].forEach(function (id) { delete HU_SC_BUSY[id]; }); run(k + 1); });
+    };
+    run(0);
   }
+  var HU_SC_BUSY = {};
 
   function huLoadQueue() {
     var box = huQBox();
