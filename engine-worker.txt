@@ -32928,6 +32928,36 @@ function haItemId(u) {
   const m = s.match(/\/itm\/(?:[^\/?#]*\/)?(\d{9,15})/) || s.match(/[?&](?:item|itemId|hash=item)[=:]?(\d{9,15})/i) || s.match(/\b(\d{12})\b/);
   return m ? m[1] : '';
 }
+/* 19 Dec: some live listings are invisible to the Browse API (880104426583: live, 35 sold, yet Browse answers
+   "legacy item Id was not found" and search never returns it; the public page refuses server fetches with 403).
+   Trading GetItem with one of our own sellers' tokens returns any public listing — this is the fallback. */
+async function haTradingRead(env, id) {
+  const accts = await apiAccounts(env);
+  let lastErr = null;
+  for (const acct of accts.slice(0, 3)) {
+    try {
+      const tok = await ebayAccessToken(env, acct);
+      const body = '<?xml version="1.0" encoding="utf-8"?><GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + id + '</ItemID><DetailLevel>ReturnAll</DetailLevel><IncludeItemSpecifics>false</IncludeItemSpecifics></GetItemRequest>';
+      const res = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-CALL-NAME': 'GetItem', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' }, body });
+      const xml = await res.text();
+      if (!/<Ack>(Success|Warning)<\/Ack>/.test(xml)) { lastErr = new Error('GetItem: ' + (xmlTag(xml, 'LongMessage') || xmlTag(xml, 'ShortMessage') || res.status)); if (/invalid|not found|does not exist/i.test(String(lastErr.message))) break; continue; }
+      const it = xmlTag(xml, 'Item');
+      const vars = (it.match(/<Variation>/g) || []).length;
+      let sold = Number(xmlTag(xmlTag(it, 'SellingStatus'), 'QuantitySold')) || 0;
+      const catName = xmlTag(xmlTag(it, 'PrimaryCategory'), 'CategoryName');
+      const unx = s => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
+      return {
+        title: unx(xmlTag(it, 'Title')), price: hiNum(xmlTag(xmlTag(it, 'SellingStatus'), 'CurrentPrice')), sold, variations: vars || 1,
+        categoryPath: unx(catName).split(':').join('|'), categoryId: xmlTag(xmlTag(it, 'PrimaryCategory'), 'CategoryID'),
+        image: { imageUrl: unx(xmlTag(xmlTag(it, 'PictureDetails'), 'PictureURL')) },
+        seller: { username: xmlTag(xmlTag(it, 'Seller'), 'UserID') },
+        description: unx(xmlTag(it, 'Description')),
+        _ended: xmlTag(xmlTag(it, 'SellingStatus'), 'ListingStatus') !== 'Active',
+      };
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('GetItem: no seller token');
+}
 async function haItemRead(env, id) {
   let j, sold = -1, variations = 1;
   try {
@@ -32935,10 +32965,17 @@ async function haItemRead(env, id) {
     const a = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
     if (a && a.estimatedSoldQuantity != null) sold = Number(a.estimatedSoldQuantity) || 0;
   } catch (e1) {
-    if (!/item_group/i.test(String(e1 && e1.message || ''))) throw e1;
+    if (!/item_group/i.test(String(e1 && e1.message || ''))) {
+      if (!(e1 && (e1.status === 404 || /not found/i.test(String(e1.message || ''))))) throw e1;
+      let t;
+      try { t = await haTradingRead(env, id); } catch (e2) { throw new Error('SAY: eBay has no live listing ' + id + ' — check the link (' + String(e2 && e2.message || '').slice(0, 80) + ')'); }
+      j = t; sold = t.sold; variations = t.variations;
+    }
+  }
+  if (!j) {
     const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: id });
     const items = Array.isArray(g.items) ? g.items : [];
-    if (!items.length) throw e1;
+    if (!items.length) throw new Error('SAY: eBay returned no variations for listing ' + id);
     j = items[0]; variations = items.length; sold = 0;
     for (const it of items) { const a = Array.isArray(it.estimatedAvailabilities) && it.estimatedAvailabilities[0] || null; if (a && a.estimatedSoldQuantity != null) sold += Number(a.estimatedSoldQuantity) || 0; }
     /* a variation group repeats the group's sold count on every member — eBay reports it per listing */
@@ -33004,8 +33041,7 @@ async function haEbayFill(env, ebayUrl) {
   }
   if (!kw && heads.length) { const i = scan.indexOf(heads[0]); kw = scan.slice(Math.max(0, i - 1), i + 1).join(' '); }
   if (!kw) kw = primeToks.slice(0, 3).join(' ');
-  const s2 = await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 });
-  const total = Number(s2.total) || 0;
+  const s2p = hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }).catch(() => ({}));   /* runs alongside the reads below */
   /* serious sellers of THIS item: titles that match the prime's closely */
   const similar = sums.map(it => ({ it, sim: hiSim(primeToks, hiTokens(it.title), null) }))
     .filter(x => x.sim >= 0.55 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
@@ -33014,6 +33050,7 @@ async function haEbayFill(env, ebayUrl) {
   const ids = similar.slice(0, 6).map(x => String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '')).filter(Boolean);
   const got = await Promise.all(ids.map(lid => haItemRead(env, lid).then(r => ({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url })).catch(() => null)));
   for (const g of got) if (g) reads.push(g);
+  const total = Number((await s2p).total) || 0;
   const selling = reads.filter(r => r.sold > 0 && r.price > 0);
   const top3 = selling.slice().sort((a, b) => b.sold - a.sold).slice(0, 3);
   const high = selling.filter(r => r.id !== id).sort((a, b) => b.price - a.price)[0] || null;
