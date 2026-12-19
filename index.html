@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-0316';
+var BUILD = '20261219-0320';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -22853,7 +22853,9 @@ VIEW_CSS.push(
       if (b || !quiet) { toast(b ? b + ' approved refund' + (b > 1 ? 's are' : ' is') + ' not in the box — listed red' : 'Both sheets checked — nothing missed'); }
     }).catch(function (e) { CXAR.rcBusy = false; cxArPaint(); if (!quiet) { toast('Check failed: ' + ((e && e.message) || e)); } });
   }
-  function cxArSendable(r) { return r.status === 'AWAITING' || r.status === 'FAILED' || r.status === 'ALREADY' || (r.status === 'SENDING' && r.stale); }
+  /* 19 Dec 2026: a stopped row whose refund call went to eBay unanswered is not offered again — the box's next read
+     records what eBay shows (the Engine refuses it until then) */
+  function cxArSendable(r) { return r.status === 'AWAITING' || r.status === 'FAILED' || r.status === 'ALREADY' || (r.status === 'SENDING' && r.stale && !r.posting_at); }
   /* 16 Dec 2026 (owner, after Midnight rows 190/192/193 were never picked up: "whatever we put on the Midnight sheet or
      on the RETURNS & REFUNDS sheet, pick it up and show it on the portal — never miss one"): the Engine checks BOTH sheets
      every hour. Every Midnight row is in one bucket; every refund written on a RETURNS tab is on the Midnight sheet or
@@ -22957,28 +22959,42 @@ VIEW_CSS.push(
      show clearly whether it succeeded or failed, both, with the option to complete them in one go"): the answer stays on
      the box as a panel — one line per row, ✓ refunded £x (and its Midnight row written) or ✗ NOT refunded and why — with
      "Done ✓ — clear the N refunded" to take every finished one off in one press. A row eBay refused stays ticked. */
+  /* 19 Dec 2026 (owner: "refunds were instant until yesterday, today they are slow again"): the watch reads only the rows
+     it sent (`lite`) — the whole box took about 3 seconds a read — and each of its reads also starts the Engine's next
+     pass on a row still waiting. A lite answer is laid over the rows on screen (their order earnings stay). */
+  function cxArMergeLite(r) {
+    var by = {}; ((r && r.rows) || []).forEach(function (x) { by[x.ref] = x; });
+    ((CXAR.data || {}).rows || []).forEach(function (x) { var y = by[x.ref]; if (y) { Object.keys(y).forEach(function (k) { x[k] = y[k]; }); } });
+    return (r && r.rows) || [];
+  }
   function cxArWatch(started, refused, t0) {
     var n = 0;
     CXAR.res = { at: new Date().toISOString(), t0: t0, secs: null, refs: started.slice(), refused: refused || [], done: false };
     /* the rows the Engine took are with eBay from this moment (as the Engine marked them) — shown so at once */
-    ((CXAR.data || {}).rows || []).forEach(function (x) { if (started.indexOf(x.ref) >= 0) { x.status = 'SENDING'; x.stale = false; } });
+    ((CXAR.data || {}).rows || []).forEach(function (x) { if (started.indexOf(x.ref) >= 0) { x.status = 'SENDING'; x.stale = false; x.stage = 'waiting for eBay'; } });
     var tick = function () {
       if (!$('cxAr')) { CXAR.busy = false; return; }
       n++;
       var ep = CXAR.ep;
-      api('csRefundBox', {}).then(function (r) {
-        if (ep === CXAR.ep) { CXAR.data = r; }
-        var mine = (r.rows || []).filter(function (x) { return started.indexOf(x.ref) >= 0; });
+      api('csRefundBox', { lite: true, refs: started }).then(function (r) {
+        var mine = ep === CXAR.ep ? cxArMergeLite(r) : ((r && r.rows) || []);
         var going = mine.filter(function (x) { return x.status === 'SENDING' && !x.stale; }).length;
-        if (going && n < 48) { cxArPaint(); setTimeout(tick, 2500); return; }
-        CXAR.busy = false; CXAR.msg = '';
-        if (CXAR.res && CXAR.res.t0 === t0) { CXAR.res.done = true; CXAR.res.secs = (Date.now() - t0) / 1000; }
-        mine.forEach(function (x) { if (x.status !== 'FAILED') { delete CXAR.tick[x.ref]; } });
-        var s = cxArResSum();
-        toast('Send finished — ' + s.words);
-        cxArPaint();
-        cxArSheetWatch(started, 0);
-      }).catch(function () { if (n < 48) { setTimeout(tick, 3000); } else { CXAR.busy = false; CXAR.msg = 'Lost touch with the Engine — refresh the page (a row eBay answered shows its answer; nothing is ever sent twice)'; cxArPaint(); } });
+        /* every 2.5 s for two minutes, then every 10 s while eBay is slow — the Engine keeps trying a row for 15 minutes,
+           then says what happened (a row is never left on "Sending…") */
+        if (going && n < 138) { cxArPaint(); setTimeout(tick, n < 48 ? 2500 : 10000); return; }
+        var finish = function () {
+          CXAR.busy = false; CXAR.msg = '';
+          if (CXAR.res && CXAR.res.t0 === t0) { CXAR.res.done = true; CXAR.res.secs = (Date.now() - t0) / 1000; }
+          mine.forEach(function (x) { if (x.status !== 'FAILED') { delete CXAR.tick[x.ref]; } });
+          var s = cxArResSum();
+          toast('Send finished — ' + s.words);
+          cxArPaint();
+          cxArSheetWatch(started, 0);
+        };
+        /* one whole read at the end, so the month's refunds and every order earning include these rows */
+        var ep2 = CXAR.ep;
+        api('csRefundBox', {}).then(function (full) { if (full && ep2 === CXAR.ep) { CXAR.data = full; } finish(); }).catch(finish);
+      }).catch(function () { if (n < 138) { setTimeout(tick, n < 48 ? 3000 : 10000); } else { CXAR.busy = false; CXAR.msg = 'Lost touch with the Engine — refresh the page (a row eBay answered shows its answer; nothing is ever sent twice)'; cxArPaint(); } });
     };
     cxArPaint();
     setTimeout(tick, 1500);
@@ -22986,11 +23002,11 @@ VIEW_CSS.push(
   /* then a little longer, until each refunded row's Midnight row is written (the Engine retries an unwritten one) */
   function cxArSheetWatch(started, n) {
     if (!$('cxAr') || n >= 24) { return; }
-    var left = ((CXAR.data || {}).rows || []).filter(function (x) { return started.indexOf(x.ref) >= 0 && CXAR_FIN.indexOf(x.status) >= 0 && x.sheet_text && !/sheet written/i.test(x.note || ''); }).length;
-    if (!left) { return; }
+    var left = ((CXAR.data || {}).rows || []).filter(function (x) { return started.indexOf(x.ref) >= 0 && CXAR_FIN.indexOf(x.status) >= 0 && x.sheet_text && !/sheet written/i.test(x.note || ''); }).map(function (x) { return x.ref; });
+    if (!left.length) { return; }
     setTimeout(function () {
       var ep = CXAR.ep;
-      api('csRefundBox', {}).then(function (r) { if (ep === CXAR.ep) { CXAR.data = r; } if (!CXAR.busy && !cxArTyping()) { cxArPaint(); } cxArSheetWatch(started, n + 1); })
+      api('csRefundBox', { lite: true, refs: left }).then(function (r) { if (ep === CXAR.ep) { cxArMergeLite(r); } if (!CXAR.busy && !cxArTyping()) { cxArPaint(); } cxArSheetWatch(started, n + 1); })
         .catch(function () { cxArSheetWatch(started, n + 1); });
     }, 5000);
   }
@@ -23013,12 +23029,13 @@ VIEW_CSS.push(
       var answered = CXAR_FIN.indexOf(x.status) >= 0 || x.status === 'FAILED' || x.status === 'INR' || x.status === 'DISAPPROVED' || x.stale;
       if (x.status === 'DISAPPROVED') { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: ' + esc(cxArDisLabel(x).replace(/ — left out of Send$/, '')) + ' — nothing sent <span class="mute">· under “Taken out of Send” below</span>' }); return; }
       if (x.status === 'INR') { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: the buyer has ' + (x.inr && x.inr.kind === 'CASE' ? 'an eBay case' : 'an Item Not Received request') + (x.inr && x.inr.id ? ' (' + esc(x.inr.id) + ')' : '') + ' open on this order — eBay takes no refund while it is open <span class="mute">· shown red below</span>' }); return; }
-      if ((x.status === 'SENDING' && !x.stale) || (!R.done && !answered)) { out.run++; out.lines.push({ k: 'run', h: who + ' — with eBay now…' }); return; }
+      if ((x.status === 'SENDING' && !x.stale) || (!R.done && !answered)) { out.run++; out.lines.push({ k: 'run', h: who + ' — with eBay now' + (x.status === 'SENDING' && x.stage ? ' <span class="mute">· ' + esc(x.stage) + '</span>' : '…') }); return; }
       /* 16 Dec 2026 (owner): the money is said as ORDER EARNING; what the buyer got back is in the hover */
       var xe = cxEarnShare(x, x.amount || x.ebay_amount), xeTxt = xe != null ? cxArMoney(xe) + ' order earning' : 'order earning not known yet', xTip = esc(cxEarnTip(x, x.amount || x.ebay_amount));
       if (x.status === 'SENT') { out.ok++; out.sum += Number(x.amount) || 0; out.earn += xe || 0; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — <b title="' + xTip + '">refunded · ' + xeTxt + '</b>' + sheet(x) + gone }); return; }
       if (x.status === 'ALREADY_DONE') { out.ok++; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — <span title="' + xTip + '">eBay had already refunded it (' + xeTxt + ')</span> · recorded, nothing sent' + sheet(x) + gone }); return; }
       if (x.status === 'CLOSED_ON_EBAY') { out.ok++; if (!x.cleared_at) { out.okRefs.push(ref); } out.lines.push({ k: 'ok', h: who + ' — closed on eBay · nothing sent' + gone }); return; }
+      if (x.stale && x.posting_at) { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>eBay did not answer the refund call</b> — it may have refunded it; the box records what eBay shows on its next read, never twice' }); return; }
       if (x.status === 'FAILED' || x.stale) { out.no++; out.lines.push({ k: 'no', h: who + ' — <b>NOT refunded</b>: ' + esc(x.stale ? 'stopped before eBay answered — nothing sent' : cxArWhy(x)) + ' <span class="mute">· still ticked below: press Send again, or a person refunds it in Seller Hub</span>' }); return; }
       out.lines.push({ k: 'info', h: who + ' — ' + esc((CXAR_ST[x.status] || [x.status])[0]) });
     });
@@ -23164,7 +23181,7 @@ VIEW_CSS.push(
         else if (r.status === 'INR') { pick = '<span style="color:#f85149;font-weight:700">On hold — left out of Send</span><div class="mute" style="font-size:11.5px">read on eBay every hour and again at Send</div>'; }
         else if (r.status === 'DISAPPROVED') { pick = '<span style="color:#8b949e;font-weight:700">Left out of Send</span><div class="mute" style="font-size:11.5px">the sheet is read every hour and again at Send</div>'; }
         /* where it stands */
-        var st = r.stale ? ['Stopped before eBay answered — nothing sent; tick it and Send again', '#f85149'] : (CXAR_ST[r.status] || [r.status, '#8b949e']);
+        var st = r.stale ? (r.posting_at ? ['eBay did not answer the refund call — the box records what eBay shows on its next read', '#f0b429'] : ['Stopped before eBay answered — nothing sent; tick it and Send again', '#f85149']) : (CXAR_ST[r.status] || [r.status, '#8b949e']);
         if (r.status === 'FAILED') { st = /a person/i.test(r.note || '') ? ['Needs a person — see why below', '#f85149'] : ['Not refunded — tick it and Send again', '#f85149']; }
         if (r.status === 'DISAPPROVED') { st = [cxArDisLabel(r), '#8b949e']; }
         var sub = '';
@@ -23186,6 +23203,8 @@ VIEW_CSS.push(
               : r.sheet_err ? '<div style="color:#f0b429;font-size:11px">Midnight row not written yet — retrying (' + esc(String(r.sheet_err).slice(0, 60)) + ')</div>'
               : r.sheet_text ? '<div class="mute">writing Midnight row ' + esc(r.row_no) + '…</div>' : '');
         }
+        /* 19 Dec 2026: what the Engine is doing with a row it is sending (reading eBay, waiting for the sheet, refunding) */
+        else if (r.status === 'SENDING' && !r.stale && r.stage) { sub = '<div class="mute" style="font-size:12px">' + esc(String(r.stage).charAt(0).toUpperCase() + String(r.stage).slice(1)) + '</div>'; }
         else if (bad.length) { sub = bad.map(function (c) { return '<div style="color:#f85149;font-size:11.5px">✘ ' + esc(c.text) + '</div>'; }).join(''); }
         else if ((r.checks || []).length && !warnOf(r)) { sub = '<div class="mute" title="' + esc(allChecks) + '" style="cursor:help">✓ all ' + r.checks.length + ' checks passed</div>'; }
         /* the buyer closed it on eBay: said in amber on the row, and the row is left out of Tick all */
@@ -23326,7 +23345,18 @@ VIEW_CSS.push(
           toast(CXAR.msg); cxArLoad(false); return;
         }
         cxArWatch(started, refused, t0);
-      }).catch(function (e) { CXAR.busy = false; CXAR.msg = 'Not sent: ' + ((e && e.message) || e) + ' — the box reads itself again; a row eBay answered shows its answer, and nothing is ever sent twice'; cxArLoad(false); });
+      }).catch(function (e) {
+        /* 19 Dec 2026: a press the Engine did not confirm in time may still have taken the rows — the box is read again,
+           and any row it took (or already answered) is followed like a normal Send instead of being called "Not sent" */
+        var why = (e && e.message) || String(e), refs = items.map(function (i) { return i.ref; }), since = new Date(t0 - 5000).toISOString(), ep = CXAR.ep;
+        CXAR.msg = 'The Engine did not confirm the Send yet — reading the box again…'; cxArPaint();
+        api('csRefundBox', {}).then(function (r) {
+          if (r && ep === CXAR.ep) { CXAR.data = r; }
+          var took = ((r && r.rows) || []).filter(function (x) { return refs.indexOf(x.ref) >= 0 && ((x.status === 'SENDING' && !x.stale) || String(x.sent_at || '') >= since || String(x.checked_at || '') >= since); }).map(function (x) { return x.ref; });
+          if (took.length) { CXAR.msg = 'Sending ' + took.length + ' to eBay…'; cxArWatch(took, [], t0); return; }
+          CXAR.busy = false; CXAR.msg = 'Not sent: ' + why + ' — nothing was taken; tick the rows and press Send again'; cxArPaint();
+        }).catch(function () { CXAR.busy = false; CXAR.msg = 'Not confirmed: ' + why + ' — refresh the page (a row eBay answered shows its answer; nothing is ever sent twice)'; cxArPaint(); });
+      });
     };
     var go = $('cxArGo'); if (go) { go.onclick = function () {
       if (CXAR.busy) { return; }
