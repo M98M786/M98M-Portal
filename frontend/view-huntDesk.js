@@ -88,7 +88,8 @@
         '<div class="hd-tile warn"><span class="k">Revision required</span><b>' + ((m.revision || 0) + revTasks.length) + '</b><span class="s">sent back by Management</span></div>' +
         '<div class="hd-tile bad"><span class="k">Link requests</span><b>' + linkTasks.length + '</b><span class="s">orders waiting on your links</span></div>' +
         '<div class="hd-tile"><span class="k">Rejected · 30 days</span><b>' + (m.rejected_30d || 0) + '</b></div>' +
-      '</div>');
+      '</div><div id="hdKpi"></div>');
+      hdKpis();
 
       var tb = $('hdTasks');
       if (!(d.open_tasks || []).length && !(m.revision || 0)) {
@@ -146,6 +147,28 @@
       setHTML('hdTiles', '<div class="hu-hint">The dashboard could not load: ' + esc(e.message) + '</div>');
       setHTML('hdTasks', ''); setHTML('hdReasons', '');
     });
+  }
+
+  /* 19 Dec 2026 (Hunting intelligence): the hunters' four KPIs against their targets — 100 hunts a month per hunter,
+     25% approval, 40 minutes a hunt, 25% of hunted listings selling 3+ in their first 30 days. A hunter sees the fleet
+     line and their own figures; Management, Ops Head and the Team Lead see every hunter on the intelligence page. */
+  function hdKpis() {
+    api('hiKpis', {}).then(function (k) {
+      var box = $('hdKpi'); if (!box || !k) { return; }
+      var f = k.fleet || {}, t = k.targets || {};
+      var me = String((STATE.user && STATE.user.email) || '').toLowerCase();
+      var mine = (k.hunters || []).filter(function (h) { return String(h.hunter).toLowerCase() === me; })[0] || null;
+      var tile = function (label, val, target, sub, good) {
+        return '<div class="hd-tile' + (good == null ? '' : good ? ' ok' : ' warn') + '"><span class="k">' + label + '</span><b>' + val + '<span style="font-size:12px;color:var(--text-3)"> / ' + target + '</span></b><span class="s">' + sub + '</span></div>';
+      };
+      var hunted = mine ? mine.hunted : f.hunts_per_hunter, appr = mine ? mine.approval_rate : f.approval_rate, mins = mine ? mine.avg_min : f.avg_min, oc = mine ? mine.outcome_rate : f.outcome_rate;
+      box.innerHTML = '<div class="hu-hint" style="margin:0 0 6px">' + (mine ? 'Your' : 'Fleet') + ' KPIs · ' + esc(k.month) + ' · <a class="hu-link" href="#huntIntel">Hunting intelligence</a></div><div class="hd-tiles">' +
+        tile('Hunts this month', hunted || 0, t.hunts_per_hunter, mine ? 'fleet average ' + (f.hunts_per_hunter || 0) : f.hunted + ' hunts by ' + f.hunters + ' hunter(s)', (hunted || 0) >= t.hunts_per_hunter) +
+        tile('Approval rate', appr == null ? '—' : appr + '%', t.approval_rate + '%', 'approved of decided', appr == null ? null : appr >= t.approval_rate) +
+        tile('Minutes per hunt', mins == null ? '—' : mins, '≤ ' + t.minutes_per_hunt, 'form opened → submitted, last 30 days', mins == null ? null : mins <= t.minutes_per_hunt) +
+        tile('Outcome rate', oc == null ? '—' : oc + '%', t.outcome_rate + '%', 'hunted listings selling 3+ in 30 days', oc == null ? null : oc >= t.outcome_rate) +
+        '</div>';
+    }).catch(function () { /* the KPI strip is an extra on this page */ });
   }
 
 })();

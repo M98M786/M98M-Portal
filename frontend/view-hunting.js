@@ -572,8 +572,41 @@
           if (p && p.id && p.rec) { HU_MINE[huStr(p.id)] = p.rec; huStartRevise(huStr(p.id)); }
         }
       } catch (e) {}
+      /* 19 Dec 2026: "Hunt this" on Hunting intelligence pre-fills the form with the candidate (title, keyword,
+         category, prime link and price, competitor count, supplier links where the fleet or the reader knows
+         them). The hunter completes Terapeak and the rest; on submit the candidate is marked hunted with the id. */
+      try {
+        var hp = localStorage.getItem('m98m:hiPrefill');
+        if (hp) {
+          localStorage.removeItem('m98m:hiPrefill');
+          var fill = JSON.parse(hp);
+          if (fill && fill.columns) {
+            HU_DEPT = 'Consistent'; huApplyDept();
+            huFillFromRec(fill.columns, false);
+            HU_HI_ITEM = huStr(fill.item_id);
+            huCalcSoon();
+            toast('Pre-filled from Hunting intelligence — complete the Terapeak evidence, check the supplier links, then Submit.');
+          }
+        }
+      } catch (e) {}
     }
   };
+
+  /* 19 Dec 2026 (Hunting intelligence): the time tracker — the clock starts at the first keystroke in the form and
+     stops when the hunt is saved; the engine keeps minutes per hunt (KPI: ≤ 40 min). A candidate that came from the
+     intelligence page is marked hunted with the new hunt id. */
+  var HU_TIME_TOKEN = '', HU_HI_ITEM = '';
+  function huTimeTouch() {
+    if (HU_TIME_TOKEN) { return; }
+    HU_TIME_TOKEN = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    api('hiTimeMark', { phase: 'start', token: HU_TIME_TOKEN }).catch(function () {});
+  }
+  function huTimeEnd(huntId) {
+    var tok = HU_TIME_TOKEN, item = HU_HI_ITEM;
+    HU_TIME_TOKEN = ''; HU_HI_ITEM = '';
+    if (tok) { api('hiTimeMark', { phase: 'end', token: tok, hunt_id: huStr(huntId) }).catch(function () {}); }
+    if (item && huStr(huntId)) { api('hiDecide', { item_id: item, status: 'hunted', hunt_id: huStr(huntId) }).catch(function () {}); }
+  }
 
   function huSection(sec) {
     return '<div class="hu-sec"><div class="hu-sec-h"><b>' + esc(sec.title) + '</b>' +
@@ -636,6 +669,7 @@
     for (i = 0; i < HU_FLAT.length; i++) {
       el = huEl(HU_FLAT[i].id);
       if (!el) { continue; }
+      el.addEventListener('input', huTimeTouch);   /* the time tracker's clock starts at the first keystroke */
       if (price[HU_FLAT[i].col] || HU_FLAT[i].col === 'Category' || HU_FLAT[i].col === 'CPC Selling Chance') {
         el.oninput = huCalcSoon;
         el.onchange = huCalcSoon;    /* CPC choice re-runs the projection — the £2 allowance rides it */
@@ -920,6 +954,7 @@
     toast(revId ? 'Revision sent — saving…' : 'Hunt submitted — saving…');
     api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res) {
       if (typeof draftClear === 'function') { draftClear('hunting'); }
+      if (!revId) { huTimeEnd(res && res.hunt_id); }
       toast(revId ? (res && res.in_place
           ? 'Updated · ' + huStr(res.hunt_id) + ' — sent to the listing desk (stays approved)'
           : 'Revised · ' + huStr(res.hunt_id) + ' is back in the review queue')
@@ -1845,6 +1880,46 @@
       b.onclick = function () { location.hash = b.getAttribute('data-qgo'); };
     });
     if (can && hunts.length) { huWireQueue(box); }
+    if (hunts.length) { huScorecards(box, hunts); }
+  }
+
+  /* 19 Dec 2026 (Hunting intelligence): one engine call scores every card on view — the hunt's price, source
+     price and competitor count on the house criteria, and the prime eBay competitor read live (sold count,
+     pace, listing age, seller feedback). A card whose hunt is not on the engine yet simply shows nothing. */
+  var HU_SC_CACHE = {};
+  function huScorecards(box, hunts) {
+    var ids = hunts.map(function (r) { return huStr(r.hunt_id); }).filter(Boolean).slice(0, 60);
+    var paint = function (cards) {
+      ids.forEach(function (id) {
+        var el = box.querySelector('.hu-sc[data-hisc="' + id + '"]'), c = cards[id];
+        if (!el || !c) { return; }
+        var cls = c.score >= 70 ? 'var(--ok)' : c.score >= 50 ? 'var(--gold-a)' : 'var(--bad)';
+        var p = c.prime || null;
+        var pace = p ? (Number(p.vel7) >= 0 ? Number(p.vel7).toFixed(1) + '/day' : (Number(p.vel_all) >= 0 ? Number(p.vel_all).toFixed(2) + '/day since listed' : '')) : '';
+        var age = p && p.created ? Math.round((Date.now() - Date.parse(p.created)) / 86400000) : null;
+        el.innerHTML = '<div class="hu-box" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
+          '<div style="text-align:center;min-width:64px"><span style="display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid ' + cls + ';color:' + cls + ';font-weight:900;font-size:15px">' + c.score + '</span><div class="k" style="margin:4px 0 0">Opportunity</div></div>' +
+          '<div style="flex:1;min-width:240px"><div class="k">Scorecard · ' + esc(c.parts && c.parts[0] ? 'house General criteria' : '') + '</div>' +
+            '<div class="hu-lg" style="margin-top:4px">' +
+              '<div class="hu-lr"><span class="k">Profit after fees + ads</span><span class="num" style="font-weight:800;color:' + (c.profit >= 3 ? 'var(--ok)' : c.profit > 0 ? 'var(--warn)' : 'var(--bad)') + '">£' + Number(c.profit).toFixed(2) + '</span> <span class="hu-hint" style="margin:0;display:inline">fees £' + Number(c.fees).toFixed(2) + ' · ads £' + Number(c.ad_cost).toFixed(2) + ' · cost £' + Number(c.cost).toFixed(2) + ' (' + esc(c.cost_src) + ')</span></div>' +
+              (p && !p.error ? '<div class="hu-lr"><span class="k">Prime competitor on eBay</span>' + (Number(p.sold) >= 0 ? '<b>' + p.sold + ' sold</b>' : 'sold count pending') + (pace ? ' · ' + esc(pace) : '') + (age != null ? ' · listed ' + age + ' d ago' : '') + (Number(p.qty_avail) >= 0 ? ' · ' + p.qty_avail + ' left' : '') + (Number(p.seller_fb) >= 0 ? ' · seller ' + p.seller_fb + '%' : '') + '</div>' : (p && p.error ? '<div class="hu-lr"><span class="k">Prime competitor</span><span class="hu-hint" style="margin:0;display:inline">could not be read: ' + esc(p.error) + '</span></div>' : '<div class="hu-lr"><span class="k">Prime competitor</span><span class="hu-hint" style="margin:0;display:inline">no eBay item id in the Prime eBay Link</span></div>')) +
+              (c.our_match ? '<div class="hu-lr"><span class="k" style="color:var(--bad)">We already sell this</span>' + esc(c.our_match.account || '') + ' · <a class="hu-link" href="https://www.ebay.co.uk/itm/' + huAttr(c.our_match.item_id) + '" target="_blank" rel="noopener noreferrer">' + esc(c.our_match.item_id) + '</a>' + (c.our_match.d28 ? ' · ' + c.our_match.d28 + ' sold/28d' : '') + '</div>' : '') +
+              ((c.fleet_matches || []).length ? '<div class="hu-lr"><span class="k">Fleet already sources</span>' + c.fleet_matches.slice(0, 2).map(function (m) { return '<a class="hu-link" href="' + huAttr(m.url) + '" target="_blank" rel="noopener noreferrer">' + esc((m.account || 'hunt ' + m.hunt_id) + ' link ' + m.slot) + '</a>' + (m.price ? ' ' + esc(m.price) : ''); }).join(' · ') + '</div>' : '') +
+            '</div>' +
+            ((c.gates || []).length ? '<div class="hu-hint" style="color:var(--warn);margin-top:6px">Flags: ' + esc(c.gates.join(' · ')) + '</div>' : '') +
+            '<div class="hu-hint" style="margin-top:4px">' + (c.parts || []).map(function (q) { return esc(q.label) + ' ' + Number(q.pts).toFixed(0) + '/' + q.max; }).join(' · ') + ' · <a class="hu-link" href="#huntIntel">Hunting intelligence</a></div>' +
+          '</div></div>';
+      });
+    };
+    var need = ids.filter(function (id) { return !HU_SC_CACHE[id] || Date.now() - HU_SC_CACHE[id].at > 600000; });
+    var have = {}; ids.forEach(function (id) { if (HU_SC_CACHE[id]) { have[id] = HU_SC_CACHE[id].c; } });
+    paint(have);
+    if (!need.length) { return; }
+    api('hiScorecards', { hunt_ids: need }).then(function (d) {
+      var cards = (d && d.cards) || {};
+      Object.keys(cards).forEach(function (id) { HU_SC_CACHE[id] = { at: Date.now(), c: cards[id] }; });
+      paint(cards);
+    }).catch(function () { /* the scorecard is an extra: a card without one is still a card */ });
   }
 
   function huLoadQueue() {
@@ -1887,6 +1962,9 @@
 
       huFlags(rec.criteria_flags) +
       huCpcSuggestHtml(rec['TOP THREE SALES']) +
+      /* 19 Dec 2026: the Hunting-intelligence scorecard — the hunt's own numbers scored on the house criteria,
+         plus the prime competitor read live from eBay (sold count, pace, age). Filled after the paint, in one call. */
+      '<div class="hu-sc" data-hisc="' + huAttr(id) + '"></div>' +
 
       '<div class="hu-box"><div class="k">Evidence</div><div class="hu-lg">' +
         HU_EVIDENCE.map(function (c) {

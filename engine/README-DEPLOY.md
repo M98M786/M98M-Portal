@@ -31,6 +31,7 @@ curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/22159c26d5386e3ac5
 | `*/15` | listingSync · adsItems (membership + duplicate-ACTIVE) · autoMsgSend · adsReportPoll |
 | hourly | financeSync · csSync (cases/returns/INR/messages) · autoMsgScan |
 | 02:00 | rollups · backup · adsReportKick · standardsSync |
+| hourly :13 | hiScan (Hunting intelligence: 10 keywords × 2 Browse calls) · hiTrack (28 getItem re-reads; at 02:xx UK also hiOutcomes). Browse budget counted in `hi_meta` per UK day, cap 3,200 |
 
 Every job: `runJob()` lease (`sync_state` row `account='@lock'`, 4-min self-expiry) then
 `flushNotifyQueue` (≤8 deliveries per invocation, delete-on-confirmed-ok only).
