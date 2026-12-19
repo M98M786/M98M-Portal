@@ -69,7 +69,7 @@
   }
 
   VIEWS.huntDesk = {
-    label: 'Hunting',
+    label: 'Hunting dashboard & intelligence',
     icon: '<path d="M4 19V5"/><path d="M4 15l4-4 4 3 5-6 3 3"/><path d="M4 19h16"/>',
     roles: HD_ROLES,
     order: 14.5,
