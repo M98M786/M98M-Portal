@@ -32994,11 +32994,10 @@ async function haEbayFill(env, ebayUrl) {
   const similar = sums.map(it => ({ it, sim: hiSim(primeToks, hiTokens(it.title), null) }))
     .filter(x => x.sim >= 0.55 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
   const reads = [{ id, title: p.title, price: p.price, sold: p.sold, url: p.url }];
-  for (const x of similar.slice(0, 6)) {
-    const lid = String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '');
-    if (!lid) continue;
-    try { const r = await haItemRead(env, lid); reads.push({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url }); } catch (e) { /* ended or unreadable — skip */ }
-  }
+  /* the competitor reads run side by side — one after another they took 15 s+ on variation listings */
+  const ids = similar.slice(0, 6).map(x => String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '')).filter(Boolean);
+  const got = await Promise.all(ids.map(lid => haItemRead(env, lid).then(r => ({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url })).catch(() => null)));
+  for (const g of got) if (g) reads.push(g);
   const selling = reads.filter(r => r.sold > 0 && r.price > 0);
   const top3 = selling.slice().sort((a, b) => b.sold - a.sold).slice(0, 3);
   const high = selling.filter(r => r.id !== id).sort((a, b) => b.price - a.price)[0] || null;

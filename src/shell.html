@@ -973,7 +973,7 @@ function engineApi(action, payload, engineOnly){
      seconds on one connection before the screen said anything, and a retry that lands on an engine
      already struggling only adds to it. Twelve and twelve: still patient for a heavy board, half
      the wait, and the connection is back in less than half the time. */
-  return engineCall(action, payload, isWrite ? 15000 : (engineOnly ? 12000 : (ENGINE_PATIENT[action] || 2500)))
+  return engineCall(action, payload, isWrite ? (action === 'huntAutofill' ? 45000 : 15000) : (engineOnly ? 12000 : (ENGINE_PATIENT[action] || 2500)))
     .catch(function(e){
       if(navGone(e)){ throw e; }                       // the screen that asked is gone
       if(e && e.message === 'auth'){ throw e; }        // a real refusal is an answer, not an outage

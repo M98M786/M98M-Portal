@@ -973,7 +973,7 @@ function engineApi(action, payload, engineOnly){
      seconds on one connection before the screen said anything, and a retry that lands on an engine
      already struggling only adds to it. Twelve and twelve: still patient for a heavy board, half
      the wait, and the connection is back in less than half the time. */
-  return engineCall(action, payload, isWrite ? 15000 : (engineOnly ? 12000 : (ENGINE_PATIENT[action] || 2500)))
+  return engineCall(action, payload, isWrite ? (action === 'huntAutofill' ? 45000 : 15000) : (engineOnly ? 12000 : (ENGINE_PATIENT[action] || 2500)))
     .catch(function(e){
       if(navGone(e)){ throw e; }                       // the screen that asked is gone
       if(e && e.message === 'auth'){ throw e; }        // a real refusal is an answer, not an outage
@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-2128';
+var BUILD = '20261219-2134';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
