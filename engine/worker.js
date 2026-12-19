@@ -33158,14 +33158,16 @@ async function haTerapeakFields(env, tpIn, f, chips) {
     const o = { t0: s.t0, step: Number(s.step) === 7 ? 7 : 1, a: arr(s.a), q: arr(s.q) };
     return o.q.length >= 2 && o.a.length === o.q.length ? o : null;
   };
-  const clean = r => {
+  const kw0 = String(tpIn.keyword || '').slice(0, 80);
+  const tpUrl = days => 'https://www.ebay.co.uk/sh/research?marketplace=EBAY-GB&keywords=' + encodeURIComponent(kw0).replace(/%20/g, '+') + '&dayRange=' + days + '&tabName=SOLD&tz=Europe%2FLondon';
+  const clean = (r, days) => {
     if (!r || typeof r !== 'object') return null;
-    const o = { url: https(r.url), img: '', avg: num(r.avg), min: num(r.min), max: num(r.max), sold: num(r.sold), sellers: num(r.sellers),
+    const o = { url: https(r.url) || (kw0 ? tpUrl(days) : ''), img: '', avg: num(r.avg), min: num(r.min), max: num(r.max), sold: num(r.sold), sellers: num(r.sellers),
       str: num(r.str), revenue: num(r.revenue), free_ship: num(r.free_ship), series: series(r.series),
       top: (Array.isArray(r.top) ? r.top : []).slice(0, 10).map(t => ({ title: String(t.title || '').slice(0, 120), url: https(t.url), sold: num(t.sold), price: num(t.price) })).filter(t => t.sold != null) };
     return (o.sold != null || o.avg != null) ? o : null;
   };
-  const tp = { keyword: String(tpIn.keyword || '').slice(0, 80), r30: clean(tpIn.r30), r90: clean(tpIn.r90), r730: clean(tpIn.r730) };
+  const tp = { keyword: kw0, r30: clean(tpIn.r30, 30), r90: clean(tpIn.r90, 90), r730: clean(tpIn.r730, 730) };
   if (!tp.r30 && !tp.r90 && !tp.r730) return null;
   for (const [rk, label] of [['r30', 'Last 30 days'], ['r90', 'Last 90 days'], ['r730', 'Last 2 years']]) {
     const r = tp[rk];
