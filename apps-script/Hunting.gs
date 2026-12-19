@@ -72,8 +72,9 @@ const HUNT_REQUIRED = [HC_TITLE, HC_KEYWORD, HC_SUPPLIER_1, HC_SOURCE_PRICE, HC_
    Seasonal items; only a Duplicated item may travel light (the five core fields above). The
    hunter's own Comment and the CPC choice stay optional — the CPC type is Management's call at
    approval, and always was. */
+/* 19 Dec 2026 (owner): Zik Analytics retired — no longer part of the full set */
 const HUNT_FULL_SET = [HC_KEYWORD, HC_TITLE, HC_CATEGORY, 'Terapeak overview', 'Terapeak Second Page',
-  'Image Link of Zik analytics', 'Image Link of avg sold price', HC_KEYWORD_COMPETITORS, 'Sell Through',
+  'Image Link of avg sold price', HC_KEYWORD_COMPETITORS, 'Sell Through',
   'Sold Unit ANALYSIS', 'Price Range ANALYSIS', HC_TOP_THREE, 'Ebay Link', 'Prime Competitor Selling Price',
   'High Price Link', 'Competitor High Selling Price', 'Competitors', HC_SUPPLIER_1, 'Product Link 2',
   'Product Link 3', HC_SOURCE_PRICE, HC_CALC_PRICE, 'Image Link', 'DESCRIPTION'];
@@ -107,7 +108,7 @@ const HUNT_MIRROR_WHITELIST = HUNT_SHEET_HEADERS.filter(function (h) { return h 
 const HUNT_LIMITED_MAP = [
   ['Listing Update', null], ['Selected Date', HC_DATE_ADDED], ['Seasonal', 'Seasonal'],
   ['Main Keyword Terapeak link ', HC_KEYWORD], ['Image Link of avg sold price ', 'Image Link of avg sold price'],
-  ['Image Link of Zik analytics', 'Image Link of Zik analytics'], ['Terapeak overview', 'Terapeak overview'],
+  ['Image Link of Zik analytics', null], ['Terapeak overview', 'Terapeak overview'],
   ['Temu Link', 'Temu Link'], ['Product Link 1 Main supplier\n\n\nAdded in supplier sheet', HC_SUPPLIER_1],
   ['Product Link 2\n\n', 'Product Link 2'], ['Product Link 3', 'Product Link 3'], ['Ebay Link ', 'Ebay Link'],
   ['Title', HC_TITLE], ['Image Link ', 'Image Link'], ['IMAGE ', null], ['DESCRIPTION', 'DESCRIPTION'],

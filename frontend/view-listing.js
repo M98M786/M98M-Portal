@@ -38,7 +38,6 @@
     seasonal: 'Seasonal',
     keyword: 'Main Keyword Terapeak link ',
     avgImg: 'Image Link of avg sold price ',
-    zikImg: 'Image Link of Zik analytics',
     overview: 'Terapeak overview',
     temu: 'Temu Link',
     p1: 'Product Link 1 Main supplier\n\n\nAdded in supplier sheet',
@@ -543,8 +542,7 @@
     var shots = [
       { k: 'Image Link', v: lsVal(idx, LS_H.imageLink) },
       { k: 'IMAGE', v: lsVal(idx, LS_H.image) },
-      { k: 'Image Link of avg sold price', v: lsVal(idx, LS_H.avgImg) },
-      { k: 'Image Link of Zik analytics', v: lsVal(idx, LS_H.zikImg) }
+      { k: 'Image Link of avg sold price', v: lsVal(idx, LS_H.avgImg) }
     ];
     var cells = [], i, url, v;
     for (i = 0; i < shots.length; i++) {

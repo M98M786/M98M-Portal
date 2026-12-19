@@ -426,6 +426,18 @@ export default {
       'access-control-allow-headers': 'content-type',
     };
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+    /* 19 Dec 2026 (owner: "bring the Terapeak graphs here as images"): the hunt auto-fill's graph screenshots, served
+       read-only by an unguessable key so the form, the approval card and the hunting sheet can all show them. Nothing
+       else is reachable by GET; the key is 24 random characters and only the engine itself writes one (haTerapeakFields
+       draws each graph from Terapeak's numbers). Served with a no-script policy. */
+    if (req.method === 'GET') {
+      const m = new URL(req.url).pathname.match(/^\/hi\/img\/([a-z0-9]{24})\.svg$/);
+      if (m) {
+        const buf = await env.HOT.get('ha:img:' + m[1], { type: 'arrayBuffer' });
+        if (buf) return new Response(buf, { headers: { 'content-type': 'image/svg+xml', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' } });
+        return new Response('not found', { status: 404 });
+      }
+    }
     if (req.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405, cors);
 
     let body = {};
@@ -31618,7 +31630,7 @@ const LST_LIMITED_MAP = [
   { to: 'Seasonal', from: ['Seasonal'], def: '' },
   { to: 'Main Keyword Terapeak link ', from: ['Main Keyword Terapeak link'], def: '' },
   { to: 'Image Link of avg sold price ', from: ['Image Link of avg sold price'], def: '' },
-  { to: 'Image Link of Zik analytics', from: ['Image Link of Zik analytics'], def: '' },
+  { to: 'Image Link of Zik analytics', from: [], def: '' },   /* 19 Dec 2026: Zik retired — the lister column stays empty */
   { to: 'Terapeak overview', from: ['Terapeak overview'], def: '' },
   { to: 'Temu Link', from: ['Temu Link'], def: '' },
   { to: 'Product Link 1 Main supplier\n\n\nAdded in supplier sheet', from: ['Product Link 1 Main supplier\n\n\nAdded in supplier sheet', 'Product Link 1 Main supplier'], def: '' },
@@ -33075,8 +33087,134 @@ async function haEbayFill(env, ebayUrl) {
     'E-Bey Caluclator + £4': haMoney(proposed),
     'Image Link': p.image,
   };
-  return { item_id: id, fields, prime: p, keyword: kw, top3sum, similar: similar.length, reads: reads.length,
+  /* 19 Dec (owner: "a mechanism to cross-verify every number"): for every box, the pages the number came from — the form
+     shows them as short blue chips under the box, one click opens the page */
+  const enc = s => encodeURIComponent(s).replace(/%20/g, '+');
+  const searchUrl = 'https://www.ebay.co.uk/sch/i.html?_nkw=' + enc(kw);
+  const catSearch = 'https://www.ebay.co.uk/sch/' + (p.cat_id || '0') + '/i.html?_nkw=' + enc(primeToks.slice(0, 6).join(' '));
+  const lk = r => ['£' + haMoney(r.price) + (r.sold > 0 ? ' · ' + r.sold + ' sold' : ''), r.url];
+  const src = {
+    'Main Keyword Terapeak link': [['eBay search', searchUrl], ['Market searched', catSearch]],
+    'Title': [['Prime listing', p.url]],
+    'Category': [['Prime listing', p.url], ['Category on eBay', 'https://www.ebay.co.uk/sch/' + (p.cat_id || '0') + '/i.html']],
+    'Total Competitors on main keyword': [['eBay search', searchUrl]],
+    'Ebay Link': [['Prime listing', p.url]],
+    'Prime Competitor Selling Price': [['Prime listing', p.url]],
+    'High Price Link': high ? [lk(high)] : [],
+    'Competitor High Selling Price': high ? [lk(high)] : [],
+    'Competitors': [['Market searched', catSearch]].concat(reads.filter(r => r.id !== id).map(lk)),
+    'TOP THREE SALES': top3.map(lk),
+    'Price Range ANALYSIS': selling.map(lk),
+    'E-Bey Caluclator + £4': [['Prime listing', p.url]],
+    'Image Link': p.image ? [['Image', p.image]] : [],
+  };
+  return { item_id: id, fields, src, prime: p, keyword: kw, top3sum, similar: similar.length, reads: reads.length,
     notes: ['Sold counts are eBay\u2019s own per-listing totals (all time), not Terapeak\u2019s 30 days.', 'Proposed price is set against the prime competitor (' + haMoney(p.price) + ') — check the profit card before submitting.'] };
+}
+
+/* Terapeak's own graph, redrawn from Terapeak's own numbers: units sold per day/week (bars, left scale) and the average
+   sold price (line, right scale). eBay's page may not send anything out, so the engine draws it. s = { t0, step, a, q }. */
+function haTpSvg(s, label, kw) {
+  const W = 720, H = 320, X0 = 54, X1 = 664, Y0 = 52, Y1 = 270, n = s.q.length;
+  const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const qMax = Math.max(1, ...s.q.filter(v => v != null));
+  const av = s.a.filter(v => v != null), aLo = av.length ? Math.min(...av) : 0, aHi = av.length ? Math.max(...av) : 1;
+  const pad = Math.max(0.5, (aHi - aLo) * 0.15), lo = Math.max(0, aLo - pad), hi = aHi + pad;
+  const bw = (X1 - X0) / n, x = i => X0 + bw * i + bw / 2;
+  const yq = v => Y1 - (v / qMax) * (Y1 - Y0), ya = v => Y1 - ((v - lo) / (hi - lo)) * (Y1 - Y0);
+  const day = i => { const d = new Date(Date.parse(s.t0 + 'T12:00:00Z') + i * s.step * 864e5); return d.getUTCDate() + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getUTCMonth()] + (s.step > 1 ? ' ' + String(d.getUTCFullYear()).slice(2) : ''); };
+  const out = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="Arial,Helvetica,sans-serif">',
+    '<rect width="' + W + '" height="' + H + '" fill="#fff"/>',
+    '<text x="14" y="22" font-size="15" font-weight="700" fill="#111">' + esc('Terapeak \u00b7 ' + kw + ' \u00b7 eBay UK \u00b7 ' + label) + '</text>',
+    '<rect x="' + (W - 300) + '" y="31" width="12" height="9" fill="#8fb8f6"/><text x="' + (W - 284) + '" y="40" font-size="11" fill="#444">Units sold per ' + (s.step > 1 ? 'week' : 'day') + '</text>',
+    '<line x1="' + (W - 150) + '" y1="36" x2="' + (W - 136) + '" y2="36" stroke="#e8590c" stroke-width="2.5"/><text x="' + (W - 130) + '" y="40" font-size="11" fill="#444">Avg sold price</text>'];
+  for (let k = 0; k <= 4; k++) {
+    const y = Y0 + (Y1 - Y0) * k / 4;
+    out.push('<line x1="' + X0 + '" y1="' + y + '" x2="' + X1 + '" y2="' + y + '" stroke="#e9ecef"/>',
+      '<text x="' + (X0 - 6) + '" y="' + (y + 4) + '" font-size="10" fill="#5a6b85" text-anchor="end">' + Math.round(qMax * (4 - k) / 4).toLocaleString('en-GB') + '</text>',
+      '<text x="' + (X1 + 6) + '" y="' + (y + 4) + '" font-size="10" fill="#c0490a">\u00a3' + (hi - (hi - lo) * k / 4).toFixed(2) + '</text>');
+  }
+  s.q.forEach((v, i) => { if (v != null) out.push('<rect x="' + (x(i) - bw * 0.36).toFixed(1) + '" y="' + yq(v).toFixed(1) + '" width="' + (bw * 0.72).toFixed(1) + '" height="' + (Y1 - yq(v)).toFixed(1) + '" fill="#8fb8f6"/>'); });
+  const pts = s.a.map((v, i) => v == null ? null : x(i).toFixed(1) + ',' + ya(v).toFixed(1)).filter(Boolean);
+  if (pts.length > 1) out.push('<polyline points="' + pts.join(' ') + '" fill="none" stroke="#e8590c" stroke-width="2.5" stroke-linejoin="round"/>');
+  for (const i of [0, Math.floor((n - 1) / 2), n - 1]) out.push('<text x="' + x(i).toFixed(1) + '" y="' + (Y1 + 16) + '" font-size="10" fill="#5a6b85" text-anchor="middle">' + esc(day(i)) + '</text>');
+  const tq = s.q.reduce((t, v) => t + (v || 0), 0);
+  out.push('<text x="14" y="' + (H - 10) + '" font-size="11" fill="#444">' + esc(tq.toLocaleString('en-GB') + ' units sold in the period \u00b7 source: eBay Terapeak (Seller Hub \u203a Research), read ' + new Date().toISOString().slice(0, 10)) + '</text></svg>');
+  return out.join('');
+}
+
+/* Terapeak's raw numbers (from the Terapeak Chrome) → the hunt boxes + their source chips. tp = { keyword, r30, r90, r730 },
+   each range { url, avg, min, max, sold, sellers, str, revenue, free_ship, top: [{ title, url, sold, price }], series: { t0, step, a, q } }.
+   The engine draws each range's graph (haTpSvg), stores it and puts its address in the image boxes. Returns the cleaned tp
+   for the form's Terapeak panel, or null. Boxes are only written from numbers Terapeak gave. */
+async function haTerapeakFields(env, tpIn, f, chips) {
+  if (!tpIn || typeof tpIn !== 'object') return null;
+  const num = v => { const n = Number(String(v == null ? '' : v).replace(/[£,%\s]/g, '')); return isFinite(n) ? n : null; };
+  const https = u => /^https:\/\//.test(String(u || '')) ? String(u).slice(0, 600) : '';
+  const series = s => {
+    if (!s || typeof s !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(String(s.t0 || ''))) return null;
+    const arr = v => (Array.isArray(v) ? v : []).slice(0, 120).map(x => (x == null || x === '') ? null : num(x));
+    const o = { t0: s.t0, step: Number(s.step) === 7 ? 7 : 1, a: arr(s.a), q: arr(s.q) };
+    return o.q.length >= 2 && o.a.length === o.q.length ? o : null;
+  };
+  const clean = r => {
+    if (!r || typeof r !== 'object') return null;
+    const o = { url: https(r.url), img: '', avg: num(r.avg), min: num(r.min), max: num(r.max), sold: num(r.sold), sellers: num(r.sellers),
+      str: num(r.str), revenue: num(r.revenue), free_ship: num(r.free_ship), series: series(r.series),
+      top: (Array.isArray(r.top) ? r.top : []).slice(0, 10).map(t => ({ title: String(t.title || '').slice(0, 120), url: https(t.url), sold: num(t.sold), price: num(t.price) })).filter(t => t.sold != null) };
+    return (o.sold != null || o.avg != null) ? o : null;
+  };
+  const tp = { keyword: String(tpIn.keyword || '').slice(0, 80), r30: clean(tpIn.r30), r90: clean(tpIn.r90), r730: clean(tpIn.r730) };
+  if (!tp.r30 && !tp.r90 && !tp.r730) return null;
+  for (const [rk, label] of [['r30', 'Last 30 days'], ['r90', 'Last 90 days'], ['r730', 'Last 2 years']]) {
+    const r = tp[rk];
+    if (!r || !r.series) continue;
+    try {
+      const rnd = new Uint8Array(24); crypto.getRandomValues(rnd);
+      const key = Array.from(rnd, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+      await env.HOT.put('ha:img:' + key, haTpSvg(r.series, label, tp.keyword));
+      r.img = 'https://m98m-engine.m98m786.workers.dev/hi/img/' + key + '.svg';
+    } catch (e) { /* a graph that cannot be stored leaves its box for the hunter */ }
+    delete r.series;
+  }
+  const g = n => n == null ? '' : Math.round(n).toLocaleString('en-GB');
+  const m = n => n == null ? '' : '£' + Number(n).toFixed(2);
+  const tchip = (lbl, r) => r && r.url ? [lbl, r.url] : null;
+  const add = (col, list) => { const l = list.filter(Boolean); if (l.length) chips[col] = l.concat(chips[col] || []).slice(0, 12); };
+  const a = tp.r30, b = tp.r90, c = tp.r730;
+  if (a && a.str != null) { f['Sell Through'] = a.str.toFixed(1) + '% (Terapeak, last 30 days)'; add('Sell Through', [tchip('Terapeak 30 d', a)]); }
+  const units = [a && a.sold != null ? '30 d: ' + g(a.sold) + ' sold' + (a.sellers != null ? ' by ' + g(a.sellers) + ' sellers' : '') : '',
+    b && b.sold != null ? '90 d: ' + g(b.sold) + ' (' + g(b.sold / 3) + '/month)' : '',
+    c && c.sold != null ? '2 y: ' + g(c.sold) + ' (' + g(c.sold / 24) + '/month)' : ''].filter(Boolean);
+  if (units.length) {
+    let trend = '';
+    if (a && b && a.sold != null && b.sold) { const r = a.sold / (b.sold / 3); trend = r >= 1.15 ? ' · rising (last month ' + Math.round((r - 1) * 100) + '% above the 90-day pace)' : r <= 0.85 ? ' · falling (last month ' + Math.round((1 - r) * 100) + '% below the 90-day pace)' : ' · steady'; }
+    f['Sold Unit ANALYSIS'] = units.join(' · ') + trend;
+    add('Sold Unit ANALYSIS', [tchip('Terapeak 30 d', a), tchip('Terapeak 90 d', b), tchip('Terapeak 2 y', c)]);
+  }
+  if (a && a.avg != null) {
+    f['Price Range ANALYSIS'] = (a.min != null && a.max != null ? m(a.min) + ' – ' + m(a.max) + ', ' : '') + 'average sold ' + m(a.avg) + ' (Terapeak, 30 days)' +
+      (c && c.avg != null ? ' · 2-year average ' + m(c.avg) : '');
+    add('Price Range ANALYSIS', [tchip('Terapeak 30 d', a), tchip('Terapeak 2 y', c)]);
+  }
+  if (a && a.top.length) {
+    const t3 = a.top.slice().sort((x, y) => y.sold - x.sold).slice(0, 3);
+    f['TOP THREE SALES'] = t3.map(t => g(t.sold)).join(' / ') + ' (Terapeak, last 30 days)';
+    add('TOP THREE SALES', t3.map(t => t.url ? [g(t.sold) + ' sold · ' + m(t.price), t.url] : null).concat([tchip('Terapeak 30 d', a)]));
+  }
+  if (a && a.img) { f['Terapeak overview'] = a.img; add('Terapeak overview', [tchip('Terapeak 30 d', a), ['Graph', a.img]]); }
+  if (b && b.img) { f['Terapeak Second Page'] = b.img; add('Terapeak Second Page', [tchip('Terapeak 90 d', b), ['Graph', b.img]]); }
+  if (c && c.img) { f['Image Link of avg sold price'] = c.img; add('Image Link of avg sold price', [tchip('Terapeak 2 y', c), ['Graph', c.img]]); }
+  /* the price to list at, from what buyers actually paid (Terapeak) rather than from one competitor */
+  if (a && a.top.length && a.avg != null) {
+    const best = a.top.slice().sort((x, y) => y.sold - x.sold).slice(0, 5).filter(t => t.price != null);
+    if (best.length) {
+      const w = best.reduce((t, x) => t + x.sold, 0), wp = best.reduce((t, x) => t + x.sold * x.price, 0) / (w || 1);
+      tp.best5_price = Math.round(wp * 100) / 100;
+      tp.best5_sold = w;
+    }
+  }
+  return tp;
 }
 
 /* ---------- the outcome loop ---------- */
@@ -44883,7 +45021,7 @@ const ROUTES = {
       if (ali && !pid) throw new Error('SAY: that AliExpress link has no product number — paste the item link (aliexpress.com/item/…)');
       /* 19 Dec (owner: "Yes, cache it"): one listing's eBay research is kept 6 hours, so a repeat press — a second
          hunter, a retry, a re-paste — answers at once instead of spending ~9 s and ~8 eBay calls again */
-      const ck = 'ha:fill:' + haItemId(p.ebay_url);
+      const ck = 'ha:fill2:' + haItemId(p.ebay_url);   /* fill2: carries the source chips */
       let r = null;
       if (haItemId(p.ebay_url)) { try { const c = await ctx.env.HOT.get(ck); if (c) { r = JSON.parse(c); r.cached = true; } } catch (e) { r = null; } }
       if (!r) {
@@ -44898,7 +45036,8 @@ const ROUTES = {
           .bind(String(ctx.email || ctx.user.email || '').slice(0, 80), r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now).run();
         job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
       }
-      return { fields: r.fields, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached };
+      if (pid) r.src = Object.assign({}, r.src || {}, { 'Product Link 1 Main supplier': [['AliExpress page', 'https://www.aliexpress.com/item/' + pid + '.html']] });
+      return { fields: r.fields, src: r.src || {}, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached };
     },
   },
   huntAutofillJob: {
@@ -44907,8 +45046,10 @@ const ROUTES = {
       await haSchema(ctx.env);
       const row = await ctx.env.DB.prepare('SELECT id, status, created_at, done_at, result_json, note, draft_title FROM ha_jobs WHERE id = ?1').bind(Number(p.job_id) || 0).first();
       if (!row) throw new Error('SAY: auto-fill job not found');
-      let fields = {}; try { fields = row.result_json ? JSON.parse(row.result_json) : {}; } catch (e) {}
-      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields };
+      let res = {}; try { res = row.result_json ? JSON.parse(row.result_json) : {}; } catch (e) {}
+      /* 19 Dec: result_json is {fields, src, tp}; older jobs stored the fields object alone */
+      const fields = res && res.fields && typeof res.fields === 'object' ? res.fields : res;
+      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp: (res && res.tp) || null };
     },
   },
   huntAutofillQueue: {
@@ -44930,11 +45071,19 @@ const ROUTES = {
       const keep = ['Title', 'DESCRIPTION', 'Source Price', 'Product Link 2', 'Product Link 3', 'Image Link', 'Comment'];
       const f = {}; const src = p.fields && typeof p.fields === 'object' ? p.fields : {};
       for (const k of keep) if (src[k] != null && String(src[k]).trim() !== '') f[k] = String(src[k]).slice(0, k === 'DESCRIPTION' ? 4000 : 400);
+      /* the source chips the run saw (supplier pages, search) — label + https link only */
+      const chips = {};
+      const okChip = c => Array.isArray(c) && c.length === 2 && /^https:\/\//.test(String(c[1])) ? [String(c[0]).slice(0, 40), String(c[1]).slice(0, 600)] : null;
+      if (p.src && typeof p.src === 'object') for (const k of Object.keys(p.src).slice(0, 40)) { const list = (Array.isArray(p.src[k]) ? p.src[k] : []).map(okChip).filter(Boolean).slice(0, 12); if (list.length) chips[k] = list; }
+      /* 19 Dec 2026 (owner: "go to Terapeak — 30 days, 90 days, 2 years, and bring the graphs"): Terapeak's own numbers
+         arrive raw from Hasib's Chrome; the engine writes the boxes, so every hunt reads the same way and every figure has
+         the Terapeak page it came from. */
+      const tp = await haTerapeakFields(ctx.env, p.tp, f, chips);
       /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
          (the note says the backups are missing); only a run that got nothing goes back in the queue */
       const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((f.Title && f['Source Price']) ? 'done' : 'pending') : 'done';
       await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-        .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify(f), String(p.note || '').slice(0, 300)).run();
+        .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify({ fields: f, src: chips, tp }), String(p.note || '').slice(0, 300)).run();
       return { job_id: id, status, fields: Object.keys(f) };
     },
   },
