@@ -457,6 +457,7 @@ export default {
     if (!ipFree && route.auth !== 'public' && throttleLocked(THROTTLE, callerIp, Date.now())) {
       return json({ ok: false, error: 'auth' }, 200, cors);
     }
+    const tReq = Date.now();   /* 19 Dec: sign-in check time is reported with each answer too */
     try {
       if (route.auth === 'sync') {
         if (String(body.key || '') !== (await secret(env, 'SYNC_KEY'))) throw new AuthError('auth');
@@ -566,7 +567,7 @@ export default {
           ).bind(action, String(msTaken)).run();
         } catch (e) { /* never let telemetry fail the page */ }
       }
-      return json({ ok: true, data }, 200, cors);
+      return json({ ok: true, data, ms: msTaken, auth_ms: t0 - tReq }, 200, cors);   /* ms: server time, so "slow" can be split engine vs network from the page */
     } catch (e) {
       /* daily security telemetry: every refused call ticks a counter the nightly
          securitySweep reads — a spike means someone is probing the portal */
