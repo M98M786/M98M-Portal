@@ -33149,7 +33149,8 @@ function haTpSvg(s, label, kw) {
    for the form's Terapeak panel, or null. Boxes are only written from numbers Terapeak gave. */
 async function haTerapeakFields(env, tpIn, f, chips) {
   if (!tpIn || typeof tpIn !== 'object') return null;
-  const num = v => { const n = Number(String(v == null ? '' : v).replace(/[£,%\s]/g, '')); return isFinite(n) ? n : null; };
+  /* a figure Terapeak does not give (the 2-year sell-through) stays blank — Number('') would make it 0 */
+  const num = v => { const s = String(v == null ? '' : v).replace(/[£,%\s]/g, ''); if (s === '') return null; const n = Number(s); return isFinite(n) ? n : null; };
   const https = u => /^https:\/\//.test(String(u || '')) ? String(u).slice(0, 600) : '';
   const series = s => {
     if (!s || typeof s !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(String(s.t0 || ''))) return null;

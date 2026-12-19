@@ -750,7 +750,7 @@
       api('huntAutofill', { ebay_url: eb, ali_url: al }).then(function (d) {
         b.disabled = false;
         huAfApply(d.fields || {}, '', d.src || {});
-        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '' } : null;
+        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al } : null;
         if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
         huAfMsg('Filled from eBay' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
           (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
@@ -770,7 +770,21 @@
       };
       ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
     }
-    try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
+    /* coming back to the page: the eBay research is re-applied first from the engine's saved copy (0.3 s), THEN the
+       supplier + Terapeak poll runs, so the better supplier title and Terapeak figures land last and stay */
+    try {
+      var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null');
+      if (saved && saved.job) {
+        HU_AF = saved;
+        if (saved.ebay && huEl('huAfEbay') && !huStr(huEl('huAfEbay').value)) { huEl('huAfEbay').value = saved.ebay; lastPre = saved.ebay; }
+        if (saved.ali && huEl('huAfAli') && !huStr(huEl('huAfAli').value)) { huEl('huAfAli').value = saved.ali; }
+        if (saved.ebay) {
+          huAfMsg('Restoring this item\u2019s research\u2026');
+          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huAfStartPoll(); })
+            .catch(function () { huAfStartPoll(); });
+        } else { huAfStartPoll(); }
+      }
+    } catch (e) {}
   }
 
   function huSection(sec) {
