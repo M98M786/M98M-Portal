@@ -1343,3 +1343,57 @@ engine-only write in the shell lists) fills EMPTY variation cells only, on rows 
 
 **Open.** The next real Replacement press is the first to write the variation itself. A tab that reloads on a new
 `version.txt` drops a background loop run from the page: the first backfill attempt was lost that way and was re-run.
+
+---
+
+## 2026-12-19 04:05 UTC · WINDOWS · CS refund box: Send in passes; every CS box reads its database in parallel
+
+**What was done (owner, with a screenshot of six rows stuck on "Sending…": "why so slow — refunds were instant until
+yesterday — and check the whole system; remove anything else slowing it").** Cause: the press read the Midnight sheet
+(7 s) and made three database trips per row before answering. Then one 30-second `waitUntil` job did all the eBay work,
+with no per-call timeout and no resume. Tonight it died and the rows sat on SENDING until a second press (02:20 UTC) sent
+all six in 9 s. Each refund was paid once.
+
+Refund Send now works like this:
+- `csRefundBoxSend` claims the rows in one `DB.batch` and answers.
+- Passes (`csRefundBoxRunner`, 4 lanes, budget from the pass's own start) take rows one at a time with a `run_at` mark
+  (`csRefundBoxTake`, a conditional update).
+- `posting_at` is set before the money call. `csRefundBoxSweep` closes out rows no pass can finish: a call that went
+  out unanswered becomes SENT if the Engine recorded the refund, else FAILED "eBay is read first"; a row past 15 min or
+  `RB_MAX_RUNS` that never posted becomes FAILED with nothing sent.
+- Every box read kicks the next pass (`csRefundBoxKick`), and the `*/2` cron runs `csRefundBoxTick` as the fallback.
+- The page watch reads `{lite, refs}`.
+
+Then the rest of the CS page: the reads in `csRefundBox`, `csStepIn`, `csCancelBox`, `csShadowBoard`,
+`csPostOrderBoard`, `csMonthBase`/`csMonthMoney` and `csOrderEarnings` go out in `Promise.all`. The refund box's kick
+and unwritten-sheet retry run behind the answer (`ctx.waitUntil`). `csCancelBox` does one `IN (…)` read per kind (90 at
+a time) instead of up to three trips per row. `ensureStepIn` makes one `DB.batch` of CREATEs plus `PRAGMA table_info`,
+and ALTERs only missing columns (2 trips instead of 13). Left alone: `ensureCsShadowSchema` (already PRAGMA-based),
+`csPoSchema`, `ensureCsAutoSchema`, and the ads tool's `adtDdlRun` (its unit suite cannot run on this PC).
+
+**Files and commits.** `engine/worker.js`, `frontend/view-csShadow.js` (lite watch, stale-posting labels), CHANGELOG.
+- 0bc90bb + build df245d1 (20261219-0320); engine guard redeployed 03:22 UTC.
+- 88d832a + build 6602df4 (20261219-0357); redeployed 03:59 UTC, 26 cron slots match.
+
+**Verified.**
+- Off-line:
+  - 85 refund-pass checks (node:sqlite, fake eBay and bridge, scaled time);
+  - 134 old-vs-new route checks on one seeded database (same answers, also with each table's reads failing; the exact
+    SQL of both versions logged);
+  - page tests 99/99.
+- Live, read-only, warm (before → after):
+  - `csRefundBox` 2.5–3.7 s → 0.6 s, lite 0.9–1.4 s → 0.25 s;
+  - `csStepIn` ~4.5 s → 0.6–0.9 s;
+  - `csCancelBox` ~4.3 s → 0.9–1.7 s;
+  - `csShadowBoard {days:7}` 2.3–2.7 s → 0.9–1.2 s;
+  - `csPostOrderBoard {days:60}` 2.3–2.5 s → 1.4–1.7 s.
+- Every answer keeps all its keys and its size.
+- All refund, cleared and cancellation rows carry their earning, and both boxes show the same month money.
+- `csRefundBoxTick`, `csLiveWatch`, `csStepInCron` and `ttListingWarm` ran OK after the deploy, with no job errors since.
+
+**Open.**
+- No Send was pressed in testing, so the owner's next press is the first real run of the pass path.
+- The case board (~1 MB) and post-order board (~0.7 MB) answers are large; most of their time left is transfer.
+- `csRefundBoxRecordOnly` racing a pass's POST window can lose only the audit/bell line (never doubles money).
+- `scripts/adtool-test.js` was not run here (it reads worker.js). Its regex `/\[adsIntraday, adsItemsWatched\]/` has not
+  matched the */2 cron list since 7 Dec.

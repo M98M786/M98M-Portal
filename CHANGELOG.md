@@ -1,3 +1,30 @@
+## 19 Dec 2026 — CS refund box: Send answers at once, the eBay work runs in passes; every CS box reads faster
+
+- Owner, with a screenshot of six refund-box rows stuck on "Sending… ✓ all 6/7 checks passed": "check why it takes so long — refunds were instant until yesterday — and check the whole system; remove anything else that slows it".
+- Cause: Send did its own work before answering: a 7-second read of the Midnight sheet, then three database trips per row, one after another. After that, the eBay work ran as one background job with a 30-second limit, no time limit on each eBay call and no way to pick up where it stopped. Tonight that job ran out of time and the rows stayed on "Sending…". A second press at 02:20 UK sent all six in 9 seconds. Each of the six refunds was paid once; none twice.
+- Now Send claims the ticked rows in one database trip and answers in about a second. The eBay work runs in passes:
+  - each pass works up to 4 rows at once, and every eBay call has its own time limit;
+  - a pass that runs short of time hands its unfinished rows to the next pass;
+  - a pass takes a row with its own mark (a conditional update), so two passes never work the same row.
+- The money call is marked before it goes out. A row whose call went out without an answer is never sent again by itself: if the Engine records the refund the row shows SENT, otherwise FAILED with "press Send again: eBay is read first". A row that waited 15 minutes or 4 passes and never got as far as eBay is FAILED, with nothing sent.
+- Every read of the box starts the next pass when a row is waiting. A two-minute cron tick (`csRefundBoxTick`) does the same when nobody has the page open. The page's watch after Send reads only the rows it sent (`lite`).
+- The rest of the CS page: every box did its database reads one after another (about 120 ms each). Now they go out together:
+  - refund box: the next-pass check and the unwritten-sheet retry run behind the answer;
+  - step-in box: nine reads together, and its table check takes 2 trips on a new worker instead of 13;
+  - cancellations box: one read per kind for all its requests, instead of up to three per request;
+  - case board, post-order board, the month's money and the order earnings: each one's reads together.
+- Live, warm reads, before → after:
+  - refund box: 2.5–3.7 s → 0.6 s; its watch read after Send: 0.9–1.4 s → 0.25 s;
+  - step-in box: about 4.5 s → 0.6–0.9 s;
+  - cancellations box: about 4.3 s → 0.9–1.7 s;
+  - case board (7 days): 2.3–2.7 s → 0.9–1.2 s;
+  - post-order board (60 days): 2.3–2.5 s → 1.4–1.7 s.
+- Tested off-line:
+  - 85 refund-pass checks with a stand-in database, eBay and sheet (slow eBay, a pass that dies, two passes at once, the sweep);
+  - 134 checks that the old and new box reads give identical answers on the same database, also with each table's reads failing in turn;
+  - the 99 page checks still pass.
+- Not changed: the case board (about 1 MB) and post-order board (about 0.7 MB) answers are large. Most of their remaining time is spent moving that much data.
+
 ## 18 Dec 2026 — CS Replacement: the pink row carries the variation the buyer bought
 
 - Owner, on two pink replacement rows of a day tab: "the protocol and the details are right, but you are not putting the variation — put the variation of the product the customer purchased in its variation cell, so it is clear which variation goes; ensure it from now on and correct the ones already made, including these two".
