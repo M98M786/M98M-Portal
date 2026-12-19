@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-0320';
+var BUILD = '20261219-0323';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -26241,7 +26241,8 @@ VIEWS.dashboard = {
     var d = HI.data, rows = d.rows || [], f = HI.f;
     var cnt = function (fn) { return rows.filter(fn).length; };
     var kwCounts = {}; rows.forEach(function (r) { String(r.kws || '').split('|').forEach(function (k) { if (k) kwCounts[k] = (kwCounts[k] || 0) + 1; }); });
-    var kwList = Object.keys(kwCounts).sort(function (a, b) { return kwCounts[b] - kwCounts[a]; }).slice(0, 40);
+    /* prime competitors read for the approval scorecards sit under kw "prime:<hunt id>" — not a chip */
+    var kwList = Object.keys(kwCounts).filter(function (k) { return k.indexOf('prime:') !== 0; }).sort(function (a, b) { return kwCounts[b] - kwCounts[a]; }).slice(0, 40);
     var list = hiFilterRows();
     var typing = document.activeElement && document.activeElement.id === 'hiQ';
     var h = '<div class="hi-row"><span class="lab">Show</span>' + hiBoxes([

@@ -185,7 +185,8 @@
     var d = HI.data, rows = d.rows || [], f = HI.f;
     var cnt = function (fn) { return rows.filter(fn).length; };
     var kwCounts = {}; rows.forEach(function (r) { String(r.kws || '').split('|').forEach(function (k) { if (k) kwCounts[k] = (kwCounts[k] || 0) + 1; }); });
-    var kwList = Object.keys(kwCounts).sort(function (a, b) { return kwCounts[b] - kwCounts[a]; }).slice(0, 40);
+    /* prime competitors read for the approval scorecards sit under kw "prime:<hunt id>" — not a chip */
+    var kwList = Object.keys(kwCounts).filter(function (k) { return k.indexOf('prime:') !== 0; }).sort(function (a, b) { return kwCounts[b] - kwCounts[a]; }).slice(0, 40);
     var list = hiFilterRows();
     var typing = document.activeElement && document.activeElement.id === 'hiQ';
     var h = '<div class="hi-row"><span class="lab">Show</span>' + hiBoxes([
