@@ -32465,7 +32465,7 @@ const HI_DEFAULT_RULES = {
 };
 /* the elements that wait for the AliExpress API, each with how it works TODAY and the deficiency that leaves */
 const HI_WAITING = [
-  { key: 'supplier_search', chrome: 'blocked', chrome_note: 'AliExpress shows a robot check on its SEARCH page even in Hasib\u2019s own Chrome. Product pages read fine; candidate searches run only once the check is ticked by hand.', label: 'Supplier search for every candidate', deficiency: 'moderate',
+  { key: 'supplier_search', chrome: 'partly', chrome_note: 'Running since 19 Dec 20:42 UK (Hasib ticked the search page\u2019s robot check): the 2 best-scored candidates with no fleet match are searched each hour and their top suppliers read. If the check comes back, searches pause until he ticks it again.', label: 'Supplier search for every candidate', deficiency: 'moderate',
     today: 'Every candidate is matched against the fleet\u2019s own supplier links by title (instant). Candidates with no fleet match are searched on AliExpress by the office-PC reader, two an hour at a person\u2019s pace, best-scored first.',
     after: 'Every candidate gets its AliExpress search in seconds — all of them, every day.' },
   { key: 'supplier_bar', chrome: 'partly', chrome_note: 'Every supplier page read in Hasib\u2019s Chrome gives rating, sold, store feedback and ship-to-UK. New candidates still need the search page (see above).', label: 'The 3–5 suppliers at 4.3+ / 300–1,000+ sold gate', deficiency: 'moderate',
