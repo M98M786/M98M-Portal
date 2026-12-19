@@ -662,6 +662,20 @@
           (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
       }).catch(function (e) { b.disabled = false; huAfMsg('Auto-fill failed: ' + e.message); });
     };
+    /* 19 Dec (owner: "microseconds"): the eBay research starts the moment a listing link is pasted, not when the button
+       is pressed — the engine keeps it 6 hours, so the press that follows answers from the saved research at once */
+    var ebIn = huEl('huAfEbay'), lastPre = '';
+    if (ebIn) {
+      var pre = function () {
+        var v = huStr(ebIn.value);
+        if (!/\/itm\/|\b\d{12}\b/.test(v) || v === lastPre) { return; }
+        lastPre = v;
+        api('huntAutofill', { ebay_url: v, ali_url: '' }).then(function () {
+          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — paste the AliExpress link and press Auto-fill.'); }
+        }).catch(function () { lastPre = ''; });
+      };
+      ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
+    }
     try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
   }
 

@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-2242';
+var BUILD = '20261219-2247';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -27813,6 +27813,20 @@ VIEWS.dashboard = {
           (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
       }).catch(function (e) { b.disabled = false; huAfMsg('Auto-fill failed: ' + e.message); });
     };
+    /* 19 Dec (owner: "microseconds"): the eBay research starts the moment a listing link is pasted, not when the button
+       is pressed — the engine keeps it 6 hours, so the press that follows answers from the saved research at once */
+    var ebIn = huEl('huAfEbay'), lastPre = '';
+    if (ebIn) {
+      var pre = function () {
+        var v = huStr(ebIn.value);
+        if (!/\/itm\/|\b\d{12}\b/.test(v) || v === lastPre) { return; }
+        lastPre = v;
+        api('huntAutofill', { ebay_url: v, ali_url: '' }).then(function () {
+          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — paste the AliExpress link and press Auto-fill.'); }
+        }).catch(function () { lastPre = ''; });
+      };
+      ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
+    }
     try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
   }
 
