@@ -32979,14 +32979,30 @@ async function haEbayFill(env, ebayUrl) {
   if (p.cat_id) params.category_ids = p.cat_id;
   const s1 = await hiBrowse(env, 'item_summary/search', params);
   const sums = Array.isArray(s1.itemSummaries) ? s1.itemSummaries : [];
-  /* main keyword: the 2–3 word run of the prime title that most of the market's titles share */
+  /* main keyword (19 Dec: "automatic rolling" won for a cat toy ball — adjectives shared by every title beat the noun).
+     Now the keyword must hold the PRODUCT NOUN: a word of the eBay category's own name (Toys → toy), else the title word
+     most of the market shares that is not a modifier. The best 2–4 word run of the title around it wins, longer runs
+     preferred when the market still uses them. */
   const docs = sums.map(it => ' ' + hiTokens(it.title).join(' ') + ' ');
+  const sing = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/(ch|sh|x)es$/, '$1').replace(/s$/, '') : w;
+  const HA_MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|\d+\w*)$/;
+  const df1 = w => docs.filter(d => d.indexOf(' ' + w + ' ') >= 0 || d.indexOf(' ' + w + 's ') >= 0).length;
+  const leaf = hiTokens((p.cat[p.cat.length - 1] || '') + ' ' + (p.cat[p.cat.length - 2] || '')).map(sing);
+  const scan = primeToks.slice(0, 12);
+  let heads = scan.filter(w => leaf.indexOf(sing(w)) >= 0 && !HA_MOD.test(w));
+  if (!heads.length) heads = scan.filter(w => !HA_MOD.test(w)).sort((a, b) => df1(b) - df1(a)).slice(0, 1);
   let kw = '', best = -1;
-  for (let n = 3; n >= 2; n--) for (let i = 0; i + n <= primeToks.length && i < 10; i++) {
-    const ph = primeToks.slice(i, i + n).join(' ');
-    const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0).length * (n === 3 ? 1.25 : 1);
-    if (df > best) { best = df; kw = ph; }
+  for (let n = 4; n >= 2; n--) for (let i = 0; i + n <= scan.length; i++) {
+    const run = scan.slice(i, i + n);
+    if (!run.some(w => heads.indexOf(w) >= 0)) continue;
+    if (HA_MOD.test(run[run.length - 1]) && n > 2) continue;           /* "cat toy ball electric" — never end on a modifier */
+    const ph = run.join(' ');
+    const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0).length;
+    const mods = run.filter(w => HA_MOD.test(w)).length;
+    const score = df * (1 + 0.35 * (n - 2)) * (mods ? 0.6 : 1);
+    if (df >= 2 && score > best) { best = score; kw = ph; }
   }
+  if (!kw && heads.length) { const i = scan.indexOf(heads[0]); kw = scan.slice(Math.max(0, i - 1), i + 1).join(' '); }
   if (!kw) kw = primeToks.slice(0, 3).join(' ');
   const s2 = await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 });
   const total = Number(s2.total) || 0;
