@@ -44880,7 +44880,15 @@ const ROUTES = {
       const ali = String(p.ali_url || '').trim();
       const pid = (ali.match(/\/item\/(?:[^\/]*\/)?(\d{7,})/) || ali.match(/(\d{12,})/) || [])[1] || '';
       if (ali && !pid) throw new Error('SAY: that AliExpress link has no product number — paste the item link (aliexpress.com/item/…)');
-      const r = await haEbayFill(ctx.env, p.ebay_url);
+      /* 19 Dec (owner: "Yes, cache it"): one listing's eBay research is kept 6 hours, so a repeat press — a second
+         hunter, a retry, a re-paste — answers at once instead of spending ~9 s and ~8 eBay calls again */
+      const ck = 'ha:fill:' + haItemId(p.ebay_url);
+      let r = null;
+      if (haItemId(p.ebay_url)) { try { const c = await ctx.env.HOT.get(ck); if (c) { r = JSON.parse(c); r.cached = true; } } catch (e) { r = null; } }
+      if (!r) {
+        r = await haEbayFill(ctx.env, p.ebay_url);
+        try { await ctx.env.HOT.put(ck, JSON.stringify(r), { expirationTtl: 6 * 3600 }); } catch (e) { /* cache is best-effort */ }
+      }
       if (pid) r.fields['Product Link 1 Main supplier'] = 'https://www.aliexpress.com/item/' + pid + '.html';
       let job = null;
       if (pid) {
@@ -44889,7 +44897,7 @@ const ROUTES = {
           .bind(String(ctx.email || ctx.user.email || '').slice(0, 80), r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now).run();
         job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
       }
-      return { fields: r.fields, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads };
+      return { fields: r.fields, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached };
     },
   },
   huntAutofillJob: {

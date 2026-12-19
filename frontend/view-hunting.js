@@ -658,7 +658,7 @@
         huAfApply(d.fields || {}, '');
         HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '' } : null;
         if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
-        huAfMsg('Filled from eBay: keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
+        huAfMsg('Filled from eBay' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
           (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
       }).catch(function (e) { b.disabled = false; huAfMsg('Auto-fill failed: ' + e.message); });
     };
