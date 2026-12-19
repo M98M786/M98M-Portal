@@ -44868,7 +44868,9 @@ const ROUTES = {
       const keep = ['Title', 'DESCRIPTION', 'Source Price', 'Product Link 2', 'Product Link 3', 'Image Link', 'Comment'];
       const f = {}; const src = p.fields && typeof p.fields === 'object' ? p.fields : {};
       for (const k of keep) if (src[k] != null && String(src[k]).trim() !== '') f[k] = String(src[k]).slice(0, k === 'DESCRIPTION' ? 4000 : 400);
-      const status = p.status === 'error' ? 'error' : p.status === 'robot' ? 'pending' : 'done';
+      /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
+         (the note says the backups are missing); only a run that got nothing goes back in the queue */
+      const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((f.Title && f['Source Price']) ? 'done' : 'pending') : 'done';
       await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
         .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify(f), String(p.note || '').slice(0, 300)).run();
       return { job_id: id, status, fields: Object.keys(f) };
