@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-1814';
+var BUILD = '20261219-1842';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -7366,6 +7366,23 @@ VIEW_CSS.push(
     var m = s.match(/(\d\d:\d\d)/);
     return m ? m[1] : '';
   }
+  /* 19 Dec (owner): "jo Morning Peak time ya Evening Peak time mein hote hain, upar likha karo
+     Morning Peak time / Evening Peak time — No campaign mein bhi dikhaya karo." The chip already
+     said a listing was on the peak list and what state its ad should be in; it never said WHICH
+     list, so a listing sitting in no campaign read as a gap to fix when it is in fact a peak-list
+     listing whose ad the system switches by the hour. The band is read from the listing's own
+     hours by the same rule the Peak time pages use (view-adtool-peak.js pkBandOf), so the two can
+     never disagree: every range ending by 15:00 is the morning, every range starting at 15:00 or
+     later is the evening, and hours that straddle both are named plainly "Peak time". */
+  function peakBandName(hours) {
+    var parts = String(hours == null ? '' : hours).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!parts.length) { return ''; }
+    var rs = parts.map(function (x) { var m = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(x); return m ? [Number(m[1]), Number(m[2])] : null; });
+    if (rs.some(function (r) { return !r; })) { return ''; }
+    if (rs.every(function (r) { return r[0] < 15 && r[1] > r[0] && r[1] <= 15; })) { return 'Morning Peak time'; }
+    if (rs.every(function (r) { return r[0] >= 15; })) { return 'Evening Peak time'; }
+    return '';
+  }
   function peakChip(it) {
     var P = it && it.peak;
     if (!P || typeof P !== 'object' || !P.on_list) return '';
@@ -7380,11 +7397,12 @@ VIEW_CSS.push(
       (P.hold === 'on' ? 'Somebody is holding it on. ' : P.hold === 'off' ? 'Somebody is holding it off. ' : '') +
       (P.schedule_source ? 'Today comes from: ' + P.schedule_source + '. ' : '') +
       (P.next_switch_at ? 'Next change: ' + P.next_switch_at + ' UK. ' : '') + why;
+    var band = peakBandName(P.hours) || 'Peak time';
     if (now !== 'ON' && now !== 'OFF') {
-      return '<span class="wla-peak quiet" title="' + esc(title) + '">peak: on the list, nothing scheduling it</span>';
+      return '<span class="wla-peak quiet" title="' + esc(title) + '">' + esc(band) + ' \u00b7 on the list, nothing scheduling it</span>';
     }
     return '<span class="wla-peak ' + (now === 'ON' ? 'on' : 'off') + '" title="' + esc(title) + '">' +
-      'peak: ' + now + ' now' + esc(tail) + '</span>';
+      esc(band) + ' \u00b7 ' + now + ' now' + esc(tail) + '</span>';
   }
 
   /* ══ EVERY ROW'S OWN BY PERIOD FIGURES (owner, 16 Nov 2026) ═══════════════════════════════════
