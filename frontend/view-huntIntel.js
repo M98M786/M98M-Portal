@@ -77,36 +77,54 @@
     }).join('');
   }
 
-  VIEWS.huntIntel = {
-    label: 'Hunting intelligence',
-    icon: '<path d="M12 3l2.2 5.2L20 9l-4.3 3.8L17 19l-5-3-5 3 1.3-6.2L4 9l5.8-.8z"/>',
-    roles: HI_ROLES,
-    order: 14.7,
-    render: function () {
-      return '<div class="hgroup enter d1"><h1>Hunting <span class="goldtext">intelligence</span></h1>' +
-          '<span class="sub">the eBay market scanned and scored by itself · every candidate priced, matched to a supplier and ranked · what our own hunts went on to sell</span>' +
-          '<button class="minibtn" id="hiRefresh" style="margin-left:auto">Refresh</button></div>' +
+  /* 19 Dec 2026 (owner: "Merge them"): Hunting intelligence is no longer a page of its own. Its tabs sit beside
+     "My desk" on the one Hunting page (view-huntDesk.js), which hands this module a pane to paint in. Data, state
+     and every painter below are unchanged; only the frame moved. The old #huntIntel route redirects. */
+  window.HI_PANE = {
+    tabs: function () {
+      var d = HI.data || {};
+      var t = [['opps', 'Opportunities', d.rows ? d.rows.length : null], ['keywords', 'Keywords', d.keywords ? d.keywords.length : null],
+        ['watch', 'Watchers'], ['outcomes', 'Outcomes & KPIs'], ['api', 'Waiting for the AliExpress API', d.waiting ? d.waiting.length : null]];
+      if (hiCan(HI_OWNER)) t.push(['rules', 'Criteria & weights']);
+      return t;
+    },
+    boxes: function (items, cur, attr) { return hiBoxes(items, cur, attr); },
+    mount: function (pane, tab) {
+      HI.tab = tab;
+      if ($('hiBody')) { hiPaintBody(); return; }   /* already on an intelligence tab: switch without a reload */
+      pane.innerHTML =
         '<div id="hiTiles"><div class="spinner"></div></div>' +
         '<div class="card enter d2"><div class="bd" style="padding-top:12px">' +
           '<div class="hi-row"><span class="lab">Criteria</span>' +
             '<button class="hi-box' + (HI.preset === 'general' ? ' on' : '') + '" data-preset="general">General</button>' +
             '<button class="hi-box' + (HI.preset === 'strict' ? ' on' : '') + '" data-preset="strict">Strict</button>' +
             '<span class="hi-hint" id="hiPresetNote" style="margin:0 0 0 6px"></span></div>' +
-          '<div class="hi-row" id="hiTabs"></div>' +
           '<div id="hiBody"><div class="spinner"></div></div>' +
         '</div></div>';
-    },
-    init: function () {
-      $('hiRefresh').onclick = function () { HI.data = null; hiLoad(true); };
-      document.querySelectorAll('[data-preset]').forEach(function (b) {
-        b.onclick = function () { HI.preset = b.getAttribute('data-preset'); document.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; hiLoad(false); };
+      pane.querySelectorAll('[data-preset]').forEach(function (b) {
+        b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; hiLoad(false); };
       });
+      if (HI.data) { hiPaintAll(); }   /* instant from memory, then refreshed */
       hiLoad(false);
-    }
+    },
+    refresh: function () { HI.data = null; hiLoad(true); }
+  };
+
+  VIEWS.huntIntel = {
+    label: 'Hunting intelligence',
+    icon: '<path d="M12 3l2.2 5.2L20 9l-4.3 3.8L17 19l-5-3-5 3 1.3-6.2L4 9l5.8-.8z"/>',
+    roles: HI_ROLES,
+    order: 14.7,
+    hidden: true,
+    render: function () {
+      window.__hdTab = 'opps';
+      setTimeout(function () { try { location.hash = 'huntDesk'; } catch (e) {} }, 30);
+      return '<div class="hgroup enter d1"><h1>Hunting intelligence</h1><span class="sub">now the Opportunities tab of the Hunting page \u2014 taking you there\u2026</span></div>';
+    },
+    init: function () {}
   };
 
   function hiLoad(force) {
-    var tabs = $('hiTabs'); if (tabs) hiPaintTabs();
     var p = { preset: HI.preset };
     var had = !force && typeof cacheRead === 'function' ? cacheRead('hiBoard', p) : null;
     if (had) { HI.data = had; hiPaintAll(); }
@@ -138,13 +156,8 @@
       '</div>');
   }
 
-  function hiPaintTabs() {
-    var d = HI.data || {}, mgmt = hiCan(HI_OWNER);
-    var tabs = [['opps', 'Opportunities', (d.rows || []).length], ['keywords', 'Keywords', (d.keywords || []).length], ['watch', 'Watchers'], ['outcomes', 'Outcomes & KPIs'], ['api', 'Waiting for the AliExpress API', (d.waiting || []).length]];
-    if (mgmt) tabs.push(['rules', 'Criteria & weights']);
-    setHTML('hiTabs', '<span class="lab">View</span>' + hiBoxes(tabs, HI.tab, 'tab'));
-    document.querySelectorAll('#hiTabs [data-tab]').forEach(function (b) { b.onclick = function () { HI.tab = b.getAttribute('data-tab'); hiPaintTabs(); hiPaintBody(); }; });
-  }
+  /* the tab row belongs to the Hunting page now: it repaints there so the counts follow the data */
+  function hiPaintTabs() { if (typeof window.HD_TABS_PAINT === 'function') { window.HD_TABS_PAINT(); } }
 
   function hiPaintBody() {
     var box = $('hiBody'); if (!box) return;
@@ -417,17 +430,35 @@
   /* ============================== OUTCOMES & KPIs ============================== */
   function hiPaintOutcomes(box) {
     box.innerHTML = '<div id="hiKpiBox"><div class="spinner"></div></div><div id="hiOcBox"></div>';
-    api('hiKpis', {}).then(function (k) {
+    Promise.all([api('hiKpis', {}), api('huntDesk', {}).catch(function () { return null; })]).then(function (res) {
+      var k = res[0] || {}, desk = res[1] || {};
       var el = $('hiKpiBox'); if (!el) return;
       var f = k.fleet || {}, t = k.targets || {};
+      var me = hiS(STATE.user && STATE.user.email).toLowerCase();
+      var mine = hiRole() === 'Product Hunter' ? ((k.hunters || []).filter(function (h) { return hiS(h.hunter).toLowerCase() === me; })[0] || null) : null;
       var tile = function (label, val, target, sub, good) { return '<div class="hi-tile ' + (good == null ? '' : good ? 'ok' : 'warn') + '"><span class="k">' + label + '</span><b>' + val + '<span style="font-size:12px;color:var(--text-3)"> / ' + target + '</span></b><span class="s">' + sub + '</span></div>'; };
-      var h = '<div class="hi-hint" style="margin:0 0 4px">The hunters\u2019 four KPIs, ' + esc(k.month) + ' — fleet line first, then each hunter.</div><div class="hi-tiles">' +
-        tile('Hunts per hunter', f.hunts_per_hunter || 0, t.hunts_per_hunter + '/mo', f.hunted + ' hunts by ' + f.hunters + ' hunter(s) this month', (f.hunts_per_hunter || 0) >= t.hunts_per_hunter) +
-        tile('Approval rate', f.approval_rate == null ? '—' : f.approval_rate + '%', t.approval_rate + '%', 'approved of decided, this month', f.approval_rate == null ? null : f.approval_rate >= t.approval_rate) +
-        tile('Minutes per hunt', f.avg_min == null ? '—' : f.avg_min, '≤ ' + t.minutes_per_hunt, (f.time_n || 0) + ' timed hunts in 30 days (form opened → submitted)', f.avg_min == null ? null : f.avg_min <= t.minutes_per_hunt) +
-        tile('Outcome rate', f.outcome_rate == null ? '—' : f.outcome_rate + '%', t.outcome_rate + '%', (f.outcome_n || 0) + ' hunted listings live 30+ days · ' + esc(k.definition || ''), f.outcome_rate == null ? null : f.outcome_rate >= t.outcome_rate) + '</div>';
-      if ((k.hunters || []).length) h += '<div class="scroll"><table class="hi-tbl" style="min-width:760px"><thead><tr><th>Hunter</th><th class="num">Hunted</th><th class="num">Approved</th><th class="num">Approval</th><th class="num">Min / hunt</th><th class="num">Outcome rate</th></tr></thead><tbody>' +
-        k.hunters.map(function (p) { return '<tr><td><b>' + esc(String(p.hunter).split('@')[0]) + '</b></td><td class="num">' + p.hunted + '</td><td class="num">' + p.approved + '</td><td class="num">' + (p.approval_rate == null ? '—' : p.approval_rate + '%') + '</td><td class="num">' + (p.avg_min == null ? '—' : p.avg_min) + '</td><td class="num">' + (p.outcome_rate == null ? '—' : p.outcome_rate + '% of ' + p.outcome_n) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      var hunted = mine ? mine.hunted : f.hunts_per_hunter, appr = mine ? mine.approval_rate : f.approval_rate, mins = mine ? mine.avg_min : f.avg_min, oc = mine ? mine.outcome_rate : f.outcome_rate, ocn = mine ? mine.outcome_n : f.outcome_n;
+      var h = '<div class="hi-hint" style="margin:0 0 4px">' + (mine ? 'Your' : 'The hunters\u2019') + ' four KPIs, ' + esc(k.month || '') + (mine ? ' \u2014 fleet average beside each' : ' \u2014 fleet line, then every hunter below') + '.</div><div class="hi-tiles">' +
+        tile(mine ? 'Your hunts this month' : 'Hunts per hunter', hunted || 0, t.hunts_per_hunter + '/mo', mine ? 'fleet average ' + (f.hunts_per_hunter || 0) : (f.hunted || 0) + ' hunts by ' + (f.hunters || 0) + ' hunter(s) this month', (hunted || 0) >= t.hunts_per_hunter) +
+        tile('Approval rate', appr == null ? '\u2014' : appr + '%', t.approval_rate + '%', 'approved of decided, this month' + (mine && f.approval_rate != null ? ' \u00b7 fleet ' + f.approval_rate + '%' : ''), appr == null ? null : appr >= t.approval_rate) +
+        tile('Minutes per hunt', mins == null ? '\u2014' : mins, '\u2264 ' + t.minutes_per_hunt, (mine ? '' : (f.time_n || 0) + ' timed hunts \u00b7 ') + 'form opened \u2192 submitted, last 30 days', mins == null ? null : mins <= t.minutes_per_hunt) +
+        tile('Outcome rate', oc == null ? '\u2014' : oc + '%', t.outcome_rate + '%', (ocn || 0) + ' hunted listings live 30+ days \u00b7 ' + esc(k.definition || 'selling 3+ in the first 30 days'), oc == null ? null : oc >= t.outcome_rate) + '</div>';
+      /* one hunter table: the desk's month figures and the KPI columns side by side, joined on the hunter's address */
+      var rows = {}, order = [];
+      var row = function (em) { var key = hiS(em).toLowerCase(); if (!rows[key]) { rows[key] = { hunter: hiS(em) }; order.push(key); } return rows[key]; };
+      (desk.hunters || []).forEach(function (p) { var r = row(p.hunter); r.hunted_month = p.hunted_month; r.approved_month = p.approved_month; r.pending = p.pending; r.revision = p.revision; r.rejected_30d = p.rejected_30d; r.my = p.my; });
+      (k.hunters || []).forEach(function (p) { var r = row(p.hunter); r.kpi = p; });
+      var n = function (v) { return v == null ? '\u2014' : v; };
+      if (order.length) h += '<div class="scroll"><table class="hi-tbl" style="min-width:980px"><thead><tr><th>Hunter</th><th class="num">Hunted \u00b7 month</th><th class="num">Approved \u00b7 month</th><th class="num">Pending</th><th class="num">In revision</th><th class="num">Rejected \u00b7 30 d</th><th class="num">Approval</th><th class="num">Min / hunt</th><th class="num">Outcome rate</th></tr></thead><tbody>' +
+        order.map(function (key) {
+          var r = rows[key], p = r.kpi || {};
+          return '<tr' + (r.my || key === me ? ' style="background:var(--blue-soft)"' : '') + '><td><b>' + esc(r.hunter.split('@')[0]) + '</b></td>' +
+            '<td class="num">' + n(r.hunted_month != null ? r.hunted_month : p.hunted) + '</td><td class="num" style="color:var(--ok)">' + n(r.approved_month != null ? r.approved_month : p.approved) + '</td>' +
+            '<td class="num">' + n(r.pending) + '</td><td class="num"' + (r.revision ? ' style="color:var(--warn);font-weight:800"' : '') + '>' + n(r.revision) + '</td>' +
+            '<td class="num"' + (r.rejected_30d ? ' style="color:var(--bad)"' : '') + '>' + n(r.rejected_30d) + '</td>' +
+            '<td class="num">' + (p.approval_rate == null ? '\u2014' : p.approval_rate + '%') + '</td><td class="num">' + (p.avg_min == null ? '\u2014' : p.avg_min) + '</td>' +
+            '<td class="num">' + (p.outcome_rate == null ? '\u2014' : p.outcome_rate + '% of ' + p.outcome_n) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
       el.innerHTML = h;
     }).catch(function (e) { var el = $('hiKpiBox'); if (el) el.innerHTML = '<div class="hi-hint">KPIs could not load: ' + esc(e.message) + '</div>'; });
     api('hiOutcomeBoard', {}).then(function (d) {
