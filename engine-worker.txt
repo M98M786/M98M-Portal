@@ -34497,6 +34497,146 @@ const ROUTES = {
     },
   },
 
+  /* 20 Dec (owner): "ek pura naya page — mere orders proceed ho gaye hain ya nahi; jiska AliExpress
+     cost aur order number add ho gaya wo proceed, jiska nahi wo not processed; day to day; jiska link
+     nahi aaya; koi error — har 5 minute update." The ORDER PROCESSING board: one Pakistan-clock day
+     of orders (the books' own day), each order judged by the owner's 12 Oct rule — bought means the
+     AliExpress COST and the AliExpress ORDER NUMBER are both on it — read from the freshest copy of
+     the day tab the engine holds: the order-book mirror (pushSheetRowsHot, every 15 min, newest 3
+     days) first, the orders table (aliSweepFast every 5 min for the number, the hourly cost push for
+     the cost) behind it. An order eBay knows and the book does not is its own problem ("not in the
+     book"); an order with no buying link anywhere cannot even be started ("no link"). Counts, per
+     account, the day's rows with a one-word state each, and a 14-day strip for the day-to-day read. */
+  ordersProcessing: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (ORDER_DATA_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      await ensureOrderBookSchema(ctx.env);
+      const seesPII = ORDER_PII_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
+      const seesCost = ITEM_COST_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
+      const pkDay = (ms) => new Date(ms + 5 * 3600000).toISOString().slice(0, 10);
+      const today = pkDay(Date.now());
+      let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) ? String(p.day) : today;
+      if (day > today) day = today;
+      const account = String(p.account || '').trim().slice(0, 60);
+      return memo('ordersProcessing:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 50000, async () => {
+        const DB = ctx.env.DB;
+        const acctO = account ? ' AND o.account = ?2' : '', acctB = account ? ' AND b.account = ?2' : '';
+        const bindD = (q) => (account ? q.bind(day, account) : q.bind(day));
+        const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[£,\s]/g, '')); return isFinite(n) ? n : 0; };
+        const digits = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length >= 8 ? d.slice(0, 25) : ''; };
+        const linkNo = (v) => { const m = String(v || '').match(/(\d{10,20})/); return m ? m[1] : ''; };
+
+        /* eBay's own orders that came on this Pakistan-clock day */
+        const sel = 'SELECT o.order_id, o.account, o.item_id, o.buyer, o.buyer_name, o.sold, o.qty, o.status, o.payment_status, o.cancel_state, ' +
+          'o.fh_count, o.created_at, o.ship_by, o.cost, o.ali_order, o.ali_link, i.title, ' +
+          "(SELECT t.tracking FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '' LIMIT 1) AS t_tracking, " +
+          "COALESCE(NULLIF(s.s1,''), NULLIF(f.sup1_link,''), NULLIF(g.ali_link,'')) AS sup_link, f.current_sup " +
+          'FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
+          'LEFT JOIN items_facts f ON f.item_id = o.item_id LEFT JOIN golive g ON g.item_id = o.item_id ' +
+          'LEFT JOIN sourcing s ON s.item_id = o.item_id ' +
+          "WHERE substr(datetime(o.created_at, '+5 hours'), 1, 10) = ?1 AND o.status != 'NOT_FOUND'" + acctO + ' ORDER BY o.created_at LIMIT 900';
+        let ors;
+        try { ors = (await bindD(DB.prepare(sel)).all()).results || []; }
+        catch (e) {
+          if (/no such table: golive/.test(String(e && e.message || e))) {
+            await DB.prepare('CREATE TABLE IF NOT EXISTS golive (item_id TEXT PRIMARY KEY, account TEXT, title TEXT, ali_link TEXT, lister TEXT, published_by TEXT, live_at TEXT)').run();
+            ors = (await bindD(DB.prepare(sel)).all()).results || [];
+          } else { throw e; }
+        }
+        /* the books' own rows for the same day tab — the processors' truth, 15 minutes old at most */
+        const brs = (await bindD(DB.prepare(
+          'SELECT b.order_id, b.account, b.row_no, b.tab, b.title, b.ali_order, b.cost, b.tracking, b.status, b.cancelled, b.mark, b.synced_at ' +
+          "FROM order_book_rows b WHERE b.day = ?1 AND b.order_id != ''" + acctB + ' ORDER BY b.account, b.row_no LIMIT 1200'
+        )).all()).results || [];
+        const book = {}; let bookAt = '';
+        for (const b of brs) { if (!book[b.order_id]) book[b.order_id] = b; if (String(b.synced_at || '') > bookAt) bookAt = String(b.synced_at || ''); }
+
+        const nowMs = Date.now();
+        const rows = [], seen = {};
+        const judge = (o, b) => {
+          const cost = b && num(b.cost) > 0 ? num(b.cost) : num(o && o.cost);
+          const ali = (b && digits(b.ali_order)) || (o && digits(o.ali_order)) || (o && linkNo(o.ali_link)) || '';
+          const cancelled = !!((b && Number(b.cancelled)) || (o && (o.status === 'CANCELLED' || o.cancel_state === 'CANCELED')));
+          const tracking = String((b && b.tracking) || (o && o.t_tracking) || '').trim();
+          const link = String((o && o.ali_link) || '').trim(), sup = String((o && o.sup_link) || '').trim();
+          const unpaid = !!(o && o.payment_status && o.payment_status !== 'PAID' && !/REFUND/i.test(o.payment_status));
+          let state;
+          if (cancelled) state = 'cancelled';
+          else if (cost > 0 && ali) state = 'processed';
+          else if (!b && o) state = 'not_in_book';
+          else if (cost > 0 || ali) state = 'half';
+          else if (!link && !sup) state = 'no_link';
+          else state = 'pending';
+          const created = String((o && o.created_at) || '');
+          const ageH = created ? Math.max(0, Math.round((nowMs - Date.parse(created)) / 3600000)) : null;
+          return { cost, ali, cancelled, tracking, link, sup, unpaid, state, ageH };
+        };
+        const push = (o, b) => {
+          const j = judge(o, b);
+          const r = {
+            order_id: String((o && o.order_id) || (b && b.order_id) || ''), account: String((o && o.account) || (b && b.account) || ''),
+            item_id: String((o && o.item_id) || ''), title: String((o && o.title) || (b && b.title) || ''),
+            sold: o ? Number(o.sold) || 0 : null, qty: o ? Number(o.qty) || 0 : null, created_at: String((o && o.created_at) || ''), ship_by: String((o && o.ship_by) || ''),
+            ebay_status: String((o && o.status) || ''), payment_status: String((o && o.payment_status) || ''),
+            state: j.state, in_book: !!b, cancelled: j.cancelled, unpaid: j.unpaid, tracked: !!j.tracking,
+            late: j.state !== 'processed' && j.state !== 'cancelled' && j.ageH != null && j.ageH >= 24, hours_open: j.ageH,
+            ali_order: j.ali, ali_link: j.link, book_tab: b ? String(b.tab || '') : '', book_row: b ? Number(b.row_no) || 0 : 0,
+            book_status: b ? String(b.status || '') : '', book_mark: b ? String(b.mark || '') : '',
+          };
+          if (seesPII) r.buyer = String((o && (o.buyer_name || o.buyer)) || '');
+          if (seesCost) { r.cost = j.cost; r.sup_link = j.sup; r.current_sup = String((o && o.current_sup) || ''); }
+          rows.push(r); seen[r.order_id] = 1;
+        };
+        for (const o of ors) push(o, book[o.order_id] || null);
+        for (const b of brs) { if (!seen[b.order_id]) push(null, b); }   /* in the book, unknown to eBay's list (an older order re-written today, or a typo) */
+
+        const ORDER = { no_link: 0, not_in_book: 1, half: 2, pending: 3, processed: 4, cancelled: 5 };
+        rows.sort((a, c) => (ORDER[a.state] - ORDER[c.state]) || String(a.created_at).localeCompare(String(c.created_at)));
+
+        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, value: 0, value_processed: 0 });
+        const add = (c, r) => {
+          if (r.state === 'cancelled') { c.cancelled++; return; }
+          c.total++; c.value += r.sold || 0;
+          if (r.state === 'processed') { c.processed++; c.value_processed += r.sold || 0; }
+          else { c.remaining++; c[r.state]++; if (r.tracked) c.tracked_unwritten++; if (r.late) c.late++; }
+          if (r.unpaid && r.state !== 'processed') c.unpaid++;
+        };
+        const totals = blank(), perAcct = {};
+        for (const r of rows) { add(totals, r); add(perAcct[r.account] = perAcct[r.account] || blank(), r); }
+        /* the book with the most undone work first — that is where the manager's eye should land */
+        const accounts = Object.keys(perAcct).map((a) => Object.assign({ account: a }, perAcct[a])).sort((a, c) => c.remaining - a.remaining || c.total - a.total || a.account.localeCompare(c.account));
+
+        /* the day-to-day strip: the last 14 Pakistan-clock days by the same rule, book first */
+        const since = new Date(Date.parse(day + 'T00:00:00Z') - 5 * 3600000 - 13 * 86400000).toISOString();
+        const until = new Date(Date.parse(day + 'T00:00:00Z') - 5 * 3600000 + 86400000).toISOString();
+        const stripQ = DB.prepare(
+          "SELECT substr(datetime(o.created_at, '+5 hours'), 1, 10) AS d, COUNT(*) AS came, " +
+          'SUM(CASE WHEN (COALESCE(o.cost,0) > 0 OR CAST(REPLACE(REPLACE(COALESCE((SELECT b.cost FROM order_book_rows b WHERE b.order_id = o.order_id ORDER BY b.synced_at DESC LIMIT 1),\'\'),\'£\',\'\'),\',\',\'\') AS REAL) > 0) ' +
+          "AND (LENGTH(REPLACE(COALESCE(o.ali_order,''),' ','')) >= 8 OR LENGTH(REPLACE(COALESCE((SELECT b.ali_order FROM order_book_rows b WHERE b.order_id = o.order_id ORDER BY b.synced_at DESC LIMIT 1),''),' ','')) >= 8) THEN 1 ELSE 0 END) AS processed " +
+          "FROM orders o WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.status NOT IN ('CANCELLED','NOT_FOUND') " +
+          'AND COALESCE((SELECT b.cancelled FROM order_book_rows b WHERE b.order_id = o.order_id ORDER BY b.synced_at DESC LIMIT 1), 0) = 0' +
+          (account ? ' AND o.account = ?3' : '') + ' GROUP BY d ORDER BY d DESC');
+        let strip = [];
+        try {
+          const srs = (await (account ? stripQ.bind(since, until, account) : stripQ.bind(since, until)).all()).results || [];
+          strip = srs.map((r) => ({ day: String(r.d), came: Number(r.came) || 0, processed: Number(r.processed) || 0, remaining: Math.max(0, (Number(r.came) || 0) - (Number(r.processed) || 0)) }));
+        } catch (e) { strip = []; }
+
+        /* the accounts the chips offer: every book or order seen in the last 14 days */
+        const accRs = (await DB.prepare(
+          "SELECT account FROM (SELECT DISTINCT account FROM order_book_rows WHERE day >= ?1 AND account != '' UNION SELECT DISTINCT account FROM orders WHERE created_at >= ?2 AND account != '') ORDER BY account"
+        ).bind(pkDay(nowMs - 14 * 86400000), since).all()).results || [];
+        const costSync = await DB.prepare("SELECT MAX(last_ok) AS at FROM sync_state WHERE job = 'costSync'").first().catch(() => null);
+
+        return {
+          day, today, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip,
+          all_accounts: accRs.map((r) => String(r.account)),
+          freshness: { book_synced_at: bookAt, cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
+          rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. Days are the books’ own Pakistan-clock days.',
+        };
+      });
+    },
+  },
   mgmtPulse: {
     auth: 'mgmt', fn: async (p, ctx) => {
       return memo('mgmtPulse', 60000, async () => {
