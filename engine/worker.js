@@ -32992,9 +32992,9 @@ async function haEbayFill(env, ebayUrl) {
   const total = Number(s2.total) || 0;
   /* serious sellers of THIS item: titles that match the prime's closely */
   const similar = sums.map(it => ({ it, sim: hiSim(primeToks, hiTokens(it.title), null) }))
-    .filter(x => x.sim >= 0.4 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
+    .filter(x => x.sim >= 0.55 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
   const reads = [{ id, title: p.title, price: p.price, sold: p.sold, url: p.url }];
-  for (const x of similar.slice(0, 8)) {
+  for (const x of similar.slice(0, 6)) {
     const lid = String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '');
     if (!lid) continue;
     try { const r = await haItemRead(env, lid); reads.push({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url }); } catch (e) { /* ended or unreadable — skip */ }
