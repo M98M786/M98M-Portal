@@ -738,11 +738,19 @@
         huAfMsg('The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
         clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf2');
       } else {
-        huAfMsg('eBay research filled. The supplier pass is running in Hasib\u2019s Chrome (queued ' + huStr(d.created_at).replace('T', ' ').slice(0, 16) + ' UTC) — this form fills itself in 2–3 minutes; keep the page open or come back.');
+        /* 20 Dec: Terapeak lands on its own, about a minute after the press, while AliExpress is still being read —
+           its graphs and boxes go in the moment they exist */
+        if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) {
+          huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
+          huAfTerapeak(d.tp);
+          huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs. The supplier pass (AliExpress) is still running in Hasib\u2019s Chrome; title, description, source price and links 2–3 follow.');
+        } else {
+          huAfMsg('eBay research filled. Terapeak lands in about a minute; the supplier pass follows in 2–3 minutes (queued ' + huStr(d.created_at).replace('T', ' ').slice(0, 16) + ' UTC). Keep the page open or come back.');
+        }
       }
     }).catch(function () {});
   }
-  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 15000); huAfPoll(); }
+  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 6000); huAfPoll(); }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
     if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }

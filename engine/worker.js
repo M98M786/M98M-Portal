@@ -45080,12 +45080,28 @@ const ROUTES = {
          arrive raw from Hasib's Chrome; the engine writes the boxes, so every hunt reads the same way and every figure has
          the Terapeak page it came from. */
       const tp = await haTerapeakFields(ctx.env, p.tp, f, chips);
+      /* 20 Dec (owner: "Terapeak is not showing — what am I to decide from?"): the Terapeak run and the AliExpress run are
+         separate processes; whichever lands first is merged into what the job already holds, so the form shows Terapeak's
+         graphs about a minute after the press while the supplier side is still reading */
+      const prev = await ctx.env.DB.prepare('SELECT status, result_json FROM ha_jobs WHERE id = ?1').bind(id).first();
+      let old = {}; try { old = JSON.parse((prev && prev.result_json) || '{}') || {}; } catch (e) { old = {}; }
+      if (old && !old.fields) old = { fields: old, src: {}, tp: null };
+      const mf = Object.assign({}, old.fields || {}, f);
+      const ms = Object.assign({}, old.src || {}, chips);
+      const mtp = tp || old.tp || null;
+      if (p.partial) {
+        /* a Terapeak-only report: the job stays running for the AliExpress run; its claim time is kept */
+        const keepStatus = prev && prev.status === 'done' ? 'done' : (prev && prev.status) || 'running';
+        await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3 WHERE id = ?1')
+          .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp })).run();
+        return { job_id: id, status: keepStatus, partial: true, fields: Object.keys(f) };
+      }
       /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
          (the note says the backups are missing); only a run that got nothing goes back in the queue */
-      const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((f.Title && f['Source Price']) ? 'done' : 'pending') : 'done';
+      const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((mf.Title && mf['Source Price']) ? 'done' : 'pending') : 'done';
       await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-        .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify({ fields: f, src: chips, tp }), String(p.note || '').slice(0, 300)).run();
-      return { job_id: id, status, fields: Object.keys(f) };
+        .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify({ fields: mf, src: ms, tp: mtp }), String(p.note || '').slice(0, 300)).run();
+      return { job_id: id, status, fields: Object.keys(mf) };
     },
   },
   /* the office-PC reader: which candidates to search on AliExpress, and what it found */
