@@ -16,7 +16,9 @@
     /* 20 Nov (owner): the went-negative signals, read from the Signals feed and drawn here instead */
     neg: [], negAt: 0, negLoading: null, negDate: '', negProv: [], negAcks: {}, negAckDay: '', negActed: {}, negDays: [], bridged: {},
     /* 22 Nov (owner): a tile, clicked, narrows the board to exactly the listings it counts */
-    focus: '' };
+    focus: '',
+    /* 19 Dec (owner): the Product history boxes under a tile's rows are a choice per tile, pressed on the list's bar */
+    hist: {} };
   /* the tiles that narrow the board: which rows each one means, and the sentence over them */
   var AC_FOCUS = {
     spend:  { pick: function (r) { return (acNum(r.spend_today) || 0) > 0; },  sortKey: 'spend_today',  what: 'spent on ads today' },
@@ -24,17 +26,40 @@
     sold:   { pick: function (r) { return (acNum(r.sold_today) || 0) > 0; },   sortKey: 'sold_today',   what: 'sold through their ads today' },
     waste:  { pick: function (r) { return !!r.waste; },                        sortKey: 'spend_today',  what: 'have spent \u00a33 or more today without a single order' },
     /* 27 Nov (owner): "a box showing ROAS, the listings giving under 3 in red, the same as the
-       \u00a33 waste box" — the window's ROAS under 3\u00d7 on \u00a33 or more of spend, worst first */
-    roas:   { pick: function (r) { return !!r.low_roas; },                     sortKey: 'roas_14d', asc: true, what: function () { return 'bring back under 3\u00d7 what they spent on ads over ' + acWinWords() + ' (\u00a33 or more spent)'; } },
+       \u00a33 waste box" — the window's ROAS under 3\u00d7 on \u00a33 or more of spend, worst first.
+       19 Dec (owner): "the way it shows ROAS under 3, keep ROAS under 2, under 4 and under 5 the same
+       way, each its own page like the others" — one entry per line, added below from AC_ROAS_LINES. */
     window: { pick: function (r) { return (acNum(r.spend_14d) || 0) > 0; },    sortKey: 'spend_14d',    what: function () { return 'spent on ads over ' + acWinWords(); } },
     neg:    { pick: function () { return false; },                             sortKey: '',             what: 'went negative and nobody has acted on them' }
   };
+  /* the ROAS lines, each a tile and a list of its own; the rule under all four is the 27 Nov one:
+     \u00a33 or more spent over the window and under N\u00d7 of credited sales for each \u00a31 of it */
+  var AC_ROAS_LINES = [2, 3, 4, 5];
+  AC_ROAS_LINES.forEach(function (n) {
+    AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n); }, sortKey: 'roas_14d', asc: true,
+      what: function () { return 'bring back under ' + n + '\u00d7 what they spent on ads over ' + acWinWords() + ' (\u00a33 or more spent)'; } };
+  });
+  function acUnderRoas(r, n) { var sp = acNum(r.spend_14d) || 0, ro = r.roas_14d; return sp >= 3 && ro != null && Number(ro) < n; }
+  /* the ROAS line of the tile in focus, or 0 when the tile in focus is not a ROAS one */
+  function acFocusLine() { var f = AC_FOCUS[AC.focus]; return f && f.line ? f.line : 0; }
+  /* 19 Dec (owner): "if I press the Product history button, every one of those listings' history comes;
+     if I do not press it, the items come as they are, the simple figures". The boxes under the rows are
+     therefore a choice per tile: OFF on the four ROAS tiles until the button is pressed, ON behind the
+     Wasting tile as it has been since 20 Nov, and the button turns either the other way. */
+  function acHistCan() { var f = AC_FOCUS[AC.focus]; return !!(f && (AC.focus === 'waste' || f.line)); }
+  function acHistOn() {
+    var f = AC.focus;
+    if (!f || !AC_FOCUS[f]) { return false; }
+    if (Object.prototype.hasOwnProperty.call(AC.hist, f)) { return !!AC.hist[f]; }
+    return f === 'waste';
+  }
   function acFocusRows(rows) { var f = AC_FOCUS[AC.focus]; return f ? rows.filter(f.pick) : rows; }
   function acWinWords() { return AC.win === 'today' ? 'today' : AC.win === 'yesterday' ? 'yesterday' : 'the last ' + AC.lastDays + ' days'; }
   /* the ROAS rule: \u00a33 or more spent over the window and under \u00a33 of credited sales for each \u00a31 of it */
-  function acLowRoas(r) { var sp = acNum(r.spend_14d) || 0, ro = r.roas_14d; return sp >= 3 && ro != null && Number(ro) < 3; }
-  function acLowIntro(r) {
-    return { intro: 'This row is red: ROAS ' + (Number(r.roas_14d) || 0).toFixed(1) + '\u00d7 over ' + acWinWords() + ' \u2014 ' + acGBP(r.rev_14d) + ' of sales credited to the ad against ' + acGBP(r.spend_14d) + ' spent, under the 3\u00d7 line. Its Product history, in the page\u2019s own order:' };
+  function acLowRoas(r) { return acUnderRoas(r, 3); }
+  function acLowIntro(r, n) {
+    var line = Number(n) || acFocusLine() || 3;
+    return { intro: 'This row is red: ROAS ' + (Number(r.roas_14d) || 0).toFixed(1) + '\u00d7 over ' + acWinWords() + ' \u2014 ' + acGBP(r.rev_14d) + ' of sales credited to the ad against ' + acGBP(r.spend_14d) + ' spent, under the ' + line + '\u00d7 line. Its Product history, in the page\u2019s own order:' };
   }
   var AC_NEG_TYPE = 'WENT NEGATIVE YESTERDAY';
   /* the window in words, for every heading that names it: today, yesterday, the dates picked, or the last N days */
@@ -63,7 +88,7 @@ VIEW_CSS.push(
     '.ac-tile .s{font-size:10.5px;color:var(--text-3);font-weight:700;margin-top:4px}' +
     '.ac-tile .go{font-size:10px;color:var(--text-3);font-weight:800;letter-spacing:.06em;margin-top:7px}.ac-tile.on .go{color:var(--gold-a)}' +
     '.ac-focus{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--gold-a);border-radius:10px;padding:8px 12px;margin:0 0 10px;background:var(--panel-2);font-size:12px;font-weight:700}' +
-    '.ac-focus b{color:var(--gold-a)}.ac-focus .minibtn{margin-left:auto}' +
+    '.ac-focus b{color:var(--gold-a)}.ac-focus .minibtn{margin-left:auto}.ac-focus .minibtn+.minibtn{margin-left:0}' +
     '.ac-accs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}' +
     '.ac-acc{border:1px solid var(--gold-line);border-radius:11px;padding:10px 14px;background:var(--panel);font-size:12px;font-weight:700}' +
     '.ac-acc b{display:block;font-size:15px;font-variant-numeric:tabular-nums}' +
@@ -328,7 +353,7 @@ VIEW_CSS.push(
     if (el && el.getAttribute && el.getAttribute('data-ac-low')) {
       var id = String(el.getAttribute('data-ac-det') || ''), r = null;
       AC.items.forEach(function (x) { if (String(x.item_id) === id) { r = x; } });
-      return r ? acLowIntro(r) : null;
+      return r ? acLowIntro(r, Number(el.getAttribute('data-ac-low')) || 0) : null;
     }
     /* a box another page mounted carries its own opening line */
     if (el && el.getAttribute && el.getAttribute('data-ac-intro') != null) { return { intro: esc(String(el.getAttribute('data-ac-intro') || '')), acts: '' }; }
@@ -758,7 +783,7 @@ VIEW_CSS.push(
           (known ? ' \u00b7 <a class="ac-eb" href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener noreferrer" title="open on eBay">eBay \u2197</a>' +
             ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\u2019s Product history in a new tab">History \u2197</a>' : '') +
           (r.waste ? ' \u00b7 <b style="color:var(--bad)">\u00a33+ TODAY, NO ORDER \u2014 PAUSE OR FIX</b>'
-            : AC.focus === 'roas' && r.low_roas ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER 3\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +
+            : acFocusLine() && acUnderRoas(r, acFocusLine()) ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER ' + acFocusLine() + '\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +
           (extra ? '<div class="ac-nline">' + extra + '</div>' : '') + '</div></div>';
   }
   function acCol(key) {
@@ -847,6 +872,7 @@ VIEW_CSS.push(
     if (s) { s.textContent = older ? '+ ' + older + ' older still waiting' : (AC.negDays.length > 1 ? 'nothing older waiting' : ''); }
   }
   function acFocus(key) {
+    if (key === 'roas') { key = 'roas3'; }   /* the one ROAS tile this was until 19 Dec */
     AC.focus = AC.focus === key ? '' : (AC_FOCUS[key] ? key : '');
     document.querySelectorAll('[data-ac-tile]').forEach(function (t) {
       var on = t.getAttribute('data-ac-tile') === AC.focus, g = t.querySelector('.go');
@@ -860,6 +886,10 @@ VIEW_CSS.push(
   function acFocusWire(box) {
     var b = box.querySelector('[data-ac-unfocus]');
     if (b) { b.onclick = function () { acFocus(''); }; }
+    /* the Product history button: the choice is kept per tile for the session, and the repaint
+       draws the boxes (or takes them away) from the rows already in hand — no second board read */
+    var hb = box.querySelector('[data-ac-hist]');
+    if (hb) { hb.onclick = function () { AC.hist[AC.focus] = !acHistOn(); acPaintItems(); }; }
   }
   function acPaintItems() {
     var box = $('acItems');
@@ -873,12 +903,13 @@ VIEW_CSS.push(
        tile pressed the board is rows only; the Product history boxes come only behind the Wasting
        tile, and the went-negative block only behind its own tile. */
     var rows = AC.focus === 'neg' ? [] : acFocusRows(all), neg = AC.focus === 'neg' ? negAll : [];
-    var boxes = AC.focus === 'waste' || AC.focus === 'roas', lowOn = AC.focus === 'roas';
+    var roasLine = acFocusLine(), lowOn = !!roasLine, boxes = acHistOn();
     var focusBar = '';
     if (AC.focus) {
       var F = AC_FOCUS[AC.focus], n = AC.focus === 'neg' ? neg.length : rows.length;
       var what = typeof F.what === 'function' ? F.what() : F.what;
       focusBar = '<div class="ac-focus" id="acFocus"><b>' + n + '</b> listing' + (n === 1 ? '' : 's') + ' ' + esc(what) + (AC.acct ? ' \u00b7 ' + esc(AC.acct) : '') +
+        (acHistCan() ? '<button class="minibtn" data-ac-hist="1" title="' + (acHistOn() ? 'back to the plain rows' : 'read every listing here and draw its Product history under its row') + '">' + (acHistOn() ? 'Hide Product history' : 'Show Product history') + '</button>' : '') +
         '<button class="minibtn" data-ac-unfocus="1">Show everything</button></div>';
       if (!n) {
         box.innerHTML = focusBar + '<div style="color:var(--text-2);font-weight:700;padding:12px 0">' +
@@ -939,14 +970,14 @@ VIEW_CSS.push(
     if (rows.length) {
       h += '<div class="scroll"><table class="acc-tbl">' + head + '<tbody>';
       acSortRows(rows).forEach(function (r) {
-        var low = lowOn && r.low_roas && !r.waste;
+        var low = lowOn && acUnderRoas(r, roasLine) && !r.waste;
         h += '<tr' + (r.waste || low ? ' class="ac-waste"' : '') + '>' +
           cols.map(function (c) { return '<td>' + c.cell(r) + '</td>'; }).join('') + '</tr>';
         /* 20 Nov (owner): a red row carries its Product history underneath, in one box — 23 Nov:
            only on the Wasting tile's own view, never on the plain board */
         var did = String(r.item_id == null ? '' : r.item_id).trim();
         if (boxes && (r.waste || low) && /^\d{9,13}$/.test(did)) {
-          h += '<tr class="ac-sub"><td colspan="' + cols.length + '"><div class="ac-d" data-ac-det="' + esc(did) + '"' + (low ? ' data-ac-low="1"' : '') + '>' + acDetailHtml(did, low ? acLowIntro(r) : null) + '</div></td></tr>';
+          h += '<tr class="ac-sub"><td colspan="' + cols.length + '"><div class="ac-d" data-ac-det="' + esc(did) + '"' + (low ? ' data-ac-low="' + roasLine + '"' : '') + '>' + acDetailHtml(did, low ? acLowIntro(r, roasLine) : null) + '</div></td></tr>';
         }
       });
       h += '</tbody></table></div>';
@@ -995,7 +1026,13 @@ VIEW_CSS.push(
           '<div class="k">' + k + '</div><div class="v">' + v + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') +
           '<div class="go">' + (AC.focus === key ? 'SHOWING BELOW \u00b7 CLICK TO SHOW ALL' : 'SHOW THESE \u2193') + '</div></div>';
       };
-      var lowN = acSpendOnly(d) ? -1 : (d.items || []).filter(function (r) { return r && acLowRoas(r); }).length;
+      /* 19 Dec (owner): four ROAS tiles, under 2\u00d7, 3\u00d7, 4\u00d7 and 5\u00d7, each counting the window's
+         listings under its line on \u00a33 or more of spend, each opening its own list below like the others.
+         Spend-only readers see no ROAS, so they see none of the four. */
+      var roasTiles = acSpendOnly(d) ? '' : AC_ROAS_LINES.map(function (n) {
+        var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n); }).length;
+        return tile('roas' + n, cnt ? 'bad' : '', 'ROAS under ' + n + '\u00d7 \u00b7 ' + esc(acWin(d)), cnt, 'on \u00a33+ of ad spend');
+      }).join('');
       /* 27 Nov (owner): "a box with the overall ROAS of all accounts" — today's live figure, the
          sales eBay credits to every ad over every ad's spend; a figure, so no narrowing behind it */
       var roasTile = '';
@@ -1010,7 +1047,7 @@ VIEW_CSS.push(
         tile('clicks', '', 'Clicks today', (c.clicks_today || 0), '') +
         tile('sold', '', 'Sold via ads today', (c.sold_today || 0), '') +
         tile('waste', c.waste_n ? 'bad' : '', 'Wasting £3+ · no order', (c.waste_n || 0), '') +
-        (lowN < 0 ? '' : tile('roas', lowN ? 'bad' : '', 'ROAS under 3\u00d7 \u00b7 ' + esc(acWin(d)), lowN, 'on \u00a33+ of ad spend')) +
+        roasTiles +
         tile('neg', '', 'Went negative yesterday · not acted on', '<span id="acNegN">\u2026</span>', '<span id="acNegS"></span>') +
         tile('window', '', 'Spend · ' + esc(acWin(d)), acGBP(c.spend_14d), '') +
       '</div>';

@@ -9417,6 +9417,32 @@ function run(argv) {
       /'ADTOOL_PEAK_REMOVE'/.test(r) && /await adtPeakCacheClear\(env, a\);/.test(r) && /await adtListingCacheClear\(env, iid\);/.test(r) && /sent_to_ebay: false/.test(r) && /p\.rows\.slice\(0, 600\)/.test(r);
   })(), null);
 
+  /* ── 19 Dec (owner): four ROAS tiles, and the Product history behind a button ───────────────────── */
+  t('command centre (19 Dec): four ROAS tiles under 2x, 3x, 4x and 5x, built from one list of lines, each a focus of its own under the 27 Nov rule (£3+ spent, under N× credited), worst first; spend-only readers see none', (() => {
+    const v = readFile('frontend/view-adsCentre.js');
+    return /var AC_ROAS_LINES = \[2, 3, 4, 5\];/.test(v) &&
+      /AC_FOCUS\['roas' \+ n\] = \{ line: n, pick: function \(r\) \{ return acUnderRoas\(r, n\); \}, sortKey: 'roas_14d', asc: true,/.test(v) &&
+      /function acUnderRoas\(r, n\) \{ var sp = acNum\(r\.spend_14d\) \|\| 0, ro = r\.roas_14d; return sp >= 3 && ro != null && Number\(ro\) < n; \}/.test(v) &&
+      /function acLowRoas\(r\) \{ return acUnderRoas\(r, 3\); \}/.test(v) &&
+      /var roasTiles = acSpendOnly\(d\) \? '' : AC_ROAS_LINES\.map\(function \(n\) \{/.test(v) &&
+      /return tile\('roas' \+ n, cnt \? 'bad' : '', 'ROAS under ' \+ n \+ '\\u00d7 \\u00b7 ' \+ esc\(acWin\(d\)\), cnt, 'on \\u00a33\+ of ad spend'\);/.test(v) &&
+      !/tile\('roas', /.test(v) && /if \(key === 'roas'\) \{ key = 'roas3'; \}/.test(v) &&
+      /ROAS UNDER ' \+ acFocusLine\(\) \+ '\\u00d7 \\u2014 FIX OR PAUSE/.test(v) && !/ROAS UNDER 3\\u00d7/.test(v);
+  })(), null);
+  t('command centre (19 Dec): the Product history boxes are a choice per tile — off on the ROAS tiles until the bar\'s button is pressed, on behind the Wasting tile as before, the button repaints from the rows in hand, and the box\'s own sentence names the line it was drawn under', (() => {
+    const v = readFile('frontend/view-adsCentre.js');
+    const choice = /function acHistOn\(\) \{/.test(v) && /return f === 'waste';/.test(v) && /Object\.prototype\.hasOwnProperty\.call\(AC\.hist, f\)/.test(v) &&
+      /function acHistCan\(\) \{ var f = AC_FOCUS\[AC\.focus\]; return !!\(f && \(AC\.focus === 'waste' \|\| f\.line\)\); \}/.test(v) &&
+      /var roasLine = acFocusLine\(\), lowOn = !!roasLine, boxes = acHistOn\(\);/.test(v) && !/boxes = AC\.focus === 'waste' \|\| AC\.focus === 'roas'/.test(v);
+    const button = /data-ac-hist="1"/.test(v) && /\(acHistOn\(\) \? 'Hide Product history' : 'Show Product history'\)/.test(v) &&
+      /hb\.onclick = function \(\) \{ AC\.hist\[AC\.focus\] = !acHistOn\(\); acPaintItems\(\); \};/.test(v) && !/data-ac-hist[^\n]*api\(/.test(v);
+    const line = /function acLowIntro\(r, n\) \{/.test(v) && /under the ' \+ line \+ '\\u00d7 line\./.test(v) &&
+      /data-ac-low="' \+ roasLine \+ '"/.test(v) && /acLowIntro\(r, roasLine\)/.test(v) &&
+      /acLowIntro\(r, Number\(el\.getAttribute\('data-ac-low'\)\) \|\| 0\)/.test(v) && !/under the 3\\u00d7 line/.test(v);
+    const css = /\.ac-focus \.minibtn\+\.minibtn\{margin-left:0\}/.test(v);
+    return choice && button && line && css;
+  })(), null);
+
   const passed = results.filter(r => r.ok).length;
   const lines = results.map(r => (r.ok ? 'ok   ' : 'FAIL ') + r.name + (r.ok ? '' : '  → ' + r.detail));
   return lines.join('\n') + '\n' + (passed === results.length ? 'PASS ' : 'FAIL ') + passed + '/' + results.length;

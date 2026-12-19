@@ -1397,3 +1397,20 @@ and ALTERs only missing columns (2 trips instead of 13). Left alone: `ensureCsSh
 - `csRefundBoxRecordOnly` racing a pass's POST window can lose only the audit/bell line (never doubles money).
 - `scripts/adtool-test.js` was not run here (it reads worker.js). Its regex `/\[adsIntraday, adsItemsWatched\]/` has not
   matched the */2 cron list since 7 Dec.
+
+## 2026-12-19 16:39 UTC · MAC · Ads command centre: ROAS under 2×, 3×, 4×, 5× tiles, each its own list; Product history behind a button (owner, 19 Dec, Urdu voice)
+
+**Owner's words, translated:** "the way it shows ROAS under 3, keep ROAS under 2 and write ROAS under 4 the same way;
+these pages are required here like all the other pages — ROAS under 2, 3, 4, 5. And an option: if I press a Product
+history button, the product history of all those specific products appears; if I do not press it, the items come as
+they are, the simple representation of data."
+
+**Shipped (frontend only, build 20261219-1638; no engine change).** In `view-adsCentre.js`:
+- `AC_ROAS_LINES = [2, 3, 4, 5]` builds four focuses `roas2..roas5` (the 27 Nov rule generalised: £3+ spent over the
+  window and under N× credited, worst first) and four tiles "ROAS under N× · <window>", each opening its own list
+  below exactly as the other tiles do. The old single `roas` key still lands on the 3× tile. Spend-only readers see none.
+- The Product history boxes under a tile's rows are a **choice per tile** (`AC.hist`, session-kept): **off on the four
+  ROAS tiles until "Show Product history" is pressed** on the list's bar, **on behind the Wasting tile as it has been
+  since 20 Nov**; the button turns either the other way and repaints from the rows in hand — no second board read.
+  The box's own opening sentence and the row's red "ROAS UNDER N× — FIX OR PAUSE" name the line of the tile in focus.
+- Two tests. Suite: pristine main 1487/1523 (the pre-existing red), this commit 1489/1525 — nothing new fails.
