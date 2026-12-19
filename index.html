@@ -746,7 +746,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow'];
+  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -765,7 +765,7 @@ var ENGINE_MISSING = {};
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
 var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
-  'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow'];
+  'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','huntAutofill'];
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-2044';
+var BUILD = '20261219-2108';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -27669,6 +27669,12 @@ VIEWS.dashboard = {
                 return '<button type="button" class="hu-dcard" data-dept="' + huAttr(d.key) + '"><b>' + esc(d.label) + '</b>' +
                   '<ul>' + d.bullets.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></button>';
               }).join('') + '</div></div>' +
+            '<div class="hu-sec" id="huAfSec"><div class="hu-sec-h"><b>Auto-fill from two links</b>' +
+              '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below</span></div>' +
+              '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
+              '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div></div>' +
+              '<div class="hu-btns" style="margin-top:8px"><button type="button" class="btn-gold" id="huAfGo">Auto-fill</button>' +
+              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research fills at once; supplier links 2–3, source price, title and description arrive within the hour. Only empty boxes are filled — check everything before you submit.</span></div></div>' +
             '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.map(huSection).join('') +
             '<div id="huDupBand" style="display:none;margin:10px 0"></div>' +
             '<div class="hu-btns"><button class="btn-gold" id="huSend">Submit hunt</button>' +
@@ -27702,6 +27708,7 @@ VIEWS.dashboard = {
     init: function () {
       huWireForm();
       huApplyDept();
+      huAfWire();
       huLoadMine();
       huPvArchLoad();
       if (huHas(HU_QUEUE_ROLES, huRole())) {
@@ -27757,6 +27764,56 @@ VIEWS.dashboard = {
     HU_TIME_TOKEN = ''; HU_HI_ITEM = '';
     if (tok) { api('hiTimeMark', { phase: 'end', token: tok, hunt_id: huStr(huntId) }).catch(function () {}); }
     if (item && huStr(huntId)) { api('hiDecide', { item_id: item, status: 'hunted', hunt_id: huStr(huntId) }).catch(function () {}); }
+  }
+
+  /* 19 Dec 2026 (owner): hunt auto-fill. The hunter pastes the prime eBay link and the AliExpress link; huntAutofill
+     researches the eBay side at once (Browse API) and queues the AliExpress side + the writing for the hourly pass in
+     Hasib's Chrome. Only EMPTY boxes are filled; the title draft is replaced by the written title only if untouched. */
+  var HU_AF = null, HU_AF_TIMER = 0;
+  function huAfMsg(t) { var el = huEl('huAfMsg'); if (el) { el.textContent = t; } }
+  function huAfApply(fields, draftTitle) {
+    var i, f, el, v;
+    for (i = 0; i < HU_FLAT.length; i++) {
+      f = HU_FLAT[i]; el = huEl(f.id); v = fields[f.col];
+      if (!el || v == null || huStr(v) === '') { continue; }
+      if (huStr(el.value) === '' || (f.col === 'Title' && draftTitle && huStr(el.value) === huStr(draftTitle))) { el.value = huStr(v); }
+    }
+    huCalcSoon();
+  }
+  function huAfPoll() {
+    if (!HU_AF || !HU_AF.job) { return; }
+    if (!huEl('huAfSec')) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; return; }
+    api('huntAutofillJob', { job_id: HU_AF.job }).then(function (d) {
+      if (d.status === 'done') {
+        huAfApply(d.fields || {}, HU_AF.draft);
+        huAfMsg('Supplier research and writing arrived' + (d.note ? ' — ' + d.note : '') + '. Check every block, then Submit.');
+        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf');
+      } else if (d.status === 'error') {
+        huAfMsg('The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
+        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf');
+      } else {
+        huAfMsg('eBay research filled. Waiting for the hourly supplier pass (queued ' + huStr(d.created_at).replace('T', ' ').slice(0, 16) + ' UTC) — this form fills itself when it lands; keep the page open or come back.');
+      }
+    }).catch(function () {});
+  }
+  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 60000); huAfPoll(); }
+  function huAfWire() {
+    var b = huEl('huAfGo'); if (!b) { return; }
+    b.onclick = function () {
+      var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value);
+      if (!eb) { toast('Paste the prime eBay listing link first.'); return; }
+      b.disabled = true; huAfMsg('Researching the eBay market for this item…');
+      huTimeTouch();
+      api('huntAutofill', { ebay_url: eb, ali_url: al }).then(function (d) {
+        b.disabled = false;
+        huAfApply(d.fields || {}, '');
+        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '' } : null;
+        if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
+        huAfMsg('Filled from eBay: keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
+          (HU_AF ? ' Supplier research and writing are queued for the hourly pass.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
+      }).catch(function (e) { b.disabled = false; huAfMsg('Auto-fill failed: ' + e.message); });
+    };
+    try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
   }
 
   function huSection(sec) {

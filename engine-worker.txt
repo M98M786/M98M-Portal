@@ -32913,6 +32913,119 @@ async function hiRules(env) {
   return v;
 }
 
+/* ---------- hunt auto-fill (19 Dec 2026, owner: "staff give the eBay link and the AliExpress link, you research and fill
+   every block of the New hunt form") ----------
+   eBay side runs here at once (Browse API, ~10 calls a hunt, inside the hi budget); the AliExpress side and the writing
+   (title, description, supplier links 2/3, source price) are queued in ha_jobs for the hourly pass in Hasib's Chrome. */
+const HA_BRANDS = /\b(disney|nike|adidas|apple|iphone|samsung|lego|marvel|pokemon|pok[eé]mon|pikachu|barbie|dyson|stanley|yeti|bosch|philips|sony|xiaomi|huawei|gucci|chanel|hello kitty|sanrio|harry potter|star wars|nintendo|playstation|xbox)\b/gi;
+async function haSchema(env) {
+  if (HOTMEM.get('ha:schema')) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS ha_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, ebay_item TEXT, ali_url TEXT, keyword TEXT, prime_title TEXT, prime_price REAL, prime_desc TEXT, draft_title TEXT, status TEXT, created_at TEXT, done_at TEXT, result_json TEXT, note TEXT)").run();
+  HOTMEM.set('ha:schema', { at: Date.now() });
+}
+function haItemId(u) {
+  const s = String(u || '');
+  const m = s.match(/\/itm\/(?:[^\/?#]*\/)?(\d{9,15})/) || s.match(/[?&](?:item|itemId|hash=item)[=:]?(\d{9,15})/i) || s.match(/\b(\d{12})\b/);
+  return m ? m[1] : '';
+}
+async function haItemRead(env, id) {
+  let j, sold = -1, variations = 1;
+  try {
+    j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: id });
+    const a = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
+    if (a && a.estimatedSoldQuantity != null) sold = Number(a.estimatedSoldQuantity) || 0;
+  } catch (e1) {
+    if (!/item_group/i.test(String(e1 && e1.message || ''))) throw e1;
+    const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: id });
+    const items = Array.isArray(g.items) ? g.items : [];
+    if (!items.length) throw e1;
+    j = items[0]; variations = items.length; sold = 0;
+    for (const it of items) { const a = Array.isArray(it.estimatedAvailabilities) && it.estimatedAvailabilities[0] || null; if (a && a.estimatedSoldQuantity != null) sold += Number(a.estimatedSoldQuantity) || 0; }
+    /* a variation group repeats the group's sold count on every member — eBay reports it per listing */
+    const first = Array.isArray(items[0].estimatedAvailabilities) && items[0].estimatedAvailabilities[0] || null;
+    if (first && items.every(it => { const a = Array.isArray(it.estimatedAvailabilities) && it.estimatedAvailabilities[0] || null; return a && a.estimatedSoldQuantity === first.estimatedSoldQuantity; })) sold = Number(first.estimatedSoldQuantity) || 0;
+  }
+  const desc = String(j.description || j.shortDescription || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<br\s*\/?>|<\/p>|<\/li>|<\/div>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  return {
+    id, title: String(j.title || ''), price: hiNum(j.price), sold, variations,
+    cat: String(j.categoryPath || '').split('|').map(s => s.trim()).filter(Boolean),
+    cat_id: String(j.categoryId || ''),
+    image: (j.image && j.image.imageUrl) || '',
+    url: 'https://www.ebay.co.uk/itm/' + id,
+    seller: j.seller && j.seller.username || '',
+    desc: desc.slice(0, 3000),
+  };
+}
+function haMoney(n) { return n > 0 ? n.toFixed(2) : ''; }
+function haDraftTitle(prime, kw) {
+  const clean = s => String(s || '').replace(HA_BRANDS, ' ').replace(/[|~*#]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = clean(prime), k = clean(kw);
+  const kwWords = k.toLowerCase().split(' ');
+  const rest = t.split(' ').filter(w => kwWords.indexOf(w.toLowerCase()) < 0);
+  const words = (k ? k.replace(/\b\w/g, c => c.toUpperCase()).split(' ') : []).concat(rest);
+  const seen = {}, out = [];
+  for (const w of words) { const lw = w.toLowerCase(); if (!w || seen[lw]) continue; seen[lw] = 1; if ((out.join(' ') + ' ' + w).trim().length > 80) break; out.push(w); }
+  return out.join(' ');
+}
+async function haEbayFill(env, ebayUrl) {
+  const id = haItemId(ebayUrl);
+  if (!id) throw new Error('SAY: that eBay link has no item number — paste the listing link (ebay.co.uk/itm/…)');
+  const p = await haItemRead(env, id);
+  const primeToks = hiTokens(p.title.replace(HA_BRANDS, ' '));
+  if (!primeToks.length) throw new Error('SAY: the eBay listing has no readable title');
+  /* the market for this exact item: a search on the title's own words inside its category */
+  const q = primeToks.slice(0, 6).join(' ');
+  const params = { q, limit: 100 };
+  if (p.cat_id) params.category_ids = p.cat_id;
+  const s1 = await hiBrowse(env, 'item_summary/search', params);
+  const sums = Array.isArray(s1.itemSummaries) ? s1.itemSummaries : [];
+  /* main keyword: the 2–3 word run of the prime title that most of the market's titles share */
+  const docs = sums.map(it => ' ' + hiTokens(it.title).join(' ') + ' ');
+  let kw = '', best = -1;
+  for (let n = 3; n >= 2; n--) for (let i = 0; i + n <= primeToks.length && i < 10; i++) {
+    const ph = primeToks.slice(i, i + n).join(' ');
+    const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0).length * (n === 3 ? 1.25 : 1);
+    if (df > best) { best = df; kw = ph; }
+  }
+  if (!kw) kw = primeToks.slice(0, 3).join(' ');
+  const s2 = await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 });
+  const total = Number(s2.total) || 0;
+  /* serious sellers of THIS item: titles that match the prime's closely */
+  const similar = sums.map(it => ({ it, sim: hiSim(primeToks, hiTokens(it.title), null) }))
+    .filter(x => x.sim >= 0.4 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
+  const reads = [{ id, title: p.title, price: p.price, sold: p.sold, url: p.url }];
+  for (const x of similar.slice(0, 8)) {
+    const lid = String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '');
+    if (!lid) continue;
+    try { const r = await haItemRead(env, lid); reads.push({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url }); } catch (e) { /* ended or unreadable — skip */ }
+  }
+  const selling = reads.filter(r => r.sold > 0 && r.price > 0);
+  const top3 = selling.slice().sort((a, b) => b.sold - a.sold).slice(0, 3);
+  const high = selling.filter(r => r.id !== id).sort((a, b) => b.price - a.price)[0] || null;
+  const prices = selling.map(r => r.price).sort((a, b) => a - b);
+  const med = prices.length ? prices[Math.floor(prices.length / 2)] : 0;
+  /* priced against the prime competitor: its own price when it ends in .99, else the nearest .99 at or under it */
+  const proposed = p.price > 0 ? (Math.floor(p.price) + 0.99 <= p.price + 0.005 ? Math.floor(p.price) + 0.99 : Math.max(0.99, Math.floor(p.price) - 0.01)) : 0;
+  const top3sum = top3.reduce((a, r) => a + r.sold, 0);
+  const fields = {
+    'Main Keyword Terapeak link': kw,
+    'Title': haDraftTitle(p.title, kw),
+    'Category': p.cat.join('\n'),
+    'Total Competitors on main keyword': total ? total.toLocaleString('en-GB') : '',
+    'Ebay Link': p.url,
+    'Prime Competitor Selling Price': haMoney(p.price),
+    'High Price Link': high ? high.url : '',
+    'Competitor High Selling Price': high ? haMoney(high.price) : '',
+    'Competitors': String(similar.length + 1),
+    'TOP THREE SALES': top3.length ? top3.map(r => r.sold).join(' / ') + ' (eBay sold count per listing, all time)' : '',
+    'Price Range ANALYSIS': prices.length ? '£' + prices[0].toFixed(2) + ' – £' + prices[prices.length - 1].toFixed(2) + ', middle £' + med.toFixed(2) + ' (' + prices.length + ' listings of this item that are selling)' : '',
+    'E-Bey Caluclator + £4': haMoney(proposed),
+    'Image Link': p.image,
+  };
+  return { item_id: id, fields, prime: p, keyword: kw, top3sum, similar: similar.length, reads: reads.length,
+    notes: ['Sold counts are eBay\u2019s own per-listing totals (all time), not Terapeak\u2019s 30 days.', 'Proposed price is set against the prime competitor (' + haMoney(p.price) + ') — check the profit card before submitting.'] };
+}
+
 /* ---------- the outcome loop ---------- */
 async function hiOutcomes(env) {
   await ensureHiSchema(env);
@@ -44564,6 +44677,57 @@ const ROUTES = {
       const r = await fns[job](ctx.env);
       HOTMEM.delete('hi:board'); HOTMEM.delete('hi:kpis');
       return { job, result: r };
+    },
+  },
+  /* hunt auto-fill: the hunter gives the prime eBay link + the AliExpress link; the eBay side fills at once, the rest
+     (AliExpress reading, backups, title + description writing) comes back from the hourly pass in Hasib's Chrome */
+  huntAutofill: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      await haSchema(ctx.env);
+      const ali = String(p.ali_url || '').trim();
+      const pid = (ali.match(/\/item\/(?:[^\/]*\/)?(\d{7,})/) || ali.match(/(\d{12,})/) || [])[1] || '';
+      if (ali && !pid) throw new Error('SAY: that AliExpress link has no product number — paste the item link (aliexpress.com/item/…)');
+      const r = await haEbayFill(ctx.env, p.ebay_url);
+      if (pid) r.fields['Product Link 1 Main supplier'] = 'https://www.aliexpress.com/item/' + pid + '.html';
+      let job = null;
+      if (pid) {
+        const now = new Date().toISOString();
+        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',\'\',\'\')')
+          .bind(String(ctx.email || ctx.user.email || '').slice(0, 80), r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now).run();
+        job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
+      }
+      return { fields: r.fields, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads };
+    },
+  },
+  huntAutofillJob: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      await haSchema(ctx.env);
+      const row = await ctx.env.DB.prepare('SELECT id, status, created_at, done_at, result_json, note, draft_title FROM ha_jobs WHERE id = ?1').bind(Number(p.job_id) || 0).first();
+      if (!row) throw new Error('SAY: auto-fill job not found');
+      let fields = {}; try { fields = row.result_json ? JSON.parse(row.result_json) : {}; } catch (e) {}
+      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields };
+    },
+  },
+  huntAutofillQueue: {
+    auth: 'splkey', fn: async (p, ctx) => {
+      await haSchema(ctx.env);
+      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at FROM ha_jobs WHERE status = 'pending' ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3))).all();
+      return { jobs: rs.results || [] };
+    },
+  },
+  huntAutofillReport: {
+    auth: 'splkey', fn: async (p, ctx) => {
+      await haSchema(ctx.env);
+      const id = Number(p.job_id) || 0;
+      const keep = ['Title', 'DESCRIPTION', 'Source Price', 'Product Link 2', 'Product Link 3', 'Image Link', 'Comment'];
+      const f = {}; const src = p.fields && typeof p.fields === 'object' ? p.fields : {};
+      for (const k of keep) if (src[k] != null && String(src[k]).trim() !== '') f[k] = String(src[k]).slice(0, k === 'DESCRIPTION' ? 4000 : 400);
+      const status = p.status === 'error' ? 'error' : p.status === 'robot' ? 'pending' : 'done';
+      await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
+        .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify(f), String(p.note || '').slice(0, 300)).run();
+      return { job_id: id, status, fields: Object.keys(f) };
     },
   },
   /* the office-PC reader: which candidates to search on AliExpress, and what it found */
