@@ -31630,7 +31630,7 @@ const LST_LIMITED_MAP = [
   { to: 'Seasonal', from: ['Seasonal'], def: '' },
   { to: 'Main Keyword Terapeak link ', from: ['Main Keyword Terapeak link'], def: '' },
   { to: 'Image Link of avg sold price ', from: ['Image Link of avg sold price'], def: '' },
-  { to: 'Image Link of Zik analytics', from: [], def: '' },   /* 19 Dec 2026: Zik retired — the lister column stays empty */
+  { to: 'Image Link of Zik analytics', from: ['Image Link of Zik analytics'], def: '' },   /* Zik stays while the old Product hunting page is in use; Product hunting 2 sends none */
   { to: 'Terapeak overview', from: ['Terapeak overview'], def: '' },
   { to: 'Temu Link', from: ['Temu Link'], def: '' },
   { to: 'Product Link 1 Main supplier\n\n\nAdded in supplier sheet', from: ['Product Link 1 Main supplier\n\n\nAdded in supplier sheet', 'Product Link 1 Main supplier'], def: '' },

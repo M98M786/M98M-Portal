@@ -85,7 +85,7 @@
       { col: 'Main Keyword Terapeak link', label: 'Main Keyword', wide: true,
         how: ['The 2–4 word phrase a buyer actually types — "milk frother", not a whole title.',
           'Take it from the best-selling competitor\'s title on eBay UK.',
-          'Use this exact phrase for Terapeak and the competitor counts below.'] },
+          'Use this exact phrase for Terapeak, Zik and the competitor counts below.'] },
       { col: 'Title', label: 'Product / Title', wide: true,
         how: ['The intended eBay listing title — up to 80 characters, main keyword first.',
           'Build it from the top three competitors\' titles; never a brand name on an unbranded item.',
@@ -104,8 +104,11 @@
       { col: 'Terapeak Second Page',
         how: ['Terapeak\'s second page for the same keyword — the sold-listings detail.',
           'Screenshot it the same way so the reviewer can check page 1 against page 2.'] },
+      { col: 'Image Link of Zik analytics', label: 'Zik Analytics Graph Link',
+        how: ['Zik → product research → this item\'s sales graph.',
+          'The screenshot must show the 30-day trend line.'] },
       { col: 'Image Link of avg sold price', label: 'Image – Average Sold Price',
-        how: ['Screenshot of the average sold price (Terapeak).',
+        how: ['Screenshot of the average sold price (Terapeak or Zik).',
           'The reviewer holds it against your proposed selling price.'] },
       { col: 'Total Competitors on main keyword', label: 'Total Competitors – Main Keyword',
         how: ['Search the main keyword on eBay UK and copy the results count — "9,500+ results for milk frother".',
@@ -185,7 +188,7 @@
     { key: 'Consistent', label: 'New item', bullets: [
       'A brand-new product for us — not live on any of our accounts yet.',
       'Every field is compulsory except the Temu link.',
-      'Full research: Terapeak both pages, competitor links and prices, three supplier links.'] },
+      'Full research: Terapeak both pages, Zik graph, competitor links and prices, three supplier links.'] },
     { key: 'Duplicated', label: 'Duplicated item', bullets: [
       'Already live on one of our accounts — being duplicated to another account.',
       'Allowed to travel light: the five core fields are enough (keyword, title, supplier link, both prices).',
@@ -226,7 +229,7 @@
   /* Evidence columns on a review card, in reading order. 'Main Keyword Terapeak link' is plain
      text in practice, so every one of these goes through the same link-or-text renderer. */
   var HU_EVIDENCE = ['Main Keyword Terapeak link', 'Image Link of avg sold price',
-    'Terapeak overview', 'Terapeak Second Page', 'Temu Link',
+    'Image Link of Zik analytics', 'Terapeak overview', 'Terapeak Second Page', 'Temu Link',
     'Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3', 'Ebay Link',
     'High Price Link', 'Image Link'];
   /* 5 Dec (owner): Sell Through, Competitors, TOP THREE SALES, Total Competitors, Price Range /
@@ -248,22 +251,6 @@
   })();
 
   VIEW_CSS.push(
-    /* 19 Dec 2026: source chips under auto-filled boxes + the Terapeak graphs panel */
-    '.hu-src{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:5px}' +
-    '.hu-src-k{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3,#8a93a6);margin-right:2px}' +
-    '.hu-chip{display:inline-block;padding:2px 8px;border-radius:6px;background:rgba(56,132,255,.14);border:1px solid rgba(56,132,255,.45);color:#7fb2ff;font-size:11px;font-weight:700;line-height:16px;text-decoration:none;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}' +
-    '.hu-chip:hover{background:rgba(56,132,255,.28);color:#fff}' +
-    '.hu-tp{margin-top:12px;border:1px solid var(--gold-line);border-radius:12px;padding:10px;background:var(--panel-2)}' +
-    '.hu-tp-t{font-weight:800;font-size:12px;margin-bottom:8px}' +
-    '.hu-tp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}' +
-    '.hu-tp-card{border:1px solid rgba(120,132,152,.25);border-radius:10px;padding:8px}' +
-    '.hu-tp-h{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12px;margin-bottom:6px}' +
-    '.hu-tp-img{width:100%;max-height:220px;object-fit:contain;border-radius:6px;background:#fff;display:block}' +
-    '.hu-tp-n{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;margin-top:6px;color:var(--text-2)}' +
-    '.hu-tp-n b{color:var(--text);font-size:12px}' +
-    '.hu-tp-none{font-size:11px;opacity:.7;padding:20px 0;text-align:center}' +
-    '.hu-tp-read{display:grid;gap:3px;font-size:12px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,132,255,.07)}' +
-    '.hu-tp-read b{display:inline-block;min-width:120px;color:var(--text)}' +
     '.hu-imgwrap{display:inline-block;border:1px solid var(--gold-line);border-radius:10px;overflow:hidden;background:var(--panel-2);line-height:0}' +
     '.hu-imgwrap:hover{border-color:var(--gold-line-hi)}' +
     '.hu-img{max-width:220px;max-height:150px;object-fit:contain;display:block}' +
@@ -536,9 +523,7 @@
               '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
               '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div></div>' +
               '<div class="hu-btns" style="margin-top:8px"><button type="button" class="btn-gold" id="huAfGo">Auto-fill</button>' +
-              '<button type="button" class="minibtn" id="huAfClear" title="Empty the links, every box the auto-fill filled, the source chips and the graphs">Clear</button>' +
-              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research starts as soon as the eBay link is pasted. Terapeak (30 days, 90 days, 2 years), the suppliers and the writing follow from Hasib\u2019s Chrome. Under every filled box, blue chips open the page each number came from.</span></div>' +
-              '<div id="huAfTp" class="hu-tp" style="display:none"></div></div>' +
+              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research fills in about 10 seconds; supplier links 2–3, source price, title and description follow in 2–3 minutes. Only empty boxes are filled — check everything before you submit.</span></div></div>' +
             '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.map(huSection).join('') +
             '<div id="huDupBand" style="display:none;margin:10px 0"></div>' +
             '<div class="hu-btns"><button class="btn-gold" id="huSend">Submit hunt</button>' +
@@ -634,91 +619,14 @@
      researches the eBay side at once (Browse API) and queues the AliExpress side + the writing for the hourly pass in
      Hasib's Chrome. Only EMPTY boxes are filled; the title draft is replaced by the written title only if untouched. */
   var HU_AF = null, HU_AF_TIMER = 0;
-  /* HU_AF_SET: what the auto-fill itself put in each box. A later, better source (Terapeak's 30 days over eBay's
-     all-time counts; the written title over the draft) replaces a box only while it still holds the auto-fill's value —
-     anything the hunter typed is never overwritten. */
-  var HU_AF_SET = {};
   function huAfMsg(t) { var el = huEl('huAfMsg'); if (el) { el.textContent = t; } }
-  function huAfApply(fields, draftTitle, src) {
+  function huAfApply(fields, draftTitle) {
     var i, f, el, v;
     for (i = 0; i < HU_FLAT.length; i++) {
       f = HU_FLAT[i]; el = huEl(f.id); v = fields[f.col];
       if (!el || v == null || huStr(v) === '') { continue; }
-      var cur = huStr(el.value);
-      if (cur === '' || (HU_AF_SET[f.col] != null && cur === HU_AF_SET[f.col]) || (f.col === 'Title' && draftTitle && cur === huStr(draftTitle))) {
-        el.value = huStr(v); HU_AF_SET[f.col] = huStr(v);
-      }
+      if (huStr(el.value) === '' || (f.col === 'Title' && draftTitle && huStr(el.value) === huStr(draftTitle))) { el.value = huStr(v); }
     }
-    if (src) { huAfChips(src); }
-    huCalcSoon();
-  }
-  /* 19 Dec 2026 (owner: "how do I cross-verify your data?"): short blue chips under every auto-filled box — one click opens
-     the exact page the number was taken from (the listing, the search, the Terapeak range, the supplier page). */
-  var HU_AF_SRC = {};
-  function huAfChips(src) {
-    Object.keys(src || {}).forEach(function (col) { HU_AF_SRC[col] = src[col]; });
-    for (var i = 0; i < HU_FLAT.length; i++) {
-      var f = HU_FLAT[i], el = huEl(f.id); if (!el) { continue; }
-      var box = huEl(f.id + 'Src');
-      var list = HU_AF_SRC[f.col] || [];
-      if (!list.length) { if (box) { box.remove(); } continue; }
-      if (!box) { box = document.createElement('div'); box.id = f.id + 'Src'; box.className = 'hu-src'; el.parentNode.insertBefore(box, el.nextSibling); }
-      box.innerHTML = '<span class="hu-src-k">Check</span>' + list.map(function (c) {
-        return '<a class="hu-chip" href="' + esc(c[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(c[0]) + '</a>';
-      }).join('');
-    }
-  }
-  /* the Terapeak panel: the three graphs (30 days, 90 days, 2 years) and their headline numbers, each opening Terapeak */
-  function huAfTerapeak(tp) {
-    var host = huEl('huAfTp'); if (!host) { return; }
-    if (!tp) { host.innerHTML = ''; host.style.display = 'none'; return; }
-    var g = function (n) { return n == null ? '—' : Math.round(n).toLocaleString('en-GB'); };
-    var m = function (n) { return n == null ? '—' : '£' + Number(n).toFixed(2); };
-    var card = function (lbl, r) {
-      if (!r) { return '<div class="hu-tp-card"><div class="hu-tp-h">' + lbl + '</div><div class="hu-tp-none">not read</div></div>'; }
-      return '<div class="hu-tp-card"><div class="hu-tp-h">' + lbl + (r.url ? ' <a class="hu-chip" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">Open in Terapeak</a>' : '') + '</div>' +
-        (r.img ? '<a href="' + esc(r.img) + '" target="_blank" rel="noopener noreferrer"><img class="hu-tp-img" src="' + esc(r.img) + '" alt="Terapeak graph, ' + lbl + '" loading="lazy"></a>' : '<div class="hu-tp-none">no graph image</div>') +
-        '<div class="hu-tp-n"><span><b>' + g(r.sold) + '</b> sold</span><span><b>' + m(r.avg) + '</b> avg</span><span><b>' + (r.str == null ? '—' : r.str.toFixed(1) + '%') + '</b> sell-through</span><span><b>' + g(r.sellers) + '</b> sellers</span></div></div>';
-    };
-    /* the decision read-out: what the numbers mean, each worked from Terapeak's own figures */
-    var a = tp.r30, b = tp.r90, c = tp.r730, rows = [];
-    if (a && b && a.sold != null && b.sold) {
-      var pace = a.sold / (b.sold / 3);
-      rows.push(['Demand trend', (pace >= 1.15 ? 'Rising' : pace <= 0.85 ? 'Falling' : 'Steady') + ' — last 30 days ' + g(a.sold) + ' sold vs ' + g(b.sold / 3) + '/month over 90 days (' + (pace >= 1 ? '+' : '') + Math.round((pace - 1) * 100) + '%)']);
-    }
-    if (c && c.sold != null && b && b.sold != null) {
-      var yr = c.sold / 24;
-      rows.push(['Season check', 'last 90 days ' + g(b.sold / 3) + '/month vs the 2-year average ' + g(yr) + '/month (' + (b.sold / 3 >= yr ? '+' : '') + Math.round((b.sold / 3 / (yr || 1) - 1) * 100) + '%)']);
-    }
-    if (a && a.sold != null && a.sellers) {
-      rows.push(['Competition', g(a.sellers) + ' sellers shared ' + g(a.sold) + ' sales in 30 days — ' + (a.sold / a.sellers).toFixed(1) + ' sales per seller' +
-        (a.top && a.top.length ? '; the top seller took ' + Math.round(a.top[0].sold / a.sold * 100) + '%' : '')]);
-    }
-    if (tp.best5_price != null) {
-      rows.push(['Price buyers pay', m(tp.best5_price) + ' = the sales-weighted price of the 5 best sellers (' + g(tp.best5_sold) + ' of the 30-day sales)' +
-        (a && a.avg != null ? '; market average ' + m(a.avg) : '') + (a && a.free_ship != null ? '; ' + Math.round(a.free_ship) + '% offer free postage' : '')]);
-    }
-    var tops = (a && a.top || []).slice(0, 5).map(function (t) {
-      return '<a class="hu-chip" href="' + esc(t.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(t.title) + '">' + g(t.sold) + ' sold · ' + m(t.price) + '</a>';
-    }).join('');
-    host.style.display = '';
-    host.innerHTML = '<div class="hu-tp-t">Terapeak · "' + esc(tp.keyword || '') + '" · eBay UK</div>' +
-      (rows.length ? '<div class="hu-tp-read">' + rows.map(function (r) { return '<div><b>' + r[0] + '</b> ' + esc(r[1]) + '</div>'; }).join('') + '</div>' : '') +
-      (tops ? '<div class="hu-src" style="margin:0 0 8px"><span class="hu-src-k">Top 5 sellers, 30 days</span>' + tops + '</div>' : '') +
-      '<div class="hu-tp-grid">' + card('Last 30 days', tp.r30) + card('Last 90 days', tp.r90) + card('Last 2 years', tp.r730) + '</div>';
-  }
-  /* Clear: empties both links, every box the auto-fill filled (boxes the hunter typed stay), the chips and the graphs */
-  function huAfClear() {
-    for (var i = 0; i < HU_FLAT.length; i++) {
-      var f = HU_FLAT[i], el = huEl(f.id);
-      if (el && HU_AF_SET[f.col] != null && huStr(el.value) === HU_AF_SET[f.col]) { el.value = ''; }
-    }
-    HU_AF_SET = {}; HU_AF_SRC = {}; huAfChips({});
-    if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
-    HU_AF = null; try { localStorage.removeItem('m98m:huAf'); } catch (e) {}
-    if (huEl('huAfEbay')) { huEl('huAfEbay').value = ''; }
-    if (huEl('huAfAli')) { huEl('huAfAli').value = ''; }
-    huAfTerapeak(null); huAfMsg('Cleared — paste new links to research another item.');
     huCalcSoon();
   }
   function huAfPoll() {
@@ -726,8 +634,7 @@
     if (!huEl('huAfSec')) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; return; }
     api('huntAutofillJob', { job_id: HU_AF.job }).then(function (d) {
       if (d.status === 'done') {
-        huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
-        if (d.tp) { huAfTerapeak(d.tp); }
+        huAfApply(d.fields || {}, HU_AF.draft);
         huAfMsg('Supplier research and writing arrived' + (d.note ? ' — ' + d.note : '') + '. Check every block, then Submit.');
         clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf');
       } else if (d.status === 'error') {
@@ -741,7 +648,6 @@
   function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 15000); huAfPoll(); }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
-    if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }
     b.onclick = function () {
       var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value);
       if (!eb) { toast('Paste the prime eBay listing link first.'); return; }
@@ -749,8 +655,8 @@
       huTimeTouch();
       api('huntAutofill', { ebay_url: eb, ali_url: al }).then(function (d) {
         b.disabled = false;
-        huAfApply(d.fields || {}, '', d.src || {});
-        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al } : null;
+        huAfApply(d.fields || {}, '');
+        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '' } : null;
         if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
         huAfMsg('Filled from eBay' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
           (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
@@ -770,21 +676,7 @@
       };
       ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
     }
-    /* coming back to the page: the eBay research is re-applied first from the engine's saved copy (0.3 s), THEN the
-       supplier + Terapeak poll runs, so the better supplier title and Terapeak figures land last and stay */
-    try {
-      var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null');
-      if (saved && saved.job) {
-        HU_AF = saved;
-        if (saved.ebay && huEl('huAfEbay') && !huStr(huEl('huAfEbay').value)) { huEl('huAfEbay').value = saved.ebay; lastPre = saved.ebay; }
-        if (saved.ali && huEl('huAfAli') && !huStr(huEl('huAfAli').value)) { huEl('huAfAli').value = saved.ali; }
-        if (saved.ebay) {
-          huAfMsg('Restoring this item\u2019s research\u2026');
-          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huAfStartPoll(); })
-            .catch(function () { huAfStartPoll(); });
-        } else { huAfStartPoll(); }
-      }
-    } catch (e) {}
+    try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
   }
 
   function huSection(sec) {
@@ -1116,9 +1008,6 @@
       if (v) { payload.columns[col] = v; }
     }
     payload.columns['Seasonal'] = HU_DEPT;   // the department rides the existing column
-    /* 19 Dec 2026 (owner): Zik Analytics is retired from the system. The live Apps Script still lists it in the New/Seasonal
-       full set until its next deploy, so the column carries this note instead of a link — never shown, never asked for. */
-    payload.columns['Image Link of Zik analytics'] = 'Not used — Zik retired 19 Dec 2026';
     ship = huStr(huEl('huShip') ? huEl('huShip').value : '');
     if (ship) { payload.shipping = ship; }
 
@@ -1132,7 +1021,6 @@
     var revId = HU_REVISING, revTitle = HU_REV_TITLE;
     if (revId) { payload.hunt_id = revId; huSetRevise(null); }
     huResetForm();
-    HU_AF_SET = {}; HU_AF_SRC = {}; huAfChips({}); huAfTerapeak(null);   // the next hunt starts without the last one's chips
     huCalcIdle(revId ? 'Revision sent. The projection follows your next hunt.' : 'Submitted. The projection follows your next hunt.');
     toast(revId ? 'Revision sent — saving…' : 'Hunt submitted — saving…');
     api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res) {
