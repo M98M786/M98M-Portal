@@ -32465,25 +32465,25 @@ const HI_DEFAULT_RULES = {
 };
 /* the elements that wait for the AliExpress API, each with how it works TODAY and the deficiency that leaves */
 const HI_WAITING = [
-  { key: 'supplier_search', label: 'Supplier search for every candidate', deficiency: 'moderate',
+  { key: 'supplier_search', chrome: 'blocked', chrome_note: 'AliExpress shows a robot check on its SEARCH page even in Hasib\u2019s own Chrome. Product pages read fine; candidate searches run only once the check is ticked by hand.', label: 'Supplier search for every candidate', deficiency: 'moderate',
     today: 'Every candidate is matched against the fleet\u2019s own supplier links by title (instant). Candidates with no fleet match are searched on AliExpress by the office-PC reader, two an hour at a person\u2019s pace, best-scored first.',
     after: 'Every candidate gets its AliExpress search in seconds — all of them, every day.' },
-  { key: 'supplier_bar', label: 'The 3–5 suppliers at 4.3+ / 300–1,000+ sold gate', deficiency: 'moderate',
+  { key: 'supplier_bar', chrome: 'partly', chrome_note: 'Every supplier page read in Hasib\u2019s Chrome gives rating, sold, store feedback and ship-to-UK. New candidates still need the search page (see above).', label: 'The 3–5 suppliers at 4.3+ / 300–1,000+ sold gate', deficiency: 'moderate',
     today: 'Known only for candidates the reader has searched (it opens up to four supplier pages each). Elsewhere the gate reads "unknown" and the Strict preset holds the score back.',
     after: 'Rating, orders, store feedback and ship-to-UK for every supplier of every candidate.' },
-  { key: 'supplier_price', label: 'Exact supplier price → exact margin', deficiency: 'minor',
+  { key: 'supplier_price', chrome: 'covered', chrome_note: 'The live price is read on every supplier page opened in Hasib\u2019s Chrome (12 links an hour).', label: 'Exact supplier price → exact margin', deficiency: 'minor',
     today: 'Real where the fleet or the reader has read the page. Elsewhere the cost is ESTIMATED from our own approved hunts\u2019 cost-to-price ratio and the row says so.',
     after: 'Live SKU price per candidate, so every profit figure is exact.' },
-  { key: 'sku_stock', label: 'Variation (SKU) stock — 25+ at one supplier, 50+ across', deficiency: 'major',
+  { key: 'sku_stock', chrome: 'covered', chrome_note: 'Since 19 Dec every page read in Hasib\u2019s Chrome reports stock for EVERY variation: count, lowest, total, how many out or under 5.', label: 'Variation (SKU) stock — 25+ at one supplier, 50+ across', deficiency: 'major',
     today: 'The reader reads the quantity of the variant the page opens on, not every SKU. Variation items therefore show one quantity, not the spread.',
     after: 'Stock per SKU for each supplier — the hunters\u2019 "all variations available" rule becomes automatic.' },
-  { key: 'delivery', label: 'Delivery promise and UK-warehouse flag per supplier', deficiency: 'minor',
+  { key: 'delivery', chrome: 'covered', chrome_note: 'Delivery date, free shipping and Choice are read on every page in Hasib\u2019s Chrome.', label: 'Delivery promise and UK-warehouse flag per supplier', deficiency: 'minor',
     today: 'The reader reads the shipping block (delivery date, free shipping, Choice) on every page it opens.',
     after: 'Structured delivery days and warehouse country for every supplier, no page needed.' },
-  { key: 'supplier_trend', label: 'Supplier order trend (is the source itself rising)', deficiency: 'minor',
+  { key: 'supplier_trend', chrome: 'covered', chrome_note: 'The sold count is stored on every hourly read, so each supplier\u2019s trend builds from repeat visits.', label: 'Supplier order trend (is the source itself rising)', deficiency: 'minor',
     today: 'The page\u2019s own "sold" text is read at each visit; a trend appears only after repeat visits.',
     after: 'Order volume per supplier with history.' },
-  { key: 'supplier_watch', label: 'Price and stock alerts on candidates\u2019 suppliers', deficiency: 'moderate',
+  { key: 'supplier_watch', chrome: 'partly', chrome_note: 'Suppliers of selling listings are re-read hourly in Hasib\u2019s Chrome. Candidate suppliers wait for the search page.', label: 'Price and stock alerts on candidates\u2019 suppliers', deficiency: 'moderate',
     today: 'Only the suppliers of SELLING listings are re-read daily (Supplier problems). Candidate suppliers are read once.',
     after: 'Daily re-read of every candidate\u2019s suppliers inside the budget.' },
 ];
@@ -33016,6 +33016,7 @@ async function hiBoard(env, p, ctx) {
   const time = await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
   return {
     preset, rules, rows: rows.slice(0, 400), keywords: base.kws, counts: base.counts, log: base.log, budget, waiting: HI_WAITING,
+    chrome_last: ((await env.DB.prepare("SELECT MAX(eyes_at) AS t, COUNT(*) AS n FROM supplier_links WHERE eyes_note LIKE '%Hasib''s Chrome%'").first().catch(() => null)) || {}),
     ctx: { cost_ratio: ctxN.cost_ratio, cost_ratio_n: ctxN.cost_ratio_n, ad_cost_fleet: ctxN.ad_cost_fleet, ad_n: ctxN.ad_n, ad_cost_by_cat: ctxN.ad_cost_by_cat, fleet_items: fleet.items.length, fleet_hunts: fleet.hunts.length },
     reader: reader ? { at: reader.at, note: reader.v } : null, time: time ? { n: Number(time.n) || 0, avg_min: round2(time.avg_min) } : null,
     can_manage: ctx.user && (ctx.user.super || HI_MGMT_ROLES.indexOf(ctx.user.role) >= 0), at: new Date().toISOString(),

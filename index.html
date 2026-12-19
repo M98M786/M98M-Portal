@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261219-1842';
+var BUILD = '20261219-2039';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -26588,9 +26588,12 @@ VIEWS.dashboard = {
     var none = rows.filter(function (r) { return !r.sup || r.sup.source === 'none'; }).length, fleet = rows.filter(function (r) { return r.sup && r.sup.source === 'fleet'; }).length, rd = rows.filter(function (r) { return r.sup && r.sup.source === 'reader'; }).length;
     var h = '<div class="hi-hint" style="margin:0 0 10px">Everything on the eBay side runs now. These are the elements the AliExpress API will make exact; each says how it works today and how much that leaves wanting. ' +
       'On today\u2019s board: <b>' + fleet + '</b> candidates have a fleet supplier match, <b>' + rd + '</b> have AliExpress pages read by the office-PC reader, <b>' + none + '</b> wait (cost estimated at ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price, the median of ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts).</div>';
+    var cl = d.chrome_last || {};
+    h += '<div class="hi-hint" style="margin:0 0 10px"><b>Supplier pages are now read in Hasib\u2019s own signed-in Chrome</b>, 12 links an hour' + (cl.t ? ' \u2014 last read ' + esc(String(cl.t).replace('T', ' ').slice(0, 16)) + ', ' + Number(cl.n || 0).toLocaleString('en-GB') + ' links read so far' : '') + '.</div>';
     h += (d.waiting || []).map(function (w) {
       return '<div class="hi-api"><div class="t">' + esc(w.label) + '<span class="hi-def ' + esc(w.deficiency) + '">deficiency today: ' + esc(w.deficiency) + '</span></div>' +
-        '<div class="d"><b>Today:</b> ' + esc(w.today) + '</div><div class="d"><b>With the API:</b> ' + esc(w.after) + '</div></div>';
+        (w.chrome ? '<div class="d"><b>Hasib\u2019s Chrome:</b> <span class="hi-def ' + (w.chrome === 'covered' ? 'minor' : w.chrome === 'partly' ? 'moderate' : 'major') + '" style="margin-left:0">' + esc(w.chrome === 'covered' ? 'covered' : w.chrome === 'partly' ? 'partly covered' : 'blocked by a robot check') + '</span> ' + esc(w.chrome_note || '') + '</div>' : '') +
+        '<div class="d"><b>Before Chrome (reader):</b> ' + esc(w.today) + '</div><div class="d"><b>With the API:</b> ' + esc(w.after) + '</div></div>';
     }).join('');
     h += '<div class="hi-hint" style="margin-top:12px">Not on this list because no API changes it: Terapeak (no API, no automation by house policy — the hunter still pastes the two screenshots), competitor revenue and supplier identity (eBay does not expose them), eBay-wide basket data (bundle ideas come from our own orders).</div>';
     box.innerHTML = h;
