@@ -27872,9 +27872,10 @@ async function adtPpcSpendToday(env, ids) {
   for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare("SELECT item_id, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_intraday_latest WHERE family = 'cpc' AND report_day = ?1 AND item_id IN " + adtInList(ch, 1) + ' GROUP BY item_id').bind(todayUtc, ...ch).all()).results || [])) out[String(r.item_id)] = r.sp == null ? null : Number(r.sp);
   return out;
 }
-async function adtPpcReadingsToday(env, ids) {
-  /* today's cumulative readings per listing, oldest first: the baselines a session or an order needs */
-  const out = {}, todayUtc = utcDate();
+async function adtPpcReadingsToday(env, ids, reportDay) {
+  /* today's cumulative readings per listing, oldest first: the baselines a session or an order needs;
+     `reportDay` replays another day (the dry run) */
+  const out = {}, todayUtc = reportDay || utcDate();
   for (const ch of adtChunks(ids, 60)) for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND item_id IN " + adtInList(ch, 1) + ' GROUP BY item_id, sampled_at ORDER BY sampled_at ASC').bind(todayUtc, ...ch).all()).results || [])) (out[String(r.item_id)] = out[String(r.item_id)] || []).push({ at: String(r.sampled_at), spend: r.sp == null ? null : Number(r.sp) });
   return out;
 }
@@ -27895,10 +27896,10 @@ async function adtPpcOrdersToday(env, today, asOf) {
   try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_at) AS last FROM orders WHERE created_at >= ?1 AND status <> 'CANCELLED'" + (cut ? ' AND created_at <= ?2' : '') + ' GROUP BY item_id').bind(...(cut ? [ukDayStartIso(), cut.replace(' ', 'T')] : [ukDayStartIso()])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
   return { by: out, read: read };
 }
-async function adtPpcSpendAt(env, ids, asOfUtc) {
-  /* today's cumulative CPC spend per listing AS IT STOOD at a UTC moment, from the appended readings: the
+async function adtPpcSpendAt(env, ids, asOfUtc, reportDay) {
+  /* a day's cumulative CPC spend per listing AS IT STOOD at a UTC moment, from the appended readings: the
      newest sample at or before that moment, per listing. Two cheap reads rather than every sample. */
-  const out = {}, todayUtc = utcDate(), cut = String(asOfUtc);
+  const out = {}, todayUtc = reportDay || utcDate(), cut = String(asOfUtc);
   for (const ch of adtChunks(ids, 60)) {
     const ats = {};
     for (const r of ((await env.DB.prepare("SELECT item_id, MAX(sampled_at) AS at FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND sampled_at <= ?2 AND item_id IN " + adtInList(ch, 2) + ' GROUP BY item_id').bind(todayUtc, cut, ...ch).all()).results || [])) ats[String(r.item_id)] = String(r.at);
@@ -27970,14 +27971,15 @@ async function adtPpcWindows(env, items, upToDay) {
   }
   return out;
 }
-async function adtPpcSpendBetween(env, items, fromDay, toDay, todayDay) {
-  /* a stage's money: finished days from eBay's table, today from the live reading; orders from the localised book */
+async function adtPpcSpendBetween(env, items, fromDay, toDay, todayDay, asOf, reportDay) {
+  /* a stage's money: finished days from eBay's table, today from the live reading (or the reading as it stood at
+     `asOf` on `reportDay`, for a replay); orders from the localised book */
   const out = {}, ids = items.map(it => String(it.item_id));
   const lastFinished = toDay < todayDay ? toDay : adtAddDays(todayDay, -1);
   for (const ch of adtChunks(ids)) {
     if (fromDay <= lastFinished) for (const r of ((await env.DB.prepare('SELECT item_id, ROUND(SUM(spend + cpc_spend), 2) AS sp, ROUND(SUM(sale_amount + cpc_sale_amount), 2) AS sa FROM ads_daily WHERE date >= ?1 AND date <= ?2 AND item_id IN ' + adtInList(ch, 2) + ' GROUP BY item_id').bind(fromDay, lastFinished, ...ch).all()).results || [])) out[String(r.item_id)] = { spend: Number(r.sp) || 0, sales: Number(r.sa) || 0, orders: 0 };
   }
-  if (toDay >= todayDay) { const t = await adtPpcSpendToday(env, ids); for (const id of ids) { const o = out[id] = out[id] || { spend: 0, sales: 0, orders: 0 }; if (t[id] != null) o.spend = round2(o.spend + t[id]); } }
+  if (toDay >= todayDay) { const t = asOf ? await adtPpcSpendAt(env, ids, asOf, reportDay) : await adtPpcSpendToday(env, ids); for (const id of ids) { const o = out[id] = out[id] || { spend: 0, sales: 0, orders: 0 }; if (t[id] != null) o.spend = round2(o.spend + t[id]); } }
   const od = await adtPpcOrderDays(env, ids, fromDay, toDay);
   for (const id of ids) { const o = out[id] = out[id] || { spend: 0, sales: 0, orders: 0 }; o.orders = Object.values(od[id] || {}).reduce((a, b) => a + b, 0); }
   return out;
@@ -28074,7 +28076,12 @@ async function adtPpcTick(env, opts) {
       if (states[id] || !addedBy[id]) continue;
       const added = String(r.added_at || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(added)) continue;
+      if (added > today) continue;   /* a replay of an earlier day sees only the rows that existed by then */
       const liveDay = adtAddDays(added, -1), day1 = adtPpcDay1(liveDay);
+      /* SETTLED (20 Dec): a listing whose second revision was already due before the rules reached it was never
+         under them — it stays an ordinary morning-list row under Rules 2, 10 and 13. Taking every row the nightly
+         rule ever added would hand two hundred listings to the revision agent in one tick. */
+      if (adtPpcDueReached(adtPpcRevDue(day1, 'rev2'), uk.date, uk.hour, uk.minute)) { out.intake_old = (out.intake_old || 0) + 1; continue; }
       const st = { account: String(r.account || ''), stage: 'new1', stage_since: nowUtc, stage_reason: 'taken into the rules from the morning list', live_day: liveDay, day1_at: day1, rev1_due: adtPpcRevDue(day1, 'rev1'), rev2_due: adtPpcRevDue(day1, 'rev2'), stage_started: liveDay, stage_budget: ADTOOL_PPC.stage_gbp, own_campaign_id: String(r.campaign_id || '') };
       states[id] = Object.assign({ item_id: id }, st);
       out.intake++;
@@ -28122,7 +28129,7 @@ async function adtPpcTick(env, opts) {
   for (let i = 90; i < ids.length; i += 90) { const ch = ids.slice(i, i + 90); for (const r of ((await env.DB.prepare('SELECT item_id, account, title, price, status FROM items_api WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) items[String(r.item_id)] = r; }
   const itemOf = (id, account) => ({ item_id: id, account: account, title: String((items[id] || {}).title || '').slice(0, 70), price: (items[id] || {}).price, members: members[id] || [] });
   const needReadings = brake.filter(x => (spend[x.id] || 0) >= ADTOOL_PPC.brake_gbp).map(x => x.id).concat(transition.filter(x => (spend[x.id] || 0) >= ADTOOL_PPC.brake_gbp).map(x => x.id));
-  const readings = needReadings.length ? await adtPpcReadingsToday(env, needReadings) : {};
+  const readings = needReadings.length ? await adtPpcReadingsToday(env, needReadings, asOf ? today : '') : {};
   const stopped = [];
   const cpcLiveCamps = id => adtPpcCpcOf(members[id]).filter(m => m.live).map(m => ({ campaign_id: m.campaign_id, ad_group: m.ad_group }));
   const stopNow = async (it, rule, session, reason, extra) => {
@@ -28176,7 +28183,7 @@ async function adtPpcTick(env, opts) {
     const spans = {};
     for (const x of newItems) { const from = String(x.st.stage_started || x.st.live_day || today).slice(0, 10); (spans[from] = spans[from] || []).push(x); }
     for (const from of Object.keys(spans)) {
-      const money = await adtPpcSpendBetween(env, spans[from].map(x => ({ item_id: x.id, account: x.account })), from, today, today);
+      const money = await adtPpcSpendBetween(env, spans[from].map(x => ({ item_id: x.id, account: x.account })), from, today, today, asOf, today);
       for (const x of spans[from]) {
         const it = itemOf(x.id, x.account), m = money[x.id] || { spend: 0, sales: 0, orders: 0 };
         const v = adtPpcStageBudget({ stage_spend: m.spend, stage_orders: m.orders, limit: x.st.stage_budget == null ? ADTOOL_PPC.stage_gbp : x.st.stage_budget });
@@ -28247,7 +28254,7 @@ async function adtPpcTick(env, opts) {
     const bySpan = {};
     for (const x of morningTest) { const from = adtAddDays(today, -(ADTOOL_PPC.morning_test_mornings - 1)); (bySpan[from] = bySpan[from] || []).push(x); }
     for (const from of Object.keys(bySpan)) {
-      const money = await adtPpcSpendBetween(env, bySpan[from].map(x => ({ item_id: x.id, account: x.account })), from, today, today);
+      const money = await adtPpcSpendBetween(env, bySpan[from].map(x => ({ item_id: x.id, account: x.account })), from, today, today, asOf, today);
       for (const x of bySpan[from]) {
         const it = itemOf(x.id, x.account), m = money[x.id] || { spend: 0, sales: 0, orders: 0 };
         const t = adtPpcMorningTest({ spend: m.spend, roas: adtPpcRoas(m.sales, m.spend) });
@@ -28287,7 +28294,7 @@ async function adtPpcTick(env, opts) {
   }
   const tally = {}; for (const d of out.decisions) tally[d.rule + ' ' + d.action] = (tally[d.rule + ' ' + d.action] || 0) + 1;
   out.counts = tally;
-  out.note = (dry ? 'dry run: ' : '') + ids.length + ' judged at ' + String(uk.hour).padStart(2, '0') + ':' + String(uk.minute).padStart(2, '0') + ' UK (' + brake.length + ' in a session, ' + transition.length + ' in transition, ' + allday.length + ' all-day over £3, ' + newItems.length + ' new, ' + due.length + ' due a revision, ' + morningTest.length + ' at the morning test)' + (out.intake ? ', ' + out.intake + ' taken in' : '') + (Object.keys(tally).length ? ' · ' + Object.keys(tally).map(k => tally[k] + ' ' + k).join(', ') : ' · nothing earned');
+  out.note = (dry ? 'dry run: ' : '') + ids.length + ' judged at ' + String(uk.hour).padStart(2, '0') + ':' + String(uk.minute).padStart(2, '0') + ' UK' + (asOf ? ' on ' + today : '') + ' (' + brake.length + ' in a session, ' + transition.length + ' in transition, ' + allday.length + ' all-day over £3, ' + newItems.length + ' new, ' + due.length + ' due a revision, ' + morningTest.length + ' at the morning test)' + (out.intake ? ', ' + out.intake + ' taken in' : '') + (out.intake_old ? ', ' + out.intake_old + ' older rows left as ordinary list rows (second revision already past)' : '') + (Object.keys(tally).length ? ' · ' + Object.keys(tally).map(k => tally[k] + ' ' + k).join(', ') : ' · nothing earned');
   if (!dry) { try { await ctx_setSync(env, 'adtoolPpcTick', '', out.note + ' @' + new Date().toISOString()); } catch (e) {} }
   return out;
 }
@@ -28351,7 +28358,7 @@ async function adtPpcNightPlan(env, opts) {
       const camps = liveOf(byItem[id]).map(a => ({ campaign_id: String(a.campaign_id), ad_group: String(a.ad_group || '') }));
       const res = await adtPpcSend(env, { account: acct, item_id: id, to: 'PAUSED', campaigns: camps, rule: 'R16', reason: why, session: 'night', kind: 'night', switches: switches, counts: counts, dry: dry });
       mode = res.mode; sent = res.sent; http = res.http_status; results = res.results || [];
-      if (mode === 'live' && sent) out.paused++; else if (mode === 'would-send') out.would_send++;
+      if (mode === 'live' && sent) out.paused++; else if (mode === 'would-send') out.would_send++; else if (mode === 'dry') out.would_pause = (out.would_pause || 0) + 1;
       if (!dry) await adtPpcEvent(env, { item_id: id, account: acct, day: night, session: 'night', rule: 'R16', event: 'night', reason: why, campaign_id: camps.map(c => c.campaign_id).join(','), sent: sent ? 1 : 0, http_status: http, mode: mode, detail: { roas3: w.roas3, spend3: w.spend3, days: w.days3 } });
     }
     if (isAll) out.judged.push({ item_id: id, account: acct, title: titles[id] || '', roas3: w.roas3, spend3: w.spend3, sales3: w.sales3, pause: pause, why: why, mode: mode, sent: sent });
@@ -28367,7 +28374,7 @@ async function adtPpcNightPlan(env, opts) {
   }
   if (!dry && stmts.length) { await adtBatch(env, stmts); out.rows_written = stmts.length; }
   out.note = (dry ? 'dry run: ' : '') + out.ads + ' CPC ad' + (out.ads === 1 ? '' : 's') + ' on ' + out.items + ' listing' + (out.items === 1 ? '' : 's') + ' stored as they stood at 21:59 (' + out.on_list + ' on a peak list, left to their hours; ' + out.allday + ' all day): ' +
-    out.paused + ' paused for the night under ROAS ' + ADTOOL_PPC.night_roas + ' over ' + (out.days ? out.days.slice().reverse().join(', ') : 'the last 3 published days') +
+    (dry ? (out.would_pause || 0) + ' would be' : out.paused) + ' paused for the night under ROAS ' + ADTOOL_PPC.night_roas + ' over ' + (out.days ? out.days.slice().reverse().join(', ') : 'the last 3 published days') +
     (out.would_send ? ', ' + out.would_send + ' would be paused but the account switch is off' : '') + (out.held ? ', ' + out.held + ' already held' : '') + ', ' + out.left + ' left running on their ROAS, ' + out.no_spend + ' left running with no spend to judge';
   return out;
 }
@@ -28453,7 +28460,7 @@ async function adtoolPpcDawn(env) {
 }
 /* ---- EVERY HOUR (Rule 15): gaps into General Dynamic or General by price, doubles taken out ----------- */
 async function adtPpcHourlyPlan(env, opts) {
-  const O = opts || {}, dry = !!O.dry, cap = Math.max(1, Math.min(300, Number(O.cap) || 120));
+  const O = opts || {}, dry = !!O.dry, cap = dry ? 100000 : Math.max(1, Math.min(300, Number(O.cap) || 120));
   await adtPpcSchema(env);
   const R = O.rules || await adtPpcRulesFor(env), cfg = R.cfg;
   const live = (await env.DB.prepare(ADTOOL_LIVE_AD_SQL + ' LIMIT 20000').all()).results || [];
@@ -28522,21 +28529,23 @@ async function adtoolPpcHourly(env) {
 /* ---- THE DRY RUN (the owner's ask: one day, rule by rule, item by item; nothing sent, nothing written) --- */
 async function adtPpcDryRun(env, p) {
   const uk = adtUkParts(Date.now()), today = uk.date;
+  const asked = String((p && p.day) || '');
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= today ? asked : (uk.hour < 13 ? adtAddDays(today, -1) : today);
   const rows = await adtPeakListRows(env, '');
-  const out = { day: today, at_uk: String(uk.hour).padStart(2, '0') + ':' + String(uk.minute).padStart(2, '0'), computed_at: new Date().toISOString(), note: 'a dry run: every rule judged as if switched on, nothing sent to eBay, nothing written to the rules’ tables', rules: ADTOOL_PPC_RULES, figures: ADTOOL_PPC, switches: await adtPpcRulesFor(env), ticks: [] };
+  const out = { day: day, today: today, at_uk: String(uk.hour).padStart(2, '0') + ':' + String(uk.minute).padStart(2, '0'), computed_at: new Date().toISOString(), note: 'a dry run: every rule judged as if switched on, nothing sent to eBay, nothing written to the rules’ tables', rules: ADTOOL_PPC_RULES, figures: ADTOOL_PPC, switches: await adtPpcRulesFor(env), ticks: [] };
   /* the day replayed at the end of each session, or now where the session has not ended yet */
   const points = [['morning', 12, 59], ['afternoon', 16, 59], ['evening', 21, 59]];
   for (const pt of points) {
-    const reached = pt[1] < uk.hour || (pt[1] === uk.hour && pt[2] <= uk.minute);
+    const reached = day < today || pt[1] < uk.hour || (pt[1] === uk.hour && pt[2] <= uk.minute);
     const h = reached ? pt[1] : uk.hour, m = reached ? pt[2] : uk.minute;
-    const r = await adtPpcTick(env, { dry: true, all: true, rows: rows, uk: { date: today, hour: h, minute: m }, as_of: adtPpcUtcAt(today, h, m) });
-    out.ticks.push({ point: pt[0], at: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (reached ? '' : ' (now; this session has not ended yet)'), note: r.note, counts: r.counts || {}, decisions: r.decisions, intake: r.intake, intake_rows: r.intake_rows || [] });
+    const r = await adtPpcTick(env, { dry: true, all: true, rows: rows, uk: { date: day, hour: h, minute: m }, as_of: adtPpcUtcAt(day, h, m) });
+    out.ticks.push({ point: pt[0], at: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (reached ? '' : ' (now; this session has not ended yet)'), note: r.note, counts: r.counts || {}, decisions: r.decisions, intake: r.intake, intake_old: r.intake_old || 0, intake_rows: r.intake_rows || [] });
     if (!reached) break;
   }
-  try { out.night = await adtPpcNightPlan(env, { dry: true, uk: uk }); } catch (e) { out.night = { error: String(e && e.message || e) }; }
+  try { out.night = await adtPpcNightPlan(env, { dry: true, uk: { date: day, hour: 21, minute: 59 } }); } catch (e) { out.night = { error: String(e && e.message || e) }; }
   try { out.hourly = await adtPpcHourlyPlan(env, { dry: true }); } catch (e) { out.hourly = { error: String(e && e.message || e) }; }
   try { const own = await adtPeakOwnCandidates(env, ''); out.rule1 = { would_make: own.length, budget: ADTOOL_PPC.own_budget_gbp, max_cpc: ADTOOL_PEAK_OWN_MAX_CPC, rows: own.slice(0, 200).map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || '').slice(0, 70), hours: String(r.hours || ''), status: String(r.status || '') })) }; } catch (e) { out.rule1 = { error: String(e && e.message || e) }; }
-  try { const night = await adtPpcDawnPlan(env, { dry: true, uk: uk, night: adtAddDays(today, -1) }); out.dawn = night; } catch (e) { out.dawn = { error: String(e && e.message || e) }; }
+  try { const night = await adtPpcDawnPlan(env, { dry: true, uk: uk, night: adtAddDays(day, -1) }); out.dawn = night; } catch (e) { out.dawn = { error: String(e && e.message || e) }; }
   out.list = { open_rows: rows.length, morning: rows.filter(r => adPeakBandOf((adPeakHoursParse(r.hours).ranges || [])) === 'morning').length, evening: rows.filter(r => adPeakBandOf((adPeakHoursParse(r.hours).ranges || [])) === 'evening').length };
   return out;
 }
