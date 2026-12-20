@@ -430,6 +430,11 @@ export default {
        read-only by an unguessable key so the form, the approval card and the hunting sheet can all show them. Nothing
        else is reachable by GET; the key is 24 random characters and only the engine itself writes one (haTerapeakFields
        draws each graph from Terapeak's numbers). Served with a no-script policy. */
+    /* 20 Dec: the AliExpress tab files its own page reads here (ali.mjs main / pick / backup / none, token per job) */
+    if (req.method === 'POST' && new URL(req.url).pathname === '/hi/af') {
+      try { await haSchema(env); return await haAfReceive(env, req); }
+      catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 400, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } }); }
+    }
     if (req.method === 'GET') {
       const m = new URL(req.url).pathname.match(/^\/hi\/img\/([a-z0-9]{24})\.svg$/);
       if (m) {
@@ -33084,6 +33089,28 @@ export async function search() {
   for (let i = 0; i < 14; i++) { r = scanOnce(); if (r.robot || r.n >= 8) break; await sleep(500); }
   return JSON.stringify(r);
 }
+
+/* 20 Dec (owner: "speed up"): the page files its own reads to the engine (POST /hi/af with the job's one-off token), so
+   the reader types no result — it only steers the tab. Each call answers with the engine's short JSON. */
+const ENGINE = 'https://m98m-engine.m98m786.workers.dev';
+async function post(job, tok, body) {
+  const r = await fetch(ENGINE + '/hi/af', { method: 'POST', body: JSON.stringify(Object.assign({ job: Number(job) || 0, t: String(tok || '') }, body)) });
+  const a = await r.text();
+  try { return JSON.parse(a); } catch (e) { return { error: a.slice(0, 200) }; }
+}
+/* the main supplier page: price, image, shipping, rating, sold → Source Price / Image Link / Comment (stage main);
+   the answer carries the page facts the reader needs for the listing text */
+export async function main(job, tok) {
+  const r = JSON.parse(await read());
+  const e = await post(job, tok, { kind: 'main', read: r });
+  return JSON.stringify({ engine: e, page: { title: r.title, price: r.price, ship: r.ship, delivery: r.delivery, rating: r.rating, sold: r.sold, sku_n: r.sku_n, choice: r.choice, exists: r.exists, robot: r.robot } });
+}
+/* the search page: the engine picks up to 2 backup candidates (not the main product, rating 4.3+, 300+ sold) → {pick:[ids]} */
+export async function pick(job, tok, exclude) { return JSON.stringify(await post(job, tok, { kind: 'pick', search: JSON.parse(await search()), exclude: String(exclude || '') })); }
+/* a backup candidate page: files Product Link 2 / 3 when it passes the bar; final=true closes the backups stage */
+export async function backup(job, tok, final) { return JSON.stringify(await post(job, tok, { kind: 'backup', read: JSON.parse(await read()), final: !!final })); }
+/* nothing left to read: closes the backups stage with a note */
+export async function none(job, tok, note) { return JSON.stringify(await post(job, tok, { kind: 'none', note: String(note || '') })); }
 `,
   tp: String.raw`/* M98M hunt auto-fill — Terapeak reader, served by the engine at /hi/js/tp.mjs (20 Dec 2026, owner-approved).
    Runs in the signed-in https://www.ebay.co.uk/sh/research tab of the Terapeak Chrome:
@@ -33190,6 +33217,138 @@ async function haTpReceive(env, url) {
   if (note === 'signed out') note = 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again';
   const r = await haTpIngest(env, id, tp, note);
   return page('Terapeak read for job ' + id + ' received (' + r.status + ') — back to Terapeak…');
+}
+/* one report into a supplier job — from reader.py (huntAutofillReport) or from the AliExpress page itself (POST /hi/af):
+   p = {fields, src, tp, stage, partial, status, note, nostage}; every report is merged into what the job already holds */
+async function haReportApply(env, id, p) {
+  const keep = ['Title', 'DESCRIPTION', 'Source Price', 'Product Link 2', 'Product Link 3', 'Image Link', 'Comment'];
+  const f = {}; const src = p.fields && typeof p.fields === 'object' ? p.fields : {};
+  for (const k of keep) if (src[k] != null && String(src[k]).trim() !== '') f[k] = String(src[k]).slice(0, k === 'DESCRIPTION' ? 4000 : 400);
+  /* the source chips the run saw (supplier pages, search) — label + https link only */
+  const chips = {};
+  const okChip = c => Array.isArray(c) && c.length === 2 && /^https:\/\//.test(String(c[1])) ? [String(c[0]).slice(0, 40), String(c[1]).slice(0, 600)] : null;
+  if (p.src && typeof p.src === 'object') for (const k of Object.keys(p.src).slice(0, 40)) { const list = (Array.isArray(p.src[k]) ? p.src[k] : []).map(okChip).filter(Boolean).slice(0, 12); if (list.length) chips[k] = list; }
+  /* 19 Dec 2026 (owner: "go to Terapeak — 30 days, 90 days, 2 years, and bring the graphs"): Terapeak's own numbers
+     arrive raw from Hasib's Chrome; the engine writes the boxes, so every hunt reads the same way and every figure has
+     the Terapeak page it came from. */
+  const tp = await haTerapeakFields(env, p.tp, f, chips);
+  const nowIso = new Date().toISOString(), nowMs = Date.now();
+  const prev = await env.DB.prepare('SELECT status, result_json, kind, keyword, created_at, done_at, note FROM ha_jobs WHERE id = ?1').bind(id).first();
+  if (!prev) throw new Error('SAY: auto-fill job not found');
+  /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
+     open supplier job of that keyword, with the stage time the form's tracker shows */
+  if (prev.kind === 'tp') return await haTpIngest(env, id, tp, p.note);
+  /* a supplier job: every report (main supplier stage, then backups/done) is merged into what the job already holds */
+  let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
+  if (old && !old.fields) old = { fields: old, src: {}, tp: null, stages: {} };
+  const mf = Object.assign({}, old.fields || {}, f);
+  const ms = Object.assign({}, old.src || {}, chips);
+  const mtp = tp || old.tp || null;
+  const stages = Object.assign({}, old.stages || {});
+  const stage = HA_STAGES.indexOf(p.stage) >= 0 ? p.stage : (p.partial ? 'main' : 'backups');
+  const sinceMs = nowMs - Date.parse(prev.created_at);
+  /* the stage time the hunter sees counts from the press; the "usually" figure counts from the reader taking the job
+     (done_at = claim time), so a robot-check hold or a queue does not become the typical */
+  const claimAt = Date.parse(prev.done_at || '') || 0;
+  const readerMs = nowMs - (claimAt > Date.parse(prev.created_at) ? claimAt : Date.parse(prev.created_at));
+  if (!stages[stage] && !p.nostage) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(env, stage, readerMs); }
+  if (p.partial) {
+    const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
+    try { await env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
+    await env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3, note = ?4 WHERE id = ?1')
+      .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || prev.note || '').slice(0, 300)).run();
+    return { job_id: id, status: keepStatus, partial: true, stage, fields: Object.keys(f) };
+  }
+  /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
+     (the note says the backups are missing); only a run that got nothing goes back in the queue */
+  const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((mf.Title && mf['Source Price']) ? 'done' : 'pending') : 'done';
+  /* the AliExpress lane pauses 10 minutes after a robot check (the reader leaves the tab on it for Hasib to tick);
+     the form's tracker says so instead of "running" */
+  try { if (p.status === 'robot') await env.HOT.put('ha:robot', nowIso, { expirationTtl: 600 }); else await env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
+  if (status === 'done' && !stages.backups) stages.backups = { at: nowIso, ms: sinceMs };
+  if (status === 'done' && !stages.main) stages.main = { at: nowIso, ms: sinceMs };
+  await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
+    .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || '').slice(0, 300)).run();
+  return { job_id: id, status, fields: Object.keys(mf) };
+}
+/* POST /hi/af — the AliExpress tab's own filing (ali.mjs main / pick / backup / none, 20 Dec, owner: "speed up"): the
+   engine writes the boxes from the raw page read, so the reader never types a result. Token = the job's one-off key
+   (ha:tpt:<id>), the same mechanism as the Terapeak hand-over. */
+async function haAfReceive(env, req) {
+  const H = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+  const say = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: H });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' } });
+  let p = null; try { p = JSON.parse(await req.text()); } catch (e) { return say({ error: 'bad json' }, 400); }
+  const id = Number(p && p.job) || 0, t = String(p && p.t || '');
+  if (!id || !/^[a-z0-9]{24}$/.test(t)) return say({ error: 'bad request' }, 400);
+  const want = await env.HOT.get('ha:tpt:' + id);
+  if (!want || want !== t) return say({ error: 'token not valid for job ' + id }, 403);
+  const prev = await env.DB.prepare('SELECT status, result_json, ali_url, prime_title FROM ha_jobs WHERE id = ?1').bind(id).first();
+  if (!prev) return say({ error: 'job not found' }, 404);
+  let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
+  const of = (old && old.fields) || {};
+  const r = p.read && typeof p.read === 'object' ? p.read : null;
+  const mainId = (String(prev.ali_url || '').match(/\/item\/(\d{7,})/) || [])[1] || '';
+  const itemUrl = (u) => { const m = String(u || '').match(/\/item\/(\d{7,})/); return m ? 'https://www.aliexpress.com/item/' + m[1] + '.html' : String(u || '').split('?')[0].slice(0, 200); };
+  const stars = (x) => (x.rating != null ? x.rating + '\u2605' : 'unrated') + (x.sold != null ? ' ' + Number(x.sold).toLocaleString('en-GB') + (x.sold_plus ? '+' : '') + ' sold' : '');
+  const priceNum = (s) => { const m = String(s || '').replace(/,/g, '').match(/\d+(?:\.\d+)?/); return m ? m[0] : ''; };
+  const robotNote = 'robot check \u2014 Hasib must tick it in his Chrome';
+  const kind = String(p.kind || '');
+  if (kind === 'main') {
+    if (!r) return say({ error: 'no read' }, 400);
+    if (r.robot) { const o = await haReportApply(env, id, { stage: 'main', status: 'robot', note: robotNote, fields: {}, src: {} }); return say({ ok: true, robot: true, status: o.status }); }
+    const f = {}, src = {}, url = itemUrl(prev.ali_url);
+    const sim = hiSim(hiTokens(prev.prime_title), hiTokens(r.title), null);
+    let note = '';
+    if (r.exists === false) note = 'main supplier link is dead \u2014 pick a new Product Link 1';
+    else if (sim < 0.15) note = 'main supplier link looks like a different product ("' + String(r.title || '').slice(0, 60) + '") \u2014 pick a new Product Link 1; price and image not taken';
+    else {
+      const pn = priceNum(r.price);
+      if (pn) { f['Source Price'] = pn; src['Source Price'] = [['Main supplier \u00a3' + pn, url]]; }
+      if (r.image) { f['Image Link'] = r.image; src['Image Link'] = [['Supplier image', url]]; }
+      const bits = ['main supplier ' + stars(r)];
+      if (r.ship_uk === false) { bits.push('does NOT ship to the UK'); note = 'main supplier does not ship to the UK \u2014 pick a new Product Link 1'; }
+      else if (r.free_ship) bits.push('free shipping'); else if (r.ship) bits.push(String(r.ship).slice(0, 60));
+      if (r.delivery) bits.push('delivery ' + String(r.delivery).slice(0, 40));
+      if (r.sold_out || r.qty === 0) { bits.push('SOLD OUT'); note = note || 'main supplier shows sold out \u2014 pick a new Product Link 1'; }
+      f['Comment'] = 'Auto-filled: ' + bits.join(' \u00b7 ');
+      src['Comment'] = [['Main supplier', url]];
+    }
+    const o = await haReportApply(env, id, { stage: 'main', partial: true, note, fields: f, src });
+    return say({ ok: true, stage: 'main', fields: Object.keys(f), note, status: o.status });
+  }
+  if (kind === 'pick') {
+    const s = p.search && typeof p.search === 'object' ? p.search : null;
+    if (!s) return say({ error: 'no search' }, 400);
+    if (s.robot) { const o = await haReportApply(env, id, { stage: 'backups', status: 'robot', note: robotNote, fields: {}, src: {} }); return say({ ok: true, robot: true, status: o.status }); }
+    const ex = String(p.exclude || mainId);
+    const cands = (Array.isArray(s.top) ? s.top : []).filter(c => c && c.id && String(c.id) !== ex && (c.rating == null || c.rating >= 4.3) && (c.sold || 0) >= 300)
+      .sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 2).map(c => String(c.id));
+    if (!cands.length) {
+      const o = await haReportApply(env, id, { stage: 'backups', status: 'done', note: 'no backup passed the search bar (rating 4.3+, 300+ sold) \u2014 ' + (s.n || 0) + ' results seen', fields: {}, src: {} });
+      return say({ ok: true, pick: [], done: true, status: o.status });
+    }
+    return say({ ok: true, pick: cands, n: s.n || 0 });
+  }
+  if (kind === 'backup') {
+    if (!r) return say({ error: 'no read' }, 400);
+    if (r.robot) { const o = await haReportApply(env, id, { stage: 'backups', status: 'robot', note: robotNote, fields: {}, src: {} }); return say({ ok: true, robot: true, status: o.status }); }
+    const url = itemUrl(r.url), f = {}, src = {};
+    const pass = r.exists !== false && r.ship_uk !== false && !r.sold_out && (r.rating == null || r.rating >= 4.3) && (r.sold == null || r.sold >= 300);
+    const slot = of['Product Link 2'] && of['Product Link 2'] !== url ? 'Product Link 3' : 'Product Link 2';
+    if (pass) { f[slot] = url; src[slot] = [[stars(r) + (r.free_ship ? ' \u00b7 free shipping' : ''), url]]; f['Comment'] = String(of['Comment'] || 'Auto-filled').slice(0, 300) + ' \u00b7 backup ' + stars(r); }
+    const have = (of['Product Link 2'] ? 1 : 0) + (of['Product Link 3'] ? 1 : 0) + (pass && !of[slot] ? 1 : 0);
+    const final = !!p.final;
+    const why = r.exists === false ? 'dead page' : r.ship_uk === false ? 'no UK shipping' : r.sold_out ? 'sold out' : 'rating/sold under the bar';
+    const note = final ? (have + ' backup' + (have === 1 ? '' : 's') + ' passed' + (pass ? '' : ' \u2014 the last candidate failed (' + why + ')')) : '';
+    const o = await haReportApply(env, id, { stage: 'backups', partial: !final, nostage: !final, status: 'done', note, fields: f, src });
+    return say({ ok: true, pass, why: pass ? '' : why, slot: pass ? slot : '', backups: have, final, status: o.status });
+  }
+  if (kind === 'none') {
+    const o = await haReportApply(env, id, { stage: 'backups', status: 'done', note: String(p.note || 'no backups').slice(0, 200), fields: {}, src: {} });
+    return say({ ok: true, done: true, status: o.status });
+  }
+  return say({ error: 'unknown kind' }, 400);
 }
 function haItemId(u) {
   const s = String(u || '');
@@ -45357,8 +45516,9 @@ const ROUTES = {
       const kind = p.kind === 'tp' ? 'tp' : p.kind === 'ali' ? 'ali' : '';
       const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND (?3 = '' OR COALESCE(kind, 'ali') = ?3) ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind).all();
       const jobs = rs.results || [];
-      /* a Terapeak job carries its hand-over token (GET /hi/tp) */
-      for (const j of jobs) if (j.kind === 'tp') {
+      /* every job carries its one-off token: the Terapeak tab hands over through GET /hi/tp, the AliExpress tab files
+         through POST /hi/af (20 Dec) */
+      for (const j of jobs) {
         try { j.token = (await ctx.env.HOT.get('ha:tpt:' + j.id)) || ''; } catch (e) { j.token = ''; }
         /* a job queued before tokens existed, or whose token lapsed, gets one now — without it the page cannot hand its
            numbers over and the job would be claimed again every 15 minutes (jobs 24/25, 20 Dec) */
@@ -45371,56 +45531,7 @@ const ROUTES = {
   huntAutofillReport: {
     auth: 'splkey', fn: async (p, ctx) => {
       await haSchema(ctx.env);
-      const id = Number(p.job_id) || 0;
-      const keep = ['Title', 'DESCRIPTION', 'Source Price', 'Product Link 2', 'Product Link 3', 'Image Link', 'Comment'];
-      const f = {}; const src = p.fields && typeof p.fields === 'object' ? p.fields : {};
-      for (const k of keep) if (src[k] != null && String(src[k]).trim() !== '') f[k] = String(src[k]).slice(0, k === 'DESCRIPTION' ? 4000 : 400);
-      /* the source chips the run saw (supplier pages, search) — label + https link only */
-      const chips = {};
-      const okChip = c => Array.isArray(c) && c.length === 2 && /^https:\/\//.test(String(c[1])) ? [String(c[0]).slice(0, 40), String(c[1]).slice(0, 600)] : null;
-      if (p.src && typeof p.src === 'object') for (const k of Object.keys(p.src).slice(0, 40)) { const list = (Array.isArray(p.src[k]) ? p.src[k] : []).map(okChip).filter(Boolean).slice(0, 12); if (list.length) chips[k] = list; }
-      /* 19 Dec 2026 (owner: "go to Terapeak — 30 days, 90 days, 2 years, and bring the graphs"): Terapeak's own numbers
-         arrive raw from Hasib's Chrome; the engine writes the boxes, so every hunt reads the same way and every figure has
-         the Terapeak page it came from. */
-      const tp = await haTerapeakFields(ctx.env, p.tp, f, chips);
-      const nowIso = new Date().toISOString(), nowMs = Date.now();
-      const prev = await ctx.env.DB.prepare('SELECT status, result_json, kind, keyword, created_at, done_at, note FROM ha_jobs WHERE id = ?1').bind(id).first();
-      if (!prev) throw new Error('SAY: auto-fill job not found');
-      /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
-         open supplier job of that keyword, with the stage time the form's tracker shows */
-      if (prev.kind === 'tp') return await haTpIngest(ctx.env, id, tp, p.note);
-      /* a supplier job: every report (main supplier stage, then backups/done) is merged into what the job already holds */
-      let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
-      if (old && !old.fields) old = { fields: old, src: {}, tp: null, stages: {} };
-      const mf = Object.assign({}, old.fields || {}, f);
-      const ms = Object.assign({}, old.src || {}, chips);
-      const mtp = tp || old.tp || null;
-      const stages = Object.assign({}, old.stages || {});
-      const stage = HA_STAGES.indexOf(p.stage) >= 0 ? p.stage : (p.partial ? 'main' : 'backups');
-      const sinceMs = nowMs - Date.parse(prev.created_at);
-      /* the stage time the hunter sees counts from the press; the "usually" figure counts from the reader taking the job
-         (done_at = claim time), so a robot-check hold or a queue does not become the typical */
-      const claimAt = Date.parse(prev.done_at || '') || 0;
-      const readerMs = nowMs - (claimAt > Date.parse(prev.created_at) ? claimAt : Date.parse(prev.created_at));
-      if (!stages[stage]) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(ctx.env, stage, readerMs); }
-      if (p.partial) {
-        const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
-        try { await ctx.env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
-        await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3, note = ?4 WHERE id = ?1')
-          .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || prev.note || '').slice(0, 300)).run();
-        return { job_id: id, status: keepStatus, partial: true, stage, fields: Object.keys(f) };
-      }
-      /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
-         (the note says the backups are missing); only a run that got nothing goes back in the queue */
-      const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((mf.Title && mf['Source Price']) ? 'done' : 'pending') : 'done';
-      /* the AliExpress lane pauses 10 minutes after a robot check (the reader leaves the tab on it for Hasib to tick);
-         the form's tracker says so instead of "running" */
-      try { if (p.status === 'robot') await ctx.env.HOT.put('ha:robot', nowIso, { expirationTtl: 600 }); else await ctx.env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
-      if (status === 'done' && !stages.backups) stages.backups = { at: nowIso, ms: sinceMs };
-      if (status === 'done' && !stages.main) stages.main = { at: nowIso, ms: sinceMs };
-      await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-        .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || '').slice(0, 300)).run();
-      return { job_id: id, status, fields: Object.keys(mf) };
+      return await haReportApply(ctx.env, Number(p.job_id) || 0, p);
     },
   },
   /* the office-PC reader: which candidates to search on AliExpress, and what it found */
