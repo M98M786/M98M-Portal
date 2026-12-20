@@ -9509,10 +9509,10 @@ function run(argv) {
   })(), null);
   t('ppc: the holds — waiting for revision, out, three days running, the night — and the next stage after each event, and the session of an hour', (() => {
     const H = F.adtPpcHoldOf, N = F.adtPpcNextStage, S = F.adtPpcSessionOf;
-    const ranges = [{ from: 9, to: 13 }, { from: 17, to: 22 }];
+    const ranges = [[9, 13], [17, 22]];   /* the hours parser's own [on, off] pairs */
     return H({ stage: 'wait_rev1' }, null).kind === 'wait_rev' && H({ stage: 'out' }, null).kind === 'out' && H({ stage: 'r13' }, null).kind === 'r13' && H({ stage: 'new1' }, { paused: 1, restored: 0 }).kind === 'night' && H({ stage: 'new1' }, { paused: 1, restored: 1 }).kind === '' && H({ stage: 'allday' }, null).kind === '' &&
       N('new1', 'exhausted') === 'wait_rev1' && N('new2', 'exhausted') === 'wait_rev2' && N('new3', 'exhausted') === 'out' && N('new1', 'due') === 'wait_rev1' && N('new1', 'exempt') === 'new2' && N('new2', 'exempt') === 'new3' && N('wait_rev1', 'back') === 'new2' && N('wait_rev2', 'back') === 'new3' && N('new3', 'spent_with_orders') === 'done' && N('allday', 'due') === 'allday' &&
-      S(ranges, 9).session === 'morning' && S(ranges, 12).to === 13 && S(ranges, 13).session === '' && S(ranges, 21).session === 'evening' && S(ranges, 22).session === '' && F.adtPpcRoas(10, 4) === 2.5 && F.adtPpcRoas(10, 0) === null;
+      S(ranges, 9).session === 'morning' && S(ranges, 12).to === 13 && S(ranges, 13).session === '' && S(ranges, 21).session === 'evening' && S(ranges, 22).session === '' && S([{ from: 9, to: 13 }], 10).session === 'morning' && S([[22, 2]], 23).session === 'evening' && S([[22, 2]], 1).session === 'evening' && S([[22, 2]], 2).session === '' && F.adtPpcRoas(10, 4) === 2.5 && F.adtPpcRoas(10, 0) === null;
   })(), null);
   t('ppc: the hold at an hour for the switch — a standing hold always, a morning stop until 13:00 and not after, an all-day stop for the rest of the day; and what a row is told', (() => {
     const HN = F.adtPpcHoldNow, RS = F.adtPpcRowState;

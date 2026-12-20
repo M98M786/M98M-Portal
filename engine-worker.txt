@@ -27610,11 +27610,16 @@ function adtPpcHoldOf(state, night) {
   if (st === 'r13') return { kind: 'r13', reason: 'stopped three days running' };
   return { kind: '', reason: '' };
 }
-/* the session an hour belongs to for a row of the list: 'morning', 'evening' or '' */
+/* the session an hour belongs to for a row of the list: 'morning', 'evening' or ''. The stretches are the
+   hours parser's [on, off] pairs (off is the hour it stops, outside the stretch); a {from, to} pair reads too. */
 function adtPpcSessionOf(ranges, hour) {
+  const h = Number(hour);
   for (const r of (ranges || [])) {
-    const from = Number(r.from), to = Number(r.to);
-    if (hour >= from && hour < to) return { session: from < 15 ? 'morning' : 'evening', from: from, to: to };
+    if (!r) continue;
+    const from = Number(Array.isArray(r) ? r[0] : r.from), to = Number(Array.isArray(r) ? r[1] : r.to);
+    if (!isFinite(from) || !isFinite(to)) continue;
+    const inside = from < to ? (h >= from && h < to) : (h >= from || h < to);
+    if (inside) return { session: from < 15 ? 'morning' : 'evening', from: from, to: to };
   }
   return { session: '', from: null, to: null };
 }
@@ -28113,7 +28118,7 @@ async function adtPpcTick(env, opts) {
   const allday = [];
   if (on[9]) {
     const liveIds = await adtPpcCpcLiveIds(env);
-    const spendLive = await adtPpcSpendToday(env, Object.keys(liveIds));
+    const spendLive = asOf ? await adtPpcSpendAt(env, Object.keys(liveIds), asOf, today) : await adtPpcSpendToday(env, Object.keys(liveIds));
     for (const id of Object.keys(liveIds)) {
       if (rowBy[id] || H.by[id] || bl[id]) continue;
       const stage = String((states[id] || {}).stage || '');
