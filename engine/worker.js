@@ -27881,7 +27881,7 @@ async function adtPpcReadingsToday(env, ids, reportDay) {
   /* today's cumulative readings per listing, oldest first: the baselines a session or an order needs;
      `reportDay` replays another day (the dry run) */
   const out = {}, todayUtc = reportDay || utcDate();
-  for (const ch of adtChunks(ids, 60)) for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND item_id IN " + adtInList(ch, 1) + ' GROUP BY item_id, sampled_at ORDER BY sampled_at ASC').bind(todayUtc, ...ch).all()).results || [])) (out[String(r.item_id)] = out[String(r.item_id)] || []).push({ at: String(r.sampled_at), spend: r.sp == null ? null : Number(r.sp) });
+  for (const ch of adtChunks(ids, 60)) for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND item_id IN " + adtInList(ch, 1) + ' GROUP BY item_id, sampled_at ORDER BY sampled_at ASC').bind(todayUtc, ...ch).all()).results || [])) (out[String(r.item_id)] = out[String(r.item_id)] || []).push({ at: String(r.sampled_at).replace('T', ' ').slice(0, 19), spend: r.sp == null ? null : Number(r.sp) });
   return out;
 }
 function adtPpcReadingAt(readings, utcStamp) {
@@ -27897,8 +27897,10 @@ async function adtPpcOrdersToday(env, today, asOf) {
   const bump = (iid, n, at) => { const k = String(iid || ''); if (!k) return; const o = out[k] = out[k] || { n: 0, last: '' }; if (Number(n) > o.n) o.n = Number(n); if (at && String(at) > o.last) o.last = String(at).replace('T', ' ').slice(0, 19); };
   let read = false;
   const cut = asOf ? String(asOf) : '';
-  try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_utc) AS last FROM adtool_orders WHERE local_date = ?1 AND status <> 'CANCELLED'" + (cut ? ' AND created_utc <= ?2' : '') + ' GROUP BY item_id').bind(...(cut ? [today, cut] : [today])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
-  try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_at) AS last FROM orders WHERE created_at >= ?1 AND status <> 'CANCELLED'" + (cut ? ' AND created_at <= ?2' : '') + ' GROUP BY item_id').bind(...(cut ? [ukDayStartIso(), cut.replace(' ', 'T')] : [ukDayStartIso()])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
+  /* the books stamp ISO (a T between date and time); the cut is in the space form, so the stamp is read in that form */
+  try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_utc) AS last FROM adtool_orders WHERE local_date = ?1 AND status <> 'CANCELLED'" + (cut ? " AND replace(substr(created_utc, 1, 19), 'T', ' ') <= ?2" : '') + ' GROUP BY item_id').bind(...(cut ? [today, cut] : [today])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
+  const dayStartMs = adtUkMidnightUtcMs(String(today)), dayStart = isFinite(dayStartMs) ? new Date(dayStartMs).toISOString() : ukDayStartIso(), dayEnd = isFinite(dayStartMs) ? new Date(dayStartMs + 86400000).toISOString() : '';
+  try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_at) AS last FROM orders WHERE created_at >= ?1 AND status <> 'CANCELLED'" + (dayEnd ? ' AND created_at < ?2' : '') + (cut ? " AND replace(substr(created_at, 1, 19), 'T', ' ') <= ?3" : '') + ' GROUP BY item_id').bind(...[dayStart].concat(dayEnd ? [dayEnd] : []).concat(cut ? [cut] : [])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
   return { by: out, read: read };
 }
 async function adtPpcSpendAt(env, ids, asOfUtc, reportDay) {
@@ -27907,7 +27909,8 @@ async function adtPpcSpendAt(env, ids, asOfUtc, reportDay) {
   const out = {}, todayUtc = reportDay || utcDate(), cut = String(asOfUtc);
   for (const ch of adtChunks(ids, 60)) {
     const ats = {};
-    for (const r of ((await env.DB.prepare("SELECT item_id, MAX(sampled_at) AS at FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND sampled_at <= ?2 AND item_id IN " + adtInList(ch, 2) + ' GROUP BY item_id').bind(todayUtc, cut, ...ch).all()).results || [])) ats[String(r.item_id)] = String(r.at);
+    /* the sampler stamps ISO (a T between date and time); the cut is in the space form, so the stamp is read in that form */
+    for (const r of ((await env.DB.prepare("SELECT item_id, MAX(sampled_at) AS at FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND replace(substr(sampled_at, 1, 19), 'T', ' ') <= ?2 AND item_id IN " + adtInList(ch, 2) + ' GROUP BY item_id').bind(todayUtc, cut, ...ch).all()).results || [])) ats[String(r.item_id)] = String(r.at);
     const stamps = Array.from(new Set(Object.values(ats)));
     for (const sc of adtChunks(stamps, 40)) {
       for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND sampled_at IN " + adtInList(sc, 1) + ' AND item_id IN ' + adtInList(ch, 1 + sc.length) + ' GROUP BY item_id, sampled_at').bind(todayUtc, ...sc, ...ch).all()).results || [])) {
