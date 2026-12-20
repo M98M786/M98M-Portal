@@ -33136,10 +33136,15 @@ async function pack(obj) {
 async function send(obj, job, tok) {
   const p = await pack(obj);
   const base = ENGINE + '/hi/tp?job=' + job + '&t=' + encodeURIComponent(tok) + '&e=' + p.e + '&d=' + p.d;
-  const byImage = await new Promise((res) => { const i = new Image(); const t = setTimeout(() => res(false), 8000); i.onload = () => { clearTimeout(t); res(true); }; i.onerror = () => { clearTimeout(t); res(false); }; i.src = base + '&via=img'; });
-  if (byImage) return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by image)';
+  /* the image request keeps the tab on Terapeak; one slow answer (20 Dec 01:24: over 8 s right after an engine deploy,
+     and the page hand-over that followed never landed) must not cost the read — three tries of 12 s first */
+  const t0 = Date.now();
+  for (let k = 0; k < 3; k++) {
+    const ok = await new Promise((res) => { const i = new Image(); const t = setTimeout(() => res(false), 12000); i.onload = () => { clearTimeout(t); res(true); }; i.onerror = () => { clearTimeout(t); res(false); }; i.src = base + '&via=img&try=' + k; });
+    if (ok) return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by image, try ' + (k + 1) + ', ' + (Date.now() - t0) + ' ms)';
+  }
   setTimeout(() => { location.href = base; }, 50);
-  return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by page) — the tab returns to Terapeak by itself';
+  return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by page after 3 image tries) — the tab steps to the engine and back to Terapeak by itself';
 }
 
 export async function run(kw, job, tok) {
@@ -33297,7 +33302,9 @@ async function haEbayFill(env, ebayUrl) {
     if (!run.some(w => heads.indexOf(w) >= 0)) continue;
     if (HA_MOD.test(run[run.length - 1]) && n > 2) continue;           /* "cat toy ball electric" — never end on a modifier */
     const ph = run.join(' ');
-    const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0).length;
+    /* 20 Dec: the market writes "ice cube trays" — the phrase "ice cube tray" must count those titles too, or the shorter
+       "ice cube" wins on frequency alone (it did, 01:40) */
+    const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0 || d.indexOf(' ' + ph + 's ') >= 0).length;
     const mods = run.filter(w => HA_MOD.test(w)).length;
     const score = df * (1 + 0.35 * (n - 2)) * (mods ? 0.6 : 1);
     if (df >= 2 && score > best) { best = score; kw = ph; }
@@ -45281,6 +45288,23 @@ const ROUTES = {
         r = await haEbayFill(ctx.env, p.ebay_url);
         try { await ctx.env.HOT.put(ck, JSON.stringify(r), { expirationTtl: 6 * 3600 }); } catch (e) { /* cache is best-effort */ }
       }
+      /* 20 Dec (owner: "a Terapeak box where we put the exact word we want researched — it formulates all its research
+         on that"): a phrase the hunter typed replaces the portal's pick for Terapeak, the keyword boxes and the title
+         draft; the portal's own pick stays in the notes so the two can be compared. Not written to the 6-hour cache. */
+      const kwTyped = String(p.kw || '').replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
+      if (kwTyped && kwTyped.split(' ').length <= 6 && kwTyped !== r.keyword) {
+        r = Object.assign({}, r, { fields: Object.assign({}, r.fields), src: Object.assign({}, r.src || {}), notes: (r.notes || []).slice(), own_keyword: r.keyword });
+        const encK = s => encodeURIComponent(s).replace(/%20/g, '+');
+        let total = 0; try { total = Number((await hiBrowse(ctx.env, 'item_summary/search', { q: kwTyped, limit: 1 })).total) || 0; } catch (e) { total = 0; }
+        const su = 'https://www.ebay.co.uk/sch/i.html?_nkw=' + encK(kwTyped);
+        r.fields['Main Keyword Terapeak link'] = kwTyped;
+        r.fields['Total Competitors on main keyword'] = total ? total.toLocaleString('en-GB') : '';
+        r.fields['Title'] = haDraftTitle(r.prime.title, kwTyped);
+        r.src['Main Keyword Terapeak link'] = [['eBay search', su]];
+        r.src['Total Competitors on main keyword'] = [['eBay search', su]];
+        r.notes.push('Terapeak, the keyword boxes and the title draft follow your phrase "' + kwTyped + '"; the portal\u2019s own pick was "' + r.keyword + '".');
+        r.keyword = kwTyped;
+      }
       if (pid) r.fields['Product Link 1 Main supplier'] = 'https://www.aliexpress.com/item/' + pid + '.html';
       /* 20 Dec: Terapeak starts the moment the keyword is known — at paste time, before the AliExpress link is in — and a
          keyword read in the last 6 hours answers from the cache, so the graphs are usually there at the press */
@@ -45299,7 +45323,7 @@ const ROUTES = {
       /* a cached Terapeak (already cleaned and drawn) writes its boxes right now, at the press */
       r.src = r.src || {};
       if (tp) { const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); for (const k of Object.keys(f2)) r.fields[k] = f2[k]; for (const k of Object.keys(c2)) r.src[k] = (c2[k] || []).concat(r.src[k] || []).slice(0, 12); }
-      return { fields: r.fields, src: r.src, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached, tp, typical: await haTypical(ctx.env) };
+      return { fields: r.fields, src: r.src, notes: r.notes, keyword: r.keyword, kw_typed: !!r.own_keyword, own_keyword: r.own_keyword || '', item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached, tp, typical: await haTypical(ctx.env) };
     },
   },
   huntAutofillJob: {

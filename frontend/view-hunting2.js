@@ -552,9 +552,11 @@
                   '<ul>' + d.bullets.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></button>';
               }).join('') + '</div></div>' +
             '<div class="hu-sec" id="huAfSec"><div class="hu-sec-h"><b>Auto-fill from two links</b>' +
-              '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below</span></div>' +
+              '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below; type an exact phrase and Terapeak researches that phrase</span></div>' +
               '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
-              '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div></div>' +
+              '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div>' +
+              /* 20 Dec (owner): "a Terapeak box where we put the exact word we want researched — it formulates all its research on that" */
+              '<div class="field" style="grid-column:1/-1"><label>Terapeak research phrase <span style="font-weight:400;opacity:.7;text-transform:none;margin-left:6px">optional — the exact words Terapeak researches; empty = the portal picks the phrase from the prime title</span></label><input class="hu-in" id="huAfKw" type="text" autocomplete="off" maxlength="60" placeholder="e.g. ice cube tray"></div></div>' +
               '<div class="hu-btns" style="margin-top:8px"><button type="button" class="btn-gold" id="huAfGo">Auto-fill</button>' +
               '<button type="button" class="minibtn" id="huAfClear" title="Empty the links, every box the auto-fill filled, the source chips and the graphs">Clear</button>' +
               '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research starts as soon as the eBay link is pasted. Terapeak (30 days, 90 days, 2 years), the suppliers and the writing follow from Hasib\u2019s Chrome. Under every filled box, blue chips open the page each number came from.</span></div>' +
@@ -697,7 +699,7 @@
     var ebayMs = a.ebayMs || 0, base = ebayMs;   /* stage times from the engine count from the job's creation = the press + the eBay read */
     var rows = [
       { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
-      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !done && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
+      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
       { k: 'main', label: 'Main supplier · title · description · source price', d: 'read in Hasib\u2019s Chrome', done: !!st.main || done, ms: st.main ? base + st.main.ms : 0, run: !st.main && !done && !err },
       { k: 'backups', label: 'Backup suppliers 2 & 3', d: 'AliExpress search', done: !!st.backups || done, ms: st.backups ? base + st.backups.ms : 0, run: !!st.main && !st.backups && !done && !err },
     ];
@@ -790,9 +792,12 @@
     for (var g = 0; g < HU_FLAT.length; g++) { var gi = huEl(HU_FLAT[g].id + 'Img'); if (gi) { gi.remove(); } }
     if (huEl('huAfEbay')) { huEl('huAfEbay').value = ''; }
     if (huEl('huAfAli')) { huEl('huAfAli').value = ''; }
+    if (huEl('huAfKw')) { huEl('huAfKw').value = ''; }
     huAfTerapeak(null); huAfMsg('Cleared — paste new links to research another item.');
     huCalcSoon();
   }
+  /* the hunter's exact research phrase, cleaned the way the engine keys Terapeak reads (lower case, one space, no quotes) */
+  function huAfPhrase() { return huStr((huEl('huAfKw') || {}).value).replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').toLowerCase().slice(0, 60); }
   function huAfPoll() {
     if (!HU_AF || !HU_AF.job) { return; }
     if (!huEl('huAfSec')) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; return; }
@@ -807,11 +812,17 @@
       if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); HU_AF.tpShown = true; }
       var st = HU_AF.stages;
       if (d.status === 'done' || d.status === 'error') {
-        HU_AF.doneMs = Date.now() - HU_AF.t0;
-        huAfMsg(d.status === 'done'
-          ? 'All stages finished in ' + huFmtS(HU_AF.doneMs) + (d.note ? ' — ' + d.note : '') + '. Check every block, then Submit.'
-          : 'The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
-        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; try { localStorage.removeItem('m98m:huAf2'); } catch (e) {}
+        if (!HU_AF.doneMs) {
+          HU_AF.doneMs = Date.now() - HU_AF.t0;
+          huAfMsg(d.status === 'done'
+            ? 'All stages finished in ' + huFmtS(HU_AF.doneMs) + (d.note ? ' — ' + d.note : '') + '. Check every block, then Submit.'
+            : 'The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
+          try { localStorage.removeItem('m98m:huAf2'); } catch (e) {}
+        } else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak landed after the finish — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes).'); }
+        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0;
+        /* a Terapeak read that is late (20 Dec 01:24: job 35 finished at 2:55, its Terapeak read landed at 6:52) still
+           reaches the form: keep looking every 10 s for up to 10 minutes after the press */
+        if (!HU_AF.tpShown && Date.now() - HU_AF.t0 < 600000 && !(HU_AF.tpJob && HU_AF.tpJob.status === 'error')) { HU_AF_TIMER = setInterval(huAfPoll, 10000); }
         huAfTrackRender();
         return;
       }
@@ -827,39 +838,41 @@
     var b = huEl('huAfGo'); if (!b) { return; }
     if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }
     b.onclick = function () {
-      var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value);
+      var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value), kw = huAfPhrase();
       if (!eb) { toast('Paste the prime eBay listing link first.'); return; }
       b.disabled = true; huAfMsg('Researching the eBay market for this item…');
       huTimeTouch();
       var t0 = Date.now();
       if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
       HU_AF = { t0: t0, status: 'ebay' }; huAfTrackRender();
-      api('huntAutofill', { ebay_url: eb, ali_url: al }).then(function (d) {
+      api('huntAutofill', { ebay_url: eb, ali_url: al, kw: kw }).then(function (d) {
         b.disabled = false;
         var n = Object.keys(d.fields || {}).filter(function (k) { return huStr((d.fields || {})[k]); }).length;
-        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al, t0: t0, ebayMs: Date.now() - t0, ebayBoxes: n, read: d.read || 0, cached: !!d.cached,
+        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al, kw: kw, t0: t0, ebayMs: Date.now() - t0, ebayBoxes: n, read: d.read || 0, cached: !!d.cached,
           typical: d.typical || {}, stages: d.tp ? { tp: { at: new Date().toISOString(), ms: 0, cached: true } } : {}, status: 'pending' } : null;
         huAfApply(d.fields || {}, '', d.src || {});
         if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); if (HU_AF) { HU_AF.tpShown = true; } }
         if (HU_AF) { try { localStorage.setItem('m98m:huAf2', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
-        huAfMsg('Filled from eBay in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
+        huAfMsg('Filled from eBay in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '"' + (d.kw_typed ? ' (your exact phrase)' : '') + ', ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
           (HU_AF ? (d.tp ? ' Terapeak was already read for this keyword — graphs below. The supplier pass has started.' : ' Terapeak and the supplier pass have started — watch the progress below.') : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
         huAfTrackRender();
       }).catch(function (e) { b.disabled = false; HU_AF = null; huAfTrackRender(); huAfMsg('Auto-fill failed: ' + e.message); });
     };
     /* 19 Dec (owner: "microseconds"): the eBay research starts the moment a listing link is pasted, not when the button
        is pressed — the engine keeps it 6 hours, so the press that follows answers from the saved research at once */
-    var ebIn = huEl('huAfEbay'), lastPre = '';
+    var ebIn = huEl('huAfEbay'), kwIn = huEl('huAfKw'), lastPre = '';
     if (ebIn) {
       var pre = function () {
-        var v = huStr(ebIn.value);
-        if (!/\/itm\/|\b\d{12}\b/.test(v) || v === lastPre) { return; }
-        lastPre = v;
-        api('huntAutofill', { ebay_url: v, ali_url: '' }).then(function () {
-          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — paste the AliExpress link and press Auto-fill.'); }
+        var v = huStr(ebIn.value), kw = huAfPhrase(), key = v + '|' + kw;
+        if (!/\/itm\/|\b\d{12}\b/.test(v) || key === lastPre) { return; }
+        lastPre = key;
+        api('huntAutofill', { ebay_url: v, ali_url: '', kw: kw }).then(function (d) {
+          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — Terapeak is reading ' + (kw ? 'your phrase "' + kw + '"' : '"' + (d.keyword || '') + '"') + '. Paste the AliExpress link and press Auto-fill.'); }
         }).catch(function () { lastPre = ''; });
       };
       ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
+      /* 20 Dec (owner): an exact research phrase starts its own Terapeak read the moment it is entered (Enter or leaving the box) */
+      if (kwIn) { kwIn.addEventListener('change', pre); kwIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pre(); } }); }
     }
     /* coming back to the page: the eBay research is re-applied first from the engine's saved copy (0.3 s), THEN the
        supplier + Terapeak poll runs, so the better supplier title and Terapeak figures land last and stay */
@@ -867,11 +880,12 @@
       var saved = JSON.parse(localStorage.getItem('m98m:huAf2') || 'null');
       if (saved && saved.job) {
         HU_AF = saved;
-        if (saved.ebay && huEl('huAfEbay') && !huStr(huEl('huAfEbay').value)) { huEl('huAfEbay').value = saved.ebay; lastPre = saved.ebay; }
+        if (saved.ebay && huEl('huAfEbay') && !huStr(huEl('huAfEbay').value)) { huEl('huAfEbay').value = saved.ebay; lastPre = saved.ebay + '|' + (saved.kw || ''); }
         if (saved.ali && huEl('huAfAli') && !huStr(huEl('huAfAli').value)) { huEl('huAfAli').value = saved.ali; }
+        if (saved.kw && huEl('huAfKw') && !huStr(huEl('huAfKw').value)) { huEl('huAfKw').value = saved.kw; }
         if (saved.ebay) {
           huAfMsg('Restoring this item\u2019s research\u2026');
-          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huAfStartPoll(); })
+          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '', kw: saved.kw || '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huAfStartPoll(); })
             .catch(function () { huAfStartPoll(); });
         } else { huAfStartPoll(); }
       }
