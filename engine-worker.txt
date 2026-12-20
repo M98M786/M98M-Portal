@@ -33297,11 +33297,15 @@ async function haReportApply(env, id, p) {
      clean run of the same stage replaces the mark */
   if (p.status === 'robot') { if (!stages[stage] || stages[stage].robot) stages[stage] = { at: nowIso, ms: sinceMs, robot: true }; }
   else if ((!stages[stage] || stages[stage].robot) && !p.nostage) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(env, stage, readerMs); }
+  /* the job's note: a new note wins; an earlier warning (main link dead / a different product) survives the later
+     writing report; a robot-check note clears once a later report comes in clean */
+  const keepNote = p.note ? String(p.note) : (/^robot check/.test(String(prev.note || '')) && p.status !== 'robot' ? '' : String(prev.note || ''));
   if (p.partial) {
     const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
-    try { await env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
+    /* the writing after a robot check must not lift the robot hold the form shows */
+    if (stage !== 'write') { try { await env.HOT.delete('ha:robot'); } catch (e) { /* none */ } }
     await env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3, note = ?4 WHERE id = ?1')
-      .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || prev.note || '').slice(0, 300)).run();
+      .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(keepNote).slice(0, 300)).run();
     return { job_id: id, status: keepStatus, partial: true, stage, fields: Object.keys(f) };
   }
   /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
@@ -33315,7 +33319,7 @@ async function haReportApply(env, id, p) {
   if (status === 'done' && !stages.backups) stages.backups = { at: nowIso, ms: sinceMs };
   if (status === 'done' && !stages.main) stages.main = { at: nowIso, ms: sinceMs };
   await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-    .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || '').slice(0, 300)).run();
+    .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(keepNote).slice(0, 300)).run();
   return { job_id: id, status, fields: Object.keys(mf) };
 }
 /* POST /hi/af — the AliExpress tab's own filing (ali.mjs main / pick / backup / none, 20 Dec, owner: "speed up"): the
@@ -45534,7 +45538,17 @@ const ROUTES = {
       let tp = null;
       try { tp = await haTpQueue(ctx.env, who, r.item_id, r.keyword, r.prime.title); } catch (e) { tp = null; }
       let job = null;
+      /* 20 Dec (owner: "all data within seconds of one click"): the form starts the supplier read the moment both links are
+         pasted; the press that follows (or a re-paste) gets that same job back instead of queueing a second read */
       if (pid) {
+        try {
+          const since = new Date(Date.now() - 30 * 60000).toISOString();
+          const ex = await ctx.env.DB.prepare("SELECT id, status, created_at FROM ha_jobs WHERE kind = 'ali' AND ebay_item = ?1 AND ali_url = ?2 AND keyword = ?3 AND created_at > ?4 AND status <> 'error' ORDER BY id DESC LIMIT 1")
+            .bind(r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, since).first();
+          if (ex) job = { id: ex.id, status: ex.status, created_at: ex.created_at, reused: true };
+        } catch (e) { job = null; }
+      }
+      if (pid && !job) {
         const now = new Date().toISOString();
         const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',?10,\'\',\'ali\')')
           .bind(who, r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now,
