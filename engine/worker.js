@@ -27877,11 +27877,16 @@ async function adtPpcSpendToday(env, ids) {
   for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare("SELECT item_id, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_intraday_latest WHERE family = 'cpc' AND report_day = ?1 AND item_id IN " + adtInList(ch, 1) + ' GROUP BY item_id').bind(todayUtc, ...ch).all()).results || [])) out[String(r.item_id)] = r.sp == null ? null : Number(r.sp);
   return out;
 }
-async function adtPpcReadingsToday(env, ids, reportDay) {
-  /* today's cumulative readings per listing, oldest first: the baselines a session or an order needs;
-     `reportDay` replays another day (the dry run) */
+async function adtPpcReadingsToday(env, ids, reportDay, acctOf) {
+  /* a day's cumulative readings per listing, oldest first: the baselines a session or an order needs;
+     `reportDay` replays another day (the dry run). Per account, on the table's own index. */
   const out = {}, todayUtc = reportDay || utcDate();
-  for (const ch of adtChunks(ids, 60)) for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND item_id IN " + adtInList(ch, 1) + ' GROUP BY item_id, sampled_at ORDER BY sampled_at ASC').bind(todayUtc, ...ch).all()).results || [])) (out[String(r.item_id)] = out[String(r.item_id)] || []).push({ at: String(r.sampled_at).replace('T', ' ').slice(0, 19), spend: r.sp == null ? null : Number(r.sp) });
+  const groups = {};
+  for (const id of Array.from(new Set((ids || []).map(String)))) { const a = acctOf && acctOf[id] ? String(acctOf[id]) : ''; (groups[a] = groups[a] || []).push(id); }
+  for (const acct of Object.keys(groups)) {
+    const ab = acct ? [acct] : [];
+    for (const ch of adtChunks(groups[acct], 40)) for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1" + (acct ? ' AND account = ?2' : '') + ' AND item_id IN ' + adtInList(ch, 1 + ab.length) + ' GROUP BY item_id, sampled_at ORDER BY sampled_at ASC').bind(todayUtc, ...ab, ...ch).all()).results || [])) (out[String(r.item_id)] = out[String(r.item_id)] || []).push({ at: String(r.sampled_at).replace('T', ' ').slice(0, 19), spend: r.sp == null ? null : Number(r.sp) });
+  }
   return out;
 }
 function adtPpcReadingAt(readings, utcStamp) {
@@ -27889,6 +27894,42 @@ function adtPpcReadingAt(readings, utcStamp) {
   let best = null;
   for (const r of (readings || [])) { if (r.at <= utcStamp) best = r; else break; }
   return best ? best.spend : null;
+}
+async function adtPpcOrdersToday(env, today, asOf) {
+  /* both books, the greater count, and the latest order's UTC stamp; `asOf` (a UTC stamp) counts only
+     the orders placed by then, for a dry run that replays the day */
+  const out = {};
+  const bump = (iid, n, at) => { const k = String(iid || ''); if (!k) return; const o = out[k] = out[k] || { n: 0, last: '' }; if (Number(n) > o.n) o.n = Number(n); if (at && String(at) > o.last) o.last = String(at).replace('T', ' ').slice(0, 19); };
+  let read = false;
+  const cut = asOf ? String(asOf) : '';
+  /* the books stamp ISO (a T between date and time); the cut is in the space form, so the stamp is read in that form */
+  try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_utc) AS last FROM adtool_orders WHERE local_date = ?1 AND status <> 'CANCELLED'" + (cut ? " AND replace(substr(created_utc, 1, 19), 'T', ' ') <= ?2" : '') + ' GROUP BY item_id').bind(...(cut ? [today, cut] : [today])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
+  const dayStartMs = adtUkMidnightUtcMs(String(today)), dayStart = isFinite(dayStartMs) ? new Date(dayStartMs).toISOString() : ukDayStartIso(), dayEnd = isFinite(dayStartMs) ? new Date(dayStartMs + 86400000).toISOString() : '';
+  try { for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n, MAX(created_at) AS last FROM orders WHERE created_at >= ?1 AND status <> 'CANCELLED'" + (dayEnd ? ' AND created_at < ?2' : '') + (cut ? " AND replace(substr(created_at, 1, 19), 'T', ' ') <= ?3" : '') + ' GROUP BY item_id').bind(...[dayStart].concat(dayEnd ? [dayEnd] : []).concat(cut ? [cut] : [])).all()).results || [])) bump(r.item_id, r.n, r.last); read = true; } catch (e) {}
+  return { by: out, read: read };
+}
+async function adtPpcSpendAt(env, ids, asOfUtc, reportDay, acctOf) {
+  /* a day's cumulative CPC spend per listing AS IT STOOD at a UTC moment, from the appended readings: the
+     newest sample at or before that moment, per listing. Read PER ACCOUNT, because the table's index leads
+     (report_day, account, item_id) — without the account every chunk walked the whole day. The sampler stamps
+     ISO, so the cut is compared in ISO form and no function sits on the column. Two cheap reads per account. */
+  const out = {}, todayUtc = reportDay || utcDate(), cut = String(asOfUtc).replace(' ', 'T');
+  const groups = {};
+  for (const id of Array.from(new Set((ids || []).map(String)))) { const a = acctOf && acctOf[id] ? String(acctOf[id]) : ''; (groups[a] = groups[a] || []).push(id); }
+  for (const acct of Object.keys(groups)) {
+    const A = acct ? ' AND account = ?3' : '', ab = acct ? [acct] : [];
+    for (const ch of adtChunks(groups[acct], 60)) {
+      const ats = {};
+      for (const r of ((await env.DB.prepare("SELECT item_id, MAX(sampled_at) AS at FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1 AND sampled_at <= ?2" + A + ' AND item_id IN ' + adtInList(ch, 2 + ab.length) + ' GROUP BY item_id').bind(todayUtc, cut, ...ab, ...ch).all()).results || [])) ats[String(r.item_id)] = String(r.at);
+      const stamps = Array.from(new Set(Object.values(ats)));
+      for (const sc of adtChunks(stamps, 30)) {
+        for (const r of ((await env.DB.prepare("SELECT item_id, sampled_at, ROUND(SUM(cum_spend), 2) AS sp FROM adtool_ads_intraday WHERE family = 'cpc' AND report_day = ?1" + (acct ? ' AND account = ?2' : '') + ' AND sampled_at IN ' + adtInList(sc, 1 + ab.length) + ' AND item_id IN ' + adtInList(ch, 1 + ab.length + sc.length) + ' GROUP BY item_id, sampled_at').bind(todayUtc, ...ab, ...sc, ...ch).all()).results || [])) {
+          if (ats[String(r.item_id)] === String(r.sampled_at)) out[String(r.item_id)] = r.sp == null ? null : Number(r.sp);
+        }
+      }
+    }
+  }
+  return out;
 }
 async function adtPpcOrdersToday(env, today, asOf) {
   /* both books, the greater count, and the latest order's UTC stamp; `asOf` (a UTC stamp) counts only
@@ -27987,7 +28028,8 @@ async function adtPpcSpendBetween(env, items, fromDay, toDay, todayDay, asOf, re
   for (const ch of adtChunks(ids)) {
     if (fromDay <= lastFinished) for (const r of ((await env.DB.prepare('SELECT item_id, ROUND(SUM(spend + cpc_spend), 2) AS sp, ROUND(SUM(sale_amount + cpc_sale_amount), 2) AS sa FROM ads_daily WHERE date >= ?1 AND date <= ?2 AND item_id IN ' + adtInList(ch, 2) + ' GROUP BY item_id').bind(fromDay, lastFinished, ...ch).all()).results || [])) out[String(r.item_id)] = { spend: Number(r.sp) || 0, sales: Number(r.sa) || 0, orders: 0 };
   }
-  if (toDay >= todayDay) { const t = asOf ? await adtPpcSpendAt(env, ids, asOf, reportDay) : await adtPpcSpendToday(env, ids); for (const id of ids) { const o = out[id] = out[id] || { spend: 0, sales: 0, orders: 0 }; if (t[id] != null) o.spend = round2(o.spend + t[id]); } }
+  const acctOf = {}; for (const it of items) if (it && it.account) acctOf[String(it.item_id)] = String(it.account);
+  if (toDay >= todayDay) { const t = asOf ? await adtPpcSpendAt(env, ids, asOf, reportDay, acctOf) : await adtPpcSpendToday(env, ids); for (const id of ids) { const o = out[id] = out[id] || { spend: 0, sales: 0, orders: 0 }; if (t[id] != null) o.spend = round2(o.spend + t[id]); } }
   const od = await adtPpcOrderDays(env, ids, fromDay, toDay);
   for (const id of ids) { const o = out[id] = out[id] || { spend: 0, sales: 0, orders: 0 }; o.orders = Object.values(od[id] || {}).reduce((a, b) => a + b, 0); }
   return out;
@@ -28121,7 +28163,7 @@ async function adtPpcTick(env, opts) {
   const allday = [];
   if (on[9]) {
     const liveIds = await adtPpcCpcLiveIds(env);
-    const spendLive = asOf ? await adtPpcSpendAt(env, Object.keys(liveIds), asOf, today) : await adtPpcSpendToday(env, Object.keys(liveIds));
+    const spendLive = asOf ? await adtPpcSpendAt(env, Object.keys(liveIds), asOf, today, liveIds) : await adtPpcSpendToday(env, Object.keys(liveIds));
     for (const id of Object.keys(liveIds)) {
       if (rowBy[id] || H.by[id] || bl[id]) continue;
       const stage = String((states[id] || {}).stage || '');
@@ -28132,12 +28174,17 @@ async function adtPpcTick(env, opts) {
   /* 3. THE READS, for the candidates only */
   const ids = Array.from(new Set([].concat(brake.map(x => x.id), transition.map(x => x.id), newItems.map(x => x.id), due.map(x => x.id), morningTest.map(x => x.id), allday.map(x => x.id))));
   if (!ids.length) { out.note = 'nothing to judge at ' + String(uk.hour).padStart(2, '0') + ':' + String(uk.minute).padStart(2, '0') + ' UK'; return out; }
-  const spend = asOf ? await adtPpcSpendAt(env, ids, asOf) : await adtPpcSpendToday(env, ids), ord = await adtPpcOrdersToday(env, today, asOf || ''), stopsToday = dry ? {} : await adtPpcStopsToday(env, today), members = await adtPpcMembers(env, ids);
+  const acctOf = {};
+  for (const x of brake) acctOf[x.id] = x.account; for (const x of transition) acctOf[x.id] = x.account; for (const x of newItems) acctOf[x.id] = x.account; for (const x of due) acctOf[x.id] = x.account; for (const x of morningTest) acctOf[x.id] = x.account; for (const x of allday) acctOf[x.id] = x.account;
+  const spend = asOf ? await adtPpcSpendAt(env, ids, asOf, today, acctOf) : await adtPpcSpendToday(env, ids), ord = await adtPpcOrdersToday(env, today, asOf || ''), stopsToday = dry ? {} : await adtPpcStopsToday(env, today), members = await adtPpcMembers(env, ids);
+  /* a dry run says why the candidates were NOT stopped as well, so a quiet replay can be told from a blind one */
+  if (dry) out.diag = { candidates: ids.length, spends_read: Object.keys(spend).length, orders_read: ord.read, orders_items: Object.keys(ord.by).length, why: {} };
+  const whyTally = (rule, why) => { if (!dry) return; const k = rule + ': ' + String(why || '').replace(/£[\d.]+/g, '£x').replace(/\d+(\.\d+)?×/g, 'n×').slice(0, 90); out.diag.why[k] = (out.diag.why[k] || 0) + 1; };
   const items = {}; for (const r of ((await env.DB.prepare('SELECT item_id, account, title, price, status FROM items_api WHERE item_id IN ' + adtInList(ids.slice(0, 90), 0)).bind(...ids.slice(0, 90)).all()).results || [])) items[String(r.item_id)] = r;
   for (let i = 90; i < ids.length; i += 90) { const ch = ids.slice(i, i + 90); for (const r of ((await env.DB.prepare('SELECT item_id, account, title, price, status FROM items_api WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) items[String(r.item_id)] = r; }
   const itemOf = (id, account) => ({ item_id: id, account: account, title: String((items[id] || {}).title || '').slice(0, 70), price: (items[id] || {}).price, members: members[id] || [] });
   const needReadings = brake.filter(x => (spend[x.id] || 0) >= ADTOOL_PPC.brake_gbp).map(x => x.id).concat(transition.filter(x => (spend[x.id] || 0) >= ADTOOL_PPC.brake_gbp).map(x => x.id));
-  const readings = needReadings.length ? await adtPpcReadingsToday(env, needReadings, asOf ? today : '') : {};
+  const readings = needReadings.length ? await adtPpcReadingsToday(env, needReadings, asOf ? today : '', acctOf) : {};
   const stopped = [];
   const cpcLiveCamps = id => adtPpcCpcOf(members[id]).filter(m => m.live).map(m => ({ campaign_id: m.campaign_id, ad_group: m.ad_group }));
   const stopNow = async (it, rule, session, reason, extra) => {
@@ -28158,7 +28205,7 @@ async function adtPpcTick(env, opts) {
     let since = sessSpend, ordersSession = 0;
     if (o.n > 0 && o.last && o.last >= sessStart) { ordersSession = o.n; const bo = adtPpcReadingAt(readings[x.id], o.last); since = cum == null ? null : round2(cum - (bo == null ? (base == null ? 0 : base) : bo)); }
     const v = adtPpcBrake({ session_spend: sessSpend, spend_since_order: since, orders_session: ord.read ? ordersSession : null, limit: ADTOOL_PPC.brake_gbp, already_stopped_session: !!already, hold: adtPeakHoldOf(x.row), inside_session: true });
-    if (!v.stop) continue;
+    if (!v.stop) { whyTally(x.session.session === 'evening' ? 'R12' : 'R2', v.why); continue; }
     await stopNow(it, x.session.session === 'evening' ? 'R12' : 'R2', x.session.session, v.why, { spend_session: sessSpend, spend_today: cum, orders_session: ordersSession, session_to: x.session.to });
   }
   /* 4b. THE TRANSITION'S BRAKE, any hour, and its end after 48 hours (Rule 11) */
@@ -28245,7 +28292,7 @@ async function adtPpcTick(env, opts) {
     for (const x of allday) {
       const it = itemOf(x.id, x.account), w = win[x.id] || {}, o = ord.by[x.id] || { n: 0 };
       const v = adtPpcAllday({ spend_today: spend[x.id], orders_today: ord.read ? o.n : null, roas3: w.roas3, roas7: w.roas7, limit: ADTOOL_PPC.allday_gbp, floor: ADTOOL_PPC.allday_roas_floor, already_stopped_today: !!(stopsToday[x.id] && stopsToday[x.id].sessions.allday) });
-      if (!v.stop) continue;
+      if (!v.stop) { whyTally('R9', v.why); continue; }
       const d = await stopNow(it, 'R9', 'allday', v.why, { roas3: w.roas3, roas7: w.roas7, spend3: w.spend3, spend7: w.spend7 });
       if (on[10]) {
         d.action = 'stop+morning';
@@ -28547,7 +28594,7 @@ async function adtPpcDryRun(env, p) {
     const reached = day < today || pt[1] < uk.hour || (pt[1] === uk.hour && pt[2] <= uk.minute);
     const h = reached ? pt[1] : uk.hour, m = reached ? pt[2] : uk.minute;
     const r = await adtPpcTick(env, { dry: true, all: true, rows: rows, uk: { date: day, hour: h, minute: m }, as_of: adtPpcUtcAt(day, h, m) });
-    out.ticks.push({ point: pt[0], at: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (reached ? '' : ' (now; this session has not ended yet)'), note: r.note, counts: r.counts || {}, decisions: r.decisions, intake: r.intake, intake_old: r.intake_old || 0, intake_rows: r.intake_rows || [] });
+    out.ticks.push({ point: pt[0], at: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (reached ? '' : ' (now; this session has not ended yet)'), note: r.note, counts: r.counts || {}, decisions: r.decisions, intake: r.intake, intake_old: r.intake_old || 0, intake_rows: r.intake_rows || [], diag: r.diag || null });
     if (!reached) break;
   }
   try { out.night = await adtPpcNightPlan(env, { dry: true, uk: { date: day, hour: 21, minute: 59 } }); } catch (e) { out.night = { error: String(e && e.message || e) }; }
@@ -43982,7 +44029,7 @@ const ROUTES = {
       let probe = null;
       if (p && p.spend_probe && Array.isArray(p.spend_probe.ids)) {
         const sp = p.spend_probe, ids = sp.ids.slice(0, 5).map(String), dayP = String(sp.day || today), cut = String(sp.as_of || '');
-        probe = { ids: ids, day: dayP, as_of: cut, spend_at: cut ? await adtPpcSpendAt(env, ids, cut, dayP).catch(e => ({ error: String(e && e.message || e) })) : null,
+        probe = { ids: ids, day: dayP, as_of: cut, spend_at: cut ? await adtPpcSpendAt(env, ids, cut, dayP, sp.accounts || null).catch(e => ({ error: String(e && e.message || e) })) : null,
           raw: await q("SELECT item_id, account, family, report_day, sampled_at, cum_spend FROM adtool_ads_intraday WHERE item_id IN (" + ids.map((_, i) => '?' + (i + 1)).join(',') + ') AND report_day = ?' + (ids.length + 1) + ' ORDER BY sampled_at DESC LIMIT 12', ids.concat([dayP])),
           days: await q("SELECT report_day, family, COUNT(*) AS n, MIN(sampled_at) AS first, MAX(sampled_at) AS last FROM adtool_ads_intraday WHERE report_day >= ?1 GROUP BY report_day, family ORDER BY report_day DESC", [adtAddDays(today, -4)]),
           orders: await q("SELECT item_id, created_utc, local_date FROM adtool_orders WHERE local_date = ?1 ORDER BY created_utc DESC LIMIT 5", [dayP]) };
