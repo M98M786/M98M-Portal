@@ -33103,21 +33103,25 @@ async function post(job, tok, body) {
 }
 /* the main supplier page: price, image, shipping, rating, sold → Source Price / Image Link / Comment (stage main);
    the answer carries the page facts the reader needs for the listing text */
-export async function main(job, tok) {
-  const r = JSON.parse(await read());
+export async function main(job, tok, url) {
+  /* 20 Dec: called from ANY aliexpress.com page with the item link, it reads the item in a hidden frame (about 9 s)
+     instead of the tab navigating to it (20-35 s: a navigation waits for the whole page and its trackers) */
+  const want = (String(url || '').match(/\/item\/(?:[^\/]*\/)?(\d{7,})/) || [])[1] || '';
+  const here = (location.pathname.match(/\/item\/(\d{7,})/) || [])[1] || '';
+  const r = want && want !== here ? await readIn(want, 25000, true) : JSON.parse(await read());
   const e = await post(job, tok, { kind: 'main', read: r });
   return JSON.stringify({ engine: e, page: { title: r.title, price: r.price, ship: r.ship, delivery: r.delivery, rating: r.rating, sold: r.sold, sku_n: r.sku_n, choice: r.choice, exists: r.exists, robot: r.robot } });
 }
 /* a candidate product page opened in a hidden same-origin iframe (AliExpress sets no frame rule for its own origin):
    the same reader runs on the frame's document, so the search tab reads every backup at once, no navigation */
-async function readIn(id, maxMs) {
+async function readIn(id, maxMs, needPrice) {
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;left:-4000px;top:0;width:1200px;height:900px;visibility:hidden';
   f.src = 'https://www.aliexpress.com/item/' + id + '.html';
   document.body.appendChild(f);
   let r = null; const t0 = Date.now();
   while (Date.now() - t0 < (maxMs || 15000)) {
-    try { const D = f.contentDocument; if (D && D.body) { r = readOnce(D, f.contentWindow); if (r.title || r.robot || r.exists === false) break; } } catch (e) { /* not ready */ }
+    try { const D = f.contentDocument; if (D && D.body) { r = readOnce(D, f.contentWindow); if (r.robot || r.exists === false || (r.title && (!needPrice || (r.price && r.ship)))) break; } } catch (e) { /* not ready */ }
     await sleep(400);
   }
   f.remove();
@@ -33352,6 +33356,7 @@ async function haAfReceive(env, req) {
     const sim = hiSim(hiTokens(prev.prime_title), hiTokens(r.title), null);
     let note = '';
     if (r.exists === false) note = 'main supplier link is dead \u2014 pick a new Product Link 1';
+    else if (!r.title) note = 'the main supplier page did not load in time \u2014 press Auto-fill again';
     else if (sim < 0.15) note = 'main supplier link looks like a different product ("' + String(r.title || '').slice(0, 60) + '") \u2014 pick a new Product Link 1; price and image not taken';
     else {
       const pn = priceNum(r.price);
