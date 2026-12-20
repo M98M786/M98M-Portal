@@ -45320,7 +45320,8 @@ const ROUTES = {
         try { const tj = await ctx.env.DB.prepare("SELECT status, created_at, done_at FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 ORDER BY id DESC LIMIT 1").bind(row.keyword).first(); if (tj) tpJob = tj; } catch (e) { tpJob = null; }
         if (!tp) { try { const c = await ctx.env.HOT.get(haTpKey(row.keyword)); if (c) { tp = JSON.parse(c); const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); Object.assign(fields, f2); res.src = Object.assign({}, res.src || {}, c2); if (!stages.tp) stages.tp = { at: new Date().toISOString(), ms: Date.now() - Date.parse(row.created_at), cached: true }; } } catch (e) { /* none */ } }
       }
-      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env) };
+      let robotHold = ''; try { robotHold = (await ctx.env.HOT.get('ha:robot')) || ''; } catch (e) { robotHold = ''; }
+      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env), robot_hold: robotHold };
     },
   },
   huntAutofillQueue: {
@@ -45371,6 +45372,7 @@ const ROUTES = {
       if (!stages[stage]) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(ctx.env, stage, sinceMs); }
       if (p.partial) {
         const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
+        try { await ctx.env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
         await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3, note = ?4 WHERE id = ?1')
           .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || prev.note || '').slice(0, 300)).run();
         return { job_id: id, status: keepStatus, partial: true, stage, fields: Object.keys(f) };
@@ -45378,6 +45380,9 @@ const ROUTES = {
       /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
          (the note says the backups are missing); only a run that got nothing goes back in the queue */
       const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((mf.Title && mf['Source Price']) ? 'done' : 'pending') : 'done';
+      /* the AliExpress lane pauses 10 minutes after a robot check (the reader leaves the tab on it for Hasib to tick);
+         the form's tracker says so instead of "running" */
+      try { if (p.status === 'robot') await ctx.env.HOT.put('ha:robot', nowIso, { expirationTtl: 600 }); else await ctx.env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
       if (status === 'done' && !stages.backups) stages.backups = { at: nowIso, ms: sinceMs };
       if (status === 'done' && !stages.main) stages.main = { at: nowIso, ms: sinceMs };
       await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')

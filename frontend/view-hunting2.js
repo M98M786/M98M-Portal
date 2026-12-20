@@ -712,6 +712,7 @@
         var cls = r.done ? 'done' : r.run ? 'run' : '', t;
         if (r.done) { t = 'done · ' + huFmtS(r.ms || el); }
         else if (r.fail) { cls = 'fail'; t = 'not available'; }
+        else if (r.run && a.robotHold && (r.k === 'main' || r.k === 'backups')) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; the reader carries on by itself'; }
         else if (r.run) { t = 'running ' + huFmtS(el) + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
         else if (err) { t = 'not run'; }
         else { t = 'queued' + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
@@ -799,7 +800,7 @@
       /* every poll merges what has landed so far — Terapeak, the main supplier + writing, the backups — and the tracker
          shows each stage's state and time (20 Dec, owner: "show what is done, what is running, what is queued") */
       if (!HU_AF.t0 && d.created_at) { HU_AF.t0 = Date.parse(d.created_at) || Date.now(); }
-      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status;
+      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || '';
       var hadTp = HU_AF.tpShown;
       huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
       if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); HU_AF.tpShown = true; }
