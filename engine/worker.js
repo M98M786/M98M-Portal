@@ -43978,8 +43978,18 @@ const ROUTES = {
       await adtPpcSchema(env);
       const q = async (sql, binds) => { try { const st = env.DB.prepare(sql); return ((await ((binds && binds.length) ? st.bind(...binds) : st).all()).results) || []; } catch (e) { return { error: String(e && e.message || e).slice(0, 200) }; } };
       const today = ukDate(''), days = Math.min(14, Math.max(1, Number((p && p.days)) || 3));
+      /* a direct look at the as-of readers, for checking a replay against the raw rows (read only) */
+      let probe = null;
+      if (p && p.spend_probe && Array.isArray(p.spend_probe.ids)) {
+        const sp = p.spend_probe, ids = sp.ids.slice(0, 5).map(String), dayP = String(sp.day || today), cut = String(sp.as_of || '');
+        probe = { ids: ids, day: dayP, as_of: cut, spend_at: cut ? await adtPpcSpendAt(env, ids, cut, dayP).catch(e => ({ error: String(e && e.message || e) })) : null,
+          raw: await q("SELECT item_id, account, family, report_day, sampled_at, cum_spend FROM adtool_ads_intraday WHERE item_id IN (" + ids.map((_, i) => '?' + (i + 1)).join(',') + ') AND report_day = ?' + (ids.length + 1) + ' ORDER BY sampled_at DESC LIMIT 12', ids.concat([dayP])),
+          days: await q("SELECT report_day, family, COUNT(*) AS n, MIN(sampled_at) AS first, MAX(sampled_at) AS last FROM adtool_ads_intraday WHERE report_day >= ?1 GROUP BY report_day, family ORDER BY report_day DESC", [adtAddDays(today, -4)]),
+          orders: await q("SELECT item_id, created_utc, local_date FROM adtool_orders WHERE local_date = ?1 ORDER BY created_utc DESC LIMIT 5", [dayP]) };
+      }
       return {
         switches: await adtPpcRulesFor(env),
+        spend_probe: probe,
         states: await q('SELECT * FROM adtool_ppc_items ORDER BY updated_at DESC LIMIT 500'),
         events: await q('SELECT * FROM adtool_ppc_events WHERE day >= ?1 ORDER BY id DESC LIMIT 800', [adtAddDays(today, -days)]),
         revisions: await q('SELECT * FROM adtool_ppc_revisions ORDER BY handed_at DESC LIMIT 300'),
