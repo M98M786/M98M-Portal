@@ -1414,3 +1414,54 @@ they are, the simple representation of data."
   since 20 Nov**; the button turns either the other way and repaints from the rows in hand — no second board read.
   The box's own opening sentence and the row's red "ROAS UNDER N× — FIX OR PAUSE" name the line of the tile in focus.
 - Two tests. Suite: pristine main 1487/1523 (the pre-existing red), this commit 1489/1525 — nothing new fails.
+
+## 2026-12-20 06:15 UTC · MAC · PPC Automation — The Final Rules built, every switch OFF, dry run shown
+
+**Owner's order (20 Dec, sheet "PPC Automation — The Final Rules"):** build the advertising portal to run exactly his rules, each
+behind its own switch, off until he turns it on; show one day's dry run first; report rule by rule; a CPC ad is only ever
+paused — never ended, removed or archived — and no campaign is ended.
+
+**Built (main 39489d8 → 6e179eb, engine deployed, Pages 20261220-0515, 29 cron slots registered):**
+- One engine block after `/* ADTOOL-P16-END */` (harness slice `ADTOOL-PPC-PURE-BEGIN/END`): the rules as pure functions
+  (`adtPpcBrake`, `adtPpcStageBudget`, `adtPpcAllday`, `adtPpcMorningTest`, `adtPpcThreeDays`, `adtPpcNight`, `adtPpcDest`,
+  `adtPpcHoldOf/HoldNow/RowState`, figures in `ADTOOL_PPC`), the tick `adtPpcTick` run from adsIntraday after the spend rule,
+  the jobs `adtoolPpcNight` (21:59 UK, slot '59 20,21' gated inside), `adtoolPpcDawn` (06:01 UK, '1 5,6'), `adtoolPpcHourly`
+  (':37'), four tables made at use (`adtool_ppc_items / events / night / revisions`), schema marker 2026-12-20.1.
+- Switches `adtool_ppc_rule_{1..7,9..17}` + `adtool_ppc_readings`, all seeded **off**; Stop & undo page → "PPC Automation"
+  block (via adtoolFlags, which answers `ppc_rules`).
+- One sender `adtPpcSend` (PAUSED/ACTIVE only; ad-group 36210 retry; quiet hours 22–06 refuse a rule's stop/resume, not the
+  night's pause nor the dawn's restore; 2000 per account per day; apply_log decision_id 'ppc' with undo).
+- Every switch-on path obeys the rules' holds: quarter-hourly switch (`adPeakWantFor.ppc_hold`), 00:05 resume, morning
+  apply, own campaigns (£3/day under Rule 1), and the old spend rule yields a band once Rule 2 / 12 is on.
+- Pause only: `campaignRemoveItem` pauses a CPC ad (DELETE kept for pay-per-sale); `ebayRestCall` has no `/end` any more and
+  refuses `bulk_delete_ads_by_listing_id` on a COST_PER_CLICK campaign; **CLAUDE.md** at the repo root carries the law.
+- Zero-sale decision queue retired: zeroSaleScan off its slot and out of both job registries, the 14-day review row and letter
+  gone (r20 status still written); Listing decisions = the 20-day final desk alone; overview tile gone.
+- Sync doors: `adsRevisionQueue`, `adsRevisionBack {item_id, stage, campaign_id, by, note, plan}` (the hand-back puts the item
+  on the air at its hours with a fresh £5 — no send), `adsPpcDryRun {day}`, `adsPpcProbe {days, spend_probe}`.
+- Pages: command centre "Ads stopped by the system today" box (`ppc_stops_today`) and `cpc_live` so the under-ROAS lists carry
+  running items only; Where / Peak rows carry `ppc` (Waiting for revision etc.); Product history carries the rules' history.
+
+**Settled by me (owner told):** intake takes only nightly-rule rows whose second revision is still ahead (181 older rows stay
+ordinary Morning-list rows); the morning test's second clause is implied by the first; ROAS windows aggregate over published
+days; Waiting for revision = paused unless ROAS≥5; the portal cannot run the revision agent — queue + letter, hand-back door,
+no engine SQR builder (the agent names the campaign; the row is widened to every CPC campaign); the night is exempt from the
+quiet hours; the 00:05 resume skips only what the rules hold; Yaseen Bhai / Rabia Masood stay excluded.
+
+**Dry run of 19 Dec (replayed at 12:59 / 16:59 / 21:59 from the readings and order books as they stood):** 1 morning £2 stop
+(of 286 in the session; 259 under £2, 6 under £2 since an order, 20 never spent); 0 evening stops (of 20); 2 all-day £3 stops
+(26 over £3: 17 had sold, 7 not under 3.5 on both windows); 87 new items taken in (46 handed over at once, 3 exempt at ROAS≥5,
+1 used its £5); 9 Morning rows pass the morning test → transition; night: **340 of 1038 all-day listings** would be paused
+under ROAS 4 over 16–18 Dec; hourly: 5 gaps, **563 doubles** (the desks' "5/3 Pounds all listings" CPC campaigns beside the
+Dynamic top-listings ones) would leave their Dynamic/General campaign at 120 an hour; Rule 1 would make 1 own campaign at £3.
+Page: "PPC Rules Dry Run · 2026-12-19" artifact (link in chat). Answers copied to M98M-Advertising-Tool-handover/ppc-dryrun-*.json.
+
+**Traps for the next person:** `adtool_ads_intraday.sampled_at`, `adtool_orders.created_utc`, `orders.created_at` are ISO (a T);
+the readings table's index leads (report_day, account, item_id) — read PER ACCOUNT or a day walk overloads D1 ("too many
+resources within a 10 second window"); `adPeakHoursParse` ranges are `[on, off]` arrays; a module refuses a redeclared
+function and `node --check` does not catch it (6e179eb fixed one); test pins: one `await fetch(` in the peak-switch slice,
+no `api.ebay.com/sell/marketing` literal within 400 chars after `method: 'POST'` (use ADTOOL_APPLY_ENDPOINTS), no `(` inside a
+campaign_events INSERT value, `await adtPeakStopLossRun(` once, `await adtPpcTick(` three times.
+
+**Gate:** suite 1510/1544 here against 1489/1525 on origin/main before (two stale schema-marker pins fixed, nothing new fails).
+**Open:** every switch is off; the owner turns them on. First second-revisions fall due 22 Dec 06:00 UK.
