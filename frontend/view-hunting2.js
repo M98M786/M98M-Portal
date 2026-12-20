@@ -716,7 +716,11 @@
       '<div class="hu-bar"><i style="width:' + pct + '%"></i></div>' +
       rows.map(function (r) {
         var cls = r.done ? 'done' : r.run ? 'run' : '', t;
-        if (r.done) { t = 'done · ' + huFmtS(r.ms || el); }
+        /* 20 Dec: a stage stopped by an AliExpress human check says so (it used to show "done" with empty boxes) */
+        var rb = (r.k === 'main' || r.k === 'backups') && st[r.k] && st[r.k].robot;
+        if (rb && r.k === 'main' && a.status === 'pending') { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; this hunt runs again by itself'; }
+        else if (rb && r.k === 'backups') { cls = 'fail'; t = 'stopped · robot check'; r.d = 'AliExpress asked for a human check — tick it in Hasib\u2019s Chrome; add links 2 and 3 by hand for this hunt'; }
+        else if (r.done) { t = 'done · ' + huFmtS(r.ms || el); }
         else if (r.fail) { cls = 'fail'; t = 'not available'; }
         else if (r.run && a.robotHold && (r.k === 'main' || r.k === 'backups')) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; the reader carries on by itself'; }
         else if (r.run && a.status === 'pending' && r.k === 'main') { cls = ''; t = 'queued · ' + huFmtS(el); r.d = 'the AliExpress reader is finishing another hunt — one at a time'; }

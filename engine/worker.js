@@ -33131,16 +33131,23 @@ export async function pick(job, tok, exclude) {
   const e = await post(job, tok, { kind: 'pick', search: JSON.parse(await search()), exclude: String(exclude || '') });
   const ids = (e && Array.isArray(e.pick)) ? e.pick : [];
   if (!ids.length) return JSON.stringify(e);
-  const reads = await Promise.all(ids.map((id) => readIn(id, 15000)));
-  const out = [];
-  for (let i = 0; i < reads.length; i++) {
-    const r = reads[i];
-    if (r.robot) { out.push(await post(job, tok, { kind: 'backup', read: r, final: true })); break; }
-    const a = await post(job, tok, { kind: 'backup', read: r, final: i === reads.length - 1 });
-    out.push({ id: ids[i], pass: a.pass, why: a.why, slot: a.slot, backups: a.backups, ms: r.ms, status: a.status });
-    if (a.backups >= 2 && i < reads.length - 1) { out.push(await post(job, tok, { kind: 'none', note: '' })); break; }
+  /* the two best at once; the third only when one of them fails (fewer page loads = fewer AliExpress human checks) */
+  const out = []; let robot = false, err = '', have = 0, closed = false;
+  const file = async (id, r, final) => {
+    if (r.robot) { robot = true; out.push(await post(job, tok, { kind: 'backup', read: r, final: true })); closed = true; return; }
+    const a = await post(job, tok, { kind: 'backup', read: r, final });
+    if (a.error) err = a.error;
+    have = a.backups || have; if (final) closed = true;
+    out.push({ id, pass: a.pass, why: a.why, slot: a.slot, backups: a.backups, ms: r.ms, error: a.error || undefined });
+  };
+  const first = ids.slice(0, 2), third = ids[2];
+  const reads = await Promise.all(first.map((id) => readIn(id, 15000)));
+  for (let i = 0; i < reads.length && !closed; i++) await file(first[i], reads[i], i === reads.length - 1 && !(third && !robot));
+  if (!closed && !robot && third) {
+    if (have >= 2) { out.push(await post(job, tok, { kind: 'none', note: '' })); }
+    else await file(third, await readIn(third, 15000), true);
   }
-  return JSON.stringify({ picked: ids, results: out, robot: reads.some((r) => r.robot) });
+  return JSON.stringify(Object.assign({ picked: ids, results: out, robot }, err ? { error: err } : {}));
 }
 /* a backup candidate page: files Product Link 2 / 3 when it passes the bar; final=true closes the backups stage */
 export async function backup(job, tok, final) { return JSON.stringify(await post(job, tok, { kind: 'backup', read: JSON.parse(await read()), final: !!final })); }
@@ -33286,7 +33293,10 @@ async function haReportApply(env, id, p) {
      (done_at = claim time), so a robot-check hold or a queue does not become the typical */
   const claimAt = Date.parse(prev.done_at || '') || 0;
   const readerMs = nowMs - (claimAt > Date.parse(prev.created_at) ? claimAt : Date.parse(prev.created_at));
-  if (!stages[stage] && !p.nostage) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(env, stage, readerMs); }
+  /* a robot check marks its stage (the form shows "robot check", not "done") and never feeds the "usually" time; a later
+     clean run of the same stage replaces the mark */
+  if (p.status === 'robot') { if (!stages[stage] || stages[stage].robot) stages[stage] = { at: nowIso, ms: sinceMs, robot: true }; }
+  else if ((!stages[stage] || stages[stage].robot) && !p.nostage) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(env, stage, readerMs); }
   if (p.partial) {
     const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
     try { await env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
@@ -33296,7 +33306,9 @@ async function haReportApply(env, id, p) {
   }
   /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
      (the note says the backups are missing); only a run that got nothing goes back in the queue */
-  const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((mf.Title && mf['Source Price']) ? 'done' : 'pending') : 'done';
+  /* 20 Dec: the writing now lands last (stage 'write', from the reader, no AliExpress page needed), so a main supplier
+     price is enough to hand the run over (job 44 went back to the queue on a search-page robot check) */
+  const status = p.status === 'error' ? 'error' : p.status === 'robot' ? (mf['Source Price'] ? 'done' : 'pending') : 'done';
   /* the AliExpress lane pauses 10 minutes after a robot check (the reader leaves the tab on it for Hasib to tick);
      the form's tracker says so instead of "running" */
   try { if (p.status === 'robot') await env.HOT.put('ha:robot', nowIso, { expirationTtl: 600 }); else await env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
@@ -33463,6 +33475,7 @@ async function haItemRead(env, id) {
     image: (j.image && j.image.imageUrl) || '',
     url: 'https://www.ebay.co.uk/itm/' + id,
     seller: j.seller && j.seller.username || '',
+    brand: /^(unbranded|generic|none|no brand|does not apply|n\/?a)/i.test(String(j.brand || '')) ? '' : String(j.brand || '').slice(0, 60),
     desc: desc.slice(0, 3000),
   };
 }
@@ -33481,7 +33494,10 @@ async function haEbayFill(env, ebayUrl) {
   const id = haItemId(ebayUrl);
   if (!id) throw new Error('SAY: that eBay link has no item number — paste the listing link (ebay.co.uk/itm/…)');
   const p = await haItemRead(env, id);
-  const primeToks = hiTokens(p.title.replace(HA_BRANDS, ' '));
+  /* 20 Dec: the listing's own brand (eBay's brand aspect, e.g. "Oliver Kitchen") never enters the keyword — Terapeak
+     researched "oliver kitchen ice cube", one seller's brand, instead of the product */
+  const brandToks = hiTokens(p.brand || '');
+  const primeToks = hiTokens(p.title.replace(HA_BRANDS, ' ')).filter(w => brandToks.indexOf(w) < 0);
   if (!primeToks.length) throw new Error('SAY: the eBay listing has no readable title');
   /* the market for this exact item: a search on the title's own words inside its category */
   const q = primeToks.slice(0, 6).join(' ');
@@ -33493,7 +33509,8 @@ async function haEbayFill(env, ebayUrl) {
      Now the keyword must hold the PRODUCT NOUN: a word of the eBay category's own name (Toys → toy), else the title word
      most of the market shares that is not a modifier. The best 2–4 word run of the title around it wins, longer runs
      preferred when the market still uses them. */
-  const docs = sums.map(it => ' ' + hiTokens(it.title).join(' ') + ' ');
+  /* the market's wording, not the prime seller's own: their other listings repeat their brand and house words */
+  const docs = sums.filter(it => !p.seller || String(it.seller && it.seller.username || '') !== p.seller).map(it => ' ' + hiTokens(it.title).join(' ') + ' ');
   const sing = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/(ch|sh|x)es$/, '$1').replace(/s$/, '') : w;
   const HA_MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|\d+\w*)$/;
   const df1 = w => docs.filter(d => d.indexOf(' ' + w + ' ') >= 0 || d.indexOf(' ' + w + 's ') >= 0).length;
