@@ -1465,3 +1465,27 @@ campaign_events INSERT value, `await adtPeakStopLossRun(` once, `await adtPpcTic
 
 **Gate:** suite 1510/1544 here against 1489/1525 on origin/main before (two stale schema-marker pins fixed, nothing new fails).
 **Open:** every switch is off; the owner turns them on. First second-revisions fall due 22 Dec 06:00 UK.
+
+## 2026-12-20 ~17:30 UTC · WINDOWS · Hunting page: the 10 owner-approved fixes (9265052, d377c84, 4e184fd)
+
+**What was done (owner: "Yes, build all 10").** Hunting dashboard & intelligence (`huntDesk` + `view-huntIntel.js`):
+(1) new action `hiResearch` — a typed phrase is saved as a hunter keyword, searched on eBay (2 Browse calls) and its top
+20 sold counts read 10 at a time, answer = the scored listings; up to 3 keywords added on the Keywords tab are
+researched on the spot. (2,3) `hiBoard` takes `q` / `kw` and searches every candidate on record (title or keyword,
+best 600, scored live) instead of filtering the 400 on screen. (4) `hiScan` order: hunters' new keywords, then never
+scanned, then keywords whose best score is 50+ (daily), unread every 3 days, the rest weekly; 20 keywords a tick (was
+10, alphabetical); new column `hi_keywords.best` (backfilled once at the first scan). (5) pace column says when the real
+pace lands. (6) board answer slimmed (score parts load with the detail panel; keyword list trimmed). (7) My desk totals
+the team for Management, with a per-hunter table (data `hunters` already sent by AS `huntDesk`). (8) stock watcher uses
+sold ÷ days listed until the second read. (9) brand/character/"for <BRAND>" gate: flagged, score capped at 40.
+(10) Hunt this opens Product hunting 2 (`m98m:hiPrefill2` + the eBay link pasted into Auto-fill). Shell: write
+timeouts per action (`ENGINE_SLOW_WRITES`: hiResearch 45 s, hiRunNow 90 s) — "Scan now" used to give up at 15 s.
+
+**Verified live 20 Dec.** Pokémon lamp gone from the top (was #1 at 77); stock watcher 40 low-stock / 31 fast (was
+empty); desk shows the team (420 hunted, 242 approved this month, 5 hunters); search "silicone" 600 matches; research of
+3 brand-new keywords 13.5–21 s each (108–109 listings found, 20 sold counts read). Board warm 1.4–3.3 s, cold after a
+deploy ~9 s.
+
+**Open.** Research is 13–21 s, not the hoped 10 s: eBay's item reads set the pace. Hunt this not clicked live (it
+marks a real candidate hunted). Bundle ideas watcher still empty (not in scope). `adtool-check.sh` cannot run on
+Windows (osascript); engine guard CI passed on all three commits.
