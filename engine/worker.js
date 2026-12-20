@@ -438,6 +438,10 @@ export default {
         return new Response('not found', { status: 404 });
       }
       if (new URL(req.url).pathname === '/hi/tp') { try { await haSchema(env); return await haTpReceive(env, new URL(req.url)); } catch (e) { return new Response('Terapeak hand-over failed: ' + String(e && e.message || e).slice(0, 200), { status: 400, headers: { 'content-type': 'text/plain' } }); } }
+      /* the page readers the resident Claude readers import into the supplier / Terapeak tabs (one short call per page
+         instead of 3–5 KB of script typed into every tool call) */
+      const mj = new URL(req.url).pathname.match(/^\/hi\/js\/(ali|tp)\.mjs$/);
+      if (mj) return new Response(HA_JS[mj[1]], { headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff' } });
     }
     if (req.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405, cors);
 
@@ -32952,7 +32956,7 @@ async function haTypicalNote(env, stage, ms) {
   if (!(ms > 0) || ms > 1200000) return;
   /* follows a faster system quickly (0.7 weight on a quicker run) and a slower one slowly (0.3), so the "usually" shown
      on the form reflects the readers as they run now */
-  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = !old ? ms : ms < old ? Math.round(old * 0.3 + ms * 0.7) : Math.round(old * 0.7 + ms * 0.3); await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
+  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = !old ? ms : ms < old / 4 ? ms : ms < old ? Math.round(old * 0.3 + ms * 0.7) : Math.round(old * 0.7 + ms * 0.3); await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
 }
 /* queue a Terapeak read for this keyword unless one is cached or already on its way */
 async function haTpQueue(env, email, itemId, kw, primeTitle) {
@@ -32974,12 +32978,15 @@ function haRandKey() { const rnd = new Uint8Array(24); crypto.getRandomValues(rn
 /* a finished Terapeak read for a kind='tp' job: into the keyword cache (6 h), into every open supplier job of that keyword
    (their boxes, chips, graph addresses and the stage time the tracker shows), and the job itself closed */
 async function haTpIngest(env, id, tpIn, note) {
-  const prev = await env.DB.prepare("SELECT status, kind, keyword, created_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
+  const prev = await env.DB.prepare("SELECT status, kind, keyword, created_at, done_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
   if (!prev) throw new Error('SAY: Terapeak job not found');
   const f0 = {}, c0 = {};
   const tp = await haTerapeakFields(env, tpIn, f0, c0);
   const nowIso = new Date().toISOString(), nowMs = Date.now();
-  const tpMs = nowMs - Date.parse(prev.created_at);
+  /* the typical Terapeak time = from the reader taking the job (done_at holds the claim time) to its numbers landing;
+     a job queued at paste time and read later must not count the hunter's own typing */
+  const claimMs = Date.parse(prev.done_at || '') || 0;
+  const tpMs = nowMs - (claimMs > Date.parse(prev.created_at) ? claimMs : Date.parse(prev.created_at));
   await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
     .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp }), String(note || '').slice(0, 300)).run();
   if (tp) {
@@ -32999,11 +33006,169 @@ async function haTpIngest(env, id, tpIn, note) {
   try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* none */ }
   return { job_id: id, status: tp ? 'done' : 'error', kind: 'tp', ms: tpMs };
 }
+/* the engine-served page readers (source: m98m-supplier-reader\hi_js\*.mjs, embedded verbatim) */
+const HA_JS = {
+  ali: String.raw`/* M98M hunt auto-fill — AliExpress page readers, served by the engine at /hi/js/ali.mjs (20 Dec 2026).
+   The resident reader in Hasib's Chrome calls: await (await import(url)).read() on a product page, and .search() on a
+   search page: a 90-character call instead of typing 3.5 KB of script into every tool call. Read-only. */
+const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
+const T = (s) => { const e = document.querySelector(s); return e ? e.innerText.trim() : ''; };
+const num = (s) => { const m = String(s || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : null; };
+const ROBOT = /check if you are a robot|I'm not a robot|slide to verify|verify you are human/i;
+
+function readOnce() {
+  const body = document.body ? document.body.innerText : '';
+  const robot = ROBOT.test(body.slice(0, 1500)) || /captcha|punish/i.test(document.title + ' ' + location.pathname);
+  const title = T('[data-pl="product-title"]') || [...document.querySelectorAll('h1')].map((h) => h.innerText.trim()).find((t) => t && !/^aliexpress$/i.test(t)) || '';
+  const notFound = /page you requested can ?not be found|item is no longer available|product (?:is )?(?:not|no longer) available/i.test(body);
+  const ship = T('.dynamic-shipping');
+  const unreachable = !!document.querySelector('.dynamic-shipping-unreachable') || /can'?t be shipped to your address|cannot be shipped to|does not ship to|not available in your (?:country|region)/i.test(ship);
+  const delivery = ((ship.match(/Delivery:\s*([^\n]+)/i) || [])[1] || '').trim();
+  const qTxt = T('[class*="quantity--info"]');
+  let qty = null;
+  const m = qTxt.match(/(\d[\d,]*)\s*(?:pieces?|pcs?|units?)?\s*(?:available|left|in stock)/i) || qTxt.match(/only\s*(\d[\d,]*)\s*left/i) || body.match(/(\d[\d,]*)\s*(?:pieces?|pcs?)\s*available/i);
+  if (m) qty = parseInt(m[1].replace(/,/g, ''), 10);
+  const btn = [...document.querySelectorAll('button')].map((b) => b.innerText.trim()).join('|');
+  const soldOut = /sold out/i.test(btn) || /^\s*sold out/im.test(qTxt);
+  if (soldOut) qty = 0;
+  const pt = T('[class*="price-default--current"]') || T('[class*="price--current"]') || T('[class*="product-price-current"]');
+  const rev = T('[class*="reviewer--box"]');
+  const rm = rev.match(/\b([1-5](?:\.\d)?)\b/), vm = rev.match(/([\d,]+)\s*Reviews?/i), sm = rev.match(/([\d,.]+\+?)\s*(k\s*)?sold/i);
+  const sd = T('[class*="store-info--desc"]'), fm = sd.match(/(\d{1,3}(?:\.\d)?)%\s*Positive/i);
+  const exists = robot ? null : title ? true : (notFound ? false : null);
+  let sku = null;
+  try {
+    const ev = ((window._d_c_ || {}).lifeCycleEventList || []).map((e) => e.data).find((d) => d && d.SKU && d.SKU.skuPaths);
+    if (ev) { const ps = ev.SKU.skuPaths.filter((p) => p.salable !== false && typeof p.skuStock === 'number'); const st = ps.map((p) => p.skuStock);
+      if (st.length) sku = { n: ev.SKU.skuPaths.length, min: Math.min(...st), total: (ev.QUANTITY_PC && ev.QUANTITY_PC.totalAvailableInventory) || st.reduce((a, b) => a + b, 0), out: ev.SKU.skuPaths.length - st.filter((x) => x > 0).length, low: st.filter((x) => x > 0 && x < 5).length }; }
+  } catch (e) { /* no sku block */ }
+  return { url: location.href.split('?')[0].slice(0, 120), ship: ship.slice(0, 160), image: ((document.querySelector('meta[property="og:image"]') || {}).content || '').slice(0, 300),
+    sku_n: sku ? sku.n : null, sku_min: sku ? sku.min : null, sku_total: sku ? sku.total : null, sku_out: sku ? sku.out : null, sku_low: sku ? sku.low : null,
+    robot, title: title.slice(0, 160), exists, ship_uk: robot ? null : (!exists ? null : (unreachable ? false : (ship ? true : null))), free_ship: /free shipping/i.test(ship),
+    delivery: delivery.slice(0, 60), qty, sold_out: soldOut, price: pt ? pt.replace(/[\uffe1]/g, '\u00a3').replace(/\s+/g, '') : '',
+    rating: rm ? parseFloat(rm[1]) : null, reviews: vm ? parseInt(vm[1].replace(/,/g, ''), 10) : null, sold: sm ? Math.round(num(sm[1]) * (sm[2] ? 1000 : 1)) : null, sold_plus: /\+\s*sold/i.test(rev),
+    store: (T('[class*="store-info--name"]') || T('[class*="store-detail--storeName"]')).slice(0, 80), store_fb: fm ? parseFloat(fm[1]) : null,
+    choice: !!document.querySelector('[class*="choiceTag"] img,[class*="choice-tag"],img[src*="choice" i],[class*="Choice"]') || /\bChoice\b/.test(body.slice(0, 2500)) };
+}
+
+/* a product page: waits up to 12 s for the title (or a robot check / a dead page) */
+export async function read() {
+  let r = null;
+  for (let i = 0; i < 24; i++) { r = readOnce(); if (r.title || r.robot || r.exists === false) break; await sleep(500); }
+  return JSON.stringify(r);
+}
+
+function scanOnce() {
+  const body = (document.body && document.body.innerText || '');
+  const robot = ROBOT.test(body.slice(0, 1500)) || /captcha|punish/i.test(document.title + ' ' + location.pathname);
+  const seen = {}, cards = [];
+  for (const a of document.querySelectorAll('a[href*="/item/"]')) {
+    const id = (a.href.match(/\/item\/(\d{7,})/) || [])[1];
+    if (!id || seen[id]) continue; seen[id] = 1;
+    const card = a.closest('[class*="card"], [class*="item"], li, div') || a;
+    const text = (card.innerText || '').replace(/\s+/g, ' ').slice(0, 300);
+    const rating = (text.match(/\b([1-5]\.\d)\b/) || [])[1];
+    const st = (text.match(/([\d,.]+)\s*(k)?\+?\s*sold/i) || []);
+    const sold = st[1] ? Math.round(parseFloat(st[1].replace(/,/g, '')) * (st[2] ? 1000 : 1)) : 0;
+    const choice = /\bChoice\b/.test(text) || !!card.querySelector('img[src*="choice" i]');
+    cards.push({ id, rating: rating ? parseFloat(rating) : null, sold, choice });
+    if (cards.length >= 60) break;
+  }
+  cards.sort((x, y) => (y.choice - x.choice) || (y.sold - x.sold) || ((y.rating || 0) - (x.rating || 0)));
+  return { robot, n: cards.length, top: cards.slice(0, 5) };
+}
+
+/* a search page: returns as soon as the result cards are there (or a robot check shows), at most 7 s */
+export async function search() {
+  let r = null;
+  for (let i = 0; i < 14; i++) { r = scanOnce(); if (r.robot || r.n >= 8) break; await sleep(500); }
+  return JSON.stringify(r);
+}
+`,
+  tp: String.raw`/* M98M hunt auto-fill — Terapeak reader, served by the engine at /hi/js/tp.mjs (20 Dec 2026, owner-approved).
+   Runs in the signed-in https://www.ebay.co.uk/sh/research tab of the Terapeak Chrome:
+     await (await import('https://m98m-engine.m98m786.workers.dev/hi/js/tp.mjs')).run('<keyword>', <job id>, '<token>')
+   Reads Terapeak's own numbers for the last 30 days, 90 days and 2 years (9 requests at once, ~2 s) and hands them to the
+   engine itself — first as an image request (the tab stays put), else by stepping to the engine page and straight back.
+   The reader relays nothing. Read-only. */
+const T = (d) => d && d.textSpans ? d.textSpans.map((s) => s.text || '').join('') : '';
+const num = (s) => { const m = String(s || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/); return m ? Number(m[0]) : null; };
+const enc = (s) => encodeURIComponent(s).replace(/%20/g, '+');
+const ENGINE = 'https://m98m-engine.m98m786.workers.dev';
+
+async function one(kw, days) {
+  const now = Date.now();
+  const q = 'marketplace=EBAY-GB&keywords=' + enc(kw) + '&dayRange=' + days + '&endDate=' + now + '&startDate=' + (now - days * 864e5) +
+    '&categoryId=0&offset=0&limit=50&tabName=SOLD&tz=Europe%2FLondon';
+  const get = async (mod, type, extra) => {
+    const r = await fetch('/sh/research/api/search?' + q + '&modules=' + mod + (extra || ''), { credentials: 'include' });
+    if (r.status === 401 || r.status === 403 || /signin/.test(r.url)) throw new Error('signed out');
+    const t = await r.text();
+    return t.split('\n').filter((s) => s.trim()).map((s) => { try { return JSON.parse(s); } catch (e) { return null; } }).filter((m) => m && m._type === type)[0] || null;
+  };
+  const [agg, sr, mt] = await Promise.all([get('aggregates', 'ResearchAggregateModule'), get('searchResults', 'SearchResultsModule', '&sorting=-itemssold'), get('metricsTrends', 'MetricsTrendsModule')]);
+  const kv = {};
+  for (const s of ((agg && agg.sections) || [])) for (const di of (s.dataItems || [])) kv[T(di.header)] = T(di.value);
+  const range = String(kv['Sold price range'] || '').split(/\s+-\s+/);
+  const top = ((sr && sr.results) || []).slice(0, 5).map((r) => {
+    const id = r.listing && r.listing.itemId && (r.listing.itemId.value || r.listing.itemId);
+    return { title: T(r.listing && r.listing.title).slice(0, 90), url: id ? 'https://www.ebay.co.uk/itm/' + id : '', sold: num(T(r.itemssold)), price: num(T(r.avgsalesprice && r.avgsalesprice.avgsalesprice)) };
+  });
+  let series = null;
+  const sa = mt && (mt.series || []).find((s) => s.id === 'averageSold'), sq = mt && (mt.series || []).find((s) => s.id === 'quantity');
+  if (sa && sq && sq.data && sq.data.length > 1) {
+    const byT = {}; for (const p of sa.data) byT[p[0]] = p[1];
+    series = { t0: new Date(sq.data[0][0] + 12 * 3600e3).toISOString().slice(0, 10), step: mt.granularity === 'WEEK' ? 7 : 1,
+      q: sq.data.map((p) => Math.round(p[1] || 0)), a: sq.data.map((p) => byT[p[0]] == null ? null : Math.round(byT[p[0]] * 100) / 100) };
+  }
+  return { days, avg: num(kv['Avg sold price']), min: num(range[0]), max: num(range[1]), sold: num(kv['Total sold']), sellers: num(kv['Total sellers']),
+    str: num(kv['Sell-through']), revenue: num(kv['Total item sales']), free_ship: num(kv['Free postage']), top, series };
+}
+
+async function pack(obj) {
+  const txt = JSON.stringify(obj);
+  let bin = new TextEncoder().encode(txt), e = 'raw';
+  try { if (typeof CompressionStream === 'function') { bin = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); e = 'gzip'; } } catch (err) { e = 'raw'; }
+  let b64 = ''; for (let i = 0; i < bin.length; i += 0x8000) b64 += String.fromCharCode.apply(null, bin.subarray(i, i + 0x8000));
+  return { chars: txt.length, e, d: btoa(b64).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
+}
+
+async function send(obj, job, tok) {
+  const p = await pack(obj);
+  const base = ENGINE + '/hi/tp?job=' + job + '&t=' + encodeURIComponent(tok) + '&e=' + p.e + '&d=' + p.d;
+  const byImage = await new Promise((res) => { const i = new Image(); const t = setTimeout(() => res(false), 8000); i.onload = () => { clearTimeout(t); res(true); }; i.onerror = () => { clearTimeout(t); res(false); }; i.src = base + '&via=img'; });
+  if (byImage) return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by image)';
+  setTimeout(() => { location.href = base; }, 50);
+  return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by page) — the tab returns to Terapeak by itself';
+}
+
+export async function run(kw, job, tok) {
+  kw = String(kw || '').trim(); job = Number(job) || 0; tok = String(tok || '');
+  if (!kw) return JSON.stringify({ error: 'no keyword' });
+  if (!/\/sh\/research/.test(location.pathname)) return JSON.stringify({ error: 'not on Terapeak' });
+  try {
+    const [r30, r90, r730] = await Promise.all([one(kw, 30), one(kw, 90), one(kw, 730)]);
+    const out = { keyword: kw, r30, r90, r730 };
+    if (job && tok) return await send(out, job, tok);
+    return JSON.stringify(out);
+  } catch (e) {
+    const err = { error: String(e && e.message || e) };
+    if (job && tok && err.error !== 'signed out') return await send(err, job, tok);
+    return JSON.stringify(err);
+  }
+}
+`,
+};
 /* GET /hi/tp?job=<id>&t=<token>&d=<base64 gzip JSON> — the Terapeak tab's own hand-over (top-level navigation is the one
    channel the Seller Hub page policy leaves open); answers with a page that goes straight back to Terapeak */
 async function haTpReceive(env, url) {
   const back = 'https://www.ebay.co.uk/sh/research';
-  const page = (msg) => new Response('<!doctype html><meta charset="utf-8"><title>M98M</title><p style="font:14px system-ui">' + msg + '</p><script>setTimeout(function(){location.replace(' + JSON.stringify(back) + ')},400)</script>',
+  /* via=img: the tab asked as an image request and stays on Terapeak — the answer is a 1×1 gif whatever happened */
+  const asImg = url.searchParams.get('via') === 'img';
+  const GIF = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0));
+  const page = (msg) => asImg
+    ? new Response(GIF, { headers: { 'content-type': 'image/gif', 'cache-control': 'no-store', 'x-m98m': String(msg).slice(0, 120).replace(/[^\x20-\x7e]/g, '?') } })
+    : new Response('<!doctype html><meta charset="utf-8"><title>M98M</title><p style="font:14px system-ui">' + msg + '</p><script>setTimeout(function(){location.replace(' + JSON.stringify(back) + ')},400)</script>',
     { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   const id = Number(url.searchParams.get('job')) || 0, t = String(url.searchParams.get('t') || ''), d = String(url.searchParams.get('d') || '');
   if (!id || !/^[a-z0-9]{24}$/.test(t)) return page('Terapeak hand-over: bad request');
