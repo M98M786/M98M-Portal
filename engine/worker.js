@@ -33649,8 +33649,12 @@ async function lcCompute(env, onlyLister, filterLister) {
 const HI_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management'];
 const HI_MGMT_ROLES = ['Management', 'Ops Head', 'Team Lead'];
 const HI_DAILY_CALLS = 3200;
-const HI_SCAN_KW_PER_TICK = 10;
+const HI_SCAN_KW_PER_TICK = 20;  /* 20 Dec (owner: "build all 10"): the 729-keyword backlog clears in ~36 h; ~2,100 calls/day with track */
 const HI_TRACK_PER_TICK = 28;
+const HI_RESEARCH_READS = 20;     /* instant research: sold counts read at once for a keyword's top 20 */
+/* brands, characters and "for <BRAND>" spares: VeRO / IP risk — flagged and the score capped at 40 */
+const HI_IP_WORDS = /\b(disney|pixar|nike|adidas|puma|iphone|airpods|samsung|lego|marvel|avengers|spider-?man|batman|dc comics|pok[eé]mon|pikachu|eevee|barbie|dyson|stanley|yeti|bosch|makita|dewalt|philips|sony|xiaomi|huawei|gucci|chanel|louis vuitton|hello kitty|sanrio|kuromi|harry potter|hogwarts|star wars|nintendo|super mario|zelda|playstation|xbox|minecraft|fortnite|roblox|paw patrol|peppa pig|bluey|naruto|dragon ball|squishmallow|minnie mouse|mickey mouse)\b/i;
+const HI_FOR_BRAND = /\b(?:[Ff]or|[Ff]its|[Cc]ompatible [Ww]ith)\s+(?!(?:USB|LED|LEDS|UK|EU|US|USA|DIY|PC|TV|RGB|AAA|CAR|CARS|KIDS|MEN|WOMEN|BABY|HOME|GIFT|GIFTS|PET|PETS|DOG|DOGS|CAT|CATS|ALL|THE|AND|NEW|XL|XXL|LCD|HDMI|GPS|SUV|BBQ|MP3|DC|AC|UV|IPX\d*|ADULTS?|BOYS?|GIRLS?|TOOL|TOOLS|BIKE|OFFICE|KITCHEN|GARDEN|OUTDOOR|INDOOR)\b)[A-Z][A-Z0-9&\-]{2,}\b/;
 const HI_SCAN_KEEP = 60;        /* candidates kept from a keyword's main search */
 const HI_SIGHT_KEEP = 40;       /* ranks kept per keyword per day */
 let HI_SCHEMA_OK = false;
@@ -33711,6 +33715,8 @@ async function ensureHiSchema(env) {
     "CREATE INDEX IF NOT EXISTS idx_hit_tok ON hi_time(token)",
     "CREATE TABLE IF NOT EXISTS hi_outcomes (item_id TEXT PRIMARY KEY, hunt_id TEXT DEFAULT '', hunter_email TEXT DEFAULT '', account TEXT DEFAULT '', category TEXT DEFAULT '', title TEXT DEFAULT '', listed_at TEXT DEFAULT '', d7 INTEGER DEFAULT 0, d30 INTEGER DEFAULT 0, d60 INTEGER DEFAULT 0, d90 INTEGER DEFAULT 0, rev90 REAL DEFAULT 0, age_days INTEGER DEFAULT 0, computed_at TEXT DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS hi_supplier_cands (item_id TEXT NOT NULL, pid TEXT NOT NULL, url TEXT DEFAULT '', title TEXT DEFAULT '', price TEXT DEFAULT '', price_gbp REAL DEFAULT -1, rating REAL DEFAULT 0, reviews INTEGER DEFAULT 0, sold INTEGER DEFAULT 0, store TEXT DEFAULT '', store_fb REAL DEFAULT 0, choice INTEGER DEFAULT 0, ship_uk INTEGER DEFAULT -1, qty INTEGER DEFAULT -1, free_ship INTEGER DEFAULT 0, delivery TEXT DEFAULT '', passes INTEGER DEFAULT 0, src TEXT DEFAULT '', found_at TEXT DEFAULT '', PRIMARY KEY (item_id, pid))",
+    "CREATE INDEX IF NOT EXISTS idx_hic_kw ON hi_candidates(kw)",
+    "ALTER TABLE hi_keywords ADD COLUMN best INTEGER DEFAULT -1",   /* best score a keyword produced: decides daily vs weekly rescans */
   ]);
   HI_SCHEMA_OK = true;
 }
@@ -33799,14 +33805,24 @@ const HI_CAND_UPSERT =
   'is_new = CASE WHEN excluded.is_new = 1 THEN 1 ELSE hi_candidates.is_new END, updated_at = excluded.updated_at';
 
 /* ---------- hiScan: the market scanner (hourly slice) ---------- */
-async function hiScan(env) {
+async function hiScan(env, opts) {
   await ensureHiSchema(env);
   const t0 = Date.now(), now = new Date().toISOString(), day = ukDate('');
   const out = { kws: 0, calls: 0, new_items: 0, note: '' };
+  const only = opts && opts.kw ? String(opts.kw) : '';
   const b = await hiBudget(env);
-  if (b.used + HI_SCAN_KW_PER_TICK * 2 > b.cap) { out.note = 'budget: ' + b.used + '/' + b.cap; return out; }
-  const cut = new Date(t0 - 20 * 3600000).toISOString();
-  const due = await env.DB.prepare("SELECT kw, category FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR last_scan < ?1) ORDER BY last_scan, kw LIMIT ?2").bind(cut, HI_SCAN_KW_PER_TICK).all();
+  if (b.used + (only ? 2 : HI_SCAN_KW_PER_TICK * 2) > b.cap) { out.note = 'budget: ' + b.used + '/' + b.cap; return out; }
+  /* 20 Dec (owner: "build all 10"): the order was alphabetical, so a hunter's new keyword waited days behind the
+     backlog. Now: hunters' new keywords first, then never-scanned ones, then keywords that produced a 50+ score
+     (daily), unread keywords every 3 days, the rest weekly. */
+  if (!only) {
+    const bf = await hiMetaGet(env, 'best:filled');
+    if (!bf) { await env.DB.prepare('UPDATE hi_keywords SET best = COALESCE((SELECT MAX(score) FROM hi_candidates c WHERE c.kw = hi_keywords.kw), -1)').run().catch(() => {}); await hiMetaSet(env, 'best:filled', now); }
+  }
+  const cut = new Date(t0 - 20 * 3600000).toISOString(), cut3 = new Date(t0 - 3 * 86400000).toISOString(), cut7 = new Date(t0 - 7 * 86400000).toISOString();
+  const due = only ? { results: [{ kw: only, category: '' }] } : await env.DB.prepare(
+    "SELECT kw, category FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR (last_scan < ?1 AND (best >= 50 OR source = 'hunter')) OR (last_scan < ?3 AND best < 0) OR last_scan < ?4) " +
+    "ORDER BY CASE WHEN last_scan = '' AND source = 'hunter' THEN 0 WHEN last_scan = '' THEN 1 WHEN best >= 50 THEN 2 ELSE 3 END, last_scan, added_at DESC, kw LIMIT ?2").bind(cut, HI_SCAN_KW_PER_TICK, cut3, cut7).all();
   const since7 = new Date(t0 - 7 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const baseFilter = 'buyingOptions:{FIXED_PRICE},deliveryCountry:GB,priceCurrency:GBP,price:[3..80],conditions:{NEW}';
   for (const k of (due.results || [])) {
@@ -33850,21 +33866,27 @@ async function hiScan(env) {
 }
 
 /* ---------- hiTrack: sold-count re-reads → real velocity ---------- */
-async function hiTrack(env) {
+async function hiTrack(env, opts) {
   await ensureHiSchema(env);
   const t0 = Date.now(), now = new Date().toISOString(), day = ukDate('');
   const out = { read: 0, calls: 0, ended: 0, note: '' };
+  const only = opts && opts.kw ? String(opts.kw) : '';
   const b = await hiBudget(env);
-  if (b.used + HI_TRACK_PER_TICK > b.cap) { out.note = 'budget: ' + b.used + '/' + b.cap; return out; }
+  if (b.used + (only ? HI_RESEARCH_READS : HI_TRACK_PER_TICK) > b.cap) { out.note = 'budget: ' + b.used + '/' + b.cap; return out; }
   const iso = d => new Date(t0 - d * 86400000).toISOString();
-  const rs = await env.DB.prepare(
+  /* instant research (20 Dec): one keyword's best-ranked unread listings, read five at a time */
+  const rs = only ? await env.DB.prepare(
+    "SELECT item_id, rest_id, title, created, price, sold, sold_at, sold_first, sold_first_at, status, kw FROM hi_candidates WHERE rest_id != '' AND status NOT IN ('skip','ended') AND (kw = ?1 OR instr(kws, '|' || ?1 || '|') > 0) AND sold_at < ?2 " +
+    "ORDER BY CASE WHEN rank > 0 THEN rank ELSE 999 END, is_new DESC LIMIT ?3").bind(only, iso(1), HI_RESEARCH_READS).all() : await env.DB.prepare(
     "SELECT item_id, rest_id, title, created, price, sold, sold_at, sold_first, sold_first_at, status, kw FROM hi_candidates WHERE rest_id != '' AND status NOT IN ('skip','ended') AND last_seen >= ?1 AND (" +
     "  (status = 'shortlist' AND sold_at < ?2) OR (sold_at = '' AND (rank BETWEEN 1 AND 30 OR is_new = 1)) OR (is_new = 1 AND sold_at < ?2 AND created >= ?4) OR (sold_at != '' AND sold_at < ?3 AND rank BETWEEN 1 AND 30)) " +
     "ORDER BY CASE WHEN status = 'shortlist' THEN 0 WHEN sold_at = '' THEN 1 ELSE 2 END, sold_at, rank LIMIT ?5").bind(iso(14), iso(1.5), iso(6.5), iso(30), HI_TRACK_PER_TICK).all();
   const fleet = await hiFleetIndex(env);
   const ctxN = await hiContext(env);
   const rules = await hiRules(env);
-  for (const c of (rs.results || [])) {
+  let stop = false;
+  const readOne = async (c) => {
+    if (stop) return;
     let j = null, note = '';
     try {
       j = await hiBrowse(env, 'item/' + encodeURIComponent(c.rest_id), HOTMEM.get('hi:nocompact') ? {} : { fieldgroups: 'COMPACT' });
@@ -33876,7 +33898,7 @@ async function hiTrack(env) {
       }
     } catch (e) {
       note = String(e && e.message || e).slice(0, 160);
-      if (/cooling|budget|429|token/.test(note)) { out.note = note; break; }
+      if (/cooling|budget|429|token/.test(note)) { out.note = note; stop = true; return; }
       if (e && e.status === 404) {
         await env.DB.prepare("UPDATE hi_candidates SET status = 'ended', status_by = 'ebay', status_at = ?1, sold_at = ?1, updated_at = ?1 WHERE item_id = ?2 AND status NOT IN ('shortlist')").bind(now, c.item_id).run().catch(() => {});
         await env.DB.prepare("UPDATE hi_candidates SET sold_at = ?1, updated_at = ?1 WHERE item_id = ?2").bind(now, c.item_id).run().catch(() => {});
@@ -33884,7 +33906,7 @@ async function hiTrack(env) {
       } else {
         await env.DB.prepare('UPDATE hi_candidates SET sold_at = ?1, updated_at = ?1 WHERE item_id = ?2').bind(now, c.item_id).run().catch(() => {});
       }
-      continue;
+      return;
     }
     const av = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
     const sold = av && av.estimatedSoldQuantity != null ? Number(av.estimatedSoldQuantity) : -1;
@@ -33911,9 +33933,13 @@ async function hiTrack(env) {
         "category_id = CASE WHEN ?9 != '' THEN ?9 ELSE category_id END, category = CASE WHEN ?10 != '' THEN ?10 ELSE category END, " +
         'score = ?11, score_json = ?12, supplier_json = ?13, our_match = ?14, updated_at = ?3 WHERE item_id = ?1')
         .bind(c.item_id, sold, now, qty, price, created, vel7, velAll, catId, row.category || '', sc.score, JSON.stringify(sc).slice(0, 4000), JSON.stringify(sup).slice(0, 4000), sup.our_match || ''),
+      env.DB.prepare('UPDATE hi_keywords SET best = MAX(COALESCE(best, -1), ?2) WHERE kw = ?1').bind(only || c.kw || '', sc.score),
     ]);
     out.read++;
-  }
+  };
+  const list = rs.results || [], step = only ? 5 : 1;
+  for (let i = 0; i < list.length && !stop; i += step) await Promise.all(list.slice(i, i + step).map(readOne));
+  if (only) { HOTMEM.delete('hi:board'); out.ms = Date.now() - t0; return out; }
   /* the nightly work rides this slot at 02:xx UK: outcomes, re-discovery, old snapshots */
   const ukHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }).format(new Date()));
   if (ukHour === 2) {
@@ -34102,10 +34128,15 @@ function hiScore(c, rules, ctxN, sup, kwRow) {
     const toks = hiTokens(c.title);
     if (ctxN.policy_tokens.some(t => hiSim(toks, t, null) >= 0.5)) { pts = 0; risks.push('resembles an item eBay removed before (policy archive)'); gates.push('policy-archive lookalike'); }
   }
-  if (/\b(disney|nike|adidas|apple|samsung|lego|marvel|pokemon|barbie|dyson|stanley|yeti)\b/i.test(c.title || '')) { pts = Math.min(pts, w.risk * 0.2); risks.push('brand word in the title'); }
+  /* 20 Dec (owner: "build all 10"): a Pokémon lamp sat at #1 — brands, characters and "for <BRAND>" spares are
+     an IP / VeRO risk: flagged, and the whole score capped at 40 so they leave the top of the board */
+  const ipHit = (String(c.title || '').match(HI_IP_WORDS) || [])[0] || (String(c.title || '').match(HI_FOR_BRAND) || [])[0] || '';
+  if (ipHit) { pts = 0; risks.push('brand or character in the title ("' + ipHit + '")'); gates.push('brand / character — VeRO risk'); }
   parts.push({ k: 'risk', label: 'Risk', pts: round2(Math.max(0, pts)), max: w.risk, why: risks.length ? risks.join(' · ') : 'no risk flag' });
   const sum = parts.reduce((a, p) => a + p.pts, 0), max = parts.reduce((a, p) => a + p.max, 0);
-  return { score: Math.max(1, Math.min(100, Math.round(sum / (max || 1) * 100))), parts, gates, profit, fees, cost, cost_src: sup ? sup.cost_src : 'estimate', ad_cost: round2(adCost), vel: vel >= 0 ? round2(vel) : null, age: age != null ? Math.round(age) : null, preset: rules.label };
+  let score = Math.max(1, Math.min(100, Math.round(sum / (max || 1) * 100)));
+  if (ipHit) score = Math.min(score, 40);
+  return { score, ip: ipHit, parts, gates, profit, fees, cost, cost_src: sup ? sup.cost_src : 'estimate', ad_cost: round2(adCost), vel: vel >= 0 ? round2(vel) : null, age: age != null ? Math.round(age) : null, preset: rules.label };
 }
 async function hiRules(env) {
   const hit = HOTMEM.get('hi:rules');
@@ -34986,19 +35017,37 @@ async function hiBoard(env, p, ctx) {
   const rules = await hiRules(env), ctxN = await hiContext(env), fleet = await hiFleetIndex(env);
   const kwBy = {}; for (const k of base.kws) kwBy[k.kw] = k;
   const rdBy = {}; for (const r of base.readerCands) (rdBy[r.item_id] = rdBy[r.item_id] || []).push(r);
-  const rows = base.cands.map(c => {
+  /* 20 Dec (owner: "build all 10"): the board was the top 400 only and the search box filtered those 400. A typed
+     phrase or a keyword chip now searches every candidate on record (title or keyword), scored live. */
+  const qx = String(p && p.q || '').toLowerCase().replace(/[^a-z0-9 \-&'+]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const kwx = String(p && p.kw || '').toLowerCase().trim().slice(0, 60);
+  let source = base.cands, search = null;
+  if (qx.length >= 3 || kwx) {
+    const binds = [];
+    let where = "status != 'ended'";
+    if (kwx) { binds.push(kwx); where += " AND (kw = ?1 OR instr(kws, '|' || ?1 || '|') > 0)"; }
+    qx.split(' ').filter(w => w.length >= 2).slice(0, 5).forEach(w => { binds.push('%' + w + '%'); where += ' AND (lower(title) LIKE ?' + binds.length + ' OR kws LIKE ?' + binds.length + ')'; });
+    source = (await env.DB.prepare('SELECT * FROM hi_candidates WHERE ' + where + ' ORDER BY CASE WHEN score >= 0 THEN 0 ELSE 1 END, score DESC, rank LIMIT 600').bind(...binds).all().catch(() => ({ results: [] }))).results || [];
+    const asKw = qx ? (base.kws.find(k => k.kw === qx) || null) : null;
+    search = { q: qx, kw: kwx, matched: source.length, kw_known: !!asKw, kw_last_scan: asKw ? asKw.last_scan || '' : '' };
+  }
+  const rows = source.map(c => {
     let sup = null; try { sup = c.supplier_json ? JSON.parse(c.supplier_json) : null; } catch (e) {}
     if (!sup || rdBy[c.item_id]) sup = hiSupplierFor(c, fleet, ctxN, rdBy[c.item_id] || []);
     const kwRow = kwBy[c.kw] || null;
     const sc = hiScore(c, rules[preset], ctxN, sup, kwRow);
-    return { item_id: c.item_id, title: c.title, price: c.price, image: c.image, url: c.url, seller: c.seller, seller_fb: c.seller_fb, seller_score: c.seller_score, category: c.category, category_id: c.category_id, location: c.location, created: c.created, free_ship: c.free_ship, ship_cost: c.ship_cost, kw: c.kw, kws: c.kws, first_seen: c.first_seen, last_seen: c.last_seen, rank: c.rank, is_new: c.is_new, sold: c.sold, sold_at: c.sold_at, qty_avail: c.qty_avail, reads: c.reads, vel7: c.vel7, vel_all: c.vel_all, status: c.status, status_by: c.status_by, status_at: c.status_at, hunt_id: c.hunt_id, our_match: sup.our_match || c.our_match || '', competitors: kwRow ? kwRow.total_results : -1, new_7d: kwRow ? kwRow.new_7d : -1, score: sc.score, sc, sup };
+    /* lighter answer (was 1.2 MB): the score parts load with the detail panel; the supplier keeps only what the row and "Hunt this" use */
+    const scLite = { score: sc.score, ip: sc.ip, gates: sc.gates, profit: sc.profit, fees: sc.fees, cost: sc.cost, cost_src: sc.cost_src, ad_cost: sc.ad_cost, vel: sc.vel, age: sc.age, preset: sc.preset };
+    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, our_match: sup.our_match,
+      reader: (sup.reader || []).slice(0, 3).map(x => ({ url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk })), matches: (sup.matches || []).slice(0, 3).map(x => ({ url: x.url, price: x.price })) };
+    return { item_id: c.item_id, title: c.title, price: c.price, image: c.image, url: c.url, seller: c.seller, seller_fb: c.seller_fb, category: c.category, location: c.location, created: c.created, free_ship: c.free_ship, ship_cost: c.ship_cost, kw: c.kw, kws: c.kws, first_seen: c.first_seen, last_seen: c.last_seen, rank: c.rank, is_new: c.is_new, sold: c.sold, sold_at: c.sold_at, sold_first_at: c.sold_first_at, qty_avail: c.qty_avail, vel7: c.vel7, vel_all: c.vel_all, status: c.status, hunt_id: c.hunt_id, our_match: sup.our_match || c.our_match || '', competitors: kwRow ? kwRow.total_results : -1, new_7d: kwRow ? kwRow.new_7d : -1, score: sc.score, sc: scLite, sup: supLite };
   });
   rows.sort((a, b) => ((b.status === 'shortlist') - (a.status === 'shortlist')) || (b.score - a.score) || ((b.vel7 || 0) - (a.vel7 || 0)));
   const budget = await hiBudget(env);
   const reader = await hiMetaGet(env, 'reader:last');
   const time = await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
   return {
-    preset, rules, rows: rows.slice(0, 400), keywords: base.kws, counts: base.counts, log: base.log, budget, waiting: HI_WAITING,
+    preset, rules, rows: rows.slice(0, search ? 600 : 400), search, keywords: base.kws, counts: base.counts, log: base.log, budget, waiting: HI_WAITING,
     chrome_last: ((await env.DB.prepare("SELECT MAX(eyes_at) AS t, COUNT(*) AS n FROM supplier_links WHERE eyes_note LIKE '%Hasib''s Chrome%'").first().catch(() => null)) || {}),
     ctx: { cost_ratio: ctxN.cost_ratio, cost_ratio_n: ctxN.cost_ratio_n, ad_cost_fleet: ctxN.ad_cost_fleet, ad_n: ctxN.ad_n, ad_cost_by_cat: ctxN.ad_cost_by_cat, fleet_items: fleet.items.length, fleet_hunts: fleet.hunts.length },
     reader: reader ? { at: reader.at, note: reader.v } : null, time: time ? { n: Number(time.n) || 0, avg_min: round2(time.avg_min) } : null,
@@ -35013,12 +35062,14 @@ async function hiWatchers(env, kind) {
   if (hit && Date.now() - hit.at < 1800000) return hit.v;
   let v = {};
   if (kind === 'stock') {
-    const rs = await env.DB.prepare("SELECT item_id, title, price, url, image, kw, sold, qty_avail, vel7, vel_all, status, seller FROM hi_candidates WHERE status NOT IN ('ended','skip') AND sold >= 0 AND last_seen >= ?1 ORDER BY vel7 DESC LIMIT 600").bind(new Date(Date.now() - 14 * 86400000).toISOString()).all();
-    const rows = rs.results || [];
+    /* 20 Dec (owner: "build all 10"): this read only vel7, which needs two reads 6 days apart — so it stayed empty.
+       Pace is now the real 7-day pace where it exists, else sold ÷ days listed (marked), across every read listing. */
+    const rs = await env.DB.prepare("SELECT item_id, title, price, url, image, kw, sold, qty_avail, vel7, vel_all, status, seller, score FROM hi_candidates WHERE status NOT IN ('ended','skip') AND sold >= 0 AND last_seen >= ?1 ORDER BY MAX(vel7, vel_all) DESC LIMIT 800").bind(new Date(Date.now() - 14 * 86400000).toISOString()).all();
+    const rows = (rs.results || []).map(r => Object.assign(r, { pace: Number(r.vel7) >= 0 ? Number(r.vel7) : Number(r.vel_all), pace_src: Number(r.vel7) >= 0 ? 'last reads' : 'since listed' }));
     v = {
-      low_stock: rows.filter(r => r.qty_avail >= 0 && r.qty_avail <= 5 && Number(r.vel7) > 0).slice(0, 40),
-      fast: rows.filter(r => Number(r.vel7) >= 2).slice(0, 60),
-      note: 'Low stock = a competitor with five or fewer left and still selling: demand that will go begging. Fast = two or more a day over the last reads.',
+      low_stock: rows.filter(r => r.qty_avail >= 0 && r.qty_avail <= 5 && r.pace > 0).slice(0, 40),
+      fast: rows.filter(r => r.pace >= 2).slice(0, 60),
+      note: 'Low stock = a competitor with five or fewer left and still selling: demand that will go begging. Fast = two or more a day. Pace = the last two sold-count reads where we have them, otherwise sold ÷ days listed.',
     };
   } else if (kind === 'changes') {
     const days = (await env.DB.prepare('SELECT DISTINCT day FROM hi_sightings ORDER BY day DESC LIMIT 2').all()).results || [];
@@ -46667,6 +46718,29 @@ const ROUTES = {
       if (have.length) await ctx.env.DB.prepare('UPDATE hi_keywords SET active = 1 WHERE kw IN (' + have.map(() => '?').join(',') + ')').bind(...have.map(r => r.kw)).run().catch(() => {});
       HOTMEM.delete('hi:board');
       return { added: fresh.length, already: have.length, kws: fresh };
+    },
+  },
+  /* 20 Dec 2026 (owner: "build all 10" — "I put new keywords in and it generates no research"): research one phrase
+     NOW — keyword saved (hunter keywords lead the hourly queue from then on), eBay searched (2 calls), the sold
+     counts of its top 20 listings read five at a time, and the scored listings returned. A phrase scanned in the
+     last 6 hours is not searched again; only its unread listings are read. */
+  hiResearch: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      await ensureHiSchema(ctx.env);
+      const kw = String(p.kw || '').toLowerCase().replace(/[^a-z0-9 \-&'+]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (kw.length < 3) throw new Error('SAY: type a keyword of three letters or more');
+      if (kw.split(' ').length > 7) throw new Error('SAY: keep it to the 2–6 words a buyer types');
+      const t0 = Date.now(), now = new Date().toISOString();
+      const have = await ctx.env.DB.prepare('SELECT kw, last_scan FROM hi_keywords WHERE kw = ?1').bind(kw).first().catch(() => null);
+      if (!have) await ctx.env.DB.prepare("INSERT OR IGNORE INTO hi_keywords (kw, category, source, added_by, added_at, active) VALUES (?1, ?2, 'hunter', ?3, ?4, 1)").bind(kw, String(p.category || '').slice(0, 60), String(ctx.email || ctx.user.email || '').slice(0, 80), now).run();
+      else await ctx.env.DB.prepare('UPDATE hi_keywords SET active = 1 WHERE kw = ?1').bind(kw).run().catch(() => {});
+      const fresh = !!(have && have.last_scan && Date.now() - Date.parse(have.last_scan) < 6 * 3600000);
+      const scan = fresh ? null : await hiScan(ctx.env, { kw });
+      const track = await hiTrack(ctx.env, { kw });
+      HOTMEM.delete('hi:board');
+      const board = await hiBoard(ctx.env, { preset: p.preset, kw }, ctx);
+      return { kw, scanned: !fresh, scan, track, ms: Date.now() - t0, board };
     },
   },
   hiKeywordSet: {

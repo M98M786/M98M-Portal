@@ -630,7 +630,11 @@
             huFillFromRec(fill.columns, false);
             HU_HI_ITEM = huStr(fill.item_id);
             huCalcSoon();
-            toast('Pre-filled from Hunting intelligence — complete the Terapeak evidence, check the supplier links, then Submit.');
+            /* 20 Dec: the eBay link goes into Auto-fill too, so the eBay side and Terapeak research start at once;
+               pasting the AliExpress link then runs the supplier read and the writing */
+            var ae = huEl('huAfEbay');
+            if (ae && fill.autofill_ebay) { ae.value = fill.autofill_ebay; ae.dispatchEvent(new Event('input', { bubbles: true })); }
+            toast('Pre-filled from Hunting intelligence — paste the AliExpress main supplier link in Auto-fill, check every block, then Submit.');
           }
         }
       } catch (e) {}

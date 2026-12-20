@@ -124,14 +124,27 @@
     init: function () {}
   };
 
+  /* 20 Dec 2026 (owner: "build all 10"): a typed phrase (3+ letters) or a keyword chip asks the engine across EVERY
+     candidate on record, not the 400 on screen; the answer carries d.search. Typing waits 450 ms before asking. */
+  var HI_SEQ = 0, HI_QT = null;
+  function hiParams() {
+    var p = { preset: HI.preset }, q = hiS(HI.f.q).trim();
+    if (HI.f.kw) p.kw = HI.f.kw;
+    if (q.length >= 3) p.q = q;
+    return p;
+  }
   function hiLoad(force) {
-    var p = { preset: HI.preset };
+    var p = hiParams(), seq = ++HI_SEQ;
     var had = !force && typeof cacheRead === 'function' ? cacheRead('hiBoard', p) : null;
     if (had) { HI.data = had; hiPaintAll(); }
+    else if (HI.data && (p.q || p.kw)) { HI.loading = true; hiPaintBody(); }
     api('hiBoard', p).then(function (d) {
+      if (seq !== HI_SEQ) return;                       /* a newer search is on its way */
+      HI.loading = false;
       if (typeof cacheWrite === 'function') { try { cacheWrite('hiBoard', p, d); } catch (e) {} }
       HI.data = d; hiPaintAll();
     }).catch(function (e) {
+      HI.loading = false;
       if (HI.data) { toast('Showing the last board — could not refresh: ' + e.message); return; }
       setHTML('hiTiles', '');
       setHTML('hiBody', '<div class="hu-empty">The board could not load.<span>' + esc(e.message) + '</span></div>');
@@ -187,21 +200,27 @@
       if (f.status === 'open' && (r.status === 'skip' || r.status === 'hunted')) return false;
       if (f.status === 'fresh' && Number(r.is_new) !== 1) return false;
       if (f.score && r.score < f.score) return false;
-      if (f.kw && String(r.kws || '').indexOf('|' + f.kw + '|') < 0 && r.kw !== f.kw) return false;
+      if (f.kw && !d.search && String(r.kws || '').indexOf('|' + f.kw + '|') < 0 && r.kw !== f.kw) return false;
       if (f.sup === 'known' && !(r.sup && r.sup.source !== 'none')) return false;
       if (f.sup === 'api' && !(r.sup && r.sup.source === 'none')) return false;
-      if (q && (String(r.title || '') + ' ' + String(r.seller || '') + ' ' + String(r.category || '')).toLowerCase().indexOf(q) < 0) return false;
+      /* a short phrase (under 3 letters) filters what is on screen; longer ones were searched by the engine */
+      if (q && !(d.search && d.search.q) && (String(r.title || '') + ' ' + String(r.seller || '') + ' ' + String(r.category || '')).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
   }
   function hiPaintOpps(box) {
     var d = HI.data, rows = d.rows || [], f = HI.f;
     var cnt = function (fn) { return rows.filter(fn).length; };
-    var kwCounts = {}; rows.forEach(function (r) { String(r.kws || '').split('|').forEach(function (k) { if (k) kwCounts[k] = (kwCounts[k] || 0) + 1; }); });
-    /* prime competitors read for the approval scorecards sit under kw "prime:<hunt id>" — not a chip */
-    var kwList = Object.keys(kwCounts).filter(function (k) { return k.indexOf('prime:') !== 0; }).sort(function (a, b) { return kwCounts[b] - kwCounts[a]; }).slice(0, 40);
+    /* 20 Dec: keyword chips come from the keyword list (the best score each produced), not from the 400 on screen —
+       a chip asks the engine for ALL of that keyword's listings. Prime competitors ("prime:<hunt id>") are not chips. */
+    var kwCounts = {};
+    (d.keywords || []).filter(function (k) { return Number(k.best) >= 50 && String(k.kw).indexOf('prime:') !== 0; })
+      .sort(function (a, b) { return Number(b.best) - Number(a.best); }).slice(0, 36).forEach(function (k) { kwCounts[k.kw] = Number(k.best); });
+    if (f.kw && kwCounts[f.kw] == null) kwCounts[f.kw] = '';
+    var kwList = Object.keys(kwCounts);
     var list = hiFilterRows();
     var typing = document.activeElement && document.activeElement.id === 'hiQ';
+    var sr = d.search || null, qNow = hiS(f.q).trim();
     var h = '<div class="hi-row"><span class="lab">Show</span>' + hiBoxes([
         ['all', 'All', rows.length], ['open', 'Undecided', cnt(function (r) { return r.status !== 'skip' && r.status !== 'hunted'; })],
         ['new', 'Found this week', cnt(function (r) { return hiDays(r.first_seen) != null && hiDays(r.first_seen) <= 7; })],
@@ -211,14 +230,26 @@
         ['skip', 'Skipped', cnt(function (r) { return r.status === 'skip'; })]], f.status, 'st') + '</div>' +
       '<div class="hi-row"><span class="lab">Score</span>' + hiBoxes([[0, 'Any'], [50, '50+'], [70, '70+'], [85, '85+']], f.score, 'sc') +
         '<span class="lab" style="margin-left:10px">Supplier</span>' + hiBoxes([['all', 'Any'], ['known', 'Known (fleet or read)'], ['api', 'Waiting for API']], f.sup, 'sp') +
-        '<input class="hi-in" id="hiQ" placeholder="find a product, seller or category" value="' + hiA(f.q) + '" style="margin-left:auto"></div>' +
-      (kwList.length ? '<div style="margin:0 0 10px"><span class="hi-kw' + (!f.kw ? ' on' : '') + '" data-kw="">All keywords</span>' + kwList.map(function (k) { return '<span class="hi-kw' + (f.kw === k ? ' on' : '') + '" data-kw="' + hiA(k) + '">' + esc(k) + ' <b>' + kwCounts[k] + '</b></span>'; }).join('') + '</div>' : '');
-    if (!rows.length) {
+        '<input class="hi-in" id="hiQ" placeholder="search all ' + hiInt((d.counts || {}).n) + ' listings, or type a new keyword" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:300px"></div>' +
+      (kwList.length ? '<div style="margin:0 0 10px"><span class="hi-hint" style="margin:0 6px 0 0;display:inline">Best keywords (top score):</span><span class="hi-kw' + (!f.kw ? ' on' : '') + '" data-kw="">All keywords</span>' + kwList.map(function (k) { return '<span class="hi-kw' + (f.kw === k ? ' on' : '') + '" data-kw="' + hiA(k) + '">' + esc(k) + (kwCounts[k] !== '' ? ' <b>' + kwCounts[k] + '</b>' : '') + '</span>'; }).join('') + '</div>' : '');
+    /* research a phrase on eBay now: shown for any typed phrase of 3+ letters that is not freshly scanned */
+    if (qNow.length >= 3) {
+      var fresh = sr && sr.kw_known && sr.kw_last_scan && (Date.now() - Date.parse(sr.kw_last_scan)) < 6 * 3600000;
+      h += '<div class="hu-box" style="margin:0 0 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+        '<span style="font-size:12.5px">' + (HI.loading ? 'Searching all listings for “' + esc(qNow) + '”…' : (sr ? '<b>' + hiInt(sr.matched) + '</b> listing(s) on record match “' + esc(qNow) + '”' + (sr.matched >= 600 ? ' (best 600 shown)' : '') + '.' : '')) + '</span>' +
+        (fresh ? '<span class="hi-hint" style="margin:0">“' + esc(qNow) + '” was researched on eBay ' + esc(hiAgo(sr.kw_last_scan)) + '.</span>' :
+          '<button class="btn-gold" id="hiResearch" style="margin-left:auto">Research “' + esc(qNow) + '” on eBay now</button><span class="hi-hint" style="margin:0">searches eBay UK and reads the top 20 sold counts — about 10 s</span>') + '</div>';
+    }
+    if (HI.loading) {
+      h += '<div class="spinner"></div>';
+    } else if (!rows.length && (sr || qNow.length >= 3)) {
+      h += '<div class="hu-empty">Nothing on record matches yet.<span>Press “Research on eBay now” above — the listings arrive scored in about 10 seconds.</span></div>';
+    } else if (!rows.length) {
       h += '<div class="hu-empty">No candidates yet.<span>Add keywords under the Keywords view — the scanner reads 10 of them an hour (minute 13), newest keywords first, and the candidates appear here with their scores. Management can press "Scan now" there to start at once.</span></div>';
     } else if (!list.length) {
       h += '<div class="hi-hint">Nothing matches these filters — ' + rows.length + ' candidates on the board.</div>';
     } else {
-      h += '<div class="hi-hint" style="margin:0 0 8px">' + list.length + ' of ' + rows.length + ' · scored on the <b>' + esc(d.rules[HI.preset].label) + '</b> criteria · cost = a real supplier price where known, else ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts) · ad cost per order from our own campaigns (fleet £' + Number(d.ctx.ad_cost_fleet || 2).toFixed(2) + ')</div>' +
+      h += '<div class="hi-hint" style="margin:0 0 8px">' + list.length + ' of ' + rows.length + (sr ? ' matching' : ' best-scored of ' + hiInt((d.counts || {}).n)) + ' · board updated ' + esc(hiAgo(d.at)) + ' · scored on the <b>' + esc(d.rules[HI.preset].label) + '</b> criteria · cost = a real supplier price where known, else ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts) · ad cost per order from our own campaigns (fleet £' + Number(d.ctx.ad_cost_fleet || 2).toFixed(2) + ')</div>' +
         '<div class="scroll"><table class="hi-tbl"><thead><tr><th>#</th><th>Product</th><th class="num">Price</th><th class="num">Competitors</th><th class="num">Sold · pace</th><th class="num">Listed</th><th>Category</th><th class="num">Fees</th><th class="num">Ads</th><th class="num">Cost</th><th class="num">Profit</th><th>Score</th><th>Supplier</th><th>Decide</th></tr></thead><tbody>' +
         list.slice(0, 250).map(function (r, i) { return hiOppRow(r, i + 1) + (HI.open[r.item_id] ? '<tr><td colspan="14" style="padding:0 6px 8px"><div class="hi-detail" id="hiDet_' + hiA(r.item_id) + '"><div class="spinner"></div></div></td></tr>' : ''); }).join('') +
         '</tbody></table></div>' + (list.length > 250 ? '<div class="hi-hint">Showing the best 250 of ' + list.length + ' — narrow with a keyword or a score.</div>' : '');
@@ -227,8 +258,20 @@
     box.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { HI.f.status = b.getAttribute('data-st'); hiPaintOpps(box); }; });
     box.querySelectorAll('[data-sc]').forEach(function (b) { b.onclick = function () { HI.f.score = Number(b.getAttribute('data-sc')) || 0; hiPaintOpps(box); }; });
     box.querySelectorAll('[data-sp]').forEach(function (b) { b.onclick = function () { HI.f.sup = b.getAttribute('data-sp'); hiPaintOpps(box); }; });
-    box.querySelectorAll('[data-kw]').forEach(function (b) { b.onclick = function () { HI.f.kw = b.getAttribute('data-kw'); hiPaintOpps(box); }; });
-    var q = $('hiQ'); if (q) { q.oninput = function () { HI.f.q = q.value; hiPaintOpps(box); }; if (typing) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} } }
+    box.querySelectorAll('[data-kw]').forEach(function (b) { b.onclick = function () { HI.f.kw = b.getAttribute('data-kw'); hiLoad(false); hiPaintOpps(box); }; });
+    var q = $('hiQ');
+    if (q) {
+      q.oninput = function () {
+        var before = hiS(HI.f.q).trim(); HI.f.q = q.value; var now = hiS(q.value).trim();
+        clearTimeout(HI_QT);
+        if (now.length >= 3 || before.length >= 3) { HI_QT = setTimeout(function () { hiLoad(false); }, 450); HI.loading = now.length >= 3; }
+        hiPaintOpps(box);
+      };
+      q.onkeydown = function (ev) { if (ev.key === 'Enter') { clearTimeout(HI_QT); hiLoad(false); } };
+      if (typing) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} }
+    }
+    var rb = $('hiResearch');
+    if (rb) rb.onclick = function () { hiResearch(hiS(HI.f.q).trim(), rb); };
     box.querySelectorAll('[data-dec]').forEach(function (b) { b.onclick = function () { hiDecide(b.getAttribute('data-id'), b.getAttribute('data-dec'), b); }; });
     box.querySelectorAll('[data-hunt]').forEach(function (b) { b.onclick = function () { hiHuntThis(b.getAttribute('data-hunt')); }; });
     box.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-open'); if (HI.open[id]) delete HI.open[id]; else HI.open[id] = 1; hiPaintOpps(box); if (HI.open[id]) hiLoadDetail(id); }; });
@@ -236,7 +279,10 @@
   }
   function hiOppRow(r, n) {
     var sc = r.sc || {}, age = hiDays(r.created);
-    var pace = Number(r.vel7) >= 0 ? Number(r.vel7).toFixed(1) + '/day' : (Number(r.vel_all) >= 0 ? Number(r.vel_all).toFixed(2) + '/day avg' : (Number(r.sold) >= 0 ? 'pace soon' : 'not read yet'));
+    /* 20 Dec: the real pace needs a second sold-count read 6+ days after the first — say when it lands */
+    var firstPace = r.sold_first_at ? new Date(Date.parse(r.sold_first_at) + 6.5 * 86400000) : null;
+    var paceDue = firstPace && !isNaN(firstPace) ? 'real pace ' + firstPace.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' }) : 'real pace after the next read';
+    var pace = Number(r.vel7) >= 0 ? Number(r.vel7).toFixed(1) + '/day' : (Number(r.vel_all) >= 0 ? Number(r.vel_all).toFixed(2) + '/day avg · ' + paceDue : (Number(r.sold) >= 0 ? paceDue : 'not read yet'));
     var cls = r.status === 'shortlist' ? ' class="sl"' : (r.status === 'skip' ? ' class="skip"' : '');
     return '<tr' + cls + ' data-row="' + hiA(r.item_id) + '">' +
       '<td class="num" style="color:var(--text-3)">' + n + '</td>' +
@@ -272,6 +318,25 @@
       hiPaintOpps($('hiBody')); hiPaintTiles();
     }).catch(function (e) { delete HI.busy[id]; if (btn) btn.disabled = false; toast('Not saved: ' + e.message); });
   }
+  /* 20 Dec 2026: research one phrase now — the engine saves it as a keyword, searches eBay UK, reads the sold
+     counts of its top 20 listings and answers with those listings scored. */
+  function hiResearch(kw, btn) {
+    if (!kw || kw.length < 3) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Researching “' + kw + '” on eBay…'; }
+    var t0 = Date.now();
+    api('hiResearch', { kw: kw, preset: HI.preset }).then(function (r) {
+      var b = r.board || {}, n = (b.rows || []).length, s = r.scan || {}, tr = r.track || {};
+      HI.f.q = ''; HI.f.kw = r.kw; HI.f.status = 'all'; HI.f.score = 0;
+      b.search = b.search || { q: '', kw: r.kw, matched: n };
+      HI.data = b; HI_SEQ++; HI.loading = false;
+      try { if (typeof cacheWrite === 'function') cacheWrite('hiBoard', hiParams(), b); } catch (e) {}
+      hiPaintAll();
+      toast('“' + r.kw + '” researched in ' + Math.round((Date.now() - t0) / 1000) + ' s: ' + (r.scanned ? hiInt(s.new_items) + ' new listing(s) found, ' : '') + hiInt(tr.read) + ' sold count(s) read' + (s.note || tr.note ? ' · ' + (s.note || tr.note) : '') + '. It is now a keyword: rescanned daily while it scores.');
+    }).catch(function (e) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Research “' + kw + '” on eBay now'; }
+      toast('Research failed: ' + e.message);
+    });
+  }
   /* Hunt this: the candidate pre-fills the hunting form (the hunter completes Terapeak and the rest) */
   function hiHuntThis(id) {
     var r = (HI.data.rows || []).filter(function (x) { return x.item_id === id; })[0];
@@ -292,11 +357,14 @@
         'Comment': 'From Hunting intelligence: score ' + r.score + '/100 (' + String(HI.data.rules[HI.preset].label) + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (Number(r.vel7) >= 0 ? ' · ' + Number(r.vel7).toFixed(1) + '/day' : '') + (r.sc && r.sc.cost_src === 'estimate' ? ' · supplier cost estimated — confirm on AliExpress' : '')
       }
     };
-    try { localStorage.setItem('m98m:hiPrefill', JSON.stringify(fill)); } catch (e) {}
+    /* 20 Dec (owner: "build all 10"): Hunt this opens Product hunting 2 — the form pre-filled and the eBay link
+       pasted into Auto-fill, which researches the eBay side at once; the hunter adds the AliExpress link */
+    fill.autofill_ebay = r.url || ('https://www.ebay.co.uk/itm/' + id);
+    try { localStorage.setItem('m98m:hiPrefill2', JSON.stringify(fill)); } catch (e) {}
     api('hiDecide', { item_id: id, status: 'hunted' }).catch(function () {});
     (HI.data.rows || []).forEach(function (x) { if (x.item_id === id) x.status = 'hunted'; });
-    location.hash = 'hunting';
-    try { renderView('hunting'); } catch (e) {}
+    location.hash = 'hunting2';
+    try { renderView('hunting2'); } catch (e) {}
   }
   function hiLoadDetail(id) {
     var el = $('hiDet_' + id); if (!el) return;
@@ -335,10 +403,10 @@
   function hiPaintKeywords(box) {
     var d = HI.data, kws = d.keywords || [], mgmt = hiCan(HI_MGMT), owner = hiCan(HI_OWNER);
     var h = '<div class="hu-box" style="margin:0 0 12px"><div class="k">Add keywords to scan</div>' +
-      '<div class="hi-hint" style="margin:0 0 8px">One per line (or comma-separated): the 2–4 word phrase a buyer types — "milk frother", "car boot organiser". The scanner reads the top 100 and the 50 newest listings for each, every day, and the candidates land on the Opportunities view with a score.</div>' +
+      '<div class="hi-hint" style="margin:0 0 8px">One per line (or comma-separated): the 2–4 word phrase a buyer types — "milk frother", "car boot organiser". Up to 3 at a time are researched on eBay at once (about 10 s each); more join the front of the hourly queue. Keywords that produce a 50+ score are rescanned daily, the rest weekly.</div>' +
       '<textarea class="hi-ta" id="hiKwAdd" placeholder="milk frother\ncar boot organiser\nkitchen drawer organiser"></textarea>' +
       '<div class="hi-row" style="margin-top:8px"><input class="hi-in" id="hiKwCat" placeholder="category label (optional) — kitchen, car, pet…" style="min-width:260px"><button class="btn-gold" id="hiKwGo">Add keywords</button>' +
-        (owner ? '<button class="minibtn" id="hiSeed" title="every main keyword our hunters typed on an approved hunt in the last year">Seed from our approved hunts</button><button class="minibtn" id="hiScanNow">Scan now (10 keywords)</button>' : '') + '</div></div>';
+        (owner ? '<button class="minibtn" id="hiSeed" title="every main keyword our hunters typed on an approved hunt in the last year">Seed from our approved hunts</button><button class="minibtn" id="hiScanNow">Scan now (next 20 keywords)</button>' : '') + '</div></div>';
     if (!kws.length) h += '<div class="hu-empty">No keywords yet.<span>Type the first ones above — everything else runs by itself.</span></div>';
     else {
       h += '<div class="scroll"><table class="hi-tbl" style="min-width:900px"><thead><tr><th>Keyword</th><th>Category</th><th>State</th><th class="num">Competitors</th><th class="num">vs last scan</th><th class="num">New in 7 days</th><th class="num">Scans</th><th>Last scan</th><th>Added by</th>' + (mgmt ? '<th></th>' : '') + '</tr></thead><tbody>' +
@@ -360,8 +428,16 @@
       if (!kws.length) { toast('Type at least one keyword.'); return; }
       this.disabled = true; var self = this;
       api('hiKeywordAdd', { kws: kws, category: hiS(cat.value) }).then(function (r) {
-        toast(r.added + ' keyword(s) added' + (r.already ? ', ' + r.already + ' already there' : '') + ' — the scanner takes them within the hour.');
-        HI.data = null; hiLoad(true);
+        /* 20 Dec: up to 3 keywords are researched on the spot (~10 s each); more go to the front of the hourly queue */
+        var now = kws.length <= 3 ? kws : [];
+        toast(r.added + ' keyword(s) added' + (r.already ? ', ' + r.already + ' already there' : '') + (now.length ? ' — researching on eBay now…' : ' — hunters\u2019 keywords go first: the next scans (minute 13 of each hour) take 20.'));
+        self.textContent = now.length ? 'Researching…' : self.textContent;
+        var chain = Promise.resolve(), done = [];
+        now.forEach(function (k) { chain = chain.then(function () { return api('hiResearch', { kw: k, preset: HI.preset }).then(function (x) { done.push(x.kw + ': ' + ((x.board || {}).rows || []).length + ' listings'); }).catch(function (e) { done.push(k + ': ' + e.message); }); }); });
+        return chain.then(function () {
+          if (done.length) toast('Researched — ' + done.join(' · ') + '. Open Opportunities and pick the keyword chip.');
+          HI.data = null; hiLoad(true);
+        });
       }).catch(function (e) { self.disabled = false; toast('Not added: ' + e.message); });
     };
     var sd = $('hiSeed');
@@ -378,7 +454,7 @@
         toast('Scanned ' + (x.kws || 0) + ' keyword(s): ' + (x.new_items || 0) + ' new candidates' + (x.note ? ' · ' + x.note : '') + '. Reading sold counts next…');
         return api('hiRunNow', { job: 'hiTrack' });
       }).then(function (r) { var x = (r && r.result) || {}; toast('Sold counts read for ' + (x.read || 0) + ' candidate(s)' + (x.note ? ' · ' + x.note : '')); HI.data = null; hiLoad(true); })
-        .catch(function (e) { sn.disabled = false; sn.textContent = 'Scan now (10 keywords)'; toast('Scan failed: ' + e.message); });
+        .catch(function (e) { sn.disabled = false; sn.textContent = 'Scan now (next 20 keywords)'; toast('Scan failed: ' + e.message); });
     };
     box.querySelectorAll('[data-kwset]').forEach(function (b) {
       b.onclick = function () {
@@ -401,9 +477,9 @@
       if (HI.watch === 'stock') {
         h += '<div class="hi-hint" style="margin:0 0 10px">' + esc(d.note || '') + '</div>';
         h += '<h3 style="font-size:13px;margin:6px 0">Competitors running low while still selling <span class="hi-pill warn">' + (d.low_stock || []).length + '</span></h3>';
-        h += (d.low_stock || []).length ? '<div class="scroll"><table class="hi-tbl" style="min-width:760px"><thead><tr><th>Product</th><th class="num">Price</th><th class="num">Left</th><th class="num">Sold</th><th class="num">Pace</th></tr></thead><tbody>' + d.low_stock.map(function (r) { return '<tr><td>' + prod(r) + '</td><td class="num">' + hiGbp(r.price) + '</td><td class="num" style="color:var(--bad);font-weight:800">' + r.qty_avail + '</td><td class="num">' + hiInt(r.sold) + '</td><td class="num">' + Number(r.vel7).toFixed(1) + '/day</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="hi-hint">None right now.</div>';
+        h += (d.low_stock || []).length ? '<div class="scroll"><table class="hi-tbl" style="min-width:760px"><thead><tr><th>Product</th><th class="num">Price</th><th class="num">Left</th><th class="num">Sold</th><th class="num">Pace</th></tr></thead><tbody>' + d.low_stock.map(function (r) { return '<tr><td>' + prod(r) + '</td><td class="num">' + hiGbp(r.price) + '</td><td class="num" style="color:var(--bad);font-weight:800">' + r.qty_avail + '</td><td class="num">' + hiInt(r.sold) + '</td><td class="num">' + Number(r.pace != null ? r.pace : r.vel7).toFixed(1) + '/day' + (r.pace_src === 'since listed' ? ' <span title="sold ÷ days listed until the second read" style="color:var(--text-3);font-size:10.5px">avg</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="hi-hint">None right now.</div>';
         h += '<h3 style="font-size:13px;margin:14px 0 6px">Fastest movers (2+ a day) <span class="hi-pill ok">' + (d.fast || []).length + '</span></h3>';
-        h += (d.fast || []).length ? '<div class="scroll"><table class="hi-tbl" style="min-width:760px"><thead><tr><th>Product</th><th class="num">Price</th><th class="num">Sold</th><th class="num">Pace</th><th class="num">Left</th><th>Status</th></tr></thead><tbody>' + d.fast.map(function (r) { return '<tr><td>' + prod(r) + '</td><td class="num">' + hiGbp(r.price) + '</td><td class="num">' + hiInt(r.sold) + '</td><td class="num" style="font-weight:800;color:var(--ok)">' + Number(r.vel7).toFixed(1) + '/day</td><td class="num">' + (r.qty_avail >= 0 ? r.qty_avail : '—') + '</td><td>' + esc(r.status || 'undecided') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="hi-hint">The tracker needs a few days of readings before a pace shows.</div>';
+        h += (d.fast || []).length ? '<div class="scroll"><table class="hi-tbl" style="min-width:760px"><thead><tr><th>Product</th><th class="num">Price</th><th class="num">Sold</th><th class="num">Pace</th><th class="num">Left</th><th>Status</th></tr></thead><tbody>' + d.fast.map(function (r) { return '<tr><td>' + prod(r) + '</td><td class="num">' + hiGbp(r.price) + '</td><td class="num">' + hiInt(r.sold) + '</td><td class="num" style="font-weight:800;color:var(--ok)">' + Number(r.pace != null ? r.pace : r.vel7).toFixed(1) + '/day' + (r.pace_src === 'since listed' ? ' <span title="sold ÷ days listed until the second read" style="color:var(--text-3);font-size:10.5px">avg</span>' : '') + '</td><td class="num">' + (r.qty_avail >= 0 ? r.qty_avail : '—') + '</td><td>' + esc(r.status || 'undecided') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="hi-hint">The tracker needs a few days of readings before a pace shows.</div>';
       } else if (HI.watch === 'changes') {
         if (!d.before) h += '<div class="hu-empty">The change tracker needs two scan days.<span>It compares each keyword\u2019s top 40 against the previous scan: who entered, who dropped out, who climbed, whose price moved.</span></div>';
         else {

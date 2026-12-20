@@ -116,14 +116,24 @@
       var m = d.mine || { hunted: 0, hunted_month: 0, approved: 0, approved_month: 0, pending: 0, revision: 0, rejected_30d: 0 };
       var linkTasks = (d.open_tasks || []).filter(function (t) { return t.type === 'sourcing_link'; });
       var revTasks = (d.open_tasks || []).filter(function (t) { return t.type !== 'sourcing_link'; });
+      /* 20 Dec 2026 (owner: "build all 10"): Management saw only their own hunts here (zeros). The engine already
+         sends every hunter's line to Management — the tiles now total the team and a table shows each hunter. */
+      var hs = (d.hunters || []).filter(function (x) { return x && x.hunter; });
+      var keys = ['hunted', 'hunted_month', 'approved', 'approved_month', 'pending', 'revision', 'rejected_30d'];
+      var tm = m, who = 'your';
+      if (hs.length) { tm = {}; keys.forEach(function (k) { tm[k] = hs.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); }); who = 'team'; }
+      var pct = function (a, b) { return b ? Math.round(a / b * 100) + '%' : '—'; };
       setHTML('hdTiles', '<div class="hd-tiles">' +
-        '<div class="hd-tile gold"><span class="k">Hunted · this month</span><b>' + (m.hunted_month || 0) + '</b><span class="s">' + (m.hunted || 0) + ' all time</span></div>' +
-        '<div class="hd-tile ok"><span class="k">Approved · this month</span><b>' + (m.approved_month || 0) + '</b><span class="s">' + (m.approved || 0) + ' all time</span></div>' +
-        '<div class="hd-tile"><span class="k">Awaiting approval</span><b>' + (m.pending || 0) + '</b></div>' +
-        '<div class="hd-tile warn"><span class="k">Revision required</span><b>' + ((m.revision || 0) + revTasks.length) + '</b><span class="s">sent back by Management</span></div>' +
+        '<div class="hd-tile gold"><span class="k">' + (hs.length ? 'Team hunted' : 'Hunted') + ' · this month</span><b>' + (tm.hunted_month || 0) + '</b><span class="s">' + (tm.hunted || 0) + ' all time</span></div>' +
+        '<div class="hd-tile ok"><span class="k">Approved · this month</span><b>' + (tm.approved_month || 0) + '</b><span class="s">' + (tm.approved || 0) + ' all time · ' + pct(tm.approved_month || 0, tm.hunted_month || 0) + ' of this month\u2019s hunts</span></div>' +
+        '<div class="hd-tile"><span class="k">Awaiting approval</span><b>' + (tm.pending || 0) + '</b><span class="s">' + who + ' hunts not yet decided</span></div>' +
+        '<div class="hd-tile warn"><span class="k">Revision required</span><b>' + ((tm.revision || 0) + revTasks.length) + '</b><span class="s">sent back by Management</span></div>' +
         '<div class="hd-tile bad"><span class="k">Link requests</span><b>' + linkTasks.length + '</b><span class="s">orders waiting on your links</span></div>' +
-        '<div class="hd-tile"><span class="k">Rejected · 30 days</span><b>' + (m.rejected_30d || 0) + '</b></div>' +
-      '</div>');
+        '<div class="hd-tile"><span class="k">Rejected · 30 days</span><b>' + (tm.rejected_30d || 0) + '</b></div>' +
+      '</div>' +
+      (hs.length ? '<div class="card" style="margin:0 0 14px"><div class="hd">Each hunter <span class="hint">this month first \u00b7 from the Hunting sheet</span></div><div class="bd"><div class="scroll"><table class="hi-tbl" style="min-width:720px"><thead><tr><th>Hunter</th><th class="num">Hunted (month)</th><th class="num">Approved (month)</th><th class="num">Approval rate</th><th class="num">Awaiting</th><th class="num">Revision</th><th class="num">Rejected 30 d</th><th class="num">All time</th></tr></thead><tbody>' +
+        hs.map(function (x) { return '<tr><td><b>' + esc(String(x.hunter).split('@')[0]) + '</b></td><td class="num">' + (x.hunted_month || 0) + '</td><td class="num">' + (x.approved_month || 0) + '</td><td class="num">' + pct(x.approved_month || 0, x.hunted_month || 0) + '</td><td class="num">' + (x.pending || 0) + '</td><td class="num">' + (x.revision || 0) + '</td><td class="num">' + (x.rejected_30d || 0) + '</td><td class="num">' + (x.hunted || 0) + ' hunted · ' + (x.approved || 0) + ' approved</td></tr>'; }).join('') +
+        '</tbody></table></div></div></div>' : ''));
 
       var tb = $('hdTasks');
       if (!(d.open_tasks || []).length && !(m.revision || 0)) {
