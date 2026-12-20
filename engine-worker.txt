@@ -32934,7 +32934,34 @@ const HA_BRANDS = /\b(disney|nike|adidas|apple|iphone|samsung|lego|marvel|pokemo
 async function haSchema(env) {
   if (HOTMEM.get('ha:schema')) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS ha_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, ebay_item TEXT, ali_url TEXT, keyword TEXT, prime_title TEXT, prime_price REAL, prime_desc TEXT, draft_title TEXT, status TEXT, created_at TEXT, done_at TEXT, result_json TEXT, note TEXT)").run();
+  /* 20 Dec (owner: "wrap it inside a minute; show what is done, running, queued"): kind = 'ali' (supplier + writing) or
+     'tp' (Terapeak only, queued the moment the keyword is known — at paste time, before the press) */
+  try { await env.DB.prepare("ALTER TABLE ha_jobs ADD COLUMN kind TEXT DEFAULT 'ali'").run(); } catch (e) { /* already there */ }
   HOTMEM.set('ha:schema', { at: Date.now() });
+}
+const HA_STAGES = ['tp', 'main', 'backups'];
+function haTpKey(kw) { return 'ha:tp:' + String(kw || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80); }
+/* typical duration of a stage (ms from the press), a running average over the last runs — the form's "usually 0:58" */
+async function haTypical(env) {
+  const out = {};
+  for (const s of HA_STAGES) { try { const v = await env.HOT.get('ha:typ:' + s); if (v) out[s] = Number(v) || 0; } catch (e) { /* none yet */ } }
+  return out;
+}
+async function haTypicalNote(env, stage, ms) {
+  if (!(ms > 0) || ms > 1200000) return;
+  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = old ? Math.round(old * 0.7 + ms * 0.3) : ms; await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
+}
+/* queue a Terapeak read for this keyword unless one is cached or already on its way */
+async function haTpQueue(env, email, itemId, kw, primeTitle) {
+  if (!kw) return null;
+  try { const c = await env.HOT.get(haTpKey(kw)); if (c) return JSON.parse(c); } catch (e) { /* no cache */ }
+  const recent = new Date(Date.now() - 10 * 60000).toISOString();
+  const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND status IN ('pending','running') AND created_at > ?2 LIMIT 1").bind(kw, recent).first();
+  if (!open) {
+    await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,'','','pending',?5,'','','','tp')")
+      .bind(String(email || '').slice(0, 80), String(itemId || ''), kw, String(primeTitle || '').slice(0, 200), new Date().toISOString()).run();
+  }
+  return null;
 }
 function haItemId(u) {
   const s = String(u || '');
@@ -33162,7 +33189,7 @@ async function haTerapeakFields(env, tpIn, f, chips) {
   const tpUrl = days => 'https://www.ebay.co.uk/sh/research?marketplace=EBAY-GB&keywords=' + encodeURIComponent(kw0).replace(/%20/g, '+') + '&dayRange=' + days + '&tabName=SOLD&tz=Europe%2FLondon';
   const clean = (r, days) => {
     if (!r || typeof r !== 'object') return null;
-    const o = { url: https(r.url) || (kw0 ? tpUrl(days) : ''), img: '', avg: num(r.avg), min: num(r.min), max: num(r.max), sold: num(r.sold), sellers: num(r.sellers),
+    const o = { url: https(r.url) || (kw0 ? tpUrl(days) : ''), img: https(r.img), avg: num(r.avg), min: num(r.min), max: num(r.max), sold: num(r.sold), sellers: num(r.sellers),
       str: num(r.str), revenue: num(r.revenue), free_ship: num(r.free_ship), series: series(r.series),
       top: (Array.isArray(r.top) ? r.top : []).slice(0, 10).map(t => ({ title: String(t.title || '').slice(0, 120), url: https(t.url), sold: num(t.sold), price: num(t.price) })).filter(t => t.sold != null) };
     return (o.sold != null || o.avg != null) ? o : null;
@@ -45032,27 +45059,45 @@ const ROUTES = {
         try { await ctx.env.HOT.put(ck, JSON.stringify(r), { expirationTtl: 6 * 3600 }); } catch (e) { /* cache is best-effort */ }
       }
       if (pid) r.fields['Product Link 1 Main supplier'] = 'https://www.aliexpress.com/item/' + pid + '.html';
+      /* 20 Dec: Terapeak starts the moment the keyword is known — at paste time, before the AliExpress link is in — and a
+         keyword read in the last 6 hours answers from the cache, so the graphs are usually there at the press */
+      const who = String(ctx.email || ctx.user.email || '').slice(0, 80);
+      let tp = null;
+      try { tp = await haTpQueue(ctx.env, who, r.item_id, r.keyword, r.prime.title); } catch (e) { tp = null; }
       let job = null;
       if (pid) {
         const now = new Date().toISOString();
-        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',\'\',\'\')')
-          .bind(String(ctx.email || ctx.user.email || '').slice(0, 80), r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now).run();
+        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',?10,\'\',\'ali\')')
+          .bind(who, r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now,
+            JSON.stringify({ fields: {}, src: {}, tp, stages: tp ? { tp: { at: now, ms: 0, cached: true } } : {} })).run();
         job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
       }
       if (pid) r.src = Object.assign({}, r.src || {}, { 'Product Link 1 Main supplier': [['AliExpress page', 'https://www.aliexpress.com/item/' + pid + '.html']] });
-      return { fields: r.fields, src: r.src || {}, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached };
+      /* a cached Terapeak (already cleaned and drawn) writes its boxes right now, at the press */
+      r.src = r.src || {};
+      if (tp) { const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); for (const k of Object.keys(f2)) r.fields[k] = f2[k]; for (const k of Object.keys(c2)) r.src[k] = (c2[k] || []).concat(r.src[k] || []).slice(0, 12); }
+      return { fields: r.fields, src: r.src, notes: r.notes, keyword: r.keyword, item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached, tp, typical: await haTypical(ctx.env) };
     },
   },
   huntAutofillJob: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       await haSchema(ctx.env);
-      const row = await ctx.env.DB.prepare('SELECT id, status, created_at, done_at, result_json, note, draft_title FROM ha_jobs WHERE id = ?1').bind(Number(p.job_id) || 0).first();
+      const row = await ctx.env.DB.prepare('SELECT id, status, created_at, done_at, result_json, note, draft_title, keyword FROM ha_jobs WHERE id = ?1').bind(Number(p.job_id) || 0).first();
       if (!row) throw new Error('SAY: auto-fill job not found');
       let res = {}; try { res = row.result_json ? JSON.parse(row.result_json) : {}; } catch (e) {}
       /* 19 Dec: result_json is {fields, src, tp}; older jobs stored the fields object alone */
       const fields = res && res.fields && typeof res.fields === 'object' ? res.fields : res;
-      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp: (res && res.tp) || null };
+      let tp = (res && res.tp) || null;
+      const stages = (res && res.stages) || {};
+      /* 20 Dec: the Terapeak read runs as its own job per keyword; its result reaches this job through the keyword cache
+         (and the report also merges it in). The tracker on the form shows that job's state too. */
+      let tpJob = null;
+      if (row.keyword) {
+        try { const tj = await ctx.env.DB.prepare("SELECT status, created_at, done_at FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 ORDER BY id DESC LIMIT 1").bind(row.keyword).first(); if (tj) tpJob = tj; } catch (e) { tpJob = null; }
+        if (!tp) { try { const c = await ctx.env.HOT.get(haTpKey(row.keyword)); if (c) { tp = JSON.parse(c); const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); Object.assign(fields, f2); res.src = Object.assign({}, res.src || {}, c2); if (!stages.tp) stages.tp = { at: new Date().toISOString(), ms: Date.now() - Date.parse(row.created_at), cached: true }; } } catch (e) { /* none */ } }
+      }
+      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env) };
     },
   },
   huntAutofillQueue: {
@@ -45061,7 +45106,8 @@ const ROUTES = {
       /* claim: the watcher on the office PC takes jobs the moment they land; a run that dies leaves its claim, which
          lapses after 15 minutes so the job is taken again */
       const stale = new Date(Date.now() - 15 * 60000).toISOString();
-      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at FROM ha_jobs WHERE status = 'pending' OR (status = 'running' AND done_at < ?2) ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale).all();
+      const kind = p.kind === 'tp' ? 'tp' : p.kind === 'ali' ? 'ali' : '';
+      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND (?3 = '' OR COALESCE(kind, 'ali') = ?3) ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind).all();
       const jobs = rs.results || [];
       if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); }
       return { jobs };
@@ -45082,27 +45128,54 @@ const ROUTES = {
          arrive raw from Hasib's Chrome; the engine writes the boxes, so every hunt reads the same way and every figure has
          the Terapeak page it came from. */
       const tp = await haTerapeakFields(ctx.env, p.tp, f, chips);
-      /* 20 Dec (owner: "Terapeak is not showing — what am I to decide from?"): the Terapeak run and the AliExpress run are
-         separate processes; whichever lands first is merged into what the job already holds, so the form shows Terapeak's
-         graphs about a minute after the press while the supplier side is still reading */
-      const prev = await ctx.env.DB.prepare('SELECT status, result_json FROM ha_jobs WHERE id = ?1').bind(id).first();
-      let old = {}; try { old = JSON.parse((prev && prev.result_json) || '{}') || {}; } catch (e) { old = {}; }
-      if (old && !old.fields) old = { fields: old, src: {}, tp: null };
+      const nowIso = new Date().toISOString(), nowMs = Date.now();
+      const prev = await ctx.env.DB.prepare('SELECT status, result_json, kind, keyword, created_at FROM ha_jobs WHERE id = ?1').bind(id).first();
+      if (!prev) throw new Error('SAY: auto-fill job not found');
+      /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
+         open supplier job of that keyword, with the stage time the form's tracker shows */
+      if (prev.kind === 'tp') {
+        const tpMs = nowMs - Date.parse(prev.created_at);
+        await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
+          .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp }), String(p.note || '').slice(0, 300)).run();
+        if (tp) {
+          try { await ctx.env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
+          await haTypicalNote(ctx.env, 'tp', tpMs);
+          const recent = new Date(nowMs - 30 * 60000).toISOString();
+          const sib = await ctx.env.DB.prepare("SELECT id, result_json, created_at FROM ha_jobs WHERE kind = 'ali' AND keyword = ?1 AND created_at > ?2").bind(prev.keyword, recent).all();
+          for (const s of (sib.results || [])) {
+            let o = {}; try { o = JSON.parse(s.result_json || '{}') || {}; } catch (e) { o = {}; }
+            if (!o.fields) o = { fields: {}, src: {}, tp: null, stages: {} };
+            const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2);
+            o.fields = Object.assign({}, o.fields || {}, f2); o.src = Object.assign({}, o.src || {}, c2); o.tp = tp;
+            o.stages = Object.assign({}, o.stages || {}, { tp: { at: nowIso, ms: nowMs - Date.parse(s.created_at) } });
+            await ctx.env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(s.id, JSON.stringify(o)).run();
+          }
+        }
+        return { job_id: id, status: tp ? 'done' : 'error', kind: 'tp', ms: tpMs };
+      }
+      /* a supplier job: every report (main supplier stage, then backups/done) is merged into what the job already holds */
+      let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
+      if (old && !old.fields) old = { fields: old, src: {}, tp: null, stages: {} };
       const mf = Object.assign({}, old.fields || {}, f);
       const ms = Object.assign({}, old.src || {}, chips);
       const mtp = tp || old.tp || null;
+      const stages = Object.assign({}, old.stages || {});
+      const stage = HA_STAGES.indexOf(p.stage) >= 0 ? p.stage : (p.partial ? 'main' : 'backups');
+      const sinceMs = nowMs - Date.parse(prev.created_at);
+      if (!stages[stage]) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(ctx.env, stage, sinceMs); }
       if (p.partial) {
-        /* a Terapeak-only report: the job stays running for the AliExpress run; its claim time is kept */
-        const keepStatus = prev && prev.status === 'done' ? 'done' : (prev && prev.status) || 'running';
-        await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3 WHERE id = ?1')
-          .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp })).run();
-        return { job_id: id, status: keepStatus, partial: true, fields: Object.keys(f) };
+        const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
+        await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3, note = ?4 WHERE id = ?1')
+          .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || prev.note || '').slice(0, 300)).run();
+        return { job_id: id, status: keepStatus, partial: true, stage, fields: Object.keys(f) };
       }
       /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
          (the note says the backups are missing); only a run that got nothing goes back in the queue */
       const status = p.status === 'error' ? 'error' : p.status === 'robot' ? ((mf.Title && mf['Source Price']) ? 'done' : 'pending') : 'done';
+      if (status === 'done' && !stages.backups) stages.backups = { at: nowIso, ms: sinceMs };
+      if (status === 'done' && !stages.main) stages.main = { at: nowIso, ms: sinceMs };
       await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-        .bind(id, status, status === 'pending' ? '' : new Date().toISOString(), JSON.stringify({ fields: mf, src: ms, tp: mtp }), String(p.note || '').slice(0, 300)).run();
+        .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(p.note || '').slice(0, 300)).run();
       return { job_id: id, status, fields: Object.keys(mf) };
     },
   },
