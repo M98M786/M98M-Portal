@@ -33017,43 +33017,44 @@ const HA_JS = {
    The resident reader in Hasib's Chrome calls: await (await import(url)).read() on a product page, and .search() on a
    search page: a 90-character call instead of typing 3.5 KB of script into every tool call. Read-only. */
 const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
-const T = (s) => { const e = document.querySelector(s); return e ? e.innerText.trim() : ''; };
+const T = (s, D) => { const e = (D || document).querySelector(s); return e ? e.innerText.trim() : ''; };
 const num = (s) => { const m = String(s || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : null; };
 const ROBOT = /check if you are a robot|I'm not a robot|slide to verify|verify you are human/i;
 
-function readOnce() {
-  const body = document.body ? document.body.innerText : '';
-  const robot = ROBOT.test(body.slice(0, 1500)) || /captcha|punish/i.test(document.title + ' ' + location.pathname);
-  const title = T('[data-pl="product-title"]') || [...document.querySelectorAll('h1')].map((h) => h.innerText.trim()).find((t) => t && !/^aliexpress$/i.test(t)) || '';
+function readOnce(D, W) {
+  D = D || document; W = W || window;
+  const body = D.body ? D.body.innerText : '';
+  const robot = ROBOT.test(body.slice(0, 1500)) || /captcha|punish/i.test(D.title + ' ' + W.location.pathname);
+  const title = T('[data-pl="product-title"]', D) || [...D.querySelectorAll('h1')].map((h) => h.innerText.trim()).find((t) => t && !/^aliexpress$/i.test(t)) || '';
   const notFound = /page you requested can ?not be found|item is no longer available|product (?:is )?(?:not|no longer) available/i.test(body);
-  const ship = T('.dynamic-shipping');
-  const unreachable = !!document.querySelector('.dynamic-shipping-unreachable') || /can'?t be shipped to your address|cannot be shipped to|does not ship to|not available in your (?:country|region)/i.test(ship);
+  const ship = T('.dynamic-shipping', D);
+  const unreachable = !!D.querySelector('.dynamic-shipping-unreachable') || /can'?t be shipped to your address|cannot be shipped to|does not ship to|not available in your (?:country|region)/i.test(ship);
   const delivery = ((ship.match(/Delivery:\s*([^\n]+)/i) || [])[1] || '').trim();
-  const qTxt = T('[class*="quantity--info"]');
+  const qTxt = T('[class*="quantity--info"]', D);
   let qty = null;
   const m = qTxt.match(/(\d[\d,]*)\s*(?:pieces?|pcs?|units?)?\s*(?:available|left|in stock)/i) || qTxt.match(/only\s*(\d[\d,]*)\s*left/i) || body.match(/(\d[\d,]*)\s*(?:pieces?|pcs?)\s*available/i);
   if (m) qty = parseInt(m[1].replace(/,/g, ''), 10);
-  const btn = [...document.querySelectorAll('button')].map((b) => b.innerText.trim()).join('|');
+  const btn = [...D.querySelectorAll('button')].map((b) => b.innerText.trim()).join('|');
   const soldOut = /sold out/i.test(btn) || /^\s*sold out/im.test(qTxt);
   if (soldOut) qty = 0;
-  const pt = T('[class*="price-default--current"]') || T('[class*="price--current"]') || T('[class*="product-price-current"]');
-  const rev = T('[class*="reviewer--box"]');
+  const pt = T('[class*="price-default--current"]', D) || T('[class*="price--current"]', D) || T('[class*="product-price-current"]', D);
+  const rev = T('[class*="reviewer--box"]', D);
   const rm = rev.match(/\b([1-5](?:\.\d)?)\b/), vm = rev.match(/([\d,]+)\s*Reviews?/i), sm = rev.match(/([\d,.]+\+?)\s*(k\s*)?sold/i);
-  const sd = T('[class*="store-info--desc"]'), fm = sd.match(/(\d{1,3}(?:\.\d)?)%\s*Positive/i);
+  const sd = T('[class*="store-info--desc"]', D), fm = sd.match(/(\d{1,3}(?:\.\d)?)%\s*Positive/i);
   const exists = robot ? null : title ? true : (notFound ? false : null);
   let sku = null;
   try {
-    const ev = ((window._d_c_ || {}).lifeCycleEventList || []).map((e) => e.data).find((d) => d && d.SKU && d.SKU.skuPaths);
+    const ev = ((W._d_c_ || {}).lifeCycleEventList || []).map((e) => e.data).find((d) => d && d.SKU && d.SKU.skuPaths);
     if (ev) { const ps = ev.SKU.skuPaths.filter((p) => p.salable !== false && typeof p.skuStock === 'number'); const st = ps.map((p) => p.skuStock);
       if (st.length) sku = { n: ev.SKU.skuPaths.length, min: Math.min(...st), total: (ev.QUANTITY_PC && ev.QUANTITY_PC.totalAvailableInventory) || st.reduce((a, b) => a + b, 0), out: ev.SKU.skuPaths.length - st.filter((x) => x > 0).length, low: st.filter((x) => x > 0 && x < 5).length }; }
   } catch (e) { /* no sku block */ }
-  return { url: location.href.split('?')[0].slice(0, 120), ship: ship.slice(0, 160), image: ((document.querySelector('meta[property="og:image"]') || {}).content || '').slice(0, 300),
+  return { url: W.location.href.split('?')[0].slice(0, 120), ship: ship.slice(0, 160), image: ((D.querySelector('meta[property="og:image"]') || {}).content || '').slice(0, 300),
     sku_n: sku ? sku.n : null, sku_min: sku ? sku.min : null, sku_total: sku ? sku.total : null, sku_out: sku ? sku.out : null, sku_low: sku ? sku.low : null,
     robot, title: title.slice(0, 160), exists, ship_uk: robot ? null : (!exists ? null : (unreachable ? false : (ship ? true : null))), free_ship: /free shipping/i.test(ship),
     delivery: delivery.slice(0, 60), qty, sold_out: soldOut, price: pt ? pt.replace(/[\uffe1]/g, '\u00a3').replace(/\s+/g, '') : '',
     rating: rm ? parseFloat(rm[1]) : null, reviews: vm ? parseInt(vm[1].replace(/,/g, ''), 10) : null, sold: sm ? Math.round(num(sm[1]) * (sm[2] ? 1000 : 1)) : null, sold_plus: /\+\s*sold/i.test(rev),
-    store: (T('[class*="store-info--name"]') || T('[class*="store-detail--storeName"]')).slice(0, 80), store_fb: fm ? parseFloat(fm[1]) : null,
-    choice: !!document.querySelector('[class*="choiceTag"] img,[class*="choice-tag"],img[src*="choice" i],[class*="Choice"]') || /\bChoice\b/.test(body.slice(0, 2500)) };
+    store: (T('[class*="store-info--name"]', D) || T('[class*="store-detail--storeName"]', D)).slice(0, 80), store_fb: fm ? parseFloat(fm[1]) : null,
+    choice: !!D.querySelector('[class*="choiceTag"] img,[class*="choice-tag"],img[src*="choice" i],[class*="Choice"]') || /\bChoice\b/.test(body.slice(0, 2500)) };
 }
 
 /* a product page: waits up to 12 s for the title (or a robot check / a dead page) */
@@ -33076,11 +33077,13 @@ function scanOnce() {
     const st = (text.match(/([\d,.]+)\s*(k)?\+?\s*sold/i) || []);
     const sold = st[1] ? Math.round(parseFloat(st[1].replace(/,/g, '')) * (st[2] ? 1000 : 1)) : 0;
     const choice = /\bChoice\b/.test(text) || !!card.querySelector('img[src*="choice" i]');
-    cards.push({ id, rating: rating ? parseFloat(rating) : null, sold, choice });
+    const tEl = card.querySelector('h3, h2, [class*="title"]');
+    const title = ((tEl && tEl.innerText) || a.title || text).replace(/\s+/g, ' ').trim().slice(0, 120);
+    cards.push({ id, title, rating: rating ? parseFloat(rating) : null, sold, choice });
     if (cards.length >= 60) break;
   }
   cards.sort((x, y) => (y.choice - x.choice) || (y.sold - x.sold) || ((y.rating || 0) - (x.rating || 0)));
-  return { robot, n: cards.length, top: cards.slice(0, 5) };
+  return { robot, n: cards.length, top: cards.slice(0, 8) };
 }
 
 /* a search page: returns as soon as the result cards are there (or a robot check shows), at most 7 s */
@@ -33105,8 +33108,40 @@ export async function main(job, tok) {
   const e = await post(job, tok, { kind: 'main', read: r });
   return JSON.stringify({ engine: e, page: { title: r.title, price: r.price, ship: r.ship, delivery: r.delivery, rating: r.rating, sold: r.sold, sku_n: r.sku_n, choice: r.choice, exists: r.exists, robot: r.robot } });
 }
-/* the search page: the engine picks up to 2 backup candidates (not the main product, rating 4.3+, 300+ sold) → {pick:[ids]} */
-export async function pick(job, tok, exclude) { return JSON.stringify(await post(job, tok, { kind: 'pick', search: JSON.parse(await search()), exclude: String(exclude || '') })); }
+/* a candidate product page opened in a hidden same-origin iframe (AliExpress sets no frame rule for its own origin):
+   the same reader runs on the frame's document, so the search tab reads every backup at once, no navigation */
+async function readIn(id, maxMs) {
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;left:-4000px;top:0;width:1200px;height:900px;visibility:hidden';
+  f.src = 'https://www.aliexpress.com/item/' + id + '.html';
+  document.body.appendChild(f);
+  let r = null; const t0 = Date.now();
+  while (Date.now() - t0 < (maxMs || 15000)) {
+    try { const D = f.contentDocument; if (D && D.body) { r = readOnce(D, f.contentWindow); if (r.title || r.robot || r.exists === false) break; } } catch (e) { /* not ready */ }
+    await sleep(400);
+  }
+  f.remove();
+  r = r || { exists: null, robot: false, title: '' };
+  r.url = 'https://www.aliexpress.com/item/' + id + '.html'; r.ms = Date.now() - t0;
+  return r;
+}
+/* the search page: the engine picks up to 3 backup candidates (not the main product, on the keyword, rating 4.3+,
+   300+ sold); the page reads them all at once in hidden frames and files each → Product Link 2 / 3, then closes the job */
+export async function pick(job, tok, exclude) {
+  const e = await post(job, tok, { kind: 'pick', search: JSON.parse(await search()), exclude: String(exclude || '') });
+  const ids = (e && Array.isArray(e.pick)) ? e.pick : [];
+  if (!ids.length) return JSON.stringify(e);
+  const reads = await Promise.all(ids.map((id) => readIn(id, 15000)));
+  const out = [];
+  for (let i = 0; i < reads.length; i++) {
+    const r = reads[i];
+    if (r.robot) { out.push(await post(job, tok, { kind: 'backup', read: r, final: true })); break; }
+    const a = await post(job, tok, { kind: 'backup', read: r, final: i === reads.length - 1 });
+    out.push({ id: ids[i], pass: a.pass, why: a.why, slot: a.slot, backups: a.backups, ms: r.ms, status: a.status });
+    if (a.backups >= 2 && i < reads.length - 1) { out.push(await post(job, tok, { kind: 'none', note: '' })); break; }
+  }
+  return JSON.stringify({ picked: ids, results: out, robot: reads.some((r) => r.robot) });
+}
 /* a backup candidate page: files Product Link 2 / 3 when it passes the bar; final=true closes the backups stage */
 export async function backup(job, tok, final) { return JSON.stringify(await post(job, tok, { kind: 'backup', read: JSON.parse(await read()), final: !!final })); }
 /* nothing left to read: closes the backups stage with a note */
@@ -33283,7 +33318,7 @@ async function haAfReceive(env, req) {
   if (!id || !/^[a-z0-9]{24}$/.test(t)) return say({ error: 'bad request' }, 400);
   const want = await env.HOT.get('ha:tpt:' + id);
   if (!want || want !== t) return say({ error: 'token not valid for job ' + id }, 403);
-  const prev = await env.DB.prepare('SELECT status, result_json, ali_url, prime_title FROM ha_jobs WHERE id = ?1').bind(id).first();
+  const prev = await env.DB.prepare('SELECT status, result_json, ali_url, prime_title, keyword FROM ha_jobs WHERE id = ?1').bind(id).first();
   if (!prev) return say({ error: 'job not found' }, 404);
   let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
   const of = (old && old.fields) || {};
@@ -33322,10 +33357,19 @@ async function haAfReceive(env, req) {
     if (!s) return say({ error: 'no search' }, 400);
     if (s.robot) { const o = await haReportApply(env, id, { stage: 'backups', status: 'robot', note: robotNote, fields: {}, src: {} }); return say({ ok: true, robot: true, status: o.status }); }
     const ex = String(p.exclude || mainId);
-    const cands = (Array.isArray(s.top) ? s.top : []).filter(c => c && c.id && String(c.id) !== ex && (c.rating == null || c.rating >= 4.3) && (c.sold || 0) >= 300)
-      .sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 2).map(c => String(c.id));
+    /* on the keyword: at least half of the keyword's words (plural-tolerant) must be in the card's title — a search for
+       "oliver kitchen ice cube" also lists wooden train tracks with 5,000+ sold (job 42, 20 Dec) */
+    const kwT = hiTokens(prev.keyword || prev.prime_title), onKw = (title) => {
+      if (!kwT.length) return true; const tt = {}; for (const w of hiTokens(title)) { tt[w] = 1; if (w.length > 3 && w.slice(-1) === 's') tt[w.slice(0, -1)] = 1; }
+      let hit = 0; for (const w of kwT) if (tt[w] || tt[w + 's'] || (w.slice(-1) === 's' && tt[w.slice(0, -1)])) hit++;
+      return hit * 2 >= kwT.length;
+    };
+    const all = Array.isArray(s.top) ? s.top : [];
+    const cands = all.filter(c => c && c.id && String(c.id) !== ex && (c.rating == null || c.rating >= 4.3) && (c.sold || 0) >= 300 && onKw(c.title))
+      .sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 3).map(c => String(c.id));
     if (!cands.length) {
-      const o = await haReportApply(env, id, { stage: 'backups', status: 'done', note: 'no backup passed the search bar (rating 4.3+, 300+ sold) \u2014 ' + (s.n || 0) + ' results seen', fields: {}, src: {} });
+      const off = all.filter(c => c && c.id && String(c.id) !== ex && !onKw(c.title)).length;
+      const o = await haReportApply(env, id, { stage: 'backups', status: 'done', note: 'no backup passed the search bar (on the keyword, rating 4.3+, 300+ sold) \u2014 ' + (s.n || 0) + ' results seen' + (off ? ', ' + off + ' off the keyword' : ''), fields: {}, src: {} });
       return say({ ok: true, pick: [], done: true, status: o.status });
     }
     return say({ ok: true, pick: cands, n: s.n || 0 });
@@ -33334,18 +33378,20 @@ async function haAfReceive(env, req) {
     if (!r) return say({ error: 'no read' }, 400);
     if (r.robot) { const o = await haReportApply(env, id, { stage: 'backups', status: 'robot', note: robotNote, fields: {}, src: {} }); return say({ ok: true, robot: true, status: o.status }); }
     const url = itemUrl(r.url), f = {}, src = {};
-    const pass = r.exists !== false && r.ship_uk !== false && !r.sold_out && (r.rating == null || r.rating >= 4.3) && (r.sold == null || r.sold >= 300);
+    const full = !!(of['Product Link 2'] && of['Product Link 3']) && of['Product Link 2'] !== url && of['Product Link 3'] !== url;
+    const pass = !full && r.exists !== false && r.ship_uk !== false && !r.sold_out && (r.rating == null || r.rating >= 4.3) && (r.sold == null || r.sold >= 300);
     const slot = of['Product Link 2'] && of['Product Link 2'] !== url ? 'Product Link 3' : 'Product Link 2';
     if (pass) { f[slot] = url; src[slot] = [[stars(r) + (r.free_ship ? ' \u00b7 free shipping' : ''), url]]; f['Comment'] = String(of['Comment'] || 'Auto-filled').slice(0, 300) + ' \u00b7 backup ' + stars(r); }
     const have = (of['Product Link 2'] ? 1 : 0) + (of['Product Link 3'] ? 1 : 0) + (pass && !of[slot] ? 1 : 0);
     const final = !!p.final;
-    const why = r.exists === false ? 'dead page' : r.ship_uk === false ? 'no UK shipping' : r.sold_out ? 'sold out' : 'rating/sold under the bar';
-    const note = final ? (have + ' backup' + (have === 1 ? '' : 's') + ' passed' + (pass ? '' : ' \u2014 the last candidate failed (' + why + ')')) : '';
+    const why = full ? 'both backup slots already filled' : r.exists === false ? 'dead page' : r.ship_uk === false ? 'no UK shipping' : r.sold_out ? 'sold out' : !r.title ? 'page did not load' : 'rating/sold under the bar';
+    const note = final ? (have + ' backup' + (have === 1 ? '' : 's') + ' passed' + (pass || full ? '' : ' \u2014 the last candidate failed (' + why + ')')) : '';
     const o = await haReportApply(env, id, { stage: 'backups', partial: !final, nostage: !final, status: 'done', note, fields: f, src });
     return say({ ok: true, pass, why: pass ? '' : why, slot: pass ? slot : '', backups: have, final, status: o.status });
   }
   if (kind === 'none') {
-    const o = await haReportApply(env, id, { stage: 'backups', status: 'done', note: String(p.note || 'no backups').slice(0, 200), fields: {}, src: {} });
+    const have = (of['Product Link 2'] ? 1 : 0) + (of['Product Link 3'] ? 1 : 0);
+    const o = await haReportApply(env, id, { stage: 'backups', status: 'done', note: String(p.note || (have + ' backup' + (have === 1 ? '' : 's') + ' passed')).slice(0, 200), fields: {}, src: {} });
     return say({ ok: true, done: true, status: o.status });
   }
   return say({ error: 'unknown kind' }, 400);
