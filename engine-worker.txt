@@ -45334,7 +45334,12 @@ const ROUTES = {
       const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND (?3 = '' OR COALESCE(kind, 'ali') = ?3) ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind).all();
       const jobs = rs.results || [];
       /* a Terapeak job carries its hand-over token (GET /hi/tp) */
-      for (const j of jobs) if (j.kind === 'tp') { try { j.token = (await ctx.env.HOT.get('ha:tpt:' + j.id)) || ''; } catch (e) { j.token = ''; } }
+      for (const j of jobs) if (j.kind === 'tp') {
+        try { j.token = (await ctx.env.HOT.get('ha:tpt:' + j.id)) || ''; } catch (e) { j.token = ''; }
+        /* a job queued before tokens existed, or whose token lapsed, gets one now — without it the page cannot hand its
+           numbers over and the job would be claimed again every 15 minutes (jobs 24/25, 20 Dec) */
+        if (!j.token) { j.token = haRandKey(); try { await ctx.env.HOT.put('ha:tpt:' + j.id, j.token, { expirationTtl: 3600 }); } catch (e) { /* none */ } }
+      }
       if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); }
       return { jobs };
     },
