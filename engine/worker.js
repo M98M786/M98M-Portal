@@ -33859,6 +33859,7 @@ async function hiScan(env, opts) {
     out.kws++; out.new_items += newCount;
   }
   /* sightings older than 12 days leave (the change tracker compares the last two scan days) */
+  if (only) { out.ms = Date.now() - t0; return out; }   /* instant research: no clean-up, no full board rebuild */
   if (out.kws) await env.DB.prepare('DELETE FROM hi_sightings WHERE day < ?1').bind(ukDate(new Date(t0 - 12 * 86400000).toISOString())).run().catch(() => {});
   HOTMEM.delete('hi:board');
   out.ms = Date.now() - t0;
@@ -33939,7 +33940,7 @@ async function hiTrack(env, opts) {
   };
   const list = rs.results || [], step = only ? 10 : 1;
   for (let i = 0; i < list.length && !stop; i += step) await Promise.all(list.slice(i, i + step).map(readOne));
-  if (only) { HOTMEM.delete('hi:board'); out.ms = Date.now() - t0; return out; }
+  if (only) { out.ms = Date.now() - t0; return out; }
   /* the nightly work rides this slot at 02:xx UK: outcomes, re-discovery, old snapshots */
   const ukHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }).format(new Date()));
   if (ukHour === 2) {
@@ -35017,6 +35018,8 @@ async function hiBoard(env, p, ctx) {
   const rules = await hiRules(env), ctxN = await hiContext(env), fleet = await hiFleetIndex(env);
   const kwBy = {}; for (const k of base.kws) kwBy[k.kw] = k;
   const rdBy = {}; for (const r of base.readerCands) (rdBy[r.item_id] = rdBy[r.item_id] || []).push(r);
+  const kwAsk = String(p && p.kw || '').toLowerCase().trim();
+  if (kwAsk && !kwBy[kwAsk]) { const kr = await env.DB.prepare('SELECT * FROM hi_keywords WHERE kw = ?1').bind(kwAsk).first().catch(() => null); if (kr) kwBy[kwAsk] = kr; }
   /* 20 Dec (owner: "build all 10"): the board was the top 400 only and the search box filtered those 400. A typed
      phrase or a keyword chip now searches every candidate on record (title or keyword), scored live. */
   const qx = String(p && p.q || '').toLowerCase().replace(/[^a-z0-9 \-&'+]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -46739,7 +46742,8 @@ const ROUTES = {
       const fresh = !!(have && have.last_scan && Date.now() - Date.parse(have.last_scan) < 6 * 3600000);
       const scan = fresh ? null : await hiScan(ctx.env, { kw });
       const track = await hiTrack(ctx.env, { kw });
-      HOTMEM.delete('hi:board');
+      /* the search answer reads the candidates straight from D1, so the cached board base stays; the new keyword
+         joins the keyword list at the next 3-minute refresh */
       const board = await hiBoard(ctx.env, { preset: p.preset, kw }, ctx);
       return { kw, scanned: !fresh, scan, track, ms: Date.now() - t0, board };
     },
