@@ -280,7 +280,7 @@
     '.hu-track-r.run .st{border-color:#3884ff;border-top-color:transparent;animation:huspin .9s linear infinite}' +
     '@keyframes huspin{to{transform:rotate(360deg)}}' +
     '.hu-track-r .t{color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}' +
-    '.hu-track-r.done .t{color:#2fbf71}.hu-track-r.run .t{color:#7fb2ff}' +
+    '.hu-track-r.done .t{color:#2fbf71}.hu-track-r.run .t{color:#7fb2ff}.hu-track-r.fail .t,.hu-track-r.fail .d{color:#e86a6a}.hu-track-r.fail .st{border-color:#e86a6a}' +
     '.hu-track-r .d{font-size:11px;color:var(--text-3,#8a93a6)}' +
     '.hu-tp-read{display:grid;gap:3px;font-size:12px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,132,255,.07)}' +
     '.hu-tp-read b{display:inline-block;min-width:120px;color:var(--text)}' +
@@ -697,7 +697,7 @@
     var ebayMs = a.ebayMs || 0, base = ebayMs;   /* stage times from the engine count from the job's creation = the press + the eBay read */
     var rows = [
       { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
-      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !done && !err },
+      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !done && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
       { k: 'main', label: 'Main supplier · title · description · source price', d: 'read in Hasib\u2019s Chrome', done: !!st.main || done, ms: st.main ? base + st.main.ms : 0, run: !st.main && !done && !err },
       { k: 'backups', label: 'Backup suppliers 2 & 3', d: 'AliExpress search', done: !!st.backups || done, ms: st.backups ? base + st.backups.ms : 0, run: !!st.main && !st.backups && !done && !err },
     ];
@@ -711,6 +711,7 @@
       rows.map(function (r) {
         var cls = r.done ? 'done' : r.run ? 'run' : '', t;
         if (r.done) { t = 'done · ' + huFmtS(r.ms || el); }
+        else if (r.fail) { cls = 'fail'; t = 'not available'; }
         else if (r.run) { t = 'running ' + huFmtS(el) + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
         else if (err) { t = 'not run'; }
         else { t = 'queued' + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }

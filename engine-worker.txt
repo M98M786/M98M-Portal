@@ -32949,7 +32949,9 @@ async function haTypical(env) {
 }
 async function haTypicalNote(env, stage, ms) {
   if (!(ms > 0) || ms > 1200000) return;
-  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = old ? Math.round(old * 0.7 + ms * 0.3) : ms; await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
+  /* follows a faster system quickly (0.7 weight on a quicker run) and a slower one slowly (0.3), so the "usually" shown
+     on the form reflects the readers as they run now */
+  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = !old ? ms : ms < old ? Math.round(old * 0.3 + ms * 0.7) : Math.round(old * 0.7 + ms * 0.3); await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
 }
 /* queue a Terapeak read for this keyword unless one is cached or already on its way */
 async function haTpQueue(env, email, itemId, kw, primeTitle) {
