@@ -33937,7 +33937,7 @@ async function hiTrack(env, opts) {
     ]);
     out.read++;
   };
-  const list = rs.results || [], step = only ? 5 : 1;
+  const list = rs.results || [], step = only ? 10 : 1;
   for (let i = 0; i < list.length && !stop; i += step) await Promise.all(list.slice(i, i + step).map(readOne));
   if (only) { HOTMEM.delete('hi:board'); out.ms = Date.now() - t0; return out; }
   /* the nightly work rides this slot at 02:xx UK: outcomes, re-discovery, old snapshots */
@@ -35047,7 +35047,8 @@ async function hiBoard(env, p, ctx) {
   const reader = await hiMetaGet(env, 'reader:last');
   const time = await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
   return {
-    preset, rules, rows: rows.slice(0, search ? 600 : 400), search, keywords: base.kws, counts: base.counts, log: base.log, budget, waiting: HI_WAITING,
+    preset, rules, rows: rows.slice(0, search ? 600 : 400), search,
+    keywords: base.kws.map(k => ({ kw: k.kw, category: k.category, source: k.source, added_by: String(k.added_by || '').split('@')[0], active: k.active, last_scan: k.last_scan, scans: k.scans, total_results: k.total_results, prev_results: k.prev_results, new_7d: k.new_7d, best: k.best, note: k.note })), counts: base.counts, log: base.log, budget, waiting: HI_WAITING,
     chrome_last: ((await env.DB.prepare("SELECT MAX(eyes_at) AS t, COUNT(*) AS n FROM supplier_links WHERE eyes_note LIKE '%Hasib''s Chrome%'").first().catch(() => null)) || {}),
     ctx: { cost_ratio: ctxN.cost_ratio, cost_ratio_n: ctxN.cost_ratio_n, ad_cost_fleet: ctxN.ad_cost_fleet, ad_n: ctxN.ad_n, ad_cost_by_cat: ctxN.ad_cost_by_cat, fleet_items: fleet.items.length, fleet_hunts: fleet.hunts.length },
     reader: reader ? { at: reader.at, note: reader.v } : null, time: time ? { n: Number(time.n) || 0, avg_min: round2(time.avg_min) } : null,
