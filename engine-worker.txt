@@ -437,6 +437,7 @@ export default {
         if (buf) return new Response(buf, { headers: { 'content-type': 'image/svg+xml', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' } });
         return new Response('not found', { status: 404 });
       }
+      if (new URL(req.url).pathname === '/hi/tp') { try { await haSchema(env); return await haTpReceive(env, new URL(req.url)); } catch (e) { return new Response('Terapeak hand-over failed: ' + String(e && e.message || e).slice(0, 200), { status: 400, headers: { 'content-type': 'text/plain' } }); } }
     }
     if (req.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405, cors);
 
@@ -32960,10 +32961,65 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
   const recent = new Date(Date.now() - 10 * 60000).toISOString();
   const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND status IN ('pending','running') AND created_at > ?2 LIMIT 1").bind(kw, recent).first();
   if (!open) {
-    await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,'','','pending',?5,'','','','tp')")
+    const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,'','','pending',?5,'','','','tp')")
       .bind(String(email || '').slice(0, 80), String(itemId || ''), kw, String(primeTitle || '').slice(0, 200), new Date().toISOString()).run();
+    /* 20 Dec: the Terapeak tab hands its numbers straight to the engine (GET /hi/tp, see haTpIngest) with this one-off
+       token, so the reader never has to copy 5 KB of figures by hand — the read lands in seconds */
+    const jid = ins && ins.meta && ins.meta.last_row_id;
+    if (jid) { try { await env.HOT.put('ha:tpt:' + jid, haRandKey(), { expirationTtl: 3600 }); } catch (e) { /* the reader then files through reader.py */ } }
   }
   return null;
+}
+function haRandKey() { const rnd = new Uint8Array(24); crypto.getRandomValues(rnd); return Array.from(rnd, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); }
+/* a finished Terapeak read for a kind='tp' job: into the keyword cache (6 h), into every open supplier job of that keyword
+   (their boxes, chips, graph addresses and the stage time the tracker shows), and the job itself closed */
+async function haTpIngest(env, id, tpIn, note) {
+  const prev = await env.DB.prepare("SELECT status, kind, keyword, created_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
+  if (!prev) throw new Error('SAY: Terapeak job not found');
+  const f0 = {}, c0 = {};
+  const tp = await haTerapeakFields(env, tpIn, f0, c0);
+  const nowIso = new Date().toISOString(), nowMs = Date.now();
+  const tpMs = nowMs - Date.parse(prev.created_at);
+  await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
+    .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp }), String(note || '').slice(0, 300)).run();
+  if (tp) {
+    try { await env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
+    await haTypicalNote(env, 'tp', tpMs);
+    const recent = new Date(nowMs - 30 * 60000).toISOString();
+    const sib = await env.DB.prepare("SELECT id, result_json, created_at FROM ha_jobs WHERE kind = 'ali' AND keyword = ?1 AND created_at > ?2").bind(prev.keyword, recent).all();
+    for (const s of (sib.results || [])) {
+      let o = {}; try { o = JSON.parse(s.result_json || '{}') || {}; } catch (e) { o = {}; }
+      if (!o.fields) o = { fields: {}, src: {}, tp: null, stages: {} };
+      const f2 = {}, c2 = {}; await haTerapeakFields(env, tp, f2, c2);
+      o.fields = Object.assign({}, o.fields || {}, f2); o.src = Object.assign({}, o.src || {}, c2); o.tp = tp;
+      o.stages = Object.assign({}, o.stages || {}, { tp: { at: nowIso, ms: nowMs - Date.parse(s.created_at) } });
+      await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(s.id, JSON.stringify(o)).run();
+    }
+  }
+  try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* none */ }
+  return { job_id: id, status: tp ? 'done' : 'error', kind: 'tp', ms: tpMs };
+}
+/* GET /hi/tp?job=<id>&t=<token>&d=<base64 gzip JSON> — the Terapeak tab's own hand-over (top-level navigation is the one
+   channel the Seller Hub page policy leaves open); answers with a page that goes straight back to Terapeak */
+async function haTpReceive(env, url) {
+  const back = 'https://www.ebay.co.uk/sh/research';
+  const page = (msg) => new Response('<!doctype html><meta charset="utf-8"><title>M98M</title><p style="font:14px system-ui">' + msg + '</p><script>setTimeout(function(){location.replace(' + JSON.stringify(back) + ')},400)</script>',
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  const id = Number(url.searchParams.get('job')) || 0, t = String(url.searchParams.get('t') || ''), d = String(url.searchParams.get('d') || '');
+  if (!id || !/^[a-z0-9]{24}$/.test(t)) return page('Terapeak hand-over: bad request');
+  const want = await env.HOT.get('ha:tpt:' + id);
+  if (!want || want !== t) return page('Terapeak hand-over: token not valid (job ' + id + ')');
+  let tp = null, note = '';
+  try {
+    const bin = Uint8Array.from(atob(d.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const txt = url.searchParams.get('e') === 'raw' ? new TextDecoder().decode(bin)
+      : await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const o = JSON.parse(txt);
+    if (o && o.error) note = String(o.error).slice(0, 200); else tp = o;
+  } catch (e) { note = 'Terapeak hand-over could not be read: ' + String(e && e.message || e).slice(0, 120); }
+  if (note === 'signed out') note = 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again';
+  const r = await haTpIngest(env, id, tp, note);
+  return page('Terapeak read for job ' + id + ' received (' + r.status + ') — back to Terapeak…');
 }
 function haItemId(u) {
   const s = String(u || '');
@@ -45111,6 +45167,8 @@ const ROUTES = {
       const kind = p.kind === 'tp' ? 'tp' : p.kind === 'ali' ? 'ali' : '';
       const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND (?3 = '' OR COALESCE(kind, 'ali') = ?3) ORDER BY id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind).all();
       const jobs = rs.results || [];
+      /* a Terapeak job carries its hand-over token (GET /hi/tp) */
+      for (const j of jobs) if (j.kind === 'tp') { try { j.token = (await ctx.env.HOT.get('ha:tpt:' + j.id)) || ''; } catch (e) { j.token = ''; } }
       if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); }
       return { jobs };
     },
@@ -45135,26 +45193,7 @@ const ROUTES = {
       if (!prev) throw new Error('SAY: auto-fill job not found');
       /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
          open supplier job of that keyword, with the stage time the form's tracker shows */
-      if (prev.kind === 'tp') {
-        const tpMs = nowMs - Date.parse(prev.created_at);
-        await ctx.env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-          .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp }), String(p.note || '').slice(0, 300)).run();
-        if (tp) {
-          try { await ctx.env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
-          await haTypicalNote(ctx.env, 'tp', tpMs);
-          const recent = new Date(nowMs - 30 * 60000).toISOString();
-          const sib = await ctx.env.DB.prepare("SELECT id, result_json, created_at FROM ha_jobs WHERE kind = 'ali' AND keyword = ?1 AND created_at > ?2").bind(prev.keyword, recent).all();
-          for (const s of (sib.results || [])) {
-            let o = {}; try { o = JSON.parse(s.result_json || '{}') || {}; } catch (e) { o = {}; }
-            if (!o.fields) o = { fields: {}, src: {}, tp: null, stages: {} };
-            const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2);
-            o.fields = Object.assign({}, o.fields || {}, f2); o.src = Object.assign({}, o.src || {}, c2); o.tp = tp;
-            o.stages = Object.assign({}, o.stages || {}, { tp: { at: nowIso, ms: nowMs - Date.parse(s.created_at) } });
-            await ctx.env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(s.id, JSON.stringify(o)).run();
-          }
-        }
-        return { job_id: id, status: tp ? 'done' : 'error', kind: 'tp', ms: tpMs };
-      }
+      if (prev.kind === 'tp') return await haTpIngest(ctx.env, id, tp, p.note);
       /* a supplier job: every report (main supplier stage, then backups/done) is merged into what the job already holds */
       let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
       if (old && !old.fields) old = { fields: old, src: {}, tp: null, stages: {} };
