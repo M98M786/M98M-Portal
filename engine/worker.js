@@ -32949,7 +32949,7 @@ async function haSchema(env) {
   try { await env.DB.prepare("ALTER TABLE ha_jobs ADD COLUMN kind TEXT DEFAULT 'ali'").run(); } catch (e) { /* already there */ }
   HOTMEM.set('ha:schema', { at: Date.now() });
 }
-const HA_STAGES = ['tp', 'main', 'backups'];
+const HA_STAGES = ['tp', 'main', 'backups', 'write'];   /* write = the reader's listing title + description, filed last (20 Dec) */
 function haTpKey(kw) { return 'ha:tp:' + String(kw || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80); }
 /* typical duration of a stage (ms from the press), a running average over the last runs — the form's "usually 0:58" */
 async function haTypical(env) {

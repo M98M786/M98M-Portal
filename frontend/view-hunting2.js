@@ -695,13 +695,17 @@
     var host = huEl('huAfTrack'); if (!host) { return; }
     var a = HU_AF;
     if (!a || !a.t0) { host.style.display = 'none'; host.innerHTML = ''; if (HU_AF_TICK) { clearInterval(HU_AF_TICK); HU_AF_TICK = 0; } return; }
-    var now = Date.now(), el = now - a.t0, st = a.stages || {}, typ = a.typical || {}, done = a.status === 'done', err = a.status === 'error';
+    /* 20 Dec: the pages file price, image and the backups themselves; the reader's own writing (title + description) lands
+       last as stage 'write' — the run counts as finished when the suppliers are done AND the writing is in (or 3 minutes passed) */
+    var now = Date.now(), el = now - a.t0, st = a.stages || {}, typ = a.typical || {}, err = a.status === 'error';
+    var done = a.status === 'done' && (!!st.write || el > 180000);
     var ebayMs = a.ebayMs || 0, base = ebayMs;   /* stage times from the engine count from the job's creation = the press + the eBay read */
     var rows = [
       { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
       { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
-      { k: 'main', label: 'Main supplier · title · description · source price', d: 'read in Hasib\u2019s Chrome', done: !!st.main || done, ms: st.main ? base + st.main.ms : 0, run: !st.main && !done && !err },
-      { k: 'backups', label: 'Backup suppliers 2 & 3', d: 'AliExpress search', done: !!st.backups || done, ms: st.backups ? base + st.backups.ms : 0, run: !!st.main && !st.backups && !done && !err },
+      { k: 'main', label: 'Main supplier · source price · image', d: 'read in Hasib\u2019s Chrome', done: !!st.main || done, ms: st.main ? base + st.main.ms : 0, run: !st.main && !done && !err },
+      { k: 'backups', label: 'Backup suppliers 2 & 3', d: 'AliExpress search · read in hidden frames', done: !!st.backups || done, ms: st.backups ? base + st.backups.ms : 0, run: !!st.main && !st.backups && !done && !err },
+      { k: 'write', label: 'Listing title + description', d: 'written from the prime listing and the supplier page', done: !!st.write || done, ms: st.write ? base + st.write.ms : 0, run: !!st.main && !st.write && !done && !err },
     ];
     var filled = 0; for (var i = 0; i < HU_FLAT.length; i++) { var x = huEl(HU_FLAT[i].id); if (x && huStr(x.value)) { filled++; } }
     var pct = Math.round(100 * filled / Math.max(1, HU_FLAT.length));
@@ -811,6 +815,14 @@
       huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
       if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); HU_AF.tpShown = true; }
       var st = HU_AF.stages;
+      var writing = d.status === 'done' && !st.write && Date.now() - HU_AF.t0 < 180000;
+      if (writing) {
+        /* the suppliers are in; the reader is still writing the title + description (lands a few seconds later) */
+        huAfMsg('Suppliers finished in ' + huFmtS(Date.now() - HU_AF.t0) + (d.note ? ' — ' + d.note : '') + '. The listing title and description are being written now.');
+        try { localStorage.setItem('m98m:huAf2', JSON.stringify(HU_AF)); } catch (e) {}
+        huAfTrackRender();
+        return;
+      }
       if (d.status === 'done' || d.status === 'error') {
         if (!HU_AF.doneMs) {
           HU_AF.doneMs = Date.now() - HU_AF.t0;
@@ -827,7 +839,7 @@
         return;
       }
       try { localStorage.setItem('m98m:huAf2', JSON.stringify(HU_AF)); } catch (e) {}
-      if (st.main) { huAfMsg('Title, description and source price are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the backup suppliers are being searched.'); }
+      if (st.main) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the backups are being read and the title and description written.'); }
       else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes). The main supplier is being read in Hasib\u2019s Chrome.'); }
       else if (!HU_AF.tpShown) { huAfMsg('eBay research filled. Terapeak and the main supplier are being read now — watch the progress below.'); }
       huAfTrackRender();
