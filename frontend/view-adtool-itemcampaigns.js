@@ -568,6 +568,14 @@
     return '<span class="wla-clash" title="an ad that is not live cannot be charged, so one of the two is wrong">charged with no live ad</span>' +
       '<span class="wla-clash-why">Charged ' + gbp(sp) + ' over the last 3 days while no ad we hold is live. Either the ad went in the meantime, or an ad reading we hold is wrong, and the money is the half to believe.</span>';
   }
+  /* 20 Dec (owner, PPC Final Rules): a listing the rules are holding — waiting for its revision, out of CPC,
+     paused for the night, stopped three days running — says so on its row, in the engine's words */
+  function ppcBadge(it) {
+    var P = it && it.ppc;
+    if (!P || typeof P !== 'object' || !P.label) return '';
+    var hold = !!P.kind;
+    return '<div><span class="wla-peak ' + (hold ? 'off' : 'quiet') + '" title="' + esc(String(P.reason || '') + (P.stage ? ' (stage ' + P.stage + ')' : '')) + '">PPC rules \u00b7 ' + esc(String(P.label)) + '</span></div>';
+  }
   function stateCell(it) {
     var n = num(it.live_count), h;
     /* the row's own verdict sentence, in the engine's words, as the hover. It is the one shared rule
@@ -577,7 +585,7 @@
       h = '<span class="wla-mark" title="' + why + '">in ' + n + ' campaigns</span>';
     } else if (n === 1) { h = '<span class="wla-pill live" title="' + why + '">in one campaign</span>'; }
     else { h = '<span class="wla-none" title="' + why + '">in no campaign</span>'; }
-    return h + billedButIdle(it);
+    return h + billedButIdle(it) + ppcBadge(it);
   }
   /* what this listing has been doing lately, from the two windows the payload already carries */
   function historyCell(it) {

@@ -1092,7 +1092,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261220-0408';
+var BUILD = '20261220-0515';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -4998,6 +4998,14 @@ window.M98M_ADS_ONLY = true;
     return '<span class="wla-clash" title="an ad that is not live cannot be charged, so one of the two is wrong">charged with no live ad</span>' +
       '<span class="wla-clash-why">Charged ' + gbp(sp) + ' over the last 3 days while no ad we hold is live. Either the ad went in the meantime, or an ad reading we hold is wrong, and the money is the half to believe.</span>';
   }
+  /* 20 Dec (owner, PPC Final Rules): a listing the rules are holding — waiting for its revision, out of CPC,
+     paused for the night, stopped three days running — says so on its row, in the engine's words */
+  function ppcBadge(it) {
+    var P = it && it.ppc;
+    if (!P || typeof P !== 'object' || !P.label) return '';
+    var hold = !!P.kind;
+    return '<div><span class="wla-peak ' + (hold ? 'off' : 'quiet') + '" title="' + esc(String(P.reason || '') + (P.stage ? ' (stage ' + P.stage + ')' : '')) + '">PPC rules \u00b7 ' + esc(String(P.label)) + '</span></div>';
+  }
   function stateCell(it) {
     var n = num(it.live_count), h;
     /* the row's own verdict sentence, in the engine's words, as the hover. It is the one shared rule
@@ -5007,7 +5015,7 @@ window.M98M_ADS_ONLY = true;
       h = '<span class="wla-mark" title="' + why + '">in ' + n + ' campaigns</span>';
     } else if (n === 1) { h = '<span class="wla-pill live" title="' + why + '">in one campaign</span>'; }
     else { h = '<span class="wla-none" title="' + why + '">in no campaign</span>'; }
-    return h + billedButIdle(it);
+    return h + billedButIdle(it) + ppcBadge(it);
   }
   /* what this listing has been doing lately, from the two windows the payload already carries */
   function historyCell(it) {
@@ -8903,6 +8911,8 @@ window.M98M_ADS_ONLY = true;
     if (lim != null && PK.band !== 'allday') parts.push('limit \u00a3' + lim.toFixed(2) + ' without a sale');
     if (m.stopped_today) { var st = m.stopped_today; parts.push('<b style="color:var(--bad)">stopped today</b>' + (num(st.spend) != null ? ' at \u00a3' + Number(st.spend).toFixed(2) : '') + (st.mode === 'live' ? ' \u00b7 sent to eBay' : st.mode ? ' \u00b7 ' + esc(st.mode) : '')); }
     if (S.why && PK.band !== 'allday') parts.push((S.boxed ? '<b style="color:var(--warn)">Rerun box</b> \u00b7 ' : '') + esc(S.why));
+    /* 20 Dec (owner, PPC Final Rules): the rules' own state for this row — Waiting for revision and the rest */
+    if (m.ppc && m.ppc.label) parts.push('<b style="color:' + (m.ppc.kind ? 'var(--warn)' : 'var(--text-2)') + '" title="' + esc(String(m.ppc.reason || '')) + '">PPC rules \u00b7 ' + esc(String(m.ppc.label)) + '</b>' + (m.ppc.rev1_due && !m.ppc.kind && /^new/.test(String(m.ppc.stage)) ? ' \u00b7 first revision due ' + esc(String(m.ppc.rev1_due)) : ''));
     if (m.best) parts.push('<span class="pkt-mark">best performing \u00b7 ' + cnt(m.cpc_units) + ' sold via CPC</span>');
     var bl = m.cpc_blacklisted ? (m.blacklist || { by: m.added_by, at: m.added_at, note: m.note }) : null;
     if (bl) parts.push('<b style="color:var(--warn)">CPC BLACKLISTED</b>' + (bl.by ? ' by ' + esc(String(bl.by).split('@')[0]) : '') + (bl.at ? ' on ' + esc(String(bl.at).slice(0, 10)) : '') + (bl.note ? ' \u00b7 ' + esc(bl.note) : ''));
@@ -10119,6 +10129,26 @@ window.M98M_ADS_ONLY = true;
         C.map(function (c) { var st = c.funding === 'COST_PER_SALE' ? (c.ad_status === 'ARCHIVED' ? 'archived' : 'exists (live)') : (c.ad_status || 'unknown'); return '<tr><td>' + adtCampaignLink(c.campaign_id || c.id, c.name) + '</td><td>' + esc(c.funding === 'COST_PER_CLICK' ? 'CPC (Advanced)' : c.funding === 'COST_PER_SALE' ? 'Cost per sale' : c.funding || '?') + '</td><td>' + esc(c.status || '?') + '</td><td>' + adStateCell(c, st, null) + '</td><td class="r">' + esc(c.bid ? c.bid + '%' : '—') + '</td><td class="r">' + (c.budget != null ? gbp(c.budget, 0) : '—') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="at-empty">Not in any campaign we know about.</div>')) + '</div>';
     return h;
   }
+  /* 20 Dec (owner, PPC Final Rules, Rule 19): per-item history — every stop, revision, fresh \u00a35 and move
+     under the rules, with the stage the listing is in now. Drawn only where the engine answers with it. */
+  function ppcPanel(D) {
+    var P = D && D.ppc;
+    if (!P || typeof P !== 'object') return '';
+    var row = P.row, hist = P.history || [], revs = P.revisions || [];
+    var h = '<div class="at-panel" id="atPpcPanel"><h3>PPC rules' + src('PPC rules', 'the rules\u2019 own history') + '</h3>';
+    h += '<div class="at-sub">' + (row && row.label
+      ? 'Now: <b>' + esc(String(row.label)) + '</b>' + (row.reason ? ' \u00b7 ' + esc(String(row.reason)) : '') + (row.rev1_due ? ' \u00b7 first revision due ' + esc(String(row.rev1_due)) + ' UK' : '') + (row.rev2_due ? ' \u00b7 second ' + esc(String(row.rev2_due)) + ' UK' : '')
+      : 'This listing is not under the rules\u2019 own clock (it is judged as an all-day or peak-list item when those rules are on).') + '</div>';
+    if (revs.length) {
+      h += '<div class="at-sub" style="margin-top:6px">Revisions: ' + revs.map(function (r) { return esc(String(r.stage)) + ' ' + (r.back_at ? 'back ' + esc(String(r.back_at).slice(0, 16)) + (r.back_by ? ' by ' + esc(String(r.back_by)) : '') : 'handed over ' + esc(String(r.handed_at || '').slice(0, 16)) + ' (' + esc(String(r.status || '')) + ')') + (r.campaign_id ? ' \u00b7 SQR campaign ' + esc(String(r.campaign_id)) : ''); }).join('; ') + '</div>';
+    }
+    if (!hist.length) return h + '<div class="at-sub" style="margin-top:6px">No stop, revision, fresh \u00a35 or move under the rules yet.</div></div>';
+    h += '<div style="overflow-x:auto;margin-top:8px"><table class="at-tbl"><thead><tr><th>When (UTC)</th><th>Rule</th><th>What</th><th>Reason</th><th>Sent</th></tr></thead><tbody>' +
+      hist.map(function (e) {
+        return '<tr><td>' + esc(String(e.at || '').slice(0, 16)) + '</td><td>' + esc(String(e.rule || '')) + (e.session ? ' \u00b7 ' + esc(String(e.session)) : '') + '</td><td>' + esc(String(e.event || '')) + '</td><td>' + esc(String(e.reason || '')) + '</td><td>' + (Number(e.sent) ? 'sent' : esc(String(e.mode || '\u2014'))) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    return h + '</div>';
+  }
   function draw() {
     var D = AT.data, H = D.header, K = D.kpis || {};
     /* two clocks on one page: today's orders and spend every five minutes, finished days every hour */
@@ -10185,6 +10215,7 @@ window.M98M_ADS_ONLY = true;
           (pc + pf > 0 ? '<div class="at-src" style="margin:2px 0 0" title="' + pc + ' without a cost, ' + pf + ' without fees">' + (pc + pf) + ' order' + (pc + pf === 1 ? '' : 's') + ' not costed yet</div>' : '') + '</td>') + '</tr>';
       }).join('') + '</tbody></table></div></div>';
     h += wherePanel(D);
+    h += ppcPanel(D);
     /* yesterday hour by hour + all-time daily. "Yesterday's behaviour" had the 28-day time slots
        beside it; the slots are one of the four pattern blocks and have gone down to the window
        selector with the other three, so the 24-hour chart has the width to itself. */
@@ -12749,9 +12780,65 @@ window.M98M_ADS_ONLY = true;
       toast((e && e.message) || 'That could not be saved.');
     });
   }
+  /* ══ PPC AUTOMATION — THE FINAL RULES (owner, 20 Dec 2026) ═══════════════════════════════════════════
+     Every rule is behind its own switch, off until Hasib turns it on. The rules, their names and whether
+     each is on come from the engine's own answer (adtoolFlags.ppc_rules), so a rule the engine grows is
+     listed here without this page knowing its spelling. The write is the page's existing one. ══ */
+  function ppcRules() { return (ST.flags && Array.isArray(ST.flags.ppc_rules)) ? ST.flags.ppc_rules : null; }
+  function ppcBlock() {
+    var R = ppcRules();
+    var h = '<div class="an-panel" id="stPpc"><h3>PPC Automation \u2014 The Final Rules' + src('PPC rules', 'switches') + '</h3>' +
+      '<div class="an-sub">The owner\'s rules of 20 December 2026, each behind its own switch. <b>Off</b> is the system doing nothing under that rule; ' +
+      '<b>On</b> is the portal reading each item\'s numbers, deciding and running the trigger. The portal pauses a CPC ad and never ends, removes or archives one. ' +
+      'Nothing is sent to eBay for an account whose live switch below is off: the decision is written down as would-send.</div>';
+    if (!R) {
+      h += '<div class="an-note">The rules could not be read' + (ST.flagsErr ? ': ' + esc(ST.flagsErr) : ' (the engine answering is older than this page)') + '.</div>';
+      return h + '</div>';
+    }
+    var on = R.filter(function (r) { return r && r.on; }).length;
+    h += '<div class="an-sub" style="margin-bottom:6px"><b>' + on + ' of ' + R.length + '</b> switched on.</div>';
+    h += '<table class="st-cfg"><thead><tr><th>Rule</th><th>Switch</th><th>Stored</th>' + (mayEditCfg() ? '<th></th>' : '') + '</tr></thead><tbody>';
+    h += R.map(function (r) {
+      var row = flagRow(String(r.key));
+      return '<tr><td><b>' + esc(String(r.n) === 'readings' ? 'Readings' : 'Rule ' + r.n) + '</b> \u00b7 ' + esc(String(r.name || '')) + '<div><code>' + esc(String(r.key)) + '</code></div></td>' +
+        '<td class="v"><b style="color:' + (r.on ? 'var(--ok,#5fbf7a)' : 'var(--text-3)') + '">' + (r.on ? 'ON' : 'off') + '</b></td>' +
+        '<td class="v">' + (row && row.value !== '' && row.value != null
+          ? esc(String(row.value)) + (row.updated_at ? '<div class="an-sub" style="margin:2px 0 0;font-weight:400">set ' + esc(String(row.updated_at).slice(0, 16)) + '</div>' : '')
+          : '<span class="st-unset">not set: off</span>') + '</td>' +
+        (mayEditCfg() ? '<td><button class="an-btn" style="padding:3px 9px;font-size:11px" data-stppc="' + esc(String(r.key)) + '|' + (r.on ? 'off' : 'on') + '"' +
+          (ST.busy === String(r.key) ? ' disabled' : '') + '>' + (r.on ? 'Switch off' : 'Switch on') + '</button></td>' : '') + '</tr>';
+    }).join('');
+    h += '</tbody></table><div class="an-sub" style="margin-top:8px">' +
+      (mayEditCfg() ? 'A switch is written to the portal\'s own settings with who turned it, and the engine reads it on its next tick (two minutes at most; the night and dawn jobs at their hours). ' : 'These are read-only for your role. ') +
+      'The dry run of each rule, and every stop, revision, fresh \u00a35 and move, are on the Ads command centre and under each listing\'s Product history.</div>';
+    return h + '</div>';
+  }
+  function setPpc(spec, el) {
+    if (ST.busy) return;
+    var parts = String(spec || '').split('|'), key = parts[0], to = parts[1] === 'on' ? 'on' : 'off';
+    var R = ppcRules() || [], rule = null;
+    for (var i = 0; i < R.length; i++) { if (String(R[i].key) === key) rule = R[i]; }
+    if (!rule) { toast('That is not a rule this page can switch.'); return; }
+    if (!confirm((to === 'on' ? 'Switch ON ' : 'Switch OFF ') + (String(rule.n) === 'readings' ? 'the readings' : 'rule ' + rule.n) + ': ' + String(rule.name || '') + '?\n\n' +
+      (to === 'on' ? 'From its next tick the engine decides and runs this rule for every account whose live switch is on; the others are written down as would-send.' : 'The engine stops deciding under this rule from its next tick. Nothing already sent is undone.'))) return;
+    ST.busy = key;
+    if (el) el.disabled = true;
+    api('adtoolFlags', { set: { key: key, value: to } }).then(function () {
+      ST.busy = '';
+      toast((String(rule.n) === 'readings' ? 'Readings' : 'Rule ' + rule.n) + ' switched ' + to);
+      ST.flags = null; ST.plan = null;
+      loadCfg();
+    })['catch'](function (e) {
+      ST.busy = '';
+      if (el) el.disabled = false;
+      toast((e && e.message) || 'That could not be saved.');
+    });
+  }
   function paintCfg() {
     var el = $('stCfg'); if (!el) return;
-    el.innerHTML = cfgBlock() + freshBlock();
+    el.innerHTML = ppcBlock() + cfgBlock() + freshBlock();
+    var ps = el.querySelectorAll('[data-stppc]');
+    for (var q = 0; q < ps.length; q++) ps[q].onclick = function () { setPpc(this.getAttribute('data-stppc'), this); };
     var bs = el.querySelectorAll('[data-stcfg]');
     for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { setCfg(this.getAttribute('data-stcfg'), this); };
     var xs = el.querySelectorAll('[data-stcfgx]');
@@ -12761,7 +12848,8 @@ window.M98M_ADS_ONLY = true;
   }
   function loadCfg() {
     if (!$('stCfg')) return;
-    $('stCfg').innerHTML = '<div class="an-panel"><h3>Pattern engine settings</h3><div class="an-empty">Loading…</div></div>' +
+    $('stCfg').innerHTML = '<div class="an-panel"><h3>PPC Automation \u2014 The Final Rules</h3><div class="an-empty">Loading…</div></div>' +
+      '<div class="an-panel"><h3>Pattern engine settings</h3><div class="an-empty">Loading…</div></div>' +
       '<div class="an-panel"><h3>How old a figure may be before the page says so</h3><div class="an-empty">Loading…</div></div>';
     var a = api('adtoolFlags', {}).then(function (D) { ST.flags = D || {}; ST.flagsErr = ''; })
       ['catch'](function (e) { ST.flags = null; ST.flagsErr = (e && e.message) || 'the settings could not be read'; });
@@ -13729,10 +13817,14 @@ window.M98M_ADS_ONLY = true;
      \u00a33 or more spent over the window and under N\u00d7 of credited sales for each \u00a31 of it */
   var AC_ROAS_LINES = [2, 3, 4, 5];
   AC_ROAS_LINES.forEach(function (n) {
-    AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n); }, sortKey: 'roas_14d', asc: true,
+    AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n) && acRunning(r); }, sortKey: 'roas_14d', asc: true,
       what: function () { return 'bring back under ' + n + '\u00d7 what they spent on ads over ' + acWinWords() + ' (\u00a33 or more spent)'; } };
   });
   function acUnderRoas(r, n) { var sp = acNum(r.spend_14d) || 0, ro = r.roas_14d; return sp >= 3 && ro != null && Number(ro) < n; }
+  /* 20 Dec (owner, PPC Final Rules, Rule 19): the under-ROAS lists carry RUNNING items only — a listing whose
+     CPC ad is paused is already stopped and belongs in the box of stops, not in a list of things to act on.
+     An engine answer without the flag (older) filters nothing, so a row is never hidden on a guess. */
+  function acRunning(r) { return r.cpc_live === undefined || r.cpc_live === null ? true : !!r.cpc_live; }
   /* the ROAS line of the tile in focus, or 0 when the tile in focus is not a ROAS one */
   function acFocusLine() { var f = AC_FOCUS[AC.focus]; return f && f.line ? f.line : 0; }
   /* 19 Dec (owner): "if I press the Product history button, every one of those listings' history comes;
@@ -14723,7 +14815,7 @@ VIEW_CSS.push(
          listings under its line on \u00a33 or more of spend, each opening its own list below like the others.
          Spend-only readers see no ROAS, so they see none of the four. */
       var roasTiles = acSpendOnly(d) ? '' : AC_ROAS_LINES.map(function (n) {
-        var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n); }).length;
+        var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n) && acRunning(r); }).length;
         return tile('roas' + n, cnt ? 'bad' : '', 'ROAS under ' + n + '\u00d7 \u00b7 ' + esc(acWin(d)), cnt, 'on \u00a33+ of ad spend');
       }).join('');
       /* 27 Nov (owner): "a box with the overall ROAS of all accounts" — today's live figure, the
@@ -14769,6 +14861,21 @@ VIEW_CSS.push(
                 : ' · <b>' + acGBP(PS.spend_since) + '</b> spent since')) +
           (PS.problem ? ' · ' + esc(String(PS.problem)) : '') + '.</div>';
       }
+      /* 20 Dec (owner, PPC Final Rules, Rule 19): ADS STOPPED BY THE SYSTEM TODAY — item, day and the exact
+         reason, from the rules' own history. Drawn only where the engine answers with it (null is not nought). */
+      var SS = d.ppc_stops_today;
+      if (SS && acNum(SS.count) != null) {
+        h += '<div class="ac-split-note" style="margin:-4px 0 10px"><b>Ads stopped by the system today: ' + SS.count + '</b>' +
+          (Number(SS.count) === 0 ? ' \u2014 none.' : ' <button class="minibtn" data-ac-stops="1" style="margin-left:8px">' + (AC.showStops ? 'Hide the list' : 'Show the list') + '</button>') + '</div>';
+        if (AC.showStops && (SS.rows || []).length) {
+          h += '<div style="overflow-x:auto;margin:-4px 0 12px"><table class="ac-tbl" style="font-size:12px"><thead><tr><th>When (UTC)</th><th>Listing</th><th>Account</th><th>Rule</th><th>What</th><th>Exact reason</th><th>Sent</th></tr></thead><tbody>' +
+            SS.rows.map(function (r) {
+              return '<tr><td>' + esc(String(r.at || '').slice(11, 16)) + '</td><td>' + esc(String(r.item_id)) + (r.title ? ' \u00b7 ' + esc(String(r.title).slice(0, 48)) : '') + '</td><td>' + esc(String(r.account || '')) + '</td>' +
+                '<td>' + esc(String(r.rule || '')) + (r.session ? ' \u00b7 ' + esc(String(r.session)) : '') + '</td><td>' + esc(String(r.event || '')) + '</td><td>' + esc(String(r.reason || '')) + '</td>' +
+                '<td>' + (r.sent ? 'sent' : esc(String(r.mode || 'not sent'))) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        }
+      }
       /* 27 Nov (owner): the organic-versus-promoted block moved to the Business overview, before
          This month at a glance, where it carries the sales chart's own controls */
       /* 27 Nov (owner): the Day-by-day table is gone; the account-to-account spend / revenue / ROAS
@@ -14794,6 +14901,9 @@ VIEW_CSS.push(
         esc(String(d.updated_at || '—')) + ' UTC · ' + esc(String(d.note || '')) + '</p>';
       box.innerHTML = h;
       if (typeof after === 'function') { try { after(); requestAnimationFrame(after); } catch (e) {} }
+      /* 20 Dec (PPC Final Rules): the box of system stops opens and closes from the answer in hand, no second read */
+      var sbt = box.querySelector('[data-ac-stops]');
+      if (sbt) { sbt.onclick = function () { AC.showStops = !AC.showStops; paintBoard(d); }; }
       Array.prototype.forEach.call(box.querySelectorAll('[data-ac-tile]'), function (t) {
         var go = function () { acFocus(t.getAttribute('data-ac-tile')); };
         t.onclick = go;

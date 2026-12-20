@@ -36,10 +36,14 @@
      \u00a33 or more spent over the window and under N\u00d7 of credited sales for each \u00a31 of it */
   var AC_ROAS_LINES = [2, 3, 4, 5];
   AC_ROAS_LINES.forEach(function (n) {
-    AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n); }, sortKey: 'roas_14d', asc: true,
+    AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n) && acRunning(r); }, sortKey: 'roas_14d', asc: true,
       what: function () { return 'bring back under ' + n + '\u00d7 what they spent on ads over ' + acWinWords() + ' (\u00a33 or more spent)'; } };
   });
   function acUnderRoas(r, n) { var sp = acNum(r.spend_14d) || 0, ro = r.roas_14d; return sp >= 3 && ro != null && Number(ro) < n; }
+  /* 20 Dec (owner, PPC Final Rules, Rule 19): the under-ROAS lists carry RUNNING items only — a listing whose
+     CPC ad is paused is already stopped and belongs in the box of stops, not in a list of things to act on.
+     An engine answer without the flag (older) filters nothing, so a row is never hidden on a guess. */
+  function acRunning(r) { return r.cpc_live === undefined || r.cpc_live === null ? true : !!r.cpc_live; }
   /* the ROAS line of the tile in focus, or 0 when the tile in focus is not a ROAS one */
   function acFocusLine() { var f = AC_FOCUS[AC.focus]; return f && f.line ? f.line : 0; }
   /* 19 Dec (owner): "if I press the Product history button, every one of those listings' history comes;
@@ -1030,7 +1034,7 @@ VIEW_CSS.push(
          listings under its line on \u00a33 or more of spend, each opening its own list below like the others.
          Spend-only readers see no ROAS, so they see none of the four. */
       var roasTiles = acSpendOnly(d) ? '' : AC_ROAS_LINES.map(function (n) {
-        var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n); }).length;
+        var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n) && acRunning(r); }).length;
         return tile('roas' + n, cnt ? 'bad' : '', 'ROAS under ' + n + '\u00d7 \u00b7 ' + esc(acWin(d)), cnt, 'on \u00a33+ of ad spend');
       }).join('');
       /* 27 Nov (owner): "a box with the overall ROAS of all accounts" — today's live figure, the
@@ -1076,6 +1080,21 @@ VIEW_CSS.push(
                 : ' · <b>' + acGBP(PS.spend_since) + '</b> spent since')) +
           (PS.problem ? ' · ' + esc(String(PS.problem)) : '') + '.</div>';
       }
+      /* 20 Dec (owner, PPC Final Rules, Rule 19): ADS STOPPED BY THE SYSTEM TODAY — item, day and the exact
+         reason, from the rules' own history. Drawn only where the engine answers with it (null is not nought). */
+      var SS = d.ppc_stops_today;
+      if (SS && acNum(SS.count) != null) {
+        h += '<div class="ac-split-note" style="margin:-4px 0 10px"><b>Ads stopped by the system today: ' + SS.count + '</b>' +
+          (Number(SS.count) === 0 ? ' \u2014 none.' : ' <button class="minibtn" data-ac-stops="1" style="margin-left:8px">' + (AC.showStops ? 'Hide the list' : 'Show the list') + '</button>') + '</div>';
+        if (AC.showStops && (SS.rows || []).length) {
+          h += '<div style="overflow-x:auto;margin:-4px 0 12px"><table class="ac-tbl" style="font-size:12px"><thead><tr><th>When (UTC)</th><th>Listing</th><th>Account</th><th>Rule</th><th>What</th><th>Exact reason</th><th>Sent</th></tr></thead><tbody>' +
+            SS.rows.map(function (r) {
+              return '<tr><td>' + esc(String(r.at || '').slice(11, 16)) + '</td><td>' + esc(String(r.item_id)) + (r.title ? ' \u00b7 ' + esc(String(r.title).slice(0, 48)) : '') + '</td><td>' + esc(String(r.account || '')) + '</td>' +
+                '<td>' + esc(String(r.rule || '')) + (r.session ? ' \u00b7 ' + esc(String(r.session)) : '') + '</td><td>' + esc(String(r.event || '')) + '</td><td>' + esc(String(r.reason || '')) + '</td>' +
+                '<td>' + (r.sent ? 'sent' : esc(String(r.mode || 'not sent'))) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        }
+      }
       /* 27 Nov (owner): the organic-versus-promoted block moved to the Business overview, before
          This month at a glance, where it carries the sales chart's own controls */
       /* 27 Nov (owner): the Day-by-day table is gone; the account-to-account spend / revenue / ROAS
@@ -1101,6 +1120,9 @@ VIEW_CSS.push(
         esc(String(d.updated_at || '—')) + ' UTC · ' + esc(String(d.note || '')) + '</p>';
       box.innerHTML = h;
       if (typeof after === 'function') { try { after(); requestAnimationFrame(after); } catch (e) {} }
+      /* 20 Dec (PPC Final Rules): the box of system stops opens and closes from the answer in hand, no second read */
+      var sbt = box.querySelector('[data-ac-stops]');
+      if (sbt) { sbt.onclick = function () { AC.showStops = !AC.showStops; paintBoard(d); }; }
       Array.prototype.forEach.call(box.querySelectorAll('[data-ac-tile]'), function (t) {
         var go = function () { acFocus(t.getAttribute('data-ac-tile')); };
         t.onclick = go;

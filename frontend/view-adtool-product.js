@@ -611,6 +611,26 @@
         C.map(function (c) { var st = c.funding === 'COST_PER_SALE' ? (c.ad_status === 'ARCHIVED' ? 'archived' : 'exists (live)') : (c.ad_status || 'unknown'); return '<tr><td>' + adtCampaignLink(c.campaign_id || c.id, c.name) + '</td><td>' + esc(c.funding === 'COST_PER_CLICK' ? 'CPC (Advanced)' : c.funding === 'COST_PER_SALE' ? 'Cost per sale' : c.funding || '?') + '</td><td>' + esc(c.status || '?') + '</td><td>' + adStateCell(c, st, null) + '</td><td class="r">' + esc(c.bid ? c.bid + '%' : '—') + '</td><td class="r">' + (c.budget != null ? gbp(c.budget, 0) : '—') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="at-empty">Not in any campaign we know about.</div>')) + '</div>';
     return h;
   }
+  /* 20 Dec (owner, PPC Final Rules, Rule 19): per-item history — every stop, revision, fresh \u00a35 and move
+     under the rules, with the stage the listing is in now. Drawn only where the engine answers with it. */
+  function ppcPanel(D) {
+    var P = D && D.ppc;
+    if (!P || typeof P !== 'object') return '';
+    var row = P.row, hist = P.history || [], revs = P.revisions || [];
+    var h = '<div class="at-panel" id="atPpcPanel"><h3>PPC rules' + src('PPC rules', 'the rules\u2019 own history') + '</h3>';
+    h += '<div class="at-sub">' + (row && row.label
+      ? 'Now: <b>' + esc(String(row.label)) + '</b>' + (row.reason ? ' \u00b7 ' + esc(String(row.reason)) : '') + (row.rev1_due ? ' \u00b7 first revision due ' + esc(String(row.rev1_due)) + ' UK' : '') + (row.rev2_due ? ' \u00b7 second ' + esc(String(row.rev2_due)) + ' UK' : '')
+      : 'This listing is not under the rules\u2019 own clock (it is judged as an all-day or peak-list item when those rules are on).') + '</div>';
+    if (revs.length) {
+      h += '<div class="at-sub" style="margin-top:6px">Revisions: ' + revs.map(function (r) { return esc(String(r.stage)) + ' ' + (r.back_at ? 'back ' + esc(String(r.back_at).slice(0, 16)) + (r.back_by ? ' by ' + esc(String(r.back_by)) : '') : 'handed over ' + esc(String(r.handed_at || '').slice(0, 16)) + ' (' + esc(String(r.status || '')) + ')') + (r.campaign_id ? ' \u00b7 SQR campaign ' + esc(String(r.campaign_id)) : ''); }).join('; ') + '</div>';
+    }
+    if (!hist.length) return h + '<div class="at-sub" style="margin-top:6px">No stop, revision, fresh \u00a35 or move under the rules yet.</div></div>';
+    h += '<div style="overflow-x:auto;margin-top:8px"><table class="at-tbl"><thead><tr><th>When (UTC)</th><th>Rule</th><th>What</th><th>Reason</th><th>Sent</th></tr></thead><tbody>' +
+      hist.map(function (e) {
+        return '<tr><td>' + esc(String(e.at || '').slice(0, 16)) + '</td><td>' + esc(String(e.rule || '')) + (e.session ? ' \u00b7 ' + esc(String(e.session)) : '') + '</td><td>' + esc(String(e.event || '')) + '</td><td>' + esc(String(e.reason || '')) + '</td><td>' + (Number(e.sent) ? 'sent' : esc(String(e.mode || '\u2014'))) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    return h + '</div>';
+  }
   function draw() {
     var D = AT.data, H = D.header, K = D.kpis || {};
     /* two clocks on one page: today's orders and spend every five minutes, finished days every hour */
@@ -677,6 +697,7 @@
           (pc + pf > 0 ? '<div class="at-src" style="margin:2px 0 0" title="' + pc + ' without a cost, ' + pf + ' without fees">' + (pc + pf) + ' order' + (pc + pf === 1 ? '' : 's') + ' not costed yet</div>' : '') + '</td>') + '</tr>';
       }).join('') + '</tbody></table></div></div>';
     h += wherePanel(D);
+    h += ppcPanel(D);
     /* yesterday hour by hour + all-time daily. "Yesterday's behaviour" had the 28-day time slots
        beside it; the slots are one of the four pattern blocks and have gone down to the window
        selector with the other three, so the 24-hour chart has the width to itself. */

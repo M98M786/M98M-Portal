@@ -1982,6 +1982,8 @@
     if (lim != null && PK.band !== 'allday') parts.push('limit \u00a3' + lim.toFixed(2) + ' without a sale');
     if (m.stopped_today) { var st = m.stopped_today; parts.push('<b style="color:var(--bad)">stopped today</b>' + (num(st.spend) != null ? ' at \u00a3' + Number(st.spend).toFixed(2) : '') + (st.mode === 'live' ? ' \u00b7 sent to eBay' : st.mode ? ' \u00b7 ' + esc(st.mode) : '')); }
     if (S.why && PK.band !== 'allday') parts.push((S.boxed ? '<b style="color:var(--warn)">Rerun box</b> \u00b7 ' : '') + esc(S.why));
+    /* 20 Dec (owner, PPC Final Rules): the rules' own state for this row — Waiting for revision and the rest */
+    if (m.ppc && m.ppc.label) parts.push('<b style="color:' + (m.ppc.kind ? 'var(--warn)' : 'var(--text-2)') + '" title="' + esc(String(m.ppc.reason || '')) + '">PPC rules \u00b7 ' + esc(String(m.ppc.label)) + '</b>' + (m.ppc.rev1_due && !m.ppc.kind && /^new/.test(String(m.ppc.stage)) ? ' \u00b7 first revision due ' + esc(String(m.ppc.rev1_due)) : ''));
     if (m.best) parts.push('<span class="pkt-mark">best performing \u00b7 ' + cnt(m.cpc_units) + ' sold via CPC</span>');
     var bl = m.cpc_blacklisted ? (m.blacklist || { by: m.added_by, at: m.added_at, note: m.note }) : null;
     if (bl) parts.push('<b style="color:var(--warn)">CPC BLACKLISTED</b>' + (bl.by ? ' by ' + esc(String(bl.by).split('@')[0]) : '') + (bl.at ? ' on ' + esc(String(bl.at).slice(0, 10)) : '') + (bl.note ? ' \u00b7 ' + esc(bl.note) : ''));

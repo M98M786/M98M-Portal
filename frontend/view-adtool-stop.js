@@ -377,9 +377,65 @@
       toast((e && e.message) || 'That could not be saved.');
     });
   }
+  /* ══ PPC AUTOMATION — THE FINAL RULES (owner, 20 Dec 2026) ═══════════════════════════════════════════
+     Every rule is behind its own switch, off until Hasib turns it on. The rules, their names and whether
+     each is on come from the engine's own answer (adtoolFlags.ppc_rules), so a rule the engine grows is
+     listed here without this page knowing its spelling. The write is the page's existing one. ══ */
+  function ppcRules() { return (ST.flags && Array.isArray(ST.flags.ppc_rules)) ? ST.flags.ppc_rules : null; }
+  function ppcBlock() {
+    var R = ppcRules();
+    var h = '<div class="an-panel" id="stPpc"><h3>PPC Automation \u2014 The Final Rules' + src('PPC rules', 'switches') + '</h3>' +
+      '<div class="an-sub">The owner\'s rules of 20 December 2026, each behind its own switch. <b>Off</b> is the system doing nothing under that rule; ' +
+      '<b>On</b> is the portal reading each item\'s numbers, deciding and running the trigger. The portal pauses a CPC ad and never ends, removes or archives one. ' +
+      'Nothing is sent to eBay for an account whose live switch below is off: the decision is written down as would-send.</div>';
+    if (!R) {
+      h += '<div class="an-note">The rules could not be read' + (ST.flagsErr ? ': ' + esc(ST.flagsErr) : ' (the engine answering is older than this page)') + '.</div>';
+      return h + '</div>';
+    }
+    var on = R.filter(function (r) { return r && r.on; }).length;
+    h += '<div class="an-sub" style="margin-bottom:6px"><b>' + on + ' of ' + R.length + '</b> switched on.</div>';
+    h += '<table class="st-cfg"><thead><tr><th>Rule</th><th>Switch</th><th>Stored</th>' + (mayEditCfg() ? '<th></th>' : '') + '</tr></thead><tbody>';
+    h += R.map(function (r) {
+      var row = flagRow(String(r.key));
+      return '<tr><td><b>' + esc(String(r.n) === 'readings' ? 'Readings' : 'Rule ' + r.n) + '</b> \u00b7 ' + esc(String(r.name || '')) + '<div><code>' + esc(String(r.key)) + '</code></div></td>' +
+        '<td class="v"><b style="color:' + (r.on ? 'var(--ok,#5fbf7a)' : 'var(--text-3)') + '">' + (r.on ? 'ON' : 'off') + '</b></td>' +
+        '<td class="v">' + (row && row.value !== '' && row.value != null
+          ? esc(String(row.value)) + (row.updated_at ? '<div class="an-sub" style="margin:2px 0 0;font-weight:400">set ' + esc(String(row.updated_at).slice(0, 16)) + '</div>' : '')
+          : '<span class="st-unset">not set: off</span>') + '</td>' +
+        (mayEditCfg() ? '<td><button class="an-btn" style="padding:3px 9px;font-size:11px" data-stppc="' + esc(String(r.key)) + '|' + (r.on ? 'off' : 'on') + '"' +
+          (ST.busy === String(r.key) ? ' disabled' : '') + '>' + (r.on ? 'Switch off' : 'Switch on') + '</button></td>' : '') + '</tr>';
+    }).join('');
+    h += '</tbody></table><div class="an-sub" style="margin-top:8px">' +
+      (mayEditCfg() ? 'A switch is written to the portal\'s own settings with who turned it, and the engine reads it on its next tick (two minutes at most; the night and dawn jobs at their hours). ' : 'These are read-only for your role. ') +
+      'The dry run of each rule, and every stop, revision, fresh \u00a35 and move, are on the Ads command centre and under each listing\'s Product history.</div>';
+    return h + '</div>';
+  }
+  function setPpc(spec, el) {
+    if (ST.busy) return;
+    var parts = String(spec || '').split('|'), key = parts[0], to = parts[1] === 'on' ? 'on' : 'off';
+    var R = ppcRules() || [], rule = null;
+    for (var i = 0; i < R.length; i++) { if (String(R[i].key) === key) rule = R[i]; }
+    if (!rule) { toast('That is not a rule this page can switch.'); return; }
+    if (!confirm((to === 'on' ? 'Switch ON ' : 'Switch OFF ') + (String(rule.n) === 'readings' ? 'the readings' : 'rule ' + rule.n) + ': ' + String(rule.name || '') + '?\n\n' +
+      (to === 'on' ? 'From its next tick the engine decides and runs this rule for every account whose live switch is on; the others are written down as would-send.' : 'The engine stops deciding under this rule from its next tick. Nothing already sent is undone.'))) return;
+    ST.busy = key;
+    if (el) el.disabled = true;
+    api('adtoolFlags', { set: { key: key, value: to } }).then(function () {
+      ST.busy = '';
+      toast((String(rule.n) === 'readings' ? 'Readings' : 'Rule ' + rule.n) + ' switched ' + to);
+      ST.flags = null; ST.plan = null;
+      loadCfg();
+    })['catch'](function (e) {
+      ST.busy = '';
+      if (el) el.disabled = false;
+      toast((e && e.message) || 'That could not be saved.');
+    });
+  }
   function paintCfg() {
     var el = $('stCfg'); if (!el) return;
-    el.innerHTML = cfgBlock() + freshBlock();
+    el.innerHTML = ppcBlock() + cfgBlock() + freshBlock();
+    var ps = el.querySelectorAll('[data-stppc]');
+    for (var q = 0; q < ps.length; q++) ps[q].onclick = function () { setPpc(this.getAttribute('data-stppc'), this); };
     var bs = el.querySelectorAll('[data-stcfg]');
     for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { setCfg(this.getAttribute('data-stcfg'), this); };
     var xs = el.querySelectorAll('[data-stcfgx]');
@@ -389,7 +445,8 @@
   }
   function loadCfg() {
     if (!$('stCfg')) return;
-    $('stCfg').innerHTML = '<div class="an-panel"><h3>Pattern engine settings</h3><div class="an-empty">Loading…</div></div>' +
+    $('stCfg').innerHTML = '<div class="an-panel"><h3>PPC Automation \u2014 The Final Rules</h3><div class="an-empty">Loading…</div></div>' +
+      '<div class="an-panel"><h3>Pattern engine settings</h3><div class="an-empty">Loading…</div></div>' +
       '<div class="an-panel"><h3>How old a figure may be before the page says so</h3><div class="an-empty">Loading…</div></div>';
     var a = api('adtoolFlags', {}).then(function (D) { ST.flags = D || {}; ST.flagsErr = ''; })
       ['catch'](function (e) { ST.flags = null; ST.flagsErr = (e && e.message) || 'the settings could not be read'; });
