@@ -842,7 +842,7 @@
         return;
       }
       try { localStorage.setItem('m98m:huAf2', JSON.stringify(HU_AF)); } catch (e) {}
-      if (st.main) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the backups are being read and the title and description written.'); }
+      if (st.main) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. Links 2 and 3 are for the team to add.'); }
       else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes). The main supplier is being read in Hasib\u2019s Chrome.'); }
       else if (!HU_AF.tpShown) { huAfMsg('eBay research filled. Terapeak and the main supplier are being read now — watch the progress below.'); }
       huAfTrackRender();

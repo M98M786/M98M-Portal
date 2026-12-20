@@ -33110,7 +33110,7 @@ export async function main(job, tok, url) {
   const here = (location.pathname.match(/\/item\/(\d{7,})/) || [])[1] || '';
   const r = want && want !== here ? await readIn(want, 25000, true) : JSON.parse(await read());
   const e = await post(job, tok, { kind: 'main', read: r });
-  return JSON.stringify({ engine: e, page: { title: r.title, price: r.price, ship: r.ship, delivery: r.delivery, rating: r.rating, sold: r.sold, sku_n: r.sku_n, choice: r.choice, exists: r.exists, robot: r.robot } });
+  return JSON.stringify({ engine: e, page: { title: r.title, price: r.price, ship: r.ship, delivery: r.delivery, rating: r.rating, sold: r.sold, sku_n: r.sku_n, choice: r.choice, exists: r.exists, robot: r.robot, read_ms: r.ms || null } });
 }
 /* a candidate product page opened in a hidden same-origin iframe (AliExpress sets no frame rule for its own origin):
    the same reader runs on the frame's document, so the search tab reads every backup at once, no navigation */
@@ -33353,7 +33353,12 @@ async function haAfReceive(env, req) {
     if (!r) return say({ error: 'no read' }, 400);
     if (r.robot) { const o = await haReportApply(env, id, { stage: 'main', status: 'robot', note: robotNote, fields: {}, src: {} }); return say({ ok: true, robot: true, status: o.status }); }
     const f = {}, src = {}, url = itemUrl(prev.ali_url);
-    const sim = hiSim(hiTokens(prev.prime_title), hiTokens(r.title), null);
+    /* a different product = the supplier title shares under half of the keyword's words AND little of the prime title,
+       counted plural-tolerant ("trays" = "tray"; job 48 rejected a right supplier on plurals) */
+    const sg = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/s$/, '') : w;
+    const aT = hiTokens(r.title).map(sg), kT = hiTokens(prev.keyword || '').map(sg);
+    const kwHit = kT.length ? kT.filter(w => aT.indexOf(w) >= 0).length / kT.length : 0;
+    const sim = Math.max(hiSim(hiTokens(prev.prime_title).map(sg), aT, null) * 2, kwHit >= 0.5 ? 1 : 0);
     let note = '';
     if (r.exists === false) note = 'main supplier link is dead \u2014 pick a new Product Link 1';
     else if (!r.title) note = 'the main supplier page did not load in time \u2014 press Auto-fill again';
