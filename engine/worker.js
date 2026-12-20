@@ -32956,7 +32956,7 @@ async function haTypicalNote(env, stage, ms) {
   if (!(ms > 0) || ms > 1200000) return;
   /* follows a faster system quickly (0.7 weight on a quicker run) and a slower one slowly (0.3), so the "usually" shown
      on the form reflects the readers as they run now */
-  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = !old ? ms : ms < old / 4 ? ms : ms < old ? Math.round(old * 0.3 + ms * 0.7) : Math.round(old * 0.7 + ms * 0.3); await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
+  try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = !old ? ms : ms < old / 3 ? ms : ms < old ? Math.round(old * 0.3 + ms * 0.7) : Math.round(old * 0.7 + ms * 0.3); await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
 }
 /* queue a Terapeak read for this keyword unless one is cached or already on its way */
 async function haTpQueue(env, email, itemId, kw, primeTitle) {
@@ -45355,7 +45355,7 @@ const ROUTES = {
          the Terapeak page it came from. */
       const tp = await haTerapeakFields(ctx.env, p.tp, f, chips);
       const nowIso = new Date().toISOString(), nowMs = Date.now();
-      const prev = await ctx.env.DB.prepare('SELECT status, result_json, kind, keyword, created_at FROM ha_jobs WHERE id = ?1').bind(id).first();
+      const prev = await ctx.env.DB.prepare('SELECT status, result_json, kind, keyword, created_at, done_at, note FROM ha_jobs WHERE id = ?1').bind(id).first();
       if (!prev) throw new Error('SAY: auto-fill job not found');
       /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
          open supplier job of that keyword, with the stage time the form's tracker shows */
@@ -45369,7 +45369,11 @@ const ROUTES = {
       const stages = Object.assign({}, old.stages || {});
       const stage = HA_STAGES.indexOf(p.stage) >= 0 ? p.stage : (p.partial ? 'main' : 'backups');
       const sinceMs = nowMs - Date.parse(prev.created_at);
-      if (!stages[stage]) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(ctx.env, stage, sinceMs); }
+      /* the stage time the hunter sees counts from the press; the "usually" figure counts from the reader taking the job
+         (done_at = claim time), so a robot-check hold or a queue does not become the typical */
+      const claimAt = Date.parse(prev.done_at || '') || 0;
+      const readerMs = nowMs - (claimAt > Date.parse(prev.created_at) ? claimAt : Date.parse(prev.created_at));
+      if (!stages[stage]) { stages[stage] = { at: nowIso, ms: sinceMs }; await haTypicalNote(ctx.env, stage, readerMs); }
       if (p.partial) {
         const keepStatus = prev.status === 'done' ? 'done' : prev.status || 'running';
         try { await ctx.env.HOT.delete('ha:robot'); } catch (e) { /* none */ }
