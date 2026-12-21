@@ -28812,10 +28812,16 @@ async function adtPpcHourlyPlan(env, opts) {
   const out = { dry: dry, active: items.length, gaps: [], doubles: [], not_gaps: { on_list: 0, waiting_revision: 0, night: 0, hand_worked: 0 }, added: 0, removed: 0, would_send: 0, no_destination: 0, refused: 0, left_for_next_run: 0, dest: {} };
   const destCache = {};
   const destFor = async acct => { if (!destCache[acct]) destCache[acct] = await adtPpcDestFor(env, cfg, acct); return destCache[acct]; };
+  /* a gap eBay refused today because the listing HAS ENDED (our listing map lags eBay's status) is not tried again
+     until the map catches up: the hourly run re-tried eleven of them every hour on 21 Dec */
+  const endedToday = {};
+  try { for (const r of ((await env.DB.prepare("SELECT item_id FROM adtool_ppc_events WHERE event = 'gap' AND sent = 0 AND day >= ?1 AND reason LIKE '%has ended%' LIMIT 500").bind(adtAddDays(adtUkParts(Date.now()).date, -1)).all()).results || [])) endedToday[String(r.item_id)] = 1; } catch (e) {}
+  out.not_gaps.ended_on_ebay = 0;
   for (const it of items) {
     const id = String(it.item_id), acct = String(it.account || '');
     if (liveCpc[id] || liveCps[id]) continue;
     if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) { out.not_gaps.hand_worked++; continue; }
+    if (endedToday[id]) { out.not_gaps.ended_on_ebay++; continue; }
     if (onList[id]) { out.not_gaps.on_list++; continue; }
     const h = H.by[id];
     if (h && h.kind === 'wait_rev') { out.not_gaps.waiting_revision++; continue; }
@@ -28873,7 +28879,7 @@ async function adtPpcHourlyPlan(env, opts) {
     }
     if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   }
-  out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account) and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
+  out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
     (dry ? 'nothing sent' : out.added + ' added to General Dynamic/General, ' + out.removed + ' taken out of General/Dynamic') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.no_destination ? ', ' + out.no_destination + ' with no destination campaign' : '') + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.left_for_next_run ? ', ' + out.left_for_next_run + ' left for the next run' : '');
   return out;
 }
