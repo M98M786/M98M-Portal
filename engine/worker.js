@@ -6885,7 +6885,73 @@ async function orderCostsFast(env) {
     if (s.ali && String(o.ali_order || '') !== s.ali) stmts.push(DB.prepare('UPDATE orders SET ali_order = ?2 WHERE order_id = ?1').bind(s.oid, s.ali));
   }
   for (let i = 0; i < stmts.length; i += 60) await DB.batch(stmts.slice(i, i + 60));
-  await ctx_setSync(env, 'orderCostsFast', 'read', seen + ' rows · ' + got.filter((b) => !b.error).length + ' of ' + books.length + ' books · ' + stmts.length + ' changes' + (errs.length ? ' · ' + errs.join(' | ') : ''));
+  const placed = await orderPlacedStamp(env);
+  await ctx_setSync(env, 'orderCostsFast', 'read', seen + ' rows · ' + got.filter((b) => !b.error).length + ' of ' + books.length + ' books · ' + stmts.length + ' changes · ' + placed + ' newly bought' + (errs.length ? ' · ' + errs.join(' | ') : ''));
+}
+
+/* 21 Dec 2026 (owner: "if the same orders are placed over two days, show how many were placed yesterday and what they cost,
+   how many today and what they cost, and then the total"): the UK day each order was BOUGHT on AliExpress, kept the first
+   time its cost and order number are both seen (every two minutes, orderCostsFast). A later correction never moves it.
+   src 'live' = seen as it happened; 'before' = already bought when this began, its day read back out of the nightly
+   backups by orderPlacedSeed (a backup is taken at 02:10 UK, after the shift, so it closes the day before it). */
+let OP_PLACED_OK = false;
+async function ensureOrderPlaced(env) {
+  if (OP_PLACED_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS order_placed (order_id TEXT PRIMARY KEY, created_day TEXT DEFAULT '', placed_day TEXT DEFAULT '', placed_at TEXT DEFAULT '', src TEXT DEFAULT '')").run();
+  OP_PLACED_OK = true;
+}
+async function orderPlacedStamp(env) {
+  await ensureOrderPlaced(env);
+  const DB = env.DB, today = ukDate(''), now = new Date().toISOString();
+  const first = !(await DB.prepare('SELECT 1 AS x FROM order_placed LIMIT 1').first());
+  const since = ukDayStartIsoFor(new Date(Date.parse(today + 'T12:00:00Z') - 20 * 86400000).toISOString().slice(0, 10));
+  const rs = (await DB.prepare("SELECT o.order_id, o.created_at FROM orders o WHERE o.created_at >= ?1 AND o.status != 'NOT_FOUND' " +
+    'AND NOT EXISTS (SELECT 1 FROM order_placed p WHERE p.order_id = o.order_id) AND ((COALESCE(o.cost, 0) > 0 AND LENGTH(COALESCE(o.ali_order, \'\')) >= 8) ' +
+    "OR EXISTS (SELECT 1 FROM order_book_rows b WHERE b.order_id = o.order_id AND CAST(REPLACE(b.cost, '£', '') AS REAL) > 0 AND LENGTH(b.ali_order) >= 8))").bind(since).all()).results || [];
+  const ins = rs.map((o) => DB.prepare('INSERT OR IGNORE INTO order_placed (order_id, created_day, placed_day, placed_at, src) VALUES (?1, ?2, ?3, ?4, ?5)').bind(o.order_id, ukDate(o.created_at), today, first ? '' : now, first ? 'before' : 'live'));
+  for (let i = 0; i < ins.length; i += 80) await DB.batch(ins.slice(i, i + 80));
+  return ins.length;
+}
+/* one nightly backup → every 'before' order already bought in it was bought on the day it closes, or earlier. The earliest
+   backup wins whatever order they are read in. The file is far larger than a Worker may hold, so it is read as a stream. */
+async function orderPlacedFromBackup(env, fileDay) {
+  await ensureOrderPlaced(env);
+  const obj = await env.BACKUPS.get('d1/' + fileDay + '.json');
+  if (!obj) return { file: fileDay, missing: true };
+  const closes = new Date(Date.parse(fileDay + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+  const from = new Date(Date.parse(fileDay + 'T12:00:00Z') - 25 * 86400000).toISOString().slice(0, 10);
+  const HEAD = '"orders":[{"', bought = [];
+  const rd = obj.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '', on = false, end = false, rows = 0;
+  const row = (t) => {   /* a raw },{" can only stand between two rows: inside a text the quote is escaped */
+    let o; try { o = JSON.parse('{"' + t + '}'); } catch (e) { return; }
+    rows++;
+    if (String(o.created_at || '') >= from && opCostNum(o.cost) > 0 && opAliDigits(o.ali_order)) bought.push(String(o.order_id));
+  };
+  while (!end) {
+    const { value, done } = await rd.read();
+    if (done) break;
+    buf += value;
+    if (!on) {
+      const i = buf.indexOf(HEAD);
+      if (i < 0) { buf = buf.slice(-HEAD.length); continue; }
+      on = true; buf = buf.slice(i + HEAD.length);
+    }
+    const stop = buf.indexOf('}],"');
+    if (stop >= 0) { buf = buf.slice(0, stop); end = true; }
+    const parts = buf.split('},{"');
+    buf = end ? '' : parts.pop();
+    for (const t of parts) row(t);
+  }
+  await rd.cancel().catch(() => {});
+  const q = [];
+  for (let i = 0; i < bought.length; i += 80) {
+    const part = bought.slice(i, i + 80);
+    q.push(env.DB.prepare("UPDATE order_placed SET placed_day = CASE WHEN created_day > ?1 THEN created_day ELSE ?1 END WHERE src = 'before' AND placed_day > ?1 AND order_id IN (" + part.map((x, n) => '?' + (n + 2)).join(',') + ')').bind(closes, ...part));
+  }
+  let moved = 0;
+  for (let i = 0; i < q.length; i += 20) for (const r of await env.DB.batch(q.slice(i, i + 20))) moved += (r && r.meta && r.meta.changes) || 0;
+  return { file: fileDay, closes, rows, bought: bought.length, moved };
 }
 
 /* 14 Dec 2026 (owner: "the refunds were landing, now what glitch has come"): the bridge opens a tab by its EXACT name and
@@ -36732,10 +36798,20 @@ const ROUTES = {
      rows adds all its rows (the cost sync's own rule). Two corrections came with it: the day is the UK day (on the
      Pakistan day every order after 19:00 UK was looked for in the wrong tab, read "not in the book" and counted
      on two days), and a product id out of an item link is no longer taken for an AliExpress order number. */
+  /* the one-off read-back of the buying day out of the nightly backups, one file a call (Management) */
+  orderPlacedSeed: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.file || ''))) return orderPlacedFromBackup(ctx.env, String(p.file));
+      const l = await ctx.env.BACKUPS.list({ prefix: 'd1/' });
+      const n = (await ctx.env.DB.prepare('SELECT src, placed_day, COUNT(*) AS n FROM order_placed GROUP BY src, placed_day ORDER BY placed_day').all().catch(() => ({ results: [] }))).results;
+      return { files: (l.objects || []).map((o) => o.key.slice(3, 13) + ' ' + Math.round(o.size / 1048576) + 'MB ' + new Date(o.uploaded).toISOString().slice(11, 16)).slice(-24), stamped: n };
+    },
+  },
   ordersProcessing: {
     auth: 'any', fn: async (p, ctx) => {
       if (ORDER_DATA_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       await ensureOrderBookSchema(ctx.env);
+      await ensureOrderPlaced(ctx.env);
       const seesPII = ORDER_PII_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
       const seesCost = ITEM_COST_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
       const today = ukDate('');
@@ -36743,7 +36819,7 @@ const ROUTES = {
       let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) && !isNaN(Date.parse(p.day + 'T12:00:00Z')) ? String(p.day) : today;
       if (day > today) day = today;
       const account = String(p.account || '').trim().slice(0, 60);
-      return memo('ordersProcessing3:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
+      return memo('ordersProcessing4:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
         const DB = ctx.env.DB;
         const acctO = account ? ' AND o.account = ?3' : '', acctB = account ? ' AND b.account = ?3' : '';
         const dayFrom = ukDayStartIsoFor(day), dayTo = ukDayStartIsoFor(shift(day, 1));
@@ -36770,6 +36846,7 @@ const ROUTES = {
         /* eBay's own orders that came on this UK day */
         const sel = 'SELECT o.order_id, o.account, o.item_id, o.buyer, o.buyer_name, o.sold, o.qty, o.status, o.payment_status, o.cancel_state, ' +
           'o.fh_count, o.created_at, o.ship_by, o.cost, o.ali_order, o.ali_link, i.title, ' +
+          '(SELECT pl.placed_day FROM order_placed pl WHERE pl.order_id = o.order_id) AS placed_day, ' +
           "(SELECT t.tracking FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '' LIMIT 1) AS t_tracking, " +
           "COALESCE(NULLIF(s.s1,''), NULLIF(f.sup1_link,''), NULLIF(g.ali_link,'')) AS sup_link, f.current_sup " +
           'FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
@@ -36795,7 +36872,7 @@ const ROUTES = {
         for (const b of brs) { if (b.day === day && String(b.synced_at || '') > bookAt) bookAt = String(b.synced_at || ''); }
 
         const nowMs = Date.now();
-        const rows = [], seen = {};
+        const rows = [], seen = {}, judgedCost = {};
         const judge = (o, b) => {
           const cost = costOf(o, b), ali = aliOf(o, b), cancelled = cancelledOf(o, b);
           const tracking = String((b && b.tracking) || (o && o.t_tracking) || '').trim();
@@ -36825,8 +36902,10 @@ const ROUTES = {
             book_status: b ? String(b.status || '') : '', book_mark: b ? String(b.mark || '') : '',
           };
           if (seesPII) r.buyer = String((o && (o.buyer_name || o.buyer)) || '');
+          /* bought = cost and number both there; a number that has just landed and is not stamped yet was bought today */
+          r.placed_day = j.cost > 0 && j.ali && o ? String(o.placed_day || (ukDate(o.created_at) >= shift(today, -20) ? today : '')) : '';
           if (seesCost) { r.cost = j.cost; r.sup_link = j.sup; r.current_sup = String((o && o.current_sup) || ''); }
-          rows.push(r); seen[r.order_id] = 1;
+          rows.push(r); seen[r.order_id] = 1; judgedCost[r.order_id] = j.cost;
         };
         for (const o of ors) push(o, book[o.order_id] || null);
         /* in this day's tab, unknown to eBay's list (a typo, or an order not pulled yet). An order eBay does know
@@ -36856,6 +36935,20 @@ const ROUTES = {
         for (const r of rows) { add(totals, r); add(perAcct[r.account] = perAcct[r.account] || blank(), r); }
         /* the book with the most undone work first — that is where the manager's eye should land */
         const accounts = Object.keys(perAcct).map((a) => Object.assign({ account: a }, perAcct[a])).sort((a, c) => c.remaining - a.remaining || c.total - a.total || a.account.localeCompare(c.account));
+
+        /* this day's orders by the day they were bought: same day, next day … and the total. Cancelled orders already paid
+           for are in it (counted apart in `cancelled`), so its total is the page's own total cost */
+        const placed = [];
+        for (const r of rows) {
+          if (!r.ali_order || !(judgedCost[r.order_id] > 0)) continue;
+          let g = placed.find((x) => x.day === r.placed_day);
+          if (!g) { g = { day: r.placed_day, orders: 0, cancelled: 0, ...(seesCost ? { cost: 0 } : {}), accounts: {} }; placed.push(g); }
+          const a = g.accounts[r.account] = g.accounts[r.account] || { orders: 0, ...(seesCost ? { cost: 0 } : {}) };
+          g.orders++; a.orders++;
+          if (r.state === 'cancelled') g.cancelled++;
+          if (seesCost) { g.cost = round2(g.cost + r.cost); a.cost = round2(a.cost + r.cost); }
+        }
+        placed.sort((a, c) => (a.day || '9999').localeCompare(c.day || '9999'));
 
         /* the day-to-day strip: the last 14 UK days, every order through the same judgement as the rows above */
         const firstDay = shift(day, -13), since = ukDayStartIsoFor(firstDay);
@@ -36887,7 +36980,7 @@ const ROUTES = {
         const costFast = await DB.prepare("SELECT last_ok AS at FROM sync_state WHERE job = 'orderCostsFast' AND account = 'read'").first().catch(() => null);
 
         return {
-          day, today, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip,
+          day, today, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip, placed,
           all_accounts: accRs.map((r) => String(r.account)),
           freshness: { book_synced_at: bookAt, cost_read_at: costFast && costFast.at ? String(costFast.at).replace(' ', 'T') + 'Z' : '', cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
           rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. AliExpress cost = the Cost column of those same processed orders, added up; a cancelled order already bought is counted on its own line and in the total cost. Days are UK days, as the day tabs are.',

@@ -759,3 +759,7 @@ builds 20260901-00xx–01xx.
 
 - Three money lines at the top: order cost, cancelled orders already paid for (quantity and amount), total cost. Account cards show the same when they have one.
 - AliExpress costs and order numbers now come from the order books every 2 minutes (every 10 from 01:00 to 09:00 UK).
+
+## 21 Dec 2026 — Order processing: orders by the day they were bought
+
+- New box: a day's orders split into bought the same day, the next day and later, with quantity and AliExpress cost for each, per account, and the total.

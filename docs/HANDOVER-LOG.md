@@ -1598,3 +1598,14 @@ deployed on the same URL), writes only changed cells to `order_book_rows` and `o
 Script UrlFetch quota is used (the engine calls in). Status: `sync_state` job `orderCostsFast`, account `read`. Page polls every 2 minutes.
 
 **Open.** A row painted yellow by the team is seen as cancelled with the 15-minute mirror; cancellations on eBay's side come with the order sync.
+
+## 2026-12-21 22:20 UTC · WINDOWS · Order processing: a day's orders split by the day they were bought
+
+**Owner:** when one day's orders are placed over two days, show how many were placed on each day, the cost of each, then the total.
+
+**Done.** New table `order_placed` (order_id, created_day, placed_day, placed_at, src): the UK day an order's cost and AliExpress number were
+first both seen, stamped by `orderCostsFast` every two minutes and never moved. `ordersProcessing` returns `placed` (per buying day, per account);
+the page shows one column a buying day, the total and what is still to buy. Orders bought before this began carry src `before`; their day is read
+back from the nightly R2 backups with the Management action `orderPlacedSeed {file:'YYYY-MM-DD'}` (a backup at 02:10 UK closes the day before).
+
+**Note.** UK day: an order bought after midnight UK counts on the new day.

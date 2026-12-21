@@ -40,6 +40,9 @@
     '.op-c{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-top:8px;padding-top:7px;border-top:1px solid var(--gold-line);font-size:11px;color:var(--text-3);font-weight:700}.op-c b{font-size:15px;font-weight:900;color:var(--gold-a);font-variant-numeric:tabular-nums}.op-c + .op-c{border-top:0;margin-top:0;padding-top:4px}.op-c.x b{color:var(--bad)}.op-c.t span{color:var(--text);font-weight:900}' +
     '.op-tile .c{display:block;font-size:12.5px;font-weight:900;color:var(--gold-a);margin-top:2px;font-variant-numeric:tabular-nums}.op-dayb .cc{font-size:11px;font-weight:800;color:var(--gold-a);margin-top:2px;font-variant-numeric:tabular-nums}' +
     '.op-card .d{font-size:11px;color:var(--text-3);font-weight:700;margin-top:6px}' +
+    '.op-buy{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel-2);padding:12px 14px;margin:0 0 14px}.op-buy h3{margin:0 0 9px;font-size:13.5px;font-weight:900}.op-buy h3 small{font-size:11.5px;color:var(--text-3);font-weight:700;margin-left:8px}' +
+    '.op-bt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.op-bt th{font-size:11px;color:var(--text-3);font-weight:800;text-align:right;padding:6px 10px;border-bottom:1px solid var(--gold-line);white-space:nowrap}.op-bt th:first-child,.op-bt td:first-child{text-align:left}.op-bt th em{display:block;font-style:normal;font-size:12.5px;color:var(--text)}' +
+    '.op-bt td{text-align:right;padding:6px 10px;border-bottom:1px solid var(--gold-line);font-size:12px;font-weight:700;white-space:nowrap}.op-bt td b{display:inline-block;min-width:74px;color:var(--gold-a);font-weight:900}.op-bt td i{font-style:normal;color:var(--text-3)}.op-bt .sum td{font-size:14px;font-weight:900;border-bottom:0;padding-top:10px}.op-bt .sum td b{font-size:17px;min-width:92px}.op-bt .tot{background:rgba(242,176,53,.06)}' +
     '.op-tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:0 0 14px}' +
     '.op-tile{border:1px solid var(--gold-line);border-radius:12px;padding:11px 13px;background:var(--panel);cursor:pointer;text-align:left;font:inherit;color:var(--text)}' +
     '.op-tile.on{border-color:var(--gold-a);background:rgba(242,176,53,.06)}' +
@@ -229,6 +232,8 @@
       }).join('') + '</div>';
     }
 
+    if (money) h += opBuyBox(d, T);
+
     /* the buckets, every one a button that filters the table */
     h += '<div class="op-tiles">' + OP_TILES.filter(function (t) { return t[0] === 'processed' || t[0] === 'remaining' || (T[t[0]] || 0) > 0 || t[0] === 'no_link' || t[0] === 'not_in_book' || t[0] === 'half'; })
       .map(function (t) {
@@ -283,6 +288,35 @@
     });
   }
 
+  /* this day's orders by the day they were bought on AliExpress: one column a buying day, then the total. The same day is
+     always there, the next day as soon as it can have happened. The total is the page's own Total cost. */
+  function opBuyBox(d, T) {
+    var P = (d.placed || []).slice(), today = d.today || opToday(), next = opShift(d.day, 1);
+    var need = function (k) { if (!P.some(function (g) { return g.day === k; })) P.push({ day: k, orders: 0, cost: 0, cancelled: 0, accounts: {} }); };
+    need(d.day); if (next <= today) need(next);
+    P.sort(function (a, b) { return (a.day || '9999') < (b.day || '9999') ? -1 : 1; });
+    var word = function (k) {
+      if (!k) return 'day not recorded';
+      var n = Math.round((Date.parse(k + 'T12:00:00Z') - Date.parse(d.day + 'T12:00:00Z')) / 86400000);
+      return n <= 0 ? 'same day' : n === 1 ? 'next day' : n + ' days later';
+    };
+    var tag = function (k) { return k === today ? ' (today)' : k === opShift(today, -1) ? ' (yesterday)' : ''; };
+    var cell = function (n, c) { return n ? n + ' order' + (n === 1 ? '' : 's') + ' <b>' + opMoney(c) + '</b>' : '<i>—</i>'; };
+    var sum = function (f) { return P.reduce(function (t, g) { return t + (f(g) || 0); }, 0); };
+    var left = function (n) { return n ? '<span style="color:var(--bad)">' + n + '</span>' : '<i>0</i>'; };
+    var canc = sum(function (g) { return g.cancelled; });
+    var h = '<div class="op-buy"><h3>Orders of ' + esc(opDayLabel(d.day)) + ' by the day they were bought<small>UK day' + (canc ? ' · includes ' + canc + ' cancelled, already paid' : '') + '</small></h3><div class="scroll"><table class="op-bt"><thead><tr><th>Account</th>' +
+      P.map(function (g) { return '<th><em>' + (g.day ? 'Bought ' + esc(opDayLabel(g.day)) + tag(g.day) : 'Bought') + '</em>' + word(g.day) + '</th>'; }).join('') +
+      '<th class="tot"><em>Total cost</em>all days</th><th><em>Still to buy</em>not processed</th></tr></thead><tbody>';
+    (d.accounts || []).forEach(function (a) {
+      var n = 0, c = 0;
+      h += '<tr><td>' + esc(a.account) + '</td>' + P.map(function (g) { var x = g.accounts[a.account] || { orders: 0, cost: 0 }; n += x.orders; c += x.cost || 0; return '<td>' + cell(x.orders, x.cost) + '</td>'; }).join('') +
+        '<td class="tot">' + cell(n, c) + '</td><td>' + left(a.remaining) + '</td></tr>';
+    });
+    return h + '<tr class="sum"><td>' + (d.account ? esc(d.account) : 'All accounts') + '</td>' + P.map(function (g) { return '<td>' + cell(g.orders, g.cost) + '</td>'; }).join('') +
+      '<td class="tot">' + cell(sum(function (g) { return g.orders; }), sum(function (g) { return g.cost; })) + '</td><td>' + left(T.remaining) + '</td></tr></tbody></table></div></div>';
+  }
+
   function opRow(hasBuyer, hasCost, r) {
     var st = OP_STATE[r.state] || [r.state, ''];
     var flags = '';
@@ -310,7 +344,7 @@
       '<td class="r mono">' + opGBP(r.sold) + '</td>' +
       '<td>' + esc(opUkTime(r.created_at, true) || '—') + '</td>' +
       (hasCost ? '<td class="r mono">' + (r.cost ? opGBP(r.cost) : '<span style="color:var(--text-3)">—</span>') + '</td>' : '') +
-      '<td>' + ali + '</td>' +
+      '<td>' + ali + (r.placed_day ? '<div class="op-ss">bought ' + esc(opDayLabel(r.placed_day)) + '</div>' : '') + '</td>' +
       '<td>' + book + '</td>' +
       '<td>' + link + '</td></tr>';
   }
