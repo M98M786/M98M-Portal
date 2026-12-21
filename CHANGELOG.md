@@ -763,3 +763,4 @@ builds 20260901-00xx–01xx.
 ## 21 Dec 2026 — Order processing: orders by the day they were bought
 
 - New box: a day's orders split into bought the same day, the next day and later, with quantity and AliExpress cost for each, per account, and the total.
+- The buying day turns at 3 am UK, when the second shift ends, not at midnight.

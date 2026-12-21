@@ -78,7 +78,8 @@
   function opS(v) { return String(v == null ? '' : v).trim(); }
   function opGBP(v) { var n = Number(v); return isFinite(n) && n ? '£' + n.toFixed(2) : '—'; }
   function opPct(a, b) { return b ? Math.round(100 * a / b) : 0; }
-  function opToday() { return ukToday(); }
+  /* the shift's day: the second shift works until 03:00 UK, so until then it is still yesterday (owner, 21 Dec) */
+  function opToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(Date.now() - 3 * 3600000)); }
   function opMoney(v) { return '£' + (Number(v) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function opEach(cost, n) { return n ? opMoney(cost / n) + ' an order' : ''; }
   function opUkTime(iso, withDay) {
@@ -142,7 +143,7 @@
     },
     init: function () {
       OP.day = OP.day || opToday(); OP.filter = '';
-      var di = $('opDate'); if (di) { di.value = OP.day; di.max = opToday(); di.onchange = function () { if (this.value) { opGo(this.value); } }; }
+      var di = $('opDate'); if (di) { di.value = OP.day; di.max = ukToday(); di.onchange = function () { if (this.value) { opGo(this.value); } }; }
       var b;
       if ((b = $('opPrev'))) b.onclick = function () { opGo(opShift(OP.day, -1)); };
       if ((b = $('opNext'))) b.onclick = function () { opGo(opShift(OP.day, 1)); };
@@ -150,12 +151,12 @@
       if ((b = $('opRefresh'))) b.onclick = function () { opLoad(true); };
       opLoad(true);
       /* the costs reach the engine every two minutes; today is live, a past day is history and needs no clock */
-      adtPoll('opBody', 120000, function () { return OP.day === opToday() ? opLoad(false) : Promise.resolve(); });
+      adtPoll('opBody', 120000, function () { return OP.day >= opShift(opToday(), -1) ? opLoad(false) : Promise.resolve(); });
     }
   };
 
   function opGo(day) {
-    var t = opToday(); if (!day) return; if (day > t) day = t;
+    var t = ukToday(); if (!day) return; if (day > t) day = t;
     OP.day = day; OP.filter = '';
     var di = $('opDate'); if (di) di.value = day;
     opLoad(true);
@@ -290,23 +291,24 @@
 
   /* this day's orders by the day they were bought on AliExpress: one column a buying day, then the total. The same day is
      always there, the next day as soon as it can have happened. The total is the page's own Total cost. */
+  function opBuyLabel(k) { return String(k).split('/').map(opDayLabel).join(' or '); }
   function opBuyBox(d, T) {
     var P = (d.placed || []).slice(), today = d.today || opToday(), next = opShift(d.day, 1);
     var need = function (k) { if (!P.some(function (g) { return g.day === k; })) P.push({ day: k, orders: 0, cost: 0, cancelled: 0, accounts: {} }); };
     need(d.day); if (next <= today) need(next);
     P.sort(function (a, b) { return (a.day || '9999') < (b.day || '9999') ? -1 : 1; });
     var word = function (k) {
-      if (!k) return 'day not recorded';
+      if (!k || k.length > 10) return 'exact day not recorded';
       var n = Math.round((Date.parse(k + 'T12:00:00Z') - Date.parse(d.day + 'T12:00:00Z')) / 86400000);
-      return n <= 0 ? 'same day' : n === 1 ? 'next day' : n + ' days later';
+      return n < 0 ? 'the night before, up to 3 am' : n === 0 ? 'same day' : n === 1 ? 'next day' : n + ' days later';
     };
     var tag = function (k) { return k === today ? ' (today)' : k === opShift(today, -1) ? ' (yesterday)' : ''; };
     var cell = function (n, c) { return n ? n + ' order' + (n === 1 ? '' : 's') + ' <b>' + opMoney(c) + '</b>' : '<i>—</i>'; };
     var sum = function (f) { return P.reduce(function (t, g) { return t + (f(g) || 0); }, 0); };
     var left = function (n) { return n ? '<span style="color:var(--bad)">' + n + '</span>' : '<i>0</i>'; };
     var canc = sum(function (g) { return g.cancelled; });
-    var h = '<div class="op-buy"><h3>Orders of ' + esc(opDayLabel(d.day)) + ' by the day they were bought<small>UK day' + (canc ? ' · includes ' + canc + ' cancelled, already paid' : '') + '</small></h3><div class="scroll"><table class="op-bt"><thead><tr><th>Account</th>' +
-      P.map(function (g) { return '<th><em>' + (g.day ? 'Bought ' + esc(opDayLabel(g.day)) + tag(g.day) : 'Bought') + '</em>' + word(g.day) + '</th>'; }).join('') +
+    var h = '<div class="op-buy"><h3>Orders of ' + esc(opDayLabel(d.day)) + ' by the day they were bought<small>a buying day runs 3 am to 3 am UK' + (canc ? ' · includes ' + canc + ' cancelled, already paid' : '') + '</small></h3><div class="scroll"><table class="op-bt"><thead><tr><th>Account</th>' +
+      P.map(function (g) { return '<th><em>' + (g.day ? 'Bought ' + esc(opBuyLabel(g.day)) + tag(g.day) : 'Bought') + '</em>' + word(g.day) + '</th>'; }).join('') +
       '<th class="tot"><em>Total cost</em>all days</th><th><em>Still to buy</em>not processed</th></tr></thead><tbody>';
     (d.accounts || []).forEach(function (a) {
       var n = 0, c = 0;
@@ -344,7 +346,7 @@
       '<td class="r mono">' + opGBP(r.sold) + '</td>' +
       '<td>' + esc(opUkTime(r.created_at, true) || '—') + '</td>' +
       (hasCost ? '<td class="r mono">' + (r.cost ? opGBP(r.cost) : '<span style="color:var(--text-3)">—</span>') + '</td>' : '') +
-      '<td>' + ali + (r.placed_day ? '<div class="op-ss">bought ' + esc(opDayLabel(r.placed_day)) + '</div>' : '') + '</td>' +
+      '<td>' + ali + (r.placed_day ? '<div class="op-ss">bought ' + esc(opBuyLabel(r.placed_day)) + '</div>' : '') + '</td>' +
       '<td>' + book + '</td>' +
       '<td>' + link + '</td></tr>';
   }

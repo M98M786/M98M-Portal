@@ -6836,14 +6836,14 @@ async function returnsBridge(cfg, body, ms) {
 /* 21 Dec 2026 (owner: "not five minutes, every two minutes, as the work goes on"): the AliExpress cost and order number of
    today's and yesterday's day tabs, straight from the order books. The 15-minute book mirror stays the full copy (new rows,
    tracking, colours); this only carries the two cells the processors fill as they buy. Read through the returns bridge's
-   `ordercosts`, which is read-only, takes no lock and hands back no buyer. Only what changed is written. Between 01:00 and
-   09:00 UK, when nobody is processing, it reads every ten minutes. */
+   `ordercosts`, which is read-only, takes no lock and hands back no buyer. Only what changed is written. Between 03:00 (the
+   second shift's end) and 09:00 UK, when nobody is processing, it reads every ten minutes. */
 const opCostNum = (v) => String(v == null ? '' : v).replace(/[£,]/g, '').split(/[\s+]+/).reduce((a, x) => { const n = Number(x); return a + (isFinite(n) && n > 0 ? n : 0); }, 0);   /* two costs typed into one cell ("2.11   0.88") are both paid */
 const opAliDigits = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length >= 8 ? d.slice(0, 25) : ''; };
 async function orderCostsFast(env) {
   const now = new Date();
   const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(now));
-  if (h >= 1 && h < 9 && now.getUTCMinutes() % 10 >= 2) return;
+  if (h >= 3 && h < 9 && now.getUTCMinutes() % 10 >= 2) return;
   const DB = env.DB, cfg = await returnsCfg(env);
   const today = ukDate(''), back = (n) => new Date(Date.parse(today + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
   const days = [today, back(1)];
@@ -6893,7 +6893,10 @@ async function orderCostsFast(env) {
    how many today and what they cost, and then the total"): the UK day each order was BOUGHT on AliExpress, kept the first
    time its cost and order number are both seen (every two minutes, orderCostsFast). A later correction never moves it.
    src 'live' = seen as it happened; 'before' = already bought when this began, its day read back out of the nightly
-   backups by orderPlacedSeed (a backup is taken at 02:10 UK, after the shift, so it closes the day before it). */
+   copies by orderPlacedSeed.
+   THE BUYING DAY TURNS AT 03:00 UK, NOT AT MIDNIGHT (owner, 21 Dec: the second shift works until 3 at night): bought up to
+   03:00 = the day before. Only the buying day; the orders' own day stays the UK day their tab holds. */
+const opBuyDay = (t) => ukDate(new Date(t - 3 * 3600000).toISOString());
 let OP_PLACED_OK = false;
 async function ensureOrderPlaced(env) {
   if (OP_PLACED_OK) return;
@@ -6902,7 +6905,8 @@ async function ensureOrderPlaced(env) {
 }
 async function orderPlacedStamp(env) {
   await ensureOrderPlaced(env);
-  const DB = env.DB, today = ukDate(''), now = new Date().toISOString();
+  /* a run sees the two minutes before it, so the 03:00 run still belongs to the shift that is ending */
+  const DB = env.DB, today = opBuyDay(Date.now() - 120000), now = new Date().toISOString();
   const first = !(await DB.prepare('SELECT 1 AS x FROM order_placed LIMIT 1').first());
   const since = ukDayStartIsoFor(new Date(Date.parse(today + 'T12:00:00Z') - 20 * 86400000).toISOString().slice(0, 10));
   const rs = (await DB.prepare("SELECT o.order_id, o.created_at FROM orders o WHERE o.created_at >= ?1 AND o.status != 'NOT_FOUND' " +
@@ -6912,46 +6916,29 @@ async function orderPlacedStamp(env) {
   for (let i = 0; i < ins.length; i += 80) await DB.batch(ins.slice(i, i + 80));
   return ins.length;
 }
-/* one nightly backup → every 'before' order already bought in it was bought on the day it closes, or earlier. The earliest
-   backup wins whatever order they are read in. The file is far larger than a Worker may hold, so it is read as a stream. */
-async function orderPlacedFromBackup(env, fileDay) {
+/* the orders bought before the stamp began, from the nightly Google copies of the orders table: rows are
+   [order_id, the last copy that did not have it bought, the first that did]. Both ends inside one buying day = that day;
+   otherwise both days are kept ("2026-12-20/2026-12-21") and the page says so. Never a guess, never touches a live stamp. */
+async function orderPlacedEvidence(env, p) {
   await ensureOrderPlaced(env);
-  const obj = await env.BACKUPS.get('d1/' + fileDay + '.json');
-  if (!obj) return { file: fileDay, missing: true };
-  const closes = new Date(Date.parse(fileDay + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
-  const from = new Date(Date.parse(fileDay + 'T12:00:00Z') - 25 * 86400000).toISOString().slice(0, 10);
-  const HEAD = '"orders":[{"', bought = [];
-  const rd = obj.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = '', on = false, end = false, rows = 0;
-  const row = (t) => {   /* a raw },{" can only stand between two rows: inside a text the quote is escaped */
-    let o; try { o = JSON.parse('{"' + t + '}'); } catch (e) { return; }
-    rows++;
-    if (String(o.created_at || '') >= from && opCostNum(o.cost) > 0 && opAliDigits(o.ali_order)) bought.push(String(o.order_id));
-  };
-  while (!end) {
-    const { value, done } = await rd.read();
-    if (done) break;
-    buf += value;
-    if (!on) {
-      const i = buf.indexOf(HEAD);
-      if (i < 0) { buf = buf.slice(-HEAD.length); continue; }
-      on = true; buf = buf.slice(i + HEAD.length);
+  const T = (v) => { const t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t; };
+  const ev = {}; for (const [id, after, seen] of (p.rows || [])) ev[id] = [T(after), T(seen)];
+  const last = T(p.last_copy), stamped = T(p.stamped_at), from = String(p.from || '');
+  if (!last || !stamped || !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('SAY: last_copy, stamped_at and from are needed');
+  const rs = (await env.DB.prepare("SELECT p.order_id, o.created_at FROM order_placed p JOIN orders o ON o.order_id = p.order_id WHERE p.src = 'before'").all()).results || [];
+  const ups = [], n = { exact: 0, range: 0, unknown: 0 };
+  for (const r of rs) {
+    let d = '';
+    if (ukDate(r.created_at) >= from) {
+      const [after, seen] = ev[r.order_id] || [last, stamped];
+      const a = opBuyDay(Math.max(after, T(r.created_at))), b = opBuyDay(seen);
+      d = a >= b ? b : a + '/' + b;
     }
-    const stop = buf.indexOf('}],"');
-    if (stop >= 0) { buf = buf.slice(0, stop); end = true; }
-    const parts = buf.split('},{"');
-    buf = end ? '' : parts.pop();
-    for (const t of parts) row(t);
+    n[!d ? 'unknown' : d.length > 10 ? 'range' : 'exact']++;
+    ups.push(env.DB.prepare("UPDATE order_placed SET placed_day = ?1 WHERE order_id = ?2 AND src = 'before'").bind(d || 'unknown', r.order_id));
   }
-  await rd.cancel().catch(() => {});
-  const q = [];
-  for (let i = 0; i < bought.length; i += 80) {
-    const part = bought.slice(i, i + 80);
-    q.push(env.DB.prepare("UPDATE order_placed SET placed_day = CASE WHEN created_day > ?1 THEN created_day ELSE ?1 END WHERE src = 'before' AND placed_day > ?1 AND order_id IN (" + part.map((x, n) => '?' + (n + 2)).join(',') + ')').bind(closes, ...part));
-  }
-  let moved = 0;
-  for (let i = 0; i < q.length; i += 20) for (const r of await env.DB.batch(q.slice(i, i + 20))) moved += (r && r.meta && r.meta.changes) || 0;
-  return { file: fileDay, closes, rows, bought: bought.length, moved };
+  for (let i = 0; i < ups.length; i += 80) await env.DB.batch(ups.slice(i, i + 80));
+  return n;
 }
 
 /* 14 Dec 2026 (owner: "the refunds were landing, now what glitch has come"): the bridge opens a tab by its EXACT name and
@@ -36798,15 +36785,8 @@ const ROUTES = {
      rows adds all its rows (the cost sync's own rule). Two corrections came with it: the day is the UK day (on the
      Pakistan day every order after 19:00 UK was looked for in the wrong tab, read "not in the book" and counted
      on two days), and a product id out of an item link is no longer taken for an AliExpress order number. */
-  /* the one-off read-back of the buying day out of the nightly backups, one file a call (Management) */
-  orderPlacedSeed: {
-    auth: 'mgmt', fn: async (p, ctx) => {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(p.file || ''))) return orderPlacedFromBackup(ctx.env, String(p.file));
-      const l = await ctx.env.BACKUPS.list({ prefix: 'd1/' });
-      const n = (await ctx.env.DB.prepare('SELECT src, placed_day, COUNT(*) AS n FROM order_placed GROUP BY src, placed_day ORDER BY placed_day').all().catch(() => ({ results: [] }))).results;
-      return { files: (l.objects || []).map((o) => o.key.slice(3, 13) + ' ' + Math.round(o.size / 1048576) + 'MB ' + new Date(o.uploaded).toISOString().slice(11, 16)).slice(-24), stamped: n };
-    },
-  },
+  /* the one-off: buying days before the live stamp, from the nightly copies (Management) */
+  orderPlacedSeed: { auth: 'mgmt', fn: async (p, ctx) => orderPlacedEvidence(ctx.env, p) },
   ordersProcessing: {
     auth: 'any', fn: async (p, ctx) => {
       if (ORDER_DATA_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
@@ -36816,10 +36796,11 @@ const ROUTES = {
       const seesCost = ITEM_COST_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
       const today = ukDate('');
       const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-      let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) && !isNaN(Date.parse(p.day + 'T12:00:00Z')) ? String(p.day) : today;
+      let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) && !isNaN(Date.parse(p.day + 'T12:00:00Z')) ? String(p.day) : opBuyDay(Date.now());
       if (day > today) day = today;
+      const buyDay = opBuyDay(Date.now());   /* the shift's day: until 03:00 UK it is still yesterday */
       const account = String(p.account || '').trim().slice(0, 60);
-      return memo('ordersProcessing4:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
+      return memo('ordersProcessing5:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
         const DB = ctx.env.DB;
         const acctO = account ? ' AND o.account = ?3' : '', acctB = account ? ' AND b.account = ?3' : '';
         const dayFrom = ukDayStartIsoFor(day), dayTo = ukDayStartIsoFor(shift(day, 1));
@@ -36903,7 +36884,7 @@ const ROUTES = {
           };
           if (seesPII) r.buyer = String((o && (o.buyer_name || o.buyer)) || '');
           /* bought = cost and number both there; a number that has just landed and is not stamped yet was bought today */
-          r.placed_day = j.cost > 0 && j.ali && o ? String(o.placed_day || (ukDate(o.created_at) >= shift(today, -20) ? today : '')) : '';
+          r.placed_day = j.cost > 0 && j.ali && o ? String(o.placed_day || (ukDate(o.created_at) >= shift(today, -20) ? buyDay : '')).replace('unknown', '') : '';
           if (seesCost) { r.cost = j.cost; r.sup_link = j.sup; r.current_sup = String((o && o.current_sup) || ''); }
           rows.push(r); seen[r.order_id] = 1; judgedCost[r.order_id] = j.cost;
         };
@@ -36980,7 +36961,7 @@ const ROUTES = {
         const costFast = await DB.prepare("SELECT last_ok AS at FROM sync_state WHERE job = 'orderCostsFast' AND account = 'read'").first().catch(() => null);
 
         return {
-          day, today, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip, placed,
+          day, today: buyDay, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip, placed,
           all_accounts: accRs.map((r) => String(r.account)),
           freshness: { book_synced_at: bookAt, cost_read_at: costFast && costFast.at ? String(costFast.at).replace(' ', 'T') + 'Z' : '', cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
           rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. AliExpress cost = the Cost column of those same processed orders, added up; a cancelled order already bought is counted on its own line and in the total cost. Days are UK days, as the day tabs are.',

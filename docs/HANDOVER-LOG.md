@@ -1606,6 +1606,8 @@ Script UrlFetch quota is used (the engine calls in). Status: `sync_state` job `o
 **Done.** New table `order_placed` (order_id, created_day, placed_day, placed_at, src): the UK day an order's cost and AliExpress number were
 first both seen, stamped by `orderCostsFast` every two minutes and never moved. `ordersProcessing` returns `placed` (per buying day, per account);
 the page shows one column a buying day, the total and what is still to buy. Orders bought before this began carry src `before`; their day is read
-back from the nightly R2 backups with the Management action `orderPlacedSeed {file:'YYYY-MM-DD'}` (a backup at 02:10 UK closes the day before).
+from the nightly Google copies of the orders table (23:07 and 00:31 UK) with the Management action `orderPlacedSeed`; when the copies
+cannot tell two days apart both are kept (`2026-12-20/2026-12-21`) and shown so. The Worker's own R2 backup binding does not exist.
 
-**Note.** UK day: an order bought after midnight UK counts on the new day.
+**Note.** The buying day turns at 03:00 UK (owner: the second shift works until 3), so bought up to 03:00 counts on the day before, and the
+page opens on the shift's day until then. The orders' own day stays the UK day of its tab. `orderCostsFast` keeps two minutes until 03:00.
