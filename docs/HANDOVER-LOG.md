@@ -1569,3 +1569,20 @@ rows. The Dashboard asked pageMetrics five times (4–9 s of D1 each, 33 s page)
   board (same `at`, same search) is not repainted. Keywords: find box + 100 at a time.
 - `engine/worker.js`: `memo()` shares one computation between identical calls in flight; pageMetrics and itemRisk
   also keep their answer in KV (`rk:` keys) for their existing route TTL (30 s / 120 s) — never older than the TTL.
+
+## 2026-12-21 21:30 UTC · WINDOWS · Order processing: AliExpress cost beside every count; UK day; product ids no longer order numbers
+
+**Owner:** as orders are processed, their AliExpress cost must build up beside them in the same boxes ("25 orders placed: for what amount?").
+
+**Done** (`ordersProcessing` in the engine, `view-orderProcessing.js`): `cost_processed` / `cost_half` in totals and per account, `cost` per
+strip day; shown in the hero, account cards, Processed and Half done tiles, day strip and above the table. The amount covers exactly the
+orders counted as processed. Several book rows of one order, or two costs in one cell, are added up. Cost roles only.
+
+**Two faults found on the way, both would have made the amount wrong:**
+1. The board cut days on the Pakistan clock, but the day tabs hold UK days: 40 of 42 "not in the book" orders of 21 Dec and 56 of 57 of
+   20 Dec were sitting in the previous day's tab. The board is on the UK day now.
+2. The product id in an AliExpress item link was taken for an order number, so unbought orders read "Half done" (56 on 21 Dec).
+
+**Open.** Costs arrive with the book mirror (every 15 min; order numbers every 5). Faster needs an Apps Script change (`aliSweepFast` carrying
+Cost) and its deploy. Book rows without an order number of their own (item rows under a summary row) are not in the mirror, so a cost typed
+only there is not counted.

@@ -36661,34 +36661,58 @@ const ROUTES = {
 
   /* 20 Dec (owner): "ek pura naya page — mere orders proceed ho gaye hain ya nahi; jiska AliExpress
      cost aur order number add ho gaya wo proceed, jiska nahi wo not processed; day to day; jiska link
-     nahi aaya; koi error — har 5 minute update." The ORDER PROCESSING board: one Pakistan-clock day
-     of orders (the books' own day), each order judged by the owner's 12 Oct rule — bought means the
+     nahi aaya; koi error — har 5 minute update." The ORDER PROCESSING board: one UK day of orders
+     (the day tabs hold UK days), each order judged by the owner's 12 Oct rule — bought means the
      AliExpress COST and the AliExpress ORDER NUMBER are both on it — read from the freshest copy of
      the day tab the engine holds: the order-book mirror (pushSheetRowsHot, every 15 min, newest 3
      days) first, the orders table (aliSweepFast every 5 min for the number, the hourly cost push for
      the cost) behind it. An order eBay knows and the book does not is its own problem ("not in the
      book"); an order with no buying link anywhere cannot even be started ("no link"). Counts, per
-     account, the day's rows with a one-word state each, and a 14-day strip for the day-to-day read. */
+     account, the day's rows with a one-word state each, and a 14-day strip for the day-to-day read.
+     22 Dec (owner): the AliExpress cost beside every count — "if 25 orders are placed, what amount were the 25
+     placed for". cost_processed adds the orders counted as processed and nothing else, so count and amount always
+     describe the same orders; a cost whose order number is still missing is cost_half. An order on several book
+     rows adds all its rows (the cost sync's own rule). Two corrections came with it: the day is the UK day (on the
+     Pakistan day every order after 19:00 UK was looked for in the wrong tab, read "not in the book" and counted
+     on two days), and a product id out of an item link is no longer taken for an AliExpress order number. */
   ordersProcessing: {
     auth: 'any', fn: async (p, ctx) => {
       if (ORDER_DATA_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       await ensureOrderBookSchema(ctx.env);
       const seesPII = ORDER_PII_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
       const seesCost = ITEM_COST_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
-      const pkDay = (ms) => new Date(ms + 5 * 3600000).toISOString().slice(0, 10);
-      const today = pkDay(Date.now());
-      let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) ? String(p.day) : today;
+      const today = ukDate('');
+      const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+      let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) && !isNaN(Date.parse(p.day + 'T12:00:00Z')) ? String(p.day) : today;
       if (day > today) day = today;
       const account = String(p.account || '').trim().slice(0, 60);
-      return memo('ordersProcessing:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 50000, async () => {
+      return memo('ordersProcessing2:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 50000, async () => {
         const DB = ctx.env.DB;
-        const acctO = account ? ' AND o.account = ?2' : '', acctB = account ? ' AND b.account = ?2' : '';
-        const bindD = (q) => (account ? q.bind(day, account) : q.bind(day));
-        const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[£,\s]/g, '')); return isFinite(n) ? n : 0; };
+        const acctO = account ? ' AND o.account = ?3' : '', acctB = account ? ' AND b.account = ?3' : '';
+        const dayFrom = ukDayStartIsoFor(day), dayTo = ukDayStartIsoFor(shift(day, 1));
+        const bindD = (q) => (account ? q.bind(dayFrom, dayTo, account) : q.bind(dayFrom, dayTo));
+        /* a cost cell; two costs typed into one cell ("2.11   0.88") are both paid, so both are added */
+        const num = (v) => String(v == null ? '' : v).replace(/[£,]/g, '').split(/[\s+]+/).reduce((a, x) => { const n = Number(x); return a + (isFinite(n) && n > 0 ? n : 0); }, 0);
         const digits = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length >= 8 ? d.slice(0, 25) : ''; };
-        const linkNo = (v) => { const m = String(v || '').match(/(\d{10,20})/); return m ? m[1] : ''; };
+        /* only an ORDER link carries an order number; the digits in /item/1005….html are the product */
+        const linkNo = (v) => { const m = String(v || '').match(/(?:orderId|tradeId|tradeOrderId)=(\d{10,20})/i); return m ? m[1] : ''; };
+        /* order → its book row, the costs of every row of that order in the same tab added up */
+        const foldBook = (list) => {
+          const m = {};
+          for (const b of list) {
+            const x = m[b.order_id];
+            if (!x) { m[b.order_id] = Object.assign({}, b, { cost_n: num(b.cost) }); continue; }
+            if (x.workbook_id !== b.workbook_id || x.tab !== b.tab) continue;
+            x.cost_n += num(b.cost);
+            if (!digits(x.ali_order)) x.ali_order = b.ali_order;
+          }
+          return m;
+        };
+        const costOf = (o, b) => round2(b && b.cost_n > 0 ? b.cost_n : num(o && o.cost));
+        const aliOf = (o, b) => (b && digits(b.ali_order)) || (o && digits(o.ali_order)) || (o && linkNo(o.ali_link)) || '';
+        const cancelledOf = (o, b) => !!((b && Number(b.cancelled)) || (o && (o.status === 'CANCELLED' || o.cancel_state === 'CANCELED')));
 
-        /* eBay's own orders that came on this Pakistan-clock day */
+        /* eBay's own orders that came on this UK day */
         const sel = 'SELECT o.order_id, o.account, o.item_id, o.buyer, o.buyer_name, o.sold, o.qty, o.status, o.payment_status, o.cancel_state, ' +
           'o.fh_count, o.created_at, o.ship_by, o.cost, o.ali_order, o.ali_link, i.title, ' +
           "(SELECT t.tracking FROM trackings t WHERE t.order_id = o.order_id AND t.tracking != '' LIMIT 1) AS t_tracking, " +
@@ -36696,7 +36720,7 @@ const ROUTES = {
           'FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
           'LEFT JOIN items_facts f ON f.item_id = o.item_id LEFT JOIN golive g ON g.item_id = o.item_id ' +
           'LEFT JOIN sourcing s ON s.item_id = o.item_id ' +
-          "WHERE substr(datetime(o.created_at, '+5 hours'), 1, 10) = ?1 AND o.status != 'NOT_FOUND'" + acctO + ' ORDER BY o.created_at LIMIT 900';
+          "WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.status != 'NOT_FOUND'" + acctO + ' ORDER BY o.created_at LIMIT 900';
         let ors;
         try { ors = (await bindD(DB.prepare(sel)).all()).results || []; }
         catch (e) {
@@ -36705,20 +36729,20 @@ const ROUTES = {
             ors = (await bindD(DB.prepare(sel)).all()).results || [];
           } else { throw e; }
         }
-        /* the books' own rows for the same day tab — the processors' truth, 15 minutes old at most */
-        const brs = (await bindD(DB.prepare(
-          'SELECT b.order_id, b.account, b.row_no, b.tab, b.title, b.ali_order, b.cost, b.tracking, b.status, b.cancelled, b.mark, b.synced_at ' +
-          "FROM order_book_rows b WHERE b.day = ?1 AND b.order_id != ''" + acctB + ' ORDER BY b.account, b.row_no LIMIT 1200'
-        )).all()).results || [];
-        const book = {}; let bookAt = '';
-        for (const b of brs) { if (!book[b.order_id]) book[b.order_id] = b; if (String(b.synced_at || '') > bookAt) bookAt = String(b.synced_at || ''); }
+        /* the books' own rows — the processors' truth, 15 minutes old at most. The day's own tab first, then the
+           tab either side of it, where an order that came around midnight can sit */
+        const bq = DB.prepare(
+          'SELECT b.order_id, b.account, b.workbook_id, b.row_no, b.tab, b.day, b.title, b.ali_order, b.cost, b.tracking, b.status, b.cancelled, b.mark, b.synced_at, ' +
+          "EXISTS (SELECT 1 FROM orders x WHERE x.order_id = b.order_id AND x.status != 'NOT_FOUND') AS known " +
+          "FROM order_book_rows b WHERE b.day IN (?1, ?2, ?" + (account ? 4 : 3) + ") AND b.order_id != ''" + acctB + ' ORDER BY CASE WHEN b.day = ?1 THEN 0 ELSE 1 END, b.account, b.row_no LIMIT 3600');
+        const brs = (await (account ? bq.bind(day, shift(day, -1), account, shift(day, 1)) : bq.bind(day, shift(day, -1), shift(day, 1))).all()).results || [];
+        const book = foldBook(brs); let bookAt = '';
+        for (const b of brs) { if (b.day === day && String(b.synced_at || '') > bookAt) bookAt = String(b.synced_at || ''); }
 
         const nowMs = Date.now();
         const rows = [], seen = {};
         const judge = (o, b) => {
-          const cost = b && num(b.cost) > 0 ? num(b.cost) : num(o && o.cost);
-          const ali = (b && digits(b.ali_order)) || (o && digits(o.ali_order)) || (o && linkNo(o.ali_link)) || '';
-          const cancelled = !!((b && Number(b.cancelled)) || (o && (o.status === 'CANCELLED' || o.cancel_state === 'CANCELED')));
+          const cost = costOf(o, b), ali = aliOf(o, b), cancelled = cancelledOf(o, b);
           const tracking = String((b && b.tracking) || (o && o.t_tracking) || '').trim();
           const link = String((o && o.ali_link) || '').trim(), sup = String((o && o.sup_link) || '').trim();
           const unpaid = !!(o && o.payment_status && o.payment_status !== 'PAID' && !/REFUND/i.test(o.payment_status));
@@ -36750,14 +36774,18 @@ const ROUTES = {
           rows.push(r); seen[r.order_id] = 1;
         };
         for (const o of ors) push(o, book[o.order_id] || null);
-        for (const b of brs) { if (!seen[b.order_id]) push(null, b); }   /* in the book, unknown to eBay's list (an older order re-written today, or a typo) */
+        /* in this day's tab, unknown to eBay's list (a typo, or an order not pulled yet). An order eBay does know
+           belongs to the day it came, and is counted there and only there */
+        for (const b of brs) { if (b.day === day && !Number(b.known) && !seen[b.order_id]) push(null, book[b.order_id]); }
 
         const ORDER = { no_link: 0, not_in_book: 1, half: 2, pending: 3, processed: 4, cancelled: 5 };
         rows.sort((a, c) => (ORDER[a.state] - ORDER[c.state]) || String(a.created_at).localeCompare(String(c.created_at)));
 
-        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, value: 0, value_processed: 0 });
+        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, value: 0, value_processed: 0, ...(seesCost ? { cost_processed: 0, cost_half: 0 } : {}) });
         const add = (c, r) => {
           if (r.state === 'cancelled') { c.cancelled++; return; }
+          if (seesCost && r.state === 'processed') c.cost_processed = round2(c.cost_processed + r.cost);
+          else if (seesCost && r.cost > 0) c.cost_half = round2(c.cost_half + r.cost);
           c.total++; c.value += r.sold || 0;
           if (r.state === 'processed') { c.processed++; c.value_processed += r.sold || 0; }
           else { c.remaining++; c[r.state]++; if (r.tracked) c.tracked_unwritten++; if (r.late) c.late++; }
@@ -36768,33 +36796,39 @@ const ROUTES = {
         /* the book with the most undone work first — that is where the manager's eye should land */
         const accounts = Object.keys(perAcct).map((a) => Object.assign({ account: a }, perAcct[a])).sort((a, c) => c.remaining - a.remaining || c.total - a.total || a.account.localeCompare(c.account));
 
-        /* the day-to-day strip: the last 14 Pakistan-clock days by the same rule, book first */
-        const since = new Date(Date.parse(day + 'T00:00:00Z') - 5 * 3600000 - 13 * 86400000).toISOString();
-        const until = new Date(Date.parse(day + 'T00:00:00Z') - 5 * 3600000 + 86400000).toISOString();
-        const stripQ = DB.prepare(
-          "SELECT substr(datetime(o.created_at, '+5 hours'), 1, 10) AS d, COUNT(*) AS came, " +
-          'SUM(CASE WHEN (COALESCE(o.cost,0) > 0 OR CAST(REPLACE(REPLACE(COALESCE((SELECT b.cost FROM order_book_rows b WHERE b.order_id = o.order_id ORDER BY b.synced_at DESC LIMIT 1),\'\'),\'£\',\'\'),\',\',\'\') AS REAL) > 0) ' +
-          "AND (LENGTH(REPLACE(COALESCE(o.ali_order,''),' ','')) >= 8 OR LENGTH(REPLACE(COALESCE((SELECT b.ali_order FROM order_book_rows b WHERE b.order_id = o.order_id ORDER BY b.synced_at DESC LIMIT 1),''),' ','')) >= 8) THEN 1 ELSE 0 END) AS processed " +
-          "FROM orders o WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.status NOT IN ('CANCELLED','NOT_FOUND') " +
-          'AND COALESCE((SELECT b.cancelled FROM order_book_rows b WHERE b.order_id = o.order_id ORDER BY b.synced_at DESC LIMIT 1), 0) = 0' +
-          (account ? ' AND o.account = ?3' : '') + ' GROUP BY d ORDER BY d DESC');
+        /* the day-to-day strip: the last 14 UK days, every order through the same judgement as the rows above */
+        const firstDay = shift(day, -13), since = ukDayStartIsoFor(firstDay);
         let strip = [];
         try {
-          const srs = (await (account ? stripQ.bind(since, until, account) : stripQ.bind(since, until)).all()).results || [];
-          strip = srs.map((r) => ({ day: String(r.d), came: Number(r.came) || 0, processed: Number(r.processed) || 0, remaining: Math.max(0, (Number(r.came) || 0) - (Number(r.processed) || 0)) }));
+          const oq = DB.prepare("SELECT o.order_id, o.created_at, o.cost, o.ali_order, o.ali_link, o.status, o.cancel_state FROM orders o WHERE o.created_at >= ?1 AND o.created_at < ?2 AND o.status != 'NOT_FOUND'" + acctO);
+          const sq = DB.prepare("SELECT b.order_id, b.workbook_id, b.tab, b.ali_order, b.cost, b.cancelled FROM order_book_rows b WHERE b.day >= ?1 AND b.day <= ?2 AND b.order_id != ''" + acctB + ' ORDER BY b.day, b.row_no');
+          const sres = await Promise.all([
+            (account ? oq.bind(since, dayTo, account) : oq.bind(since, dayTo)).all(),
+            (account ? sq.bind(shift(firstDay, -1), shift(day, 1), account) : sq.bind(shift(firstDay, -1), shift(day, 1))).all(),
+          ]);
+          const sBook = foldBook(sres[1].results || []), byDay = {};
+          for (const o of (sres[0].results || [])) {
+            const b = sBook[o.order_id] || null;
+            if (cancelledOf(o, b)) continue;
+            const k = ukDate(o.created_at), c = byDay[k] = byDay[k] || { day: k, came: 0, processed: 0, remaining: 0, ...(seesCost ? { cost: 0 } : {}) };
+            const cost = costOf(o, b);
+            c.came++;
+            if (cost > 0 && aliOf(o, b)) { c.processed++; if (seesCost) c.cost = round2(c.cost + cost); } else { c.remaining++; }
+          }
+          strip = Object.keys(byDay).sort().reverse().map((k) => byDay[k]);
         } catch (e) { strip = []; }
 
         /* the accounts the chips offer: every book or order seen in the last 14 days */
         const accRs = (await DB.prepare(
           "SELECT account FROM (SELECT DISTINCT account FROM order_book_rows WHERE day >= ?1 AND account != '' UNION SELECT DISTINCT account FROM orders WHERE created_at >= ?2 AND account != '') ORDER BY account"
-        ).bind(pkDay(nowMs - 14 * 86400000), since).all()).results || [];
+        ).bind(shift(today, -14), since).all()).results || [];
         const costSync = await DB.prepare("SELECT MAX(last_ok) AS at FROM sync_state WHERE job = 'costSync'").first().catch(() => null);
 
         return {
           day, today, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip,
           all_accounts: accRs.map((r) => String(r.account)),
           freshness: { book_synced_at: bookAt, cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
-          rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. Days are the books’ own Pakistan-clock days.',
+          rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. AliExpress cost = the Cost column of those same processed orders, added up. Days are UK days, as the day tabs are.',
         };
       });
     },

@@ -2,12 +2,14 @@
  * proceed ho gaye hain ya nahi; jiska AliExpress cost aur order number add ho gaya wo proceed, jiska
  * nahi wo not processed; day to day; jiska link nahi aaya; koi error — har 5 minute update."
  *
- * One Pakistan-clock day of orders (the books' own day), each judged by the owner's 12 Oct rule:
+ * One UK day of orders (the day tabs hold UK days), each judged by the owner's 12 Oct rule:
  * bought = the AliExpress COST and the AliExpress ORDER NUMBER are both written on it. The engine
  * (ordersProcessing) reads the day tab's mirror first and eBay's order list behind it, so the page
  * shows what the processors have actually written, not what eBay thinks. Hero count, one card per
  * account, the buckets as buttons that filter the table, a 14-day strip for the day-to-day read,
  * and every row with a one-word state. Five-minute poll on today only; a past day is history.
+ * 22 Dec 2026 (owner): the AliExpress cost stands beside every count (hero, account cards, tiles, day strip) and
+ * grows with it: it is the cost of exactly the orders counted as processed.
  * CSS prefix `op-` (shared-view-file law). */
 (function () {
   var OP_ROLES = ['Management', 'Ops Head', 'Team Lead'];
@@ -32,6 +34,9 @@
     '.op-card.on{border-color:var(--gold-a)}' +
     '.op-card .h{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:12.5px}' +
     '.op-card .n{font-size:24px;font-weight:900;margin:4px 0 6px;font-variant-numeric:tabular-nums}.op-card .n small{font-size:12px;color:var(--text-3);font-weight:700;margin-left:4px}' +
+    '.op-hero .op-cost{margin-left:auto;text-align:right}.op-hero .op-cost b{font-size:34px;color:var(--gold-a)}.op-hero .op-cost span{display:block;font-size:12px;margin-top:3px}' +
+    '.op-c{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-top:8px;padding-top:7px;border-top:1px solid var(--gold-line);font-size:11px;color:var(--text-3);font-weight:700}.op-c b{font-size:15px;font-weight:900;color:var(--gold-a);font-variant-numeric:tabular-nums}' +
+    '.op-tile .c{display:block;font-size:12.5px;font-weight:900;color:var(--gold-a);margin-top:2px;font-variant-numeric:tabular-nums}.op-dayb .cc{font-size:11px;font-weight:800;color:var(--gold-a);margin-top:2px;font-variant-numeric:tabular-nums}' +
     '.op-card .d{font-size:11px;color:var(--text-3);font-weight:700;margin-top:6px}' +
     '.op-tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:0 0 14px}' +
     '.op-tile{border:1px solid var(--gold-line);border-radius:12px;padding:11px 13px;background:var(--panel);cursor:pointer;text-align:left;font:inherit;color:var(--text)}' +
@@ -68,8 +73,15 @@
   function opS(v) { return String(v == null ? '' : v).trim(); }
   function opGBP(v) { var n = Number(v); return isFinite(n) && n ? '£' + n.toFixed(2) : '—'; }
   function opPct(a, b) { return b ? Math.round(100 * a / b) : 0; }
-  function opPkDay(ms) { return new Date(ms + 5 * 3600000).toISOString().slice(0, 10); }
-  function opToday() { return opPkDay(Date.now()); }
+  function opToday() { return ukToday(); }
+  function opMoney(v) { return '£' + (Number(v) || 0).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function opEach(cost, n) { return n ? opMoney(cost / n) + ' an order' : ''; }
+  function opUkTime(iso, withDay) {
+    var d = new Date(iso || ''); if (isNaN(d.getTime())) return '';
+    var o = { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+    if (withDay) { o.day = 'numeric'; o.month = 'short'; }
+    return d.toLocaleString('en-GB', o);
+  }
   var OP_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function opDayLabel(d) { d = opS(d); return d.length >= 10 ? Number(d.slice(8, 10)) + ' ' + (OP_MON[Number(d.slice(5, 7)) - 1] || '') : d; }
   function opShift(d, n) { return new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
@@ -111,7 +123,7 @@
     prefetch: function () { return api('ordersProcessing', {}); },
     render: function () {
       return '<div class="hgroup enter d1"><h1>Order <span class="goldtext">processing</span></h1>' +
-          '<span class="sub">which orders are bought and written into the books, which are not · the books’ own Pakistan-clock day · refreshed every 5 minutes</span>' +
+          '<span class="sub">which orders are bought and written into the books, and what they cost on AliExpress · UK day · refreshed every 5 minutes</span>' +
           '<button class="minibtn" id="opRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="card enter d2"><div class="bd">' +
           '<div class="op-top">' +
@@ -180,16 +192,17 @@
     opAcctChips(d);
     var asOf = $('opAsOf');
     if (asOf) {
-      asOf.textContent = 'updated ' + (fmtPkt(d.as_of) || '') + ' PKT' +
-        (d.freshness && d.freshness.book_synced_at ? ' · books read ' + fmtPkt(d.freshness.book_synced_at) : ' · books not mirrored for this day') +
+      asOf.textContent = 'updated ' + opUkTime(d.as_of) + ' UK' +
+        (d.freshness && d.freshness.book_synced_at ? ' · books read ' + opUkTime(d.freshness.book_synced_at) : ' · books not mirrored for this day') +
         (OP.err ? ' · last refresh failed' : '');
     }
-    var pct = opPct(T.processed || 0, T.total || 0);
+    var pct = opPct(T.processed || 0, T.total || 0), money = T.cost_processed !== undefined;
     var h = '<div class="op-hero"><b>' + (T.processed || 0) + '</b><span>of ' + (T.total || 0) + ' orders processed' +
-        (d.account ? ' · ' + esc(d.account) : ' · all accounts') + ' · ' + esc(opDayLabel(d.day)) + (today ? ' (today)' : '') + '</span></div>' +
+        (d.account ? ' · ' + esc(d.account) : ' · all accounts') + ' · ' + esc(opDayLabel(d.day)) + (today ? ' (today)' : '') + '</span>' +
+        (money ? '<div class="op-cost" title="the Cost column of the processed orders, added up"><b>' + opMoney(T.cost_processed) + '</b><span>AliExpress cost of ' + (T.processed || 0) + ' processed' + (T.processed ? ' · ' + opEach(T.cost_processed, T.processed) : '') + '</span></div>' : '') + '</div>' +
       '<div class="op-bar"><i class="' + (pct < 50 && today ? 'warn' : '') + '" style="width:' + pct + '%"></i></div>' +
       '<div class="op-sub">' + pct + '% · ' + (T.remaining || 0) + ' not processed' + (T.cancelled ? ' · ' + T.cancelled + ' cancelled, out of the count' : '') +
-        (T.value ? ' · ' + opGBP(T.value_processed) + ' of ' + opGBP(T.value) + ' bought' : '') + '</div>';
+        (T.value ? ' · ' + opMoney(T.value_processed) + ' of ' + opMoney(T.value) + ' eBay sales value processed' : '') + '</div>';
 
     /* one card per account — press it to narrow the page to that book */
     var accts = d.accounts || [];
@@ -203,7 +216,8 @@
           '<div class="d">' + (a.remaining ? a.remaining + ' not yet' : 'all done') +
             (a.no_link ? ' · <span style="color:var(--bad)">' + a.no_link + ' no link</span>' : '') +
             (a.not_in_book ? ' · <span style="color:var(--bad)">' + a.not_in_book + ' not in book</span>' : '') +
-            (a.half ? ' · ' + a.half + ' half' : '') + '</div></div>';
+            (a.half ? ' · ' + a.half + ' half' : '') + '</div>' +
+          (money ? '<div class="op-c" title="AliExpress cost of the processed orders"><span>Ali cost' + (a.processed ? ' · ' + opEach(a.cost_processed, a.processed) : '') + '</span><b>' + opMoney(a.cost_processed) + '</b></div>' : '') + '</div>';
       }).join('') + '</div>';
     }
 
@@ -211,7 +225,8 @@
     h += '<div class="op-tiles">' + OP_TILES.filter(function (t) { return t[0] === 'processed' || t[0] === 'remaining' || (T[t[0]] || 0) > 0 || t[0] === 'no_link' || t[0] === 'not_in_book' || t[0] === 'half'; })
       .map(function (t) {
         var n = T[t[0]] || 0, cls = n ? t[2] : '';
-        return '<button class="op-tile ' + cls + (OP.filter === t[0] ? ' on' : '') + '" data-op-f="' + t[0] + '" title="' + esc(t[3]) + '"><span class="k">' + esc(t[1]) + '</span><b>' + n + '</b><span class="d">' + esc(t[3]) + '</span></button>';
+        var tc = !money ? '' : t[0] === 'processed' ? opMoney(T.cost_processed) + ' Ali cost' : (t[0] === 'half' && T.cost_half) ? opMoney(T.cost_half) + ' cost, no number yet' : '';
+        return '<button class="op-tile ' + cls + (OP.filter === t[0] ? ' on' : '') + '" data-op-f="' + t[0] + '" title="' + esc(t[3]) + '"><span class="k">' + esc(t[1]) + '</span><b>' + n + '</b>' + (tc ? '<span class="c">' + tc + '</span>' : '') + '<span class="d">' + esc(t[3]) + '</span></button>';
       }).join('') + '</div>';
 
     /* day to day: the last 14 days by the same rule */
@@ -222,6 +237,7 @@
         return '<button class="op-dayb' + (s.day === d.day ? ' on' : '') + '" data-op-day="' + esc(s.day) + '" title="' + s.processed + ' of ' + s.came + ' processed">' +
           '<div class="dd">' + esc(opDayLabel(s.day)) + (s.day === d.today ? ' · today' : '') + '</div>' +
           '<div class="nn">' + s.processed + '<small> / ' + s.came + '</small></div>' +
+          (s.cost !== undefined ? '<div class="cc" title="AliExpress cost of the processed orders">' + opMoney(s.cost) + '</div>' : '') +
           '<div class="mb"><i style="width:' + p3 + '%;' + (p3 < 100 && s.day !== d.today ? 'background:var(--warn)' : '') + '"></i></div></button>';
       }).join('') + '</div>';
     }
@@ -230,16 +246,17 @@
     var list = rows.filter(function (r) { return opMatches(r, OP.filter); });
     var hasBuyer = rows.some(function (r) { return r.buyer !== undefined; }), hasCost = rows.some(function (r) { return r.cost !== undefined; });
     var fdef = OP.filter ? OP_TILES.filter(function (t) { return t[0] === OP.filter; })[0] : null;
-    h += '<div class="op-sub" style="margin:6px 0 8px">' + (fdef ? '<b>' + esc(fdef[1]) + '</b> · ' + list.length + ' of ' + rows.length + ' orders · <a href="#orderProcessing" data-op-f="">show all</a>' : rows.length + ' orders on ' + esc(opDayLabel(d.day)) + ' · problems first, then the rest, oldest first') + '</div>';
+    h += '<div class="op-sub" style="margin:6px 0 8px">' + (fdef ? '<b>' + esc(fdef[1]) + '</b> · ' + list.length + ' of ' + rows.length + ' orders · <a href="#orderProcessing" data-op-f="">show all</a>' : rows.length + ' orders on ' + esc(opDayLabel(d.day)) + ' · problems first, then the rest, oldest first') +
+      (hasCost ? ' · AliExpress cost of these ' + opMoney(list.reduce(function (t, r) { return t + (r.state === 'cancelled' ? 0 : Number(r.cost) || 0); }, 0)) : '') + '</div>';
     if (!list.length) {
       h += '<div class="op-empty">' + (rows.length ? 'Nothing in this bucket.' : (today ? 'No orders yet today' : 'No orders on this day') + (d.account ? ' for ' + esc(d.account) : '') + '.') + '</div>';
     } else {
       h += '<div class="scroll"><table class="op-tbl ir-tbl"><thead><tr>' +
         '<th>Status</th><th>Order</th><th>Account</th><th>Item</th>' + (hasBuyer ? '<th>Buyer</th>' : '') +
-        '<th class="r">Value</th><th>Came (PKT)</th>' + (hasCost ? '<th class="r">Cost</th>' : '') + '<th>Ali order</th><th>Book row</th><th>Link</th></tr></thead><tbody>' +
+        '<th class="r">Value</th><th>Came (UK)</th>' + (hasCost ? '<th class="r">Ali cost</th>' : '') + '<th>Ali order</th><th>Book row</th><th>Link</th></tr></thead><tbody>' +
         list.map(opRow.bind(null, hasBuyer, hasCost)).join('') + '</tbody></table></div>';
     }
-    h += '<div class="op-note">' + esc(d.rule || '') + ' · eBay orders every 5 min · AliExpress numbers from today’s tabs every 5 min · the books’ full rows every 15 min · costs on eBay’s list hourly.</div>';
+    h += '<div class="op-note">' + esc(d.rule || '') + ' · eBay orders every 5 min · AliExpress order numbers from today’s tabs every 5 min · AliExpress costs with the books’ full rows every 15 min.</div>';
     box.innerHTML = h;
 
     box.querySelectorAll('[data-op-f]').forEach(function (bt) {
@@ -283,7 +300,7 @@
       '<td>' + item + (r.qty > 1 ? '<div class="op-ss">× ' + r.qty + '</div>' : '') + '</td>' +
       (hasBuyer ? '<td>' + esc(r.buyer || '') + '</td>' : '') +
       '<td class="r mono">' + opGBP(r.sold) + '</td>' +
-      '<td>' + esc(fmtPkt(r.created_at, true) || '—') + '</td>' +
+      '<td>' + esc(opUkTime(r.created_at, true) || '—') + '</td>' +
       (hasCost ? '<td class="r mono">' + (r.cost ? opGBP(r.cost) : '<span style="color:var(--text-3)">—</span>') + '</td>' : '') +
       '<td>' + ali + '</td>' +
       '<td>' + book + '</td>' +
