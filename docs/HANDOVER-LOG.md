@@ -1509,3 +1509,43 @@ Windows (osascript); engine guard CI passed on all three commits.
   zeroSaleDecide, stoploss_gbp_allday default); first second-revisions fall due 22 Dec 06:00 UK.
 - Gate: suite equal to main's 37 reds (81907e7), nothing new. Scratchpad was wiped overnight: worktrees recreated from
   origin/main; the dry-run JSONs survived because they were copied to the handover folder on 20 Dec.
+
+## 2026-12-21 17:00 UTC · MAC · PPC Final Rules SWITCHED ON (owner's order), first runs, and what broke on the way
+
+**Owner (Hindi, ~16:00 UTC):** turn every switch on, run the whole automation, then report every change — even small — and
+build the observation of how each change translated into results.
+
+**Switched on:** all 17 keys `on` at 16:14:53 UTC (`switch-on-2026-12-21/switch-on.json`); the tick's eleven rules were taken
+off 16:29–16:40 UTC while the tick was rebuilt (below), back on 16:40:22 UTC. Baseline of every ad, campaign, listing and
+peak row taken at 16:12 UTC (`baseline-before-switch-on.json`), the day's dry run beside it.
+
+**What broke live, and the fixes (all gated, pushed, deployed, read back from Cloudflare):**
+1. The tick ran INSIDE adsIntraday and died silently at the 12th intake row: Cloudflare's 1,000-subrequests-per-invocation
+   ceiling, shared with the sampler's own reads and writes (CPU limit is 300 s — not that). → `adtoolPpcTick` is its own
+   cron invocation on `1-41/2,45-59/2 * * * *` (odd minutes; :43 stays the roll-up catch-up's), judging once per NEW reading
+   (MAX(sampled_at) vs `adtool_ppc_tick_seen`; `adtool_ppc_tick_force = on` forces the next run). The sampler no longer
+   carries it. Registered the 30 slots on Cloudflare myself (PUT schedules) — the engine guard does it from main as well.
+2. The same ceiling would have cut tonight's 493 pauses short at ~160 → `adtPpcSendBulk` / `adtPpcCpsBulk`: one request
+   per campaign for up to 100 listings; apply-log, audit, campaign_ads and event rows in batches; the night snapshot is
+   written FIRST and each pause recorded as eBay takes it; the dawn restores and reads back in chunks of 25 (up to 7 min);
+   the hourly run groups gaps/doubles by campaign. (62d0473)
+3. First real tick died at its first Rule 3 stop: `adtool_ppc_items.account` NOT NULL is checked before the upsert's
+   ON CONFLICT, and a state update naming no account inserted NULL → the statement now carries
+   `COALESCE((SELECT account …), '')`. (34e4ee9) The crashed run left its job lease; the next cron run cleared it.
+4. Earlier today (b869aac): one digest letter per tick instead of one per hand-over; `ADTOOL_PEAK_SWITCH_CAP` 600.
+
+**First runs (all read back from the engine and eBay):**
+- 16:37 hourly (Rule 15): 1 gap filled, 119 doubles taken out of their Dynamic campaign (114 × 200, 5 × 207, 0 refused),
+  445 left for the next runs at 120 an hour. eBay read-back: the ad is gone from the Dynamic campaign.
+- 16:51–16:54 tick: 303 judged · 87 new listings under the clock (181 older rows left as ordinary rows) · 43 handed to the
+  revision agent (29 ads paused with 200, 14 already paused outside their hours) · 1 Rule 3 (£5 used) · 6 exempt at ROAS 5+
+  → stage new2 · 4 all-day listings stopped under the £3 rule and put on the Morning list from tomorrow · 11 Morning-list
+  items passed the morning test → resumed all day in the 48-hour transition. Revision queue: 43 due. Read-back: 8 of 8
+  sampled paused ads PAUSED on eBay. Spend since each action: nil (paused ads), £0.16 across the 118 doubles.
+- Map vs baseline at 16:54: 45 CPC ads paused, 12 resumed, 119 pay-per-sale memberships removed, 1 added.
+Report page "Switch-on Report · 2026-12-21" (artifact) + `switch-on-2026-12-21/report-data.json`, `probe-*.json`.
+
+**Still to come tonight / tomorrow (watch these):** hourly :37 runs until the 445 remaining doubles are out; 21:59 UK night
+pause (493 at the 15:57 dry run, bulk per campaign — first real run of adtPpcSendBulk at scale); 00:05 new listings + own
+campaigns at £3; 06:01 dawn restore + read-back. The Windows revision agent is NOT connected: the 43 handed over stay
+paused as "Waiting for revision" until it reads `adsRevisionQueue` and answers with `adsRevisionBack`.
