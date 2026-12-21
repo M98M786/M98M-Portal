@@ -3924,7 +3924,7 @@ function run(argv) {
       ];
       let at = -1;
       for (const line of order) { const k = fn.indexOf(line); if (k <= at) return false; at = k; }
-      return !/fetch\(/.test(fn) && /ADTOOL_PEAK_SWITCH_CAP = 200/.test(src);
+      return !/fetch\(/.test(fn) && /ADTOOL_PEAK_SWITCH_CAP = 600/.test(src);
     })(), null);
   t('§3 switch: the job reads today’s schedule and the hold through the one pure function, and hands them in as an override rather than deciding twice (real source)',
     (() => {

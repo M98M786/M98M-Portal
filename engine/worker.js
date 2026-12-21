@@ -22851,8 +22851,11 @@ function adPotentialBucket(verdict, rules) {
 /* ---- pure: peak hours, and the switching ---- */
 /* 7 Dec (owner): twenty a day ran out by midday on Sir Hasib, Hafiza and Azhar Bhai (39, 50 and 48
    listings on the list, two switches each), so morning listings were never turned on and others were never
-   turned off. Two hundred carries every account's list with room for the schedule's extra splits. */
-const ADTOOL_PEAK_SWITCH_CAP = 200;
+   turned off. Two hundred carries every account's list with room for the schedule's extra splits.
+   20 Dec (owner, PPC Final Rules build note: "no stop blocked by a daily allowance — size allowances"): six
+   hundred. HAFIZA BHAJI used 168 of the 200 on 19 Dec with the list as it stood, and Rules 10 and 11 put more
+   rows on the Morning list; a ceiling that holds back the 13:00 switch-off leaves an ad running past its hours. */
+const ADTOOL_PEAK_SWITCH_CAP = 600;
 /* THE STANDARD PEAK HOURS (owner, 7 Nov 2026: "from now on, the peak time listings will start at 5pm and stop
    at 10pm"). Every row on the by-hand list is held to this by adtoolPeakHoursSet, and the add form opens on it. */
 const ADTOOL_PEAK_HOURS_STANDARD = '17-22';
@@ -28225,6 +28228,8 @@ async function adtPpcTick(env, opts) {
           await adtPpcStateSet(env, x.id, { stage: next, stage_since: nowUtc, stage_reason: v.why });
           await adtPpcRevisionOpen(env, x.id, which, x.account, which === 'rev1' ? x.st.rev1_due : x.st.rev2_due, v.why);
           await adtPpcEvent(env, { item_id: x.id, account: x.account, rule: which === 'rev1' ? 'R4' : 'R5', event: 'handover', reason: 'Waiting for revision: handed to the revision agent (' + which + ')' });
+          /* the hand-over's letter (Rule 4: "the portal hands items over / triggers"), once per item and revision */
+          try { await adtNotify(env, 'management', 'Revision due (PPC rules)', '\ud83d\udfe0 ' + x.account + ' \u00b7 ' + x.id + (it.title ? ' \u00b7 ' + it.title : '') + ' \u2014 its \u00a35 is used without an order: handed to the revision agent for its ' + (which === 'rev1' ? 'first' : 'second') + ' revision. Its ad is paused and it reads Waiting for revision until the agent hands it back (adsRevisionBack).', 'ppc:rev:' + x.id + ':' + which); } catch (e) {}
         }
       }
     }
@@ -28254,6 +28259,7 @@ async function adtPpcTick(env, opts) {
       await adtPpcStateSet(env, x.id, { stage: next, stage_since: nowUtc, stage_reason: reason });
       await adtPpcRevisionOpen(env, x.id, x.which, x.account, x.which === 'rev1' ? x.st.rev1_due : x.st.rev2_due, reason);
       await adtPpcEvent(env, { item_id: x.id, account: x.account, rule: x.which === 'rev1' ? 'R4' : 'R5', event: 'handover', reason: 'Waiting for revision (' + x.which + ')' });
+      try { await adtNotify(env, 'management', 'Revision due (PPC rules)', '\ud83d\udfe0 ' + x.account + ' \u00b7 ' + x.id + (it.title ? ' \u00b7 ' + it.title : '') + ' \u2014 ' + (x.which === 'rev1' ? '72 hours complete' : '7 days complete') + ': handed to the revision agent. Its ad is paused and it reads Waiting for revision until the agent hands it back (adsRevisionBack).', 'ppc:rev:' + x.id + ':' + x.which); } catch (e) {}
     }
   }
   /* 4e. THE £3 RULE on the all-day items (Rule 9), and the morning it earns (Rule 10) */
