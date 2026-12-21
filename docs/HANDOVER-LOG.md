@@ -1549,3 +1549,23 @@ Report page "Switch-on Report · 2026-12-21" (artifact) + `switch-on-2026-12-21/
 pause (493 at the 15:57 dry run, bulk per campaign — first real run of adtPpcSendBulk at scale); 00:05 new listings + own
 campaigns at £3; 06:01 dawn restore + read-back. The Windows revision agent is NOT connected: the 43 handed over stay
 paused as "Waiting for revision" until it reads `adsRevisionQueue` and answers with `adsRevisionBack`.
+
+## 21 Dec 2026 — Portal speed: lost clicks and slow first loads (owner: "the whole portal is pathetically slow today")
+
+**Measured live first.** Hunt approvals opened in 30 s: ~10 reads fire at once, the heavier ones land at 2.6–9 s,
+and the shell cut every engine read off at 2.5 s and re-asked Apps Script (4–11 s each, and load on the sheet for
+everyone). Clicking a tray (All / Duplicated) redrew all 165 cards: 0.4 s of script + 2–3 s of layout over ~20,000
+elements, and a click made during that freeze was lost. The fresh fetch then repainted the same data again, throwing
+away clicks once more. The Hunting page redrew 250 rows per filter click and per typed letter; Keywords drew 1,113
+rows. The Dashboard asked pageMetrics five times (4–9 s of D1 each, 33 s page).
+
+**Fixed (one release).**
+- `src/shell.html`: an engine-preferred read gets 6 s before falling back to Apps Script (was 2.5 s). A dead engine
+  still fails fast (network error, not a timeout).
+- `view-hunting.js` (Hunt approvals / Revision returns): 30 cards at a time + "Show more"; scorecards asked only for
+  cards on screen; `content-visibility:auto` on cards; search waits 200 ms after the last key; an identical fresh
+  answer is not repainted. Jump-to-card shows all cards first so it still finds one beyond the first 30.
+- `view-huntIntel.js`: Opportunities 60 rows at a time + Show more (cap 250 unchanged); typing waits 180 ms; the same
+  board (same `at`, same search) is not repainted. Keywords: find box + 100 at a time.
+- `engine/worker.js`: `memo()` shares one computation between identical calls in flight; pageMetrics and itemRisk
+  also keep their answer in KV (`rk:` keys) for their existing route TTL (30 s / 120 s) — never older than the TTL.

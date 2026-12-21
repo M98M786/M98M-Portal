@@ -976,7 +976,11 @@ function engineApi(action, payload, engineOnly){
      seconds on one connection before the screen said anything, and a retry that lands on an engine
      already struggling only adds to it. Twelve and twelve: still patient for a heavy board, half
      the wait, and the connection is back in less than half the time. */
-  return engineCall(action, payload, isWrite ? (ENGINE_SLOW_WRITES[action] || 15000) : (engineOnly ? 12000 : (ENGINE_PATIENT[action] || 2500)))
+  /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): measured live, a page opening fires ~10
+     reads at once and the heavier ones (hunt queue, listing load) land at 2.6-9 s. At 2.5 s they were cut off and
+     re-asked of Apps Script, which takes 4-11 s and loads the sheet for everyone. The engine now gets 6 s first;
+     a dead engine still fails fast (a network error is not a timeout) and goes to Apps Script at once. */
+  return engineCall(action, payload, isWrite ? (ENGINE_SLOW_WRITES[action] || 15000) : (engineOnly ? 12000 : (ENGINE_PATIENT[action] || 6000)))
     .catch(function(e){
       if(navGone(e)){ throw e; }                       // the screen that asked is gone
       if(e && e.message === 'auth'){ throw e; }        // a real refusal is an answer, not an outage

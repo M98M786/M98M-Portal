@@ -292,6 +292,7 @@
     '.hu-flag{background:var(--warn-soft);border:1px solid rgba(255,159,67,.35);border-radius:10px;padding:9px 12px;margin-top:8px;font-size:12.5px;font-weight:600;line-height:1.5}' +
     '.hu-flag b{color:var(--warn);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;margin-bottom:3px}' +
     '.hu-item{padding:16px 0}.hu-item+.hu-item{border-top:1px solid var(--gold-line)}' +
+    '#huQBody .hu-item,#huRvBody .hu-item{content-visibility:auto;contain-intrinsic-size:auto 900px}' +
     '.hu-item:first-child{padding-top:2px}' +
     '.hu-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}' +
     '.hu-t{font-weight:800;flex:1 1 220px;min-width:0;word-break:break-word}' +
@@ -1731,6 +1732,7 @@
     if (!q || !id) { return; }
     var find = function () { return q.querySelector('[data-hunt-id="' + id.replace(/"/g, '') + '"]'); };
     var el = find();
+    if (!el) { HU_QN = 1e6; huLoadQueue(); el = find(); }
     if (!el) { HU_QF = { day: '', hunter: '', q: '' }; HU_QK = 'all'; huLoadQueue(); el = find(); }
     if (!el) { toast('That product is on the Revision returns desk.'); location.hash = 'huntRevised'; return; }
     try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { el.scrollIntoView(); }
@@ -1795,6 +1797,10 @@
      across refreshes so a reviewer working the Consistent tray is not thrown back to All every
      20 seconds. Anything with no type yet (older rows) shows under 'Unsorted' so it is never lost. */
   var HU_QK = 'all';
+  /* 21 Dec 2026 (owner: "clicks don't work, the portal is pathetically slow"): drawing all 165 cards froze the
+     page 1.5-3 s on every tray click, and a click made during the freeze was lost. Cards now come 30 at a time
+     (Show more adds 30), and only the cards on screen ask the engine for their scorecards. */
+  var HU_QN = 30, HU_QSIG = '';
   function huKindOf(rec) {
     var v = huStr(rec['Seasonal']).toLowerCase();
     if (v.indexOf('season') >= 0) { return 'Seasonal'; }
@@ -1929,30 +1935,35 @@
       body = (filtered ? '<div class="hu-hint" style="margin-top:0;margin-bottom:10px">Showing ' + hunts.length + ' of ' + tray.length + '</div>' : '') +
         (can ? '' : '<div class="hu-hint" style="margin-top:0;margin-bottom:12px">' +
           'View only — hunted products are approved by Management and the Front Head of Operations.</div>') +
-        hunts.map(function (rec) { return huQueueCard(rec, types, can); }).join('');
+        hunts.slice(0, HU_QN).map(function (rec) { return huQueueCard(rec, types, can); }).join('') +
+        (hunts.length > HU_QN ? '<div style="text-align:center;margin:6px 0 4px"><button class="btn-gold" id="huQMore" type="button">Show ' + Math.min(30, hunts.length - HU_QN) + ' more · ' + (hunts.length - HU_QN) + ' not shown yet</button></div>' : '');
     }
     /* the tabs row always shows on the returned desk (it carries the way back), and on the fresh
        desk whenever there is anything to show or to point at */
     var typing = document.activeElement && document.activeElement.id === 'huQFind';
     box.innerHTML = ((all.length || mode === 'returned' || returned.length) ? tabs : '') + (all.length ? huQFilterRow(all) : '') + '<div id="huDecQStrip">' + huDecQStripHtml() + '</div>' + body;
     box.querySelectorAll('[data-qk]').forEach(function (b) {
-      b.onclick = function () { HU_QK = this.getAttribute('data-qk'); huPaintQueue(box, d); };
+      b.onclick = function () { HU_QK = this.getAttribute('data-qk'); HU_QN = 30; huPaintQueue(box, d); };
     });
     var fDay = huEl('huQDay'), fHunter = huEl('huQHunter'), fFind = huEl('huQFind'), fClear = huEl('huQClear');
-    if (fDay) { fDay.onchange = function () { HU_QF.day = this.value; huPaintQueue(box, d); }; }
-    if (fHunter) { fHunter.onchange = function () { HU_QF.hunter = this.value; huPaintQueue(box, d); }; }
+    if (fDay) { fDay.onchange = function () { HU_QF.day = this.value; HU_QN = 30; huPaintQueue(box, d); }; }
+    if (fHunter) { fHunter.onchange = function () { HU_QF.hunter = this.value; HU_QN = 30; huPaintQueue(box, d); }; }
     if (fFind) {
-      fFind.oninput = function () { HU_QF.q = this.value; huPaintQueue(box, d); };
+      /* typing waits 200 ms after the last key before redrawing, so each letter is not a full repaint */
+      fFind.oninput = function () { HU_QF.q = this.value; HU_QN = 30; clearTimeout(HU_QFT); HU_QFT = setTimeout(function () { huPaintQueue(box, d); }, 200); };
       /* the list repaints on every keystroke (and on the auto-refresh) — keep the caret where it was */
       if (typing) { fFind.focus(); try { fFind.setSelectionRange(fFind.value.length, fFind.value.length); } catch (e) {} }
     }
-    if (fClear) { fClear.onclick = function () { HU_QF = { day: '', hunter: '', q: '' }; huPaintQueue(box, d); }; }
+    if (fClear) { fClear.onclick = function () { HU_QF = { day: '', hunter: '', q: '' }; HU_QN = 30; huPaintQueue(box, d); }; }
+    var fMore = huEl('huQMore');
+    if (fMore) { fMore.onclick = function () { HU_QN += 30; huPaintQueue(box, d); }; }
     box.querySelectorAll('[data-qgo]').forEach(function (b) {
       b.onclick = function () { location.hash = b.getAttribute('data-qgo'); };
     });
     if (can && hunts.length) { huWireQueue(box); }
-    if (hunts.length) { huScorecards(box, hunts); }
+    if (hunts.length) { huScorecards(box, hunts.slice(0, HU_QN)); }
   }
+  var HU_QFT = null;
 
   /* 19 Dec 2026 (Hunting intelligence): one engine call scores every card on view — the hunt's price, source
      price and competitor count on the house criteria, and the prime eBay competitor read live (sold count,
@@ -2008,9 +2019,13 @@
     var box = huQBox();
     if (!box) { return; }
     var had = (typeof cacheRead === 'function') ? cacheRead('huntQueue', {}) : null;
-    if (had) { try { huPaintQueue(box, had); } catch (e) { had = null; } }
+    if (had) { try { huPaintQueue(box, had); HU_QSIG = JSON.stringify(had); } catch (e) { had = null; } }
     huFetchQueue().then(function (d) {
       var b2 = huQBox();
+      /* the fresh answer is usually the cached one: repainting it anyway threw away any click made meanwhile */
+      var sig = ''; try { sig = JSON.stringify(d); } catch (e) {}
+      if (b2 && had && sig && sig === HU_QSIG && b2.querySelector('.hu-item, .hu-empty, .hu-hint')) { return; }
+      HU_QSIG = sig;
       if (b2) { huPaintQueue(b2, d); }
     }).catch(function (e) {
       if (had) { toast('Showing the last queue — could not refresh just now.'); return; }

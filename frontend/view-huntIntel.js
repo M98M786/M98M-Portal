@@ -126,7 +126,7 @@
 
   /* 20 Dec 2026 (owner: "build all 10"): a typed phrase (3+ letters) or a keyword chip asks the engine across EVERY
      candidate on record, not the 400 on screen; the answer carries d.search. Typing waits 450 ms before asking. */
-  var HI_SEQ = 0, HI_QT = null;
+  var HI_SEQ = 0, HI_QT = null, HI_PT = null, HI_N = 60;
   function hiParams() {
     var p = { preset: HI.preset }, q = hiS(HI.f.q).trim();
     if (HI.f.kw) p.kw = HI.f.kw;
@@ -140,9 +140,11 @@
     else if (HI.data && (p.q || p.kw)) { HI.loading = true; hiPaintBody(); }
     api('hiBoard', p).then(function (d) {
       if (seq !== HI_SEQ) return;                       /* a newer search is on its way */
-      HI.loading = false;
+      var wasLoading = HI.loading; HI.loading = false;
       if (typeof cacheWrite === 'function') { try { cacheWrite('hiBoard', p, d); } catch (e) {} }
-      HI.data = d; hiPaintAll();
+      /* 21 Dec: the same board again (same build time, same search) is not repainted — a repaint threw away clicks */
+      var same = !wasLoading && HI.data && d && HI.data.at && d.at === HI.data.at && JSON.stringify(HI.data.search || null) === JSON.stringify(d.search || null);
+      HI.data = d; if (!same) hiPaintAll(); else hiPaintTiles();
     }).catch(function (e) {
       HI.loading = false;
       if (HI.data) { toast('Showing the last board — could not refresh: ' + e.message); return; }
@@ -251,21 +253,22 @@
     } else {
       h += '<div class="hi-hint" style="margin:0 0 8px">' + list.length + ' of ' + rows.length + (sr ? ' matching' : ' best-scored of ' + hiInt((d.counts || {}).n)) + ' · board updated ' + esc(hiAgo(d.at)) + ' · scored on the <b>' + esc(d.rules[HI.preset].label) + '</b> criteria · cost = a real supplier price where known, else ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts) · ad cost per order from our own campaigns (fleet £' + Number(d.ctx.ad_cost_fleet || 2).toFixed(2) + ')</div>' +
         '<div class="scroll"><table class="hi-tbl"><thead><tr><th>#</th><th>Product</th><th class="num">Price</th><th class="num">Competitors</th><th class="num">Sold · pace</th><th class="num">Listed</th><th>Category</th><th class="num">Fees</th><th class="num">Ads</th><th class="num">Cost</th><th class="num">Profit</th><th>Score</th><th>Supplier</th><th>Decide</th></tr></thead><tbody>' +
-        list.slice(0, 250).map(function (r, i) { return hiOppRow(r, i + 1) + (HI.open[r.item_id] ? '<tr><td colspan="14" style="padding:0 6px 8px"><div class="hi-detail" id="hiDet_' + hiA(r.item_id) + '"><div class="spinner"></div></div></td></tr>' : ''); }).join('') +
-        '</tbody></table></div>' + (list.length > 250 ? '<div class="hi-hint">Showing the best 250 of ' + list.length + ' — narrow with a keyword or a score.</div>' : '');
+        list.slice(0, Math.min(HI_N, 250)).map(function (r, i) { return hiOppRow(r, i + 1) + (HI.open[r.item_id] ? '<tr><td colspan="14" style="padding:0 6px 8px"><div class="hi-detail" id="hiDet_' + hiA(r.item_id) + '"><div class="spinner"></div></div></td></tr>' : ''); }).join('') +
+        '</tbody></table></div>' + (list.length > Math.min(HI_N, 250) ? (HI_N < 250 ? '<div style="text-align:center;margin:8px 0"><button class="hi-box" id="hiMore">Show 60 more \u00b7 ' + (Math.min(list.length, 250) - HI_N) + ' more of the best 250</button></div>' : '<div class="hi-hint">Showing the best 250 of ' + list.length + ' — narrow with a keyword or a score.</div>') : '');
     }
     box.innerHTML = h;
-    box.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { HI.f.status = b.getAttribute('data-st'); hiPaintOpps(box); }; });
-    box.querySelectorAll('[data-sc]').forEach(function (b) { b.onclick = function () { HI.f.score = Number(b.getAttribute('data-sc')) || 0; hiPaintOpps(box); }; });
-    box.querySelectorAll('[data-sp]').forEach(function (b) { b.onclick = function () { HI.f.sup = b.getAttribute('data-sp'); hiPaintOpps(box); }; });
-    box.querySelectorAll('[data-kw]').forEach(function (b) { b.onclick = function () { HI.f.kw = b.getAttribute('data-kw'); hiLoad(false); hiPaintOpps(box); }; });
+    box.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { HI.f.status = b.getAttribute('data-st'); HI_N = 60; hiPaintOpps(box); }; });
+    box.querySelectorAll('[data-sc]').forEach(function (b) { b.onclick = function () { HI.f.score = Number(b.getAttribute('data-sc')) || 0; HI_N = 60; hiPaintOpps(box); }; });
+    box.querySelectorAll('[data-sp]').forEach(function (b) { b.onclick = function () { HI.f.sup = b.getAttribute('data-sp'); HI_N = 60; hiPaintOpps(box); }; });
+    box.querySelectorAll('[data-kw]').forEach(function (b) { b.onclick = function () { HI.f.kw = b.getAttribute('data-kw'); HI_N = 60; hiLoad(false); hiPaintOpps(box); }; });
+    var more = $('hiMore'); if (more) more.onclick = function () { HI_N += 60; hiPaintOpps(box); };
     var q = $('hiQ');
     if (q) {
       q.oninput = function () {
         var before = hiS(HI.f.q).trim(); HI.f.q = q.value; var now = hiS(q.value).trim();
         clearTimeout(HI_QT);
         if (now.length >= 3 || before.length >= 3) { HI_QT = setTimeout(function () { hiLoad(false); }, 450); HI.loading = now.length >= 3; }
-        hiPaintOpps(box);
+        HI_N = 60; clearTimeout(HI_PT); HI_PT = setTimeout(function () { hiPaintOpps(box); }, 180);   /* not a full redraw per letter */
       };
       q.onkeydown = function (ev) { if (ev.key === 'Enter') { clearTimeout(HI_QT); hiLoad(false); } };
       if (typing) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} }
@@ -400,6 +403,7 @@
   }
 
   /* ============================== KEYWORDS ============================== */
+  var HI_KN = 100, HI_KQ = '', HI_KT = null;
   function hiPaintKeywords(box) {
     var d = HI.data, kws = d.keywords || [], mgmt = hiCan(HI_MGMT), owner = hiCan(HI_OWNER);
     var h = '<div class="hu-box" style="margin:0 0 12px"><div class="k">Add keywords to scan</div>' +
@@ -409,6 +413,11 @@
         (owner ? '<button class="minibtn" id="hiSeed" title="every main keyword our hunters typed on an approved hunt in the last year">Seed from our approved hunts</button><button class="minibtn" id="hiScanNow">Scan now (next 20 keywords)</button>' : '') + '</div></div>';
     if (!kws.length) h += '<div class="hu-empty">No keywords yet.<span>Type the first ones above — everything else runs by itself.</span></div>';
     else {
+      /* 21 Dec: 1,100+ keyword rows drawn at once froze the tab ~1 s; now a find box and 100 at a time */
+      var kq = hiS(HI_KQ).trim().toLowerCase(), all = kws;
+      kws = kq ? all.filter(function (k) { return (String(k.kw) + ' ' + String(k.category || '')).toLowerCase().indexOf(kq) >= 0; }) : all;
+      var kTotal = kws.length; kws = kws.slice(0, HI_KN);
+      h += '<div class="hi-row" style="margin:0 0 8px"><input class="hi-in" id="hiKwFind" placeholder="find a keyword among ' + hiInt(all.length) + '" value="' + hiA(HI_KQ) + '" style="min-width:280px"><span class="hi-hint" style="margin:0">' + (kq ? kTotal + ' match' : 'showing ' + kws.length + ' of ' + all.length) + '</span></div>';
       h += '<div class="scroll"><table class="hi-tbl" style="min-width:900px"><thead><tr><th>Keyword</th><th>Category</th><th>State</th><th class="num">Competitors</th><th class="num">vs last scan</th><th class="num">New in 7 days</th><th class="num">Scans</th><th>Last scan</th><th>Added by</th>' + (mgmt ? '<th></th>' : '') + '</tr></thead><tbody>' +
         kws.map(function (k) {
           var delta = (Number(k.prev_results) >= 0 && Number(k.total_results) >= 0) ? Number(k.total_results) - Number(k.prev_results) : null;
@@ -418,10 +427,14 @@
             '<td class="num" style="color:' + (delta > 0 ? 'var(--warn)' : delta < 0 ? 'var(--ok)' : 'var(--text-3)') + '">' + (delta == null ? '—' : (delta > 0 ? '+' : '') + hiInt(Math.abs(delta)).replace(/^/, delta < 0 ? '−' : '')) + '</td>' +
             '<td class="num">' + (Number(k.new_7d) >= 0 ? hiInt(k.new_7d) : '—') + '</td><td class="num">' + (k.scans || 0) + '</td><td>' + esc(k.last_scan ? hiAgo(k.last_scan) : 'waiting') + '</td><td style="font-size:11.5px">' + esc(String(k.added_by || k.source || '').split('@')[0]) + '</td>' +
             (mgmt ? '<td><div class="hi-acts">' + (Number(k.active) ? '<button class="minibtn" data-kwset="off" data-kw="' + hiA(k.kw) + '">Pause</button>' : '<button class="minibtn" data-kwset="on" data-kw="' + hiA(k.kw) + '">Resume</button>') + '<button class="minibtn" data-kwset="rescan" data-kw="' + hiA(k.kw) + '">Rescan</button>' + (owner ? '<button class="minibtn" data-kwset="remove" data-kw="' + hiA(k.kw) + '">Remove</button>' : '') + '</div></td>' : '') + '</tr>';
-        }).join('') + '</tbody></table></div>';
+        }).join('') + '</tbody></table></div>' +
+        (kTotal > kws.length ? '<div style="text-align:center;margin:8px 0"><button class="hi-box" id="hiKwMore">Show 100 more \u00b7 ' + (kTotal - kws.length) + ' not shown yet</button></div>' : '');
     }
     if ((d.log || []).length) h += '<div class="hi-hint" style="margin-top:10px">Scanner log: ' + d.log.slice(0, 8).map(function (l) { return esc(hiAgo(l.at)) + ' ' + esc(l.kw || l.job) + (l.results >= 0 ? ' → ' + hiInt(l.results) + ' listings, ' + l.new_items + ' new' : '') + (l.note ? ' (' + esc(l.note) + ')' : ''); }).join(' · ') + '</div>';
     box.innerHTML = h;
+    var kf = $('hiKwFind');
+    if (kf) { kf.oninput = function () { HI_KQ = kf.value; HI_KN = 100; clearTimeout(HI_KT); HI_KT = setTimeout(function () { hiPaintKeywords(box); var k2 = $('hiKwFind'); if (k2) { k2.focus(); try { k2.setSelectionRange(k2.value.length, k2.value.length); } catch (e) {} } }, 200); }; }
+    var km = $('hiKwMore'); if (km) km.onclick = function () { HI_KN += 100; hiPaintKeywords(box); };
     $('hiKwGo').onclick = function () {
       var ta = $('hiKwAdd'), cat = $('hiKwCat');
       var kws = hiS(ta.value).split(/\r?\n|,|;/).map(function (s) { return s.trim(); }).filter(Boolean);

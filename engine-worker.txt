@@ -569,7 +569,10 @@ export default {
              could be handed the INNER memo's own stale answer and store it under a fresh stamp. The flag is set when the
              compute actually runs, so the decision above still honours what the caller asked for. */
           ? adtKvMemo(env, action, adtProfitClass(ctx2.user), body.payload || {}, rcTtl, () => { ctx2.fresh = true; return route.fn(body.payload || {}, ctx2); }, ctx2.waitUntil, adtMemoOpts(ctx2))
-          : memo('rt:' + action + ':' + String((ctx2.user && ctx2.user.role) || '') + ':' + JSON.stringify(body.payload || {}), rcTtl, () => route.fn(body.payload || {}, ctx2));
+          : memo('rt:' + action + ':' + String((ctx2.user && ctx2.user.role) || '') + ':' + JSON.stringify(body.payload || {}), rcTtl,
+              PORTAL_KV_ROUTES[action]
+                ? () => { const js = JSON.stringify(body.payload || {}); return portalKvMemo(env, 'rk:' + action + ':' + String((ctx2.user && ctx2.user.role) || '').replace(/[^A-Za-z0-9]/g, '') + ':' + adtSeedFrom(js).toString(36) + '.' + js.length, rcTtl, () => route.fn(body.payload || {}, ctx2), ctx2.waitUntil); }
+                : () => route.fn(body.payload || {}, ctx2));
       let data;
       try { data = await runRoute(); }
       catch (e) {
@@ -720,13 +723,37 @@ const THROTTLE = new Map();
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
   'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard']);
+/* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
+   times at once (the Dashboard asked pageMetrics five times); each copy ran its own heavy D1 scan and queued the
+   light reads behind it. Identical calls in flight now share ONE computation. */
+const MEMO_INFLIGHT = new Map();
 async function memo(key, ttlMs, fn) {
   const hit = HOTMEM.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.v;
-  const v = await fn();
-  HOTMEM.set(key, { v, at: Date.now() });
-  if (HOTMEM.size > 600) { HOTMEM.clear(); }               // crude bound; isolates recycle anyway
-  return v;
+  const busy = MEMO_INFLIGHT.get(key);
+  if (busy) return busy;
+  const p = (async () => {
+    const v = await fn();
+    HOTMEM.set(key, { v, at: Date.now() });
+    if (HOTMEM.size > 600) { HOTMEM.clear(); }               // crude bound; isolates recycle anyway
+    return v;
+  })();
+  MEMO_INFLIGHT.set(key, p);
+  try { return await p; } finally { MEMO_INFLIGHT.delete(key); }
+}
+/* 21 Dec 2026: the in-isolate memo misses on every fresh isolate, so the heaviest shared reads (4-9 s of D1 each)
+   also keep their answer in KV for the same TTL: whichever isolate answers, a repeat inside the TTL is one KV read.
+   Never older than the TTL — no stale answer is handed out. Keyed by action + role + payload like the memo. */
+const PORTAL_KV_ROUTES = { pageMetrics: 1, itemRisk: 1 };
+async function portalKvMemo(env, key, ttlMs, fn, waitUntil) {
+  try {
+    const hit = await env.HOT.get(key, 'json');
+    if (hit && hit.at && hit.data !== undefined && Date.now() - Number(hit.at) < ttlMs) return hit.data;
+  } catch (e) { /* no KV answer: compute */ }
+  const data = await fn();
+  const put = env.HOT.put(key, JSON.stringify({ at: Date.now(), data }), { expirationTtl: Math.max(60, Math.ceil(ttlMs / 1000) + 30) }).catch(() => {});
+  if (waitUntil) { try { waitUntil(put); } catch (e) {} }
+  return data;
 }
 /* A payload key that means "do something", not "show me something". Kept deliberately broad:
    a new write branch on a cached action is then safe by default, and the cost of a false
