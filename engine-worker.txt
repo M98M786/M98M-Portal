@@ -27706,13 +27706,17 @@ async function adtPpcStates(env, ids) {
 }
 const ADTOOL_PPC_STATE_COLS = ['account', 'stage', 'stage_since', 'stage_reason', 'live_day', 'day1_at', 'rev1_due', 'rev2_due', 'stage_started', 'stage_budget', 'exempt_rev1', 'exempt_rev2', 'morning_test_from', 'transition_from', 'own_campaign_id', 'sqr_campaign_id', 'note'];
 function adtPpcStateStmt(env, itemId, fields) {
-  /* upsert: the named fields change, the rest stay; account is required on insert */
+  /* upsert: the named fields change, the rest stay. `account` is NOT NULL and SQLite checks that before the
+     conflict clause can fire, so an update that names no account carries the row's own account (or '' on a
+     row that does not exist yet) — the 21 Dec first live tick died on exactly this. */
   const f = fields || {}, id = String(itemId);
-  const cols = ADTOOL_PPC_STATE_COLS.filter(c => f[c] !== undefined);
-  const sets = cols.map(c => c + ' = excluded.' + c).concat(["updated_at = datetime('now')"]).join(', ');
-  const names = ['item_id'].concat(cols).concat(['created_at', 'updated_at']);
+  const cols = ADTOOL_PPC_STATE_COLS.filter(c => f[c] !== undefined && c !== 'account');
+  const sets = cols.map(c => c + ' = excluded.' + c).concat(f.account !== undefined ? ['account = excluded.account'] : []).concat(["updated_at = datetime('now')"]).join(', ');
+  const names = ['item_id', 'account'].concat(cols).concat(['created_at', 'updated_at']);
   const vals = [id].concat(cols.map(c => f[c] === null ? null : (typeof f[c] === 'number' ? f[c] : String(f[c]))));
-  const marks = names.map((_, i) => i < vals.length ? '?' + (i + 1) : "datetime('now')");
+  const acctMark = f.account !== undefined ? '?' + (vals.length + 1) : "COALESCE((SELECT account FROM adtool_ppc_items WHERE item_id = ?1), '')";
+  if (f.account !== undefined) vals.push(String(f.account == null ? '' : f.account));
+  const marks = ['?1', acctMark].concat(cols.map((_, i) => '?' + (i + 2))).concat(["datetime('now')", "datetime('now')"]);
   return env.DB.prepare('INSERT INTO adtool_ppc_items (' + names.join(', ') + ') VALUES (' + marks.join(', ') + ') ON CONFLICT(item_id) DO UPDATE SET ' + sets).bind(...vals);
 }
 async function adtPpcStateSet(env, itemId, fields) { await adtPpcSchema(env); await adtPpcStateStmt(env, itemId, fields).run(); }
