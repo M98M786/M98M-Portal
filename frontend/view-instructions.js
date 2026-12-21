@@ -414,6 +414,60 @@
           'Costs refresh on their own every 2 minutes.' ] }
       ] },
 
+    { key: 'priceDesk', label: 'Price revision', checked: '21 Dec 2026',
+      what: 'Every live listing judged twice: does its price alone clear the minimum profit, and does it still clear it once the last fortnight\u2019s advertising is charged against each unit.',
+      who: 'Management, Ops Head, Pricing \u2014 and a Team Lead, with every earning stripped',
+      source: 'One Engine read that judges every active listing at the price buyers actually paid',
+      flow: [
+        { k: 'auto', t: 'Every active listing is judged at its real selling price', d: 'Not the price on the listing \u2014 the price buyers actually paid, after discounts and promotions.' },
+        { k: 'check', t: 'Which of the two views are you reading?', d: 'The owner\u2019s two rules. They answer different questions and must never be mixed.',
+          outs: [ { a: 'Neutral', b: 'no advertising in it at all \u2014 does the price itself earn enough?' }, { a: 'With ads', b: 'the last 14 days\u2019 advertising charged per unit' } ] },
+        { k: 'auto', t: 'The supplier\u2019s cost moves are tiered', d: 'Under 10p \u00b7 low 10p \u00b7 moderate 20p \u00b7 serious 30p \u00b7 red 50p \u00b7 critical \u00a31. The tier decides what gets looked at first, not what happens to it.' },
+        { k: 'person', t: 'You give one of three verdicts', d: '<b>Revise</b>, <b>don\u2019t revise</b>, or <b>end it</b>. Nothing on this page changes a price by itself.' },
+        { k: 'auto', t: 'A verdict becomes a listing task', d: 'Exactly as Listing decisions raises one \u2014 and it also settles that item\u2019s open supplier alert, so the same problem is not reported twice.' },
+        { k: 'stop', t: 'Whether to run advertising on it is a separate decision', d: 'The neutral view answers only whether the price stands on its own. Running CPC on top of it is the owner\u2019s call afterwards.' }
+      ],
+      bullets: [
+        { h: 'The two views, and why', items: [
+          '<b>Neutral</b> \u2014 not a penny of advertising in the sum. If a listing cannot earn at its own price, no amount of advertising fixes it.',
+          '<b>With ads</b> \u2014 the last <b>14 days</b> of advertising divided across the units sold. This is what the listing really earns today.' ] },
+        { h: 'The cost-move tiers', items: [
+          'Under 10p \u00b7 <b>low</b> 10p \u00b7 <b>moderate</b> 20p \u00b7 <b>serious</b> 30p \u00b7 <b>red</b> 50p \u00b7 <b>critical</b> \u00a31.',
+          'A tier is a queue, not a verdict \u2014 a person still decides.' ] },
+        { h: 'Who sees what', items: [
+          'Per-unit profit sits on every row, so the page is Management, Ops Head and Pricing.',
+          'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
+      ] },
+
+    { key: 'supplierDesk', label: 'Supplier sourcing', checked: '21 Dec 2026',
+      what: 'One item number, and everything we know about where it is bought: all three suppliers, today\u2019s cost, every past order and what was paid, and each variation judged on its own.',
+      who: 'Management, Ops Head, Pricing, Team Lead and the Order Processors',
+      source: 'The same Engine read the Price revision card uses',
+      flow: [
+        { k: 'person', t: 'You type an item number', d: 'With no item number the page is the board instead \u2014 live listings with no supplier anywhere, today\u2019s 30p-and-over cost moves, and accounts whose order book is feeding no costs at all.' },
+        { k: 'auto', t: 'Its three suppliers come up with today\u2019s cost', d: 'Which one is the main supplier, how each is working, and the cost paid on every past order against the supplier it was bought from.' },
+        { k: 'stop', t: 'A variation is never compared with another variation', d: 'The owner\u2019s rule: never set the 120cm light\u2019s cost against the 80cm one. Each variation carries its own cost and its own verdict.' },
+        { k: 'auto', t: 'The suggested new price is shown, and sent nowhere', d: 'The automatic repricing runs in shadow: you see the price each variation would be set to. Nothing leaves the page.' },
+        { k: 'check', t: 'Is the listing inside a running sale event?', d: 'eBay will refuse the revision while it is.',
+          outs: [ { a: 'In a sale event', b: 'marked locked \u2014 a person takes it out in Seller Hub first' }, { a: 'Free', b: 'the revision can be made' } ] },
+        { k: 'auto', t: 'The links keep themselves filled', d: 'Every quarter-hour the supplier links are watched and the gaps swept; a hunt\u2019s own product links are copied across the moment the listing goes live.' }
+      ],
+      bullets: [
+        { h: 'The rules', items: [
+          '<b>Three supplier links per selling listing</b>, covering everything that sold in the last 28 days.',
+          '<b>Every variation on its own.</b> Sizes and colours have different costs; a single average would be a lie.',
+          'The auto-reprice is <b>shadow only</b> \u2014 shown, never sent.',
+          'A listing in a <b>running sale event is locked</b>: eBay refuses the revision until somebody takes it out of the event in Seller Hub.' ] },
+        { h: 'The board, when you give no item number', items: [
+          'Live listings with <b>no supplier anywhere</b>.',
+          'Today\u2019s <b>30p and over</b> cost moves.',
+          'Accounts whose order book is feeding <b>no costs at all</b> \u2014 usually a processor not writing the cost in.' ] },
+        { h: 'Who sees what', items: [
+          'Opened to the <b>order team</b> (Order Processors and their Team Lead) in December \u2014 the Engine strips their earnings.',
+          'Whether a supplier link is actually alive is answered by the <b>office reader</b>, not by the Engine: AliExpress keeps the page of a product that is gone, so a page that loads proves nothing.',
+          'If AliExpress shows a robot check, the reader <b>stops and waits for a person</b>. We never route around it.' ] }
+      ] },
+
     { key: 'mgmtDesk', label: 'Management desk', checked: '21 Dec 2026',
       what: 'The approvals and the pending work that only Management can clear.',
       who: 'Management and Ops Head', source: 'The Engine\u2019s pending queues',
@@ -435,6 +489,57 @@
           'Open <b>Account health</b> first \u2014 sync problems surface there, and Validation gives a full answer in one press.',
           'Check the <b>Alerts centre</b>; the battery has almost certainly already filed a letter.',
           'Use the matching <b>ops button</b> (pull orders, request reports, re-roll books) rather than editing data by hand.' ] }
+      ] },
+
+    { key: 'staffPerformance', label: 'Staff performance', checked: '21 Dec 2026',
+      what: 'How each person is doing, daily and weekly: who came and when, who was absent and why, the manager\u2019s own rubric, and what the portal itself recorded of their output.',
+      who: 'Management, Ops Head and Team Leads', source: 'The day log, the weekly review, and the portal\u2019s own output figures',
+      flow: [
+        { k: 'auto', t: 'The day log fills itself from the clock-ins', d: 'The \u201cStart office working\u201d button is what records who came and at what time.' },
+        { k: 'person', t: 'Lateness, absence and sickness are recorded with their paper', d: 'A sick note or a leave letter is attached to the day it belongs to \u2014 not kept in somebody\u2019s messages.' },
+        { k: 'person', t: 'Once a week the rubric is answered', d: 'Every answer is a click box with its points on it. The week\u2019s attendance and the portal\u2019s own output figures sit beside the rubric while you answer it.' },
+        { k: 'auto', t: 'The score is worked out in three stated parts', d: 'Rubric 50% (the manager\u2019s judgement) \u00b7 Attendance 25% (from the day log) \u00b7 Output 25% (tasks on time, reports filed, hunts approved). Each part is shown separately as well as combined.' },
+        { k: 'check', t: 'A part is missing?', d: 'It never drags anybody down.',
+          outs: [ { a: 'Missing part', b: 'the weights re-balance over what is known' }, { a: 'All three present', b: '50 / 25 / 25' } ] },
+        { k: 'stop', t: 'Nobody reads their own file', d: 'A person\u2019s score, trend, attendance record, documents, warnings and praise are open to Management, the Ops Head and Team Leads only.' }
+      ],
+      bullets: [
+        { h: 'The score, 0 to 100', items: [
+          '<b>Rubric 50%</b> \u2014 the manager\u2019s judgement, answered as click boxes.',
+          '<b>Attendance 25%</b> \u2014 straight out of the day log, not from memory.',
+          '<b>Output 25%</b> \u2014 what the portal itself recorded: tasks finished on time, reports filed, hunts approved.',
+          'A missing part <b>never lowers a score</b>; the weights re-balance over what is known.' ] },
+        { h: 'What the page holds', items: [
+          '<b>Day log</b> \u2014 who came, when, how late, who was absent and why, with the document attached.',
+          '<b>Weekly review</b> \u2014 the rubric, with the week\u2019s attendance and output beside it.',
+          '<b>People</b> \u2014 one file per person: score, trend, attendance, documents, warnings, praise.',
+          '<b>Records</b> \u2014 the late register, the absence register, the documents, the warnings.',
+          '<b>Charts last</b>, folded behind a click box, so the page opens on facts rather than graphs.' ] }
+      ] },
+
+    { key: 'alerts', label: 'Alerts centre', checked: '21 Dec 2026',
+      what: 'Every letter the system has written \u2014 what broke, on which day, with the numbers \u2014 and who has dealt with it.',
+      who: 'Management and Ops Head', source: 'The alerts workbook, refreshed every 15 minutes',
+      flow: [
+        { k: 'auto', t: 'A check fails and writes a letter', d: 'Most come from the nightly battery at 02:00 UK; the rest from the hourly watches \u2014 an order unprocessed too long, an account gone quiet, a backup that did not land.' },
+        { k: 'auto', t: 'The letter keeps its own words', d: 'CRITICAL, WARNING, REMINDER, INFO, ALARM are printed exactly as the workbook wrote them. A severity nobody has seen before still appears as itself rather than being forced into a known one.' },
+        { k: 'person', t: 'You act on it \u2014 and only then resolve it', d: '\u201cResolve all of this type\u201d exists for a flood of the same letter, not for tidying the screen.' },
+        { k: 'check', t: 'Resolved, but still on the screen?', d: 'That is deliberate.',
+          outs: [ { a: 'The agent has not rebuilt it yet', b: 'it stays, marked as pending, rather than vanishing under you' }, { a: 'Rebuilt', b: 'it leaves the board' } ] },
+        { k: 'stop', t: 'Only the status decides what is on the board', d: 'A resolved date is printed as information and is never read as a state \u2014 rows carry one while still active, and believing it would hide live problems.' }
+      ],
+      bullets: [
+        { h: 'Rules of the board', items: [
+          'The severity words are the <b>workbook\u2019s own</b> and are never rewritten into portal language.',
+          '<b>Status alone</b> decides what appears. The resolved date is information, not a state.',
+          'The portal cannot write the alerts tab directly \u2014 resolving sets the status on the readable copy and <b>records who did it</b>.',
+          'A row you have resolved <b>stays on screen marked pending</b> until the agent rebuilds, so nothing disappears under the person who just clicked it.' ] },
+        { h: 'The KPI cards beside it', items: [
+          'Every card drawn is one the server sent \u2014 not a single metric name is written into the page, so a new metric appears by itself.',
+          'Rates arrive as the workbook stores them and are shown as percentages; money is rounded once, at the end.' ] },
+        { h: 'Where the letters come from', items: [
+          'The <b>02:00 battery</b>: books against orders, the 0.8 profit law, stuck syncs, dead account feeds, ads against eBay\u2019s official report, fee sanity, duplicates, future-dated rows, zero-priced listings.',
+          'The hourly watches: unprocessed orders past one working day, dark accounts, late deliveries, stock, standards, a missing backup past 26 hours.' ] }
       ] },
 
     { key: 'clock', label: 'The clock behind everything', checked: '21 Dec 2026',

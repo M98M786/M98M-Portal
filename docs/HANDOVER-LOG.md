@@ -1643,3 +1643,29 @@ threshold, a job's slot or a page changes the matching `SECTIONS` entry in the s
 `checked` date.
 
 **Gate:** `node --check` clean; `scripts/build.py` lists `instructions` among the views in both builds.
+
+## 2026-12-21 23:20 UTC · WINDOWS · All instructions — four more pages (owner: "Add them")
+
+Added to `SECTIONS` in `frontend/view-instructions.js`, taking it from sixteen entries to twenty:
+
+- **Price revision** — the owner's two rules written out: the NEUTRAL view with no CPC in the sum at all,
+  and the WITH-ADS view charging the last 14 days per unit; every active listing judged at the price
+  buyers actually paid; the cost-move tiers (under 10p · low 10p · moderate 20p · serious 30p · red 50p ·
+  critical £1) as a queue and not a verdict; revise / don't revise / end becoming a listing task and
+  settling that item's open supplier alert; the Team Lead's earnings stripped server-side.
+- **Supplier sourcing** — one item number → three suppliers, today's cost, every past order against the
+  supplier it was bought from; never compare one variation's cost with another's; the auto-reprice shown
+  in shadow and sent nowhere; a listing inside a running sale event marked locked until a person takes it
+  out in Seller Hub; the board (no supplier anywhere, 30p+ moves today, order books feeding no costs);
+  the office reader is the eyes, and a robot check stops it.
+- **Staff performance** — the 0–100 score in its three stated parts (rubric 50%, attendance 25%, output
+  25%) with the weights re-balancing over what is known; the day log from the clock-ins with the sick note
+  or leave letter attached; the weekly rubric as click boxes; people, records, charts last behind a click;
+  staff never read their own file.
+- **Alerts centre** — the workbook's own severity words printed verbatim; `status` alone decides what is on
+  the board and the resolved date is information, never a state; resolving writes to the readable mirror
+  and records who; a row resolved but not yet rebuilt stays on screen marked pending; the KPI cards are
+  whatever the server sent; where the letters come from (the 02:00 battery and the hourly watches).
+
+Verified in a browser: twenty boxes, each of the four renders in Workflow, Bullet points and Both with no
+blank fields. `node --check` clean, build lists `instructions` in the main build and not in the ads build.
