@@ -1489,3 +1489,23 @@ deploy ~9 s.
 **Open.** Research is 13–21 s, not the hoped 10 s: eBay's item reads set the pace. Hunt this not clicked live (it
 marks a real candidate hunted). Bundle ideas watcher still empty (not in scope). `adtool-check.sh` cannot run on
 Windows (osascript); engine guard CI passed on all three commits.
+
+## 2026-12-21 16:10 UTC · MAC · PPC rules follow-up: hand-over letter, switch ceiling 600, build report PDF
+
+- **Owner asked for a PDF report of everything done and everything pending.** Written from the live engine
+  (adsPpcProbe, adsJobHealthProbe, adsPeakTrail) and the dry-run answers: `PPC-Final-Rules-Build-Report-2026-12-21.pdf`
+  in M98M-Advertising-Tool-handover/ (copy in the owner's Downloads). Generator: scratch `report.py` (reportlab).
+- **Two corrections found while reading back, both shipped (f6db9fc, deployed, read back from Cloudflare):**
+  the 20 Dec entry said the hand-over "writes to Management" — the block had no notify call; Rules 3/4/5 now send
+  `adtNotify(management, 'Revision due (PPC rules)', …, 'ppc:rev:<item>:<stage>')` once per item and revision.
+  `ADTOOL_PEAK_SWITCH_CAP` 200 → 600 (sheet build note "no stop blocked by a daily allowance — size allowances");
+  live peak switches per account per day were HAFIZA 168/164/154, Sir Hasib 152/143/134, Azhar Bhai 127/120/120,
+  Amna 114/98/96, Saif 96/91/80 (19–21 Dec). Test pin moved. Stop & undo SENDERS table names the rules (seventh sender).
+- **State read back 21 Dec 15:30 UTC:** 0 of 17 switches on; 0 states, 0 events, 0 rule sends; night slot fired 20 Dec
+  21:59:36 UTC, dawn 21 Dec 06:01:55 UTC, hourly 14:37:38 UTC — each stood down (rule off); adsIntraday / peak switch /
+  new-listing rule / 00:05 resume all healthy, no errors.
+- **Pending (in the PDF, section 6):** owner's switch-on; the Windows revision agent must poll `adsRevisionQueue` and answer
+  with `adsRevisionBack`; housekeeping once the rules are on (old Rerun box + strikes, dead zeroSaleScan/zeroSaleList/
+  zeroSaleDecide, stoploss_gbp_allday default); first second-revisions fall due 22 Dec 06:00 UK.
+- Gate: suite equal to main's 37 reds (81907e7), nothing new. Scratchpad was wiped overnight: worktrees recreated from
+  origin/main; the dry-run JSONs survived because they were copied to the handover folder on 20 Dec.
