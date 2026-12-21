@@ -1669,3 +1669,21 @@ Added to `SECTIONS` in `frontend/view-instructions.js`, taking it from sixteen e
 
 Verified in a browser: twenty boxes, each of the four renders in Workflow, Bullet points and Both with no
 blank fields. `node --check` clean, build lists `instructions` in the main build and not in the ads build.
+
+## 2026-12-22 00:25 UTC · MAC · Nightly changes report (owner: "develop the changes report every night"), night job's first run
+
+- **Night job (Rule 16) first run at scale, 21 Dec 21:59 UK:** 2,286 CPC ads on 1,389 listings stored first, then 479 all-day
+  listings (746 ads) paused in bulk per campaign — 0 refused, 5 minutes; 6 of 6 read back PAUSED; spend since nil.
+  Doubles finished at 20:37 (547 out, 0 refused). 11 "gaps" were listings eBay says have ended while items_api still shows
+  ACTIVE → the hourly run now skips a refused-as-ended listing for the day (44f46db).
+- **Nightly changes report built (9180f33, deployed, 32 slots registered):** `adtoolPpcDayReport` at 22:11 UK composes the
+  day from `adtool_ppc_events` — every action, item by item, with eBay's answer and the listing's CPC spend since the
+  action (one `adtPpcSpendAt` per account-and-moment group), the runs, errors, night table, stages, revision queue — stored
+  in `adtool_ppc_reports` (marker 2026-12-22.1 / 358-63cfd1cd); Management letter with the digest. Page action
+  `adtoolPpcDayReport {day, pdf}` (advertising roles; today composed on demand) + sync door `adsPpcDayReport {day, make, pdf}`;
+  PDF through `adtPdf`. Ads command centre: "Changes report" panel (Today so far / Last night / Pick a day, every listing,
+  Download PDF); `adtoolPpcDayReport` added to ENGINE_ACTIONS. First report made by hand for 21 Dec and sent to the owner.
+- Gate: main moved under me twice (33b6b64, 7adf838 — other sessions); re-baselined each time; nothing new fails, and the
+  schema-marker reds main carried are cleared by this bump.
+- Scheduled in-session checks: #3 after the dawn (11:11 PKT). Open: the Windows revision agent ↔ `adsRevisionQueue` /
+  `adsRevisionBack` (43 listings wait paused); the owner's two design flags (night line vs top sellers, doubles direction).
