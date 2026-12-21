@@ -1766,12 +1766,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-20.1';   // 20 Dec: the four adtool_ppc_* tables of the PPC Final Rules (made at use) join the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-21.1';   // 21 Dec: idx_campaign_ads_by_listing — the listing-alone index that the same-named 23 Nov statement never created live   // 20 Dec: the four adtool_ppc_* tables of the PPC Final Rules (made at use) join the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '353-56924f53';
+const ADTOOL_SCHEMA_DDL_HASH = '356-ce37805b';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -32333,6 +32333,15 @@ async function ensureTruthSchema(env) {
        Where each listing advertises and the never-advertised counts read 2.5 million rows a run, 208 million a day
        between them (Cloudflare's per-query figures, 22-23 Nov). */
     "CREATE INDEX IF NOT EXISTS idx_campaign_ads_listing ON campaign_ads(listing_id)",
+    /* 21 Dec (owner: "why is the portal extremely slow since yesterday?"). The statement above NEVER took effect on
+       the live database: migration 002 had already created an index of that NAME as (account, listing_id), and
+       CREATE INDEX IF NOT EXISTS goes by the name, so it was a no-op — the 23 Nov figures came from a fresh local
+       database. Live, every "is this listing advertised anywhere" asked by listing alone still walked the whole
+       campaign map: in the 14 hours from 19 Dec 16:00Z the Management home pulse, the Listing decisions page and
+       the campaign watch read 2.1 + 1.3 + 1.2 BILLION rows between them (Cloudflare's per-query figures), D1
+       answered "too many resources consumed within a 10 second window", and sign-in itself was throttled. A new
+       NAME, so it is created for real; the composite stays for the (account, listing_id) lookups that use it. */
+    "CREATE INDEX IF NOT EXISTS idx_campaign_ads_by_listing ON campaign_ads(listing_id)",
     /* 23 Nov, measured the same way: idx_adtls_item_day — adtool_listing_slot's key begins with the ACCOUNT
        (account, item_id, day, slot), so Peak time listings' own dayparts read, which names listings and a day
        range and no account, walked all 251,880 rows every time. 421 runs in forty minutes read 109 million rows,
