@@ -376,7 +376,9 @@ function cronMap() {
        UTC hours it can fall on and gated on the UK clock inside the job; the hourly gaps-and-doubles run at :37 */
     '59 20,21 * * *': [adtoolPpcNight],
     /* 21 Dec: the rules' tick in its own invocation on the odd minutes, one run per new reading of the sampler */
-    '1-41/2,45-59/2 * * * *': [adtoolPpcTick],   /* the odd minutes, except :43 which is the roll-up catch-up's alone */
+    '1-41/2,45-59/2 * * * *': [adtoolPpcTick],
+    /* 22 Dec (owner): the nightly changes report at 22:11 UK, after the night job */
+    '11 21,22 * * *': [adtoolPpcDayReport],   /* the odd minutes, except :43 which is the roll-up catch-up's alone */
     '1 5,6 * * *': [adtoolPpcDawn],
     /* 21 Dec (owner): the AliExpress costs every two minutes, in an invocation of its own so no sync can starve it */
     '0-58/2 * * * *': [orderCostsFast],
@@ -1797,12 +1799,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-21.1';   // 21 Dec: idx_campaign_ads_by_listing — the listing-alone index that the same-named 23 Nov statement never created live   // 20 Dec: the four adtool_ppc_* tables of the PPC Final Rules (made at use) join the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-22.1';   // 22 Dec: adtool_ppc_reports (the nightly changes report) joins the DDL fingerprint   // 21 Dec: idx_campaign_ads_by_listing — the listing-alone index that the same-named 23 Nov statement never created live   // 20 Dec: the four adtool_ppc_* tables of the PPC Final Rules (made at use) join the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '356-ce37805b';
+const ADTOOL_SCHEMA_DDL_HASH = '358-63cfd1cd';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -13678,6 +13680,24 @@ async function adtListingCacheClear(env, iid, patKey) {
   }
 }
 const ADTOOL_ACTIONS = {
+  /* 22 Dec (owner): the nightly changes report for the Ads command centre — the stored report of a day (today's
+     composed on demand while the day runs), the list of days, and the PDF on request */
+  adtoolPpcDayReport: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Advertising Manager', 'Management', 'Ops Head', 'Team Lead'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      const env = ctx.env; await adtPpcSchema(env);
+      const days = ((await env.DB.prepare('SELECT day, made_at FROM adtool_ppc_reports ORDER BY day DESC LIMIT 30').all()).results || []).map(r => ({ day: String(r.day), made_at: String(r.made_at || '') }));
+      const today = ukDate('');
+      const day = String((p && p.day) || today);
+      let rep = null;
+      const row = await env.DB.prepare('SELECT json FROM adtool_ppc_reports WHERE day = ?1').bind(day).first();
+      if (row) { try { rep = JSON.parse(row.json); } catch (e) { rep = null; } }
+      if ((!rep || (day === today && p && p.fresh)) && day <= today) rep = await adtPpcDayReportCompose(env, day);
+      if (!rep) throw new Error('SAY: no report for ' + day);
+      if (p && p.pdf) return { day: day, pdf_base64: adtPdf(adtPpcDayReportLines(rep)), made_at: rep.made_at };
+      return { day: day, days: days, report: rep, computed_at: new Date().toISOString() };
+    },
+  },
   adtoolFlags: {
     auth: 'any', fn: async (p, ctx) => {
       await adtGate(ctx, null);
@@ -27827,6 +27847,8 @@ async function adtPpcSchema(env) {
     'CREATE INDEX IF NOT EXISTS idx_adtppc_night_item ON adtool_ppc_night(item_id, night)',
     /* the hand-over to the revision agent and what came back */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_revisions (item_id TEXT NOT NULL, stage TEXT NOT NULL, account TEXT DEFAULT '', due_at TEXT DEFAULT '', handed_at TEXT DEFAULT '', back_at TEXT DEFAULT '', back_by TEXT DEFAULT '', campaign_id TEXT DEFAULT '', plan_json TEXT DEFAULT '', note TEXT DEFAULT '', status TEXT DEFAULT 'due', PRIMARY KEY (item_id, stage))",
+    /* 22 Dec (owner): the nightly changes report, one row a day, composed at 22:11 UK from the day's events */
+    "CREATE TABLE IF NOT EXISTS adtool_ppc_reports (day TEXT PRIMARY KEY, made_at TEXT, json TEXT)",
   ]);
   ADTOOL_PPC_DDL_DONE = true;
 }
@@ -28913,6 +28935,102 @@ async function adtPpcDryRun(env, p) {
   try { const night = await adtPpcDawnPlan(env, { dry: true, uk: uk, night: adtAddDays(day, -1) }); out.dawn = night; } catch (e) { out.dawn = { error: String(e && e.message || e) }; }
   out.list = { open_rows: rows.length, morning: rows.filter(r => adPeakBandOf((adPeakHoursParse(r.hours).ranges || [])) === 'morning').length, evening: rows.filter(r => adPeakBandOf((adPeakHoursParse(r.hours).ranges || [])) === 'evening').length };
   return out;
+}
+/* ---- THE NIGHTLY CHANGES REPORT (owner, 22 Dec: "develop the changes report every night") -------------------
+   Every action the rules took in a UK day, item by item, with eBay's answer and the listing's CPC spend since the
+   action, composed at 22:11 UK (after the night job) and stored; the Ads command centre shows it and hands out the
+   PDF; Management gets a letter with the summary. By hand through adsPpcDayReport {day, make}. */
+const ADTOOL_PPC_REPORT_WORDS = {
+  'R3 intake': 'New listings taken under the clock (Rule 3)', 'R3 stop': 'Used its £5 without an order (Rule 3)', 'R4 handover': 'Handed to the revision agent, 72 h (Rule 4)', 'R4 stop': 'Paused for the hand-over (Rule 4)', 'R5 handover': 'Handed to the revision agent, 7 days (Rule 5)', 'R5 stop': 'Paused for the second revision (Rule 5)', 'R4 back': 'Back from the revision agent (Rule 4)', 'R5 back': 'Back from the revision agent (Rule 5)', 'R4 fresh5': 'Fresh £5 after the revision', 'R5 fresh5': 'Fresh £5 after the second revision', 'R7 exempt': 'Left alone at ROAS 5+ (Rule 7)', 'R8 done': 'Testing over, a running item (Rule 8)',
+  'R2 stop': 'Morning £2 brake (Rule 2)', 'R12 stop': 'Evening £2 brake (Rule 12)', 'R9 stop': '£3 rule, all-day stop (Rule 9)', 'R10 move': 'Put on the Morning list (Rule 10)', 'R10 pass': 'Passed the morning test, into the transition (Rule 10)', 'R10 out': 'Failed the morning test, out of CPC (Rule 10)', 'R11 stop': 'Transition brake (Rule 11)', 'R11 move': 'Back to the Morning list (Rule 11)', 'R11 allday': 'Transition complete, all day (Rule 11)', 'R13 stop': 'Three days running (Rule 13)', 'R6 out': 'Out after the last £5 (Rule 6)', 'R6 move': 'Into General Dynamic / General (Rule 14)', 'R10 move_out': 'Into General Dynamic / General (Rule 14)', 'R14 out': 'Out of CPC (Rule 14)',
+  'R15 double': 'Double taken out of General/Dynamic (Rule 15)', 'R15 gap': 'Gap filled (Rule 15)', 'R16 night': 'Paused for the night (Rule 16)', 'R17 restore': 'Restored at dawn (Rule 17)',
+};
+const ADTOOL_PPC_REPORT_ORDER = ['R16 night', 'R17 restore', 'R15 double', 'R15 gap', 'R3 intake', 'R4 handover', 'R4 stop', 'R5 handover', 'R5 stop', 'R4 back', 'R5 back', 'R3 stop', 'R7 exempt', 'R2 stop', 'R12 stop', 'R9 stop', 'R10 move', 'R10 pass', 'R10 out', 'R11 stop', 'R11 move', 'R11 allday', 'R13 stop', 'R6 out', 'R6 move', 'R14 out', 'R8 done'];
+async function adtPpcDayReportCompose(env, day) {
+  await adtPpcSchema(env);
+  const uk = adtUkParts(Date.now()), today = uk.date, isToday = String(day) === today;
+  const evs = (await env.DB.prepare('SELECT id, item_id, account, at, session, rule, event, reason, campaign_id, sent, http_status, mode FROM adtool_ppc_events WHERE day = ?1 ORDER BY at, id LIMIT 6000').bind(String(day)).all()).results || [];
+  const ids = Array.from(new Set(evs.map(x => String(x.item_id)))).filter(Boolean);
+  const titles = {}, prices = {};
+  for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare('SELECT item_id, title, price FROM items_api WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) { titles[String(r.item_id)] = String(r.title || '').slice(0, 70); prices[String(r.item_id)] = r.price; }
+  /* the money since each action, today only: one read per (account, moment) group — a bulk send stamps its listings
+     with one moment, so the night's hundreds cost a handful of reads */
+  const since = {}, ordAfter = {};
+  if (isToday) {
+    const nowSp = await adtPpcSpendToday(env, ids).catch(() => ({}));
+    const ord = await adtPpcOrdersToday(env, today).catch(() => ({ by: {}, read: false }));
+    const groups = {};
+    for (const x of evs) { if (['stop', 'night', 'out', 'pass', 'double', 'gap', 'restore', 'resume'].indexOf(String(x.event)) < 0) continue; const k = String(x.account) + '|' + String(x.at).slice(0, 19); (groups[k] = groups[k] || { acct: String(x.account), at: String(x.at).slice(0, 19), ids: [] }).ids.push(String(x.item_id)); }
+    for (const k of Object.keys(groups)) {
+      const g = groups[k]; let atSp = {};
+      try { const acctOf = {}; for (const id of g.ids) acctOf[id] = g.acct; atSp = await adtPpcSpendAt(env, g.ids, g.at, utcDate(), acctOf); } catch (e) { atSp = {}; }
+      for (const id of g.ids) { const a = atSp[id], n = nowSp[id]; since[id + '|' + g.at] = (a == null || n == null) ? null : round2(n - a); const o = ord.by[id]; ordAfter[id + '|' + g.at] = !!(o && o.last && o.last > g.at); }
+    }
+  }
+  const lists = {}, summary = [];
+  for (const x of evs) {
+    const key = String(x.rule) + ' ' + String(x.event);
+    (lists[key] = lists[key] || []).push({ at: String(x.at).slice(11, 16), item_id: String(x.item_id), title: titles[String(x.item_id)] || '', price: prices[String(x.item_id)], account: String(x.account), session: String(x.session || ''), reason: String(x.reason || '').slice(0, 160), campaign_id: String(x.campaign_id || ''), sent: Number(x.sent) ? 1 : 0, mode: String(x.mode || ''), http: Number(x.http_status) || 0, since: since[String(x.item_id) + '|' + String(x.at).slice(0, 19)], order_after: !!ordAfter[String(x.item_id) + '|' + String(x.at).slice(0, 19)] });
+  }
+  const keys = ADTOOL_PPC_REPORT_ORDER.filter(k => lists[k]).concat(Object.keys(lists).filter(k => ADTOOL_PPC_REPORT_ORDER.indexOf(k) < 0));
+  for (const k of keys) {
+    const L = lists[k], sp = L.map(r => r.since).filter(v => v != null);
+    summary.push({ key: k, name: ADTOOL_PPC_REPORT_WORDS[k] || k, n: L.length, listings: new Set(L.map(r => r.item_id)).size, sent: L.filter(r => r.sent).length, not_sent: L.filter(r => !r.sent).length, refused: L.filter(r => !r.sent && r.mode === 'live').length, spend_since: sp.length ? round2(sp.reduce((a, b) => a + b, 0)) : null, since_known: sp.length, orders_after: L.filter(r => r.order_after).length, by_account: Object.entries(L.reduce((m, r) => { m[r.account] = (m[r.account] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]) });
+  }
+  const jobs = (await env.DB.prepare("SELECT job, started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job IN ('adtoolPpcTick', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly', 'adtoolPpcDayReport', 'adtoolPeakNewListings') AND started_at >= ?1 AND started_at < ?2 ORDER BY started_at LIMIT 1200").bind(String(day) + 'T00:00:00', adtAddDays(String(day), 1) + 'T00:00:00').all()).results || [];
+  const runs = jobs.filter(j => !(j.job === 'adtoolPpcTick' && /nothing earned/.test(String(j.note || '')))).map(j => ({ at: String(j.started_at || '').slice(11, 16), job: String(j.job), status: String(j.status || ''), note: String(j.note || '').slice(0, 300) }));
+  const ticks = jobs.filter(j => j.job === 'adtoolPpcTick').length, errors = jobs.filter(j => j.status === 'error').map(j => ({ at: String(j.started_at || '').slice(11, 16), job: String(j.job), note: String(j.note || '').slice(0, 200) }));
+  let night = null; try { night = await env.DB.prepare('SELECT COUNT(*) AS ads, COUNT(DISTINCT item_id) AS listings, SUM(allday) AS allday, SUM(paused) AS paused, SUM(restored) AS restored FROM adtool_ppc_night WHERE night = ?1').bind(String(day)).first(); } catch (e) { night = null; }
+  const stages = {}; try { for (const r of ((await env.DB.prepare('SELECT stage, COUNT(*) AS n FROM adtool_ppc_items GROUP BY stage').all()).results || [])) stages[String(r.stage)] = Number(r.n); } catch (e) {}
+  let queue = 0; try { const q = await env.DB.prepare("SELECT COUNT(*) AS n FROM adtool_ppc_revisions WHERE status = 'due'").first(); queue = Number(q && q.n) || 0; } catch (e) {}
+  const sends = (await env.DB.prepare("SELECT account, mode, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'ppc' AND day = ?1 GROUP BY account, mode ORDER BY account").bind(String(day)).all()).results || [];
+  const R = await adtPpcRulesFor(env);
+  const on = ADTOOL_PPC_RULE_ORDER.filter(n => R.on[n]).length;
+  return { day: String(day), made_at: new Date().toISOString(), partial: isToday && uk.hour < 22, switches_on: on, events: evs.length, summary: summary, lists: lists, runs: runs, ticks: ticks, errors: errors, night: night, stages: stages, revision_queue: queue, sends: sends.map(r => ({ account: String(r.account), mode: String(r.mode), n: Number(r.n) })) };
+}
+function adtPpcDayReportLines(rep) {
+  /* the lines adtPdf prints: a heading line starts with '#'; Helvetica, so £ and plain ASCII only */
+  const money = v => v == null ? '-' : '£' + Number(v).toFixed(2);
+  const pad = (v, n) => String(v == null ? '' : v).slice(0, n).padEnd(n);
+  const L = [];
+  L.push('# PPC automation - changes report, ' + rep.day + (rep.partial ? ' (so far, to ' + String(rep.made_at).slice(11, 16) + ' UTC)' : ''));
+  L.push('M98M Advertising Portal - composed ' + String(rep.made_at).replace('T', ' ').slice(0, 16) + ' UTC - ' + rep.switches_on + ' of 17 rules on - ' + rep.events + ' actions recorded - ' + rep.ticks + ' tick runs' + (rep.errors.length ? ' - ' + rep.errors.length + ' JOB ERROR(S)' : ' - no job in error'));
+  L.push('');
+  L.push('# Summary');
+  L.push(pad('Action', 52) + pad('Listings', 9) + pad('Sent', 6) + pad('Not sent', 9) + pad('Spent since', 12) + 'Orders after');
+  for (const s of rep.summary) L.push(pad(s.name, 52) + pad(s.listings, 9) + pad(s.sent, 6) + pad(s.not_sent, 9) + pad(s.spend_since == null ? '-' : money(s.spend_since), 12) + String(s.orders_after));
+  if (rep.night && Number(rep.night.ads)) L.push('Night ' + rep.day + ': ' + rep.night.ads + ' CPC ads on ' + rep.night.listings + ' listings stored at 21:59, ' + (rep.night.paused || 0) + ' ads paused, ' + (rep.night.restored || 0) + ' restored so far.');
+  L.push('Stages now: ' + Object.keys(rep.stages).map(k => k + ' ' + rep.stages[k]).join(', ') + ' - revision queue ' + rep.revision_queue + ' due.');
+  L.push('Requests to eBay: ' + rep.sends.filter(x => x.mode === 'live').map(x => x.account + ' ' + x.n).join(', ') + (rep.sends.some(x => x.mode !== 'live') ? ' - not sent: ' + rep.sends.filter(x => x.mode !== 'live').map(x => x.account + ' ' + x.n + ' ' + x.mode).join(', ') : '') + '.');
+  L.push('');
+  L.push('# Runs');
+  for (const r of rep.runs) L.push(pad(r.at, 6) + pad(r.job.replace('adtoolPpc', ''), 10) + pad(r.status, 7) + String(r.note).slice(0, 86));
+  if (rep.errors.length) { L.push('# Errors'); for (const e of rep.errors) L.push(pad(e.at, 6) + pad(e.job, 16) + e.note.slice(0, 85)); }
+  for (const s of rep.summary) {
+    L.push(''); L.push('# ' + s.name + ' - ' + s.listings + (s.by_account.length ? ' (' + s.by_account.map(x => x[0] + ' ' + x[1]).join(', ') + ')' : ''));
+    const rows = rep.lists[s.key] || [];
+    if (rows.length > 400) L.push('(' + rows.length + ' rows; the first 400 printed, every row is on the Ads command centre)');
+    for (const r of rows.slice(0, 400)) L.push(pad(r.at, 6) + pad(r.item_id, 13) + pad(r.title, 40) + pad(r.account, 13) + pad(r.sent ? 'sent ' + r.http : (r.mode || 'recorded'), 12) + pad(r.since == null ? '' : money(r.since), 8) + (r.order_after ? 'order after' : ''));
+  }
+  return L;
+}
+async function adtPpcDayReportStore(env, day) {
+  const rep = await adtPpcDayReportCompose(env, day);
+  await env.DB.prepare("INSERT INTO adtool_ppc_reports (day, made_at, json) VALUES (?1, ?2, ?3) ON CONFLICT(day) DO UPDATE SET made_at = excluded.made_at, json = excluded.json").bind(rep.day, rep.made_at, JSON.stringify(rep)).run();
+  return rep;
+}
+async function adtoolPpcDayReport(env) {
+  /* 22:11 UK, after the night job: the slot fires at both UTC hours it can fall on; only the 22:xx UK one composes */
+  const uk = adtUkParts(Date.now());
+  if (uk.hour !== 22) return;
+  if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
+  const t = await adtJobStart(env, 'adtoolPpcDayReport');
+  try {
+    const rep = await adtPpcDayReportStore(env, uk.date);
+    const line = rep.summary.map(s => s.listings + ' ' + s.name.replace(/ \(Rule \d+\)$/, '')).join('; ');
+    try { await adtNotify(env, 'management', 'PPC changes report', '\ud83d\udccb Changes report for ' + rep.day + ': ' + rep.events + ' actions' + (rep.errors.length ? ', ' + rep.errors.length + ' job error(s)' : '') + ' - ' + line.slice(0, 600) + '. Every listing and the PDF are on the Ads command centre, Changes report.', 'ppc:report:' + rep.day); } catch (e) {}
+    await adtJobEnd(env, 'adtoolPpcDayReport', t, rep.events, 'ok', rep.events + ' actions, ' + rep.summary.length + ' kinds, ' + rep.ticks + ' ticks' + (rep.errors.length ? ', ' + rep.errors.length + ' errors' : ''));
+  } catch (e) { await adtJobEnd(env, 'adtoolPpcDayReport', t, 0, 'error', String(e && e.message || e)); throw e; }
 }
 /* ADTOOL-PPC-END ================================================================================== */
 
@@ -43980,7 +44098,7 @@ const ROUTES = {
            advertises (14 Nov): run by hand it reads every watched account at once */
         adsItemsWatched,
         /* 20 Dec (owner, PPC Final Rules): the rules' own jobs, runnable by hand */
-        adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly,
+        adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport,
         orderCostsFast,
         /* 23 Nov: the five-minute warm of the pages people have open, run by hand to time it */
         adtoolPagesWarm,
@@ -44451,6 +44569,15 @@ const ROUTES = {
   },
   adsPpcDryRun: {
     auth: 'sync', fn: async (p, ctx) => adtPpcDryRun(ctx.env, p || {}),
+  },
+  adsPpcDayReport: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env; await adtPpcSchema(env);
+      const day = String((p && p.day) || ukDate(''));
+      const rep = (p && p.make) ? await adtPpcDayReportStore(env, day) : await adtPpcDayReportCompose(env, day);
+      if (p && p.pdf) return { day: day, pdf_base64: adtPdf(adtPpcDayReportLines(rep)), events: rep.events };
+      return rep;
+    },
   },
   adsPpcProbe: {
     auth: 'sync', fn: async (p, ctx) => {
@@ -48279,7 +48406,7 @@ const ROUTES = {
      fires on its own, and the '@lock' lease keeps a forced run from racing a real tick. */
   runJobNow: {
     auth: 'mgmt', fn: async (p, ctx) => {
-      const jobs = { orderCostsFast, listingSync, orderSync, adsSync, adsItems, adsItemsWatched, adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, csStepInCron, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
+      const jobs = { orderCostsFast, listingSync, orderSync, adsSync, adsItems, adsItemsWatched, adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, csStepInCron, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
       const fn = jobs[String(p.job || '')];
       if (!fn) throw new Error('SAY: unknown job — one of ' + Object.keys(jobs).join(', '));
       await runJob(ctx.env, fn);
