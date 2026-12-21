@@ -4,76 +4,42 @@
  *  that plays behind each of the pages in my sidebar. Give me the whole detail as workflow graphs
  *  and, separately, as bullet points — I must be able to read it either way. The workflow must be
  *  simple enough for a fifteen-year-old, nothing confusing, and kept up to date as we change the
- *  system."
+ *  system." Then, the same evening: "study every title in the sidebar and reflect their rules in
+ *  here too", and "the presentation is third class — make it crisp, beautiful, modern, easy on the
+ *  eye".
  *
- * One page, no engine call: everything on it is written here, so it opens instantly and still
- * works when a feed is down. Each section carries the date it was last checked against the code.
+ * So: seventy entries, one per sidebar title, and a presentation built for reading — a department
+ * rail with counts, a search that looks inside every rule, and a workflow drawn as a lit spine with
+ * numbered stations rather than a stack of boxes.
  *
- * THE LAW FOR WHOEVER COMES NEXT (also written into CLAUDE.md at the repo root): when a rule,
- * a timing, a threshold or a page changes, the matching entry in SECTIONS below changes in the
- * same commit. A rule that runs and is not written here is a rule nobody can follow.
+ * One page, no engine call: everything on it is written here, so it opens instantly and still works
+ * when a feed is down. Each entry carries the date it was last checked against the code.
+ *
+ * THE LAW FOR WHOEVER COMES NEXT (also in CLAUDE.md at the repo root): when a rule, a timing, a
+ * threshold or a page changes, the matching entry in SECTIONS changes in the same commit and its
+ * `checked` date moves. A rule that runs and is not written here is a rule nobody can follow.
  *
  * CSS prefix `ix-` (shared-view-file law).
  */
 (function () {
   'use strict';
 
-  var IX_ROLES = '*';            /* everyone may read the instructions of the pages they can open */
-  var IX = { sec: '', mode: '' };  /* nothing is shown until a page and a way of reading it are pressed */
+  var IX = { dept: '', sec: '', mode: '', q: '' };   /* nothing is shown until a box is pressed */
 
-  VIEW_CSS.push([
-    '.ix-wrap{max-width:1180px}',
-    '.ix-boxes{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}',
-    '.ix-box{background:var(--panel);border:1px solid var(--gold-line);color:var(--text-2);border-radius:10px;',
-    '  padding:9px 14px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:all .14s}',
-    '.ix-box:hover{border-color:var(--gold-line-hi);color:var(--text)}',
-    '.ix-box.on{color:var(--gold-ink);background:var(--gold-b);border-color:var(--gold-b)}',
-    '.ix-lab{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-3);font-weight:800;margin:0 0 7px}',
-    '.ix-empty{border:1px dashed var(--gold-line);border-radius:14px;padding:38px 20px;text-align:center;',
-    '  color:var(--text-3);font-size:13px;font-weight:600}',
-    '.ix-head{border:1px solid var(--gold-line);border-radius:14px;background:var(--panel-2);padding:16px 18px;margin:16px 0}',
-    '.ix-head h2{font-size:18px;font-weight:800;margin:0 0 4px}',
-    '.ix-head .ix-what{font-size:13.5px;color:var(--text-2);font-weight:600;line-height:1.6}',
-    '.ix-meta{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--text-3);font-weight:700}',
-    '.ix-meta b{color:var(--text-2)}',
-
-    /* ---- the workflow: one column of boxes joined by a line, read top to bottom ---- */
-    '.ix-flow{margin:4px 0 8px;padding:6px 2px}',
-    '.ix-step{position:relative;padding-left:58px;padding-bottom:18px}',
-    '.ix-step:last-child{padding-bottom:4px}',
-    '.ix-step:before{content:"";position:absolute;left:19px;top:34px;bottom:-4px;width:2px;background:var(--gold-line)}',
-    '.ix-step:last-child:before{display:none}',
-    '.ix-num{position:absolute;left:0;top:2px;width:38px;height:38px;border-radius:11px;display:flex;align-items:center;',
-    '  justify-content:center;font-size:15px;font-weight:800;border:1px solid var(--gold-line);background:var(--panel-2)}',
-    '.ix-card{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:12px 15px}',
-    '.ix-card .t{font-size:14px;font-weight:800;line-height:1.35}',
-    '.ix-card .d{font-size:12.5px;color:var(--text-2);font-weight:600;line-height:1.6;margin-top:5px}',
-    '.ix-kind{display:inline-block;font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:800;',
-    '  border-radius:999px;padding:2px 8px;margin-bottom:6px}',
-    '.ix-k-person{background:rgba(79,124,217,.16);color:#7fa6ee}',
-    '.ix-k-auto{background:rgba(63,185,80,.14);color:#58c468}',
-    '.ix-k-check{background:rgba(233,169,60,.16);color:var(--gold-a)}',
-    '.ix-k-stop{background:rgba(240,96,90,.16);color:#f0605a}',
-    '.ix-k-start{background:rgba(255,255,255,.08);color:var(--text-2)}',
-    '.ix-step.person .ix-num{color:#7fa6ee}.ix-step.auto .ix-num{color:#58c468}',
-    '.ix-step.check .ix-num{color:var(--gold-a)}.ix-step.stop .ix-num{color:#f0605a}',
-    '.ix-outs{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}',
-    '.ix-out{font-size:11.5px;font-weight:700;border:1px solid var(--gold-line);border-radius:8px;padding:5px 10px;color:var(--text-2)}',
-    '.ix-out b{color:var(--text);margin-right:5px}',
-    '.ix-key{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;font-weight:700;color:var(--text-3);margin:0 0 14px}',
-    '.ix-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}',
-
-    /* ---- the bullet points ---- */
-    '.ix-bl{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel);padding:14px 16px;margin-bottom:12px}',
-    '.ix-bl h3{font-size:13.5px;font-weight:800;margin:0 0 8px;color:var(--gold-a)}',
-    '.ix-bl ul{margin:0;padding-left:18px}',
-    '.ix-bl li{font-size:12.5px;color:var(--text-2);font-weight:600;line-height:1.7;margin:5px 0}',
-    '.ix-bl li b{color:var(--text)}',
-    '.ix-two{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}',
-    '@media(max-width:900px){.ix-two{grid-template-columns:1fr}}',
-    '.ix-note{border:1px solid var(--gold-line);border-left:3px solid var(--gold-b);border-radius:10px;background:var(--panel-2);',
-    '  padding:11px 14px;font-size:12.5px;color:var(--text-2);font-weight:600;line-height:1.65;margin:12px 0}'
-  ].join(''));
+  /* The sidebar, group for group, as src/shell.html orders it. A key with no entry simply does not
+     appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
+  var DEPTS = [
+    { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts'] },
+    { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
+    { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
+    { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
+    { name: 'Hunting',          hue: 'gold',  keys: ['huntQueue', 'huntDesk', 'hunting', 'hunting2', 'approvedArchive', 'huntRevisions', 'huntRecords', 'ideaBox'] },
+    { name: 'Customer service', hue: 'bad',   keys: ['csShadow', 'csDesk', 'csSignals', 'csReplyDesk', 'csDefenseDesk', 'csRecoveryDesk', 'returns', 'refunds', 'inbox', 'feedback'] },
+    { name: 'Library',          hue: 'blue',  keys: ['instructions', 'tools', 'rules'] },
+    { name: 'Extras',           hue: 'gold',  keys: ['overviewExtras'] },
+    { name: 'Behind it all',    hue: 'warn',  keys: ['clock'] }
+  ];
 
   /* ------------------------------------------------------------------ the content
      Every entry: what the page is, who opens it, where its numbers come from, the flow a person
@@ -542,6 +508,783 @@
           'The hourly watches: unprocessed orders past one working day, dark accounts, late deliveries, stock, standards, a missing backup past 26 hours.' ] }
       ] },
 
+    { key: 'deptTasks', label: 'Department task boards', checked: '21 Dec 2026',
+      what: 'The first page of every department \u2014 Advertising tasks, Order tasks, Listing tasks, Hunting tasks, CS tasks. The same board, filled with that department\u2019s own work.',
+      who: 'Everyone, on their own department\u2019s board', source: 'The task store',
+      flow: [
+        { k: 'auto', t: 'Your department decides where you land', d: 'A Product Hunter lands on Hunting tasks, an Order Processor on Order tasks, an Advertising Manager on Advertising tasks, and so on. Management lands on the Business overview instead.' },
+        { k: 'auto', t: 'The board holds every open job of that department', d: 'Assigned by a person or raised by a rule, with who holds it and how long it has been sitting.' },
+        { k: 'person', t: 'You pick one up and finish it', d: 'Or hand it back with a reason \u2014 a task moves, it never quietly disappears.' },
+        { k: 'stop', t: 'One board per department, never two lists of the same work', d: 'What is on your own My tasks is the same job seen from your side.' }
+      ],
+      bullets: [
+        { h: 'The five boards', items: [
+          '<b>Advertising tasks</b> \u00b7 <b>Order tasks</b> \u00b7 <b>Listing tasks</b> \u00b7 <b>Hunting tasks</b> \u00b7 <b>CS tasks</b>.',
+          'Each is the first entry of its department in the sidebar, so a person opens the portal on their own work.' ] }
+      ] },
+
+    { key: 'approvals', label: 'Pending approvals', checked: '21 Dec 2026',
+      what: 'One list of everything waiting on a decision, oldest first, decided without leaving the page.',
+      who: 'Whoever may approve that kind of thing', source: 'Every approval queue in the system, merged',
+      flow: [
+        { k: 'auto', t: 'Every kind of approval lands in one list', d: 'Hunts, keywords, refunds, replacements, new staff, listing corrections \u2014 one gate, not six screens.' },
+        { k: 'auto', t: 'Oldest first', d: 'So nothing is approved simply because it is near the top.' },
+        { k: 'person', t: 'You decide in place', d: 'Approve or return, with a reason on a return.' },
+        { k: 'auto', t: 'Each tile is the count of the list it opens', d: 'If a tile says eleven, pressing it shows eleven rows. The tile and the list can never disagree.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A tile\u2019s number IS its list \u2014 the same read answers both.',
+          'An approval becomes somebody\u2019s task the moment it is given; it is never just a tick.',
+          'A return always carries the reason, so the work comes back fixable rather than guessed at.' ] }
+      ] },
+
+    { key: 'reports', label: 'My reports', checked: '21 Dec 2026',
+      what: 'The report each person files through the day, and the grid that shows who has filed.',
+      who: 'Everyone has their own; Management sees the grid', source: 'The reporting checkpoints',
+      flow: [
+        { k: 'auto', t: 'Checkpoints come round through the shift', d: 'Four-hourly. Your page shows which are due, which are in and which are missed.' },
+        { k: 'person', t: 'You file what you did', d: 'The counts, and the value-addition line \u2014 what you actually added, not just what you touched.' },
+        { k: 'auto', t: 'Every label on the page comes from the server', d: 'The count fields, the prompt and the grid legend are never written into the screen, so a change to the reporting rules appears here by itself.' },
+        { k: 'auto', t: 'Management reads the grid', d: 'Everybody\u2019s filings in one picture, with the shift line.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Reports are <b>four-hourly</b> through the shift.',
+          'The fields are the server\u2019s, never this page\u2019s \u2014 nothing here can drift from the rules.',
+          'A missed checkpoint stays visible as missed; it does not roll up into the next one.' ] }
+      ] },
+
+    { key: 'deptBoard', label: 'Departments', checked: '21 Dec 2026',
+      what: 'How much open work each department is carrying, counted independently and checked against itself.',
+      who: 'Management and Ops Head', source: 'The Engine\u2019s task register',
+      flow: [
+        { k: 'auto', t: 'Open work is counted per department', d: 'Straight from the register, not from anybody\u2019s sheet.' },
+        { k: 'auto', t: 'Every 15 minutes the count is checked against a second sum', d: 'A separately written query counts the same thing a different way. If the two disagree, the page says so instead of picking one.' },
+        { k: 'person', t: 'You press a department and its work opens', d: 'The tile and the list are the same read \u2014 a tile that says 23 opens 23 rows.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>A tile equals its list.</b> No tile is a separate calculation.',
+          'The cross-check runs every <b>15 minutes</b> and is visible on Truth Check.',
+          'Management desk holds this as one of its three tabs, with Waiting on you and the queues.' ] }
+      ] },
+
+    { key: 'accountReport', label: 'Account report', checked: '21 Dec 2026',
+      what: 'One account, one date range, every number that matters, with eBay\u2019s own rating of that account beside it.',
+      who: 'Management and Ops Head', source: 'The metric register \u2014 one agreed definition per figure',
+      flow: [
+        { k: 'person', t: 'You pick an account and a range', d: 'Everything below answers for exactly that.' },
+        { k: 'auto', t: 'Each figure is a registered metric', d: 'Sold (with eBay\u2019s own figure under it), actual profit, VAT owed, margin, AliExpress cost, how much of the range the data covers, and what is late right now.' },
+        { k: 'auto', t: 'eBay\u2019s seller standards sit beside the money', d: 'Their rating of the account, in their words.' },
+        { k: 'auto', t: 'The chart draws sold bars with the profit line across them', d: 'Days are the working days the team keeps.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Every number is a <b>registered metric</b>: one definition, used by every page that shows it.',
+          '<b>Coverage</b> is printed \u2014 if part of the range has no data, you are told rather than shown a smaller total as if it were whole.',
+          'Advertising keeps its own panel here until the ads register is merged in.' ] }
+      ] },
+
+    { key: 'accountHealth', label: 'Account health', checked: '21 Dec 2026',
+      what: 'One row per selling account with the handful of figures Management actually checks, and last night\u2019s trend behind each.',
+      who: 'Management and Ops Head only', source: 'Live from the Engine, with the nightly snapshot behind it',
+      flow: [
+        { k: 'auto', t: 'Each account is read live', d: 'Not from a sheet \u2014 from the Engine\u2019s own copy of eBay.' },
+        { k: 'auto', t: 'Last night\u2019s snapshot sits behind every figure', d: 'So you see the direction, not only the level.' },
+        { k: 'check', t: 'Something looks wrong anywhere in the portal?', d: 'This is the first page to open.',
+          outs: [ { a: 'An account is quiet or failing', b: 'it shows here first' }, { a: 'All green', b: 'the problem is on the page, not the feed' } ] },
+        { k: 'stop', t: 'Account totals live here', d: 'The server keeps it to Management and the Ops Head; no other role is sent the page.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Live read first, snapshot second \u2014 the trend never replaces today.',
+          'A feed that has not answered is shown as not answering, never as a zero.' ] }
+      ] },
+
+    { key: 'vatBreakdown', label: 'VAT breakdown', checked: '21 Dec 2026',
+      what: 'The whole profit law laid out as a waterfall \u2014 every line a live number, so the calculation can be read rather than trusted.',
+      who: 'Management and Ops Head', source: 'The profit brain, for any range, one account or all',
+      flow: [
+        { k: 'person', t: 'You choose the range and the account', d: 'Collective or one.' },
+        { k: 'auto', t: 'The sum is drawn line by line', d: 'Sale price, eBay\u2019s real fees, order earning, AliExpress cost, the 0.8 VAT net, CPC ad fees, returns \u2014 each a live figure, in order.' },
+        { k: 'auto', t: 'VAT to HMRC is shown on its own', d: '20% owed on the sale less the 20% reclaimed on the cost \u2014 which is what the 0.8 in the profit law is.' },
+        { k: 'stop', t: 'No step is hidden', d: 'The page exists because a profit figure with no visible arithmetic is a figure nobody can check.' }
+      ],
+      bullets: [
+        { h: 'The law, in order', items: [
+          '<b>Order earning</b> = sale price \u2212 eBay\u2019s real fees.',
+          '<b>Raw profit</b> = 0.8 \u00d7 (order earning \u2212 AliExpress cost) \u2212 CPC ad fees ex VAT.',
+          '<b>Actual profit</b> = raw profit \u2212 returns.',
+          'The same law runs on the Business overview, Sales analysis and every account page \u2014 this page is where you watch it work.' ] }
+      ] },
+
+    { key: 'itemRisk', label: 'Product Returns', checked: '21 Dec 2026',
+      what: 'Three boards on one screen: what is being returned, what buyers say never arrived, and what is running late \u2014 product by product.',
+      who: 'Management, Ops Head, CS', source: 'The returns, cases and tracking feeds',
+      flow: [
+        { k: 'auto', t: 'Products are folded across accounts by their title', d: 'The same product listed on six shops has six item numbers; judging them apart would hide the real problem.' },
+        { k: 'person', t: 'You pick a window', d: 'Today, yesterday, 7 days, 30 days, or all time. The reasons are shown on the row, not behind a click.' },
+        { k: 'check', t: 'Has a product crossed a line?', d: 'Then it is pinned red at the top for a decision.',
+          outs: [ { a: 'More than 5 returns, or more than 5 not-received, or more than 10 late', b: 'pinned red for a management decision' }, { a: 'Under', b: 'listed normally' } ] },
+        { k: 'person', t: 'You decide what happens to the product', d: 'Not to the single order \u2014 the point of the page is the product.' }
+      ],
+      bullets: [
+        { h: 'The three boards', items: [
+          '<b>Returns</b> \u2014 item to item, with the buyer\u2019s reason.',
+          '<b>Item not received</b> \u2014 the same, for parcels buyers say never came.',
+          '<b>Late orders</b> \u2014 what is running past its promise.' ] },
+        { h: 'The alert lines', items: [
+          'More than <b>5 returns</b>, more than <b>5 not-received</b>, or more than <b>10 late-tracking</b> orders on one product pins it red.',
+          'Folding by title is deliberate: a duplicated listing carries a different id per shop.' ] }
+      ] },
+
+    { key: 'productSourcing', label: 'Product sourcing & profit', checked: '21 Dec 2026',
+      what: 'One listing, one screen, two questions: where do we buy it, and what does it earn.',
+      who: 'Management, Ops Head, Pricing', source: 'The same Engine read the Price revision card uses',
+      flow: [
+        { k: 'person', t: 'Somebody says an item number out loud', d: 'This is the page you open. The number travels in the address, so a tab keeps its own listing and the link can be handed to a colleague.' },
+        { k: 'auto', t: 'Where we buy it', d: 'The suppliers, the costs, the order history.' },
+        { k: 'auto', t: 'What it earns', d: 'Per unit, by the profit law, for that listing alone.' },
+        { k: 'stop', t: 'Profit per unit is on the page, so the roles are tight', d: 'Management, Ops Head and Pricing \u2014 and the server enforces it, so the page cannot show more than it is handed.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Same answer as the Price revision item card \u2014 one read, two places, never two versions of the truth.',
+          'The item number lives in the address (<b>#productSourcing/&lt;item id&gt;</b>), so links are shareable.' ] }
+      ] },
+
+    { key: 'truthCheck', label: 'Truth Check', checked: '21 Dec 2026',
+      what: 'The page that checks the other pages. Every registered figure is computed a second time, independently, and the two answers are put side by side.',
+      who: 'Management only', source: 'Two separate calculations of the same thing',
+      flow: [
+        { k: 'auto', t: 'Path A: what the pages show', d: 'The figure as every screen reads it.' },
+        { k: 'auto', t: 'Path B: a separately written recompute', d: 'The same figure worked out again by different code, so a shared mistake cannot agree with itself.' },
+        { k: 'check', t: 'Do they match?', d: 'To the penny.',
+          outs: [ { a: 'Match', b: 'the figure is evidence, not a claim' }, { a: 'Differ', b: 'the gap is shown with both numbers \u2014 neither is quietly preferred' } ] },
+        { k: 'auto', t: 'Sync health sits beside it', d: 'Whether each feed actually ran, so a matching pair of stale numbers cannot pass as healthy.' }
+      ],
+      bullets: [
+        { h: 'Why it exists', items: [
+          'A number that agrees with itself proves nothing. <b>Two independent paths and a penny audit</b> do.',
+          'Open it when a figure is disputed \u2014 it answers with evidence rather than with another dashboard.' ] }
+      ] },
+
+    { key: 'staffAdmin', label: 'Staff & accounts', checked: '21 Dec 2026',
+      what: 'Who works here and what they may open, plus the eBay accounts and whether each is properly connected.',
+      who: 'Management and Ops Head', source: 'The staff register and the account connections',
+      flow: [
+        { k: 'person', t: 'A new person is approved, or added directly', d: 'Their role and shift are set here \u2014 and that is what decides every page they will see.' },
+        { k: 'person', t: 'Somebody leaves: Remove', d: 'Remove deactivates. It walks the offboarding checklist and hands over their open work in one click, so nothing is orphaned.' },
+        { k: 'auto', t: 'Removed people keep their archive', d: 'They are deactivated, never erased.' },
+        { k: 'auto', t: 'Each eBay account shows its four links and its connection health', d: 'Four out of four, or it tells you which one is down.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>Remove means deactivate</b>, with the checklist and the handover \u2014 not delete.',
+          'Role and shift here are the only thing that decides what a person can open.',
+          'Account connection health is <b>4/4 or it is a problem</b>.' ] }
+      ] },
+
+    { key: 'adSignals', label: 'Advertising signals', checked: '21 Dec 2026',
+      what: 'The loud ones. What the advertising feed wants somebody to look at today, pinned until a person acknowledges it.',
+      who: 'Advertising, Management, Ops Head', source: 'The signals feed',
+      flow: [
+        { k: 'auto', t: 'A signal is raised', d: 'Something moved far enough to be worth a person\u2019s eyes.' },
+        { k: 'auto', t: 'It is pinned above everything', d: 'Signals are meant to be the loudest thing on a screen, so they sit above the greeting, not below the charts.' },
+        { k: 'person', t: 'You acknowledge it', d: 'And only then does it come down \u2014 for you.' },
+        { k: 'stop', t: 'Money is shown only to roles cleared for money', d: 'The server decides that before the card is sent; a lister gets the same card with counts and reasons and no money at all, laid out so the rows are absent rather than empty.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A signal stays until <b>that person</b> acknowledges it.',
+          'Where the item number is unknown the signal carries the listing\u2019s <b>title</b> instead \u2014 and it is shown as a title, never dressed up as a number.' ] }
+      ] },
+
+    { key: 'adtoolStopped', label: 'Activated and stopped', checked: '21 Dec 2026',
+      what: 'What was started and what was stopped on a given UK day, side by side.',
+      who: 'Advertising, Management, Ops Head', source: 'The change log, read against eBay',
+      flow: [
+        { k: 'auto', t: 'The day is read twice from the same figures', d: 'Started and stopped are two readings of one set of actions, so the two halves can never disagree with each other.' },
+        { k: 'person', t: 'You open today and the day before', d: 'The 14-day strip and the date box open any other day \u2014 and the day before it always comes with it.' },
+        { k: 'auto', t: 'Each change says who made it', d: 'What the tool did, and what was simply seen on eBay. The sync cannot know who changed something on eBay by hand, so it never guesses \u2014 it says which of the two it is, on the page.' },
+        { k: 'stop', t: 'Read-only', d: 'Nothing here is ever sent to eBay, and no profit above item level appears \u2014 this page deals in stops, starts, spend, units and hours.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Started and stopped are <b>one calculation shown twice</b>.',
+          'Every row says whether the change was <b>ours</b> or <b>seen on eBay</b>.',
+          'Loss is the only thing drawn in the loss colour; nothing else borrows it.' ] }
+      ] },
+
+    { key: 'adtoolPeak', label: 'Peak time listings', checked: '21 Dec 2026',
+      what: 'Listings that sell mostly in one part of the day, and the list the team keeps by hand \u2014 which the system switches on and off at those hours.',
+      who: 'Advertising, Management, Ops Head', source: 'The hourly sales pattern and the team\u2019s own list',
+      flow: [
+        { k: 'auto', t: 'System suggested', d: 'Every advertised listing whose units land mostly in one part of the day, with the money it spends outside that part. The thresholds are printed from the live settings, never typed into the page.' },
+        { k: 'person', t: 'Management keeps its own list', d: 'And that is the list the system acts on \u2014 not the suggestions.' },
+        { k: 'auto', t: 'At the start of the hours the ad goes active; at the end it is paused', d: 'The hours are picked from boxes, never typed, and the page shows the exact text it will send.' },
+        { k: 'check', t: 'Is live apply on for that account?', d: 'Switching an ad is a write to eBay, so it goes through the one sanctioned path there is.',
+          outs: [ { a: 'On', b: 'the change is sent' }, { a: 'Off', b: 'nothing is sent \u2014 it is written down as what WOULD have been sent, and the row says so' } ] },
+        { k: 'person', t: 'You can name the campaign the hours switch', d: 'The picker offers only the running pay-per-click campaigns that listing actually has an ad in, read from the Engine, so it cannot offer one the save would refuse. Left alone, it means every one of them.' }
+      ],
+      bullets: [
+        { h: 'The three views', items: [
+          '<b>Morning</b>, <b>Evening</b> and <b>All day</b> are the same page with its three lists.',
+          'Morning hours <b>09\u201313</b>, evening hours <b>17\u201322</b> \u2014 the same hours the advertising rules use.' ] },
+        { h: 'Rules', items: [
+          'Only the <b>management list</b> is acted on. Suggestions are suggestions.',
+          'Every row says in plain words whether it was sent or only recorded.',
+          'Hours are <b>picked, not typed</b>, and the page shows the exact text it will send.' ] }
+      ] },
+
+    { key: 'marketing', label: 'Marketing', checked: '21 Dec 2026',
+      what: 'Every sale event on every account, and whether the rule that every single item is in a sale is actually being kept.',
+      who: 'Management, Ops Head, Advertising', source: 'eBay\u2019s own promotions',
+      flow: [
+        { k: 'auto', t: 'Every sale event is listed', d: 'Name, dates, status, discount and how many listings are in it.' },
+        { k: 'check', t: 'Is every item covered?', d: 'The house rule is a sale on every single item.',
+          outs: [ { a: 'Covered', b: 'shown as covered' }, { a: 'Not in any event', b: 'listed, so it can be added' } ] },
+        { k: 'auto', t: 'The 14-day-eligible list', d: 'What becomes eligible for a new event, so nothing waits in the gap.' },
+        { k: 'auto', t: 'Ending soon is warned', d: 'An event ending unnoticed quietly takes the discount off everything in it.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A listing in a <b>running sale event cannot be revised</b> \u2014 eBay refuses until it is taken out in Seller Hub. That is why Supplier sourcing marks those listings locked.',
+          'Coverage of the every-item rule is shown as a number, not an opinion.' ] }
+      ] },
+
+    { key: 'liveSplit', label: 'Live listings (advertising)', checked: '21 Dec 2026',
+      what: 'Every active listing split four ways by how it is advertised \u2014 and the three advertising pages built on one single definition of \u201clive\u201d.',
+      who: 'Advertising, Management, Ops Head', source: 'One Engine definition shared by all three pages',
+      flow: [
+        { k: 'auto', t: 'Four tiles that add up to every active listing', d: 'Cost-per-click only \u00b7 pay-per-sale only \u00b7 both \u00b7 no campaign. The rule that they must add up exactly is printed on the page.' },
+        { k: 'auto', t: 'Campaign watch wears eBay\u2019s own words', d: 'LIVE, AD PAUSED, CAMPAIGN PAUSED, ARCHIVED, LISTING ENDED \u2014 their vocabulary, not ours.' },
+        { k: 'person', t: 'A cost-per-click membership can be paused from the chip', d: 'Paused. Never ended \u2014 the standing advertising law.' },
+        { k: 'auto', t: 'Wrong advertising is listed from the register', d: 'Listings in more than one running campaign, and listings in none.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'The four tiles <b>partition every active listing exactly</b> \u2014 if they stop adding up, the page is wrong and says so.',
+          'All three advertising pages read <b>one definition of live</b>, so they cannot drift apart.' ] }
+      ] },
+
+    { key: 'cpc', label: 'CPC research', checked: '21 Dec 2026',
+      what: 'Where a lister works out the keywords for a new listing, and where those keywords are approved.',
+      who: 'Listers research; the keyword approver decides', source: 'The research workspace and the approval queue',
+      flow: [
+        { k: 'person', t: 'The lister does the keyword research', d: 'In their own workspace, with the competitor list beside them.' },
+        { k: 'person', t: 'They submit it', d: 'It becomes a pending approval, like every other decision in the portal.' },
+        { k: 'check', t: 'Approved?', d: '',
+          outs: [ { a: 'Approved', b: 'the keywords go forward with the listing' }, { a: 'Returned', b: 'with the reason, to be done again' } ] },
+        { k: 'stop', t: 'There are only two task lists in the whole system', d: 'My tasks and Pending approvals. This page feeds them; it does not invent a third.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Keyword research is <b>approved before it is used</b>, never after.',
+          'A return always carries its reason.' ] }
+      ] },
+
+    { key: 'potentialCpc', label: 'Potential CPC', checked: '21 Dec 2026',
+      what: 'Listings that have earned the right to be advertised: Advertising nominates, Management decides.',
+      who: 'Advertising nominates \u00b7 Management decides', source: 'The Engine fills the shortlist itself',
+      flow: [
+        { k: 'auto', t: 'The Engine fills the shortlist on its own', d: 'Fifteen or more completed orders ever, not on cost-per-click now, and no cost-per-click in the last three days. The rule and its numbers are printed from the Engine\u2019s own answer, never typed into the page, so the two cannot drift apart.' },
+        { k: 'person', t: 'Advertising nominates from it', d: 'The shortlist sits at the top of the page, above the hand-written flow. It is a list to nominate from, not a replacement for nominating.' },
+        { k: 'person', t: 'Management decides', d: 'And can switch which campaign the listing would go into.' }
+      ],
+      bullets: [
+        { h: 'The self-filling rule', items: [
+          '<b>15+ completed orders ever</b>, <b>not on CPC now</b>, <b>no CPC in the last 3 days</b>.',
+          'Printed from the Engine, so the page can never state a rule the Engine is not running.' ] }
+      ] },
+
+    { key: 'ordersBoard', label: 'All orders', checked: '21 Dec 2026',
+      what: 'eBay\u2019s own order-status list as a screen \u2014 every bucket counted across all dates, not just a day.',
+      who: 'Management, Ops Head, Team Lead, Order Processors', source: 'The Engine\u2019s converged order truth',
+      flow: [
+        { k: 'auto', t: 'Every order is put in its bucket', d: 'Across all dates, from the Engine\u2019s own settled copy \u2014 not from day tabs.' },
+        { k: 'auto', t: 'Needs processing is a bucket of its own', d: 'Orders with no AliExpress order placed yet. The hourly sweep of the books and the portal\u2019s own add box both feed it.' },
+        { k: 'person', t: 'One tap copies the AliExpress order number', d: 'Because that number is what tracking is pulled with.' },
+        { k: 'stop', t: 'Archived is history, never \u201clate now\u201d', d: 'It holds old orders eBay has no dispatch record for \u2014 delivered in the real world, never tracked on eBay. Counting them as late would be a lie that never ends.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Counted <b>across all dates</b> from the converged truth, so the board does not change when a day tab does.',
+          '<b>Archived \u2260 late.</b> It is history.',
+          '<b>Needs processing</b> = no AliExpress order placed yet \u2014 the same test Order processing uses.' ] }
+      ] },
+
+    { key: 'orders', label: 'Today\u2019s orders', checked: '21 Dec 2026',
+      what: 'The processor\u2019s own workspace for the day: the orders in front of them, and the two things they must write on each.',
+      who: 'Order Processors, Team Lead, Management', source: 'The live order book of each account',
+      flow: [
+        { k: 'person', t: 'You work down today\u2019s orders', d: 'Each row is the order as the workbook has it.' },
+        { k: 'person', t: 'You record the purchase', d: 'The AliExpress cost and the AliExpress order number \u2014 the same two things Order processing counts.' },
+        { k: 'person', t: 'When it ships you record the tracking', d: 'Which is what the delivery pages then follow.' },
+        { k: 'stop', t: 'The sheet\u2019s own words are kept, typos and all', d: 'Two columns both called \u201corder number\u201d in different cases, \u201cAli Express Link\u201d as two words, trailing spaces \u2014 they are told apart by a hint, never by renaming a column the team reads every day.' },
+        { k: 'stop', t: 'Earnings and buyer addresses are decided by the server', d: 'This screen renders what it is handed and works nothing out, so there is no rule here to get wrong \u2014 and no field is merely hidden by styling.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A field that is not in the payload is <b>not drawn</b>, rather than drawn empty \u2014 the address block sits in 14 different places and is missing from 7 tabs entirely.',
+          'Replacement rows have no new-link column, so that field comes from what the server says is writable.' ] }
+      ] },
+
+    { key: 'replacements', label: 'Replacement orders', checked: '21 Dec 2026',
+      what: 'When a buyer is getting the item again: who may ask, who approves, and who buys it.',
+      who: 'CS, Team Lead, Management and Order Processors raise \u00b7 Management approves', source: 'The replacements desk',
+      flow: [
+        { k: 'person', t: 'Somebody raises a replacement', d: 'Against any order, with a preset reason. A custom reason demands an explanation.' },
+        { k: 'person', t: 'Management approves it first', d: 'Since October nothing goes straight through.' },
+        { k: 'auto', t: 'On approval it lands on today\u2019s tab', d: 'In that account\u2019s live order book, headed REPLACEMENT ORDER, and a task goes to the handling Order Processor.' },
+        { k: 'person', t: 'The processor buys it and records it', d: 'The AliExpress cost, the AliExpress order id, and \u2014 once it ships \u2014 the tracking, added on eBay against the original order.' },
+        { k: 'auto', t: 'The tracking completes the task', d: 'And everything stays on the archive.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>Management approves before anything is bought.</b>',
+          'The replacement is written against the <b>original order</b> on eBay, not as a new order of its own.',
+          'Nothing leaves the archive \u2014 a replacement is part of that order\u2019s story for good.' ] }
+      ] },
+
+    { key: 'sourcing', label: 'Sourcing links', checked: '21 Dec 2026',
+      what: 'Three supplier slots for every active listing, and the queue of listings that have none.',
+      who: 'Order Processors, Team Lead, Management', source: 'The sheets\u2019 supplier columns plus the portal\u2019s own overrides',
+      flow: [
+        { k: 'auto', t: 'Links from the Main Sheet arrive through the Engine', d: 'Supplier 1, 2 and 3.' },
+        { k: 'person', t: 'A link typed here is kept in the portal\u2019s own store', d: 'And it wins the merge \u2014 so a sheet push can never erase what somebody typed.' },
+        { k: 'check', t: 'Has a listing no working link at all?', d: 'Then it is somebody\u2019s job today.',
+          outs: [ { a: 'None working', b: 'it goes on the Missing tab, sorted by 30-day sales' }, { a: 'At least one', b: 'listed normally' } ] },
+        { k: 'auto', t: 'The 09:00 letter points at it', d: 'Every day the Missing tab is not empty, the Order Processors are letter-ed. The Missing tab IS their queue.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>Three slots per active listing.</b>',
+          'A link typed in the portal <b>beats</b> the sheet and cannot be overwritten by a push.',
+          'Missing is sorted by <b>30-day sales</b> \u2014 the listing that sells most gets a supplier first.' ] }
+      ] },
+
+    { key: 'listDesk', label: 'Listing desk', checked: '21 Dec 2026',
+      what: 'Every lister\u2019s name across the top; press one and everything sitting with them opens.',
+      who: 'Listing leads, Team Lead, Management \u00b7 a lister sees their own', source: 'The listing task store',
+      flow: [
+        { k: 'person', t: 'You press a lister\u2019s name', d: 'And every task sitting with them opens, with its status.' },
+        { k: 'person', t: 'You press a task and the listing itself opens', d: 'The job card, the comment trail, and the hunt it came from \u2014 all in one place.' },
+        { k: 'person', t: 'Take back, or delete', d: '<b>Take back</b> returns the item to Send to listers so somebody else can have it. That is how a listing stuck in one person\u2019s tasks is found, read and freed.' },
+        { k: 'person', t: 'A lister rejects back with a reason', d: 'Their own work, their own reason \u2014 unchanged by any of the above.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'The desk is <b>lister-first</b>: people across the top, work underneath.',
+          '<b>Take back</b> is the cure for a stuck listing \u2014 it goes back to the approved pile rather than being deleted.' ] }
+      ] },
+
+    { key: 'listingCorrections', label: 'Listing corrections', checked: '21 Dec 2026',
+      what: 'Listings sent back to a lister to be put right, and whether they have come back.',
+      who: 'Management and listing leads see everyone\u2019s \u00b7 a lister sees their own', source: 'One feed that judges which listing tasks still need correcting',
+      flow: [
+        { k: 'person', t: 'A listing is sent back', d: 'Either from the Go-live desk, or as a note management raises from any task card or from this page.' },
+        { k: 'auto', t: 'The correction stays open', d: 'Until the lister hands the corrected draft back, the listing is submitted or live, or management marks it fixed. It cannot quietly lapse.' },
+        { k: 'person', t: 'The lister resends from the row', d: 'Leave it in draft, or send it back here.' },
+        { k: 'person', t: 'Management can send it back again, or mark it fixed', d: 'Grouped by lister, so a person\u2019s backlog is one block rather than scattered.' }
+      ],
+      bullets: [
+        { h: 'Why the page exists', items: [
+          'Listings were being sent back and the listers <b>had no way to send them forward again</b>. This is that way.',
+          'Nothing here writes the task sheet \u2014 it reads one feed and judges from it.' ] }
+      ] },
+
+    { key: 'revisionDesk', label: 'Revision desk', checked: '21 Dec 2026',
+      what: 'One home for listing revisions: the ones the system queued by itself, and the ones a person raises.',
+      who: 'Listing leads, Team Lead, Management', source: 'The nightly qualifier and the raise form',
+      flow: [
+        { k: 'auto', t: 'Every night the qualifier looks for listings that are not selling', d: 'Live seven days or more with no sales becomes a revision task on its own \u2014 nobody has to notice.' },
+        { k: 'person', t: 'Or you raise one by hand', d: 'From the form on the same page, assigned to a person.' },
+        { k: 'person', t: 'The revision is done and the listing goes back out', d: 'Its 72-hour archive lives on the 7-day revision page.' },
+        { k: 'auto', t: 'The advertising rules push the same way', d: 'Rule 4 hands a listing to the revision agent after 72 hours; rule 5 after 7 days with a search-query campaign built.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'The auto-queue rule: <b>live 7+ days with no sales</b>.',
+          'The counts and the raise form sit on the same page, so queueing and doing are not two screens.' ] }
+      ] },
+
+    { key: 'listingDecisions', label: 'Listing decisions', checked: '21 Dec 2026',
+      what: 'The final desk for a listing that has had its chances \u2014 the ladder\u2019s last rung.',
+      who: 'Management, Ops Head, listing leads', source: 'The listing ladder',
+      flow: [
+        { k: 'auto', t: 'A listing climbs the ladder', d: 'Go-live, first revision, second revision, and so on.' },
+        { k: 'person', t: 'At twenty days it reaches the final desk', d: 'Where a person decides what becomes of it.' },
+        { k: 'stop', t: 'The 7-day zero-sale board and the 14-day review were retired on 20 December 2026', d: 'The advertising rules took over that job, so those two boards were removed rather than left running in parallel. What remains is the 20-day desk, unchanged.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Only the <b>20-day final desk</b> is live.',
+          'A rule that has been replaced is <b>deleted</b>, not left running quietly beside its replacement.' ] }
+      ] },
+
+    { key: 'listing', label: 'Assigned listings', checked: '21 Dec 2026',
+      what: 'A lister\u2019s own workspace: the products handed to them, and the gate they pass each one through.',
+      who: 'Listers', source: 'Their own listing work',
+      flow: [
+        { k: 'auto', t: 'Products arrive from the approved pile', d: 'Topped up to twelve at UK midnight.' },
+        { k: 'person', t: 'The lister builds the listing', d: 'With the sheet\u2019s own column names in front of them \u2014 typos and all, because this screen only reads those names and correcting them here would break the match.' },
+        { k: 'person', t: 'The Item ID gate', d: 'Once published, the item number is entered \u2014 and that is what starts everything downstream.' },
+        { k: 'stop', t: 'Nothing on a lister\u2019s screen is profit', d: 'No profit, no return on investment, no analysis \u2014 the server does not even send those fields, and nothing here works one out from the source price.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'The <b>two-stage clock</b> and the <b>Item ID gate</b> are what move a listing forward.',
+          'A lister is never shown money. The page cannot leak it, because it is never sent.' ] }
+      ] },
+
+    { key: 'listingArchive', label: 'Listings archive', checked: '21 Dec 2026',
+      what: 'Every completed listing job and revision by every lister, newest first.',
+      who: 'Every lister, and the leads', source: 'The task mirror',
+      flow: [
+        { k: 'auto', t: 'A finished job joins the archive', d: 'With who did it and when.' },
+        { k: 'person', t: 'Every lister sees the whole team\u2019s archive', d: 'On the owner\u2019s instruction \u2014 so a lister can see how the work is done, not only their own.' },
+        { k: 'person', t: 'A \u201cMine\u201d chip narrows it to your rows', d: 'The team view is the default; your own is one press away.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'The archive is <b>collective</b>, by the owner\u2019s decision.',
+          'If the Engine cannot be reached it falls back to your own work rather than showing nothing.' ] }
+      ] },
+
+    { key: 'pipeline', label: 'Pipeline', checked: '21 Dec 2026',
+      what: 'The whole product journey as one board: hunted \u2192 approved \u2192 listing \u2192 keyword research \u2192 live with a campaign \u2192 revision.',
+      who: 'Management, Ops Head, Team Lead', source: 'Read-only, from the screens that own each stage',
+      flow: [
+        { k: 'auto', t: 'Each stage counts what is sitting in it', d: 'So you can see where the work is piling up, not only how much there is.' },
+        { k: 'person', t: 'A card is a door', d: 'Press it and the screen that actually owns that work opens.' },
+        { k: 'stop', t: 'Nothing on this board writes', d: 'It is a view of six other places, and it never becomes a seventh place where work is done.' }
+      ],
+      bullets: [
+        { h: 'The stages', items: [
+          '<b>Hunted \u00b7 Approved \u00b7 Listing \u00b7 CPC research \u00b7 Live + campaign \u00b7 Revision.</b>',
+          'A stage that is full tells you where the next bottleneck is before anybody complains about it.' ] }
+      ] },
+
+    { key: 'calculator', label: 'Order earning calculator', checked: '21 Dec 2026',
+      what: 'The owner\u2019s own earning calculator, ported into the portal symbol for symbol.',
+      who: 'Everyone who may see money', source: 'The owner\u2019s own calculator file',
+      flow: [
+        { k: 'person', t: 'You enter the sale and the category', d: 'And the calculator does exactly what the team\u2019s own tool does.' },
+        { k: 'auto', t: 'The fees are worked out in bands', d: 'Final value fee by category, charged marginally band by band \u2014 not one flat rate.' },
+        { k: 'auto', t: 'Then the rest of the real charges', d: 'The per-order fee, the regulatory charge, the advertising rate as a share of the sale, VAT on all fees, and cost-per-click with its own VAT.' },
+        { k: 'stop', t: 'It is a port, not a re-think', d: 'The earlier version asked for a flat fee per account and knew nothing of the bands, the per-order fee above \u00a310, sale discounts or the VAT section \u2014 so every number it printed disagreed with the tool the team actually uses.' }
+      ],
+      bullets: [
+        { h: 'What it charges', items: [
+          '<b>Banded final value fee</b> by category \u00b7 per-order fee <b>10p / 30p / 40p</b> \u00b7 <b>0.35%</b> regulatory charge.',
+          'Advertising as a percentage of the sale \u00b7 <b>20% VAT on all fees</b> \u00b7 CPC \u00d7 1.2.',
+          'And the VAT-to-HMRC section in the sheet\u2019s own convention.' ] }
+      ] },
+
+    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '21 Dec 2026',
+      what: 'The hunters\u2019 own board, and the intelligence behind what is worth hunting \u2014 one page since 19 December.',
+      who: 'Hunters see their own \u00b7 Management and Team Lead see the fleet', source: 'The hunt store and the Engine\u2019s market scans',
+      flow: [
+        { k: 'auto', t: 'Your hunts, their outcomes, your reasons', d: 'What was approved, what was refused and why.' },
+        { k: 'auto', t: 'The intelligence tabs sit beside it', d: 'What the Engine scanned and scored from eBay\u2019s own search, tracked over time, with the outcome of what we approved.' },
+        { k: 'auto', t: 'A missing supplier link arrives as an ordinary task', d: 'Not as a special case on this page.' },
+        { k: 'person', t: 'Management reads the fleet view', d: 'Every hunter at once.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Hunting intelligence was <b>merged into this page as tabs</b> on 19 December; the old address redirects here.',
+          'What sold is measured as a <b>nightly change</b> in eBay\u2019s own sold counts, which is what replaced the paid research tool.' ] }
+      ] },
+
+    { key: 'hunting', label: 'Product hunting', checked: '21 Dec 2026',
+      what: 'The 33-column hunt form: everything a hunter must establish before a product can be proposed.',
+      who: 'Hunters', source: 'The hunt form and the hunter\u2019s own calculator',
+      flow: [
+        { k: 'person', t: 'You fill the 33 columns', d: 'The product, the supplier links, the competitor reading, the numbers.' },
+        { k: 'auto', t: 'The calculator works out the projected profit', d: 'The hunter\u2019s own, so the number in front of them is the number the reviewer will see.' },
+        { k: 'person', t: 'You submit it', d: 'And it joins Hunt approvals.' },
+        { k: 'check', t: 'Does it clear the gate?', d: 'The \u00a34 profit principle.',
+          outs: [ { a: 'Clears', b: 'it can be approved' }, { a: 'Breaks it', b: 'refused, with the reason' } ] }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Every hunt is written to the <b>backup workbook the same moment</b> it is submitted.',
+          'The gate is the <b>\u00a34 profit principle</b>, and the refusal always names the reason.' ] }
+      ] },
+
+    { key: 'hunting2', label: 'Product hunting 2', checked: '21 Dec 2026',
+      what: 'The next version of the hunt form, running beside the old one until every figure on it is confirmed.',
+      who: 'Hunters', source: 'The same hunt store, with automatic filling',
+      flow: [
+        { k: 'auto', t: 'The boxes fill themselves where they can', d: 'Market history over 30 days, 90 days and 2 years, with the graphs drawn from the Engine.' },
+        { k: 'auto', t: 'Every filled box says where its figure came from', d: 'A small source chip under it \u2014 so a hunter knows what was found and what they must still establish.' },
+        { k: 'stop', t: 'The old page stays untouched until this one is confirmed', d: 'The owner\u2019s instruction: build it separately, run it, and only then retire the previous version. Two forms, one store \u2014 nothing is registered twice.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Same <b>33 columns</b>, same approvals, same store.',
+          'A filled box is <b>labelled with its source</b>; a blank one is still the hunter\u2019s job.' ] }
+      ] },
+
+    { key: 'approvedArchive', label: 'Send to listers', checked: '21 Dec 2026',
+      what: 'The second step after approval: choosing who lists an approved product, on which account, with which campaign.',
+      who: 'Management, Ops Head, Team Lead', source: 'The approved pile',
+      flow: [
+        { k: 'auto', t: 'Approval no longer picks a lister', d: 'Approving says the product is good. Nothing else.' },
+        { k: 'person', t: 'Here you choose the account, the campaign type and the lister', d: 'Each approved product is a card with that one form on it.' },
+        { k: 'auto', t: 'Send creates the listing task', d: 'And the product moves from Pending send to Sent, showing who holds it and how it is going.' },
+        { k: 'auto', t: 'At UK midnight every lister is topped up to twelve', d: 'From this same approved pile, so nobody runs dry overnight.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Two sections only: <b>Pending send</b> and <b>Sent</b>.',
+          'The owner\u2019s picks stay on the card, so a product keeps its chosen account and lister until it is sent.',
+          'Profit figures ride on the card only for the roles the server lets see them.' ] }
+      ] },
+
+    { key: 'huntRevisions', label: 'Revisions (hunting)', checked: '21 Dec 2026',
+      what: 'Hunts sent back for revision, each showing what must be fixed, with one press to reopen it.',
+      who: 'A hunter sees their own \u00b7 Management, Ops Head and Team Lead see everyone\u2019s', source: 'The hunt store',
+      flow: [
+        { k: 'person', t: 'A reviewer marks a hunt Revision required', d: 'With the reason.' },
+        { k: 'auto', t: 'It lands on this list', d: 'Before this page existed those hunts had no home \u2014 one hunter had seven stuck behind a button nobody looked at.' },
+        { k: 'person', t: 'One press reopens it in the hunt form', d: 'With the reason in front of them.' },
+        { k: 'stop', t: 'The page hands off; it does not save', d: 'The revision itself is saved by the hunt form, so there is one place where a hunt is written.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A revision is <b>never a quiet rejection</b> \u2014 it carries the reason and a way back in.',
+          'Management reads it as an oversight list: who is stuck, and on what.' ] }
+      ] },
+
+    { key: 'huntRecords', label: 'Hunt records', checked: '21 Dec 2026',
+      what: 'The whole hunting history in three tabs by outcome: approved, not approved, still pending.',
+      who: 'Every hunter, and the leads', source: 'The hunting database',
+      flow: [
+        { k: 'auto', t: 'Everything ever hunted is here, newest first', d: 'Nothing is removed.' },
+        { k: 'person', t: 'A hunter reads the rejections before hunting again', d: 'That is the point of the page: the reasons are the training.' },
+        { k: 'stop', t: 'Read-only', d: 'Decisions are still made on Hunt approvals. This page decides nothing.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Three tabs: <b>Approved \u00b7 Not approved \u00b7 Pending approval</b>.',
+          'Profit and personal fields are stripped per role by the server, not hidden by the page.' ] }
+      ] },
+
+    { key: 'ideaBox', label: 'Idea box', checked: '21 Dec 2026',
+      what: 'Anybody in the company can put a product idea forward, and it is kept.',
+      who: 'Everyone may send \u00b7 hunters and Management move it along', source: 'The idea store',
+      flow: [
+        { k: 'person', t: 'Anyone sends an idea', d: 'Every approved person has the box.' },
+        { k: 'auto', t: 'The author is credited and the record is permanent', d: 'An idea is never anonymous and never deleted.' },
+        { k: 'person', t: 'It moves through its states', d: 'New \u2192 picked up \u2192 hunted, or not now.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>Everyone</b> can send one \u2014 not only hunters.',
+          'The record is <b>permanent</b> and the author is credited; ideas that get built are given a shoutout.' ] }
+      ] },
+
+    { key: 'csSignals', label: 'CS signals', checked: '21 Dec 2026',
+      what: 'What the customer-service feed wants somebody to look at today, pinned until it is acknowledged.',
+      who: 'CS, Team Lead, Management', source: 'The signals feed',
+      flow: [
+        { k: 'auto', t: 'A signal is raised and pinned above everything', d: 'Returns, cases, anything that has moved far enough to need eyes.' },
+        { k: 'person', t: 'You acknowledge it and it comes down', d: 'For you \u2014 not for everybody.' },
+        { k: 'stop', t: 'Money rows are sent only to roles cleared for money', d: 'A lister receives the same returns card with counts and reasons and no money keys at all, and the card is built so those rows are absent rather than empty.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A signal is meant to be <b>the loudest thing on the screen</b>, so it sits above the greeting.',
+          'Where the listing number is unknown the signal carries the <b>title</b>, shown as a title.' ] }
+      ] },
+
+    { key: 'csDesk', label: 'Customer service desk', checked: '21 Dec 2026',
+      what: 'What eBay says right now: every open case, return and not-received, with its respond-by clock.',
+      who: 'CS, Management, Ops Head', source: 'eBay direct \u2014 post-order, trading and analytics',
+      flow: [
+        { k: 'auto', t: 'Every open case is read from eBay', d: 'With the clock eBay itself is counting down.' },
+        { k: 'auto', t: 'Unanswered buyer messages sit beside them', d: 'So nothing is waiting unseen.' },
+        { k: 'auto', t: 'eBay\u2019s own seller-standards verdict is shown', d: 'Their judgement of the account, in their words.' },
+        { k: 'auto', t: 'Listing violations are printed verbatim', d: 'Never paraphrased \u2014 a reworded policy notice is a policy notice you cannot act on.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'This desk answers <b>\u201cwhat does eBay say right now\u201d</b>. The sheet-driven CS screens keep the human workflow.',
+          'Roles are enforced on the server, not on the screen.' ] }
+      ] },
+
+    { key: 'csReplyDesk', label: 'CS Reply desk', checked: '21 Dec 2026',
+      what: 'The team\u2019s own reply playbook as a live desk \u2014 eighty scenarios, each with the message to send.',
+      who: 'CS, Team Lead, Management, Ops Head', source: 'The playbook, kept in the Engine and editable in the portal',
+      flow: [
+        { k: 'person', t: 'You find the scenario', d: 'The playbook is the team\u2019s own, word for word.' },
+        { k: 'person', t: 'You copy the reply', d: 'And every copy is logged, so what the team actually uses is visible rather than assumed.' },
+        { k: 'person', t: 'Management can edit the playbook in the portal', d: 'It is not frozen in a document somebody has to re-upload.' },
+        { k: 'auto', t: 'The same playbook is the house style of every drafted reply', d: 'The overnight customer-service drafts are written in it, so the automatic and the human answers sound like one company.' }
+      ],
+      bullets: [
+        { h: 'The three desks', items: [
+          '<b>CS Reply</b> \u2014 80 scenarios, the everyday answers.',
+          '<b>Defense</b> \u2014 69 scenarios, the staged appeals against eBay, with tips.',
+          '<b>AliExpress recovery</b> \u2014 39 scenarios and the per-order recovery trackers.' ] },
+        { h: 'Rules', items: [
+          'Money on these desks is <b>operational</b> \u2014 eBay refunds, AliExpress recoveries \u2014 and is labelled as such. The book\u2019s profit stays on the Sales analysis pages.',
+          'Every copy is logged, which is what makes usage a live dashboard instead of a guess.' ] }
+      ] },
+
+    { key: 'csDefenseDesk', label: 'Defense desk', checked: '21 Dec 2026',
+      what: 'How we answer eBay when eBay is the one asking: sixty-nine scenarios with their staged appeals.',
+      who: 'CS, Team Lead, Management, Ops Head', source: 'The defense playbook, in the Engine',
+      flow: [
+        { k: 'person', t: 'You find the situation', d: 'A defect, a case decided against us, a policy notice.' },
+        { k: 'auto', t: 'The appeal comes in stages', d: 'Each with its own wording, because an appeal that skips a stage is usually refused.' },
+        { k: 'person', t: 'You send it and record it', d: 'The copy is logged like every other.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>69 scenarios</b>, staged \u2014 the order matters.',
+          'The wording is the team\u2019s own and is edited in the portal, by Management.' ] }
+      ] },
+
+    { key: 'csRecoveryDesk', label: 'AliExpress recovery', checked: '21 Dec 2026',
+      what: 'Getting the money back from the supplier when an order goes wrong \u2014 with a tracker per order.',
+      who: 'CS, Team Lead, Management, Ops Head', source: 'The recovery playbook plus the live order truth',
+      flow: [
+        { k: 'person', t: 'An order goes wrong', d: 'Lost, broken, never sent, wrong item.' },
+        { k: 'person', t: 'You open the matching scenario', d: 'Thirty-nine of them, each with what to say to the supplier.' },
+        { k: 'auto', t: 'A tracker is kept per order', d: 'Fed by the live order truth, so recovery is followed to its end rather than opened and forgotten.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>39 scenarios</b> and a <b>tracker per order</b>.',
+          'Recoveries are <b>operational money</b>, labelled as such and kept out of the profit books.' ] }
+      ] },
+
+    { key: 'returns', label: 'Returns & INAD', checked: '21 Dec 2026',
+      what: 'The nineteen-column returns and refunds case, and the live feed of what is coming back.',
+      who: 'CS, Team Lead, Management', source: 'The returns workbook and the live central data',
+      flow: [
+        { k: 'person', t: 'A case is opened on the row', d: 'In the workbook\u2019s own nineteen columns.' },
+        { k: 'auto', t: 'The live data is read beside it', d: 'So the case is costed against what the order actually was, not against a memory of it.' },
+        { k: 'stop', t: 'The sheet\u2019s spellings are the vocabulary', d: 'Its own headings and dropdowns are used exactly as the team wrote them \u2014 misspellings included \u2014 because correcting them here would stop matching the sheet the team reads.' },
+        { k: 'stop', t: 'The \u201cemail\u201d column is not a buyer\u2019s address', d: 'It names the purchasing account that paid, and is labelled that way. It is never presented as buyer contact.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Every return also lands on its account\u2019s tab of the month\u2019s returns workbook.',
+          'A <b>closed return is not a refund</b> \u2014 the order\u2019s own refund record is the truth.',
+          'The cost is spelled one way on the case tab and another on the main sheet; the page reads one and writes the other on purpose.' ] }
+      ] },
+
+    { key: 'refunds', label: 'Refunds', checked: '21 Dec 2026',
+      what: 'Two things on one page: the request trail for a refund, and every refund eBay actually paid back.',
+      who: 'CS applies \u00b7 Management approves \u00b7 a handler records', source: 'The request store and eBay\u2019s own finances feed',
+      flow: [
+        { k: 'person', t: 'A CS agent applies', d: 'The order, the amount, the reason, a comment.' },
+        { k: 'person', t: 'Management approves or rejects', d: 'Nothing is refunded on one person\u2019s say-so.' },
+        { k: 'auto', t: 'An approval becomes the handler\u2019s task by itself', d: 'Nobody has to remember to pass it on.' },
+        { k: 'person', t: 'The handler records the eBay refund', d: 'Which completes the task.' },
+        { k: 'auto', t: 'The money half shows what eBay really paid back', d: 'Date to date, account to account, this month against last, with the history of each one \u2014 read from eBay, not from the request list.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          '<b>Apply \u2192 approve \u2192 record.</b> Three people, three steps, no shortcut.',
+          'The money half is <b>eBay\u2019s own record</b>, so a refund somebody forgot to record still appears.',
+          'Refunds more than six days after the sale used to be missed entirely \u2014 the books now walk 120 days every hour to catch them.' ] }
+      ] },
+
+    { key: 'inbox', label: 'Inbox', checked: '21 Dec 2026',
+      what: 'The staff inbox \u2014 messages between two people in the company.',
+      who: 'Everyone', source: 'The Engine\u2019s message store',
+      flow: [
+        { k: 'person', t: 'You write and send', d: 'The message appears at once and is confirmed behind the scenes.' },
+        { k: 'auto', t: 'New messages arrive without a reload', d: 'Checked every thirty seconds, thirty messages to a page \u2014 the page never reloads itself under you.' },
+        { k: 'stop', t: 'A thread is readable by its two participants only', d: 'Enforced on the server, not by hiding it on the screen.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Two participants, and <b>nobody else</b> \u2014 including people who can open every other page.',
+          'Messages are kept; an inbox is a record, not a chat that scrolls away.' ] }
+      ] },
+
+    { key: 'feedback', label: 'Feedback', checked: '21 Dec 2026',
+      what: 'Every account\u2019s feedback score, how today, yesterday and the last thirty days went, and the full text of every negative.',
+      who: 'CS, Team Lead, Management, Ops Head', source: 'eBay\u2019s own feedback',
+      flow: [
+        { k: 'auto', t: 'Each account\u2019s card is read from eBay', d: 'Score and positive percentage, as the Seller Hub shows them.' },
+        { k: 'auto', t: 'Positive, neutral and negative are counted', d: 'Today, yesterday, and over thirty days.' },
+        { k: 'auto', t: 'A negative letters Management and CS the moment it lands', d: 'Before anybody opens this page \u2014 the page is where you then read the whole thing.' },
+        { k: 'person', t: 'You read the detail and answer it', d: 'A negative is a case, not a statistic.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Negatives are <b>letter-ed on arrival</b>, not discovered later.',
+          'The full text of every negative is kept \u2014 the score alone never tells you what to fix.' ] }
+      ] },
+
+    { key: 'tools', label: 'Tools', checked: '21 Dec 2026',
+      what: 'The company\u2019s own tools, opened safely inside the portal.',
+      who: 'Whoever the server lets open each one', source: 'The tools are served inside the authenticated answer',
+      flow: [
+        { k: 'auto', t: 'The server decides which tools you may open', d: 'A tool your role may not use is <b>left out</b> of the list rather than shown greyed \u2014 you never see a door you cannot walk through.' },
+        { k: 'person', t: 'You open one and it runs in the page', d: 'Inside a frame, in the portal.' },
+        { k: 'stop', t: 'The page knows no address', d: 'No file id, no link, no path \u2014 the tool itself arrives inside the authenticated answer and is written straight into the frame, so nothing can be opened from outside the portal.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'A tool you may not open <b>does not appear</b>.',
+          'Each card\u2019s description is the tool\u2019s own words, even where the tool calls itself something different from what the company calls it.' ] }
+      ] },
+
+    { key: 'rules', label: 'Rules & SOPs', checked: '21 Dec 2026',
+      what: 'The company\u2019s living law \u2014 the rules Management writes for people to follow.',
+      who: 'Everyone reads \u00b7 Management publishes', source: 'Published in the portal',
+      flow: [
+        { k: 'person', t: 'Management writes or changes a rule', d: 'And it is live for everybody at once.' },
+        { k: 'person', t: 'Everybody reads it here', d: 'One place, so nobody is following a version from a chat message.' },
+        { k: 'stop', t: 'This is the company\u2019s law, not the system\u2019s', d: 'What <b>people</b> must do. All instructions \u2014 the page you are reading \u2014 is what the <b>system</b> does. The two sit side by side in the Library on purpose.' }
+      ],
+      bullets: [
+        { h: 'The difference, in one line', items: [
+          '<b>Rules &amp; SOPs</b> = how we work. <b>All instructions</b> = how the portal works.',
+          'The rota lives on the same file, for Management and the Ops Head.' ] }
+      ] },
+
+    { key: 'overviewExtras', label: 'Extras \u00b7 Live listings', checked: '21 Dec 2026',
+      what: 'What left the Business overview: the live-listings table and the settled-days sales split.',
+      who: 'Management and Ops Head', source: 'The same feeds the Business overview uses',
+      flow: [
+        { k: 'auto', t: 'Sections that outgrew the overview moved here', d: 'On the owner\u2019s instruction, under an Extras heading at the end of the sidebar.' },
+        { k: 'auto', t: 'The pages themselves were not changed', d: 'They are the same screens, in a quieter place \u2014 and every one stays reachable by its own address.' },
+        { k: 'stop', t: 'Only Management and the Ops Head see the move', d: 'Staff keep each page inside its own department until the owner retires it.' }
+      ],
+      bullets: [
+        { h: 'Rules', items: [
+          'Moving a page to Extras <b>changes nothing about the page</b>.',
+          'Hidden from a sidebar has never meant blocked \u2014 a direct link still opens it for anyone whose role may see it.' ] }
+      ] },
+
+    { key: 'instructions', label: 'All instructions (this page)', checked: '21 Dec 2026',
+      what: 'The page you are reading: every rule the portal runs, page by page, as a workflow and as bullet points.',
+      who: 'Everyone', source: 'Written from the code itself, and kept in step with it by law',
+      flow: [
+        { k: 'person', t: 'You press a department, then a page', d: 'Then choose how to read it \u2014 workflow, bullet points, or both.' },
+        { k: 'auto', t: 'Nothing here is fetched', d: 'The page holds its own content, so it opens instantly and still reads when every feed is down.' },
+        { k: 'auto', t: 'Every entry carries the day it was last checked', d: 'Against the running system \u2014 not against anybody\u2019s memory.' },
+        { k: 'stop', t: 'It is kept current by law, not by memory', d: 'The repository\u2019s own standing rules say that when a rule, a timing, a threshold or a page changes, the matching entry here changes in the same commit. A rule that runs and is not written here is a rule nobody can follow.' }
+      ],
+      bullets: [
+        { h: 'How to use it', items: [
+          'Reading a page for the first time? <b>Workflow.</b> Checking one fact? <b>Bullet points.</b> Learning a page properly? <b>Both.</b>',
+          'A question in the workflow shows its outcomes as two chips \u2014 that is the decision, written out.' ] },
+        { h: 'How it stays true', items: [
+          'Every entry was written from the code, the Engine\u2019s own constants and the operations handbook \u2014 never from memory.',
+          'A new page gets a new entry; a page that is deleted loses its one.' ] }
+      ] },
+
     { key: 'clock', label: 'The clock behind everything', checked: '21 Dec 2026',
       what: 'What the system does by itself, and when. Every one of these runs whether anybody is logged in or not.',
       who: 'Nobody presses these', source: 'The Engine\u2019s own timetable',
@@ -564,120 +1307,315 @@
       ] }
   ];
 
-  /* ------------------------------------------------------------------ drawing */
-  function ixEsc(s) { return esc(String(s == null ? '' : s)); }
+  /* ------------------------------------------------------------------ the look */
+  VIEW_CSS.push([
+    '@keyframes ixUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}',
+    '.ix{max-width:1240px}',
 
+    /* hero */
+    '.ix-hero{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:20px;',
+    '  padding:30px 30px 26px;margin-bottom:20px;background:',
+    '  linear-gradient(135deg,rgba(246,208,107,.08),rgba(61,155,240,.045) 46%,transparent 72%),var(--panel)}',
+    '.ix-hero:before{content:"";position:absolute;top:-58%;right:-6%;width:540px;height:540px;border-radius:50%;',
+    '  background:radial-gradient(circle,rgba(233,169,60,.17),transparent 62%);pointer-events:none}',
+    '.ix-hero h1{position:relative;font-size:34px;line-height:1.06;letter-spacing:-.022em;font-weight:800;margin:0 0 10px}',
+    '.ix-hero h1 em{font-style:normal;background:linear-gradient(94deg,var(--gold-a),var(--gold-b) 56%,var(--gold-c));',
+    '  -webkit-background-clip:text;background-clip:text;color:transparent}',
+    '.ix-hero p{position:relative;max-width:730px;margin:0;font-size:14px;line-height:1.68;color:var(--text-2);font-weight:600}',
+    '.ix-stats{position:relative;display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}',
+    '.ix-stat{border:1px solid var(--gold-line);background:rgba(255,255,255,.025);border-radius:13px;padding:9px 14px}',
+    '.ix-stat b{display:block;font-size:18px;font-weight:800;color:var(--gold-a);line-height:1.15;letter-spacing:-.01em}',
+    '.ix-stat span{display:block;margin-top:2px;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;',
+    '  color:var(--text-3);font-weight:800}',
+
+    /* controls */
+    '.ix-lab{font-size:9.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--text-3);font-weight:800;margin:0 0 9px}',
+    '.ix-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}',
+    '.ix-pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--gold-line);background:var(--panel);',
+    '  border-radius:999px;padding:8px 15px;font:inherit;font-size:12.5px;font-weight:700;color:var(--text-2);',
+    '  cursor:pointer;transition:transform .15s,border-color .15s,color .15s,background .15s,box-shadow .15s}',
+    '.ix-pill:hover{transform:translateY(-1px);border-color:var(--gold-line-hi);color:var(--text)}',
+    '.ix-pill i{font-style:normal;font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;',
+    '  background:rgba(255,255,255,.07);color:var(--text-3)}',
+    '.ix-pill.on{background:linear-gradient(180deg,var(--gold-a),var(--gold-b));color:var(--gold-ink);',
+    '  border-color:transparent;box-shadow:var(--glow-gold)}',
+    '.ix-pill.on i{background:rgba(36,26,6,.2);color:var(--gold-ink)}',
+    '.ix-find{display:block;width:100%;max-width:560px;margin:0 0 20px;border:1px solid var(--gold-line);background:var(--panel);',
+    '  border-radius:999px;padding:10px 17px;color:var(--text);font:inherit;font-size:12.5px;font-weight:600;outline:none}',
+    '.ix-find::placeholder{color:var(--text-3)}',
+    '.ix-find:focus{border-color:var(--gold-line-hi);box-shadow:var(--glow-gold)}',
+    '.ix-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:9px;margin-bottom:20px}',
+    '.ix-chip{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--gold-line);',
+    '  background:var(--panel);border-radius:13px;padding:11px 13px;font:inherit;cursor:pointer;',
+    '  transition:transform .16s,border-color .16s,background .16s,box-shadow .16s}',
+    '.ix-chip:hover{transform:translateY(-2px);border-color:var(--gold-line-hi);background:var(--panel-2)}',
+    '.ix-chip s{text-decoration:none;flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--k,var(--gold-b))}',
+    '.ix-chip u{text-decoration:none;font-size:12.5px;font-weight:700;color:var(--text-2);line-height:1.32}',
+    '.ix-chip.on{border-color:var(--gold-b);box-shadow:var(--glow-gold);',
+    '  background:linear-gradient(180deg,rgba(246,208,107,.15),rgba(246,208,107,.035))}',
+    '.ix-chip.on u{color:var(--text)}',
+    '.ix-hit{font-size:11px;color:var(--text-3);font-weight:600;margin-top:3px;display:block;line-height:1.5}',
+    '.ix-hit em{font-style:normal;color:var(--gold-a);font-weight:800}',
+
+    /* the piece itself */
+    '.ix-kicker{font-size:10px;letter-spacing:.15em;text-transform:uppercase;font-weight:800;color:var(--gold-b);margin-bottom:9px}',
+    '.ix-doc h2{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.14;margin:0 0 11px}',
+    '.ix-lead{font-size:15px;line-height:1.72;color:var(--text-2);font-weight:600;max-width:780px;margin:0 0 17px}',
+    '.ix-facts{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:24px}',
+    '.ix-fact{border:1px solid var(--gold-line);border-radius:11px;padding:8px 13px;background:rgba(255,255,255,.02);',
+    '  font-size:12px;font-weight:700;color:var(--text-2);max-width:420px}',
+    '.ix-fact u{display:block;text-decoration:none;font-size:9px;letter-spacing:.11em;text-transform:uppercase;',
+    '  color:var(--text-3);font-weight:800;margin-bottom:3px}',
+    '.ix-h{font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--text-3);',
+    '  margin:0 0 14px;display:flex;align-items:center;gap:10px}',
+    '.ix-h:after{content:"";flex:1;height:1px;background:var(--gold-line)}',
+
+    /* the workflow */
+    '.ix-two .ix-step,.ix-two .ix-bl{max-width:none}',
+    '.ix-key{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;font-weight:700;color:var(--text-3);margin:0 0 18px}',
+    '.ix-key s{text-decoration:none;display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}',
+    '.ix-step{position:relative;max-width:930px;padding:0 0 16px 62px;animation:ixUp .5s cubic-bezier(.2,.8,.2,1) both}',
+    '.ix-step:before{content:"";position:absolute;left:21px;top:46px;bottom:-2px;width:2px;',
+    '  background:linear-gradient(180deg,var(--k),var(--gold-line))}',
+    '.ix-step:last-child{padding-bottom:2px}.ix-step:last-child:before{display:none}',
+    '.ix-disc{position:absolute;left:0;top:0;width:44px;height:44px;border-radius:15px;display:flex;align-items:center;',
+    '  justify-content:center;font-size:15px;font-weight:800;background:var(--panel-2);border:1px solid var(--k);',
+    '  color:var(--k);letter-spacing:-.02em}',
+    '.ix-card{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:15px;background:var(--panel);',
+    '  padding:14px 17px 15px;transition:transform .16s,border-color .16s}',
+    '.ix-card:hover{transform:translateX(2px);border-color:var(--gold-line-hi)}',
+    '.ix-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--k);opacity:.75}',
+    '.ix-kind{display:inline-flex;align-items:center;gap:7px;font-size:9.5px;text-transform:uppercase;',
+    '  letter-spacing:.1em;font-weight:800;color:var(--k);margin-bottom:8px}',
+    '.ix-kind s{text-decoration:none;width:6px;height:6px;border-radius:50%;background:var(--k)}',
+    '.ix-card .t{font-size:15px;font-weight:800;letter-spacing:-.012em;line-height:1.36}',
+    '.ix-card .d{font-size:13px;color:var(--text-2);font-weight:600;line-height:1.7;margin-top:6px}',
+    '.ix-card .d b,.ix-card .t b{color:var(--text);font-weight:800}',
+    '.ix-outs{display:grid;gap:7px;margin-top:12px}',
+    '.ix-out{border:1px solid var(--gold-line);border-radius:11px;padding:9px 12px;background:rgba(255,255,255,.02);',
+    '  font-size:12px;font-weight:600;color:var(--text-2);line-height:1.55}',
+    '.ix-out b{color:var(--text);font-weight:800}',
+    '.ix-out b:after{content:"\\2192";color:var(--k);margin:0 7px 0 8px;font-weight:800}',
+
+    /* the bullets */
+    '.ix-bl{border:1px solid var(--gold-line);border-radius:15px;background:var(--panel);padding:15px 18px 16px;max-width:860px;',
+    '  margin-bottom:12px;animation:ixUp .5s cubic-bezier(.2,.8,.2,1) both}',
+    '.ix-bl h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--gold-a);',
+    '  margin:0 0 11px;padding-bottom:10px;border-bottom:1px solid var(--gold-line)}',
+    '.ix-bl ul{margin:0;padding:0;list-style:none}',
+    '.ix-bl li{position:relative;padding-left:18px;font-size:13px;color:var(--text-2);font-weight:600;',
+    '  line-height:1.74;margin:8px 0}',
+    '.ix-bl li:before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;',
+    '  background:var(--gold-b);opacity:.75}',
+    '.ix-bl li b{color:var(--text);font-weight:800}',
+    '.ix-two{display:grid;grid-template-columns:1.04fr .96fr;gap:26px;align-items:start}',
+    '@media(max-width:980px){.ix-two{grid-template-columns:1fr;gap:10px}.ix-hero h1{font-size:27px}.ix-doc h2{font-size:23px}}',
+
+    /* empty + footer */
+    '.ix-empty{border:1px dashed var(--gold-line);border-radius:18px;padding:54px 24px;text-align:center;background:rgba(255,255,255,.012)}',
+    '.ix-empty b{display:block;font-size:16px;font-weight:800;color:var(--text);margin-bottom:7px}',
+    '.ix-empty span{font-size:13px;color:var(--text-3);font-weight:600}',
+    '.ix-note{border:1px solid var(--gold-line);border-left:3px solid var(--gold-b);border-radius:13px;',
+    '  background:var(--panel-2);padding:13px 16px;font-size:12.5px;color:var(--text-2);font-weight:600;',
+    '  line-height:1.68;margin-top:26px}',
+    '.ix-note b{color:var(--text)}'
+  ].join(''));
+
+  /* ------------------------------------------------------------------ helpers */
+  var HUE = { blue: 'var(--blue)', gold: 'var(--gold-b)', warn: 'var(--warn)', ok: 'var(--ok)', bad: 'var(--bad)' };
+  var KIND = {
+    start:  ['it starts here',        'var(--text-3)'],
+    person: ['somebody does it',      'var(--blue)'],
+    auto:   ['the system does it',    'var(--ok)'],
+    check:  ['a question',            'var(--gold-a)'],
+    stop:   ['a rule nothing crosses', 'var(--bad)']
+  };
+
+  function ixOf(k) { for (var i = 0; i < SECTIONS.length; i++) { if (SECTIONS[i].key === k) { return SECTIONS[i]; } } return null; }
+  function ixDept(k) { for (var i = 0; i < DEPTS.length; i++) { if (DEPTS[i].keys.indexOf(k) >= 0) { return DEPTS[i]; } } return null; }
+  function ixLive(d) { var o = []; for (var i = 0; i < d.keys.length; i++) { if (ixOf(d.keys[i])) { o.push(d.keys[i]); } } return o; }
+  function ixPlain(s) { return String(s || '').replace(/<[^>]+>/g, ''); }
+  function ixText(sec) {
+    var t = [sec.label, sec.what, sec.who, sec.source], i, j;
+    for (i = 0; i < sec.flow.length; i++) { t.push(sec.flow[i].t, sec.flow[i].d); }
+    for (i = 0; i < sec.bullets.length; i++) {
+      t.push(sec.bullets[i].h);
+      for (j = 0; j < sec.bullets[i].items.length; j++) { t.push(sec.bullets[i].items[j]); }
+    }
+    return ixPlain(t.join(' \u00b7 '));
+  }
+  function ixHit(sec, q) {
+    var t = ixText(sec), i = t.toLowerCase().indexOf(q);
+    if (i < 0) { return ''; }
+    var a = Math.max(0, i - 34), s = (a ? '\u2026' : '') + t.slice(a, i) +
+      '<em>' + t.slice(i, i + q.length) + '</em>' + t.slice(i + q.length, i + q.length + 56) + '\u2026';
+    return '<span class="ix-hit">' + s + '</span>';
+  }
+
+  /* ------------------------------------------------------------------ drawing */
   function ixFlow(sec) {
-    var h = '<div class="ix-key">' +
-      '<span><i style="background:#7fa6ee"></i>somebody does it</span>' +
-      '<span><i style="background:#58c468"></i>the system does it</span>' +
-      '<span><i style="background:var(--gold-a)"></i>a question</span>' +
-      '<span><i style="background:#f0605a"></i>a line nothing crosses</span></div><div class="ix-flow">';
-    var KIND = { person: 'somebody does it', auto: 'the system does it', check: 'a question', stop: 'a rule nothing crosses', start: 'it starts here' };
+    var h = '<div class="ix-h">The workflow</div><div class="ix-key">', k;
+    for (k in KIND) { if (KIND.hasOwnProperty(k) && k !== 'start') {
+      h += '<span><s style="background:' + KIND[k][1] + '"></s>' + KIND[k][0] + '</span>';
+    } }
+    h += '</div>';
     for (var i = 0; i < sec.flow.length; i++) {
-      var s = sec.flow[i], k = s.k || 'auto';
-      h += '<div class="ix-step ' + k + '"><div class="ix-num">' + (i + 1) + '</div><div class="ix-card">' +
-        '<span class="ix-kind ix-k-' + k + '">' + ixEsc(KIND[k] || k) + '</span>' +
-        '<div class="t">' + s.t + '</div>' +
-        (s.d ? '<div class="d">' + s.d + '</div>' : '');
+      var s = sec.flow[i], kk = KIND[s.k || 'auto'] || KIND.auto;
+      h += '<div class="ix-step" style="--k:' + kk[1] + ';animation-delay:' + (i * 0.045).toFixed(3) + 's">' +
+        '<div class="ix-disc">' + (i + 1) + '</div><div class="ix-card">' +
+        '<span class="ix-kind"><s></s>' + kk[0] + '</span>' +
+        '<div class="t">' + s.t + '</div>' + (s.d ? '<div class="d">' + s.d + '</div>' : '');
       if (s.outs && s.outs.length) {
         h += '<div class="ix-outs">';
-        for (var j = 0; j < s.outs.length; j++) {
-          h += '<div class="ix-out"><b>' + s.outs[j].a + '</b>\u2192 ' + s.outs[j].b + '</div>';
-        }
+        for (var j = 0; j < s.outs.length; j++) { h += '<div class="ix-out"><b>' + s.outs[j].a + '</b>' + s.outs[j].b + '</div>'; }
         h += '</div>';
       }
       h += '</div></div>';
     }
-    return h + '</div>';
+    return h;
   }
 
   function ixBullets(sec) {
-    var h = '';
+    var h = '<div class="ix-h">In short</div>';
     for (var i = 0; i < sec.bullets.length; i++) {
       var b = sec.bullets[i];
-      h += '<div class="ix-bl"><h3>' + b.h + '</h3><ul>';
+      h += '<div class="ix-bl" style="animation-delay:' + (i * 0.06).toFixed(2) + 's"><h3>' + b.h + '</h3><ul>';
       for (var j = 0; j < b.items.length; j++) { h += '<li>' + b.items[j] + '</li>'; }
       h += '</ul></div>';
     }
     return h;
   }
 
-  function ixOf(key) {
-    for (var i = 0; i < SECTIONS.length; i++) { if (SECTIONS[i].key === key) { return SECTIONS[i]; } }
-    return null;
-  }
-
-  function ixPaint() {
-    var host = document.getElementById('ixBody');
-    if (!host) { return; }
-    if (!IX.sec || !IX.mode) {
-      host.innerHTML = '<div class="ix-empty">Press a page above, then press <b>Workflow</b>, <b>Bullet points</b> or <b>Both</b> to read its rules.</div>';
+  function ixPaintPicker() {
+    var g = document.getElementById('ixGrid');
+    if (!g) { return; }
+    var q = IX.q.trim().toLowerCase(), h = '', i, sec, d;
+    if (q) {
+      for (i = 0; i < SECTIONS.length; i++) {
+        sec = SECTIONS[i];
+        if (ixText(sec).toLowerCase().indexOf(q) < 0) { continue; }
+        d = ixDept(sec.key);
+        h += '<button class="ix-chip' + (IX.sec === sec.key ? ' on' : '') + '" data-k="' + sec.key + '"' +
+          ' style="--k:' + (d ? HUE[d.hue] : 'var(--gold-b)') + '"><s></s><span><u>' + esc(sec.label) + '</u>' +
+          ixHit(sec, q) + '</span></button>';
+      }
+      g.innerHTML = h || '<div class="ix-empty"><b>Nothing matches that</b><span>Try a shorter word \u2014 the search looks inside every rule on every page.</span></div>';
       return;
     }
-    var sec = ixOf(IX.sec);
-    if (!sec) { host.innerHTML = '<div class="ix-empty">That page has no entry yet.</div>'; return; }
-    var head = '<div class="ix-head"><h2>' + ixEsc(sec.label) + '</h2>' +
-      '<div class="ix-what">' + sec.what + '</div>' +
-      '<div class="ix-meta"><span>Who opens it: <b>' + sec.who + '</b></span>' +
-      '<span>Where its figures come from: <b>' + sec.source + '</b></span>' +
-      '<span>Last checked against the system: <b>' + ixEsc(sec.checked) + '</b></span></div></div>';
+    var dept = null;
+    for (i = 0; i < DEPTS.length; i++) { if (DEPTS[i].name === IX.dept) { dept = DEPTS[i]; } }
+    if (!dept) { g.innerHTML = ''; return; }
+    var keys = ixLive(dept);
+    for (i = 0; i < keys.length; i++) {
+      sec = ixOf(keys[i]);
+      h += '<button class="ix-chip' + (IX.sec === sec.key ? ' on' : '') + '" data-k="' + sec.key + '"' +
+        ' style="--k:' + HUE[dept.hue] + '"><s></s><u>' + esc(sec.label) + '</u></button>';
+    }
+    g.innerHTML = h;
+  }
+
+  function ixPaintDoc() {
+    var host = document.getElementById('ixBody');
+    if (!host) { return; }
+    var sec = IX.sec ? ixOf(IX.sec) : null;
+    if (!sec) {
+      host.innerHTML = '<div class="ix-empty"><b>Pick a page above</b>' +
+        '<span>Press a department, then the page you want \u2014 or search every rule at once.</span></div>';
+      return;
+    }
+    if (!IX.mode) {
+      host.innerHTML = '<div class="ix-empty"><b>How would you like to read it?</b>' +
+        '<span>Workflow to follow it step by step \u00b7 Bullet points to check one fact \u00b7 Both to learn the page properly.</span></div>';
+      return;
+    }
+    var d = ixDept(sec.key);
+    var head = '<div class="ix-doc">' +
+      '<div class="ix-kicker">' + esc(d ? d.name : 'The portal') + '</div>' +
+      '<h2>' + esc(sec.label) + '</h2>' +
+      '<p class="ix-lead">' + sec.what + '</p>' +
+      '<div class="ix-facts">' +
+        '<div class="ix-fact"><u>Who opens it</u>' + sec.who + '</div>' +
+        '<div class="ix-fact"><u>Where its figures come from</u>' + sec.source + '</div>' +
+        '<div class="ix-fact"><u>Last checked against the system</u>' + esc(sec.checked) + '</div>' +
+      '</div>';
     var body;
     if (IX.mode === 'flow') { body = ixFlow(sec); }
     else if (IX.mode === 'bullets') { body = ixBullets(sec); }
     else { body = '<div class="ix-two"><div>' + ixFlow(sec) + '</div><div>' + ixBullets(sec) + '</div></div>'; }
-    host.innerHTML = head + body;
-  }
-
-  function ixBind() {
-    var i, b = document.querySelectorAll('#ixPages .ix-box');
-    for (i = 0; i < b.length; i++) {
-      b[i].onclick = function () {
-        IX.sec = (IX.sec === this.getAttribute('data-k')) ? '' : this.getAttribute('data-k');
-        ixMark(); ixPaint();
-      };
-    }
-    var m = document.querySelectorAll('#ixModes .ix-box');
-    for (i = 0; i < m.length; i++) {
-      m[i].onclick = function () {
-        IX.mode = (IX.mode === this.getAttribute('data-m')) ? '' : this.getAttribute('data-m');
-        ixMark(); ixPaint();
-      };
-    }
+    host.innerHTML = head + body + '</div>';
   }
 
   function ixMark() {
-    var i, b = document.querySelectorAll('#ixPages .ix-box');
-    for (i = 0; i < b.length; i++) { b[i].className = 'ix-box' + (b[i].getAttribute('data-k') === IX.sec ? ' on' : ''); }
-    var m = document.querySelectorAll('#ixModes .ix-box');
-    for (i = 0; i < m.length; i++) { m[i].className = 'ix-box' + (m[i].getAttribute('data-m') === IX.mode ? ' on' : ''); }
+    var i, b = document.querySelectorAll('#ixRoot .ix-pill');
+    for (i = 0; i < b.length; i++) {
+      var dd = b[i].getAttribute('data-d'), mm = b[i].getAttribute('data-m');
+      b[i].className = 'ix-pill' + ((dd && dd === IX.dept) || (mm && mm === IX.mode) ? ' on' : '');
+    }
   }
+
+  function ixAll() { ixMark(); ixPaintPicker(); ixPaintDoc(); }
 
   VIEWS.instructions = {
     label: 'All instructions',
     order: 49,
-    roles: IX_ROLES,
+    roles: '*',
     icon: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M9 7.5h7M9 11h7M9 14.5h4"/>',
     render: function () {
-      var i, h = '<div class="ix-wrap"><div class="hgroup enter d1"><h1>All <span class="goldtext">instructions</span></h1>' +
-        '<span class="sub">every rule and regulation that plays behind each page \u2014 as a workflow, or as bullet points</span></div>';
-      h += '<div class="enter d1"><div class="ix-lab">The page</div><div class="ix-boxes" id="ixPages">';
-      for (i = 0; i < SECTIONS.length; i++) {
-        h += '<button class="ix-box" data-k="' + SECTIONS[i].key + '">' + ixEsc(SECTIONS[i].label) + '</button>';
-      }
-      h += '</div><div class="ix-lab">How to read it</div><div class="ix-boxes" id="ixModes">' +
-        '<button class="ix-box" data-m="flow">Workflow</button>' +
-        '<button class="ix-box" data-m="bullets">Bullet points</button>' +
-        '<button class="ix-box" data-m="both">Both</button>' +
+      var i, d, n = 0, steps = 0;
+      for (i = 0; i < SECTIONS.length; i++) { n++; steps += SECTIONS[i].flow.length; }
+      var h = '<div class="ix" id="ixRoot">';
+      h += '<div class="ix-hero enter d1"><h1>All <em>instructions</em></h1>' +
+        '<p>Every rule and regulation the portal actually runs, page by page \u2014 drawn as a workflow you can ' +
+        'follow step by step, and written out as bullet points you can check in a second. Nothing here is a ' +
+        'summary of how it ought to work: each entry was read off the running system, and carries the day it ' +
+        'was last checked.</p><div class="ix-stats">' +
+        '<div class="ix-stat"><b>' + n + '</b><span>pages documented</span></div>' +
+        '<div class="ix-stat"><b>' + steps + '</b><span>steps drawn</span></div>' +
+        '<div class="ix-stat"><b>' + DEPTS.length + '</b><span>departments</span></div>' +
+        '<div class="ix-stat"><b>21 Dec 2026</b><span>last checked</span></div>' +
         '</div></div>';
-      h += '<div id="ixBody" class="enter d2"></div>';
-      h += '<div class="ix-note enter d3"><b>Kept up to date by law, not by memory.</b> Every entry carries the day it was ' +
-        'last read against the running system. The repository\u2019s own standing rules say that when a rule, a timing, a ' +
-        'threshold or a page changes, the matching entry here changes in the same commit \u2014 a rule that runs and is not ' +
-        'written here is a rule nobody can follow.</div>';
+      h += '<div class="enter d2">';
+      h += '<input class="ix-find" id="ixFind" type="search" placeholder="\u2315   Search every rule on every page \u2014 \u201c\u00a32 brake\u201d, \u201crefund\u201d, \u201cmidnight\u201d, \u201clocked\u201d\u2026">';
+      h += '<div class="ix-lab">The department</div><div class="ix-row">';
+      for (i = 0; i < DEPTS.length; i++) {
+        d = DEPTS[i];
+        h += '<button class="ix-pill" data-d="' + esc(d.name) + '">' + esc(d.name) +
+          '<i>' + ixLive(d).length + '</i></button>';
+      }
+      h += '</div><div class="ix-grid" id="ixGrid"></div>';
+      h += '<div class="ix-lab">How to read it</div><div class="ix-row">' +
+        '<button class="ix-pill" data-m="flow">Workflow</button>' +
+        '<button class="ix-pill" data-m="bullets">Bullet points</button>' +
+        '<button class="ix-pill" data-m="both">Both</button></div></div>';
+      h += '<div id="ixBody" class="enter d3"></div>';
+      h += '<div class="ix-note enter d3"><b>Kept up to date by law, not by memory.</b> Every entry carries the day it ' +
+        'was last read against the running system. The repository\u2019s own standing rules say that when a rule, a ' +
+        'timing, a threshold or a page changes, the matching entry here changes in the same commit \u2014 a rule that ' +
+        'runs and is not written here is a rule nobody can follow.</div>';
       return h + '</div>';
     },
-    init: function () { ixBind(); ixMark(); ixPaint(); }
+    init: function () {
+      var root = document.getElementById('ixRoot');
+      if (!root) { return; }
+      root.addEventListener('click', function (e) {
+        var t = e.target, el = null;
+        while (t && t !== root) {
+          if (t.getAttribute && (t.getAttribute('data-d') || t.getAttribute('data-m') || t.getAttribute('data-k'))) { el = t; break; }
+          t = t.parentNode;
+        }
+        if (!el) { return; }
+        var d = el.getAttribute('data-d'), m = el.getAttribute('data-m'), k = el.getAttribute('data-k');
+        if (d) { IX.dept = (IX.dept === d ? '' : d); IX.q = ''; var f = document.getElementById('ixFind'); if (f) { f.value = ''; } IX.sec = ''; }
+        if (m) { IX.mode = (IX.mode === m ? '' : m); }
+        if (k) { IX.sec = (IX.sec === k ? '' : k); if (IX.sec && !IX.mode) { IX.mode = 'both'; } }
+        ixAll();
+      });
+      var find = document.getElementById('ixFind');
+      if (find) {
+        find.addEventListener('input', function () { IX.q = this.value || ''; if (IX.q.trim()) { IX.dept = ''; } ixAll(); });
+      }
+      ixAll();
+    }
   };
 
 })();

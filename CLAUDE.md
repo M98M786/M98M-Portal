@@ -22,7 +22,9 @@ the item sells.
 portal actually runs — as a workflow and as bullet points. **When a rule, a timing, a threshold, a job's
 slot or a page changes, the matching entry in its `SECTIONS` array changes in the same commit, and that
 entry's `checked` date moves to the day it was re-read.** A rule that runs and is not written there is a
-rule nobody can follow. A new page gets a new entry; a deleted page loses its one.
+rule nobody can follow. A new page gets a new entry — in `SECTIONS` **and** in that page's group in
+`DEPTS` at the top of the same file, or it will not appear in the sidebar rail — and a deleted page
+loses its one.
 
 ## Working rules
 

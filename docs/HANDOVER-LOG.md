@@ -1687,3 +1687,36 @@ blank fields. `node --check` clean, build lists `instructions` in the main build
   schema-marker reds main carried are cleared by this bump.
 - Scheduled in-session checks: #3 after the dawn (11:11 PKT). Open: the Windows revision agent ↔ `adsRevisionQueue` /
   `adsRevisionBack` (43 listings wait paused); the owner's two design flags (night line vs top sellers, doubles direction).
+## 2026-12-21 23:50 UTC · WINDOWS · All instructions — every sidebar title, and a presentation rebuilt
+
+**Owner, same evening:** "study every title in the sidebar and reflect the rules behind each of them in
+here too" — and then, of the first cut: "the presentation is third class. Make it crisp, beautiful, modern,
+easy on the eye; take the idea from the reports you presented and go beyond it."
+
+**Content — twenty entries to seventy.** Every key in `NAV_DEPTS` that has a page now has an entry, written
+from that view's own header comment, the engine's constants and OPERATIONS.md — never from memory. Added:
+My desk (department task boards, Pending approvals, My reports) · Management (Departments, Account report,
+Account health, VAT breakdown, Product Returns, Product sourcing & profit, Truth Check, Staff & accounts) ·
+Advertising (Advertising signals, Activated and stopped, Peak time listings, Marketing, Live listings, CPC
+research, Potential CPC) · Orders (All orders, Today's orders, Replacement orders, Sourcing links) ·
+Listings (Listing desk, Listing corrections, Revision desk, Listing decisions, Assigned listings, Listings
+archive, Pipeline, Order earning calculator) · Hunting (Hunting dashboard & intelligence, Product hunting,
+Product hunting 2, Send to listers, Revisions, Hunt records, Idea box) · Customer service (CS signals,
+Customer service desk, CS Reply desk, Defense desk, AliExpress recovery, Returns & INAD, Refunds, Inbox,
+Feedback) · Library (Tools, Rules & SOPs, and this page itself) · Extras.
+
+**Presentation — rebuilt.** A gradient hero with four live counts (pages, steps, departments, last checked);
+a department rail of pills carrying each group's count; a **search that looks inside every rule on every
+page** and returns the matching sentence with the word lit; page chips in a responsive grid, colour-dotted
+by department; and the workflow redrawn as a **lit spine with numbered stations** — each station coloured by
+what it is (somebody does it / the system does it / a question / a rule nothing crosses), with a left accent
+bar, a hover lift and a staggered entrance. Decisions still show their outcomes as two chips. Bullets became
+cards with a ruled heading and dotted markers. Both mode is two columns, workflow left, bullets right. Every
+colour is a shell token (`--blue`, `--ok`, `--gold-a`, `--warn`, `--bad`), so the page follows the theme.
+
+**Verified in a browser against the shell's real `:root`:** all 70 entries × 3 modes = 210 renders, no
+undefined fields, no empty bodies, no console errors; search tested ("midnight" → 5 pages, each with its
+sentence). `node --check` clean; the build lists `instructions` in the main build and not in the ads build.
+
+**`CLAUDE.md` law extended:** a new page needs its entry in `SECTIONS` **and** its key in `DEPTS`.
+
