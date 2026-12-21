@@ -8321,7 +8321,7 @@ function run(argv) {
         !/'\*\/5 \* \* \* \*': \[[^\]]*adsIntraday/.test(bare);
     })(), (() => { let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {} return file && file.crons; })());
   t('spend rule cron: the two-minute slot is off the KV heartbeat, because a beat every two minutes is most of the day’s whole write budget (real source)',
-    /if \(event\.cron !== '\*\/5 \* \* \* \*' && event\.cron !== '\*\/2 \* \* \* \*'\) \{/.test(src) &&
+    /if \(event\.cron !== '\*\/5 \* \* \* \*' && event\.cron !== '\*\/2 \* \* \* \*' && event\.cron !== '1-41\/2,45-59\/2 \* \* \* \*'\) \{/.test(src) &&
     /INSERT INTO sync_state \(job, account, cursor, last_ok, last_error\) VALUES \('cronBeat'/.test(src), null);
   t('spend rule gate: the sampler asks the pure gate whether to take this turn, from the cadence in force and the envelope, and the ONE lock is runJob’s own per-name lease (real source)',
     (() => {
@@ -9530,11 +9530,14 @@ function run(argv) {
     const blk = src.slice(src.indexOf('/* ADTOOL-PPC-PURE-BEGIN */'), src.indexOf('/* ADTOOL-PPC-END'));
     const placed = src.indexOf('/* ADTOOL-PPC-PURE-BEGIN */') > src.indexOf('/* ADTOOL-P16-END') && src.indexOf('/* ADTOOL-PPC-PURE-BEGIN */') < src.indexOf('async function adsIntraday(env) {');
     const j = src.slice(src.indexOf('async function adsIntraday(env) {'), src.indexOf('/* One family’s partial-day rows'));
-    const tick = (j.match(/await adtPpcTick\(env, \{ uk: adtUkParts\(Date\.now\(\)\), rows: peakRows \}\);/g) || []).length === 1 && j.indexOf('await adtPpcTick(') > j.indexOf('await adtPeakStopLossRun(') && /catch \(e\) \{ try \{ await ctx_setSync\(env, 'adtoolPpcTickErr'/.test(j) && (src.match(/await adtPpcTick\(/g) || []).length === 3;   /* the sampler, the by-hand job, the dry run */
+    /* 21 Dec: the tick is NOT inside the sampler any more (it shared the sampler's subrequest budget and died); it has its
+       own slot on the odd minutes and judges once per new reading */
+    const tick = !/await adtPpcTick\(/.test(j) && /'1-41\/2,45-59\/2 \* \* \* \*': \[adtoolPpcTick\]/.test(src) && /SELECT MAX\(sampled_at\) AS t FROM adtool_intraday_ticks/.test(src.slice(src.indexOf('async function adtoolPpcTick(env) {'), src.indexOf('async function adtPpcNightPlan(env, opts) {'))) && /if \(!force && last && last === seen\) return;/.test(src) && (src.match(/await adtPpcTick\(/g) || []).length === 2;   /* the job, the dry run */
     const sender = /const req = \{ listingId: id, adStatus: to \}; if \(g\) req\.adGroupId = g;/.test(blk) && /ADTOOL_APPLY_ENDPOINTS\.bulk_status_by_listing\(cid\)/.test(blk) && /const acct = String\(o\.account \|\| ''\), id = String\(o\.item_id \|\| ''\), to = String\(o\.to \|\| ''\)\.toUpperCase\(\);/.test(blk);
     const never = !/\/end'/.test(blk) && !/ARCHIVED'\s*\}/.test(blk) && !/method: 'DELETE'/.test(blk) && !/adStatus: 'ARCHIVED'/.test(blk) && !/\/ad\/' \+ encodeURIComponent/.test(blk);
     const statuses = (blk.match(/to: '(PAUSED|ACTIVE)'/g) || []).length >= 6 && !/to: '(ARCHIVED|ENDED)'/.test(blk);
-    return placed && tick && sender && never && statuses && (blk.match(/\/36210\//g) || []).length === 1;
+    const bulk = /async function adtPpcSendBulk\(env, o\) \{/.test(blk) && /for \(const chunk of adtChunks\(ids, 100\)\) \{/.test(blk) && /async function adtPpcCpsBulk\(env, o\) \{/.test(blk) && /const res = await adtPpcSendBulk\(env, \{ account: g\.acct, campaign_id: g\.cid, ad_group: g\.grp, items: g\.ids, to: 'PAUSED', rule: 'R16'/.test(blk) && /to: 'ACTIVE', rule: 'R17', reason: 'back at 06:01 exactly as it stood at 21:59'/.test(blk);
+    return placed && tick && sender && never && statuses && bulk && (blk.match(/\/36210\//g) || []).length === 2;
   })(), null);
   t('ppc (real source): every switch-on path obeys the holds — the quarter-hourly switch (ppc_hold into adPeakWantFor), the 00:05 resume, the morning apply, the own campaigns (£3 under Rule 1), and the old spend rule yields its band to the £2 brake', (() => {
     const sw = src.slice(src.indexOf('async function adtoolPeakSwitch(env) {'), src.indexOf('const ADTOOL_ACTIONS_P16 = {'));
