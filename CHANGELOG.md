@@ -754,3 +754,8 @@ builds 20260901-00xx–01xx.
 - Total AliExpress cost of the processed orders in the headline, each account card, the tiles, the day strip and above the table.
 - Days are UK days, as the day tabs are; late-evening orders no longer read "Not in the book".
 - A product link is no longer read as an AliExpress order number, so "Half done" shows only real half-done orders.
+
+## 21 Dec 2026 — Order processing: cancelled cost, total cost, costs every 2 minutes
+
+- Three money lines at the top: order cost, cancelled orders already paid for (quantity and amount), total cost. Account cards show the same when they have one.
+- AliExpress costs and order numbers now come from the order books every 2 minutes (every 10 from 01:00 to 09:00 UK).

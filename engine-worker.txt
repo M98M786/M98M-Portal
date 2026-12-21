@@ -378,6 +378,8 @@ function cronMap() {
     /* 21 Dec: the rules' tick in its own invocation on the odd minutes, one run per new reading of the sampler */
     '1-41/2,45-59/2 * * * *': [adtoolPpcTick],   /* the odd minutes, except :43 which is the roll-up catch-up's alone */
     '1 5,6 * * *': [adtoolPpcDawn],
+    /* 21 Dec (owner): the AliExpress costs every two minutes, in an invocation of its own so no sync can starve it */
+    '0-58/2 * * * *': [orderCostsFast],
     '37 * * * *': [adtoolPpcHourly],
     /* 12 Sept (owner: "make detection also every 15 minutes"): signal detection gets its own
        quarter-hour trigger (:05/:20/:35/:50). The Apps Script side fingerprints its inputs and
@@ -682,7 +684,7 @@ export default {
         /* 10 Nov: the sampler's own two-minute slot joins the five-minute one in being left off this
            beat. KV carries a thousand writes a day for the whole worker and a two-minute beat is 720
            of them; the per-slot row written below is in D1 and costs nothing of that budget. */
-        if (event.cron !== '*/5 * * * *' && event.cron !== '*/2 * * * *' && event.cron !== '1-41/2,45-59/2 * * * *') {
+        if (event.cron !== '*/5 * * * *' && event.cron !== '*/2 * * * *' && event.cron !== '1-41/2,45-59/2 * * * *' && event.cron !== '0-58/2 * * * *') {
           try { await env.HOT.put('cron:beat', JSON.stringify({ cron: event.cron, at: new Date().toISOString() })); } catch (e) {}
         }
         /* 5 Nov: one shared key cannot say WHICH slot stopped firing. Three watches sat dead for two
@@ -6831,6 +6833,61 @@ async function returnsBridge(cfg, body, ms) {
   if (!j.ok) throw new Error('bridge: ' + String(j.error || 'failed'));
   return j.result;
 }
+/* 21 Dec 2026 (owner: "not five minutes, every two minutes, as the work goes on"): the AliExpress cost and order number of
+   today's and yesterday's day tabs, straight from the order books. The 15-minute book mirror stays the full copy (new rows,
+   tracking, colours); this only carries the two cells the processors fill as they buy. Read through the returns bridge's
+   `ordercosts`, which is read-only, takes no lock and hands back no buyer. Only what changed is written. Between 01:00 and
+   09:00 UK, when nobody is processing, it reads every ten minutes. */
+const opCostNum = (v) => String(v == null ? '' : v).replace(/[£,]/g, '').split(/[\s+]+/).reduce((a, x) => { const n = Number(x); return a + (isFinite(n) && n > 0 ? n : 0); }, 0);   /* two costs typed into one cell ("2.11   0.88") are both paid */
+const opAliDigits = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length >= 8 ? d.slice(0, 25) : ''; };
+async function orderCostsFast(env) {
+  const now = new Date();
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  if (h >= 1 && h < 9 && now.getUTCMinutes() % 10 >= 2) return;
+  const DB = env.DB, cfg = await returnsCfg(env);
+  const today = ukDate(''), back = (n) => new Date(Date.parse(today + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
+  const days = [today, back(1)];
+  const books = ((await DB.prepare("SELECT workbook_id AS id, MAX(account) AS account FROM order_book_rows WHERE day >= ?1 AND workbook_id != '' GROUP BY workbook_id").bind(back(14)).all()).results || []).map((b) => ({ id: String(b.id), account: String(b.account || '') }));
+  if (!books.length) return;
+  const parts = []; for (let i = 0; i < books.length; i += 4) parts.push(books.slice(i, i + 4));
+  const errs = [], got = [];
+  await Promise.all(parts.map(async (part) => {
+    try { for (const b of (await returnsBridge(cfg, { action: 'ordercosts', books: part.map((x) => ({ id: x.id })), days }, 90000)) || []) got.push(b); }
+    catch (e) { errs.push(String(e && e.message || e).slice(0, 120)); }
+  }));
+  for (const b of got) if (b.error) errs.push(((books.find((x) => x.id === b.id) || {}).account || '?') + ': ' + String(b.error).slice(0, 80));
+  if (!got.some((b) => !b.error)) throw new Error('no book read: ' + errs.join(' | '));
+
+  const have = {}, haveO = {};
+  for (const r of ((await DB.prepare('SELECT workbook_id, tab, row_no, order_id, cost, ali_order FROM order_book_rows WHERE day IN (?1, ?2)').bind(days[0], days[1]).all()).results || [])) have[r.workbook_id + '|' + r.tab + '|' + r.row_no + '|' + r.order_id] = r;
+  const stmts = [], sums = {};
+  let seen = 0;
+  for (const b of got) for (const t of (b.tabs || [])) for (const [row, oid, cost, ali] of (t.rows || [])) {
+    seen++;
+    const c = String(cost || '').slice(0, 20), a = String(ali || '').trim().slice(0, 40);
+    const m = have[b.id + '|' + t.tab + '|' + row + '|' + oid];
+    if (m && (String(m.cost || '') !== c || String(m.ali_order || '') !== a)) stmts.push(DB.prepare('UPDATE order_book_rows SET cost = ?5, ali_order = ?6 WHERE workbook_id = ?1 AND tab = ?2 AND row_no = ?3 AND order_id = ?4').bind(b.id, t.tab, row, oid, c, a));
+    const k = b.id + '|' + t.tab + '|' + oid, s = sums[k] = sums[k] || { oid, cost: 0, ali: '' };
+    s.cost += opCostNum(c); if (!s.ali) s.ali = opAliDigits(a);
+  }
+  /* the orders table behind the mirror: a filled cell only, never a blank over a number (the cost sync's own rule) */
+  const one = {};   /* an order written in both tabs is one order: the row set with the larger cost speaks for it */
+  for (const s of Object.values(sums)) { const x = one[s.oid]; if (!x) one[s.oid] = s; else one[s.oid] = { oid: s.oid, cost: Math.max(x.cost, s.cost), ali: (s.cost > x.cost ? s.ali || x.ali : x.ali || s.ali) }; }
+  const want = Object.values(one).filter((s) => s.cost > 0 || s.ali), ids = want.map((s) => s.oid);
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    for (const r of ((await DB.prepare('SELECT order_id, cost, ali_order FROM orders WHERE order_id IN (' + part.map((x, n) => '?' + (n + 1)).join(',') + ')').bind(...part).all()).results || [])) haveO[r.order_id] = r;
+  }
+  for (const s of want) {
+    const o = haveO[s.oid]; if (!o) continue;
+    const c = round2(s.cost);
+    if (c > 0 && round2(o.cost) !== c) stmts.push(DB.prepare('UPDATE orders SET cost = ?2 WHERE order_id = ?1').bind(s.oid, c));
+    if (s.ali && String(o.ali_order || '') !== s.ali) stmts.push(DB.prepare('UPDATE orders SET ali_order = ?2 WHERE order_id = ?1').bind(s.oid, s.ali));
+  }
+  for (let i = 0; i < stmts.length; i += 60) await DB.batch(stmts.slice(i, i + 60));
+  await ctx_setSync(env, 'orderCostsFast', 'read', seen + ' rows · ' + got.filter((b) => !b.error).length + ' of ' + books.length + ' books · ' + stmts.length + ' changes' + (errs.length ? ' · ' + errs.join(' | ') : ''));
+}
+
 /* 14 Dec 2026 (owner: "the refunds were landing, now what glitch has come"): the bridge opens a tab by its EXACT name and
    the RETURNS workbook's account tabs carry a trailing space ("SAIF BHAI "). The hourly feed always matched names
    loosely; the case-card Refund / Replacement mark / Undo passed the bare name, so every Refund press failed
@@ -36686,14 +36743,12 @@ const ROUTES = {
       let day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) && !isNaN(Date.parse(p.day + 'T12:00:00Z')) ? String(p.day) : today;
       if (day > today) day = today;
       const account = String(p.account || '').trim().slice(0, 60);
-      return memo('ordersProcessing2:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 50000, async () => {
+      return memo('ordersProcessing3:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
         const DB = ctx.env.DB;
         const acctO = account ? ' AND o.account = ?3' : '', acctB = account ? ' AND b.account = ?3' : '';
         const dayFrom = ukDayStartIsoFor(day), dayTo = ukDayStartIsoFor(shift(day, 1));
         const bindD = (q) => (account ? q.bind(dayFrom, dayTo, account) : q.bind(dayFrom, dayTo));
-        /* a cost cell; two costs typed into one cell ("2.11   0.88") are both paid, so both are added */
-        const num = (v) => String(v == null ? '' : v).replace(/[£,]/g, '').split(/[\s+]+/).reduce((a, x) => { const n = Number(x); return a + (isFinite(n) && n > 0 ? n : 0); }, 0);
-        const digits = (v) => { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length >= 8 ? d.slice(0, 25) : ''; };
+        const num = opCostNum, digits = opAliDigits;
         /* only an ORDER link carries an order number; the digits in /item/1005….html are the product */
         const linkNo = (v) => { const m = String(v || '').match(/(?:orderId|tradeId|tradeOrderId)=(\d{10,20})/i); return m ? m[1] : ''; };
         /* order → its book row, the costs of every row of that order in the same tab added up */
@@ -36781,10 +36836,16 @@ const ROUTES = {
         const ORDER = { no_link: 0, not_in_book: 1, half: 2, pending: 3, processed: 4, cancelled: 5 };
         rows.sort((a, c) => (ORDER[a.state] - ORDER[c.state]) || String(a.created_at).localeCompare(String(c.created_at)));
 
-        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, value: 0, value_processed: 0, ...(seesCost ? { cost_processed: 0, cost_half: 0 } : {}) });
+        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, value: 0, value_processed: 0, ...(seesCost ? { cost_processed: 0, cost_half: 0, cancelled_paid: 0, cost_cancelled: 0, cost_total: 0 } : {}) });
+        /* 21 Dec (owner): a cancelled order already bought on AliExpress is money spent — its own count and amount, and a
+           total of the two. Bought means what it means everywhere here: cost and order number both written */
         const add = (c, r) => {
-          if (r.state === 'cancelled') { c.cancelled++; return; }
-          if (seesCost && r.state === 'processed') c.cost_processed = round2(c.cost_processed + r.cost);
+          if (r.state === 'cancelled') {
+            c.cancelled++;
+            if (seesCost && r.cost > 0 && r.ali_order) { c.cancelled_paid++; c.cost_cancelled = round2(c.cost_cancelled + r.cost); c.cost_total = round2(c.cost_processed + c.cost_cancelled); }
+            return;
+          }
+          if (seesCost && r.state === 'processed') { c.cost_processed = round2(c.cost_processed + r.cost); c.cost_total = round2(c.cost_processed + c.cost_cancelled); }
           else if (seesCost && r.cost > 0) c.cost_half = round2(c.cost_half + r.cost);
           c.total++; c.value += r.sold || 0;
           if (r.state === 'processed') { c.processed++; c.value_processed += r.sold || 0; }
@@ -36823,12 +36884,13 @@ const ROUTES = {
           "SELECT account FROM (SELECT DISTINCT account FROM order_book_rows WHERE day >= ?1 AND account != '' UNION SELECT DISTINCT account FROM orders WHERE created_at >= ?2 AND account != '') ORDER BY account"
         ).bind(shift(today, -14), since).all()).results || [];
         const costSync = await DB.prepare("SELECT MAX(last_ok) AS at FROM sync_state WHERE job = 'costSync'").first().catch(() => null);
+        const costFast = await DB.prepare("SELECT last_ok AS at FROM sync_state WHERE job = 'orderCostsFast' AND account = 'read'").first().catch(() => null);
 
         return {
           day, today, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip,
           all_accounts: accRs.map((r) => String(r.account)),
-          freshness: { book_synced_at: bookAt, cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
-          rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. AliExpress cost = the Cost column of those same processed orders, added up. Days are UK days, as the day tabs are.',
+          freshness: { book_synced_at: bookAt, cost_read_at: costFast && costFast.at ? String(costFast.at).replace(' ', 'T') + 'Z' : '', cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
+          rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. AliExpress cost = the Cost column of those same processed orders, added up; a cancelled order already bought is counted on its own line and in the total cost. Days are UK days, as the day tabs are.',
         };
       });
     },
@@ -43839,6 +43901,7 @@ const ROUTES = {
         adsItemsWatched,
         /* 20 Dec (owner, PPC Final Rules): the rules' own jobs, runnable by hand */
         adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly,
+        orderCostsFast,
         /* 23 Nov: the five-minute warm of the pages people have open, run by hand to time it */
         adtoolPagesWarm,
         /* a once-over of the peak list, run by hand and on no cron slot: it names the campaign a

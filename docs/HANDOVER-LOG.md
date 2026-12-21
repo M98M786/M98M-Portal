@@ -1586,3 +1586,15 @@ orders counted as processed. Several book rows of one order, or two costs in one
 **Open.** Costs arrive with the book mirror (every 15 min; order numbers every 5). Faster needs an Apps Script change (`aliSweepFast` carrying
 Cost) and its deploy. Book rows without an order number of their own (item rows under a summary row) are not in the mirror, so a cost typed
 only there is not counted.
+
+## 2026-12-21 21:15 UTC · WINDOWS · Order processing: cancelled-but-paid cost, total cost, costs every 2 minutes
+
+**Owner:** show cancelled orders already bought on AliExpress with quantity and amount, then a total of both; update costs every 2 minutes.
+
+**Done.** `ordersProcessing` totals and accounts carry `cancelled_paid`, `cost_cancelled`, `cost_total` (bought = cost AND order number).
+New job `orderCostsFast` in its own cron slot `0-58/2 * * * *` (31 slots now, crons.json moved with it): reads order number, Cost and
+AliExpress number of today's and yesterday's tabs through the returns bridge's new lock-free, read-only action `ordercosts` (bridge v10,
+deployed on the same URL), writes only changed cells to `order_book_rows` and `orders`. 01:00-09:00 UK it reads every 10 minutes. No Apps
+Script UrlFetch quota is used (the engine calls in). Status: `sync_state` job `orderCostsFast`, account `read`. Page polls every 2 minutes.
+
+**Open.** A row painted yellow by the team is seen as cancelled with the 15-minute mirror; cancellations on eBay's side come with the order sync.
