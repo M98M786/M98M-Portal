@@ -1611,3 +1611,35 @@ cannot tell two days apart both are kept (`2026-12-20/2026-12-21`) and shown so.
 
 **Note.** The buying day turns at 03:00 UK (owner: the second shift works until 3), so bought up to 03:00 counts on the day before, and the
 page opens on the shift's day until then. The orders' own day stays the UK day of its tab. `orderCostsFast` keeps two minutes until 03:00.
+
+## 2026-12-21 23:10 UTC · WINDOWS · All instructions — the rulebook of every page, as a workflow and as bullets
+
+**Owner's order (21 Dec):** "Build a new page inside the portal titled All Instructions, holding every rule
+and regulation that plays behind each of the pages in my sidebar. The whole detail as workflow graphs and,
+separately, as bullet points — I must be able to read it either way. Simple enough for a fifteen-year-old,
+nothing confusing, up to date, and it must keep adopting the changes we make."
+
+**Built:** `frontend/view-instructions.js` → `VIEWS.instructions` ("All instructions", order 49, roles `*`,
+no engine call at all, so it opens instantly and still reads when a feed is down). Sixteen entries: Home ·
+My tasks · Traffic · Business overview · Advertising overview · Sales analysis · Ads command centre · the
+17 advertising rules · All Account Listings · Go-live desk · Hunt approvals · eBay Live Tracking · eBay
+Live Customer Service · Order processing · Management desk · the clock behind everything. Each carries what
+the page is, who opens it, where its figures come from, and the day it was last read against the code.
+
+- **Two ways to read, as named click boxes** (owner's standing rule — never a dropdown): *Workflow*,
+  *Bullet points*, *Both*. Nothing is painted until a page AND a way of reading it are pressed; pressing a
+  lit box puts it away. Both draws the flow and the bullets side by side, one column each.
+- **The workflow** is one numbered column joined by a line, each step tagged in plain words — *somebody does
+  it* / *the system does it* / *a question* / *a rule nothing crosses*. A question carries its outcomes as
+  two chips rather than branching lines, which is what keeps it readable.
+- Sources read for the entries: `CLAUDE.md` (pause only), `OPERATIONS.md` §1 (the profit law) and §4 (the
+  nightly battery), the cron map in `engine/worker.js` (every slot, in plain English), `ADTOOL_PPC` /
+  `ADTOOL_PPC_RULES` (all seventeen rules and every figure, printed from the engine's own constants), and
+  each view module's own header.
+- **Sidebar:** first in the Library group, and appended to the owner's pinned list after Order processing.
+
+**The law that keeps it current** is in `CLAUDE.md` at the repo root: a change to a rule, a timing, a
+threshold, a job's slot or a page changes the matching `SECTIONS` entry in the same commit and moves its
+`checked` date.
+
+**Gate:** `node --check` clean; `scripts/build.py` lists `instructions` among the views in both builds.

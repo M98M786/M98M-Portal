@@ -16,6 +16,14 @@ every rule, job, button and sync-key route in `engine/worker.js` pauses:
 Pay-per-sale (General / General Dynamic) memberships may be added and removed: they cost nothing unless
 the item sells.
 
+## The instructions page is part of every change (owner, 21 December 2026)
+
+`frontend/view-instructions.js` ("All instructions") holds, page by page, the rules and regulations the
+portal actually runs — as a workflow and as bullet points. **When a rule, a timing, a threshold, a job's
+slot or a page changes, the matching entry in its `SECTIONS` array changes in the same commit, and that
+entry's `checked` date moves to the day it was re-read.** A rule that runs and is not written there is a
+rule nobody can follow. A new page gets a new entry; a deleted page loses its one.
+
 ## Working rules
 
 - Build with `python3 scripts/build.py`, gate with `bash scripts/adtool-check.sh`, compare against a pristine
