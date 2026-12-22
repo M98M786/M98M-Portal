@@ -1793,3 +1793,33 @@ resident a candidate search every 150 s when `data\af-hs-on` exists (delete it t
   Hasib's Chrome — a real check, left on screen for him, never touched. The office-PC lane is OFF (`data\af-hs-on`
   removed) until he slides it, then back on at one search every 10 minutes (`HS_GAP = 600`, was 150 s). `ali.mjs`
   answers no longer carry a web address (the browser tool hid them); `go(q)` steps the tab to a search page.
+
+## 2026-12-22 01:20 UTC · WINDOWS · All instructions — the landing boxes removed, the pages become the boxes, and the detail deepened
+
+**Owner:** "the boxes in image 1 are showing on the side as well — that is duplication of information, remove
+them. Instead, when I press one of those boxes, the things related to it open below; show boxes like image
+1's on their side, and pressing a box shows its detail below. And the information you are presenting is
+generic, basic, limited — go into more detail so no critical information is lost and everything absolutely
+needed to make a judgement call is there."
+
+**The duplication is gone.** The landing no longer carries ten department cards \u2014 the index rail already lists
+every department with its count. The landing is now the hero plus one line saying how to use the page.
+
+**The boxes moved to where they belong.** Press a department in the rail and its pages open underneath it
+there, *and* appear as boxes in the main area \u2014 one per page, in that department's colour, carrying the
+page's own lead sentence and its number of workflow stations. Press a box and that page opens in full.
+The page cover's breadcrumb is now a back button to the department, so the three levels (all \u2192 department
+\u2192 page) go both ways.
+
+**The detail is no longer generic.** Every one of the seventy entries gained judgement blocks on top of its
+spec sheet \u2014 "if it looks wrong", "before you approve", "what a rising signal means", "what is never done
+here", "judging a slow parcel", "what to do with a pinned product" \u2014 written as the call somebody actually
+has to make, with the fleet's own numbers in them: breakeven ROAS 3, fleet 3.66, CPC \u00a30.14\u2013\u00a30.16, 146
+loss-making listings carrying 30% of spend, 646 paused ads inside running campaigns, CTR 0.32% \u2192 0.27% on
+15 December, 76.5% of parcels inside 7 days with the China leg 59% of the gap, 223 listings selling 2+ a
+week of which 15 had a dead supplier, 1,095 refunds and \u00a310,108 hidden until the 16 December fix, the
+19 December dry run's 340 of 1,038. **296 detail blocks across 70 pages.**
+
+**Verified:** landing shows zero duplicate cards; every department renders exactly its own page count as
+boxes; 70 \u00d7 3 = 210 renders with nothing undefined and nothing empty; every page's detail section carries
+real content; no console errors.

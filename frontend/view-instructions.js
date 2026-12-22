@@ -49,6 +49,15 @@
 
     { key: 'home', label: 'Home', checked: '21 Dec 2026',
       detail: [
+        { h: 'What feeds it, and what it feeds', rows: [
+          ['Your role and shift', 'Set on <b>Staff &amp; accounts</b> by Management \u2014 that single setting decides every page you can open.'],
+          ['Your tasks', 'Come from <b>My tasks</b>, which is fed by every department board and by the rules that raise work on their own.'],
+          ['The idea you send', 'Lands on the <b>Idea box</b>, where hunters and Management move it NEW \u2192 PICKED UP \u2192 HUNTED or NOT NOW.'],
+          ['The version check', 'Every 4 minutes against the build stamp; a reload is deferred while you are typing.'] ] },
+        { h: 'If something looks wrong', items: [
+          'A page you expect is missing \u2192 your <b>role</b> is what decides it; ask Management to grant it on Staff &amp; accounts.',
+          'Work you finished is still listed \u2192 the task was not submitted, only read; open it and finish it properly.',
+          'Your typing vanished \u2192 it did not: reload and read the toast, which says how many fields were restored.'] },
         { h: 'What is actually on it', rows: [
           ['Your tasks', 'Everything assigned to you today, from every department, with the oldest first.'],
           ['Your timetable', 'The shift Management set for you \u2014 it is also what the attendance log is measured against.'],
@@ -82,6 +91,11 @@
 
     { key: 'tasks', label: 'My tasks', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a pile of tasks', rows: [
+          ['How old is it', 'Oldest first is the order the board is built in \u2014 age is the first thing to judge by.'],
+          ['Is it a rule or a person', 'A rule-raised task repeats until its cause is fixed; a person-assigned one does not.'],
+          ['Is it blocked', 'Hand it back with the reason rather than holding it \u2014 a held task is invisible to everybody else.'],
+          ['Does it have a twin', 'Your My tasks and your department board show the SAME job. Finishing it once clears both.'] ] },
         { h: 'Where a task can come from', items: [
           'A person assigns it \u2014 Management, a Team Lead, or a desk hand-off.',
           '<b>A rule raises it</b>: a listing with no supplier link, a price revision that qualified, an order sitting unprocessed, a listing due its 72-hour or 7-day revision, a hunt sent back.',
@@ -112,6 +126,15 @@
 
     { key: 'traffic', label: 'Traffic', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a drop', items: [
+          '<b>Impressions flat, views down</b> \u2192 eBay is still showing us; buyers stopped clicking. Look at the price, the photo and the delivery estimate \u2014 this is what happened on 15 December when the estimate crossed Christmas.',
+          '<b>Impressions down</b> \u2192 eBay stopped showing us. Look at ads paused, listings ended, and account standards.',
+          '<b>Views flat, orders down</b> \u2192 the listing is being read and refused: price, postage or dispatch time.',
+          'Never judge any of this on today\u2019s faded bar \u2014 it is a part-day.'] },
+        { h: 'Known fleet numbers', rows: [
+          ['Fleet click-through', 'Around 0.27\u20130.32% on CPC ads; it broke from 0.32% to 0.27% on 15 December 2026.'],
+          ['A healthy account', '18,000\u201325,000 listing views a week.'],
+          ['A dark account', 'ABRT showed 165 views in a week while dark.'] ] },
         { h: 'The clock behind it', rows: [
           ['Every 5 minutes', 'The live sampler reads eBay\u2019s running daily total and keeps the rising curve of today.'],
           ['Its own slot', 'It runs at :04, :09, :14\u2026 so a crowded five-minute slot can never starve it.'],
@@ -146,6 +169,17 @@
 
     { key: 'overview', label: 'Business overview', checked: '21 Dec 2026',
       detail: [
+        { h: 'If a figure looks wrong \u2014 in order', items: [
+          '<b>Is the day closed?</b> An open day is missing eBay fees that have not landed; the gap is honest.',
+          '<b>Open Account health.</b> A quiet feed shows there before it shows anywhere else.',
+          '<b>Open Truth Check.</b> It recomputes the figure by separately written code and shows both answers.',
+          '<b>Check the Alerts centre.</b> The 02:00 battery has probably already filed a letter naming the day and the numbers.',
+          'Only then look at the sheets \u2014 Sales analysis is the sheets, this page is the live Engine.'] },
+        { h: 'What feeds it', rows: [
+          ['Orders', 'Synced every 5 minutes.'], ['Finances and fees', 'Hourly.'],
+          ['Ads', 'The intraday snapshot every 2 minutes; eBay\u2019s official report every 15.'],
+          ['Cases and returns', 'Hourly, plus the 2-minute live watch on an account somebody has open.'],
+          ['The nightly check', '02:00 UK, sixteen tests, letters on failure.'] ] },
         { h: 'The profit law, in full', rows: [
           ['Order earning', 'Sale price \u2212 eBay\u2019s real fees (the general-campaign ad fee is already inside those fees).'],
           ['Raw profit', '<b>0.8 \u00d7 (order earning \u2212 AliExpress cost) \u2212 CPC ad fees</b>, ex VAT.'],
@@ -187,6 +221,11 @@
 
     { key: 'adtoolOverview', label: 'Advertising overview', checked: '21 Dec 2026',
       detail: [
+        { h: 'What to read here before acting anywhere else', items: [
+          'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
+          'The four parts of the day: money going out in Night 00\u201306 with no orders is the clearest waste there is.',
+          'The freshness line at the bottom: if the snapshot is stale, nothing above it is worth a decision.',
+          'Then go to <b>Ads command centre</b> to act \u2014 nothing on this page is ever sent to eBay.'] },
         { h: 'The four parts of the day', rows: [
           ['Night', '00\u201306'], ['Morning', '06\u201312'], ['Afternoon', '12\u201317'], ['Evening', '17\u201324'] ] },
         { h: 'Rules of this page', items: [
@@ -218,6 +257,12 @@
 
     { key: 'dashboard', label: 'Sales analysis', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a month on this page', rows: [
+          ['Margin', 'Actual profit over sold. Under 10% is the line the fleet has been fighting; 15%+ is a good month.'],
+          ['Ad waste', 'Spend that bought no order. It is <b>inside</b> All Ads incl VAT, so profit already carries it.'],
+          ['Ratio N/T', 'The sheet\u2019s own ad-to-profit line \u2014 the quickest read of whether advertising is paying.'],
+          ['Returns', 'Taken off at period level, so a bad return month moves actual profit without touching raw.'],
+          ['If a day looks impossible', 'It is the sheet\u2019s own number \u2014 fix it in the sheet; this screen computes nothing.'] ] },
         { h: 'The workbook\u2019s own columns \u2014 never re-worded', rows: [
           ['Sold', 'What the sheet recorded as sold.'],
           ['ACTUAL PROFIT', 'After old returns.'],
@@ -251,6 +296,17 @@
 
     { key: 'adsCentre', label: 'Ads command centre', checked: '21 Dec 2026',
       detail: [
+        { h: 'Working the board', items: [
+          '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
+          'Before pausing, open the listing\u2019s <b>Product history</b>: a listing with a dead supplier should be fixed, not just silenced.',
+          'A listing at <b>ROAS 5</b> is left alone by every rule \u2014 do not touch it by hand either.',
+          'Pausing is reversible; ending is not possible here by design, because an ended ad\u2019s figures can never be read back.',
+          'If a rule is off (they all start off), this page only shows you the case \u2014 the decision is yours.'] },
+        { h: 'Fleet reference points, December 2026', rows: [
+          ['Breakeven ROAS', 'About 3.'], ['Fleet ROAS', '3.66 over October; 2.9\u20133.4 in mid-December.'],
+          ['Cost per click', '\u00a30.14\u2013\u00a30.16, steady.'],
+          ['Loss-making spend', '146 listings carried 30% of all spend in the October audit.'],
+          ['Paused ads inside running campaigns', '646 against 1,674 active, fleet-wide, on 21 December.'] ] },
         { h: 'Numbers that decide the board', rows: [
           ['The waste line', '<b>\u00a33 or more spent today with zero orders</b> \u2014 those rows lead the table, in red.'],
           ['Readings in peak hours', 'A listing is read every <b>5 minutes</b>.'],
@@ -288,6 +344,12 @@
 
     { key: 'ppc', label: 'The 17 advertising rules', checked: '21 Dec 2026',
       detail: [
+        { h: 'Before turning a switch on', items: [
+          'Run the <b>dry run</b> on a past day first and read what it would have done. The 19 December run would have paused <b>340 of 1,038</b> all-day listings overnight.',
+          'Turn on <b>one rule at a time</b> and leave it a day \u2014 seventeen at once cannot be told apart afterwards.',
+          'Nothing a rule does is permanent: every stop, revision and move is written down and can be undone.',
+          'No rule will ever touch an ad a person turned off by hand, and none runs inside quiet hours 22:00\u201306:00.',
+          'Second revisions first fell due on <b>22 December 06:00 UK</b> \u2014 rule 5 has work waiting the moment it is switched on.'] },
         { h: 'Every figure the rules run on', rows: [
           ['The brake', '\u00a32 inside a session with nothing sold \u2014 counted again from the last order.'],
           ['The stage', '\u00a35 to spend before the first revision.'],
@@ -364,6 +426,11 @@
 
     { key: 'activeListings', label: 'All Account Listings', checked: '21 Dec 2026',
       detail: [
+        { h: 'What to check on a listing here', items: [
+          'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
+          'The <b>API</b> chip means eBay said so on the hourly pull; <b>SHEET</b> means a person wrote it.',
+          'A missing column is a role limit, not a gap in the data.',
+          'To change anything, go to the page that owns it \u2014 this one is read-only by design.'] },
         { h: 'How it stays fast and true', rows: [
           ['Every hour at :40', 'Listings are pulled from eBay into the Engine \u2014 which is what this page reads, in about a fifth of a second.'],
           ['Every 15 minutes', 'Ended listings are marked, so what is no longer live stops appearing as live.'],
@@ -391,6 +458,11 @@
 
     { key: 'goLive', label: 'Go-live desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'What goes wrong at go-live', items: [
+          '<b>Item ID not entered</b> \u2014 the single most expensive mistake on this desk: no campaign, no supplier task, no review task, and the listing quietly advertises nothing.',
+          'Published on the wrong account \u2192 the campaign and the books follow the account, so this has to be caught here.',
+          'Sent back without a note \u2192 the lister cannot act on it, and it returns unchanged.',
+          'A draft reappearing after you published it is not a bug \u2014 the desk remembers; a reappearance means the Item ID never landed.'] },
         { h: 'What entering the Item ID sets off', items: [
           'The advertising campaign for that listing \u2014 its own campaign at <b>\u00a33 a day</b>, with day 1 starting 06:00 the next morning.',
           'The supplier task, so somebody sources it properly.',
@@ -425,6 +497,12 @@
 
     { key: 'huntQueue', label: 'Hunt approvals', checked: '21 Dec 2026',
       detail: [
+        { h: 'Reviewing a hunt properly', items: [
+          'Recompute the profit with the <b>Order earning calculator</b> rather than trusting the hunter\u2019s figure.',
+          'Open the supplier links and check the product is live, shipping to the UK, and at the price claimed.',
+          'Check the competitor\u2019s selling price against the AliExpress price \u2014 a thin gap is the most common refusal.',
+          'A refusal with a reason trains the hunter; a refusal without one produces the same hunt next week.',
+          'Approving does <b>not</b> assign a lister \u2014 that is the separate Send to listers step.'] },
         { h: 'Why a hunt is refused', items: [
           'Profit too thin after fees.',
           '<b>Breaks the \u00a34 profit principle.</b>',
@@ -464,6 +542,12 @@
 
     { key: 'tracking', label: 'eBay Live Tracking', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a slow parcel', items: [
+          '<b>Still in China past day 4</b> \u2192 the supplier is slow, not the courier. That is a Supplier sourcing problem.',
+          '<b>Arrived UK, no courier scan</b> \u2192 wait a day; the handover scan is the usual gap.',
+          '<b>No movement at all past day 11</b> \u2192 treat it as lost: the CS page carries the one message naming replacement or refund.',
+          'Delivered means the tracking says so. The sheet saying so is not evidence.',
+          'Fleet reference: <b>76.5%</b> of parcels arrive inside 7 days, and the China leg is <b>59%</b> of the gap on the slow ones.'] },
         { h: 'The clock on a parcel', rows: [
           ['Books mirrored', 'Every 15 minutes \u2014 each account\u2019s day tabs, row colours included, because a colour carries meaning.'],
           ['Tracking read', 'Five times a day until delivered: <b>08:00, 11:00, 14:00, 17:00 and 20:00 UK</b>.'],
@@ -509,6 +593,17 @@
 
     { key: 'csShadow', label: 'eBay Live Customer Service', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a case before you answer', items: [
+          '<b>Read the order first</b>, not the message: the tracking, the day it was bought, what it earned. The card carries all three.',
+          '<b>Not received</b> \u2192 the courier decides the answer. Moving = wait, honestly dated. Not moving past day 11 = replacement or refund, in one message.',
+          '<b>Item not as described</b> \u2192 eBay funds nothing; the earning on the card is what the decision costs.',
+          '<b>Damaged</b> \u2192 ask for a photo before promising anything; it is also the supplier evidence.',
+          'A case the buyer escalated is on eBay\u2019s clock, not ours \u2014 INR escalations go at 00:01 UK.'] },
+        { h: 'What is never done here', items: [
+          'Never promise a date the tracking does not support. A missed promise turns a slow parcel into a defect.',
+          'Never refund and replace for the same case without saying so plainly \u2014 that is paying twice.',
+          'Never close a case by apology alone: the money question stays open until somebody answers it.',
+          'Every refund and every replacement is written back to the order book and the RETURNS workbook \u2014 not typed into eBay and forgotten.'] },
         { h: 'The overnight queue', rows: [
           ['Every 15 minutes', 'Every account\u2019s eBay inbox is read.'],
           ['Every 2 minutes', 'An account somebody has open is re-read.'],
@@ -551,6 +646,11 @@
 
     { key: 'orderProcessing', label: 'Order processing', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging the day', items: [
+          'The only question is <b>cost and order number both written</b>. A processor who bought it but wrote nothing shows as not processed \u2014 and that is correct, because nothing downstream can find it.',
+          'Compare the cost beside the count with what you expect to pay: a day that is cheap per order usually means rows are missing, not that buying went well.',
+          'Past one UK working day the letters start, and they re-ring as the pile grows.',
+          'A past day never changes on its own \u2014 if it looks wrong, somebody edited the book.'] },
         { h: 'The test, and the clock', rows: [
           ['Processed means', 'The <b>AliExpress cost</b> and the <b>AliExpress order number</b> are both written on the row. Nothing else counts.'],
           ['Whose day', 'A UK day \u2014 the day tabs hold UK days.'],
@@ -585,6 +685,12 @@
 
     { key: 'priceDesk', label: 'Price revision', checked: '21 Dec 2026',
       detail: [
+        { h: 'Making the call on a row', items: [
+          '<b>Neutral negative</b> \u2192 the price itself is wrong. Revise or end; advertising cannot save it.',
+          '<b>Neutral positive, with-ads negative</b> \u2192 the advertising is too expensive for this listing, not the price. That is an advertising decision.',
+          '<b>Cost moved into red or critical</b> \u2192 check Supplier sourcing for a cheaper live supplier before revising the price.',
+          '<b>Locked by a sale event</b> \u2192 eBay will refuse the revision; take it out of the event in Seller Hub first.',
+          'Every verdict settles the item\u2019s open supplier alert, so do not also clear that by hand.'] },
         { h: 'The cost-move tiers', rows: [
           ['Under 10p', 'Noise \u2014 listed, not queued.'], ['Low', '10p'], ['Moderate', '20p'],
           ['Serious', '30p'], ['Red', '50p'], ['Critical', '\u00a31'] ] },
@@ -624,6 +730,12 @@
 
     { key: 'supplierDesk', label: 'Supplier sourcing', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a supplier row', items: [
+          'A page that loads proves <b>nothing</b> \u2014 AliExpress keeps the page of a product that is gone. The office reader is the only real test.',
+          'Cost moved 30p+ today \u2192 it is on the board; above 50p it is red and worth revising the price.',
+          'No supplier anywhere on a listing that sells \u2192 that is the worst case on the page; it is sorted by 30-day sales for that reason.',
+          'An account feeding no costs at all \u2192 a processor is not writing the cost in; fix the person, not the listing.',
+          'Choice alternatives are judged at <b>4.9 rating, 5,000 sold, 500 reviews</b> before they are offered as a swap.'] },
         { h: 'What the board shows without an item number', items: [
           'Live listings with <b>no supplier anywhere</b>.',
           'Today\u2019s <b>30p and over</b> cost moves.',
@@ -666,6 +778,11 @@
 
     { key: 'mgmtDesk', label: 'Management desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'Reading the night\u2019s letters', items: [
+          '<b>Books vs orders</b> failing on a closed day is the most serious one on the list \u2014 the ledger and reality have parted.',
+          '<b>The 0.8 law</b> failing means profit is being overstated by 25%; it is caught within a day for that reason.',
+          '<b>A dead account feed</b> beats every other letter for urgency: nothing downstream of it can be trusted.',
+          'Ads vs eBay\u2019s official report differing by a little is normal mid-day and not normal on a closed day.'] },
         { h: 'The nightly battery \u2014 02:00 UK, sixteen checks', items: [
           '<b>Books match orders</b>, per closed day.',
           '<b>Books carry the 0.8 law</b> \u2014 a slip back to pre-VAT books would overstate profit by 25%, and this catches it within a day.',
@@ -702,6 +819,11 @@
 
     { key: 'staffPerformance', label: 'Staff performance', checked: '21 Dec 2026',
       detail: [
+        { h: 'Making a fair call', items: [
+          'Read the <b>three parts separately</b> before the total \u2014 a strong rubric hiding poor attendance is a different conversation from the reverse.',
+          'A missing part never lowers anybody: the weights re-balance over what is known, so a short week is not a bad week.',
+          'Attendance comes from the day log, which comes from the clock-ins \u2014 not from anyone\u2019s memory of who was late.',
+          'Output is only what the portal recorded: tasks on time, reports filed, hunts approved. Work done outside the portal is invisible to it, and that is the manager\u2019s job to weigh.'] },
         { h: 'The score, 0\u2013100', rows: [
           ['Rubric', '<b>50%</b> \u2014 the manager\u2019s judgement, answered as click boxes with their points shown.'],
           ['Attendance', '<b>25%</b> \u2014 straight out of the day log, not from memory.'],
@@ -743,6 +865,12 @@
 
     { key: 'alerts', label: 'Alerts centre', checked: '21 Dec 2026',
       detail: [
+        { h: 'Triage, in order', items: [
+          '<b>CRITICAL</b> first \u2014 something is broken now, and the letter names the day and the numbers.',
+          'Then look for a <b>repeat</b>: the same letter three nights running is a failing job, not three incidents.',
+          'Act, then resolve. Resolving without acting hides it from everybody.',
+          'A row that comes back marked pending is normal \u2014 the agent has not rebuilt yet.',
+          'If the board is suspiciously empty, check sync health: no letters can also mean no checks ran.'] },
         { h: 'The words, exactly as the workbook writes them', rows: [
           ['CRITICAL', 'Red. Something is broken now.'],
           ['WARNING', 'Orange.'], ['REMINDER', 'A clock has run out.'],
@@ -782,6 +910,12 @@
 
     { key: 'deptTasks', label: 'Department task boards', checked: '21 Dec 2026',
       detail: [
+        { h: 'What raises work on each board', rows: [
+          ['Advertising', 'Waste rows, went-negative signals, revisions falling due, campaigns with gaps or doubles.'],
+          ['Orders', 'Unprocessed orders past one UK working day, missing supplier links, replacement fulfilment.'],
+          ['Listings', 'New-listing jobs, corrections sent back, 72-hour and 7-day revisions, go-live follow-ups.'],
+          ['Hunting', 'Hunts sent back for revision, missing product links, approved items waiting to be sent.'],
+          ['CS', 'Cases needing an answer, refunds approved and waiting to be recorded, replacements to raise.'] ] },
         { h: 'Who lands where', rows: [
           ['Product Hunter', 'Hunting tasks'], ['Order Processor', 'Order tasks'],
           ['Advertising Manager', 'Advertising tasks'], ['Item Lister', 'Listing tasks'],
@@ -806,6 +940,11 @@
 
     { key: 'approvals', label: 'Pending approvals', checked: '21 Dec 2026',
       detail: [
+        { h: 'Before you approve', items: [
+          'Read what the refusal would cost: an approval becomes somebody\u2019s <b>task immediately</b>, and a refund or replacement spends money.',
+          'A hunt is judged against the <b>\u00a34 profit principle</b>; keywords against the competitor list; a refund against the order\u2019s own earning.',
+          'New staff: the role and shift you set here are the only thing deciding what that person can open.',
+          'If you are not the right person to judge it, return it with the reason rather than approving to clear the list.'] },
         { h: 'How the gate behaves', rows: [
           ['Order', 'Oldest first, always.'],
           ['A tile', 'Is the count of the list it opens \u2014 press one saying eleven and eleven rows open.'],
@@ -833,6 +972,10 @@
 
     { key: 'reports', label: 'My reports', checked: '21 Dec 2026',
       detail: [
+        { h: 'What the grid tells Management', rows: [
+          ['A gap in a row', 'A checkpoint missed \u2014 and it stays missed; it does not roll into the next one.'],
+          ['The golden shift line', 'Marks the shift boundary, so a late filing is visible as late rather than merely present.'],
+          ['The value-addition line', 'The one field worth reading properly \u2014 counts say activity, this says contribution.'] ] },
         { h: 'How reporting runs', rows: [
           ['Cadence', 'Four-hourly through the shift (it was two-hourly until 25 September).'],
           ['What you file', 'The counts for your department, and the value-addition line \u2014 what you added, not what you touched.'],
@@ -856,6 +999,10 @@
 
     { key: 'deptBoard', label: 'Departments', checked: '21 Dec 2026',
       detail: [
+        { h: 'What a rising count means', items: [
+          'One department climbing while others hold \u2192 a person is off, or a rule is raising work faster than it is cleared.',
+          'Every department climbing \u2192 look at the feeds, not the people; something upstream is raising work wrongly.',
+          'The 15-minute cross-check disagreeing \u2192 trust neither number until Truth Check says which path is wrong.'] },
         { h: 'The rules', rows: [
           ['A tile equals its list', 'A tile saying 23 opens 23 rows. No tile is a separate calculation.'],
           ['The cross-check', 'Every 15 minutes a separately written query counts the same thing a different way.'],
@@ -878,6 +1025,11 @@
 
     { key: 'accountReport', label: 'Account report', checked: '21 Dec 2026',
       detail: [
+        { h: 'Reading an account honestly', items: [
+          '<b>Coverage first.</b> If the range is only part covered, every total under it is part of a month, not a month.',
+          '<b>Sold (sheet) against Sold (API).</b> A gap between them means the book is behind eBay, not that sales fell.',
+          '<b>Late now</b> is a live figure \u2014 it moves while you read, and it is the one that costs the account its standards.',
+          'The rating block is eBay\u2019s verdict, not ours; it is what decides fee discounts and visibility.'] },
         { h: 'Every figure on it', rows: [
           ['Sold', 'The register\u2019s sheet figure, with eBay\u2019s own API figure as a sub-line under it.'],
           ['Actual profit', 'The sum of raw profit for the range.'],
@@ -908,6 +1060,10 @@
 
     { key: 'accountHealth', label: 'Account health', checked: '21 Dec 2026',
       detail: [
+        { h: 'What a quiet account actually means', items: [
+          'Sold this week but silent <b>18 hours</b> \u2192 a dead token or a collapsed feed, not a quiet market. The nightly battery rings for exactly this.',
+          'A whole account dark for days \u2192 check its ads are running and its listings are live before looking at the market; ABRT went dark on 1 December with 11 active ads against 44 paused.',
+          'One feed stale, the rest fine \u2192 the sentinel re-runs a nightly job past 26 hours; if it has not, the job is failing, not missing.'] },
         { h: 'What is on each row', rows: [
           ['Live figures', 'Read from the Engine\u2019s own copy of eBay, not from a sheet.'],
           ['Last night\u2019s snapshot', 'Sits behind every figure, so you see direction as well as level.'],
@@ -936,6 +1092,11 @@
 
     { key: 'vatBreakdown', label: 'VAT breakdown', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judgement calls this page settles', items: [
+          'Whether a listing is worth keeping: raw profit per unit after the 0.8 and after CPC \u2014 not margin on the sale price.',
+          'Whether advertising is affordable on it: the CPC line against the raw profit line, per unit.',
+          'What is actually owed: VAT to HMRC is a separate line, not a share of profit.',
+          'Why two screens differ by a little on a live day: fees that have not landed, shown here as the lines that are still moving.'] },
         { h: 'The waterfall, line by line', rows: [
           ['Sale price', 'What the buyer paid.'],
           ['\u2212 eBay\u2019s real fees', 'Final value fee, per-order fee, regulatory charge, general-campaign ad fee, VAT on all of them.'],
@@ -966,6 +1127,11 @@
 
     { key: 'itemRisk', label: 'Product Returns', checked: '21 Dec 2026',
       detail: [
+        { h: 'What to do with a pinned product', items: [
+          'More than 5 returns \u2192 read the reasons together. One fault repeating is a supplier problem; mixed reasons are usually a listing problem.',
+          'More than 5 not-received \u2192 look at the courier and the route on <b>eBay Live Tracking</b> before refunding; a slow lane is not a lost parcel.',
+          'More than 10 late \u2192 that is a dispatch-time problem, and it costs the account its standards before it costs the margin.',
+          'The decision is about the <b>product</b>: end it, change its supplier on Supplier sourcing, or correct its listing.'] },
         { h: 'The alert lines', rows: [
           ['More than 5 returns', 'On one product \u2014 pinned red for a management decision.'],
           ['More than 5 not-received', 'Same.'],
@@ -999,6 +1165,11 @@
 
     { key: 'productSourcing', label: 'Product sourcing & profit', checked: '21 Dec 2026',
       detail: [
+        { h: 'What to settle before you leave the page', items: [
+          'Is the main supplier still live, and at what cost today?',
+          'What has the cost done across the past orders \u2014 drifting, or one jump?',
+          'Does the listing still clear the profit floor at today\u2019s cost?',
+          'If not: cheaper supplier first, price revision second, end it third.'] },
         { h: 'What it answers', rows: [
           ['Where do we buy it', 'The suppliers, their costs, the order history.'],
           ['What does it earn', 'Per unit, by the profit law, for that listing alone.'],
@@ -1024,6 +1195,11 @@
 
     { key: 'truthCheck', label: 'Truth Check', checked: '21 Dec 2026',
       detail: [
+        { h: 'What each result means', rows: [
+          ['Both paths match', 'The figure can be quoted. It is evidence.'],
+          ['Paths differ', 'Do not pick one. The gap itself is the finding \u2014 it has caught real faults before.'],
+          ['Penny audit fails', 'Rounding is being applied twice somewhere, or a fee is counted in two places.'],
+          ['Sync health red', 'The numbers may agree and both be stale \u2014 which is why this sits on the same page.'] ] },
         { h: 'How the verification works', rows: [
           ['Path A', 'The figure as every page reads it.'],
           ['Path B', 'The same figure worked out again by separately written code.'],
@@ -1052,6 +1228,10 @@
 
     { key: 'staffAdmin', label: 'Staff & accounts', checked: '21 Dec 2026',
       detail: [
+        { h: 'Before you remove somebody', items: [
+          'Remove <b>deactivates</b> and keeps the archive \u2014 nobody is erased.',
+          'The handover moves their open work in one click; without it the tasks are orphaned where nobody sees them. In December this moved 23 tasks for one person and 58 listing revisions for another.',
+          'Check the eBay accounts they held links for: connection health must still read <b>4/4</b> afterwards.'] },
         { h: 'The lifecycle', rows: [
           ['Approve or add', 'Role and shift are set here \u2014 and that is the only thing deciding what a person can open.'],
           ['Edit anyone', 'Role, shift, department.'],
@@ -1079,6 +1259,10 @@
 
     { key: 'adSignals', label: 'Advertising signals', checked: '21 Dec 2026',
       detail: [
+        { h: 'Acting on one', items: [
+          'A signal is a <b>prompt, not a verdict</b> \u2014 open the listing before you pause anything.',
+          'Acknowledging clears it for you only; a colleague still has theirs.',
+          'Went-negative signals for the day can be acknowledged with a note, which is what the next person reads.'] },
         { h: 'How a signal behaves', rows: [
           ['Where it sits', 'Above the greeting, in alert styling \u2014 signals are meant to be the loudest thing on a screen.'],
           ['How it leaves', 'When <b>that person</b> acknowledges it \u2014 not when anybody does.'],
@@ -1101,6 +1285,10 @@
 
     { key: 'adtoolStopped', label: 'Activated and stopped', checked: '21 Dec 2026',
       detail: [
+        { h: 'What to look for', items: [
+          'A stop you did not make, marked <b>seen on eBay</b> \u2192 somebody changed it in Seller Hub; the sync cannot say who.',
+          'A start and a stop on the same listing the same day \u2192 a rule and a person fighting, or two people.',
+          'Nothing at all on a busy day \u2192 the sender may be off for that account; check live apply.'] },
         { h: 'Rules of the page', rows: [
           ['One calculation, shown twice', 'Started and stopped are two readings of the same actions, so the halves cannot disagree.'],
           ['Which days', 'Today and the day before; the 14-day strip or the date box opens any other day \u2014 and the day before always comes with it.'],
@@ -1125,6 +1313,11 @@
 
     { key: 'adtoolPeak', label: 'Peak time listings', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a peak candidate', items: [
+          'Look at the money it spends <b>outside</b> its own hours \u2014 that is the whole saving.',
+          'A listing that sells across the day is not a peak listing, however strong its best hour looks.',
+          'Putting it on management\u2019s list is what makes it real: suggestions are never acted on.',
+          'With live apply off, the row records what would have been sent \u2014 useful for a week\u2019s evidence before switching on.'] },
         { h: 'How the switching works', rows: [
           ['System suggested', 'Every advertised listing whose units land mostly in one part of the day, with the money it spends outside that part.'],
           ['Management\u2019s list', 'The list the team keeps by hand \u2014 and the <b>only</b> list the system acts on.'],
@@ -1159,6 +1352,11 @@
 
     { key: 'marketing', label: 'Marketing', checked: '21 Dec 2026',
       detail: [
+        { h: 'The trade-off to weigh', items: [
+          'A sale event lifts conversion but <b>locks the listing</b>: no revision until it is taken out in Seller Hub.',
+          'An event ending unnoticed removes the discount from everything in it at once \u2014 which looks exactly like a sudden sales drop.',
+          'Coverage of the every-item rule is the number to judge: a partial sale is a partial result.',
+          'Amna ran a markdown sale 18\u201331 December and still fell \u2014 so a sale is not a cure for a delivery-estimate problem.'] },
         { h: 'What it tracks', rows: [
           ['Every sale event', 'Name, dates, status, discount and how many listings are in it \u2014 on every account.'],
           ['Coverage', 'How far the house rule of a sale on every single item is actually kept, as a number.'],
@@ -1184,6 +1382,11 @@
 
     { key: 'liveSplit', label: 'Live listings (advertising)', checked: '21 Dec 2026',
       detail: [
+        { h: 'What the four tiles tell you', items: [
+          '<b>No campaign</b> on a listing that sells \u2192 free money left on the table; Potential CPC exists for exactly this.',
+          '<b>Both</b> \u2192 check it is intended; paying twice for the same click is the usual cause of a bad ROAS.',
+          'A listing in <b>more than one running campaign</b> is listed under wrong advertising \u2014 that is a real fault, not a style choice.',
+          'If the four stop adding up to every active listing, the page is wrong and says so \u2014 trust the warning, not the tiles.'] },
         { h: 'The four tiles that must add up', rows: [
           ['CPC only', 'Cost-per-click campaign, no pay-per-sale membership.'],
           ['General only', 'Pay-per-sale only.'],
@@ -1212,6 +1415,10 @@
 
     { key: 'cpc', label: 'CPC research', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging keyword research', items: [
+          'Does it match what the competitor list actually shows, or what the lister hoped?',
+          'Returning it with the reason is cheaper than approving weak keywords and paying for the clicks.',
+          'Approved keywords ride with the listing into its first campaign, so this is the last cheap moment to fix them.'] },
         { h: 'The loop', rows: [
           ['Who researches', 'The lister, in their own workspace, with the competitor list beside them.'],
           ['Who decides', 'The keyword approver \u2014 it joins Pending approvals like every other decision.'],
@@ -1235,6 +1442,11 @@
 
     { key: 'potentialCpc', label: 'Potential CPC', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a nomination', items: [
+          '<b>15+ orders ever</b> says the listing converts without help \u2014 that is the case for spending on it.',
+          'No CPC in the last 3 days means you are not reading a rebound from money already spent.',
+          'Check its supplier is alive first: advertising a listing with a dead supplier buys cancellations.',
+          'The rule and its numbers are printed from the Engine, so if the page and the Engine ever disagree, the page is wrong.'] },
         { h: 'The self-filling rule', rows: [
           ['15 or more', 'Completed orders ever.'],
           ['Not on CPC now', 'It is not already running a cost-per-click campaign.'],
@@ -1259,6 +1471,10 @@
 
     { key: 'ordersBoard', label: 'All orders', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging the buckets', items: [
+          '<b>Needs processing</b> is the only bucket that costs money every hour it sits.',
+          '<b>Archived</b> is history \u2014 counting it as late is the most common misreading of this page.',
+          'A bucket that jumps overnight is usually a status sync, not a real change; check sync health before acting.'] },
         { h: 'The buckets, and what they mean', rows: [
           ['Needs processing', 'No AliExpress order placed yet \u2014 the same test Order processing uses. Fed by the hourly sheet sweep and the portal\u2019s own add box.'],
           ['Archived', '<b>History, never late now.</b> Old orders eBay has no dispatch record for: delivered in the real world, never tracked on eBay.'],
@@ -1282,6 +1498,11 @@
 
     { key: 'orders', label: 'Today\u2019s orders', checked: '21 Dec 2026',
       detail: [
+        { h: 'What a processor must not do', items: [
+          'Do not rename a column to make it tidier \u2014 the whole chain matches on those exact words, trailing spaces included.',
+          'Do not put two costs in one cell. It has broken the books before.',
+          'Do not record tracking against the replacement; it goes on the <b>original</b> eBay order.',
+          'Do not leave the cost blank \u201cfor now\u201d: a row without both fields is invisible to every count in the portal.'] },
         { h: 'The two things that must be written', rows: [
           ['AliExpress cost', 'What was paid for it.'],
           ['AliExpress order number', 'Both together are what counts as processed.'],
@@ -1310,6 +1531,11 @@
 
     { key: 'replacements', label: 'Replacement orders', checked: '21 Dec 2026',
       detail: [
+        { h: 'Before approving one', items: [
+          'Is the first parcel genuinely lost, or merely slow? Day 11 with no movement is the working line.',
+          'A replacement costs the item again and earns nothing \u2014 weigh it against a refund, which costs the earning only.',
+          'If the supplier is the cause, fix the supplier on <b>Supplier sourcing</b> or the same thing happens next week.',
+          'The tracking goes on the <b>original</b> order, or eBay still counts it as not received.'] },
         { h: 'The lifecycle, since 1 October', rows: [
           ['Who may raise one', 'CS, Team Lead, Management and Order Processors \u2014 with a preset reason; a custom reason demands an explanation.'],
           ['Who approves', '<b>Management, first.</b> Nothing is bought on one person\u2019s say-so.'],
@@ -1336,6 +1562,11 @@
 
     { key: 'sourcing', label: 'Sourcing links', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging the Missing tab', items: [
+          'It is sorted by <b>30-day sales</b>: the top row is the listing losing the most money by having no supplier.',
+          'A link typed here cannot be overwritten by a sheet push \u2014 so typing it is the permanent fix, not a patch.',
+          'Three slots exist so a dead supplier is not an outage. One working link is survival; three is safety.',
+          '16 December audit: <b>223 listings sell 2+ a week, and 15 of them had a dead supplier.</b>'] },
         { h: 'The rules', rows: [
           ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
           ['Where links come from', 'The Main Sheet\u2019s supplier columns, through the Engine.'],
@@ -1361,6 +1592,11 @@
 
     { key: 'listDesk', label: 'Listing desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'Finding and freeing stuck work', items: [
+          'Press the lister, not the task list \u2014 the desk is built people-first because that is how work gets stuck.',
+          '<b>Take back</b> returns the product to Send to listers; use it when somebody is away or overloaded.',
+          'Delete task removes the job, not the product \u2014 the product goes back to the approved pile.',
+          'The comment trail and the hunt it came from are on the card, so you do not have to ask the hunter.'] },
         { h: 'What each press opens', rows: [
           ['A lister\u2019s name', 'Every task sitting with them, with its status.'],
           ['A task', 'The listing itself \u2014 the job card, the comment trail, and the hunt it came from.'],
@@ -1384,6 +1620,10 @@
 
     { key: 'listingCorrections', label: 'Listing corrections', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a correction backlog', items: [
+          'Grouped by lister \u2014 one person with many open corrections is a training problem, not a volume problem.',
+          'A correction cannot lapse: it stays open until the draft comes back, the listing goes live, or Management marks it fixed.',
+          'If the same correction is raised twice on one listing, the note was not specific enough the first time.'] },
         { h: 'When a correction closes', rows: [
           ['The lister hands it back', 'Leave in draft, or resend here.'],
           ['The listing goes live', 'Or is submitted.'],
@@ -1410,6 +1650,10 @@
 
     { key: 'revisionDesk', label: 'Revision desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'What a revision is for', items: [
+          'A listing live <b>7+ days with no sales</b> is not a bad product yet \u2014 it is usually title, photo, price or dispatch time.',
+          'The advertising rules push the same listing at <b>72 hours</b> and <b>7 days</b>, so the queues overlap by design.',
+          'Revising without changing anything buyers see wastes the attempt; the ladder only gives a listing so many.'] },
         { h: 'What queues a revision', rows: [
           ['The nightly qualifier', 'Live <b>7 or more days with no sales</b> becomes a revision task on its own.'],
           ['By hand', 'The raise form on the same page, assigned to a person.'],
@@ -1432,6 +1676,10 @@
 
     { key: 'listingDecisions', label: 'Listing decisions', checked: '21 Dec 2026',
       detail: [
+        { h: 'The 20-day call', items: [
+          'By 20 days the listing has had its \u00a35, two revisions and an advertising life. The question is end it or keep it unadvertised.',
+          'Check the supplier is alive before ending \u2014 a dead supplier makes any listing look like a failure.',
+          'The 7-day and 14-day boards were retired on 20 December because the advertising rules now do that work; do not look for them.'] },
         { h: 'What is live and what was retired', rows: [
           ['Live', 'The <b>20-day final desk</b> \u2014 the listing ladder\u2019s last rung.'],
           ['Retired 20 Dec 2026', 'The 7-day zero-sale board and the 14-day review \u2014 the advertising rules took over that job.'],
@@ -1452,6 +1700,10 @@
 
     { key: 'listing', label: 'Assigned listings', checked: '21 Dec 2026',
       detail: [
+        { h: 'What a lister is judged on', items: [
+          'Entering the Item ID is the step that matters \u2014 everything downstream waits on it.',
+          'Twelve products are topped up at UK midnight; a desk that is empty before midnight means the approved pile ran dry, not that the lister is fast.',
+          'No profit figure is ever sent to this screen, so a lister cannot and should not be asked to judge margin.'] },
         { h: 'The gates a listing passes', rows: [
           ['Where products come from', 'The approved pile \u2014 topped up to <b>twelve</b> at UK midnight.'],
           ['The two-stage clock', 'What keeps a job moving rather than sitting.'],
@@ -1475,6 +1727,10 @@
 
     { key: 'listingArchive', label: 'Listings archive', checked: '21 Dec 2026',
       detail: [
+        { h: 'What it is good for', items: [
+          'Reading how a strong listing was actually written, before writing your own.',
+          'Settling who did what, with a date, without asking anybody.',
+          'If the Engine is down it falls back to your own work \u2014 a short archive does not mean work disappeared.'] },
         { h: 'The rules', rows: [
           ['Whose work', 'Every lister\u2019s, newest first \u2014 the archive is collective, by the owner\u2019s decision.'],
           ['Why collective', 'So a lister can see how the work is done, not only their own.'],
@@ -1496,6 +1752,11 @@
 
     { key: 'pipeline', label: 'Pipeline', checked: '21 Dec 2026',
       detail: [
+        { h: 'Reading the board as a manager', items: [
+          'A pile at <b>Approved</b> \u2192 listers are the bottleneck.',
+          'A pile at <b>Listing</b> \u2192 work is assigned but not moving; open the Listing desk by person.',
+          'A pile at <b>CPC research</b> \u2192 the keyword approver is the queue.',
+          'A pile at <b>Revision</b> \u2192 listings are going live and not selling; that is a hunting or pricing problem, not a listing one.'] },
         { h: 'The six stages', rows: [
           ['Hunted', 'Submitted by a hunter.'], ['Approved', 'Cleared the gate, waiting for a lister.'],
           ['Listing', 'With a lister now.'], ['CPC research', 'Keywords being worked out.'],
@@ -1520,6 +1781,11 @@
 
     { key: 'calculator', label: 'Order earning calculator', checked: '21 Dec 2026',
       detail: [
+        { h: 'Using it to make a call', items: [
+          'Enter the real selling price and the real category \u2014 the fee is banded, so the category changes the answer.',
+          'The <b>\u00a34 profit principle</b> is judged on what this calculator returns, not on the margin before fees.',
+          'CPC carries its own VAT (\u00d7 1.2) and is not inside eBay\u2019s fees; general-campaign advertising is.',
+          'If the answer disagrees with the team\u2019s own sheet, something was entered differently \u2014 the maths here is that file, symbol for symbol.'] },
         { h: 'What it charges, symbol for symbol', rows: [
           ['Final value fee', 'Banded by category and charged <b>marginally</b>, band by band \u2014 not one flat rate.'],
           ['Per-order fee', '10p / 30p / 40p \u2014 the 40p applies above \u00a310.'],
@@ -1547,6 +1813,10 @@
 
     { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '22 Dec 2026',
       detail: [
+        { h: 'What the intelligence is for', items: [
+          'Sold counts are a <b>nightly delta</b> from eBay\u2019s own figures \u2014 slower than the paid tool, and honest.',
+          'A rising product with few sellers is the case to act on; a rising product with many is already a price war.',
+          'The outcomes tab is the only honest scorecard: what we approved, and what it actually did.'] },
         { h: 'What is on it', rows: [
           ['Your hunts', 'With their outcomes and the reasons behind them.'],
           ['Opportunities', '<b>Complete rows only</b>: a UK-located listing, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we have ever listed or hunted. Rows still waiting for their supplier are counted, never shown.'],
@@ -1584,6 +1854,10 @@
 
     { key: 'hunting', label: 'Product hunting', checked: '21 Dec 2026',
       detail: [
+        { h: 'The 33 columns exist because', items: [
+          'Every refusal reason the reviewers use maps to one of them \u2014 a blank column is usually the reason a hunt comes back.',
+          'The projected profit the hunter sees is the same figure the reviewer sees, so there is nothing to argue about.',
+          'Supplier links are part of the hunt, not an afterthought \u2014 a hunt with no live supplier cannot be approved.'] },
         { h: 'The hunt, and its gate', rows: [
           ['The form', '33 columns \u2014 the product, the supplier links, the competitor reading, the numbers.'],
           ['The calculator', 'The hunter\u2019s own projected profit, so the number in front of them is the number the reviewer sees.'],
@@ -1608,6 +1882,10 @@
 
     { key: 'hunting2', label: 'Product hunting 2', checked: '21 Dec 2026',
       detail: [
+        { h: 'Why it runs beside the old form', items: [
+          'Auto-filled figures must be checked against the source chip before they are trusted.',
+          'Until every parameter is confirmed, the old form remains the one of record \u2014 the owner\u2019s instruction.',
+          'Both forms write to the same store, so a hunt submitted here is reviewed in the same queue.'] },
         { h: 'What is different from the old form', rows: [
           ['Auto-fill', 'Market history over 30 days, 90 days and 2 years, with graphs drawn by the Engine.'],
           ['Source chips', 'A blue chip under every filled box saying where its figure came from.'],
@@ -1630,6 +1908,11 @@
 
     { key: 'approvedArchive', label: 'Send to listers', checked: '21 Dec 2026',
       detail: [
+        { h: 'Choosing an account and a lister', items: [
+          'The account decides whose books, whose fees and whose standards carry it \u2014 it is not a cosmetic choice.',
+          'The campaign type decides what the advertising rules will do with it from day 1.',
+          'A lister already at twelve will not start it tonight; the midnight top-up fills whoever is short.',
+          'Items sitting long in <b>Pending send</b> are approved money doing nothing.'] },
         { h: 'The two sections', rows: [
           ['Pending send', 'Approved items with no listing task yet \u2014 each a card with one form: account \u00b7 campaign type \u00b7 lister.'],
           ['Sent', 'Items already handed over, with who holds them and the status.'],
@@ -1655,6 +1938,9 @@
 
     { key: 'huntRevisions', label: 'Revisions (hunting)', checked: '21 Dec 2026',
       detail: [
+        { h: 'Reading it as a manager', items: [
+          'A hunter with several stuck is usually missing one specific skill \u2014 read the reasons together, not one by one.',
+          'A revision with no movement for days is the same as a refusal, but nobody has said so.'] },
         { h: 'How it works', rows: [
           ['What lands here', 'Hunts a reviewer marked <b>Revision required</b>, each with the reason to fix.'],
           ['One press', 'Revise opens it straight in the hunting form, reason in hand.'],
@@ -1682,6 +1968,9 @@
 
     { key: 'huntRecords', label: 'Hunt records', checked: '21 Dec 2026',
       detail: [
+        { h: 'Using it well', items: [
+          'Read the <b>not approved</b> tab before hunting \u2014 the reasons are the training.',
+          'Check whether a product was refused before; re-submitting a refused product is the commonest waste in hunting.'] },
         { h: 'The three tabs', rows: [
           ['Approved', 'What cleared the gate.'],
           ['Not approved', 'With every rejection reason \u2014 which is the training.'],
@@ -1705,6 +1994,9 @@
 
     { key: 'ideaBox', label: 'Idea box', checked: '21 Dec 2026',
       detail: [
+        { h: 'Why it is kept permanently', items: [
+          'An idea refused today can be right in three months \u2014 the record is what makes that possible.',
+          'The author is credited, which is the whole reason people keep sending them.'] },
         { h: 'How an idea travels', rows: [
           ['Who may send one', '<b>Every approved person</b> \u2014 not only hunters.'],
           ['The record', 'Permanent, and the author is credited.'],
@@ -1726,6 +2018,10 @@
 
     { key: 'csSignals', label: 'CS signals', checked: '21 Dec 2026',
       detail: [
+        { h: 'What a rising signal means', items: [
+          'Many not-received on one product \u2192 a route or a supplier problem, not a CS problem.',
+          'Many not-as-described on one product \u2192 the listing is overselling it; fix the listing.',
+          'A spike on one account \u2192 check that account\u2019s dispatch and tracking before blaming the market.'] },
         { h: 'How a signal behaves', rows: [
           ['Where it sits', 'Above the greeting \u2014 signals are meant to be the loudest thing on a screen.'],
           ['How it leaves', 'When that person acknowledges it.'],
@@ -1747,6 +2043,10 @@
 
     { key: 'csDesk', label: 'Customer service desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'What it settles', rows: [
+          ['Who answered', 'By name and time \u2014 so a case is never answered twice.'],
+          ['What it cost', 'The earning, the refund and the replacement cost sit on the same card.'],
+          ['Whether it is really closed', 'A case with money unresolved is open, whatever eBay\u2019s status says.'] ] },
         { h: 'What eBay is asked, live', rows: [
           ['Open cases', 'Every case, return and item-not-received, with the respond-by clock eBay itself is counting.'],
           ['Messages', 'Unanswered buyer messages, so nothing waits unseen.'],
@@ -1772,6 +2072,11 @@
 
     { key: 'csReplyDesk', label: 'CS Reply desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'House style, from the team\u2019s own playbook', items: [
+          'Open with <b>Hello,</b> \u2014 never a first name taken from the eBay handle.',
+          'Say the thing plainly, then say what happens next, then say when.',
+          'One message does one job. A message offering two outcomes gets neither.',
+          'A courier-confirmed loss gets the single message naming <b>replacement or refund</b> \u2014 that is the policy wording and it is not improvised.'] },
         { h: 'The three desks', rows: [
           ['CS Reply', 'v1.7 \u2014 <b>80 scenarios</b>, the everyday answers.'],
           ['Defense', 'v1.8 \u2014 <b>69 scenarios</b>, staged appeal flows with tips.'],
@@ -1802,6 +2107,10 @@
 
     { key: 'csDefenseDesk', label: 'Defense desk', checked: '21 Dec 2026',
       detail: [
+        { h: 'Defending without lying', items: [
+          'Evidence first: the tracking, the listing wording, the photo the buyer sent.',
+          'If we are wrong, pay quickly \u2014 a defended case we lose costs more than the refund did.',
+          'Never argue a delivery that the tracking does not actually show.'] },
         { h: 'What it covers', rows: [
           ['Scenarios', '<b>69</b>, each with its own wording.'],
           ['Staged', 'An appeal that skips a stage is usually refused \u2014 so the order matters.'],
@@ -1823,6 +2132,10 @@
 
     { key: 'csRecoveryDesk', label: 'AliExpress recovery', checked: '21 Dec 2026',
       detail: [
+        { h: 'When it is worth claiming', items: [
+          'The supplier sent the wrong item, nothing, or a broken one \u2014 with the evidence we already took for the buyer.',
+          'Claim on the <b>AliExpress order</b>, not on the eBay case; they are separate clocks.',
+          'Recovery never delays the buyer: the buyer is made right first, and the claim runs behind it.'] },
         { h: 'What it covers', rows: [
           ['Scenarios', '<b>39</b> \u2014 lost, broken, never sent, wrong item.'],
           ['The tracker', 'One per order, fed by the live order truth, so a recovery is followed to its end rather than opened and forgotten.'],
@@ -1843,6 +2156,11 @@
 
     { key: 'returns', label: 'Returns & INAD', checked: '21 Dec 2026',
       detail: [
+        { h: 'What decides the money', rows: [
+          ['Who pays the postage', 'Our fault \u2014 we do. Buyer changed their mind \u2014 they do, if the listing says so.'],
+          ['Is it worth having back', 'Often it is not: a low-value item costs more to return than to write off.'],
+          ['When the refund lands', 'As soon as it is accepted \u2014 and it must be written into the books the same day.'],
+          ['Where it is recorded', 'The month\u2019s RETURNS workbook, that account\u2019s tab, through the one bridge.'] ] },
         { h: 'The vocabulary \u2014 kept exactly as the team writes it', rows: [
           ['The case tab', '19 columns, ALL CAPS, including <b>\u201cE-BEY ORDER NUMBER\u201d</b>.'],
           ['Its dropdowns', 'Carry \u201cITEM NOT RECIEVED\u201d and \u201cACCPETED\u201d \u2014 those spellings are the vocabulary and are never corrected here.'],
@@ -1870,6 +2188,11 @@
 
     { key: 'refunds', label: 'Refunds', checked: '21 Dec 2026',
       detail: [
+        { h: 'Judging a refund', items: [
+          'Read the <b>order earning</b>, not the sale price \u2014 that is what the refund actually costs us.',
+          'A partial refund keeps the sale and the feedback; a full one usually loses both. Choose deliberately.',
+          'Refunds land late: the books missed every refund more than six days after sale until 16 December, which hid <b>1,095 refunds and \u00a310,108</b> since June.',
+          'The 120-day walk exists because a refund can arrive months after the sale \u2014 so a closed month can still move.'] },
         { h: 'The two halves', rows: [
           ['Apply', 'A CS agent: order, amount, reason, comment.'],
           ['Approve', 'Management \u2014 nothing is refunded on one person\u2019s say-so.'],
@@ -1898,6 +2221,10 @@
 
     { key: 'inbox', label: 'Inbox', checked: '21 Dec 2026',
       detail: [
+        { h: 'What to do with a message', items: [
+          'Answer, or turn it into a case \u2014 never leave it read and unanswered.',
+          'A pre-sale question answered quickly is the cheapest sale there is.',
+          'Silence over the threshold is itself a signal, and the CS page raises it.'] },
         { h: 'How it behaves', rows: [
           ['Sending', 'Appears at once and is confirmed behind the scenes \u2014 no full reloads, ever.'],
           ['New messages', 'Checked every <b>30 seconds</b>, 30 messages to a page.'],
@@ -1919,6 +2246,10 @@
 
     { key: 'feedback', label: 'Feedback', checked: '21 Dec 2026',
       detail: [
+        { h: 'Acting on a bad one', items: [
+          'Read it against the order: late, broken, or not as described each need a different answer.',
+          'A revision request is asked once, politely, after the problem is actually fixed \u2014 not before.',
+          'Repeated bad feedback on one product is a product decision, not a CS one.'] },
         { h: 'What it shows', rows: [
           ['Each account\u2019s card', 'Score and positive percentage, as the Seller Hub shows them.'],
           ['Counts', 'Positive, neutral and negative for today \u00b7 yesterday \u00b7 30 days.'],
@@ -1941,6 +2272,9 @@
 
     { key: 'tools', label: 'Tools', checked: '21 Dec 2026',
       detail: [
+        { h: 'Before using one', items: [
+          'Know what the tool writes and where \u2014 a tool that writes to a sheet is a change, not a lookup.',
+          'If a tool and a page disagree, the page that owns the data is right.'] },
         { h: 'How it is kept safe', rows: [
           ['Who may open what', 'The server decides. A tool your role may not use is <b>left out</b> of the list, not shown greyed.'],
           ['Where the tool lives', 'Inside the authenticated answer \u2014 the page knows no file id, no link and no path, so nothing can be opened from outside the portal.'],
@@ -1961,6 +2295,9 @@
 
     { key: 'rules', label: 'Rules & SOPs', checked: '21 Dec 2026',
       detail: [
+        { h: 'How to use it', items: [
+          'This page is the written policy; <b>All instructions</b> is what the system actually does. Where they differ, say so \u2014 one of the two is out of date.',
+          'A rule nobody can find is a rule nobody follows: if you had to ask, it belongs here.'] },
         { h: 'The difference, in one line', rows: [
           ['Rules &amp; SOPs', 'How <b>we</b> work \u2014 the company\u2019s law, written by Management.'],
           ['All instructions', 'How <b>the portal</b> works \u2014 this page.'],
@@ -1982,6 +2319,9 @@
 
     { key: 'overviewExtras', label: 'Extras \u00b7 Live listings', checked: '21 Dec 2026',
       detail: [
+        { h: 'What it is good for', items: [
+          'A quick live count of what is actually listed, per account, without opening Seller Hub.',
+          'A sudden fall in live listings is an account problem, not a sales problem \u2014 check it here first.'] },
         { h: 'What moved, and what did not', rows: [
           ['What moved', 'The live-listings table and the settled-days sales split \u2014 the sections that outgrew the Business overview.'],
           ['When', '21 November 2026, on the owner\u2019s instruction, under an Extras heading at the end of the sidebar.'],
@@ -2003,6 +2343,10 @@
 
     { key: 'instructions', label: 'All instructions (this page)', checked: '21 Dec 2026',
       detail: [
+        { h: 'How to keep it true', items: [
+          'When a rule, a timing, a threshold or a job\u2019s slot changes, its entry here changes <b>in the same commit</b>, and the checked date moves to the day it was re-read.',
+          'A new page gets a new entry, in SECTIONS and in its department \u2014 or it will not appear in the index.',
+          'Nothing here is written from memory: every entry was read off the running system.'] },
         { h: 'How to read it', rows: [
           ['Workflow', 'Reading a page for the first time \u2014 follow the line, station by station.'],
           ['Bullet points', 'Checking one fact in a hurry.'],
@@ -2034,6 +2378,17 @@
 
     { key: 'clock', label: 'The clock behind everything', checked: '21 Dec 2026',
       detail: [
+        { h: 'Why the slots are where they are', rows: [
+          ['Nothing heavy in UK daytime', 'The office is working; the sheets are being written by people.'],
+          ['00:01', 'INR escalations \u2014 the first legal minute of the day.'],
+          ['02:00', 'The sixteen checks, after the books have closed and before anybody reads them.'],
+          ['06:00', 'Advertising revisions \u2014 the first minute outside quiet hours.'],
+          ['Midnight UK', 'The lister top-up to twelve, so desks are full when the day starts.'],
+          ['03:00 UK', 'The buying day turns \u2014 the second shift\u2019s orders belong to the new day.'] ] },
+        { h: 'When a slot is missed', items: [
+          'A nightly job that has not run in 26 hours is re-run by the sentinel \u2014 once.',
+          'If it is still missing, that is a failure, not a delay, and the 02:00 battery files a letter for it.',
+          'Every decision on this clock is <b>UK time</b>, Europe/London, and that includes what counts as midnight.'] },
         { h: 'Every two minutes', rows: [
           ['The advertising sampler', 'Takes a reading of every watched listing.'],
           ['Customer service', 'Each account\u2019s eBay inbox is checked; a pressed refund still waiting is finished.'],
@@ -2166,6 +2521,16 @@
     '.ix-dcard s{text-decoration:none;position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dc)}',
 
     /* ---------- a page ---------- */
+    '.ix-start{border:1px solid var(--gold-line);border-left:3px solid var(--gold-b);border-radius:14px;',
+    '  background:var(--panel);padding:16px 19px;font-size:13px;color:var(--text-2);font-weight:600;line-height:1.75}',
+    '.ix-start b{color:var(--text)}',
+    '.ix-covernav{display:flex;align-items:baseline;gap:12px;margin:0 0 16px}',
+    '.ix-covernav b{font-size:24px;font-weight:800;letter-spacing:-.022em;color:var(--text)}',
+    '.ix-covernav u{text-decoration:none;font-size:10px;letter-spacing:.13em;text-transform:uppercase;',
+    '  font-weight:800;color:var(--acc)}',
+    '.ix-back{border:0;background:none;font:inherit;font-size:10px;letter-spacing:.14em;text-transform:uppercase;',
+    '  font-weight:800;color:var(--acc);cursor:pointer;padding:0;transition:opacity .15s}',
+    '.ix-back:hover{opacity:.7}',
     '.ix-cover{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:22px;',
     '  padding:30px 32px 28px;margin-bottom:20px;animation:ixRise .45s cubic-bezier(.2,.8,.2,1) both;',
     '  background:radial-gradient(760px 260px at 8% -50%,var(--acc-soft),transparent 72%),var(--panel)}',
@@ -2409,21 +2774,30 @@
       '<div class="ix-stat"><b>' + steps + '</b><span>steps drawn</span></div>' +
       '<div class="ix-stat"><b>' + DEPTS.length + '</b><span>departments</span></div>' +
       '<div class="ix-stat"><b>21 Dec 2026</b><span>last checked</span></div></div></div>';
-    h += '<div class="ix-h">Where would you like to start?</div><div class="ix-cards">';
-    for (i = 0; i < DEPTS.length; i++) {
-      d = DEPTS[i]; keys = ixLive(d); names = [];
-      for (var j = 0; j < keys.length && j < 4; j++) { names.push(ixOf(keys[j]).label); }
-      h += '<button class="ix-dcard rv" data-d="' + esc(d.name) + '" style="--dc:' + HUE[d.hue] + ';--dsoft:' + SOFT[d.hue] + ';' +
-        'transition-delay:' + (i * 0.035).toFixed(2) + 's"><s></s><i>' + keys.length + '</i><b>' + esc(d.name) + '</b>' +
-        '<span>' + esc(names.join(' \u00b7 ')) + (keys.length > 4 ? ' \u00b7 and ' + (keys.length - 4) + ' more' : '') +
-        '</span></button>';
+    h += '<div class="ix-start rv"><b>Press a department on the left.</b> Its pages open underneath it, ' +
+      'and as boxes here \u2014 press one and the whole of that page\u2019s rules open below: what it does, who may ' +
+      'open it, the workflow station by station, the rules in short, and the detail sheet with every figure, ' +
+      'timing and exact word it runs on. Or search, and every rule on every page is read at once.</div>';
+    return h;
+  }
+
+  function ixDeptView(d) {
+    var keys = ixLive(d), h, i, sec;
+    h = '<div class="ix-covernav rv"><b>' + esc(d.name) + '</b><u>' + keys.length +
+      (keys.length === 1 ? ' page' : ' pages') + '</u></div><div class="ix-cards">';
+    for (i = 0; i < keys.length; i++) {
+      sec = ixOf(keys[i]);
+      h += '<button class="ix-dcard rv" data-k="' + sec.key + '" style="--dc:' + HUE[d.hue] + ';--dsoft:' + SOFT[d.hue] +
+        ';transition-delay:' + (i * 0.03).toFixed(2) + 's"><s></s><i>' + sec.flow.length + '</i><b>' + esc(sec.label) +
+        '</b><span>' + ixPlain(sec.what).slice(0, 118) + (ixPlain(sec.what).length > 118 ? '\u2026' : '') + '</span></button>';
     }
     return h + '</div>';
   }
 
   function ixPage(sec) {
     var d = ixDept(sec.key), keys = d ? ixLive(d) : [], at = keys.indexOf(sec.key) + 1, i;
-    var h = '<div class="ix-cover"><s></s><div class="ix-crumb">' + esc(d ? d.name : 'The portal') +
+    var h = '<div class="ix-cover"><s></s><div class="ix-crumb">' +
+      (d ? '<button class="ix-back" data-back="1">\u2039 ' + esc(d.name) + '</button>' : 'The portal') +
       (at ? '<u>page ' + at + ' of ' + keys.length + '</u>' : '') + '</div>' +
       '<h2>' + esc(sec.label) + '</h2><p class="ix-lead">' + sec.what + '</p>' +
       '<div class="ix-facts">' +
@@ -2525,6 +2899,12 @@
     if (root) { root.className = 'ix' + (d ? ' d-' + d.hue : ''); }
     if (sec) { m.innerHTML = ixPage(sec); ixSlide(); }
     else if (q) { m.innerHTML = ixResults(q); }
+    else if (IX.dept) {
+      var dv = null;
+      for (var z = 0; z < DEPTS.length; z++) { if (DEPTS[z].name === IX.dept) { dv = DEPTS[z]; } }
+      if (root && dv) { root.className = 'ix d-' + dv.hue; }
+      m.innerHTML = dv ? ixDeptView(dv) : ixLanding();
+    }
     else { m.innerHTML = ixLanding(); }
     ixReveal(m);
   }
@@ -2556,7 +2936,8 @@
         var t = e.target, el = null, a;
         while (t && t !== root) {
           if (t.getAttribute) {
-            a = t.getAttribute('data-d') || t.getAttribute('data-k') || t.getAttribute('data-m') || t.getAttribute('data-j');
+            a = t.getAttribute('data-d') || t.getAttribute('data-k') || t.getAttribute('data-m') ||
+                t.getAttribute('data-j') || t.getAttribute('data-back');
             if (a !== null && a !== undefined && a !== '') { el = t; break; }
           }
           t = t.parentNode;
@@ -2564,12 +2945,13 @@
         if (!el) { return; }
         var d = el.getAttribute('data-d'), k = el.getAttribute('data-k'),
             m = el.getAttribute('data-m'), j = el.getAttribute('data-j');
+        if (el.getAttribute('data-back')) { IX.sec = ''; ixAll(); return; }
         if (j !== null) {
           var st = document.getElementById('ixS' + j);
           if (st) { st.classList.add('in'); st.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
           return;
         }
-        if (d) { IX.dept = (IX.dept === d ? '' : d); IX.sec = ''; IX.q = '';
+        if (d) { IX.dept = d; IX.sec = ''; IX.q = '';
                  var f = document.getElementById('ixFind'); if (f) { f.value = ''; } }
         if (k) { IX.sec = k; var dd = ixDept(k); if (dd) { IX.dept = dd.name; } if (!IX.mode) { IX.mode = 'flow'; } }
         if (m) { IX.mode = m; }
