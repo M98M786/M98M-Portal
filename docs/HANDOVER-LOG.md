@@ -1720,3 +1720,31 @@ sentence). `node --check` clean; the build lists `instructions` in the main buil
 
 **`CLAUDE.md` law extended:** a new page needs its entry in `SECTIONS` **and** its key in `DEPTS`.
 
+
+## 2026-12-22 00:30 UTC · WINDOWS · All instructions — the look rebuilt, and the micro detail under every macro point
+
+**Owner, twice:** "the display page is boring, pathetic, an old-class look — make it slick, modern, creative,
+interesting", and then "under each macro presentation give the micro leads too; there is a lot of detail
+that is not being presented. Give it the shape of a document in which all the essential information for
+assessing a thing is available."
+
+**The look.** Thrown away and rebuilt as a documentation studio: a standing **index rail** on the left
+(search, departments with their counts, the open department's pages beneath it, the active page carrying a
+coloured bar), and an editorial spread on the right. Every department has its own accent — `--acc` /
+`--acc-soft` / `--acc-glow` set on `#ixRoot` — so the whole page takes the colour of where you are. The
+landing is a hero (grid wash, radial light, four live counts) plus ten department cards. A page opens on a
+**cover** with a breadcrumb, "page 4 of 15", the lead sentence and a three-cell fact strip. The workflow is
+now a **line with numbered station nodes**, a connector stub to each card, the first node pulsing, a **Jump**
+row of numbered buttons that scroll a station into view, and cards revealed by IntersectionObserver with a
+1.4 s belt-and-braces fallback so nothing can stay invisible in a container the observer cannot see. The
+mode switch is a segmented control with a **sliding gold pill**.
+
+**The detail.** New optional `detail: [...]` on an entry — blocks of either `rows` (rendered as a two-column
+spec sheet) or `items` — plus bullet items that may now be `{t, sub:[…]}` for micro-points under a macro
+point. **All seventy entries have one**, carrying what the prose could not: every PPC figure in one table,
+the five tracking read times, the sixteen nightly checks, the cost-move tiers, the score weights, the
+column spellings that must not be corrected, the alert words, the 120-day refund walk, the 0.8 waterfall
+line by line. The search reads the detail sheets and the sub-points too.
+
+**Verified:** 70 pages × 3 modes = 210 renders, nothing undefined, nothing empty, every page has a spec
+sheet, no console errors; mobile at 375 px has no horizontal overflow and collapses to one column.

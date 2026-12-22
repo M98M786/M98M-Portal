@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261221-2346';
+var BUILD = '20261222-0038';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -33192,6 +33192,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   var SECTIONS = [
 
     { key: 'home', label: 'Home', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What is actually on it', rows: [
+          ['Your tasks', 'Everything assigned to you today, from every department, with the oldest first.'],
+          ['Your timetable', 'The shift Management set for you \u2014 it is also what the attendance log is measured against.'],
+          ['Today\u2019s agenda', 'What the company is doing today, written by Management.'],
+          ['The idea box', 'Goes straight to Management. Ideas that get built are given a shoutout.'] ] },
+        { h: 'Things people get caught by', items: [
+          'Management does not land here \u2014 they land on the live <b>Business overview</b>, and a department head lands on their own department\u2019s task board.',
+          'A page missing from your sidebar is <b>not blocked</b> \u2014 hidden and blocked have never been the same thing; a direct link still opens it if your role may see it.',
+          'Everything you type anywhere in the portal is saved as you type and poured back after a reload; a toast tells you how many fields were restored.',
+          'A new build never reloads your tab while you were typing in the last <b>10 minutes</b>.'] }
+      ],
       what: 'Your own desk. It opens on what you personally have to do today, not on the whole company.',
       who: 'Everyone', source: 'Your tasks, your timetable and the day\u2019s agenda',
       flow: [
@@ -33213,6 +33225,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'tasks', label: 'My tasks', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Where a task can come from', items: [
+          'A person assigns it \u2014 Management, a Team Lead, or a desk hand-off.',
+          '<b>A rule raises it</b>: a listing with no supplier link, a price revision that qualified, an order sitting unprocessed, a listing due its 72-hour or 7-day revision, a hunt sent back.',
+          'An approval becomes a task the moment it is granted \u2014 nobody has to pass it on by hand.'] },
+        { h: 'The chasing rules', rows: [
+          ['Unprocessed order', 'Past <b>one UK working day</b> the Order Processors and the Ops Head are letter-ed, and it re-rings as the pile grows.'],
+          ['When it stays silent', 'Until the data has landed at least once \u2014 so a feed that never ran cannot raise a false alarm.'],
+          ['Handing a task back', 'Always carries a reason. A task moves; it is never deleted quietly.'] ] }
+      ],
       what: 'Every job that has been given to you, from every department, in one list.',
       who: 'Everyone', source: 'The task store in the Engine, mirrored from the work sheets',
       flow: [
@@ -33233,6 +33255,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'traffic', label: 'Traffic', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The clock behind it', rows: [
+          ['Every 5 minutes', 'The live sampler reads eBay\u2019s running daily total and keeps the rising curve of today.'],
+          ['Its own slot', 'It runs at :04, :09, :14\u2026 so a crowded five-minute slot can never starve it.'],
+          ['Every hour at :20', 'The quota is worked out from what eBay itself states, and the accounts are spread across the ticks.'],
+          ['Every hour at :40', 'eBay\u2019s official report replaces the sampled figures for the closed days.'] ] },
+        { h: 'Reading the numbers honestly', items: [
+          '<b>Impressions</b> = how often a listing was put in front of a buyer. <b>Views</b> = how often somebody opened it. Views \u00f7 impressions is the click-through.',
+          'Today is <b>never</b> a finished figure \u2014 it is drawn faded with a dashed edge, and must not be set against a closed day.',
+          'A rise in eBay\u2019s stated quota speeds this page up on its own, because the cadence is read from the quota rather than hard-coded.',
+          'Nothing on this page is ever sent to eBay.'] }
+      ],
       what: 'eBay\u2019s own traffic figures for each account: how often we were shown, how often we were clicked, and how much of that turned into a sale.',
       who: 'Management, Ops Head, Team Lead, Advertising Manager', source: 'eBay Analytics API \u2014 the Traffic Report',
       flow: [
@@ -33255,6 +33289,23 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'overview', label: 'Business overview', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The profit law, in full', rows: [
+          ['Order earning', 'Sale price \u2212 eBay\u2019s real fees (the general-campaign ad fee is already inside those fees).'],
+          ['Raw profit', '<b>0.8 \u00d7 (order earning \u2212 AliExpress cost) \u2212 CPC ad fees</b>, ex VAT.'],
+          ['Why 0.8', '20% VAT owed on the sale, less the 20% reclaimed on the cost \u2014 the net is four fifths.'],
+          ['Actual profit', 'Raw profit \u2212 returns.'],
+          ['All ads incl VAT', '(general + CPC) \u00d7 1.2.'] ] },
+        { h: 'What sits on the page, in order', items: [
+          'The alert strip \u2014 anything needing a person today, above every number.',
+          'The collective KPI hero, then today and yesterday.',
+          'The dispatch clock: came in \u00b7 processed \u00b7 remaining, per account, refreshed every minute.',
+          'Live listings with search \u00b7 profitability split \u00b7 the ROAS gauge \u00b7 returns and cases \u00b7 the account-health grid.'] },
+        { h: 'When two screens disagree', items: [
+          'On a <b>closed day</b> this page and Sales analysis match to the penny.',
+          'On a day still open, some eBay fees have not landed yet and an honest fallback is used \u2014 the small gap is fee completeness, not an error.',
+          'A feed that is not wired yet <b>says so</b> rather than printing a zero.'] }
+      ],
       what: 'The whole business on one screen for any date range you choose: money, listings, advertising, returns and the health of each account.',
       who: 'Management and Ops Head', source: 'Live Engine reads \u2014 orders, finances, ads, cases',
       flow: [
@@ -33279,6 +33330,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'adtoolOverview', label: 'Advertising overview', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The four parts of the day', rows: [
+          ['Night', '00\u201306'], ['Morning', '06\u201312'], ['Afternoon', '12\u201317'], ['Evening', '17\u201324'] ] },
+        { h: 'Rules of this page', items: [
+          'It is the merge of the two old screens \u2014 <b>What to do today</b> and <b>Today at a glance</b>.',
+          'Every block is a shared function, so a tile cannot read one way here and another way elsewhere \u2014 there is only one of it.',
+          '<b>No profit figure appears here at all.</b> Profit belongs to a listing and lives on the pages that show listings.',
+          '<b>Nothing here is ever sent to eBay.</b>',
+          'Spend is the orange bar, orders the green one; the last block always says how fresh the rest is.'] }
+      ],
       what: 'The front door of the advertising tool: what the money did today and over the window you pick.',
       who: 'Management, Ops Head, Advertising Manager', source: 'The intraday ad snapshot and eBay\u2019s own ad reports',
       flow: [
@@ -33300,6 +33361,21 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'dashboard', label: 'Sales analysis', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The workbook\u2019s own columns \u2014 never re-worded', rows: [
+          ['Sold', 'What the sheet recorded as sold.'],
+          ['ACTUAL PROFIT', 'After old returns.'],
+          ['AliExpress Cost', 'What was paid to the supplier.'],
+          ['All Ads incl VAT', 'Waste is inside this figure, not beside it.'],
+          ['RETURNS \u00b7 Margin', 'As the sheet computes them.'],
+          ['Raw Profit (T)', '0.8 \u00d7 (order earning \u2212 cost) per account per day.'],
+          ['Ratio N/T', 'The sheet\u2019s own ratio line, drawn against ad spend.'] ] },
+        { h: 'Why it can differ from the Business overview', items: [
+          'This page is <b>the sheets</b>; the Business overview is <b>the live Engine</b>.',
+          'On a closed day they match to the penny; on an open day some eBay fees have not landed.',
+          'The screen computes nothing of its own \u2014 if a figure is wrong here, it is wrong in the sheet.',
+          'A renamed figure would be a wrong figure, so the workbook\u2019s labels are printed exactly.'] }
+      ],
       what: 'The company ledger, account by account, built to the same standard as the Running Score sheet.',
       who: 'Management, Ops Head, Advertising Manager, CS', source: 'The Sales Analysis sheets, mirrored every 15 minutes',
       flow: [
@@ -33318,6 +33394,20 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'adsCentre', label: 'Ads command centre', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Numbers that decide the board', rows: [
+          ['The waste line', '<b>\u00a33 or more spent today with zero orders</b> \u2014 those rows lead the table, in red.'],
+          ['Readings in peak hours', 'A listing is read every <b>5 minutes</b>.'],
+          ['Readings outside them', 'Every <b>15 minutes</b>.'],
+          ['The sampler\u2019s slot', 'Every 2 minutes, with an invocation of its own \u2014 it is one of only two jobs allowed to write to eBay.'],
+          ['Quiet hours', '22:00\u201306:00 \u2014 no rule may stop or resume an ad inside them.'],
+          ['Daily send cap', '2,000 changes per account per day.'] ] },
+        { h: 'The standing law', items: [
+          '<b>Pause only.</b> A CPC ad is never ended, removed or archived, and a campaign is never ended \u2014 an ended ad\u2019s figures can no longer be read back from eBay.',
+          'Pay-per-sale memberships (General / General Dynamic) may be added and removed: they cost nothing unless the item sells.',
+          '<b>A person\u2019s decision stands.</b> No rule turns on an ad that somebody turned off by hand.',
+          'A <b>Team Lead sees spend only</b> \u2014 the Engine strips every earning before the page is sent.'] }
+      ],
       what: 'Where the advertising is actually watched and acted on: what every account and every listing is spending today, and what is wasting money.',
       who: 'Advertising Manager, Management, Ops Head, Team Lead', source: 'The intraday snapshot, sampled every 2 minutes',
       flow: [
@@ -33341,6 +33431,33 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'ppc', label: 'The 17 advertising rules', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Every figure the rules run on', rows: [
+          ['The brake', '\u00a32 inside a session with nothing sold \u2014 counted again from the last order.'],
+          ['The stage', '\u00a35 to spend before the first revision.'],
+          ['All-day cap', '\u00a33 a day.'],
+          ['Own campaign', '\u00a33 a day for a new listing.'],
+          ['All-day ROAS floor', '3.5 \u2014 and only when both the 3-day and 7-day windows are under it.'],
+          ['Left alone', 'ROAS 5.'],
+          ['Night pause', 'All-day listings under ROAS 4.'],
+          ['Morning test', 'ROAS 3, or \u00a32.50 at ROAS 3.5, over 3 mornings.'],
+          ['Transition', '48 hours all day on the \u00a32 brake.'],
+          ['First revision', '72 hours. Second revision: 7 days, with an SQR campaign built.'],
+          ['Three days running', '3.'],
+          ['Hours', 'Morning 09\u201313 \u00b7 evening 17\u201322 \u00b7 the day starts at 06:00.'],
+          ['Night pause / restore', '21:59 state stored \u00b7 06:01 everything back exactly as it was.'],
+          ['Quiet hours', '22:00\u201306:00 \u2014 the night pause and the dawn restore are the only things exempt.'],
+          ['General bid', '10% \u00b7 price split \u00a315 \u00b7 send cap 2,000 per account per day.'] ] },
+        { h: 'How a switch behaves', items: [
+          '<b>Every switch starts off.</b> The owner turns them on one at a time, on the Stop &amp; undo page.',
+          'A <b>dry run</b> can replay a whole past day and say what a rule would have done, without touching eBay.',
+          'Every stop, revision, fresh \u00a35 and move is written on the Ads command centre and under that listing\u2019s Product history \u2014 and can be undone.',
+          'Day 1 of a listing starts at <b>06:00 the morning after go-live</b>.'] },
+        { h: 'What the dry run of 19 December showed', items: [
+          '1 morning \u00a32 stop \u00b7 0 evening stops \u00b7 2 all-day \u00a33 stops \u00b7 87 new items taken in.',
+          'The night rule would have paused <b>340 of 1,038</b> all-day listings under ROAS 4.',
+          'The hourly gap-and-double check found 5 gaps and 563 doubles.'] }
+      ],
       what: 'The owner\u2019s own advertising rulebook, built into the Engine on 20 December 2026. Every rule has its own switch and every switch starts OFF.',
       who: 'Management and the Advertising Manager turn the switches', source: 'The figures are printed from the Engine, never typed on a page',
       flow: [
@@ -33390,6 +33507,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'activeListings', label: 'All Account Listings', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How it stays fast and true', rows: [
+          ['Every hour at :40', 'Listings are pulled from eBay into the Engine \u2014 which is what this page reads, in about a fifth of a second.'],
+          ['Every 15 minutes', 'Ended listings are marked, so what is no longer live stops appearing as live.'],
+          ['The source chip', '<b>API</b> = read from eBay on the hourly sync. <b>SHEET</b> = a fact kept in the workbooks.'],
+          ['Your columns', 'Whatever the server sent after stripping what your role may not see \u2014 the page derives nothing.'] ] },
+        { h: 'Worth knowing', items: [
+          'If a column is missing, your role was not sent it \u2014 it is not hidden by styling.',
+          'Read-only in this version; editing a campaign from the row is a later phase.'] }
+      ],
       what: 'Every live listing on every account, in one searchable database.',
       who: 'Management, Ops Head, Team Lead, Advertising Manager, CS, Order Processor, Listing Manager', source: 'The Engine\u2019s own copy, refreshed from eBay every hour',
       flow: [
@@ -33407,6 +33534,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'goLive', label: 'Go-live desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What entering the Item ID sets off', items: [
+          'The advertising campaign for that listing \u2014 its own campaign at <b>\u00a33 a day</b>, with day 1 starting 06:00 the next morning.',
+          'The supplier task, so somebody sources it properly.',
+          'The 7-day review task.'] },
+        { h: 'Rules of the desk', rows: [
+          ['Who may publish', 'Only the named publishers \u2014 the server decides that, not the screen.'],
+          ['Publishing itself', 'Happens on eBay, as the account. The portal does not publish for you.'],
+          ['Sending a draft back', 'Returns it to the lister with your note, and it appears on Listing corrections.'],
+          ['A published draft', 'Does not come back on refresh \u2014 the desk remembers what it has dealt with.'],
+          ['After go-live', 'At UK midnight every lister is topped up to <b>twelve</b> products from the approved pile.'] ] }
+      ],
       what: 'Where a lister\u2019s finished draft is published on eBay and becomes a real listing.',
       who: 'Team Lead, Listing Manager, Management, Ops Head, CS can see it \u2014 only the named publishers may publish', source: 'The listing work store',
       flow: [
@@ -33429,6 +33568,20 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'huntQueue', label: 'Hunt approvals', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Why a hunt is refused', items: [
+          'Profit too thin after fees.',
+          '<b>Breaks the \u00a34 profit principle.</b>',
+          'Profit too small for the volume it would need.',
+          'The AliExpress price is high against the competitor\u2019s selling price.',
+          'The reason chips compose the comment; free text is welcome around them.'] },
+        { h: 'The backup workbook \u2014 three rules', rows: [
+          ['Nothing is ever deleted', 'A product that leaves the database keeps its row at the bottom of the tray it was last in.'],
+          ['An empty read is refused', 'Not mirrored \u2014 so a Google fault can never blank the file.'],
+          ['Do not rename the three tabs', 'The portal finds them by name: Pending for approval \u00b7 Approved \u00b7 No approved.'],
+          ['The repair sweep', 'Every 5 minutes: a status edited straight in a sheet, a dragged row, a write that never landed.'],
+          ['Who may open it', 'Reviewers, from Hunt approvals \u2192 Backup sheet. Hunters are not given the link \u2014 it holds every hunter\u2019s rows and profit figures.'] ] }
+      ],
       what: 'Where a hunter\u2019s proposed product is approved, refused, or sent back for more work.',
       who: 'Reviewers \u2014 Management, Ops Head, Team Lead', source: 'The hunting database, mirrored live into a backup workbook',
       flow: [
@@ -33454,6 +33607,25 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'tracking', label: 'eBay Live Tracking', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The clock on a parcel', rows: [
+          ['Books mirrored', 'Every 15 minutes \u2014 each account\u2019s day tabs, row colours included, because a colour carries meaning.'],
+          ['Tracking read', 'Five times a day until delivered: <b>08:00, 11:00, 14:00, 17:00 and 20:00 UK</b>.'],
+          ['Days on the page', '1 to 13 \u2014 day 1 is today\u2019s orders, day 13 the orders placed thirteen days ago; they roll forward at midnight.'],
+          ['Longer spans', '15, 20, 25, 30 days, or your own two dates.'],
+          ['Yellow or orange row', 'A cancelled order \u2014 taken out of the day\u2019s count.'],
+          ['The day total', 'Tallied against eBay\u2019s own order list. The day\u2019s number is absolute, not the sheet\u2019s opinion.'],
+          ['Delivered', 'Confirmed from the tracking, never from what the sheet says.'] ] },
+        { h: 'The speed tiers', items: [
+          'Everything delivered <b>by day 7\u201310</b> \u00b7 <b>by day 11\u201315</b> \u00b7 <b>later</b>.',
+          'The standing re-valuation runs at <b>00:00, 12:00 and 17:00 UK</b>, takes a daily snapshot, and marks each listing new, improved, worsened or dropped.'] },
+        { h: 'The supplier problems card', items: [
+          'Up to <b>three supplier links per selling listing</b>, covering everything that sold in the last 28 days.',
+          'The Engine\u2019s own read can only say \u201cthe page exists\u201d \u2014 AliExpress keeps the title of a product that is gone \u2014 so the eyes are the office reader.',
+          'Choice alternatives are judged at <b>4.9 rating, 5,000 sold, 500 reviews</b>.',
+          'If AliExpress shows a robot check the reader <b>stops</b> and waits for a person. We never route around a rate limit.',
+          'Everything on the page is a box the reader presses; nothing is listed until a box is pressed, and pressing a lit box puts it away.'] }
+      ],
       what: 'Where every parcel is, on the day it was ordered: left China, arrived in the UK, with the courier, out for delivery, delivered, refused.',
       who: 'Management, Ops Head, Team Lead, Order Processors, CS', source: 'The order books, tallied against eBay\u2019s own order list',
       flow: [
@@ -33480,6 +33652,25 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'csShadow', label: 'eBay Live Customer Service', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The overnight queue', rows: [
+          ['Every 15 minutes', 'Every account\u2019s eBay inbox is read.'],
+          ['Every 2 minutes', 'An account somebody has open is re-read.'],
+          ['00:01 UK', 'Item-not-received cases that qualify are escalated to eBay.'],
+          ['01:30 UK', 'The policy gate.'],
+          ['03:00 UK', 'The silence and thank-you guards.'],
+          ['04:12 UK', 'The says-delivered courier claim.'],
+          ['Sending', 'An answer is sent in about a second; the eBay work runs in resumable passes so nothing is ever sent twice.'] ] },
+        { h: 'The kinds a message is sorted into', items: [
+          'Where is my order \u00b7 proof of delivery \u00b7 fault \u00b7 damage \u00b7 wrong item \u00b7 not as described \u00b7 return \u00b7 cancel \u00b7 before the sale \u00b7 after the sale \u00b7 invoice \u00b7 feedback \u00b7 acknowledgement \u00b7 other.'] },
+        { h: 'Rules nobody breaks', items: [
+          'A <b>closed return is not a refund</b> \u2014 the order\u2019s own refund record is the truth.',
+          'A case marked red as <b>not delivered</b> always carries a refund option, and the owner presses it himself.',
+          'A row the sheet no longer says is approved is taken <b>out of Send</b> and marked disapproved.',
+          'A row the buyer\u2019s own open case blocks is held out of Send and shown red.',
+          'Refund and cancellation boxes show the <b>order earning</b> (sold minus eBay fees); accepted cancellations are painted orange.',
+          'Courier-confirmed lost in transit gets the one message naming replacement or refund.'] }
+      ],
       what: 'Every buyer message on every account, with the whole conversation, the reply the system would send, and the reply the team actually sent.',
       who: 'Management, Ops Head, Team Lead, CS \u2014 all of them in full', source: 'eBay\u2019s own messaging API, read every 15 minutes',
       flow: [
@@ -33503,6 +33694,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'orderProcessing', label: 'Order processing', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The test, and the clock', rows: [
+          ['Processed means', 'The <b>AliExpress cost</b> and the <b>AliExpress order number</b> are both written on the row. Nothing else counts.'],
+          ['Whose day', 'A UK day \u2014 the day tabs hold UK days.'],
+          ['The buying day', 'Turns at <b>03:00 UK</b>, for the second shift.'],
+          ['Refresh', 'Today re-reads every 2 minutes; a past day is history and does not poll.'],
+          ['Costs', 'The AliExpress cost stands beside every count and grows with it \u2014 hero, account cards, tiles and the 14-day strip all agree.'],
+          ['Chasing', 'Past one UK working day, the Order Processors and the Ops Head are letter-ed, and it re-rings as the pile grows.'] ] },
+        { h: 'Where the figures come from', items: [
+          'The Engine reads the <b>day tab\u2019s mirror first</b> and eBay\u2019s own order list behind it \u2014 so the page shows what the processors actually wrote, not what eBay assumes.',
+          'Buckets are buttons: pressing one filters the table rather than opening another screen.'] }
+      ],
       what: 'One UK day of orders, and whether each one has actually been bought from AliExpress.',
       who: 'Management, Ops Head, Team Lead', source: 'The day tabs of the order books, with eBay\u2019s order list behind them',
       flow: [
@@ -33525,6 +33728,20 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'priceDesk', label: 'Price revision', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The cost-move tiers', rows: [
+          ['Under 10p', 'Noise \u2014 listed, not queued.'], ['Low', '10p'], ['Moderate', '20p'],
+          ['Serious', '30p'], ['Red', '50p'], ['Critical', '\u00a31'] ] },
+        { h: 'The two views, and why both exist', items: [
+          '<b>Neutral</b> \u2014 not a penny of advertising in the sum. If a listing cannot earn at its own price, no amount of advertising fixes it.',
+          '<b>With ads</b> \u2014 the last <b>14 days</b> of advertising divided across the units sold. This is what the listing really earns today.',
+          'Every listing is judged at <b>the price buyers actually paid</b>, after discounts and promotions \u2014 not the price on the listing.',
+          'Whether to run CPC on it afterwards is a separate decision, and the owner\u2019s.'] },
+        { h: 'What a verdict does', items: [
+          'It becomes a listing task, exactly as Listing decisions raises one.',
+          'It <b>settles that item\u2019s open supplier alert</b>, so the same problem is not reported twice.',
+          'A <b>Team Lead</b> works the desk with every earning stripped server-side \u2014 the profit columns and the calculator come off the screen rather than filling with dashes.'] }
+      ],
       what: 'Every live listing judged twice: does its price alone clear the minimum profit, and does it still clear it once the last fortnight\u2019s advertising is charged against each unit.',
       who: 'Management, Ops Head, Pricing \u2014 and a Team Lead, with every earning stripped',
       source: 'One Engine read that judges every active listing at the price buyers actually paid',
@@ -33550,6 +33767,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'supplierDesk', label: 'Supplier sourcing', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What the board shows without an item number', items: [
+          'Live listings with <b>no supplier anywhere</b>.',
+          'Today\u2019s <b>30p and over</b> cost moves.',
+          'Accounts whose order book is feeding <b>no costs at all</b> \u2014 usually a processor not writing the cost in.'] },
+        { h: 'The rules', rows: [
+          ['Three slots', 'Three supplier links per selling listing, covering everything sold in the last 28 days.'],
+          ['Variations', 'Never compared with each other \u2014 the 120cm light is not judged against the 80cm. Each carries its own cost and verdict.'],
+          ['Auto-reprice', 'Shadow only: the price each variation would be set to is shown, and sent nowhere.'],
+          ['Sale events', 'A listing inside a running sale event is marked <b>locked</b> \u2014 eBay refuses the revision until a person takes it out in Seller Hub.'],
+          ['Who sees it', 'Management, Ops Head, Pricing, Team Lead and Order Processors \u2014 earnings stripped for the order team.'],
+          ['Link filling', 'Watched every 15 minutes, swept at :32, and a hunt\u2019s own product links are copied across at go-live.'] ] }
+      ],
       what: 'One item number, and everything we know about where it is bought: all three suppliers, today\u2019s cost, every past order and what was paid, and each variation judged on its own.',
       who: 'Management, Ops Head, Pricing, Team Lead and the Order Processors',
       source: 'The same Engine read the Price revision card uses',
@@ -33579,6 +33809,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'mgmtDesk', label: 'Management desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The nightly battery \u2014 02:00 UK, sixteen checks', items: [
+          '<b>Books match orders</b>, per closed day.',
+          '<b>Books carry the 0.8 law</b> \u2014 a slip back to pre-VAT books would overstate profit by 25%, and this catches it within a day.',
+          'No sync job stuck failing (erroring six hours with no success).',
+          '<b>Every account feed alive</b> \u2014 an account that sold this week but has been quiet 18 hours means a dead token or a collapse.',
+          'Intraday ads agree with eBay\u2019s official report \u00b7 fee sanity \u00b7 duplicates \u00b7 future-dated rows \u00b7 zero-priced listings.'] },
+        { h: 'How it heals itself', rows: [
+          ['Stale nightly job', 'An hourly sentinel re-runs anything gone stale past <b>26 hours</b>.'],
+          ['Missing backup', 'Letters Management by itself, and the battery rings if no backup stamp lands within 26 hours.'],
+          ['A letter', 'Is resolved only after acting. \u201cResolve all of this type\u201d is for a flood, not for tidying.'],
+          ['First place to look', 'Account health, then the Alerts centre \u2014 the battery has almost certainly already filed a letter.'] ] }
+      ],
       what: 'The approvals and the pending work that only Management can clear.',
       who: 'Management and Ops Head', source: 'The Engine\u2019s pending queues',
       flow: [
@@ -33602,6 +33845,21 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'staffPerformance', label: 'Staff performance', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The score, 0\u2013100', rows: [
+          ['Rubric', '<b>50%</b> \u2014 the manager\u2019s judgement, answered as click boxes with their points shown.'],
+          ['Attendance', '<b>25%</b> \u2014 straight out of the day log, not from memory.'],
+          ['Output', '<b>25%</b> \u2014 what the portal itself recorded: tasks on time, reports filed, hunts approved.'],
+          ['A missing part', 'Never lowers a score; the weights re-balance over what is known.'],
+          ['Clock-ins', 'Come from the \u201cStart office working\u201d button.'] ] },
+        { h: 'What the page holds', items: [
+          '<b>Day log</b> \u2014 who came, when, how late, who was absent and why, with the sick note or leave letter attached to that day.',
+          '<b>Weekly review</b> \u2014 the rubric, with the week\u2019s attendance and the portal\u2019s output figures beside it.',
+          '<b>People</b> \u2014 one file per person: score, trend, attendance, documents, warnings, praise.',
+          '<b>Records</b> \u2014 the late register, the absence register, the documents, the warnings.',
+          '<b>Charts last</b>, folded behind a click box, so the page opens on facts rather than graphs.',
+          'Every answer is a click box, never a dropdown. <b>Staff never see their own file.</b>'] }
+      ],
       what: 'How each person is doing, daily and weekly: who came and when, who was absent and why, the manager\u2019s own rubric, and what the portal itself recorded of their output.',
       who: 'Management, Ops Head and Team Leads', source: 'The day log, the weekly review, and the portal\u2019s own output figures',
       flow: [
@@ -33628,6 +33886,20 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'alerts', label: 'Alerts centre', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The words, exactly as the workbook writes them', rows: [
+          ['CRITICAL', 'Red. Something is broken now.'],
+          ['WARNING', 'Orange.'], ['REMINDER', 'A clock has run out.'],
+          ['INFO', 'Blue \u2014 for the record.'],
+          ['ALARM', 'The §8.7 row type.'],
+          ['An unknown severity', 'Still renders as itself \u2014 the server\u2019s own rank decides the dot, so nothing is forced into a word we already knew.'] ] },
+        { h: 'Rules that catch people out', items: [
+          '<b>Status alone decides what is on the board.</b> The resolved date is printed as information and is never read as a state \u2014 rows carry one while still active.',
+          'The portal cannot write the alerts tab directly; resolving sets the status on the readable copy and <b>records who did it</b>.',
+          'A row you have resolved <b>stays on screen, marked pending</b>, until the agent rebuilds \u2014 it never vanishes under the person who just clicked it.',
+          'Every KPI card is one the server sent; not a single metric name is written into the page, so a new metric appears by itself.',
+          'Rates arrive as the workbook stores them and are shown as percentages; money is rounded once, at the end.'] }
+      ],
       what: 'Every letter the system has written \u2014 what broke, on which day, with the numbers \u2014 and who has dealt with it.',
       who: 'Management and Ops Head', source: 'The alerts workbook, refreshed every 15 minutes',
       flow: [
@@ -33653,6 +33925,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'deptTasks', label: 'Department task boards', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Who lands where', rows: [
+          ['Product Hunter', 'Hunting tasks'], ['Order Processor', 'Order tasks'],
+          ['Advertising Manager', 'Advertising tasks'], ['Item Lister', 'Listing tasks'],
+          ['CS', 'CS tasks'], ['Management / Ops Head', 'The live Business overview'] ] },
+        { h: 'Worth knowing', items: [
+          'The board is the <b>first entry of its department</b> in the sidebar, so a person opens the portal on their own work.',
+          'The same job appears on your own <b>My tasks</b> \u2014 it is one task seen from two sides, never two lists to clear.'] }
+      ],
       what: 'The first page of every department \u2014 Advertising tasks, Order tasks, Listing tasks, Hunting tasks, CS tasks. The same board, filled with that department\u2019s own work.',
       who: 'Everyone, on their own department\u2019s board', source: 'The task store',
       flow: [
@@ -33668,6 +33949,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'approvals', label: 'Pending approvals', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How the gate behaves', rows: [
+          ['Order', 'Oldest first, always.'],
+          ['A tile', 'Is the count of the list it opens \u2014 press one saying eleven and eleven rows open.'],
+          ['An approval granted', 'Becomes somebody\u2019s task at once; it is never just a tick.'],
+          ['A return', 'Always carries its reason, so the work comes back fixable rather than guessed at.'] ] },
+        { h: 'What comes through this one gate', items: [
+          'Hunts \u00b7 keyword research \u00b7 refunds \u00b7 replacement orders \u00b7 new staff \u00b7 listing corrections \u00b7 potential-CPC nominations.',
+          'Oldest first, always \u2014 so nothing is approved merely because it sits near the top.',
+          'A tile\u2019s number <b>is</b> its list: press a tile saying eleven and eleven rows open. The count and the list are one read.'] }
+      ],
       what: 'One list of everything waiting on a decision, oldest first, decided without leaving the page.',
       who: 'Whoever may approve that kind of thing', source: 'Every approval queue in the system, merged',
       flow: [
@@ -33684,6 +33976,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'reports', label: 'My reports', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How reporting runs', rows: [
+          ['Cadence', 'Four-hourly through the shift (it was two-hourly until 25 September).'],
+          ['What you file', 'The counts for your department, and the value-addition line \u2014 what you added, not what you touched.'],
+          ['The labels', 'Count fields, the prompt and the grid legend all come from the server, so a change to the rules shows up here by itself.'],
+          ['A missed checkpoint', 'Stays visible as missed. It does not roll into the next one.'] ] }
+      ],
       what: 'The report each person files through the day, and the grid that shows who has filed.',
       who: 'Everyone has their own; Management sees the grid', source: 'The reporting checkpoints',
       flow: [
@@ -33700,6 +33999,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'deptBoard', label: 'Departments', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The rules', rows: [
+          ['A tile equals its list', 'A tile saying 23 opens 23 rows. No tile is a separate calculation.'],
+          ['The cross-check', 'Every 15 minutes a separately written query counts the same thing a different way.'],
+          ['If they disagree', 'The page says so instead of picking one \u2014 and it is visible on Truth Check.'],
+          ['Where it lives', 'One of the three tabs of the Management desk, with Waiting on you and the queues.'] ] }
+      ],
       what: 'How much open work each department is carrying, counted independently and checked against itself.',
       who: 'Management and Ops Head', source: 'The Engine\u2019s task register',
       flow: [
@@ -33715,6 +34021,20 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'accountReport', label: 'Account report', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Every figure on it', rows: [
+          ['Sold', 'The register\u2019s sheet figure, with eBay\u2019s own API figure as a sub-line under it.'],
+          ['Actual profit', 'The sum of raw profit for the range.'],
+          ['VAT to HMRC', 'What is owed on the range.'],
+          ['Margin \u00b7 AliExpress cost', 'As registered metrics, same definition everywhere.'],
+          ['Coverage', 'How much of the range actually has data \u2014 printed, so a short total is never read as a whole one.'],
+          ['Late now', 'What is running late at this moment.'],
+          ['Rating', 'eBay\u2019s own seller-standards verdict for the account.'] ] },
+        { h: 'Worth knowing', items: [
+          'Every number is a <b>registered metric</b>: one definition, used by every page that shows it.',
+          'The chart draws daily sold bars with the actual-profit line across them.',
+          'Advertising keeps its own panel here until the ads register is merged in.'] }
+      ],
       what: 'One account, one date range, every number that matters, with eBay\u2019s own rating of that account beside it.',
       who: 'Management and Ops Head', source: 'The metric register \u2014 one agreed definition per figure',
       flow: [
@@ -33731,6 +34051,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'accountHealth', label: 'Account health', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What is on each row', rows: [
+          ['Live figures', 'Read from the Engine\u2019s own copy of eBay, not from a sheet.'],
+          ['Last night\u2019s snapshot', 'Sits behind every figure, so you see direction as well as level.'],
+          ['A feed not answering', 'Shown as not answering \u2014 never as a zero.'],
+          ['Who may open it', 'Management and the Ops Head only; account totals live here.'] ] },
+        { h: 'How to use it', items: [
+          'This is the <b>first page to open</b> when anything anywhere looks wrong.',
+          'Each account is read <b>live from the Engine</b>, with last night\u2019s snapshot behind each figure so you see direction as well as level.',
+          'A feed that has not answered is shown as not answering \u2014 never as a zero.',
+          'Account totals live here, so the server keeps the page to Management and the Ops Head alone.'] }
+      ],
       what: 'One row per selling account with the handful of figures Management actually checks, and last night\u2019s trend behind each.',
       who: 'Management and Ops Head only', source: 'Live from the Engine, with the nightly snapshot behind it',
       flow: [
@@ -33747,6 +34079,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'vatBreakdown', label: 'VAT breakdown', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The waterfall, line by line', rows: [
+          ['Sale price', 'What the buyer paid.'],
+          ['\u2212 eBay\u2019s real fees', 'Final value fee, per-order fee, regulatory charge, general-campaign ad fee, VAT on all of them.'],
+          ['= Order earning', 'The honest top line.'],
+          ['\u2212 AliExpress cost', 'What the supplier was paid.'],
+          ['\u00d7 0.8', '20% VAT owed on the sale less the 20% reclaimed on the cost.'],
+          ['\u2212 CPC ad fees', 'Ex VAT.'],
+          ['= Raw profit', 'Then minus returns gives actual profit.'] ] },
+        { h: 'Why the page exists', items: [
+          'A profit figure with no visible arithmetic is a figure nobody can check.',
+          'The same law runs on the Business overview, Sales analysis and every account page \u2014 this is where you watch it work.'] }
+      ],
       what: 'The whole profit law laid out as a waterfall \u2014 every line a live number, so the calculation can be read rather than trusted.',
       who: 'Management and Ops Head', source: 'The profit brain, for any range, one account or all',
       flow: [
@@ -33764,6 +34109,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'itemRisk', label: 'Product Returns', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The alert lines', rows: [
+          ['More than 5 returns', 'On one product \u2014 pinned red for a management decision.'],
+          ['More than 5 not-received', 'Same.'],
+          ['More than 10 late-tracking orders', 'Same.'],
+          ['Windows', 'Today \u00b7 yesterday \u00b7 7 days \u00b7 30 days \u00b7 all time.'],
+          ['Folding', 'Products are folded across accounts <b>by title</b> \u2014 the same product on six shops carries six item numbers.'] ] },
+        { h: 'The three boards', items: [
+          '<b>Returns</b> \u2014 item to item, with the buyer\u2019s own reason inline.',
+          '<b>Item not received</b> \u2014 the same for parcels buyers say never came.',
+          '<b>Late orders</b> \u2014 what is running past its promise.',
+          'The decision is about the <b>product</b>, not the single order \u2014 that is the whole point of the page.'] }
+      ],
       what: 'Three boards on one screen: what is being returned, what buyers say never arrived, and what is running late \u2014 product by product.',
       who: 'Management, Ops Head, CS', source: 'The returns, cases and tracking feeds',
       flow: [
@@ -33784,6 +34142,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'productSourcing', label: 'Product sourcing & profit', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What it answers', rows: [
+          ['Where do we buy it', 'The suppliers, their costs, the order history.'],
+          ['What does it earn', 'Per unit, by the profit law, for that listing alone.'],
+          ['The address', '#productSourcing/&lt;item id&gt; \u2014 so a tab keeps its own listing and the link can be handed to a colleague.'],
+          ['Who may open it', 'Management, Ops Head and Pricing \u2014 enforced by the server, so the page cannot show more than it is handed.'] ] },
+        { h: 'Worth knowing', items: [
+          'It is the same single read as the Price revision item card \u2014 one read, two places, never two versions of the truth.',
+          'This is the page you open when somebody says an item number out loud.'] }
+      ],
       what: 'One listing, one screen, two questions: where do we buy it, and what does it earn.',
       who: 'Management, Ops Head, Pricing', source: 'The same Engine read the Price revision card uses',
       flow: [
@@ -33799,6 +34167,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'truthCheck', label: 'Truth Check', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How the verification works', rows: [
+          ['Path A', 'The figure as every page reads it.'],
+          ['Path B', 'The same figure worked out again by separately written code.'],
+          ['They match', 'The figure is evidence, not a claim.'],
+          ['They differ', 'Both numbers are shown with the gap \u2014 neither is quietly preferred.'],
+          ['The penny audit', 'Money is reconciled to the penny, not to the pound.'],
+          ['Sync health', 'Whether each feed actually ran \u2014 so two matching stale numbers cannot pass as healthy.'] ] },
+        { h: 'When to open it', items: [
+          'When a figure is disputed. It answers with evidence rather than with another dashboard.',
+          'A number that agrees with itself proves nothing; two independent paths do.'] }
+      ],
       what: 'The page that checks the other pages. Every registered figure is computed a second time, independently, and the two answers are put side by side.',
       who: 'Management only', source: 'Two separate calculations of the same thing',
       flow: [
@@ -33815,6 +34195,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'staffAdmin', label: 'Staff & accounts', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The lifecycle', rows: [
+          ['Approve or add', 'Role and shift are set here \u2014 and that is the only thing deciding what a person can open.'],
+          ['Edit anyone', 'Role, shift, department.'],
+          ['Remove', '<b>Deactivates</b> \u2014 walks the offboarding checklist and hands over their open work in one click.'],
+          ['Removed staff', 'Keep their archive. Nobody is erased.'],
+          ['eBay accounts', 'Each with its four sheet links and <b>4/4 connection health</b> \u2014 anything less names which one is down.'] ] },
+        { h: 'Worth knowing', items: [
+          'Offboarding has been used in anger: 23 open tasks moved in December when one person left, 58 listing revisions when another did.',
+          'Every read this screen needs is fired in one tick, so the slow backend load is paid once rather than five times.'] }
+      ],
       what: 'Who works here and what they may open, plus the eBay accounts and whether each is properly connected.',
       who: 'Management and Ops Head', source: 'The staff register and the account connections',
       flow: [
@@ -33831,6 +34222,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'adSignals', label: 'Advertising signals', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How a signal behaves', rows: [
+          ['Where it sits', 'Above the greeting, in alert styling \u2014 signals are meant to be the loudest thing on a screen.'],
+          ['How it leaves', 'When <b>that person</b> acknowledges it \u2014 not when anybody does.'],
+          ['Money rows', 'Served only to profit-cleared roles; a lister gets the same card with counts and reasons and no money keys at all.'],
+          ['An unknown item', 'The signal carries the listing\u2019s <b>title</b> instead of a number \u2014 and is shown as a title, never dressed up as one.'] ] }
+      ],
       what: 'The loud ones. What the advertising feed wants somebody to look at today, pinned until a person acknowledges it.',
       who: 'Advertising, Management, Ops Head', source: 'The signals feed',
       flow: [
@@ -33846,6 +34244,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'adtoolStopped', label: 'Activated and stopped', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Rules of the page', rows: [
+          ['One calculation, shown twice', 'Started and stopped are two readings of the same actions, so the halves cannot disagree.'],
+          ['Which days', 'Today and the day before; the 14-day strip or the date box opens any other day \u2014 and the day before always comes with it.'],
+          ['Who made the change', 'Every row says whether the tool made it or it was <b>seen on eBay</b>. The sync cannot know who changed something by hand, so it never guesses.'],
+          ['Read-only', 'Nothing here is ever sent to eBay.'],
+          ['No profit', 'Above item level \u2014 this page deals in stops, starts, spend, units and hours.'] ] }
+      ],
       what: 'What was started and what was stopped on a given UK day, side by side.',
       who: 'Advertising, Management, Ops Head', source: 'The change log, read against eBay',
       flow: [
@@ -33862,6 +34268,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'adtoolPeak', label: 'Peak time listings', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How the switching works', rows: [
+          ['System suggested', 'Every advertised listing whose units land mostly in one part of the day, with the money it spends outside that part.'],
+          ['Management\u2019s list', 'The list the team keeps by hand \u2014 and the <b>only</b> list the system acts on.'],
+          ['At the start of the hours', 'The ad goes ACTIVE. At the end it goes PAUSED.'],
+          ['Live apply on', 'The change is sent to eBay.'],
+          ['Live apply off', 'Nothing is sent \u2014 it is recorded as what <b>would</b> have been sent, and the row says so in plain words.'],
+          ['The hours', 'Picked from boxes, never typed; the page shows the exact text it will send.'],
+          ['The campaign', 'You may name which campaign the hours switch \u2014 the picker offers only the running CPC campaigns that listing has an ad in. Left alone it means all of them.'],
+          ['Thresholds', 'Printed from the live settings the answer carries, never typed into the page.'] ] },
+        { h: 'The three views', items: [
+          '<b>Morning</b> 09\u201313 \u00b7 <b>Evening</b> 17\u201322 \u00b7 <b>All day</b> \u2014 the same hours the seventeen advertising rules use.'] }
+      ],
       what: 'Listings that sell mostly in one part of the day, and the list the team keeps by hand \u2014 which the system switches on and off at those hours.',
       who: 'Advertising, Management, Ops Head', source: 'The hourly sales pattern and the team\u2019s own list',
       flow: [
@@ -33883,6 +34302,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'marketing', label: 'Marketing', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What it tracks', rows: [
+          ['Every sale event', 'Name, dates, status, discount and how many listings are in it \u2014 on every account.'],
+          ['Coverage', 'How far the house rule of a sale on every single item is actually kept, as a number.'],
+          ['14-day eligible', 'What becomes eligible for a new event, so nothing waits in the gap.'],
+          ['Ending soon', 'Warned \u2014 an event ending unnoticed quietly takes the discount off everything in it.'] ] },
+        { h: 'The knock-on', items: [
+          'A listing in a <b>running sale event cannot be revised</b> \u2014 eBay refuses until it is taken out in Seller Hub. That is why Supplier sourcing marks those listings locked.'] }
+      ],
       what: 'Every sale event on every account, and whether the rule that every single item is in a sale is actually being kept.',
       who: 'Management, Ops Head, Advertising', source: 'eBay\u2019s own promotions',
       flow: [
@@ -33899,6 +34327,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'liveSplit', label: 'Live listings (advertising)', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The four tiles that must add up', rows: [
+          ['CPC only', 'Cost-per-click campaign, no pay-per-sale membership.'],
+          ['General only', 'Pay-per-sale only.'],
+          ['Both', 'In both kinds at once.'],
+          ['No campaign', 'Advertised nowhere.'],
+          ['The invariant', 'The four partition <b>every active listing exactly</b> \u2014 and the rule is printed on the page, so if they stop adding up the page says so.'] ] },
+        { h: 'eBay\u2019s own words on the chips', items: [
+          '<b>LIVE \u00b7 AD PAUSED \u00b7 CAMPAIGN PAUSED \u00b7 ARCHIVED \u00b7 LISTING ENDED</b> \u2014 their vocabulary, never translated into ours.',
+          'A CPC membership can be paused from the chip. Paused, never ended.',
+          'Wrong advertising comes from the register: listings in more than one running campaign, and listings in none.',
+          'All three advertising pages are built on <b>one definition of live</b>, so they cannot drift apart.'] }
+      ],
       what: 'Every active listing split four ways by how it is advertised \u2014 and the three advertising pages built on one single definition of \u201clive\u201d.',
       who: 'Advertising, Management, Ops Head', source: 'One Engine definition shared by all three pages',
       flow: [
@@ -33914,6 +34355,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'cpc', label: 'CPC research', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The loop', rows: [
+          ['Who researches', 'The lister, in their own workspace, with the competitor list beside them.'],
+          ['Who decides', 'The keyword approver \u2014 it joins Pending approvals like every other decision.'],
+          ['A return', 'Always carries its reason.'],
+          ['Task lists', 'There are only two in the whole system: My tasks and Pending approvals. This page feeds them; it does not invent a third.'] ] }
+      ],
       what: 'Where a lister works out the keywords for a new listing, and where those keywords are approved.',
       who: 'Listers research; the keyword approver decides', source: 'The research workspace and the approval queue',
       flow: [
@@ -33930,6 +34378,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'potentialCpc', label: 'Potential CPC', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The self-filling rule', rows: [
+          ['15 or more', 'Completed orders ever.'],
+          ['Not on CPC now', 'It is not already running a cost-per-click campaign.'],
+          ['No CPC in 3 days', 'It has not been advertised in the last three days.'],
+          ['Where the rule is printed from', 'The Engine\u2019s own answer, never typed into the page \u2014 so the page cannot state a rule the Engine is not running.'] ] },
+        { h: 'Worth knowing', items: [
+          'The self-filled list sits <b>above</b> the hand-written flow: it is a shortlist to nominate from, not a replacement for nominating.',
+          'Advertising nominates \u00b7 Management decides \u00b7 and Management can switch which campaign it would go into.'] }
+      ],
       what: 'Listings that have earned the right to be advertised: Advertising nominates, Management decides.',
       who: 'Advertising nominates \u00b7 Management decides', source: 'The Engine fills the shortlist itself',
       flow: [
@@ -33944,6 +34402,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'ordersBoard', label: 'All orders', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The buckets, and what they mean', rows: [
+          ['Needs processing', 'No AliExpress order placed yet \u2014 the same test Order processing uses. Fed by the hourly sheet sweep and the portal\u2019s own add box.'],
+          ['Archived', '<b>History, never late now.</b> Old orders eBay has no dispatch record for: delivered in the real world, never tracked on eBay.'],
+          ['Counted how', 'Across <b>all dates</b> from the Engine\u2019s settled truth \u2014 not from day tabs, so the board does not change when a tab does.'],
+          ['One-tap copy', 'The AliExpress order number, because that number is what tracking is pulled with.'] ] }
+      ],
       what: 'eBay\u2019s own order-status list as a screen \u2014 every bucket counted across all dates, not just a day.',
       who: 'Management, Ops Head, Team Lead, Order Processors', source: 'The Engine\u2019s converged order truth',
       flow: [
@@ -33960,6 +34425,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'orders', label: 'Today\u2019s orders', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The two things that must be written', rows: [
+          ['AliExpress cost', 'What was paid for it.'],
+          ['AliExpress order number', 'Both together are what counts as processed.'],
+          ['Then, when it ships', 'The tracking \u2014 which is what the delivery pages follow.'] ] },
+        { h: 'Why the labels look odd \u2014 and must stay that way', items: [
+          'The live tabs carry <b>\u201cOrder number\u201d</b> (column B, eBay) and <b>\u201cOrder Number\u201d</b> (column M, AliExpress) \u2014 same letters, different case. They are told apart by a hint, never by renaming a column the team reads every day.',
+          '\u201cAli Express Link\u201d is two words on the sheet; \u201cCost \u201d and \u201cImage Link \u201d carry trailing spaces on wide tabs and none on narrow ones.',
+          'The post-to block floats across <b>14 column positions</b> and is missing from <b>7 tabs entirely</b> \u2014 so no address field is ever assumed present; each renders only if the payload carries it.',
+          'REPLACEMENT rows have no new-link column, so that field is drawn from what the server says is writable.',
+          'Order earning and every buyer address field are decided <b>server-side</b>; this screen renders what arrives and derives nothing, and no field is ever merely hidden by styling.'] }
+      ],
       what: 'The processor\u2019s own workspace for the day: the orders in front of them, and the two things they must write on each.',
       who: 'Order Processors, Team Lead, Management', source: 'The live order book of each account',
       flow: [
@@ -33976,6 +34453,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'replacements', label: 'Replacement orders', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The lifecycle, since 1 October', rows: [
+          ['Who may raise one', 'CS, Team Lead, Management and Order Processors \u2014 with a preset reason; a custom reason demands an explanation.'],
+          ['Who approves', '<b>Management, first.</b> Nothing is bought on one person\u2019s say-so.'],
+          ['On approval', 'The item lands on today\u2019s tab of that account\u2019s live order book, headed REPLACEMENT ORDER.'],
+          ['Then', 'A task goes to the handling Order Processor, who records the AliExpress cost and order id.'],
+          ['The tracking', 'Added on eBay <b>against the original order</b> \u2014 and recording it completes the task.'],
+          ['The archive', 'Everything stays. A replacement is part of that order\u2019s story for good.'] ] }
+      ],
       what: 'When a buyer is getting the item again: who may ask, who approves, and who buys it.',
       who: 'CS, Team Lead, Management and Order Processors raise \u00b7 Management approves', source: 'The replacements desk',
       flow: [
@@ -33993,6 +34479,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'sourcing', label: 'Sourcing links', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The rules', rows: [
+          ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
+          ['Where links come from', 'The Main Sheet\u2019s supplier columns, through the Engine.'],
+          ['A link typed here', 'Lives in the portal\u2019s own store and <b>wins the merge</b> \u2014 a sheet push can never erase it.'],
+          ['The Missing tab', 'Listings with not one working link, <b>sorted by 30-day sales</b> \u2014 the biggest seller gets a supplier first.'],
+          ['The 09:00 letter', 'Points the Order Processors at it every day it is not empty. The Missing tab IS their queue.'] ] }
+      ],
       what: 'Three supplier slots for every active listing, and the queue of listings that have none.',
       who: 'Order Processors, Team Lead, Management', source: 'The sheets\u2019 supplier columns plus the portal\u2019s own overrides',
       flow: [
@@ -34010,6 +34504,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'listDesk', label: 'Listing desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What each press opens', rows: [
+          ['A lister\u2019s name', 'Every task sitting with them, with its status.'],
+          ['A task', 'The listing itself \u2014 the job card, the comment trail, and the hunt it came from.'],
+          ['Take back', 'Returns the item to <b>Send to listers</b> so somebody else can have it. This is how a stuck listing is freed.'],
+          ['Delete task', 'Removes the job, not the product.'],
+          ['A lister\u2019s own view', 'Their work, and reject-back with a reason \u2014 unchanged.'] ] }
+      ],
       what: 'Every lister\u2019s name across the top; press one and everything sitting with them opens.',
       who: 'Listing leads, Team Lead, Management \u00b7 a lister sees their own', source: 'The listing task store',
       flow: [
@@ -34025,6 +34527,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'listingCorrections', label: 'Listing corrections', checked: '21 Dec 2026',
+      detail: [
+        { h: 'When a correction closes', rows: [
+          ['The lister hands it back', 'Leave in draft, or resend here.'],
+          ['The listing goes live', 'Or is submitted.'],
+          ['Management marks it fixed', 'Explicitly.'],
+          ['Until then', 'It stays open \u2014 a correction cannot quietly lapse.'] ] },
+        { h: 'Why the page exists', items: [
+          'Listings were being sent back and the listers <b>had no way to send them forward again</b>.',
+          'One feed judges which new-listing tasks still need correcting: the sheet\u2019s own \u201creturned:\u201d notes from the Go-live desk, plus notes management raises from any task card.',
+          'Nothing here writes the tasks sheet.'] }
+      ],
       what: 'Listings sent back to a lister to be put right, and whether they have come back.',
       who: 'Management and listing leads see everyone\u2019s \u00b7 a lister sees their own', source: 'One feed that judges which listing tasks still need correcting',
       flow: [
@@ -34040,6 +34553,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'revisionDesk', label: 'Revision desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What queues a revision', rows: [
+          ['The nightly qualifier', 'Live <b>7 or more days with no sales</b> becomes a revision task on its own.'],
+          ['By hand', 'The raise form on the same page, assigned to a person.'],
+          ['The advertising rules', 'Rule 4 hands a listing over after <b>72 hours</b>; rule 5 after <b>7 days</b>, with an SQR campaign built.'],
+          ['The 72-hour archive', 'Lives on the 7-day revision page, not here.'] ] }
+      ],
       what: 'One home for listing revisions: the ones the system queued by itself, and the ones a person raises.',
       who: 'Listing leads, Team Lead, Management', source: 'The nightly qualifier and the raise form',
       flow: [
@@ -34055,6 +34575,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'listingDecisions', label: 'Listing decisions', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What is live and what was retired', rows: [
+          ['Live', 'The <b>20-day final desk</b> \u2014 the listing ladder\u2019s last rung.'],
+          ['Retired 20 Dec 2026', 'The 7-day zero-sale board and the 14-day review \u2014 the advertising rules took over that job.'],
+          ['Why retired, not parked', 'A rule that has been replaced is deleted, never left running quietly beside its replacement.'] ] }
+      ],
       what: 'The final desk for a listing that has had its chances \u2014 the ladder\u2019s last rung.',
       who: 'Management, Ops Head, listing leads', source: 'The listing ladder',
       flow: [
@@ -34069,6 +34595,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'listing', label: 'Assigned listings', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The gates a listing passes', rows: [
+          ['Where products come from', 'The approved pile \u2014 topped up to <b>twelve</b> at UK midnight.'],
+          ['The two-stage clock', 'What keeps a job moving rather than sitting.'],
+          ['The Item ID gate', 'Entering the number is what starts the campaign, the supplier task and the 7-day review.'],
+          ['The column names', 'The live sheet\u2019s own, typos included \u2014 this screen only reads them, and correcting them here would break the match.'],
+          ['Money', '<b>Never on a lister\u2019s screen.</b> No profit, no ROI, no analysis \u2014 the server does not even send those fields.'] ] }
+      ],
       what: 'A lister\u2019s own workspace: the products handed to them, and the gate they pass each one through.',
       who: 'Listers', source: 'Their own listing work',
       flow: [
@@ -34084,6 +34618,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'listingArchive', label: 'Listings archive', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The rules', rows: [
+          ['Whose work', 'Every lister\u2019s, newest first \u2014 the archive is collective, by the owner\u2019s decision.'],
+          ['Why collective', 'So a lister can see how the work is done, not only their own.'],
+          ['The Mine chip', 'Narrows it to your rows in one press.'],
+          ['If the Engine is unreachable', 'It falls back to your own work rather than showing nothing.'] ] }
+      ],
       what: 'Every completed listing job and revision by every lister, newest first.',
       who: 'Every lister, and the leads', source: 'The task mirror',
       flow: [
@@ -34098,6 +34639,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'pipeline', label: 'Pipeline', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The six stages', rows: [
+          ['Hunted', 'Submitted by a hunter.'], ['Approved', 'Cleared the gate, waiting for a lister.'],
+          ['Listing', 'With a lister now.'], ['CPC research', 'Keywords being worked out.'],
+          ['Live + campaign', 'Selling and advertised.'], ['Revision', 'Being fixed.'] ] },
+        { h: 'Worth knowing', items: [
+          'A card is a <b>door</b> \u2014 it opens the screen that actually owns that work.',
+          'Nothing on this board writes. It is a view of six other places and never becomes a seventh.',
+          'A full stage tells you where the next bottleneck is before anybody complains about it.'] }
+      ],
       what: 'The whole product journey as one board: hunted \u2192 approved \u2192 listing \u2192 keyword research \u2192 live with a campaign \u2192 revision.',
       who: 'Management, Ops Head, Team Lead', source: 'Read-only, from the screens that own each stage',
       flow: [
@@ -34112,6 +34663,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'calculator', label: 'Order earning calculator', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What it charges, symbol for symbol', rows: [
+          ['Final value fee', 'Banded by category and charged <b>marginally</b>, band by band \u2014 not one flat rate.'],
+          ['Per-order fee', '10p / 30p / 40p \u2014 the 40p applies above \u00a310.'],
+          ['Regulatory charge', '0.35%.'],
+          ['Advertising', 'The Promoted-General rate as a percentage of the sale.'],
+          ['VAT', '20% on all fees; CPC \u00d7 1.2 for its own VAT.'],
+          ['VAT to HMRC', 'The sheet\u2019s own convention.'] ] },
+        { h: 'Why it is a port, not a re-think', items: [
+          'The earlier version asked the backend for a flat per-account fee and knew nothing of the category bands, the per-order fee above \u00a310, sale discounts, the ad rate or the VAT section \u2014 <b>every number it printed disagreed with the tool the team actually uses</b>.'] }
+      ],
       what: 'The owner\u2019s own earning calculator, ported into the portal symbol for symbol.',
       who: 'Everyone who may see money', source: 'The owner\u2019s own calculator file',
       flow: [
@@ -34128,6 +34690,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What is on it', rows: [
+          ['Your hunts', 'With their outcomes and the reasons behind them.'],
+          ['Intelligence tabs', 'What the Engine scanned and scored from eBay\u2019s own search, tracked over time, with the outcome of what we approved.'],
+          ['Sold counts', 'Measured as a <b>nightly change</b> in eBay\u2019s own sold figures \u2014 which is what replaced the paid research tool.'],
+          ['Missing supplier link', 'Arrives as an ordinary task, not as a special case here.'],
+          ['Management', 'Reads the fleet view \u2014 every hunter at once.'],
+          ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] }
+      ],
       what: 'The hunters\u2019 own board, and the intelligence behind what is worth hunting \u2014 one page since 19 December.',
       who: 'Hunters see their own \u00b7 Management and Team Lead see the fleet', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
@@ -34143,6 +34714,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'hunting', label: 'Product hunting', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The hunt, and its gate', rows: [
+          ['The form', '33 columns \u2014 the product, the supplier links, the competitor reading, the numbers.'],
+          ['The calculator', 'The hunter\u2019s own projected profit, so the number in front of them is the number the reviewer sees.'],
+          ['The gate', 'The <b>\u00a34 profit principle</b>.'],
+          ['The backup', 'Every hunt is written to the backup workbook the same moment it is submitted.'],
+          ['A refusal', 'Always names its reason.'] ] }
+      ],
       what: 'The 33-column hunt form: everything a hunter must establish before a product can be proposed.',
       who: 'Hunters', source: 'The hunt form and the hunter\u2019s own calculator',
       flow: [
@@ -34159,6 +34738,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'hunting2', label: 'Product hunting 2', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What is different from the old form', rows: [
+          ['Auto-fill', 'Market history over 30 days, 90 days and 2 years, with graphs drawn by the Engine.'],
+          ['Source chips', 'A blue chip under every filled box saying where its figure came from.'],
+          ['Clear', 'Empties the auto-filled boxes in one press.'],
+          ['The same', '33 columns, the same approvals, the same store \u2014 nothing is registered twice.'],
+          ['The old page', 'Stays untouched until every parameter here is confirmed; only then does the previous version go.'] ] }
+      ],
       what: 'The next version of the hunt form, running beside the old one until every figure on it is confirmed.',
       who: 'Hunters', source: 'The same hunt store, with automatic filling',
       flow: [
@@ -34173,6 +34760,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'approvedArchive', label: 'Send to listers', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The two sections', rows: [
+          ['Pending send', 'Approved items with no listing task yet \u2014 each a card with one form: account \u00b7 campaign type \u00b7 lister.'],
+          ['Sent', 'Items already handed over, with who holds them and the status.'],
+          ['Approval itself', 'No longer picks a lister. Approving says the product is good, and nothing else.'],
+          ['The owner\u2019s picks', 'Stay on the card, so a product keeps its chosen account and lister until it is sent.'],
+          ['UK midnight', 'Every lister is topped up to <b>twelve</b> from this same pile.'],
+          ['Profit on the card', 'Rides only for the roles the server lets see it.'] ] }
+      ],
       what: 'The second step after approval: choosing who lists an approved product, on which account, with which campaign.',
       who: 'Management, Ops Head, Team Lead', source: 'The approved pile',
       flow: [
@@ -34189,6 +34785,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'huntRevisions', label: 'Revisions (hunting)', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How it works', rows: [
+          ['What lands here', 'Hunts a reviewer marked <b>Revision required</b>, each with the reason to fix.'],
+          ['One press', 'Revise opens it straight in the hunting form, reason in hand.'],
+          ['A hunter sees', 'Their own. Management, Ops Head and Team Lead see everyone\u2019s.'],
+          ['Saving', 'Done by the hunt form \u2014 this page hands off, so there is one place where a hunt is written.'] ] },
+        { h: 'Why it exists', items: [
+          'Before this page, REVISION REQUIRED hunts had <b>no home</b> \u2014 only a button buried in My hunts, so one hunter had seven stuck where nobody could see them.',
+          'Each row shows the reason to fix and a one-press Revise that opens it straight in the hunting form.',
+          'A hunter sees their own; Management, Ops Head and Team Lead see everyone\u2019s as an oversight worklist.',
+          'The page hands off and does not save \u2014 the revision itself is written by the hunt form, so there is one place where a hunt is saved.'] }
+      ],
       what: 'Hunts sent back for revision, each showing what must be fixed, with one press to reopen it.',
       who: 'A hunter sees their own \u00b7 Management, Ops Head and Team Lead see everyone\u2019s', source: 'The hunt store',
       flow: [
@@ -34204,6 +34812,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'huntRecords', label: 'Hunt records', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The three tabs', rows: [
+          ['Approved', 'What cleared the gate.'],
+          ['Not approved', 'With every rejection reason \u2014 which is the training.'],
+          ['Pending approval', 'Still in the pipeline.'],
+          ['Order', 'Newest first, over the whole hunting database. Nothing is removed.'],
+          ['Read-only', 'Reviewers still decide on Hunt approvals; this page decides nothing.'],
+          ['Profit and personal fields', 'Stripped per role by the server.'] ] }
+      ],
       what: 'The whole hunting history in three tabs by outcome: approved, not approved, still pending.',
       who: 'Every hunter, and the leads', source: 'The hunting database',
       flow: [
@@ -34218,6 +34835,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'ideaBox', label: 'Idea box', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How an idea travels', rows: [
+          ['Who may send one', '<b>Every approved person</b> \u2014 not only hunters.'],
+          ['The record', 'Permanent, and the author is credited.'],
+          ['The states', 'NEW \u2192 PICKED UP \u2192 HUNTED, or NOT NOW.'],
+          ['If it gets built', 'The person who sent it is given a shoutout.'] ] }
+      ],
       what: 'Anybody in the company can put a product idea forward, and it is kept.',
       who: 'Everyone may send \u00b7 hunters and Management move it along', source: 'The idea store',
       flow: [
@@ -34232,6 +34856,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'csSignals', label: 'CS signals', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How a signal behaves', rows: [
+          ['Where it sits', 'Above the greeting \u2014 signals are meant to be the loudest thing on a screen.'],
+          ['How it leaves', 'When that person acknowledges it.'],
+          ['Money rows', 'Only to profit-cleared roles; a lister gets the returns card with counts and reasons and no money keys at all, laid out so those rows are absent rather than empty.'],
+          ['An unknown item', 'Carries the listing\u2019s title and is shown as a title.'] ] }
+      ],
       what: 'What the customer-service feed wants somebody to look at today, pinned until it is acknowledged.',
       who: 'CS, Team Lead, Management', source: 'The signals feed',
       flow: [
@@ -34246,6 +34877,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'csDesk', label: 'Customer service desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What eBay is asked, live', rows: [
+          ['Open cases', 'Every case, return and item-not-received, with the respond-by clock eBay itself is counting.'],
+          ['Messages', 'Unanswered buyer messages, so nothing waits unseen.'],
+          ['Seller standards', 'eBay\u2019s own verdict on the account, in their words.'],
+          ['Violations', 'Printed <b>verbatim</b> \u2014 a reworded policy notice is one you cannot act on.'],
+          ['Who may open it', 'CS plus Management and Ops Head, enforced server-side.'] ] },
+        { h: 'How it differs from the other CS screens', items: [
+          'This desk answers <b>\u201cwhat does eBay say right now\u201d</b>. The sheet-driven screens keep the human workflow.'] }
+      ],
       what: 'What eBay says right now: every open case, return and not-received, with its respond-by clock.',
       who: 'CS, Management, Ops Head', source: 'eBay direct \u2014 post-order, trading and analytics',
       flow: [
@@ -34261,6 +34902,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'csReplyDesk', label: 'CS Reply desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The three desks', rows: [
+          ['CS Reply', 'v1.7 \u2014 <b>80 scenarios</b>, the everyday answers.'],
+          ['Defense', 'v1.8 \u2014 <b>69 scenarios</b>, staged appeal flows with tips.'],
+          ['AliExpress recovery', 'v1.2 \u2014 <b>39 scenarios</b> plus per-order recovery trackers.'] ] },
+        { h: 'Rules', items: [
+          'The playbooks are the team\u2019s own, word for word, and Management edits them <b>in the portal</b> \u2014 they are not frozen in a document somebody has to re-upload.',
+          '<b>Every copy is logged</b>, which is what makes usage a live dashboard instead of a guess.',
+          'Money on these desks is <b>operational</b> \u2014 eBay refunds, AliExpress recoveries \u2014 and is labelled so; book profit stays on the Sales analysis pages.',
+          'The same playbook is the house style of every drafted reply overnight, so the automatic and the human answers sound like one company.'] }
+      ],
       what: 'The team\u2019s own reply playbook as a live desk \u2014 eighty scenarios, each with the message to send.',
       who: 'CS, Team Lead, Management, Ops Head', source: 'The playbook, kept in the Engine and editable in the portal',
       flow: [
@@ -34280,6 +34932,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'csDefenseDesk', label: 'Defense desk', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What it covers', rows: [
+          ['Scenarios', '<b>69</b>, each with its own wording.'],
+          ['Staged', 'An appeal that skips a stage is usually refused \u2014 so the order matters.'],
+          ['When to use it', 'A defect, a case decided against us, a policy notice.'],
+          ['Edited by', 'Management, in the portal. Every copy is logged.'] ] }
+      ],
       what: 'How we answer eBay when eBay is the one asking: sixty-nine scenarios with their staged appeals.',
       who: 'CS, Team Lead, Management, Ops Head', source: 'The defense playbook, in the Engine',
       flow: [
@@ -34294,6 +34953,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'csRecoveryDesk', label: 'AliExpress recovery', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What it covers', rows: [
+          ['Scenarios', '<b>39</b> \u2014 lost, broken, never sent, wrong item.'],
+          ['The tracker', 'One per order, fed by the live order truth, so a recovery is followed to its end rather than opened and forgotten.'],
+          ['The money', 'Operational, labelled as such, and kept out of the profit books.'] ] }
+      ],
       what: 'Getting the money back from the supplier when an order goes wrong \u2014 with a tracker per order.',
       who: 'CS, Team Lead, Management, Ops Head', source: 'The recovery playbook plus the live order truth',
       flow: [
@@ -34308,6 +34973,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'returns', label: 'Returns & INAD', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The vocabulary \u2014 kept exactly as the team writes it', rows: [
+          ['The case tab', '19 columns, ALL CAPS, including <b>\u201cE-BEY ORDER NUMBER\u201d</b>.'],
+          ['Its dropdowns', 'Carry \u201cITEM NOT RECIEVED\u201d and \u201cACCPETED\u201d \u2014 those spellings are the vocabulary and are never corrected here.'],
+          ['Header echo', 'Every dropdown repeats its own header as the first option \u2014 a Sheets export artefact, a prompt, not a value \u2014 so it is dropped from each list.'],
+          ['The \u201cEMAIL\u201d column', '<b>Not a buyer address.</b> It names the purchasing account that paid, and is labelled that way.'],
+          ['The cost', 'Spelled \u201cALI EXPRESS COST\u201d on the case tab and \u201cAliexpress Cost\u201d on the Central Main Sheet \u2014 the page reads one and writes the other, deliberately.'] ] },
+        { h: 'Rules', items: [
+          'Every return also lands on its account\u2019s tab of the month\u2019s returns workbook \u2014 one lock per request, taken one at a time.',
+          'A <b>closed return is not a refund</b>: the order\u2019s own refund record is the truth.'] }
+      ],
       what: 'The nineteen-column returns and refunds case, and the live feed of what is coming back.',
       who: 'CS, Team Lead, Management', source: 'The returns workbook and the live central data',
       flow: [
@@ -34324,6 +35000,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'refunds', label: 'Refunds', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The two halves', rows: [
+          ['Apply', 'A CS agent: order, amount, reason, comment.'],
+          ['Approve', 'Management \u2014 nothing is refunded on one person\u2019s say-so.'],
+          ['Record', 'The approval becomes the handler\u2019s task by itself; recording the eBay refund completes it.'],
+          ['The money half', 'Every refund <b>eBay actually paid back</b>: date to date, account to account, this month against last, with each one\u2019s history.'],
+          ['Why both', 'The money half is eBay\u2019s own record, so a refund somebody forgot to record still appears.'] ] },
+        { h: 'The fix of 16 December 2026', items: [
+          'The books used to miss <b>every refund more than six days after the sale</b> \u2014 1,095 of them, \u00a310,108 since June \u2014 and counted the fee credit twice.',
+          'Now an hourly <b>120-day walk</b> with explicit end dates (90-day cap) catches them; all 56 months were re-verified.'] }
+      ],
       what: 'Two things on one page: the request trail for a refund, and every refund eBay actually paid back.',
       who: 'CS applies \u00b7 Management approves \u00b7 a handler records', source: 'The request store and eBay\u2019s own finances feed',
       flow: [
@@ -34341,6 +35028,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'inbox', label: 'Inbox', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How it behaves', rows: [
+          ['Sending', 'Appears at once and is confirmed behind the scenes \u2014 no full reloads, ever.'],
+          ['New messages', 'Checked every <b>30 seconds</b>, 30 messages to a page.'],
+          ['Who can read a thread', '<b>Its two participants, and nobody else</b> \u2014 including people who can open every other page. Enforced on the server.'],
+          ['Kept', 'An inbox is a record, not a chat that scrolls away.'] ] }
+      ],
       what: 'The staff inbox \u2014 messages between two people in the company.',
       who: 'Everyone', source: 'The Engine\u2019s message store',
       flow: [
@@ -34355,6 +35049,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'feedback', label: 'Feedback', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What it shows', rows: [
+          ['Each account\u2019s card', 'Score and positive percentage, as the Seller Hub shows them.'],
+          ['Counts', 'Positive, neutral and negative for today \u00b7 yesterday \u00b7 30 days.'],
+          ['Every negative', 'In full \u2014 the score alone never tells you what to fix.'],
+          ['On arrival', 'A negative <b>letters Management and CS straight away</b>, before anybody opens this page.'] ] }
+      ],
       what: 'Every account\u2019s feedback score, how today, yesterday and the last thirty days went, and the full text of every negative.',
       who: 'CS, Team Lead, Management, Ops Head', source: 'eBay\u2019s own feedback',
       flow: [
@@ -34370,6 +35071,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'tools', label: 'Tools', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How it is kept safe', rows: [
+          ['Who may open what', 'The server decides. A tool your role may not use is <b>left out</b> of the list, not shown greyed.'],
+          ['Where the tool lives', 'Inside the authenticated answer \u2014 the page knows no file id, no link and no path, so nothing can be opened from outside the portal.'],
+          ['The descriptions', 'Each card\u2019s line is the tool\u2019s <b>own</b> strapline, even where the tool calls itself something different from what the company calls it.'] ] }
+      ],
       what: 'The company\u2019s own tools, opened safely inside the portal.',
       who: 'Whoever the server lets open each one', source: 'The tools are served inside the authenticated answer',
       flow: [
@@ -34384,6 +35091,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'rules', label: 'Rules & SOPs', checked: '21 Dec 2026',
+      detail: [
+        { h: 'The difference, in one line', rows: [
+          ['Rules &amp; SOPs', 'How <b>we</b> work \u2014 the company\u2019s law, written by Management.'],
+          ['All instructions', 'How <b>the portal</b> works \u2014 this page.'],
+          ['Why they sit together', 'Both are in the Library, so a person looking for \u201cthe rule\u201d finds the right kind.'],
+          ['The rota', 'Lives on the same file, for Management and the Ops Head.'] ] }
+      ],
       what: 'The company\u2019s living law \u2014 the rules Management writes for people to follow.',
       who: 'Everyone reads \u00b7 Management publishes', source: 'Published in the portal',
       flow: [
@@ -34398,6 +35112,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'overviewExtras', label: 'Extras \u00b7 Live listings', checked: '21 Dec 2026',
+      detail: [
+        { h: 'What moved, and what did not', rows: [
+          ['What moved', 'The live-listings table and the settled-days sales split \u2014 the sections that outgrew the Business overview.'],
+          ['When', '21 November 2026, on the owner\u2019s instruction, under an Extras heading at the end of the sidebar.'],
+          ['The pages themselves', '<b>Unchanged</b>, and every one stays reachable by its own address.'],
+          ['Who sees the move', 'Management and the Ops Head only \u2014 staff keep each page inside its department until the owner retires it.'] ] }
+      ],
       what: 'What left the Business overview: the live-listings table and the settled-days sales split.',
       who: 'Management and Ops Head', source: 'The same feeds the Business overview uses',
       flow: [
@@ -34412,6 +35133,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'instructions', label: 'All instructions (this page)', checked: '21 Dec 2026',
+      detail: [
+        { h: 'How to read it', rows: [
+          ['Workflow', 'Reading a page for the first time \u2014 follow the line, station by station.'],
+          ['Bullet points', 'Checking one fact in a hurry.'],
+          ['Both', 'Learning a page properly \u2014 the line on the left, the rules on the right.'],
+          ['The detail sheet', 'Under either: the numbers, the timings, the exact words, and what catches people out.'],
+          ['The search', 'Reads every rule on every page and gives back the sentence it found, with the word lit.'] ] },
+        { h: 'How it stays true', items: [
+          'Every entry was written from the code, the Engine\u2019s own constants and the operations handbook \u2014 never from memory.',
+          'Each carries the day it was last checked against the running system.',
+          'The repository\u2019s standing law: a change to a rule, a timing, a threshold or a page changes its entry <b>in the same commit</b>.',
+          'A new page gets a new entry and a place in its department; a deleted page loses its one.'] }
+      ],
       what: 'The page you are reading: every rule the portal runs, page by page, as a workflow and as bullet points.',
       who: 'Everyone', source: 'Written from the code itself, and kept in step with it by law',
       flow: [
@@ -34430,6 +35164,36 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] },
 
     { key: 'clock', label: 'The clock behind everything', checked: '21 Dec 2026',
+      detail: [
+        { h: 'Every two minutes', rows: [
+          ['The advertising sampler', 'Takes a reading of every watched listing.'],
+          ['Customer service', 'Each account\u2019s eBay inbox is checked; a pressed refund still waiting is finished.'],
+          ['Order costs', 'Refreshed on the Order processing board.'] ] },
+        { h: 'Every five and fifteen minutes', rows: [
+          ['Every 5 minutes', 'Orders, ad data and open cases synced \u00b7 the CPC audit \u00b7 the tracking board warmed.'],
+          ['At :04, :09, :14\u2026', 'Parcels traced \u00b7 live traffic sampled \u00b7 the advertising pages warmed.'],
+          ['Every 15 minutes', 'Reports relayed to the sheets \u00b7 ended listings marked \u00b7 violations \u00b7 sleep watch \u00b7 tracking backfill \u00b7 supplier links \u00b7 go-live fill \u00b7 hunt sourcing fill.'],
+          ['At :01 past each quarter', 'The advertising peak switch.'] ] },
+        { h: 'Every hour', rows: [
+          [':00', 'Peak plan \u00b7 lister top-up \u00b7 finances \u00b7 customer service \u00b7 returns sheet feed \u00b7 stock \u00b7 late deliveries \u00b7 standards.'],
+          [':20', 'Roll-ups and the traffic quota.'],
+          [':30', 'Revision watch \u00b7 standards \u00b7 the unprocessed-order chase \u00b7 the CS refund box.'],
+          [':32 \u00b7 :33', 'Supplier fill and the no-supplier scan \u00b7 alert acknowledgements, the uncampaigned digest and the dark-account watch.'],
+          [':37 \u00b7 :40', 'The hourly advertising rule \u00b7 listings and traffic from eBay.'],
+          [':50', 'Marketing \u00b7 feedback \u00b7 alerts \u00b7 policy scan.'] ] },
+        { h: 'Overnight', rows: [
+          ['21:59', 'Advertising night pause \u2014 state stored first.'],
+          ['23:30', 'The advertising day boundary.'],
+          ['00:01 \u00b7 00:05', 'Customer-service escalation \u00b7 the resume and the new-listing campaigns.'],
+          ['01:30 \u00b7 02:10', 'The CS policy gate \u00b7 the validation battery, the backup, roll-ups and the self-test.'],
+          ['03:00 \u00b7 04:12', 'The CS guards \u00b7 the courier claim.'],
+          ['05:20 \u00b7 05:55', 'Advertising truth, profiles, forecast, report and ROAS \u00b7 decisions, carry, analyst and apply.'],
+          ['06:01', 'Everything restored exactly as it was at 21:59.'] ] },
+        { h: 'Why the timings look odd', items: [
+          'Only <b>two jobs may write to eBay</b> \u2014 the advertising sampler and the peak switch \u2014 and each has an invocation of its own so a busy slot cannot starve it.',
+          'A slot only <b>offers</b> a turn; whether the job takes it depends on eBay\u2019s stated quota and the part of the day.',
+          'A missed tick costs nothing: a job compares what it wants with what it believes and puts things right next time, rather than replaying a missed boundary.'] }
+      ],
       what: 'What the system does by itself, and when. Every one of these runs whether anybody is logged in or not.',
       who: 'Nobody presses these', source: 'The Engine\u2019s own timetable',
       flow: [
@@ -34451,253 +35215,452 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ] }
   ];
 
-  /* ------------------------------------------------------------------ the look */
+  /* ------------------------------------------------------------------ the look
+     A documentation studio, not another dark card page: a standing index rail on the left, an
+     editorial spread on the right, and the workflow drawn as a line with numbered stations. Each
+     department carries its own accent, so you always know where you are by colour alone. */
   VIEW_CSS.push([
-    '@keyframes ixUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}',
-    '.ix{max-width:1240px}',
+    '@keyframes ixRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}',
+    '@keyframes ixPulse{0%,100%{box-shadow:0 0 0 0 var(--acc-glow)}50%{box-shadow:0 0 0 7px transparent}}',
+    '@keyframes ixDraw{from{transform:scaleY(0)}to{transform:scaleY(1)}}',
 
-    /* hero */
-    '.ix-hero{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:20px;',
-    '  padding:30px 30px 26px;margin-bottom:20px;background:',
-    '  linear-gradient(135deg,rgba(246,208,107,.08),rgba(61,155,240,.045) 46%,transparent 72%),var(--panel)}',
-    '.ix-hero:before{content:"";position:absolute;top:-58%;right:-6%;width:540px;height:540px;border-radius:50%;',
-    '  background:radial-gradient(circle,rgba(233,169,60,.17),transparent 62%);pointer-events:none}',
-    '.ix-hero h1{position:relative;font-size:34px;line-height:1.06;letter-spacing:-.022em;font-weight:800;margin:0 0 10px}',
-    '.ix-hero h1 em{font-style:normal;background:linear-gradient(94deg,var(--gold-a),var(--gold-b) 56%,var(--gold-c));',
-    '  -webkit-background-clip:text;background-clip:text;color:transparent}',
-    '.ix-hero p{position:relative;max-width:730px;margin:0;font-size:14px;line-height:1.68;color:var(--text-2);font-weight:600}',
-    '.ix-stats{position:relative;display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}',
-    '.ix-stat{border:1px solid var(--gold-line);background:rgba(255,255,255,.025);border-radius:13px;padding:9px 14px}',
-    '.ix-stat b{display:block;font-size:18px;font-weight:800;color:var(--gold-a);line-height:1.15;letter-spacing:-.01em}',
-    '.ix-stat span{display:block;margin-top:2px;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;',
-    '  color:var(--text-3);font-weight:800}',
+    '.ix{--acc:var(--gold-b);--acc-soft:rgba(233,169,60,.13);--acc-glow:rgba(233,169,60,.32)}',
+    '.ix.d-blue{--acc:var(--blue);--acc-soft:rgba(61,155,240,.13);--acc-glow:rgba(61,155,240,.3)}',
+    '.ix.d-gold{--acc:var(--gold-b);--acc-soft:rgba(233,169,60,.13);--acc-glow:rgba(233,169,60,.32)}',
+    '.ix.d-warn{--acc:var(--warn);--acc-soft:rgba(255,159,67,.13);--acc-glow:rgba(255,159,67,.3)}',
+    '.ix.d-ok{--acc:var(--ok);--acc-soft:rgba(63,207,142,.13);--acc-glow:rgba(63,207,142,.3)}',
+    '.ix.d-bad{--acc:var(--bad);--acc-soft:rgba(240,96,90,.13);--acc-glow:rgba(240,96,90,.3)}',
+    '.ix{display:grid;grid-template-columns:254px minmax(0,1fr);gap:30px;align-items:start;max-width:1320px}',
 
-    /* controls */
-    '.ix-lab{font-size:9.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--text-3);font-weight:800;margin:0 0 9px}',
-    '.ix-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}',
-    '.ix-pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--gold-line);background:var(--panel);',
-    '  border-radius:999px;padding:8px 15px;font:inherit;font-size:12.5px;font-weight:700;color:var(--text-2);',
-    '  cursor:pointer;transition:transform .15s,border-color .15s,color .15s,background .15s,box-shadow .15s}',
-    '.ix-pill:hover{transform:translateY(-1px);border-color:var(--gold-line-hi);color:var(--text)}',
-    '.ix-pill i{font-style:normal;font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;',
-    '  background:rgba(255,255,255,.07);color:var(--text-3)}',
-    '.ix-pill.on{background:linear-gradient(180deg,var(--gold-a),var(--gold-b));color:var(--gold-ink);',
-    '  border-color:transparent;box-shadow:var(--glow-gold)}',
-    '.ix-pill.on i{background:rgba(36,26,6,.2);color:var(--gold-ink)}',
-    '.ix-find{display:block;width:100%;max-width:560px;margin:0 0 20px;border:1px solid var(--gold-line);background:var(--panel);',
-    '  border-radius:999px;padding:10px 17px;color:var(--text);font:inherit;font-size:12.5px;font-weight:600;outline:none}',
+    /* ---------- the index rail ---------- */
+    '.ix-rail{position:sticky;top:8px;max-height:calc(100vh - 40px);overflow:auto;padding-right:4px;',
+    '  scrollbar-width:thin}',
+    '.ix-rail::-webkit-scrollbar{width:6px}.ix-rail::-webkit-scrollbar-thumb{background:var(--gold-line);border-radius:9px}',
+    '.ix-brand{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--text-3);',
+    '  margin:2px 0 13px;display:flex;align-items:center;gap:8px}',
+    '.ix-brand s{text-decoration:none;flex:1;height:1px;background:var(--gold-line)}',
+    '.ix-find{display:block;width:100%;border:1px solid var(--gold-line);background:var(--panel);border-radius:12px;',
+    '  padding:10px 14px;color:var(--text);font:inherit;font-size:12.5px;font-weight:600;outline:none;margin-bottom:14px}',
     '.ix-find::placeholder{color:var(--text-3)}',
     '.ix-find:focus{border-color:var(--gold-line-hi);box-shadow:var(--glow-gold)}',
-    '.ix-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:9px;margin-bottom:20px}',
-    '.ix-chip{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--gold-line);',
-    '  background:var(--panel);border-radius:13px;padding:11px 13px;font:inherit;cursor:pointer;',
-    '  transition:transform .16s,border-color .16s,background .16s,box-shadow .16s}',
-    '.ix-chip:hover{transform:translateY(-2px);border-color:var(--gold-line-hi);background:var(--panel-2)}',
-    '.ix-chip s{text-decoration:none;flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--k,var(--gold-b))}',
-    '.ix-chip u{text-decoration:none;font-size:12.5px;font-weight:700;color:var(--text-2);line-height:1.32}',
-    '.ix-chip.on{border-color:var(--gold-b);box-shadow:var(--glow-gold);',
-    '  background:linear-gradient(180deg,rgba(246,208,107,.15),rgba(246,208,107,.035))}',
-    '.ix-chip.on u{color:var(--text)}',
-    '.ix-hit{font-size:11px;color:var(--text-3);font-weight:600;margin-top:3px;display:block;line-height:1.5}',
-    '.ix-hit em{font-style:normal;color:var(--gold-a);font-weight:800}',
+    '.ix-dept{width:100%;display:flex;align-items:center;gap:9px;text-align:left;border:0;background:none;',
+    '  padding:9px 10px;border-radius:10px;font:inherit;font-size:12.5px;font-weight:700;color:var(--text-2);',
+    '  cursor:pointer;transition:background .15s,color .15s}',
+    '.ix-dept:hover{background:rgba(255,255,255,.04);color:var(--text)}',
+    '.ix-dept s{text-decoration:none;width:8px;height:8px;border-radius:3px;background:var(--dc);flex:0 0 auto;',
+    '  transition:transform .2s}',
+    '.ix-dept i{font-style:normal;margin-left:auto;font-size:10px;font-weight:800;color:var(--text-3)}',
+    '.ix-dept.open{color:var(--text)}.ix-dept.open s{transform:scale(1.35)}',
+    '.ix-pages{margin:1px 0 7px 18px;padding-left:11px;border-left:1px solid var(--gold-line);',
+    '  animation:ixRise .3s cubic-bezier(.2,.8,.2,1) both}',
+    '.ix-page{position:relative;display:block;width:100%;text-align:left;border:0;background:none;font:inherit;',
+    '  font-size:12px;font-weight:600;color:var(--text-3);padding:6px 9px;border-radius:8px;cursor:pointer;',
+    '  line-height:1.4;transition:color .14s,background .14s,transform .14s}',
+    '.ix-page:hover{color:var(--text-2);background:rgba(255,255,255,.035);transform:translateX(2px)}',
+    '.ix-page.on{color:var(--text);background:var(--acc-soft);font-weight:800}',
+    '.ix-page.on:before{content:"";position:absolute;left:-12px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--acc)}',
+    '.ix-res{display:block;width:100%;text-align:left;border:1px solid var(--gold-line);background:var(--panel);',
+    '  border-radius:11px;padding:9px 11px;margin-bottom:7px;font:inherit;cursor:pointer;transition:border-color .15s,transform .15s}',
+    '.ix-res:hover{border-color:var(--gold-line-hi);transform:translateX(2px)}',
+    '.ix-res u{text-decoration:none;display:block;font-size:12px;font-weight:800;color:var(--text)}',
+    '.ix-res span{display:block;margin-top:3px;font-size:10.5px;line-height:1.5;color:var(--text-3);font-weight:600}',
+    '.ix-res em{font-style:normal;color:var(--gold-a);font-weight:800}',
+    '.ix-none{font-size:12px;color:var(--text-3);font-weight:600;padding:10px 2px}',
 
-    /* the piece itself */
-    '.ix-kicker{font-size:10px;letter-spacing:.15em;text-transform:uppercase;font-weight:800;color:var(--gold-b);margin-bottom:9px}',
-    '.ix-doc h2{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.14;margin:0 0 11px}',
-    '.ix-lead{font-size:15px;line-height:1.72;color:var(--text-2);font-weight:600;max-width:780px;margin:0 0 17px}',
-    '.ix-facts{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:24px}',
-    '.ix-fact{border:1px solid var(--gold-line);border-radius:11px;padding:8px 13px;background:rgba(255,255,255,.02);',
-    '  font-size:12px;font-weight:700;color:var(--text-2);max-width:420px}',
-    '.ix-fact u{display:block;text-decoration:none;font-size:9px;letter-spacing:.11em;text-transform:uppercase;',
-    '  color:var(--text-3);font-weight:800;margin-bottom:3px}',
-    '.ix-h{font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--text-3);',
-    '  margin:0 0 14px;display:flex;align-items:center;gap:10px}',
+    /* ---------- the landing ---------- */
+    '.ix-hero{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:22px;',
+    '  padding:38px 36px 34px;margin-bottom:22px;background:',
+    '  radial-gradient(900px 300px at 12% -40%,rgba(246,208,107,.15),transparent 70%),',
+    '  linear-gradient(150deg,rgba(61,155,240,.07),transparent 55%),var(--panel)}',
+    '.ix-hero:after{content:"";position:absolute;inset:0;opacity:.5;pointer-events:none;background-image:',
+    '  linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);',
+    '  background-size:34px 34px;mask-image:linear-gradient(160deg,#000,transparent 65%);',
+    '  -webkit-mask-image:linear-gradient(160deg,#000,transparent 65%)}',
+    '.ix-hero h1{position:relative;font-size:40px;line-height:1.02;letter-spacing:-.03em;font-weight:800;margin:0 0 12px}',
+    '.ix-hero h1 em{font-style:normal;background:linear-gradient(96deg,var(--gold-a),var(--gold-b) 52%,#B66F1F);',
+    '  -webkit-background-clip:text;background-clip:text;color:transparent}',
+    '.ix-hero p{position:relative;max-width:640px;margin:0;font-size:14.5px;line-height:1.7;color:var(--text-2);font-weight:600}',
+    '.ix-stats{position:relative;display:flex;gap:26px;flex-wrap:wrap;margin-top:24px;padding-top:20px;',
+    '  border-top:1px solid var(--gold-line)}',
+    '.ix-stat b{display:block;font-size:24px;font-weight:800;letter-spacing:-.025em;color:var(--gold-a);line-height:1}',
+    '.ix-stat span{display:block;margin-top:5px;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;',
+    '  color:var(--text-3);font-weight:800}',
+    '.ix-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:13px}',
+    '.ix-dcard{position:relative;overflow:hidden;text-align:left;border:1px solid var(--gold-line);border-radius:17px;',
+    '  background:linear-gradient(165deg,var(--dsoft),transparent 62%),var(--panel);padding:17px 18px 16px;font:inherit;',
+    '  cursor:pointer;transition:transform .18s cubic-bezier(.2,.8,.2,1),border-color .18s,box-shadow .18s}',
+    '.ix-dcard:hover{transform:translateY(-4px);border-color:var(--gold-line-hi);box-shadow:0 14px 34px rgba(0,0,0,.34)}',
+    '.ix-dcard b{display:block;font-size:15px;font-weight:800;color:var(--text);letter-spacing:-.01em}',
+    '.ix-dcard i{font-style:normal;position:absolute;top:15px;right:17px;font-size:21px;font-weight:800;',
+    '  letter-spacing:-.03em;color:var(--dc);opacity:.85}',
+    '.ix-dcard span{display:block;margin-top:7px;font-size:11.5px;line-height:1.6;color:var(--text-3);font-weight:600}',
+    '.ix-dcard s{text-decoration:none;position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dc)}',
+
+    /* ---------- a page ---------- */
+    '.ix-cover{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:22px;',
+    '  padding:30px 32px 28px;margin-bottom:20px;animation:ixRise .45s cubic-bezier(.2,.8,.2,1) both;',
+    '  background:radial-gradient(760px 260px at 8% -50%,var(--acc-soft),transparent 72%),var(--panel)}',
+    '.ix-cover s{text-decoration:none;position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--acc)}',
+    '.ix-crumb{display:flex;align-items:center;gap:9px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;',
+    '  font-weight:800;color:var(--acc);margin-bottom:11px}',
+    '.ix-crumb u{text-decoration:none;color:var(--text-3)}',
+    '.ix-cover h2{font-size:31px;line-height:1.08;letter-spacing:-.028em;font-weight:800;margin:0 0 12px}',
+    '.ix-lead{font-size:15px;line-height:1.72;color:var(--text-2);font-weight:600;max-width:700px;margin:0}',
+    '.ix-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1px;margin-top:22px;',
+    '  background:var(--gold-line);border:1px solid var(--gold-line);border-radius:14px;overflow:hidden}',
+    '.ix-fact{background:var(--panel);padding:12px 15px}',
+    '.ix-fact u{display:block;text-decoration:none;font-size:9px;letter-spacing:.12em;text-transform:uppercase;',
+    '  color:var(--text-3);font-weight:800;margin-bottom:5px}',
+    '.ix-fact b{font-size:12.5px;font-weight:700;color:var(--text-2);line-height:1.5}',
+
+    '.ix-modes{position:relative;display:inline-flex;gap:4px;padding:4px;border:1px solid var(--gold-line);',
+    '  background:var(--panel);border-radius:999px;margin-bottom:24px}',
+    '.ix-modes button{position:relative;z-index:1;border:0;background:none;font:inherit;font-size:12.5px;',
+    '  font-weight:700;color:var(--text-3);padding:8px 18px;border-radius:999px;cursor:pointer;transition:color .2s}',
+    '.ix-modes button:hover{color:var(--text-2)}',
+    '.ix-modes button.on{color:var(--gold-ink)}',
+    '.ix-slide{position:absolute;top:4px;bottom:4px;border-radius:999px;z-index:0;',
+    '  background:linear-gradient(180deg,var(--gold-a),var(--gold-b));box-shadow:var(--glow-gold);',
+    '  transition:left .3s cubic-bezier(.2,.8,.2,1),width .3s cubic-bezier(.2,.8,.2,1)}',
+
+    '.ix-h{font-size:10px;letter-spacing:.16em;text-transform:uppercase;font-weight:800;color:var(--text-3);',
+    '  margin:0 0 16px;display:flex;align-items:center;gap:11px}',
     '.ix-h:after{content:"";flex:1;height:1px;background:var(--gold-line)}',
+    '.ix-map{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 20px}',
+    '.ix-map button{width:27px;height:27px;border-radius:9px;border:1px solid var(--gold-line);background:var(--panel);',
+    '  font:inherit;font-size:10.5px;font-weight:800;color:var(--text-3);cursor:pointer;',
+    '  transition:color .15s,border-color .15s,transform .15s}',
+    '.ix-map button:hover{color:var(--k);border-color:var(--k);transform:translateY(-2px)}',
+    '.ix-map em{font-style:normal;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;',
+    '  color:var(--text-3);margin-right:5px}',
 
-    /* the workflow */
-    '.ix-two .ix-step,.ix-two .ix-bl{max-width:none}',
-    '.ix-key{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;font-weight:700;color:var(--text-3);margin:0 0 18px}',
-    '.ix-key s{text-decoration:none;display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}',
-    '.ix-step{position:relative;max-width:930px;padding:0 0 16px 62px;animation:ixUp .5s cubic-bezier(.2,.8,.2,1) both}',
-    '.ix-step:before{content:"";position:absolute;left:21px;top:46px;bottom:-2px;width:2px;',
-    '  background:linear-gradient(180deg,var(--k),var(--gold-line))}',
-    '.ix-step:last-child{padding-bottom:2px}.ix-step:last-child:before{display:none}',
-    '.ix-disc{position:absolute;left:0;top:0;width:44px;height:44px;border-radius:15px;display:flex;align-items:center;',
-    '  justify-content:center;font-size:15px;font-weight:800;background:var(--panel-2);border:1px solid var(--k);',
-    '  color:var(--k);letter-spacing:-.02em}',
-    '.ix-card{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:15px;background:var(--panel);',
-    '  padding:14px 17px 15px;transition:transform .16s,border-color .16s}',
-    '.ix-card:hover{transform:translateX(2px);border-color:var(--gold-line-hi)}',
-    '.ix-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--k);opacity:.75}',
+    /* the line */
+    '.ix-flow{position:relative;max-width:900px}',
+    '.ix-step{position:relative;padding:0 0 18px 64px}',
+    '.ix-step:before{content:"";position:absolute;left:21px;top:44px;bottom:-4px;width:2px;transform-origin:top;',
+    '  background:linear-gradient(180deg,var(--k),var(--gold-line));animation:ixDraw .5s ease both}',
+    '.ix-step:last-child{padding-bottom:0}.ix-step:last-child:before{display:none}',
+    '.ix-node{position:absolute;left:0;top:0;width:44px;height:44px;border-radius:50%;display:flex;',
+    '  align-items:center;justify-content:center;font-size:14px;font-weight:800;letter-spacing:-.02em;',
+    '  background:var(--bg1);border:2px solid var(--k);color:var(--k);z-index:1}',
+    '.ix-step:first-child .ix-node{animation:ixPulse 2.6s ease-in-out 1.2s 3}',
+    '.ix-conn{position:absolute;left:44px;top:21px;width:20px;height:2px;background:var(--k);opacity:.45}',
+    '.ix-card{position:relative;overflow:hidden;border:1px solid var(--gold-line);border-radius:16px;',
+    '  background:var(--panel);padding:15px 18px 16px;transition:transform .18s cubic-bezier(.2,.8,.2,1),',
+    '  border-color .18s,box-shadow .18s}',
+    '.ix-card:hover{transform:translateX(3px);border-color:var(--gold-line-hi);box-shadow:0 10px 26px rgba(0,0,0,.3)}',
+    '.ix-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--k)}',
     '.ix-kind{display:inline-flex;align-items:center;gap:7px;font-size:9.5px;text-transform:uppercase;',
-    '  letter-spacing:.1em;font-weight:800;color:var(--k);margin-bottom:8px}',
+    '  letter-spacing:.11em;font-weight:800;color:var(--k);margin-bottom:9px}',
     '.ix-kind s{text-decoration:none;width:6px;height:6px;border-radius:50%;background:var(--k)}',
-    '.ix-card .t{font-size:15px;font-weight:800;letter-spacing:-.012em;line-height:1.36}',
-    '.ix-card .d{font-size:13px;color:var(--text-2);font-weight:600;line-height:1.7;margin-top:6px}',
+    '.ix-card .t{font-size:15.5px;font-weight:800;letter-spacing:-.015em;line-height:1.36}',
+    '.ix-card .d{font-size:13px;color:var(--text-2);font-weight:600;line-height:1.72;margin-top:7px}',
     '.ix-card .d b,.ix-card .t b{color:var(--text);font-weight:800}',
-    '.ix-outs{display:grid;gap:7px;margin-top:12px}',
-    '.ix-out{border:1px solid var(--gold-line);border-radius:11px;padding:9px 12px;background:rgba(255,255,255,.02);',
-    '  font-size:12px;font-weight:600;color:var(--text-2);line-height:1.55}',
-    '.ix-out b{color:var(--text);font-weight:800}',
-    '.ix-out b:after{content:"\\2192";color:var(--k);margin:0 7px 0 8px;font-weight:800}',
+    '.ix-outs{display:grid;gap:8px;margin-top:13px}',
+    '.ix-out{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--gold-line);border-radius:12px;',
+    '  padding:10px 13px;background:rgba(255,255,255,.022);font-size:12px;font-weight:600;color:var(--text-2);line-height:1.55}',
+    '.ix-out b{color:var(--text);font-weight:800;flex:0 0 auto;max-width:46%}',
+    '.ix-out i{font-style:normal;color:var(--k);font-weight:800;flex:0 0 auto}',
+    '.ix-key{display:flex;gap:16px;flex-wrap:wrap;font-size:10.5px;font-weight:700;color:var(--text-3);margin:0 0 20px}',
+    '.ix-key s{text-decoration:none;display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}',
 
-    /* the bullets */
-    '.ix-bl{border:1px solid var(--gold-line);border-radius:15px;background:var(--panel);padding:15px 18px 16px;max-width:860px;',
-    '  margin-bottom:12px;animation:ixUp .5s cubic-bezier(.2,.8,.2,1) both}',
-    '.ix-bl h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;color:var(--gold-a);',
-    '  margin:0 0 11px;padding-bottom:10px;border-bottom:1px solid var(--gold-line)}',
+    /* bullets */
+    '.ix-bl{border:1px solid var(--gold-line);border-radius:16px;background:var(--panel);padding:16px 19px 17px;',
+    '  margin-bottom:13px;max-width:860px;transition:border-color .18s}',
+    '.ix-bl:hover{border-color:var(--gold-line-hi)}',
+    '.ix-bl h3{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;color:var(--acc);',
+    '  margin:0 0 12px;padding-bottom:11px;border-bottom:1px solid var(--gold-line)}',
     '.ix-bl ul{margin:0;padding:0;list-style:none}',
-    '.ix-bl li{position:relative;padding-left:18px;font-size:13px;color:var(--text-2);font-weight:600;',
-    '  line-height:1.74;margin:8px 0}',
-    '.ix-bl li:before{content:"";position:absolute;left:2px;top:10px;width:5px;height:5px;border-radius:50%;',
-    '  background:var(--gold-b);opacity:.75}',
+    '.ix-bl li{position:relative;padding-left:19px;font-size:13px;color:var(--text-2);font-weight:600;',
+    '  line-height:1.76;margin:9px 0}',
+    '.ix-bl li:before{content:"";position:absolute;left:3px;top:10px;width:5px;height:5px;border-radius:50%;',
+    '  background:var(--acc);opacity:.8}',
     '.ix-bl li b{color:var(--text);font-weight:800}',
-    '.ix-two{display:grid;grid-template-columns:1.04fr .96fr;gap:26px;align-items:start}',
-    '@media(max-width:980px){.ix-two{grid-template-columns:1fr;gap:10px}.ix-hero h1{font-size:27px}.ix-doc h2{font-size:23px}}',
+    '.ix-sub{margin:8px 0 3px;padding:0;list-style:none}',
+    '.ix-sub li{position:relative;padding-left:16px;font-size:12px;color:var(--text-3);font-weight:600;',
+    '  line-height:1.68;margin:6px 0}',
+    '.ix-sub li:before{content:"";position:absolute;left:2px;top:11px;width:7px;height:1.5px;border-radius:1px;',
+    '  background:var(--text-3);opacity:.7}',
+    '.ix-sub li b{color:var(--text-2);font-weight:800}',
+    '.ix-dl{display:grid;grid-template-columns:216px minmax(0,1fr);gap:1px;background:var(--gold-line);',
+    '  border:1px solid var(--gold-line);border-radius:16px;overflow:hidden;margin-bottom:13px;max-width:900px}',
+    '.ix-dl>div{background:var(--panel);padding:11px 16px}',
+    '.ix-dl .k{font-size:12px;font-weight:800;color:var(--acc);line-height:1.5}',
+    '.ix-dl .v{font-size:12.5px;font-weight:600;color:var(--text-2);line-height:1.7}',
+    '.ix-dl .v b{color:var(--text);font-weight:800}',
+    '@media(max-width:620px){.ix-dl{grid-template-columns:1fr}}',
+    '.ix-two{display:grid;grid-template-columns:1.02fr .98fr;gap:30px;align-items:start}',
+    '.ix-two .ix-flow,.ix-two .ix-bl{max-width:none}',
 
-    /* empty + footer */
-    '.ix-empty{border:1px dashed var(--gold-line);border-radius:18px;padding:54px 24px;text-align:center;background:rgba(255,255,255,.012)}',
-    '.ix-empty b{display:block;font-size:16px;font-weight:800;color:var(--text);margin-bottom:7px}',
-    '.ix-empty span{font-size:13px;color:var(--text-3);font-weight:600}',
-    '.ix-note{border:1px solid var(--gold-line);border-left:3px solid var(--gold-b);border-radius:13px;',
-    '  background:var(--panel-2);padding:13px 16px;font-size:12.5px;color:var(--text-2);font-weight:600;',
-    '  line-height:1.68;margin-top:26px}',
-    '.ix-note b{color:var(--text)}'
+    /* motion + small screens */
+    '.rv{opacity:0;transform:translateY(16px)}',
+    '.rv.in{opacity:1;transform:none;transition:opacity .55s cubic-bezier(.2,.8,.2,1),transform .55s cubic-bezier(.2,.8,.2,1)}',
+    '.ix-note{border:1px solid var(--gold-line);border-left:3px solid var(--gold-b);border-radius:14px;',
+    '  background:var(--panel-2);padding:14px 17px;font-size:12.5px;color:var(--text-2);font-weight:600;',
+    '  line-height:1.7;margin-top:30px}.ix-note b{color:var(--text)}',
+    '@media(max-width:1080px){',
+    '  .ix{grid-template-columns:1fr;gap:16px}',
+    '  .ix-rail{position:static;max-height:none;overflow:visible}',
+    '  .ix-two{grid-template-columns:1fr;gap:12px}',
+    '  .ix-hero h1{font-size:30px}.ix-cover h2{font-size:24px}.ix-hero{padding:26px 22px 24px}',
+    '  .ix-cover{padding:22px 20px 20px}}'
   ].join(''));
 
   /* ------------------------------------------------------------------ helpers */
   var HUE = { blue: 'var(--blue)', gold: 'var(--gold-b)', warn: 'var(--warn)', ok: 'var(--ok)', bad: 'var(--bad)' };
+  var SOFT = { blue: 'rgba(61,155,240,.12)', gold: 'rgba(233,169,60,.12)', warn: 'rgba(255,159,67,.12)',
+               ok: 'rgba(63,207,142,.12)', bad: 'rgba(240,96,90,.12)' };
   var KIND = {
-    start:  ['it starts here',        'var(--text-3)'],
-    person: ['somebody does it',      'var(--blue)'],
-    auto:   ['the system does it',    'var(--ok)'],
-    check:  ['a question',            'var(--gold-a)'],
+    start:  ['it starts here',         'var(--text-3)'],
+    person: ['somebody does it',       'var(--blue)'],
+    auto:   ['the system does it',     'var(--ok)'],
+    check:  ['a question',             'var(--gold-a)'],
     stop:   ['a rule nothing crosses', 'var(--bad)']
   };
+  var MODES = [['flow', 'Workflow'], ['bullets', 'Bullet points'], ['both', 'Both']];
 
   function ixOf(k) { for (var i = 0; i < SECTIONS.length; i++) { if (SECTIONS[i].key === k) { return SECTIONS[i]; } } return null; }
   function ixDept(k) { for (var i = 0; i < DEPTS.length; i++) { if (DEPTS[i].keys.indexOf(k) >= 0) { return DEPTS[i]; } } return null; }
-  function ixLive(d) { var o = []; for (var i = 0; i < d.keys.length; i++) { if (ixOf(d.keys[i])) { o.push(d.keys[i]); } } return o; }
+  function ixLive(d) { var o = [], i; for (i = 0; i < d.keys.length; i++) { if (ixOf(d.keys[i])) { o.push(d.keys[i]); } } return o; }
   function ixPlain(s) { return String(s || '').replace(/<[^>]+>/g, ''); }
   function ixText(sec) {
     var t = [sec.label, sec.what, sec.who, sec.source], i, j;
     for (i = 0; i < sec.flow.length; i++) { t.push(sec.flow[i].t, sec.flow[i].d); }
     for (i = 0; i < sec.bullets.length; i++) {
       t.push(sec.bullets[i].h);
-      for (j = 0; j < sec.bullets[i].items.length; j++) { t.push(sec.bullets[i].items[j]); }
+      for (j = 0; j < sec.bullets[i].items.length; j++) {
+        var it = sec.bullets[i].items[j];
+        if (typeof it === 'string') { t.push(it); }
+        else { t.push(it.t); if (it.sub) { t = t.concat(it.sub); } }
+      }
+    }
+    for (i = 0; sec.detail && i < sec.detail.length; i++) {
+      t.push(sec.detail[i].h);
+      if (sec.detail[i].rows) {
+        for (j = 0; j < sec.detail[i].rows.length; j++) { t.push(sec.detail[i].rows[j][0], sec.detail[i].rows[j][1]); }
+      }
+      if (sec.detail[i].items) { t = t.concat(sec.detail[i].items); }
     }
     return ixPlain(t.join(' \u00b7 '));
   }
-  function ixHit(sec, q) {
+  function ixSnip(sec, q) {
     var t = ixText(sec), i = t.toLowerCase().indexOf(q);
     if (i < 0) { return ''; }
-    var a = Math.max(0, i - 34), s = (a ? '\u2026' : '') + t.slice(a, i) +
-      '<em>' + t.slice(i, i + q.length) + '</em>' + t.slice(i + q.length, i + q.length + 56) + '\u2026';
-    return '<span class="ix-hit">' + s + '</span>';
+    var a = Math.max(0, i - 30);
+    return (a ? '\u2026' : '') + esc(t.slice(a, i)) + '<em>' + esc(t.slice(i, i + q.length)) + '</em>' +
+      esc(t.slice(i + q.length, i + q.length + 60)) + '\u2026';
+  }
+  function ixHits(q) {
+    var out = [], i;
+    for (i = 0; i < SECTIONS.length; i++) {
+      if (ixText(SECTIONS[i]).toLowerCase().indexOf(q) >= 0) { out.push(SECTIONS[i]); }
+    }
+    return out;
   }
 
-  /* ------------------------------------------------------------------ drawing */
+  /* ------------------------------------------------------------------ pieces */
   function ixFlow(sec) {
-    var h = '<div class="ix-h">The workflow</div><div class="ix-key">', k;
+    var h = '<div class="ix-h">The workflow</div><div class="ix-key">', k, i, j;
     for (k in KIND) { if (KIND.hasOwnProperty(k) && k !== 'start') {
       h += '<span><s style="background:' + KIND[k][1] + '"></s>' + KIND[k][0] + '</span>';
     } }
-    h += '</div>';
-    for (var i = 0; i < sec.flow.length; i++) {
+    h += '</div><div class="ix-map"><em>Jump</em>';
+    for (i = 0; i < sec.flow.length; i++) {
+      h += '<button data-j="' + i + '" style="--k:' + (KIND[sec.flow[i].k] || KIND.auto)[1] + '">' + (i + 1) + '</button>';
+    }
+    h += '</div><div class="ix-flow">';
+    for (i = 0; i < sec.flow.length; i++) {
       var s = sec.flow[i], kk = KIND[s.k || 'auto'] || KIND.auto;
-      h += '<div class="ix-step" style="--k:' + kk[1] + ';animation-delay:' + (i * 0.045).toFixed(3) + 's">' +
-        '<div class="ix-disc">' + (i + 1) + '</div><div class="ix-card">' +
+      h += '<div class="ix-step rv" id="ixS' + i + '" style="--k:' + kk[1] + ';transition-delay:' + (i * 0.03).toFixed(2) + 's">' +
+        '<div class="ix-node">' + (i + 1) + '</div><span class="ix-conn"></span><div class="ix-card">' +
         '<span class="ix-kind"><s></s>' + kk[0] + '</span>' +
         '<div class="t">' + s.t + '</div>' + (s.d ? '<div class="d">' + s.d + '</div>' : '');
       if (s.outs && s.outs.length) {
         h += '<div class="ix-outs">';
-        for (var j = 0; j < s.outs.length; j++) { h += '<div class="ix-out"><b>' + s.outs[j].a + '</b>' + s.outs[j].b + '</div>'; }
+        for (j = 0; j < s.outs.length; j++) {
+          h += '<div class="ix-out"><b>' + s.outs[j].a + '</b><i>\u2192</i><span>' + s.outs[j].b + '</span></div>';
+        }
         h += '</div>';
       }
       h += '</div></div>';
     }
-    return h;
+    return h + '</div>';
   }
 
   function ixBullets(sec) {
-    var h = '<div class="ix-h">In short</div>';
-    for (var i = 0; i < sec.bullets.length; i++) {
+    var h = '<div class="ix-h">In short</div>', i, j;
+    for (i = 0; i < sec.bullets.length; i++) {
       var b = sec.bullets[i];
-      h += '<div class="ix-bl" style="animation-delay:' + (i * 0.06).toFixed(2) + 's"><h3>' + b.h + '</h3><ul>';
-      for (var j = 0; j < b.items.length; j++) { h += '<li>' + b.items[j] + '</li>'; }
+      h += '<div class="ix-bl rv" style="transition-delay:' + (i * 0.05).toFixed(2) + 's"><h3>' + b.h + '</h3><ul>';
+      for (j = 0; j < b.items.length; j++) {
+        var it = b.items[j];
+        if (typeof it === 'string') { h += '<li>' + it + '</li>'; continue; }
+        h += '<li>' + it.t;
+        if (it.sub && it.sub.length) {
+          h += '<ul class="ix-sub">';
+          for (var z = 0; z < it.sub.length; z++) { h += '<li>' + it.sub[z] + '</li>'; }
+          h += '</ul>';
+        }
+        h += '</li>';
+      }
       h += '</ul></div>';
     }
     return h;
   }
 
-  function ixPaintPicker() {
-    var g = document.getElementById('ixGrid');
-    if (!g) { return; }
-    var q = IX.q.trim().toLowerCase(), h = '', i, sec, d;
-    if (q) {
-      for (i = 0; i < SECTIONS.length; i++) {
-        sec = SECTIONS[i];
-        if (ixText(sec).toLowerCase().indexOf(q) < 0) { continue; }
-        d = ixDept(sec.key);
-        h += '<button class="ix-chip' + (IX.sec === sec.key ? ' on' : '') + '" data-k="' + sec.key + '"' +
-          ' style="--k:' + (d ? HUE[d.hue] : 'var(--gold-b)') + '"><s></s><span><u>' + esc(sec.label) + '</u>' +
-          ixHit(sec, q) + '</span></button>';
+  function ixDetail(sec) {
+    if (!sec.detail || !sec.detail.length) { return ''; }
+    var h = '<div class="ix-h">The detail</div>', i, j, b;
+    for (i = 0; i < sec.detail.length; i++) {
+      b = sec.detail[i];
+      if (b.rows && b.rows.length) {
+        h += '<div class="ix-bl rv" style="padding:16px 19px 6px"><h3>' + b.h + '</h3><div class="ix-dl">';
+        for (j = 0; j < b.rows.length; j++) {
+          h += '<div class="k">' + b.rows[j][0] + '</div><div class="v">' + b.rows[j][1] + '</div>';
+        }
+        h += '</div></div>';
+      } else if (b.items && b.items.length) {
+        h += '<div class="ix-bl rv"><h3>' + b.h + '</h3><ul>';
+        for (j = 0; j < b.items.length; j++) { h += '<li>' + b.items[j] + '</li>'; }
+        h += '</ul></div>';
       }
-      g.innerHTML = h || '<div class="ix-empty"><b>Nothing matches that</b><span>Try a shorter word \u2014 the search looks inside every rule on every page.</span></div>';
-      return;
     }
-    var dept = null;
-    for (i = 0; i < DEPTS.length; i++) { if (DEPTS[i].name === IX.dept) { dept = DEPTS[i]; } }
-    if (!dept) { g.innerHTML = ''; return; }
-    var keys = ixLive(dept);
-    for (i = 0; i < keys.length; i++) {
-      sec = ixOf(keys[i]);
-      h += '<button class="ix-chip' + (IX.sec === sec.key ? ' on' : '') + '" data-k="' + sec.key + '"' +
-        ' style="--k:' + HUE[dept.hue] + '"><s></s><u>' + esc(sec.label) + '</u></button>';
-    }
-    g.innerHTML = h;
+    return h;
   }
 
-  function ixPaintDoc() {
-    var host = document.getElementById('ixBody');
-    if (!host) { return; }
-    var sec = IX.sec ? ixOf(IX.sec) : null;
-    if (!sec) {
-      host.innerHTML = '<div class="ix-empty"><b>Pick a page above</b>' +
-        '<span>Press a department, then the page you want \u2014 or search every rule at once.</span></div>';
-      return;
+  function ixLanding() {
+    var n = SECTIONS.length, steps = 0, i, d, keys, names;
+    for (i = 0; i < SECTIONS.length; i++) { steps += SECTIONS[i].flow.length; }
+    var h = '<div class="ix-hero"><h1>All <em>instructions</em></h1>' +
+      '<p>Every rule the portal actually runs, page by page \u2014 drawn as a workflow you can follow, and ' +
+      'written out as bullet points you can check in a second. Nothing here is how it ought to work: each ' +
+      'entry was read off the running system and carries the day it was last checked.</p>' +
+      '<div class="ix-stats">' +
+      '<div class="ix-stat"><b>' + n + '</b><span>pages documented</span></div>' +
+      '<div class="ix-stat"><b>' + steps + '</b><span>steps drawn</span></div>' +
+      '<div class="ix-stat"><b>' + DEPTS.length + '</b><span>departments</span></div>' +
+      '<div class="ix-stat"><b>21 Dec 2026</b><span>last checked</span></div></div></div>';
+    h += '<div class="ix-h">Where would you like to start?</div><div class="ix-cards">';
+    for (i = 0; i < DEPTS.length; i++) {
+      d = DEPTS[i]; keys = ixLive(d); names = [];
+      for (var j = 0; j < keys.length && j < 4; j++) { names.push(ixOf(keys[j]).label); }
+      h += '<button class="ix-dcard rv" data-d="' + esc(d.name) + '" style="--dc:' + HUE[d.hue] + ';--dsoft:' + SOFT[d.hue] + ';' +
+        'transition-delay:' + (i * 0.035).toFixed(2) + 's"><s></s><i>' + keys.length + '</i><b>' + esc(d.name) + '</b>' +
+        '<span>' + esc(names.join(' \u00b7 ')) + (keys.length > 4 ? ' \u00b7 and ' + (keys.length - 4) + ' more' : '') +
+        '</span></button>';
     }
-    if (!IX.mode) {
-      host.innerHTML = '<div class="ix-empty"><b>How would you like to read it?</b>' +
-        '<span>Workflow to follow it step by step \u00b7 Bullet points to check one fact \u00b7 Both to learn the page properly.</span></div>';
-      return;
-    }
-    var d = ixDept(sec.key);
-    var head = '<div class="ix-doc">' +
-      '<div class="ix-kicker">' + esc(d ? d.name : 'The portal') + '</div>' +
-      '<h2>' + esc(sec.label) + '</h2>' +
-      '<p class="ix-lead">' + sec.what + '</p>' +
+    return h + '</div>';
+  }
+
+  function ixPage(sec) {
+    var d = ixDept(sec.key), keys = d ? ixLive(d) : [], at = keys.indexOf(sec.key) + 1, i;
+    var h = '<div class="ix-cover"><s></s><div class="ix-crumb">' + esc(d ? d.name : 'The portal') +
+      (at ? '<u>page ' + at + ' of ' + keys.length + '</u>' : '') + '</div>' +
+      '<h2>' + esc(sec.label) + '</h2><p class="ix-lead">' + sec.what + '</p>' +
       '<div class="ix-facts">' +
-        '<div class="ix-fact"><u>Who opens it</u>' + sec.who + '</div>' +
-        '<div class="ix-fact"><u>Where its figures come from</u>' + sec.source + '</div>' +
-        '<div class="ix-fact"><u>Last checked against the system</u>' + esc(sec.checked) + '</div>' +
-      '</div>';
-    var body;
-    if (IX.mode === 'flow') { body = ixFlow(sec); }
-    else if (IX.mode === 'bullets') { body = ixBullets(sec); }
-    else { body = '<div class="ix-two"><div>' + ixFlow(sec) + '</div><div>' + ixBullets(sec) + '</div></div>'; }
-    host.innerHTML = head + body + '</div>';
-  }
-
-  function ixMark() {
-    var i, b = document.querySelectorAll('#ixRoot .ix-pill');
-    for (i = 0; i < b.length; i++) {
-      var dd = b[i].getAttribute('data-d'), mm = b[i].getAttribute('data-m');
-      b[i].className = 'ix-pill' + ((dd && dd === IX.dept) || (mm && mm === IX.mode) ? ' on' : '');
+        '<div class="ix-fact"><u>Who opens it</u><b>' + sec.who + '</b></div>' +
+        '<div class="ix-fact"><u>Where its figures come from</u><b>' + sec.source + '</b></div>' +
+        '<div class="ix-fact"><u>Last checked</u><b>' + esc(sec.checked) + '</b></div>' +
+      '</div></div>';
+    h += '<div class="ix-modes" id="ixModes"><span class="ix-slide" id="ixSlide"></span>';
+    for (i = 0; i < MODES.length; i++) {
+      h += '<button data-m="' + MODES[i][0] + '"' + (IX.mode === MODES[i][0] ? ' class="on"' : '') + '>' + MODES[i][1] + '</button>';
     }
+    h += '</div>';
+    if (IX.mode === 'flow') { h += ixFlow(sec) + ixDetail(sec); }
+    else if (IX.mode === 'bullets') { h += ixBullets(sec) + ixDetail(sec); }
+    else { h += '<div class="ix-two"><div>' + ixFlow(sec) + '</div><div>' + ixBullets(sec) + ixDetail(sec) + '</div></div>'; }
+    return h;
   }
 
-  function ixAll() { ixMark(); ixPaintPicker(); ixPaintDoc(); }
+  function ixResults(q) {
+    var hits = ixHits(q), h, i;
+    h = '<div class="ix-h">' + hits.length + (hits.length === 1 ? ' page mentions' : ' pages mention') + ' \u201c' + esc(q) + '\u201d</div>';
+    if (!hits.length) {
+      return h + '<div class="ix-note">Nothing matches that. Try a shorter word \u2014 the search reads every ' +
+        'rule on every page, so \u201cbrake\u201d finds more than \u201cthe \u00a32 brake rule\u201d.</div>';
+    }
+    h += '<div class="ix-cards">';
+    for (i = 0; i < hits.length; i++) {
+      var d = ixDept(hits[i].key);
+      h += '<button class="ix-dcard rv" data-k="' + hits[i].key + '" style="--dc:' + (d ? HUE[d.hue] : 'var(--gold-b)') +
+        ';--dsoft:' + (d ? SOFT[d.hue] : 'rgba(233,169,60,.12)') + ';transition-delay:' + (i * 0.03).toFixed(2) + 's">' +
+        '<s></s><b>' + esc(hits[i].label) + '</b><span>' + ixSnip(hits[i], q) + '</span></button>';
+    }
+    return h + '</div>';
+  }
+
+  /* ------------------------------------------------------------------ painting */
+  function ixRail() {
+    var nav = document.getElementById('ixNav');
+    if (!nav) { return; }
+    var q = IX.q.trim().toLowerCase(), h = '', i, j, d, keys, sec;
+    if (q) {
+      var hits = ixHits(q);
+      if (!hits.length) { nav.innerHTML = '<div class="ix-none">No rule matches that.</div>'; return; }
+      for (i = 0; i < hits.length; i++) {
+        h += '<button class="ix-res" data-k="' + hits[i].key + '"><u>' + esc(hits[i].label) + '</u>' +
+          '<span>' + ixSnip(hits[i], q) + '</span></button>';
+      }
+      nav.innerHTML = h;
+      return;
+    }
+    for (i = 0; i < DEPTS.length; i++) {
+      d = DEPTS[i]; keys = ixLive(d);
+      var open = (IX.dept === d.name);
+      h += '<button class="ix-dept' + (open ? ' open' : '') + '" data-d="' + esc(d.name) + '" style="--dc:' + HUE[d.hue] + '">' +
+        '<s></s>' + esc(d.name) + '<i>' + keys.length + '</i></button>';
+      if (open) {
+        h += '<div class="ix-pages">';
+        for (j = 0; j < keys.length; j++) {
+          sec = ixOf(keys[j]);
+          h += '<button class="ix-page' + (IX.sec === sec.key ? ' on' : '') + '" data-k="' + sec.key + '">' +
+            esc(sec.label) + '</button>';
+        }
+        h += '</div>';
+      }
+    }
+    nav.innerHTML = h;
+  }
+
+  function ixSlide() {
+    var wrap = document.getElementById('ixModes'), sl = document.getElementById('ixSlide');
+    if (!wrap || !sl) { return; }
+    var on = wrap.querySelector('button.on');
+    if (!on) { sl.style.width = '0'; return; }
+    sl.style.left = on.offsetLeft + 'px';
+    sl.style.width = on.offsetWidth + 'px';
+  }
+
+  function ixReveal(root) {
+    var els = root.querySelectorAll('.rv'), i;
+    function showAll() { for (i = 0; i < els.length; i++) { els[i].className += ' in'; } }
+    if (!window.IntersectionObserver) { showAll(); return; }
+    var io = new IntersectionObserver(function (es) {
+      for (var n = 0; n < es.length; n++) {
+        if (es[n].isIntersecting) { es[n].target.classList.add('in'); io.unobserve(es[n].target); }
+      }
+    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
+    for (i = 0; i < els.length; i++) { io.observe(els[i]); }
+    /* a container the observer cannot see must never leave the page blank */
+    setTimeout(function () {
+      var left = root.querySelectorAll('.rv:not(.in)');
+      for (var n = 0; n < left.length; n++) { left[n].classList.add('in'); }
+    }, 1400);
+  }
+
+  function ixMain() {
+    var m = document.getElementById('ixMain'), root = document.getElementById('ixRoot');
+    if (!m) { return; }
+    var q = IX.q.trim().toLowerCase(), sec = IX.sec ? ixOf(IX.sec) : null, d = sec ? ixDept(sec.key) : null;
+    if (root) { root.className = 'ix' + (d ? ' d-' + d.hue : ''); }
+    if (sec) { m.innerHTML = ixPage(sec); ixSlide(); }
+    else if (q) { m.innerHTML = ixResults(q); }
+    else { m.innerHTML = ixLanding(); }
+    ixReveal(m);
+  }
+
+  function ixAll() { ixRail(); ixMain(); }
 
   VIEWS.instructions = {
     label: 'All instructions',
@@ -34705,59 +35668,57 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     roles: '*',
     icon: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15.5H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M9 7.5h7M9 11h7M9 14.5h4"/>',
     render: function () {
-      var i, d, n = 0, steps = 0;
-      for (i = 0; i < SECTIONS.length; i++) { n++; steps += SECTIONS[i].flow.length; }
-      var h = '<div class="ix" id="ixRoot">';
-      h += '<div class="ix-hero enter d1"><h1>All <em>instructions</em></h1>' +
-        '<p>Every rule and regulation the portal actually runs, page by page \u2014 drawn as a workflow you can ' +
-        'follow step by step, and written out as bullet points you can check in a second. Nothing here is a ' +
-        'summary of how it ought to work: each entry was read off the running system, and carries the day it ' +
-        'was last checked.</p><div class="ix-stats">' +
-        '<div class="ix-stat"><b>' + n + '</b><span>pages documented</span></div>' +
-        '<div class="ix-stat"><b>' + steps + '</b><span>steps drawn</span></div>' +
-        '<div class="ix-stat"><b>' + DEPTS.length + '</b><span>departments</span></div>' +
-        '<div class="ix-stat"><b>21 Dec 2026</b><span>last checked</span></div>' +
-        '</div></div>';
-      h += '<div class="enter d2">';
-      h += '<input class="ix-find" id="ixFind" type="search" placeholder="\u2315   Search every rule on every page \u2014 \u201c\u00a32 brake\u201d, \u201crefund\u201d, \u201cmidnight\u201d, \u201clocked\u201d\u2026">';
-      h += '<div class="ix-lab">The department</div><div class="ix-row">';
-      for (i = 0; i < DEPTS.length; i++) {
-        d = DEPTS[i];
-        h += '<button class="ix-pill" data-d="' + esc(d.name) + '">' + esc(d.name) +
-          '<i>' + ixLive(d).length + '</i></button>';
-      }
-      h += '</div><div class="ix-grid" id="ixGrid"></div>';
-      h += '<div class="ix-lab">How to read it</div><div class="ix-row">' +
-        '<button class="ix-pill" data-m="flow">Workflow</button>' +
-        '<button class="ix-pill" data-m="bullets">Bullet points</button>' +
-        '<button class="ix-pill" data-m="both">Both</button></div></div>';
-      h += '<div id="ixBody" class="enter d3"></div>';
-      h += '<div class="ix-note enter d3"><b>Kept up to date by law, not by memory.</b> Every entry carries the day it ' +
-        'was last read against the running system. The repository\u2019s own standing rules say that when a rule, a ' +
-        'timing, a threshold or a page changes, the matching entry here changes in the same commit \u2014 a rule that ' +
-        'runs and is not written here is a rule nobody can follow.</div>';
-      return h + '</div>';
+      return '<div class="ix" id="ixRoot">' +
+        '<aside class="ix-rail enter d1">' +
+          '<div class="ix-brand">The index<s></s>' + SECTIONS.length + '</div>' +
+          '<input class="ix-find" id="ixFind" type="search" placeholder="Search every rule\u2026">' +
+          '<nav id="ixNav"></nav>' +
+          '<div class="ix-note" style="margin-top:22px;font-size:11.5px;line-height:1.65"><b>Always current.</b> ' +
+          'When a rule, a timing or a page changes, its entry here changes in the same commit \u2014 a rule that ' +
+          'runs and is not written here is a rule nobody can follow.</div>' +
+        '</aside>' +
+        '<main class="ix-main enter d2" id="ixMain"></main>' +
+      '</div>';
     },
     init: function () {
       var root = document.getElementById('ixRoot');
       if (!root) { return; }
       root.addEventListener('click', function (e) {
-        var t = e.target, el = null;
+        var t = e.target, el = null, a;
         while (t && t !== root) {
-          if (t.getAttribute && (t.getAttribute('data-d') || t.getAttribute('data-m') || t.getAttribute('data-k'))) { el = t; break; }
+          if (t.getAttribute) {
+            a = t.getAttribute('data-d') || t.getAttribute('data-k') || t.getAttribute('data-m') || t.getAttribute('data-j');
+            if (a !== null && a !== undefined && a !== '') { el = t; break; }
+          }
           t = t.parentNode;
         }
         if (!el) { return; }
-        var d = el.getAttribute('data-d'), m = el.getAttribute('data-m'), k = el.getAttribute('data-k');
-        if (d) { IX.dept = (IX.dept === d ? '' : d); IX.q = ''; var f = document.getElementById('ixFind'); if (f) { f.value = ''; } IX.sec = ''; }
-        if (m) { IX.mode = (IX.mode === m ? '' : m); }
-        if (k) { IX.sec = (IX.sec === k ? '' : k); if (IX.sec && !IX.mode) { IX.mode = 'both'; } }
+        var d = el.getAttribute('data-d'), k = el.getAttribute('data-k'),
+            m = el.getAttribute('data-m'), j = el.getAttribute('data-j');
+        if (j !== null) {
+          var st = document.getElementById('ixS' + j);
+          if (st) { st.classList.add('in'); st.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+          return;
+        }
+        if (d) { IX.dept = (IX.dept === d ? '' : d); IX.sec = ''; IX.q = '';
+                 var f = document.getElementById('ixFind'); if (f) { f.value = ''; } }
+        if (k) { IX.sec = k; var dd = ixDept(k); if (dd) { IX.dept = dd.name; } if (!IX.mode) { IX.mode = 'flow'; } }
+        if (m) { IX.mode = m; }
         ixAll();
+        if (k || m) {
+          var mn = document.getElementById('ixMain');
+          if (mn && k && mn.scrollIntoView) { mn.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        }
       });
       var find = document.getElementById('ixFind');
       if (find) {
-        find.addEventListener('input', function () { IX.q = this.value || ''; if (IX.q.trim()) { IX.dept = ''; } ixAll(); });
+        find.addEventListener('input', function () {
+          IX.q = this.value || '';
+          if (IX.q.trim()) { IX.sec = ''; IX.dept = ''; }
+          ixAll();
+        });
       }
+      window.addEventListener('resize', ixSlide);
       ixAll();
     }
   };
