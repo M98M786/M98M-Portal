@@ -400,7 +400,7 @@
         var pktEnd = cpStr(w.end_pkt) && w.end_pkt !== w.start_pkt ? '–' + fmtPkt(w.end_pkt, false) : '';
         return '<div class="tl-row"><span class="k">' + esc(cpStr(w.label)) + '</span>' +
           '<span><b class="num">' + esc(pkt + pktEnd) + ' PKT</b>' +
-          '<div class="cp-sub">' + esc(cpStr(w.who)) + '</div></span></div>';
+          '<div class="cp-sub">' + esc(cpStr(w.who).replace(/^Umar — /, 'Lister — ')) + '</div></span></div>';
       }).join('') +
     '</div>';
   }

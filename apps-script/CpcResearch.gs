@@ -36,8 +36,8 @@ const CPC_U_STATUS = ['CPC Update For Zain ', 'Added In General ', 'Added in CPC
 const CPC_UK_TZ = 'Europe/London';
 const CPC_PKT_TZ = 'Asia/Karachi';
 const CPC_WINDOWS = [
-  { key: 'listing_live_uk', day: 0, from: [19, 0], to: [19, 0], label: '7:00 PM UK', who: 'Umar — dummy listing goes live' },
-  { key: 'revision_72h_uk', day: 3, from: [13, 0], to: [17, 0], label: '1:00–5:00 PM UK', who: 'Umar — real revision, 72 hours later' },
+  { key: 'listing_live_uk', day: 0, from: [19, 0], to: [19, 0], label: '7:00 PM UK', who: 'Lister — dummy listing goes live' },
+  { key: 'revision_72h_uk', day: 3, from: [13, 0], to: [17, 0], label: '1:00–5:00 PM UK', who: 'Lister — real revision, 72 hours later' },
   { key: 'campaign_testing_uk', day: 3, from: [17, 0], to: [22, 0], label: '5:00–10:00 PM UK', who: 'Zain — campaign testing window' },
 ];
 
