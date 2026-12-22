@@ -1932,3 +1932,43 @@ order page still withholds it.
   Rows read "Protected top seller: no rule touches it" on Where / Peak / Product history.
 - Protected set after the first refresh: see chat / `switch-on-2026-12-21/protected-list-22dec.json`. The Rugged case is a
   hand row as well as an auto one. Stop-page editing of the three thresholds is not built yet (change via syncConfig).
+
+## 2026-12-23 00:00 UTC · MAC · REVISION UPDATES PAGE + the revision agent's doors + the Windows agent's prescript (b0233fb, 052ba07)
+
+- **Owner (23 Dec, long):** the workflow is not complete until a live AI agent revises — the agent (his other Claude, on Windows,
+  every child account signed in, eBay API connected) must open Chrome, download the Smart campaign's SQR, revise at 72 hours
+  with the campaign untouched, revise again at 7 days with the 7-day SQR and build the SQR campaign, obey every "which we do /
+  which we don't" rule, and signal the portal so the portal carries on. Mid-turn: a portal page "Revision updates" — when the item
+  went live, how many sit in the 72-hour revision, how many are coming, how many in the 7-day one, how many archived, the agent's
+  own updates live; Product history to show the last revision. He approved "both parts" (prescript + page).
+- **Engine (gate clean vs 4ac603d, no DDL change):** `adsRevisionQueue` now defaults to `status:'open'` — every hand-over not yet
+  back or skipped whose listing really waits (stage checked), with `protected`, `hours_waiting`, `qty`, `sqr_campaign_id` and a
+  `not_waiting_any_more` count; `'due'` = untouched by the agent, `'all'` = everything. New `adsRevisionProgress {by, rows:[{item_id,
+  stage rev1|rev2, step picked|sqr|proposed|approved|revised|campaign|skipped|note, note, detail}]}` — the step lands on the
+  hand-over row (status/note/plan_json; `note` changes no status) and in `adtool_ppc_events` under rule `AGENT`, so Product history,
+  the Changes report and the command centre carry it with no second table; a row without a hand-over or with an unknown step is
+  refused by name. `adsRevisionBack` says when the refusal is a protected top seller. New page action `adtoolRevisionBoard`
+  (Advertising Manager / Management / Ops Head / Team Lead; the same answer under `adsPpcProbe {board:1}`) = `adtPpcRevisionBoard`:
+  counts (in 72-h revision now, coming + within 24 h, in 7-day revision, coming, revised rev1/rev2/today, left paused by the agent,
+  out after the last £5, archived, left alone at ROAS ≥ 5, protected in the rules, agent working, waiting over 24 h), one row per
+  listing the rules know (live day, day 1, both revisions, stage, agent's last step, last revision) and the AGENT + hand-over log.
+  Order of judgement: not active on eBay → archived; protected → protected; then the stages. `adtPpcListingBlock` adds
+  `last_revision` and `agent_last_step`.
+- **Frontend:** `frontend/view-adtool-revisions.js` — "Revision updates" (VIEWS.adtoolRevisions, order 52.5, both Advertising nav
+  lists, `adtoolRevisionBoard` in ENGINE_ACTIONS): ten tiles that filter the table, find box, the log, five-minute refresh,
+  read-only. Product history's PPC panel: "Last revision: 72-hour/7-day on <when> by <who> · SQR campaign …" and the agent's
+  latest step when newer. Pages 20261222-2352.
+- **First board (22 Dec 23:50 UK):** 78 listings waiting at 72 hours (41 over 24 h — the agent has never run; Sir Hasib 18, HAFIZA
+  16, Azhar 16, Saif 15, Amna 14), 1 archived (ended on eBay while waiting), 0 coming (the only listings that went live 19–22 Dec
+  are Yaseen Bhai's and Rabia Masood's, which the owner keeps out of the rules), 1 coming to 7 days, 7 left alone at ROAS ≥ 5,
+  6 top sellers taken out of the rules by the protect refresh, 105 protected in all. The progress door was exercised once with a
+  `note` step on one waiting listing ("door test by the portal, nothing changed") — visible in the log, status untouched.
+- **The prescript** (not in the repo): `M98M-Advertising-Tool-handover/switch-on-2026-12-21/REVISION-AGENT-PRESCRIPT.md`, copy in
+  the owner's Downloads. Runs 07:00 and 14:00 UK; queue → `picked` → SQR (Chrome Seller Hub export, campaign life for rev1 / 7 days
+  for rev2, API pull as fallback) → one batch proposal table → "go for it" → title + description only → hand back. rev1 never touches
+  the campaign, the listing's place in it or the price; rev2 = second revision + the SQR keyword campaign (£3/day, manual, fixed
+  bids) with its `campaign_id` in the hand-back; "nothing to change" = hand back with `note "no change: …"`; must stay paused =
+  `skipped` with the reason. Never items that are out, protected, or on the hand-worked accounts.
+- **Not done / for the owner:** the agent itself runs on Windows under his other Claude — nothing here starts it; the 78 stay paused
+  until it hands them back. Stop-page editing of the protect thresholds still pending; the open decisions of 22 Dec (Rule 16,
+  the 551 Dynamic re-adds, the 280-listing cut list) unchanged.
