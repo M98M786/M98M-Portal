@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-1428';
+var BUILD = '20261222-1709';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -34044,7 +34044,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Chasing', 'An order older than one business day with no AliExpress order and no link sends a letter to the Order Processors and the Ops Head, and again each time the pile grows by ten.'] ] }
       ],
       what: 'One UK day of orders: which are bought on AliExpress, why the rest were left, and what was spent.',
-      who: 'Management, Ops Head, Team Lead', source: 'The day tabs of the order books, with eBay\u2019s order list behind them',
+      who: 'Management, Ops Head, Team Lead and every Order Processor', source: 'The day tabs of the order books, with eBay\u2019s order list behind them',
       flow: [
         { k: 'start', t: 'An order lands on eBay', d: 'It joins the UK day it came on.' },
         { k: 'check', t: 'Can it be bought?', d: 'A cancel request, no link, or an unpaid order stops it, and the account\u2019s box says which.',
@@ -34063,7 +34063,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'The money', items: [
           'Top right: order cost, cancelled orders already paid for, and the total of the two \u2014 for the orders that came that day.',
           'The table: every account against every order day, and the total spent on the day. It holds only what is written in the sheets.',
-          'Only roles allowed to see item cost see any of it.' ] }
+          'Everybody who can open the page sees all of it: costs, totals, eBay sales value and the buyer\u2019s name (owner, 22 December).' ] }
       ] },
 
     { key: 'priceDesk', label: 'Price revision', checked: '22 Dec 2026',
@@ -39581,7 +39581,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
  * grows with it: it is the cost of exactly the orders counted as processed.
  * CSS prefix `op-` (shared-view-file law). */
 (function () {
-  var OP_ROLES = ['Management', 'Ops Head', 'Team Lead'];
+  /* 22 Dec 2026 (owner): opened whole to the Order Processors; nothing on it is hidden from them */
+  var OP_ROLES = ['Management', 'Ops Head', 'Team Lead', 'Order Processor'];
   var OP = { day: '', account: '', filter: '', buy: '', data: null, err: '', loading: false, key: 0 };
 
   VIEW_CSS.push(

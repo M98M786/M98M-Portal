@@ -1905,3 +1905,11 @@ carries it, against the comment above that action.
 - Open for the owner: the night rule's shared-budget problem (pause at campaign level / move the 479 into a campaign of their
   own / lower the budgets of the all-listings campaigns at 21:59); the Morning rows' second ads (pause outside the session or
   take them out of the all-listings campaigns).
+
+## 2026-12-22 17:30 UTC · WINDOWS · Order processing opened to the Order Processors, nothing hidden
+
+**Owner:** share the page with every order processor and with Husnain, and hide no element of it from them.
+
+`OP_ROLES` gains Order Processor (the Engine already served the role, costs and buyer included). The Team Lead already had the page; the
+buyer's name, the one thing withheld, is now sent to the role on `ordersProcessing` only. `ORDER_PII_ROLES` is unchanged, so every other
+order page still withholds it.

@@ -12,7 +12,8 @@
  * grows with it: it is the cost of exactly the orders counted as processed.
  * CSS prefix `op-` (shared-view-file law). */
 (function () {
-  var OP_ROLES = ['Management', 'Ops Head', 'Team Lead'];
+  /* 22 Dec 2026 (owner): opened whole to the Order Processors; nothing on it is hidden from them */
+  var OP_ROLES = ['Management', 'Ops Head', 'Team Lead', 'Order Processor'];
   var OP = { day: '', account: '', filter: '', buy: '', data: null, err: '', loading: false, key: 0 };
 
   VIEW_CSS.push(

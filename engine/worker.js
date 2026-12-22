@@ -37338,7 +37338,8 @@ const ROUTES = {
       if (ORDER_DATA_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       await ensureOrderBookSchema(ctx.env);
       await ensureOrderPlaced(ctx.env);
-      const seesPII = ORDER_PII_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
+      /* 22 Dec 2026 (owner): nothing on this page is hidden from the Team Lead; the buyer's name stays hidden from the role on every other order page */
+      const seesPII = ORDER_PII_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.role === 'Team Lead' || ctx.user.super;
       const seesCost = ITEM_COST_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super;
       const today = ukDate('');
       const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);

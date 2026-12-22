@@ -692,7 +692,7 @@
           ['Chasing', 'An order older than one business day with no AliExpress order and no link sends a letter to the Order Processors and the Ops Head, and again each time the pile grows by ten.'] ] }
       ],
       what: 'One UK day of orders: which are bought on AliExpress, why the rest were left, and what was spent.',
-      who: 'Management, Ops Head, Team Lead', source: 'The day tabs of the order books, with eBay\u2019s order list behind them',
+      who: 'Management, Ops Head, Team Lead and every Order Processor', source: 'The day tabs of the order books, with eBay\u2019s order list behind them',
       flow: [
         { k: 'start', t: 'An order lands on eBay', d: 'It joins the UK day it came on.' },
         { k: 'check', t: 'Can it be bought?', d: 'A cancel request, no link, or an unpaid order stops it, and the account\u2019s box says which.',
@@ -711,7 +711,7 @@
         { h: 'The money', items: [
           'Top right: order cost, cancelled orders already paid for, and the total of the two \u2014 for the orders that came that day.',
           'The table: every account against every order day, and the total spent on the day. It holds only what is written in the sheets.',
-          'Only roles allowed to see item cost see any of it.' ] }
+          'Everybody who can open the page sees all of it: costs, totals, eBay sales value and the buyer\u2019s name (owner, 22 December).' ] }
       ] },
 
     { key: 'priceDesk', label: 'Price revision', checked: '22 Dec 2026',

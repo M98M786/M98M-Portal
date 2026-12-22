@@ -1,3 +1,7 @@
+## 22 Dec 2026 — Order processing opened to the Order Processors
+
+- Every Order Processor can open the page and sees all of it. The Team Lead now sees the buyer's name on this page too.
+
 ## 22 Dec 2026 — All instructions: the rebuild blueprint
 
 - New department, Rebuild the system: the guide, the database, every job, action, page, sheet column and setting, with one download.
