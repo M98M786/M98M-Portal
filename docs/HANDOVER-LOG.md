@@ -1863,3 +1863,19 @@ carries it, against the comment above that action.
 **Built.** `scripts/blueprint.py` reads the specification out of the source on every build and writes `blueprint/blueprint.json` (read by the page) and `blueprint/M98M-rebuild-blueprint.md` (the download): every table, timed job, Engine and Google action, page, constant, setting name and sheet column. `docs/REBUILD.md` is the hand-written guide in front of it. The page has a new department, Rebuild the system (8 chapters), and a technical sheet under each page's rules. Built on top of the entries corrected earlier tonight; only one was changed: parcel tracking is read every hour from 07:00 to 21:00 UK, not five times a day. The build stops if a database definition does not run in SQLite or if a private value would be published.
 
 **Known gaps.** 16 live tables have no CREATE TABLE in the repository, so their column types are not recorded. The nightly Google copy covers 28 of the 196 tables. The Engine's second backup does nothing because its `BACKUPS` storage is not connected.
+
+## 2026-12-22 06:40 UTC · MAC · First dawn restore, the overnight observation, three small fixes (57d6ff2)
+
+- **Dawn (Rule 17) 06:01:55–06:07:08 UTC:** 479 listings / 746 ads put back, all 200, `adtool_ppc_night` restored 746/746,
+  nothing left open; 6 of 6 sampled ACTIVE on eBay. Its own read-back verified nothing: eBay answers 404 to
+  `get_ads_by_listing_id` — the campaign's `ad?limit=200&listing_ids=a,b,…` (25 a call, proven) is the read now.
+- **00:05 run:** 15 new listings live 21 Dec, all on the hand-worked accounts → none joined the Morning list; "3 own campaigns
+  made, 3 failed" were three 7 Dec campaigns whose ad already existed (eBay 35036) — counted as done from now on.
+- **Overnight observation (the 479 paused, from the hour table and the order book):** 22:00–24:00 spend £3.81 vs £32.19 a
+  night over 14–20 Dec (−88%); orders in the paused window 22:00–05:59: 5 (£51) vs 15.7 (£226) a night over the previous
+  seven, vs 8/13/14 on the three nights before — one Monday night of data, the 00:00–06:00 spend saving unknown until the
+  08:02 reading. Fleet orders 21 Dec 187 (178 Sun, 188 Sat): no daytime drop visible on the switch-on day.
+- **Tick in the overnight hole:** no readings 00:21–08:02 UTC → no ticks → the 06:00 clock rules would have waited for the
+  08:02 reading; the tick now runs at least once an hour regardless. Hourly runs overnight: 0 doubles left, 11 ended skipped.
+- Gate trap again: main moved twice more under me (7adf838, 2278634) — re-baselined each time; and the commit-message file
+  must be written OUTSIDE the gate branch, or the deploy goes live uncommitted (caught and committed within minutes, twice).
