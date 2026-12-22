@@ -93,15 +93,16 @@
     mount: function (pane, tab) {
       HI.tab = tab;
       if ($('hiBody')) { hiPaintBody(); return; }   /* already on an intelligence tab: switch without a reload */
+      /* 22 Dec (owner: "the page starts with the data"): the list comes first, the summary tiles sit under it */
       pane.innerHTML =
-        '<div id="hiTiles"><div class="spinner"></div></div>' +
         '<div class="card enter d2"><div class="bd" style="padding-top:12px">' +
           '<div class="hi-row"><span class="lab">Criteria</span>' +
             '<button class="hi-box' + (HI.preset === 'general' ? ' on' : '') + '" data-preset="general">General</button>' +
             '<button class="hi-box' + (HI.preset === 'strict' ? ' on' : '') + '" data-preset="strict">Strict</button>' +
             '<span class="hi-hint" id="hiPresetNote" style="margin:0 0 0 6px"></span></div>' +
           '<div id="hiBody"><div class="spinner"></div></div>' +
-        '</div></div>';
+        '</div></div>' +
+        '<div id="hiTiles" style="margin-top:14px"></div>';
       pane.querySelectorAll('[data-preset]').forEach(function (b) {
         b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; hiLoad(false); };
       });

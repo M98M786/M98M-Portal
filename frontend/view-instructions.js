@@ -1818,11 +1818,11 @@
           'A rising product with few sellers is the case to act on; a rising product with many is already a price war.',
           'The outcomes tab is the only honest scorecard: what we approved, and what it actually did.'] },
         { h: 'What is on it', rows: [
-          ['Your hunts', 'With their outcomes and the reasons behind them.'],
           ['Opportunities', '<b>Complete rows only</b>: a UK-located listing, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we have ever listed or hunted. Rows still waiting for their supplier are counted, never shown.'],
           ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>.'],
           ['Deep research', 'A hunter types 8\u201310 keywords; each is searched on eBay UK, the best 40 listings\u2019 sold counts read, its Terapeak graphs queued and its listings\u2019 suppliers searched first. At least 10 products a keyword where eBay has them, no upper limit.'],
           ['Seasons', 'The UK buying year, month by month: habits, segments, keywords, Terapeak figures and graphs (30 d, 60 d, 90 d, 12 months, 2 years) and the UK listings that sell. The month to hunt is two ahead.'],
+          ['My desk (last box)', 'The signed-in person\u2019s own hunts, revisions, link requests and rejection reasons. The page opens on <b>Opportunities</b>, with the list first and the summary tiles under it.'],
           ['Sold counts', 'Measured as a <b>nightly change</b> in eBay\u2019s own sold figures \u2014 which is what replaced the paid research tool.'],
           ['Missing supplier link', 'Arrives as an ordinary task, not as a special case here.'],
           ['Management', 'Reads the fleet view \u2014 every hunter at once.'],
@@ -1831,7 +1831,7 @@
       what: 'The hunters\u2019 own board, and the intelligence behind what is worth hunting \u2014 one page since 19 December.',
       who: 'Hunters see their own \u00b7 Management and Team Lead see the fleet', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
-        { k: 'auto', t: 'Your hunts, their outcomes, your reasons', d: 'What was approved, what was refused and why.' },
+        { k: 'auto', t: 'The page opens on Opportunities', d: 'The list first, the summary tiles under it. My desk (your own hunts and revisions) is the last box.' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches 20 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly. The \u201cnewly listed\u201d search runs once a week per keyword.' },
         { k: 'auto', t: 'Sold counts are read and re-read', d: 'First read for the top 30 and every new listing; re-read only while a listing matters (shortlisted, top 15, score 45+, or new and selling 10+).' },
         { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round.' },

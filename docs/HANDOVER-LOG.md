@@ -1834,3 +1834,5 @@ not_in_book, half, open); open requests come from `cases` kind CANCEL and `cance
 system's) or yellow (#ffff00, the team's). `placed` is replaced by `bought`: all orders stamped on the buying day (03:00 to 03:00 UK), by the
 day they came, with their rows; a purchase whose day is a range is in `unsure`, outside the total. `orderCostsFast` also reads one older tab a
 run, in turn, among those holding an unbought order, so a late purchase is stamped within minutes, not at the hourly mirror.
+
+- 22 Dec (owner): the Hunting page opens on Opportunities with the list first (summary tiles moved under it); "My desk" is the last tab. Everyone lands on Opportunities; the sidebar badge for revisions stays.

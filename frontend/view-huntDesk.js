@@ -32,10 +32,10 @@
   /* 19 Dec 2026 (owner: "Merge them"): the Hunting dashboard and Hunting intelligence are one page. "My desk" is
      the old dashboard (opens first, fast, keeps the badge); the other tabs are the intelligence module
      (view-huntIntel.js, painted through window.HI_PANE). Tabs are click boxes, never a dropdown. */
-  var HD = { tab: 'desk' };
+  var HD = { tab: 'opps' };   /* 22 Dec (owner): the page opens on Opportunities; My desk is the last box */
   function hdTabsPaint() {
     var row = $('hdTabs'); if (!row) { return; }
-    var items = [['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]].concat(window.HI_PANE ? window.HI_PANE.tabs() : []);
+    var items = (window.HI_PANE ? window.HI_PANE.tabs() : []).concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]);
     var boxes = window.HI_PANE ? window.HI_PANE.boxes(items, HD.tab, 'hdtab')
       : items.map(function (it) { return '<button class="minibtn" data-hdtab="' + esc(it[0]) + '">' + esc(it[1]) + '</button>'; }).join('');
     row.innerHTML = '<span class="lab">View</span>' + boxes;
@@ -48,7 +48,7 @@
   function hdShow(tab) {
     var pane = $('hdPane'); if (!pane) { return; }
     var wasDesk = HD.tab === 'desk';
-    HD.tab = tab || 'desk';
+    HD.tab = tab || 'opps';
     hdTabsPaint();
     if (HD.tab === 'desk') {
       pane.innerHTML =
@@ -79,13 +79,13 @@
     badge: function () { return (STATE.counts && STATE.counts.huntDesk) || 0; },
     render: function () {
       return '<div class="hgroup enter d1"><h1>Hunting <span class="goldtext">dashboard &amp; intelligence</span></h1>' +
-          '<span class="sub">your desk \u00b7 the eBay market scanned and scored \u00b7 what our hunts went on to sell</span>' +
+          '<span class="sub">the eBay market scanned and scored \u00b7 what our hunts went on to sell</span>' +
           '<button class="minibtn" id="hdRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="hi-row" id="hdTabs" style="margin-bottom:12px"></div>' +
         '<div id="hdPane"></div>';
     },
     init: function () {
-      var t = window.__hdTab || HD.tab || 'desk'; window.__hdTab = '';
+      var t = window.__hdTab || HD.tab || 'opps'; window.__hdTab = '';
       HD.tab = 'desk';   /* the pane starts empty: hdShow draws the chosen tab from scratch */
       $('hdRefresh').onclick = function () { if (HD.tab === 'desk') { hdLoad(); } else if (window.HI_PANE) { window.HI_PANE.refresh(); } };
       hdShow(t);

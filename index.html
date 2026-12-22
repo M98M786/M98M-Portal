@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-0258';
+var BUILD = '20261222-0301';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -26122,10 +26122,10 @@ VIEWS.dashboard = {
   /* 19 Dec 2026 (owner: "Merge them"): the Hunting dashboard and Hunting intelligence are one page. "My desk" is
      the old dashboard (opens first, fast, keeps the badge); the other tabs are the intelligence module
      (view-huntIntel.js, painted through window.HI_PANE). Tabs are click boxes, never a dropdown. */
-  var HD = { tab: 'desk' };
+  var HD = { tab: 'opps' };   /* 22 Dec (owner): the page opens on Opportunities; My desk is the last box */
   function hdTabsPaint() {
     var row = $('hdTabs'); if (!row) { return; }
-    var items = [['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]].concat(window.HI_PANE ? window.HI_PANE.tabs() : []);
+    var items = (window.HI_PANE ? window.HI_PANE.tabs() : []).concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]);
     var boxes = window.HI_PANE ? window.HI_PANE.boxes(items, HD.tab, 'hdtab')
       : items.map(function (it) { return '<button class="minibtn" data-hdtab="' + esc(it[0]) + '">' + esc(it[1]) + '</button>'; }).join('');
     row.innerHTML = '<span class="lab">View</span>' + boxes;
@@ -26138,7 +26138,7 @@ VIEWS.dashboard = {
   function hdShow(tab) {
     var pane = $('hdPane'); if (!pane) { return; }
     var wasDesk = HD.tab === 'desk';
-    HD.tab = tab || 'desk';
+    HD.tab = tab || 'opps';
     hdTabsPaint();
     if (HD.tab === 'desk') {
       pane.innerHTML =
@@ -26169,13 +26169,13 @@ VIEWS.dashboard = {
     badge: function () { return (STATE.counts && STATE.counts.huntDesk) || 0; },
     render: function () {
       return '<div class="hgroup enter d1"><h1>Hunting <span class="goldtext">dashboard &amp; intelligence</span></h1>' +
-          '<span class="sub">your desk \u00b7 the eBay market scanned and scored \u00b7 what our hunts went on to sell</span>' +
+          '<span class="sub">the eBay market scanned and scored \u00b7 what our hunts went on to sell</span>' +
           '<button class="minibtn" id="hdRefresh" style="margin-left:auto">Refresh</button></div>' +
         '<div class="hi-row" id="hdTabs" style="margin-bottom:12px"></div>' +
         '<div id="hdPane"></div>';
     },
     init: function () {
-      var t = window.__hdTab || HD.tab || 'desk'; window.__hdTab = '';
+      var t = window.__hdTab || HD.tab || 'opps'; window.__hdTab = '';
       HD.tab = 'desk';   /* the pane starts empty: hdShow draws the chosen tab from scratch */
       $('hdRefresh').onclick = function () { if (HD.tab === 'desk') { hdLoad(); } else if (window.HI_PANE) { window.HI_PANE.refresh(); } };
       hdShow(t);
@@ -26369,15 +26369,16 @@ VIEWS.dashboard = {
     mount: function (pane, tab) {
       HI.tab = tab;
       if ($('hiBody')) { hiPaintBody(); return; }   /* already on an intelligence tab: switch without a reload */
+      /* 22 Dec (owner: "the page starts with the data"): the list comes first, the summary tiles sit under it */
       pane.innerHTML =
-        '<div id="hiTiles"><div class="spinner"></div></div>' +
         '<div class="card enter d2"><div class="bd" style="padding-top:12px">' +
           '<div class="hi-row"><span class="lab">Criteria</span>' +
             '<button class="hi-box' + (HI.preset === 'general' ? ' on' : '') + '" data-preset="general">General</button>' +
             '<button class="hi-box' + (HI.preset === 'strict' ? ' on' : '') + '" data-preset="strict">Strict</button>' +
             '<span class="hi-hint" id="hiPresetNote" style="margin:0 0 0 6px"></span></div>' +
           '<div id="hiBody"><div class="spinner"></div></div>' +
-        '</div></div>';
+        '</div></div>' +
+        '<div id="hiTiles" style="margin-top:14px"></div>';
       pane.querySelectorAll('[data-preset]').forEach(function (b) {
         b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; hiLoad(false); };
       });
@@ -35168,11 +35169,11 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A rising product with few sellers is the case to act on; a rising product with many is already a price war.',
           'The outcomes tab is the only honest scorecard: what we approved, and what it actually did.'] },
         { h: 'What is on it', rows: [
-          ['Your hunts', 'With their outcomes and the reasons behind them.'],
           ['Opportunities', '<b>Complete rows only</b>: a UK-located listing, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we have ever listed or hunted. Rows still waiting for their supplier are counted, never shown.'],
           ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>.'],
           ['Deep research', 'A hunter types 8\u201310 keywords; each is searched on eBay UK, the best 40 listings\u2019 sold counts read, its Terapeak graphs queued and its listings\u2019 suppliers searched first. At least 10 products a keyword where eBay has them, no upper limit.'],
           ['Seasons', 'The UK buying year, month by month: habits, segments, keywords, Terapeak figures and graphs (30 d, 60 d, 90 d, 12 months, 2 years) and the UK listings that sell. The month to hunt is two ahead.'],
+          ['My desk (last box)', 'The signed-in person\u2019s own hunts, revisions, link requests and rejection reasons. The page opens on <b>Opportunities</b>, with the list first and the summary tiles under it.'],
           ['Sold counts', 'Measured as a <b>nightly change</b> in eBay\u2019s own sold figures \u2014 which is what replaced the paid research tool.'],
           ['Missing supplier link', 'Arrives as an ordinary task, not as a special case here.'],
           ['Management', 'Reads the fleet view \u2014 every hunter at once.'],
@@ -35181,7 +35182,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       what: 'The hunters\u2019 own board, and the intelligence behind what is worth hunting \u2014 one page since 19 December.',
       who: 'Hunters see their own \u00b7 Management and Team Lead see the fleet', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
-        { k: 'auto', t: 'Your hunts, their outcomes, your reasons', d: 'What was approved, what was refused and why.' },
+        { k: 'auto', t: 'The page opens on Opportunities', d: 'The list first, the summary tiles under it. My desk (your own hunts and revisions) is the last box.' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches 20 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly. The \u201cnewly listed\u201d search runs once a week per keyword.' },
         { k: 'auto', t: 'Sold counts are read and re-read', d: 'First read for the top 30 and every new listing; re-read only while a listing matters (shortlisted, top 15, score 45+, or new and selling 10+).' },
         { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round.' },
