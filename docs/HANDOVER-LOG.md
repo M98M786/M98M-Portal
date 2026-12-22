@@ -1879,3 +1879,29 @@ carries it, against the comment above that action.
   08:02 reading; the tick now runs at least once an hour regardless. Hourly runs overnight: 0 doubles left, 11 ended skipped.
 - Gate trap again: main moved twice more under me (7adf838, 2278634) — re-baselined each time; and the commit-message file
   must be written OUTSIDE the gate branch, or the deploy goes live uncommitted (caught and committed within minutes, twice).
+
+## 2026-12-22 15:05 UTC · MAC · "Why is there still wastage overnight and in the morning?" — the waterbed finding
+
+- **Owner (Hindi, with the Today-hour-by-hour chart):** despite the automation, ~£98 spent before 08:00 and £20–40/h all
+  morning; is the system working? Read from adtool_listing_hour (22 Dec), ads_today, adtool_ppc_events, the peak switch log.
+- **System check:** Morning list ON at 09:0x (221 sends) / OFF at 13:0x (214); 73 tick runs (one died silently 10:23, one
+  D1-overloaded 13:55); the 06:00 hand-overs ran at 06:19 (44 due, 37 handed, 7 exempt); dawn restored 746/746. The £2 brake
+  had NOTHING to stop: 97 Morning rows spent £43 in the session, none reached £2 without an order (avg 40p each). The £3 rule:
+  4 listings ≥£3 with no order — 1 stopped at 08:03, 3 left because a 3-day/7-day ROAS on 27p–£12 of spend was ≥3.5.
+- **The overnight lump (00:00–08:02, £97.69) by class vs the week before:** night set (479) £28 vs £36 avg (the 06:01 restore
+  sits inside the lump); Morning rows' SECOND ads £11 vs £1.9; all-day ROAS≥4 £33 vs £23; the 447 "no spend 18–20 Dec"
+  listings £23 vs £3.75. Total £97.69 vs £77.79 avg and £54.83 last Monday. **Pausing 479 ads cut their spend by £8–22 and
+  the other ads in the same campaigns spent £43 more** — the five "5/3 Pounds all listings" Smart campaigns (budget £5–6/day
+  each) held 461 of the 746 paused ads AND £49 of today's overnight spend by the ads left running. A per-ad pause inside a
+  shared-budget campaign moves the budget to the campaign's other (weaker) ads; it does not save it.
+- **Design hole found:** 123 of 280 Morning rows have a second ACTIVE CPC ad in the account's all-listings campaign that the
+  row does not name; the night rule and the £3 rule skip the whole listing as "on a peak list", so those ads run 24 h with no
+  rule on them (£2.44/day outside 09–13 last week → £11.31 by 13:00 today after the night pause freed the budget).
+- **Like-for-like 00–13:** today £258 / 68 orders / 78% on listings with no order yet, vs last week £277 / 73 / 65% — the
+  morning is unchanged by the rules (they bite per listing at £2/£3; the fleet spends pennies per listing).
+- **No reading exists 00:07–08:02** (eBay publishes nothing): no rule can act on overnight spend; the night pause is the only
+  instrument, and 2 of the chart's 8 "overnight" hours are after the 06:01 restore.
+- Shipped 0d61a58: the morning test judges each listing once a day (R10 'tested' event) — it was re-reading 184 rows every tick.
+- Open for the owner: the night rule's shared-budget problem (pause at campaign level / move the 479 into a campaign of their
+  own / lower the budgets of the all-listings campaigns at 21:59); the Morning rows' second ads (pause outside the session or
+  take them out of the all-listings campaigns).
