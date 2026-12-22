@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-2343';
+var BUILD = '20261222-2352';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -10881,12 +10881,14 @@ window.M98M_ADS_ONLY = true;
     out: ['Out after the last £5', 'paused in CPC, moved to General Dynamic / General'],
     archived: ['Archived', 'listings no longer active on eBay'],
     protected: ['Protected top sellers', 'the rules never hand these over'],
+    exempt: ['Left alone · ROAS 5 or more', 'selling so well in their own campaign that the rules skip the revision'],
     all: ['Every listing the rules know', '']
   };
   function pick(r, f) {
     if (f === 'all') return true;
     if (f === 'done') return !!((r.rev1 && r.rev1.status === 'back') || (r.rev2 && r.rev2.status === 'back'));
     if (f === 'protected') return !!r.protected;
+    if (f === 'exempt') return !!(r.exempt_rev1 || r.exempt_rev2);
     return r.where === f;
   }
   function when(s) { s = String(s || ''); return s ? esc(s.slice(0, 16)) : '—'; }
@@ -10900,8 +10902,9 @@ window.M98M_ADS_ONLY = true;
     if (w === 'skipped') return '<span class="rv-pill wait">left paused</span>';
     if (w === 'protected') return '<span class="rv-pill prot">protected</span>';
     if (w === 'last5') return '<span class="rv-pill">stage 3 · last £5</span>';
-    if (w === 'done') return '<span class="rv-pill done">testing over</span>';
-    return '<span class="rv-pill">' + esc(r.stage || '—') + '</span>';
+    if (w === 'done') return '<span class="rv-pill done">testing over · stays listed</span>';
+    var NAMES = { morning_test: 'on the morning test', transition: 'passed the morning test · moved on', allday: 'all-day campaign', new1: 'stage 1 · first £5', new2: 'stage 2 · fresh £5', new3: 'stage 3 · last £5' };
+    return '<span class="rv-pill">' + esc(NAMES[r.stage] || r.stage || '—') + '</span>';
   }
   function revCell(x, which, r) {
     if (!x) { var due = which === 'rev1' ? r.rev1_due : r.rev2_due; var ex = which === 'rev1' ? r.exempt_rev1 : r.exempt_rev2; return ex ? '<span class="rv-pill done">left alone · ROAS 5+</span>' : (due ? '<span class="rv-sub">due ' + when(due) + '</span>' : '—'); }
@@ -10927,8 +10930,9 @@ window.M98M_ADS_ONLY = true;
       tile('done', 'Revised', (C.rev1_done || 0) + (C.rev2_done || 0), (C.rev1_done || 0) + ' at 72 h · ' + (C.rev2_done || 0) + ' at 7 d · ' + (C.done_today || 0) + ' today', 'ok') +
       tile('skipped', 'Left paused by the agent', C.skipped || 0, 'with a reason', C.skipped ? 'hot' : '') +
       tile('out', 'Out after the last £5', C.out || 0, 'no more revisions') +
-      tile('archived', 'Archived', C.archived || 0, 'not active on eBay any more') +
-      tile('protected', 'Protected top sellers', D.protected_total || 0, 'never handed over', '') +
+      tile('archived', 'Archived', C.archived || 0, 'ended or not active on eBay any more') +
+      tile('exempt', 'Left alone · ROAS 5+', C.exempt || 0, 'skip the revision, keep selling', 'ok') +
+      tile('protected', 'Protected top sellers', D.protected_total || 0, (C.protected_in_rules || 0) + ' taken out of the rules', '') +
       '</div>';
     var F = FOCUS[RV.focus] || FOCUS.all;
     var rows = (D.rows || []).filter(function (r) { return pick(r, RV.focus); });

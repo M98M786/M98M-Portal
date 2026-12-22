@@ -29105,15 +29105,15 @@ async function adtPpcRevisionBoard(env) {
       rev1: r1 ? { status: String(r1.status), handed_at: String(r1.handed_at || ''), back_at: String(r1.back_at || ''), back_by: String(r1.back_by || ''), note: String(r1.note || '') } : null,
       rev2: r2 ? { status: String(r2.status), handed_at: String(r2.handed_at || ''), back_at: String(r2.back_at || ''), back_by: String(r2.back_by || ''), note: String(r2.note || ''), campaign_id: String(r2.campaign_id || '') } : null,
       last_step: lastStep[id] || null, last_revision_at: [r1 && r1.back_at, r2 && r2.back_at].filter(Boolean).sort().pop() || '' };
-    /* where it sits */
-    if (stage === 'wait_rev1' && open(r1)) { row.where = 'rev1_waiting'; C.rev1_waiting++; if (String(r1.status) !== 'due') C.agent_working++; if (String(r1.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
+    /* where it sits: a listing no longer active on eBay is archived whatever its stage; a protected one is protected */
+    if (!listingLive && (r1 || r2 || stage)) { row.where = 'archived'; C.archived++; }
+    else if (PR[id] && (r1 || r2 || stage || /^protected top seller/i.test(row.stage_reason))) { row.where = 'protected'; C.protected_in_rules++; }
+    else if (stage === 'wait_rev1' && open(r1)) { row.where = 'rev1_waiting'; C.rev1_waiting++; if (String(r1.status) !== 'due') C.agent_working++; if (String(r1.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
     else if (stage === 'wait_rev2' && open(r2)) { row.where = 'rev2_waiting'; C.rev2_waiting++; if (String(r2.status) !== 'due') C.agent_working++; if (String(r2.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
     else if (stage === 'new1') { row.where = 'rev1_coming'; C.rev1_coming++; if (row.rev1_due && row.rev1_due <= in24) C.rev1_coming_24h++; }
     else if (stage === 'new2') { row.where = 'rev2_coming'; C.rev2_coming++; if (row.rev2_due && row.rev2_due <= in24) C.rev2_coming_24h++; }
     else if (stage === 'out') { row.where = 'out'; C.out++; }
-    else if (!listingLive && (r1 || r2)) { row.where = 'archived'; C.archived++; }
     else if ((r1 && String(r1.status) === 'skipped') || (r2 && String(r2.status) === 'skipped')) { row.where = 'skipped'; C.skipped++; }
-    else if (PR[id] && (r1 || r2 || stage)) { row.where = 'protected'; C.protected_in_rules++; }
     else row.where = stage === 'new3' ? 'last5' : (stage === 'done' ? 'done' : (stage || 'other'));
     if (r1 && String(r1.status) === 'back') { C.rev1_done++; if (String(r1.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.done_today++; }
     if (r2 && String(r2.status) === 'back') { C.rev2_done++; if (String(r2.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.done_today++; }
