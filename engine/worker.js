@@ -35026,7 +35026,9 @@ async function hsPost(item, tok, body) {
   try { return JSON.parse(a); } catch (e) { return { error: a.slice(0, 200) }; }
 }
 async function hsFinish(item, tok, q, s, t0) {
-  if (s.robot) { const e = await hsPost(item, tok, { robot: true, searched_for: q, cands: [] }); return JSON.stringify({ item, robot: true, url: searchUrl(q), engine: e }); }
+  /* answers carry no web address: the browser tool hides any answer holding one (a query string), so the reader
+     calls go(q) to step the tab to the search page instead */
+  if (s.robot) { const e = await hsPost(item, tok, { robot: true, searched_for: q, cands: [] }); return JSON.stringify({ item, robot: true, filed: e.filed, error: e.error }); }
   const good = s.top.filter((c) => (c.rating || 0) >= 4.3 && c.sold >= 300), rest = s.top.filter((c) => good.indexOf(c) < 0);
   const pick = good.concat(rest).slice(0, 3);
   const reads = await Promise.all(pick.map((c) => readIn(c.id, 15000, true)));
@@ -35046,9 +35048,11 @@ export async function hunt(item, tok, q) {
     await sleep(500);
   }
   f.remove();
-  if (!s.robot && !s.n) return JSON.stringify({ item, need_nav: url });
+  if (!s.robot && !s.n) return JSON.stringify({ item, need_nav: true });
   return await hsFinish(item, tok, q, s, t0);
 }
+/* steps this tab to the AliExpress search page for q (need_nav, or to show a robot check to Hasib) */
+export function go(q) { setTimeout(() => { location.href = searchUrl(q); }, 50); return 'going'; }
 /* the same, on a search page the tab already shows (the need_nav fallback) */
 export async function huntHere(item, tok, q) {
   const t0 = Date.now();

@@ -1789,3 +1789,7 @@ resident a candidate search every 150 s when `data\af-hs-on` exists (delete it t
   keywords and re-scans them every 3 days — the Seasons tab's "hunt now" month was empty because its keywords sat
   behind ~1,000 never-scanned ones. Verified live before it: board 71 complete rows, 0 non-UK, 0 ours, 0 incomplete;
   New & selling 4 at 50+ and 5 at 10–49; Deep research of 2 keywords in 14 s, 49 rows, Terapeak 5 graphs.
+- Follow-up 2: the first live candidate search met AliExpress's slider check ("Please drag the slider to verify") in
+  Hasib's Chrome — a real check, left on screen for him, never touched. The office-PC lane is OFF (`data\af-hs-on`
+  removed) until he slides it, then back on at one search every 10 minutes (`HS_GAP = 600`, was 150 s). `ali.mjs`
+  answers no longer carry a web address (the browser tool hid them); `go(q)` steps the tab to a search page.
