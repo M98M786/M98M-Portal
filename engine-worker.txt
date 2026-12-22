@@ -1804,12 +1804,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-22.1';   // 22 Dec: adtool_ppc_reports (the nightly changes report) joins the DDL fingerprint   // 21 Dec: idx_campaign_ads_by_listing — the listing-alone index that the same-named 23 Nov statement never created live   // 20 Dec: the four adtool_ppc_* tables of the PPC Final Rules (made at use) join the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-22.2';   // 22 Dec: adtool_ppc_protect (the protected top sellers) joins the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '358-63cfd1cd';
+const ADTOOL_SCHEMA_DDL_HASH = '364-b2c07962';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -17054,8 +17054,8 @@ async function adtoolApply(env) {
     for (const r of ((await env.DB.prepare("SELECT item_id, COUNT(*) AS n FROM adtool_apply_log WHERE op = 'bid' AND mode = 'live' AND day >= ?1 GROUP BY item_id").bind(adtAddDays(today, -7)).all()).results || [])) bidWeek[r.item_id] = Number(r.n);
     const switches = {}; for (const r of ((await env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'adtool_apply_live_%'").all()).results || [])) switches[r.key.replace('adtool_apply_live_', '')] = String(r.value) === 'on';
     const stmts = []; let live = 0, shadow = 0, capped = 0, blocked = 0;
-    let ppcHoldA = {};
-    try { ppcHoldA = (await adtPpcHolds(env)).by || {}; } catch (e) { ppcHoldA = {}; }
+    let ppcHoldA = {}, ppcProtA = {};
+    try { const HH = await adtPpcHolds(env); ppcHoldA = HH.by || {}; ppcProtA = HH.protected || {}; } catch (e) { ppcHoldA = {}; ppcProtA = {}; }
     for (const d of decs) {
       let inputs = {}, rules = []; try { inputs = JSON.parse(d.inputs_json); } catch (e) {} try { rules = JSON.parse(d.rules_json); } catch (e) {}
       const membership = await adtApplyMembership(env, d.item_id);
@@ -17066,6 +17066,7 @@ async function adtoolApply(env) {
       for (const step of plan) {
         if (step.op === 'status' && String(step.to || '').toUpperCase() === 'ACTIVE' && blSetA[String(d.item_id)]) step.blocked = 'CPC blacklisted on the portal: nothing turns this listing\u2019s ads on until a person takes it off the list';
         if (step.op === 'status' && String(step.to || '').toUpperCase() === 'ACTIVE' && ppcHoldA[String(d.item_id)]) step.blocked = 'PPC rules: ' + String(ppcHoldA[String(d.item_id)].reason || 'held') + ' — nothing turns it on';
+        if (ppcProtA[String(d.item_id)] && !(step.op === 'status' && String(step.to || '').toUpperCase() === 'ACTIVE')) step.blocked = 'protected top seller: no rule touches it';
         if (step.blocked) {
           stmts.push(env.DB.prepare("INSERT INTO adtool_apply_log (day, account, item_id, campaign_id, op, mode, payload_json, undo_json, response, http_status, at, decision_id) VALUES (?1, ?2, ?3, ?4, ?5, 'blocked', ?6, '', ?7, 0, datetime('now'), ?8)")
             .bind(today, d.account, d.item_id, String(step.campaign_id || ''), step.op, JSON.stringify(step), step.blocked, d.decision_id));
@@ -26585,7 +26586,7 @@ async function adtPeakStopLossRun(env, opts) {
   /* 20 Dec (owner, PPC Final Rules): where the £2 brake is switched on for a band (Rule 2 morning, Rule 12 evening)
      that band's rows are the rules' own and this rule leaves them alone; mixed hours yield once both are on */
   let ppcOn = {}, ppcHoldBy = {};
-  try { const R = await adtPpcRulesFor(env); ppcOn = R.on; const H = await adtPpcHolds(env); ppcHoldBy = H.by || {}; } catch (e) { ppcOn = {}; ppcHoldBy = {}; }
+  try { const R = await adtPpcRulesFor(env); ppcOn = R.on; const H = await adtPpcHolds(env); ppcHoldBy = Object.assign({}, H.by || {}); for (const k of Object.keys(H.protected || {})) ppcHoldBy[k] = ppcHoldBy[k] || { kind: 'protected', reason: 'protected top seller' }; } catch (e) { ppcOn = {}; ppcHoldBy = {}; }
   const ppcYields = band => (band === 'morning' && !!ppcOn[2]) || (band === 'evening' && !!ppcOn[12]) || (band !== 'morning' && band !== 'evening' && !!ppcOn[2] && !!ppcOn[12]);
   const uk = O.uk || adtUkParts(Date.now());
   const today = String(uk.date);
@@ -27827,6 +27828,8 @@ function adtPpcHoldNow(H, id, hour) {
 /* what a row on a page is told: the hold if any, else the stage the rules know it by, else null */
 function adtPpcRowState(H, id) {
   const k = String(id), st = H && H.states ? H.states[k] : null;
+  const pr = H && H.protected ? H.protected[k] : null;
+  if (pr) return { kind: '', reason: String(pr.why || 'a top seller'), stage: '', label: 'Protected top seller: no rule touches it', protected: true };
   const hold = H && H.by ? H.by[k] : null;
   if (hold) return { kind: hold.kind, reason: hold.reason, stage: String(hold.stage || (st && st.stage) || ''), label: hold.kind === 'wait_rev' ? 'Waiting for revision' : hold.kind === 'night' ? 'Paused for the night' : hold.kind === 'out' ? 'Out of CPC' : hold.kind === 'r13' ? 'Stopped three days running' : hold.kind };
   if (!st || !st.stage) return null;
@@ -27861,6 +27864,9 @@ async function adtPpcSchema(env) {
     "CREATE TABLE IF NOT EXISTS adtool_ppc_revisions (item_id TEXT NOT NULL, stage TEXT NOT NULL, account TEXT DEFAULT '', due_at TEXT DEFAULT '', handed_at TEXT DEFAULT '', back_at TEXT DEFAULT '', back_by TEXT DEFAULT '', campaign_id TEXT DEFAULT '', plan_json TEXT DEFAULT '', note TEXT DEFAULT '', status TEXT DEFAULT 'due', PRIMARY KEY (item_id, stage))",
     /* 22 Dec (owner): the nightly changes report, one row a day, composed at 22:11 UK from the day's events */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_reports (day TEXT PRIMARY KEY, made_at TEXT, json TEXT)",
+    /* 22 Dec (owner, after the rules paused his Rugged case): THE PROTECTED LIST — the top sellers of the last days and
+       months, computed from the order book every hour, plus any listing named by hand; NO rule touches a protected item */
+    "CREATE TABLE IF NOT EXISTS adtool_ppc_protect (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', why TEXT DEFAULT '', orders_7d INTEGER DEFAULT 0, orders_30d INTEGER DEFAULT 0, orders_60d INTEGER DEFAULT 0, source TEXT DEFAULT 'auto', added_by TEXT DEFAULT '', added_at TEXT, removed_at TEXT DEFAULT '', updated_at TEXT)",
   ]);
   ADTOOL_PPC_DDL_DONE = true;
 }
@@ -27918,9 +27924,10 @@ async function adtPpcHolds(env) {
   const states = await adtPpcStates(env), night = await adtPpcNightOpen(env), by = {};
   for (const id of Object.keys(states)) { const h = adtPpcHoldOf(states[id], null); if (h.kind) by[id] = Object.assign({ stage: states[id].stage }, h); }
   for (const id of Object.keys(night)) { const h = adtPpcHoldOf(null, { paused: 1, restored: 0 }); by[id] = Object.assign({ stage: (states[id] || {}).stage || '' }, h); }
-  let stops = {};
+  let stops = {}, protectedBy = {};
   try { stops = await adtPpcStopsToday(env, adtUkParts(Date.now()).date); } catch (e) { stops = {}; }
-  return { by: by, states: states, night: night, stops: stops };
+  try { protectedBy = await adtPpcProtected(env); } catch (e) { protectedBy = {}; }
+  return { by: by, states: states, night: night, stops: stops, protected: protectedBy };
 }
 /* ---- the ads a listing has, in every running campaign, CPC and pay-per-sale alike ------------------- */
 const ADTOOL_PPC_MEMBERS_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(c.ad_rate_strategy, '') AS strategy, COALESCE(ca.ad_status, '') AS ad_status, COALESCE(ca.ad_group, '') AS ad_group, ca.ad_id, ca.bid_pct, c.bid_pct AS c_bid FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
@@ -28365,7 +28372,7 @@ async function adtPpcTick(env, opts) {
   const asOf = O.as_of ? String(O.as_of) : '', nowUtc = asOf || adtUtcStamp(Date.now());
   const peakRows = O.rows || await adtPeakListRows(env, '');
   const rowBy = {}; for (const r of peakRows) rowBy[String(r.item_id)] = r;
-  const H = await adtPpcHolds(env), states = H.states;
+  const H = await adtPpcHolds(env), states = H.states, PR = H.protected || {};
   const switches = await adtPeakLiveSwitches(env), counts = await adtPpcSendCounts(env, today), bl = await adtCpcBlacklistSet(env);
   const ctx = { on: on, cfg: cfg, switches: switches, counts: counts, dry: dry, nowUtc: nowUtc, today: today };
   out.ran = true;
@@ -28379,7 +28386,7 @@ async function adtPpcTick(env, opts) {
     try { for (const r of ((await env.DB.prepare("SELECT item_id, COALESCE(added_by, '') AS added_by FROM adtool_peak_items WHERE removed_at = '' AND added_by = 'adtool (new-listing rule)' LIMIT 3000").all()).results || [])) addedBy[String(r.item_id)] = String(r.added_by); } catch (e) {}
     for (const r of peakRows) {
       const id = String(r.item_id);
-      if (states[id] || !addedBy[id]) continue;
+      if (states[id] || !addedBy[id] || PR[id]) continue;
       const added = String(r.added_at || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(added)) continue;
       if (added > today) continue;   /* a replay of an earlier day sees only the rows that existed by then */
@@ -28401,7 +28408,7 @@ async function adtPpcTick(env, opts) {
   const brake = [], transition = [], newItems = [], morningTest = [], due = [];
   for (const r of peakRows) {
     const id = String(r.item_id), st = states[id] || null, stage = String((st && st.stage) || '');
-    if (H.by[id] || bl[id]) continue;
+    if (H.by[id] || bl[id] || PR[id]) continue;
     if (!Number(r.auto == null ? 0 : r.auto)) continue;
     if (adtPeakHoldOf(r) !== 'auto') continue;
     const parsed = adPeakHoursParse(r.hours);
@@ -28415,14 +28422,14 @@ async function adtPpcTick(env, opts) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(from) && from <= adtAddDays(today, -(ADTOOL_PPC.morning_test_mornings - 1))) morningTest.push({ row: r, id: id, account: String(r.account || ''), st: st, from: from });
     }
   }
-  if (on[11]) for (const id of Object.keys(states)) { const st = states[id]; if (String(st.stage) === 'transition' && !H.by[id]) transition.push({ id: id, account: String(st.account || ''), st: st }); }
+  if (on[11]) for (const id of Object.keys(states)) { const st = states[id]; if (String(st.stage) === 'transition' && !H.by[id] && !PR[id]) transition.push({ id: id, account: String(st.account || ''), st: st }); }
   /* all-day (Rule 9): a live CPC ad, not on the list, not in any of these rules' own states */
   const allday = [];
   if (on[9]) {
     const liveIds = await adtPpcCpcLiveIds(env);
     const spendLive = asOf ? await adtPpcSpendAt(env, Object.keys(liveIds), asOf, today, liveIds) : await adtPpcSpendToday(env, Object.keys(liveIds));
     for (const id of Object.keys(liveIds)) {
-      if (rowBy[id] || H.by[id] || bl[id]) continue;
+      if (rowBy[id] || H.by[id] || bl[id] || PR[id]) continue;
       const stage = String((states[id] || {}).stage || '');
       if (newStages[stage] || stage === 'transition' || stage === 'morning_test' || stage === 'wait_rev1' || stage === 'wait_rev2' || stage === 'out' || stage === 'r13') continue;
       if ((spendLive[id] || 0) >= ADTOOL_PPC.allday_gbp) allday.push({ id: id, account: liveIds[id], spend: spendLive[id] });
@@ -28601,6 +28608,7 @@ async function adtPpcTick(env, opts) {
   if (on[13] && stopped.length) {
     const sd = await adtPpcStopDays(env, stopped, adtAddDays(today, -(ADTOOL_PPC.three_days - 1)), today), od = await adtPpcOrderDays(env, stopped, adtAddDays(today, -(ADTOOL_PPC.three_days - 1)), today);
     for (const id of Array.from(new Set(stopped))) {
+      if (PR[id]) continue;
       const st = states[id] || {}, stage = String(st.stage || '');
       if (newStages[stage] || stage === 'wait_rev1' || stage === 'wait_rev2' || stage === 'out' || stage === 'r13') continue;   /* a new item is under its £5 instead */
       const v = adtPpcThreeDays({ stop_days: Object.keys(sd[id] || {}), order_days: Object.keys(od[id] || {}), today: today });
@@ -28697,7 +28705,8 @@ async function adtPpcNightPlan(env, opts) {
     if (isAll && !out.days && w.days3) out.days = w.days3;
     const v = isAll ? adtPpcNight({ roas3: w.roas3, spend3: w.spend3 }) : { pause: false, why: 'on the Morning or Evening Peak list: its hours decide the night' };
     let pause = v.pause, why = v.why;
-    if (pause && (H.by[id] || bl[id])) { pause = false; out.held++; why += '; already held (' + (H.by[id] ? H.by[id].kind : 'CPC blacklisted') + '), nothing more to pause'; }
+    if (pause && H.protected && H.protected[id]) { pause = false; out.protected = (out.protected || 0) + 1; why = 'protected top seller (' + String(H.protected[id].why || '') + '): left running'; }
+    else if (pause && (H.by[id] || bl[id])) { pause = false; out.held++; why += '; already held (' + (H.by[id] ? H.by[id].kind : 'CPC blacklisted') + '), nothing more to pause'; }
     if (isAll && !pause && /no ad spend|no ROAS/.test(v.why)) out.no_spend++;
     else if (isAll && !pause && !/already held/.test(why)) out.left++;
     plan.push({ id: id, acct: acct, isAll: isAll, w: w, pause: pause, why: why });
@@ -28738,7 +28747,7 @@ async function adtPpcNightPlan(env, opts) {
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   out.note = (dry ? 'dry run: ' : '') + out.ads + ' CPC ad' + (out.ads === 1 ? '' : 's') + ' on ' + out.items + ' listing' + (out.items === 1 ? '' : 's') + ' stored as they stood at 21:59 (' + out.on_list + ' on a peak list, left to their hours; ' + out.allday + ' all day): ' +
     (dry ? (out.would_pause || 0) + ' would be' : out.paused) + ' paused for the night under ROAS ' + ADTOOL_PPC.night_roas + ' over ' + (out.days ? out.days.slice().reverse().join(', ') : 'the last 3 published days') +
-    (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.would_send ? ', ' + out.would_send + ' would be paused but the account switch is off' : '') + (out.held ? ', ' + out.held + ' already held' : '') + ', ' + out.left + ' left running on their ROAS, ' + out.no_spend + ' left running with no spend to judge';
+    (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.would_send ? ', ' + out.would_send + ' would be paused but the account switch is off' : '') + (out.held ? ', ' + out.held + ' already held' : '') + (out.protected ? ', ' + out.protected + ' protected top sellers left running' : '') + ', ' + out.left + ' left running on their ROAS, ' + out.no_spend + ' left running with no spend to judge';
   return out;
 }
 async function adtoolPpcNight(env) {
@@ -28856,8 +28865,10 @@ async function adtPpcHourlyPlan(env, opts) {
   const items = (await env.DB.prepare("SELECT item_id, account, title, price FROM items_api WHERE status = 'ACTIVE' LIMIT 8000").all()).results || [];
   const peakRows = await adtPeakListRows(env, ''), onList = {};
   for (const r of peakRows) onList[String(r.item_id)] = 1;
-  const H = await adtPpcHolds(env), switches = await adtPeakLiveSwitches(env);
-  const out = { dry: dry, active: items.length, gaps: [], doubles: [], not_gaps: { on_list: 0, waiting_revision: 0, night: 0, hand_worked: 0 }, added: 0, removed: 0, would_send: 0, no_destination: 0, refused: 0, left_for_next_run: 0, dest: {} };
+  let protectNote = '';
+  if (!dry) { try { const pr = await adtPpcProtectRefresh(env, { by: 'adtool (hourly)' }); protectNote = pr.note || ''; } catch (e) { protectNote = 'protect refresh failed: ' + String(e && e.message || e).slice(0, 120); } }
+  const H = await adtPpcHolds(env), switches = await adtPeakLiveSwitches(env), PR = H.protected || {};
+  const out = { dry: dry, active: items.length, gaps: [], doubles: [], not_gaps: { on_list: 0, waiting_revision: 0, night: 0, hand_worked: 0, protected: 0 }, added: 0, removed: 0, would_send: 0, no_destination: 0, refused: 0, left_for_next_run: 0, dest: {}, protect: protectNote };
   const destCache = {};
   const destFor = async acct => { if (!destCache[acct]) destCache[acct] = await adtPpcDestFor(env, cfg, acct); return destCache[acct]; };
   /* a gap eBay refused today because the listing HAS ENDED (our listing map lags eBay's status) is not tried again
@@ -28870,6 +28881,7 @@ async function adtPpcHourlyPlan(env, opts) {
     if (liveCpc[id] || liveCps[id]) continue;
     if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) { out.not_gaps.hand_worked++; continue; }
     if (endedToday[id]) { out.not_gaps.ended_on_ebay++; continue; }
+    if (PR[id]) { out.not_gaps.protected++; continue; }
     if (onList[id]) { out.not_gaps.on_list++; continue; }
     const h = H.by[id];
     if (h && h.kind === 'wait_rev') { out.not_gaps.waiting_revision++; continue; }
@@ -28881,7 +28893,7 @@ async function adtPpcHourlyPlan(env, opts) {
   }
   for (const id of Object.keys(liveCpc)) if (liveCps[id]) {
     const acct = String(liveCpc[id][0].account || '');
-    if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) continue;
+    if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0 || PR[id]) continue;
     out.doubles.push({ item_id: id, account: acct, cpc: liveCpc[id].map(r => String(r.name || r.campaign_id)), cps: liveCps[id].map(r => ({ campaign_id: String(r.campaign_id), name: String(r.name || '') })) });
   }
   /* the sends, grouped by campaign: one request per campaign, at most `cap` listings a run */
@@ -28928,7 +28940,7 @@ async function adtPpcHourlyPlan(env, opts) {
     if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   }
   out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
-    (dry ? 'nothing sent' : out.added + ' added to General Dynamic/General, ' + out.removed + ' taken out of General/Dynamic') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.no_destination ? ', ' + out.no_destination + ' with no destination campaign' : '') + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.left_for_next_run ? ', ' + out.left_for_next_run + ' left for the next run' : '');
+    (dry ? 'nothing sent' : out.added + ' added to General Dynamic/General, ' + out.removed + ' taken out of General/Dynamic') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.no_destination ? ', ' + out.no_destination + ' with no destination campaign' : '') + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.left_for_next_run ? ', ' + out.left_for_next_run + ' left for the next run' : '') + (out.not_gaps.protected ? '; ' + out.not_gaps.protected + ' protected left alone' : '') + (protectNote ? ' · protected list: ' + protectNote : '');
   return out;
 }
 async function adtoolPpcHourly(env) {
@@ -28960,6 +28972,80 @@ async function adtPpcDryRun(env, p) {
   try { const own = await adtPeakOwnCandidates(env, ''); out.rule1 = { would_make: own.length, budget: ADTOOL_PPC.own_budget_gbp, max_cpc: ADTOOL_PEAK_OWN_MAX_CPC, rows: own.slice(0, 200).map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || '').slice(0, 70), hours: String(r.hours || ''), status: String(r.status || '') })) }; } catch (e) { out.rule1 = { error: String(e && e.message || e) }; }
   try { const night = await adtPpcDawnPlan(env, { dry: true, uk: uk, night: adtAddDays(day, -1) }); out.dawn = night; } catch (e) { out.dawn = { error: String(e && e.message || e) }; }
   out.list = { open_rows: rows.length, morning: rows.filter(r => adPeakBandOf((adPeakHoursParse(r.hours).ranges || [])) === 'morning').length, evening: rows.filter(r => adPeakBandOf((adPeakHoursParse(r.hours).ranges || [])) === 'evening').length };
+  return out;
+}
+/* ---- THE PROTECTED LIST (owner, 22 Dec 2026: "the top items of the last days and months, across every account — keep
+   your automation off them"). Protected = orders in the last 7 days >= adtool_ppc_protect_7d (5), or in the last 30 days
+   >= adtool_ppc_protect_30d (20), or in the last 60 days >= adtool_ppc_protect_60d (40) — from the order book, refreshed
+   every hour — or named by hand (source 'hand'). A protected listing: the brakes, the £3 rule, the stages and hand-over,
+   the morning test, the transition, three-days, the night pause, the doubles and gaps, the old spend rule and the morning
+   apply all leave it alone; a rule-made row of it on the peak list is taken off; a pause the rules sent is undone. */
+const ADTOOL_PPC_PROTECT_KEYS = { d7: 'adtool_ppc_protect_7d', d30: 'adtool_ppc_protect_30d', d60: 'adtool_ppc_protect_60d' };
+const ADTOOL_PPC_PROTECT_DEFAULTS = { d7: 5, d30: 20, d60: 40 };
+function adtPpcProtectThresholds(cfg) {
+  const c = cfg || {}, out = {};
+  for (const k of Object.keys(ADTOOL_PPC_PROTECT_KEYS)) { const n = Number(c[ADTOOL_PPC_PROTECT_KEYS[k]]); out[k] = isFinite(n) && n > 0 ? Math.round(n) : ADTOOL_PPC_PROTECT_DEFAULTS[k]; }
+  return out;
+}
+async function adtPpcProtected(env) {
+  await adtPpcSchema(env);
+  const out = {};
+  try { for (const r of ((await env.DB.prepare("SELECT item_id, account, why, source, orders_7d, orders_30d, orders_60d FROM adtool_ppc_protect WHERE removed_at = '' LIMIT 2000").all()).results || [])) out[String(r.item_id)] = r; } catch (e) {}
+  return out;
+}
+async function adtPpcProtectRefresh(env, opts) {
+  const O = opts || {}, by = String(O.by || 'adtool (protect)');
+  await adtPpcSchema(env);
+  const cfg = await adtPpcCfg(env), T = adtPpcProtectThresholds(cfg), today = adtUkParts(Date.now()).date;
+  const d7 = adtAddDays(today, -6), d30 = adtAddDays(today, -29), d60 = adtAddDays(today, -59);
+  const out = { thresholds: T, qualifying: 0, added: 0, kept: 0, dropped: 0, hand: 0, off_list: 0, states_cleared: 0, resumed: 0, resume_refused: 0, resumed_items: [] };
+  /* 1. who qualifies, from the order book */
+  const rows = (await env.DB.prepare("SELECT item_id, MAX(account) AS account, SUM(CASE WHEN local_date >= ?1 THEN 1 ELSE 0 END) AS o7, SUM(CASE WHEN local_date >= ?2 THEN 1 ELSE 0 END) AS o30, COUNT(*) AS o60 FROM adtool_orders WHERE local_date >= ?3 AND status <> 'CANCELLED' AND item_id <> '' GROUP BY item_id").bind(d7, d30, d60).all()).results || [];
+  const have = {}; try { for (const r of ((await env.DB.prepare('SELECT item_id, source, removed_at FROM adtool_ppc_protect').all()).results || [])) have[String(r.item_id)] = r; } catch (e) {}
+  const stmts = [], now = new Set();
+  for (const r of rows) {
+    const o7 = Number(r.o7) || 0, o30 = Number(r.o30) || 0, o60 = Number(r.o60) || 0;
+    if (!(o7 >= T.d7 || o30 >= T.d30 || o60 >= T.d60)) continue;
+    const id = String(r.item_id); now.add(id); out.qualifying++;
+    const why = (o7 >= T.d7 ? o7 + ' orders in 7 days' : o30 >= T.d30 ? o30 + ' orders in 30 days' : o60 + ' orders in 60 days') + ': a top seller';
+    const h = have[id];
+    if (h && String(h.source) === 'hand') { stmts.push(env.DB.prepare("UPDATE adtool_ppc_protect SET orders_7d = ?2, orders_30d = ?3, orders_60d = ?4, updated_at = datetime('now') WHERE item_id = ?1").bind(id, o7, o30, o60)); out.hand++; continue; }
+    if (h && String(h.removed_at || '') === '') out.kept++; else out.added++;
+    stmts.push(env.DB.prepare("INSERT INTO adtool_ppc_protect (item_id, account, why, orders_7d, orders_30d, orders_60d, source, added_by, added_at, removed_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'auto', ?7, datetime('now'), '', datetime('now')) ON CONFLICT(item_id) DO UPDATE SET account = excluded.account, why = excluded.why, orders_7d = excluded.orders_7d, orders_30d = excluded.orders_30d, orders_60d = excluded.orders_60d, removed_at = '', updated_at = datetime('now')").bind(id, String(r.account || ''), why, o7, o30, o60, by));
+  }
+  for (const id of Object.keys(have)) { const h = have[id]; if (String(h.source) === 'auto' && String(h.removed_at || '') === '' && !now.has(id)) { stmts.push(env.DB.prepare("UPDATE adtool_ppc_protect SET removed_at = datetime('now'), updated_at = datetime('now') WHERE item_id = ?1").bind(id)); out.dropped++; } }
+  if (stmts.length) await adtBatch(env, stmts);
+  /* 2. the rules let go of every protected listing: a rule-made peak row comes off, a stage is cleared, a pause the rules sent is undone */
+  const PR = await adtPpcProtected(env), ids = Object.keys(PR);
+  if (!ids.length) { out.note = 'nobody qualifies'; return out; }
+  const clears = [];
+  for (const ch of adtChunks(ids)) {
+    for (const r of ((await env.DB.prepare("SELECT item_id, account, added_by FROM adtool_peak_items WHERE removed_at = '' AND item_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) {
+      if (/^adtool/.test(String(r.added_by || ''))) { if (await adtPpcListRemove(env, String(r.item_id), 'adtool (protected top seller)')) out.off_list++; }
+    }
+    for (const r of ((await env.DB.prepare("SELECT item_id, stage FROM adtool_ppc_items WHERE stage <> '' AND item_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) {
+      clears.push(adtPpcStateStmt(env, String(r.item_id), { stage: '', stage_since: adtUtcStamp(Date.now()), stage_reason: 'protected top seller: out of the rules (was ' + String(r.stage) + ')', morning_test_from: '', transition_from: '' })); out.states_cleared++;
+    }
+  }
+  if (clears.length) await adtBatch(env, clears);
+  /* a CPC ad of a protected listing that is PAUSED, where the newest live change the rules made to that ad was the pause */
+  const paused = [];
+  for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare(ADTOOL_PPC_MEMBERS_SQL + " AND ca.ad_status = 'PAUSED' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) paused.push(r);
+  const groups = {};
+  for (const r of paused) {
+    const id = String(r.item_id), cid = String(r.campaign_id), acct = String(r.account);
+    const last = await env.DB.prepare("SELECT payload_json, mode FROM adtool_apply_log WHERE item_id = ?1 AND campaign_id = ?2 AND mode = 'live' AND op = 'status' AND decision_id IN ('ppc', 'peak') ORDER BY id DESC LIMIT 1").bind(id, cid).first();
+    if (!last || !/"to":"PAUSED"/.test(String(last.payload_json || ''))) continue;
+    const g = groups[acct + '|' + cid] = groups[acct + '|' + cid] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id);
+  }
+  const switches = await adtPeakLiveSwitches(env), counts = await adtPpcSendCounts(env, today), evs = [];
+  for (const k of Object.keys(groups)) {
+    const g = groups[k];
+    const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'ACTIVE', rule: 'PROTECT', reason: 'protected top seller: the pause a rule sent is undone', session: '', kind: 'restore', switches: switches, counts: counts });
+    for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else out.resume_refused++; evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
+  }
+  if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
+  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
 /* ---- THE NIGHTLY CHANGES REPORT (owner, 22 Dec: "develop the changes report every night") -------------------
@@ -45055,6 +45141,20 @@ const ROUTES = {
       return rep;
     },
   },
+  adsPpcProtect: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env; await adtPpcSchema(env);
+      const by = String((p && p.by) || 'sync key').slice(0, 80), out = { ok: true };
+      const adds = Array.isArray(p && p.add) ? p.add.slice(0, 200) : [], rems = Array.isArray(p && p.remove) ? p.remove.slice(0, 200) : [];
+      for (const a of adds) { const id = String((a && a.item_id) || a || '').replace(/\D/g, ''); if (!id) continue; const it = await env.DB.prepare('SELECT account FROM items_api WHERE item_id = ?1').bind(id).first(); await env.DB.prepare("INSERT INTO adtool_ppc_protect (item_id, account, why, source, added_by, added_at, removed_at, updated_at) VALUES (?1, ?2, ?3, 'hand', ?4, datetime('now'), '', datetime('now')) ON CONFLICT(item_id) DO UPDATE SET source = 'hand', why = excluded.why, added_by = excluded.added_by, removed_at = '', updated_at = datetime('now')").bind(id, String((it && it.account) || ''), String((a && a.why) || 'named by hand').slice(0, 200), by).run(); }
+      for (const r of rems) { const id = String((r && r.item_id) || r || '').replace(/\D/g, ''); if (id) await env.DB.prepare("UPDATE adtool_ppc_protect SET removed_at = datetime('now'), source = 'auto', updated_at = datetime('now') WHERE item_id = ?1").bind(id).run(); }
+      out.added_by_hand = adds.length; out.removed_by_hand = rems.length;
+      if (p && p.refresh) out.refresh = await adtPpcProtectRefresh(env, { by: by });
+      out.protected = (await env.DB.prepare("SELECT item_id, account, why, source, orders_7d, orders_30d, orders_60d, added_at FROM adtool_ppc_protect WHERE removed_at = '' ORDER BY orders_30d DESC LIMIT 1000").all()).results || [];
+      out.count = out.protected.length; out.thresholds = adtPpcProtectThresholds(await adtPpcCfg(env));
+      return out;
+    },
+  },
   adsPpcProbe: {
     auth: 'sync', fn: async (p, ctx) => {
       const env = ctx.env;
@@ -45098,6 +45198,7 @@ const ROUTES = {
         switches: await adtPpcRulesFor(env),
         spend_probe: probe,
         after: after,
+        protected: await q("SELECT item_id, account, why, source, orders_7d, orders_30d, orders_60d FROM adtool_ppc_protect WHERE removed_at = '' ORDER BY orders_30d DESC LIMIT 1000"),
         states: await q('SELECT * FROM adtool_ppc_items ORDER BY updated_at DESC LIMIT 500'),
         events: await q('SELECT * FROM adtool_ppc_events WHERE day >= ?1 ORDER BY id DESC LIMIT 800', [adtAddDays(today, -days)]),
         revisions: await q('SELECT * FROM adtool_ppc_revisions ORDER BY handed_at DESC LIMIT 300'),

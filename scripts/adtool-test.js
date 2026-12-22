@@ -9546,11 +9546,11 @@ function run(argv) {
     const res = src.slice(src.indexOf('async function adtoolResume(env) {'), src.indexOf('const ADTOOL_ACTIONS_P8 = {'));
     const resume = /ppcHoldZ = \(await adtPpcHolds\(env\)\)\.by \|\| \{\};/.test(res) && /if \(ppcHoldZ\[String\(r\.item_id\)\]\) continue;/.test(res);
     const ap = src.slice(src.indexOf('async function adtoolApply(env) {'), src.indexOf('async function adtoolResume(env) {'));
-    const apply = /ppcHoldA = \(await adtPpcHolds\(env\)\)\.by \|\| \{\};/.test(ap) && /ppcHoldA\[String\(d\.item_id\)\]\) step\.blocked = 'PPC rules: '/.test(ap);
+    const apply = /const HH = await adtPpcHolds\(env\); ppcHoldA = HH\.by \|\| \{\}; ppcProtA = HH\.protected \|\| \{\};/.test(ap) && /ppcHoldA\[String\(d\.item_id\)\]\) step\.blocked = 'PPC rules: '/.test(ap) && /ppcProtA\[String\(d\.item_id\)\] && !\(step\.op === 'status'/.test(ap);
     const own = src.slice(src.indexOf('async function adtPeakOwnCampaigns(env, opts) {'), src.indexOf('async function adtPeakOwnProbe(env, acct) {'));
     const budget = /if \(R\.on\[1\]\) ownBudget = ADTOOL_PPC\.own_budget_gbp;/.test(own) && /adtPeakOwnCampaignBody\(id, r\.title, adtPeakOwnStartIso\(r\.hours, Date\.now\(\)\), ownBudget\)/.test(own) && /else if \(ppcHoldO\[id\]\) why = 'the PPC rules hold it: '/.test(own) && /function adtPeakOwnCampaignBody\(itemId, title, startIso, budget\) \{/.test(src);
     const stop = src.slice(src.indexOf('async function adtPeakStopLossRun(env, opts) {'), src.indexOf('/* ---- NAMING THE OBVIOUS ONES, ONCE'));
-    const yields = /const ppcYields = band => \(band === 'morning' && !!ppcOn\[2\]\) \|\| \(band === 'evening' && !!ppcOn\[12\]\)/.test(stop) && /if \(ppcYields\(band\) \|\| ppcHoldBy\[String\(r\.item_id\)\]\) continue;/.test(stop) && /\|\| ppcHoldBy\[id\]\) continue;/.test(stop);
+    const yields = /const ppcYields = band => \(band === 'morning' && !!ppcOn\[2\]\) \|\| \(band === 'evening' && !!ppcOn\[12\]\)/.test(stop) && /if \(ppcYields\(band\) \|\| ppcHoldBy\[String\(r\.item_id\)\]\) continue;/.test(stop) && /\|\| ppcHoldBy\[id\]\) continue;/.test(stop) && /ppcHoldBy\[k\] = ppcHoldBy\[k\] \|\| \{ kind: 'protected'/.test(stop);
     return want && pure && resume && apply && budget && yields;
   })(), null);
   t('ppc (real source): pause only — the Remove button pauses a CPC ad (DELETE kept for pay-per-sale), the REST door has no /end and refuses a bulk delete on a cost-per-click campaign, and CLAUDE.md carries the law', (() => {
