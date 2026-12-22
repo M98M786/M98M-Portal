@@ -1,3 +1,8 @@
+## 22 Dec 2026 — All instructions: the rebuild blueprint
+
+- New department, Rebuild the system: the guide, the database, every job, action, page, sheet column and setting, with one download.
+- Read from the source by the build, so it cannot go stale. Each page's rules now end with a technical sheet.
+
 ## 22 Dec 2026 — All instructions: details open below the boxes; all 70 entries checked against the code
 
 - Press a section, its boxes stay; press a box and its rules open below them. Box text is shown in full.

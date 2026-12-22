@@ -1855,3 +1855,11 @@ off; `CS_WRITE_LIVE` false, so Reply and Refund on the Customer service desk and
 
 **Open, not changed:** `accountHealth` strips `revenue_7d` from the trend for a person given the page by name, but `now` (computeHealth) still
 carries it, against the comment above that action.
+
+## 2026-12-22 03:27 UTC · WINDOWS · All instructions — the rebuild blueprint: enough to stand the system up again
+
+**Asked (owner, 22 Dec 2026).** If everything were wiped out, what the page presents must be enough to rebuild the whole system overnight by handing it to an AI.
+
+**Built.** `scripts/blueprint.py` reads the specification out of the source on every build and writes `blueprint/blueprint.json` (read by the page) and `blueprint/M98M-rebuild-blueprint.md` (the download): every table, timed job, Engine and Google action, page, constant, setting name and sheet column. `docs/REBUILD.md` is the hand-written guide in front of it. The page has a new department, Rebuild the system (8 chapters), and a technical sheet under each page's rules. Built on top of the entries corrected earlier tonight; only one was changed: parcel tracking is read every hour from 07:00 to 21:00 UK, not five times a day. The build stops if a database definition does not run in SQLite or if a private value would be published.
+
+**Known gaps.** 16 live tables have no CREATE TABLE in the repository, so their column types are not recorded. The nightly Google copy covers 28 of the 196 tables. The Engine's second backup does nothing because its `BACKUPS` storage is not connected.

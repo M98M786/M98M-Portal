@@ -1,0 +1,147 @@
+This document is written for whoever has to stand the M98M system up again: a person, or an AI given only this file. Parts B to G are read out of the running source code by the build (`scripts/blueprint.py`), so they are never typed by hand and carry the build stamp at the top. Part A is written by hand. **Where Part A, or any other document in the repository, disagrees with Parts B to G, the code is right.**
+
+## A1. What this document can and cannot give back
+
+| It gives back | It cannot give back |
+|---|---|
+| Every table and column, every timed job, every action, every page and who may open it, the settings with their starting values, the thresholds, the sheet column names, the money rules | **The data**: orders, books, tasks, decisions, histories. These come from the backups in A8 |
+| The names of every key and account needed, and where a new one is made | **The keys themselves.** They are never written here, because the repository is public |
+| What each piece of code must do | **The code itself**: about 50,000 lines of engine, 40 Google modules and 90 page files. With the source, the system stands up in a night. With this document alone it is a rebuild from a specification, and that is longer work |
+
+So the overnight rebuild needs three things kept in three places, none of them the portal: **this document, a copy of the source code, and the data backups.** Keep a list of the keys in a password manager.
+
+## A2. The system in one picture
+
+1. **The portal page.** One HTML file built from `src/shell.html` and `frontend/view-*.js`. GitHub Pages serves it at the company address in the `CNAME` file. It holds no data.
+2. **The Engine.** One Cloudflare Worker, `engine/worker.js`, with a D1 database (`DB`) and a KV store (`HOT`). It talks to eBay, runs the clock, and answers almost every page.
+3. **Two spare doors.** `engine/door.js` (a second Worker) and `engine/gate` (a Cloudflare Pages project) pass requests to the Engine for offices that block its first address. They hold nothing.
+4. **The Google side.** One Apps Script project built from `apps-script/*.gs`, published as a web app that runs as its owner. It keeps the staff records, the tasks and the hunting database in the "M98M Portal DB" spreadsheet, and it reads and writes the working sheets of each selling account.
+5. **Programs on the office PC.** These make the daily profit books, the account reports, the customer-service drafts and the AliExpress supplier readings. They are separate from this repository. See A7.
+6. **Scripts inside each account's own order sheet.** They bring that account's eBay orders into its sheet. They are separate from this repository too. See A7.
+
+How a request travels: the page sends `POST {action, payload}` with the person's session. If the action is on the page's engine list it goes to the Worker, and otherwise to the Google web app. Both answer `{ok, data}` or `{ok:false, error}`. Both look the person's role up again on every call. What the browser says about itself is never believed.
+
+## A3. The rebuild, in order
+
+Do not start a step until the check at the end of the one before it passes.
+
+**Step 1. The source.** Restore the repository from the source copy (`git clone` of the bundle, or unzip it). *Check:* `PYTHONUTF8=1 python scripts/build.py` finishes with no ERROR line.
+
+**Step 2. The database.** Create a D1 database and a KV namespace in Cloudflare. Create the tables in Part B: run `engine/migrations/*.sql` in number order, then create any table marked *recovered* from its column list. The Engine creates most of the remaining tables itself the first time it needs them. *Check:* `SELECT count(*) FROM sqlite_master WHERE type='table'` is close to the number in the heading of Part B.
+
+**Step 3. The Engine.** Create a Worker named `m98m-engine` with `engine/worker.js` as its main module, compatibility date 2024-09-23 and a CPU limit of 300,000 ms. Bind `DB` and `HOT`, then set the values in A4. *Check:* a made-up action answers `unknown action`, and a protected one answers `auth`.
+
+**Step 4. The Google side.** Signed in as the owner, create an Apps Script project, set its time zone to Asia/Karachi, and paste `build/Code.gs` and `apps-script/appsscript.json`. Run `setupDatabase`, which creates the Portal DB spreadsheet with the tabs in Part E. Deploy as a web app that executes as the owner and is open to anyone (the code checks identity itself). Fill the CONNECTIONS tab with one row for each account and sheet kind. *Check:* a made-up action answers `unknown action`.
+
+**Step 5. Join the two.** Put the web app address in the Engine's `AS_URL`. Use one long random value for `SYNC_KEY` in the Engine and `ENGINE_SYNC_KEY` in the Script Properties. Put both addresses in `src/shell.html`. *Check:* running the `alertsPull` job by hand succeeds.
+
+**Step 6. Sign-in.** In Google Cloud, create an OAuth client of the Web type with the portal's address as an allowed origin. Put its ID in the `oauth_client_id` setting. *Check:* the owner can sign in and sees Management's pages.
+
+**Step 7. eBay.** In the eBay developer account, take the app ID, cert ID, dev ID and RuName. In the portal open Account health, then eBay connections, and give consent once for each selling account. *Check:* `orderSync` brings in today's orders for every account.
+
+**Step 8. The data.** Load the backups in A8 before the clock starts, so that no job works on an empty database.
+
+**Step 9. The clock.** Add the cron slots exactly as in `engine/crons.json` (Part C) and the Google triggers in A6. *Check:* after an hour, `sync_state` shows a recent `last_ok` for every hourly job.
+
+**Step 10. The page.** Turn on GitHub Pages for the repository root and point the company address at it. *Check:* `version.txt` on the live address shows the new build stamp.
+
+**Step 11. Prove the money.** Press Validation on Account health. All fifteen checks should pass. Compare one closed day's profit with that day's sheet, to the penny. Only then turn on anything that changes eBay (A5).
+
+## A4. Every key and address the system needs (names only)
+
+| Where it lives | Name | What it is | Where a new one comes from |
+|---|---|---|---|
+| Engine binding | `DB`, `HOT` | database, fast store | Cloudflare, D1 and KV |
+| Engine value | `ALLOWED_ORIGIN` | the portal address allowed to call it | typed by hand |
+| Engine value | `AS_URL` | the Google web app address | Apps Script, Deploy |
+| Engine value | `OFFICE_IP` | the office connection. When it is set, the office gate is on | the office internet connection |
+| Engine secret | `SYNC_KEY` | lets jobs and the Google side call the Engine | make a long random value |
+| Engine secret | `EBAY_APP_ID`, `EBAY_CERT_ID`, `EBAY_DEV_ID`, `EBAY_RU_NAME` | the eBay application | developer.ebay.com |
+| Engine secret | `TRACKING_KEY` | lets the tracking agent post | make a long random value |
+| Engine switch | `ADS_WRITE_LIVE`, `CS_WRITE_LIVE`, `TRACKING_LIVE` | must be exactly `true` for that feature to act on eBay | typed by hand |
+| Database, `portal_config` | `automsg_live` and the other switches in Part G | `on` or `off`. The old `AUTOMSG_LIVE` value in Cloudflare no longer decides anything | typed in the portal |
+| Database, `accounts`, column `oauth_ref` | one refresh token per selling account | permission to act for that account | eBay consent, Account health |
+| Database, `engine_config` | `ebay_sign_key` | the signature eBay's Finances service demands | the Engine makes its own |
+| Script Properties | `ENGINE_SYNC_KEY` | the same value as `SYNC_KEY` | copied |
+| Script Properties | `ANTHROPIC_API_KEY` | the AI audit and drafting | console.anthropic.com |
+| GitHub secret | `CF_API_TOKEN` | lets the guard deploy the Engine | Cloudflare, My Profile, API Tokens |
+
+Accounts the owner must be able to sign in to: GitHub, Cloudflare, the Google account that owns the sheets and the script, Google Cloud, the eBay developer account, each eBay selling account, the domain registrar, and Anthropic.
+
+## A5. How a change goes live
+
+- **Page:** run the build, commit, push to `main`. GitHub Pages publishes in one to three minutes. Every open tab checks for a new version every 4 minutes and reloads itself, but not while somebody has been working in it in the last 10 minutes.
+- **Engine:** push `engine/worker.js` and `engine/crons.json` to `main`. The `engine-guard` action uploads them and puts back any other version within 15 minutes. It keeps every binding and secret, and reports a missing one without inventing it.
+- **Google side:** paste the new code in the script editor and deploy a **new version**. Timed triggers run the saved code at once. The web app runs only the deployed version.
+- **Switches:** features that change eBay start switched off and only record what they would have done. The advertising rules each have their own switch in `portal_config`.
+
+## A6. The Google triggers
+
+These are made by hand in the script editor (Triggers, Add trigger), because making them in code would force a new permission on everything.
+
+| Function | How often |
+|---|---|
+| `runLossEscalationSweep` | every 5 minutes; also repairs the hunting backup workbook |
+| `buildDashboardCache` | every 15 minutes |
+| `runMissedCheckpointSweep` | hourly; also carries the AliExpress order-number sweep |
+| `runSubmissionEscalationSweep` | hourly |
+| `consumeAgentQueue` | hourly |
+| `nightlyBackup` | daily, 4 to 5 am Pakistan time; also carries the Engine table backup |
+| `generateRecheckRows` | daily, 6 to 7 am Pakistan time |
+
+Three more are made by code and listed in Part E: `pushSheetRowsHot`, `pushOrderBooksMirror` and `booksRefundTick`.
+
+## A7. The parts that are not in this repository
+
+A rebuild from this repository alone will not bring these back. Each needs its own copy kept.
+
+| Part | What it does | Where it lives |
+|---|---|---|
+| Daily profit books (`m98m-profit`) | builds each account's Sales Analysis day tab and Monthly Sheet from the order sheet and eBay, every morning | the owner's PC |
+| Account reports (`m98m-account-report`, and a separate one for Hafiza) | an hourly report for each account | the owner's PC |
+| Customer-service drafts (`cs_shadow_live`, inside `m98m-profit`) | reads each eBay inbox and drafts the replies shown on eBay Live Customer Service | the owner's PC |
+| Supplier reader (`m98m-supplier-reader`) | reads AliExpress prices and dead links through a real browser | the owner's PC |
+| eBay order sync and Central sync | one script in each account's order sheet and one in its Central sheet | inside each Google Sheet, under Extensions, Apps Script |
+| Listing tool, calculator and message servers | separate tools with their own repositories | GitHub, the owner's account |
+
+## A8. The data, and how it comes back
+
+**What is backed up.** Every night the Google side copies the Engine tables on its backup list into four Google spreadsheets, and makes a dated copy of the Portal DB, kept 30 days. Every hunt is also written to the Product Hunting Backup Sheet. Part B marks each table that is on the nightly list.
+
+**What is not backed up.** Every table without that mark. This includes the advertising rules and their history, the customer-service records, Hunting intelligence and the portal's own settings (`portal_config`). The Engine also has code for a second backup into Cloudflare storage, but the storage it needs (`BACKUPS`) is not connected, so that code does nothing.
+
+**What can be fetched again.** eBay will give back recent orders, fees, listings, campaigns, cases and feedback, within the limits it sets on age. The money books can be read again from the Sales Analysis workbooks. Staff decisions, approvals, manual holds, supplier links typed in the portal and customer-service history cannot be fetched from anywhere.
+
+**Restoring.** Export each backup tab as CSV and insert the rows into the table of the same name. The first row holds the column names.
+
+## A9. The money rules
+
+- **eBay's fees** on a sale are its real fees from the Finances service. Until they arrive, the estimate is `(final value fee % × sold + per-order fee + 0.35% × sold) × 1.2`.
+- **Order earning** = sold − eBay's fees. General-campaign advertising is already inside those fees.
+- **Raw profit** = `0.8 × (order earning − AliExpress cost) − CPC advertising (ex VAT)`. The 0.8 is 20% VAT owed on the sale, less the 20% reclaimed on the cost.
+- **Actual profit** = raw profit − returns.
+- **All ads including VAT** = `(general + CPC) × 1.2`.
+- **In the daily books**, `T = 0.8 × (order earning − cost)` for each account and day. Advertising sits in its own column and is taken off at period level.
+- **Known answer to test against:** ABRT, sold at £19.99 with a 10% final value fee, earns **£17.15**.
+
+## A10. The rules nobody may break
+
+1. The portal never ends, removes or archives a pay-per-click ad, and never ends a campaign. Stopped means paused.
+2. A person's manual decision stands. No rule turns on an ad that a person turned off.
+3. No secret, token, internet address or e-mail address goes into the repository.
+4. The server decides who sees what. Profit and personal fields are removed before the answer leaves it.
+5. The sheets' column names are matched exactly, misspellings included. Nobody tidies them.
+6. All portal decisions are made on UK time. The timetable itself is written in UTC.
+7. AliExpress's limits are respected. When it shows a robot check, the reader stops and waits for a person.
+
+## A11. Facts that cost a day each to learn
+
+- eBay's Finances service refuses a request without a digital signature (error 215001). The Engine makes its own key.
+- eBay's fee sign comes from the transaction type: a sale adds, a refund takes away.
+- Pay-per-sale and pay-per-click figures cannot be asked for in one advertising report (error 35122).
+- eBay prints money as `GBP 3.27`. Strip the letters before adding.
+- The Post-Order service wants `IAF <token>` as its authorisation, not `Bearer`.
+- Times written `2026-01-01T10:00:00Z` do not sort correctly against the database's own `2026-01-01 10:00:00`. Compare like with like.
+- Never write a database row that has not changed. The writing allowance is limited.
+- Day tabs carry two order-number columns that differ only by a capital letter: `Order number` is eBay's and `Order Number` is AliExpress's. Tell them apart by position.
+- A job that can change something on eBay never shares a crowded cron slot. If the slot runs out of time, the change is silently never sent.

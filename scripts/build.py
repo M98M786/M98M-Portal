@@ -258,3 +258,7 @@ if __name__ == '__main__':
     build_backend()
     build_frontend()
     build_ads()
+    # the rebuild blueprint (owner, 22 Dec 2026), read off the source under the same stamp as the page
+    sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+    import blueprint
+    blueprint.build(open(os.path.join(ROOT, 'version.txt')).read().strip())

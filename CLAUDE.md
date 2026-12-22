@@ -26,6 +26,11 @@ rule nobody can follow. A new page gets a new entry — in `SECTIONS` **and** in
 `DEPTS` at the top of the same file, or it will not appear in the sidebar rail — and a deleted page
 loses its one.
 
+The same page carries the rebuild blueprint (owner, 22 December 2026: enough to stand the system up again if
+everything is lost). `scripts/build.py` writes `blueprint/` from the source, so never edit those files by hand:
+commit them with the build. `docs/REBUILD.md` is the hand-written part; when a key, a trigger, a deploy step, a
+backup or a money rule changes, it changes in the same commit.
+
 ## Working rules
 
 - Build with `python3 scripts/build.py`, gate with `bash scripts/adtool-check.sh`, compare against a pristine

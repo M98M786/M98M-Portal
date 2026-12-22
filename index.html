@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-0316';
+var BUILD = '20261222-0328';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -33364,8 +33364,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
  * rail with counts, a search that looks inside every rule, and a workflow drawn as a lit spine with
  * numbered stations rather than a stack of boxes.
  *
- * One page, no engine call: everything on it is written here, so it opens instantly and still works
- * when a feed is down. Each entry carries the date it was last checked against the code.
+ * No engine call: the rules are written here, so the page opens instantly and still works when a feed is
+ * down. The "Rebuild the system" chapters are read from blueprint/blueprint.json, which the build writes. Each entry carries the date it was last checked against the code.
  *
  * THE LAW FOR WHOEVER COMES NEXT (also in CLAUDE.md at the repo root): when a rule, a timing, a
  * threshold or a page changes, the matching entry in SECTIONS changes in the same commit and its
@@ -33390,7 +33390,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     { name: 'Customer service', hue: 'bad',   keys: ['csShadow', 'csDesk', 'csSignals', 'csReplyDesk', 'csDefenseDesk', 'csRecoveryDesk', 'returns', 'refunds', 'inbox', 'feedback'] },
     { name: 'Library',          hue: 'blue',  keys: ['instructions', 'tools', 'rules'] },
     { name: 'Extras',           hue: 'gold',  keys: ['overviewExtras'] },
-    { name: 'Behind it all',    hue: 'warn',  keys: ['clock'] }
+    { name: 'Behind it all',    hue: 'warn',  keys: ['clock'] },
+    { name: 'Rebuild the system', hue: 'ok', keys: ['rbRead', 'rbDb', 'rbClock', 'rbActions', 'rbGoogle', 'rbSheets', 'rbPages', 'rbSettings'] }
   ];
 
   /* ------------------------------------------------------------------ the content
@@ -33917,7 +33918,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Fleet reference: <b>76.5%</b> of parcels arrive inside 7 days, and the China leg is <b>59%</b> of the gap on the slow ones.'] },
         { h: 'The clock on a parcel', rows: [
           ['Books mirrored', 'Every 15 minutes \u2014 each account\u2019s day tabs, row colours included, because a colour carries meaning.'],
-          ['Tracking read', 'Five times a day until delivered: <b>08:00, 11:00, 14:00, 17:00 and 20:00 UK</b>.'],
+          ['Tracking read', '<b>Every hour from 07:00 to 21:00 UK</b> until delivered.'],
           ['Days on the page', '1 to 13 \u2014 day 1 is today\u2019s orders, day 13 the orders placed thirteen days ago; they roll forward at midnight.'],
           ['Longer spans', '15, 20, 25, 30 days, or your own two dates.'],
           ['Yellow or orange row', 'A cancelled order \u2014 taken out of the day\u2019s count. The team must paint <b>yellow</b>. Orange counts only when the Engine accepted the cancellation itself; a row painted orange by hand is still counted.'],
@@ -33940,7 +33941,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       who: 'Management, Ops Head, Team Lead, Order Processors, CS', source: 'The order books, tallied against eBay\u2019s own order list',
       flow: [
         { k: 'auto', t: 'Every 15 minutes the books are mirrored', d: 'Each account\u2019s day tabs are copied into the Engine \u2014 row colours included, because a colour carries meaning.' },
-        { k: 'auto', t: 'The tracking is read five times a day', d: 'Until the parcel is delivered. 8, 11, 14, 17 and 20:00 UK.' },
+        { k: 'auto', t: 'The tracking is read every hour', d: 'A round each hour from 07:00 to 21:00 UK, until the parcel is delivered.' },
         { k: 'check', t: 'Is the row yellow or orange?', d: 'That is a cancelled order.',
           outs: [ { a: 'Yellow / orange', b: 'taken out of the day\u2019s count' }, { a: 'Normal row', b: 'counted' } ] },
         { k: 'auto', t: 'The day is tallied against eBay', d: 'The book\u2019s day total must agree with eBay\u2019s own order list \u2014 the day\u2019s number is absolute, not the sheet\u2019s opinion.' },
@@ -36074,6 +36075,26 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.ix-dl .v{font-size:12.5px;font-weight:600;color:var(--text-2);line-height:1.7}',
     '.ix-dl .v b{color:var(--text);font-weight:800}',
     '@media(max-width:620px){.ix-dl{grid-template-columns:1fr}}',
+    '.ix-md{font-size:13px;line-height:1.72;color:var(--text-2);font-weight:600;max-width:940px;overflow-wrap:anywhere}',
+    '.ix-md h2,.ix-md h3{color:var(--text);font-size:20px;letter-spacing:-.02em;margin:30px 0 10px}',
+    '.ix-md h4,.ix-md h5{color:var(--text);font-size:14px;margin:18px 0 6px}.ix-md b{color:var(--text)}',
+    '.ix-md p{margin:9px 0}.ix-md ul,.ix-md ol{margin:8px 0;padding-left:22px}.ix-md li{margin:6px 0}',
+    '.ix-md code{font-size:11.5px;background:rgba(255,255,255,.06);border-radius:5px;padding:1px 5px;color:var(--text)}',
+    '.ix-md pre{font-size:11.5px;line-height:1.6;background:var(--bg1);border:1px solid var(--gold-line);border-radius:12px;',
+    '  padding:13px 15px;overflow-x:auto;white-space:pre-wrap;color:var(--text-2);max-height:460px;overflow-y:auto}',
+    '.ix-scroll{overflow-x:auto;margin:12px 0}.ix-md table{border-collapse:collapse;width:100%;font-size:12.5px;overflow-wrap:normal}',
+    '.ix-md th,.ix-md td{border:1px solid var(--gold-line);padding:8px 11px;text-align:left;vertical-align:top}.ix-md th{color:var(--text)}',
+    '.ix-rbx,.ix-rebuild{border:1px solid var(--gold-line);border-radius:14px;background:var(--panel);overflow:hidden;max-width:940px}',
+    '.ix-rebuild{margin-top:26px}.ix-rbx>*+*{border-top:1px solid var(--gold-line)}',
+    '.ix-rbf,.ix-rbx summary,.ix-rebuild>summary{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding:10px 16px;font-size:12.5px}',
+    '.ix-rbx summary,.ix-rebuild>summary{cursor:pointer}.ix-rbx summary:hover,.ix-rebuild>summary:hover{background:var(--acc-soft)}',
+    '.ix-rbx b,.ix-rebuild>summary b{color:var(--text);font-weight:800;overflow-wrap:anywhere}.ix-rbx span,.ix-rebuild>summary span{color:var(--text-3);font-weight:600;overflow-wrap:anywhere}',
+    '.ix-rbx details>.ix-md,.ix-rebuild>.ix-md{padding:4px 16px 16px}',
+    '.ix-rbtop{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px;font-size:12px;color:var(--text-3);font-weight:600}',
+    '.ix-dl-btn{display:inline-block;border:1px solid var(--gold-line-hi);background:var(--panel-2);color:var(--text);font:inherit;font-size:12.5px;',
+    '  font-weight:800;border-radius:999px;padding:9px 18px;text-decoration:none;cursor:pointer}.ix-dl-btn:hover{border-color:var(--acc)}',
+    '.ix-rbhero{border:1px solid var(--gold-line);border-radius:16px;background:var(--panel);padding:18px 20px;margin-top:14px;font-size:13px;color:var(--text-2);font-weight:600;line-height:1.7}',
+    '.ix-rbhero b{font-size:16px;color:var(--text)}.ix-rbhero p{margin:5px 0 0}',
     '.ix-two{display:grid;grid-template-columns:1.02fr .98fr;gap:30px;align-items:start}',
     '.ix-two .ix-flow,.ix-two .ix-bl{max-width:none}',
 
@@ -36084,12 +36105,175 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '  background:var(--panel-2);padding:14px 17px;font-size:12.5px;color:var(--text-2);font-weight:600;',
     '  line-height:1.7;margin-top:30px}.ix-note b{color:var(--text)}',
     '@media(max-width:1080px){',
-    '  .ix{grid-template-columns:1fr;gap:16px}',
+    '  .ix{grid-template-columns:minmax(0,1fr);gap:16px}',
     '  .ix-rail{position:static;max-height:none;overflow:visible}',
     '  .ix-two{grid-template-columns:1fr;gap:12px}',
     '  .ix-hero h1{font-size:30px}.ix-cover h2{font-size:24px}.ix-hero{padding:26px 22px 24px}',
     '  .ix-cover{padding:22px 20px 20px}}'
   ].join(''));
+
+  /* ------------------------------------------------------------------ REBUILD THE SYSTEM (owner, 22 Dec 2026)
+     "If everything is wiped out, what is presented here must be enough to stand the whole system up again."
+     These chapters are not typed. scripts/blueprint.py reads them out of the source on every build and writes
+     blueprint/blueprint.json (read here, only when a chapter or a page's rebuild sheet is opened) and
+     blueprint/M98M-rebuild-blueprint.md (the download). Only docs/REBUILD.md is written by hand. */
+  var RBF = { json: 'blueprint/blueprint.json', md: 'blueprint/M98M-rebuild-blueprint.md' };
+  var RB = { d: null, p: null, q: '', rows: [] };
+  var WHO = { any: 'any approved person (many check the role again inside)', mgmt: 'Management and Ops Head', 'public': 'anyone, before sign-in', sync: 'the sync key', splkey: 'the supplier reader\u2019s key', cskey: 'the customer-service key', tracking: 'the tracking key', sheet: 'the sheet scripts\u2019 key' };
+  var CHAPTERS = [
+    { key: 'rbRead', label: 'Start here: the rebuild guide', what: 'What is needed, the order to rebuild in with a check after each step, every key by name, how changes go live, the backups, and the money rules.' },
+    { key: 'rbDb', label: 'The database', what: 'Every table with its exact columns and indexes, and whether the nightly copy to Google Sheets includes it.' },
+    { key: 'rbClock', label: 'Every timed job', what: 'The full timetable, and for each job what it does, the tables it touches and the eBay services it calls.' },
+    { key: 'rbActions', label: 'Every Engine action', what: 'Each request the Engine answers: who may make it, what it takes, what it does and which tables it uses.' },
+    { key: 'rbGoogle', label: 'The Google side', what: 'Every script module and action, the staff database\u2019s tabs and columns, the starting settings and the triggers.' },
+    { key: 'rbSheets', label: 'The sheet columns', what: 'The exact column names the portal reads and writes in the working sheets, misspellings included.' },
+    { key: 'rbPages', label: 'Every page, technically', what: 'Each screen: its file, who may open it, and every request it makes.' },
+    { key: 'rbSettings', label: 'Every setting and threshold', what: 'The constants in the Engine with their values and reasons, the switches, and the colours of the design.' }
+  ];
+  function rbLoad() {
+    if (RB.d) { return Promise.resolve(RB.d); }
+    if (!RB.p) {
+      RB.p = fetch(RBF.json + '?v=' + encodeURIComponent(typeof BUILD === 'string' ? BUILD : '')).then(function (r) {
+        if (!r.ok) { throw new Error('the file did not open (' + r.status + ')'); }
+        return r.json();
+      }).then(function (d) { RB.d = d; return d; });
+      RB.p.catch(function () { RB.p = null; });
+    }
+    return RB.p;
+  }
+  function rbInl(s) {
+    return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
+  }
+  function rbMd(t) {
+    var L = String(t || '').split(/\r?\n/), h = '', i = 0, m, list = '';
+    function shut() { if (list) { h += '</' + list + '>'; list = ''; } }
+    function cells(x) { return x.trim().replace(/^\|/, '').replace(/\|$/, '').split('|'); }
+    while (i < L.length) {
+      var x = L[i];
+      if (/^```/.test(x)) { shut(); var c = []; i++; while (i < L.length && !/^```/.test(L[i])) { c.push(L[i]); i++; } h += '<pre>' + esc(c.join('\n')) + '</pre>'; i++; continue; }
+      if (/^\s*\|/.test(x) && /^\s*\|[\s:|-]+\|?\s*$/.test(L[i + 1] || '')) {
+        shut(); h += '<div class="ix-scroll"><table><tr>' + cells(x).map(function (q) { return '<th>' + rbInl(q.trim()) + '</th>'; }).join('') + '</tr>'; i += 2;
+        while (i < L.length && /^\s*\|/.test(L[i])) { h += '<tr>' + cells(L[i]).map(function (q) { return '<td>' + rbInl(q.trim()) + '</td>'; }).join('') + '</tr>'; i++; }
+        h += '</table></div>'; continue;
+      }
+      if ((m = /^(#{1,6})\s+(.*)$/.exec(x))) { shut(); h += '<h' + Math.min(5, m[1].length + 1) + '>' + rbInl(m[2]) + '</h' + Math.min(5, m[1].length + 1) + '>'; i++; continue; }
+      if ((m = /^\s*(?:[-*]|(\d+)\.)\s+(.*)$/.exec(x))) {
+        var w = m[1] ? 'ol' : 'ul', body = m[2]; if (list !== w) { shut(); h += '<' + w + '>'; list = w; }
+        while (/^\s{2,}\S/.test(L[i + 1] || '') && !/^\s*(?:[-*]|\d+\.)\s/.test(L[i + 1])) { i++; body += ' ' + L[i].trim(); }
+        h += '<li>' + rbInl(body) + '</li>'; i++; continue;
+      }
+      if (!x.trim()) { shut(); i++; continue; }
+      shut(); var p = [x]; while (L[i + 1] && L[i + 1].trim() && !/^\s*(\||#|```|[-*]\s|\d+\.\s)/.test(L[i + 1])) { i++; p.push(L[i]); }
+      h += '<p>' + rbInl(p.join(' ')) + '</p>'; i++;
+    }
+    shut(); return '<div class="ix-md">' + h + '</div>';
+  }
+  function rbKv(k, v) { return v ? '<div class="k">' + k + '</div><div class="v">' + v + '</div>' : ''; }
+  function rbCodes(a) { return (a || []).map(function (x) { return '<code>' + esc(x) + '</code>'; }).join(' '); }
+  function rbSql(t) {
+    if (t.from === 'recovered') { return ''; }
+    return 'CREATE TABLE IF NOT EXISTS ' + t.n + ' ' + t.ddl + ';' + (t.add || []).map(function (c) { return '\nALTER TABLE ' + t.n + ' ADD COLUMN ' + c + ';'; }).join('') +
+      (t.idx || []).map(function (x) { var u = x.indexOf('UNIQUE ') === 0; x = u ? x.slice(7) : x; var s = x.indexOf(' ');
+        return '\nCREATE ' + (u ? 'UNIQUE ' : '') + 'INDEX IF NOT EXISTS ' + x.slice(0, s) + ' ON ' + t.n + ' ' + x.slice(s + 1) + ';'; }).join('');
+  }
+  /* one openable row: g group, n name, s the short line beside it, b() its body (built only when opened) */
+  function rbRows(key, B) {
+    var E = B.engine, S = B.sheets, o = [], kept = {};
+    S.backed.forEach(function (t) { kept[t] = 1; });
+    if (key === 'rbDb') { E.tables.forEach(function (t) { o.push({ g: 'Tables', n: t.n, s: (kept[t.n] ? 'copied nightly' : 'not in the nightly copy') + (t.from === 'recovered' ? ' \u00b7 types not recorded' : ''), x: (t.ddl || '') + ' ' + (t.cols || []).join(' '), b: function () {
+      return t.from === 'recovered' ? '<p>The source has no CREATE TABLE for this one. These columns are taken from the statements that write to it, so their types are not known here.</p><p>' + rbCodes(t.cols) + '</p>' + (t.keys.length ? '<p>Unique on ' + rbCodes(t.keys) + '</p>' : '') : '<pre>' + esc(rbSql(t)) + '</pre>'; } }); }); }
+    if (key === 'rbClock') {
+      E.slots.forEach(function (t) { o.push({ g: 'The timetable (UTC)', n: t.cron, s: t.jobs.join(' \u00b7 '), x: '', flat: 1 }); });
+      E.jobs.forEach(function (j) { o.push({ g: 'The jobs', n: j.n, s: j.slots.join('   '), x: j.c + ' ' + j.t.join(' '), b: function () {
+        return '<p>' + esc(j.c || 'The source carries no note for this job.') + '</p><div class="ix-dl">' + rbKv('Runs at (UTC)', rbCodes(j.slots)) + rbKv('Tables', rbCodes(j.t)) + rbKv('eBay services', rbCodes(j.e)) + rbKv('In the code', 'engine/worker.js, line ' + j.l) + '</div>'; } }); });
+    }
+    if (key === 'rbActions') { E.actions.forEach(function (a) { o.push({ g: 'Actions', n: a.n, s: WHO[a.auth] || a.auth, x: a.c + ' ' + a.t.join(' '), b: function () { return rbAct(a); } }); }); }
+    if (key === 'rbGoogle') {
+      S.triggers.forEach(function (t) { o.push({ g: 'Triggers made by code (the rest are in the guide, A6)', n: t.fn, s: 'every ' + t.every.toLowerCase(), x: '', flat: 1 }); });
+      S.db_tabs.forEach(function (t) { o.push({ g: 'The staff database: its tabs', n: t.n, s: t.cols.length + ' columns', x: t.cols.join(' '), b: function () { return '<ol><li>' + t.cols.map(esc).join('</li><li>') + '</li></ol>'; } }); });
+      S.modules.forEach(function (m) { o.push({ g: 'Modules', n: m.f, s: '', x: m.c, b: function () { return '<p>' + esc(m.c || 'No note in the source.') + '</p>'; } }); });
+      S.actions.forEach(function (a) { o.push({ g: 'Actions', n: a.n, s: (WHO[a.auth] || a.auth) + ' \u00b7 ' + a.f, x: a.c, b: function () { return '<p>' + esc(a.c || 'No note in the source.') + '</p>'; } }); });
+      S.defaults.forEach(function (c) { o.push({ g: 'Starting settings', n: c.k, s: c.v || '(empty)', x: '', flat: 1 }); });
+      S.props.forEach(function (p) { o.push({ g: 'Script Properties (names only)', n: p, s: '', x: '', flat: 1 }); });
+    }
+    if (key === 'rbPages') { B.pages.forEach(function (p) { o.push({ g: 'Pages', n: p.label, s: '#' + p.k + (p.hidden ? ' \u00b7 not in the sidebar' : ''), x: p.k + ' ' + p.c, b: function () { return rbView(p, B); } }); }); }
+    if (key === 'rbSettings') {
+      E.consts.forEach(function (c) { o.push({ g: 'Constants in the Engine', n: c.n, s: c.v.length < 70 && c.v.indexOf('\n') < 0 ? c.v : '', x: c.v + ' ' + c.c, b: function () { return '<pre>' + esc(c.v) + '</pre>' + (c.c ? '<p>' + esc(c.c) + '</p>' : ''); } }); });
+      E.config.forEach(function (c) { o.push({ g: 'Switches and settings kept in portal_config', n: c, s: '', x: '', flat: 1 }); });
+      E.env.forEach(function (c) { o.push({ g: 'Values the Engine reads from Cloudflare (names only)', n: c, s: '', x: '', flat: 1 }); });
+      B.tokens.forEach(function (t) { o.push({ g: 'Design colours and sizes', n: t[0], s: t[1], x: '', flat: 1 }); });
+    }
+    return o;
+  }
+  function rbAct(a) {
+    return '<p>' + esc(a.c || 'The source carries no note for this action.') + '</p><div class="ix-dl">' + rbKv('Who may call it', esc(WHO[a.auth] || a.auth) + (a.roles && a.roles.length ? '. Roles named inside: ' + esc(a.roles.join(', ')) : '')) +
+      rbKv('Takes', rbCodes(a['in'])) + rbKv('Tables', rbCodes(a.t)) + rbKv('eBay services', rbCodes(a.e)) + rbKv('In the code', 'engine/worker.js, line ' + a.l) + '</div>';
+  }
+  function rbView(p, B) {
+    var by = {}, gs = {}, tb = {}, h;
+    B.engine.actions.forEach(function (a) { by[a.n] = a; }); B.sheets.actions.forEach(function (a) { gs[a.n] = a; });
+    p.eng.forEach(function (n) { ((by[n] || {}).t || []).forEach(function (t) { tb[t] = 1; }); });
+    function calls(list, src) { return list.map(function (n) { var a = src[n] || {}, c = String(a.c || ''); return '<li><code>' + esc(n) + '</code> ' + esc(c.length > 260 ? c.slice(0, 260) + '\u2026' : c) + '</li>'; }).join(''); }
+    h = '<div class="ix-dl">' + rbKv('Address', '<code>#' + esc(p.k) + '</code>') + rbKv('File', '<code>' + esc(p.f) + '</code>' + (p.shared > 1 ? ' (shared with ' + (p.shared - 1) + ' more, so the requests below are the whole file\u2019s)' : '')) + rbKv('Roles', esc(p.roles.join(', '))) + rbKv('Tables behind it', rbCodes(Object.keys(tb).sort())) + '</div>';
+    if (p.eng.length) { h += '<h4>What it asks the Engine</h4><ul>' + calls(p.eng, by) + '</ul>'; }
+    if (p.gs.length) { h += '<h4>What it asks the Google side</h4><ul>' + calls(p.gs, gs) + '</ul>'; }
+    if (!p.eng.length && !p.gs.length) { h += '<p>It asks neither server for anything of its own.</p>'; }
+    return h + (p.c ? '<h4>The note at the top of its file</h4><p>' + esc(p.c) + '</p>' : '');
+  }
+  function rbList() {
+    var box = document.getElementById('ixRbList'); if (!box) { return; }
+    var q = RB.q.trim().toLowerCase(), h = '', g = '', n = 0, open = '';
+    RB.rows.forEach(function (r, i) {
+      if (q && (r.n + ' ' + r.s + ' ' + r.x).toLowerCase().indexOf(q) < 0) { return; }
+      n++;
+      if (r.g !== g) { g = r.g; h += open + '<div class="ix-h" style="margin-top:22px">' + esc(g) + '</div><div class="ix-rbx">'; open = '</div>'; }
+      h += r.flat ? '<div class="ix-rbf"><b>' + esc(r.n) + '</b><span>' + esc(r.s) + '</span></div>' : '<details data-r="' + i + '"><summary><b>' + esc(r.n) + '</b><span>' + esc(r.s) + '</span></summary><div class="ix-md"></div></details>';
+    });
+    box.innerHTML = n ? h + open : '<div class="ix-note">Nothing here matches that word.</div>';
+  }
+  function rbGet() { return '<a class="ix-dl-btn" href="' + RBF.md + '" download>Download the whole document</a>'; }
+  function rbFail(e) { return '<div class="ix-note"><b>The specification did not load.</b> ' + esc(String(e && e.message || e)) + '. Reload the page to try again.</div>'; }
+  function rbChapter(sec) {
+    return '<div class="ix-cover"><s></s><div class="ix-crumb">Rebuild the system<button class="ix-back" data-back="1" style="margin-left:auto">Close \u2715</button></div><h2>' + esc(sec.label) + '</h2><p class="ix-lead">' + esc(sec.what) + '</p>' +
+      '<div class="ix-rbtop">' + rbGet() + '<span id="ixRbStamp"></span></div></div><div id="ixRbBody"><div class="spinner"></div></div>';
+  }
+  function rbPaint(sec) {
+    rbLoad().then(function (B) {
+      var b = document.getElementById('ixRbBody'), st = document.getElementById('ixRbStamp'); if (!b || IX.sec !== sec.key) { return; }
+      if (st) { st.textContent = 'Read from the source at build ' + B.stamp; }
+      if (sec.key === 'rbRead') { b.innerHTML = rbMd(B.chapters); return; }
+      if (sec.key === 'rbSheets') { b.innerHTML = rbMd(B.contract); return; }
+      RB.q = ''; RB.rows = rbRows(sec.key, B);
+      b.innerHTML = '<input class="ix-find" id="ixRbFind" type="search" style="max-width:420px" placeholder="Search these ' + RB.rows.length + ' entries\u2026"><div id="ixRbList"></div>';
+      document.getElementById('ixRbFind').addEventListener('input', function () { RB.q = this.value || ''; rbList(); });
+      rbList();
+    }).catch(function (e) { var b = document.getElementById('ixRbBody'); if (b && IX.sec === sec.key) { b.innerHTML = rbFail(e); } });
+  }
+  /* the rebuild sheet under every page's own rules */
+  function rbSheet(sec) {
+    return '<details class="ix-rebuild" id="ixRbPage"><summary><b>Technical sheet: how to rebuild this page</b><span>its file, roles, every request it makes and the tables behind it</span></summary><div class="ix-md"><div class="spinner"></div></div></details>';
+  }
+  function rbSheetBody(sec, B) {
+    var p = null, j; B.pages.forEach(function (x) { if (x.k === sec.key) { p = x; } });
+    if (p) { return rbView(p, B); }
+    if (sec.key === 'ppc') {
+      j = B.engine.jobs.filter(function (x) { return x.n.indexOf('adtoolPpc') === 0; });
+      return '<p>These rules have no screen of their own. They run as timed jobs, and their switches are on the Ads command centre.</p><ul>' + j.map(function (x) { return '<li><code>' + esc(x.n) + '</code> ' + rbCodes(x.slots) + ' ' + esc(x.c) + '</li>'; }).join('') + '</ul><h4>The figures</h4>' +
+        B.engine.consts.filter(function (c) { return c.n === 'ADTOOL_PPC'; }).map(function (c) { return '<pre>' + esc(c.v) + '</pre>'; }).join('');
+    }
+    if (sec.key === 'clock') { return '<p>The full timetable and every job are in the chapter <b>Every timed job</b>, under Rebuild the system.</p>'; }
+    return '<p>This screen is part of the portal\u2019s own shell, <code>src/shell.html</code>, not a separate page file.</p>';
+  }
+  function rbToggle(e) {
+    var d = e.target; if (!d || !d.open || !d.querySelector) { return; }
+    var box = d.querySelector('.ix-md');
+    if (d.id === 'ixRbPage') {
+      var sec = ixOf(IX.sec); if (!sec || d.getAttribute('data-done')) { return; }
+      rbLoad().then(function (B) { box.innerHTML = rbSheetBody(sec, B); d.setAttribute('data-done', '1'); }).catch(function (er) { box.innerHTML = rbFail(er); });
+      return;
+    }
+    var r = RB.rows[Number(d.getAttribute('data-r'))]; if (r && r.b && box && !box.innerHTML) { box.innerHTML = r.b(); }
+  }
 
   /* ------------------------------------------------------------------ helpers */
   var HUE = { blue: 'var(--blue)', gold: 'var(--gold-b)', warn: 'var(--warn)', ok: 'var(--ok)', bad: 'var(--bad)' };
@@ -36104,7 +36288,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   };
   var MODES = [['flow', 'Workflow'], ['bullets', 'Bullet points'], ['both', 'Both']];
 
-  function ixOf(k) { for (var i = 0; i < SECTIONS.length; i++) { if (SECTIONS[i].key === k) { return SECTIONS[i]; } } return null; }
+  function ixOf(k) { for (var i = 0; i < SECTIONS.length; i++) { if (SECTIONS[i].key === k) { return SECTIONS[i]; } }
+    for (i = 0; i < CHAPTERS.length; i++) { if (CHAPTERS[i].key === k) { return CHAPTERS[i]; } } return null; }
   function ixDept(k) { for (var i = 0; i < DEPTS.length; i++) { if (DEPTS[i].keys.indexOf(k) >= 0) { return DEPTS[i]; } } return null; }
   function ixLive(d) { var o = [], i; for (i = 0; i < d.keys.length; i++) { if (ixOf(d.keys[i])) { o.push(d.keys[i]); } } return o; }
   function ixPlain(s) { return String(s || '').replace(/<[^>]+>/g, ''); }
@@ -36224,11 +36409,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<div class="ix-stat"><b>' + n + '</b><span>pages documented</span></div>' +
       '<div class="ix-stat"><b>' + steps + '</b><span>steps drawn</span></div>' +
       '<div class="ix-stat"><b>' + DEPTS.length + '</b><span>departments</span></div>' +
-      '<div class="ix-stat"><b>21 Dec 2026</b><span>last checked</span></div></div></div>';
+      '<div class="ix-stat"><b>22 Dec 2026</b><span>last checked</span></div></div></div>';
     h += '<div class="ix-start rv"><b>Press a department on the left.</b> Its pages open underneath it, ' +
       'and as boxes here \u2014 press one and the whole of that page\u2019s rules open below: what it does, who may ' +
       'open it, the workflow station by station, the rules in short, and the detail sheet with every figure, ' +
-      'timing and exact word it runs on. Or search, and every rule on every page is read at once.</div>';
+      'timing and exact word it runs on. Or search, and every rule on every page is read at once.</div>' +
+      '<div class="ix-rbhero rv"><div><b>If everything were lost</b><p>The complete specification: database, timetable, every action, every page, every setting, and the order to rebuild them in. ' +
+      'Keep a copy somewhere other than the portal.</p></div><div class="ix-rbtop"><button class="ix-dl-btn" data-k="rbRead">Open the rebuild guide</button>' + rbGet() + '</div></div>';
     return h;
   }
 
@@ -36269,7 +36456,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (IX.mode === 'flow') { h += ixFlow(sec) + ixDetail(sec); }
     else if (IX.mode === 'bullets') { h += ixBullets(sec) + ixDetail(sec); }
     else { h += '<div class="ix-two"><div>' + ixFlow(sec) + '</div><div>' + ixBullets(sec) + ixDetail(sec) + '</div></div>'; }
-    return h;
+    return h + rbSheet(sec);
   }
 
   function ixResults(q) {
@@ -36350,7 +36537,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (!m) { return; }
     var q = IX.q.trim().toLowerCase(), sec = IX.sec ? ixOf(IX.sec) : null, d = sec ? ixDept(sec.key) : null;
     if (root) { root.className = 'ix' + (d ? ' d-' + d.hue : ''); }
-    if (sec) { m.innerHTML = (q ? ixResults(q) : d ? ixDeptView(d) : '') + '<div class="ix-open" id="ixOpen">' + ixPage(sec) + '</div>'; ixSlide(); }
+    if (sec) { m.innerHTML = (q ? ixResults(q) : d ? ixDeptView(d) : '') + '<div class="ix-open" id="ixOpen">' + (sec.flow ? ixPage(sec) : rbChapter(sec)) + '</div>'; if (sec.flow) { ixSlide(); } else { rbPaint(sec); } }
     else if (q) { m.innerHTML = ixResults(q); }
     else if (IX.dept) {
       var dv = null;
@@ -36427,6 +36614,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ixAll();
         });
       }
+      root.addEventListener('toggle', rbToggle, true);   /* toggle does not bubble */
       window.addEventListener('resize', ixSlide);
       ixAll();
     }
