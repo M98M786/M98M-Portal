@@ -28563,7 +28563,13 @@ async function adtPpcTick(env, opts) {
       }
     }
   }
-  /* 4f. THE MORNING TEST after three mornings (Rule 10 → Rule 11, or out) */
+  /* 4f. THE MORNING TEST after three mornings (Rule 10 → Rule 11, or out) — judged ONCE a day per listing: on 22 Dec it
+        re-read three mornings of money for ~184 rows on every tick from 13:00 to midnight, and D1 answered "overloaded" */
+  if (morningTest.length && !dry) {
+    const judged = {};
+    try { for (const r of ((await env.DB.prepare("SELECT item_id FROM adtool_ppc_events WHERE day = ?1 AND rule = 'R10' AND event IN ('tested', 'pass', 'out') LIMIT 3000").bind(today).all()).results || [])) judged[String(r.item_id)] = 1; } catch (e) {}
+    for (let i = morningTest.length - 1; i >= 0; i--) if (judged[morningTest[i].id]) morningTest.splice(i, 1);
+  }
   if (morningTest.length) {
     const bySpan = {};
     for (const x of morningTest) { const from = adtAddDays(today, -(ADTOOL_PPC.morning_test_mornings - 1)); (bySpan[from] = bySpan[from] || []).push(x); }
@@ -28572,6 +28578,8 @@ async function adtPpcTick(env, opts) {
       for (const x of bySpan[from]) {
         const it = itemOf(x.id, x.account), m = money[x.id] || { spend: 0, sales: 0, orders: 0 };
         const t = adtPpcMorningTest({ spend: m.spend, roas: adtPpcRoas(m.sales, m.spend) });
+        /* the verdict is written once a day whatever it is, so the next tick does not read the mornings again */
+        if (!dry) await adtPpcEvent(env, { item_id: x.id, account: x.account, rule: 'R10', event: 'tested', reason: (t.pass === null ? 'no test: ' : t.pass ? 'passes: ' : 'fails: ') + t.why + ' (mornings from ' + from + ')', detail: { spend: m.spend, sales: m.sales, pass: t.pass } });
         if (t.pass === null) continue;
         if (t.pass) {
           if (!dry) {
