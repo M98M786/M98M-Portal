@@ -1823,3 +1823,14 @@ week of which 15 had a dead supplier, 1,095 refunds and \u00a310,108 hidden unti
 **Verified:** landing shows zero duplicate cards; every department renders exactly its own page count as
 boxes; 70 \u00d7 3 = 210 renders with nothing undefined and nothing empty; every page's detail section carries
 real content; no console errors.
+
+## 2026-12-22 03:20 UTC · WINDOWS · Order processing: why an order was left, and everything bought on a day
+
+**Owner:** say when an order was left because of a cancellation, in the sheet's colour; the lower table must hold every order bought on that day,
+whatever day the order is from, with its date and amount; the top stays that day's own orders.
+
+**Done.** `ordersProcessing` gives each unbought order one reason (`why`: cancel_request, cancelled_orange, cancelled_yellow, unpaid, no_link,
+not_in_book, half, open); open requests come from `cases` kind CANCEL and `cancel_state` IN_PROGRESS. The bar shows them orange (#ff9900, the
+system's) or yellow (#ffff00, the team's). `placed` is replaced by `bought`: all orders stamped on the buying day (03:00 to 03:00 UK), by the
+day they came, with their rows; a purchase whose day is a range is in `unsure`, outside the total. `orderCostsFast` also reads one older tab a
+run, in turn, among those holding an unbought order, so a late purchase is stamped within minutes, not at the hourly mirror.

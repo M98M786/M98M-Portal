@@ -764,3 +764,8 @@ builds 20260901-00xx–01xx.
 
 - New box: a day's orders split into bought the same day, the next day and later, with quantity and AliExpress cost for each, per account, and the total.
 - The buying day turns at 3 am UK, when the second shift ends, not at midnight.
+
+## 22 Dec 2026 — Order processing: why orders were left, and the day's full spend
+
+- Each account says why its remaining orders were not bought; cancellations show on the bar in the sheet's colour.
+- The lower table is now everything bought on the day, for orders of any age, with each order day's quantity and cost and the day's total. Press a number to see its orders.

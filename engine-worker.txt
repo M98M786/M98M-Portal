@@ -6854,6 +6854,9 @@ async function orderCostsFast(env) {
   const DB = env.DB, cfg = await returnsCfg(env);
   const today = ukDate(''), back = (n) => new Date(Date.parse(today + 'T12:00:00Z') - n * 86400000).toISOString().slice(0, 10);
   const days = [today, back(1)];
+  /* a late purchase must land on the day it is made: one older tab a run, in turn, of those that still hold an unbought order */
+  const olds = ((await DB.prepare("SELECT day FROM order_book_rows WHERE day >= ?1 AND day <= ?2 AND order_id != '' AND COALESCE(cancelled, 0) = 0 AND (cost = '' OR ali_order = '') GROUP BY day ORDER BY day").bind(back(14), back(2)).all()).results || []).map((r) => String(r.day));
+  if (olds.length) days.push(olds[Math.floor(now.getTime() / (h >= 3 && h < 9 ? 600000 : 120000)) % olds.length]);
   const books = ((await DB.prepare("SELECT workbook_id AS id, MAX(account) AS account FROM order_book_rows WHERE day >= ?1 AND workbook_id != '' GROUP BY workbook_id").bind(back(14)).all()).results || []).map((b) => ({ id: String(b.id), account: String(b.account || '') }));
   if (!books.length) return;
   const parts = []; for (let i = 0; i < books.length; i += 4) parts.push(books.slice(i, i + 4));
@@ -6866,7 +6869,7 @@ async function orderCostsFast(env) {
   if (!got.some((b) => !b.error)) throw new Error('no book read: ' + errs.join(' | '));
 
   const have = {}, haveO = {};
-  for (const r of ((await DB.prepare('SELECT workbook_id, tab, row_no, order_id, cost, ali_order FROM order_book_rows WHERE day IN (?1, ?2)').bind(days[0], days[1]).all()).results || [])) have[r.workbook_id + '|' + r.tab + '|' + r.row_no + '|' + r.order_id] = r;
+  for (const r of ((await DB.prepare('SELECT workbook_id, tab, row_no, order_id, cost, ali_order FROM order_book_rows WHERE day IN (?1, ?2, ?3)').bind(days[0], days[1], days[2] || days[1]).all()).results || [])) have[r.workbook_id + '|' + r.tab + '|' + r.row_no + '|' + r.order_id] = r;
   const stmts = [], sums = {};
   let seen = 0;
   for (const b of got) for (const t of (b.tabs || [])) for (const [row, oid, cost, ali] of (t.rows || [])) {
@@ -6908,6 +6911,7 @@ let OP_PLACED_OK = false;
 async function ensureOrderPlaced(env) {
   if (OP_PLACED_OK) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS order_placed (order_id TEXT PRIMARY KEY, created_day TEXT DEFAULT '', placed_day TEXT DEFAULT '', placed_at TEXT DEFAULT '', src TEXT DEFAULT '')").run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_order_placed_day ON order_placed(placed_day)').run();
   OP_PLACED_OK = true;
 }
 async function orderPlacedStamp(env) {
@@ -37325,7 +37329,7 @@ const ROUTES = {
       if (day > today) day = today;
       const buyDay = opBuyDay(Date.now());   /* the shift's day: until 03:00 UK it is still yesterday */
       const account = String(p.account || '').trim().slice(0, 60);
-      return memo('ordersProcessing5:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
+      return memo('ordersProcessing6:' + day + '|' + account + '|' + (seesPII ? 1 : 0) + (seesCost ? 1 : 0), 30000, async () => {
         const DB = ctx.env.DB;
         const acctO = account ? ' AND o.account = ?3' : '', acctB = account ? ' AND b.account = ?3' : '';
         const dayFrom = ukDayStartIsoFor(day), dayTo = ukDayStartIsoFor(shift(day, 1));
@@ -37377,8 +37381,17 @@ const ROUTES = {
         const book = foldBook(brs); let bookAt = '';
         for (const b of brs) { if (b.day === day && String(b.synced_at || '') > bookAt) bookAt = String(b.synced_at || ''); }
 
+        /* 22 Dec 2026 (owner: "2 orders are not placed: check the system, and if it is a cancellation say so, in its colour"):
+           the cancellation requests open on eBay, by order; a refused read only leaves the reason unsaid */
+        const asks = {};
+        for (const c of ((await DB.prepare("SELECT order_id, opened_at, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at DESC LIMIT 200").all().catch(() => ({ results: [] }))).results || [])) {
+          let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; }
+          const id = String(c.order_id || pl.legacyOrderId || '');
+          if (id && !asks[id]) asks[id] = { at: String(c.opened_at || ''), by: String(pl.requestorType || '').toLowerCase() };
+        }
+
         const nowMs = Date.now();
-        const rows = [], seen = {}, judgedCost = {};
+        const rows = [], seen = {};
         const judge = (o, b) => {
           const cost = costOf(o, b), ali = aliOf(o, b), cancelled = cancelledOf(o, b);
           const tracking = String((b && b.tracking) || (o && o.t_tracking) || '').trim();
@@ -37411,7 +37424,12 @@ const ROUTES = {
           /* bought = cost and number both there; a number that has just landed and is not stamped yet was bought today */
           r.placed_day = j.cost > 0 && j.ali && o ? String(o.placed_day || (ukDate(o.created_at) >= shift(today, -20) ? buyDay : '')).replace('unknown', '') : '';
           if (seesCost) { r.cost = j.cost; r.sup_link = j.sup; r.current_sup = String((o && o.current_sup) || ''); }
-          rows.push(r); seen[r.order_id] = 1; judgedCost[r.order_id] = j.cost;
+          /* why it is not bought, one reason an order; the colour is the sheet's own: the team's yellow, else the system's orange */
+          const ask = asks[r.order_id] || (o && String(o.cancel_state) === 'IN_PROGRESS' ? { at: '', by: '' } : null);
+          r.why = j.state === 'processed' ? '' : j.state === 'cancelled' ? (j.cost > 0 && j.ali ? 'cancelled_paid' : /yellow/i.test(r.book_mark) ? 'cancelled_yellow' : 'cancelled_orange')
+            : ask ? 'cancel_request' : j.unpaid ? 'unpaid' : j.state === 'pending' ? 'open' : j.state;
+          if (r.why === 'cancel_request') { r.cancel_asked_at = ask.at; r.cancel_asked_by = ask.by; }
+          rows.push(r); seen[r.order_id] = 1;
         };
         for (const o of ors) push(o, book[o.order_id] || null);
         /* in this day's tab, unknown to eBay's list (a typo, or an order not pulled yet). An order eBay does know
@@ -37421,10 +37439,12 @@ const ROUTES = {
         const ORDER = { no_link: 0, not_in_book: 1, half: 2, pending: 3, processed: 4, cancelled: 5 };
         rows.sort((a, c) => (ORDER[a.state] - ORDER[c.state]) || String(a.created_at).localeCompare(String(c.created_at)));
 
-        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, value: 0, value_processed: 0, ...(seesCost ? { cost_processed: 0, cost_half: 0, cancelled_paid: 0, cost_cancelled: 0, cost_total: 0 } : {}) });
+        const blank = () => ({ total: 0, processed: 0, remaining: 0, half: 0, no_link: 0, not_in_book: 0, pending: 0, cancelled: 0, tracked_unwritten: 0, unpaid: 0, late: 0, cancel_request: 0, why: {}, value: 0, value_processed: 0, ...(seesCost ? { cost_processed: 0, cost_half: 0, cancelled_paid: 0, cost_cancelled: 0, cost_total: 0 } : {}) });
         /* 21 Dec (owner): a cancelled order already bought on AliExpress is money spent — its own count and amount, and a
            total of the two. Bought means what it means everywhere here: cost and order number both written */
         const add = (c, r) => {
+          if (r.why) c.why[r.why] = (c.why[r.why] || 0) + 1;
+          if (r.why === 'cancel_request') c.cancel_request++;
           if (r.state === 'cancelled') {
             c.cancelled++;
             if (seesCost && r.cost > 0 && r.ali_order) { c.cancelled_paid++; c.cost_cancelled = round2(c.cost_cancelled + r.cost); c.cost_total = round2(c.cost_processed + c.cost_cancelled); }
@@ -37442,19 +37462,45 @@ const ROUTES = {
         /* the book with the most undone work first — that is where the manager's eye should land */
         const accounts = Object.keys(perAcct).map((a) => Object.assign({ account: a }, perAcct[a])).sort((a, c) => c.remaining - a.remaining || c.total - a.total || a.account.localeCompare(c.account));
 
-        /* this day's orders by the day they were bought: same day, next day … and the total. Cancelled orders already paid
-           for are in it (counted apart in `cancelled`), so its total is the page's own total cost */
-        const placed = [];
-        for (const r of rows) {
-          if (!r.ali_order || !(judgedCost[r.order_id] > 0)) continue;
-          let g = placed.find((x) => x.day === r.placed_day);
-          if (!g) { g = { day: r.placed_day, orders: 0, cancelled: 0, ...(seesCost ? { cost: 0 } : {}), accounts: {} }; placed.push(g); }
-          const a = g.accounts[r.account] = g.accounts[r.account] || { orders: 0, ...(seesCost ? { cost: 0 } : {}) };
-          g.orders++; a.orders++;
-          if (r.state === 'cancelled') g.cancelled++;
-          if (seesCost) { g.cost = round2(g.cost + r.cost); a.cost = round2(a.cost + r.cost); }
+        /* 22 Dec 2026 (owner: "the total must hold every order bought on that day, whatever day the order is from"): the
+           money spent on this buying day (03:00 to 03:00 UK), split by the day each order came. A cancelled order already
+           paid for is money spent and is in it. A purchase whose day the old copies could not settle stands apart in
+           `unsure`, never in the total */
+        let bought = null;
+        if (seesCost) {
+          const sel2 = 'SELECT p.order_id, p.placed_day, p.placed_at, o.account, o.created_at, o.cost, o.ali_order, o.ali_link, o.status, o.cancel_state, i.title ' +
+            'FROM order_placed p JOIN orders o ON o.order_id = p.order_id LEFT JOIN items_api i ON i.item_id = o.item_id WHERE ';
+          const two = await Promise.all([
+            (account ? DB.prepare(sel2 + 'p.placed_day = ?1 AND o.account = ?2').bind(day, account) : DB.prepare(sel2 + 'p.placed_day = ?1').bind(day)).all(),
+            (account ? DB.prepare(sel2 + 'p.placed_day >= ?1 AND p.placed_day < ?2 AND LENGTH(p.placed_day) > 10 AND o.account = ?3').bind(shift(day, -10), shift(day, 1), account)
+              : DB.prepare(sel2 + 'p.placed_day >= ?1 AND p.placed_day < ?2 AND LENGTH(p.placed_day) > 10').bind(shift(day, -10), shift(day, 1))).all(),
+          ]);
+          const got = (two[0].results || []).concat((two[1].results || []).filter((r) => { const [x, y] = String(r.placed_day).split('/'); return x <= day && day <= y; }));
+          const ids = got.map((r) => r.order_id), reads = [];
+          for (let k = 0; k < ids.length; k += 90) {
+            const part = ids.slice(k, k + 90);
+            reads.push(DB.prepare('SELECT order_id, workbook_id, tab, ali_order, cost, cancelled FROM order_book_rows WHERE order_id IN (' + part.map((x, n) => '?' + (n + 1)).join(',') + ') ORDER BY day, row_no').bind(...part).all());
+          }
+          const bBook = {}; for (const r of await Promise.all(reads)) Object.assign(bBook, foldBook(r.results || []));
+          const bin = () => ({ orders: 0, cost: 0, cancelled: 0, accounts: {} });
+          bought = Object.assign(bin(), { days: [], unsure: bin(), rows: [] });
+          const put = (g, a, c, x) => { g.orders++; g.cost = round2(g.cost + c); if (x) g.cancelled++; const y = g.accounts[a] = g.accounts[a] || { orders: 0, cost: 0 }; y.orders++; y.cost = round2(y.cost + c); };
+          for (const o of got) {
+            const b = bBook[o.order_id] || null, cost = costOf(o, b), ali = aliOf(o, b);
+            if (!(cost > 0) || !ali) continue;
+            const came = ukDate(o.created_at), a = String(o.account || ''), x = cancelledOf(o, b), unsure = String(o.placed_day).length > 10;
+            if (unsure) put(bought.unsure, a, cost, x);
+            else {
+              put(bought, a, cost, x);
+              let g = bought.days.find((q) => q.day === came);
+              if (!g) { g = Object.assign({ day: came }, bin()); bought.days.push(g); }
+              put(g, a, cost, x);
+            }
+            bought.rows.push({ order_id: o.order_id, account: a, came, created_at: o.created_at, placed_at: o.placed_at || '', placed_day: o.placed_day, title: String(o.title || ''), cost, ali_order: ali, cancelled: x, unsure });
+          }
+          bought.days.sort((a, c) => c.day.localeCompare(a.day));
+          bought.rows.sort((a, c) => c.came.localeCompare(a.came) || a.account.localeCompare(c.account) || String(a.created_at).localeCompare(String(c.created_at)));
         }
-        placed.sort((a, c) => (a.day || '9999').localeCompare(c.day || '9999'));
 
         /* the day-to-day strip: the last 14 UK days, every order through the same judgement as the rows above */
         const firstDay = shift(day, -13), since = ukDayStartIsoFor(firstDay);
@@ -37486,7 +37532,7 @@ const ROUTES = {
         const costFast = await DB.prepare("SELECT last_ok AS at FROM sync_state WHERE job = 'orderCostsFast' AND account = 'read'").first().catch(() => null);
 
         return {
-          day, today: buyDay, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip, placed,
+          day, today: buyDay, account, as_of: new Date(nowMs).toISOString(), totals, accounts, rows, strip, bought,
           all_accounts: accRs.map((r) => String(r.account)),
           freshness: { book_synced_at: bookAt, cost_read_at: costFast && costFast.at ? String(costFast.at).replace(' ', 'T') + 'Z' : '', cost_push_at: String((costSync && costSync.at) || ''), ali_sweep: 'today’s tabs every 5 min', book_mirror: 'newest 3 days every 15 min', ebay_orders: 'every 5 min' },
           rule: 'Processed = the AliExpress cost AND the AliExpress order number are both written on the order (owner, 12 Oct). Read from the day tab’s mirror first, eBay’s order list behind it. AliExpress cost = the Cost column of those same processed orders, added up; a cancelled order already bought is counted on its own line and in the total cost. Days are UK days, as the day tabs are.',

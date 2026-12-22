@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-0256';
+var BUILD = '20261222-0258';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -39286,7 +39286,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
  * CSS prefix `op-` (shared-view-file law). */
 (function () {
   var OP_ROLES = ['Management', 'Ops Head', 'Team Lead'];
-  var OP = { day: '', account: '', filter: '', data: null, err: '', loading: false, key: 0 };
+  var OP = { day: '', account: '', filter: '', buy: '', data: null, err: '', loading: false, key: 0 };
 
   VIEW_CSS.push(
     '.op-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}' +
@@ -39301,7 +39301,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.op-sub{font-size:12px;color:var(--text-3);font-weight:700;margin:0 0 10px}' +
     '.op-bar{height:8px;border-radius:99px;background:var(--panel-2);overflow:hidden;border:1px solid var(--gold-line)}' +
     '.op-bar i{display:block;height:100%;background:var(--ok);transition:width .3s}' +
-    '.op-bar i.warn{background:var(--warn)}' +
+    '.op-bar i.warn{background:var(--warn)}.op-bar{display:flex}.op-why{display:flex;gap:7px;align-items:baseline;font-size:11px;line-height:1.35;color:var(--text-2);font-weight:700;margin-top:4px}.op-why i{flex:none;width:8px;height:8px;border-radius:2px}.op-why b{color:var(--text)}' +
+    '.op-bt button{all:unset;cursor:pointer;border-radius:6px;padding:2px 5px;margin:-2px -5px}.op-bt button:hover,.op-bt button.on{background:rgba(242,176,53,.16)}.op-bt button:focus-visible{outline:2px solid var(--gold-a)}' +
     '.op-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin:14px 0}' +
     '.op-card{border:1px solid var(--gold-line);border-radius:12px;padding:11px 13px;background:var(--panel-2);cursor:pointer}' +
     '.op-card.on{border-color:var(--gold-a)}' +
@@ -39383,12 +39384,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     ['late', 'Over 24 h', 'bad', 'not processed a day after it came'],
     ['tracked_unwritten', 'Tracked, not written', 'warn', 'tracking exists, cost/number missing'],
     ['unpaid', 'Buyer not paid', '', 'eBay says payment pending — do not buy yet'],
+    ['cancel_request', 'Cancel request', 'warn', 'asked on eBay, so not processed'],
     ['cancelled', 'Cancelled', '', 'out of every count']
   ];
   function opMatches(r, f) {
     if (!f) return true;
     if (f === 'remaining') return r.state !== 'processed' && r.state !== 'cancelled';
     if (f === 'late') return !!r.late;
+    if (f === 'cancel_request') return r.why === 'cancel_request';
     if (f === 'tracked_unwritten') return !!r.tracked && r.state !== 'processed' && r.state !== 'cancelled';
     if (f === 'unpaid') return !!r.unpaid && r.state !== 'processed';
     return r.state === f;
@@ -39483,7 +39486,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<div title="the Cost column of the processed orders, added up"><span>Order cost · ' + (T.processed || 0) + ' orders' + (T.processed ? ' · ' + opEach(T.cost_processed, T.processed) : '') + '</span><b>' + opMoney(T.cost_processed) + '</b></div>' +
           '<div class="x" title="cancelled orders that were already bought on AliExpress"><span>Cancelled order cost · ' + (T.cancelled_paid || 0) + ' already paid</span><b>' + opMoney(T.cost_cancelled) + '</b></div>' +
           '<div class="t" title="order cost + cancelled order cost"><span>Total cost · ' + ((T.processed || 0) + (T.cancelled_paid || 0)) + ' orders</span><b>' + opMoney(T.cost_total) + '</b></div></div>' : '') + '</div>' +
-      '<div class="op-bar"><i class="' + (pct < 50 && today ? 'warn' : '') + '" style="width:' + pct + '%"></i></div>' +
+      opBar(T, pct < 50 && today) +
       '<div class="op-sub">' + pct + '% · ' + (T.remaining || 0) + ' not processed' + (T.cancelled ? ' · ' + T.cancelled + ' cancelled, out of the count' : '') +
         (T.value ? ' · ' + opMoney(T.value_processed) + ' of ' + opMoney(T.value) + ' eBay sales value processed' : '') + '</div>';
 
@@ -39495,18 +39498,15 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         return '<div class="op-card' + (on ? ' on' : '') + '" data-op-card="' + esc(a.account) + '" title="' + (on ? 'press again for all accounts' : 'only ' + esc(a.account)) + '">' +
           '<div class="h"><span>' + esc(a.account) + '</span><span style="color:var(--text-3)">' + p2 + '%</span></div>' +
           '<div class="n">' + a.processed + '<small>of ' + a.total + ' processed</small></div>' +
-          '<div class="op-bar"><i style="width:' + p2 + '%"></i></div>' +
-          '<div class="d">' + (a.remaining ? a.remaining + ' not yet' : 'all done') +
-            (a.no_link ? ' · <span style="color:var(--bad)">' + a.no_link + ' no link</span>' : '') +
-            (a.not_in_book ? ' · <span style="color:var(--bad)">' + a.not_in_book + ' not in book</span>' : '') +
-            (a.half ? ' · ' + a.half + ' half' : '') + '</div>' +
+          opBar(a) +
+          '<div class="d">' + (a.remaining ? a.remaining + ' not yet' : 'all done') + '</div>' + opWhy(a) +
           (money ? '<div class="op-c" title="AliExpress cost of the processed orders"><span>Ali cost' + (a.processed ? ' · ' + opEach(a.cost_processed, a.processed) : '') + '</span><b>' + opMoney(a.cost_processed) + '</b></div>' +
             (a.cancelled_paid ? '<div class="op-c x" title="cancelled orders that were already bought on AliExpress"><span>Cancelled cost · ' + a.cancelled_paid + ' paid</span><b>' + opMoney(a.cost_cancelled) + '</b></div>' +
               '<div class="op-c t"><span>Total cost</span><b>' + opMoney(a.cost_total) + '</b></div>' : '') : '') + '</div>';
       }).join('') + '</div>';
     }
 
-    if (money) h += opBuyBox(d, T);
+    if (money && d.bought) h += opBuyBox(d, T);
 
     /* the buckets, every one a button that filters the table */
     h += '<div class="op-tiles">' + OP_TILES.filter(function (t) { return t[0] === 'processed' || t[0] === 'remaining' || (T[t[0]] || 0) > 0 || t[0] === 'no_link' || t[0] === 'not_in_book' || t[0] === 'half'; })
@@ -39543,11 +39543,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         '<th class="r">Value</th><th>Came (UK)</th>' + (hasCost ? '<th class="r">Ali cost</th>' : '') + '<th>Ali order</th><th>Book row</th><th>Link</th></tr></thead><tbody>' +
         list.map(opRow.bind(null, hasBuyer, hasCost)).join('') + '</tbody></table></div>';
     }
-    h += '<div class="op-note">' + esc(d.rule || '') + ' · eBay orders every 5 min · AliExpress costs and order numbers every 2 min (every 10 min from 01:00 to 09:00 UK) · the books’ full rows every 15 min.</div>';
+    h += '<div class="op-note">' + esc(d.rule || '') + ' · eBay orders every 5 min · AliExpress costs and order numbers every 2 min (every 10 min from 03:00 to 09:00 UK) · the books’ full rows every 15 min.</div>';
     box.innerHTML = h;
 
     box.querySelectorAll('[data-op-f]').forEach(function (bt) {
       bt.onclick = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); var f = this.getAttribute('data-op-f') || ''; OP.filter = (OP.filter === f) ? '' : f; opPaint(); };
+    });
+    box.querySelectorAll('[data-op-b]').forEach(function (bt) {
+      bt.onclick = function () { var k = this.getAttribute('data-op-b') || ''; OP.buy = OP.buy === k ? '' : k; opPaint(); };
     });
     box.querySelectorAll('[data-op-card]').forEach(function (c) {
       c.onclick = function () { var a = this.getAttribute('data-op-card') || ''; OP.account = (OP.account === a) ? '' : a; OP.filter = ''; opLoad(true); };
@@ -39562,39 +39565,72 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     });
   }
 
-  /* this day's orders by the day they were bought on AliExpress: one column a buying day, then the total. The same day is
-     always there, the next day as soon as it can have happened. The total is the page's own Total cost. */
   function opBuyLabel(k) { return String(k).split('/').map(opDayLabel).join(' or '); }
+  /* the bar: bought in green, then the orders left because of a cancellation in the sheet's own colours, the rest open */
+  function opBar(c, warn) {
+    var w = c.why || {}, y = w.cancelled_yellow || 0, o = (w.cancelled_orange || 0) + (w.cancel_request || 0);
+    var all = (c.total || 0) + y + (w.cancelled_orange || 0);
+    var seg = function (n, css, tip) { return n ? '<i style="width:' + (100 * n / all) + '%;' + css + '" title="' + tip + '"></i>' : ''; };
+    return '<div class="op-bar">' + (c.processed ? '<i class="' + (warn ? 'warn' : '') + '" style="width:' + (100 * c.processed / all) + '%"></i>' : '') +
+      seg(o, 'background:#ff9900', o + ' left: cancellation') + seg(y, 'background:#ffff00', y + ' left: cancelled, yellow in the sheet') + '</div>';
+  }
+  /* why the rest were left, one line a reason */
+  function opWhy(c) {
+    var w = c.why || {}, L = function (n, col, t) { return n ? '<div class="op-why"><i style="background:' + col + '"></i><span><b>' + n + '</b> ' + t + '</span></div>' : ''; };
+    return L(w.cancel_request, '#ff9900', 'cancel request on eBay, so not processed') +
+      L(w.cancelled_orange, '#ff9900', 'cancelled, so not processed') +
+      L(w.cancelled_yellow, '#ffff00', 'cancelled (yellow in the sheet), so not processed') +
+      L(w.open, 'var(--text-3)', 'still to buy: link is there, no cancel request') +
+      L(w.no_link, 'var(--bad)', 'no buying link') + L(w.not_in_book, 'var(--bad)', 'not in the order sheet') +
+      L(w.half, 'var(--warn)', 'half done: cost or number missing') + L(w.unpaid, 'var(--text-3)', 'buyer has not paid yet');
+  }
+  /* everything bought on this day, whatever day the order came: one column an order day, then the day's total. Every number
+     opens its orders. A purchase whose day is not certain stands in its own column, outside the total. */
   function opBuyBox(d, T) {
-    var P = (d.placed || []).slice(), today = d.today || opToday(), next = opShift(d.day, 1);
-    var need = function (k) { if (!P.some(function (g) { return g.day === k; })) P.push({ day: k, orders: 0, cost: 0, cancelled: 0, accounts: {} }); };
-    need(d.day); if (next <= today) need(next);
-    P.sort(function (a, b) { return (a.day || '9999') < (b.day || '9999') ? -1 : 1; });
-    var word = function (k) {
-      if (!k || k.length > 10) return 'exact day not recorded';
-      var n = Math.round((Date.parse(k + 'T12:00:00Z') - Date.parse(d.day + 'T12:00:00Z')) / 86400000);
-      return n < 0 ? 'the night before, up to 3 am' : n === 0 ? 'same day' : n === 1 ? 'next day' : n + ' days later';
+    var B = d.bought, today = d.today || opToday(), days = B.days.slice(), U = B.unsure;
+    var need = function (k) { if (!days.some(function (g) { return g.day === k; })) days.push({ day: k, orders: 0, cost: 0, accounts: {} }); };
+    need(d.day); need(opShift(d.day, -1));
+    days.sort(function (a, b) { return a.day < b.day ? 1 : -1; });
+    var old = function (k) {
+      var n = Math.round((Date.parse(d.day + 'T12:00:00Z') - Date.parse(k + 'T12:00:00Z')) / 86400000);
+      return n < 0 ? 'came after midnight' : n === 0 ? 'same day' : n + (n === 1 ? ' day old' : ' days old');
     };
-    var tag = function (k) { return k === today ? ' (today)' : k === opShift(today, -1) ? ' (yesterday)' : ''; };
-    var cell = function (n, c) { return n ? n + ' order' + (n === 1 ? '' : 's') + ' <b>' + opMoney(c) + '</b>' : '<i>—</i>'; };
-    var sum = function (f) { return P.reduce(function (t, g) { return t + (f(g) || 0); }, 0); };
+    var cell = function (x, a, k) { return x && x.orders ? '<button data-op-b="' + esc(a + '|' + k) + '"' + (OP.buy === a + '|' + k ? ' class="on"' : '') + ' title="show these orders">' + x.orders + ' order' + (x.orders === 1 ? '' : 's') + ' <b>' + opMoney(x.cost) + '</b></button>' : '<i>—</i>'; };
     var left = function (n) { return n ? '<span style="color:var(--bad)">' + n + '</span>' : '<i>0</i>'; };
-    var canc = sum(function (g) { return g.cancelled; });
-    var h = '<div class="op-buy"><h3>Orders of ' + esc(opDayLabel(d.day)) + ' by the day they were bought<small>a buying day runs 3 am to 3 am UK' + (canc ? ' · includes ' + canc + ' cancelled, already paid' : '') + '</small></h3><div class="scroll"><table class="op-bt"><thead><tr><th>Account</th>' +
-      P.map(function (g) { return '<th><em>' + (g.day ? 'Bought ' + esc(opBuyLabel(g.day)) + tag(g.day) : 'Bought') + '</em>' + word(g.day) + '</th>'; }).join('') +
-      '<th class="tot"><em>Total cost</em>all days</th><th><em>Still to buy</em>not processed</th></tr></thead><tbody>';
-    (d.accounts || []).forEach(function (a) {
-      var n = 0, c = 0;
-      h += '<tr><td>' + esc(a.account) + '</td>' + P.map(function (g) { var x = g.accounts[a.account] || { orders: 0, cost: 0 }; n += x.orders; c += x.cost || 0; return '<td>' + cell(x.orders, x.cost) + '</td>'; }).join('') +
-        '<td class="tot">' + cell(n, c) + '</td><td>' + left(a.remaining) + '</td></tr>';
-    });
-    return h + '<tr class="sum"><td>' + (d.account ? esc(d.account) : 'All accounts') + '</td>' + P.map(function (g) { return '<td>' + cell(g.orders, g.cost) + '</td>'; }).join('') +
-      '<td class="tot">' + cell(sum(function (g) { return g.orders; }), sum(function (g) { return g.cost; })) + '</td><td>' + left(T.remaining) + '</td></tr></tbody></table></div></div>';
+    var rem = {}, names = [];
+    (d.accounts || []).forEach(function (a) { rem[a.account] = a.remaining; names.push(a.account); });
+    (d.account ? [d.account] : d.all_accounts || []).concat(Object.keys(B.accounts), Object.keys(U.accounts)).forEach(function (a) { if (a && names.indexOf(a) < 0) names.push(a); });
+    names.sort(function (a, b) { return ((B.accounts[b] || {}).cost || 0) - ((B.accounts[a] || {}).cost || 0) || a.localeCompare(b); });
+    var line = function (name, key, get, un, r) {
+      return '<td>' + esc(name) + '</td>' + days.map(function (g) { return '<td>' + cell(get(g), key, g.day) + '</td>'; }).join('') + '<td class="tot">' + cell(get(B), key, 'all') + '</td>' +
+        (U.orders ? '<td>' + cell(un, key, 'unsure') + '</td>' : '') + '<td>' + left(r) + '</td>';
+    };
+    var lab = opDayLabel(d.day);
+    var h = '<div class="op-buy"><h3>Everything bought on ' + esc(lab) + (d.day === today ? ' (today)' : '') + ', by the day the order came<small>bought 3 am to 3 am UK · orders of any day' +
+      (B.cancelled ? ' · includes ' + B.cancelled + ' cancelled, already paid' : '') + ' · press a number to see its orders</small></h3><div class="scroll"><table class="op-bt"><thead><tr><th>Account</th>' +
+      days.map(function (g) { return '<th><em>Orders of ' + esc(opDayLabel(g.day)) + '</em>' + old(g.day) + '</th>'; }).join('') +
+      '<th class="tot"><em>Total spent on ' + esc(lab) + '</em>orders of all days</th>' + (U.orders ? '<th><em>Buying day not certain</em>not in the total</th>' : '') +
+      '<th><em>Still to buy</em>of ' + esc(lab) + ' orders</th></tr></thead><tbody>' +
+      names.map(function (a) { return '<tr>' + line(a, a, function (g) { return g.accounts[a]; }, U.accounts[a], rem[a] || 0) + '</tr>'; }).join('') +
+      '<tr class="sum">' + line(d.account || 'All accounts', '', function (g) { return g; }, U, T.remaining) + '</tr></tbody></table></div>';
+    var pick = opS(OP.buy).split('|');
+    if (OP.buy) {
+      var L = B.rows.filter(function (r) { return (!pick[0] || r.account === pick[0]) && (pick[1] === 'unsure' ? r.unsure : !r.unsure && (pick[1] === 'all' || r.came === pick[1])); });
+      if (L.length) h += '<h3 style="margin-top:14px">' + esc(pick[0] || 'All accounts') + '<small>' + (pick[1] === 'all' ? 'orders of all days' : pick[1] === 'unsure' ? 'buying day not certain' : 'orders of ' + esc(opDayLabel(pick[1]))) +
+        ' · ' + L.length + ' · ' + opMoney(L.reduce(function (t, r) { return t + r.cost; }, 0)) + '</small> <button class="minibtn" data-op-b="">Close</button></h3>' +
+        '<div class="scroll" style="max-height:420px;overflow:auto"><table class="op-tbl"><thead><tr><th>Order</th><th>Account</th><th>Item</th><th>Came (UK)</th><th>Bought (UK)</th><th class="r">Ali cost</th><th>Ali order</th></tr></thead><tbody>' +
+        L.map(function (r) {
+          return '<tr><td>' + esc(r.order_id) + (r.cancelled ? '<div class="op-ss" style="color:#ff9900">cancelled, already paid</div>' : '') + '</td><td>' + esc(r.account) + '</td><td><div class="op-t" title="' + esc(r.title) + '">' + esc(r.title) + '</div></td><td>' + opUkTime(r.created_at, true) +
+            '</td><td>' + (r.placed_at ? opUkTime(r.placed_at, true) : esc(opBuyLabel(r.placed_day)) + '<div class="op-ss">time not recorded</div>') + '</td><td class="r">' + opMoney(r.cost) + '</td><td>' + esc(r.ali_order) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    return h + '</div>';
   }
 
   function opRow(hasBuyer, hasCost, r) {
     var st = OP_STATE[r.state] || [r.state, ''];
     var flags = '';
+    if (r.why === 'cancel_request') flags += '<div class="op-ss" style="color:#ff9900">cancel request' + (r.cancel_asked_by ? ' by the ' + esc(r.cancel_asked_by) : '') + (r.cancel_asked_at ? ' · ' + opUkTime(r.cancel_asked_at, true) : '') + '</div>';
     if (r.late && r.state !== 'processed' && r.state !== 'cancelled') flags += '<span class="op-flag" title="not processed ' + r.hours_open + ' hours after it came">' + r.hours_open + ' h</span>';
     if (r.tracked && r.state !== 'processed' && r.state !== 'cancelled') flags += '<span class="op-flag" title="a tracking number exists, but cost / order number were never written">tracked</span>';
     if (r.unpaid && r.state !== 'processed') flags += '<span class="op-flag soft" title="eBay: ' + esc(r.payment_status) + ' — the buyer has not paid; do not buy yet">unpaid</span>';
