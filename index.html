@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-0301';
+var BUILD = '20261222-0304';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -26526,8 +26526,8 @@ VIEWS.dashboard = {
         ['skip', 'Skipped', cnt(function (r) { return r.status === 'skip'; })]], f.status, 'st') + '</div>' +
       '<div class="hi-row"><span class="lab">Score</span>' + hiBoxes([[0, 'Any', rows.length], [50, '50+', cnt(function (r) { return r.score >= 50; })], [70, '70+', cnt(function (r) { return r.score >= 70; })], [85, '85+', cnt(function (r) { return r.score >= 85; })]], f.score, 'sc') +
         '<input class="hi-in" id="hiQ" placeholder="search all ' + hiInt((d.counts || {}).n) + ' UK listings, or type a new keyword" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:300px"></div>' +
-      (kwList.length ? '<div style="margin:0 0 10px"><span class="hi-hint" style="margin:0 6px 0 0;display:inline">Keywords with rows at this score:</span><span class="hi-kw' + (!f.kw ? ' on' : '') + '" data-kw="">All keywords</span>' + kwList.map(function (k) { return '<span class="hi-kw' + (f.kw === k ? ' on' : '') + '" data-kw="' + hiA(k) + '">' + esc(k) + ' <b>' + kwCounts[k] + '</b></span>'; }).join('') + '</div>' : '') +
-      '<div class="hi-hint" style="margin:0 0 10px">Only complete rows: UK sellers, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we already list or have hunted. ' + hiInt((d.pipeline || {}).waiting) + ' more selling UK listings are queued for their supplier search and join this board once it is read.' + (sr && sr.waiting_supplier ? ' For this search: ' + hiInt(sr.waiting_supplier) + ' waiting for a supplier.' : '') + '</div>';
+      (kwList.length ? '<div style="margin:0 0 8px;display:flex;gap:6px;align-items:center;overflow-x:auto;white-space:nowrap;padding-bottom:4px"><span class="hi-hint" style="margin:0 6px 0 0;display:inline;flex:none">Keywords with rows at this score:</span><span class="hi-kw' + (!f.kw ? ' on' : '') + '" data-kw="">All keywords</span>' + kwList.map(function (k) { return '<span class="hi-kw' + (f.kw === k ? ' on' : '') + '" data-kw="' + hiA(k) + '">' + esc(k) + ' <b>' + kwCounts[k] + '</b></span>'; }).join('') + '</div>' : '');
+    var foot = '<div class="hi-hint" style="margin:0 0 10px">Only complete rows: UK sellers, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we already list or have hunted. ' + hiInt((d.pipeline || {}).waiting) + ' more selling UK listings are queued for their supplier search and join this board once it is read.' + (sr && sr.waiting_supplier ? ' For this search: ' + hiInt(sr.waiting_supplier) + ' waiting for a supplier.' : '') + '</div>';
     /* research a phrase on eBay now: shown for any typed phrase of 3+ letters that is not freshly scanned */
     if (qNow.length >= 3) {
       var fresh = sr && sr.kw_known && sr.kw_last_scan && (Date.now() - Date.parse(sr.kw_last_scan)) < 6 * 3600000;
@@ -26545,11 +26545,12 @@ VIEWS.dashboard = {
     } else if (!list.length) {
       h += '<div class="hi-hint">Nothing matches these filters — ' + rows.length + ' candidates on the board.</div>';
     } else {
-      h += '<div class="hi-hint" style="margin:0 0 8px">' + list.length + ' of ' + rows.length + (sr ? ' matching' : ' best-scored of ' + hiInt((d.counts || {}).n)) + ' · board updated ' + esc(hiAgo(d.at)) + ' · scored on the <b>' + esc(d.rules[HI.preset].label) + '</b> criteria · cost = a real supplier price where known, else ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts) · ad cost per order from our own campaigns (fleet £' + Number(d.ctx.ad_cost_fleet || 2).toFixed(2) + ')</div>' +
-        '<div class="scroll"><table class="hi-tbl"><thead><tr><th>#</th><th>Product</th><th class="num">Price</th><th class="num">Competitors</th><th class="num">Sold · pace</th><th class="num">Listed</th><th>Category</th><th class="num">Fees</th><th class="num">Ads</th><th class="num">Cost</th><th class="num">Profit</th><th>Score</th><th>Supplier</th><th>Decide</th></tr></thead><tbody>' +
+      foot = '<div class="hi-hint" style="margin:0 0 8px">' + list.length + ' of ' + rows.length + (sr ? ' matching' : ' best-scored of ' + hiInt((d.counts || {}).n)) + ' · board updated ' + esc(hiAgo(d.at)) + ' · scored on the <b>' + esc(d.rules[HI.preset].label) + '</b> criteria · cost = a real supplier price where known, else ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts) · ad cost per order from our own campaigns (fleet £' + Number(d.ctx.ad_cost_fleet || 2).toFixed(2) + ')</div>' + foot;
+      h += '<div class="scroll"><table class="hi-tbl"><thead><tr><th>#</th><th>Product</th><th class="num">Price</th><th class="num">Competitors</th><th class="num">Sold · pace</th><th class="num">Listed</th><th>Category</th><th class="num">Fees</th><th class="num">Ads</th><th class="num">Cost</th><th class="num">Profit</th><th>Score</th><th>Supplier</th><th>Decide</th></tr></thead><tbody>' +
         list.slice(0, Math.min(HI_N, 250)).map(function (r, i) { return hiOppRow(r, i + 1) + (HI.open[r.item_id] ? '<tr><td colspan="14" style="padding:0 6px 8px"><div class="hi-detail" id="hiDet_' + hiA(r.item_id) + '"><div class="spinner"></div></div></td></tr>' : ''); }).join('') +
         '</tbody></table></div>' + (list.length > Math.min(HI_N, 250) ? (HI_N < 250 ? '<div style="text-align:center;margin:8px 0"><button class="hi-box" id="hiMore">Show 60 more \u00b7 ' + (Math.min(list.length, 250) - HI_N) + ' more of the best 250</button></div>' : '<div class="hi-hint">Showing the best 250 of ' + list.length + ' — narrow with a keyword or a score.</div>') : '');
     }
+    h += foot;
     box.innerHTML = h;
     box.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { HI.f.status = b.getAttribute('data-st'); HI_N = 60; hiPaintOpps(box); }; });
     box.querySelectorAll('[data-sc]').forEach(function (b) { b.onclick = function () { HI.f.score = Number(b.getAttribute('data-sc')) || 0; HI_N = 60; hiPaintOpps(box); }; });
