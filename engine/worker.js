@@ -13707,6 +13707,13 @@ const ADTOOL_ACTIONS = {
       return { day: day, days: days, report: rep, computed_at: new Date().toISOString() };
     },
   },
+  /* 23 Dec (owner): the Revision updates page */
+  adtoolRevisionBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Advertising Manager', 'Management', 'Ops Head', 'Team Lead'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return adtPpcRevisionBoard(ctx.env);
+    },
+  },
   adtoolFlags: {
     auth: 'any', fn: async (p, ctx) => {
       await adtGate(ctx, null);
@@ -28651,7 +28658,11 @@ async function adtPpcListingBlock(env, iid) {
   const hold = adtPpcHoldOf(st, night && night.length ? { paused: 1, restored: 0 } : null);
   let revisions = [];
   try { revisions = ((await env.DB.prepare('SELECT stage, due_at, handed_at, back_at, back_by, campaign_id, status, note FROM adtool_ppc_revisions WHERE item_id = ?1 ORDER BY handed_at').bind(id).all()).results) || []; } catch (e) { revisions = []; }
-  return { state: st, hold: hold.kind ? hold : null, row: adtPpcRowState({ by: hold.kind ? { [id]: Object.assign({ stage: st ? st.stage : '' }, hold) } : {}, states: states }, id), history: await adtPpcHistory(env, id, 80), revisions: revisions, rules: ADTOOL_PPC_RULES };
+  const backs = revisions.filter(r => String(r.status) === 'back' && r.back_at).sort((a, b) => String(a.back_at).localeCompare(String(b.back_at)));
+  const last = backs.length ? backs[backs.length - 1] : null;
+  const history = await adtPpcHistory(env, id, 80);
+  const agent = history.filter(e => String(e.rule) === 'AGENT')[0] || null;
+  return { state: st, hold: hold.kind ? hold : null, row: adtPpcRowState({ by: hold.kind ? { [id]: Object.assign({ stage: st ? st.stage : '' }, hold) } : {}, states: states }, id), history: history, revisions: revisions, last_revision: last ? { stage: String(last.stage), at: String(last.back_at), by: String(last.back_by || ''), note: String(last.note || ''), campaign_id: String(last.campaign_id || '') } : null, agent_last_step: agent ? { at: String(agent.at), step: String(agent.event), note: String(agent.reason || '') } : null, rules: ADTOOL_PPC_RULES };
 }
 /* ---- the by-hand run of the tick, for the job registry ----------------------------------------------- */
 async function adtoolPpcTick(env) {
@@ -29047,6 +29058,72 @@ async function adtPpcProtectRefresh(env, opts) {
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
+}
+/* ---- THE REVISION AGENT'S PROGRESS AND THE REVISION BOARD (owner, 23 Dec 2026) ---------------------------------
+   "A Revision updates page: when the item went live, how many sit in the 72-hour revision, how many are coming, how
+   many in the 7-day revision, how many archived; the agent updates the portal as it works so we see the work live."
+   The agent posts each step through adsRevisionProgress; the step lands on the hand-over row (status) and in the
+   rules' event table (rule AGENT), so Product history and the Changes report carry it without a second table. */
+const ADTOOL_PPC_REV_STEPS = ['picked', 'sqr', 'proposed', 'approved', 'revised', 'campaign', 'skipped', 'note'];
+async function adtPpcRevisionProgress(env, rows, by) {
+  await adtPpcSchema(env);
+  const out = { ok: true, written: 0, refused: [] }, evs = [];
+  for (const r of (rows || []).slice(0, 100)) {
+    const id = String((r && r.item_id) || '').replace(/\D/g, ''), stage = String((r && r.stage) || '').toLowerCase(), step = String((r && r.step) || '').toLowerCase();
+    if (!id || (stage !== 'rev1' && stage !== 'rev2') || ADTOOL_PPC_REV_STEPS.indexOf(step) < 0) { out.refused.push({ item_id: id, why: 'needs item_id, stage rev1|rev2 and step one of ' + ADTOOL_PPC_REV_STEPS.join('|') }); continue; }
+    const row = await env.DB.prepare('SELECT item_id, status, account FROM adtool_ppc_revisions WHERE item_id = ?1 AND stage = ?2').bind(id, stage).first();
+    if (!row) { out.refused.push({ item_id: id, why: 'no hand-over row for ' + stage + ': the portal has not handed this listing over' }); continue; }
+    const note = String((r && r.note) || '').slice(0, 300), det = (r && r.detail) ? JSON.stringify(r.detail).slice(0, 4000) : '';
+    if (step !== 'note' && String(row.status) !== 'back') await env.DB.prepare("UPDATE adtool_ppc_revisions SET status = ?3, note = CASE WHEN ?4 <> '' THEN ?4 ELSE note END, plan_json = CASE WHEN ?5 <> '' THEN ?5 ELSE plan_json END WHERE item_id = ?1 AND stage = ?2").bind(id, stage, step, note, det).run();
+    evs.push(adtPpcEventStmt(env, { item_id: id, account: String(row.account || ''), rule: 'AGENT', event: step, reason: (stage + ': ' + note).slice(0, 400), detail: Object.assign({ by: String(by || '') }, (r && r.detail) || {}) }));
+    out.written++;
+  }
+  if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
+  return out;
+}
+async function adtPpcRevisionBoard(env) {
+  await adtPpcSchema(env);
+  const pad = n => String(n).padStart(2, '0');
+  const uk = adtUkParts(Date.now()), today = uk.date, nowUk = today + ' ' + pad(uk.hour) + ':' + pad(uk.minute);
+  const p24 = adtUkParts(Date.now() + 86400000), in24 = p24.date + ' ' + pad(p24.hour) + ':' + pad(p24.minute);
+  const p7 = adtUkParts(Date.now() + 7 * 86400000), in7d = p7.date + ' ' + pad(p7.hour) + ':' + pad(p7.minute);
+  const states = await adtPpcStates(env), PR = await adtPpcProtected(env);
+  const revs = (await env.DB.prepare('SELECT item_id, stage, account, due_at, handed_at, back_at, back_by, campaign_id, status, note FROM adtool_ppc_revisions ORDER BY handed_at LIMIT 4000').all()).results || [];
+  const byItem = {};
+  for (const r of revs) (byItem[String(r.item_id)] = byItem[String(r.item_id)] || {})[String(r.stage)] = r;
+  const ids = Array.from(new Set(Object.keys(states).concat(Object.keys(byItem))));
+  const items = {};
+  for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare('SELECT item_id, account, title, price, status, qty FROM items_api WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) items[String(r.item_id)] = r;
+  const lastStep = {};
+  try { for (const r of ((await env.DB.prepare("SELECT item_id, at, event, reason FROM adtool_ppc_events WHERE rule = 'AGENT' ORDER BY id DESC LIMIT 2000").all()).results || [])) { const k = String(r.item_id); if (!lastStep[k]) lastStep[k] = { at: String(r.at), step: String(r.event), note: String(r.reason || '') }; } } catch (e) {}
+  const open = st => st && String(st.status) !== 'back' && String(st.status) !== 'skipped';
+  const rows = [], C = { rev1_waiting: 0, rev1_coming_24h: 0, rev1_coming: 0, rev2_waiting: 0, rev2_coming_24h: 0, rev2_coming: 0, rev1_done: 0, rev2_done: 0, done_today: 0, skipped: 0, out: 0, archived: 0, exempt: 0, protected_in_rules: 0, agent_working: 0, overdue_24h: 0 };
+  for (const id of ids) {
+    const st = states[id] || {}, it = items[id] || {}, r1 = (byItem[id] || {}).rev1 || null, r2 = (byItem[id] || {}).rev2 || null, stage = String(st.stage || '');
+    const listingLive = String(it.status || '') === 'ACTIVE';
+    const row = { item_id: id, account: String(st.account || r1 && r1.account || r2 && r2.account || it.account || ''), title: String(it.title || '').slice(0, 80), price: it.price == null ? null : Number(it.price), qty: it.qty == null ? null : Number(it.qty), listing_status: String(it.status || ''), live_day: String(st.live_day || ''), day1_at: String(st.day1_at || ''), rev1_due: String(st.rev1_due || ''), rev2_due: String(st.rev2_due || ''), stage: stage, stage_since: String(st.stage_since || ''), stage_reason: String(st.stage_reason || ''), exempt_rev1: Number(st.exempt_rev1) ? 1 : 0, exempt_rev2: Number(st.exempt_rev2) ? 1 : 0, protected: !!PR[id], own_campaign_id: String(st.own_campaign_id || ''), sqr_campaign_id: String(st.sqr_campaign_id || ''),
+      rev1: r1 ? { status: String(r1.status), handed_at: String(r1.handed_at || ''), back_at: String(r1.back_at || ''), back_by: String(r1.back_by || ''), note: String(r1.note || '') } : null,
+      rev2: r2 ? { status: String(r2.status), handed_at: String(r2.handed_at || ''), back_at: String(r2.back_at || ''), back_by: String(r2.back_by || ''), note: String(r2.note || ''), campaign_id: String(r2.campaign_id || '') } : null,
+      last_step: lastStep[id] || null, last_revision_at: [r1 && r1.back_at, r2 && r2.back_at].filter(Boolean).sort().pop() || '' };
+    /* where it sits */
+    if (stage === 'wait_rev1' && open(r1)) { row.where = 'rev1_waiting'; C.rev1_waiting++; if (String(r1.status) !== 'due') C.agent_working++; if (String(r1.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
+    else if (stage === 'wait_rev2' && open(r2)) { row.where = 'rev2_waiting'; C.rev2_waiting++; if (String(r2.status) !== 'due') C.agent_working++; if (String(r2.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
+    else if (stage === 'new1') { row.where = 'rev1_coming'; C.rev1_coming++; if (row.rev1_due && row.rev1_due <= in24) C.rev1_coming_24h++; }
+    else if (stage === 'new2') { row.where = 'rev2_coming'; C.rev2_coming++; if (row.rev2_due && row.rev2_due <= in24) C.rev2_coming_24h++; }
+    else if (stage === 'out') { row.where = 'out'; C.out++; }
+    else if (!listingLive && (r1 || r2)) { row.where = 'archived'; C.archived++; }
+    else if ((r1 && String(r1.status) === 'skipped') || (r2 && String(r2.status) === 'skipped')) { row.where = 'skipped'; C.skipped++; }
+    else if (PR[id] && (r1 || r2 || stage)) { row.where = 'protected'; C.protected_in_rules++; }
+    else row.where = stage === 'new3' ? 'last5' : (stage === 'done' ? 'done' : (stage || 'other'));
+    if (r1 && String(r1.status) === 'back') { C.rev1_done++; if (String(r1.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.done_today++; }
+    if (r2 && String(r2.status) === 'back') { C.rev2_done++; if (String(r2.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.done_today++; }
+    if (row.exempt_rev1 || row.exempt_rev2) C.exempt++;
+    rows.push(row);
+  }
+  rows.sort((a, b) => String(b.stage_since || b.rev1 && b.rev1.handed_at || '').localeCompare(String(a.stage_since || a.rev1 && a.rev1.handed_at || '')));
+  let log = [];
+  try { log = ((await env.DB.prepare("SELECT item_id, account, at, rule, event, reason FROM adtool_ppc_events WHERE rule = 'AGENT' OR event IN ('handover', 'back', 'fresh5', 'exempt') ORDER BY id DESC LIMIT 150").all()).results || []).map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), at: String(r.at), rule: String(r.rule), event: String(r.event), reason: String(r.reason || ''), title: String((items[String(r.item_id)] || {}).title || '').slice(0, 60) })); } catch (e) { log = []; }
+  return { counts: C, rows: rows, log: log, now_uk: nowUk, protected_total: Object.keys(PR).length, steps: ADTOOL_PPC_REV_STEPS, computed_at: new Date().toISOString(), rules: { rev1: '72 hours from day 1 (06:00 the day after go-live): handed to the agent, paused, Waiting for revision; back with a fresh £5', rev2: '7 days from day 1: second revision + the SQR keyword campaign; last £5', exempt: 'ROAS 5 or more in its own campaign: not handed over, not touched', protected: 'top sellers: no rule touches them' } };
 }
 /* ---- THE NIGHTLY CHANGES REPORT (owner, 22 Dec: "develop the changes report every night") -------------------
    Every action the rules took in a UK day, item by item, with eBay's answer and the listing's CPC spend since the
@@ -45096,9 +45173,21 @@ const ROUTES = {
     auth: 'sync', fn: async (p, ctx) => {
       const env = ctx.env;
       await adtPpcSchema(env);
-      const status = String((p && p.status) || 'due');
-      const rows = (await env.DB.prepare("SELECT r.item_id, r.stage, r.account, r.due_at, r.handed_at, r.back_at, r.back_by, r.campaign_id, r.status, r.note, COALESCE(i.title, '') AS title, i.price, COALESCE(i.status, '') AS listing_status, COALESCE(s.stage, '') AS item_stage, COALESCE(s.own_campaign_id, '') AS own_campaign_id, COALESCE(s.live_day, '') AS live_day, COALESCE(s.day1_at, '') AS day1_at, COALESCE(s.rev1_due, '') AS rev1_due, COALESCE(s.rev2_due, '') AS rev2_due FROM adtool_ppc_revisions r LEFT JOIN items_api i ON i.item_id = r.item_id LEFT JOIN adtool_ppc_items s ON s.item_id = r.item_id WHERE r.status = ?1 ORDER BY r.handed_at LIMIT 500").bind(status).all()).results || [];
-      return { ok: true, status: status, count: rows.length, rows: rows, hand_back: 'adsRevisionBack {item_id, stage: rev1|rev2, by, note, campaign_id (the SQR campaign at rev2), plan}', computed_at: new Date().toISOString() };
+      /* 23 Dec: 'open' (default) = every hand-over not yet back or skipped, whose listing is still waiting (stage wait_rev1/2),
+         with its protected flag and hours waiting; 'due' = untouched by the agent; 'all' = everything, for the board */
+      const status = String((p && p.status) || 'open');
+      const where = status === 'all' ? '1 = 1' : status === 'open' ? "r.status NOT IN ('back', 'skipped')" : 'r.status = ?1';
+      const binds = (status === 'all' || status === 'open') ? [] : [status];
+      let rows = (await env.DB.prepare("SELECT r.item_id, r.stage, r.account, r.due_at, r.handed_at, r.back_at, r.back_by, r.campaign_id, r.status, r.note, COALESCE(i.title, '') AS title, i.price, COALESCE(i.status, '') AS listing_status, COALESCE(i.qty, 0) AS qty, COALESCE(s.stage, '') AS item_stage, COALESCE(s.own_campaign_id, '') AS own_campaign_id, COALESCE(s.sqr_campaign_id, '') AS sqr_campaign_id, COALESCE(s.live_day, '') AS live_day, COALESCE(s.day1_at, '') AS day1_at, COALESCE(s.rev1_due, '') AS rev1_due, COALESCE(s.rev2_due, '') AS rev2_due, CASE WHEN pr.item_id IS NULL THEN 0 ELSE 1 END AS protected, ROUND((julianday('now') - julianday(r.handed_at)) * 24, 1) AS hours_waiting FROM adtool_ppc_revisions r LEFT JOIN items_api i ON i.item_id = r.item_id LEFT JOIN adtool_ppc_items s ON s.item_id = r.item_id LEFT JOIN adtool_ppc_protect pr ON pr.item_id = r.item_id AND pr.removed_at = '' WHERE " + where + " ORDER BY r.handed_at LIMIT 800").bind(...binds).all()).results || [];
+      let notWaiting = 0;
+      if (status !== 'all' && !(p && p.include_not_waiting)) { const keep = rows.filter(r => (String(r.stage) === 'rev1' && String(r.item_stage) === 'wait_rev1') || (String(r.stage) === 'rev2' && String(r.item_stage) === 'wait_rev2')); notWaiting = rows.length - keep.length; rows = keep; }
+      return { ok: true, status: status, count: rows.length, not_waiting_any_more: notWaiting, rows: rows, progress: 'adsRevisionProgress {rows:[{item_id, stage, step: picked|sqr|proposed|approved|revised|campaign|skipped|note, note, detail}], by}', hand_back: 'adsRevisionBack {item_id, stage: rev1|rev2, by, note, campaign_id (the SQR campaign at rev2), plan}', computed_at: new Date().toISOString() };
+    },
+  },
+  adsRevisionProgress: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const rows = Array.isArray(p && p.rows) ? p.rows : (p && p.item_id ? [p] : []);
+      return adtPpcRevisionProgress(ctx.env, rows, String((p && p.by) || 'revision agent'));
     },
   },
   adsRevisionBack: {
@@ -45110,7 +45199,7 @@ const ROUTES = {
       const states = await adtPpcStates(env, [id]), st = states[id] || null;
       if (!st) throw new Error('SAY: this listing is not under the PPC rules');
       const stage = String(st.stage || '');
-      if (stage !== 'wait_rev1' && stage !== 'wait_rev2') throw new Error('SAY: this listing is not waiting for a revision (its stage is ' + (stage || 'none') + ')');
+      if (stage !== 'wait_rev1' && stage !== 'wait_rev2') throw new Error('SAY: this listing is not waiting for a revision (its stage is ' + (stage || 'none') + (String(stage) === '' && (await adtPpcProtected(env))[id] ? '; it is a protected top seller and no rule touches it' : '') + ')');
       const which = String((p && p.stage) || (stage === 'wait_rev1' ? 'rev1' : 'rev2'));
       if ((stage === 'wait_rev1' && which !== 'rev1') || (stage === 'wait_rev2' && which !== 'rev2')) throw new Error('SAY: this listing is waiting for its ' + (stage === 'wait_rev1' ? 'first (rev1)' : 'second (rev2)') + ' revision, not ' + which);
       const by = String((p && p.by) || 'revision agent').slice(0, 80), note = String((p && p.note) || '').slice(0, 300), cid = String((p && p.campaign_id) || '').replace(/\D/g, '');
@@ -45194,9 +45283,11 @@ const ROUTES = {
           after = { day: dayA, events: evs.length, listings: ids.length, rows: rows, orders_read: ord.read };
         }
       }
+      const board = (p && p.board) ? await adtPpcRevisionBoard(env).catch(e => ({ error: String(e && e.message || e) })) : null;
       return {
         switches: await adtPpcRulesFor(env),
         spend_probe: probe,
+        board: board,
         after: after,
         protected: await q("SELECT item_id, account, why, source, orders_7d, orders_30d, orders_60d FROM adtool_ppc_protect WHERE removed_at = '' ORDER BY orders_30d DESC LIMIT 1000"),
         states: await q('SELECT * FROM adtool_ppc_items ORDER BY updated_at DESC LIMIT 500'),
