@@ -815,9 +815,9 @@
         '<td class="num">' + esc(String(r.reports_total || 0)) + '</td>' +
         '<td class="st-right">' +
           (open ? '<button class="minibtn" data-act="arch-hand" data-i="' + i + '">Hand over ' + open + '</button> ' : '') +
-          (r.can_reactivate || S.canReactivate
+          (r.can_reactivate || S.canReactivate || isSuper()
             ? '<button class="minibtn" data-act="reactivate" data-i="' + i + '">Reactivate</button>'
-            : '<span class="st-note">super admin only</span>') +
+            : '<span class="st-note">super admin only — you are signed in as ' + esc(str(STATE.user && STATE.user.email)) + '</span>') +
         '</td></tr>';
       if (S.archHand === r.email) {
         h += '<tr><td colspan="7"><div class="st-panel">' +

@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261222-0957';
+var BUILD = '20261222-1018';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -52170,9 +52170,9 @@ function saveSchedule() {
         '<td class="num">' + esc(String(r.reports_total || 0)) + '</td>' +
         '<td class="st-right">' +
           (open ? '<button class="minibtn" data-act="arch-hand" data-i="' + i + '">Hand over ' + open + '</button> ' : '') +
-          (r.can_reactivate || S.canReactivate
+          (r.can_reactivate || S.canReactivate || isSuper()
             ? '<button class="minibtn" data-act="reactivate" data-i="' + i + '">Reactivate</button>'
-            : '<span class="st-note">super admin only</span>') +
+            : '<span class="st-note">super admin only — you are signed in as ' + esc(str(STATE.user && STATE.user.email)) + '</span>') +
         '</td></tr>';
       if (S.archHand === r.email) {
         h += '<tr><td colspan="7"><div class="st-panel">' +
