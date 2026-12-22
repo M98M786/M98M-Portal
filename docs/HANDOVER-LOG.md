@@ -1913,3 +1913,22 @@ carries it, against the comment above that action.
 `OP_ROLES` gains Order Processor (the Engine already served the role, costs and buyer included). The Team Lead already had the page; the
 buyer's name, the one thing withheld, is now sent to the role on `ordersProcessing` only. `ORDER_PII_ROLES` is unchanged, so every other
 order page still withholds it.
+
+## 2026-12-22 21:20 UTC · MAC · THE PROTECTED LIST — owner: "keep your automation off the top items"
+
+- **What happened:** the rules paused the owner's Rugged iPhone case (236997583159, Sir Hasib, 227 orders/30 d, ROAS 4.1 on
+  its own £60/day campaign) on the night of 21 Dec, and at 14:33 on 22 Dec the £3 rule stopped it (£3.19 by 14:33 with no
+  order, ROAS 1.6/3.4 over 3/7 days) and put it on the Morning list — from 23 Dec the peak switch would have run it 09–13 only.
+  The owner re-activated the main ad by hand at ~21:05 and said: no automation on the top items of the last days and months,
+  any account. At 21:14 UTC: taken off the Morning list (adsPeakRemoveSet), the "3 pounds all listings ppc" ad resumed
+  (ebayRestCall), both ads read back ACTIVE.
+- **Built and deployed 792d5d2 (gate clean vs e79187d; marker 2026-12-22.2 / 364-b2c07962):** `adtool_ppc_protect` —
+  top sellers from adtool_orders (7d ≥ 5 OR 30d ≥ 20 OR 60d ≥ 40; keys `adtool_ppc_protect_7d/30d/60d`), refreshed at the
+  start of every hourly run, plus hand rows via `adsPpcProtect {add:[{item_id, why}], remove:[…], refresh:1, by}`.
+  `adtPpcHolds` carries `protected`; the tick skips protected in intake, brakes, stages/hand-over, £3 rule, morning test,
+  transition, three-days; the night plan leaves them running ("protected top sellers left running" in its note); the hourly
+  run skips them for gaps and doubles; the old spend rule and the morning apply treat them as held; the refresh takes a
+  rule-made peak row off the list, clears the listing's stage, and undoes a pause the rules sent (bulk ACTIVE, rule PROTECT).
+  Rows read "Protected top seller: no rule touches it" on Where / Peak / Product history.
+- Protected set after the first refresh: see chat / `switch-on-2026-12-21/protected-list-22dec.json`. The Rugged case is a
+  hand row as well as an auto one. Stop-page editing of the three thresholds is not built yet (change via syncConfig).
