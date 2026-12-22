@@ -1836,3 +1836,22 @@ day they came, with their rows; a purchase whose day is a range is in `unsure`, 
 run, in turn, among those holding an unbought order, so a late purchase is stamped within minutes, not at the hourly mirror.
 
 - 22 Dec (owner): the Hunting page opens on Opportunities with the list first (summary tiles moved under it); "My desk" is the last tab. Everyone lands on Opportunities; the sidebar badge for revisions stays.
+## 2026-12-22 05:10 UTC · WINDOWS · All instructions: details open below the boxes, and all 70 entries checked against the code
+
+**Owner:** press a section and its boxes show beside it; press a box and its detail shows below; lose no critical information, and hold
+everything needed to make a judgement call.
+
+**Layout.** `ixMain` keeps the department's boxes (or the search results) and opens the page under them in `#ixOpen`; the open box is marked and
+a second press, or Close, puts it away. Box text is no longer cut at 118 characters.
+
+**Content.** Every entry was read against `engine/worker.js`, the views and the Apps Script. About 340 statements were wrong or misleading and are
+corrected, and 51 "Before you decide" rules were added. The main ones: the buying day turns at 03:00 UK and earlier work belongs to the day
+BEFORE; the customer-service guards run on every draft, not at 01:30 / 03:00 / 04:12 (those were deploy times); a lister is topped up to 11, not
+12; the listing final desk is reached on day 14, not 20; ROAS 5 skips a revision only; all 17 PPC rules are ON (read live); the approvals list
+holds tasks and hunts only.
+
+**Read live, 22 Dec:** 17 of 17 PPC rules on; account apply switches on except Rabia Masood; cancellation decisions live; step-in auto-queue
+off; `CS_WRITE_LIVE` false, so Reply and Refund on the Customer service desk and the post-order decisions only record.
+
+**Open, not changed:** `accountHealth` strips `revenue_7d` from the trend for a person given the page by name, but `now` (computeHealth) still
+carries it, against the comment above that action.

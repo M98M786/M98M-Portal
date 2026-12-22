@@ -1,3 +1,9 @@
+## 22 Dec 2026 — All instructions: details open below the boxes; all 70 entries checked against the code
+
+- Press a section, its boxes stay; press a box and its rules open below them. Box text is shown in full.
+- About 340 wrong or misleading statements corrected, 51 "Before you decide" rules added, live switches read and dated.
+- Order processing entry rewritten for the reasons, the colours, the 03:00 buying day and the everything-bought table.
+
 ## 19 Dec 2026 — CS refund box: Send answers at once, the eBay work runs in passes; every CS box reads faster
 
 - Owner, with a screenshot of six refund-box rows stuck on "Sending… ✓ all 6/7 checks passed": "check why it takes so long — refunds were instant until yesterday — and check the whole system; remove anything else that slows it".
