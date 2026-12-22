@@ -1748,3 +1748,40 @@ line by line. The search reads the detail sheets and the sub-points too.
 
 **Verified:** 70 pages × 3 modes = 210 renders, nothing undefined, nothing empty, every page has a spec
 sheet, no console errors; mobile at 375 px has no horizontal overflow and collapses to one column.
+
+## 2026-12-22 03:30 UTC · WINDOWS · Hunting rebuilt: UK only, nothing we list, complete rows, New & selling, Deep research, Seasons
+
+Owner (22 Dec): research must be UK only; never show a product we already list (sheets, order book, archives); no
+half-baked rows ("nothing readable found", "waiting for API", chips that open empty tables); get AliExpress data
+without the API like the other readers; run daily with new products selling 50+ and promising 10–20+; a 12-month UK
+season calendar with Terapeak graphs (60 d, 90 d, 1 y, 2 y); on-the-spot research; Deep research of 8–10 keywords at
+once, at least 10 products each; fewer harmful eBay calls.
+
+**Engine (`engine/worker.js`)**
+- hiScan: `itemLocationCountry:GB`; non-UK rows never kept; the existing ~47k non-UK rows purged 16k a tick
+  (`hi_meta purge:nongb`). "Newly listed" search weekly per keyword (`hi_keywords.nl_at`), always on research.
+- hiTrack: UK only; re-reads only shortlisted / top-15 / score 45+ / new-and-selling (call cut); Deep research reads 40.
+  Each tick also checks 3,000 candidates against every title we ever listed or hunted (`own:rowid` cursor) and queues
+  background Terapeak (`hiTpAuto`: ≤3 waiting, ≤40 a day, `email='auto'`, a hunter's paste first in the queue).
+- hiFleetIndex: `own` inverted index (items_api all statuses, deduped by title, ≤30k; hunt_rows 400 d not rejected);
+  `hiOwnMatch` ≥ 0.6 alike → `our_match`.
+- hiBoard: modes complete (default: UK, sold read, not ours, supplier read with a price) / deep / fresh; near-duplicates
+  fold (`hiCollapse`, ≥ 0.8 alike, "+N alike"); `pipeline` = waiting for a supplier + searched in 24 h; `pid='none'`
+  markers never shown.
+- AliExpress candidate searches: `hiReaderNext` (one queue for the hourly reader and the resident reader; claims
+  20 min; tokens; priority shortlisted → Deep-research keywords → new & selling → score), `hiFileSupplierCands`,
+  `POST /hi/hs`, `ali.mjs hunt()/huntHere()` (hidden-frame search + 3 reads, the page files itself).
+- Terapeak: every read kept in `hi_tp`; 60 d (last 60 days of the 90-day series) and 12 months (last 52 weeks of the
+  2-year series) drawn as graphs too. `huntAutofillQueue` with no kind now hands out supplier jobs only.
+- New actions `hiFresh`, `hiSeasons` (HI_SEASONS: 12 months × 3 segments × keywords, seeded once as source
+  'season'), `hiTpGet`; `hiResearch` takes `deep`. New tables/columns: `hi_tp`, `hi_keywords.deep_at/nl_at` (hi_*
+  tables are not the adtool schema; no schema-version move).
+
+**Page (`frontend/view-huntIntel.js`)**: Opportunities shows complete rows only, score boxes with counts, chips from
+the rows at the chosen score; tabs New & selling, Deep research, Seasons; supplier cell = the AliExpress page read
+(price, rating, sold, link); "waiting for API" gone; the API tab renamed "What the AliExpress API adds".
+`src/shell.html` routes the three new actions to the engine. `view-instructions.js` huntDesk entry rewritten.
+
+**Office PC (`C:\Users\mrhas\m98m-supplier-reader`, not in this repo)**: `af_next.py` hands the idle AliExpress
+resident a candidate search every 150 s when `data\af-hs-on` exists (delete it to stop the lane);
+`af_ali_resident.md` step H. Backups `*.bak-20261222`.

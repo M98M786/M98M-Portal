@@ -1545,11 +1545,14 @@
           'And the VAT-to-HMRC section in the sheet\u2019s own convention.' ] }
       ] },
 
-    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '21 Dec 2026',
+    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '22 Dec 2026',
       detail: [
         { h: 'What is on it', rows: [
           ['Your hunts', 'With their outcomes and the reasons behind them.'],
-          ['Intelligence tabs', 'What the Engine scanned and scored from eBay\u2019s own search, tracked over time, with the outcome of what we approved.'],
+          ['Opportunities', '<b>Complete rows only</b>: a UK-located listing, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we have ever listed or hunted. Rows still waiting for their supplier are counted, never shown.'],
+          ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>.'],
+          ['Deep research', 'A hunter types 8\u201310 keywords; each is searched on eBay UK, the best 40 listings\u2019 sold counts read, its Terapeak graphs queued and its listings\u2019 suppliers searched first. At least 10 products a keyword where eBay has them, no upper limit.'],
+          ['Seasons', 'The UK buying year, month by month: habits, segments, keywords, Terapeak figures and graphs (30 d, 60 d, 90 d, 12 months, 2 years) and the UK listings that sell. The month to hunt is two ahead.'],
           ['Sold counts', 'Measured as a <b>nightly change</b> in eBay\u2019s own sold figures \u2014 which is what replaced the paid research tool.'],
           ['Missing supplier link', 'Arrives as an ordinary task, not as a special case here.'],
           ['Management', 'Reads the fleet view \u2014 every hunter at once.'],
@@ -1559,12 +1562,22 @@
       who: 'Hunters see their own \u00b7 Management and Team Lead see the fleet', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
         { k: 'auto', t: 'Your hunts, their outcomes, your reasons', d: 'What was approved, what was refused and why.' },
-        { k: 'auto', t: 'The intelligence tabs sit beside it', d: 'What the Engine scanned and scored from eBay\u2019s own search, tracked over time, with the outcome of what we approved.' },
-        { k: 'auto', t: 'A missing supplier link arrives as an ordinary task', d: 'Not as a special case on this page.' },
+        { k: 'auto', t: 'Every hour at minute 13 the scanner searches 20 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly. The \u201cnewly listed\u201d search runs once a week per keyword.' },
+        { k: 'auto', t: 'Sold counts are read and re-read', d: 'First read for the top 30 and every new listing; re-read only while a listing matters (shortlisted, top 15, score 45+, or new and selling 10+).' },
+        { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round.' },
+        { k: 'auto', t: 'AliExpress suppliers are searched in Hasib\u2019s Chrome', d: 'The idle AliExpress reader searches one candidate every 150 s (at most 20 an hour), the hourly reader up to 2 more. Order: shortlisted, Deep-research keywords, new listings selling 10+, best scores. A robot check pauses the lane 10 minutes for Hasib to tick it.' },
+        { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords.' },
+        { k: 'person', t: 'A hunter researches, shortlists or presses Hunt this', d: 'Hunt this opens Product hunting 2 pre-filled.' },
         { k: 'person', t: 'Management reads the fleet view', d: 'Every hunter at once.' }
       ],
       bullets: [
         { h: 'Rules', items: [
+          '<b>UK only</b>: listings located outside the UK are never scanned, shown or kept (owner, 22 December).',
+          '<b>Never a product we already list</b>: a title 60%+ alike to anything we have listed or hunted is hidden everywhere on this page.',
+          '<b>No half-baked rows</b> on Opportunities: sold count read and a supplier read with its price, or the row waits off the board. Near-identical listings fold into one (\u201c+N alike\u201d).',
+          'Keyword chips are built from the rows at the chosen score, each with its count \u2014 a chip never opens an empty table.',
+          'Eligible for a supplier search: UK, sold count read, not ours, and score 45+, or a Deep-research keyword with 3+ sold, or new (under 60 days) with 10+ sold.',
+          'Hunting has its own eBay budget: 3,200 Browse calls a UK day.',
           'Hunting intelligence was <b>merged into this page as tabs</b> on 19 December; the old address redirects here.',
           'What sold is measured as a <b>nightly change</b> in eBay\u2019s own sold counts, which is what replaced the paid research tool.' ] }
       ] },
