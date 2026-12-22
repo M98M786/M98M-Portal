@@ -17289,7 +17289,10 @@ async function adtPeakOwnCampaigns(env, opts) {
       status = a.status; resp = (await a.text()).slice(0, 400);
       let aj = {}; try { aj = JSON.parse(resp); } catch (e) { aj = {}; }
       const first = (aj.responses || [])[0] || {};
-      const adOk = (a.ok || a.status === 207) && (!first.statusCode || (Number(first.statusCode) >= 200 && Number(first.statusCode) < 300));
+      /* 22 Dec: eBay's 35036 "an ad for listing ID … already exists" is the ad being there already — done, not failed;
+         three 7 Dec campaigns failed this way every night */
+      const exists = /35036/.test(resp) || /already exists/i.test(resp);
+      const adOk = exists || ((a.ok || a.status === 207) && (!first.statusCode || (Number(first.statusCode) >= 200 && Number(first.statusCode) < 300)));
       await env.DB.prepare("UPDATE adtool_peak_own_campaigns SET step = ?2, http_status = ?3, response = ?4, updated_at = datetime('now') WHERE item_id = ?1").bind(id, adOk ? 'done' : 'campaign', status, resp).run();
       if (!adOk) { row.result = 'campaign ' + cid + ' made, but eBay refused the ad (HTTP ' + status + '): ' + resp.slice(0, 200); row.campaign_id = cid; out.failed++; continue; }
       out.ad_added++;
@@ -28646,7 +28649,12 @@ async function adtoolPpcTick(env) {
   try { const r = await env.DB.prepare('SELECT MAX(sampled_at) AS t FROM adtool_intraday_ticks').first(); last = String((r && r.t) || ''); } catch (e) {}
   try { const r = await env.DB.prepare("SELECT value FROM portal_config WHERE key = 'adtool_ppc_tick_seen'").first(); seen = String((r && r.value) || ''); } catch (e) {}
   const force = (await adtFlag(env, 'adtool_ppc_tick_force')) === 'on';
-  if (!force && last && last === seen) return;
+  /* 22 Dec: and at least once an hour even without a new reading — the clock rules (72 h, 7 days, 48 h) fall due at
+     06:00 while the sampler is in its overnight hole and must not wait for the 08:02 reading */
+  let lastRun = '';
+  try { const r = await env.DB.prepare("SELECT MAX(started_at) AS t FROM adtool_jobs WHERE job = 'adtoolPpcTick'").first(); lastRun = String((r && r.t) || ''); } catch (e) {}
+  const stale = !lastRun || (Date.now() - Date.parse(lastRun)) > 3600000;
+  if (!force && !stale && last && last === seen) return;
   const t = await adtJobStart(env, 'adtoolPpcTick');
   try {
     if (force) { try { await env.DB.prepare("UPDATE portal_config SET value = 'off', updated_at = datetime('now') WHERE key = 'adtool_ppc_tick_force'").run(); } catch (e) {} }
@@ -28784,7 +28792,8 @@ async function adtPpcDawnPlan(env, opts) {
       for (const ch of adtChunks(g.ok, 25)) {
         let statusOf = {};
         try {
-          const r = await ebayRestFetch(env, g.acct, 'GET', '/sell/marketing/v1/ad_campaign/' + encodeURIComponent(g.cid) + '/get_ads_by_listing_id?listing_ids=' + encodeURIComponent(ch.join(',')), null);
+          /* 22 Dec: eBay answers 404 to get_ads_by_listing_id; the campaign's own ad list filtered by listing ids is the read that works (25 ids a call, proven) */
+          const r = await ebayRestFetch(env, g.acct, 'GET', '/sell/marketing/v1/ad_campaign/' + encodeURIComponent(g.cid) + '/ad?limit=200&listing_ids=' + encodeURIComponent(ch.join(',')), null);
           let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { j = {}; }
           for (const ad of ((j && j.ads) || [])) if (ad && ad.listingId != null) statusOf[String(ad.listingId)] = String(ad.adStatus || '');
           if (!(r.status >= 200 && r.status < 300)) statusOf = null;
