@@ -382,7 +382,7 @@
     api('addStaff', {
       email: email, name: name, role: val('stAdRole'), shift: val('stAdShift'),
       accounts: chipsValue('stAdAcc'), notes: val('stAdNote')
-    }).then(function (r) {
+    }).then(function (r) { stMirrorNow();
       S.staff.push({ email: str(r.email), name: str(r.name), role: str(r.role), accounts: str(r.accounts) });
       sortStaff();
       paintAdd();
@@ -486,7 +486,7 @@
     var payload = { email: AX.who, modules: axCollect('#axMods .ax-chip', 'data-mod'), tools: axCollect('#axTools .ax-chip', 'data-tool') };
     var roleSel = $('axRole');
     if (roleSel && roleSel.value !== p.role) { payload.role = roleSel.value; }
-    api('updateStaff', payload).then(function () {
+    api('updateStaff', payload).then(function () { stMirrorNow();
       toast('Access saved — takes effect at ' + (p.name || 'their') + '’s next sign-in');
       AX.dir = null; cacheWrite('staffDirectory', {}, null); axLoad();
     }).catch(function (e) {
@@ -560,6 +560,9 @@
     '</div>';
   }
 
+  /* sign-in reads the engine's copy of the staff list: ask for that copy now, not at the next hourly push */
+  function stMirrorNow() { try { engineCall('staffMirrorNow', {}, 15000).catch(function () {}); } catch (e) {} }
+
   function saveStaff(i, btn) {
     var s = S.staff[i];
     if (!s) { return; }
@@ -585,7 +588,7 @@
     if (Object.keys(p).length < 2) { toast('Nothing has been changed yet.'); return; }
 
     btn.disabled = true;
-    api('updateStaff', p).then(function (r) {
+    api('updateStaff', p).then(function (r) { stMirrorNow();
       /* Repainted from the server's own old→new list, so the row shows what was actually written. */
       (r.changes || []).forEach(function (c) {
         if (c.field === 'name') { s.name = c['new']; }
@@ -678,7 +681,7 @@
     if (!s) { return; }
     btn.disabled = true;
     btn.textContent = 'Removing…';
-    api('deactivateStaff', { email: s.email, reason: val('stRmReason') }).then(function (r) {
+    api('deactivateStaff', { email: s.email, reason: val('stRmReason') }).then(function (r) { stMirrorNow();
       S.staff.splice(i, 1);
       S.editing = '';
       S.removing = '';
@@ -835,7 +838,7 @@
     var r = S.removed[i];
     if (!r) { return; }
     if (!window.confirm('Bring ' + (r.name || r.email) + ' back as ' + r.role + '? They can sign in again straight away.')) { return; }
-    api('reactivateStaff', { email: r.email }).then(function (res) {
+    api('reactivateStaff', { email: r.email }).then(function (res) { stMirrorNow();
       S.removed.splice(i, 1);
       S.staff.push({ email: str(res.email), name: str(res.name), role: str(res.role), accounts: '' });
       sortStaff();

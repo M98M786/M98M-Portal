@@ -44591,6 +44591,17 @@ const ROUTES = {
     },
   },
 
+  /* 22 Dec 2026 (owner: "instant access, no one-hour wait, they are sitting at the desk"): a staff change is
+     written to the USERS sheet, but sign-in reads the users mirror, which only the hourly push refreshed. The
+     staff page calls this after every saved change. It runs that ONE fixed job and takes no input, so a caller
+     can only make the mirror equal the sheet, never choose what is in it. */
+  staffMirrorNow: {
+    auth: 'mgmt', fn: async (p, ctx) => {
+      ctx.waitUntil(asRunJobDirect(ctx.env, 'pushEngineSync').catch(() => {}));
+      return { started: true };
+    },
+  },
+
   /* Owner (8 Sept): on-demand signals refresh. computeSignals runs hourly at :50, but when the day
      books land or a run gets starved under load, Management wants to force a fresh pass without
      waiting an hour. Mgmt-authed on the engine; the SYNC_KEY stays server-side (never in a browser)
