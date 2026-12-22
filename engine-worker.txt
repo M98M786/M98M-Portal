@@ -34367,9 +34367,13 @@ async function hiScan(env, opts) {
       out.purged_non_uk = gone;
     }
   }
+  /* 22 Dec: the season keywords of this UK month and the next two (the months to hunt for) are scanned first and
+     kept fresh every 3 days, so the Seasons tab is never empty for the month that matters */
+  const curM = Number(String(day).slice(5, 7)) || (new Date().getUTCMonth() + 1);
+  const seasonNow = JSON.stringify([0, 1, 2].flatMap(i => { const s = HI_SEASONS.find(x => x.m === ((curM - 1 + i) % 12) + 1); return s ? s.segs.flatMap(g => g.kws.map(k => String(k).toLowerCase())) : []; }));
   const due = only ? { results: [{ kw: only, category: '', nl_at: '' }] } : await env.DB.prepare(
-    "SELECT kw, category, nl_at FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR (last_scan < ?1 AND (best >= 50 OR source = 'hunter')) OR (last_scan < ?3 AND best < 0) OR last_scan < ?4) " +
-    "ORDER BY CASE WHEN last_scan = '' AND source = 'hunter' THEN 0 WHEN last_scan = '' THEN 1 WHEN best >= 50 THEN 2 ELSE 3 END, last_scan, added_at DESC, kw LIMIT ?2").bind(cut, HI_SCAN_KW_PER_TICK, cut3, cut7).all();
+    "SELECT kw, category, nl_at FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR (last_scan < ?1 AND (best >= 50 OR source = 'hunter')) OR (last_scan < ?3 AND (best < 0 OR kw IN (SELECT value FROM json_each(?5)))) OR last_scan < ?4) " +
+    "ORDER BY CASE WHEN last_scan = '' AND source = 'hunter' THEN 0 WHEN kw IN (SELECT value FROM json_each(?5)) THEN 1 WHEN last_scan = '' THEN 2 WHEN best >= 50 THEN 3 ELSE 4 END, last_scan, added_at DESC, kw LIMIT ?2").bind(cut, HI_SCAN_KW_PER_TICK, cut3, cut7, seasonNow).all();
   const since7 = new Date(t0 - 7 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   /* 22 Dec (owner: "only the UK"): itemLocationCountry:GB — UK-located listings only (was: anything that delivers here) */
   const baseFilter = 'buyingOptions:{FIXED_PRICE},itemLocationCountry:GB,deliveryCountry:GB,priceCurrency:GBP,price:[3..80],conditions:{NEW}';

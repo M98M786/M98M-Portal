@@ -1785,3 +1785,7 @@ the rows at the chosen score; tabs New & selling, Deep research, Seasons; suppli
 **Office PC (`C:\Users\mrhas\m98m-supplier-reader`, not in this repo)**: `af_next.py` hands the idle AliExpress
 resident a candidate search every 150 s when `data\af-hs-on` exists (delete it to stop the lane);
 `af_ali_resident.md` step H. Backups `*.bak-20261222`.
+- Follow-up (same day): hiScan takes this UK month's and the next two months' season keywords right after new hunter
+  keywords and re-scans them every 3 days — the Seasons tab's "hunt now" month was empty because its keywords sat
+  behind ~1,000 never-scanned ones. Verified live before it: board 71 complete rows, 0 non-UK, 0 ours, 0 incomplete;
+  New & selling 4 at 50+ and 5 at 10–49; Deep research of 2 keywords in 14 s, 49 rows, Terapeak 5 graphs.
