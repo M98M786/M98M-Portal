@@ -40608,7 +40608,9 @@ const ROUTES = {
         if (!(pct >= 1 && pct <= 20)) throw new Error('SAY: a multi-buy step is between 1% and 20%');
         if (seen[min]) throw new Error('SAY: the same quantity named twice');
         seen[min] = 1;
-        return { discountBenefit: { percentageOffItem: pct.toFixed(0) }, discountSpecification: { minQuantity: min }, ruleOrder: n + 1 };
+        /* eBay stores a volume ladder as percentageOffOrder, not percentageOffItem — the live
+           promotions read back that way, so that is the field written. */
+        return { discountBenefit: { percentageOffOrder: pct.toFixed(0) }, discountSpecification: { minQuantity: min }, ruleOrder: n + 1 };
       });
 
       const ids = (Array.isArray(p.listing_ids) ? p.listing_ids : []).map((x) => String(x || '').trim()).filter((x) => /^[0-9]{9,15}$/.test(x));
@@ -40644,7 +40646,7 @@ const ROUTES = {
       }
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'MULTIBUY', ?1, ?2, ?3, datetime('now'))")
         .bind((account + ' ' + op).slice(0, 200), String(ids.length) + ' listings',
-              (String(r.status) + ' ' + discountRules.map((d) => d.discountSpecification.minQuantity + '/' + d.discountBenefit.percentageOffItem + '%').join(' ')).slice(0, 300))
+              (String(r.status) + ' ' + discountRules.map((d) => d.discountSpecification.minQuantity + '/' + d.discountBenefit.percentageOffOrder + '%').join(' ')).slice(0, 300))
         .run().catch(() => {});
       return { status: r.status, body: r.body, items: ids.length };
     },
