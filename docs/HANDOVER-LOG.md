@@ -2031,3 +2031,8 @@ order page still withholds it.
   07:01–07:29 UK. The protected list's hourly refresh still un-pauses rule pauses on top sellers — at night the night rows
   hold them (the refresh respects `adtPpcNightOpen`? — CHECK on the first morning: if a protected top seller is un-paused
   by the :37 run at 22:37, Rule 16's hold must be added to the refresh).
+- **19:40 UTC, 9dc7216 (deployed):** the dry read of tonight's plan (adsPpcDryRun {day: today}) said 680 listings / 881 ads in
+  231 campaigns would be paused, 105 of them protected top sellers — and the hourly protected-list refresh at 22:37 would have
+  undone those pauses ("a pause a rule sent is undone"). It now reads the open night rows and skips them (`night_held` in its
+  note). The rules' quiet hours run 22:00–07:00 UK (`quiet_to_hour` 7), so no rule stop/resume fires before the restore.
+  Check-ins scheduled in this session: 22:40 UTC tonight (night runs, 22:37 refresh) and 07:45 UTC tomorrow (restore, read-back).
