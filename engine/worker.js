@@ -378,14 +378,16 @@ function cronMap() {
     '30 23 * * *': [adtoolDecisionsBoundary, adtoolPeakPlan],
     /* today-only pauses come back at 00:05 UK */
     '5 0 * * *': [adtoolResume, adtoolPeakNewListings],
-    /* 20 Dec (owner, PPC Final Rules): the night at 21:59 UK and the dawn at 06:01 UK, each slot registered at both
+    /* 20 Dec (owner, PPC Final Rules): the night at 21:59 UK and the dawn at 07:01 UK (23 Dec, owner: was 06:01), each slot registered at both
        UTC hours it can fall on and gated on the UK clock inside the job; the hourly gaps-and-doubles run at :37 */
     '59 20,21 * * *': [adtoolPpcNight],
     /* 21 Dec: the rules' tick in its own invocation on the odd minutes, one run per new reading of the sampler */
     '1-41/2,45-59/2 * * * *': [adtoolPpcTick],
     /* 22 Dec (owner): the nightly changes report at 22:11 UK, after the night job */
     '11 21,22 * * *': [adtoolPpcDayReport],   /* the odd minutes, except :43 which is the roll-up catch-up's alone */
-    '1 5,6 * * *': [adtoolPpcDawn],
+    '1 6,7 * * *': [adtoolPpcDawn],   /* 23 Dec (owner): the restore moved from 06:01 to 07:01 UK */
+    /* 23 Dec (owner, Rule 18): the keyword and Smart max-CPC ladder, every half hour inside its UK hours */
+    '14-44/30 * * * *': [adtoolKwLadder],
     /* 21 Dec (owner): the AliExpress costs every two minutes, in an invocation of its own so no sync can starve it */
     '0-58/2 * * * *': [orderCostsFast],
     '37 * * * *': [adtoolPpcHourly],
@@ -2010,12 +2012,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-23.1';   // 23 Dec: offers_auto_log (offers to watchers, automated) joins the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-23.2';   // 23 Dec: offers_auto_log, then adtool_kw_week + adtool_kw_steps (Rule 18) join the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '366-0d0b176e';
+const ADTOOL_SCHEMA_DDL_HASH = '368-f4a5f5c8';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -17164,6 +17166,15 @@ const ADTOOL_APPLY_ENDPOINTS = {
      pay-per-sale add/remove by listing id — named here so no job carries a URL of its own */
   ad_groups: c => 'https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(c) + '/ad_group?limit=50',
   cps_bulk: (c, remove) => 'https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(c) + (remove ? '/bulk_delete_ads_by_listing_id' : '/bulk_create_ads_by_listing_id'),
+  /* 23 Dec (owner, Rule 18): a keyword's bid on its own record and a Smart campaign's max CPC */
+  keywords_bulk: c => 'https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(c) + '/bulk_update_keyword',
+  bidding_strategy: c => 'https://api.ebay.com/sell/marketing/v1/ad_campaign/' + encodeURIComponent(c) + '/update_bidding_strategy',
+};
+/* 23 Dec (Rule 18): the keyword report's own three URLs — reads and a report-task create, never a campaign write */
+const ADTOOL_KW_REPORT_ENDPOINTS = {
+  task: () => 'https://api.ebay.com/sell/marketing/v1/ad_report_task',
+  task_of: id => 'https://api.ebay.com/sell/marketing/v1/ad_report_task/' + encodeURIComponent(id),
+  report_of: id => 'https://api.ebay.com/sell/marketing/v1/ad_report/' + encodeURIComponent(id),
 };
 function adtApplyCaps(state, action, ukHour) {
   /* §6.11 hard caps. state: {account_actions_today, listing_bid_changes_week}. Returns {allowed, reason}. */
@@ -27859,18 +27870,22 @@ const ADTOOL_PPC_RULES = {
   14: { key: 'adtool_ppc_rule_14', name: 'Out of CPC: paused, into General Dynamic or General at 10%' },
   15: { key: 'adtool_ppc_rule_15', name: 'Gaps and doubles, every hour' },
   16: { key: 'adtool_ppc_rule_16', name: '21:59: state stored, all-day under ROAS 4 paused' },
-  17: { key: 'adtool_ppc_rule_17', name: '06:01: everything back as it was' },
+  17: { key: 'adtool_ppc_rule_17', name: '07:01: everything back as it was' },
+  18: { key: 'adtool_ppc_rule_18', name: 'Keyword and Smart max-CPC ladder: 0.25 at ROAS 5, 0.20 at 4, 0.15 at 3, 0.10 under 3, over 7 days' },
   readings: { key: 'adtool_ppc_readings', name: 'Readings every 5 minutes inside peak hours, sparing outside' },
 };
-const ADTOOL_PPC_RULE_ORDER = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 'readings'];
+const ADTOOL_PPC_RULE_ORDER = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 'readings'];
 /* the figures, every one of them from the owner's sheet; printed from here, never typed on a page */
 const ADTOOL_PPC = {
   brake_gbp: 2, stage_gbp: 5, allday_gbp: 3, allday_roas_floor: 3.5, exempt_roas: 5,
   morning_test_roas: 3, morning_test_small_gbp: 2.5, morning_test_small_roas: 3.5, morning_test_mornings: 3,
   transition_hours: 48, rev1_hours: 72, rev2_days: 7, three_days: 3, night_roas: 4, night_days: 3, roas_days_short: 3, roas_days_long: 7,
   general_bid_pct: 10, price_split_gbp: 15, own_budget_gbp: '3.00', morning_hours: '09-13', evening_hours: '17-22',
-  day_start_hour: 6, night_pause_hm: '21:59', night_restore_hm: '06:01', quiet_from_hour: 22, quiet_to_hour: 6,
+  day_start_hour: 6, night_pause_hm: '21:59', night_restore_hm: '07:01', quiet_from_hour: 22, quiet_to_hour: 6,
   readings_peak_min: 5, readings_quiet_min: 15, send_cap_per_account_day: 2000,
+  /* Rule 18 (owner, 23 Dec): the bid a keyword or a per-item Smart campaign earns over kw_days, highest band first */
+  kw_days: 7, kw_bands: [[5, '0.25'], [4, '0.20'], [3, '0.15'], [0, '0.10']], kw_cps_gbp: 2, kw_min_spend_down_gbp: 1, kw_step_hours: 24,
+  kw_cap_run: 400, kw_cpc_cap_run: 60, kw_run_from_hour: 6, kw_run_to_hour: 21, kw_pull_every_hours: 2,
 };
 const ADTOOL_PPC_STAGES = ['', 'new1', 'wait_rev1', 'new2', 'wait_rev2', 'new3', 'done', 'out', 'morning_test', 'transition', 'allday', 'r13'];
 /* which switches are on, as a plain map {1:true, 2:false, ... readings:true}; a key absent reads off */
@@ -27993,7 +28008,7 @@ function adtPpcDest(input) {
    CPC, held for the night or stopped three days running. {kind, reason} or kind '' for none. */
 function adtPpcHoldOf(state, night) {
   const st = String((state && state.stage) || '');
-  if (night && Number(night.paused) && !Number(night.restored)) return { kind: 'night', reason: 'paused for the night by the 21:59 rule; back at 06:01' };
+  if (night && Number(night.paused) && !Number(night.restored)) return { kind: 'night', reason: 'paused for the night by the 21:59 rule; back at 07:01' };
   if (st === 'wait_rev1' || st === 'wait_rev2') return { kind: 'wait_rev', reason: 'Waiting for revision (' + (st === 'wait_rev1' ? 'first, at 72 hours' : 'second, at 7 days') + ')' };
   if (st === 'out') return { kind: 'out', reason: 'out of CPC: it ate its last £5 without an order' };
   if (st === 'r13') return { kind: 'r13', reason: 'stopped three days running' };
@@ -28051,6 +28066,65 @@ function adtPpcRowState(H, id) {
   const label = s === 'new1' ? 'New item: first £5' : s === 'new2' ? 'New item: second £5' : s === 'new3' ? 'New item: last £5' : s === 'done' ? 'Tested: a running item' : s === 'morning_test' ? 'Back through the morning' : s === 'transition' ? 'Transition: 48 hours all day' : s === 'allday' ? 'All day under the £3 rule' : s;
   return { kind: '', reason: String(st.stage_reason || ''), stage: s, label: label, since: String(st.stage_since || ''), rev1_due: String(st.rev1_due || ''), rev2_due: String(st.rev2_due || '') };
 }
+/* ---- RULE 18 (owner, 23 Dec 2026): the keyword and Smart max-CPC ladder — the pure parts ----------------------------
+   "0.20 CPC on ROAS 4, 0.25 on ROAS 5, and decrease it accordingly." The 7-day figures earn a band: 0.25 at ROAS 5,
+   0.20 at 4, 0.15 at 3, 0.10 under 3; an order at £2 or less earns 0.20 at least. Up at once; down only with £1 spent in
+   the window, never on a protected top seller, never on a listing still under the new-listing rules; one move in 24 h. */
+function adtKwRoas(revenue, spend) { const sp = Number(spend) || 0, rv = Number(revenue) || 0; return sp > 0 ? rv / sp : (rv > 0 ? Infinity : null); }
+function adtKwBand(roas, cps, P) {
+  const C = P || ADTOOL_PPC; let to = null;
+  if (roas != null) for (const b of C.kw_bands) { if (roas >= b[0]) { to = b[1]; break; } }
+  if (cps != null && cps <= C.kw_cps_gbp && (to == null || Number(to) < 0.2)) to = '0.20';
+  return to;
+}
+function adtKwTargetFor(row, P) {
+  /* row: { bid, clicks, sales, spend, revenue, protected, under_test, last_at, now_ms } → { to, dir, why, roas, cps, held } */
+  const C = P || ADTOOL_PPC, bid = Number(row.bid), spend = Number(row.spend) || 0, sales = Number(row.sales) || 0, revenue = Number(row.revenue) || 0;
+  const roas = adtKwRoas(revenue, spend), cps = sales > 0 ? spend / sales : null;
+  const out = { to: null, dir: '', why: '', held: false, roas: roas === Infinity ? 999 : (roas == null ? null : Math.round(roas * 100) / 100), cps: cps == null ? null : Math.round(cps * 100) / 100 };
+  const fig = () => 'ROAS ' + (out.roas == null ? '-' : out.roas) + (cps != null ? ', £' + out.cps.toFixed(2) + ' per order' : (spend > 0 ? ', no order' : '')) + ' over ' + C.kw_days + ' days';
+  if (!(bid > 0)) { out.why = 'no bid known'; return out; }
+  if (row.under_test) { out.why = 'under the new-listing rules: left to them'; return out; }
+  if (spend <= 0 && revenue <= 0) { out.why = 'no spend and no sale in the window: nothing to judge'; return out; }
+  const band = adtKwBand(roas, cps, C);
+  if (band == null) { out.why = 'no band'; return out; }
+  const target = Number(band);
+  if (Math.abs(target - bid) < 0.005) { out.why = 'already at ' + band + ' (' + fig() + ')'; return out; }
+  if (target > bid) { out.to = band; out.dir = 'up'; out.why = fig() + ' earns ' + band; }
+  else {
+    if (row.protected) { out.why = 'protected top seller: never lowered (' + fig() + ')'; return out; }
+    if (spend < C.kw_min_spend_down_gbp) { out.why = 'under £' + C.kw_min_spend_down_gbp + ' spent in the window: not lowered on noise'; return out; }
+    out.to = band; out.dir = 'down'; out.why = fig() + ' earns ' + band;
+  }
+  const lastMs = row.last_at ? Date.parse(String(row.last_at).replace(' ', 'T') + (/[Zz]$/.test(String(row.last_at)) ? '' : 'Z')) : 0;
+  if (lastMs && (Number(row.now_ms) - lastMs) < C.kw_step_hours * 3600000) { out.held = true; out.why += '; moved within the last ' + C.kw_step_hours + ' h, waits'; }
+  return out;
+}
+function adtKwParseReport(text) {
+  /* eBay's keyword report (TSV) → rows matched by column name, never by position */
+  const lines = String(text || '').split(/\r?\n/).filter(l => l.trim());
+  const hi = lines.findIndex(l => /keyword/i.test(l) && l.indexOf('\t') >= 0);
+  if (hi < 0) return [];
+  const heads = lines[hi].split('\t').map(h => h.trim().toLowerCase());
+  const col = re => heads.findIndex(h => re.test(h));
+  const cK = col(/^seller_keyword_id$/), cT = col(/^seller_keyword$|^keyword_text$/), cB = col(/^keyword_bid$/), cS = col(/^keyword_status$/), cC = col(/^campaign_id$/), cG = col(/^ad_group_id$/), cM = col(/^keyword_match_type$|^match_type$/);
+  const cCl = col(/^cpc_clicks$|^clicks$/), cIm = col(/^cpc_impressions$|^impressions$/), cSa = col(/^cpc_attributed_sales$|^sales$/), cSp = col(/^cpc_ad_fees_listingsite_currency$|^cpc_ad_fees$|^ad_fees$/), cRv = col(/^cpc_sale_amount_listingsite_currency$|^cpc_sale_amount$|^sale_amount$/);
+  if (cK < 0 || cC < 0) return [];
+  const num = v => { const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
+  const out = [];
+  for (const l of lines.slice(hi + 1)) {
+    const c = l.split('\t'); if (!c[cK] || !/^\d+$/.test(String(c[cK]).trim())) continue;
+    out.push({ keyword_id: String(c[cK]).trim(), campaign_id: String(c[cC] || '').trim(), ad_group_id: cG >= 0 ? String(c[cG] || '').trim() : '', keyword: cT >= 0 ? String(c[cT] || '').trim() : '', match_type: cM >= 0 ? String(c[cM] || '').trim() : '', bid: cB >= 0 && String(c[cB] || '').trim() !== '' ? num(c[cB]) : null, status: cS >= 0 ? String(c[cS] || '').trim() : '', clicks: cCl >= 0 ? num(c[cCl]) : 0, impressions: cIm >= 0 ? num(c[cIm]) : 0, sales: cSa >= 0 ? num(c[cSa]) : 0, spend: cSp >= 0 ? num(c[cSp]) : 0, revenue: cRv >= 0 ? num(c[cRv]) : 0 });
+  }
+  return out;
+}
+function adtKwMaxCpcOf(fundingJson) { try { const f = JSON.parse(String(fundingJson || '{}')); const bp = (f.bidPreferences || [])[0]; const v = bp && bp.maxCpc && bp.maxCpc.amount && bp.maxCpc.amount.value; return v == null ? null : Number(v); } catch (e) { return null; } }
+function adtKwSummary(plan) {
+  const S = { keywords_up: 0, keywords_down: 0, campaigns_up: 0, campaigns_down: 0, by_move: {} };
+  for (const k of plan.keywords || []) { S[k.dir === 'up' ? 'keywords_up' : 'keywords_down']++; const m = Number(k.from).toFixed(2) + '>' + k.to; S.by_move[m] = (S.by_move[m] || 0) + 1; }
+  for (const c of plan.campaigns || []) { S[c.dir === 'up' ? 'campaigns_up' : 'campaigns_down']++; const m = 'cpc ' + Number(c.from).toFixed(2) + '>' + c.to; S.by_move[m] = (S.by_move[m] || 0) + 1; }
+  return S;
+}
 /* ADTOOL-PPC-PURE-END */
 /* ---- the switches, the tables, the history ------------------------------------------------------- */
 async function adtPpcCfg(env) {
@@ -28067,6 +28141,9 @@ async function adtPpcSchema(env) {
     /* one row per listing the rules know: its stage, its clock and its budget */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_items (item_id TEXT PRIMARY KEY, account TEXT NOT NULL, stage TEXT NOT NULL DEFAULT '', stage_since TEXT DEFAULT '', stage_reason TEXT DEFAULT '', live_day TEXT DEFAULT '', day1_at TEXT DEFAULT '', rev1_due TEXT DEFAULT '', rev2_due TEXT DEFAULT '', stage_started TEXT DEFAULT '', stage_budget REAL, exempt_rev1 INTEGER DEFAULT 0, exempt_rev2 INTEGER DEFAULT 0, morning_test_from TEXT DEFAULT '', transition_from TEXT DEFAULT '', own_campaign_id TEXT DEFAULT '', sqr_campaign_id TEXT DEFAULT '', note TEXT DEFAULT '', created_at TEXT, updated_at TEXT)",
     'CREATE INDEX IF NOT EXISTS idx_adtppc_stage ON adtool_ppc_items(stage, account)',
+    /* Rule 18 (23 Dec): the latest keyword report per account, and the last move of every keyword / Smart max CPC */
+    "CREATE TABLE IF NOT EXISTS adtool_kw_week (account TEXT NOT NULL, campaign_id TEXT NOT NULL, keyword_id TEXT NOT NULL, ad_group_id TEXT DEFAULT '', keyword TEXT DEFAULT '', match_type TEXT DEFAULT '', bid REAL, status TEXT DEFAULT '', clicks INTEGER DEFAULT 0, impressions INTEGER DEFAULT 0, sales INTEGER DEFAULT 0, spend REAL DEFAULT 0, revenue REAL DEFAULT 0, window_from TEXT DEFAULT '', window_to TEXT DEFAULT '', pulled_at TEXT DEFAULT '', PRIMARY KEY (account, campaign_id, keyword_id))",
+    "CREATE TABLE IF NOT EXISTS adtool_kw_steps (account TEXT NOT NULL, campaign_id TEXT NOT NULL, keyword_id TEXT NOT NULL DEFAULT '', item_id TEXT DEFAULT '', last_at TEXT DEFAULT '', from_bid REAL, to_bid REAL, steps INTEGER DEFAULT 0, PRIMARY KEY (account, campaign_id, keyword_id))",
     /* every stop, every revision, every fresh £5 and every move, with the day and the reason (Rule 19) */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_events (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, account TEXT DEFAULT '', at TEXT NOT NULL, day TEXT NOT NULL, session TEXT DEFAULT '', rule TEXT DEFAULT '', event TEXT NOT NULL, reason TEXT DEFAULT '', detail_json TEXT DEFAULT '', campaign_id TEXT DEFAULT '', sent INTEGER DEFAULT 0, http_status INTEGER DEFAULT 0, mode TEXT DEFAULT '')",
     'CREATE INDEX IF NOT EXISTS idx_adtppc_ev_item ON adtool_ppc_events(item_id, at)',
@@ -28125,7 +28202,7 @@ async function adtPpcHistory(env, itemId, limit) {
   try { return ((await env.DB.prepare('SELECT at, day, session, rule, event, reason, detail_json, campaign_id, sent, http_status, mode FROM adtool_ppc_events WHERE item_id = ?1 ORDER BY at DESC, id DESC LIMIT ' + Math.min(200, Math.max(1, Number(limit) || 60))).bind(String(itemId)).all()).results) || []; } catch (e) { return []; }
 }
 async function adtPpcNightOpen(env) {
-  /* the listings the night rule paused and has not yet put back: tonight's rows, or last night's before 06:01 */
+  /* the listings the night rule paused and has not yet put back: tonight's rows, or last night's before 07:01 */
   await adtPpcSchema(env);
   const out = {};
   try { for (const r of ((await env.DB.prepare('SELECT night, item_id, account, campaign_id, ad_group, status_before, paused, restored FROM adtool_ppc_night WHERE paused = 1 AND restored = 0 ORDER BY night DESC LIMIT 4000').all()).results || [])) (out[String(r.item_id)] = out[String(r.item_id)] || []).push(r); } catch (e) {}
@@ -28979,7 +29056,7 @@ async function adtoolPpcNight(env) {
   try { const r = await adtPpcNightPlan(env, { uk: uk }); await adtJobEnd(env, 'adtoolPpcNight', t, r.rows_written, 'ok', r.note); try { await ctx_setSync(env, 'adtoolPpcNight', '', r.note + ' @' + new Date().toISOString()); } catch (e) {} }
   catch (e) { await adtJobEnd(env, 'adtoolPpcNight', t, 0, 'error', String(e && e.message || e)); throw e; }
 }
-/* ---- THE DAWN (Rule 17): 06:01 UK, exactly what the night paused is put back, then checked with eBay ----- */
+/* ---- THE DAWN (Rule 17): 07:01 UK (06:01 until 23 Dec), exactly what the night paused is put back, then checked with eBay ----- */
 async function adtPpcDawnPlan(env, opts) {
   const O = opts || {}, dry = !!O.dry;
   await adtPpcSchema(env);
@@ -29067,7 +29144,7 @@ async function adtoolPpcDawn(env) {
   const R = await adtPpcRulesFor(env);
   if (!R.on[17]) return;
   const uk = adtUkParts(Date.now());
-  if (uk.hour !== 6) return;
+  if (uk.hour !== 7) return;
   const t = await adtJobStart(env, 'adtoolPpcDawn');
   try { const r = await adtPpcDawnPlan(env, { uk: uk }); await adtJobEnd(env, 'adtoolPpcDawn', t, r.restored, 'ok', r.note); try { await ctx_setSync(env, 'adtoolPpcDawn', '', r.note + ' @' + new Date().toISOString()); } catch (e) {} }
   catch (e) { await adtJobEnd(env, 'adtoolPpcDawn', t, 0, 'error', String(e && e.message || e)); throw e; }
@@ -29266,6 +29343,199 @@ async function adtPpcProtectRefresh(env, opts) {
   out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
+/* ---- RULE 18 (owner, 23 Dec 2026): THE KEYWORD AND SMART MAX-CPC LADDER, the engine side ----------------------------
+   Figures from eBay's own keyword report (one task per account over the last kw_days, filed every kw_pull_every_hours
+   between kw_run_from_hour and kw_run_to_hour UK) and from the per-campaign daily table for the per-item Smart campaigns.
+   Sends: one bulk_update_keyword per campaign, one update_bidding_strategy per Smart campaign. Records: a Rule 18 event
+   per move (bid_up / bid_down / cpc_up / cpc_down) with the figures, an apply-log row, and the step table that keeps a
+   keyword from moving twice in 24 hours. Pause-only law untouched: this rule changes bids and max CPCs, nothing else. */
+const ADTOOL_KW_FAMILY = 'kw7';
+async function adtKwAccounts(env) {
+  const rows = (await env.DB.prepare("SELECT DISTINCT account FROM campaigns WHERE status = 'RUNNING' AND funding_model = 'COST_PER_CLICK' ORDER BY account").all()).results || [];
+  return rows.map(r => String(r.account)).filter(a => REVISION_EXCLUDE_ACCOUNTS.indexOf(a) < 0);
+}
+async function adtKwKick(env, accts, opts) {
+  await adtPpcSchema(env);
+  /* eBay dates a report task in Pacific time: the window ends on the later of eBay's own day and ours, never in eBay's future */
+  const uk = adtUkParts(Date.now());
+  let pac = uk.date; try { pac = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); } catch (e) { pac = uk.date; }
+  const to = pac < uk.date ? pac : uk.date, from = adtAddDays(to, -(ADTOOL_PPC.kw_days - 1));
+  const out = { kicked: [], skipped: [], refused: [], window: from + '..' + to };
+  for (const acct of accts) {
+    const pend = await env.DB.prepare("SELECT task_id, created_at FROM ad_report_tasks WHERE account = ?1 AND family = ?2 AND status IN ('PENDING', 'SUCCESS') AND created_at > datetime('now', '-3 hours') LIMIT 1").bind(acct, ADTOOL_KW_FAMILY).first();
+    if (pend && !(opts && opts.force)) { out.skipped.push({ account: acct, why: 'a keyword report is already on its way (' + pend.created_at + ')' }); continue; }
+    let tok = ''; try { tok = await ebayAccessToken(env, acct); } catch (e) { out.refused.push({ account: acct, why: 'no token: ' + String(e && e.message || e).slice(0, 120) }); continue; }
+    const body = { reportType: 'KEYWORD_PERFORMANCE_REPORT', reportFormat: 'TSV_GZIP', dateFrom: from + 'T00:00:00.000Z', dateTo: to + 'T23:59:59.000Z', marketplaceId: 'EBAY_GB', fundingModels: ['COST_PER_CLICK'],
+      dimensions: [{ dimensionKey: 'seller_keyword_id', annotationKeys: ['seller_keyword', 'keyword_bid', 'keyword_status'] }, { dimensionKey: 'campaign_id', annotationKeys: ['campaign_name'] }, { dimensionKey: 'ad_group_id' }, { dimensionKey: 'keyword_match_type' }],
+      metricKeys: ['cpc_impressions', 'cpc_clicks', 'cpc_attributed_sales', 'cpc_ad_fees_listingsite_currency', 'cpc_sale_amount_listingsite_currency'] };
+    let cr;
+    try { cr = await fetch(ADTOOL_KW_REPORT_ENDPOINTS.task(), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { out.refused.push({ account: acct, why: String(e && e.message || e).slice(0, 160) }); continue; }
+    const loc = cr.headers.get('location') || '', tid = String(loc.split('/').pop() || '').split('?')[0];
+    if (!(cr.status >= 200 && cr.status < 300) || !tid) { out.refused.push({ account: acct, why: 'eBay ' + cr.status + ': ' + (await cr.text()).slice(0, 220) }); continue; }
+    await env.DB.prepare("INSERT INTO ad_report_tasks (account, task_id, report_date, status, error, created_at, family) VALUES (?1, ?2, ?3, 'PENDING', ?4, datetime('now'), ?5)").bind(acct, tid, to, from + '..' + to, ADTOOL_KW_FAMILY).run();
+    out.kicked.push({ account: acct, task_id: tid, window: from + '..' + to });
+  }
+  return out;
+}
+async function adtKwStoreWeek(env, acct, rows, win) {
+  /* the account's week table replaced whole, six rows a statement (D1 binds 100 a statement) */
+  const stmts = [env.DB.prepare('DELETE FROM adtool_kw_week WHERE account = ?1').bind(acct)];
+  const one = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime(\'now\'))';
+  for (let i = 0; i < rows.length; i += 6) {
+    const part = rows.slice(i, i + 6), binds = [];
+    for (const r of part) binds.push(acct, r.campaign_id, r.keyword_id, r.ad_group_id, String(r.keyword || '').slice(0, 120), r.match_type, r.bid, r.status, r.clicks, r.impressions, r.sales, r.spend, r.revenue, win[0] || '', win[1] || '');
+    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO adtool_kw_week (account, campaign_id, keyword_id, ad_group_id, keyword, match_type, bid, status, clicks, impressions, sales, spend, revenue, window_from, window_to, pulled_at) VALUES ' + part.map(() => one).join(', ')).bind(...binds));
+  }
+  await adtBatch(env, stmts);
+  return rows.length;
+}
+async function adtKwPoll(env, accts) {
+  await adtPpcSchema(env);
+  const out = { ingested: [], waiting: [], failed: [] };
+  for (const acct of accts) {
+    const tasks = (await env.DB.prepare("SELECT task_id, report_date, error FROM ad_report_tasks WHERE account = ?1 AND family = ?2 AND status IN ('PENDING', 'SUCCESS') ORDER BY created_at LIMIT 3").bind(acct, ADTOOL_KW_FAMILY).all()).results || [];
+    if (!tasks.length) continue;
+    let tok = ''; try { tok = await ebayAccessToken(env, acct); } catch (e) { out.failed.push({ account: acct, why: 'no token' }); continue; }
+    const H = { authorization: 'Bearer ' + tok };
+    const fail = async (t, why) => { await env.DB.prepare("UPDATE ad_report_tasks SET status = 'FAILED', error = ?3 WHERE account = ?1 AND task_id = ?2").bind(acct, t.task_id, String(why).slice(0, 160)).run(); out.failed.push({ account: acct, why: String(why).slice(0, 160) }); };
+    for (const t of tasks) {
+      let tr; try { tr = await fetch(ADTOOL_KW_REPORT_ENDPOINTS.task_of(t.task_id), { headers: H }); } catch (e) { out.failed.push({ account: acct, why: String(e && e.message || e).slice(0, 120) }); continue; }
+      if (!tr.ok) { await fail(t, 'status read ' + tr.status); continue; }
+      const task = await tr.json(), st = String(task.reportTaskStatus || task.status || '');
+      if (/FAIL|ERROR|EXPIRED/i.test(st)) { await fail(t, st); continue; }
+      if (!/SUCCESS|COMPLETED/i.test(st)) { out.waiting.push({ account: acct, status: st, task_id: String(t.task_id) }); continue; }
+      const rep = await fetch(String(task.reportHref || ADTOOL_KW_REPORT_ENDPOINTS.report_of(t.task_id)), { headers: H });
+      if (!rep.ok) { await fail(t, 'download ' + rep.status); continue; }
+      const buf = new Uint8Array(await rep.arrayBuffer());
+      const text = (buf[0] === 0x1f && buf[1] === 0x8b) ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf);
+      const rows = adtKwParseReport(text), win = String(t.error || '').split('..');
+      const n = await adtKwStoreWeek(env, acct, rows, win);
+      await env.DB.prepare("UPDATE ad_report_tasks SET status = 'INGESTED', error = ?3 WHERE account = ?1 AND task_id = ?2").bind(acct, t.task_id, (n + ' keywords, window ' + String(t.error || '')).slice(0, 160)).run();
+      out.ingested.push({ account: acct, keywords: n, window: String(t.error || ''), header_seen: rows.length ? 'yes' : text.split(/\r?\n/).slice(0, 2).join(' | ').slice(0, 200) });
+    }
+  }
+  return out;
+}
+async function adtKwJudge(env, acct) {
+  /* one account's plan: every active keyword in a running CPC campaign and every per-item Smart campaign, with its target */
+  await adtPpcSchema(env);
+  const P = ADTOOL_PPC, nowMs = Date.now(), uk = adtUkParts(nowMs), from = adtAddDays(uk.date, -(P.kw_days - 1));
+  const kws = (await env.DB.prepare('SELECT campaign_id, keyword_id, ad_group_id, keyword, match_type, bid, status, clicks, impressions, sales, spend, revenue, window_from, window_to, pulled_at FROM adtool_kw_week WHERE account = ?1 LIMIT 20000').bind(acct).all()).results || [];
+  const steps = {}; for (const r of ((await env.DB.prepare('SELECT campaign_id, keyword_id, last_at, to_bid FROM adtool_kw_steps WHERE account = ?1 LIMIT 20000').bind(acct).all()).results || [])) steps[String(r.campaign_id) + '|' + String(r.keyword_id)] = r;
+  const camps = {}; for (const r of ((await env.DB.prepare("SELECT campaign_id, name, funding_json FROM campaigns WHERE account = ?1 AND status = 'RUNNING' AND funding_model = 'COST_PER_CLICK'").bind(acct).all()).results || [])) camps[String(r.campaign_id)] = { name: String(r.name || ''), max_cpc: adtKwMaxCpcOf(r.funding_json) };
+  const listings = {}; for (const r of ((await env.DB.prepare("SELECT campaign_id, COUNT(DISTINCT listing_id) AS n, MIN(listing_id) AS one FROM campaign_ads WHERE account = ?1 AND COALESCE(ad_status, '') NOT IN ('ARCHIVED', 'ENDED') GROUP BY campaign_id").bind(acct).all()).results || [])) listings[String(r.campaign_id)] = { n: Number(r.n) || 0, one: String(r.one || '') };
+  const itemOf = cid => { const L = listings[cid]; if (L && L.n === 1) return L.one; const nm = (camps[cid] || {}).name || ''; const m = /^(?:SQR|PK)\s+(\d{9,13})\b/i.exec(nm); return m ? m[1] : (/^\d{9,13}$/.test(nm.trim()) ? nm.trim() : ''); };
+  const ids = Array.from(new Set(Object.keys(camps).map(itemOf).filter(Boolean)));
+  const states = ids.length ? await adtPpcStates(env, ids) : {}, PR = await adtPpcProtected(env);
+  const underTest = id => !!id && ['new1', 'wait_rev1', 'new2', 'wait_rev2', 'new3'].indexOf(String((states[id] || {}).stage || '')) >= 0;
+  const plan = { account: acct, keywords: [], campaigns: [], skipped: {}, pulled_at: kws.length ? String(kws[0].pulled_at) : '', window: kws.length ? String(kws[0].window_from) + '..' + String(kws[0].window_to) : '', keywords_read: kws.length, campaigns_running: Object.keys(camps).length };
+  const skip = why => { const k = String(why).replace(/\(.*$/, '').trim(); plan.skipped[k] = (plan.skipped[k] || 0) + 1; };
+  for (const k of kws) {
+    if (String(k.status || '').toUpperCase() !== 'ACTIVE') { skip('keyword not active'); continue; }
+    const cid = String(k.campaign_id); if (!camps[cid]) { skip('campaign not running'); continue; }
+    const item = itemOf(cid), st = steps[cid + '|' + String(k.keyword_id)];
+    const t = adtKwTargetFor({ bid: k.bid, clicks: k.clicks, sales: k.sales, spend: k.spend, revenue: k.revenue, protected: !!PR[item], under_test: underTest(item), last_at: st ? st.last_at : '', now_ms: nowMs }, P);
+    if (!t.to || t.held) { skip(t.held ? 'moved within 24 h' : t.why); continue; }
+    plan.keywords.push({ campaign_id: cid, campaign: camps[cid].name.slice(0, 60), ad_group_id: String(k.ad_group_id || ''), keyword_id: String(k.keyword_id), keyword: String(k.keyword || ''), match_type: String(k.match_type || ''), item_id: item, from: Number(k.bid), to: t.to, dir: t.dir, roas: t.roas, cps: t.cps, clicks: Number(k.clicks) || 0, sales: Number(k.sales) || 0, spend: Number(k.spend) || 0, revenue: Number(k.revenue) || 0, protected: !!PR[item], why: t.why });
+  }
+  const smart = Object.keys(camps).filter(cid => camps[cid].max_cpc != null && (listings[cid] || {}).n === 1);
+  if (smart.length) {
+    const daily = {};
+    for (const ch of adtChunks(smart)) for (const r of ((await env.DB.prepare("SELECT campaign_id, ROUND(SUM(spend), 2) AS sp, ROUND(SUM(revenue), 2) AS rv, SUM(clicks) AS cl, SUM(units) AS un FROM adtool_ads_daily WHERE account = ?1 AND family = 'cpc' AND day >= ?2 AND campaign_id IN " + adtInList(ch, 2) + ' GROUP BY campaign_id').bind(acct, from, ...ch).all()).results || [])) daily[String(r.campaign_id)] = r;
+    for (const cid of smart) {
+      const d = daily[cid] || {}, item = itemOf(cid), st = steps[cid + '|'];
+      const t = adtKwTargetFor({ bid: camps[cid].max_cpc, clicks: d.cl, sales: d.un, spend: d.sp, revenue: d.rv, protected: !!PR[item], under_test: underTest(item), last_at: st ? st.last_at : '', now_ms: nowMs }, P);
+      if (!t.to || t.held) { skip('smart: ' + (t.held ? 'moved within 24 h' : t.why)); continue; }
+      plan.campaigns.push({ campaign_id: cid, campaign: camps[cid].name.slice(0, 60), item_id: item, from: Number(camps[cid].max_cpc), to: t.to, dir: t.dir, roas: t.roas, cps: t.cps, clicks: Number(d.cl) || 0, sales: Number(d.un) || 0, spend: Number(d.sp) || 0, revenue: Number(d.rv) || 0, protected: !!PR[item], why: t.why });
+    }
+  }
+  plan.smart_campaigns = smart.length;
+  plan.keywords.sort((a, b) => (b.revenue - a.revenue) || (b.spend - a.spend));
+  if (plan.keywords.length > P.kw_cap_run) { plan.capped_keywords = plan.keywords.length - P.kw_cap_run; plan.keywords = plan.keywords.slice(0, P.kw_cap_run); }
+  if (plan.campaigns.length > P.kw_cpc_cap_run) { plan.capped_campaigns = plan.campaigns.length - P.kw_cpc_cap_run; plan.campaigns = plan.campaigns.slice(0, P.kw_cpc_cap_run); }
+  plan.summary = adtKwSummary(plan);
+  return plan;
+}
+function adtKwCpcBody(to) { return { bidPreferences: [{ maxCpc: { amount: { currency: 'GBP', value: String(to) } } }] }; }
+async function adtKwApply(env, plan, opts) {
+  /* sends one account's plan (never a dry run: a dry run is the plan itself). Live only with the account's live switch on;
+     otherwise every move is written down as would-send, exactly like the other rules' sends. */
+  const acct = String(plan.account || ''), uk = adtUkParts(Date.now()), day = uk.date;
+  const switches = (opts && opts.switches) || await adtPeakLiveSwitches(env);
+  const mode = switches[acct] ? 'live' : 'would-send';
+  const out = { account: acct, mode: mode, keywords_sent: 0, keywords_refused: 0, campaigns_sent: 0, campaigns_refused: 0, requests: 0, refusals: [], errors: [] };
+  if (!plan.keywords.length && !plan.campaigns.length) return out;
+  let H = null;
+  if (mode === 'live') { try { H = { authorization: 'Bearer ' + (await ebayAccessToken(env, acct)), 'content-type': 'application/json' }; } catch (e) { out.errors.push('no token: ' + String(e && e.message || e).slice(0, 120)); return out; } }
+  const notSent = 'this account’s live switch is off, written down and not sent';
+  const rows = [];
+  const record = (x, kind, ok, http, err, body) => {
+    const ev = kind === 'kw' ? (x.dir === 'up' ? 'bid_up' : 'bid_down') : (x.dir === 'up' ? 'cpc_up' : 'cpc_down');
+    const what = kind === 'kw' ? 'keyword "' + x.keyword + '" (' + x.match_type + ') ' : 'Smart max CPC ';
+    rows.push(adtPpcEventStmt(env, { item_id: x.item_id || '', account: acct, rule: 'R18', event: ev, reason: (what + Number(x.from).toFixed(2) + ' -> ' + x.to + ': ' + x.why + (ok ? '' : (err ? ' | ' + err : ''))).slice(0, 400), detail: { campaign: x.campaign, keyword_id: x.keyword_id || '', from: x.from, to: x.to, roas: x.roas, cps: x.cps, clicks: x.clicks, sales: x.sales, spend: x.spend, revenue: x.revenue }, campaign_id: x.campaign_id, sent: ok ? 1 : 0, http_status: http || 0, mode: mode }));
+    rows.push(env.DB.prepare("INSERT INTO adtool_apply_log (day, account, item_id, campaign_id, decision_id, op, payload_json, mode, http_status, response, undo_json, at) VALUES (?1, ?2, ?3, ?4, 'ppc', ?5, ?6, ?7, ?8, ?9, ?10, datetime('now'))").bind(day, acct, String(x.item_id || ''), String(x.campaign_id), kind === 'kw' ? 'kw_bid' : 'max_cpc', JSON.stringify(body || { keyword_id: x.keyword_id, to: x.to }).slice(0, 1500), mode, http || 0, (ok ? 'ok' : String(err || '')).slice(0, 300), JSON.stringify(kind === 'kw' ? { op: 'kw_bid', campaign_id: x.campaign_id, keyword_id: x.keyword_id, to: Number(x.from).toFixed(2) } : { op: 'max_cpc', campaign_id: x.campaign_id, to: Number(x.from).toFixed(2) })));
+    if (ok) {
+      rows.push(env.DB.prepare("INSERT INTO adtool_kw_steps (account, campaign_id, keyword_id, item_id, last_at, from_bid, to_bid, steps) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, 1) ON CONFLICT(account, campaign_id, keyword_id) DO UPDATE SET item_id = excluded.item_id, last_at = datetime('now'), from_bid = excluded.from_bid, to_bid = excluded.to_bid, steps = adtool_kw_steps.steps + 1").bind(acct, String(x.campaign_id), kind === 'kw' ? String(x.keyword_id) : '', String(x.item_id || ''), Number(x.from), Number(x.to)));
+      if (kind === 'kw') rows.push(env.DB.prepare('UPDATE adtool_kw_week SET bid = ?4 WHERE account = ?1 AND campaign_id = ?2 AND keyword_id = ?3').bind(acct, String(x.campaign_id), String(x.keyword_id), Number(x.to)));
+      else rows.push(env.DB.prepare('UPDATE campaigns SET funding_json = ?3 WHERE account = ?1 AND campaign_id = ?2').bind(acct, String(x.campaign_id), JSON.stringify(Object.assign({ fundingModel: 'COST_PER_CLICK' }, adtKwCpcBody(x.to)))));
+    }
+  };
+  const byCamp = {}; for (const k of plan.keywords) (byCamp[k.campaign_id] = byCamp[k.campaign_id] || []).push(k);
+  for (const cid of Object.keys(byCamp)) {
+    const list = byCamp[cid];
+    if (mode !== 'live') { for (const k of list) record(k, 'kw', false, 0, notSent, null); continue; }
+    for (const chunk of adtChunks(list.map(k => k.keyword_id), 100)) {
+      const items = list.filter(k => chunk.indexOf(k.keyword_id) >= 0);
+      const body = { requests: items.map(k => ({ keywordId: k.keyword_id, bid: { currency: 'GBP', value: String(k.to) } })) };
+      let r; try { const f = await fetch(ADTOOL_APPLY_ENDPOINTS.keywords_bulk(cid), { method: 'POST', headers: H, body: JSON.stringify(body) }); r = { status: f.status, text: await f.text() }; } catch (e) { r = { status: 0, text: String(e && e.message || e).slice(0, 200) }; }
+      out.requests++;
+      let pj = {}; try { pj = JSON.parse(r.text); } catch (e) { pj = {}; }
+      const resp = {}; for (const x of ((pj && pj.responses) || [])) if (x && x.keywordId != null) resp[String(x.keywordId)] = x;
+      const httpOk = r.status >= 200 && r.status < 300;
+      for (const k of items) {
+        const x = resp[k.keyword_id], code = x ? (Number(x.statusCode) || 0) : 0;
+        const ok = httpOk && (!x || code === 0 || (code >= 200 && code < 300));
+        const err = ok ? '' : String((x && x.errors && x.errors[0] && (x.errors[0].message || x.errors[0].longMessage)) || r.text.slice(0, 160)).slice(0, 200);
+        if (ok) out.keywords_sent++; else { out.keywords_refused++; if (out.refusals.length < 20) out.refusals.push({ campaign_id: cid, keyword: k.keyword, http: r.status, err: err }); }
+        record(k, 'kw', ok, r.status, err, { keyword_id: k.keyword_id, to: k.to, in_request_of: body.requests.length });
+      }
+    }
+  }
+  for (const c of plan.campaigns) {
+    if (mode !== 'live') { record(c, 'cpc', false, 0, notSent, null); continue; }
+    const body = adtKwCpcBody(c.to);
+    let r; try { const f = await fetch(ADTOOL_APPLY_ENDPOINTS.bidding_strategy(c.campaign_id), { method: 'POST', headers: H, body: JSON.stringify(body) }); r = { status: f.status, text: await f.text() }; } catch (e) { r = { status: 0, text: String(e && e.message || e).slice(0, 200) }; }
+    out.requests++;
+    const ok = r.status >= 200 && r.status < 300;
+    if (ok) out.campaigns_sent++; else { out.campaigns_refused++; if (out.refusals.length < 20) out.refusals.push({ campaign_id: c.campaign_id, http: r.status, err: r.text.slice(0, 200) }); }
+    record(c, 'cpc', ok, r.status, ok ? '' : r.text.slice(0, 200), body);
+  }
+  if (mode === 'live' && (out.keywords_sent || out.campaigns_sent)) rows.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PPC_R18', ?2, '', ?3, datetime('now'))").bind('adtool (ppc R18)', acct, out.keywords_sent + ' keyword bids, ' + out.campaigns_sent + ' max CPCs'));
+  try { await adtBatch(env, rows); } catch (e) { out.errors.push('records: ' + String(e && e.message || e).slice(0, 120)); }
+  return out;
+}
+async function adtoolKwLadder(env, opts) {
+  /* slot 14-44/30: finishes what is pending (poll → judge → send) and files a fresh keyword report when the last one is
+     older than kw_pull_every_hours; only between kw_run_from_hour and kw_run_to_hour UK, only with Rule 18 on */
+  const O = opts || {}, uk = adtUkParts(Date.now());
+  if (!O.force) { if (uk.hour < ADTOOL_PPC.kw_run_from_hour || uk.hour > ADTOOL_PPC.kw_run_to_hour) return; const R = await adtPpcRulesFor(env); if (!R.on[18]) return; }
+  const t = await adtJobStart(env, 'adtoolKwLadder');
+  const out = { polled: null, applied: [], kicked: null };
+  try {
+    const accts = O.accounts || await adtKwAccounts(env);
+    out.polled = await adtKwPoll(env, accts);
+    const switches = await adtPeakLiveSwitches(env);
+    for (const x of out.polled.ingested) { const plan = await adtKwJudge(env, x.account); const a = await adtKwApply(env, plan, { switches: switches }); out.applied.push(Object.assign({ keywords_planned: plan.keywords.length, campaigns_planned: plan.campaigns.length, summary: plan.summary }, a)); }
+    const due = [];
+    for (const a of accts) { const last = await env.DB.prepare('SELECT MAX(created_at) AS t FROM ad_report_tasks WHERE account = ?1 AND family = ?2').bind(a, ADTOOL_KW_FAMILY).first(); const ms = last && last.t ? Date.parse(String(last.t).replace(' ', 'T') + 'Z') : 0; if (!ms || Date.now() - ms > ADTOOL_PPC.kw_pull_every_hours * 3600000) due.push(a); }
+    out.kicked = due.length ? await adtKwKick(env, due) : { kicked: [], skipped: [], refused: [] };
+    const sent = out.applied.reduce((s, a) => s + a.keywords_sent + a.campaigns_sent, 0);
+    const note = 'ingested ' + out.polled.ingested.length + (out.polled.ingested.length ? ' (' + out.polled.ingested.map(x => x.account + ' ' + x.keywords).join(', ') + ')' : '') + ', sent ' + sent + (out.applied.some(a => a.mode === 'would-send') ? ', would-send ' + out.applied.filter(a => a.mode === 'would-send').map(a => a.account).join('/') : '') + ', kicked ' + out.kicked.kicked.length + (out.kicked.refused.length ? ', refused ' + out.kicked.refused.map(x => x.account + ': ' + x.why).join('; ') : '') + (out.polled.failed.length ? ', failed ' + out.polled.failed.map(x => x.account + ': ' + x.why).join('; ') : '') + (out.polled.waiting.length ? ', waiting ' + out.polled.waiting.length : '');
+    await adtJobEnd(env, 'adtoolKwLadder', t, sent, 'ok', note.slice(0, 400));
+    try { await ctx_setSync(env, 'adtoolKwLadder', '', note.slice(0, 400)); } catch (e) {}
+  } catch (e) { await adtJobEnd(env, 'adtoolKwLadder', t, 0, 'error', String(e && e.message || e).slice(0, 300)); throw e; }
+  return out;
+}
 /* ---- THE REVISION AGENT'S PROGRESS AND THE REVISION BOARD (owner, 23 Dec 2026) ---------------------------------
    "A Revision updates page: when the item went live, how many sit in the 72-hour revision, how many are coming, how
    many in the 7-day revision, how many archived; the agent updates the portal as it works so we see the work live."
@@ -29340,8 +29610,9 @@ const ADTOOL_PPC_REPORT_WORDS = {
   'R3 intake': 'New listings taken under the clock (Rule 3)', 'R3 stop': 'Used its £5 without an order (Rule 3)', 'R4 handover': 'Handed to the revision agent, 72 h (Rule 4)', 'R4 stop': 'Paused for the hand-over (Rule 4)', 'R5 handover': 'Handed to the revision agent, 7 days (Rule 5)', 'R5 stop': 'Paused for the second revision (Rule 5)', 'R4 back': 'Back from the revision agent (Rule 4)', 'R5 back': 'Back from the revision agent (Rule 5)', 'R4 fresh5': 'Fresh £5 after the revision', 'R5 fresh5': 'Fresh £5 after the second revision', 'R7 exempt': 'Left alone at ROAS 5+ (Rule 7)', 'R8 done': 'Testing over, a running item (Rule 8)',
   'R2 stop': 'Morning £2 brake (Rule 2)', 'R12 stop': 'Evening £2 brake (Rule 12)', 'R9 stop': '£3 rule, all-day stop (Rule 9)', 'R10 move': 'Put on the Morning list (Rule 10)', 'R10 pass': 'Passed the morning test, into the transition (Rule 10)', 'R10 out': 'Failed the morning test, out of CPC (Rule 10)', 'R11 stop': 'Transition brake (Rule 11)', 'R11 move': 'Back to the Morning list (Rule 11)', 'R11 allday': 'Transition complete, all day (Rule 11)', 'R13 stop': 'Three days running (Rule 13)', 'R6 out': 'Out after the last £5 (Rule 6)', 'R6 move': 'Into General Dynamic / General (Rule 14)', 'R10 move_out': 'Into General Dynamic / General (Rule 14)', 'R14 out': 'Out of CPC (Rule 14)',
   'R15 double': 'Double taken out of General/Dynamic (Rule 15)', 'R15 gap': 'Gap filled (Rule 15)', 'R16 night': 'Paused for the night (Rule 16)', 'R17 restore': 'Restored at dawn (Rule 17)',
+  'R18 bid_up': 'Keyword bid raised (Rule 18)', 'R18 bid_down': 'Keyword bid lowered (Rule 18)', 'R18 cpc_up': 'Smart max CPC raised (Rule 18)', 'R18 cpc_down': 'Smart max CPC lowered (Rule 18)',
 };
-const ADTOOL_PPC_REPORT_ORDER = ['R16 night', 'R17 restore', 'R15 double', 'R15 gap', 'R3 intake', 'R4 handover', 'R4 stop', 'R5 handover', 'R5 stop', 'R4 back', 'R5 back', 'R3 stop', 'R7 exempt', 'R2 stop', 'R12 stop', 'R9 stop', 'R10 move', 'R10 pass', 'R10 out', 'R11 stop', 'R11 move', 'R11 allday', 'R13 stop', 'R6 out', 'R6 move', 'R14 out', 'R8 done'];
+const ADTOOL_PPC_REPORT_ORDER = ['R16 night', 'R17 restore', 'R15 double', 'R15 gap', 'R3 intake', 'R4 handover', 'R4 stop', 'R5 handover', 'R5 stop', 'R4 back', 'R5 back', 'R3 stop', 'R7 exempt', 'R2 stop', 'R12 stop', 'R9 stop', 'R10 move', 'R10 pass', 'R10 out', 'R11 stop', 'R11 move', 'R11 allday', 'R13 stop', 'R6 out', 'R6 move', 'R14 out', 'R8 done', 'R18 bid_up', 'R18 bid_down', 'R18 cpc_up', 'R18 cpc_down'];
 async function adtPpcDayReportCompose(env, day) {
   await adtPpcSchema(env);
   const uk = adtUkParts(Date.now()), today = uk.date, isToday = String(day) === today;
@@ -29373,7 +29644,7 @@ async function adtPpcDayReportCompose(env, day) {
     const L = lists[k], sp = L.map(r => r.since).filter(v => v != null);
     summary.push({ key: k, name: ADTOOL_PPC_REPORT_WORDS[k] || k, n: L.length, listings: new Set(L.map(r => r.item_id)).size, sent: L.filter(r => r.sent).length, not_sent: L.filter(r => !r.sent).length, refused: L.filter(r => !r.sent && r.mode === 'live').length, spend_since: sp.length ? round2(sp.reduce((a, b) => a + b, 0)) : null, since_known: sp.length, orders_after: L.filter(r => r.order_after).length, by_account: Object.entries(L.reduce((m, r) => { m[r.account] = (m[r.account] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]) });
   }
-  const jobs = (await env.DB.prepare("SELECT job, started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job IN ('adtoolPpcTick', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly', 'adtoolPpcDayReport', 'adtoolPeakNewListings') AND started_at >= ?1 AND started_at < ?2 ORDER BY started_at LIMIT 1200").bind(String(day) + 'T00:00:00', adtAddDays(String(day), 1) + 'T00:00:00').all()).results || [];
+  const jobs = (await env.DB.prepare("SELECT job, started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job IN ('adtoolPpcTick', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly', 'adtoolKwLadder', 'adtoolPpcDayReport', 'adtoolPeakNewListings') AND started_at >= ?1 AND started_at < ?2 ORDER BY started_at LIMIT 1200").bind(String(day) + 'T00:00:00', adtAddDays(String(day), 1) + 'T00:00:00').all()).results || [];
   const runs = jobs.filter(j => !(j.job === 'adtoolPpcTick' && /nothing earned/.test(String(j.note || '')))).map(j => ({ at: String(j.started_at || '').slice(11, 16), job: String(j.job), status: String(j.status || ''), note: String(j.note || '').slice(0, 300) }));
   const ticks = jobs.filter(j => j.job === 'adtoolPpcTick').length, errors = jobs.filter(j => j.status === 'error').map(j => ({ at: String(j.started_at || '').slice(11, 16), job: String(j.job), note: String(j.note || '').slice(0, 200) }));
   let night = null; try { night = await env.DB.prepare('SELECT COUNT(*) AS ads, COUNT(DISTINCT item_id) AS listings, SUM(allday) AS allday, SUM(paused) AS paused, SUM(restored) AS restored FROM adtool_ppc_night WHERE night = ?1').bind(String(day)).first(); } catch (e) { night = null; }
@@ -29390,7 +29661,7 @@ function adtPpcDayReportLines(rep) {
   const pad = (v, n) => String(v == null ? '' : v).slice(0, n).padEnd(n);
   const L = [];
   L.push('# PPC automation - changes report, ' + rep.day + (rep.partial ? ' (so far, to ' + String(rep.made_at).slice(11, 16) + ' UTC)' : ''));
-  L.push('M98M Advertising Portal - composed ' + String(rep.made_at).replace('T', ' ').slice(0, 16) + ' UTC - ' + rep.switches_on + ' of 17 rules on - ' + rep.events + ' actions recorded - ' + rep.ticks + ' tick runs' + (rep.errors.length ? ' - ' + rep.errors.length + ' JOB ERROR(S)' : ' - no job in error'));
+  L.push('M98M Advertising Portal - composed ' + String(rep.made_at).replace('T', ' ').slice(0, 16) + ' UTC - ' + rep.switches_on + ' of ' + (ADTOOL_PPC_RULE_ORDER.length - 1) + ' rules on - ' + rep.events + ' actions recorded - ' + rep.ticks + ' tick runs' + (rep.errors.length ? ' - ' + rep.errors.length + ' JOB ERROR(S)' : ' - no job in error'));
   L.push('');
   L.push('# Summary');
   L.push(pad('Action', 52) + pad('Listings', 9) + pad('Sent', 6) + pad('Not sent', 9) + pad('Spent since', 12) + 'Orders after');
@@ -30836,7 +31107,7 @@ async function adsReportPoll(env) {
   try { await adtoolBackfillKick(env); } catch (e) { try { await ctx_setSync(env, 'adtoolBackfill', '', 'err ' + String(e && e.message || e).slice(0, 200)); } catch (e2) {} }
   await perAccount(env, 'adsReportPoll', async (acct) => {
     const pend = await env.DB.prepare(
-      "SELECT task_id, report_date, family FROM ad_report_tasks WHERE account = ?1 AND status IN ('PENDING', 'SUCCESS') AND family NOT LIKE '%_intra' ORDER BY created_at LIMIT 20"
+      "SELECT task_id, report_date, family FROM ad_report_tasks WHERE account = ?1 AND status IN ('PENDING', 'SUCCESS') AND family NOT LIKE '%_intra' AND family <> 'kw7' ORDER BY created_at LIMIT 20"
     ).bind(acct).all();
     const tasks = pend.results || [];
     if (!tasks.length) return;
@@ -45351,7 +45622,7 @@ const ROUTES = {
            advertises (14 Nov): run by hand it reads every watched account at once */
         adsItemsWatched,
         /* 20 Dec (owner, PPC Final Rules): the rules' own jobs, runnable by hand */
-        adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport,
+        adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, adtoolKwLadder,
         orderCostsFast,
         /* 23 Nov: the five-minute warm of the pages people have open, run by hand to time it */
         adtoolPagesWarm,
@@ -45811,6 +46082,24 @@ const ROUTES = {
       return { ok: true, status: status, count: rows.length, not_waiting_any_more: notWaiting, rows: rows, progress: 'adsRevisionProgress {rows:[{item_id, stage, step: picked|sqr|proposed|approved|revised|campaign|skipped|note, note, detail}], by}', hand_back: 'adsRevisionBack {item_id, stage: rev1|rev2, by, note, campaign_id (the SQR campaign at rev2), plan}', computed_at: new Date().toISOString() };
     },
   },
+  /* 23 Dec (owner, Rule 18): the keyword ladder by hand — kick the reports, poll them, read the plan (dry), run the job, or send one account's plan */
+  adsKwLadder: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env, accts = p && p.account ? [String(p.account)] : await adtKwAccounts(env);
+      if (p && p.kick) return adtKwKick(env, accts, { force: !!p.force });
+      if (p && p.poll) return adtKwPoll(env, accts);
+      if (p && p.run) return adtoolKwLadder(env, { force: true, accounts: accts });
+      if (p && p.apply === 'live' && p.account) {
+        const plan = await adtKwJudge(env, String(p.account));
+        if (Array.isArray(p.only_campaigns) && p.only_campaigns.length) { const keep = p.only_campaigns.map(String); plan.campaigns = plan.campaigns.filter(c => keep.indexOf(String(c.campaign_id)) >= 0); plan.keywords = plan.keywords.filter(k => keep.indexOf(String(k.campaign_id)) >= 0); }
+        if (p.campaigns_only) plan.keywords = [];
+        if (p.keywords_only) plan.campaigns = [];
+        return { plan: { keywords: plan.keywords.length, campaigns: plan.campaigns.length, summary: plan.summary }, applied: await adtKwApply(env, plan, {}) };
+      }
+      const plans = []; for (const a of accts) plans.push(await adtKwJudge(env, a));
+      return { dry: true, figures: { bands: ADTOOL_PPC.kw_bands, cps_gbp: ADTOOL_PPC.kw_cps_gbp, min_spend_down_gbp: ADTOOL_PPC.kw_min_spend_down_gbp, step_hours: ADTOOL_PPC.kw_step_hours, days: ADTOOL_PPC.kw_days }, accounts: plans.map(pl => ({ account: pl.account, window: pl.window, pulled_at: pl.pulled_at, keywords_read: pl.keywords_read, campaigns_running: pl.campaigns_running, smart_campaigns: pl.smart_campaigns, summary: pl.summary, skipped: pl.skipped, capped_keywords: pl.capped_keywords || 0, capped_campaigns: pl.capped_campaigns || 0 })), plans: (p && p.full) ? plans : plans.map(pl => ({ account: pl.account, keywords: pl.keywords.slice(0, 40), campaigns: pl.campaigns.slice(0, 40) })) };
+    },
+  },
   adsRevisionProgress: {
     auth: 'sync', fn: async (p, ctx) => {
       const rows = Array.isArray(p && p.rows) ? p.rows : (p && p.item_id ? [p] : []);
@@ -45922,7 +46211,7 @@ const ROUTES = {
         revisions: await q('SELECT * FROM adtool_ppc_revisions ORDER BY handed_at DESC LIMIT 300'),
         night: await q('SELECT night, COUNT(*) AS ads, SUM(allday) AS allday, SUM(paused) AS paused, SUM(restored) AS restored FROM adtool_ppc_night GROUP BY night ORDER BY night DESC LIMIT 14'),
         night_open: await q('SELECT * FROM adtool_ppc_night WHERE paused = 1 AND restored = 0 ORDER BY night DESC LIMIT 400'),
-        jobs: await q("SELECT job, started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job IN ('adtoolPpcTick', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly') ORDER BY started_at DESC LIMIT 40"),
+        jobs: await q("SELECT job, started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job IN ('adtoolPpcTick', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly', 'adtoolKwLadder') ORDER BY started_at DESC LIMIT 40"),
         sync: await q("SELECT job, cursor, last_ok, last_error FROM sync_state WHERE job IN ('adtoolPpcTick', 'adtoolPpcTickErr', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly')"),
         sends: await q("SELECT day, account, mode, COUNT(*) AS n FROM adtool_apply_log WHERE decision_id = 'ppc' AND day >= ?1 GROUP BY day, account, mode ORDER BY day DESC", [adtAddDays(today, -days)]),
         computed_at: new Date().toISOString(),
@@ -49715,7 +50004,7 @@ const ROUTES = {
      fires on its own, and the '@lock' lease keeps a forced run from racing a real tick. */
   runJobNow: {
     auth: 'mgmt', fn: async (p, ctx) => {
-      const jobs = { orderCostsFast, listingSync, orderSync, adsSync, adsItems, adsItemsWatched, adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, csStepInCron, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
+      const jobs = { orderCostsFast, listingSync, orderSync, adsSync, adsItems, adsItemsWatched, adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, adtoolKwLadder, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, csStepInCron, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
       const fn = jobs[String(p.job || '')];
       if (!fn) throw new Error('SAY: unknown job — one of ' + Object.keys(jobs).join(', '));
       await runJob(ctx.env, fn);

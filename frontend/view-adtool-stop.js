@@ -195,12 +195,13 @@
     ['New listings + own campaigns', '00:05 UTC nightly', 'Puts yesterday\'s new listings on the Morning peak, and gives every peak listing with no CPC ad its own CPC campaign.', 'this page\'s account switch'],
     ['Morning apply + resume', '05:55 UTC daily, resume 00:05 UTC', 'Sends this morning\'s confident Stop / Reduce / Push calls, and turns back on yesterday\'s "pause for today" ads.', 'this page\'s account switch'],
     ['Dynamic price automation', 'every 5 minutes', 'The evening price cut and morning restore on Dynamic and General campaign listings, and their re-adds.', 'its own switches, on the Dynamic Listings Price automation page'],
-    ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 21:59 and 06:01 UK; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],
+    ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 21:59 and 07:01 UK; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],
+    ['PPC Rule 18 \u2014 the keyword and Smart max-CPC ladder', 'every 30 minutes, 06:00\u201322:00 UK, on a fresh keyword report every 2 hours', 'Moves an SQR campaign keyword\'s bid, or a per-item Smart campaign\'s max CPC, to the band its 7-day ROAS earns: 0.25 at 5, 0.20 at 4, 0.15 at 3, 0.10 under 3; once per 24 hours; never below 0.10 or above 0.25; protected top sellers never lowered.', 'the Rule 18 switch above and this page\'s account switch'],
     ['Buttons', 'when pressed', 'CPC blacklist (Peak pages); Pause this ad / Remove from this campaign (Where each listing advertises); Undo (this page).', 'the button\'s own role check']
   ];
   function sendersBlock() {
     return '<div class="an-panel"><h3>Everything that can change eBay</h3>' +
-      '<div class="an-sub">Seven senders reach eBay. Anything an account switch governs is written as would-send, and not sent, while that account is off below.</div>' +
+      '<div class="an-sub">Eight senders reach eBay. Anything an account switch governs is written as would-send, and not sent, while that account is off below.</div>' +
       '<table class="an-tbl"><thead><tr><th>Sender</th><th>When</th><th>What it sends</th><th>Obeys</th></tr></thead><tbody>' +
       SENDERS.map(function (r) { return '<tr><td><b>' + esc(r[0]) + '</b></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td></tr>'; }).join('') +
       '</tbody></table></div>';
