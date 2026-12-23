@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261223-0121';
+var BUILD = '20261223-2337';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -12730,7 +12730,7 @@ window.M98M_ADS_ONLY = true;
     ['New listings + own campaigns', '00:05 UTC nightly', 'Puts yesterday\'s new listings on the Morning peak, and gives every peak listing with no CPC ad its own CPC campaign.', 'this page\'s account switch'],
     ['Morning apply + resume', '05:55 UTC daily, resume 00:05 UTC', 'Sends this morning\'s confident Stop / Reduce / Push calls, and turns back on yesterday\'s "pause for today" ads.', 'this page\'s account switch'],
     ['Dynamic price automation', 'every 5 minutes', 'The evening price cut and morning restore on Dynamic and General campaign listings, and their re-adds.', 'its own switches, on the Dynamic Listings Price automation page'],
-    ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 21:59 and 07:01 UK; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],
+    ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 21:59 to 22:29 and 07:01 to 07:29 UK in slices; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],
     ['PPC Rule 18 \u2014 the keyword and Smart max-CPC ladder', 'every 30 minutes, 06:00\u201322:00 UK, on a fresh keyword report every 2 hours', 'Moves an SQR campaign keyword\'s bid, or a per-item Smart campaign\'s max CPC, to the band its 7-day ROAS earns: 0.25 at 5, 0.20 at 4, 0.15 at 3, 0.10 under 3; once per 24 hours; never below 0.10 or above 0.25; protected top sellers never lowered.', 'the Rule 18 switch above and this page\'s account switch'],
     ['Buttons', 'when pressed', 'CPC blacklist (Peak pages); Pause this ad / Remove from this campaign (Where each listing advertises); Undo (this page).', 'the button\'s own role check']
   ];
