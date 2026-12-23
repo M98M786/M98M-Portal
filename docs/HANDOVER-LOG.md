@@ -2000,6 +2000,6 @@ order page still withholds it.
   368-f4a5f5c8. Stop page: eighth sender named. Tests: three Rule 18 pins; the figures pin carries its numbers.
 - **Dry run 23 Dec 06:23 UTC (reports of 16–22 Dec; 4,629 keywords read, ABRT's report empty):** keywords up 159 /
   down 77; per-item Smart max CPC up 34 / down 93; skipped by reason per account in `switch-on-2026-12-21/kw-dry-run-
-  23dec.json`. 19 hand-set keyword bids above 0.25 (Saif 11) would come down to the ladder. The live proof of the two send
+  23dec.json`. 17 hand-set keyword bids above 0.25 (Saif 10) would come down to the ladder. The live proof of the two send
   paths on one Sir Hasib campaign each was blocked by the Mac's permission layer; it happens on the owner's switch-on
   under the account live switches, and the first run's events are the proof.
