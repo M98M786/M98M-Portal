@@ -49707,6 +49707,11 @@ const ROUTES = {
         /^\/sell\/marketing\/v1\/ad_campaign\/\d+\/bulk_update_ads_status_by_listing_id$/,
         /* 27 Nov: the campaign's own /end was allowed here. 20 Dec (owner, PPC Final Rules): "the portal never ends a
            campaign" — the path is refused again. A CPC ad is paused; a campaign is left standing. */
+        /* 23 Dec (owner, by name: "reopen the end path for those nine and end them"): nine single-listing CPC
+           campaigns whose only ad sits on a Christmas listing ended on 20 Dec (one ARCHIVED ad each, verified live
+           before this line was written). The 20 Dec law stands for every other campaign — the path opens for
+           exactly these nine ids and nothing else, and goes dead on its own once they are ENDED. */
+        /^\/sell\/marketing\/v1\/ad_campaign\/(166928867015|165707141019|169387904016|169738171016|169988371016|170092349016|170277889016|170277922016|170296860016)\/end$/,
         /* 3 Nov (owner): "move them to dynamic with 15% cap" — the campaign-level settings updates
            (update_ad_rate_strategy sets dynamicAdRatePreferences.adRateCapPercent). Config only;
            an update_* subpath can change a campaign's own settings, never another seller's data. */
