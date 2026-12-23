@@ -63,7 +63,7 @@ const b = ctx.buyerCouponBody(base);
 t('PRIVATE always', b.couponConfiguration.couponType === 'PRIVATE_SINGLE_SELLER_COUPON');
 t('CODED_COUPON, SCHEDULED, GB', b.promotionType === 'CODED_COUPON' && b.promotionStatus === 'SCHEDULED' && b.marketplaceId === 'EBAY_GB');
 t('10% as a string on the order', b.discountRules[0].discountBenefit.percentageOffOrder === '10' && b.discountRules[0].discountSpecification.minQuantity === 1 && b.discountRules[0].ruleOrder === 1);
-t('cap £5 per order default, inside the rule', b.discountRules[0].maxDiscountAmount.value === '5.00' && b.discountRules[0].maxDiscountAmount.currency === 'GBP');
+t('cap £5 per order default, inside the rule, whole pounds', b.discountRules[0].maxDiscountAmount.value === '5' && b.discountRules[0].maxDiscountAmount.currency === 'GBP');
 t('budget £100 default', b.budget.value === '100' && b.budget.currency === 'GBP');
 t('one use per buyer default', b.couponConfiguration.maxCouponRedemptionPerUser === 1);
 t('listing ids by value', b.inventoryCriterion.inventoryCriterionType === 'INVENTORY_BY_VALUE' && b.inventoryCriterion.listingIds.length === 2);
@@ -80,6 +80,7 @@ t('end before start refused', throws(() => ctx.buyerCouponBody(Object.assign({},
 t('thumbnail image refused', throws(() => ctx.buyerCouponBody(Object.assign({}, base, { image_url: 'https://i.ebayimg.com/images/g/k-8AAeSwfhRrI89Y/s-l140.jpg' }))));
 t('foreign image refused', throws(() => ctx.buyerCouponBody(Object.assign({}, base, { image_url: 'https://example.com/x.jpg' }))));
 t('per_user 11 refused', throws(() => ctx.buyerCouponBody(Object.assign({}, base, { per_user: 11 }))));
+t('cap 7.4 rounds to whole pounds', ctx.buyerCouponBody(Object.assign({}, base, { max_discount: 7.4 })).discountRules[0].maxDiscountAmount.value === '7');
 t('cap over budget refused', throws(() => ctx.buyerCouponBody(Object.assign({}, base, { max_discount: 200 }))));
 
 /* audiences */

@@ -1303,7 +1303,10 @@ function buyerCouponBody(o) {
   if (ids.length > 500) throw new Error('SAY: at most 500 listings in one coupon');
   const budget = Math.round(Number(o.budget) || 100);
   if (budget < 100 || budget > 1000000) throw new Error('SAY: budget is £100 to £1,000,000 (eBay), and it can never be lowered once the coupon runs');
-  const maxDisc = Number(o.max_discount) > 0 ? Number(o.max_discount) : 5;
+  /* eBay takes the per-order cap as WHOLE pounds ("5", "100"): "5.00" came back 38235 "Invalid input for the
+     'maxDiscountAmount' field" on all seven accounts (23 Dec), while the Seller Hub-made coupon reads back "100". */
+  const maxDisc = Math.round(Number(o.max_discount) > 0 ? Number(o.max_discount) : 5);
+  if (maxDisc < 1) throw new Error('SAY: max_discount is at least £1');
   if (maxDisc > budget) throw new Error('SAY: max_discount per order cannot exceed the budget');
   const perUser = Math.floor(Number(o.per_user) || 1);
   if (perUser < 1 || perUser > 10) throw new Error('SAY: per_user = 1 to 10 uses per buyer');
@@ -1324,7 +1327,7 @@ function buyerCouponBody(o) {
     endDate: end,
     inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids },
     discountRules: [{ discountSpecification: { minQuantity: 1 }, discountBenefit: { percentageOffOrder: String(pct) }, ruleOrder: 1,
-      maxDiscountAmount: { currency: 'GBP', value: maxDisc.toFixed(2) } }],
+      maxDiscountAmount: { currency: 'GBP', value: String(maxDisc) } }],
     couponConfiguration: { couponCode: code, couponType: 'PRIVATE_SINGLE_SELLER_COUPON', maxCouponRedemptionPerUser: perUser },
     budget: { currency: 'GBP', value: String(budget) },
   };
