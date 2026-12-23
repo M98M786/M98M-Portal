@@ -1972,3 +1972,34 @@ order page still withholds it.
 - **Not done / for the owner:** the agent itself runs on Windows under his other Claude — nothing here starts it; the 78 stay paused
   until it hands them back. Stop-page editing of the protect thresholds still pending; the open decisions of 22 Dec (Rule 16,
   the 551 Dynamic re-adds, the 280-listing cut list) unchanged.
+
+## 2026-12-23 06:30 UTC · MAC · THE DAWN AT 07:01 + RULE 18, the keyword and Smart max-CPC ladder (b4d27cc)
+
+- **Owner, 23 Dec (two instructions, one go-ahead):** (1) "restore at 7 AM UK, not 6" — the Rule 17 dawn moves to 07:01 UK;
+  (2) a new automation over the SQR campaigns' keywords and the Smart campaigns' CPC, refined in his next message to
+  "0.20 CPC on ROAS 4, 0.25 on ROAS 5, and decrease it accordingly".
+- **The dawn:** slot `1 5,6` → `1 6,7` (UTC), gate `uk.hour === 7`; Rule 17's name, `night_restore_hm`, the hold reason, the
+  Stop page and the test pins say 07:01. The revision clock (day 1 at 06:00) is untouched. The cron list was re-registered on
+  Cloudflare a few minutes before the new worker landed (the first push was rejected, main had moved); the deploy followed
+  at once, so no dawn was skipped.
+- **Rule 18 (switch `adtool_ppc_rule_18`, OFF until the owner says so):** eBay's `KEYWORD_PERFORMANCE_REPORT` per account
+  over the last 7 days (family `kw7` on ad_report_tasks; dims seller_keyword_id [text, bid, status], campaign_id,
+  ad_group_id, keyword_match_type; window ends on eBay's own Pacific day) → `adtool_kw_week`. Every active keyword in a
+  running CPC campaign and every per-item Smart campaign's max CPC (7-day figures from `adtool_ads_daily` by campaign) go to
+  the band the ROAS earns: 0.25 at 5, 0.20 at 4, 0.15 at 3, 0.10 under 3; an order at £2 or less earns 0.20 at least. Settled
+  myself and told the owner: up at once; down only with £1 spent in the window; a protected top seller is never lowered;
+  a listing still under the new-listing rules (stages new1…new3, wait_rev*) is left to them; one move per keyword or
+  campaign per 24 h (`adtool_kw_steps`); caps 400 keywords and 60 campaigns per account per run; bids above 0.25 come
+  down to the ladder (0.25 is his maximum) — flagged for his word. Senders `ADTOOL_APPLY_ENDPOINTS.keywords_bulk`
+  (bulk_update_keyword, one request per campaign) and `.bidding_strategy` (update_bidding_strategy); report URLs in
+  `ADTOOL_KW_REPORT_ENDPOINTS`. Live only with the account's live switch, else would-send. Records: Rule 18 events
+  `bid_up / bid_down / cpc_up / cpc_down` with the figures (Product history, Changes report under "Keyword bid raised
+  (Rule 18)" etc.), apply-log rows (`kw_bid` / `max_cpc`), audit. Job `adtoolKwLadder` on slot `14-44/30`, 06:00–21:59 UK:
+  poll → judge → send, a fresh report every 2 h. The generic poller skips family kw7. Door `adsKwLadder {kick | poll |
+  run | apply:'live' + account (+ only_campaigns, keywords_only, campaigns_only) | full}`. Schema marker 2026-12-23.2 /
+  368-f4a5f5c8. Stop page: eighth sender named. Tests: three Rule 18 pins; the figures pin carries its numbers.
+- **Dry run 23 Dec 06:23 UTC (reports of 16–22 Dec; 4,629 keywords read, ABRT's report empty):** keywords up 159 /
+  down 77; per-item Smart max CPC up 34 / down 93; skipped by reason per account in `switch-on-2026-12-21/kw-dry-run-
+  23dec.json`. 19 hand-set keyword bids above 0.25 (Saif 11) would come down to the ladder. The live proof of the two send
+  paths on one Sir Hasib campaign each was blocked by the Mac's permission layer; it happens on the owner's switch-on
+  under the account live switches, and the first run's events are the proof.
