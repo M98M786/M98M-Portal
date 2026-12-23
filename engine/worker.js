@@ -40994,11 +40994,18 @@ const ROUTES = {
           ((pj.inventoryCriterion || {}).listingIds || []).forEach((x) => { vouched[String(x)] = 1; });
         } catch (e) { /* no record to lean on: the mirror check below stands alone */ }
       }
-      const ph = ids.map((x, n) => '?' + (n + 2)).join(',');
-      const own = await env.DB.prepare('SELECT item_id FROM items_api WHERE account = ?1 AND item_id IN (' + ph + ')')
-        .bind(account, ...ids).all().catch(() => null);
+      /* SQLite stops at ~100 bound values in one statement, and a promotion can carry 500 listings, so
+         the check runs in blocks. Sent as one statement it does not error loudly — it returns nothing,
+         and every id then reads as a stray, which is exactly how a 213-listing promotion was refused. */
       const have = {};
-      ((own && own.results) || []).forEach((r) => { have[String(r.item_id)] = 1; });
+      for (let i = 0; i < ids.length; i += 60) {
+        const blk = ids.slice(i, i + 60);
+        const ph = blk.map((x, n) => '?' + (n + 2)).join(',');
+        const own = await env.DB.prepare('SELECT item_id FROM items_api WHERE account = ?1 AND item_id IN (' + ph + ')')
+          .bind(account, ...blk).all().catch(() => null);
+        if (!own) throw new Error('SAY: the own-stock check could not be read; nothing written');
+        (own.results || []).forEach((r) => { have[String(r.item_id)] = 1; });
+      }
       const strays = ids.filter((x) => !have[x] && !vouched[x]);
       if (strays.length) throw new Error('SAY: ' + strays.length + ' listing id(s) are not ' + account + "'s own stock: " + strays.slice(0, 5).join(', '));
 
