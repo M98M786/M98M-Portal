@@ -9589,6 +9589,46 @@ function run(argv) {
     return stop && centre && rows && prod && queue;
   })(), null);
 
+
+  /* ===== offers to watchers, automated (owner, 23 Dec 2026): the body eBay takes, the percentage floor, the plan
+     and the reply are pure on purpose — a wrong body is 1,000 refused sends an hour, a wrong floor is a refused
+     offer on every listing, and a plan without the hour's hold is the same buyers offered twice. ===== */
+  const iOF = src.indexOf('/* OFFERS-AUTO-PURE-BEGIN */'), jOF = src.indexOf('/* OFFERS-AUTO-PURE-END */');
+  const OF = (iOF >= 0 && jOF > iOF) ? new Function(src.slice(iOF, jOF) + '\n return { offersAutoPct, offersAutoBody, offersAutoPlan, offersAutoReply, OFFERS_AUTO_HOLD_MS };')() : null;
+  t('offers: the pure block exists and is self-contained', !!OF, null);
+  t('offers: the body eBay accepts — one listing, quantity 1, the percentage as a string, no counter-offers, two days, no price', (() => {
+    if (!OF) return false; const b = OF.offersAutoBody(123456789012, 5);
+    return b.allowCounterOffer === false && b.offerDuration.unit === 'DAY' && b.offerDuration.value === 2 && b.offeredItems.length === 1 &&
+      b.offeredItems[0].listingId === '123456789012' && b.offeredItems[0].quantity === 1 && b.offeredItems[0].discountPercentage === '5' && !('price' in b.offeredItems[0]);
+  })(), null);
+  t('offers: the percentage is 5 unless Management typed 5–50; under eBay\'s floor, rubbish and over 50 all read as 5', !!OF && OF.offersAutoPct('5') === 5 && OF.offersAutoPct(10) === 10 && OF.offersAutoPct(4) === 5 && OF.offersAutoPct('off') === 5 && OF.offersAutoPct(51) === 5 && OF.offersAutoPct('') === 5 && OF.offersAutoPct('7.4') === 7, null);
+  t('offers: the plan de-duplicates, holds a listing sent within the hour, sends one past the hour, and stops at the budget', (() => {
+    if (!OF) return false; const now = Date.now();
+    const p = OF.offersAutoPlan(['1', '2', '2', '3', '4'], { '2': now - 10 * 60000, '3': now - 2 * OF.OFFERS_AUTO_HOLD_MS }, now, 2);
+    return p.send.join(',') === '1,3' && p.held.join(',') === '2' && p.over === 1;
+  })(), null);
+  t('offers: eBay\'s reply is read as offers made and masked buyers, and a refusal keeps its error id', (() => {
+    if (!OF) return false;
+    const ok = OF.offersAutoReply(200, JSON.stringify({ offers: [{ offerId: 'a', buyer: { maskedUsername: 'j***n' } }, { offerId: 'b', buyer: { maskedUsername: 'm***a' } }] }));
+    const bad = OF.offersAutoReply(400, JSON.stringify({ errors: [{ errorId: 150004, message: 'No eligible buyers' }] }));
+    const empty = OF.offersAutoReply(500, 'not json');
+    return ok.ok && ok.offers === 2 && ok.buyers.join(',') === 'j***n,m***a' && !ok.error && !bad.ok && bad.offers === 0 && /150004/.test(bad.error) && !empty.ok && empty.error === 'HTTP 500';
+  })(), null);
+  t('offers: the job has an invocation of its own on a ten-minute slot, registered in crons.json, and that slot never falls on :43 (real source, real file)', (() => {
+    const i = src.indexOf('function cronMap() {');
+    const block = i < 0 ? '' : src.slice(i, src.indexOf('\n}', i)).replace(/\/\*[\s\S]*?\*\//g, '');
+    const slots = (block.match(/'[^']+':\s*\[[^\]]*offersAutoTick[^\]]*\]/g) || []);
+    let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {}
+    return slots.length === 1 && slots[0].indexOf("'4-59/10 * * * *'") === 0 && /\[offersAutoTick\]/.test(slots[0]) && !!file && file.crons.indexOf('4-59/10 * * * *') >= 0;
+  })(), null);
+  t('offers: the job reads the switch first, sends only through ebayRestFetch to the one Negotiation path, and is runnable by key and by its own door (real source)', (() => {
+    const a = src.indexOf('async function offersAutoTick(env) {'); if (a < 0) return false;
+    const body = src.slice(a, src.indexOf('\nasync function offersAutoAcctState', a));
+    const rj = src.slice(src.indexOf('  runJobKey: {'), src.indexOf("throw new Error('SAY: unknown job", src.indexOf('  runJobKey: {')));
+    return /adtFlag\(env, 'offers_auto'\)\) !== 'on'\) return;/.test(body) && /ebayRestFetch\(env, acct, 'POST', '\/sell\/negotiation\/v1\/send_offer_to_interested_buyers', body\)/.test(body) &&
+      !/fetch\('https:\/\/api\.ebay\.com/.test(body) && (body.match(/ebayRestFetch\(/g) || []).length === 2 && /offersAutoTick/.test(rj) && /^  offersAuto: \{\n    auth: 'sync'/m.test(src);
+  })(), null);
+
   const passed = results.filter(r => r.ok).length;
   const lines = results.map(r => (r.ok ? 'ok   ' : 'FAIL ') + r.name + (r.ok ? '' : '  → ' + r.detail));
   return lines.join('\n') + '\n' + (passed === results.length ? 'PASS ' : 'FAIL ') + passed + '/' + results.length;

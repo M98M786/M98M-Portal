@@ -244,6 +244,12 @@ function cronMap() {
        way, because the job compares the state it wants with the state it believes and puts the ad
        right on the next tick rather than replaying a missed boundary. */
     '1-59/15 * * * *': [adtoolPeakSwitch],
+    /* 23 Dec 2026 (owner): offers to watchers, automated. The fourth job in this file that writes to eBay, so an
+       invocation of its OWN: :04 :14 :24 :34 :44 :54, a string no other slot uses and a minute that is never :43
+       (the roll-up catch-up's minute, held free by test). Ten minutes, not five: eBay's eligible list moves as
+       buyers watch, a buyer waits minutes for an offer either way, and the tick costs eight eBay reads even when
+       nothing is eligible. A tick that finds nothing writes no job row (see offersAutoTick). */
+    '4-59/10 * * * *': [offersAutoTick],
     /* The price pulse keeps a clock, not a workload: most ticks it reads one bounded SELECT and
        stamps nothing. It still gets an invocation of its own because it is the job built to one day
        write to eBay — prices and campaign membership both — and the law of this map is that such a
@@ -1804,12 +1810,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-22.2';   // 22 Dec: adtool_ppc_protect (the protected top sellers) joins the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-23.1';   // 23 Dec: offers_auto_log (offers to watchers, automated) joins the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '364-b2c07962';
+const ADTOOL_SCHEMA_DDL_HASH = '366-0d0b176e';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -1876,6 +1882,7 @@ function adtSchemaFamilies() {
     ['traffic', ensureTrafficSchema],
     ['price', ensurePriceSchema],
     ['pulse', ensureAdtoolPulseSchema],
+    ['offers to watchers', ensureOffersAutoSchema],   /* 23 Dec: offers_auto_log + the two offers_auto switches */
   ];
 }
 async function adtSchemaSettleRun(env) {
@@ -36298,6 +36305,156 @@ async function hiScorecards(env, ids, ctx) {
   return { cards: out, live_reads: liveReads };
 }
 
+/* =====================================================================================================
+   OFFERS TO WATCHERS, AUTOMATED (owner, 23 Dec 2026): "every account, every item that becomes eligible,
+   every buyer who becomes available — a 5% offer goes out on its own." eBay's own switch for this lives
+   in Seller Hub behind each account's sign-in; the owner chose the API instead ("use api"), so the job
+   below does what that switch does, through the Negotiation API, for every connected account at once.
+   HOW EBAY DEFINES ELIGIBLE: find_eligible_items lists the seller's listings that have interested buyers
+   (watchers, cart adds) who have NOT yet been sent an offer. send_offer_to_interested_buyers then sends
+   one offer to every such buyer of that listing, and those buyers drop out of the eligible set. So the
+   job is a loop that needs no memory of its own: read the list, send to each, read again next tick.
+   The log table is the record and a one-hour replay guard, nothing more.
+   WHAT IT NEVER DOES: it never changes a price, never touches a campaign, never counters. The discount
+   is a percentage of the listing's own price at the moment the buyer accepts; eBay's floor is 5% and
+   the owner's figure is 5%, so it is the default and the lowest the API allows.
+   THE SWITCHES: portal_config `offers_auto` ('on'/'off') stops the whole job; `offers_auto_pct` is the
+   percentage (5 unless Management changes it; anything under 5 or over 50 is read as 5). Seeded on at
+   the owner's word, the same way the peak switch is seeded on. Both are read on every tick.
+   THE SCOPE: the Negotiation API sits under sell.inventory, which every account's consent carries, so no
+   account has to sign in again. An account whose token eBay refuses is written down in sync_state under
+   this job's name and the others carry on.
+   ===================================================================================================== */
+/* OFFERS-AUTO-PURE-BEGIN */
+const OFFERS_AUTO_PCT_DEFAULT = 5;
+const OFFERS_AUTO_PAGE = 200;            /* eBay's maximum page for find_eligible_items */
+const OFFERS_AUTO_PAGES_MAX = 5;         /* 1,000 eligible listings an account a tick, more than any account holds */
+const OFFERS_AUTO_SENDS_PER_TICK = 300;  /* fleet-wide cap on sends in one invocation: a send is one subrequest */
+const OFFERS_AUTO_HOLD_MS = 60 * 60000;  /* a listing sent to within the hour waits: eBay's eligible list can lag a send by minutes */
+function offersAutoPct(raw) {
+  const n = Math.round(Number(raw));
+  return (Number.isFinite(n) && n >= 5 && n <= 50) ? n : OFFERS_AUTO_PCT_DEFAULT;
+}
+/* the body eBay accepts today: ONE listing per call, quantity 1, the percentage as a string, no counter-offers,
+   and a two-day offer (the only duration the API currently takes) */
+function offersAutoBody(listingId, pct) {
+  return { allowCounterOffer: false, offerDuration: { unit: 'DAY', value: 2 },
+    offeredItems: [{ listingId: String(listingId), quantity: 1, discountPercentage: String(offersAutoPct(pct)) }] };
+}
+/* the listings a tick will send to, in order, from the eligible ids eBay listed and the log's recent sends */
+function offersAutoPlan(eligibleIds, recentById, nowMs, budget) {
+  const seen = {}, send = [], held = [];
+  for (const raw of (eligibleIds || [])) {
+    const id = String(raw || '').trim();
+    if (!id || seen[id]) continue;
+    seen[id] = 1;
+    const last = Number((recentById || {})[id] || 0);
+    if (last && nowMs - last < OFFERS_AUTO_HOLD_MS) { held.push(id); continue; }
+    if (send.length < budget) send.push(id);
+  }
+  return { send, held, over: Math.max(0, Object.keys(seen).length - held.length - send.length) };
+}
+/* what eBay's reply means for the log: offers made (one per interested buyer), the masked buyer names, the error */
+function offersAutoReply(status, bodyText) {
+  let j = null; try { j = JSON.parse(bodyText || '{}'); } catch (e) { j = null; }
+  const offers = (j && Array.isArray(j.offers)) ? j.offers : [];
+  const buyers = offers.map(o => String(o && o.buyer && o.buyer.maskedUsername || '')).filter(Boolean);
+  const e0 = (j && Array.isArray(j.errors) && j.errors[0]) ? j.errors[0] : null;
+  const err = e0 ? (String(e0.errorId || '') + ' ' + String(e0.message || e0.longMessage || '')).trim() : '';
+  return { ok: status >= 200 && status < 300, offers: offers.length, buyers, error: err || (status >= 300 ? ('HTTP ' + status) : '') };
+}
+/* OFFERS-AUTO-PURE-END */
+
+let OFFERS_AUTO_SCHEMA_OK = false;
+async function ensureOffersAutoSchema(env) {
+  if (OFFERS_AUTO_SCHEMA_OK) return;
+  if (await adtSchemaMarked(env)) { OFFERS_AUTO_SCHEMA_OK = true; return; }
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS offers_auto_log (account TEXT NOT NULL, item_id TEXT NOT NULL, sent_at TEXT NOT NULL, http INTEGER DEFAULT 0, offers INTEGER DEFAULT 0, pct INTEGER DEFAULT 5, buyers TEXT DEFAULT '', error TEXT DEFAULT '', PRIMARY KEY (account, item_id, sent_at))"),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_offers_auto_sent ON offers_auto_log(sent_at)'),
+    env.DB.prepare("INSERT OR IGNORE INTO portal_config (key, value, updated_at) VALUES ('offers_auto', 'on', datetime('now'))"),
+    env.DB.prepare("INSERT OR IGNORE INTO portal_config (key, value, updated_at) VALUES ('offers_auto_pct', '5', datetime('now'))"),
+  ]);
+  OFFERS_AUTO_SCHEMA_OK = true;
+}
+
+/* THE JOB. Its own ten-minute invocation (see cronMap): it writes to eBay, so by this file's law it shares a
+   budget with nothing. A tick with nothing eligible anywhere costs eight GETs and eight sync_state rows and
+   writes no job row at all; the adtool_jobs row is opened only when there is something to send. */
+async function offersAutoTick(env) {
+  await ensureOffersAutoSchema(env);
+  if ((await adtFlag(env, 'offers_auto')) !== 'on') return;
+  const pct = offersAutoPct(await adtFlag(env, 'offers_auto_pct'));
+  const accts = await apiAccounts(env);
+  if (!accts.length) return;
+  const now = Date.now();
+  /* the hour's own sends, one read, so a listing eBay still lists a minute after we sent is not sent twice */
+  const recent = {};
+  try {
+    for (const r of ((await env.DB.prepare('SELECT account, item_id, MAX(sent_at) AS at FROM offers_auto_log WHERE sent_at > ?1 AND http >= 200 AND http < 300 GROUP BY account, item_id LIMIT 5000').bind(new Date(now - OFFERS_AUTO_HOLD_MS).toISOString()).all()).results || [])) {
+      (recent[String(r.account)] = recent[String(r.account)] || {})[String(r.item_id)] = Date.parse(String(r.at)) || now;
+    }
+  } catch (e) { /* no table yet: nothing has been sent */ }
+  /* rotate the start, as perAccount does, so a tick that spends the fleet cap never starves the same account */
+  const off = Math.floor(now / 600000) % accts.length;
+  const order = accts.slice(off).concat(accts.slice(0, off));
+  let budget = OFFERS_AUTO_SENDS_PER_TICK, sent = 0, offers = 0, heldN = 0, eligibleN = 0, failed = 0;
+  const notes = [], rows = [];
+  let t = null;
+  for (const acct of order) {
+    try {
+      /* 1. what eBay says is eligible on this account, page by page */
+      const ids = [];
+      let refused = '';
+      for (let page = 0; page < OFFERS_AUTO_PAGES_MAX; page++) {
+        const r = await ebayRestFetch(env, acct, 'GET', '/sell/negotiation/v1/find_eligible_items?limit=' + OFFERS_AUTO_PAGE + '&offset=' + (page * OFFERS_AUTO_PAGE), null);
+        if (!r.ok) { refused = 'HTTP ' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 160); break; }
+        let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { j = {}; }
+        const got = Array.isArray(j.eligibleItems) ? j.eligibleItems : [];
+        for (const it of got) if (it && it.listingId) ids.push(String(it.listingId));
+        if (!j.next || !got.length) break;
+      }
+      if (refused) { failed++; notes.push(acct + ': eligible list refused ' + refused); await offersAutoAcctState(env, acct, '', refused); continue; }
+      eligibleN += ids.length;
+      if (!ids.length) { await offersAutoAcctState(env, acct, 'ok', ''); continue; }
+      /* 2. the plan: skip the hour's own sends, spend what is left of the tick's budget */
+      const plan = offersAutoPlan(ids, recent[acct] || {}, now, budget);
+      heldN += plan.held.length;
+      if (!plan.send.length) { await offersAutoAcctState(env, acct, 'ok', ''); continue; }
+      if (!t) t = await adtJobStart(env, 'offersAutoTick');
+      /* 3. one send per listing: eBay itself makes one offer per interested buyer of it */
+      let acctSent = 0, acctOffers = 0, acctErr = '';
+      for (const id of plan.send) {
+        const body = offersAutoBody(id, pct);
+        const r = await ebayRestFetch(env, acct, 'POST', '/sell/negotiation/v1/send_offer_to_interested_buyers', body);
+        const rep = offersAutoReply(r.status, r.body);
+        budget--;
+        rows.push(env.DB.prepare('INSERT OR IGNORE INTO offers_auto_log (account, item_id, sent_at, http, offers, pct, buyers, error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
+          .bind(acct, id, new Date().toISOString(), Number(r.status) || 0, rep.offers, pct, rep.buyers.join(',').slice(0, 800), String(rep.error || '').slice(0, 300)));
+        if (rep.ok) { acctSent++; acctOffers += rep.offers; } else { acctErr = acctErr || rep.error; }
+        /* the token is gone or the account never consented to the scope: stop this account now, not after 200 refusals */
+        if (r.status === 401 || r.status === 403) { acctErr = 'HTTP ' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 120); break; }
+      }
+      sent += acctSent; offers += acctOffers;
+      notes.push(acct + ': ' + acctSent + ' listings, ' + acctOffers + ' offers' + (acctErr ? ', last error ' + acctErr : ''));
+      await offersAutoAcctState(env, acct, acctSent ? 'ok' : '', acctErr);
+      if (budget <= 0) { notes.push('tick budget spent; the rest waits for the next tick'); break; }
+    } catch (e) {
+      failed++;
+      notes.push(acct + ': ' + String(e && e.message || e).slice(0, 160));
+      try { await offersAutoAcctState(env, acct, '', String(e && e.message || e).slice(0, 300)); } catch (e2) {}
+    }
+  }
+  if (rows.length) await adtBatch(env, rows);
+  if (t) await adtJobEnd(env, 'offersAutoTick', t, rows.length, failed ? 'partial' : 'ok', (sent + ' listings / ' + offers + ' offers at ' + pct + '%, ' + eligibleN + ' eligible, ' + heldN + ' held · ' + notes.join(' · ')).slice(0, 400));
+}
+/* per-account row under the job's own name in sync_state: last_ok on a clean pass, last_error when eBay refused */
+async function offersAutoAcctState(env, acct, ok, err) {
+  if (ok) await env.DB.prepare("INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES ('offersAutoTick', ?1, '', datetime('now'), '') ON CONFLICT(job, account) DO UPDATE SET last_ok = datetime('now'), last_error = ''").bind(acct).run();
+  else if (err) await env.DB.prepare("INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES ('offersAutoTick', ?1, '', '', ?2) ON CONFLICT(job, account) DO UPDATE SET last_error = ?2").bind(acct, String(err).slice(0, 300)).run();
+}
+
+
 const ROUTES = {
   /* liveness — also what the client transport uses to decide Engine vs fallback */
   enginePing: { auth: 'public', fn: async () => ({ pong: Date.now() }) },
@@ -44844,7 +45001,9 @@ const ROUTES = {
         adtoolPricePulse,
         adtoolPeakCampaignFill, adtoolPeakHoursSet, adtoolPeakPlan,
         /* 2 Dec: the Tracking page's read of the global tracking, by hand to drain a backlog */
-        trackingTrace };
+        trackingTrace,
+        /* 23 Dec (owner): offers to watchers, by hand — one tick now */
+        offersAutoTick };
       const fn = jobs[String(p.job || '')];
       if (!fn) throw new Error('SAY: unknown job — one of ' + Object.keys(jobs).join(', '));
       await runJob(ctx.env, fn);
@@ -49481,6 +49640,29 @@ const ROUTES = {
      listing form are invisible to every public eBay API; the only API-visible unpublished listings are
      Inventory-API offers. This proxy lets the build session look for those (inventory items, offers,
      publish) on the account's own token, allow-listed paths only; the token stays here. */
+  /* 23 Dec 2026 (owner): offers to watchers, automated — the job's own door. `status` (default) reads the switch,
+     the percentage, the accounts it covers, the last ten runs, each account's last pass or refusal, the last 24 hours
+     per account and the newest log rows. `run` runs one tick now and answers with the same status. `switch` sets
+     offers_auto on/off and, with `pct`, the percentage. Key-authed like runJobKey: the operator's door, not a page. */
+  offersAuto: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      await ensureOffersAutoSchema(env);
+      const op = String(p.op || 'status');
+      if (op === 'switch') {
+        const v = String(p.value || '').toLowerCase() === 'off' ? 'off' : 'on';
+        await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('offers_auto', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(v).run();
+        if (p.pct !== undefined) await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('offers_auto_pct', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(String(offersAutoPct(p.pct))).run();
+      }
+      if (op === 'run') await runJob(env, offersAutoTick);
+      const flag = await adtFlag(env, 'offers_auto'), pct = offersAutoPct(await adtFlag(env, 'offers_auto_pct'));
+      const jobs = (await env.DB.prepare("SELECT started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job = 'offersAutoTick' ORDER BY started_at DESC LIMIT 10").all()).results || [];
+      const state = (await env.DB.prepare("SELECT account, cursor, last_ok, last_error FROM sync_state WHERE job = 'offersAutoTick' ORDER BY account").all()).results || [];
+      const day = (await env.DB.prepare('SELECT account, COUNT(*) AS listings, SUM(offers) AS offers, SUM(CASE WHEN http >= 200 AND http < 300 THEN 0 ELSE 1 END) AS refused FROM offers_auto_log WHERE sent_at >= ?1 GROUP BY account ORDER BY account').bind(new Date(Date.now() - 86400000).toISOString()).all()).results || [];
+      const recent = (await env.DB.prepare('SELECT account, item_id, sent_at, http, offers, pct, buyers, error FROM offers_auto_log ORDER BY sent_at DESC LIMIT ?1').bind(Math.min(200, Math.max(1, Number(p.limit) || 40))).all()).results || [];
+      return { switch: flag, pct, accounts: await apiAccounts(env), jobs, state, last_24h: day, recent };
+    },
+  },
   ebayRestCall: {
     auth: 'sync', fn: async (p, ctx) => {
       const method = String(p.method || 'GET').toUpperCase(), path = String(p.path || '');
