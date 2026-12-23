@@ -1228,6 +1228,203 @@ async function ebayAccessToken(env, accountName) {
   return t.access_token;
 }
 
+/* BUYER-COUPON-PURE-BEGIN */
+/* 23 Dec 2026 (owner): "mere previous buyers ... 10% ka private coupon ... 15 pound se upar koi item nahi ... koi item jo
+   sale event ke andar hai nahi ... kisi page pe lively show nahi hona chahiye". The rules live here as pure functions so
+   that "nothing over £15" and "nothing in a sale" are tests, not hopes. The route (ebayBuyerCoupon) only ever writes what
+   these return. */
+var BUYER_COUPON_MAX_PRICE = 15;
+var BUYER_COUPON_PCTS = [5, 10, 15];   /* the owner's discount bands (voice note, 23 Dec 2026): 5, 10 or 15 and never more */
+/* The listing set. items = this account's items_api rows; promos = every RUNNING/SCHEDULED promotion we know of, from the
+   mirror AND from eBay's own list read a moment ago. A whole-shop markdown (INVENTORY_ANY) puts every listing in the sale,
+   so nothing is eligible until it ends. A multi-buy ladder is not a sale event in the owner's words, so those listings
+   stay in unless exclude_multibuy is set — but they are counted, because a coupon stacks on top of a ladder. */
+function buyerCouponEligible(items, promos, opts) {
+  const o = opts || {};
+  const maxPrice = Number(o.max_price) > 0 ? Number(o.max_price) : BUYER_COUPON_MAX_PRICE;
+  const inSale = {}, inMulti = {}, inOther = {};
+  let wholeShop = null;
+  for (const p of (promos || [])) {
+    const st = String(p.status || '').toUpperCase();
+    if (!/RUNNING|SCHEDULED/.test(st)) continue;
+    const type = String(p.type || '').toUpperCase();
+    if (type === 'CODED_COUPON') continue;
+    const ids = String(p.listing_ids || '').split(/[,;\s]+/).filter(Boolean).concat((p.member_ids || []).map(String));
+    if (type === 'MARKDOWN_SALE' && /INVENTORY_ANY/i.test(String(p.criterion_type || ''))) wholeShop = { name: String(p.name || ''), end_at: String(p.end_at || ''), source: String(p.source || '') };
+    const bucket = type === 'MARKDOWN_SALE' ? inSale : type === 'VOLUME_DISCOUNT' ? inMulti : inOther;
+    ids.forEach((id) => { bucket[id] = 1; });
+  }
+  const out = { ids: [], rows: [], max_price: maxPrice, whole_shop_sale: wholeShop,
+    excluded: { not_active: 0, over_price: 0, no_price: 0, in_sale: 0, in_multibuy: 0 },
+    kept_in_multibuy: 0, kept_in_order_discount: 0, kept_no_stock: 0, total: (items || []).length };
+  for (const it of (items || [])) {
+    const id = String(it.item_id || '');
+    if (!/^[0-9]{9,15}$/.test(id)) continue;
+    if (String(it.status || '').toUpperCase() !== 'ACTIVE') { out.excluded.not_active++; continue; }
+    const price = Number(it.price);
+    if (!(price > 0)) { out.excluded.no_price++; continue; }
+    if (price > maxPrice) { out.excluded.over_price++; continue; }
+    if (wholeShop || inSale[id]) { out.excluded.in_sale++; continue; }
+    if (inMulti[id]) { if (o.exclude_multibuy) { out.excluded.in_multibuy++; continue; } out.kept_in_multibuy++; }
+    if (inOther[id]) out.kept_in_order_discount++;
+    if (!(Number(it.qty) > 0)) out.kept_no_stock++;
+    out.rows.push({ item_id: id, price: price, sold_30d: Number(it.sold_30d) || 0, qty: Number(it.qty) || 0,
+      title: String(it.title || '').slice(0, 80), image: String(it.image || ''), multibuy: !!inMulti[id] });
+  }
+  out.rows.sort((a, b) => (b.sold_30d - a.sold_30d) || (a.price - b.price) || (a.item_id < b.item_id ? -1 : 1));
+  out.ids = out.rows.map((r) => r.item_id);
+  return out;
+}
+/* A coupon code eBay accepts: 8-15 letters/digits, at most two dashes, unique across all of eBay. Shape DEC10-ABRT7KQ2M:
+   the band and the account are readable in the code itself, so a code in a buyer's message can be traced to its account. */
+function buyerCouponCode(account, pct, seed) {
+  const tag = (String(account || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'M98M');
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const s = String(seed || '');
+  let rnd = '';
+  for (let i = 0; i < 5; i++) rnd += alphabet[s ? (s.charCodeAt(i % s.length) * (i + 7) + i) % alphabet.length : Math.floor(Math.random() * alphabet.length)];
+  return ('DEC' + String(Math.round(Number(pct) || 10)) + '-' + tag + rnd).slice(0, 15);
+}
+function buyerCouponCodeOk(code) {
+  const c = String(code || '');
+  return /^[A-Z0-9-]{8,15}$/.test(c) && (c.match(/-/g) || []).length <= 2 && !/^-|-$/.test(c);
+}
+/* The coupon body eBay's createItemPromotion takes for a CODED_COUPON (shape from eBay's own 2021 coded-coupon release
+   deck: maxDiscountAmount sits INSIDE the discount rule; budget and couponConfiguration at the top; percentages and money
+   as strings). PRIVATE is not a choice here: PRIVATE_SINGLE_SELLER_COUPON is the one kind eBay never posts on a listing,
+   in search or at checkout — only on the seller's own Offers page. SCHEDULED, EBAY_GB, GBP: fixed. */
+function buyerCouponBody(o) {
+  const pct = Math.round(Number(o.pct));
+  if (BUYER_COUPON_PCTS.indexOf(pct) < 0) throw new Error("SAY: pct must be 5, 10 or 15 (the owner's bands)");
+  const code = String(o.code || '').toUpperCase();
+  if (!buyerCouponCodeOk(code)) throw new Error('SAY: coupon code = 8-15 letters/digits, at most two dashes');
+  const ids = (Array.isArray(o.listing_ids) ? o.listing_ids : []).map(String).filter((x) => /^[0-9]{9,15}$/.test(x));
+  if (!ids.length) throw new Error('SAY: no eligible listings');
+  if (ids.length > 500) throw new Error('SAY: at most 500 listings in one coupon');
+  const budget = Math.round(Number(o.budget) || 100);
+  if (budget < 100 || budget > 1000000) throw new Error('SAY: budget is £100 to £1,000,000 (eBay), and it can never be lowered once the coupon runs');
+  const maxDisc = Number(o.max_discount) > 0 ? Number(o.max_discount) : 5;
+  if (maxDisc > budget) throw new Error('SAY: max_discount per order cannot exceed the budget');
+  const perUser = Math.floor(Number(o.per_user) || 1);
+  if (perUser < 1 || perUser > 10) throw new Error('SAY: per_user = 1 to 10 uses per buyer');
+  const start = String(o.start_at || ''), end = String(o.end_at || '');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(start) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(end)) throw new Error('SAY: start_at and end_at as yyyy-MM-ddThh:mm:ssZ');
+  if (Date.parse(end) <= Date.parse(start)) throw new Error('SAY: end_at must be after start_at');
+  if (Date.parse(end) - Date.parse(start) > 92 * 86400000) throw new Error('SAY: a coupon runs at most 92 days here');
+  const image = String(o.image_url || '');
+  if (!/^https:\/\/i\.ebayimg\.com\/images\/g\/[A-Za-z0-9~_-]+\/s-l(500|1600)\.(jpg|png)$/.test(image)) throw new Error('SAY: image_url must be one of our own eBay listing images at 500px or more');
+  return {
+    name: String(o.name || ('Buyers till December ' + pct + '% ' + code)).slice(0, 90),
+    description: String(o.description || ('Extra ' + pct + '% off for our buyers')).slice(0, 50),
+    marketplaceId: 'EBAY_GB',
+    promotionType: 'CODED_COUPON',
+    promotionStatus: 'SCHEDULED',
+    promotionImageUrl: image,
+    startDate: start,
+    endDate: end,
+    inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids },
+    discountRules: [{ discountSpecification: { minQuantity: 1 }, discountBenefit: { percentageOffOrder: String(pct) }, ruleOrder: 1,
+      maxDiscountAmount: { currency: 'GBP', value: maxDisc.toFixed(2) } }],
+    couponConfiguration: { couponCode: code, couponType: 'PRIVATE_SINGLE_SELLER_COUPON', maxCouponRedemptionPerUser: perUser },
+    budget: { currency: 'GBP', value: String(budget) },
+  };
+}
+/* Who gets the mail. From getAudiences (COUPON type): a BUYER_GROUP the owner made in Seller Hub, matched by name
+   ("Buyers till December"), wins; otherwise eBay's own three previous-buyer audiences together — first-time buyers,
+   buyers in the last 30 days, buyers 31-365 days ago — which is "everyone who has bought from us this year".
+   Subscribers, followers and interested (watchers) are NOT previous buyers and are never chosen here by default. */
+var BUYER_COUPON_BUYER_TYPES = ['FIRST_TIME_BUYERS', 'MOST_RECENT_BUYERS', 'RECENT_BUYERS'];
+function buyerCouponAudiences(audiences, groupName, opts) {
+  const o = opts || {};
+  const list = (audiences || []).map((a) => ({ name: String(a.name || ''), code: String(a.code || ''), type: String(a.audienceType || '') }));
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const want = norm(groupName);
+  const group = want ? list.find((a) => a.type === 'BUYER_GROUP' && norm(a.name) === want) : null;
+  const buyers = list.filter((a) => BUYER_COUPON_BUYER_TYPES.indexOf(a.type) >= 0);
+  const interested = o.include_interested ? list.filter((a) => a.type === 'INTERESTED_BUYERS') : [];
+  const allowed = list.filter((a) => a.type === 'BUYER_GROUP' || BUYER_COUPON_BUYER_TYPES.indexOf(a.type) >= 0 || (o.include_interested && a.type === 'INTERESTED_BUYERS'));
+  const chosen = (group ? [group] : buyers).concat(interested);
+  return { codes: chosen.map((a) => a.code), chosen: chosen, group_found: !!group, group_name: String(groupName || ''),
+    allowed: allowed, groups: list.filter((a) => a.type === 'BUYER_GROUP') };
+}
+/* The email itself (createEmailCampaign, type COUPON): the coupon by id, up to four featured listings that are IN the
+   coupon, a subject of 70 and a message of 1000. Sent on creation unless schedule_at is given. */
+function buyerCouponEmail(o) {
+  const pid = String(o.promotion_id || '');
+  if (!/^[0-9]+@[A-Z_]+$/.test(pid)) throw new Error('SAY: promotion_id');
+  const codes = (Array.isArray(o.audience_codes) ? o.audience_codes : []).map(String).filter(Boolean);
+  if (!codes.length) throw new Error('SAY: audience_codes');
+  const items = (Array.isArray(o.item_ids) ? o.item_ids : []).map(String).filter((x) => /^[0-9]{9,15}$/.test(x));
+  if (!items.length || items.length > 4) throw new Error('SAY: item_ids = 1 to 4 listings from the coupon');
+  const pct = String(o.pct || '').replace(/[^0-9]/g, '') || '10';
+  const code = String(o.code || '');
+  const endTxt = o.end_at ? new Date(o.end_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }) : '';
+  const subject = String(o.subject || ('Thank you for shopping with us - ' + pct + '% off your next order')).slice(0, 70);
+  const message = String(o.message || ('<p>Thank you for buying from us this year. As one of our previous buyers, here is a private ' + pct + '% off coupon for your next order.</p>'
+    + '<p>Use code <b>' + code + '</b> at checkout' + (endTxt ? ' before ' + endTxt : '') + '. It works on the items shown below and more in our shop.</p>'
+    + '<p>If anything was not right with a past order, reply to this message and we will put it right.</p>')).slice(0, 1000);
+  const body = { emailCampaignType: 'COUPON', audienceCodes: codes, itemSelectMode: 'MANUAL', itemIds: items,
+    personalizedMessage: message, subject: subject, promotionSelectModeEnum: 'MANUAL', promotionId: pid };
+  if (o.schedule_at) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(String(o.schedule_at))) throw new Error('SAY: schedule_at as yyyy-MM-ddThh:mm:ss.sssZ');
+    body.scheduleDate = String(o.schedule_at);
+  }
+  return body;
+}
+/* BUYER-COUPON-PURE-END */
+
+/* The live half of the eligibility rule: this account's items from our mirror, every running/scheduled promotion from
+   the mirror (promotions + promo_members), AND eBay's own list of running and scheduled markdown sales read this moment,
+   each one's member listings read from its own record — the mirror is hourly, and a sale the owner started an hour ago
+   must count. Refuses to judge from the mirror alone unless told allow_stale. */
+async function buyerCouponEligibleLive(env, account, p) {
+  const items = (await env.DB.prepare("SELECT item_id, title, price, qty, status, image, sold_30d, api_synced_at FROM items_api WHERE account = ?1 AND status = 'ACTIVE'").bind(account).all()).results || [];
+  const mirror = (await env.DB.prepare("SELECT promo_id, name, type, status, criterion_type, listing_ids, end_at FROM promotions WHERE account = ?1 AND (status LIKE '%RUNNING%' OR status LIKE '%SCHEDULED%')").bind(account).all()).results || [];
+  const members = (await env.DB.prepare("SELECT pm.promo_id, pm.item_id FROM promo_members pm JOIN promotions pr ON pr.account = pm.account AND pr.promo_id = pm.promo_id WHERE pm.account = ?1 AND (pr.status LIKE '%RUNNING%' OR pr.status LIKE '%SCHEDULED%')").bind(account).all()).results || [];
+  const byPromo = {};
+  members.forEach((m) => { (byPromo[String(m.promo_id)] = byPromo[String(m.promo_id)] || []).push(String(m.item_id)); });
+  const promos = mirror.map((m) => ({ promo_id: String(m.promo_id), name: m.name, type: m.type, status: m.status, criterion_type: m.criterion_type,
+    listing_ids: m.listing_ids, member_ids: byPromo[String(m.promo_id)] || [], end_at: m.end_at, source: 'mirror' }));
+  const live = { ok: false, sales: [], error: '' };
+  try {
+    for (const st of ['RUNNING', 'SCHEDULED']) {
+      const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_type=MARKDOWN_SALE&promotion_status=' + st + '&limit=200', null);
+      if (r.status !== 200) throw new Error('promotion list ' + st + ' -> ' + r.status + ' ' + String(r.body || '').slice(0, 160));
+      const j = JSON.parse(r.body || '{}');
+      for (const p0 of (j.promotions || [])) {
+        const pid = String(p0.promotionId || (p0.promotionHref || '').split('/').filter(Boolean).pop() || '');
+        if (!pid) continue;
+        const dr = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/item_price_markdown/' + encodeURIComponent(pid), null);
+        if (dr.status !== 200) throw new Error('markdown ' + pid + ' -> ' + dr.status);
+        const det = JSON.parse(dr.body || '{}');
+        let ids = [], crit = '';
+        const top = det.inventoryCriterion || {};
+        if (top.listingIds) ids = ids.concat(top.listingIds.map(String));
+        if (top.inventoryCriterionType) crit = String(top.inventoryCriterionType);
+        for (const s of (det.selectedInventoryDiscounts || [])) {
+          const sc = s.inventoryCriterion || {};
+          if (sc.listingIds) ids = ids.concat(sc.listingIds.map(String));
+          if (!crit && sc.inventoryCriterionType) crit = String(sc.inventoryCriterionType);
+        }
+        live.sales.push({ promo_id: pid, name: String(p0.name || ''), status: String(p0.promotionStatus || st), criterion_type: crit, items: ids.length, end_at: String(p0.endDate || '') });
+        promos.push({ promo_id: pid, name: p0.name, type: 'MARKDOWN_SALE', status: String(p0.promotionStatus || st), criterion_type: crit, listing_ids: ids.join(','), member_ids: [], end_at: p0.endDate, source: 'ebay' });
+      }
+    }
+    live.ok = true;
+  } catch (e) { live.error = String(e && e.message || e).slice(0, 300); }
+  if (!live.ok && !p.allow_stale) throw new Error("SAY: could not read eBay's own sale list for " + account + ' — refusing to judge from the mirror alone: ' + live.error);
+  const el = buyerCouponEligible(items, promos, p);
+  let synced = '';
+  items.forEach((it) => { if (String(it.api_synced_at || '') > synced) synced = String(it.api_synced_at || ''); });
+  el.account = account;
+  el.live_sales = live;
+  el.mirror_promotions = promos.filter((x) => x.source === 'mirror').map((x) => ({ promo_id: x.promo_id, type: x.type, status: x.status, criterion_type: x.criterion_type, name: String(x.name || '').slice(0, 60), end_at: x.end_at }));
+  el.mirror_synced_at = synced;
+  el.top = el.rows.slice(0, 4);
+  if (!p.full) el.rows = el.rows.map((r) => ({ item_id: r.item_id, price: r.price, sold_30d: r.sold_30d, multibuy: r.multibuy }));
+  return el;
+}
+
 /* ONE EBAY REST READ, ONE FUNCTION (31 Oct). The ebayRestCall route and the video sweep's date pass
    were each building this call for themselves, which is how the same media read came to work by hand
    and behave differently inside a job: two header sets, two host choices, two places for a token to
@@ -40832,6 +41029,147 @@ const ROUTES = {
               (String(r.status) + ' ' + discountRules.map((d) => d.discountSpecification.minQuantity + '/' + d.discountBenefit.percentageOffOrder + '%').join(' ')).slice(0, 300))
         .run().catch(() => {});
       return { status: r.status, body: r.body, items: ids.length };
+    },
+  },
+
+  /* 23 Dec 2026 (owner): "mere previous buyers ko 10% ka private coupon ... 15 pound se upar koi item nahi, sale event wala
+     koi item nahi ... kisi page pe lively show nahi hona chahiye ... bahut careful". One sync-keyed door for the whole
+     coupon story on one account; the rules are the pure block above (buyerCouponEligible / buyerCouponBody /
+     buyerCouponAudiences / buyerCouponEmail) so every one of them is a test.
+       audiences — who eBay will let us mail for a COUPON campaign (a Store subscription is needed: 35001 without one).
+                   A buyer group the owner made in Seller Hub ("Buyers till December") appears here by name.
+       eligible  — the listing set under the two hard rules, judged from our mirror AND eBay's own running/scheduled
+                   markdown sales read this moment. A whole-shop sale means NOTHING is eligible on that account.
+       list/get  — this account's coded coupons as eBay holds them.
+       create    — the coupon: CODED_COUPON, PRIVATE_SINGLE_SELLER_COUPON (eBay posts a private code on no listing, no
+                   search page and no checkout page; it sits only on the seller's own Offers page), SCHEDULED, EBAY_GB,
+                   the pct in the owner's 5/10/15 bands, and EVERY listing id re-judged here at the moment of writing —
+                   a caller's list is never taken on trust. confirm CREATE; dry:true shows the exact body and sends nothing.
+       send      — the Store email (COUPON campaign) to previous-buyer audiences only, with the coupon attached by id; the
+                   coupon is read back from eBay first and refused unless it is PRIVATE and running/scheduled, and every
+                   featured item must be in it. confirm SEND; dry:true shows the body.
+       pause     — stop a coupon (confirm PAUSE).   campaigns / report — what was mailed and how it did.
+     Nothing here touches a listing, an ad or a campaign. Every write lands in audit as BUYER_COUPON. */
+  ebayBuyerCoupon: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const account = String(p.account || '').trim();
+      const op = String(p.op || '').trim().toLowerCase();
+      if (!account) throw new Error('SAY: account');
+      const OPS = ['audiences', 'eligible', 'list', 'get', 'create', 'send', 'pause', 'campaigns', 'report'];
+      if (OPS.indexOf(op) < 0) throw new Error('SAY: op = ' + OPS.join(' | '));
+      const acct = await env.DB.prepare('SELECT name FROM accounts WHERE name = ?1 AND api_enabled = 1').bind(account).first().catch(() => null);
+      if (!acct) throw new Error('SAY: not a connected account: ' + account);
+      const pid = () => { const id = String(p.promotion_id || '').trim(); if (!/^[0-9]+@[A-Z_]+$/.test(id)) throw new Error('SAY: promotion_id (like 1217269142909@EBAY_GB)'); return id; };
+      const json = (r) => { try { return JSON.parse(r.body || '{}'); } catch (e) { return { raw: String(r.body || '').slice(0, 500) }; } };
+      const audit = (what, old, nu) => env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'BUYER_COUPON', ?1, ?2, ?3, datetime('now'))")
+        .bind((account + ' ' + what).slice(0, 200), String(old || '').slice(0, 300), String(nu || '').slice(0, 300)).run().catch(() => {});
+      const readAudiences = async () => {
+        const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/email_campaign/audience?emailCampaignType=COUPON&limit=200', null);
+        const j = json(r);
+        return { status: r.status, store: r.status === 200, audiences: j.audiences || [], error: r.status === 200 ? '' : String(r.body || '').slice(0, 300),
+          pick: buyerCouponAudiences(j.audiences || [], String(p.group || 'Buyers till December'), { include_interested: !!p.include_interested }) };
+      };
+
+      if (op === 'audiences') return await readAudiences();
+      if (op === 'eligible') return await buyerCouponEligibleLive(env, account, p);
+      if (op === 'list') {
+        const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_type=CODED_COUPON&limit=200' + (p.offset ? '&offset=' + encodeURIComponent(String(p.offset)) : ''), null);
+        return { status: r.status, body: json(r) };
+      }
+      if (op === 'get') {
+        const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(pid()), null);
+        return { status: r.status, body: json(r) };
+      }
+      if (op === 'campaigns') {
+        const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/email_campaign?limit=' + Math.min(Math.max(Number(p.limit) || 50, 1), 200) + (p.offset ? '&offset=' + encodeURIComponent(String(p.offset)) : ''), null);
+        return { status: r.status, body: json(r) };
+      }
+      if (op === 'report') {
+        const ymd = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+        const from = ymd(p.from), to = ymd(p.to);
+        if (!from || !to) throw new Error('SAY: from and to as yyyy-mm-dd');
+        const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/email_campaign/report?startDate=' + encodeURIComponent(from + 'T00:00:00.000Z') + '&endDate=' + encodeURIComponent(to + 'T23:59:59.000Z'), null);
+        return { status: r.status, body: json(r) };
+      }
+      if (op === 'pause') {
+        const id = pid();
+        if (String(p.confirm || '') !== 'PAUSE') throw new Error('SAY: confirm PAUSE');
+        const r = await ebayRestFetch(env, account, 'POST', '/sell/marketing/v1/promotion/' + encodeURIComponent(id) + '/pause', null);
+        await audit('pause ' + id, '', String(r.status));
+        return { status: r.status, body: json(r) };
+      }
+
+      if (op === 'create') {
+        if (String(p.confirm || '') !== 'CREATE') throw new Error('SAY: confirm CREATE');
+        const el = await buyerCouponEligibleLive(env, account, p);
+        if (el.whole_shop_sale) throw new Error('SAY: ' + account + ' has a whole-shop sale running (' + el.whole_shop_sale.name + ' until ' + el.whole_shop_sale.end_at + ') — every listing is in the sale, nothing is eligible until it ends');
+        const want = (Array.isArray(p.listing_ids) && p.listing_ids.length ? p.listing_ids : el.ids).map(String);
+        const ok = {}; el.ids.forEach((x) => { ok[x] = 1; });
+        const bad = want.filter((x) => !ok[x]);
+        if (bad.length) throw new Error('SAY: ' + bad.length + ' listing(s) fail the rules right now (over £' + el.max_price + ', in a sale, not active, or not ' + account + "'s own): " + bad.slice(0, 5).join(', '));
+        if (!want.length) throw new Error('SAY: nothing eligible on ' + account);
+        /* the coupon's picture: our own best-selling eligible listing's photo at eBay's 1600px size (the 140px thumbnail
+           in items_api is the same file at a different size; eBay wants 500px or more) */
+        const rowsFull = (await env.DB.prepare('SELECT item_id, image FROM items_api WHERE account = ?1 AND item_id IN (' + want.slice(0, 40).map((x, n) => '?' + (n + 2)).join(',') + ')').bind(account, ...want.slice(0, 40)).all()).results || [];
+        const imgOf = {}; rowsFull.forEach((r) => { imgOf[String(r.item_id)] = String(r.image || ''); });
+        const firstImg = want.map((x) => imgOf[x]).find((u) => /^https:\/\/i\.ebayimg\.com\/images\/g\//.test(u || '')) || '';
+        const image = String(p.image_url || firstImg.replace(/\/s-l\d+\.(jpg|png)$/i, '/s-l1600.$1'));
+        const pct = Number(p.pct) || 10;
+        const code = String(p.code || buyerCouponCode(account, pct, '')).toUpperCase();
+        const start = String(p.start_at || new Date(Date.now() + 15 * 60000).toISOString().replace(/\.\d{3}Z$/, 'Z'));
+        const end = String(p.end_at || new Date(Date.parse(start) + 14 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z'));
+        const body = buyerCouponBody({ pct: pct, code: code, listing_ids: want, budget: p.budget, max_discount: p.max_discount, per_user: p.per_user,
+          start_at: start, end_at: end, name: p.name, description: p.description, image_url: image });
+        const counts = { eligible: el.ids.length, sending: want.length, excluded: el.excluded, kept_in_multibuy: el.kept_in_multibuy, kept_in_order_discount: el.kept_in_order_discount, live_sales: el.live_sales.sales.length, mirror_synced_at: el.mirror_synced_at };
+        if (p.dry) return { dry: true, account: account, body: body, counts: counts };
+        /* the code must be new across eBay — a clash is a 400 345145; this account's own coupons are checked first so the
+           refusal never has to come from eBay */
+        const lr = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_type=CODED_COUPON&limit=200', null);
+        const mine = json(lr).promotions || [];
+        if (mine.some((x) => String(x.couponCode || '').toUpperCase() === code)) throw new Error('SAY: this account already has a coupon with code ' + code);
+        const r = await ebayRestFetch(env, account, 'POST', '/sell/marketing/v1/item_promotion', body);
+        const newId = decodeURIComponent(String(r.location || '').split('/').filter(Boolean).pop() || '');
+        await audit('create ' + code, want.length + ' listings ≤£' + el.max_price + ' pct ' + pct, (r.ok ? 'CREATED ' + newId : 'FAILED ' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 160)) + ' budget £' + body.budget.value + ' ' + start + '→' + end);
+        return { status: r.status, ok: r.ok, promotion_id: newId, code: code, body: r.body ? json(r) : null, request: body, counts: counts };
+      }
+
+      if (op === 'send') {
+        if (String(p.confirm || '') !== 'SEND') throw new Error('SAY: confirm SEND');
+        const id = pid();
+        const g = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
+        if (g.status !== 200) throw new Error('SAY: eBay does not return coupon ' + id + ' on ' + account + ': ' + g.status);
+        const promo = json(g);
+        if (String(promo.promotionType) !== 'CODED_COUPON') throw new Error('SAY: ' + id + ' is a ' + promo.promotionType + ', not a coded coupon');
+        const cc = promo.couponConfiguration || {};
+        if (String(cc.couponType) !== 'PRIVATE_SINGLE_SELLER_COUPON') throw new Error('SAY: coupon ' + id + ' is ' + (cc.couponType || 'of unknown kind') + ' — only a PRIVATE coupon is ever sent from here');
+        if (!/RUNNING|SCHEDULED/.test(String(promo.promotionStatus || ''))) throw new Error('SAY: coupon ' + id + ' is ' + promo.promotionStatus + ', not running or scheduled');
+        const members = {}; (((promo.inventoryCriterion || {}).listingIds) || []).forEach((x) => { members[String(x)] = 1; });
+        let itemIds = (Array.isArray(p.item_ids) ? p.item_ids : []).map(String).slice(0, 4);
+        if (!itemIds.length) {
+          /* nothing named: the coupon's own four best sellers */
+          const ids = Object.keys(members);
+          const rows = ids.length ? ((await env.DB.prepare('SELECT item_id, sold_30d FROM items_api WHERE account = ?1 AND item_id IN (' + ids.slice(0, 400).map((x, n) => '?' + (n + 2)).join(',') + ') ORDER BY sold_30d DESC LIMIT 4').bind(account, ...ids.slice(0, 400)).all()).results || []) : [];
+          itemIds = rows.map((r) => String(r.item_id));
+        }
+        const stray = itemIds.filter((x) => !members[x]);
+        if (stray.length) throw new Error('SAY: featured item(s) not in the coupon: ' + stray.join(', '));
+        const au = await readAudiences();
+        if (!au.store) throw new Error('SAY: no Store audiences on ' + account + ' (' + au.status + '): ' + au.error);
+        const codes = (Array.isArray(p.audience_codes) && p.audience_codes.length ? p.audience_codes : au.pick.codes).map(String);
+        const allowed = {}; au.pick.allowed.forEach((a) => { allowed[a.code] = a; });
+        const badA = codes.filter((c) => !allowed[c]);
+        if (badA.length) throw new Error('SAY: audience(s) that are not previous buyers on this account: ' + badA.join(', '));
+        if (!codes.length) throw new Error('SAY: eBay lists no previous-buyer audience on ' + account);
+        const body = buyerCouponEmail({ promotion_id: id, audience_codes: codes, item_ids: itemIds, pct: (((promo.discountRules || [])[0] || {}).discountBenefit || {}).percentageOffOrder,
+          code: cc.couponCode, end_at: promo.endDate, subject: p.subject, message: p.message, schedule_at: p.schedule_at });
+        const who = codes.map((c) => allowed[c]);
+        if (p.dry) return { dry: true, account: account, body: body, audiences: who, coupon: { id: id, code: cc.couponCode, status: promo.promotionStatus, items: Object.keys(members).length, end: promo.endDate } };
+        const r = await ebayRestFetch(env, account, 'POST', '/sell/marketing/v1/email_campaign', body);
+        await audit('send ' + id, who.map((a) => a.type + ':' + a.name).join(', '), (r.ok ? 'SENT ' : 'FAILED ' + r.status + ' ') + String(r.body || '').replace(/\s+/g, ' ').slice(0, 200));
+        return { status: r.status, ok: r.ok, body: json(r), request: body, audiences: who };
+      }
+      throw new Error('SAY: op');
     },
   },
 
