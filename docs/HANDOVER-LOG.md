@@ -2003,3 +2003,31 @@ order page still withholds it.
   23dec.json`. 17 hand-set keyword bids above 0.25 (Saif 10) would come down to the ladder. The live proof of the two send
   paths on one Sir Hasib campaign each was blocked by the Mac's permission layer; it happens on the owner's switch-on
   under the account live switches, and the first run's events are the proof.
+
+## 2026-12-23 19:10 UTC · MAC · THE NIGHT AS THE OWNER SET IT: every CPC ad off at 22:00, every ad back as it stood at 07:01 (4a87d83)
+
+- **Owner, 23 Dec:** "from now on we stop all the items at 10 at night and restore all the CPC in the morning; every single
+  listing, every single dot, must play exactly as it was when it stopped at 10". Asked 6 or 7 (he had moved the restore to
+  7 that morning, then said 6 in passing): **"7"**. Protected top sellers included (he said all items); peak-list listings
+  return by their hours; the day's brake pauses wait for the morning instead of 00:05; Yaseen Bhai / Rabia Masood stay out.
+- **Rule 16 now:** 21:59 UK writes down every CPC ad's state first (adtool_ppc_night, as before), then pauses every ACTIVE ad,
+  one request per campaign, inside `night_requests_per_run` (300) per run; the continuation slot `1-29/2 21,22` (22:01…22:29 UK)
+  sends what is still owed (`status_before ACTIVE, paused 0, pause_http 0`) and leaves no job row when nothing is owed.
+  `pause_http` doubles as the "tried" mark (-1 for would-send / refused). The ROAS-under-4 verdict `adtPpcNight` stays in
+  code for the record and is not applied. Event per listing per run (rule R16 'night').
+- **Rule 17 now:** 07:01 UK and `1-29/2 6,7` (07:03…07:29): every paused ad back ACTIVE, budgeted the same (`dawn_requests_
+  per_run` 300); a peak-list listing is sent only if its hours include this hour, else released (`verified = 'its hours
+  decide'`, restored 1, no send) and the quarter-hour switch brings it on at its start; rule holds, hand holds and the CPC
+  blacklist keep a listing paused; refused restores are marked (`restore_http` -1) and not retried. Once nothing is owed:
+  eBay read-back in slices (`dawn_verify_per_run` 250, 25 ids a call), one still PAUSED sent again once; then
+  `adtoolResume(env, {fromDawn:true})` once per morning (the 00:05 slot stands down while Rule 16 is on). `adtPpcDawnPending`
+  keeps a run with nothing to do from writing a job row. The bulk sender now returns `requests`.
+- **Why slices:** ~2,260 CPC ads sit in ~1,000 campaigns (one request each; SQR campaigns need an ad-group read + resend the
+  first time) — one invocation would hit Cloudflare's subrequest ceiling, the trap that killed the tick on 21 Dec.
+- **Records:** 35 cron slots registered (old `1 6,7` gone); Stop page row text; Changes report word 'Back in the morning
+  (Rule 17)'; test pins updated (slots, gates, the stale 'back at 06:01' literal, adtoolResume(env, opts)); one new pin on the
+  whole shape. Gate 36 = 36 against 1ad3a33.
+- **Watch:** tonight 21:59–22:29 UK (first all-ads night, expect ~1,380 listings / ~2,260 ads across 5–8 runs) and tomorrow
+  07:01–07:29 UK. The protected list's hourly refresh still un-pauses rule pauses on top sellers — at night the night rows
+  hold them (the refresh respects `adtPpcNightOpen`? — CHECK on the first morning: if a protected top seller is un-paused
+  by the :37 run at 22:37, Rule 16's hold must be added to the refresh).
