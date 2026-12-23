@@ -40575,7 +40575,7 @@ const ROUTES = {
       const account = String(p.account || '').trim();
       const op = String(p.op || '').trim().toLowerCase();
       if (!account) throw new Error('SAY: account');
-      if (['list', 'get', 'create', 'update', 'end'].indexOf(op) < 0) throw new Error('SAY: op = list | get | create | update | end');
+      if (['list', 'get', 'create', 'update', 'delete'].indexOf(op) < 0) throw new Error('SAY: op = list | get | create | update | delete');
 
       if (op === 'list') {
         const r = await ebayRestFetch(env, account, 'GET',
@@ -40589,11 +40589,18 @@ const ROUTES = {
         const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
         return { status: r.status, body: r.body };
       }
-      if (op === 'end') {
+      /* eBay freezes a RUNNING volume promotion's ladder — "You can't update the promotion discount for an
+         active promotion" (38232) — and item_promotion has no pause of its own (404). So replacing a ladder
+         means removing the promotion and writing a fresh one; the listing is held by exactly one volume
+         promotion at a time, and deleting the old one is what frees it. A promotion is only a discount
+         setting: nothing of the listing itself is touched, and the audit line below records every removal. */
+      if (op === 'delete') {
         const id = String(p.promotion_id || '').trim();
         if (!/^[0-9]+@[A-Z_]+$/.test(id)) throw new Error('SAY: promotion_id');
-        if (String(p.confirm || '') !== 'END') throw new Error('SAY: confirm END');
-        const r = await ebayRestFetch(env, account, 'POST', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id) + '/pause', null);
+        if (String(p.confirm || '') !== 'DELETE') throw new Error('SAY: confirm DELETE');
+        const r = await ebayRestFetch(env, account, 'DELETE', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
+        await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'MULTIBUY_DELETE', ?1, ?2, ?3, datetime('now'))")
+          .bind((account + ' ' + id).slice(0, 200), String(p.was || ''), String(r.status).slice(0, 300)).run().catch(() => {});
         return { status: r.status, body: r.body };
       }
 
