@@ -41158,9 +41158,10 @@ const ROUTES = {
         let itemIds = (Array.isArray(p.item_ids) ? p.item_ids : []).map(String).slice(0, 4);
         if (!itemIds.length) {
           /* nothing named: the coupon's own four best sellers */
-          const ids = Object.keys(members);
-          const rows = ids.length ? ((await env.DB.prepare('SELECT item_id, sold_30d FROM items_api WHERE account = ?1 AND item_id IN (' + ids.slice(0, 400).map((x, n) => '?' + (n + 2)).join(',') + ') ORDER BY sold_30d DESC LIMIT 4').bind(account, ...ids.slice(0, 400)).all()).results || []) : [];
-          itemIds = rows.map((r) => String(r.item_id));
+          /* one read of the account's own rows, filtered here — D1 takes at most 100 bound values in one statement, and a
+             coupon with 111 or 182 listings bound into an IN (...) failed the whole send (23 Dec, ABRT + Azhar Bhai) */
+          const rows = (await env.DB.prepare('SELECT item_id, sold_30d FROM items_api WHERE account = ?1 AND status = ?2 ORDER BY sold_30d DESC').bind(account, 'ACTIVE').all()).results || [];
+          itemIds = rows.map((r) => String(r.item_id)).filter((x) => members[x]).slice(0, 4);
         }
         const stray = itemIds.filter((x) => !members[x]);
         if (stray.length) throw new Error('SAY: featured item(s) not in the coupon: ' + stray.join(', '));
