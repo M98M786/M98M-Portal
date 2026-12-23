@@ -27886,7 +27886,7 @@ const ADTOOL_PPC = {
   morning_test_roas: 3, morning_test_small_gbp: 2.5, morning_test_small_roas: 3.5, morning_test_mornings: 3,
   transition_hours: 48, rev1_hours: 72, rev2_days: 7, three_days: 3, night_roas: 4, night_days: 3, roas_days_short: 3, roas_days_long: 7,
   general_bid_pct: 10, price_split_gbp: 15, own_budget_gbp: '3.00', morning_hours: '09-13', evening_hours: '17-22',
-  day_start_hour: 6, night_pause_hm: '21:59', night_restore_hm: '07:01', quiet_from_hour: 22, quiet_to_hour: 6,
+  day_start_hour: 6, night_pause_hm: '21:59', night_restore_hm: '07:01', quiet_from_hour: 22, quiet_to_hour: 7,
   readings_peak_min: 5, readings_quiet_min: 15, send_cap_per_account_day: 2000,
   /* Rule 18 (owner, 23 Dec): the bid a keyword or a per-item Smart campaign earns over kw_days, highest band first */
   kw_days: 7, kw_bands: [[5, '0.25'], [4, '0.20'], [3, '0.15'], [0, '0.10']], kw_cps_gbp: 2, kw_min_spend_down_gbp: 1, kw_step_hours: 24,
@@ -28256,7 +28256,7 @@ async function adtPpcCpcLiveIds(env) {
         kind: 'stop'|'resume'|'night'|'restore', switches, counts, dry }
    Pauses or resumes the listing's ad in each campaign named. A manual (keyword) campaign needs the ad
    group id, sent the first time; if eBay still says 36210 the groups are read and it is sent again.
-   Live only when the account's own live-apply switch is on. The quiet hours (22:00 to 06:00 UK) refuse a
+   Live only when the account's own live-apply switch is on. The quiet hours (22:00 to 07:00 UK, the restore) refuse a
    rule's stop or resume; the night job's own pause and restore are the two exceptions, by design.
    The allowance is the rules' own, 2,000 an account a day, counted over this sender's live rows alone. */
 async function adtPpcSend(env, o) {
@@ -28272,7 +28272,7 @@ async function adtPpcSend(env, o) {
   const capHit = (counts[acct] || 0) >= ADTOOL_PPC.send_cap_per_account_day;
   const mode = o.dry ? 'dry' : (!on ? 'would-send' : quiet ? 'blocked' : capHit ? 'blocked' : 'live');
   out.mode = mode;
-  out.why = mode === 'live' ? '' : mode === 'dry' ? 'dry run: nothing sent' : mode === 'would-send' ? 'this account’s live switch is off, written down and not sent' : quiet ? 'no live action between 22:00 and 06:00 UK' : 'this account has already had ' + ADTOOL_PPC.send_cap_per_account_day + ' rule sends today';
+  out.why = mode === 'live' ? '' : mode === 'dry' ? 'dry run: nothing sent' : mode === 'would-send' ? 'this account’s live switch is off, written down and not sent' : quiet ? 'no live action between 22:00 and 07:00 UK' : 'this account has already had ' + ADTOOL_PPC.send_cap_per_account_day + ' rule sends today';
   const stmts = [];
   for (const c of camps) {
     const cid = String(c.campaign_id), grp = String(c.ad_group || '');
@@ -28357,7 +28357,7 @@ async function adtPpcSendBulk(env, o) {
   const capHit = (counts[acct] || 0) + ids.length > ADTOOL_PPC.send_cap_per_account_day;
   const mode = o.dry ? 'dry' : (!on ? 'would-send' : quiet ? 'blocked' : capHit ? 'blocked' : 'live');
   out.mode = mode;
-  out.why = mode === 'live' ? '' : mode === 'dry' ? 'dry run: nothing sent' : mode === 'would-send' ? 'this account’s live switch is off, written down and not sent' : quiet ? 'no live action between 22:00 and 06:00 UK' : 'this account has already had ' + ADTOOL_PPC.send_cap_per_account_day + ' rule sends today';
+  out.why = mode === 'live' ? '' : mode === 'dry' ? 'dry run: nothing sent' : mode === 'would-send' ? 'this account’s live switch is off, written down and not sent' : quiet ? 'no live action between 22:00 and 07:00 UK' : 'this account has already had ' + ADTOOL_PPC.send_cap_per_account_day + ' rule sends today';
   const stepOf = id => ({ op: 'status', campaign_id: cid, listing_id: id, to: to, ppc: true, bulk: true, rule: String(o.rule || ''), session: String(o.session || ''), why: String(o.reason || '').slice(0, 300), undo: { op: 'status', campaign_id: cid, listing_id: id, to: to === 'ACTIVE' ? 'PAUSED' : 'ACTIVE', ad_group: String(o.ad_group || '') } });
   const rows = [];
   if (mode !== 'live') {
@@ -29387,9 +29387,12 @@ async function adtPpcProtectRefresh(env, opts) {
   /* a CPC ad of a protected listing that is PAUSED, where the newest live change the rules made to that ad was the pause */
   const paused = [];
   for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare(ADTOOL_PPC_MEMBERS_SQL + " AND ca.ad_status = 'PAUSED' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) paused.push(r);
+  /* 23 Dec (owner: every CPC ad off at night, top sellers included): a pause the NIGHT sent is not undone here — the dawn puts it back */
+  const nightOpen = await adtPpcNightOpen(env);
   const groups = {};
   for (const r of paused) {
     const id = String(r.item_id), cid = String(r.campaign_id), acct = String(r.account);
+    if (nightOpen[id]) { out.night_held = (out.night_held || 0) + 1; continue; }
     const last = await env.DB.prepare("SELECT payload_json, mode FROM adtool_apply_log WHERE item_id = ?1 AND campaign_id = ?2 AND mode = 'live' AND op = 'status' AND decision_id IN ('ppc', 'peak') ORDER BY id DESC LIMIT 1").bind(id, cid).first();
     if (!last || !/"to":"PAUSED"/.test(String(last.payload_json || ''))) continue;
     const g = groups[acct + '|' + cid] = groups[acct + '|' + cid] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id);
@@ -29401,7 +29404,7 @@ async function adtPpcProtectRefresh(env, opts) {
     for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else out.resume_refused++; evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
   }
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
-  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
+  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
 /* ---- RULE 18 (owner, 23 Dec 2026): THE KEYWORD AND SMART MAX-CPC LADDER, the engine side ----------------------------
