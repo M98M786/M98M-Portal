@@ -40784,13 +40784,25 @@ const ROUTES = {
       const ids = (Array.isArray(p.listing_ids) ? p.listing_ids : []).map((x) => String(x || '').trim()).filter((x) => /^[0-9]{9,15}$/.test(x));
       if (!ids.length) throw new Error('SAY: listing_ids');
       if (ids.length > 500) throw new Error('SAY: eBay takes at most 500 listings in one promotion');
-      /* every id has to be this account's own ACTIVE stock, read from our mirror, never taken on trust */
+      /* every id has to be this account's own stock, read from our mirror, never taken on trust.
+         One widening, for update only: a promotion that has stood for a while can hold listings old
+         enough to have dropped out of the mirror, and shrinking it means sending the members that
+         STAY. Those ids are eBay's own record of that promotion, so they are read back from it and
+         counted as vouched for — it lets a promotion be trimmed, never a stranger added. */
+      const vouched = {};
+      if (op === 'update') {
+        try {
+          const pre = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(String(p.promotion_id || '')), null);
+          const pj = JSON.parse(pre.body || '{}');
+          ((pj.inventoryCriterion || {}).listingIds || []).forEach((x) => { vouched[String(x)] = 1; });
+        } catch (e) { /* no record to lean on: the mirror check below stands alone */ }
+      }
       const ph = ids.map((x, n) => '?' + (n + 2)).join(',');
       const own = await env.DB.prepare('SELECT item_id FROM items_api WHERE account = ?1 AND item_id IN (' + ph + ')')
         .bind(account, ...ids).all().catch(() => null);
       const have = {};
       ((own && own.results) || []).forEach((r) => { have[String(r.item_id)] = 1; });
-      const strays = ids.filter((x) => !have[x]);
+      const strays = ids.filter((x) => !have[x] && !vouched[x]);
       if (strays.length) throw new Error('SAY: ' + strays.length + ' listing id(s) are not ' + account + "'s own stock: " + strays.slice(0, 5).join(', '));
 
       const body = {
