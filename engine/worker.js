@@ -40599,9 +40599,13 @@ const ROUTES = {
 
       /* create / update — the ladder is built here so the shape can never arrive malformed */
       const rules = Array.isArray(p.rules) ? p.rules : [];
-      if (!rules.length || rules.length > 4) throw new Error('SAY: rules = 1 to 4 steps of {min, pct}');
+      if (!rules.length || rules.length > 4) throw new Error('SAY: rules = 1 to 4 steps of {min, pct}; the 1-unit baseline is added here');
+      /* eBay's own live ladders all open with a baseline step — 1 unit at 0% off as ruleOrder 1 —
+         and refuse a ladder that starts straight at 2 ("minQuantity value is invalid", 38243).
+         The baseline is added here so a caller only ever names the real steps. */
       const seen = {};
-      const discountRules = rules.map((x, n) => {
+      const discountRules = [{ discountBenefit: { percentageOffOrder: '0' }, discountSpecification: { minQuantity: 1 }, ruleOrder: 1 }];
+      rules.forEach((x, n) => {
         const min = Math.floor(Number(x && x.min));
         const pct = Number(x && x.pct);
         if (!(min >= 2 && min <= 10)) throw new Error('SAY: a multi-buy step starts at 2 and stops at 10 units');
@@ -40610,7 +40614,7 @@ const ROUTES = {
         seen[min] = 1;
         /* eBay stores a volume ladder as percentageOffOrder, not percentageOffItem — the live
            promotions read back that way, so that is the field written. */
-        return { discountBenefit: { percentageOffOrder: pct.toFixed(0) }, discountSpecification: { minQuantity: min }, ruleOrder: n + 1 };
+        discountRules.push({ discountBenefit: { percentageOffOrder: pct.toFixed(0) }, discountSpecification: { minQuantity: min }, ruleOrder: n + 2 });
       });
 
       const ids = (Array.isArray(p.listing_ids) ? p.listing_ids : []).map((x) => String(x || '').trim()).filter((x) => /^[0-9]{9,15}$/.test(x));
