@@ -40633,7 +40633,10 @@ const ROUTES = {
         name: String(p.name || 'Multi-buy').slice(0, 90),
         marketplaceId: 'EBAY_GB',
         promotionType: 'VOLUME_DISCOUNT',
-        promotionStatus: String(p.status || 'RUNNING') === 'SCHEDULED' ? 'SCHEDULED' : 'RUNNING',
+        /* eBay refuses promotionStatus RUNNING on both create and update (38240) — RUNNING is a state it
+           derives from the dates, not one a caller sets. SCHEDULED is the only value it takes, and a promotion
+           whose start date has already passed comes back RUNNING straight away. */
+        promotionStatus: 'SCHEDULED',
         discountRules: discountRules,
         inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids },
       };
