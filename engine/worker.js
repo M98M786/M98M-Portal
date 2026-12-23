@@ -40559,6 +40559,97 @@ const ROUTES = {
       return { refunded: true, account, order_id: orderId, amount, refundId: (r.json || {}).refundId || '', refundStatus: (r.json || {}).refundStatus || '' };
     },
   },
+  /* 23 Dec 2026 (owner): "saari ki saari eBay item ke upar, har ek single account ki, jitni item 20 pound se
+     neeche hai" — multi-buy on every listing under £20 on all eight accounts: buy 2 = 10%, 3 = 12%, 4 = 15%,
+     with 5/7/10% as the secondary ladder for the items that cannot carry the first one. The profit check comes
+     FIRST and is the owner's own hard condition ("jin ka profit se neeche ja raha hai... un ke upar multi-buy
+     nahi run karna"), so that judgement is made outside, from measured cost and fee data, and this door only
+     writes the ladder it is handed.
+     Why a route of its own rather than a line on ebayRestCall's allow-list: that door refuses PUT everywhere
+     except the markdown rewrite, deliberately. This one is narrower than widening it would be — VOLUME_DISCOUNT
+     only, EBAY_GB only, the percentages clamped to 1-20, the quantities to 2-10, and every listing id checked
+     against our OWN items_api table before it is sent, so nothing outside the account's own stock can be named. */
+  ebayMultiBuy: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const account = String(p.account || '').trim();
+      const op = String(p.op || '').trim().toLowerCase();
+      if (!account) throw new Error('SAY: account');
+      if (['list', 'get', 'create', 'update', 'end'].indexOf(op) < 0) throw new Error('SAY: op = list | get | create | update | end');
+
+      if (op === 'list') {
+        const r = await ebayRestFetch(env, account, 'GET',
+          '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_type=VOLUME_DISCOUNT&limit=200'
+          + (p.offset ? '&offset=' + encodeURIComponent(String(p.offset)) : ''), null);
+        return { status: r.status, body: r.body };
+      }
+      if (op === 'get') {
+        const id = String(p.promotion_id || '').trim();
+        if (!/^[0-9]+@[A-Z_]+$/.test(id)) throw new Error('SAY: promotion_id');
+        const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
+        return { status: r.status, body: r.body };
+      }
+      if (op === 'end') {
+        const id = String(p.promotion_id || '').trim();
+        if (!/^[0-9]+@[A-Z_]+$/.test(id)) throw new Error('SAY: promotion_id');
+        if (String(p.confirm || '') !== 'END') throw new Error('SAY: confirm END');
+        const r = await ebayRestFetch(env, account, 'POST', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id) + '/pause', null);
+        return { status: r.status, body: r.body };
+      }
+
+      /* create / update — the ladder is built here so the shape can never arrive malformed */
+      const rules = Array.isArray(p.rules) ? p.rules : [];
+      if (!rules.length || rules.length > 4) throw new Error('SAY: rules = 1 to 4 steps of {min, pct}');
+      const seen = {};
+      const discountRules = rules.map((x, n) => {
+        const min = Math.floor(Number(x && x.min));
+        const pct = Number(x && x.pct);
+        if (!(min >= 2 && min <= 10)) throw new Error('SAY: a multi-buy step starts at 2 and stops at 10 units');
+        if (!(pct >= 1 && pct <= 20)) throw new Error('SAY: a multi-buy step is between 1% and 20%');
+        if (seen[min]) throw new Error('SAY: the same quantity named twice');
+        seen[min] = 1;
+        return { discountBenefit: { percentageOffItem: pct.toFixed(0) }, discountSpecification: { minQuantity: min }, ruleOrder: n + 1 };
+      });
+
+      const ids = (Array.isArray(p.listing_ids) ? p.listing_ids : []).map((x) => String(x || '').trim()).filter((x) => /^[0-9]{9,15}$/.test(x));
+      if (!ids.length) throw new Error('SAY: listing_ids');
+      if (ids.length > 500) throw new Error('SAY: eBay takes at most 500 listings in one promotion');
+      /* every id has to be this account's own ACTIVE stock, read from our mirror, never taken on trust */
+      const ph = ids.map((x, n) => '?' + (n + 2)).join(',');
+      const own = await env.DB.prepare('SELECT item_id FROM items_api WHERE account = ?1 AND item_id IN (' + ph + ')')
+        .bind(account, ...ids).all().catch(() => null);
+      const have = {};
+      ((own && own.results) || []).forEach((r) => { have[String(r.item_id)] = 1; });
+      const strays = ids.filter((x) => !have[x]);
+      if (strays.length) throw new Error('SAY: ' + strays.length + ' listing id(s) are not ' + account + "'s own stock: " + strays.slice(0, 5).join(', '));
+
+      const body = {
+        name: String(p.name || 'Multi-buy').slice(0, 90),
+        marketplaceId: 'EBAY_GB',
+        promotionType: 'VOLUME_DISCOUNT',
+        promotionStatus: String(p.status || 'RUNNING') === 'SCHEDULED' ? 'SCHEDULED' : 'RUNNING',
+        discountRules: discountRules,
+        inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids },
+      };
+      if (p.start_at) body.startDate = String(p.start_at);
+      if (p.end_at) body.endDate = String(p.end_at);
+
+      let r;
+      if (op === 'create') {
+        r = await ebayRestFetch(env, account, 'POST', '/sell/marketing/v1/item_promotion', body);
+      } else {
+        const id = String(p.promotion_id || '').trim();
+        if (!/^[0-9]+@[A-Z_]+$/.test(id)) throw new Error('SAY: promotion_id');
+        r = await ebayRestFetch(env, account, 'PUT', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), body);
+      }
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'MULTIBUY', ?1, ?2, ?3, datetime('now'))")
+        .bind((account + ' ' + op).slice(0, 200), String(ids.length) + ' listings',
+              (String(r.status) + ' ' + discountRules.map((d) => d.discountSpecification.minQuantity + '/' + d.discountBenefit.percentageOffItem + '%').join(' ')).slice(0, 300))
+        .run().catch(() => {});
+      return { status: r.status, body: r.body, items: ids.length };
+    },
+  },
+
   csAutoRun: {
     auth: 'any', fn: async (p, ctx) => {
       if (ctx.user.role !== 'Management' && !ctx.user.super) throw new AuthError('auth');
