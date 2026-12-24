@@ -14358,7 +14358,7 @@ async function adtWhereRows(env, iid) {
      trips to the database for one panel. They go in ONE batch now, in the order the results are read
      back in. Not one of them is a different query. */
   const WR = await adtBatchRead(env, [
-    env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.ad_id, ca.bid_pct AS ad_bid, ca.ad_status, ca.synced_at, ca.ad_records, c.ads_synced_at, c.name, c.status AS c_status, c.funding_model, c.budget, c.bid_pct AS c_bid, c.start_date, c.end_date, a.name AS a_name, a.status_last AS a_status, a.funding AS a_funding, a.gone_at, ia.status AS l_status FROM campaign_ads ca LEFT JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id LEFT JOIN adtool_campaign_archive a ON a.account = ca.account AND a.campaign_id = ca.campaign_id LEFT JOIN items_api ia ON ia.item_id = ca.listing_id WHERE ca.listing_id = ?1 ORDER BY (c.campaign_id IS NULL), c.status, c.name").bind(iid),
+    env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.ad_id, ca.bid_pct AS ad_bid, ca.ad_status, ca.synced_at, ca.ad_records, c.ads_synced_at, c.name, c.status AS c_status, c.funding_model, c.budget, c.bid_pct AS c_bid, c.start_date, c.end_date, a.name AS a_name, a.status_last AS a_status, a.funding AS a_funding, a.gone_at, ia.status AS l_status FROM campaign_ads ca LEFT JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id LEFT JOIN adtool_campaign_archive a ON a.account = ca.account AND a.campaign_id = ca.campaign_id LEFT JOIN items_api ia ON ia.item_id = ca.listing_id WHERE ca.listing_id = ?1 AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') ORDER BY (c.campaign_id IS NULL), c.status, c.name").bind(iid),
     env.DB.prepare('SELECT campaign_id, SUM(CASE WHEN day = ?2 THEN spend ELSE 0 END) AS sp_y, SUM(CASE WHEN day = ?2 THEN units ELSE 0 END) AS un_y, SUM(CASE WHEN day = ?2 THEN revenue ELSE 0 END) AS rv_y, SUM(CASE WHEN day >= ?3 THEN spend ELSE 0 END) AS sp_7, SUM(CASE WHEN day >= ?3 THEN revenue ELSE 0 END) AS rv_7, SUM(CASE WHEN day >= ?3 THEN units ELSE 0 END) AS un_7, SUM(CASE WHEN day >= ?4 THEN spend ELSE 0 END) AS sp_30, SUM(CASE WHEN day >= ?4 THEN revenue ELSE 0 END) AS rv_30, SUM(CASE WHEN day >= ?4 THEN units ELSE 0 END) AS un_30, SUM(CASE WHEN day >= ?4 THEN 1 ELSE 0 END) AS n_30, SUM(spend) AS sp_all, SUM(revenue) AS rv_all, SUM(units) AS un_all, COUNT(*) AS n_all, MIN(day) AS first_day, MAX(day) AS last_day FROM adtool_ads_daily WHERE item_id = ?1 GROUP BY campaign_id').bind(iid, yday, d7, d30),
     env.DB.prepare('SELECT campaign_id, MAX(seen_at) AS at FROM adtool_campaign_ad_events WHERE item_id = ?1 GROUP BY campaign_id').bind(iid),
     env.DB.prepare('SELECT e.campaign_id, e.from_status, e.to_status, e.seen_at, e.source, COALESCE(c.name, a.name, e.campaign_id) AS name FROM adtool_campaign_ad_events e LEFT JOIN campaigns c ON c.account = e.account AND c.campaign_id = e.campaign_id LEFT JOIN adtool_campaign_archive a ON a.account = e.account AND a.campaign_id = e.campaign_id WHERE e.item_id = ?1 ORDER BY e.seen_at DESC LIMIT 20').bind(iid),
@@ -17893,7 +17893,7 @@ async function ensureAdtoolPhase9Register(env) {
    to take "this SQL already decided" on trust and then counting its rows its own way. The
    cost-per-sale leg names the model it excludes rather than the one it allows, so a campaign eBay
    sends no funding model for lands where the pure rule puts it. */
-const ADTOOL_LIVE_AD_SQL = "SELECT ca.listing_id AS item_id, ca.campaign_id, c.account, c.name, c.status AS c_status, c.funding_model, c.budget, ca.ad_status, ca.bid_pct, c.bid_pct AS c_bid, ca.ad_records, ca.synced_at AS ad_synced_at, c.ads_synced_at, ia.status AS l_status FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND ia.status = 'ACTIVE' AND ((c.funding_model = 'COST_PER_CLICK' AND (ca.ad_status = 'ACTIVE' OR ca.ad_status IS NULL OR ca.ad_status = '')) OR (c.funding_model <> 'COST_PER_CLICK' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'))";
+const ADTOOL_LIVE_AD_SQL = "SELECT ca.listing_id AS item_id, ca.campaign_id, c.account, c.name, c.status AS c_status, c.funding_model, c.budget, ca.ad_status, ca.bid_pct, c.bid_pct AS c_bid, ca.ad_records, ca.synced_at AS ad_synced_at, c.ads_synced_at, ia.status AS l_status FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') AND ia.status = 'ACTIVE' AND ((c.funding_model = 'COST_PER_CLICK' AND (ca.ad_status = 'ACTIVE' OR ca.ad_status IS NULL OR ca.ad_status = '')) OR (c.funding_model <> 'COST_PER_CLICK' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'))";
 function adtChunks(ids, n) { const size = n || 90; const list = Array.from(new Set((ids || []).map(x => String(x)).filter(Boolean))); const out = []; for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size)); return out; }
 function adtInList(ch, offset) { return '(' + ch.map((_, i) => '?' + (i + 1 + (offset || 0))).join(',') + ')'; }
 async function adtBatchRead(env, stmts) {
@@ -21013,7 +21013,7 @@ async function adtoolCampaignBoardCompute(env, p) {
        counted as one of its listings and its money is not added to it. Each one carries when it was
        last SEEN in an eBay answer, because the Advertised count on a campaign row is worked out from
        these statuses and is therefore only as current as the oldest of them (fix 6). */
-    env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.synced_at AS ad_synced_at FROM campaign_ads ca WHERE COALESCE(ca.ad_status, '') <> 'ARCHIVED'" + (acct ? ' AND ca.account = ?1' : '') + ' LIMIT 20000').bind(...(acct ? [acct] : [])),
+    env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.synced_at AS ad_synced_at FROM campaign_ads ca WHERE COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on')" + (acct ? ' AND ca.account = ?1' : '') + ' LIMIT 20000').bind(...(acct ? [acct] : [])),
     /* being advertised right now: the one membership rule the whole tool shares */
     env.DB.prepare(ADTOOL_LIVE_AD_SQL + (acct ? ' AND c.account = ?1' : '')).bind(...(acct ? [acct] : [])),
     /* the window, per listing. `spend` in the day table already carries the cost-per-click leg, so
@@ -21151,7 +21151,7 @@ async function adtoolItemCampaignsCompute(env, p) {
     env.DB.prepare("SELECT i.item_id, i.account, i.title, i.image, i.price FROM items_api i WHERE i.status = 'ACTIVE'" + (acct ? ' AND i.account = ?1' : '') + (q ? ' AND (i.title LIKE ?' + (acct ? 2 : 1) + ' OR i.item_id LIKE ?' + (acct ? 2 : 1) + ')' : '') + ' ORDER BY i.account, i.title LIMIT 3000').bind(...(acct ? [acct] : []).concat(q ? [like] : [])),
     /* every ad still in a campaign on an active listing, with the campaign it belongs to, and the
        two read stamps so each card can say when its status was taken (fix 6) */
-    env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.ad_status, ca.bid_pct AS ad_bid, ca.ad_records, ca.synced_at AS ad_synced_at, c.ads_synced_at, c.name, c.status, c.funding_model, c.budget, c.bid_pct AS c_bid, COALESCE(c.ad_rate_strategy, '') AS strategy FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id AND ia.status = 'ACTIVE' WHERE COALESCE(ca.ad_status, '') <> 'ARCHIVED'" + (acct ? ' AND ca.account = ?1' : '') + ' LIMIT 20000').bind(...(acct ? [acct] : [])),
+    env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.ad_status, ca.bid_pct AS ad_bid, ca.ad_records, ca.synced_at AS ad_synced_at, c.ads_synced_at, c.name, c.status, c.funding_model, c.budget, c.bid_pct AS c_bid, COALESCE(c.ad_rate_strategy, '') AS strategy FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id AND ia.status = 'ACTIVE' WHERE COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on')" + (acct ? ' AND ca.account = ?1' : '') + ' LIMIT 20000').bind(...(acct ? [acct] : [])),
     /* 16 Nov: THE SECOND MEMBERSHIP READ IS GONE. This page used to ask the shared live-ad query as
        well, fleet wide, on every one of the three reads it makes, purely to learn which of the rows
        above were live. The rows above already carry everything the rule needs, so the verdict is
@@ -26164,7 +26164,7 @@ async function adtoolPotentialCpcCompute(env, acct) {
    exactly the one this job has to turn back ON when the peak starts. So the rule here is "an ad that
    can be switched": a pay-per-click ad that is not archived, in a running campaign, on a listing
    eBay still shows as active. */
-const ADTOOL_PEAK_SWITCHABLE_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(ca.ad_status, '') AS ad_status, ca.synced_at AS ad_synced_at FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND ia.status = 'ACTIVE' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
+const ADTOOL_PEAK_SWITCHABLE_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(ca.ad_status, '') AS ad_status, ca.synced_at AS ad_synced_at FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE c.funding_model = 'COST_PER_CLICK' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND ia.status = 'ACTIVE' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
 const ADTOOL_PEAK_MANUAL_CAP = 500;
 async function adtPeakSwitchable(env, ids) {
   const out = {};
@@ -28283,7 +28283,7 @@ async function adtPpcHolds(env) {
   return { by: by, states: states, night: night, stops: stops, protected: protectedBy };
 }
 /* ---- the ads a listing has, in every running campaign, CPC and pay-per-sale alike ------------------- */
-const ADTOOL_PPC_MEMBERS_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(c.ad_rate_strategy, '') AS strategy, COALESCE(ca.ad_status, '') AS ad_status, COALESCE(ca.ad_group, '') AS ad_group, ca.ad_id, ca.bid_pct, c.bid_pct AS c_bid FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
+const ADTOOL_PPC_MEMBERS_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(c.ad_rate_strategy, '') AS strategy, COALESCE(ca.ad_status, '') AS ad_status, COALESCE(ca.ad_group, '') AS ad_group, ca.ad_id, ca.bid_pct, c.bid_pct AS c_bid FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
 async function adtPpcMembers(env, ids) {
   const out = {};
   for (const ch of adtChunks(ids)) {
@@ -46205,6 +46205,23 @@ const ROUTES = {
       return { ok: true, status: status, count: rows.length, not_waiting_any_more: notWaiting, rows: rows, progress: 'adsRevisionProgress {rows:[{item_id, stage: launch|rev1|rev2, step: picked|researched|sqr|proposed|approved|revised|built|keywords|negatives|campaign|skipped|note, note, detail}], by}', hand_back: 'adsRevisionBack {item_id, stage: launch|rev1|rev2, by, note, campaign_id (required at launch: the keyword campaign you built; at rev2 only if you built a new one), start_day (launch: the UK day the campaign goes live), plan}', computed_at: new Date().toISOString() };
     },
   },
+  /* 24 Dec (owner): the all-listings BOOST campaigns — a dummy campaign per account that runs 100+ listings for the account's boost.
+     Registered here (portal_config adtool_boost_campaign_<id> = on), every membership rule ignores them: not a duplicate, not
+     "on CPC" on the live-listings pages, not an active PPC listing, not switched, not paused by the rules; a listing whose only CPC
+     ad is a boost ad is a gap and goes to General Dynamic / General. list | add [{campaign_id, account, name}] | remove [ids] */
+  adsBoostCampaigns: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env, by = String((p && p.by) || 'owner').slice(0, 60), rows = [];
+      for (const a of ((p && p.add) || [])) { const id = String((a && a.campaign_id) || a || '').replace(/\D/g, ''); if (!id) continue; rows.push(env.DB.prepare("INSERT INTO portal_config (key, value) VALUES (?1, 'on') ON CONFLICT(key) DO UPDATE SET value = 'on'").bind('adtool_boost_campaign_' + id)); rows.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_BOOST_ADD', ?2, '', ?3, datetime('now'))").bind(by, id, String((a && (a.account + ' ' + a.name)) || '').slice(0, 200))); }
+      for (const r of ((p && p.remove) || [])) { const id = String(r || '').replace(/\D/g, ''); if (!id) continue; rows.push(env.DB.prepare("UPDATE portal_config SET value = 'off' WHERE key = ?1").bind('adtool_boost_campaign_' + id)); rows.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_BOOST_REMOVE', ?2, 'on', 'off', datetime('now'))").bind(by, id)); }
+      if (rows.length) await adtBatch(env, rows);
+      const keys = (await env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'adtool_boost_campaign_%'").all()).results || [];
+      const ids = keys.filter(k => String(k.value) === 'on').map(k => String(k.key).replace('adtool_boost_campaign_', ''));
+      const camps = ids.length ? ((await env.DB.prepare('SELECT account, campaign_id, name, status, funding_model, budget FROM campaigns WHERE campaign_id IN ' + adtInList(ids, 0)).bind(...ids).all()).results || []) : [];
+      const counts = {}; for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare("SELECT campaign_id, COUNT(*) AS n, SUM(CASE WHEN ad_status = 'ACTIVE' THEN 1 ELSE 0 END) AS active FROM campaign_ads WHERE campaign_id IN " + adtInList(ch, 0) + ' GROUP BY campaign_id').bind(...ch).all()).results || [])) counts[String(r.campaign_id)] = { ads: Number(r.n) || 0, active: Number(r.active) || 0 };
+      return { ok: true, boost: ids.map(id => Object.assign({ campaign_id: id }, camps.find(c => String(c.campaign_id) === id) || {}, counts[id] || {})), rule: 'ignored by every membership rule: not a duplicate, not on CPC, not switched, not paused by the rules; a listing whose only CPC ad is here is a gap' };
+    },
+  },
   /* 23 Dec (owner, Rule 18): the keyword ladder by hand — kick the reports, poll them, read the plan (dry), run the job, or send one account's plan */
   adsKwLadder: {
     auth: 'sync', fn: async (p, ctx) => {
@@ -46669,7 +46686,7 @@ const ROUTES = {
          rows through the one shared verdict, more than one live campaign is Duplication and none at
          all is Gaps. The Duplication SQL is run beside it, scoped to this listing's account, so the
          two can be seen to agree on the row in front of you and not only on a fixture. */
-      const memb = ((await env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.ad_status, c.name, c.status, c.funding_model FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id AND ia.status = 'ACTIVE' WHERE ca.listing_id = ?1 AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'").bind(iid).all()).results || []);
+      const memb = ((await env.DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.ad_status, c.name, c.status, c.funding_model FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id AND ia.status = 'ACTIVE' WHERE ca.listing_id = ?1 AND COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on')").bind(iid).all()).results || []);
       const page = adDupVerdict(memb, 'ACTIVE');
       let sqlN = null;
       if (it && it.account) {
