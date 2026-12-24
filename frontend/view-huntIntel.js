@@ -249,14 +249,19 @@
     return p;
   }
   function hiLoad(force) {
-    var p = hiParams(), seq = ++HI_SEQ;
+    var p = hiParams(), seq = ++HI_SEQ; HI.boardErr = '';
+    /* 24 Dec (measured live: the page waited 5 s for the whole board before it drew anything): the winners kept on
+       this device are on screen at once, the fresh winners replace them in about a second, and the board's own
+       figures fill in when it lands — nothing waits for the slowest answer any more */
+    if (!force && !HI.win && typeof cacheRead === 'function') { var hw = cacheRead('hiWinners', { preset: HI.preset }); if (hw && hw.rows) { HI.win = hw; HI.winPreset = HI.preset; HI.winAt = 0; HI.winErr = ''; } }
     var had = !force && typeof cacheRead === 'function' ? cacheRead('hiBoard', p) : null;
     if (had) { HI.data = had; hiPaintAll(); }
     else if (HI.data && (p.q || p.kw)) { HI.loading = true; hiPaintBody(); }
+    else if (!HI.data && HI.win) hiPaintAll();
     hiLoadWin(force);
     api('hiBoard', p).then(function (d) {
       if (seq !== HI_SEQ) return;                       /* a newer search is on its way */
-      var wasLoading = HI.loading; HI.loading = false;
+      var wasLoading = HI.loading; HI.loading = false; HI.boardErr = '';
       if (typeof cacheWrite === 'function') { try { cacheWrite('hiBoard', p, d); } catch (e) {} }
       /* 21 Dec: the same board again (same build time, same search) is not repainted — a repaint threw away clicks */
       var same = !wasLoading && HI.data && d && HI.data.at && d.at === HI.data.at && JSON.stringify(HI.data.search || null) === JSON.stringify(d.search || null);
@@ -264,8 +269,11 @@
     }).catch(function (e) {
       HI.loading = false;
       if (HI.data) { toast('Showing the last board — could not refresh: ' + e.message); return; }
+      HI.boardErr = e.message;
       setHTML('hiTiles', '');
-      setHTML('hiBody', '<div class="hu-empty">The board could not load.<span>' + esc(e.message) + '</span></div>');
+      /* the winners are on screen: they stay; the board's failure is said once, and again where the board is asked for */
+      if (HI.win && HI.tab === 'opps' && HI.view === 'win' && $('hiAllN')) { toast('The winners are shown. The full board could not load: ' + e.message); return; }
+      hiPaintBody();
     });
   }
   /* the drop-ship winners (the view Opportunities opens on): its own answer, kept two minutes */
@@ -274,28 +282,39 @@
     var preset = HI.preset;
     api('hiWinners', { preset: preset }).then(function (d) {
       if (preset !== HI.preset) return;
+      /* the same winners again (the device's copy was already on screen) are not redrawn: a redraw closes an open row */
+      var same = !!(HI.win && HI.winPreset === preset && HI.painted === 'opps' && $('hiAllN') && JSON.stringify(HI.win.rows) === JSON.stringify(d.rows));
       HI.win = d; HI.winAt = Date.now(); HI.winPreset = preset; HI.winErr = '';
-      hiPaintBrief();
-      if (HI.tab === 'opps' && HI.view === 'win' && HI.data && $('hiBody')) hiPaintOpps($('hiBody'));
-    }).catch(function (e) { HI.winErr = e.message; if (HI.tab === 'opps' && HI.view === 'win' && HI.data && $('hiBody')) hiPaintOpps($('hiBody')); });
+      if (typeof cacheWrite === 'function') { try { cacheWrite('hiWinners', { preset: preset }, d); } catch (e) {} }
+      hiPaintBrief(); hiPaintTabs();
+      if (!same && HI.tab === 'opps' && HI.view === 'win' && $('hiBody')) { HI.painted = 'opps'; hiPaintOpps($('hiBody')); }
+    }).catch(function (e) { HI.winErr = e.message; if (HI.tab === 'opps' && HI.view === 'win' && !HI.win && $('hiBody')) hiPaintOpps($('hiBody')); });
   }
 
   /* the board refresh repaints the tiles; the tabs that load their own data are not redrawn by it (a redraw would
      wipe keywords being typed) */
-  function hiPaintAll() { hiPaintTiles(); hiPaintBrief(); hiPaintTabs(); if (!(['fresh', 'deep', 'seasons', 'sellers'].indexOf(HI.tab) >= 0 && HI.painted === HI.tab && $('hiBody'))) hiPaintBody(); }
+  function hiPaintAll() {
+    hiPaintTiles(); hiPaintBrief(); hiPaintTabs();
+    if (['fresh', 'deep', 'seasons', 'sellers'].indexOf(HI.tab) >= 0 && HI.painted === HI.tab && $('hiBody')) return;
+    /* the winners list is already on screen: the board that lands under it fills in its own count and redraws nothing */
+    if (HI.tab === 'opps' && HI.view === 'win' && HI.win && HI.data && HI.painted === 'opps' && $('hiAllN')) { $('hiAllN').textContent = (HI.data.rows || []).length; return; }
+    hiPaintBody();
+  }
 
   /* the day in one line: each figure opens the view it counts */
   function hiPaintBrief() {
     var el = $('hiBrief'); if (!el) return;
     var d = HI.data || {}, w = (HI.win || {}).brief || null, b = d.brief || {}, pl = d.pipeline || {}, evs = (d.events || []).filter(function (e) { return !e.supply; }), ev = evs.filter(function (e) { return e.stage === 'hunt now' || e.stage === 'list now'; })[0] || evs.filter(function (e) { return e.stage === 'coming'; })[0] || null, sup = (d.events || []).filter(function (e) { return e.supply && e.days_left <= 45; })[0] || null;
-    if (!HI.data) { el.innerHTML = ''; return; }
+    if (!HI.data && !HI.win) { el.innerHTML = ''; return; }
+    var has = !!HI.data, wb = (HI.win || {}).brief || {};
+    if (!has) b = { win15: wb.win15, win30: wb.win30 };
     var stat = function (cls, n, label, go) { return '<div class="hi-stat ' + cls + (go ? ' go' : '') + '"' + (go ? ' data-go="' + go + '"' : '') + '><b>' + n + '</b>' + label + '</div>'; };
     el.innerHTML =
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners<br>' + (b.win15 || 30) + ' sold in 15 days or ' + (b.win30 || 60) + ' in 30', 'win') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising<br>young and on that pace', 'rising') +
-      stat('gold', hiInt((w ? w.identical : 0) + (b.identical || 0)), 'identical supplier<br>found by picture', 'ident') +
-      stat('', hiInt(pl.pictured_24h), 'picture searches in 24 h<br>' + hiInt(pl.waiting) + ' queued', '') +
-      stat('', hiInt(b.profit_ok), 'complete rows at \u00a3' + ((d.rules && d.rules[HI.preset] && d.rules[HI.preset].min_profit) || 4) + '+ profit<br>by the company calculator', 'profit') +
+      stat('gold', has ? hiInt((w ? w.identical : 0) + (b.identical || 0)) : '\u2026', 'identical supplier<br>found by picture', 'ident') +
+      stat('', has ? hiInt(pl.pictured_24h) : '\u2026', 'picture searches in 24 h<br>' + (has ? hiInt(pl.waiting) : '\u2026') + ' queued', '') +
+      stat('', has ? hiInt(b.profit_ok) : '\u2026', 'complete rows at \u00a3' + hiMinProfit() + '+ profit<br>by the company calculator', 'profit') +
       (ev ? stat(ev.stage === 'hunt now' ? 'ok' : ev.stage === 'list now' ? 'warn' : '', ev.days_left + ' d', esc(ev.name) + '<br>' + esc(ev.stage) + ' \u00b7 live by ' + esc(hiDate(ev.live_by)), 'seasons') : '') +
       (sup ? stat('warn', sup.days_left + ' d', 'Chinese New Year<br>suppliers close: check stock', 'seasons') : '');
     el.querySelectorAll('[data-go]').forEach(function (x) {
@@ -315,6 +334,7 @@
   }
 
   function hiPaintTiles() {
+    if (!HI.data) { setHTML('hiTiles', ''); return; }
     var d = HI.data || {}, c = d.counts || {}, b = d.budget || {}, kws = d.keywords || [];
     var active = kws.filter(function (k) { return Number(k.active) === 1; }).length;
     var scanned = kws.filter(function (k) { return k.last_scan; }).length;
@@ -343,7 +363,7 @@
     if (HI.tab === 'deep') { hiPaintDeep(box); return; }
     if (HI.tab === 'seasons') { hiPaintSeasons(box); return; }
     if (HI.tab === 'sellers') { hiPaintSellers(box); return; }
-    if (!HI.data) { HI.painted = ''; box.innerHTML = '<div class="spinner"></div>'; return; }
+    if (!HI.data && !(HI.tab === 'opps' && HI.view === 'win' && HI.win)) { HI.painted = ''; box.innerHTML = HI.boardErr ? '<div class="hu-empty">The board could not load.<span>' + esc(HI.boardErr) + '</span></div>' : '<div class="spinner"></div>'; return; }
     if (HI.tab === 'opps') hiPaintOpps(box);
     else if (HI.tab === 'keywords') hiPaintKeywords(box);
     else if (HI.tab === 'watch') hiPaintWatch(box);
@@ -529,16 +549,16 @@
     });
   }
   function hiPaintOpps(box) {
-    var d = HI.data, f = HI.f, all = HI.view !== 'win';
+    var d = HI.data || {}, has = !!HI.data, f = HI.f, all = HI.view !== 'win';
     var rows = hiViewRows(), wn = HI.win ? HI.win.rows.length : null;
     var cnt = function (fn) { return rows.filter(fn).length; };
     var list = hiFilterRows();
     var typing = document.activeElement && document.activeElement.id === 'hiQ';
     var sr = all ? (d.search || null) : null, qNow = hiS(f.q).trim();
-    var big = (d.brief || {}).seller_max || 50000;
+    var big = (d.brief || {}).seller_max || ((HI.win || {}).brief || {}).seller_max || 50000;
     var h = '<div class="hi-row"><span class="lab">Show</span>' +
         '<button class="hi-box big' + (!all ? ' on' : '') + '" data-view="win">Drop-ship winners' + (wn != null ? ' <b>' + wn + '</b>' : '') + '<small>30 sold in 15 days or 60 in 30 · sellers under ' + hiInt(big) + ' feedback</small></button>' +
-        '<button class="hi-box big' + (all ? ' on' : '') + '" data-view="all">All opportunities <b>' + (d.rows || []).length + '</b><small>every complete row, scored · supplier read</small></button>' +
+        '<button class="hi-box big' + (all ? ' on' : '') + '" data-view="all">All opportunities <b id="hiAllN">' + (has ? (d.rows || []).length : '\u2026') + '</b><small>every complete row, scored · supplier read</small></button>' +
         '<input class="hi-in" id="hiQ" placeholder="' + (all ? 'search all ' + hiInt((d.counts || {}).n) + ' UK listings, or type a new keyword' : 'find among the winners, or type a new keyword') + '" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:300px"></div>' +
       '<div class="hi-row"><span class="lab">Status</span>' + hiBoxes([
         ['all', 'All', rows.length], ['open', 'Undecided', cnt(function (r) { return r.status !== 'skip' && r.status !== 'hunted'; })],
@@ -568,9 +588,10 @@
           '<button class="btn-gold" id="hiResearch" style="margin-left:auto">Research “' + esc(qNow) + '” on eBay now</button><span class="hi-hint" style="margin:0">searches eBay UK and reads the top sold counts — about 10 s</span>') + '</div>';
     }
     var foot = all
-      ? '<div class="hi-hint" style="margin:8px 0 0">All opportunities = only complete rows: UK sellers, eBay\u2019s sold count read (every option added up), a supplier read with its price, and nothing we already list or have hunted. ' + hiInt((d.pipeline || {}).waiting) + ' more selling UK listings are queued for their picture search.' + (sr && sr.waiting_supplier ? ' For this search: ' + hiInt(sr.waiting_supplier) + ' waiting for a supplier.' : '') + ' Cost = the supplier\u2019s real price where read, else ' + Math.round((d.ctx.cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + (d.ctx.cost_ratio_n || 0) + ' approved hunts). Fees and profit follow the company calculator; ads = what our own campaigns paid per order (\u00a3' + Number(d.ctx.ad_cost_fleet || 2).toFixed(2) + ') plus VAT.</div>'
+      ? '<div class="hi-hint" style="margin:8px 0 0">All opportunities = only complete rows: UK sellers, eBay\u2019s sold count read (every option added up), a supplier read with its price, and nothing we already list or have hunted. ' + hiInt((d.pipeline || {}).waiting) + ' more selling UK listings are queued for their picture search.' + (sr && sr.waiting_supplier ? ' For this search: ' + hiInt(sr.waiting_supplier) + ' waiting for a supplier.' : '') + ' Cost = the supplier\u2019s real price where read, else ' + Math.round(((d.ctx || {}).cost_ratio || 0.42) * 100) + '% of the eBay price (the median of our own ' + ((d.ctx || {}).cost_ratio_n || 0) + ' approved hunts). Fees and profit follow the company calculator; ads = what our own campaigns paid per order (\u00a3' + Number((d.ctx || {}).ad_cost_fleet || 2).toFixed(2) + ') plus VAT.</div>'
       : '<div class="hi-hint" style="margin:8px 0 0">Drop-ship winners = UK listings that sold <b>30+ in 15 days or 60+ in 30</b> (or are young and on that pace: Rising), from sellers under ' + hiInt(big) + ' feedback, any category, never a product we list. “15 / 30 days” says how each figure is known: <b>counted</b> (the listing is younger than the window), <b>measured</b> (between two readings of eBay\u2019s sold counter) or an <b>average</b> since it was listed until the second reading lands. A winner shows here at once; its AliExpress picture search runs first in the queue. Where no supplier is read yet the cost is an estimate, and the Cost cell says so.</div>';
-    if (HI.loading && all) h += '<div class="spinner"></div>';
+    if (!has && all && HI.boardErr) h += '<div class="hu-empty">The board could not load.<span>' + esc(HI.boardErr) + '</span></div>';
+    else if ((HI.loading || !has) && all) h += '<div class="spinner"></div>';
     else if (!all && !HI.win) h += HI.winErr ? '<div class="hu-empty">The winners could not load.<span>' + esc(HI.winErr) + '</span></div>' : '<div class="spinner"></div>';
     else if (!rows.length && all && (sr || qNow.length >= 3)) h += '<div class="hu-empty">Nothing on record matches yet.<span>Press “Research on eBay now” above — the listings arrive scored in about 10 seconds.</span></div>';
     else if (!rows.length && all) h += '<div class="hu-empty">No complete rows yet.<span>' + hiInt((d.pipeline || {}).waiting) + ' selling UK listings are queued for their AliExpress picture search. Each one appears here the moment its supplier is read. Drop-ship winners, New & selling and Deep research show eBay\u2019s side at once.</span></div>';
@@ -746,7 +767,7 @@
         line('Supplier cost' + (sc.cost_src === 'estimate' ? ' (estimated)' : sc.cost_src === 'reader' ? ' (read on AliExpress)' : ' (' + esc(sc.cost_src || '') + ')'), sc.cost, '−') +
         line('Ads per order + 20% VAT', k.cpc_tot != null ? k.cpc_tot : sc.ad_cost * 1.2, '−') +
         '<div class="r t big"><span>Net profit</span><b style="color:' + (sc.profit >= minP ? 'var(--ok)' : sc.profit > 0 ? 'var(--warn)' : 'var(--bad)') + '">' + hiGbp(sc.profit) + '</b></div></div>' +
-        '<div class="hi-hint">Category: <b>' + esc(k.cat || '') + '</b> (picked from ' + esc(k.cat_by === 'title' ? 'the title' : k.cat_by === 'default' ? 'the default — no rule matched' : 'the eBay category') + '). Ads = ' + ((HI.data && HI.data.ctx && Number(HI.data.ctx.ad_cost_fleet) > 0) ? 'what our own campaigns paid per order in 60 days' : 'the Criteria figure, until our own campaigns hold 50 orders') + ' (' + hiGbp(sc.ad_cost) + ' ex VAT).' +
+        '<div class="hi-hint">Category: <b>' + esc(k.cat || '') + '</b> (picked from ' + esc(k.cat_by === 'title' ? 'the title' : k.cat_by === 'default' ? 'the default — no rule matched' : 'the eBay category') + '). Ads = ' + ((((HI.data || HI.win || {}).ctx) && Number((HI.data || HI.win).ctx.ad_cost_fleet) > 0) ? 'what our own campaigns paid per order in 60 days' : 'the Criteria figure, until our own campaigns hold 50 orders') + ' (' + hiGbp(sc.ad_cost) + ' ex VAT).' +
           (sc.cost > 0 ? ' Profit is <b>' + Math.round(sc.profit / sc.cost * 100) + '%</b> on the cost' + (price > 0 ? ', <b>' + Math.round(sc.profit / price * 100) + '%</b> of the price.' : '.') : '') + '</div>' +
         (agree === true ? '<div class="hi-hint" style="color:var(--ok)">✓ Re-worked here by the calculator in Tools: the same ' + hiGbp(mine.net) + '.</div>' : agree === false ? '<div class="hi-gate">The calculator in Tools gives ' + hiGbp(mine.net) + ' for these figures — tell Hasib, the two must agree.</div>' : '') +
         (k.earn != null ? '<div class="hi-hint">For ' + hiGbp(minP) + ' profit the supplier may cost at most <b>' + hiGbp(Math.max(0, k.earn - (k.cpc_tot != null ? k.cpc_tot : sc.ad_cost * 1.2) - minP)) + '</b> delivered.</div>' : '') +

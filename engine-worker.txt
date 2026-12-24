@@ -35782,21 +35782,41 @@ function hiTokens(s) {
   for (const w of String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ')) { if (w.length > 2 && !HI_STOP[w] && !seen[w]) { seen[w] = 1; out.push(w); } }
   return out;
 }
+/* 24 Dec 2026 (measured on the live board: 5 s an answer, a 12 s time-out on a cold start): this ran 1.3 million times
+   an answer — every row against every fleet title and every approved hunt — and built two throw-away objects each
+   time. The same sum, in the same order, to the same last digit, without them; and hiIdxNear below hands the callers
+   only the titles that share a word, so a row is compared with a few dozen titles instead of two thousand. */
 function hiSim(a, b, idf) {
-  if (!a.length || !b.length) return 0;
-  const inB = {}; for (const w of b) inB[w] = 1;
-  let hit = 0, tot = 0; const seen = {};
-  for (const w of a) { const x = idf && idf[w] || 1; tot += x; if (inB[w]) hit += x; seen[w] = 1; }
-  for (const w of b) if (!seen[w]) tot += idf && idf[w] || 1;
+  const na = a.length, nb = b.length;
+  if (!na || !nb) return 0;
+  let hit = 0, tot = 0;
+  for (let i = 0; i < na; i++) { const w = a[i], x = idf && idf[w] || 1; tot += x; if (b.indexOf(w) >= 0) hit += x; }
+  for (let j = 0; j < nb; j++) { const w = b[j]; if (a.indexOf(w) < 0) tot += idf && idf[w] || 1; }
   return tot ? hit / tot : 0;
+}
+/* a word index over a list of token lists: post[w] = the places that hold w, tot[i] = the summed weight of list i */
+function hiIdxBuild(lists, idf) {
+  const post = Object.create(null), tot = new Float64Array(lists.length);
+  for (let i = 0; i < lists.length; i++) { let t = 0; for (const w of lists[i]) { t += idf && idf[w] || 1; (post[w] = post[w] || []).push(i); } tot[i] = t; }
+  return { post, tot, acc: new Float64Array(lists.length), n: lists.length };
+}
+/* the places whose likeness to toks can reach `floor` (set a hair under the caller's bar), in their own order. The
+   caller still works the exact hiSim on these — this only spares it the titles that share no word, or too few. */
+function hiIdxNear(toks, idx, idf, floor) {
+  if (!idx || !idx.n || !toks.length) return [];
+  const acc = idx.acc, touched = []; let ta = 0;
+  for (const w of toks) { const x = idf && idf[w] || 1; ta += x; const l = idx.post[w]; if (!l) continue; for (let k = 0; k < l.length; k++) { const i = l[k]; if (acc[i] === 0) touched.push(i); acc[i] += x; } }
+  const out = [];
+  for (const i of touched) { const h = acc[i]; acc[i] = 0; if (h / (ta + idx.tot[i] - h) >= floor) out.push(i); }
+  return out.sort((x, y) => x - y);
 }
 
 /* ---------- the fleet index: every supplier link and listing title the six accounts already have ---------- */
 async function hiFleetIndex(env) {
   const hit = HOTMEM.get('hi:fleet');
   if (hit && Date.now() - hit.at < 3600000) return hit.v;
-  const v = { items: [], hunts: [], idf: {}, at: new Date().toISOString() };
-  const df = {}; let n = 0;
+  const v = { items: [], hunts: [], idf: Object.create(null), at: new Date().toISOString() };
+  const df = Object.create(null); let n = 0;
   const add = (toks) => { n++; for (const w of toks) df[w] = (df[w] || 0) + 1; };
   try {
     const its = await env.DB.prepare("SELECT i.item_id, i.account, i.title, i.d28, i.d90 FROM supplier_items i").all();
@@ -35839,10 +35859,27 @@ async function hiFleetIndex(env) {
 /* the closest title we have ever listed or hunted (≥ 0.6 alike) — only titles sharing a rarer word are compared */
 function hiOwnMatch(toks, fleet) {
   if (!fleet.own || !fleet.own.length) return null;
-  const hits = {};
-  for (const w of toks) { const l = fleet.ownIdx[w]; if (!l || l.length > 3000) continue; for (const i of l) hits[i] = (hits[i] || 0) + 1; }
-  let best = null, bs = 0;
-  for (const i in hits) { if (hits[i] < 2) continue; const o = fleet.own[i]; const s = hiSim(toks, o.toks, fleet.idf); if (s > bs) { bs = s; best = o; } }
+  /* 24 Dec: the same answer as before (the most alike title sharing two rarer words, 0.6 or more; the earlier title
+     on a tie), counted in two number arrays kept on the fleet instead of an object per call, and the exact likeness
+     is worked only for a title that could still reach 0.6 if every very common word were shared too */
+  if (!fleet.ownCnt) {
+    fleet.ownCnt = new Uint16Array(fleet.own.length); fleet.ownAcc = new Float64Array(fleet.own.length); fleet.ownTot = new Float64Array(fleet.own.length);
+    for (let i = 0; i < fleet.own.length; i++) { let t = 0; for (const w of fleet.own[i].toks) t += fleet.idf && fleet.idf[w] || 1; fleet.ownTot[i] = t; }
+  }
+  const cnt = fleet.ownCnt, acc = fleet.ownAcc, touched = []; let ta = 0, common = 0;
+  for (const w of toks) {
+    const x = fleet.idf && fleet.idf[w] || 1; ta += x;
+    const l = fleet.ownIdx[w]; if (!l) continue;
+    if (l.length > 3000) { common += x; continue; }
+    for (let k = 0; k < l.length; k++) { const i = l[k]; if (cnt[i] === 0) touched.push(i); cnt[i]++; acc[i] += x; }
+  }
+  let best = null, bs = 0, bi = -1;
+  for (const i of touched) {
+    const c = cnt[i], h = acc[i] + common; cnt[i] = 0; acc[i] = 0;
+    if (c < 2 || h / (ta + fleet.ownTot[i] - h) < 0.59) continue;
+    const s = hiSim(toks, fleet.own[i].toks, fleet.idf);
+    if (s > bs || (best && s === bs && i < bi)) { bs = s; best = fleet.own[i]; bi = i; }
+  }
   return best && bs >= 0.6 ? { sim: bs, ref: best.ref, account: best.account, title: best.title, kind: best.kind } : null;
 }
 function hiPriceGbp(s) { const m = String(s || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)/); return m ? Number(m[1]) : -1; }
@@ -35851,7 +35888,10 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
   const toks = hiTokens(c.title);
   const out = { source: 'none', matches: [], our_match: '', our_sim: 0, cost: -1, cost_src: 'estimate', reader: [], suppliers_ok: 0, note: '' };
   let best = null;
-  for (const it of fleet.items) {
+  /* only the fleet titles and hunts that can reach the 0.45 bar are compared (the word index, built once per fleet read) */
+  if (!fleet.itemIdx) { fleet.itemIdx = hiIdxBuild(fleet.items.map(x => x.toks), fleet.idf); fleet.huntIdx = hiIdxBuild(fleet.hunts.map(x => x.toks), fleet.idf); }
+  for (const ii of hiIdxNear(toks, fleet.itemIdx, fleet.idf, 0.44)) {
+    const it = fleet.items[ii];
     const s = hiSim(toks, it.toks, fleet.idf);
     if (s >= 0.6 && s > out.our_sim) { out.our_sim = s; out.our_match = it.item_id; out.our_account = it.account; out.our_title = it.title; out.our_d28 = it.d28; }
     if (s >= 0.45 && it.links.length) {
@@ -35861,7 +35901,8 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
       }
     }
   }
-  for (const h of fleet.hunts) {
+  for (const hi of hiIdxNear(toks, fleet.huntIdx, fleet.idf, 0.44)) {
+    const h = fleet.hunts[hi];
     const s = hiSim(toks, h.toks, fleet.idf);
     if (s >= 0.45) h.links.forEach((u, i) => out.matches.push({ kind: 'hunt', sim: Math.round(s * 100), hunt_id: h.hunt_id, title: h.title, slot: i + 1, url: u, price: h.source_price > 0 ? String(h.source_price) : '', account: h.account }));
   }
@@ -36110,7 +36151,8 @@ function hiScore(c, rules, ctxN, sup, kwRow) {
   if (Number(c.seller_fb) >= 0 && Number(c.seller_fb) < rules.seller_fb_min) { pts -= w.risk * 0.3; risks.push('competitor feedback ' + c.seller_fb + '%'); }
   if (ctxN.policy_tokens && ctxN.policy_tokens.length) {
     const toks = hiTokens(c.title);
-    if (ctxN.policy_tokens.some(t => hiSim(toks, t, null) >= 0.5)) { pts = 0; risks.push('resembles an item eBay removed before (policy archive)'); gates.push('policy-archive lookalike'); }
+    if (!ctxN.polIdx) ctxN.polIdx = hiIdxBuild(ctxN.policy_tokens, null);
+    if (hiIdxNear(toks, ctxN.polIdx, null, 0.49).some(i => hiSim(toks, ctxN.policy_tokens[i], null) >= 0.5)) { pts = 0; risks.push('resembles an item eBay removed before (policy archive)'); gates.push('policy-archive lookalike'); }
   }
   /* 20 Dec (owner: "build all 10"): a Pokémon lamp sat at #1 — brands, characters and "for <BRAND>" spares are
      an IP / VeRO risk: flagged, and the whole score capped at 40 so they leave the top of the board */
@@ -37259,20 +37301,39 @@ async function hiBoard(env, p, ctx) {
      at once — its supplier column says identical / close / title only, or that its picture search is queued. */
   const mode = p && (p.mode === 'deep' || p.mode === 'fresh' || p.mode === 'winners') ? p.mode : 'complete';
   const HAS_SUP = "(EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = hi_candidates.item_id AND s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0) OR supplier_json LIKE '%\"cost_src\":\"fleet\"%' OR supplier_json LIKE '%\"cost_src\":\"hunt\"%')";
+  /* 24 Dec 2026 (measured live: the page asks for the winners and the board together, and each built every list
+     below): the keywords are read for every mode; the board's own lists only by a mode that shows them — the winners'
+     answer needs none. The count of every tracked listing walks the whole table (129,000 rows, about 50,000 more a
+     day), so it is kept in hi_meta for twenty minutes for all isolates; the counts that move on a click (shortlisted,
+     hunted) and the ones the index answers (sold read, pace measured) are read with the board. */
+  const light = mode === 'winners';
   if (!base || Date.now() - base.at > 180000) {
+    const kws0 = (await env.DB.prepare('SELECT * FROM hi_keywords ORDER BY active DESC, kw').all().catch(() => ({ results: [] }))).results || [];
+    const cur = HOTMEM.get(key);
+    if (cur && Date.now() - cur.at <= 180000) base = cur;   /* another request filled it meanwhile */
+    else { base = { at: Date.now(), kws: kws0, full: false, cands: [], readerCands: [], counts: {}, log: [], pipeline: null }; HOTMEM.set(key, base); }
+  }
+  if (!light && !base.full) {
     const cut21 = new Date(Date.now() - 21 * 86400000).toISOString();
-    const kws = (await env.DB.prepare('SELECT * FROM hi_keywords ORDER BY active DESC, kw').all().catch(() => ({ results: [] }))).results || [];
     const cands = (await env.DB.prepare("SELECT * FROM hi_candidates WHERE status NOT IN ('ended') AND location = 'GB' AND sold >= 0 AND our_match = '' AND last_seen >= ?1 AND " + HAS_SUP + " ORDER BY CASE WHEN status = 'shortlist' THEN 0 ELSE 1 END, score DESC, vel7 DESC LIMIT 600").bind(cut21).all().catch(() => ({ results: [] }))).results || [];
     const readerCands = (await env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE found_at >= ?1 AND pid != 'none' ORDER BY passes DESC, sold DESC").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
-    const counts = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'shortlist' THEN 1 ELSE 0 END) AS shortlisted, SUM(CASE WHEN status = 'hunted' THEN 1 ELSE 0 END) AS hunted, SUM(CASE WHEN first_seen >= ?1 THEN 1 ELSE 0 END) AS new_7d, SUM(CASE WHEN sold >= 0 THEN 1 ELSE 0 END) AS read_n, SUM(CASE WHEN vel7 >= 0 THEN 1 ELSE 0 END) AS vel_n, SUM(CASE WHEN our_match != '' THEN 1 ELSE 0 END) AS ours FROM hi_candidates WHERE status != 'ended' AND location = 'GB'").bind(new Date(Date.now() - 7 * 86400000).toISOString()).first().catch(() => ({}));
+    let whole = null; const kept = await hiMetaGet(env, 'board:counts');
+    if (kept && kept.at && Date.now() - Date.parse(kept.at) < 1200000) { try { whole = JSON.parse(kept.v); } catch (e) { whole = null; } }
+    if (!whole) {
+      whole = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN first_seen >= ?1 THEN 1 ELSE 0 END) AS new_7d, SUM(CASE WHEN our_match != '' THEN 1 ELSE 0 END) AS ours FROM hi_candidates WHERE status != 'ended' AND location = 'GB'").bind(new Date(Date.now() - 7 * 86400000).toISOString()).first().catch(() => null);
+      if (whole) await hiMetaSet(env, 'board:counts', JSON.stringify(whole));
+    }
+    /* +location: the status index answers this one (a handful of rows), not the location index (every row) */
+    const picks = await env.DB.prepare("SELECT SUM(CASE WHEN status = 'shortlist' THEN 1 ELSE 0 END) AS shortlisted, SUM(CASE WHEN status = 'hunted' THEN 1 ELSE 0 END) AS hunted FROM hi_candidates WHERE status IN ('shortlist', 'hunted') AND +location = 'GB'").first().catch(() => null);
+    const readN = await env.DB.prepare("SELECT COUNT(*) AS read_n, SUM(CASE WHEN vel7 >= 0 THEN 1 ELSE 0 END) AS vel_n FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND status != 'ended'").first().catch(() => null);
+    const counts = { n: whole ? Number(whole.n) || 0 : 0, shortlisted: picks ? Number(picks.shortlisted) || 0 : 0, hunted: picks ? Number(picks.hunted) || 0 : 0, new_7d: whole ? Number(whole.new_7d) || 0 : 0, read_n: readN ? Number(readN.read_n) || 0 : 0, vel_n: readN ? Number(readN.vel_n) || 0 : 0, ours: whole ? Number(whole.ours) || 0 : 0 };
     /* the supplier pipeline: UK listings that sell and score, still waiting for their AliExpress search, and the pace */
     /* 24 Dec: "waiting" = still waiting for its PICTURE search (a title-only reading no longer counts as searched) */
     const pipe = await env.DB.prepare("SELECT COUNT(*) AS waiting FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.score >= 45 AND c.last_seen >= ?1 AND c.pic_at = '' AND (c.supplier_json = '' OR c.supplier_json NOT LIKE '%\"source\":\"fleet\"%')").bind(cut21).first().catch(() => null);
-    const picd = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN pic_at >= ?1 THEN 1 ELSE 0 END) AS d1 FROM hi_candidates WHERE pic_at != ''").bind(new Date(Date.now() - 86400000).toISOString()).first().catch(() => null);
+    const picd = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN pic_at >= ?1 THEN 1 ELSE 0 END) AS d1 FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND pic_at != ''").bind(new Date(Date.now() - 86400000).toISOString()).first().catch(() => null);
     const pace = await env.DB.prepare("SELECT COUNT(DISTINCT item_id) AS n FROM hi_supplier_cands WHERE found_at >= ?1").bind(new Date(Date.now() - 86400000).toISOString()).first().catch(() => null);
     const log = (await env.DB.prepare('SELECT * FROM hi_scan_log ORDER BY id DESC LIMIT 12').all().catch(() => ({ results: [] }))).results || [];
-    base = { at: Date.now(), kws, cands, readerCands, counts: counts || {}, log, pipeline: { waiting: pipe ? Number(pipe.waiting) || 0 : 0, searched_24h: pace ? Number(pace.n) || 0 : 0, pictured: picd ? Number(picd.n) || 0 : 0, pictured_24h: picd ? Number(picd.d1) || 0 : 0 } };
-    HOTMEM.set(key, base);
+    Object.assign(base, { cands, readerCands, counts, log, pipeline: { waiting: pipe ? Number(pipe.waiting) || 0 : 0, searched_24h: pace ? Number(pace.n) || 0 : 0, pictured: picd ? Number(picd.n) || 0 : 0, pictured_24h: picd ? Number(picd.d1) || 0 : 0 }, full: true });
   }
   const rules = await hiRules(env), ctxN = await hiContext(env), fleet = await hiFleetIndex(env);
   const kwBy = {}; for (const k of base.kws) kwBy[k.kw] = k;
@@ -37346,9 +37407,9 @@ async function hiBoard(env, p, ctx) {
   rows = hiCollapse(rows, fleet.idf);
   if (search) search.matched = rows.length;
   if (search) search.waiting_supplier = mode === 'complete' ? waitingHere : 0;
-  const budget = await hiBudget(env);
-  const reader = await hiMetaGet(env, 'reader:last');
-  const time = await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
+  const budget = light ? null : await hiBudget(env);
+  const reader = light ? null : await hiMetaGet(env, 'reader:last');
+  const time = light ? null : await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
   const shown = rows.slice(0, search ? 600 : 400);
   /* the day's brief, counted on the rows this answer carries: the owner's bar (30 in 15 days or 60 in 30) on a
      drop-ship-size seller, how many of those have the identical product found by picture, and the best profit */
@@ -37360,7 +37421,7 @@ async function hiBoard(env, p, ctx) {
     keywords: base.kws.map(k => ({ kw: k.kw, category: k.category, source: k.source, added_by: String(k.added_by || '').split('@')[0], active: k.active, last_scan: k.last_scan, scans: k.scans, total_results: k.total_results, prev_results: k.prev_results, new_7d: k.new_7d, best: k.best, note: k.note })), counts: base.counts, log: base.log, budget,
     /* 24 Dec 2026 (owner: "What the AliExpress API adds is for management only"): the list travels to management alone */
     waiting: canManage ? HI_WAITING : [],
-    chrome_last: ((await env.DB.prepare("SELECT MAX(eyes_at) AS t, COUNT(*) AS n FROM supplier_links WHERE eyes_note LIKE '%Hasib''s Chrome%'").first().catch(() => null)) || {}),
+    chrome_last: light ? {} : ((await env.DB.prepare("SELECT MAX(eyes_at) AS t, COUNT(*) AS n FROM supplier_links WHERE eyes_note LIKE '%Hasib''s Chrome%'").first().catch(() => null)) || {}),
     ctx: { cost_ratio: ctxN.cost_ratio, cost_ratio_n: ctxN.cost_ratio_n, ad_cost_fleet: ctxN.ad_cost_fleet, ad_n: ctxN.ad_n, ad_cost_by_cat: ctxN.ad_cost_by_cat, fleet_items: fleet.items.length, fleet_hunts: fleet.hunts.length },
     reader: reader ? { at: reader.at, note: reader.v } : null, time: time ? { n: Number(time.n) || 0, avg_min: round2(time.avg_min) } : null,
     /* the UK selling dates inside four months, for the day's brief (the Seasons tab carries the whole year) */
@@ -37372,12 +37433,20 @@ async function hiBoard(env, p, ctx) {
 /* near-duplicates on the board: a row 80%+ alike to a better row already kept (same product, other colour or seller)
    folds into it as "N alike" — the hunter sees one product once */
 function hiCollapse(rows, idf) {
-  const kept = [];
+  /* 24 Dec: the first kept row 0.8 alike, as before — found through a word index of the kept rows, so a row is
+     compared with the few that share its words instead of with every row above it */
+  const kept = [], post = Object.create(null), tot = [], acc = new Float64Array(Math.min(rows.length, 600) + 1);
   for (const r of rows) {
-    const toks = hiTokens(r.title);
-    const twin = kept.find(k => hiSim(toks, k._t, idf) >= 0.8);
+    const toks = hiTokens(r.title), touched = []; let ta = 0;
+    for (const w of toks) { const x = idf && idf[w] || 1; ta += x; const l = post[w]; if (!l) continue; for (let k = 0; k < l.length; k++) { const i = l[k]; if (acc[i] === 0) touched.push(i); acc[i] += x; } }
+    const near = [];
+    for (const i of touched) { const h = acc[i]; acc[i] = 0; if (h / (ta + tot[i] - h) >= 0.79) near.push(i); }
+    near.sort((x, y) => x - y);
+    let twin = null;
+    for (const i of near) { if (hiSim(toks, kept[i]._t, idf) >= 0.8) { twin = kept[i]; break; } }
     if (twin) { twin.alike = (twin.alike || 0) + 1; continue; }
-    r._t = toks; kept.push(r);
+    const at = kept.length; r._t = toks; kept.push(r); tot.push(ta);
+    for (const w of toks) (post[w] = post[w] || []).push(at);
     if (kept.length >= 600) break;
   }
   kept.forEach(r => { delete r._t; });

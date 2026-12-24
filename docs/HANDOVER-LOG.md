@@ -2260,3 +2260,40 @@ On Windows, `node --check engine/worker.js` passed a file with a missing bracket
 - **Rule for the next hand.** A fee band or category changed in `frontend/view-calculator.js` must be changed between
   `HI-CALC-BEGIN` and `HI-CALC-END` as well (the suite fails otherwise). The picture search runs only in the resident reader
   on the office PC; nothing on that PC was changed — the page code it runs is the Engine's.
+
+## 2026-12-24 21:07 UTC · WINDOWS · Hunting board: 5 s an answer and a 12 s time-out, measured and removed
+
+**Measured first (live, right after the rebuild went out).** `hiBoard` answered in 5.1-6.2 s every time and `hiWinners`
+in 1.6-2.1 s; two page loads hit the page's 12 s limit ("the Engine is taking long on this screen"). A local profile at
+live size (128,943 tracked listings, 3,489 with a sold count, 873 fleet titles, 1,367 approved hunts, 30,000 own titles)
+put the SQL at 0.3 s and everything else in one function: `hiSim` ran about 1.3 million times an answer — every row
+against every fleet title and every hunt in `hiSupplierFor`, the policy archive in `hiScore`, the fold in `hiCollapse` —
+and built two objects each time. The board grew slow as it filled: an answer now works up to 600 rows.
+
+**What was done (engine).**
+- `hiSim` is the same sum in the same order without the two objects. `hiIdxBuild` / `hiIdxNear` are a word index: the
+  callers get only the titles that can reach their bar (0.44 for the 0.45 bar, 0.49 for 0.5, 0.79 for 0.8) and still work
+  the exact `hiSim` on those. `hiOwnMatch` counts in two number arrays kept on the fleet index. `hiCollapse` folds through
+  a word index of the kept rows. Answers are unchanged.
+- `hiBoard`: the winners' answer no longer builds the board's lists (the page asks for both at once, so every list was
+  built twice on a cold isolate) and skips the board-only reads. The count of every tracked listing walks the whole table,
+  so it is kept in `hi_meta` (`board:counts`) for twenty minutes; shortlisted / hunted come from the status index and
+  sold-read / pace-measured from the (location, sold) index with each board. The pictured count uses that index too.
+  No DDL change: schema version and fingerprint stand.
+- **Page:** the winners draw as soon as they land (the copy kept on the device at once), the board's figures fill in
+  under them without a redraw, and a failed board no longer wipes the winners.
+
+**Verified before deploy.** The deployed engine and this one answered the same 13 calls on the same live-size data:
+13 of 13 answers identical to the byte (board, strict, winners, new & selling, a search, a keyword, seasons, sellers,
+watchers, KPIs). Board 31.2 s to 0.12 s and winners 32.8 s to 0.12 s on the local profile (its made-up titles share more
+words than real ones, so it overstates both). Query plans read for the new statements. Two tests added to the suite
+("hunting likeness: ..."); they pass in node, the suite itself was not run here. The page was driven locally with a slow
+board (1.5 s) and fast winners (0.3 s): first paint at the winners, an open row stays open when the board lands, second
+visit paints in 42 ms, a failed board keeps the winners, a failed winners call keeps the board. No error on the page.
+
+**Open.** `hi_candidates` grows about 50,000 rows a day (every listing a scan sees; 3% ever get a sold count) and is
+pruned only after 60 days: at this pace about 3 million rows. Nothing reads it whole any more except the twenty-minute
+count, the hourly tracker's first-reading pick and the nightly sweeps; the owner has not been asked about a shorter keep.
+
+**Rule for the next hand.** Never loop a board row over `fleet.items`, `fleet.hunts` or the policy list: ask `hiIdxNear`
+first. `hiSim`'s result is pinned by the suite to the plain sum; keep the order of its two loops.

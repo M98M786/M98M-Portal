@@ -7001,6 +7001,35 @@ function run(argv) {
     const pickBad = ready ? titles.filter(x => OC.pick(x) !== E.hiCalcFromTitle(x)) : titles;
     t('hunting profit = the company calculator: a title picks the same category in the engine as on the calculator page', ready && !pickBad.length, why || pickBad);
   })();
+  /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
+     the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may
+     hand back more titles than reach the bar, never fewer. */
+  (() => {
+    let H = null, why = '';
+    try {
+      const i = src.indexOf('function hiTokens(s) {'), j = src.indexOf('/* ---------- the fleet index');
+      H = new Function('HI_STOP', src.slice(i, j) + '\n return { hiTokens, hiSim, hiIdxBuild, hiIdxNear };')({});
+    } catch (e) { why = String((e && e.message) || e); }
+    const ref = (a, b, idf) => { if (!a.length || !b.length) return 0; const inB = {}; for (const w of b) inB[w] = 1; let hit = 0, tot = 0; const seen = {}; for (const w of a) { const x = idf && idf[w] || 1; tot += x; if (inB[w]) hit += x; seen[w] = 1; } for (const w of b) if (!seen[w]) tot += idf && idf[w] || 1; return tot ? hit / tot : 0; };
+    let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const words = Array.from({ length: 300 }, (_, k) => 'w' + k), idf = Object.create(null); words.forEach((w, k) => { idf[w] = 1 + Math.log(301 / (1 + (k % 37))); });
+    const mk = () => { const n = 3 + Math.floor(rnd() * 10), o = []; while (o.length < n) { const w = words[Math.floor(Math.pow(rnd(), 2) * 300)]; if (o.indexOf(w) < 0) o.push(w); } return o; };
+    /* the probes: 60 at random, and 60 that are a listed title with a word or two changed (so many reach the bar) */
+    const lists = Array.from({ length: 400 }, mk), probes = Array.from({ length: 60 }, mk).concat(lists.slice(0, 60).map((l, k) => l.slice(k % 2 ? 1 : 0, l.length - (k % 3 ? 0 : 1)).concat(k % 4 ? [] : ['extra' + k])));
+    let simBad = 0, missed = 0, n = 0, reach = 0;
+    if (H) {
+      for (const wt of [idf, null]) {
+        const idx = H.hiIdxBuild(lists, wt);
+        for (const p of probes) {
+          const near = H.hiIdxNear(p, idx, wt, 0.44);
+          for (let k = 0; k < lists.length; k++) { n++; const a = H.hiSim(p, lists[k], wt), b = ref(p, lists[k], wt); if (a !== b) simBad++; if (b >= 0.45) { reach++; if (near.indexOf(k) < 0) missed++; } }
+          for (let k = 1; k < near.length; k++) if (near[k] <= near[k - 1]) missed++;
+        }
+      }
+    }
+    t('hunting likeness: the fast sum gives the very number the plain sum gives, with and without word weights', !!H && n > 90000 && simBad === 0 && H.hiSim([], ['a'], null) === 0 && H.hiSim(['a', 'b'], ['b', 'c'], null) === ref(['a', 'b'], ['b', 'c'], null), why || { compared: n, differ: simBad });
+    t('hunting likeness: the word index hands back every title that reaches the bar, in its own order (more is allowed, fewer never)', !!H && reach > 20 && missed === 0, why || { compared: n, reach, missed });
+  })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a
        warm isolate costs nothing at all), then the marker, then the flag is set and it returns */
