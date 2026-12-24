@@ -2202,3 +2202,16 @@ On Windows, `node --check engine/worker.js` passed a file with a missing bracket
   filler: such a listing is "stopped by management", not a gap. Protect refresh: unchanged test (undoes only a pause the rules
   sent) + drops a mirror row eBay answers "no answer for this listing" to. Pins: one new; boost pin now nine places; gaps pin
   follows `cpcPaused`. Gate 36 = 36 against be5fbb3.
+
+## 2026-12-24 20:40 UTC · MAC · "The Product history could not be read: request failed" on a screen of peak rows (19f7ebf)
+
+- **Owner (screenshot, peak page in history-only view):** every inline Product history box read "request failed".
+- **Cause (err_log):** `adtoolListing → FAIL: D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window`
+  at 18:06 UTC. The boxes load one after another; inside one overload window each fails fast, and the page remembered every
+  failure for ten minutes (AC_DET_TTL). D1 overloads are chronic here (33 in the log over three days, 1–2 an hour today across
+  actions), not new; adtoolListing was simply not on the dispatcher's D1_RETRY_READS list.
+- **Fix:** engine — adtoolListing, adtoolCpcListings, adtoolLiveSplit, adtoolRevisionBoard, adtoolItemCampaigns, adtoolPeak,
+  adtoolProduct, adtoolPpcDayReport join `D1_RETRY_READS`; a read is now tried twice more (1.5 s, then 3 s) before the page is told.
+  Page — a failed box is tried again twice (1.5 s, 3.5 s) and a failure that stands is remembered 45 s, not ten minutes. Gate
+  36 = 36. Not touched: the overload itself (the other session's cost commits b4c3d92/be5fbb3 landed today; if the overloads
+  grow, the heavy statement is to be found in err_log / adtoolSlow).
