@@ -29284,6 +29284,11 @@ async function adtPpcHourlyPlan(env, opts) {
   const items = (await env.DB.prepare("SELECT item_id, account, title, price FROM items_api WHERE status = 'ACTIVE' LIMIT 8000").all()).results || [];
   const peakRows = await adtPeakListRows(env, ''), onList = {};
   for (const r of peakRows) onList[String(r.item_id)] = 1;
+  /* 24 Dec (owner: "check all other gaps"): a peak-list listing is only spared the gap test while it HAS a real CPC ad somewhere —
+     any status but archived, in a running campaign, boost campaigns discounted. A row pointed at nothing, or at a dummy campaign
+     alone, is a gap like any other and goes to General Dynamic / General. */
+  const cpcAny = {};
+  try { for (const r of ((await env.DB.prepare("SELECT DISTINCT ca.listing_id AS item_id FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') LIMIT 20000").all()).results || [])) cpcAny[String(r.item_id)] = 1; } catch (e) {}
   let protectNote = '';
   if (!dry) { try { const pr = await adtPpcProtectRefresh(env, { by: 'adtool (hourly)' }); protectNote = pr.note || ''; } catch (e) { protectNote = 'protect refresh failed: ' + String(e && e.message || e).slice(0, 120); } }
   const H = await adtPpcHolds(env), switches = await adtPeakLiveSwitches(env), PR = H.protected || {};
@@ -29303,7 +29308,7 @@ async function adtPpcHourlyPlan(env, opts) {
     /* 24 Dec (owner: "clear all gaps"): a protected top seller with no ad at all is filled like any other — a General Dynamic /
        General ad costs nothing until it sells and pauses nothing; the protected law is about never stopping them */
     if (PR[id]) out.protected_filled = (out.protected_filled || 0) + 1;
-    if (onList[id]) { out.not_gaps.on_list++; continue; }
+    if (onList[id]) { if (cpcAny[id]) { out.not_gaps.on_list++; continue; } out.peak_no_ad = (out.peak_no_ad || 0) + 1; }
     const h = H.by[id];
     if (h && h.kind === 'wait_rev') { out.not_gaps.waiting_revision++; continue; }
     if (h && h.kind === 'night') { out.not_gaps.night++; continue; }
@@ -29360,7 +29365,7 @@ async function adtPpcHourlyPlan(env, opts) {
     }
     if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   }
-  out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
+  out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + (out.peak_no_ad ? ' (' + out.peak_no_ad + ' of them peak-list rows with no real CPC ad)' : '') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list with a CPC ad, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
     (dry ? 'nothing sent' : out.added + ' added to General Dynamic/General, ' + out.removed + ' taken out of General/Dynamic') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.no_destination ? ', ' + out.no_destination + ' with no destination campaign' : '') + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.left_for_next_run ? ', ' + out.left_for_next_run + ' left for the next run' : '') + (out.not_gaps.protected ? '; ' + out.not_gaps.protected + ' protected left alone' : '') + (protectNote ? ' · protected list: ' + protectNote : '');
   return out;
 }
