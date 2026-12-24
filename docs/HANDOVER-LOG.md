@@ -2154,3 +2154,14 @@ order page still withholds it.
   and replies; 18 page answers identical cold, warm and after a changed roll-up; backup pages identical. Suite: the same result as the
   untouched main on this PC (1526 of 1561; the 35 fail there too), no new failure; SQL column check, coupon, earnings and security suites pass.
 - **Open:** read Cloudflare's daily rows written / read after a full day and compare with the figures above.
+
+## 2026-12-24 18:00 UTC · MAC · Peak pages: "Product history only" switch; By period numbers readable (64827d3)
+
+- **Owner (screenshots of the Morning peak rows):** when the product history is open under a row, the hold bar, CPC blacklist,
+  change hours / campaign, move to Evening, remove and the graph buttons should not show — "if I open the product history, show me
+  only the product history" — on Morning peak, Evening peak and Entire live listings; and the By period numbers are too small.
+- **Built (Pages only):** peak pages get a **Product history only** button in the top bar (state `PK.histOnly`, remembered in
+  `localStorage m98m:pkHistOnly`); on, `#pktRows.pk-hist-only` hides every `.pk-rline` (all row controls) and draws the inline By
+  period table at 14px. The shared box's By period table now carries `ac-dper` and is drawn at 12.5px everywhere it appears (Ads
+  command centre, peak pages, All Account Listings); Entire live listings' `.cpc-htbl` goes 11 → 13px. The live-listings page has
+  no per-row controls, so there the change is the size alone. Gate 36 = 36.
