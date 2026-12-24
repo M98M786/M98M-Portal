@@ -2350,7 +2350,7 @@ identical each way. One test added (the pick, the fall-back, and that neither fu
 half a second of work here, three to four times that on the engine). That part stands; if fresh starts are still
 felt, the next step is to keep that index in KV for every isolate rather than rebuild it in each.
 
-## 2026-12-24 22:35 UTC · WINDOWS · Listing revisions: the revision agent's track record (engine half; the page follows after the shift)
+## 2026-12-24 22:06 UTC · WINDOWS · Listing revisions: the revision agent's track record (engine half; the page follows after the shift)
 
 **Asked for (owner, 24 Dec).** "From today you alone are my live item revision agent ... build a page named Listing
 revisions": the track record of every revision — which item ids were given, how many were done this month, yesterday
@@ -2385,3 +2385,9 @@ both parts, the reads, the role gate, the sync-key gate, the drop).
 **Rule for the next hand.** Only the revision agent writes these two tables, and only through
 `adsListingRevisionsPush`. A reason is written as `Kind: the detail`; the page groups on the words before the colon.
 The page route is deliberately not in `ROUTE_CACHE_MS`: a read straight after a push must show the push.
+
+**22:20 UTC, one addition before the history was loaded.** The lists run before 24 December are written from the
+agent's own log, and for the older ones the log holds the day and not the time they were given. `adsListingRevisionsPush`
+now takes `given_day` alone (the UK day) for a list or a listing, with `given_at` left empty: the day is counted in the
+day and month figures, the turnaround (given to revised) is not worked out from it, and such a list sorts by its day.
+The row read carries `given_day`. No DDL change. Two more checks on the SQLite run (24 of 24).
