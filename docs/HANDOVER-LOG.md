@@ -2078,3 +2078,7 @@ order page still withholds it.
 - **Effect:** the 21 Dec de-doubling (551 Dynamic memberships removed because the boost ad counted as CPC) reverses itself through the
   gap rule: those listings are gaps now and the hourly run (120 a run) puts them into General Dynamic (under £15) / General at 10%.
   Run by hand right after the deploy until no gap was left (numbers below).
+- **Result (01:40–01:55 UTC, three hourly runs by hand):** once the five were registered, 326 listings read as gaps (advertised nowhere
+  once the boost ad is discounted); 120 + 120 + 86 = **326 added to General Dynamic / General**, the fourth run found 0 gaps and 0
+  doubles. 16 protected top sellers among the gaps were left alone by the protected-list law (they carry only the boost ad); the
+  owner can say if those should go into Dynamic too. 257 peak-list listings are never gaps by design.
