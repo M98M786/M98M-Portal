@@ -2098,3 +2098,7 @@ order page still withholds it.
 - **Owner, mid-turn: "now clear all gaps after doing it"** — the hourly gap rule no longer skips a protected top seller
   (`protected_filled` counted): a General Dynamic / General ad pauses nothing, and the protected law is about never stopping
   them. Run by hand after the deploy (numbers below).
+- **Result (02:45–03:10 UTC):** with protected included, 33 gaps stood (16 protected + 17 new since the first fill): 25 added; 8 on
+  HAFIZA BHAJI were refused "An ad for listing Id … already exists" (35036: the listing was in the Dynamic campaign, our mirror
+  lagged) — cac025d counts that answer as done on an add and writes the mirror row; the next run added those 8 and the run after
+  read: "0 gaps (advertised nowhere; not counting 243 on a peak list, 0 waiting for revision, 460 paused for the night, 0 on a hand-worked account) and 0 doubles (in CPC". Today's gap events: 383, 351 sent. Pages 20261224-0209 carries the By period change.
