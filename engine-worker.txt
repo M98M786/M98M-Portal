@@ -12931,6 +12931,12 @@ function adLandingMark(s) {
   const n = d.length ? d.length : Math.round(Number(s.landing_n) || 0);
   delete s.landing; delete s.landing_n;
   if (!n) return s;
+  /* 24 Dec (owner: "the portal is doing this so much"): a window holding a landing day keeps what its LANDED days add up to,
+     under landed_* keys, so a page can print the 7-day, 30-day or all-time figures to the last landed day and name the gap,
+     instead of a wall of "has not landed yet". The window's own ad keys still go to nothing-known, as the law of 11 Nov says. */
+  const landedDays = Math.max(0, (Number(s.days) || 0) - n);
+  s.landed_days = landedDays;
+  if (landedDays > 0) { s.landed_spend = s.spend == null ? null : s.spend; s.landed_attr_units = s.attr_units == null ? null : s.attr_units; s.landed_attr_revenue = s.attr_revenue == null ? null : s.attr_revenue; s.landed_roas = s.roas == null ? null : s.roas; s.landed_profit = 'actual_profit' in s ? s.actual_profit : ('actual' in s ? s.actual : null); }
   for (const k of ['spend', 'cpc_spend', 'clicks', 'attr_units', 'attr_revenue', 'roas', 'cpc', 'cvr', 'actual', 'actual_profit']) if (k in s) s[k] = null;
   s.ads_landing = true; s.landing_days = d; s.landing_note = adLandingWords(d, n);
   return s;
@@ -29292,7 +29298,9 @@ async function adtPpcHourlyPlan(env, opts) {
     if (liveCpc[id] || liveCps[id]) continue;
     if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) { out.not_gaps.hand_worked++; continue; }
     if (endedToday[id]) { out.not_gaps.ended_on_ebay++; continue; }
-    if (PR[id]) { out.not_gaps.protected++; continue; }
+    /* 24 Dec (owner: "clear all gaps"): a protected top seller with no ad at all is filled like any other — a General Dynamic /
+       General ad costs nothing until it sells and pauses nothing; the protected law is about never stopping them */
+    if (PR[id]) out.protected_filled = (out.protected_filled || 0) + 1;
     if (onList[id]) { out.not_gaps.on_list++; continue; }
     const h = H.by[id];
     if (h && h.kind === 'wait_rev') { out.not_gaps.waiting_revision++; continue; }

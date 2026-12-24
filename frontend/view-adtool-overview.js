@@ -272,6 +272,12 @@
     };
     var win = function (label, w, sub, note) {
       if (!w) return kpi(label, '—', sub + '<br>not available yet');
+      if (w.ads_landing && Number(w.landed_days) > 0) {
+        /* 24 Dec (owner): a window with landed days shows them, and names the day still to come */
+        var ld = w.landing_days || [];
+        return kpi(label, gbp0(w.landed_spend), gbp0(w.landed_attr_revenue) + ' sales from ads · ROAS ' + roas(w.landed_roas) + (w.landed_attr_units != null ? ' · ' + w.landed_attr_units + ' units from ads' : '') +
+          '<br><span title="' + esc(landNote(w)) + '">to the last landed day · ' + esc(ld.length === 1 ? ld[0] : ld.length + ' days') + ' not in from eBay yet</span> · ' + sub);
+      }
       if (w.ads_landing) return kpi(label, 'not known yet', esc(landNote(w)) + '<br>' + (landOrders(w) ? landOrders(w) + ' · ' : '') + sub);
       return kpi(label, gbp0(w.spend), gbp0(w.attr_revenue) + ' sales from ads · ROAS ' + roas(cmRoas(w)) +
         (w.attr_units != null ? ' · ' + w.attr_units + ' units from ads' : '') + '<br>' + sub +

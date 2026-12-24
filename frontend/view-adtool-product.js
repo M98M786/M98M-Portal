@@ -684,12 +684,33 @@
            the three ad columns and again in the profit column, and the orders and the units of that
            day are the order book's own and are printed exactly as ever. */
         if (s.ads_landing) {
-          var lnote = String(s.landing_note || '');
+          /* 24 Dec (owner): the gap is NAMED, the window is not blanked. A window with landed days prints their figures to the
+             last landed day; Yesterday, the one landing day, prints the spend our own readings saw; only a window with nothing
+             landed keeps the sentence. */
+          var lnote = String(s.landing_note || ''), ld = s.landing_days || [], L = Number(s.landed_days) || 0;
+          var gap = (ld.length === 1 ? ld[0] : ld.length + ' days') + ' not in from eBay yet', lands = 'its day report lands about 08:05 UTC';
+          if (L > 0) {
+            var ro2 = s.landed_roas != null ? s.landed_roas : (Number(s.landed_spend) > 0 && s.landed_attr_revenue != null ? Number(s.landed_attr_revenue) / Number(s.landed_spend) : null);
+            var notAds2 = Math.max(0, (Number(s.units) || 0) - (Number(s.landed_attr_units) || 0));
+            return '<tr><td>' + esc(x[0]) + (moving ? ' <span class="at-src s">still updating</span>' : '') + '<div class="at-src" title="' + esc(lnote) + '">' + esc(gap) + ' \u00b7 ' + L + ' day' + (L === 1 ? '' : 's') + ' counted</div></td>' +
+              '<td class="r">' + gbp(s.landed_spend) + '</td><td class="r">' + (s.landed_attr_units || 0) + '</td>' +
+              (atSpendOnly() ? '' : '<td class="r">' + roas(ro2) + '</td>') +
+              '<td class="r">' + (s.orders || 0) + '</td><td class="r">' + (s.units || 0) + '</td><td class="r">' + notAds2 + '</td>' +
+              (atSpendOnly() ? '' : '<td class="r">' + adtProfitCell(s.landed_profit, 0, 0) + '<div class="at-src" style="margin:2px 0 0">without ' + esc(ld.slice(0, 3).join(', ')) + (ld.length > 3 ? ' +' + (ld.length - 3) : '') + '</div></td>') + '</tr>';
+          }
+          var ys = x[0] === 'Yesterday' ? sampledYesterdaySpend(D) : null;
+          if (ys != null) {
+            return '<tr><td>' + esc(x[0]) + '<div class="at-src" title="' + esc(lnote) + '">' + esc(gap) + ' \u00b7 ' + esc(lands) + '</div></td>' +
+              '<td class="r">' + gbp(ys) + '<div class="at-src" style="margin:2px 0 0">our readings</div></td><td class="r"><span class="at-src">\u2014</span></td>' +
+              (atSpendOnly() ? '' : '<td class="r"><span class="at-src">\u2014</span></td>') +
+              '<td class="r">' + (s.orders || 0) + '</td><td class="r">' + (s.units || 0) + '</td><td class="r"><span class="at-src">not known</span></td>' +
+              (atSpendOnly() ? '' : '<td class="r"><span class="at-src">after the report</span></td>') + '</tr>';
+          }
           return '<tr><td>' + esc(x[0]) + (moving ? ' <span class="at-src s">still updating</span>' : '') + '</td>' +
-            '<td class="r" colspan="' + (atSpendOnly() ? 2 : 3) + '"><span class="at-src">' + esc(lnote) + '</span></td>' +
+            '<td class="r" colspan="' + (atSpendOnly() ? 2 : 3) + '"><span class="at-src" title="' + esc(lnote) + '">' + esc(gap) + ' \u00b7 ' + esc(lands) + '</span></td>' +
             '<td class="r">' + (s.orders || 0) + '</td><td class="r">' + (s.units || 0) + '</td>' +
             '<td class="r"><span class="at-src">not known</span></td>' +
-            (atSpendOnly() ? '' : '<td class="r"><span class="at-src">' + esc(lnote) + '</span></td>') + '</tr>';
+            (atSpendOnly() ? '' : '<td class="r"><span class="at-src">after the report</span></td>') + '</tr>';
         }
         return '<tr><td>' + esc(x[0]) + (moving ? ' <span class="at-src s">still updating</span>' : '') + '</td>' +
           '<td class="r">' + gbp(s.spend) + '</td><td class="r">' + (s.attr_units || 0) + '</td>' +
@@ -823,6 +844,15 @@
   function moneyMax(arr) { var m = Math.max.apply(null, [0].concat(arr)); if (!(m > 0)) return 1; var t = m * 1.6, step = Math.pow(10, Math.floor(Math.log(t) / Math.LN10)); return Math.ceil(t / (step / 2)) * (step / 2); }
   var BAR_GRID = { left: 46, right: 54, top: 54, bottom: 28 };
   var BAR_LEGEND = { top: 0, right: 0, itemWidth: 14, itemHeight: 9, itemGap: 14, textStyle: { color: '#9aa4b1', fontSize: 11 } };
+  /* yesterday's ad spend as our own readings saw it (the hour rows the hour chart draws), for the By period row while eBay's day report is on its way */
+  function sampledYesterdaySpend(D) {
+    var days = (D && D.days) || [], yday = days.length ? days[days.length - 1].day : '';
+    if (!yday) return null;
+    var hrs = ((D && D.hours) || []).filter(function (x) { return x.day === yday; });
+    if (!hrs.length) return null;
+    var t = 0; hrs.forEach(function (x) { var v = x.spend_r != null ? x.spend_r : x.spend_s; t += Number(v) || 0; });
+    return Math.round(t * 100) / 100;
+  }
   function drawHour() {
     var D = AT.data; var days = D.days; var yday = days.length ? days[days.length - 1].day : '';
     var hrs = D.hours.filter(function (x) { return x.day === yday; });

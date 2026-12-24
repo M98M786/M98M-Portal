@@ -595,6 +595,12 @@ VIEW_CSS.push(
         var notAds = Math.max(0, (Number(s.units) || 0) - (Number(s.attr_units) || 0));
         var moving = x[0] === 'Today so far' || !!s.includes_today;
         var lab = esc(x[0]) + (moving ? '<span class="ac-dmov">still updating</span>' : '');
+        if (s.ads_landing && Number(s.landed_days) > 0) {
+          /* 24 Dec (owner): the landed days' figures, the gap named */
+          var ldA = s.landing_days || [], roL = s.landed_roas != null ? s.landed_roas : (Number(s.landed_spend) > 0 && s.landed_attr_revenue != null ? Number(s.landed_attr_revenue) / Number(s.landed_spend) : null);
+          return '<tr><td>' + lab + '<span class="ac-dsm" title="' + esc(String(s.landing_note || '')) + '">' + esc(ldA.length === 1 ? ldA[0] : ldA.length + ' days') + ' not in from eBay yet \u00b7 ' + (Number(s.landed_days) || 0) + ' days counted</span></td><td>' + dGbp(s.landed_spend) + '</td><td>' + dCnt(s.landed_attr_units || 0) + '</td>' + (so ? '' : '<td>' + dRoas(roL) + '</td>') +
+            '<td>' + dCnt(s.orders || 0) + '</td><td>' + dCnt(s.units || 0) + '</td><td>' + dCnt(Math.max(0, (Number(s.units) || 0) - (Number(s.landed_attr_units) || 0))) + '</td>' + (so ? '' : '<td>' + dProfit(s.landed_profit) + '</td>') + '</tr>';
+        }
         if (s.ads_landing) {
           var ln = esc(String(s.landing_note || 'eBay has not published this day yet'));
           return '<tr><td>' + lab + '</td><td colspan="' + (so ? 2 : 3) + '"><span class="ac-dsm">' + ln + '</span></td><td>' + dCnt(s.orders || 0) + '</td><td>' + dCnt(s.units || 0) + '</td><td>\u2014</td>' + (so ? '' : '<td><span class="ac-dsm">' + ln + '</span></td>') + '</tr>';
