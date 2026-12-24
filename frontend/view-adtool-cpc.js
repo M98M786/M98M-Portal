@@ -100,9 +100,10 @@
     '.cpc-perhead{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;margin:0 0 6px}',
     '.cpc-open{font-size:10.5px;font-weight:800;color:var(--gold-a);text-decoration:underline;text-underline-offset:2px;white-space:nowrap}',
     '.cpc-moving{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:800;color:var(--gold-a);border:1px solid rgba(242,176,53,.4);white-space:nowrap}',
-    '.cpc-htbl{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}',
+    /* 24 Dec (owner): the By period numbers were too small to read */
+    '.cpc-htbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}',
     '.cpc-htbl th{text-align:left;font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);font-weight:800;padding:4px 6px;border-bottom:1px solid var(--gold-line);white-space:nowrap;cursor:default}',
-    '.cpc-htbl td{padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.05);color:var(--text-2);vertical-align:top}',
+    '.cpc-htbl td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.05);color:var(--text-2);vertical-align:top}',
     '.cpc-htbl td.hr{color:var(--text);font-weight:700;white-space:nowrap}',
     '.cpc-htbl th.r,.cpc-htbl td.r{text-align:right;white-space:nowrap}',
     '.cpc-tbl tr.cpc-sub2 td{padding:0 8px 10px;border-bottom:1px solid var(--gold-line)}',

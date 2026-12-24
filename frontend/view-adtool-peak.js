@@ -103,6 +103,7 @@
        listing being read, and `profErr` is what to say when the read was refused. Kept by item
        number so re-opening a listing does not ask again. */
     prof: {}, profBusy: '', profErr: {} };
+  try { PK.histOnly = localStorage.getItem('m98m:pkHistOnly') === '1'; } catch (e) { PK.histOnly = false; }
   var campTimer = null;
 
   VIEW_CSS.push([
@@ -155,6 +156,10 @@
     /* 30 Nov (owner): three buttons on every listing's bar; the graphs stay away until one is pressed */
     '.pk-gbar{display:inline-flex;gap:4px;margin-left:4px}.pk-gbtn{border-color:rgba(138,180,255,.5);color:#9fc1ff}.pk-gbtn.on{background:rgba(138,180,255,.16);border-color:#9fc1ff;color:#dbe7ff}',
     '#pktRows.pk-g-none .pk-h24,#pktRows.pk-g-daily .pk-h24{display:none}',
+    /* 24 Dec (owner): "if I open the product history I want only the product history" — the switch hides every row control (hold bar, chips, change hours / campaign, move, remove, graph buttons) and draws the By period table larger */
+    '#pktRows.pk-hist-only .pk-rline{display:none}',
+    '#pktRows.pk-hist-only .ac-d{font-size:12.5px}#pktRows.pk-hist-only .ac-dt.ac-dper{font-size:14px}#pktRows.pk-hist-only .ac-dt.ac-dper th{font-size:10px}#pktRows.pk-hist-only .ac-dt.ac-dper td{padding:6px 9px}',
+    '.pk-hbtn.on{background:rgba(242,193,78,.2);border-color:var(--gold-a);color:#fff}',
     '#pktRows.pk-g-none .ac-dsec:has([data-ac-daily]),#pktRows.pk-g-h24 .ac-dsec:has([data-ac-daily]){display:none}',
     '.pk-rline{font-size:10.5px;color:var(--text-2);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
     '.pk-rline .minibtn{padding:2px 8px;font-size:10px}',
@@ -2019,8 +2024,12 @@
     acts += pkGraphButtons();
     return '<div class="pk-rline">' + parts.join(' \u00b7 ') + acts + '</div>';
   }
+  /* 24 Dec (owner): the history-only switch, remembered in this browser */
+  function pkHistApply(host) { host = host || $('pktRows'); if (!host) return; host.classList.toggle('pk-hist-only', !!PK.histOnly); var b = $('pktHistOnly'); if (b) { b.classList.toggle('on', !!PK.histOnly); b.textContent = PK.histOnly ? 'Product history only \u00b7 on' : 'Product history only'; } }
+  function pkHistToggle() { PK.histOnly = !PK.histOnly; try { localStorage.setItem('m98m:pkHistOnly', PK.histOnly ? '1' : '0'); } catch (e) {} pkHistApply(); }
   function bandRowsMount(B) {
     var host = $('pktRows'); if (!host) return;
+    var hb = $('pktHistOnly'); if (hb) hb.onclick = pkHistToggle;
     if (!window.ADS_CENTRE_ROWS) { host.innerHTML = '<div class="pkt-empty">The Ads command centre\u2019s rows are not loaded on this build.</div>'; return; }
     var rows = bandRows(), byId = {}, meta = {};
     rows.forEach(function (m) { var id = String(m.item_id); byId[id] = m; meta[id] = { account: m.account, title: m.title, image: m.image }; });
@@ -2030,7 +2039,7 @@
       intro: function (id) { var m = byId[id] || {}; return 'Its Product history, in the page\u2019s own order' + (m.rule && m.rule.boxed ? ' \u2014 this listing waits in the Rerun box' : '') + ':'; },
       extra: function (id) { return '<div class="pk-h24" data-pk24="' + esc(id) + '"></div>'; },
       empty: PK.band === 'allday' ? 'No all-day listing matches.' : 'Nothing on the list with ' + PK.band + ' hours' + (PK.account ? ' for ' + PK.account : '') + '.',
-      after: function (h2) { wireBandRows(h2); }
+      after: function (h2) { wireBandRows(h2); pkHistApply(h2); }
     });
   }
   function wireBandRows(box) {
@@ -2231,6 +2240,7 @@
     var h = '<div class="pkt-top"><span><b>' + esc(B ? B.label : 'Peak time listings') + '</b></span><span>·</span>' +
       '<span>' + esc(PK.account || 'all accounts') + '</span><span>·</span>' +
       '<span id="pktTopN">' + topCountText() + '</span>' +
+      (B ? '<span>\u00b7</span><button class="minibtn pk-hbtn' + (PK.histOnly ? ' on' : '') + '" id="pktHistOnly" title="Show only each listing\u2019s Product history under its row: the hold bar, CPC blacklist, change hours / campaign, move, remove and the graph buttons are hidden while this is on">' + (PK.histOnly ? 'Product history only \u00b7 on' : 'Product history only') + '</button>' : '') +
       (D.computed_at ? '<span>·</span><span>worked out at ' + esc(String(D.computed_at).slice(11, 16)) + ' UTC</span>' : '') + '</div>';
     if (B) {
       /* 27 Nov (owner): a band page is the rule in force, the Rerun box, the add form, and the page's
