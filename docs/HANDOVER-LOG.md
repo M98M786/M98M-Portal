@@ -2120,3 +2120,14 @@ order page still withholds it.
   but archived in a running campaign, boost campaigns discounted; otherwise it is a gap and is filled. Boost pin now counts eight
   places. **Result:** run 1: 20 gaps (18 peak rows) → 20 added; run 2: 0 gaps, 0 doubles, 223 peak rows with a real ad, 457 paused
   for the night. Today's gap events 411, 379 sent (Azhar 135, Amna 95, Hafiza 81, Saif 47, Sir Hasib 21).
+
+## 2026-12-24 06:55 UTC · MAC · Rule 18's first live run, and eBay's floor for a Smart max CPC (5f2aaf2)
+
+- **06:14 UK, first run:** reports ingested for all six accounts (4,607 keywords); **249 sent**: 149 keyword raises, 69 keyword cuts,
+  30 Smart max-CPC raises, 1 Smart cut (0.22 → 0.20). **88 Smart cuts refused** by eBay with 36163 — every target of 0.15 or 0.10;
+  the 0.20 went through — so **eBay's floor for a Smart campaign's max CPC is 0.20**. Read back from eBay: keyword "smart watch"
+  (EXACT) on 840139141981 now 0.25 ACTIVE; Smart campaign 167967944016 (Cat Scratching Mat) now maxCpc 0.25; 166112076019 now 0.2.
+- **Fix (5f2aaf2, deployed 06:55):** `kw_smart_floor '0.20'` — a Smart cut that would earn 0.15 or 0.10 stops at 0.20 ("held at
+  eBay's floor"), a campaign already at 0.20 is left ("would earn 0.10 but eBay's floor…"); keywords keep their 0.10 step (eBay took
+  the keyword cuts to 0.15). A refused move is now written to the step table too, so it waits 24 h instead of being re-sent every
+  half hour. Figures pin + one new pin. Expected at 07:14: the 88 settle (0.20 ones skipped, 0.22 ones to 0.20), no 36163.
