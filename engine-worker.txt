@@ -601,7 +601,13 @@ export default {
            pure READS are re-run once after a short pause; nothing that writes is on the list. */
         if (D1_RETRY_READS.has(action) && /overloaded|too many resources/i.test(String(e && e.message || e))) {
           await new Promise((res) => setTimeout(res, 1500));
-          data = await runRoute();
+          try { data = await runRoute(); }
+          catch (e2) {
+            /* 24 Dec: a second wait, longer, before the page is told it failed — D1's window is ten seconds */
+            if (!/overloaded|too many resources/i.test(String(e2 && e2.message || e2))) throw e2;
+            await new Promise((res) => setTimeout(res, 3000));
+            data = await runRoute();
+          }
         } else throw e;
       }
       console.log('t', action, Date.now() - t0, 'ms');       // §9: server time per action, in the CF log
@@ -744,7 +750,9 @@ const ORDER_DAYS_SQL = "created_at >= date(?1, '-1 day') AND created_at < date(?
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
-  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard']);
+  'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
+  /* 24 Dec (owner: a screen of Product history boxes read "request failed" in one D1 overload window): the advertising reads a page fires row after row */
+  'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport']);
 /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
    times at once (the Dashboard asked pageMetrics five times); each copy ran its own heavy D1 scan and queued the
    light reads behind it. Identical calls in flight now share ONE computation. */

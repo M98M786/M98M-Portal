@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261224-1920';
+var BUILD = '20261224-1948';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -14677,11 +14677,17 @@ VIEW_CSS.push(
     var next = function () {
       var id = ids.shift(); if (!id) { return; }
       AC_DET[id] = AC_DET[id] || {}; AC_DET[id].loading = true;
-      api('adtoolListing', { item_id: id }).then(function (d) {
-        AC_DET[id] = { data: d || {}, err: '', at: Date.now() };
-      })['catch'](function (err) {
-        AC_DET[id] = { data: null, err: (err && err.message) || 'no answer', at: Date.now() };
-      }).then(function () {
+      /* 24 Dec (owner): a box that failed is tried again twice, after a pause — a D1 "overloaded" window lasts seconds —
+         and a failure that stands is remembered for 45 seconds, not ten minutes, so the next look reads it afresh */
+      var attempt = function (n) {
+        return api('adtoolListing', { item_id: id }).then(function (d) {
+          AC_DET[id] = { data: d || {}, err: '', at: Date.now() };
+        })['catch'](function (err) {
+          if (n < 2) { return new Promise(function (res) { setTimeout(res, n === 0 ? 1500 : 3500); }).then(function () { return attempt(n + 1); }); }
+          AC_DET[id] = { data: null, err: ((err && err.message) || 'no answer') + ' \u2014 tried three times; it is read again on the next look', at: Date.now() - AC_DET_TTL + 45000 };
+        });
+      };
+      attempt(0).then(function () {
         /* the same listing can be a went-negative row AND a red row: every box asking for it is filled */
         var els2 = box.querySelectorAll('[data-ac-det="' + id + '"]');
         for (var j = 0; j < els2.length; j++) { els2[j].innerHTML = acDetailHtml(id, introOf(els2[j])); acDailyMount(els2[j], id); }
