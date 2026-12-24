@@ -2082,3 +2082,19 @@ order page still withholds it.
   once the boost ad is discounted); 120 + 120 + 86 = **326 added to General Dynamic / General**, the fourth run found 0 gaps and 0
   doubles. 16 protected top sellers among the gaps were left alone by the protected-list law (they carry only the boost ad); the
   owner can say if those should go into Dynamic too. 257 peak-list listings are never gaps by design.
+
+## 2026-12-24 02:40 UTC · MAC · Landing days no longer blank a window; protected gaps filled (75afae2)
+
+- **Owner (screenshot of Product history, 840142248843):** "the portal is doing this issue so much, resolve it" — By period read
+  "eBay's report for 2026-12-23 has not landed yet" across Yesterday, Last 7, Last 30 and All time, every night until the day
+  report lands (~08:05 UTC, eBay dates the task in Pacific time).
+- **Fix:** `adLandingMark` keeps the LANDED days' sums under `landed_spend / landed_attr_units / landed_attr_revenue / landed_roas /
+  landed_profit / landed_days` before it turns the window's own ad keys to nothing-known (the 11 Nov law stands). Product history
+  prints those to the last landed day with "<day> not in from eBay yet · N days counted", Yesterday prints the spend our own
+  readings saw (`sampledYesterdaySpend` off the hour rows the chart draws) with "its day report lands about 08:05 UTC", and only a
+  window with nothing landed keeps the sentence (shortened). Overview tiles and the Ads command centre's period table do the same.
+  Peak and Entire live listings tables unchanged. Pins: the landing-day pin and the hour-read pin rewritten to the new shape; one
+  new pin on adtWindowSums (landed_* present on a 3-day window with one landing day, absent on a one-day window).
+- **Owner, mid-turn: "now clear all gaps after doing it"** — the hourly gap rule no longer skips a protected top seller
+  (`protected_filled` counted): a General Dynamic / General ad pauses nothing, and the protected law is about never stopping
+  them. Run by hand after the deploy (numbers below).
