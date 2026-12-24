@@ -738,6 +738,9 @@ const TT_REBUILDING = {};   /* trackingBoard: the board keys being rebuilt behin
 const HOTMEM = new Map();
 /* per-address failure counters for the throttle — isolate memory on purpose (see throttleNote) */
 const THROTTLE = new Map();
+/* 24 Dec 2026: a day test written on a FUNCTION of created_at cannot use the index, so each of these counts walked every order
+   ever taken. This leg (a day wider each side, so no time zone can lose an order) goes beside it: ?1 = first day, ?2 = last day. */
+const ORDER_DAYS_SQL = "created_at >= date(?1, '-1 day') AND created_at < date(?2, '+2 day')";
 /* the read-only routes the request handler re-runs once when D1 reports "overloaded" (4 Nov) */
 const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth', 'bizExtras',
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
@@ -1130,6 +1133,67 @@ async function ctx_setSync(env, job, account, text) {
     "INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES (?1, ?2, ?3, datetime('now'), '') " +
     "ON CONFLICT(job, account) DO UPDATE SET cursor = ?3, last_ok = datetime('now')"
   ).bind(String(job), String(account), String(text).slice(0, 1400)).run();
+}
+
+/* ---- 24 Dec 2026 (owner: bring the Cloudflare bill down): WRITE ONLY WHAT MOVED, READ A SETTLED DAY ONCE ----
+   Almost the whole bill is D1 rows written and rows read. Most of the writes put back rows that had not changed, and
+   most of the reads summed the same finished days again every few minutes. */
+/* the WHERE of an upsert's DO UPDATE: true only when one of these columns really differs from the row already held.
+   A row that has not moved costs one read and no write. `also` is an extra reason to write (a stamp that has aged). */
+function sqlIfMoved(table, cols, also) {
+  return ' WHERE ' + cols.map(c => table + '.' + c + ' IS NOT excluded.' + c).join(' OR ') + (also ? ' OR ' + also : '');
+}
+/* the stamp of the finished days: moved by the roll-up whenever it writes a day before today, and by nothing else */
+async function adtGrainStamp(env) {
+  try { const r = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'adtGrain' AND account = ''").first(); return String((r && r.cursor) || ''); }
+  catch (e) { return ''; }
+}
+const ADT_SETTLED_MS = 60 * 60000;   // the longest a finished-days answer is kept, whatever the stamp says
+async function adtSettledGet(env, key) {
+  const hot = HOTMEM.get(key);
+  if (hot && Date.now() - hot.at < ADT_SETTLED_MS) return hot;
+  try { const kv = await env.HOT.get(key, 'json'); if (kv && kv.at && kv.v !== undefined && Date.now() - Number(kv.at) < ADT_SETTLED_MS) { HOTMEM.set(key, kv); return kv; } } catch (e) { /* no stored answer: compute */ }
+  return null;
+}
+async function adtSettledPut(env, family, key, v, at) {
+  const e = { at: at || Date.now(), v: v };
+  for (const k of Array.from(HOTMEM.keys())) if (k !== key && String(k).indexOf(family) === 0) HOTMEM.delete(k);   // an older stamp's copy is never asked for again
+  HOTMEM.set(key, e);
+  try { await env.HOT.put(key, JSON.stringify(e), { expirationTtl: 3600 }); } catch (x) { /* the next reader computes */ }
+}
+/* a per-listing figure over finished days only: { item_id: value }. Listings nobody has asked about yet are computed and added. */
+async function adtSettledMap(env, kind, span, ids, load) {
+  const want = Array.from(new Set((ids || []).map(String).filter(Boolean)));
+  if (!want.length) return {};
+  const fam = 'adt:set:' + kind + ':', key = fam + span + ':' + (await adtGrainStamp(env));
+  const hit = await adtSettledGet(env, key);
+  const have = hit ? hit.v : {};
+  const missing = want.filter(id => have[id] === undefined);
+  if (!missing.length) return have;
+  const got = await load(missing), all = Object.assign({}, have);
+  for (const id of missing) all[id] = got[id] || [];
+  await adtSettledPut(env, fam, key, all, hit ? hit.at : 0);
+  return all;
+}
+/* one whole statement over finished days only; same { results } shape as .all() */
+async function adtSettledAll(env, name, sql, binds) {
+  const fam = 'adt:set:' + name + ':', key = fam + JSON.stringify(binds || []) + ':' + (await adtGrainStamp(env));
+  const hit = await adtSettledGet(env, key);
+  if (hit) return { results: hit.v };
+  const rows = (await env.DB.prepare(sql).bind(...(binds || [])).all()).results || [];
+  await adtSettledPut(env, fam, key, rows, 0);
+  return { results: rows };
+}
+/* the unread bell. One shared desk holds ~48,000 unread notes and every poll counted them all: up to 500 is counted
+   exactly each time, a bigger pile is counted in full once in 30 minutes. */
+async function notifUnreadCount(env, me) {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM (SELECT 1 FROM notif_live WHERE to_email = ?1 AND read_at = '' LIMIT 501)").bind(me).first();
+  const n = Number(r && r.n) || 0;
+  if (n <= 500) return n;
+  return portalKvMemo(env, 'nf:unread:' + me, 30 * 60000, async () => {
+    const f = await env.DB.prepare("SELECT COUNT(*) AS n FROM notif_live WHERE to_email = ?1 AND read_at = ''").bind(me).first();
+    return Number(f && f.n) || 0;
+  });
 }
 
 async function runJob(env, fn) {
@@ -2014,12 +2078,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-23.2';   // 23 Dec: offers_auto_log, then adtool_kw_week + adtool_kw_steps (Rule 18) join the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-24.1';   // 23 Dec: offers_auto_log, then adtool_kw_week + adtool_kw_steps (Rule 18) join the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '368-f4a5f5c8';
+const ADTOOL_SCHEMA_DDL_HASH = '374-639d2c03';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -4928,8 +4992,12 @@ async function adsSync(env) {
 
     /* the two added columns are made sure of ONCE per isolate, before the upsert names them */
     try { await ensureCampaignFundingColumns(env); } catch (e) { /* the fallback below still records the campaign */ }
+    /* 24 Dec 2026: every campaign was written back every five minutes, 405,000 rows a day here and 395,000 more in
+       adtoolCampaignFieldsWrite, changed or not. One that reads exactly as held is left alone; its stamp moves hourly. */
+    const heldCamps = await campaignsHeld(env, acct);
     for (const id of Object.keys(live)) {
       const l = live[id];
+      if (campaignUnmoved(heldCamps[id], l, Date.now())) continue;
       try {
         /* a reply that does NOT carry adRateStrategy must never blank the one already on record. eBay
            sends it on cost-per-sale campaigns and leaves it out elsewhere, and it leaves it out of the
@@ -11078,6 +11146,7 @@ async function ensureAdtoolPhase1Schema(env) {
     "CREATE INDEX IF NOT EXISTS idx_adtlh_day ON adtool_listing_hour(day)",
     "CREATE TABLE IF NOT EXISTS adtool_listing_slot (account TEXT NOT NULL, item_id TEXT NOT NULL, day TEXT NOT NULL, slot INTEGER NOT NULL, orders INTEGER DEFAULT 0, units INTEGER DEFAULT 0, revenue REAL DEFAULT 0, PRIMARY KEY (account, item_id, day, slot))",
     "CREATE TABLE IF NOT EXISTS adtool_listing_week (account TEXT NOT NULL, item_id TEXT NOT NULL, iso_week TEXT NOT NULL, days INTEGER DEFAULT 0, orders INTEGER DEFAULT 0, units INTEGER DEFAULT 0, revenue REAL DEFAULT 0, actual_profit REAL, clicks INTEGER DEFAULT 0, spend REAL DEFAULT 0, attr_units INTEGER DEFAULT 0, attr_revenue REAL DEFAULT 0, ad_profit REAL, pending_cost_orders INTEGER, pending_fee_orders INTEGER, PRIMARY KEY (account, item_id, iso_week))",
+    "CREATE INDEX IF NOT EXISTS idx_adtlw_item ON adtool_listing_week(item_id, iso_week)",   /* 24 Dec: 185 million rows a day walked without it */
     "CREATE TABLE IF NOT EXISTS adtool_listing_month (account TEXT NOT NULL, item_id TEXT NOT NULL, month TEXT NOT NULL, days INTEGER DEFAULT 0, orders INTEGER DEFAULT 0, units INTEGER DEFAULT 0, revenue REAL DEFAULT 0, actual_profit REAL, clicks INTEGER DEFAULT 0, spend REAL DEFAULT 0, attr_units INTEGER DEFAULT 0, attr_revenue REAL DEFAULT 0, ad_profit REAL, pending_cost_orders INTEGER, pending_fee_orders INTEGER, PRIMARY KEY (account, item_id, month))",
     "CREATE TABLE IF NOT EXISTS adtool_scope_day (scope TEXT NOT NULL, scope_id TEXT NOT NULL, day TEXT NOT NULL, listings INTEGER DEFAULT 0, orders INTEGER DEFAULT 0, units INTEGER DEFAULT 0, revenue REAL DEFAULT 0, actual_profit REAL, clicks INTEGER DEFAULT 0, spend REAL DEFAULT 0, attr_units INTEGER DEFAULT 0, attr_revenue REAL DEFAULT 0, ad_profit REAL, zero_sale_spend REAL DEFAULT 0, losers INTEGER DEFAULT 0, PRIMARY KEY (scope, scope_id, day))",
     "CREATE TABLE IF NOT EXISTS adtool_scope_hour (scope TEXT NOT NULL, scope_id TEXT NOT NULL, day TEXT NOT NULL, hour INTEGER NOT NULL, orders INTEGER DEFAULT 0, units INTEGER DEFAULT 0, revenue REAL DEFAULT 0, spend_s REAL DEFAULT 0, clicks_s INTEGER DEFAULT 0, attr_units_s INTEGER DEFAULT 0, PRIMARY KEY (scope, scope_id, day, hour))",
@@ -11267,7 +11336,8 @@ async function adtoolListingsRefresh(env) {
     const ct = ov && ov.case_type ? ov.case_type : tx.case_type;
     stmts.push(env.DB.prepare(
       'INSERT INTO adtool_listings (item_id, account, title, ebay_category_path, m98m_category, category_source, is_case, case_type, case_type_source, price, margin_before_ads, margin_source, breakeven_roas, start_time, quantity, status, first_ad_day, first_order_day, last_ad_day, campaigns_json, synced_at) ' +
-      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, datetime('now')) ON CONFLICT(item_id) DO UPDATE SET account = ?2, title = ?3, ebay_category_path = ?4, m98m_category = ?5, category_source = ?6, is_case = ?7, case_type = ?8, case_type_source = ?9, price = ?10, margin_before_ads = ?11, margin_source = ?12, breakeven_roas = ?13, start_time = ?14, quantity = ?15, status = ?16, first_ad_day = ?17, first_order_day = ?18, last_ad_day = ?19, campaigns_json = ?20, synced_at = datetime('now')"
+      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, datetime('now')) ON CONFLICT(item_id) DO UPDATE SET account = ?2, title = ?3, ebay_category_path = ?4, m98m_category = ?5, category_source = ?6, is_case = ?7, case_type = ?8, case_type_source = ?9, price = ?10, margin_before_ads = ?11, margin_source = ?12, breakeven_roas = ?13, start_time = ?14, quantity = ?15, status = ?16, first_ad_day = ?17, first_order_day = ?18, last_ad_day = ?19, campaigns_json = ?20, synced_at = datetime('now')" +
+      sqlIfMoved('adtool_listings', ['account', 'title', 'ebay_category_path', 'm98m_category', 'category_source', 'is_case', 'case_type', 'case_type_source', 'price', 'margin_before_ads', 'margin_source', 'breakeven_roas', 'start_time', 'quantity', 'status', 'first_ad_day', 'first_order_day', 'last_ad_day', 'campaigns_json'], "COALESCE(adtool_listings.synced_at, '') < datetime('now', '-1 day')")
     ).bind(it.item_id, it.account, it.title || '', String(it.primary_category || f.category || ''), cat, ov && ov.m98m_category ? 'manual' : 'rule', tx.is_case ? 1 : 0, ct, ov && ov.case_type ? 'manual' : 'rule', Number(it.price) || 0, mg.margin, mg.source, (mg.margin && Number(it.price) > 0) ? round2(Number(it.price) / mg.margin) : null, it.start_time || '', Number(it.qty) || 0, it.status || '', firstAd[it.item_id] || '', firstOrder[it.item_id] || '', lastAd[it.item_id] || '', JSON.stringify(camps[it.item_id] || [])));
   }
   return adtBatch(env, stmts);
@@ -11289,7 +11359,8 @@ async function adtoolOrdersRoll(env, sinceIso, untilIso) {
     const b = adtOrderBrain(o.sold, o.ebay_fees, o.cost);
     stmts.push(env.DB.prepare(
       'INSERT INTO adtool_orders (account, order_id, item_id, created_utc, created_local, local_date, local_hour, slot, weekday, qty, sale_price, status, refunded, ali_cost, ebay_fees, order_earning, vat_ex_ads, raw_ex_ads, cost_pending, updated_at) ' +
-      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, datetime('now')) ON CONFLICT(account, order_id) DO UPDATE SET item_id = ?3, local_date = ?6, local_hour = ?7, slot = ?8, weekday = ?9, qty = ?10, sale_price = ?11, status = ?12, refunded = ?13, ali_cost = ?14, ebay_fees = ?15, order_earning = ?16, vat_ex_ads = ?17, raw_ex_ads = ?18, cost_pending = ?19, updated_at = datetime('now')"
+      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, datetime('now')) ON CONFLICT(account, order_id) DO UPDATE SET item_id = ?3, local_date = ?6, local_hour = ?7, slot = ?8, weekday = ?9, qty = ?10, sale_price = ?11, status = ?12, refunded = ?13, ali_cost = ?14, ebay_fees = ?15, order_earning = ?16, vat_ex_ads = ?17, raw_ex_ads = ?18, cost_pending = ?19, updated_at = datetime('now')" +
+      sqlIfMoved('adtool_orders', ['item_id', 'local_date', 'local_hour', 'slot', 'weekday', 'qty', 'sale_price', 'status', 'refunded', 'ali_cost', 'ebay_fees', 'order_earning', 'vat_ex_ads', 'raw_ex_ads', 'cost_pending'])
     ).bind(o.account, o.order_id, String(o.item_id || ''), String(o.created_at), uk.date + ' ' + String(uk.hour).padStart(2, '0') + ':' + String(uk.minute).padStart(2, '0'), uk.date, uk.hour, uk.slot, uk.weekday, Math.max(1, Number(o.qty) || 1), Number(o.sold) || 0, String(o.status || ''), Number(o.refunded) || 0, Number(o.cost) || 0, Number(o.ebay_fees) || 0, b.toe, b.vat, b.raw, b.pending ? 1 : 0));
   }
   return adtBatch(env, stmts);
@@ -11464,7 +11535,7 @@ async function adtoolRollupDays(env, fromDay, toDay, opts) {
       /* slots from the hours */
       const slots = {};
       for (const h of list) { const sl = adtSlot(h.hour); const s = (slots[sl] = slots[sl] || { orders: 0, units: 0, revenue: 0 }); s.orders += h.orders; s.units += h.units; s.revenue += h.revenue; }
-      for (const sl of Object.keys(slots)) { slotKeys[k + '|' + sl] = 1; stmts.push(env.DB.prepare('INSERT INTO adtool_listing_slot (account, item_id, day, slot, orders, units, revenue) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(account, item_id, day, slot) DO UPDATE SET orders = ?5, units = ?6, revenue = ?7').bind(acct, iid, day, Number(sl), slots[sl].orders, slots[sl].units, round2(slots[sl].revenue))); }
+      for (const sl of Object.keys(slots)) { slotKeys[k + '|' + sl] = 1; stmts.push(env.DB.prepare('INSERT INTO adtool_listing_slot (account, item_id, day, slot, orders, units, revenue) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(account, item_id, day, slot) DO UPDATE SET orders = ?5, units = ?6, revenue = ?7' + sqlIfMoved('adtool_listing_slot', ['orders', 'units', 'revenue'])).bind(acct, iid, day, Number(sl), slots[sl].orders, slots[sl].units, round2(slots[sl].revenue))); }
     }
     /* an hour / slot this day already holds whose source is gone — its order flipped to CANCELLED while the listing's
        day row still stands on its other orders or its ad row — is removed too (the upserts above only touch keys that
@@ -11492,6 +11563,8 @@ async function adtoolRollupDays(env, fromDay, toDay, opts) {
   /* what the run spent and what it was spared, for the caller's job note: the hours held back are
      the measure of the cursor, and a run that reports none has stopped saving anything. */
   if (O.stats) { O.stats.held = (Number(O.stats.held) || 0) + held; O.stats.written = (Number(O.stats.written) || 0) + written; }
+  /* 24 Dec 2026: a finished day was rolled, so every kept finished-days answer (adtSettledMap / adtSettledAll) is out of date */
+  if (String(fromDay) < rollToday) { try { await ctx_setSync(env, 'adtGrain', '', new Date().toISOString()); } catch (e) { /* the kept answers lapse within the hour */ } }
   return written;
 }
 
@@ -14264,6 +14337,25 @@ async function adtoolRegisterSeedP2(env) {
   return adtBatch(env, stmts);
 }
 
+/* what the campaigns table holds for one account; an unreadable table holds nothing, so everything is written as before */
+async function campaignsHeld(env, acct) {
+  const out = {};
+  try { for (const r of ((await env.DB.prepare('SELECT * FROM campaigns WHERE account = ?1').bind(acct).all()).results || [])) out[String(r.campaign_id)] = r; } catch (e) { return {}; }
+  return out;
+}
+const CAMPAIGN_STAMP_MS = 60 * 60000;   // an unchanged campaign still has its synced_at moved this often
+/* eBay's blank rate strategy / funding object never overwrites the held one, so a blank is not a change */
+function campaignFundingUnmoved(h, l) {
+  const rs = String(l.rate_strategy || ''), fj = String(l.funding_json || '');
+  return (rs === '' || h.ad_rate_strategy === rs) && (fj === '' || fj === '{}' || h.funding_json === fj);
+}
+function campaignUnmoved(h, l, nowMs) {
+  if (!h) return false;
+  if (h.name !== l.name || h.status !== l.status || h.budget !== l.budget || h.funding_model !== String(l.funding || '')) return false;
+  if (!campaignFundingUnmoved(h, l)) return false;
+  const at = Date.parse(String(h.synced_at || '').replace(' ', 'T') + 'Z');
+  return isFinite(at) && nowMs - at < CAMPAIGN_STAMP_MS;
+}
 /* ---- writers, each called by the existing job that already holds the data ---- */
 async function adtoolCampaignFieldsWrite(env, acct, live) {
   await ensureAdtoolPhase2Schema(env);
@@ -14272,8 +14364,10 @@ async function adtoolCampaignFieldsWrite(env, acct, live) {
      own fallback had to drop them. Guarded the same way, with the old column list behind it. */
   try { await ensureCampaignFundingColumns(env); } catch (e) { /* the fallback below writes the old three */ }
   const stmts = [], old = [];
+  const heldCamps = await campaignsHeld(env, acct);
   for (const id of Object.keys(live)) {
-    const l = live[id];
+    const l = live[id], h = heldCamps[id];
+    if (h && h.bid_pct === (l.bid == null ? '' : String(l.bid)) && h.start_date === String(l.start || '') && h.end_date === String(l.end || '') && campaignFundingUnmoved(h, l)) continue;
     /* the same rule as the upsert above, because this UPDATE runs on the same tick and would
        otherwise put back the blank the upsert has just refused to write */
     stmts.push(env.DB.prepare("UPDATE campaigns SET bid_pct = ?3, start_date = ?4, end_date = ?5, ad_rate_strategy = CASE WHEN ?6 <> '' THEN ?6 ELSE ad_rate_strategy END, funding_json = CASE WHEN ?7 NOT IN ('', '{}') THEN ?7 ELSE funding_json END WHERE account = ?1 AND campaign_id = ?2")
@@ -16213,7 +16307,7 @@ const ADTOOL_ACTIONS_P5 = {
       for (const d of byDate) { d.roas = Number(d.spend) > 0 ? round2(Number(d.attr_revenue) / Number(d.spend)) : null; d.cpc = Number(d.clicks) > 0 ? round2(Number(d.spend) / Number(d.clicks)) : null; d.cvr = Number(d.clicks) > 0 ? round2(Number(d.attr_units) / Number(d.clicks)) : null; }
       const fresh = {
         orders: await env.DB.prepare("SELECT MAX(last_ok) AS t FROM sync_state WHERE job = 'orderSync'").first(),
-        ads_report_day: await env.DB.prepare("SELECT MAX(report_date) AS d FROM ad_report_tasks WHERE status = 'INGESTED'").first(),
+        ads_report_day: await env.DB.prepare("SELECT report_date AS d FROM ad_report_tasks WHERE report_date > '' AND +status = 'INGESTED' ORDER BY report_date DESC LIMIT 1").first(),
         last_sample: await env.DB.prepare('SELECT MAX(sampled_at) AS t FROM adtool_intraday_ticks').first(),
         rollup: await env.DB.prepare("SELECT MAX(finished_at) AS t FROM adtool_jobs WHERE job = 'adtoolRollups' AND (status = 'ok' OR status = 'cut')").first(),
         profiles: await adtFlag(env, 'adtool_profiles_cursor'), forecast: await adtFlag(env, 'adtool_forecast_cursor'),
@@ -17231,6 +17325,9 @@ async function ensureAdtoolPhase8Schema(env) {
   await adtDdlRun(env, [
     "CREATE TABLE IF NOT EXISTS adtool_apply_log (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT, account TEXT, item_id TEXT DEFAULT '', campaign_id TEXT DEFAULT '', decision_id TEXT DEFAULT '', op TEXT, payload_json TEXT, mode TEXT, http_status INTEGER, response TEXT DEFAULT '', undo_json TEXT DEFAULT '', undone_at TEXT DEFAULT '', at TEXT)",
     'CREATE INDEX IF NOT EXISTS idx_adtap_day ON adtool_apply_log(day, account)',
+    /* 24 Dec: the last live change to one ad, and one decision's recent sends */
+    'CREATE INDEX IF NOT EXISTS idx_adtap_item ON adtool_apply_log(item_id, campaign_id)',
+    'CREATE INDEX IF NOT EXISTS idx_adtap_dec ON adtool_apply_log(decision_id, day)',
   ]);
   await adtSeedRun(env, [['LIVE_APPLY', 'Live actions sent to eBay', '§6.11 apply path: ad pause/resume, bid change, daily budget change, only for confident decisions and only for an account whose own switch is on; caps 30 actions per account per day, 3 bid changes per listing per week, nothing between 22:00 and 06:00 UK; every call and response logged with an undo for 7 days', 'adtool_decisions, campaign_ads, campaigns, adtool_apply_log', 'adtoolApply after the morning batch (only with the account switch on)', 'the apply log against the eBay campaign screen on the first night']].map(r => env.DB.prepare("INSERT INTO adtool_number_register (metric_id, name, formula, source_tables, recompute, recheck, owner, phase, added_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'adtool', 8, datetime('now')) ON CONFLICT(metric_id) DO UPDATE SET name = ?2, formula = ?3, source_tables = ?4, recompute = ?5, recheck = ?6, phase = 8").bind(r[0], r[1], r[2], r[3], r[4], r[5])), 'register p8');
   ADTOOL_P8_SCHEMA_OK = true;
@@ -17912,15 +18009,22 @@ function adtHourStmt(env, ch, today) {
      spend since the carry column landed); UK hour 8 dropped for days before ADTOOL_CARRY_FIX_DAY */
   return env.DB.prepare('SELECT h.item_id, h.hour, ROUND(SUM(COALESCE(h.spend_r, h.spend_s)), 2) AS spend, SUM(COALESCE(h.attr_units_r, h.attr_units_s)) AS units, COUNT(DISTINCT h.day) AS days FROM adtool_listing_hour h WHERE h.day >= ?1 AND h.day <= ?2 AND h.samples > 0 AND NOT (h.day < ?3 AND h.hour = 8) AND h.item_id IN ' + adtInList(ch, 3) + ' GROUP BY h.item_id, h.hour').bind(adtAddDays(today, -28), adtAddDays(today, -1), ADTOOL_CARRY_FIX_DAY, ...ch);
 }
+/* 24 Dec 2026: the 28 finished days by UK hour, per listing, computed once per roll-up instead of on every page and warm
+   (340 million rows read a day, the largest read in the system) */
+async function adtHourHistory(env, ids, today) {
+  return adtSettledMap(env, 'hour28', today, ids, async (miss) => {
+    const got = {};
+    for (const rows of await adtBatchRead(env, adtChunks(miss).map(ch => adtHourStmt(env, ch, today)))) for (const r of rows) { const id = String(r.item_id); (got[id] = got[id] || []).push({ hour: Number(r.hour), spend: Number(r.spend) || 0, units: Number(r.units) || 0, days: Number(r.days) || 0 }); }
+    return got;
+  });
+}
 function adtCampaignStmt(env, ch, acct) {
   return env.DB.prepare(ADTOOL_LIVE_AD_SQL + (acct ? ' AND c.account = ?1' : '') + ' AND ca.listing_id IN ' + adtInList(ch, acct ? 1 : 0)).bind(...(acct ? [acct] : []).concat(ch));
 }
 async function adtBandsAndLevers(env, ids, today, acct) {
   /* hour bands + the lever for a set of listings, one round trip */
-  const stmts = [], kinds = [];
-  for (const ch of adtChunks(ids)) { stmts.push(adtHourStmt(env, ch, today)); kinds.push('hour'); stmts.push(adtCampaignStmt(env, ch, acct)); kinds.push('camp'); }
-  const HR = {}, C = {};
-  (await adtBatchRead(env, stmts)).forEach((rows, i) => { for (const r of rows) { const id = String(r.item_id); if (kinds[i] === 'hour') (HR[id] = HR[id] || []).push({ hour: Number(r.hour), spend: Number(r.spend) || 0, units: Number(r.units) || 0, days: Number(r.days) || 0 }); else (C[id] = C[id] || []).push(r); } });
+  const HR = await adtHourHistory(env, ids, today), C = {};
+  for (const rows of await adtBatchRead(env, adtChunks(ids).map(ch => adtCampaignStmt(env, ch, acct)))) for (const r of rows) { const id = String(r.item_id); (C[id] = C[id] || []).push(r); }
   const bands = {}, levers = {};
   for (const id of Array.from(new Set((ids || []).map(String)))) { bands[id] = adtHourBands(HR[id] || [], {}); levers[id] = adtLever(C[id] || []); }
   return { bands, levers, campaigns: C };
@@ -17937,14 +18041,15 @@ async function adtoolRunTodayCompute(env, acct) {
   const fld = ['spend', 'attr_units', 'attr_revenue', 'actual_profit'];
   const wdCols = wdays.map((d, i) => fld.map(f => 'SUM(CASE WHEN d.day = ?' + (i + 3) + ' THEN d.' + f + ' ELSE 0 END) AS w' + i + '_' + f)
     .concat(['SUM(CASE WHEN d.day = ?' + (i + 3) + ' THEN d.pending_cost_orders + COALESCE(d.pending_fee_orders, 0) ELSE 0 END) AS w' + i + '_unpriced', 'MAX(CASE WHEN d.day = ?' + (i + 3) + ' THEN 1 ELSE 0 END) AS w' + i + '_seen']).join(', ')).join(', ');
-  const B0 = await env.DB.batch([
-    env.DB.prepare('SELECT d.item_id, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.spend ELSE 0 END), 2) AS spend_d7, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.attr_revenue ELSE 0 END), 2) AS attr_revenue_d7, SUM(CASE WHEN d.day >= ?1 THEN d.attr_units ELSE 0 END) AS attr_units_d7, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.actual_profit ELSE 0 END), 2) AS actual_profit_d7, SUM(CASE WHEN d.day >= ?1 THEN d.pending_cost_orders ELSE 0 END) AS pending_cost_orders_d7, SUM(CASE WHEN d.day >= ?1 THEN COALESCE(d.pending_fee_orders, 0) ELSE 0 END) AS pending_fee_orders_d7, ROUND(SUM(d.spend), 2) AS spend_d28, ' + wdCols +
-      ' FROM adtool_listing_day d' + (acct ? ' JOIN adtool_listings l ON l.item_id = d.item_id' : '') + ' WHERE d.day >= ?2 AND d.day <= ?7' + (acct ? ' AND l.account = ?8' : '') + ' GROUP BY d.item_id HAVING SUM(d.spend) > 0').bind(...[d7from, d28from].concat(wdays, [yday], acct ? [acct] : [])),
+  /* 24 Dec 2026: finished days only, so it is kept until the roll-up next writes one */
+  const hist28 = await adtSettledAll(env, 'runToday', 'SELECT d.item_id, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.spend ELSE 0 END), 2) AS spend_d7, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.attr_revenue ELSE 0 END), 2) AS attr_revenue_d7, SUM(CASE WHEN d.day >= ?1 THEN d.attr_units ELSE 0 END) AS attr_units_d7, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.actual_profit ELSE 0 END), 2) AS actual_profit_d7, SUM(CASE WHEN d.day >= ?1 THEN d.pending_cost_orders ELSE 0 END) AS pending_cost_orders_d7, SUM(CASE WHEN d.day >= ?1 THEN COALESCE(d.pending_fee_orders, 0) ELSE 0 END) AS pending_fee_orders_d7, ROUND(SUM(d.spend), 2) AS spend_d28, ' + wdCols +
+      ' FROM adtool_listing_day d' + (acct ? ' JOIN adtool_listings l ON l.item_id = d.item_id' : '') + ' WHERE d.day >= ?2 AND d.day <= ?7' + (acct ? ' AND l.account = ?8' : '') + ' GROUP BY d.item_id HAVING SUM(d.spend) > 0', [d7from, d28from].concat(wdays, [yday], acct ? [acct] : []));
+  const B0 = [hist28].concat(await env.DB.batch([
     env.DB.prepare('SELECT t.account, t.item_id, t.report_day, t.uk_day, t.spend, t.cpc_spend, t.clicks, t.attr_units, t.attr_revenue, t.orders, t.units, t.raw_priced_sum, t.refunds, t.actual_profit, t.pending_cost_orders, t.pending_fee_orders, t.unpriced_orders, t.sampled_at FROM adtool_listing_today t WHERE t.uk_day = ?1' + (acct ? ' AND t.account = ?2' : '')).bind(...[today].concat(acct ? [acct] : [])),
     env.DB.prepare(ADTOOL_LIVE_AD_SQL + (acct ? ' AND c.account = ?1' : '')).bind(...(acct ? [acct] : [])),
     env.DB.prepare('SELECT item_id, account, decision, action, why, confidence, batch FROM adtool_decisions WHERE day = ?1' + (acct ? ' AND account = ?2' : '') + ' ORDER BY batch').bind(...[today].concat(acct ? [acct] : [])),
     env.DB.prepare("SELECT DISTINCT account FROM adtool_listings WHERE account <> '' ORDER BY account"),
-  ]);
+  ]));
   const accounts = (B0[4].results || []).map(r => String(r.account));
   const H = {}; for (const r of (B0[0].results || [])) H[String(r.item_id)] = r;
   const T = {}; for (const r of (B0[1].results || [])) { adtTodayRowHonest(r, todayUtc); T[String(r.item_id)] = r; }
@@ -17965,16 +18070,14 @@ async function adtoolRunTodayCompute(env, acct) {
     /* SQLite carries the bare columns of the row that holds MAX(): the best week by law profit in one aggregate */
     /* the current ISO week is partial (Mon → yesterday): only complete weeks can be a listing's best */
     stmts.push(env.DB.prepare('SELECT w.item_id, w.iso_week, w.spend, w.attr_revenue, MAX(w.actual_profit) AS actual_profit, w.pending_cost_orders, w.pending_fee_orders FROM adtool_listing_week w WHERE w.iso_week < ?1 AND w.item_id IN ' + adtInList(ch, 1) + ' GROUP BY w.item_id').bind(adtIsoWeek(today), ...ch)); kinds.push('week');
-    stmts.push(adtHourStmt(env, ch, today)); kinds.push('hour');
   }
-  const M = {}, S = {}, P = {}, W = {}, HR = {};
+  const M = {}, S = {}, P = {}, W = {}, HR = await adtHourHistory(env, list, today);
   (await adtBatchRead(env, stmts)).forEach((rows, i) => {
     const k = kinds[i];
     for (const r of rows) {
       const id = String(r.item_id);
       if (k === 'meta') M[id] = r; else if (k === 'stage') S[id] = r; else if (k === 'week') W[id] = r;
       else if (k === 'profile') { try { P[id] = JSON.parse(r.json); } catch (e) { P[id] = null; } }
-      else if (k === 'hour') (HR[id] = HR[id] || []).push({ hour: Number(r.hour), spend: Number(r.spend) || 0, units: Number(r.units) || 0, days: Number(r.days) || 0 });
     }
   });
   const rows = list.map(id => {
@@ -21164,7 +21267,7 @@ async function adtoolItemCampaignsCompute(env, p) {
        taken from them through adDupVerdict instead: one rule, one read, and three fleet-wide
        statements a minute saved to pay for the figures by period added below. */
     /* the two windows the owner asked to see everywhere, and units from our own records over 30 days */
-    env.DB.prepare('SELECT d.item_id, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.spend ELSE 0 END), 2) AS spend_7d, ROUND(SUM(CASE WHEN d.day >= ?2 THEN d.spend ELSE 0 END), 2) AS spend_3d, SUM(d.units) AS units_30d FROM adtool_listing_day d WHERE d.day >= ?3 AND d.day <= ?4 GROUP BY d.item_id').bind(d7.from, d3.from, adtAddDays(today, -30), yday),
+    /* 24 Dec 2026: read once per roll-up (adtSettledAll below) and put back in this place in the list */
     env.DB.prepare("SELECT DISTINCT account FROM items_api WHERE status = 'ACTIVE' AND account <> '' ORDER BY account LIMIT 100"),
     env.DB.prepare("SELECT COUNT(*) AS n FROM items_api WHERE status = 'ACTIVE'" + (acct ? ' AND account = ?1' : '')).bind(...(acct ? [acct] : [])),
     /* 14 Nov: what this page's header says is live — the watch rows and the day's watch allowance,
@@ -21173,6 +21276,7 @@ async function adtoolItemCampaignsCompute(env, p) {
     env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'adtool_campaign_watch%' LIMIT 200"),
     env.DB.prepare("SELECT account, COUNT(*) AS camps, MAX(ads_synced_at) AS last_read FROM campaigns WHERE (status LIKE '%RUNNING%' OR status = 'ENDING_SOON') GROUP BY account LIMIT 100"),
   ]);
+  B.splice(2, 0, await adtSettledAll(env, 'where30', 'SELECT d.item_id, ROUND(SUM(CASE WHEN d.day >= ?1 THEN d.spend ELSE 0 END), 2) AS spend_7d, ROUND(SUM(CASE WHEN d.day >= ?2 THEN d.spend ELSE 0 END), 2) AS spend_3d, SUM(d.units) AS units_30d FROM adtool_listing_day d WHERE d.day >= ?3 AND d.day <= ?4 GROUP BY d.item_id', [d7.from, d3.from, adtAddDays(today, -30), yday]));
   const items = B[0].results || [];
   /* THE ONE DUPLICATION RULE, over the membership rows this read already holds (owner, 16 Nov 2026).
      Grouped per listing first, then judged once: the verdict says which campaigns are live and how
@@ -22370,13 +22474,19 @@ async function adtoolPeakCompute(env, acct, band) {
 
   /* dayparts over the window, for the live listings and for anything on the by-hand list */
   const slotIds = Array.from(new Set(Object.keys(liveBy).concat(Object.keys(manualSet))));
-  const slotStmts = adtChunks(slotIds).map(ch => env.DB.prepare('SELECT item_id, slot, SUM(units) AS units FROM adtool_listing_slot WHERE day >= ?1 AND day <= ?2 AND item_id IN ' + adtInList(ch, 2) + ' GROUP BY item_id, slot').bind(slotFrom, yday, ...ch));
+  /* 24 Dec 2026: finished days only, kept until the roll-up next writes one (81 million rows read a day before) */
+  const slotsHeld = await adtSettledMap(env, 'slots', slotFrom + '_' + yday, slotIds, async (miss) => {
+    const got = {};
+    const slotStmts = adtChunks(miss).map(ch => env.DB.prepare('SELECT item_id, slot, SUM(units) AS units FROM adtool_listing_slot WHERE day >= ?1 AND day <= ?2 AND item_id IN ' + adtInList(ch, 2) + ' GROUP BY item_id, slot').bind(slotFrom, yday, ...ch));
+    for (const rows of await adtBatchRead(env, slotStmts)) for (const r of rows) {
+      const id = String(r.item_id), s = Number(r.slot);
+      const u = got[id] = got[id] || [0, 0, 0, 0];
+      if (s >= 0 && s <= 3) u[s] += Number(r.units) || 0;
+    }
+    return got;
+  });
   const slots = {};
-  for (const rows of await adtBatchRead(env, slotStmts)) for (const r of rows) {
-    const id = String(r.item_id), s = Number(r.slot);
-    const u = slots[id] = slots[id] || [0, 0, 0, 0];
-    if (s >= 0 && s <= 3) u[s] += Number(r.units) || 0;
-  }
+  for (const id of slotIds) if (slotsHeld[id] && slotsHeld[id].length) slots[id] = slotsHeld[id];
 
   /* who the rule suggests, before the money is read: the verdict does not depend on it */
   const first = [];
@@ -28222,6 +28332,7 @@ async function adtPpcSchema(env) {
     /* the state of every CPC ad as it stood at 21:59, and what the night did to it */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_night (night TEXT NOT NULL, item_id TEXT NOT NULL, account TEXT DEFAULT '', campaign_id TEXT NOT NULL, ad_group TEXT DEFAULT '', status_before TEXT DEFAULT '', allday INTEGER DEFAULT 0, paused INTEGER DEFAULT 0, pause_http INTEGER DEFAULT 0, restored INTEGER DEFAULT 0, restore_http INTEGER DEFAULT 0, verified TEXT DEFAULT '', roas3 REAL, spend3 REAL, reason TEXT DEFAULT '', PRIMARY KEY (night, item_id, campaign_id))",
     'CREATE INDEX IF NOT EXISTS idx_adtppc_night_item ON adtool_ppc_night(item_id, night)',
+    'CREATE INDEX IF NOT EXISTS idx_adtppc_night_open ON adtool_ppc_night(night) WHERE paused = 1 AND restored = 0',   /* 24 Dec: only the rows still to put back */
     /* the hand-over to the revision agent and what came back */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_revisions (item_id TEXT NOT NULL, stage TEXT NOT NULL, account TEXT DEFAULT '', due_at TEXT DEFAULT '', handed_at TEXT DEFAULT '', back_at TEXT DEFAULT '', back_by TEXT DEFAULT '', campaign_id TEXT DEFAULT '', plan_json TEXT DEFAULT '', note TEXT DEFAULT '', status TEXT DEFAULT 'due', PRIMARY KEY (item_id, stage))",
     /* 22 Dec (owner): the nightly changes report, one row a day, composed at 22:11 UK from the day's events */
@@ -32607,6 +32718,7 @@ async function ensureCsLookupIndexes(env) {
     'CREATE INDEX IF NOT EXISTS idx_oproc_tracking ON order_processing(tracking)',
     'CREATE INDEX IF NOT EXISTS idx_cssc_buyer_nc ON cs_shadow_cases(buyer COLLATE NOCASE)',
     'CREATE INDEX IF NOT EXISTS idx_bm_buyer_nc ON buyer_messages(buyer COLLATE NOCASE)',
+    'CREATE INDEX IF NOT EXISTS idx_bm_received ON buyer_messages(received_at)',   /* 24 Dec: the case board reads a month of messages by date */
     'CREATE INDEX IF NOT EXISTS idx_cases_buyer_nc ON cases(buyer COLLATE NOCASE)',
     'CREATE INDEX IF NOT EXISTS idx_cases_order ON cases(order_id)',
   ]);
@@ -33516,6 +33628,7 @@ async function ensureTruthSchema(env) {
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_nf_asid ON notif_live(as_id) WHERE as_id != ''",
     "CREATE INDEX IF NOT EXISTS idx_nf_me ON notif_live(to_email, read_at)",
     "CREATE INDEX IF NOT EXISTS idx_nf_at ON notif_live(created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_nf_ref ON notif_live(ref)",   /* 24 Dec: 'task:<id>' look-ups walked all the notes */
     "ALTER TABLE tasks ADD COLUMN submission_note TEXT",
     "ALTER TABLE tasks ADD COLUMN time_taken_min TEXT",
     "CREATE TABLE IF NOT EXISTS hunt_rows (hunt_id TEXT PRIMARY KEY, hunter_email TEXT, status TEXT, account TEXT, ts TEXT, vals TEXT, synced_at TEXT)",
@@ -34797,7 +34910,7 @@ async function lcBellLinks(env, ids) {
   if (!ids.length) return out;
   for (let i = 0; i < ids.length; i += 60) {
     const part = ids.slice(i, i + 60);
-    const rs = await env.DB.prepare("SELECT ref, message, created_at FROM notif_live WHERE type = 'Draft listing to publish' AND ref IN (" + part.map((_, j) => '?' + (j + 1)).join(',') + ') ORDER BY created_at ASC').bind(...part.map((x) => 'task:' + x)).all().catch(() => ({ results: [] }));
+    const rs = await env.DB.prepare("SELECT ref, message, created_at FROM notif_live WHERE type = 'Draft listing to publish' AND ref IN (" + part.map((_, j) => '?' + (j + 1)).join(',') + ') ORDER BY +created_at ASC').bind(...part.map((x) => 'task:' + x)).all().catch(() => ({ results: [] }));
     for (const r of (rs.results || [])) {
       const m = /Draft:\s*(https?:\/\/\S+)/.exec(String(r.message || ''));
       if (m) out[String(r.ref).replace(/^task:/, '')] = m[1];   // ascending order: the newest wins
@@ -35351,8 +35464,8 @@ async function hiContext(env) {
   } catch (e) {}
   try {
     /* ad cost per order by our own category, last 60 days (adtool_listing_day: spend and orders per listing per day) */
-    const d = await env.DB.prepare(
-      "SELECT COALESCE(l.m98m_category, '') AS cat, SUM(ld.spend) AS spend, SUM(ld.orders) AS orders FROM adtool_listing_day ld LEFT JOIN adtool_listings l ON l.item_id = ld.item_id WHERE ld.day >= ?1 GROUP BY cat").bind(ukDate(new Date(Date.now() - 60 * 86400000).toISOString())).all();
+    const d = await adtSettledAll(env, 'hiCat60',
+      "SELECT COALESCE(l.m98m_category, '') AS cat, SUM(ld.spend) AS spend, SUM(ld.orders) AS orders FROM adtool_listing_day ld LEFT JOIN adtool_listings l ON l.item_id = ld.item_id WHERE ld.day >= ?1 GROUP BY cat", [ukDate(new Date(Date.now() - 60 * 86400000).toISOString())]);
     let sp = 0, od = 0;
     for (const r of (d.results || [])) { sp += Number(r.spend) || 0; od += Number(r.orders) || 0; if (r.cat && Number(r.orders) >= 20) v.ad_cost_by_cat[r.cat] = round2((Number(r.spend) || 0) / Number(r.orders)); }
     if (od >= 50) { v.ad_cost_fleet = round2(sp / od); v.ad_n = od; }
@@ -37127,7 +37240,8 @@ const ROUTES = {
         'VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20) ' +
         'ON CONFLICT(task_id) DO UPDATE SET type=?2, account=?3, item_id=?4, title=?5, details=?6, comments=?7, ' +
         'assigned_by=?8, assigned_to=?9, priority=?10, deadline_pkt=?11, status=?12, created_at=?13, updated_at=?14, ' +
-        'submitted_at=?15, approved_by=?16, decided_at=?17, synced_at=?18, submission_note=?19, time_taken_min=?20'
+        'submitted_at=?15, approved_by=?16, decided_at=?17, synced_at=?18, submission_note=?19, time_taken_min=?20' +
+        sqlIfMoved('tasks', ['type', 'account', 'item_id', 'title', 'details', 'comments', 'assigned_by', 'assigned_to', 'priority', 'deadline_pkt', 'status', 'created_at', 'updated_at', 'submitted_at', 'approved_by', 'decided_at', 'submission_note', 'time_taken_min'])
       ).bind(
         String(t.task_id || ''), String(t.type || ''), String(t.account || ''), String(t.item_id || ''),
         String(t.title || '').slice(0, 400), String(t.details || '').slice(0, 8000), String(t.comments || '').slice(0, 2000),
@@ -37136,6 +37250,13 @@ const ROUTES = {
         String(t.submitted_at || ''), String(t.approved_by || ''), String(t.decided_at || ''), stamp,
         String(t.submission_note || ''), String(t.time_taken_min || '')
       ));
+      /* 24 Dec 2026: an unchanged task is not rewritten (three rows written each: the row and two indexes), but the retire
+         sweep below lives on the stamp, so every task this push carries still has its stamp moved — one row, no index. */
+      const stampIds = Array.from(new Set(rows.map((t) => String(t.task_id || ''))));
+      for (let i = 0; i < stampIds.length; i += 90) {
+        const ch = stampIds.slice(i, i + 90);
+        stmts.push(ctx.env.DB.prepare('UPDATE tasks SET synced_at = ?1 WHERE synced_at IS NOT ?1 AND task_id IN (' + ch.map((_, j) => '?' + (j + 2)).join(',') + ')').bind(stamp, ...ch));
+      }
       /* 13 Sept (owner: "task receiving more smooth"): a per-task push (1–5 rows) that brings a
          NEW task, or moves one to a different person, rings that person's bell NOW — the sheet's
          own notification only reaches the engine on the 15-minute notifSweep. Full sweeps are
@@ -39055,7 +39176,8 @@ const ROUTES = {
         "VALUES (?1, ?2, 'SHEET', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, datetime('now')) " +
         'ON CONFLICT(item_id) DO UPDATE SET account=?2, ali_cost=?3, oe=?4, profit=?5, campaign_name=?6, ' +
         'campaign_type=?7, current_sup=?8, sup1_link=?9, sup2_link=?10, sup3_link=?11, category=?12, ' +
-        "enriched_at=datetime('now')"
+        "enriched_at=datetime('now')" +
+        sqlIfMoved('items_facts', ['account', 'ali_cost', 'oe', 'profit', 'campaign_name', 'campaign_type', 'current_sup', 'sup1_link', 'sup2_link', 'sup3_link', 'category'], "COALESCE(items_facts.enriched_at, '') < datetime('now', '-6 hours')")
       );
       const batch = items.map((f) => stmt.bind(
         String(f.item_id).trim(), String(f.account || ''), Number(f.ali_cost) || 0, Number(f.oe) || 0,
@@ -43265,7 +43387,7 @@ const ROUTES = {
         if (!hid) continue;
         stmts.push(ctx.env.DB.prepare(
           'INSERT INTO hunt_rows (hunt_id, hunter_email, status, account, ts, vals, synced_at) VALUES (?1,?2,?3,?4,?5,?6,datetime(\'now\')) ' +
-          'ON CONFLICT(hunt_id) DO UPDATE SET hunter_email=?2, status=?3, account=?4, ts=?5, vals=?6, synced_at=datetime(\'now\')'
+          'ON CONFLICT(hunt_id) DO UPDATE SET hunter_email=?2, status=?3, account=?4, ts=?5, vals=?6, synced_at=datetime(\'now\')' + sqlIfMoved('hunt_rows', ['hunter_email', 'status', 'account', 'ts', 'vals'])
         ).bind(hid, String(v.hunter_email || '').toLowerCase(), String(v.approval_status || ''),
           String(v['Account Name'] || v.account || ''), String(v.ts || ''), JSON.stringify(v).slice(0, 9000)));
       }
@@ -43614,7 +43736,8 @@ const ROUTES = {
           'INSERT INTO reports_2h (report_id, email, role, shift, date, checkpoint, work_summary, count_1, count_2, count_3, count_4, submitted_at, flag, synced_at) ' +
           "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,datetime('now')) " +
           'ON CONFLICT(report_id) DO UPDATE SET email=?2, role=?3, shift=?4, date=?5, checkpoint=?6, work_summary=?7, ' +
-          "count_1=?8, count_2=?9, count_3=?10, count_4=?11, submitted_at=?12, flag=?13, synced_at=datetime('now')"
+          "count_1=?8, count_2=?9, count_3=?10, count_4=?11, submitted_at=?12, flag=?13, synced_at=datetime('now')" +
+          sqlIfMoved('reports_2h', ['email', 'role', 'shift', 'date', 'checkpoint', 'work_summary', 'count_1', 'count_2', 'count_3', 'count_4', 'submitted_at', 'flag'], "COALESCE(reports_2h.synced_at, '') = ''")
         ).bind(id, String(r.email || '').toLowerCase(), String(r.role || ''), String(r.shift || ''),
           String(r.date || ''), repHm(r.checkpoint), String(r.work_summary || '').slice(0, 4000),
           String(r.count_1 == null ? '' : r.count_1), String(r.count_2 == null ? '' : r.count_2),
@@ -44619,9 +44742,7 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       await ensureTruthSchema(ctx.env);
       const me = String(ctx.user.email || '').toLowerCase();
-      const un = await ctx.env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM notif_live WHERE to_email = ?1 AND read_at = ''"
-      ).bind(me).first();
+      const un = { n: await notifUnreadCount(ctx.env, me) };
       const rs = await ctx.env.DB.prepare(
         "SELECT id, from_email, type, message, ref, created_at FROM notif_live WHERE to_email = ?1 AND read_at = '' ORDER BY id DESC LIMIT 40"
       ).bind(me).all();
@@ -44640,7 +44761,7 @@ const ROUTES = {
         if (!id) throw new Error('id required');
         await ctx.env.DB.prepare("UPDATE notif_live SET read_at = datetime('now') WHERE id = ?1 AND to_email = ?2").bind(id, me).run();
       }
-      const un = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM notif_live WHERE to_email = ?1 AND read_at = ''").bind(me).first();
+      const un = { n: await notifUnreadCount(ctx.env, me) };
       return { ok: true, unreadNotif: Number(un && un.n) || 0 };
     },
   },
@@ -45311,7 +45432,7 @@ const ROUTES = {
       const ukOffH = ((_lonH - new Date().getUTCHours()) + 24) % 24;   // 0 = GMT, 1 = BST
       const ukQ = "'+" + ukOffH + " hours'";
       const ocBind = [from, to];
-      let ocSql = "SELECT COUNT(*) AS n FROM orders WHERE cancel_state != 'CANCELED' AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2";
+      let ocSql = "SELECT COUNT(*) AS n FROM orders WHERE " + ORDER_DAYS_SQL + " AND cancel_state != 'CANCELED' AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2";
       if (account) { ocBind.push(account); ocSql += ' AND account = ?3'; }
       const ocRow = await ctx.env.DB.prepare(ocSql).bind(...ocBind).first().catch(() => ({ n: 0 }));
       const M = {
@@ -45330,7 +45451,7 @@ const ROUTES = {
         'SELECT date AS d, ROUND(SUM(spend + cpc_spend),2) AS sp FROM ads_daily WHERE date >= ?1 AND date <= ?2' + leakAcc + ' GROUP BY date'
       ).bind(...leakBind).all().catch(() => ({ results: [] }));
       const refD = await ctx.env.DB.prepare(
-        "SELECT substr(datetime(created_at, " + ukQ + "),1,10) AS d, ROUND(SUM(refunded),2) AS rf FROM orders WHERE refunded > 0 " +
+        "SELECT substr(datetime(created_at, " + ukQ + "),1,10) AS d, ROUND(SUM(refunded),2) AS rf FROM orders WHERE " + ORDER_DAYS_SQL + " AND refunded > 0 " +
         "AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2" + leakAcc + ' GROUP BY d'
       ).bind(...leakBind).all().catch(() => ({ results: [] }));
       const leakMap = {};
@@ -45338,7 +45459,7 @@ const ROUTES = {
       for (const r of (refD.results || [])) { (leakMap[r.d] = leakMap[r.d] || { day: r.d, ads: 0, refunds: 0 }).refunds = Number(r.rf) || 0; }
       const leaks = Object.keys(leakMap).sort().map((k) => leakMap[k]);
       const soldApi = await ctx.env.DB.prepare(
-        "SELECT account, ROUND(SUM(sold),2) AS sold, COUNT(*) AS n FROM orders WHERE cancel_state != 'CANCELED' " +
+        "SELECT account, ROUND(SUM(sold),2) AS sold, COUNT(*) AS n FROM orders WHERE " + ORDER_DAYS_SQL + " AND cancel_state != 'CANCELED' " +
         "AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2 GROUP BY account"
       ).bind(from, to).all().catch(() => ({ results: [] }));
       const soldApiBy = {};
@@ -45361,7 +45482,7 @@ const ROUTES = {
         "ROUND(SUM(CASE WHEN cost > 0 THEN cost ELSE 0 END),2) AS ali, " +
         "SUM(CASE WHEN cost > 0 THEN 1 ELSE 0 END) AS ali_n, " +
         "ROUND(SUM(CASE WHEN refunded > 0 THEN refunded ELSE 0 END),2) AS refunds, COUNT(*) AS n " +
-        "FROM orders WHERE cancel_state != 'CANCELED' AND status != 'NOT_FOUND' " +
+        "FROM orders WHERE " + ORDER_DAYS_SQL + " AND cancel_state != 'CANCELED' AND status != 'NOT_FOUND' " +
         "AND substr(datetime(created_at, " + ukQ + "),1,10) >= ?1 AND substr(datetime(created_at, " + ukQ + "),1,10) <= ?2 " +
         (account ? 'AND account = ?3 ' : '') + 'GROUP BY account, d'
       ).bind(...(account ? [from, to, account] : [from, to])).all().catch(() => ({ results: [] }));
@@ -45428,7 +45549,8 @@ const ROUTES = {
       };
       const verify = {};
       const vr = await ctx.env.DB.prepare(
-        'SELECT metric_id, status, ran_at, delta FROM validation_runs WHERE id IN (SELECT MAX(id) FROM validation_runs GROUP BY metric_id)'
+        'WITH RECURSIVE m(x) AS (SELECT MIN(metric_id) FROM validation_runs UNION ALL SELECT (SELECT MIN(v.metric_id) FROM validation_runs v WHERE v.metric_id > m.x) FROM m WHERE m.x IS NOT NULL) ' +
+        'SELECT metric_id, status, ran_at, delta FROM validation_runs WHERE id IN (SELECT (SELECT v.id FROM validation_runs v WHERE v.metric_id = m.x ORDER BY v.ran_at DESC, v.id DESC LIMIT 1) FROM m WHERE m.x IS NOT NULL)'
       ).all().catch(() => ({ results: [] }));
       for (const v of (vr.results || [])) verify[v.metric_id] = { status: v.status, checkedAt: v.ran_at, delta: v.delta };
       const asOf = new Date().toISOString();
@@ -46017,12 +46139,29 @@ const ROUTES = {
     auth: 'sync', fn: async (p, ctx) => {
       const rows = (Array.isArray(p.rows) ? p.rows : []).slice(0, 500);
       const stmts = [];
+      /* 24 Dec 2026: only an order whose number or link really differs is written. `written` keeps its meaning — how many of
+         the rows sent met an order the Engine holds — so a link for an order eBay has not imported still shows as a gap. */
+      const heldAli = {};
+      const askIds = Array.from(new Set(rows.map((r) => String(r.order_id || '').trim()).filter((x) => /^\d{2}-\d{5}-\d{5}$/.test(x))));
+      for (let i = 0; i < askIds.length; i += 90) {
+        const ch = askIds.slice(i, i + 90);
+        for (const h of ((await ctx.env.DB.prepare('SELECT order_id, ali_order, ali_link FROM orders WHERE order_id IN (' + ch.map((_, j) => '?' + (j + 1)).join(',') + ')').bind(...ch).all()).results || [])) heldAli[h.order_id] = { o: h.ali_order, l: h.ali_link };
+      }
+      let prepared = 0, matched = 0;
       for (const r of rows) {
         const id = String(r.order_id || '').trim();
         if (!/^\d{2}-\d{5}-\d{5}$/.test(id)) continue;
         const ord = String(r.ali_order || '').replace(/\D/g, '').slice(0, 25);
         const link = String(r.ali_link || '').trim().slice(0, ALI_LINK_MAX);
         if (!ord && (!link || !/^https:\/\//i.test(link))) continue;
+        prepared++;
+        const h = heldAli[id];
+        if (!h) continue;
+        matched++;
+        const newOrd = ord.length >= 8 ? ord : '', newLink = /^https:\/\//i.test(link) ? link : '';
+        if ((!newOrd || newOrd === h.o) && (!newLink || newLink === h.l)) continue;
+        if (newOrd) h.o = newOrd;
+        if (newLink) h.l = newLink;
         stmts.push(ctx.env.DB.prepare(
           "UPDATE orders SET ali_order = CASE WHEN ?2 != '' THEN ?2 ELSE ali_order END, " +
           "ali_link = CASE WHEN ?3 != '' AND ?3 LIKE 'https://%' THEN ?3 ELSE ali_link END WHERE order_id = ?1"
@@ -46038,7 +46177,7 @@ const ROUTES = {
         const res = await ctx.env.DB.batch(stmts.slice(i, i + 50));
         for (const x of (res || [])) changed += (x && x.meta && x.meta.changes) || 0;
       }
-      return { received: rows.length, written: changed, prepared: stmts.length };
+      return { received: rows.length, written: matched, changed, prepared };
     },
   },
 
@@ -46185,7 +46324,19 @@ const ROUTES = {
       if (!T[t] && !TB[t]) return { tables: Object.keys(T).concat(Object.keys(TB)) };
       const limit = Math.min(Number(p.limit) || 2500, 4000), offset = Math.max(Number(p.offset) || 0, 0);
       if (TB[t] && TB[t].needsAccount && !acct) throw new Error('SAY: name the account');
-      const rs = TB[t]
+      /* 24 Dec 2026: OFFSET reads every row it skips, so page 30 of a table cost thirty pages. A whole-table dump now carries
+         on from the last rowid the page before it gave out (kept ten minutes); with no such note it pages by OFFSET as before. */
+      const whole = !TB[t] && /^SELECT \* FROM (\w+)$/.exec(T[t]);
+      let rs = null;
+      if (whole) {
+        let last = 0;
+        if (offset) { try { const c = await ctx.env.HOT.get('bd:' + t + ':' + offset, 'json'); last = Number(c && c.rid) || 0; } catch (e) { last = 0; } }
+        if (!offset || last) rs = await ctx.env.DB.prepare('SELECT rowid AS bd_rid, * FROM ' + whole[1] + (last ? ' WHERE rowid > ' + last : '') + ' ORDER BY rowid LIMIT ' + limit).all().catch(() => null);
+        const got = (rs && rs.results) || [];
+        if (got.length === limit) { try { await ctx.env.HOT.put('bd:' + t + ':' + (offset + limit), JSON.stringify({ rid: Number(got[got.length - 1].bd_rid) }), { expirationTtl: 600 }); } catch (e) { /* the next page uses OFFSET */ } }
+        for (const r of got) delete r.bd_rid;
+      }
+      if (!rs) rs = TB[t]
         ? await ctx.env.DB.prepare(TB[t].sql + ' LIMIT ' + limit + ' OFFSET ' + offset).bind(...TB[t].binds).all()
         : await ctx.env.DB.prepare(T[t] + ' LIMIT ' + limit + ' OFFSET ' + offset).all();
       const rows = rs.results || [];
@@ -47783,7 +47934,7 @@ const ROUTES = {
         tfFlag(ctx.env, 'cs_shadow_live', 'on'),
         kept(ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_watch_state'").first()),
         ctx.env.DB.prepare("SELECT value FROM portal_config WHERE key = 'cs_auto_closer_last'").first().catch(() => null),
-        ctx.env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, account, COUNT(*) AS n FROM orders WHERE substr(created_at, 1, 10) >= ?1 GROUP BY 1, 2").bind(oFrom).all().catch(() => ({ results: [] }))]);
+        ctx.env.DB.prepare("SELECT substr(created_at, 1, 10) AS day, account, COUNT(*) AS n FROM orders WHERE created_at >= ?1 GROUP BY 1, 2").bind(oFrom).all().catch(() => ({ results: [] }))]);
       const ebayRead = {};
       try { for (const r of ((bm && bm.results) || [])) ebayRead[String(r.buyer || '').toLowerCase() + '|' + String(r.item_id || '') + '|' + String(r.received_at || '')] = Number(r.answered) ? 1 : 0; } catch (e) {}
       for (const c of (rs.results || [])) { const v = ebayRead[String(c.buyer || '').toLowerCase() + '|' + String(c.item_id || '') + '|' + String(c.at || '')]; c.ebay_read = v == null ? -1 : v; }
@@ -48704,7 +48855,13 @@ const ROUTES = {
       if (!wb || !tab || !day) throw new Error('SAY: workbook_id, tab and day required');
       const rows = Array.isArray(p.rows) ? p.rows.slice(0, 600) : [];
       const stamp = new Date().toISOString();
-      const stmts = [ctx.env.DB.prepare('DELETE FROM order_book_rows WHERE workbook_id = ?1 AND tab = ?2').bind(wb, tab)];
+      /* 24 Dec 2026: the tab used to be deleted and written back whole on every push, 480,000 + 118,000 rows written a day
+         for tabs that had mostly not changed. Now the push is compared with what is held: changed rows are written, rows the
+         tab no longer has are deleted, and an unchanged tab only moves the stamp on one row, so "books read at" stays true. */
+      const held = {};
+      for (const h of ((await ctx.env.DB.prepare('SELECT row_no, account, day, order_id, tracking, status, title, ali_order, cost, cancelled, mark FROM order_book_rows WHERE workbook_id = ?1 AND tab = ?2').bind(wb, tab).all()).results || [])) held[Number(h.row_no)] = h;
+      const print = a => a.map(x => (x == null ? '\u0000' : String(x))).join('\u0001');
+      const want = {};
       /* 16 Dec 2026 (owner): a cancellation the Engine accepted on eBay paints its row ORANGE (it was yellow). The mirror's
          colour test (Apps Script truthIsYellow_) knows only the team's yellow, so the Engine's own record of what it
          accepted (cs_auto CANCEL · ACCEPT · DONE) takes those rows out of every count, whatever colour the row has */
@@ -48715,12 +48872,23 @@ const ROUTES = {
         if (!/^\d{2}-\d{5}-\d{5}$/.test(oid)) continue;
         kept++;
         const byEngine = !r.cancelled && engCanc.has(oid);
-        stmts.push(ctx.env.DB.prepare('INSERT OR REPLACE INTO order_book_rows (workbook_id, tab, row_no, account, day, order_id, tracking, status, title, ali_order, cost, synced_at, cancelled, mark) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)')
-          .bind(wb, tab, Number(r.row_no) || 0, acct, day, oid, String(r.tracking || '').trim().slice(0, 60), String(r.status || '').trim().slice(0, 60), String(r.title || '').slice(0, 120), String(r.ali_order || '').trim().slice(0, 40), String(r.cost || '').slice(0, 20), stamp, (r.cancelled || byEngine) ? 1 : 0, (byEngine ? 'orange · Engine accepted' : String(r.mark || '')).slice(0, 40)));
+        want[Number(r.row_no) || 0] = [acct, day, oid, String(r.tracking || '').trim().slice(0, 60), String(r.status || '').trim().slice(0, 60), String(r.title || '').slice(0, 120), String(r.ali_order || '').trim().slice(0, 40), String(r.cost || '').slice(0, 20), (r.cancelled || byEngine) ? 1 : 0, (byEngine ? 'orange · Engine accepted' : String(r.mark || '')).slice(0, 40)];
       }
+      const stmts = [];
+      for (const no of Object.keys(held)) if (!want[no]) stmts.push(ctx.env.DB.prepare('DELETE FROM order_book_rows WHERE workbook_id = ?1 AND tab = ?2 AND row_no = ?3').bind(wb, tab, Number(no)));
+      let changed = 0;
+      for (const no of Object.keys(want)) {
+        const w = want[no], h = held[no];
+        if (h && print([h.account, h.day, h.order_id, h.tracking, h.status, h.title, h.ali_order, h.cost, h.cancelled, h.mark]) === print(w)) continue;
+        changed++;
+        stmts.push(ctx.env.DB.prepare('INSERT OR REPLACE INTO order_book_rows (workbook_id, tab, row_no, account, day, order_id, tracking, status, title, ali_order, cost, synced_at, cancelled, mark) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)')
+          .bind(wb, tab, Number(no), w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], stamp, w[8], w[9]));
+      }
+      const moved = stmts.length;
+      if (!changed && Object.keys(want).length) stmts.push(ctx.env.DB.prepare('UPDATE order_book_rows SET synced_at = ?4 WHERE workbook_id = ?1 AND tab = ?2 AND row_no = ?3').bind(wb, tab, Number(Object.keys(want)[0]), stamp));
       for (let i = 0; i < stmts.length; i += 60) await ctx.env.DB.batch(stmts.slice(i, i + 60));
-      HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
-      return { ok: true, kept, day, tab };
+      if (moved) HOTMEM.forEach((v, k) => { if (String(k).indexOf('tt:') === 0) HOTMEM.delete(k); });
+      return { ok: true, kept, day, tab, changed };
     },
   },
   /* TRACKING (owner, 2–3 Dec 2026): where every order's parcel is, from the global tracking, counted by

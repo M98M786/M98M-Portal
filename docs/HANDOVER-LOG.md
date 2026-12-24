@@ -2131,3 +2131,26 @@ order page still withholds it.
   eBay's floor"), a campaign already at 0.20 is left ("would earn 0.10 but eBay's floor…"); keywords keep their 0.10 step (eBay took
   the keyword cuts to 0.15). A refused move is now written to the step table too, so it waits 24 h instead of being re-sent every
   half hour. Figures pin + one new pin. Expected at 07:14: the 88 settle (0.20 ones skipped, 0.22 ones to 0.20), no 36163.
+
+## 2026-12-24 16:50 UTC · WINDOWS · The Cloudflare bill: write only what moved, read a finished day once
+
+- **Owner:** the bill climbs every month; clean the code so next month costs far less. **Found (Cloudflare's own per-query figures, 24 h):**
+  almost the whole bill is D1. 3.86 million rows written and 2.4 billion rows read a day; most writes put back rows that had not changed,
+  most reads summed the same finished days again on every page warm.
+- **Writes, now only when something differs:** order-book tabs (`syncOrderSheetRows` compares instead of delete + rewrite; an unchanged tab
+  moves the stamp on one row, so "books read at" stays true), campaigns (`adsSync` + `adtoolCampaignFieldsWrite`; an unchanged campaign's
+  `synced_at` moves hourly), `adtool_orders`, `adtool_listings` (stamp daily), `adtool_listing_slot`, tasks (stamp still moves every push:
+  the retire sweep lives on it), `hunt_rows`, `items_facts` (stamp every 6 h), `reports_2h` (a blank stamp is still cleared),
+  AliExpress numbers (`written` still means rows that met an order). Helper: `sqlIfMoved(table, cols, also)`.
+- **Left alone on purpose, their stamps drive decisions:** `campaign_ads.synced_at`, `items_api.api_synced_at`, promotions, feedback, the
+  intraday sampler, the hunting scanner.
+- **Reads:** finished-days answers are kept until the roll-up next writes a finished day (`sync_state` job `adtGrain`, one hour at most):
+  hour bands, dayparts, Running today's 28 days, Where-it-advertises' 30 days, the hunting category ad cost. ANY NEW WRITER of
+  `adtool_listing_day/hour/slot` for a day before today must move that stamp (`ctx_setSync(env, 'adtGrain', ...)`). `backupDump` carries on
+  from the last rowid instead of OFFSET. Order-day counts carry `ORDER_DAYS_SQL` so the `created_at` index answers. An unread pile over 500
+  is counted in full once in 30 minutes. New indexes: idx_adtlw_item, idx_nf_ref, idx_adtap_item, idx_adtap_dec, idx_adtppc_night_open,
+  idx_bm_received. Schema marker 2026-12-24.1.
+- **Verified before the push:** old and new engine run side by side on a local SQLite: 25 rounds of identical pushes left identical tables
+  and replies; 18 page answers identical cold, warm and after a changed roll-up; backup pages identical. Suite: the same result as the
+  untouched main on this PC (1526 of 1561; the 35 fail there too), no new failure; SQL column check, coupon, earnings and security suites pass.
+- **Open:** read Cloudflare's daily rows written / read after a full day and compare with the figures above.
