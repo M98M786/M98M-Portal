@@ -2036,3 +2036,24 @@ order page still withholds it.
   undone those pauses ("a pause a rule sent is undone"). It now reads the open night rows and skips them (`night_held` in its
   note). The rules' quiet hours run 22:00–07:00 UK (`quiet_to_hour` 7), so no rule stop/resume fires before the restore.
   Check-ins scheduled in this session: 22:40 UTC tonight (night runs, 22:37 refresh) and 07:45 UTC tomorrow (restore, read-back).
+
+## 2026-12-23 21:05 UTC · MAC · THE LAUNCH — a new listing's first campaign is built by the revision agent (2b37de2)
+
+- **Owner, 24 Dec PKT (two messages):** the Smart campaign at £3/0.20 on the Morning peak is finished for new listings. The revision
+  agent studies the item (pictures, Terapeak, eBay's suggested keywords), builds its keyword campaign on relevant keywords from the
+  start, live inside the next morning's 09:00–13:00; the listing runs **all day** (the Morning peak stays for the command centre only);
+  the wastage mechanism stays the same; rev1 and rev2 add keyword hygiene (negatives; keywords over £3 in 72 h stopped; non-performers
+  over 7 days stopped; fresh research), bids 0.20 where eBay wants a higher bid else 0.15/0.10 for discovery, a few broad/phrase kept.
+- **Portal:** `adtPpcLaunchMode` (config `adtool_ppc_launch_mode`, 'agent' unless 'smart'); `adtPpcLaunchHandover` at 00:05 replaces the
+  Morning-peak enrolment in agent mode: state stage `launch`, hand-over row stage `launch` status `due`, event `R1 launch`, one letter to
+  Management; skips hand accounts, blacklisted, protected, listings already under the rules or on a peak list. Hold kind `launch`
+  (no CPC ad yet; gaps/doubles/own campaigns leave it). `adsRevisionBack {stage:'launch', campaign_id (required), start_day}` → stage
+  `new1`, `own_campaign_id`, `day1_at = start_day 06:00`, rev1/rev2 due from it, first £5, all-day peak row `07-22` (`adtool (launch)`,
+  band 'mixed' so the morning test never applies) pointed at the campaign, events `R1 launched` + `R3 intake`. The intake step still
+  takes only `adtool (new-listing rule)` rows, so no double intake. Queue returns `launch` rows; progress door takes stage launch and
+  steps researched/built/keywords/negatives. Board: `to_build` (+ over 24 h), `launched`; page tiles "To be built" / "Built by the
+  agent" + a Campaign column. Rule 1 renamed; '£2 brake (Rule 2)'. Stop page row. Tests: figures pin, one new pin, the 11 Dec
+  stand-down pin follows the new text. Gate 36 = 36.
+- **Prescript v2** (not in the repo): `switch-on-2026-12-21/REVISION-AGENT-PRESCRIPT-v2.md` + Downloads copy — launches first in the
+  07:00 (live 09:00 today) and 14:00 (live 09:00 tomorrow) runs, the launch recipe, the two revisions with hygiene, bids, the gate.
+- **First real hand-over:** tonight 00:05 UTC for the listings that went live 23 Dec. The agent must have v2 before its next run.
