@@ -28490,7 +28490,9 @@ async function adtPpcCpsBulk(env, o) {
     const okIds = [];
     for (const id of chunk) {
       const x = resp[id], code = x ? (Number(x.statusCode) || 0) : 0;
-      const ok = httpOk && !!x && (code === 0 || (code >= 200 && code < 300) || (remove && code === 404));
+      /* 24 Dec: "An ad for listing Id … already exists" (35036) on an add means the listing IS in the campaign and our mirror lagged — done, and the row below refreshes the mirror so it is not a gap again next hour */
+      const already = !remove && /already exists/i.test(String((x && x.errors && x.errors[0] && (x.errors[0].message || x.errors[0].longMessage)) || ''));
+      const ok = httpOk && !!x && (code === 0 || (code >= 200 && code < 300) || (remove && code === 404) || already);
       out.by[id] = { ok: ok, code: code, http: r.status, ad_id: x && x.adId ? String(x.adId) : '', err: ok ? '' : String((x && x.errors && x.errors[0] && (x.errors[0].message || x.errors[0].longMessage)) || (httpOk ? (x ? 'eBay answered ' + code : 'no answer for this listing') : r.text.slice(0, 160))).slice(0, 200) };
       if (ok) { okIds.push(id); out.ok++; } else out.refused++;
     }
