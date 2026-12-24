@@ -1184,6 +1184,23 @@ async function adtSettledAll(env, name, sql, binds) {
   await adtSettledPut(env, fam, key, rows, 0);
   return { results: rows };
 }
+/* 24 Dec, second pass. The same idea for any statement whose answer can only change when a stamp moves. The key carries
+   the whole statement and its binds, so two different questions can never share an answer. Callers get their own copies
+   of the rows, because pages write extra fields onto them. */
+async function sqlKept(env, stampJob, name, sql, binds) {
+  let stamp = '';
+  try { const r = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = ?1 AND account = ''").bind(stampJob).first(); stamp = String((r && r.cursor) || ''); } catch (e) { /* no stamp: kept an hour at most */ }
+  const txt = sql + '|' + JSON.stringify(binds || []);
+  let h1 = 2166136261, h2 = 5381;
+  for (let i = 0; i < txt.length; i++) { const c = txt.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c) >>> 0; }
+  const fam = 'adt:kept:' + name + ':', key = fam + h1.toString(36) + h2.toString(36) + txt.length.toString(36) + ':' + stamp;
+  const hit = await adtSettledGet(env, key);
+  const rows = hit ? hit.v : ((await env.DB.prepare(sql).bind(...(binds || [])).all()).results || []);
+  if (!hit) await adtSettledPut(env, fam, key, rows, 0);
+  return { results: rows.map(r => Object.assign({}, r)) };
+}
+/* ads_daily is written in ONE place, the ad report ingest, which moves this stamp after its last row */
+function adsDailyKept(env, name, sql, binds) { return sqlKept(env, 'adsDailyGrain', name, sql, binds); }
 /* the unread bell. One shared desk holds ~48,000 unread notes and every poll counted them all: up to 500 is counted
    exactly each time, a bigger pile is counted in full once in 30 minutes. */
 async function notifUnreadCount(env, me) {
@@ -2078,12 +2095,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-24.1';   // 23 Dec: offers_auto_log, then adtool_kw_week + adtool_kw_steps (Rule 18) join the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-24.2';   // 23 Dec: offers_auto_log, then adtool_kw_week + adtool_kw_steps (Rule 18) join the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '374-639d2c03';
+const ADTOOL_SCHEMA_DDL_HASH = '377-f1e036da';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -11153,6 +11170,8 @@ async function ensureAdtoolPhase1Schema(env) {
     "CREATE TABLE IF NOT EXISTS adtool_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, item_id TEXT, type TEXT, note TEXT, by_email TEXT, at TEXT)",
     "CREATE TABLE IF NOT EXISTS adtool_overrides (item_id TEXT PRIMARY KEY, account TEXT, m98m_category TEXT DEFAULT '', case_type TEXT DEFAULT '', set_by TEXT, set_at TEXT)",
     "CREATE TABLE IF NOT EXISTS adtool_jobs (job TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, rows_written INTEGER DEFAULT 0, status TEXT DEFAULT '', note TEXT DEFAULT '', PRIMARY KEY (job, started_at))",
+    /* 24 Dec: "when did the roll-up last finish" is asked on every ads page and walked every run of the job */
+    "CREATE INDEX IF NOT EXISTS idx_adtjobs_fin ON adtool_jobs(job, finished_at)",
     "CREATE TABLE IF NOT EXISTS adtool_number_register (metric_id TEXT PRIMARY KEY, name TEXT, formula TEXT, source_tables TEXT, recompute TEXT, recheck TEXT, owner TEXT DEFAULT 'adtool', phase INTEGER DEFAULT 1, added_at TEXT)",
     "CREATE TABLE IF NOT EXISTS adtool_fixture (kind TEXT NOT NULL, k1 TEXT NOT NULL, k2 TEXT NOT NULL DEFAULT '', spend REAL DEFAULT 0, clicks INTEGER DEFAULT 0, units INTEGER DEFAULT 0, revenue REAL DEFAULT 0, profit REAL, margin REAL, extra TEXT DEFAULT '', PRIMARY KEY (kind, k1, k2))",
   ];
@@ -11564,6 +11583,8 @@ async function adtoolRollupDays(env, fromDay, toDay, opts) {
      the measure of the cursor, and a run that reports none has stopped saving anything. */
   if (O.stats) { O.stats.held = (Number(O.stats.held) || 0) + held; O.stats.written = (Number(O.stats.written) || 0) + written; }
   /* 24 Dec 2026: a finished day was rolled, so every kept finished-days answer (adtSettledMap / adtSettledAll) is out of date */
+  /* and this one moves with EVERY roll, today's too, for answers that count today's row (sqlKept 'histDays') */
+  try { await ctx_setSync(env, 'adtDayGrain', '', new Date().toISOString()); } catch (e) { /* lapses within the hour */ }
   if (String(fromDay) < rollToday) { try { await ctx_setSync(env, 'adtGrain', '', new Date().toISOString()); } catch (e) { /* the kept answers lapse within the hour */ } }
   return written;
 }
@@ -16303,7 +16324,7 @@ const ADTOOL_ACTIONS_P5 = {
       const todayHours = Object.keys(hourAgg).map(k => hourAgg[k]).sort((a, b) => a.hour_uk - b.hour_uk);
       const slotProf = await adtLatestProfiles(env, 'fleet', 'slot');
       const accounts = [];
-      const byDate = (await env.DB.prepare('SELECT day, weekday, ROUND(SUM(spend), 2) AS spend, SUM(clicks) AS clicks, SUM(attr_units) AS attr_units, ROUND(SUM(attr_revenue), 2) AS attr_revenue, SUM(orders) AS orders, SUM(units) AS units FROM adtool_listing_day' + coJoin('item_id', 'day') + ' WHERE day >= ?1 AND day <= ?2' + (acct ? ' AND account = ?3' : '') + ' GROUP BY day ORDER BY day').bind(...(acct ? [adtAddDays(yday, -29), yday, acct] : [adtAddDays(yday, -29), yday])).all()).results || [];
+      const byDate = (await sqlKept(env, 'adtGrain', 'byDate', 'SELECT day, weekday, ROUND(SUM(spend), 2) AS spend, SUM(clicks) AS clicks, SUM(attr_units) AS attr_units, ROUND(SUM(attr_revenue), 2) AS attr_revenue, SUM(orders) AS orders, SUM(units) AS units FROM adtool_listing_day' + coJoin('item_id', 'day') + ' WHERE day >= ?1 AND day <= ?2' + (acct ? ' AND account = ?3' : '') + ' GROUP BY day ORDER BY day', (acct ? [adtAddDays(yday, -29), yday, acct] : [adtAddDays(yday, -29), yday]))).results || [];
       for (const d of byDate) { d.roas = Number(d.spend) > 0 ? round2(Number(d.attr_revenue) / Number(d.spend)) : null; d.cpc = Number(d.clicks) > 0 ? round2(Number(d.spend) / Number(d.clicks)) : null; d.cvr = Number(d.clicks) > 0 ? round2(Number(d.attr_units) / Number(d.clicks)) : null; }
       const fresh = {
         orders: await env.DB.prepare("SELECT MAX(last_ok) AS t FROM sync_state WHERE job = 'orderSync'").first(),
@@ -31467,6 +31488,7 @@ async function ingestAdsReport(env, acct, day, text, family) {
      this report alone — otherwise ingesting the Standard report would overwrite the day's total
      with only its own half, and the CPC spend would vanish until the next poll. */
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  if (stmts.length) { try { await ctx_setSync(env, 'adsDailyGrain', '', new Date().toISOString()); } catch (e) { /* the kept answers lapse within the hour */ } }
   const dayTotal = await env.DB.prepare(
     'SELECT ROUND(SUM(spend + cpc_spend), 2) AS ads, ROUND(SUM(sale_amount + cpc_sale_amount), 2) AS rev FROM ads_daily WHERE account = ?1 AND date = ?2'
   ).bind(acct, day).first();
@@ -33771,6 +33793,8 @@ async function ensureTruthSchema(env) {
     "CREATE INDEX IF NOT EXISTS idx_campev_item_rule ON campaign_events(item_id, change_type, at)",
     "CREATE INDEX IF NOT EXISTS idx_ads_daily_item ON ads_daily(item_id, date)",
     "CREATE INDEX IF NOT EXISTS idx_feedback_account_at ON feedback(account, at)",
+    /* 24 Dec: the case card asks for one buyer's feedback and walked the whole book each time it opened */
+    "CREATE INDEX IF NOT EXISTS idx_feedback_buyer_nc ON feedback(buyer COLLATE NOCASE)",
     "CREATE INDEX IF NOT EXISTS idx_art_account_status ON ad_report_tasks(account, status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_art_day_status ON ad_report_tasks(report_date, status)",
     "CREATE INDEX IF NOT EXISTS idx_art_status_created ON ad_report_tasks(status, created_at)",
@@ -35153,6 +35177,7 @@ async function ensureHiSchema(env) {
     "CREATE TABLE IF NOT EXISTS hi_snap (item_id TEXT NOT NULL, day TEXT NOT NULL, sold INTEGER DEFAULT -1, price REAL DEFAULT 0, qty INTEGER DEFAULT -1, PRIMARY KEY (item_id, day))",
     "CREATE TABLE IF NOT EXISTS hi_sightings (kw TEXT NOT NULL, item_id TEXT NOT NULL, day TEXT NOT NULL, rank INTEGER DEFAULT 0, price REAL DEFAULT 0, PRIMARY KEY (kw, item_id, day))",
     "CREATE INDEX IF NOT EXISTS idx_his_day ON hi_sightings(day)",
+    "CREATE INDEX IF NOT EXISTS idx_his_item ON hi_sightings(item_id, day)",
     "CREATE TABLE IF NOT EXISTS hi_scan_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', job TEXT DEFAULT '', kw TEXT DEFAULT '', calls INTEGER DEFAULT 0, results INTEGER DEFAULT 0, new_items INTEGER DEFAULT 0, note TEXT DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS hi_meta (k TEXT PRIMARY KEY, v TEXT DEFAULT '', at TEXT DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS hi_rules (preset TEXT PRIMARY KEY, json TEXT DEFAULT '', updated_by TEXT DEFAULT '', updated_at TEXT DEFAULT '')",
@@ -37551,8 +37576,7 @@ const ROUTES = {
          (Advanced) and Dynamic/General — from eBay's own daily report; today and an unpublished
          yesterday from the five-minute readings per family. Organic is what is left of the day's
          sold after both. */
-      const adsRs = (await ctx.env.DB.prepare('SELECT date, account, ROUND(SUM(cpc_sale_amount), 2) AS cpc, ROUND(SUM(sale_amount), 2) AS dyn FROM ads_daily WHERE date >= ?1 AND date <= ?2' + (acctF ? ' AND account = ?3' : '') + ' GROUP BY date, account')
-        .bind(...(acctF ? [from, today, acctF] : [from, today])).all().catch(() => ({ results: [] }))).results || [];
+      const adsRs = (await adsDailyKept(ctx.env, 'cpcDyn', 'SELECT date, account, ROUND(SUM(cpc_sale_amount), 2) AS cpc, ROUND(SUM(sale_amount), 2) AS dyn FROM ads_daily WHERE date >= ?1 AND date <= ?2' + (acctF ? ' AND account = ?3' : '') + ' GROUP BY date, account', [...(acctF ? [from, today, acctF] : [from, today])]).catch(() => ({ results: [] }))).results || [];
       const adsBy = {}; const adsAcct = {};
       for (const r of adsRs) { const d = String(r.date); const a = (adsBy[d] = adsBy[d] || { cpc: 0, dyn: 0 }); a.cpc += Number(r.cpc) || 0; a.dyn += Number(r.dyn) || 0; const k = String(r.account || ''); const q = (adsAcct[k] = adsAcct[k] || { cpc: 0, dyn: 0 }); q.cpc += Number(r.cpc) || 0; q.dyn += Number(r.dyn) || 0; }
       const isCpcFam = (f) => /CLICK|CPC/i.test(String(f || ''));
@@ -37730,19 +37754,13 @@ const ROUTES = {
         '(t.sales + t.cpc_sales) AS sold_t, t.updated_at, i.title, i.price, i.status AS listing_status, i.image ' +
         'FROM ads_today t LEFT JOIN items_api i ON i.item_id = t.item_id WHERE t.day = ?1' + (acctF ? ' AND t.account = ?2' : '')
       ).bind(...(acctF ? [day, acctF] : [day])).all();
-      const series = await ctx.env.DB.prepare(
-        'SELECT date, ROUND(SUM(spend + cpc_spend), 2) AS spend, SUM(clicks + cpc_clicks) AS clicks, ' +
+      const series = await adsDailyKept(ctx.env, 'series', 'SELECT date, ROUND(SUM(spend + cpc_spend), 2) AS spend, SUM(clicks + cpc_clicks) AS clicks, ' +
         'SUM(sales + cpc_sales) AS sold, ROUND(SUM(sale_amount + cpc_sale_amount), 2) AS rev ' +
-        'FROM ads_daily WHERE date >= ?1 AND date <= ?2' + AF + ' GROUP BY date ORDER BY date DESC'
-      ).bind(...bindR).all().catch(() => ({ results: [] }));
-      const seriesByAcct = await ctx.env.DB.prepare(
-        'SELECT account, date, ROUND(SUM(spend + cpc_spend), 2) AS spend, ROUND(SUM(sale_amount + cpc_sale_amount), 2) AS rev ' +
-        'FROM ads_daily WHERE date >= ?1 AND date <= ?2' + AF + ' GROUP BY account, date ORDER BY date DESC, account'
-      ).bind(...bindR).all().catch(() => ({ results: [] }));
-      const hist = await ctx.env.DB.prepare(
-        "SELECT a.item_id, a.account, ROUND(SUM(a.spend + a.cpc_spend), 2) AS spend_14, SUM(a.clicks + a.cpc_clicks) AS clicks_14, " +
-        "SUM(a.sales + a.cpc_sales) AS sold_14, ROUND(SUM(a.sale_amount + a.cpc_sale_amount), 2) AS rev_14 FROM ads_daily a WHERE a.date >= ?1 AND a.date <= ?2" + (acctF ? ' AND a.account = ?3' : '') + " GROUP BY a.item_id, a.account"
-      ).bind(...bindR).all();
+        'FROM ads_daily WHERE date >= ?1 AND date <= ?2' + AF + ' GROUP BY date ORDER BY date DESC', [...bindR]).catch(() => ({ results: [] }));
+      const seriesByAcct = await adsDailyKept(ctx.env, 'seriesAcct', 'SELECT account, date, ROUND(SUM(spend + cpc_spend), 2) AS spend, ROUND(SUM(sale_amount + cpc_sale_amount), 2) AS rev ' +
+        'FROM ads_daily WHERE date >= ?1 AND date <= ?2' + AF + ' GROUP BY account, date ORDER BY date DESC, account', [...bindR]).catch(() => ({ results: [] }));
+      const hist = await adsDailyKept(ctx.env, 'hist', "SELECT a.item_id, a.account, ROUND(SUM(a.spend + a.cpc_spend), 2) AS spend_14, SUM(a.clicks + a.cpc_clicks) AS clicks_14, " +
+        "SUM(a.sales + a.cpc_sales) AS sold_14, ROUND(SUM(a.sale_amount + a.cpc_sale_amount), 2) AS rev_14 FROM ads_daily a WHERE a.date >= ?1 AND a.date <= ?2" + (acctF ? ' AND a.account = ?3' : '') + " GROUP BY a.item_id, a.account", [...bindR]);
       const hBy = {};
       for (const h of (hist.results || [])) hBy[h.account + '|' + h.item_id] = h;
       let seriesOut = series.results || [], sbaOut = seriesByAcct.results || [], windowSource = '', liveRev = null;
@@ -39399,7 +39417,7 @@ const ROUTES = {
          (adtool_listing_day) holds at least one day for it. The count and the first day ride each
          row; a database without that table answers with the fields absent, never with nought. */
       try {
-        const hd = await ctx.env.DB.prepare('SELECT item_id, COUNT(*) AS n, MIN(day) AS first_day FROM adtool_listing_day GROUP BY item_id').all();
+        const hd = await sqlKept(ctx.env, 'adtDayGrain', 'histDays', 'SELECT item_id, COUNT(*) AS n, MIN(day) AS first_day FROM adtool_listing_day GROUP BY item_id', []);
         const histBy = {};
         for (const r of (hd.results || [])) histBy[String(r.item_id)] = r;
         for (const r of rows) { const hx = histBy[String(r.item_id)]; r.hist_days = hx ? Number(hx.n) || 0 : 0; r.hist_first = hx ? String(hx.first_day || '') : ''; }
@@ -39438,10 +39456,9 @@ const ROUTES = {
          account totals. The 14-day per-item spend rides along only for those roles; the strip
          law stays the single gate. */
       if (CAMPAIGN_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super) {
-        const ads = await ctx.env.DB.prepare(
+        const ads = await adsDailyKept(ctx.env, 'item14',
           "SELECT item_id, ROUND(SUM(spend + cpc_spend), 2) AS ad_spend_14d, SUM(sales + cpc_sales) AS ad_units_14d FROM ads_daily " +
-          "WHERE date >= date('now', '-14 day') GROUP BY item_id"
-        ).all();
+          "WHERE date >= ?1 GROUP BY item_id", [new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10)]);
         const byItem = {};
         for (const r of (ads.results || [])) byItem[r.item_id] = r;
         for (const r of rows) {
@@ -42653,11 +42670,9 @@ const ROUTES = {
         'SELECT item_id, SUM(cost) AS cost, SUM(qty) AS cost_units FROM orders WHERE cost > 0 AND qty > 0 AND status NOT IN (\'NOT_FOUND\', \'CANCELLED\') AND date(created_at) >= ?1' + acctSql('account', 2) + ' GROUP BY item_id'
       ).bind(...withA([d180])).all().catch(() => ({ results: [] }))).results || [])) o180[r.item_id] = r;
       const a30 = {};
-      for (const r of ((await DB.prepare(
-        'SELECT item_id, SUM(spend) AS gen, SUM(cpc_spend) AS cpc, SUM(clicks) + SUM(cpc_clicks) AS clicks, ' +
+      for (const r of ((await adsDailyKept(ctx.env, 'gen30', 'SELECT item_id, SUM(spend) AS gen, SUM(cpc_spend) AS cpc, SUM(clicks) + SUM(cpc_clicks) AS clicks, ' +
         'SUM(CASE WHEN date >= ?2 THEN spend ELSE 0 END) AS gen14, SUM(CASE WHEN date >= ?2 THEN cpc_spend ELSE 0 END) AS cpc14, SUM(CASE WHEN date >= ?2 THEN clicks + cpc_clicks ELSE 0 END) AS clicks14 ' +
-        'FROM ads_daily WHERE date >= ?1' + acctSql('account', 3) + ' GROUP BY item_id'
-      ).bind(...withA([d30, d14])).all()).results || [])) a30[r.item_id] = r;
+        'FROM ads_daily WHERE date >= ?1' + acctSql('account', 3) + ' GROUP BY item_id', [...withA([d30, d14])])).results || [])) a30[r.item_id] = r;
       const camp = {};
       const cr = await DB.prepare(
         'SELECT ca.listing_id, c.name, c.status, c.funding_model, ca.ad_status, ca.bid_pct FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id' + (acct ? ' WHERE ca.account = ?1' : '')

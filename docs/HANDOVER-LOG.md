@@ -2165,3 +2165,24 @@ order page still withholds it.
   period table at 14px. The shared box's By period table now carries `ac-dper` and is drawn at 12.5px everywhere it appears (Ads
   command centre, peak pages, All Account Listings); Entire live listings' `.cpc-htbl` goes 11 → 13px. The live-listings page has
   no per-row controls, so there the change is the size alone. Gate 36 = 36.
+
+## 2026-12-24 18:20 UTC · WINDOWS · Cloudflare cost, second pass: reads
+
+**Measured first (24 Dec 17:08-18:08 UTC against the same hour on 23 Dec).** Rows written 158k to 109k, rows read 96M to
+75M. The hour-history read the first pass targeted fell from 37M to 0.6M. What was left was mostly pages summing finished
+days again every couple of minutes.
+
+**What was done.** `sqlKept` / `adsDailyKept`: an answer is kept until its stamp moves, one hour at most, keyed by the whole
+statement and its binds. `adsDailyGrain` is a new stamp moved by the ad report ingest, the only writer of `ads_daily`;
+`adtGrain` moves when a finished day is rolled,
+`adtDayGrain` (new) with every roll. Used by adtoolCommand (by date), activeListings (history days, 14-day ad spend), adsBoard,
+bizSalesSeries and priceRevisionBoard. Three indexes: `idx_feedback_buyer_nc`, `idx_his_item`, `idx_adtjobs_fin`.
+Schema version 2026-12-24.2.
+
+**What was verified.** Those actions answer exactly as the engine did before both passes: cold, warm, and after new data. Suite 1524/1561: the 35 failures
+this PC always shows, plus the two that ask for the new fingerprint, which was then set to the value printed.
+
+**Open.** A full hour and a full day of figures after this pass.
+
+**Rule for the next hand.** Anything new that writes `ads_daily` must move `adsDailyGrain` after its last row.
+On Windows, `node --check engine/worker.js` passed a file with a missing bracket: check a copy named `.mjs` instead.
