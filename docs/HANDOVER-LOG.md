@@ -2057,3 +2057,24 @@ order page still withholds it.
 - **Prescript v2** (not in the repo): `switch-on-2026-12-21/REVISION-AGENT-PRESCRIPT-v2.md` + Downloads copy — launches first in the
   07:00 (live 09:00 today) and 14:00 (live 09:00 tomorrow) runs, the launch recipe, the two revisions with hygiene, bids, the gate.
 - **First real hand-over:** tonight 00:05 UTC for the listings that went live 23 Dec. The agent must have v2 before its next run.
+
+## 2026-12-24 01:35 UTC · MAC · BOOST CAMPAIGNS — the all-listings dummy campaigns are no PPC presence (0a0f5ea)
+
+- **Owner, 24 Dec (06:xx PKT):** the "3/5 pounds all listings" campaign on each main account (not Yaseen/Rabia) is a dummy he runs
+  for the account's boost, 100+ live listings each. The portal must not count those ads as PPC: not duplication, not "on CPC" on
+  Entire live listings, not an active PPC listing; a listing whose only CPC ad is there is a GAP → General Dynamic / General.
+  "Fix it now, quickly."
+- **Found (campaign_ads paged whole, 5,133 rows):** Amna Baji 170512586016 "5 Pounds All Listings" (292 ads / 172 active), Azhar Bhai
+  170512592016 "5 Pounds all listings" (320 / 193), HAFIZA BHAJI 166797848019 "5 pounds all listings campaign" (288 / 141), Saif Bhai
+  168437281015 "3 pounds all listings" (250 / 103), Sir Hasib 166797834019 "3 pounds all listings ppc" (100 / 45). Saif's "4 pounds
+  14th May" (£50) is a scaling campaign, not a dummy — left alone. ABRT has none.
+- **Built:** registry = `portal_config adtool_boost_campaign_<id> = on`, door `adsBoostCampaigns {list | add:[{campaign_id, account,
+  name}] | remove:[ids], by}`. One clause — `AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_'
+  || ca.campaign_id AND pc.value = 'on')` — in the SEVEN membership reads: `ADTOOL_LIVE_AD_SQL` (every advertising page, Entire live
+  listings' on_cpc/dynamic/no_cpc split, the command centre's cpc_live, the hourly gaps and doubles), `ADTOOL_PPC_MEMBERS_SQL` (the
+  rules' senders, the protect refresh), the two campaign-list rows reads, the Where page's rows, Product history's Where rows,
+  `ADTOOL_PEAK_SWITCHABLE_SQL` (the quarter-hour switch never toggles a boost ad). The night rule's own query is untouched: boost
+  ads pause at 21:59 and come back at 07:01 with everything else. Gate 36 = 36; one new pin (seven places, one clause).
+- **Effect:** the 21 Dec de-doubling (551 Dynamic memberships removed because the boost ad counted as CPC) reverses itself through the
+  gap rule: those listings are gaps now and the hourly run (120 a run) puts them into General Dynamic (under £15) / General at 10%.
+  Run by hand right after the deploy until no gap was left (numbers below).
