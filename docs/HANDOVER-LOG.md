@@ -2102,3 +2102,11 @@ order page still withholds it.
   HAFIZA BHAJI were refused "An ad for listing Id … already exists" (35036: the listing was in the Dynamic campaign, our mirror
   lagged) — cac025d counts that answer as done on an add and writes the mirror row; the next run added those 8 and the run after
   read: "0 gaps (advertised nowhere; not counting 243 on a peak list, 0 waiting for revision, 460 paused for the night, 0 on a hand-worked account) and 0 doubles (in CPC". Today's gap events: 383, 351 sent. Pages 20261224-0209 carries the By period change.
+
+## 2026-12-24 02:20 UTC · MAC · Rule 18 switched ON (owner: "turn Rule 18 on")
+
+- `adtool_ppc_rule_18 = on` via syncConfig at 02:20 UTC; fresh keyword reports filed for all six accounts (window 17–23 Dec, Pacific
+  day) so the first in-window run (slot 14-44/30, 06:14 UK) polls, ingests and applies at once. Defaults as stated to the owner and
+  not countermanded: bids above 0.25 come down to the ladder; protected top sellers go up, never down; one move per keyword per
+  24 h; listings under the new-listing stages left alone; per-item Smart campaigns only. A check-in at 06:50 UTC reads the first
+  run and proves both send paths against eBay.
