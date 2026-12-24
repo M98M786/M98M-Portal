@@ -2186,3 +2186,19 @@ this PC always shows, plus the two that ask for the new fingerprint, which was t
 
 **Rule for the next hand.** Anything new that writes `ads_daily` must move `adsDailyGrain` after its last row.
 On Windows, `node --check engine/worker.js` passed a file with a missing bracket: check a copy named `.mjs` instead.
+
+## 2026-12-24 19:50 UTC · MAC · Management decisions stand (f01a490); duplications measured
+
+- **Owner:** "system is not cleaning duplications and I am stopping products manually, but the system makes them active after some
+  time; tell automation to respect management's decision."
+- **Measured (mirror, 19:13 UTC):** CPC + Dynamic/General doubles: the hourly rule took 42 out on 24 Dec and 5 stood at the read
+  (next :37 run) — that cleaning works. **13 listings sit in two live CPC campaigns** (their own PK/SQR campaign + a desk campaign:
+  Scaling campaign, New Top listings campaign April, Laptop sleeve bag, peak hours, Thermal Touch Screen G…, Self Heating…, Cat
+  Flap…) — no rule covers CPC+CPC; which copy to pause is the owner's call (asked). The "PROTECT resume" rows (13 listings, up to
+  13 a day each) were REFUSALS "no answer for this listing" on six Hafiza ads eBay no longer has — retried hourly, not resumes.
+- **Built:** `adtManualPauseSet(env, pairs)` — an ad PAUSED in the mirror whose newest live status change by the portal (any
+  decision) is not a pause, or that the portal never touched, is a person's pause. Quarter-hour switch: never sends ACTIVE for it
+  (one blocked apply row a day, reason "paused by a person … a management decision stands"; job note counts them). Hourly gap
+  filler: such a listing is "stopped by management", not a gap. Protect refresh: unchanged test (undoes only a pause the rules
+  sent) + drops a mirror row eBay answers "no answer for this listing" to. Pins: one new; boost pin now nine places; gaps pin
+  follows `cpcPaused`. Gate 36 = 36 against be5fbb3.
