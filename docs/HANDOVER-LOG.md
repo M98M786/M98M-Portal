@@ -2325,3 +2325,27 @@ build went out; 16:39, 16:50, 17:54, 18:45, 19:45 and 20:07 before it), and Chro
 between tries, which costs the reader a new tab each time and once made it give up (20:49; the watcher restarted it).
 The reader never touches a robot check: it leaves the page open for the owner. One picture search has been filed since
 the build (12 look-alikes, 3 suppliers kept, 19 s); 242 listings wait.
+
+## 2026-12-24 21:48 UTC · WINDOWS · Hunting board: a fresh engine pulled every hunt record whole (the 7 s first answer, found)
+
+**The entry above did not move it.** After the quicker word split went out, the first `hiWinners` on the new isolates
+still took 7.6 s (then 0.6 s). The local profile could not show why: its made-up hunt records were 200 bytes. Measured
+on the live portal, a hunt record is **3.7 KB of JSON, 46 fields**, and a fresh isolate read them whole three times:
+1,500 approved for the cost ratio (`hiContext`), 2,500 approved for the fleet's suppliers and up to 8,000 for the
+never-ours check (`hiFleetIndex`) — to use a title, three links, two prices and the account.
+
+**What was done.** `hiHuntFields(env, where, binds, keys, limit)` picks those fields in the database
+(`json_extract`, records that are not JSON left out with `json_valid`, as the loop always left them out). If the
+database refuses the statement it reads the whole record as before, so the answer is the same either way. The three
+reads above use it. `hiSeed` (the nightly keyword seed) still reads `vals` whole: it is not on the board's path.
+`hiBoard`'s answer now carries `took` (milliseconds: `lists`, `context`, `fleet`, `all`, and `hunts` = `fields` or
+`whole`), so the next slow start can be read off the page instead of guessed at. No DDL change.
+
+**Verified before deploy.** The benchmark's hunt records were made life-size (46 fields, 3.7 KB) with the odd ones in:
+not JSON at all, empty, a number where text is usual, a title of null or 0, fields missing, quotes and accents. The
+engine from before today's speed work, the one live an hour ago and this one answered the same 13 calls: 13 of 13
+identical each way. One test added (the pick, the fall-back, and that neither function reads a hunt record whole).
+
+**Still true.** A fresh isolate also reads the 30,000 titles we have ever listed and splits them into words (about
+half a second of work here, three to four times that on the engine). That part stands; if fresh starts are still
+felt, the next step is to keep that index in KV for every isolate rather than rebuild it in each.

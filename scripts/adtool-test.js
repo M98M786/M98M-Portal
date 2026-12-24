@@ -7050,6 +7050,18 @@ function run(argv) {
     }
     t('hunting likeness: a title is split into the very words the plain split gives (lower case, a-z and 0-9, longer than 2, no stop word, each once)', !!K && tokN > 25000 && tokBad === 0 && K('Solar LED lights, solar-LED x2 the').join(' ') === 'solar led lights', whyT || { compared: tokN, differ: tokBad });
   })();
+  /* 24 Dec 2026: a hunt record is some 3.7 KB of JSON and a fresh engine pulled thousands of them whole, three times,
+     to read a title, three links and two prices (7 s for the first answer). The fields are picked in the database;
+     a database that refuses the pick must fall back to the whole record, and no board read may pull `vals` whole again. */
+  t('hunting board: a fresh engine picks a hunt\u2019s fields in the database, falls back to the whole record when the database refuses, and neither our own figures nor the index of what we list reads a hunt record whole', (() => {
+    const i = src.indexOf('async function hiHuntFields('), j = src.indexOf('async function hiContext(');
+    const fn = i >= 0 && j > i ? src.slice(i, j) : '';
+    const own = src.slice(j, src.indexOf('function hiFirstNumber(')), fleet = src.slice(src.indexOf('async function hiFleetIndex('), src.indexOf('function hiOwnMatch('));
+    return /json_extract\(vals, \?/.test(fn) && fn.indexOf('AND json_valid(vals) LIMIT') >= 0 && fn.indexOf('JSON.parse(r.vals)') >= 0 &&
+      fn.indexOf("HI_HUNT_PICK = 'fields'") >= 0 && fn.indexOf("HI_HUNT_PICK = 'whole'") > fn.indexOf("HI_HUNT_PICK = 'fields'") &&
+      own.indexOf('hiHuntFields(') >= 0 && own.indexOf('FROM hunt_rows') < 0 &&
+      (fleet.match(/hiHuntFields\(/g) || []).length === 2 && fleet.indexOf('FROM hunt_rows') < 0;
+  })(), null);
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a
        warm isolate costs nothing at all), then the marker, then the flag is set and it returns */

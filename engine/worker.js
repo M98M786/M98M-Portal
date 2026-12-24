@@ -35744,6 +35744,31 @@ async function hiTrack(env, opts) {
   return out;
 }
 
+/* 24 Dec 2026 (measured live: the first answer on a fresh engine took 7 s, and the quicker word split did not move it):
+   a hunt record is some 3.7 KB of JSON (46 fields) and a fresh engine pulled thousands of them whole, three times over,
+   to read a title, three links and two prices. The fields are picked in the database instead. A database that refuses
+   the pick falls back to the whole record, so the answer is the same either way; a record that is not JSON is passed
+   over, as it always was. Returns [{ hunt_id, status, f: [the values, in the order the keys were asked] }]. */
+let HI_HUNT_PICK = '';   /* 'fields' or 'whole': the way the last read went (the board's answer says it in `took`) */
+async function hiHuntFields(env, where, binds, keys, limit) {
+  try {
+    const cols = keys.map((k, i) => 'json_extract(vals, ?' + (binds.length + 1 + i) + ') AS f' + i).join(', ');
+    const rs = await env.DB.prepare('SELECT hunt_id, status, ' + cols + ' FROM hunt_rows WHERE ' + where + ' AND json_valid(vals) LIMIT ' + limit)
+      .bind(...binds, ...keys.map(k => '$."' + k + '"')).all();
+    HI_HUNT_PICK = 'fields';
+    return (rs.results || []).map(r => ({ hunt_id: r.hunt_id, status: r.status, f: keys.map((k, i) => r['f' + i]) }));
+  } catch (e) {}
+  const rs = await env.DB.prepare('SELECT hunt_id, status, vals FROM hunt_rows WHERE ' + where + ' LIMIT ' + limit).bind(...binds).all();
+  HI_HUNT_PICK = 'whole';
+  const out = [];
+  for (const r of (rs.results || [])) {
+    let h; try { h = JSON.parse(r.vals); } catch (e) { continue; }
+    if (!h || typeof h !== 'object') continue;
+    out.push({ hunt_id: r.hunt_id, status: r.status, f: keys.map(k => h[k]) });
+  }
+  return out;
+}
+
 /* ---------- context: what our own data says (fees, ad cost per order, cost ratio) ---------- */
 async function hiContext(env) {
   const hit = HOTMEM.get('hi:ctx');
@@ -35751,11 +35776,10 @@ async function hiContext(env) {
   const v = { cost_ratio: 0.42, cost_ratio_n: 0, ad_cost_fleet: 2.0, ad_cost_by_cat: {}, ad_n: 0, policy_tokens: [], our_titles: [] };
   try {
     /* cost ratio: source price / selling price across approved hunts of the last 180 days (median) */
-    const rs = await env.DB.prepare("SELECT vals FROM hunt_rows WHERE status = 'APPROVED' AND ts >= ?1 LIMIT 1500").bind(new Date(Date.now() - 180 * 86400000).toISOString()).all();
+    const rs = await hiHuntFields(env, "status = 'APPROVED' AND ts >= ?1", [new Date(Date.now() - 180 * 86400000).toISOString()], ['Source Price', 'E-Bey Caluclator + \u00a34'], 1500);
     const ratios = [];
-    for (const r of (rs.results || [])) {
-      let h; try { h = JSON.parse(r.vals); } catch (e) { continue; }
-      const sp = hiFirstNumber(h['Source Price']), pp = hiFirstNumber(h['E-Bey Caluclator + \u00a34']);
+    for (const r of rs) {
+      const sp = hiFirstNumber(r.f[0]), pp = hiFirstNumber(r.f[1]);
       if (sp > 0 && pp > 1 && sp < pp) ratios.push(sp / pp);
     }
     if (ratios.length >= 10) { ratios.sort((a, b) => a - b); v.cost_ratio = round2(ratios[Math.floor(ratios.length / 2)]); v.cost_ratio_n = ratios.length; }
@@ -35837,13 +35861,12 @@ async function hiFleetIndex(env) {
     const more = await env.DB.prepare("SELECT ia.item_id, ia.account, ia.title, il.ali_link FROM items_api ia JOIN item_links il ON il.item_id = ia.item_id WHERE ia.status = 'Active' AND il.ali_link != '' LIMIT 3000").all().catch(() => ({ results: [] }));
     for (const it of (more.results || [])) { if (have[it.item_id]) continue; const toks = hiTokens(it.title); add(toks); v.items.push({ item_id: it.item_id, account: it.account, title: it.title, d28: 0, d90: 0, toks, links: [{ slot: 1, url: it.ali_link, pid: splPid(it.ali_link), state: '', eyes_price: '', eyes_meta: '' }] }); }
     /* approved hunts: title + the three links the hunter found + the source price they quoted */
-    const hs = await env.DB.prepare("SELECT hunt_id, vals FROM hunt_rows WHERE status = 'APPROVED' AND ts >= ?1 LIMIT 2500").bind(new Date(Date.now() - 400 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
-    for (const r of (hs.results || [])) {
-      let h; try { h = JSON.parse(r.vals); } catch (e) { continue; }
-      const links = ['Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3'].map(k => String(h[k] || '').trim()).filter(u => /aliexpress|temu/i.test(u));
+    const hs = await hiHuntFields(env, "status = 'APPROVED' AND ts >= ?1", [new Date(Date.now() - 400 * 86400000).toISOString()], ['Title', 'Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3', 'Source Price', 'Account Selected'], 2500).catch(() => []);
+    for (const r of hs) {
+      const f = r.f, links = [f[1], f[2], f[3]].map(u => String(u || '').trim()).filter(u => /aliexpress|temu/i.test(u));
       if (!links.length) continue;
-      const toks = hiTokens(h['Title']); add(toks);
-      v.hunts.push({ hunt_id: r.hunt_id, title: String(h['Title'] || ''), toks, links, source_price: hiFirstNumber(h['Source Price']), account: String(h['Account Selected'] || '') });
+      const toks = hiTokens(f[0]); add(toks);
+      v.hunts.push({ hunt_id: r.hunt_id, title: String(f[0] || ''), toks, links, source_price: hiFirstNumber(f[4]), account: String(f[5] || '') });
     }
   } catch (e) {}
   /* 22 Dec (owner: "never show me a product we have already listed — check the sheets and the archives"): every title
@@ -35858,8 +35881,8 @@ async function hiFleetIndex(env) {
   try {
     const all = await env.DB.prepare("SELECT MIN(item_id) AS item_id, MIN(account) AS account, MIN(title) AS title FROM items_api WHERE title != '' GROUP BY lower(title) LIMIT 30000").all().catch(() => ({ results: [] }));
     for (const r of (all.results || [])) addOwn(r.title, r.item_id, r.account, 'listing');
-    const hs = await env.DB.prepare("SELECT hunt_id, status, vals FROM hunt_rows WHERE ts >= ?1 AND upper(COALESCE(status, '')) NOT LIKE 'REJECT%' LIMIT 8000").bind(new Date(Date.now() - 400 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
-    for (const r of (hs.results || [])) { let h; try { h = JSON.parse(r.vals); } catch (e) { continue; } if (h && h['Title']) addOwn(h['Title'], r.hunt_id, String(h['Account Selected'] || ''), 'hunt ' + String(r.status || '').toLowerCase()); }
+    const hs = await hiHuntFields(env, "ts >= ?1 AND upper(COALESCE(status, '')) NOT LIKE 'REJECT%'", [new Date(Date.now() - 400 * 86400000).toISOString()], ['Title', 'Account Selected'], 8000).catch(() => []);
+    for (const r of hs) { if (r.f[0]) addOwn(r.f[0], r.hunt_id, String(r.f[1] || ''), 'hunt ' + String(r.status || '').toLowerCase()); }
   } catch (e) {}
   for (const w in df) v.idf[w] = 1 + Math.log((n + 1) / (df[w] + 1));
   HOTMEM.set('hi:fleet', { at: Date.now(), v });
@@ -37298,6 +37321,7 @@ async function hiSeed(env) {
 /* ---------- the board (what the page opens on) ---------- */
 async function hiBoard(env, p, ctx) {
   await ensureHiSchema(env);
+  const tk0 = Date.now();   /* 24 Dec: where an answer's time went travels with it (`took`), so a slow start can be read off the page */
   const preset = p && p.preset === 'strict' ? 'strict' : 'general';
   const key = 'hi:board';
   let base = HOTMEM.get(key);
@@ -37344,7 +37368,11 @@ async function hiBoard(env, p, ctx) {
     const log = (await env.DB.prepare('SELECT * FROM hi_scan_log ORDER BY id DESC LIMIT 12').all().catch(() => ({ results: [] }))).results || [];
     Object.assign(base, { cands, readerCands, counts, log, pipeline: { waiting: pipe ? Number(pipe.waiting) || 0 : 0, searched_24h: pace ? Number(pace.n) || 0 : 0, pictured: picd ? Number(picd.n) || 0 : 0, pictured_24h: picd ? Number(picd.d1) || 0 : 0 }, full: true });
   }
-  const rules = await hiRules(env), ctxN = await hiContext(env), fleet = await hiFleetIndex(env);
+  const tk1 = Date.now();
+  const rules = await hiRules(env), ctxN = await hiContext(env);
+  const tk2 = Date.now();
+  const fleet = await hiFleetIndex(env);
+  const tk3 = Date.now();
   const kwBy = {}; for (const k of base.kws) kwBy[k.kw] = k;
   const rdBy = {}; for (const r of base.readerCands) (rdBy[r.item_id] = rdBy[r.item_id] || []).push(r);
   const kwAsk = String(p && p.kw || '').toLowerCase().trim();
@@ -37435,6 +37463,9 @@ async function hiBoard(env, p, ctx) {
     reader: reader ? { at: reader.at, note: reader.v } : null, time: time ? { n: Number(time.n) || 0, avg_min: round2(time.avg_min) } : null,
     /* the UK selling dates inside four months, for the day's brief (the Seasons tab carries the whole year) */
     events: hiEvents(Date.now()).filter(e => e.days_left <= 120).slice(0, 8),
+    /* milliseconds: the board's lists, our own figures (rules, cost ratio, ad cost), the index of everything we list,
+       and the whole answer up to here; `hunts` says whether the hunt fields were picked in the database or read whole */
+    took: { lists: tk1 - tk0, context: tk2 - tk1, fleet: tk3 - tk2, all: Date.now() - tk0, hunts: HI_HUNT_PICK },
     can_manage: canManage, at: nowIso,
   };
 }
