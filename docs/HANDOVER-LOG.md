@@ -2215,3 +2215,48 @@ On Windows, `node --check engine/worker.js` passed a file with a missing bracket
   Page — a failed box is tried again twice (1.5 s, 3.5 s) and a failure that stands is remembered 45 s, not ten minutes. Gate
   36 = 36. Not touched: the overload itself (the other session's cost commits b4c3d92/be5fbb3 landed today; if the overloads
   grow, the heavy statement is to be found in err_log / adtoolSlow).
+
+## 2026-12-24 20:34 UTC · WINDOWS · Hunting page rebuilt: drop-ship winners, supplier by picture, profit = the company calculator
+
+- **Owner (24 Dec):** sorting on every column of every list; the supplier link must be the IDENTICAL product, found with
+  AliExpress's search by image; the profit must equal the company calculator in Tools, exactly; target drop shippers, not huge
+  sellers (30 sold in 15 days or 60 in 30); Seasons stronger, keywords the prime focus; My desk, the AliExpress API tab and
+  Criteria for management only; revamp the whole page.
+- **Measured first:** 128,223 UK listings tracked, a sold count for 3,461, a measured pace for 45. Cause: every hourly read
+  went to listings never read, by search rank, so second readings starved. And a listing with options reported ONE option's
+  sold count (about a quarter of listings).
+- **Engine (`engine/worker.js`).** `hiTrack`: 44 reads an hour in two lanes (4 in 10 second readings; first readings to
+  drop-ship-size sellers first), options summed through `get_items_by_item_group`, brand / category path / Top Rated /
+  delivery days kept from the same read. `HI-CALC-BEGIN…END`: the calculator's 47 categories and its sum (`hiCalc`), used by
+  `hiScore`; the ad cost per order is rounded to the penny before it is used. `hiWinner` (the bar, and how each figure is
+  known), `hiDropship` (0–100 with reasons; big seller = `seller_score_max`, 50,000 by default, a Criteria field that replaces
+  the old flat fee field). Picture search: `/hi/pic` serves the eBay photo to the reader; the served `ali.mjs` drops it on
+  AliExpress's camera box, fingerprints each result photo against it (256-bit difference hash; 12% or less = same photo) and
+  files up to three suppliers with `img`, `img_rank`, `sim`, `pd`; `hiMatchOf` names each identical / close / title /
+  different; a different product is never sent to a row. `hiMineSellers` (two drop-ship shops an hour, one call each, only new
+  rows written), `hiSellers`, `hiSellerSet`, `hiWinners`. Seasons: 4 more ranges a month, `hiEvents` (UK selling dates with a
+  live-by day), season keywords seeded once (`season:v2`), one database read for a month instead of one per keyword.
+  `hiMineKeywords` runs inside the 02:13 UK tracker run (no new cron slot): up to 25 phrases a night from winners' titles.
+  The AliExpress-API list travels to management only.
+- **Schema:** `hi_sellers` + 12 `hi_*` columns; version `2026-12-24.3`, fingerprint `390-e6504473`.
+  `ensureHiSchema` now asks the schema marker like the other families and is on the marker pass's list (31 families), so a
+  cold isolate no longer re-sends its 15 guarded ALTERs. The suite's pin of 29 families was already behind (30 gated, 54 flags).
+- **Page.** `view-huntIntel.js` rewritten: every heading sorts (data-sorted on the product lists and Keywords, in place on the
+  rest), Opportunities opens on Drop-ship winners with All opportunities beside it, narrow boxes with counts, download, the
+  supplier's photo and match on every row, a detail panel (photo proof, the sum, what-if prices, demand bars, the seller),
+  a Sellers tab, the events strip on Seasons, the keyword sources. `view-huntDesk.js`: My desk for management; a hunter's
+  revisions and link requests show as a strip above the tabs. `view-calculator.js`: the sum is one function (`ocSum`), shared
+  as `window.OC_CALC`, and the page opens filled in from a Hunting row. Shell: three actions added to `ENGINE_ACTIONS`.
+- **Verified before deploy:** the engine's sum against the calculator's across 47 categories × 166 prices × 4 cost pairs
+  (31,208 sums), 0 differences; £29.99 Home = £4.89 fees, £2.63 ads = £3.16. Four tests added to the suite (they pass in
+  node; the suite itself was not run here — it needs the Mac). Syntax of the worker, of the served `ali.mjs` and of the three
+  views checked.
+  The whole hunting engine was also run locally: `engine/worker.js` against an in-memory SQLite with imitation eBay answers
+  (schema, season seed, scan, two tracker runs two days apart, seller mining, keyword mining, the reader queue, a picture
+  filing of each match kind, and every `hi*` action) — no SQL statement on a `hi_*` table was refused; then the built page was
+  opened on those answers in a local browser as Management, Ops Head, Team Lead and Product Hunter: every tab, every heading
+  clicked twice, the detail panel, the calculator hand-off (£5.89 on the row, £5.89 on the calculator), Hunt this, the
+  hidden tabs. No error on the page.
+- **Rule for the next hand.** A fee band or category changed in `frontend/view-calculator.js` must be changed between
+  `HI-CALC-BEGIN` and `HI-CALC-END` as well (the suite fails otherwise). The picture search runs only in the resident reader
+  on the office PC; nothing on that PC was changed — the page code it runs is the Engine's.

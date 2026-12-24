@@ -1862,7 +1862,7 @@
           'A stage that is full tells you where the next bottleneck is before anybody complains about it.' ] }
       ] },
 
-    { key: 'calculator', label: 'Order earning calculator', checked: '22 Dec 2026',
+    { key: 'calculator', label: 'Order earning calculator', checked: '24 Dec 2026',
       detail: [
         { h: 'Using it to make a call', items: [
           'Enter the real selling price and the real category \u2014 the fee is banded, so the category changes the answer.',
@@ -1891,48 +1891,75 @@
         { h: 'What it charges', items: [
           '<b>Banded final value fee</b> by category \u00b7 per-order fee <b>10p / 30p / 40p</b> \u00b7 <b>0.35%</b> regulatory charge.',
           'Advertising as a percentage of the sale \u00b7 <b>20% VAT on all fees</b> \u00b7 CPC \u00d7 1.2.',
-          'And the VAT-to-HMRC section in the sheet\u2019s own convention.' ] }
+          'And the VAT-to-HMRC section in the sheet\u2019s own convention.',
+          'The <b>Hunting page works its profit with this same sum</b> (24 December): one formula, held together by a test across every category. A Hunting row opens this calculator filled in \u2014 price, supplier cost, our ad cost per order, title and category.' ] }
       ] },
 
-    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '22 Dec 2026',
+    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '24 Dec 2026',
       detail: [
-        { h: 'What the intelligence is for', items: [
-          'Selling speed comes from two readings of eBay\u2019s own sold count, about a week apart. Until the second reading it is an average since the item was listed, so treat a new row\u2019s speed as rough.',
+        { h: 'What the page is for', items: [
+          'Find what UK drop shippers are selling now, prove a supplier sells the <b>identical</b> product, and know the profit before anyone hunts it.',
+          'Selling speed comes from eBay\u2019s own sold count. A listing younger than the window is <b>counted</b> (all it sold, it sold inside the window); otherwise the pace is <b>measured</b> between two readings; until the second reading it is an <b>average</b> since listing \u2014 and every row says which of the three it is.',
           'A rising product with few sellers is the case to act on; a rising product with many is already a price war.',
           'The outcomes tab is the only honest scorecard: what we approved, and what it actually did.'] },
         { h: 'What is on it', rows: [
-          ['Opportunities', '<b>Complete rows only</b>: a UK-located listing, eBay\u2019s sold count read, an AliExpress supplier read with its price, and nothing we have ever listed or hunted. Rows still waiting for their supplier are counted, never shown.'],
-          ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>.'],
+          ['Opportunities \u00b7 Drop-ship winners (opens first)', 'UK listings that sold <b>30+ in 15 days or 60+ in 30 days</b> \u2014 or are under 30 days old and on that pace (Rising) \u2014 from sellers <b>under 50,000 feedback</b> (the Criteria figure), any category, never a product of ours. Shown at once; the Supplier cell says what is known: Same photo, Identical, Close match, Title match only, or \u201cpicture search queued\u201d.'],
+          ['Opportunities \u00b7 All opportunities', '<b>Complete rows only</b>: a UK-located listing, eBay\u2019s sold count read, a supplier read with its price, and nothing we have ever listed or hunted. Rows still waiting for their supplier are counted, never shown.'],
+          ['Sorting', 'Every heading of every list on this page sorts on a click and shows an arrow. The first click on Price, Cost, Fees, Ads, Listed, Competitors and Seller goes <b>lowest first</b>; on Sold, Pace, Profit and Score <b>highest first</b>; a second click reverses. On the product lists and on Keywords the <b>whole list</b> is sorted, not only the rows on screen, and the choice is remembered.'],
+          ['Narrow boxes', 'Identical supplier \u00b7 Supplier read \u00b7 Profit at the bar \u00b7 Listed in 30 days \u00b7 Rising \u00b7 Small seller (under 5,000 feedback) \u00b7 Under 5,000 competitors \u00b7 Found this week \u2014 each with its count. \u201cDownload this list\u201d saves the list as it is sorted and narrowed.'],
+          ['The detail (click a product)', 'Photo proof (the eBay photo beside each supplier\u2019s photo, with what the match is), the profit sum, what it would earn at other prices, demand day by day, the seller with Watch and Open their shop now, the score part by part, every AliExpress page read.'],
+          ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>. Boxes: drop-ship sellers only \u00b7 on the winning pace.'],
           ['Deep research', 'A hunter types 8\u201310 keywords; each is searched on eBay UK, the best 40 listings\u2019 sold counts read, its Terapeak graphs queued and its listings\u2019 suppliers searched first. At least 10 products a keyword where eBay has them, no upper limit.'],
-          ['Seasons', 'The UK buying year, month by month: habits, segments, keywords, Terapeak figures and graphs (30 d, 60 d, 90 d, 12 months, 2 years) and the UK listings that sell. The month to hunt is two ahead.'],
-          ['My desk (last box)', 'The signed-in person\u2019s own hunts, revisions, link requests and rejection reasons. The page opens on <b>Opportunities</b>, with the list first and the summary tiles under it.'],
-          ['Sold counts', 'Read from eBay through the day and re-read about weekly (a shortlisted or fast new listing every day and a half); the change between readings is the selling speed. This replaced the paid research tool.'],
-          ['Missing supplier link', 'Arrives as an ordinary task, not as a special case here.'],
-          ['Management', 'Reads the fleet view \u2014 every hunter at once.'],
-          ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] }
+          ['Seasons', 'A countdown to every UK selling date (Valentine\u2019s, Pancake Day, Mother\u2019s Day, Easter, Father\u2019s Day, the summer holidays, back to school, Halloween, Bonfire Night, Black Friday, Christmas, New Year, Ramadan, Eid, Diwali) with the day a listing must be live by, and Chinese New Year as a supplier-closure warning. Then the UK buying year month by month: seven product ranges and about 32 keywords a month, each with its Terapeak figures and graphs and the UK listings that sell, winners marked. The month to hunt is two ahead.'],
+          ['Keywords', 'Every keyword with where it came from (a hunter, the season calendar, mined from winners, approved hunts), its competitors and its best score; click boxes for each kind.'],
+          ['Sellers', 'The UK sellers under the big-seller ceiling that hold a winner or a rising listing, with their feedback, winners and best products. Watch (their shop is opened every week and their listings are read first), Open shop now (one eBay call), Ignore, or add a seller by name or shop link.'],
+          ['Watchers', 'Competitor stock and pace, search-result changes, our own seasonal calendar by category, bundle ideas from our orders.'],
+          ['Outcomes & KPIs', 'The hunters\u2019 four KPIs against target, the hunter-to-hunter table, and what our hunted listings went on to sell.'],
+          ['Management only', '<b>My desk</b> and <b>What the AliExpress API adds</b> (Management, Ops Head, Team Lead) and <b>Criteria & weights</b> (Management, Ops Head). A hunter does not see these boxes (owner, 24 December). A hunter\u2019s own revisions and supplier-link requests still reach them: the nav badge, and a strip above the tabs with a button to My hunts, Sourcing or My tasks.'],
+          ['Sold counts', 'eBay\u2019s own counter. A listing with options has <b>every option added up</b> (until 24 December only one option was counted). 44 are read each hour: 4 in 10 are second readings, which turn a count into a measured pace; the rest are first readings, drop-ship-size sellers before big stores.'],
+          ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] },
+        { h: 'How the supplier is found \u2014 the picture search', items: [
+          'The reader in Hasib\u2019s signed-in Chrome drops the eBay photo on the camera box of AliExpress\u2019s search bar \u2014 AliExpress\u2019s own search by image \u2014 and reads the first results.',
+          'Each result\u2019s photo is compared with the eBay photo. <b>Under 12% apart = Same photo</b>: the same picture, so the seller is using the supplier\u2019s own photo. Found by picture in the first 6 places with the titles half alike or more = <b>Identical</b>. Found by picture with the titles a quarter alike, or the photos under 22% apart = <b>Close match</b> (check the options). Found by picture but the titles disagree = a <b>different product</b>: never shown on a row and never copied into a hunt.',
+          'Up to three suppliers are kept for a listing: same-photo ones first, then the established ones (4.3+ rating, 300+ sold). When the picture search finds nothing, the search by words is used and the row says <b>Title match only</b> \u2014 a lead, not a proof.',
+          'A supplier that was read by words before 24 December is searched again by picture.',
+          'One search every 10 minutes (faster trips AliExpress\u2019s slider check). Order: shortlisted, drop-ship winners, Deep-research keywords, new listings selling 10+, best scores. A listing handed out three times in a day without an answer waits until tomorrow.',
+          'A slider or robot check is never touched: the lane pauses until Hasib slides it in his Chrome.'] },
+        { h: 'How the profit is worked \u2014 the company calculator', items: [
+          'It is the sum of <b>Tools \u2192 Order earning calculator</b>, held to it by a test across every category: the category\u2019s banded final value fee, the per-order fee (10p or 30p up to \u00a310, 40p above), 0.35% regulatory, 20% VAT on all of it; less the supplier cost; less our ad cost per order \u00d7 1.2.',
+          'The category comes from the listing\u2019s eBay category, else from its title by the calculator\u2019s own rules, else the first category; the detail says which.',
+          'Ad cost per order = what our own campaigns paid per order in the last 60 days (ex VAT), to the penny; the Criteria figure stands in until 50 orders are held.',
+          'Supplier cost = the price read on AliExpress, or a supplier our team already uses; where none is read yet, an estimate at the median cost share of our approved hunts, and the Cost cell says \u201cestimated\u201d.',
+          'The detail works the sum again in the browser with the calculator\u2019s own function and says whether the two agree; \u201cOpen in the calculator\u201d opens it filled in.',
+          'The lists show the total of eBay fees, the ads and the cost to everyone; the fee lines one by one (final value fee, per-order, regulatory, VAT) show to Management and Ops Head only, as on the calculator.'] }
       ],
-      what: 'The hunters\u2019 own board, and the intelligence behind what is worth hunting \u2014 one page since 19 December.',
-      who: 'Hunters see their own \u00b7 Management and Team Lead see the fleet', source: 'The hunt store and the Engine\u2019s market scans',
+      what: 'What UK drop shippers are selling now, the identical supplier found by picture, and the profit by the company calculator \u2014 with the hunters\u2019 own board, one page since 19 December.',
+      who: 'Hunters see the research tabs \u00b7 Management, Ops Head and Team Lead also see My desk and the AliExpress API tab \u00b7 Management and Ops Head set the Criteria', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
-        { k: 'auto', t: 'The page opens on Opportunities', d: 'The list first, the summary tiles under it. My desk (your own hunts and revisions) is the last box.' },
+        { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view.' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches 20 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly. The \u201cnewly listed\u201d search runs once a week per keyword.' },
-        { k: 'auto', t: 'Sold counts are read and re-read', d: 'First read for the top 30 and every new listing; re-read only while a listing matters (shortlisted, top 15, score 45+, or new and selling 10+).' },
+        { k: 'auto', t: 'Then 44 sold counts are read', d: 'Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading, known sellers every 3.5 days, the rest weekly. First readings: drop-ship-size sellers first, a new listing once it is 6 days old, and the listings of a drop-ship seller\u2019s own shop. A listing with options has every option added up.' },
+        { k: 'auto', t: 'Then two drop-ship sellers\u2019 shops are opened', d: 'One eBay call each: up to 60 of the seller\u2019s UK listings we do not hold join the tracker. Watched sellers first, then sellers with a winner; a shop is opened again after 7 days; an ignored seller never. The last 250 eBay calls of the day are kept for the hunters\u2019 own research.' },
+        { k: 'auto', t: 'Once a night (02:13 UK) keywords are mined from the winners\u2019 titles', d: 'Two- and three-word phrases carried by 3+ winning listings from 2+ different sellers, never a brand, at most 25 a night. A mined keyword scanned three times that never found a 45+ listing switches itself off.' },
         { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round.' },
-        { k: 'auto', t: 'AliExpress suppliers are searched in Hasib\u2019s Chrome', d: 'The idle AliExpress reader searches one candidate every 10 minutes (faster searching trips AliExpress\u2019s slider check at once), the hourly reader up to 2 more. Order: shortlisted, Deep-research keywords, new listings selling 10+, best scores. A slider or robot check is never touched: the lane pauses until Hasib slides it in his Chrome.' },
+        { k: 'auto', t: 'AliExpress is searched by picture in Hasib\u2019s Chrome', d: 'The idle AliExpress reader searches one candidate every 10 minutes by its photo; the hourly reader takes up to 2 more by words. Order: shortlisted, drop-ship winners, Deep-research keywords, new listings selling 10+, best scores. A slider or robot check is never touched.' },
         { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords.' },
-        { k: 'person', t: 'A hunter researches, shortlists or presses Hunt this', d: 'Hunt this opens Product hunting 2 pre-filled.' },
-        { k: 'person', t: 'Management reads the fleet view', d: 'Every hunter at once.' }
+        { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Hunt this', d: 'Hunt this opens Product hunting 2 filled in; only supplier links of the same product travel with it, the same-photo ones first.' },
+        { k: 'person', t: 'Management reads My desk and sets the Criteria', d: 'Every hunter at once; the big-seller ceiling and the minimum profit are Criteria fields. The sales bar is the owner\u2019s.' }
       ],
       bullets: [
         { h: 'Rules', items: [
           '<b>UK only</b>: listings located outside the UK are never scanned, shown or kept (owner, 22 December).',
           '<b>Never a product we already list</b>: a title 60%+ alike to anything we have listed or hunted is hidden everywhere on this page.',
-          '<b>No half-baked rows</b> on Opportunities: sold count read and a supplier read with its price, or the row waits off the board. Near-identical listings fold into one (\u201c+N alike\u201d).',
+          '<b>The sales bar</b> (owner, 24 December): 30+ sold in 15 days or 60+ sold in 30 days. Rising = under 30 days old, 8+ sold and selling 2 or more a day.',
+          '<b>Drop shippers, not huge sellers</b>: a seller with 50,000 feedback or more is a big seller (Criteria: \u201cBig seller above\u201d) and is left out of the winners and the Sellers tab. The drop-ship score (0\u2013100) reads the feedback count, the brand, the Top Rated badge, the delivery promise and whether the identical product is on AliExpress; 55+ shows the Drop-ship badge.',
+          '<b>The supplier must be the identical product</b>: found by picture; a result whose title disagrees is a different product and is never shown or copied.',
+          '<b>The profit is the company calculator\u2019s</b>, to the penny; there is no separate fee setting on this page.',
+          '<b>No half-baked rows</b> on All opportunities: sold count read and a supplier read with its price, or the row waits off the board. Near-identical listings fold into one (\u201c+N alike\u201d).',
           'Keyword chips are built from the rows at the chosen score, each with its count \u2014 a chip never opens an empty table.',
-          'Eligible for a supplier search: UK, sold count read, not ours, and score 45+, or a Deep-research keyword with 3+ sold, or new (under 60 days) with 10+ sold.',
+          'Eligible for a supplier search: UK, sold count read, not ours, and score 45+, or a drop-ship-size seller\u2019s listing with 30+ sold that sells 2 a day or was listed within 30 days, or a Deep-research keyword with 3+ sold, or new (under 60 days) with 10+ sold.',
           'Hunting has its own eBay budget: 3,200 Browse calls a UK day.',
-          'Hunting intelligence was <b>merged into this page as tabs</b> on 19 December; the old address redirects here.',
-          'Selling speed is the change between two readings of eBay\u2019s sold count about a week apart, <b>not a nightly figure</b>; before the second reading it is an average since listing.' ] }
+          'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 
     { key: 'hunting', label: 'Product hunting', checked: '22 Dec 2026',

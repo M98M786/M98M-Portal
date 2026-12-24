@@ -187,6 +187,26 @@
       (hint ? '<em>' + esc(hint) + '</em>' : '') + '</span><b>' + (sign || '') + ocGBP(val) + '</b></div>';
   }
 
+  /* The sum itself, in one place (24 Dec 2026, owner: "use the company calculator to drive your calculation"):
+     ocCalc prints it, and the Hunting page asks for it through window.OC_CALC — one formula, never a copy.
+     S = the final sale price, cat = a CATS entry, ali = the supplier cost, cpc = the ad cost per order ex VAT,
+     adRate = the Promoted General %. Every line is the one ocCalc always worked. */
+  function ocSum(S, cat, ali, cpc, adRate) {
+    S = Number(S) || 0; ali = Number(ali) || 0; cpc = Number(cpc) || 0; adRate = Number(adRate) || 0;
+    var fvf = ocTierFee(S, cat.t);
+    var perOrder = (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
+    var reg = S * 0.0035;
+    var adFee = S * adRate / 100;
+    var feesEx = fvf + perOrder + reg + adFee;
+    var feeVAT = feesEx * 0.20;
+    var deduct = feesEx + feeVAT;
+    var earn = S - deduct;
+    var cpcTot = cpc * 1.2;
+    var net = earn - ali - cpcTot;
+    return { fvf: fvf, perOrder: perOrder, reg: reg, adFee: adFee, feesEx: feesEx, feeVAT: feeVAT, deduct: deduct, earn: earn, cpcTot: cpcTot, net: net };
+  }
+  window.OC_CALC = { cats: OC_FLAT, tier: ocTierFee, pick: ocAutoPick, sum: ocSum };
+
   function ocCalc() {
     var out = $('ocOut');
     if (!out) { return; }
@@ -217,16 +237,9 @@
       return;
     }
 
-    var fvf = ocTierFee(S, cat.t);
-    var perOrder = (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
-    var reg = S * 0.0035;
-    var adFee = S * adRate / 100;
-    var feesEx = fvf + perOrder + reg + adFee;
-    var feeVAT = feesEx * 0.20;
-    var deduct = feesEx + feeVAT;
-    var earn = S - deduct;
-    var cpcTot = cpc * 1.2;
-    var net = earn - ali - cpcTot;
+    var sum = ocSum(S, cat, ali, cpc, adRate);
+    var fvf = sum.fvf, perOrder = sum.perOrder, reg = sum.reg, adFee = sum.adFee, feesEx = sum.feesEx,
+      feeVAT = sum.feeVAT, deduct = sum.deduct, earn = sum.earn, cpcTot = sum.cpcTot, net = sum.net;
 
     var rateTxt = cat.t.length === 1
       ? 'FVF ' + cat.t[0][1] + '% flat'
@@ -365,6 +378,23 @@
           }
         };
       }
+      /* 24 Dec 2026: the Hunting page opens the calculator on one of its rows — the price, the supplier cost, our
+         ad cost per order, the title and the category the row was costed on. Read once (inside 10 minutes), then
+         cleared; the category counts as hand-picked so the title matcher does not move it. */
+      try {
+        var pf = JSON.parse(localStorage.getItem('m98m:ocPrefill') || 'null');
+        if (pf) { localStorage.removeItem('m98m:ocPrefill'); }
+        if (pf && Date.now() - (Number(pf.at) || 0) < 600000) {
+          if ($('ocPrice') && Number(pf.price) > 0) { $('ocPrice').value = Number(pf.price).toFixed(2); }
+          if ($('ocAli') && Number(pf.ali) > 0) { $('ocAli').value = Number(pf.ali).toFixed(2); }
+          if ($('ocCpc') && Number(pf.cpc) > 0) { $('ocCpc').value = Number(pf.cpc).toFixed(2); }
+          if (tt && pf.title) { tt.value = String(pf.title).slice(0, 120); }
+          if (catSel && OC_FLAT[Number(pf.cat_i)]) { catSel.value = String(Number(pf.cat_i)); manualCat = true; }
+          var ph = $('ocAutoHint');
+          if (ph) { ph.textContent = 'Opened from the Hunting page' + (pf.note ? ' — ' + String(pf.note).slice(0, 160) : '') + '. Change any figure and the sum follows.'; }
+          ocCalc();
+        }
+      } catch (e) {}
     }
   };
 })();

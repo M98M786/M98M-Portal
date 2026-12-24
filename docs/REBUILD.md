@@ -100,7 +100,7 @@ A rebuild from this repository alone will not bring these back. Each needs its o
 | Daily profit books (`m98m-profit`) | builds each account's Sales Analysis day tab and Monthly Sheet from the order sheet and eBay, every morning | the owner's PC |
 | Account reports (`m98m-account-report`, and a separate one for Hafiza) | an hourly report for each account | the owner's PC |
 | Customer-service drafts (`cs_shadow_live`, inside `m98m-profit`) | reads each eBay inbox and drafts the replies shown on eBay Live Customer Service | the owner's PC |
-| Supplier reader (`m98m-supplier-reader`) | reads AliExpress prices and dead links through a real browser | the owner's PC |
+| Supplier reader (`m98m-supplier-reader`) | reads AliExpress prices and dead links through a real browser, and searches AliExpress by picture for the Hunting page (the page code is served by the Engine at `/hi/js/ali.mjs`) | the owner's PC |
 | eBay order sync and Central sync | one script in each account's order sheet and one in its Central sheet | inside each Google Sheet, under Extensions, Apps Script |
 | Listing tool, calculator and message servers | separate tools with their own repositories | GitHub, the owner's account |
 
@@ -123,6 +123,7 @@ A rebuild from this repository alone will not bring these back. Each needs its o
 - **All ads including VAT** = `(general + CPC) × 1.2`.
 - **In the daily books**, `T = 0.8 × (order earning − cost)` for each account and day. Advertising sits in its own column and is taken off at period level.
 - **Known answer to test against:** ABRT, sold at £19.99 with a 10% final value fee, earns **£17.15**.
+- **The Hunting page's projected profit** is the order-earning calculator's sum, not the books' rule: `sold − (banded final value fee + per-order fee + 0.35% × sold) × 1.2 − supplier cost − ad cost per order × 1.2`. The category table is held twice, in `frontend/view-calculator.js` and between `HI-CALC-BEGIN` and `HI-CALC-END` in the Engine, and the suite holds the two to the penny. **Known answer:** £29.99 in Home, Furniture & DIY carries **£4.89** of eBay fees.
 
 ## A10. The rules nobody may break
 
@@ -145,3 +146,5 @@ A rebuild from this repository alone will not bring these back. Each needs its o
 - Never write a database row that has not changed. The writing allowance is limited.
 - Day tabs carry two order-number columns that differ only by a capital letter: `Order number` is eBay's and `Order Number` is AliExpress's. Tell them apart by position.
 - A job that can change something on eBay never shares a crowded cron slot. If the slot runs out of time, the change is silently never sent.
+- For a listing with options, eBay's Browse `getItem` gives the sold count of ONE option. Ask `get_items_by_item_group` with the listing number and add the options up.
+- A seller's whole shop is asked from Browse search with `category_ids=0` and the `sellers:{name}` filter and no words; `q=*` is refused.

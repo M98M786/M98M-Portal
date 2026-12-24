@@ -6966,6 +6966,41 @@ function run(argv) {
   const fpVersion = (src.match(/const ADTOOL_SCHEMA_VERSION = '([^']+)';/) || [])[1] || '';
   t('schema marker: the fingerprint of every DDL statement in the engine still matches the hash stored beside the version — if this fails you have added or changed a CREATE TABLE, CREATE INDEX or ALTER TABLE, so BUMP ADTOOL_SCHEMA_VERSION and set ADTOOL_SCHEMA_DDL_HASH to the fingerprint printed here, or every database already marked will never be given your statement',
     fp.n > 150 && fpVersion.length > 0 && fp.hash === fpStored, { found: fp.hash, stored: fpStored, version: fpVersion });
+  /* 24 Dec 2026 (owner: "the Hunting page's profit must be the company calculator's, exactly — use the calculator
+     in Tools to drive it"): the engine's hiCalc and the calculator page's ocSum are one sum held in two runtimes.
+     Both are lifted out of their files here and held against each other: the same categories in the same order
+     with the same fee bands, and the same eBay deduction, order earning, ad cost with VAT and net profit, to the
+     penny, across every category and a spread of prices, supplier costs and ad costs. A change to either copy
+     alone fails here. */
+  (() => {
+    let OC = null, E = null, why = '';
+    try {
+      const win = {};
+      new Function('window', 'VIEWS', 'VIEW_CSS', 'STATE', 'esc', '$', 'localStorage', rdFile('frontend/view-calculator.js'))(win, {}, [], { user: { role: 'Management' } }, s => String(s), () => null, { getItem: () => null, removeItem: () => {} });
+      OC = win.OC_CALC;
+      const i = src.indexOf('/* HI-CALC-BEGIN */'), j = src.indexOf('/* HI-CALC-END */');
+      E = new Function('round2', 'prBandFor', src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle };')(round2, () => null);
+    } catch (e) { why = String((e && e.message) || e); }
+    const ready = !!(OC && E && OC.cats && OC.sum && E.HI_CALC_CATS);
+    const catBad = [];
+    if (ready) for (let i = 0; i < Math.max(OC.cats.length, E.HI_CALC_CATS.length); i++) { const a = OC.cats[i], b = E.HI_CALC_CATS[i]; if (!a || !b || a.n !== b.n || JSON.stringify(a.t) !== JSON.stringify(b.t) || (!!a.red) !== (!!b.red)) catBad.push(i); }
+    t('hunting profit = the company calculator: the engine holds the calculator\'s categories, in its order, with its fee bands and its reduced per-order flag', ready && OC.cats.length >= 40 && !catBad.length, why || { calculator: ready ? OC.cats.length : 0, engine: ready ? E.HI_CALC_CATS.length : 0, differ: catBad.slice(0, 6) });
+    const sumBad = []; let n = 0;
+    if (ready && !catBad.length) {
+      const prices = [1.99, 4.5, 7.99, 9.99, 10, 10.01, 12.49, 14.99, 19.99, 24.95, 29.99, 39.99, 59.5, 120, 499.99, 500, 500.01, 750, 1200.4];
+      for (let i = 0; i < OC.cats.length; i++) for (const S of prices) for (const pair of [[0, 0], [3.2, 2.63], [11.49, 1.87], [round2(S * 0.38), 2.63]]) {
+        const e = E.hiCalc(S, i, pair[0], pair[1]), o = OC.sum(S, OC.cats[i], pair[0], pair[1], 0); n++;
+        if (e.net !== round2(o.net) || e.earn !== round2(o.earn) || e.deduct !== round2(o.deduct) || e.fvf !== round2(o.fvf) || e.vat !== round2(o.feeVAT) || e.cpc_tot !== round2(o.cpcTot)) sumBad.push([i, S, pair[0], pair[1], e.net, round2(o.net)]);
+      }
+    }
+    t('hunting profit = the company calculator: deduction, order earning, ads with VAT and net profit agree to the penny on every category across the price, cost and ad-cost spread', ready && n > 3000 && !sumBad.length, why || { compared: n, differ: sumBad.slice(0, 4) });
+    /* the owner's own worked line: £29.99 in Home, Furniture & DIY → £4.89 of eBay fees with VAT; £2.63 of ads → £3.16 with VAT */
+    const ex = ready ? E.hiCalc(29.99, 0, 11.4, 2.63) : {};
+    t('hunting profit = the company calculator: £29.99 in the first category costs £4.89 of eBay fees with VAT, £2.63 of ads costs £3.16, and £11.40 of stock leaves £10.55', ready && ex.deduct === 4.89 && ex.cpc_tot === 3.16 && ex.earn === 25.1 && ex.net === 10.55, why || ex);
+    const titles = ['LED Strip Lights 5M RGB Colour Changing', 'Magsafe Phone Case for iPhone 15', 'Dog Paw Cleaner Cup', 'Garden Hose Reel Wall Mounted', 'Car Seat Gap Organiser', 'Watch Strap 20mm Silicone', 'Camping Lantern Rechargeable', 'Yoga Mat Non Slip', 'Baby Nappy Changing Mat', 'Extension Lead 4 Gang', 'A Thing No Rule Names'];
+    const pickBad = ready ? titles.filter(x => OC.pick(x) !== E.hiCalcFromTitle(x)) : titles;
+    t('hunting profit = the company calculator: a title picks the same category in the engine as on the calculator page', ready && !pickBad.length, why || pickBad);
+  })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a
        warm isolate costs nothing at all), then the marker, then the flag is set and it returns */

@@ -1,6 +1,10 @@
 /* view-huntDesk.js — R8-2: the Product Hunting dashboard (Irfan and every hunter, plus a
  * fleet view for Management/Team Lead). Backend: huntDesk · huntReasons · huntReasonAdd (AS)
- * + missing-link tasks arrive as normal tasks. Design: docs/R8-DESIGN.md §2. */
+ * + missing-link tasks arrive as normal tasks. Design: docs/R8-DESIGN.md §2.
+ * 24 Dec 2026 (owner: "My desk, the AliExpress API tab and Criteria are for management; the hunters see
+ * Opportunities, New & selling, Deep research, Seasons, Keywords, Watchers and Outcomes & KPIs"): the My desk
+ * box is drawn for Management, Ops Head and Team Lead only. A hunter's own revisions and supplier-link
+ * requests still reach them: the nav badge stays, and a strip above the tabs names what waits and opens it. */
 (function () {
   'use strict';
 
@@ -24,10 +28,31 @@
     '.hd-rsn .bar i{display:block;height:100%;background:var(--bad);border-radius:5px}' +
     '.hd-rsn b{min-width:26px;text-align:right}' +
     '.hd-add{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}' +
-    '.hd-add input{flex:1;min-width:200px;padding:9px 12px;border-radius:9px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-weight:600}'
+    '.hd-add input{flex:1;min-width:200px;padding:9px 12px;border-radius:9px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-weight:600}' +
+    '.hd-wait{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid rgba(255,159,67,.5);background:var(--warn-soft);border-radius:12px;padding:9px 13px;margin:0 0 12px;font-size:12.5px;font-weight:700}' +
+    '.hd-wait b{font-weight:800}' +
+    '.hd-flow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px;font-size:11.5px;font-weight:700;color:var(--text-3)}' +
+    '.hd-flow span{border:1px solid var(--gold-line);border-radius:99px;padding:3px 10px;background:var(--panel-2);color:var(--text-2)}' +
+    '.hd-flow i{font-style:normal;opacity:.6}'
   );
 
   function hdS(v) { return String(v == null ? '' : v).trim(); }
+  function hdMgmt() { return !!(STATE.user && (STATE.user.super || HD_MGMT_ROLES.indexOf(STATE.user.role) >= 0)); }
+  /* what waits on a hunter, above the tabs (they have no My desk box): revisions sent back and link requests */
+  function hdWaitPaint(d) {
+    var el = $('hdWait'); if (!el) { return; }
+    if (hdMgmt() || !d) { el.innerHTML = ''; return; }
+    var m = d.mine || {}, tasks = d.open_tasks || [];
+    var links = tasks.filter(function (t) { return t.type === 'sourcing_link'; }).length, other = tasks.length - links, rev = Number(m.revision) || 0;
+    if (!rev && !tasks.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="hd-wait"><span>Waiting on you:</span>' +
+      (rev ? '<span><b>' + rev + '</b> hunt(s) sent back for revision</span><button class="minibtn" data-hd-go="hunting">Open My hunts</button>' : '') +
+      (links ? '<span><b>' + links + '</b> supplier-link request(s)</span><button class="minibtn" data-hd-go="sourcing">Open Sourcing</button>' : '') +
+      (other ? '<span><b>' + other + '</b> task(s)</span><button class="minibtn" data-hd-go="tasks">Open My tasks</button>' : '') + '</div>';
+    el.querySelectorAll('[data-hd-go]').forEach(function (b) {
+      b.onclick = function () { var k = this.getAttribute('data-hd-go'); try { location.hash = k; renderView(k); } catch (e) {} };
+    });
+  }
 
   /* 19 Dec 2026 (owner: "Merge them"): the Hunting dashboard and Hunting intelligence are one page. "My desk" is
      the old dashboard (opens first, fast, keeps the badge); the other tabs are the intelligence module
@@ -35,7 +60,8 @@
   var HD = { tab: 'opps' };   /* 22 Dec (owner): the page opens on Opportunities; My desk is the last box */
   function hdTabsPaint() {
     var row = $('hdTabs'); if (!row) { return; }
-    var items = (window.HI_PANE ? window.HI_PANE.tabs() : []).concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]);
+    var items = (window.HI_PANE ? window.HI_PANE.tabs() : []);
+    if (hdMgmt()) { items = items.concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]); }
     var boxes = window.HI_PANE ? window.HI_PANE.boxes(items, HD.tab, 'hdtab')
       : items.map(function (it) { return '<button class="minibtn" data-hdtab="' + esc(it[0]) + '">' + esc(it[1]) + '</button>'; }).join('');
     row.innerHTML = '<span class="lab">View</span>' + boxes;
@@ -49,6 +75,7 @@
     var pane = $('hdPane'); if (!pane) { return; }
     var wasDesk = HD.tab === 'desk';
     HD.tab = tab || 'opps';
+    if (HD.tab === 'desk' && !hdMgmt()) { HD.tab = 'opps'; }   /* My desk is management's */
     hdTabsPaint();
     if (HD.tab === 'desk') {
       pane.innerHTML =
@@ -79,8 +106,10 @@
     badge: function () { return (STATE.counts && STATE.counts.huntDesk) || 0; },
     render: function () {
       return '<div class="hgroup enter d1"><h1>Hunting <span class="goldtext">dashboard &amp; intelligence</span></h1>' +
-          '<span class="sub">the eBay market scanned and scored \u00b7 what our hunts went on to sell</span>' +
+          '<span class="sub">UK drop-ship winners found, matched to their supplier by picture, and costed by the company calculator</span>' +
           '<button class="minibtn" id="hdRefresh" style="margin-left:auto">Refresh</button></div>' +
+        '<div class="hd-flow enter d1"><span>1 \u00b7 eBay UK scanned every hour</span><i>\u2192</i><span>2 \u00b7 sold counts read, every option added up</span><i>\u2192</i><span>3 \u00b7 30 in 15 days or 60 in 30 = winner</span><i>\u2192</i><span>4 \u00b7 its photo searched on AliExpress</span><i>\u2192</i><span>5 \u00b7 profit by the company calculator</span><i>\u2192</i><span>6 \u00b7 Hunt this</span></div>' +
+        '<div id="hdWait"></div>' +
         '<div class="hi-row" id="hdTabs" style="margin-bottom:12px"></div>' +
         '<div id="hdPane"></div>';
     },
@@ -89,6 +118,11 @@
       HD.tab = 'desk';   /* the pane starts empty: hdShow draws the chosen tab from scratch */
       $('hdRefresh').onclick = function () { if (HD.tab === 'desk') { hdLoad(); } else if (window.HI_PANE) { window.HI_PANE.refresh(); } };
       hdShow(t);
+      /* a hunter's strip: from the copy the badge feed keeps, then fresh */
+      if (!hdMgmt()) {
+        try { var had = typeof cacheRead === 'function' ? cacheRead('huntDesk', {}) : null; if (had) { hdWaitPaint(had); } } catch (e) {}
+        hdCount().then(hdWaitPaint).catch(function () {});
+      }
     }
   };
 
