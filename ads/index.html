@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261223-2340';
+var BUILD = '20261224-0041';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -10872,6 +10872,8 @@ window.M98M_ADS_ONLY = true;
     '.rv-wrap{overflow:auto;max-height:70vh;border:1px solid var(--gold-line);border-radius:10px}'
   );
   var FOCUS = {
+    to_build: ['To be built', 'new listings handed to the revision agent to build their keyword campaign; no CPC ad until it hands back'],
+    launched: ['Built by the agent', 'keyword campaigns built and handed back; running all day under the rules'],
     rev1_waiting: ['In the 72-hour revision now', 'handed to the agent, ad paused, Waiting for revision'],
     rev1_coming: ['Coming to 72 hours', 'new listings under their first £5; the due time is 06:00 on day 4'],
     rev2_waiting: ['In the 7-day revision now', 'second revision + SQR campaign; handed to the agent'],
@@ -10888,6 +10890,7 @@ window.M98M_ADS_ONLY = true;
     if (f === 'all') return true;
     if (f === 'done') return !!((r.rev1 && r.rev1.status === 'back') || (r.rev2 && r.rev2.status === 'back'));
     if (f === 'protected') return !!r.protected;
+    if (f === 'launched') return !!(r.launch && r.launch.status === 'back');
     if (f === 'exempt') return !!(r.exempt_rev1 || r.exempt_rev2);
     return r.where === f;
   }
@@ -10895,6 +10898,7 @@ window.M98M_ADS_ONLY = true;
   function stagePill(r) {
     var w = r.where;
     if (w === 'rev1_waiting' || w === 'rev2_waiting') { var st = (w === 'rev1_waiting' ? r.rev1 : r.rev2) || {}; var working = st.status && st.status !== 'due'; return '<span class="rv-pill ' + (working ? 'work' : 'wait') + '">' + (w === 'rev1_waiting' ? '72 h' : '7 d') + ' · ' + esc(working ? 'agent: ' + st.status : 'waiting') + '</span>'; }
+    if (w === 'to_build') { var l = r.launch || {}; var working = l.status && l.status !== 'due' && l.status !== 'back'; return '<span class="rv-pill ' + (working ? 'work' : 'wait') + '">to be built · ' + esc(working ? 'agent: ' + l.status : 'waiting since ' + String(l.handed_at || r.stage_since || '').slice(5, 16)) + '</span>'; }
     if (w === 'rev1_coming') return '<span class="rv-pill">stage 1 · 72 h due ' + when(r.rev1_due) + '</span>';
     if (w === 'rev2_coming') return '<span class="rv-pill">stage 2 · 7 d due ' + when(r.rev2_due) + '</span>';
     if (w === 'out') return '<span class="rv-pill out">out of CPC</span>';
@@ -10923,6 +10927,8 @@ window.M98M_ADS_ONLY = true;
     var C = D.counts || {};
     var tile = function (key, label, v, sub, cls) { return '<div class="rv-tile ' + (cls || '') + (RV.focus === key ? ' on' : '') + '" data-rv="' + key + '"><div class="k">' + esc(label) + '</div><div class="v">' + v + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>'; };
     var h = '<div class="rv-tiles">' +
+      tile('to_build', 'To be built', C.to_build || 0, (C.to_build_over_24h ? '<b style="color:#f08d8f">' + C.to_build_over_24h + ' waiting over 24 h</b>' : 'handed at 00:05, no CPC ad until built'), C.to_build_over_24h ? 'hot' : '') +
+      tile('launched', 'Built by the agent', C.launched || 0, (C.launched_today || 0) + ' today · running all day under the rules', 'ok') +
       tile('rev1_waiting', 'In 72-hour revision now', C.rev1_waiting || 0, (C.agent_working ? C.agent_working + ' with the agent · ' : '') + (C.overdue_24h ? '<b style="color:#f08d8f">' + C.overdue_24h + ' waiting over 24 h</b>' : 'none waiting over 24 h'), C.overdue_24h ? 'hot' : '') +
       tile('rev1_coming', 'Coming to 72 hours', C.rev1_coming || 0, (C.rev1_coming_24h || 0) + ' due in the next 24 h') +
       tile('rev2_waiting', 'In 7-day revision now', C.rev2_waiting || 0, 'second revision + SQR campaign') +
@@ -10939,9 +10945,9 @@ window.M98M_ADS_ONLY = true;
     if (RV.q) { var q = RV.q.toLowerCase(); rows = rows.filter(function (r) { return (r.item_id + ' ' + r.account + ' ' + r.title).toLowerCase().indexOf(q) >= 0; }); }
     h += '<div class="rv-bar"><b>' + esc(F[0]) + '</b> <span class="rv-sub">' + esc(F[1]) + ' · ' + rows.length + ' listing' + (rows.length === 1 ? '' : 's') + '</span><input id="rvQ" type="search" placeholder="Find a listing, title or account" value="' + esc(RV.q) + '">' +
       '<button class="minibtn" data-rv="all">Show every listing</button><span class="rv-sub" style="margin-left:auto">Engine time ' + esc(D.now_uk || '') + ' UK · refreshes every 5 minutes</span></div>';
-    h += '<div class="rv-wrap"><table class="rv-tbl"><thead><tr><th>Listing</th><th>Account</th><th>Live</th><th>Day 1</th><th>72-hour revision</th><th>7-day revision</th><th>Now</th><th>Agent, last step</th><th>Last revision</th></tr></thead><tbody>' +
+    h += '<div class="rv-wrap"><table class="rv-tbl"><thead><tr><th>Listing</th><th>Account</th><th>Live</th><th>Campaign</th><th>Day 1</th><th>72-hour revision</th><th>7-day revision</th><th>Now</th><th>Agent, last step</th><th>Last revision</th></tr></thead><tbody>' +
       rows.slice(0, 600).map(function (r) {
-        return '<tr><td>' + itemCell(r) + '</td><td>' + esc(r.account) + '</td><td class="mono">' + esc(r.live_day || '—') + '</td><td class="mono">' + when(r.day1_at) + '</td><td>' + revCell(r.rev1, 'rev1', r) + '</td><td>' + revCell(r.rev2, 'rev2', r) + '</td><td>' + stagePill(r) + (r.protected && r.where !== 'protected' ? ' <span class="rv-pill prot">protected</span>' : '') + '</td>' +
+        return '<tr><td>' + itemCell(r) + '</td><td>' + esc(r.account) + '</td><td class="mono">' + esc(r.live_day || '—') + '</td><td>' + (r.launch ? (r.launch.status === 'back' ? '<span class="rv-pill done">built ' + when(r.launch.back_at) + '</span>' + (r.launch.campaign_id ? '<div class="rv-sub mono">' + esc(r.launch.campaign_id) + '</div>' : '') : '<span class="rv-pill wait">to build</span>') : (r.own_campaign_id ? '<span class="rv-sub mono">' + esc(r.own_campaign_id) + '</span>' : '')) + '</td><td class="mono">' + when(r.day1_at) + '</td><td>' + revCell(r.rev1, 'rev1', r) + '</td><td>' + revCell(r.rev2, 'rev2', r) + '</td><td>' + stagePill(r) + (r.protected && r.where !== 'protected' ? ' <span class="rv-pill prot">protected</span>' : '') + '</td>' +
           '<td>' + (r.last_step ? '<b>' + esc(r.last_step.step) + '</b> <span class="rv-sub">' + when(r.last_step.at) + '</span>' + (r.last_step.note ? '<div class="rv-sub">' + esc(String(r.last_step.note).slice(0, 90)) + '</div>' : '') : '—') + '</td><td class="mono">' + when(r.last_revision_at) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     if (rows.length > 600) h += '<div class="rv-sub" style="margin-top:6px">Showing 600 of ' + rows.length + '; use the find box.</div>';
@@ -10963,7 +10969,7 @@ window.M98M_ADS_ONLY = true;
     label: 'Revision updates', order: 52.5, roles: ROLES,
     icon: '<path d="M4 4h16v16H4z"/><path d="M8 12h8M8 8h8M8 16h5"/>',
     render: function () {
-      return '<div class="hgroup enter d1"><h1>Revision <span class="goldtext">updates</span></h1><span class="sub">every new listing’s road through the rules — live day, the 72-hour hand-over, the 7-day one, what the revision agent is doing right now, and what came out the other side</span>' +
+      return '<div class="hgroup enter d1"><h1>Revision <span class="goldtext">updates</span></h1><span class="sub">every new listing’s road through the rules — live day, the campaign the agent builds, the 72-hour hand-over, the 7-day one, what the revision agent is doing right now, and what came out the other side</span>' +
         '<button class="minibtn" id="rvRefresh" style="margin-left:auto">Refresh</button></div><div id="rvBody" class="enter d2"><div class="spinner"></div></div>';
     },
     init: function () { RV.data = null; RV.err = ''; var b = $('rvRefresh'); if (b) b.onclick = load; load(); }
@@ -12727,7 +12733,7 @@ window.M98M_ADS_ONLY = true;
   var SENDERS = [
     ['Peak hour switch', 'every 15 minutes', 'Puts a peak listing\'s ad back on at the start of its hours and pauses it at the end (Morning / Evening Peak time pages).', 'this page\'s account switch'],
     ['Peak spend rule', 'every 2 minutes', 'Pauses a peak listing for the rest of the UK day when it has spent its band limit inside its hours with no order today.', 'this page\'s account switch'],
-    ['New listings + own campaigns', '00:05 UTC nightly', 'Puts yesterday\'s new listings on the Morning peak, and gives every peak listing with no CPC ad its own CPC campaign.', 'this page\'s account switch'],
+    ['New listings \u2192 the revision agent builds (24 Dec) + own campaigns', '00:05 UTC nightly', 'Hands yesterday\'s new listings to the revision agent to build their keyword campaigns (no Smart campaign, no Morning peak; config adtool_ppc_launch_mode = smart brings the old path back), and gives every command-centre peak listing with no CPC ad its own campaign.', 'this page\'s account switch'],
     ['Morning apply + resume', '05:55 UTC daily, resume 00:05 UTC', 'Sends this morning\'s confident Stop / Reduce / Push calls, and turns back on yesterday\'s "pause for today" ads.', 'this page\'s account switch'],
     ['Dynamic price automation', 'every 5 minutes', 'The evening price cut and morning restore on Dynamic and General campaign listings, and their re-adds.', 'its own switches, on the Dynamic Listings Price automation page'],
     ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 21:59 to 22:29 and 07:01 to 07:29 UK in slices; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],

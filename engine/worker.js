@@ -17388,14 +17388,64 @@ async function adtoolPeakNewListings(env) {
     return;
   }
   try {
-    const r = await adtPeakEnrolNewListings(env, { days: 1 });
+    /* 24 Dec (owner): the new listing's first campaign is built by the revision agent on relevant keywords and runs all
+       day — no Morning peak row, no Smart campaign. The old path stays one config word away (adtool_ppc_launch_mode = smart). */
+    const mode = await adtPpcLaunchMode(env);
+    const r = mode === 'agent' ? await adtPpcLaunchHandover(env, { days: 1 }) : await adtPeakEnrolNewListings(env, { days: 1 });
     /* 7 Dec (owner): straight after the enrolment, every listing on the list with no pay-per-click ad
-       gets a campaign of its own, so it plays in the morning peak the same day it joins */
+       gets a campaign of its own, so it plays in the morning peak the same day it joins (the command centre's rows) */
     let own = '';
     try { const c = await adtPeakOwnCampaigns(env, { by: 'adtool (new-listing rule)' }); own = ' \u00b7 ' + c.note; } catch (e2) { own = ' \u00b7 own campaigns failed: ' + String(e2 && e2.message || e2).slice(0, 120); }
     await adtJobEnd(env, 'adtoolPeakNewListings', t, r.added, 'ok', r.note + own);
   }
   catch (e) { await adtJobEnd(env, 'adtoolPeakNewListings', t, 0, 'error', String(e && e.message || e)); throw e; }
+}
+/* ---- 24 Dec (owner): THE LAUNCH — a new listing's first campaign is built by the revision agent ------------------------
+   "The agent studies the item, Terapeak, eBay's suggested keywords, and runs its SQR campaign on relevant keywords from the
+   start; no Morning peak for new listings, they run all day; the wastage mechanism stays the same." The portal's part: at
+   00:05 every listing that went live the day before is handed to the agent (stage launch, a hand-over row the queue shows);
+   the agent builds the campaign and hands back with its id; the portal makes it an all-day row (07-22) pointed at that
+   campaign, day 1 = 06:00 of the campaign's first morning, and the £5 stages, the £2 brake, 72 hours and 7 days run on it. */
+async function adtPpcLaunchMode(env) { try { return (await adtFlag(env, ADTOOL_PPC.launch_mode_key)) === 'smart' ? 'smart' : 'agent'; } catch (e) { return 'agent'; } }
+async function adtPpcLaunchHandover(env, opts) {
+  const O = opts || {}, today = ukDate('');
+  const days = Math.min(14, Math.max(1, Math.round(Number(O.days) || 1)));
+  const lastDay = O.include_today ? today : adtAddDays(today, -1);
+  const fromDay = O.from_day && /^\d{4}-\d{2}-\d{2}$/.test(String(O.from_day)) ? String(O.from_day) : adtAddDays(today, -days);
+  const b1 = adtUkDayUtcBounds(fromDay), b2 = adtUkDayUtcBounds(lastDay);
+  if (!b1 || !b2) throw new Error('the day window could not be worked out');
+  if (O.include_today) b2[1] = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  await adtPpcSchema(env);
+  const bornExpr = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
+  const rows = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + bornExpr + ' >= ?1 AND ' + bornExpr + ' < ?2 ORDER BY born').bind(b1[0], b2[1]).all()).results || [];
+  const bl = await adtCpcBlacklistSet(env), PR = await adtPpcProtected(env);
+  const ids = rows.map(r => String(r.item_id));
+  const states = ids.length ? await adtPpcStates(env, ids) : {};
+  const onList = {};
+  for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare("SELECT item_id FROM adtool_peak_items WHERE removed_at = '' AND item_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) onList[String(r.item_id)] = 1;
+  const handed = [], stmts = [], skipped = { account: 0, blacklisted: 0, known: 0, on_list: 0, protected: 0 };
+  const nowUtc = adtUtcStamp(Date.now());
+  for (const r of rows) {
+    const id = String(r.item_id), a = String(r.account || ''), live = String(r.born || '').slice(0, 10);
+    if (REVISION_EXCLUDE_ACCOUNTS.indexOf(a) >= 0) { skipped.account++; continue; }
+    if (bl[id]) { skipped.blacklisted++; continue; }
+    if (PR[id]) { skipped.protected++; continue; }
+    if (states[id] && String(states[id].stage || '') !== '') { skipped.known++; continue; }
+    if (onList[id]) { skipped.on_list++; continue; }
+    const st = { account: a, stage: 'launch', stage_since: nowUtc, stage_reason: 'new listing, live ' + live + ': handed to the revision agent to build its keyword campaign', live_day: live, day1_at: '', rev1_due: '', rev2_due: '', stage_started: '', stage_budget: null };
+    stmts.push(adtPpcStateStmt(env, id, st));
+    stmts.push(env.DB.prepare("INSERT INTO adtool_ppc_revisions (item_id, stage, account, due_at, handed_at, status, note) VALUES (?1, 'launch', ?2, datetime('now'), datetime('now'), 'due', ?3) ON CONFLICT(item_id, stage) DO UPDATE SET handed_at = datetime('now'), status = CASE WHEN adtool_ppc_revisions.status = 'back' THEN 'back' ELSE 'due' END, note = excluded.note").bind(id, a, ('new listing live ' + live + ': build its keyword campaign (relevant keywords, £' + ADTOOL_PPC.launch_budget_gbp + ' a day, all day), live inside ' + ADTOOL_PPC.launch_live_window + ' UK').slice(0, 300)));
+    stmts.push(adtPpcEventStmt(env, { item_id: id, account: a, rule: 'R1', event: 'launch', reason: 'new listing, live ' + live + ': handed to the revision agent to build its keyword campaign (no Smart campaign, no Morning peak)', detail: { live_day: live, title: String(r.title || '').slice(0, 80) } }));
+    handed.push({ item_id: id, account: a, title: String(r.title || '').slice(0, 80), live: live });
+  }
+  if (stmts.length) await adtBatch(env, stmts);
+  if (handed.length) {
+    const byA = {}; for (const h of handed) byA[h.account] = (byA[h.account] || 0) + 1;
+    try { await adtNotify(env, 'management', 'New listings to build (PPC rules)', '\ud83e\uddf1 ' + handed.length + ' new listing' + (handed.length === 1 ? '' : 's') + ' live ' + lastDay + ' handed to the revision agent to build their keyword campaigns (' + Object.keys(byA).map(a => a + ' ' + byA[a]).join(', ') + '). They carry no CPC ad until the agent hands back.', 'adtool:ppc:launch:' + lastDay); } catch (e) {}
+  }
+  const note = rows.length + ' new listing' + (rows.length === 1 ? '' : 's') + ' live ' + fromDay + (lastDay !== fromDay ? ' to ' + lastDay : '') + ': ' + handed.length + ' handed to the revision agent to build (stage launch, no Morning peak, no Smart campaign)' +
+    (skipped.account ? ', ' + skipped.account + ' on a hand-worked account' : '') + (skipped.blacklisted ? ', ' + skipped.blacklisted + ' CPC blacklisted' : '') + (skipped.known ? ', ' + skipped.known + ' already under the rules' : '') + (skipped.on_list ? ', ' + skipped.on_list + ' already on a peak list' : '') + (skipped.protected ? ', ' + skipped.protected + ' protected' : '');
+  return { ok: true, mode: 'agent', from: fromDay, to: lastDay, found: rows.length, added: handed.length, handed: handed, skipped: skipped, note: note };
 }
 /* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY ----------------------
    "Every new listing made live: first put it in its own individual campaign, at most five pounds a
@@ -27860,7 +27910,7 @@ function adtPeriodParamsOf(w) {
    ================================================================================================ */
 /* ADTOOL-PPC-PURE-BEGIN */
 const ADTOOL_PPC_RULES = {
-  1: { key: 'adtool_ppc_rule_1', name: 'One campaign for each new listing, £3 a day' },
+  1: { key: 'adtool_ppc_rule_1', name: 'Each new listing: the revision agent builds its keyword campaign (£3 a day, runs all day; no Smart campaign, no Morning peak)' },
   2: { key: 'adtool_ppc_rule_2', name: 'The £2 brake (morning), counted again from the last order' },
   3: { key: 'adtool_ppc_rule_3', name: '£5 up to the first revision, then Waiting for revision' },
   4: { key: 'adtool_ppc_rule_4', name: 'First revision after 72 hours, handed to the revision agent' },
@@ -27893,8 +27943,12 @@ const ADTOOL_PPC = {
   kw_cap_run: 400, kw_cpc_cap_run: 60, kw_run_from_hour: 6, kw_run_to_hour: 21, kw_pull_every_hours: 2,
   /* the night (owner, 23 Dec: every CPC ad off 22:00 to 07:01): requests a run may spend, the rest owed to the next continuation */
   night_all: true, night_requests_per_run: 300, dawn_requests_per_run: 300, dawn_verify_per_run: 250,
+  /* 24 Dec (owner): a new listing's first campaign is built by the revision agent on relevant keywords and runs all day;
+     the portal hands it over at 00:05 (stage launch) and takes it into the rules on the hand-back. 'smart' in the config key
+     brings the old Smart campaign + Morning peak path back. */
+  launch_mode_key: 'adtool_ppc_launch_mode', launch_budget_gbp: '3.00', launch_live_window: '09-13', allday_new_hours: '07-22',
 };
-const ADTOOL_PPC_STAGES = ['', 'new1', 'wait_rev1', 'new2', 'wait_rev2', 'new3', 'done', 'out', 'morning_test', 'transition', 'allday', 'r13'];
+const ADTOOL_PPC_STAGES = ['', 'launch', 'new1', 'wait_rev1', 'new2', 'wait_rev2', 'new3', 'done', 'out', 'morning_test', 'transition', 'allday', 'r13'];
 /* which switches are on, as a plain map {1:true, 2:false, ... readings:true}; a key absent reads off */
 function adtPpcRulesOf(cfg) {
   const c = cfg || {}, out = {};
@@ -28016,6 +28070,7 @@ function adtPpcDest(input) {
 function adtPpcHoldOf(state, night) {
   const st = String((state && state.stage) || '');
   if (night && Number(night.paused) && !Number(night.restored)) return { kind: 'night', reason: 'paused for the night by the 21:59 rule; back at 07:01' };
+  if (st === 'launch') return { kind: 'launch', reason: 'waiting for the revision agent to build its keyword campaign (no CPC ad yet)' };
   if (st === 'wait_rev1' || st === 'wait_rev2') return { kind: 'wait_rev', reason: 'Waiting for revision (' + (st === 'wait_rev1' ? 'first, at 72 hours' : 'second, at 7 days') + ')' };
   if (st === 'out') return { kind: 'out', reason: 'out of CPC: it ate its last £5 without an order' };
   if (st === 'r13') return { kind: 'r13', reason: 'stopped three days running' };
@@ -28040,7 +28095,7 @@ function adtPpcNextStage(stage, event) {
   if (event === 'exhausted') return s === 'new1' ? 'wait_rev1' : s === 'new2' ? 'wait_rev2' : s === 'new3' ? 'out' : s;
   if (event === 'due') return s === 'new1' ? 'wait_rev1' : s === 'new2' ? 'wait_rev2' : s;
   if (event === 'exempt') return s === 'new1' ? 'new2' : s === 'new2' ? 'new3' : s;
-  if (event === 'back') return s === 'wait_rev1' ? 'new2' : s === 'wait_rev2' ? 'new3' : s;
+  if (event === 'back') return s === 'launch' ? 'new1' : s === 'wait_rev1' ? 'new2' : s === 'wait_rev2' ? 'new3' : s;
   if (event === 'spent_with_orders') return s === 'new3' ? 'done' : s;
   return s;
 }
@@ -28067,7 +28122,7 @@ function adtPpcRowState(H, id) {
   const pr = H && H.protected ? H.protected[k] : null;
   if (pr) return { kind: '', reason: String(pr.why || 'a top seller'), stage: '', label: 'Protected top seller: no rule touches it', protected: true };
   const hold = H && H.by ? H.by[k] : null;
-  if (hold) return { kind: hold.kind, reason: hold.reason, stage: String(hold.stage || (st && st.stage) || ''), label: hold.kind === 'wait_rev' ? 'Waiting for revision' : hold.kind === 'night' ? 'Paused for the night' : hold.kind === 'out' ? 'Out of CPC' : hold.kind === 'r13' ? 'Stopped three days running' : hold.kind };
+  if (hold) return { kind: hold.kind, reason: hold.reason, stage: String(hold.stage || (st && st.stage) || ''), label: hold.kind === 'wait_rev' ? 'Waiting for revision' : hold.kind === 'launch' ? 'New listing: campaign to be built by the revision agent' : hold.kind === 'night' ? 'Paused for the night' : hold.kind === 'out' ? 'Out of CPC' : hold.kind === 'r13' ? 'Stopped three days running' : hold.kind };
   if (!st || !st.stage) return null;
   const s = String(st.stage);
   const label = s === 'new1' ? 'New item: first £5' : s === 'new2' ? 'New item: second £5' : s === 'new3' ? 'New item: last £5' : s === 'done' ? 'Tested: a running item' : s === 'morning_test' ? 'Back through the morning' : s === 'transition' ? 'Transition: 48 hours all day' : s === 'allday' ? 'All day under the £3 rule' : s;
@@ -29605,13 +29660,13 @@ async function adtoolKwLadder(env, opts) {
    many in the 7-day revision, how many archived; the agent updates the portal as it works so we see the work live."
    The agent posts each step through adsRevisionProgress; the step lands on the hand-over row (status) and in the
    rules' event table (rule AGENT), so Product history and the Changes report carry it without a second table. */
-const ADTOOL_PPC_REV_STEPS = ['picked', 'sqr', 'proposed', 'approved', 'revised', 'campaign', 'skipped', 'note'];
+const ADTOOL_PPC_REV_STEPS = ['picked', 'researched', 'sqr', 'proposed', 'approved', 'revised', 'built', 'keywords', 'negatives', 'campaign', 'skipped', 'note'];
 async function adtPpcRevisionProgress(env, rows, by) {
   await adtPpcSchema(env);
   const out = { ok: true, written: 0, refused: [] }, evs = [];
   for (const r of (rows || []).slice(0, 100)) {
     const id = String((r && r.item_id) || '').replace(/\D/g, ''), stage = String((r && r.stage) || '').toLowerCase(), step = String((r && r.step) || '').toLowerCase();
-    if (!id || (stage !== 'rev1' && stage !== 'rev2') || ADTOOL_PPC_REV_STEPS.indexOf(step) < 0) { out.refused.push({ item_id: id, why: 'needs item_id, stage rev1|rev2 and step one of ' + ADTOOL_PPC_REV_STEPS.join('|') }); continue; }
+    if (!id || (stage !== 'launch' && stage !== 'rev1' && stage !== 'rev2') || ADTOOL_PPC_REV_STEPS.indexOf(step) < 0) { out.refused.push({ item_id: id, why: 'needs item_id, stage launch|rev1|rev2 and step one of ' + ADTOOL_PPC_REV_STEPS.join('|') }); continue; }
     const row = await env.DB.prepare('SELECT item_id, status, account FROM adtool_ppc_revisions WHERE item_id = ?1 AND stage = ?2').bind(id, stage).first();
     if (!row) { out.refused.push({ item_id: id, why: 'no hand-over row for ' + stage + ': the portal has not handed this listing over' }); continue; }
     const note = String((r && r.note) || '').slice(0, 300), det = (r && r.detail) ? JSON.stringify(r.detail).slice(0, 4000) : '';
@@ -29638,16 +29693,18 @@ async function adtPpcRevisionBoard(env) {
   const lastStep = {};
   try { for (const r of ((await env.DB.prepare("SELECT item_id, at, event, reason FROM adtool_ppc_events WHERE rule = 'AGENT' ORDER BY id DESC LIMIT 2000").all()).results || [])) { const k = String(r.item_id); if (!lastStep[k]) lastStep[k] = { at: String(r.at), step: String(r.event), note: String(r.reason || '') }; } } catch (e) {}
   const open = st => st && String(st.status) !== 'back' && String(st.status) !== 'skipped';
-  const rows = [], C = { rev1_waiting: 0, rev1_coming_24h: 0, rev1_coming: 0, rev2_waiting: 0, rev2_coming_24h: 0, rev2_coming: 0, rev1_done: 0, rev2_done: 0, done_today: 0, skipped: 0, out: 0, archived: 0, exempt: 0, protected_in_rules: 0, agent_working: 0, overdue_24h: 0 };
+  const rows = [], C = { to_build: 0, to_build_over_24h: 0, launched: 0, launched_today: 0, rev1_waiting: 0, rev1_coming_24h: 0, rev1_coming: 0, rev2_waiting: 0, rev2_coming_24h: 0, rev2_coming: 0, rev1_done: 0, rev2_done: 0, done_today: 0, skipped: 0, out: 0, archived: 0, exempt: 0, protected_in_rules: 0, agent_working: 0, overdue_24h: 0 };
   for (const id of ids) {
-    const st = states[id] || {}, it = items[id] || {}, r1 = (byItem[id] || {}).rev1 || null, r2 = (byItem[id] || {}).rev2 || null, stage = String(st.stage || '');
+    const st = states[id] || {}, it = items[id] || {}, r0 = (byItem[id] || {}).launch || null, r1 = (byItem[id] || {}).rev1 || null, r2 = (byItem[id] || {}).rev2 || null, stage = String(st.stage || '');
     const listingLive = String(it.status || '') === 'ACTIVE';
     const row = { item_id: id, account: String(st.account || r1 && r1.account || r2 && r2.account || it.account || ''), title: String(it.title || '').slice(0, 80), price: it.price == null ? null : Number(it.price), qty: it.qty == null ? null : Number(it.qty), listing_status: String(it.status || ''), live_day: String(st.live_day || ''), day1_at: String(st.day1_at || ''), rev1_due: String(st.rev1_due || ''), rev2_due: String(st.rev2_due || ''), stage: stage, stage_since: String(st.stage_since || ''), stage_reason: String(st.stage_reason || ''), exempt_rev1: Number(st.exempt_rev1) ? 1 : 0, exempt_rev2: Number(st.exempt_rev2) ? 1 : 0, protected: !!PR[id], own_campaign_id: String(st.own_campaign_id || ''), sqr_campaign_id: String(st.sqr_campaign_id || ''),
+      launch: r0 ? { status: String(r0.status), handed_at: String(r0.handed_at || ''), back_at: String(r0.back_at || ''), back_by: String(r0.back_by || ''), note: String(r0.note || ''), campaign_id: String(r0.campaign_id || '') } : null,
       rev1: r1 ? { status: String(r1.status), handed_at: String(r1.handed_at || ''), back_at: String(r1.back_at || ''), back_by: String(r1.back_by || ''), note: String(r1.note || '') } : null,
       rev2: r2 ? { status: String(r2.status), handed_at: String(r2.handed_at || ''), back_at: String(r2.back_at || ''), back_by: String(r2.back_by || ''), note: String(r2.note || ''), campaign_id: String(r2.campaign_id || '') } : null,
       last_step: lastStep[id] || null, last_revision_at: [r1 && r1.back_at, r2 && r2.back_at].filter(Boolean).sort().pop() || '' };
     /* where it sits: a listing no longer active on eBay is archived whatever its stage; a protected one is protected */
-    if (!listingLive && (r1 || r2 || stage)) { row.where = 'archived'; C.archived++; }
+    if (!listingLive && (r0 || r1 || r2 || stage)) { row.where = 'archived'; C.archived++; }
+    else if (stage === 'launch') { row.where = 'to_build'; C.to_build++; if (r0 && String(r0.status) !== 'due' && String(r0.status) !== 'back') C.agent_working++; if (String((r0 && r0.handed_at) || st.stage_since || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.to_build_over_24h++; }
     else if (PR[id] && (r1 || r2 || stage || /^protected top seller/i.test(row.stage_reason))) { row.where = 'protected'; C.protected_in_rules++; }
     else if (stage === 'wait_rev1' && open(r1)) { row.where = 'rev1_waiting'; C.rev1_waiting++; if (String(r1.status) !== 'due') C.agent_working++; if (String(r1.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
     else if (stage === 'wait_rev2' && open(r2)) { row.where = 'rev2_waiting'; C.rev2_waiting++; if (String(r2.status) !== 'due') C.agent_working++; if (String(r2.handed_at || '').slice(0, 16) < adtUtcStamp(Date.now() - 86400000).slice(0, 16)) C.overdue_24h++; }
@@ -29656,6 +29713,7 @@ async function adtPpcRevisionBoard(env) {
     else if (stage === 'out') { row.where = 'out'; C.out++; }
     else if ((r1 && String(r1.status) === 'skipped') || (r2 && String(r2.status) === 'skipped')) { row.where = 'skipped'; C.skipped++; }
     else row.where = stage === 'new3' ? 'last5' : (stage === 'done' ? 'done' : (stage || 'other'));
+    if (r0 && String(r0.status) === 'back') { C.launched++; if (String(r0.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.launched_today++; }
     if (r1 && String(r1.status) === 'back') { C.rev1_done++; if (String(r1.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.done_today++; }
     if (r2 && String(r2.status) === 'back') { C.rev2_done++; if (String(r2.back_at || '').slice(0, 10) === adtUtcStamp(Date.now()).slice(0, 10)) C.done_today++; }
     if (row.exempt_rev1 || row.exempt_rev2) C.exempt++;
@@ -29664,7 +29722,7 @@ async function adtPpcRevisionBoard(env) {
   rows.sort((a, b) => String(b.stage_since || b.rev1 && b.rev1.handed_at || '').localeCompare(String(a.stage_since || a.rev1 && a.rev1.handed_at || '')));
   let log = [];
   try { log = ((await env.DB.prepare("SELECT item_id, account, at, rule, event, reason FROM adtool_ppc_events WHERE rule = 'AGENT' OR event IN ('handover', 'back', 'fresh5', 'exempt') ORDER BY id DESC LIMIT 150").all()).results || []).map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), at: String(r.at), rule: String(r.rule), event: String(r.event), reason: String(r.reason || ''), title: String((items[String(r.item_id)] || {}).title || '').slice(0, 60) })); } catch (e) { log = []; }
-  return { counts: C, rows: rows, log: log, now_uk: nowUk, protected_total: Object.keys(PR).length, steps: ADTOOL_PPC_REV_STEPS, computed_at: new Date().toISOString(), rules: { rev1: '72 hours from day 1 (06:00 the day after go-live): handed to the agent, paused, Waiting for revision; back with a fresh £5', rev2: '7 days from day 1: second revision + the SQR keyword campaign; last £5', exempt: 'ROAS 5 or more in its own campaign: not handed over, not touched', protected: 'top sellers: no rule touches them' } };
+  return { counts: C, rows: rows, log: log, now_uk: nowUk, protected_total: Object.keys(PR).length, steps: ADTOOL_PPC_REV_STEPS, computed_at: new Date().toISOString(), rules: { launch: 'a new listing is handed to the agent at 00:05 to build its keyword campaign (relevant keywords, £3 a day, all day, live inside 09-13 UK); no Smart campaign, no Morning peak; day 1 is 06:00 of the campaign\u2019s first morning', rev1: '72 hours from day 1: handed to the agent, paused, Waiting for revision; back with a fresh £5', rev2: '7 days from day 1: second revision + the SQR keyword campaign; last £5', exempt: 'ROAS 5 or more in its own campaign: not handed over, not touched', protected: 'top sellers: no rule touches them' } };
 }
 /* ---- THE NIGHTLY CHANGES REPORT (owner, 22 Dec: "develop the changes report every night") -------------------
    Every action the rules took in a UK day, item by item, with eBay's answer and the listing's CPC spend since the
@@ -29672,11 +29730,12 @@ async function adtPpcRevisionBoard(env) {
    PDF; Management gets a letter with the summary. By hand through adsPpcDayReport {day, make}. */
 const ADTOOL_PPC_REPORT_WORDS = {
   'R3 intake': 'New listings taken under the clock (Rule 3)', 'R3 stop': 'Used its £5 without an order (Rule 3)', 'R4 handover': 'Handed to the revision agent, 72 h (Rule 4)', 'R4 stop': 'Paused for the hand-over (Rule 4)', 'R5 handover': 'Handed to the revision agent, 7 days (Rule 5)', 'R5 stop': 'Paused for the second revision (Rule 5)', 'R4 back': 'Back from the revision agent (Rule 4)', 'R5 back': 'Back from the revision agent (Rule 5)', 'R4 fresh5': 'Fresh £5 after the revision', 'R5 fresh5': 'Fresh £5 after the second revision', 'R7 exempt': 'Left alone at ROAS 5+ (Rule 7)', 'R8 done': 'Testing over, a running item (Rule 8)',
-  'R2 stop': 'Morning £2 brake (Rule 2)', 'R12 stop': 'Evening £2 brake (Rule 12)', 'R9 stop': '£3 rule, all-day stop (Rule 9)', 'R10 move': 'Put on the Morning list (Rule 10)', 'R10 pass': 'Passed the morning test, into the transition (Rule 10)', 'R10 out': 'Failed the morning test, out of CPC (Rule 10)', 'R11 stop': 'Transition brake (Rule 11)', 'R11 move': 'Back to the Morning list (Rule 11)', 'R11 allday': 'Transition complete, all day (Rule 11)', 'R13 stop': 'Three days running (Rule 13)', 'R6 out': 'Out after the last £5 (Rule 6)', 'R6 move': 'Into General Dynamic / General (Rule 14)', 'R10 move_out': 'Into General Dynamic / General (Rule 14)', 'R14 out': 'Out of CPC (Rule 14)',
+  'R2 stop': '£2 brake (Rule 2)', 'R12 stop': 'Evening £2 brake (Rule 12)', 'R9 stop': '£3 rule, all-day stop (Rule 9)', 'R10 move': 'Put on the Morning list (Rule 10)', 'R10 pass': 'Passed the morning test, into the transition (Rule 10)', 'R10 out': 'Failed the morning test, out of CPC (Rule 10)', 'R11 stop': 'Transition brake (Rule 11)', 'R11 move': 'Back to the Morning list (Rule 11)', 'R11 allday': 'Transition complete, all day (Rule 11)', 'R13 stop': 'Three days running (Rule 13)', 'R6 out': 'Out after the last £5 (Rule 6)', 'R6 move': 'Into General Dynamic / General (Rule 14)', 'R10 move_out': 'Into General Dynamic / General (Rule 14)', 'R14 out': 'Out of CPC (Rule 14)',
   'R15 double': 'Double taken out of General/Dynamic (Rule 15)', 'R15 gap': 'Gap filled (Rule 15)', 'R16 night': 'Paused for the night (Rule 16)', 'R17 restore': 'Back in the morning (Rule 17)',
   'R18 bid_up': 'Keyword bid raised (Rule 18)', 'R18 bid_down': 'Keyword bid lowered (Rule 18)', 'R18 cpc_up': 'Smart max CPC raised (Rule 18)', 'R18 cpc_down': 'Smart max CPC lowered (Rule 18)',
+  'R1 launch': 'Handed to the revision agent to build its campaign (Rule 1)', 'R1 launched': 'Keyword campaign built by the agent, under the rules all day (Rule 1)',
 };
-const ADTOOL_PPC_REPORT_ORDER = ['R16 night', 'R17 restore', 'R15 double', 'R15 gap', 'R3 intake', 'R4 handover', 'R4 stop', 'R5 handover', 'R5 stop', 'R4 back', 'R5 back', 'R3 stop', 'R7 exempt', 'R2 stop', 'R12 stop', 'R9 stop', 'R10 move', 'R10 pass', 'R10 out', 'R11 stop', 'R11 move', 'R11 allday', 'R13 stop', 'R6 out', 'R6 move', 'R14 out', 'R8 done', 'R18 bid_up', 'R18 bid_down', 'R18 cpc_up', 'R18 cpc_down'];
+const ADTOOL_PPC_REPORT_ORDER = ['R16 night', 'R17 restore', 'R15 double', 'R15 gap', 'R3 intake', 'R4 handover', 'R4 stop', 'R5 handover', 'R5 stop', 'R4 back', 'R5 back', 'R3 stop', 'R7 exempt', 'R2 stop', 'R12 stop', 'R9 stop', 'R10 move', 'R10 pass', 'R10 out', 'R11 stop', 'R11 move', 'R11 allday', 'R13 stop', 'R6 out', 'R6 move', 'R14 out', 'R8 done', 'R18 bid_up', 'R18 bid_down', 'R18 cpc_up', 'R18 cpc_down', 'R1 launch', 'R1 launched'];
 async function adtPpcDayReportCompose(env, day) {
   await adtPpcSchema(env);
   const uk = adtUkParts(Date.now()), today = uk.date, isToday = String(day) === today;
@@ -46142,8 +46201,8 @@ const ROUTES = {
       const binds = (status === 'all' || status === 'open') ? [] : [status];
       let rows = (await env.DB.prepare("SELECT r.item_id, r.stage, r.account, r.due_at, r.handed_at, r.back_at, r.back_by, r.campaign_id, r.status, r.note, COALESCE(i.title, '') AS title, i.price, COALESCE(i.status, '') AS listing_status, COALESCE(i.qty, 0) AS qty, COALESCE(s.stage, '') AS item_stage, COALESCE(s.own_campaign_id, '') AS own_campaign_id, COALESCE(s.sqr_campaign_id, '') AS sqr_campaign_id, COALESCE(s.live_day, '') AS live_day, COALESCE(s.day1_at, '') AS day1_at, COALESCE(s.rev1_due, '') AS rev1_due, COALESCE(s.rev2_due, '') AS rev2_due, CASE WHEN pr.item_id IS NULL THEN 0 ELSE 1 END AS protected, ROUND((julianday('now') - julianday(r.handed_at)) * 24, 1) AS hours_waiting FROM adtool_ppc_revisions r LEFT JOIN items_api i ON i.item_id = r.item_id LEFT JOIN adtool_ppc_items s ON s.item_id = r.item_id LEFT JOIN adtool_ppc_protect pr ON pr.item_id = r.item_id AND pr.removed_at = '' WHERE " + where + " ORDER BY r.handed_at LIMIT 800").bind(...binds).all()).results || [];
       let notWaiting = 0;
-      if (status !== 'all' && !(p && p.include_not_waiting)) { const keep = rows.filter(r => (String(r.stage) === 'rev1' && String(r.item_stage) === 'wait_rev1') || (String(r.stage) === 'rev2' && String(r.item_stage) === 'wait_rev2')); notWaiting = rows.length - keep.length; rows = keep; }
-      return { ok: true, status: status, count: rows.length, not_waiting_any_more: notWaiting, rows: rows, progress: 'adsRevisionProgress {rows:[{item_id, stage, step: picked|sqr|proposed|approved|revised|campaign|skipped|note, note, detail}], by}', hand_back: 'adsRevisionBack {item_id, stage: rev1|rev2, by, note, campaign_id (the SQR campaign at rev2), plan}', computed_at: new Date().toISOString() };
+      if (status !== 'all' && !(p && p.include_not_waiting)) { const keep = rows.filter(r => (String(r.stage) === 'launch' && String(r.item_stage) === 'launch') || (String(r.stage) === 'rev1' && String(r.item_stage) === 'wait_rev1') || (String(r.stage) === 'rev2' && String(r.item_stage) === 'wait_rev2')); notWaiting = rows.length - keep.length; rows = keep; }
+      return { ok: true, status: status, count: rows.length, not_waiting_any_more: notWaiting, rows: rows, progress: 'adsRevisionProgress {rows:[{item_id, stage: launch|rev1|rev2, step: picked|researched|sqr|proposed|approved|revised|built|keywords|negatives|campaign|skipped|note, note, detail}], by}', hand_back: 'adsRevisionBack {item_id, stage: launch|rev1|rev2, by, note, campaign_id (required at launch: the keyword campaign you built; at rev2 only if you built a new one), start_day (launch: the UK day the campaign goes live), plan}', computed_at: new Date().toISOString() };
     },
   },
   /* 23 Dec (owner, Rule 18): the keyword ladder by hand — kick the reports, poll them, read the plan (dry), run the job, or send one account's plan */
@@ -46179,6 +46238,24 @@ const ROUTES = {
       const states = await adtPpcStates(env, [id]), st = states[id] || null;
       if (!st) throw new Error('SAY: this listing is not under the PPC rules');
       const stage = String(st.stage || '');
+      if (stage === 'launch') {
+        /* 24 Dec (owner): the agent built the new listing's keyword campaign — it becomes an all-day row under the rules */
+        const cid = String((p && p.campaign_id) || '').replace(/\D/g, '');
+        if (!cid) throw new Error('SAY: the launch hand-back needs campaign_id, the keyword campaign you built for this listing');
+        const by = String((p && p.by) || 'revision agent').slice(0, 80), note = String((p && p.note) || '').slice(0, 300), acct = String(st.account || '');
+        const uk = adtUkParts(Date.now()), nowUtc = adtUtcStamp(Date.now());
+        let startDay = String((p && p.start_day) || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(startDay)) startDay = uk.hour < 13 ? uk.date : adtAddDays(uk.date, 1);
+        const day1 = startDay + ' 06:00';
+        const fields = { stage: 'new1', stage_since: nowUtc, stage_reason: 'keyword campaign ' + cid + ' built by the revision agent, live from ' + startDay + ', runs all day; first £' + ADTOOL_PPC.stage_gbp + (note ? ': ' + note : ''), stage_started: startDay, stage_budget: ADTOOL_PPC.stage_gbp, own_campaign_id: cid, day1_at: day1, rev1_due: adtPpcRevDue(day1, 'rev1'), rev2_due: adtPpcRevDue(day1, 'rev2') };
+        await adtPpcStateSet(env, id, fields);
+        await env.DB.prepare("INSERT INTO adtool_ppc_revisions (item_id, stage, account, due_at, handed_at, back_at, back_by, campaign_id, plan_json, note, status) VALUES (?1, 'launch', ?2, '', '', datetime('now'), ?3, ?4, ?5, ?6, 'back') ON CONFLICT(item_id, stage) DO UPDATE SET back_at = datetime('now'), back_by = excluded.back_by, campaign_id = excluded.campaign_id, plan_json = excluded.plan_json, note = excluded.note, status = 'back'")
+          .bind(id, acct, by, cid, JSON.stringify((p && p.plan) || {}).slice(0, 4000), note).run();
+        await adtPpcListAdd(env, acct, id, ADTOOL_PPC.allday_new_hours, 'adtool (launch)', 'new listing: keyword campaign ' + cid + ' built by the revision agent on ' + uk.date + ', live from ' + startDay + '; runs all day under the rules', cid);
+        await adtPpcEvent(env, { item_id: id, account: acct, rule: 'R1', event: 'launched', reason: 'keyword campaign ' + cid + ' built by the revision agent' + (note ? ': ' + note : '') + '; live from ' + startDay + ', all day (' + ADTOOL_PPC.allday_new_hours + '), day 1 ' + day1, campaign_id: cid, detail: { by: by, start_day: startDay, plan: (p && p.plan) || null } });
+        await adtPpcEvent(env, { item_id: id, account: acct, rule: 'R3', event: 'intake', reason: 'new item: live ' + String(st.live_day || '') + ', campaign from ' + startDay + ', day 1 from ' + day1 + ', first revision due ' + fields.rev1_due, detail: fields });
+        try { await adtPeakCacheClear(env, acct); await adtPeakCacheClear(env, ''); await adtListingCacheClear(env, id); } catch (e) {}
+        return { ok: true, item_id: id, stage_was: 'launch', stage_now: 'new1', campaign_id: cid, start_day: startDay, day1_at: day1, rev1_due: fields.rev1_due, rev2_due: fields.rev2_due, hours: ADTOOL_PPC.allday_new_hours, first_budget_gbp: ADTOOL_PPC.stage_gbp, on_air: 'the campaign starts when you set it to (' + ADTOOL_PPC.launch_live_window + ' UK is the window); the portal runs its ad ' + ADTOOL_PPC.allday_new_hours + ' UK every day from then under the rules' };
+      }
       if (stage !== 'wait_rev1' && stage !== 'wait_rev2') throw new Error('SAY: this listing is not waiting for a revision (its stage is ' + (stage || 'none') + (String(stage) === '' && (await adtPpcProtected(env))[id] ? '; it is a protected top seller and no rule touches it' : '') + ')');
       const which = String((p && p.stage) || (stage === 'wait_rev1' ? 'rev1' : 'rev2'));
       if ((stage === 'wait_rev1' && which !== 'rev1') || (stage === 'wait_rev2' && which !== 'rev2')) throw new Error('SAY: this listing is waiting for its ' + (stage === 'wait_rev1' ? 'first (rev1)' : 'second (rev2)') + ' revision, not ' + which);
