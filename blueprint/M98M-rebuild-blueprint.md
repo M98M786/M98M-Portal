@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261224-2254. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261224-2317. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -5791,7 +5791,7 @@ Phase 4 — TASKS (§7) and the UNIVERSAL APPROVAL GATE (§8.0b). Pending → Wo
 - **wrongAdvertising** (any, Advertising.gs) ---------- §8.7 + §14 the Wrong Advertising alarms ----------
 - **wrongOrderCounters** (any, Recheck.gs) §11.3 / §13.3 / §12.1 — per person, per mistake type, per month. The workbook has no summary tab and no formulas anywhere, so every number here is computed: incidents come from the daily tabs (the business record), and 'Processed By' / 'found by' come from the portal's ACTIVITY_LOG, matched on order id. Rows the portal never logged are reported as unattributed rather than guessed at. Counts only — no Mistake text eve
 
-# Part F — Every page of the portal, 101 views
+# Part F — Every page of the portal, 102 views
 
 ### Account health — `accountHealth`
 File: `frontend/view-accountHealth.js` · Who: Management, Ops Head
@@ -5907,6 +5907,13 @@ File: `frontend/view-adtool-itemcampaigns.js` · Who: Management, Ops Head, Adve
 view-adtool-itemcampaigns.js — Advertising · Where each listing advertises (owner's Change Spec, 28 Oct 2026: "Where Each Listing Advertises — MERGE: adtoolItemCampaigns + Wrong advertising + Campaign watch"). One page, three sections, in the order a manager asks the questions: 1 Duplication — the listings live in two or more campaigns at once, which is the state that costs money twice. The two controls that fix it sit on the row: pause the ad in one campaign, or take the listing out of that campaign. Both ask first. 2 Where each item stands — every active listing and the campaign or campaigns it was in when those campaigns were last read. 3 Gaps — the active listings in no campaign at all. The three sections are three reads of the same action, one per state, so each carries its own complete count and its own "not on the page" line rather than being carved out of one capped list. EVERYTHING HERE IS A READING, except the two controls in Duplication: those two act on eBay, they are the portal's existing user actions, and each one confirms before it goes. No collective profit anywhere, by the Sales Analysis law. Galaxy tokens only, gold the accent, #e0563f the loss colour. Engine actions: adtoolItemCampaigns (read), adsPauseListing and campaignRemoveItem (the controls). Own class prefix: .wla-
 
 Engine actions: adsPauseListing, adtoolItemCampaigns, campaignRemoveItem
+
+### Listing revisions — `adtoolListingRevisions`
+File: `frontend/view-adtool-listingrevisions.js` · Who: Management, Ops Head
+
+view-adtool-listingrevisions.js — Advertising Tool · Listing revisions (owner, 24 Dec 2026). "Whatever revisions you do, all of it is on record: which item ids you were given, how many you did today, yesterday and this month, when the first revision was done, when the second, and the ones you were given and did not revise, with the reason." The revision agent's track record, in two parts: OLD listings the lists the owner gives the agent; the agent writes them down itself (adsListingRevisionsPush) NEW listings the portal's own hand-overs: the keyword campaign at launch, 72 hours, 7 days Everything here is the engine's answer (adtoolListingRevisions). Read-only: the page sends nothing to eBay and changes nothing. Management and Ops Head. This file's own prefix is lrv-.
+
+Engine actions: adtoolListingRevisions
 
 ### New listings — `adtoolNewListings` (not listed in the sidebar)
 File: `frontend/view-adtool-newlistings.js` · Who: Management, Ops Head, Advertising Manager
@@ -6223,7 +6230,7 @@ File: `frontend/view-instructions.js` · Who: everyone
 
 view-instructions.js — ALL INSTRUCTIONS (owner, 21 December 2026). "Build a new page inside the portal titled All Instructions, holding every rule and regulation that plays behind each of the pages in my sidebar. Give me the whole detail as workflow graphs and, separately, as bullet points — I must be able to read it either way. The workflow must be simple enough for a fifteen-year-old, nothing confusing, and kept up to date as we change the system." Then, the same evening: "study every title in the sidebar and reflect their rules in here too", and "the presentation is third class — make it crisp, beautiful, modern, easy on the eye". So: seventy entries, one per sidebar title, and a presentation built for reading — a department rail with counts, a search that looks inside every rule, and a workflow drawn as a lit spine with numbered stations rather than a stack of boxes. No engine call: the rules are written here, so the page opens instantly and still works when a feed is down. The "Rebuild the system" chapters are read from blueprint/blueprint.json, which the build writes. Each entry carries the date it was last checked against the code. THE LAW FOR WHOEVER COMES NEXT (also in CLAUDE.md at the repo root): when a rule, a timing, a threshold or a page changes, the matching entry in SECTIONS changes in the same commit and its `checked` date moves. A rule that runs and is not written here is a rule nobody can follow. CSS prefix `ix-` (shared-view-file law).
 
-Engine actions: accountHealth, activeListings, adtoolOverview, adtoolPeak, csDesk, itemRisk, listingCorrections, ordersBoard, supplierDesk
+Engine actions: accountHealth, activeListings, adtoolListingRevisions, adtoolOverview, adtoolPeak, csDesk, itemRisk, listingCorrections, ordersBoard, supplierDesk
 
 Google-side actions: approvedArchive, dashboard, huntDesk, huntQueue, huntRecords, listDesk, revisionDesk
 
@@ -8942,6 +8949,61 @@ Every letter the system has written — what broke, on which day, with the numbe
 **Before you decide**
 - Pricing and advertising letters should be handled within 2 hours, everything else within 6; the overdue ones go to Management in one digest a day.
 - Between 10:00 and 23:00 UK, an account with no order for over an hour rings as sleeping.
+
+### Listing revisions
+The revision agent’s track record: every listing it was given, what it did and when, and why not when it did nothing.
+
+*Who: Management and Ops Head · Figures from: The agent’s own record (two tables it writes through the sync key) and the PPC rules’ hand-over record · Checked 24 Dec 2026*
+
+1. **A list is given, or a new listing falls due** — The owner sends item ids to the revision agent, or the portal hands a new listing over at launch, 72 hours or 7 days.
+2. **It is written down at once** — The list and every listing on it are on the page as Waiting before any work starts.
+3. **The agent does the work** — Research, the proposal, the owner’s go, the revision on eBay, and the campaign work that goes with it.
+4. **Was the listing changed?** — Each listing ends in one of two states, never left blank.
+   - Changed → Revised, with the time, the title before and after, and the campaign
+   - Not changed → Not revised, with the reason
+5. **You read the record** — Today, yesterday and the month at the top; each list with its listings; each listing with its first and second revision.
+
+**The rules**
+- Nothing is dropped from a list quietly. A listing given and not revised stays on the page with its reason.
+- The page only reads. It sends nothing to eBay and changes no ad, no campaign and no rule.
+- Only the revision agent writes the record, through the sync key. Nobody edits it on the page.
+- A revised title rests for 30 days; the page shows the day each one comes free.
+
+**Where it is**
+- Advertising portal: under Management.
+- Main portal: in the pinned pages of the management accounts.
+
+**The two parts**
+- Old listing revisions: The lists the owner gives the revision agent. The agent writes each list down when it is given, and each listing again with what was done and when, or with the reason it was not revised.
+- New listing revisions: The portal’s own hand-overs of a new listing: its keyword campaign at launch, the first revision at 72 hours, the second at 7 days. Read from the PPC rules’ own record; this page never writes it.
+- One listing, both parts: The find box takes an item id and shows every time the listing was given and every revision of it, whichever part it came by.
+
+**What each word means**
+- Given: The listing was on a list the owner sent, or the portal handed it over.
+- Revised: eBay took a revision of the title, the description or both. The time is the time eBay took it.
+- Not revised: It was given and nothing was changed. The reason is always written, as Kind: the detail.
+- Waiting: Given, not started yet.
+- Handed back, listing unchanged: New listings only: the agent handed the listing back to the rules without changing it, and said why. It is not counted as a revision.
+- Closed, no revision: New listings only: the listing ended, or the rules moved it on, before a revision.
+- First, second revision: Every revision of one listing in order of time, from the lists and from the 72-hour and 7-day hand-overs together.
+- One row: One listing on one list. Two sends to the same listing inside one list are one row, and the row says so.
+- New campaign, Same campaign: New campaign: the listing was moved into a keyword (SQR) campaign of its own, and its old ads were taken out. Same campaign: it was kept where it was.
+- Title rests until: A changed title is left alone for 30 days from the day of the revision.
+- Review due: About 14 days after a revision the agent looks at the listing again. The page shows the day; whether the review was carried out is not on record here.
+- Time not recorded: A list run before 24 December 2026: the day it was given is known, the time is not, so no given-to-revised time is worked out for it.
+
+**The clock**
+- Today, yesterday, this month: UK days. Times on the page are UK time.
+- A working day: Monday to Saturday. The monthly average does not count Sundays.
+- Refresh: The page reads again every 5 minutes, and at once when Refresh is pressed.
+- The agent’s record: Written when a list is given and again when its work is finished, so a list given a minute ago is already on the page.
+
+**If a figure looks wrong**
+- A list shows fewer listings on record than were given: the same item id was in the list twice, or the agent has not written every row yet. The list’s own row shows both numbers.
+- Orders before and after a revision are a count and never a cause: price, season, stock and advertising moved in the same days.
+- A revision missing from the latest 200 is under its list, under its day in the chart, or under its item id in the find box.
+- Campaigns built, on the new-listing part, counts the keyword campaigns built at launch and those built at a 72-hour or 7-day hand-over; the tile says each apart.
+- A list older than 24 December 2026 was written from the agent’s own log after the fact. Where the log does not say what was given and not done, the list says so.
 
 ## Advertising
 

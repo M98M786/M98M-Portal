@@ -2425,3 +2425,47 @@ launch count alone read 0 for work that was done. No DDL change. One more check 
 - **For the owner:** the agent should give a campaign built at night a 09:00 start (prescript v2 says so for launches; the rev2
   recipe in v1 did not) — until then the sweep pauses such ads within the hour and the dawn brings them back. The dawn check
   (07:45 UTC) and the overnight-spend proof (08:35 UTC, carry vs £98 / £131 / £55) are scheduled in this session.
+
+## 2026-12-24 23:18 UTC · WINDOWS · Listing revisions: the page, its place in both menus, and the history
+
+**What the owner asked (24 December 2026).** A page named "Listing revisions" that holds the revision agent's whole
+track record in two parts, new listings and old listings, pinned for management: what was given, what was revised
+today, yesterday and this month, the first and the second revision of each listing, and every listing that was given
+and not revised, with its reason. The engine half went out earlier on 24 December (the entry of 22:06 UTC, "Listing
+revisions: the revision agent's track record"); this is the page.
+
+**Why this build went out during the shift.** That entry says the page follows after the shift. The owner was then asked
+whether to put it live at once or after the shift, and answered "Go live now" at about 23:15 UTC on 24 December. So
+this build went out on his word, with staff at work.
+
+**What changed.**
+- `frontend/view-adtool-listingrevisions.js` (new; its own prefix is `lrv-`). It reads `adtoolListingRevisions` and
+  nothing else: the board, one list, one listing's whole record, a day or a month, and a list's orders before and
+  after. On top, six tiles for both parts together and a 35-day chart. The chart's three series keep their own
+  colours in every theme, because the galaxy theme turns `--blue` into gold and two series read as one. Old part: the
+  lists, the open list in a panel of its own, the listings given and not revised with their reason kinds, the latest
+  200 revisions with the title before and after, by account, by month, the reviews falling due and the titles coming
+  free. New part: one row per listing with its three hand-overs. It refreshes every 5 minutes and sends nothing.
+- `src/shell.html`: the action is in `ENGINE_ACTIONS` (without that `api()` sends it to the sheet backend and the page
+  cannot load); the page leads the Management group of the advertising portal's sidebar; it is in the pinned set of
+  the management accounts in the main portal; it is in the re-gate list.
+- `frontend/view-instructions.js`: a new entry in `SECTIONS`, and the key in the Management group of `DEPTS`.
+- The tables fit the content width beside the side menu on a 1366-pixel screen: headers wrap, the listing cell
+  carries its list and what was asked, and the order counts take the place of the revisions column when they are on.
+
+**The history was loaded** through `adsListingRevisionsPush` on 24 December: 50 lists and 919 listings, from 10
+November to 24 December 2026, written from the agent's own logs and proposal files. A list run before 24 December
+carries the day it was given and not the time. The older lists hold only what was revised, and say so on the page.
+
+**The agent's side (not in this repository).** From now on one helper writes the record. It reads a row before it
+writes it, because the push replaces a row whole. It refuses a reason that is not `Kind: the detail`, a reason too long
+for the column, and the closing of a list while a listing on it is still waiting. A read-only check compares the
+agent's revision log with the page; on 24 December it found every logged revision on the page.
+
+**Tests.** `node --check` on every advertising view, the worker, the instructions file and the scripts inside both
+built pages. The unit suite (node through a JXA shim, on Windows) stands at the same failures as pristine `main`:
+1546/1581 pass, none new. `adtool-sqlcheck.py` is clean. The page was run locally against saved engine answers, in both themes, at
+the portal's own content width. At the time of writing it had not been seen signed in on the live portal.
+
+**Rule for the next hand.** The page never writes. A new figure goes into the engine's answer first (`adtLrBoard`),
+then onto the page. Keep `adtoolListingRevisions` in `ENGINE_ACTIONS`. Only the revision agent writes the two tables.

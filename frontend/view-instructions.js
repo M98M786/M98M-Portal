@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -712,6 +712,58 @@
           'Top right: order cost, cancelled orders already paid for, and the total of the two \u2014 for the orders that came that day.',
           'The table: every account against every order day, and the total spent on the day. It holds only what is written in the sheets.',
           'Everybody who can open the page sees all of it: costs, totals, eBay sales value and the buyer\u2019s name (owner, 22 December).' ] }
+      ] },
+
+    { key: 'adtoolListingRevisions', label: 'Listing revisions', checked: '24 Dec 2026',
+      detail: [
+        { h: 'The two parts', rows: [
+          ['Old listing revisions', 'The lists the owner gives the revision agent. The agent writes each list down when it is given, and each listing again with what was done and when, or with the reason it was not revised.'],
+          ['New listing revisions', 'The portal\u2019s own hand-overs of a new listing: its keyword campaign at launch, the first revision at 72 hours, the second at 7 days. Read from the PPC rules\u2019 own record; this page never writes it.'],
+          ['One listing, both parts', 'The find box takes an item id and shows every time the listing was given and every revision of it, whichever part it came by.'] ] },
+        { h: 'What each word means', rows: [
+          ['Given', 'The listing was on a list the owner sent, or the portal handed it over.'],
+          ['Revised', 'eBay took a revision of the title, the description or both. The time is the time eBay took it.'],
+          ['Not revised', 'It was given and nothing was changed. The reason is always written, as <b>Kind: the detail</b>.'],
+          ['Waiting', 'Given, not started yet.'],
+          ['Handed back, listing unchanged', 'New listings only: the agent handed the listing back to the rules without changing it, and said why. It is not counted as a revision.'],
+          ['Closed, no revision', 'New listings only: the listing ended, or the rules moved it on, before a revision.'],
+          ['First, second revision', 'Every revision of one listing in order of time, from the lists and from the 72-hour and 7-day hand-overs together.'],
+          ['One row', 'One listing on one list. Two sends to the same listing inside one list are one row, and the row says so.'],
+          ['New campaign, Same campaign', '<b>New campaign</b>: the listing was moved into a keyword (SQR) campaign of its own, and its old ads were taken out. <b>Same campaign</b>: it was kept where it was.'],
+          ['Title rests until', 'A changed title is left alone for 30 days from the day of the revision.'],
+          ['Review due', 'About 14 days after a revision the agent looks at the listing again. The page shows the day; whether the review was carried out is not on record here.'],
+          ['Time not recorded', 'A list run before 24 December 2026: the day it was given is known, the time is not, so no given-to-revised time is worked out for it.'] ] },
+        { h: 'The clock', rows: [
+          ['Today, yesterday, this month', 'UK days. Times on the page are UK time.'],
+          ['A working day', 'Monday to Saturday. The monthly average does not count Sundays.'],
+          ['Refresh', 'The page reads again every 5 minutes, and at once when Refresh is pressed.'],
+          ['The agent\u2019s record', 'Written when a list is given and again when its work is finished, so a list given a minute ago is already on the page.'] ] },
+        { h: 'If a figure looks wrong', items: [
+          'A list shows fewer listings on record than were given: the same item id was in the list twice, or the agent has not written every row yet. The list\u2019s own row shows both numbers.',
+          'Orders before and after a revision are a count and never a cause: price, season, stock and advertising moved in the same days.',
+          'A revision missing from the latest 200 is under its list, under its day in the chart, or under its item id in the find box.',
+          'Campaigns built, on the new-listing part, counts the keyword campaigns built at launch and those built at a 72-hour or 7-day hand-over; the tile says each apart.',
+          'A list older than 24 December 2026 was written from the agent\u2019s own log after the fact. Where the log does not say what was given and not done, the list says so.' ] }
+      ],
+      what: 'The revision agent\u2019s track record: every listing it was given, what it did and when, and why not when it did nothing.',
+      who: 'Management and Ops Head', source: 'The agent\u2019s own record (two tables it writes through the sync key) and the PPC rules\u2019 hand-over record',
+      flow: [
+        { k: 'start', t: 'A list is given, or a new listing falls due', d: 'The owner sends item ids to the revision agent, or the portal hands a new listing over at launch, 72 hours or 7 days.' },
+        { k: 'auto', t: 'It is written down at once', d: 'The list and every listing on it are on the page as <b>Waiting</b> before any work starts.' },
+        { k: 'person', t: 'The agent does the work', d: 'Research, the proposal, the owner\u2019s go, the revision on eBay, and the campaign work that goes with it.' },
+        { k: 'check', t: 'Was the listing changed?', d: 'Each listing ends in one of two states, never left blank.',
+          outs: [ { a: 'Changed', b: 'Revised, with the time, the title before and after, and the campaign' }, { a: 'Not changed', b: 'Not revised, with the reason' } ] },
+        { k: 'person', t: 'You read the record', d: 'Today, yesterday and the month at the top; each list with its listings; each listing with its first and second revision.' }
+      ],
+      bullets: [
+        { h: 'The rules', items: [
+          '<b>Nothing is dropped from a list quietly.</b> A listing given and not revised stays on the page with its reason.',
+          'The page only reads. It sends nothing to eBay and changes no ad, no campaign and no rule.',
+          'Only the revision agent writes the record, through the sync key. Nobody edits it on the page.',
+          'A revised title rests for 30 days; the page shows the day each one comes free.' ] },
+        { h: 'Where it is', items: [
+          'Advertising portal: under Management.',
+          'Main portal: in the pinned pages of the management accounts.' ] }
       ] },
 
     { key: 'priceDesk', label: 'Price revision', checked: '22 Dec 2026',
