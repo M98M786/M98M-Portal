@@ -2110,3 +2110,13 @@ order page still withholds it.
   not countermanded: bids above 0.25 come down to the ladder; protected top sellers go up, never down; one move per keyword per
   24 h; listings under the new-listing stages left alone; per-item Smart campaigns only. A check-in at 06:50 UTC reads the first
   run and proves both send paths against eBay.
+
+## 2026-12-24 02:50 UTC · MAC · "Clear all gaps, now; sync all the details; check all other gaps" (157acfc)
+
+- **Owner:** clear every gap after a fresh sync, and look for the gaps the hourly rule does not see — the dummy campaigns' items are
+  not advertised. **Sync:** `adsItems` (campaign-and-ad mirror; the tick read 91 campaigns / 99 ad lists within its budget) and
+  `listingSync` run by hand. **Found:** the hourly spared every peak-list listing; 18 peak rows held no real CPC ad at all (own
+  campaign gone or only a dummy ad). **Built:** `cpcAny` — a peak-list listing is spared only while it has a CPC ad of any status
+  but archived in a running campaign, boost campaigns discounted; otherwise it is a gap and is filled. Boost pin now counts eight
+  places. **Result:** run 1: 20 gaps (18 peak rows) → 20 added; run 2: 0 gaps, 0 doubles, 223 peak rows with a real ad, 457 paused
+  for the night. Today's gap events 411, 379 sent (Azhar 135, Amna 95, Hafiza 81, Saif 47, Sir Hasib 21).
