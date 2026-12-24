@@ -26717,6 +26717,22 @@ async function adtPeakOffWindowsToday(env, acct) {
   await adtProductCells(env, out);
   return out;
 }
+/* ---- 24 Dec (owner): "tell automation to respect management's decision" — A PAUSE THE PORTAL DID NOT SEND IS MANAGEMENT'S.
+   An ad eBay shows PAUSED while the portal's newest live status change for that ad is not a pause — or the portal never
+   touched that ad — was paused by a person, on eBay or at a desk. Nothing turns it on again: not the quarter-hour switch, not
+   the protected-list refresh, not the gap filler. It ends the moment a person turns the ad on (the mirror reads ACTIVE again). */
+async function adtManualPauseSet(env, pairs) {
+  const out = {}, byItem = {};
+  for (const p of (pairs || [])) { const id = String((p && p.item_id) || ''), cid = String((p && p.campaign_id) || ''); if (!id || !cid) continue; (byItem[id] = byItem[id] || {})[cid] = 1; }
+  const ids = Object.keys(byItem); if (!ids.length) return out;
+  const newest = {};
+  for (const ch of adtChunks(ids, 60)) {
+    try { for (const r of ((await env.DB.prepare("SELECT item_id, campaign_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN " + adtInList(ch, 0) + ' GROUP BY item_id, campaign_id)').bind(...ch).all()).results || [])) newest[String(r.item_id) + '|' + String(r.campaign_id)] = String(r.payload_json || ''); } catch (e) {}
+  }
+  for (const id of ids) for (const cid of Object.keys(byItem[id])) { const pj = newest[id + '|' + cid]; if (!pj || !/"to":"PAUSED"/.test(pj)) out[id + '|' + cid] = true; }
+  return out;
+}
+const ADTOOL_MANUAL_PAUSE_WHY = 'paused by a person (on eBay or at a desk), not by the portal: a management decision stands, nothing turns it on until a person does';
 async function adtoolPeakSwitch(env) {
   /* The second job in the tool that can write to eBay, and it writes nothing unless an account's own
      switch is on. Everything about how it sends is adtoolApply's: the same switch key, the same log
@@ -26755,6 +26771,10 @@ async function adtoolPeakSwitch(env) {
     if (!manual.length) { await adtJobEnd(env, 'adtoolPeakSwitch', t, 0, 'ok', 'nothing on the peak hours list is set to switch itself'); return; }
     const ids = manual.map(r => String(r.item_id));
     const switchable = await adtPeakSwitchable(env, ids);
+    /* 24 Dec (owner): the ads a person paused — the switch never turns them on */
+    const manualPairs = []; for (const k of Object.keys(switchable)) for (const m of switchable[k]) if (String(m.ad_status || '').toUpperCase() === 'PAUSED') manualPairs.push({ item_id: k, campaign_id: m.campaign_id });
+    const manualSet = await adtManualPauseSet(env, manualPairs);
+    let managementHeld = 0;
     /* TODAY'S SCHEDULE, where the planner wrote one. A listing with no readable row here is handed no
        override at all and the decision below reads its typed hours exactly as it did before any of this
        existed, which is the promise this section makes and the reason the read is behind a try. */
@@ -26881,6 +26901,16 @@ async function adtoolPeakSwitch(env) {
           want_override: wantFor.want_override, want_source: wantFor.want_source,
         });
         if (!d.send) { idle++; continue; }
+        if (d.send === 'ACTIVE' && manualSet[id + '|' + cid]) {
+          /* 24 Dec (owner): a management decision stands — written down once a day, nothing sent */
+          managementHeld++;
+          if (!blockedToday[id + '|' + cid + '|m']) {
+            blockedToday[id + '|' + cid + '|m'] = 1;
+            const mrow = { op: 'status', campaign_id: cid, listing_id: id, to: '', peak: true, hours: adPeakHoursText(parsed.ranges), why: 'peak hours: ' + ADTOOL_MANUAL_PAUSE_WHY, undo: null };
+            stmts.push(env.DB.prepare("INSERT INTO adtool_apply_log (day, account, item_id, campaign_id, decision_id, op, payload_json, mode, http_status, response, undo_json, at) VALUES (?1, ?2, ?3, ?4, 'peak', 'status', ?5, 'blocked', 0, ?6, '', datetime('now'))").bind(today, macct, id, cid, JSON.stringify(mrow), ADTOOL_MANUAL_PAUSE_WHY));
+          }
+          continue;
+        }
         /* THE ONE SENDER (10 Nov). Everything about what leaves this worker is adPeakSendStatus's: the
            account's own live switch decided the mode above, and the ceiling, the request, the audit row
            and the apply row that carries the undo are all inside that one function. It was lifted out
@@ -26906,7 +26936,7 @@ async function adtoolPeakSwitch(env) {
       (campaignGone ? ', ' + campaignGone + ' blocked because the campaign the list names has no ad to switch' : '') +
       (bySchedule ? '; ' + bySchedule + ' read their hour off today\'s schedule' : '') +
       (byHold ? (bySchedule ? ' and ' : '; ') + byHold + ' off a hold somebody set' : '') +
-      (byStop ? '; ' + byStop + ' held off for the rest of the day by the spend rule' : ''));
+      (byStop ? '; ' + byStop + ' held off for the rest of the day by the spend rule' : '') + (managementHeld ? '; ' + managementHeld + ' left paused: a person paused them, not the portal' : ''));
   } catch (e) { await adtJobEnd(env, 'adtoolPeakSwitch', t, written, 'error', String(e && e.message || e)); throw e; }
 }
 /* ---- THE ONE SENDER FOR EVERYTHING THE PEAK LIST DOES TO EBAY -------------------------------
@@ -29422,7 +29452,11 @@ async function adtPpcHourlyPlan(env, opts) {
   /* 24 Dec (owner: "check all other gaps"): a peak-list listing is only spared the gap test while it HAS a real CPC ad somewhere —
      any status but archived, in a running campaign, boost campaigns discounted. A row pointed at nothing, or at a dummy campaign
      alone, is a gap like any other and goes to General Dynamic / General. */
-  const cpcAny = {};
+  const cpcAny = {}, cpcPaused = {};
+  try { for (const r of ((await env.DB.prepare("SELECT ca.listing_id AS item_id, ca.campaign_id FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND ca.ad_status = 'PAUSED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') LIMIT 20000").all()).results || [])) (cpcPaused[String(r.item_id)] = cpcPaused[String(r.item_id)] || []).push(String(r.campaign_id)); } catch (e) {}
+  /* 24 Dec (owner): a listing whose CPC ad a PERSON paused is stopped by management, not a gap */
+  const manualPairs = []; for (const it of items) { const id = String(it.item_id); if (cpcPaused[id] && !liveCpc[id] && !liveCps[id]) for (const cid of cpcPaused[id]) manualPairs.push({ item_id: id, campaign_id: cid }); }
+  const manualSet = await adtManualPauseSet(env, manualPairs);
   try { for (const r of ((await env.DB.prepare("SELECT DISTINCT ca.listing_id AS item_id FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') LIMIT 20000").all()).results || [])) cpcAny[String(r.item_id)] = 1; } catch (e) {}
   let protectNote = '';
   if (!dry) { try { const pr = await adtPpcProtectRefresh(env, { by: 'adtool (hourly)' }); protectNote = pr.note || ''; } catch (e) { protectNote = 'protect refresh failed: ' + String(e && e.message || e).slice(0, 120); } }
@@ -29440,6 +29474,7 @@ async function adtPpcHourlyPlan(env, opts) {
     if (liveCpc[id] || liveCps[id]) continue;
     if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) { out.not_gaps.hand_worked++; continue; }
     if (endedToday[id]) { out.not_gaps.ended_on_ebay++; continue; }
+    if (cpcPaused[id] && cpcPaused[id].some(cid => manualSet[id + '|' + cid])) { out.not_gaps.management_stopped = (out.not_gaps.management_stopped || 0) + 1; continue; }
     /* 24 Dec (owner: "clear all gaps"): a protected top seller with no ad at all is filled like any other — a General Dynamic /
        General ad costs nothing until it sells and pauses nothing; the protected law is about never stopping them */
     if (PR[id]) out.protected_filled = (out.protected_filled || 0) + 1;
@@ -29500,7 +29535,7 @@ async function adtPpcHourlyPlan(env, opts) {
     }
     if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   }
-  out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + (out.peak_no_ad ? ' (' + out.peak_no_ad + ' of them peak-list rows with no real CPC ad)' : '') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list with a CPC ad, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
+  out.note = (dry ? 'dry run: ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + (out.peak_no_ad ? ' (' + out.peak_no_ad + ' of them peak-list rows with no real CPC ad)' : '') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list with a CPC ad, ' + (out.not_gaps.management_stopped || 0) + ' stopped by management, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
     (dry ? 'nothing sent' : out.added + ' added to General Dynamic/General, ' + out.removed + ' taken out of General/Dynamic') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.no_destination ? ', ' + out.no_destination + ' with no destination campaign' : '') + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.left_for_next_run ? ', ' + out.left_for_next_run + ' left for the next run' : '') + (out.not_gaps.protected ? '; ' + out.not_gaps.protected + ' protected left alone' : '') + (protectNote ? ' · protected list: ' + protectNote : '');
   return out;
 }
@@ -29606,10 +29641,10 @@ async function adtPpcProtectRefresh(env, opts) {
   for (const k of Object.keys(groups)) {
     const g = groups[k];
     const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'ACTIVE', rule: 'PROTECT', reason: 'protected top seller: the pause a rule sent is undone', session: '', kind: 'restore', switches: switches, counts: counts });
-    for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else out.resume_refused++; evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
+    for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else { out.resume_refused++; if (/no answer for this listing/.test(String((res.by[id] && res.by[id].err) || ''))) { out.stale_dropped = (out.stale_dropped || 0) + 1; evs.push(env.DB.prepare('DELETE FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3').bind(g.acct, g.cid, id)); } } evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
   }
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
-  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
+  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
 /* ---- RULE 18 (owner, 23 Dec 2026): THE KEYWORD AND SMART MAX-CPC LADDER, the engine side ----------------------------
