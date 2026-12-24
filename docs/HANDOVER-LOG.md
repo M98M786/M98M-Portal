@@ -2349,3 +2349,39 @@ identical each way. One test added (the pick, the fall-back, and that neither fu
 **Still true.** A fresh isolate also reads the 30,000 titles we have ever listed and splits them into words (about
 half a second of work here, three to four times that on the engine). That part stands; if fresh starts are still
 felt, the next step is to keep that index in KV for every isolate rather than rebuild it in each.
+
+## 2026-12-24 22:35 UTC · WINDOWS · Listing revisions: the revision agent's track record (engine half; the page follows after the shift)
+
+**Asked for (owner, 24 Dec).** "From today you alone are my live item revision agent ... build a page named Listing
+revisions": the track record of every revision — which item ids were given, how many were done this month, yesterday
+and today, the first revision and the second, in two parts (New listing revision, Old listing revision), and for every
+listing given and not revised, why. This entry is the engine half. It went out alone, with no build, so no staff tab
+reloads during the shift; the page, its menu line, its pin and its All instructions entry are the next entry.
+
+**What was added (`engine/worker.js`, the LISTING REVISIONS block before the nightly changes report).**
+- Two tables made at use (`adtLrSchema`): `adtool_lr_lists`, one row per list the agent was given, and
+  `adtool_lr_items`, one row per listing on a list: what was asked, the outcome (`pending`, `revised`, `not_revised`,
+  `built`), what changed, when eBay took it, the title before and after, the day the title is free to change again,
+  the reason when nothing was changed, the campaign work and the review day. Two indexes. The schema version moved to
+  2026-12-24.4 and the fingerprint with it.
+- `adsListingRevisionsPush` (sync key): the agent writes lists and rows. Upserts are guarded on a print of each
+  record, so pushing the same record again writes nothing; every push leaves one audit row (`ADTOOL_LR_PUSH`). A row
+  that breaks a rule is refused by name with the reason, and the rest of the push still lands. `drop_list` takes back
+  a list written by mistake (`ADTOOL_LR_DROP` in the audit).
+- `adsListingRevisions` (sync key) and `adtoolListingRevisions` (signed in; Management and Ops Head only) are one
+  reader. `what` is `board` (the default), `list`, `item`, `range` (62 days at most) or `sales` (orders in the 14
+  whole days before and after each revision on a list: a count, never a cause).
+- The **new** part is read and never written: the PPC rules' own hand-over record (`adtool_ppc_revisions`: launch,
+  72 hours, 7 days) with what the agent recorded for the same hand-over beside it. A hand-back the agent recorded as
+  not revised shows as "handed back, listing unchanged" and is not counted as a revision.
+- The family calls no eBay function, writes no table but its own two and the audit, and rides no cron slot. A unit
+  test pins all three on the real source.
+
+**Tests.** Ten added ("listing revisions: ..."), all pass. The suite here (node through a JXA shim, on Windows) stands
+at the same 35 failures as a pristine `main` checkout beside it: none new. `adtool-sqlcheck.py` is clean. The routes
+were also run end to end against an in-memory SQLite behind a D1 shim (22 checks: push, the same push again, refusals,
+both parts, the reads, the role gate, the sync-key gate, the drop).
+
+**Rule for the next hand.** Only the revision agent writes these two tables, and only through
+`adsListingRevisionsPush`. A reason is written as `Kind: the detail`; the page groups on the words before the colon.
+The page route is deliberately not in `ROUTE_CACHE_MS`: a read straight after a push must show the push.

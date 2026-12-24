@@ -759,7 +759,7 @@ const D1_RETRY_READS = new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOv
   'truthBoard', 'adsTruth', 'vatBoard', 'profitBoard', 'ordersPulse', 'mgmtPulse', 'csDesk', 'activeListings',
   'ordersBoard', 'adsBoard', 'trafficBoard', 'accountDay', 'itemRisk', 'sheetItems', 'teamPerformanceEngine', 'campaignWatch', 'trackingBoard',
   /* 24 Dec (owner: a screen of Product history boxes read "request failed" in one D1 overload window): the advertising reads a page fires row after row */
-  'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport']);
+  'adtoolListing', 'adtoolCpcListings', 'adtoolLiveSplit', 'adtoolRevisionBoard', 'adtoolItemCampaigns', 'adtoolPeak', 'adtoolProduct', 'adtoolPpcDayReport', 'adtoolListingRevisions']);
 /* 21 Dec 2026 (owner: "the whole portal is pathetically slow today"): a page opening fires the same read several
    times at once (the Dashboard asked pageMetrics five times); each copy ran its own heavy D1 scan and queued the
    light reads behind it. Identical calls in flight now share ONE computation. */
@@ -2110,12 +2110,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-24.3';   // 24 Dec: the Hunting page's picture search, drop-ship sellers and full-read columns (hi_sellers + 12 hi_* columns) join the DDL fingerprint
+const ADTOOL_SCHEMA_VERSION = '2026-12-24.4';   // 24 Dec: the Listing revisions page's two tables (adtool_lr_lists, adtool_lr_items) and their two indexes join the DDL fingerprint
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '390-e6504473';
+const ADTOOL_SCHEMA_DDL_HASH = '394-f4d61a0e';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -14039,6 +14039,14 @@ const ADTOOL_ACTIONS = {
     auth: 'any', fn: async (p, ctx) => {
       if (['Advertising Manager', 'Management', 'Ops Head', 'Team Lead'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
       return adtPpcRevisionBoard(ctx.env);
+    },
+  },
+  /* 24 Dec (owner): the Listing revisions page, the revision agent's track record: the lists it was given (old listings)
+     and the portal's own hand-overs (new listings). Management only; every payload is a read. */
+  adtoolListingRevisions: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (MGMT_ROLES.indexOf(String(ctx.user.role || '')) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return adtLrRead(ctx.env, p || {});
     },
   },
   adtoolFlags: {
@@ -29925,6 +29933,366 @@ async function adtPpcRevisionBoard(env) {
   let log = [];
   try { log = ((await env.DB.prepare("SELECT item_id, account, at, rule, event, reason FROM adtool_ppc_events WHERE rule = 'AGENT' OR event IN ('handover', 'back', 'fresh5', 'exempt') ORDER BY id DESC LIMIT 150").all()).results || []).map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), at: String(r.at), rule: String(r.rule), event: String(r.event), reason: String(r.reason || ''), title: String((items[String(r.item_id)] || {}).title || '').slice(0, 60) })); } catch (e) { log = []; }
   return { counts: C, rows: rows, log: log, now_uk: nowUk, protected_total: Object.keys(PR).length, steps: ADTOOL_PPC_REV_STEPS, computed_at: new Date().toISOString(), rules: { launch: 'a new listing is handed to the agent at 00:05 to build its keyword campaign (relevant keywords, £3 a day, all day, live inside 09-13 UK); no Smart campaign, no Morning peak; day 1 is 06:00 of the campaign\u2019s first morning', rev1: '72 hours from day 1: handed to the agent, paused, Waiting for revision; back with a fresh £5', rev2: '7 days from day 1: second revision + the SQR keyword campaign; last £5', exempt: 'ROAS 5 or more in its own campaign: not handed over, not touched', protected: 'top sellers: no rule touches them' } };
+}
+/* ---- LISTING REVISIONS (owner, 24 Dec 2026): THE REVISION AGENT'S TRACK RECORD ------------------------------------
+   "Whatever revisions you do, all of it is on record: which item ids you were given, how many you did today, yesterday
+   and this month, when the first revision was done, when the second, and for the ones you were given and did not
+   revise, why not." Two parts. NEW listings: the portal's own hand-over (launch, 72 hours, 7 days) in
+   adtool_ppc_revisions, read here and never written. OLD listings: the lists the owner gives the agent, in two tables
+   of their own that only the agent writes, through the sync key (adsListingRevisionsPush). A list of part 'new' holds
+   what the agent did at a hand-over (the title before and after, or why nothing changed): it is laid beside the
+   portal's row and counted nowhere else. A push carries the whole record of a list or of an item on it: the row is
+   replaced, and only when something in it moved. The page reads; nothing here is ever sent to eBay. Every "today",
+   "yesterday" and "this month" is the UK day. */
+/* ADTOOL-LR-PURE-BEGIN */
+const ADTOOL_LR_OUTCOMES = ['pending', 'revised', 'not_revised', 'built'];   /* built: a launch hand-over, where the campaign is the work and the listing is not revised */
+const ADTOOL_LR_WHAT = ['', 'title+description', 'title', 'description'];
+const ADTOOL_LR_CAMPAIGN = ['', 'kept', 'sqr_built', 'none'];
+const ADTOOL_LR_STAGES = ['launch', 'rev1', 'rev2'];
+/* what one page answer carries; every count is made over all rows, so a cap on the rows shown never bends a total */
+const ADTOOL_LR = { recent: 200, open: 600, fresh: 300, fresh_open_days: 45, list_rows: 1200, range_days: 62, range_rows: 1500, sales_days: 14, light: 40000 };
+function adtLrStamp(v) {
+  /* a UTC stamp as the agent writes it: 2026-12-24 20:02, with or without seconds, T or a space, a trailing Z dropped */
+  const s = String(v == null ? '' : v).trim().replace('T', ' ').replace(/Z$/i, '').slice(0, 19);
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(s) ? s : '';
+}
+function adtLrYmd(v) { const s = String(v == null ? '' : v).trim().slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
+function adtLrMs(v) { const s = adtLrStamp(v); return s ? Date.parse((s.length === 16 ? s + ':00' : s).replace(' ', 'T') + 'Z') : NaN; }
+function adtLrUkDay(v) { const ms = adtLrMs(v); return isNaN(ms) ? '' : adtUkParts(ms).date; }   /* the UK day an instant fell on */
+function adtLrFp(vals) {
+  /* a short print of a record, so a push that changes nothing writes nothing */
+  const s = (vals || []).map(v => String(v == null ? '' : v)).join('\u0001'); let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h.toString(16) + '-' + s.length;
+}
+function adtLrWorkingDays(from, to) {
+  /* Monday to Saturday, both ends counted: Sunday is not a working day (owner, 18 Dec) */
+  let n = 0; if (!adtLrYmd(from) || !adtLrYmd(to)) return 0;
+  for (let d = from, guard = 0; d <= to && guard < 800; d = adtAddDays(d, 1), guard++) { if (adtWeekdayOf(d) !== 6) n++; }
+  return n;
+}
+function adtLrReasonKind(reason) {
+  /* the agent writes a reason as "Kind: the detail"; the page groups on the kind */
+  const s = String(reason == null ? '' : reason).trim(); if (!s) return 'No reason written';
+  const i = s.indexOf(':'), k = (i > 0 && i <= 60 ? s.slice(0, i) : s.slice(0, 60)).trim();
+  return k.charAt(0).toUpperCase() + k.slice(1);
+}
+function adtLrStageState(rec, ctx) {
+  /* where one hand-over of a NEW listing stands, in the page's four words: done (handed back), not_revised (the agent
+     left it and said why), waiting (handed over, the listing still waits), closed (handed over and never revised because
+     the listing or the rules moved on). rec: a row of adtool_ppc_revisions; ctx: { listing_status, item_stage, protected, now_ms } */
+  const r = rec || {}, c = ctx || {}, status = String(r.status || ''), stage = String(r.stage || '');
+  const hours = h => { const ms = adtLrMs(h); return isNaN(ms) ? null : Math.max(0, Math.round((Number(c.now_ms) - ms) / 360000) / 10); };
+  if (status === 'back') return { state: 'done', reason: '', hours: null };
+  if (status === 'skipped') return { state: 'not_revised', reason: String(r.note || '').trim() || 'left by the agent, no reason written', hours: null };
+  const ls = String(c.listing_status || '');
+  if (ls && ls !== 'ACTIVE') return { state: 'closed', reason: 'the listing is no longer active on eBay', hours: null };
+  if (c.protected) return { state: 'closed', reason: 'protected top seller: the rules took it back, no revision', hours: null };
+  const waits = { launch: 'launch', rev1: 'wait_rev1', rev2: 'wait_rev2' }[stage] || '';
+  if (waits && String(c.item_stage || '') === waits) return { state: 'waiting', reason: '', hours: hours(r.handed_at) };
+  return { state: 'closed', reason: 'the rules moved it on before a revision' + (c.item_stage ? ' (now: ' + String(c.item_stage) + ')' : ''), hours: null };
+}
+function adtLrHistory(oldRows, backRows, kept) {
+  /* every revision of every listing, oldest first, whichever road it came by: the owner's lists and the 72-hour and
+     7-day revisions of a new listing. A hand-back the agent recorded as "no change to the listing" (kept: "item|stage")
+     is not a revision. item id → [[utc stamp, 'list' | '72h' | '7d', list id]] */
+  const out = {}, K = kept || {};
+  for (const r of (oldRows || [])) { const id = String(r.item_id || ''), at = adtLrStamp(r.revised_at); if (id && at && String(r.part || 'old') === 'old' && String(r.outcome || 'revised') === 'revised') (out[id] = out[id] || []).push([at, 'list', String(r.list_id || '')]); }
+  for (const r of (backRows || [])) { const id = String(r.item_id || ''), at = adtLrStamp(r.back_at), st = String(r.stage || ''); if (id && at && (st === 'rev1' || st === 'rev2') && String(r.status || '') === 'back' && !K[id + '|' + st]) (out[id] = out[id] || []).push([at, st === 'rev1' ? '72h' : '7d', '']); }
+  for (const id of Object.keys(out)) out[id].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return out;
+}
+function adtLrSalesSplit(day, rows, upto, span) {
+  /* one listing's orders in the `span` whole days before its revision day against the days after it, as far as whole
+     days exist (`upto` = yesterday: today is never a whole day). The revision day itself is in neither. */
+  const n = Number(span) || ADTOOL_LR.sales_days, out = { before_orders: 0, before_units: 0, after_orders: 0, after_units: 0, after_days: 0, days: n };
+  if (!adtLrYmd(day)) return out;
+  const b0 = adtAddDays(day, -n), b1 = adtAddDays(day, -1), a0 = adtAddDays(day, 1), aEnd = adtAddDays(day, n), a1 = adtLrYmd(upto) && upto < aEnd ? upto : aEnd;
+  if (a1 >= a0) out.after_days = Math.round((Date.parse(a1 + 'T12:00:00Z') - Date.parse(a0 + 'T12:00:00Z')) / 86400000) + 1;
+  for (const r of (rows || [])) {
+    const d = String(r.d || ''), o = Number(r.o) || 0, u = Number(r.u) || 0;
+    if (d >= b0 && d <= b1) { out.before_orders += o; out.before_units += u; }
+    else if (out.after_days > 0 && d >= a0 && d <= a1) { out.after_orders += o; out.after_units += u; }
+  }
+  return out;
+}
+function adtLrSummary(rows, today) {
+  /* the OLD part's every count, from its rows in one pass: what was given, what was revised and when, what was not and why */
+  const yesterday = adtAddDays(today, -1), month = String(today).slice(0, 7), in14 = adtAddDays(today, 14), back7 = adtAddDays(today, -7);
+  const T = { given: 0, revised: 0, not_revised: 0, pending: 0, title_changed: 0, description_only: 0, campaigns_built: 0, kept_in_campaign: 0, ads_removed: 0, items: 0, revised_today: 0, revised_yesterday: 0, revised_month: 0, given_today: 0, given_yesterday: 0, given_month: 0, resting: 0, reviews_due_14d: 0, first_at: '', last_at: '', hours_median: null };
+  const perList = {}, dayRev = {}, dayGiven = {}, months = {}, accounts = {}, reasons = {}, reviews = {}, rest = {}, seen = {}, hours = [];
+  const mon = m => (months[m] = months[m] || { month: m, given: 0, revised: 0, not_revised: 0, title_changed: 0 });
+  for (const r of (rows || [])) {
+    if (String(r.part || 'old') !== 'old') continue;
+    const list = String(r.list_id || ''), oc = String(r.outcome) === 'revised' || String(r.outcome) === 'not_revised' ? String(r.outcome) : 'pending', acct = String(r.account || ''), titled = oc === 'revised' && /^title/.test(String(r.what || ''));
+    const L = perList[list] = perList[list] || { n: 0, revised: 0, not_revised: 0, pending: 0, title_changed: 0, campaigns_built: 0, ads_removed: 0, first_at: '', last_at: '' };
+    const A = accounts[acct] = accounts[acct] || { account: acct, given: 0, revised: 0, not_revised: 0, pending: 0, title_changed: 0, campaigns_built: 0 };
+    T.given++; L.n++; A.given++; seen[String(r.item_id)] = 1;
+    const gd = adtLrYmd(r.given_day);
+    if (gd) { dayGiven[gd] = (dayGiven[gd] || 0) + 1; const m = mon(gd.slice(0, 7)); m.given++; if (oc === 'not_revised') m.not_revised++; }
+    if (oc === 'revised') {
+      T.revised++; L.revised++; A.revised++;
+      if (titled) { T.title_changed++; L.title_changed++; A.title_changed++; }
+      const d = adtLrYmd(r.revised_day), at = adtLrStamp(r.revised_at);
+      if (d) { dayRev[d] = (dayRev[d] || 0) + 1; const m = mon(d.slice(0, 7)); m.revised++; if (titled) m.title_changed++; }
+      if (at) { if (!T.first_at || at < T.first_at) T.first_at = at; if (at > T.last_at) T.last_at = at; if (!L.first_at || at < L.first_at) L.first_at = at; if (at > L.last_at) L.last_at = at; }
+      const a = adtLrMs(r.given_at), b = adtLrMs(at); if (!isNaN(a) && !isNaN(b) && b >= a) hours.push((b - a) / 3600000);
+      const ru = adtLrYmd(r.rest_until); if (ru && ru >= today) { T.resting++; rest[ru] = (rest[ru] || 0) + 1; }
+      const rv = adtLrYmd(r.review_due); if (rv) { if (rv >= today && rv <= in14) T.reviews_due_14d++; if (rv >= back7) { const k = rv + '|' + list; reviews[k] = (reviews[k] || 0) + 1; } }
+    } else if (oc === 'not_revised') { T.not_revised++; L.not_revised++; A.not_revised++; const k = adtLrReasonKind(r.reason); reasons[k] = (reasons[k] || 0) + 1; }
+    else { T.pending++; L.pending++; A.pending++; }
+    if (String(r.campaign_action) === 'sqr_built') { T.campaigns_built++; L.campaigns_built++; A.campaigns_built++; }
+    if (String(r.campaign_action) === 'kept') T.kept_in_campaign++;
+    const rm = Number(r.ads_removed) || 0; T.ads_removed += rm; L.ads_removed += rm;
+  }
+  T.description_only = T.revised - T.title_changed; T.items = Object.keys(seen).length;
+  T.revised_today = dayRev[today] || 0; T.revised_yesterday = dayRev[yesterday] || 0; T.revised_month = (months[month] || {}).revised || 0;
+  T.given_today = dayGiven[today] || 0; T.given_yesterday = dayGiven[yesterday] || 0; T.given_month = (months[month] || {}).given || 0;
+  if (hours.length) { hours.sort((x, y) => x - y); const h = hours.length % 2 ? hours[(hours.length - 1) / 2] : (hours[hours.length / 2 - 1] + hours[hours.length / 2]) / 2; T.hours_median = Math.round(h * 10) / 10; }
+  return { totals: T, per_list: perList, day_rev: dayRev, day_given: dayGiven,
+    months: Object.keys(months).sort().reverse().map(k => months[k]),
+    by_account: Object.keys(accounts).map(k => accounts[k]).sort((x, y) => y.given - x.given || (x.account < y.account ? -1 : 1)),
+    reasons: Object.keys(reasons).map(k => ({ kind: k, n: reasons[k] })).sort((x, y) => y.n - x.n || (x.kind < y.kind ? -1 : 1)),
+    reviews: Object.keys(reviews).sort().map(k => ({ day: k.slice(0, 10), list_id: k.slice(11), n: reviews[k] })),
+    rest_free: Object.keys(rest).sort().map(k => ({ day: k, n: rest[k] })) };
+}
+function adtLrFreshSummary(light, openRows, detail, today, nowMs) {
+  /* the NEW part's counts. light: every hand-over {item_id, stage, status, back_at}; openRows: the hand-overs not back,
+     each with its listing's status, stage and protected flag; detail: what the agent recorded at a hand-back,
+     "item|stage" → {outcome}. A hand-back counts as a revision unless the agent recorded that the listing was left as it was. */
+  const yesterday = adtAddDays(today, -1), month = String(today).slice(0, 7), D = detail || {};
+  const N = { listings: 0, handed: 0, launch_given: 0, built: 0, built_today: 0, built_yesterday: 0, built_month: 0, to_build: 0,
+    rev1_given: 0, rev1_back: 0, rev1_revised: 0, rev1_unchanged: 0, rev2_given: 0, rev2_back: 0, rev2_revised: 0, rev2_unchanged: 0,
+    revised_today: 0, revised_yesterday: 0, revised_month: 0, not_revised: 0, waiting: 0, waiting_over_24h: 0, closed: 0 };
+  const seen = {}, days = {};
+  const day = d => (days[d] = days[d] || { rev1: 0, rev2: 0, built: 0 });
+  for (const r of (light || [])) {
+    const id = String(r.item_id || ''), st = String(r.stage || '');
+    if (!id || ADTOOL_LR_STAGES.indexOf(st) < 0) continue;
+    seen[id] = 1; N.handed++; N[st + '_given']++;
+    if (String(r.status || '') !== 'back') continue;
+    const d = adtLrUkDay(r.back_at);
+    if (st === 'launch') { N.built++; if (d === today) N.built_today++; if (d === yesterday) N.built_yesterday++; if (d.slice(0, 7) === month) N.built_month++; if (d) day(d).built++; continue; }
+    N[st + '_back']++;
+    const det = D[id + '|' + st];
+    if (det && String(det.outcome) === 'not_revised') { N[st + '_unchanged']++; continue; }
+    N[st + '_revised']++;
+    if (d === today) N.revised_today++;
+    if (d === yesterday) N.revised_yesterday++;
+    if (d.slice(0, 7) === month) N.revised_month++;
+    if (d) day(d)[st]++;
+  }
+  for (const r of (openRows || [])) {
+    const st = String(r.stage || ''); if (ADTOOL_LR_STAGES.indexOf(st) < 0 || String(r.status || '') === 'back') continue;
+    const s = adtLrStageState(r, { listing_status: r.listing_status, item_stage: r.item_stage, protected: !!Number(r.protected), now_ms: nowMs });
+    if (s.state === 'waiting') { if (st === 'launch') N.to_build++; else { N.waiting++; if (s.hours != null && s.hours > 24) N.waiting_over_24h++; } }
+    else if (s.state === 'not_revised') N.not_revised++;
+    else N.closed++;
+  }
+  N.listings = Object.keys(seen).length;
+  return { totals: N, days: days };
+}
+function adtLrFreshRows(revs, details, nowMs) {
+  /* one row per NEW listing, its three hand-overs side by side, the newest activity first */
+  const by = {}, D = {};
+  for (const d of (details || [])) D[String(d.item_id) + '|' + String(d.ask)] = d;
+  for (const r of (revs || [])) {
+    const id = String(r.item_id || ''), st = String(r.stage || '');
+    if (!id || ADTOOL_LR_STAGES.indexOf(st) < 0) continue;
+    const row = by[id] = by[id] || { item_id: id, account: String(r.account || ''), title: String(r.title || '').slice(0, 80), image: String(r.image || ''), listing_status: String(r.listing_status || ''), live_day: String(r.live_day || ''), item_stage: String(r.item_stage || ''), protected: !!Number(r.protected), launch: null, rev1: null, rev2: null, last_at: '' };
+    const s = adtLrStageState(r, { listing_status: r.listing_status, item_stage: r.item_stage, protected: !!Number(r.protected), now_ms: nowMs }), d = D[id + '|' + st] || null;
+    row[st] = { state: s.state, reason: s.reason, hours: s.hours, handed_at: String(r.handed_at || ''), back_at: String(r.back_at || ''), back_by: String(r.back_by || ''), note: String(r.note || ''), campaign_id: String(r.campaign_id || ''),
+      detail: d ? { outcome: String(d.outcome || ''), what: String(d.what || ''), title_before: String(d.title_before || ''), title_after: String(d.title_after || ''), reason: String(d.reason || ''), campaign_action: String(d.campaign_action || ''), campaign_id: String(d.campaign_id || ''), keywords: Number(d.keywords) || 0, negatives: Number(d.negatives) || 0, note: String(d.note || '') } : null };
+    const at = String(r.back_at || '') || String(r.handed_at || ''); if (at > row.last_at) row.last_at = at;
+  }
+  return Object.keys(by).map(k => by[k]).sort((a, b) => (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : (a.item_id < b.item_id ? -1 : 1)));
+}
+/* ADTOOL-LR-PURE-END */
+let ADTOOL_LR_DDL_DONE = false;
+async function adtLrSchema(env) {
+  /* made at use, the way the PPC family is: two small tables, each IF NOT EXISTS, once per isolate */
+  if (ADTOOL_LR_DDL_DONE) return;
+  await adtDdlRun(env, [
+    /* one row per list: a list the owner gave the revision agent (part 'old'), or one run of the new-listing queue (part 'new') */
+    "CREATE TABLE IF NOT EXISTS adtool_lr_lists (list_id TEXT PRIMARY KEY, part TEXT DEFAULT 'old', given_at TEXT DEFAULT '', given_day TEXT DEFAULT '', title TEXT DEFAULT '', asked TEXT DEFAULT '', accounts TEXT DEFAULT '', items_given INTEGER DEFAULT 0, status TEXT DEFAULT 'open', page_url TEXT DEFAULT '', note TEXT DEFAULT '', agent TEXT DEFAULT '', fp TEXT DEFAULT '', created_at TEXT, updated_at TEXT)",
+    /* one row per listing on a list: what was asked, what was done and when, and why not when it was not */
+    "CREATE TABLE IF NOT EXISTS adtool_lr_items (list_id TEXT NOT NULL, item_id TEXT NOT NULL, part TEXT DEFAULT 'old', account TEXT DEFAULT '', ask TEXT DEFAULT '', given_at TEXT DEFAULT '', given_day TEXT DEFAULT '', outcome TEXT DEFAULT 'pending', what TEXT DEFAULT '', revised_at TEXT DEFAULT '', revised_day TEXT DEFAULT '', title_before TEXT DEFAULT '', title_after TEXT DEFAULT '', rest_until TEXT DEFAULT '', reason TEXT DEFAULT '', campaign_action TEXT DEFAULT '', campaign_id TEXT DEFAULT '', keywords INTEGER DEFAULT 0, negatives INTEGER DEFAULT 0, ads_removed INTEGER DEFAULT 0, review_due TEXT DEFAULT '', note TEXT DEFAULT '', agent TEXT DEFAULT '', fp TEXT DEFAULT '', updated_at TEXT, PRIMARY KEY (list_id, item_id))",
+    'CREATE INDEX IF NOT EXISTS idx_adtlr_item ON adtool_lr_items(item_id, revised_at)',
+    'CREATE INDEX IF NOT EXISTS idx_adtlr_day ON adtool_lr_items(revised_day)',
+  ]);
+  ADTOOL_LR_DDL_DONE = true;
+}
+async function adtLrPush(env, p) {
+  /* the agent's own record, through the sync key. lists [{list_id, part: old|new, given_at, title, asked, accounts,
+     items_given, status: open|done, page_url, note}] and items [{list_id, item_id, account, ask, given_at,
+     outcome: pending|revised|not_revised|built, what: title+description|title|description, revised_at, title_before,
+     title_after, rest_until, reason ("Kind: the detail"), campaign_action: kept|sqr_built|none, campaign_id, keywords,
+     negatives, ads_removed, review_due, note}]. Stamps are UTC. On a list of part 'new', ask is the hand-over it
+     answers: launch, rev1 or rev2. drop_list takes a list written down by mistake off whole. */
+  await adtLrSchema(env);
+  const P = p || {}, agent = String(P.by || 'revision agent').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const out = { ok: true, lists: 0, items: 0, dropped: 0, refused: [] }, stmts = [];
+  const text = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  const num = v => Math.max(0, Math.min(100000, parseInt(v, 10) || 0));
+  const lid = v => { const s = String(v == null ? '' : v).trim().toLowerCase(); return /^[a-z0-9][a-z0-9._-]{2,63}$/.test(s) ? s : ''; };
+  const lists = (Array.isArray(P.lists) ? P.lists : []).slice(0, 200), items = (Array.isArray(P.items) ? P.items : []).slice(0, 500);
+  const partOf = {};
+  for (const L of lists) {
+    const id = lid(L && L.list_id);
+    if (!id) { out.refused.push({ list_id: String((L && L.list_id) || ''), why: 'list_id: 3 to 64 of a-z, 0-9, dot, dash, underscore' }); continue; }
+    const at = adtLrStamp(L.given_at);
+    if (!at) { out.refused.push({ list_id: id, why: 'given_at: the UTC time the list was given, as 2026-12-24 17:30' }); continue; }
+    const part = String(L.part) === 'new' ? 'new' : 'old';
+    const v = [part, at, adtLrUkDay(at), text(L.title, 160), text(L.asked, 600), text(L.accounts, 200), num(L.items_given), String(L.status) === 'done' ? 'done' : 'open', text(L.page_url, 300), text(L.note, 800), agent];
+    stmts.push(env.DB.prepare("INSERT INTO adtool_lr_lists (list_id, part, given_at, given_day, title, asked, accounts, items_given, status, page_url, note, agent, fp, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, datetime('now'), datetime('now')) ON CONFLICT(list_id) DO UPDATE SET part = excluded.part, given_at = excluded.given_at, given_day = excluded.given_day, title = excluded.title, asked = excluded.asked, accounts = excluded.accounts, items_given = excluded.items_given, status = excluded.status, page_url = excluded.page_url, note = excluded.note, agent = excluded.agent, fp = excluded.fp, updated_at = datetime('now') WHERE adtool_lr_lists.fp <> excluded.fp").bind(id, ...v, adtLrFp(v)));
+    partOf[id] = part; out.lists++;
+  }
+  const want = Array.from(new Set(items.map(x => lid(x && x.list_id)).filter(x => x && !partOf[x])));
+  for (const ch of adtChunks(want)) for (const r of ((await env.DB.prepare('SELECT list_id, part FROM adtool_lr_lists WHERE list_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) partOf[String(r.list_id)] = String(r.part || 'old');
+  for (const X of items) {
+    const list = lid(X && X.list_id), id = String((X && X.item_id) || '').replace(/\D/g, '');
+    if (!list || !partOf[list]) { out.refused.push({ item_id: id, why: 'its list is not on record: push the list with it or before it' }); continue; }
+    if (!/^\d{9,14}$/.test(id)) { out.refused.push({ item_id: id, why: 'item_id: the eBay item number' }); continue; }
+    const part = partOf[list], ask = text(X.ask, 120);
+    if (part === 'new' && ADTOOL_LR_STAGES.indexOf(ask) < 0) { out.refused.push({ item_id: id, why: 'on a new-listing list, ask is the hand-over it answers: launch, rev1 or rev2' }); continue; }
+    const outcome = ADTOOL_LR_OUTCOMES.indexOf(String(X.outcome)) >= 0 ? String(X.outcome) : 'pending';
+    if (outcome === 'built' && !(part === 'new' && ask === 'launch')) { out.refused.push({ item_id: id, why: 'outcome built is for a launch hand-over of a new listing' }); continue; }
+    const revAt = outcome === 'revised' ? adtLrStamp(X.revised_at) : '';
+    if (outcome === 'revised' && !revAt) { out.refused.push({ item_id: id, why: 'a revised listing needs revised_at, the UTC time eBay took the revision' }); continue; }
+    const reason = text(X.reason, 400);
+    if (outcome === 'not_revised' && !reason) { out.refused.push({ item_id: id, why: 'a listing that was not revised needs its reason' }); continue; }
+    const given = adtLrStamp(X.given_at);
+    const v = [part, text(X.account, 60), ask, given, adtLrUkDay(given), outcome, outcome === 'revised' && ADTOOL_LR_WHAT.indexOf(String(X.what)) >= 0 ? String(X.what) : '', revAt, adtLrUkDay(revAt), text(X.title_before, 100), text(X.title_after, 100), adtLrYmd(X.rest_until), reason,
+      ADTOOL_LR_CAMPAIGN.indexOf(String(X.campaign_action)) >= 0 ? String(X.campaign_action) : '', String(X.campaign_id || '').replace(/\D/g, '').slice(0, 20), num(X.keywords), num(X.negatives), num(X.ads_removed), adtLrYmd(X.review_due), text(X.note, 600), agent];
+    stmts.push(env.DB.prepare("INSERT INTO adtool_lr_items (list_id, item_id, part, account, ask, given_at, given_day, outcome, what, revised_at, revised_day, title_before, title_after, rest_until, reason, campaign_action, campaign_id, keywords, negatives, ads_removed, review_due, note, agent, fp, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, datetime('now')) ON CONFLICT(list_id, item_id) DO UPDATE SET part = excluded.part, account = excluded.account, ask = excluded.ask, given_at = excluded.given_at, given_day = excluded.given_day, outcome = excluded.outcome, what = excluded.what, revised_at = excluded.revised_at, revised_day = excluded.revised_day, title_before = excluded.title_before, title_after = excluded.title_after, rest_until = excluded.rest_until, reason = excluded.reason, campaign_action = excluded.campaign_action, campaign_id = excluded.campaign_id, keywords = excluded.keywords, negatives = excluded.negatives, ads_removed = excluded.ads_removed, review_due = excluded.review_due, note = excluded.note, agent = excluded.agent, fp = excluded.fp, updated_at = datetime('now') WHERE adtool_lr_items.fp <> excluded.fp").bind(list, id, ...v, adtLrFp(v)));
+    out.items++;
+  }
+  const drop = lid(P.drop_list);
+  if (drop) {
+    const had = await env.DB.prepare('SELECT COUNT(*) AS n FROM adtool_lr_items WHERE list_id = ?1').bind(drop).first();
+    stmts.push(env.DB.prepare('DELETE FROM adtool_lr_items WHERE list_id = ?1').bind(drop));
+    stmts.push(env.DB.prepare('DELETE FROM adtool_lr_lists WHERE list_id = ?1').bind(drop));
+    stmts.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_LR_DROP', ?2, ?3, '', datetime('now'))").bind(agent, drop, String((had && had.n) || 0) + ' item rows'));
+    out.dropped = 1;
+  }
+  if (out.lists || out.items) stmts.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_LR_PUSH', ?2, '', ?3, datetime('now'))").bind(agent, Object.keys(partOf).slice(0, 6).join(',').slice(0, 200), out.lists + ' lists, ' + out.items + ' items, ' + out.refused.length + ' refused'));
+  if (stmts.length) await adtBatch(env, stmts);
+  return out;
+}
+const ADTOOL_LR_ROW_SQL = "SELECT x.list_id, x.part, x.item_id, x.account, x.ask, x.given_at, x.outcome, x.what, x.revised_at, x.revised_day, x.title_before, x.title_after, x.rest_until, x.reason, x.campaign_action, x.campaign_id, x.keywords, x.negatives, x.ads_removed, x.review_due, x.note, COALESCE(i.title, '') AS title, COALESCE(i.image, '') AS image, COALESCE(i.status, '') AS listing_status FROM adtool_lr_items x LEFT JOIN items_api i ON i.item_id = x.item_id";
+const ADTOOL_LR_REV_SQL = "SELECT r.item_id, r.stage, r.account, r.handed_at, r.back_at, r.back_by, r.campaign_id, r.status, r.note, COALESCE(i.title, '') AS title, COALESCE(i.image, '') AS image, COALESCE(i.status, '') AS listing_status, COALESCE(s.stage, '') AS item_stage, COALESCE(s.live_day, '') AS live_day, CASE WHEN pr.item_id IS NULL THEN 0 ELSE 1 END AS protected FROM adtool_ppc_revisions r LEFT JOIN items_api i ON i.item_id = r.item_id LEFT JOIN adtool_ppc_items s ON s.item_id = r.item_id LEFT JOIN adtool_ppc_protect pr ON pr.item_id = r.item_id AND pr.removed_at = ''";
+const ADTOOL_LR_DETAIL_SQL = "SELECT list_id, item_id, ask, outcome, what, revised_at, title_before, title_after, reason, campaign_action, campaign_id, keywords, negatives, note FROM adtool_lr_items WHERE part = 'new'";
+function adtLrRowOut(r) {
+  return { list_id: String(r.list_id), part: String(r.part || 'old'), item_id: String(r.item_id), account: String(r.account || ''), ask: String(r.ask || ''), given_at: String(r.given_at || ''), outcome: String(r.outcome || ''), what: String(r.what || ''), revised_at: String(r.revised_at || ''), revised_day: String(r.revised_day || ''),
+    title_before: String(r.title_before || ''), title_after: String(r.title_after || ''), rest_until: String(r.rest_until || ''), reason: String(r.reason || ''), campaign_action: String(r.campaign_action || ''), campaign_id: String(r.campaign_id || ''), keywords: Number(r.keywords) || 0, negatives: Number(r.negatives) || 0, ads_removed: Number(r.ads_removed) || 0,
+    review_due: String(r.review_due || ''), note: String(r.note || ''), title: String(r.title || '').slice(0, 80), image: String(r.image || ''), listing_status: String(r.listing_status || '') };
+}
+async function adtLrAll(env, sql, binds) { const st = env.DB.prepare(sql); return ((await ((binds && binds.length) ? st.bind(...binds) : st).all()).results || []); }
+async function adtLrHistoryOf(env, cond, binds) {
+  /* the revisions of the listings one answer shows. cond: an SQL test on item_id, its binds numbered from ?1 */
+  const old = await adtLrAll(env, "SELECT item_id, revised_at, list_id FROM adtool_lr_items WHERE part = 'old' AND outcome = 'revised' AND revised_at <> '' AND " + cond + ' LIMIT 20000', binds);
+  const back = await adtLrAll(env, "SELECT item_id, stage, status, back_at FROM adtool_ppc_revisions WHERE status = 'back' AND stage IN ('rev1', 'rev2') AND " + cond + ' LIMIT 20000', binds);
+  const kept = {};
+  for (const r of await adtLrAll(env, "SELECT item_id, ask FROM adtool_lr_items WHERE part = 'new' AND outcome = 'not_revised' AND " + cond + ' LIMIT 20000', binds)) kept[String(r.item_id) + '|' + String(r.ask)] = true;
+  return adtLrHistory(old, back, kept);
+}
+async function adtLrBoard(env) {
+  await adtLrSchema(env); await adtPpcSchema(env);
+  const num = v => Number(v) || 0, pad = n => String(n).padStart(2, '0');
+  const nowMs = Date.now(), uk = adtUkParts(nowMs), today = uk.date, yesterday = adtAddDays(today, -1), month = today.slice(0, 7);
+  /* ---- OLD listings: the lists the owner gave ---- */
+  const lists = await adtLrAll(env, 'SELECT list_id, part, given_at, given_day, title, asked, accounts, items_given, status, page_url, note, agent FROM adtool_lr_lists ORDER BY given_at DESC, list_id LIMIT 1000');
+  const light = await adtLrAll(env, 'SELECT list_id, part, item_id, account, ask, outcome, what, given_at, given_day, revised_at, revised_day, rest_until, review_due, campaign_action, ads_removed, reason FROM adtool_lr_items LIMIT ?1', [ADTOOL_LR.light]);
+  const S = adtLrSummary(light, today), T = S.totals, titles = {};
+  for (const L of lists) titles[String(L.list_id)] = String(L.title || '');
+  const listRows = lists.filter(L => String(L.part || 'old') === 'old').map(L => {
+    const c = S.per_list[String(L.list_id)] || {};
+    return { list_id: String(L.list_id), given_at: String(L.given_at || ''), given_day: String(L.given_day || ''), title: String(L.title || ''), asked: String(L.asked || ''), accounts: String(L.accounts || ''), items_given: num(L.items_given), status: String(L.status || ''), page_url: String(L.page_url || ''), note: String(L.note || ''), agent: String(L.agent || ''),
+      n: num(c.n), revised: num(c.revised), not_revised: num(c.not_revised), pending: num(c.pending), title_changed: num(c.title_changed), campaigns_built: num(c.campaigns_built), ads_removed: num(c.ads_removed), first_at: String(c.first_at || ''), last_at: String(c.last_at || '') };
+  });
+  T.lists = listRows.length;
+  const recent = (await adtLrAll(env, ADTOOL_LR_ROW_SQL + " WHERE x.part = 'old' AND x.outcome = 'revised' ORDER BY x.revised_at DESC, x.item_id LIMIT ?1", [ADTOOL_LR.recent])).map(adtLrRowOut);
+  const open = (await adtLrAll(env, ADTOOL_LR_ROW_SQL + " WHERE x.part = 'old' AND x.outcome <> 'revised' ORDER BY x.given_at DESC, x.item_id LIMIT ?1", [ADTOOL_LR.open])).map(adtLrRowOut);
+  /* ---- NEW listings: the portal's own hand-over, read and never written ---- */
+  const revLight = await adtLrAll(env, 'SELECT item_id, stage, status, handed_at, back_at FROM adtool_ppc_revisions LIMIT ?1', [ADTOOL_LR.light]);
+  const openRevs = await adtLrAll(env, "SELECT r.item_id, r.stage, r.status, r.handed_at, r.note, COALESCE(i.status, '') AS listing_status, COALESCE(s.stage, '') AS item_stage, CASE WHEN pr.item_id IS NULL THEN 0 ELSE 1 END AS protected FROM adtool_ppc_revisions r LEFT JOIN items_api i ON i.item_id = r.item_id LEFT JOIN adtool_ppc_items s ON s.item_id = r.item_id LEFT JOIN adtool_ppc_protect pr ON pr.item_id = r.item_id AND pr.removed_at = '' WHERE r.status <> 'back' LIMIT 8000");
+  const detail = {}, kept = {};
+  for (const r of light) if (String(r.part) === 'new') { const k = String(r.item_id) + '|' + String(r.ask); detail[k] = { outcome: String(r.outcome || '') }; if (String(r.outcome) === 'not_revised') kept[k] = true; }
+  const F = adtLrFreshSummary(revLight, openRevs, detail, today, nowMs);
+  const shown = await adtLrAll(env, ADTOOL_LR_REV_SQL + " WHERE r.item_id IN (SELECT item_id FROM adtool_ppc_revisions GROUP BY item_id ORDER BY MAX(CASE WHEN COALESCE(back_at, '') <> '' THEN back_at ELSE handed_at END) DESC LIMIT ?1) OR r.item_id IN (SELECT item_id FROM adtool_ppc_revisions WHERE status <> 'back' AND handed_at >= ?2) LIMIT 4000", [ADTOOL_LR.fresh, adtUtcStamp(nowMs - ADTOOL_LR.fresh_open_days * 86400000)]);
+  const freshRows = adtLrFreshRows(shown, await adtLrAll(env, ADTOOL_LR_DETAIL_SQL + ' ORDER BY given_at DESC LIMIT 4000'), nowMs);
+  /* ---- both roads together: every revision of every listing, and the day-by-day line ---- */
+  const H = adtLrHistory(light, revLight, kept);
+  let twice = 0; for (const id of Object.keys(H)) if (H[id].length >= 2) twice++;
+  const history = {}, want = {};
+  for (const r of recent) want[r.item_id] = 1;
+  for (const r of open) want[r.item_id] = 1;
+  for (const r of freshRows) want[r.item_id] = 1;
+  for (const id of Object.keys(want)) if (H[id]) history[id] = H[id];
+  const days = [];
+  for (let i = 34; i >= 0; i--) { const d = adtAddDays(today, -i), nd = F.days[d] || {}; days.push({ day: d, old: S.day_rev[d] || 0, rev1: nd.rev1 || 0, rev2: nd.rev2 || 0, built: nd.built || 0, given: S.day_given[d] || 0, sunday: adtWeekdayOf(d) === 6 }); }
+  const wd = adtLrWorkingDays(month + '-01', today);
+  return { what: 'board', now_uk: today + ' ' + pad(uk.hour) + ':' + pad(uk.minute), today: today, yesterday: yesterday, month: month, working_days_month: wd,
+    all: { revised_today: T.revised_today + F.totals.revised_today, revised_yesterday: T.revised_yesterday + F.totals.revised_yesterday, revised_month: T.revised_month + F.totals.revised_month, per_working_day: wd ? Math.round((T.revised_month + F.totals.revised_month) / wd * 10) / 10 : null, listings_revised: Object.keys(H).length, revised_twice: twice },
+    old: { totals: T, lists: listRows, recent: recent, open: open, by_account: S.by_account, reasons: S.reasons, months: S.months.slice(0, 18), reviews: S.reviews.slice(0, 60), rest_free: S.rest_free.slice(0, 60) },
+    fresh: { totals: F.totals, rows: freshRows, shown: freshRows.length },
+    history: history, list_titles: titles, days: days, sales_days: ADTOOL_LR.sales_days, limits: { recent: ADTOOL_LR.recent, open: ADTOOL_LR.open, fresh: ADTOOL_LR.fresh }, computed_at: new Date().toISOString(),
+    rules: { old: 'a list the owner gives the revision agent: every listing on it is written down when it is given, and again with what was done and when, or with the reason it was not revised', fresh: 'a new listing the portal hands over by itself: its keyword campaign at launch, the first revision at 72 hours, the second at 7 days', day: 'today, yesterday and this month are UK days; times are UK time', month: 'the monthly average divides by working days: Sunday is not one', ebay: 'this page only reads; nothing on it sends anything to eBay' } };
+}
+async function adtLrSales(env, p) {
+  /* one list's revised listings: orders in the 14 whole days before the revision day against the days after it */
+  const list = String((p && p.list_id) || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(list)) throw new Error('SAY: give the list');
+  const today = adtUkParts(Date.now()).date, upto = adtAddDays(today, -1), span = ADTOOL_LR.sales_days;
+  const its = await adtLrAll(env, "SELECT item_id, revised_day FROM adtool_lr_items WHERE list_id = ?1 AND outcome = 'revised' AND revised_day <> '' LIMIT ?2", [list, ADTOOL_LR.list_rows]);
+  const out = { what: 'sales', list_id: list, days: span, upto: upto, items: {}, computed_at: new Date().toISOString() };
+  if (!its.length) return out;
+  let lo = ''; for (const r of its) { const d = adtAddDays(String(r.revised_day), -span); if (!lo || d < lo) lo = d; }
+  const per = {};
+  for (const ch of adtChunks(its.map(r => String(r.item_id)))) for (const r of await adtLrAll(env, 'SELECT item_id, local_date AS d, COUNT(*) AS o, SUM(qty) AS u FROM adtool_orders WHERE item_id IN ' + adtInList(ch, 2) + " AND local_date >= ?1 AND local_date <= ?2 AND status <> 'CANCELLED' GROUP BY item_id, local_date", [lo, upto].concat(ch))) (per[String(r.item_id)] = per[String(r.item_id)] || []).push(r);
+  for (const r of its) out.items[String(r.item_id)] = adtLrSalesSplit(String(r.revised_day), per[String(r.item_id)] || [], upto, span);
+  return out;
+}
+async function adtLrRead(env, p) {
+  /* the page's reads: the board, one list's listings, one listing's whole record, the revisions of a day or a month, a list's orders */
+  const P = p || {}, what = String(P.what || 'board');
+  if (what === 'board') return adtLrBoard(env);
+  await adtLrSchema(env); await adtPpcSchema(env);
+  const nowMs = Date.now();
+  if (what === 'sales') return adtLrSales(env, P);
+  if (what === 'list') {
+    const list = String(P.list_id || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{2,63}$/.test(list)) throw new Error('SAY: give the list');
+    const L = await env.DB.prepare('SELECT list_id, part, given_at, title, asked, accounts, items_given, status, page_url, note FROM adtool_lr_lists WHERE list_id = ?1').bind(list).first();
+    if (!L) throw new Error('SAY: that list is not on record');
+    const rows = (await adtLrAll(env, ADTOOL_LR_ROW_SQL + " WHERE x.list_id = ?1 ORDER BY CASE x.outcome WHEN 'pending' THEN 0 WHEN 'not_revised' THEN 1 ELSE 2 END, x.revised_at DESC, x.item_id LIMIT ?2", [list, ADTOOL_LR.list_rows])).map(adtLrRowOut);
+    return { what: 'list', list: L, rows: rows, history: await adtLrHistoryOf(env, 'item_id IN (SELECT item_id FROM adtool_lr_items WHERE list_id = ?1)', [list]), computed_at: new Date().toISOString() };
+  }
+  if (what === 'item') {
+    const id = String(P.item_id || '').replace(/\D/g, '');
+    if (!/^\d{9,14}$/.test(id)) throw new Error('SAY: give the eBay item number');
+    const it = await env.DB.prepare('SELECT item_id, account, title, image, status, price FROM items_api WHERE item_id = ?1').bind(id).first();
+    const rows = (await adtLrAll(env, ADTOOL_LR_ROW_SQL + " WHERE x.item_id = ?1 AND x.part = 'old' ORDER BY x.given_at DESC, x.list_id LIMIT 200", [id])).map(adtLrRowOut);
+    const fresh = adtLrFreshRows(await adtLrAll(env, ADTOOL_LR_REV_SQL + ' WHERE r.item_id = ?1 LIMIT 10', [id]), await adtLrAll(env, ADTOOL_LR_DETAIL_SQL + ' AND item_id = ?1 LIMIT 20', [id]), nowMs);
+    const titles = {};
+    for (const r of await adtLrAll(env, 'SELECT list_id, title FROM adtool_lr_lists WHERE list_id IN (SELECT list_id FROM adtool_lr_items WHERE item_id = ?1)', [id])) titles[String(r.list_id)] = String(r.title || '');
+    return { what: 'item', item_id: id, listing: it ? { account: String(it.account || ''), title: String(it.title || ''), image: String(it.image || ''), status: String(it.status || ''), price: it.price == null ? null : Number(it.price) } : null, rows: rows, fresh: fresh[0] || null, history: await adtLrHistoryOf(env, 'item_id = ?1', [id]), list_titles: titles, computed_at: new Date().toISOString() };
+  }
+  if (what === 'range') {
+    const from = adtLrYmd(P.from), to = adtLrYmd(P.to) || from;
+    if (!from || to < from) throw new Error('SAY: give the day');
+    if (Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000) > ADTOOL_LR.range_days) throw new Error('SAY: at most ' + ADTOOL_LR.range_days + ' days at once');
+    const a = adtUkDayUtcBounds(from), b = adtUkDayUtcBounds(to);
+    if (!a || !b) throw new Error('SAY: give the day');
+    const rows = (await adtLrAll(env, ADTOOL_LR_ROW_SQL + " WHERE x.part = 'old' AND x.outcome = 'revised' AND x.revised_day >= ?1 AND x.revised_day <= ?2 ORDER BY x.revised_at DESC, x.item_id LIMIT ?3", [from, to, ADTOOL_LR.range_rows])).map(adtLrRowOut);
+    const sub = "SELECT item_id FROM adtool_ppc_revisions WHERE status = 'back' AND back_at >= ?1 AND back_at < ?2";
+    const fresh = adtLrFreshRows(await adtLrAll(env, ADTOOL_LR_REV_SQL + ' WHERE r.item_id IN (' + sub + ') LIMIT 4000', [a[0], b[1]]), await adtLrAll(env, ADTOOL_LR_DETAIL_SQL + ' AND item_id IN (' + sub + ') LIMIT 4000', [a[0], b[1]]), nowMs);
+    const titles = {};
+    for (const r of await adtLrAll(env, "SELECT list_id, title FROM adtool_lr_lists WHERE list_id IN (SELECT list_id FROM adtool_lr_items WHERE part = 'old' AND revised_day >= ?1 AND revised_day <= ?2)", [from, to])) titles[String(r.list_id)] = String(r.title || '');
+    return { what: 'range', from: from, to: to, utc: [a[0], b[1]], rows: rows, capped: rows.length >= ADTOOL_LR.range_rows, fresh: fresh,
+      history: await adtLrHistoryOf(env, "item_id IN (SELECT item_id FROM adtool_lr_items WHERE part = 'old' AND revised_day >= ?1 AND revised_day <= ?2 UNION SELECT item_id FROM adtool_ppc_revisions WHERE status = 'back' AND back_at >= ?3 AND back_at < ?4)", [from, to, a[0], b[1]]), list_titles: titles, computed_at: new Date().toISOString() };
+  }
+  throw new Error('SAY: unknown view');
 }
 /* ---- THE NIGHTLY CHANGES REPORT (owner, 22 Dec: "develop the changes report every night") -------------------
    Every action the rules took in a UK day, item by item, with eBay's answer and the listing's CPC spend since the
@@ -47483,6 +47851,15 @@ const ROUTES = {
       try { await adtPeakCacheClear(env, String(st.account || '')); await adtPeakCacheClear(env, ''); await adtListingCacheClear(env, id); } catch (e) {}
       return { ok: true, item_id: id, stage_was: stage, stage_now: next, fresh_budget_gbp: ADTOOL_PPC.stage_gbp, sqr_campaign_id: cid || '', peak_row_widened: rowChanged, on_air: 'the hold is lifted; the quarter-hourly switch puts the ad on at its next tick inside its hours (nothing is sent by this call)' };
     },
+  },
+  /* 24 Dec (owner: "whatever revisions you do, all of it is on record"): the revision agent's own track record. The agent
+     writes the lists it was given and what became of every listing on them; the Listing revisions page reads it.
+     Nothing here touches eBay, an ad or a rule. Named ads*, never adtool*. */
+  adsListingRevisionsPush: {
+    auth: 'sync', fn: async (p, ctx) => adtLrPush(ctx.env, p || {}),
+  },
+  adsListingRevisions: {
+    auth: 'sync', fn: async (p, ctx) => adtLrRead(ctx.env, p || {}),
   },
   adsPpcDryRun: {
     auth: 'sync', fn: async (p, ctx) => adtPpcDryRun(ctx.env, p || {}),
