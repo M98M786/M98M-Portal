@@ -27947,6 +27947,8 @@ const ADTOOL_PPC = {
   /* Rule 18 (owner, 23 Dec): the bid a keyword or a per-item Smart campaign earns over kw_days, highest band first */
   kw_days: 7, kw_bands: [[5, '0.25'], [4, '0.20'], [3, '0.15'], [0, '0.10']], kw_cps_gbp: 2, kw_min_spend_down_gbp: 1, kw_step_hours: 24,
   kw_cap_run: 400, kw_cpc_cap_run: 60, kw_run_from_hour: 6, kw_run_to_hour: 21, kw_pull_every_hours: 2,
+  /* 24 Dec, first live run: eBay refuses a Smart campaign's max CPC under 0.20 (36163: 0.20 taken, 0.15 and 0.10 refused 88 times) */
+  kw_smart_floor: '0.20',
   /* the night (owner, 23 Dec: every CPC ad off 22:00 to 07:01): requests a run may spend, the rest owed to the next continuation */
   night_all: true, night_requests_per_run: 300, dawn_requests_per_run: 300, dawn_verify_per_run: 250,
   /* 24 Dec (owner): a new listing's first campaign is built by the revision agent on relevant keywords and runs all day;
@@ -28156,13 +28158,14 @@ function adtKwTargetFor(row, P) {
   if (spend <= 0 && revenue <= 0) { out.why = 'no spend and no sale in the window: nothing to judge'; return out; }
   const band = adtKwBand(roas, cps, C);
   if (band == null) { out.why = 'no band'; return out; }
-  const target = Number(band);
-  if (Math.abs(target - bid) < 0.005) { out.why = 'already at ' + band + ' (' + fig() + ')'; return out; }
-  if (target > bid) { out.to = band; out.dir = 'up'; out.why = fig() + ' earns ' + band; }
+  let target = Number(band), tband = band;
+  if (row.floor != null && target < Number(row.floor)) { target = Number(row.floor); tband = String(row.floor); if (bid <= target + 0.005) { out.why = 'would earn ' + band + ' but eBay\u2019s floor for this campaign is ' + tband + ' (' + fig() + ')'; return out; } }
+  if (Math.abs(target - bid) < 0.005) { out.why = 'already at ' + tband + ' (' + fig() + ')'; return out; }
+  if (target > bid) { out.to = tband; out.dir = 'up'; out.why = fig() + ' earns ' + tband; }
   else {
     if (row.protected) { out.why = 'protected top seller: never lowered (' + fig() + ')'; return out; }
     if (spend < C.kw_min_spend_down_gbp) { out.why = 'under £' + C.kw_min_spend_down_gbp + ' spent in the window: not lowered on noise'; return out; }
-    out.to = band; out.dir = 'down'; out.why = fig() + ' earns ' + band;
+    out.to = tband; out.dir = 'down'; out.why = fig() + ' earns ' + band + (tband !== band ? ', held at eBay\u2019s floor ' + tband : '');
   }
   const lastMs = row.last_at ? Date.parse(String(row.last_at).replace(' ', 'T') + (/[Zz]$/.test(String(row.last_at)) ? '' : 'Z')) : 0;
   if (lastMs && (Number(row.now_ms) - lastMs) < C.kw_step_hours * 3600000) { out.held = true; out.why += '; moved within the last ' + C.kw_step_hours + ' h, waits'; }
@@ -29578,7 +29581,7 @@ async function adtKwJudge(env, acct) {
     for (const ch of adtChunks(smart)) for (const r of ((await env.DB.prepare("SELECT campaign_id, ROUND(SUM(spend), 2) AS sp, ROUND(SUM(revenue), 2) AS rv, SUM(clicks) AS cl, SUM(units) AS un FROM adtool_ads_daily WHERE account = ?1 AND family = 'cpc' AND day >= ?2 AND campaign_id IN " + adtInList(ch, 2) + ' GROUP BY campaign_id').bind(acct, from, ...ch).all()).results || [])) daily[String(r.campaign_id)] = r;
     for (const cid of smart) {
       const d = daily[cid] || {}, item = itemOf(cid), st = steps[cid + '|'];
-      const t = adtKwTargetFor({ bid: camps[cid].max_cpc, clicks: d.cl, sales: d.un, spend: d.sp, revenue: d.rv, protected: !!PR[item], under_test: underTest(item), last_at: st ? st.last_at : '', now_ms: nowMs }, P);
+      const t = adtKwTargetFor({ bid: camps[cid].max_cpc, clicks: d.cl, sales: d.un, spend: d.sp, revenue: d.rv, protected: !!PR[item], under_test: underTest(item), last_at: st ? st.last_at : '', now_ms: nowMs, floor: P.kw_smart_floor }, P);
       if (!t.to || t.held) { skip('smart: ' + (t.held ? 'moved within 24 h' : t.why)); continue; }
       plan.campaigns.push({ campaign_id: cid, campaign: camps[cid].name.slice(0, 60), item_id: item, from: Number(camps[cid].max_cpc), to: t.to, dir: t.dir, roas: t.roas, cps: t.cps, clicks: Number(d.cl) || 0, sales: Number(d.un) || 0, spend: Number(d.sp) || 0, revenue: Number(d.rv) || 0, protected: !!PR[item], why: t.why });
     }
@@ -29608,8 +29611,9 @@ async function adtKwApply(env, plan, opts) {
     const what = kind === 'kw' ? 'keyword "' + x.keyword + '" (' + x.match_type + ') ' : 'Smart max CPC ';
     rows.push(adtPpcEventStmt(env, { item_id: x.item_id || '', account: acct, rule: 'R18', event: ev, reason: (what + Number(x.from).toFixed(2) + ' -> ' + x.to + ': ' + x.why + (ok ? '' : (err ? ' | ' + err : ''))).slice(0, 400), detail: { campaign: x.campaign, keyword_id: x.keyword_id || '', from: x.from, to: x.to, roas: x.roas, cps: x.cps, clicks: x.clicks, sales: x.sales, spend: x.spend, revenue: x.revenue }, campaign_id: x.campaign_id, sent: ok ? 1 : 0, http_status: http || 0, mode: mode }));
     rows.push(env.DB.prepare("INSERT INTO adtool_apply_log (day, account, item_id, campaign_id, decision_id, op, payload_json, mode, http_status, response, undo_json, at) VALUES (?1, ?2, ?3, ?4, 'ppc', ?5, ?6, ?7, ?8, ?9, ?10, datetime('now'))").bind(day, acct, String(x.item_id || ''), String(x.campaign_id), kind === 'kw' ? 'kw_bid' : 'max_cpc', JSON.stringify(body || { keyword_id: x.keyword_id, to: x.to }).slice(0, 1500), mode, http || 0, (ok ? 'ok' : String(err || '')).slice(0, 300), JSON.stringify(kind === 'kw' ? { op: 'kw_bid', campaign_id: x.campaign_id, keyword_id: x.keyword_id, to: Number(x.from).toFixed(2) } : { op: 'max_cpc', campaign_id: x.campaign_id, to: Number(x.from).toFixed(2) })));
+    /* a move eBay took, or one it refused, is written to the step table either way: a refusal then waits the same 24 h instead of being sent again every half hour */
+    if (ok || mode === 'live') rows.push(env.DB.prepare("INSERT INTO adtool_kw_steps (account, campaign_id, keyword_id, item_id, last_at, from_bid, to_bid, steps) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, 1) ON CONFLICT(account, campaign_id, keyword_id) DO UPDATE SET item_id = excluded.item_id, last_at = datetime('now'), from_bid = excluded.from_bid, to_bid = excluded.to_bid, steps = adtool_kw_steps.steps + 1").bind(acct, String(x.campaign_id), kind === 'kw' ? String(x.keyword_id) : '', String(x.item_id || ''), Number(x.from), ok ? Number(x.to) : Number(x.from)));
     if (ok) {
-      rows.push(env.DB.prepare("INSERT INTO adtool_kw_steps (account, campaign_id, keyword_id, item_id, last_at, from_bid, to_bid, steps) VALUES (?1, ?2, ?3, ?4, datetime('now'), ?5, ?6, 1) ON CONFLICT(account, campaign_id, keyword_id) DO UPDATE SET item_id = excluded.item_id, last_at = datetime('now'), from_bid = excluded.from_bid, to_bid = excluded.to_bid, steps = adtool_kw_steps.steps + 1").bind(acct, String(x.campaign_id), kind === 'kw' ? String(x.keyword_id) : '', String(x.item_id || ''), Number(x.from), Number(x.to)));
       if (kind === 'kw') rows.push(env.DB.prepare('UPDATE adtool_kw_week SET bid = ?4 WHERE account = ?1 AND campaign_id = ?2 AND keyword_id = ?3').bind(acct, String(x.campaign_id), String(x.keyword_id), Number(x.to)));
       else rows.push(env.DB.prepare('UPDATE campaigns SET funding_json = ?3 WHERE account = ?1 AND campaign_id = ?2').bind(acct, String(x.campaign_id), JSON.stringify(Object.assign({ fundingModel: 'COST_PER_CLICK' }, adtKwCpcBody(x.to)))));
     }
