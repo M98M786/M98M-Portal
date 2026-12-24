@@ -30218,9 +30218,12 @@ async function adtLrBoard(env) {
   /* ---- NEW listings: the portal's own hand-over, read and never written ---- */
   const revLight = await adtLrAll(env, 'SELECT item_id, stage, status, handed_at, back_at FROM adtool_ppc_revisions LIMIT ?1', [ADTOOL_LR.light]);
   const openRevs = await adtLrAll(env, "SELECT r.item_id, r.stage, r.status, r.handed_at, r.note, COALESCE(i.status, '') AS listing_status, COALESCE(s.stage, '') AS item_stage, CASE WHEN pr.item_id IS NULL THEN 0 ELSE 1 END AS protected FROM adtool_ppc_revisions r LEFT JOIN items_api i ON i.item_id = r.item_id LEFT JOIN adtool_ppc_items s ON s.item_id = r.item_id LEFT JOIN adtool_ppc_protect pr ON pr.item_id = r.item_id AND pr.removed_at = '' WHERE r.status <> 'back' LIMIT 8000");
-  const detail = {}, kept = {};
-  for (const r of light) if (String(r.part) === 'new') { const k = String(r.item_id) + '|' + String(r.ask); detail[k] = { outcome: String(r.outcome || '') }; if (String(r.outcome) === 'not_revised') kept[k] = true; }
+  const detail = {}, kept = {}; let revCamps = 0;
+  for (const r of light) if (String(r.part) === 'new') { const k = String(r.item_id) + '|' + String(r.ask); detail[k] = { outcome: String(r.outcome || '') }; if (String(r.outcome) === 'not_revised') kept[k] = true; if (String(r.campaign_action) === 'sqr_built' && String(r.ask) !== 'launch') revCamps++; }
   const F = adtLrFreshSummary(revLight, openRevs, detail, today, nowMs);
+  /* a keyword campaign the agent built at a 72-hour or 7-day hand-over: the listings that went live before the launch hand-over
+     existed got theirs there, so "built" at launch alone would read 0 for work that was done */
+  F.totals.campaigns_at_revision = revCamps;
   const shown = await adtLrAll(env, ADTOOL_LR_REV_SQL + " WHERE r.item_id IN (SELECT item_id FROM adtool_ppc_revisions GROUP BY item_id ORDER BY MAX(CASE WHEN COALESCE(back_at, '') <> '' THEN back_at ELSE handed_at END) DESC LIMIT ?1) OR r.item_id IN (SELECT item_id FROM adtool_ppc_revisions WHERE status <> 'back' AND handed_at >= ?2) LIMIT 4000", [ADTOOL_LR.fresh, adtUtcStamp(nowMs - ADTOOL_LR.fresh_open_days * 86400000)]);
   const freshRows = adtLrFreshRows(shown, await adtLrAll(env, ADTOOL_LR_DETAIL_SQL + ' ORDER BY given_at DESC LIMIT 4000'), nowMs);
   /* ---- both roads together: every revision of every listing, and the day-by-day line ---- */

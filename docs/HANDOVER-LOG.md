@@ -2391,3 +2391,8 @@ agent's own log, and for the older ones the log holds the day and not the time t
 now takes `given_day` alone (the UK day) for a list or a listing, with `given_at` left empty: the day is counted in the
 day and month figures, the turnaround (given to revised) is not worked out from it, and such a list sorts by its day.
 The row read carries `given_day`. No DDL change. Two more checks on the SQLite run (24 of 24).
+
+**22:40 UTC, a count the board lacked.** The new part's totals now carry `campaigns_at_revision`: the keyword campaigns
+the agent built at a 72-hour or 7-day hand-over, counted from the detail it wrote (`campaign_action` `sqr_built` on a
+`rev1` or `rev2` row). The listings that went live before the launch hand-over existed got their campaign there, so the
+launch count alone read 0 for work that was done. No DDL change. One more check on the SQLite run (25 of 25).
