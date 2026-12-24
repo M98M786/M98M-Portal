@@ -2396,3 +2396,32 @@ The row read carries `given_day`. No DDL change. Two more checks on the SQLite r
 the agent built at a 72-hour or 7-day hand-over, counted from the detail it wrote (`campaign_action` `sqr_built` on a
 `rev1` or `rev2` row). The listings that went live before the launch hand-over existed got their campaign there, so the
 launch count alone read 0 for work that was done. No DDL change. One more check on the SQLite run (25 of 25).
+
+## 2026-12-24 23:20 UTC · MAC · THE FIRST ALL-ADS NIGHT, and the hole it showed: ads that turn on after 21:59 (15ae5cb)
+
+- **The night ran as built.** 21:59: 1,919 CPC ads on 1,218 listings stored as they stood (246 on a peak list, 972 all day, 99
+  protected top sellers paused with the rest); first slice 846 listings / 294 campaigns / 300 requests, 247 ads owed; 22:03
+  continuation 247 listings / 247 campaigns, nothing owed. R16 events 1,093 sent, 0 refused (Amna 320, Hafiza 273, Saif 272,
+  Sir Hasib 117, Azhar 90, ABRT 21). eBay read-back of 78 paused ads across three boost campaigns and three single-ad
+  campaigns: 78 PAUSED. The 22:37 protect refresh left the night alone (no PROTECT resume after 21:59). The quarter-hour
+  switch's one send after 21:45 was a PAUSE at the 22:00 boundary (audit: 840148528842 ACTIVE → PAUSED). No errors.
+  `adtool_ppc_night`, `adtool_peak_items` and `adtool_apply_log` are NOT in backupDump's allow-list (header None) — the night
+  is read through the day report's night block, the R16 event list and the job notes; `audit` is dumpable (page with offset).
+- **The hole:** the revision agent (the owner's Windows Claude) built new `SQR <id> <title>` campaigns for Azhar Bhai listings
+  during the night (170609832016…838016, synced 22:09–22:4x) — rev2 under the 23 Dec recipe, which builds a campaign, with no
+  start time — and their ads went live at once. The night cannot pause an ad that did not exist at 21:59; by 22:37 five were
+  running, and the hourly read them as CPC beside Dynamic (five R15 "double" removals from Top Listings Dynamic — by design).
+- **Fix (15ae5cb, deployed 23:05, gate 36 = 36 vs 5f153d2):** while the night is open (22:00–07:00 UK and tonight's record
+  exists), `adtPpcHourlyPlan` sweeps every CPC ad on the main accounts that is ACTIVE with no row on the night's record
+  (new ad, or one a hand added): pauses it (kind night, so quiet hours do not refuse), writes a night row as it stood (ACTIVE,
+  paused 1 / or pause_http -1 with the refusal) so the 07:01 dawn restores it, an R16 'night' event "turned on after 21:59",
+  and keeps it out of that run's gap and doubles tests; at most 100 campaigns a run. A hand's re-activation of an ad the night
+  already paused is not swept (its row exists; the dawn resends ACTIVE to it anyway). The quarter-hour switch turns nothing ON
+  while the night is open (`nightDark`; note "not turned on: the night is open until 07:01"). The hourly note's "N of them
+  peak-list rows with no real CPC ad" now counts only rows that became gaps (it read "16 of 9"). Run by hand at 23:12: **6 of
+  6 ads turned on after 21:59 paused in 6 campaigns**; eBay read-back of the five: PAUSED. Night row now 1,925 ads / 1,303
+  paused. Three pins: the hourly's test slices widened to the whole function (the sweep pushed the gap loop past 9,000 chars),
+  the order anchor set on the gap loop's own sweep check (a `for (const it of items)` also opens the management-pause pass).
+- **For the owner:** the agent should give a campaign built at night a 09:00 start (prescript v2 says so for launches; the rev2
+  recipe in v1 did not) — until then the sweep pauses such ads within the hour and the dawn brings them back. The dawn check
+  (07:45 UTC) and the overnight-spend proof (08:35 UTC, carry vs £98 / £131 / £55) are scheduled in this session.
