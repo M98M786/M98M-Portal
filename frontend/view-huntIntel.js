@@ -258,8 +258,13 @@
     if (had) { HI.data = had; hiPaintAll(); }
     else if (HI.data && (p.q || p.kw)) { HI.loading = true; hiPaintBody(); }
     else if (!HI.data && HI.win) hiPaintAll();
-    hiLoadWin(force);
-    api('hiBoard', p).then(function (d) {
+    /* 24 Dec (measured live: 7 s for the first answer on a fresh engine, because both questions arrived together and
+       each did the engine's start-up work): while the winners are the view on screen the board is asked for when
+       they have answered, so a fresh engine starts up once; on any other view, or in a search, the board goes at once */
+    var winAsk = hiLoadWin(force);
+    var askBoard = function () {
+     if (seq !== HI_SEQ) return;                        /* a newer search has started while the winners were on their way */
+     api('hiBoard', p).then(function (d) {
       if (seq !== HI_SEQ) return;                       /* a newer search is on its way */
       var wasLoading = HI.loading; HI.loading = false; HI.boardErr = '';
       if (typeof cacheWrite === 'function') { try { cacheWrite('hiBoard', p, d); } catch (e) {} }
@@ -274,13 +279,15 @@
       /* the winners are on screen: they stay; the board's failure is said once, and again where the board is asked for */
       if (HI.win && HI.tab === 'opps' && HI.view === 'win' && $('hiAllN')) { toast('The winners are shown. The full board could not load: ' + e.message); return; }
       hiPaintBody();
-    });
+     });
+    };
+    if (winAsk && HI.tab === 'opps' && HI.view === 'win' && !p.q && !p.kw) winAsk.then(askBoard, askBoard); else askBoard();
   }
   /* the drop-ship winners (the view Opportunities opens on): its own answer, kept two minutes */
   function hiLoadWin(force) {
-    if (!force && HI.win && HI.winPreset === HI.preset && Date.now() - (HI.winAt || 0) < 120000) return;
+    if (!force && HI.win && HI.winPreset === HI.preset && Date.now() - (HI.winAt || 0) < 120000) return null;
     var preset = HI.preset;
-    api('hiWinners', { preset: preset }).then(function (d) {
+    return api('hiWinners', { preset: preset }).then(function (d) {
       if (preset !== HI.preset) return;
       /* the same winners again (the device's copy was already on screen) are not redrawn: a redraw closes an open row */
       var same = !!(HI.win && HI.winPreset === preset && HI.painted === 'opps' && $('hiAllN') && JSON.stringify(HI.win.rows) === JSON.stringify(d.rows));

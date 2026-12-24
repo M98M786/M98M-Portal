@@ -35777,9 +35777,18 @@ async function hiContext(env) {
 }
 function hiFirstNumber(s) { const m = String(s == null ? '' : s).replace(/[\u00a3$,]/g, '').match(/\d+(?:\.\d+)?/); return m ? Number(m[0]) : 0; }
 const HI_STOP = { the: 1, and: 1, for: 1, with: 1, new: 1, set: 1, pcs: 1, pack: 1, uk: 1, free: 1, of: 1, to: 1, in: 1, on: 1, a: 1, an: 1, x: 1, by: 1, from: 1, or: 1, your: 1, our: 1, you: 1, is: 1, it: 1, at: 1, pc: 1, pce: 1, piece: 1, pieces: 1, lot: 1, kit: 1, hot: 1, sale: 1, quality: 1, high: 1, best: 1, top: 1, 2024: 1, 2025: 1, 2026: 1 };
+/* 24 Dec 2026 (measured live: the first call on a fresh engine took 7 s): a fresh engine reads every title we have ever
+   listed through this, some 40,000 of them, and that was most of the wait. The same words in the same order as the
+   plain version (lower case, runs of a-z and 0-9, longer than 2, not a stop word, each once), read letter by letter
+   instead of through a pattern and a throw-away object: about five times quicker. The suite pins the two together. */
 function hiTokens(s) {
-  const seen = {}, out = [];
-  for (const w of String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ')) { if (w.length > 2 && !HI_STOP[w] && !seen[w]) { seen[w] = 1; out.push(w); } }
+  const t = String(s || '').toLowerCase(), out = [], n = t.length;
+  let st = -1;
+  for (let i = 0; i <= n; i++) {
+    const c = i < n ? t.charCodeAt(i) : 0;
+    if ((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) { if (st < 0) st = i; }
+    else if (st >= 0) { if (i - st > 2) { const w = t.slice(st, i); if (!HI_STOP[w] && out.indexOf(w) < 0) out.push(w); } st = -1; }
+  }
   return out;
 }
 /* 24 Dec 2026 (measured on the live board: 5 s an answer, a 12 s time-out on a cold start): this ran 1.3 million times

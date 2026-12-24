@@ -2297,3 +2297,31 @@ count, the hourly tracker's first-reading pick and the nightly sweeps; the owner
 
 **Rule for the next hand.** Never loop a board row over `fleet.items`, `fleet.hunts` or the policy list: ask `hiIdxNear`
 first. `hiSim`'s result is pinned by the suite to the plain sum; keep the order of its two loops.
+
+## 2026-12-24 21:27 UTC · WINDOWS · Hunting board: the first answer on a fresh engine took 7 s
+
+**Measured live after the speed fix above.** Warm: `hiWinners` 0.6 s, `hiBoard` 1.0-1.3 s (was 2 s and 5-6 s), no
+time-out. But the first `hiWinners` on a fresh isolate took 7.1 s. A local profile of cold starts put it in two places:
+`hiTokens` under `hiFleetIndex` (every title we have ever listed is split into words on a fresh isolate: 30,000 listings,
+8,000 hunts, the fleet) and the page asking for the winners and the board together, so a fresh isolate did that start-up
+work once for each.
+
+**What was done.**
+- `hiTokens` reads the title letter by letter instead of through a pattern and a throw-away object: the same words in
+  the same order (400,022 strings compared with the plain version, none differ), about five times quicker
+  (674 ms to 145 ms for 40,000 titles here).
+- **Page:** while the winners are the view on screen, the board is asked for when the winners have answered; on any
+  other view, or in a search, it goes at once as before. Two answers worked one after the other cost a warm engine
+  nothing (it works one at a time anyway) and a fresh one starts up once.
+- One test added ("hunting likeness: a title is split into the very words the plain split gives"); it passes in node
+  with the file in either line ending. The suite itself was not run here.
+
+**Verified before deploy.** The same 13 calls on the same live-size data: 13 of 13 answers identical to the engine that
+was live before today's speed work. No DDL change: schema version and fingerprint stand.
+
+**Seen, not changed (the picture search lane).** The reader on the office PC searches one listing by picture every ten
+minutes. Since 19:45 UK AliExpress has put its robot check up on about every second try (20:58 and 21:09 after this
+build went out; 16:39, 16:50, 17:54, 18:45, 19:45 and 20:07 before it), and Chrome puts the reader's idle tab to sleep
+between tries, which costs the reader a new tab each time and once made it give up (20:49; the watcher restarted it).
+The reader never touches a robot check: it leaves the page open for the owner. One picture search has been filed since
+the build (12 look-alikes, 3 suppliers kept, 19 s); 242 listings wait.

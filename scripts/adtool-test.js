@@ -7029,6 +7029,26 @@ function run(argv) {
     }
     t('hunting likeness: the fast sum gives the very number the plain sum gives, with and without word weights', !!H && n > 90000 && simBad === 0 && H.hiSim([], ['a'], null) === 0 && H.hiSim(['a', 'b'], ['b', 'c'], null) === ref(['a', 'b'], ['b', 'c'], null), why || { compared: n, differ: simBad });
     t('hunting likeness: the word index hands back every title that reaches the bar, in its own order (more is allowed, fewer never)', !!H && reach > 20 && missed === 0, why || { compared: n, reach, missed });
+    /* 24 Dec 2026: hiTokens reads a title letter by letter now (a fresh engine read some 40,000 titles through a
+       pattern and took 7 s to give its first answer). It must give the very words the plain split gives. */
+    let K = null, STOP = null, whyT = '';
+    try {
+      const line = src.split(/\r?\n/).find(l => l.indexOf('const HI_STOP = {') === 0) || '';
+      STOP = new Function(line + '\n return HI_STOP;')();
+      const i = src.indexOf('function hiTokens(s) {');
+      K = new Function('HI_STOP', src.slice(i, src.indexOf('\n}', i) + 2) + '\n return hiTokens;')(STOP);
+    } catch (e) { whyT = String((e && e.message) || e); }
+    const plainTok = (s) => { const seen = {}, out = []; for (const w of String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ')) { if (w.length > 2 && !STOP[w] && !seen[w]) { seen[w] = 1; out.push(w); } } return out; };
+    const bits = Object.keys(STOP || {}).slice(0, 40).concat(['constructor', 'LED', 'Solar', 'Lights', '\u0130stanbul', 'stra\u00dfe', '\u65e5\u672c\u8a9e', '\uff46\uff55\uff4c\uff4c', '2x', '10m', '100', 'USB-C', 'a1', 'abc', 'ab', 'x', '', '\u00a34.99', 'ma\u00f1ana', 'Christmas']);
+    const seps = [' ', '  ', '-', ',', '/', '_', '.', '\t', '|', '&', "'", '\u2019', '\u00d7', '', ' \u2014 ', '\u00a0', '0', '\u00e9'];
+    let tokBad = 0, tokN = 0;
+    if (K) {
+      const chk = (s) => { tokN++; if (JSON.stringify(K(s)) !== JSON.stringify(plainTok(s))) tokBad++; };
+      [null, undefined, '', 0, 12.5, 'constructor constructor', 'ABC abc Abc', ' the THE and ', '---'].forEach(chk);
+      for (let k = 0; k < 20000; k++) { let s = ''; const m = Math.floor(rnd() * 14); for (let q = 0; q < m; q++) { let w = bits[Math.floor(rnd() * bits.length)]; if (rnd() < 0.3) w = w.toUpperCase(); s += w + seps[Math.floor(rnd() * seps.length)]; } chk(s); }
+      for (let k = 0; k < 5000; k++) { let s = ''; const m = Math.floor(rnd() * 40); for (let q = 0; q < m; q++) s += String.fromCharCode(rnd() < 0.7 ? 32 + Math.floor(rnd() * 95) : Math.floor(rnd() * 0x3000)); chk(s); }
+    }
+    t('hunting likeness: a title is split into the very words the plain split gives (lower case, a-z and 0-9, longer than 2, no stop word, each once)', !!K && tokN > 25000 && tokBad === 0 && K('Solar LED lights, solar-LED x2 the').join(' ') === 'solar led lights', whyT || { compared: tokN, differ: tokBad });
   })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a
