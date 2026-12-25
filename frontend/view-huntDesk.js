@@ -46,11 +46,11 @@
     var links = tasks.filter(function (t) { return t.type === 'sourcing_link'; }).length, other = tasks.length - links, rev = Number(m.revision) || 0;
     if (!rev && !tasks.length) { el.innerHTML = ''; return; }
     el.innerHTML = '<div class="hd-wait"><span>Waiting on you:</span>' +
-      (rev ? '<span><b>' + rev + '</b> hunt(s) sent back for revision</span><button class="minibtn" data-hd-go="hunting">Open My hunts</button>' : '') +
+      (rev ? '<span><b>' + rev + '</b> hunt(s) sent back for revision</span><button class="minibtn" data-hd-go="hunting" data-hd-mine="1">Open My hunts</button>' : '') +
       (links ? '<span><b>' + links + '</b> supplier-link request(s)</span><button class="minibtn" data-hd-go="sourcing">Open Sourcing</button>' : '') +
       (other ? '<span><b>' + other + '</b> task(s)</span><button class="minibtn" data-hd-go="tasks">Open My tasks</button>' : '') + '</div>';
     el.querySelectorAll('[data-hd-go]').forEach(function (b) {
-      b.onclick = function () { var k = this.getAttribute('data-hd-go'); try { location.hash = k; renderView(k); } catch (e) {} };
+      b.onclick = function () { var k = this.getAttribute('data-hd-go'); if (this.getAttribute('data-hd-mine')) { window.__huOpenMine = 1; } try { location.hash = k; renderView(k); } catch (e) {} };
     });
   }
 
@@ -178,7 +178,7 @@
         var h = '';
         if (m.revision) {
           h += '<div class="hd-task warn"><div class="t">🟡 ' + m.revision + ' hunt(s) sent back for revision</div>' +
-            '<div class="m">Open <b>Product hunting → My hunts → Revision required</b> — each card carries what is missing and a Revise &amp; resubmit button.</div></div>';
+            '<div class="m">Open <b>Product Hunt Page → My hunts → Sent back to fix</b> — each card carries what is missing and a Revise &amp; resubmit button.</div></div>';
         }
         (d.open_tasks || []).forEach(function (t) {
           h += '<div class="hd-task' + (t.type === 'sourcing_link' ? ' warn' : '') + '">' +

@@ -7200,6 +7200,22 @@ function run(argv) {
       old.indexOf("WHERE s.sim < 0 AND s.pid != 'none' LIMIT 4000") >= 0 && old.indexOf('UPDATE hi_supplier_cands SET sim = ?3 WHERE item_id = ?1 AND pid = ?2 AND sim < 0') >= 0 &&
       old.indexOf("if (rows.length < 4000) await hiMetaSet(env, 'sup:measured', '1');") >= 0 && old.indexOf("if (done && done.v === '1') return { left: 0 };") >= 0 && old.indexOf('DELETE') < 0 &&
       src.indexOf('if (!only && !more) { try { out.measured = await hiMeasureOld(env); }') >= 0 && src.indexOf('out.measured = await hiMeasureOld(env)') < src.indexOf('const b = await hiBudget(env);', src.indexOf('async function hiTrack(env, opts) {')), null);
+    /* 25 Dec 2026 (owner: "stay as far as possible from violation risk"): the study of eBay's own notices */
+    (() => {
+      let P = null, err = '';
+      try {
+        const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('cut ' + a); return src.slice(i, j); };
+        P = new Function(cut('const HI_IP_WORDS', 'const HI_SCAN_KEEP') + cut('/* PV-STUDY-BEGIN', '/* PV-STUDY-END') + cut('const HI_STOP =', '/* a word index over') + '\n return { pvStudy, pvRisk };')();
+      } catch (e) { err = String(e && e.message || e); }
+      const st = P && P.pvStudy([{ policy: 'Product safety policy', subject: '', body_snippet: 'Recalled and other unsafe products are not allowed on eBay.', account: 'A', received_at: '2026-12-19', item_id: '1', title: 'Digital Tyre Pressure Gauge 0-150 PSI LCD Display' }]);
+      const lvl = (x) => { const v = P.pvRisk(x, st); return v ? v.lvl : ''; };
+      const high = ['Kitchen Knife Set 6pcs', 'Nail Clippers for thick nails', 'Digital LCD Air Pressure Gauge 150 PSI Tyre', 'Amber Warning Beacon LED'], none = ['Windscreen Wiper Blades 24"', 'Magnetic Knife Holder', 'Hair Clippers Men Cordless', 'Garden Hose Reel', 'Star Projector Galaxy'];
+      t('hunting violations: knives, police lights and anything close to a listing eBay removed are kept away from; wiper blades, a knife holder and hair clippers are not',
+        !!P && high.every((x) => lvl(x) === 'high') && none.every((x) => lvl(x) === ''), err || (P && high.concat(none).map((x) => x + '=' + lvl(x))));
+      const tr = (() => { const i = src.indexOf('async function hiTrack(env, opts) {'); return i >= 0 ? src.slice(i, src.indexOf('async function hiContext(', i)) : ''; })();
+      t('hunting reads: first readings follow eBay\u2019s own ranking and a violation-risk title never costs a call',
+        tr.indexOf("(created = '' OR created < ?3) AND (rank BETWEEN 1 AND 60 OR is_new = 1") >= 0 && tr.indexOf("v.lvl === 'high') { risky.push(c.item_id); return false; }") >= 0, null);
+    })();
     /* 25 Dec 2026, the live board an hour after "identical only" went out: the suppliers filed as a "picture match"
        cost £19.60 under a £10.99 listing and £71.19 under a £35.99 one. A cost now comes only from a reading
        confirmed by eye or carrying the same photo, whose price is for the pack the listing sells; a picture kept on a

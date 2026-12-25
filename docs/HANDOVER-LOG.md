@@ -2737,3 +2737,20 @@ costed only when the product is known to be the same.
   `await fetch(` in the peak path, the bulk URL named three times in the engine), and the group is kept on the ad row. First
   real test: the 13:00 switch pauses the Morning rows' SQR ads for the first time ever (checked 13:20 UTC); the night sweep and
   the dawn are unaffected (they use adtPpcSendBulk, which already handled 36210). Gate 36 = 36.
+
+## 2026-12-25 11:15 UTC · WINDOWS · One Product Hunt Page, the violation study in every hunting judgement, and first reads that follow eBay's ranking
+
+- **Owner (25 Dec):** delete the old Product hunting page and all its code; Product hunting 2 takes its place as "Product Hunt Page"; fold Department and My
+  hunts away; a suggestions box before Submit; the violation archive on the hunting page and the Hunting dashboard, every case studied, always watched,
+  products with violation risk highlighted. And: the fewest eBay calls with the greatest advantage.
+- **Page:** `view-hunting2.js` is gone; its form lives in `view-hunting.js` (view key `hunting`, #hunting2 redirects). Closed boxes: duplicate-link check,
+  Department, My hunts (click boxes instead of the dropdown; hidden for people with no hunts; test rows never shown), Violations study. "Your suggestions" = the sheet's Comment column;
+  what the portal adds rides after a `[Portal note]` mark and is shown apart. My hunts was kept because it is the only place a hunter can revise.
+- **Violations:** `pvCause / pvStudy / pvRisk` (between PV-STUDY-BEGIN and END) turn eBay's notices into causes, protected words and close-to-our-removed-item checks. High risk:
+  score capped at 40, out of every list and count, never read, never sent by Finalise; only in the red "Violation risk" box. Care: shown amber, lower
+  score. `policyCheck` judges title, keyword and description; `policyArchive` returns causes with why / how to stay safe. New notices join within the hour (policyScan :50, context hourly).
+- **eBay calls:** measured on 4,609 first reads: unranked listings under 15 days old sold 5+ in 2 of 3,493 (76% of the reads were spent there, the 24 Dec
+  order's fault); small sellers ranked 1-30 in 222 of 401. `hiTrack` now reads by eBay's own ranking, one in five for young ranked ones. Keywords that found
+  nothing in two scans go weekly.
+- **Verified:** the study against the 32 real notices (31 violations, 1 VeRO registration reply left out); the queue's SQL on a test table; the page in a local copy (one-click submit, violation stop,
+  approval card, dashboard). The macOS suite was not run here; two tests were added to it and run apart. No table, cron or schema change.

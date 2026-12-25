@@ -1,6 +1,10 @@
 /* view-hunting.js — §8.1 the 33-column hunt · §4.2 the hunter's own calculator · §8/§4.3 the gate.
- * Views: hunting (Product hunting) · huntQueue (Hunt approvals).
- * Backend: submitHunt · myHunts · huntQueue · decideHunt · calcProjectedProfit. */
+ * Views: hunting (Product Hunt Page) · huntQueue (Hunt approvals) · huntRevised (Revision returns).
+ * 25 Dec 2026 (owner: "delete the old Product hunting page and every line of it; Product hunting 2 takes its place"):
+ * the form is the second build (one-click auto-fill, Terapeak 30 d / 90 d / 2 y with graphs, source chips, Clear); the
+ * first page and the file view-hunting2.js are gone. The page opens on the form; Department, the AliExpress link check,
+ * My hunts and the violation study are closed boxes, opened by a click.
+ * Backend: submitHunt · myHunts · huntQueue · decideHunt · calcProjectedProfit · policyArchive · policyCheck. */
 (function () {
   'use strict';
 
@@ -85,7 +89,7 @@
       { col: 'Main Keyword Terapeak link', label: 'Main Keyword', wide: true,
         how: ['The 2–4 word phrase a buyer actually types — "milk frother", not a whole title.',
           'Take it from the best-selling competitor\'s title on eBay UK.',
-          'Use this exact phrase for Terapeak, Zik and the competitor counts below.'] },
+          'Use this exact phrase for Terapeak and the competitor counts below.'] },
       { col: 'Title', label: 'Product / Title', wide: true,
         how: ['The intended eBay listing title — up to 80 characters, main keyword first.',
           'Build it from the top three competitors\' titles; never a brand name on an unbranded item.',
@@ -104,11 +108,8 @@
       { col: 'Terapeak Second Page',
         how: ['Terapeak\'s second page for the same keyword — the sold-listings detail.',
           'Screenshot it the same way so the reviewer can check page 1 against page 2.'] },
-      { col: 'Image Link of Zik analytics', label: 'Zik Analytics Graph Link',
-        how: ['Zik → product research → this item\'s sales graph.',
-          'The screenshot must show the 30-day trend line.'] },
       { col: 'Image Link of avg sold price', label: 'Image – Average Sold Price',
-        how: ['Screenshot of the average sold price (Terapeak or Zik).',
+        how: ['Screenshot of the average sold price (Terapeak).',
           'The reviewer holds it against your proposed selling price.'] },
       { col: 'Total Competitors on main keyword', label: 'Total Competitors – Main Keyword',
         how: ['Search the main keyword on eBay UK and copy the results count — "9,500+ results for milk frother".',
@@ -147,9 +148,9 @@
           'Check the seller: rating 95%+, photo reviews, real stock.',
           'Also added in the supplier sheet.'] },
       { col: 'Product Link 2',
-        how: ['A backup supplier for the same item — the order desk switches to it when link 1 dies or runs dry.'] },
+        how: ['A backup supplier for the same item — the order desk switches to it when link 1 dies or runs dry.', 'Filled by the team by hand — the auto-fill leaves links 2 and 3 to you.'] },
       { col: 'Product Link 3',
-        how: ['A second backup — three working links is the standard for a new item.'] },
+        how: ['A second backup — three working links is the standard for a new item.', 'Filled by the team by hand — the auto-fill leaves links 2 and 3 to you.'] },
       { col: 'Source Price',
         how: ['The real landed cost from the main supplier — a range is fine ("3.02 - 3.30"), the higher end is used.',
           'Include any shipping the supplier charges to us.'] }
@@ -168,11 +169,14 @@
         how: ['A clean main-image link (supplier or competitor CDN) — the sheet builds its own preview from it.'] },
       { col: 'DESCRIPTION', label: 'Description', type: 'area', wide: true,
         how: ['Write it from the top competitors\' descriptions — bullet the selling points, sizes, what is in the box.',
-          'No brand names, no medical or safety claims — that is what gets listings removed (see the violation archive below).'] }
+          'No brand names, no medical or safety claims — that is what gets listings removed (see the violations study below).'] }
     ] },
-    { title: '8 · Approval', hint: 'Approval Status, the account, the lister and comments come back from Management here', fields: [
-      { col: 'Comment', label: 'Your note to the reviewer', type: 'area', wide: true,
-        how: ['Anything the reviewer should know — pack size, variations, a season window, extra proof links.'] }
+    /* 25 Dec 2026 (owner: "one more box before submission, a comment box where the hunter feeds in their suggestions, and
+       it becomes part of the submission"): the last box before Submit. It travels in the sheet's Comment column, and
+       Management reads it first on the approval card. */
+    { title: '8 · Your suggestions', hint: 'the last box before Submit; it goes with the hunt', cls: 'hu-sugg', fields: [
+      { col: 'Comment', label: 'Your suggestions and comments for Management', type: 'area', wide: true,
+        ph: 'Which account suits it, a bundle or pack size, a better title or picture, the season to list it in, why you believe in it\u2026' }
     ] }
   ];
 
@@ -188,7 +192,7 @@
     { key: 'Consistent', label: 'New item', bullets: [
       'A brand-new product for us — not live on any of our accounts yet.',
       'Every field is compulsory except the Temu link.',
-      'Full research: Terapeak both pages, Zik graph, competitor links and prices, three supplier links.'] },
+      'Full research: Terapeak both pages, competitor links and prices, three supplier links.'] },
     { key: 'Duplicated', label: 'Duplicated item', bullets: [
       'Already live on one of our accounts — being duplicated to another account.',
       'Allowed to travel light: the five core fields are enough (keyword, title, supplier link, both prices).',
@@ -196,7 +200,7 @@
     { key: 'Seasonal', label: 'Seasonal item', bullets: [
       'Holiday- or weather-driven — it sells in a window.',
       'All data compulsory except the Temu link — the same bar as a new item.',
-      'Write the season window in your note so approval and listing can time it.'] }
+      'Write the season window in your suggestions so approval and listing can time it.'] }
   ];
   var HU_DEPT = 'Consistent';
   var HU_OPTIONAL_ALWAYS = ['Temu Link', 'CPC Selling Chance', 'Comment'];
@@ -229,7 +233,7 @@
   /* Evidence columns on a review card, in reading order. 'Main Keyword Terapeak link' is plain
      text in practice, so every one of these goes through the same link-or-text renderer. */
   var HU_EVIDENCE = ['Main Keyword Terapeak link', 'Image Link of avg sold price',
-    'Image Link of Zik analytics', 'Terapeak overview', 'Terapeak Second Page', 'Temu Link',
+    'Terapeak overview', 'Terapeak Second Page', 'Temu Link',
     'Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3', 'Ebay Link',
     'High Price Link', 'Image Link'];
   /* 5 Dec (owner): Sell Through, Competitors, TOP THREE SALES, Total Competitors, Price Range /
@@ -251,6 +255,53 @@
   })();
 
   VIEW_CSS.push(
+    '#huQBody .hu-item,#huRvBody .hu-item{content-visibility:auto;contain-intrinsic-size:auto 900px}' +
+    /* 25 Dec 2026 (owner: "wrap them up; open by a click if I want to see"): the page's closed boxes */
+    '.hu-fold{border:1px solid var(--gold-line);border-radius:12px;background:var(--panel-2);margin:0 0 12px}' +
+    '.hu-fold>summary{cursor:pointer;list-style:none;padding:11px 15px;font-size:13px;font-weight:800;color:var(--text);display:flex;gap:10px;align-items:center;flex-wrap:wrap}' +
+    '.hu-fold>summary::-webkit-details-marker{display:none}.hu-fold>summary::before{content:"\\25B8";color:var(--gold-a);font-size:12px}.hu-fold[open]>summary::before{content:"\\25BE"}' +
+    '.hu-fold>summary .s{font-weight:600;font-size:12px;color:var(--text-3)}.hu-fold>.bd{padding:2px 15px 15px}' +
+    '.hu-sec.hu-sugg{border:1px solid var(--gold-a);border-radius:12px;padding:12px 15px;background:rgba(233,169,60,.06);margin-top:12px}.hu-sugg .hu-ta{min-height:92px}' +
+    '.pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin:10px 0}' +
+    '.pv-c{border:1px solid var(--gold-line);border-left:4px solid var(--text-3);border-radius:10px;padding:10px 12px;background:var(--panel);font-size:12px;line-height:1.5}' +
+    '.pv-c.high{border-left-color:var(--bad)}.pv-c.care{border-left-color:var(--warn)}.pv-c b.h{font-size:13px}.pv-c .safe{margin-top:5px;font-weight:700}' +
+    '.pv-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;background:rgba(120,132,152,.14);color:var(--text-2);white-space:nowrap}' +
+    '.pv-tag.high{background:rgba(239,68,68,.16);color:var(--bad)}.pv-tag.care{background:rgba(255,159,67,.16);color:var(--warn)}' +
+    /* 25 Dec 2026: the band of a hunt finalised on the Hunting page (running / saved / stopped, and why) */
+    '.hu-auto{border:1px solid var(--gold-a);border-radius:12px;padding:10px 14px;margin:10px 0;font-size:12.5px;font-weight:700;line-height:1.55;background:rgba(233,169,60,.08);color:var(--text)}' +
+    '.hu-auto.ok{border-color:var(--ok);background:rgba(16,185,129,.08)}.hu-auto.stop{border-color:var(--warn);background:rgba(255,159,67,.08)}.hu-auto .minibtn{margin-left:8px}.hu-auto ul{margin:4px 0 0;padding-left:18px;font-weight:600}' +
+    /* 19 Dec 2026: source chips under auto-filled boxes + the Terapeak graphs panel */
+    '.hu-src{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:5px}' +
+    '.hu-src-k{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3,#8a93a6);margin-right:2px}' +
+    '.hu-chip{display:inline-block;padding:2px 8px;border-radius:6px;background:rgba(56,132,255,.14);border:1px solid rgba(56,132,255,.45);color:#7fb2ff;font-size:11px;font-weight:700;line-height:16px;text-decoration:none;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}' +
+    '.hu-chip:hover{background:rgba(56,132,255,.28);color:#fff}' +
+    '.hu-tp{margin-top:12px;border:1px solid var(--gold-line);border-radius:12px;padding:10px;background:var(--panel-2)}' +
+    '.hu-tp-t{font-weight:800;font-size:12px;margin-bottom:8px}' +
+    '.hu-tp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}' +
+    '.hu-tp-card{border:1px solid rgba(120,132,152,.25);border-radius:10px;padding:8px}' +
+    '.hu-tp-h{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12px;margin-bottom:6px}' +
+    '.hu-tp-img{width:100%;max-height:220px;object-fit:contain;border-radius:6px;background:#fff;display:block}' +
+    '.hu-tp-n{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;margin-top:6px;color:var(--text-2)}' +
+    '.hu-tp-n b{color:var(--text);font-size:12px}' +
+    '.hu-tp-none{font-size:11px;opacity:.7;padding:20px 0;text-align:center}' +
+    /* 20 Dec: the stage tracker — done / running / queued, each with its time, and the boxes filling */
+    '.hu-track{margin-top:10px;border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel-2)}' +
+    '.hu-track-h{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;font-weight:800;margin-bottom:6px}' +
+    '.hu-track-h .hu-track-eta{font-weight:600;color:var(--text-2)}' +
+    '.hu-bar{height:8px;border-radius:6px;background:rgba(120,132,152,.2);overflow:hidden;margin-bottom:8px}' +
+    '.hu-bar>i{display:block;height:100%;background:linear-gradient(90deg,#3884ff,#7fb2ff);border-radius:6px;transition:width .5s}' +
+    '.hu-track-r{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;font-size:12px;padding:4px 0;border-top:1px dashed rgba(120,132,152,.18)}' +
+    '.hu-track-r:first-of-type{border-top:0}' +
+    '.hu-track-r .st{width:14px;height:14px;border-radius:50%;display:inline-block;border:2px solid rgba(120,132,152,.5)}' +
+    '.hu-track-r.done .st{background:#2fbf71;border-color:#2fbf71;position:relative}' +
+    '.hu-track-r.done .st:after{content:"";position:absolute;left:3px;top:0px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}' +
+    '.hu-track-r.run .st{border-color:#3884ff;border-top-color:transparent;animation:huspin .9s linear infinite}' +
+    '@keyframes huspin{to{transform:rotate(360deg)}}' +
+    '.hu-track-r .t{color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}' +
+    '.hu-track-r.done .t{color:#2fbf71}.hu-track-r.run .t{color:#7fb2ff}.hu-track-r.fail .t,.hu-track-r.fail .d{color:#e86a6a}.hu-track-r.fail .st{border-color:#e86a6a}' +
+    '.hu-track-r .d{font-size:11px;color:var(--text-3,#8a93a6)}' +
+    '.hu-tp-read{display:grid;gap:3px;font-size:12px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,132,255,.07)}' +
+    '.hu-tp-read b{display:inline-block;min-width:120px;color:var(--text)}' +
     '.hu-imgwrap{display:inline-block;border:1px solid var(--gold-line);border-radius:10px;overflow:hidden;background:var(--panel-2);line-height:0}' +
     '.hu-imgwrap:hover{border-color:var(--gold-line-hi)}' +
     '.hu-img{max-width:220px;max-height:150px;object-fit:contain;display:block}' +
@@ -292,7 +343,6 @@
     '.hu-flag{background:var(--warn-soft);border:1px solid rgba(255,159,67,.35);border-radius:10px;padding:9px 12px;margin-top:8px;font-size:12.5px;font-weight:600;line-height:1.5}' +
     '.hu-flag b{color:var(--warn);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.09em;margin-bottom:3px}' +
     '.hu-item{padding:16px 0}.hu-item+.hu-item{border-top:1px solid var(--gold-line)}' +
-    '#huQBody .hu-item,#huRvBody .hu-item{content-visibility:auto;contain-intrinsic-size:auto 900px}' +
     '.hu-item:first-child{padding-top:2px}' +
     '.hu-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}' +
     '.hu-t{font-weight:800;flex:1 1 220px;min-width:0;word-break:break-word}' +
@@ -500,31 +550,42 @@
     }).join('');
   }
 
-  // ============================== PRODUCT HUNTING ==============================
+  // ============================== PRODUCT HUNT PAGE ==============================
+  /* what someone had typed on the second build, and its old address, follow to this page (once) */
+  try {
+    var hd2 = localStorage.getItem('m98m:draft:hunting2');
+    if (hd2) { if (!localStorage.getItem('m98m:draft:hunting')) { localStorage.setItem('m98m:draft:hunting', hd2); } localStorage.removeItem('m98m:draft:hunting2'); }
+    if (location.hash === '#hunting2') { location.hash = 'hunting'; }
+  } catch (e) {}
   VIEWS.hunting = {
-    label: 'Product hunting',
+    label: 'Product Hunt Page',
     icon: '<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/><path d="M16 16l4.5 4.5"/><path d="M11 8v6M8 11h6"/>',
     roles: HU_SUBMIT_ROLES,
     order: 15,
     render: function () {
-      return '<div class="hgroup enter d1"><h1>Product hunting</h1>' +
+      return '<div class="hgroup enter d1"><h1>Product <span class="goldtext">Hunt Page</span></h1>' +
           '<span class="sub">Every hunt goes to Management — an account, a lister and a deadline come back with the decision</span>' +
-        '</div>' +
+        '</div><!--hu-top-->' +
         '<div class="card enter d1"><div class="hd">New hunt ' +
           '<span class="hint" id="huReqHint">Everything is compulsory except the Temu link</span></div>' +
           '<div class="bd"><div id="huRevBand" style="display:none"></div>' +
-            '<div class="hu-sec" style="padding-top:2px"><div class="hu-sec-h"><b>Department</b>' +
-              '<span>choose what kind of hunt this is — it sets what is compulsory</span></div>' +
-              '<div class="hu-dept" id="huDeptBox">' + HU_DEPTS.map(function (d) {
+            '<details class="hu-fold" id="huDeptFold"><summary>Department: <span id="huDeptNow" style="color:var(--gold-a)">New item</span><span class="s">it sets what is compulsory \u00b7 click to change</span></summary>' +
+              '<div class="bd"><div class="hu-dept" id="huDeptBox">' + HU_DEPTS.map(function (d) {
                 return '<button type="button" class="hu-dcard" data-dept="' + huAttr(d.key) + '"><b>' + esc(d.label) + '</b>' +
                   '<ul>' + d.bullets.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></button>';
-              }).join('') + '</div></div>' +
+              }).join('') + '</div></div></details>' +
+            '<div id="huAutoBand" class="hu-auto" style="display:none"></div>' +
             '<div class="hu-sec" id="huAfSec"><div class="hu-sec-h"><b>Auto-fill from two links</b>' +
-              '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below</span></div>' +
+              '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below; type an exact phrase and Terapeak researches that phrase</span></div>' +
               '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
-              '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div></div>' +
+              '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div>' +
+              /* 20 Dec (owner): "a Terapeak box where we put the exact word we want researched — it formulates all its research on that" */
+              '<div class="field" style="grid-column:1/-1"><label>Terapeak research phrase <span style="font-weight:400;opacity:.7;text-transform:none;margin-left:6px">optional — the exact words Terapeak researches; empty = the portal picks the phrase from the prime title</span></label><input class="hu-in" id="huAfKw" type="text" autocomplete="off" maxlength="60" placeholder="e.g. ice cube tray"></div></div>' +
               '<div class="hu-btns" style="margin-top:8px"><button type="button" class="btn-gold" id="huAfGo">Auto-fill</button>' +
-              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research fills in about 10 seconds; supplier links 2–3, source price, title and description follow in 2–3 minutes. Only empty boxes are filled — check everything before you submit.</span></div></div>' +
+              '<button type="button" class="minibtn" id="huAfClear" title="Empty the links, every box the auto-fill filled, the source chips and the graphs">Clear</button>' +
+              '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research starts as soon as the eBay link is pasted. Terapeak (30 days, 90 days, 2 years), the suppliers and the writing follow from Hasib\u2019s Chrome. Under every filled box, blue chips open the page each number came from.</span></div>' +
+              '<div id="huAfTrack" class="hu-track" style="display:none"></div>' +
+              '<div id="huAfTp" class="hu-tp" style="display:none"></div></div>' +
             '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.map(huSection).join('') +
             '<div id="huDupBand" style="display:none;margin:10px 0"></div>' +
             '<div class="hu-btns"><button class="btn-gold" id="huSend">Submit hunt</button>' +
@@ -545,15 +606,11 @@
               'default eBay fee rates are used; the figure is re-priced against the real account at approval.</div>' +
           '</div>' +
         '</div>' +
-        '<div class="card enter d3" style="margin-top:16px"><div class="hd">My hunts ' +
-          '<span class="hint">Newest first</span>' +
-          '<select class="hu-sel" id="huFilter" style="width:auto;padding:7px 11px;font-size:12px">' +
-            '<option value="all">All</option><option value="pending">Awaiting review</option>' +
-            '<option value="REVISION REQUIRED">Revision required</option>' +
-            '<option value="APPROVED">Approved</option><option value="NOT APPROVED">Not approved</option>' +
-          '</select></div>' +
-          '<div class="bd" id="huMineBody"><div class="spinner"></div></div>' +
-        '</div>' + huPvArchCard('d4');
+        /* 25 Dec 2026 (owner: "wrap these up; if it adds no value here, remove it"): kept, closed, because it is where a
+           hunter reads the decision and presses Revise; a person with no hunts of their own does not see the box */
+        '<details class="hu-fold enter d3" id="huMineFold" style="margin-top:16px;display:none"><summary>My hunts <span class="s" id="huMineSum"></span></summary>' +
+          '<div class="bd"><div class="hu-btns" id="huMineBoxes" style="margin:4px 0 10px"></div><div id="huMineBody"></div></div></details>' +
+        huPvArchCard('d4');
     },
     init: function () {
       huWireForm();
@@ -561,6 +618,7 @@
       huAfWire();
       huLoadMine();
       huPvArchLoad();
+      try { if (window.__huOpenMine) { window.__huOpenMine = 0; HU_MINE_WANT = HU_REVISION; huEl('huMineFold').open = true; } } catch (e) {}
       if (huHas(HU_QUEUE_ROLES, huRole())) {
         api('huntQueue').then(function (d) {
           var hs = (d && d.hunts) || [];
@@ -582,18 +640,32 @@
       } catch (e) {}
       /* 19 Dec 2026: "Hunt this" on Hunting intelligence pre-fills the form with the candidate (title, keyword,
          category, prime link and price, competitor count, supplier links where the fleet or the reader knows
-         them). The hunter completes Terapeak and the rest; on submit the candidate is marked hunted with the id. */
+         them). The hunter completes Terapeak and the rest; on submit the candidate is marked hunted with the id.
+         25 Dec 2026 (owner: "finalise a product with a click — its information goes to the hunt page by itself and
+         is submitted per the hunting submission criteria"): a product FINALISED there (fill.auto) arrives with its
+         identical suppliers only; both links go into Auto-fill, whose run starts by itself, and huAutoStart then
+         submits the hunt once every required box is full. What the Hunting page handed over counts as auto-filled,
+         so the better figure from the research (Terapeak, the supplier's live price, the written title) replaces it. */
       try {
         var hp = localStorage.getItem('m98m:hiPrefill');
         if (hp) {
           localStorage.removeItem('m98m:hiPrefill');
           var fill = JSON.parse(hp);
           if (fill && fill.columns) {
+            if (fill.auto) { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; } HU_AF = null; HU_AF_SET = {}; HU_AF_SRC = {}; huResetForm(); }
             HU_DEPT = 'Consistent'; huApplyDept();
             huFillFromRec(fill.columns, false);
+            if (fill.auto) { Object.keys(fill.columns).forEach(function (c) { var hv = huStr(fill.columns[c]); if (hv && c !== 'Comment') { HU_AF_SET[c] = hv; } }); }
             HU_HI_ITEM = huStr(fill.item_id);
             huCalcSoon();
-            toast('Pre-filled from Hunting intelligence — complete the Terapeak evidence, check the supplier links, then Submit.');
+            /* 20 Dec: the eBay link goes into Auto-fill too, so the eBay side and Terapeak research start at once.
+               25 Dec: the identical supplier's link goes in FIRST, so the eBay link's arrival starts the whole run
+               (supplier read, Terapeak, the writing) without a press */
+            var ae = huEl('huAfEbay'), aa = huEl('huAfAli');
+            if (aa && fill.auto && fill.autofill_ali) { aa.value = fill.autofill_ali; }
+            if (ae && fill.autofill_ebay) { ae.value = fill.autofill_ebay; ae.dispatchEvent(new Event('input', { bubbles: true })); }
+            if (fill.auto) { huAutoStart(fill); }
+            else { toast('Pre-filled from Hunting intelligence — paste the AliExpress main supplier link in Auto-fill, check every block, then Submit.'); }
           }
         }
       } catch (e) {}
@@ -616,72 +688,382 @@
     if (item && huStr(huntId)) { api('hiDecide', { item_id: item, status: 'hunted', hunt_id: huStr(huntId) }).catch(function () {}); }
   }
 
+  /* 25 Dec 2026 (owner: "finalise a product with a click — all its information goes to the hunt page by itself and is
+     submitted per the hunting submission criteria"). A product finalised on the Hunting page arrives with everything
+     known and both links in Auto-fill, whose run starts by itself. This watcher waits for that run and then submits
+     ONCE, exactly as a press on Submit would — the same required boxes, the same number check, the same duplicate and
+     policy-violation checks — and only when every required box is full. When the research has ended and a box is
+     still empty, when a check raises a warning, or when the hunter types in the form, it stops and says exactly what
+     is needed: nothing is ever submitted half-filled. The saved hunt goes to the review queue like any other. */
+  var HU_AUTO = null, HU_AUTO_SNAP = null, HU_AUTO_SENT = false;
+  function huAutoBand(html, kind) {
+    var el = huEl('huAutoBand'); if (!el) { return; }
+    el.style.display = html ? '' : 'none';
+    el.className = 'hu-auto' + (kind ? ' ' + kind : '');
+    el.innerHTML = html || '';
+    var x = huEl('huAutoStop');
+    if (x) { x.onclick = function () { huAutoStop('<b>Stopped.</b> Check the boxes and press Submit yourself when you are ready.'); }; }
+  }
+  function huAutoStop(html, kind) {
+    if (HU_AUTO && HU_AUTO.timer) { clearInterval(HU_AUTO.timer); }
+    HU_AUTO = null;
+    huAutoBand(html || '', kind || 'stop');
+  }
+  /* what a press on Submit would refuse now: every required box that is empty, and a price box without a number */
+  function huAutoMissing() {
+    var need = huRequiredCols(), miss = [], i, f;
+    for (i = 0; i < need.length; i++) { if (!huValue(need[i])) { f = huFieldFor(need[i]); miss.push((f && f.label) || need[i]); } }
+    for (i = 0; i < HU_PRICE_COLS.length; i++) {
+      if (huValue(HU_PRICE_COLS[i]) && huFirstNumber(huValue(HU_PRICE_COLS[i])) === null) { f = huFieldFor(HU_PRICE_COLS[i]); miss.push(((f && f.label) || HU_PRICE_COLS[i]) + ' (needs a number)'); }
+    }
+    return miss;
+  }
+  function huAutoList(miss) { return '<ul>' + miss.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>'; }
+  function huAutoStart(fill) {
+    if (HU_AUTO && HU_AUTO.timer) { clearInterval(HU_AUTO.timer); }
+    HU_AUTO = { t0: Date.now(), timer: 0 }; HU_AUTO_SENT = false;
+    HU_AUTO_SNAP = { item: huStr(fill.item_id) };          /* marks the form as holding a finalised product (huSubmit keeps its boxes safe) */
+    if (!fill.autofill_ali) {
+      huAutoStop('<b>Finalised from the Hunting page \u2014 but no identical supplier is proven for this product yet.</b> The eBay research has started by itself. Paste the AliExpress main supplier link in Auto-fill (the same product only), complete the boxes and press Submit.', 'stop');
+      return;
+    }
+    huAutoBand('<b>Finalising this hunt\u2026</b> the research runs by itself (eBay, Terapeak, the supplier, the writing). The hunt is submitted once every required box is full' +
+      (Number(fill.identical) < 3 ? ' \u2014 ' + (Number(fill.identical) || 1) + ' identical supplier(s) came with it, so Product Link ' + (Number(fill.identical) >= 2 ? '3 is' : '2 and 3 are') + ' yours to add' : '') +
+      '. <button type="button" class="minibtn" id="huAutoStop">Stop \u2014 I will submit myself</button>', 'run');
+    HU_AUTO.timer = setInterval(huAutoTick, 2000);
+  }
+  function huAutoTick() {
+    var a = HU_AUTO; if (!a) { return; }
+    if (!huEl('huAfSec')) { clearInterval(a.timer); HU_AUTO = null; return; }          /* the hunter left the page */
+    var af = HU_AF, el = Date.now() - a.t0, miss = huAutoMissing(), st = (af && af.stages) || {};
+    var runEnded = !!(af && af.doneMs);                                               /* suppliers + writing done, or failed */
+    var tpEnded = !!(af && (af.tpShown || st.tp || (af.tpJob && af.tpJob.status === 'error'))) || el > 600000;
+    if (!miss.length && runEnded) {
+      /* every required box is full and the research has ended: one submit, the form's own checks included */
+      clearInterval(a.timer); HU_AUTO = null;
+      HU_AUTO_SENT = true;
+      huAutoBand('<b>Every required box is full \u2014 submitting the hunt\u2026</b>', 'run');
+      /* the form is complete: the research's late look for Terapeak stops, so it cannot pour into the emptied form */
+      if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
+      huSubmit.call(huEl('huSend'));
+      /* a duplicate or policy warning keeps the form as it is: say so instead of pressing a second time */
+      var n = 0, w = setInterval(function () {
+        n++;
+        if (!HU_AUTO_SENT || !huEl('huAfSec')) { clearInterval(w); return; }          /* saved (or refused: the save's own note shows) */
+        if (!huValue('Title')) { clearInterval(w); return; }                           /* the form emptied: the save is on its way */
+        var db = huEl('huDupBand'), pb = huEl('huPvBand');
+        var dup = !!(db && db.style.display !== 'none' && /REJECTED before|hunted before/.test(db.textContent || ''));
+        var pv = !!(pb && pb.style.display !== 'none' && pb.querySelector('.pv-c'));
+        if (!dup && !pv && n < 60) { return; }                                         /* the checks are still answering */
+        clearInterval(w); HU_AUTO_SENT = false;
+        huAutoBand('<b>Not submitted by itself \u2014 ' + (pv ? 'a violation warning stands' : dup ? 'this product was hunted before' : 'the checks did not answer') + '.</b> ' + (pv || dup ? 'Read the note on the form; if the product is right, press Submit yourself.' : 'Press Submit yourself.'), 'stop');
+      }, 1000);
+      return;
+    }
+    if (af && af.status === 'error' && runEnded && miss.length) {
+      huAutoStop('<b>Not submitted \u2014 the supplier read could not finish.</b> Still empty:' + huAutoList(miss) + 'Fill these, then press Submit.', 'stop'); return;
+    }
+    if (runEnded && tpEnded && miss.length) {
+      huAutoStop('<b>Not submitted \u2014 the research has finished and ' + miss.length + ' required box(es) are still empty:</b>' + huAutoList(miss) + 'Fill these, then press Submit.', 'stop'); return;
+    }
+    if (!af && el > 45000) {
+      huAutoStop('<b>Not submitted \u2014 the research did not start.</b> Press Auto-fill, then Submit when the boxes are full.' + (miss.length ? ' Still empty:' + huAutoList(miss) : ''), 'stop'); return;
+    }
+    if (el > 720000) {
+      huAutoStop('<b>Not submitted \u2014 the research is taking too long.</b>' + (miss.length ? ' Still empty:' + huAutoList(miss) : '') + ' Fill what is missing, then press Submit.', 'stop');
+    }
+  }
+  /* a save has landed: a finalised hunt says so in its band; a band left from a stopped run is cleared */
+  function huAutoSaved(id) {
+    if (HU_AUTO_SENT) {
+      HU_AUTO_SENT = false;
+      huAfClear(); huAfMsg('');                    /* the two links and the finished run leave with the hunt they made */
+      huAutoBand('<b>Hunt saved' + (huStr(id) ? ' \u00b7 ' + esc(huStr(id)) : '') + '</b> \u2014 finalised from the Hunting page and now in the review queue. It is on your list below.', 'ok');
+    }
+    else if (huEl('huAutoBand') && huEl('huAutoBand').style.display !== 'none' && !HU_AUTO) { huAutoBand('', ''); }
+  }
+  /* the hunter's own typing takes the form back: nothing is submitted over a person's edit */
+  if (!window.__huAutoTyped) {
+    window.__huAutoTyped = 1;
+    document.addEventListener('input', function (ev) {
+      if (!HU_AUTO || !ev.isTrusted || !ev.target || !ev.target.closest || !ev.target.closest('#mainView')) { return; }
+      huAutoStop('<b>You changed a box \u2014 the hunt will not submit itself.</b> Press Submit when you are ready.', 'stop');
+    }, true);
+  }
+
   /* 19 Dec 2026 (owner): hunt auto-fill. The hunter pastes the prime eBay link and the AliExpress link; huntAutofill
      researches the eBay side at once (Browse API) and queues the AliExpress side + the writing for the hourly pass in
      Hasib's Chrome. Only EMPTY boxes are filled; the title draft is replaced by the written title only if untouched. */
   var HU_AF = null, HU_AF_TIMER = 0;
+  /* HU_AF_SET: what the auto-fill itself put in each box. A later, better source (Terapeak's 30 days over eBay's
+     all-time counts; the written title over the draft) replaces a box only while it still holds the auto-fill's value —
+     anything the hunter typed is never overwritten. */
+  var HU_AF_SET = {};
   function huAfMsg(t) { var el = huEl('huAfMsg'); if (el) { el.textContent = t; } }
-  function huAfApply(fields, draftTitle) {
+  function huAfApply(fields, draftTitle, src) {
     var i, f, el, v;
     for (i = 0; i < HU_FLAT.length; i++) {
       f = HU_FLAT[i]; el = huEl(f.id); v = fields[f.col];
       if (!el || v == null || huStr(v) === '') { continue; }
-      if (huStr(el.value) === '' || (f.col === 'Title' && draftTitle && huStr(el.value) === huStr(draftTitle))) { el.value = huStr(v); }
+      var cur = huStr(el.value);
+      if (cur === '' || (HU_AF_SET[f.col] != null && cur === HU_AF_SET[f.col]) || (f.col === 'Title' && draftTitle && cur === huStr(draftTitle))) {
+        el.value = huStr(v); HU_AF_SET[f.col] = huStr(v);
+      }
+      huAfGraphPreview(f, el);
     }
+    if (src) { huAfChips(src); }
+    huCalcSoon();
+    huAfTrackRender();
+  }
+  /* 20 Dec (owner: "I still don't see where the graph shows"): a Terapeak graph address in a box draws the graph right under
+     that box, as well as in the Terapeak panel */
+  function huAfGraphPreview(f, el) {
+    var v = huStr(el.value), id = f.id + 'Img', box = huEl(id);
+    if (!/^https:\/\/m98m-engine\.m98m786\.workers\.dev\/hi\/img\/[a-z0-9]{24}\.svg$/.test(v)) { if (box) { box.remove(); } return; }
+    if (!box) {
+      box = document.createElement('a'); box.id = id; box.className = 'hu-imgwrap'; box.target = '_blank'; box.rel = 'noopener noreferrer'; box.style.cssText = 'display:block;margin-top:6px;max-width:720px';
+      var after = huEl(f.id + 'Src') || el; after.parentNode.insertBefore(box, after.nextSibling);
+    }
+    if (box.href !== v) { box.href = v; box.innerHTML = '<img class="hu-img" style="max-width:100%;max-height:260px" src="' + esc(v) + '" alt="Terapeak graph">'; }
+  }
+  /* the stage tracker: what is done, what is running, what is queued — with the time each took or usually takes */
+  var HU_AF_TICK = 0, HU_AF_LASTAUTO = '';   /* the last pair of links whose run started by itself */
+  function huFmtS(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
+  function huAfTrackRender() {
+    var host = huEl('huAfTrack'); if (!host) { return; }
+    var a = HU_AF;
+    if (!a || !a.t0) { host.style.display = 'none'; host.innerHTML = ''; if (HU_AF_TICK) { clearInterval(HU_AF_TICK); HU_AF_TICK = 0; } return; }
+    /* 20 Dec: the pages file price, image and the backups themselves; the reader's own writing (title + description) lands
+       last as stage 'write' — the run counts as finished when the suppliers are done AND the writing is in (or 3 minutes passed) */
+    var now = Date.now(), el = now - a.t0, st = a.stages || {}, typ = a.typical || {}, err = a.status === 'error';
+    var done = a.status === 'done' && (!!st.write || el > 180000);
+    var ebayMs = a.ebayMs || 0, base = ebayMs;   /* stage times from the engine count from the job's creation = the press + the eBay read */
+    var rows = [
+      { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
+      { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
+      { k: 'main', label: 'Main supplier · source price · image', d: 'read in Hasib\u2019s Chrome', done: !!st.main || done, ms: st.main ? base + st.main.ms : 0, run: !st.main && !done && !err },
+      { k: 'write', label: 'Listing title + description', d: 'written from the prime listing and the supplier page', done: !!st.write || done, ms: st.write ? base + st.write.ms : 0, run: !!st.main && !st.write && !done && !err },
+    ];
+    var filled = 0; for (var i = 0; i < HU_FLAT.length; i++) { var x = huEl(HU_FLAT[i].id); if (x && huStr(x.value)) { filled++; } }
+    var pct = Math.round(100 * filled / Math.max(1, HU_FLAT.length));
+    var remain = 0; rows.forEach(function (r) { if (!r.done && typ[r.k]) { remain = Math.max(remain, base + typ[r.k] - el); } });
+    var eta = done ? 'finished in ' + huFmtS(a.doneMs || el) : err ? 'stopped — see the note' : remain > 0 ? 'about ' + huFmtS(remain) + ' to go' : (Object.keys(typ).length ? 'finishing' : 'usually under 2 minutes');
+    host.style.display = '';
+    host.innerHTML = '<div class="hu-track-h"><span>Auto-fill progress · ' + filled + ' of ' + HU_FLAT.length + ' boxes filled · ' + huFmtS(el) + (a.pre ? ' since the links were pasted' : ' since the press') + '</span><span class="hu-track-eta">' + esc(eta) + '</span></div>' +
+      '<div class="hu-bar"><i style="width:' + pct + '%"></i></div>' +
+      rows.map(function (r) {
+        var cls = r.done ? 'done' : r.run ? 'run' : '', t;
+        /* 20 Dec: a stage stopped by an AliExpress human check says so (it used to show "done" with empty boxes) */
+        var rb = (r.k === 'main' || r.k === 'backups') && st[r.k] && st[r.k].robot;
+        if (rb && r.k === 'main' && a.status === 'pending') { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; this hunt runs again by itself'; }
+        else if (rb && r.k === 'backups') { cls = 'fail'; t = 'stopped · robot check'; r.d = 'AliExpress asked for a human check — tick it in Hasib\u2019s Chrome; add links 2 and 3 by hand for this hunt'; }
+        else if (r.done) { t = 'done · ' + huFmtS(r.ms || el); }
+        else if (r.fail) { cls = 'fail'; t = 'not available'; }
+        else if (r.run && a.robotHold && (r.k === 'main' || r.k === 'backups')) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; the reader carries on by itself'; }
+        else if (r.run && a.status === 'pending' && r.k === 'main') { cls = ''; t = 'queued · ' + huFmtS(el); r.d = 'the AliExpress reader is finishing another hunt — one at a time'; }
+        else if (r.run) { t = 'running ' + huFmtS(el) + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
+        else if (err) { t = 'not run'; }
+        else { t = 'queued' + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
+        return '<div class="hu-track-r ' + cls + '"><span class="st"></span><span>' + esc(r.label) + ' <span class="d">' + esc(r.d) + '</span></span><span class="t">' + esc(t) + '</span></div>';
+      }).join('');
+    if ((done || err) && HU_AF_TICK) { clearInterval(HU_AF_TICK); HU_AF_TICK = 0; }
+    else if (!done && !err && !HU_AF_TICK) { HU_AF_TICK = setInterval(huAfTrackRender, 1000); }
+  }
+  /* 19 Dec 2026 (owner: "how do I cross-verify your data?"): short blue chips under every auto-filled box — one click opens
+     the exact page the number was taken from (the listing, the search, the Terapeak range, the supplier page). */
+  var HU_AF_SRC = {};
+  function huAfChips(src) {
+    Object.keys(src || {}).forEach(function (col) { HU_AF_SRC[col] = src[col]; });
+    for (var i = 0; i < HU_FLAT.length; i++) {
+      var f = HU_FLAT[i], el = huEl(f.id); if (!el) { continue; }
+      var box = huEl(f.id + 'Src');
+      var list = HU_AF_SRC[f.col] || [];
+      if (!list.length) { if (box) { box.remove(); } continue; }
+      if (!box) { box = document.createElement('div'); box.id = f.id + 'Src'; box.className = 'hu-src'; el.parentNode.insertBefore(box, el.nextSibling); }
+      box.innerHTML = '<span class="hu-src-k">Check</span>' + list.map(function (c) {
+        return '<a class="hu-chip" href="' + esc(c[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(c[0]) + '</a>';
+      }).join('');
+    }
+  }
+  /* the Terapeak panel: the three graphs (30 days, 90 days, 2 years) and their headline numbers, each opening Terapeak */
+  function huAfTerapeak(tp) {
+    var host = huEl('huAfTp'); if (!host) { return; }
+    if (!tp) { host.innerHTML = ''; host.style.display = 'none'; return; }
+    var g = function (n) { return n == null ? '—' : Math.round(n).toLocaleString('en-GB'); };
+    var m = function (n) { return n == null ? '—' : '£' + Number(n).toFixed(2); };
+    var card = function (lbl, r) {
+      if (!r) { return '<div class="hu-tp-card"><div class="hu-tp-h">' + lbl + '</div><div class="hu-tp-none">not read</div></div>'; }
+      return '<div class="hu-tp-card"><div class="hu-tp-h">' + lbl + (r.url ? ' <a class="hu-chip" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">Open in Terapeak</a>' : '') + '</div>' +
+        (r.img ? '<a href="' + esc(r.img) + '" target="_blank" rel="noopener noreferrer"><img class="hu-tp-img" src="' + esc(r.img) + '" alt="Terapeak graph, ' + lbl + '" loading="lazy"></a>' : '<div class="hu-tp-none">no graph image</div>') +
+        '<div class="hu-tp-n"><span><b>' + g(r.sold) + '</b> sold</span><span><b>' + m(r.avg) + '</b> avg</span><span><b>' + (r.str == null ? '—' : r.str.toFixed(1) + '%') + '</b> sell-through</span><span><b>' + g(r.sellers) + '</b> sellers</span></div></div>';
+    };
+    /* the decision read-out: what the numbers mean, each worked from Terapeak's own figures */
+    var a = tp.r30, b = tp.r90, c = tp.r730, rows = [];
+    if (a && b && a.sold != null && b.sold) {
+      var pace = a.sold / (b.sold / 3);
+      rows.push(['Demand trend', (pace >= 1.15 ? 'Rising' : pace <= 0.85 ? 'Falling' : 'Steady') + ' — last 30 days ' + g(a.sold) + ' sold vs ' + g(b.sold / 3) + '/month over 90 days (' + (pace >= 1 ? '+' : '') + Math.round((pace - 1) * 100) + '%)']);
+    }
+    if (c && c.sold != null && b && b.sold != null) {
+      var yr = c.sold / 24;
+      rows.push(['Season check', 'last 90 days ' + g(b.sold / 3) + '/month vs the 2-year average ' + g(yr) + '/month (' + (b.sold / 3 >= yr ? '+' : '') + Math.round((b.sold / 3 / (yr || 1) - 1) * 100) + '%)']);
+    }
+    if (a && a.sold != null && a.sellers) {
+      rows.push(['Competition', g(a.sellers) + ' sellers shared ' + g(a.sold) + ' sales in 30 days — ' + (a.sold / a.sellers).toFixed(1) + ' sales per seller' +
+        (a.top && a.top.length ? '; the top seller took ' + Math.round(a.top[0].sold / a.sold * 100) + '%' : '')]);
+    }
+    if (tp.best5_price != null) {
+      rows.push(['Price buyers pay', m(tp.best5_price) + ' = the sales-weighted price of the 5 best sellers (' + g(tp.best5_sold) + ' of the 30-day sales)' +
+        (a && a.avg != null ? '; market average ' + m(a.avg) : '') + (a && a.free_ship != null ? '; ' + Math.round(a.free_ship) + '% offer free postage' : '')]);
+    }
+    var tops = (a && a.top || []).slice(0, 5).map(function (t) {
+      return '<a class="hu-chip" href="' + esc(t.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(t.title) + '">' + g(t.sold) + ' sold · ' + m(t.price) + '</a>';
+    }).join('');
+    host.style.display = '';
+    host.innerHTML = '<div class="hu-tp-t">Terapeak · "' + esc(tp.keyword || '') + '" · eBay UK</div>' +
+      (rows.length ? '<div class="hu-tp-read">' + rows.map(function (r) { return '<div><b>' + r[0] + '</b> ' + esc(r[1]) + '</div>'; }).join('') + '</div>' : '') +
+      (tops ? '<div class="hu-src" style="margin:0 0 8px"><span class="hu-src-k">Top 5 sellers, 30 days</span>' + tops + '</div>' : '') +
+      '<div class="hu-tp-grid">' + card('Last 30 days', tp.r30) + card('Last 90 days', tp.r90) + card('Last 2 years', tp.r730) + '</div>';
+  }
+  /* Clear: empties both links, every box the auto-fill filled (boxes the hunter typed stay), the chips and the graphs */
+  function huAfClear() {
+    /* 25 Dec: emptying the form ends a one-click run and takes its band away ("Not submitted — …" stood over an empty form) */
+    if (HU_AUTO) { huAutoStop('', ''); } else { huAutoBand('', ''); }
+    for (var i = 0; i < HU_FLAT.length; i++) {
+      var f = HU_FLAT[i], el = huEl(f.id);
+      if (el && HU_AF_SET[f.col] != null && huStr(el.value) === HU_AF_SET[f.col]) { el.value = ''; }
+    }
+    HU_AF_SET = {}; HU_AF_SRC = {}; huAfChips({});
+    if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
+    HU_AF = null; HU_AF_LASTAUTO = ''; try { localStorage.removeItem('m98m:huAf'); } catch (e) {}
+    huAfTrackRender();
+    for (var g = 0; g < HU_FLAT.length; g++) { var gi = huEl(HU_FLAT[g].id + 'Img'); if (gi) { gi.remove(); } }
+    if (huEl('huAfEbay')) { huEl('huAfEbay').value = ''; }
+    if (huEl('huAfAli')) { huEl('huAfAli').value = ''; }
+    if (huEl('huAfKw')) { huEl('huAfKw').value = ''; }
+    huAfTerapeak(null); huAfMsg('Cleared — paste new links to research another item.');
     huCalcSoon();
   }
+  /* the hunter's exact research phrase, cleaned the way the engine keys Terapeak reads (lower case, one space, no quotes) */
+  function huAfPhrase() { return huStr((huEl('huAfKw') || {}).value).replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').toLowerCase().slice(0, 60); }
   function huAfPoll() {
     if (!HU_AF || !HU_AF.job) { return; }
     if (!huEl('huAfSec')) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; return; }
     api('huntAutofillJob', { job_id: HU_AF.job }).then(function (d) {
-      if (d.status === 'done') {
-        huAfApply(d.fields || {}, HU_AF.draft);
-        huAfMsg('Supplier research and writing arrived' + (d.note ? ' — ' + d.note : '') + '. Check every block, then Submit.');
-        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf');
-      } else if (d.status === 'error') {
-        huAfMsg('The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
-        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; HU_AF = null; localStorage.removeItem('m98m:huAf');
-      } else {
-        huAfMsg('eBay research filled. The supplier pass is running in Hasib\u2019s Chrome (queued ' + huStr(d.created_at).replace('T', ' ').slice(0, 16) + ' UTC) — this form fills itself in 2–3 minutes; keep the page open or come back.');
+      if (!HU_AF) { return; }
+      /* every poll merges what has landed so far — Terapeak, the main supplier + writing, the backups — and the tracker
+         shows each stage's state and time (20 Dec, owner: "show what is done, what is running, what is queued") */
+      if (!HU_AF.t0 && d.created_at) { HU_AF.t0 = Date.parse(d.created_at) || Date.now(); }
+      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || '';
+      var hadTp = HU_AF.tpShown;
+      huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
+      if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); HU_AF.tpShown = true; }
+      var st = HU_AF.stages;
+      var writing = d.status === 'done' && !st.write && Date.now() - HU_AF.t0 < 180000;
+      if (writing) {
+        /* the suppliers are in; the reader is still writing the title + description (lands a few seconds later) */
+        huAfMsg('Suppliers finished in ' + huFmtS(Date.now() - HU_AF.t0) + (d.note ? ' — ' + d.note : '') + '. The listing title and description are being written now.');
+        try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {}
+        huAfTrackRender();
+        return;
       }
+      if (d.status === 'done' || d.status === 'error') {
+        if (!HU_AF.doneMs) {
+          HU_AF.doneMs = Date.now() - HU_AF.t0;
+          huAfMsg(d.status === 'done'
+            ? 'All stages finished in ' + huFmtS(HU_AF.doneMs) + (d.note ? ' — ' + d.note : '') + '. Check every block, then Submit.'
+            : 'The supplier pass could not finish: ' + (d.note || 'unknown') + '. Fill links 2–3, source price and description by hand.');
+          try { localStorage.removeItem('m98m:huAf'); } catch (e) {}
+        } else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak landed after the finish — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes).'); }
+        clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0;
+        /* a Terapeak read that is late (20 Dec 01:24: job 35 finished at 2:55, its Terapeak read landed at 6:52) still
+           reaches the form: keep looking every 10 s for up to 10 minutes after the press */
+        if (!HU_AF.tpShown && Date.now() - HU_AF.t0 < 600000 && !(HU_AF.tpJob && HU_AF.tpJob.status === 'error')) { HU_AF_TIMER = setInterval(huAfPoll, 10000); }
+        huAfTrackRender();
+        return;
+      }
+      try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {}
+      if (st.main) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. Links 2 and 3 are for the team to add.'); }
+      else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes). The main supplier is being read in Hasib\u2019s Chrome.'); }
+      else if (!HU_AF.tpShown) { huAfMsg('eBay research filled. Terapeak and the main supplier are being read now — watch the progress below.'); }
+      huAfTrackRender();
     }).catch(function () {});
   }
-  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 15000); huAfPoll(); }
+  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 4000); huAfPoll(); huAfTrackRender(); }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
-    b.onclick = function () {
-      var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value);
-      if (!eb) { toast('Paste the prime eBay listing link first.'); return; }
-      b.disabled = true; huAfMsg('Researching the eBay market for this item…');
+    if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }
+    /* 20 Dec (owner: "all data within seconds of one click"): the run starts by itself the moment BOTH links are in (auto),
+       so the supplier read and Terapeak are under way while the hunter is still on the page; the press that follows gets
+       the same job back (the engine reuses it) and shows whatever has landed, with the clock counted from the paste */
+    HU_AF_LASTAUTO = '';
+    var run = function (auto) {
+      var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value), kw = huAfPhrase();
+      if (!eb) { if (!auto) { toast('Paste the prime eBay listing link first.'); } return; }
+      var key = eb + '|' + al + '|' + kw;
+      if (auto && key === HU_AF_LASTAUTO) { return; }
+      HU_AF_LASTAUTO = key;
+      b.disabled = true; huAfMsg(auto ? 'Both links are in — the research has started by itself…' : 'Researching the eBay market for this item…');
       huTimeTouch();
-      api('huntAutofill', { ebay_url: eb, ali_url: al }).then(function (d) {
+      var t0 = Date.now();
+      if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
+      HU_AF = { t0: t0, status: 'ebay' }; huAfTrackRender();
+      api('huntAutofill', { ebay_url: eb, ali_url: al, kw: kw }).then(function (d) {
         b.disabled = false;
-        huAfApply(d.fields || {}, '');
-        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '' } : null;
+        var n = Object.keys(d.fields || {}).filter(function (k) { return huStr((d.fields || {})[k]); }).length;
+        var jc = d.job && d.job.created_at ? Date.parse(d.job.created_at) : 0, pre = !!(jc && jc < t0 - 2000);
+        HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al, kw: kw, t0: pre ? jc : t0, pre: pre || !!auto, ebayMs: pre ? 0 : Date.now() - t0, ebayBoxes: n, read: d.read || 0, cached: !!d.cached,
+          typical: d.typical || {}, stages: d.tp ? { tp: { at: new Date().toISOString(), ms: 0, cached: true } } : {}, status: 'pending' } : null;
+        huAfApply(d.fields || {}, '', d.src || {});
+        if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); if (HU_AF) { HU_AF.tpShown = true; } }
         if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
-        huAfMsg('Filled from eBay' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '", ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
-          (HU_AF ? ' Supplier research and writing have started — 2–3 minutes.' : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
-      }).catch(function (e) { b.disabled = false; huAfMsg('Auto-fill failed: ' + e.message); });
+        huAfMsg('Filled from eBay in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '"' + (d.kw_typed ? ' (your exact phrase)' : '') + ', ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
+          (HU_AF ? (d.tp ? ' Terapeak was already read for this keyword — graphs below. The supplier pass has started.' : ' Terapeak and the supplier pass have started — watch the progress below.') : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
+        huAfTrackRender();
+      }).catch(function (e) { b.disabled = false; HU_AF = null; HU_AF_LASTAUTO = ''; huAfTrackRender(); huAfMsg('Auto-fill failed: ' + e.message); });
     };
+    b.onclick = function () { run(false); };
+    var aliOk = function () { return /aliexpress\.[a-z.]+\/item\/(?:[^\/]*\/)?\d{7,}/i.test(huStr((huEl('huAfAli') || {}).value)); };
+    var ebOk = function () { return /\/itm\/|\b\d{12}\b/.test(huStr((huEl('huAfEbay') || {}).value)); };
+    var aliIn = huEl('huAfAli');
+    if (aliIn) { var autoGo = function () { if (aliOk() && ebOk()) { run(true); } }; aliIn.addEventListener('input', autoGo); aliIn.addEventListener('change', autoGo); }
     /* 19 Dec (owner: "microseconds"): the eBay research starts the moment a listing link is pasted, not when the button
        is pressed — the engine keeps it 6 hours, so the press that follows answers from the saved research at once */
-    var ebIn = huEl('huAfEbay'), lastPre = '';
+    var ebIn = huEl('huAfEbay'), kwIn = huEl('huAfKw'), lastPre = '';
     if (ebIn) {
       var pre = function () {
-        var v = huStr(ebIn.value);
-        if (!/\/itm\/|\b\d{12}\b/.test(v) || v === lastPre) { return; }
-        lastPre = v;
-        api('huntAutofill', { ebay_url: v, ali_url: '' }).then(function () {
-          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — paste the AliExpress link and press Auto-fill.'); }
+        var v = huStr(ebIn.value), kw = huAfPhrase(), key = v + '|' + kw;
+        if (!/\/itm\/|\b\d{12}\b/.test(v) || key === lastPre) { return; }
+        /* the AliExpress link is already in: start the whole run now, not just the eBay side */
+        if (aliOk()) { lastPre = key; run(true); return; }
+        lastPre = key;
+        api('huntAutofill', { ebay_url: v, ali_url: '', kw: kw }).then(function (d) {
+          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — Terapeak is reading ' + (kw ? 'your phrase "' + kw + '"' : '"' + (d.keyword || '') + '"') + '. Paste the AliExpress link and press Auto-fill.'); }
         }).catch(function () { lastPre = ''; });
       };
       ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
+      /* 20 Dec (owner): an exact research phrase starts its own Terapeak read the moment it is entered (Enter or leaving the box) */
+      if (kwIn) { kwIn.addEventListener('change', pre); kwIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pre(); } }); }
     }
-    try { var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null'); if (saved && saved.job) { HU_AF = saved; huAfStartPoll(); } } catch (e) {}
+    /* coming back to the page: the eBay research is re-applied first from the engine's saved copy (0.3 s), THEN the
+       supplier + Terapeak poll runs, so the better supplier title and Terapeak figures land last and stay */
+    try {
+      var saved = JSON.parse(localStorage.getItem('m98m:huAf') || 'null');
+      if (saved && saved.job) {
+        HU_AF = saved;
+        if (saved.ebay && huEl('huAfEbay') && !huStr(huEl('huAfEbay').value)) { huEl('huAfEbay').value = saved.ebay; lastPre = saved.ebay + '|' + (saved.kw || ''); }
+        if (saved.ali && huEl('huAfAli') && !huStr(huEl('huAfAli').value)) { huEl('huAfAli').value = saved.ali; }
+        if (saved.kw && huEl('huAfKw') && !huStr(huEl('huAfKw').value)) { huEl('huAfKw').value = saved.kw; }
+        if (saved.ebay) {
+          huAfMsg('Restoring this item\u2019s research\u2026');
+          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '', kw: saved.kw || '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huAfStartPoll(); })
+            .catch(function () { huAfStartPoll(); });
+        } else { huAfStartPoll(); }
+      }
+    } catch (e) {}
   }
 
   function huSection(sec) {
-    return '<div class="hu-sec"><div class="hu-sec-h"><b>' + esc(sec.title) + '</b>' +
+    return '<div class="hu-sec' + (sec.cls ? ' ' + sec.cls : '') + '"><div class="hu-sec-h"><b>' + esc(sec.title) + '</b>' +
         (sec.hint ? '<span>' + esc(sec.hint) + '</span>' : '') + '</div>' +
       '<div class="hu-grid">' + sec.fields.map(huField).join('') + '</div></div>';
   }
@@ -693,7 +1075,7 @@
         f.opts.map(function (o) { return '<option value="' + huAttr(o) + '">' + esc(o) + '</option>'; }).join('') +
         '</select>';
     } else if (f.type === 'area') {
-      body = '<textarea class="hu-ta" id="' + huAttr(f.id) + '"></textarea>';
+      body = '<textarea class="hu-ta" id="' + huAttr(f.id) + '"' + (f.ph ? ' placeholder="' + huAttr(f.ph) + '"' : '') + '></textarea>' + (f.col === 'Comment' ? '<div id="huSysNote"></div>' : '');
     } else {
       body = '<input class="hu-in" id="' + huAttr(f.id) + '" type="text" autocomplete="off">';
     }
@@ -712,6 +1094,7 @@
         b.classList.toggle('on', b.getAttribute('data-dept') === HU_DEPT);
       });
     }
+    var now = huEl('huDeptNow'); if (now) { now.textContent = huDeptDef().label; }
     var need = {};
     huRequiredCols().forEach(function (c) { need[c] = true; });
     document.querySelectorAll('[data-reqmark]').forEach(function (s) {
@@ -752,7 +1135,7 @@
     var db = huEl('huDeptBox');
     if (db) {
       db.querySelectorAll('.hu-dcard').forEach(function (b) {
-        b.onclick = function () { HU_DEPT = b.getAttribute('data-dept') || 'Consistent'; huApplyDept(); };
+        b.onclick = function () { HU_DEPT = b.getAttribute('data-dept') || 'Consistent'; huApplyDept(); var fd = huEl('huDeptFold'); if (fd) { fd.open = false; } };
       });
     }
     (function () {
@@ -778,7 +1161,7 @@
       var f = huFieldFor(col), el = f ? huEl(f.id) : null;
       if (el) { el.addEventListener('blur', function () { huRunDupCheck(true); }); }
     });
-    huEl('huFilter').onchange = huLoadMine;
+    var mf = huEl('huMineFold'); if (mf) { mf.addEventListener('toggle', huPaintMine); }
   }
 
   function huResetForm() {
@@ -787,7 +1170,7 @@
     el = huEl('huShip'); if (el) { el.value = ''; }
     el = huEl('huPvBand'); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
     el = huEl('huCpcSug'); if (el) { el.innerHTML = ''; }
-    HU_PV_ACK = '';
+    HU_PV_ACK = ''; HU_SYS = ''; huSysPaint();
   }
 
   // ---------- the live calculator (§4.2 allowed exception) ----------
@@ -934,31 +1317,34 @@
      archive (policyCheck). Same soft-gate shape as the duplicate check: the first Submit after a
      match shows the history and asks for a second, deliberate click. */
   var HU_PV_ACK = '';
-  function huPvSig() { return huNorm(huValue('Title')) + '|' + huNorm(huValue('Main Keyword Terapeak link')); }
+  function huPvSig() { return huNorm(huValue('Title')) + '|' + huNorm(huValue('Main Keyword Terapeak link')) + '|' + huNorm(huValue('DESCRIPTION')); }
+  /* one judgement as a box: what was found, why eBay stops it, how to stay safe */
+  function huPvNote(v) {
+    if (!v) { return ''; }
+    var hi = v.lvl === 'high';
+    return '<div class="pv-c ' + (hi ? 'high' : 'care') + '" style="margin:8px 0"><span class="pv-tag ' + (hi ? 'high' : 'care') + '">' + (hi ? 'Violation risk \u2014 keep away' : 'Violation care') + '</span> <b class="h">' + esc(v.t) + '</b> <span class="hu-hint" style="margin:0;display:inline">found: \u201c' + esc(v.hit) + '\u201d' +
+      (v.of && v.of.title ? ' \u2014 ' + esc(v.of.title) + (v.of.at ? ' (' + esc(v.of.at) + ', ' + esc(v.of.account || '') + ')' : '') : '') + '</span><div>' + esc(v.why || '') + '</div><div class="safe">' + esc(v.safe || '') + '</div></div>';
+  }
   function huRunPolicyCheck(silent, done) {
     var band = huEl('huPvBand');
     var title = huValue('Title'), kw = huValue('Main Keyword Terapeak link');
     if (!band || (!title && !kw)) { if (done) { done(0); } return; }
-    api('policyCheck', { title: title, keyword: kw }).then(function (d) {
+    api('policyCheck', { title: title, keyword: kw, description: huValue('DESCRIPTION') }).then(function (d) {
       if (!huEl('huPvBand')) { if (done) { done(0); } return; }
-      var m = (d && d.matches) || [];
-      if (!d || !d.checked || !m.length) {
+      var m = (d && d.matches) || [], notes = [d && d.risk, d && d.word].filter(Boolean), n = m.length + notes.length;
+      if (!d || !d.checked || !n) {
         band.style.display = 'none';
         if (done) { done(0); }
         return;
       }
       band.style.display = 'block';
-      band.innerHTML = '<div style="border:1px solid var(--bad);border-radius:10px;padding:10px 13px;background:var(--bad-soft,rgba(255,90,90,.08))">' +
-        '<div style="font-weight:800;font-size:13px;color:var(--bad)">🚫 POLICY WARNING — this kind of item has been removed by eBay before</div>' +
-        '<div style="margin-top:6px">' + m.map(function (x) {
-          return '<div style="font-size:12px;padding:4px 0;border-top:1px solid var(--gold-line)"><b>' + esc(x.policy) + '</b>' +
-            ' · ' + esc(x.account) + (x.received_at ? ' · ' + esc(String(x.received_at).slice(0, 10)) : '') +
-            '<div style="color:var(--text-2)">' + esc(x.title) + '</div>' +
-            (x.shared ? '<div style="color:var(--text-3);font-size:11px">matched on: ' + esc(x.shared) + '</div>' : '') + '</div>';
-        }).join('') + '</div>' +
-        '<div class="hu-hint" style="margin:8px 0 0">Check the violation archive below before hunting this again. ' +
-          'If yours is genuinely different (different material, no brand, policy-safe wording), Submit again to proceed.</div></div>';
-      if (done) { done(m.length); }
+      band.innerHTML = notes.map(huPvNote).join('') + (m.length ? '<div class="pv-c high"><b class="h" style="color:var(--bad)">eBay removed items like this from us before</b>' +
+        m.map(function (x) {
+          return '<div style="padding:4px 0;border-top:1px solid var(--gold-line)"><b>' + esc(x.policy) + '</b> \u00b7 ' + esc(x.account) + (x.received_at ? ' \u00b7 ' + esc(String(x.received_at).slice(0, 10)) : '') +
+            '<div style="color:var(--text-2)">' + esc(x.title) + (x.shared ? ' <span style="color:var(--text-3);font-size:11px">(matched on: ' + esc(x.shared) + ')</span>' : '') + '</div></div>';
+        }).join('') + '</div>' : '') +
+        '<div class="hu-hint" style="margin:8px 0 0">As drop shippers we cannot prove much to eBay, so leave it if in doubt. If yours is genuinely safe, say why in your suggestions and press Submit again.</div>';
+      if (done) { done(n); }
     }).catch(function () { if (done) { done(0); } });
   }
 
@@ -998,7 +1384,7 @@
       var self2 = this;
       huRunPolicyCheck(false, function (n) {
         HU_PV_ACK = huPvSig();
-        if (n > 0) { toast('⚠ This kind of item had a POLICY VIOLATION before — read the warning, then Submit again if yours is safe.'); }
+        if (n > 0) { toast('Violation warning \u2014 read it above the form, then press Submit again only if yours is safe.'); }
         else { huSubmit.call(self2); }   // clear — go straight through
       });
       return;
@@ -1008,7 +1394,11 @@
       v = huValue(col);
       if (v) { payload.columns[col] = v; }
     }
+    if (HU_SYS) { payload.columns['Comment'] = (payload.columns['Comment'] ? payload.columns['Comment'] + '\n\n' : '') + HU_SYS_MARK + HU_SYS; }
     payload.columns['Seasonal'] = HU_DEPT;   // the department rides the existing column
+    /* 19 Dec 2026 (owner): Zik Analytics is retired from the system. The live Apps Script still lists it in the New/Seasonal
+       full set until its next deploy, so the column carries this note instead of a link — never shown, never asked for. */
+    payload.columns['Image Link of Zik analytics'] = 'Not used — Zik retired 19 Dec 2026';
     ship = huStr(huEl('huShip') ? huEl('huShip').value : '');
     if (ship) { payload.shipping = ship; }
 
@@ -1021,12 +1411,18 @@
     if (ovEl && String(ovEl.value).trim()) { payload.override_note = String(ovEl.value).trim(); }
     var revId = HU_REVISING, revTitle = HU_REV_TITLE;
     if (revId) { payload.hunt_id = revId; huSetRevise(null); }
+    /* a product finalised on the Hunting page (its eBay item is in the prime link): what is being sent is kept, so a
+       refused save can put every box back */
+    var autoSnap = HU_AUTO_SNAP, autoCols = (!revId && autoSnap && autoSnap.item && String(payload.columns['Ebay Link'] || '').indexOf(autoSnap.item) >= 0) ? payload.columns : null;
+    HU_AUTO_SNAP = null;
     huResetForm();
+    HU_AF_SET = {}; HU_AF_SRC = {}; huAfChips({}); huAfTerapeak(null);   // the next hunt starts without the last one's chips
     huCalcIdle(revId ? 'Revision sent. The projection follows your next hunt.' : 'Submitted. The projection follows your next hunt.');
     toast(revId ? 'Revision sent — saving…' : 'Hunt submitted — saving…');
     api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res) {
       if (typeof draftClear === 'function') { draftClear('hunting'); }
       if (!revId) { huTimeEnd(res && res.hunt_id); }
+      huAutoSaved(res && res.hunt_id);
       toast(revId ? (res && res.in_place
           ? 'Updated · ' + huStr(res.hunt_id) + ' — sent to the listing desk (stays approved)'
           : 'Revised · ' + huStr(res.hunt_id) + ' is back in the review queue')
@@ -1045,6 +1441,9 @@
       var restore = function (note) {
         if (typeof draftRestore === 'function') { draftRestore('hunting'); }
         if (revId) { huFillFromRec(HU_MINE[revId], true); huSetRevise(revId, revTitle); }
+        /* a finalised product's boxes were filled by the page, not typed, so the draft keeper holds none of them: what
+           was sent goes back into every box that is empty */
+        if (autoCols) { huFillFromRec(autoCols, true); HU_AUTO_SNAP = autoSnap; HU_AUTO_SENT = false; huCalcSoon(); huAutoBand('<b>' + esc(note) + '</b> Every box is back as it was; press Submit to try again.', 'stop'); }
         toast(note);
       };
       /* 11 Sept: Google's front door under evening peak answers with an HTML error page — the
@@ -1073,6 +1472,7 @@
             if (typeof draftClear === 'function') { draftClear('hunting'); }
             toast(revId ? 'Saved ✓ — the revision landed and is back in the review queue.'
               : 'Saved ✓ — your hunt landed. It is on your list below.');
+            huAutoSaved('');
             huLoadMine();
           } else {
             /* Verified missing → ONE automatic resubmit before giving the form back. Safe by
@@ -1081,6 +1481,7 @@
             api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res2) {
               if (typeof draftClear === 'function') { draftClear('hunting'); }
               toast('Saved ✓ on the retry · ' + huStr(res2.hunt_id));
+              huAutoSaved(res2 && res2.hunt_id);
               huLoadMine();
             }).catch(function () {
               restore('NOT saved after a retry — ' + msg + ' · your typing is restored.');
@@ -1128,14 +1529,25 @@
     if (send) { send.textContent = HU_REVISING ? ((HU_MINE[HU_REVISING] && huStr(HU_MINE[HU_REVISING].approval_status) === HU_APPROVED) ? 'Save update' : 'Save revision') : 'Submit hunt'; }
   }
 
+  /* what the hunter wrote and what the portal adds (a finalised product's score, sales and supplier) share one sheet
+     column; they are kept apart here so the hunter's box holds only the hunter's words */
+  var HU_SYS = '', HU_SYS_MARK = '[Portal note] ';
+  function huNote(v) {
+    var s = huStr(v), i = s.indexOf(HU_SYS_MARK);
+    if (i >= 0) { return { own: huStr(s.slice(0, i)), sys: huStr(s.slice(i + HU_SYS_MARK.length)) }; }
+    return s.indexOf('Finalised on the Hunting page') === 0 ? { own: '', sys: s } : { own: s, sys: '' };
+  }
+  function huSysPaint() { var el = huEl('huSysNote'); if (el) { el.innerHTML = HU_SYS ? '<div class="hu-hint">The portal adds: ' + esc(HU_SYS) + '</div>' : ''; } }
+
   function huFillFromRec(rec, onlyEmpty) {
     if (!rec) { return; }
-    var i, f, el;
+    var i, f, el, nt = huNote(rec['Comment']);
+    if (!onlyEmpty || !HU_SYS) { HU_SYS = nt.sys; huSysPaint(); }
     for (i = 0; i < HU_FLAT.length; i++) {
       f = HU_FLAT[i]; el = huEl(f.id);
       if (!el) { continue; }
       if (onlyEmpty && huStr(el.value) !== '') { continue; }
-      el.value = huStr(rec[f.col]);
+      el.value = f.col === 'Comment' ? nt.own : huStr(rec[f.col]);
     }
   }
 
@@ -1156,31 +1568,38 @@
   // ---------- my hunts ----------
   var HU_MINE = {};          // hunt_id → record, for the Revise flow
 
+  /* 25 Dec 2026: one question for the whole list; the boxes narrow it on the page, and the cards are drawn only while
+     the box is open. Test rows (SELF-TEST …) are never shown. */
+  var HU_MINE_ALL = [], HU_MINE_WANT = 'all';
+  var HU_MINE_BOXES = [['all', 'All'], [HU_REVISION, 'Sent back to fix'], ['', 'Awaiting review'], [HU_APPROVED, 'Approved'], [HU_NOT_APPROVED, 'Not approved']];
+  function huMineRows(want) { return want === 'all' ? HU_MINE_ALL : HU_MINE_ALL.filter(function (r) { return huStr(r.approval_status) === want; }); }
+  function huPaintMine() {
+    var fold = huEl('huMineFold'), box = huEl('huMineBody'), bar = huEl('huMineBoxes'), sum = huEl('huMineSum');
+    if (!fold || !box) { return; }
+    fold.style.display = HU_MINE_ALL.length ? '' : 'none';
+    var rev = huMineRows(HU_REVISION).length, wait = huMineRows('').length;
+    if (sum) { sum.innerHTML = (rev ? '<b style="color:var(--warn)">' + rev + ' sent back to fix</b> \u00b7 ' : '') + wait + ' awaiting review \u00b7 ' + HU_MINE_ALL.length + ' in all'; }
+    if (!fold.open) { box.innerHTML = ''; return; }
+    bar.innerHTML = HU_MINE_BOXES.map(function (b) { return '<button type="button" class="hi-box' + (HU_MINE_WANT === b[0] ? ' on' : '') + '" data-mine="' + huAttr(b[0]) + '">' + esc(b[1]) + ' <b>' + huMineRows(b[0]).length + '</b></button>'; }).join('');
+    bar.querySelectorAll('[data-mine]').forEach(function (b) { b.onclick = function () { HU_MINE_WANT = b.getAttribute('data-mine'); huPaintMine(); }; });
+    var rows = huMineRows(HU_MINE_WANT);
+    box.innerHTML = rows.length ? rows.slice(0, 60).map(huMineItem).join('') + (rows.length > 60 ? '<div class="hu-hint">The newest 60 of ' + rows.length + ' are shown; every hunt is on the Hunt records page.</div>' : '')
+      : '<div class="hu-hint" style="margin-top:0">None here.</div>';
+    huWireMine(box);
+  }
   function huLoadMine() {
-    var box = huEl('huMineBody'), filter = huEl('huFilter');
-    if (!box) { return; }
-    /* The server's status filter predates the revision road, so 'REVISION REQUIRED' is filtered
-       here from the 'all' answer instead of being sent — same rows, no new failure mode. */
-    var want = filter ? filter.value : 'all';
-    var ask = (want === HU_REVISION) ? 'all' : want;
-    var hc = cachedCall('myHunts', { status: ask }, function (d) {
-      var hunts = (d && d.hunts) || [];
-      if (want === HU_REVISION) {
-        hunts = hunts.filter(function (r) { return huStr(r.approval_status) === HU_REVISION; });
-      }
-      if (!hunts.length) {
-        box.innerHTML = '<div class="hu-empty">Nothing here yet.<span>Every hunt you submit stays on this list with its decision and any comment.</span></div>';
-        return;
-      }
+    if (!huEl('huMineFold')) { return; }
+    var hc = cachedCall('myHunts', { status: 'all' }, function (d) {
+      HU_MINE_ALL = ((d && d.hunts) || []).filter(function (r) { return !/^\s*SELF-?TEST\b/i.test(huStr(r['Title'])); });
       HU_MINE = {};
-      hunts.forEach(function (r) { HU_MINE[huStr(r.hunt_id)] = r; });
-      box.innerHTML = hunts.map(huMineItem).join('');
-      huWireMine(box);
+      HU_MINE_ALL.forEach(function (r) { HU_MINE[huStr(r.hunt_id)] = r; });
+      huPaintMine();
     });
-    if (!hc.painted) { box.innerHTML = '<div class="spinner"></div>'; }
     hc.done.catch(function (e) {
-      box.innerHTML = '<div class="hu-empty">Your hunts could not be loaded just now.<span>' + esc(e.message) + '</span>' +
-        '<button class="minibtn" id="huMineRetry" style="margin-top:10px">Try again</button></div>';
+      var fold = huEl('huMineFold'); if (!fold || HU_MINE_ALL.length) { return; }
+      fold.style.display = '';
+      setHTML('huMineSum', 'could not be loaded just now');
+      setHTML('huMineBody', '<div class="hu-hint" style="margin-top:0">' + esc(e.message) + ' <button class="minibtn" id="huMineRetry">Try again</button></div>');
       var r = huEl('huMineRetry'); if (r) { r.onclick = huLoadMine; }
     });
   }
@@ -1201,7 +1620,7 @@
     var account = huStr(rec['Account Selected']);
     var adv = huStr(rec['CPC Selling Chance']);
     var status = huStr(rec['Listing Status']);
-    var mine = huStr(rec['Comment']);              // column AG — the hunter's own note
+    var mine = huNote(rec['Comment']).own;         // column AG — the hunter's own words
 
     return '<div class="hu-item">' +
       '<div class="hu-h"><span class="hu-t">' + esc(huStr(rec['Title']) || huStr(rec.hunt_id)) + '</span>' +
@@ -1221,7 +1640,7 @@
         '<div class="k">' + (st === HU_REVISION ? 'What more is required' : 'Management comment') + '</div>' +
         '<div class="hu-txt">' + esc(comment) + '</div></div>' : '') +
       (!decided ? huFlags(rec.criteria_flags) : '') +
-      (mine ? '<div class="hu-box"><div class="k">Your comment</div><div class="hu-txt">' + esc(mine) + '</div></div>' : '') +
+      (mine ? '<div class="hu-box"><div class="k">Your suggestions</div><div class="hu-txt">' + esc(mine) + '</div></div>' : '') +
       /* R7-5 (Hasib): "the hunter can revise the information if he think there is something
          wrong, before the approval" — pending and sent-back rows carry the button. */
       (revisable ? '<div class="hu-btns" style="margin-top:10px"><button class="minibtn' +
@@ -1235,57 +1654,45 @@
      there." Built by the engine's policyScan out of eBay's own notices; this card renders it on
      the hunting page (the hunters' warning ground) and on Hunt approvals (Management's view). */
   function huPvArchCard(delay) {
-    return '<div class="card enter ' + esc(delay || 'd3') + '" style="margin-top:16px"><div class="hd">' +
-      'Item policy violations — email archive ' +
-      '<span class="hint">every item eBay hid or removed · all accounts · from eBay\'s own messages</span></div>' +
-      '<div class="bd" id="huPvArch"><div class="spinner"></div></div></div>';
+    return '<details class="hu-fold enter ' + esc(delay || 'd3') + '" id="huPvFold" style="margin-top:16px"><summary>Violations study ' +
+      '<span class="s" id="huPvSum">what eBay removed from our accounts, why, and how to stay safe</span></summary>' +
+      '<div class="bd" id="huPvArch"><div class="spinner"></div></div></details>';
   }
   function huPvArchLoad() {
-    var box = huEl('huPvArch');
-    if (!box) { return; }
+    if (!huEl('huPvArch')) { return; }
     api('policyArchive', {}).then(function (d) {
-      var b2 = huEl('huPvArch');
-      if (!b2) { return; }
-      var rows = (d && d.rows) || [];
       var c = (d && d.counts) || {};
-      if (!rows.length) {
-        b2.innerHTML = '<div class="hu-empty">No policy violation on record yet.<span>The engine reads eBay\'s own ' +
-          'notices every hour ("We hid some of your listings…", "Your listing has been removed…") and files every ' +
-          'affected item here, across all accounts.</span></div>';
-        return;
-      }
-      var h = '<div class="hu-tiles" style="margin-bottom:12px">' +
+      setHTML('huPvSum', Number(c.notices || 0) + ' notices from eBay \u00b7 ' + (Number(c.last30) ? '<b style="color:var(--warn)">' + Number(c.last30) + ' in the last 30 days</b>' : 'none in the last 30 days'));
+      setHTML('huPvArch', huPvStudyHtml(d));
+    }).catch(function (e) { setHTML('huPvArch', '<div class="hu-hint" style="margin-top:0">The study could not load: ' + esc(e.message) + '</div>'); });
+  }
+  /* the study itself: the same panel on the Product Hunt Page, on Hunt approvals and on the Hunting dashboard */
+  function huPvStudyHtml(d) {
+    var rows = (d && d.rows) || [], c = (d && d.counts) || {}, KIND = { product: 'Keep away', words: 'Mind the words', setting: 'Listing setting' };
+    if (!rows.length) { return '<div class="hu-empty">No violation on record yet.<span>The engine reads eBay\u2019s own notices every hour, on every account.</span></div>'; }
+    var tag = function (x) { return '<span class="pv-tag ' + (x.lvl || '') + '">' + (x.lvl === 'care' && x.kind === 'product' ? 'Only with papers' : KIND[x.kind] || '') + '</span>'; };
+    return '<div class="hu-tiles" style="margin-bottom:6px">' +
         '<div class="hu-tile"><span class="k">Notices from eBay</span><b class="num">' + Number(c.notices || 0) + '</b></div>' +
         '<div class="hu-tile"><span class="k">Items affected</span><b class="num" style="color:var(--bad)">' + Number(c.items || 0) + '</b></div>' +
         '<div class="hu-tile"><span class="k">Accounts hit</span><b class="num">' + Number(c.accounts || 0) + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Last 30 days</span><b class="num" style="color:var(--warn)">' + Number(c.last30 || 0) + '</b></div>' +
-        '</div>' +
-        '<div class="hu-hint" style="margin:0 0 10px">Hunting anything like these again trips a warning on the form — ' +
-          'same kind of item, same keywords. If a warning fires, pick a different angle or make it policy-safe first.</div>';
-      var cap = 200, shown = rows.slice(0, cap);
-      h += '<div class="scroll"><table class="ir-tbl" style="min-width:760px"><thead><tr>' +
-        '<th style="text-align:left">When</th><th style="text-align:left">Account</th>' +
-        '<th style="text-align:left">Policy</th><th style="text-align:left">Item</th>' +
-        '<th style="text-align:left">Hunted by</th></tr></thead><tbody>' +
-        shown.map(function (r) {
+        '<div class="hu-tile"><span class="k">Last 30 days</span><b class="num" style="color:var(--warn)">' + Number(c.last30 || 0) + '</b></div></div>' +
+      '<div class="pv-grid">' + ((d && d.causes) || []).map(function (x) {
+        return '<div class="pv-c ' + esc(x.lvl || '') + '"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="h">' + esc(x.t) + '</b>' + tag(x) + '<span class="hu-hint" style="margin:0 0 0 auto">' + x.n + ' notice' + (x.n === 1 ? '' : 's') + ' \u00b7 last ' + esc(String(x.last || '').slice(0, 10)) + '</span></div>' +
+          '<div>' + esc(x.why) + '</div>' + ((x.items || []).length ? '<div class="hu-hint" style="margin:4px 0 0">Ours: ' + esc(x.items.join(' \u00b7 ')) + '</div>' : '') + (x.watch ? '<div class="hu-hint" style="margin:4px 0 0">Watch for: ' + esc(x.watch) + '</div>' : '') +
+          '<div class="safe">' + esc(x.safe) + '</div></div>';
+      }).join('') + '</div>' +
+      '<details class="hu-fold" style="margin:0"><summary>Every notice <span class="s">' + rows.length + ' rows, newest first</span></summary><div class="bd"><div class="scroll"><table class="ir-tbl" style="min-width:860px"><thead><tr>' +
+        ['When', 'Account', 'Cause', 'Item or word', 'eBay\u2019s reason', 'Hunted by'].map(function (t) { return '<th style="text-align:left">' + t + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.slice(0, 200).map(function (r) {
           var it = huStr(r.item_id);
-          var title = huStr(r.title) || huStr(r.subject);
-          return '<tr><td style="text-align:left;white-space:nowrap;font-size:11.5px;color:var(--text-3)">' +
-              esc(String(r.received_at || '').slice(0, 10)) + '</td>' +
-            '<td style="text-align:left">' + esc(huStr(r.account)) + '</td>' +
-            '<td style="text-align:left;font-weight:700;color:var(--bad)">' + esc(huStr(r.policy)) + '</td>' +
-            '<td style="text-align:left;max-width:330px"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + huAttr(title) + '">' + esc(title || '—') + '</div>' +
-              (it ? '<a class="hu-link" style="font-size:10.5px" href="https://www.ebay.co.uk/itm/' + huAttr(it) + '" target="_blank" rel="noopener noreferrer">' + esc(it) + '</a>' : '') + '</td>' +
-            '<td style="text-align:left;font-size:11.5px">' + esc(huStr(r.hunter).split('@')[0] || '—') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' +
-        (rows.length > cap ? '<div class="hu-hint">Showing the newest ' + cap + ' of ' + rows.length + ' rows.</div>' : '');
-      b2.innerHTML = h;
-    }).catch(function (e) {
-      var b3 = huEl('huPvArch');
-      if (!b3) { return; }
-      b3.innerHTML = '<div class="hu-hint" style="margin-top:0">The archive could not load: ' + esc(e.message) + '</div>';
-    });
+          return '<tr><td style="text-align:left;white-space:nowrap;font-size:11.5px;color:var(--text-3)">' + esc(String(r.received_at || '').slice(0, 10)) + '</td><td style="text-align:left">' + esc(huStr(r.account)) + '</td>' +
+            '<td style="text-align:left;font-weight:700">' + esc(huStr(r.cause_t)) + '</td><td style="text-align:left;max-width:300px">' + esc(huStr(r.what) || 'not named in the notice') +
+              (it ? '<br><a class="hu-link" style="font-size:10.5px" href="https://www.ebay.co.uk/itm/' + huAttr(it) + '" target="_blank" rel="noopener noreferrer">' + esc(it) + '</a>' : '') + '</td>' +
+            '<td style="text-align:left;max-width:340px;font-size:11.5px">' + esc(huStr(r.reason)) + '</td><td style="text-align:left;font-size:11.5px">' + esc(huStr(r.hunter).split('@')[0] || '\u2014') + '</td></tr>';
+        }).join('') + '</tbody></table></div></div></details>' +
+      '<div class="hu-hint">Read every hour from eBay\u2019s own messages on every account' + (d.newest_mail ? '; newest eBay message ' + esc(fmtPkt(d.newest_mail, true) || '') : '') + '. A new case joins this study, the warnings and the suggestions by itself.</div>';
   }
+  window.HU_PV = { html: huPvStudyHtml, note: huPvNote };
 
   // ============================== HUNT APPROVALS ==============================
   VIEWS.huntQueue = {
@@ -1979,7 +2386,7 @@
         var p = c.prime || null;
         var pace = p ? (Number(p.vel7) >= 0 ? Number(p.vel7).toFixed(1) + '/day' : (Number(p.vel_all) >= 0 ? Number(p.vel_all).toFixed(2) + '/day since listed' : '')) : '';
         var age = p && p.created ? Math.round((Date.now() - Date.parse(p.created)) / 86400000) : null;
-        el.innerHTML = '<div class="hu-box" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
+        el.innerHTML = huPvNote(c.viol) + '<div class="hu-box" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
           '<div style="text-align:center;min-width:64px"><span style="display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;border:2px solid ' + cls + ';color:' + cls + ';font-weight:900;font-size:15px">' + c.score + '</span><div class="k" style="margin:4px 0 0">Opportunity</div></div>' +
           '<div style="flex:1;min-width:240px"><div class="k">Scorecard · ' + esc(c.parts && c.parts[0] ? 'house General criteria' : '') + '</div>' +
             '<div class="hu-lg" style="margin-top:4px">' +
@@ -2038,7 +2445,7 @@
   function huQueueCard(rec, types, can) {
     var id = huStr(rec.hunt_id);
     var desc = huStr(rec['DESCRIPTION']);
-    var note = huStr(rec['Comment']);
+    var note = huNote(rec['Comment']);
     var cat = huStr(rec['Category']);
     var seasonal = huStr(rec['Seasonal']);
     var adv = huStr(rec['CPC Selling Chance']);
@@ -2056,6 +2463,8 @@
       '<div class="hu-meta"><span class="mono">' + esc(id) + '</span> · ' +
         esc(huStr(rec.hunter_name) || huStr(rec.hunter_email)) + ' · submitted ' +
         esc(fmtPkt(rec.ts, true) || huStr(rec['Date Added'])) + '</div>' +
+      /* 25 Dec 2026: the hunter's own words come first; the violation judgement lands with the scorecard */
+      (note.own ? '<div class="hu-box" style="border-color:var(--gold-a)"><div class="k" style="color:var(--gold-a)">Hunter\u2019s suggestions</div><div class="hu-txt">' + esc(note.own) + '</div></div>' : '') +
 
       huFlags(rec.criteria_flags) +
       huCpcSuggestHtml(rec['TOP THREE SALES']) +
@@ -2082,7 +2491,7 @@
 
       (cat ? '<div class="hu-box"><div class="k">Category</div><div class="hu-txt">' + esc(cat) + '</div></div>' : '') +
       (desc ? '<div class="hu-box"><div class="k">DESCRIPTION</div><div class="hu-txt">' + esc(desc) + '</div></div>' : '') +
-      (note ? '<div class="hu-box"><div class="k">Hunter\'s comment</div><div class="hu-txt">' + esc(note) + '</div></div>' : '') +
+      (note.sys ? '<div class="hu-box"><div class="k">Added by the portal</div><div class="hu-txt">' + esc(note.sys) + '</div></div>' : '') +
 
       (can ? huDecisionPanel(id, types, adv) : '') +
     '</div>';

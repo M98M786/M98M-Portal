@@ -2064,7 +2064,119 @@ const PV_SCHEMA = 'CREATE TABLE IF NOT EXISTS policy_violations (pv_id TEXT PRIM
 const PV_SUBJECT = /(we hid some of your listings|listing.{0,40}(removed|taken down|blocked|hidden)|(removed|blocked).{0,30}listings?\b|didn.{0,2}t follow|wasn.{0,2}t allowed|not allowed on ebay|\bMC0\d\d\b|policy (violation|breach)|intellectual property|\bvero\b|counterfeit|prohibited item|restricted item|product safety)/i;
 /* NOT violations: seller-tool mail that merely contains "removal"/"policy" — feedback and late-
    shipment removal requests, the return-policy nag, the education programme call notes. */
-const PV_NOT = /(feedback removal|feedback remova|late shipment removal|defect removal|update your return policy|policy education|cancellation|second chance|resolved|bid retraction)/i;
+const PV_NOT = /(feedback removal|feedback remova|late shipment removal|defect removal|update your return policy|policy education|cancellation|second chance|resolved|bid retraction|registration information)/i;
+
+/* PV-STUDY-BEGIN ---------- what eBay's notices teach (25 Dec 2026) ----------
+   Owner: "make every violation received so far part of the study, always keep monitoring; if a new case comes, adopt it;
+   what is suggested in future must be in line; highlight what carries violation risk; as drop shippers we have to be
+   exceptionally careful." Every notice is read for its CAUSE, in eBay's own words, and the causes are of three kinds:
+     product  the thing itself is the problem: stay away from it and from anything like it;
+     words    the product may be fine, a word in the listing is not ours to use;
+     setting  a listing setting (the item location): it says nothing about the product, so it warns about no product.
+   pvRisk() judges any title: `high` = keep away (never suggested; its score is capped at 40), `care` = allowed only
+   with the care the lesson names. A new notice is adopted by itself: its word (trademark notices), its recalled
+   product (recall notices) and its item's title join the judgement with the next hourly reading. */
+const PV_CAUSES = {
+  recall: { t: 'Recalled or unsafe product', kind: 'product', lvl: 'high', why: 'The product is on a public recall list (gov.uk or OECD), so eBay takes it down from every seller.', safe: 'Search the product on gov.uk product recalls and globalrecalls.oecd.org before hunting it. If it, or one that looks the same, is there, leave it.', watch: 'LED tea lights, tyre pressure gauges, baby musical keyboards' },
+  papers: { t: 'Safety papers needed', kind: 'product', lvl: 'care', why: 'eBay removed an item for missing approvals, markings and producer details under the General Product Safety Regulations. A drop shipper rarely holds those papers.', safe: 'Hunt it only if the supplier shows CE/UKCA marking, the maker\u2019s name and address, and a test report. No papers: leave it.', watch: 'baby and toddler goods, mains plugs and chargers, power banks and lithium batteries, heaters, button cells' },
+  blade: { t: 'Knives and bladed items', kind: 'product', lvl: 'high', why: 'Bladed items must be sent with an age-verified delivery service. AliExpress suppliers do not offer one.', safe: 'Never hunt knives, multi-tools or nail clippers. Scissors, cutters and slicers carry the same risk: leave them unless management agrees.', watch: 'knives, blades, axes, multi-tools, nail clippers' },
+  police: { t: 'Police and emergency items', kind: 'product', lvl: 'high', why: 'Lights that flash red, blue or green, and police or emergency equipment, cannot be sold on eBay. eBay asked us not to relist.', safe: 'Never hunt strobe or beacon lights for vehicles, or police-style equipment.', watch: 'strobe lights, warning beacons, police equipment' },
+  fake: { t: 'Counterfeit', kind: 'product', lvl: 'high', why: 'eBay believes the item copies a branded product. It cannot be relisted, and a drop shipper has no purchase invoice from the brand to prove otherwise.', safe: 'Leave anything that copies a known product\u2019s look, name or logo, even when the title names no brand.', watch: 'squishy glitter cubes, watch straps sold under a brand, replicas' },
+  patent: { t: 'Patented design', kind: 'product', lvl: 'high', why: 'The patent\u2019s owner reported the listing. No change of wording cures a patent.', safe: 'Leave a novel gadget that one brand clearly invented; look for a generic product instead.', watch: '' },
+  brand: { t: 'Brand or character', kind: 'product', lvl: 'high', why: 'A brand or character is named. Rights owners report these, and a drop shipper has no licence or invoice to show.', safe: 'Hunt unbranded products only.', watch: 'toy characters, phone and tool brands' },
+  term: { t: 'Trademarked word', kind: 'words', lvl: 'care', why: 'The word belongs to a company that reports listings using it, or is a protected name.', safe: 'The product may be fine, but the word must not appear in the title, item specifics, pictures or description. Say what it does instead ("wireless charging", "for iOS phones").', watch: 'Qi, Lightning, MFi, MagSafe, WellKnee' },
+  compare: { t: 'Another brand named to be found', kind: 'words', lvl: 'care', why: 'A brand name was used in the listing only to appear in more searches.', safe: 'Never write a brand, celebrity or character name in the title or description.', watch: '' },
+  wording: { t: 'Description not accurate', kind: 'words', lvl: '', why: 'The description did not match the item exactly.', safe: 'Describe exactly what the supplier sends: size, colour, quantity, what is in the box.', watch: '' },
+  location: { t: 'Item location wrong', kind: 'setting', lvl: '', why: 'The location on the listing must say where the parcel really ships from. This is a listing setting, not a fault of the product.', safe: 'Listers set the true ship-from location. Hunters need do nothing.', watch: '' },
+  other: { t: 'Other policy', kind: 'product', lvl: 'care', why: 'A notice of a kind not seen before.', safe: 'Read eBay\u2019s notice before hunting anything like it.', watch: '' },
+};
+/* '' = not a violation (a reply about registering on the VeRO portal was filed as one on 4 August) */
+function pvCause(r) {
+  const s = String((r && r.policy) || '') + ' ' + String((r && r.subject) || '') + ' ' + String((r && r.body_snippet) || '');
+  if (/portal registration|registration information/i.test(s)) return '';
+  const p = String((r && r.policy) || '') + ' ' + String((r && r.subject) || '');
+  if (/item location/i.test(p)) return 'location';
+  if (/item description/i.test(p)) return 'wording';
+  if (/search manipulation|manipulating search/i.test(s)) return 'compare';
+  if (/kni(?:fe|ves)|bladed/i.test(p)) return 'blade';
+  if (/police|emergency response/i.test(p)) return 'police';
+  if (/infring\w* (?:of |on |their )?patent|patent rights/i.test(s)) return 'patent';
+  if (pvTerms(r).length) return 'term';
+  if (/counterfeit/i.test(p)) return 'fake';
+  if (/product safety|recall/i.test(p)) return /General Product Safety|lack of markings|approvals/i.test(s) ? 'papers' : 'recall';
+  if (/intellectual property|vero|trademark|copyright/i.test(p)) return 'fake';
+  return 'other';
+}
+/* the words a rights owner told us not to use, out of eBay's own sentence */
+function pvTerms(r) {
+  const s = String((r && r.body_snippet) || '').replace(/&quot;|&#34;|\u201c|\u201d/g, '"').replace(/&#0?39;|&apos;|\u2019/g, "'");
+  const out = [];
+  const add = w => { w = String(w || '').replace(/["'?()]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); if (w.length >= 2 && w.length <= 30 && out.indexOf(w) < 0) out.push(w); };
+  let m = s.match(/used the terms?\s+(?:\(([^)]{2,30})\)|"([^"]{2,30})"|([A-Za-z0-9][\w-]{1,29}))/i); if (m) add(m[1] || m[2] || m[3]);
+  m = s.match(/\bthe term\s+[?"']([^?"']{2,30})[?"']\s+is trademarked/i); if (m) add(m[1]);
+  return out;
+}
+/* the product a gov.uk recall notice names in its own address */
+function pvRecallName(r) {
+  const m = String((r && r.body_snippet) || '').match(/product-safety-(?:report|recall|alert)-([a-z0-9-]{6,90})/i);
+  if (!m) return '';
+  return m[1].toLowerCase().replace(/-(?:sold|supplied)-(?:via|by|on|through)\b.*$/, '').replace(/-\d{4}-\d{3,5}.*$/, '').replace(/-/g, ' ').trim();
+}
+/* eBay's own reason, one or two sentences, without greetings, addresses of people or e-mails */
+function pvReason(r) {
+  const s = String((r && r.body_snippet) || '').replace(/&nbsp;|&#xd;/gi, ' ').replace(/&#0?39;|&apos;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const i = s.indexOf('What happened'); if (i < 0) return '';
+  return s.slice(i + 13).split(/What to do next|What this means for you|More specific details|To learn more|Review your listings/)[0].replace(/\S+@\S+/g, '').replace(/\bn\/a\b/g, '').trim().slice(0, 260);
+}
+/* the filed notices (rows with policy, subject, body_snippet, title, account, received_at, item_id) as lessons */
+function pvStudy(rows) {
+  const cases = [], terms = [], seen = {};
+  for (const r of (rows || [])) {
+    const k = pvCause(r); if (!k) continue;
+    for (const w of pvTerms(r)) if (!seen['w:' + w]) { seen['w:' + w] = 1; terms.push(w); }
+    const kind = PV_CAUSES[k].kind;
+    if (kind !== 'product' && k !== 'compare') continue;
+    const title = String(r.title || '') || pvRecallName(r), toks = hiTokens(title);
+    const key = toks.slice().sort().join(' '); if (toks.length < 2 || seen[key]) continue;
+    seen[key] = 1;
+    cases.push({ w: toks, title: title.slice(0, 120), k: k === 'compare' ? 'fake' : k, at: String(r.received_at || '').slice(0, 10), account: String(r.account || ''), item_id: String(r.item_id || '') });
+  }
+  return { cases, terms };
+}
+const PV_WORDS = [
+  ['blade', 'high', /\b(?:kni(?:fe|ves)(?!\s*(?:sharpen|holder|block|rack|stand|sheath|magnet))|machetes?|daggers?|swords?|(?:camping|throwing|hand|felling|splitting|mini) axes?|hatchets?|cleavers?|scalpels?|razor blades?|box cutters?|(?:toe ?|finger ?)?nail clippers?|toenail clippers?|cuticle nippers?)\b/i, /\b(?:toy|foam|plastic toy|wooden toy|cosplay|costume)\b/i],
+  ['police', 'high', /\b(?:strobe|police|(?:warning|emergency|recovery|hazard) (?:beacon|vehicle)s?|beacon lights?)\b/i, /\b(?:toy|lego|die-?cast|model car)\b/i],
+  ['recall', 'high', /\b(?:tea ?lights?|ty?ire pressure gauges?|tyre pressure gauges?|ty?re inflator gauges?)\b|\b(?:baby|toddler|kids?|children'?s?)\b.*\b(?:piano|musical keyboard|music mat)\b/i, /\b(?:tea ?lights? holders?|holders? for tea ?lights?|candle holders?|lantern)\b/i],
+  ['fake', 'high', /\b(?:replica|dupe|knock ?off|squish(?:y|ies)\b.*\bcubes?|cubes?\b.*\bsquish(?:y|ies))\b/i, null],
+  ['term', 'care', /\b(?:qi2?|lightning (?:cable|charger|port|connector|adapter|to)|(?:to|usb-?c?|type-?c) lightning|mfi|magsafe|mag ?safe|well ?knee)\b/i, null],
+  ['blade', 'care', /\b(?:scissors?|shears|secateurs|pruners?|snips|(?:pipe|tile|glass|wire|paper|rotary|bolt|cable) cutters?|slicers?|mandoline?s?|multi-?tool)\b/i, null],
+  ['papers', 'care', /\b(?:bab(?:y|ies)|infants?|newborns?|toddlers?|power ?banks?|lithium|li-?ion|18650|button cell|cr2032|uk plug|mains (?:plug|charger|powered)|wall charger|plug adapt[eo]r|extension lead|fan heater|electric heater|space heater|heated blanket|electric blanket|e-?scooter|hoverboard|smoke alarm|carbon monoxide)\b/i, null],
+];
+/* one title judged: null, or { lvl, k, t, hit, why, safe, of? } — `of` = the case it resembles */
+function pvRisk(title, study) {
+  const s = String(title || ''); if (!s.trim()) return null;
+  const mk = (k, lvl, hit, of) => Object.assign({ lvl, k, t: PV_CAUSES[k].t, hit: String(hit).trim().slice(0, 80), why: PV_CAUSES[k].why, safe: PV_CAUSES[k].safe }, of ? { of } : {});
+  let care = null;
+  const ip = s.match(HI_IP_WORDS); if (ip) return mk('brand', 'high', ip[0]);
+  for (const [k, lvl, re, not] of PV_WORDS) {
+    const m = s.match(re); if (!m || (not && not.test(s))) continue;
+    if (lvl === 'high') return mk(k, 'high', m[0]);
+    if (!care) care = mk(k, 'care', m[0]);
+  }
+  if (study && study.cases && study.cases.length) {
+    const toks = hiTokens(s); let best = 0, bc = null;
+    for (const c of study.cases) { const x = hiSim(toks, c.w, null); if (x > best) { best = x; bc = c; } }
+    const of = bc ? { title: bc.title, at: bc.at, account: bc.account, item_id: bc.item_id, sim: Math.round(best * 100) } : null;
+    const shared = bc ? bc.w.filter(w => toks.indexOf(w) >= 0).length : 0;   /* three common words ("smart watch strap") are not the same product */
+    if (best >= 0.5 && shared >= 4) return mk(bc.k, 'high', 'close to our removed item', of);
+    if (best >= 0.35 && shared >= 3 && !care) care = mk(bc.k, 'care', 'similar to our removed item', of);
+  }
+  const fb = s.match(HI_FOR_BRAND); if (fb) return mk('brand', 'care', fb[0]);
+  if (!care && study && study.terms) { const low = ' ' + s.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' '; for (const w of study.terms) if (w !== 'lightning' && low.indexOf(' ' + w.replace(/[^a-z0-9]+/g, ' ') + ' ') >= 0) { care = mk('term', 'care', w); break; } }
+  return care;
+}
+const PV_STUDY_SQL = "SELECT v.policy, v.subject, v.body_snippet, v.account, v.received_at, v.item_id, COALESCE(NULLIF(v.title, ''), ia.title, '') AS title FROM policy_violations v LEFT JOIN items_api ia ON ia.item_id = v.item_id ORDER BY v.received_at DESC LIMIT 500";
+/* PV-STUDY-END */
 
 function pvPolicyName(subject) {
   const s = String(subject || '');
@@ -2430,7 +2542,7 @@ async function policyScan(env) {
         if (age && Date.now() - age < 7 * 86400000) {
           await queueNotify(env, 'management', 'Listing policy violation',
             '🚫 POLICY VIOLATION · ' + acct + ' · ' + policy + (list.length ? ' · ' + list.length + ' item(s)' : '') +
-            ' — "' + subject.slice(0, 110) + '". The archive is on the Product hunting page.', 'engine:policy:' + id);
+            ' — "' + subject.slice(0, 110) + '". The case has joined the hunting study: see Violations on the Hunting dashboard.', 'engine:policy:' + id);
         }
       }
     }
@@ -34746,7 +34858,7 @@ const LST_LIMITED_MAP = [
   { to: 'Seasonal', from: ['Seasonal'], def: '' },
   { to: 'Main Keyword Terapeak link ', from: ['Main Keyword Terapeak link'], def: '' },
   { to: 'Image Link of avg sold price ', from: ['Image Link of avg sold price'], def: '' },
-  { to: 'Image Link of Zik analytics', from: ['Image Link of Zik analytics'], def: '' },   /* Zik stays while the old Product hunting page is in use; Product hunting 2 sends none */
+  { to: 'Image Link of Zik analytics', from: ['Image Link of Zik analytics'], def: '' },   /* Zik is retired: the column only holds a note, because the live Apps Script still asks for it */
   { to: 'Terapeak overview', from: ['Terapeak overview'], def: '' },
   { to: 'Temu Link', from: ['Temu Link'], def: '' },
   { to: 'Product Link 1 Main supplier\n\n\nAdded in supplier sheet', from: ['Product Link 1 Main supplier\n\n\nAdded in supplier sheet', 'Product Link 1 Main supplier'], def: '' },
@@ -36032,7 +36144,8 @@ async function hiScan(env, opts) {
   if (b.used + (only ? 2 : HI_SCAN_KW_PER_TICK * 2) > (only ? b.cap : b.bg)) { out.note = 'budget: ' + b.used + '/' + (only ? b.cap : b.bg); return out; }
   /* 20 Dec (owner: "build all 10"): the order was alphabetical, so a hunter's new keyword waited days behind the
      backlog. Now: hunters' new keywords first, then never-scanned ones, then keywords that produced a 50+ score
-     (daily), unread keywords every 3 days, the rest weekly. */
+     (daily), unread keywords every 3 days, the rest weekly. 25 Dec: a keyword scanned twice with nothing scored waits
+     a week like the rest (some 1,200 of them were searched every 3 days for nothing). */
   if (!only) {
     const bf = await hiMetaGet(env, 'best:filled');
     if (!bf) { await env.DB.prepare('UPDATE hi_keywords SET best = COALESCE((SELECT MAX(score) FROM hi_candidates c WHERE c.kw = hi_keywords.kw), -1)').run().catch(() => {}); await hiMetaSet(env, 'best:filled', now); }
@@ -36056,7 +36169,7 @@ async function hiScan(env, opts) {
   const curM = Number(String(day).slice(5, 7)) || (new Date().getUTCMonth() + 1);
   const seasonNow = JSON.stringify([0, 1, 2].flatMap(i => { const s = HI_SEASONS.find(x => x.m === ((curM - 1 + i) % 12) + 1); return s ? s.segs.flatMap(g => g.kws.map(k => String(k).toLowerCase())) : []; }));
   const due = only ? { results: [{ kw: only, category: '', nl_at: '' }] } : await env.DB.prepare(
-    "SELECT kw, category, nl_at FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR (last_scan < ?1 AND (best >= 50 OR source = 'hunter')) OR (last_scan < ?3 AND (best < 0 OR kw IN (SELECT value FROM json_each(?5)))) OR last_scan < ?4) " +
+    "SELECT kw, category, nl_at FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR (last_scan < ?1 AND (best >= 50 OR source = 'hunter')) OR (last_scan < ?3 AND ((best < 0 AND scans < 2) OR kw IN (SELECT value FROM json_each(?5)))) OR last_scan < ?4) " +
     "ORDER BY CASE WHEN last_scan = '' AND source = 'hunter' THEN 0 WHEN kw IN (SELECT value FROM json_each(?5)) THEN 1 WHEN last_scan = '' THEN 2 WHEN best >= 50 THEN 3 ELSE 4 END, last_scan, added_at DESC, kw LIMIT ?2").bind(cut, HI_SCAN_KW_PER_TICK, cut3, cut7, seasonNow).all();
   const since7 = new Date(t0 - 7 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   /* 22 Dec (owner: "only the UK"): itemLocationCountry:GB — UK-located listings only (was: anything that delivers here) */
@@ -36238,25 +36351,36 @@ async function hiTrack(env, opts) {
        was known for 45 listings of 3,461) and big stock-holding stores took as many reads as drop shippers.
        Lane A, 4 reads in 10: SECOND READINGS, which turn a sold count into a measured pace — shortlisted first, then
        a listing with 15+ sold read once (a day later), then the known sellers every 3.5 days, then the old weekly rule.
-       Lane B, the rest: FIRST READINGS — sellers with a drop-shipper's feedback count before big stores; a new listing
-       once it is 6 days old (its sold count then says something); a drop-ship store's own listings (seller:…). */
+       Lane B, the rest: FIRST READINGS, in the order measured below. */
     const reN = Math.round(perTick * 0.4);
     const re = (await env.DB.prepare(
       'SELECT ' + COLS + " FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND rest_id != '' AND status NOT IN ('skip','ended') AND last_seen >= ?1 AND (" +
       "(status = 'shortlist' AND sold_at < ?2) OR (our_match = '' AND vel7 < 0 AND sold >= 15 AND vel_all >= 0.5 AND sold_at < ?3) OR (our_match = '' AND vel7 >= 1 AND sold_at < ?4) OR (our_match = '' AND sold_at < ?5 AND (rank BETWEEN 1 AND 15 OR score >= 45))) " +
       "ORDER BY CASE WHEN status = 'shortlist' THEN 0 WHEN vel7 < 0 AND sold >= 15 THEN 1 WHEN vel7 >= 1 THEN 2 ELSE 3 END, CASE WHEN seller_score >= 0 AND seller_score < ?7 THEN 0 ELSE 1 END, vel_all DESC LIMIT ?6")
       .bind(iso(21), iso(1.5), iso(1.1), iso(3.5), iso(6.5), reN, big).all().catch(() => ({ results: [] }))).results || [];
-    /* 25 Dec 2026: a LOCKED drop-ship seller's listings go first — the young ones before the rest (one read of a
-       listing under 30 days old is its whole 30-day sale) */
-    const un = (await env.DB.prepare(
-      'SELECT ' + COLS + " FROM hi_candidates WHERE location = 'GB' AND sold < 0 AND sold_at = '' AND rest_id != '' AND status NOT IN ('skip','ended') AND our_match = '' AND last_seen >= ?1 AND (rank BETWEEN 1 AND 30 OR is_new = 1 OR kw LIKE 'seller:%') " +
-      "ORDER BY CASE WHEN status = 'shortlist' THEN 0 " +
-      "WHEN seller IN (SELECT seller FROM hi_sellers WHERE locked = 1 AND status != 'ignore') AND created != '' AND created < ?3 AND created >= ?5 THEN 1 " +
-      "WHEN seller_score >= 0 AND seller_score < ?2 AND is_new = 1 AND created != '' AND created < ?3 THEN 2 " +
-      "WHEN seller IN (SELECT seller FROM hi_sellers WHERE locked = 1 AND status != 'ignore') THEN 3 " +
-      "WHEN seller_score >= 0 AND seller_score < ?2 AND (rank BETWEEN 1 AND 30 OR kw LIKE 'seller:%') THEN 4 " +
-      "WHEN is_new = 1 AND created != '' AND created < ?3 THEN 5 WHEN rank BETWEEN 1 AND 30 THEN 6 ELSE 7 END, CASE WHEN rank > 0 THEN rank ELSE 8 END, last_seen DESC LIMIT ?4")
-      .bind(iso(21), big, iso(6), perTick - re.length, iso(45)).all().catch(() => ({ results: [] }))).results || [];
+    /* 25 Dec 2026, evening (owner: "the fewest calls, the greatest advantage"): MEASURED on 4,609 first reads. A young
+       listing eBay does not rank sold 5+ in 2 of 3,493 reads (76% of all our reads); a drop-shipper-size seller's
+       listing ranked 1-30 in 222 of 401. So the queue now asks eBay's own ranking first:
+         F  one read in five: the young ones that ARE ranked (6 to 15 days old), so a new riser is still caught early;
+         U  the rest: shortlisted, a locked seller's ranked listings, drop-shipper-size sellers ranked 1-30, big stores
+            ranked 1-30, then ranked 31-60; unranked ones last and never before they are 15 days old.
+       A title the violation study says to keep away from (pvRisk high) is never read at all: no call is spent on it. */
+    const room = Math.max(0, perTick - re.length), LOCK = "seller IN (SELECT seller FROM hi_sellers WHERE locked = 1 AND status != 'ignore')";
+    const BASE = " FROM hi_candidates WHERE location = 'GB' AND sold < 0 AND sold_at = '' AND rest_id != '' AND status NOT IN ('skip','ended') AND our_match = '' AND last_seen >= ?1 AND ";
+    const fr = (await env.DB.prepare(
+      'SELECT ' + COLS + BASE + "rank BETWEEN 1 AND 30 AND created != '' AND created < ?3 AND created >= ?5 " +
+      'ORDER BY CASE WHEN ' + LOCK + ' THEN 0 WHEN seller_score >= 0 AND seller_score < ?2 THEN 1 ELSE 2 END, rank, last_seen DESC LIMIT ?4')
+      .bind(iso(21), big, iso(6), Math.ceil(room * 0.2) + 4, iso(15)).all().catch(() => ({ results: [] }))).results || [];
+    const main = (await env.DB.prepare(
+      'SELECT ' + COLS + BASE + "(status = 'shortlist' OR ((created = '' OR created < ?3) AND (rank BETWEEN 1 AND 60 OR is_new = 1 OR kw LIKE 'seller:%'))) " +
+      "ORDER BY CASE WHEN status = 'shortlist' THEN 0 WHEN rank BETWEEN 1 AND 60 AND " + LOCK + ' THEN 1 ' +
+      'WHEN rank BETWEEN 1 AND 30 AND seller_score >= 0 AND seller_score < ?2 THEN 2 WHEN rank BETWEEN 1 AND 30 THEN 3 WHEN ' + LOCK + ' THEN 4 ' +
+      'WHEN rank BETWEEN 31 AND 60 AND seller_score >= 0 AND seller_score < ?2 THEN 5 WHEN rank BETWEEN 31 AND 60 THEN 6 ELSE 7 END, CASE WHEN rank > 0 THEN rank ELSE 99 END, last_seen DESC LIMIT ?4')
+      .bind(iso(21), big, iso(15), room + 12).all().catch(() => ({ results: [] }))).results || [];
+    const risky = [], safe = l => l.filter(c => { const v = pvRisk(c.title, ctxN.policy); if (v && v.lvl === 'high') { risky.push(c.item_id); return false; } return true; });
+    const young = safe(fr).slice(0, Math.ceil(room * 0.2));
+    const un = young.concat(safe(main).slice(0, room - young.length));
+    if (risky.length) { out.risky = risky.length; await env.DB.prepare('UPDATE hi_candidates SET sold_at = ?1 WHERE item_id IN (SELECT value FROM json_each(?2))').bind(now, JSON.stringify(risky)).run().catch(() => {}); }
     list = re.concat(un);
     out.second_reads = re.length; out.first_reads = un.length;
   }
@@ -36355,7 +36479,7 @@ async function hiTrack(env, opts) {
           regroup ? 1 : 0, brand, catPath.slice(0, 300), topRated, delivDays, vars, isFull ? 1 : 0, sScore),
       env.DB.prepare('UPDATE hi_keywords SET best = MAX(COALESCE(best, -1), ?2) WHERE kw = ?1').bind(only || c.kw || '', sc.score));
     await env.DB.batch(stmts);
-    out.read++;
+    out.read++; if (sold >= 5) out.sells = (out.sells || 0) + 1;
   };
   const step = only ? 10 : 4;
   try {
@@ -36365,7 +36489,7 @@ async function hiTrack(env, opts) {
   /* what the hour's run did, for the page's status box: one small note per run, and the day's count of readings */
   try {
     await env.DB.batch([
-      env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = ?2, at = ?3').bind(more ? 'run:more' : 'run:track', JSON.stringify({ read: out.read, second: out.second_reads || 0, first: out.first_reads || 0, calls: out.calls, note: out.note || '' }), now),
+      env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = ?2, at = ?3').bind(more ? 'run:more' : 'run:track', JSON.stringify({ read: out.read, second: out.second_reads || 0, first: out.first_reads || 0, sells: out.sells || 0, risky: out.risky || 0, calls: out.calls, note: out.note || '' }), now),
       env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + ?2 AS TEXT), at = ?3').bind('reads:' + day, out.read, now),
     ]);
   } catch (e) { /* a note only */ }
@@ -36440,7 +36564,7 @@ async function hiContext(env) {
   return (await hiStartFill(env)).ctx;
 }
 async function hiContextRead(env) {
-  const v = { cost_ratio: 0.42, cost_ratio_n: 0, ad_cost_fleet: 2.0, ad_cost_by_cat: {}, ad_n: 0, policy_tokens: [], our_titles: [] };
+  const v = { cost_ratio: 0.42, cost_ratio_n: 0, ad_cost_fleet: 2.0, ad_cost_by_cat: {}, ad_n: 0, policy: null, our_titles: [] };
   let ok = true;
   try {
     /* cost ratio: source price / selling price across approved hunts of the last 180 days (median) */
@@ -36463,8 +36587,8 @@ async function hiContextRead(env) {
     if (od >= 50) { v.ad_cost_fleet = round2(sp / od); v.ad_n = od; }
   } catch (e) { ok = false; }
   try {
-    const pv = await env.DB.prepare("SELECT DISTINCT COALESCE(NULLIF(v.title, ''), ia.title, '') AS title FROM policy_violations v LEFT JOIN items_api ia ON ia.item_id = v.item_id LIMIT 400").all();
-    v.policy_tokens = (pv.results || []).map(r => hiTokens(r.title)).filter(t => t.length >= 2);
+    /* 25 Dec 2026: the notices as lessons (pvStudy) — read afresh every hour, so a new case is adopted by itself */
+    v.policy = pvStudy((await env.DB.prepare(PV_STUDY_SQL).all()).results || []);
   } catch (e) { ok = false; }
   return { v, ok };
 }
@@ -36991,10 +37115,12 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   pts = w.risk; const risks = [];
   if (sup && sup.our_match) { pts -= w.risk * 0.5; risks.push('we already sell this (' + sup.our_match + ')'); }
   if (Number(c.seller_fb) >= 0 && Number(c.seller_fb) < rules.seller_fb_min) { pts -= w.risk * 0.3; risks.push('competitor feedback ' + c.seller_fb + '%'); }
-  if (ctxN.policy_tokens && ctxN.policy_tokens.length) {
-    const toks = hiTokens(c.title);
-    if (!ctxN.polIdx) ctxN.polIdx = hiIdxBuild(ctxN.policy_tokens, null);
-    if (hiIdxNear(toks, ctxN.polIdx, null, 0.49).some(i => hiSim(toks, ctxN.policy_tokens[i], null) >= 0.5)) { pts = 0; risks.push('resembles an item eBay removed before (policy archive)'); gates.push('policy-archive lookalike'); }
+  /* 25 Dec 2026 (owner: "stay as far as possible from violation risk"): judged against every notice eBay ever sent us */
+  const viol = pvRisk(c.title, ctxN.policy);
+  if (viol && viol.k !== 'brand') {
+    pts = viol.lvl === 'high' ? 0 : pts - w.risk * 0.6;
+    risks.push((viol.lvl === 'high' ? 'violation risk: ' : 'violation care: ') + viol.t.toLowerCase() + ' ("' + viol.hit + '")');
+    gates.push((viol.lvl === 'high' ? 'violation risk \u2014 ' : 'violation care \u2014 ') + viol.t.toLowerCase());
   }
   /* 20 Dec (owner: "build all 10"): a Pokémon lamp sat at #1 — brands, characters and "for <BRAND>" spares are
      an IP / VeRO risk: flagged, and the whole score capped at 40 so they leave the top of the board */
@@ -37003,8 +37129,8 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   parts.push({ k: 'risk', label: 'Risk', pts: round2(Math.max(0, pts)), max: w.risk, why: risks.length ? risks.join(' · ') : 'no risk flag' });
   const sum = parts.reduce((a, p) => a + p.pts, 0), max = parts.reduce((a, p) => a + p.max, 0);
   let score = Math.max(1, Math.min(100, Math.round(sum / (max || 1) * 100)));
-  if (ipHit) score = Math.min(score, 40);
-  return { score, ip: ipHit, parts, gates, profit, route, p_cpc: pCpc, p_gen: pGen, idea, proven: proven ? 1 : 0, proof: (sup && sup.proof) || '', min_profit: minP, idea_profit: ideaP, fees,
+  if (ipHit || (viol && viol.lvl === 'high')) score = Math.min(score, 40);
+  return { score, ip: ipHit, viol, parts, gates, profit, route, p_cpc: pCpc, p_gen: pGen, idea, proven: proven ? 1 : 0, proof: (sup && sup.proof) || '', min_profit: minP, idea_profit: ideaP, fees,
     cost: proven ? cost : null, cost_min: proven && sup.cost_min > 0 ? sup.cost_min : (proven ? cost : null), cost_max: proven && sup.cost_max > 0 ? sup.cost_max : (proven ? cost : null), cost_cap: costCap, cost_src: sup ? sup.cost_src : '',
     ad_cost: round2(adCost), gen_rate: genRate, calc, calc_g: calcG, vel: vel >= 0 ? round2(vel) : null, age: age != null ? Math.round(age) : null, preset: rules.label };
 }
@@ -38229,7 +38355,8 @@ async function hiSeed(env) {
 function hiFeeView(user) { return !!(user && (user.super || user.role === 'Management' || user.role === 'Ops Head')); }
 function hiScLite(sc, price, feeView) {
   const k = sc.calc || {}, g = sc.calc_g || {}, pv = !!sc.proven;
-  const o = { score: sc.score, ip: sc.ip, gates: sc.gates, idea: sc.idea || 0, proven: pv ? 1 : 0, proof: sc.proof || '', profit: sc.profit, route: sc.route || '', p_cpc: sc.p_cpc, p_gen: sc.p_gen,
+  const vl = sc.viol ? { lvl: sc.viol.lvl, k: sc.viol.k, t: sc.viol.t, hit: sc.viol.hit, of: sc.viol.of ? sc.viol.of.title : '' } : null;
+  const o = { score: sc.score, ip: sc.ip, viol: vl, gates: sc.gates, idea: sc.idea || 0, proven: pv ? 1 : 0, proof: sc.proof || '', profit: sc.profit, route: sc.route || '', p_cpc: sc.p_cpc, p_gen: sc.p_gen,
     cost: sc.cost, cost_min: sc.cost_min, cost_max: sc.cost_max, cost_cap: sc.cost_cap, cost_src: sc.cost_src, gen_rate: sc.gen_rate, min_profit: sc.min_profit, idea_profit: sc.idea_profit, vel: sc.vel, age: sc.age, preset: sc.preset,
     cat: k.cat, cat_i: k.cat_i, cat_by: k.cat_by, rate: k.rate,
     roi: pv && sc.cost > 0 ? Math.round(sc.profit / sc.cost * 100) : null, margin: pv && Number(price) > 0 ? Math.round(sc.profit / Number(price) * 100) : null };
@@ -38407,21 +38534,27 @@ async function hiBoard(env, p, ctx) {
     || (((b.win.win && !b.ds.big) ? 2 : b.win.rising ? 1 : 0) - ((a.win.win && !a.ds.big) ? 2 : a.win.rising ? 1 : 0)) || ((b.win.s30 || 0) - (a.win.s30 || 0)) || (b.sold - a.sold));
   /* near-identical listings (the same product in ten colours or by ten sellers) collapse into the best one */
   rows = hiCollapse(rows, fleet.idf);
+  /* 25 Dec 2026 (owner: "future suggestions must be in line; stay as far as possible from them"): a product the
+     violation study says to keep away from is never a suggestion: it goes to the end, is left out of every count,
+     and the page shows it only in the "Violation risk" box */
+  const keepAway = r => !!(r.sc && r.sc.viol && r.sc.viol.lvl === 'high');
+  if (mode !== 'deep') rows = rows.filter(r => !keepAway(r)).concat(rows.filter(keepAway));
   if (search) search.matched = rows.length;
   if (search) search.waiting_supplier = mode === 'complete' ? waitingHere : 0;
   const budget = light ? null : await hiBudget(env);
   const reader = light ? null : await hiMetaGet(env, 'reader:last');
   const time = light ? null : await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
-  const shown = rows.slice(0, HI_BOARD_ROWS);
+  const cut = rows.slice(0, HI_BOARD_ROWS), shown = cut.filter(r => !keepAway(r));
   /* the day's brief, counted on the rows this answer carries: the owner's bar (30 in 15 days or 60 in 30) on a
      drop-ship-size seller, how many of those have the identical product found by picture, and the best profit */
   const isDsWin = r => r.win && r.win.win && r.ds && !r.ds.big;
   const brief = { winners: shown.filter(isDsWin).length, rising: shown.filter(r => r.win && r.win.rising && r.ds && !r.ds.big).length, identical: shown.filter(r => r.sc && r.sc.proven).length, same_photo: shown.filter(r => r.sup && r.sup.same_photo > 0).length,
     big_sellers: shown.filter(r => r.ds && r.ds.big).length, profit_ok: shown.filter(r => r.sc && r.sc.proven && r.sc.profit >= rules[preset].min_profit).length, ideas: shown.filter(r => r.sc && r.sc.idea).length,
     locked_sellers: shown.filter(r => r.ds && r.ds.locked).length, pictured: shown.filter(r => r.pic_at).length, awaiting: shown.filter(r => !(r.sc && r.sc.proven)).length, rows: shown.length,
+    risky: rows.filter(keepAway).length, care: shown.filter(r => r.sc && r.sc.viol).length,
     win15: HI_WIN_15, win30: HI_WIN_30, seller_max: Number(rules.general.seller_score_max) || HI_SELLER_BIG, board_sold: HI_BOARD_SOLD };
   return {
-    preset, mode, rules, rows: shown, brief, search, pipeline: base.pipeline || null,
+    preset, mode, rules, rows: cut, brief, search, pipeline: base.pipeline || null,
     keywords: base.kws.map(k => ({ kw: k.kw, category: k.category, source: k.source, added_by: String(k.added_by || '').split('@')[0], active: k.active, last_scan: k.last_scan, scans: k.scans, total_results: k.total_results, prev_results: k.prev_results, new_7d: k.new_7d, best: k.best, note: k.note })), counts: base.counts, log: base.log, budget,
     /* 24 Dec 2026 (owner: "What the AliExpress API adds is for management only"): the list travels to management alone */
     waiting: canManage ? HI_WAITING : [],
@@ -39164,7 +39297,7 @@ async function hiScorecards(env, ids, ctx) {
     const cpc = String(h['CPC Selling Chance'] || '');
     const preset = /general|^$/i.test(cpc) ? 'general' : 'general';
     const sc = hiScore(row, rules[preset], ctxN, sup, kwRow, { net_basis: 1 });
-    out[r.hunt_id] = { score: sc.score, parts: sc.parts, gates: sc.gates, profit: sc.profit, fees: sc.fees, cost: sc.cost, cost_src: sc.cost_src, ad_cost: sc.ad_cost, vel: sc.vel, age: sc.age,
+    out[r.hunt_id] = { score: sc.score, viol: sc.viol || null, parts: sc.parts, gates: sc.gates, profit: sc.profit, fees: sc.fees, cost: sc.cost, cost_src: sc.cost_src, ad_cost: sc.ad_cost, vel: sc.vel, age: sc.age,
       prime: prime ? { item_id: prime.item_id, sold: prime.sold, qty_avail: prime.qty_avail, vel7: prime.vel7, vel_all: prime.vel_all, created: prime.created, price: prime.price, seller: prime.seller, seller_fb: prime.seller_fb, sold_at: prime.sold_at, reads: prime.reads, error: prime.error, status: prime.status || '' } : null,
       our_match: sup.our_match ? { item_id: sup.our_match, account: sup.our_account, title: sup.our_title, d28: sup.our_d28 } : null, fleet_matches: sup.matches.slice(0, 3), budget_left: budget.cap - budget.used - liveReads };
     HOTMEM.set('hi:sc:' + r.hunt_id, { at: Date.now(), v: out[r.hunt_id] });
@@ -45710,44 +45843,64 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       try { await ctx.env.DB.prepare(PV_SCHEMA).run(); } catch (e) {}
       const rs = await ctx.env.DB.prepare(
-        'SELECT v.msg_id, v.account, v.received_at, v.policy, v.subject, v.item_id, ' +
+        'SELECT v.msg_id, v.account, v.received_at, v.policy, v.subject, v.item_id, v.body_snippet, ' +
         "COALESCE(NULLIF(v.title, ''), ia.title, '') AS title, v.hunter, COALESCE(ia.status, '') AS live_status " +
         'FROM policy_violations v LEFT JOIN items_api ia ON ia.item_id = v.item_id ' +
         'ORDER BY v.received_at DESC LIMIT 500').all();
-      const c = await ctx.env.DB.prepare(
-        'SELECT COUNT(*) AS rows_n, COUNT(DISTINCT msg_id) AS notices, COUNT(DISTINCT account) AS accounts, ' +
-        "COUNT(DISTINCT CASE WHEN item_id != '' THEN item_id END) AS items, " +
-        "SUM(CASE WHEN received_at >= datetime('now', '-30 day') THEN 1 ELSE 0 END) AS last30 " +
-        'FROM policy_violations').first();
-      return { rows: rs.results || [], counts: c || {} };
+      /* 25 Dec 2026 (owner: "make every violation part of the study"): each case leaves with its cause, eBay's own
+         reason and how to stay safe; the notice's text itself stays in the engine. A reply that is no violation is out. */
+      const d30 = new Date(Date.now() - 30 * 86400000).toISOString(), msgs = {}, accs = {}, items = {}, by = {};
+      let last30 = 0;
+      const rows = [];
+      for (const r of (rs.results || [])) {
+        const k = pvCause(r); if (!k) continue;
+        const c = PV_CAUSES[k], t = pvTerms(r)[0] || '', rec = pvRecallName(r);
+        rows.push({ msg_id: r.msg_id, account: r.account, received_at: r.received_at, policy: r.policy, subject: r.subject, item_id: r.item_id, title: r.title, hunter: r.hunter, live_status: r.live_status,
+          cause: k, cause_t: c.t, kind: c.kind, lvl: c.lvl, what: r.title || rec || (t ? 'the word "' + t + '"' : ''), reason: pvReason(r), term: t });
+        msgs[r.msg_id] = 1; accs[r.account] = 1; if (r.item_id) items[r.item_id] = 1; if (String(r.received_at) >= d30) last30++;
+        const g = by[k] = by[k] || { k, t: c.t, kind: c.kind, lvl: c.lvl, why: c.why, safe: c.safe, watch: c.watch, n: 0, last: '', accounts: {}, items: [] };
+        g.n++; g.accounts[r.account] = 1; if (String(r.received_at) > g.last) g.last = String(r.received_at);
+        const w = r.title || rec || (t ? '"' + t + '"' : ''); if (w && g.items.indexOf(w) < 0 && g.items.length < 6) g.items.push(w);
+      }
+      const ord = { product: 0, words: 1, setting: 2 };
+      const causes = Object.keys(by).map(k => Object.assign(by[k], { accounts: Object.keys(by[k].accounts).length })).sort((a, b) => (ord[a.kind] - ord[b.kind]) || (b.n - a.n));
+      const scan = await ctx.env.DB.prepare("SELECT MAX(received_at) AS t FROM buyer_messages WHERE buyer = 'eBay'").first().catch(() => null);
+      return { rows, causes, counts: { rows_n: rows.length, notices: Object.keys(msgs).length, accounts: Object.keys(accs).length, items: Object.keys(items).length, last30 }, newest_mail: scan && scan.t || '' };
     },
   },
   /* The hunter warning: "if a product hunter is selecting that kind of item with those keywords
      again then give a warning". Token overlap between what the hunter is typing and the archived
-     titles — two shared meaningful words is the same kind of item; one long specific word counts. */
+     titles — two shared meaningful words is the same kind of item; one long specific word counts.
+     25 Dec 2026: `risk` is the study's judgement of the title and keyword (pvRisk) and `word` a trademarked word found
+     in the description; a case that was only a listing setting or a wording slip no longer warns about a product. */
   policyCheck: {
     auth: 'any', fn: async (p, ctx) => {
       const want = pvTokens(String(p.title || '') + ' ' + String(p.keyword || ''));
       if (!want.length) return { checked: false, matches: [] };
       try { await ctx.env.DB.prepare(PV_SCHEMA).run(); } catch (e) {}
       const rs = await ctx.env.DB.prepare(
-        "SELECT policy, account, received_at, item_id, title, keywords FROM policy_violations " +
-        "WHERE keywords != '' ORDER BY received_at DESC LIMIT 800").all();
+        "SELECT policy, subject, body_snippet, account, received_at, item_id, title, keywords FROM policy_violations " +
+        'ORDER BY received_at DESC LIMIT 800').all();
+      const study = pvStudy(rs.results || []);
+      const risk = pvRisk(String(p.title || ''), study) || pvRisk(String(p.keyword || ''), study);
+      let word = null;
+      if (p.description) { const d = pvRisk(String(p.description).slice(0, 4000), { cases: [], terms: study.terms }); if (d && (d.k === 'term' || d.k === 'brand') && (!risk || risk.hit.toLowerCase() !== d.hit.toLowerCase())) word = d; }
       const wset = {};
       want.forEach((w) => { wset[w] = 1; });
       const seen = {};
       const out = [];
       for (const r of (rs.results || [])) {
+        const k = pvCause(r); if (!k || (PV_CAUSES[k].kind !== 'product' && k !== 'compare')) continue;
         const shared = String(r.keywords || '').split(' ').filter((t) => wset[t]);
         if (!(shared.length >= 2 || (shared.length === 1 && shared[0].length >= 8))) continue;
         const key = String(r.title).toLowerCase();
         if (seen[key]) continue;
         seen[key] = 1;
         out.push({ policy: r.policy, account: r.account, received_at: r.received_at,
-          item_id: r.item_id, title: r.title, shared: shared.slice(0, 6).join(', ') });
+          item_id: r.item_id, title: r.title, shared: shared.slice(0, 6).join(', '), safe: PV_CAUSES[k].safe });
         if (out.length >= 5) break;
       }
-      return { checked: true, matches: out };
+      return { checked: true, matches: out, risk, word };
     },
   },
 
@@ -51359,7 +51512,7 @@ const ROUTES = {
       /* 25 Dec 2026: the fee lines go to management only; everyone gets the profit by both routes at the cheapest and
          the dearest identical supplier (the calculator's "minimum" and "maximum AliExpress cost") and at other prices */
       const feeView = hiFeeView(ctx.user), price = Number(c.price) || 0, ci = general.calc.cat_i;
-      const lite = s => Object.assign(hiScLite(s, price, feeView), { parts: s.parts });
+      const lite = s => Object.assign(hiScLite(s, price, feeView), { parts: s.parts, viol: s.viol || null });   /* the violation judgement whole: why, and how to stay safe */
       const both = (S, A, rl) => ({ cpc: hiCalc(S, ci, A, Number(rl.ad_cost) || 0, 0).actual, gen: hiCalc(S, ci, A, 0, Number(rl.general_rate) >= 0 ? Number(rl.general_rate) : 10).actual });
       let range = null, whatif = [];
       if (general.proven) {

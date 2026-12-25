@@ -78,7 +78,7 @@
       if (i === 0 && /^(revision requested by|management sent this hunt back)/i.test(l)) { continue; }
       if (/^(item id|listing|account)\s*:/i.test(l)) { continue; }
       if (/^\[(hunt|item|listing-task):/i.test(l)) { continue; }
-      if (/^open product hunting/i.test(l)) { continue; }
+      if (/^open (the )?product hunt/i.test(l)) { continue; }
       out.push(l);
     }
     return out.join(' ') || 'More information is needed before this can be listed.';

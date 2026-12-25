@@ -117,6 +117,7 @@
     '.hi-ptbl .hi-acts,.hi-ftbl .hi-acts{flex-direction:column;gap:4px}.hi-ptbl .hi-acts .minibtn,.hi-ftbl .hi-acts .minibtn{white-space:normal;width:100%;padding:4px 4px;line-height:1.25;font-size:10.5px}' +
     '.hi-m{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.5}.hi-m span{color:var(--text-3);font-weight:700}.hi-m b{font-variant-numeric:tabular-nums}.hi-m.on span{color:var(--gold-a)}' +
     '.hi-cap{font-size:11px;color:var(--text-2);font-weight:700;margin-top:3px}.hi-cap b{color:var(--text)}' +
+    '.hi-bdg.viol{background:var(--bad);color:#fff}.hi-bdg.vcare{background:rgba(255,159,67,.18);color:var(--warn)}.hi-chip.risk{border-color:var(--bad);color:var(--bad)}.hi-chip.risk.on{background:var(--bad);color:#fff}' +
     '.hi-bdg.idea{background:rgba(233,169,60,.2);color:var(--gold-a)}.hi-bdg.lock{background:rgba(192,132,252,.18);color:#c084fc}' +
     '.hi-tbl tr.open>td{background:rgba(233,169,60,.07)}.hi-tbl tr.hi-drow:hover>td{background:transparent}' +
     /* the open product: a strip of its figures, each under its heading, stays in view while the detail is read */
@@ -244,7 +245,7 @@
   window.HI_PANE = {
     tabs: function () {
       var d = HI.data || {};
-      var t = [['opps', 'Opportunities', (HI.view !== 'all' && HI.win && HI.win.rows) ? HI.win.rows.length : (d.rows ? d.rows.length : null)],['fresh', 'New & selling', HI.fresh ? HI.fresh.rows.length : null], ['deep', 'Deep research'], ['seasons', 'Seasons'],
+      var t = [['opps', 'Opportunities', (HI.view !== 'all' && HI.win && HI.win.rows) ? HI.win.rows.filter(function (r) { return !hiRisk(r); }).length : (d.rows ? d.rows.filter(function (r) { return !hiRisk(r); }).length : null)], ['viol', 'Violations', HI.viol && HI.viol.counts ? HI.viol.counts.notices : null], ['fresh', 'New & selling', HI.fresh ? HI.fresh.rows.filter(function (r) { return !hiRisk(r); }).length : null], ['deep', 'Deep research'], ['seasons', 'Seasons'],
         ['keywords', 'Keywords', d.keywords ? d.keywords.length : null], ['sellers', 'Sellers', HI.sellers ? HI.sellers.sellers.length : null], ['watch', 'Watchers'], ['outcomes', 'Outcomes & KPIs']];
       if (hiCan(HI_MGMT)) t.push(['proof', 'Proof check', HI.proof ? (HI.proof.rows || []).filter(function (r) { return !r._done; }).length : null]);
       if (hiCan(HI_MGMT)) t.push(['api', 'What the AliExpress API adds']);
@@ -277,7 +278,7 @@
       if (HI.data) { hiPaintAll(); }   /* instant from memory, then refreshed */
       hiLoad(false);
     },
-    refresh: function () { HI.data = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
+    refresh: function () { HI.data = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.viol = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'viol', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
   };
 
   VIEWS.huntIntel = {
@@ -357,9 +358,9 @@
      wipe keywords being typed) */
   function hiPaintAll() {
     hiPaintTiles(); hiPaintBrief(); hiPaintTabs();
-    if (['fresh', 'deep', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0 && HI.painted === HI.tab && $('hiBody')) return;
+    if (['fresh', 'viol', 'deep', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0 && HI.painted === HI.tab && $('hiBody')) return;
     /* the winners list is already on screen: the board that lands under it fills in its own count and redraws nothing */
-    if (HI.tab === 'opps' && HI.view === 'win' && HI.win && HI.data && HI.painted === 'opps' && $('hiAllN')) { $('hiAllN').textContent = hiInt((HI.data.rows || []).length); return; }
+    if (HI.tab === 'opps' && HI.view === 'win' && HI.win && HI.data && HI.painted === 'opps' && $('hiAllN')) { $('hiAllN').textContent = hiInt((HI.data.rows || []).filter(function (r) { return !hiRisk(r); }).length); return; }
     hiPaintBody();
   }
 
@@ -379,6 +380,7 @@
       'No identical supplier = no cost and no profit. The row then says what the supplier may cost at most.',
       'Profit = actual profit, the last line of the Order Earning Calculator, by both routes: CPC (click ads) and General (' + gr + '% promoted fee)' + (hiFeeView() && r.ad_cost != null ? '; the click cost is \u00a3' + Number(r.ad_cost).toFixed(2) + ' an order before VAT' : '') + '.',
       'The profit bar is \u00a3' + minP + '. \u00a3' + ideaP + ' to \u00a3' + minP + ' on a product with proven demand is shown as an Idea.',
+      'Every product is judged against the notices eBay has sent us. \u26D4 Violation risk = like something eBay removed (knives, recalled goods, police lights, counterfeits, brands): kept out of every list, never read again, never sent by one click. \u26A0 Care = a protected word, or goods that need safety papers. A new notice joins by itself within the hour.',
       'New listings that already sell are grouped under Demand building: several sellers starting the same product is the early sign.',
       'Finalise & hunt sends a product to the hunt form with its identical suppliers. The form submits itself only when every required box is full and no warning stands; otherwise it stops and names what is missing.',
       'Every time and every day on this page is UK time.'
@@ -431,6 +433,7 @@
       li('eBay calls today:', hiInt(c.used) + ' used. The hourly jobs stop at ' + hiInt(c.hourly_jobs) + ', people\u2019s own research at ' + hiInt(c.people) + '; eBay allows ' + hiInt(c.ebay) + ' a day.') +
       li('Listings:', hiInt(s.held) + ' UK listings held \u00b7 ' + hiInt(s.read_n) + ' with a sold count \u00b7 ' + hiInt(s.selling) + ' selling (' + (rh.board_sold || 5) + '+) \u00b7 ' + hiInt(s.vel_n) + ' with a measured pace \u00b7 ' + hiInt(s.reads_today) + ' sold counts read today.') +
       li('Every hour:', 'the keyword scan (' + rh.scan_kws + ' keywords), sold counts at 13 minutes past (' + rh.reads_13 + ') and at 47 past (' + rh.reads_47 + '), ' + rh.shops + ' seller shops. Seller profiles four times a day.') +
+      li('How well the reads are spent:', (s.track && s.track.first ? hiInt((Number(s.track.sells) || 0) + (Number((s.more || {}).sells) || 0)) + ' of ' + hiInt((Number(s.track.read) || 0) + (Number((s.more || {}).read) || 0)) + ' listings read in the last two runs sold 5 or more. eBay\u2019s own search ranking decides what is read first.' : 'shown after the next run')) +
       li('Last sold-count runs:', ':13 \u2014 ' + run(s.track) + ' \u00b7 :47 \u2014 ' + run(s.more) + (s.scan && s.scan.at ? ' \u00b7 last scan ' + esc(hiAgo(s.scan.at)) + ', ' + hiInt(s.scan.new_24h) + ' new listings in 24 h' : '')) +
       li('Sellers:', hiInt(se.profiled) + ' profiled \u00b7 ' + hiInt(se.locked) + ' locked drop shippers \u00b7 ' + hiInt(se.shops) + ' shops read (' + hiInt(se.shops_24h) + ' in 24 h).') +
       li('Supplier proof:', hiInt(p.proven) + ' products with an identical supplier \u00b7 ' + hiInt(p.pictured_24h) + ' picture searches in 24 h (' + hiInt(p.pictured) + ' in all) \u00b7 ' + hiInt(p.waiting) + ' queued \u00b7 ' + hiInt(p.to_check) + ' picture matches waiting for a look by eye \u00b7 by eye so far: ' + hiInt(p.eye_same) + ' same, ' + hiInt(p.eye_diff) + ' not the same.') +
@@ -472,7 +475,8 @@
   function hiPaintBody() {
     var box = $('hiBody'); if (!box) return;
     HI.painted = HI.tab;
-    if (HI.tab === 'fresh') { hiPaintFresh(box); return; }     /* these five need no board */
+    if (HI.tab === 'fresh') { hiPaintFresh(box); return; }     /* these six need no board */
+    if (HI.tab === 'viol') { hiPaintViol(box); return; }
     if (HI.tab === 'deep') { hiPaintDeep(box); return; }
     if (HI.tab === 'seasons') { hiPaintSeasons(box); return; }
     if (HI.tab === 'sellers') { hiPaintSellers(box); return; }
@@ -580,7 +584,7 @@
   /* every sortable key of a column list, the sub-headings included */
   function hiFlatCols(cols) { var out = []; cols.forEach(function (c) { if (c.subs) c.subs.forEach(function (s) { out.push(s); }); else out.push(c); }); return out; }
   function hiBadges(r) {
-    var w = r.win || {}, h = '';
+    var w = r.win || {}, h = hiViolPill(r.sc && r.sc.viol);
     if (w.win) h += '<span class="hi-bdg win" title="on the owner\u2019s bar: ' + hiInt(w.s15) + ' in 15 days, ' + hiInt(w.s30) + ' in 30 (' + hiA(w.basis) + ')">Winner</span>';
     else if (w.rising) h += '<span class="hi-bdg rise" title="listed under 30 days ago and already on the winning pace">Rising</span>';
     if (Number(r.vars) > 1) h += '<span class="hi-bdg" title="a listing with ' + r.vars + ' options: the sold count adds every option up">' + r.vars + ' options</span>';
@@ -718,10 +722,23 @@
     ['rising', 'Rising', function (r) { return !!(r.win && r.win.rising); }],
     ['young', 'Listed in 30 days', function (r) { var a = hiDays(r.created); return a != null && a <= 30; }],
     ['lowcomp', 'Under 5,000 competitors', function (r) { return Number(r.competitors) >= 0 && Number(r.competitors) < 5000; }],
-    ['week', 'Found this week', function (r) { var a = hiDays(r.first_seen); return a != null && a <= 7; }]
+    ['week', 'Found this week', function (r) { var a = hiDays(r.first_seen); return a != null && a <= 7; }],
+    ['clean', 'No violation flag', function (r) { return !(r.sc && r.sc.viol); }],
+    ['care', 'Needs care', hiCare],
+    ['risk', '\u26D4 Violation risk', hiRisk]
   ];
   function hiChipLabel(c) { return c[0] === 'profit' ? 'Profit \u00a3' + hiMinProfit() + '+' : c[0] === 'idea' ? 'Ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit() : c[1]; }
-  function hiViewRows() { return HI.view === 'win' ? ((HI.win || {}).rows || []) : ((HI.data || {}).rows || []); }
+  /* 25 Dec 2026 (owner: "stay as far as possible from violation risk"): a product the violation study says to keep away
+     from is not a suggestion: it leaves every list and stands only in the red "Violation risk" box */
+  function hiRisk(r) { return !!(r && r.sc && r.sc.viol && r.sc.viol.lvl === 'high'); }
+  function hiCare(r) { return !!(r && r.sc && r.sc.viol && r.sc.viol.lvl !== 'high'); }
+  function hiViewRows() { var a = HI.view === 'win' ? ((HI.win || {}).rows || []) : ((HI.data || {}).rows || []), on = !!HI.f.c.risk; return a.filter(function (r) { return hiRisk(r) === on; }); }
+  function hiRiskN() { return (HI.view === 'win' ? ((HI.win || {}).rows || []) : ((HI.data || {}).rows || [])).filter(hiRisk).length; }
+  function hiViolPill(v) {
+    if (!v) return '';
+    var hi = v.lvl === 'high';
+    return '<span class="hi-bdg ' + (hi ? 'viol' : 'vcare') + '" title="' + hiA((hi ? 'Keep away: ' : 'Take care: ') + v.t + ' \u2014 found \u201c' + v.hit + '\u201d' + (v.of ? ' (' + (v.of.title || v.of) + ')' : '')) + '">' + (hi ? '\u26D4 Violation risk: ' : '\u26A0 Care: ') + esc(v.t) + '</span>';
+  }
   function hiFilterRows(skipChip) {
     var d = HI.data || {}, rows = hiViewRows(), f = HI.f, q = hiS(f.q).toLowerCase(), all = HI.view !== 'win';
     return rows.filter(function (r) {
@@ -740,7 +757,7 @@
   }
   function hiPaintOpps(box) {
     var d = HI.data || {}, has = !!HI.data, f = HI.f, all = HI.view !== 'win';
-    var rows = hiViewRows(), wn = HI.win ? HI.win.rows.length : null;
+    var rows = hiViewRows(), notRisk = function (r) { return !hiRisk(r); }, wn = HI.win ? HI.win.rows.filter(notRisk).length : null;
     var cnt = function (fn) { return rows.filter(fn).length; };
     var list = hiFilterRows();
     var typing = document.activeElement && document.activeElement.id === 'hiQ';
@@ -748,7 +765,7 @@
     var big = (d.brief || {}).seller_max || ((HI.win || {}).brief || {}).seller_max || 50000, bs = (d.brief || {}).board_sold || 5;
     var h = '<div class="hi-row"><span class="lab">Show</span>' +
         '<button class="hi-box' + (!all ? ' on' : '') + '" data-view="win" title="30 sold in 15 days or 60 in 30, or young and on that pace \u00b7 sellers under ' + hiInt(big) + ' feedback">Drop-ship winners' + (wn != null ? ' <b>' + hiInt(wn) + '</b>' : '') + '</button>' +
-        '<button class="hi-box' + (all ? ' on' : '') + '" data-view="all" title="every UK listing with ' + bs + '+ sold that is not ours: the proven ones first, then by how they sell">All selling products <b id="hiAllN">' + (has ? hiInt((d.rows || []).length) : '\u2026') + '</b></button>' +
+        '<button class="hi-box' + (all ? ' on' : '') + '" data-view="all" title="every UK listing with ' + bs + '+ sold that is not ours: the proven ones first, then by how they sell">All selling products <b id="hiAllN">' + (has ? hiInt((d.rows || []).filter(notRisk).length) : '\u2026') + '</b></button>' +
         '<input class="hi-in" id="hiQ" placeholder="' + (all ? 'search all ' + hiInt((d.counts || {}).n) + ' UK listings, or type a new keyword' : 'find among the winners, or type a new keyword') + '" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:260px;flex:0 1 340px"></div>' +
       '<div class="hi-row"><span class="lab">Status</span>' + hiBoxes([
         ['all', 'All', rows.length], ['open', 'Undecided', cnt(function (r) { return r.status !== 'skip' && r.status !== 'hunted'; })],
@@ -757,8 +774,8 @@
         ['skip', 'Skipped', cnt(function (r) { return r.status === 'skip'; })]], f.status, 'st') +
         '<span class="lab" style="margin-left:10px">Score</span>' + hiBoxes([[0, 'Any'], [50, '50+', cnt(function (r) { return r.score >= 50; })], [70, '70+', cnt(function (r) { return r.score >= 70; })], [85, '85+', cnt(function (r) { return r.score >= 85; })]], f.score, 'sc') + '</div>' +
       '<div class="hi-row"><span class="lab">Narrow</span>' + HI_CHIPS.map(function (c) {
-        var n = hiFilterRows(c[0]).filter(c[2]).length;
-        return '<button class="hi-chip' + (f.c[c[0]] ? ' on' : '') + '" data-chip="' + c[0] + '">' + esc(hiChipLabel(c)) + ' <b>' + hiInt(n) + '</b></button>';
+        var n = c[0] === 'risk' ? hiRiskN() : hiFilterRows(c[0]).filter(c[2]).length;
+        return '<button class="hi-chip' + (c[0] === 'risk' ? ' risk' : '') + (f.c[c[0]] ? ' on' : '') + '" data-chip="' + c[0] + '"' + (c[0] === 'risk' ? ' title="products like the ones eBay removed from us, kept out of every list: do not hunt these"' : '') + '>' + esc(hiChipLabel(c)) + ' <b>' + hiInt(n) + '</b></button>';
       }).join('') + (Object.keys(f.c).length || f.status !== 'all' || f.score ? '<button class="hi-box sm" id="hiClear">Clear all</button>' : '') + '</div>';
     /* the keyword chips belong to the whole board (a chip asks the engine for ALL that keyword's rows) */
     if (all) {
@@ -794,7 +811,7 @@
     box.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { HI.view = b.getAttribute('data-view'); HI_N = 60; if (HI.view === 'win') hiLoadWin(false); else if (hiS(HI.f.q).trim().length >= 3 && !((HI.data || {}).search || {}).q) hiLoad(false); repaint(); }; });
     box.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { HI.f.status = b.getAttribute('data-st'); HI_N = 60; repaint(); }; });
     box.querySelectorAll('[data-sc]').forEach(function (b) { b.onclick = function () { HI.f.score = Number(b.getAttribute('data-sc')) || 0; HI_N = 60; repaint(); }; });
-    box.querySelectorAll('[data-chip]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-chip'); if (HI.f.c[k]) delete HI.f.c[k]; else HI.f.c[k] = 1; HI_N = 60; repaint(); }; });
+    box.querySelectorAll('[data-chip]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-chip'); if (HI.f.c[k]) delete HI.f.c[k]; else if (k === 'risk') HI.f.c = { risk: 1 }; else { delete HI.f.c.risk; HI.f.c[k] = 1; } HI_N = 60; repaint(); }; });
     var clr = $('hiClear'); if (clr) clr.onclick = function () { HI.f.c = {}; HI.f.status = 'all'; HI.f.score = 0; HI_N = 60; repaint(); };
     box.querySelectorAll('[data-kw]').forEach(function (b) { b.onclick = function () { HI.f.kw = b.getAttribute('data-kw'); HI_N = 60; hiLoad(false); repaint(); }; });
     var q = $('hiQ');
@@ -869,6 +886,8 @@
   function hiFinalise(id, btn) {
     var r = hiRowById(id);
     if (!r) { toast('Open it from a list to finalise it.'); return; }
+    /* a product the violation study keeps away from is not sent to the form by one click */
+    if (hiRisk(r)) { toast('Not sent: violation risk \u2014 ' + r.sc.viol.t + ' (\u201c' + r.sc.viol.hit + '\u201d). If you are certain it is safe, fill the Product Hunt Page by hand and say why.'); return; }
     if (btn) btn.disabled = true;
     var sup = r.sup || {}, sc = r.sc || {}, w = r.win || {};
     var links = (sup.reader || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url; }).map(function (c) { return { url: c.url, price: c.price_gbp > 0 && !c.pack ? c.price_gbp : '', proof: c.proof }; });
@@ -889,9 +908,9 @@
     fill.autofill_ali = links[0] ? links[0].url : '';
     fill.identical = links.length;
     /* a clean start on the hunt form: nothing left of another product's research or typing */
-    try { localStorage.removeItem('m98m:huAf2'); if (typeof draftClear === 'function') draftClear('hunting2'); localStorage.setItem('m98m:hiPrefill2', JSON.stringify(fill)); } catch (e) {}
-    location.hash = 'hunting2';
-    try { renderView('hunting2'); } catch (e) {}
+    try { localStorage.removeItem('m98m:huAf'); if (typeof draftClear === 'function') draftClear('hunting'); localStorage.setItem('m98m:hiPrefill', JSON.stringify(fill)); } catch (e) {}
+    location.hash = 'hunting';
+    try { renderView('hunting'); } catch (e) {}
   }
 
   /* ============================== THE DETAIL PANEL ============================== */
@@ -969,6 +988,7 @@
           hiInfo('About this listing', 'eBay item ' + esc(c.item_id) + ' \u00b7 first seen ' + esc(hiAgo(c.first_seen)) + ' \u00b7 last seen in a scan ' + esc(hiAgo(c.last_seen)) + ' \u00b7 sold count read ' + (c.reads || 0) + '\u00d7 (last ' + esc(hiAgo(c.sold_at)) + ')' + (c.cat_path ? ' \u00b7 ' + esc(String(c.cat_path).replace(/\|/g, ' \u203a ')) : '') +
             ((d.sightings || []).length ? '<br>Search positions: ' + d.sightings.slice(0, 12).map(function (s) { return esc(s.kw) + ' #' + s.rank + ' (' + esc(s.day.slice(5)) + ')'; }).join(' \u00b7 ') : '')) + '</div>';
 
+      if (sc.viol && window.HU_PV) h += window.HU_PV.note(sc.viol);
       /* 1. photo proof: the identical suppliers, then the leads; each can be confirmed or thrown out by eye */
       var shot = function (r) {
         var looked = r.verdict === 'same' ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--ok)">confirmed by ' + esc(r.verdict_by || 'eye') + ' <button class="minibtn" style="padding:1px 6px;font-size:10px" data-vd="" data-pid="' + hiA(r.pid) + '">undo</button></div>' : '';
@@ -1135,7 +1155,7 @@
   function hiPaintFresh(box) {
     HI.freshBand = HI.freshBand || 50; HI.freshN = HI.freshN || 60;
     var rowsNow = function () {
-      var all = (HI.fresh || {}).rows || [];
+      var all = ((HI.fresh || {}).rows || []).filter(function (r) { return !hiRisk(r); });
       var rows = all.filter(function (r) { return HI.freshBand === 50 ? r.sold >= 50 : (r.sold >= 10 && r.sold < 50); });
       if (HI.freshDs) rows = rows.filter(function (r) { return r.ds && !r.ds.big; });
       if (HI.freshWin) rows = rows.filter(function (r) { return r.win && (r.win.win || r.win.rising); });
@@ -1145,7 +1165,7 @@
       box.querySelectorAll('[data-fb]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-fb'); HI.freshBand = v === 'demand' ? 'demand' : Number(v); HI.freshN = 60; paint(); }; });
     };
     var paint = function () {
-      var all = (HI.fresh || {}).rows || [];
+      var all = ((HI.fresh || {}).rows || []).filter(function (r) { return !hiRisk(r); });
       var hi = all.filter(function (r) { return r.sold >= 50; }), mid = all.filter(function (r) { return r.sold >= 10 && r.sold < 50; });
       var boxes = '<span class="lab">Show</span>' + hiBoxes([[50, '50+ sold', HI.fresh ? hi.length : null], [10, '10\u201349 sold (promising)', HI.fresh ? mid.length : null], ['demand', 'Demand building', HI.demand ? (HI.demand.groups || []).length : null]], HI.freshBand, 'fb');
       if (HI.freshBand === 'demand') { hiPaintDemand(box, '<div class="hi-row">' + boxes + '</div>'); bind(); return; }
@@ -1165,6 +1185,16 @@
       api('hiFresh', { preset: HI.preset }).then(function (d) { HI.fresh = d; HI.freshAt = Date.now(); hiPaintTabs(); if (HI.tab === 'fresh' && HI.freshBand !== 'demand' && $('hiBody')) paint(); })
         .catch(function (e) { if (HI.tab === 'fresh' && HI.freshBand !== 'demand' && !HI.fresh) box.innerHTML = '<div class="hu-empty">Could not load.<span>' + esc(e.message) + '</span></div>'; });
     }
+  }
+
+  /* ============================== VIOLATIONS ============================== */
+  /* 25 Dec 2026 (owner: "include the violation archive here and on the hunting page; make every case part of the study;
+     always keep monitoring"): the same panel as on the Product Hunt Page (window.HU_PV, view-hunting.js) */
+  function hiPaintViol(box) {
+    var paint = function () { box.innerHTML = HI.viol ? (window.HU_PV ? window.HU_PV.html(HI.viol) : '') : '<div class="spinner"></div>'; };
+    paint();
+    api('policyArchive', {}).then(function (d) { HI.viol = d; hiPaintTabs(); if (HI.tab === 'viol' && $('hiBody')) paint(); })
+      .catch(function (e) { if (HI.tab === 'viol' && !HI.viol) box.innerHTML = '<div class="hu-empty">Could not load.<span>' + esc(e.message) + '</span></div>'; });
   }
 
   /* ============================== DEEP RESEARCH ============================== */

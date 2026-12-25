@@ -34,7 +34,7 @@
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
-    { name: 'Hunting',          hue: 'gold',  keys: ['huntQueue', 'huntDesk', 'hunting', 'hunting2', 'approvedArchive', 'huntRevisions', 'huntRecords', 'ideaBox'] },
+    { name: 'Hunting',          hue: 'gold',  keys: ['huntQueue', 'huntDesk', 'hunting', 'approvedArchive', 'huntRevisions', 'huntRecords', 'ideaBox'] },
     { name: 'Customer service', hue: 'bad',   keys: ['csShadow', 'csDesk', 'csSignals', 'csReplyDesk', 'csDefenseDesk', 'csRecoveryDesk', 'returns', 'refunds', 'inbox', 'feedback'] },
     { name: 'Library',          hue: 'blue',  keys: ['instructions', 'tools', 'rules'] },
     { name: 'Extras',           hue: 'gold',  keys: ['overviewExtras'] },
@@ -1959,10 +1959,12 @@
           ['Opportunities \u00b7 All selling products', 'Every UK listing that has sold <b>5 or more</b> and is not ours \u2014 up to 1,000 at a time, the proven ones first, then by how they sell. A product with no identical supplier yet is still shown, with <b>no cost and no profit</b>: only what the supplier may cost at most for the profit bar.'],
           ['The table', 'Nine columns that fit the screen at 90% and 100% zoom with nothing cut off: Product \u00b7 Price \u00b7 Sold, 30 days, Pace \u00b7 Listed, Competitors \u00b7 Seller, Drop-ship \u00b7 Supplier \u00b7 Cost, Profit \u00b7 Score \u00b7 Decide. Long words wrap downward. <b>The headings stay at the top while you scroll</b>, and an open product keeps a strip of its own figures right under them.'],
           ['Less text', 'The page\u2019s one-line description and its six steps sit behind a small \u201c\u24d8 How it works\u201d beside the title; every explanation on the page is behind a small \u24d8. <b>\u24d8 Rules of this page</b> (beside General / Strict) is the one list of the rules, written from the live Criteria figures.'],
-          ['Finalise & hunt', 'On every row and on an open product. One click opens Product hunting 2 with everything known filled in and both links in Auto-fill; the research runs by itself and the hunt is <b>submitted by itself once every required box is full</b>. If a box is still empty, or the product was hunted before, it stops and says exactly what is needed.'],
+          ['Finalise & hunt', 'On every row and on an open product. One click opens the Product Hunt Page with everything known filled in and both links in Auto-fill; the research runs by itself and the hunt is <b>submitted by itself once every required box is full</b>. If a box is still empty, or the product was hunted before, or a violation warning stands, it stops and says exactly what is needed. A product marked \u26D4 Violation risk is not sent at all.'],
+          ['Violations', 'Every notice eBay has sent any of our accounts, sorted by cause: what was removed, eBay\u2019s own reason, how often, and <b>how to stay safe</b>. The same panel is on the Product Hunt Page and on Hunt approvals.'],
+          ['Violation marks', '<b>\u26D4 Violation risk</b> (red) = like something eBay removed from us, or a kind eBay does not allow: knives and blades, recalled goods, police and emergency lights, counterfeits, famous brands. It leaves every list and every count, its sold count is never read, and it stands only in the red \u201cViolation risk\u201d box. <b>\u26A0 Care</b> (amber) = a protected word in the title, or goods that need safety papers (baby, electrical, cosmetics): still shown, with a lower score.'],
           ['Research status', 'A closed box under the tiles: eBay calls used today, when the scan, the sold-count reads, the shop reads and the picture search last ran, how many suppliers are proven, and the checking agent\u2019s last note.'],
           ['Sorting', 'Every heading of every list on this page sorts on a click and shows an arrow. A heading that holds two or three words (Sold \u00b7 30 d \u00b7 Pace) sorts on the word clicked. The first click on Price, Cost, Listed, Competitors and Seller goes <b>lowest first</b>; on Sold, Pace, Profit, Drop-ship and Score <b>highest first</b>; a second click reverses; \u201cList order\u201d puts the list back. On the product lists and on Keywords the <b>whole list</b> is sorted, not only the rows on screen, and the choice is remembered.'],
-          ['Narrow boxes', 'Supplier proven \u00b7 Awaiting supplier \u00b7 Picture match to check \u00b7 Profit at the bar \u00b7 Ideas \u00b7 Pays on CPC \u00b7 Pays on General \u00b7 Locked drop shipper \u00b7 Drop-ship seller \u00b7 Winner \u00b7 Rising \u00b7 Listed in 30 days \u00b7 Under 5,000 competitors \u00b7 Found this week \u2014 each with its count. \u201cDownload this list\u201d saves the list as it is sorted and narrowed.'],
+          ['Narrow boxes', 'Supplier proven \u00b7 Awaiting supplier \u00b7 Picture match to check \u00b7 Profit at the bar \u00b7 Ideas \u00b7 Pays on CPC \u00b7 Pays on General \u00b7 Locked drop shipper \u00b7 Drop-ship seller \u00b7 Winner \u00b7 Rising \u00b7 Listed in 30 days \u00b7 Under 5,000 competitors \u00b7 Found this week \u00b7 No violation flag \u00b7 Needs care \u00b7 Violation risk \u2014 each with its count. \u201cDownload this list\u201d saves the list as it is sorted and narrowed.'],
           ['The detail (click a product)', 'A strip of the product\u2019s figures that stays under the headings. Photo proof: the eBay photo beside each identical supplier\u2019s photo, then the leads to check, each with <b>\u2713 Same product</b> and <b>\u2717 Not the same</b>. Four boxes \u2014 profit by both routes, what it would earn at other prices, demand, the seller with the three drop-ship signs \u2014 and <b>the seven score parts beside them</b>. Every AliExpress page read is in a closed box underneath.'],
           ['Proof check', 'Management, Ops Head and Team Lead: the picture matches nobody has looked at yet, best sellers first, both photos side by side. \u201cSame product\u201d makes the supplier proven by eye, and the row is costed from then on; \u201cNot the same\u201d removes it for good. The checking agent works through this list too, and its looks are marked as the agent\u2019s.'],
           ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>. Boxes: drop-ship sellers only \u00b7 on the winning pace. <b>Demand building</b>: the keywords where several listings under 6 weeks old, from different sellers, are selling at the same time \u2014 the early sign of a product whose demand grows over the coming 2 to 8 weeks.'],
@@ -1973,7 +1975,7 @@
           ['Watchers', 'Competitor stock and pace, search-result changes, our own seasonal calendar by category, bundle ideas from our orders.'],
           ['Outcomes & KPIs', 'The hunters\u2019 four KPIs against target, the hunter-to-hunter table, and what our hunted listings went on to sell.'],
           ['Management only', '<b>My desk</b>, <b>Proof check</b> and <b>What the AliExpress API adds</b> (Management, Ops Head, Team Lead) and <b>Criteria & weights</b> (Management, Ops Head). A hunter does not see these boxes (owner, 24 December). A hunter\u2019s own revisions and supplier-link requests still reach them: the nav badge, and a strip above the tabs with a button to My hunts, Sourcing or My tasks.'],
-          ['Sold counts', 'eBay\u2019s own counter. A listing with options has <b>every option added up</b> (until 24 December only one option was counted). <b>120 are read each hour</b> \u2014 44 at minute 13 and 76 at minute 47, about 2,880 a day (it was 44 an hour until 25 December). 4 in 10 are second readings, which turn a count into a measured pace; the rest are first readings, locked drop shippers\u2019 listings first, then drop-ship-size sellers, big stores last.'],
+          ['Sold counts', 'eBay\u2019s own counter. A listing with options has <b>every option added up</b> (until 24 December only one option was counted). <b>120 are read each hour</b> \u2014 44 at minute 13 and 76 at minute 47, about 2,880 a day (it was 44 an hour until 25 December). 4 in 10 are second readings, which turn a count into a measured pace; the rest are first readings. <b>Since 25 December they follow eBay\u2019s own search ranking</b>: of listings in the first 30 places of a search, more than half had sold 5 or more; of unranked listings under 15 days old, 2 in 3,493 had.'],
           ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] },
         { h: 'How the supplier is found \u2014 the picture search', items: [
           'The reader in Hasib\u2019s signed-in Chrome drops the eBay photo on the camera box of AliExpress\u2019s search bar \u2014 AliExpress\u2019s own search by image \u2014 and reads the first results.',
@@ -2002,20 +2004,21 @@
       who: 'Hunters see the research tabs \u00b7 Management, Ops Head and Team Lead also see My desk, Proof check and the AliExpress API tab \u00b7 Management and Ops Head set the Criteria and see the fee lines', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
         { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes. A freshly started engine does not read our own figures and the index of what we list from the database again: it starts from the copy the hourly run leaves in the fast store (used while it is under two and a half hours old; without one it reads the database as before).' },
-        { k: 'auto', t: 'Every hour at minute 13 the scanner searches up to 18 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly. The \u201cnewly listed\u201d search runs once a week per keyword.' },
-        { k: 'auto', t: 'Then 44 sold counts are read, and 76 more at minute 47', d: 'The second run reads sold counts only, and four times a day it also re-works every seller\u2019s profile from the listings held. Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading, known sellers every 3.5 days, the rest weekly. First readings: drop-ship-size sellers first, a new listing once it is 6 days old, and the listings of a drop-ship seller\u2019s own shop. A listing with options has every option added up.' },
+        { k: 'auto', t: 'Every hour at minute 13 the scanner searches up to 18 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly (a keyword whose first two scans found nothing worth scoring also goes weekly). The \u201cnewly listed\u201d search runs once a week per keyword.' },
+        { k: 'auto', t: 'Then 44 sold counts are read, and 76 more at minute 47', d: 'The second run reads sold counts only, and four times a day it also re-works every seller\u2019s profile from the listings held. Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading, known sellers every 3.5 days, the rest weekly. First readings, each at least 15 days after listing: shortlisted; locked sellers\u2019 ranked listings; drop-ship-size sellers in eBay\u2019s first 30 places; big sellers in the first 30; a locked seller\u2019s own shop; places 31 to 60; unranked last. One in five of them is kept for listings 6 to 15 days old that already rank in the first 30. A violation-risk title is never read. A listing with options has every option added up.' },
         { k: 'auto', t: 'Then eight drop-ship sellers\u2019 shops are opened', d: 'One eBay call each (192 a day; it was two an hour until 25 December): the shop\u2019s own listing count, categories and delivery promises make the seller\u2019s profile, and up to 60 of their UK listings we do not hold join the tracker. Watched sellers first, then sellers with a winner, then the sellers whose held listings show the signs; a big shop is read a page further each time; an ignored seller never.' },
         { k: 'auto', t: 'The checking agent looks four times a day', d: 'A scheduled Claude task in Hasib\u2019s own Chrome (03:20, 09:20, 15:20 and 21:20 UK): it reads the research status, says which part has fallen behind, looks at the waiting picture matches two photos at a time and files Same or Not the same only when it is sure, and leaves a one-line note in the status box. Every Monday it also compares eBay\u2019s fee page with the calculator. It never touches a robot check or a sign-in.' },
         { k: 'auto', t: 'Once a night (02:13 UK) keywords are mined from the winners\u2019 titles', d: 'Two- and three-word phrases carried by 3+ winning listings from 2+ different sellers, never a brand, at most 25 a night. A mined keyword scanned three times that never found a 45+ listing switches itself off.' },
         { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round. Since 25 December the hourly run also checks, in one pass, every UK listing the board can show that is not yet marked ours, and marks the ones that are. The board trusts those marks while they are under two and a half hours old; when they are older, every engine checks for itself \u2014 the rule never rests on a job that did not run.' },
         { k: 'auto', t: 'AliExpress is searched by picture in Hasib\u2019s Chrome', d: 'The idle AliExpress reader searches one candidate every 10 minutes by its photo; the hourly reader takes up to 2 more by words. Order: shortlisted, drop-ship winners, Deep-research keywords, new listings selling 10+, best scores. A slider or robot check is never touched.' },
         { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords.' },
-        { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Finalise & hunt', d: 'Finalise & hunt opens Product hunting 2 filled in and starts its research; only the links of identical suppliers travel with it. The hunt submits itself once every required box is full; otherwise it says which boxes are still empty.' },
+        { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Finalise & hunt', d: 'Finalise & hunt opens the Product Hunt Page filled in and starts its research; only the links of identical suppliers travel with it. The hunt submits itself once every required box is full; otherwise it says which boxes are still empty.' },
         { k: 'person', t: 'Management reads My desk and sets the Criteria', d: 'Every hunter at once; the big-seller ceiling and the minimum profit are Criteria fields. The sales bar is the owner\u2019s.' }
       ],
       bullets: [
         { h: 'Rules', items: [
           '<b>UK only</b>: listings located outside the UK are never scanned, shown or kept (owner, 22 December).',
+          '<b>Never a violation risk</b> (owner, 25 December): every product is judged against the notices eBay has sent us. The notices are read from eBay every hour on every account, and a new case joins the judgement by itself within about an hour.',
           '<b>Never a product we already list</b>: a title 60%+ alike to anything we have listed or hunted is hidden everywhere on this page.',
           '<b>The sales bar</b> (owner, 24 December): 30+ sold in 15 days or 60+ sold in 30 days. Rising = under 30 days old, 8+ sold and selling 2 or more a day.',
           '<b>Drop shippers, not huge sellers</b>: a seller with 50,000 feedback or more is a big seller (Criteria: \u201cBig seller above\u201d) and is left out of the winners and the Sellers tab. The drop-ship score (0\u2013100) reads the feedback count, the brand, the Top Rated badge, the delivery promise and whether the identical product is on AliExpress; 55+ shows the Drop-ship badge.',
@@ -2031,64 +2034,47 @@
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 
-    { key: 'hunting', label: 'Product hunting', checked: '22 Dec 2026',
+    { key: 'hunting', label: 'Product Hunt Page', checked: '25 Dec 2026',
       detail: [
         { h: 'The 33 columns exist because', items: [
           'Every refusal reason the reviewers use maps to one of them \u2014 a blank column is usually the reason a hunt comes back.',
           'When a CPC type is chosen the hunter\u2019s screen takes <b>\u00a32 off for clicks</b>; the profit saved with the hunt, which the reviewer sees, does not. A CPC hunt therefore looks \u00a32 better to the reviewer.',
-          'Supplier links are part of the hunt, not an afterthought \u2014 a main supplier link is required, but the portal does not refuse a dead one: the reviewer must open it.'] },
-        { h: 'The hunt, and its gate', rows: [
-          ['The form', '33 columns \u2014 the product, the supplier links, the competitor reading, the numbers.'],
+          'Supplier links are part of the hunt, not an afterthought \u2014 <b>all three product links are required</b> on a New or Seasonal hunt, but the portal does not refuse a dead one: the reviewer must open it.',
+          'Auto-filled figures must be checked against the blue source chip before they are trusted.'] },
+        { h: 'What is on the page', rows: [
+          ['Closed boxes', 'Opened by a click: <b>Check AliExpress links for duplicates</b> \u00b7 <b>Department</b> (New \u00b7 Duplicated \u00b7 Seasonal; the box names the one chosen, New item unless changed) \u00b7 <b>My hunts</b> \u00b7 <b>Violations study</b>.'],
+          ['Auto-fill', 'Paste the eBay and AliExpress links: market history over 30 days, 90 days and 2 years with graphs drawn by the Engine, the numbers, the keywords, the description. A blue chip under every filled box says where the figure came from. Clear empties them in one press.'],
+          ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
+          ['Your suggestions', 'The last box before Submit (owner, 25 December), optional: which account suits it, a bundle, a better title or picture, the season. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
+          ['The violation warning', 'Title, keyword and description are judged against every notice eBay has sent us. A warning stops the first Submit and says what was found, why eBay stops it and how to stay safe; a second Submit goes through, for a product that is genuinely safe.'],
+          ['My hunts', 'Shown only to someone who has hunted; the closed box counts what was sent back to fix. This is where a hunter reads the decision and presses Revise. Test rows are not shown.'],
           ['The calculator', 'The hunter\u2019s own projected profit, which on a CPC choice is \u00a32 lower than the figure the reviewer sees.'],
           ['The gate', 'A person. The <b>\u00a34 profit principle</b> is a refusal reason the reviewer can choose; the system blocks nothing on profit.'],
           ['The backup', 'Every hunt reaches the backup workbook within about five minutes of being submitted.'],
-          ['A refusal', 'Always names its reason.'] ] },
-        { h: 'Before you decide', items: [
-          'An AliExpress product already hunted is blocked; only Management can override it, with a note.',
-          'New and Seasonal hunts need every research box except the Temu link; only a Duplicated hunt may be sent with the five core boxes.'] }
+          ['One page since 25 December', 'The old Product hunting page is deleted and Product hunting 2 took its place and its address; the old #hunting2 address leads here.'] ] },
+        { h: 'Before you submit', items: [
+          'An AliExpress product already hunted is blocked; only Management can override it, with a note (written in the duplicate-check box).',
+          'New and Seasonal hunts need every research box except the Temu link and the suggestions; only a Duplicated hunt may be sent with the five core boxes.',
+          'If in doubt about a violation, leave the product: as drop shippers we cannot prove much to eBay.'] }
       ],
-      what: 'The 33-column hunt form: everything a hunter must establish before a product can be proposed.',
-      who: 'Hunters', source: 'The hunt form and the hunter\u2019s own calculator',
+      what: 'The one hunt form: 33 columns, most of them filled by the research, with the violation check and the hunter\u2019s suggestions before it is submitted.',
+      who: 'Hunters', source: 'The hunt form, automatic filling, the hunter\u2019s own calculator and eBay\u2019s own notices',
       flow: [
-        { k: 'person', t: 'You fill the 33 columns', d: 'The product, the supplier links, the competitor reading, the numbers.' },
+        { k: 'auto', t: 'The boxes fill themselves where they can', d: 'From the two links pasted, or from a product finalised on the Hunting dashboard.' },
+        { k: 'auto', t: 'Every filled box says where its figure came from', d: 'So a hunter knows what was found and what they must still establish.' },
         { k: 'auto', t: 'The calculator works out the projected profit', d: 'The hunter\u2019s own, which on a CPC choice is \u00a32 lower than the figure the reviewer will see.' },
-        { k: 'person', t: 'You submit it', d: 'And it joins Hunt approvals.' },
+        { k: 'check', t: 'Is it like something eBay removed from us?', d: 'Judged on title, keyword and description against every notice.',
+          outs: [ { a: 'No', b: 'it goes on' }, { a: 'Yes', b: 'stopped once, with the reason and how to stay safe' } ] },
+        { k: 'person', t: 'You write your suggestions and submit', d: 'A finalised product submits itself when every required box is full and no warning stands; nothing is ever sent half-filled.' },
         { k: 'check', t: 'Does the reviewer accept it?', d: 'The \u00a34 profit principle is one of the reasons to refuse; the system does not test it.',
           outs: [ { a: 'Yes', b: 'approved' }, { a: 'No', b: 'refused or sent back, with the reason' } ] }
       ],
       bullets: [
         { h: 'Rules', items: [
           'Every hunt reaches the <b>backup workbook within about five minutes</b> of being submitted.',
-          'The <b>\u00a34 profit principle</b> is judged by the reviewer, not enforced by the system. A refusal always names its reason.' ] }
-      ] },
-
-    { key: 'hunting2', label: 'Product hunting 2', checked: '25 Dec 2026',
-      detail: [
-        { h: 'Why it runs beside the old form', items: [
-          'Auto-filled figures must be checked against the source chip before they are trusted.',
-          'Until every parameter is confirmed, the old form remains the one of record \u2014 the owner\u2019s instruction.',
-          'Both forms write to the same store, so a hunt submitted here is reviewed in the same queue.'] },
-        { h: 'What is different from the old form', rows: [
-          ['Auto-fill', 'Market history over 30 days, 90 days and 2 years, with graphs drawn by the Engine.'],
-          ['Source chips', 'A blue chip under every filled box saying where its figure came from.'],
-          ['Clear', 'Empties the auto-filled boxes in one press.'],
-          ['A product finalised on the Hunting page', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes, the same number check, the same hunted-before and policy checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
-          ['The same', '33 columns, the same approvals, the same store \u2014 nothing is registered twice.'],
-          ['The old page', 'Stays untouched until every parameter here is confirmed; only then does the previous version go.'] ] }
-      ],
-      what: 'The next version of the hunt form, running beside the old one until every figure on it is confirmed.',
-      who: 'Hunters', source: 'The same hunt store, with automatic filling',
-      flow: [
-        { k: 'auto', t: 'The boxes fill themselves where they can', d: 'Market history over 30 days, 90 days and 2 years, with the graphs drawn from the Engine.' },
-        { k: 'auto', t: 'Every filled box says where its figure came from', d: 'A small source chip under it \u2014 so a hunter knows what was found and what they must still establish.' },
-        { k: 'auto', t: 'A product finalised on the Hunting page submits itself when complete', d: 'Both links arrive in Auto-fill, the research runs, and one submit follows when every required box is full. A missing box, a hunted-before warning or a policy warning stops it with the reason; nothing is ever sent half-filled.' },
-        { k: 'stop', t: 'The old page stays untouched until this one is confirmed', d: 'The owner\u2019s instruction: build it separately, run it, and only then retire the previous version. Two forms, one store \u2014 nothing is registered twice.' }
-      ],
-      bullets: [
-        { h: 'Rules', items: [
-          'Same <b>33 columns</b>, same approvals, same store.',
           'A filled box is <b>labelled with its source</b>; a blank one is still the hunter\u2019s job.',
-          'A hunt finalised on the Hunting page is submitted automatically <b>only when every required box is full</b> and no warning stands; it then joins the same review queue as any other hunt.' ] }
+          'A finalised hunt is submitted automatically <b>only when every required box is full</b> and no warning stands.',
+          'The <b>\u00a34 profit principle</b> is judged by the reviewer, not enforced by the system. A refusal always names its reason.' ] }
       ] },
 
     { key: 'approvedArchive', label: 'Send to listers', checked: '22 Dec 2026',

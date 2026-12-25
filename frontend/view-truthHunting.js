@@ -1,5 +1,5 @@
-/* view-truthHunting.js — TRUTH v2 WO-11: the AliExpress duplicate check at the top of Product
- * hunting. Wraps VIEWS.hunting (this file sorts after view-hunting.js). One textarea, many
+/* view-truthHunting.js — TRUTH v2 WO-11: the AliExpress duplicate check at the top of the Product
+ * Hunt Page, a closed box since 25 Dec 2026. Wraps VIEWS.hunting (this file sorts after view-hunting.js). One textarea, many
  * links; every input is normalised to its ali item id (short links resolved server-side) and
  * answered from BOTH sides: hunt records live from Apps Script + the supplier/listing mirror
  * in D1. Management additionally gets the override-note field the submit block honours. */
@@ -62,15 +62,15 @@
     var r0 = huOld.render, i0 = huOld.init;
     huOld.render = function () {
       var isMgmt = ['Management', 'Ops Head'].indexOf((STATE.user && STATE.user.role) || '') >= 0;
-      return '<div class="card enter d1" style="margin-bottom:16px"><div class="hd">Check AliExpress link(s) first ' +
-        '<span class="hint">one or many — short links are resolved · a duplicate cannot be submitted' + (isMgmt ? ' without your override note' : '') + '</span></div>' +
+      var fold = '<details class="hu-fold enter d1" id="ahFold"><summary>Check AliExpress link(s) for duplicates ' +
+        '<span class="s">one or many · a duplicate cannot be submitted' + (isMgmt ? ' without your override note, written here' : '') + '</span></summary>' +
         '<div class="bd">' +
         '<textarea id="ahLinks" placeholder="https://www.aliexpress.com/item/100500…html&#10;https://a.aliexpress.com/_abc123&#10;1005001234567890" style="width:100%;min-height:64px;padding:9px 12px;border-radius:10px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-size:12px"></textarea>' +
         '<div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">' +
         '<button class="minibtn" id="ahGo">Check</button>' +
         (isMgmt ? '<input id="huOvNote" placeholder="override note — only Management, only for a deliberate duplicate" style="flex:1;min-width:220px;padding:8px 11px;border-radius:9px;border:1px solid var(--gold-line);background:var(--panel);color:var(--text);font:inherit;font-size:11.5px;font-weight:600">' : '') +
-        '</div><div id="ahOut"></div></div></div>' +
-        r0.apply(this, arguments);
+        '</div><div id="ahOut"></div></div></details>';
+      return r0.apply(this, arguments).replace('<!--hu-top-->', function () { return fold; });   /* under the page's title */
     };
     huOld.init = function () {
       i0.apply(this, arguments);
