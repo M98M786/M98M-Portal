@@ -2712,3 +2712,21 @@ costed only when the product is known to be the same.
   (the 08–13 block runs ~£30/h), not night spend. The data cannot split the carry finer (no sampler reading between 00:07 and 08:02).
   Figures: `switch-on-2026-12-21/listing_hour-overnight-21-25dec.json`. Day totals for context: 21 Dec £488, 22 Dec £427, 23 Dec
   £490, 24 Dec £394 CPC spend.
+
+## 2026-12-25 09:40 UTC · MAC · The 09:00 switch after the first all-ads night: two classes of ad it could not bring back (8e35984, b5fd532)
+
+- **09:01 UK:** the quarter-hour switch sent 194 ACTIVE (the dawn had released 148 peak rows to their hours), 1 listing left paused
+  as a person's, 5 blocked (the campaign the row names has no ad), no errors. The fail-open fix held ("stopped by management" 2).
+- **Class 1 — boost ads (74 of the 148 released listings):** since 24 Dec the switch never touches a boost (dummy) campaign's ad, yet
+  the dawn released every ad of a peak-list listing to the switch → the boost ads stayed PAUSED (eBay read-back 74/74 PAUSED at
+  09:25). **Fix 8e35984 (deployed 09:27):** the dawn puts back at once every ad the switch cannot act on — a boost campaign's, or
+  one outside the campaign the row names — and releases only switchable ads; the hours mark is per ad. New door
+  `adsPpcNightHeal {night, dry, inside_hours}` re-opens such released rows and runs the dawn plan now (second call = eBay
+  read-back). Heal run 09:33: 79 ads re-opened (60 listings), 74 + 3 put back, verified 79 running; eBay 74/74 ACTIVE.
+- **Class 2 — manual (SQR) campaigns (39 listings, all "SQR …" campaigns, the agent's rev2 builds of 24 Dec 02:2x):** the switch's
+  own sender `adPeakSendStatus` posts `{listingId, adStatus}` with no adGroupId; eBay answered **404** to all 39 at 09:01 (audit:
+  194 × "(200)", 39 × "(404)"). Before the all-ads night this only meant SQR ads were never paused at 13:00 (they ran 24/7, the
+  11 Dec note "203 SQR manual, need adGroupId"); now the night pauses them (adtPpcSendBulk handles 36210/ad groups) and the switch
+  cannot turn them on at 09:00. **Remedy today (b5fd532, 09:32):** heal `inside_hours:1` re-opened 61 released rows whose listing
+  is inside its hours and sent ACTIVE through the dawn plan: 61 put back, 61 verified running; eBay: the 39 ACTIVE. **Lasting
+  fix:** the peak sender carries the ad group (next commit).
