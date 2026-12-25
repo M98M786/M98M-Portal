@@ -27144,9 +27144,14 @@ async function adPeakSendStatus(env, s) {
     try {
       const tok = await ebayAccessToken(env, acct);
       const r = await fetch(ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(cid), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ requests: [grp ? { listingId: String(id), adStatus: to, adGroupId: grp } : { listingId: String(id), adStatus: to }] }) });
-      status = r.status; resp = (await r.text()).slice(0, 400);
+      /* 25 Dec: eBay's bulk answer is a 200 envelope with a status PER LISTING inside — a change the envelope accepted can still be
+         refused for the one listing asked; the per-listing answer is read, the way the rules' bulk sender reads it */
+      const txt = await r.text(); status = r.status; resp = txt.slice(0, 400);
+      const perOf = (text) => { let pj = {}; try { pj = JSON.parse(text || '{}'); } catch (e) { pj = {}; } const one = ((pj && pj.responses) || []).find(x => x && String(x.listingId) === String(id)); const code = one ? (Number(one.statusCode) || 0) : 0; const good = !one || code === 0 || (code >= 200 && code < 300); return { good: good, text: good ? '' : ('listing ' + code + ': ' + String((one.errors && one.errors[0] && (one.errors[0].message || one.errors[0].longMessage)) || '')).slice(0, 400) }; };
+      const p1 = perOf(txt);
       ok = r.ok || r.status === 204;
-      if (!ok && !grp && (status === 404 || /36210/.test(resp))) {
+      if (ok && !p1.good) { ok = false; resp = p1.text; }   /* the envelope accepted it, the listing's own answer did not */
+      if (!ok && !grp && (status === 404 || /36210/.test(resp) || /36210/.test(txt))) {
         try {
           const gr = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/ad_campaign/' + encodeURIComponent(cid) + '/ad_group?limit=50', null);
           let gj = {}; try { gj = JSON.parse(gr.body || '{}'); } catch (e) { gj = {}; }
@@ -27154,7 +27159,7 @@ async function adPeakSendStatus(env, s) {
           if (grp) {
             /* the same endpoint, named once in the table: its path through the REST helper, never a URL of its own */
             const r2 = await ebayRestFetch(env, acct, 'POST', ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(cid).replace(/^https:\/\/api\.ebay\.com/, ''), { requests: [{ listingId: String(id), adStatus: to, adGroupId: grp }] });
-            status = Number(r2.status) || 0; resp = String(r2.body || '').slice(0, 400); ok = status >= 200 && status < 300;
+            const p2 = perOf(String(r2.body || '')); status = Number(r2.status) || 0; resp = p2.good ? String(r2.body || '').slice(0, 400) : p2.text; ok = status >= 200 && status < 300 && p2.good;
             try { await env.DB.prepare("UPDATE campaign_ads SET ad_group = ?3 WHERE account = ?1 AND campaign_id = ?2 AND COALESCE(ad_group, '') = ''").bind(acct, cid, grp).run(); } catch (e) {}
           }
         } catch (e) { /* the first answer stands */ }
