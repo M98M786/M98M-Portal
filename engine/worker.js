@@ -11241,6 +11241,12 @@ async function adtFlag(env, key) {
 async function adtJobStart(env, job) { const t = new Date().toISOString(); await env.DB.prepare("INSERT INTO adtool_jobs (job, started_at, status) VALUES (?1, ?2, 'running') ON CONFLICT(job, started_at) DO NOTHING").bind(job, t).run(); return t; }
 async function adtJobEnd(env, job, t, rows, status, note) { await env.DB.prepare("UPDATE adtool_jobs SET finished_at = ?3, rows_written = ?4, status = ?5, note = ?6 WHERE job = ?1 AND started_at = ?2").bind(job, t, new Date().toISOString(), rows || 0, status || 'ok', String(note || '').slice(0, 400)).run(); }
 async function adtBatch(env, stmts) { for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50)); return stmts.length; }
+/* 25 Dec: the records of a send (apply rows, events, marks) must not be lost to a ten-second D1 overload — a lost pause row later reads as a
+   person's pause under the management law. Three tries, 1.5 s and 4 s apart; the last failure is the caller's to handle as before. */
+async function adtBatchRetry(env, stmts) {
+  try { return await adtBatch(env, stmts); }
+  catch (e1) { await new Promise(r => setTimeout(r, 1500)); try { return await adtBatch(env, stmts); } catch (e2) { await new Promise(r => setTimeout(r, 4000)); return await adtBatch(env, stmts); } }
+}
 /* ---- THE ONE FRESHNESS HELPER (owner's brief, 31 Oct, §5) ------------------------------------
    Every answer that carries an "as of" stamp carries the two thresholds beside it, and this is the
    only place either figure is read. It lives here, with the helpers every phase shares, rather than
@@ -26754,11 +26760,20 @@ async function adtManualPauseSet(env, pairs) {
   const out = {}, byItem = {};
   for (const p of (pairs || [])) { const id = String((p && p.item_id) || ''), cid = String((p && p.campaign_id) || ''); if (!id || !cid) continue; (byItem[id] = byItem[id] || {})[cid] = 1; }
   const ids = Object.keys(byItem); if (!ids.length) return out;
-  const newest = {};
+  const newest = {}, unknown = {};
   for (const ch of adtChunks(ids, 60)) {
-    try { for (const r of ((await env.DB.prepare("SELECT item_id, campaign_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN " + adtInList(ch, 0) + ' GROUP BY item_id, campaign_id)').bind(...ch).all()).results || [])) newest[String(r.item_id) + '|' + String(r.campaign_id)] = String(r.payload_json || ''); } catch (e) {}
+    const sql = "SELECT item_id, campaign_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN " + adtInList(ch, 0) + ' GROUP BY item_id, campaign_id)';
+    let rows = null;
+    /* 25 Dec: a read that fails (D1 "overloaded") is tried again, and if it still fails these ads are UNKNOWN, never "a person's":
+       the first night read 22 of the portal's own pauses as management's. A failed read is not a verdict against the ad. */
+    for (let attempt = 0; attempt < 3 && !rows; attempt++) {
+      try { rows = (await env.DB.prepare(sql).bind(...ch).all()).results || []; }
+      catch (e) { if (attempt < 2) await new Promise(r => setTimeout(r, attempt === 0 ? 1200 : 3000)); }
+    }
+    if (!rows) { for (const id of ch) unknown[id] = 1; continue; }
+    for (const r of rows) newest[String(r.item_id) + '|' + String(r.campaign_id)] = String(r.payload_json || '');
   }
-  for (const id of ids) for (const cid of Object.keys(byItem[id])) { const pj = newest[id + '|' + cid]; if (!pj || !/"to":"PAUSED"/.test(pj)) out[id + '|' + cid] = true; }
+  for (const id of ids) { if (unknown[id]) continue; for (const cid of Object.keys(byItem[id])) { const pj = newest[id + '|' + cid]; if (!pj || !/"to":"PAUSED"/.test(pj)) out[id + '|' + cid] = true; } }
   return out;
 }
 const ADTOOL_MANUAL_PAUSE_WHY = 'paused by a person (on eBay or at a desk), not by the portal: a management decision stands, nothing turns it on until a person does';
@@ -26960,7 +26975,7 @@ async function adtoolPeakSwitch(env) {
         if (out.statement) stmts.push(out.statement);
       }
     }
-    await adtBatch(env, stmts); written += stmts.length;
+    await adtBatchRetry(env, stmts); written += stmts.length;
     const accountsOn = Object.keys(switches).filter(k => switches[k]);
     await adtJobEnd(env, 'adtoolPeakSwitch', t, written, 'ok',
       (accountsOn.length ? 'live for ' + accountsOn.join(', ') + ': ' + sent + ' sent' + (held ? ', ' + held + ' held by a cap' : '') + '; ' : 'no account is switched on: ') +
@@ -28660,7 +28675,7 @@ async function adtPpcSendBulk(env, o) {
     rows.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))").bind('adtool (ppc ' + String(o.rule || 'rule') + ')', 'ADTOOL_PPC_' + String(o.rule || 'RULE').replace(/\W/g, ''), cid + '|' + chunk.length + ' listings', String(o.session || ''), to + ' (' + r.status + '): ' + okN + ' ok, ' + (chunk.length - okN) + ' refused'));
   }
   for (const ch of adtChunks(okIds)) rows.push(env.DB.prepare("UPDATE campaign_ads SET ad_status = ?3, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id IN " + adtInList(ch, 3)).bind(acct, cid, to, ...ch));
-  try { await adtBatch(env, rows); } catch (e) { /* the sends stand; the records are the next pass's to catch up */ }
+  try { await adtBatchRetry(env, rows); } catch (e) { /* the sends stand; the records are the next pass's to catch up */ }
   return out;
 }
 async function adtPpcCpsBulk(env, o) {
@@ -29320,7 +29335,7 @@ async function adtPpcNightPlan(env, opts) {
     if (r.mode === 'live' && okN) out.paused++; else if (r.mode === 'live') out.refused++; else if (r.mode === 'would-send') out.would_send++;
     evs.push(adtPpcEventStmt(env, { item_id: id, account: acctOf[id] || '', day: night, session: 'night', rule: 'R16', event: 'night', reason: ((why[id] || '') + (r.refused.length ? '; refused in ' + r.refused.join(',') + ': ' + r.err : '')).slice(0, 400), campaign_id: r.ok.concat(r.refused).join(',').slice(0, 200), sent: okN ? 1 : 0, http_status: r.http, mode: r.mode }));
   }
-  try { await adtBatch(env, marks.concat(evs)); } catch (e) { /* the sends stand; the next continuation reads what was marked */ }
+  try { await adtBatchRetry(env, marks.concat(evs)); } catch (e) { /* the sends stand; the next continuation reads what was marked */ }
   out.note = (cont ? 'continuation: ' : out.ads + ' CPC ads on ' + out.items + ' listings stored as they stood at 21:59 (' + out.on_list + ' on a peak list, ' + out.allday + ' all day' + (out.protected ? ', ' + out.protected + ' protected top sellers paused with the rest' : '') + '); ') +
     'this run: ' + out.paused + ' listings paused in ' + out.campaigns_sent + ' campaigns (' + out.requests + ' requests)' + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.owed_after ? ', ' + out.owed_after + ' ads still owed to the next run' : ', nothing left owed');
   return out;
@@ -29405,7 +29420,7 @@ async function adtPpcDawnPlan(env, opts) {
       if (!dry) evs.push(adtPpcEventStmt(env, { item_id: id, account: acct, session: 'dawn', rule: 'R17', event: 'restore', reason: (r.mode === 'live' ? (okN ? 'put back at ' + ADTOOL_PPC.night_restore_hm + ' as it stood at 21:59' + (r.refused.length ? '; refused in ' + r.refused.join(',') + ': ' + r.err : '') : 'eBay refused the restore: ' + r.err) : 'would be put back, but this account’s live switch is off').slice(0, 400), campaign_id: r.ok.concat(r.refused).join(',').slice(0, 200), sent: okN ? 1 : 0, http_status: r.http, mode: r.mode }));
       out.rows.push({ item_id: id, account: acct, restored: r.mode === 'live' && !!okN, mode: r.mode, why: r.err || '' });
     }
-    if (!dry) { try { await adtBatch(env, marks.concat(evs)); } catch (e) {} }
+    if (!dry) { try { await adtBatchRetry(env, marks.concat(evs)); } catch (e) {} }
   }
   /* 3. VERIFY WITH EBAY once nothing is owed: the ads restored live and not yet checked, read back 25 a call, campaign by
         campaign, inside a budget; one still PAUSED is sent again once */
@@ -29540,7 +29555,6 @@ async function adtPpcHourlyPlan(env, opts) {
     if (liveCpc[id] || liveCps[id]) continue;
     if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) { out.not_gaps.hand_worked++; continue; }
     if (endedToday[id]) { out.not_gaps.ended_on_ebay++; continue; }
-    if (cpcPaused[id] && cpcPaused[id].some(cid => manualSet[id + '|' + cid])) { out.not_gaps.management_stopped = (out.not_gaps.management_stopped || 0) + 1; continue; }
     /* 24 Dec (owner: "clear all gaps"): a protected top seller with no ad at all is filled like any other — a General Dynamic /
        General ad costs nothing until it sells and pauses nothing; the protected law is about never stopping them */
     if (PR[id]) out.protected_filled = (out.protected_filled || 0) + 1;
@@ -29549,6 +29563,8 @@ async function adtPpcHourlyPlan(env, opts) {
     const h = H.by[id];
     if (h && h.kind === 'wait_rev') { out.not_gaps.waiting_revision++; continue; }
     if (h && h.kind === 'night') { out.not_gaps.night++; continue; }
+    /* 24 Dec (owner): a listing whose CPC ad a PERSON paused is stopped by management, not a gap — judged after the night's own hold, so an ad the night paused never reads as management's */
+    if (cpcPaused[id] && cpcPaused[id].some(cid => manualSet[id + '|' + cid])) { out.not_gaps.management_stopped = (out.not_gaps.management_stopped || 0) + 1; continue; }
     const D = await destFor(acct);
     const dest = adtPpcDest({ price: it.price, dynamic: D.dynamic, general: D.general });
     out.dest[acct] = out.dest[acct] || { dynamic: D.dynamic ? D.dynamic.name : null, general: D.general ? D.general.name : null, override: D.override || '' };
