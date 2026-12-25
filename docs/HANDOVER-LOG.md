@@ -2730,3 +2730,10 @@ costed only when the product is known to be the same.
   cannot turn them on at 09:00. **Remedy today (b5fd532, 09:32):** heal `inside_hours:1` re-opened 61 released rows whose listing
   is inside its hours and sent ACTIVE through the dawn plan: 61 put back, 61 verified running; eBay: the 39 ACTIVE. **Lasting
   fix:** the peak sender carries the ad group (next commit).
+- **Lasting fix (63f4a3e, deployed 09:41):** `adPeakSendStatus` carries a manual campaign's ad group — the group known on the ad row
+  (the switchable rows now select `COALESCE(ca.ad_group, '') AS ad_group`, the switch passes it) rides the one request; a 404 /
+  36210 without one has the campaign's ad groups read once through `ebayRestFetch` and the change sent again through the endpoint
+  table's own path (`ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(cid)` with the host stripped — the two guard pins hold: ONE
+  `await fetch(` in the peak path, the bulk URL named three times in the engine), and the group is kept on the ad row. First
+  real test: the 13:00 switch pauses the Morning rows' SQR ads for the first time ever (checked 13:20 UTC); the night sweep and
+  the dawn are unaffected (they use adtPpcSendBulk, which already handled 36210). Gate 36 = 36.
