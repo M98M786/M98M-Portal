@@ -2754,3 +2754,15 @@ costed only when the product is known to be the same.
   nothing in two scans go weekly.
 - **Verified:** the study against the 32 real notices (31 violations, 1 VeRO registration reply left out); the queue's SQL on a test table; the page in a local copy (one-click submit, violation stop,
   approval card, dashboard). The macOS suite was not run here; two tests were added to it and run apart. No table, cron or schema change.
+
+## 2026-12-25 13:30 UTC · MAC · The 13:00 switch with the ad-group fix; the sender reads the per-listing answer (f6f66d0)
+
+- **13:01 UK:** 232 PAUSED sends (the Morning rows' hours end), audit answers 232 × "(200)", no 404; 13:16: 0 sent, 282 already in
+  the right state. The 39 SQR ads of the morning: 39 audit rows at 13:0x all "(200)", eBay read-back 38 PAUSED + 1 ACTIVE.
+- **The one ACTIVE (366852578888, Hafiza):** not a fault — the audit in order: 13:04:28 switch PAUSED (200) → 13:04:31 R10 'pass'
+  (the morning test passed) took the row off the Morning list → 13:04:33 R11 (the 48-hour transition, all day) sent ACTIVE (200).
+  The rules' own flow, by design. Lesson: read a target's audit rows in order before calling an ACTIVE-after-pause a fault.
+- **Hardening kept (f6f66d0, deployed 13:25):** eBay's bulk answer is a 200 envelope with a status per listing inside; the peak sender
+  took the envelope as success. It now reads the listing's own statusCode and error text (`perOf`), records a per-listing refusal as
+  not sent, and lets a 36210 inside the envelope take the ad-group retry too. The cap guard's literal `ok = r.ok || r.status === 204;`
+  stands (the downgrade is the next line). Gate 36 = 36 vs 86f95ce (main moved again under me; re-baselined).
