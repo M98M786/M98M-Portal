@@ -35982,6 +35982,11 @@ async function hiTrack(env, opts) {
   const t0 = Date.now(), now = new Date().toISOString(), day = ukDate('');
   const out = { read: 0, calls: 0, ended: 0, note: '' };
   const only = opts && opts.kw ? String(opts.kw) : '';
+  /* 25 Dec 2026: the hourly part, ahead of the call budget so a spent budget never stops it — our own figures and the
+     fleet index are read afresh and left in the fast store for every engine, and every listing the board can show is
+     checked against every title we ever listed and marked (hiStartHourly). Not on a hunter's research of one keyword. */
+  if (!only) { try { out.measured = await hiMeasureOld(env); } catch (e) { out.measured_note = String(e && e.message || e).slice(0, 120); } }
+  if (!only) { try { out.start = await hiStartHourly(env); } catch (e) { out.start_note = String(e && e.message || e).slice(0, 120); } }
   const b = await hiBudget(env);
   const nReads = only ? (opts.deep ? HI_DEEP_READS : HI_RESEARCH_READS) : HI_TRACK_PER_TICK;
   if (b.used + nReads > b.cap) { out.note = 'budget: ' + b.used + '/' + b.cap; return out; }
@@ -35991,7 +35996,7 @@ async function hiTrack(env, opts) {
      22 Dec (owner: "no harm from too many calls"): a listing is re-read only while it matters — shortlisted, ranked in
      the top 15, scoring 45+, or a new listing that already sells (10+); the first read still covers the top 30 and
      every new listing, so nothing is missed. */
-  const fleet = await hiFleetIndex(env);
+  const fleet = await hiFleetIndex(env, true);   /* with every title we ever listed: this job writes the "ours" marks */
   const ctxN = await hiContext(env);
   const rules = await hiRules(env);
   const big = Number(rules.general.seller_score_max) || HI_SELLER_BIG;
@@ -36182,34 +36187,43 @@ async function hiHuntFields(env, where, binds, keys, limit) {
 }
 
 /* ---------- context: what our own data says (fees, ad cost per order, cost ratio) ---------- */
+/* 25 Dec 2026 (owner: "make the first load after an engine restart fast too"; measured live on a fresh engine: 0.8 s
+   for these figures and 3.0 s for the fleet index, out of 5.5 s): the reads live in hiContextRead and hiFleetRows, the
+   tracker runs them once an hour and leaves the answer in the fast store, and a fresh engine picks that copy up in one
+   read (hiStartFill, below). `ok` is false when a read failed or came back empty: a half-read is never left as the copy. */
 async function hiContext(env) {
   const hit = HOTMEM.get('hi:ctx');
-  if (hit && Date.now() - hit.at < 3600000) return hit.v;
+  if (hit && Date.now() < hit.till) return hit.v;
+  return (await hiStartFill(env)).ctx;
+}
+async function hiContextRead(env) {
   const v = { cost_ratio: 0.42, cost_ratio_n: 0, ad_cost_fleet: 2.0, ad_cost_by_cat: {}, ad_n: 0, policy_tokens: [], our_titles: [] };
+  let ok = true;
   try {
     /* cost ratio: source price / selling price across approved hunts of the last 180 days (median) */
     const rs = await hiHuntFields(env, "status = 'APPROVED' AND ts >= ?1", [new Date(Date.now() - 180 * 86400000).toISOString()], ['Source Price', 'E-Bey Caluclator + \u00a34'], 1500);
+    if (!rs.length) ok = false;
     const ratios = [];
     for (const r of rs) {
       const sp = hiFirstNumber(r.f[0]), pp = hiFirstNumber(r.f[1]);
       if (sp > 0 && pp > 1 && sp < pp) ratios.push(sp / pp);
     }
     if (ratios.length >= 10) { ratios.sort((a, b) => a - b); v.cost_ratio = round2(ratios[Math.floor(ratios.length / 2)]); v.cost_ratio_n = ratios.length; }
-  } catch (e) {}
+  } catch (e) { ok = false; }
   try {
     /* ad cost per order by our own category, last 60 days (adtool_listing_day: spend and orders per listing per day) */
     const d = await adtSettledAll(env, 'hiCat60',
       "SELECT COALESCE(l.m98m_category, '') AS cat, SUM(ld.spend) AS spend, SUM(ld.orders) AS orders FROM adtool_listing_day ld LEFT JOIN adtool_listings l ON l.item_id = ld.item_id WHERE ld.day >= ?1 GROUP BY cat", [ukDate(new Date(Date.now() - 60 * 86400000).toISOString())]);
+    if (!(d.results || []).length) ok = false;
     let sp = 0, od = 0;
     for (const r of (d.results || [])) { sp += Number(r.spend) || 0; od += Number(r.orders) || 0; if (r.cat && Number(r.orders) >= 20) v.ad_cost_by_cat[r.cat] = round2((Number(r.spend) || 0) / Number(r.orders)); }
     if (od >= 50) { v.ad_cost_fleet = round2(sp / od); v.ad_n = od; }
-  } catch (e) {}
+  } catch (e) { ok = false; }
   try {
     const pv = await env.DB.prepare("SELECT DISTINCT COALESCE(NULLIF(v.title, ''), ia.title, '') AS title FROM policy_violations v LEFT JOIN items_api ia ON ia.item_id = v.item_id LIMIT 400").all();
     v.policy_tokens = (pv.results || []).map(r => hiTokens(r.title)).filter(t => t.length >= 2);
-  } catch (e) {}
-  HOTMEM.set('hi:ctx', { at: Date.now(), v });
-  return v;
+  } catch (e) { ok = false; }
+  return { v, ok };
 }
 function hiFirstNumber(s) { const m = String(s == null ? '' : s).replace(/[\u00a3$,]/g, '').match(/\d+(?:\.\d+)?/); return m ? Number(m[0]) : 0; }
 const HI_STOP = { the: 1, and: 1, for: 1, with: 1, new: 1, set: 1, pcs: 1, pack: 1, uk: 1, free: 1, of: 1, to: 1, in: 1, on: 1, a: 1, an: 1, x: 1, by: 1, from: 1, or: 1, your: 1, our: 1, you: 1, is: 1, it: 1, at: 1, pc: 1, pce: 1, piece: 1, pieces: 1, lot: 1, kit: 1, hot: 1, sale: 1, quality: 1, high: 1, best: 1, top: 1, 2024: 1, 2025: 1, 2026: 1 };
@@ -36257,38 +36271,66 @@ function hiIdxNear(toks, idx, idf, floor) {
 }
 
 /* ---------- the fleet index: every supplier link and listing title the six accounts already have ---------- */
-async function hiFleetIndex(env) {
-  const hit = HOTMEM.get('hi:fleet');
-  if (hit && Date.now() - hit.at < 3600000) return hit.v;
-  const v = { items: [], hunts: [], idf: Object.create(null), at: new Date().toISOString() };
-  const df = Object.create(null); let n = 0;
-  const add = (toks) => { n++; for (const w of toks) df[w] = (df[w] || 0) + 1; };
+/* 25 Dec 2026 (owner: "make the first load after an engine restart fast too"). Measured live on a fresh engine: 5.5 s
+   to the first answer, 3.0 s of it this index and 0.8 s our own figures. Three things were one function; they are
+   apart now:
+   - hiFleetRows: the plain rows from the database (supplier links, linked live listings, approved hunts);
+   - hiFleetFrom: the index worked from those rows (the words of every title and their weights), the same from the
+     database or from the copy;
+   - hiOwnIndex: every title we ever listed or hunted (some 38,000) — most of the 3 s, and only the "is it ours" check
+     reads it. The tracker builds it once an hour and MARKS every listing the board can show (hiOwnSweepLive), so the
+     board trusts the mark in the database and a fresh engine does not build it at all.
+   hiStartFill keeps the rows and the figures in the fast store for every engine: one read on a fresh start instead of
+   nine statements. The copy is the tracker's hourly one; older than HI_START_MAX_MS it is not used and the engine
+   reads the database itself, as before. While the hourly marks are older than HI_MARKS_MAX_MS (the tracker stopped, or
+   the first hour after this went live) every engine builds the index of our own titles itself and checks as before:
+   the owner's rule never rests on a job that did not run — only the speed does. */
+const HI_START_KEY = 'hi:start:v1';
+const HI_START_MAX_MS = 150 * 60000;   /* the oldest copy a fresh engine starts from (the tracker writes one an hour) */
+const HI_MARKS_MAX_MS = 150 * 60000;   /* the oldest hourly "ours" marks the board trusts without checking itself */
+const HI_START_KEEP_MS = 3600000;      /* an engine that read the database itself keeps that for an hour, as before */
+async function hiFleetRows(env) {
+  const rows = { at: new Date().toISOString(), items: [], hunts: [], ok: true };
   try {
     const its = await env.DB.prepare("SELECT i.item_id, i.account, i.title, i.d28, i.d90 FROM supplier_items i").all();
     const lks = await env.DB.prepare("SELECT item_id, slot, url, pid, state, eyes_price, eyes_qty, eyes_meta, eyes_at, checked_at FROM supplier_links WHERE pid != ''").all();
     const byItem = {}; for (const l of (lks.results || [])) (byItem[l.item_id] = byItem[l.item_id] || []).push(l);
-    for (const it of (its.results || [])) { const toks = hiTokens(it.title); add(toks); v.items.push({ item_id: it.item_id, account: it.account, title: it.title, d28: it.d28, d90: it.d90, toks, links: byItem[it.item_id] || [] }); }
+    for (const it of (its.results || [])) rows.items.push({ item_id: it.item_id, account: it.account, title: it.title, d28: it.d28, d90: it.d90, links: byItem[it.item_id] || [] });
     /* every other live listing with a supplier link on record */
-    const have = {}; for (const it of v.items) have[it.item_id] = 1;
-    const more = await env.DB.prepare("SELECT ia.item_id, ia.account, ia.title, il.ali_link FROM items_api ia JOIN item_links il ON il.item_id = ia.item_id WHERE ia.status = 'Active' AND il.ali_link != '' LIMIT 3000").all().catch(() => ({ results: [] }));
-    for (const it of (more.results || [])) { if (have[it.item_id]) continue; const toks = hiTokens(it.title); add(toks); v.items.push({ item_id: it.item_id, account: it.account, title: it.title, d28: 0, d90: 0, toks, links: [{ slot: 1, url: it.ali_link, pid: splPid(it.ali_link), state: '', eyes_price: '', eyes_meta: '' }] }); }
+    const have = {}; for (const it of rows.items) have[it.item_id] = 1;
+    const more = await env.DB.prepare("SELECT ia.item_id, ia.account, ia.title, il.ali_link FROM items_api ia JOIN item_links il ON il.item_id = ia.item_id WHERE ia.status = 'Active' AND il.ali_link != '' LIMIT 3000").all().catch(() => { rows.ok = false; return { results: [] }; });
+    for (const it of (more.results || [])) { if (have[it.item_id]) continue; rows.items.push({ item_id: it.item_id, account: it.account, title: it.title, d28: 0, d90: 0, links: [{ slot: 1, url: it.ali_link, pid: splPid(it.ali_link), state: '', eyes_price: '', eyes_meta: '' }] }); }
     /* approved hunts: title + the three links the hunter found + the source price they quoted */
-    const hs = await hiHuntFields(env, "status = 'APPROVED' AND ts >= ?1", [new Date(Date.now() - 400 * 86400000).toISOString()], ['Title', 'Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3', 'Source Price', 'Account Selected'], 2500).catch(() => []);
+    const hs = await hiHuntFields(env, "status = 'APPROVED' AND ts >= ?1", [new Date(Date.now() - 400 * 86400000).toISOString()], ['Title', 'Product Link 1 Main supplier', 'Product Link 2', 'Product Link 3', 'Source Price', 'Account Selected'], 2500).catch(() => { rows.ok = false; return []; });
     for (const r of hs) {
       const f = r.f, links = [f[1], f[2], f[3]].map(u => String(u || '').trim()).filter(u => /aliexpress|temu/i.test(u));
       if (!links.length) continue;
-      const toks = hiTokens(f[0]); add(toks);
-      v.hunts.push({ hunt_id: r.hunt_id, title: String(f[0] || ''), toks, links, source_price: hiFirstNumber(f[4]), account: String(f[5] || '') });
+      rows.hunts.push({ hunt_id: r.hunt_id, title: String(f[0] || ''), links, source_price: hiFirstNumber(f[4]), account: String(f[5] || '') });
     }
-  } catch (e) {}
-  /* 22 Dec (owner: "never show me a product we have already listed — check the sheets and the archives"): every title
-     we have EVER listed on any account (live, ended, archived) and every hunt on record within 400 days (approved or
-     pending; rejected ones excepted) — an inverted index, so the duplicate check stays instant over tens of thousands of titles */
-  v.own = []; v.ownIdx = {};
+  } catch (e) { rows.ok = false; }
+  if (!rows.items.length) rows.ok = false;
+  return rows;
+}
+function hiFleetFrom(rows) {
+  const v = { items: [], hunts: [], idf: Object.create(null), at: rows.at };
+  const df = Object.create(null); let n = 0;
+  const add = (toks) => { n++; for (const w of toks) df[w] = (df[w] || 0) + 1; };
+  for (const it of rows.items) { const toks = hiTokens(it.title); add(toks); v.items.push({ item_id: it.item_id, account: it.account, title: it.title, d28: it.d28, d90: it.d90, toks, links: it.links }); }
+  for (const h of rows.hunts) { const toks = hiTokens(h.title); add(toks); v.hunts.push({ hunt_id: h.hunt_id, title: h.title, toks, links: h.links, source_price: h.source_price, account: h.account }); }
+  for (const w in df) v.idf[w] = 1 + Math.log((n + 1) / (df[w] + 1));
+  return v;
+}
+/* 22 Dec (owner: "never show me a product we have already listed — check the sheets and the archives"): every title
+   we have EVER listed on any account (live, ended, archived) and every hunt on record within 400 days (approved or
+   pending; rejected ones excepted) — an inverted index, so the duplicate check stays instant over tens of thousands of
+   titles. Built once per fleet index, and only where it is asked for (25 Dec). */
+async function hiOwnIndex(env, fleet) {
+  if (fleet.own) return fleet;
+  const own = [], ownIdx = {};
   const addOwn = (title, ref, account, kind) => {
     const toks = hiTokens(title); if (toks.length < 2) return;
-    const i = v.own.length; v.own.push({ toks, ref, account, title: String(title || '').slice(0, 120), kind });
-    for (const w of toks) (v.ownIdx[w] = v.ownIdx[w] || []).push(i);
+    const i = own.length; own.push({ toks, ref, account, title: String(title || '').slice(0, 120), kind });
+    for (const w of toks) (ownIdx[w] = ownIdx[w] || []).push(i);
   };
   try {
     const all = await env.DB.prepare("SELECT MIN(item_id) AS item_id, MIN(account) AS account, MIN(title) AS title FROM items_api WHERE title != '' GROUP BY lower(title) LIMIT 30000").all().catch(() => ({ results: [] }));
@@ -36296,10 +36338,83 @@ async function hiFleetIndex(env) {
     const hs = await hiHuntFields(env, "ts >= ?1 AND upper(COALESCE(status, '')) NOT LIKE 'REJECT%'", [new Date(Date.now() - 400 * 86400000).toISOString()], ['Title', 'Account Selected'], 8000).catch(() => []);
     for (const r of hs) { if (r.f[0]) addOwn(r.f[0], r.hunt_id, String(r.f[1] || ''), 'hunt ' + String(r.status || '').toLowerCase()); }
   } catch (e) {}
-  for (const w in df) v.idf[w] = 1 + Math.log((n + 1) / (df[w] + 1));
-  HOTMEM.set('hi:fleet', { at: Date.now(), v });
-  return v;
+  fleet.own = own; fleet.ownIdx = ownIdx;
+  return fleet;
 }
+/* Our own figures and the fleet index for this engine: the ones it holds, else the tracker's copy from the fast store,
+   else the database (and then a copy is left for the next engine). o.force = the tracker's hourly run: the database is
+   read whatever is held, and the copy is written by hiStartKeep once the hourly marks are done. o.later = waitUntil.
+   Returns { ctx, fleet, from: 'kept' | 'copy' | 'database', at, marked, ok }. */
+async function hiStartFill(env, o) {
+  const force = !!(o && o.force);
+  const c = HOTMEM.get('hi:ctx'), f = HOTMEM.get('hi:fleet');
+  if (!force && c && f && Date.now() < c.till && Date.now() < f.till) return { ctx: c.v, fleet: f.v, from: 'kept', at: f.at, marked: f.marked || 0, ok: true };
+  let snap = null, readable = true;
+  if (!force) {
+    try { snap = await env.HOT.get(HI_START_KEY, 'json'); } catch (e) { snap = null; readable = false; }
+    if (!snap || snap.v !== 1 || !(Number(snap.at) > 0) || !snap.ctx || !snap.fleet || !Array.isArray(snap.fleet.items) || !Array.isArray(snap.fleet.hunts)) snap = null;
+    if (snap && Date.now() - Number(snap.at) < HI_START_MAX_MS) {
+      const at = Number(snap.at), now = Date.now(), marked = Number(snap.marked) || 0;
+      /* held until the tracker's next copy is due (65 minutes after this one was read), then looked for again every
+         ten minutes; never past the age at which a copy stops being used */
+      const till = Math.min(at + HI_START_MAX_MS, Math.max(at + 65 * 60000, now + 600000));
+      const fleet = hiFleetFrom(snap.fleet);
+      HOTMEM.set('hi:ctx', { at, till, v: snap.ctx });
+      HOTMEM.set('hi:fleet', { at, till, marked, v: fleet });
+      return { ctx: snap.ctx, fleet, from: 'copy', at, marked, ok: true };
+    }
+  }
+  const cr = await hiContextRead(env), rows = await hiFleetRows(env);
+  const at = Date.now(), fleet = hiFleetFrom(rows), ok = !!(cr.ok && rows.ok);
+  /* an engine that had to read the database itself (no copy, or one too old) keeps the marks' time the old copy gave */
+  const marked = snap ? Number(snap.marked) || 0 : (force && f ? f.marked || 0 : 0);
+  HOTMEM.set('hi:ctx', { at, till: at + HI_START_KEEP_MS, v: cr.v });
+  HOTMEM.set('hi:fleet', { at, till: at + HI_START_KEEP_MS, marked, v: fleet });
+  const out = { ctx: cr.v, fleet, from: 'database', at, marked, ok, rows };
+  if (!force && ok && readable) {
+    const put = hiStartPut(env, out);
+    if (o && typeof o.later === 'function') o.later(put); else await put;
+  }
+  return out;
+}
+async function hiStartPut(env, st) {
+  try {
+    await env.HOT.put(HI_START_KEY, JSON.stringify({ v: 1, at: st.at, marked: st.marked || 0, ctx: st.ctx, fleet: { at: st.rows.at, items: st.rows.items, hunts: st.rows.hunts } }), { expirationTtl: 86400 });
+    return true;
+  } catch (e) { return false; }
+}
+/* The tracker's hourly part (25 Dec 2026): the database is read afresh, every listing the board can show — UK, sold
+   count read, not marked ours yet — is checked against every title we ever listed or hunted and marked in the
+   database, and the copy is left in the fast store with the time of these marks. The location index answers the
+   read (the sold-read rows only, a few thousand), never the whole table. */
+async function hiStartHourly(env) {
+  const st = await hiStartFill(env, { force: true });
+  await hiOwnIndex(env, st.fleet);
+  const out = { ok: st.ok, own: st.fleet.own.length, checked: 0, marked: 0, kept: false };
+  const live = (await env.DB.prepare("SELECT item_id, title FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND our_match = '' AND status != 'ended' LIMIT 150000").all()).results || [];
+  const marks = [];
+  for (const r of live) { const om = hiOwnMatch(hiTokens(r.title), st.fleet); if (om) marks.push(env.DB.prepare('UPDATE hi_candidates SET our_match = ?2 WHERE item_id = ?1').bind(r.item_id, String(om.ref || 'ours').slice(0, 40))); }
+  for (let i = 0; i < marks.length; i += 80) await env.DB.batch(marks.slice(i, i + 80));
+  out.checked = live.length; out.marked = marks.length;
+  /* the marks stand only if our own titles were all read: an index that came back empty marks nothing and proves nothing */
+  if (st.fleet.own.length && live.length < 150000) {
+    st.marked = Date.now();
+    const f = HOTMEM.get('hi:fleet'); if (f && f.v === st.fleet) f.marked = st.marked;
+    if (st.ok) out.kept = await hiStartPut(env, st);
+  }
+  if (marks.length) HOTMEM.delete('hi:board');
+  return out;
+}
+/* own = true: the caller must have the index of our own titles (the tracker, which writes the marks; an approval card,
+   which names the listing a hunt repeats). Otherwise it is built only while the hourly marks cannot be trusted. */
+async function hiFleetIndex(env, own) {
+  let e = HOTMEM.get('hi:fleet'), fleet = null, marked = 0;
+  if (e && Date.now() < e.till) { fleet = e.v; marked = e.marked || 0; }
+  else { const st = await hiStartFill(env); fleet = st.fleet; marked = st.marked || 0; }
+  if (own || hiMarksStale(marked)) await hiOwnIndex(env, fleet);
+  return fleet;
+}
+function hiMarksStale(marked) { return Date.now() - (Number(marked) || 0) > HI_MARKS_MAX_MS; }
 /* the closest title we have ever listed or hunted (≥ 0.6 alike) — only titles sharing a rarer word are compared */
 function hiOwnMatch(toks, fleet) {
   if (!fleet.own || !fleet.own.length) return null;
@@ -36350,7 +36465,7 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
     const s = hiSim(toks, h.toks, fleet.idf);
     if (s >= 0.45) h.links.forEach((u, i) => out.matches.push({ kind: 'hunt', sim: Math.round(s * 100), hunt_id: h.hunt_id, title: h.title, slot: i + 1, url: u, price: h.source_price > 0 ? String(h.source_price) : '', account: h.account }));
   }
-  out.own_v = 2;   /* checked against every title we have ever listed or hunted (22 Dec) */
+  if (fleet.own) out.own_v = 2;   /* checked against every title we have ever listed or hunted (22 Dec); 25 Dec: said only where that index was at hand */
   if (!out.our_match) { const om = hiOwnMatch(toks, fleet); if (om) { out.our_sim = om.sim; out.our_match = om.ref; out.our_account = om.account; out.our_title = om.title; out.our_kind = om.kind; } }
   out.matches.sort((a, b) => (b.sim - a.sim) || ((b.state === 'live') - (a.state === 'live')));
   out.matches = out.matches.slice(0, 6);
@@ -36363,13 +36478,13 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
        never compared) or different. Identical first, then close, then title; inside one class the pages that pass
        the supplier bar, then the nearest photo, then the best selling. A different product is listed last, greyed,
        and never gives a cost or counts as a supplier. */
-    const rows = readerCands.map(r => Object.assign({}, r, { match: hiMatchOf(r) }));
+    const rows = hiReadings(readerCands, c.title);
     const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
     rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
     out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.found_at,
       match: r.match, img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
     out.suppliers_ok = out.reader.filter(r => r.match !== 'different' && r.ship_uk !== 0 && Number(r.rating) >= 4.3 && Number(r.sold) >= 300).length;
-    out.match = out.reader[0].match;
+    if (out.reader.length) out.match = out.reader[0].match;   /* 25 Dec: every reading may have been dropped (found by words, titles disagree) */
     out.identical = out.reader.filter(r => r.match === 'identical').length;
     out.same_photo = out.reader.filter(r => r.pd >= 0 && r.pd <= 12).length;
   }
@@ -36865,13 +36980,23 @@ function cardsOf(D, max) {
   }
   return cards;
 }
-function scanOnce(D, W) {
+function scanOnce(D, W, q) {
   D = D || document; W = W || window;
   const body = (D.body && (D.body.innerText || D.body.textContent) || '');
   const robot = ROBOT.test(body.slice(0, 1500)) || /captcha|punish/i.test(D.title + ' ' + W.location.pathname);
   const cards = cardsOf(D, 60);
-  cards.sort((x, y) => (y.choice - x.choice) || (y.sold - x.sold) || ((y.rating || 0) - (x.rating || 0)));
-  return { robot, n: cards.length, top: cards.slice(0, 8) };
+  /* 25 Dec 2026 (owner, shown a ring filed as the supplier of a heated blanket): the cards were ranked by Choice and
+     by sold alone, and a results page is padded with what AliExpress recommends — so the "finds" of a search in words
+     were the best sellers standing on the page, whatever they were. A card is a find only when its own title carries
+     four in ten or more of the words searched for; the best agreement first, then the established ones. The words
+     are the ones the caller searched for, else the page's own (SearchText, or the words in its address). n stays the
+     count of every card (it says the page has loaded). */
+  if (!q) { try { q = new URLSearchParams(W.location.search).get('SearchText') || ''; } catch (e) { q = ''; } }
+  if (!q) { try { q = ((W.location.pathname.match(/wholesale-([^/]+?)\.html/) || [])[1] || '').replace(/-/g, ' '); } catch (e) { q = ''; } }
+  const rel = [];
+  for (const c of cards) { c.ag = q ? Math.round(agree(q, c.title) * 100) / 100 : 0; if (c.ag >= 0.4) rel.push(c); }
+  rel.sort((x, y) => (y.ag - x.ag) || (y.choice - x.choice) || (y.sold - x.sold) || ((y.rating || 0) - (x.rating || 0)));
+  return { robot, n: cards.length, found: rel.length, top: rel.slice(0, 8) };
 }
 
 /* a search page: returns as soon as the result cards are there (or a robot check shows), at most 7 s */
@@ -37041,7 +37166,9 @@ async function hsFinish(item, tok, q, s, t0, pic) {
     near.forEach((c) => take(c, 'image'));
     cs.filter((c) => c.pos <= 4).forEach((c) => take(c, 'image'));                                                                   /* else the first places, whatever their titles say */
   }
-  if (picks.length < 3) { const good = s.top.filter(bar), rest = s.top.filter((c) => good.indexOf(c) < 0); good.concat(rest).forEach((c) => take(c, 'search')); }
+  /* 25 Dec 2026 (owner, shown a ring as the supplier of a heated blanket): the search in words adds only cards whose
+     own title carries four in ten or more of the words searched for — never whatever sells best on the page */
+  if (picks.length < 3) { const rel = s.top.filter((c) => agree(q, c.title) >= 0.4), good = rel.filter(bar), rest = rel.filter((c) => good.indexOf(c) < 0); good.concat(rest).forEach((c) => take(c, 'search')); }
   const reads = await Promise.all(picks.map((c) => readIn(c.id, 13000, true)));
   const robot = reads.some((r) => r.robot);
   const cands = reads.map((r, i) => ({ pid: picks[i].id, via: picks[i].via + (picks[i].choice ? ' \u00b7 Choice' : ''), rank: picks[i].rank, pd: picks[i].pd, img: picks[i].img || r.image || '', rd: r })).filter((c) => !c.rd.robot);
@@ -37061,7 +37188,7 @@ export async function hunt(item, tok, q) {
   f.src = url; document.body.appendChild(f);
   let s = { robot: false, n: 0, top: [] }, cam = false;
   while (Date.now() - t0 < 10000) {
-    try { const D = f.contentDocument; if (D && D.body) { s = scanOnce(D, f.contentWindow); cam = !!D.querySelector(CAM); if (s.robot || (s.n >= 8 && cam)) break; } } catch (e) { /* not ready */ }
+    try { const D = f.contentDocument; if (D && D.body) { s = scanOnce(D, f.contentWindow, q); cam = !!D.querySelector(CAM); if (s.robot || (s.n >= 8 && cam)) break; } } catch (e) { /* not ready */ }
     await sleep(500);
   }
   if (!s.robot && !s.n && !cam) { f.remove(); return JSON.stringify({ item, need_nav: true }); }
@@ -37745,32 +37872,47 @@ async function hiBoard(env, p, ctx) {
      product promptly"): mode 'winners' is every UK listing on that bar from a seller under the Criteria ceiling, shown
      at once — its supplier column says identical / close / title only, or that its picture search is queued. */
   const mode = p && (p.mode === 'deep' || p.mode === 'fresh' || p.mode === 'winners') ? p.mode : 'complete';
-  const HAS_SUP = "(EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = hi_candidates.item_id AND s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0) OR supplier_json LIKE '%\"cost_src\":\"fleet\"%' OR supplier_json LIKE '%\"cost_src\":\"hunt\"%')";
+  /* 25 Dec 2026: a reading counts here only when it can be a supplier (HI_SUP_REAL) — a page found by words whose
+     title disagrees is no finding, and a listing with nothing else waits for its picture search */
+  const HAS_SUP = "(EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = hi_candidates.item_id AND s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_REAL + ") OR supplier_json LIKE '%\"cost_src\":\"fleet\"%' OR supplier_json LIKE '%\"cost_src\":\"hunt\"%')";
   /* 24 Dec 2026 (measured live: the page asks for the winners and the board together, and each built every list
      below): the keywords are read for every mode; the board's own lists only by a mode that shows them — the winners'
      answer needs none. The count of every tracked listing walks the whole table (129,000 rows, about 50,000 more a
      day), so it is kept in hi_meta for twenty minutes for all isolates; the counts that move on a click (shortlisted,
      hunted) and the ones the index answers (sold read, pace measured) are read with the board. */
   const light = mode === 'winners';
-  if (!base || Date.now() - base.at > 180000) {
+  /* 25 Dec 2026 (owner: "make the first load after an engine restart fast too"; a fresh engine took 5.5 s to its first
+     answer, 3.8 s of it our own figures and the fleet index, read one statement after another): the keywords, the
+     rules and the start-up copy (hiStartFill: the figures and the index in one read of the fast store) are asked for
+     together — none of them waits on another. */
+  const fillKws = async () => {
+    if (base && Date.now() - base.at <= 180000) return;
     const kws0 = (await env.DB.prepare('SELECT * FROM hi_keywords ORDER BY active DESC, kw').all().catch(() => ({ results: [] }))).results || [];
     const cur = HOTMEM.get(key);
     if (cur && Date.now() - cur.at <= 180000) base = cur;   /* another request filled it meanwhile */
     else { base = { at: Date.now(), kws: kws0, full: false, cands: [], readerCands: [], counts: {}, log: [], pipeline: null }; HOTMEM.set(key, base); }
-  }
+  };
+  const [, rules, st] = await Promise.all([fillKws(), hiRules(env), hiStartFill(env, { later: ctx && typeof ctx.waitUntil === 'function' ? ctx.waitUntil : null })]);
+  const tk1 = Date.now();
   if (!light && !base.full) {
+    /* where the board's own lists spend their time, statement by statement (it travels in `took`) */
+    const lt = {}; let l0 = Date.now(); const lap = k => { const n = Date.now(); lt[k] = n - l0; l0 = n; };
     const cut21 = new Date(Date.now() - 21 * 86400000).toISOString();
     const cands = (await env.DB.prepare("SELECT * FROM hi_candidates WHERE status NOT IN ('ended') AND location = 'GB' AND sold >= 0 AND our_match = '' AND last_seen >= ?1 AND " + HAS_SUP + " ORDER BY CASE WHEN status = 'shortlist' THEN 0 ELSE 1 END, score DESC, vel7 DESC LIMIT 600").bind(cut21).all().catch(() => ({ results: [] }))).results || [];
+    lap('rows');
     const readerCands = (await env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE found_at >= ?1 AND pid != 'none' ORDER BY passes DESC, sold DESC").bind(new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
+    lap('readings');
     let whole = null; const kept = await hiMetaGet(env, 'board:counts');
     if (kept && kept.at && Date.now() - Date.parse(kept.at) < 1200000) { try { whole = JSON.parse(kept.v); } catch (e) { whole = null; } }
     if (!whole) {
       whole = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN first_seen >= ?1 THEN 1 ELSE 0 END) AS new_7d, SUM(CASE WHEN our_match != '' THEN 1 ELSE 0 END) AS ours FROM hi_candidates WHERE status != 'ended' AND location = 'GB'").bind(new Date(Date.now() - 7 * 86400000).toISOString()).first().catch(() => null);
       if (whole) await hiMetaSet(env, 'board:counts', JSON.stringify(whole));
     }
+    lap('count');
     /* +location: the status index answers this one (a handful of rows), not the location index (every row) */
     const picks = await env.DB.prepare("SELECT SUM(CASE WHEN status = 'shortlist' THEN 1 ELSE 0 END) AS shortlisted, SUM(CASE WHEN status = 'hunted' THEN 1 ELSE 0 END) AS hunted FROM hi_candidates WHERE status IN ('shortlist', 'hunted') AND +location = 'GB'").first().catch(() => null);
     const readN = await env.DB.prepare("SELECT COUNT(*) AS read_n, SUM(CASE WHEN vel7 >= 0 THEN 1 ELSE 0 END) AS vel_n FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND status != 'ended'").first().catch(() => null);
+    lap('picks');
     const counts = { n: whole ? Number(whole.n) || 0 : 0, shortlisted: picks ? Number(picks.shortlisted) || 0 : 0, hunted: picks ? Number(picks.hunted) || 0 : 0, new_7d: whole ? Number(whole.new_7d) || 0 : 0, read_n: readN ? Number(readN.read_n) || 0 : 0, vel_n: readN ? Number(readN.vel_n) || 0 : 0, ours: whole ? Number(whole.ours) || 0 : 0 };
     /* the supplier pipeline: UK listings that sell and score, still waiting for their AliExpress search, and the pace */
     /* 24 Dec: "waiting" = still waiting for its PICTURE search (a title-only reading no longer counts as searched) */
@@ -37778,12 +37920,14 @@ async function hiBoard(env, p, ctx) {
     const picd = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN pic_at >= ?1 THEN 1 ELSE 0 END) AS d1 FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND pic_at != ''").bind(new Date(Date.now() - 86400000).toISOString()).first().catch(() => null);
     const pace = await env.DB.prepare("SELECT COUNT(DISTINCT item_id) AS n FROM hi_supplier_cands WHERE found_at >= ?1").bind(new Date(Date.now() - 86400000).toISOString()).first().catch(() => null);
     const log = (await env.DB.prepare('SELECT * FROM hi_scan_log ORDER BY id DESC LIMIT 12').all().catch(() => ({ results: [] }))).results || [];
-    Object.assign(base, { cands, readerCands, counts, log, pipeline: { waiting: pipe ? Number(pipe.waiting) || 0 : 0, searched_24h: pace ? Number(pace.n) || 0 : 0, pictured: picd ? Number(picd.n) || 0 : 0, pictured_24h: picd ? Number(picd.d1) || 0 : 0 }, full: true });
+    lap('pipeline');
+    Object.assign(base, { list_ms: lt, cands, readerCands, counts, log, pipeline: { waiting: pipe ? Number(pipe.waiting) || 0 : 0, searched_24h: pace ? Number(pace.n) || 0 : 0, pictured: picd ? Number(picd.n) || 0 : 0, pictured_24h: picd ? Number(picd.d1) || 0 : 0 }, full: true });
   }
-  const tk1 = Date.now();
-  const rules = await hiRules(env), ctxN = await hiContext(env);
   const tk2 = Date.now();
-  const fleet = await hiFleetIndex(env);
+  /* the board trusts the tracker's hourly "ours" marks; only while those are too old does this engine build the index
+     of every title we ever listed and check for itself, as it did before 25 Dec */
+  const ctxN = st.ctx, fleet = st.fleet;
+  if (hiMarksStale(st.marked)) await hiOwnIndex(env, fleet);
   const tk3 = Date.now();
   const kwBy = {}; for (const k of base.kws) kwBy[k.kw] = k;
   const rdBy = {}; for (const r of base.readerCands) (rdBy[r.item_id] = rdBy[r.item_id] || []).push(r);
@@ -37813,7 +37957,11 @@ async function hiBoard(env, p, ctx) {
     if (((kwx || qx) && mode !== 'complete') || mode === 'winners') {
       /* their supplier readings join from D1 (the board's reader list covers 30 days of the best rows only) */
       const ids = source.map(c => c.item_id).filter(id => !rdBy[id]);
-      for (let i = 0; i < ids.length; i += 90) { const ch = ids.slice(i, i + 90); const rr = (await env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE pid != 'none' AND item_id IN (" + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }))).results || []; for (const r of rr) (rdBy[r.item_id] = rdBy[r.item_id] || []).push(r); }
+      /* 25 Dec: the chunks are asked for together (each waited on the one before); a listing's readings all come from
+         one chunk and the chunks are taken in their order, so every list is the same as before */
+      const chunks = []; for (let i = 0; i < ids.length; i += 90) chunks.push(ids.slice(i, i + 90));
+      const got = await Promise.all(chunks.map(ch => env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE pid != 'none' AND item_id IN (" + ch.map(() => '?').join(',') + ')').bind(...ch).all().catch(() => ({ results: [] }))));
+      for (const g of got) for (const r of (g.results || [])) (rdBy[r.item_id] = rdBy[r.item_id] || []).push(r);
     }
     const asKw = qx ? (base.kws.find(k => k.kw === qx) || null) : null;
     search = (qx.length >= 3 || kwx) ? { q: qx, kw: kwx, matched: source.length, kw_known: !!asKw, kw_last_scan: asKw ? asKw.last_scan || '' : '' } : null;
@@ -37877,7 +38025,10 @@ async function hiBoard(env, p, ctx) {
     events: hiEvents(Date.now()).filter(e => e.days_left <= 120).slice(0, 8),
     /* milliseconds: the board's lists, our own figures (rules, cost ratio, ad cost), the index of everything we list,
        and the whole answer up to here; `hunts` says whether the hunt fields were picked in the database or read whole */
-    took: { lists: tk1 - tk0, context: tk2 - tk1, fleet: tk3 - tk2, all: Date.now() - tk0, hunts: HI_HUNT_PICK },
+    /* 25 Dec: start = the keywords, the rules and the start-up copy together; from = where the copy came from (kept in
+       this engine / copy from the fast store / database); own = the wait for the index of our own titles (0 while the
+       hourly marks are trusted); list_ms = the board's own lists, statement by statement, as last built */
+    took: { start: tk1 - tk0, lists: tk2 - tk1, own: tk3 - tk2, all: Date.now() - tk0, from: st.from, copy_min: Math.round((Date.now() - st.at) / 60000), marks_min: st.marked ? Math.round((Date.now() - st.marked) / 60000) : -1, own_n: fleet.own ? fleet.own.length : -1, list_ms: base.list_ms || null, hunts: HI_HUNT_PICK },
     can_manage: canManage, at: nowIso,
   };
 }
@@ -37977,15 +38128,49 @@ function hiAgree(ebayTitle, supTitle) {
      close     — found by picture, and the title agrees a quarter or more (or the photo is a near twin);
      different — found by picture but the title disagrees: never used for a cost, shown greyed;
      title     — found by a title search only (before 24 Dec, or when the picture search could not run): the picture
-                 has not been compared, and the row says so. */
-function hiMatchOf(r) {
-  const ir = Number(r.img_rank) || 0, sim = Number(r.sim), pd = Number(r.pd);
-  const viaPic = ir > 0 || /^image/.test(String(r.src || ''));
+                 has not been compared, and the row says so.
+   25 Dec 2026 (owner, shown a ring, a bracelet and a car light filed as the suppliers of a heated blanket: "what
+   rubbish is this"): "found by a search in words" was taken as a title match without the two titles ever being
+   compared — and the search in words took the best SELLING cards on the page, which AliExpress pads with what it
+   recommends. A reading found by words is a title match only when its own title carries HI_TITLE_BAR % or more of
+   the eBay title's words; under that it is a different product, and hiReadings drops it altogether (it is not a
+   finding, just something that stood on the page). A reading filed before the agreement was measured (sim -1) is
+   measured here, from the two titles. */
+const HI_TITLE_BAR = 50;
+function hiViaPic(r) { return (Number(r.img_rank) || 0) > 0 || /^image/.test(String(r.src || '')); }
+function hiMatchOf(r, ebayTitle) {
+  const ir = Number(r.img_rank) || 0, pd = Number(r.pd);
+  let sim = Number(r.sim); if (!(sim >= 0) && ebayTitle) sim = hiAgree(ebayTitle, r.title);
+  const viaPic = hiViaPic(r);
   if (pd >= 0 && pd <= 12) return 'identical';
   if (viaPic && ir >= 1 && ir <= 6 && sim >= 50) return 'identical';
   if (viaPic && (sim >= 25 || (pd >= 0 && pd <= 22))) return 'close';
   if (viaPic) return 'different';
-  return 'title';
+  return sim >= HI_TITLE_BAR ? 'title' : 'different';
+}
+/* the same rule for the database to ask (the board's own lists): a reading that can be a supplier — same or near
+   photo, found by picture with a quarter of the words, or found by words with half of them. One not measured yet
+   (sim -1) passes here and is judged from its titles by hiMatchOf; hiMeasureOld measures those once. */
+const HI_SUP_REAL = "(s.sim < 0 OR (s.pd >= 0 AND s.pd <= 22) OR s.sim >= " + HI_TITLE_BAR + " OR ((s.img_rank > 0 OR s.src LIKE 'image%') AND s.sim >= 25))";
+/* 25 Dec 2026: the readings filed before the agreement was measured (22-23 Dec, sim -1) are measured once, from the
+   two titles, and the figure is kept — so the board's own lists can leave out a listing whose only readings were
+   found by words and disagree, instead of fetching it and dropping it. Up to 4,000 an hour until none is left, then
+   a note in hi_meta stops the pass for good (every reading filed since carries its figure). Nothing is deleted. */
+async function hiMeasureOld(env) {
+  const done = await hiMetaGet(env, 'sup:measured');
+  if (done && done.v === '1') return { left: 0 };
+  const rows = (await env.DB.prepare("SELECT s.item_id, s.pid, s.title, c.title AS et FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.sim < 0 AND s.pid != 'none' LIMIT 4000").all()).results || [];
+  const up = env.DB.prepare('UPDATE hi_supplier_cands SET sim = ?3 WHERE item_id = ?1 AND pid = ?2 AND sim < 0');
+  let agree = 0;
+  for (let i = 0; i < rows.length; i += 80) {
+    await env.DB.batch(rows.slice(i, i + 80).map(r => { const a = Math.max(0, hiAgree(r.et, r.title)); if (a >= HI_TITLE_BAR) agree++; return up.bind(r.item_id, r.pid, a); }));
+  }
+  if (rows.length < 4000) await hiMetaSet(env, 'sup:measured', '1');
+  return { measured: rows.length, agree, left: rows.length < 4000 ? 0 : -1 };
+}
+/* a listing's readings, each with what it is to the listing — without the ones found by words whose title disagrees */
+function hiReadings(readerCands, ebayTitle) {
+  return (readerCands || []).map(r => Object.assign({}, r, { match: hiMatchOf(r, ebayTitle) })).filter(r => r.match !== 'different' || hiViaPic(r) || (Number(r.pd) >= 0 && Number(r.pd) <= 22));
 }
 const HI_MATCH_RANK = { identical: 0, close: 1, title: 2, different: 3 };
 /* file one candidate's AliExpress readings (both lanes). A page that does not exist is dropped; no readable supplier
@@ -37995,8 +38180,15 @@ async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) 
   const id = String(itemId || '').replace(/\D/g, '');
   if (!id) throw new Error('SAY: item_id');
   const now = new Date().toISOString();
-  const ok = (cands || []).slice(0, 12).filter(c => c && c.pid && c.exists !== false && String(c.title || '').trim());
-  const own = ok.length ? await env.DB.prepare('SELECT title FROM hi_candidates WHERE item_id = ?1').bind(id).first().catch(() => null) : null;
+  const ok0 = (cands || []).slice(0, 12).filter(c => c && c.pid && c.exists !== false && String(c.title || '').trim());
+  const own = ok0.length ? await env.DB.prepare('SELECT title FROM hi_candidates WHERE item_id = ?1').bind(id).first().catch(() => null) : null;
+  /* 25 Dec 2026 (owner: "a necklace shown as identical with an electric blanket — what rubbish is this"): a page found
+     by the search in WORDS is filed only when its own title carries HI_TITLE_BAR % or more of the eBay title's words.
+     Anything else merely stood on the results page and is no finding; when nothing is left the candidate gets the
+     "nothing readable" marker and waits for its picture search. A page found by PICTURE is filed whatever its title
+     says — the board greys it as a different product. Both lanes file through here. */
+  const byPic = c => (Number(c.img_rank) || 0) > 0 || /^image/.test(String(c.src || c.via || '')) || (c.pd != null && Number(c.pd) >= 0 && Number(c.pd) <= 22);
+  const ok = ok0.filter(c => byPic(c) || (own && hiAgree(own.title, c.title) >= HI_TITLE_BAR));
   const okImg = (u) => { u = String(u || ''); return /^https:\/\/[a-z0-9.\-]+\.(aliexpress-media\.com|alicdn\.com)\//i.test(u) ? u.slice(0, 300) : ''; };
   const stmts = ok.map(c => env.DB.prepare(
     'INSERT INTO hi_supplier_cands (item_id, pid, url, title, price, price_gbp, rating, reviews, sold, store, store_fb, choice, ship_uk, qty, free_ship, delivery, passes, src, found_at, img, img_rank, sim, pd) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23) ' +
@@ -38012,7 +38204,7 @@ async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) 
   try { await env.HOT.delete('hi:hsc:' + id); } catch (e) { /* lapses anyway */ }
   await hiMetaSet(env, 'reader:last', (via || 'reader') + ': filed ' + stmts.length + ' supplier page(s) for ' + id + (robot ? ' · robot check' : ''));
   HOTMEM.delete('hi:board');
-  return { item_id: id, filed: stmts.length, robot: !!robot };
+  return { item_id: id, filed: stmts.length, dropped: ok0.length - ok.length, robot: !!robot };
 }
 /* POST /hi/hs — the resident AliExpress tab files a candidate's search (ali.mjs hunt()); token = hi:hst:<item> */
 async function hiHsReceive(env, req) {
@@ -38386,7 +38578,7 @@ async function hiKpis(env, ctx) {
 /* ---------- the scorecard on an approval card: the hunt's own numbers + the prime competitor read live ---------- */
 async function hiScorecards(env, ids, ctx) {
   await ensureHiSchema(env);
-  const rules = await hiRules(env), ctxN = await hiContext(env), fleet = await hiFleetIndex(env);
+  const rules = await hiRules(env), ctxN = await hiContext(env), fleet = await hiFleetIndex(env, true);   /* a card names the listing a hunt repeats: the whole index, always */
   const out = {}; let liveReads = 0;
   const list = (Array.isArray(ids) ? ids : []).map(String).filter(Boolean).slice(0, 60);
   if (!list.length) return { cards: out };
@@ -50631,12 +50823,12 @@ const ROUTES = {
       const snaps = (await ctx.env.DB.prepare('SELECT day, sold, price, qty FROM hi_snap WHERE item_id = ?1 ORDER BY day').bind(id).all().catch(() => ({ results: [] }))).results || [];
       const sights = (await ctx.env.DB.prepare('SELECT kw, day, rank, price FROM hi_sightings WHERE item_id = ?1 ORDER BY day DESC, kw LIMIT 60').bind(id).all().catch(() => ({ results: [] }))).results || [];
       const reader = (await ctx.env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE item_id = ?1 AND pid != 'none' AND title != '' ORDER BY passes DESC, sold DESC").bind(id).all().catch(() => ({ results: [] }))).results || [];
-      const rules = await hiRules(ctx.env), ctxN = await hiContext(ctx.env), fleet = await hiFleetIndex(ctx.env);
+      const rules = await hiRules(ctx.env), ctxN = await hiContext(ctx.env), fleet = await hiFleetIndex(ctx.env, !!c.our_match);   /* marked ours: the panel names which listing, so the whole index is read */
       const kwRow = c.kw ? await ctx.env.DB.prepare('SELECT * FROM hi_keywords WHERE kw = ?1').bind(c.kw).first().catch(() => null) : null;
       const sup = hiSupplierFor(c, fleet, ctxN, reader);
       /* 24 Dec: every reading says what it is to this listing (identical / close / title / different), best first;
          pic_url opens AliExpress's own picture results for this photo (it lapses after a while on their side) */
-      const readerM = reader.map(r => Object.assign({}, r, { match: hiMatchOf(r) })).sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || ((b.sold || 0) - (a.sold || 0)));
+      const readerM = hiReadings(reader, c.title).sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || ((b.sold || 0) - (a.sold || 0)));
       const picUrl = c.pic_ref && /^\?[A-Za-z0-9%&=._\-+]{10,400}$/.test(c.pic_ref) ? 'https://www.aliexpress.com/w/wholesale-.html' + c.pic_ref : '';
       const general = hiScore(c, rules.general, ctxN, sup, kwRow);
       return { cand: c, snaps, sightings: sights, reader: readerM, sup, scores: { general, strict: hiScore(c, rules.strict, ctxN, sup, kwRow) }, keyword: kwRow,
@@ -50710,7 +50902,7 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       const b = await hiBoard(ctx.env, { preset: p.preset, mode: 'winners', q: p.q }, ctx);
-      return { rows: b.rows, brief: b.brief, rules: b.rules, preset: b.preset, ctx: b.ctx, pipeline: b.pipeline, at: b.at };
+      return { rows: b.rows, brief: b.brief, rules: b.rules, preset: b.preset, ctx: b.ctx, pipeline: b.pipeline, at: b.at, took: b.took };
     },
   },
   hiSellers: {

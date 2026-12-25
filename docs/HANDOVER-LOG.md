@@ -2469,3 +2469,72 @@ the portal's own content width. At the time of writing it had not been seen sign
 
 **Rule for the next hand.** The page never writes. A new figure goes into the engine's answer first (`adtLrBoard`),
 then onto the page. Keep `adtoolListingRevisions` in `ENGINE_ACTIONS`. Only the revision agent writes the two tables.
+
+## 2026-12-25 02:40 UTC · WINDOWS · Hunting: a fresh engine starts from a kept copy, and a ring is no longer the supplier of a heated blanket
+
+Two things in one build (owner, 25 December: "Yes, do it" to making the first load after an engine restart fast; then,
+with three screenshots of eBay item 198807694795, a Keplin heated throw whose three "Title match only" suppliers were a
+ring, a rhinestone bracelet and a car foot light, cost £1.83: "what rubbish is this").
+
+**1. Wrong suppliers — the cause, read off the live record.** The three readings were filed on 22 December by the search
+in words (`src search`, `sim -1`). Three faults, in a row:
+- `ali.mjs` `scanOnce` ranked every card on the AliExpress results page by Choice, then sold, then rating and kept the
+  top 8. A results page is padded with what AliExpress recommends, so the "finds" were the best sellers standing on the
+  page; `hsFinish` took them for the word lane with no look at their titles.
+- `hiFileSupplierCands` filed whatever it was handed.
+- `hiMatchOf` called every reading not found by picture a `title` match without comparing the titles, so it gave the
+  cost and counted as a supplier.
+- Measured on the live board before the fix: 132 of 349 rows rested on a title-only match; of their 442 readings 253
+  carried under half of the eBay title's words, and 48 of the 132 rows had no reading at half or more.
+
+**The rule now (`HI_TITLE_BAR = 50`).** A page found by words is a title match only when its own title carries half or
+more of the eBay title's words (`hiAgree`, the measure the picture lane already uses for Identical). Under that it is
+no finding:
+- `scanOnce(D, W, q)` keeps only cards whose title carries four in ten of the words searched for (the words handed in,
+  else the page's `SearchText`, else the words in its address), best agreement first; `hsFinish` applies the same bar
+  to the word lane. `n` is still the count of every card.
+- `hiFileSupplierCands` (both lanes file through it) refuses a page found by words under the bar; with nothing left the
+  candidate gets the usual "nothing readable" marker. A page found by picture is filed whatever its title says, as before.
+- `hiMatchOf(r, ebayTitle)` measures a reading filed unmeasured from the two titles; `hiReadings` drops word-found
+  readings under the bar from the board, the detail panel, the cost and the supplier count. Picture classes unchanged.
+- `HAS_SUP` asks the database the same rule (`HI_SUP_REAL`). `hiMeasureOld`, at the top of the hourly `hiTrack`,
+  measures the readings filed with `sim -1` once (4,000 an hour until none is left, then `hi_meta` `sup:measured` = 1
+  stops it). Nothing is deleted. A listing left without a reading is no longer "complete": it leaves All opportunities
+  and waits for its picture search (the resident lane queues by `pic_at`, so it is already in the queue).
+- Page: the two "Title match only" explanations say the rule.
+
+**2. The first load on a fresh engine.** A fresh isolate took about 5.5 s for the winners, 3.8 s of it our own figures
+(`hiContext`) and the fleet index. Now:
+- `hiStartFill` gives both from the isolate, else from the copy in KV (`hi:start:v1`, about 1.5 MB, used while under
+  150 minutes old), else from D1 as before. The copy is written by the hourly tracker only (`hiStartHourly`, one KV
+  write an hour) plus a rare fallback write when an engine had to read D1 and no copy existed.
+- "Never a product we already list": the hourly part checks, in one pass, every UK listing with a sold count that is
+  not marked ours against every title we ever listed or hunted and writes `our_match`. The board trusts those marks
+  while they are under 150 minutes old (`hiMarksStale`); when they are older every engine builds the index of our own
+  titles and checks for itself, so the rule never rests on a job that did not run. The tracker, the approval cards and
+  a candidate already marked ours always use the full index. The 3,000-an-hour round-robin sweep is unchanged.
+- `hiBoard` reads the keywords, the rules and the start-up together, fetches supplier readings in parallel chunks and
+  reports `took` (`from` kept / copy / database, `own`, `marks_min`, `list_ms` per statement).
+
+**Proof before the deploy (no Mac here; the suite's new tests were run under node from a copy).**
+- Speed, life-size bench (129k candidates, 3,489 read, 30,000 own titles), the speed change alone: live engine against
+  it with marks not yet trusted, 13 of 13 answers identical; the index from the copy equals the index from the database. After the
+  hourly part: winners cold 1,010 → 266 ms, board cold 1,639 → 560 ms; the only differences are planted look-alikes of
+  our own titles that the old engine still showed.
+- Suppliers, same bench with 150 listings carrying three junk word-readings and 150 carrying one genuine and two junk:
+  no junk listing keeps a reading, a reader cost or a match; every genuine listing keeps exactly its one reading as a
+  title match with that page's price as the cost (before: the cost came from a junk page on all of them); no other row
+  changed, and the places the junk listings left are filled by the next rows. The measuring pass measured 900, 150
+  agreeing; a second run did nothing.
+- The filing gate on the real engine for the blanket: ring + bracelet + car light → 0 filed, marker written; with a
+  real heated throw among them → that one filed at 67%; picture finds filed whatever their titles.
+- Nine new suite tests ("hunting start-up", "hunting suppliers") pass under node in CRLF and LF. DDL fingerprint equals
+  the constant (no DDL change); schema-marker check, calculator parity, likeness and word-split checks pass;
+  `adtool-sqlcheck.py` OK; the local engine run answers every hunting action as the live engine does.
+
+**For the next hand.** Until the first tracker run after a deploy (minute 13) the marks are not trusted and a fresh
+engine still builds the own-titles index itself (old speed); after it `took.from` reads `copy` and `took.own` 0. A
+product listed in the last hour can show once more before the next hourly pass marks it. The board's own lists still
+take about 2.8 s whenever they are rebuilt (every 3 minutes per engine): `took.list_ms` now names the statement. The
+bar is one figure, `HI_TITLE_BAR`; the reader's pre-filter (0.4 of the search words) is looser on purpose, the engine
+decides. Title agreement is a lead, never a proof: only the picture search proves the identical product.

@@ -7059,12 +7059,124 @@ function run(argv) {
   t('hunting board: a fresh engine picks a hunt\u2019s fields in the database, falls back to the whole record when the database refuses, and neither our own figures nor the index of what we list reads a hunt record whole', (() => {
     const i = src.indexOf('async function hiHuntFields('), j = src.indexOf('async function hiContext(');
     const fn = i >= 0 && j > i ? src.slice(i, j) : '';
-    const own = src.slice(j, src.indexOf('function hiFirstNumber(')), fleet = src.slice(src.indexOf('async function hiFleetIndex('), src.indexOf('function hiOwnMatch('));
+    /* 25 Dec 2026: the index is three functions now (the rows, the index worked from them, our own titles); the two
+       reads of hunt records sit in hiFleetRows and hiOwnIndex, so the slice starts at the first of them */
+    const own = src.slice(j, src.indexOf('function hiFirstNumber(')), fleet = src.slice(src.indexOf('async function hiFleetRows('), src.indexOf('function hiOwnMatch('));
     return /json_extract\(vals, \?/.test(fn) && fn.indexOf('AND json_valid(vals) LIMIT') >= 0 && fn.indexOf('JSON.parse(r.vals)') >= 0 &&
       fn.indexOf("HI_HUNT_PICK = 'fields'") >= 0 && fn.indexOf("HI_HUNT_PICK = 'whole'") > fn.indexOf("HI_HUNT_PICK = 'fields'") &&
       own.indexOf('hiHuntFields(') >= 0 && own.indexOf('FROM hunt_rows') < 0 &&
       (fleet.match(/hiHuntFields\(/g) || []).length === 2 && fleet.indexOf('FROM hunt_rows') < 0;
   })(), null);
+  /* 25 Dec 2026 (owner: "make the first load after an engine restart fast too"; a fresh engine took 5.5 s, 3.8 s of it
+     our own figures and the fleet index). The tracker leaves both in the fast store once an hour and marks, in the
+     database, every listing the board can show that repeats a title we ever listed; a fresh engine starts from that
+     copy and trusts those marks. Two things must hold: the index worked from the copy is the index worked from the
+     database, and the owner's rule ("never a product we already list") never rests on a job that did not run. */
+  (() => {
+    let F = null, K = null, why = '';
+    try {
+      const line = src.split(/\r?\n/).find(l => l.indexOf('const HI_STOP = {') === 0) || '';
+      const STOP = new Function(line + '\n return HI_STOP;')();
+      const i = src.indexOf('function hiTokens(s) {');
+      K = new Function('HI_STOP', src.slice(i, src.indexOf('\n}', i) + 2) + '\n return hiTokens;')(STOP);
+      const a = src.indexOf('function hiFleetFrom(rows) {');
+      F = new Function('hiTokens', src.slice(a, src.indexOf('\n}', a) + 2) + '\n return hiFleetFrom;')(K);
+    } catch (e) { why = String((e && e.message) || e); }
+    let same = false, shape = false, weights = false;
+    if (F) {
+      const rows = { at: '2026-12-25T01:13:00.000Z', items: [], hunts: [] };
+      const words = ['solar', 'lights', 'garden', 'fairy', 'usb', 'lamp', 'pet', 'brush', 'yoga', 'mat', 'car', 'seat', 'cover', 'caf\u00e9', '5\u2033', '"deluxe"', 'the', 'x2'];
+      let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+      const title = () => { const n = 3 + Math.floor(rnd() * 8), o = []; for (let q = 0; q < n; q++) o.push(words[Math.floor(rnd() * words.length)]); return o.join(' '); };
+      for (let q = 0; q < 300; q++) rows.items.push({ item_id: 'A' + q, account: 'acc' + (q % 6), title: q % 41 === 0 ? null : title(), d28: q % 9, d90: q % 30, links: q % 3 ? [{ item_id: 'A' + q, slot: 1, url: 'https://example.test/item/' + q + '.html', pid: String(q), state: q % 2 ? 'live' : '', eyes_price: '\u00a34.20', eyes_qty: q % 5 ? 12 : null, eyes_meta: '{"rating":4.8}', eyes_at: '', checked_at: '' }] : [] });
+      for (let q = 0; q < 200; q++) rows.hunts.push({ hunt_id: 'H' + q, title: q % 37 === 0 ? '' : title(), links: ['https://example.test/h/' + q], source_price: q % 7 ? 3.2 : 0, account: 'acc' + (q % 6) });
+      const A = F(rows), B = F(JSON.parse(JSON.stringify(rows)));
+      const flat = v => JSON.stringify([v.items, v.hunts, Object.keys(v.idf).sort().map(k => [k, v.idf[k]]), v.at]);
+      same = flat(A) === flat(B);
+      shape = A.items.length === 300 && A.hunts.length === 200 && A.items[1].toks.join(' ') === K(rows.items[1].title).join(' ') && Object.keys(A.items[1]).join() === 'item_id,account,title,d28,d90,toks,links' && Object.keys(A.hunts[1]).join() === 'hunt_id,title,toks,links,source_price,account' && A.own === undefined;
+      /* a word's weight: 1 + ln((titles + 1) / (titles holding it + 1)), over the listings and the hunts together */
+      let df = 0; for (const r of rows.items.concat(rows.hunts)) if (K(r.title).indexOf('solar') >= 0) df++;
+      weights = Math.abs(A.idf.solar - (1 + Math.log(501 / (df + 1)))) < 1e-12 && A.idf.the === undefined;
+    }
+    t('hunting start-up: the fleet index worked from the copy in the fast store is the very index worked from the database (titles, words, weights, links), and it never carries our own titles', !!F && same && shape && weights, why || { same, shape, weights });
+    const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i + 1); return i >= 0 && j > i ? src.slice(i, j) : ''; };
+    const fill = cut('async function hiStartFill(env, o) {', 'async function hiStartPut('), hourly = cut('async function hiStartHourly(env) {', 'async function hiFleetIndex('),
+      index = cut('async function hiFleetIndex(env, own) {', 'function hiOwnMatch('), track = cut('async function hiTrack(env, opts) {', 'async function hiContext('),
+      board = cut('async function hiBoard(env, p, ctx) {', 'const kwBy = {};'), cards = cut('async function hiScorecards(env, ids, ctx) {', 'const out = {};');
+    t('hunting start-up: a copy is used only while it is young enough, is never written from a read that failed or by a run that was forced, and an engine without one reads the database as before',
+      fill.indexOf("env.HOT.get(HI_START_KEY, 'json')") >= 0 && fill.indexOf('Date.now() - Number(snap.at) < HI_START_MAX_MS') >= 0 &&
+      fill.indexOf('if (!force && ok && readable) {') >= 0 && fill.indexOf('const cr = await hiContextRead(env), rows = await hiFleetRows(env);') >= 0 &&
+      fill.indexOf('Math.min(at + HI_START_MAX_MS, Math.max(at + 65 * 60000, now + 600000))') >= 0 &&
+      /const HI_START_MAX_MS = 150 \* 60000;/.test(src) && /const HI_MARKS_MAX_MS = 150 \* 60000;/.test(src), null);
+    t('hunting start-up: the board trusts the hourly "ours" marks only while they are fresh; when they are not, every engine builds the index of our own titles and checks for itself; the tracker and the approval cards always have it',
+      index.indexOf('if (own || hiMarksStale(marked)) await hiOwnIndex(env, fleet);') >= 0 && index.indexOf('function hiMarksStale(marked) { return Date.now() - (Number(marked) || 0) > HI_MARKS_MAX_MS; }') >= 0 &&
+      board.indexOf('if (hiMarksStale(st.marked)) await hiOwnIndex(env, fleet);') >= 0 &&
+      track.indexOf('const fleet = await hiFleetIndex(env, true);') >= 0 && cards.indexOf('fleet = await hiFleetIndex(env, true);') >= 0 &&
+      src.indexOf('fleet = await hiFleetIndex(ctx.env, !!c.our_match);') >= 0 && src.indexOf('if (fleet.own) out.own_v = 2;') >= 0, null);
+    t('hunting start-up: the hourly part runs ahead of the call budget, checks every UK listing whose sold count is read and that is not marked ours, and its marks stand only when our own titles were read and no listing was left out',
+      track.indexOf('if (!only) { try { out.start = await hiStartHourly(env); }') >= 0 && track.indexOf('out.start = await hiStartHourly(env)') < track.indexOf('const b = await hiBudget(env);') &&
+      hourly.indexOf("FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND our_match = '' AND status != 'ended' LIMIT 150000") >= 0 &&
+      hourly.indexOf('const st = await hiStartFill(env, { force: true });') >= 0 && hourly.indexOf('await hiOwnIndex(env, st.fleet);') >= 0 &&
+      hourly.indexOf('if (st.fleet.own.length && live.length < 150000) {') >= 0 && hourly.indexOf('if (st.ok) out.kept = await hiStartPut(env, st);') >= 0 &&
+      hourly.indexOf('UPDATE hi_candidates SET our_match = ?2 WHERE item_id = ?1') >= 0, null);
+  })();
+  /* 25 Dec 2026 (owner, shown a ring, a bracelet and a car light as the "title match" suppliers of a heated blanket:
+     "a necklace shown as identical with an electric blanket — what rubbish is this"). Found by words was taken as a
+     title match without the titles being compared, and the search in words took the best SELLING cards on a page that
+     AliExpress pads with what it recommends. A reading found by words stands only when its title carries half or more
+     of the eBay title's words; the rest is neither shown nor filed, and never gives a cost. */
+  (() => {
+    let M = null, why = '';
+    try {
+      const line = (name) => src.split(/\r?\n/).find(l => l.indexOf(name) === 0) || '';
+      const fn = (name) => { const i = src.indexOf(name); return src.slice(i, src.indexOf('\n}', i) + 2); };
+      M = new Function(line('const HI_STOP = {') + '\n' + line('const HI_SPELL = {') + '\n' + fn('function hiWordKey(w) {') + '\n' + fn('function hiAgree(ebayTitle, supTitle) {') + '\n' +
+        line('const HI_TITLE_BAR = ') + '\n' + line('function hiViaPic(r) {') + '\n' + fn('function hiMatchOf(r, ebayTitle) {') + '\n' + fn('function hiReadings(readerCands, ebayTitle) {') + '\n return { hiAgree, hiMatchOf, hiReadings, HI_TITLE_BAR };')();
+    } catch (e) { why = String((e && e.message) || e); }
+    const blanket = 'Keplin Electric Heated Throw Blanket with 9 Heat Settings Flannel & Sherpa';
+    const words = (title, more) => Object.assign({ pid: '1', title, src: 'search', sim: -1, pd: -1, img_rank: 0, passes: 1, price_gbp: 1.83, ship_uk: 1 }, more || {});
+    const ring = words('Huitan Unique Rose Gold Color Rings for Women Classic 6 Claws Designed Cubic Zirconia Ring'),
+      bracelet = words('Full of Rhinestones Adjustable 18K Gold Plated Stainless Steel Bracelet For Women 2022 New'),
+      carLight = words('72/48/36 LED RGB Car Foot Ambient Light with USB Cigarette Automotive Interior Lights Strip'),
+      wool = words('Wool Throw Blanket Keep Warm Winter Sofa Cover'),
+      real = words('Electric Heated Throw Blanket Flannel Sherpa 9 Heating Levels Timer Machine Washable');
+    let junkGone = false, realKept = false, bar = false, picture = false;
+    if (M) {
+      const got = M.hiReadings([ring, bracelet, carLight, wool, real], blanket);
+      junkGone = got.length === 1 && got[0].title === real.title && got[0].match === 'title' && M.hiReadings([ring, bracelet, carLight], blanket).length === 0;
+      realKept = M.hiAgree(blanket, ring.title) === 0 && M.hiAgree(blanket, bracelet.title) === 0 && M.hiAgree(blanket, wool.title) < 50 && M.hiAgree(blanket, real.title) >= 50 && M.hiMatchOf(real, blanket) === 'title';
+      /* the bar is half the eBay title's words, on the stored measure too; with no eBay title at hand an unmeasured reading is never a match */
+      bar = M.HI_TITLE_BAR === 50 && M.hiMatchOf(words('x', { sim: 49 })) === 'different' && M.hiMatchOf(words('x', { sim: 50 })) === 'title' && M.hiMatchOf(ring) === 'different' && M.hiMatchOf(ring, blanket) === 'different';
+      /* what the picture search found is untouched: same photo = identical however it was found, a top place whose
+         title agrees = identical, a quarter of the words = close, else a different product that stays listed (greyed) */
+      const pic = (more) => words('Some other title entirely', Object.assign({ src: 'image', img_rank: 2 }, more));
+      picture = M.hiMatchOf(words('x', { pd: 5 }), blanket) === 'identical' && M.hiMatchOf(pic({ sim: 60 })) === 'identical' && M.hiMatchOf(pic({ sim: 30, img_rank: 9 })) === 'close' && M.hiMatchOf(pic({ sim: 3, pd: 40 })) === 'different' &&
+        M.hiReadings([pic({ sim: 3, pd: 40 })], blanket).length === 1 && M.hiReadings([pic({ sim: 3, pd: 40 })], blanket)[0].match === 'different';
+    }
+    t('hunting suppliers: a ring, a bracelet and a car light found by a search in words are not the suppliers of a heated blanket \u2014 they are dropped, and the one page whose title carries half of the listing\u2019s words stays as a title match', !!M && junkGone && realKept, why || { junkGone, realKept });
+    t('hunting suppliers: a reading found by words is a title match only at half or more of the eBay title\u2019s words, measured from the two titles when it was filed unmeasured; what the picture search found keeps its own rules', !!M && bar && picture, why || { bar, picture });
+    const file = (() => { const i = src.indexOf('async function hiFileSupplierCands('), j = src.indexOf('async function hiHsReceive(', i); return i >= 0 && j > i ? src.slice(i, j) : ''; })();
+    const scan = (() => { const i = src.indexOf('function scanOnce(D, W, q) {'); return i >= 0 ? src.slice(i, src.indexOf('\n}', i)) : ''; })();
+    const fin = (() => { const i = src.indexOf('async function hsFinish(item, tok, q, s, t0, pic) {'); return i >= 0 ? src.slice(i, src.indexOf('\n}', i)) : ''; })();
+    const old = (() => { const i = src.indexOf('async function hiMeasureOld(env) {'); return i >= 0 ? src.slice(i, src.indexOf('\n}', i)) : ''; })();
+    const sup = (() => { const i = src.indexOf('function hiSupplierFor(c, fleet, ctxN, readerCands) {'); return i >= 0 ? src.slice(i, src.indexOf('\n}', i)) : ''; })();
+    t('hunting suppliers: both lanes file through one gate that refuses a page found by words whose title disagrees, the board and the panel read their readings through hiReadings, and the search in words ranks the cards by their agreement with the words searched for, never by sold alone',
+      file.indexOf('const ok = ok0.filter(c => byPic(c) || (own && hiAgree(own.title, c.title) >= HI_TITLE_BAR));') >= 0 && file.indexOf('dropped: ok0.length - ok.length') >= 0 &&
+      (src.match(/hiFileSupplierCands\(/g) || []).length === 3 &&
+      sup.indexOf('const rows = hiReadings(readerCands, c.title);') >= 0 && sup.indexOf('if (out.reader.length) out.match = out.reader[0].match;') >= 0 &&
+      src.indexOf('const readerM = hiReadings(reader, c.title).sort(') >= 0 && (src.match(/hiMatchOf\(/g) || []).length === 2 &&
+      scan.indexOf("get('SearchText')") >= 0 && scan.indexOf('if (c.ag >= 0.4) rel.push(c);') >= 0 && scan.indexOf('top: rel.slice(0, 8)') >= 0 && scan.indexOf('top: cards.slice(0, 8)') < 0 &&
+      scan.indexOf('rel.sort((x, y) => (y.ag - x.ag) ||') >= 0 && src.indexOf('s = scanOnce(D, f.contentWindow, q);') >= 0 &&
+      fin.indexOf('const rel = s.top.filter((c) => agree(q, c.title) >= 0.4), good = rel.filter(bar), rest = rel.filter((c) => good.indexOf(c) < 0);') >= 0 && fin.indexOf('s.top.filter(bar)') < 0, null);
+    /* the board's own lists ask the database the same rule, and the readings filed before the agreement was measured
+       are measured once (nothing is deleted), ahead of the call budget, until none is left */
+    t('hunting suppliers: the board\u2019s lists count a reading only when it can be a supplier, and the readings filed unmeasured are measured once from their two titles \u2014 kept, never deleted \u2014 until none is left',
+      src.indexOf('const HI_SUP_REAL = "(s.sim < 0 OR (s.pd >= 0 AND s.pd <= 22) OR s.sim >= " + HI_TITLE_BAR + " OR ((s.img_rank > 0 OR s.src LIKE \'image%\') AND s.sim >= 25))";') >= 0 &&
+      src.indexOf('AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_REAL + ")') >= 0 &&
+      old.indexOf("WHERE s.sim < 0 AND s.pid != 'none' LIMIT 4000") >= 0 && old.indexOf('UPDATE hi_supplier_cands SET sim = ?3 WHERE item_id = ?1 AND pid = ?2 AND sim < 0') >= 0 &&
+      old.indexOf("if (rows.length < 4000) await hiMetaSet(env, 'sup:measured', '1');") >= 0 && old.indexOf("if (done && done.v === '1') return { left: 0 };") >= 0 && old.indexOf('DELETE') < 0 &&
+      src.indexOf('if (!only) { try { out.measured = await hiMeasureOld(env); }') >= 0 && src.indexOf('out.measured = await hiMeasureOld(env)') < src.indexOf('const b = await hiBudget(env);', src.indexOf('async function hiTrack(env, opts) {')), null);
+  })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a
        warm isolate costs nothing at all), then the marker, then the flag is set and it returns */

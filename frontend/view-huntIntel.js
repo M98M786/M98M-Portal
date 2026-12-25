@@ -390,7 +390,7 @@
   var HI_MATCH = {
     identical: ['Identical', 'ok', 'found by AliExpress\u2019s search by image and the title agrees'],
     close: ['Close match', 'warn', 'found by picture; the title agrees in part \u2014 check the options'],
-    title: ['Title match only', '', 'found by words before the picture search; the photo has not been compared yet'],
+    title: ['Title match only', '', 'found by a search in words: its title carries half or more of this listing\u2019s words; the photo has not been compared yet'],
     different: ['Different product', 'bad', 'found by picture but the title disagrees']
   };
   /* 0 the same photo · 1 identical · 2 close · 3 title only · 4 a supplier our team uses · 5 none yet */
@@ -760,7 +760,7 @@
             '<br><span style="color:var(--text-3)">' + (r.pd >= 0 ? 'photos ' + r.pd + '% apart' : 'photo not compared') + (r.img_rank ? ' · place ' + r.img_rank + ' by picture' : '') + (r.sim >= 0 ? ' · titles ' + r.sim + '% alike' : '') + '</span></div>';
         }).join('') : '<div class="hi-hint" style="max-width:420px;margin:0;align-self:center">' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + ' and found no supplier of this product that ships to the UK.' + (d.pic_url ? ' Open “AliExpress picture results” above to look yourself.' : '') : 'The AliExpress search by picture for this listing is queued — winners and shortlisted listings go first. The eBay photo is dropped on AliExpress\u2019s camera box; the suppliers whose photo is the same picture come back here.') + '</div>') +
         '</div>' + (readers.length > good.length ? '<div class="hi-hint">' + (readers.length - good.length) + ' other page(s) the picture search returned were a different product (their titles disagree) and are left out.</div>' : '') +
-        '<div class="hi-hint">“Same photo” = the supplier\u2019s picture and the eBay picture are the same image (under 12% apart) — the drop shipper is using the supplier\u2019s own photo. “Identical” = found by picture and the title agrees. “Close” = check the options. “Title match only” = found by a search in words, the photo not compared; treat it as a lead.</div></div>';
+        '<div class="hi-hint">“Same photo” = the supplier\u2019s picture and the eBay picture are the same image (under 12% apart) — the drop shipper is using the supplier\u2019s own photo. “Identical” = found by picture and the title agrees. “Close” = check the options. “Title match only” = found by a search in words and its title carries at least half of this listing\u2019s words; the photo is not compared, so treat it as a lead. A page whose title does not agree is never shown or costed.</div></div>';
 
       /* 2. the company calculator */
       var OC = window.OC_CALC || null, cat = OC && OC.cats[k.cat_i] ? OC.cats[k.cat_i] : null;

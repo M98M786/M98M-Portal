@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261224-2317';
+var BUILD = '20261225-0234';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -27377,7 +27377,7 @@ VIEWS.dashboard = {
   var HI_MATCH = {
     identical: ['Identical', 'ok', 'found by AliExpress\u2019s search by image and the title agrees'],
     close: ['Close match', 'warn', 'found by picture; the title agrees in part \u2014 check the options'],
-    title: ['Title match only', '', 'found by words before the picture search; the photo has not been compared yet'],
+    title: ['Title match only', '', 'found by a search in words: its title carries half or more of this listing\u2019s words; the photo has not been compared yet'],
     different: ['Different product', 'bad', 'found by picture but the title disagrees']
   };
   /* 0 the same photo · 1 identical · 2 close · 3 title only · 4 a supplier our team uses · 5 none yet */
@@ -27747,7 +27747,7 @@ VIEWS.dashboard = {
             '<br><span style="color:var(--text-3)">' + (r.pd >= 0 ? 'photos ' + r.pd + '% apart' : 'photo not compared') + (r.img_rank ? ' · place ' + r.img_rank + ' by picture' : '') + (r.sim >= 0 ? ' · titles ' + r.sim + '% alike' : '') + '</span></div>';
         }).join('') : '<div class="hi-hint" style="max-width:420px;margin:0;align-self:center">' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + ' and found no supplier of this product that ships to the UK.' + (d.pic_url ? ' Open “AliExpress picture results” above to look yourself.' : '') : 'The AliExpress search by picture for this listing is queued — winners and shortlisted listings go first. The eBay photo is dropped on AliExpress\u2019s camera box; the suppliers whose photo is the same picture come back here.') + '</div>') +
         '</div>' + (readers.length > good.length ? '<div class="hi-hint">' + (readers.length - good.length) + ' other page(s) the picture search returned were a different product (their titles disagree) and are left out.</div>' : '') +
-        '<div class="hi-hint">“Same photo” = the supplier\u2019s picture and the eBay picture are the same image (under 12% apart) — the drop shipper is using the supplier\u2019s own photo. “Identical” = found by picture and the title agrees. “Close” = check the options. “Title match only” = found by a search in words, the photo not compared; treat it as a lead.</div></div>';
+        '<div class="hi-hint">“Same photo” = the supplier\u2019s picture and the eBay picture are the same image (under 12% apart) — the drop shipper is using the supplier\u2019s own photo. “Identical” = found by picture and the title agrees. “Close” = check the options. “Title match only” = found by a search in words and its title carries at least half of this listing\u2019s words; the photo is not compared, so treat it as a lead. A page whose title does not agree is never shown or costed.</div></div>';
 
       /* 2. the company calculator */
       var OC = window.OC_CALC || null, cat = OC && OC.cats[k.cat_i] ? OC.cats[k.cat_i] : null;
@@ -36540,7 +36540,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The <b>Hunting page works its profit with this same sum</b> (24 December): one formula, held together by a test across every category. A Hunting row opens this calculator filled in \u2014 price, supplier cost, our ad cost per order, title and category.' ] }
       ] },
 
-    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '24 Dec 2026',
+    { key: 'huntDesk', label: 'Hunting dashboard & intelligence', checked: '25 Dec 2026',
       detail: [
         { h: 'What the page is for', items: [
           'Find what UK drop shippers are selling now, prove a supplier sells the <b>identical</b> product, and know the profit before anyone hunts it.',
@@ -36566,7 +36566,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'How the supplier is found \u2014 the picture search', items: [
           'The reader in Hasib\u2019s signed-in Chrome drops the eBay photo on the camera box of AliExpress\u2019s search bar \u2014 AliExpress\u2019s own search by image \u2014 and reads the first results.',
           'Each result\u2019s photo is compared with the eBay photo. <b>Under 12% apart = Same photo</b>: the same picture, so the seller is using the supplier\u2019s own photo. Found by picture in the first 6 places with the titles half alike or more = <b>Identical</b>. Found by picture with the titles a quarter alike, or the photos under 22% apart = <b>Close match</b> (check the options). Found by picture but the titles disagree = a <b>different product</b>: never shown on a row and never copied into a hunt.',
-          'Up to three suppliers are kept for a listing: same-photo ones first, then the established ones (4.3+ rating, 300+ sold). When the picture search finds nothing, the search by words is used and the row says <b>Title match only</b> \u2014 a lead, not a proof.',
+          'Up to three suppliers are kept for a listing: same-photo ones first, then the established ones (4.3+ rating, 300+ sold).',
+          'When the picture search finds nothing, the search by words is used. A page found by words is kept only when <b>its own title carries half or more of the eBay title\u2019s words</b>; the row then says <b>Title match only</b> \u2014 a lead, not a proof. A page whose title does not agree is <b>not filed, never shown and never gives a cost</b>: the listing waits for its picture search. (Owner, 25 December: a ring and a bracelet had been filed for a heated blanket, because the search in words took the best-selling cards on the page whatever they were.)',
+          'The reader takes from a search in words only the cards whose title carries four in ten of the words searched for, the best agreement first. Readings filed before 25 December are judged by the same rule, and are measured once so the lists stop counting them; nothing is deleted.',
           'A supplier that was read by words before 24 December is searched again by picture.',
           'One search every 10 minutes (faster trips AliExpress\u2019s slider check). Order: shortlisted, drop-ship winners, Deep-research keywords, new listings selling 10+, best scores. A listing handed out three times in a day without an answer waits until tomorrow.',
           'A slider or robot check is never touched: the lane pauses until Hasib slides it in his Chrome.'] },
@@ -36581,12 +36583,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       what: 'What UK drop shippers are selling now, the identical supplier found by picture, and the profit by the company calculator \u2014 with the hunters\u2019 own board, one page since 19 December.',
       who: 'Hunters see the research tabs \u00b7 Management, Ops Head and Team Lead also see My desk and the AliExpress API tab \u00b7 Management and Ops Head set the Criteria', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
-        { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes.' },
+        { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes. A freshly started engine does not read our own figures and the index of what we list from the database again: it starts from the copy the hourly run leaves in the fast store (used while it is under two and a half hours old; without one it reads the database as before).' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches 20 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly. The \u201cnewly listed\u201d search runs once a week per keyword.' },
         { k: 'auto', t: 'Then 44 sold counts are read', d: 'Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading, known sellers every 3.5 days, the rest weekly. First readings: drop-ship-size sellers first, a new listing once it is 6 days old, and the listings of a drop-ship seller\u2019s own shop. A listing with options has every option added up.' },
         { k: 'auto', t: 'Then two drop-ship sellers\u2019 shops are opened', d: 'One eBay call each: up to 60 of the seller\u2019s UK listings we do not hold join the tracker. Watched sellers first, then sellers with a winner; a shop is opened again after 7 days; an ignored seller never. The last 250 eBay calls of the day are kept for the hunters\u2019 own research.' },
         { k: 'auto', t: 'Once a night (02:13 UK) keywords are mined from the winners\u2019 titles', d: 'Two- and three-word phrases carried by 3+ winning listings from 2+ different sellers, never a brand, at most 25 a night. A mined keyword scanned three times that never found a 45+ listing switches itself off.' },
-        { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round.' },
+        { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round. Since 25 December the hourly run also checks, in one pass, every UK listing the board can show that is not yet marked ours, and marks the ones that are. The board trusts those marks while they are under two and a half hours old; when they are older, every engine checks for itself \u2014 the rule never rests on a job that did not run.' },
         { k: 'auto', t: 'AliExpress is searched by picture in Hasib\u2019s Chrome', d: 'The idle AliExpress reader searches one candidate every 10 minutes by its photo; the hourly reader takes up to 2 more by words. Order: shortlisted, drop-ship winners, Deep-research keywords, new listings selling 10+, best scores. A slider or robot check is never touched.' },
         { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords.' },
         { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Hunt this', d: 'Hunt this opens Product hunting 2 filled in; only supplier links of the same product travel with it, the same-photo ones first.' },
@@ -36598,7 +36600,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Never a product we already list</b>: a title 60%+ alike to anything we have listed or hunted is hidden everywhere on this page.',
           '<b>The sales bar</b> (owner, 24 December): 30+ sold in 15 days or 60+ sold in 30 days. Rising = under 30 days old, 8+ sold and selling 2 or more a day.',
           '<b>Drop shippers, not huge sellers</b>: a seller with 50,000 feedback or more is a big seller (Criteria: \u201cBig seller above\u201d) and is left out of the winners and the Sellers tab. The drop-ship score (0\u2013100) reads the feedback count, the brand, the Top Rated badge, the delivery promise and whether the identical product is on AliExpress; 55+ shows the Drop-ship badge.',
-          '<b>The supplier must be the identical product</b>: found by picture; a result whose title disagrees is a different product and is never shown or copied.',
+          '<b>The supplier must be the identical product</b>: found by picture; a result whose title disagrees is a different product and is never shown or copied. A page found by words counts only when its title carries half or more of the listing\u2019s words; otherwise it is not a supplier at all (owner, 25 December).',
           '<b>The profit is the company calculator\u2019s</b>, to the penny; there is no separate fee setting on this page.',
           '<b>No half-baked rows</b> on All opportunities: sold count read and a supplier read with its price, or the row waits off the board. Near-identical listings fold into one (\u201c+N alike\u201d).',
           'Keyword chips are built from the rows at the chosen score, each with its count \u2014 a chip never opens an empty table.',
