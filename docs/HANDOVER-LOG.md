@@ -2670,3 +2670,29 @@ every changed file. `scripts/adtool-check.sh` needs macOS and was not run on thi
 **For the next hand.** Proven rows drop for a while (12 → the same-photo ones) and climb again as the Proof check
 is worked — by the checking agent four times a day, and by anyone with the tab. That is the honest number: a row is
 costed only when the product is known to be the same.
+
+## 2026-12-25 07:55 UTC · MAC · The first all-ads morning: the dawn as built; the management verdict made to fail open (947465e)
+
+- **The night, whole:** after the 21:59/22:03 pauses, the sweep caught 6 ads at 23:12 (the agent's Azhar campaigns) and 22 at 00:37
+  (the 00:05 job's own campaigns for command-centre peak rows: "58 peak rows had no CPC ad: 22 own campaigns made"); every other
+  hourly run 01:37–06:37 found nothing to sweep. Night record at dawn: 1,947 ads / 1,222 listings, 1,325 paused.
+- **The dawn (07:01–07:13):** 958 listings (1,325 ads) owed; 07:01 put back 759 in 296 campaigns (300 requests) and released 148
+  peak rows to their hours (133 Morning 09-13, 15 Evening 17-22); 07:05 put back 192 in 193 campaigns, 1 refused (35035, a
+  campaign no longer running), nothing owed; 07:09/07:11/07:13 eBay read-back 1,154 running, 0 sent again, 16 not read;
+  today-only resume 0 (nothing owed). R17 events 1,100 (951 live, 148 hours, 1 refused). 00:05 resume stood down. No errors.
+- **The launch road:** 00:05 — "15 new listings live 24 Dec: 0 handed to the revision agent, 15 on a hand-worked account" — still no
+  main-account go-live since 19 Dec; queue: 78 rev1 back, 40 rev2 back (the agent did the 7-day batch on 24 Dec 02:2x UTC, "no title
+  change (no new data…)"), 1 rev1 skipped, 1 rev1 due (the ENDED one). Board to_build 0.
+- **The hazard found (my 24 Dec law):** the hourly's "stopped by management" read 22–23 listings at night and 2 by 07:37. The
+  management verdict's read of the portal's own pause rows (MAX(id) per item|campaign, chunks of 60) swallowed a failed chunk as
+  "no row" → every ad in that chunk read as a person's pause. Harmless at night (the night hold covered them), but the same
+  failure at 09:00 would make the quarter-hour switch refuse to turn the Morning peak on. **Fix (947465e, deployed 07:51):**
+  `adtManualPauseSet` tries each chunk three times (1.2 s, 3 s) and then leaves those ads UNKNOWN (not manual) — a failed read is
+  not a verdict; the gap filler judges the night's hold before the management verdict; `adtBatchRetry` (1.5 s, 4 s) now carries
+  the records of a send in `adtPpcSendBulk`, the peak switch's final batch, the night plan and the dawn, so a ten-second D1
+  overload cannot lose the pause row the law later reads. One new pin. Gate 36 = 36 vs abe6747 (main moved twice under me:
+  5f153d2, abe6747 — re-baselined each time; a stash pop conflicts on the generated files, which build.py simply rewrites).
+- **For the owner:** the 7 Dec rule still gives a command-centre peak row with no CPC ad a Smart campaign at 00:05 (22 last night,
+  £3/day each, Morning hours) — he called Smart campaigns wasteful for NEW listings on 24 Dec; whether the old rows should keep
+  getting them is his call (switch `adtool_job_peakown`). A 09:20 UTC check confirms the Morning peak turned on at 09:00; the
+  overnight-spend proof runs at 08:35 UTC.
