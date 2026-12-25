@@ -26336,7 +26336,7 @@ async function adtoolPotentialCpcCompute(env, acct) {
    exactly the one this job has to turn back ON when the peak starts. So the rule here is "an ad that
    can be switched": a pay-per-click ad that is not archived, in a running campaign, on a listing
    eBay still shows as active. */
-const ADTOOL_PEAK_SWITCHABLE_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(ca.ad_status, '') AS ad_status, ca.synced_at AS ad_synced_at FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE c.funding_model = 'COST_PER_CLICK' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND ia.status = 'ACTIVE' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
+const ADTOOL_PEAK_SWITCHABLE_SQL = "SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, c.name, c.status AS c_status, c.funding_model, COALESCE(ca.ad_status, '') AS ad_status, ca.synced_at AS ad_synced_at, COALESCE(ca.ad_group, '') AS ad_group FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE c.funding_model = 'COST_PER_CLICK' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND ia.status = 'ACTIVE' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED'";
 const ADTOOL_PEAK_MANUAL_CAP = 500;
 async function adtPeakSwitchable(env, ids) {
   const out = {};
@@ -26969,6 +26969,7 @@ async function adtoolPeakSwitch(env) {
           day: today, account: macct, item_id: id, campaign_id: cid, to: d.send, mode: d.mode,
           hours: adPeakHoursText(parsed.ranges), why: 'peak hours: ' + d.why,
           believed: believed, done: doneToday, audit: 'ADTOOL_PEAK_SWITCH',
+          ad_group: String(((camp.find(m => m && m.ad_group) || {}).ad_group) || ''),   /* 25 Dec: a manual campaign's ad group, when the ad row knows it */
         });
         if (out.mode === 'live') { if (out.sent) sent++; written++; }
         else if (out.mode === 'blocked') held++; else shadow++;
@@ -27017,6 +27018,10 @@ async function adPeakSendStatus(env, s) {
   const step = { op: 'status', campaign_id: cid, listing_id: id, to: to, peak: true, hours: String(o.hours || ''), why: String(o.why || ''), undo: { op: 'status', campaign_id: cid, listing_id: id, to: to === 'ACTIVE' ? 'PAUSED' : 'ACTIVE' } };
   let status = 0, resp = mode === 'live' ? '' : (mode === 'would-send' ? 'account switch off, nothing sent' : cap.reason || 'held back');
   let ok = false;
+  /* 25 Dec: a MANUAL campaign (the agent's SQR campaigns) takes a status change only with its ad group — eBay answers 404 or 36210
+     without it (39 Morning rows stayed paused at 09:01). The group known on the ad row rides the one request; without one, a
+     refusal has the groups read once and the change sent again with the group, which is then kept on the ad row. */
+  let grp = String(o.ad_group || '');
   if (mode === 'live') {
     /* the ceiling counts REQUESTS, counted the moment this row commits to being a live one.
        The count the caller starts from is every live row of the day whatever eBay answered or
@@ -27026,9 +27031,22 @@ async function adPeakSendStatus(env, s) {
     done[acct] = (done[acct] || 0) + 1;
     try {
       const tok = await ebayAccessToken(env, acct);
-      const r = await fetch(ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(cid), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ requests: [{ listingId: String(id), adStatus: to }] }) });
+      const r = await fetch(ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(cid), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify({ requests: [grp ? { listingId: String(id), adStatus: to, adGroupId: grp } : { listingId: String(id), adStatus: to }] }) });
       status = r.status; resp = (await r.text()).slice(0, 400);
       ok = r.ok || r.status === 204;
+      if (!ok && !grp && (status === 404 || /36210/.test(resp))) {
+        try {
+          const gr = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/ad_campaign/' + encodeURIComponent(cid) + '/ad_group?limit=50', null);
+          let gj = {}; try { gj = JSON.parse(gr.body || '{}'); } catch (e) { gj = {}; }
+          grp = String((((gj && gj.adGroups) || [])[0] || {}).adGroupId || '');
+          if (grp) {
+            /* the same endpoint, named once in the table: its path through the REST helper, never a URL of its own */
+            const r2 = await ebayRestFetch(env, acct, 'POST', ADTOOL_APPLY_ENDPOINTS.bulk_status_by_listing(cid).replace(/^https:\/\/api\.ebay\.com/, ''), { requests: [{ listingId: String(id), adStatus: to, adGroupId: grp }] });
+            status = Number(r2.status) || 0; resp = String(r2.body || '').slice(0, 400); ok = status >= 200 && status < 300;
+            try { await env.DB.prepare("UPDATE campaign_ads SET ad_group = ?3 WHERE account = ?1 AND campaign_id = ?2 AND COALESCE(ad_group, '') = ''").bind(acct, cid, grp).run(); } catch (e) {}
+          }
+        } catch (e) { /* the first answer stands */ }
+      }
       await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))")
         .bind(String(o.actor || 'adtool (peak switch)'), String(o.audit || 'ADTOOL_PEAK_SWITCH'), id + '|' + cid, String(o.believed || '') || '(not known)', to + ' (' + status + ')').run();
     } catch (e) { status = 0; resp = String(e && e.message || e).slice(0, 200); }
