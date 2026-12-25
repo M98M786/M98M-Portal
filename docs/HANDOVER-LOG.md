@@ -2696,3 +2696,19 @@ costed only when the product is known to be the same.
   £3/day each, Morning hours) — he called Smart campaigns wasteful for NEW listings on 24 Dec; whether the old rows should keep
   getting them is his call (switch `adtool_job_peakown`). A 09:20 UTC check confirms the Morning peak turned on at 09:00; the
   overnight-spend proof runs at 08:35 UTC.
+
+## 2026-12-25 08:40 UTC · MAC · Overnight spend proof for the first all-ads night (hour table, five main accounts)
+
+- A night = hours 22–23 of day D (the sampler's own readings) + the next day's `carry_spend` (eBay's 00:00–08:02 lump, which lands in
+  the first sample hour and so INCLUDES the hour after the restore: 06:01–08:02 on the 06:01 nights, 07:01–08:02 on the 07:01 nights).
+  | night | 22–24h | carry 00:00–08:02 | total | rule that night |
+  | 21→22 Dec | £17.55 | £97.69 | £115 | old (all-day under ROAS 4 paused), restore 06:01 |
+  | 22→23 Dec | £35.98 | £91.68 | £128 | old, restore 06:01 |
+  | 23→24 Dec | £40.36 | £84.94 | £125 | old (461 paused), restore 07:01 |
+  | 24→25 Dec | £8.34 | £38.16 | £46 | ALL ADS OFF 21:59→07:01 |
+- Like for like (both 07:01 restores): £125 → £46, −63%. The £8.34 of 22–24h is the agent's six Azhar campaigns between 22:09 and the
+  22:56 sweep plus click settlement. The £38.16 carry: 69 listings, every one paused by the night AND put back by the dawn
+  (£0.00 on any listing the night did not pause); the Rugged case alone £11.01 — i.e. the 07:01–08:02 hour at the day rate
+  (the 08–13 block runs ~£30/h), not night spend. The data cannot split the carry finer (no sampler reading between 00:07 and 08:02).
+  Figures: `switch-on-2026-12-21/listing_hour-overnight-21-25dec.json`. Day totals for context: 21 Dec £488, 22 Dec £427, 23 Dec
+  £490, 24 Dec £394 CPC spend.
