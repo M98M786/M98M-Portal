@@ -48532,7 +48532,12 @@ const ROUTES = {
       const rel = (await env.DB.prepare("SELECT item_id, campaign_id FROM adtool_ppc_night WHERE night = ?1 AND paused = 1 AND restored = 1 AND restore_http = 0 AND verified = 'its hours decide' LIMIT 4000").bind(night).all()).results || [];
       const boost = {}; try { for (const r of ((await env.DB.prepare("SELECT key FROM portal_config WHERE key LIKE 'adtool_boost_campaign_%' AND value = 'on'").all()).results || [])) boost[String(r.key).replace('adtool_boost_campaign_', '')] = 1; } catch (e) {}
       const namedOf = {}; for (const r of await adtPeakListRows(env, '')) namedOf[String(r.item_id)] = String(r.campaign_id || '');
-      const reopen = rel.filter(r => boost[String(r.campaign_id)] || (namedOf[String(r.item_id)] && namedOf[String(r.item_id)] !== String(r.campaign_id)));
+      /* inside_hours: every released row whose listing is INSIDE its hours right now is re-opened too, so the dawn plan sends ACTIVE to
+         it — the remedy when the quarter-hour switch believed a stale mirror reading (an ad read ACTIVE that eBay held PAUSED) and
+         so sent nothing at the hour; idempotent for the ads already on, and the send corrects the mirror */
+      const ukH = adtUkParts(Date.now()), hoursOf = {}; for (const r of await adtPeakListRows(env, '')) hoursOf[String(r.item_id)] = String(r.hours || '');
+      const inHoursNow = id => { const pz = adPeakHoursParse(hoursOf[id] || ''); if (!pz || !pz.ranges) return false; return pz.ranges.some(pr => pr[0] <= pr[1] ? (ukH.hour >= pr[0] && ukH.hour < pr[1]) : (ukH.hour >= pr[0] || ukH.hour < pr[1])); };
+      const reopen = rel.filter(r => boost[String(r.campaign_id)] || (namedOf[String(r.item_id)] && namedOf[String(r.item_id)] !== String(r.campaign_id)) || ((p && p.inside_hours) && inHoursNow(String(r.item_id))));
       if (reopen.length && !(p && p.dry)) await adtBatch(env, reopen.map(r => env.DB.prepare("UPDATE adtool_ppc_night SET restored = 0, restore_http = 0, verified = '' WHERE night = ?1 AND item_id = ?2 AND campaign_id = ?3").bind(night, String(r.item_id), String(r.campaign_id))));
       const plan = (p && p.dry) ? null : await adtPpcDawnPlan(env, { night: night, uk: adtUkParts(Date.now()) });
       return { night: night, released_rows: rel.length, reopened: reopen.length, reopened_items: Array.from(new Set(reopen.map(r => String(r.item_id)))).slice(0, 60), plan: plan ? { owed: plan.owed, restored: plan.restored, to_hours: plan.to_hours, put_back_now: plan.boost_now || 0, refused: plan.refused, owed_after: plan.owed_after, verified_running: plan.verified_running, verify_failed: plan.verify_failed, note: plan.note } : null };
