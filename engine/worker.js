@@ -36681,11 +36681,8 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
     const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
     rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
     out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.found_at,
-      match: r.match, proof: r.match === 'identical' ? hiProofOf(r) : '', verdict: String(r.verdict || ''), verdict_by: String(r.verdict_by || '').split('@')[0], img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
-    out.suppliers_ok = out.reader.filter(r => r.match === 'identical' && r.ship_uk !== 0 && Number(r.rating) >= 4.3 && Number(r.sold) >= 300).length;
+      match: r.match, proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict: String(r.verdict || ''), verdict_by: String(r.verdict_by || '').split('@')[0], img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
     if (out.reader.length) out.match = out.reader[0].match;   /* 25 Dec: every reading may have been dropped (found by words, titles disagree) */
-    out.identical = out.reader.filter(r => r.match === 'identical').length;
-    out.same_photo = out.reader.filter(r => r.pd >= 0 && r.pd <= 12).length;
   }
   /* 25 Dec 2026: a COST comes only from an identical reading that ships to the UK. Until 25 Dec a close match, a title
      match, a look-alike product of ours (45% of the words) or 42% of the eBay price stood in for it — a profit worked
@@ -36693,14 +36690,7 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
      and the dearest identical readings are the calculator's "minimum" and "maximum AliExpress cost", and a listing
      with no identical reading has NO cost and no profit — it says what the supplier may cost at most, and waits for
      its picture search. source: 'reader' = identical found; 'lead' = only look-alikes to check by eye; 'none'. */
-  const idn = out.reader.filter(r => r.match === 'identical' && r.price_gbp > 0 && r.ship_uk !== 0);
-  out.leads = out.reader.filter(r => r.match === 'close' || r.match === 'title').length + out.matches.length;
-  if (idn.length) {
-    out.cost = idn[0].price_gbp; out.cost_src = 'identical'; out.source = 'reader'; out.proof = idn[0].proof;
-    out.cost_min = idn.reduce((a, r) => Math.min(a, r.price_gbp), idn[0].price_gbp);
-    out.cost_max = idn.reduce((a, r) => Math.max(a, r.price_gbp), idn[0].price_gbp);
-  } else { out.cost = -1; out.cost_src = ''; out.source = out.leads ? 'lead' : 'none'; }
-  return out;
+  return hiSupSettle(out);
 }
 
 /* ---------- fees: THE COMPANY CALCULATOR (24 Dec 2026, owner: "use the company calculator in Tools to drive your
@@ -37035,6 +37025,7 @@ function hiDropship(c, sup, rules, sp) {
   const top = sup && Array.isArray(sup.reader) && sup.reader[0] || null;
   if (top && Number(top.pd) >= 0 && Number(top.pd) <= 12) { s += 24; why.push('uses the same photo as an AliExpress supplier'); }
   else if (top && top.match === 'identical') { s += 18; why.push('the identical product is on AliExpress'); }
+  else if (top && top.match === 'check') { s += 12; why.push('a picture match is on AliExpress (not yet confirmed)'); }
   else if (top && top.match === 'close') { s += 8; why.push('a close match is on AliExpress'); }
   s = Math.max(0, Math.min(100, Math.round(s)));
   return { ds: s, big: fb >= big ? 1 : 0, is: (fb < big && s >= 55) ? 1 : 0, locked: sp && Number(sp.locked) === 1 && fb < big ? 1 : 0, why };
@@ -38206,15 +38197,19 @@ function hiScLite(sc, price, feeView) {
   return o;
 }
 /* a supplier picture kept on a listing before 25 Dec may carry a cost from a look-alike or a guess: it is a lead now */
-function hiSupNorm(sup) {
-  if (!sup || sup.cost_src === 'identical') return sup;
-  sup.cost = -1; sup.cost_min = -1; sup.cost_max = -1; sup.cost_src = ''; sup.proof = '';
+function hiSupNorm(sup, ebayTitle) {
+  if (!sup) return sup;
+  if (sup.cost_src === 'identical') {
+    /* a picture kept on the listing was worked by the rule of its hour: its identical readings are judged again by
+       today's (a "picture match" is a lead to check now; a pack the supplier's page does not name gives no cost) */
+    sup.reader = (sup.reader || []).filter(Boolean).map(r => r.match !== 'identical' ? r : hiMatchOf(r) === 'identical'
+      ? Object.assign({}, r, { proof: hiProofOf(r), pack: hiPackDiffers(ebayTitle, r.title) ? 1 : 0 }) : Object.assign({}, r, { match: 'check', proof: '', pack: 0 }));
+    return hiSupSettle(sup);
+  }
   sup.reader = (sup.reader || []).filter(r => r && r.match !== 'identical');
-  sup.leads = sup.reader.filter(r => r.match === 'close' || r.match === 'title').length + (sup.matches || []).length;
-  sup.source = sup.leads ? 'lead' : 'none'; sup.suppliers_ok = 0; sup.identical = 0; sup.same_photo = 0;
-  return sup;
+  return hiSupSettle(sup);
 }
-const hiSupRow = x => ({ pid: x.pid, url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk, rating: x.rating, sold: x.sold, choice: x.choice, match: x.match || 'title', proof: x.proof || '', verdict: x.verdict || '', img: x.img || '', pd: x.pd == null ? -1 : x.pd, img_rank: x.img_rank || 0, sim: x.sim == null ? -1 : x.sim });
+const hiSupRow = x => ({ pid: x.pid, url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk, rating: x.rating, sold: x.sold, choice: x.choice, match: x.match || 'title', proof: x.proof || '', pack: x.pack ? 1 : 0, verdict: x.verdict || '', img: x.img || '', pd: x.pd == null ? -1 : x.pd, img_rank: x.img_rank || 0, sim: x.sim == null ? -1 : x.sim });
 
 /* ---------- the board (what the page opens on) ---------- */
 async function hiBoard(env, p, ctx) {
@@ -38337,7 +38332,7 @@ async function hiBoard(env, p, ctx) {
   let rows = source.map(c => {
     let sup = null; try { sup = c.supplier_json ? JSON.parse(c.supplier_json) : null; } catch (e) {}
     if (!sup || rdBy[c.item_id]) sup = hiSupplierFor(c, fleet, ctxN, rdBy[c.item_id] || []);
-    else { sup = hiSupNorm(sup); if (!sup.our_match && !sup.own_v) { const om = hiOwnMatch(hiTokens(c.title), fleet); if (om) { sup.our_match = om.ref; sup.our_account = om.account; sup.our_title = om.title; sup.our_kind = om.kind; } } }
+    else { sup = hiSupNorm(sup, c.title); if (!sup.our_match && !sup.own_v) { const om = hiOwnMatch(hiTokens(c.title), fleet); if (om) { sup.our_match = om.ref; sup.our_account = om.account; sup.our_title = om.title; sup.our_kind = om.kind; } } }
     const kwRow = kwBy[c.kw] || null;
     const sc = hiScore(c, rules[preset], ctxN, sup, kwRow);
     /* lighter answer (was 1.2 MB): the score parts load with the detail panel; the supplier keeps only what the row and
@@ -38345,9 +38340,9 @@ async function hiBoard(env, p, ctx) {
        IDENTICAL suppliers (the only ones with a cost); `lead` = look-alikes to check by eye, never costed. */
     const scLite = hiScLite(sc, c.price, feeView);
     const rdr = (sup.reader || []).filter(x => x.ship_uk !== 0 && x.price_gbp > 0);
-    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0,
+    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0,
       reader: rdr.filter(x => x.match === 'identical').slice(0, 3).map(hiSupRow),
-      lead: rdr.filter(x => x.match === 'close' || x.match === 'title').slice(0, 2).map(hiSupRow),
+      lead: rdr.filter(x => x.match === 'check' || x.match === 'close' || x.match === 'title').slice(0, 2).map(hiSupRow),
       matches: (sup.matches || []).slice(0, 3).map(x => ({ url: x.url, price: x.price, sim: x.sim })) };
     const complete = !(sup.our_match || c.our_match) && c.location === 'GB' && Number(c.sold) >= 0 && !!sc.proven;
     const win = hiWinner(c, nowIso), ds = hiDropship(c, sup, rules.general, spBy[c.seller] || null);
@@ -38518,7 +38513,12 @@ function hiMatchOf(r, ebayTitle) {
   let sim = Number(r.sim); if (!(sim >= 0) && ebayTitle) sim = hiAgree(ebayTitle, r.title);
   const viaPic = hiViaPic(r);
   if (pd >= 0 && pd <= 12) return 'identical';
-  if (viaPic && ir >= 1 && ir <= 6 && sim >= 50) return 'identical';
+  /* 25 Dec 2026, read off the live board an hour after the rule above went out: the "picture match" suppliers cost
+     far MORE than the eBay price they were shown under (£19.60 under a £10.99 shoe rack, £71.19 under a £35.99
+     blanket, £291.19 under a £21.99 trolley) — often the same kind of product, not the same product. A top place of
+     the picture search whose title agrees is a strong lead and nothing more: it waits in the proof check for a look,
+     and gives no cost until it has one. */
+  if (viaPic && ir >= 1 && ir <= 6 && sim >= 50) return 'check';
   if (viaPic && (sim >= 25 || (pd >= 0 && pd <= 22))) return 'close';
   if (viaPic) return 'different';
   return sim >= HI_TITLE_BAR ? 'title' : 'different';
@@ -38535,8 +38535,39 @@ const HI_SUP_REAL = "(s.sim < 0 OR (s.pd >= 0 AND s.pd <= 22) OR s.sim >= " + HI
    "picture match", and checked by eye by the agent. A close match, a title match and a look-alike product our team
    sources are LEADS: listed apart to be looked at, never costed. HI_SUP_IDENT is hiMatchOf's "identical" for the
    database to ask. */
-function hiProofOf(r) { return String(r.verdict || '') === 'same' ? 'eye' : (Number(r.pd) >= 0 && Number(r.pd) <= 12) ? 'photo' : 'picture'; }
-const HI_SUP_IDENT = "(s.verdict = 'same' OR (s.verdict != 'diff' AND ((s.pd >= 0 AND s.pd <= 12) OR (s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50))))";
+function hiProofOf(r) { return String(r.verdict || '') === 'same' ? 'eye' : 'photo'; }
+/* 25 Dec 2026 (same day, after the live board was read): identical = confirmed by eye, or the same photo. The
+   "picture match" tier is no longer identical — it is the proof check's queue (match 'check'). */
+const HI_SUP_IDENT = "(s.verdict = 'same' OR (s.verdict != 'diff' AND s.pd >= 0 AND s.pd <= 12))";
+/* The pack a title sells: "16 PCS", "36 pair", "6 pack", "set of 4", "2x ..." at the start, "... x2" at the end.
+   Sizes and measures ("10 x 15 cm", "5M", "12 tier", "1.7L") are not packs. 0 = the title names none. */
+function hiPackQty(t) {
+  const s = ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const m = s.match(/ (?:pack|set|lot|box|bundle|pair) of (\d{1,3}) /) || s.match(/ (\d{1,3}) ?(?:pcs|pc|pieces|piece|packs|pack|pk|pairs|pair|rolls|roll|sets|count|ct) /) || s.match(/^ (\d{1,2}) ?x (?!\d)/) || s.match(/ x ?(\d{1,2}) $/);
+  const n = m ? Number(m[1]) : 0;
+  return n >= 2 && n <= 500 ? n : 0;
+}
+/* the eBay listing sells a pack of N and the supplier's page does not say N: the price read there (the page's own
+   lowest option) is not the price of what the listing sells, so it gives no cost — "pack size to check" */
+function hiPackDiffers(ebayTitle, supTitle) { const e = hiPackQty(ebayTitle); return e >= 2 && hiPackQty(supTitle) !== e; }
+/* what a listing's readings add up to. A COST comes only from an identical reading that ships to the UK and whose
+   price is for the same pack: the best one is the main supplier, the cheapest and the dearest are the calculator's
+   minimum and maximum AliExpress cost. Anything else is a lead (source 'lead') or nothing ('none'). */
+function hiSupSettle(out) {
+  const rd = out.reader || [];
+  const idn = rd.filter(r => r.match === 'identical' && r.price_gbp > 0 && r.ship_uk !== 0 && !r.pack);
+  out.identical = rd.filter(r => r.match === 'identical').length;
+  out.same_photo = rd.filter(r => r.match === 'identical' && r.pd >= 0 && r.pd <= 12).length;
+  out.suppliers_ok = rd.filter(r => r.match === 'identical' && r.ship_uk !== 0 && Number(r.rating) >= 4.3 && Number(r.sold) >= 300).length;
+  out.pack_check = (!idn.length && rd.some(r => r.match === 'identical' && r.pack)) ? 1 : 0;
+  out.leads = rd.filter(r => r.match === 'check' || r.match === 'close' || r.match === 'title').length + (out.matches || []).length;
+  if (idn.length) {
+    out.cost = idn[0].price_gbp; out.cost_src = 'identical'; out.source = 'reader'; out.proof = idn[0].proof || hiProofOf(idn[0]);
+    out.cost_min = idn.reduce((a, r) => Math.min(a, r.price_gbp), idn[0].price_gbp);
+    out.cost_max = idn.reduce((a, r) => Math.max(a, r.price_gbp), idn[0].price_gbp);
+  } else { out.cost = -1; out.cost_min = -1; out.cost_max = -1; out.cost_src = ''; out.proof = ''; out.source = (out.leads || out.pack_check) ? 'lead' : 'none'; }
+  return out;
+}
 /* 25 Dec 2026: the readings filed before the agreement was measured (22-23 Dec, sim -1) are measured once, from the
    two titles, and the figure is kept — so the board's own lists can leave out a listing whose only readings were
    found by words and disagree, instead of fetching it and dropping it. Up to 4,000 an hour until none is left, then
@@ -38557,7 +38588,7 @@ async function hiMeasureOld(env) {
 function hiReadings(readerCands, ebayTitle) {
   return (readerCands || []).map(r => Object.assign({}, r, { match: hiMatchOf(r, ebayTitle) })).filter(r => r.match !== 'different' || hiViaPic(r) || (Number(r.pd) >= 0 && Number(r.pd) <= 22));
 }
-const HI_MATCH_RANK = { identical: 0, close: 1, title: 2, different: 3 };
+const HI_MATCH_RANK = { identical: 0, check: 1, close: 2, title: 3, different: 4 };
 /* file one candidate's AliExpress readings (both lanes). A page that does not exist is dropped; no readable supplier
    leaves a hidden 'none' marker so the candidate waits 14 days; a robot check files nothing, so it is searched again. */
 async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) {
@@ -51273,7 +51304,7 @@ const ROUTES = {
       }
       const sp = c.seller ? await ctx.env.DB.prepare('SELECT seller, mined_n, mined_at, held, cats, slow_pct, deliv_n, ds_score, ds_why, locked, prof_at, prof_src, status FROM hi_sellers WHERE seller = ?1').bind(c.seller).first().catch(() => null) : null;
       const cand = Object.assign({}, c); delete cand.score_json; delete cand.supplier_json;
-      return { cand, snaps, sightings: sights, reader: readerM.map(r => Object.assign({}, r, { proof: r.match === 'identical' ? hiProofOf(r) : '', verdict_by: String(r.verdict_by || '').split('@')[0] })), sup, scores: { general: lite(general), strict: lite(strict) }, keyword: kwRow,
+      return { cand, snaps, sightings: sights, reader: readerM.map(r => Object.assign({}, r, { proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict_by: String(r.verdict_by || '').split('@')[0] })), sup, scores: { general: lite(general), strict: lite(strict) }, keyword: kwRow,
         range, whatif, fee_view: feeView, seller_profile: sp, win: hiWinner(c, new Date().toISOString()), ds: hiDropship(c, sup, rules.general, sp), pic_url: picUrl, pic_at: c.pic_at || '', min_profit: rules.general.min_profit, idea_profit: rules.general.idea_profit };
     },
   },

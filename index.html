@@ -746,7 +746,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet'];
+  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261225-0414';
+var BUILD = '20261225-0434';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -27008,7 +27008,7 @@ VIEWS.dashboard = {
  * 25 Dec 2026 (owner: "the AliExpress item must be the SAME item, anything else is worthless; increase the data
  * multifold; hunters see what their calculator shows, management both routes; fold the text away; the table must
  * fit at 90% and 100% with its headings in view; one click to finalise a hunt"): a supplier counts only when it is
- * the identical product (same photo, picture match, or confirmed by eye — "Same product / Not the same" buttons and
+ * the identical product (same photo, or confirmed by eye — "Same product / Not the same" buttons and
  * a Proof check tab); every selling product is listed, proven or not, and an unproven one shows no cost; the profit
  * is the calculator's ACTUAL profit by CPC and by General; fee lines reach management only; £2–£3 with demand is an
  * Idea; sellers carry a drop-ship profile and the locked ones are read first; Demand building groups the young
@@ -27369,7 +27369,7 @@ VIEWS.dashboard = {
       'A product is shown once it has sold ' + (b.board_sold || 5) + ' or more. Winner = ' + (b.win15 || 30) + ' sold in 15 days or ' + (b.win30 || 60) + ' in 30. Rising = listed under 30 days ago and on that pace.',
       'A seller with ' + hiInt(big) + ' feedback or more is a big store, not a drop shipper.',
       'A drop shipper\u2019s signs: sells across several top categories, lists hundreds of products, promises delivery from ' + slow + ' or more working days. A seller showing them on a read of their own shop is locked in, and their listings are read first.',
-      'A supplier counts only when it is the identical product: the same photo, a picture match (first six places of AliExpress\u2019s search by picture and the titles agree), or confirmed by eye. A look-alike is a lead and never gives a cost.',
+      'A supplier counts only when it is the identical product: the same photo, or confirmed by eye. A picture match (first six places of AliExpress\u2019s search by picture and the titles agree) is the likeliest supplier but only a lead: it gives no cost until someone has looked at both photos. A look-alike is a lead too.',
       'No identical supplier = no cost and no profit. The row then says what the supplier may cost at most.',
       'Profit = actual profit, the last line of the Order Earning Calculator, by both routes: CPC (click ads) and General (' + gr + '% promoted fee)' + (hiFeeView() && r.ad_cost != null ? '; the click cost is \u00a3' + Number(r.ad_cost).toFixed(2) + ' an order before VAT' : '') + '.',
       'The profit bar is \u00a3' + minP + '. \u00a3' + ideaP + ' to \u00a3' + minP + ' on a product with proven demand is shown as an Idea.',
@@ -27393,7 +27393,7 @@ VIEWS.dashboard = {
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners', 'win', (b.win15 || (w || {}).win15 || 30) + ' sold in 15 days or ' + (b.win30 || (w || {}).win30 || 60) + ' in 30, from sellers under the big-store ceiling') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising', 'rising', 'listed under 30 days ago and already on the winning pace') +
       stat('', has ? hiInt(b.rows) : '\u2026', 'selling products', 'all', 'every UK listing on the board: ' + (b.board_sold || 5) + '+ sold, not ours') +
-      stat('gold', has ? hiInt(b.identical) : '\u2026', 'identical supplier proven', 'ident', 'the same photo, a picture match or confirmed by eye \u2014 only these carry a cost') +
+      stat('gold', has ? hiInt(b.identical) : '\u2026', 'identical supplier proven', 'ident', 'the same photo, or confirmed by eye \u2014 only these carry a cost') +
       stat('ok', has ? hiInt(b.profit_ok) : '\u2026', 'at \u00a3' + hiMinProfit() + '+ actual profit', 'profit', 'proven supplier and actual profit at the bar by the better route') +
       stat('', has ? hiInt(b.ideas) : '\u2026', 'ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit(), 'idea', 'proven supplier, actual profit under the bar, demand proven') +
       stat('', has ? hiInt(pl.pictured_24h) : '\u2026', 'picture searches in 24 h', '', (has ? hiInt(pl.waiting) : '\u2026') + ' selling listings queued for their AliExpress search by picture') +
@@ -27504,19 +27504,22 @@ VIEWS.dashboard = {
   };
   var HI_MATCH = {
     identical: ['Picture match', 'warn', 'found by AliExpress\u2019s search by picture and the titles agree'],
+    check: ['Picture match \u00b7 to check', 'warn', 'found in the first six places of AliExpress\u2019s search by picture and the titles agree \u2014 the likeliest supplier, but not costed until someone has looked at both photos'],
     close: ['Look-alike \u00b7 lead', '', 'found by picture; the titles agree only in part \u2014 a lead to check, never costed'],
     title: ['Found by words \u00b7 lead', '', 'found by a search in words; the photos are not compared \u2014 a lead to check, never costed'],
     different: ['Different product', 'bad', 'the title disagrees, or someone marked it not the same']
   };
   function hiMatchPill(b) {
     var p = b.match === 'identical' || b.proof ? (HI_PROOF[b.proof] || ((b.pd >= 0 && b.pd <= 12) ? HI_PROOF.photo : HI_PROOF.picture)) : (HI_MATCH[b.match] || HI_MATCH.title);
-    return '<span class="hi-pill ' + p[1] + '" title="' + hiA(p[2]) + (b.img_rank ? ' \u00b7 place ' + b.img_rank + ' in the picture search' : '') + (b.pd >= 0 ? ' \u00b7 photos ' + b.pd + '% apart' : '') + '">' + p[0] + '</span>';
+    return '<span class="hi-pill ' + p[1] + '" title="' + hiA(p[2]) + (b.img_rank ? ' \u00b7 place ' + b.img_rank + ' in the picture search' : '') + (b.pd >= 0 ? ' \u00b7 photos ' + b.pd + '% apart' : '') + '">' + p[0] + '</span>' +
+      (b.pack ? ' <span class="hi-pill warn" title="the eBay listing sells a pack and the supplier\u2019s page does not name that pack: the price read there is not the price of what the listing sells, so it gives no cost \u2014 open the page and read the price of the same pack">Pack size to check</span>' : '');
   }
-  /* 0 confirmed by eye · 1 the same photo · 2 picture match · 3 a lead to check · 4 searched, none · 5 search queued */
+  /* 0 confirmed by eye · 1 the same photo · 2 a picture match to check · 3 another lead · 4 searched, none · 5 search queued */
   function hiSupRank(r) {
-    var s = r.sup || {}, b = (s.reader || [])[0];
-    if (b) return b.proof === 'eye' ? 0 : (b.proof === 'photo' || (b.pd >= 0 && b.pd <= 12)) ? 1 : 2;
-    if ((s.lead || []).length || (s.matches || []).length) return 3;
+    var s = r.sup || {}, b = (s.reader || [])[0], l = (s.lead || [])[0];
+    if (b) return b.proof === 'eye' ? 0 : 1;
+    if (l && l.match === 'check') return 2;
+    if (l || (s.matches || []).length) return 3;
     return r.pic_at ? 4 : 5;
   }
   function hiSupPill(r) {
@@ -27527,14 +27530,14 @@ VIEWS.dashboard = {
       '<div style="margin:4px 0 0">' + hiMatchPill(b) + ((s.reader || []).length > 1 ? '<span class="hi-hint" style="margin:0 0 0 5px;display:inline">+' + (s.reader.length - 1) + ' more identical</span>' : '') + '</div>';
     var l = (s.lead || [])[0], m = (s.matches || [])[0];
     return '<span class="hi-pill" title="only the identical product gives a cost \u2014 nothing else is costed">No identical supplier yet</span>' +
-      (l ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(l.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(l.price_gbp) + '</span></a> \u00b7 ' + (l.match === 'close' ? 'look-alike' : 'found by words') + '</div>'
+      (l ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(l.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(l.price_gbp) + '</span></a> \u00b7 ' + (l.match === 'check' ? 'picture match, to check by eye' : l.match === 'close' ? 'look-alike' : 'found by words') + '</div>'
         : m ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(m.url) + '" target="_blank" rel="noopener noreferrer">a supplier we use</a> for a similar product</div>' : '') +
       '<div class="hi-hint" style="margin:2px 0 0">' + (r.pic_at ? 'picture search ran ' + esc(hiAgo(r.pic_at)) : 'picture search queued') + '</div>';
   }
   /* the supplier's cost and the ACTUAL profit by both routes, the way the hunters' calculator ends its sum */
   function hiMoneyCell(r) {
     var sc = r.sc || {};
-    if (!sc.proven) return '<span class="hi-hint" style="margin:0">no cost until the identical supplier is proven</span>' +
+    if (!sc.proven) return '<span class="hi-hint" style="margin:0">' + ((r.sup || {}).pack_check ? 'no cost yet: the supplier\u2019s price is not for the same pack' : 'no cost until the identical supplier is proven') + '</span>' +
       (sc.cost_cap > 0 ? '<div class="hi-cap" title="what the supplier may cost at most, delivered, for \u00a3' + hiMinProfit() + ' actual profit by the better route">supplier up to <b>' + hiGbp(sc.cost_cap) + '</b></div>' : '');
     var h = '<div class="hi-m"><span>AliExpress</span><b>' + hiGbp(sc.cost) + '</b></div>' +
       (Number(sc.cost_max) > Number(sc.cost_min) ? '<div class="hi-hint" style="margin:0;text-align:right" title="the cheapest and the dearest identical supplier read">' + hiGbp(sc.cost_min) + ' to ' + hiGbp(sc.cost_max) + '</div>' : '') +
@@ -27561,7 +27564,7 @@ VIEWS.dashboard = {
     { label: 'Seller', w: 10, subs: [
       { k: 'seller', label: 'Seller', asc: 1, get: function (r) { return Number(r.seller_score) >= 0 ? Number(r.seller_score) : null; }, title: 'the seller\u2019s feedback count \u2014 smallest sellers first' },
       { k: 'ds', label: 'Drop-ship', get: function (r) { return r.ds && !r.ds.big ? r.ds.ds : null; }, title: 'how much the seller looks like a drop shipper, 0\u2013100 \u2014 highest first' }] },
-    { k: 'sup', label: 'Supplier', asc: 1, w: 13, get: hiSupRank, title: 'confirmed by eye first, then the same photo, picture match, leads' },
+    { k: 'sup', label: 'Supplier', asc: 1, w: 13, get: hiSupRank, title: 'confirmed by eye first, then the same photo, picture matches to check, other leads' },
     { label: 'Cost & profit', num: 1, w: 11, subs: [
       { k: 'cost', label: 'Cost', asc: 1, get: function (r) { return r.sc && r.sc.proven ? r.sc.cost : null; }, title: 'the identical supplier\u2019s price on AliExpress \u2014 lowest first' },
       { k: 'profit', label: 'Profit', get: function (r) { return r.sc && r.sc.proven ? r.sc.profit : null; }, title: 'actual profit by the better route (CPC or General), as the calculator works it \u2014 highest first' }] },
@@ -27649,7 +27652,7 @@ VIEWS.dashboard = {
     var lines = [head.join(',')].concat(hiSorted(tid, rows, hiFlatCols(HI_COLS)).map(function (r) {
       var sc = r.sc || {}, w = r.win || {}, b = ((r.sup || {}).reader || [])[0] || {}, pace = hiPace(r), ds = r.ds || {};
       return [r.item_id, r.title, r.url, r.price, r.sold, w.s15 >= 0 ? w.s15 : '', w.s30 >= 0 ? w.s30 : '', w.basis || '', pace != null ? pace.toFixed(2) : '', hiDays(r.created), Number(r.competitors) >= 0 ? r.competitors : '', r.kw, r.seller, Number(r.seller_score) >= 0 ? r.seller_score : '', ds.ds, ds.locked ? 'yes' : '', Number(r.deliv_days) >= 0 ? r.deliv_days : '', r.vars || '',
-        b.url || '', b.url ? (b.proof === 'eye' ? 'confirmed by eye' : b.proof === 'photo' ? 'same photo' : 'picture match') : '', sc.proven ? sc.cost : '', sc.proven ? sc.cost_min : '', sc.proven ? sc.cost_max : '', sc.proven ? sc.p_cpc : '', sc.proven ? sc.p_gen : '', sc.proven ? sc.route : '', sc.idea ? 'yes' : '', sc.cost_cap, r.score, r.status || '']
+        b.url || '', b.url ? (b.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (b.pack ? ' (pack size to check)' : '') : '', sc.proven ? sc.cost : '', sc.proven ? sc.cost_min : '', sc.proven ? sc.cost_max : '', sc.proven ? sc.p_cpc : '', sc.proven ? sc.p_gen : '', sc.proven ? sc.route : '', sc.idea ? 'yes' : '', sc.cost_cap, r.score, r.status || '']
         .concat(fv ? [sc.fees, sc.calc ? sc.calc.ads : '', sc.calc ? sc.calc.earn : '', sc.calc_g ? sc.calc_g.earn : ''] : []).map(q).join(',');
     }));
     try {
@@ -27696,8 +27699,8 @@ VIEWS.dashboard = {
      not ours — the proven ones first, then by how they sell — whether its identical supplier is proven yet or not.
      The narrowing boxes work on both. */
   var HI_CHIPS = [
-    ['ident', 'Supplier proven', function (r) { return hiSupRank(r) <= 2; }],
-    ['await', 'Awaiting supplier', function (r) { return hiSupRank(r) >= 3; }],
+    ['ident', 'Supplier proven', function (r) { return hiSupRank(r) <= 1; }],
+    ['await', 'Awaiting supplier', function (r) { return hiSupRank(r) >= 2; }],
     ['eye', 'Picture match to check', function (r) { return hiSupRank(r) === 2; }],
     ['profit', 'Profit at the bar', function (r) { return r.sc && r.sc.proven && r.sc.profit >= hiMinProfit(); }],
     ['idea', 'Ideas', function (r) { return !!(r.sc && r.sc.idea); }],
@@ -27862,7 +27865,7 @@ VIEWS.dashboard = {
     if (!r) { toast('Open it from a list to finalise it.'); return; }
     if (btn) btn.disabled = true;
     var sup = r.sup || {}, sc = r.sc || {}, w = r.win || {};
-    var links = (sup.reader || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url; }).map(function (c) { return { url: c.url, price: c.price_gbp > 0 ? c.price_gbp : '', proof: c.proof }; });
+    var links = (sup.reader || []).filter(function (c) { return c.ship_uk !== 0 && c.match === 'identical' && c.url; }).map(function (c) { return { url: c.url, price: c.price_gbp > 0 && !c.pack ? c.price_gbp : '', proof: c.proof }; });
     var rl = (((HI.data || HI.win || HI.fresh || {}).rules || {})[HI.preset] || {}).label || HI.preset, top = links[0] || null;
     var kw = String(r.kw || '').indexOf('seller:') === 0 || String(r.kw || '').indexOf('prime:') === 0 ? '' : r.kw;
     var fill = {
@@ -27872,7 +27875,7 @@ VIEWS.dashboard = {
         'Total Competitors on main keyword': Number(r.competitors) >= 0 ? String(r.competitors) : '', 'E-Bey Caluclator + £4': Number(r.price) ? Number(r.price).toFixed(2) : '',
         'Product Link 1 Main supplier': links[0] ? links[0].url : '', 'Product Link 2': links[1] ? links[1].url : '', 'Product Link 3': links[2] ? links[2].url : '', 'Source Price': top && top.price ? String(top.price) : '', 'Image Link': r.image || '',
         'Comment': 'Finalised on the Hunting page: score ' + r.score + '/100 (' + rl + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (w.s30 >= 0 ? ' · ' + w.s15 + ' in 15 days, ' + w.s30 + ' in 30 (' + w.basis + ')' : '') +
-          (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : top.proof === 'photo' ? 'same photo' : 'picture match') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') +
+          (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') +
           (sc.proven ? ' · actual profit CPC ' + hiGbp(sc.p_cpc) + ', General ' + hiGbp(sc.p_gen) : '')
       }
     };
@@ -27925,11 +27928,11 @@ VIEWS.dashboard = {
   function hiRowPatch(id, d) {
     var sc = (d.scores || {})[HI.preset] || (d.scores || {}).general; if (!sc) return;
     var idn = (d.reader || []).filter(function (r) { return r.match === 'identical' && r.ship_uk !== 0 && Number(r.price_gbp) > 0; });
-    var lead = (d.reader || []).filter(function (r) { return (r.match === 'close' || r.match === 'title') && r.ship_uk !== 0 && Number(r.price_gbp) > 0; });
+    var lead = (d.reader || []).filter(function (r) { return (r.match === 'check' || r.match === 'close' || r.match === 'title') && r.ship_uk !== 0 && Number(r.price_gbp) > 0; });
     hiPools().forEach(function (rows) { rows.forEach(function (r) {
       if (r.item_id !== id) return;
       r.sc = sc; r.score = sc.score; r.complete = !!sc.proven; r.ds = d.ds || r.ds; r.win = d.win || r.win;
-      r.sup = Object.assign({}, r.sup || {}, { reader: idn.slice(0, 3), lead: lead.slice(0, 2), identical: idn.length });
+      r.sup = Object.assign({}, r.sup || {}, { reader: idn.slice(0, 3), lead: lead.slice(0, 2), identical: idn.length, pack_check: (!sc.proven && idn.some(function (x) { return x.pack; })) ? 1 : 0 });
     }); });
   }
   function hiLoadDetail(id, repaintRow) {
@@ -27940,7 +27943,7 @@ VIEWS.dashboard = {
       var mgmt = hiFeeView() && !!sc.calc, minP = Number(sc.min_profit) || Number(d.min_profit) || 3, ideaP = Number(sc.idea_profit) || Number(d.idea_profit) || 2;
       var price = Number(c.price) || 0, age = hiDays(c.created);
       var readers = (d.reader || []).filter(function (r) { return r.title; });
-      var idn = readers.filter(function (r) { return r.match === 'identical'; }), leads = readers.filter(function (r) { return r.match === 'close' || r.match === 'title'; }), diff = readers.filter(function (r) { return r.match === 'different'; });
+      var idn = readers.filter(function (r) { return r.match === 'identical'; }), leads = readers.filter(function (r) { return r.match === 'check' || r.match === 'close' || r.match === 'title'; }), diff = readers.filter(function (r) { return r.match === 'different'; });
       if (repaintRow) { hiRowPatch(id, d); var tr = document.querySelector('tr[data-row="' + id + '"]'), row = hiRowById(id); if (tr && row) { var tmp = document.createElement('tbody'); tmp.innerHTML = hiProdRow(row, tr.getAttribute('data-n') || ''); var fresh = tmp.firstChild; if (fresh) { tr.parentNode.replaceChild(fresh, tr); fresh.querySelectorAll('[data-hunt]').forEach(function (b) { b.onclick = function () { hiFinalise(id, b); }; }); fresh.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { delete HI.open[id]; if ($('hiBody')) hiPaintBody(); }; }); fresh.querySelectorAll('[data-dec]').forEach(function (b) { b.onclick = function () { hiDecide(id, b.getAttribute('data-dec'), b, null); }; }); } } }
       var money = function (v) { return v == null ? '\u2014' : hiGbp(v); };
       var val = function (label, html) { return '<div class="v"><span>' + label + '</span><b>' + html + '</b></div>'; };
@@ -27967,7 +27970,7 @@ VIEWS.dashboard = {
           '<a class="hu-link" href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><b>' + (r.price_gbp > 0 ? hiGbp(r.price_gbp) : esc(r.price || 'open')) + '</b> on AliExpress \u2197</a><br>' + [r.rating ? r.rating + '\u2605' : '', hiInt(r.sold) + ' sold', r.choice ? 'Choice' : ''].filter(Boolean).join(' \u00b7 ') +
           looked + (r.verdict === 'same' ? '' : '<div class="hi-vd"><button class="minibtn ok" data-vd="same" data-pid="' + hiA(r.pid) + '" title="you looked at both photos: it is the same product">\u2713 Same product</button><button class="minibtn bad" data-vd="diff" data-pid="' + hiA(r.pid) + '" title="it is not the same product: never show or cost it for this listing">\u2717 Not the same</button></div>') + '</div>';
       };
-      h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Picture match</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree; it is costed, and waits for a look by eye. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. A <b>lead</b> (a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
+      h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. Only these two give a cost. <b>Picture match \u00b7 to check</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree: the likeliest supplier, but a lead. A <b>lead</b> (a picture match, a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. <b>Pack size to check</b> = the listing sells a pack the supplier\u2019s page does not name, so its price gives no cost. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
         '<div class="hi-shot me"><div class="h">eBay listing</div>' + (c.image ? '<a href="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l1600.')) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l500.')) + '" alt="" loading="lazy"></a>' : '') + '<b>' + hiGbp(price) + '</b> \u00b7 ' + hiInt(c.sold) + ' sold<br><span style="color:var(--text-3)">' + esc(c.seller || '') + '</span></div>' +
         idn.slice(0, 4).map(shot).join('') +
         (!idn.length ? '<div class="hi-hint" style="max-width:300px;margin:0;align-self:center"><b style="color:var(--text)">No identical supplier proven yet.</b><br>' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + '.' : 'Its AliExpress search by picture is queued \u2014 shortlist it to send it first.') + '</div>' : '') +
@@ -28506,7 +28509,7 @@ VIEWS.dashboard = {
       if (!d) { box.innerHTML = '<div class="spinner"></div>'; return; }
       var rows = (d.rows || []).filter(function (r) { return !r._done; });
       var h = '<div class="hi-row"><span class="hi-stat"><b>' + hiInt(rows.length) + '</b>picture matches to look at</span><span class="hi-stat ok"><b>' + hiInt(d.checked_same) + '</b>confirmed the same</span><span class="hi-stat warn"><b>' + hiInt(d.checked_diff) + '</b>not the same</span>' +
-        hiInfo('What this is', 'A picture match is costed already: it sat in the first six places of AliExpress\u2019s search by picture and its title agrees with the eBay title. This list is the second look, by eye. <b>Same product</b> marks the supplier \u201cconfirmed by eye\u201d. <b>Not the same</b> removes it from the listing for good \u2014 the row then shows no cost until another identical supplier is found. The best-selling listings come first; 60 at a time.') + '</div>';
+        hiInfo('What this is', 'A picture match sat in the first six places of AliExpress\u2019s search by picture and its title agrees with the eBay title. It is the likeliest supplier, but it gives no cost until someone has looked at both photos \u2014 this list is that look. <b>Same product</b> marks the supplier \u201cconfirmed by eye\u201d and the row is costed from then on. <b>Not the same</b> removes it from the listing for good. The best-selling listings come first; 60 at a time.') + '</div>';
       if (!rows.length) h += '<div class="hu-empty">Nothing waits for a look.<span>New picture matches join as the AliExpress reader works through the queue.</span></div>';
       else h += '<div class="hi-pq">' + rows.map(function (r) {
         return '<div class="hi-pqc" data-pq="' + hiA(r.item_id + '|' + r.pid) + '"><div class="ph">' +
@@ -32443,6 +32446,8 @@ VIEWS.dashboard = {
   }
   /* Clear: empties both links, every box the auto-fill filled (boxes the hunter typed stay), the chips and the graphs */
   function huAfClear() {
+    /* 25 Dec: emptying the form ends a one-click run and takes its band away ("Not submitted — …" stood over an empty form) */
+    if (HU_AUTO) { huAutoStop('', ''); } else { huAutoBand('', ''); }
     for (var i = 0; i < HU_FLAT.length; i++) {
       var f = HU_FLAT[i], el = huEl(f.id);
       if (el && HU_AF_SET[f.col] != null && huStr(el.value) === HU_AF_SET[f.col]) { el.value = ''; }
@@ -37011,7 +37016,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A rising product with few sellers is the case to act on; a rising product with many is already a price war.',
           'The outcomes tab is the only honest scorecard: what we approved, and what it actually did.'] },
         { h: 'What is on it', rows: [
-          ['Opportunities \u00b7 Drop-ship winners (opens first)', 'UK listings that sold <b>30+ in 15 days or 60+ in 30 days</b> \u2014 or are under 30 days old and on that pace (Rising) \u2014 from sellers <b>under 50,000 feedback</b> (the Criteria figure), any category, never a product of ours. Shown at once; the Supplier cell shows a supplier only when it sells the <b>identical</b> product (Confirmed by eye \u00b7 Same photo \u00b7 Picture match). Otherwise it says \u201cNo identical supplier yet\u201d, with a lead to check where there is one.'],
+          ['Opportunities \u00b7 Drop-ship winners (opens first)', 'UK listings that sold <b>30+ in 15 days or 60+ in 30 days</b> \u2014 or are under 30 days old and on that pace (Rising) \u2014 from sellers <b>under 50,000 feedback</b> (the Criteria figure), any category, never a product of ours. Shown at once; the Supplier cell shows a supplier only when it sells the <b>identical</b> product (Confirmed by eye \u00b7 Same photo). Otherwise it says \u201cNo identical supplier yet\u201d, with a lead to check where there is one.'],
           ['Opportunities \u00b7 All selling products', 'Every UK listing that has sold <b>5 or more</b> and is not ours \u2014 up to 1,000 at a time, the proven ones first, then by how they sell. A product with no identical supplier yet is still shown, with <b>no cost and no profit</b>: only what the supplier may cost at most for the profit bar.'],
           ['The table', 'Nine columns that fit the screen at 90% and 100% zoom with nothing cut off: Product \u00b7 Price \u00b7 Sold, 30 days, Pace \u00b7 Listed, Competitors \u00b7 Seller, Drop-ship \u00b7 Supplier \u00b7 Cost, Profit \u00b7 Score \u00b7 Decide. Long words wrap downward. <b>The headings stay at the top while you scroll</b>, and an open product keeps a strip of its own figures right under them.'],
           ['Less text', 'The page\u2019s one-line description and its six steps sit behind a small \u201c\u24d8 How it works\u201d beside the title; every explanation on the page is behind a small \u24d8. <b>\u24d8 Rules of this page</b> (beside General / Strict) is the one list of the rules, written from the live Criteria figures.'],
@@ -37020,7 +37025,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Sorting', 'Every heading of every list on this page sorts on a click and shows an arrow. A heading that holds two or three words (Sold \u00b7 30 d \u00b7 Pace) sorts on the word clicked. The first click on Price, Cost, Listed, Competitors and Seller goes <b>lowest first</b>; on Sold, Pace, Profit, Drop-ship and Score <b>highest first</b>; a second click reverses; \u201cList order\u201d puts the list back. On the product lists and on Keywords the <b>whole list</b> is sorted, not only the rows on screen, and the choice is remembered.'],
           ['Narrow boxes', 'Supplier proven \u00b7 Awaiting supplier \u00b7 Picture match to check \u00b7 Profit at the bar \u00b7 Ideas \u00b7 Pays on CPC \u00b7 Pays on General \u00b7 Locked drop shipper \u00b7 Drop-ship seller \u00b7 Winner \u00b7 Rising \u00b7 Listed in 30 days \u00b7 Under 5,000 competitors \u00b7 Found this week \u2014 each with its count. \u201cDownload this list\u201d saves the list as it is sorted and narrowed.'],
           ['The detail (click a product)', 'A strip of the product\u2019s figures that stays under the headings. Photo proof: the eBay photo beside each identical supplier\u2019s photo, then the leads to check, each with <b>\u2713 Same product</b> and <b>\u2717 Not the same</b>. Four boxes \u2014 profit by both routes, what it would earn at other prices, demand, the seller with the three drop-ship signs \u2014 and <b>the seven score parts beside them</b>. Every AliExpress page read is in a closed box underneath.'],
-          ['Proof check', 'Management, Ops Head and Team Lead: the picture matches nobody has looked at yet, best sellers first, both photos side by side. \u201cSame product\u201d makes the supplier proven by eye; \u201cNot the same\u201d removes it for good. The checking agent works through this list too, and its looks are marked as the agent\u2019s.'],
+          ['Proof check', 'Management, Ops Head and Team Lead: the picture matches nobody has looked at yet, best sellers first, both photos side by side. \u201cSame product\u201d makes the supplier proven by eye, and the row is costed from then on; \u201cNot the same\u201d removes it for good. The checking agent works through this list too, and its looks are marked as the agent\u2019s.'],
           ['New & selling', 'UK listings first listed in the last 60 days that already sell: <b>50+ sold</b>, and the promising <b>10\u201349 sold</b>. Boxes: drop-ship sellers only \u00b7 on the winning pace. <b>Demand building</b>: the keywords where several listings under 6 weeks old, from different sellers, are selling at the same time \u2014 the early sign of a product whose demand grows over the coming 2 to 8 weeks.'],
           ['Deep research', 'A hunter types 8\u201310 keywords; each is searched on eBay UK, the best 40 listings\u2019 sold counts read, its Terapeak graphs queued and its listings\u2019 suppliers searched first. At least 10 products a keyword where eBay has them, no upper limit.'],
           ['Seasons', 'A countdown to every UK selling date (Valentine\u2019s, Pancake Day, Mother\u2019s Day, Easter, Father\u2019s Day, the summer holidays, back to school, Halloween, Bonfire Night, Black Friday, Christmas, New Year, Ramadan, Eid, Diwali) with the day a listing must be live by, and Chinese New Year as a supplier-closure warning. Then the UK buying year month by month: seven product ranges and about 32 keywords a month, each with its Terapeak figures and graphs and the UK listings that sell, winners marked. The month to hunt is two ahead.'],
@@ -37033,8 +37038,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] },
         { h: 'How the supplier is found \u2014 the picture search', items: [
           'The reader in Hasib\u2019s signed-in Chrome drops the eBay photo on the camera box of AliExpress\u2019s search bar \u2014 AliExpress\u2019s own search by image \u2014 and reads the first results.',
-          'Each result\u2019s photo is compared with the eBay photo. Three proofs make a supplier <b>identical</b>, and only an identical supplier gives a cost (owner, 25 December): <b>Confirmed by eye</b> \u2014 a person, or the checking agent, looked at the two photos and pressed Same product; <b>Same photo</b> \u2014 the two pictures are under 12% apart, so the seller is using the supplier\u2019s own photo; <b>Picture match</b> \u2014 found by picture in the first 6 places with the titles half alike or more.',
-          'Everything else is a <b>lead</b>: a look-alike found by picture (titles a quarter alike, or photos under 22% apart), a page found by words, or a supplier our team already uses for a similar product. A lead is listed apart to be looked at, <b>never costed and never copied into a hunt</b>. Found by picture but the titles disagree = a different product: never shown.',
+          'Each result\u2019s photo is compared with the eBay photo. Two proofs make a supplier <b>identical</b>, and only an identical supplier gives a cost (owner, 25 December): <b>Confirmed by eye</b> \u2014 a person, or the checking agent, looked at the two photos and pressed Same product; <b>Same photo</b> \u2014 the two pictures are under 12% apart, so the seller is using the supplier\u2019s own photo.',
+          'A <b>picture match</b> \u2014 found by picture in the first 6 places with the titles half alike or more \u2014 is the likeliest supplier but <b>not a proof</b>: on the live board several such pages were another model of the same kind of product, at several times the eBay price they stood under. It is shown as \u201cPicture match \u00b7 to check\u201d, gives no cost, and waits in the Proof check for a look.',
+          '<b>Pack size to check</b>: when the eBay title sells a pack (\u201c16 pcs\u201d, \u201cpack of 6\u201d, \u201c36 pair\u201d) and the identical supplier\u2019s page does not name that pack, the price read there is not the price of what the listing sells \u2014 the supplier is shown, but no cost and no profit until the same pack\u2019s price is read.',
+          'Everything else is a <b>lead</b> too: a look-alike found by picture (titles a quarter alike, or photos under 22% apart), a page found by words, or a supplier our team already uses for a similar product. A lead is listed apart to be looked at, <b>never costed and never copied into a hunt</b>. Found by picture but the titles disagree = a different product: never shown.',
           'A reading someone marked <b>Not the same</b> never counts again, whatever the pictures say; \u201cundo\u201d takes a look back.',
           'Up to three suppliers are kept for a listing: same-photo ones first, then the established ones (4.3+ rating, 300+ sold).',
           'When the picture search finds nothing, the search by words is used. A page found by words is kept only when <b>its own title carries half or more of the eBay title\u2019s words</b>; it is then a <b>lead to check</b>, not a proof, and gives no cost. A page whose title does not agree is <b>not filed, never shown and never gives a cost</b>: the listing waits for its picture search. (Owner, 25 December: a ring and a bracelet had been filed for a heated blanket, because the search in words took the best-selling cards on the page whatever they were.)',
@@ -37073,7 +37080,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Never a product we already list</b>: a title 60%+ alike to anything we have listed or hunted is hidden everywhere on this page.',
           '<b>The sales bar</b> (owner, 24 December): 30+ sold in 15 days or 60+ sold in 30 days. Rising = under 30 days old, 8+ sold and selling 2 or more a day.',
           '<b>Drop shippers, not huge sellers</b>: a seller with 50,000 feedback or more is a big seller (Criteria: \u201cBig seller above\u201d) and is left out of the winners and the Sellers tab. The drop-ship score (0\u2013100) reads the feedback count, the brand, the Top Rated badge, the delivery promise and whether the identical product is on AliExpress; 55+ shows the Drop-ship badge.',
-          '<b>The supplier must be the identical product</b> (owner, 25 December): confirmed by eye, the same photo, or a picture match whose title agrees. <b>Only an identical supplier gives a cost and a profit</b>; a look-alike, a page found by words or a supplier of a similar product is a lead to check and is never costed or copied into a hunt.',
+          '<b>The supplier must be the identical product</b> (owner, 25 December): confirmed by eye, or the same photo. <b>Only an identical supplier gives a cost and a profit</b>, and only at the price of the same pack; a picture match nobody has looked at, a look-alike, a page found by words or a supplier of a similar product is a lead to check and is never costed or copied into a hunt.',
           '<b>The profit is the company calculator\u2019s actual profit</b>, to the penny, by both routes (CPC and General); there is no separate fee setting on this page. Hunters see price, cost and actual profit; the fee lines are for Management and Ops Head.',
           '<b>\u00a33 is the bar, not an absolute</b>: \u00a32 to \u00a33 with proven demand is shown as an Idea (Criteria: \u201cIdea from \u00a3\u201d).',
           '<b>The product is always presented</b>: a UK listing with 5+ sold that is not ours is on the board even before its supplier is proven \u2014 with no cost. Near-identical listings fold into one (\u201c+N alike\u201d).',

@@ -909,6 +909,8 @@
   }
   /* Clear: empties both links, every box the auto-fill filled (boxes the hunter typed stay), the chips and the graphs */
   function huAfClear() {
+    /* 25 Dec: emptying the form ends a one-click run and takes its band away ("Not submitted — …" stood over an empty form) */
+    if (HU_AUTO) { huAutoStop('', ''); } else { huAutoBand('', ''); }
     for (var i = 0; i < HU_FLAT.length; i++) {
       var f = HU_FLAT[i], el = huEl(f.id);
       if (el && HU_AF_SET[f.col] != null && huStr(el.value) === HU_AF_SET[f.col]) { el.value = ''; }

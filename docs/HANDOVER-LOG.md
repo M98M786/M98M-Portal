@@ -2617,3 +2617,56 @@ three identical suppliers are known; whether a finalised hunt may go with one id
 to set. The checking agent is a scheduled Claude task on the owner's PC (four looks a day; Mondays the fee page): it
 files `hiVerdict` with `agent: 1` only when sure, and `hiAgentNote`. More eBay calls than 4,400 a day needs eBay's
 Application Growth Check (owner's decision), never a second application.
+
+---
+
+## 2026-12-25 04:45 UTC · WINDOWS · Hunting, proven live: picture matches are leads (not costs), pack-size guard, four page calls routed
+
+**Why.** The 04:15 batch was checked on the live portal in the owner's own Chrome, as he asked. Three things were wrong
+there that the local harness could not show:
+
+1. **Four of the page's new calls answered "unknown action"** — `hiStatus`, `hiDemand`, `hiProofQueue` and
+   `hiVerdict` were not on the shell's list of engine actions (`ENGINE_ACTIONS` in `src/shell.html`), so the page sent
+   them to the sheet backend. The Research status box, Demand building, the Proof check tab and the Same / Not the
+   same buttons were dead on live. All four are on the list now, with `hiAgentNote` for the checking agent.
+2. **"Picture match" was not identical.** Of the 12 products the live board showed as proven, 9 stood on a picture
+   match (first six places of AliExpress's search by picture, titles half alike), and their costs gave it away:
+   £19.60 under a £10.99 shoe rack, £71.19 under a £35.99 heated blanket, £21.79 / £291.19 / £133.19 as the "same"
+   trolley. Often the same kind of product, not the same product (and where it is the same, nobody had looked). The
+   three that stood on the same photo had consistent prices. So `hiMatchOf` now calls such a reading **`check`** — "Picture match · to check" — a lead that gives no
+   cost and waits in the Proof check for a look; `HI_SUP_IDENT` is "confirmed by eye, or the same photo" and nothing
+   else. The proof queue is unchanged (it was already exactly these readings).
+3. **A pack's price.** "16 PCS magic copybook" at £8.41 stood on an identical supplier at £1.23 — the supplier page's
+   lowest option, one book. `hiPackQty` reads the pack a title sells ("16 pcs", "pack of 6", "36 pair", "2x …",
+   "… x2"; sizes and measures are not packs); when the eBay title sells a pack the supplier's page does not name
+   (`hiPackDiffers`), the reading stays identical and is shown, flagged "Pack size to check", and gives **no cost**.
+
+**What changed.** `engine/worker.js`: `hiMatchOf` (`check`), `HI_SUP_IDENT`, `hiProofOf` (eye / photo), new
+`hiPackQty`, `hiPackDiffers`, `hiSupSettle` (the one place a listing's readings become cost / min / max / leads /
+`pack_check`), `hiSupplierFor` ends in it, `hiSupNorm(sup, title)` judges a picture kept on a listing by today's rule
+(its picture matches become `check`), `hiSupRow` and `hiCandidate` carry `pack`, the board's `lead` list carries
+`check` first, the drop-ship test gives 12 points for a picture match not yet confirmed. No DDL, no cron change.
+`frontend/view-huntIntel.js`: the `check` pill and lead line, "Pack size to check", the Supplier sort and the narrow
+boxes (Supplier proven = eye or same photo; Picture match to check = the lead), the proof card and Proof check
+wording, the download and the hunt hand-over (a pack-flagged supplier travels as a link without a source price).
+`frontend/view-hunting2.js`: Clear ends a one-click run and takes its band away. `frontend/view-instructions.js`: the
+huntDesk entry says the two proofs, the picture match as a lead, the pack rule. The unit-test suite: two new tests
+(cost only from eye / same photo and the same pack, fresh and kept; every engine call of the page is routed and has
+its route) and three pins moved to the new truth.
+
+**Proven live before this went out (build 20261225-0414, owner's Chrome, Management).** Board 255 rows in 1.0 s;
+table 1,951 px in a 2,045 px page, no sideways scroll; `hiTrackMore` by hand: 76 sold counts in 21.9 s (16 second
+reads, 60 first reads); seller profiles: 7 written (the delivery promise is a new column — it fills with every scan
+and read from now on); proof queue 27 pairs, each with both photos; Demand building 11 groups; **Finalise & hunt on a
+live product**: the hunt page opened, both links filled, the research ran by itself in 25 s, and it stopped with "Not
+submitted — … 2 required box(es) are still empty: Product Link 2, Product Link 3" — nothing was filed, and the form
+was emptied again.
+
+**Checks.** The engine test on an in-memory database passes with the new rule (a same-photo reading costs the row,
+its picture match is a lead; "Not the same" leaves the row with no cost; the checking agent's "Same product" costs
+it by eye and is filed as the agent's); the hunting suite tests pass under node in CRLF and LF; `node --check` on
+every changed file. `scripts/adtool-check.sh` needs macOS and was not run on this PC.
+
+**For the next hand.** Proven rows drop for a while (12 → the same-photo ones) and climb again as the Proof check
+is worked — by the checking agent four times a day, and by anyone with the tab. That is the honest number: a row is
+costed only when the product is known to be the same.

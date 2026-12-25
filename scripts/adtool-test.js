@@ -7161,10 +7161,13 @@ function run(argv) {
       realKept = M.hiAgree(blanket, ring.title) === 0 && M.hiAgree(blanket, bracelet.title) === 0 && M.hiAgree(blanket, wool.title) < 50 && M.hiAgree(blanket, real.title) >= 50 && M.hiMatchOf(real, blanket) === 'title';
       /* the bar is half the eBay title's words, on the stored measure too; with no eBay title at hand an unmeasured reading is never a match */
       bar = M.HI_TITLE_BAR === 50 && M.hiMatchOf(words('x', { sim: 49 })) === 'different' && M.hiMatchOf(words('x', { sim: 50 })) === 'title' && M.hiMatchOf(ring) === 'different' && M.hiMatchOf(ring, blanket) === 'different';
-      /* what the picture search found is untouched: same photo = identical however it was found, a top place whose
-         title agrees = identical, a quarter of the words = close, else a different product that stays listed (greyed) */
+      /* what the picture search found: same photo = identical however it was found; a top place whose title agrees =
+         a picture match TO CHECK (25 Dec, read off the live board: such readings cost far more than the eBay price
+         they stood under — the same kind of product, not the same product — so they give no cost until looked at);
+         a quarter of the words = close, else a different product that stays listed (greyed) */
       const pic = (more) => words('Some other title entirely', Object.assign({ src: 'image', img_rank: 2 }, more));
-      picture = M.hiMatchOf(words('x', { pd: 5 }), blanket) === 'identical' && M.hiMatchOf(pic({ sim: 60 })) === 'identical' && M.hiMatchOf(pic({ sim: 30, img_rank: 9 })) === 'close' && M.hiMatchOf(pic({ sim: 3, pd: 40 })) === 'different' &&
+      picture = M.hiMatchOf(words('x', { pd: 5 }), blanket) === 'identical' && M.hiMatchOf(pic({ sim: 60 })) === 'check' && M.hiMatchOf(pic({ sim: 60, verdict: 'same' })) === 'identical' && M.hiMatchOf(pic({ sim: 60, pd: 3, verdict: 'diff' })) === 'different' &&
+        M.hiMatchOf(pic({ sim: 30, img_rank: 9 })) === 'close' && M.hiMatchOf(pic({ sim: 3, pd: 40 })) === 'different' &&
         M.hiReadings([pic({ sim: 3, pd: 40 })], blanket).length === 1 && M.hiReadings([pic({ sim: 3, pd: 40 })], blanket)[0].match === 'different';
     }
     t('hunting suppliers: a ring, a bracelet and a car light found by a search in words are not the suppliers of a heated blanket \u2014 they are dropped, and the one page whose title carries half of the listing\u2019s words stays as a title match', !!M && junkGone && realKept, why || { junkGone, realKept });
@@ -7178,23 +7181,67 @@ function run(argv) {
       file.indexOf('const ok = ok0.filter(c => byPic(c) || (own && hiAgree(own.title, c.title) >= HI_TITLE_BAR));') >= 0 && file.indexOf('dropped: ok0.length - ok.length') >= 0 &&
       (src.match(/hiFileSupplierCands\(/g) || []).length === 3 &&
       sup.indexOf('const rows = hiReadings(readerCands, c.title);') >= 0 && sup.indexOf('if (out.reader.length) out.match = out.reader[0].match;') >= 0 &&
-      src.indexOf('const readerM = hiReadings(reader, c.title).sort(') >= 0 && (src.match(/hiMatchOf\(/g) || []).length === 2 &&
+      src.indexOf('const readerM = hiReadings(reader, c.title).sort(') >= 0 && (src.match(/hiMatchOf\(/g) || []).length === 3 &&
       scan.indexOf("get('SearchText')") >= 0 && scan.indexOf('if (c.ag >= 0.4) rel.push(c);') >= 0 && scan.indexOf('top: rel.slice(0, 8)') >= 0 && scan.indexOf('top: cards.slice(0, 8)') < 0 &&
       scan.indexOf('rel.sort((x, y) => (y.ag - x.ag) ||') >= 0 && src.indexOf('s = scanOnce(D, f.contentWindow, q);') >= 0 &&
       fin.indexOf('const rel = s.top.filter((c) => agree(q, c.title) >= 0.4), good = rel.filter(bar), rest = rel.filter((c) => good.indexOf(c) < 0);') >= 0 && fin.indexOf('s.top.filter(bar)') < 0, null);
     /* the board's own lists ask the database the same rule, and the readings filed before the agreement was measured
        are measured once (nothing is deleted), ahead of the call budget, until none is left */
     /* 25 Dec 2026 (owner: "the AliExpress item must be the same item as the eBay one — nothing else is costed"): the
-       board's lists count a reading as a supplier only when it is the IDENTICAL product — confirmed by eye, the same
-       photo, or a picture match whose title agrees — and a reading a person marked "not the same" never counts. What
-       can merely be a supplier (HI_SUP_REAL) is a lead, and the second hourly run (:47) reads sold counts only. */
-    t('hunting suppliers: the board\u2019s lists count a reading only when it is the identical product (by eye, the same photo, or a picture match whose title agrees \u2014 never one marked not the same), and the readings filed unmeasured are measured once from their two titles \u2014 kept, never deleted \u2014 until none is left',
+       board's lists count a reading as a supplier only when it is the IDENTICAL product — confirmed by eye, or the
+       same photo — and a reading a person marked "not the same" never counts. A picture match whose title agrees is
+       the proof check's queue, not a supplier (the same day, read off the live board). What can merely be a supplier
+       (HI_SUP_REAL) is a lead, and the second hourly run (:47) reads sold counts only. */
+    t('hunting suppliers: the board\u2019s lists count a reading only when it is the identical product (confirmed by eye, or the same photo \u2014 never one marked not the same, and never a picture match nobody has looked at), and the readings filed unmeasured are measured once from their two titles \u2014 kept, never deleted \u2014 until none is left',
       src.indexOf('const HI_SUP_REAL = "(s.sim < 0 OR (s.pd >= 0 AND s.pd <= 22) OR s.sim >= " + HI_TITLE_BAR + " OR ((s.img_rank > 0 OR s.src LIKE \'image%\') AND s.sim >= 25))";') >= 0 &&
-      src.indexOf('const HI_SUP_IDENT = "(s.verdict = \'same\' OR (s.verdict != \'diff\' AND ((s.pd >= 0 AND s.pd <= 12) OR (s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50))))";') >= 0 &&
+      src.indexOf('const HI_SUP_IDENT = "(s.verdict = \'same\' OR (s.verdict != \'diff\' AND s.pd >= 0 AND s.pd <= 12))";') >= 0 &&
+      src.indexOf("AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50 AND c.location = 'GB'") >= 0 &&
       src.indexOf('AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + ")') >= 0 &&
       old.indexOf("WHERE s.sim < 0 AND s.pid != 'none' LIMIT 4000") >= 0 && old.indexOf('UPDATE hi_supplier_cands SET sim = ?3 WHERE item_id = ?1 AND pid = ?2 AND sim < 0') >= 0 &&
       old.indexOf("if (rows.length < 4000) await hiMetaSet(env, 'sup:measured', '1');") >= 0 && old.indexOf("if (done && done.v === '1') return { left: 0 };") >= 0 && old.indexOf('DELETE') < 0 &&
       src.indexOf('if (!only && !more) { try { out.measured = await hiMeasureOld(env); }') >= 0 && src.indexOf('out.measured = await hiMeasureOld(env)') < src.indexOf('const b = await hiBudget(env);', src.indexOf('async function hiTrack(env, opts) {')), null);
+    /* 25 Dec 2026, the live board an hour after "identical only" went out: the suppliers filed as a "picture match"
+       cost £19.60 under a £10.99 listing and £71.19 under a £35.99 one. A cost now comes only from a reading
+       confirmed by eye or carrying the same photo, whose price is for the pack the listing sells; a picture kept on a
+       listing from before is judged again by this rule; and every call the Hunting page makes reaches the engine. */
+    (() => {
+      let P = null, whyP = '';
+      try {
+        const line = (name) => src.split(/\r?\n/).find(l => l.indexOf(name) === 0) || '';
+        const fn = (name) => { const i = src.indexOf(name); return src.slice(i, src.indexOf('\n}', i) + 2); };
+        P = new Function(line('const HI_STOP = {') + '\n' + line('const HI_SPELL = {') + '\n' + fn('function hiWordKey(w) {') + '\n' + fn('function hiAgree(ebayTitle, supTitle) {') + '\n' +
+          line('const HI_TITLE_BAR = ') + '\n' + line('function hiViaPic(r) {') + '\n' + fn('function hiMatchOf(r, ebayTitle) {') + '\n' + line('function hiProofOf(r) {') + '\n' + fn('function hiPackQty(t) {') + '\n' +
+          line('function hiPackDiffers(ebayTitle, supTitle) {') + '\n' + fn('function hiSupSettle(out) {') + '\n' + fn('function hiSupNorm(sup, ebayTitle) {') + '\n return { hiPackQty, hiPackDiffers, hiSupSettle, hiSupNorm, hiProofOf };')();
+      } catch (e) { whyP = String((e && e.message) || e); }
+      let pack = false, settle = false, norm = false;
+      if (P) {
+        const q = P.hiPackQty;
+        pack = q('16 PCS MAGIC PRACTICE COPYBOOK') === 16 && q('36 PAIR OVER DOOR HANGING SHOE RACK 12 TIER') === 36 && q('Garden Solar Stake Lights 6 Pack Warm White') === 6 && q('Set of 4 Dining Chairs') === 4 &&
+          q('2x Car Seat Covers') === 2 && q('Towels x2') === 2 && q('Pack of 12 Pens') === 12 && q('100pcs Cable Ties') === 100 &&
+          q('LED Strip 5M RGB 10 x 15 cm') === 0 && q('Yoga Mat 183 x 61cm') === 0 && q('USB C Cable 2M 100W') === 0 && q('12V 5A Adaptor') === 0 && q('4 in 1 Tool') === 0 && q('1 Pair Socks') === 0 && q('2026 Cat Water Fountain 2.2L') === 0 &&
+          P.hiPackDiffers('16 PCS MAGIC PRACTICE COPYBOOK', 'Magic Practice Copybook Reusable') === true && P.hiPackDiffers('16 PCS MAGIC PRACTICE COPYBOOK', '16pcs Magic Copybook') === false &&
+          P.hiPackDiffers('Magic Practice Copybook', '4 PCS Magic Copybook') === false;
+        const rd = (more) => Object.assign({ pid: 'p', match: 'identical', price_gbp: 2, ship_uk: 1, rating: 4.8, sold: 900, pd: 3, img_rank: 1, sim: 70, verdict: '', title: 'x' }, more || {});
+        const a = P.hiSupSettle({ reader: [rd({ price_gbp: 2.5 }), rd({ price_gbp: 1.9 }), rd({ match: 'check', price_gbp: 9 })], matches: [] });
+        const b = P.hiSupSettle({ reader: [rd({ match: 'check', price_gbp: 19.6 })], matches: [] });
+        const c = P.hiSupSettle({ reader: [rd({ pack: 1 })], matches: [] });
+        const d = P.hiSupSettle({ reader: [], matches: [] });
+        settle = a.cost === 2.5 && a.cost_min === 1.9 && a.cost_max === 2.5 && a.cost_src === 'identical' && a.source === 'reader' && a.proof === 'photo' && a.identical === 2 && a.leads === 1 && a.pack_check === 0 &&
+          b.cost === -1 && b.source === 'lead' && b.cost_src === '' && b.identical === 0 && b.leads === 1 &&
+          c.cost === -1 && c.source === 'lead' && c.pack_check === 1 && c.identical === 1 &&
+          d.cost === -1 && d.source === 'none';
+        /* a kept picture from before: its "picture match" (pd 55) becomes a lead to check, its same photo keeps the cost,
+           one confirmed by eye keeps it at any distance, and a pack the supplier's page does not name gives none */
+        const kept = (reader) => P.hiSupNorm({ cost: 5, cost_src: 'identical', source: 'reader', reader, matches: [] }, '16 PCS MAGIC PRACTICE COPYBOOK');
+        const k1 = kept([rd({ pd: 55, price_gbp: 19.6 })]), k2 = kept([rd({ pd: 1, title: '16 pcs magic copybook' })]), k3 = kept([rd({ pd: 55, verdict: 'same', title: '16pcs copybook' })]), k4 = kept([rd({ pd: 1, title: 'Magic Copybook' })]);
+        norm = k1.cost === -1 && k1.reader[0].match === 'check' && k1.source === 'lead' && k2.cost === 2 && k2.proof === 'photo' && k3.cost === 2 && k3.proof === 'eye' && k4.cost === -1 && k4.pack_check === 1 && k4.reader[0].pack === 1;
+      }
+      t('hunting suppliers: a cost comes only from a reading confirmed by eye or carrying the same photo \u2014 a picture match nobody has looked at is a lead, on a fresh reading and on a picture kept from before \u2014 and never from a price that is not for the pack the listing sells', !!P && pack && settle && norm, whyP || { pack, settle, norm });
+      const page = readFile('frontend/view-huntIntel.js') + readFile('frontend/view-huntDesk.js');
+      const used = Array.from(new Set((page.match(/api\('hi[A-Za-z]+'/g) || []).map(x => x.slice(5, -1))));
+      const lost = used.filter(a => shellSrc.indexOf("'" + a + "'") < 0 || src.indexOf('\n  ' + a + ': {') < 0);
+      t('hunting page: every engine call the page makes is on the shell\u2019s list of engine actions and has its route in the engine (four were not, and answered "unknown action")', used.length >= 20 && lost.length === 0 && shellSrc.indexOf("'hiAgentNote'") >= 0, lost);
+    })();
   })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a
