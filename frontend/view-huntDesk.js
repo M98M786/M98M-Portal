@@ -105,10 +105,12 @@
     prefetch: function () { return hdCount(); },
     badge: function () { return (STATE.counts && STATE.counts.huntDesk) || 0; },
     render: function () {
-      return '<div class="hgroup enter d1"><h1>Hunting <span class="goldtext">dashboard &amp; intelligence</span></h1>' +
-          '<span class="sub">UK drop-ship winners found, matched to their supplier by picture, and costed by the company calculator</span>' +
+      /* 25 Dec 2026 (owner: "the tagline and the strip of steps are an eyesore — wrap them into a small icon"): the
+         page's one-line description and its six steps sit behind a small "i" beside the title, closed until asked for */
+      return '<div class="hgroup enter d1" style="flex-wrap:wrap"><h1>Hunting <span class="goldtext">dashboard &amp; intelligence</span></h1>' +
+          '<details class="hi-i" style="margin-left:10px"><summary title="what this page does, in six steps \u2014 click to read">\u24d8 How it works</summary><div>UK drop-ship winners found, matched to their identical supplier by picture, and costed by the company calculator.' +
+            '<div class="hd-flow" style="margin:8px 0 0"><span>1 \u00b7 eBay UK scanned every hour</span><i>\u2192</i><span>2 \u00b7 sold counts read twice an hour, every option added up</span><i>\u2192</i><span>3 \u00b7 30 in 15 days or 60 in 30 = winner</span><i>\u2192</i><span>4 \u00b7 its photo searched on AliExpress: the identical product only</span><i>\u2192</i><span>5 \u00b7 actual profit by the company calculator, CPC and General</span><i>\u2192</i><span>6 \u00b7 Finalise &amp; hunt</span></div></div></details>' +
           '<button class="minibtn" id="hdRefresh" style="margin-left:auto">Refresh</button></div>' +
-        '<div class="hd-flow enter d1"><span>1 \u00b7 eBay UK scanned every hour</span><i>\u2192</i><span>2 \u00b7 sold counts read, every option added up</span><i>\u2192</i><span>3 \u00b7 30 in 15 days or 60 in 30 = winner</span><i>\u2192</i><span>4 \u00b7 its photo searched on AliExpress</span><i>\u2192</i><span>5 \u00b7 profit by the company calculator</span><i>\u2192</i><span>6 \u00b7 Hunt this</span></div>' +
         '<div id="hdWait"></div>' +
         '<div class="hi-row" id="hdTabs" style="margin-bottom:12px"></div>' +
         '<div id="hdPane"></div>';

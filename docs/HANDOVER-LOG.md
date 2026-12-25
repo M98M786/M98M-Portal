@@ -2538,3 +2538,82 @@ product listed in the last hour can show once more before the next hourly pass m
 take about 2.8 s whenever they are rebuilt (every 3 minutes per engine): `took.list_ms` now names the statement. The
 bar is one figure, `HI_TITLE_BAR`; the reader's pre-filter (0.4 of the search words) is looser on purpose, the engine
 decides. Title agreement is a lead, never a proof: only the picture search proves the identical product.
+
+## 2026-12-25 04:15 UTC · WINDOWS · Hunting: identical supplier only, actual profit by both routes, 3x the sold-count reads, seller profiles and locks, pinned table, one-click Finalise & hunt (owner, 25 Dec)
+
+**What the owner asked (25 Dec, one batch, one deploy).** The AliExpress item must be the SAME item as the eBay one and
+nothing else may be costed; "multifold" more data and as many drop shippers as possible recognised, locked and
+profiled; a live agent behind it; less text on the page; the profit shown the way the hunters' working calculator shows
+it, with General and CPC both for management; a table that fits at 90% and 100% zoom with the headings always in view;
+the seven score boxes beside the four; one click to finalise a product into a submitted hunt. Also: "£3 is not
+absolute" (£2–£3 with demand = an idea), the drop shipper's tell signs (many categories, hundreds of listings, delivery
+from 5–7 / 7–10 days), new listings as the early sign of demand, and eBay's fee page kept in step.
+
+**Engine (`engine/worker.js`, `engine/crons.json`).**
+- *Identical only.* `HI_SUP_IDENT`: a reading is a supplier when a person marked it same, or (not marked different)
+  the photos are within 12, or it sits in the first six picture places with half the title's words. Only these give a
+  cost; look-alikes, pages found by words and fleet/hunt matches are LEADS (`sup.lead`, `sup.matches`), never costed
+  and never copied into a hunt. An unproven row carries `cost_cap` (what the supplier may cost for the bar) and no
+  profit. New columns on `hi_supplier_cands`: `verdict`, `verdict_by`, `verdict_at` (schema `2026-12-25.1`,
+  fingerprint `407-19434931`). Routes `hiVerdict` (same / diff / undo; `agent: 1` records the checking agent as the
+  one who looked) and `hiProofQueue` (the picture matches nobody has looked at, best sellers first).
+- *Actual profit, two routes.* `hiCalc(S, cat, cost, cpc, adRate)` now ends on the calculator's last line
+  (`vat_hmrc`, `actual`). Every proven row carries `p_cpc` (click cost per order from Criteria `ad_cost`, £2 before
+  VAT, no promoted fee) and `p_gen` (promoted at Criteria `general_rate`, 10%, no click cost), `route` = the better,
+  `profit` = its figure. `idea_profit` (General 2, Strict 3): from there up to `min_profit` a row with proven demand
+  is `idea: 1`. Fee lines (`calc`, `calc_g`, `fees`, `ad_cost`) go to Management / Ops Head only (`hiFeeView`).
+- *More data.* A second tracker run each hour in its own slot `47 * * * *` (`hiTrackMore`, 76 reads) beside the :13
+  run (44): 120 sold counts an hour, about 2,880 a day (was 1,056). Scan 20 → 18 keywords an hour; shop reads 2 → 8
+  an hour. Planned 3,936 of the 4,000 calls the hourly jobs may use (`HI_BG_CALLS`); 4,000–4,400 stay for people
+  (`HI_DAILY_CALLS`); the last 600 of eBay's 5,000 are never touched. The board shows every UK listing with 5+ sold
+  that is not ours (`HI_BOARD_SOLD`), up to 1,000 rows (`HI_BOARD_ROWS`), read with an explicit column list.
+- *Seller profiles and locks.* `hiSellerScore`: top categories, listings, share of listings whose delivery promise
+  starts 4+ working days out (`HI_SLOW_DAYS`, England's bank holidays skipped), feedback size → 0–100. Locked = a read
+  of the seller's own shop scoring 65+ with the slow-delivery sign and one of the other two. `hiSellerProfiles` walks
+  the held listings four times a day (inside the :47 run) and writes only sellers whose figures changed; a shop read
+  pages through a big shop (`page`) and adds up to 60 new listings a read. `hiDropship` on each row reads the profile.
+- *Status, demand.* `hiStatus` (calls, lanes, proofs, sellers, the agent's and the fee check's last note),
+  `hiDemand` (listings under 6 weeks old that sell, grouped by keyword: several sellers at once = demand building),
+  `hiAgentNote` (Management / Ops Head: `agent` or `fees`).
+
+**Page (`frontend/view-huntIntel.js`, `view-huntDesk.js`, `view-calculator.js`, `view-hunting2.js`).**
+- Nine fixed columns (`table-layout:fixed`, words wrap downward): fits 1,366 to 2,304 px with no sideways scroll.
+  Headings are `position:sticky` at minus the main area's own padding (`--hi-top`, measured again on resize/zoom); an
+  open product keeps a strip of its figures right under them (`--hi-headh`).
+- Detail: photo proof (identical first, then leads, each with Same product / Not the same), a 2 × 2 of profit by
+  both routes · what-if · demand · seller signs, the seven score parts in a side column, page reads in a closed box.
+- Hunters see price, AliExpress cost and actual profit (CPC and General); Management / Ops Head see every fee line
+  for both routes and the browser's own re-check against `OC_CALC.sum(...).actual` (`ocSum` now returns `vatS`,
+  `actual`).
+- Text folded: the tagline and the six steps are behind "ⓘ How it works"; "ⓘ Rules of this page" is built from the
+  live Criteria; every explanation is a closed `details.hi-i`. New: Proof check tab (Management, Ops Head, Team Lead),
+  Demand building box in New & selling, seller profile columns and a Locked box, a Research status box.
+- *Finalise & hunt* (every row and the open product): writes `m98m:hiPrefill2` with `auto: 1`, identical suppliers'
+  links only. Product hunting 2 fills the form, puts both links in Auto-fill (the AliExpress one first, so the eBay
+  link's arrival starts the whole run) and `huAutoTick` submits ONCE through `huSubmit` when the run has ended and
+  every `huRequiredCols()` box is full. Anything else stops it with the reason in the band `#huAutoBand`: boxes still
+  empty (named), a hunted-before or policy warning, the hunter typing, the research not starting. A refused save puts
+  the sent boxes back (`autoCols`).
+
+**eBay fee page.** `https://www.ebay.co.uk/help/selling/fees-credits-invoices/fees-business-sellers?id=4809` ("Last
+updated on 1 December, 2026") read on 25 Dec and held against the calculator's 47 rows: every rate the calculator
+carries equals the page. Three narrow exceptions on the page are not in the calculator and were NOT added (owner's
+call): trainers at £100+ (7%), Everything Else › Memorials & Funerals (11.9%), NFTs (5%).
+
+**What was verified before the push.** The real engine on an in-memory database (identical-only costing, both routes,
+role stripping, verdicts, the proof queue, shop reads with paging and lock, profiles, status, demand): all pass. The
+owner's screenshot line (£29.99, Clothes 11.9%, supplier £13.89, CPC) gives £6.97 in the engine and on the page; 846
+engine-vs-page comparisons of the actual profit agree to the penny. Suite: one new test (actual profit, both routes)
+and three pins moved to the new truth (`!only && !more`, `HI_SUP_IDENT`); the nine hunting tests pass under node in
+CRLF and LF; cron map = `crons.json` (36); DDL fingerprint = the constant; `adtool-sqlcheck.py` OK. The page was run
+on the engine's own answers in a local harness at 1,366 and 1,536 px, hunter and management: no cell overflows, the
+heading sticks exactly at the top, the strip exactly under it; Finalise & hunt in three cases (two boxes missing →
+stops and names them; all full → one submit, form emptied, candidate marked hunted; hunted before → stops).
+
+**For the next hand.** The picture search is still one product about every 10 minutes (AliExpress's robot check), so
+proofs grow by 40–50 a day until the AliExpress API is in: most rows will say "No identical supplier yet" for a
+while, by design. Auto-submit needs Product Link 2 and 3 like any new-item hunt, so it completes by itself only when
+three identical suppliers are known; whether a finalised hunt may go with one identical supplier is the owner's rule
+to set. The checking agent is a scheduled Claude task on the owner's PC (four looks a day; Mondays the fee page): it
+files `hiVerdict` with `agent: 1` only when sure, and `hiAgentNote`. More eBay calls than 4,400 a day needs eBay's
+Application Growth Check (owner's decision), never a second application.

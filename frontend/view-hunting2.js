@@ -252,6 +252,9 @@
   })();
 
   VIEW_CSS.push(
+    /* 25 Dec 2026: the band of a hunt finalised on the Hunting page (running / saved / stopped, and why) */
+    '.hu-auto{border:1px solid var(--gold-a);border-radius:12px;padding:10px 14px;margin:10px 0;font-size:12.5px;font-weight:700;line-height:1.55;background:rgba(233,169,60,.08);color:var(--text)}' +
+    '.hu-auto.ok{border-color:var(--ok);background:rgba(16,185,129,.08)}.hu-auto.stop{border-color:var(--warn);background:rgba(255,159,67,.08)}.hu-auto .minibtn{margin-left:8px}.hu-auto ul{margin:4px 0 0;padding-left:18px;font-weight:600}' +
     /* 19 Dec 2026: source chips under auto-filled boxes + the Terapeak graphs panel */
     '.hu-src{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:5px}' +
     '.hu-src-k{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3,#8a93a6);margin-right:2px}' +
@@ -551,6 +554,7 @@
                 return '<button type="button" class="hu-dcard" data-dept="' + huAttr(d.key) + '"><b>' + esc(d.label) + '</b>' +
                   '<ul>' + d.bullets.map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul></button>';
               }).join('') + '</div></div>' +
+            '<div id="huAutoBand" class="hu-auto" style="display:none"></div>' +
             '<div class="hu-sec" id="huAfSec"><div class="hu-sec-h"><b>Auto-fill from two links</b>' +
               '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below; type an exact phrase and Terapeak researches that phrase</span></div>' +
               '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
@@ -619,22 +623,32 @@
       } catch (e) {}
       /* 19 Dec 2026: "Hunt this" on Hunting intelligence pre-fills the form with the candidate (title, keyword,
          category, prime link and price, competitor count, supplier links where the fleet or the reader knows
-         them). The hunter completes Terapeak and the rest; on submit the candidate is marked hunted with the id. */
+         them). The hunter completes Terapeak and the rest; on submit the candidate is marked hunted with the id.
+         25 Dec 2026 (owner: "finalise a product with a click — its information goes to the hunt page by itself and
+         is submitted per the hunting submission criteria"): a product FINALISED there (fill.auto) arrives with its
+         identical suppliers only; both links go into Auto-fill, whose run starts by itself, and huAutoStart then
+         submits the hunt once every required box is full. What the Hunting page handed over counts as auto-filled,
+         so the better figure from the research (Terapeak, the supplier's live price, the written title) replaces it. */
       try {
         var hp = localStorage.getItem('m98m:hiPrefill2');
         if (hp) {
           localStorage.removeItem('m98m:hiPrefill2');
           var fill = JSON.parse(hp);
           if (fill && fill.columns) {
+            if (fill.auto) { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; } HU_AF = null; HU_AF_SET = {}; HU_AF_SRC = {}; huResetForm(); }
             HU_DEPT = 'Consistent'; huApplyDept();
             huFillFromRec(fill.columns, false);
+            if (fill.auto) { Object.keys(fill.columns).forEach(function (c) { var hv = huStr(fill.columns[c]); if (hv && c !== 'Comment') { HU_AF_SET[c] = hv; } }); }
             HU_HI_ITEM = huStr(fill.item_id);
             huCalcSoon();
-            /* 20 Dec: the eBay link goes into Auto-fill too, so the eBay side and Terapeak research start at once;
-               pasting the AliExpress link then runs the supplier read and the writing */
-            var ae = huEl('huAfEbay');
+            /* 20 Dec: the eBay link goes into Auto-fill too, so the eBay side and Terapeak research start at once.
+               25 Dec: the identical supplier's link goes in FIRST, so the eBay link's arrival starts the whole run
+               (supplier read, Terapeak, the writing) without a press */
+            var ae = huEl('huAfEbay'), aa = huEl('huAfAli');
+            if (aa && fill.auto && fill.autofill_ali) { aa.value = fill.autofill_ali; }
             if (ae && fill.autofill_ebay) { ae.value = fill.autofill_ebay; ae.dispatchEvent(new Event('input', { bubbles: true })); }
-            toast('Pre-filled from Hunting intelligence — paste the AliExpress main supplier link in Auto-fill, check every block, then Submit.');
+            if (fill.auto) { huAutoStart(fill); }
+            else { toast('Pre-filled from Hunting intelligence — paste the AliExpress main supplier link in Auto-fill, check every block, then Submit.'); }
           }
         }
       } catch (e) {}
@@ -655,6 +669,109 @@
     HU_TIME_TOKEN = ''; HU_HI_ITEM = '';
     if (tok) { api('hiTimeMark', { phase: 'end', token: tok, hunt_id: huStr(huntId) }).catch(function () {}); }
     if (item && huStr(huntId)) { api('hiDecide', { item_id: item, status: 'hunted', hunt_id: huStr(huntId) }).catch(function () {}); }
+  }
+
+  /* 25 Dec 2026 (owner: "finalise a product with a click — all its information goes to the hunt page by itself and is
+     submitted per the hunting submission criteria"). A product finalised on the Hunting page arrives with everything
+     known and both links in Auto-fill, whose run starts by itself. This watcher waits for that run and then submits
+     ONCE, exactly as a press on Submit would — the same required boxes, the same number check, the same duplicate and
+     policy-violation checks — and only when every required box is full. When the research has ended and a box is
+     still empty, when a check raises a warning, or when the hunter types in the form, it stops and says exactly what
+     is needed: nothing is ever submitted half-filled. The saved hunt goes to the review queue like any other. */
+  var HU_AUTO = null, HU_AUTO_SNAP = null, HU_AUTO_SENT = false;
+  function huAutoBand(html, kind) {
+    var el = huEl('huAutoBand'); if (!el) { return; }
+    el.style.display = html ? '' : 'none';
+    el.className = 'hu-auto' + (kind ? ' ' + kind : '');
+    el.innerHTML = html || '';
+    var x = huEl('huAutoStop');
+    if (x) { x.onclick = function () { huAutoStop('<b>Stopped.</b> Check the boxes and press Submit yourself when you are ready.'); }; }
+  }
+  function huAutoStop(html, kind) {
+    if (HU_AUTO && HU_AUTO.timer) { clearInterval(HU_AUTO.timer); }
+    HU_AUTO = null;
+    huAutoBand(html || '', kind || 'stop');
+  }
+  /* what a press on Submit would refuse now: every required box that is empty, and a price box without a number */
+  function huAutoMissing() {
+    var need = huRequiredCols(), miss = [], i, f;
+    for (i = 0; i < need.length; i++) { if (!huValue(need[i])) { f = huFieldFor(need[i]); miss.push((f && f.label) || need[i]); } }
+    for (i = 0; i < HU_PRICE_COLS.length; i++) {
+      if (huValue(HU_PRICE_COLS[i]) && huFirstNumber(huValue(HU_PRICE_COLS[i])) === null) { f = huFieldFor(HU_PRICE_COLS[i]); miss.push(((f && f.label) || HU_PRICE_COLS[i]) + ' (needs a number)'); }
+    }
+    return miss;
+  }
+  function huAutoList(miss) { return '<ul>' + miss.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>'; }
+  function huAutoStart(fill) {
+    if (HU_AUTO && HU_AUTO.timer) { clearInterval(HU_AUTO.timer); }
+    HU_AUTO = { t0: Date.now(), timer: 0 }; HU_AUTO_SENT = false;
+    HU_AUTO_SNAP = { item: huStr(fill.item_id) };          /* marks the form as holding a finalised product (huSubmit keeps its boxes safe) */
+    if (!fill.autofill_ali) {
+      huAutoStop('<b>Finalised from the Hunting page \u2014 but no identical supplier is proven for this product yet.</b> The eBay research has started by itself. Paste the AliExpress main supplier link in Auto-fill (the same product only), complete the boxes and press Submit.', 'stop');
+      return;
+    }
+    huAutoBand('<b>Finalising this hunt\u2026</b> the research runs by itself (eBay, Terapeak, the supplier, the writing). The hunt is submitted once every required box is full' +
+      (Number(fill.identical) < 3 ? ' \u2014 ' + (Number(fill.identical) || 1) + ' identical supplier(s) came with it, so Product Link ' + (Number(fill.identical) >= 2 ? '3 is' : '2 and 3 are') + ' yours to add' : '') +
+      '. <button type="button" class="minibtn" id="huAutoStop">Stop \u2014 I will submit myself</button>', 'run');
+    HU_AUTO.timer = setInterval(huAutoTick, 2000);
+  }
+  function huAutoTick() {
+    var a = HU_AUTO; if (!a) { return; }
+    if (!huEl('huAfSec')) { clearInterval(a.timer); HU_AUTO = null; return; }          /* the hunter left the page */
+    var af = HU_AF, el = Date.now() - a.t0, miss = huAutoMissing(), st = (af && af.stages) || {};
+    var runEnded = !!(af && af.doneMs);                                               /* suppliers + writing done, or failed */
+    var tpEnded = !!(af && (af.tpShown || st.tp || (af.tpJob && af.tpJob.status === 'error'))) || el > 600000;
+    if (!miss.length && runEnded) {
+      /* every required box is full and the research has ended: one submit, the form's own checks included */
+      clearInterval(a.timer); HU_AUTO = null;
+      HU_AUTO_SENT = true;
+      huAutoBand('<b>Every required box is full \u2014 submitting the hunt\u2026</b>', 'run');
+      /* the form is complete: the research's late look for Terapeak stops, so it cannot pour into the emptied form */
+      if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
+      huSubmit.call(huEl('huSend'));
+      /* a duplicate or policy warning keeps the form as it is: say so instead of pressing a second time */
+      var n = 0, w = setInterval(function () {
+        n++;
+        if (!HU_AUTO_SENT || !huEl('huAfSec')) { clearInterval(w); return; }          /* saved (or refused: the save's own note shows) */
+        if (!huValue('Title')) { clearInterval(w); return; }                           /* the form emptied: the save is on its way */
+        var db = huEl('huDupBand'), pb = huEl('huPvBand');
+        var dup = !!(db && db.style.display !== 'none' && /REJECTED before|hunted before/.test(db.textContent || ''));
+        var pv = !!(pb && pb.style.display !== 'none' && /POLICY WARNING/.test(pb.textContent || ''));
+        if (!dup && !pv && n < 60) { return; }                                         /* the checks are still answering */
+        clearInterval(w); HU_AUTO_SENT = false;
+        huAutoBand('<b>Not submitted by itself \u2014 ' + (pv ? 'this kind of item had a policy violation before' : dup ? 'this product was hunted before' : 'the checks did not answer') + '.</b> ' + (pv || dup ? 'Read the note on the form; if the product is right, press Submit yourself.' : 'Press Submit yourself.'), 'stop');
+      }, 1000);
+      return;
+    }
+    if (af && af.status === 'error' && runEnded && miss.length) {
+      huAutoStop('<b>Not submitted \u2014 the supplier read could not finish.</b> Still empty:' + huAutoList(miss) + 'Fill these, then press Submit.', 'stop'); return;
+    }
+    if (runEnded && tpEnded && miss.length) {
+      huAutoStop('<b>Not submitted \u2014 the research has finished and ' + miss.length + ' required box(es) are still empty:</b>' + huAutoList(miss) + 'Fill these, then press Submit.', 'stop'); return;
+    }
+    if (!af && el > 45000) {
+      huAutoStop('<b>Not submitted \u2014 the research did not start.</b> Press Auto-fill, then Submit when the boxes are full.' + (miss.length ? ' Still empty:' + huAutoList(miss) : ''), 'stop'); return;
+    }
+    if (el > 720000) {
+      huAutoStop('<b>Not submitted \u2014 the research is taking too long.</b>' + (miss.length ? ' Still empty:' + huAutoList(miss) : '') + ' Fill what is missing, then press Submit.', 'stop');
+    }
+  }
+  /* a save has landed: a finalised hunt says so in its band; a band left from a stopped run is cleared */
+  function huAutoSaved(id) {
+    if (HU_AUTO_SENT) {
+      HU_AUTO_SENT = false;
+      huAfClear(); huAfMsg('');                    /* the two links and the finished run leave with the hunt they made */
+      huAutoBand('<b>Hunt saved' + (huStr(id) ? ' \u00b7 ' + esc(huStr(id)) : '') + '</b> \u2014 finalised from the Hunting page and now in the review queue. It is on your list below.', 'ok');
+    }
+    else if (huEl('huAutoBand') && huEl('huAutoBand').style.display !== 'none' && !HU_AUTO) { huAutoBand('', ''); }
+  }
+  /* the hunter's own typing takes the form back: nothing is submitted over a person's edit */
+  if (!window.__huAutoTyped) {
+    window.__huAutoTyped = 1;
+    document.addEventListener('input', function (ev) {
+      if (!HU_AUTO || !ev.isTrusted || !ev.target || !ev.target.closest || !ev.target.closest('#mainView')) { return; }
+      huAutoStop('<b>You changed a box \u2014 the hunt will not submit itself.</b> Press Submit when you are ready.', 'stop');
+    }, true);
   }
 
   /* 19 Dec 2026 (owner): hunt auto-fill. The hunter pastes the prime eBay link and the AliExpress link; huntAutofill
@@ -1270,6 +1387,10 @@
     if (ovEl && String(ovEl.value).trim()) { payload.override_note = String(ovEl.value).trim(); }
     var revId = HU_REVISING, revTitle = HU_REV_TITLE;
     if (revId) { payload.hunt_id = revId; huSetRevise(null); }
+    /* a product finalised on the Hunting page (its eBay item is in the prime link): what is being sent is kept, so a
+       refused save can put every box back */
+    var autoSnap = HU_AUTO_SNAP, autoCols = (!revId && autoSnap && autoSnap.item && String(payload.columns['Ebay Link'] || '').indexOf(autoSnap.item) >= 0) ? payload.columns : null;
+    HU_AUTO_SNAP = null;
     huResetForm();
     HU_AF_SET = {}; HU_AF_SRC = {}; huAfChips({}); huAfTerapeak(null);   // the next hunt starts without the last one's chips
     huCalcIdle(revId ? 'Revision sent. The projection follows your next hunt.' : 'Submitted. The projection follows your next hunt.');
@@ -1277,6 +1398,7 @@
     api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res) {
       if (typeof draftClear === 'function') { draftClear('hunting2'); }
       if (!revId) { huTimeEnd(res && res.hunt_id); }
+      huAutoSaved(res && res.hunt_id);
       toast(revId ? (res && res.in_place
           ? 'Updated · ' + huStr(res.hunt_id) + ' — sent to the listing desk (stays approved)'
           : 'Revised · ' + huStr(res.hunt_id) + ' is back in the review queue')
@@ -1295,6 +1417,9 @@
       var restore = function (note) {
         if (typeof draftRestore === 'function') { draftRestore('hunting2'); }
         if (revId) { huFillFromRec(HU_MINE[revId], true); huSetRevise(revId, revTitle); }
+        /* a finalised product's boxes were filled by the page, not typed, so the draft keeper holds none of them: what
+           was sent goes back into every box that is empty */
+        if (autoCols) { huFillFromRec(autoCols, true); HU_AUTO_SNAP = autoSnap; HU_AUTO_SENT = false; huCalcSoon(); huAutoBand('<b>' + esc(note) + '</b> Every box is back as it was; press Submit to try again.', 'stop'); }
         toast(note);
       };
       /* 11 Sept: Google's front door under evening peak answers with an HTML error page — the
@@ -1323,6 +1448,7 @@
             if (typeof draftClear === 'function') { draftClear('hunting2'); }
             toast(revId ? 'Saved ✓ — the revision landed and is back in the review queue.'
               : 'Saved ✓ — your hunt landed. It is on your list below.');
+            huAutoSaved('');
             huLoadMine();
           } else {
             /* Verified missing → ONE automatic resubmit before giving the form back. Safe by
@@ -1331,6 +1457,7 @@
             api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res2) {
               if (typeof draftClear === 'function') { draftClear('hunting2'); }
               toast('Saved ✓ on the retry · ' + huStr(res2.hunt_id));
+              huAutoSaved(res2 && res2.hunt_id);
               huLoadMine();
             }).catch(function () {
               restore('NOT saved after a retry — ' + msg + ' · your typing is restored.');

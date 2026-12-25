@@ -7000,6 +7000,19 @@ function run(argv) {
     /* the owner's own worked line: £29.99 in Home, Furniture & DIY → £4.89 of eBay fees with VAT; £2.63 of ads → £3.16 with VAT */
     const ex = ready ? E.hiCalc(29.99, 0, 11.4, 2.63) : {};
     t('hunting profit = the company calculator: £29.99 in the first category costs £4.89 of eBay fees with VAT, £2.63 of ads costs £3.16, and £11.40 of stock leaves £10.55', ready && ex.deduct === 4.89 && ex.cpc_tot === 3.16 && ex.earn === 25.1 && ex.net === 10.55, why || ex);
+    /* 25 Dec 2026 (owner's screenshot of the hunters' working calculator: £29.99 in Clothes, Shoes & Accessories at
+       11.9%, the supplier at £13.89, the CPC tab → £6.97 ACTUAL profit). The sum now runs on to that calculator's
+       last line — the VAT due to HMRC taken off the net — and it is worked by both routes: click ads (CPC), and
+       General promoted listings at a rate. Both runtimes are held against each other on that last line too. */
+    const ci25 = ready ? OC.cats.findIndex(c => /Clothes, Shoes/i.test(c.n)) : -1;
+    const shot = ci25 >= 0 ? E.hiCalc(29.99, ci25, 13.89, 2, 0) : {}, shotO = ci25 >= 0 ? OC.sum(29.99, OC.cats[ci25], 13.89, 2, 0) : {};
+    const actBad = []; let nAct = 0;
+    if (ready && !catBad.length) for (let i = 0; i < OC.cats.length; i++) for (const S of [4.5, 9.99, 14.99, 29.99, 59.5, 500.01]) for (const r of [[3.2, 2, 0], [round2(S * 0.4), 0, 10], [round2(S * 0.4), 0, 6.5]]) {
+      const e = E.hiCalc(S, i, r[0], r[1], r[2]), o = OC.sum(S, OC.cats[i], r[0], r[1], r[2]); nAct++;
+      if (e.actual !== round2(o.actual) || e.vat_hmrc !== round2(o.vatS) || e.net !== round2(o.net)) actBad.push([i, S, r[0], r[1], r[2], e.actual, round2(o.actual)]);
+    }
+    t('hunting profit = the company calculator: the ACTUAL profit (net less the VAT due to HMRC) agrees to the penny by the CPC route and by the General route on every category, and the owner\'s screenshot line — £29.99, Clothes at 11.9%, supplier £13.89, CPC — gives £6.97',
+      ready && ci25 >= 0 && shot.actual === 6.97 && round2(shotO.actual) === 6.97 && nAct > 800 && !actBad.length, why || { screenshot: shot.actual, page: shotO.actual, compared: nAct, differ: actBad.slice(0, 4) });
     const titles = ['LED Strip Lights 5M RGB Colour Changing', 'Magsafe Phone Case for iPhone 15', 'Dog Paw Cleaner Cup', 'Garden Hose Reel Wall Mounted', 'Car Seat Gap Organiser', 'Watch Strap 20mm Silicone', 'Camping Lantern Rechargeable', 'Yoga Mat Non Slip', 'Baby Nappy Changing Mat', 'Extension Lead 4 Gang', 'A Thing No Rule Names'];
     const pickBad = ready ? titles.filter(x => OC.pick(x) !== E.hiCalcFromTitle(x)) : titles;
     t('hunting profit = the company calculator: a title picks the same category in the engine as on the calculator page', ready && !pickBad.length, why || pickBad);
@@ -7114,7 +7127,8 @@ function run(argv) {
       track.indexOf('const fleet = await hiFleetIndex(env, true);') >= 0 && cards.indexOf('fleet = await hiFleetIndex(env, true);') >= 0 &&
       src.indexOf('fleet = await hiFleetIndex(ctx.env, !!c.our_match);') >= 0 && src.indexOf('if (fleet.own) out.own_v = 2;') >= 0, null);
     t('hunting start-up: the hourly part runs ahead of the call budget, checks every UK listing whose sold count is read and that is not marked ours, and its marks stand only when our own titles were read and no listing was left out',
-      track.indexOf('if (!only) { try { out.start = await hiStartHourly(env); }') >= 0 && track.indexOf('out.start = await hiStartHourly(env)') < track.indexOf('const b = await hiBudget(env);') &&
+      /* 25 Dec 2026: the tracker has a second run each hour (:47, sold-count reads only); the hourly part stays with the :13 run */
+      track.indexOf('if (!only && !more) { try { out.start = await hiStartHourly(env); }') >= 0 && track.indexOf('out.start = await hiStartHourly(env)') < track.indexOf('const b = await hiBudget(env);') &&
       hourly.indexOf("FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND our_match = '' AND status != 'ended' LIMIT 150000") >= 0 &&
       hourly.indexOf('const st = await hiStartFill(env, { force: true });') >= 0 && hourly.indexOf('await hiOwnIndex(env, st.fleet);') >= 0 &&
       hourly.indexOf('if (st.fleet.own.length && live.length < 150000) {') >= 0 && hourly.indexOf('if (st.ok) out.kept = await hiStartPut(env, st);') >= 0 &&
@@ -7170,12 +7184,17 @@ function run(argv) {
       fin.indexOf('const rel = s.top.filter((c) => agree(q, c.title) >= 0.4), good = rel.filter(bar), rest = rel.filter((c) => good.indexOf(c) < 0);') >= 0 && fin.indexOf('s.top.filter(bar)') < 0, null);
     /* the board's own lists ask the database the same rule, and the readings filed before the agreement was measured
        are measured once (nothing is deleted), ahead of the call budget, until none is left */
-    t('hunting suppliers: the board\u2019s lists count a reading only when it can be a supplier, and the readings filed unmeasured are measured once from their two titles \u2014 kept, never deleted \u2014 until none is left',
+    /* 25 Dec 2026 (owner: "the AliExpress item must be the same item as the eBay one — nothing else is costed"): the
+       board's lists count a reading as a supplier only when it is the IDENTICAL product — confirmed by eye, the same
+       photo, or a picture match whose title agrees — and a reading a person marked "not the same" never counts. What
+       can merely be a supplier (HI_SUP_REAL) is a lead, and the second hourly run (:47) reads sold counts only. */
+    t('hunting suppliers: the board\u2019s lists count a reading only when it is the identical product (by eye, the same photo, or a picture match whose title agrees \u2014 never one marked not the same), and the readings filed unmeasured are measured once from their two titles \u2014 kept, never deleted \u2014 until none is left',
       src.indexOf('const HI_SUP_REAL = "(s.sim < 0 OR (s.pd >= 0 AND s.pd <= 22) OR s.sim >= " + HI_TITLE_BAR + " OR ((s.img_rank > 0 OR s.src LIKE \'image%\') AND s.sim >= 25))";') >= 0 &&
-      src.indexOf('AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_REAL + ")') >= 0 &&
+      src.indexOf('const HI_SUP_IDENT = "(s.verdict = \'same\' OR (s.verdict != \'diff\' AND ((s.pd >= 0 AND s.pd <= 12) OR (s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50))))";') >= 0 &&
+      src.indexOf('AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + ")') >= 0 &&
       old.indexOf("WHERE s.sim < 0 AND s.pid != 'none' LIMIT 4000") >= 0 && old.indexOf('UPDATE hi_supplier_cands SET sim = ?3 WHERE item_id = ?1 AND pid = ?2 AND sim < 0') >= 0 &&
       old.indexOf("if (rows.length < 4000) await hiMetaSet(env, 'sup:measured', '1');") >= 0 && old.indexOf("if (done && done.v === '1') return { left: 0 };") >= 0 && old.indexOf('DELETE') < 0 &&
-      src.indexOf('if (!only) { try { out.measured = await hiMeasureOld(env); }') >= 0 && src.indexOf('out.measured = await hiMeasureOld(env)') < src.indexOf('const b = await hiBudget(env);', src.indexOf('async function hiTrack(env, opts) {')), null);
+      src.indexOf('if (!only && !more) { try { out.measured = await hiMeasureOld(env); }') >= 0 && src.indexOf('out.measured = await hiMeasureOld(env)') < src.indexOf('const b = await hiBudget(env);', src.indexOf('async function hiTrack(env, opts) {')), null);
   })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {
     /* the gate, in this exact shape, in every family that has an isolate flag: the flag first (a

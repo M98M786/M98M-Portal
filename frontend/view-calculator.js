@@ -190,7 +190,11 @@
   /* The sum itself, in one place (24 Dec 2026, owner: "use the company calculator to drive your calculation"):
      ocCalc prints it, and the Hunting page asks for it through window.OC_CALC — one formula, never a copy.
      S = the final sale price, cat = a CATS entry, ali = the supplier cost, cpc = the ad cost per order ex VAT,
-     adRate = the Promoted General %. Every line is the one ocCalc always worked. */
+     adRate = the Promoted General %. Every line is the one ocCalc always worked.
+     25 Dec 2026 (owner: "show the profit the way the hunters' working calculator shows it"): the sum runs on to that
+     calculator's last two lines — vatS, the VAT due to HMRC (20% of the sale less the VAT already paid on the fees,
+     the supplier's cost and the clicks), and actual = net - vatS, the ACTUAL profit. Two more figures, nothing
+     that was there has moved. */
   function ocSum(S, cat, ali, cpc, adRate) {
     S = Number(S) || 0; ali = Number(ali) || 0; cpc = Number(cpc) || 0; adRate = Number(adRate) || 0;
     var fvf = ocTierFee(S, cat.t);
@@ -203,7 +207,8 @@
     var earn = S - deduct;
     var cpcTot = cpc * 1.2;
     var net = earn - ali - cpcTot;
-    return { fvf: fvf, perOrder: perOrder, reg: reg, adFee: adFee, feesEx: feesEx, feeVAT: feeVAT, deduct: deduct, earn: earn, cpcTot: cpcTot, net: net };
+    var vatS = S * 0.20 - deduct * 0.20 - ali * 0.20 - cpc * 0.20;
+    return { fvf: fvf, perOrder: perOrder, reg: reg, adFee: adFee, feesEx: feesEx, feeVAT: feeVAT, deduct: deduct, earn: earn, cpcTot: cpcTot, net: net, vatS: vatS, actual: net - vatS };
   }
   window.OC_CALC = { cats: OC_FLAT, tier: ocTierFee, pick: ocAutoPick, sum: ocSum };
 
