@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261226-0134. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261226-0140. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -6001,10 +6001,10 @@ view-adtool-itemcampaigns.js — Advertising · Where each listing advertises (o
 
 Engine actions: adsPauseListing, adtoolItemCampaigns, campaignRemoveItem
 
-### Listing revisions — `adtoolListingRevisions`
+### Listing update — `adtoolListingRevisions`
 File: `frontend/view-adtool-listingrevisions.js` · Who: Management, Ops Head
 
-view-adtool-listingrevisions.js — Advertising Tool · Listing revisions (owner, 24 Dec 2026). "Whatever revisions you do, all of it is on record: which item ids you were given, how many you did today, yesterday and this month, when the first revision was done, when the second, and the ones you were given and did not revise, with the reason." The revision agent's track record, in two parts: OLD listings the lists the owner gives the agent; the agent writes them down itself (adsListingRevisionsPush) NEW listings the portal's own hand-overs: the keyword campaign at launch, 72 hours, 7 days Everything here is the engine's answer (adtoolListingRevisions). Read-only: the page sends nothing to eBay and changes nothing. Management and Ops Head. This file's own prefix is lrv-.
+view-adtool-listingrevisions.js — Advertising Tool · Listing update (owner, 24 Dec 2026; reworked 26 Dec 2026). 24 Dec: "Whatever revisions you do, all of it is on record: which item ids you were given, how many you did today, yesterday and this month, when the first revision was done, when the second, and the ones you were given and did not revise, with the reason." 26 Dec: "Name it Listing Update. Make two of it, one SQR campaign and one Smart, and show the ones you revised in each separately: what was given, when it was given, and what is next. And the main thing: which revisions are coming on which day; in the next 3, 4 or 5 days, on which day how many listings come for revision, and of which type." COMING UP on top: one count per day and type for seven days, what waits now, and the listings behind each count SQR CAMPAIGN revised with its keyword campaign: the rows of a list marked SQR, a new listing's campaign at launch and its second revision at 7 days SMART revised and kept in the campaign it is in: the rows of a list marked "keep it", and a new listing's first revision at 72 hours Everything here is the engine's answer (adtoolListingRevisions); the kind of a row is the engine's (adtLrKind). Read-only: the page sends nothing to eBay and changes nothing. Management and Ops Head. This file's own prefix is lrv-.
 
 Engine actions: adtoolListingRevisions
 
@@ -9094,21 +9094,22 @@ Every letter the system has written — what broke, on which day, with the numbe
 - Pricing and advertising letters should be handled within 2 hours, everything else within 6; the overdue ones go to Management in one digest a day.
 - Between 10:00 and 23:00 UK, an account with no order for over an hour rings as sleeping.
 
-### Listing revisions
-The revision agent’s track record: every listing it was given, what it did and when, and why not when it did nothing.
+### Listing update
+What is coming for revision and on which day; and the revision agent’s track record in two parts, SQR campaign and Smart: every listing it was given, what it did and when, and why not when it did nothing.
 
-*Who: Management and Ops Head · Figures from: The agent’s own record (two tables it writes through the sync key) and the PPC rules’ hand-over record · Checked 24 Dec 2026*
+*Who: Management and Ops Head · Figures from: The agent’s own record (two tables it writes through the sync key), and the PPC rules’ hand-over record with its due times · Checked 26 Dec 2026*
 
-1. **A list is given, or a new listing falls due** — The owner sends item ids to the revision agent, or the portal hands a new listing over at launch, 72 hours or 7 days.
+1. **A list is given, or a new listing falls due** — The owner sends item ids to the revision agent, marked SQR or keep it; or the portal hands a new listing over at launch, 72 hours or 7 days.
 2. **It is written down at once** — The list and every listing on it are on the page as Waiting before any work starts.
 3. **The agent does the work** — Research, the proposal, the owner’s go, the revision on eBay, and the campaign work that goes with it.
 4. **Was the listing changed?** — Each listing ends in one of two states, never left blank.
    - Changed → Revised, with the time, the title before and after, and the campaign
    - Not changed → Not revised, with the reason
-5. **You read the record** — Today, yesterday and the month at the top; each list with its listings; each listing with its first and second revision.
+5. **You read the page** — Coming up at the top: what falls due on which day, by type. Then the record in two parts, SQR campaign and Smart: what was given, when, what was done, and what is next.
 
 **The rules**
 - Nothing is dropped from a list quietly. A listing given and not revised stays on the page with its reason.
+- The page forecasts; the rules decide. A day in Coming up is the day the rules’ own clock gives. The hand-over itself is made by the rules.
 - The page only reads. It sends nothing to eBay and changes no ad, no campaign and no rule.
 - Only the revision agent writes the record, through the sync key. Nobody edits it on the page.
 - A revised title rests for 30 days; the page shows the day each one comes free.
@@ -9117,9 +9118,21 @@ The revision agent’s track record: every listing it was given, what it did and
 - Advertising portal: under Management.
 - Main portal: in the pinned pages of the management accounts.
 
+**Coming up, at the top of the page**
+- What it shows: One count for each day and each type of revision, for seven UK days starting today, with what is waiting now before them and what falls later after them. Press a number, a day or a tile to see the listings behind it.
+- Waiting now: Handed over by the portal, or given in a list, and not done yet.
+- Campaign to build: A new listing with no pay-per-click ad yet: the agent builds its keyword campaign. Known one day ahead only: tomorrow’s are the listings that went live today, which the portal hands over at 00:05.
+- First revision, 72 hours: A new listing falls due 72 hours after 06:00 of its first morning.
+- Second revision, 7 days: A new listing falls due 7 days after 06:00 of its first morning.
+- Earlier, or not at all: The rules hand a listing over before its day when the £5 of its stage is used up. A listing whose own campaign returns 5 or more is not handed over. One that ends, or is protected as a top seller, drops out.
+- Reviews and resting titles: The 14-day review of a list revision, and the titles that come free after 30 days, are counted beside the revisions and never added into them.
+- Sunday: Marked in red. It is not a working day: what falls due on it waits for Monday.
+
 **The two parts**
-- Old listing revisions: The lists the owner gives the revision agent. The agent writes each list down when it is given, and each listing again with what was done and when, or with the reason it was not revised.
-- New listing revisions: The portal’s own hand-overs of a new listing: its keyword campaign at launch, the first revision at 72 hours, the second at 7 days. Read from the PPC rules’ own record; this page never writes it.
+- SQR campaign: The listing is revised with its keyword campaign from the search report: the rows of a list the owner marks SQR, the campaign built for a new listing at launch, and its second revision at 7 days.
+- Smart: The listing is revised and kept in the campaign it is in: the rows of a list the owner marks keep it, and a new listing’s first revision at 72 hours.
+- How a row gets its part: On a list the campaign work the agent recorded says it: a keyword campaign built is SQR campaign, kept in the same campaign is Smart. Where no campaign work is on record, what was asked says it. A new listing goes by its hand-over.
+- In each part: What was given and when, what was done, and what is next: for a list its review days and the day its titles come free; for a new listing its next due time.
 - One listing, both parts: The find box takes an item id and shows every time the listing was given and every revision of it, whichever part it came by.
 
 **What each word means**
@@ -9134,6 +9147,7 @@ The revision agent’s track record: every listing it was given, what it did and
 - New campaign, Same campaign: New campaign: the listing was moved into a keyword (SQR) campaign of its own, and its old ads were taken out. Same campaign: it was kept where it was.
 - Title rests until: A changed title is left alone for 30 days from the day of the revision.
 - Review due: About 14 days after a revision the agent looks at the listing again. The page shows the day; whether the review was carried out is not on record here.
+- What is next: For a listing from a list: its review day and the day its title comes free. For a new listing: where the rules hold it now, and its next due time.
 - Time not recorded: A list run before 24 December 2026: the day it was given is known, the time is not, so no given-to-revised time is worked out for it.
 
 **The clock**
@@ -9143,10 +9157,13 @@ The revision agent’s track record: every listing it was given, what it did and
 - The agent’s record: Written when a list is given and again when its work is finished, so a list given a minute ago is already on the page.
 
 **If a figure looks wrong**
+- Coming up is a forecast from the rules’ own due times. A listing can come earlier (its £5 used up), not at all (its own campaign returns 5 or more), or drop out (ended, or protected).
+- A due time that has passed counts as today: the rules hand the listing over at their next pass, and it then moves to Waiting now.
+- Campaigns to build show a dash for tomorrow: the portal is not handing new listings over, and the line under the table says why.
 - A list shows fewer listings on record than were given: the same item id was in the list twice, or the agent has not written every row yet. The list’s own row shows both numbers.
 - Orders before and after a revision are a count and never a cause: price, season, stock and advertising moved in the same days.
 - A revision missing from the latest 200 is under its list, under its day in the chart, or under its item id in the find box.
-- Campaigns built, on the new-listing part, counts the keyword campaigns built at launch and those built at a 72-hour or 7-day hand-over; the tile says each apart.
+- Keyword campaigns built, on the SQR campaign part, counts those built from the lists, at a 7-day revision and at launch; the tile says each apart.
 - A list older than 24 December 2026 was written from the agent’s own log after the fact. Where the log does not say what was given and not done, the list says so.
 
 ## Advertising

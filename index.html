@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261226-0134';
+var BUILD = '20261226-0140';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -7895,25 +7895,32 @@ VIEW_CSS.push(
 })();
 
 /* ---------- view-adtool-listingrevisions.js ---------- */
-/* view-adtool-listingrevisions.js — Advertising Tool · Listing revisions (owner, 24 Dec 2026).
- * "Whatever revisions you do, all of it is on record: which item ids you were given, how many you did today, yesterday
- * and this month, when the first revision was done, when the second, and the ones you were given and did not revise,
- * with the reason." The revision agent's track record, in two parts:
- *   OLD listings  the lists the owner gives the agent; the agent writes them down itself (adsListingRevisionsPush)
- *   NEW listings  the portal's own hand-overs: the keyword campaign at launch, 72 hours, 7 days
- * Everything here is the engine's answer (adtoolListingRevisions). Read-only: the page sends nothing to eBay and
- * changes nothing. Management and Ops Head. This file's own prefix is lrv-. */
+/* view-adtool-listingrevisions.js — Advertising Tool · Listing update (owner, 24 Dec 2026; reworked 26 Dec 2026).
+ * 24 Dec: "Whatever revisions you do, all of it is on record: which item ids you were given, how many you did today,
+ * yesterday and this month, when the first revision was done, when the second, and the ones you were given and did not
+ * revise, with the reason."
+ * 26 Dec: "Name it Listing Update. Make two of it, one SQR campaign and one Smart, and show the ones you revised in each
+ * separately: what was given, when it was given, and what is next. And the main thing: which revisions are coming on
+ * which day; in the next 3, 4 or 5 days, on which day how many listings come for revision, and of which type."
+ *   COMING UP     on top: one count per day and type for seven days, what waits now, and the listings behind each count
+ *   SQR CAMPAIGN  revised with its keyword campaign: the rows of a list marked SQR, a new listing's campaign at launch
+ *                 and its second revision at 7 days
+ *   SMART         revised and kept in the campaign it is in: the rows of a list marked "keep it", and a new listing's
+ *                 first revision at 72 hours
+ * Everything here is the engine's answer (adtoolListingRevisions); the kind of a row is the engine's (adtLrKind).
+ * Read-only: the page sends nothing to eBay and changes nothing. Management and Ops Head. This file's own prefix is lrv-. */
 (function () {
   var ROLES = ['Management', 'Ops Head'];
-  var LR = { data: null, err: '', part: 'old', q: '', timer: null, lists: {}, openList: '', panel: null, openTab: 'not_revised', pick: 'all', jump: '' };
+  var LR = { data: null, err: '', part: 'sqr', q: '', timer: null, lists: {}, openList: '', panel: null, openTab: 'not_revised', pick: 'all', jump: '', up: { when: 'now', type: '' }, upAll: false };
   VIEW_CSS.push(
-    '.lrv-top{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0 0 14px}.lrv-top.four{grid-template-columns:repeat(4,minmax(0,1fr))}' +
-    '@media(max-width:1250px){.lrv-top{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:900px){.lrv-top,.lrv-top.four{grid-template-columns:repeat(2,minmax(0,1fr))}}' +
+    '.lrv-top{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:0 0 14px}.lrv-top.four{grid-template-columns:repeat(4,minmax(0,1fr))}.lrv-top.five{grid-template-columns:repeat(5,minmax(0,1fr))}' +
+    '@media(max-width:1250px){.lrv-top,.lrv-top.five{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:900px){.lrv-top,.lrv-top.four,.lrv-top.five{grid-template-columns:repeat(2,minmax(0,1fr))}}' +
     '.lrv-tile{border:1px solid var(--gold-line);border-radius:12px;padding:12px 14px;background:var(--panel-2)}' +
     '.lrv-tile .k{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:800}' +
     '.lrv-tile .v{font-size:26px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}' +
     '.lrv-tile .s{font-size:11px;color:var(--text-2);font-weight:600;margin-top:2px;line-height:1.35}' +
     '.lrv-tile.ok .v{color:var(--ok)}.lrv-tile.hot .v{color:var(--bad)}.lrv-tile.gold .v{color:var(--gold-a)}.lrv-tile.go{cursor:pointer}.lrv-tile.go:hover{border-color:var(--gold-line-hi)}' +
+    '.lrv-tile.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
     '.lrv-seg{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 12px}' +
     '.lrv-segb{flex:1 1 300px;text-align:left;border:1px solid var(--gold-line);border-radius:12px;padding:12px 16px;background:var(--panel-2);color:var(--text);cursor:pointer;font:inherit}' +
     '.lrv-segb b{display:block;font-size:15px}.lrv-segb span{display:block;font-size:11.5px;color:var(--text-2);margin-top:3px;font-weight:600;line-height:1.35}' +
@@ -7922,8 +7929,11 @@ VIEW_CSS.push(
     '.lrv-bar input{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--gold-line);border-radius:9px;background:var(--panel-2);color:var(--text);min-width:290px}' +
     '.lrv-panel{border:1px solid var(--gold-line);border-radius:12px;padding:14px 16px;background:var(--panel);margin-top:14px}' +
     '.lrv-panel h3{margin:0 0 4px;font-size:14px}.lrv-lead{font-size:11.5px;color:var(--text-2);font-weight:600;margin:0 0 10px;line-height:1.4}' +
+    '.lrv-panel.main{border-color:var(--gold-a);margin-top:0}.lrv-panel.main>h3{font-size:16px}' +
     '.lrv-focus{border-color:var(--gold-a)}' +
-    '.lrv-wrap{overflow:auto;max-height:72vh;border:1px solid var(--gold-line);border-radius:10px;scrollbar-width:thin;scrollbar-color:rgba(128,128,128,.5) transparent}.lrv-wrap.short{max-height:46vh}' +
+    /* the shared class "empty" is styled only inside the advertising portal: this page is also opened from the main portal's pin */
+    '.lrv-empty{color:var(--text-2);font-weight:700;padding:16px 0;font-size:12.5px}' +
+    '.lrv-wrap{overflow:auto;max-height:72vh;border:1px solid var(--gold-line);border-radius:10px;scrollbar-width:thin;scrollbar-color:rgba(128,128,128,.5) transparent}.lrv-wrap.short{max-height:46vh}.lrv-wrap.free{max-height:none}' +
     '.lrv-tbl{width:100%;border-collapse:collapse;font-size:12px}' +
     '.lrv-tbl th{position:sticky;top:0;z-index:1;text-align:left;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);font-weight:800;padding:7px 8px;border-bottom:1px solid var(--gold-line);background:linear-gradient(var(--panel),var(--panel)),var(--bg0);white-space:normal;vertical-align:bottom;line-height:1.3}' +
     '.lrv-tbl td{padding:7px 8px;border-bottom:1px solid rgba(128,128,128,.14);vertical-align:top}' +
@@ -7937,14 +7947,30 @@ VIEW_CSS.push(
     '.lrv-t{font-size:12px;line-height:1.4;max-width:460px}.lrv-was{color:var(--text-3)}.lrv-was s{text-decoration-color:var(--bad)}.lrv-now b{color:var(--ok);font-weight:800}' +
     '.lrv-why{max-width:520px;line-height:1.45;font-size:12px}.lrv-why b{color:var(--warn)}' +
     '.lrv-h{font-size:11.5px;line-height:1.5}.lrv-h .w{white-space:nowrap}.lrv-h b{display:inline-block;min-width:28px;color:var(--gold-a)}' +
+    '.lrv-next{font-size:11.5px;line-height:1.45;font-weight:700;max-width:230px}.lrv-next+.lrv-next{margin-top:3px}.lrv-nextb{margin-top:6px;padding-top:5px;border-top:1px dashed rgba(128,128,128,.3)}' +
+    /* coming up: one row per type, one column per day */
+    '.lrv-up{width:100%;border-collapse:collapse;font-size:12.5px}' +
+    '.lrv-up th,.lrv-up td{padding:6px 6px;text-align:center;border-bottom:1px solid rgba(128,128,128,.14)}' +
+    '.lrv-up th:first-child,.lrv-up td:first-child{text-align:left;min-width:238px}' +
+    '.lrv-up thead th{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-2);font-weight:800;vertical-align:bottom;line-height:1.35;border-bottom:1px solid var(--gold-line);white-space:nowrap}' +
+    '.lrv-up thead th b{display:block;font-size:12.5px;color:var(--text);letter-spacing:0;text-transform:none}' +
+    '.lrv-up .today{background:rgba(128,128,128,.09)}.lrv-up th.sun,.lrv-up th.sun b{color:var(--bad)}' +
+    '.lrv-up th.go{cursor:pointer}.lrv-up th.go:hover b{text-decoration:underline}.lrv-up th.on b{color:var(--gold-a)}' +
+    '.lrv-up tr.sec td{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:800;color:var(--gold-a);padding-top:13px;text-align:left;border-bottom:1px solid var(--gold-line)}' +
+    '.lrv-up tr.sec td span{color:var(--text-3);text-transform:none;letter-spacing:0;font-weight:600;margin-left:8px}' +
+    '.lrv-up tr.tot td{font-weight:800;border-top:2px solid var(--gold-line);border-bottom:2px solid var(--gold-line)}' +
+    '.lrv-up td .lrv-sub{display:inline;margin-left:6px}' +
+    '.lrv-n{font:inherit;font-weight:800;font-size:13px;min-width:36px;padding:3px 8px;border-radius:8px;border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text);cursor:pointer;font-variant-numeric:tabular-nums}' +
+    '.lrv-n:hover{border-color:var(--gold-line-hi)}.lrv-n.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
+    '.lrv-z{color:var(--text-3);font-weight:600}.lrv-nb{font-weight:800;font-variant-numeric:tabular-nums}' +
     '.lrv-chart{display:flex;align-items:flex-end;gap:3px;height:150px;padding:6px 0 0}' +
     '.lrv-col{flex:1 1 0;min-width:14px;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;height:100%;cursor:pointer}' +
     '.lrv-col .n{font-size:9.5px;text-align:center;color:var(--text-2);font-weight:700;line-height:1.3;min-height:12px}' +
     '.lrv-col .st{display:flex;flex-direction:column-reverse;gap:2px;border-radius:4px 4px 0 0;overflow:hidden;min-height:1px}.lrv-col .st i{display:block}' +
-    /* the three series keep their own colours in every theme: the galaxy theme turns --blue into gold, which made two of the
-       three read as one. Each set passed the palette check on its own surface (lightness band, colour-blind separation, contrast). */
-    '.lrv-sa{background:#d28e05}.lrv-sb{background:#338ced}.lrv-sc{background:#00a888}' +
-    '[data-theme="ivory"] .lrv-sa{background:#b9821f}[data-theme="ivory"] .lrv-sb{background:#1f6fc0}[data-theme="ivory"] .lrv-sc{background:#008f76}' +
+    /* the two series keep their own colours in every theme: the galaxy theme turns --blue into gold, which would make the
+       two read as one. Each pair passed the palette check on its own surface (lightness band, colour-blind separation, contrast). */
+    '.lrv-sa{background:#d28e05}.lrv-sb{background:#338ced}' +
+    '[data-theme="ivory"] .lrv-sa{background:#b9821f}[data-theme="ivory"] .lrv-sb{background:#1f6fc0}' +
     '.lrv-col .d{font-size:9.5px;text-align:center;color:var(--text-3);font-weight:700;padding-top:3px;border-top:1px solid var(--gold-line);margin-top:1px}' +
     '.lrv-col.sun .d{color:var(--bad)}.lrv-col.today .d{color:var(--gold-a)}.lrv-col:hover .st{filter:brightness(1.25)}.lrv-col:hover .d{color:var(--text)}' +
     '.lrv-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-2);font-weight:600;margin-top:8px}.lrv-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}' +
@@ -7954,22 +7980,34 @@ VIEW_CSS.push(
     '.lrv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}' +
     '.lrv-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}' +
     '.lrv-chip{font:inherit;font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:999px;border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);cursor:pointer}' +
-    '.lrv-chip.on{border-color:var(--gold-a);color:var(--text)}.lrv-chip b{color:var(--text);margin-left:4px}.lrv-chip.still{cursor:default}' +
+    '.lrv-chip.on{border-color:var(--gold-a);color:var(--text)}.lrv-chip b{color:var(--text);margin-left:4px}.lrv-chip.still{cursor:default;background:transparent;border-style:dashed}' +
     '.lrv-a{color:var(--gold-a);cursor:pointer;text-decoration:none;font-weight:700}.lrv-a:hover{text-decoration:underline}' +
+    '.lrv-hd{margin:22px 0 0;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-2);font-weight:800}' +
     '.lrv-foot{font-size:11px;color:var(--text-3);font-weight:600;margin-top:12px;line-height:1.5}'
   );
 
   /* ---- small words ---- */
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
   var ROAD = { list: 'from a list', '72h': 'new listing, 72 hours', '7d': 'new listing, 7 days' };
   var ROAD_SHORT = { '72h': 'at 72 hours', '7d': 'at 7 days' };
   var WHAT = { 'title+description': 'title and description', title: 'title', description: 'description only' };
+  var KIND = { sqr: 'SQR campaign', smart: 'Smart' };
+  var KIND_IS = { sqr: 'revised with its keyword campaign from the search report', smart: 'revised, and kept in the campaign it is in' };
+  /* what can be coming, in the words of the page */
+  var TYPE = { build: 'Campaign to build', rev1: 'First revision, 72 hours', rev2: 'Second revision, 7 days', list_smart: 'Given in a list, marked keep it', list_sqr: 'Given in a list, marked SQR', review_smart: 'Review due, 14 days after its revision', review_sqr: 'Review due, 14 days after its revision' };
+  var STAGE = { launch: 'no pay-per-click ad yet: it waits for its campaign', new1: 'running, before its first revision', wait_rev1: 'paused, waiting for its first revision', new2: 'running, after its first revision', wait_rev2: 'paused, waiting for its second revision' };
   function cnt(v) { v = Number(v); return isNaN(v) ? '—' : Math.round(v).toLocaleString('en-GB'); }
+  function num(v) { v = Number(v); return isNaN(v) ? 0 : v; }
   function pl(n, one, many) { return cnt(n) + ' ' + (Number(n) === 1 ? one : many); }
   function dayTxt(ymd) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(ymd || '')); return m ? Number(m[3]) + ' ' + MON[Number(m[2]) - 1] + ' ' + m[1] : '—'; }
   function dayShort(ymd) { var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(ymd || '')); return m ? Number(m[3]) + ' ' + MON[Number(m[2]) - 1] : '—'; }
+  function wday(ymd) { var d = new Date(String(ymd || '').slice(0, 10) + 'T12:00:00Z'); return isNaN(d.getTime()) ? '' : WDAY[d.getUTCDay()]; }
+  function dayLong(ymd) { var w = wday(ymd); return (w ? w + ' ' : '') + dayTxt(ymd); }
   function monthTxt(ym) { var m = /^(\d{4})-(\d\d)/.exec(String(ym || '')); return m ? MON[Number(m[2]) - 1] + ' ' + m[1] : '—'; }
+  /* a due time of the rules is already UK clock time ("2026-12-26 06:00"): it is shown as it stands */
+  function ukClock(s) { s = String(s || ''); var t = /^\d{4}-\d\d-\d\d[ T](\d\d:\d\d)/.exec(s); return /^\d{4}-\d\d-\d\d/.test(s) ? dayLong(s) + (t ? ', ' + t[1] : '') : '—'; }
   var FMT = null;
   function ukParts(stamp) {
     /* a UTC stamp from the engine → the UK day and clock time, whatever the season */
@@ -7992,9 +8030,20 @@ VIEW_CSS.push(
   function words(s) { return String(s || '').split(/\s+/).filter(Boolean); }
   function link(u, text) { var s = (typeof safeUrl === 'function') ? safeUrl(u) : ''; return s && /^https:\/\//i.test(s) ? '<a class="lrv-a" href="' + esc(s) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : ''; }
   function tile(label, v, sub, cls, jump) {
-    return '<div class="lrv-tile ' + (cls || '') + (jump ? ' go' : '') + '"' + (jump ? ' data-lrv="jump" data-v="' + esc(jump) + '"' : '') + '><div class="k">' + esc(label) + '</div><div class="v">' + v + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>';
+    return '<div class="lrv-tile ' + (cls || '') + (jump ? ' go' : '') + '"' + (jump ? ' data-lrv="' + esc(jump.split(':')[0]) + '" data-v="' + esc(jump.split(':').slice(1).join(':')) + '"' : '') + '><div class="k">' + esc(label) + '</div><div class="v">' + v + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>';
   }
   function hit(text) { var q = LR.q.trim().toLowerCase(); return !q || String(text || '').toLowerCase().indexOf(q) >= 0; }
+  function today() { return String((LR.data && LR.data.today) || ''); }
+  /* the kind is the engine's word (adtLrKind); the same rule here only for an answer that came without it */
+  function kindOf(r) {
+    if (r && (r.kind === 'sqr' || r.kind === 'smart')) return r.kind;
+    var ask = String((r && r.ask) || '').toLowerCase(), act = String((r && r.campaign_action) || '');
+    if (r && r.part === 'new') return ask === 'rev1' ? 'smart' : 'sqr';
+    if (act === 'sqr_built') return 'sqr';
+    if (act === 'kept') return 'smart';
+    return /\bsqr\b|keyword campaign/.test(ask) ? 'sqr' : 'smart';
+  }
+  function kindPill(k) { return '<span class="lrv-pill' + (k === 'sqr' ? ' blue' : '') + '" title="' + esc(KIND_IS[k] || '') + '">' + esc(KIND[k] || '') + '</span>'; }
 
   /* ---- cells ---- */
   function recordLink(id) { return '<div class="lrv-sub"><a class="lrv-a" data-lrv="item" data-v="' + esc(id) + '">whole record</a></div>'; }
@@ -8028,44 +8077,55 @@ VIEW_CSS.push(
       return '<div class="lrv-h" title="' + esc(ORD[i] + ' revision, ' + road) + '"><span class="w"><b>' + ORD[i] + '</b> ' + esc(when(x[0])) + '</span>' + (tag ? ' <span class="lrv-sub">' + esc(tag) + '</span>' : '') + '</div>';
     }).join('') + (h.length > 6 ? '<div class="lrv-sub">and ' + (h.length - 6) + ' more</div>' : '');
   }
-  function resultCell(r) {
-    if (r.outcome === 'revised') return '<span class="lrv-pill ok">Revised</span><div class="lrv-sub">' + esc(WHAT[r.what] || 'what changed was not recorded') + '</div>';
-    if (r.outcome === 'not_revised') return '<span class="lrv-pill bad">Not revised</span>';
-    return '<span class="lrv-pill wait">Waiting</span>';
+  function resultCell(r, withKind) {
+    var k = withKind ? '<div style="margin-top:5px">' + kindPill(kindOf(r)) + '</div>' : '';
+    if (r.outcome === 'revised') return '<span class="lrv-pill ok">Revised</span><div class="lrv-sub">' + esc(WHAT[r.what] || 'what changed was not recorded') + '</div>' + k;
+    if (r.outcome === 'not_revised') return '<span class="lrv-pill bad">Not revised</span>' + k;
+    return '<span class="lrv-pill wait">Waiting</span>' + k;
   }
   function campCell(r) {
     var out = '';
     if (r.campaign_action === 'sqr_built') out = '<span class="lrv-pill blue" title="Moved into a keyword (SQR) campaign of its own">New campaign</span>' + (r.campaign_id ? '<div class="lrv-sub lrv-mono">' + esc(r.campaign_id) + '</div>' : '') + ((r.keywords || r.negatives) ? '<div class="lrv-sub">' + pl(r.keywords, 'keyword', 'keywords') + ', ' + pl(r.negatives, 'negative', 'negatives') + '</div>' : '');
     else if (r.campaign_action === 'kept') out = '<span class="lrv-pill" title="Kept in the campaign it was in">Same campaign</span>' + (r.campaign_id ? '<div class="lrv-sub lrv-mono">' + esc(r.campaign_id) + '</div>' : '');
     else if (r.campaign_action === 'none') out = '<span class="lrv-sub">no campaign work</span>';
-    else out = '<span class="lrv-sub">—</span>';
+    else out = '<span class="lrv-sub">' + (r.outcome === 'revised' ? 'no campaign work on record' : '—') + '</span>';
     if (r.ads_removed) out += '<div class="lrv-sub">' + pl(r.ads_removed, 'old ad', 'old ads') + ' taken out</div>';
     return out;
   }
   function listName(id, titles) { return esc((titles || {})[id] || id); }
-  /* the table every OLD-part answer uses: latest revisions, a list's listings, a day's revisions, one listing's record */
   function givenCell(r) { return r.given_at ? esc(when(r.given_at)) : (r.given_day ? esc(dayTxt(r.given_day)) + '<div class="lrv-sub">time not recorded</div>' : '—'); }
+  /* what is next for a listing that came in a list: the look again 14 days on, and the day its title may be revised again */
+  function nextOld(r) {
+    var t = today(), out = [];
+    if (r.outcome === 'revised') {
+      if (r.review_due) out.push((t && r.review_due < t ? 'Review fell due ' : 'Review due ') + dayTxt(r.review_due));
+      if (r.rest_until) out.push(t && r.rest_until < t ? 'Title free to revise again since ' + dayTxt(r.rest_until) : 'Title rests until ' + dayTxt(r.rest_until));
+      if (!out.length) out.push('Nothing dated on record');
+    } else if (r.outcome === 'not_revised') out.push('Nothing planned: it can be given again');
+    else out.push('To be revised: given, not started yet');
+    return out.map(function (x) { return '<div class="lrv-next">' + esc(x) + '</div>'; }).join('');
+  }
+  /* the table every answer about the lists uses: a kind's latest revisions, a list's listings, a day's revisions, one listing's record */
   function oldTable(rows, H, o) {
     o = o || {};
     var S = o.sales || null, titles = o.titles || {};
     if (!rows.length) return '<div class="lrv-sub" style="padding:8px 2px">' + esc(o.none || 'Nothing here.') + '</div>';
     /* o.list: the rows come from more than one list, so each names its list. o.one: the table is about ONE listing (its
-       whole record), so the listing and its revisions are said once above it. With the order counts on, they take the
-       place of the revisions column: the table has to fit the page beside the side menu. */
-    var listLink = function (r) { return '<a class="lrv-a" data-lrv="list" data-v="' + esc(r.list_id) + '">' + listName(r.list_id, titles) + '</a>'; };
-    var head = '<th>' + (o.one ? 'List, and what was asked' : o.list ? 'Listing, its list, and what was asked' : 'Listing, and what was asked') + '</th><th>Result</th><th>When (UK time)</th><th>Title before and after, or the reason</th><th>Campaign</th>' +
-      (S ? '<th class="lrv-num">Orders, ' + S.days + ' days before</th><th class="lrv-num">Orders after</th>' : (o.one ? '' : '<th title="A revision at 72 hours or at 7 days was a new-listing revision; the others came from a list">Every revision of this listing</th>'));
+       whole record), so the listing and its revisions are said once above it. o.kinds: the rows are of both kinds, so each
+       says its own. With the order counts on, they take the place of the last column: the table has to fit the page. */
+    var listLink = function (r) { return '<a class="lrv-a" data-lrv="list" data-k="' + esc(kindOf(r)) + '" data-v="' + esc(r.list_id) + '">' + listName(r.list_id, titles) + '</a>'; };
+    var head = '<th>' + (o.one ? 'List, and what was asked' : o.list ? 'Listing, its list, and what was asked' : 'Listing, and what was asked') + '</th><th>Result</th><th>Given, and revised (UK time)</th><th>Title before and after, or the reason</th><th>Campaign</th>' +
+      (S ? '<th class="lrv-num">Orders, ' + S.days + ' days before</th><th class="lrv-num">Orders after</th>' : '<th title="A revision at 72 hours or at 7 days was a new-listing revision; the others came from a list">' + (o.one ? 'What is next' : 'Its revisions, and what is next') + '</th>');
     var body = rows.map(function (r) {
       var mid = r.outcome === 'revised' ? titleCell(r.title_before, r.title_after) : r.outcome === 'not_revised' ? whyCell(r.reason) : '<span class="lrv-sub">given, not started yet</span>';
-      var given = r.given_at ? when(r.given_at) : (r.given_day ? dayTxt(r.given_day) : '');
-      var at = (r.outcome === 'revised' ? esc(when(r.revised_at)) : '') + (given ? '<div class="lrv-sub">given ' + esc(given) + '</div>' : '') +
-        (r.rest_until ? '<div class="lrv-sub">title rests until ' + esc(dayTxt(r.rest_until)) + '</div>' : '') + (r.review_due ? '<div class="lrv-sub">review due ' + esc(dayTxt(r.review_due)) + '</div>' : '');
+      var given = r.given_at ? when(r.given_at) : (r.given_day ? dayTxt(r.given_day) + ', time not recorded' : '');
+      var at = (given ? '<div><span class="lrv-sub">given</span> ' + esc(given) + '</div>' : '') + (r.outcome === 'revised' ? '<div><span class="lrv-sub">revised</span> <b>' + esc(when(r.revised_at)) + '</b></div>' : '') + (S ? nextOld(r) : '');
       var first = o.one ? listLink(r) + (r.ask ? '<div class="lrv-sub">Asked: ' + esc(r.ask) + '</div>' : '')
         : itemCell(r, !S) + '<div class="lrv-from">' + (o.list ? '<div>' + listLink(r) + '</div>' : '') + (r.ask ? '<div class="lrv-sub">' + esc(r.ask) + '</div>' : '') + '</div>';
       var s = S ? (S.items || {})[r.item_id] : null;
-      return '<tr><td>' + first + '</td><td>' + resultCell(r) + '</td><td class="lrv-when">' + at + '</td><td class="lrv-mid">' + mid + (r.note ? '<div class="lrv-sub">' + esc(r.note) + '</div>' : '') + '</td><td>' + campCell(r) + '</td>' +
+      return '<tr><td>' + first + '</td><td>' + resultCell(r, !!o.kinds) + '</td><td class="lrv-when">' + at + '</td><td class="lrv-mid">' + mid + (r.note ? '<div class="lrv-sub">' + esc(r.note) + '</div>' : '') + '</td><td>' + campCell(r) + '</td>' +
         (S ? (s ? '<td class="lrv-num">' + cnt(s.before_orders) + '<div class="lrv-sub">' + pl(s.before_units, 'unit', 'units') + '</div></td><td class="lrv-num">' + (s.after_days ? cnt(s.after_orders) + '<div class="lrv-sub">' + pl(s.after_units, 'unit', 'units') + ' in ' + pl(s.after_days, 'day', 'days') + '</div>' : '<span class="lrv-sub">no whole day yet</span>') + '</td>' : '<td class="lrv-num">—</td><td class="lrv-num">—</td>')
-          : (o.one ? '' : '<td>' + histCell(r.item_id, H) + recordLink(r.item_id) + '</td>')) + '</tr>';
+          : '<td>' + (o.one ? nextOld(r) : histCell(r.item_id, H) + recordLink(r.item_id) + '<div class="lrv-nextb">' + nextOld(r) + '</div>') + '</td>') + '</tr>';
     }).join('');
     return '<div class="lrv-wrap"><table class="lrv-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
   }
@@ -8093,42 +8153,164 @@ VIEW_CSS.push(
     }
     return out;
   }
+  /* what comes next for a new listing: the engine says where the rules hold it now (adtLrFreshNext) */
+  function nextFresh(r) {
+    var n = r.next || {}, c = n.code || '', out = [];
+    if (c === 'build_waiting') out.push('Waits for its campaign: the 72 hours start when it is built');
+    else if (c === 'rev1_due') out.push('First revision due ' + ukClock(n.at));
+    else if (c === 'rev1_waiting') { out.push('First revision handed over: it waits'); if (n.at) out.push('Second revision due ' + ukClock(n.at)); }
+    else if (c === 'rev2_due') out.push('Second revision due ' + ukClock(n.at));
+    else if (c === 'rev2_waiting') out.push('Second revision handed over: it waits');
+    else if (c === 'last5') out.push('Both revision times are past: it runs on its last £5');
+    else if (c === 'done') out.push('Testing over: it sold on its last £5 and runs on');
+    else if (c === 'out') out.push('Taken out of pay-per-click by the rules');
+    else if (c === 'ended') out.push('The listing is no longer active on eBay');
+    else if (c === 'protected') out.push('Protected top seller: the rules leave it alone');
+    else if (c === 'rules') out.push('Under the running rules now');
+    else out.push('Nothing planned');
+    if (r.exempt_rev1) out.push('First revision passed over: its own campaign returned 5 or more');
+    if (r.exempt_rev2) out.push('Second revision passed over: its own campaign returned 5 or more');
+    return out.map(function (x) { return '<div class="lrv-next">' + esc(x) + '</div>'; }).join('');
+  }
+  /* a new listing, hand-over by hand-over. o.stages: which of launch, rev1 and rev2 the table shows */
   function freshTable(rows, o) {
     o = o || {};
+    var st = o.stages || ['launch', 'rev1', 'rev2'], HEAD = { launch: 'Keyword campaign at launch', rev1: 'First revision, 72 hours', rev2: 'Second revision, 7 days' };
     if (!rows.length) return '<div class="lrv-sub" style="padding:8px 2px">' + esc(o.none || 'Nothing here.') + '</div>';
-    return '<div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Listing</th><th>Live since</th><th>Keyword campaign at launch</th><th>First revision, 72 hours</th><th>Second revision, 7 days</th></tr></thead><tbody>' +
+    return '<div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Listing</th><th>Live since</th>' + st.map(function (s) { return '<th>' + HEAD[s] + '</th>'; }).join('') + '<th>What is next</th></tr></thead><tbody>' +
       rows.map(function (r) {
-        return '<tr><td>' + itemCell(r) + (r.protected ? ' <span class="lrv-pill">protected top seller</span>' : '') + '</td><td>' + (r.live_day ? esc(dayTxt(r.live_day)) : '<span class="lrv-sub">—</span>') + '</td><td>' + stageCell(r.launch, 'launch') + '</td><td>' + stageCell(r.rev1, 'rev1') + '</td><td>' + stageCell(r.rev2, 'rev2') + '</td></tr>';
+        return '<tr><td>' + itemCell(r) + (r.protected ? ' <span class="lrv-pill">protected top seller</span>' : '') + '</td><td class="lrv-when">' + (r.live_day ? esc(dayTxt(r.live_day)) : '<span class="lrv-sub">—</span>') + '</td>' + st.map(function (s) { return '<td>' + stageCell(r[s], s) + '</td>'; }).join('') + '<td>' + nextFresh(r) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 
-  /* ---- the top: both parts together ---- */
+  /* ---- COMING UP: the main thing. One count per day and type, what waits now, and the listings behind a count ---- */
+  function upMatch(r, f, t) {
+    var review = /^review_/.test(r.type);
+    if (f.when === 'reviews') return review;
+    if (f.type) { if (r.type !== f.type) return false; }
+    else if (review && (f.when === 'now' || f.when === 'all')) return false;
+    if (f.when === 'now') return r.when === 'waiting' || r.day === t;
+    if (f.when === 'waiting') return r.when === 'waiting';
+    if (f.when === 'all') return true;
+    return r.day === f.when;
+  }
+  function upTitle(f, t) {
+    var ty = f.type ? TYPE[f.type] + (/_sqr$/.test(f.type) || f.type === 'rev2' || f.type === 'build' ? ' (SQR campaign)' : ' (Smart)') : '';
+    var wh = f.when === 'now' ? 'Waiting now, and due today' : f.when === 'waiting' ? 'Waiting now' : f.when === 'all' ? 'Waiting now, and the 7 days' : f.when === 'reviews' ? 'Reviews due in the 7 days' : (f.when === t ? 'Today, ' : '') + dayLong(f.when);
+    return wh + (ty ? ': ' + ty : '');
+  }
+  function upTable(rows, titles, t) {
+    if (!rows.length) return '<div class="lrv-sub" style="padding:8px 2px">Nothing here.</div>';
+    return '<div class="lrv-wrap short"><table class="lrv-tbl"><thead><tr><th>Listing</th><th>What comes</th><th>When (UK time)</th><th>Where it stands</th></tr></thead><tbody>' + rows.map(function (r) {
+      var isList = /^list_/.test(r.type), isReview = /^review_/.test(r.type), w, where;
+      if (r.when === 'waiting') w = '<span class="lrv-pill wait">Waiting now</span><div class="lrv-sub">' + (isList ? 'given ' : 'handed over ') + esc(/\d\d:\d\d/.test(r.handed_at) ? when(r.handed_at) : dayTxt(r.handed_at)) + '</div>';
+      else {
+        var late = r.due && String(r.due).slice(0, 10) < r.day;
+        w = '<b>' + esc(r.day === t ? 'Today' : dayLong(r.day)) + '</b>' + (/\d\d:\d\d/.test(r.due) && !late ? '<span class="lrv-sub"> ' + esc(String(r.due).slice(11, 16)) + '</span>' : '') +
+          (late ? '<div class="lrv-sub">fell due ' + esc(ukClock(r.due)) + ': the rules hand it over at their next pass</div>' : '');
+      }
+      if (isList) where = '<a class="lrv-a" data-lrv="list" data-k="' + esc(r.kind) + '" data-v="' + esc(r.list_id) + '">' + listName(r.list_id, titles) + '</a><div class="lrv-sub">not started yet</div>';
+      else if (isReview) where = '<a class="lrv-a" data-lrv="list" data-k="' + esc(r.kind) + '" data-v="' + esc(r.list_id) + '">' + listName(r.list_id, titles) + '</a><div class="lrv-sub">revised ' + esc(r.revised_at ? when(r.revised_at) : 'on a day not recorded') + '</div>';
+      else if (r.type === 'build' && r.when !== 'waiting') where = 'Went live today<div class="lrv-sub">the portal hands it over at 00:05 for its keyword campaign</div>';
+      else where = (r.live_day ? 'Live since ' + esc(dayTxt(r.live_day)) : '') + '<div class="lrv-sub">' + esc(STAGE[r.stage] || '') + (r.after_first ? '; its first revision comes before this one' : '') + '</div>';
+      return '<tr><td>' + itemCell(r) + '</td><td><b>' + esc(TYPE[r.type] || r.type) + '</b><div style="margin-top:4px">' + kindPill(r.kind) + '</div></td><td class="lrv-when">' + w + '</td><td>' + where + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  function paintUp(D) {
+    var U = D.upcoming;
+    if (!U || !U.days) return '';
+    var days = U.days || [], W = U.waiting || {}, LT = U.later || {}, t = D.today, f = LR.up, B = U.build || {};
+    var sum = function (k) { return days.reduce(function (a, d) { return a + num(d[k]); }, 0); };
+    var say = function (c) { var out = []; if (c.build) out.push(pl(c.build, 'campaign to build', 'campaigns to build')); if (c.rev1) out.push(pl(c.rev1, 'first revision', 'first revisions') + ' (Smart)'); if (c.rev2) out.push(pl(c.rev2, 'second revision', 'second revisions') + ' (SQR campaign)'); return out.join(' · ') || 'nothing falls due'; };
+    var t0 = days[0] || {}, t1 = days[1] || {}, all = { build: sum('build'), rev1: sum('rev1'), rev2: sum('rev2') };
+    var wsay = []; if (W.build) wsay.push(pl(W.build, 'campaign to build', 'campaigns to build')); if (W.rev1) wsay.push(pl(W.rev1, 'first revision', 'first revisions')); if (W.rev2) wsay.push(pl(W.rev2, 'second revision', 'second revisions')); if (num(W.list_sqr) + num(W.list_smart)) wsay.push(cnt(num(W.list_sqr) + num(W.list_smart)) + ' given in a list (' + cnt(W.list_sqr) + ' SQR campaign, ' + cnt(W.list_smart) + ' Smart)');
+    var on = function (wh, ty) { return f.when === wh && (f.type || '') === (ty || ''); };
+    var h = '<div class="lrv-panel main" id="lrvUp"><h3>Coming up: what falls due for revision, and on which day</h3>' +
+      '<div class="lrv-lead">UK days. Press a number, a day or a tile to see the listings behind it. A new listing falls due 72 hours and 7 days after 06:00 of its first morning.</div>' +
+      '<div class="lrv-top four" style="margin-bottom:12px">' +
+      tile('Waiting now', cnt(W.total), wsay.join(' · ') || 'nothing is waiting', (W.total ? 'hot' : 'ok') + (on('waiting') ? ' on' : ''), 'up:waiting|') +
+      tile('Today, ' + dayLong(t).replace(/ \d{4}$/, ''), cnt(t0.total), say(t0), 'gold' + (on(t) ? ' on' : ''), 'up:' + t + '|') +
+      tile('Tomorrow, ' + dayLong(t1.day).replace(/ \d{4}$/, ''), cnt(t1.total), say(t1) + (t1.sunday ? ' · Sunday' : ''), on(t1.day) ? 'on' : '', 'up:' + t1.day + '|') +
+      tile('The ' + days.length + ' days', cnt(sum('total')), say(all) + (LT.total ? ' · ' + cnt(LT.total) + ' more after them' : ''), on('all') ? 'on' : '', 'up:all|') +
+      '</div>';
+    /* the matrix */
+    var cell = function (n, wh, ty, cls) {
+      n = num(n);
+      return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + (n ? '<button class="lrv-n' + (on(wh, ty) ? ' on' : '') + '" data-lrv="up" data-v="' + esc(wh + '|' + (ty || '')) + '">' + cnt(n) + '</button>' : '<span class="lrv-z">·</span>') + '</td>';
+    };
+    var plain = function (n, cls) { n = num(n); return '<td' + (cls ? ' class="' + cls + '"' : '') + '>' + (n ? '<span class="lrv-nb">' + cnt(n) + '</span>' : '<span class="lrv-z">·</span>') + '</td>'; };
+    var none = function (cls, tip) { return '<td' + (cls ? ' class="' + cls + '"' : '') + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="lrv-z">—</span></td>'; };
+    var dcls = function (d) { return d.day === t ? 'today' : ''; };
+    var line = function (label, sub, ty, w, key, later) {
+      var out = '<tr><td>' + esc(label) + (sub ? '<span class="lrv-sub">' + esc(sub) + '</span>' : '') + '</td>' + (w === null ? none('', 'Nothing of this kind waits: it falls due by its day') : cell(w, 'waiting', ty));
+      days.forEach(function (d, i) {
+        if (key === null) out += none(dcls(d), 'A list is given by hand: it has no day until it is given');
+        else if (ty === 'build' && (i > 1 || (i === 1 && !B.on))) out += none(dcls(d), i === 1 ? 'The portal is not handing new listings over: ' + (B.why || '') : 'Known one day ahead: these are the listings that went live the day before');
+        else out += cell(d[key], d.day, ty, dcls(d));
+      });
+      return out + (key === null ? none('') : (ty === 'build' ? none('', 'Known one day ahead') : plain(later))) + '</tr>';
+    };
+    var sec = function (name, sub) { return '<tr class="sec"><td colspan="' + (days.length + 3) + '">' + esc(name) + '<span>' + esc(sub) + '</span></td></tr>'; };
+    h += '<div class="lrv-wrap free"><table class="lrv-up"><thead><tr><th>What comes</th><th class="go' + (on('waiting') ? ' on' : '') + '" data-lrv="up" data-v="waiting|"><b>Waiting now</b>not done yet</th>' +
+      days.map(function (d, i) { return '<th class="go ' + dcls(d) + (d.sunday ? ' sun' : '') + (on(d.day) ? ' on' : '') + '" data-lrv="up" data-v="' + esc(d.day) + '|"><b>' + esc(wday(d.day) + ' ' + dayShort(d.day)) + '</b>' + (i === 0 ? 'today' : i === 1 ? 'tomorrow' : d.sunday ? 'Sunday' : '&nbsp;') + '</th>'; }).join('') +
+      '<th title="Counted, not listed"><b>Later</b>after ' + esc(dayShort(U.to)) + '</th></tr></thead><tbody>' +
+      sec('SQR campaign', KIND_IS.sqr) +
+      line('Campaign to build', 'new listing', 'build', W.build, 'build', LT.build) +
+      line('Second revision, 7 days', 'new listing', 'rev2', W.rev2, 'rev2', LT.rev2) +
+      line('From your lists, marked SQR', '', 'list_sqr', W.list_sqr, null, null) +
+      sec('Smart', KIND_IS.smart) +
+      line('First revision, 72 hours', 'new listing', 'rev1', W.rev1, 'rev1', LT.rev1) +
+      line('From your lists, marked keep it', '', 'list_smart', W.list_smart, null, null) +
+      '<tr class="tot"><td>All coming for revision</td>' + cell(W.total, 'waiting', '') + days.map(function (d) { return cell(d.total, d.day, '', dcls(d)); }).join('') + plain(LT.total) + '</tr>' +
+      sec('After a revision from a list', 'counted beside the revisions, never in them') +
+      line('Review due, 14 days on: SQR campaign', '', 'review_sqr', null, 'review_sqr', LT.review_sqr) +
+      line('Review due, 14 days on: Smart', '', 'review_smart', null, 'review_smart', LT.review_smart) +
+      '<tr><td>Titles free to revise again<span class="lrv-sub">after 30 days of rest</span></td>' + none('') + days.map(function (d) { return plain(d.rest_free, dcls(d)); }).join('') + plain(LT.rest_free) + '</tr>' +
+      '</tbody></table></div>';
+    h += '<div class="lrv-lead" style="margin-top:10px">A listing can come earlier than its day: the rules hand it over as soon as the £5 of its stage is used up. One whose own campaign returns 5 or more is not handed over at all. A listing that ends, or is protected as a top seller, drops out. ' +
+      (B.on ? 'Campaigns to build are known one day ahead: they are the listings that went live the day before, handed over at 00:05.' : '<b style="color:var(--warn)">The portal is not handing new listings over for a campaign now: ' + esc(B.why || 'no reason given') + '.</b>') +
+      ' Sunday is not a working day; what falls due on it waits for Monday.</div>';
+    /* the listings behind the count that is open */
+    var rows = (U.rows || []).filter(function (r) { return upMatch(r, f, t) && hit(r.item_id + ' ' + r.account + ' ' + r.title); });
+    var acct = {}; rows.forEach(function (r) { acct[r.account || '—'] = (acct[r.account || '—'] || 0) + 1; });
+    var shown = LR.upAll ? rows : rows.slice(0, 60);
+    h += '<h3 style="margin-top:14px">' + esc(upTitle(f, t)) + ': ' + pl(rows.length, 'listing', 'listings') + '</h3>' +
+      '<div class="lrv-chips"><button class="lrv-chip' + (on('now') ? ' on' : '') + '" data-lrv="up" data-v="now|">Waiting now, and today</button><button class="lrv-chip' + (on('all') ? ' on' : '') + '" data-lrv="up" data-v="all|">The ' + days.length + ' days</button><button class="lrv-chip' + (on('reviews') ? ' on' : '') + '" data-lrv="up" data-v="reviews|">Reviews due<b>' + cnt(sum('reviews')) + '</b></button>' +
+      Object.keys(acct).sort(function (a, b) { return acct[b] - acct[a] || (a < b ? -1 : 1); }).map(function (a) { return '<span class="lrv-chip still">' + esc(a) + '<b>' + cnt(acct[a]) + '</b></span>'; }).join('') + '</div>' +
+      upTable(shown, D.list_titles || {}, t) +
+      (rows.length > shown.length ? '<div style="margin-top:8px"><button class="minibtn" data-lrv="upall" data-v="1">Show all ' + cnt(rows.length) + '</button></div>' : '') +
+      (U.rows_capped ? '<div class="lrv-sub" style="margin-top:6px">The counts are whole; of the reviews only the first are listed here.</div>' : '');
+    return h + '</div>';
+  }
+
+  /* ---- what was done: both kinds together ---- */
   function paintTop(D) {
-    var A = D.all || {}, O = (D.old || {}).totals || {}, N = (D.fresh || {}).totals || {};
-    var freshNot = (N.not_revised || 0) + (N.closed || 0) + (N.rev1_unchanged || 0) + (N.rev2_unchanged || 0);
-    var notDone = (O.not_revised || 0) + freshNot, waiting = (O.pending || 0) + (N.waiting || 0);
-    var split = function (a, b) { return cnt(a) + ' old listings · ' + cnt(b) + ' new listings'; };
-    return '<div class="lrv-top">' +
-      tile('Revised today', cnt(A.revised_today), split(O.revised_today, N.revised_today), 'ok') +
-      tile('Revised yesterday', cnt(A.revised_yesterday), split(O.revised_yesterday, N.revised_yesterday)) +
-      tile('Revised this month', cnt(A.revised_month), (A.per_working_day == null ? '' : esc(String(A.per_working_day)) + ' a working day · ') + pl(D.working_days_month, 'working day', 'working days') + ' so far', 'gold') +
+    var A = D.all || {}, O = (D.old || {}).totals || {}, K = D.kinds || {}, Q = K.sqr || {}, M = K.smart || {}, U = D.upcoming || {};
+    var split = function (a, b) { return cnt(a) + ' SQR campaign · ' + cnt(b) + ' Smart'; };
+    var notQ = num(Q.not_revised), notM = num(M.not_revised), notDone = notQ + notM, same = num(Q.unchanged) + num(M.unchanged);
+    var waiting = U.waiting ? num(U.waiting.total) : num(Q.waiting) + num(M.waiting);
+    return '<h3 class="lrv-hd">What was done</h3><div class="lrv-top" style="margin-top:10px">' +
+      tile('Revised today', cnt(A.revised_today), split(Q.revised_today, M.revised_today), 'ok') +
+      tile('Revised yesterday', cnt(A.revised_yesterday), split(Q.revised_yesterday, M.revised_yesterday)) +
+      tile('Revised this month', cnt(A.revised_month), split(Q.revised_month, M.revised_month) + '<br>' + (A.per_working_day == null ? '' : esc(String(A.per_working_day)) + ' a working day · ') + pl(D.working_days_month, 'working day', 'working days') + ' so far', 'gold') +
       tile('Listings revised', cnt(A.listings_revised), 'different listings, all on record · ' + cnt(A.revised_twice) + ' revised twice or more' + (O.first_at ? ' · since ' + esc(dayTxt((ukParts(O.first_at) || {}).ymd)) : '')) +
-      tile('Given, not revised', cnt(notDone), notDone ? split(O.not_revised, freshNot) + ' · each with its reason' : 'none', notDone ? 'hot' : 'ok', 'why') +
-      tile('Waiting now', cnt(waiting), split(O.pending, N.waiting) + (N.waiting_over_24h ? ' · <b style="color:var(--bad)">' + cnt(N.waiting_over_24h) + ' over 24 hours</b>' : ''), waiting ? '' : 'ok', 'waiting') +
+      tile('Given, not revised', cnt(notDone), (notDone ? split(notQ, notM) + ' · each with its reason' : 'none') + (same ? '<br>' + cnt(same) + ' more were handed back with the listing unchanged' : ''), notDone ? 'hot' : 'ok', 'jump:why') +
+      tile('Waiting now', cnt(waiting), waiting ? 'given or handed over, not done yet' : 'nothing is waiting', waiting ? '' : 'ok', 'up:waiting|') +
       '</div>';
   }
   function paintChart(D) {
     var days = D.days || [], max = 1;
-    days.forEach(function (d) { var t = d.old + d.rev1 + d.rev2; if (t > max) max = t; });
+    var q = function (d) { return d.sqr == null ? num(d.old) + num(d.rev2) : num(d.sqr); }, m = function (d) { return d.smart == null ? num(d.rev1) : num(d.smart); };
+    days.forEach(function (d) { var t = q(d) + m(d); if (t > max) max = t; });
     var px = function (v) { return v ? Math.max(2, Math.round(v / max * 104)) : 0; };
     var cols = days.map(function (d) {
-      var t = d.old + d.rev1 + d.rev2;
-      var tip = dayTxt(d.day) + (d.sunday ? ' (Sunday)' : '') + ': ' + d.old + ' old listings, ' + d.rev1 + ' at 72 hours, ' + d.rev2 + ' at 7 days' + (d.built ? '; ' + d.built + ' keyword campaigns built' : '') + (d.given ? '; ' + d.given + ' given in lists' : '');
+      var a = q(d), b = m(d), t = a + b;
+      var tip = dayTxt(d.day) + (d.sunday ? ' (Sunday)' : '') + ': ' + a + ' SQR campaign, ' + b + ' Smart' + (d.built ? '; ' + d.built + ' keyword campaigns built at launch' : '') + (d.given ? '; ' + d.given + ' given in lists' : '');
       return '<div class="lrv-col' + (d.sunday ? ' sun' : '') + (d.day === D.today ? ' today' : '') + '" data-lrv="day" data-v="' + esc(d.day) + '" title="' + esc(tip) + '"><div class="n">' + (t || '') + '</div><div class="st">' +
-        (d.old ? '<i class="lrv-sa" style="height:' + px(d.old) + 'px"></i>' : '') + (d.rev1 ? '<i class="lrv-sb" style="height:' + px(d.rev1) + 'px"></i>' : '') + (d.rev2 ? '<i class="lrv-sc" style="height:' + px(d.rev2) + 'px"></i>' : '') + '</div><div class="d">' + Number(String(d.day).slice(8, 10)) + '</div></div>';
+        (a ? '<i class="lrv-sa" style="height:' + px(a) + 'px"></i>' : '') + (b ? '<i class="lrv-sb" style="height:' + px(b) + 'px"></i>' : '') + '</div><div class="d">' + Number(String(d.day).slice(8, 10)) + '</div></div>';
     }).join('');
     return '<div class="lrv-panel"><h3>Revisions a day, the last 35 days</h3><div class="lrv-lead">Press a day to see every listing revised on it. Sundays are in red: not a working day.</div><div class="lrv-chart">' + cols + '</div>' +
-      '<div class="lrv-leg"><span><i class="lrv-sa"></i>Old listings, from the lists given</span><span><i class="lrv-sb"></i>New listings, first revision (72 hours)</span><span><i class="lrv-sc"></i>New listings, second revision (7 days)</span></div></div>';
+      '<div class="lrv-leg"><span><i class="lrv-sa"></i>SQR campaign: ' + esc(KIND_IS.sqr) + '</span><span><i class="lrv-sb"></i>Smart: ' + esc(KIND_IS.smart) + '</span></div></div>';
   }
 
   /* ---- the panel a search, a day or a month opens ---- */
@@ -8136,141 +8318,158 @@ VIEW_CSS.push(
     var P = LR.panel; if (!P) return '';
     var close = '<button class="minibtn" data-lrv="close" style="float:right">Close</button>';
     if (P.loading) return '<div class="lrv-panel lrv-focus" id="lrvPanel">' + close + '<h3>' + esc(P.title) + '</h3><div class="spinner"></div></div>';
-    if (P.err) return '<div class="lrv-panel lrv-focus" id="lrvPanel">' + close + '<h3>' + esc(P.title) + '</h3><div class="empty">' + esc(P.err) + '</div></div>';
+    if (P.err) return '<div class="lrv-panel lrv-focus" id="lrvPanel">' + close + '<h3>' + esc(P.title) + '</h3><div class="lrv-empty">' + esc(P.err) + '</div></div>';
     var X = P.data || {}, h = '<div class="lrv-panel lrv-focus" id="lrvPanel">' + close;
     if (P.kind === 'item') {
       var L = X.listing || {}, n = ((X.history || {})[X.item_id] || []).length;
       h += '<h3>The whole record of ' + esc(X.item_id) + '</h3><div class="lrv-lead">' + (X.listing ? esc(L.title) + ' · ' + esc(L.account) + (L.status && L.status !== 'ACTIVE' ? ' · not active on eBay now' : '') : 'The portal does not hold this listing.') + '</div>';
-      if (!(X.rows || []).length && !X.fresh) h += '<div class="empty">Nothing on record for this item id: it was on no list given to the agent, and the portal never handed it over as a new listing.</div>';
+      if (!(X.rows || []).length && !X.fresh) h += '<div class="lrv-empty">Nothing on record for this item id: it was on no list given to the agent, and the portal never handed it over as a new listing.</div>';
       else {
         h += '<div class="lrv-lead"><b>' + pl(n, 'revision', 'revisions') + ' on record.</b></div>' + histCell(X.item_id, X.history, true);
-        if ((X.rows || []).length) h += '<h3 style="margin-top:12px">Each time it was given in a list</h3>' + oldTable(X.rows, X.history, { list: true, one: true, titles: X.list_titles });
+        if ((X.rows || []).length) h += '<h3 style="margin-top:12px">Each time it was given in a list</h3>' + oldTable(X.rows, X.history, { list: true, one: true, kinds: true, titles: X.list_titles });
         if (X.fresh) h += '<h3 style="margin-top:12px">As a new listing</h3>' + freshTable([X.fresh]);
       }
     } else {
-      var o = (X.rows || []).length, f = (X.fresh || []).length;
-      h += '<h3>' + esc(P.title) + '</h3><div class="lrv-lead">' + pl(o, 'old listing', 'old listings') + ' revised from the lists given' + (X.capped ? ' (the first ' + o + ' shown)' : '') + ' · ' + pl(f, 'new listing', 'new listings') + ' handed back by the agent.</div>';
-      h += '<h3 style="margin-top:6px">Old listings</h3>' + oldTable(X.rows || [], X.history, { list: true, titles: X.list_titles, none: 'No old listing was revised in these days.' });
-      h += '<h3 style="margin-top:12px">New listings handed back</h3>' + freshTable(X.fresh || [], { none: 'No new listing was handed back in these days.' });
+      var rows = X.rows || [], q = rows.filter(function (r) { return kindOf(r) === 'sqr'; }), m = rows.filter(function (r) { return kindOf(r) !== 'sqr'; }), f = (X.fresh || []).length;
+      h += '<h3>' + esc(P.title) + '</h3><div class="lrv-lead">From the lists: ' + pl(q.length, 'SQR campaign revision', 'SQR campaign revisions') + ' and ' + pl(m.length, 'Smart revision', 'Smart revisions') + (X.capped ? ' (the first ' + rows.length + ' shown)' : '') + ' · ' + pl(f, 'new listing', 'new listings') + ' handed back by the agent.</div>';
+      h += '<h3 style="margin-top:6px">SQR campaign, from the lists</h3>' + oldTable(q, X.history, { list: true, titles: X.list_titles, none: 'No SQR campaign revision from a list in these days.' });
+      h += '<h3 style="margin-top:12px">Smart, from the lists</h3>' + oldTable(m, X.history, { list: true, titles: X.list_titles, none: 'No Smart revision from a list in these days.' });
+      h += '<h3 style="margin-top:12px">New listings handed back</h3><div class="lrv-lead">The first revision at 72 hours is a Smart one; the campaign at launch and the second revision at 7 days are SQR campaign ones.</div>' + freshTable(X.fresh || [], { none: 'No new listing was handed back in these days.' });
     }
     return h + '</div>';
   }
 
-  /* ---- OLD listings ---- */
-  function paintOld(D) {
-    var O = D.old || {}, T = O.totals || {}, H = D.history || {}, titles = D.list_titles || {};
-    var h = '<div class="lrv-top four">' +
-      tile('Given to the agent', cnt(T.given), 'on ' + pl(T.lists, 'list', 'lists') + ' · ' + cnt(T.items) + ' different listings<br>today ' + cnt(T.given_today) + ' · yesterday ' + cnt(T.given_yesterday) + ' · this month ' + cnt(T.given_month)) +
-      tile('Revised', cnt(T.revised), 'today ' + cnt(T.revised_today) + ' · yesterday ' + cnt(T.revised_yesterday) + ' · this month ' + cnt(T.revised_month) + '<br>' + cnt(T.title_changed) + ' with a new title · ' + cnt(T.description_only) + ' description only', 'ok') +
-      tile('Not revised', cnt(T.not_revised), T.not_revised ? 'each one with its reason' : 'none', T.not_revised ? 'hot' : 'ok', 'why') +
-      tile('Waiting', cnt(T.pending), 'given, not started yet', T.pending ? '' : 'ok', 'waiting') +
-      tile('Keyword campaigns built', cnt(T.campaigns_built), 'a listing moved into its own keyword (SQR) campaign<br>' + cnt(T.kept_in_campaign) + ' kept in the campaign they were in') +
-      tile('Old ads taken out', cnt(T.ads_removed), 'one listing, one campaign: a listing that gets its keyword campaign leaves the old ones') +
-      tile('Titles resting', cnt(T.resting), 'a revised title is left alone for 30 days') +
-      tile('Given to revised', T.hours_median == null ? '—' : esc(hoursTxt(T.hours_median)), 'the middle listing, where both times are on record') +
+  /* ---- one kind: SQR campaign, or Smart. What was given, when, what was done, and what is next ---- */
+  function listNext(L, kind) {
+    var t = today(), out = [], pend = num(L[kind + '_pending']);
+    if (pend) out.push('<span class="lrv-pill wait">' + pl(pend, 'listing', 'listings') + ' to revise</span>');
+    else out.push(L.status === 'done' ? '<span class="lrv-pill ok">Finished</span>' : '<span class="lrv-pill wait">Open</span>');
+    if (L.review_to) out.push('<div class="lrv-next">' + esc((t && L.review_to < t ? 'Review fell due ' : 'Review due ') + (L.review_from && L.review_from !== L.review_to ? dayShort(L.review_from) + ' to ' : '') + dayTxt(L.review_to)) + '</div>');
+    if (L.rest_to && (!t || L.rest_to >= t)) out.push('<div class="lrv-next">' + esc('Titles rest until ' + dayTxt(L.rest_to)) + '</div>');
+    return out.join('');
+  }
+  function freshPick(r, f, st) {
+    var x = r[st], b = st === 'rev2' ? r.launch : null;
+    if (f === 'waiting') return (!!x && x.state === 'waiting') || (!!b && b.state === 'waiting');
+    if (f === 'not_revised') return !!x && (x.state === 'not_revised' || x.state === 'closed');
+    if (f === 'unchanged') return !!x && x.state === 'done' && !!x.detail && x.detail.outcome === 'not_revised';
+    if (f === 'revised') return !!x && x.state === 'done' && !(x.detail && x.detail.outcome === 'not_revised');
+    return true;
+  }
+  function paintPart(D, kind) {
+    var sq = kind === 'sqr', other = sq ? 'smart' : 'sqr', O = D.old || {}, H = D.history || {}, titles = D.list_titles || {};
+    var K = (D.kinds || {})[kind] || {}, KL = K.lists || {}, KF = K.fresh || {}, F = D.fresh || {};
+    var st = sq ? 'rev2' : 'rev1', stName = sq ? 'second revision at 7 days' : 'first revision at 72 hours';
+    var h = '<div class="lrv-top five">' +
+      tile('Given', cnt(K.given), 'in your lists ' + cnt(KL.given) + ' · at the ' + (sq ? '7-day' : '72-hour') + ' hand-over ' + cnt(KF.given) + (sq && num(KF.launch_given) ? ' · campaigns to build ' + cnt(KF.launch_given) : '') + '<br>given today ' + cnt(KL.given_today) + ' · this month ' + cnt(KL.given_month) + ' (lists)') +
+      tile('Revised', cnt(K.revised), 'today ' + cnt(K.revised_today) + ' · yesterday ' + cnt(K.revised_yesterday) + ' · this month ' + cnt(K.revised_month) + '<br>' + cnt(KL.title_changed) + ' list revisions with a new title', 'ok') +
+      (sq ? tile('Keyword campaigns built', cnt(K.campaigns_built), 'from your lists ' + cnt(KL.campaigns_built) + ' · at the 7-day revision ' + cnt(KF.campaigns_at_revision) + ' · at launch ' + cnt(KF.built) + '<br>' + cnt(KL.ads_removed) + ' old ads taken out: one listing, one campaign')
+          : tile('Handed back unchanged', cnt(K.unchanged), 'a first revision where the agent left the listing as it was, with its reason')) +
+      tile('Not revised', cnt(K.not_revised), (num(K.not_revised) ? 'each one with its reason' : 'none') + (sq && num(K.unchanged) ? '<br>' + cnt(K.unchanged) + ' second revisions were handed back with the title unchanged' : ''), num(K.not_revised) ? 'hot' : '', 'jump:why') +
+      tile('Waiting', cnt(num(K.waiting) + (sq ? num(KF.to_build) : 0)), 'in your lists ' + cnt(KL.pending) + ' · handed over ' + cnt(KF.waiting) + (sq && num(KF.to_build) ? ' · campaigns to build ' + cnt(KF.to_build) : ''), (num(K.waiting) + (sq ? num(KF.to_build) : 0)) ? '' : 'ok', 'up:waiting|') +
       '</div>';
-    /* the lists */
-    var lists = O.lists || [];
-    h += '<div class="lrv-panel"><h3>The lists given to the agent</h3><div class="lrv-lead">Newest first. Press a list to see every listing on it: what was asked, what was done and when, and the reason where nothing was done.</div>';
-    if (!lists.length) h += '<div class="empty">No list is on record yet.</div>';
+    /* the lists that carry this kind */
+    var lists = (O.lists || []).filter(function (L) { return L[kind + '_n'] == null ? true : num(L[kind + '_n']) > 0; });
+    h += '<div class="lrv-panel"><h3>' + esc(KIND[kind]) + ': from the lists you gave</h3><div class="lrv-lead">Newest first: when each list was given, how many of its listings were marked ' + (sq ? 'SQR' : 'keep it') + ', what was done, and what is next. Press a list to see those listings one by one.</div>';
+    if (!lists.length) h += '<div class="lrv-empty">No list with a listing of this kind is on record yet.</div>';
     else {
-      h += '<div class="lrv-wrap short"><table class="lrv-tbl"><thead><tr><th>Given (UK time)</th><th>List</th><th>Accounts</th><th class="lrv-num">Given</th><th class="lrv-num">Revised</th><th class="lrv-num">Not revised</th><th class="lrv-num">Waiting</th><th>Done</th><th>First and last revision</th><th>Result page</th></tr></thead><tbody>';
+      h += '<div class="lrv-wrap short"><table class="lrv-tbl"><thead><tr><th>Given (UK time)</th><th>List</th><th>Accounts</th><th class="lrv-num">Given</th><th class="lrv-num">Revised</th><th class="lrv-num">Not revised</th><th class="lrv-num">Waiting</th><th>What is next</th><th>First and last revision</th><th>Result page</th></tr></thead><tbody>';
       lists.forEach(function (L) {
-        var on = LR.openList === L.list_id, tot = L.n || 0;
-        var w = function (v) { return tot ? (v / tot * 100).toFixed(1) : 0; };
-        h += '<tr class="lrv-row' + (on ? ' on' : '') + '" data-lrv="list" data-v="' + esc(L.list_id) + '"><td class="lrv-when">' + (L.given_at ? esc(when(L.given_at)) : esc(dayTxt(L.given_day)) + '<div class="lrv-sub">time not recorded</div>') + '</td><td style="min-width:220px"><b>' + esc(L.title || L.list_id) + '</b>' + (L.asked ? '<div class="lrv-sub">' + esc(L.asked) + '</div>' : '') + '</td><td style="min-width:108px">' + esc(L.accounts || '—') + '</td>' +
-          '<td class="lrv-num">' + cnt(L.items_given || tot) + (L.items_given && tot !== L.items_given ? '<div class="lrv-sub">' + cnt(tot) + ' on record</div>' : '') + '</td><td class="lrv-num">' + cnt(L.revised) + '</td><td class="lrv-num">' + (L.not_revised ? '<b style="color:var(--bad)">' + cnt(L.not_revised) + '</b>' : '0') + '</td><td class="lrv-num">' + (L.pending ? '<b style="color:var(--warn)">' + cnt(L.pending) + '</b>' : '0') + '</td>' +
-          '<td>' + (L.status === 'done' && !L.pending ? '<span class="lrv-pill ok">Finished</span>' : '<span class="lrv-pill wait">Open</span>') + '<div class="lrv-prog" title="' + esc(L.revised + ' revised, ' + L.not_revised + ' not revised, ' + L.pending + ' waiting') + '"><i class="a" style="width:' + w(L.revised) + '%"></i><i class="b" style="width:' + w(L.not_revised) + '%"></i><i class="c" style="width:' + w(L.pending) + '%"></i></div></td>' +
+        var on = LR.openList === L.list_id, has = L[kind + '_n'] != null;
+        var n = has ? num(L[kind + '_n']) : num(L.n), rv = has ? num(L[kind + '_revised']) : num(L.revised), nr = has ? num(L[kind + '_not_revised']) : num(L.not_revised), pe = has ? num(L[kind + '_pending']) : num(L.pending);
+        var w = function (v) { return n ? (v / n * 100).toFixed(1) : 0; };
+        h += '<tr class="lrv-row' + (on ? ' on' : '') + '" data-lrv="list" data-v="' + esc(L.list_id) + '"><td class="lrv-when">' + (L.given_at ? esc(when(L.given_at)) : esc(dayTxt(L.given_day)) + '<div class="lrv-sub">time not recorded</div>') + '</td><td style="min-width:200px"><b>' + esc(L.title || L.list_id) + '</b>' + (L.asked ? '<div class="lrv-sub">' + esc(L.asked) + '</div>' : '') + '</td><td style="min-width:104px">' + esc(L.accounts || '—') + '</td>' +
+          '<td class="lrv-num">' + cnt(n) + (num(L.n) !== n ? '<div class="lrv-sub">of ' + cnt(L.n) + ' on the list</div>' : '') + '</td><td class="lrv-num">' + cnt(rv) + '</td><td class="lrv-num">' + (nr ? '<b style="color:var(--bad)">' + cnt(nr) + '</b>' : '0') + '</td><td class="lrv-num">' + (pe ? '<b style="color:var(--warn)">' + cnt(pe) + '</b>' : '0') + '</td>' +
+          '<td>' + listNext(L, kind) + '<div class="lrv-prog" title="' + esc(rv + ' revised, ' + nr + ' not revised, ' + pe + ' waiting') + '"><i class="a" style="width:' + w(rv) + '%"></i><i class="b" style="width:' + w(nr) + '%"></i><i class="c" style="width:' + w(pe) + '%"></i></div></td>' +
           '<td class="lrv-when">' + (L.first_at ? esc(whenShort(L.first_at)) + (L.last_at && L.last_at !== L.first_at ? '<div>→ ' + esc(whenShort(L.last_at)) + '</div>' : '') : '<span class="lrv-sub">—</span>') + '</td><td class="lrv-when">' + (link(L.page_url, 'Open ↗') || '<span class="lrv-sub">—</span>') + '</td></tr>';
       });
       h += '</tbody></table></div>';
     }
     h += '</div>';
-    /* the list that is open: every listing on it, in its own panel so no table sits inside another */
+    /* the list that is open: its listings of this kind, in a panel of its own so no table sits inside another */
     if (LR.openList) {
-      var cur = lists.filter(function (L) { return L.list_id === LR.openList; })[0] || { list_id: LR.openList, title: titles[LR.openList] || LR.openList }, st = LR.lists[LR.openList] || { loading: true };
-      h += '<div class="lrv-panel lrv-focus" id="lrvList"><button class="minibtn" data-lrv="shut" style="float:right">Close</button><h3>' + esc(cur.title || cur.list_id) + '</h3>' +
+      var cur = (O.lists || []).filter(function (L) { return L.list_id === LR.openList; })[0] || { list_id: LR.openList, title: titles[LR.openList] || LR.openList }, ls = LR.lists[LR.openList] || { loading: true };
+      h += '<div class="lrv-panel lrv-focus" id="lrvList"><button class="minibtn" data-lrv="shut" style="float:right">Close</button><h3>' + esc(cur.title || cur.list_id) + ': ' + esc(KIND[kind]) + '</h3>' +
         '<div class="lrv-lead">Given ' + esc(givenTxt(cur)) + (cur.asked ? ' · ' + esc(cur.asked) : '') + (cur.note ? '<br>' + esc(cur.note) : '') + '</div>';
-      if (st.loading) h += '<div class="spinner"></div>';
-      else if (st.err) h += '<div class="empty">' + esc(st.err) + '</div>';
-      else h += '<div class="lrv-bar"><b>' + pl((st.data.rows || []).length, 'listing', 'listings') + ' on this list</b>' +
-        (st.sales ? '<span class="lrv-sub">Orders are counted over ' + st.sales.days + ' whole days before the revision day and the whole days after it, up to ' + esc(dayTxt(st.sales.upto)) + '. Other things moved in those days too, so this is a count, not a cause.</span>'
-          : '<button class="minibtn" data-lrv="sales" data-v="' + esc(cur.list_id) + '">' + (st.salesLoading ? 'Counting…' : 'Count orders before and after') + '</button>') +
-        (st.salesErr ? '<span class="lrv-sub" style="color:var(--bad)">' + esc(st.salesErr) + '</span>' : '') + '</div>' + oldTable(st.data.rows || [], st.data.history, { sales: st.sales, titles: titles });
+      if (ls.loading) h += '<div class="spinner"></div>';
+      else if (ls.err) h += '<div class="lrv-empty">' + esc(ls.err) + '</div>';
+      else {
+        var all = ls.data.rows || [], mine = all.filter(function (r) { return kindOf(r) === kind; }), rest = all.length - mine.length;
+        h += '<div class="lrv-bar"><b>' + pl(mine.length, 'listing', 'listings') + ' of this kind on the list</b>' +
+          (rest ? '<span class="lrv-sub">' + pl(rest, 'other is', 'others are') + ' ' + esc(KIND[other]) + ': <a class="lrv-a" data-lrv="part" data-v="' + other + '">show ' + (rest === 1 ? 'it' : 'them') + '</a></span>' : '') +
+          (ls.sales ? '<span class="lrv-sub">Orders are counted over ' + ls.sales.days + ' whole days before the revision day and the whole days after it, up to ' + esc(dayTxt(ls.sales.upto)) + '. Other things moved in those days too, so this is a count, not a cause.</span>'
+            : '<button class="minibtn" data-lrv="sales" data-v="' + esc(cur.list_id) + '">' + (ls.salesLoading ? 'Counting…' : 'Count orders before and after') + '</button>') +
+          (ls.salesErr ? '<span class="lrv-sub" style="color:var(--bad)">' + esc(ls.salesErr) + '</span>' : '') + '</div>' + oldTable(mine, ls.data.history, { sales: ls.sales, titles: titles, none: 'No listing of this kind on this list.' });
+      }
       h += '</div>';
     }
-    /* given, not revised or still waiting */
-    var open = O.open || [], nr = open.filter(function (r) { return r.outcome === 'not_revised'; }), pe = open.filter(function (r) { return r.outcome !== 'not_revised'; });
-    var tab = LR.openTab === 'pending' ? 'pending' : 'not_revised', shown = (tab === 'pending' ? pe : nr).filter(function (r) { return hit(r.item_id + ' ' + r.account + ' ' + r.title + ' ' + r.reason + ' ' + (titles[r.list_id] || '')); });
-    h += '<div class="lrv-panel" id="lrvOpen"><h3>Given, and not revised</h3><div class="lrv-lead">Every listing that was on a list and was not revised, with the reason the agent wrote. Nothing is dropped from a list quietly.</div>' +
-      '<div class="lrv-chips"><button class="lrv-chip' + (tab === 'not_revised' ? ' on' : '') + '" data-lrv="tab" data-v="not_revised">Not revised<b>' + cnt(T.not_revised) + '</b></button><button class="lrv-chip' + (tab === 'pending' ? ' on' : '') + '" data-lrv="tab" data-v="pending">Waiting<b>' + cnt(T.pending) + '</b></button>' +
-      (tab === 'not_revised' ? (O.reasons || []).map(function (x) { return '<span class="lrv-chip still">' + esc(x.kind) + '<b>' + cnt(x.n) + '</b></span>'; }).join('') : '') + '</div>';
-    if (!shown.length) h += '<div class="lrv-sub" style="padding:8px 2px">' + (tab === 'pending' ? 'Nothing is waiting.' : 'Every listing given so far was revised.') + '</div>';
-    else h += '<div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Listing, its list, and what was asked</th><th>Given (UK time)</th><th>' + (tab === 'pending' ? 'State' : 'Why it was not revised') + '</th><th>Campaign</th><th title="A revision at 72 hours or at 7 days was a new-listing revision; the others came from a list">Every revision of this listing</th></tr></thead><tbody>' +
-      shown.map(function (r) { return '<tr><td>' + itemCell(r, true) + '<div class="lrv-from"><div><a class="lrv-a" data-lrv="list" data-v="' + esc(r.list_id) + '">' + listName(r.list_id, titles) + '</a></div>' + (r.ask ? '<div class="lrv-sub">' + esc(r.ask) + '</div>' : '') + '</div></td><td class="lrv-when">' + givenCell(r) + '</td><td class="lrv-mid">' + (tab === 'pending' ? '<span class="lrv-pill wait">Waiting</span>' : whyCell(r.reason)) + (r.note ? '<div class="lrv-sub">' + esc(r.note) + '</div>' : '') + '</td><td>' + campCell(r) + '</td><td>' + histCell(r.item_id, H) + recordLink(r.item_id) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    /* the new listings of this kind: the portal's own hand-overs */
+    var rowsAll = (F.rows || []).filter(function (r) { return sq ? (r.rev2 || r.launch) : r.rev1; }), anyLaunch = sq && rowsAll.some(function (r) { return !!r.launch; });
+    var picks = [['all', 'Every listing'], ['waiting', 'Waiting'], ['revised', 'Revised'], ['unchanged', 'Handed back unchanged'], ['not_revised', 'Not revised']];
+    var shown = rowsAll.filter(function (r) { return freshPick(r, LR.pick, st) && hit(r.item_id + ' ' + r.account + ' ' + r.title); });
+    h += '<div class="lrv-panel"><h3>' + esc(KIND[kind]) + ': new listings, the ' + stName + '</h3><div class="lrv-lead">' +
+      (sq ? 'The portal hands a new listing over 7 days after its first morning for its second revision, with the search report. ' + (anyLaunch ? 'The keyword campaign built for it at launch is beside it. ' : '')
+          : 'The portal hands a new listing over 72 hours after its first morning for its first revision; it stays in the campaign it is in. ') +
+      'Given ' + cnt(KF.given) + ' · handed back ' + cnt(KF.back) + ' (' + cnt(KF.revised) + ' revised, ' + cnt(KF.unchanged) + ' unchanged) · waiting ' + cnt(KF.waiting) + '. Showing the ' + cnt(rowsAll.length) + ' with the newest activity; find any other by its item id. The live queue is on <a class="lrv-a" href="#adtoolRevisions">Revision updates</a>.</div>' +
+      '<div class="lrv-chips">' + picks.map(function (p) { return '<button class="lrv-chip' + (LR.pick === p[0] ? ' on' : '') + '" data-lrv="pick" data-v="' + p[0] + '">' + esc(p[1]) + '<b>' + cnt(rowsAll.filter(function (r) { return freshPick(r, p[0], st); }).length) + '</b></button>'; }).join('') + '</div>' +
+      freshTable(shown, { stages: anyLaunch ? ['launch', st] : [st], none: LR.q ? 'No listing here matches the find box.' : 'No new listing of this kind has been handed over yet.' }) + '</div>';
+    /* given in a list, and not revised or still waiting */
+    var open = (O.open || []).filter(function (r) { return kindOf(r) === kind; }), nrr = open.filter(function (r) { return r.outcome === 'not_revised'; }), pen = open.filter(function (r) { return r.outcome !== 'not_revised'; });
+    var tab = LR.openTab === 'pending' ? 'pending' : 'not_revised', list = (tab === 'pending' ? pen : nrr).filter(function (r) { return hit(r.item_id + ' ' + r.account + ' ' + r.title + ' ' + r.reason + ' ' + (titles[r.list_id] || '')); });
+    var reasons = ((O.reasons_kind || {})[kind]) || [];
+    h += '<div class="lrv-panel" id="lrvOpen"><h3>' + esc(KIND[kind]) + ': given in a list, and not revised</h3><div class="lrv-lead">Every listing of this kind that was on a list and was not revised, with the reason the agent wrote. Nothing is dropped from a list quietly.</div>' +
+      '<div class="lrv-chips"><button class="lrv-chip' + (tab === 'not_revised' ? ' on' : '') + '" data-lrv="tab" data-v="not_revised">Not revised<b>' + cnt(KL.not_revised == null ? nrr.length : KL.not_revised) + '</b></button><button class="lrv-chip' + (tab === 'pending' ? ' on' : '') + '" data-lrv="tab" data-v="pending">Waiting<b>' + cnt(KL.pending == null ? pen.length : KL.pending) + '</b></button>' +
+      (tab === 'not_revised' ? reasons.map(function (x) { return '<span class="lrv-chip still">' + esc(x.kind) + '<b>' + cnt(x.n) + '</b></span>'; }).join('') : '') + '</div>';
+    if (!list.length) h += '<div class="lrv-sub" style="padding:8px 2px">' + (tab === 'pending' ? 'Nothing of this kind is waiting.' : 'Every listing of this kind given so far was revised.') + '</div>';
+    else h += '<div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Listing, its list, and what was asked</th><th>Given (UK time)</th><th>' + (tab === 'pending' ? 'State' : 'Why it was not revised') + '</th><th>Campaign</th><th title="A revision at 72 hours or at 7 days was a new-listing revision; the others came from a list">Its revisions, and what is next</th></tr></thead><tbody>' +
+      list.map(function (r) { return '<tr><td>' + itemCell(r, true) + '<div class="lrv-from"><div><a class="lrv-a" data-lrv="list" data-k="' + kind + '" data-v="' + esc(r.list_id) + '">' + listName(r.list_id, titles) + '</a></div>' + (r.ask ? '<div class="lrv-sub">' + esc(r.ask) + '</div>' : '') + '</div></td><td class="lrv-when">' + givenCell(r) + '</td><td class="lrv-mid">' + (tab === 'pending' ? '<span class="lrv-pill wait">Waiting</span>' : whyCell(r.reason)) + (r.note ? '<div class="lrv-sub">' + esc(r.note) + '</div>' : '') + '</td><td>' + campCell(r) + '</td><td>' + histCell(r.item_id, H) + recordLink(r.item_id) + '<div class="lrv-nextb">' + nextOld(r) + '</div></td></tr>'; }).join('') + '</tbody></table></div>';
     h += '</div>';
-    /* latest revisions */
-    var recent = (O.recent || []).filter(function (r) { return hit(r.item_id + ' ' + r.account + ' ' + r.title + ' ' + r.title_before + ' ' + r.title_after + ' ' + (titles[r.list_id] || '')); });
-    h += '<div class="lrv-panel"><h3>The latest revisions</h3><div class="lrv-lead">Newest first' + ((O.recent || []).length >= ((D.limits || {}).recent || 200) ? ', the last ' + (O.recent || []).length + '. Older ones are under their list, under their day in the chart, or under the item id in the find box' : '') + '. Words added to a title are in green; words taken out are struck through.</div>' +
-      oldTable(recent, H, { list: true, titles: titles, none: LR.q ? 'No revision here matches the find box.' : 'No revision is on record yet.' }) + '</div>';
-    /* by account, by month */
-    h += '<div class="lrv-two"><div class="lrv-panel"><h3>By account</h3><div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Account</th><th class="lrv-num">Given</th><th class="lrv-num">Revised</th><th class="lrv-num">New title</th><th class="lrv-num">Not revised</th><th class="lrv-num">Waiting</th><th class="lrv-num">Campaigns built</th></tr></thead><tbody>' +
-      ((O.by_account || []).map(function (a) { return '<tr><td><b>' + esc(a.account || '—') + '</b></td><td class="lrv-num">' + cnt(a.given) + '</td><td class="lrv-num">' + cnt(a.revised) + '</td><td class="lrv-num">' + cnt(a.title_changed) + '</td><td class="lrv-num">' + cnt(a.not_revised) + '</td><td class="lrv-num">' + cnt(a.pending) + '</td><td class="lrv-num">' + cnt(a.campaigns_built) + '</td></tr>'; }).join('') || '<tr><td colspan="7" class="lrv-sub">Nothing yet.</td></tr>') + '</tbody></table></div></div>' +
-      '<div class="lrv-panel"><h3>By month</h3><div class="lrv-lead">Press a month to see its revisions.</div><div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Month</th><th class="lrv-num">Given</th><th class="lrv-num">Revised</th><th class="lrv-num">New title</th><th class="lrv-num">Not revised</th></tr></thead><tbody>' +
-      ((O.months || []).map(function (m) { return '<tr class="lrv-row" data-lrv="month" data-v="' + esc(m.month) + '"><td><b>' + esc(monthTxt(m.month)) + '</b></td><td class="lrv-num">' + cnt(m.given) + '</td><td class="lrv-num">' + cnt(m.revised) + '</td><td class="lrv-num">' + cnt(m.title_changed) + '</td><td class="lrv-num">' + cnt(m.not_revised) + '</td></tr>'; }).join('') || '<tr><td colspan="5" class="lrv-sub">Nothing yet.</td></tr>') + '</tbody></table></div></div></div>';
-    /* coming up */
-    var rvLine = function (x) { return '<div class="lrv-h"><b style="min-width:92px">' + esc(dayTxt(x.day)) + '</b> <a class="lrv-a" data-lrv="list" data-v="' + esc(x.list_id) + '">' + listName(x.list_id, titles) + '</a> <span class="lrv-sub">' + pl(x.n, 'listing', 'listings') + '</span></div>'; };
+    /* the latest revisions of this kind, from the lists */
+    var recentAll = O.recent || [], recent = recentAll.filter(function (r) { return kindOf(r) === kind && hit(r.item_id + ' ' + r.account + ' ' + r.title + ' ' + r.title_before + ' ' + r.title_after + ' ' + (titles[r.list_id] || '')); });
+    h += '<div class="lrv-panel"><h3>' + esc(KIND[kind]) + ': the latest revisions from your lists</h3><div class="lrv-lead">Newest first' + (recentAll.length >= ((D.limits || {}).recent || 200) ? ', those of this kind among the last ' + recentAll.length + ' of both. Older ones are under their list, under their day in the chart, or under the item id in the find box' : '') + '. Words added to a title are in green; words taken out are struck through.</div>' +
+      oldTable(recent, H, { list: true, titles: titles, none: LR.q ? 'No revision here matches the find box.' : 'No revision of this kind is on record yet.' }) + '</div>';
+    return h;
+  }
+
+  /* ---- the whole record: both kinds, by account and by month; the reviews and the resting titles, list by list ---- */
+  function paintWhole(D) {
+    var O = D.old || {}, T = O.totals || {}, titles = D.list_titles || {};
+    var h = '<h3 class="lrv-hd">The whole record of the lists</h3><div class="lrv-top four" style="margin-top:10px">' +
+      tile('Given in lists', cnt(T.given), 'on ' + pl(T.lists, 'list', 'lists') + ' · ' + cnt(T.items) + ' different listings') +
+      tile('Revised from lists', cnt(T.revised), cnt(T.title_changed) + ' with a new title · ' + cnt(T.description_only) + ' description only', 'ok') +
+      tile('Titles resting', cnt(T.resting), 'a revised title is left alone for 30 days') +
+      tile('Given to revised', T.hours_median == null ? '—' : esc(hoursTxt(T.hours_median)), 'the middle listing, where both times are on record') +
+      '</div>';
+    h += '<div class="lrv-two"><div class="lrv-panel"><h3>By account</h3><div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Account</th><th class="lrv-num">Given</th><th class="lrv-num">Revised</th><th class="lrv-num">SQR campaign</th><th class="lrv-num">Smart</th><th class="lrv-num">Not revised</th><th class="lrv-num">Waiting</th></tr></thead><tbody>' +
+      ((O.by_account || []).map(function (a) { return '<tr><td><b>' + esc(a.account || '—') + '</b></td><td class="lrv-num">' + cnt(a.given) + '</td><td class="lrv-num">' + cnt(a.revised) + '</td><td class="lrv-num">' + (a.sqr == null ? '—' : cnt(a.sqr)) + '</td><td class="lrv-num">' + (a.smart == null ? '—' : cnt(a.smart)) + '</td><td class="lrv-num">' + cnt(a.not_revised) + '</td><td class="lrv-num">' + cnt(a.pending) + '</td></tr>'; }).join('') || '<tr><td colspan="7" class="lrv-sub">Nothing yet.</td></tr>') + '</tbody></table></div><div class="lrv-sub" style="margin-top:6px">SQR campaign and Smart are the revised listings of each kind.</div></div>' +
+      '<div class="lrv-panel"><h3>By month</h3><div class="lrv-lead">Press a month to see its revisions.</div><div class="lrv-wrap"><table class="lrv-tbl"><thead><tr><th>Month</th><th class="lrv-num">Given</th><th class="lrv-num">Revised</th><th class="lrv-num">SQR campaign</th><th class="lrv-num">Smart</th><th class="lrv-num">Not revised</th></tr></thead><tbody>' +
+      ((O.months || []).map(function (m) { return '<tr class="lrv-row" data-lrv="month" data-v="' + esc(m.month) + '"><td><b>' + esc(monthTxt(m.month)) + '</b></td><td class="lrv-num">' + cnt(m.given) + '</td><td class="lrv-num">' + cnt(m.revised) + '</td><td class="lrv-num">' + (m.sqr == null ? '—' : cnt(m.sqr)) + '</td><td class="lrv-num">' + (m.smart == null ? '—' : cnt(m.smart)) + '</td><td class="lrv-num">' + cnt(m.not_revised) + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="lrv-sub">Nothing yet.</td></tr>') + '</tbody></table></div></div></div>';
+    var rvLine = function (x) { return '<div class="lrv-h"><b style="min-width:92px">' + esc(dayTxt(x.day)) + '</b> <a class="lrv-a" data-lrv="list" data-v="' + esc(x.list_id) + '">' + listName(x.list_id, titles) + '</a> <span class="lrv-sub">' + pl(x.n, 'listing', 'listings') + (x.sqr == null ? '' : ': ' + cnt(x.sqr) + ' SQR campaign, ' + cnt(x.smart) + ' Smart') + '</span></div>'; };
     var rvNext = (O.reviews || []).filter(function (x) { return String(x.day) >= String(D.today || ''); }), rvPast = (O.reviews || []).filter(function (x) { return String(x.day) < String(D.today || ''); });
-    h += '<div class="lrv-two"><div class="lrv-panel"><h3>Reviews coming up</h3><div class="lrv-lead">The agent looks at a revised listing again about 14 days after the revision. These are the days each list falls due: ' + cnt(T.reviews_due_14d) + ' listings in the next 14 days. Whether a review was carried out is not on record here.</div>' +
+    h += '<div class="lrv-two"><div class="lrv-panel"><h3>Reviews coming up, list by list</h3><div class="lrv-lead">The agent looks at a revised listing again about 14 days after the revision. These are the days each list falls due: ' + cnt(T.reviews_due_14d) + ' listings in the next 14 days. Whether a review was carried out is not on record here.</div>' +
       (rvNext.map(rvLine).join('') || '<div class="lrv-sub">None coming up.</div>') + (rvPast.length ? '<div class="lrv-sub" style="margin:10px 0 4px">Fell due in the last 7 days</div>' + rvPast.map(rvLine).join('') : '') + '</div>' +
       '<div class="lrv-panel"><h3>Titles free to change again</h3><div class="lrv-lead">A revised title rests for 30 days. These are the days the resting titles come free.</div>' +
       ((O.rest_free || []).map(function (x) { return '<div class="lrv-h"><b style="min-width:92px">' + esc(dayTxt(x.day)) + '</b> <span class="lrv-sub">' + pl(x.n, 'title', 'titles') + '</span></div>'; }).join('') || '<div class="lrv-sub">No title is resting.</div>') + '</div></div>';
     return h;
   }
 
-  /* ---- NEW listings ---- */
-  function freshPick(r, f) {
-    var st = [r.rev1, r.rev2], any = function (fn) { return st.some(function (x) { return !!x && fn(x); }); };
-    if (f === 'waiting') return any(function (x) { return x.state === 'waiting'; }) || (!!r.launch && r.launch.state === 'waiting');
-    if (f === 'not_revised') return any(function (x) { return x.state === 'not_revised' || x.state === 'closed'; });
-    if (f === 'unchanged') return any(function (x) { return x.state === 'done' && !!x.detail && x.detail.outcome === 'not_revised'; });
-    if (f === 'revised') return any(function (x) { return x.state === 'done' && !(x.detail && x.detail.outcome === 'not_revised'); });
-    return true;
-  }
-  function paintFresh(D) {
-    var F = D.fresh || {}, N = F.totals || {}, rows = F.rows || [];
-    var h = '<div class="lrv-top">' +
-      tile('New listings', cnt(N.listings), 'handed over by the portal · ' + pl(N.handed, 'hand-over', 'hand-overs') + ' in all') +
-      tile('Campaigns built', cnt((N.built || 0) + (N.campaigns_at_revision || 0)), 'keyword campaigns: ' + cnt(N.built) + ' at launch (' + cnt(N.built_today) + ' today) · ' + cnt(N.campaigns_at_revision) + ' at a 72-hour or 7-day revision · ' + cnt(N.to_build) + ' to build', 'ok') +
-      tile('First revision', cnt(N.rev1_revised), 'at 72 hours · of ' + cnt(N.rev1_given) + ' given · ' + cnt(N.rev1_unchanged) + ' handed back unchanged', 'ok') +
-      tile('Second revision', cnt(N.rev2_revised), 'at 7 days · of ' + cnt(N.rev2_given) + ' given · ' + cnt(N.rev2_unchanged) + ' handed back unchanged', 'ok') +
-      tile('Not revised', cnt((N.not_revised || 0) + (N.closed || 0)), cnt(N.not_revised) + ' left by the agent with a reason · ' + cnt(N.closed) + ' closed because the listing or the rules moved on', N.not_revised ? 'hot' : '') +
-      tile('Waiting now', cnt(N.waiting), N.waiting_over_24h ? '<b style="color:var(--bad)">' + cnt(N.waiting_over_24h) + ' waiting over 24 hours</b>' : 'none over 24 hours', N.waiting ? '' : 'ok') +
-      '</div>';
-    var picks = [['all', 'Every listing'], ['waiting', 'Waiting'], ['revised', 'Revised'], ['unchanged', 'Handed back unchanged'], ['not_revised', 'Not revised']];
-    var shown = rows.filter(function (r) { return freshPick(r, LR.pick) && hit(r.item_id + ' ' + r.account + ' ' + r.title); });
-    h += '<div class="lrv-panel"><h3>New listings, hand-over by hand-over</h3><div class="lrv-lead">The portal hands a new listing to the agent three times: at launch for its keyword campaign, at 72 hours for the first revision, and at 7 days for the second. ' +
-      'Showing the ' + cnt(rows.length) + ' with the newest activity of ' + cnt(N.listings) + '; find any other by its item id. The live queue is on <a class="lrv-a" href="#adtoolRevisions">Revision updates</a>.</div>' +
-      '<div class="lrv-chips">' + picks.map(function (p) { return '<button class="lrv-chip' + (LR.pick === p[0] ? ' on' : '') + '" data-lrv="pick" data-v="' + p[0] + '">' + esc(p[1]) + '<b>' + cnt(rows.filter(function (r) { return freshPick(r, p[0]); }).length) + '</b></button>'; }).join('') + '</div>' +
-      freshTable(shown, { none: LR.q ? 'No listing here matches the find box.' : 'No new listing has been handed over yet.' }) + '</div>';
-    return h;
-  }
-
   /* ---- paint, load, act ---- */
   function paint() {
     var box = $('lrvBody'); if (!box) return;
-    if (LR.err && !LR.data) { box.innerHTML = '<div class="empty">The record could not load: ' + esc(LR.err) + '</div>'; return; }
+    if (LR.err && !LR.data) { box.innerHTML = '<div class="lrv-empty">The record could not load: ' + esc(LR.err) + '</div>'; return; }
     var D = LR.data; if (!D) { box.innerHTML = '<div class="spinner"></div>'; return; }
-    var O = (D.old || {}).totals || {}, N = (D.fresh || {}).totals || {}, q = LR.q.trim(), isId = /^\d{9,14}$/.test(q.replace(/\s/g, ''));
-    var h = paintTop(D) + paintChart(D) +
+    var K = D.kinds || {}, Q = K.sqr || {}, M = K.smart || {}, q = LR.q.trim(), isId = /^\d{9,14}$/.test(q.replace(/\s/g, '')), R = D.rules || {};
+    var seg = function (k, X, sub) { return '<button class="lrv-segb' + (LR.part === k ? ' on' : '') + '" data-lrv="part" data-v="' + k + '"><b>' + esc(KIND[k]) + '</b><span>' + esc(sub) + '</span><span>' + cnt(X.revised) + ' revised of ' + cnt(X.given) + ' given · ' + cnt(X.not_revised) + ' not revised' + (num(X.unchanged) ? ' · ' + cnt(X.unchanged) + ' handed back unchanged' : '') + ' · ' + cnt(X.waiting) + ' waiting</span></button>'; };
+    var h = paintUp(D) + paintTop(D) + paintChart(D) +
       '<div class="lrv-bar" style="margin-top:14px"><input id="lrvQ" type="search" placeholder="Find an item id, a title or an account" value="' + esc(LR.q) + '">' +
       (isId ? '<button class="minibtn" data-lrv="item" data-v="' + esc(q.replace(/\s/g, '')) + '">Open the whole record of ' + esc(q.replace(/\s/g, '')) + '</button>' : '<span class="lrv-sub">Type an item id and press Enter for its whole record: every time it was given and every revision.</span>') +
       '<span class="lrv-sub" style="margin-left:auto">Engine time ' + esc(D.now_uk || '') + ' UK · refreshes every 5 minutes</span></div>' +
       paintPanel(D) +
-      '<div class="lrv-seg"><button class="lrv-segb' + (LR.part === 'old' ? ' on' : '') + '" data-lrv="part" data-v="old"><b>Old listing revisions</b><span>The lists given to the agent · ' + cnt(O.revised) + ' revised of ' + cnt(O.given) + ' given · ' + cnt(O.not_revised) + ' not revised · ' + cnt(O.pending) + ' waiting</span></button>' +
-      '<button class="lrv-segb' + (LR.part === 'new' ? ' on' : '') + '" data-lrv="part" data-v="new"><b>New listing revisions</b><span>Handed over by the portal at 72 hours and 7 days · ' + cnt((N.rev1_revised || 0) + (N.rev2_revised || 0)) + ' revised of ' + cnt((N.rev1_given || 0) + (N.rev2_given || 0)) + ' given · ' + cnt((N.rev1_unchanged || 0) + (N.rev2_unchanged || 0)) + ' handed back unchanged · ' + cnt(N.waiting) + ' waiting</span></button></div>' +
-      (LR.part === 'new' ? paintFresh(D) : paintOld(D)) +
-      '<div class="lrv-foot">' + esc((D.rules || {}).old || '') + '. ' + esc((D.rules || {}).fresh || '') + '. ' + esc((D.rules || {}).day || '') + '; ' + esc((D.rules || {}).month || '') + '. ' + esc((D.rules || {}).ebay || '') + '.' + (LR.err ? ' <span style="color:var(--bad)">The last refresh failed (' + esc(LR.err) + '); this is the answer before it.</span>' : '') + '</div>';
+      '<h3 class="lrv-hd" id="lrvParts">The record, in two parts</h3>' +
+      '<div class="lrv-seg" style="margin-top:10px">' + seg('sqr', Q, 'Revised with its keyword campaign: the rows you mark SQR, a new listing’s campaign at launch, and its second revision at 7 days') +
+      seg('smart', M, 'Revised and kept in the campaign it is in: the rows you mark keep it, and a new listing’s first revision at 72 hours') + '</div>' +
+      paintPart(D, LR.part === 'smart' ? 'smart' : 'sqr') + paintWhole(D) +
+      '<div class="lrv-foot">' + [R.sqr, R.smart, R.upcoming, R.old, R.fresh, R.day ? R.day + '; ' + (R.month || '') : '', R.ebay].filter(Boolean).map(function (x) { return esc(String(x).charAt(0).toUpperCase() + String(x).slice(1)) + '.'; }).join(' ') + (LR.err ? ' <span style="color:var(--bad)">The last refresh failed (' + esc(LR.err) + '); this is the answer before it.</span>' : '') + '</div>';
     box.innerHTML = h;
     var inp = $('lrvQ');
     if (inp) {
@@ -8291,10 +8490,16 @@ VIEW_CSS.push(
     ask({ what: 'range', from: from, to: to }).then(function (d) { if (!LR.panel || LR.panel.title !== title) return; LR.panel = { kind: 'range', title: title, data: d }; paint(); })
       .catch(function (e) { LR.panel = { kind: 'range', title: title, err: fail(e) }; paint(); });
   }
-  function toggleList(id, fromLink, quiet) {
-    /* a list's name elsewhere on the page always OPENS the list and brings it into view; its own row opens and shuts it */
+  function toggleList(id, fromLink, quiet, kind) {
+    /* a list's name elsewhere on the page always OPENS the list and brings it into view; its own row opens and shuts it.
+       kind: the part the link belongs to. A list with no listing of the part that is open is shown in the other part. */
     if (LR.openList === id && !fromLink) { LR.openList = ''; paint(); return; }
-    LR.openList = id; LR.part = 'old'; LR.jump = quiet ? '' : 'lrvList';
+    if (kind === 'sqr' || kind === 'smart') LR.part = kind;
+    else {
+      var L = (((LR.data || {}).old || {}).lists || []).filter(function (x) { return x.list_id === id; })[0];
+      if (L && L[LR.part + '_n'] != null && !num(L[LR.part + '_n'])) LR.part = LR.part === 'sqr' ? 'smart' : 'sqr';
+    }
+    LR.openList = id; LR.jump = quiet ? '' : 'lrvList';
     var st = LR.lists[id];
     if (st && (st.data || st.loading)) { paint(); return; }
     LR.lists[id] = { loading: true }; paint();
@@ -8306,17 +8511,19 @@ VIEW_CSS.push(
     ask({ what: 'sales', list_id: id }).then(function (d) { st.salesLoading = false; st.sales = d; paint(); }).catch(function (e) { st.salesLoading = false; st.salesErr = fail(e); paint(); });
   }
   function act(kind, v, el) {
-    if (kind === 'part') { LR.part = v === 'new' ? 'new' : 'old'; paint(); }
+    if (kind === 'part') { LR.part = v === 'smart' ? 'smart' : 'sqr'; LR.pick = 'all'; if (el && el.tagName === 'A') LR.jump = 'lrvList'; paint(); }
+    else if (kind === 'up') { var i = String(v).indexOf('|'); LR.up = { when: i < 0 ? String(v) : String(v).slice(0, i), type: i < 0 ? '' : String(v).slice(i + 1) }; LR.upAll = false; var inUp = false, n = el; while (n) { if (n.id === 'lrvUp') { inUp = true; break; } n = n.parentNode; } if (!inUp) LR.jump = 'lrvUp'; paint(); }
+    else if (kind === 'upall') { LR.upAll = true; paint(); }
     else if (kind === 'tab') { LR.openTab = v; paint(); }
     else if (kind === 'pick') { LR.pick = v; paint(); }
     else if (kind === 'close') { LR.panel = null; paint(); }
     else if (kind === 'shut') { LR.openList = ''; paint(); }
     else if (kind === 'item') openItem(String(v).replace(/\D/g, ''));
-    else if (kind === 'list') toggleList(v, !!(el && el.tagName === 'A'));
+    else if (kind === 'list') toggleList(v, !!(el && el.tagName === 'A'), false, el && el.getAttribute ? el.getAttribute('data-k') : '');
     else if (kind === 'sales') loadSales(v);
     else if (kind === 'day') openRange(v, v, 'Revised on ' + dayTxt(v));
     else if (kind === 'month') { var y = Number(v.slice(0, 4)), m = Number(v.slice(5, 7)), last = new Date(Date.UTC(y, m, 0)).getUTCDate(); openRange(v + '-01', v + '-' + (last < 10 ? '0' : '') + last, 'Revised in ' + monthTxt(v)); }
-    else if (kind === 'jump') { LR.part = 'old'; LR.openTab = v === 'waiting' ? 'pending' : 'not_revised'; LR.jump = 'lrvOpen'; paint(); }
+    else if (kind === 'jump') { LR.openTab = v === 'waiting' ? 'pending' : 'not_revised'; LR.jump = 'lrvOpen'; paint(); }
   }
   function load() {
     if (!$('lrvBody')) return;
@@ -8325,21 +8532,21 @@ VIEW_CSS.push(
     LR.timer = setTimeout(function () { if ($('lrvBody')) load(); }, 5 * 60 * 1000);
   }
   VIEWS.adtoolListingRevisions = {
-    label: 'Listing revisions', order: 52.6, roles: ROLES,
+    label: 'Listing update', order: 52.6, roles: ROLES,
     icon: '<path d="M9 4h6v3H9z"/><path d="M9 5.5H6v14.5h12V5.5h-3"/><path d="M9 13l2 2 4-4.5"/>',
     render: function () {
-      return '<div class="hgroup enter d1"><h1>Listing <span class="goldtext">revisions</span></h1><span class="sub" style="flex:1 1 320px;min-width:0">the revision agent’s track record: every listing it was given, what it did and when, the first and the second revision of each, and the reason for every one it did not revise</span>' +
+      return '<div class="hgroup enter d1"><h1>Listing <span class="goldtext">update</span></h1><span class="sub" style="flex:1 1 320px;min-width:0">what is coming for revision and on which day; and the revision agent’s record in two parts, SQR campaign and Smart: what was given, when, what was done, and what is next</span>' +
         '<button class="minibtn" id="lrvRefresh" style="margin-left:auto;flex:none">Refresh</button></div><div id="lrvBody" class="enter d2"><div class="spinner"></div></div>';
     },
     init: function () {
-      LR.data = null; LR.err = ''; LR.lists = {}; LR.openList = ''; LR.panel = null; LR.q = '';
+      LR.data = null; LR.err = ''; LR.lists = {}; LR.openList = ''; LR.panel = null; LR.q = ''; LR.up = { when: 'now', type: '' }; LR.upAll = false; LR.pick = 'all';
       /* Refresh reads the board again, and the open list with it, without moving the page */
-      var b = $('lrvRefresh'); if (b) b.onclick = function () { var id = LR.openList; LR.lists = {}; load(); if (id) toggleList(id, true, true); };
+      var b = $('lrvRefresh'); if (b) b.onclick = function () { var id = LR.openList; LR.lists = {}; load(); if (id) toggleList(id, true, true, LR.part); };
       var box = $('lrvBody');
       if (box) box.onclick = function (e) {
         var t = e.target; while (t && t !== box && !(t.getAttribute && t.getAttribute('data-lrv'))) t = t.parentNode;
         if (!t || t === box) return;
-        /* a link or a button inside a row acts for itself, not for the row behind it */
+        /* a link or a button inside a row or a tile acts for itself, not for what is behind it */
         var inner = e.target; while (inner && inner !== t) { if (inner.tagName === 'A' || inner.tagName === 'BUTTON') return; inner = inner.parentNode; }
         act(t.getAttribute('data-lrv'), t.getAttribute('data-v') || '', t);
       };
@@ -33602,11 +33809,22 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Everybody who can open the page sees all of it: costs, totals, eBay sales value and the buyer\u2019s name (owner, 22 December).' ] }
       ] },
 
-    { key: 'adtoolListingRevisions', label: 'Listing revisions', checked: '24 Dec 2026',
+    { key: 'adtoolListingRevisions', label: 'Listing update', checked: '26 Dec 2026',
       detail: [
+        { h: 'Coming up, at the top of the page', rows: [
+          ['What it shows', 'One count for each day and each type of revision, for seven UK days starting today, with what is waiting now before them and what falls later after them. Press a number, a day or a tile to see the listings behind it.'],
+          ['Waiting now', 'Handed over by the portal, or given in a list, and not done yet.'],
+          ['Campaign to build', 'A new listing with no pay-per-click ad yet: the agent builds its keyword campaign. Known one day ahead only: tomorrow\u2019s are the listings that went live today, which the portal hands over at 00:05.'],
+          ['First revision, 72 hours', 'A new listing falls due 72 hours after 06:00 of its first morning.'],
+          ['Second revision, 7 days', 'A new listing falls due 7 days after 06:00 of its first morning.'],
+          ['Earlier, or not at all', 'The rules hand a listing over before its day when the \u00a35 of its stage is used up. A listing whose own campaign returns 5 or more is not handed over. One that ends, or is protected as a top seller, drops out.'],
+          ['Reviews and resting titles', 'The 14-day review of a list revision, and the titles that come free after 30 days, are counted beside the revisions and never added into them.'],
+          ['Sunday', 'Marked in red. It is not a working day: what falls due on it waits for Monday.'] ] },
         { h: 'The two parts', rows: [
-          ['Old listing revisions', 'The lists the owner gives the revision agent. The agent writes each list down when it is given, and each listing again with what was done and when, or with the reason it was not revised.'],
-          ['New listing revisions', 'The portal\u2019s own hand-overs of a new listing: its keyword campaign at launch, the first revision at 72 hours, the second at 7 days. Read from the PPC rules\u2019 own record; this page never writes it.'],
+          ['SQR campaign', 'The listing is revised with its keyword campaign from the search report: the rows of a list the owner marks <b>SQR</b>, the campaign built for a new listing at launch, and its second revision at 7 days.'],
+          ['Smart', 'The listing is revised and kept in the campaign it is in: the rows of a list the owner marks <b>keep it</b>, and a new listing\u2019s first revision at 72 hours.'],
+          ['How a row gets its part', 'On a list the campaign work the agent recorded says it: a keyword campaign built is SQR campaign, kept in the same campaign is Smart. Where no campaign work is on record, what was asked says it. A new listing goes by its hand-over.'],
+          ['In each part', 'What was given and when, what was done, and what is next: for a list its review days and the day its titles come free; for a new listing its next due time.'],
           ['One listing, both parts', 'The find box takes an item id and shows every time the listing was given and every revision of it, whichever part it came by.'] ] },
         { h: 'What each word means', rows: [
           ['Given', 'The listing was on a list the owner sent, or the portal handed it over.'],
@@ -33620,6 +33838,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['New campaign, Same campaign', '<b>New campaign</b>: the listing was moved into a keyword (SQR) campaign of its own, and its old ads were taken out. <b>Same campaign</b>: it was kept where it was.'],
           ['Title rests until', 'A changed title is left alone for 30 days from the day of the revision.'],
           ['Review due', 'About 14 days after a revision the agent looks at the listing again. The page shows the day; whether the review was carried out is not on record here.'],
+          ['What is next', 'For a listing from a list: its review day and the day its title comes free. For a new listing: where the rules hold it now, and its next due time.'],
           ['Time not recorded', 'A list run before 24 December 2026: the day it was given is known, the time is not, so no given-to-revised time is worked out for it.'] ] },
         { h: 'The clock', rows: [
           ['Today, yesterday, this month', 'UK days. Times on the page are UK time.'],
@@ -33627,25 +33846,29 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Refresh', 'The page reads again every 5 minutes, and at once when Refresh is pressed.'],
           ['The agent\u2019s record', 'Written when a list is given and again when its work is finished, so a list given a minute ago is already on the page.'] ] },
         { h: 'If a figure looks wrong', items: [
+          'Coming up is a forecast from the rules\u2019 own due times. A listing can come earlier (its \u00a35 used up), not at all (its own campaign returns 5 or more), or drop out (ended, or protected).',
+          'A due time that has passed counts as today: the rules hand the listing over at their next pass, and it then moves to Waiting now.',
+          'Campaigns to build show a dash for tomorrow: the portal is not handing new listings over, and the line under the table says why.',
           'A list shows fewer listings on record than were given: the same item id was in the list twice, or the agent has not written every row yet. The list\u2019s own row shows both numbers.',
           'Orders before and after a revision are a count and never a cause: price, season, stock and advertising moved in the same days.',
           'A revision missing from the latest 200 is under its list, under its day in the chart, or under its item id in the find box.',
-          'Campaigns built, on the new-listing part, counts the keyword campaigns built at launch and those built at a 72-hour or 7-day hand-over; the tile says each apart.',
+          'Keyword campaigns built, on the SQR campaign part, counts those built from the lists, at a 7-day revision and at launch; the tile says each apart.',
           'A list older than 24 December 2026 was written from the agent\u2019s own log after the fact. Where the log does not say what was given and not done, the list says so.' ] }
       ],
-      what: 'The revision agent\u2019s track record: every listing it was given, what it did and when, and why not when it did nothing.',
-      who: 'Management and Ops Head', source: 'The agent\u2019s own record (two tables it writes through the sync key) and the PPC rules\u2019 hand-over record',
+      what: 'What is coming for revision and on which day; and the revision agent\u2019s track record in two parts, SQR campaign and Smart: every listing it was given, what it did and when, and why not when it did nothing.',
+      who: 'Management and Ops Head', source: 'The agent\u2019s own record (two tables it writes through the sync key), and the PPC rules\u2019 hand-over record with its due times',
       flow: [
-        { k: 'start', t: 'A list is given, or a new listing falls due', d: 'The owner sends item ids to the revision agent, or the portal hands a new listing over at launch, 72 hours or 7 days.' },
+        { k: 'start', t: 'A list is given, or a new listing falls due', d: 'The owner sends item ids to the revision agent, marked <b>SQR</b> or <b>keep it</b>; or the portal hands a new listing over at launch, 72 hours or 7 days.' },
         { k: 'auto', t: 'It is written down at once', d: 'The list and every listing on it are on the page as <b>Waiting</b> before any work starts.' },
         { k: 'person', t: 'The agent does the work', d: 'Research, the proposal, the owner\u2019s go, the revision on eBay, and the campaign work that goes with it.' },
         { k: 'check', t: 'Was the listing changed?', d: 'Each listing ends in one of two states, never left blank.',
           outs: [ { a: 'Changed', b: 'Revised, with the time, the title before and after, and the campaign' }, { a: 'Not changed', b: 'Not revised, with the reason' } ] },
-        { k: 'person', t: 'You read the record', d: 'Today, yesterday and the month at the top; each list with its listings; each listing with its first and second revision.' }
+        { k: 'person', t: 'You read the page', d: 'Coming up at the top: what falls due on which day, by type. Then the record in two parts, SQR campaign and Smart: what was given, when, what was done, and what is next.' }
       ],
       bullets: [
         { h: 'The rules', items: [
           '<b>Nothing is dropped from a list quietly.</b> A listing given and not revised stays on the page with its reason.',
+          '<b>The page forecasts; the rules decide.</b> A day in Coming up is the day the rules\u2019 own clock gives. The hand-over itself is made by the rules.',
           'The page only reads. It sends nothing to eBay and changes no ad, no campaign and no rule.',
           'Only the revision agent writes the record, through the sync key. Nobody edits it on the page.',
           'A revised title rests for 30 days; the page shows the day each one comes free.' ] },
@@ -61215,7 +61438,7 @@ function enterApp(user){
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
       { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
-      /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management */
+      /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management; named Listing update since 26 Dec */
       { name: 'Management',  keys: ['adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
       { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }
     ];

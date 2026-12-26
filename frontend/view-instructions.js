@@ -715,11 +715,22 @@
           'Everybody who can open the page sees all of it: costs, totals, eBay sales value and the buyer\u2019s name (owner, 22 December).' ] }
       ] },
 
-    { key: 'adtoolListingRevisions', label: 'Listing revisions', checked: '24 Dec 2026',
+    { key: 'adtoolListingRevisions', label: 'Listing update', checked: '26 Dec 2026',
       detail: [
+        { h: 'Coming up, at the top of the page', rows: [
+          ['What it shows', 'One count for each day and each type of revision, for seven UK days starting today, with what is waiting now before them and what falls later after them. Press a number, a day or a tile to see the listings behind it.'],
+          ['Waiting now', 'Handed over by the portal, or given in a list, and not done yet.'],
+          ['Campaign to build', 'A new listing with no pay-per-click ad yet: the agent builds its keyword campaign. Known one day ahead only: tomorrow\u2019s are the listings that went live today, which the portal hands over at 00:05.'],
+          ['First revision, 72 hours', 'A new listing falls due 72 hours after 06:00 of its first morning.'],
+          ['Second revision, 7 days', 'A new listing falls due 7 days after 06:00 of its first morning.'],
+          ['Earlier, or not at all', 'The rules hand a listing over before its day when the \u00a35 of its stage is used up. A listing whose own campaign returns 5 or more is not handed over. One that ends, or is protected as a top seller, drops out.'],
+          ['Reviews and resting titles', 'The 14-day review of a list revision, and the titles that come free after 30 days, are counted beside the revisions and never added into them.'],
+          ['Sunday', 'Marked in red. It is not a working day: what falls due on it waits for Monday.'] ] },
         { h: 'The two parts', rows: [
-          ['Old listing revisions', 'The lists the owner gives the revision agent. The agent writes each list down when it is given, and each listing again with what was done and when, or with the reason it was not revised.'],
-          ['New listing revisions', 'The portal\u2019s own hand-overs of a new listing: its keyword campaign at launch, the first revision at 72 hours, the second at 7 days. Read from the PPC rules\u2019 own record; this page never writes it.'],
+          ['SQR campaign', 'The listing is revised with its keyword campaign from the search report: the rows of a list the owner marks <b>SQR</b>, the campaign built for a new listing at launch, and its second revision at 7 days.'],
+          ['Smart', 'The listing is revised and kept in the campaign it is in: the rows of a list the owner marks <b>keep it</b>, and a new listing\u2019s first revision at 72 hours.'],
+          ['How a row gets its part', 'On a list the campaign work the agent recorded says it: a keyword campaign built is SQR campaign, kept in the same campaign is Smart. Where no campaign work is on record, what was asked says it. A new listing goes by its hand-over.'],
+          ['In each part', 'What was given and when, what was done, and what is next: for a list its review days and the day its titles come free; for a new listing its next due time.'],
           ['One listing, both parts', 'The find box takes an item id and shows every time the listing was given and every revision of it, whichever part it came by.'] ] },
         { h: 'What each word means', rows: [
           ['Given', 'The listing was on a list the owner sent, or the portal handed it over.'],
@@ -733,6 +744,7 @@
           ['New campaign, Same campaign', '<b>New campaign</b>: the listing was moved into a keyword (SQR) campaign of its own, and its old ads were taken out. <b>Same campaign</b>: it was kept where it was.'],
           ['Title rests until', 'A changed title is left alone for 30 days from the day of the revision.'],
           ['Review due', 'About 14 days after a revision the agent looks at the listing again. The page shows the day; whether the review was carried out is not on record here.'],
+          ['What is next', 'For a listing from a list: its review day and the day its title comes free. For a new listing: where the rules hold it now, and its next due time.'],
           ['Time not recorded', 'A list run before 24 December 2026: the day it was given is known, the time is not, so no given-to-revised time is worked out for it.'] ] },
         { h: 'The clock', rows: [
           ['Today, yesterday, this month', 'UK days. Times on the page are UK time.'],
@@ -740,25 +752,29 @@
           ['Refresh', 'The page reads again every 5 minutes, and at once when Refresh is pressed.'],
           ['The agent\u2019s record', 'Written when a list is given and again when its work is finished, so a list given a minute ago is already on the page.'] ] },
         { h: 'If a figure looks wrong', items: [
+          'Coming up is a forecast from the rules\u2019 own due times. A listing can come earlier (its \u00a35 used up), not at all (its own campaign returns 5 or more), or drop out (ended, or protected).',
+          'A due time that has passed counts as today: the rules hand the listing over at their next pass, and it then moves to Waiting now.',
+          'Campaigns to build show a dash for tomorrow: the portal is not handing new listings over, and the line under the table says why.',
           'A list shows fewer listings on record than were given: the same item id was in the list twice, or the agent has not written every row yet. The list\u2019s own row shows both numbers.',
           'Orders before and after a revision are a count and never a cause: price, season, stock and advertising moved in the same days.',
           'A revision missing from the latest 200 is under its list, under its day in the chart, or under its item id in the find box.',
-          'Campaigns built, on the new-listing part, counts the keyword campaigns built at launch and those built at a 72-hour or 7-day hand-over; the tile says each apart.',
+          'Keyword campaigns built, on the SQR campaign part, counts those built from the lists, at a 7-day revision and at launch; the tile says each apart.',
           'A list older than 24 December 2026 was written from the agent\u2019s own log after the fact. Where the log does not say what was given and not done, the list says so.' ] }
       ],
-      what: 'The revision agent\u2019s track record: every listing it was given, what it did and when, and why not when it did nothing.',
-      who: 'Management and Ops Head', source: 'The agent\u2019s own record (two tables it writes through the sync key) and the PPC rules\u2019 hand-over record',
+      what: 'What is coming for revision and on which day; and the revision agent\u2019s track record in two parts, SQR campaign and Smart: every listing it was given, what it did and when, and why not when it did nothing.',
+      who: 'Management and Ops Head', source: 'The agent\u2019s own record (two tables it writes through the sync key), and the PPC rules\u2019 hand-over record with its due times',
       flow: [
-        { k: 'start', t: 'A list is given, or a new listing falls due', d: 'The owner sends item ids to the revision agent, or the portal hands a new listing over at launch, 72 hours or 7 days.' },
+        { k: 'start', t: 'A list is given, or a new listing falls due', d: 'The owner sends item ids to the revision agent, marked <b>SQR</b> or <b>keep it</b>; or the portal hands a new listing over at launch, 72 hours or 7 days.' },
         { k: 'auto', t: 'It is written down at once', d: 'The list and every listing on it are on the page as <b>Waiting</b> before any work starts.' },
         { k: 'person', t: 'The agent does the work', d: 'Research, the proposal, the owner\u2019s go, the revision on eBay, and the campaign work that goes with it.' },
         { k: 'check', t: 'Was the listing changed?', d: 'Each listing ends in one of two states, never left blank.',
           outs: [ { a: 'Changed', b: 'Revised, with the time, the title before and after, and the campaign' }, { a: 'Not changed', b: 'Not revised, with the reason' } ] },
-        { k: 'person', t: 'You read the record', d: 'Today, yesterday and the month at the top; each list with its listings; each listing with its first and second revision.' }
+        { k: 'person', t: 'You read the page', d: 'Coming up at the top: what falls due on which day, by type. Then the record in two parts, SQR campaign and Smart: what was given, when, what was done, and what is next.' }
       ],
       bullets: [
         { h: 'The rules', items: [
           '<b>Nothing is dropped from a list quietly.</b> A listing given and not revised stays on the page with its reason.',
+          '<b>The page forecasts; the rules decide.</b> A day in Coming up is the day the rules\u2019 own clock gives. The hand-over itself is made by the rules.',
           'The page only reads. It sends nothing to eBay and changes no ad, no campaign and no rule.',
           'Only the revision agent writes the record, through the sync key. Nobody edits it on the page.',
           'A revised title rests for 30 days; the page shows the day each one comes free.' ] },

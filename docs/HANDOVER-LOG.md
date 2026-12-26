@@ -2836,3 +2836,44 @@ build: before 14:15 PKT today.
 - **No table, cron or schema change.** `engine/crons.json` untouched.
 - **Open:** AliExpress in the owner's Chrome is signed out (only he can sign in; a guest's prices may differ). Three fee exceptions are not modelled by the
   calculator or the engine: trainers at £100+, Memorials & Funerals, NFTs. The photo check's model is chosen after its first self-test.
+
+## 2026-12-26 01:40 UTC · WINDOWS · The Listing update page: what is coming day by day, and the record in two parts (SQR campaign, Smart)
+
+**Owner, 26 Dec 2026 (voice note, my English reading).** "Update the Listing Revision page: name it Listing Update, make two
+parts, one SQR campaign and one Smart, and show the ones you revised in each separately: what was given, when, and what is
+next. And the main thing I need: which revisions are coming on which day, how many and of which type."
+
+**What was done (the page; the engine side went out in the entry above).** `frontend/view-adtool-listingrevisions.js` was
+rewritten around the engine's new answer; the view key and the route did not change, so old links and the pin still work.
+- **The name** is Listing update, in the sidebar of both doors and on the page.
+- **Coming up, on top.** A table of one row per type and one column per day: what is waiting now, today and the next six
+  days, and what falls later. Types: campaign to build, second revision at 7 days and the rows of a list marked SQR (SQR
+  campaign); first revision at 72 hours and the rows marked keep it (Smart). Beside them, never in the total: the 14-day
+  reviews and the titles that come free. Sundays are marked. A number, a day or a tile opens the listings behind it, each
+  with its account, its type, its due time and where it stands. The lines under the table say when a listing comes earlier
+  (the £5 of its stage used up), not at all (its own campaign returns 5 or more) or drops out, and that campaigns to build
+  are known one day ahead.
+- **The record in two parts.** SQR campaign and Smart take the place of old and new listings. Each part shows its own counts,
+  the lists that carry it (given when, how many of this kind, what was done, what is next: review days and the day the
+  titles come free), its new-listing hand-overs with what comes next for each, its given-and-not-revised rows with their
+  reasons, and its latest revisions. A list with rows of both kinds is in both parts, each showing its own rows.
+- **Counts said apart.** Not revised is the listings left with a reason; a hand-back with the listing unchanged is counted
+  beside it and not inside it.
+- **The chart** carries the two kinds in two colours, checked for each theme's surface.
+- **A fault of the first version put right:** the messages for an empty or failed read used a class styled only inside the
+  advertising portal, so in the main portal's pin they had no style. The page now carries its own.
+- **Instructions page:** the entry is rewritten for the new name, the coming-up table and the two parts; checked 26 Dec.
+
+**What the live answer showed at 01:34 UK.** 38 second revisions fall due today (the listings that went live on 18 Dec),
+8 listings from today's list are waiting, and nothing else is due in the seven days. The nightly new-listing job's own trail
+says why: it has run every night, and every listing that went live since 19 Dec is on a hand-worked account, which the
+revision programme leaves out. No fault.
+
+**Verified.** The real built pages of both doors were opened on this PC with the engine's live answers saved to a file and
+every other call blocked: the page under Management in the advertising portal and under Pinned in the main portal, all
+three themes, 1366 px wide with no table scrolling sideways, every number, day, tile, list, day of the chart and item
+record pressed, no error of the page in the console. Unit tests 1575/1610 against pristine main (the same Windows-only failures),
+`adtool-sqlcheck.py` OK, every script inside both built pages parses.
+
+**Still open.** The page has not been seen through a real sign-in by this Claude: the browser pane cannot open Google's
+window. The owner's first look is the check.
