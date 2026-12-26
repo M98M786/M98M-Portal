@@ -6982,9 +6982,12 @@ function run(argv) {
       new Function('window', 'VIEWS', 'VIEW_CSS', 'STATE', 'esc', '$', 'localStorage', rdFile('frontend/view-calculator.js'))(win, {}, [], { user: { role: 'Management' } }, s => String(s), () => null, { getItem: () => null, removeItem: () => {} });
       OC = win.OC_CALC;
       const i = src.indexOf('/* HI-CALC-BEGIN */'), j = src.indexOf('/* HI-CALC-END */');
-      E = new Function('round2', 'prBandFor', src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle };')(round2, () => null);
+      E = new Function('round2', 'prBandFor', src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle, hiCalcRaw, hiPriceFor, hiCostFor, hiR2 };')(round2, () => null);
     } catch (e) { why = String((e && e.message) || e); }
     const ready = !!(OC && E && OC.cats && OC.sum && E.HI_CALC_CATS);
+    /* 26 Dec 2026: both copies round the way the hunters' own calculator does (its r2, with the EPSILON), so a figure
+       of this block is held against the calculator page's figure rounded by the calculator page's own r2 */
+    const rc = (OC && OC.r2) || (v => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100);
     const catBad = [];
     if (ready) for (let i = 0; i < Math.max(OC.cats.length, E.HI_CALC_CATS.length); i++) { const a = OC.cats[i], b = E.HI_CALC_CATS[i]; if (!a || !b || a.n !== b.n || JSON.stringify(a.t) !== JSON.stringify(b.t) || (!!a.red) !== (!!b.red)) catBad.push(i); }
     t('hunting profit = the company calculator: the engine holds the calculator\'s categories, in its order, with its fee bands and its reduced per-order flag', ready && OC.cats.length >= 40 && !catBad.length, why || { calculator: ready ? OC.cats.length : 0, engine: ready ? E.HI_CALC_CATS.length : 0, differ: catBad.slice(0, 6) });
@@ -6993,7 +6996,7 @@ function run(argv) {
       const prices = [1.99, 4.5, 7.99, 9.99, 10, 10.01, 12.49, 14.99, 19.99, 24.95, 29.99, 39.99, 59.5, 120, 499.99, 500, 500.01, 750, 1200.4];
       for (let i = 0; i < OC.cats.length; i++) for (const S of prices) for (const pair of [[0, 0], [3.2, 2.63], [11.49, 1.87], [round2(S * 0.38), 2.63]]) {
         const e = E.hiCalc(S, i, pair[0], pair[1]), o = OC.sum(S, OC.cats[i], pair[0], pair[1], 0); n++;
-        if (e.net !== round2(o.net) || e.earn !== round2(o.earn) || e.deduct !== round2(o.deduct) || e.fvf !== round2(o.fvf) || e.vat !== round2(o.feeVAT) || e.cpc_tot !== round2(o.cpcTot)) sumBad.push([i, S, pair[0], pair[1], e.net, round2(o.net)]);
+        if (e.net !== rc(o.net) || e.earn !== rc(o.earn) || e.deduct !== rc(o.deduct) || e.fvf !== rc(o.fvf) || e.vat !== rc(o.feeVAT) || e.cpc_tot !== rc(o.cpcTot)) sumBad.push([i, S, pair[0], pair[1], e.net, rc(o.net)]);
       }
     }
     t('hunting profit = the company calculator: deduction, order earning, ads with VAT and net profit agree to the penny on every category across the price, cost and ad-cost spread', ready && n > 3000 && !sumBad.length, why || { compared: n, differ: sumBad.slice(0, 4) });
@@ -7009,13 +7012,93 @@ function run(argv) {
     const actBad = []; let nAct = 0;
     if (ready && !catBad.length) for (let i = 0; i < OC.cats.length; i++) for (const S of [4.5, 9.99, 14.99, 29.99, 59.5, 500.01]) for (const r of [[3.2, 2, 0], [round2(S * 0.4), 0, 10], [round2(S * 0.4), 0, 6.5]]) {
       const e = E.hiCalc(S, i, r[0], r[1], r[2]), o = OC.sum(S, OC.cats[i], r[0], r[1], r[2]); nAct++;
-      if (e.actual !== round2(o.actual) || e.vat_hmrc !== round2(o.vatS) || e.net !== round2(o.net)) actBad.push([i, S, r[0], r[1], r[2], e.actual, round2(o.actual)]);
+      if (e.actual !== rc(o.actual) || e.vat_hmrc !== rc(o.vatS) || e.net !== rc(o.net)) actBad.push([i, S, r[0], r[1], r[2], e.actual, rc(o.actual)]);
     }
     t('hunting profit = the company calculator: the ACTUAL profit (net less the VAT due to HMRC) agrees to the penny by the CPC route and by the General route on every category, and the owner\'s screenshot line — £29.99, Clothes at 11.9%, supplier £13.89, CPC — gives £6.97',
-      ready && ci25 >= 0 && shot.actual === 6.97 && round2(shotO.actual) === 6.97 && nAct > 800 && !actBad.length, why || { screenshot: shot.actual, page: shotO.actual, compared: nAct, differ: actBad.slice(0, 4) });
+      ready && ci25 >= 0 && shot.actual === 6.97 && rc(shotO.actual) === 6.97 && nAct > 800 && !actBad.length, why || { screenshot: shot.actual, page: shotO.actual, compared: nAct, differ: actBad.slice(0, 4) });
     const titles = ['LED Strip Lights 5M RGB Colour Changing', 'Magsafe Phone Case for iPhone 15', 'Dog Paw Cleaner Cup', 'Garden Hose Reel Wall Mounted', 'Car Seat Gap Organiser', 'Watch Strap 20mm Silicone', 'Camping Lantern Rechargeable', 'Yoga Mat Non Slip', 'Baby Nappy Changing Mat', 'Extension Lead 4 Gang', 'A Thing No Rule Names'];
     const pickBad = ready ? titles.filter(x => OC.pick(x) !== E.hiCalcFromTitle(x)) : titles;
     t('hunting profit = the company calculator: a title picks the same category in the engine as on the calculator page', ready && !pickBad.length, why || pickBad);
+    /* 26 Dec 2026 (owner, pointing at the hunters' live calculator: "work every sum with it — up to date, precise,
+       nothing ambiguous, cross-verified"). The live app was run beside the engine on 156,510 sums: 15 were a penny
+       out, each at an exact half penny, because the app rounds with (v + EPSILON) and the engine did not. Both copies
+       here now round its way; and the two figures the page derives from the sum are exact, not estimates:
+       the price that reaches a profit (the app's own priceForProfit) and the dearest supplier cost that still shows it. */
+    const half = ready && E.hiR2(1.005) === 1.01 && OC.r2(1.005) === 1.01 && E.hiR2(2.675) === 2.68 && OC.r2(2.675) === 2.68 && E.hiR2(-0.004) === 0 &&
+      /function ocR2\(v\) \{ return Math\.round\(\(Number\(v\) \+ Number\.EPSILON\) \* 100\) \/ 100; \}/.test(rdFile('frontend/view-calculator.js')) &&
+      src.indexOf('const hiR2 = v => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;') >= 0 && src.indexOf('const round2 = hiR2;   /* every figure of this sum is rounded the calculator\'s way */') >= 0;
+    t('hunting profit = the company calculator: a half penny is rounded the way the hunters\u2019 calculator rounds it (1.005 is 1.01) in the engine and on the calculator page', half, why || null);
+    const pfBad = [], cfBad = []; let nPf = 0, nCf = 0;
+    if (ready && !catBad.length) for (let i = 0; i < OC.cats.length; i++) for (const A of [0.89, 2.75, 6.4, 13.89, 41.5]) for (const r of [[2, 0], [0, 10], [0, 6.5]]) for (const target of [2, 3, 4]) {
+      const P = E.hiPriceFor(target, A, i, r[1], r[0]); nPf++;
+      /* at that price the unrounded sum reaches the target; a penny under it does not */
+      if (!(E.hiCalcRaw(P, E.HI_CALC_CATS[i], A, r[1], r[0]).actual >= target - 1e-9) || !(E.hiCalcRaw(P - 0.01, E.HI_CALC_CATS[i], A, r[1], r[0]).actual < target)) pfBad.push([i, A, r, target, P]);
+      const S = round2(P + 1.37), c = E.hiCostFor(S, i, r[0], r[1], target); nCf++;
+      /* at that cost the calculator still SHOWS the target; a penny dearer and it shows less */
+      if (!(c > 0) || !(E.hiCalc(S, i, c, r[0], r[1]).actual >= target) || !(E.hiCalc(S, i, round2(c + 0.01), r[0], r[1]).actual < target)) cfBad.push([i, S, r, target, c]);
+    }
+    t('hunting profit = the company calculator: the price that reaches a profit is the lowest penny that does, and "the supplier may cost at most" is the dearest penny at which the calculator still shows it, on every category by both routes',
+      ready && nPf > 2000 && !pfBad.length && nCf > 2000 && !cfBad.length, why || { prices: nPf, price_bad: pfBad.slice(0, 3), costs: nCf, cost_bad: cfBad.slice(0, 3) });
+    /* 26 Dec 2026 (owner: "whatever the item, whichever competitor at whatever price — we will not play below that
+       competitor. On our model we compete staying £2 to £3 higher: if he sells at 5, we can sell at 8. Develop your
+       calculation on that, then see whether we are profitable against him"). The profit of every row is worked at
+       OUR price — his price + the Criteria's step — and shown at both ends of the band; nothing is priced under him. */
+    const score = (() => { const a = src.indexOf('function hiScore(c, rules, ctxN, sup, kwRow, o) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    t('hunting price rule: we never list under the competitor — every profit is worked at his price + £2 … + £3 (the Criteria\u2019s two figures), the judged price is the top of the band, the row carries the profit at his price, + £2 and + £3 with one verdict, and a hunt\u2019s own card keeps its own price',
+      /price_up_min: 2, price_up_max: 3, seller_fb_min: 97/.test(src) && /price_up_min: 2, price_up_max: 3, seller_fb_min: 98/.test(src) &&
+      score.indexOf('const upMin = legacy ? 0 : hiClamp(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, 0, 50);') >= 0 &&
+      score.indexOf('const pLo = hiR2(price + upMin), pHi = hiR2(price + upMax);') >= 0 &&
+      score.indexOf('const calc = hiCalc(pHi, cc.i, cost, adCost, 0), calcG = hiCalc(pHi, cc.i, cost, 0, genRate);') >= 0 &&
+      score.indexOf('const ladder = (proven && !legacy) ? { their: step(price), lo: step(pLo), hi: step(pHi) } : null;') >= 0 &&
+      score.indexOf('const need = ladder ? Math.min(hiPriceFor(minP, cost, cc.i, 0, adCost), hiPriceFor(minP, cost, cc.i, genRate, 0)) : null;') >= 0 &&
+      score.indexOf("if (profit >= minP) { idea = 0; pays = ladder.lo.best >= minP ? 'lo' : 'hi'; }") >= 0 &&
+      src.indexOf("'price_up_min', 'price_up_max', 'seller_fb_min'") >= 0 &&
+      /* the what-if steps start at his own price: none below it */
+      src.indexOf('const ups = []; for (let dx = 0; dx <= Math.max(3, Math.ceil(px.up_max)); dx++) ups.push(dx);') >= 0, null);
+    /* the picture-search queue, by what a search is worth: lifted out and run */
+    let QR = null, whyQ = '';
+    try {
+      const a = src.indexOf('function hiQueueRank(rows, rules, ctxN, o) {'), fnQ = src.slice(a, src.indexOf('\n}', a) + 2);
+      QR = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + fnQ + '\n return hiQueueRank;')(round2, () => null, 50000);
+    } catch (e) { whyQ = String((e && e.message) || e); }
+    let qOk = false, qGot = null;
+    if (QR) {
+      const row = (id, price, more) => Object.assign({ item_id: id, title: 'Garden Hose Reel', price, sold: 40, vel7: 1, vel_all: 1, seller: 's' + id, seller_score: 500, cat_path: '', kws: '', created: '2026-01-01', status: '' }, more || {});
+      const out = QR([row('cheap', 3.99), row('mid', 14.99), row('short', 3.99, { status: 'shortlist' }), row('big', 14.99, { seller_score: 90000 }), row('fast', 14.99, { vel7: 4 }), row('prov', 14.99, { seller: 'P' })],
+        { min_profit: 3, ad_cost: 2, general_rate: 10, price_up_min: 2, price_up_max: 3 }, { cost_ratio: 0.42 }, { deep: [], big: 50000, proven: { P: 1 }, locked: {}, cut30: '2026-11-26' });
+      const by = {}; out.forEach(r => { by[r.item_id] = r; });
+      qGot = out.map(r => [r.item_id, r._worth, r._room]);
+      qOk = out[0].item_id === 'short' && by.mid._worth > by.cheap._worth && by.fast._worth > by.mid._worth && by.prov._worth > by.mid._worth && by.big._worth < by.mid._worth && by.mid._room > by.cheap._room;
+    }
+    t('hunting picture searches: the queue is ordered by what a search is worth — a shortlisted product first, then more room for profit at our price, faster sales and a seller already proven ahead, a big store behind — and the reader takes its listings from that order',
+      qOk && src.indexOf('const rs = hiQueueRank(rs0, rulesG, ctxQ, { deep, big, proven: provenSellers.proven, locked: provenSellers.locked, cut30: iso(30) }).slice(0, 60);') >= 0, whyQ || qGot);
+    /* the hands-off parts (owner, 26 Dec: "I cannot keep giving approvals — build a system that runs by itself") */
+    const eyeQ = (() => { const a = src.indexOf('\n  hiEyeQueue: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  hiEyeReport: {', a)) : ''; })();
+    const eyeR = (() => { const a = src.indexOf('\n  hiEyeReport: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  },', a)) : ''; })();
+    const pulse = (() => { const a = src.indexOf('async function hiPulse(env) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const trk = (() => { const a = src.indexOf('async function hiTrack(env, opts) {'); return a >= 0 ? src.slice(a, src.indexOf('async function hiContext(', a)) : ''; })();
+    t('hunting photo check: the office PC asks with its own key for the pairs nobody has looked at (never ours, the ones that would pay first), files only "same" or "different", and never over a look a person or anyone else already filed',
+      eyeQ.indexOf("auth: 'splkey'") >= 0 && eyeQ.indexOf("s.verdict = '' AND s.img != '' AND s.price_gbp > 0 AND s.ship_uk != 0") >= 0 && eyeQ.indexOf("c.our_match = '' AND c.status NOT IN ('ended', 'skip')") >= 0 &&
+      eyeQ.indexOf('rows.sort((a, b) => (a.cls - b.cls) || (b.sim - a.sim) || (b.sold - a.sold));') >= 0 && eyeQ.indexOf("person: r.verdict_by === 'the checking agent' ? 0 : 1") >= 0 &&
+      eyeR.indexOf("auth: 'splkey'") >= 0 && eyeR.indexOf("(l.vd === 'same' || l.vd === 'diff')") >= 0 &&
+      eyeR.indexOf("UPDATE hi_supplier_cands SET verdict = ?3, verdict_by = 'the checking agent', verdict_at = ?4 WHERE item_id = ?1 AND pid = ?2 AND verdict = ''") >= 0, null);
+    t('hunting pulse: once an hour, ahead of the call budget, the day\u2019s growth line is written (new selling products, picture searches, photo looks, suppliers proven, products that pay) and a part that stopped is named — alerts go to Management once a day per part, between 08:00 and 22:00 UK only',
+      trk.indexOf('if (more) { try { out.pulse = await hiPulse(env); }') >= 0 && trk.indexOf('out.pulse = await hiPulse(env)') < trk.indexOf('const b = await hiBudget(env);') &&
+      pulse.indexOf("await hiMetaSet(env, 'growth:' + day, JSON.stringify(line));") >= 0 && pulse.indexOf("await hiMetaSet(env, 'pulse:stalls', JSON.stringify(stalls));") >= 0 &&
+      pulse.indexOf("if (ukH >= 8 && ukH < 22) for (const s of stalls) { try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); }") >= 0 &&
+      ['pic', 'guest', 'eye', 'eyecheck', 'track'].every(k => pulse.indexOf("k: '" + k + "'") >= 0) && /const HI_STALL_HOURS = 3;/.test(src), null);
+    t('supplier reader: a link that could not be read is noted with its time, and a never-read link carrying that note waits behind every other link (four bad pages held 834 links back on 25 Dec)',
+      src.indexOf("('not read ' + now.slice(0, 16) + 'Z: ' + String(rd.note || '')).slice(0, 200)") >= 0 &&
+      src.indexOf("\"ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, \" +") >= 0, null);
+    const pageJ = rdFile('frontend/view-huntIntel.js');
+    t('hunting page: a row shows the profit at our price at both ends of the band with one verdict, the fee category\u2019s source when eBay gave none, the growth of the day, and a stopped part in a red strip; the detail re-works the sum in the Tools calculator at our price and asks for equality to the penny',
+      pageJ.indexOf("function hiPaysBadge(sc) {") >= 0 && pageJ.indexOf("'<span class=\"c\">we sell at</span><span class=\"p\">' + hiGbp(px.lo) + '</span><span class=\"p\">' + hiGbp(px.hi) + '</span>'") >= 0 &&
+      pageJ.indexOf("if (sc.cat_by && sc.cat_by !== 'eBay category')") >= 0 && pageJ.indexOf('function hiGrowthHtml(s) {') >= 0 && pageJ.indexOf('<div class="hi-stall">') >= 0 &&
+      pageJ.indexOf('var mine = OC.sum(S, cat, sc.cost, sc.ad_cost, 0), mineG = OC.sum(S, cat, sc.cost, 0, gr);') >= 0 && pageJ.indexOf('r2(mine.actual) === Number(sc.p_cpc) && r2(mineG.actual) === Number(sc.p_gen)') >= 0 &&
+      pageJ.indexOf("['price_up_min', 'Our price: their price + \u00a3 (from)'], ['price_up_max', 'Our price: their price + \u00a3 (to)']") >= 0 &&
+      /* one box for what can be hunted now: proven, pays at our price, no violation flag, not decided, not ours */
+      pageJ.indexOf("function hiReady(r) { return !!(r && r.sc && r.sc.proven && (r.sc.pays === 'lo' || r.sc.pays === 'hi') && !r.sc.viol && r.status !== 'hunted' && r.status !== 'skip' && !r.our_match); }") >= 0 &&
+      pageJ.indexOf("['ready', 'Ready to hunt', hiReady],") >= 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may

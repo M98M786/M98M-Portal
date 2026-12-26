@@ -2804,3 +2804,35 @@ reviews and resting titles beside the revisions and not in them; a board read wr
 
 **Still open.** The page itself (the new name, the day-by-day view on top, the two parts), its instructions entry and the
 build: before 14:15 PKT today.
+
+## 2026-12-26 01:40 UTC · WINDOWS · Hunting: never under the competitor, the calculator's own rounding, a photo check that needs nobody, growth and stopped parts
+
+- **Owner (26 Dec):** "whatever the item, whichever competitor at whatever price, we do not play below him; on our model we compete £2 to £3 higher (his £5 → our £8);
+  work your calculation on that and see whether we are profitable." And: build the hands-off system, re-evaluate what stands, make deciding easier; he cannot keep
+  giving approvals. And, pointing at the hunters' live calculator: every figure compiled with it, precise, nothing imagined.
+- **Calculator cross-check.** The live calculator's app was read out of its own store (identical to the local copy, 47 of 47 blocks) and run beside the engine on
+  156,510 sums: fee tables identical, order earning identical, ACTUAL profit one penny out in 15 (each an exact half penny: the calculator rounds
+  `round((v + EPSILON) * 100) / 100`, the engine rounded plain). `hiR2` in the engine and `ocR2` in `view-calculator.js` now round its way: 0 differences. Its
+  price-for-profit (97,008 compared) and "supplier may cost at most" (115,993) are reproduced exactly (`hiPriceFor`, `hiCostFor`). Live click cost £2.
+- **Price rule.** Criteria `price_up_min` 2 / `price_up_max` 3 (both presets). `hiScore` judges at their price + max and returns `px {their, lo, hi}`, a `ladder`
+  (CPC and General at their price, + min, + max), `need` (the lowest price that reaches the bar), `pays` (lo / hi / idea / no) and `cost_cap` at our top price. The
+  hunt's own approval card (`net_basis`) keeps its price. `hiCandidate` adds `range` and a what-if from their price upward only.
+- **Picture searches by worth.** `hiReaderNext` takes 800 eligible rows and orders them with `hiQueueRank`: shortlisted, Deep-research keywords, then room for
+  profit at our price, pace, winners, sellers already proven or locked ahead, big stores behind.
+- **Photo check on the office PC** (`hi_eye.py` in the supplier-reader folder, hidden hourly Windows task, no browser): `hiEyeQueue` / `hiEyeReport` (supplier
+  reader's key). Pairs from the first 8 places of the picture search, the ones that would pay first; files Same / Not the same only when sure, never over a
+  person's look; a daily self-test on pairs people judged (a wrong "same" stops every "same" and raises a stopped part); the date on eBay's fee page once a day.
+  It replaces the Claude task in Chrome, whose three runs on 25 Dec each stopped on an approval.
+- **Pulse (`hiPulse`, in the :47 run, ahead of the budget):** `growth:<UK day>` in hi_meta (new selling products, picture searches, photo looks, suppliers
+  proven, pays, ideas) and `pulse:stalls` (picture search silent 3 h, photo check silent 3 h with pairs waiting, hourly reads late, AliExpress signed out,
+  photo check failing its test). Red strip on the page; one Management alert a day per part, 08:00 to 22:00 UK. The reader now reports `guest` with each filing.
+- **Supplier reader queue:** a link whose page could not be read is noted "not read <time>" and waits behind every other link (four such pages had held 834
+  links since 19:32 on 25 Dec).
+- **Page:** Their price / our band / profit at both ends / one verdict in the Cost & profit cell; "category assumed" when eBay gave no category; "Ready to
+  hunt" figure and box; "+N in 24 h"; Growth, day by day; status lines for the photo check and the sign-in; CSV carries every new figure.
+- **Verified:** engine code run under node on an in-memory database: 21 tests (576 ladder sums equal the live calculator to the penny, queue order, photo-check
+  queue and report, growth line, stalls, reader queue). The suite's 12 hunting-calculator tests (8 new) and the older hunting tests that touch changed code
+  re-run under node: all pass. `adtool-sqlcheck` OK, `engine-guard` OK, build OK. The macOS suite itself was not run here.
+- **No table, cron or schema change.** `engine/crons.json` untouched.
+- **Open:** AliExpress in the owner's Chrome is signed out (only he can sign in; a guest's prices may differ). Three fee exceptions are not modelled by the
+  calculator or the engine: trainers at £100+, Memorials & Funerals, NFTs. The photo check's model is chosen after its first self-test.

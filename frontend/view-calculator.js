@@ -106,7 +106,9 @@
     var v = ocN(id);
     return { lo: v, hi: v, range: false };
   }
-  function ocR2(v) { return Math.round(v * 100) / 100; }
+  /* 26 Dec 2026: the same rounding as the hunters' own calculator (its r2), so a half-penny never falls differently
+     here, there and on the Hunting page */
+  function ocR2(v) { return Math.round((Number(v) + Number.EPSILON) * 100) / 100; }
   function ocGBP(v) { return '£' + ocR2(v).toFixed(2); }
 
   /* His tierFee, verbatim: the FVF is MARGINAL — the first £500 at one rate, the remainder at
@@ -210,7 +212,7 @@
     var vatS = S * 0.20 - deduct * 0.20 - ali * 0.20 - cpc * 0.20;
     return { fvf: fvf, perOrder: perOrder, reg: reg, adFee: adFee, feesEx: feesEx, feeVAT: feeVAT, deduct: deduct, earn: earn, cpcTot: cpcTot, net: net, vatS: vatS, actual: net - vatS };
   }
-  window.OC_CALC = { cats: OC_FLAT, tier: ocTierFee, pick: ocAutoPick, sum: ocSum };
+  window.OC_CALC = { cats: OC_FLAT, tier: ocTierFee, pick: ocAutoPick, sum: ocSum, r2: ocR2 };
 
   function ocCalc() {
     var out = $('ocOut');

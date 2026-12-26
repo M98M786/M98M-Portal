@@ -117,6 +117,10 @@
     '.hi-ptbl .hi-acts,.hi-ftbl .hi-acts{flex-direction:column;gap:4px}.hi-ptbl .hi-acts .minibtn,.hi-ftbl .hi-acts .minibtn{white-space:normal;width:100%;padding:4px 4px;line-height:1.25;font-size:10.5px}' +
     '.hi-m{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.5}.hi-m span{color:var(--text-3);font-weight:700}.hi-m b{font-variant-numeric:tabular-nums}.hi-m.on span{color:var(--gold-a)}' +
     '.hi-cap{font-size:11px;color:var(--text-2);font-weight:700;margin-top:3px}.hi-cap b{color:var(--text)}' +
+    /* 26 Dec 2026: the profit at both ends of our price band, side by side; the day's growth beside a figure; a stopped part */
+    '.hi-lad{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 6px;font-size:11.5px;line-height:1.5;align-items:baseline;margin-top:2px}.hi-lad span{color:var(--text-3);font-weight:700;text-align:left}.hi-lad .c{font-size:10px}.hi-lad .p{text-align:right;font-size:10.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad .l.on{color:var(--gold-a)}' +
+    '.hi-up{display:inline-block;margin-left:7px;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);vertical-align:middle}' +
+    '.hi-stall{flex:1 1 100%;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.08);border-radius:11px;padding:9px 13px;font-size:12px;line-height:1.5;color:var(--text);font-weight:600}.hi-stall b{color:var(--bad);display:block;margin-bottom:2px}' +
     '.hi-bdg.viol{background:var(--bad);color:#fff}.hi-bdg.vcare{background:rgba(255,159,67,.18);color:var(--warn)}.hi-chip.risk{border-color:var(--bad);color:var(--bad)}.hi-chip.risk.on{background:var(--bad);color:#fff}' +
     '.hi-bdg.idea{background:rgba(233,169,60,.2);color:var(--gold-a)}.hi-bdg.lock{background:rgba(192,132,252,.18);color:#c084fc}' +
     '.hi-tbl tr.open>td{background:rgba(233,169,60,.07)}.hi-tbl tr.hi-drow:hover>td{background:transparent}' +
@@ -370,7 +374,7 @@
   function hiInfo(label, html) { return '<details class="hi-i"><summary title="click to read">\u24d8 ' + esc(label) + '</summary><div>' + html + '</div></details>'; }
   function hiRulesHtml() {
     var d = HI.data || HI.win || HI.fresh || {}, r = (d.rules || {})[HI.preset] || {}, b = d.brief || (HI.win || {}).brief || {}, big = b.seller_max || 50000;
-    var minP = Number(r.min_profit) || 3, ideaP = Number(r.idea_profit) > 0 ? Number(r.idea_profit) : 2, gr = r.general_rate != null ? r.general_rate : 10, slow = ((HI.sellers || {}).slow_days) || 4;
+    var minP = Number(r.min_profit) || 3, ideaP = Number(r.idea_profit) > 0 ? Number(r.idea_profit) : 2, gr = r.general_rate != null ? r.general_rate : 10, slow = ((HI.sellers || {}).slow_days) || 4, up = hiUp();
     var L = [
       'UK listings only, and never a product one of our accounts already lists.',
       'A product is shown once it has sold ' + (b.board_sold || 5) + ' or more. Winner = ' + (b.win15 || 30) + ' sold in 15 days or ' + (b.win30 || 60) + ' in 30. Rising = listed under 30 days ago and on that pace.',
@@ -378,8 +382,13 @@
       'A drop shipper\u2019s signs: sells across several top categories, lists hundreds of products, promises delivery from ' + slow + ' or more working days. A seller showing them on a read of their own shop is locked in, and their listings are read first.',
       'A supplier counts only when it is the identical product: the same photo, or confirmed by eye. A picture match (first six places of AliExpress\u2019s search by picture and the titles agree) is the likeliest supplier but only a lead: it gives no cost until someone has looked at both photos. A look-alike is a lead too.',
       'No identical supplier = no cost and no profit. The row then says what the supplier may cost at most.',
-      'Profit = actual profit, the last line of the Order Earning Calculator, by both routes: CPC (click ads) and General (' + gr + '% promoted fee)' + (hiFeeView() && r.ad_cost != null ? '; the click cost is \u00a3' + Number(r.ad_cost).toFixed(2) + ' an order before VAT' : '') + '.',
-      'The profit bar is \u00a3' + minP + '. \u00a3' + ideaP + ' to \u00a3' + minP + ' on a product with proven demand is shown as an Idea.',
+      'We never sell under the competitor. Our price is their price + \u00a3' + up.min + (up.max > up.min ? ' to + \u00a3' + up.max : '') + ' (theirs \u00a35.00 \u2192 ours \u00a3' + (5 + up.min).toFixed(2) + (up.max > up.min ? ' to \u00a3' + (5 + up.max).toFixed(2) : '') + '). Every profit on this page is worked at our price, never at theirs.',
+      'Profit = actual profit, the last line of the company calculator (the hunters\u2019 Order Earning Calculator), to the penny, by both routes: CPC (click ads) and General (' + gr + '% promoted fee)' + (hiFeeView() && r.ad_cost != null ? '; the click cost is \u00a3' + Number(r.ad_cost).toFixed(2) + ' an order before VAT' : '') + '.',
+      'The profit bar is \u00a3' + minP + ', judged at their price + \u00a3' + up.max + '.' + (up.max > up.min ? ' \u201cPays at + \u00a3' + up.min + '\u201d means the bar is reached already at the bottom of our band.' : '') + ' \u00a3' + ideaP + ' to \u00a3' + minP + ' on a product with proven demand is shown as an Idea.',
+      'The fee category comes from eBay\u2019s own category of the listing. Where eBay gave none it is read from the title, and the row says \u201ccategory assumed\u201d.',
+      'Supplier photos are compared every hour by the automatic photo check on the office PC. It files only what it is sure of (the same product, or a different one); any doubt waits for a person. It tests itself once a day on pairs people judged.',
+      'The AliExpress picture searches go first to the products with the most room for profit at our price, then by how they sell.',
+      'When a part stops (picture searches, photo check, hourly reads, AliExpress signed out) a red strip shows here and Management gets one alert a day, 08:00 to 22:00.',
       'Every product is judged against the notices eBay has sent us. \u26D4 Violation risk = like something eBay removed (knives, recalled goods, police lights, counterfeits, brands): kept out of every list, never read again, never sent by one click. \u26A0 Care = a protected word, or goods that need safety papers. A new notice joins by itself within the hour.',
       'New listings that already sell are grouped under Demand building: several sellers starting the same product is the early sign.',
       'Finalise & hunt sends a product to the hunt form with its identical suppliers. The form submits itself only when every required box is full and no warning stands; otherwise it stops and names what is missing.',
@@ -396,14 +405,19 @@
     var d = HI.data || {}, w = (HI.win || {}).brief || null, b = d.brief || {}, pl = d.pipeline || {}, evs = (d.events || []).filter(function (e) { return !e.supply; }), ev = evs.filter(function (e) { return e.stage === 'hunt now' || e.stage === 'list now'; })[0] || evs.filter(function (e) { return e.stage === 'coming'; })[0] || null, sup = (d.events || []).filter(function (e) { return e.supply && e.days_left <= 45; })[0] || null;
     if (!HI.data && !HI.win) { el.innerHTML = ''; return; }
     var has = !!HI.data;
-    var stat = function (cls, n, label, go, tip) { return '<div class="hi-stat ' + cls + (go ? ' go' : '') + '"' + (go ? ' data-go="' + go + '"' : '') + (tip ? ' title="' + hiA(tip) + '"' : '') + '><b>' + n + '</b>' + label + '</div>'; };
+    var stat = function (cls, n, label, go, tip, plus) { return '<div class="hi-stat ' + cls + (go ? ' go' : '') + '"' + (go ? ' data-go="' + go + '"' : '') + (tip ? ' title="' + hiA(tip) + '"' : '') + '><b>' + n + (plus > 0 ? '<i class="hi-up" title="in the last 24 hours">+' + hiInt(plus) + ' in 24 h</i>' : '') + '</b>' + label + '</div>'; };
+    var up = hiUp(), stalls = d.stalls || [];
     el.innerHTML =
+      /* 26 Dec 2026: a part that stopped is said here, in plain words with what to do — nobody has to open a box to learn it */
+      (stalls.length ? '<div class="hi-stall"><b>\u26A0 ' + (stalls.length === 1 ? 'One part has stopped' : stalls.length + ' parts have stopped') + '</b>' + stalls.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div>' : '') +
+      stat('gold', has ? hiInt((d.rows || []).filter(hiReady).length) : '\u2026', 'ready to hunt', 'ready', 'identical supplier proven, \u00a3' + hiMinProfit() + '+ actual profit at our price, no violation flag, not hunted or skipped yet \u2014 best profit at the lower price first') +
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners', 'win', (b.win15 || (w || {}).win15 || 30) + ' sold in 15 days or ' + (b.win30 || (w || {}).win30 || 60) + ' in 30, from sellers under the big-store ceiling') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising', 'rising', 'listed under 30 days ago and already on the winning pace') +
-      stat('', has ? hiInt(b.rows) : '\u2026', 'selling products', 'all', 'every UK listing on the board: ' + (b.board_sold || 5) + '+ sold, not ours') +
-      stat('gold', has ? hiInt(b.identical) : '\u2026', 'identical supplier proven', 'ident', 'the same photo, or confirmed by eye \u2014 only these carry a cost') +
-      stat('ok', has ? hiInt(b.profit_ok) : '\u2026', 'at \u00a3' + hiMinProfit() + '+ actual profit', 'profit', 'proven supplier and actual profit at the bar by the better route') +
-      stat('', has ? hiInt(b.ideas) : '\u2026', 'ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit(), 'idea', 'proven supplier, actual profit under the bar, demand proven') +
+      stat('', has ? hiInt(b.rows) : '\u2026', 'selling products', 'all', 'every UK listing on the board: ' + (b.board_sold || 5) + '+ sold, not ours', has ? b.new_24h : 0) +
+      stat('gold', has ? hiInt(b.identical) : '\u2026', 'identical supplier proven', 'ident', 'the same photo, or confirmed by eye \u2014 only these carry a cost', has ? b.proven_24h : 0) +
+      stat('ok', has ? hiInt(b.profit_ok) : '\u2026', 'pay \u00a3' + hiMinProfit() + '+ at our price', 'profit', 'proven supplier and actual profit at the bar by the better route, selling \u00a3' + up.max + ' above their price') +
+      (up.max > up.min ? stat('ok', has ? hiInt(b.pays_lo) : '\u2026', 'pay already at + \u00a3' + up.min, 'paylo', 'the strongest: the bar is reached at the bottom of our price band, only \u00a3' + up.min + ' above their price') : '') +
+      stat('', has ? hiInt(b.ideas) : '\u2026', 'ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit(), 'idea', 'proven supplier, actual profit under the bar at our price, demand proven') +
       stat('', has ? hiInt(pl.pictured_24h) : '\u2026', 'picture searches in 24 h', '', (has ? hiInt(pl.waiting) : '\u2026') + ' selling listings queued for their AliExpress search by picture') +
       (ev ? stat(ev.stage === 'hunt now' ? 'ok' : ev.stage === 'list now' ? 'warn' : '', ev.days_left + ' d', esc(ev.name), 'seasons', ev.stage + ' \u00b7 live by ' + hiDate(ev.live_by)) : '') +
       (sup ? stat('warn', sup.days_left + ' d', 'Chinese New Year', 'seasons', 'suppliers close: check stock') : '');
@@ -417,6 +431,8 @@
         else if (go === 'all') HI.view = 'all';
         else if (go === 'ident') { HI.view = 'all'; HI.f.c.ident = 1; }
         else if (go === 'profit') { HI.view = 'all'; HI.f.c.profit = 1; }
+        else if (go === 'paylo') { HI.view = 'all'; HI.f.c.paylo = 1; }
+        else if (go === 'ready') { HI.view = 'all'; HI.f.c.ready = 1; HI_SORT.opps = { k: 'plo', dir: -1 }; }
         else if (go === 'idea') { HI.view = 'all'; HI.f.c.idea = 1; }
         HI_N = 60;
         var ob = document.querySelector('[data-hdtab="opps"]');
@@ -438,7 +454,10 @@
       li('Sellers:', hiInt(se.profiled) + ' profiled \u00b7 ' + hiInt(se.locked) + ' locked drop shippers \u00b7 ' + hiInt(se.shops) + ' shops read (' + hiInt(se.shops_24h) + ' in 24 h).') +
       li('Supplier proof:', hiInt(p.proven) + ' products with an identical supplier \u00b7 ' + hiInt(p.pictured_24h) + ' picture searches in 24 h (' + hiInt(p.pictured) + ' in all) \u00b7 ' + hiInt(p.waiting) + ' queued \u00b7 ' + hiInt(p.to_check) + ' picture matches waiting for a look by eye \u00b7 by eye so far: ' + hiInt(p.eye_same) + ' same, ' + hiInt(p.eye_diff) + ' not the same.') +
       li('AliExpress reader:', s.reader ? esc(hiAgo(s.reader.at)) + ' \u2014 ' + esc(s.reader.note) : 'has not asked for a listing yet') +
-      li('Checking agent:', s.agent ? esc(hiAgo(s.agent.at)) + ' \u2014 ' + esc(s.agent.note) : 'no check filed yet') +
+      li('Automatic photo check (office PC, hourly):', s.eye ? esc(hiAgo(s.eye.at)) + ' \u2014 looked at ' + hiInt(s.eye.seen) + ' pair(s): ' + hiInt(s.eye.same) + ' the same product, ' + hiInt(s.eye.diff) + ' different, ' + hiInt(s.eye.unsure) + ' left for a person' + (s.eye.note ? ' \u00b7 ' + esc(s.eye.note) : '') : (s.agent ? esc(hiAgo(s.agent.at)) + ' \u2014 ' + esc(s.agent.note) : 'no check filed yet')) +
+      (s.eye_check ? li('Its own daily test:', esc(hiAgo(s.eye_check.at)) + ' \u2014 on ' + hiInt(s.eye_check.n) + ' pair(s) people judged it agrees on ' + hiInt(s.eye_check.agree) + (Number(s.eye_check.wrong_same) > 0 ? ' and called ' + hiInt(s.eye_check.wrong_same) + ' different product(s) the same: it files no \u201csame\u201d until a test passes' : ' and called no different product the same')) : '') +
+      li('AliExpress on the office PC:', s.guest ? (s.guest.v === '1' ? '<span style="color:var(--bad)">signed OUT</span> when it last read (' + esc(hiAgo(s.guest.at)) + '): prices read are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' : 'signed in when it last read (' + esc(hiAgo(s.guest.at)) + ')') : 'not known yet \u2014 said by the next picture search') +
+      li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) +
       li('eBay fee page:', s.fees ? 'compared ' + esc(hiAgo(s.fees.at)) + ' \u2014 ' + esc(s.fees.note) : 'no comparison filed yet') + '</ul>';
   }
   function hiStatusBind() {
@@ -455,7 +474,7 @@
     if (!HI.data) { setHTML('hiTiles', ''); return; }
     var d = HI.data || {}, c = d.counts || {}, b = d.budget || {}, kws = d.keywords || [], br = d.brief || {};
     var active = kws.filter(function (k) { return Number(k.active) === 1; }).length;
-    var pl = d.pipeline || {}, open = $('hiStatusFold') && $('hiStatusFold').open;
+    var pl = d.pipeline || {}, open = ($('hiStatusFold') && $('hiStatusFold').open) || ($('hiGrowthFold') && $('hiGrowthFold').open);
     if (open) return;   /* an open status box is not redrawn under the reader */
     setHTML('hiTiles', '<div class="hi-tiles">' +
       '<div class="hi-tile gold"><span class="k">UK listings tracked</span><b>' + hiInt(c.n) + '</b><span class="s">' + hiInt(c.read_n) + ' with a sold count \u00b7 ' + hiInt(c.ours) + ' ours (hidden)</span></div>' +
@@ -465,8 +484,31 @@
       '<div class="hi-tile"><span class="k">Keywords</span><b>' + active + '</b><span class="s">' + (kws.length - active) + ' paused</span></div>' +
       '<div class="hi-tile' + (b.used >= b.cap ? ' bad' : '') + '"><span class="k">eBay calls today</span><b>' + hiInt(b.used) + '<span style="font-size:12px;color:var(--text-3)"> / ' + hiInt(b.bg || b.cap) + '</span></b><span class="s">UK day ' + esc(b.day || '') + '</span></div>' +
       '<div class="hi-tile' + (d.reader ? '' : ' warn') + '"><span class="k">AliExpress reader</span><b style="font-size:14px;margin-top:8px">' + (d.reader ? esc(hiAgo(d.reader.at)) : 'not yet') + '</b><span class="s"></span></div>' +
-      '</div><details class="hi-fold" id="hiStatusFold"><summary>Research status \u2014 what ran today, how often each part runs</summary><div id="hiStatusBody"></div></details>');
+      '</div><details class="hi-fold" id="hiGrowthFold"><summary>Growth, day by day \u2014 new selling products, suppliers proven, products that pay</summary><div id="hiGrowthBody"></div></details>' +
+      '<details class="hi-fold" id="hiStatusFold"><summary>Research status \u2014 what ran today, how often each part runs</summary><div id="hiStatusBody"></div></details>');
     hiStatusBind();
+    hiGrowthBind();
+  }
+  /* 26 Dec 2026 (owner: "the growth of new ideas and new products must keep evolving"): one line a UK day, written by
+     the engine every hour — whether the machine found more than yesterday is read off a table, not guessed */
+  function hiGrowthHtml(s) {
+    var g = s.growth || [], minP = hiMinProfit(), n = function (v) { return hiInt(Number(v) || 0); };
+    if (!g.length) return '<div class="hi-hint">The first line is written within the hour. One line is kept for each UK day from 26 Dec 2026.</div>';
+    var sum = function (k) { return g.slice(0, 7).reduce(function (a, r) { return a + (Number(r[k]) || 0); }, 0); };
+    var head = [['New selling products', 'UK listings first seen that day that already sell, not ours'], ['Picture searches', 'AliExpress searches by picture filed that day'], ['Photo looks', 'photo pairs judged that day, by the automatic check or a person'], ['Suppliers proven', 'products whose identical supplier was proven that day for the first time'], ['Pay \u00a3' + minP + '+', 'of those, the ones that reach the profit bar at our price'], ['Ideas', 'of those, the ones in the idea band with proven demand']];
+    return '<table class="hi-mini" style="margin:8px 12px 10px;width:calc(100% - 24px)"><thead><tr><th style="text-align:left">UK day</th>' + head.map(function (x) { return '<th title="' + hiA(x[1]) + '">' + esc(x[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      g.map(function (r, i) { return '<tr' + (i === 0 ? ' style="font-weight:800"' : '') + '><td style="text-align:left">' + esc(hiDate(r.day)) + (i === 0 ? ' \u00b7 so far' : '') + '</td><td>' + n(r['new']) + '</td><td>' + n(r.pictured) + '</td><td>' + n(r.looks) + '</td><td>' + n(r.proven) + '</td><td style="color:var(--ok)">' + n(r.pays) + '</td><td>' + n(r.ideas) + '</td></tr>'; }).join('') +
+      (g.length > 1 ? '<tr style="border-top:1px solid var(--gold-line);font-weight:800"><td style="text-align:left">Last ' + Math.min(7, g.length) + ' days</td><td>' + n(sum('new')) + '</td><td>' + n(sum('pictured')) + '</td><td>' + n(sum('looks')) + '</td><td>' + n(sum('proven')) + '</td><td style="color:var(--ok)">' + n(sum('pays')) + '</td><td>' + n(sum('ideas')) + '</td></tr>' : '') +
+      '</tbody></table>';
+  }
+  function hiGrowthBind() {
+    var box = $('hiGrowthFold'); if (!box || box.__b) return; box.__b = 1;
+    box.addEventListener('toggle', function () {
+      if (!box.open) return;
+      var el = $('hiGrowthBody'); if (!el) return;
+      el.innerHTML = '<div class="spinner"></div>';
+      api('hiStatus', {}).then(function (s) { if ($('hiGrowthBody')) $('hiGrowthBody').innerHTML = hiGrowthHtml(s); }).catch(function (e) { if ($('hiGrowthBody')) $('hiGrowthBody').innerHTML = '<div class="hi-hint">Could not load: ' + esc(e.message) + '</div>'; });
+    });
   }
 
   /* the tab row belongs to the Hunting page now: it repaints there so the counts follow the data */
@@ -503,6 +545,13 @@
      detail is for management"): the fee lines reach Management and the Ops Head only (the engine does not send them
      to anyone else) */
   function hiFeeView() { return hiCan(HI_OWNER); }
+  /* 26 Dec 2026 (owner: "we never play below the competitor — we compete \u00a32 to \u00a33 higher"): how far above their
+     price we list, from the Criteria (their price + min … + max) */
+  function hiUp() {
+    var d = HI.data || HI.win || HI.fresh || {}, r = (d.rules && d.rules[HI.preset]) || {};
+    var mn = Number(r.price_up_min) >= 0 && r.price_up_min != null && r.price_up_min !== '' ? Number(r.price_up_min) : 2, mx = Number(r.price_up_max) >= 0 && r.price_up_max != null && r.price_up_max !== '' ? Number(r.price_up_max) : 3;
+    return { min: mn, max: Math.max(mn, mx) };
+  }
   function hiProfitCol(v) { return v >= hiMinProfit() ? 'var(--ok)' : v >= hiIdeaProfit() ? 'var(--warn)' : 'var(--bad)'; }
   /* 25 Dec 2026 (owner: "the AliExpress item must be the SAME item — anything else is worthless"): a supplier counts
      only when it is the identical product, and the pill says how that is known. Anything else is a lead to check by
@@ -544,17 +593,39 @@
         : m ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(m.url) + '" target="_blank" rel="noopener noreferrer">a supplier we use</a> for a similar product</div>' : '') +
       '<div class="hi-hint" style="margin:2px 0 0">' + (r.pic_at ? 'picture search ran ' + esc(hiAgo(r.pic_at)) : 'picture search queued') + '</div>';
   }
-  /* the supplier's cost and the ACTUAL profit by both routes, the way the hunters' calculator ends its sum */
+  /* the supplier's cost and the ACTUAL profit by both routes, the way the hunters' calculator ends its sum.
+     26 Dec 2026 (owner: "we never play below the competitor: \u00a32 to \u00a33 higher — then see whether we are
+     profitable against him"): the profit is shown at OUR price, at both ends of the band (their price + \u00a32 and
+     + \u00a33), and one plain verdict says whether the product pays and from which price. */
+  function hiPaysBadge(sc) {
+    var px = sc.px || {}, minP = hiMinProfit(), one = !(px.up_max > px.up_min);
+    if (sc.pays === 'lo') return '<span class="hi-bdg win" title="\u00a3' + minP + ' actual profit or more already at ' + hiGbp(px.lo) + ', only \u00a3' + px.up_min + ' above their price">\u2713 Pays' + (one ? '' : ' at + \u00a3' + px.up_min) + '</span>';
+    if (sc.pays === 'hi') return '<span class="hi-bdg rise" title="\u00a3' + minP + ' actual profit is reached only towards the top of our band' + (sc.need ? ': from ' + hiGbp(sc.need) : '') + '">' + (sc.need && Number(sc.need) > Number(px.lo) ? 'Pays from ' + hiGbp(sc.need) : 'Pays only at + \u00a3' + px.up_max) + '</span>';
+    if (sc.pays === 'idea') return '<span class="hi-bdg idea" title="actual profit between \u00a3' + hiIdeaProfit() + ' and \u00a3' + minP + ' at our price, on a product with proven demand: an idea for the owner">Idea \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + minP + '</span>';
+    if (sc.pays === 'no') return '<span class="hi-bdg big" title="under the bar even at ' + hiGbp(px.hi) + (sc.need ? ' \u2014 \u00a3' + minP + ' would need ' + hiGbp(sc.need) + ', \u00a3' + (Number(sc.need) - Number(px.their)).toFixed(2) + ' above their price' : '') + '">Does not pay' + (sc.need ? ' \u00b7 needs ' + hiGbp(sc.need) : '') + '</span>';
+    return sc.idea ? '<span class="hi-bdg idea">Idea \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + minP + '</span>' : '';
+  }
   function hiMoneyCell(r) {
-    var sc = r.sc || {};
+    var sc = r.sc || {}, px = sc.px || null, ld = sc.ladder || null;
     if (!sc.proven) return '<span class="hi-hint" style="margin:0">' + ((r.sup || {}).pack_check ? 'no cost yet: the supplier\u2019s price is not for the same pack' : 'no cost until the identical supplier is proven') + '</span>' +
-      (sc.cost_cap > 0 ? '<div class="hi-cap" title="what the supplier may cost at most, delivered, for \u00a3' + hiMinProfit() + ' actual profit by the better route">supplier up to <b>' + hiGbp(sc.cost_cap) + '</b></div>' : '');
+      (sc.cost_cap > 0 ? '<div class="hi-cap" title="what the supplier may cost at most, delivered, for \u00a3' + hiMinProfit() + ' actual profit by the better route' + (px ? ', selling at ' + hiGbp(px.hi) + ' (their price + \u00a3' + px.up_max + ')' : '') + '">supplier up to <b>' + hiGbp(sc.cost_cap) + '</b>' + (px && px.hi > px.their ? '<div class="hi-hint" style="margin:0">selling at ' + hiGbp(px.hi) + '</div>' : '') + '</div>' : '');
     var h = '<div class="hi-m"><span>AliExpress</span><b>' + hiGbp(sc.cost) + '</b></div>' +
-      (Number(sc.cost_max) > Number(sc.cost_min) ? '<div class="hi-hint" style="margin:0;text-align:right" title="the cheapest and the dearest identical supplier read">' + hiGbp(sc.cost_min) + ' to ' + hiGbp(sc.cost_max) + '</div>' : '') +
-      '<div class="hi-m' + (sc.route === 'cpc' ? ' on' : '') + '" title="actual profit if it sells through click ads (CPC)"><span>CPC</span><b style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</b></div>' +
-      '<div class="hi-m' + (sc.route === 'general' ? ' on' : '') + '" title="actual profit if it sells through General promoted listings at ' + (sc.gen_rate != null ? sc.gen_rate : 10) + '%"><span>General</span><b style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</b></div>';
-    if (sc.idea) h += '<span class="hi-bdg idea" title="actual profit between \u00a3' + hiIdeaProfit() + ' and \u00a3' + hiMinProfit() + ' on a product with proven demand: an idea for the owner">Idea \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit() + '</span>';
-    if (hiFeeView() && sc.calc) h += '<div class="hi-hint" style="margin:2px 0 0;text-align:right" title="management only: every eBay fee with VAT, and the click cost with VAT">fees ' + hiGbp(sc.fees) + ' \u00b7 ads ' + hiGbp(sc.calc.ads) + '</div>';
+      (Number(sc.cost_max) > Number(sc.cost_min) ? '<div class="hi-hint" style="margin:0;text-align:right" title="the cheapest and the dearest identical supplier read">' + hiGbp(sc.cost_min) + ' to ' + hiGbp(sc.cost_max) + '</div>' : '');
+    var gr = sc.gen_rate != null ? sc.gen_rate : 10;
+    if (ld && px && px.hi > px.lo) {
+      /* two prices side by side: the bottom and the top of our band */
+      h += '<div class="hi-lad" title="actual profit at our price: their ' + hiGbp(px.their) + ' + \u00a3' + px.up_min + ' and + \u00a3' + px.up_max + '. At their own price it would leave ' + hiGbp(ld.their.best) + '.">' +
+        '<span class="c">we sell at</span><span class="p">' + hiGbp(px.lo) + '</span><span class="p">' + hiGbp(px.hi) + '</span>' +
+        '<span class="l' + (sc.route === 'cpc' ? ' on' : '') + '">CPC</span><b style="color:' + hiProfitCol(ld.lo.cpc) + '">' + hiGbp(ld.lo.cpc) + '</b><b style="color:' + hiProfitCol(ld.hi.cpc) + '">' + hiGbp(ld.hi.cpc) + '</b>' +
+        '<span class="l' + (sc.route === 'general' ? ' on' : '') + '" title="General promoted listings at ' + gr + '%">General</span><b style="color:' + hiProfitCol(ld.lo.gen) + '">' + hiGbp(ld.lo.gen) + '</b><b style="color:' + hiProfitCol(ld.hi.gen) + '">' + hiGbp(ld.hi.gen) + '</b></div>';
+    } else {
+      h += (px && px.hi > px.their ? '<div class="hi-m" title="their price + \u00a3' + px.up_max + '"><span>we sell at</span><b>' + hiGbp(px.hi) + '</b></div>' : '') +
+        '<div class="hi-m' + (sc.route === 'cpc' ? ' on' : '') + '" title="actual profit if it sells through click ads (CPC)"><span>CPC</span><b style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</b></div>' +
+        '<div class="hi-m' + (sc.route === 'general' ? ' on' : '') + '" title="actual profit if it sells through General promoted listings at ' + gr + '%"><span>General</span><b style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</b></div>';
+    }
+    h += '<div style="margin-top:3px">' + hiPaysBadge(sc) + '</div>';
+    if (sc.cat_by && sc.cat_by !== 'eBay category') h += '<div class="hi-hint" style="margin:2px 0 0;text-align:right;color:var(--warn)" title="eBay gave no category for this listing, so the fee category (' + hiA(sc.cat || '') + ') was read from the ' + (sc.cat_by === 'title' ? 'title' : 'default') + ': check it in the calculator before hunting">category assumed</div>';
+    if (hiFeeView() && sc.calc) h += '<div class="hi-hint" style="margin:2px 0 0;text-align:right" title="management only, at ' + hiGbp(px ? px.hi : r.price) + ': every eBay fee with VAT, and the click cost with VAT">fees ' + hiGbp(sc.fees) + ' \u00b7 ads ' + hiGbp(sc.calc.ads) + '</div>';
     return h;
   }
   /* 25 Dec 2026 (owner: "at 90% the table is cut off — tighten it so everything shows at 90% and 100%, let it grow
@@ -562,22 +633,24 @@
      width (no sideways scroll), several figures to a cell, each with its own sort word in the heading; the heading row
      stays pinned while the list scrolls. */
   var HI_COLS = [
-    { k: 'title', label: 'Product', asc: 1, w: 24, get: function (r) { return String(r.title || '').toLowerCase(); } },
-    { k: 'price', label: 'Price', num: 1, asc: 1, w: 7, get: function (r) { return Number(r.price) > 0 ? Number(r.price) : null; } },
+    { k: 'title', label: 'Product', asc: 1, w: 22, get: function (r) { return String(r.title || '').toLowerCase(); } },
+    { k: 'price', label: 'Their price', num: 1, asc: 1, w: 7, get: function (r) { return Number(r.price) > 0 ? Number(r.price) : null; }, title: 'the competitor\u2019s price on eBay \u2014 we list above it, never under' },
     { label: 'Sales', num: 1, w: 11, subs: [
       { k: 'sold', label: 'Sold', get: function (r) { return Number(r.sold) >= 0 ? Number(r.sold) : null; }, title: 'eBay\u2019s own sold counter, every option added up' },
       { k: 's30', label: '30 d', get: function (r) { return r.win && r.win.s30 >= 0 ? r.win.s30 : null; }, title: 'sold in 15 and in 30 days \u2014 the bar is 30 in 15 days or 60 in 30; sorts by the 30-day figure' },
       { k: 'pace', label: 'Pace', get: hiPace, title: 'sold per day' }] },
-    { label: 'Market', num: 1, w: 10, subs: [
+    { label: 'Market', num: 1, w: 9, subs: [
       { k: 'age', label: 'Listed', asc: 1, get: function (r) { return hiDays(r.created); }, title: 'days since it was listed \u2014 newest first' },
       { k: 'comp', label: 'Competitors', asc: 1, get: function (r) { return Number(r.competitors) >= 0 ? Number(r.competitors) : null; }, title: 'UK listings for its keyword \u2014 fewest first' }] },
     { label: 'Seller', w: 10, subs: [
       { k: 'seller', label: 'Seller', asc: 1, get: function (r) { return Number(r.seller_score) >= 0 ? Number(r.seller_score) : null; }, title: 'the seller\u2019s feedback count \u2014 smallest sellers first' },
       { k: 'ds', label: 'Drop-ship', get: function (r) { return r.ds && !r.ds.big ? r.ds.ds : null; }, title: 'how much the seller looks like a drop shipper, 0\u2013100 \u2014 highest first' }] },
     { k: 'sup', label: 'Supplier', asc: 1, w: 13, get: hiSupRank, title: 'confirmed by eye first, then the same photo, picture matches to check, other leads' },
-    { label: 'Cost & profit', num: 1, w: 11, subs: [
+    { label: 'Cost & profit', num: 1, w: 14, subs: [
       { k: 'cost', label: 'Cost', asc: 1, get: function (r) { return r.sc && r.sc.proven ? r.sc.cost : null; }, title: 'the identical supplier\u2019s price on AliExpress \u2014 lowest first' },
-      { k: 'profit', label: 'Profit', get: function (r) { return r.sc && r.sc.proven ? r.sc.profit : null; }, title: 'actual profit by the better route (CPC or General), as the calculator works it \u2014 highest first' }] },
+      { k: 'profit', label: 'Profit', get: function (r) { return r.sc && r.sc.proven ? r.sc.profit : null; }, title: 'actual profit at the top of our price band by the better route (CPC or General), as the calculator works it \u2014 highest first' },
+      { k: 'plo', label: 'At + min', get: function (r) { return r.sc && r.sc.proven && r.sc.ladder ? r.sc.ladder.lo.best : null; }, title: 'actual profit at the bottom of our price band (their price + the smaller step) \u2014 highest first: the safest products' },
+      { k: 'room', label: 'Room', get: function (r) { return r.sc && Number(r.sc.cost_cap) > 0 ? Number(r.sc.cost_cap) : null; }, title: 'what the supplier may cost at most for the profit bar at our price \u2014 the most room first: where a supplier is easiest to find' }] },
     { k: 'score', label: 'Score', num: 1, w: 5, get: function (r) { return r.score; } },
     { label: 'Decide', nosort: 1, w: 9 }
   ];
@@ -614,7 +687,8 @@
         '<div><div class="t" data-open="' + hiA(r.item_id) + '" title="open the detail: photo proof, the profit, the seller">' + esc(r.title) + '</div>' +
         '<div class="m">' + (r.alike ? '<span title="near-identical listings folded into this one">+' + r.alike + ' alike</span> \u00b7 ' : '') + '<a class="hu-link" href="' + hiA(r.url || ('https://www.ebay.co.uk/itm/' + r.item_id)) + '" target="_blank" rel="noopener noreferrer">eBay \u2197</a>' + (kwTxt ? ' \u00b7 ' + esc(kwTxt) : '') + '</div>' +
         '<div>' + hiBadges(r) + '</div></div></div></td>' +
-      '<td class="num"><b>' + hiGbp(r.price) + '</b>' + (Number(r.free_ship) === 1 ? '<div class="hi-hint" style="margin:0">free post</div>' : (Number(r.ship_cost) > 0 ? '<div class="hi-hint" style="margin:0">+' + hiGbp(r.ship_cost) + ' post</div>' : '')) + '</td>' +
+      '<td class="num"><b>' + hiGbp(r.price) + '</b>' + (Number(r.free_ship) === 1 ? '<div class="hi-hint" style="margin:0">free post</div>' : (Number(r.ship_cost) > 0 ? '<div class="hi-hint" style="margin:0">+' + hiGbp(r.ship_cost) + ' post</div>' : '')) +
+        (r.alike_hi > 0 && (r.alike_hi !== Number(r.price) || r.alike_lo !== Number(r.price)) ? '<div class="hi-hint" style="margin:0" title="what the ' + r.alike + ' near-identical listing(s) folded into this row ask">alike ' + hiGbp(Math.min(r.alike_lo, Number(r.price) || r.alike_lo)) + '\u2013' + hiGbp(Math.max(r.alike_hi, Number(r.price) || 0)) + '</div>' : '') + '</td>' +
       '<td class="num" title="' + hiA(basis) + '">' + (Number(r.sold) >= 0 ? '<b style="font-size:14px">' + hiInt(r.sold) + '</b> sold' : '\u2014') +
         (w.s30 >= 0 ? '<div style="font-weight:800;color:' + (w.win ? 'var(--ok)' : 'var(--text)') + '">' + hiInt(w.s15) + ' / ' + hiInt(w.s30) + '</div>' : '') +
         '<div class="hi-hint" style="margin:0">' + [pace != null ? pace.toFixed(pace >= 1 ? 1 : 2) + ' a day' : '', w.basis === 'average' ? 'average' : (w.basis || ''), Number(r.qty_avail) >= 0 ? r.qty_avail + ' left' : ''].filter(Boolean).join(' \u00b7 ') + '</div></td>' +
@@ -657,12 +731,16 @@
   function hiCsv(tid, rows) {
     var q = function (v) { v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var fv = hiFeeView();
-    var head = ['eBay item', 'Title', 'eBay link', 'Price', 'Sold', 'Sold 15 days', 'Sold 30 days', 'How known', 'Pace per day', 'Days listed', 'Competitors', 'Keyword', 'Seller', 'Seller feedback', 'Drop-ship score', 'Locked drop shipper', 'Delivery from (working days)', 'Options',
-      'Identical supplier link', 'How proven', 'AliExpress cost', 'Cost min', 'Cost max', 'Actual profit CPC', 'Actual profit General', 'Better route', 'Idea 2-3', 'Supplier may cost at most', 'Score', 'Status'].concat(fv ? ['eBay fees incl VAT', 'Click cost incl VAT', 'Order earning CPC', 'Order earning General'] : []);
+    var up = hiUp();
+    var head = ['eBay item', 'Title', 'eBay link', 'Their price', 'Our price from (+' + up.min + ')', 'Our price to (+' + up.max + ')', 'Sold', 'Sold 15 days', 'Sold 30 days', 'How known', 'Pace per day', 'Days listed', 'Competitors', 'Keyword', 'Seller', 'Seller feedback', 'Drop-ship score', 'Locked drop shipper', 'Delivery from (working days)', 'Options', 'Alike listings folded in', 'Alike price lowest', 'Alike price highest',
+      'Identical supplier link', 'How proven', 'Proven on', 'AliExpress cost', 'Cost min', 'Cost max',
+      'Actual profit CPC at +' + up.max, 'Actual profit General at +' + up.max, 'Actual profit CPC at +' + up.min, 'Actual profit General at +' + up.min, 'Actual profit at their price (better route)', 'Better route', 'Verdict', 'Price that reaches the bar', 'Idea', 'Supplier may cost at most', 'Fee category', 'Category from', 'Score', 'Status'].concat(fv ? ['eBay fees incl VAT', 'Click cost incl VAT', 'Order earning CPC', 'Order earning General'] : []);
+    var verdict = { lo: 'pays at +' + up.min, hi: 'pays only at +' + up.max, idea: 'idea', no: 'does not pay' };
     var lines = [head.join(',')].concat(hiSorted(tid, rows, hiFlatCols(HI_COLS)).map(function (r) {
-      var sc = r.sc || {}, w = r.win || {}, b = ((r.sup || {}).reader || [])[0] || {}, pace = hiPace(r), ds = r.ds || {};
-      return [r.item_id, r.title, r.url, r.price, r.sold, w.s15 >= 0 ? w.s15 : '', w.s30 >= 0 ? w.s30 : '', w.basis || '', pace != null ? pace.toFixed(2) : '', hiDays(r.created), Number(r.competitors) >= 0 ? r.competitors : '', r.kw, r.seller, Number(r.seller_score) >= 0 ? r.seller_score : '', ds.ds, ds.locked ? 'yes' : '', Number(r.deliv_days) >= 0 ? r.deliv_days : '', r.vars || '',
-        b.url || '', b.url ? (b.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (b.pack ? ' (pack size to check)' : '') : '', sc.proven ? sc.cost : '', sc.proven ? sc.cost_min : '', sc.proven ? sc.cost_max : '', sc.proven ? sc.p_cpc : '', sc.proven ? sc.p_gen : '', sc.proven ? sc.route : '', sc.idea ? 'yes' : '', sc.cost_cap, r.score, r.status || '']
+      var sc = r.sc || {}, w = r.win || {}, b = ((r.sup || {}).reader || [])[0] || {}, pace = hiPace(r), ds = r.ds || {}, px = sc.px || {}, ld = (sc.proven && sc.ladder) || null;
+      return [r.item_id, r.title, r.url, r.price, px.lo != null ? px.lo : '', px.hi != null ? px.hi : '', r.sold, w.s15 >= 0 ? w.s15 : '', w.s30 >= 0 ? w.s30 : '', w.basis || '', pace != null ? pace.toFixed(2) : '', hiDays(r.created), Number(r.competitors) >= 0 ? r.competitors : '', r.kw, r.seller, Number(r.seller_score) >= 0 ? r.seller_score : '', ds.ds, ds.locked ? 'yes' : '', Number(r.deliv_days) >= 0 ? r.deliv_days : '', r.vars || '', r.alike || '', r.alike_lo > 0 ? r.alike_lo : '', r.alike_hi > 0 ? r.alike_hi : '',
+        b.url || '', b.url ? (b.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (b.pack ? ' (pack size to check)' : '') : '', sc.proven && (r.sup || {}).proved_at ? String(r.sup.proved_at).slice(0, 10) : '', sc.proven ? sc.cost : '', sc.proven ? sc.cost_min : '', sc.proven ? sc.cost_max : '',
+        sc.proven ? sc.p_cpc : '', sc.proven ? sc.p_gen : '', ld ? ld.lo.cpc : '', ld ? ld.lo.gen : '', ld ? ld.their.best : '', sc.proven ? sc.route : '', sc.proven ? (verdict[sc.pays] || '') : '', sc.proven && sc.need ? sc.need : '', sc.idea ? 'yes' : '', sc.cost_cap, sc.cat || '', sc.cat_by || '', r.score, r.status || '']
         .concat(fv ? [sc.fees, sc.calc ? sc.calc.ads : '', sc.calc ? sc.calc.earn : '', sc.calc_g ? sc.calc_g.earn : ''] : []).map(q).join(',');
     }));
     try {
@@ -712,7 +790,13 @@
     ['ident', 'Supplier proven', function (r) { return hiSupRank(r) <= 1; }],
     ['await', 'Awaiting supplier', function (r) { return hiSupRank(r) >= 2; }],
     ['eye', 'Picture match to check', function (r) { return hiSupRank(r) === 2; }],
+    /* 26 Dec 2026 (owner: "make decision making easier"): one box for what can be hunted now — the identical supplier
+       proven for the pack the listing sells, the profit bar reached at our price, no violation flag, not decided yet */
+    ['ready', 'Ready to hunt', hiReady],
     ['profit', 'Profit at the bar', function (r) { return r.sc && r.sc.proven && r.sc.profit >= hiMinProfit(); }],
+    ['paylo', 'Pays at the lower price', function (r) { return !!(r.sc && r.sc.proven && r.sc.pays === 'lo'); }],
+    ['proven24', 'Proven in 24 h', function (r) { return !!(r.sc && r.sc.proven && r.sup && r.sup.proved_at && (Date.now() - Date.parse(r.sup.proved_at)) < 86400000); }],
+    ['new24', 'New in 24 h', function (r) { return !!(r.first_seen && (Date.now() - Date.parse(r.first_seen)) < 86400000); }],
     ['idea', 'Ideas', function (r) { return !!(r.sc && r.sc.idea); }],
     ['cpc', 'Pays on CPC', function (r) { return r.sc && r.sc.proven && r.sc.p_cpc >= hiMinProfit(); }],
     ['gen', 'Pays on General', function (r) { return r.sc && r.sc.proven && r.sc.p_gen >= hiMinProfit(); }],
@@ -727,10 +811,11 @@
     ['care', 'Needs care', hiCare],
     ['risk', '\u26D4 Violation risk', hiRisk]
   ];
-  function hiChipLabel(c) { return c[0] === 'profit' ? 'Profit \u00a3' + hiMinProfit() + '+' : c[0] === 'idea' ? 'Ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit() : c[1]; }
+  function hiChipLabel(c) { return c[0] === 'profit' ? 'Pays \u00a3' + hiMinProfit() + '+ at our price' : c[0] === 'paylo' ? 'Pays already at + \u00a3' + hiUp().min : c[0] === 'idea' ? 'Ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit() : c[1]; }
   /* 25 Dec 2026 (owner: "stay as far as possible from violation risk"): a product the violation study says to keep away
      from is not a suggestion: it leaves every list and stands only in the red "Violation risk" box */
   function hiRisk(r) { return !!(r && r.sc && r.sc.viol && r.sc.viol.lvl === 'high'); }
+  function hiReady(r) { return !!(r && r.sc && r.sc.proven && (r.sc.pays === 'lo' || r.sc.pays === 'hi') && !r.sc.viol && r.status !== 'hunted' && r.status !== 'skip' && !r.our_match); }
   function hiCare(r) { return !!(r && r.sc && r.sc.viol && r.sc.viol.lvl !== 'high'); }
   function hiViewRows() { var a = HI.view === 'win' ? ((HI.win || {}).rows || []) : ((HI.data || {}).rows || []), on = !!HI.f.c.risk; return a.filter(function (r) { return hiRisk(r) === on; }); }
   function hiRiskN() { return (HI.view === 'win' ? ((HI.win || {}).rows || []) : ((HI.data || {}).rows || [])).filter(hiRisk).length; }
@@ -901,7 +986,7 @@
         'Product Link 1 Main supplier': links[0] ? links[0].url : '', 'Product Link 2': links[1] ? links[1].url : '', 'Product Link 3': links[2] ? links[2].url : '', 'Source Price': top && top.price ? String(top.price) : '', 'Image Link': r.image || '',
         'Comment': 'Finalised on the Hunting page: score ' + r.score + '/100 (' + rl + ') · eBay item ' + id + (Number(r.sold) >= 0 ? ' · ' + r.sold + ' sold' : '') + (w.s30 >= 0 ? ' · ' + w.s15 + ' in 15 days, ' + w.s30 + ' in 30 (' + w.basis + ')' : '') +
           (top ? ' · identical supplier: ' + (top.proof === 'eye' ? 'confirmed by eye' : 'same photo') + (links.length > 1 ? ' (' + links.length + ' identical)' : '') : ' · no identical supplier proven yet') +
-          (sc.proven ? ' · actual profit CPC ' + hiGbp(sc.p_cpc) + ', General ' + hiGbp(sc.p_gen) : '')
+          (sc.proven ? ' · our price ' + (sc.px && sc.px.hi > sc.px.lo ? hiGbp(sc.px.lo) + ' to ' + hiGbp(sc.px.hi) : hiGbp(sc.px ? sc.px.hi : r.price)) + ' (theirs ' + hiGbp(r.price) + ') · actual profit at ' + hiGbp(sc.px ? sc.px.hi : r.price) + ': CPC ' + hiGbp(sc.p_cpc) + ', General ' + hiGbp(sc.p_gen) + (sc.ladder && sc.px.hi > sc.px.lo ? ' · at ' + hiGbp(sc.px.lo) + ': CPC ' + hiGbp(sc.ladder.lo.cpc) + ', General ' + hiGbp(sc.ladder.lo.gen) : '') : '')
       }
     };
     fill.autofill_ebay = r.url || ('https://www.ebay.co.uk/itm/' + id);
@@ -967,6 +1052,8 @@
       var c = d.cand || {}, sup = d.sup || {}, sc = d.scores[HI.preset] || d.scores.general, w = d.win || {}, ds = d.ds || {}, sp = d.seller_profile || null;
       var mgmt = hiFeeView() && !!sc.calc, minP = Number(sc.min_profit) || Number(d.min_profit) || 3, ideaP = Number(sc.idea_profit) || Number(d.idea_profit) || 2;
       var price = Number(c.price) || 0, age = hiDays(c.created);
+      /* 26 Dec 2026: the price the profit is worked at is OURS — their price + the Criteria's step — never theirs */
+      var px = sc.px || null, ld = sc.ladder || null, S = px && px.hi > 0 ? px.hi : price, band = px && px.hi > px.lo;
       var readers = (d.reader || []).filter(function (r) { return r.title; });
       var idn = readers.filter(function (r) { return r.match === 'identical'; }), leads = readers.filter(function (r) { return r.match === 'check' || r.match === 'close' || r.match === 'title'; }), diff = readers.filter(function (r) { return r.match === 'different'; });
       if (repaintRow) { hiRowPatch(id, d); var tr = document.querySelector('tr[data-row="' + id + '"]'), row = hiRowById(id); if (tr && row) { var tmp = document.createElement('tbody'); tmp.innerHTML = hiProdRow(row, tr.getAttribute('data-n') || ''); var fresh = tmp.firstChild; if (fresh) { tr.parentNode.replaceChild(fresh, tr); fresh.querySelectorAll('[data-hunt]').forEach(function (b) { b.onclick = function () { hiFinalise(id, b); }; }); fresh.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { delete HI.open[id]; if ($('hiBody')) hiPaintBody(); }; }); fresh.querySelectorAll('[data-dec]').forEach(function (b) { b.onclick = function () { hiDecide(id, b.getAttribute('data-dec'), b, null); }; }); } } }
@@ -975,11 +1062,11 @@
       /* the strip that stays in view while the detail is read: every figure of the row under its own heading */
       var h = '<div class="hi-dstrip">' +
         val('Product', '<span class="tt" title="' + hiA(c.title) + '">' + esc(c.title) + '</span>') +
-        val('Price', hiGbp(price)) + val('Sold', hiInt(c.sold)) + val('15 / 30 days', (w.s30 >= 0 ? hiInt(w.s15) + ' / ' + hiInt(w.s30) : '\u2014')) + val('Pace', (w.pace >= 0 ? Number(w.pace).toFixed(1) + ' a day' : '\u2014')) +
+        val('Their price', hiGbp(price)) + (px && S > price ? val('Our price', band ? hiGbp(px.lo) + '\u2013' + hiGbp(px.hi) : hiGbp(S)) : '') + val('Sold', hiInt(c.sold)) + val('15 / 30 days', (w.s30 >= 0 ? hiInt(w.s15) + ' / ' + hiInt(w.s30) : '\u2014')) + val('Pace', (w.pace >= 0 ? Number(w.pace).toFixed(1) + ' a day' : '\u2014')) +
         val('Listed', (age != null ? age + ' d' : '\u2014')) + val('Seller', esc(c.seller || '\u2014')) +
         val('AliExpress cost', sc.proven ? hiGbp(sc.cost) : 'not proven') +
-        val('Profit CPC', sc.proven ? '<span style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</span>' : '\u2014') +
-        val('Profit General', sc.proven ? '<span style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</span>' : '\u2014') +
+        val('Profit CPC' + (S > price ? ' at ' + hiGbp(S) : ''), sc.proven ? '<span style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</span>' : '\u2014') +
+        val('Profit General' + (S > price ? ' at ' + hiGbp(S) : ''), sc.proven ? '<span style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</span>' : '\u2014') +
         val('Score', String(sc.score)) +
         '<div class="v act"><button class="hi-box sm" data-dhunt="' + hiA(id) + '" style="border-color:var(--gold-a);color:var(--gold-a)">Finalise &amp; hunt</button><button class="hi-box sm" data-dclose="1" title="close this detail">Close</button></div></div>';
       h += '<div class="hi-row" style="margin:8px 0 0"><a class="hi-box sm" href="' + hiA(c.url || ('https://www.ebay.co.uk/itm/' + c.item_id)) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open on eBay \u2197</a>' +
@@ -1008,11 +1095,12 @@
       var rg = d.range || null, gr = sc.gen_rate != null ? sc.gen_rate : 10;
       h += '<div class="hi-card"><div class="k">Profit \u2014 by the company calculator</div>';
       if (!sc.proven) {
-        h += '<div class="hi-sum"><div class="r"><span>eBay price</span><b>' + hiGbp(price) + '</b></div><div class="r"><span>AliExpress cost</span><b>not proven yet</b></div></div>' +
-          '<div class="hi-hint">A cost and a profit are worked only from the identical product. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit the supplier may cost at most <b style="color:var(--text)">' + hiGbp(sc.cost_cap) + '</b> delivered.' : '') + '</div>';
+        h += '<div class="hi-sum"><div class="r"><span>Their price</span><b>' + hiGbp(price) + '</b></div>' + (S > price ? '<div class="r"><span>Our price (theirs + \u00a3' + px.up_min + (band ? ' to + \u00a3' + px.up_max : '') + ')</span><b>' + (band ? hiGbp(px.lo) + ' to ' + hiGbp(px.hi) : hiGbp(S)) + '</b></div>' : '') + '<div class="r"><span>AliExpress cost</span><b>not proven yet</b></div></div>' +
+          '<div class="hi-hint">A cost and a profit are worked only from the identical product. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit selling at ' + hiGbp(S) + ' the supplier may cost at most <b style="color:var(--text)">' + hiGbp(sc.cost_cap) + '</b> delivered.' : '') + '</div>';
       } else {
         h += '<table class="hi-mini"><thead><tr><th style="text-align:left"></th><th>CPC</th><th>General ' + gr + '%</th></tr></thead><tbody>' +
-          '<tr><td style="text-align:left">eBay price</td><td colspan="2">' + hiGbp(price) + '</td></tr>' +
+          '<tr style="color:var(--text-3)"><td style="text-align:left">Their price</td><td colspan="2">' + hiGbp(price) + '</td></tr>' +
+          '<tr style="font-weight:800"><td style="text-align:left">Our price' + (S > price ? ' \u00b7 theirs + \u00a3' + px.up_max : '') + '</td><td colspan="2">' + hiGbp(S) + '</td></tr>' +
           (mgmt ? '<tr><td style="text-align:left">Final value fee \u00b7 ' + esc(sc.rate || '') + '</td><td>\u2212' + hiGbp(sc.calc.fvf) + '</td><td>\u2212' + hiGbp(sc.calc.fvf) + '</td></tr>' +
             '<tr><td style="text-align:left">Per-order + regulatory fee</td><td>\u2212' + hiGbp(Number(sc.calc.per_order) + Number(sc.calc.reg)) + '</td><td>\u2212' + hiGbp(Number(sc.calc.per_order) + Number(sc.calc.reg)) + '</td></tr>' +
             '<tr><td style="text-align:left">Promoted listing fee ' + gr + '%</td><td>\u2014</td><td>\u2212' + hiGbp(sc.calc_g.ad_fee) + '</td></tr>' +
@@ -1022,18 +1110,23 @@
           (mgmt ? '<tr><td style="text-align:left">Click cost + VAT</td><td>\u2212' + hiGbp(sc.calc.ads) + '</td><td>\u2014</td></tr>' +
             '<tr><td style="text-align:left">Net profit</td><td>' + money(sc.calc.net) + '</td><td>' + money(sc.calc_g.net) + '</td></tr>' +
             '<tr><td style="text-align:left">VAT due to HMRC</td><td>\u2212' + money(sc.calc.vat_hmrc) + '</td><td>\u2212' + money(sc.calc_g.vat_hmrc) + '</td></tr>' : '') +
-          '<tr style="font-weight:800;font-size:13px"><td style="text-align:left">Actual profit</td><td style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</td><td style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</td></tr>' +
+          '<tr style="font-weight:800;font-size:13px"><td style="text-align:left">Actual profit at ' + hiGbp(S) + '</td><td style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</td><td style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</td></tr>' +
           (rg && rg.max.cost > rg.min.cost ? '<tr><td style="text-align:left">\u2026at the maximum cost ' + hiGbp(rg.max.cost) + '</td><td style="color:' + hiProfitCol(rg.max.cpc) + '">' + hiGbp(rg.max.cpc) + '</td><td style="color:' + hiProfitCol(rg.max.gen) + '">' + hiGbp(rg.max.gen) + '</td></tr>' : '') +
+          (ld && band ? '<tr><td style="text-align:left">\u2026at the bottom of our band, ' + hiGbp(px.lo) + '</td><td style="color:' + hiProfitCol(ld.lo.cpc) + '">' + hiGbp(ld.lo.cpc) + '</td><td style="color:' + hiProfitCol(ld.lo.gen) + '">' + hiGbp(ld.lo.gen) + '</td></tr>' : '') +
+          (ld && S > price ? '<tr style="color:var(--text-3)"><td style="text-align:left">\u2026at their own price (we do not list there)</td><td>' + hiGbp(ld.their.cpc) + '</td><td>' + hiGbp(ld.their.gen) + '</td></tr>' : '') +
           '</tbody></table>' +
-          '<div style="margin-top:6px">' + (sc.route ? '<span class="hi-bdg ' + (sc.profit >= minP ? 'win' : 'rise') + '">Better route: ' + (sc.route === 'general' ? 'General' : 'CPC') + '</span>' : '') + (sc.idea ? '<span class="hi-bdg idea">Idea \u00a3' + ideaP + '\u2013\u00a3' + minP + '</span>' : '') + '</div>' +
-          '<div class="hi-hint">Category: <b>' + esc(sc.cat || '') + '</b>' + (sc.rate ? ' \u00b7 ' + esc(sc.rate) : '') + '. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit the supplier may cost at most <b>' + hiGbp(sc.cost_cap) + '</b>.' : '') +
+          '<div style="margin-top:6px">' + hiPaysBadge(sc) + (sc.route ? '<span class="hi-bdg ' + (sc.profit >= minP ? 'win' : 'rise') + '">Better route: ' + (sc.route === 'general' ? 'General' : 'CPC') + '</span>' : '') + '</div>' +
+          (sc.need ? '<div class="hi-hint" style="margin:6px 0 0">' + hiGbp(minP) + ' actual profit is reached from <b style="color:var(--text)">' + hiGbp(sc.need) + '</b>' + (Number(sc.need) > price ? ' \u2014 ' + hiGbp(Number(sc.need) - price) + ' above their price' : ' \u2014 already at their own price') + ' (the calculator\u2019s own price-for-profit).</div>' : '') +
+          '<div class="hi-hint">Category: <b>' + esc(sc.cat || '') + '</b>' + (sc.rate ? ' \u00b7 ' + esc(sc.rate) : '') + (sc.cat_by && sc.cat_by !== 'eBay category' ? ' \u00b7 <b style="color:var(--warn)">assumed from the ' + (sc.cat_by === 'title' ? 'title' : 'default') + '</b>: eBay gave no category for this listing, so check it in the calculator before hunting' : ' \u00b7 from eBay\u2019s own category of the listing') + '. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit at ' + hiGbp(S) + ' the supplier may cost at most <b>' + hiGbp(sc.cost_cap) + '</b>.' : '') +
             (mgmt ? ' Click cost = the Criteria figure ' + hiGbp(sc.ad_cost) + ' ex VAT' + ((((HI.data || HI.win || {}).ctx) && Number((HI.data || HI.win).ctx.ad_cost_fleet) > 0) ? '; our own campaigns paid ' + hiGbp((HI.data || HI.win).ctx.ad_cost_fleet) + ' an order in 60 days' : '') + '.' : '') + '</div>';
         /* the calculator in Tools works the same sum here, so the two can be seen to agree (management: it needs the click cost) */
         var OC = window.OC_CALC || null, cat = OC && OC.cats[sc.cat_i] ? OC.cats[sc.cat_i] : null;
         if (mgmt && cat) {
-          var mine = OC.sum(price, cat, sc.cost, sc.ad_cost, 0), mineG = OC.sum(price, cat, sc.cost, 0, gr);
-          var agree = mine.actual != null && Math.abs(Math.round(mine.actual * 100) / 100 - sc.p_cpc) < 0.011 && Math.abs(Math.round(mineG.actual * 100) / 100 - sc.p_gen) < 0.011;
-          h += agree ? '<div class="hi-hint" style="color:var(--ok)">\u2713 Re-worked here by the calculator in Tools: the same two figures.</div>' : (mine.actual != null ? '<div class="hi-gate">The calculator in Tools gives ' + hiGbp(mine.actual) + ' (CPC) and ' + hiGbp(mineG.actual) + ' (General) for these figures \u2014 tell Hasib, they must agree.</div>' : '');
+          /* the calculator's own rounding, to the penny: the two figures must be EQUAL, not merely close */
+          var r2 = OC.r2 || function (v) { return Math.round((Number(v) + Number.EPSILON) * 100) / 100; };
+          var mine = OC.sum(S, cat, sc.cost, sc.ad_cost, 0), mineG = OC.sum(S, cat, sc.cost, 0, gr);
+          var agree = mine.actual != null && r2(mine.actual) === Number(sc.p_cpc) && r2(mineG.actual) === Number(sc.p_gen);
+          h += agree ? '<div class="hi-hint" style="color:var(--ok)">\u2713 Re-worked here by the calculator in Tools at ' + hiGbp(S) + ': the same two figures, to the penny.</div>' : (mine.actual != null ? '<div class="hi-gate">The calculator in Tools gives ' + hiGbp(mine.actual) + ' (CPC) and ' + hiGbp(mineG.actual) + ' (General) for these figures \u2014 tell Hasib, they must agree.</div>' : '');
         }
         h += '<div class="hi-row" style="margin:8px 0 0"><button class="hi-box sm" data-dcalc="1">Open in the calculator</button></div>';
       }
@@ -1041,11 +1134,12 @@
 
       /* 3. what if: other prices */
       if (sc.proven && (d.whatif || []).length) {
-        h += '<div class="hi-card"><div class="k">What if we list it at\u2026</div><table class="hi-mini"><thead><tr><th>Our price</th>' + (mgmt ? '<th>Earning</th>' : '') + '<th>CPC</th><th>General</th></tr></thead><tbody>' +
+        h += '<div class="hi-card"><div class="k">What each price leaves</div><table class="hi-mini"><thead><tr><th style="text-align:left">Price</th>' + (mgmt ? '<th>Earning</th>' : '') + '<th>CPC</th><th>General</th></tr></thead><tbody>' +
           d.whatif.map(function (x) {
-            return '<tr' + (x.price === price ? ' style="font-weight:800;background:rgba(233,169,60,.08)"' : '') + '><td>' + hiGbp(x.price) + (x.price === price ? ' \u00b7 theirs' : '') + '</td>' + (mgmt ? '<td>' + money(x.earn) + '</td>' : '') + '<td style="color:' + hiProfitCol(x.cpc) + '">' + hiGbp(x.cpc) + '</td><td style="color:' + hiProfitCol(x.gen) + '">' + hiGbp(x.gen) + '</td></tr>';
-          }).join('') + '</tbody></table><div class="hi-hint">Actual profit at each price; the cost stays ' + hiGbp(sc.cost) + '.</div></div>';
-      } else h += '<div class="hi-card"><div class="k">What if we list it at\u2026</div><div class="hi-hint" style="margin:0">Shown once the identical supplier is proven.</div></div>';
+            var theirs = Number(x.up) === 0;
+            return '<tr' + (x.ours ? ' style="font-weight:800;background:rgba(233,169,60,.08)"' : theirs ? ' style="color:var(--text-3)"' : '') + '><td style="text-align:left">' + hiGbp(x.price) + (theirs ? ' \u00b7 theirs' : ' \u00b7 + \u00a3' + x.up + (x.ours ? ' \u00b7 ours' : '')) + '</td>' + (mgmt ? '<td>' + money(x.earn) + '</td>' : '') + '<td style="color:' + hiProfitCol(x.cpc) + '">' + hiGbp(x.cpc) + '</td><td style="color:' + hiProfitCol(x.gen) + '">' + hiGbp(x.gen) + '</td></tr>';
+          }).join('') + '</tbody></table><div class="hi-hint">Actual profit at each price, from their own price upward \u2014 we never list under it. The marked rows are our band; the cost stays ' + hiGbp(sc.cost) + '.</div></div>';
+      } else h += '<div class="hi-card"><div class="k">What each price leaves</div><div class="hi-hint" style="margin:0">Shown once the identical supplier is proven.</div></div>';
 
       /* 4. demand */
       var snaps = (d.snaps || []).filter(function (s) { return s.sold >= 0; }), bars = [];
@@ -1679,7 +1773,7 @@
   /* ============================== CRITERIA & WEIGHTS (Management) ============================== */
   function hiPaintRules(box) {
     var d = HI.data, rules = d.rules || {}, b = d.brief || {};
-    var fields = [['price_min', 'Price min £'], ['price_max', 'Price max £'], ['sweet_lo', 'Sweet spot from £'], ['sweet_hi', 'Sweet spot to £'], ['competitors_max', 'Competitors max'], ['vel_target', 'Target pace (sold/day)'], ['min_profit', 'Profit bar £ (actual profit)'], ['idea_profit', 'Idea from £ (actual profit, with demand)'], ['ad_cost', 'Click cost £/order (CPC, ex VAT)'], ['general_rate', 'General promoted rate %'], ['seller_fb_min', 'Competitor feedback min %'], ['str_min', 'Sell-through min % (Strict)'], ['suppliers_min', 'Suppliers at 4.3+ needed'], ['seller_score_max', 'Big seller above (feedback count)']];
+    var fields = [['price_min', 'Price min £'], ['price_max', 'Price max £'], ['sweet_lo', 'Sweet spot from £'], ['sweet_hi', 'Sweet spot to £'], ['competitors_max', 'Competitors max'], ['vel_target', 'Target pace (sold/day)'], ['min_profit', 'Profit bar £ (actual profit)'], ['idea_profit', 'Idea from £ (actual profit, with demand)'], ['price_up_min', 'Our price: their price + £ (from)'], ['price_up_max', 'Our price: their price + £ (to)'], ['ad_cost', 'Click cost £/order (CPC, ex VAT)'], ['general_rate', 'General promoted rate %'], ['seller_fb_min', 'Competitor feedback min %'], ['str_min', 'Sell-through min % (Strict)'], ['suppliers_min', 'Suppliers at 4.3+ needed'], ['seller_score_max', 'Big seller above (feedback count)']];
     var weights = [['demand', 'Demand'], ['margin', 'Margin'], ['competition', 'Competition'], ['price', 'Price band'], ['trend', 'Trend'], ['supplier', 'Supplier confidence'], ['risk', 'Risk']];
     var h = '<div class="hi-hint" style="margin:0 0 10px">The two presets every score is computed on. Weights are relative (they are normalised to 100); the thresholds are the gates that raise a flag. <b>Fees and profit are the company calculator\u2019s</b> (Tools → Order earning calculator): the category\u2019s banded final value fee, the per-order fee, 0.35% regulatory, 20% VAT on all of it, and then VAT due to HMRC, to the calculator\u2019s last line: the ACTUAL profit. It is worked twice \u2014 CPC (the click cost per order × 1.2, no promoted fee) and General (the promoted rate, no click cost) \u2014 and the better of the two is the row\u2019s profit. From the Idea figure up to the bar a product with proven demand is shown as an Idea. There is no fee setting here. ' +
       'The sales bar (' + (b.win15 || 30) + ' sold in 15 days or ' + (b.win30 || 60) + ' in 30) is the owner\u2019s own. “Big seller above” is the feedback count over which a seller is not treated as a drop shipper (General\u2019s figure is used everywhere).</div>';

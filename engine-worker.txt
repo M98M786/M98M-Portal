@@ -3374,8 +3374,8 @@ async function splFileReads(env, reads) {
     if (!row) { out.skipped++; continue; }
     const exists = rd.exists === true ? 1 : rd.exists === false ? 0 : -1, shipUk = rd.ship_uk === true ? 1 : rd.ship_uk === false ? 0 : -1;
     const qty = (rd.qty == null || !isFinite(Number(rd.qty))) ? -1 : Math.max(0, Math.round(Number(rd.qty)));
-    if (exists === -1) {   /* the page could not be read this time: keep the last good reading, note why */
-      await env.DB.prepare("UPDATE supplier_links SET eyes_note = ?3 WHERE item_id = ?1 AND slot = ?2").bind(row.item_id, row.slot, ('not read: ' + String(rd.note || '')).slice(0, 200)).run().catch(() => {});
+    if (exists === -1) {   /* the page could not be read this time: keep the last good reading, note why — and WHEN (26 Dec: the queue puts a link that would not read behind the others, oldest try first) */
+      await env.DB.prepare("UPDATE supplier_links SET eyes_note = ?3 WHERE item_id = ?1 AND slot = ?2").bind(row.item_id, row.slot, ('not read ' + now.slice(0, 16) + 'Z: ' + String(rd.note || '')).slice(0, 200)).run().catch(() => {});
       out.unclear++; continue;
     }
     const meta = rd.meta && typeof rd.meta === 'object' ? JSON.stringify(rd.meta).slice(0, 600) : '';
@@ -36090,13 +36090,13 @@ const HI_DEFAULT_RULES = {
   general: {
     label: 'General', note: 'the house General-campaign bar: under 20,000 competitors, price from £5, a listing that moves',
     price_min: 5, price_max: 30, sweet_lo: 8, sweet_hi: 15, competitors_max: 20000,
-    vel_target: 1.0, min_profit: 3, idea_profit: 2, ad_cost: 2.0, general_rate: 10, seller_fb_min: 97, str_min: 0, suppliers_min: 1,
+    vel_target: 1.0, min_profit: 3, idea_profit: 2, ad_cost: 2.0, general_rate: 10, price_up_min: 2, price_up_max: 3, seller_fb_min: 97, str_min: 0, suppliers_min: 1,
     seller_score_max: HI_SELLER_BIG, weights: { demand: 25, margin: 20, competition: 15, price: 10, trend: 10, supplier: 10, risk: 10 },
   },
   strict: {
     label: 'Strict', note: 'the hunters\u2019 final criteria (Dec 2026): STR 15%+, eBay price £8–15, £3–4 after fees and CPC, 3+ suppliers at 4.3+ with 1,000+ sold',
     price_min: 8, price_max: 15, sweet_lo: 8, sweet_hi: 15, competitors_max: 20000,
-    vel_target: 2.0, min_profit: 4, idea_profit: 3, ad_cost: 2.0, general_rate: 10, seller_fb_min: 98, str_min: 15, suppliers_min: 3,
+    vel_target: 2.0, min_profit: 4, idea_profit: 3, ad_cost: 2.0, general_rate: 10, price_up_min: 2, price_up_max: 3, seller_fb_min: 98, str_min: 15, suppliers_min: 3,
     seller_score_max: HI_SELLER_BIG, weights: { demand: 25, margin: 25, competition: 15, price: 10, trend: 5, supplier: 10, risk: 10 },
   },
 };
@@ -36382,12 +36382,78 @@ async function hiScan(env, opts) {
 
 /* ---------- the status box and "demand building" (25 Dec 2026) ---------- */
 /* what the research did today and when each part last ran — one small answer, kept two minutes */
+/* ---------- the pulse (26 Dec 2026, owner: "what worked today, what did not and why — build an automatic system;
+   I cannot keep giving approvals. The growth of new ideas and new products must keep evolving") ----------
+   Once an hour (the :47 run), from our own tables only:
+   (1) THE GROWTH LINE of the UK day, kept in hi_meta as growth:<day> and overwritten each hour, so the page can show
+       fourteen days side by side —
+         new       UK listings first seen today that already sell (the board's own bar) and are not ours;
+         pictured  listings whose AliExpress picture search was filed today;
+         looks     photo pairs looked at today (same + different);
+         proven    products whose IDENTICAL supplier was proven today for the first time;
+         pays      of those, the ones that reach the profit bar inside our price band (the calculator's sum);
+         ideas     of those, the ones in the idea band with proven demand.
+   (2) THE STALLS: a part that stopped is named with what to do, written where the status box reads it (pulse:stalls)
+       and sent to Management once a day per part, between 08:00 and 22:00 UK only. Nothing is sent while all runs. */
+function hiSupLight(c, readerCands) {
+  const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
+  const rows = hiReadings((readerCands || []).filter(r => r && r.pid && r.pid !== 'none'), c.title);
+  rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
+  return hiSupSettle({ source: 'none', matches: [], our_match: '', reader: rows.slice(0, 6).map(r => Object.assign({}, r, { proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, pd: r.pd == null ? -1 : Number(r.pd) })) });
+}
+const HI_STALL_HOURS = 3;
+async function hiPulse(env) {
+  const now = Date.now(), nowIso = new Date(now).toISOString(), day = ukDate(''), d0 = new Date(ukInstant(day, 0)).toISOString();
+  const rules = (await hiRules(env)).general, ctxN = await hiContext(env).catch(() => ({}));
+  const num = v => Number(v) || 0;
+  const [nw, pc, lk, idn, mt, tc] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM hi_candidates WHERE location = 'GB' AND sold >= ?1 AND our_match = '' AND status NOT IN ('ended', 'skip') AND first_seen >= ?2").bind(HI_BOARD_SOLD, d0).first().catch(() => null),
+    env.DB.prepare("SELECT SUM(CASE WHEN pic_at >= ?1 THEN 1 ELSE 0 END) AS n, MAX(pic_at) AS last FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND pic_at != ''").bind(d0).first().catch(() => null),
+    env.DB.prepare("SELECT SUM(CASE WHEN verdict_at >= ?1 THEN 1 ELSE 0 END) AS n FROM hi_supplier_cands WHERE verdict != ''").bind(d0).first().catch(() => null),
+    env.DB.prepare("SELECT s.* FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + " AND s.item_id IN (SELECT x.item_id FROM hi_supplier_cands x WHERE x.pid != 'none' AND ((x.verdict = 'same' AND x.verdict_at >= ?1) OR (x.verdict = '' AND x.pd >= 0 AND x.pd <= 12 AND x.found_at >= ?1))) LIMIT 600").bind(d0).all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('run:track', 'eye:last', 'eye:check', 'reader:guest', 'reader:robot')").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.verdict = '' AND s.img != '' AND s.price_gbp > 0 AND s.ship_uk != 0 AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 8").first().catch(() => null),
+  ]);
+  /* proven today for the first time: every identical reading of the listing is from today */
+  const by = {}; for (const r of (idn.results || [])) (by[r.item_id] = by[r.item_id] || []).push(r);
+  const ids = Object.keys(by).filter(id => by[id].every(r => String(r.verdict === 'same' && r.verdict_at ? r.verdict_at : r.found_at) >= d0)).slice(0, 90);
+  let proven = 0, pays = 0, ideas = 0;
+  if (ids.length) {
+    const cs = (await env.DB.prepare('SELECT * FROM hi_candidates WHERE item_id IN (' + ids.map(() => '?').join(',') + ") AND location = 'GB' AND our_match = ''").bind(...ids).all().catch(() => ({ results: [] }))).results || [];
+    for (const c of cs) {
+      const sup = hiSupLight(c, by[c.item_id]);
+      if (!(sup.cost > 0)) continue;
+      proven++;
+      const sc = hiScore(c, rules, ctxN, sup, null);
+      if (sc.pays === 'lo' || sc.pays === 'hi') pays++; else if (sc.pays === 'idea') ideas++;
+    }
+  }
+  const line = { new: num(nw && nw.n), pictured: num(pc && pc.n), looks: num(lk && lk.n), proven, pays, ideas };
+  await hiMetaSet(env, 'growth:' + day, JSON.stringify(line));
+  /* the stalls */
+  const meta = {}; for (const r of (mt.results || [])) meta[r.k] = r;
+  const hrs = iso => iso ? (now - Date.parse(iso)) / 3600000 : 1e6, h = x => (x >= 1e5 ? 'more than a day' : Math.round(x) + ' hours');
+  const stalls = [];
+  const picH = hrs(pc && pc.last), robotH = hrs(meta['reader:robot'] && meta['reader:robot'].at);
+  if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic', msg: 'No AliExpress picture search has been filed for ' + h(picH) + '. ' + (robotH < picH + 1 ? 'The last thing AliExpress showed was a robot check: open Chrome on the office PC and slide it.' : 'The office PC may be asleep or off, or its Chrome is closed: wake it and open Chrome.') });
+  if (meta['reader:guest'] && meta['reader:guest'].v === '1' && hrs(meta['reader:guest'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
+  const eyeH = hrs(meta['eye:last'] && meta['eye:last'].at), toCheck = num(tc && tc.n);
+  if (toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye', msg: 'The automatic photo check has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. The office PC may be asleep or off.' });
+  try { const ck = meta['eye:check'] ? JSON.parse(meta['eye:check'].v) : null; if (ck && ck.wrong_same > 0 && hrs(meta['eye:check'].at) < 30) stalls.push({ k: 'eyecheck', msg: 'The automatic photo check failed its own daily test: it called ' + ck.wrong_same + ' pair(s) "same" that a person had judged different. It files no "same" until the next test passes; photo looks need a person meanwhile.' }); } catch (e) { /* no test on record */ }
+  const trH = hrs(meta['run:track'] && meta['run:track'].at);
+  if (trH >= HI_STALL_HOURS) stalls.push({ k: 'track', msg: 'The hourly eBay reads have not run for ' + h(trH) + '.' });
+  await hiMetaSet(env, 'pulse:stalls', JSON.stringify(stalls));
+  const ukH = ukHourAt(now);
+  if (ukH >= 8 && ukH < 22) for (const s of stalls) { try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); } catch (e) { /* a letter only */ } }
+  HOTMEM.delete('hi:status');
+  return Object.assign({ stalls: stalls.map(s => s.k) }, line);
+}
 async function hiStatus(env) {
   await ensureHiSchema(env);
   const hit = HOTMEM.get('hi:status');
   if (hit && Date.now() - hit.at < 120000) return hit.v;
   const day = ukDate(''), b = await hiBudget(env), d1 = new Date(Date.now() - 86400000).toISOString();
-  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts'];
+  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest', 'pulse:stalls'];
   const meta = {};
   for (const r of ((await env.DB.prepare('SELECT k, v, at FROM hi_meta WHERE k IN (' + keys.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...keys).all().catch(() => ({ results: [] }))).results || [])) meta[r.k] = { v: r.v, at: r.at };
   const js = k => { try { return meta[k] ? Object.assign(JSON.parse(meta[k].v), { at: meta[k].at }) : null; } catch (e) { return null; } };
@@ -36402,6 +36468,8 @@ async function hiStatus(env) {
   ]);
   let whole = null; try { whole = meta['board:counts'] ? JSON.parse(meta['board:counts'].v) : null; } catch (e) { whole = null; }
   const n = v => Number(v) || 0;
+  const growthRows = (((await env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k >= 'growth:' AND k < 'growth;' ORDER BY k DESC LIMIT 14").all().catch(() => ({ results: [] }))).results) || [])
+    .map(r => { try { return Object.assign({ day: String(r.k).slice(7), at: r.at }, JSON.parse(r.v)); } catch (e) { return null; } }).filter(Boolean);
   const v = {
     day, calls: { used: b.used, hourly_jobs: b.bg, people: b.cap, ebay: 5000 },
     held: whole ? n(whole.n) : -1, read_n: n(readN && readN.read_n), vel_n: n(readN && readN.vel_n), selling: n(readN && readN.selling), reads_today: meta['reads:' + day] ? n(meta['reads:' + day].v) : 0,
@@ -36411,6 +36479,11 @@ async function hiStatus(env) {
     reader: meta['reader:last'] ? { at: meta['reader:last'].at, note: meta['reader:last'].v } : null,
     agent: meta['agent:last'] ? { at: meta['agent:last'].at, note: meta['agent:last'].v } : null,
     fees: meta['fees:checked'] ? { at: meta['fees:checked'].at, note: meta['fees:checked'].v } : null,
+    /* 26 Dec 2026: the automatic photo check's last run, whether AliExpress is signed in on the PC, the parts that
+       stopped (written by the hourly pulse), and the growth line of each of the last fourteen UK days */
+    eye: js('eye:last'), eye_check: js('eye:check'), guest: meta['reader:guest'] ? { at: meta['reader:guest'].at, v: meta['reader:guest'].v } : null,
+    stalls: (() => { try { return meta['pulse:stalls'] ? { at: meta['pulse:stalls'].at, list: JSON.parse(meta['pulse:stalls'].v) || [] } : null; } catch (e) { return null; } })(),
+    growth: growthRows,
     /* how often each part runs (the numbers the code runs on, so the box can never drift from it) */
     rhythm: { scan_kws: HI_SCAN_KW_PER_TICK, reads_13: HI_TRACK_PER_TICK, reads_47: HI_TRACK_MORE, shops: HI_MINE_SELLERS_PER_TICK, picture_per_hour: HI_HS_PER_HOUR, slow_days: HI_SLOW_DAYS, board_sold: HI_BOARD_SOLD },
     at: new Date().toISOString(),
@@ -36476,6 +36549,9 @@ async function hiTrack(env, opts) {
      checked against every title we ever listed and marked (hiStartHourly). Not on a hunter's research of one keyword. */
   if (!only && !more) { try { out.measured = await hiMeasureOld(env); } catch (e) { out.measured_note = String(e && e.message || e).slice(0, 120); } }
   if (!only && !more) { try { out.start = await hiStartHourly(env); } catch (e) { out.start_note = String(e && e.message || e).slice(0, 120); } }
+  /* 26 Dec 2026: the pulse — the day's growth line and the stall alerts — rides the :47 run, ahead of the call
+     budget (it reads our own tables only), so a spent budget never silences it */
+  if (more) { try { out.pulse = await hiPulse(env); } catch (e) { out.pulse_note = String(e && e.message || e).slice(0, 160); } }
   if (more) {
     try {
       const slot = ukDate('') + ':' + Math.floor(ukHourAt(t0) / 6), m = await hiMetaGet(env, 'sellerprof:slot');
@@ -37007,7 +37083,7 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
     const rows = hiReadings(readerCands, c.title);
     const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
     rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
-    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.found_at,
+    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.found_at, verdict_at: r.verdict_at || '',
       match: r.match, proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict: String(r.verdict || ''), verdict_by: String(r.verdict_by || '').split('@')[0], img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
     if (out.reader.length) out.match = out.reader[0].match;   /* 25 Dec: every reading may have been dropped (found by words, titles disagree) */
   }
@@ -37160,7 +37236,41 @@ function hiCalcCat(c) {
    CPC tab charges the click cost per order (adRate 0), its General tab the ad rate (cpc 0) — and ends on ACTUAL
    PROFIT = net profit less the VAT owed to HMRC (output VAT on the sale, less the VAT reclaimed on eBay's
    deduction, the supplier and the click cost). The same sum, line for line: actual = 0.8 × (earning − supplier) − cpc. */
+/* 26 Dec 2026 (owner, pointing at the live calculator: "this is the calculator — work every sum with it; every figure
+   up to date and precise, nothing ambiguous, cross-verified"). The live app (its calcAll, priceForProfit and r2) was
+   read out of its own database and run beside this block on 156,510 prices × categories × routes: the earning agreed
+   on every one, the ACTUAL profit on all but 15, each one penny out at an exact half penny — the calculator rounds
+   with r2 = round((v + EPSILON) × 100) / 100, this block rounded without the EPSILON. hiR2 is the calculator's r2,
+   so the two now agree on every case. hiPriceFor is the calculator's own priceForProfit, verbatim: the lowest
+   selling price that leaves `target` of actual profit (bisection, rounded UP to the penny). */
+const hiR2 = v => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
+function hiCalcRaw(S, cat, A, adRate, cpc) {
+  const fvf = hiCalcTier(S, cat.t);
+  const perOrder = (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
+  const reg = S * 0.0035;
+  const adFee = S * adRate / 100;
+  const feesEx = fvf + perOrder + reg + adFee;
+  const feeVAT = feesEx * 0.20;
+  const deduct = feesEx + feeVAT;
+  const earn = S - deduct;
+  const cpcTot = cpc * 1.2;
+  const net = earn - A - cpcTot;
+  const vatS = S * 0.2 - deduct * 0.2 - A * 0.2 - cpc * 0.2;
+  return { earn, net, actual: net - vatS };
+}
+function hiPriceFor(target, A, catIdx, adRate, cpc) {
+  const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0];
+  target = Number(target) || 0; A = Number(A) || 0; adRate = Number(adRate) || 0; cpc = Number(cpc) || 0;
+  let lo = 0.01, hi = Math.max(A, 1) + 60, guard = 0;
+  while (hiCalcRaw(hi, cat, A, adRate, cpc).actual < target && hi < 1e6 && guard++ < 60) hi *= 1.6;
+  for (let i = 0; i < 64; i++) {
+    const mid = (lo + hi) / 2;
+    if (hiCalcRaw(mid, cat, A, adRate, cpc).actual < target) lo = mid; else hi = mid;
+  }
+  return Math.ceil(hi * 100) / 100;
+}
 function hiCalc(S, catIdx, ali, cpc, adRate) {
+  const round2 = hiR2;   /* every figure of this sum is rounded the calculator's way */
   S = Number(S) || 0; ali = Number(ali) || 0; cpc = Number(cpc) || 0; adRate = Number(adRate) || 0;
   const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0];
   const fvf = hiCalcTier(S, cat.t);
@@ -37179,10 +37289,18 @@ function hiCalc(S, catIdx, ali, cpc, adRate) {
     fvf: round2(fvf), per_order: perOrder, reg: round2(reg), ad_rate: adRate, ad_fee: round2(adFee), fees_ex: round2(feesEx), vat: round2(feeVAT), deduct: round2(deduct), earn: round2(earn), ali: round2(ali), cpc: round2(cpc), cpc_tot: round2(cpcTot), net: round2(net),
     vat_hmrc: round2(vatS), actual: round2(actual) };
 }
-/* the dearest a supplier may be for the route to leave `target` of actual profit: actual = 0.8 × (earning − supplier) − cpc */
+/* the dearest a supplier may be for the route to leave `target` of actual profit: actual = 0.8 × (earning − supplier) − cpc.
+   26 Dec 2026: exact by the calculator's own answer — the figure is the dearest whole-penny cost at which the
+   calculator still shows the target; one penny dearer and it shows less. */
 function hiCostFor(S, catIdx, cpc, adRate, target) {
-  const k = hiCalc(S, catIdx, 0, cpc, adRate);
-  return round2(Math.max(0, k.earn - ((Number(target) || 0) + (Number(cpc) || 0)) / 0.8));
+  S = Number(S) || 0; cpc = Number(cpc) || 0; adRate = Number(adRate) || 0; target = Number(target) || 0;
+  const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0];
+  const shows = A => hiR2(hiCalcRaw(S, cat, A, adRate, cpc).actual);
+  let c = Math.floor((hiCalcRaw(S, cat, 0, adRate, cpc).earn - (target + cpc) / 0.8) * 100) / 100;
+  if (!(c > 0)) return 0;
+  for (let i = 0; i < 4 && shows(hiR2(c + 0.01)) >= target; i++) c = hiR2(c + 0.01);
+  for (let i = 0; i < 4 && c > 0 && shows(c) < target; i++) c = hiR2(c - 0.01);
+  return c > 0 ? hiR2(c) : 0;
 }
 /* HI-CALC-END */
 function hiFees(price, catIdx) { return hiCalc(price, catIdx, 0, 0).deduct; }
@@ -37210,15 +37328,31 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   const genRate = Number(rules.general_rate) >= 0 ? Number(rules.general_rate) : 10;
   const proven = legacy || !!(sup && sup.cost > 0);
   const cost = sup && sup.cost > 0 ? sup.cost : 0;
-  const calc = hiCalc(price, cc.i, cost, adCost, 0), calcG = hiCalc(price, cc.i, cost, 0, genRate);
+  /* 26 Dec 2026 — THE PRICE RULE (owner: "whatever the item, whichever competitor at whatever price — we will not
+     play below that competitor. On our model we compete staying £2 to £3 above him: he sells at 5, we can sell at 8.
+     Work your calculation on that, then see whether we are profitable against the competitor").
+     Our selling price is never under the competitor's: it is his price + price_up_min … + price_up_max (Criteria,
+     £2 and £3). The row is JUDGED at the top of that band — the bar, the idea band, the flags, the margin points and
+     "supplier up to" are all worked there — and the sum is shown at three prices so nothing is hidden: his own
+     price, + £2 and + £3, by both routes. `need` is the calculator's own price-for-profit: the lowest price that
+     leaves the bar. `pays`: 'lo' = the bar is reached already at the bottom of our band, 'hi' = only towards the
+     top, 'idea' = idea band at the top with proven demand, 'no'. A hunt's own card (o.net_basis) keeps its price. */
+  const upMin = legacy ? 0 : hiClamp(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, 0, 50);
+  const upMax = legacy ? 0 : Math.max(upMin, hiClamp(Number(rules.price_up_max) >= 0 ? Number(rules.price_up_max) : 3, 0, 50));
+  const pLo = hiR2(price + upMin), pHi = hiR2(price + upMax);
+  const calc = hiCalc(pHi, cc.i, cost, adCost, 0), calcG = hiCalc(pHi, cc.i, cost, 0, genRate);
   calc.cat_by = cc.by; calcG.cat_by = cc.by;
   const minP = Number(rules.min_profit) || 3, ideaP = Number(rules.idea_profit) > 0 ? Math.min(Number(rules.idea_profit), minP) : minP;
   const pCpc = proven ? (legacy ? calc.net : calc.actual) : null, pGen = proven ? (legacy ? calcG.net : calcG.actual) : null;
   const route = !proven ? '' : (legacy || pCpc >= pGen) ? 'cpc' : 'general';
   const profit = !proven ? null : route === 'general' ? pGen : pCpc;
-  /* the dearest the supplier may be for the bar, by the better route */
-  const costCap = Math.max(hiCostFor(price, cc.i, adCost, 0, minP), hiCostFor(price, cc.i, 0, genRate, minP));
+  const step = S => { const a = hiCalc(S, cc.i, cost, adCost, 0).actual, g = hiCalc(S, cc.i, cost, 0, genRate).actual; return { S: hiR2(S), cpc: a, gen: g, best: Math.max(a, g), route: a >= g ? 'cpc' : 'general' }; };
+  const ladder = (proven && !legacy) ? { their: step(price), lo: step(pLo), hi: step(pHi) } : null;
+  const need = ladder ? Math.min(hiPriceFor(minP, cost, cc.i, 0, adCost), hiPriceFor(minP, cost, cc.i, genRate, 0)) : null;
+  /* the dearest the supplier may be for the bar, by the better route, selling at the top of our band */
+  const costCap = Math.max(hiCostFor(pHi, cc.i, adCost, 0, minP), hiCostFor(pHi, cc.i, 0, genRate, minP));
   const fees = calc.deduct;
+  let pays = '';
   let idea = 0;
   const vel = Number(c.vel7) >= 0 ? Number(c.vel7) : (Number(c.vel_all) >= 0 ? Number(c.vel_all) : -1);
   const age = c.created ? hiDaysBetween(c.created, new Date().toISOString()) : null;
@@ -37230,7 +37364,7 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   if (rules.vel_target && vel >= 0 && vel < rules.vel_target / 2) gates.push('selling under half the target pace');
   /* margin */
   if (!proven) {
-    parts.push({ k: 'margin', label: 'Profit by the company calculator', pts: 0, max: w.margin, why: 'no identical supplier is proven yet, so no profit is worked (never on a guess). For \u00a3' + minP + ' the supplier may cost at most \u00a3' + costCap.toFixed(2) + ' delivered.' });
+    parts.push({ k: 'margin', label: 'Profit by the company calculator', pts: 0, max: w.margin, why: 'no identical supplier is proven yet, so no profit is worked (never on a guess). Selling at \u00a3' + pHi.toFixed(2) + (legacy ? '' : ' (their \u00a3' + price.toFixed(2) + ' + \u00a3' + upMax + ')') + ', the supplier may cost at most \u00a3' + costCap.toFixed(2) + ' delivered for \u00a3' + minP + '.' });
     gates.push('identical supplier not proven yet');
   } else if (legacy) {
     pts = profit <= 0 ? 0 : hiClamp(profit / (minP * 2), 0, 1) * w.margin;
@@ -37240,10 +37374,10 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
     const wn = hiWinner(c);
     const demandOk = !!(wn.win || wn.rising || (rules.vel_target && vel >= rules.vel_target));
     pts = profit <= 0 ? 0 : hiClamp(profit / (minP * 2), 0, 1) * w.margin;
-    parts.push({ k: 'margin', label: 'Profit by the company calculator', pts: round2(pts), max: w.margin, why: 'actual profit \u00a3' + profit.toFixed(2) + ' by the ' + (route === 'general' ? 'General' : 'CPC') + ' route (CPC \u00a3' + pCpc.toFixed(2) + ' \u00b7 General at ' + genRate + '% \u00a3' + pGen.toFixed(2) + ') \u2014 sold at \u00a3' + price.toFixed(2) + ', the identical supplier at \u00a3' + cost.toFixed(2) + ', after every eBay fee, the ads and VAT' });
-    if (profit >= minP) idea = 0;
-    else if (profit >= ideaP && demandOk) idea = 1;
-    else gates.push(profit >= ideaP ? 'profit \u00a3' + ideaP + '\u2013\u00a3' + minP + ', demand not proven yet' : 'profit under \u00a3' + ideaP);
+    parts.push({ k: 'margin', label: 'Profit by the company calculator', pts: round2(pts), max: w.margin, why: 'actual profit \u00a3' + profit.toFixed(2) + ' by the ' + (route === 'general' ? 'General' : 'CPC') + ' route (CPC \u00a3' + pCpc.toFixed(2) + ' \u00b7 General at ' + genRate + '% \u00a3' + pGen.toFixed(2) + ') \u2014 sold at \u00a3' + pHi.toFixed(2) + ', their \u00a3' + price.toFixed(2) + ' + \u00a3' + upMax + '; at + \u00a3' + upMin + ' (\u00a3' + pLo.toFixed(2) + ') \u00a3' + ladder.lo.best.toFixed(2) + ', at their own price \u00a3' + ladder.their.best.toFixed(2) + '. The identical supplier at \u00a3' + cost.toFixed(2) + ', after every eBay fee, the ads and VAT' });
+    if (profit >= minP) { idea = 0; pays = ladder.lo.best >= minP ? 'lo' : 'hi'; }
+    else if (profit >= ideaP && demandOk) { idea = 1; pays = 'idea'; }
+    else { pays = 'no'; gates.push(profit >= ideaP ? 'profit \u00a3' + ideaP + '\u2013\u00a3' + minP + ' at \u00a3' + upMax + ' above their price, demand not proven yet' : 'profit under \u00a3' + ideaP + ' even \u00a3' + upMax + ' above their price'); }
   }
   /* competition */
   const total = kwRow && Number(kwRow.total_results) >= 0 ? Number(kwRow.total_results) : -1;
@@ -37290,6 +37424,7 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   let score = Math.max(1, Math.min(100, Math.round(sum / (max || 1) * 100)));
   if (ipHit || (viol && viol.lvl === 'high')) score = Math.min(score, 40);
   return { score, ip: ipHit, viol, parts, gates, profit, route, p_cpc: pCpc, p_gen: pGen, idea, proven: proven ? 1 : 0, proof: (sup && sup.proof) || '', min_profit: minP, idea_profit: ideaP, fees,
+    px: { their: hiR2(price), lo: pLo, hi: pHi, up_min: upMin, up_max: upMax }, ladder, need, pays,
     cost: proven ? cost : null, cost_min: proven && sup.cost_min > 0 ? sup.cost_min : (proven ? cost : null), cost_max: proven && sup.cost_max > 0 ? sup.cost_max : (proven ? cost : null), cost_cap: costCap, cost_src: sup ? sup.cost_src : '',
     ad_cost: round2(adCost), gen_rate: genRate, calc, calc_g: calcG, vel: vel >= 0 ? round2(vel) : null, age: age != null ? Math.round(age) : null, preset: rules.label };
 }
@@ -37799,10 +37934,13 @@ async function pictureSearch(f, item, tok, maxMs) {
   out.ok = true; out.cards = top; out.n = cards.length;
   return out;
 }
+/* 26 Dec 2026: whether this AliExpress tab is signed OUT (its header then offers "Sign in / Register"). A guest can be
+   shown other prices than a signed-in buyer, so every filing says which it was: 1 guest, 0 signed in, -1 unknown. */
+function isGuest() { try { const t = String((document.body && document.body.innerText) || '').slice(0, 5000); return /sign in\s*\/\s*register/i.test(t) ? 1 : (t.length > 200 ? 0 : -1); } catch (e) { return -1; } }
 async function hsFinish(item, tok, q, s, t0, pic) {
   /* answers carry no web address: the browser tool hides any answer holding one (a query string), so the reader
      calls go(q) to step the tab to the search page instead */
-  if (s.robot || (pic && pic.robot)) { const e = await hsPost(item, tok, { robot: true, searched_for: q, cands: [] }); return JSON.stringify({ item, robot: true, filed: e.filed, error: e.error }); }
+  if (s.robot || (pic && pic.robot)) { const e = await hsPost(item, tok, { robot: true, searched_for: q, cands: [], guest: isGuest() }); return JSON.stringify({ item, robot: true, filed: e.filed, error: e.error }); }
   const bar = (c) => ((c.rating || 0) >= 4.3 && c.sold >= 300) ? 1 : 0;
   const picks = [], have = {};
   const take = (c, via) => { if (picks.length < 3 && !have[c.id]) { have[c.id] = 1; picks.push({ id: c.id, via, rank: via === 'image' ? c.pos : 0, pd: c.pd == null ? -1 : c.pd, img: c.img || '', choice: c.choice }); } };
@@ -37821,7 +37959,7 @@ async function hsFinish(item, tok, q, s, t0, pic) {
   const reads = await Promise.all(picks.map((c) => readIn(c.id, 13000, true)));
   const robot = reads.some((r) => r.robot);
   const cands = reads.map((r, i) => ({ pid: picks[i].id, via: picks[i].via + (picks[i].choice ? ' \u00b7 Choice' : ''), rank: picks[i].rank, pd: picks[i].pd, img: picks[i].img || r.image || '', rd: r })).filter((c) => !c.rd.robot);
-  const e = await hsPost(item, tok, { robot, searched_for: q, n: s.n, mode: pic && pic.ok ? 'image' : 'search', pic_n: pic ? pic.n : 0, pic_why: pic && !pic.ok ? pic.why : '', pic_ref: pic && pic.ok ? pic.ref : '', cands });
+  const e = await hsPost(item, tok, { robot, searched_for: q, n: s.n, mode: pic && pic.ok ? 'image' : 'search', pic_n: pic ? pic.n : 0, pic_why: pic && !pic.ok ? pic.why : '', pic_ref: pic && pic.ok ? pic.ref : '', cands, guest: isGuest() });
   return JSON.stringify({ item, searched: s.n, picture: pic ? (pic.ok ? pic.n + ' look-alikes' : pic.why) : 'not tried', same_photo: cands.filter((c) => c.pd >= 0 && c.pd <= 12).length, read: cands.length, filed: e.filed, robot, error: e.error, ms: Date.now() - t0 });
 }
 /* runs the picture search in a frame that shows an AliExpress page, and keeps the address of the picture results */
@@ -38515,10 +38653,12 @@ function hiFeeView(user) { return !!(user && (user.super || user.role === 'Manag
 function hiScLite(sc, price, feeView) {
   const k = sc.calc || {}, g = sc.calc_g || {}, pv = !!sc.proven;
   const vl = sc.viol ? { lvl: sc.viol.lvl, k: sc.viol.k, t: sc.viol.t, hit: sc.viol.hit, of: sc.viol.of ? sc.viol.of.title : '' } : null;
+  const judged = sc.px && sc.px.hi > 0 ? sc.px.hi : Number(price);   /* the price the profit was worked at: the top of our band */
   const o = { score: sc.score, ip: sc.ip, viol: vl, gates: sc.gates, idea: sc.idea || 0, proven: pv ? 1 : 0, proof: sc.proof || '', profit: sc.profit, route: sc.route || '', p_cpc: sc.p_cpc, p_gen: sc.p_gen,
+    px: sc.px || null, ladder: pv ? (sc.ladder || null) : null, need: pv ? sc.need : null, pays: sc.pays || '',
     cost: sc.cost, cost_min: sc.cost_min, cost_max: sc.cost_max, cost_cap: sc.cost_cap, cost_src: sc.cost_src, gen_rate: sc.gen_rate, min_profit: sc.min_profit, idea_profit: sc.idea_profit, vel: sc.vel, age: sc.age, preset: sc.preset,
     cat: k.cat, cat_i: k.cat_i, cat_by: k.cat_by, rate: k.rate,
-    roi: pv && sc.cost > 0 ? Math.round(sc.profit / sc.cost * 100) : null, margin: pv && Number(price) > 0 ? Math.round(sc.profit / Number(price) * 100) : null };
+    roi: pv && sc.cost > 0 ? Math.round(sc.profit / sc.cost * 100) : null, margin: pv && judged > 0 ? Math.round(sc.profit / judged * 100) : null };
   if (feeView) {
     o.ad_cost = sc.ad_cost; o.fees = sc.fees;
     o.calc = { fvf: k.fvf, per_order: k.per_order, reg: k.reg, vat: k.vat, ded: k.deduct, earn: k.earn, ads: k.cpc_tot, net: pv ? k.net : null, vat_hmrc: pv ? k.vat_hmrc : null, actual: pv ? k.actual : null };
@@ -38670,7 +38810,7 @@ async function hiBoard(env, p, ctx) {
        IDENTICAL suppliers (the only ones with a cost); `lead` = look-alikes to check by eye, never costed. */
     const scLite = hiScLite(sc, c.price, feeView);
     const rdr = (sup.reader || []).filter(x => x.ship_uk !== 0 && x.price_gbp > 0);
-    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0,
+    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', proved_at: sup.proved_at || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0,
       reader: rdr.filter(x => x.match === 'identical').slice(0, 3).map(hiSupRow),
       lead: rdr.filter(x => x.match === 'check' || x.match === 'close' || x.match === 'title').slice(0, 2).map(hiSupRow),
       matches: (sup.matches || []).slice(0, 3).map(x => ({ url: x.url, price: x.price, sim: x.sim })) };
@@ -38702,6 +38842,10 @@ async function hiBoard(env, p, ctx) {
   if (search) search.waiting_supplier = mode === 'complete' ? waitingHere : 0;
   const budget = light ? null : await hiBudget(env);
   const reader = light ? null : await hiMetaGet(env, 'reader:last');
+  /* 26 Dec 2026: the parts that stopped, as the hourly pulse wrote them (hiPulse) — the page shows them in a red strip
+     without anyone opening a box; older than three hours they are no longer taken as current */
+  let stalls = [];
+  if (!light) { try { const m = await hiMetaGet(env, 'pulse:stalls'); if (m && m.v && Date.now() - Date.parse(m.at) < 3 * 3600000) stalls = (JSON.parse(m.v) || []).map(s => ({ k: s.k, msg: s.msg })); } catch (e) { stalls = []; } }
   const time = light ? null : await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
   const cut = rows.slice(0, HI_BOARD_ROWS), shown = cut.filter(r => !keepAway(r));
   /* the day's brief, counted on the rows this answer carries: the owner's bar (30 in 15 days or 60 in 30) on a
@@ -38709,11 +38853,17 @@ async function hiBoard(env, p, ctx) {
   const isDsWin = r => r.win && r.win.win && r.ds && !r.ds.big;
   const brief = { winners: shown.filter(isDsWin).length, rising: shown.filter(r => r.win && r.win.rising && r.ds && !r.ds.big).length, identical: shown.filter(r => r.sc && r.sc.proven).length, same_photo: shown.filter(r => r.sup && r.sup.same_photo > 0).length,
     big_sellers: shown.filter(r => r.ds && r.ds.big).length, profit_ok: shown.filter(r => r.sc && r.sc.proven && r.sc.profit >= rules[preset].min_profit).length, ideas: shown.filter(r => r.sc && r.sc.idea).length,
+    /* the price rule: how many reach the bar already at the bottom of our band, and how many only towards its top */
+    pays_lo: shown.filter(r => r.sc && r.sc.pays === 'lo').length, pays_hi: shown.filter(r => r.sc && r.sc.pays === 'hi').length,
+    up_min: Number(rules[preset].price_up_min) >= 0 ? Number(rules[preset].price_up_min) : 2, up_max: Number(rules[preset].price_up_max) >= 0 ? Number(rules[preset].price_up_max) : 3,
     locked_sellers: shown.filter(r => r.ds && r.ds.locked).length, pictured: shown.filter(r => r.pic_at).length, awaiting: shown.filter(r => !(r.sc && r.sc.proven)).length, rows: shown.length,
+    /* growth, on the rows this answer carries: first seen in the last 24 hours, and proven in the last 24 hours */
+    new_24h: shown.filter(r => String(r.first_seen || '') >= new Date(Date.now() - 86400000).toISOString()).length,
+    proven_24h: shown.filter(r => r.sc && r.sc.proven && r.sup && String(r.sup.proved_at || '') >= new Date(Date.now() - 86400000).toISOString()).length,
     risky: rows.filter(keepAway).length, care: shown.filter(r => r.sc && r.sc.viol).length,
     win15: HI_WIN_15, win30: HI_WIN_30, seller_max: Number(rules.general.seller_score_max) || HI_SELLER_BIG, board_sold: HI_BOARD_SOLD };
   return {
-    preset, mode, rules, rows: cut, brief, search, pipeline: base.pipeline || null,
+    preset, mode, rules, rows: cut, brief, search, pipeline: base.pipeline || null, stalls,
     keywords: base.kws.map(k => ({ kw: k.kw, category: k.category, source: k.source, added_by: String(k.added_by || '').split('@')[0], active: k.active, last_scan: k.last_scan, scans: k.scans, total_results: k.total_results, prev_results: k.prev_results, new_7d: k.new_7d, best: k.best, note: k.note })), counts: base.counts, log: base.log, budget,
     /* 24 Dec 2026 (owner: "What the AliExpress API adds is for management only"): the list travels to management alone */
     waiting: canManage ? HI_WAITING : [],
@@ -38748,7 +38898,9 @@ function hiCollapse(rows, idf) {
     near.sort((x, y) => x - y);
     let twin = null;
     for (const i of near) { if (hiSim(toks, kept[i]._t, idf) >= 0.8) { twin = kept[i]; break; } }
-    if (twin) { twin.alike = (twin.alike || 0) + 1; continue; }
+    /* 26 Dec: the folded listings' prices stay on the kept row (cheapest and dearest), so "which competitor, at what
+       price" is on the page: a nearly identical title is not proof of the identical product, so no sum uses them */
+    if (twin) { twin.alike = (twin.alike || 0) + 1; const tp = Number(r.price) || 0; if (tp > 0) { twin.alike_lo = twin.alike_lo > 0 ? Math.min(twin.alike_lo, tp) : tp; twin.alike_hi = Math.max(twin.alike_hi || 0, tp); } continue; }
     const at = kept.length; r._t = toks; kept.push(r); tot.push(ta);
     for (const w of toks) (post[w] = post[w] || []).push(at);
     if (kept.length >= HI_BOARD_ROWS) break;
@@ -38783,13 +38935,27 @@ async function hiReaderNext(env, p) {
          everything but the shortlist, whatever its score. */
   const WIN = "(c.seller_score >= 0 AND c.seller_score < ?4 AND c.sold >= 30 AND (c.vel7 >= 2 OR (c.vel7 < 0 AND c.vel_all >= 2) OR c.created >= ?5))";
   const SEEN = lane === 'resident' ? 'c.pic_at < ?2' : "c.pic_at < ?2 AND NOT EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = c.item_id AND s.found_at >= ?2)";
-  const rs = (await env.DB.prepare(
-    "SELECT c.item_id, c.title, c.price, c.kw, c.score, c.status, c.sold FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.last_seen >= ?1 " +
+  /* 26 Dec 2026 (owner: "no real increase in new ideas and products — the growth must keep evolving"; measured the
+     same day: about one picture search in five proves the identical product and one proven product in five paid, and
+     AliExpress lets about 144 searches a day through). The scarce thing is the search, so the queue is no longer the
+     best SCORE first: the 800 best by the old order are fetched and put in the order of what a search is WORTH —
+       room   how much the supplier may cost for the bar, selling at the top of our band (the calculator's own sum),
+              against what our own hunts' suppliers cost on average (the fleet's measured cost ratio): a £6 listing
+              leaves a supplier £2 and seldom pays, a £15 one leaves £9 and usually does;
+       demand the measured pace (a winner on a drop-ship seller counts more);
+       seller a seller already proven to sell an AliExpress product by its own photo, or locked in as a drop shipper,
+              is searched ahead of a stranger; a seller over the ceiling last.
+     A shortlisted listing and a Deep-research keyword (both asked for by a person) still go first. The order is for
+     the queue only: no figure of it is ever shown as a cost or a profit. */
+  const rs0 = (await env.DB.prepare(
+    "SELECT c.item_id, c.title, c.price, c.kw, c.kws, c.score, c.status, c.sold, c.vel7, c.vel_all, c.seller, c.seller_score, c.cat_path, c.created FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.last_seen >= ?1 " +
     /* 25 Dec 2026: a look-alike product our team sources no longer keeps a listing out of the queue — only its own
        picture search proves the identical supplier */
     'AND ' + SEEN + ' ' +
     "AND (c.score >= 45 OR " + WIN + " OR (" + deepSql + " AND c.sold >= 3) OR (c.sold >= 10 AND c.created >= ?3)) " +
-    "ORDER BY CASE WHEN c.status = 'shortlist' THEN 0 WHEN " + WIN + " THEN 1 WHEN " + deepSql + " THEN 2 WHEN c.sold >= 10 AND c.created >= ?3 THEN 3 ELSE 4 END, c.score DESC, c.sold DESC LIMIT 40").bind(...binds).all().catch(() => ({ results: [] }))).results || [];
+    "ORDER BY CASE WHEN c.status = 'shortlist' THEN 0 WHEN " + WIN + " THEN 1 WHEN " + deepSql + " THEN 2 WHEN c.sold >= 10 AND c.created >= ?3 THEN 3 ELSE 4 END, c.score DESC, c.sold DESC LIMIT 800").bind(...binds).all().catch(() => ({ results: [] }))).results || [];
+  const rulesG = (await hiRules(env)).general, ctxQ = await hiContext(env).catch(() => null), provenSellers = await hiProvenSellers(env);
+  const rs = hiQueueRank(rs0, rulesG, ctxQ, { deep, big, proven: provenSellers.proven, locked: provenSellers.locked, cut30: iso(30) }).slice(0, 60);
   const items = [];
   for (const r of rs) {
     if (items.length >= limit) break;
@@ -38802,11 +38968,52 @@ async function hiReaderNext(env, p) {
     const tok = haRandKey();
     try { await env.HOT.put('hi:hsc:' + r.item_id, lane, { expirationTtl: 1200 }); await env.HOT.put('hi:hst:' + r.item_id, tok, { expirationTtl: 3600 }); await env.HOT.put('hi:hsa:' + r.item_id, String(tries + 1), { expirationTtl: 86400 }); } catch (e) { /* best effort */ }
     const q = String(r.title || '').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1).slice(0, 8).join(' ');
-    items.push({ item_id: r.item_id, title: r.title, q, price: r.price, kw: r.kw, score: r.score, sold: r.sold, token: tok });
+    items.push({ item_id: r.item_id, title: r.title, q, price: r.price, kw: r.kw, score: r.score, sold: r.sold, token: tok, room: r._room, worth: r._worth });
   }
   if (lane === 'resident' && items.length) { try { const used = Number(await env.HOT.get(hourKey)) || 0; await env.HOT.put(hourKey, String(used + items.length), { expirationTtl: 7200 }); } catch (e) { /* best effort */ } }
   await hiMetaSet(env, 'reader:last', lane + ' reader took ' + items.length + ' candidate(s) for an AliExpress search' + (p.version ? ' · ' + String(p.version).slice(0, 16) : ''));
   return { items, at: new Date().toISOString() };
+}
+/* the sellers a search is worth more on: `proven` = one of their listings already has the identical AliExpress
+   product (the same photo, or confirmed by eye); `locked` = locked in as a drop shipper. Kept ten minutes. */
+async function hiProvenSellers(env) {
+  const hit = HOTMEM.get('hi:psel');
+  if (hit && Date.now() - hit.at < 600000) return hit.v;
+  const v = { proven: {}, locked: {} };
+  try {
+    const a = (await env.DB.prepare("SELECT DISTINCT c.seller AS seller FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.pid != 'none' AND s.price_gbp > 0 AND " + HI_SUP_IDENT + " AND c.seller != '' LIMIT 2000").all()).results || [];
+    for (const r of a) v.proven[r.seller] = 1;
+    const b = (await env.DB.prepare("SELECT seller FROM hi_sellers WHERE locked = 1 AND status != 'ignore' LIMIT 2000").all()).results || [];
+    for (const r of b) v.locked[r.seller] = 1;
+  } catch (e) { /* the order falls back to room and demand */ }
+  HOTMEM.set('hi:psel', { at: Date.now(), v });
+  return v;
+}
+/* the picture-search queue in the order of what a search is worth (see hiReaderNext). Pure: rows in, rows out. */
+function hiQueueRank(rows, rules, ctxN, o) {
+  o = o || {};
+  const minP = Number(rules.min_profit) || 3, adCost = Number(rules.ad_cost) || 0, genRate = Number(rules.general_rate) >= 0 ? Number(rules.general_rate) : 10;
+  const upMax = Math.max(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, Number(rules.price_up_max) >= 0 ? Number(rules.price_up_max) : 3);
+  const ratio = ctxN && Number(ctxN.cost_ratio) > 0 ? Number(ctxN.cost_ratio) : 0.42;
+  const deep = o.deep || [], big = Number(o.big) || HI_SELLER_BIG;
+  const out = rows.map(r => {
+    const price = Number(r.price) || 0, cc = hiCalcCat(r), pHi = hiR2(price + upMax);
+    const room = price > 0 ? Math.max(hiCostFor(pHi, cc.i, adCost, 0, minP), hiCostFor(pHi, cc.i, 0, genRate, minP)) : 0;
+    /* how likely the identical supplier is inside the room: 50% where the room equals what our suppliers cost on
+       average for that price, about 90% where it is a quarter of the price above, about 10% a quarter below */
+    const p = price > 0 ? 1 / (1 + Math.exp(-((room / price - ratio) / 0.12))) : 0;
+    const vel = Math.max(Number(r.vel7) >= 0 ? Number(r.vel7) : -1, Number(r.vel_all) >= 0 ? Number(r.vel_all) : -1, 0);
+    const sc = Number(r.seller_score), small = sc >= 0 && sc < big;
+    const win = small && Number(r.sold) >= 30 && (vel >= 2 || String(r.created || '') >= String(o.cut30 || '9'));
+    let worth = p * (0.5 + Math.min(vel, 3) / 3);
+    if (win) worth *= 1.3;
+    if (o.proven && o.proven[r.seller]) worth *= 1.5; else if (o.locked && o.locked[r.seller]) worth *= 1.25;
+    if (sc >= big) worth *= 0.4;
+    const isDeep = deep.length && deep.some(k => String(r.kws || '').indexOf('|' + k + '|') >= 0) && Number(r.sold) >= 3;
+    return Object.assign({}, r, { _room: room, _worth: Math.round(worth * 1000) / 1000, _tier: r.status === 'shortlist' ? 0 : isDeep ? 1 : 2 });
+  });
+  out.sort((a, b) => (a._tier - b._tier) || (b._worth - a._worth) || ((Number(b.sold) || 0) - (Number(a.sold) || 0)));
+  return out;
 }
 /* how much of an eBay title's own words a supplier's title carries, 0–100. Measured one way (an AliExpress title is
    long and stuffed), plural- and spelling-tolerant (organiser = organizer), sizes and counts left out (they differ
@@ -38897,6 +39104,9 @@ function hiSupSettle(out) {
   out.suppliers_ok = rd.filter(r => r.match === 'identical' && r.ship_uk !== 0 && Number(r.rating) >= 4.3 && Number(r.sold) >= 300).length;
   out.pack_check = (!idn.length && rd.some(r => r.match === 'identical' && r.pack)) ? 1 : 0;
   out.leads = rd.filter(r => r.match === 'check' || r.match === 'close' || r.match === 'title').length + (out.matches || []).length;
+  /* 26 Dec 2026: WHEN the identical product was first proven — the first look that said "same", or the first reading
+     with the same photo — so the page can show what was proven today and the growth line can count it */
+  out.proved_at = idn.reduce((a, r) => { const t = String(r.verdict === 'same' && r.verdict_at ? r.verdict_at : (r.found_at || '')); return t && (!a || t < a) ? t : a; }, '');
   if (idn.length) {
     out.cost = idn[0].price_gbp; out.cost_src = 'identical'; out.source = 'reader'; out.proof = idn[0].proof || hiProofOf(idn[0]);
     out.cost_min = idn.reduce((a, r) => Math.min(a, r.price_gbp), idn[0].price_gbp);
@@ -38976,6 +39186,10 @@ async function hiHsReceive(env, req) {
       img: c.img || rd.image || '', img_rank: /^image/.test(String(c.via || '')) ? Number(c.rank) || 0 : 0, pd: c.pd };
   });
   const r = await hiFileSupplierCands(env, id, cands, p.searched_for, !!p.robot, 'resident reader' + (p.mode === 'image' ? ' (picture search, ' + (Number(p.pic_n) || 0) + ' look-alikes)' : p.mode === 'search' ? ' (title search' + (p.pic_why ? ': ' + String(p.pic_why).slice(0, 40) : '') + ')' : ''));
+  /* 26 Dec 2026: the tab says whether AliExpress was signed in while it read (ali.mjs isGuest); a robot check too is
+     on record with its time, so the pulse (hiPulse) can tell management what stopped and why */
+  if (p.guest === 1 || p.guest === 0) await hiMetaSet(env, 'reader:guest', String(p.guest));
+  if (p.robot) await hiMetaSet(env, 'reader:robot', '1');
   /* a picture search (or one that could not run) is on record: the candidate rests 14 days. The address of
      AliExpress's own picture results is kept so a hunter can open every look-alike with one click. */
   if (!p.robot && (p.mode === 'image' || p.mode === 'search')) {
@@ -51553,7 +51767,11 @@ const ROUTES = {
   supplierReaderQueue: {
     auth: 'splkey', fn: async (p, ctx) => {
       await ensureSupplierLinkSchema(ctx.env);
-      /* never read first (best sellers first), then gone / no-UK links every 2 hours (that is where a BACK is seen), then everything else once a day */
+      /* never read first (best sellers first), then gone / no-UK links every 2 hours (that is where a BACK is seen), then everything else once a day.
+         26 Dec 2026 (found: from 19:32 on 25 Dec every hourly run opened the same four never-read links, could not
+         read them, and stopped — 834 links behind them were never reached): a never-read link whose last try could
+         not be read ("not read …" with its time) steps to the very end, the oldest try first, so it is tried again
+         only when everything else is done and four bad pages can no longer hold the head of the queue. */
       const limit = Math.max(0, Math.min(200, Number(p.limit) || 0));
       let queue = [];
       if (limit) {
@@ -51561,7 +51779,8 @@ const ROUTES = {
         const rs = await ctx.env.DB.prepare(
           "SELECT l.item_id, l.slot, l.url, l.state, l.eyes_at, i.d28 FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id " +
           "WHERE l.pid != '' AND (l.eyes_at = '' OR (l.eyes_at < ?1 AND l.state IN ('gone','nouk','blocked','error','')) OR l.eyes_at < ?3) " +
-          "ORDER BY CASE WHEN l.eyes_at = '' THEN 0 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, i.d28 DESC, l.eyes_at LIMIT ?2").bind(h2, limit, d1).all();
+          "ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, " +
+          "CASE WHEN l.eyes_at = '' AND l.eyes_note LIKE 'not read%' THEN l.eyes_note ELSE '' END, i.d28 DESC, l.eyes_at LIMIT ?2").bind(h2, limit, d1).all();
         queue = (rs.results || []).map(r => ({ item_id: r.item_id, slot: r.slot, url: splCanon(r.url), state: r.state, eyes_at: r.eyes_at, d28: r.d28 }));
       }
       const left = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM supplier_links WHERE pid != '' AND eyes_at = ''").first().catch(() => null);
@@ -51675,8 +51894,15 @@ const ROUTES = {
       const both = (S, A, rl) => ({ cpc: hiCalc(S, ci, A, Number(rl.ad_cost) || 0, 0).actual, gen: hiCalc(S, ci, A, 0, Number(rl.general_rate) >= 0 ? Number(rl.general_rate) : 10).actual });
       let range = null, whatif = [];
       if (general.proven) {
-        range = { min: Object.assign({ cost: general.cost_min }, both(price, general.cost_min, rules.general)), max: Object.assign({ cost: general.cost_max }, both(price, general.cost_max, rules.general)) };
-        whatif = [-2, -1, 0, 1, 2, 3].map(dx => round2(price + dx)).filter(x => x > 1).map(x => Object.assign({ price: x }, both(x, general.cost, rules.general), feeView ? { earn: hiCalc(x, ci, 0, 0, 0).earn } : {}));
+        /* 26 Dec 2026 (the price rule): never a price under the competitor's. The cheapest and the dearest identical
+           supplier are worked at both ends of our band (his price + £2 and + £3); the steps run from his own price
+           up to the top of the band, the rows inside the band marked `ours`. */
+        const px = general.px || { their: price, lo: price, hi: price, up_min: 0, up_max: 0 };
+        const atCost = A => Object.assign({ cost: A }, both(px.hi, A, rules.general), { lo: both(px.lo, A, rules.general), their: both(price, A, rules.general) });
+        range = { min: atCost(general.cost_min), max: atCost(general.cost_max), lo: px.lo, hi: px.hi };
+        const ups = []; for (let dx = 0; dx <= Math.max(3, Math.ceil(px.up_max)); dx++) ups.push(dx);
+        [px.up_min, px.up_max].forEach(v => { if (ups.indexOf(v) < 0) ups.push(v); });
+        whatif = ups.sort((a, b) => a - b).map(dx => { const x = hiR2(price + dx); return Object.assign({ price: x, up: dx, ours: dx >= px.up_min && dx <= px.up_max ? 1 : 0 }, both(x, general.cost, rules.general), feeView ? { earn: hiCalc(x, ci, 0, 0, 0).earn } : {}); });
       }
       const sp = c.seller ? await ctx.env.DB.prepare('SELECT seller, mined_n, mined_at, held, cats, slow_pct, deliv_n, ds_score, ds_why, locked, prof_at, prof_src, status FROM hi_sellers WHERE seller = ?1').bind(c.seller).first().catch(() => null) : null;
       const cand = Object.assign({}, c); delete cand.score_json; delete cand.supplier_json;
@@ -51897,7 +52123,10 @@ const ROUTES = {
       const preset = p.preset === 'strict' ? 'strict' : 'general';
       const o = p.rules && typeof p.rules === 'object' ? p.rules : {};
       const keep = {};
-      ['price_min', 'price_max', 'sweet_lo', 'sweet_hi', 'competitors_max', 'vel_target', 'min_profit', 'idea_profit', 'ad_cost', 'general_rate', 'seller_fb_min', 'str_min', 'suppliers_min', 'seller_score_max'].forEach(k => { if (o[k] !== undefined && o[k] !== '' && isFinite(Number(o[k]))) keep[k] = Number(o[k]); });
+      ['price_min', 'price_max', 'sweet_lo', 'sweet_hi', 'competitors_max', 'vel_target', 'min_profit', 'idea_profit', 'ad_cost', 'general_rate', 'price_up_min', 'price_up_max', 'seller_fb_min', 'str_min', 'suppliers_min', 'seller_score_max'].forEach(k => { if (o[k] !== undefined && o[k] !== '' && isFinite(Number(o[k]))) keep[k] = Number(o[k]); });
+      /* the price rule: never under the competitor (0 or more above him), and the top of the band never under its bottom */
+      if (keep.price_up_min != null) keep.price_up_min = Math.max(0, Math.min(50, keep.price_up_min));
+      if (keep.price_up_max != null) keep.price_up_max = Math.max(keep.price_up_min != null ? keep.price_up_min : 0, Math.min(50, keep.price_up_max));
       if (o.weights && typeof o.weights === 'object') { keep.weights = {}; ['demand', 'margin', 'competition', 'price', 'trend', 'supplier', 'risk'].forEach(k => { if (o.weights[k] !== undefined && isFinite(Number(o.weights[k]))) keep.weights[k] = Math.max(0, Math.min(50, Number(o.weights[k]))); }); }
       if (p.reset) { await ctx.env.DB.prepare('DELETE FROM hi_rules WHERE preset = ?1').bind(preset).run(); HOTMEM.delete('hi:rules'); HOTMEM.delete('hi:board'); return { preset, reset: true }; }
       await ctx.env.DB.prepare('INSERT INTO hi_rules (preset, json, updated_by, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(preset) DO UPDATE SET json = ?2, updated_by = ?3, updated_at = ?4').bind(preset, JSON.stringify(keep), String(ctx.email || ctx.user.email || '').slice(0, 80), new Date().toISOString()).run();
@@ -52091,6 +52320,80 @@ const ROUTES = {
     auth: 'splkey', fn: async (p, ctx) => {
       await ensureHiSchema(ctx.env);
       return hiFileSupplierCands(ctx.env, p.item_id, Array.isArray(p.cands) ? p.cands : [], p.searched_for, !!p.robot, 'hourly reader');
+    },
+  },
+  /* 26 Dec 2026 — THE AUTOMATIC PHOTO CHECK (owner: "I cannot keep giving approvals — build a system that runs by
+     itself"). The checking agent that worked the proof check through Chrome stopped on an approval nobody was there
+     to give (all three runs of 25 Dec). The look now runs on the office PC by itself (hi_eye.py, every hour): it
+     takes the waiting pairs here, downloads both photos, has them compared, and files what it is sure of —
+       same   the supplier's page is the identical product (the reading becomes identical, proof "by eye");
+       diff   a different product (the reading is dropped for good);
+     and leaves alone whatever it is not sure of, which stays for a person's look in the proof check.
+     hiEyeQueue: the pairs nobody has looked at, found in the first eight places of AliExpress's picture search —
+     the ones that would PAY if identical (the calculator's sum at the top of our price band) first, then the idea
+     band, then the rest; inside a class the titles that agree most, then the best sellers. A listing that already
+     has its identical supplier goes last. hiEyeReport files the looks (never over a person's look), the run's
+     note for the status box, and — once a week — the comparison of eBay's fee page with the calculator's tables. */
+  hiEyeQueue: {
+    auth: 'splkey', fn: async (p, ctx) => {
+      await ensureHiSchema(ctx.env);
+      const env = ctx.env, limit = Math.max(1, Math.min(60, Number(p.limit) || 24));
+      const bigPic = u => String(u || '').replace(/\/s-l\d+\.(jpe?g|png|webp)(\?.*)?$/i, '/s-l500.jpg');
+      /* known: pairs somebody has already judged, newest first, so the photo check can be tested against them
+         ('people' = judged by a person only). It files nothing. Who judged is never sent, only whether a person did. */
+      if (p.known) {
+        const ks = (await env.DB.prepare("SELECT s.item_id, s.pid, s.title AS sup_title, s.price_gbp, s.img, s.verdict, s.verdict_by, c.title, c.image, c.price FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id " +
+          "WHERE s.pid != 'none' AND s.verdict IN ('same', 'diff') AND s.img != '' AND c.image != '' " + (p.known === 'people' ? "AND s.verdict_by != 'the checking agent' " : '') + 'ORDER BY s.verdict_at DESC LIMIT ?1').bind(limit).all().catch(() => ({ results: [] }))).results || [];
+        return { known: 1, rows: ks.map(r => ({ item_id: r.item_id, pid: r.pid, title: r.title, sup_title: r.sup_title, price: Number(r.price) || 0, sup_price: Number(r.price_gbp) || 0, ebay_img: bigPic(r.image), sup_img: r.img, verdict: r.verdict, person: r.verdict_by === 'the checking agent' ? 0 : 1 }))
+          .filter(r => /^https:\/\/i\.ebayimg\.com\//.test(r.ebay_img) && /^https:\/\//.test(String(r.sup_img || ''))) };
+      }
+      const rules = (await hiRules(env)).general;
+      const rs = (await env.DB.prepare(
+        'SELECT s.item_id, s.pid, s.title AS sup_title, s.price_gbp, s.img, s.img_rank, s.sim, c.title, c.image, c.price, c.sold, c.cat_path, c.vars, ' +
+        "(SELECT COUNT(*) FROM hi_supplier_cands x WHERE x.item_id = s.item_id AND x.pid != 'none' AND x.price_gbp > 0 AND x.ship_uk != 0 AND (x.verdict = 'same' OR (x.verdict != 'diff' AND x.pd >= 0 AND x.pd <= 12))) AS has_ident " +
+        "FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.pid != 'none' AND s.verdict = '' AND s.img != '' AND s.price_gbp > 0 AND s.ship_uk != 0 " +
+        "AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 8 AND c.image != '' AND c.location = 'GB' AND c.our_match = '' AND c.status NOT IN ('ended', 'skip') ORDER BY c.sold DESC LIMIT 400").all().catch(() => ({ results: [] }))).results || [];
+      const minP = Number(rules.min_profit) || 3, ideaP = Number(rules.idea_profit) > 0 ? Math.min(Number(rules.idea_profit), minP) : minP;
+      const adCost = Number(rules.ad_cost) || 0, genRate = Number(rules.general_rate) >= 0 ? Number(rules.general_rate) : 10;
+      const upMax = Math.max(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, Number(rules.price_up_max) >= 0 ? Number(rules.price_up_max) : 3);
+      const rows = rs.map(r => {
+        const cc = hiCalcCat(r), pHi = hiR2((Number(r.price) || 0) + upMax), A = Number(r.price_gbp) || 0;
+        const best = Math.max(hiCalc(pHi, cc.i, A, adCost, 0).actual, hiCalc(pHi, cc.i, A, 0, genRate).actual);
+        const big = bigPic(r.image);
+        return { item_id: r.item_id, pid: r.pid, title: r.title, sup_title: r.sup_title, price: Number(r.price) || 0, sup_price: A, sold: Number(r.sold) || 0, vars: Number(r.vars) || 0, rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim),
+          ebay_img: /^https:\/\/i\.ebayimg\.com\//.test(big) ? big : '', sup_img: r.img, cls: Number(r.has_ident) > 0 ? 3 : best >= minP ? 0 : best >= ideaP ? 1 : 2, if_same: hiR2(best) };
+      }).filter(r => r.ebay_img && /^https:\/\//.test(String(r.sup_img || '')));
+      rows.sort((a, b) => (a.cls - b.cls) || (b.sim - a.sim) || (b.sold - a.sold));
+      return { rows: rows.slice(0, limit), waiting: rows.length, would_pay: rows.filter(r => r.cls === 0).length, at: new Date().toISOString() };
+    },
+  },
+  hiEyeReport: {
+    auth: 'splkey', fn: async (p, ctx) => {
+      await ensureHiSchema(ctx.env);
+      const env = ctx.env, now = new Date().toISOString();
+      const looks = (Array.isArray(p.looks) ? p.looks : []).slice(0, 80).map(l => ({ id: String(l && l.item_id || '').replace(/\D/g, ''), pid: String(l && l.pid || '').replace(/[^0-9A-Za-z_\-]/g, '').slice(0, 40), vd: String(l && l.verdict || '') }))
+        .filter(l => l.id && l.pid && l.pid !== 'none' && (l.vd === 'same' || l.vd === 'diff'));
+      let filed = 0, same = 0, diff = 0;   /* counted from what the database took, never from what was sent */
+      for (let i = 0; i < looks.length; i += 40) {
+        /* only where nobody has looked yet: a person's look is never overwritten */
+        const part = looks.slice(i, i + 40);
+        const res = await env.DB.batch(part.map(l => env.DB.prepare("UPDATE hi_supplier_cands SET verdict = ?3, verdict_by = 'the checking agent', verdict_at = ?4 WHERE item_id = ?1 AND pid = ?2 AND verdict = ''").bind(l.id, l.pid, l.vd, now)));
+        (res || []).forEach((r, k) => { if (r && r.meta && r.meta.changes) { filed++; if (part[k].vd === 'same') same++; else diff++; } });
+      }
+      const seen = Math.max(0, Math.min(500, Number(p.seen) || 0)), unsure = Math.max(0, Math.min(500, Number(p.unsure) || 0));
+      /* the photo check tests itself once a day on pairs PEOPLE judged (p.check = { n, agree, wrong_same }); a run
+         whose test called a different product "same" files no "same" at all (hi_eye.py), and says so here */
+      const chk = p.check && typeof p.check === 'object' ? { n: Math.max(0, Math.min(60, Number(p.check.n) || 0)), agree: Math.max(0, Math.min(60, Number(p.check.agree) || 0)), wrong_same: Math.max(0, Math.min(60, Number(p.check.wrong_same) || 0)) } : null;
+      if (chk) await hiMetaSet(env, 'eye:check', JSON.stringify(chk));
+      await hiMetaSet(env, 'eye:last', JSON.stringify({ seen, same, diff, unsure, filed, note: String(p.note || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 300) }));
+      await hiMetaSet(env, 'agent:last', 'photo check on the office PC: looked at ' + seen + ' pair(s) \u2014 ' + same + ' the same product, ' + diff + ' different, ' + unsure + ' left for a person');
+      const fees = String(p.fees_note || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 600);
+      if (fees) await hiMetaSet(env, 'fees:checked', fees);
+      /* eBay changed the date on its fee page: Management is told once per new date */
+      if (fees && p.fees_changed) { try { await notifyRole(env, 'Management', 'Hunting: eBay changed its fee page', fees, 'hi-fees:' + String(p.fees_seen || ukDate('')).replace(/[^0-9A-Za-z]+/g, '-').slice(0, 40)); } catch (e) { /* a letter only */ } }
+      if (filed) { HOTMEM.delete('hi:board'); HOTMEM.delete('hi:proofq'); }
+      HOTMEM.delete('hi:status');
+      return { filed, same, diff, unsure, seen };
     },
   },
   trackingBoard: {
