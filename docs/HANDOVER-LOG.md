@@ -2877,3 +2877,17 @@ record pressed, no error of the page in the console. Unit tests 1575/1610 agains
 
 **Still open.** The page has not been seen through a real sign-in by this Claude: the browser pane cannot open Google's
 window. The owner's first look is the check.
+
+## 2026-12-26 01:50 UTC · WINDOWS · Hunting: "their price" counts their postage; the photo check's first test; live proof of 386b0b7
+
+- **Found on the live board the hour the price rule went out:** a competitor at £10.99 + £1.99 post was treated as a £10.99 competitor, so "our price" (£12.99) stood
+  one penny above what the buyer pays him. `hiTheirPrice(c)` = item price + postage where postage is charged (free or unknown adds nothing); `hiScore`, the
+  picture-search order (`hiQueueRank`) and the photo-check order (`hiEyeQueue`) stand on it; `px` carries `their`, `item`, `post`. A hunt's own card is unchanged.
+  Page: Their price shows the total with "£10.99 + £1.99 post" under it; the download file has both.
+- **Live proof of 386b0b7:** three rows read off the live page (their price, + £2, + £3, both routes, price-for-profit, supplier ceiling) worked again with the
+  live calculator's own code: every figure equal. `hiEyeQueue` live: 208 pairs waiting, 75 would pay if identical.
+- **Photo check, first test (office PC):** 29 pairs with a known answer; the two models tried were each right on 27, unsure on 2, and neither called a different
+  product the same. The lighter one runs. Its daily self-test uses pairs people judged; until there are some, 25 of those 29 kept on the PC.
+- **Office PC:** sleep on mains set to never (it was 5 minutes); closing the lid still sleeps it (left as it is). The Claude task in Chrome
+  ("checking agent, 4 looks a day") is switched off; the hidden hourly Windows task replaces it.
+- **Verified:** engine under node 25 tests (4 new: postage), the suite's hunting-calculator block 12, older hunting tests, sqlcheck, build.

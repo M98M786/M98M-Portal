@@ -37302,6 +37302,10 @@ function hiCostFor(S, catIdx, cpc, adRate, target) {
   for (let i = 0; i < 4 && c > 0 && shows(c) < target; i++) c = hiR2(c - 0.01);
   return c > 0 ? hiR2(c) : 0;
 }
+/* 26 Dec 2026 — "their price" is what the buyer pays the competitor: his item price plus his postage where he
+   charges one (seen on the live board the hour the price rule went out: £10.99 + £1.99 post is a £12.98 competitor,
+   and our band stands on £12.98). Free or unknown postage adds nothing. */
+function hiTheirPrice(c) { const p = Number(c && c.price) || 0, s = Number(c && c.ship_cost); return hiR2(p + (s > 0 ? s : 0)); }
 /* HI-CALC-END */
 function hiFees(price, catIdx) { return hiCalc(price, catIdx, 0, 0).deduct; }
 function hiClamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
@@ -37339,7 +37343,8 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
      top, 'idea' = idea band at the top with proven demand, 'no'. A hunt's own card (o.net_basis) keeps its price. */
   const upMin = legacy ? 0 : hiClamp(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, 0, 50);
   const upMax = legacy ? 0 : Math.max(upMin, hiClamp(Number(rules.price_up_max) >= 0 ? Number(rules.price_up_max) : 3, 0, 50));
-  const pLo = hiR2(price + upMin), pHi = hiR2(price + upMax);
+  const their = legacy ? hiR2(price) : hiTheirPrice(c);   /* delivered: his price with his postage */
+  const pLo = hiR2(their + upMin), pHi = hiR2(their + upMax);
   const calc = hiCalc(pHi, cc.i, cost, adCost, 0), calcG = hiCalc(pHi, cc.i, cost, 0, genRate);
   calc.cat_by = cc.by; calcG.cat_by = cc.by;
   const minP = Number(rules.min_profit) || 3, ideaP = Number(rules.idea_profit) > 0 ? Math.min(Number(rules.idea_profit), minP) : minP;
@@ -37347,7 +37352,7 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   const route = !proven ? '' : (legacy || pCpc >= pGen) ? 'cpc' : 'general';
   const profit = !proven ? null : route === 'general' ? pGen : pCpc;
   const step = S => { const a = hiCalc(S, cc.i, cost, adCost, 0).actual, g = hiCalc(S, cc.i, cost, 0, genRate).actual; return { S: hiR2(S), cpc: a, gen: g, best: Math.max(a, g), route: a >= g ? 'cpc' : 'general' }; };
-  const ladder = (proven && !legacy) ? { their: step(price), lo: step(pLo), hi: step(pHi) } : null;
+  const ladder = (proven && !legacy) ? { their: step(their), lo: step(pLo), hi: step(pHi) } : null;
   const need = ladder ? Math.min(hiPriceFor(minP, cost, cc.i, 0, adCost), hiPriceFor(minP, cost, cc.i, genRate, 0)) : null;
   /* the dearest the supplier may be for the bar, by the better route, selling at the top of our band */
   const costCap = Math.max(hiCostFor(pHi, cc.i, adCost, 0, minP), hiCostFor(pHi, cc.i, 0, genRate, minP));
@@ -37364,7 +37369,7 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   if (rules.vel_target && vel >= 0 && vel < rules.vel_target / 2) gates.push('selling under half the target pace');
   /* margin */
   if (!proven) {
-    parts.push({ k: 'margin', label: 'Profit by the company calculator', pts: 0, max: w.margin, why: 'no identical supplier is proven yet, so no profit is worked (never on a guess). Selling at \u00a3' + pHi.toFixed(2) + (legacy ? '' : ' (their \u00a3' + price.toFixed(2) + ' + \u00a3' + upMax + ')') + ', the supplier may cost at most \u00a3' + costCap.toFixed(2) + ' delivered for \u00a3' + minP + '.' });
+    parts.push({ k: 'margin', label: 'Profit by the company calculator', pts: 0, max: w.margin, why: 'no identical supplier is proven yet, so no profit is worked (never on a guess). Selling at \u00a3' + pHi.toFixed(2) + (legacy ? '' : ' (their \u00a3' + their.toFixed(2) + ' + \u00a3' + upMax + ')') + ', the supplier may cost at most \u00a3' + costCap.toFixed(2) + ' delivered for \u00a3' + minP + '.' });
     gates.push('identical supplier not proven yet');
   } else if (legacy) {
     pts = profit <= 0 ? 0 : hiClamp(profit / (minP * 2), 0, 1) * w.margin;
@@ -37424,7 +37429,7 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   let score = Math.max(1, Math.min(100, Math.round(sum / (max || 1) * 100)));
   if (ipHit || (viol && viol.lvl === 'high')) score = Math.min(score, 40);
   return { score, ip: ipHit, viol, parts, gates, profit, route, p_cpc: pCpc, p_gen: pGen, idea, proven: proven ? 1 : 0, proof: (sup && sup.proof) || '', min_profit: minP, idea_profit: ideaP, fees,
-    px: { their: hiR2(price), lo: pLo, hi: pHi, up_min: upMin, up_max: upMax }, ladder, need, pays,
+    px: { their, item: hiR2(price), post: hiR2(their - price), lo: pLo, hi: pHi, up_min: upMin, up_max: upMax }, ladder, need, pays,
     cost: proven ? cost : null, cost_min: proven && sup.cost_min > 0 ? sup.cost_min : (proven ? cost : null), cost_max: proven && sup.cost_max > 0 ? sup.cost_max : (proven ? cost : null), cost_cap: costCap, cost_src: sup ? sup.cost_src : '',
     ad_cost: round2(adCost), gen_rate: genRate, calc, calc_g: calcG, vel: vel >= 0 ? round2(vel) : null, age: age != null ? Math.round(age) : null, preset: rules.label };
 }
@@ -38948,7 +38953,7 @@ async function hiReaderNext(env, p) {
      A shortlisted listing and a Deep-research keyword (both asked for by a person) still go first. The order is for
      the queue only: no figure of it is ever shown as a cost or a profit. */
   const rs0 = (await env.DB.prepare(
-    "SELECT c.item_id, c.title, c.price, c.kw, c.kws, c.score, c.status, c.sold, c.vel7, c.vel_all, c.seller, c.seller_score, c.cat_path, c.created FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.last_seen >= ?1 " +
+    "SELECT c.item_id, c.title, c.price, c.ship_cost, c.kw, c.kws, c.score, c.status, c.sold, c.vel7, c.vel_all, c.seller, c.seller_score, c.cat_path, c.created FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.last_seen >= ?1 " +
     /* 25 Dec 2026: a look-alike product our team sources no longer keeps a listing out of the queue — only its own
        picture search proves the identical supplier */
     'AND ' + SEEN + ' ' +
@@ -38997,7 +39002,7 @@ function hiQueueRank(rows, rules, ctxN, o) {
   const ratio = ctxN && Number(ctxN.cost_ratio) > 0 ? Number(ctxN.cost_ratio) : 0.42;
   const deep = o.deep || [], big = Number(o.big) || HI_SELLER_BIG;
   const out = rows.map(r => {
-    const price = Number(r.price) || 0, cc = hiCalcCat(r), pHi = hiR2(price + upMax);
+    const price = hiTheirPrice(r), cc = hiCalcCat(r), pHi = hiR2(price + upMax);
     const room = price > 0 ? Math.max(hiCostFor(pHi, cc.i, adCost, 0, minP), hiCostFor(pHi, cc.i, 0, genRate, minP)) : 0;
     /* how likely the identical supplier is inside the room: 50% where the room equals what our suppliers cost on
        average for that price, about 90% where it is a quarter of the price above, about 10% a quarter below */
@@ -51898,11 +51903,11 @@ const ROUTES = {
            supplier are worked at both ends of our band (his price + £2 and + £3); the steps run from his own price
            up to the top of the band, the rows inside the band marked `ours`. */
         const px = general.px || { their: price, lo: price, hi: price, up_min: 0, up_max: 0 };
-        const atCost = A => Object.assign({ cost: A }, both(px.hi, A, rules.general), { lo: both(px.lo, A, rules.general), their: both(price, A, rules.general) });
+        const atCost = A => Object.assign({ cost: A }, both(px.hi, A, rules.general), { lo: both(px.lo, A, rules.general), their: both(px.their, A, rules.general) });
         range = { min: atCost(general.cost_min), max: atCost(general.cost_max), lo: px.lo, hi: px.hi };
         const ups = []; for (let dx = 0; dx <= Math.max(3, Math.ceil(px.up_max)); dx++) ups.push(dx);
         [px.up_min, px.up_max].forEach(v => { if (ups.indexOf(v) < 0) ups.push(v); });
-        whatif = ups.sort((a, b) => a - b).map(dx => { const x = hiR2(price + dx); return Object.assign({ price: x, up: dx, ours: dx >= px.up_min && dx <= px.up_max ? 1 : 0 }, both(x, general.cost, rules.general), feeView ? { earn: hiCalc(x, ci, 0, 0, 0).earn } : {}); });
+        whatif = ups.sort((a, b) => a - b).map(dx => { const x = hiR2(px.their + dx); return Object.assign({ price: x, up: dx, ours: dx >= px.up_min && dx <= px.up_max ? 1 : 0 }, both(x, general.cost, rules.general), feeView ? { earn: hiCalc(x, ci, 0, 0, 0).earn } : {}); });
       }
       const sp = c.seller ? await ctx.env.DB.prepare('SELECT seller, mined_n, mined_at, held, cats, slow_pct, deliv_n, ds_score, ds_why, locked, prof_at, prof_src, status FROM hi_sellers WHERE seller = ?1').bind(c.seller).first().catch(() => null) : null;
       const cand = Object.assign({}, c); delete cand.score_json; delete cand.supplier_json;
@@ -52349,7 +52354,7 @@ const ROUTES = {
       }
       const rules = (await hiRules(env)).general;
       const rs = (await env.DB.prepare(
-        'SELECT s.item_id, s.pid, s.title AS sup_title, s.price_gbp, s.img, s.img_rank, s.sim, c.title, c.image, c.price, c.sold, c.cat_path, c.vars, ' +
+        'SELECT s.item_id, s.pid, s.title AS sup_title, s.price_gbp, s.img, s.img_rank, s.sim, c.title, c.image, c.price, c.ship_cost, c.sold, c.cat_path, c.vars, ' +
         "(SELECT COUNT(*) FROM hi_supplier_cands x WHERE x.item_id = s.item_id AND x.pid != 'none' AND x.price_gbp > 0 AND x.ship_uk != 0 AND (x.verdict = 'same' OR (x.verdict != 'diff' AND x.pd >= 0 AND x.pd <= 12))) AS has_ident " +
         "FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.pid != 'none' AND s.verdict = '' AND s.img != '' AND s.price_gbp > 0 AND s.ship_uk != 0 " +
         "AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 8 AND c.image != '' AND c.location = 'GB' AND c.our_match = '' AND c.status NOT IN ('ended', 'skip') ORDER BY c.sold DESC LIMIT 400").all().catch(() => ({ results: [] }))).results || [];
@@ -52357,7 +52362,7 @@ const ROUTES = {
       const adCost = Number(rules.ad_cost) || 0, genRate = Number(rules.general_rate) >= 0 ? Number(rules.general_rate) : 10;
       const upMax = Math.max(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, Number(rules.price_up_max) >= 0 ? Number(rules.price_up_max) : 3);
       const rows = rs.map(r => {
-        const cc = hiCalcCat(r), pHi = hiR2((Number(r.price) || 0) + upMax), A = Number(r.price_gbp) || 0;
+        const cc = hiCalcCat(r), pHi = hiR2(hiTheirPrice(r) + upMax), A = Number(r.price_gbp) || 0;
         const best = Math.max(hiCalc(pHi, cc.i, A, adCost, 0).actual, hiCalc(pHi, cc.i, A, 0, genRate).actual);
         const big = bigPic(r.image);
         return { item_id: r.item_id, pid: r.pid, title: r.title, sup_title: r.sup_title, price: Number(r.price) || 0, sup_price: A, sold: Number(r.sold) || 0, vars: Number(r.vars) || 0, rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim),

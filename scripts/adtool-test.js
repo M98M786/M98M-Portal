@@ -6982,7 +6982,7 @@ function run(argv) {
       new Function('window', 'VIEWS', 'VIEW_CSS', 'STATE', 'esc', '$', 'localStorage', rdFile('frontend/view-calculator.js'))(win, {}, [], { user: { role: 'Management' } }, s => String(s), () => null, { getItem: () => null, removeItem: () => {} });
       OC = win.OC_CALC;
       const i = src.indexOf('/* HI-CALC-BEGIN */'), j = src.indexOf('/* HI-CALC-END */');
-      E = new Function('round2', 'prBandFor', src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle, hiCalcRaw, hiPriceFor, hiCostFor, hiR2 };')(round2, () => null);
+      E = new Function('round2', 'prBandFor', src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle, hiCalcRaw, hiPriceFor, hiCostFor, hiR2, hiTheirPrice };')(round2, () => null);
     } catch (e) { why = String((e && e.message) || e); }
     const ready = !!(OC && E && OC.cats && OC.sum && E.HI_CALC_CATS);
     /* 26 Dec 2026: both copies round the way the hunters' own calculator does (its r2, with the EPSILON), so a figure
@@ -7047,9 +7047,11 @@ function run(argv) {
     t('hunting price rule: we never list under the competitor — every profit is worked at his price + £2 … + £3 (the Criteria\u2019s two figures), the judged price is the top of the band, the row carries the profit at his price, + £2 and + £3 with one verdict, and a hunt\u2019s own card keeps its own price',
       /price_up_min: 2, price_up_max: 3, seller_fb_min: 97/.test(src) && /price_up_min: 2, price_up_max: 3, seller_fb_min: 98/.test(src) &&
       score.indexOf('const upMin = legacy ? 0 : hiClamp(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, 0, 50);') >= 0 &&
-      score.indexOf('const pLo = hiR2(price + upMin), pHi = hiR2(price + upMax);') >= 0 &&
+      /* his price is what the buyer pays him: the item and his postage where he charges one (10.99 + 1.99 post = 12.98) */
+      score.indexOf('const their = legacy ? hiR2(price) : hiTheirPrice(c);') >= 0 && score.indexOf('const pLo = hiR2(their + upMin), pHi = hiR2(their + upMax);') >= 0 &&
+      E.hiTheirPrice({ price: 10.99, ship_cost: 1.99 }) === 12.98 && E.hiTheirPrice({ price: 10.99, ship_cost: 0 }) === 10.99 && E.hiTheirPrice({ price: 10.99, ship_cost: -1 }) === 10.99 && E.hiTheirPrice({ price: 10.99 }) === 10.99 &&
       score.indexOf('const calc = hiCalc(pHi, cc.i, cost, adCost, 0), calcG = hiCalc(pHi, cc.i, cost, 0, genRate);') >= 0 &&
-      score.indexOf('const ladder = (proven && !legacy) ? { their: step(price), lo: step(pLo), hi: step(pHi) } : null;') >= 0 &&
+      score.indexOf('const ladder = (proven && !legacy) ? { their: step(their), lo: step(pLo), hi: step(pHi) } : null;') >= 0 &&
       score.indexOf('const need = ladder ? Math.min(hiPriceFor(minP, cost, cc.i, 0, adCost), hiPriceFor(minP, cost, cc.i, genRate, 0)) : null;') >= 0 &&
       score.indexOf("if (profit >= minP) { idea = 0; pays = ladder.lo.best >= minP ? 'lo' : 'hi'; }") >= 0 &&
       src.indexOf("'price_up_min', 'price_up_max', 'seller_fb_min'") >= 0 &&
@@ -7098,7 +7100,9 @@ function run(argv) {
       pageJ.indexOf("['price_up_min', 'Our price: their price + \u00a3 (from)'], ['price_up_max', 'Our price: their price + \u00a3 (to)']") >= 0 &&
       /* one box for what can be hunted now: proven, pays at our price, no violation flag, not decided, not ours */
       pageJ.indexOf("function hiReady(r) { return !!(r && r.sc && r.sc.proven && (r.sc.pays === 'lo' || r.sc.pays === 'hi') && !r.sc.viol && r.status !== 'hunted' && r.status !== 'skip' && !r.our_match); }") >= 0 &&
-      pageJ.indexOf("['ready', 'Ready to hunt', hiReady],") >= 0, null);
+      pageJ.indexOf("['ready', 'Ready to hunt', hiReady],") >= 0 &&
+      /* their price on the page is the engine's own: the item with their postage */
+      pageJ.indexOf("function hiTheir(r) { var px = r && r.sc && r.sc.px; if (px && px.their > 0) return Number(px.their);") >= 0 && pageJ.indexOf("'<td class=\"num\"><b>' + hiGbp(hiTheir(r)) + '</b>'") >= 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may
