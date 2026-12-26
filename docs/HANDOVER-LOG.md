@@ -2891,3 +2891,23 @@ window. The owner's first look is the check.
 - **Office PC:** sleep on mains set to never (it was 5 minutes); closing the lid still sleeps it (left as it is). The Claude task in Chrome
   ("checking agent, 4 looks a day") is switched off; the hidden hourly Windows task replaces it.
 - **Verified:** engine under node 25 tests (4 new: postage), the suite's hunting-calculator block 12, older hunting tests, sqlcheck, build.
+
+## 2026-12-26 02:05 UTC · WINDOWS · Hunting: the AliExpress sign-in reading told the truth of a signed-out Chrome as "signed in" — fixed; first live night of the hands-off parts
+
+- **Found in the live check after 9c43214:** the status box said "AliExpress on the office PC: signed in" while that Chrome is signed out
+  (seen on the page itself). Cause, reproduced in that Chrome: `isGuest()` in the reader's page code (`/hi/js/ali.mjs`) read only the VISIBLE
+  words of the tab; in a narrow window AliExpress hides its header words ("Sign in / Register"), so the reading said 0 (signed in).
+- **Fix (engine/worker.js):** `isGuest()` walks the page's own text, shown or hidden, scripts and styles left out: the words found = guest;
+  no such words and a basket in the header = signed in; a page not drawn yet = unknown. Tried live on that Chrome on the home, a search and
+  a product page, wide and narrow: guest every time (the old reading said "signed in" on the narrow home page). Not provable here: the
+  signed-in side, because nobody is signed in — after the owner signs in the line must turn to "signed in"; if it does not, re-open this.
+- **An old copy is not believed:** a tab that is already open keeps the page code it loaded. The filing now carries `gv: 2`, the engine
+  keeps a reading only with that mark, and the reading moved to `reader:guest2` (hi_meta) so the wrong "signed in" of the first night is
+  gone. Until a new reading arrives the status box says "not known yet". No table, cron or schema change.
+- **Stopped-part strip:** `hiEyeReport` takes the photo check's own lines ("has not run", and a failed self-test after a clean one) off
+  `pulse:stalls` at once; before, the first run's "has not run for more than a day" stood until the next hourly pulse.
+- **First live night (office PC, 01:46–01:52 UTC):** two photo-check runs, 60 pairs looked at, 41 filed (14 same, 27 different), 19 left
+  for a person; self-test 4 of 5 with no different product called the same. The second run was the hidden Windows task itself, started
+  once by hand to prove it; its hourly slot is :35. First growth line written by the 01:47 pulse and shown in the fold on the page.
+- **Verified:** engine under node 32 tests (7 new), the suite's hunting block 14 (2 new), build. The macOS suite itself was not run here.
+- **Open:** the reader's sign-in line stays "not known yet" until the reader's tab loads the new page code (its next restart or page step).

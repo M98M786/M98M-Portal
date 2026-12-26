@@ -7092,6 +7092,29 @@ function run(argv) {
     t('supplier reader: a link that could not be read is noted with its time, and a never-read link carrying that note waits behind every other link (four bad pages held 834 links back on 25 Dec)',
       src.indexOf("('not read ' + now.slice(0, 16) + 'Z: ' + String(rd.note || '')).slice(0, 200)") >= 0 &&
       src.indexOf("\"ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, \" +") >= 0, null);
+    /* 26 Dec, the first night: the reader said "signed in" of a signed-out Chrome, because in a narrow window AliExpress
+       hides the header's words and only the visible text was read. The page's own words are read now, scripts left out. */
+    let gGot = null, gWhy = '';
+    try {
+      const gi = src.indexOf('function isGuest() {'), gj = src.indexOf('\nasync function hsFinish(', gi), gBody = gi >= 0 && gj > gi ? src.slice(gi, gj) : '';
+      const gPage = function (parts) {
+        const nodes = parts.map(function (x) { return { nodeValue: x[1], parentNode: { nodeName: x[0] } }; });
+        const NF = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
+        const doc = { body: {}, createTreeWalker: function (root, what, f) { let k = -1; return { nextNode: function () { while (++k < nodes.length) if (f.acceptNode(nodes[k]) === NF.FILTER_ACCEPT) return nodes[k]; return null; } }; } };
+        return new Function('document', 'NodeFilter', gBody + '\nreturn isGuest();')(doc, NF);
+      };
+      const gFill = ['DIV', new Array(13).join('Garden hose reel wall mounted 20 m with spray gun and fittings. ')];
+      const gScript = ['SCRIPT', 'window.__d = "' + new Array(30001).join('y') + '"; // Sign in / Register'];
+      gGot = [gPage([gScript, ['STYLE', '.a{}'], ['SPAN', 'Welcome'], ['SPAN', 'Sign in / Register'], ['SPAN', 'Cart'], gFill]),
+        gPage([gScript, ['SPAN', 'Hi, Buyer'], ['SPAN', 'Account'], ['SPAN', 'Cart'], gFill]), gPage([gScript, ['SPAN', 'Loading']]), gPage([])];
+    } catch (e) { gWhy = String((e && e.message) || e); }
+    t('hunting reader sign-in: a signed-out AliExpress page reads as a guest even when its header words are hidden and sit behind a long script; words inside a script alone do not count; a page not drawn yet reads as unknown, never as signed in',
+      gGot && gGot.join(',') === '1,0,-1,-1', gWhy || gGot);
+    t('hunting reader sign-in: only the new reading is believed (an older copy of the page code held by an open tab is not), and a photo-check run takes its own stopped-part lines off at once',
+      (src.match(/guest: isGuest\(\), gv: 2 \}\)/g) || []).length === 2 && src.indexOf("'reader:guest'") < 0 &&
+      src.indexOf("if (Number(p.gv) === 2 && (p.guest === 1 || p.guest === 0)) await hiMetaSet(env, 'reader:guest2', String(p.guest));") >= 0 &&
+      eyeR.indexOf("filter(s => s && s.k !== 'eye' && !(s.k === 'eyecheck' && chk && !(Number(chk.wrong_same) > 0)))") >= 0 &&
+      pulse.indexOf("meta['reader:guest2'] && meta['reader:guest2'].v === '1'") >= 0, null);
     const pageJ = rdFile('frontend/view-huntIntel.js');
     t('hunting page: a row shows the profit at our price at both ends of the band with one verdict, the fee category\u2019s source when eBay gave none, the growth of the day, and a stopped part in a red strip; the detail re-works the sum in the Tools calculator at our price and asks for equality to the penny',
       pageJ.indexOf("function hiPaysBadge(sc) {") >= 0 && pageJ.indexOf("'<span class=\"c\">we sell at</span><span class=\"p\">' + hiGbp(px.lo) + '</span><span class=\"p\">' + hiGbp(px.hi) + '</span>'") >= 0 &&
