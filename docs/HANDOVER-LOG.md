@@ -2911,3 +2911,18 @@ window. The owner's first look is the check.
   once by hand to prove it; its hourly slot is :35. First growth line written by the 01:47 pulse and shown in the fold on the page.
 - **Verified:** engine under node 32 tests (7 new), the suite's hunting block 14 (2 new), build. The macOS suite itself was not run here.
 - **Open:** the reader's sign-in line stays "not known yet" until the reader's tab loads the new page code (its next restart or page step).
+
+## 2026-12-26 02:30 UTC · WINDOWS · Hunting: the sign-in reading is taken from the page that was read, not from the reader's old tab
+
+- **How it was found:** the owner signed in to AliExpress in the office Chrome (about 02:20 UTC). The reading of 8d56ff1 was then tried
+  on that Chrome signed IN, which could not be done before: fresh pages read "signed in" (home wide and narrow, a product page, a search
+  page), but a tab loaded before the sign-in went on reading "guest" — it still showed the old header. The reader's own tab is such a tab
+  (it stays open for hours and reads every page in a hidden frame), so the red strip would have said "signed OUT" after the sign-in.
+- **Fix (engine/worker.js, the served `/hi/js/ali.mjs`):** `isGuest(doc)` reads the document it is given; `hunt()` gives it the hidden
+  frame it just read (before and after the picture search), `huntHere()` the freshly stepped tab or its frame. With no page to read the
+  answer is unknown (-1), which the engine does not keep. Filings carry `gv: 3`; the reading lives in `reader:guest3` (hi_meta), so the
+  two older copies of the page code are not believed and the stale "signed OUT" of 02:17 is gone.
+- **Red strip:** a filed search takes "no picture search" off `pulse:stalls` at once (a robot check keeps it), and "signed out" when that
+  filing read signed in. No table, cron or schema change.
+- **Verified:** engine under node 35 tests (3 new), the suite's hunting block 15 (1 new), build. The macOS suite itself was not run here.
+- **Photo check so far (office PC):** three runs by 02:09 UTC, 90 pairs looked at, 63 filed (14 same, 49 different), 27 left for a person.

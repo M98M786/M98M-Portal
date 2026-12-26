@@ -7094,15 +7094,16 @@ function run(argv) {
       src.indexOf("\"ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, \" +") >= 0, null);
     /* 26 Dec, the first night: the reader said "signed in" of a signed-out Chrome, because in a narrow window AliExpress
        hides the header's words and only the visible text was read. The page's own words are read now, scripts left out. */
-    let gGot = null, gWhy = '';
+    let gGot = null, gWhy = '', gNone = '';
     try {
-      const gi = src.indexOf('function isGuest() {'), gj = src.indexOf('\nasync function hsFinish(', gi), gBody = gi >= 0 && gj > gi ? src.slice(gi, gj) : '';
+      const gi = src.indexOf('function isGuest(doc) {'), gj = src.indexOf('\nasync function hsFinish(', gi), gBody = gi >= 0 && gj > gi ? src.slice(gi, gj) : '';
       const gPage = function (parts) {
         const nodes = parts.map(function (x) { return { nodeValue: x[1], parentNode: { nodeName: x[0] } }; });
         const NF = { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 };
         const doc = { body: {}, createTreeWalker: function (root, what, f) { let k = -1; return { nextNode: function () { while (++k < nodes.length) if (f.acceptNode(nodes[k]) === NF.FILTER_ACCEPT) return nodes[k]; return null; } }; } };
-        return new Function('document', 'NodeFilter', gBody + '\nreturn isGuest();')(doc, NF);
+        return new Function('doc', 'NodeFilter', gBody + '\nreturn isGuest(doc);')(doc, NF);
       };
+      gNone = new Function('NodeFilter', gBody + '\nreturn [isGuest(null), isGuest(undefined), isGuest({})];')({}).join(',');
       const gFill = ['DIV', new Array(13).join('Garden hose reel wall mounted 20 m with spray gun and fittings. ')];
       const gScript = ['SCRIPT', 'window.__d = "' + new Array(30001).join('y') + '"; // Sign in / Register'];
       gGot = [gPage([gScript, ['STYLE', '.a{}'], ['SPAN', 'Welcome'], ['SPAN', 'Sign in / Register'], ['SPAN', 'Cart'], gFill]),
@@ -7110,11 +7111,20 @@ function run(argv) {
     } catch (e) { gWhy = String((e && e.message) || e); }
     t('hunting reader sign-in: a signed-out AliExpress page reads as a guest even when its header words are hidden and sit behind a long script; words inside a script alone do not count; a page not drawn yet reads as unknown, never as signed in',
       gGot && gGot.join(',') === '1,0,-1,-1', gWhy || gGot);
-    t('hunting reader sign-in: only the new reading is believed (an older copy of the page code held by an open tab is not), and a photo-check run takes its own stopped-part lines off at once',
-      (src.match(/guest: isGuest\(\), gv: 2 \}\)/g) || []).length === 2 && src.indexOf("'reader:guest'") < 0 &&
-      src.indexOf("if (Number(p.gv) === 2 && (p.guest === 1 || p.guest === 0)) await hiMetaSet(env, 'reader:guest2', String(p.guest));") >= 0 &&
+    /* 26 Dec, after the owner signed in: the reading looked at the reader's own tab, hours old, which still showed the
+       header of before the sign-in. It is taken from the hidden frame that was just read; with no frame to read it is
+       unknown, never the old tab. */
+    const gHunt = (() => { const a = src.indexOf('export async function hunt(item, tok, q) {'); return a >= 0 ? src.slice(a, src.indexOf('export function go(q)', a)) : ''; })();
+    t('hunting reader sign-in: the reading is taken from the page that was read (the hidden frame, before and after the picture search), never from the tab it runs in; with no page it is unknown',
+      gNone === '-1,-1,-1' && (gHunt.match(/isGuest\(f\.contentDocument\)/g) || []).length === 2 && src.indexOf('isGuest()') < 0 && gHunt.indexOf('isGuest(document)') < 0 &&
+      gHunt.indexOf('s.g = g;') > gHunt.indexOf('isGuest(f.contentDocument)') && gHunt.indexOf('return await hsFinish(item, tok, q, s, t0, pic);') > gHunt.indexOf('s.g = g;'), gWhy || gNone);
+    t('hunting reader sign-in: only the newest reading is believed (older copies of the page code held by an open tab are not); a filed search takes "no picture search" off the red strip at once and "signed out" only when it read signed in; a photo-check run takes its own lines off',
+      (src.match(/guest: \(s\.g === 0 \|\| s\.g === 1\) \? s\.g : -1, gv: 3 \}\)/g) || []).length === 2 && src.indexOf("'reader:guest'") < 0 && src.indexOf("'reader:guest2'") < 0 &&
+      src.indexOf("const gNow = Number(p.gv) === 3 && (p.guest === 1 || p.guest === 0) ? p.guest : -1;") >= 0 &&
+      src.indexOf("if (gNow >= 0) await hiMetaSet(env, 'reader:guest3', String(gNow));") >= 0 &&
+      src.indexOf("filter(x => x && !(x.k === 'pic' && !p.robot) && !(x.k === 'guest' && gNow === 0))") >= 0 &&
       eyeR.indexOf("filter(s => s && s.k !== 'eye' && !(s.k === 'eyecheck' && chk && !(Number(chk.wrong_same) > 0)))") >= 0 &&
-      pulse.indexOf("meta['reader:guest2'] && meta['reader:guest2'].v === '1'") >= 0, null);
+      pulse.indexOf("meta['reader:guest3'] && meta['reader:guest3'].v === '1'") >= 0, null);
     const pageJ = rdFile('frontend/view-huntIntel.js');
     t('hunting page: a row shows the profit at our price at both ends of the band with one verdict, the fee category\u2019s source when eBay gave none, the growth of the day, and a stopped part in a red strip; the detail re-works the sum in the Tools calculator at our price and asks for equality to the penny',
       pageJ.indexOf("function hiPaysBadge(sc) {") >= 0 && pageJ.indexOf("'<span class=\"c\">we sell at</span><span class=\"p\">' + hiGbp(px.lo) + '</span><span class=\"p\">' + hiGbp(px.hi) + '</span>'") >= 0 &&

@@ -36411,7 +36411,7 @@ async function hiPulse(env) {
     env.DB.prepare("SELECT SUM(CASE WHEN pic_at >= ?1 THEN 1 ELSE 0 END) AS n, MAX(pic_at) AS last FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND pic_at != ''").bind(d0).first().catch(() => null),
     env.DB.prepare("SELECT SUM(CASE WHEN verdict_at >= ?1 THEN 1 ELSE 0 END) AS n FROM hi_supplier_cands WHERE verdict != ''").bind(d0).first().catch(() => null),
     env.DB.prepare("SELECT s.* FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + " AND s.item_id IN (SELECT x.item_id FROM hi_supplier_cands x WHERE x.pid != 'none' AND ((x.verdict = 'same' AND x.verdict_at >= ?1) OR (x.verdict = '' AND x.pd >= 0 AND x.pd <= 12 AND x.found_at >= ?1))) LIMIT 600").bind(d0).all().catch(() => ({ results: [] })),
-    env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('run:track', 'eye:last', 'eye:check', 'reader:guest2', 'reader:robot')").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('run:track', 'eye:last', 'eye:check', 'reader:guest3', 'reader:robot')").all().catch(() => ({ results: [] })),
     env.DB.prepare("SELECT COUNT(*) AS n FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.verdict = '' AND s.img != '' AND s.price_gbp > 0 AND s.ship_uk != 0 AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 8").first().catch(() => null),
   ]);
   /* proven today for the first time: every identical reading of the listing is from today */
@@ -36436,7 +36436,7 @@ async function hiPulse(env) {
   const stalls = [];
   const picH = hrs(pc && pc.last), robotH = hrs(meta['reader:robot'] && meta['reader:robot'].at);
   if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic', msg: 'No AliExpress picture search has been filed for ' + h(picH) + '. ' + (robotH < picH + 1 ? 'The last thing AliExpress showed was a robot check: open Chrome on the office PC and slide it.' : 'The office PC may be asleep or off, or its Chrome is closed: wake it and open Chrome.') });
-  if (meta['reader:guest2'] && meta['reader:guest2'].v === '1' && hrs(meta['reader:guest2'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
+  if (meta['reader:guest3'] && meta['reader:guest3'].v === '1' && hrs(meta['reader:guest3'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
   const eyeH = hrs(meta['eye:last'] && meta['eye:last'].at), toCheck = num(tc && tc.n);
   if (toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye', msg: 'The automatic photo check has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. The office PC may be asleep or off.' });
   try { const ck = meta['eye:check'] ? JSON.parse(meta['eye:check'].v) : null; if (ck && ck.wrong_same > 0 && hrs(meta['eye:check'].at) < 30) stalls.push({ k: 'eyecheck', msg: 'The automatic photo check failed its own daily test: it called ' + ck.wrong_same + ' pair(s) "same" that a person had judged different. It files no "same" until the next test passes; photo looks need a person meanwhile.' }); } catch (e) { /* no test on record */ }
@@ -36453,7 +36453,7 @@ async function hiStatus(env) {
   const hit = HOTMEM.get('hi:status');
   if (hit && Date.now() - hit.at < 120000) return hit.v;
   const day = ukDate(''), b = await hiBudget(env), d1 = new Date(Date.now() - 86400000).toISOString();
-  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest2', 'pulse:stalls'];
+  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest3', 'pulse:stalls'];
   const meta = {};
   for (const r of ((await env.DB.prepare('SELECT k, v, at FROM hi_meta WHERE k IN (' + keys.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...keys).all().catch(() => ({ results: [] }))).results || [])) meta[r.k] = { v: r.v, at: r.at };
   const js = k => { try { return meta[k] ? Object.assign(JSON.parse(meta[k].v), { at: meta[k].at }) : null; } catch (e) { return null; } };
@@ -36481,7 +36481,7 @@ async function hiStatus(env) {
     fees: meta['fees:checked'] ? { at: meta['fees:checked'].at, note: meta['fees:checked'].v } : null,
     /* 26 Dec 2026: the automatic photo check's last run, whether AliExpress is signed in on the PC, the parts that
        stopped (written by the hourly pulse), and the growth line of each of the last fourteen UK days */
-    eye: js('eye:last'), eye_check: js('eye:check'), guest: meta['reader:guest2'] ? { at: meta['reader:guest2'].at, v: meta['reader:guest2'].v } : null,
+    eye: js('eye:last'), eye_check: js('eye:check'), guest: meta['reader:guest3'] ? { at: meta['reader:guest3'].at, v: meta['reader:guest3'].v } : null,
     stalls: (() => { try { return meta['pulse:stalls'] ? { at: meta['pulse:stalls'].at, list: JSON.parse(meta['pulse:stalls'].v) || [] } : null; } catch (e) { return null; } })(),
     growth: growthRows,
     /* how often each part runs (the numbers the code runs on, so the box can never drift from it) */
@@ -37942,9 +37942,12 @@ async function pictureSearch(f, item, tok, maxMs) {
 /* 26 Dec 2026: whether this AliExpress tab is signed OUT (its header then offers "Sign in / Register"). A guest can be
    shown other prices than a signed-in buyer, so every filing says which it was: 1 guest, 0 signed in, -1 unknown.
    The page's own words are read, shown or not, scripts and styles left out: in a narrow window AliExpress hides the
-   header's words, the visible text then lacks them, and the first night this said "signed in" of a signed-out Chrome. */
-function isGuest() {
+   header's words, the visible text then lacks them, and the first night this said "signed in" of a signed-out Chrome.
+   It is given the document that was READ (the hidden frame, loaded fresh for each search): the tab itself can be hours
+   old and still show the header of before a sign-in, so it would go on saying "guest" after someone signed in. */
+function isGuest(doc) {
   try {
+    const document = doc; if (!document || !document.body) return -1;
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => { const p = n.parentNode && n.parentNode.nodeName; return (p === 'SCRIPT' || p === 'STYLE' || p === 'NOSCRIPT' || p === 'TEMPLATE') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
     let t = '', n; while (t.length < 8000 && (n = w.nextNode())) t += n.nodeValue + ' ';
     if (/sign in\s*\/\s*register/i.test(t)) return 1;
@@ -37954,7 +37957,7 @@ function isGuest() {
 async function hsFinish(item, tok, q, s, t0, pic) {
   /* answers carry no web address: the browser tool hides any answer holding one (a query string), so the reader
      calls go(q) to step the tab to the search page instead */
-  if (s.robot || (pic && pic.robot)) { const e = await hsPost(item, tok, { robot: true, searched_for: q, cands: [], guest: isGuest(), gv: 2 }); return JSON.stringify({ item, robot: true, filed: e.filed, error: e.error }); }
+  if (s.robot || (pic && pic.robot)) { const e = await hsPost(item, tok, { robot: true, searched_for: q, cands: [], guest: (s.g === 0 || s.g === 1) ? s.g : -1, gv: 3 }); return JSON.stringify({ item, robot: true, filed: e.filed, error: e.error }); }
   const bar = (c) => ((c.rating || 0) >= 4.3 && c.sold >= 300) ? 1 : 0;
   const picks = [], have = {};
   const take = (c, via) => { if (picks.length < 3 && !have[c.id]) { have[c.id] = 1; picks.push({ id: c.id, via, rank: via === 'image' ? c.pos : 0, pd: c.pd == null ? -1 : c.pd, img: c.img || '', choice: c.choice }); } };
@@ -37973,7 +37976,7 @@ async function hsFinish(item, tok, q, s, t0, pic) {
   const reads = await Promise.all(picks.map((c) => readIn(c.id, 13000, true)));
   const robot = reads.some((r) => r.robot);
   const cands = reads.map((r, i) => ({ pid: picks[i].id, via: picks[i].via + (picks[i].choice ? ' \u00b7 Choice' : ''), rank: picks[i].rank, pd: picks[i].pd, img: picks[i].img || r.image || '', rd: r })).filter((c) => !c.rd.robot);
-  const e = await hsPost(item, tok, { robot, searched_for: q, n: s.n, mode: pic && pic.ok ? 'image' : 'search', pic_n: pic ? pic.n : 0, pic_why: pic && !pic.ok ? pic.why : '', pic_ref: pic && pic.ok ? pic.ref : '', cands, guest: isGuest(), gv: 2 });
+  const e = await hsPost(item, tok, { robot, searched_for: q, n: s.n, mode: pic && pic.ok ? 'image' : 'search', pic_n: pic ? pic.n : 0, pic_why: pic && !pic.ok ? pic.why : '', pic_ref: pic && pic.ok ? pic.ref : '', cands, guest: (s.g === 0 || s.g === 1) ? s.g : -1, gv: 3 });
   return JSON.stringify({ item, searched: s.n, picture: pic ? (pic.ok ? pic.n + ' look-alikes' : pic.why) : 'not tried', same_photo: cands.filter((c) => c.pd >= 0 && c.pd <= 12).length, read: cands.length, filed: e.filed, robot, error: e.error, ms: Date.now() - t0 });
 }
 /* runs the picture search in a frame that shows an AliExpress page, and keeps the address of the picture results */
@@ -37993,8 +37996,12 @@ export async function hunt(item, tok, q) {
     await sleep(500);
   }
   if (!s.robot && !s.n && !cam) { f.remove(); return JSON.stringify({ item, need_nav: true }); }
+  /* signed in or not, read off the search page whose cards were just read, and again after the picture search */
+  let g = -1; try { g = isGuest(f.contentDocument); } catch (e) { /* unknown */ }
   const pic = (!s.robot && cam) ? await withPicture(f, item, tok, 10000) : null;
+  try { const g2 = isGuest(f.contentDocument); if (g2 === 0 || g2 === 1) g = g2; } catch (e) { /* the first word stands */ }
   f.remove();
+  s.g = g;   /* the reading travels with the search it belongs to */
   return await hsFinish(item, tok, q, s, t0, pic);
 }
 /* steps this tab to the AliExpress search page for q (need_nav, or to show a robot check to Hasib) */
@@ -38004,7 +38011,7 @@ export function go(q) { setTimeout(() => { location.href = searchUrl(q); }, 50);
 export async function huntHere(item, tok, q) {
   const t0 = Date.now();
   const s = JSON.parse(await search());
-  let pic = null;
+  let pic = null, g = isGuest(document);
   if (!s.robot) {
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;left:-4000px;top:0;width:1300px;height:2400px;visibility:hidden';
@@ -38012,8 +38019,10 @@ export async function huntHere(item, tok, q) {
     let cam = false; const t1 = Date.now();
     while (Date.now() - t1 < 9000 && !cam) { try { cam = !!(f.contentDocument && f.contentDocument.querySelector(CAM)); } catch (e) { /* not ready */ } if (!cam) await sleep(500); }
     if (cam) pic = await withPicture(f, item, tok, 10000);
+    try { const g2 = isGuest(f.contentDocument); if (g2 === 0 || g2 === 1) g = g2; } catch (e) { /* the tab's own word stands */ }
     f.remove();
   }
+  s.g = g;
   return await hsFinish(item, tok, q, s, t0, pic);
 }
 /* a backup candidate page: files Product Link 2 / 3 when it passes the bar; final=true closes the backups stage */
@@ -39202,9 +39211,18 @@ async function hiHsReceive(env, req) {
   const r = await hiFileSupplierCands(env, id, cands, p.searched_for, !!p.robot, 'resident reader' + (p.mode === 'image' ? ' (picture search, ' + (Number(p.pic_n) || 0) + ' look-alikes)' : p.mode === 'search' ? ' (title search' + (p.pic_why ? ': ' + String(p.pic_why).slice(0, 40) : '') + ')' : ''));
   /* 26 Dec 2026: the tab says whether AliExpress was signed in while it read (ali.mjs isGuest); a robot check too is
      on record with its time, so the pulse (hiPulse) can tell management what stopped and why */
-  /* gv 2 = the reading that looks at the page's own words (26 Dec): an older copy of the reader's page code, still
-     held by an open tab, said "signed in" of a signed-out Chrome, so its word is not taken */
-  if (Number(p.gv) === 2 && (p.guest === 1 || p.guest === 0)) await hiMetaSet(env, 'reader:guest2', String(p.guest));
+  /* gv 3 = the reading of the page that was READ, by its own words (26 Dec). Older copies of the reader's page code,
+     still held by an open tab, are not believed: the first said "signed in" of a signed-out Chrome, the second went on
+     saying "signed out" after the owner signed in, because it looked at its own hours-old tab. */
+  const gNow = Number(p.gv) === 3 && (p.guest === 1 || p.guest === 0) ? p.guest : -1;
+  if (gNow >= 0) await hiMetaSet(env, 'reader:guest3', String(gNow));
+  /* a filing has arrived: "no picture search" is over, and "signed out" too when this one read signed in — the red
+     strip does not wait for the next hourly pulse to say so */
+  try {
+    const st = await hiMetaGet(env, 'pulse:stalls'), was = st && st.v ? JSON.parse(st.v) : [];
+    const keep = (Array.isArray(was) ? was : []).filter(x => x && !(x.k === 'pic' && !p.robot) && !(x.k === 'guest' && gNow === 0));
+    if (Array.isArray(was) && keep.length !== was.length) { await hiMetaSet(env, 'pulse:stalls', JSON.stringify(keep)); HOTMEM.delete('hi:status'); }
+  } catch (e) { /* the pulse rewrites it within the hour */ }
   if (p.robot) await hiMetaSet(env, 'reader:robot', '1');
   /* a picture search (or one that could not run) is on record: the candidate rests 14 days. The address of
      AliExpress's own picture results is kept so a hunter can open every look-alike with one click. */
