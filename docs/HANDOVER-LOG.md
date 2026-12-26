@@ -2766,3 +2766,41 @@ costed only when the product is known to be the same.
   took the envelope as success. It now reads the listing's own statusCode and error text (`perOf`), records a per-listing refusal as
   not sent, and lets a 36210 inside the envelope take the ad-group retry too. The cap guard's literal `ok = r.ok || r.status === 204;`
   stands (the downgrade is the next line). Gate 36 = 36 vs 86f95ce (main moved again under me; re-baselined).
+
+## 2026-12-26 01:22 UTC · WINDOWS · Listing revisions record: the two kinds (SQR campaign, Smart) and what is coming, day by day (engine)
+
+**Owner, 26 Dec 2026 (voice note, my English reading).** "Update the Listing Revision page: name it Listing Update, make two
+parts, one SQR campaign and one Smart, and show the ones you revised in each separately. Show what was given, when, and what
+is next. And the main thing I need: which revisions are coming on which day; in the next 3, 4 or 5 days, on which day how many
+listings come for revision, and of which type."
+
+**What was done (engine only; the page follows in its own build before today's shift).** `adtLrBoard` answers three new
+things, all read-only:
+- `kinds`: the record once more in two kinds (`adtLrKind`). **Smart** = revised and kept in the campaign it is in: the rows
+  of a list marked "keep it", and a new listing's first revision at 72 hours. **SQR campaign** = revised with its keyword
+  campaign: the rows marked "SQR", the campaign built for a new listing at launch, and its second revision at 7 days. On a list
+  the recorded campaign work says the kind and, where none was recorded, what was asked. Lists, months, accounts, reasons,
+  reviews and the 35 days carry both kinds; each row says its own.
+- `upcoming` (`adtLrUpcoming`): seven UK days, today first, one count per day and type: campaigns to build, first revisions
+  (72 hours) and second revisions (7 days), from the rules' own due times in `adtool_ppc_items`; beside them, never in them,
+  the 14-day reviews of list revisions and the titles that come free. What waits now (handed over or given, not done) is
+  counted apart, what falls past the seven days as later. A due time that has passed counts as today. Tomorrow's campaigns to
+  build are the listings that went live today and pass the 00:05 job's own tests (`adtLrBorn`, asked of the listings table at
+  most once in ten minutes per isolate); when the portal is not handing new listings over, the answer says so in words.
+- each new listing's row says what comes next for it (`adtLrFreshNext`) and carries its two due times.
+
+No table and no column was added: the schema version and its hash did not move. Nothing here writes a rule table or calls
+eBay (the family's own unit test still pins that). The live page reads the old fields, which are all still there.
+
+**Also found and fixed in the agent's recording tool (outside this repo).** `lr_record.given` compared the list's day after
+the push although the engine works that day out from the time, so a list given with its time was written whole and then
+reported as a mismatch. The comparison now skips it, as it already did for a listing.
+
+**Verified.** Unit tests 1567 of 1602 against 1562 of 1597 on a pristine `origin/main` (e0177a0): the same 35 Windows-only
+failures, the five new tests pass. The D1-shim route test: 39 checks pass, 14 of them new (the two kinds add up to the whole;
+each day and type; an overdue hand-over counts today; later; waiting by kind; tomorrow's builds through the job's own tests;
+reviews and resting titles beside the revisions and not in them; a board read writes nothing). `adtool-sqlcheck.py` OK,
+`node --check` OK.
+
+**Still open.** The page itself (the new name, the day-by-day view on top, the two parts), its instructions entry and the
+build: before 14:15 PKT today.
