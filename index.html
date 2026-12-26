@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261226-0228';
+var BUILD = '20261226-0244';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -22363,7 +22363,7 @@ VIEW_CSS.push(
     setHTML('cxTop', '<span><span class="dot' + (CX.data && CX.data.live ? '' : ' off') + '"></span>Sending from this page: <b>' + (CX.data && CX.data.live ? 'armed — Approve sends' : 'switched off — Approve only approves') + '</b></span>' +
       '<span>Last hand-over from the responder: <b>' + (last ? esc(cxUk(last)) + ' UK (' + esc(cxAgo(last)) + ' ago)' : 'not yet') + '</b> · suggestions every 15 minutes</span>' +
       (function () { var w = CX.data && CX.data.watch; if (!w) { return ''; } return '<span>New messages: <b>' + (w.every ? 'eBay read every ' + w.every + ' min' : 'paused — the Engine’s eBay calls for today are used up' + (w.reset ? '; resumes ' + esc(cxUk(w.reset)) + ' UK' : '')) + '</b>' + (w.last ? ' · last look ' + esc(cxAgo(w.last)) + ' ago' : '') + (w.remaining != null ? ' · ' + Number(w.remaining).toLocaleString('en-GB') + ' of ' + Number(w.limit || 0).toLocaleString('en-GB') + ' eBay inbox reads left today' : '') + ((w.low || []).length ? ' · <span style="color:var(--warn)">low today: ' + esc(w.low.join(', ')) + '</span>' : '') + ' · this page refreshes every minute</span>'; })() +
-      (function () { var a = CX.data && CX.data.auto; if (!a) { return ''; } return '<span>Thank-you notes: <b>' + (a.off ? 'switched off' : 'answered and closed by themselves') + '</b>' + (a.at ? ' · last round ' + esc(cxAgo(a.at)) + ' ago: ' + a.sent + ' thanked, ' + a.closed_quiet + ' closed quietly' + (a.left ? ', ' + a.left + ' left for you' : '') : '') + '</span>'; })() +
+      (function () { var a = CX.data && CX.data.auto; if (!a) { return ''; } return '<span>Thank-you notes: <b>' + (a.off ? 'switched off' : a.mode === 'test' ? 'test mode — nothing is sent or closed' : 'answered and closed by themselves') + '</b>' + (a.at && !a.off ? ' · last round ' + esc(cxAgo(a.at)) + ' ago: ' + (a.mode === 'test' ? (a.would_send || 0) + ' would be thanked, ' : a.sent + ' thanked, ') + a.closed_quiet + ' closed quietly' + (a.left ? ', ' + a.left + ' left for you' : '') : '') + '</span>'; })() +
       '<span>' + all.length + ' enquiries · ' + esc(cxRangeWords()) + '</span>');
   }
 
@@ -33710,7 +33710,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'If AliExpress shows a robot check, the reader <b>stops</b> and waits for a person. We never route around a rate limit.' ] }
       ] },
 
-    { key: 'csShadow', label: 'eBay Live Customer Service', checked: '22 Dec 2026',
+    { key: 'csShadow', label: 'eBay Live Customer Service', checked: '26 Dec 2026',
       detail: [
         { h: 'Judging a case before you answer', items: [
           '<b>Read the order first</b>, not the message: the tracking, the day it was bought, what it earned. The card carries all three.',
@@ -33728,6 +33728,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Between those', 'The Engine re-reads every account\u2019s inbox every 2 to 30 minutes, as eBay\u2019s allowance permits, and no faster than every 10 minutes between midnight and 06:00 UK.'],
           ['00:01 UK', 'Queued item-not-received requests are escalated to eBay once eBay opens the step-in. Later ones go at 01:01 to 05:01.'],
           ['Every draft', 'Passes the policy gate, the silence and thank-you guards and the says-delivered courier claim as it is written \u2014 not at a fixed hour.'],
+          ['Thank-you rule', 'Three positions: off, <b>test</b>, on. It takes a message only when every word is a courtesy (120 characters at most, no question, no number, no picture), nothing real is open with that buyer on any item, there is no open eBay case, and the last message was one of our automatic ones or there was none. The reply is one fixed sentence: \u201cYou\u2019re very welcome.\u201d In <b>test</b> (from 26 December 2026) it only records what it would do: nothing is sent and no card is closed. Management switches it.'],
           ['Sending', 'A reply goes to eBay when you press Send. Approved <b>refunds</b> answer the screen at once and then run in the background, so check the box for the final result. Each is claimed first, so it is not sent twice.'] ] },
         { h: 'The kinds a message is sorted into', items: [
           'Where is my order \u00b7 proof of delivery \u00b7 fault \u00b7 damage \u00b7 wrong item \u00b7 not as described \u00b7 return \u00b7 cancel \u00b7 before the sale \u00b7 after the sale \u00b7 invoice \u00b7 feedback \u00b7 acknowledgement \u00b7 other.'] },

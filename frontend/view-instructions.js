@@ -611,7 +611,7 @@
           'If AliExpress shows a robot check, the reader <b>stops</b> and waits for a person. We never route around a rate limit.' ] }
       ] },
 
-    { key: 'csShadow', label: 'eBay Live Customer Service', checked: '22 Dec 2026',
+    { key: 'csShadow', label: 'eBay Live Customer Service', checked: '26 Dec 2026',
       detail: [
         { h: 'Judging a case before you answer', items: [
           '<b>Read the order first</b>, not the message: the tracking, the day it was bought, what it earned. The card carries all three.',
@@ -629,6 +629,7 @@
           ['Between those', 'The Engine re-reads every account\u2019s inbox every 2 to 30 minutes, as eBay\u2019s allowance permits, and no faster than every 10 minutes between midnight and 06:00 UK.'],
           ['00:01 UK', 'Queued item-not-received requests are escalated to eBay once eBay opens the step-in. Later ones go at 01:01 to 05:01.'],
           ['Every draft', 'Passes the policy gate, the silence and thank-you guards and the says-delivered courier claim as it is written \u2014 not at a fixed hour.'],
+          ['Thank-you rule', 'Three positions: off, <b>test</b>, on. It takes a message only when every word is a courtesy (120 characters at most, no question, no number, no picture), nothing real is open with that buyer on any item, there is no open eBay case, and the last message was one of our automatic ones or there was none. The reply is one fixed sentence: \u201cYou\u2019re very welcome.\u201d In <b>test</b> (from 26 December 2026) it only records what it would do: nothing is sent and no card is closed. Management switches it.'],
           ['Sending', 'A reply goes to eBay when you press Send. Approved <b>refunds</b> answer the screen at once and then run in the background, so check the box for the final result. Each is claimed first, so it is not sent twice.'] ] },
         { h: 'The kinds a message is sorted into', items: [
           'Where is my order \u00b7 proof of delivery \u00b7 fault \u00b7 damage \u00b7 wrong item \u00b7 not as described \u00b7 return \u00b7 cancel \u00b7 before the sale \u00b7 after the sale \u00b7 invoice \u00b7 feedback \u00b7 acknowledgement \u00b7 other.'] },

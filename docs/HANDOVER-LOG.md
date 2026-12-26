@@ -2926,3 +2926,19 @@ window. The owner's first look is the check.
   filing read signed in. No table, cron or schema change.
 - **Verified:** engine under node 35 tests (3 new), the suite's hunting block 15 (1 new), build. The macOS suite itself was not run here.
 - **Photo check so far (office PC):** three runs by 02:09 UTC, 90 pairs looked at, 63 filed (14 same, 49 different), 27 left for a person.
+
+## 2026-12-26 04:00 UTC · WINDOWS · Customer service: the strict thank-you rule, in test mode
+
+- **Asked by the owner:** "Build in test mode", after the 26 December review of what is ready for full automation. The old thank-you
+  automation (off since 17 December) used a wide reading that was wrong in 41 of 166 fresh cases, and sent the responder's draft.
+- **Rule (engine/worker.js, THANKS-PURE block):** every word on a courtesy list, at most 120 characters, no question, digit or picture;
+  no open eBay case; nothing real said earlier in the conversation or about another item; the last message is one of our automatic ones,
+  or there is none; and every earlier message on eBay's own list (`buyer_messages`, 60 days) is one we hold. The reply is one fixed
+  sentence, never the draft. "Your welcome" and a thanks after our own welcome are closed quietly.
+- **Switch:** `portal_config.cs_auto_closer` = off · test · on, by `csAutoCloseRun {switch}` (Management). In test, `csAutoClosers` records
+  its decision once per message in `portal_config` `cs_thanks_test:<account>` and leaves the loop before the code that sends or writes a
+  card. `csAutoCloseRun {report:true}` lists the record beside the team's real reply and the buyer's next message.
+- **Page:** the updates line says "test mode — nothing is sent or closed". No table, cron or schema change.
+- **Verified:** `node scripts/thanks-test.js` 50 of 50, including the runner against a fake database (test mode: no send, no card written);
+  replayed on 2,581 stored messages of 2-25 December: 152 would be answered. The macOS suite was not run here.
+- **Open:** the owner's word before `on`; read the test's record after two days.

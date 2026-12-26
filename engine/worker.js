@@ -33779,19 +33779,53 @@ async function csLiveWatch(env) {
 const CS_NAT_NAMES = { WIMO: 'Where is my order', POD: 'Says delivered, not received', FAULT: 'Faulty / dead', DAMAGE: 'Damaged in transit',
   WRONG: 'Wrong item / variant / missing', NAD: 'Not as described / quality', RETURN: 'Return / refund', CANCEL: 'Cancel / address',
   PRESALE: 'Pre-sale question', POSTSALE_Q: 'How to use', INVOICE: 'Invoice / VAT', FEEDBACK: 'Feedback revision', ACK: 'Courtesy / closure', OTHER: 'Other / unclear' };
-const CS_AUTO_CLOSER_TEXT = "You're very welcome. If you need anything in future, just reply here and I will help straight away.";
-/* the buyer's own words must be a courtesy and nothing else: thanks / ok / received / look forward — and no question,
-   request, complaint, address, remedy or fault word anywhere (8 Dec: the dry run showed "refund please", "the cable has
-   fallen out" and "send it to the original address" read as courtesies by the responder; those stay with a person) */
+/* THANKS-PURE-BEGIN — 26 Dec 2026 (owner: "Build in test mode"): the strict thank-you rule. The wide reading of 8 Dec thanked
+   buyers who still had a live problem (41 of 166 wrong, 18-25 Dec); this one reads 188 of 2,581 messages as a pure courtesy,
+   none of them wrong. Every word must be on the list; anything else is a person's. Held by scripts/thanks-test.js. */
+const CS_AUTO_CLOSER_TEXT = "You're very welcome.";
+const CS_THX_WORDS = new Set(("thank thanks thankyou thankyouu thanx thx ty tysm cheers ta much appreciated appreciate appreciation you your u so very many again a lot alot for the quick fast " +
+  "prompt response reply replying update updates updating me letting know keeping informed up to date message messages ok okay k great brilliant lovely perfect awesome amazing fab " +
+  "fantastic excellent wonderful nice good super cool have merry happy christmas xmas new year holidays holiday day evening weekend and too all best wishes kind regards regard take " +
+  "care bless god welcome no problem worries bother hi hello hey dear rebecca it is that s that's thats i really from my family brill it's morning afternoon got received recieved " +
+  "recived arrived today safely").split(' '));
+/* the buyer's own words are a courtesy and nothing else */
 function csPureCourtesy(msg) {
-  let t = String(msg || '').replace(/sent from (my )?\S+( for \S+)?/ig, ' ').replace(/_{3,}[\s\S]*$/, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || t.length > 400) return false;
-  if (!/thank|thanks|thx|\bty\b|th\w? ?k ?(you|u)|t\w?ank (you|u|yiu)|cheers|appreciat|great|perfect|lovely|brilliant|excellent|wonderful|amazing|love it|no problem|no worries|\bnp\b|\bok\b|okay|\bye fine|welcome|received|arrived|got (it|them)|look forward|much obliged|\bta\b|same to you|you too|wish (you|the same)|merry christmas|happy (new year|christmas)|have a (good|great|nice|lovely)|take care|buying again|come back|👍|🙏|👌|👏|😊|😘|😇|❤|♥|😁|😀|🙂/i.test(t)) return false;
-  const neg = t.replace(/no problems?|no worries|not a problem/ig, ' ').replace(/(left|leave|leaving|given|give) (you )?(a )?(positive|good|5 star|five star) (feedback|review)|positive (feedback|review)( left)?/ig, ' ')
-    .replace(/thank(s| you)( so much| very much)? for (processing |issuing |sorting |the |my |your )*refund|(the |my )?refund (has )?(now )?(come through|been received|received|arrived|reached|landed|gone through|showing)/ig, ' thanks ');
-  return !/\?|\bplease\b|\bpls\b|\bplz\b|\bsend\b|address|cancel|refund|return|replac|track|\bwhen\b|\bwhere\b|\bwhy\b|\bhow\b|can you|could you|would you|will you|\bneed|\bwant|\bstill\b|\bnot\b|n['’]t|\bnever\b|there (was|is|were|are) no|\bwithout\b|\bno (magnet|stick|cable|charger|instruction|manual|screw|plug|batter|remote|lead|part|box|lid|cover|sound|light|power)|courier|driver|porch|dustbin|\bbins?\b|left (it|outside|at)|\bhid(ing|den)?\b|no longer|broke|damag|fault|wrong|missing|\blost\b|\bwork|fallen|stopp|issue|problem|squash|crack|leak|stolen|money|compensat|feedback|review|case|claim|dispute|disappoint|unhappy|poor|terrible|awful|late|delay|waiting|wait\b|but\b|however|unfortunately|although|only\b|instead|other options|elsewhere/i.test(neg);
+  const t = String(msg || '').replace(/[\u2019`]/g, "'").trim(), low = t.toLowerCase();
+  if (!t || t.length > 120 || /[?\d]/.test(t)) return false;
+  if (/[^a-z\s.,!;:'"()\-_~*&\/\u2013\u2014\u2026\u201c\u201d\u200d\ufe0e\ufe0f\u{1f3fb}-\u{1f3ff}👍👌👏🙏🤝😊😁😀😃😄🙂☺😇🥰😍😘🤗🎄🎅🤶🎁🎉🎊⛄❤♥💕💖💗💚💙💛💜🧡🌟⭐✨]/iu.test(t)) return false;
+  const w = (low.match(/[a-z']+/g) || []).map(x => x.replace(/^'+|'+$/g, '')).filter(Boolean);
+  if (!w.length || w.some(x => !CS_THX_WORDS.has(x))) return false;
+  if (/\bno\b(?! (problem|worries|bother)\b)/.test(low)) return false;                       // "no thank you" is an answer, not a thanks
+  const thanked = w.some(x => /^(thank|thanx|thx|cheers|appreciat|ty$|tysm)/.test(x));
+  if (!thanked && w.some(x => x === 'no' || x === 'ok' || x === 'okay' || x === 'k')) return false;
+  return thanked || /welcome|christmas|xmas|lovely|great day|good day|all the best|best wishes|bless|take care|^\W*ta\W*$/.test(low);
 }
-function csLooksCloser(body) { const b = String(body || '').trim(); return !!b && b.length < 320 && b.indexOf('?') < 0 && /welcome|thank you|thanks|glad/i.test(b); }
+/* our own automatic or courtesy line: a thank-you after one of these answers it and nothing more */
+function csOurWelcome(body) { return /^(you.?re|you are) (very |most )?welcome|^i love helping/i.test(String(body || '').trim()); }
+function csOurAutoLine(body) {
+  const b = String(body || '').trim();
+  if (csOurWelcome(b) || /^hey [\s\S]{0,80}good news|^your package has been shipped|^hi [\s\S]{0,60}(thank you so much for the lovely feedback|here is an update on your order)/i.test(b)) return true;
+  return /^thank you (so much|for being)/i.test(b) && b.length < 320 && !/refund|replac|return|cancel|investigat|check|photo|video|patien|wait|courier|\?/i.test(b);
+}
+/* x = { msg, hist, at, others: the same buyer's other messages, unseen: how many of the buyer's earlier messages eBay's own
+   list holds that our stored conversation does not, open_case, pictures, channel } -> { v: send | quiet | person, why } */
+function csThanksVerdict(x) {
+  if (!csPureCourtesy(x.msg)) return { v: 'person', why: 'the words carry more than a thank-you' };
+  if (x.pictures) return { v: 'person', why: 'the buyer attached a picture' };
+  if (x.open_case) return { v: 'person', why: 'the buyer has an open eBay case' };
+  if (/^(RETURN|INR|CASE):/.test(String(x.channel || ''))) return { v: 'person', why: 'inside a return or case thread' };
+  if (x.unseen) return { v: 'person', why: 'the buyer wrote before, and that part of the conversation is not stored here' };
+  const before = (x.hist || []).filter(m => m && m.at && String(m.at) < String(x.at)).sort((a, b) => (String(a.at) < String(b.at) ? -1 : 1));
+  const last = before[before.length - 1];
+  if (last && last.dir !== 'out') return { v: 'person', why: 'an earlier message of the buyer is still unanswered' };
+  if (last && !csOurAutoLine(last.body)) return { v: 'person', why: 'a conversation with a person is running' };
+  if (before.some(m => m.dir !== 'out' && !csPureCourtesy(m.body))) return { v: 'person', why: 'the buyer raised something earlier in this conversation' };
+  if ((x.others || []).some(m => !csPureCourtesy(m))) return { v: 'person', why: 'the buyer raised something about another item' };
+  if (/\bwelcome\b/i.test(x.msg)) return { v: 'quiet', why: 'the buyer is answering our own thank-you' };
+  if (last && csOurWelcome(last.body)) return { v: 'quiet', why: 'our last message was already a welcome' };
+  return { v: 'send', why: last ? 'a thank-you for our automatic message' : 'a thank-you with nothing before it' };
+}
+/* THANKS-PURE-END */
 /* one member message to the buyer: a reply in their own thread, else a new message about the item */
 async function csShadowSendMember(env, acctName, row, text) {
   const tok = await ebayAccessToken(env, acctName);
@@ -33815,51 +33849,83 @@ async function csShadowSendMember(env, acctName, row, text) {
 }
 /* 8 Dec 2026 (owner): "when the buyer's last message is only a thank-you or a welcome note, take it as the final
    response: answer it yourself with a thank-you, close it, and keep it out of my pending — until the buyer sends a new
-   enquiry". Runs after every hand-over from the responder. Only the newest message of a conversation, read by the
-   responder as a courtesy with nothing asked (ACK: CLOSER / CLOSER_KEEP / closing courtesy), or one the owner moved to
-   Courtesy. Closed WITHOUT a message when the team already answered it, when it is older than 48 hours, when our last
-   message was itself a thank-you (no thank-you ping-pong), inside a return/inquiry thread, or while sending is off.
-   Left for a person when the text would name a remedy or carries a hand-off. A new buyer message makes a new card.
-   Off switch: portal_config cs_auto_closer = off. */
+   enquiry". Runs after every hand-over from the responder, on the newest message of a conversation.
+   26 Dec 2026: the strict rule above decides, the reply is one fixed sentence, and the switch portal_config cs_auto_closer has
+   three positions — off · test (decides and records what it WOULD do in cs_thanks_test:<account>; sends nothing, closes
+   nothing, touches no card) · on. In every position but "on" the function returns before the code that sends. */
 async function csAutoClosers(env, opts) {
   opts = opts || {};
   await ensureCsShadowSchema(env);
-  const out = { at: new Date().toISOString(), dry_run: !!opts.dry_run, looked: 0, sent: 0, closed_quiet: 0, left: 0, rows: [] };
-  if ((await tfFlag(env, 'cs_auto_closer', 'off')) !== 'on') { out.off = true; if (!opts.dry_run) return out; }   // armed by csAutoCloseRun {switch:'on'}
+  const flag = await tfFlag(env, 'cs_auto_closer', 'off'), mode0 = flag === 'on' || flag === 'test' ? flag : 'off';
+  const out = { at: new Date().toISOString(), mode: mode0, dry_run: !!opts.dry_run, looked: 0, sent: 0, would_send: 0, closed_quiet: 0, left: 0, rows: [] };
+  if (mode0 === 'off') { out.off = true; if (!opts.dry_run) return out; }
+  const real = mode0 === 'on' && !opts.dry_run;
   const live = (await tfFlag(env, 'cs_shadow_live', 'on')) !== 'off';
   const from = ttUkYmd(Date.now() - 14 * 864e5);
   const binds = opts.account ? [from, String(opts.account)] : [from];
-  const rs = await env.DB.prepare("SELECT case_key, account, account_name, buyer, item_id, item_title, at, nature, nature_set, action, why, draft, buyer_msg, history_json, team_json, replied_at, reply_to_id, channel, handoff_json, decision, done, sent_at, sent_detail FROM cs_shadow_cases WHERE day >= ?1" + (opts.account ? ' AND account = ?2' : '')).bind(...binds).all();
-  const newest = {};
-  for (const c of (rs.results || [])) { const k = c.account + '|' + String(c.buyer || '').toLowerCase() + '|' + c.item_id; if (!newest[k] || String(c.at) > String(newest[k].at)) newest[k] = c; }
+  const andA = opts.account ? ' AND account = ?2' : '';
+  /* every message of the 14 days, light; the conversation itself is read only for the few that pass on their words */
+  const rs = await env.DB.prepare("SELECT case_key, account, buyer, item_id, at, nature, nature_set, action, substr(buyer_msg, 1, 200) AS words, sent_at, decision, done, sent_detail, pushed_at FROM cs_shadow_cases WHERE day >= ?1" + andA).bind(...binds).all();
+  const newest = {}, byBuyer = {};
+  for (const c of (rs.results || [])) {
+    const bk = c.account + '|' + String(c.buyer || '').toLowerCase(), k = bk + '|' + c.item_id;
+    (byBuyer[bk] = byBuyer[bk] || []).push(c);
+    if (!newest[k] || String(c.at) > String(newest[k].at)) newest[k] = c;
+  }
+  const TK = 'cs_thanks_test:' + String(opts.account || 'all');
+  let test = null;
+  if (mode0 === 'test' && !opts.dry_run) {
+    test = { since: out.at, rows: [] };
+    const tr = await env.DB.prepare('SELECT value FROM portal_config WHERE key = ?1').bind(TK).first();
+    if (tr && tr.value) test = JSON.parse(tr.value);
+  }
+  const judged = {}; if (test) for (const r of test.rows) judged[r.k] = 1;
   let sends = 0;
-  for (const c of Object.values(newest)) {
-    if (c.sent_at || Number(c.done) || c.decision) continue;
-    const nat = c.nature_set || c.nature, act = String(c.action || '');
-    const closer = nat === 'ACK' && (c.nature_set === 'ACK' || act === 'CLOSER' || act === 'CLOSER_KEEP' || (act === 'NONE' && /closing courtesy/i.test(String(c.why || ''))));
-    if (!closer) continue;
+  for (const h of Object.values(newest)) {
+    const handled = !!(h.sent_at || Number(h.done) || h.decision);
+    if (handled && !test) continue;                              // the test still judges it, so it can be held beside the team's answer
+    if (!String(h.pushed_at || '')) continue;                    // the responder has not handed the conversation over yet
+    if (test && (judged[h.case_key] || String(h.at) < test.since)) continue;
+    const pure = csPureCourtesy(h.words), readAsThanks = (h.nature_set || h.nature) === 'ACK' && /^CLOSER/.test(String(h.action || ''));
+    if (!pure && !readAsThanks) continue;
     out.looked++;
-    if (!csPureCourtesy(c.buyer_msg)) { out.left++; out.rows.push({ case_key: c.case_key, buyer: c.buyer, at: c.at, result: 'left for a person: the buyer\'s words carry more than a thank-you' }); continue; }
-    if (/^failed .*auto thank-you/.test(String(c.sent_detail || ''))) { out.left++; out.rows.push({ case_key: c.case_key, result: 'left for a person: the automatic thank-you failed once' }); continue; }
-    let hist = []; try { hist = JSON.parse(c.history_json || '[]') || []; } catch (e) { hist = []; }
-    let handoff = []; try { handoff = JSON.parse(c.handoff_json || '[]') || []; } catch (e) { handoff = []; }
-    const outsAfter = hist.filter(m => m.dir === 'out' && String(m.at || '') > String(c.at));
-    const prevOut = hist.filter(m => m.dir === 'out' && m.at && String(m.at) < String(c.at)).slice(-1)[0];
-    const team = (c.team_json && c.team_json !== 'null') || String(c.replied_at || '') || outsAfter.length;
+    const c = await env.DB.prepare('SELECT case_key, account, account_name, buyer, item_id, item_title, at, buyer_msg, history_json, team_json, replied_at, reply_to_id, channel, media_json, sent_detail FROM cs_shadow_cases WHERE case_key = ?1').bind(h.case_key).first();
+    if (!c) continue;
+    let hist = null; try { hist = JSON.parse(c.history_json || '[]'); } catch (e) { hist = null; }
+    let media = []; try { media = JSON.parse(c.media_json || '[]') || []; } catch (e) { media = []; }
+    let acctName = '', openCase = false, unseen = 0, vd;
+    if (!Array.isArray(hist) || !hist.length) vd = { v: 'person', why: 'the conversation could not be read' };
+    else {
+      if (pure) {
+        acctName = await csShadowAccountName(env, c.account, c.account_name);
+        const oc = await env.DB.prepare("SELECT case_id FROM cases WHERE account = ?1 AND buyer = ?2 COLLATE NOCASE AND kind IN ('INR','CASE','RETURN','CANCEL') AND (status NOT LIKE '%CLOSED%' OR status LIKE '%ESCALAT%') LIMIT 1").bind(acctName, c.buyer).first();
+        openCase = !!oc;
+        /* the stored conversation can start late: every earlier message on eBay's own list must be one we hold */
+        const known = hist.filter(m => m.dir !== 'out').map(m => Date.parse(m.at)).concat(byBuyer[h.account + '|' + String(h.buyer || '').toLowerCase()].map(o => Date.parse(o.at)));
+        const bm = await env.DB.prepare('SELECT received_at FROM buyer_messages WHERE account = ?1 AND buyer = ?2 COLLATE NOCASE AND received_at >= ?3 AND received_at < ?4 ORDER BY received_at DESC LIMIT 60')
+          .bind(acctName, c.buyer, new Date(Date.parse(c.at) - 60 * 864e5).toISOString(), c.at).all();
+        unseen = (bm.results || []).filter(m => { const t = Date.parse(m.received_at); return !known.some(k => Math.abs(k - t) <= 120000); }).length;
+      }
+      const others = byBuyer[h.account + '|' + String(h.buyer || '').toLowerCase()].filter(o => o.item_id !== h.item_id && String(o.at) < String(h.at)).map(o => o.words);
+      vd = csThanksVerdict({ msg: c.buyer_msg, hist, at: c.at, others, unseen, open_case: openCase, pictures: Array.isArray(media) ? media.length : 1, channel: c.channel });
+    }
+    const gate = vd.v;
+    const team = handled || (c.team_json && c.team_json !== 'null') || String(c.replied_at || '') || (Array.isArray(hist) && hist.some(m => m.dir === 'out' && String(m.at || '') > String(c.at)));
     const ageH = (Date.now() - Date.parse(c.at)) / 36e5;
-    let text = String(c.draft || '').trim() || CS_AUTO_CLOSER_TEXT;
-    /* a name the buyer mentions as someone else ("Finley is my nephew") is the parcel's name, not theirs: drop it */
-    const nm = (/^(?:Dear|Thank you(?: so much)?|You're very welcome|Thank you for letting me know),? ([A-Z][a-z]+)[,.;]/.exec(text) || [])[1];
-    if (nm) { const bm = String(c.buyer_msg || ''), ix = bm.indexOf(nm); if (ix >= 0 && ix < bm.length - 40) text = text.replace(new RegExp(',? ' + nm + '(?=[,.;])'), '').replace(/^Dear,\s*/, 'Hello,\n\n'); }
-    if (/thank you for your order/i.test(text) && !/order|arriv|receiv|deliver|parcel|item/i.test(String(c.buyer_msg || '')) && !(hist.some(m => m.dir === 'out'))) text = text.replace(/\s*Thank you for your order\.?/i, '');
-    let mode = 'send', note = '';
-    if (team) { mode = 'quiet'; note = 'the buyer\'s thank-you; the team had already answered it'; }
-    else if (ageH > 48) { mode = 'quiet'; note = 'the buyer\'s thank-you is older than 48 hours: closed without a message'; }
-    else if (prevOut && csLooksCloser(prevOut.body) && (Date.parse(c.at) - Date.parse(prevOut.at)) < 14 * 864e5) { mode = 'quiet'; note = 'our last message was already a thank-you: closed without another'; }
-    else if (/refund|replac|money|return label|compensat/i.test(text) || handoff.length) { out.left++; out.rows.push({ case_key: c.case_key, result: 'left for a person: the closing text names a remedy or carries a hand-off' }); continue; }
-    else if (/^(RETURN|INR):/.test(String(c.channel || ''))) { mode = 'quiet'; note = 'inside a return / inquiry thread: closed without a message'; }
-    else if (!live) { mode = 'quiet'; note = 'sending from the page is switched off: closed without a message'; }
-    if (opts.dry_run) { out.rows.push({ case_key: c.case_key, buyer: c.buyer, at: c.at, result: mode === 'send' ? 'would send: ' + text.slice(0, 160) : 'would close: ' + note }); if (mode === 'send') out.sent++; else out.closed_quiet++; continue; }
+    if (vd.v === 'send' && !acctName) vd = { v: 'person', why: 'no connected eBay account' };
+    if (vd.v === 'send' && /^(failed|held|sending)/.test(String(c.sent_detail || ''))) vd = { v: 'person', why: 'a send was tried before' };
+    if (vd.v === 'send' && team) vd = { v: 'quiet', why: 'the team had already answered it' };
+    if (vd.v === 'send' && !(ageH <= 48)) vd = { v: 'quiet', why: 'older than 48 hours' };
+    if (vd.v === 'send' && !live) vd = { v: 'quiet', why: 'sending from the page is switched off' };
+    const mode = vd.v, note = 'thank-you rule: ' + vd.why, text = CS_AUTO_CLOSER_TEXT;
+    if (!real) {
+      if (mode === 'send') out.would_send++; else if (mode === 'quiet') out.closed_quiet++; else out.left++;
+      const row = { k: c.case_key, buyer: c.buyer, at: c.at, msg: String(c.buyer_msg || '').slice(0, 160), v: mode, gate, why: vd.why, seen: out.at };
+      if (out.rows.length < 60) out.rows.push(row);
+      if (test) { test.rows.push(row); }
+      continue;
+    }
+    if (mode === 'person') { out.left++; out.rows.push({ case_key: c.case_key, result: 'left for a person: ' + vd.why }); continue; }
     const who = 'auto (thank-you rule)', now = new Date().toISOString();
     if (mode === 'quiet') {
       await env.DB.prepare("UPDATE cs_shadow_cases SET done = 1, decision = 'done', decided_by = ?2, decided_at = ?3, note = ?4 WHERE case_key = ?1 AND sent_at = '' AND decision = ''").bind(c.case_key, who, now, note).run();
@@ -33869,8 +33935,8 @@ async function csAutoClosers(env, opts) {
     const claim = await env.DB.prepare("UPDATE cs_shadow_cases SET sent_detail = ?2 WHERE case_key = ?1 AND sent_at = '' AND decision = '' AND sent_detail NOT LIKE 'sending%'").bind(c.case_key, 'sending ' + new Date().toISOString()).run();
     if (!claim.meta || !claim.meta.changes) continue;
     sends++;
-    let r = { ok: false, detail: '' }, acctName = '';
-    try { acctName = await csShadowAccountName(env, c.account, c.account_name); if (!acctName) throw new Error('no connected eBay account for ' + c.account); r = await csShadowSendMember(env, acctName, c, text); }
+    let r = { ok: false, detail: '' };
+    try { r = await csShadowSendMember(env, acctName, c, text); }
     catch (e) { r = { ok: false, detail: String(e && e.message || e).slice(0, 200) }; }
     if (r.ok) {
       await env.DB.prepare("UPDATE cs_shadow_cases SET sent_at = ?2, sent_detail = ?3, final_text = ?4, decision = 'approved', decided_by = ?5, decided_at = ?2, done = 1 WHERE case_key = ?1").bind(c.case_key, now, ('auto thank-you · ' + r.detail).slice(0, 300), text, who).run();
@@ -33882,6 +33948,10 @@ async function csAutoClosers(env, opts) {
       try { await csShadowCaseHold(env, c, acctName, String(c.item_id || ''), text, 'auto thank-you not taken by eBay: ' + r.detail, who); await env.DB.prepare('UPDATE cs_shadow_cases SET sent_detail = ?2 WHERE case_key = ?1 AND sent_at = \'\'').bind(c.case_key, 'held for Seller Hub: ' + String(r.detail || '').slice(0, 200)).run(); } catch (e) {}
       out.left++; out.rows.push({ case_key: c.case_key, result: 'held for Seller Hub: ' + r.detail });
     }
+  }
+  if (test) {
+    test.last = out.at; test.rows = test.rows.slice(-300);
+    await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind(TK, JSON.stringify(test)).run();
   }
   if (!opts.dry_run) {
     const keep = Object.assign({}, out, { rows: out.rows.slice(0, 40) });
@@ -50615,7 +50685,7 @@ const ROUTES = {
       for (const kv of metaRows) stmts.push(ctx.env.DB.prepare('INSERT INTO cs_shadow_meta (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value=?2, updated_at=?3').bind(kv[0], kv[1], stamp));
       for (let i = 0; i < stmts.length; i += 40) await ctx.env.DB.batch(stmts.slice(i, i + 40));
       let auto = null;
-      if (cases.length) { try { auto = await csAutoClosers(ctx.env, { account: acct }); auto = { sent: auto.sent, closed_quiet: auto.closed_quiet, left: auto.left, off: !!auto.off }; } catch (e) { auto = { error: String(e && e.message || e).slice(0, 160) }; } }
+      if (cases.length) { try { auto = await csAutoClosers(ctx.env, { account: acct }); auto = { mode: auto.mode, sent: auto.sent, would_send: auto.would_send, closed_quiet: auto.closed_quiet, left: auto.left, off: !!auto.off }; } catch (e) { auto = { error: String(e && e.message || e).slice(0, 160) }; } }
       try { await heldSweep(ctx.env); } catch (e) {}
       return { kept: cases.length, engine_account: engName, auto };
     },
@@ -50687,14 +50757,27 @@ const ROUTES = {
       return { ok: true, from, nature: to, name: CS_NAT_NAMES[to] };
     },
   },
-  /* the thank-you rule on demand: dry_run lists what it would do */
+  /* the thank-you rule on demand: dry_run lists what it would do; report = the test's own record beside what the team really
+     answered and whether the buyer wrote again */
   csAutoCloseRun: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user || (MGMT_ROLES.indexOf(ctx.user.role) < 0 && !ctx.user.super)) throw new AuthError('auth');
-      if (p.switch === 'on' || p.switch === 'off') {
+      if (p.switch === 'on' || p.switch === 'off' || p.switch === 'test') {
         await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('cs_auto_closer', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(p.switch).run();
         try { await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'CS_SHADOW_CONFIG', 'cs_auto_closer', '', ?2, datetime('now'))").bind(String(ctx.email || ''), p.switch).run(); } catch (e) {}
         if (!p.run) return { switched: p.switch };
+      }
+      if (p.report) {
+        const ts = await ctx.env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'cs_thanks_test:%'").all();
+        const rows = [], accounts = {};
+        for (const t of (ts.results || [])) { const v = JSON.parse(t.value); accounts[t.key.slice(15)] = { since: v.since, last: v.last, n: v.rows.length }; rows.push(...v.rows); }
+        for (let i = 0; i < rows.length; i += 40) {
+          const grp = rows.slice(i, i + 40);
+          const cs = await ctx.env.DB.prepare("SELECT c.case_key, substr(json_extract(c.team_json, '$.body'), 1, 300) AS team, c.replied_at, (SELECT substr(n.buyer_msg, 1, 200) FROM cs_shadow_cases n WHERE n.account = c.account AND n.buyer = c.buyer AND n.day >= c.day AND n.at > c.at ORDER BY n.at LIMIT 1) AS next_msg FROM cs_shadow_cases c WHERE c.case_key IN (" + grp.map(() => '?').join(',') + ')').bind(...grp.map(r => r.k)).all();
+          const by = {}; for (const r of (cs.results || [])) by[r.case_key] = r;
+          for (const r of grp) { const m = by[r.k] || {}; r.team = m.team || ''; r.replied_at = m.replied_at || ''; r.next_msg = m.next_msg || ''; }
+        }
+        return { mode: await tfFlag(ctx.env, 'cs_auto_closer', 'off'), text: CS_AUTO_CLOSER_TEXT, accounts, rows };
       }
       return await csAutoClosers(ctx.env, { dry_run: !!p.dry_run, account: p.account ? String(p.account) : '' });
     },
