@@ -3007,3 +3007,31 @@ window. The owner's first look is the check.
   picture taken in the real eBay tab; 39 engine checks of the hand-over and 6 new suite tests under node, with the earlier 16 suite tests and 40 engine tests of 26 Dec still passing;
   the SQL column check; build. The page was driven in a local harness on real Terapeak data in both themes and as hunter and
   Management. The macOS suite itself was not run here.
+
+## 2026-12-26 19:35 UTC · WINDOWS · Product Hunt brief: shown the moment a read lands; a missing chart series and a missing page picture are asked for again
+
+- **Found on the live page, minutes after the brief went live (commit 475eeca).** Laptop bag, item 393246861957: the Terapeak read
+  landed 45 s after the press and the page showed it after 70 s; the listing's own history showed later still. And the first of two
+  reads arrived without its 90-day series, so the 90-day chart was an empty space.
+- **Cause of the wait:** the brief read its two cache keys only. The cache at a Cloudflare location remembers "not there" for about
+  a minute, and the page asks before the read exists, so every new read was hidden for a minute or two after it had landed.
+- **Fix (engine):** every Terapeak read and the listing's history record are also filed in the job's own row (`ha_jobs.result_json`:
+  `tp` and `rec`), by `haTpIngest` and by `haTphReceive`. `haBrief` asks that row (`haJobCopy`) only while something is missing: no
+  read, no history, or a history of the last 5 minutes whose picture has not come. Newest finished job of the last 6 hours, among
+  the latest 300 jobs; nothing is written. With the read in the cache the table is not asked.
+- **Fix (reader, `HA_JS.tp`):** a part of Terapeak that comes back empty, and a trends part without its series, is asked for once
+  more after 0.7 s.
+- **Asked again by itself (`haTpQueue`):** when a listing's page picture has not come 10 minutes after its history, or the cached
+  read lacks one of its two series, the next Auto-fill on that listing queues a read behind the cached answer (one a listing every
+  10 minutes, as before).
+- **Page:** a period whose series did not arrive says so instead of showing nothing. Wording: "the season repeats" is said only of a
+  seasonal product.
+- **Office PC (not in the repo):** `af_next.py` hands a Terapeak job as `<token>.<item>` with the address of the listing's history
+  page; `af_tp_resident.md` refreshes the reader function from `/hi/js/tp.bmp` at every start and opens the history page in a second
+  tab for the picture, with one retry. The old instruction and the new Engine work together until the reader's next 2-hour restart.
+- No table, cron or schema change. Instructions page (Product Hunt Page, "Where it is read") updated in this commit.
+- **Verified:** 11 new checks of the job-row copy and 42 of the hand-over under node; 7 suite tests of this block under node; the new
+  reader run in the real Terapeak tab, also with two parts withheld on purpose (it asked again and returned everything); the form
+  hand-over from the eBay history page reached the Engine; the live page checked before the fix (both answers, five periods, the
+  listing's own sales equal to the extension's panel: 30 days 1, 90 days 9, 162 on record, average 9.66; ways to sell with a typed
+  supplier price). The macOS suite itself was not run here.

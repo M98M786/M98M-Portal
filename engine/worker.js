@@ -37724,8 +37724,12 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
      every 10 minutes at most, whatever became of the last one. */
   const item = String(itemId || '').replace(/\D/g, '');
   let needHist = false;
-  if (cached && item) { try { needHist = !(await env.HOT.get('ha:hist:' + item)); } catch (e) { needHist = false; } }
-  if (cached && !cached.s730 && !cached.s90) needHist = true;
+  /* 26 Dec (evening): also when the listing's page picture has not come in 10 minutes after its history (the second tab
+     failed), and when the cached read arrived without one of its two series: the next press asks again by itself */
+  if (cached && item) {
+    try { const r = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); needHist = !r || (!(r.shot && r.shot.page) && !(Date.parse(r.seen || '') > Date.now() - 10 * 60000)); } catch (e) { needHist = false; }
+  }
+  if (cached && (!cached.s730 || !cached.s90)) needHist = true;
   if (cached && !needHist) return cached;
   const recent = new Date(Date.now() - 10 * 60000).toISOString();
   const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND created_at > ?2 AND ((status IN ('pending','running') AND (?3 = '' OR ebay_item = ?3)) OR (?4 = 1 AND ebay_item = ?3)) LIMIT 1").bind(kw, recent, item, needHist ? 1 : 0).first();
@@ -37785,6 +37789,9 @@ async function haTpIngest(env, id, tpIn, note) {
   if (!prev) throw new Error('SAY: Terapeak job not found');
   /* 26 Dec 2026: the prime listing's purchase-history tables ride with the Terapeak read; kept 6 hours by listing */
   const jobItem = String(prev.ebay_item || '').replace(/\D/g, '');
+  /* the same record is also filed in the job's own row: the cache at a Cloudflare location remembers "not there" for
+     about a minute, and the hunt page must show a read the moment it lands (haJobCopy) */
+  let histRec = null;
   if (jobItem && tpIn && tpIn.hist && typeof tpIn.hist === 'object') {
     try {
       const h = haHistClean(tpIn.hist, Date.now());
@@ -37792,6 +37799,7 @@ async function haTpIngest(env, id, tpIn, note) {
       if (!rec || typeof rec !== 'object') rec = { item: jobItem };
       if (h && h.item === jobItem) { rec.hist = h; delete rec.err; } else if (!rec.hist) rec.err = String(tpIn.hist.error || 'the purchase-history page could not be read').replace(/[<>]/g, '').slice(0, 80);
       rec.seen = new Date().toISOString();
+      histRec = rec;
       await env.HOT.put('ha:hist:' + jobItem, JSON.stringify(rec), { expirationTtl: 6 * 3600 });
     } catch (e) { /* the Terapeak figures still land */ }
   }
@@ -37803,7 +37811,7 @@ async function haTpIngest(env, id, tpIn, note) {
   const claimMs = Date.parse(prev.done_at || '') || 0;
   const tpMs = nowMs - (claimMs > Date.parse(prev.created_at) ? claimMs : Date.parse(prev.created_at));
   await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-    .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp }), String(note || '').slice(0, 300)).run();
+    .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp, rec: histRec || undefined }), String(note || '').slice(0, 300)).run();
   if (tp) {
     try { await env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
     /* 22 Dec: every Terapeak read is kept per keyword (seasons, deep research, the keyword list show it) */
@@ -38186,13 +38194,20 @@ async function one(kw, days) {
   const now = Date.now();
   const q = 'marketplace=EBAY-GB&keywords=' + enc(kw) + '&dayRange=' + days + '&endDate=' + now + '&startDate=' + (now - days * 864e5) +
     '&categoryId=0&offset=0&limit=50&tabName=SOLD&tz=Europe%2FLondon';
-  const get = async (mod, type, extra) => {
-    const r = await fetch('/sh/research/api/search?' + q + '&modules=' + mod + (extra || ''), { credentials: 'include' });
-    if (r.status === 401 || r.status === 403 || /signin/.test(r.url)) throw new Error('signed out');
-    const t = await r.text();
-    return t.split('\n').filter((s) => s.trim()).map((s) => { try { return JSON.parse(s); } catch (e) { return null; } }).filter((m) => m && m._type === type)[0] || null;
+  /* a part that comes back empty is asked for once more (26 Dec: one read in a few arrived without its 90-day series) */
+  const get = async (mod, type, extra, full) => {
+    for (let k = 0; k < 2; k++) {
+      const r = await fetch('/sh/research/api/search?' + q + '&modules=' + mod + (extra || ''), { credentials: 'include' });
+      if (r.status === 401 || r.status === 403 || /signin/.test(r.url)) throw new Error('signed out');
+      const t = await r.text();
+      const m = t.split('\n').filter((s) => s.trim()).map((s) => { try { return JSON.parse(s); } catch (e) { return null; } }).filter((x) => x && x._type === type)[0] || null;
+      if ((m && (!full || full(m))) || k) return m;
+      await sleep(700);
+    }
+    return null;
   };
-  const [agg, sr, mt] = await Promise.all([get('aggregates', 'ResearchAggregateModule'), get('searchResults', 'SearchResultsModule', '&sorting=-itemssold'), get('metricsTrends', 'MetricsTrendsModule')]);
+  const drawn = (m) => { const s = (m.series || []).find((x) => x.id === 'quantity'); return !!(s && s.data && s.data.length > 1); };
+  const [agg, sr, mt] = await Promise.all([get('aggregates', 'ResearchAggregateModule'), get('searchResults', 'SearchResultsModule', '&sorting=-itemssold'), get('metricsTrends', 'MetricsTrendsModule', '', drawn)]);
   const kv = {};
   for (const s of ((agg && agg.sections) || [])) for (const di of (s.dataItems || [])) kv[T(di.header)] = T(di.value);
   const range = String(kv['Sold price range'] || '').split(/\s+-\s+/);
@@ -39262,7 +39277,7 @@ function haFind(tp, life, nowMs) {
   if (L) {
     if (L.yoy13 != null) out.r730.push({ k: 'Same weeks, a year apart', v: hbInt(L.l13) + ' sold in the last 13 whole weeks against ' + hbInt(L.p13) + ' in the same weeks a year earlier: ' + word(L.yoy13) + '.', tone: tone(L.yoy13) });
     if (L.yoy_all != null) out.r730.push({ k: 'Year on year', v: hbInt(L.year_now) + ' sold over the latest ' + L.pairs + ' weeks against ' + hbInt(L.year_then) + ' over the same weeks the year before: ' + word(L.yoy_all, 0.05) + '.', tone: tone(L.yoy_all, 0.05) });
-    if (L.peak && L.peak_prev) out.r730.push({ k: 'Peak against peak', v: 'This year\u2019s best week ' + L.peak.at + ' sold ' + hbInt(L.peak.units) + '; the year before, ' + L.peak_prev.at + ' sold ' + hbInt(L.peak_prev.units) + ' (' + word(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) + ')' + (L.peak_prev.weeks_apart <= 3 ? '. The peak came in the same weeks both years: the season repeats' : '') + '.', tone: tone(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) });
+    if (L.peak && L.peak_prev) out.r730.push({ k: 'Peak against peak', v: 'This year\u2019s best week ' + L.peak.at + ' sold ' + hbInt(L.peak.units) + '; the year before, ' + L.peak_prev.at + ' sold ' + hbInt(L.peak_prev.units) + ' (' + word(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) + ')' + (L.peak_prev.weeks_apart <= 3 ? '. The peak came in the same weeks both years' + (L.season && L.season.kind && L.season.kind !== 'none' ? ': the season repeats' : '') : '') + '.', tone: tone(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) });
     if (L.price_yoy != null) out.r730.push({ k: 'Price', v: 'Average sold price ' + hbGbp(L.price_then) + ' a year ago, ' + hbGbp(L.price_now) + ' now (' + hbPct(L.price_yoy, true) + ').', tone: tone(L.price_yoy, 0.03) });
     if (L.outlook != null) out.r730.push({ k: 'Next 13 weeks', v: 'Last year the 13 weeks that followed sold ' + hbInt(L.forecast13 / (L.factor || 1)) + '; at this year\u2019s level (' + (L.factor || 1).toFixed(2) + ' times last year) that is about ' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ' in the last 13: ' + word(L.outlook - 1) + '.', tone: tone(L.outlook - 1) });
     if (!out.r730.length && L.r13 != null) out.r730.push({ k: 'Short history', v: 'Under 65 whole weeks of sales: no same-season comparison yet. The last 13 weeks sold ' + hbInt(L.l13) + ', ' + word(L.r13 - 1) + ' on the 13 before.', tone: tone(L.r13 - 1) });
@@ -39424,7 +39439,7 @@ async function haTphReceive(env, req) {
   if (!id || !/^[a-z0-9]{24}$/.test(t) || !d || d.length > 600000) return page('Sales-history hand-over: bad request', 400);
   const want = await env.HOT.get('ha:tpt:' + id);
   if (!want || want !== t) return page('Sales-history hand-over: token not valid (job ' + id + ')', 403);
-  const row = await env.DB.prepare("SELECT ebay_item FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
+  const row = await env.DB.prepare("SELECT ebay_item, result_json FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
   let o = null;
   try {
     const bin = Uint8Array.from(atob(d.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -39446,6 +39461,11 @@ async function haTphReceive(env, req) {
   if (shot.page || shot.panel) rec.shot = shot;
   rec.seen = shot.at;
   try { await env.HOT.put('ha:hist:' + item, JSON.stringify(rec), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
+  /* and in the job's own row, the copy the hunt page reads while the cache catches up (haJobCopy) */
+  try {
+    let o = null; try { o = JSON.parse(row.result_json || 'null'); } catch (e) { o = null; }
+    if (o && typeof o === 'object') { o.rec = rec; await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(id, JSON.stringify(o)).run(); }
+  } catch (e) { /* the cache has it */ }
   try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* lapses by itself */ }
   return page('Sales history of ' + item + ' received for job ' + id + (shot.page ? ', with the page picture' : ', no picture') + (panel ? ' and the panel figures.' : '.'));
 }
@@ -39455,12 +39475,39 @@ function haCut(tp, nowMs) {
   return { d: d ? [d.lo, d.hi] : null, w: w ? [w.lo, w.hi] : null };
 }
 /* the whole brief for one hunt: p = { keyword, item_id, their, their_ship, cost, cost_ship, own, category, title, listings, sale_pct } */
+/* The consistent copy of a read. The cache at each Cloudflare location remembers "not there" for about a minute (and a
+   value it has seen for as long), so a read that has just landed would reach the hunt page a minute or two late
+   (measured 26 Dec: landed after 45 s, shown after 70 s; the history later still). The same read is filed in its job's
+   row, which answers at once: the newest finished Terapeak job of the last 6 hours for this keyword and for this
+   listing, looked for among the latest 300 jobs only. */
+async function haJobCopy(env, kw, item, now) {
+  const out = { tp: null, rec: null };
+  try {
+    const rs = await env.DB.prepare("SELECT keyword, ebay_item, result_json FROM ha_jobs WHERE kind = 'tp' AND status = 'done' AND done_at > ?3 AND ((?1 <> '' AND lower(keyword) = ?1) OR (?2 <> '' AND ebay_item = ?2)) AND id > (SELECT MAX(id) FROM ha_jobs) - 300 ORDER BY id DESC LIMIT 3")
+      .bind(kw, item, new Date(now - 6 * 3600e3).toISOString()).all();
+    for (const r of (rs.results || [])) {
+      let o = null; try { o = JSON.parse(r.result_json || 'null'); } catch (e) { o = null; }
+      if (!o || typeof o !== 'object') continue;
+      if (!out.tp && kw && haTpKey(r.keyword) === haTpKey(kw) && o.tp && typeof o.tp === 'object') out.tp = o.tp;
+      if (!out.rec && item && String(r.ebay_item || '').replace(/\D/g, '') === item && o.rec && typeof o.rec === 'object') out.rec = o.rec;
+    }
+  } catch (e) { /* the cache answers when it has caught up */ }
+  return out;
+}
 async function haBrief(env, p, user) {
   const now = Date.now();
   const kw = String(p.keyword || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80), item = String(p.item_id || haItemId(p.ebay_url) || '').replace(/\D/g, '');
+  const okItem = /^\d{9,15}$/.test(item);
   let tp = null, rec = null;
   if (kw) { try { tp = JSON.parse((await env.HOT.get(haTpKey(kw))) || 'null'); } catch (e) { tp = null; } }
-  if (/^\d{9,15}$/.test(item)) { try { rec = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); } catch (e) { rec = null; } }
+  if (okItem) { try { rec = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); } catch (e) { rec = null; } }
+  /* asked only while something is still missing: no Terapeak read, no history, or a history of the last 5 minutes whose
+     page picture has not come yet */
+  if ((kw && !tp) || (okItem && (!rec || (!(rec.shot && rec.shot.page) && Date.parse(rec.seen || '') > now - 5 * 60000)))) {
+    const j = await haJobCopy(env, kw, okItem ? item : '', now);
+    if (!tp && j.tp) tp = j.tp;
+    if (j.rec && (!rec || String(j.rec.seen || '') > String(rec.seen || ''))) rec = j.rec;
+  }
   const rules = (await hiRules(env)).general, feeView = hiFeeView(user);
   const amount = v => { const s = String(v == null ? '' : v).replace(/[\u00a3,\s]/g, ''); const m = s.match(/^(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)$/); const n = m ? Math.max(Number(m[1]), Number(m[2])) : Number(s); return isFinite(n) && n > 0 ? n : 0; };
   const their = hiR2(amount(p.their) + amount(p.their_ship)), cost = amount(p.cost) > 0 ? hiR2(amount(p.cost) + amount(p.cost_ship)) : 0;

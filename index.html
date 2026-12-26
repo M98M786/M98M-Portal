@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261226-1909';
+var BUILD = '20261226-1936';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -30688,8 +30688,10 @@ VIEWS.dashboard = {
     if (r.sellers != null) { tiles += hbTile('Sellers', hbN(r.sellers), r.sold && r.sellers ? (r.sold / r.sellers).toFixed(1) + ' sales each' : ''); }
     if (r.free_ship != null) { tiles += hbTile('Free postage', Math.round(r.free_ship) + '%', 'of the sales'); }
     var con = d.find || {};
+    /* a read can arrive without one of its two series (Terapeak did not give it that time): say so instead of an empty space */
+    var plot = hbMarketPlot(d) || '<div class="hu-hint" style="margin-top:0">Terapeak did not give the ' + (per === 'r365' || per === 'r730' ? 'week-by-week' : 'day-by-day') + ' figures with this read, so this period has no chart. The totals above stand; the next Auto-fill on this listing asks Terapeak again.</div>';
     return '<div class="hb-sec"><h4>The market <span>Terapeak \u00b7 \u201c' + esc(tp.keyword || d.keyword) + '\u201d \u00b7 eBay UK' + (tp.at ? ' \u00b7 read ' + esc(hbWhen(tp.at)) : '') + '</span>' + hbLink(r.url, 'Open in Terapeak') + '</h4>' +
-      '<div class="hb-boxes">' + boxes + '</div><div class="hb-tiles">' + tiles + '</div>' + hbMarketPlot(d) +
+      '<div class="hb-boxes">' + boxes + '</div><div class="hb-tiles">' + tiles + '</div>' + plot +
       (f.length ? '<div class="hb-find"><div class="hb-find-h">What these ' + esc((HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') + ' say</div>' + f.map(function (it) { return '<div>' + hbTone(it.tone) + '<b>' + esc(it.k) + '.</b> ' + esc(it.v) + '</div>'; }).join('') + '</div>' : '') +
       (con.principle ? '<div class="hb-prin"><b>The conclusion of all five periods</b>' + esc((con.conclude || []).join(' ')) + '<div class="hb-prin-p">' + esc(con.principle) + '</div></div>' : '') +
       hbHow('how-mkt', 'How the charts are read', ['30, 60 and 90 days come from Terapeak\u2019s daily series; 12 months and 2 years from its weekly series. Part-days and part-weeks are left out.',
@@ -35559,7 +35561,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['The market', 'Terapeak for the main keyword on eBay UK. Click boxes: 30 days, 60 days, 90 days, 12 months, 2 years. Each shows units sold and the average sold price on one time line (hover, or the arrow keys, reads any day or week; \u201cThe figures as a table\u201d lists them), the findings of that period in words, and one concluding principle. The 12-month and 2-year charts also carry the same week a year earlier and the estimate for the next 13 weeks.'],
           ['The prime listing\u2019s own sales', 'eBay\u2019s own Item Purchase History page of the listing pasted: sold in the last 24 hours, 3, 7, 14, 30 and 90 days; a day, a week, a month; days since the last sale; price paid and its swing; units on record; sold by offer; a bar for every UK day; the best-selling options. Under it the extension\u2019s Demand Insights panel as it stood (its score and its figures) and the picture of the panel and of the whole page.'],
           ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.'],
-          ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together; the picture of the page follows from a second tab. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, the pictures 30 days.'],
+          ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together; the picture of the page follows from a second tab. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, the pictures 30 days. A read is shown the moment it lands: the page looks every 6 seconds, for 5 minutes. If the picture of the page has not come within 10 minutes, or a read arrived without its day-by-day or week-by-week figures, the next Auto-fill on that listing asks again by itself.'],
           ['Honest limits', 'eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak\u2019s 50 best sellers are the keyword\u2019s market, not only the identical product. The Demand Insights score is the extension\u2019s own; every other figure is worked from eBay\u2019s own tables.'] ] },
         { h: 'How the brief judges', rows: [
           ['Whose criteria', 'Built on 26 December 2026 at the owner\u2019s request. They are reading aids, not rules of the business; the owner can change any of them.'],

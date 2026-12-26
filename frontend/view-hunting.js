@@ -1157,8 +1157,10 @@
     if (r.sellers != null) { tiles += hbTile('Sellers', hbN(r.sellers), r.sold && r.sellers ? (r.sold / r.sellers).toFixed(1) + ' sales each' : ''); }
     if (r.free_ship != null) { tiles += hbTile('Free postage', Math.round(r.free_ship) + '%', 'of the sales'); }
     var con = d.find || {};
+    /* a read can arrive without one of its two series (Terapeak did not give it that time): say so instead of an empty space */
+    var plot = hbMarketPlot(d) || '<div class="hu-hint" style="margin-top:0">Terapeak did not give the ' + (per === 'r365' || per === 'r730' ? 'week-by-week' : 'day-by-day') + ' figures with this read, so this period has no chart. The totals above stand; the next Auto-fill on this listing asks Terapeak again.</div>';
     return '<div class="hb-sec"><h4>The market <span>Terapeak \u00b7 \u201c' + esc(tp.keyword || d.keyword) + '\u201d \u00b7 eBay UK' + (tp.at ? ' \u00b7 read ' + esc(hbWhen(tp.at)) : '') + '</span>' + hbLink(r.url, 'Open in Terapeak') + '</h4>' +
-      '<div class="hb-boxes">' + boxes + '</div><div class="hb-tiles">' + tiles + '</div>' + hbMarketPlot(d) +
+      '<div class="hb-boxes">' + boxes + '</div><div class="hb-tiles">' + tiles + '</div>' + plot +
       (f.length ? '<div class="hb-find"><div class="hb-find-h">What these ' + esc((HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') + ' say</div>' + f.map(function (it) { return '<div>' + hbTone(it.tone) + '<b>' + esc(it.k) + '.</b> ' + esc(it.v) + '</div>'; }).join('') + '</div>' : '') +
       (con.principle ? '<div class="hb-prin"><b>The conclusion of all five periods</b>' + esc((con.conclude || []).join(' ')) + '<div class="hb-prin-p">' + esc(con.principle) + '</div></div>' : '') +
       hbHow('how-mkt', 'How the charts are read', ['30, 60 and 90 days come from Terapeak\u2019s daily series; 12 months and 2 years from its weekly series. Part-days and part-weeks are left out.',

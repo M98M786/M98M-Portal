@@ -7216,6 +7216,24 @@ function run(argv) {
       shellH.indexOf("'huntBrief'") >= 0 && pageH.indexOf("api('huntBrief', p)") >= 0 && pageH.indexOf("{ title: '9 \u00b7 Comment box',") >= 0 && pageH.indexOf('<b>8 \\u00b7 Ways to sell</b>') >= 0 &&
       pageH.indexOf("api('calcProjectedProfit'") < 0 && pageH.indexOf('huServerAmount') < 0 &&
       src.indexOf("if (new URL(req.url).pathname === '/hi/js/tp.bmp') return new Response(haTextBmp(haTpFn()), { headers: { 'content-type': 'image/bmp', 'access-control-allow-origin': '*',") >= 0 && src.indexOf("t = String(url.searchParams.get('t') || '').split('.')[0]") >= 0, null);
+    /* 26 Dec 2026, evening (measured on the live page: a read landed after 45 s and was shown after 70 s, the history
+       later still; one read in a few arrived without its 90-day series). The cache at a Cloudflare location remembers
+       "not there" for about a minute, so every read is also filed in its job's row and the brief asks that row while
+       something is missing. */
+    const jobCopy = (() => { const a = src.indexOf('async function haJobCopy(env, kw, item, now) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const briefB = (() => { const a = src.indexOf('async function haBrief(env, p, user) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const ingest = (() => { const a = src.indexOf('async function haTpIngest(env, id, tpIn, note) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const queueB = (() => { const a = src.indexOf('async function haTpQueue(env, email, itemId, kw, primeTitle) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    t('product hunt, a read is shown the moment it lands: the Terapeak read and the listing\u2019s history record ride in the job\u2019s own row as well as in the 6-hour cache; the brief asks that row only while the read, the history or a 5-minute-young history\u2019s picture is missing, among the latest 300 jobs and the last 6 hours, and writes nothing; a page picture that has not come in 10 minutes, or a read without one of its two series, is asked for again at the next press; the reader asks an empty part of Terapeak once more',
+      jobCopy.indexOf("AND done_at > ?3 AND ((?1 <> '' AND lower(keyword) = ?1) OR (?2 <> '' AND ebay_item = ?2)) AND id > (SELECT MAX(id) FROM ha_jobs) - 300 ORDER BY id DESC LIMIT 3") >= 0 &&
+      jobCopy.indexOf('new Date(now - 6 * 3600e3).toISOString()') >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(jobCopy) &&
+      briefB.indexOf("if ((kw && !tp) || (okItem && (!rec || (!(rec.shot && rec.shot.page) && Date.parse(rec.seen || '') > now - 5 * 60000)))) {") >= 0 &&
+      briefB.indexOf("if (j.rec && (!rec || String(j.rec.seen || '') > String(rec.seen || ''))) rec = j.rec;") >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(briefB) &&
+      ingest.indexOf('histRec = rec;') >= 0 && ingest.indexOf('JSON.stringify({ fields: {}, src: {}, tp, rec: histRec || undefined })') >= 0 &&
+      tph.indexOf("if (o && typeof o === 'object') { o.rec = rec; await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(id, JSON.stringify(o)).run(); }") >= 0 &&
+      queueB.indexOf("needHist = !r || (!(r.shot && r.shot.page) && !(Date.parse(r.seen || '') > Date.now() - 10 * 60000));") >= 0 && queueB.indexOf('if (cached && (!cached.s730 || !cached.s90)) needHist = true;') >= 0 &&
+      src.indexOf("get('metricsTrends', 'MetricsTrendsModule', '', drawn)") >= 0 && src.indexOf('if ((m && (!full || full(m))) || k) return m;') >= 0 &&
+      pageH.indexOf("var plot = hbMarketPlot(d) || '<div class=\"hu-hint\" style=\"margin-top:0\">Terapeak did not give the '") >= 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may
