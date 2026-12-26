@@ -7145,6 +7145,77 @@ function run(argv) {
       pageJ.indexOf("['ready', 'Ready to hunt', hiReady],") >= 0 &&
       /* their price on the page is the engine's own: the item with their postage */
       pageJ.indexOf("function hiTheir(r) { var px = r && r.sc && r.sc.px; if (px && px.their > 0) return Number(px.their);") >= 0 && pageJ.indexOf("'<td class=\"num\"><b>' + hiGbp(hiTheir(r)) + '</b>'") >= 0, null);
+    /* 26 Dec 2026 (owner, on the Product Hunt page: "the competitor's own sales history with its shot, where the product
+       stands in its life cycle, will it be a basis for growth over the coming 2 to 3 months, is there room to sell above
+       the market price and stay profitable, and three calculations from the calculator — by CPC, by General and in a
+       sale event"). The decision brief, lifted out and run on figures whose answers are known. */
+    let HBR = null, whyHBR = '';
+    try {
+      const a = src.indexOf("/* ---------- the hunt's decision brief (HB) ----------"), b = src.indexOf('/* ---------- the outcome loop ---------- */', a);
+      HBR = new Function('round2', 'prBandFor', 'Intl', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + src.slice(a, b) + '\n return { haWays, haLife, haSat, haRoom, haVerdict, haSvgSafe, haPanel, haHistClean, haHistStats };')(round2, () => null,
+        { DateTimeFormat: function () { return { format: function (d) { return d.toISOString().slice(0, 10); } }; } });
+    } catch (e) { whyHBR = String((e && e.message) || e); }
+    const G = { min_profit: 3, idea_profit: 2, ad_cost: 2, general_rate: 10, price_up_min: 2, price_up_max: 3 };
+    let wGot = null, wN = 0; const wBad = [];
+    if (HBR && ready) {
+      const w = HBR.haWays(12.99, 4.2, 0, G, 5, true, 'tight', 0), h = HBR.haWays(12.99, 4.2, 0, G, 5, false, 'room', 13.49), by = {}; w.routes.forEach(r => { by[r.k] = r; });
+      wGot = [by.gen.cells.p2.profit, by.cpc.cells.p2.profit, by.sale_gen.cells.p3.pays, by.sale_gen.cells.p3.profit, w.best.route + '@' + w.best.price, h.best.route + '@' + h.best.price, h.prices.length, Object.keys(h.routes[0].cells.p2).join(','), h.ad_cost === undefined && h.even === undefined && h.routes[0].sub === 'pay per click', w.even];
+      for (let i = 0; i < E.HI_CALC_CATS.length; i++) for (const their of [3.49, 6.99, 12.99, 24.5, 61]) for (const pct of [5, 10, 15, 20]) {
+        const cost = round2(their * 0.37), x = HBR.haWays(their, cost, i, G, pct, true, '', 0);
+        for (const r of x.routes) for (const p of x.prices) {
+          const S = r.sale ? E.hiR2(p.list - E.hiR2(p.list * pct / 100)) : p.list, c = E.hiCalc(S, i, cost, r.k.indexOf('cpc') >= 0 ? 2 : 0, r.k.indexOf('gen') >= 0 ? 10 : 0), cell = r.cells[p.k]; wN++;
+          if (cell.pays !== S || cell.profit !== c.actual || cell.earn !== c.earn || p.list < their) wBad.push([i, their, pct, r.k, p.k, cell.profit, c.actual]);
+        }
+        if (['p2', 'p3'].indexOf(x.best.price) < 0 || ['cpc', 'gen'].indexOf(x.best.route) < 0) wBad.push([i, their, 'pick', x.best.route, x.best.price]);
+      }
+    }
+    t('product hunt, ways to sell: CPC, General and a sale event at their price, + £2 and + £3 are the company calculator\u2019s own sums at the price the buyer pays (a sale takes its discount off first); nothing is priced under the competitor; the pick is CPC or General inside the band, at + £3 only where the market buys there; a hunter gets the profit and no fee or ad line (their £12.99, supplier £4.20, Home: General at £14.99 leaves £5.05, CPC £4.49; 5% off £15.99 = £15.19 leaves £5.16)',
+      !!(HBR && wGot) && wGot.join('|') === '5.05|4.49|15.19|5.16|gen@p2|gen@p3|4|list,pays,under,profit,ok|true|20.83' && wN > 5000 && !wBad.length, whyHBR || { got: wGot, n: wN, bad: wBad.slice(0, 3) });
+    /* the life cycle and the two answers, on 2-year weekly series made for the purpose (103 whole weeks) */
+    let lGot = null, vGot = null;
+    if (HBR && ready) {
+      const at = Date.UTC(2026, 11, 26, 12), t0 = new Date(at - 731.5 * 864e5).toISOString().slice(0, 10);
+      const tpOf = (f, lad) => ({ at: new Date(at).toISOString(), s730: { t0, step: 7, q: Array.from({ length: 105 }, (_, i) => f(i)), a: Array.from({ length: 105 }, () => 10) },
+        r30: { sold: 380, sellers: 30, str: 40 }, ladder: lad });
+      const dear = [[14, 50, 0, '1'], [14, 50, 0, '2'], [14, 50, 0, '3'], [14, 50, 0, '4'], [14, 50, 0, '5'], [14, 50, 0, '6'], [9, 20, 0, '7'], [9, 20, 0, '8'], [9, 20, 0, '9'], [9, 20, 0, '10']], cheap = dear.map(r => [9.5, r[1], 0, r[3]]);
+      const flat = tpOf(() => 100, dear), grow = tpOf(i => i < 52 ? 100 : 130, dear), fall = tpOf(i => i >= 91 ? 60 : (i >= 52 && i <= 64) ? 80 : 100, dear), seas = tpOf(i => (i % 52) < 13 ? 300 : 40, dear), young = tpOf(i => i < 85 ? 0 : 50, dear), mid = tpOf(i => i < 54 ? 0 : i < 91 ? 50 : 80, dear), tight = tpOf(() => 100, cheap);
+      const L = x => HBR.haLife(x, at), st = x => { const l = L(x); return [l.stage, l.tilt, l.season ? l.season.kind : '', l.outlook == null ? '' : Math.round(l.outlook * 100)].join('/'); };
+      lGot = [st(flat), st(grow), st(fall), st(seas), st(young), st(mid)];
+      const V = (x, cost) => { const life = L(x), sat = HBR.haSat(x, 0), room = HBR.haRoom(x, 10, 2, 3), ways = cost == null ? null : HBR.haWays(10, cost, 0, G, 5, false, room.level, 0), v = HBR.haVerdict(life, sat, room, ways, null, null); return v.ans + ':' + v.pay.ans + ':' + room.level + ':' + sat.level; };
+      vGot = [V(flat, 3), V(fall, 3), V(flat, 7.5), V(tight, 3), V(flat, 0), V(flat, null), V(young, 3), HBR.haVerdict(null, null, null, null, null, null).ans];
+    }
+    t('product hunt, life cycle: flat sales are maturity, +30% on the same weeks a year earlier is growth, -40% is decline, 71% of the year inside 13 weeks is a seasonal product; the next 13 weeks are last year\u2019s following weeks at this year\u2019s level; a keyword whose sales began 19 weeks ago is an introduction and one of 50 weeks is judged on its last 13 weeks against the 13 before \u2014 neither is given a season, a year-on-year figure or a forecast it has no history for',
+      !!lGot && lGot.join(' ') === 'maturity/flat/none/100 growth//none/130 decline//none/80 maturity/flat/strong/750 introduction/// growth///', whyHBR || lGot);
+    t('product hunt, the two answers stand apart: growth is NO for a keyword in decline whose demand eases even when the product pays above the market; paying above the market is NO when no route reaches the idea line, WITH CARE when the keyword buys on price, and waits for the supplier\u2019s price or the competitor\u2019s; a new product is WITH CARE, never NO for want of a last year; with nothing read both wait',
+      !!vGot && vGot.join(' ') === 'yes:yes:room:contested no:yes:room:contested yes:no:room:contested yes:care:tight:contested yes:wait:room:contested yes:wait:room:contested care:yes:room:contested wait', whyHBR || vGot);
+    /* the page picture is a drawing made in the eBay tab: it is kept only when it can run nothing and fetch nothing */
+    const svgOk = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><style>.c0{color:rgb(1, 2, 3)}</style><foreignObject x="0" y="0" width="20" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="c0" style="width:20px">Demand Insights</div></foreignObject></svg>';
+    const svgBad = ['<script>1</script>', '<div onclick="x()">a</div>', '<a href="https://example.com/">a</a>', '<img src="x">', '<image href="data:image/png;base64,AA"/>', '<style>@import url(x)</style>', '<div style="background:url(https://example.com/a.png)">a</div>', '<a href="javascript:1">a</a>', '<iframe></iframe>'];
+    const tph = (() => { const a = src.indexOf('async function haTphReceive(env, req) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    t('product hunt, the page picture: a drawing with no script, handler, link, image or outside address is kept and anything else is refused; it is accepted only with the job\u2019s own one-off token and only for the listing the job names, kept 30 days, the figures 6 hours, and the token is spent',
+      !!HBR && HBR.haSvgSafe(svgOk) === true && svgBad.every(x => HBR.haSvgSafe(svgOk.replace('Demand Insights', x)) === false) && HBR.haSvgSafe('<html></html>') === false && HBR.haSvgSafe('') === false &&
+      tph.indexOf("if (!want || want !== t) return page('Sales-history hand-over: token not valid (job ' + id + ')', 403);") >= 0 &&
+      tph.indexOf("if (!row || !item || String(row.ebay_item || '') !== item) return page('Sales-history hand-over: this job is for another listing', 400);") >= 0 &&
+      tph.indexOf("if (!haSvgSafe(src)) continue;") >= 0 && tph.indexOf("await env.HOT.put('ha:img:' + key, src, { expirationTtl: 30 * 86400 });") >= 0 &&
+      tph.indexOf("await env.HOT.put('ha:hist:' + item, JSON.stringify(rec), { expirationTtl: 6 * 3600 });") >= 0 && tph.indexOf("await env.HOT.delete('ha:tpt:' + id);") >= 0 &&
+      src.indexOf("if (req.method === 'POST' && new URL(req.url).pathname === '/hi/tph') {") >= 0 && src.indexOf('try { await haSchema(env); return await haTphReceive(env, req); }') >= 0, whyHBR || svgBad.map(x => HBR && HBR.haSvgSafe(svgOk.replace('Demand Insights', x))));
+    /* the listing's own sales are counted from eBay's purchase rows; the extension's panel is read as it stood */
+    let hGot = null;
+    if (HBR) {
+      const now = Date.UTC(2026, 11, 26, 12), sec = d => Math.floor((now - d * 864e5) / 1000);
+      const hs = HBR.haHistStats(HBR.haHistClean({ item: '393246861957', at: now, title: 'Bag', buys: [[sec(0.5), 2, 999, -1], [sec(10), 1, 999, -1], [sec(40), 1, 699, -1]], offers: [[sec(20), 3, 'a'], [sec(21), 1, 'd']], vars: [], rows: [3, 2] }, now), now);
+      const pn = HBR.haPanel(['Demand Insights', 'Bag', 'Falling demand', 'Export CSV', '52', 'SCORE / 100', 'SOLD (30 DAYS)', '1 units', '1 orders', 'TOTAL UNITS', '162', '22 orders \u00b7 1784d', 'EXACT SALES', 'LAST 90 DAYS', '9 units', '9 orders', 'TRENDS']);
+      hGot = [hs.win.map(w => w.units).join(','), hs.orders, hs.rolling ? 1 : 0, pn && pn.score, pn && pn.status, pn && pn.kpi.length];
+    }
+    t('product hunt, the prime listing\u2019s own sales: sold in the last 24 hours, 3, 7, 14, 30 and 90 days is counted from eBay\u2019s purchase rows, and the Demand Insights panel\u2019s score and figures are kept as the panel showed them',
+      !!hGot && hGot.join('|') === '2,2,2,3,3,4|3|0|52|Falling demand|3', whyHBR || hGot);
+    const pageH = rdFile('frontend/view-hunting.js'), shellH = rdFile('src/shell.html'), brief = (() => { const a = src.indexOf('\n  huntBrief: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  },', a) + 5) : src.slice(src.indexOf('huntBrief: {'), src.indexOf('huntBrief: {') + 600); })();
+    t('product hunt page: the brief is one engine action open to the hunting roles and Order Processors that writes nothing; the form ends with "8 · Ways to sell" and "9 · Comment box" before Submit; the old one-price profit card is gone; the reader function is also served as a picture the eBay tab can load',
+      brief.indexOf("auth: 'any'") >= 0 && brief.indexOf("ctx.user.role !== 'Order Processor') throw new AuthError('auth');") >= 0 && brief.indexOf('return await haBrief(ctx.env, p || {}, ctx.user);') >= 0 &&
+      (() => { const a = src.indexOf('async function haBrief(env, p, user) {'), b = src.slice(a, src.indexOf('\n}', a)); return a >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(b); })() &&
+      shellH.indexOf("'huntBrief'") >= 0 && pageH.indexOf("api('huntBrief', p)") >= 0 && pageH.indexOf("{ title: '9 \u00b7 Comment box',") >= 0 && pageH.indexOf('<b>8 \\u00b7 Ways to sell</b>') >= 0 &&
+      pageH.indexOf("api('calcProjectedProfit'") < 0 && pageH.indexOf('huServerAmount') < 0 &&
+      src.indexOf("if (new URL(req.url).pathname === '/hi/js/tp.bmp') return new Response(haTextBmp(haTpFn()), { headers: { 'content-type': 'image/bmp', 'access-control-allow-origin': '*',") >= 0 && src.indexOf("t = String(url.searchParams.get('t') || '').split('.')[0]") >= 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may

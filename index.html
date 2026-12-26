@@ -746,7 +746,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote'];
+  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -1099,7 +1099,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261226-1418';
+var BUILD = '20261226-1909';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -29535,7 +29535,7 @@ VIEWS.dashboard = {
  * the form is the second build (one-click auto-fill, Terapeak 30 d / 90 d / 2 y with graphs, source chips, Clear); the
  * first page and the file view-hunting2.js are gone. The page opens on the form; Department, the AliExpress link check,
  * My hunts and the violation study are closed boxes, opened by a click.
- * Backend: submitHunt · myHunts · huntQueue · decideHunt · calcProjectedProfit · policyArchive · policyCheck. */
+ * Backend: submitHunt · myHunts · huntQueue · decideHunt · policyArchive · policyCheck; engine: huntAutofill · huntBrief. */
 (function () {
   'use strict';
 
@@ -29690,10 +29690,10 @@ VIEWS.dashboard = {
       { col: 'E-Bey Caluclator + £4', label: 'Proposed Selling Price',
         how: ['What we would sell at on eBay UK — price against the prime competitor, not the cheapest seller.',
           'Ranges like "8.99 - 11.99" are welcome for variation items.',
-          'The projection card below recalculates as you type.'] },
+          'Block 8 below works the profit of every way to sell as you type.'] },
       { col: 'CPC Selling Chance', type: 'select', opts: HU_ADV_TYPES,
         how: ['Leave blank if unsure — Management sets the advertising type at approval.',
-          'Choosing a CPC type adds the £2 click allowance to the projection.'] }
+          'Block 8 shows the profit by CPC and by General side by side.'] }
     ] },
     { title: '7 · Listing Creation', hint: 'what the lister needs to publish it', fields: [
       { col: 'Image Link',
@@ -29705,9 +29705,11 @@ VIEWS.dashboard = {
     /* 25 Dec 2026 (owner: "one more box before submission, a comment box where the hunter feeds in their suggestions, and
        it becomes part of the submission"): the last box before Submit. It travels in the sheet's Comment column, and
        Management reads it first on the approval card. */
-    { title: '8 · Your suggestions', hint: 'the last box before Submit; it goes with the hunt', cls: 'hu-sugg', fields: [
-      { col: 'Comment', label: 'Your suggestions and comments for Management', type: 'area', wide: true,
-        ph: 'Which account suits it, a bundle or pack size, a better title or picture, the season to list it in, why you believe in it\u2026' }
+    /* 26 Dec 2026 (owner: "at the end of this page a box by the name Comment box, where the hunter can add comments,
+       ideas, whatever they want to mention"): the same last box, under that name. The column stays "Comment". */
+    { title: '9 · Comment box', hint: 'comments, ideas, anything you want to mention; it goes with the hunt', cls: 'hu-sugg', fields: [
+      { col: 'Comment', label: 'Comment box', type: 'area', wide: true,
+        ph: 'Your comments and ideas: which account suits it, a bundle or pack size, a better title or picture, the season to list it in, why you believe in it\u2026' }
     ] }
   ];
 
@@ -29833,6 +29835,45 @@ VIEWS.dashboard = {
     '.hu-track-r .d{font-size:11px;color:var(--text-3,#8a93a6)}' +
     '.hu-tp-read{display:grid;gap:3px;font-size:12px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,132,255,.07)}' +
     '.hu-tp-read b{display:inline-block;min-width:120px;color:var(--text)}' +
+    '.hb{--hb-s1:#338ced;--hb-s2:#e76624;--hb-mute:#7a8597;--hb-grid:rgba(150,162,184,.2);display:grid;gap:12px}' +
+    '[data-theme="ivory"] .hb{--hb-s1:#257de0;--hb-s2:#f47230;--hb-mute:#9aa1ad;--hb-grid:#e2e2e2}' +
+    '.hb-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-size:13px;font-weight:800}.hb-h span{font-weight:600;color:var(--text-3);font-size:11.5px}' +
+    '.hb-sec{border:1px solid var(--gold-line);border-radius:12px;padding:12px 14px;background:var(--panel);min-width:0}' +
+    '.hb-sec>h4{margin:0 0 8px;font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
+    '.hb-sec>h4 span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}.hb-sec>h4 .hu-chip{letter-spacing:0;text-transform:none}' +
+    '.hb-v{border-radius:12px;padding:12px 14px;border:1px solid var(--gold-line);background:var(--panel);display:grid;gap:10px}.hb-v-r{display:flex;gap:12px;align-items:flex-start}' +
+    '.hb-v-r.yes .hb-v-b{background:var(--ok-soft)}.hb-v-r.care .hb-v-b{background:var(--warn-soft)}.hb-v-r.no .hb-v-b{background:var(--bad-soft)}' +
+    '.hb-v-b{flex:none;font-weight:900;font-size:13px;letter-spacing:.06em;padding:7px 11px;border-radius:8px;color:var(--text);border:1.5px solid var(--text-3);white-space:nowrap;min-width:128px;text-align:center}' +
+    '.hb-v-b i{font-style:normal;margin-right:6px;color:var(--text-3)}.hb-v-r.yes .hb-v-b{border-color:var(--ok)}.hb-v-r.yes .hb-v-b i{color:var(--ok)}.hb-v-r.care .hb-v-b{border-color:var(--warn)}.hb-v-r.care .hb-v-b i{color:var(--warn)}.hb-v-r.no .hb-v-b{border-color:var(--bad)}.hb-v-r.no .hb-v-b i{color:var(--bad)}' +
+    '.hb-v-q{font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a)}.hb-v-l{font-size:14px;font-weight:800;color:var(--text);margin-top:2px;line-height:1.4}' +
+    '.hb-why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:5px 16px;margin-top:8px;font-size:12px;line-height:1.45;color:var(--text-2)}.hb-why b,.hb-find b{color:var(--text)}' +
+    '.hb-t{font-style:normal;font-size:9.5px;margin-right:6px;color:var(--text-3)}.hb-t.up{color:var(--ok)}.hb-t.down{color:var(--bad)}' +
+    '.hb-boxes{display:flex;flex-wrap:wrap;gap:6px}.hb-box{border:1px solid var(--gold-line);background:var(--panel-2);color:var(--text-2);border-radius:8px;padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}' +
+    '.hb-box:hover{border-color:var(--gold-line-hi)}.hb-box.on{border-color:var(--gold-a);color:var(--text);background:rgba(233,180,60,.16)}' +
+    '.hb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:8px;margin:8px 0}.hb-tile{border:1px solid var(--hb-grid);border-radius:10px;padding:7px 10px;min-width:0}' +
+    '.hb-tile .k{display:block;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}.hb-tile b{font-size:16px;font-weight:800;color:var(--text)}.hb-tile .s{display:block;font-size:11px;color:var(--text-3);font-weight:600;line-height:1.35}' +
+    '.hb-plot{position:relative;margin-top:6px}.hb-plot svg{display:block;width:100%;height:auto;outline:none;touch-action:pan-y}.hb-plot svg:focus-visible{outline:1px solid var(--gold-line-hi);border-radius:6px}' +
+    '.hb-g{stroke:var(--hb-grid);stroke-width:1}.hb-ax{fill:var(--text-3);font-size:10.5px;font-weight:600}.hb-pt{fill:var(--text-2);font-size:11px;font-weight:800}.hb-cross{stroke:var(--text-2);stroke-width:1}' +
+    '.hb-leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:11.5px;color:var(--text-2);font-weight:600;margin:2px 0 4px}.hb-leg span{display:inline-flex;align-items:center;gap:6px}' +
+    '.hb-k{display:inline-block;width:16px;height:0;border-top:2px solid var(--hb-s1);flex:none}.hb-k.s2{border-top-color:var(--hb-s2)}.hb-k.mute{border-top-color:var(--hb-mute)}.hb-k.dash{border-top-style:dashed}.hb-k.bar{height:9px;width:10px;border-top:0;background:var(--hb-s1);border-radius:2px}' +
+    '.hb-tip{position:absolute;z-index:5;pointer-events:none;background:var(--bg1);border:1px solid var(--gold-line-hi);border-radius:8px;padding:6px 10px;font-size:11.5px;min-width:130px;box-shadow:0 6px 18px rgba(0,0,0,.35)}' +
+    '.hb-tip-h{font-weight:700;color:var(--text-2);margin-bottom:3px}.hb-tip-r{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--text-3)}.hb-tip-r b{color:var(--text)}' +
+    '.hb-tbl{margin-top:4px;font-size:11.5px}.hb-tbl summary,.hb-how summary{cursor:pointer;color:var(--text-3);font-weight:700;font-size:11.5px}.hb-tbl .scroll{max-height:240px;overflow:auto;margin-top:6px}' +
+    '.hb-tbl table{border-collapse:collapse;width:100%}.hb-tbl th,.hb-tbl td{padding:3px 8px;border-bottom:1px solid var(--hb-grid);text-align:right;white-space:nowrap;color:var(--text-2)}.hb-tbl th:first-child,.hb-tbl td:first-child{text-align:left}.hb-tbl th{position:sticky;top:0;background:var(--bg1)}' +
+    '.hb-find{display:grid;gap:5px;font-size:12.5px;line-height:1.45;margin-top:8px;color:var(--text-2)}.hb-find-h{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}' +
+    '.hb-prin{margin-top:10px;border-left:3px solid var(--gold-a);padding:8px 12px;background:rgba(233,180,60,.08);border-radius:0 8px 8px 0;font-size:12.5px;line-height:1.5;color:var(--text)}' +
+    '.hb-prin>b{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold-a);margin-bottom:2px}.hb-prin-p{margin-top:4px;font-weight:700}' +
+    '.hb-how{font-size:11.5px;color:var(--text-2);margin-top:8px}.hb-how ul{margin:6px 0 0 16px;padding:0;display:grid;gap:3px;line-height:1.45}.hb-how img{max-width:100%;border-radius:8px;background:#fff;margin-top:6px;display:block}' +
+    '.hb-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.hb-two>div{min-width:0}.hb-fig{display:block;width:100%;max-width:460px;height:auto;margin-top:4px}' +
+    '.hb-hbar{display:grid;grid-template-columns:minmax(120px,38%) 1fr 44px;gap:8px;align-items:center;font-size:12px}.hb-hbar i{display:block;height:10px}.hb-hbar u{display:block;height:10px;background:var(--hb-s1);border-radius:0 4px 4px 0}.hb-hbar b{text-align:right}' +
+    '.hb-ext{margin-top:10px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.hb-ext>b{color:var(--text)}.hb-ext>span{color:var(--text-2);font-weight:700}.hb-ext .hb-how{flex-basis:100%;margin-top:2px}' +
+    '.hb-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:6px}.hb-kpi div{border:1px solid var(--hb-grid);border-radius:8px;padding:5px 8px}.hb-kpi span{display:block;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--text-3)}.hb-kpi b{color:var(--text);font-size:13px}.hb-kpi em{display:block;font-style:normal;font-size:11px;color:var(--text-3)}' +
+    '.hb-shot{margin-top:10px}.hb-shot>a img{display:block;max-width:100%;border-radius:10px;background:#fff;border:1px solid var(--hb-grid)}' +
+    '.hb-ways{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}.hb-ways th{font-size:10.5px;letter-spacing:.05em;color:var(--text-3);text-align:left;padding:4px 8px;font-weight:800;vertical-align:bottom;white-space:nowrap}' +
+    '.hb-ways td{padding:8px;border-top:1px solid var(--hb-grid);vertical-align:top;color:var(--text-2);white-space:nowrap}.hb-ways td.on,.hb-ways th.on{background:rgba(233,180,60,.07)}.hb-ways td.best{box-shadow:inset 0 0 0 1.5px var(--gold-a);border-radius:8px}' +
+    '.hb-ways td>b{color:var(--text)}.hb-pf{font-size:15px}.hb-sub{font-size:11px;color:var(--text-3);font-weight:600;margin-top:2px}' +
+    '.hb-ok{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;border:1px solid var(--hb-grid);color:var(--text-2);white-space:nowrap;vertical-align:1px}.hb-ok i,.hb-flag i{font-style:normal;margin-right:4px}.hb-ok.pays i{color:var(--ok)}.hb-ok.idea i{color:var(--warn)}.hb-ok.low i,.hb-flag i{color:var(--bad)}' +
+    '.hb-flag{font-size:10.5px;font-weight:700;color:var(--text-2);margin-top:3px;letter-spacing:0}' +
     '.hu-imgwrap{display:inline-block;border:1px solid var(--gold-line);border-radius:10px;overflow:hidden;background:var(--panel-2);line-height:0}' +
     '.hu-imgwrap:hover{border-color:var(--gold-line-hi)}' +
     '.hu-img{max-width:220px;max-height:150px;object-fit:contain;display:block}' +
@@ -30117,24 +30158,20 @@ VIEWS.dashboard = {
               '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research starts as soon as the eBay link is pasted. Terapeak (30 days, 90 days, 2 years), the suppliers and the writing follow from Hasib\u2019s Chrome. Under every filled box, blue chips open the page each number came from.</span></div>' +
               '<div id="huAfTrack" class="hu-track" style="display:none"></div>' +
               '<div id="huAfTp" class="hu-tp" style="display:none"></div></div>' +
-            '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.map(huSection).join('') +
+            '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.slice(0, -1).map(huSection).join('') +
+            /* 26 Dec 2026: the ways to sell (the old Projected profit card, rebuilt) sit inside the form, above the Comment box */
+            '<div class="hu-sec" id="huWaysSec"><div class="hu-sec-h"><b>8 \u00b7 Ways to sell</b><span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></div>' +
+              '<div class="hu-grid"><div class="field"><label>Their postage</label><input class="hu-in" id="huTheirShip" type="text" inputmode="decimal" autocomplete="off" placeholder="0">' +
+                '<div class="hu-hint">What their buyer pays on top of the price; 0 when postage is free.</div></div>' +
+              '<div class="field"><label>Shipping to us (optional)</label><input class="hu-in" id="huShip" type="text" inputmode="decimal" autocomplete="off">' +
+                '<div class="hu-hint">Added to the source price.</div></div></div>' +
+              '<div id="huCalcBody" class="hb" style="margin-top:10px"></div></div>' +
+            huSection(HU_SECTIONS[HU_SECTIONS.length - 1]) +
             '<div id="huDupBand" style="display:none;margin:10px 0"></div>' +
             '<div class="hu-btns"><button class="btn-gold" id="huSend">Submit hunt</button>' +
               '<button class="minibtn" id="huDupBtn">Check for duplicates</button>' +
               '<button class="minibtn" id="huClear">Clear form</button>' +
               '<span class="hu-hint" style="margin-top:0">Nothing is listed until Management approves it.</span></div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="card ideas enter d2" style="margin-top:16px"><div class="hd">Projected profit ' +
-          '<span class="hint">Your own projection, live as you type</span></div>' +
-          '<div class="bd">' +
-            '<div class="hu-grid"><div class="field"><label>Shipping to us (optional)</label>' +
-              '<input class="hu-in" id="huShip" type="text" inputmode="decimal" autocomplete="off">' +
-              '<div class="hu-hint">Added to the source price before profit and ROI.</div></div></div>' +
-            '<div id="huCalcBody"></div>' +
-            '<div class="hu-calc-note">This is the projected profit of the item you are hunting — the one profit ' +
-              'figure hunting shows. Live account earnings stay with Management. No account is chosen yet, so the ' +
-              'default eBay fee rates are used; the figure is re-priced against the real account at approval.</div>' +
           '</div>' +
         '</div>' +
         /* 25 Dec 2026 (owner: "wrap these up; if it adds no value here, remove it"): kept, closed, because it is where a
@@ -30416,45 +30453,470 @@ VIEWS.dashboard = {
       }).join('');
     }
   }
-  /* the Terapeak panel: the three graphs (30 days, 90 days, 2 years) and their headline numbers, each opening Terapeak */
-  function huAfTerapeak(tp) {
-    var host = huEl('huAfTp'); if (!host) { return; }
-    if (!tp) { host.innerHTML = ''; host.style.display = 'none'; return; }
-    var g = function (n) { return n == null ? '—' : Math.round(n).toLocaleString('en-GB'); };
-    var m = function (n) { return n == null ? '—' : '£' + Number(n).toFixed(2); };
-    var card = function (lbl, r) {
-      if (!r) { return '<div class="hu-tp-card"><div class="hu-tp-h">' + lbl + '</div><div class="hu-tp-none">not read</div></div>'; }
-      return '<div class="hu-tp-card"><div class="hu-tp-h">' + lbl + (r.url ? ' <a class="hu-chip" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">Open in Terapeak</a>' : '') + '</div>' +
-        (r.img ? '<a href="' + esc(r.img) + '" target="_blank" rel="noopener noreferrer"><img class="hu-tp-img" src="' + esc(r.img) + '" alt="Terapeak graph, ' + lbl + '" loading="lazy"></a>' : '<div class="hu-tp-none">no graph image</div>') +
-        '<div class="hu-tp-n"><span><b>' + g(r.sold) + '</b> sold</span><span><b>' + m(r.avg) + '</b> avg</span><span><b>' + (r.str == null ? '—' : r.str.toFixed(1) + '%') + '</b> sell-through</span><span><b>' + g(r.sellers) + '</b> sellers</span></div></div>';
-    };
-    /* the decision read-out: what the numbers mean, each worked from Terapeak's own figures */
-    var a = tp.r30, b = tp.r90, c = tp.r730, rows = [];
-    if (a && b && a.sold != null && b.sold) {
-      var pace = a.sold / (b.sold / 3);
-      rows.push(['Demand trend', (pace >= 1.15 ? 'Rising' : pace <= 0.85 ? 'Falling' : 'Steady') + ' — last 30 days ' + g(a.sold) + ' sold vs ' + g(b.sold / 3) + '/month over 90 days (' + (pace >= 1 ? '+' : '') + Math.round((pace - 1) * 100) + '%)']);
-    }
-    if (c && c.sold != null && b && b.sold != null) {
-      var yr = c.sold / 24;
-      rows.push(['Season check', 'last 90 days ' + g(b.sold / 3) + '/month vs the 2-year average ' + g(yr) + '/month (' + (b.sold / 3 >= yr ? '+' : '') + Math.round((b.sold / 3 / (yr || 1) - 1) * 100) + '%)']);
-    }
-    if (a && a.sold != null && a.sellers) {
-      rows.push(['Competition', g(a.sellers) + ' sellers shared ' + g(a.sold) + ' sales in 30 days — ' + (a.sold / a.sellers).toFixed(1) + ' sales per seller' +
-        (a.top && a.top.length ? '; the top seller took ' + Math.round(a.top[0].sold / a.sold * 100) + '%' : '')]);
-    }
-    if (tp.best5_price != null) {
-      rows.push(['Price buyers pay', m(tp.best5_price) + ' = the sales-weighted price of the 5 best sellers (' + g(tp.best5_sold) + ' of the 30-day sales)' +
-        (a && a.avg != null ? '; market average ' + m(a.avg) : '') + (a && a.free_ship != null ? '; ' + Math.round(a.free_ship) + '% offer free postage' : '')]);
-    }
-    var tops = (a && a.top || []).slice(0, 5).map(function (t) {
-      return '<a class="hu-chip" href="' + esc(t.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(t.title) + '">' + g(t.sold) + ' sold · ' + m(t.price) + '</a>';
-    }).join('');
-    host.style.display = '';
-    host.innerHTML = '<div class="hu-tp-t">Terapeak · "' + esc(tp.keyword || '') + '" · eBay UK</div>' +
-      (rows.length ? '<div class="hu-tp-read">' + rows.map(function (r) { return '<div><b>' + r[0] + '</b> ' + esc(r[1]) + '</div>'; }).join('') + '</div>' : '') +
-      (tops ? '<div class="hu-src" style="margin:0 0 8px"><span class="hu-src-k">Top 5 sellers, 30 days</span>' + tops + '</div>' : '') +
-      '<div class="hu-tp-grid">' + card('Last 30 days', tp.r30) + card('Last 90 days', tp.r90) + card('Last 2 years', tp.r730) + '</div>';
+  /* ================= THE DECISION BRIEF (26 Dec 2026, owner's six-part request) =================
+     Under the two links: the verdict, the Terapeak charts with what each period says and one concluding principle,
+     the prime listing's own sales history (eBay's purchase-history page and the Demand Insights panel on it), the
+     life cycle, the crowding and the room above the market. Lower down, before the Comment box: the ways to sell
+     (CPC, General, each in a sale event) at their price, + £2 and + £3, worked by the hunters' calculator.
+     Everything comes from ONE engine read (huntBrief): this page only draws. */
+  var HU_BR = { ctx: {}, d: null, sig: '', psig: '', at: 0, seq: 0, t: 0, poll: 0, until: 0, period: 'r90', col: '', pct: 5, plots: {}, idle: '', shipSet: '' };
+  var HB_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], HB_DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function hbN(n) { return n == null || !isFinite(n) ? '\u2014' : Math.round(n).toLocaleString('en-GB'); }
+  function hbM(n) { return n == null || !isFinite(n) ? '\u2014' : (Number(n) < 0 ? '-' : '') + '\u00a3' + Math.abs(Number(n)).toFixed(2); }
+  function hbP(x, signed) { if (x == null || !isFinite(x)) { return '\u2014'; } var v = Math.round(x * 100); return (signed && v > 0 ? '+' : '') + v + '%'; }
+  /* a date i days after t0 (YYYY-MM-DD): 0 = "15 Nov", 1 = "Sat 15 Nov", 2 = "15 Nov 2026", 3 = "Nov 26" */
+  function hbDay(t0, i, how) {
+    var d = new Date(Date.parse(t0 + 'T12:00:00Z') + i * 864e5), dm = d.getUTCDate() + ' ' + HB_MON[d.getUTCMonth()];
+    return how === 1 ? HB_DOW[d.getUTCDay()] + ' ' + dm : how === 2 ? dm + ' ' + d.getUTCFullYear() : how === 3 ? HB_MON[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2) : dm;
   }
+  function hbWhen(iso) { var t = Date.parse(iso || ''); if (!isFinite(t)) { return ''; } try { return new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function hbTone(t) { return '<i class="hb-t ' + (t === 'up' ? 'up">\u25B2' : t === 'down' ? 'down">\u25BC' : t === 'flat' ? 'flat">\u25CF' : '">\u2022') + '</i>'; }
+  function hbTile(k, v, sub) { return '<div class="hb-tile"><span class="k">' + esc(k) + '</span><b>' + esc(v) + '</b>' + (sub ? '<span class="s">' + esc(sub) + '</span>' : '') + '</div>'; }
+  function hbHow(key, title, lines) { return '<details class="hb-how" data-keep="' + key + '"><summary>' + esc(title) + '</summary><ul>' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></details>'; }
+  function hbLink(url, text) { return /^https:\/\//.test(String(url || '')) ? '<a class="hu-chip" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a>' : ''; }
+  function hbNice(max) {
+    if (!(max > 0)) { return { top: 1, step: 1 }; }
+    var raw = max / 4, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), n = raw / mag, step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+    return { top: Math.ceil(max / step - 1e-9) * step, step: step };
+  }
+  function hbTickN(v, top) { return top >= 10000 ? (Math.round(v / 100) / 10) + 'K' : (Math.round(v * 100) / 100).toLocaleString('en-GB'); }
+  function hbTickM(v) { return '\u00a3' + (Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : v.toFixed(2)); }
+
+  /* one plot: stacked panels on ONE shared x (never two scales in one panel), a crosshair that finds the x, one tooltip
+     that lists every series, a legend when there are two or more series, and the same figures as a table */
+  function hbPlot(id, o) {
+    var W = 760, L = 50, R = 14, n = o.x.length, slot = (W - L - R) / Math.max(1, n), y = 4, out = [], rows = [], legend = [], xc = function (j) { return L + slot * (j + 0.5); };
+    var top0 = 0, botN = 0;
+    o.panels.forEach(function (p, pi) {
+      var top = y + 18, h = p.h, bot = top + h, vals = [], base = 0, hi, nice, t, gy;
+      p.series.forEach(function (s) { s.v.forEach(function (v) { if (v != null && isFinite(v)) { vals.push(v); } }); });
+      (p.refs || []).forEach(function (r) { vals.push(r.y); });
+      var mx = vals.length ? Math.max.apply(null, vals) : 1, mn = vals.length ? Math.min.apply(null, vals) : 0;
+      if (p.zero) { nice = hbNice(mx); hi = nice.top; }
+      else { nice = hbNice((mx - mn) || mx || 1); base = Math.floor(mn / nice.step + 1e-9) * nice.step; hi = Math.ceil(mx / nice.step - 1e-9) * nice.step; if (hi <= base) { hi = base + nice.step; } }
+      var ys = function (v) { return bot - (v - base) / (hi - base) * h; };
+      if (!pi) { top0 = top; } botN = bot;
+      out.push('<text class="hb-pt" x="' + L + '" y="' + (y + 11) + '">' + esc(p.title) + '</text>');
+      for (t = base; t <= hi + nice.step / 1000; t += nice.step) {
+        gy = Math.round(ys(t) * 10) / 10;
+        out.push('<line class="hb-g" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '"/><text class="hb-ax" x="' + (L - 6) + '" y="' + (gy + 3.5) + '" text-anchor="end">' + esc(p.fmt(t, hi)) + '</text>');
+      }
+      (o.bands || []).forEach(function (b) {
+        var x0 = xc(b.i0) - slot / 2, x1 = xc(b.i1) + slot / 2;
+        out.push('<rect x="' + x0.toFixed(1) + '" y="' + top + '" width="' + (x1 - x0).toFixed(1) + '" height="' + h + '" style="fill:var(--hb-grid)"/>');
+        if (!pi && b.label) { out.push('<text class="hb-ax" x="' + (x1 - 4).toFixed(1) + '" y="' + (top + 12) + '" text-anchor="end">' + esc(b.label) + '</text>'); }
+      });
+      p.series.forEach(function (s) {
+        var col = 'var(--hb-' + (s.c || 's1') + ')', d = '', pen = false, i, v, x, yy, first = -1, last = -1;
+        if (s.kind === 'bar') {
+          var bw = Math.min(24, Math.max(1.5, slot - 2)), rr = Math.min(4, bw / 2);
+          for (i = 0; i < n; i++) {
+            v = s.v[i]; if (v == null || !(v > 0)) { continue; }
+            x = xc(i) - bw / 2; yy = ys(v); var hh = Math.max(1, bot - yy), r2 = Math.min(rr, hh);
+            out.push('<path d="M' + x.toFixed(1) + ' ' + bot + 'V' + (yy + r2).toFixed(1) + 'q0 -' + r2.toFixed(1) + ' ' + r2.toFixed(1) + ' -' + r2.toFixed(1) + 'h' + (bw - 2 * r2).toFixed(1) + 'q' + r2.toFixed(1) + ' 0 ' + r2.toFixed(1) + ' ' + r2.toFixed(1) + 'V' + bot + 'z" style="fill:' + (s.hl && !s.hl(i) ? 'var(--hb-mute)' : col) + ';opacity:' + (s.soft ? '.42' : '1') + '"/>');
+          }
+        } else {
+          for (i = 0; i < n; i++) {
+            v = s.v[i]; if (v == null || !isFinite(v)) { pen = false; continue; }
+            d += (pen ? 'L' : 'M') + xc(i).toFixed(1) + ' ' + ys(v).toFixed(1); pen = true; if (first < 0) { first = i; } last = i;
+          }
+          if (s.kind === 'area' && first >= 0) { out.push('<path d="' + d + 'L' + xc(last).toFixed(1) + ' ' + bot + 'L' + xc(first).toFixed(1) + ' ' + bot + 'z" style="fill:' + col + ';opacity:.1"/>'); }
+          if (d) { out.push('<path d="' + d + '" fill="none" stroke-linejoin="round" stroke-linecap="round" style="stroke:' + col + ';stroke-width:' + (s.kind === 'dash' ? '1.5' : '2') + (s.kind === 'dash' ? ';stroke-dasharray:6 4' : '') + '"/>'); }
+        }
+        rows.push({ name: s.name, v: s.v, vf: p.vf, kc: (s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') });
+        legend.push('<span><i class="hb-k ' + (s.kind === 'bar' ? 'bar ' : s.kind === 'dash' ? 'dash ' : '') + (s.c || 's1') + '"></i>' + esc(s.name) + '</span>');
+      });
+      (p.refs || []).forEach(function (r) {
+        gy = ys(r.y).toFixed(1);
+        out.push('<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" style="stroke:var(--text-2);stroke-width:1.5;stroke-dasharray:6 4"/><text class="hb-ax" x="' + (W - R - 2) + '" y="' + (Number(gy) - 4) + '" text-anchor="end" style="fill:var(--text-2)">' + esc(r.label) + '</text>');
+      });
+      (p.vrefs || []).forEach(function (r, k) {
+        var vx = (L + slot * r.at).toFixed(1);
+        out.push('<line x1="' + vx + '" x2="' + vx + '" y1="' + top + '" y2="' + bot + '" style="stroke:var(--text-2);stroke-width:1.5;stroke-dasharray:6 4"/><text class="hb-ax" x="' + (Number(vx) + (r.left ? -4 : 4)) + '" y="' + (top + 10 + k * 12) + '"' + (r.left ? ' text-anchor="end"' : '') + ' style="fill:var(--text-2)">' + esc(r.label) + '</text>');
+      });
+      (p.marks || []).forEach(function (m) {
+        if (m.i < 0 || m.v == null) { return; }
+        var mx2 = xc(m.i), my = ys(m.v), end = mx2 > W - 150;
+        out.push('<circle cx="' + mx2.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="4" style="fill:var(--hb-' + (m.c || 's1') + ');stroke:var(--bg1);stroke-width:2"/><text class="hb-ax" x="' + (mx2 + (end ? -8 : 8)).toFixed(1) + '" y="' + Math.max(top + 9, my - 6).toFixed(1) + '"' + (end ? ' text-anchor="end"' : '') + ' style="fill:var(--text)">' + esc(m.text) + '</text>');
+      });
+      y = bot + 8;
+    });
+    (o.xt || []).forEach(function (i) { if (i >= 0 && i < n) { out.push('<text class="hb-ax" x="' + xc(i).toFixed(1) + '" y="' + (botN + 14) + '" text-anchor="middle">' + esc(o.x[i]) + '</text>'); } });
+    var H = botN + 20;
+    out.push('<line class="hb-cross" x1="0" x2="0" y1="' + top0 + '" y2="' + botN + '" style="display:none"/>');
+    HU_BR.plots[id] = { W: W, L: L, R: R, slot: slot, n: n, xl: o.xl || o.x, rows: rows };
+    var tbl = '<details class="hb-tbl" data-keep="tbl-' + id + '"><summary>The figures as a table</summary><div class="scroll"><table><thead><tr><th>' + esc(o.xname || '') + '</th>' + rows.map(function (r) { return '<th>' + esc(r.name) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      o.x.map(function (lab, i) { return '<tr><td>' + esc((o.xl || o.x)[i]) + '</td>' + rows.map(function (r) { var v = r.v[i]; return '<td>' + (v == null || !isFinite(v) ? '' : esc(r.vf(v))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
+    return '<div class="hb-plot" data-plot="' + id + '">' + (legend.length > 1 ? '<div class="hb-leg">' + legend.join('') + '</div>' : '') +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" tabindex="0" aria-label="' + esc(o.label || '') + '">' + out.join('') + '</svg><div class="hb-tip" style="display:none"></div>' + (o.note ? '<div class="hu-hint" style="margin-top:2px">' + esc(o.note) + '</div>' : '') + tbl + '</div>';
+  }
+  function hbWire(host) {
+    var list = host.querySelectorAll('.hb-plot'), i;
+    for (i = 0; i < list.length; i++) {
+      (function (el) {
+        var spec = HU_BR.plots[el.getAttribute('data-plot')], svg = el.querySelector('svg'), tip = el.querySelector('.hb-tip'), cross = el.querySelector('.hb-cross'), cur = -1;
+        if (!spec || !svg || !tip || !cross) { return; }
+        var hide = function () { cross.style.display = 'none'; tip.style.display = 'none'; cur = -1; };
+        var show = function (idx) {
+          idx = Math.max(0, Math.min(spec.n - 1, idx)); cur = idx;
+          var x = spec.L + spec.slot * (idx + 0.5);
+          cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.style.display = '';
+          while (tip.firstChild) { tip.removeChild(tip.firstChild); }
+          var h = document.createElement('div'); h.className = 'hb-tip-h'; h.textContent = spec.xl[idx]; tip.appendChild(h);
+          var any = false;
+          spec.rows.forEach(function (r) {
+            var v = r.v[idx]; if (v == null || !isFinite(v)) { return; }
+            var row = document.createElement('div'), key = document.createElement('i'), b = document.createElement('b'), s = document.createElement('span');
+            row.className = 'hb-tip-r'; key.className = 'hb-k ' + r.kc; b.textContent = r.vf(v); s.textContent = r.name;
+            row.appendChild(key); row.appendChild(b); row.appendChild(s); tip.appendChild(row); any = true;
+          });
+          if (!any) { var e0 = document.createElement('div'); e0.className = 'hb-tip-r'; e0.textContent = 'no sales'; tip.appendChild(e0); }
+          tip.style.display = '';
+          var r = svg.getBoundingClientRect(), er = el.getBoundingClientRect(), left = (x / spec.W) * r.width + (r.left - er.left), tw = tip.offsetWidth;
+          tip.style.left = Math.max(0, Math.min(er.width - tw, left + (left + tw + 16 > er.width ? -tw - 12 : 12))) + 'px';
+          tip.style.top = (r.top - er.top + 20) + 'px';
+        };
+        svg.addEventListener('pointermove', function (e) {
+          var r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) * spec.W / Math.max(1, r.width);
+          if (vx < spec.L - 4 || vx > spec.W - spec.R + 4) { hide(); return; }
+          show(Math.floor((vx - spec.L) / spec.slot));
+        });
+        svg.addEventListener('pointerleave', hide);
+        svg.addEventListener('focus', function () { if (cur < 0) { show(spec.n - 1); } });
+        svg.addEventListener('blur', hide);
+        svg.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show((cur < 0 ? spec.n - 1 : cur) + (e.key === 'ArrowLeft' ? -1 : 1)); }
+          else if (e.key === 'Escape') { hide(); }
+        });
+      })(list[i]);
+    }
+  }
+
+  /* ---- what the brief is asked about: the keyword and listing of the last research, and the boxes of the form ---- */
+  function huBrItem() {
+    var v = huStr((huEl('huAfEbay') || {}).value) || huValue('Ebay Link'), m = v.match(/\/itm\/(?:[^\/?#]*\/)?(\d{9,15})/) || v.match(/(?:^|\D)(\d{12})(?:\D|$)/);
+    return m ? m[1] : '';
+  }
+  function huBrParams() {
+    var item = huBrItem(), c = HU_BR.ctx || {};
+    var kw = (c.keyword && (!item || !c.item || c.item === item)) ? c.keyword : (huAfPhrase() || huValue('Main Keyword Terapeak link').replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').toLowerCase());
+    if (/^https?:/i.test(kw)) { kw = ''; }
+    return { keyword: kw.slice(0, 60), item_id: item, their: huValue('Prime Competitor Selling Price'), their_ship: huStr((huEl('huTheirShip') || {}).value), cost: huValue('Source Price'),
+      cost_ship: huStr((huEl('huShip') || {}).value), own: huValue('E-Bey Caluclator + £4'), category: huValue('Category'), title: huValue('Title').slice(0, 120), listings: huValue('Total Competitors on main keyword'), sale_pct: HU_BR.pct };
+  }
+  /* every auto-fill answer names the keyword it researched and the prime listing: the brief follows that */
+  function huBrCtx(d) {
+    if (!d) { return; }
+    HU_BR.ctx = { keyword: huStr(d.keyword), item: huStr(d.item_id), prime: d.prime || null };
+    HU_BR.until = Date.now() + 5 * 60000;
+    var sh = huEl('huTheirShip'), p = d.prime;
+    if (sh && p && p.ship != null && (huStr(sh.value) === '' || huStr(sh.value) === HU_BR.shipSet)) { sh.value = Number(p.ship) > 0 ? Number(p.ship).toFixed(2) : '0'; HU_BR.shipSet = sh.value; }
+    huBrSoon(120, true);
+  }
+  function huBrSoon(ms, force) {
+    clearTimeout(HU_BR.t);
+    HU_BR.t = setTimeout(function () { huBrNow(force); }, ms == null ? 500 : ms);
+  }
+  function huBrNow(force) {
+    if (!huEl('huCalcBody')) { return; }
+    var p = huBrParams(), sig = JSON.stringify(p);
+    if (!p.keyword && !p.item_id && !huStr(p.their) && !huStr(p.cost)) { HU_BR.seq++; HU_BR.d = null; HU_BR.err = ''; HU_BR.psig = ''; clearTimeout(HU_BR.poll); huBrRender(); return; }
+    if (!force && sig === HU_BR.psig && HU_BR.d) { return; }
+    var seq = ++HU_BR.seq; HU_BR.psig = sig; HU_BR.at = Date.now();
+    api('huntBrief', p).then(function (d) {
+      if (seq !== HU_BR.seq) { return; }
+      HU_BR.d = d; HU_BR.err = ''; huBrRender();
+      /* what is still on its way (Terapeak, the purchase history, the page picture) is looked for every 6 s, for 5 minutes */
+      clearTimeout(HU_BR.poll);
+      var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err) || (d.item_id && d.hist && !(d.shot && d.shot.page));
+      if (want && Date.now() < HU_BR.until) { HU_BR.poll = setTimeout(function () { if (huEl('huCalcBody')) { huBrNow(true); } }, document.hidden ? 20000 : 6000); }
+    }).catch(function (e) { if (seq === HU_BR.seq) { HU_BR.err = (e && e.message) || 'no answer'; huBrRender(); } });
+  }
+  function huBrReset() { HU_BR.ctx = {}; HU_BR.d = null; HU_BR.err = ''; HU_BR.psig = ''; HU_BR.sig = ''; HU_BR.col = ''; HU_BR.shipSet = ''; HU_BR.seq++; clearTimeout(HU_BR.poll); var sh = huEl('huTheirShip'); if (sh) { sh.value = ''; } huBrRender(); }
+
+  /* ---- section: the market charts (Terapeak) with what each period says ---- */
+  var HB_PERIODS = [['r30', '30 days'], ['r60', '60 days'], ['r90', '90 days'], ['r365', '12 months'], ['r730', '2 years']];
+  function hbMarketPlot(d) {
+    var tp = d.tp, per = HU_BR.period, cut = tp.cut || {}, life = d.life || {}, x = [], xl = [], xt = [], q = [], av = [], pr = [], ly = [], fc = [], i, j, s, c, from, bands = [], unit, series, pk = -1;
+    var daily = per === 'r30' || per === 'r60' || per === 'r90';
+    if (daily) {
+      s = tp.s90; c = cut.d; if (!s || !c) { return ''; }
+      from = per === 'r90' ? c[0] : Math.max(c[0], c[1] - (per === 'r30' ? 29 : 59));
+      for (i = from; i <= c[1]; i++) {
+        x.push(hbDay(s.t0, i)); xl.push(hbDay(s.t0, i, 1)); q.push(Number(s.q[i]) || 0);
+        pr.push(s.q[i] > 0 && s.a && s.a[i] != null ? Number(s.a[i]) : null);
+        if (i - 6 >= c[0]) { var t = 0; for (j = i - 6; j <= i; j++) { t += Number(s.q[j]) || 0; } av.push(t / 7); } else { av.push(null); }
+      }
+      for (i = x.length - 1; i >= 0; i -= (per === 'r30' ? 7 : 14)) { xt.push(i); }
+      unit = 'Sold a day';
+      series = [{ name: 'Sold that day', kind: 'bar', c: 's1', soft: 1, v: q }, { name: '7-day average', kind: 'line', c: 's1', v: av }];
+    } else {
+      s = tp.s730; c = cut.w; if (!s || !c) { return ''; }
+      from = per === 'r365' ? Math.max(c[0], c[1] - 51) : c[0];
+      var num = function (k) { return k >= c[0] && k <= c[1] ? (Number(s.q[k]) || 0) : null; };
+      for (i = from; i <= c[1]; i++) {
+        x.push(hbDay(s.t0, i * 7, 3)); xl.push('Week of ' + hbDay(s.t0, i * 7, 2)); q.push(num(i));
+        pr.push(s.q[i] > 0 && s.a && s.a[i] != null ? Number(s.a[i]) : null); ly.push(num(i - 52)); fc.push(null);
+      }
+      var nAct = x.length;
+      if (life.next && life.next.length) {
+        fc[nAct - 1] = q[nAct - 1];
+        for (j = 0; j < life.next.length; j++) { x.push(hbDay(s.t0, (c[1] + 1 + j) * 7, 3)); xl.push('Week of ' + hbDay(s.t0, (c[1] + 1 + j) * 7, 2) + ' (estimate)'); q.push(null); pr.push(null); ly.push(num(c[1] + 1 + j - 52)); fc.push(Number(life.next[j]) || 0); }
+        bands.push({ i0: nAct, i1: x.length - 1, label: 'estimate' });
+      }
+      for (i = 0; i < x.length; i += (per === 'r365' ? 9 : 13)) { xt.push(i); }
+      unit = 'Sold a week';
+      series = [{ name: 'Sold that week', kind: 'area', c: 's1', v: q }];
+      /* the marked best week is the best of what is drawn as "sold", never an estimate */
+      if (ly.some(function (v) { return v != null; })) { series.push({ name: 'Same week a year earlier', kind: 'dash', c: 'mute', v: ly }); }
+      if (bands.length) { series.push({ name: 'Estimate, next 13 weeks', kind: 'dash', c: 's1', v: fc }); }
+    }
+    for (i = 0; i < q.length; i++) { if (q[i] != null && (pk < 0 || q[i] > q[pk])) { pk = i; } }
+    var prices = pr.filter(function (v) { return v != null; }), pmn = prices.length ? Math.min.apply(null, prices) : 0, pmx = prices.length ? Math.max.apply(null, prices) : 0;
+    var refs = (d.their > 0 && prices.length && d.their >= pmn * 0.6 && d.their <= pmx * 1.6) ? [{ y: d.their, label: 'the prime listing ' + hbM(d.their) }] : [];
+    return hbPlot('mkt', { x: x, xl: xl, xt: xt, xname: daily ? 'Day' : 'Week', bands: bands, label: 'Terapeak, ' + unit.toLowerCase() + ' and the average sold price',
+      note: daily ? 'Whole days only: today so far is left out.' : 'Whole weeks only: the running week is left out.' + (bands.length ? ' The estimate is what the same 13 weeks sold a year ago, at this year\u2019s level (' + (life.factor != null ? life.factor + ' times last year' : 'scaled') + ').' : ''),
+      panels: [{ title: unit, h: 150, zero: true, fmt: hbTickN, vf: hbN, series: series, marks: pk >= 0 ? [{ i: pk, v: q[pk], text: (daily ? 'best day ' : 'best week ') + hbN(q[pk]) }] : [] },
+        { title: 'Average sold price', h: 78, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average sold price', kind: 'line', c: 's2', v: pr }], refs: refs }] });
+  }
+  function hbMarket(d) {
+    var tp = d.tp, per = HU_BR.period, r = tp[per] || {}, f = (d.find && d.find[per]) || [], tiles = '';
+    var boxes = HB_PERIODS.map(function (p) { return '<button type="button" class="hb-box' + (p[0] === per ? ' on' : '') + '" data-hb-per="' + p[0] + '">' + p[1] + '</button>'; }).join('');
+    tiles += hbTile('Sold', hbN(r.sold), r.derived ? 'added up from the daily / weekly series' : '');
+    if (r.avg != null) { tiles += hbTile('Average sold price', hbM(r.avg)); }
+    if (r.str != null) { tiles += hbTile('Sell-through', Number(r.str).toFixed(1) + '%', 'of the listings sold'); }
+    if (r.sellers != null) { tiles += hbTile('Sellers', hbN(r.sellers), r.sold && r.sellers ? (r.sold / r.sellers).toFixed(1) + ' sales each' : ''); }
+    if (r.free_ship != null) { tiles += hbTile('Free postage', Math.round(r.free_ship) + '%', 'of the sales'); }
+    var con = d.find || {};
+    return '<div class="hb-sec"><h4>The market <span>Terapeak \u00b7 \u201c' + esc(tp.keyword || d.keyword) + '\u201d \u00b7 eBay UK' + (tp.at ? ' \u00b7 read ' + esc(hbWhen(tp.at)) : '') + '</span>' + hbLink(r.url, 'Open in Terapeak') + '</h4>' +
+      '<div class="hb-boxes">' + boxes + '</div><div class="hb-tiles">' + tiles + '</div>' + hbMarketPlot(d) +
+      (f.length ? '<div class="hb-find"><div class="hb-find-h">What these ' + esc((HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') + ' say</div>' + f.map(function (it) { return '<div>' + hbTone(it.tone) + '<b>' + esc(it.k) + '.</b> ' + esc(it.v) + '</div>'; }).join('') + '</div>' : '') +
+      (con.principle ? '<div class="hb-prin"><b>The conclusion of all five periods</b>' + esc((con.conclude || []).join(' ')) + '<div class="hb-prin-p">' + esc(con.principle) + '</div></div>' : '') +
+      hbHow('how-mkt', 'How the charts are read', ['30, 60 and 90 days come from Terapeak\u2019s daily series; 12 months and 2 years from its weekly series. Part-days and part-weeks are left out.',
+        'Up or down means a change of 10% or more; a price moving under 5% is \u201cholding\u201d.',
+        'A season = the best 13 weeks in a row hold 40% or more of the year\u2019s sales (some lift from 31%; an even year would be 25%).',
+        'The estimate for the next 13 weeks = what those weeks sold a year ago, times this year\u2019s level against last year\u2019s (kept between half and double).',
+        'The grey dashed line on the 12-month and 2-year charts is the same week one year earlier; the shaded end is the estimate.']) + '</div>';
+  }
+
+  /* ---- section: the prime listing's own sales history (eBay's purchase-history page + the Demand Insights panel) ---- */
+  function hbHistory(d) {
+    var h = d.hist, pn = d.panel, sh = d.shot || {}, tpp = d.tp_prime, body = '';
+    if (!d.item_id) { return ''; }
+    var head = '<h4>The prime listing\u2019s own sales <span>eBay\u2019s purchase history of item ' + esc(d.item_id) + (h && h.at ? ' \u00b7 read ' + esc(hbWhen(new Date(h.at).toISOString())) : '') + '</span>' + hbLink('https://www.ebay.co.uk/bin/purchaseHistory?item=' + d.item_id, 'Open the page on eBay') + '</h4>';
+    if (!h) {
+      body = '<div class="hu-hint" style="margin-top:0">' + (d.hist_err ? 'eBay\u2019s purchase history could not be read: ' + esc(d.hist_err) + '.' : 'Being read in the Terapeak Chrome, together with Terapeak. It lands here by itself.') + '</div>' +
+        (tpp ? '<div class="hb-tiles">' + hbTile('Sold in 30 days', hbN(tpp.sold), 'Terapeak\u2019s own count' + (tpp.rank ? ' \u00b7 number ' + tpp.rank + ' of the keyword' : '')) + '</div>' : '');
+      return '<div class="hb-sec">' + head + body + '</div>';
+    }
+    var win = (h.win || []).map(function (w) { return hbTile(w.d === 1 ? 'Last 24 hours' : 'Last ' + w.d + ' days', hbN(w.units) + (w.full ? '' : '+') + ' sold', hbN(w.orders) + (w.full ? '' : '+') + (w.orders === 1 ? ' order' : ' orders')); }).join('');
+    var t = h.trend || {}, tone = t.read === 'rising' ? 'up' : t.read === 'falling' ? 'down' : 'flat';
+    var perf = hbTile('A day', h.per_day == null ? '\u2014' : Number(h.per_day).toFixed(2), 'over the ' + (h.rolling ? Number(h.covered).toFixed(1) + ' days the list covers' : '90 days eBay keeps')) +
+      hbTile('A week', h.per_week == null ? '\u2014' : Number(h.per_week).toFixed(1)) + hbTile('A month', h.per_month == null ? '\u2014' : Number(h.per_month).toFixed(1)) +
+      hbTile('Since the last sale', h.since_h == null ? '\u2014' : h.since_h < 48 ? h.since_h + ' hours' : Math.round(h.since_h / 24) + ' days') +
+      (h.price && h.price.n ? hbTile('Price paid', hbM(h.price.avg), 'median ' + hbM(h.price.median) + ' \u00b7 ' + hbM(h.price.min) + ' to ' + hbM(h.price.max)) + hbTile('Price swing', Number(h.price.vol).toFixed(1) + '%', 'spread of the prices paid') : '') +
+      hbTile(h.rolling ? 'On the list' : 'On record', hbN(h.total_units) + ' sold', hbN(h.total_orders) + ' orders' + (h.listed_days ? (h.rolling ? ' \u00b7 reaching back ' : ' \u00b7 first sale ') + hbN(h.listed_days) + ' days' + (h.rolling ? '' : ' ago') : '')) +
+      (h.offers && h.offers.accepted ? hbTile('Sold by offer', hbN(h.offers.units), hbN(h.offers.accepted) + ' offers accepted, price not published') : '') +
+      (tpp ? hbTile('Terapeak, 30 days', hbN(tpp.sold), 'its own count' + (tpp.rank ? ' \u00b7 number ' + tpp.rank + ' of the keyword' : '')) : '');
+    var plot = '';
+    if (h.daily && h.daily.q && h.daily.q.length > 1) {
+      var x = [], xl = [], xt = [], i, n = h.daily.q.length;
+      for (i = 0; i < n; i++) { x.push(hbDay(h.daily.t0, i)); xl.push(hbDay(h.daily.t0, i, 1)); }
+      for (i = n - 1; i >= 0; i -= Math.max(1, Math.round(n / 7))) { xt.push(i); }
+      plot = hbPlot('hist', { x: x, xl: xl, xt: xt, xname: 'Day (UK)', label: 'Units the prime listing sold each day',
+        panels: [{ title: 'Sold each day (UK days)', h: 110, zero: true, fmt: hbTickN, vf: hbN, series: [{ name: 'Sold that day', kind: 'bar', c: 's1', v: h.daily.q }] }] });
+    }
+    var vars = (h.vars || []).length ? '<div class="hb-find"><div class="hb-find-h">Best-selling options' + (h.var_n ? ' (of ' + h.var_n + ')' : '') + '</div>' + (function () {
+      var mx = Math.max.apply(null, h.vars.map(function (v) { return v.units; })) || 1;
+      return h.vars.map(function (v) { return '<div class="hb-hbar"><span>' + esc(v.name) + '</span><i><u style="width:' + Math.max(3, Math.round(v.units / mx * 100)) + '%"></u></i><b>' + hbN(v.units) + '</b></div>'; }).join('');
+    })() + '</div>' : '';
+    var note = h.rolling ? '<div class="hb-find"><div>' + hbTone('') + 'eBay lists only this listing\u2019s latest ' + hbN(h.orders) + ' purchases; they reach back ' + Number(h.covered).toFixed(1) + ' days. A figure with a + is \u201cat least\u201d; at this pace it sells about <b>' + hbN(h.est30) + '</b> a month.</div></div>' : '';
+    var trend = t.read && t.read !== 'thin' ? '<div class="hb-find"><div>' + hbTone(tone) + '<b>Direction.</b> Its last ' + t.days + ' days sold ' + hbN(t.now) + ' against ' + hbN(t.before) + ' in the ' + t.days + ' before: ' + esc(t.read) + (t.pct != null ? ' (' + hbP(t.pct, true) + ')' : '') + '.</div></div>' : '';
+    var ext = pn ? '<div class="hb-ext"><b>The extension\u2019s own panel (Demand Insights)</b><span>score ' + esc(String(pn.score == null ? '\u2014' : pn.score)) + ' / 100' + (pn.status ? ' \u00b7 ' + esc(pn.status) : '') + '</span>' +
+      '<details class="hb-how" data-keep="ext-kpi"><summary>Its figures, as it shows them</summary><div class="hb-kpi">' + (pn.kpi || []).map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b>' + (k[2] ? '<em>' + esc(k[2]) + '</em>' : '') + '</div>'; }).join('') + '</div></details></div>' : '';
+    var pics = (sh.panel || sh.page) ? '<div class="hb-shot">' + (sh.panel ? '<a href="' + esc(sh.panel) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(sh.panel) + '" alt="The Demand Insights panel as it stood on the page" loading="lazy"></a>' : '') +
+      '<div class="hu-src" style="margin-top:6px"><span class="hu-src-k">Pictures' + (sh.at ? ' \u00b7 taken ' + esc(hbWhen(sh.at)) : '') + '</span>' + hbLink(sh.panel, 'Demand Insights panel') + hbLink(sh.page, 'The whole page') + '</div>' +
+      (sh.page ? '<details class="hb-how" data-keep="shot-page"><summary>Show the whole page here</summary><a href="' + esc(sh.page) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(sh.page) + '" alt="The purchase-history page as it stood" loading="lazy"></a></details>' : '') + '</div>'
+      : '<div class="hu-hint">The picture of the page and of its Demand Insights panel is taken in the Terapeak Chrome after the figures; it lands here by itself.</div>';
+    return '<div class="hb-sec">' + head + (h.title ? '<div class="hu-hint" style="margin:0 0 6px">' + esc(h.title) + (h.bin ? ' \u00b7 ' + esc(h.bin) : '') + (h.avail ? ' \u00b7 ' + esc(h.avail) : '') + '</div>' : '') +
+      '<div class="hb-tiles">' + win + '</div>' + note + '<div class="hb-tiles">' + perf + '</div>' + trend + plot + vars + ext + pics +
+      hbHow('how-hist', 'Where these figures come from', ['Every figure is counted from eBay\u2019s own purchase list of the listing (the page the \u201chistory\u201d link opens): each row is a sale with its time, quantity and price.',
+        'eBay keeps 90 days there, and for a fast seller only the latest hundred or so rows: a window the list does not fully cover is marked with a +.',
+        'The extension\u2019s panel counts the same rows; its score out of 100 is its own and is shown as it gives it.']) + '</div>';
+  }
+
+  /* ---- section: life cycle, crowding, room above the market, and what it could sell ---- */
+  function hbLifeCurve(pos, stage) {
+    var W = 360, H = 150, L = 8, R = 8, T = 18, B = 26, f = function (x) { var u = Math.sin(Math.PI * Math.pow(Math.min(1, x * 0.94), 0.82)); return 0.06 + 0.94 * Math.pow(Math.max(0, u), 1.35); };
+    var X = function (x) { return L + x * (W - L - R); }, Y = function (x) { return T + (1 - f(x)) * (H - T - B); }, d = '', i, zones = [[0, 0.2, 'Introduction', 'introduction'], [0.2, 0.44, 'Growth', 'growth'], [0.44, 0.8, 'Maturity', 'maturity'], [0.8, 1, 'Decline', 'decline']];
+    for (i = 0; i <= 60; i++) { d += (i ? 'L' : 'M') + X(i / 60).toFixed(1) + ' ' + Y(i / 60).toFixed(1); }
+    var z = zones.map(function (zn, k) {
+      var on = zn[3] === stage;
+      return (on ? '<rect x="' + X(zn[0]).toFixed(1) + '" y="' + T + '" width="' + (X(zn[1]) - X(zn[0])).toFixed(1) + '" height="' + (H - T - B) + '" style="fill:var(--hb-s1);opacity:.1"/>' : '') +
+        (k ? '<line class="hb-g" x1="' + X(zn[0]).toFixed(1) + '" x2="' + X(zn[0]).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/>' : '') +
+        '<text class="hb-ax" x="' + X((zn[0] + zn[1]) / 2).toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle"' + (on ? ' style="fill:var(--text);font-weight:800"' : '') + '>' + zn[2] + '</text>';
+    }).join('');
+    var mk = pos == null ? '' : '<circle cx="' + X(pos).toFixed(1) + '" cy="' + Y(pos).toFixed(1) + '" r="5" style="fill:var(--hb-s1);stroke:var(--bg1);stroke-width:2"/><text class="hb-ax" x="' + X(pos).toFixed(1) + '" y="' + (Y(pos) - 10).toFixed(1) + '" text-anchor="' + (pos > 0.75 ? 'end' : pos < 0.25 ? 'start' : 'middle') + '" style="fill:var(--text);font-weight:800">this keyword</text>';
+    return '<svg class="hb-fig" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Product life cycle: ' + esc(stage || 'not read') + '"><line class="hb-g" x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '"/>' + z +
+      '<path d="' + d + '" fill="none" style="stroke:var(--text-3);stroke-width:2" stroke-linecap="round"/>' + mk + '</svg>';
+  }
+  /* demand against crowding: where the keyword stands on the two things that decide whether a newcomer can grow in it */
+  function hbMap(d) {
+    var life = d.life || {}, sat = d.sat || {};
+    if (life.outlook == null || sat.crowd == null) { return ''; }
+    var W = 380, H = 200, L = 60, R = 10, T = 10, B = 30, pw = W - L - R, ph = H - T - B, px = L + Math.max(0, Math.min(1, sat.crowd)) * pw, oy = Math.max(0.4, Math.min(1.6, life.outlook)), py = T + (1.6 - oy) / 1.2 * ph, mid = T + (1.6 - 0.9) / 1.2 * ph, cx = L + 0.5 * pw;
+    /* a corner's two lines sit at the outer edge of their quarter, and move to its inner edge when the dot is on them */
+    var q = function (left, upper, t1, t2) {
+      var x = left ? L + 6 : W - R - 6, y0 = upper ? T : mid, y1 = upper ? mid : H - B, y = upper ? y0 + 14 : y1 - 18;
+      var mine = (left ? px < cx : px >= cx) && (upper ? py < mid : py >= mid);
+      if (mine && Math.abs(py - (y + 4)) < 24) { y = upper ? y1 - 18 : y0 + 14; }
+      return '<text class="hb-ax" x="' + x + '" y="' + y.toFixed(1) + '" text-anchor="' + (left ? 'start' : 'end') + '" style="fill:var(--text-2)">' + t1 + '</text><text class="hb-ax" x="' + x + '" y="' + (y + 12).toFixed(1) + '" text-anchor="' + (left ? 'start' : 'end') + '" style="font-weight:500">' + t2 + '</text>';
+    };
+    return '<svg class="hb-fig" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Demand over the next 13 weeks against how crowded the keyword is"><rect x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="none" class="hb-g"/>' +
+      '<line class="hb-g" x1="' + cx + '" x2="' + cx + '" y1="' + T + '" y2="' + (H - B) + '"/><line class="hb-g" x1="' + L + '" x2="' + (W - R) + '" y1="' + mid.toFixed(1) + '" y2="' + mid.toFixed(1) + '"/>' +
+      q(true, true, 'Holds, room to enter', 'build on it') + q(false, true, 'Holds, crowded', 'needs an edge') + q(true, false, 'Eases, room to enter', 'a short run') + q(false, false, 'Eases, crowded', 'leave it') +
+      '<text class="hb-ax" x="' + (L - 5) + '" y="' + (mid + 3.5).toFixed(1) + '" text-anchor="end">90%</text><text class="hb-ax" x="' + (L - 5) + '" y="' + (T + 9) + '" text-anchor="end">160%</text><text class="hb-ax" x="' + (L - 5) + '" y="' + (H - B) + '" text-anchor="end">40%</text>' +
+      '<text class="hb-ax" x="' + (L + pw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">open \u2190 how crowded \u2192 saturated</text>' +
+      '<text class="hb-ax" transform="translate(11 ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">next 13 weeks vs the last 13</text>' +
+      '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="6" style="fill:var(--hb-s1);stroke:var(--bg1);stroke-width:2"><title>next 13 weeks at ' + hbP(life.outlook) + ' of the last 13; crowding ' + hbP(sat.crowd) + '</title></circle>' +
+      '<text class="hb-ax" x="' + (px + (px > W - 110 ? -10 : 10)).toFixed(1) + '" y="' + (py + 4).toFixed(1) + '"' + (px > W - 110 ? ' text-anchor="end"' : '') + ' style="fill:var(--text);font-weight:800">this keyword \u00b7 ' + hbP(life.outlook) + '</text></svg>';
+  }
+  function hbLadder(d) {
+    var room = d.room; if (!room || !room.ladder || !room.ladder.length) { return ''; }
+    /* £1 steps counted from THEIR price, so their price and their price + £2 are the edges of bars; far tails fold into the end bars */
+    var lad = room.ladder, their = room.their, kOf = function (p) { return Math.floor(p - their + 1e-6); }, k0 = kOf(lad[0][0]), k1 = kOf(lad[lad.length - 1][0]);
+    var lo = Math.max(k0, -18), hi = Math.min(k1, lo + 35), nb = hi - lo + 1, bins = [], x = [], xl = [], xt = [], i, up = room.p2 - their;
+    for (i = 0; i < nb; i++) {
+      var st = their + lo + i;
+      bins.push(0); x.push('\u00a3' + st.toFixed(2));
+      xl.push(i === 0 && k0 < lo ? 'under ' + hbM(st + 1) : i === nb - 1 && k1 > hi ? hbM(st) + ' or more' : hbM(st) + ' to ' + hbM(st + 0.99));
+      if (i % Math.max(1, Math.ceil(nb / 9)) === 0) { xt.push(i); }
+    }
+    lad.forEach(function (r) { bins[Math.min(nb - 1, Math.max(0, kOf(r[0]) - lo))] += r[1]; });
+    return hbPlot('lad', { x: x, xl: xl, xt: xt, xname: 'Price the buyer paid', label: 'Units the 50 best-selling listings sold in 30 days, by the price the buyer paid',
+      note: 'Each bar: the units of the keyword\u2019s 50 best-selling listings whose buyers paid a price in that \u00a31 step (sold price plus postage). Blue = sold at ' + hbM(room.p2) + ' or more.',
+      panels: [{ title: 'Units sold in 30 days, by price paid', h: 120, zero: true, fmt: hbTickN, vf: hbN, series: [{ name: 'Units sold at this price', kind: 'bar', c: 's1', v: bins, hl: function (k) { return lo + k >= up - 0.005; } }],
+        vrefs: [{ at: -lo, label: 'their ' + hbM(their), left: true }, { at: -lo + up, label: '+ \u00a3' + (Math.round(up * 100) / 100) + ' = ' + hbM(room.p2) }] }] });
+  }
+  function hbLife(d) {
+    var life = d.life, sat = d.sat, room = d.room, pot = d.potential, se = life && life.season, facts = [], comp = [], rm = [];
+    if (!life) { return ''; }
+    var stageName = life.stage ? life.stage.charAt(0).toUpperCase() + life.stage.slice(1) : '\u2014';
+    facts.push([life.yoy13 == null ? '' : life.yoy13 >= 0.05 ? 'up' : life.yoy13 <= -0.05 ? 'down' : 'flat', 'Stage', stageName + (life.tilt ? ', ' + life.tilt : '') + (life.yoy13 != null ? ': ' + hbP(life.yoy13, true) + ' on the same 13 weeks a year earlier' : '') + (life.basis && life.yoy13 == null ? ' (' + life.basis + ')' : '')]);
+    if (life.yoy_all != null) { facts.push([life.yoy_all >= 0.05 ? 'up' : life.yoy_all <= -0.05 ? 'down' : 'flat', 'The year', hbN(life.year_now) + ' sold over the latest ' + life.pairs + ' weeks against ' + hbN(life.year_then) + ' the year before (' + hbP(life.yoy_all, true) + ')']); }
+    if (se) { facts.push(['', 'Season', se.kind === 'none' ? 'none: it sells all year round' : (se.kind === 'strong' ? 'seasonal: ' : 'a seasonal lift: ') + hbP(se.share) + ' of the year sells between ' + se.from + ' and ' + se.to + (se.in_now ? ' (we are inside it now)' : '') + (se.list_by ? '; for next season be live by ' + se.list_by : '')]); }
+    if (life.outlook != null) { facts.push([life.outlook >= 0.9 ? (life.outlook >= 1.1 ? 'up' : 'flat') : 'down', 'Next 13 weeks', 'about ' + hbN(life.forecast13) + ' sales in the market against ' + hbN(life.l13) + ' in the last 13 (' + hbP(life.outlook - 1, true) + ')']); }
+    if (life.price_yoy != null) { facts.push([life.price_yoy >= 0.05 ? 'up' : life.price_yoy <= -0.05 ? 'down' : 'flat', 'Price', hbM(life.price_then) + ' a year ago, ' + hbM(life.price_now) + ' now (' + hbP(life.price_yoy, true) + ')']); }
+    if (sat) {
+      comp.push(['', 'Crowding', (sat.level ? sat.level.charAt(0).toUpperCase() + sat.level.slice(1) : '\u2014') + ' (' + sat.points + ' of ' + sat.of + ' points)']);
+      if (sat.per_seller != null) { comp.push(['', 'Per seller', hbN(sat.sellers) + ' sellers, ' + sat.per_seller + ' sales each a month']); }
+      if (sat.str != null) { comp.push(['', 'Sell-through', Number(sat.str).toFixed(1) + '% of the listings sold']); }
+      if (sat.top5 != null) { comp.push(['', 'Who holds it', 'the 5 best listings hold ' + hbP(sat.top5) + (sat.top50 != null ? ', the 50 best ' + hbP(sat.top50) : '')]); }
+      if (sat.need_top50 != null) { comp.push(['', 'To be seen', hbN(sat.need_top50) + ' sales a month puts a listing among the 50 best' + (sat.need_top10 != null ? ', ' + hbN(sat.need_top10) + ' among the 10 best' : '')]); }
+      if (sat.listings) { comp.push(['', 'Listings', hbN(sat.listings) + ' on the keyword, ' + sat.per_listing + ' sales a listing a month']); }
+    }
+    if (room) {
+      rm.push([room.level === 'room' ? 'up' : room.level === 'some' ? 'flat' : 'down', 'Room above the market', (room.level === 'room' ? 'Yes' : room.level === 'some' ? 'Some' : 'Tight') + ': ' + hbP(room.at2) + ' of the best sellers\u2019 units sold at ' + hbM(room.p2) + ' or more, ' + hbP(room.at3) + ' at ' + hbM(room.p3) + ' or more']);
+      rm.push(['', 'Where their price sits', hbM(room.their) + ' is dearer than ' + hbP(1 - room.at0) + ' of those units; half of them sold at ' + hbM(room.median) + ' or less']);
+    }
+    var list = function (a) { return a.map(function (f) { return '<div>' + hbTone(f[0]) + '<b>' + esc(f[1]) + '.</b> ' + esc(f[2]) + '</div>'; }).join(''); };
+    var potT = pot ? '<div class="hb-find-h" style="margin-top:10px">What a listing could sell over the next 13 weeks, at its present share</div><div class="hb-tiles">' +
+      (pot.avg_seller != null ? hbTile('An average seller', hbN(pot.avg_seller)) : '') + (pot.top50 != null ? hbTile('Number 50 of the keyword', hbN(pot.top50)) : '') + (pot.top10 != null ? hbTile('Number 10 of the keyword', hbN(pot.top10)) : '') + (pot.prime != null ? hbTile('The prime listing', hbN(pot.prime), d.tp_prime ? 'at its share of the last 30 days' : 'at its present pace') : '') + '</div>' : '';
+    return '<div class="hb-sec"><h4>Life cycle, competition and room <span>is it a basis for growth over the next 2 to 3 months, and can we sell above the market?</span></h4>' +
+      '<div class="hb-two"><div><div class="hb-find-h">Product life cycle</div>' + hbLifeCurve(life.pos, life.stage) + '<div class="hb-find">' + list(facts) + '</div></div>' +
+      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">Not enough read yet.</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
+      (room ? '<div class="hb-find-h" style="margin-top:12px">Room above the market</div>' + hbLadder(d) + '<div class="hb-find">' + list(rm) + '</div>' : '<div class="hu-hint">Room above the market needs the prime competitor\u2019s price.</div>') + potT +
+      hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 13 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 26 weeks of sales = introduction; under 65 weeks = its last 13 weeks against the 13 before (25% either way), with no season, year-on-year figure or forecast, because it has no last year.',
+        'Crowding: sales per seller (8+ / 3+), sell-through (35%+ / 15%+) and the share of the 5 best listings (25% or less / 50% or less), 2 points each: 80% of the points = open, 50% = contested, 20% = crowded, less = saturated.',
+        'Room above the market: of the units the 50 best-selling listings sold in 30 days, the share whose buyers paid their price + \u00a33 or more. 30% or more = room; 30% at + \u00a32 = some; less = tight.',
+        'Terapeak\u2019s 50 best listings are the keyword\u2019s market, which can hold other versions of the product than the identical one.',
+        'What a listing could sell = the next 13 weeks\u2019 estimate times that listing\u2019s present share of the last 30 days. It is a proportion, not a promise.']) + '</div>';
+  }
+
+  /* ---- the top of the page: verdict + sections 2 to 4 ---- */
+  function hbVerdict(d) {
+    var v = d.verdict || { ans: 'wait', line: '', why: [] }, pay = v.pay || { ans: 'wait', line: '' }, labs = { yes: ['\u2713', 'YES'], care: ['!', 'WITH CARE'], no: ['\u2715', 'NO'], wait: ['\u2026', 'WAITING'] };
+    var row = function (ans, q, line) { var lab = labs[ans] || labs.wait; return '<div class="hb-v-r ' + esc(ans) + '"><div class="hb-v-b"><i>' + lab[0] + '</i>' + lab[1] + '</div><div style="flex:1;min-width:0"><div class="hb-v-q">' + q + '</div><div class="hb-v-l">' + esc(line) + '</div></div></div>'; };
+    return '<div class="hb-v">' + row(v.ans, 'Will it be a basis for growth for us over the next 2 to 3 months?', v.line) + row(pay.ans, 'Is there room to sell above the market price and stay profitable?', pay.line) +
+      ((v.why || []).length ? '<div class="hb-why">' + v.why.map(function (w) { return '<div>' + hbTone(w.tone) + '<b>' + esc(w.k) + '.</b> ' + esc(w.v) + '</div>'; }).join('') + '</div>' : '') +
+      hbHow('how-v', 'How the two answers are reached', ['Growth: the next 13 weeks against the last 13 (holds = 90% or more, eases = 60 to 90%, falls = under 60%) and the life-cycle stage. NO = demand falls, or a keyword in decline whose demand does not hold. YES = growing or mature, demand holds, keyword not saturated. Everything else: WITH CARE.',
+        'Above the market: the best selling route inside our price band (their price + \u00a32 to + \u00a33) and how much of the best sellers\u2019 units already sell at that price. NO = no route reaches \u00a32. YES = a route pays \u00a33 and 30% or more of those units sell that high. WITH CARE = it pays only on paper, or is only an idea (\u00a32 to \u00a33).',
+        'A product can pay today and still be nothing to build on: that is why the two answers stand apart.',
+        'The criteria were built for this page at the owner\u2019s request (26 Dec 2026); they are listed in full on the All instructions page.']) + '</div>';
+  }
+  function huBrRender() {
+    var top = huEl('huAfTp'), ways = huEl('huCalcBody'), d = HU_BR.d;
+    var sig = JSON.stringify([d ? Object.assign({}, d, { at: '' }) : null, HU_BR.period, HU_BR.col, HU_BR.err || '', HU_BR.idle]);
+    if (sig === HU_BR.sig) { return; }
+    HU_BR.sig = sig; HU_BR.plots = {};
+    var keep = function (host) { var o = {}, l = host ? host.querySelectorAll('details[data-keep]') : [], i; for (i = 0; i < l.length; i++) { if (l[i].open) { o[l[i].getAttribute('data-keep')] = 1; } } return o; };
+    var back = function (host, o) { var l = host.querySelectorAll('details[data-keep]'), i; for (i = 0; i < l.length; i++) { if (o[l[i].getAttribute('data-keep')]) { l[i].open = true; } } };
+    if (top) {
+      var k1 = keep(top);
+      if (!d || (!d.tp && !d.hist && !d.keyword && !d.item_id)) { top.innerHTML = ''; top.style.display = 'none'; }
+      else {
+        top.style.display = ''; top.className = 'hu-tp hb';
+        top.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
+          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
+          hbHistory(d) + hbLife(d) + '<div class="hu-hint" style="margin-top:0">The ways to sell (CPC, General, sale event) are worked in block 8, above the Comment box.</div>';
+        back(top, k1); hbWire(top);
+        var pb = top.querySelectorAll('[data-hb-per]'), i;
+        for (i = 0; i < pb.length; i++) { pb[i].onclick = function () { HU_BR.period = this.getAttribute('data-hb-per'); huBrRender(); }; }
+      }
+    }
+    if (ways) { var k2 = keep(ways); ways.innerHTML = hbWays(d); back(ways, k2); hbWire(ways); hbWaysWire(ways); }
+  }
+
+  /* ---- section 5 (in the form, above the Comment box): the ways to sell ---- */
+  function hbOk(c) { return c.ok === 'pays' ? '<span class="hb-ok pays"><i>\u2713</i>pays \u00a33</span>' : c.ok === 'idea' ? '<span class="hb-ok idea"><i>!</i>idea, \u00a32+</span>' : c.ok === 'low' ? '<span class="hb-ok low"><i>\u2715</i>under \u00a32</span>' : ''; }
+  function hbWays(d) {
+    var w = d && d.ways;
+    if (!w) { return '<div class="hu-hint" style="margin-top:0">' + esc(HU_BR.err ? 'The sums could not be fetched (' + HU_BR.err + '). They follow your next change.' : HU_BR.idle || 'Put in the prime competitor\u2019s price and the source price: the profit of every way to sell appears here.') + '</div>'; }
+    var cols = w.prices || [], col = HU_BR.col && cols.some(function (p) { return p.k === HU_BR.col; }) ? HU_BR.col : (w.best && w.best.price) || 'p2', has = w.cost != null, fee = !!d.fee_view, room = d.room, b = w.best;
+    var pct = '<div class="hb-boxes" style="align-items:center"><span class="hu-src-k">Sale event</span>' + [5, 10, 15, 20].map(function (p) { return '<button type="button" class="hb-box' + (p === w.pct ? ' on' : '') + '" data-hb-pct="' + p + '">' + p + '% off</button>'; }).join('') + '</div>';
+    var best = '';
+    if (b) {
+      var pc = cols.filter(function (p) { return p.k === b.price; })[0] || {};
+      best = '<div class="hb-prin"><b>Most likely to work for us</b>' + esc(b.name + ' at ' + hbM(b.list) + ' (' + (pc.label || '').toLowerCase() + ') leaves ' + hbM(b.profit) + ' an order' + (b.ok === 'pays' ? ': it pays the \u00a33 bar.' : b.ok === 'idea' ? ': an idea (\u00a32 to \u00a33).' : ': under the \u00a32 idea line.')) +
+        (b.other ? ' ' + esc(b.other.name + ' at the same price leaves ' + hbM(b.other.profit) + '.') : '') +
+        (b.sale ? ' ' + esc('In a sale event: listed at ' + hbM(b.sale.list) + ', the buyer pays ' + hbM(b.sale.pays) + ' and it leaves ' + hbM(b.sale.profit) + '.') : '') +
+        (room ? '<div class="hb-prin-p">' + esc((room.level === 'room' ? 'The top of our band is used' : 'The bottom of our band is used') + ': ' + hbP(room.at3) + ' of the best sellers\u2019 units sold at ' + hbM(room.p3) + ' or more, ' + hbP(room.at2) + ' at ' + hbM(room.p2) + ' or more.') + '</div>' : '') +
+        (b.cost_for_idea != null ? '<div class="hb-prin-p">' + esc('For \u00a32 at the top of the band the supplier would have to come down to ' + hbM(b.cost_for_idea) + '.') + '</div>' : '') + '</div>';
+    } else if (!has) { best = '<div class="hu-hint" style="margin-top:8px">The prices below are ready; the profit waits for the Source Price.</div>'; }
+    var th = '<tr><th>Way to sell</th>' + cols.map(function (p) { return '<th class="' + (p.k === col ? 'on' : '') + '"><button type="button" class="hb-box' + (p.k === col ? ' on' : '') + '" data-hb-col="' + p.k + '">' + esc(p.label) + ' \u00b7 ' + hbM(p.list) + '</button>' + (p.flag === 'under' ? '<div class="hb-flag"><i>\u2715</i>below their price</div>' : p.flag === 'over' ? '<div class="hb-flag"><i>!</i>above our band</div>' : '') + '</th>'; }).join('') + (has ? '<th>Lowest price that pays</th>' : '') + '</tr>';
+    var rows = (w.routes || []).map(function (r) {
+      return '<tr><td><b>' + esc(r.name) + '</b><div class="hb-sub">' + esc(r.sub || '') + '</div></td>' + cols.map(function (p) {
+        var c = r.cells[p.k] || {}, isBest = b && b.route === r.k && b.price === p.k;
+        return '<td class="' + (p.k === col ? 'on' : '') + (isBest ? ' best' : '') + '">' + (has ? '<b class="hb-pf">' + hbM(c.profit) + '</b> ' + hbOk(c) : '<b class="hb-pf">\u2014</b>') +
+          (r.sale ? '<div class="hb-sub">buyer pays ' + hbM(c.pays) + (c.under ? ' <span class="hb-flag" style="display:inline"><i>\u2715</i>under their price</span>' : '') + '</div>' : '') +
+          (fee && has ? '<div class="hb-sub">earning ' + hbM(c.earn) + '</div>' : '') + '</td>';
+      }).join('') + (has ? '<td>' + (r.need3 ? '<div>' + hbM(r.need3.list) + ' for \u00a33' + (r.sale ? ' <span class="hb-sub" style="display:inline">(buyer pays ' + hbM(r.need3.pays) + ')</span>' : '') + '</div><div class="hb-sub">' + hbM(r.need2.list) + ' for \u00a32 \u00b7 ' + (r.band === 'pays' ? 'inside our band' : r.band === 'idea' ? 'an idea inside our band' : 'outside our band') + '</div>' : '') + '</td>' : '') + '</tr>';
+    }).join('');
+    var feeTbl = '';
+    if (fee && has) {
+      var pcol = cols.filter(function (p) { return p.k === col; })[0] || {};
+      feeTbl = '<details class="hb-how" data-keep="fee"><summary>Fee lines at ' + esc(pcol.label || '') + ' (' + hbM(pcol.list) + ') \u00b7 Management only</summary><div class="scroll"><table class="hb-ways"><tr><th>Way</th><th>Buyer pays</th><th>Final value fee</th><th>Per order</th><th>Regulatory</th><th>Ad fee</th><th>Fees + VAT on fees</th><th>Order earning</th><th>Supplier</th><th>Clicks incl. VAT</th><th>VAT to HMRC</th><th>Profit</th></tr>' +
+        (w.routes || []).map(function (r) { var c = r.cells[col] || {}; return '<tr><td><b>' + esc(r.name) + '</b></td><td>' + hbM(c.pays) + '</td><td>' + hbM(c.fvf) + '</td><td>' + hbM(c.per_order) + '</td><td>' + hbM(c.reg) + '</td><td>' + hbM(c.ad_fee) + '</td><td>' + hbM(c.deduct) + '</td><td>' + hbM(c.earn) + '</td><td>' + hbM(w.cost) + '</td><td>' + hbM(c.cpc_tot) + '</td><td>' + hbM(c.vat_hmrc) + '</td><td><b>' + hbM(c.profit) + '</b></td></tr>'; }).join('') + '</table></div>' +
+        (w.even != null ? '<div class="hu-hint">Under ' + hbM(w.even) + ' General (' + w.general_rate + '% of the sale) costs less an order than the ' + hbM(w.ad_cost) + ' click allowance; above it the clicks cost less.</div>' : '') + '</details>';
+    }
+    return pct + best + '<div class="scroll"><table class="hb-ways">' + th + rows + '</table></div>' + feeTbl +
+      '<div class="hu-hint">' + esc('Their price ' + hbM(w.their) + (d.their_ship ? ' = ' + hbM(d.their_item) + ' + ' + hbM(d.their_ship) + ' postage' : '') + (has ? ' \u00b7 supplier ' + hbM(w.cost) : '') + (d.cat && d.cat.name ? ' \u00b7 fee category: ' + d.cat.name + ' (from the ' + d.cat.by + ')' : '')) + '</div>' +
+      hbHow('how-ways', 'How the sums are made', ['Every figure is worked by the hunters\u2019 calculator on the engine, to the penny: the same fee table and the same VAT.',
+        'Price rule: we never sell under the competitor. Our band is their price + \u00a32 to + \u00a33; the first column is shown only for comparison.',
+        'A sale event takes its percentage off OUR list price; the buyer pays the lower price and every fee is worked on that. A sale price under their price is marked.',
+        '\u00a33 an order is the bar; \u00a32 to \u00a33 with demand is an idea.',
+        'The pick is made on profit an order inside the band. It does not know which route brings more buyers: that is the judgement of the person approving.']);
+  }
+  function hbWaysWire(host) {
+    var l = host.querySelectorAll('[data-hb-pct]'), i;
+    for (i = 0; i < l.length; i++) { l[i].onclick = function () { HU_BR.pct = Number(this.getAttribute('data-hb-pct')) || 5; huBrSoon(0, true); }; }
+    l = host.querySelectorAll('[data-hb-col]');
+    for (i = 0; i < l.length; i++) { l[i].onclick = function () { HU_BR.col = this.getAttribute('data-hb-col'); huBrRender(); }; }
+  }
+  /* the old names the rest of the page calls: a change of any price box re-works the sums; a Terapeak read re-draws the brief */
+  function huAfTerapeak(tp) { if (tp) { huBrSoon(150, !(HU_BR.d && HU_BR.d.tp)); } else { huBrReset(); } }
+  function huCalcIdle(msg) { HU_BR.idle = msg || ''; huBrSoon(60); }
+  function huCalcSoon() { huBrSoon(450); }
   /* Clear: empties both links, every box the auto-fill filled (boxes the hunter typed stay), the chips and the graphs */
   function huAfClear() {
     /* 25 Dec: emptying the form ends a one-click run and takes its band away ("Not submitted — …" stood over an empty form) */
@@ -30545,7 +31007,8 @@ VIEWS.dashboard = {
         HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al, kw: kw, t0: pre ? jc : t0, pre: pre || !!auto, ebayMs: pre ? 0 : Date.now() - t0, ebayBoxes: n, read: d.read || 0, cached: !!d.cached,
           typical: d.typical || {}, stages: d.tp ? { tp: { at: new Date().toISOString(), ms: 0, cached: true } } : {}, status: 'pending' } : null;
         huAfApply(d.fields || {}, '', d.src || {});
-        if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); if (HU_AF) { HU_AF.tpShown = true; } }
+        huBrCtx(d);
+        if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { if (HU_AF) { HU_AF.tpShown = true; } }
         if (HU_AF) { try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {} huAfStartPoll(); }
         huAfMsg('Filled from eBay in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (d.cached ? ' (saved research, under 6 hours old)' : '') + ': keyword "' + (d.keyword || '') + '"' + (d.kw_typed ? ' (your exact phrase)' : '') + ', ' + (d.read || 0) + ' listings read. ' + ((d.notes || []).join(' ')) +
           (HU_AF ? (d.tp ? ' Terapeak was already read for this keyword — graphs below. The supplier pass has started.' : ' Terapeak and the supplier pass have started — watch the progress below.') : ' Add the AliExpress link and press Auto-fill again for the supplier side.'));
@@ -30568,6 +31031,7 @@ VIEWS.dashboard = {
         if (aliOk()) { lastPre = key; run(true); return; }
         lastPre = key;
         api('huntAutofill', { ebay_url: v, ali_url: '', kw: kw }).then(function (d) {
+          if (huStr(ebIn.value) === v) { huBrCtx(d); }
           if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — Terapeak is reading ' + (kw ? 'your phrase "' + kw + '"' : '"' + (d.keyword || '') + '"') + '. Paste the AliExpress link and press Auto-fill.'); }
         }).catch(function () { lastPre = ''; });
       };
@@ -30586,7 +31050,7 @@ VIEWS.dashboard = {
         if (saved.kw && huEl('huAfKw') && !huStr(huEl('huAfKw').value)) { huEl('huAfKw').value = saved.kw; }
         if (saved.ebay) {
           huAfMsg('Restoring this item\u2019s research\u2026');
-          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '', kw: saved.kw || '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huAfStartPoll(); })
+          api('huntAutofill', { ebay_url: saved.ebay, ali_url: '', kw: saved.kw || '' }).then(function (d) { huAfApply(d.fields || {}, '', d.src || {}); huBrCtx(d); huAfStartPoll(); })
             .catch(function () { huAfStartPoll(); });
         } else { huAfStartPoll(); }
       }
@@ -30656,12 +31120,14 @@ VIEWS.dashboard = {
       el = huEl(HU_FLAT[i].id);
       if (!el) { continue; }
       el.addEventListener('input', huTimeTouch);   /* the time tracker's clock starts at the first keystroke */
-      if (price[HU_FLAT[i].col] || HU_FLAT[i].col === 'Category' || HU_FLAT[i].col === 'CPC Selling Chance') {
+      if (price[HU_FLAT[i].col] || ['Category', 'Prime Competitor Selling Price', 'Total Competitors on main keyword', 'Ebay Link', 'Main Keyword Terapeak link'].indexOf(HU_FLAT[i].col) >= 0) {
         el.oninput = huCalcSoon;
-        el.onchange = huCalcSoon;    /* CPC choice re-runs the projection — the £2 allowance rides it */
+        el.onchange = huCalcSoon;    /* the decision brief re-works its sums as these boxes change */
       }
     }
     el = huEl('huShip');
+    if (el) { el.oninput = huCalcSoon; }
+    el = huEl('huTheirShip');
     if (el) { el.oninput = huCalcSoon; }
     var db = huEl('huDeptBox');
     if (db) {
@@ -30683,8 +31149,8 @@ VIEWS.dashboard = {
       var f = huFieldFor(col), el3 = f ? huEl(f.id) : null;
       if (el3) { el3.addEventListener('blur', function () { huRunPolicyCheck(true); }); }
     });
-    huCalcIdle('Type a source price and an intended sell price — the projection appears here.');
-    huEl('huClear').onclick = function () { huSetRevise(null); huResetForm(); huCalcIdle('Cleared. The projection follows your next price.'); };
+    huCalcIdle('');
+    huEl('huClear').onclick = function () { huSetRevise(null); huResetForm(); huCalcIdle('Cleared. The sums follow your next price.'); };
     huEl('huSend').onclick = huSubmit;
     var dupBtn = huEl('huDupBtn'); if (dupBtn) { dupBtn.onclick = function () { huRunDupCheck(false); }; }
     /* auto-check when the hunter finishes the title or the main AliExpress link */
@@ -30699,109 +31165,14 @@ VIEWS.dashboard = {
     var i, el;
     for (i = 0; i < HU_FLAT.length; i++) { el = huEl(HU_FLAT[i].id); if (el) { el.value = ''; } }
     el = huEl('huShip'); if (el) { el.value = ''; }
+    el = huEl('huTheirShip'); if (el) { el.value = ''; } HU_BR.shipSet = '';
     el = huEl('huPvBand'); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
     el = huEl('huCpcSug'); if (el) { el.innerHTML = ''; }
     HU_PV_ACK = ''; HU_SYS = ''; huSysPaint();
   }
 
-  // ---------- the live calculator (§4.2 allowed exception) ----------
-  var huCalcTimer = null, huCalcSeq = 0;
-
-  function huCalcIdle(msg) {
-    var box = huEl('huCalcBody');
-    if (box) { box.innerHTML = '<div class="hu-hint" style="margin-top:0">' + esc(msg) + '</div>'; }
-  }
-  function huCalcSoon() {
-    clearTimeout(huCalcTimer);
-    huCalcTimer = setTimeout(huCalcNow, 450);
-  }
-  /* 8 Oct (night audit): the guard below was huFirstNumber, which digs the FIRST number out of
-     anything — "12.50 + £4" gives 12.5 — while the server parses the WHOLE string (Brain.gs
-     brainParseAmount_: strip £ $ , and spaces, then either a strict lo-hi range or Number() on all
-     that is left). Every value the one accepted and the other refused fired a doomed call on each
-     450 ms debounce tick and put the server's raw "soldFor must be a number" in front of the
-     hunter mid-type: 22 of those in 30 h, and the same again as ERROR rows in ACTIVITY_LOG.
-     Mirror the server's rule here instead, so a half-typed cell simply leaves the calculator on
-     its own hint. The value itself is still sent RAW, so ranges keep working exactly as before. */
-  function huServerAmount(v) {
-    if (v === null || v === undefined || v === '') { return NaN; }
-    var s = String(v).replace(/[£$,\s]/g, '');
-    if (!s) { return NaN; }
-    var m = s.match(/^(\d*\.?\d+)-(\d*\.?\d+)$/);
-    if (m) {
-      var lo = Number(m[1]), hi = Number(m[2]);
-      return (isFinite(lo) && isFinite(hi)) ? Math.max(lo, hi) : NaN;
-    }
-    var n = Number(s);
-    return isFinite(n) ? n : NaN;
-  }
-
-  function huCalcNow() {
-    var box = huEl('huCalcBody');
-    if (!box) { return; }
-    var sell = huValue('E-Bey Caluclator + £4');
-    var src = huValue('Source Price');
-    /* > 0 rather than isFinite: brainRequireSoldFor_ refuses zero and negatives too. */
-    if (!(huServerAmount(sell) > 0)) { huCalcIdle('Type a source price and an intended sell price — the projection appears here.'); return; }
-    /* sourcePrice is OPTIONAL server-side (brainOptionalAmount_ lets blank through as 0) — so only
-       a filled-in cell that cannot be read is worth stopping for, and say which cell it is. */
-    if (huStr(src) !== '' && !isFinite(huServerAmount(src))) {
-      huCalcIdle('That source price is not a number the calculator can read — try 3.50, or a range like 3.50-4.20.');
-      return;
-    }
-    var seq = ++huCalcSeq;
-    api('calcProjectedProfit', {
-      soldFor: sell,
-      sourcePrice: src,
-      shipping: huStr(huEl('huShip') ? huEl('huShip').value : ''),
-      category: huValue('Category')
-    }).then(function (r) {
-      if (seq !== huCalcSeq) { return; }
-      /* R6 (Hasib): "if he selects item for CPC, add those 2 pounds in calculation too" — a CPC
-         advertising choice costs ~£2 in clicks per sale, so the projection carries it. Applied
-         here, labeled, whenever the chosen type names CPC. */
-      var advSel = huValue('CPC Selling Chance');
-      if (/CPC/i.test(huStr(advSel))) {
-        r = JSON.parse(JSON.stringify(r));
-        r.profit = (Number(r.profit) || 0) - 2;
-        r.cost = (Number(r.cost) || 0) + 2;
-        if (r.roiPct !== null && r.roiPct !== undefined && Number(r.cost) > 0) {
-          r.roiPct = (Number(r.profit) / Number(r.cost)) * 100;
-        }
-        r.notes = (r.notes || []).concat(['CPC allowance −£2.00 included (advertising type: ' + huStr(advSel) + ')']);
-      }
-      box.innerHTML = huCalcHtml(r);
-    }).catch(function (e) {
-      if (seq !== huCalcSeq) { return; }
-      box.innerHTML = '<div class="hu-hint" style="margin-top:0">That could not be calculated: ' + esc(e.message) + '</div>';
-    });
-  }
-
-  function huCalcHtml(r) {
-    var roi = (r.roiPct === null || r.roiPct === undefined) ? null : Number(r.roiPct);
-    var notes = (r.notes || []).map(function (n) { return esc(huStr(n)); }).join(' ');
-    /* R6b (Hasib): "give the product hunting version … no breakdown of all the costs, just
-       profit and order earning — only management will get that version". Same maths, smaller
-       window: hunters see the two numbers that matter and none of the fee anatomy. */
-    var huMgmt = STATE.user && (['Management', 'Ops Head'].indexOf(STATE.user.role) >= 0 || STATE.user.super);
-    if (!huMgmt) {
-      return '<div class="hu-tiles">' +
-        '<div class="hu-tile big"><span class="k">Order Earning</span><b class="num goldtext">' + esc(huMoney(r.orderEarning)) + '</b></div>' +
-        '<div class="hu-tile big"><span class="k">Projected profit</span><b class="num goldtext">' + esc(huMoney(r.profit)) + '</b></div>' +
-      '</div>';
-    }
-    return '<div class="hu-tiles">' +
-        '<div class="hu-tile"><span class="k">Order Earning</span><b class="num">' + esc(huMoney(r.orderEarning)) + '</b></div>' +
-        '<div class="hu-tile"><span class="k">Cost to us</span><b class="num">' + esc(huMoney(r.cost)) + '</b></div>' +
-        '<div class="hu-tile big"><span class="k">Projected profit</span><b class="num goldtext">' + esc(huMoney(r.profit)) + '</b></div>' +
-        '<div class="hu-tile big"><span class="k">ROI</span><b class="num goldtext">' +
-          (roi === null ? '—' : esc(roi.toFixed(0) + '%')) + '</b></div>' +
-      '</div>' +
-      '<div class="hu-hint">eBay fees ' + esc(huMoney(r.fees)) + ' on a ' + esc(huMoney(r.soldFor)) + ' sale · ' +
-        'category fee ' + esc((Number(r.fvf) * 100).toFixed(1)) + '%' +
-        (r.perOrderTier ? ' · per-order fee ' + esc(huMoney(r.breakdown && r.breakdown.perOrderFee)) : '') +
-        ' · VAT included' + (notes ? ' — ' + notes : '') + '</div>';
-  }
+  /* 26 Dec 2026: the old Projected profit card (Apps Script calcProjectedProfit: one price, one route) is replaced by
+     block "8 · Ways to sell" of the form: the hunters' calculator on the engine, every route, three prices. */
 
   // ---------- submission ----------
   /* 26 Aug (owner): warn the hunter when the product was hunted or REJECTED before, so nobody
@@ -30948,7 +31319,7 @@ VIEWS.dashboard = {
     HU_AUTO_SNAP = null;
     huResetForm();
     HU_AF_SET = {}; HU_AF_SRC = {}; huAfChips({}); huAfTerapeak(null);   // the next hunt starts without the last one's chips
-    huCalcIdle(revId ? 'Revision sent. The projection follows your next hunt.' : 'Submitted. The projection follows your next hunt.');
+    huCalcIdle(revId ? 'Revision sent. The sums follow your next hunt.' : 'Submitted. The sums follow your next hunt.');
     toast(revId ? 'Revision sent — saving…' : 'Hunt submitted — saving…');
     api(revId ? 'reviseHunt' : 'submitHunt', payload).then(function (res) {
       if (typeof draftClear === 'function') { draftClear('hunting'); }
@@ -35164,38 +35535,59 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 
-    { key: 'hunting', label: 'Product Hunt Page', checked: '25 Dec 2026',
+    { key: 'hunting', label: 'Product Hunt Page', checked: '26 Dec 2026',
       detail: [
         { h: 'The 33 columns exist because', items: [
           'Every refusal reason the reviewers use maps to one of them \u2014 a blank column is usually the reason a hunt comes back.',
-          'When a CPC type is chosen the hunter\u2019s screen takes <b>\u00a32 off for clicks</b>; the profit saved with the hunt, which the reviewer sees, does not. A CPC hunt therefore looks \u00a32 better to the reviewer.',
+          'The <b>Our Profit</b> and ROI saved with the hunt, which the reviewer sees, are still worked at Submit by the sheet\u2019s older sum (calculation price, source price, shipping to us; nothing taken off for advertising). Block 8 on the page is the hunters\u2019 calculator by every way to sell: the two are different sums.',
           'Supplier links are part of the hunt, not an afterthought \u2014 <b>all three product links are required</b> on a New or Seasonal hunt, but the portal does not refuse a dead one: the reviewer must open it.',
           'Auto-filled figures must be checked against the blue source chip before they are trusted.'] },
         { h: 'What is on the page', rows: [
           ['Closed boxes', 'Opened by a click: <b>Check AliExpress links for duplicates</b> \u00b7 <b>Department</b> (New \u00b7 Duplicated \u00b7 Seasonal; the box names the one chosen, New item unless changed) \u00b7 <b>My hunts</b> \u00b7 <b>Violations study</b>.'],
-          ['Auto-fill', 'Paste the eBay and AliExpress links: market history over 30 days, 90 days and 2 years with graphs drawn by the Engine, the numbers, the keywords, the description. A blue chip under every filled box says where the figure came from. Clear empties them in one press.'],
+          ['Auto-fill', 'Paste the eBay and AliExpress links: the numbers, the keywords and the description fill in, a blue chip under every filled box says where the figure came from, and the <b>decision brief</b> opens under it. Clear empties everything in one press.'],
+          ['The decision brief', 'Opens by itself once the links are in (owner, 26 December). Top to bottom: <b>the two answers</b>, <b>the market</b> (Terapeak\u2019s charts with their findings), <b>the prime listing\u2019s own sales</b> (eBay\u2019s purchase history, the Demand Insights panel and the picture of that page), <b>life cycle, competition and room</b>, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 6 seconds for 5 minutes.'],
           ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
-          ['Your suggestions', 'The last box before Submit (owner, 25 December), optional: which account suits it, a bundle, a better title or picture, the season. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
+          ['8 \u00b7 Ways to sell', 'Inside the form, above the Comment box; it replaced the old Projected profit card (26 December). The profit of <b>CPC</b>, <b>General</b>, <b>Sale event + CPC</b> and <b>Sale event + General</b> at three prices: their price, their price + \u00a32 and their price + \u00a33, plus the hunter\u2019s own proposed price when it is none of the three. Click boxes set the sale event at 5, 10, 15 or 20% off. One line names the way most likely to work for us, and a last column gives the lowest price at which each way pays. Every figure is the hunters\u2019 calculator\u2019s own sum, to the penny.'],
+          ['9 \u00b7 Comment box', 'The last box before Submit (owner, 26 December; it was \u201cYour suggestions\u201d from the 25th), optional: comments, ideas, anything the hunter wants to mention. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
           ['The violation warning', 'Title, keyword and description are judged against every notice eBay has sent us. A warning stops the first Submit and says what was found, why eBay stops it and how to stay safe; a second Submit goes through, for a product that is genuinely safe.'],
           ['My hunts', 'Shown only to someone who has hunted; the closed box counts what was sent back to fix. This is where a hunter reads the decision and presses Revise. Test rows are not shown.'],
-          ['The calculator', 'The hunter\u2019s own projected profit, which on a CPC choice is \u00a32 lower than the figure the reviewer sees.'],
           ['The gate', 'A person. The <b>\u00a34 profit principle</b> is a refusal reason the reviewer can choose; the system blocks nothing on profit.'],
           ['The backup', 'Every hunt reaches the backup workbook within about five minutes of being submitted.'],
           ['One page since 25 December', 'The old Product hunting page is deleted and Product hunting 2 took its place and its address; the old #hunting2 address leads here.'] ] },
+        { h: 'The decision brief, part by part', rows: [
+          ['The two answers', '<b>Will it be a basis for growth for us over the next 2 to 3 months?</b> and <b>Is there room to sell above the market price and stay profitable?</b> Each is YES, WITH CARE, NO or WAITING, with the figures behind it. They stand apart because a product can pay today and still be nothing to build on.'],
+          ['The market', 'Terapeak for the main keyword on eBay UK. Click boxes: 30 days, 60 days, 90 days, 12 months, 2 years. Each shows units sold and the average sold price on one time line (hover, or the arrow keys, reads any day or week; \u201cThe figures as a table\u201d lists them), the findings of that period in words, and one concluding principle. The 12-month and 2-year charts also carry the same week a year earlier and the estimate for the next 13 weeks.'],
+          ['The prime listing\u2019s own sales', 'eBay\u2019s own Item Purchase History page of the listing pasted: sold in the last 24 hours, 3, 7, 14, 30 and 90 days; a day, a week, a month; days since the last sale; price paid and its swing; units on record; sold by offer; a bar for every UK day; the best-selling options. Under it the extension\u2019s Demand Insights panel as it stood (its score and its figures) and the picture of the panel and of the whole page.'],
+          ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.'],
+          ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together; the picture of the page follows from a second tab. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, the pictures 30 days.'],
+          ['Honest limits', 'eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak\u2019s 50 best sellers are the keyword\u2019s market, not only the identical product. The Demand Insights score is the extension\u2019s own; every other figure is worked from eBay\u2019s own tables.'] ] },
+        { h: 'How the brief judges', rows: [
+          ['Whose criteria', 'Built on 26 December 2026 at the owner\u2019s request. They are reading aids, not rules of the business; the owner can change any of them.'],
+          ['Life-cycle stage', 'From Terapeak\u2019s 2-year weekly series, whole weeks only. <b>Introduction</b>: under 26 weeks of sales. <b>Growth</b>: the last 13 weeks are 20% or more above the same 13 weeks a year earlier and the year is not down; or the year is up 20% and the 13 weeks 10%. <b>Decline</b>: 35% or more below; or 20% below with the year down; or the year down 20% and the 13 weeks 10%. <b>Maturity</b>: everything between (\u201csoftening\u201d below \u22125%, \u201cstill growing a little\u201d above +5%). With under 65 weeks of sales: the last 13 weeks against the 13 before, 25% either way, and no season, year-on-year figure or forecast is given, because the keyword has no last year (its first answer is then WITH CARE, never NO).'],
+          ['Season', 'The best 13 weeks in a row of the last 52: 40% or more of the year\u2019s sales = a seasonal product; 31% or more = all-year sales with a seasonal lift; an even year would give 25%. A seasonal product should be live 6 weeks before its selling weeks begin.'],
+          ['The next 13 weeks', 'Last year\u2019s 13 weeks that followed, times this year\u2019s level against last year (kept between 0.5 and 2). Against the last 13 weeks: demand <b>holds</b> at 90% or more, <b>eases</b> at 60 to 90%, <b>falls</b> under 60%.'],
+          ['Crowding', 'Three signals from Terapeak\u2019s last 30 days, 0 to 2 points each: sales per seller a month (8 or more = 2, 3 or more = 1); sell-through (35% or more = 2, 15% or more = 1); the share of the 5 best listings (25% or less = 2, 50% or less = 1). 80% of the points or more = open, 50% = contested, 20% = crowded, under that = saturated.'],
+          ['Room above the market', 'Of the units the keyword\u2019s 50 best sellers sold in 30 days, counted at what the buyer paid (sold price plus postage): 30% or more at their price + \u00a33 or above = room; 30% or more at + \u00a32 = some room; less = tight, the keyword buys on price.'],
+          ['Answer 1 \u00b7 growth', 'NO: demand falls, or the keyword is in decline and its demand does not hold. YES: growth or maturity, demand holds, and the keyword is not saturated. Everything else: WITH CARE.'],
+          ['Answer 2 \u00b7 above the market', 'NO: no way to sell reaches \u00a32 inside our band. YES: a way pays \u00a33 and the market buys at that price (room or some room). WITH CARE: it pays only on paper (tight room, or Terapeak not read yet), or it is only an idea (\u00a32 to \u00a33).'],
+          ['The way most likely to work', 'Only CPC or General, and only inside the band (the price rule: never under the competitor; our price is theirs + \u00a32 to + \u00a33, postage counted). Where the market buys at + \u00a33 the top of the band is used, otherwise + \u00a32; at that price the way that leaves more is named. A sale event is named as an extra, listed at + \u00a33 so that the buyer still pays inside the band. The pick is made on profit an order; it does not know which way brings more buyers \u2014 that stays the judgement of the person approving.'],
+          ['Chart findings', 'Sales \u201cup\u201d or \u201cdown\u201d means 10% or more; a price is \u201cholding\u201d inside 3%; year on year is \u201clevel\u201d inside 5%.'],
+          ['What a listing could sell', 'The estimate for the keyword\u2019s next 13 weeks, shared out at today\u2019s 30-day shares. A proportion, not a promise.'] ] },
         { h: 'Before you submit', items: [
           'An AliExpress product already hunted is blocked; only Management can override it, with a note (written in the duplicate-check box).',
-          'New and Seasonal hunts need every research box except the Temu link and the suggestions; only a Duplicated hunt may be sent with the five core boxes.',
+          'New and Seasonal hunts need every research box except the Temu link and the Comment box; only a Duplicated hunt may be sent with the five core boxes.',
           'If in doubt about a violation, leave the product: as drop shippers we cannot prove much to eBay.'] }
       ],
-      what: 'The one hunt form: 33 columns, most of them filled by the research, with the violation check and the hunter\u2019s suggestions before it is submitted.',
-      who: 'Hunters', source: 'The hunt form, automatic filling, the hunter\u2019s own calculator and eBay\u2019s own notices',
+      what: 'The one hunt form: 33 columns, most of them filled by the research, with a decision brief on the product (the market, the competitor\u2019s own sales, life cycle, room above the market), the profit of every way to sell, the violation check and the hunter\u2019s Comment box before it is submitted.',
+      who: 'Hunters', source: 'The hunt form, automatic filling, Terapeak and eBay\u2019s purchase history read in the Terapeak Chrome, the hunters\u2019 calculator and eBay\u2019s own notices',
       flow: [
         { k: 'auto', t: 'The boxes fill themselves where they can', d: 'From the two links pasted, or from a product finalised on the Hunting dashboard.' },
         { k: 'auto', t: 'Every filled box says where its figure came from', d: 'So a hunter knows what was found and what they must still establish.' },
-        { k: 'auto', t: 'The calculator works out the projected profit', d: 'The hunter\u2019s own, which on a CPC choice is \u00a32 lower than the figure the reviewer will see.' },
+        { k: 'auto', t: 'The decision brief is read and drawn', d: 'Terapeak\u2019s 30 days, 90 days and 2 years, the 50 best sellers\u2019 prices and the prime listing\u2019s purchase history are read in the Terapeak Chrome; the charts, their findings and the two answers land by themselves.' },
+        { k: 'auto', t: 'Block 8 works the profit of every way to sell', d: 'CPC, General and a sale event, at their price, + \u00a32 and + \u00a33, from the hunters\u2019 calculator, as the prices are typed.' },
         { k: 'check', t: 'Is it like something eBay removed from us?', d: 'Judged on title, keyword and description against every notice.',
           outs: [ { a: 'No', b: 'it goes on' }, { a: 'Yes', b: 'stopped once, with the reason and how to stay safe' } ] },
-        { k: 'person', t: 'You write your suggestions and submit', d: 'A finalised product submits itself when every required box is full and no warning stands; nothing is ever sent half-filled.' },
+        { k: 'person', t: 'You write in the Comment box and submit', d: 'A finalised product submits itself when every required box is full and no warning stands; nothing is ever sent half-filled.' },
         { k: 'check', t: 'Does the reviewer accept it?', d: 'The \u00a34 profit principle is one of the reasons to refuse; the system does not test it.',
           outs: [ { a: 'Yes', b: 'approved' }, { a: 'No', b: 'refused or sent back, with the reason' } ] }
       ],
@@ -35204,6 +35596,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Every hunt reaches the <b>backup workbook within about five minutes</b> of being submitted.',
           'A filled box is <b>labelled with its source</b>; a blank one is still the hunter\u2019s job.',
           'A finalised hunt is submitted automatically <b>only when every required box is full</b> and no warning stands.',
+          'We <b>never sell under the competitor</b>: our price is theirs + \u00a32 to + \u00a33, and every profit on the page is judged there. \u00a33 an order pays; \u00a32 to \u00a33 with demand is an idea.',
+          'Hunters see the <b>profit</b> of each way to sell; the fee and advertising lines are shown to Management and the Ops Head only.',
           'The <b>\u00a34 profit principle</b> is judged by the reviewer, not enforced by the system. A refusal always names its reason.' ] }
       ] },
 

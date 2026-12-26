@@ -2973,3 +2973,37 @@ window. The owner's first look is the check.
 - **Where:** `csShadowDecide` (approve), `csShadowExecute`, `csReply` (CS desk) and `trackingNotifySend` (each order on its own). The automatic
   order notes, the refund boxes and replies typed on eBay itself are not touched. No table, cron or schema change.
 - **Verified:** `node scripts/unfilled-test.js` 22 of 22, `thanks-test.js` 50 of 50, `earnings-test.js`, the SQL column check, build. The advertising suite under node gives the same 1,579 of 1,614 as `main` before the change (35 failures that were there already; the macOS run was not made).
+
+## 2026-12-26 19:09 UTC · WINDOWS · Product Hunt page: a decision brief (the competitor's own sales, life cycle, room above the market) and the profit of every way to sell
+
+- **Asked by the owner (26 Dec, on the Product Hunt page, with five screenshots):** the sales history of the competitor's listing with
+  its picture and its Demand Insights figures; a Comment box at the end of the page; where the product stands in its life cycle, whether
+  it is a basis for growth over the coming 2 to 3 months, whether it is saturated and whether we can sell above the market price and stay
+  profitable; three calculations from the hunters' calculator (CPC, General, a sale event) with the price to play at and the way most
+  likely to work; Terapeak charts that mean something, with the findings of each period and a concluding principle.
+- **Engine (`engine/worker.js`, block "the hunt's decision brief (HB)"):** new action `huntBrief` (hunting roles and Order Processors;
+  reads two cache keys and the Criteria, writes nothing) returns the Terapeak series, the findings of 30 / 60 / 90 days, 12 months and
+  2 years, the life-cycle stage, the next-13-weeks estimate, crowding, room above the market, the prime listing's own sales, the ways to
+  sell and two answers. `haWays` is `hiCalc` on four routes at their price, + £2 and + £3; a sale takes its discount off first.
+- **The reader (`HA_JS.tp`, runs in the Terapeak Chrome):** Terapeak now also gives its daily and weekly series and the 50 best sellers'
+  prices; a job that names a listing is handed over as `<token>.<item>` and the listing's purchase history is read in a hidden frame of the
+  same tab. On the listing's purchase-history page (a real tab) the page and the extension's Demand Insights panel are copied as a drawing
+  and posted by form to the new `POST /hi/tph`, behind the job's one-off token and only for the listing the job names. The drawing is kept
+  only when it holds no script, handler, link, image or outside address (`haSvgSafe`). `GET /hi/js/tp.bmp` serves the reader function as
+  a bitmap, the one form an eBay page may load from the Engine. Old reader + new Engine and new reader + old instruction both keep working.
+- **Kept:** `ha:tp:<keyword>` and `ha:hist:<item>` 6 hours, page pictures `ha:img:<key>` 30 days. No table, cron or schema change.
+- **Page (`frontend/view-hunting.js`):** the decision brief opens under Auto-fill (two answers; the market with click boxes for five
+  periods, hover and table view; the prime listing's own sales, the panel and the pictures; life-cycle curve, demand-against-crowding
+  map, price ladder, what a listing could sell). In the form: "8 · Ways to sell" replaces the Projected profit card (the Apps Script sum
+  of one price and one route is no longer called by the page), and "9 · Comment box" is the last box before Submit (the 25 December
+  "Your suggestions" box, renamed; same Comment column). Hunters see profit only; fee lines go to Management and the Ops Head.
+- **The criteria are this build's own, asked for by the owner** ("make your own criteria ... state a concluding principle"); they are
+  written out on the All instructions page under Product Hunt Page, "How the brief judges", and shown closed on the page itself. A keyword
+  with under 65 weeks of sales is given no season, year-on-year figure or forecast.
+- **Not changed:** the Our Profit and ROI saved with a hunt are still worked at Submit by the sheet's older sum (`huntCalculate_`); the
+  instructions page now says so. The office PC's reader files change after this deploy (the Engine accepts both forms of token).
+- **Verified:** `haWays` beside the hunters' calculator (`calc-app.html`) on 370,944 cells and 230,144 lowest prices: no difference; the
+  history figures reproduce the extension's panel for item 393246861957 (30 days 1, 90 days 9, 162 units, average £9.66); the page
+  picture taken in the real eBay tab; 39 engine checks of the hand-over and 6 new suite tests under node, with the earlier 16 suite tests and 40 engine tests of 26 Dec still passing;
+  the SQL column check; build. The page was driven in a local harness on real Terapeak data in both themes and as hunter and
+  Management. The macOS suite itself was not run here.

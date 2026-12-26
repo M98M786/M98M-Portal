@@ -470,6 +470,12 @@ export default {
     /* 24 Dec 2026 (owner: "the supplier must be the identical product — use AliExpress's search by image"): the eBay
        listing's own photo, handed to the resident AliExpress tab for the picture search (ali.mjs hunt). Read-only,
        one candidate's photo, behind that candidate's one-off token; nothing else is reachable here. */
+    /* 26 Dec 2026: the prime listing's purchase-history page (the Terapeak Chrome) posts its tables, the figures of
+       the Demand Insights panel and the page's picture here as a form, behind its job's one-off token */
+    if (req.method === 'POST' && new URL(req.url).pathname === '/hi/tph') {
+      try { await haSchema(env); return await haTphReceive(env, req); }
+      catch (e) { return new Response('Sales-history hand-over failed: ' + String(e && e.message || e).slice(0, 200), { status: 400, headers: { 'content-type': 'text/plain' } }); }
+    }
     if (req.method === 'GET' && new URL(req.url).pathname === '/hi/pic') {
       try { await ensureHiSchema(env); return await hiPicServe(env, req); }
       catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 400, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } }); }
@@ -486,6 +492,8 @@ export default {
          instead of 3–5 KB of script typed into every tool call) */
       const mj = new URL(req.url).pathname.match(/^\/hi\/js\/(ali|tp)\.mjs$/);
       if (mj) return new Response(HA_JS[mj[1]], { headers: { 'content-type': 'text/javascript; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff' } });
+      /* 26 Dec 2026: the same Terapeak reader as a picture — the one form an eBay page may load from here (haTextBmp) */
+      if (new URL(req.url).pathname === '/hi/js/tp.bmp') return new Response(haTextBmp(haTpFn()), { headers: { 'content-type': 'image/bmp', 'access-control-allow-origin': '*', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     }
     if (req.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405, cors);
 
@@ -37708,9 +37716,19 @@ async function haTypicalNote(env, stage, ms) {
 /* queue a Terapeak read for this keyword unless one is cached or already on its way */
 async function haTpQueue(env, email, itemId, kw, primeTitle) {
   if (!kw) return null;
-  try { const c = await env.HOT.get(haTpKey(kw)); if (c) return JSON.parse(c); } catch (e) { /* no cache */ }
+  let cached = null;
+  try { const c = await env.HOT.get(haTpKey(kw)); if (c) cached = JSON.parse(c); } catch (e) { cached = null; }
+  /* 26 Dec 2026: the same read also brings the prime listing's purchase history (the reader opens it beside Terapeak).
+     A keyword read in the last 6 hours still answers from the cache at once, but a read is queued behind it when this
+     listing's history is not in yet, or when the cached read was taken before the series were kept. One a listing
+     every 10 minutes at most, whatever became of the last one. */
+  const item = String(itemId || '').replace(/\D/g, '');
+  let needHist = false;
+  if (cached && item) { try { needHist = !(await env.HOT.get('ha:hist:' + item)); } catch (e) { needHist = false; } }
+  if (cached && !cached.s730 && !cached.s90) needHist = true;
+  if (cached && !needHist) return cached;
   const recent = new Date(Date.now() - 10 * 60000).toISOString();
-  const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND status IN ('pending','running') AND created_at > ?2 LIMIT 1").bind(kw, recent).first();
+  const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND created_at > ?2 AND ((status IN ('pending','running') AND (?3 = '' OR ebay_item = ?3)) OR (?4 = 1 AND ebay_item = ?3)) LIMIT 1").bind(kw, recent, item, needHist ? 1 : 0).first();
   if (!open) {
     const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,'','','pending',?5,'','','','tp')")
       .bind(String(email || '').slice(0, 80), String(itemId || ''), kw, String(primeTitle || '').slice(0, 200), new Date().toISOString()).run();
@@ -37719,7 +37737,7 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
     const jid = ins && ins.meta && ins.meta.last_row_id;
     if (jid) { try { await env.HOT.put('ha:tpt:' + jid, haRandKey(), { expirationTtl: 3600 }); } catch (e) { /* the reader then files through reader.py */ } }
   }
-  return null;
+  return cached;
 }
 /* 22 Dec (owner: "Terapeak graphs for every season; on-the-spot data for every keyword"): background Terapeak reads,
    queued hourly for the resident Terapeak reader as 'auto' jobs — a hunter's paste always goes first (queue order),
@@ -37763,8 +37781,20 @@ function haRandKey() { const rnd = new Uint8Array(24); crypto.getRandomValues(rn
 /* a finished Terapeak read for a kind='tp' job: into the keyword cache (6 h), into every open supplier job of that keyword
    (their boxes, chips, graph addresses and the stage time the tracker shows), and the job itself closed */
 async function haTpIngest(env, id, tpIn, note) {
-  const prev = await env.DB.prepare("SELECT status, kind, keyword, created_at, done_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
+  const prev = await env.DB.prepare("SELECT status, kind, keyword, ebay_item, created_at, done_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
   if (!prev) throw new Error('SAY: Terapeak job not found');
+  /* 26 Dec 2026: the prime listing's purchase-history tables ride with the Terapeak read; kept 6 hours by listing */
+  const jobItem = String(prev.ebay_item || '').replace(/\D/g, '');
+  if (jobItem && tpIn && tpIn.hist && typeof tpIn.hist === 'object') {
+    try {
+      const h = haHistClean(tpIn.hist, Date.now());
+      let rec = null; try { rec = JSON.parse((await env.HOT.get('ha:hist:' + jobItem)) || 'null'); } catch (e) { rec = null; }
+      if (!rec || typeof rec !== 'object') rec = { item: jobItem };
+      if (h && h.item === jobItem) { rec.hist = h; delete rec.err; } else if (!rec.hist) rec.err = String(tpIn.hist.error || 'the purchase-history page could not be read').replace(/[<>]/g, '').slice(0, 80);
+      rec.seen = new Date().toISOString();
+      await env.HOT.put('ha:hist:' + jobItem, JSON.stringify(rec), { expirationTtl: 6 * 3600 });
+    } catch (e) { /* the Terapeak figures still land */ }
+  }
   const f0 = {}, c0 = {};
   const tp = await haTerapeakFields(env, tpIn, f0, c0);
   const nowIso = new Date().toISOString(), nowMs = Date.now();
@@ -37777,7 +37807,9 @@ async function haTpIngest(env, id, tpIn, note) {
   if (tp) {
     try { await env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
     /* 22 Dec: every Terapeak read is kept per keyword (seasons, deep research, the keyword list show it) */
-    try { await ensureHiSchema(env); await env.DB.prepare('INSERT INTO hi_tp (kw, at, json) VALUES (?1, ?2, ?3) ON CONFLICT(kw) DO UPDATE SET at = ?2, json = ?3').bind(String(prev.keyword || '').toLowerCase().trim().slice(0, 80), nowIso, JSON.stringify(tp)).run(); } catch (e) { /* the 6-hour cache still has it */ }
+    /* 26 Dec: without the series and the price ladder — they serve the hunt page's brief from the 6-hour cache, and this
+       table is read 300 keywords at a time */
+    try { await ensureHiSchema(env); await env.DB.prepare('INSERT INTO hi_tp (kw, at, json) VALUES (?1, ?2, ?3) ON CONFLICT(kw) DO UPDATE SET at = ?2, json = ?3').bind(String(prev.keyword || '').toLowerCase().trim().slice(0, 80), nowIso, JSON.stringify(Object.assign({}, tp, { s90: undefined, s730: undefined, ladder: undefined }))).run(); } catch (e) { /* the 6-hour cache still has it */ }
     await haTypicalNote(env, 'tp', tpMs);
     const recent = new Date(nowMs - 30 * 60000).toISOString();
     const sib = await env.DB.prepare("SELECT id, result_json, created_at FROM ha_jobs WHERE kind = 'ali' AND keyword = ?1 AND created_at > ?2").bind(prev.keyword, recent).all();
@@ -37790,7 +37822,9 @@ async function haTpIngest(env, id, tpIn, note) {
       await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(s.id, JSON.stringify(o)).run();
     }
   }
-  try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* none */ }
+  /* a job that names a listing keeps its token until the picture of the listing's history page has come in (POST
+     /hi/tph deletes it), or it lapses by itself within the hour */
+  if (!jobItem || !tp) { try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* none */ } }
   return { job_id: id, status: tp ? 'done' : 'error', kind: 'tp', ms: tpMs };
 }
 /* the engine-served page readers (source: m98m-supplier-reader\hi_js\*.mjs, embedded verbatim) */
@@ -38130,16 +38164,23 @@ export async function backup(job, tok, final) { return JSON.stringify(await post
 /* nothing left to read: closes the backups stage with a note */
 export async function none(job, tok, note) { return JSON.stringify(await post(job, tok, { kind: 'none', note: String(note || '') })); }
 `,
-  tp: String.raw`/* M98M hunt auto-fill — Terapeak reader, served by the engine at /hi/js/tp.mjs (20 Dec 2026, owner-approved).
-   Runs in the signed-in https://www.ebay.co.uk/sh/research tab of the Terapeak Chrome:
-     await (await import('https://m98m-engine.m98m786.workers.dev/hi/js/tp.mjs')).run('<keyword>', <job id>, '<token>')
-   Reads Terapeak's own numbers for the last 30 days, 90 days and 2 years (9 requests at once, ~2 s) and hands them to the
-   engine itself — first as an image request (the tab stays put), else by stepping to the engine page and straight back.
-   The reader relays nothing. Read-only. */
+  tp: String.raw`/* M98M hunt auto-fill — Terapeak and sales-history reader, served by the engine at /hi/js/tp.mjs (20 Dec 2026, owner-approved;
+   26 Dec 2026: the price ladder, the prime listing's purchase history and the picture of its history page).
+   Runs in the Terapeak Chrome (eBay Seller Hub signed in), installed in the page's storage as a plain function (tp_fn.js):
+     await run('<keyword>', <job id>, '<token>')            on https://www.ebay.co.uk/sh/research
+     await run('<keyword>', <job id>, '<token>.<item id>')  the same, and the listing's purchase history with it
+     await run('', <job id>, '<token>')                     on https://www.ebay.co.uk/bin/purchaseHistory?item=… (a real tab)
+   On Terapeak it reads Terapeak's own numbers for the last 30 days, 90 days and 2 years (9 requests at once, ~2 s), the 50
+   best-selling listings with their prices, and — when the job names a listing — eBay's own purchase-history tables for it
+   (read in a frame that is never shown), and hands them to the engine itself: an image request (the tab stays put), else by
+   stepping to the engine page and straight back. On the purchase-history page it reads what the page shows (the tables and
+   the Demand Insights panel an extension draws there), copies the page as a picture and posts it to the engine.
+   The reader relays nothing. Read-only: nothing on eBay is clicked, typed or changed. */
 const T = (d) => d && d.textSpans ? d.textSpans.map((s) => s.text || '').join('') : '';
 const num = (s) => { const m = String(s || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/); return m ? Number(m[0]) : null; };
 const enc = (s) => encodeURIComponent(s).replace(/%20/g, '+');
 const ENGINE = 'https://m98m-engine.m98m786.workers.dev';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function one(kw, days) {
   const now = Date.now();
@@ -38155,10 +38196,21 @@ async function one(kw, days) {
   const kv = {};
   for (const s of ((agg && agg.sections) || [])) for (const di of (s.dataItems || [])) kv[T(di.header)] = T(di.value);
   const range = String(kv['Sold price range'] || '').split(/\s+-\s+/);
-  const top = ((sr && sr.results) || []).slice(0, 5).map((r) => {
+  const rows = (sr && sr.results) || [];
+  const top = rows.slice(0, 5).map((r) => {
     const id = r.listing && r.listing.itemId && (r.listing.itemId.value || r.listing.itemId);
     return { title: T(r.listing && r.listing.title).slice(0, 90), url: id ? 'https://www.ebay.co.uk/itm/' + id : '', sold: num(T(r.itemssold)), price: num(T(r.avgsalesprice && r.avgsalesprice.avgsalesprice)) };
   });
+  /* 26 Dec: the price ladder — what each of the 50 best-selling listings sold for (its average sold price, the average
+     postage its buyers paid), how many it sold and its item number; the engine works "how much of the market sells at
+     our price or above" and finds the prime listing's own 30-day count in it */
+  let ladder;
+  if (days === 30) ladder = rows.slice(0, 50).map((r) => {
+    /* Terapeak gives the average postage of the buyers who paid one and the share that paid none: the postage an average buyer paid */
+    const sh = num(T(r.avgshipping && r.avgshipping.avgshipping)) || 0, fr = num(T(r.avgshipping && r.avgshipping.freeshipping));
+    const id = r.listing && r.listing.itemId && (r.listing.itemId.value || r.listing.itemId);
+    return [num(T(r.avgsalesprice && r.avgsalesprice.avgsalesprice)), num(T(r.itemssold)), Math.round(sh * (fr == null ? 100 : Math.max(0, 100 - fr))) / 100, String(id || '').replace(/\D/g, '')];
+  }).filter((x) => x[0] != null && x[1] != null);
   let series = null;
   const sa = mt && (mt.series || []).find((s) => s.id === 'averageSold'), sq = mt && (mt.series || []).find((s) => s.id === 'quantity');
   if (sa && sq && sq.data && sq.data.length > 1) {
@@ -38167,7 +38219,151 @@ async function one(kw, days) {
       q: sq.data.map((p) => Math.round(p[1] || 0)), a: sq.data.map((p) => byT[p[0]] == null ? null : Math.round(byT[p[0]] * 100) / 100) };
   }
   return { days, avg: num(kv['Avg sold price']), min: num(range[0]), max: num(range[1]), sold: num(kv['Total sold']), sellers: num(kv['Total sellers']),
-    str: num(kv['Sell-through']), revenue: num(kv['Total item sales']), free_ship: num(kv['Free postage']), top, series };
+    str: num(kv['Sell-through']), revenue: num(kv['Total item sales']), free_ship: num(kv['Free postage']), top, ladder, series };
+}
+
+/* ---- eBay's purchase-history page: its own tables ---- */
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+/* "21 Dec 2026 at 1:10:33pm GMT" / "23 Aug 2023 at 2:01:34pm BST" → seconds since 1970 (UTC); 0 when it cannot be read */
+function when(s) {
+  const m = String(s || '').match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?\s*([A-Z]{2,4})?/i);
+  if (!m || MON[m[2].toLowerCase()] == null) return 0;
+  let h = Number(m[4]);
+  if (m[7]) { h = h % 12; if (/pm/i.test(m[7])) h += 12; }
+  const t = Date.UTC(Number(m[3]), MON[m[2].toLowerCase()], Number(m[1]), h, Number(m[5]), Number(m[6] || 0)) - (/BST/i.test(m[8] || '') ? 3600e3 : 0);
+  return Math.round(t / 1000);
+}
+function tables(d, item) {
+  const out = { item: String(item || ''), at: Date.now(), title: '', bin: '', avail: '', buys: [], offers: [], vars: [], rows: [0, 0] };
+  const txt = (c) => String((c && (c.innerText || c.textContent)) || '').replace(/\s*\n\s*/g, ' \u00b7 ').replace(/\s+/g, ' ').trim();
+  const main = d.querySelector('.ph-main-container') || d.body;
+  for (const a of Array.from((main || d).querySelectorAll('a[href*="/itm/"]')).slice(0, 6)) { const t1 = txt(a); if (t1.length > 8) { out.title = t1.slice(0, 120); break; } }
+  const flat = txt(main).slice(0, 1500);
+  const bm = flat.match(/Buy It Now price\s*\u00b7?\s*(\u00a3[\d,.]+)/i); if (bm) out.bin = bm[1];
+  const qm = flat.match(/Quantity\s*\u00b7?\s*([^\u00b7]{1,40}?available)/i); if (qm) out.avail = qm[1].trim();
+  const vi = {};
+  for (const t of Array.from(d.querySelectorAll('table'))) {
+    if (!t.rows || t.rows.length < 2) continue;
+    const head = Array.from(t.rows[0].cells).map((c) => txt(c).toLowerCase());
+    const col = (re) => head.findIndex((h) => re.test(h));
+    const iq = col(/^quantity/), ip = col(/price/), idp = col(/date of purchase/), io = col(/^date of offer$/), is = col(/offer status/), iv = col(/variation/);
+    if (idp >= 0 && iq >= 0) {
+      out.rows[0] = t.rows.length - 1;
+      for (let i = 1; i < t.rows.length && out.buys.length < 160; i++) {
+        const c = t.rows[i].cells, ts = when(txt(c[idp])); if (!ts) continue;
+        const p = ip >= 0 ? num(txt(c[ip])) : null;
+        let v = -1;
+        if (iv >= 0) { const name = txt(c[iv]).slice(0, 70); if (name) { if (vi[name] == null) { if (out.vars.length < 60) { vi[name] = out.vars.length; out.vars.push(name); } else vi[name] = -1; } v = vi[name]; } }
+        out.buys.push([ts, Math.max(1, Math.round(num(txt(c[iq])) || 1)), p == null ? -1 : Math.round(p * 100), v]);
+      }
+    } else if (io >= 0 && is >= 0 && iq >= 0) {
+      out.rows[1] = t.rows.length - 1;
+      for (let i = 1; i < t.rows.length && out.offers.length < 120; i++) {
+        const c = t.rows[i].cells, ts = when(txt(c[io])); if (!ts) continue;
+        const st = txt(c[is]).toLowerCase();
+        out.offers.push([ts, Math.max(1, Math.round(num(txt(c[iq])) || 1)), /accept/.test(st) ? 'a' : /declin/.test(st) ? 'd' : /expir/.test(st) ? 'e' : /pend/.test(st) ? 'p' : 'o']);
+      }
+    }
+  }
+  return out;
+}
+/* the listing's purchase history, read in a frame of the Terapeak tab that is never shown (same site, same sign-in) */
+async function hist(item) {
+  item = String(item || '').replace(/\D/g, '');
+  if (!/^\d{9,15}$/.test(item)) return null;
+  const f = document.createElement('iframe');
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;left:-10000px;top:0;width:1300px;height:2400px;opacity:0;pointer-events:none;border:0';
+  try {
+    await new Promise((res) => { f.onload = res; setTimeout(res, 12000); f.src = '/bin/purchaseHistory?item=' + item; document.body.appendChild(f); });
+    let d = null, href = '';
+    try { d = f.contentDocument; href = String(f.contentWindow.location.href); } catch (e) { d = null; }
+    if (!d || /signin/i.test(href)) return { item, error: 'signed out' };
+    for (let k = 0; k < 8 && !d.querySelector('table') && !/purchase history/i.test(String(d.title)); k++) { await sleep(250); try { d = f.contentDocument; } catch (e) { /* keep */ } }
+    if (!/purchase history/i.test(String(d.title)) && !d.querySelector('table')) return { item, error: 'no history page' };
+    return tables(d, item);
+  } catch (e) { return { item, error: String(e && e.message || e).slice(0, 80) }; }
+  finally { try { f.remove(); } catch (e) { /* gone */ } }
+}
+
+/* ---- the picture of a page: its own boxes, text and drawings copied into one SVG (no script, no outside address) ---- */
+function snap(root) {
+  const XH = 'http://www.w3.org/1999/xhtml', SV = 'http://www.w3.org/2000/svg';
+  const doc = root.ownerDocument, win = doc.defaultView;
+  const box = root.getBoundingClientRect(), W = Math.max(200, Math.ceil(box.width)), H = Math.max(60, Math.ceil(box.height));
+  /* only the table tags keep their own name (a table needs them to lay out): every other box becomes a plain div or span,
+     so no browser default (the 1em margins of a paragraph, the indent of a list) is added to what the page itself set */
+  const KEEP = { table: 1, thead: 1, tbody: 1, tfoot: 1, tr: 1, td: 1, th: 1, br: 1, span: 1 };
+  const FORCE = { table: 1, td: 1, th: 1 };
+  const SKIP = { script: 1, style: 1, link: 1, meta: 1, noscript: 1, iframe: 1, template: 1, object: 1, embed: 1, video: 1, audio: 1, canvas: 1, title: 1, head: 1, select: 1, textarea: 1 };
+  const INH = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-align', 'white-space', 'visibility', 'list-style-type', 'border-collapse', 'border-spacing'];
+  const OWN = { 'position': 'static', 'top': 'auto', 'right': 'auto', 'bottom': 'auto', 'left': 'auto', 'float': 'none', 'box-sizing': 'content-box', 'min-width': 'auto', 'min-height': 'auto', 'max-width': 'none', 'max-height': 'none',
+    'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px', 'padding-top': '0px', 'padding-right': '0px', 'padding-bottom': '0px', 'padding-left': '0px',
+    'border-top-left-radius': '0px', 'border-top-right-radius': '0px', 'border-bottom-left-radius': '0px', 'border-bottom-right-radius': '0px',
+    'background-color': 'rgba(0, 0, 0, 0)', 'background-image': 'none', 'text-decoration-line': 'none', 'text-overflow': 'clip', 'overflow-x': 'visible', 'overflow-y': 'visible', 'vertical-align': 'baseline',
+    'flex-direction': 'row', 'flex-wrap': 'nowrap', 'flex-grow': '0', 'flex-shrink': '1', 'flex-basis': 'auto', 'align-items': 'normal', 'align-self': 'auto', 'justify-content': 'normal', 'row-gap': 'normal', 'column-gap': 'normal',
+    'grid-template-columns': 'none', 'grid-template-rows': 'none', 'grid-column-start': 'auto', 'grid-column-end': 'auto', 'box-shadow': 'none', 'opacity': '1', 'z-index': 'auto', 'transform': 'none', 'table-layout': 'auto' };
+  const SIDES = ['top', 'right', 'bottom', 'left'];
+  const SVGA = { d: 1, points: 1, x: 1, y: 1, x1: 1, y1: 1, x2: 1, y2: 1, cx: 1, cy: 1, r: 1, rx: 1, ry: 1, width: 1, height: 1, viewBox: 1, transform: 1, fill: 1, stroke: 1, 'stroke-width': 1, 'stroke-dasharray': 1, 'stroke-linecap': 1, 'stroke-linejoin': 1,
+    opacity: 1, 'fill-opacity': 1, 'stroke-opacity': 1, 'text-anchor': 1, 'dominant-baseline': 1, 'font-size': 1, 'font-weight': 1, dx: 1, dy: 1, offset: 1, 'stop-color': 1, 'stop-opacity': 1, id: 1, gradientUnits: 1, gradientTransform: 1, 'clip-path': 1, preserveAspectRatio: 1 };
+  const SVGT = { svg: 1, g: 1, path: 1, rect: 1, circle: 1, ellipse: 1, line: 1, polyline: 1, polygon: 1, text: 1, tspan: 1, defs: 1, linearGradient: 1, radialGradient: 1, stop: 1, clipPath: 1 };
+  const classes = {}, rules = []; let n = 0;
+  const cls = (css) => { if (!css) return ''; if (classes[css] == null) { classes[css] = 'c' + rules.length; rules.push('.c' + rules.length + '{' + css + '}'); } return classes[css]; };
+  const ok = (v) => v && !/url\(|expression|javascript:|@import|[<>{}]/i.test(v);
+  const walk = (src, parentCs, isRoot) => {
+    if (n > 2600) return null;
+    if (src.nodeType === 3) { const t = src.nodeValue; return t && /\S/.test(t) ? doc.createTextNode(t.replace(/\s+/g, ' ')) : (t ? doc.createTextNode(' ') : null); }
+    if (src.nodeType !== 1) return null;
+    const tag = String(src.localName || '').toLowerCase();
+    if (SKIP[tag]) return null;
+    const cs = win.getComputedStyle(src);
+    if (!cs || cs.display === 'none') return null;
+    n++;
+    if (src.namespaceURI === SV) {
+      if (!SVGT[src.localName]) return null;
+      const e = doc.createElementNS(SV, src.localName);
+      for (const at of Array.from(src.attributes)) {
+        const k = at.name, v = String(at.value);
+        if (!SVGA[k] || v.length > 6000) continue;
+        if (/^(fill|stroke|clip-path)$/.test(k) && /url\(/i.test(v) && !/^url\(#[\w-]+\)$/.test(v.trim())) continue;
+        if (!/^url\(#[\w-]+\)$/.test(v.trim()) && /javascript:|[<>]/i.test(v)) continue;
+        e.setAttribute(k, v);
+      }
+      let css = '';
+      if (tag === 'svg') { const b = src.getBoundingClientRect(); e.setAttribute('width', String(Math.round(b.width))); e.setAttribute('height', String(Math.round(b.height))); css += 'display:' + cs.display + ';overflow:' + (cs.overflowX === 'visible' ? 'visible' : 'hidden') + ';'; if (ok(cs.verticalAlign)) css += 'vertical-align:' + cs.verticalAlign + ';'; }
+      for (const p of ['fill', 'stroke', 'stroke-width', 'opacity', 'font-size', 'font-family', 'font-weight', 'text-anchor', 'dominant-baseline', 'stroke-dasharray']) { const v = cs.getPropertyValue(p); if (ok(v) || /^url\(#[\w-]+\)$/.test(String(v).replace(/"/g, '').trim())) css += p + ':' + String(v).replace(/"/g, '') + ';'; }
+      const c = cls(css); if (c) e.setAttribute('class', c);
+      for (const ch of Array.from(src.childNodes)) { const k = walk(ch, cs, false); if (k) e.appendChild(k); }
+      return e;
+    }
+    const out = tag === 'img' || tag === 'input' || tag === 'button' ? 'div' : KEEP[tag] ? tag : (cs.display === 'inline' ? 'span' : 'div');
+    const e = doc.createElementNS(XH, out);
+    if ((tag === 'td' || tag === 'th') && src.colSpan > 1) e.setAttribute('colspan', String(src.colSpan));
+    let css = 'display:' + cs.display + ';';
+    const force = !!FORCE[tag];
+    for (const p of INH) { const v = cs.getPropertyValue(p); if (ok(v) && (isRoot || force || !parentCs || parentCs.getPropertyValue(p) !== v)) css += p + ':' + (p === 'font-family' ? v.replace(/"/g, "'") + ',Arial,sans-serif' : v) + ';'; }
+    /* a label the page did not have to cut keeps its full words here too (the picture's stand-in font runs a little wider) */
+    const whole = cs.textOverflow === 'ellipsis' && src.scrollWidth <= src.clientWidth + 1;
+    for (const p of Object.keys(OWN)) { if (whole && (p === 'text-overflow' || p === 'overflow-x' || p === 'overflow-y')) continue; const v = cs.getPropertyValue(p); if (ok(v) && (v !== OWN[p] || (force && /^(padding|margin)-/.test(p))) && !(isRoot && /^margin-/.test(p))) css += p + ':' + v + ';'; }
+    for (const s of SIDES) { const st = cs.getPropertyValue('border-' + s + '-style'), w = cs.getPropertyValue('border-' + s + '-width'); if (st && st !== 'none' && w !== '0px') css += 'border-' + s + ':' + w + ' ' + st + ' ' + cs.getPropertyValue('border-' + s + '-color') + ';'; }
+    if (tag === 'img') css += 'background-color:#e9ecef;';
+    const c = cls(css); if (c) e.setAttribute('class', c);
+    if (cs.display !== 'inline' && !/^table-(row|header|footer|column)/.test(cs.display) && cs.display !== 'contents') { const b = src.getBoundingClientRect(); if (b.width > 0 || b.height > 0) e.setAttribute('style', 'width:' + (Math.round(b.width * 10) / 10) + 'px;' + (/^table/.test(cs.display) ? '' : 'height:' + (Math.round(b.height * 10) / 10) + 'px;') + 'box-sizing:border-box'); }
+    if (tag === 'input') { const v = String(src.value || src.getAttribute('placeholder') || '').slice(0, 60); if (v) e.appendChild(doc.createTextNode(v)); return e; }
+    if (tag === 'img') return e;
+    for (const ch of Array.from(src.childNodes)) { const k = walk(ch, cs, false); if (k) e.appendChild(k); }
+    return e;
+  };
+  const body = walk(root, null, true);
+  if (!body) return '';
+  const svg = doc.createElementNS(SV, 'svg');
+  const M = 12, W2 = W + 2 * M, H2 = H + 2 * M;   /* a white margin, so nothing sits on the picture's edge */
+  svg.setAttribute('width', String(W2)); svg.setAttribute('height', String(H2)); svg.setAttribute('viewBox', '0 0 ' + W2 + ' ' + H2);
+  const st = doc.createElementNS(SV, 'style'); st.textContent = rules.join('');
+  const fo = doc.createElementNS(SV, 'foreignObject'); fo.setAttribute('x', '0'); fo.setAttribute('y', '0'); fo.setAttribute('width', String(W2)); fo.setAttribute('height', String(H2));
+  const wrap = doc.createElementNS(XH, 'div'); wrap.setAttribute('style', 'box-sizing:content-box;width:' + W + 'px;height:' + H + 'px;padding:' + M + 'px;background:#fff;overflow:hidden;position:relative');
+  wrap.appendChild(body); fo.appendChild(wrap); svg.appendChild(st); svg.appendChild(fo);
+  return new XMLSerializer().serializeToString(svg);
 }
 
 async function pack(obj) {
@@ -38179,7 +38375,11 @@ async function pack(obj) {
 }
 
 async function send(obj, job, tok) {
-  const p = await pack(obj);
+  let p = await pack(obj);
+  /* an address has room for about 14,000 characters: a hand-over that would not fit travels without the purchase rows
+     (the oldest first), never without Terapeak */
+  for (let k = 0; k < 6 && p.d.length > 13500 && obj.hist && obj.hist.buys && obj.hist.buys.length > 20; k++) { obj.hist.buys = obj.hist.buys.slice(0, Math.floor(obj.hist.buys.length * 0.7)); obj.hist.cut = 1; p = await pack(obj); }
+  if (p.d.length > 13500 && obj.hist) { delete obj.hist; p = await pack(obj); }
   const base = ENGINE + '/hi/tp?job=' + job + '&t=' + encodeURIComponent(tok) + '&e=' + p.e + '&d=' + p.d;
   /* the image request keeps the tab on Terapeak; one slow answer (20 Dec 01:24: over 8 s right after an engine deploy,
      and the page hand-over that followed never landed) must not cost the read — three tries of 12 s first */
@@ -38192,13 +38392,52 @@ async function send(obj, job, tok) {
   return 'sent job ' + job + ' (' + p.chars + ' chars, ' + p.e + ', by page after 3 image tries) — the tab steps to the engine and back to Terapeak by itself';
 }
 
+/* on the purchase-history page itself (a real tab): what the page shows, and its picture, posted to the engine */
+async function page(job, tok) {
+  const item = (String(location.search).match(/[?&]item=(\d{9,15})/) || [])[1] || '';
+  if (!item) return JSON.stringify({ error: 'no item in the address' });
+  if (/signin/i.test(location.hostname)) return JSON.stringify({ error: 'signed out' });
+  let host = null;
+  for (let k = 0; k < 36; k++) {
+    host = document.getElementById('dootla-demand-analytics');
+    if (host && /EXACT SALES/i.test(host.innerText || '') && (k > 30 || (/TRENDS/i.test(host.innerText || '') && host.querySelectorAll('svg').length >= 3))) break;
+    await sleep(250);
+  }
+  if (host && !/EXACT SALES/i.test(host.innerText || '')) host = null;
+  if (host) await sleep(700);
+  const out = { item, hist: tables(document, item), lines: host ? String(host.innerText || '').split(/\n+/).map((s) => s.trim()).filter(Boolean).slice(0, 170).map((s) => s.slice(0, 90)) : [], svg: '', svg_panel: '' };
+  const hidden = [];
+  try {
+    for (const t of Array.from(document.querySelectorAll('table'))) for (let i = 13; i < t.rows.length; i++) { hidden.push([t.rows[i], t.rows[i].style.display]); t.rows[i].style.display = 'none'; }
+    const main = document.querySelector('.ph-main-container') || (host && host.parentElement) || document.body;
+    try { out.svg = snap(main); } catch (e) { out.svg = ''; out.snap_error = String(e && e.message || e).slice(0, 80); }
+    if (host) { try { out.svg_panel = snap(host); } catch (e) { out.svg_panel = ''; } }
+  } finally { for (const h of hidden) h[0].style.display = h[1]; }
+  if (out.svg.length > 900000) out.svg = '';
+  const p = await pack(out);
+  if (!(job && tok)) { try { window.__m98mShot = out; } catch (e) { /* a look only */ } return JSON.stringify({ item, host: !!host, lines: out.lines.length, svg: out.svg.length, svg_panel: out.svg_panel.length, buys: out.hist.buys.length, packed: p.d.length }); }
+  const f = document.createElement('form'); f.method = 'POST'; f.action = ENGINE + '/hi/tph'; f.style.display = 'none';
+  const add = (k, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); };
+  add('job', String(job)); add('t', tok); add('e', p.e); add('d', p.d);
+  document.body.appendChild(f);
+  setTimeout(() => { f.submit(); }, 60);
+  return 'sent history page of ' + item + ' for job ' + job + ' (' + (host ? 'with' : 'WITHOUT') + ' the Demand Insights panel, ' + out.hist.buys.length + ' purchases, picture ' + Math.round(out.svg.length / 1024) + ' KB, ' + p.d.length + ' chars posted) — this tab steps to the engine';
+}
+
 export async function run(kw, job, tok) {
   kw = String(kw || '').trim(); job = Number(job) || 0; tok = String(tok || '');
+  /* a job that names a listing carries it behind the token: "<token>.<item id>" */
+  let item = '';
+  const dot = tok.indexOf('.'); if (dot > 0) { item = tok.slice(dot + 1).replace(/\D/g, ''); tok = tok.slice(0, dot); }
+  if (/\/bin\/purchaseHistory/i.test(location.pathname)) { try { return await page(job, tok); } catch (e) { return JSON.stringify({ error: String(e && e.message || e).slice(0, 120) }); } }
   if (!kw) return JSON.stringify({ error: 'no keyword' });
   if (!/\/sh\/research/.test(location.pathname)) return JSON.stringify({ error: 'not on Terapeak' });
   try {
+    const hp = item ? hist(item).catch(() => null) : Promise.resolve(null);
     const [r30, r90, r730] = await Promise.all([one(kw, 30), one(kw, 90), one(kw, 730)]);
     const out = { keyword: kw, r30, r90, r730 };
+    const h = await Promise.race([hp, sleep(14000).then(() => null)]);
+    if (h) out.hist = h;
     if (job && tok) return await send(out, job, tok);
     return JSON.stringify(out);
   } catch (e) {
@@ -38220,7 +38459,8 @@ async function haTpReceive(env, url) {
     ? new Response(GIF, { headers: { 'content-type': 'image/gif', 'cache-control': 'no-store', 'x-m98m': String(msg).slice(0, 120).replace(/[^\x20-\x7e]/g, '?') } })
     : new Response('<!doctype html><meta charset="utf-8"><title>M98M</title><p style="font:14px system-ui">' + msg + '</p><script>setTimeout(function(){location.replace(' + JSON.stringify(back) + ')},400)</script>',
     { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
-  const id = Number(url.searchParams.get('job')) || 0, t = String(url.searchParams.get('t') || ''), d = String(url.searchParams.get('d') || '');
+  /* 26 Dec: the reader is handed "<token>.<item id>" so its page knows which listing's history to read; the token is the part before the dot */
+  const id = Number(url.searchParams.get('job')) || 0, t = String(url.searchParams.get('t') || '').split('.')[0], d = String(url.searchParams.get('d') || '');
   if (!id || !/^[a-z0-9]{24}$/.test(t)) return page('Terapeak hand-over: bad request');
   const want = await env.HOT.get('ha:tpt:' + id);
   if (!want || want !== t) return page('Terapeak hand-over: token not valid (job ' + id + ')');
@@ -38463,6 +38703,8 @@ async function haItemRead(env, id) {
     seller: j.seller && j.seller.username || '',
     brand: /^(unbranded|generic|none|no brand|does not apply|n\/?a)/i.test(String(j.brand || '')) ? '' : String(j.brand || '').slice(0, 60),
     desc: desc.slice(0, 3000),
+    /* 26 Dec 2026: the cheapest postage the listing charges (0 = free), null where eBay gave none — "their price" is what the buyer pays */
+    ship: (() => { const so = Array.isArray(j.shippingOptions) ? j.shippingOptions : []; const v = so.filter(x => x && x.shippingCost && x.shippingCost.value != null).map(x => Number(x.shippingCost.value)).filter(n => isFinite(n) && n >= 0); return v.length ? Math.min.apply(null, v) : null; })(),
   };
 }
 function haMoney(n) { return n > 0 ? n.toFixed(2) : ''; }
@@ -38634,6 +38876,13 @@ async function haTerapeakFields(env, tpIn, f, chips) {
   };
   const tp = { keyword: kw0, r30: clean(tpIn.r30, 30), r90: clean(tpIn.r90, 90), r730: clean(tpIn.r730, 730) };
   if (!tp.r30 && !tp.r90 && !tp.r730) return null;
+  /* 26 Dec 2026 (owner: "make the charts meaningful; tell me what they find; where is it in its life cycle"): the
+     daily 90-day and the weekly 2-year series stay with the read (the hunt page draws them and haLife / haFind read
+     them), with the 50 best sellers' price ladder [average sold price, units, average postage paid, item number] and the read time */
+  tp.at = /^\d{4}-\d{2}-\d{2}T/.test(String(tpIn.at || '')) ? String(tpIn.at).slice(0, 24) : new Date().toISOString();
+  tp.s90 = (tp.r90 && tp.r90.series) || series(tpIn.s90); tp.s730 = (tp.r730 && tp.r730.series) || series(tpIn.s730);
+  tp.ladder = (Array.isArray(tpIn.ladder) ? tpIn.ladder : (tpIn.r30 && Array.isArray(tpIn.r30.ladder) ? tpIn.r30.ladder : [])).slice(0, 50)
+    .map(r => Array.isArray(r) ? [num(r[0]), num(r[1]), num(r[2]) || 0, String(r[3] == null ? '' : r[3]).replace(/\D/g, '').slice(0, 15)] : null).filter(r => r && r[0] > 0 && r[1] > 0 && r[2] >= 0);
   /* 22 Dec (owner: "60 days, 90 days, 1 year, 2 years"): Terapeak has no 60-day range and the reader asks 30/90/730;
      the 60-day view is the last 60 days of Terapeak's own 90-day daily series, the 12-month view the last 52 weeks of
      its 2-year weekly series — Terapeak's numbers, cut, never estimated */
@@ -38643,7 +38892,8 @@ async function haTerapeakFields(env, tpIn, f, chips) {
     let units = 0, money = 0; ss.q.forEach((q, i) => { units += q || 0; if (q && ss.a[i] != null) money += q * ss.a[i]; });
     return { url: r.url, img: '', sold: units, avg: units ? Math.round(money / units * 100) / 100 : null, min: null, max: null, sellers: null, str: null, revenue: Math.round(money), free_ship: null, top: [], series: ss, derived: true };
   };
-  tp.r60 = cut(tp.r90, 60, 1); tp.r365 = cut(tp.r730, 52, 7);
+  const kept = r => (r && typeof r === 'object' && r.derived) ? Object.assign(clean(r, 0) || {}, { derived: true }) : null;   /* a read that was already cleaned keeps its cut views */
+  tp.r60 = cut(tp.r90, 60, 1) || kept(tpIn.r60); tp.r365 = cut(tp.r730, 52, 7) || kept(tpIn.r365);
   for (const [rk, label] of [['r30', 'Last 30 days'], ['r60', 'Last 60 days'], ['r90', 'Last 90 days'], ['r365', 'Last 12 months'], ['r730', 'Last 2 years']]) {
     const r = tp[rk];
     if (!r || !r.series) continue;
@@ -38693,6 +38943,543 @@ async function haTerapeakFields(env, tpIn, f, chips) {
     }
   }
   return tp;
+}
+
+/* ---------- the hunt's decision brief (HB) ----------
+   26 Dec 2026 (owner, on the Product Hunt page, with Terapeak's graphs, an extension's "Demand Insights" panel and the
+   projected-profit card on screen: "open the page of that listing's sales history and give me its shot and its data;
+   tell me where the product stands in its life cycle and whether it can grow for us over the next 2 to 3 months; is
+   it saturated, is there room to sell above the market price and stay profitable; three calculations from the
+   calculator — CPC, General, and with a sale event; make the charts meaningful, tell me the findings of the 30, 60,
+   90-day and 2-year charts and a concluding principle"). Everything below is worked from figures that were read:
+   Terapeak's own series and best-seller table, eBay's own purchase-history tables of the prime listing, and the
+   company calculator (hiCalc). The readings (stage, crowding, room, verdict) are this block's own criteria — the
+   owner asked for them; each is listed on the All instructions page and shown, closed, on the hunt page. */
+const HB_DAY = 86400;
+const HB_UKFMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
+function hbUkDay(ms) { return HB_UKFMT.format(new Date(ms)); }   /* YYYY-MM-DD on the UK clock */
+const HB_MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+function hbDM(ms) { const d = new Date(ms); return d.getUTCDate() + ' ' + HB_MON[d.getUTCMonth()]; }
+function hbDMY(ms) { const d = new Date(ms); return d.getUTCDate() + ' ' + HB_MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
+function hbPct(x, signed) { if (x == null || !isFinite(x)) return ''; const v = Math.round(x * 100); return (signed && v > 0 ? '+' : '') + v + '%'; }
+function hbInt(n) { return n == null || !isFinite(n) ? '' : Math.round(n).toLocaleString('en-GB'); }
+function hbGbp(n) { return n == null || !isFinite(n) ? '' : '\u00a3' + Number(n).toFixed(2); }
+function hbClamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+
+/* the reader's purchase-history rows, checked: buys [[seconds, quantity, pence or -1, variation index or -1]] newest
+   first, offers [[seconds, quantity, a|d|e|p|o]] */
+function haHistClean(h, nowMs) {
+  if (!h || typeof h !== 'object' || h.error) return null;
+  const item = String(h.item || '').replace(/\D/g, '');
+  if (!/^\d{9,15}$/.test(item)) return null;
+  const now = Math.floor((nowMs || Date.now()) / 1000), lo = 1104537600;
+  const int = v => { const n = Math.round(Number(v)); return isFinite(n) ? n : 0; };
+  const vars = (Array.isArray(h.vars) ? h.vars : []).slice(0, 60).map(s => String(s == null ? '' : s).replace(/[<>]/g, '').slice(0, 70));
+  const buys = (Array.isArray(h.buys) ? h.buys : []).slice(0, 200).map(r => {
+    if (!Array.isArray(r)) return null;
+    const p = int(r[2]), v = r[3] == null ? -1 : int(r[3]);
+    return [int(r[0]), hbClamp(int(r[1]) || 1, 1, 9999), p > 0 && p < 1e8 ? p : -1, v >= 0 && v < vars.length ? v : -1];
+  }).filter(r => r && r[0] > lo && r[0] <= now + HB_DAY).sort((a, b) => b[0] - a[0]);
+  const offers = (Array.isArray(h.offers) ? h.offers : []).slice(0, 150).map(r => {
+    if (!Array.isArray(r)) return null;
+    return [int(r[0]), hbClamp(int(r[1]) || 1, 1, 99999), /^[adepo]$/.test(String(r[2])) ? String(r[2]) : 'o'];
+  }).filter(r => r && r[0] > lo && r[0] <= now + HB_DAY).sort((a, b) => b[0] - a[0]);
+  const at = Number(h.at) > lo * 1000 && Number(h.at) <= (now + HB_DAY) * 1000 ? Number(h.at) : now * 1000;
+  return { item, at, title: String(h.title || '').replace(/[<>]/g, '').slice(0, 120), bin: String(h.bin || '').replace(/[^\u00a3\d.,]/g, '').slice(0, 12), avail: String(h.avail || '').replace(/[<>]/g, '').slice(0, 40),
+    buys, offers, vars, rows: [int(h.rows && h.rows[0]), int(h.rows && h.rows[1])], cut: h.cut ? 1 : 0 };
+}
+/* the listing's own sales, from eBay's purchase-history tables (h = haHistClean's object). eBay lists a listing's
+   purchases of the last 90 days — and of a fast seller only the latest hundred or so, in which case the list reaches
+   back a few days only (`rolling`): a window the list does not reach across is marked not full, and the rates are worked
+   over the days the list does cover. */
+function haHistStats(h, nowMs) {
+  if (!h || !Array.isArray(h.buys)) return null;
+  const now = Math.floor((nowMs || Date.now()) / 1000), buys = h.buys, n = buys.length, offers = h.offers || [];
+  const shown = Math.max(n, Number(h.rows && h.rows[0]) || 0);
+  const rolling = shown >= 100 || !!h.cut;
+  const first = n ? buys[n - 1][0] : 0, last = n ? buys[0][0] : 0;
+  const covered = !n ? 0 : rolling ? Math.max(1, (now - first) / HB_DAY) : 90;
+  const units = buys.reduce((t, r) => t + r[1], 0);
+  const win = [1, 3, 7, 14, 30, 90].map(d => {
+    let u = 0, o = 0; for (const r of buys) if (now - r[0] <= d * HB_DAY) { u += r[1]; o++; }
+    return { d, units: u, orders: o, full: !rolling || (now - first) >= d * HB_DAY };
+  });
+  const perDay = covered > 0 ? units / covered : 0;
+  const pr = buys.filter(r => r[2] > 0).map(r => r[2] / 100);
+  let price = null;
+  if (pr.length) {
+    const mean = pr.reduce((t, v) => t + v, 0) / pr.length, s = pr.slice().sort((a, b) => a - b);
+    const med = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+    const sd = Math.sqrt(pr.reduce((t, v) => t + (v - mean) * (v - mean), 0) / pr.length);
+    price = { n: pr.length, avg: hiR2(mean), median: hiR2(med), min: s[0], max: s[s.length - 1], vol: mean > 0 ? Math.round(sd / mean * 1000) / 10 : 0, last: buys.find(r => r[2] > 0)[2] / 100 };
+  }
+  const acc = offers.filter(r => r[2] === 'a');
+  const accUnits = acc.reduce((t, r) => t + r[1], 0);
+  const oldest = Math.min(first || now, acc.length ? acc[acc.length - 1][0] : now);
+  /* per UK day, the days the list covers (90 at most) */
+  const days = n ? hbClamp(Math.ceil(covered), 1, 90) : 0;
+  const daily = { t0: '', q: [], p: [] };
+  if (days) {
+    const todayNoon = Date.parse(hbUkDay(now * 1000) + 'T12:00:00Z'), idx = {}, q = [], m = [], c = [];
+    for (let i = 0; i < days; i++) { const d = new Date(todayNoon - (days - 1 - i) * 864e5).toISOString().slice(0, 10); idx[d] = i; q.push(0); m.push(0); c.push(0); if (!i) daily.t0 = d; }
+    for (const r of buys) { const i = idx[hbUkDay(r[0] * 1000)]; if (i == null) continue; q[i] += r[1]; if (r[2] > 0) { m[i] += r[2] / 100; c[i]++; } }
+    daily.q = q; daily.p = m.map((v, i) => c[i] ? hiR2(v / c[i]) : null);
+  }
+  /* the newer half of the covered days against the older half (45 days each at most) */
+  let trend = null;
+  const half = Math.min(45, Math.floor(covered / 2));
+  if (half >= 3) {
+    let a = 0, b = 0;
+    for (const r of buys) { const age = (now - r[0]) / HB_DAY; if (age <= half) a += r[1]; else if (age <= 2 * half) b += r[1]; }
+    trend = { days: half, now: a, before: b, read: a + b < 6 ? 'thin' : b === 0 ? 'rising' : a / b >= 1.15 ? 'rising' : a / b <= 0.85 ? 'falling' : 'steady', pct: b > 0 ? a / b - 1 : null };
+  }
+  const tally = {};
+  for (const r of buys) if (r[3] >= 0) tally[r[3]] = (tally[r[3]] || 0) + r[1];
+  const vars = Object.keys(tally).map(k => ({ name: (h.vars || [])[Number(k)] || '', units: tally[k] })).filter(v => v.name).sort((a, b) => b.units - a.units).slice(0, 6);
+  return { item: h.item, at: h.at, title: h.title, bin: h.bin, avail: h.avail, orders: n, units, rolling, covered: Math.round(covered * 10) / 10,
+    first_at: first, last_at: last, since_h: last ? Math.max(0, Math.round((now - last) / 3600)) : null,
+    win, per_day: Math.round(perDay * 100) / 100, per_week: Math.round(perDay * 70) / 10, per_month: Math.round(perDay * 300) / 10, est30: rolling ? Math.round(perDay * 30) : win[4].units,
+    price, offers: { n: offers.length, accepted: acc.length, units: accUnits }, total_units: units + accUnits, total_orders: n + acc.length,
+    listed_days: n || acc.length ? Math.max(1, Math.floor((now - oldest) / HB_DAY)) : null, daily, trend, vars, var_n: (h.vars || []).length,
+    url: 'https://www.ebay.co.uk/bin/purchaseHistory?item=' + h.item };
+}
+/* the extension's own panel, as its lines of text: a line in capitals is a label, the lines under it its value */
+function haPanel(lines) {
+  if (!Array.isArray(lines) || !lines.length) return null;
+  const L = lines.slice(0, 170).map(s => String(s == null ? '' : s).replace(/[<>]/g, '').trim().slice(0, 90)).filter(Boolean);
+  const out = { score: null, status: '', kpi: [] };
+  const isLabel = s => s.length >= 3 && s.length <= 40 && /[A-Z]{3}/.test(s) && s === s.toUpperCase() && !/^[\d\u00a3]/.test(s);
+  for (let i = 0; i < L.length; i++) {
+    const s = L[i];
+    if (/^SCORE\s*\/\s*100$/i.test(s) && i > 0 && /^\d{1,3}$/.test(L[i - 1])) { out.score = Number(L[i - 1]); continue; }
+    if (/^export csv$/i.test(s) && i > 0 && !out.status && !isLabel(L[i - 1]) && L[i - 1].length <= 40) { out.status = L[i - 1]; continue; }
+    if (/^TRENDS$/i.test(s)) break;
+    if (!isLabel(s) || /^(PERFORMANCE|EXACT SALES|DEMAND INSIGHTS)$/i.test(s) || /^SCORE/i.test(s)) continue;
+    const vals = [];
+    for (let k = i + 1; k < L.length && vals.length < 2 && !isLabel(L[k]) && !/^export csv$/i.test(L[k]); k++) vals.push(L[k]);
+    if (vals.length && out.kpi.length < 24) out.kpi.push([s, vals[0], vals[1] || '']);
+  }
+  return out.kpi.length || out.score != null ? out : null;
+}
+/* a page picture from the reader is kept only when it is the plain drawing the reader makes: one svg, its own styles,
+   no script, no outside address. (It is also only ever served as an image, under a no-script policy.) */
+function haSvgSafe(s) {
+  if (typeof s !== 'string' || s.length < 200 || s.length > 900000) return false;
+  if (s.indexOf('<svg xmlns="http://www.w3.org/2000/svg"') !== 0 || !/<\/svg>\s*$/.test(s)) return false;
+  if (/<\s*(script|iframe|object|embed|link|meta|image|img|use|a|audio|video|animate|set|handler|base|form|input|button)[\s>\/]/i.test(s)) return false;
+  if (/\son[a-z]+\s*=|javascript:|<!ENTITY|<!DOCTYPE|<\?xml|@import|expression\s*\(/i.test(s)) return false;
+  if (/\s(href|src|xlink:href|action|formaction|data)\s*=/i.test(s)) return false;
+  if (/url\(\s*(?!["']?#)/i.test(s)) return false;
+  return true;
+}
+
+/* Terapeak's 2-year series as whole weeks: its first bucket starts mid-week (the window opens 730 days before the
+   read) and its last is the week still running — neither is compared with a full week */
+function hbWeeks(s, atMs) {
+  if (!s || !Array.isArray(s.q) || s.q.length < 14 || Number(s.step) !== 7) return null;
+  const t0 = Date.parse(String(s.t0) + 'T00:00:00Z'), n = s.q.length, W = 7 * 864e5;
+  if (!isFinite(t0)) return null;
+  let lo = 0, hi = n - 1;
+  if (atMs - 730 * 864e5 > t0 + 864e5) lo = 1;
+  if (t0 + n * W > atMs) hi = n - 2;
+  return { t0, n, lo, hi, W, q: s.q.map(v => Number(v) || 0), a: Array.isArray(s.a) ? s.a : [] };
+}
+/* Terapeak's 90-day series as whole days: the first day opens part-way and the last is today so far */
+function hbDays(s, atMs) {
+  if (!s || !Array.isArray(s.q) || s.q.length < 20 || Number(s.step) === 7) return null;
+  const t0 = Date.parse(String(s.t0) + 'T12:00:00Z'), n = s.q.length;
+  if (!isFinite(t0)) return null;
+  const today = hbUkDay(atMs), dayOf = i => new Date(t0 + i * 864e5).toISOString().slice(0, 10);
+  let lo = 0, hi = n - 1;
+  if (dayOf(hi) >= today) hi = n - 2;
+  if (n >= 90) lo = 1;
+  return { t0, n, lo, hi, q: s.q.map(v => Number(v) || 0), a: Array.isArray(s.a) ? s.a : [], dayOf };
+}
+const hbSum = (a, i, j) => { let t = 0; for (let k = Math.max(0, i); k <= j && k < a.length; k++) t += Number(a[k]) || 0; return t; };
+const hbWavg = (q, a, i, j) => { let u = 0, m = 0; for (let k = Math.max(0, i); k <= j && k < q.length; k++) if (q[k] > 0 && a[k] != null) { u += q[k]; m += q[k] * a[k]; } return u ? m / u : null; };
+
+/* THE LIFE CYCLE (introduction, growth, maturity, decline) and the next 13 weeks, from Terapeak's 2-year weekly series.
+   A product with a season cannot be judged by "this month against last month": December against November says
+   nothing about a dog coat. So the trend is the SAME WEEKS A YEAR APART (the last 13 whole weeks against the same 13
+   a year earlier, and every matched pair of weeks across the two years), and the outlook is what the following 13
+   weeks did last year, scaled by this year's level against last year's (kept between half and double).
+     introduction  its sales began under 26 weeks ago
+     growth        the last 13 weeks are 20% or more above the same weeks last year and the year is not below last year,
+                   or the year is 20% or more up and the last 13 weeks at least 10% up
+     decline       35% or more below; or 20% or more below with the whole year down too; or the year 20% or more down
+                   and the last 13 weeks at least 10% down
+     maturity      everything between; "softening" under -5%, "still growing a little" over +5%
+   Under 65 whole weeks of history there is no same-season pair: the last 13 weeks are then read against the 13 before
+   (25% up = growth, 25% down = decline) and the brief says so. */
+function haLife(tp, nowMs) {
+  const at = Date.parse(tp && tp.at || '') || nowMs || Date.now();
+  const w = hbWeeks(tp && tp.s730, at);
+  if (!w) return null;
+  const { lo, hi, q, a, t0, W } = w, weeks = hi - lo + 1;
+  if (weeks < 14) return null;
+  const maxQ = Math.max.apply(null, q.slice(lo, hi + 1));
+  if (!(maxQ > 0)) return null;
+  let first = lo; while (first < hi && q[first] < Math.max(1, maxQ * 0.05)) first++;
+  const age = hi - first + 1, wk = i => t0 + i * W;
+  const l13 = hbSum(q, hi - 12, hi);
+  const o = { weeks, age_weeks: age, new_in_window: first > lo + 3, l13, through: hbDMY(wk(hi) + 6 * 864e5), yoy13: null, yoy_all: null, p13: null, pairs: 0, price_now: hbWavg(q, a, hi - 12, hi), price_then: null, price_yoy: null,
+    season: null, level: null, next: null, forecast13: null, outlook: null, peak: null, peak_prev: null };
+  /* a year-apart pair needs the product to have been selling through those earlier weeks: a keyword whose sales began
+     inside the window is never compared with its own launch (it would read as endless growth) */
+  if (hi - 64 >= lo && age >= 65) {
+    o.p13 = hbSum(q, hi - 64, hi - 52);
+    if (o.p13 > 0) o.yoy13 = l13 / o.p13 - 1;
+    o.price_then = hbWavg(q, a, hi - 64, hi - 52);
+    if (o.price_now != null && o.price_then) o.price_yoy = o.price_now / o.price_then - 1;
+  }
+  { let aNow = 0, aThen = 0, n = 0; for (let i = lo; i + 52 <= hi; i++) { aThen += q[i]; aNow += q[i + 52]; n++; } o.pairs = n; if (n >= 13 && aThen > 0 && !o.new_in_window) { o.yoy_all = aNow / aThen - 1; o.year_now = aNow; o.year_then = aThen; } }
+  if (weeks >= 52 && age >= 52) {
+    const base = hi - 51, yq = q.slice(base, hi + 1), Y = yq.reduce((t, v) => t + v, 0);
+    let best = -1, bi = 0;
+    for (let i = 0; i < 52; i++) { let t = 0; for (let k = 0; k < 13; k++) t += yq[(i + k) % 52]; if (t > best) { best = t; bi = i; } }
+    let pk = 0, lw = 0; yq.forEach((v, i) => { if (v > yq[pk]) pk = i; if (v < yq[lw]) lw = i; });
+    const share = Y > 0 ? best / Y : 0, yearAvg = Y / 52;
+    /* the season's dates as they will come round next: a week that already passed this year is given a year on */
+    const nextRound = i => { let t = wk(base + i); while (t < at - 7 * 864e5) t += 52 * W; return t; };
+    o.season = { share, kind: share >= 0.40 ? 'strong' : share >= 0.31 ? 'some' : 'none', from: hbDM(wk(base + bi)), to: hbDM(wk(base + ((bi + 12) % 52)) + 6 * 864e5), in_now: ((51 - bi + 52) % 52) <= 12,
+      starts_next: hbDMY(nextRound(bi)), list_by: hbDMY(nextRound(bi) - 6 * W), weeks_since_peak: 51 - pk, year_units: Y };
+    o.peak = { at: hbDMY(wk(base + pk)), units: yq[pk] }; o.low = { at: hbDMY(wk(base + lw)), units: yq[lw] };
+    o.level = yearAvg > 0 ? (hbSum(q, hi - 3, hi) / 4) / yearAvg : null;
+    if (base - 52 >= lo || base - 40 >= lo) {
+      const pLo = Math.max(lo, base - 52), prev = q.slice(pLo, base); let pp = 0; prev.forEach((v, i) => { if (v > prev[pp]) pp = i; });
+      if (prev.length >= 40 && first <= pLo + 3) o.peak_prev = { at: hbDMY(wk(pLo + pp)), units: prev[pp], weeks_apart: Math.abs((base + pk) - (pLo + pp) - 52) };
+    }
+  }
+  if (hi - 52 >= lo && age >= 65) {
+    const f = hbClamp(o.yoy13 != null ? 1 + o.yoy13 : 1, 0.5, 2);
+    o.next = q.slice(hi - 51, hi - 38).map(v => Math.round(v * f));
+    o.forecast13 = o.next.reduce((t, v) => t + v, 0); o.factor = Math.round(f * 100) / 100;
+    o.outlook = l13 > 0 ? o.forecast13 / l13 : null;
+  }
+  if (age < 26) { o.stage = 'introduction'; o.tilt = ''; o.basis = 'its sales began about ' + age + ' weeks ago'; }
+  else if (o.yoy13 != null) {
+    const ya = o.yoy_all;
+    o.stage = ((o.yoy13 >= 0.20 && (ya == null || ya >= 0)) || (ya != null && ya >= 0.20 && o.yoy13 >= 0.10)) ? 'growth'
+      : (o.yoy13 <= -0.35 || (o.yoy13 <= -0.20 && ya != null && ya < 0) || (ya != null && ya <= -0.20 && o.yoy13 <= -0.10)) ? 'decline' : 'maturity';
+    o.tilt = o.stage !== 'maturity' ? '' : o.yoy13 >= 0.05 ? 'still growing a little' : o.yoy13 <= -0.05 ? 'softening' : 'flat';
+    o.basis = 'the last 13 whole weeks against the same 13 weeks a year earlier';
+  } else {
+    const b = hbSum(q, hi - 25, hi - 13), r = b > 0 ? l13 / b : null;
+    o.stage = r == null ? 'introduction' : r >= 1.25 ? 'growth' : r <= 0.75 ? 'decline' : 'maturity';
+    o.tilt = ''; o.r13 = r; o.basis = 'under 65 weeks of sales, so no same-season pair: the last 13 weeks against the 13 before';
+  }
+  /* where the marker sits on the life-cycle curve, 0 (launch) to 1 (gone) */
+  o.pos = o.stage === 'introduction' ? 0.1 : o.stage === 'growth' ? 0.3 : o.stage === 'decline' ? 0.88 : o.tilt === 'still growing a little' ? 0.5 : o.tilt === 'softening' ? 0.7 : 0.6;
+  return o;
+}
+/* HOW CROWDED the keyword is, from Terapeak's last 30 days: sales per seller, sell-through, and how much of the
+   market the five best listings hold. Three signals, each worth 0 to 2:
+     sales per seller a month   8+ = 2, 3+ = 1          sell-through   35%+ = 2, 15%+ = 1
+     share of the 5 best        25% or less = 2 (nobody owns it), 50% or less = 1
+   80% of the points or more = open, 50% = contested, 20% = crowded, under that = saturated. */
+function haSat(tp, listings) {
+  const a = tp && tp.r30; if (!a || !(a.sold > 0)) return null;
+  const per = a.sellers > 0 ? a.sold / a.sellers : null, str = a.str == null ? null : Number(a.str);
+  const top = (tp.ladder && tp.ladder.length ? tp.ladder.map(r => r[1]) : (a.top || []).map(t => t.sold || 0)).sort((x, y) => y - x);
+  const sh = n => top.length >= n ? top.slice(0, n).reduce((t, v) => t + v, 0) / a.sold : null;
+  let pts = 0, n = 0; const t5 = sh(5);
+  if (per != null) { n++; pts += per >= 8 ? 2 : per >= 3 ? 1 : 0; }
+  if (str != null) { n++; pts += str >= 35 ? 2 : str >= 15 ? 1 : 0; }
+  if (t5 != null) { n++; pts += t5 <= 0.25 ? 2 : t5 <= 0.5 ? 1 : 0; }
+  const r = n ? pts / (2 * n) : null, L = Number(listings) > 0 ? Number(listings) : null;
+  return { sold: a.sold, sellers: a.sellers, per_seller: per == null ? null : Math.round(per * 10) / 10, str, top1: sh(1), top5: t5, top10: sh(10), top50: sh(50), free_ship: a.free_ship,
+    listings: L, per_listing: L ? Math.round(a.sold / L * 100) / 100 : null, need_top10: top.length >= 10 ? top[9] : null, need_top50: top.length >= 50 ? top[49] : null,
+    points: pts, of: 2 * n, crowd: r == null ? null : Math.round((1 - r) * 100) / 100, level: r == null ? '' : r >= 0.8 ? 'open' : r >= 0.5 ? 'contested' : r >= 0.2 ? 'crowded' : 'saturated' };
+}
+/* ROOM ABOVE THE MARKET: of the units the 50 best-selling listings of the keyword sold in 30 days, how many sold at
+   our price or more (what the buyer paid: Terapeak's average sold price plus the average postage). 30% or more at
+   their price + £3 = room; 30% or more at + £2 = some room; less = tight (this keyword's buyers buy on price). */
+function haRoom(tp, their, upMin, upMax) {
+  const lad = (tp && tp.ladder) || []; their = Number(their) || 0;
+  if (lad.length < 5 || !(their > 0)) return null;
+  const U = lad.reduce((t, r) => t + r[1], 0); if (!(U > 0)) return null;
+  const paid = r => r[0] + (r[2] || 0);
+  const at = p => lad.reduce((t, r) => t + (paid(r) >= p - 0.005 ? r[1] : 0), 0) / U;
+  const sorted = lad.map(r => [hiR2(paid(r)), r[1]]).sort((x, y) => x[0] - y[0]);
+  let acc = 0, med = sorted[0][0]; for (const r of sorted) { acc += r[1]; if (acc >= U / 2) { med = r[0]; break; } }
+  const o = { n: lad.length, units: U, their: hiR2(their), p2: hiR2(their + upMin), p3: hiR2(their + upMax), at0: at(their), at2: at(their + upMin), at3: at(their + upMax), median: med, ladder: sorted };
+  o.level = o.at3 >= 0.3 ? 'room' : o.at2 >= 0.3 ? 'some' : 'tight';
+  return o;
+}
+/* THE FINDINGS OF EACH CHART — what the 30-day, 60-day, 90-day, 12-month and 2-year pictures say, each a figure
+   read off Terapeak's own series (whole days and whole weeks only), and one concluding principle.
+   tone: up / down / flat / '' (a fact). */
+function haFind(tp, life, nowMs) {
+  const at = Date.parse(tp && tp.at || '') || nowMs || Date.now();
+  const out = { r30: [], r60: [], r90: [], r365: [], r730: [], conclude: [] };
+  const tone = (x, band) => x == null ? '' : x >= (band || 0.1) ? 'up' : x <= -(band || 0.1) ? 'down' : 'flat';
+  const word = (x, band) => x == null ? '' : x >= (band || 0.1) ? 'up ' + hbPct(x) : x <= -(band || 0.1) ? 'down ' + hbPct(-x) : 'level (' + hbPct(x, true) + ')';
+  const d = hbDays(tp && tp.s90, at);
+  if (d) {
+    const { lo, hi, q, a } = d, n = hi - lo + 1, sum = (i, j) => hbSum(q, Math.max(lo, i), j), avgP = (i, j) => hbWavg(q, a, Math.max(lo, i), j);
+    if (n >= 28) {
+      const u30 = sum(hi - 29, hi), nd = Math.min(30, n), l7 = sum(hi - 6, hi), p7 = sum(hi - 13, hi - 7), ch = p7 > 0 ? l7 / p7 - 1 : null;
+      out.r30.push({ k: 'Pace', v: hbInt(u30) + ' sold in the last ' + nd + ' whole days, ' + hbInt(u30 / nd) + ' a day. The last 7 days ran at ' + hbInt(l7 / 7) + ' a day against ' + hbInt(p7 / 7) + ' the 7 before: ' + word(ch) + '.', tone: tone(ch) });
+      const wd = [0, 0, 0, 0, 0, 0, 0]; for (let i = hi - 27; i <= hi; i++) wd[new Date(d.t0 + i * 864e5).getUTCDay()] += q[i];
+      const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']; let bi = 0, wi = 0; wd.forEach((v, i) => { if (v > wd[bi]) bi = i; if (v < wd[wi]) wi = i; });
+      if (wd[wi] > 0 && wd[bi] / wd[wi] >= 1.15) out.r30.push({ k: 'Best day', v: names[bi] + 's sell most (' + hbInt(wd[bi] / 4) + ' a day over the last 4 weeks), ' + names[wi] + 's least (' + hbInt(wd[wi] / 4) + ').', tone: '' });
+      const pa = avgP(hi - 6, hi), pb = avgP(hi - 29, hi - 23), pc = pa != null && pb ? pa / pb - 1 : null;
+      if (pa != null && pb != null) out.r30.push({ k: 'Price', v: 'Average sold price ' + hbGbp(pb) + ' at the start of the 30 days, ' + hbGbp(pa) + ' in the last 7: ' + (Math.abs(pc) < 0.03 ? 'holding' : pc > 0 ? 'rising ' + hbPct(pc) : 'falling ' + hbPct(-pc)) + '.', tone: tone(pc, 0.03) });
+    }
+    const a30 = tp.r30;
+    if (a30 && a30.sold != null && a30.sellers) out.r30.push({ k: 'Who sells', v: hbInt(a30.sellers) + ' sellers shared the 30 days, ' + (a30.sold / a30.sellers).toFixed(1) + ' sales each on average' + (a30.str != null ? '; ' + Number(a30.str).toFixed(1) + '% of the listings sold' : '') + (a30.free_ship != null ? '; ' + Math.round(a30.free_ship) + '% of the sales had free postage' : '') + '.', tone: '' });
+    if (n >= 58) {
+      const m1 = sum(hi - 29, hi), m0 = sum(hi - 59, hi - 30), ch = m0 > 0 ? m1 / m0 - 1 : null;
+      out.r60.push({ k: 'Month on month', v: hbInt(m1) + ' sold in the last 30 days against ' + hbInt(m0) + ' in the 30 before: ' + word(ch) + '.', tone: tone(ch) });
+      const pa = avgP(hi - 29, hi), pb = avgP(hi - 59, hi - 30), pc = pa != null && pb ? pa / pb - 1 : null;
+      if (pc != null) out.r60.push({ k: 'Price', v: 'Average sold price ' + hbGbp(pb) + ' then, ' + hbGbp(pa) + ' now: ' + (Math.abs(pc) < 0.03 ? 'holding' : pc > 0 ? 'rising ' + hbPct(pc) : 'falling ' + hbPct(-pc)) + '.', tone: tone(pc, 0.03) });
+      const h1 = sum(hi - 14, hi), h0 = sum(hi - 29, hi - 15), c2 = h0 > 0 ? h1 / h0 - 1 : null;
+      out.r60.push({ k: 'Inside the last month', v: 'Its second half sold ' + hbInt(h1) + ' against ' + hbInt(h0) + ' in its first half: ' + word(c2) + '.', tone: tone(c2) });
+    }
+    if (n >= 84) {
+      const k = Math.floor(n / 3), b3 = sum(hi - k + 1, hi), b2 = sum(hi - 2 * k + 1, hi - k), b1 = sum(hi - 3 * k + 1, hi - 2 * k);
+      out.r90.push({ k: 'Three months', v: hbInt(b1) + ' \u2192 ' + hbInt(b2) + ' \u2192 ' + hbInt(b3) + ' sold in three ' + k + '-day blocks, oldest first.', tone: tone(b1 > 0 ? b3 / b1 - 1 : null) });
+      /* the straight line through the daily sales: its slope a week, as a share of the average day */
+      let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let i = lo; i <= hi; i++) { const x = i - lo; sx += x; sy += q[i]; sxx += x * x; sxy += x * q[i]; }
+      const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx), mean = sy / n, wkPct = mean > 0 ? slope * 7 / mean : null;
+      if (wkPct != null) out.r90.push({ k: 'Direction', v: 'The line through the ' + n + ' days ' + (Math.abs(wkPct) < 0.01 ? 'is flat' : wkPct > 0 ? 'climbs ' + (wkPct * 100).toFixed(1) + '% a week' : 'falls ' + (-wkPct * 100).toFixed(1) + '% a week') + '.', tone: tone(wkPct, 0.01) });
+      let pk = lo; for (let i = lo; i <= hi; i++) if (q[i] > q[pk]) pk = i;
+      const l7 = sum(hi - 6, hi) / 7;
+      out.r90.push({ k: 'Peak', v: 'Best day ' + hbDM(d.t0 + pk * 864e5) + ' with ' + hbInt(q[pk]) + ' sold; the last 7 days run at ' + hbPct(q[pk] > 0 ? l7 / q[pk] : null) + ' of that.', tone: '' });
+      const pa = avgP(hi - 29, hi), pb = avgP(lo, lo + 29), pc = pa != null && pb ? pa / pb - 1 : null;
+      if (pc != null) out.r90.push({ k: 'Price', v: 'Average sold price ' + hbGbp(pb) + ' in the first 30 days, ' + hbGbp(pa) + ' in the last 30: ' + (Math.abs(pc) < 0.03 ? 'holding' : pc > 0 ? 'rising ' + hbPct(pc) : 'falling ' + hbPct(-pc)) + '.', tone: tone(pc, 0.03) });
+    }
+  }
+  const L = life;
+  if (L && L.season) {
+    const s = L.season;
+    out.r365.push({ k: 'Season', v: hbPct(s.share) + ' of the year\u2019s ' + hbInt(s.year_units) + ' sales fall in the 13 weeks from ' + s.from + ' to ' + s.to + ' (an even year would put 25% there): ' + (s.kind === 'strong' ? 'a seasonal product' : s.kind === 'some' ? 'all-year sales with a seasonal lift' : 'no real season') + '.', tone: '' });
+    if (L.peak && L.low) out.r365.push({ k: 'High and low', v: 'Best week ' + L.peak.at + ' (' + hbInt(L.peak.units) + '), weakest ' + L.low.at + ' (' + hbInt(L.low.units) + ')' + (L.low.units > 0 ? ': the best week sells ' + (L.peak.units / L.low.units).toFixed(1) + ' times the weakest' : '') + '.', tone: '' });
+    if (L.level != null) out.r365.push({ k: 'Now', v: 'The last 4 whole weeks ran at ' + hbPct(L.level) + ' of the year\u2019s average week; the best week was ' + s.weeks_since_peak + ' week' + (s.weeks_since_peak === 1 ? '' : 's') + ' ago.', tone: L.level >= 1.15 ? 'up' : L.level <= 0.85 ? 'down' : 'flat' });
+    const w = hbWeeks(tp.s730, at);
+    if (w) { const ps = []; for (let i = w.hi - 51; i <= w.hi; i++) if (w.q[i] > 0 && w.a[i] != null) ps.push(Number(w.a[i])); if (ps.length >= 20) out.r365.push({ k: 'Price', v: 'The weekly average sold price moved between ' + hbGbp(Math.min.apply(null, ps)) + ' and ' + hbGbp(Math.max.apply(null, ps)) + ' over the year.', tone: '' }); }
+  }
+  if (L) {
+    if (L.yoy13 != null) out.r730.push({ k: 'Same weeks, a year apart', v: hbInt(L.l13) + ' sold in the last 13 whole weeks against ' + hbInt(L.p13) + ' in the same weeks a year earlier: ' + word(L.yoy13) + '.', tone: tone(L.yoy13) });
+    if (L.yoy_all != null) out.r730.push({ k: 'Year on year', v: hbInt(L.year_now) + ' sold over the latest ' + L.pairs + ' weeks against ' + hbInt(L.year_then) + ' over the same weeks the year before: ' + word(L.yoy_all, 0.05) + '.', tone: tone(L.yoy_all, 0.05) });
+    if (L.peak && L.peak_prev) out.r730.push({ k: 'Peak against peak', v: 'This year\u2019s best week ' + L.peak.at + ' sold ' + hbInt(L.peak.units) + '; the year before, ' + L.peak_prev.at + ' sold ' + hbInt(L.peak_prev.units) + ' (' + word(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) + ')' + (L.peak_prev.weeks_apart <= 3 ? '. The peak came in the same weeks both years: the season repeats' : '') + '.', tone: tone(L.peak_prev.units > 0 ? L.peak.units / L.peak_prev.units - 1 : null) });
+    if (L.price_yoy != null) out.r730.push({ k: 'Price', v: 'Average sold price ' + hbGbp(L.price_then) + ' a year ago, ' + hbGbp(L.price_now) + ' now (' + hbPct(L.price_yoy, true) + ').', tone: tone(L.price_yoy, 0.03) });
+    if (L.outlook != null) out.r730.push({ k: 'Next 13 weeks', v: 'Last year the 13 weeks that followed sold ' + hbInt(L.forecast13 / (L.factor || 1)) + '; at this year\u2019s level (' + (L.factor || 1).toFixed(2) + ' times last year) that is about ' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ' in the last 13: ' + word(L.outlook - 1) + '.', tone: tone(L.outlook - 1) });
+    if (!out.r730.length && L.r13 != null) out.r730.push({ k: 'Short history', v: 'Under 65 whole weeks of sales: no same-season comparison yet. The last 13 weeks sold ' + hbInt(L.l13) + ', ' + word(L.r13 - 1) + ' on the 13 before.', tone: tone(L.r13 - 1) });
+    /* the concluding principle: what kind of product, which way it is going, what the next 13 weeks hold, so what to do */
+    const s = L.season, c = out.conclude, oz = L.outlook;
+    if (s) c.push(s.kind === 'strong' ? 'A seasonal product: ' + hbPct(s.share) + ' of its year sells between ' + s.from + ' and ' + s.to + '.' : s.kind === 'some' ? 'It sells all year, with a lift between ' + s.from + ' and ' + s.to + '.' : 'It sells all year round; there is no real season.');
+    c.push(L.stage === 'introduction' ? 'It is new: ' + L.basis + ', so there is no last year to compare with.'
+      : L.stage === 'growth' ? 'It is growing' + (L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on the same weeks last year' : ': the last 13 weeks are well above the 13 before') + '.'
+      : L.stage === 'decline' ? 'It is in decline' + (L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on the same weeks last year' + (L.yoy_all != null ? ' and ' + hbPct(L.yoy_all, true) + ' across the year' : '') : ': the last 13 weeks are well below the 13 before') + '.'
+      : 'It is a mature product' + (L.yoy13 != null ? ': ' + hbPct(L.yoy13, true) + ' on the same weeks last year (' + L.tilt + ')' : '') + '.');
+    if (oz != null) c.push(oz >= 1.1 ? 'Demand should rise over the next 13 weeks: about ' + hbInt(L.forecast13) + ' sales against ' + hbInt(L.l13) + ' in the last 13.' : oz >= 0.9 ? 'Demand should hold over the next 13 weeks: about ' + hbInt(L.forecast13) + ' sales against ' + hbInt(L.l13) + '.' : oz >= 0.6 ? 'Demand eases over the next 13 weeks, by about ' + hbPct(1 - oz) + ' (' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ').' : 'The selling weeks are ending: demand should fall by about ' + hbPct(1 - oz) + ' over the next 13 weeks (' + hbInt(L.forecast13) + ' against ' + hbInt(L.l13) + ').');
+    out.principle = L.stage === 'introduction' ? 'Early days: test it with one listing and read its first 2 weeks before adding more.'
+      : oz != null && oz < 0.6 ? 'Its season is closing. List it now only if it already pays at their price + \u00a32; otherwise keep it for next season' + (s && s.kind !== 'none' ? ' and have it live by ' + s.list_by + ', 6 weeks before the selling weeks begin' : '') + '.'
+      : L.stage === 'decline' ? 'A falling product: it is worth a listing only if it pays the full \u00a33 inside our price band, and it should not be a product to build on.'
+      : L.stage === 'growth' && (oz == null || oz >= 0.9) ? 'Demand is climbing and the next 13 weeks hold: list it now, inside the band of their price + \u00a32 to + \u00a33.'
+      : L.stage === 'growth' ? 'It is growing year on year but the next 13 weeks are its quieter weeks: list it if it pays at their price + \u00a32 and expect a slower start.'
+      : oz != null && oz < 0.9 ? 'Demand eases over the next 13 weeks: list it only if it pays at their price + \u00a32, and expect a slower start.'
+      : 'Demand is steady, so the win comes from price and profit, not from the trend: list it if it pays inside the band.';
+  }
+  return out;
+}
+/* THE WAYS TO SELL — the company calculator (hiCalc) on four routes at three prices. The owner's price rule: never
+   under the competitor; ours is their price + £2 to + £3. A sale event changes one thing: the buyer pays the list
+   price less the discount (the calculator's own promotion sum: S = r2(P - r2(P x pct / 100))), then the same route.
+   Hunters get the profit only; the fee lines go to the people the dashboard gives them to (hiFeeView). */
+function haWays(their, cost, catIdx, g, salePct, feeView, roomLevel, own) {
+  their = hiR2(their); cost = hiR2(cost);
+  if (!(their > 0)) return null;
+  const upMin = Number(g.price_up_min) > 0 ? Number(g.price_up_min) : 2, upMax = Number(g.price_up_max) > 0 ? Number(g.price_up_max) : 3;
+  const cpc = Number(g.ad_cost) >= 0 ? Number(g.ad_cost) : 2, rate = Number(g.general_rate) >= 0 ? Number(g.general_rate) : 10, bar = Number(g.min_profit) || 3, idea = Number(g.idea_profit) || 2;
+  const pct = [5, 10, 15, 20].indexOf(Number(salePct)) >= 0 ? Number(salePct) : 5, hasCost = cost > 0;
+  const prices = [{ k: 'p0', up: 0, list: their, label: 'Their price' }, { k: 'p2', up: upMin, list: hiR2(their + upMin), label: 'Their price + \u00a3' + upMin }, { k: 'p3', up: upMax, list: hiR2(their + upMax), label: 'Their price + \u00a3' + upMax }];
+  /* the hunter's own proposed price rides as a fourth column when it is none of the three; it never drives the pick */
+  own = hiR2(own);
+  if (own > 0 && !prices.some(p => Math.abs(p.list - own) < 0.005)) prices.push({ k: 'px', up: hiR2(own - their), list: own, label: 'Your proposed price', flag: own < their - 0.005 ? 'under' : own > their + upMax + 0.005 ? 'over' : '' });
+  /* the ad lines (the click allowance, the General rate, the break-even price) go to fee viewers only */
+  const defs = [{ k: 'cpc', name: 'CPC', sub: 'pay per click' + (feeView ? ' \u00b7 \u00a3' + cpc.toFixed(2) + ' an order' : ''), cpc, rate: 0, sale: 0 }, { k: 'gen', name: 'General', sub: 'pay per sale' + (feeView ? ' \u00b7 ' + rate + '% of the sale' : ''), cpc: 0, rate, sale: 0 },
+    { k: 'sale_cpc', name: 'Sale event + CPC', sub: pct + '% off the list price', cpc, rate: 0, sale: pct }, { k: 'sale_gen', name: 'Sale event + General', sub: pct + '% off the list price', cpc: 0, rate, sale: pct }];
+  const after = (list, sale) => sale ? hiR2(list - hiR2(list * sale / 100)) : list;
+  const listFor = (need, sale) => { if (!sale) return need; let l = Math.ceil(need / (1 - sale / 100) * 100) / 100; for (let i = 0; i < 6 && after(l, sale) < need; i++) l = hiR2(l + 0.01); for (let i = 0; i < 6 && after(hiR2(l - 0.01), sale) >= need; i++) l = hiR2(l - 0.01); return l; };
+  const routes = defs.map(r => {
+    const cells = {};
+    for (const p of prices) {
+      const S = after(p.list, r.sale), c = hiCalc(S, catIdx, cost, r.cpc, r.rate);
+      const o = { list: p.list, pays: S, under: S < their - 0.005 ? 1 : 0 };
+      if (hasCost) { o.profit = c.actual; o.ok = c.actual >= bar ? 'pays' : c.actual >= idea ? 'idea' : 'low'; }
+      if (feeView) Object.assign(o, { earn: c.earn, deduct: c.deduct, fvf: c.fvf, per_order: c.per_order, reg: c.reg, ad_fee: c.ad_fee, cpc_tot: c.cpc_tot, net: c.net, vat_hmrc: c.vat_hmrc });
+      cells[p.k] = o;
+    }
+    const out = { k: r.k, name: r.name, sub: r.sub, sale: r.sale, cells };
+    if (hasCost) {
+      /* the lowest price the buyer must pay for the route to leave the bar and the idea line, and the list price that gives it */
+      const n3 = hiPriceFor(bar, cost, catIdx, r.rate, r.cpc), n2 = hiPriceFor(idea, cost, catIdx, r.rate, r.cpc);
+      out.need3 = { pays: n3, list: listFor(n3, r.sale), up: hiR2(n3 - their) }; out.need2 = { pays: n2, list: listFor(n2, r.sale), up: hiR2(n2 - their) };
+      out.band = n2 > their + upMax + 0.005 ? 'out' : n3 <= their + upMax + 0.005 ? 'pays' : 'idea';
+    }
+    return out;
+  });
+  const o = { their, cost: hasCost ? cost : null, pct, up_min: upMin, up_max: upMax, bar, idea, prices, routes, best: null };
+  /* under this price General costs less an order than the click allowance, above it the clicks do */
+  if (feeView) { o.ad_cost = cpc; o.general_rate = rate; o.even = rate > 0 ? hiR2(cpc / (rate * 0.0096)) : null; }
+  if (hasCost) {
+    /* the pick: inside the band only (the price rule). Where the market buys at + £3 (haRoom) the top of the band,
+       else its bottom; at that price the route that leaves most. A sale route is named only as an extra. */
+    const col = roomLevel === 'room' ? 'p3' : 'p2', other = col === 'p3' ? 'p2' : 'p3';
+    const plain = routes.filter(r => !r.sale), rank = k => plain.slice().sort((a, b) => b.cells[k].profit - a.cells[k].profit)[0];
+    let pick = rank(col), at = col;
+    if (pick.cells[at].ok === 'low' && rank(other).cells[other].profit > pick.cells[at].profit) { pick = rank(other); at = other; }
+    const cell = pick.cells[at], loser = plain.filter(r => r.k !== pick.k)[0];
+    const sale = routes.filter(r => r.sale && r.k === 'sale_' + pick.k)[0], sc = sale ? sale.cells.p3 : null;
+    o.best = { route: pick.k, name: pick.name, price: at, list: cell.list, profit: cell.profit, ok: cell.ok, other: loser ? { name: loser.name, profit: loser.cells[at].profit } : null,
+      sale: sc && !sc.under ? { name: sale.name, list: sc.list, pays: sc.pays, profit: sc.profit, ok: sc.ok } : null,
+      cost_for_idea: cell.ok === 'low' ? hiCostFor(prices[2].list, catIdx, pick.k === 'cpc' ? cpc : 0, pick.k === 'gen' ? rate : 0, idea) : null };
+  }
+  return o;
+}
+/* THE VERDICT — the owner's two questions, answered apart (a product can pay today and still be nothing to build on):
+   1. "Will it be the basis of reasonable growth for us over the next 2 to 3 months?"  (ans, line)
+        demand   the next 13 weeks against the last 13 (haLife): holds 90%+, eases 60-90%, falls under 60%
+        stage    growth / maturity / decline / introduction
+      NO when the demand falls under 60%, or the product is in decline and its demand does not hold. YES when it is
+      growing or mature, the demand holds and the keyword is not saturated. Everything else is WITH CARE.
+   2. "Is there room to compete above the market price and stay profitable?"  (pay.ans, pay.line)
+        money    the best route inside the band (their price + £2 to + £3): pays (the bar), idea (the idea line), low
+        room     how much of the best sellers' units already sell at that price or more (haRoom)
+      NO when no route reaches the idea line. YES when a route pays the bar and the market buys at that price (room or
+      some room). WITH CARE when it pays only on paper (tight room, or the room not read) or is only an idea.
+   Without Terapeak, the competitor's price or the supplier's cost, the answer says what it waits for. */
+function haVerdict(life, sat, room, ways, hist, tpPrime) {
+  const why = [], miss = [];
+  if (!life) miss.push('Terapeak\u2019s 2-year series');
+  if (!ways || !ways.best) miss.push(ways ? 'the supplier\u2019s price (Source Price)' : 'the competitor\u2019s price');
+  const oz = life ? life.outlook : null, stage = life ? life.stage : '';
+  const demand = oz == null ? '' : oz >= 0.9 ? 'holds' : oz >= 0.6 ? 'eases' : 'falls';
+  const money = ways && ways.best ? ways.best.ok : '';
+  if (life) why.push({ k: 'Life cycle', v: stage.charAt(0).toUpperCase() + stage.slice(1) + (life.tilt ? ', ' + life.tilt : '') + (life.yoy13 != null ? ' (' + hbPct(life.yoy13, true) + ' on the same weeks last year)' : ''), tone: stage === 'growth' ? 'up' : stage === 'decline' ? 'down' : 'flat' });
+  if (oz != null) why.push({ k: 'Next 13 weeks', v: (demand === 'holds' ? (oz >= 1.1 ? 'Demand rises' : 'Demand holds') : demand === 'eases' ? 'Demand eases' : 'Demand falls') + ': about ' + hbInt(life.forecast13) + ' sales in the market against ' + hbInt(life.l13) + ' in the last 13 weeks (' + hbPct(oz - 1, true) + ')', tone: oz >= 1.1 ? 'up' : oz >= 0.9 ? 'flat' : 'down' });
+  if (sat && sat.level) why.push({ k: 'Competition', v: sat.level.charAt(0).toUpperCase() + sat.level.slice(1) + ': ' + hbInt(sat.sellers) + ' sellers, ' + (sat.per_seller == null ? '?' : sat.per_seller.toFixed(1)) + ' sales each a month' + (sat.str != null ? ', ' + Number(sat.str).toFixed(1) + '% sell-through' : '') + (sat.top5 != null ? ', the 5 best hold ' + hbPct(sat.top5) : ''), tone: sat.level === 'open' ? 'up' : sat.level === 'saturated' ? 'down' : 'flat' });
+  if (room) why.push({ k: 'Room above the market', v: (room.level === 'room' ? 'Yes' : room.level === 'some' ? 'Some' : 'Tight') + ': ' + hbPct(room.at2) + ' of the best sellers\u2019 units sold at ' + hbGbp(room.p2) + ' or more, ' + hbPct(room.at3) + ' at ' + hbGbp(room.p3) + ' or more; their price is already above ' + hbPct(1 - room.at0) + ' of them', tone: room.level === 'room' ? 'up' : room.level === 'tight' ? 'down' : 'flat' });
+  if (ways && ways.best) { const b = ways.best; why.push({ k: 'Money', v: b.name + ' at ' + hbGbp(b.list) + ' leaves ' + hbGbp(b.profit) + (b.ok === 'pays' ? ' (pays the \u00a3' + ways.bar + ' bar)' : b.ok === 'idea' ? ' (an idea: between \u00a3' + ways.idea + ' and \u00a3' + ways.bar + ')' : ' (under \u00a3' + ways.idea + ')'), tone: b.ok === 'pays' ? 'up' : b.ok === 'idea' ? 'flat' : 'down' }); }
+  if (tpPrime && tpPrime.sold > 0) why.push({ k: 'The prime listing', v: hbInt(tpPrime.sold) + ' sold in 30 days (Terapeak)' + (hist && hist.trend && hist.trend.read !== 'thin' ? '; its last ' + (2 * hist.trend.days) + ' days are ' + hist.trend.read : ''), tone: hist && hist.trend && hist.trend.read === 'rising' ? 'up' : hist && hist.trend && hist.trend.read === 'falling' ? 'down' : '' });
+  else if (hist && hist.orders) why.push({ k: 'The prime listing', v: (hist.rolling ? 'about ' + hbInt(hist.est30) + ' sales a month at its present pace (' + hbInt(hist.units) + ' in the last ' + hist.covered + ' days)' : hbInt(hist.win[4].units) + ' sold in 30 days, ' + hbInt(hist.win[5].units) + ' in 90') + (hist.trend && hist.trend.read !== 'thin' ? ', ' + hist.trend.read : ''), tone: hist.trend && hist.trend.read === 'rising' ? 'up' : hist.trend && hist.trend.read === 'falling' ? 'down' : '' });
+  let ans, line;
+  const yo = life && life.yoy13 != null ? ' (' + hbPct(life.yoy13, true) + ' on the same weeks last year)' : '', nx = oz != null ? ' (' + hbPct(oz - 1, true) + ')' : '';
+  if (!life) { ans = 'wait'; line = 'Not judged yet: Terapeak\u2019s 2-year series is not in.'; }
+  else if (demand === 'falls') { ans = 'no'; line = 'No: its selling weeks are ending; the next 13 weeks run at ' + hbPct(oz) + ' of the last 13' + (life.season && life.season.kind !== 'none' ? '. Bring it back for next season, live by ' + life.season.list_by : '') + '.'; }
+  else if (stage === 'decline' && demand !== 'holds') { ans = 'no'; line = 'No: the keyword is in decline' + yo + (demand === 'eases' ? ' and the next 13 weeks ease further' + nx : '') + '. Not a product to build on.'; }
+  else if ((stage === 'growth' || stage === 'maturity') && demand === 'holds' && (!sat || sat.level !== 'saturated')) { ans = 'yes'; line = 'Yes: ' + (stage === 'growth' ? 'a growing product' + yo : 'a steady product') + ' whose demand holds for the next 13 weeks' + nx + '.'; }
+  else { ans = 'care'; line = 'With care: ' + [demand === 'eases' ? 'demand eases over the next 13 weeks' + nx : '', !demand ? 'the next 13 weeks cannot be read yet' : '', stage === 'decline' ? 'the keyword is in decline' + yo : '', stage === 'introduction' ? 'the product is new and unproven' : '', sat && sat.level === 'saturated' ? 'the keyword is saturated' : ''].filter(Boolean).join('; ') + '.'; }
+  /* the second answer */
+  const pay = { ans: 'wait', line: '' };
+  if (!ways) pay.line = 'Waits for the prime competitor\u2019s price.';
+  else if (!ways.best) pay.line = 'Waits for the supplier\u2019s price (Source Price).';
+  else {
+    const b = ways.best, sum = b.name + ' at ' + hbGbp(b.list) + ' leaves ' + hbGbp(b.profit) + ' an order', share = room ? (b.price === 'p3' ? room.at3 : room.at2) : null;
+    if (money === 'low') { pay.ans = 'no'; pay.line = 'No: no route reaches \u00a3' + ways.idea + ' inside our band (their price + \u00a3' + ways.up_min + ' to + \u00a3' + ways.up_max + ')' + (b.cost_for_idea ? '; the supplier would have to cost ' + hbGbp(b.cost_for_idea) + ' or less' : '') + '.'; }
+    else if (!room) { pay.ans = 'care'; pay.line = 'On the sums ' + (money === 'pays' ? 'yes' : 'an idea') + ': ' + sum + '. Whether buyers pay that price is not read yet (it needs Terapeak).'; }
+    else if (money === 'pays' && room.level !== 'tight') { pay.ans = 'yes'; pay.line = 'Yes: ' + sum + ', and ' + hbPct(share) + ' of the best sellers\u2019 units already sell at ' + hbGbp(b.list) + ' or more.'; }
+    else if (money === 'pays') { pay.ans = 'care'; pay.line = 'With care: ' + sum + ', but only ' + hbPct(share) + ' of the best sellers\u2019 units sell at ' + hbGbp(b.list) + ' or more: this keyword buys on price.'; }
+    else { pay.ans = 'care'; pay.line = 'With care: ' + sum + ', an idea (\u00a3' + ways.idea + ' to \u00a3' + ways.bar + ') and not the full bar; ' + hbPct(share) + ' of the best sellers\u2019 units sell at ' + hbGbp(b.list) + ' or more.'; }
+  }
+  return { ans, line, pay, why, demand, stage, money, missing: miss };
+}
+/* what an average seller, a top-50 listing and the prime listing would sell over the next 13 weeks if each keeps its
+   present share of the market — plain proportion on the forecast, to put a size on "growth for us" */
+function haPotential(life, sat, hist, tpPrime) {
+  if (!life || life.forecast13 == null || !sat || !(sat.sold > 0)) return null;
+  const k = life.forecast13 / sat.sold;   /* the next 13 weeks as a multiple of the last 30 days */
+  const o = { market13: life.forecast13, avg_seller: sat.per_seller != null ? Math.round(sat.per_seller * k) : null, top50: sat.need_top50 != null ? Math.round(sat.need_top50 * k) : null, top10: sat.need_top10 != null ? Math.round(sat.need_top10 * k) : null, prime: null };
+  if (tpPrime && tpPrime.sold > 0) o.prime = Math.round(tpPrime.sold * k);
+  else if (hist && hist.orders) o.prime = Math.round((hist.rolling ? hist.est30 : hist.win[4].units) * k);
+  return o;
+}
+/* the reader function as the Terapeak tab keeps it (a plain function for the page's storage), and the same text as a
+   picture: the eBay pages may load pictures from anywhere but scripts and data from nowhere else, so the function
+   travels as the pixels of a 24-bit bitmap (3 bytes a pixel: 3 bytes of length, then the text) and the tab reads it
+   back off a canvas. One line in the reader's prompt installs it; nobody types 24 KB of script by hand. */
+function haTpFn() {
+  return '(async (kw, job, tok) => {\n/* M98M Terapeak + sales-history reader \u2014 the plain-function form of /hi/js/tp.mjs, kept in the eBay page\u2019s storage. */\n' +
+    HA_JS.tp.replace('export async function run(', 'async function run(').replace(/\s+$/, '') + '\n\nreturn await run(kw, job, tok);\n})';
+}
+function haTextBmp(text) {
+  const body = new TextEncoder().encode(String(text)), n = body.length, W = 128, px = Math.ceil((n + 3) / 3), H = Math.max(1, Math.ceil(px / W));
+  const data = new Uint8Array(W * H * 3); data[0] = (n >> 16) & 255; data[1] = (n >> 8) & 255; data[2] = n & 255; data.set(body, 3);
+  const size = 54 + W * H * 3, out = new Uint8Array(size), v = new DataView(out.buffer);
+  out[0] = 0x42; out[1] = 0x4d; v.setUint32(2, size, true); v.setUint32(10, 54, true); v.setUint32(14, 40, true); v.setInt32(18, W, true); v.setInt32(22, -H, true);
+  v.setUint16(26, 1, true); v.setUint16(28, 24, true); v.setUint32(34, W * H * 3, true); v.setInt32(38, 2835, true); v.setInt32(42, 2835, true);
+  /* a bitmap stores blue, green, red: the three bytes of every pixel are written back to front so the canvas reads them in order */
+  for (let i = 0, o = 54; i < data.length; i += 3, o += 3) { out[o] = data[i + 2]; out[o + 1] = data[i + 1]; out[o + 2] = data[i]; }
+  return out;
+}
+/* POST /hi/tph (a form, from the prime listing's purchase-history page in the Terapeak Chrome): job, t (the job's
+   one-off token), e, d = base64 gzip JSON { item, hist, lines, svg, svg_panel }. Keeps the page picture and the panel
+   picture as images (30 days) and the tables + the panel's own figures with the listing's history (6 hours). */
+async function haTphReceive(env, req) {
+  const page = (msg, status) => new Response('<!doctype html><meta charset="utf-8"><title>M98M</title><p style="font:14px system-ui">' + String(msg).replace(/[<>&]/g, ' ') + '</p>', { status: status || 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  let form; try { form = await req.formData(); } catch (e) { return page('Sales-history hand-over: bad request', 400); }
+  const id = Number(form.get('job')) || 0, t = String(form.get('t') || '').split('.')[0], d = String(form.get('d') || '');
+  if (!id || !/^[a-z0-9]{24}$/.test(t) || !d || d.length > 600000) return page('Sales-history hand-over: bad request', 400);
+  const want = await env.HOT.get('ha:tpt:' + id);
+  if (!want || want !== t) return page('Sales-history hand-over: token not valid (job ' + id + ')', 403);
+  const row = await env.DB.prepare("SELECT ebay_item FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
+  let o = null;
+  try {
+    const bin = Uint8Array.from(atob(d.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const txt = String(form.get('e')) === 'raw' ? new TextDecoder().decode(bin) : await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    o = JSON.parse(txt);
+  } catch (e) { return page('Sales-history hand-over could not be read', 400); }
+  const item = String(o && o.item || '').replace(/\D/g, '');
+  if (!row || !item || String(row.ebay_item || '') !== item) return page('Sales-history hand-over: this job is for another listing', 400);
+  const now = Date.now();
+  let rec = null; try { rec = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); } catch (e) { rec = null; }
+  if (!rec || typeof rec !== 'object') rec = { item };
+  const h = haHistClean(o.hist, now); if (h && h.buys.length + h.offers.length > 0) rec.hist = h; else if (h && !rec.hist) rec.hist = h;
+  const panel = haPanel(o.lines); if (panel) rec.panel = panel;
+  const shot = { at: new Date(now).toISOString() };
+  for (const [k, src] of [['page', o.svg], ['panel', o.svg_panel]]) {
+    if (!haSvgSafe(src)) continue;
+    try { const key = haRandKey(); await env.HOT.put('ha:img:' + key, src, { expirationTtl: 30 * 86400 }); shot[k] = 'https://m98m-engine.m98m786.workers.dev/hi/img/' + key + '.svg'; } catch (e) { /* the figures still land */ }
+  }
+  if (shot.page || shot.panel) rec.shot = shot;
+  rec.seen = shot.at;
+  try { await env.HOT.put('ha:hist:' + item, JSON.stringify(rec), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
+  try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* lapses by itself */ }
+  return page('Sales history of ' + item + ' received for job ' + id + (shot.page ? ', with the page picture' : ', no picture') + (panel ? ' and the panel figures.' : '.'));
+}
+/* which buckets of the two series are whole (the charts draw the part-buckets apart, the findings leave them out) */
+function haCut(tp, nowMs) {
+  const at = Date.parse(tp && tp.at || '') || nowMs, d = hbDays(tp && tp.s90, at), w = hbWeeks(tp && tp.s730, at);
+  return { d: d ? [d.lo, d.hi] : null, w: w ? [w.lo, w.hi] : null };
+}
+/* the whole brief for one hunt: p = { keyword, item_id, their, their_ship, cost, cost_ship, own, category, title, listings, sale_pct } */
+async function haBrief(env, p, user) {
+  const now = Date.now();
+  const kw = String(p.keyword || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80), item = String(p.item_id || haItemId(p.ebay_url) || '').replace(/\D/g, '');
+  let tp = null, rec = null;
+  if (kw) { try { tp = JSON.parse((await env.HOT.get(haTpKey(kw))) || 'null'); } catch (e) { tp = null; } }
+  if (/^\d{9,15}$/.test(item)) { try { rec = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); } catch (e) { rec = null; } }
+  const rules = (await hiRules(env)).general, feeView = hiFeeView(user);
+  const amount = v => { const s = String(v == null ? '' : v).replace(/[\u00a3,\s]/g, ''); const m = s.match(/^(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)$/); const n = m ? Math.max(Number(m[1]), Number(m[2])) : Number(s); return isFinite(n) && n > 0 ? n : 0; };
+  const their = hiR2(amount(p.their) + amount(p.their_ship)), cost = amount(p.cost) > 0 ? hiR2(amount(p.cost) + amount(p.cost_ship)) : 0;
+  const cat = hiCalcCat({ cat_path: String(p.category || '').split(/\n|\|/).map(s => s.trim()).filter(Boolean).join('|'), title: String(p.title || '') });
+  const life = tp ? haLife(tp, now) : null, sat = tp ? haSat(tp, amount(p.listings)) : null;
+  const upMin = Number(rules.price_up_min) > 0 ? Number(rules.price_up_min) : 2, upMax = Number(rules.price_up_max) > 0 ? Number(rules.price_up_max) : 3;
+  const room = tp && their > 0 ? haRoom(tp, their, upMin, upMax) : null;
+  const ways = their > 0 ? haWays(their, cost, cat.i, rules, p.sale_pct, feeView, room ? room.level : '', amount(p.own)) : null;
+  const hist = rec && rec.hist ? haHistStats(rec.hist, now) : null;
+  const find = tp ? haFind(tp, life, now) : null;
+  /* Terapeak's own 30-day count for the prime listing, when it is among the keyword's 50 best sellers */
+  const tpRow = item && tp ? (tp.ladder || []).filter(r => r[3] === item)[0] : null;
+  const tpTop = !tpRow && item && tp && tp.r30 ? (tp.r30.top || []).filter(t => String(t.url || '').indexOf('/itm/' + item) >= 0)[0] : null;
+  const tpPrime = tpRow ? { sold: tpRow[1], price: tpRow[0], rank: tp.ladder.indexOf(tpRow) + 1 } : tpTop ? { sold: tpTop.sold, price: tpTop.price } : null;
+  const lite = r => r ? { url: r.url, img: r.img, avg: r.avg, min: r.min, max: r.max, sold: r.sold, sellers: r.sellers, str: r.str, revenue: r.revenue, free_ship: r.free_ship, derived: r.derived ? 1 : 0, top: (r.top || []).slice(0, 5) } : null;
+  return { keyword: kw, item_id: item, at: new Date(now).toISOString(), fee_view: feeView ? 1 : 0,
+    tp: tp ? { keyword: tp.keyword, at: tp.at || '', r30: lite(tp.r30), r60: lite(tp.r60), r90: lite(tp.r90), r365: lite(tp.r365), r730: lite(tp.r730), s90: tp.s90 || null, s730: tp.s730 || null, cut: haCut(tp, now), best5_price: tp.best5_price, best5_sold: tp.best5_sold } : null,
+    hist, hist_err: rec && !rec.hist && rec.err || '', tp_prime: tpPrime, panel: rec && rec.panel || null, shot: rec && rec.shot || null, life, sat, room, find, ways, potential: haPotential(life, sat, hist, tpPrime),
+    verdict: haVerdict(life, sat, room, ways, hist, tpPrime), cat: { name: cat.cat && cat.cat.n || '', by: cat.by }, their, their_item: amount(p.their), their_ship: amount(p.their_ship) };
 }
 
 /* ---------- the outcome loop ---------- */
@@ -52410,7 +53197,18 @@ const ROUTES = {
       /* a cached Terapeak (already cleaned and drawn) writes its boxes right now, at the press */
       r.src = r.src || {};
       if (tp) { const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); for (const k of Object.keys(f2)) r.fields[k] = f2[k]; for (const k of Object.keys(c2)) r.src[k] = (c2[k] || []).concat(r.src[k] || []).slice(0, 12); }
-      return { fields: r.fields, src: r.src, notes: r.notes, keyword: r.keyword, kw_typed: !!r.own_keyword, own_keyword: r.own_keyword || '', item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached, tp, typical: await haTypical(ctx.env) };
+      return { fields: r.fields, src: r.src, notes: r.notes, keyword: r.keyword, kw_typed: !!r.own_keyword, own_keyword: r.own_keyword || '', item_id: r.item_id, job, top3sum: r.top3sum, read: r.reads, cached: !!r.cached, tp, typical: await haTypical(ctx.env),
+        prime: { price: Number(r.prime && r.prime.price) || 0, ship: r.prime && r.prime.ship != null ? Number(r.prime.ship) : null, sold: r.prime && r.prime.sold, title: String(r.prime && r.prime.title || '').slice(0, 120) } };
+    },
+  },
+  /* 26 Dec 2026: the hunt page's decision brief — the charts' series and findings, the prime listing's sales history,
+     the life cycle, the crowding, the room above the market, the four ways to sell and the verdict (haBrief). Reads the
+     two 6-hour caches only: no eBay call, no table read, nothing written. */
+  huntBrief: {
+    auth: 'any', fn: async (p, ctx) => {
+      /* the Product Hunt page is open to Order Processors too, and its profit card always worked for them */
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0 && ctx.user.role !== 'Order Processor') throw new AuthError('auth');
+      return await haBrief(ctx.env, p || {}, ctx.user);
     },
   },
   huntAutofillJob: {
