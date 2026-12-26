@@ -1106,7 +1106,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261226-2124';
+var BUILD = '20261226-2132';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -29868,6 +29868,7 @@ VIEWS.dashboard = {
     '.hb-tbl{margin-top:4px;font-size:11.5px}.hb-tbl summary,.hb-how summary{cursor:pointer;color:var(--text-3);font-weight:700;font-size:11.5px}.hb-tbl .scroll{max-height:240px;overflow:auto;margin-top:6px}' +
     '.hb-tbl table{border-collapse:collapse;width:100%}.hb-tbl th,.hb-tbl td{padding:3px 8px;border-bottom:1px solid var(--hb-grid);text-align:right;white-space:nowrap;color:var(--text-2)}.hb-tbl th:first-child,.hb-tbl td:first-child{text-align:left}.hb-tbl th{position:sticky;top:0;background:var(--bg1)}' +
     '.hb-find{display:grid;gap:5px;font-size:12.5px;line-height:1.45;margin-top:8px;color:var(--text-2)}.hb-find-h{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}' +
+    '.hb-gh{margin-top:10px}.hb-di{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:0 0 8px;font-size:12.5px;line-height:1.45;color:var(--text-2)}.hb-di>b{font-size:14px;color:var(--text)}' +
     '.hb-prin{margin-top:10px;border-left:3px solid var(--gold-a);padding:8px 12px;background:rgba(233,180,60,.08);border-radius:0 8px 8px 0;font-size:12.5px;line-height:1.5;color:var(--text)}' +
     '.hb-prin>b{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold-a);margin-bottom:2px}.hb-prin-p{margin-top:4px;font-weight:700}' +
     '.hb-how{font-size:11.5px;color:var(--text-2);margin-top:8px}.hb-how ul{margin:6px 0 0 16px;padding:0;display:grid;gap:3px;line-height:1.45}.hb-how img{max-width:100%;border-radius:8px;background:#fff;margin-top:6px;display:block}' +
@@ -30615,7 +30616,7 @@ VIEWS.dashboard = {
   function huBrCtx(d) {
     if (!d) { return; }
     HU_BR.ctx = { keyword: huStr(d.keyword), item: huStr(d.item_id), prime: d.prime || null };
-    HU_BR.until = Date.now() + 5 * 60000;
+    HU_BR.until = Date.now() + 5 * 60000; HU_BR.fast = Date.now() + 45000;
     var sh = huEl('huTheirShip'), p = d.prime;
     if (sh && p && p.ship != null && (huStr(sh.value) === '' || huStr(sh.value) === HU_BR.shipSet)) { sh.value = Number(p.ship) > 0 ? Number(p.ship).toFixed(2) : '0'; HU_BR.shipSet = sh.value; }
     huBrSoon(120, true);
@@ -30633,10 +30634,12 @@ VIEWS.dashboard = {
     api('huntBrief', p).then(function (d) {
       if (seq !== HU_BR.seq) { return; }
       HU_BR.d = d; HU_BR.err = ''; huBrRender();
-      /* what is still on its way (Terapeak, the purchase history, the page picture) is looked for every 6 s, for 5 minutes */
+      /* what is still on its way (Terapeak, the purchase history) is looked for by itself, for 5 minutes: every 2 s in the
+         first 45 s (26 Dec, owner: "all the data on the table inside 25 to 30 seconds"), every 6 s after that. The
+         photograph of the history page is not waited for: the page counts the same figures itself. */
       clearTimeout(HU_BR.poll);
-      var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err) || (d.item_id && d.hist && !(d.shot && d.shot.page));
-      if (want && Date.now() < HU_BR.until) { HU_BR.poll = setTimeout(function () { if (huEl('huCalcBody')) { huBrNow(true); } }, document.hidden ? 20000 : 6000); }
+      var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err);
+      if (want && Date.now() < HU_BR.until) { HU_BR.poll = setTimeout(function () { if (huEl('huCalcBody')) { huBrNow(true); } }, document.hidden ? 20000 : Date.now() < (HU_BR.fast || 0) ? 2000 : 6000); }
     }).catch(function (e) { if (seq === HU_BR.seq) { HU_BR.err = (e && e.message) || 'no answer'; huBrRender(); } });
   }
   function huBrReset() { HU_BR.ctx = {}; HU_BR.d = null; HU_BR.err = ''; HU_BR.psig = ''; HU_BR.sig = ''; HU_BR.col = ''; HU_BR.shipSet = ''; HU_BR.seq++; clearTimeout(HU_BR.poll); var sh = huEl('huTheirShip'); if (sh) { sh.value = ''; } huBrRender(); }
@@ -30694,6 +30697,8 @@ VIEWS.dashboard = {
     if (r.str != null) { tiles += hbTile('Sell-through', Number(r.str).toFixed(1) + '%', 'of the listings sold'); }
     if (r.sellers != null) { tiles += hbTile('Sellers', hbN(r.sellers), r.sold && r.sellers ? (r.sold / r.sellers).toFixed(1) + ' sales each' : ''); }
     if (r.free_ship != null) { tiles += hbTile('Free postage', Math.round(r.free_ship) + '%', 'of the sales'); }
+    /* ... or without a period's totals */
+    if (!tp[per]) { tiles = '<div class="hu-hint" style="margin-top:0">Terapeak did not give this period\u2019s totals with this read. The next Auto-fill on this listing asks Terapeak again.</div>'; }
     var con = d.find || {};
     /* a read can arrive without one of its two series (Terapeak did not give it that time): say so instead of an empty space */
     var plot = hbMarketPlot(d) || '<div class="hu-hint" style="margin-top:0">Terapeak did not give the ' + (per === 'r365' || per === 'r730' ? 'week-by-week' : 'day-by-day') + ' figures with this read, so this period has no chart. The totals above stand; the next Auto-fill on this listing asks Terapeak again.</div>';
@@ -30712,7 +30717,10 @@ VIEWS.dashboard = {
   function hbHistory(d) {
     var h = d.hist, pn = d.panel, sh = d.shot || {}, tpp = d.tp_prime, body = '';
     if (!d.item_id) { return ''; }
-    var head = '<h4>The prime listing\u2019s own sales <span>eBay\u2019s purchase history of item ' + esc(d.item_id) + (h && h.at ? ' \u00b7 read ' + esc(hbWhen(new Date(h.at).toISOString())) : '') + '</span>' + hbLink('https://www.ebay.co.uk/bin/purchaseHistory?item=' + d.item_id, 'Open the page on eBay') + '</h4>';
+    /* 26 Dec (owner: "bring the Demand picture the way you brought Terapeak's: grab it into our own system and compose it"):
+       the same data the Demand Insights panel shows, counted here from eBay's own purchase rows that arrive in the same read
+       as Terapeak, and laid out in the panel's own order (headline figures, exact sales, performance, trends) */
+    var head = '<h4>Demand Insights <span>the prime listing\u2019s own sales \u00b7 eBay\u2019s purchase history of item ' + esc(d.item_id) + (h && h.at ? ' \u00b7 read ' + esc(hbWhen(new Date(h.at).toISOString())) : '') + '</span>' + hbLink('https://www.ebay.co.uk/bin/purchaseHistory?item=' + d.item_id, 'Open the page on eBay') + '</h4>';
     if (!h) {
       body = '<div class="hu-hint" style="margin-top:0">' + (d.hist_err ? 'eBay\u2019s purchase history could not be read: ' + esc(d.hist_err) + '.' : 'Being read in the Terapeak Chrome, together with Terapeak. It lands here by itself.') + '</div>' +
         (tpp ? '<div class="hb-tiles">' + hbTile('Sold in 30 days', hbN(tpp.sold), 'Terapeak\u2019s own count' + (tpp.rank ? ' \u00b7 number ' + tpp.rank + ' of the keyword' : '')) + '</div>' : '');
@@ -30720,38 +30728,55 @@ VIEWS.dashboard = {
     }
     var win = (h.win || []).map(function (w) { return hbTile(w.d === 1 ? 'Last 24 hours' : 'Last ' + w.d + ' days', hbN(w.units) + (w.full ? '' : '+') + ' sold', hbN(w.orders) + (w.full ? '' : '+') + (w.orders === 1 ? ' order' : ' orders')); }).join('');
     var t = h.trend || {}, tone = t.read === 'rising' ? 'up' : t.read === 'falling' ? 'down' : 'flat';
-    var perf = hbTile('A day', h.per_day == null ? '\u2014' : Number(h.per_day).toFixed(2), 'over the ' + (h.rolling ? Number(h.covered).toFixed(1) + ' days the list covers' : '90 days eBay keeps')) +
-      hbTile('A week', h.per_week == null ? '\u2014' : Number(h.per_week).toFixed(1)) + hbTile('A month', h.per_month == null ? '\u2014' : Number(h.per_month).toFixed(1)) +
+    var word = !t.read || t.read === 'thin' ? 'Too few sales to tell a direction' : t.read === 'rising' ? 'Rising demand' : t.read === 'falling' ? 'Falling demand' : 'Steady demand';
+    var w30 = (h.win || []).filter(function (w) { return w.d === 30; })[0];
+    var span = 'over the ' + (h.rolling ? Number(h.covered).toFixed(1) + ' days the list covers' : '90 days eBay keeps');
+    var top = hbTile('Sold in 30 days', w30 ? hbN(w30.units) + (w30.full ? '' : '+') : '\u2014', w30 ? hbN(w30.orders) + (w30.full ? '' : '+') + (w30.orders === 1 ? ' order' : ' orders') + (h.rolling && h.est30 ? ' \u00b7 about ' + hbN(h.est30) + ' at this pace' : '') : '') +
+      hbTile('Average daily sales', h.per_day == null ? '\u2014' : Number(h.per_day).toFixed(2), span) +
       hbTile('Since the last sale', h.since_h == null ? '\u2014' : h.since_h < 48 ? h.since_h + ' hours' : Math.round(h.since_h / 24) + ' days') +
-      (h.price && h.price.n ? hbTile('Price paid', hbM(h.price.avg), 'median ' + hbM(h.price.median) + ' \u00b7 ' + hbM(h.price.min) + ' to ' + hbM(h.price.max)) + hbTile('Price swing', Number(h.price.vol).toFixed(1) + '%', 'spread of the prices paid') : '') +
-      hbTile(h.rolling ? 'On the list' : 'On record', hbN(h.total_units) + ' sold', hbN(h.total_orders) + ' orders' + (h.listed_days ? (h.rolling ? ' \u00b7 reaching back ' : ' \u00b7 first sale ') + hbN(h.listed_days) + ' days' + (h.rolling ? '' : ' ago') : '')) +
+      (h.price && h.price.n ? hbTile('Price swing', Number(h.price.vol).toFixed(1) + '%', 'spread of the prices paid') : '');
+    var perf = hbTile('Sales a week', h.per_week == null ? '\u2014' : Number(h.per_week).toFixed(1), span) + hbTile('Sales a month', h.per_month == null ? '\u2014' : Number(h.per_month).toFixed(1)) +
+      hbTile(h.rolling ? 'On the list' : 'Total on record', hbN(h.total_units) + ' sold', hbN(h.total_orders) + ' orders' + (h.listed_days ? (h.rolling ? ' \u00b7 reaching back ' : ' \u00b7 first sale ') + hbN(h.listed_days) + ' days' + (h.rolling ? '' : ' ago') : '')) +
       (h.offers && h.offers.accepted ? hbTile('Sold by offer', hbN(h.offers.units), hbN(h.offers.accepted) + ' offers accepted, price not published') : '') +
+      (h.price && h.price.n ? hbTile('Average price paid', hbM(h.price.avg), 'median ' + hbM(h.price.median)) + hbTile('Price range', hbM(h.price.min) + ' to ' + hbM(h.price.max)) : '') +
       (tpp ? hbTile('Terapeak, 30 days', hbN(tpp.sold), 'its own count' + (tpp.rank ? ' \u00b7 number ' + tpp.rank + ' of the keyword' : '')) : '');
     var plot = '';
     if (h.daily && h.daily.q && h.daily.q.length > 1) {
-      var x = [], xl = [], xt = [], i, n = h.daily.q.length;
-      for (i = 0; i < n; i++) { x.push(hbDay(h.daily.t0, i)); xl.push(hbDay(h.daily.t0, i, 1)); }
+      var x = [], xl = [], xt = [], av = [], i, j, n = h.daily.q.length, wk = n >= 14;
+      var pp = (h.daily.p || []).map(function (v) { return v == null ? null : Number(v); });
+      for (i = 0; i < n; i++) {
+        x.push(hbDay(h.daily.t0, i)); xl.push(hbDay(h.daily.t0, i, 1));
+        if (wk && i >= 6) { var s7 = 0; for (j = i - 6; j <= i; j++) { s7 += Number(h.daily.q[j]) || 0; } av.push(s7 / 7); } else { av.push(null); }
+      }
       for (i = n - 1; i >= 0; i -= Math.max(1, Math.round(n / 7))) { xt.push(i); }
-      plot = hbPlot('hist', { x: x, xl: xl, xt: xt, xname: 'Day (UK)', label: 'Units the prime listing sold each day',
-        panels: [{ title: 'Sold each day (UK days)', h: 110, zero: true, fmt: hbTickN, vf: hbN, series: [{ name: 'Sold that day', kind: 'bar', c: 's1', v: h.daily.q }] }] });
+      var ser = [{ name: 'Sold that day', kind: 'bar', c: 's1', soft: wk ? 1 : 0, v: h.daily.q }];
+      if (wk) { ser.push({ name: '7-day average', kind: 'line', c: 's1', v: av }); }
+      var panels = [{ title: 'Sold each day (UK days)', h: 110, zero: true, fmt: hbTickN, vf: hbN, series: ser }];
+      if (pp.filter(function (v) { return v != null; }).length >= 3) { panels.push({ title: 'Price paid each day', h: 70, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average price paid that day', kind: 'line', c: 's2', v: pp }] }); }
+      plot = hbPlot('hist', { x: x, xl: xl, xt: xt, xname: 'Day (UK)', label: 'Units the prime listing sold each day' + (panels.length > 1 ? ' and the price its buyers paid' : ''), panels: panels });
     }
     var vars = (h.vars || []).length ? '<div class="hb-find"><div class="hb-find-h">Best-selling options' + (h.var_n ? ' (of ' + h.var_n + ')' : '') + '</div>' + (function () {
       var mx = Math.max.apply(null, h.vars.map(function (v) { return v.units; })) || 1;
       return h.vars.map(function (v) { return '<div class="hb-hbar"><span>' + esc(v.name) + '</span><i><u style="width:' + Math.max(3, Math.round(v.units / mx * 100)) + '%"></u></i><b>' + hbN(v.units) + '</b></div>'; }).join('');
     })() + '</div>' : '';
     var note = h.rolling ? '<div class="hb-find"><div>' + hbTone('') + 'eBay lists only this listing\u2019s latest ' + hbN(h.orders) + ' purchases; they reach back ' + Number(h.covered).toFixed(1) + ' days. A figure with a + is \u201cat least\u201d; at this pace it sells about <b>' + hbN(h.est30) + '</b> a month.</div></div>' : '';
-    var trend = t.read && t.read !== 'thin' ? '<div class="hb-find"><div>' + hbTone(tone) + '<b>Direction.</b> Its last ' + t.days + ' days sold ' + hbN(t.now) + ' against ' + hbN(t.before) + ' in the ' + t.days + ' before: ' + esc(t.read) + (t.pct != null ? ' (' + hbP(t.pct, true) + ')' : '') + '.</div></div>' : '';
+    var trend = '<div class="hb-di">' + hbTone(tone) + '<b>' + esc(word) + '</b><span>' + (t.read && t.read !== 'thin' ? 'Its last ' + t.days + ' days sold ' + hbN(t.now) + ' against ' + hbN(t.before) + ' in the ' + t.days + ' before' + (t.pct != null ? ' (' + hbP(t.pct, true) + ')' : '') + '.' : 'Under 6 sales in the days the list covers.') + '</span></div>';
     var ext = pn ? '<div class="hb-ext"><b>The extension\u2019s own panel (Demand Insights)</b><span>score ' + esc(String(pn.score == null ? '\u2014' : pn.score)) + ' / 100' + (pn.status ? ' \u00b7 ' + esc(pn.status) : '') + '</span>' +
       '<details class="hb-how" data-keep="ext-kpi"><summary>Its figures, as it shows them</summary><div class="hb-kpi">' + (pn.kpi || []).map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b>' + (k[2] ? '<em>' + esc(k[2]) + '</em>' : '') + '</div>'; }).join('') + '</div></details></div>' : '';
     var pics = (sh.panel || sh.page) ? '<div class="hb-shot">' + (sh.panel ? '<a href="' + esc(sh.panel) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(sh.panel) + '" alt="The Demand Insights panel as it stood on the page" loading="lazy"></a>' : '') +
       '<div class="hu-src" style="margin-top:6px"><span class="hu-src-k">Pictures' + (sh.at ? ' \u00b7 taken ' + esc(hbWhen(sh.at)) : '') + '</span>' + hbLink(sh.panel, 'Demand Insights panel') + hbLink(sh.page, 'The whole page') + '</div>' +
       (sh.page ? '<details class="hb-how" data-keep="shot-page"><summary>Show the whole page here</summary><a href="' + esc(sh.page) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(sh.page) + '" alt="The purchase-history page as it stood" loading="lazy"></a></details>' : '') + '</div>'
-      : '<div class="hu-hint">The picture of the page and of its Demand Insights panel is taken in the Terapeak Chrome after the figures; it lands here by itself.</div>';
+      : '';
     return '<div class="hb-sec">' + head + (h.title ? '<div class="hu-hint" style="margin:0 0 6px">' + esc(h.title) + (h.bin ? ' \u00b7 ' + esc(h.bin) : '') + (h.avail ? ' \u00b7 ' + esc(h.avail) : '') + '</div>' : '') +
-      '<div class="hb-tiles">' + win + '</div>' + note + '<div class="hb-tiles">' + perf + '</div>' + trend + plot + vars + ext + pics +
-      hbHow('how-hist', 'Where these figures come from', ['Every figure is counted from eBay\u2019s own purchase list of the listing (the page the \u201chistory\u201d link opens): each row is a sale with its time, quantity and price.',
+      trend + '<div class="hb-tiles">' + top + '</div>' +
+      '<div class="hb-find-h hb-gh">Exact sales</div><div class="hb-tiles">' + win + '</div>' + note +
+      '<div class="hb-find-h hb-gh">Performance</div><div class="hb-tiles">' + perf + '</div>' +
+      (plot ? '<div class="hb-find-h hb-gh">Trends</div>' + plot : '') + vars + ext + pics +
+      hbHow('how-hist', 'Where these figures come from', ['This is the data the Demand Insights panel shows, counted by the portal itself in the same read as Terapeak: no second page has to be opened for it.',
+        'Every figure is counted from eBay\u2019s own purchase list of the listing (the page the \u201chistory\u201d link opens): each row is a sale with its time, quantity and price.',
+        'Rising or falling: the newer half of the days the list covers against the older half (45 days each at most). 15% or more up is rising, 15% or more down is falling, under 6 sales is too few to tell.',
         'eBay keeps 90 days there, and for a fast seller only the latest hundred or so rows: a window the list does not fully cover is marked with a +.',
-        'The extension\u2019s panel counts the same rows; its score out of 100 is its own and is shown as it gives it.']) + '</div>';
+        pn ? 'The extension\u2019s panel counts the same rows; its score out of 100 is its own and is shown as it gives it.' : 'The Demand Insights extension in Chrome counts the same rows. Its score out of 100 is the extension\u2019s own sum and is not copied here.']) + '</div>';
   }
 
   /* ---- section: life cycle, crowding, room above the market, and what it could sell ---- */
@@ -30833,7 +30858,7 @@ VIEWS.dashboard = {
       (pot.avg_seller != null ? hbTile('An average seller', hbN(pot.avg_seller)) : '') + (pot.top50 != null ? hbTile('Number 50 of the keyword', hbN(pot.top50)) : '') + (pot.top10 != null ? hbTile('Number 10 of the keyword', hbN(pot.top10)) : '') + (pot.prime != null ? hbTile('The prime listing', hbN(pot.prime), d.tp_prime ? 'at its share of the last 30 days' : 'at its present pace') : '') + '</div>' : '';
     return '<div class="hb-sec"><h4>Life cycle, competition and room <span>is it a basis for growth over the next 2 to 3 months, and can we sell above the market?</span></h4>' +
       '<div class="hb-two"><div><div class="hb-find-h">Product life cycle</div>' + hbLifeCurve(life.pos, life.stage) + '<div class="hb-find">' + list(facts) + '</div></div>' +
-      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">Not enough read yet.</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
+      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">' + (d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn. The next Auto-fill on this listing asks Terapeak again.' : 'Not enough read yet.') + '</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
       (room ? '<div class="hb-find-h" style="margin-top:12px">Room above the market</div>' + hbLadder(d) + '<div class="hb-find">' + list(rm) + '</div>' : '<div class="hu-hint">Room above the market needs the prime competitor\u2019s price.</div>') + potT +
       hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 13 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 26 weeks of sales = introduction; under 65 weeks = its last 13 weeks against the 13 before (25% either way), with no season, year-on-year figure or forecast, because it has no last year.',
         'Crowding: sales per seller (8+ / 3+), sell-through (35%+ / 15%+) and the share of the 5 best listings (25% or less / 50% or less), 2 points each: 80% of the points = open, 50% = contested, 20% = crowded, less = saturated.',
@@ -31033,7 +31058,13 @@ VIEWS.dashboard = {
       huAfTrackRender();
     }).catch(function () {});
   }
-  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 4000); huAfPoll(); huAfTrackRender(); }
+  /* the stages are looked for every 2 s in the first 45 s (most runs end inside them), every 4 s after that */
+  function huAfStartPoll() {
+    if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); }
+    var mine = HU_AF_TIMER = setInterval(huAfPoll, 2000);
+    setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);
+    huAfPoll(); huAfTrackRender();
+  }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
     if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }
@@ -35537,7 +35568,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'One search every 10 minutes (faster trips AliExpress\u2019s slider check). Order (26 December): shortlisted first, then Deep-research keywords, then <b>by what a search is worth</b> \u2014 the room for profit at our price (what the supplier may cost at most, against what our suppliers cost on average), the selling pace, winners, and a seller one of whose listings is already proven or who is a locked drop shipper go ahead; a big store goes behind. A listing handed out three times in a day without an answer waits until tomorrow.',
           '<b>The automatic photo check</b> (26 December) runs on the office PC every hour, with no browser and no approval: it takes the waiting pairs, downloads both photos, compares them side by side, and files <b>Same</b> or <b>Not the same</b> only when it is sure. Any doubt is filed nowhere and waits for a person; it leaves that pair alone for 7 days. Once a day it tests itself on pairs whose answer is known \u2014 the ones people judged, and until there are some, 25 pairs kept from its first test on 26 December (29 known pairs: right on 27, unsure on 2, none wrongly called the same): if it calls a different product the same, it files no \u201cSame\u201d until a test passes, and Management is told.',
           'The reader says with every filing whether AliExpress was <b>signed in</b>: a signed-out Chrome reads a guest\u2019s prices, so it is named as a stopped part until someone signs in. It reads the page\u2019s own words, shown or hidden: in a narrow window AliExpress hides its header words, and on the first night (26 Dec) the reading said \u201csigned in\u201d of a signed-out Chrome. The reading is taken from the page that was just read (the hidden frame, fresh for each search), not from the reader\u2019s own tab: that tab can be hours old and still show the header of before a sign-in. A filing from an older copy of the reader\u2019s page code, still held by an open tab, is not believed; until a new reading arrives the status box says \u201cnot known yet\u201d.',
-          'A slider or robot check is never touched: the lane pauses until Hasib slides it in his Chrome.'] },
+          'A slider or robot check is never touched: the picture searches pause 10 minutes until Hasib slides it in his Chrome. A hunter\u2019s own Auto-fill is still read during that pause (26 December): the supplier page answers while the search page shows the check. Only a check met by an Auto-fill read itself holds the Auto-fill reads too.'] },
         { h: 'How the profit is worked \u2014 the company calculator', items: [
           'It is the sum of <b>Tools \u2192 Order earning calculator</b>, the same one the hunters work on, held to it by a test across every category and run through to its last line, the <b>actual profit</b>: the category\u2019s banded final value fee, the per-order fee (10p or 30p up to \u00a310, 40p above), 0.35% regulatory, 20% VAT on all of it; less the supplier cost; less the advertising; less the VAT due to HMRC. The owner\u2019s own line is pinned in the test: \u00a329.99 in Clothes at 11.9%, supplier \u00a313.89, CPC \u2192 \u00a36.97.',
           '<b>Cross-checked against the hunters\u2019 own live calculator</b> (26 December): its app was read out of its own database and run beside the engine on 156,510 sums (47 categories \u00d7 prices \u00d7 costs \u00d7 both routes). Fee tables: identical. Order earning: identical. Actual profit: 15 sums were one penny out, each at an exact half penny, because the calculator rounds a half penny up and the engine did not; the engine and the Tools calculator now round its way and all 156,510 agree. Click cost on the live calculator: \u00a32.',
@@ -35691,7 +35722,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'What is on the page', rows: [
           ['Closed boxes', 'Opened by a click: <b>Check AliExpress links for duplicates</b> \u00b7 <b>Department</b> (New \u00b7 Duplicated \u00b7 Seasonal; the box names the one chosen, New item unless changed) \u00b7 <b>My hunts</b> \u00b7 <b>Violations study</b>.'],
           ['Auto-fill', 'Paste the eBay and AliExpress links: the numbers, the keywords and the description fill in, a blue chip under every filled box says where the figure came from, and the <b>decision brief</b> opens under it. Clear empties everything in one press.'],
-          ['The decision brief', 'Opens by itself once the links are in (owner, 26 December). Top to bottom: <b>the two answers</b>, <b>the market</b> (Terapeak\u2019s charts with their findings), <b>the prime listing\u2019s own sales</b> (eBay\u2019s purchase history, the Demand Insights panel and the picture of that page), <b>life cycle, competition and room</b>, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 6 seconds for 5 minutes.'],
+          ['The decision brief', 'Opens by itself once the links are in (owner, 26 December). Top to bottom: <b>the two answers</b>, <b>the market</b> (Terapeak\u2019s charts with their findings), <b>Demand Insights</b> (the prime listing\u2019s own sales, counted from eBay\u2019s purchase history), <b>life cycle, competition and room</b>, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 2 seconds in the first 45 seconds, then every 6 seconds, for 5 minutes.'],
           ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
           ['8 \u00b7 Ways to sell', 'Inside the form, above the Comment box; it replaced the old Projected profit card (26 December). The profit of <b>CPC</b>, <b>General</b>, <b>Sale event + CPC</b> and <b>Sale event + General</b> at three prices: their price, their price + \u00a32 and their price + \u00a33, plus the hunter\u2019s own proposed price when it is none of the three. Click boxes set the sale event at 5, 10, 15 or 20% off. One line names the way most likely to work for us, and a last column gives the lowest price at which each way pays. Every figure is the hunters\u2019 calculator\u2019s own sum, to the penny.'],
           ['9 \u00b7 Comment box', 'The last box before Submit (owner, 26 December; it was \u201cYour suggestions\u201d from the 25th), optional: comments, ideas, anything the hunter wants to mention. It goes with the hunt in the sheet\u2019s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter\u2019s words.'],
@@ -35703,10 +35734,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'The decision brief, part by part', rows: [
           ['The two answers', '<b>Will it be a basis for growth for us over the next 2 to 3 months?</b> and <b>Is there room to sell above the market price and stay profitable?</b> Each is YES, WITH CARE, NO or WAITING, with the figures behind it. They stand apart because a product can pay today and still be nothing to build on.'],
           ['The market', 'Terapeak for the main keyword on eBay UK. Click boxes: 30 days, 60 days, 90 days, 12 months, 2 years. Each shows units sold and the average sold price on one time line (hover, or the arrow keys, reads any day or week; \u201cThe figures as a table\u201d lists them), the findings of that period in words, and one concluding principle. The 12-month and 2-year charts also carry the same week a year earlier and the estimate for the next 13 weeks.'],
-          ['The prime listing\u2019s own sales', 'eBay\u2019s own Item Purchase History page of the listing pasted: sold in the last 24 hours, 3, 7, 14, 30 and 90 days; a day, a week, a month; days since the last sale; price paid and its swing; units on record; sold by offer; a bar for every UK day; the best-selling options. Under it the extension\u2019s Demand Insights panel as it stood (its score and its figures) and the picture of the panel and of the whole page.'],
+          ['Demand Insights \u00b7 the prime listing\u2019s own sales', 'The same data the Demand Insights extension shows on eBay\u2019s Item Purchase History page, counted by the portal itself from that page\u2019s own purchase rows and laid out in the same order (owner, 26 December: brought the way Terapeak\u2019s charts are, with no second page to open). <b>The direction</b>: rising, steady or falling demand. <b>Headline figures</b>: sold in 30 days, average daily sales, time since the last sale, price swing. <b>Exact sales</b>: the last 24 hours, 3, 7, 14, 30 and 90 days. <b>Performance</b>: sales a week and a month, units on the list, sold by offer, average price paid, price range, Terapeak\u2019s own 30-day count. <b>Trends</b>: a bar for every UK day with its 7-day average, the price paid each day, and the best-selling options. It lands in the same read as Terapeak.'],
+          ['How the direction is read', 'The newer half of the days the purchase list covers against the older half, 45 days each at most: 15% or more up is <b>rising</b>, 15% or more down is <b>falling</b>, in between is <b>steady</b>; under 6 sales is too few to tell. The extension\u2019s score out of 100 is its own sum and is not copied.'],
           ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.'],
-          ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together; the picture of the page follows from a second tab. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, the pictures 30 days. A read is shown the moment it lands: the page looks every 6 seconds, for 5 minutes. If the picture of the page has not come within 10 minutes, or a read arrived without its day-by-day or week-by-week figures, the next Auto-fill on that listing asks again by itself.'],
-          ['Honest limits', 'eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak\u2019s 50 best sellers are the keyword\u2019s market, not only the identical product. The Demand Insights score is the extension\u2019s own; every other figure is worked from eBay\u2019s own tables.'] ] },
+          ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together, in one read. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, Terapeak\u2019s graphs 30 days. A read is shown the moment it lands. Terapeak now and then answers one part of a read empty: the reader asks that part again, twice at most. If a read still arrived without its 30-day totals, its price list or its day-by-day or week-by-week figures, the page says which part is missing and the next Auto-fill on that listing asks again by itself. The photograph of eBay\u2019s page with the extension\u2019s panel is switched off (26 December): it kept the reader busy 15 to 20 seconds on every listing, and the page counts the same figures itself.'],
+          ['How fast (26 December)', 'The aim is everything on the page inside 25 to 30 seconds of the press. The Terapeak reader and the supplier reader are handed their jobs the moment the eBay research knows the keyword (about 2 seconds in on a first press, no longer after the whole research). The engine writes a finished read into its job first and tidies up after answering. The page looks for a missing part every 2 seconds in the first 45 seconds. A read that has just landed is never queued a second time. What can still take longer: an AliExpress robot check on the supplier page (a person slides it), and a tab that Chrome has put to sleep, which costs the reader two extra steps.'],
+          ['Honest limits', 'eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak\u2019s 50 best sellers are the keyword\u2019s market, not only the identical product. The Demand Insights score out of 100 is the extension\u2019s own and is not shown; every figure on the page is worked from eBay\u2019s own tables.'] ] },
         { h: 'How the brief judges', rows: [
           ['Whose criteria', 'Built on 26 December 2026 at the owner\u2019s request. They are reading aids, not rules of the business; the owner can change any of them.'],
           ['Life-cycle stage', 'From Terapeak\u2019s 2-year weekly series, whole weeks only. <b>Introduction</b>: under 26 weeks of sales. <b>Growth</b>: the last 13 weeks are 20% or more above the same 13 weeks a year earlier and the year is not down; or the year is up 20% and the 13 weeks 10%. <b>Decline</b>: 35% or more below; or 20% below with the year down; or the year down 20% and the 13 weeks 10%. <b>Maturity</b>: everything between (\u201csoftening\u201d below \u22125%, \u201cstill growing a little\u201d above +5%). With under 65 weeks of sales: the last 13 weeks against the 13 before, 25% either way, and no season, year-on-year figure or forecast is given, because the keyword has no last year (its first answer is then WITH CARE, never NO).'],

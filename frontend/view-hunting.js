@@ -330,6 +330,7 @@
     '.hb-tbl{margin-top:4px;font-size:11.5px}.hb-tbl summary,.hb-how summary{cursor:pointer;color:var(--text-3);font-weight:700;font-size:11.5px}.hb-tbl .scroll{max-height:240px;overflow:auto;margin-top:6px}' +
     '.hb-tbl table{border-collapse:collapse;width:100%}.hb-tbl th,.hb-tbl td{padding:3px 8px;border-bottom:1px solid var(--hb-grid);text-align:right;white-space:nowrap;color:var(--text-2)}.hb-tbl th:first-child,.hb-tbl td:first-child{text-align:left}.hb-tbl th{position:sticky;top:0;background:var(--bg1)}' +
     '.hb-find{display:grid;gap:5px;font-size:12.5px;line-height:1.45;margin-top:8px;color:var(--text-2)}.hb-find-h{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}' +
+    '.hb-gh{margin-top:10px}.hb-di{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:0 0 8px;font-size:12.5px;line-height:1.45;color:var(--text-2)}.hb-di>b{font-size:14px;color:var(--text)}' +
     '.hb-prin{margin-top:10px;border-left:3px solid var(--gold-a);padding:8px 12px;background:rgba(233,180,60,.08);border-radius:0 8px 8px 0;font-size:12.5px;line-height:1.5;color:var(--text)}' +
     '.hb-prin>b{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold-a);margin-bottom:2px}.hb-prin-p{margin-top:4px;font-weight:700}' +
     '.hb-how{font-size:11.5px;color:var(--text-2);margin-top:8px}.hb-how ul{margin:6px 0 0 16px;padding:0;display:grid;gap:3px;line-height:1.45}.hb-how img{max-width:100%;border-radius:8px;background:#fff;margin-top:6px;display:block}' +
@@ -1077,7 +1078,7 @@
   function huBrCtx(d) {
     if (!d) { return; }
     HU_BR.ctx = { keyword: huStr(d.keyword), item: huStr(d.item_id), prime: d.prime || null };
-    HU_BR.until = Date.now() + 5 * 60000;
+    HU_BR.until = Date.now() + 5 * 60000; HU_BR.fast = Date.now() + 45000;
     var sh = huEl('huTheirShip'), p = d.prime;
     if (sh && p && p.ship != null && (huStr(sh.value) === '' || huStr(sh.value) === HU_BR.shipSet)) { sh.value = Number(p.ship) > 0 ? Number(p.ship).toFixed(2) : '0'; HU_BR.shipSet = sh.value; }
     huBrSoon(120, true);
@@ -1095,10 +1096,12 @@
     api('huntBrief', p).then(function (d) {
       if (seq !== HU_BR.seq) { return; }
       HU_BR.d = d; HU_BR.err = ''; huBrRender();
-      /* what is still on its way (Terapeak, the purchase history, the page picture) is looked for every 6 s, for 5 minutes */
+      /* what is still on its way (Terapeak, the purchase history) is looked for by itself, for 5 minutes: every 2 s in the
+         first 45 s (26 Dec, owner: "all the data on the table inside 25 to 30 seconds"), every 6 s after that. The
+         photograph of the history page is not waited for: the page counts the same figures itself. */
       clearTimeout(HU_BR.poll);
-      var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err) || (d.item_id && d.hist && !(d.shot && d.shot.page));
-      if (want && Date.now() < HU_BR.until) { HU_BR.poll = setTimeout(function () { if (huEl('huCalcBody')) { huBrNow(true); } }, document.hidden ? 20000 : 6000); }
+      var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err);
+      if (want && Date.now() < HU_BR.until) { HU_BR.poll = setTimeout(function () { if (huEl('huCalcBody')) { huBrNow(true); } }, document.hidden ? 20000 : Date.now() < (HU_BR.fast || 0) ? 2000 : 6000); }
     }).catch(function (e) { if (seq === HU_BR.seq) { HU_BR.err = (e && e.message) || 'no answer'; huBrRender(); } });
   }
   function huBrReset() { HU_BR.ctx = {}; HU_BR.d = null; HU_BR.err = ''; HU_BR.psig = ''; HU_BR.sig = ''; HU_BR.col = ''; HU_BR.shipSet = ''; HU_BR.seq++; clearTimeout(HU_BR.poll); var sh = huEl('huTheirShip'); if (sh) { sh.value = ''; } huBrRender(); }
@@ -1156,6 +1159,8 @@
     if (r.str != null) { tiles += hbTile('Sell-through', Number(r.str).toFixed(1) + '%', 'of the listings sold'); }
     if (r.sellers != null) { tiles += hbTile('Sellers', hbN(r.sellers), r.sold && r.sellers ? (r.sold / r.sellers).toFixed(1) + ' sales each' : ''); }
     if (r.free_ship != null) { tiles += hbTile('Free postage', Math.round(r.free_ship) + '%', 'of the sales'); }
+    /* ... or without a period's totals */
+    if (!tp[per]) { tiles = '<div class="hu-hint" style="margin-top:0">Terapeak did not give this period\u2019s totals with this read. The next Auto-fill on this listing asks Terapeak again.</div>'; }
     var con = d.find || {};
     /* a read can arrive without one of its two series (Terapeak did not give it that time): say so instead of an empty space */
     var plot = hbMarketPlot(d) || '<div class="hu-hint" style="margin-top:0">Terapeak did not give the ' + (per === 'r365' || per === 'r730' ? 'week-by-week' : 'day-by-day') + ' figures with this read, so this period has no chart. The totals above stand; the next Auto-fill on this listing asks Terapeak again.</div>';
@@ -1174,7 +1179,10 @@
   function hbHistory(d) {
     var h = d.hist, pn = d.panel, sh = d.shot || {}, tpp = d.tp_prime, body = '';
     if (!d.item_id) { return ''; }
-    var head = '<h4>The prime listing\u2019s own sales <span>eBay\u2019s purchase history of item ' + esc(d.item_id) + (h && h.at ? ' \u00b7 read ' + esc(hbWhen(new Date(h.at).toISOString())) : '') + '</span>' + hbLink('https://www.ebay.co.uk/bin/purchaseHistory?item=' + d.item_id, 'Open the page on eBay') + '</h4>';
+    /* 26 Dec (owner: "bring the Demand picture the way you brought Terapeak's: grab it into our own system and compose it"):
+       the same data the Demand Insights panel shows, counted here from eBay's own purchase rows that arrive in the same read
+       as Terapeak, and laid out in the panel's own order (headline figures, exact sales, performance, trends) */
+    var head = '<h4>Demand Insights <span>the prime listing\u2019s own sales \u00b7 eBay\u2019s purchase history of item ' + esc(d.item_id) + (h && h.at ? ' \u00b7 read ' + esc(hbWhen(new Date(h.at).toISOString())) : '') + '</span>' + hbLink('https://www.ebay.co.uk/bin/purchaseHistory?item=' + d.item_id, 'Open the page on eBay') + '</h4>';
     if (!h) {
       body = '<div class="hu-hint" style="margin-top:0">' + (d.hist_err ? 'eBay\u2019s purchase history could not be read: ' + esc(d.hist_err) + '.' : 'Being read in the Terapeak Chrome, together with Terapeak. It lands here by itself.') + '</div>' +
         (tpp ? '<div class="hb-tiles">' + hbTile('Sold in 30 days', hbN(tpp.sold), 'Terapeak\u2019s own count' + (tpp.rank ? ' \u00b7 number ' + tpp.rank + ' of the keyword' : '')) + '</div>' : '');
@@ -1182,38 +1190,55 @@
     }
     var win = (h.win || []).map(function (w) { return hbTile(w.d === 1 ? 'Last 24 hours' : 'Last ' + w.d + ' days', hbN(w.units) + (w.full ? '' : '+') + ' sold', hbN(w.orders) + (w.full ? '' : '+') + (w.orders === 1 ? ' order' : ' orders')); }).join('');
     var t = h.trend || {}, tone = t.read === 'rising' ? 'up' : t.read === 'falling' ? 'down' : 'flat';
-    var perf = hbTile('A day', h.per_day == null ? '\u2014' : Number(h.per_day).toFixed(2), 'over the ' + (h.rolling ? Number(h.covered).toFixed(1) + ' days the list covers' : '90 days eBay keeps')) +
-      hbTile('A week', h.per_week == null ? '\u2014' : Number(h.per_week).toFixed(1)) + hbTile('A month', h.per_month == null ? '\u2014' : Number(h.per_month).toFixed(1)) +
+    var word = !t.read || t.read === 'thin' ? 'Too few sales to tell a direction' : t.read === 'rising' ? 'Rising demand' : t.read === 'falling' ? 'Falling demand' : 'Steady demand';
+    var w30 = (h.win || []).filter(function (w) { return w.d === 30; })[0];
+    var span = 'over the ' + (h.rolling ? Number(h.covered).toFixed(1) + ' days the list covers' : '90 days eBay keeps');
+    var top = hbTile('Sold in 30 days', w30 ? hbN(w30.units) + (w30.full ? '' : '+') : '\u2014', w30 ? hbN(w30.orders) + (w30.full ? '' : '+') + (w30.orders === 1 ? ' order' : ' orders') + (h.rolling && h.est30 ? ' \u00b7 about ' + hbN(h.est30) + ' at this pace' : '') : '') +
+      hbTile('Average daily sales', h.per_day == null ? '\u2014' : Number(h.per_day).toFixed(2), span) +
       hbTile('Since the last sale', h.since_h == null ? '\u2014' : h.since_h < 48 ? h.since_h + ' hours' : Math.round(h.since_h / 24) + ' days') +
-      (h.price && h.price.n ? hbTile('Price paid', hbM(h.price.avg), 'median ' + hbM(h.price.median) + ' \u00b7 ' + hbM(h.price.min) + ' to ' + hbM(h.price.max)) + hbTile('Price swing', Number(h.price.vol).toFixed(1) + '%', 'spread of the prices paid') : '') +
-      hbTile(h.rolling ? 'On the list' : 'On record', hbN(h.total_units) + ' sold', hbN(h.total_orders) + ' orders' + (h.listed_days ? (h.rolling ? ' \u00b7 reaching back ' : ' \u00b7 first sale ') + hbN(h.listed_days) + ' days' + (h.rolling ? '' : ' ago') : '')) +
+      (h.price && h.price.n ? hbTile('Price swing', Number(h.price.vol).toFixed(1) + '%', 'spread of the prices paid') : '');
+    var perf = hbTile('Sales a week', h.per_week == null ? '\u2014' : Number(h.per_week).toFixed(1), span) + hbTile('Sales a month', h.per_month == null ? '\u2014' : Number(h.per_month).toFixed(1)) +
+      hbTile(h.rolling ? 'On the list' : 'Total on record', hbN(h.total_units) + ' sold', hbN(h.total_orders) + ' orders' + (h.listed_days ? (h.rolling ? ' \u00b7 reaching back ' : ' \u00b7 first sale ') + hbN(h.listed_days) + ' days' + (h.rolling ? '' : ' ago') : '')) +
       (h.offers && h.offers.accepted ? hbTile('Sold by offer', hbN(h.offers.units), hbN(h.offers.accepted) + ' offers accepted, price not published') : '') +
+      (h.price && h.price.n ? hbTile('Average price paid', hbM(h.price.avg), 'median ' + hbM(h.price.median)) + hbTile('Price range', hbM(h.price.min) + ' to ' + hbM(h.price.max)) : '') +
       (tpp ? hbTile('Terapeak, 30 days', hbN(tpp.sold), 'its own count' + (tpp.rank ? ' \u00b7 number ' + tpp.rank + ' of the keyword' : '')) : '');
     var plot = '';
     if (h.daily && h.daily.q && h.daily.q.length > 1) {
-      var x = [], xl = [], xt = [], i, n = h.daily.q.length;
-      for (i = 0; i < n; i++) { x.push(hbDay(h.daily.t0, i)); xl.push(hbDay(h.daily.t0, i, 1)); }
+      var x = [], xl = [], xt = [], av = [], i, j, n = h.daily.q.length, wk = n >= 14;
+      var pp = (h.daily.p || []).map(function (v) { return v == null ? null : Number(v); });
+      for (i = 0; i < n; i++) {
+        x.push(hbDay(h.daily.t0, i)); xl.push(hbDay(h.daily.t0, i, 1));
+        if (wk && i >= 6) { var s7 = 0; for (j = i - 6; j <= i; j++) { s7 += Number(h.daily.q[j]) || 0; } av.push(s7 / 7); } else { av.push(null); }
+      }
       for (i = n - 1; i >= 0; i -= Math.max(1, Math.round(n / 7))) { xt.push(i); }
-      plot = hbPlot('hist', { x: x, xl: xl, xt: xt, xname: 'Day (UK)', label: 'Units the prime listing sold each day',
-        panels: [{ title: 'Sold each day (UK days)', h: 110, zero: true, fmt: hbTickN, vf: hbN, series: [{ name: 'Sold that day', kind: 'bar', c: 's1', v: h.daily.q }] }] });
+      var ser = [{ name: 'Sold that day', kind: 'bar', c: 's1', soft: wk ? 1 : 0, v: h.daily.q }];
+      if (wk) { ser.push({ name: '7-day average', kind: 'line', c: 's1', v: av }); }
+      var panels = [{ title: 'Sold each day (UK days)', h: 110, zero: true, fmt: hbTickN, vf: hbN, series: ser }];
+      if (pp.filter(function (v) { return v != null; }).length >= 3) { panels.push({ title: 'Price paid each day', h: 70, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average price paid that day', kind: 'line', c: 's2', v: pp }] }); }
+      plot = hbPlot('hist', { x: x, xl: xl, xt: xt, xname: 'Day (UK)', label: 'Units the prime listing sold each day' + (panels.length > 1 ? ' and the price its buyers paid' : ''), panels: panels });
     }
     var vars = (h.vars || []).length ? '<div class="hb-find"><div class="hb-find-h">Best-selling options' + (h.var_n ? ' (of ' + h.var_n + ')' : '') + '</div>' + (function () {
       var mx = Math.max.apply(null, h.vars.map(function (v) { return v.units; })) || 1;
       return h.vars.map(function (v) { return '<div class="hb-hbar"><span>' + esc(v.name) + '</span><i><u style="width:' + Math.max(3, Math.round(v.units / mx * 100)) + '%"></u></i><b>' + hbN(v.units) + '</b></div>'; }).join('');
     })() + '</div>' : '';
     var note = h.rolling ? '<div class="hb-find"><div>' + hbTone('') + 'eBay lists only this listing\u2019s latest ' + hbN(h.orders) + ' purchases; they reach back ' + Number(h.covered).toFixed(1) + ' days. A figure with a + is \u201cat least\u201d; at this pace it sells about <b>' + hbN(h.est30) + '</b> a month.</div></div>' : '';
-    var trend = t.read && t.read !== 'thin' ? '<div class="hb-find"><div>' + hbTone(tone) + '<b>Direction.</b> Its last ' + t.days + ' days sold ' + hbN(t.now) + ' against ' + hbN(t.before) + ' in the ' + t.days + ' before: ' + esc(t.read) + (t.pct != null ? ' (' + hbP(t.pct, true) + ')' : '') + '.</div></div>' : '';
+    var trend = '<div class="hb-di">' + hbTone(tone) + '<b>' + esc(word) + '</b><span>' + (t.read && t.read !== 'thin' ? 'Its last ' + t.days + ' days sold ' + hbN(t.now) + ' against ' + hbN(t.before) + ' in the ' + t.days + ' before' + (t.pct != null ? ' (' + hbP(t.pct, true) + ')' : '') + '.' : 'Under 6 sales in the days the list covers.') + '</span></div>';
     var ext = pn ? '<div class="hb-ext"><b>The extension\u2019s own panel (Demand Insights)</b><span>score ' + esc(String(pn.score == null ? '\u2014' : pn.score)) + ' / 100' + (pn.status ? ' \u00b7 ' + esc(pn.status) : '') + '</span>' +
       '<details class="hb-how" data-keep="ext-kpi"><summary>Its figures, as it shows them</summary><div class="hb-kpi">' + (pn.kpi || []).map(function (k) { return '<div><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b>' + (k[2] ? '<em>' + esc(k[2]) + '</em>' : '') + '</div>'; }).join('') + '</div></details></div>' : '';
     var pics = (sh.panel || sh.page) ? '<div class="hb-shot">' + (sh.panel ? '<a href="' + esc(sh.panel) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(sh.panel) + '" alt="The Demand Insights panel as it stood on the page" loading="lazy"></a>' : '') +
       '<div class="hu-src" style="margin-top:6px"><span class="hu-src-k">Pictures' + (sh.at ? ' \u00b7 taken ' + esc(hbWhen(sh.at)) : '') + '</span>' + hbLink(sh.panel, 'Demand Insights panel') + hbLink(sh.page, 'The whole page') + '</div>' +
       (sh.page ? '<details class="hb-how" data-keep="shot-page"><summary>Show the whole page here</summary><a href="' + esc(sh.page) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(sh.page) + '" alt="The purchase-history page as it stood" loading="lazy"></a></details>' : '') + '</div>'
-      : '<div class="hu-hint">The picture of the page and of its Demand Insights panel is taken in the Terapeak Chrome after the figures; it lands here by itself.</div>';
+      : '';
     return '<div class="hb-sec">' + head + (h.title ? '<div class="hu-hint" style="margin:0 0 6px">' + esc(h.title) + (h.bin ? ' \u00b7 ' + esc(h.bin) : '') + (h.avail ? ' \u00b7 ' + esc(h.avail) : '') + '</div>' : '') +
-      '<div class="hb-tiles">' + win + '</div>' + note + '<div class="hb-tiles">' + perf + '</div>' + trend + plot + vars + ext + pics +
-      hbHow('how-hist', 'Where these figures come from', ['Every figure is counted from eBay\u2019s own purchase list of the listing (the page the \u201chistory\u201d link opens): each row is a sale with its time, quantity and price.',
+      trend + '<div class="hb-tiles">' + top + '</div>' +
+      '<div class="hb-find-h hb-gh">Exact sales</div><div class="hb-tiles">' + win + '</div>' + note +
+      '<div class="hb-find-h hb-gh">Performance</div><div class="hb-tiles">' + perf + '</div>' +
+      (plot ? '<div class="hb-find-h hb-gh">Trends</div>' + plot : '') + vars + ext + pics +
+      hbHow('how-hist', 'Where these figures come from', ['This is the data the Demand Insights panel shows, counted by the portal itself in the same read as Terapeak: no second page has to be opened for it.',
+        'Every figure is counted from eBay\u2019s own purchase list of the listing (the page the \u201chistory\u201d link opens): each row is a sale with its time, quantity and price.',
+        'Rising or falling: the newer half of the days the list covers against the older half (45 days each at most). 15% or more up is rising, 15% or more down is falling, under 6 sales is too few to tell.',
         'eBay keeps 90 days there, and for a fast seller only the latest hundred or so rows: a window the list does not fully cover is marked with a +.',
-        'The extension\u2019s panel counts the same rows; its score out of 100 is its own and is shown as it gives it.']) + '</div>';
+        pn ? 'The extension\u2019s panel counts the same rows; its score out of 100 is its own and is shown as it gives it.' : 'The Demand Insights extension in Chrome counts the same rows. Its score out of 100 is the extension\u2019s own sum and is not copied here.']) + '</div>';
   }
 
   /* ---- section: life cycle, crowding, room above the market, and what it could sell ---- */
@@ -1295,7 +1320,7 @@
       (pot.avg_seller != null ? hbTile('An average seller', hbN(pot.avg_seller)) : '') + (pot.top50 != null ? hbTile('Number 50 of the keyword', hbN(pot.top50)) : '') + (pot.top10 != null ? hbTile('Number 10 of the keyword', hbN(pot.top10)) : '') + (pot.prime != null ? hbTile('The prime listing', hbN(pot.prime), d.tp_prime ? 'at its share of the last 30 days' : 'at its present pace') : '') + '</div>' : '';
     return '<div class="hb-sec"><h4>Life cycle, competition and room <span>is it a basis for growth over the next 2 to 3 months, and can we sell above the market?</span></h4>' +
       '<div class="hb-two"><div><div class="hb-find-h">Product life cycle</div>' + hbLifeCurve(life.pos, life.stage) + '<div class="hb-find">' + list(facts) + '</div></div>' +
-      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">Not enough read yet.</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
+      '<div><div class="hb-find-h">Demand against crowding</div>' + (hbMap(d) || '<div class="hu-hint">' + (d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn. The next Auto-fill on this listing asks Terapeak again.' : 'Not enough read yet.') + '</div>') + '<div class="hb-find">' + list(comp) + '</div></div></div>' +
       (room ? '<div class="hb-find-h" style="margin-top:12px">Room above the market</div>' + hbLadder(d) + '<div class="hb-find">' + list(rm) + '</div>' : '<div class="hu-hint">Room above the market needs the prime competitor\u2019s price.</div>') + potT +
       hbHow('how-life', 'The criteria behind this section', ['Life cycle: growth = the last 13 weeks 20% or more above the same weeks a year earlier (and the year not down); decline = 35% or more below, or 20% below with the year down too; maturity = between. Under 26 weeks of sales = introduction; under 65 weeks = its last 13 weeks against the 13 before (25% either way), with no season, year-on-year figure or forecast, because it has no last year.',
         'Crowding: sales per seller (8+ / 3+), sell-through (35%+ / 15%+) and the share of the 5 best listings (25% or less / 50% or less), 2 points each: 80% of the points = open, 50% = contested, 20% = crowded, less = saturated.',
@@ -1495,7 +1520,13 @@
       huAfTrackRender();
     }).catch(function () {});
   }
-  function huAfStartPoll() { if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); } HU_AF_TIMER = setInterval(huAfPoll, 4000); huAfPoll(); huAfTrackRender(); }
+  /* the stages are looked for every 2 s in the first 45 s (most runs end inside them), every 4 s after that */
+  function huAfStartPoll() {
+    if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); }
+    var mine = HU_AF_TIMER = setInterval(huAfPoll, 2000);
+    setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);
+    huAfPoll(); huAfTrackRender();
+  }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
     if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }

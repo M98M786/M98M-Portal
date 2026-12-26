@@ -7278,18 +7278,64 @@ function run(argv) {
        something is missing. */
     const jobCopy = (() => { const a = src.indexOf('async function haJobCopy(env, kw, item, now) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
     const briefB = (() => { const a = src.indexOf('async function haBrief(env, p, user) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
-    const ingest = (() => { const a = src.indexOf('async function haTpIngest(env, id, tpIn, note) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const ingest = (() => { const a = src.indexOf('async function haTpIngest(env, id, tpIn, note, later) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
     const queueB = (() => { const a = src.indexOf('async function haTpQueue(env, email, itemId, kw, primeTitle) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
-    t('product hunt, a read is shown the moment it lands: the Terapeak read and the listing\u2019s history record ride in the job\u2019s own row as well as in the 6-hour cache; the brief asks that row only while the read, the history or a 5-minute-young history\u2019s picture is missing, among the latest 300 jobs and the last 6 hours, and writes nothing; a page picture that has not come in 10 minutes, or a read without one of its two series, is asked for again at the next press; the reader asks an empty part of Terapeak once more',
+    t('product hunt, a read is shown the moment it lands: the Terapeak read and the listing\u2019s history record ride in the job\u2019s own row as well as in the 6-hour cache; the brief asks that row only while the read or the history is missing (the photograph of the history page is not waited for), among the latest 300 jobs and the last 6 hours, and writes nothing; a listing with no history record is read again at the next press, a history without its photograph is not',
       jobCopy.indexOf("AND done_at > ?3 AND ((?1 <> '' AND lower(keyword) = ?1) OR (?2 <> '' AND ebay_item = ?2)) AND id > (SELECT MAX(id) FROM ha_jobs) - 300 ORDER BY id DESC LIMIT 3") >= 0 &&
       jobCopy.indexOf('new Date(now - 6 * 3600e3).toISOString()') >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(jobCopy) &&
-      briefB.indexOf("if ((kw && !tp) || (okItem && (!rec || (!(rec.shot && rec.shot.page) && Date.parse(rec.seen || '') > now - 5 * 60000)))) {") >= 0 &&
+      briefB.indexOf("if ((kw && !tp) || (okItem && !rec)) {") >= 0 && briefB.indexOf('rec.shot && rec.shot.page') < 0 &&
       briefB.indexOf("if (j.rec && (!rec || String(j.rec.seen || '') > String(rec.seen || ''))) rec = j.rec;") >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(briefB) &&
-      ingest.indexOf('histRec = rec;') >= 0 && ingest.indexOf('JSON.stringify({ fields: {}, src: {}, tp, rec: histRec || undefined })') >= 0 &&
+      ingest.indexOf('const [histRec, tp] = await Promise.all([histWork, haTerapeakFields(env, tpIn, f0, c0)]);') >= 0 && ingest.indexOf('JSON.stringify({ fields: {}, src: {}, tp, rec: histRec || undefined })') >= 0 &&
       tph.indexOf("if (o && typeof o === 'object') { o.rec = rec; await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(id, JSON.stringify(o)).run(); }") >= 0 &&
-      queueB.indexOf("needHist = !r || (!(r.shot && r.shot.page) && !(Date.parse(r.seen || '') > Date.now() - 10 * 60000));") >= 0 && queueB.indexOf('if (cached && (!cached.s730 || !cached.s90)) needHist = true;') >= 0 &&
-      src.indexOf("get('metricsTrends', 'MetricsTrendsModule', '', drawn)") >= 0 && src.indexOf('if ((m && (!full || full(m))) || k) return m;') >= 0 &&
+      queueB.indexOf('if (cached && histAsked && !histHave) needHist = true;') >= 0 && queueB.indexOf('r.shot && r.shot.page') < 0 &&
       pageH.indexOf("var plot = hbMarketPlot(d) || '<div class=\"hu-hint\" style=\"margin-top:0\">Terapeak did not give the '") >= 0, null);
+    /* 26 Dec 2026, later the same evening (measured: Terapeak answers about 1 part in 30 "present but hollow"; the
+       dog-coat read arrived without its 30-day totals and the crowding map stayed empty). */
+    t('product hunt, a hollow part of Terapeak: when some parts of a period came whole and others hollow, the hollow ones (totals with no figure, a list with no row, a trend with no series) are asked for again twice at most, after 0.7 s and 1.5 s, and a keyword whose three parts are all hollow is not asked again; a cached read without its 30-day totals, one of its two series or (for a keyword that sells) its price ladder is asked for again at the next press; the page says which part did not come',
+      src.indexOf("for (let k = 0; k < 2 && parts.some((p, i) => !whole(i)) && parts.some((p, i) => whole(i)); k++) {") >= 0 &&
+      src.indexOf("await sleep(k ? 1500 : 700);") >= 0 &&
+      src.indexOf("const parts = [['aggregates', 'ResearchAggregateModule', '', told], ['searchResults', 'SearchResultsModule', '&sorting=-itemssold', listed], ['metricsTrends', 'MetricsTrendsModule', '', drawn]];") >= 0 &&
+      src.indexOf("ask(p[0], p[1], p[2]).then((m) => (m && p[3](m)) ? m : (got[i] || m))") >= 0 &&
+      queueB.indexOf('if (cached && (!cached.s730 || !cached.s90 || !cached.r30 || (cached.r30.sold > 0 && !(cached.ladder && cached.ladder.length)))) needHist = true;') >= 0 &&
+      pageH.indexOf("(d.tp && !d.tp.r30 ? 'Terapeak did not give the 30-day totals with this read, so the map cannot be drawn.") >= 0 &&
+      pageH.indexOf("if (!tp[per]) { tiles = '<div class=\"hu-hint\" style=\"margin-top:0\">Terapeak did not give this period\\u2019s totals with this read.") >= 0, null);
+    /* 26 Dec 2026, late (owner: "all the data on the table inside 25 to 30 seconds"; "bring the Demand picture the way
+       you brought Terapeak's"). Measured that day: the two readers were handed their jobs about 10 s after the press
+       (after the whole eBay research), the hand-over took about 3.5 s in the engine, the page looked every 6 s. */
+    const fillA = (() => { const a = src.indexOf('\n  huntAutofill: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  huntBrief: {', a)) : ''; })();
+    const fillB = (() => { const a = src.indexOf('async function haEbayFill(env, ebayUrl, onKeyword) {'); return a >= 0 ? src.slice(a, src.indexOf('\nfunction haTpSvg(', a)) : ''; })();
+    const tpFields = (() => { const a = src.indexOf('async function haTerapeakFields(env, tpIn, f, chips) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    t('product hunt, speed: the Terapeak job and the supplier job are queued from inside the eBay research, the moment it knows the keyword, and a typed phrase goes to both; the research reads the day\u2019s call count once and files it once; the five graphs are stored side by side; the hand-over writes the job\u2019s own row, then the open supplier jobs, and the rest after the reader has its answer; a read that just landed is found in its job\u2019s row and not queued twice',
+      fillB.indexOf("const early = typeof onKeyword === 'function' ? Promise.resolve().then(() => onKeyword(id, kw, p)).then(() => null, e => e || new Error('the readers could not be started')) : null;") >= 0 &&
+      fillB.indexOf("const early = ") < fillB.indexOf("const got = await Promise.all(ids.map(lid => haItemRead(env, lid, run)") && fillB.indexOf('if (early) { const startErr = await early; if (startErr) throw startErr; }') >= 0 &&
+      fillB.indexOf('const b = await hiBudget(env), run = hiRunOf(b, b.cap);') >= 0 && fillB.indexOf('finally { try { await hiRunFlush(env, run); }') >= 0 &&
+      fillB.indexOf('const p = await haItemRead(env, id, run);') >= 0 && fillB.indexOf("const s1 = await hiBrowse(env, 'item_summary/search', params, run);") >= 0 &&
+      fillB.indexOf("hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)") >= 0 && fillB.split('hiBrowse(env, ').length === 3 &&
+      fillA.indexOf('r = await haEbayFill(ctx.env, p.ebay_url, start);') >= 0 && fillA.indexOf('if (!started) await start(r.item_id, r.keyword, r.prime);') >= 0 &&
+      fillA.indexOf('const kw = typedFor(kw0) ? kwTyped : kw0;') >= 0 && fillA.indexOf('try { tp = await haTpQueue(ctx.env, who, itemId, kw, prime.title); } catch (e) { tp = null; }') >= 0 &&
+      fillA.indexOf('haDraftTitle(prime.title, kw), now,') >= 0 && fillA.split('INSERT INTO ha_jobs').length === 2 &&
+      tpFields.indexOf('stored.push(env.HOT.put(\'ha:img:\' + key, svg).then(') >= 0 && tpFields.indexOf('if (stored.length) await Promise.all(stored);') >= 0 &&
+      ingest.indexOf("await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')") > 0 &&
+      ingest.indexOf("await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')") < ingest.indexOf("await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1')") &&
+      ingest.indexOf("await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1')") < ingest.indexOf('await env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 });') &&
+      ingest.indexOf("if (typeof later === 'function') later(rest); else await rest;") >= 0 &&
+      src.indexOf("return await haTpReceive(env, new URL(req.url), pr => { try { ctx.waitUntil(pr); } catch (e) { /* it runs on anyway */ } });") >= 0 &&
+      queueB.indexOf('const j = await haJobCopy(env, haTpKey(kw).slice(6), item, Date.now());') >= 0 && queueB.indexOf('if (!cached && j.tp) cached = j.tp;') >= 0 &&
+      src.indexOf("if (!c && tpJob && tpJob.status === 'done') { const jc = await haJobCopy(ctx.env, haTpKey(row.keyword).slice(6), '', Date.now()); if (jc.tp) c = JSON.stringify(jc.tp); }") >= 0, null);
+    t('product hunt page, speed and Demand Insights: while Terapeak or the history is on its way the brief is looked for every 2 s in the first 45 s and every 6 s after, for 5 minutes, and the stages every 2 s then every 4 s; the photograph of the history page is not waited for; the prime listing\u2019s own sales are laid out as Demand Insights (direction, headline figures, exact sales, performance, trends) from eBay\u2019s purchase rows; the reader reports where its seconds went',
+      pageH.indexOf('HU_BR.until = Date.now() + 5 * 60000; HU_BR.fast = Date.now() + 45000;') >= 0 &&
+      pageH.indexOf("var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err);") >= 0 &&
+      pageH.indexOf('document.hidden ? 20000 : Date.now() < (HU_BR.fast || 0) ? 2000 : 6000); }') >= 0 &&
+      pageH.indexOf('var mine = HU_AF_TIMER = setInterval(huAfPoll, 2000);') >= 0 && pageH.indexOf('if (HU_AF_TIMER === mine) { clearInterval(mine); HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);') >= 0 &&
+      pageH.indexOf("var head = '<h4>Demand Insights <span>the prime listing\\u2019s own sales \\u00b7 eBay\\u2019s purchase history of item '") >= 0 &&
+      pageH.indexOf("var word = !t.read || t.read === 'thin' ? 'Too few sales to tell a direction' : t.read === 'rising' ? 'Rising demand' : t.read === 'falling' ? 'Falling demand' : 'Steady demand';") >= 0 &&
+      pageH.indexOf("'<div class=\"hb-find-h hb-gh\">Exact sales</div><div class=\"hb-tiles\">' + win + '</div>' + note +") >= 0 &&
+      pageH.indexOf("'<div class=\"hb-find-h hb-gh\">Performance</div><div class=\"hb-tiles\">' + perf + '</div>' +") >= 0 &&
+      pageH.indexOf("(plot ? '<div class=\"hb-find-h hb-gh\">Trends</div>' + plot : '') + vars + ext + pics +") >= 0 &&
+      pageH.indexOf("{ title: 'Price paid each day', h: 70, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average price paid that day', kind: 'line', c: 's2', v: pp }] }") >= 0 &&
+      pageH.indexOf('The picture of the page and of its Demand Insights panel is taken') < 0 &&
+      src.indexOf("const took = ' \\u00b7 terapeak ' + tT + ' ms' + (item ? ', history ' + (h ? tH + ' ms' : 'not read') : '');") >= 0 &&
+      src.indexOf('if (job && tok) return (await send(out, job, tok)) + took;') >= 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may

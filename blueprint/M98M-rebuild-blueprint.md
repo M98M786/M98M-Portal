@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261226-2124. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261226-2132. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -109,7 +109,7 @@ A rebuild from this repository alone will not bring these back. Each needs its o
 | Daily profit books (`m98m-profit`) | builds each account's Sales Analysis day tab and Monthly Sheet from the order sheet and eBay, every morning | the owner's PC |
 | Account reports (`m98m-account-report`, and a separate one for Hafiza) | an hourly report for each account | the owner's PC |
 | Customer-service drafts (`cs_shadow_live`, inside `m98m-profit`) | reads each eBay inbox and drafts the replies shown on eBay Live Customer Service | the owner's PC |
-| Supplier reader (`m98m-supplier-reader`) | reads AliExpress prices and dead links through a real browser, and searches AliExpress by picture for the Hunting page (the page code is served by the Engine at `/hi/js/ali.mjs`). Since 26 Dec 2026 it also holds `hi_eye.py`, the automatic photo check: a hidden Windows task, "M98M hunting photo check", every hour, with no browser. It asks the Engine for the waiting photo pairs (`hiEyeQueue`, the supplier reader's key), compares them with the Claude command-line tool, and files what it is sure of (`hiEyeReport`). The PC must stay awake on mains power (sleep on mains is set to never). The same folder holds the **Terapeak reader** of the Product Hunt page: a resident Claude session in the Chrome that is signed in to eBay Seller Hub (`af_tp_resident.md` is its standing instruction, `af_next.py tp` hands it the next job). Its page code is one function, written in the Engine (`HA_JS.tp`, served at `/hi/js/tp.mjs`) and kept in that eBay page's own storage under the name `m98mTp`. An eBay page may load pictures from anywhere but scripts from nowhere else, so the Engine also serves the function as a bitmap, `/hi/js/tp.bmp`, and one line in the reader's instruction reads it back off a canvas: nothing is typed by hand. Since 26 Dec 2026 a job that names a listing is handed over as `<token>.<item number>`: the function reads Terapeak (30 days, 90 days, 2 years, the 50 best sellers' prices) and the listing's purchase history together and hands them to `/hi/tp`; then, on the listing's purchase-history page in a second tab, it copies the page and the extension's Demand Insights panel as a drawing and posts them by form to `/hi/tph`. Read-only: nothing on eBay is clicked or changed | the owner's PC |
+| Supplier reader (`m98m-supplier-reader`) | reads AliExpress prices and dead links through a real browser, and searches AliExpress by picture for the Hunting page (the page code is served by the Engine at `/hi/js/ali.mjs`). Since 26 Dec 2026 it also holds `hi_eye.py`, the automatic photo check: a hidden Windows task, "M98M hunting photo check", every hour, with no browser. It asks the Engine for the waiting photo pairs (`hiEyeQueue`, the supplier reader's key), compares them with the Claude command-line tool, and files what it is sure of (`hiEyeReport`). The PC must stay awake on mains power (sleep on mains is set to never). The same folder holds the **Terapeak reader** of the Product Hunt page: a resident Claude session in the Chrome that is signed in to eBay Seller Hub (`af_tp_resident.md` is its standing instruction, `af_next.py tp` hands it the next job). Its page code is one function, written in the Engine (`HA_JS.tp`, served at `/hi/js/tp.mjs`) and kept in that eBay page's own storage under the name `m98mTp`. An eBay page may load pictures from anywhere but scripts from nowhere else, so the Engine also serves the function as a bitmap, `/hi/js/tp.bmp`, and one line in the reader's instruction reads it back off a canvas: nothing is typed by hand. Since 26 Dec 2026 a job that names a listing is handed over as `<token>.<item number>`: the function reads Terapeak (30 days, 90 days, 2 years, the 50 best sellers' prices) and the listing's purchase history together and hands them to `/hi/tp`. The page counts the listing's sales figures (its Demand Insights section) from those purchase rows itself. The older second step, a photograph of the purchase-history page with the extension's panel posted by form to `/hi/tph`, is switched off since 26 Dec 2026 (it held the reader 15 to 20 seconds a listing): `af_next.py` sends the page's address only while the empty file `data/af-history-photo-on` exists. Other switch files in that `data` folder: `af-hs-on` (the idle AliExpress reader searches by picture), `af-robot` (written at a robot check: the picture searches pause 10 minutes; a hunter's own Auto-fill job is held only when the check met that job, which `af-last-ali` and `af-hs-last` tell apart). Read-only: nothing on eBay is clicked or changed | the owner's PC |
 | Local Hunting collector (`m98m-local-hunting`) | since 26 Dec 2026: brings UK wholesalers' products to the Local Hunting page. A hidden Windows task, "M98M local hunting", every hour, with no browser. It reads each supplier's public catalogue (the shop's own product feed or a price file dropped in its `inbox` folder; `robots.txt` is obeyed and a refused page is left alone), keeps it in a small database of its own, looks each product up on eBay UK with the office PC's own eBay application (one job on one application, 3,500 look-ups a day at most), and files what it found to the Engine: `lhFile`, and `lhQueue` for the stock readings and photo pairs the Engine wants next, both with the supplier reader's key. The supplier list is the `discovery` folder there (the owner's 107 suppliers of 23 Dec 2026 and the UK-wide search of 26 Dec). It judges nothing: the Engine does (`lhJudge`). The Engine's four tables (`lh_suppliers`, `lh_products`, `lh_stock`, `lh_log`) are not on the nightly backup list: the products come back by themselves at the next runs, but what a person confirmed about a supplier on the page (`lh_suppliers.edited`) and the stock history would have to be typed and gathered again. The PC must stay awake on mains power | the owner's PC |
 | eBay order sync and Central sync | one script in each account's order sheet and one in its Central sheet | inside each Google Sheet, under Extensions, Apps Script |
 | Listing tool, calculator and message servers | separate tools with their own repositories | GitHub, the owner's account |
@@ -2050,7 +2050,7 @@ Slots (UTC): `1-41/2,45-59/2 * * * *` · engine/worker.js:29380
 Tables: ads_daily, adtool_ads_daily, adtool_ads_intraday, adtool_apply_log, adtool_cpc_blacklist, adtool_intraday_latest, adtool_intraday_ticks, adtool_jobs, adtool_orders, adtool_peak_items, adtool_peak_stops, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_protect, adtool_ppc_revisions, audit, campaign_ads, campaigns, items_api, orders, portal_config, sync_state, users
 
 ### adtoolPricePulse
-Slots (UTC): `1-59/5 * * * *` · engine/worker.js:55959
+Slots (UTC): `1-59/5 * * * *` · engine/worker.js:56012
 
 THE OWNER'S TWO TRIGGERS, on one five-minute clock. Trigger one is the evening cut for tonight's quarter of the wheel; trigger two is the re-add twenty minutes after any price move; the morning restore and its own re-add are the same pair run the other way. In this build every one of them is a row stamped in adtool_pulse_plan and NOTHING leaves the worker.
 
@@ -2314,7 +2314,7 @@ Slots (UTC): `0 * * * *` · engine/worker.js:4306
 Tables: orders, sync_state, users
 
 ### lhPulse
-Slots (UTC): `47 * * * *` · engine/worker.js:40296
+Slots (UTC): `47 * * * *` · engine/worker.js:40342
 
 THE HOURLY PULSE (rides the :47 slot behind the Hunting reads): a silent collector is named once a day; a hunt that became a live listing marks its product listed; and every product is judged again — a slice an hour, all of them at least once a day, and from the start whenever a rule, a notice or a supplier fact has moved.
 
@@ -2369,7 +2369,7 @@ Slots (UTC): `32 * * * *` · engine/worker.js:2564
 Tables: alert_log, items_api, items_facts, orders, sourcing, users
 
 ### offersAutoTick
-Slots (UTC): `4-59/10 * * * *` · engine/worker.js:41540
+Slots (UTC): `4-59/10 * * * *` · engine/worker.js:41586
 
 THE JOB. Its own ten-minute invocation (see cronMap): it writes to eBay, so by this file's law it shares a budget with nothing. A tick with nothing eligible anywhere costs eight GETs and eight sync_state rows and writes no job row at all; the adtool_jobs row is opened only when there is something to send.
 
@@ -2620,70 +2620,70 @@ eBay: `/sell/compliance/v1/listing_violation`, `/sell/compliance/v1/listing_viol
 Every call is `POST {action, payload, idToken|session|key}`. Who may call: **any** = an approved, signed-in person (many then check the role inside) · **mgmt** = Management or Ops Head · **sync** = the sync key · **splkey / cskey / tracking / sheet** = that one helper’s own key · **public** = nobody checked.
 
 ### accountDay
-Who: **mgmt** · line 54807 · takes `account`, `date`
+Who: **mgmt** · line 54860 · takes `account`, `date`
 
 Review 3: "custom date account KPIs are showing wrong and not connected" — the day view now has ENGINE truth for any (account, date): the books row, traffic, and the live order count, straight from the same tables every money screen reads.
 
 Tables: orders, sales_daily, traffic_daily
 
 ### accountDropUnconnected
-Who: **sync** · line 55366 · takes `account`
+Who: **sync** · line 55419 · takes `account`
 
 29 Oct (owner): a row was created under a misspelt name ("Rabia Masoof") before the account ever consented. Drops an accounts row ONLY while it holds no token and is switched off — a connected account can never be removed this way. Audited.
 
 Tables: accounts, audit
 
 ### accountHealth
-Who: **any** (roles named in it: Management, Ops Head) · line 54972
+Who: **any** (roles named in it: Management, Ops Head) · line 55025
 
 Account health (own menu, §9-C): live numbers plus the nightly trend. Management-only — revenue and loss counts are account totals.
 
 Tables: accounts, campaigns, cs_metrics, cs_standards, daily_health, items_api, items_facts, orders, sync_state
 
 ### accountKpisEngine
-Who: **mgmt** · line 42615
+Who: **mgmt** · line 42661
 
 Account KPIs from the ENGINE for every account (night review: two accounts said "not computed yet" for ever because the sheet cache's round-robin never reached them, and a third was sparse). 30-day window; traffic from eBay's own report; ads from both families plus today's intraday. Same money gate as the KPI screen.
 
 Tables: ads_daily, ads_today, items_api, orders, traffic_daily
 
 ### accountListEngine
-Who: **any** · line 48742
+Who: **any** · line 48788
 
 3 Sept — the two dropdowns loaded on almost every page (account picker, assign-to picker) were the last high-traffic Apps Script READS; at PKT peak they took 30+ seconds and hung every page that opened one. Served from D1 now (accounts + users are already mirrored).
 
 Tables: accounts
 
 ### accountReport2
-Who: **mgmt** · line 50207 · takes `account`
+Who: **mgmt** · line 50253 · takes `account`
 
 30 Aug (owner): "Account report ... use the brain of the account report sheet and develop your own brain" - the ENGINE REPORT tab's own shape, served live: a 30-day summary, the day rows, and the account's top items, straight from the engine. No workbook required.
 
 Tables: items_api, orders, sales_daily
 
 ### ackViolation
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 46765 · takes `id`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 46811 · takes `id`
 
 Violations carry an accountability field — §11.3's spirit: someone must SEE it.
 
 Tables: violations
 
 ### activeListings
-Who: **any** · line 43749 · takes `account`, `q`
+Who: **any** · line 43795 · takes `account`, `q`
 
 Active Listings dashboard read (§5 second-module 2/3): API truth + sheet facts joined at the edge, stripped per §6 before it leaves. Sir Hasib rows arrive via the sheets bridge into items_facts with source='SHEET' (G-2 chip).
 
 Tables: ads_daily, ads_today, adtool_intraday_latest, adtool_listing_day, campaign_ads, campaigns, golive, hunt_rows, items_api, items_facts, orders, provenance, sourcing, sync_state
 
 ### activeSplit
-Who: **any** · line 47411
+Who: **any** · line 47457
 
 R8-3d: ACTIVE listings split — CPC-family vs General/Dynamic, by REAL campaign membership.
 
 Tables: campaign_ads, campaigns, items_api
 
 ### adsAdProbe
-Who: **sync** · line 49757 · takes `account`, `campaign_id`, `listing_id`
+Who: **sync** · line 49803 · takes `account`, `campaign_id`, `listing_id`
 
 NOT named adtool*: the router role-gates every action whose name starts with adtool (`if (action.indexOf('adtool') === 0 && !adtRoleAllowed(ctx2.user))`), because the advertising KV cache is keyed by profit class rather than by role. A sync-key call carries no user, so an adtool-named route is unreachable with the key however its own `auth` reads. This one answered 'auth' to a valid key until it was renamed. It returns no profit figure, so it does not want the adtool auto-strip either.
 
@@ -2692,35 +2692,35 @@ Tables: accounts, campaigns
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### adsAuditProbe
-Who: **sync** · line 51921 · takes `check`, `day`, `days`, `from`, `item_id`, `key`, `limit`, `offset`, `to`
+Who: **sync** · line 51967 · takes `check`, `day`, `days`, `from`, `item_id`, `key`, `limit`, `offset`, `to`
 
 THE NUMBER AUDIT'S OWN READER (5 Nov, the owner: "the whole system is stuck, check all the portal's numbers properly again"). The portal's derived tables are role-gated on every page, so from outside a session there was no way to set a day row beside the eBay report row it is made of — which is how a roll-up that stopped on 2 November went four days without anybody being able to prove it from a key. READ-ONLY and sync-key gated, EXACTLY as backupDump is: auth 'sync', the SYNC_KEY and nothing else. It writes nothing, creates no schema, decides nothing and reaches no eBay endpoint. Deliberately NOT named adtool*, because the router role-gates that prefix before it has a user to judge and a key
 
 Tables: ads_daily, ads_today, adtool_ads_daily, adtool_ads_daily_vintage, adtool_decisions, adtool_descriptors, adtool_forecast, adtool_intraday_latest, adtool_jobs, adtool_listing_day, adtool_listing_hour, adtool_listing_slot, adtool_listing_today, adtool_listings, adtool_number_register, adtool_orders, adtool_price_day, adtool_profiles, adtool_reports, adtool_roas, adtool_sale_membership_day, adtool_scope_day, adtool_stages, items_api, portal_config, traffic_daily, traffic_hour, traffic_listing
 
 ### adsBoard
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42129 · takes `account`, `days`, `from`, `period`, `to`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42175 · takes `account`, `days`, `from`, `period`, `to`
 
 Account-level ad-spend totals are a money read: the gate mirrors the screen's own role list exactly (CAMPAIGN_ROLES also carries CS, which must not see totals).
 
 Tables: ads_daily, ads_today, adtool_ads_intraday, adtool_intraday_latest, adtool_listing_day, adtool_peak_stops, adtool_ppc_events, campaign_ads, campaigns, items_api, sales_daily, sync_state
 
 ### adsBoostCampaigns
-Who: **sync** · line 50824 · takes `add`, `by`, `remove`
+Who: **sync** · line 50870 · takes `add`, `by`, `remove`
 
 24 Dec (owner): the all-listings BOOST campaigns — a dummy campaign per account that runs 100+ listings for the account's boost. Registered here (portal_config adtool_boost_campaign_<id> = on), every membership rule ignores them: not a duplicate, not "on CPC" on the live-listings pages, not an active PPC listing, not switched, not paused by the rules; a listing whose only CPC ad is a boost ad is a gap and goes to General Dynamic / General. list | add [{campaign_id, account, name}] | remove [ids]
 
 Tables: audit, campaign_ads, campaigns, portal_config
 
 ### adsEarnSeries
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42076 · takes `account`, `days`, `from`, `to`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42122 · takes `account`, `days`, `from`, `to`
 
 27 Nov (owner): the ads-against-earning chart on the Advertising overview and the Ads command centre — per UK day: ad spend incl VAT (red), the ORDER EARNING of the sales eBay credits to the ads (green) and the difference (blue). eBay credits revenue to an ad, never an earning, so the earning is that revenue through the day's own order-earning ratio from the order ledger (fee-landed orders: sold minus eBay fees, over sold), per account where one is asked for; the window's ratio stands in for a day without a landed fee. Published days come from eBay's daily table; today is the live readings, as on the command centre.
 
 Tables: ads_daily, ads_today, adtool_ads_intraday, adtool_intraday_latest, orders
 
 ### adsFreshnessProbe
-Who: **sync** · line 51814
+Who: **sync** · line 51860
 
 FR, the two thresholds, named as every other answer on this tool names them and read through the one helper: a probe that judged a gap by its own pair would be the second opinion this route exists to rule out.
 
@@ -2729,61 +2729,61 @@ Tables: accounts, ad_report_tasks, ads_today, adtool_ads_intraday, adtool_alerts
 eBay: `/sell/marketing/v1/ad_campaign/`, `/sell/marketing/v1/ad_report/`, `/sell/marketing/v1/ad_report_task`, `/sell/marketing/v1/ad_report_task/`
 
 ### adsJobHealthProbe
-Who: **sync** · line 51745
+Who: **sync** · line 51791
 
 THE FRESHNESS EVIDENCE, BY KEY (owner's brief, 31 Oct, §6.7). Everything this tool says about today stands on the five-minute reading, and until now the only way to see whether that reading is landing was to open the Data health page in a browser with a portal session. This route is the same evidence off the same function, so a night check or a manager with the key can settle "are today's figures real" without one. AUTHENTICATED EXACTLY AS backupDump IS: auth 'sync', so the SYNC_KEY and nothing else. NOT named with the adtool prefix on purpose — the dispatcher refuses an action whose name begins with it unless the CALLER holds an advertising role, and a key route has no caller to hold one. I
 
 Tables: sync_state
 
 ### adsJobsProbe
-Who: **sync** · line 51800 · takes `job`, `limit`
+Who: **sync** · line 51846 · takes `job`, `limit`
 
 READ-ONLY, sync key: the engine's own job trail (adtool_jobs) for one job, newest first, with the database clock beside it, so a job that starts and never finishes can be seen without a session (31 Oct: adtoolRollups had not completed since 07:27 and nothing readable said why).
 
 Tables: adtool_jobs, sync_state
 
 ### adsKwLadder
-Who: **sync** · line 50838 · takes `account`, `apply`, `campaigns_only`, `force`, `full`, `keywords_only`, `kick`, `only_campaigns`, `poll`, `run`
+Who: **sync** · line 50884 · takes `account`, `apply`, `campaigns_only`, `force`, `full`, `keywords_only`, `kick`, `only_campaigns`, `poll`, `run`
 
 23 Dec (owner, Rule 18): the keyword ladder by hand — kick the reports, poll them, read the plan (dry), run the job, or send one account's plan
 
 Tables: accounts, ad_report_tasks, adtool_ads_daily, adtool_apply_log, adtool_jobs, adtool_kw_steps, adtool_kw_week, adtool_ppc_events, adtool_ppc_items, adtool_ppc_protect, audit, campaign_ads, campaigns, portal_config, sync_state
 
 ### adsListingProbe
-Who: **sync** · line 51377 · takes `item_id`, `pattern`
+Who: **sync** · line 51423 · takes `item_id`, `pattern`
 
 the probe forwards the reader's window and nothing else, so the pattern blocks can be checked by key
 
 Tables: adtool_actions, adtool_ads_daily, adtool_campaign_ad_events, adtool_campaign_archive, adtool_decisions, adtool_descriptors, adtool_intraday_ticks, adtool_jobs, adtool_listing_day, adtool_listing_hour, adtool_listing_month, adtool_listing_today, adtool_listing_week, adtool_listings, adtool_narratives, adtool_number_register, adtool_peak_items, adtool_peak_schedule, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_revisions, adtool_profiles, adtool_regimes, adtool_sale_membership_day, adtool_sale_timeline, adtool_stages, campaign_ads, campaigns, items_api, portal_config, sync_state
 
 ### adsListingRevisions
-Who: **sync** · line 50933
+Who: **sync** · line 50979
 
 Tables: adtool_lr_items, adtool_lr_lists, adtool_orders, adtool_peak_items, adtool_ppc_items, adtool_ppc_protect, adtool_ppc_revisions, items_api
 
 ### adsListingRevisionsPush
-Who: **sync** · line 50930
+Who: **sync** · line 50976
 
 24 Dec (owner: "whatever revisions you do, all of it is on record"): the revision agent's own track record. The agent writes the lists it was given and what became of every listing on them; the Listing revisions page reads it. Nothing here touches eBay, an ad or a rule. Named ads*, never adtool*.
 
 Tables: adtool_lr_items, adtool_lr_lists, audit
 
 ### adsNegativeAck
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42054 · takes `account`, `day`, `item_id`, `note`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42100 · takes `account`, `day`, `item_id`, `note`
 
 the acknowledgement of a provisional went-negative row: who, when, and the comment the Signals page has always required; one per day and listing, the latest word winning
 
 Tables: adtool_neg_ack
 
 ### adsNegativeDay
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 41883 · takes `account`, `day`, `days`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 41929 · takes `account`, `day`, `days`
 
 21 Nov (owner: "went negative only shows up to the 19th, not yesterday the 20th — why, fix it"). The WENT NEGATIVE cards are raised by the Signals scan from each account's Sales Analysis day tab, and that tab is built only once the day can be costed, usually well into the next day; until it exists the scan answers "not connected yet" and no card can be raised. This read answers the command centre from the engine's OWN day ledger instead — the per-listing actual profit the Product history's By period table shows — so yesterday's negatives are on the board from the morning, marked provisional; the cards, with their Acknowledge, follow when the tab lands.
 
 Tables: adtool_actions, adtool_campaign_ad_events, adtool_listing_day, adtool_neg_ack, items_api
 
 ### adsOrphanSweep
-Who: **sync** · line 51371 · takes `account`, `cap`, `dry_run`, `ms`
+Who: **sync** · line 51417 · takes `account`, `cap`, `dry_run`, `ms`
 
 THE ONE-OFF SWEEP, run by key and never by cron (owner, 16 Nov 2026). It asks eBay once about every campaign that has ad rows and no campaign row, and does what the answer says: a 404 writes the history and removes the rows, a 200 puts the campaign back and leaves the ads alone. Pass dry_run to see the counts without writing anything.
 
@@ -2792,7 +2792,7 @@ Tables: accounts, adtool_campaign_ad_events, adtool_campaign_archive, adtool_num
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### adsPauseListing
-Who: **any** · line 49697 · takes `account`, `campaign_id`, `listing_id`
+Who: **any** · line 49743 · takes `account`, `campaign_id`, `listing_id`
 
 WO-08 ✕ action: pause ONE CPC ad by listing id. User-triggered only — never called by any cron/sync path (R10). COST_PER_SALE campaigns have no pause-per-ad on eBay; refused here.
 
@@ -2801,21 +2801,21 @@ Tables: accounts, campaign_ads, campaign_events, campaigns, portal_config
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### adsPeakHoldSet
-Who: **sync** · line 51026 · takes `by`, `rows`
+Who: **sync** · line 51072 · takes `by`, `rows`
 
 11 Dec (owner): HOLDS, MANY AT ONCE, THROUGH THE SYNC KEY. The page's own route (adtoolPeakHold) is one listing per call behind an advertising role, and the owner's order that evening was two hundred and eighty-three of them. This is the same write — the hold column, the audit row, the page memo dropped — for a list of rows, gated exactly as backupDump is. It sends nothing: a hold is a wanted state, and the only thing that reaches eBay is the quarter-hourly switch, for an account whose live switch is on. Named ads*, never adtool*, because the dispatcher refuses that prefix to a caller without a role.
 
 Tables: adtool_peak_items, audit, portal_config
 
 ### adsPeakOverviewProbe
-Who: **sync** (roles named in it: Management) · line 51199 · takes `account`, `full`, `period`
+Who: **sync** (roles named in it: Management) · line 51245 · takes `account`, `full`, `period`
 
 THE PEAK-TIME OVERVIEW, READABLE WITH THE SYNC KEY ALONE (31 Oct, section 2 of the owner's brief). The section's whole claim is that it is the Overview's own figures over one cohort, so the claim has to be checkable from outside a signed-in browser: this answers with both cohort answers, the reconciliation the page prints, and the acceptance check itself, worked out for today, the last seven days and the last twenty eight. Authenticated exactly as backupDump is: auth 'sync', so the SYNC_KEY and nothing else. It is deliberately NOT named adtool*, because the router role-gates that prefix before it has a user to judge and a key-authed call has none. Every collective profit figure is stripped o
 
 Tables: adtool_listing_day, adtool_listing_today, adtool_peak_items
 
 ### adsPeakPlanProbe
-Who: **sync** · line 51416 · takes `day`, `days`, `item_id`
+Who: **sync** · line 51462 · takes `day`, `days`, `item_id`
 
 §3 of the 31 Oct brief, read-only and by key: the 24-hour pattern engine's own evidence. It exists so the acceptance checks can be PRINTED rather than asserted: §6.3 the hourly profile against eBay's own daily totals for a few listings over a few days, §6.4 the schedule explained hour by hour, §6.5 a hold or a schedule respected by the switch. Deliberately NOT adtool-prefixed, and gated like backupDump: it reaches no eBay endpoint, writes nothing and decides nothing.
 
@@ -2824,14 +2824,14 @@ Tables: adtool_apply_log, adtool_cpc_blacklist, adtool_jobs, adtool_listing_day,
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### adsPeakRemoveSet
-Who: **sync** · line 51056 · takes `by`, `rows`
+Who: **sync** · line 51102 · takes `by`, `rows`
 
 12 Dec (owner): TAKE MANY LISTINGS OFF THE PEAK LIST THROUGH THE SYNC KEY — the same write as adtoolPeakRemove (the row STAYS, stamped with who took it off and when; the page memos dropped), for a list of rows. A row taken off this way is one "a person took off the list before", so the nightly new-listing rule leaves it alone. Sends nothing to eBay. Named ads*, never adtool*.
 
 Tables: adtool_peak_items, audit
 
 ### adsPeakTrail
-Who: **sync** · line 51078 · takes `account`, `added_at`, `added_by`, `auto`, `campaign_id`, `days`, `hours`, `item_id`, `removed_at`
+Who: **sync** · line 51124 · takes `account`, `added_at`, `added_by`, `auto`, `campaign_id`, `days`, `hours`, `item_id`, `removed_at`
 
 every read behind one try, and a read that FAILS says so rather than answering with an empty list: on an evidence route the difference between "nothing happened" and "I could not look" is the whole point, and a missing table or a column a migration never took reads identical to a quiet day otherwise.
 
@@ -2840,19 +2840,19 @@ Tables: accounts, ad_report_tasks, ads_today, adtool_ads_intraday, adtool_apply_
 eBay: `/sell/marketing/v1/ad_campaign/`, `/sell/marketing/v1/ad_report/`, `/sell/marketing/v1/ad_report_task`, `/sell/marketing/v1/ad_report_task/`
 
 ### adsPpcDayReport
-Who: **sync** · line 50939 · takes `day`, `make`, `pdf`
+Who: **sync** · line 50985 · takes `day`, `make`, `pdf`
 
 Tables: adtool_ads_intraday, adtool_apply_log, adtool_intraday_latest, adtool_jobs, adtool_orders, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_reports, adtool_ppc_revisions, items_api, orders, portal_config
 
 ### adsPpcDryRun
-Who: **sync** · line 50936
+Who: **sync** · line 50982
 
 Tables: ads_daily, adtool_ads_daily, adtool_ads_intraday, adtool_apply_log, adtool_cpc_blacklist, adtool_intraday_latest, adtool_jobs, adtool_orders, adtool_peak_items, adtool_peak_stops, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_protect, adtool_ppc_revisions, audit, campaign_ads, campaigns, items_api, orders, portal_config, sync_state
 
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### adsPpcNightHeal
-Who: **sync** · line 50857 · takes `dry`, `inside_hours`, `night`
+Who: **sync** · line 50903 · takes `dry`, `inside_hours`, `night`
 
 25 Dec: the boost-campaign ads a dawn released "to their hours" (which the switch never touches) are re-opened on the night's record and put back now through the dawn plan itself; call twice — the second call runs the eBay read-back
 
@@ -2861,59 +2861,59 @@ Tables: adtool_apply_log, adtool_cpc_blacklist, adtool_jobs, adtool_number_regis
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### adsPpcProbe
-Who: **sync** · line 50962 · takes `after`, `after_day`, `board`, `days`, `spend_probe`
+Who: **sync** · line 51008 · takes `after`, `after_day`, `board`, `days`, `spend_probe`
 
 a direct look at the as-of readers, for checking a replay against the raw rows (read only)
 
 Tables: adtool_ads_intraday, adtool_apply_log, adtool_intraday_latest, adtool_jobs, adtool_orders, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_protect, adtool_ppc_revisions, items_api, orders, portal_config, sync_state
 
 ### adsPpcProtect
-Who: **sync** · line 50948 · takes `add`, `by`, `refresh`, `remove`
+Who: **sync** · line 50994 · takes `add`, `by`, `refresh`, `remove`
 
 Tables: adtool_apply_log, adtool_orders, adtool_peak_items, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_protect, audit, campaign_ads, items_api, portal_config
 
 ### adsRevisionBack
-Who: **sync** · line 50881 · takes `by`, `campaign_id`, `item_id`, `note`, `plan`, `stage`, `start_day`
+Who: **sync** · line 50927 · takes `by`, `campaign_id`, `item_id`, `note`, `plan`, `stage`, `start_day`
 
 24 Dec (owner): the agent built the new listing's keyword campaign — it becomes an all-day row under the rules
 
 Tables: adtool_peak_items, adtool_ppc_events, adtool_ppc_items, adtool_ppc_protect, adtool_ppc_revisions, audit
 
 ### adsRevisionProgress
-Who: **sync** · line 50875 · takes `by`, `item_id`, `rows`
+Who: **sync** · line 50921 · takes `by`, `item_id`, `rows`
 
 Tables: adtool_ppc_events, adtool_ppc_revisions
 
 ### adsRevisionQueue
-Who: **sync** · line 50805 · takes `include_not_waiting`, `status`
+Who: **sync** · line 50851 · takes `include_not_waiting`, `status`
 
 20 Dec (owner, "PPC Automation — The Final Rules"): THE REVISION HAND-OVER AND THE DRY RUN, through the sync key. The portal cannot run Hasib's revision agent; it hands items over (a row here, the ad paused, a letter) and the agent hands them back through adsRevisionBack, which puts the item back on the air with a fresh £5 at its hours. adsPpcDryRun sends nothing and writes nothing: it is the owner's "show one day's dry run". Named ads*, never adtool*.
 
 Tables: adtool_ppc_items, adtool_ppc_protect, adtool_ppc_revisions, items_api
 
 ### adsSaleProbe
-Who: **sync** · line 51514 · takes `account`, `rows`
+Who: **sync** · line 51560 · takes `account`, `rows`
 
 THE FRIDAY BATCH'S EVIDENCE ROUTE (the owner's request, 6 November 2026). Read-only and by key, gated like backupDump: it reaches no eBay endpoint, writes nothing of its own beyond the documented settings the page's own seed writes, and decides nothing. It exists so the owner can be shown REAL figures for the batch coming before he opens the page: the four settings in force, the batch calendar, the counts per account and per group, and the first ten rows of this batch with the money a unit makes now and the money it would make at the sale price. Deliberately NOT adtool-prefixed, so it sits with the other key-gated probes and is not wrapped by the collective-profit strip; there is no collecti
 
 Tables: adtool_intraday_ticks, adtool_jobs, adtool_listing_day, adtool_listings, adtool_number_register, adtool_price_day, adtool_sale_membership_day, adtool_sale_tasks, adtool_sale_timeline, items_api, portal_config, promotions, sync_state
 
 ### adsTrafficProbe
-Who: **sync** · line 42430 · takes `account`, `date`
+Who: **sync** · line 42476 · takes `account`, `date`
 
 THE HOUR BLOCK, READABLE WITH THE SYNC KEY ALONE (owner, 2 Nov). The clock that fills these bars was created today and runs from a cron, so "the page shows nothing" and "nothing has been recorded yet" look identical from outside and only one of them is a fault. This answers that from the key: when the clock started, which dates it holds, the three series for the day asked about, the window's averages, and when trafficNow last ran and whether it last refused. Authenticated exactly as backupDump is — auth 'sync', the SYNC_KEY and nothing else — and deliberately NOT named adtool*, because the router role-gates that prefix before it has a user to judge and a key-authed call has none. IT NEVER WR
 
 Tables: accounts, adtool_orders, portal_config, sync_state, traffic_clock_baseline, traffic_hour, traffic_quota
 
 ### adsTruth
-Who: **any** · line 49799 · takes `account`
+Who: **any** · line 49845 · takes `account`
 
 WO-08: the advertising truth for the three pages — split, multi-running with per-campaign chips exactly as eBay's Ads tab shows them, and the no-campaign list.
 
 Tables: alert_log, campaign_ads, campaigns, items_api
 
 ### adsVideoProbe
-Who: **sync** · line 51632 · takes `expect`, `fetch_thumb`, `item_id`
+Who: **sync** · line 51678 · takes `expect`, `fetch_thumb`, `item_id`
 
 THE VIDEO EVIDENCE ROUTE (31 Oct, §4, acceptance). Read-only and key-gated, so the acceptance checks can be run without a portal session and without a browser. It sends nothing to eBay of its own: the only fetch it ever makes is the thumbnail read for ONE listing a caller names, and that is the same read the sweep makes, so the route can prove the date recipe rather than describe it. `expect` is how the 18 October study stays the test: hand it { item_id: 'YYYY-MM-DD' } and it says how many of the stored dates agree with it, which ones do not, and which it has not got yet. Nothing in that comparison is written.
 
@@ -2922,7 +2922,7 @@ Tables: accounts, adtool_jobs, adtool_listing_day, adtool_listing_video, adtool_
 eBay: `/commerce/media/v1_beta/video/`, `/ws/api.dll`, `Trading GetItem`
 
 ### adsWhereProbe
-Who: **sync** · line 51319 · takes `item_id`
+Who: **sync** · line 51365 · takes `item_id`
 
 WHICH CAMPAIGNS ONE LISTING IS IN, ANSWERABLE FROM OUTSIDE THE PORTAL (owner, 16 Nov 2026). The duplication question caused wrong decisions because nobody could check it without opening a browser and reading two screens that disagreed. This answers it in one call: the rows exactly as Product history returns them, the one shared verdict over those rows, whether the Where page would show this listing in its Duplication section or in Gaps, and when eBay was last asked about the listing by hand. IT ASKS EBAY NOTHING. The eBay stamp is the one already on record for this listing's last re-read, so the probe can be run as often as anybody likes without spending the day's watch allowance. No money a
 
@@ -3195,12 +3195,12 @@ Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team
 Tables: adtool_ads_intraday, adtool_apply_log, adtool_intraday_latest, adtool_jobs, adtool_orders, adtool_ppc_events, adtool_ppc_items, adtool_ppc_night, adtool_ppc_reports, adtool_ppc_revisions, items_api, orders, portal_config
 
 ### adtoolPulse
-Who: **any** · line 56086 · takes `account`, `day`
+Who: **any** · line 56139 · takes `account`, `day`
 
 Tables: accounts, adtool_number_register, adtool_pulse_plan, portal_config, sync_state
 
 ### adtoolPulseRun
-Who: **any** (roles named in it: Management, Ops Head) · line 56116
+Who: **any** (roles named in it: Management, Ops Head) · line 56169
 
 run the job by hand, so the page need not wait five minutes (when the pulse is live this SENDS)
 
@@ -3209,7 +3209,7 @@ Tables: accounts, adtool_apply_log, adtool_jobs, adtool_listing_day, adtool_numb
 eBay: `/sell/marketing/v1/ad_campaign/`, `/ws/api.dll`, `Trading ReviseFixedPriceItem`
 
 ### adtoolPulseSet
-Who: **any** (roles named in it: Management, Ops Head) · line 56098 · takes `key`, `value`
+Who: **any** (roles named in it: Management, Ops Head) · line 56151 · takes `key`, `value`
 
 each knob is clamped to a band wide enough to steer and narrow enough that a slipped keystroke cannot ask for a £10 cut or a 2 a.m. peak; the mode is deliberately NOT a knob here
 
@@ -3294,151 +3294,151 @@ Who: **any** · line 14726 · takes `item_id`
 Tables: accounts, ads_daily, adtool_ads_daily, adtool_campaign_ad_events, adtool_campaign_archive, adtool_number_register, alert_log, campaign_ads, campaign_events, campaigns, cpc_live_events, dup_state, items_api, keyword_tasks, portal_config, sync_state
 
 ### alertMail
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43144
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43190
 
 Hasib item 7, the read side: the Engine's bells as mail. Management reads every letter; everyone else reads their own inbox. Unhandled first, newest first.
 
 Tables: alert_log
 
 ### alertMailResolve
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43189 · takes `id`, `note`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43235 · takes `id`, `note`
 
 One error for "not yours" AND "not there" below mgmt — a distinguishable not-found message let any signed-in user count the org's alert stream by probing ids.
 
 Tables: alert_log
 
 ### alertMailResolveAll
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43168 · takes `note`, `type`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43214 · takes `note`, `type`
 
 One press clears a whole type — the CPC rule alone filed 84 letters in a day, and handling them one by one made the mail useless. Same visibility rules as reading.
 
 Tables: alert_log
 
 ### aliCheck
-Who: **any** · line 49607 · takes `ids`
+Who: **any** · line 49653 · takes `ids`
 
 TRUTH v2 WO-11 §3: the D1 side of the AliExpress duplicate check — supplier-sheet mirror (items_facts sup links), live/ended listings that went through Go-Live, and processed orders. The hunt-records side answers live from Apps Script; the page merges both.
 
 Tables: golive, items_api, items_facts
 
 ### allTasksEngine
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 41788 · takes `everyone`, `scope`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 41834 · takes `everyone`, `scope`
 
 Tables: tasks
 
 ### asInspect
-Who: **mgmt** · line 50569 · takes `account`, `id`, `kind`, `rows`, `tab`
+Who: **mgmt** · line 50615 · takes `account`, `id`, `kind`, `rows`, `tab`
 
 Owner (8 Sept): read-only workbook inspector for Management. Relays the AS wbInspect job (lists a connected workbook's tabs, or the top/tail of one tab) with the server-side SYNC_KEY, so the owner can see whether a Sales Analysis day tab actually exists — the signals engine can only read tabs the business has built. Strictly read-only: wbInspect never writes.
 
 ### asRunJob
-Who: **sync** · line 50358 · takes `args`, `job`
+Who: **sync** · line 50404 · takes `args`, `job`
 
 Ops relay: run one whitelisted Apps Script job (engineRunJob) server-to-server — the AS /exec shows curl an HTML wall, and the editor's Run picker resists automation, so this is the only reliable remote lever. Key-gated on BOTH sides; the key never rides in a browser.
 
 ### assignableStaffEngine
-Who: **any** · line 48749 · takes `roles`
+Who: **any** · line 48795 · takes `roles`
 
 4 Sept — the last three heavy Apps Script reads, moved to the engine.
 
 Tables: users
 
 ### autoMsgConfig
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 44691
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 44737
 
 Auto-message controls (§9-D): the CS agent owns the switchboard — per account, per trigger: on/off, template, delay. Every change lands in the audit trail with a name.
 
 Tables: accounts, auto_msgs, automsg_queue, portal_config
 
 ### autoMsgLive
-Who: **mgmt** · line 45317 · takes `set`
+Who: **mgmt** · line 45363 · takes `set`
 
 The arm/disarm switch, one D1 row — Management can throw it from the portal, no deploy.
 
 Tables: audit, portal_config
 
 ### autoMsgQueue
-Who: **mgmt** · line 45301 · takes `before`, `limit`
+Who: **mgmt** · line 45347 · takes `before`, `limit`
 
 Ops eyes on the outbox: what queued, what rendered, what was sent/shadowed/failed — the proof a template reads exactly as intended BEFORE the switch is thrown.
 
 Tables: automsg_queue
 
 ### autoMsgSet
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 45328 · takes `account`, `delay_min`, `enabled`, `subject`, `template`, `trigger_kind`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 45374 · takes `account`, `delay_min`, `enabled`, `subject`, `template`, `trigger_kind`
 
 CS writes (§9-D, the desk's hands) — SHADOW until CS_WRITE_LIVE='true'. Post-Order lets a seller message the buyer and issue the refund on RETURNS and INQUIRIES; formal CASES only take appeals, so the desk says "open eBay" for those instead of pretending. Every action is audited and belled under the actor's name — a refund is money moving.
 
 Tables: audit, auto_msgs
 
 ### backupDump
-Who: **sync** · line 50694 · takes `account`, `from`, `limit`, `offset`, `table`, `to`
+Who: **sync** · line 50740 · takes `account`, `from`, `limit`, `offset`, `table`, `to`
 
 2 Nov: the sampler's own two tables. Without them "the clock holds nothing" and "eBay is refusing us" are the same thing seen from outside, which is how the fault hid for an hour.
 
 Tables: accounts, ads_daily, ads_today, adtool_listing_hour, adtool_orders, adtool_scope_hour, alert_log, audit, campaign_ads, campaigns, cases, cs_metrics, cs_standards, daily_health, err_log, feedback, feedback_summary, hunt_rows, items_api, items_facts, late_marks, listing_decisions, notif_live, order_processing, orders, promo_members, promotions, sales_daily, sourcing, sync_state, tasks, tracking_inbox, tracking_pulls, trackings, traffic_clock_baseline, traffic_daily, traffic_quota, users, users_snapshot, violations
 
 ### backupStamp
-Who: **sync** (roles named in it: Management) · line 52150 · takes `fails`, `ok`, `rows`, `tables`
+Who: **sync** (roles named in it: Management) · line 52196 · takes `fails`, `ok`, `rows`, `tables`
 
 The night trigger reports back here when the Sheets copy is done — KV carries the stamp the battery's freshness check reads, and a failed night letters Management the same morning.
 
 Tables: alert_log, sync_state, users
 
 ### bizExtras
-Who: **any** (roles named in it: Management, Ops Head) · line 49135 · takes `account`
+Who: **any** (roles named in it: Management, Ops Head) · line 49181 · takes `account`
 
 4 Sept (owner): the numbers the Business overview was missing, in one call — traffic, the advertised count, customer-service load, and returns this month vs last.
 
 Tables: alert_log, campaign_ads, campaigns, cases, items_api, orders, portal_config, traffic_daily
 
 ### bizSalesSeries
-Who: **any** (roles named in it: Management, Ops Head) · line 41947 · takes `account`, `from`, `grain`, `to`
+Who: **any** (roles named in it: Management, Ops Head) · line 41993 · takes `account`, `from`, `grain`, `to`
 
 26 Nov (owner): the Business overview's sales bar chart — a month of days, the last 52 weeks or the last 12 months, all accounts or one. Sold £ is the daily books (sales_daily, every rolled day); orders are counted on the UK trading day from the order ledger, cancelled and not-found orders outside the count. Empty buckets are returned as noughts so the axis never skips a day.
 
 Tables: ads_daily, adtool_intraday_latest, orders, sales_daily, sync_state
 
 ### booksAliRefunds
-Who: **sync** · line 44371 · takes `account`, `rows`
+Who: **sync** · line 44417 · takes `account`, `rows`
 
 Tables: ali_refunds
 
 ### booksRefundFeed
-Who: **sync** · line 44384 · takes `account`
+Who: **sync** · line 44430 · takes `account`
 
 Tables: ali_refunds, book_day_state, cases, cs_auto, items_api, order_book_rows, orders
 
 ### booksRefundMode
-Who: **sync** · line 44356 · takes `account`, `again`, `ali_sheet`, `mode`, `only`, `reset`
+Who: **sync** · line 44402 · takes `account`, `again`, `ali_sheet`, `mode`, `only`, `reset`
 
 ---- the books' refunds (17 Dec 2026) — Apps Script asks, writes, and reports back ----
 
 Tables: book_day_state, portal_config
 
 ### booksRefundMonth
-Who: **sync** · line 44410 · takes `account`, `before`, `month`
+Who: **sync** · line 44456 · takes `account`, `before`, `month`
 
 one month of one book, ready to be written into its dashboard or Overall Report
 
 Tables: book_day_state
 
 ### booksRefundPut
-Who: **sync** · line 44396 · takes `account`, `days`, `kind`, `log`
+Who: **sync** · line 44442 · takes `account`, `days`, `kind`, `log`
 
 one month of one book, ready to be written into its dashboard or Overall Report
 
 Tables: book_day_state, book_refund_log
 
 ### booksRefundReport
-Who: **sync** · line 44421 · takes `account`, `after`, `limit`, `log`
+Who: **sync** · line 44467 · takes `account`, `after`, `limit`, `log`
 
 17 Dec (owner): the refund history on the main dashboard — "which buyer got a partial refund and how much, which buyer got a full refund and how much" — on the books' own basis: the day the order was placed, the exact money eBay took, cancelled orders left out. AliExpress refunds received sit beside it, account by account. by:'refund' reads the same list by the day eBay paid the refund, for a page that looks at the last few days.
 
 Tables: book_day_state, book_refund_log
 
 ### campaignRemoveItem
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 54911 · takes `account`, `campaign_id`, `listing_id`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 54964 · takes `account`, `campaign_id`, `listing_id`
 
 Zain's duplicate fix (req 30, first write path): pull ONE item out of ONE campaign, from the portal, with the actor's name on the event — the honesty rule's other half. SHADOW until ADS_WRITE_LIVE='true' (G-3): records exactly what it would send. Their CPC campaigns are smart-targeting, so DELETE-by-adId is the one write that works everywhere; add/move lands after the shadow period proves this path.
 
@@ -3447,31 +3447,31 @@ Tables: accounts, campaign_ads, campaign_events, campaigns, dup_state
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### campaignWatch
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43932
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 43978
 
 Zain's campaign watch (req 21/22): campaigns with item counts, live duplicate-ACTIVE list, recent event feed. Advertising Manager + Management only — Team Lead is per-item by §6/Q9 and campaign budgets are account-level spend, so TL stays out of this screen.
 
 Tables: ads_daily, campaign_ads, campaign_events, campaigns, items_api, portal_config, sync_state
 
 ### centralFillQueue
-Who: **sync** · line 47338 · takes `limit`
+Who: **sync** · line 47384 · takes `limit`
 
 pull model (30 Nov): the Apps Script hourly job asks for the queue and posts back what it wrote
 
 Tables: central_fill, golive, hunt_rows, provenance
 
 ### centralFillResult
-Who: **sync** · line 47341 · takes `results`
+Who: **sync** · line 47387 · takes `results`
 
 Tables: central_fill, sync_state
 
 ### centralFillRun
-Who: **sync** · line 47353 · takes `run`
+Who: **sync** · line 47399 · takes `run`
 
 Tables: central_fill, golive, hunt_rows, provenance, sync_state
 
 ### courierList
-Who: **any** · line 52287 · takes `account`
+Who: **any** · line 52333 · takes `account`
 
 The processor's courier dropdown speaks eBay's own list (A4) — per account, cached weekly.
 
@@ -3480,14 +3480,14 @@ Tables: accounts
 eBay: `/ws/api.dll`, `Trading GeteBayDetails`
 
 ### cpcKeywordCandidates
-Who: **sync** · line 47621
+Who: **sync** · line 47667
 
 30 Aug (owner): "after 24 hours of a CPC listing getting live, create a task for Zain to add CPC keyword research and send it to the lister with the CPC Main Potential Revision." The engine names the candidates; Apps Script raises the tasks (dedup lives there).
 
 Tables: campaign_ads, campaigns, golive
 
 ### csAutoCloseRun
-Who: **any** · line 52443 · takes `account`, `dry_run`, `report`, `run`, `switch`
+Who: **any** · line 52489 · takes `account`, `dry_run`, `report`, `run`, `switch`
 
 the thank-you rule on demand: dry_run lists what it would do; report = the test's own record beside what the team really answered and whether the buyer wrote again
 
@@ -3496,14 +3496,14 @@ Tables: accounts, audit, buyer_messages, cases, cs_shadow_cases, msg_held, order
 eBay: `/ws/api.dll`, `Trading AddMemberMessageAAQToPartner`, `Trading AddMemberMessageRTQ`
 
 ### csAutoPreview
-Who: **any** (roles named in it: Management) · line 46589 · takes `ids`
+Who: **any** (roles named in it: Management) · line 46635 · takes `ids`
 
 Tables: cases, cs_auto, cs_refund_box, cs_stepin, portal_config
 
 eBay: `/post-order/v2/`, `/post-order/v2/cancellation/`, `/post-order/v2/return/`, `/sell/fulfillment/v1/order/`
 
 ### csAutoRun
-Who: **any** (roles named in it: Management) · line 46146 · takes `confirm`, `dry`, `execute`, `force`, `kind`, `only`, `wait`
+Who: **any** (roles named in it: Management) · line 46192 · takes `confirm`, `dry`, `execute`, `force`, `kind`, `only`, `wait`
 
 a hand-picked LIVE run of named sheet rows: only with the owner's typed word, only refunds, only those IDs
 
@@ -3512,19 +3512,19 @@ Tables: audit, cases, cs_auto, cs_auto_runs, engine_config, items_api, msg_held,
 eBay: `/developer/key_management/v1/signing_key`, `/post-order/v2/cancellation/`, `/post-order/v2/return/`, `/sell/fulfillment/v1/order/`, `/ws/api.dll`, `Trading AddMemberMessageAAQToPartner`, `Trading AddMemberMessageRTQ`
 
 ### csAutoStatus
-Who: **any** · line 46597 · takes `limit`
+Who: **any** · line 46643 · takes `limit`
 
 Tables: cs_auto, cs_auto_runs, portal_config
 
 ### csAutoSwitch
-Who: **any** (roles named in it: Management) · line 46606 · takes `live`, `watch`
+Who: **any** (roles named in it: Management) · line 46652 · takes `live`, `watch`
 
 14 Dec 2026 (owner: "Yes, go LIVE" for the midnight cancellations): the CS page's "Buyer cancellations" box — every buyer's cancellation request still open on eBay with the Engine's decision on it, the last week's finished ones, the last run, and the SHADOW / LIVE switch state. The switch itself is csAutoSwitch, pressed by Management on the page.
 
 Tables: audit, portal_config
 
 ### csCancelAct
-Who: **any** · line 46686 · takes `act`, `confirm`, `ref`
+Who: **any** · line 46732 · takes `act`, `confirm`, `ref`
 
 14 Dec 2026 (owner: "if I approve, I should have the acceptance option here so its refund happens — will you refund it automatically or must I come at night?"): Accept / Decline pressed on a row of the Buyer cancellations box. The owner's (or the Team Lead's) own press — the page asks twice — and the Engine answers that one request on eBay at once: re-read on eBay, signed accept (eBay refunds the buyer itself) or decline + the dispatched message, the order book row marked CANCELLED orange (16 Dec 2026; was yellow), the record, the bell. Runs in the background; the box polls csCancelBox.
 
@@ -3533,21 +3533,21 @@ Tables: audit, cases, cs_auto, cs_auto_runs, engine_config, items_api, msg_held,
 eBay: `/developer/key_management/v1/signing_key`, `/post-order/v2/cancellation/`, `/ws/api.dll`, `Trading AddMemberMessageAAQToPartner`, `Trading AddMemberMessageRTQ`
 
 ### csCancelBox
-Who: **any** (roles named in it: Management) · line 46619
+Who: **any** (roles named in it: Management) · line 46665
 
 14 Dec 2026 (owner: "Yes, go LIVE" for the midnight cancellations): the CS page's "Buyer cancellations" box — every buyer's cancellation request still open on eBay with the Engine's decision on it, the last week's finished ones, the last run, and the SHADOW / LIVE switch state. The switch itself is csAutoSwitch, pressed by Management on the page.
 
 Tables: audit, cases, cs_auto, cs_auto_runs, cs_refund_box, items_api, orders, portal_config, users
 
 ### csCancelRepaint
-Who: **any** (roles named in it: Management) · line 45795 · takes `dry`, `max`, `start`
+Who: **any** (roles named in it: Management) · line 45841 · takes `dry`, `max`, `start`
 
 16 Dec 2026 (owner: "the cancellation's colour is yellow now — change it to orange"): the rows of the cancellations the Engine accepted on eBay (cs_auto CANCEL · ACCEPT · DONE) that it painted yellow become orange. Only a row that still holds the order and is still the Engine's own yellow (#ffff00) is repainted — a row the team coloured otherwise is left alone. Each tab is read once. dry lists without painting.
 
 Tables: audit, cs_auto, order_book_rows, portal_config
 
 ### csCaseLookup
-Who: **any** · line 52618 · takes `case_key`, `fast`, `order_id`, `quick`, `tracking`
+Who: **any** · line 52664 · takes `case_key`, `fast`, `order_id`, `quick`, `tracking`
 
 CASE LOOKUP (owner, 6 Dec 2026): "two search bars at the top — the eBay order number, the tracking number — and under them everything the API has on that order: where it is, when it was delivered, every customer-service message, the buyer's whole history, so a decision can be made from one page." Resolves either number to the order through every table that links them, then reads: the order from eBay itself (Fulfillment getOrder + its fulfilments), the parcel from the global tracking live (and the engine's own trace), the shadow's conversations with that buyer, eBay member messages on the item (Trading GetMemberMessages), the buyer's message headers, eBay cases / returns / INR for the buyer, 
 
@@ -3556,7 +3556,7 @@ Tables: accounts, buyer_messages, cases, cs_lookup_cache, cs_member_cache, cs_se
 eBay: `/sell/fulfillment/v1/order/`, `/ws/api.dll`
 
 ### csCaseRefund
-Who: **any** · line 45570 · takes `amount`, `case_key`, `dry`, `info`, `qty`, `type`, `undo`
+Who: **any** · line 45616 · takes `amount`, `case_key`, `dry`, `info`, `qty`, `type`, `undo`
 
 12 Dec 2026 (owner): the Refund box — Full or Partial (amount, quantity) → Midnight month tab + the month's RETURNS & REFUNDS tab
 
@@ -3565,7 +3565,7 @@ Tables: accounts, cs_case_actions, cs_shadow_cases, golive, item_links, items_ap
 eBay: `/sell/fulfillment/v1/order/`
 
 ### csCaseRefundRetry
-Who: **any** · line 45613 · takes `case_key`, `midnight`, `own`, `tidy`
+Who: **any** · line 45659 · takes `case_key`, `midnight`, `own`, `tidy`
 
 14 Dec 2026 (owner: "resolve whatever the issue is and proceed these smoothly, and show me they are done"): the Refund presses that never landed (every REFUND line of the enquiry failed — the "no tab SAIF BHAI" glitch), re-filed with the presser's own choice (Full / Partial £x / quantity, read back from the failed line). No case_key = the list. Writes the two sheets only — the refund itself is still given on eBay, as on the card.
 
@@ -3574,7 +3574,7 @@ Tables: accounts, audit, cs_case_actions, cs_shadow_cases, golive, item_links, i
 eBay: `/sell/fulfillment/v1/order/`
 
 ### csCaseReplacement
-Who: **any** · line 45503 · takes `case_key`, `dry`, `info`, `qty`, `reason`, `undo`
+Who: **any** · line 45549 · takes `case_key`, `dry`, `info`, `qty`, `reason`, `undo`
 
 12 Dec 2026 (owner): the Replacement box on the CS case — info first (what would go), then the row
 
@@ -3583,21 +3583,21 @@ Tables: accounts, cs_case_actions, cs_shadow_cases, golive, item_links, items_ap
 eBay: `/sell/fulfillment/v1/order/`
 
 ### csDesk
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 44616
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 44662
 
 R5 (Hasib: "update cs live desk … to husnain's system"): a per-user module grant opens this desk for a named person without widening the whole role — the modules column is the same one the screens honor. Refund figures here are LOSSES, never earnings, so the Team-Lead profit strip stays intact.
 
 Tables: buyer_messages, cases, cs_standards, orders, violations
 
 ### csEbayNotices
-Who: **any** · line 52919 · takes `days`
+Who: **any** · line 52965 · takes `days`
 
 11 Dec (owner): eBay's own messages across every account, newest first, for the folded box on the CS page
 
 Tables: cases, ebay_notices
 
 ### csEbayNoticesBackfill
-Who: **any** (roles named in it: Management, Ops Head) · line 52958 · takes `days`
+Who: **any** (roles named in it: Management, Ops Head) · line 53004 · takes `days`
 
 11 Dec (owner): one-off catch-up of eBay's own messages — the last N days of inbox headers per account (2 pages of 100), so the box is not empty on its first day. Owner only; about 12 eBay calls.
 
@@ -3606,45 +3606,45 @@ Tables: accounts, cs_shadow_cases, ebay_notices
 eBay: `/ws/api.dll`
 
 ### csFillContext
-Who: **any** · line 49525 · takes `order_id`, `q`
+Who: **any** · line 49571 · takes `order_id`, `q`
 
 the order picker + placeholder auto-fill: ONE order's context from the live truth
 
 Tables: items_api, orders
 
 ### csPlaybook
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 49453 · takes `tool`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 49499 · takes `tool`
 
 Tables: alert_log, cs_playbook, portal_config
 
 ### csPlaybookImport
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49429 · takes `entries`, `sort_base`, `tool`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49475 · takes `entries`, `sort_base`, `tool`
 
 ————— CS TOOLS AS LIVE DASHBOARDS (owner, 2 Sept) ————— Husnain's three agents (Reply v1.7 · Defense v1.8 · Recovery v1.2) move from sandboxed HTML embeds to native desks. The playbooks live in D1 VERBATIM (seeded from the tools' own DB arrays), are editable in the portal by Management/Ops Head/Team Lead, every use is logged, and the Recovery desk gets a per-order tracker fed by the live order truth.
 
 Tables: alert_log, cs_playbook, portal_config
 
 ### csPlaybookSave
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49469 · takes `cat`, `deactivate`, `flag`, `kw`, `name`, `sort`, `tid`, `tip`, `tool`, `variants`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49515 · takes `cat`, `deactivate`, `flag`, `kw`, `name`, `sort`, `tid`, `tip`, `tool`, `variants`
 
 Tables: alert_log, cs_playbook, portal_config
 
 ### csPostOrderAct
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 46707 · takes `act`, `carrier`, `case_id`, `case_key`, `note`, `shipped_at`, `tracking`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 46753 · takes `act`, `carrier`, `case_id`, `case_key`, `note`, `shipped_at`, `tracking`
 
 Tables: accounts, audit, cases
 
 eBay: `/post-order/v2/cancellation/`, `/post-order/v2/inquiry/`, `/post-order/v2/return/`
 
 ### csPostOrderBoard
-Who: **any** · line 52466 · takes `days`
+Who: **any** · line 52512 · takes `days`
 
 19 Dec 2026: the team's Done marks are read beside the records, and the listings' titles 90 at a time all at once (they were one database trip after another — up to eleven for a full board)
 
 Tables: cases, cs_po_done, items_api, orders
 
 ### csPostOrderDetail
-Who: **any** · line 52542 · takes `case_id`
+Who: **any** · line 52588 · takes `case_id`
 
 11 Dec (owner): the order behind the record — by its number, else the buyer's order for that item (item-not-received cases come with a blank order id) — and the AliExpress order number from every place that holds it
 
@@ -3653,28 +3653,28 @@ Tables: accounts, cases, items_api, order_book_rows, order_processing, orders, t
 eBay: `/post-order/v2/cancellation/`, `/post-order/v2/casemanagement/`, `/post-order/v2/inquiry/`, `/post-order/v2/return/`
 
 ### csPostOrderDone
-Who: **any** · line 52505 · takes `case_id`, `case_ids`, `done`
+Who: **any** · line 52551 · takes `case_id`, `case_ids`, `done`
 
 14 Dec 2026 (owner): "bring a Done box in this too — I click it, the system records it and the record moves on". The team's own mark on an eBay cancellation / return / request / case: it leaves the Open list (kept under Done, with who and when, and Bring back). Nothing goes to eBay. It holds only while eBay's status stays the one it was marked on.
 
 Tables: audit, cases, cs_po_done
 
 ### csPostOrderProbe
-Who: **any** · line 52591 · takes `account`, `url`
+Who: **any** · line 52637 · takes `account`, `url`
 
 Tables: accounts
 
 eBay: `/post-order/v2/cancellation/search`
 
 ### csPostOrderSyncNow
-Who: **any** · line 52583
+Who: **any** · line 52629
 
 Tables: accounts, alert_log, buyer_messages, campaign_ads, campaigns, cases, items_api, late_marks, sync_state, users
 
 eBay: `/post-order/v2/cancellation/`, `/post-order/v2/cancellation/search`, `/post-order/v2/casemanagement/`, `/post-order/v2/casemanagement/search`, `/post-order/v2/inquiry/`, `/post-order/v2/inquiry/search`, `/post-order/v2/return/`, `/post-order/v2/return/search`, `/ws/api.dll`, `Trading GetMyMessages`
 
 ### csRefund
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 45390 · takes `case_key`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 45436 · takes `case_key`
 
 CLAIM before money moves: the conditional UPDATE is the lock — a double-click, a timed-out retry, or a concurrent session finds REFUND_SENT (or 0 changes) and stops. eBay refusal rolls the claim back so a genuinely failed attempt stays actionable.
 
@@ -3683,7 +3683,7 @@ Tables: accounts, audit, cases
 eBay: `/post-order/v2/inquiry/`, `/post-order/v2/return/`
 
 ### csRefundBox
-Who: **any** · line 46162 · takes `done`, `lite`, `pull`, `recon`, `refs`, `remove`, `undone`
+Who: **any** · line 46208 · takes `done`, `lite`, `pull`, `recon`, `refs`, `remove`, `undone`
 
 19 Dec 2026: every read of the box closes out a SENDING row no pass can finish and starts the next pass when a pressed row is still waiting (one small read when nothing is sending) — see csRefundBoxRunner. 19 Dec, later: it runs behind the answer, so the page's watch after a Send never waits for it
 
@@ -3692,7 +3692,7 @@ Tables: alert_log, audit, cases, cs_auto, cs_refund_box, cs_refund_recon_paid, c
 eBay: `/post-order/v2/`, `/post-order/v2/cancellation/`, `/post-order/v2/return/`, `/sell/fulfillment/v1/order/`
 
 ### csRefundBoxSend
-Who: **any** · line 46322 · takes `bg`, `confirm`, `items`
+Who: **any** · line 46368 · takes `bg`, `confirm`, `items`
 
 14 Dec 2026 (owner: "put an Approve and Disapprove option in front of Where it stands — approved here AND written as Approved in the sheet, both places updated"): one Midnight Return Tasks row decided from the refund box. Writes the APPROVAL cell in the tab's own dropdown word (Management → "Approved by M98M", Team Lead → "Approved by Customer Service", or "Disapproved") and a SYSTEM RESULT line naming who decided it in the portal. No money moves here: an approved row joins the 11:30 PM box and goes to eBay only on the owner's Send. Runs behind the screen; the box polls.
 
@@ -3701,7 +3701,7 @@ Tables: audit, cases, cs_auto, cs_refund_box, portal_config
 eBay: `/post-order/v2/cancellation/`, `/post-order/v2/return/`, `/sell/fulfillment/v1/order/`
 
 ### csRefundProbe
-Who: **any** (roles named in it: Management) · line 46289 · takes `account`, `ref`
+Who: **any** (roles named in it: Management) · line 46335 · takes `account`, `ref`
 
 15 Dec 2026: eBay answered 404 "resource not found" (errorId 2002) to the owner's Send on an order refund (Yaseen 21-15527-74471). READ-ONLY probes, nothing is sent and no money can move: the order read on both of eBay's hosts, eBay's routing of the refund address on both hosts asked with GET (a GET never refunds), a made-up address on api.ebay.com as the control for what "unknown" looks like there, and the order's sale in the account's Finances. Bodies are cut to the error ids — no buyer data comes back.
 
@@ -3710,21 +3710,21 @@ Tables: accounts, cs_refund_box, engine_config
 eBay: `/developer/key_management/v1/signing_key`, `/sell/finances/v1/transaction`, `/sell/fulfillment/v1/order/`
 
 ### csRefundSheetDecide
-Who: **any** (roles named in it: Management) · line 46335 · takes `decision`, `id`, `row`
+Who: **any** (roles named in it: Management) · line 46381 · takes `decision`, `id`, `row`
 
 14 Dec 2026 (owner: "put an Approve and Disapprove option in front of Where it stands — approved here AND written as Approved in the sheet, both places updated"): one Midnight Return Tasks row decided from the refund box. Writes the APPROVAL cell in the tab's own dropdown word (Management → "Approved by M98M", Team Lead → "Approved by Customer Service", or "Disapproved") and a SYSTEM RESULT line naming who decided it in the portal. No money moves here: an approved row joins the 11:30 PM box and goes to eBay only on the owner's Send. Runs behind the screen; the box polls.
 
 Tables: audit, portal_config
 
 ### csReplacementRepaint
-Who: **any** (roles named in it: Management) · line 45694 · takes `dry`
+Who: **any** (roles named in it: Management) · line 45740 · takes `dry`
 
 14 Dec 2026 (owner: "in the sheets too, wherever you highlight, change it from yellow to pink"): the replacement rows the case card already painted yellow become pink. Only a row that is still the replacement line (its order number AND a title starting "REPLACEMENT ORDER") and still the Engine's own yellow is repainted; dry lists without painting.
 
 Tables: audit, cs_case_actions, portal_config
 
 ### csReplacementVariation
-Who: **any** (roles named in it: Management) · line 45736 · takes `budget_ms`, `dry`, `start`
+Who: **any** (roles named in it: Management) · line 45782 · takes `budget_ms`, `dry`, `start`
 
 18 Dec 2026 (owner, on the pink replacement rows: "you are not putting the variation — put the variation the buyer bought in its variation cell, on every replacement from now on and on the ones already made"): every replacement row the case card put on an order book gets the variation of its order's line, read live from eBay, in the tab's own variation column. Only an EMPTY cell is written (a cell the team filled is left as it is), only on a row that still holds the replacement line (its order number and a title starting "REPLACEMENT ORDER"), and the pink stays. A listing with no variations gets CS_NO_VARIATION in words, so the cell shows it was looked at. dry lists without writing. Each tab
 
@@ -3733,7 +3733,7 @@ Tables: accounts, audit, cs_case_actions, cs_shadow_cases, orders, portal_config
 eBay: `/sell/fulfillment/v1/order/`
 
 ### csReply
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 45353 · takes `case_key`, `message`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 45399 · takes `case_key`, `message`
 
 CS writes (§9-D, the desk's hands) — SHADOW until CS_WRITE_LIVE='true'. Post-Order lets a seller message the buyer and issue the refund on RETURNS and INQUIRIES; formal CASES only take appeals, so the desk says "open eBay" for those instead of pretending. Every action is audited and belled under the actor's name — a refund is money moving.
 
@@ -3742,35 +3742,35 @@ Tables: accounts, audit, cases
 eBay: `/post-order/v2/inquiry/`, `/post-order/v2/return/`
 
 ### csShadowBoard
-Who: **any** · line 52383 · takes `days`
+Who: **any** · line 52429 · takes `days`
 
 9 Dec (owner): a box per day — how many orders came in that day, beside its enquiries (orders by UK day, per account)
 
 Tables: buyer_messages, cs_shadow_cases, cs_shadow_meta, cs_shadow_policy, orders, portal_config
 
 ### csShadowCase
-Who: **any** · line 52997 · takes `case_key`
+Who: **any** · line 53043 · takes `case_key`
 
 9 Dec 2026 (owner, the reply-desk redesign): an agent opened the enquiry — it is read here (read_at), and the message is marked read on eBay too (one ReviseMyMessages call, only when eBay still holds it unread), so the Unread count on the page and in Seller Hub agree.
 
 Tables: cs_shadow_cases
 
 ### csShadowDecide
-Who: **any** · line 53039 · takes `by_action`, `case_key`, `chosen`, `completed`, `decision`, `note`, `policy`, `scope`, `statement`, `text`
+Who: **any** · line 53085 · takes `by_action`, `case_key`, `chosen`, `completed`, `decision`, `note`, `policy`, `scope`, `statement`, `text`
 
 owner, 4 Dec 2026: Edit and Approve are separate. 'save' keeps an edited reply without approving it (the enquiry stays pending as 'edited'); 'approve' fixes the text that may then be sent; a policy may be kept at approve time; 'reject' closes it unanswered; 'done' closes it without sending (the team answered, or nothing is owed); 'reopen' undoes a decision that was not sent.
 
 Tables: audit, cs_shadow_cases, cs_shadow_policy
 
 ### csShadowEffort
-Who: **any** · line 52601
+Who: **any** · line 52647
 
 CASE LOOKUP (owner, 6 Dec 2026): "two search bars at the top — the eBay order number, the tracking number — and under them everything the API has on that order: where it is, when it was delivered, every customer-service message, the buyer's whole history, so a decision can be made from one page." Resolves either number to the order through every table that links them, then reads: the order from eBay itself (Fulfillment getOrder + its fulfilments), the parcel from the global tracking live (and the engine's own trace), the shadow's conversations with that buyer, eBay member messages on the item (Trading GetMemberMessages), the buyer's message headers, eBay cases / returns / INR for the buyer, 
 
 Tables: cs_shadow_meta
 
 ### csShadowExecute
-Who: **any** · line 53137 · takes `case_key`, `media`
+Who: **any** · line 53183 · takes `case_key`, `media`
 
 10 Dec (owner): nothing approved is held back. A buyer's follow-up sometimes arrives with no item on it; the reply still goes — into the buyer's thread by message id, with the item recovered from the buyer's latest enquiry on this account when eBay wants one.
 
@@ -3779,31 +3779,31 @@ Tables: accounts, audit, cs_shadow_cases, msg_held, orders, portal_config
 eBay: `/post-order/v2/`, `/ws/api.dll`
 
 ### csShadowKeySet
-Who: **mgmt** · line 53327 · takes `key`, `live`
+Who: **mgmt** · line 53373 · takes `key`, `live`
 
 Tables: audit, portal_config
 
 ### csShadowMove
-Who: **any** · line 52423 · takes `case_key`, `nature`, `note`
+Who: **any** · line 52469 · takes `case_key`, `nature`, `note`
 
 8 Dec 2026 (owner): "if you placed a response in the wrong segment, let me select another and move it there — and it becomes your learning for where this kind fits". The moved category shows everywhere at once; the responder reads every move (csShadowPolicies.moves) and places messages like it the same way from then on.
 
 Tables: audit, cs_nature_learn, cs_shadow_cases
 
 ### csShadowPolicies
-Who: **cskey** · line 52374
+Who: **cskey** · line 52420
 
 8 Dec (owner): every enquiry the owner moved to another category — the responder learns placement from these
 
 Tables: cs_nature_learn, cs_shadow_policy
 
 ### csShadowPolicySet
-Who: **any** · line 53311 · takes `active`, `id`, `statement`, `template`
+Who: **any** · line 53357 · takes `active`, `id`, `statement`, `template`
 
 Tables: audit, cs_shadow_policy
 
 ### csShadowPush
-Who: **cskey** · line 52334 · takes `account`, `cases`, `meta`
+Who: **cskey** · line 52380 · takes `account`, `cases`, `meta`
 
 ---- eBay Customer Service page (CS-SHADOW, 4 Dec 2026) ----
 
@@ -3812,7 +3812,7 @@ Tables: accounts, audit, buyer_messages, cases, cs_shadow_cases, cs_shadow_meta,
 eBay: `/ws/api.dll`, `Trading AddMemberMessageAAQToPartner`, `Trading AddMemberMessageRTQ`
 
 ### csShadowRead
-Who: **any** · line 53013 · takes `case_key`
+Who: **any** · line 53059 · takes `case_key`
 
 9 Dec 2026 (owner, the reply-desk redesign): an agent opened the enquiry — it is read here (read_at), and the message is marked read on eBay too (one ReviseMyMessages call, only when eBay still holds it unread), so the Unread count on the page and in Seller Hub agree.
 
@@ -3821,7 +3821,7 @@ Tables: accounts, buyer_messages, cs_shadow_cases
 eBay: `/ws/api.dll`
 
 ### csStepIn
-Who: **any** · line 46390 · takes `check`, `open`, `watch`
+Who: **any** · line 46436 · takes `check`, `open`, `watch`
 
 13 Dec 2026 (owner): the "Ask eBay to step in" box. {} = the list (and a few seconds of any check still running); {check:'numbers…'} = find and check them; {open:true} = every open item-not-received request. Reads eBay only: nothing here sends anything to eBay.
 
@@ -3830,7 +3830,7 @@ Tables: cases, cs_stepin, cs_stepin_inbox, cs_stepin_runs, items_api, order_book
 eBay: `/post-order/v2/`, `/post-order/v2/casemanagement/`, `/post-order/v2/inquiry/`, `/sell/fulfillment/v1/order/`
 
 ### csStepInRefund
-Who: **any** · line 46489 · takes `confirm`, `refs`
+Who: **any** · line 46535 · takes `confirm`, `refs`
 
 17 Dec 2026 (owner): "Refund the buyer" on not-delivered item-not-received requests — {refs, confirm:'REFUND'}. Only a person's own press (Management / Team Lead) after the page's confirmation; the Engine never refunds a request by itself. Up to 12 a press, four to eBay at a time; each row is claimed and eBay, the order and the courier are read again first (csStepInRefundOne). The work runs to its end even if the page goes away (waitUntil); the answer waits up to 45 s and the page reads the rest off the box. The RETURNS rows go behind the answer, one at a time.
 
@@ -3839,7 +3839,7 @@ Tables: audit, cs_auto, cs_stepin, engine_config, items_api, order_book_rows, or
 eBay: `/developer/key_management/v1/signing_key`, `/post-order/v2/inquiry/`, `/sell/fulfillment/v1/order/`
 
 ### csStepInSend
-Who: **any** · line 46454 · takes `confirm`, `refs`, `when`
+Who: **any** · line 46500 · takes `confirm`, `refs`, `when`
 
 the owner's send: {refs, when:'tonight'|'now', confirm:'STEPIN'}. Tonight = queued for the 00:01 UK run; now = stepped in at once where eBay's window is already over (a row eBay has not opened yet is queued for its night instead).
 
@@ -3848,7 +3848,7 @@ Tables: audit, cs_stepin, engine_config
 eBay: `/developer/key_management/v1/signing_key`, `/post-order/v2/inquiry/`
 
 ### csStepInSet
-Who: **any** · line 46514 · takes `auto`, `clear_inbox`, `dismiss`, `dispatch`, `recheck`, `restore`, `template`, `unqueue`
+Who: **any** · line 46560 · takes `auto`, `clear_inbox`, `dismiss`, `dispatch`, `recheck`, `restore`, `template`, `unqueue`
 
 the box's settings and row tools: {auto}, {dispatch}, {template}, {unqueue:[refs]}, {recheck:[refs]}, {dismiss:[refs]}, {clear_inbox}
 
@@ -3857,19 +3857,19 @@ Tables: audit, cases, cs_stepin, cs_stepin_inbox, items_api, orders, portal_conf
 eBay: `/post-order/v2/casemanagement/`, `/post-order/v2/inquiry/`, `/sell/fulfillment/v1/order/`
 
 ### csToolLog
-Who: **any** · line 49493 · takes `account`, `case_id`, `order_id`, `tid`, `tool`, `variant_label`
+Who: **any** · line 49539 · takes `account`, `case_id`, `order_id`, `tid`, `tool`, `variant_label`
 
 Tables: alert_log, cs_tool_log, portal_config
 
 ### csToolStats
-Who: **any** · line 49505 · takes `days`, `tool`
+Who: **any** · line 49551 · takes `days`, `tool`
 
 the order picker + placeholder auto-fill: ONE order's context from the live truth
 
 Tables: alert_log, cs_tool_log, portal_config
 
 ### csUploadImage
-Who: **any** · line 53102 · takes `case_key`, `data`, `name`
+Who: **any** · line 53148 · takes `case_key`, `data`, `name`
 
 7 Dec (owner): pictures with a reply. The page shrinks the picture; the Engine puts it on eBay's own picture service (UploadSiteHostedPictures, with the enquiry's account) and hands back the i.ebayimg.com address that the reply then carries. Nothing goes to any buyer here.
 
@@ -3878,42 +3878,42 @@ Tables: accounts, audit, cs_shadow_cases
 eBay: `/commerce/media/v1_beta/image/`, `/commerce/media/v1_beta/image/create_image_from_file`
 
 ### dailyReport
-Who: **mgmt** · line 55052
+Who: **mgmt** · line 55105
 
 Daily report (own dashboard, §9-C): sales_daily in UK business dates. Profit is the books' own identity — T = 0.8 × (order earning − cost), VAT netted, ads in their own column — and the auth gate is the §6 law: only Management/Ops ever see collective profit.
 
 Tables: ads_today, orders, sales_daily
 
 ### dayCounts
-Who: **sync** · line 50288 · takes `from`
+Who: **sync** · line 50334 · takes `from`
 
 Per-day order/unit counts straight from the orders table (UK days, refunds excluded) — the sheet-filling jobs need day rows, not month totals.
 
 Tables: orders
 
 ### deliveryCheckpoints
-Who: **any** · line 54645 · takes `date`
+Who: **any** · line 54698 · takes `date`
 
 1 Oct (owner): the archive — any past day answers exactly as it would have on the day.
 
 Tables: cases, feedback, items_api, orders, portal_config, recheck_notes, trackings
 
 ### deptPendingEngine
-Who: **any** · line 41749
+Who: **any** · line 41795
 
 The board reads, served from the mirror. These MUST agree with the Apps Script versions (R8.gs actionDeptPending_/actionListDesk_) row for row — same department map, same open statuses, same overdue rule — or the fast page would quietly disagree with the slow one.
 
 Tables: keyword_tasks, tasks
 
 ### dispatchLive
-Who: **any** · line 43387 · takes `account`
+Who: **any** · line 43433 · takes `account`
 
 DISPATCH, from eBay rather than from the day tabs (19 Aug). The sheet-scanning board had four separate reasons to be wrong at once: it invented ship-by as a flat five days, it only ever scanned the current calendar month (so OVERDUE reset itself to zero every 1st), it counted each line of a multi-line order as its own order, and it called an order dispatched merely because the tracking cell had text in it. Every one of those is answered by the orders table: one row per order, eBay's own ship-by, and eBay's own fulfilment status. LATE means eBay's deadline has passed and eBay has not seen a dispatch. That is the number that costs money, and it is deliberately NOT bounded to a month.
 
 Tables: items_api, orders
 
 ### ebayBuyerCoupon
-Who: **sync** · line 46022 · takes `account`, `audience_codes`, `budget`, `code`, `confirm`, `description`, `dry`, `end_at`, `from`, `group`, `image_url`, `include_interested`, `item_ids`, `limit`, `listing_ids`, `max_discount`, `message`, `name`, `offset`, `op`, `pct`, `per_user`, `promotion_id`, `schedule_at`
+Who: **sync** · line 46068 · takes `account`, `audience_codes`, `budget`, `code`, `confirm`, `description`, `dry`, `end_at`, `from`, `group`, `image_url`, `include_interested`, `item_ids`, `limit`, `listing_ids`, `max_discount`, `message`, `name`, `offset`, `op`, `pct`, `per_user`, `promotion_id`, `schedule_at`
 
 23 Dec 2026 (owner): "mere previous buyers ko 10% ka private coupon ... 15 pound se upar koi item nahi, sale event wala koi item nahi ... kisi page pe lively show nahi hona chahiye ... bahut careful". One sync-keyed door for the whole coupon story on one account; the rules are the pure block above (buyerCouponEligible / buyerCouponBody / buyerCouponAudiences / buyerCouponEmail) so every one of them is a test. audiences — who eBay will let us mail for a COUPON campaign (a Store subscription is needed: 35001 without one). A buyer group the owner made in Seller Hub ("Buyers till December") appears here by name. eligible — the listing set under the two hard rules, judged from our mirror AND eBay
 
@@ -3922,21 +3922,21 @@ Tables: accounts, audit, items_api, promo_members, promotions
 eBay: `/commerce/taxonomy/`, `/sell/marketing/v1/email_campaign`, `/sell/marketing/v1/email_campaign/audience`, `/sell/marketing/v1/email_campaign/report`, `/sell/marketing/v1/item_price_markdown/`, `/sell/marketing/v1/item_promotion`, `/sell/marketing/v1/item_promotion/`, `/sell/marketing/v1/promotion`, `/sell/marketing/v1/promotion/`
 
 ### ebayConsentLinkKey
-Who: **sync** · line 55350 · takes `account`
+Who: **sync** · line 55403 · takes `account`
 
 29 Oct (owner): "we will perform all operations from here" — connect a NEW selling account with no portal session. Key-gated twins of ebayConsentLinks / ebaySubmitConsent: the link is minted per account row, the single-use code is exchanged by the very same checked path (state must match the row, spent codes refused), and the audit row names the sync key as the actor. Nothing is shown to staff until the account's own data syncs.
 
 Tables: accounts
 
 ### ebayConsentLinks
-Who: **mgmt** · line 55236
+Who: **mgmt** · line 55289
 
 eBay consent flow — now SELF-SERVICE on the Account health screen (mgmt-gated): Hasib opens each link, clicks Allow while signed into that selling account, and pastes the code back. All links use the ZAREENLT application with the EXTENDED scope list (marketing, analytics, finances) — a fresh consent under one app is simpler than five RuNames, and nothing in his sheet automations is touched: their own apps and tokens stay as they are.
 
 Tables: accounts
 
 ### ebayFinanceRead
-Who: **sync** · line 55501 · takes `account`, `url`
+Who: **sync** · line 55554 · takes `account`, `url`
 
 28 Oct (owner): "how much is coming in the next few days, ABRT and Azhar Bhai" — a read-only, sync-keyed window on eBay's own payment truth, so the token never leaves the worker (the same stance as ebayTradeCall). GET only, and only two feeds: the finances feed (signed — funds summary, transactions by status, payouts) and the fulfillment order feed (payment holds with eBay's expected release date). Nothing here can write to eBay.
 
@@ -3945,7 +3945,7 @@ Tables: accounts, engine_config
 eBay: `/developer/key_management/v1/signing_key`
 
 ### ebayMarketingRead
-Who: **sync** · line 55521 · takes `account`, `body`, `method`, `url`
+Who: **sync** · line 55574 · takes `account`, `body`, `method`, `url`
 
 1 Nov (owner): "is eBay applying the 20% off Promoted Listings Priority fees promotion?" — a read-only, sync-keyed window on the Marketing API, the same stance as ebayFinanceRead: the token never leaves the worker. GET only on campaigns and their ads, report metadata, report tasks and finished reports, plus the one POST that creates a report task (asking eBay for a report changes nothing). Nothing here can create, change, pause or end a campaign, ad, bid or budget.
 
@@ -3954,7 +3954,7 @@ Tables: accounts
 eBay: `/commerce/media`
 
 ### ebayMultiBuy
-Who: **sync** · line 45888 · takes `account`, `confirm`, `end_at`, `listing_ids`, `name`, `offset`, `op`, `promotion_id`, `rules`, `start_at`, `was`
+Who: **sync** · line 45934 · takes `account`, `confirm`, `end_at`, `listing_ids`, `name`, `offset`, `op`, `promotion_id`, `rules`, `start_at`, `was`
 
 23 Dec 2026 (owner): "saari ki saari eBay item ke upar, har ek single account ki, jitni item 20 pound se neeche hai" — multi-buy on every listing under £20 on all eight accounts: buy 2 = 10%, 3 = 12%, 4 = 15%, with 5/7/10% as the secondary ladder for the items that cannot carry the first one. The profit check comes FIRST and is the owner's own hard condition ("jin ka profit se neeche ja raha hai... un ke upar multi-buy nahi run karna"), so that judgement is made outside, from measured cost and fee data, and this door only writes the ladder it is handed. Why a route of its own rather than a line on ebayRestCall's allow-list: that door refuses PUT everywhere except the markdown rewrite, delibe
 
@@ -3963,7 +3963,7 @@ Tables: accounts, audit, items_api
 eBay: `/sell/marketing/v1/item_promotion`, `/sell/marketing/v1/item_promotion/`, `/sell/marketing/v1/promotion`
 
 ### ebayOrderRefund
-Who: **sync** · line 45849 · takes `account`, `amount`, `comment`, `confirm`, `dry`, `order_id`, `reason`
+Who: **sync** · line 45895 · takes `account`, `amount`, `comment`, `confirm`, `dry`, `order_id`, `reason`
 
 13 Dec 2026 (owner, asked twice): ONE named order refunded from this desk by sync key. Narrow on purpose — one order, never more than eBay says was paid, a typed confirm and an audit row. It does NOT touch the midnight automation: that still refunds only "Approved..." rows from the Midnight sheet, and this writes nothing there.
 
@@ -3972,7 +3972,7 @@ Tables: accounts, audit, engine_config
 eBay: `/developer/key_management/v1/signing_key`, `/sell/fulfillment/v1/order/`
 
 ### ebayPushTracking
-Who: **sync** · line 43660
+Who: **sync** · line 43706
 
 Tracking push (V2 req 3, A4) — SHADOW until TRACKING_LIVE='true' (G-3). The carrier comes from eBay's OWN accepted-carrier list (GeteBayDetails, cached 7 days per account in accounts.couriers_json — Hasib's A4 ruling: no manual mapping, ever). The tracking number's format nominates a candidate; the list decides the exact enum eBay accepts.
 
@@ -3981,7 +3981,7 @@ Tables: accounts, trackings
 eBay: `/sell/fulfillment/v1/order/`, `/ws/api.dll`, `Trading GeteBayDetails`
 
 ### ebayRestCall
-Who: **sync** · line 55405 · takes `account`, `body`, `method`, `path`
+Who: **sync** · line 55458 · takes `account`, `body`, `method`, `path`
 
 31 Oct (owner): every listing of a connected account into its dynamic General campaign — read campaigns + ads, create a campaign, add ads by listing id. No pause/delete here.
 
@@ -3990,7 +3990,7 @@ Tables: accounts, campaigns
 eBay: `/sell/marketing/v1/ad_campaign/`
 
 ### ebaySetRefreshToken
-Who: **sync** · line 55253 · takes `account`, `app_id`, `cert_id`, `refresh_token`
+Who: **sync** · line 55306 · takes `account`, `app_id`, `cert_id`, `refresh_token`
 
 Reuse path: Hasib's existing sheet-automation projects already hold per-account refresh tokens — paste one in and this stores it, then proves it by minting an access token and reading one order. If eBay rejects the scopes, the error says so and the consent-link fallback still exists.
 
@@ -3999,7 +3999,7 @@ Tables: accounts
 eBay: `/sell/fulfillment/v1/order`
 
 ### ebaySubmitConsent
-Who: **mgmt** · line 55610 · takes `account`, `code`
+Who: **mgmt** · line 55663 · takes `account`, `code`
 
 Everything checkable happens BEFORE the exchange — the consent code is single-use, and burning it on a bad submit loses the whole click-through. The state parameter carries the account the link was minted for; a URL pasted into the wrong row is refused, not silently bound to the wrong eBay identity.
 
@@ -4008,12 +4008,12 @@ Tables: accounts, audit
 eBay: `/sell/marketing/v1/ad_campaign`
 
 ### ebaySubmitConsentKey
-Who: **sync** · line 55359
+Who: **sync** · line 55412
 
 29 Oct (owner): a row was created under a misspelt name ("Rabia Masoof") before the account ever consented. Drops an accounts row ONLY while it holds no token and is switched off — a connected account can never be removed this way. Audited.
 
 ### ebayTradeCall
-Who: **sync** · line 55286 · takes `account`, `call`, `category`, `xml`
+Who: **sync** · line 55339 · takes `account`, `call`, `category`, `xml`
 
 27 Sept (Hasib): eBay UK now refuses 'Model' as a variation-specific name, and the listing form's only "rename" is delete-and-recreate — blocked once units have sold. The one in-place cure is Trading ReviseFixedPriceItem with Variations.ModifyNameList, which keeps the item number and every sold/watch/search figure. This lets the build session drive that flow with the engine's own token — the token itself never leaves the worker (the same stance that keeps oauth_ref out of backupDump). GetItem + ReviseFixedPriceItem + read-only GetSellerList (the full-catalogue variation sweep), UK site, plus the read-only taxonomy aspect probe that proves the new name is custom, not one eBay has reserved.
 
@@ -4022,7 +4022,7 @@ Tables: accounts
 eBay: `/commerce/taxonomy/v1/category_tree/3/get_item_aspects_for_category`, `/ws/api.dll`
 
 ### ebayVideoUpload
-Who: **sync** · line 55565 · takes `account`, `data_b64`, `description`, `offset`, `op`, `size`, `title`, `total`, `video_id`
+Who: **sync** · line 55618 · takes `account`, `data_b64`, `description`, `offset`, `op`, `size`, `title`, `total`, `video_id`
 
 22 Nov (owner): "upload video to my items on eBay through the API" — the WRITE half of the media story whose read half has run since 31 Oct (adVideoThumbFetch reads this same /commerce/media path for the video sweep). Three ops on one sync-keyed route, the same stance as its siblings: the token never leaves the worker. create — declares {title, size} (classification ITEM) and returns eBay's new video id. eBay answers 201 with an EMPTY body and the id in the Location header, which is why ebayRestFetch now carries `location` back. part — the file, base64 inside the JSON envelope (the router reads JSON and nothing else). Decoded here, sent to eBay as application/octet-stream. The first real run
 
@@ -4031,33 +4031,33 @@ Tables: accounts, audit
 eBay: `/commerce/media/v1_beta/video`, `/commerce/media/v1_beta/video/`
 
 ### engineHealth
-Who: **mgmt** · line 41640
+Who: **mgmt** · line 41686
 
 Apps Script pushes its USERS + accounts registry here after every change, so the edge's role/module truth is at most one change behind the Portal DB.
 
 Tables: sync_state
 
 ### enginePing
-Who: **public** · line 41616
+Who: **public** · line 41662
 
 liveness — also what the client transport uses to decide Engine vs fallback
 
 ### errLogRead
-Who: **mgmt** · line 48561 · takes `action`, `email`, `limit`
+Who: **mgmt** · line 48607 · takes `action`, `email`, `limit`
 
 11 Sept: the refusal ledger — what error did the portal actually give whom. Mgmt only.
 
 Tables: alert_log, err_log, portal_config
 
 ### feedbackBoard
-Who: **any** (roles named in it: CS, Management, Ops Head, Team Lead) · line 44120 · takes `account`
+Who: **any** (roles named in it: CS, Management, Ops Head, Team Lead) · line 44166 · takes `account`
 
 Review 4: the Feedback board — his Seller Hub card, all accounts, plus every comment.
 
 Tables: feedback, feedback_summary, items_api
 
 ### financeRefundBackfill
-Who: **mgmt** · line 55114 · takes `account`, `apply`, `from`, `limit`, `probe`, `to`
+Who: **mgmt** · line 55167 · takes `account`, `apply`, `from`, `limit`, `probe`, `to`
 
 16 Dec 2026 (owner: "fix the books' refund figures"): the one-time repair of what the 6-day reach and the twice-counted fee credit left in the books (FIN_REFUND_WALK_DAYS says both). ONE account a call. It reads that account's own eBay Finances ledger, every SALE and every REFUND since `from` (GET only: nothing is sent to eBay and no money moves), and puts each order created since `from` (and before `to`, if given) right: refunded = the sum of its REFUND amounts, refunded_at = the last one's date, and on a refunded order fees = its SALE's own fees. Then the books' Returns on those orders' days, and the ad tool's queue of days owed a re-roll. DRY unless apply is true: the dry run says what wo
 
@@ -4066,7 +4066,7 @@ Tables: accounts, audit, engine_config, orders, portal_config, sales_daily
 eBay: `/developer/key_management/v1/signing_key`, `/sell/finances/v1/transaction`
 
 ### fundsSummary
-Who: **mgmt** · line 50235 · takes `force`
+Who: **mgmt** · line 50281 · takes `force`
 
 30 Aug (owner): "show the amount currently in the account — your funds". eBay's own seller_funds_summary, per account, signed like every finances call. Cached ten minutes in HOT so the overview never hammers eBay; force:true refetches.
 
@@ -4075,151 +4075,151 @@ Tables: accounts, engine_config
 eBay: `/developer/key_management/v1/signing_key`, `/sell/finances/v1/seller_funds_summary`
 
 ### getPublicConfig
-Who: **public** (roles named in it: Advertising Manager, CS, Item Lister, Listing Manager, Management, Ops Head, Order Processor, Pricing, Product Hunter, Team Lead) · line 41622
+Who: **public** (roles named in it: Advertising Manager, CS, Item Lister, Listing Manager, Management, Ops Head, Order Processor, Pricing, Product Hunter, Team Lead) · line 41668
 
 SIGN-IN INDEPENDENCE (24 Aug outage): the Apps Script /exec started walling anonymous requests, which took the whole TEAM's sign-in down — whoami and the public config lived only there. Both now live here too, so the portal signs people in and routes them with the Engine alone; Apps Script becomes a data backend, not a front door.
 
 ### goliveRecord
-Who: **sync** · line 47663 · takes `account`, `ali_link`, `at`, `by`, `campaign_type`, `item_id`, `lister`, `title`
+Who: **sync** · line 47709 · takes `account`, `ali_link`, `at`, `by`, `campaign_type`, `item_id`, `lister`, `title`
 
 30 Aug (owner): the go-live desk "will save that data in its database". A permanent record the moment an Item ID goes live - title, the hunt's AliExpress link, who listed and who published - so order screens can hand the processor a buying link BEFORE the Central Main Sheet row is filled. Insert-or-refresh by item.
 
 Tables: golive, golive_campaign, hunt_rows, portal_config, provenance, sourcing
 
 ### heldBackfill
-Who: **mgmt** · line 53253 · takes `dry_run`
+Who: **mgmt** · line 53299 · takes `dry_run`
 
 12 Dec 2026 (owner: "yes, add the older ones"): tracking-page messages that ended FAIL before every failure was held are put into Held for Seller Hub — the newest failed copy per order and option, only when that order+option was never sent or held since, the order is not cancelled and is still inside the 30-day message window. dry_run counts only.
 
 Tables: audit, msg_held, orders, track_notify
 
 ### heldMsgDone
-Who: **any** · line 53284 · takes `how`, `id`
+Who: **any** · line 53330 · takes `how`, `id`
 
 a person sent it from Seller Hub (how: 'sent'), or it is no longer wanted (how: 'drop')
 
 Tables: audit, cs_shadow_cases, msg_held, track_notify
 
 ### heldMsgList
-Who: **any** · line 53239
+Who: **any** · line 53285
 
 11 Dec (owner): the messages eBay's API refused, waiting for Seller Hub — newest first, plus the last ones done
 
 Tables: cs_shadow_cases, msg_held, orders, track_notify
 
 ### heldMsgNext
-Who: **cskey** · line 53292 · takes `account`
+Who: **cskey** · line 53338 · takes `account`
 
 the browser helper in a signed-in eBay session: the next held message for one account (claimed for 10 minutes)
 
 Tables: msg_held
 
 ### heldMsgResult
-Who: **cskey** · line 53303 · takes `detail`, `id`, `ok`
+Who: **cskey** · line 53349 · takes `detail`, `id`, `ok`
 
 Tables: audit, cs_shadow_cases, msg_held, track_notify
 
 ### hiAgentNote
-Who: **any** (roles named in it: Management, Ops Head) · line 53838 · takes `kind`, `note`
+Who: **any** (roles named in it: Management, Ops Head) · line 53884 · takes `kind`, `note`
 
 the checking agent's own note (management only): when it last looked and what it found, and the last comparison of eBay's fee page with the calculator's tables
 
 Tables: hi_meta, portal_config
 
 ### hiBoard
-Who: **any** · line 53667
+Who: **any** · line 53713
 
 ===================== Hunting intelligence (hi*) — 19 Dec 2026 =====================
 
 Tables: adtool_listing_day, adtool_listings, hi_candidates, hi_keywords, hi_meta, hi_rules, hi_scan_log, hi_sellers, hi_supplier_cands, hi_time, hunt_rows, item_links, items_api, supplier_items, supplier_links
 
 ### hiCandidate
-Who: **any** · line 53673 · takes `item_id`
+Who: **any** · line 53719 · takes `item_id`
 
 marked ours: the panel names which listing, so the whole index is read
 
 Tables: adtool_listing_day, adtool_listings, hi_candidates, hi_keywords, hi_rules, hi_sellers, hi_sightings, hi_snap, hi_supplier_cands, hunt_rows, item_links, items_api, portal_config, supplier_items, supplier_links
 
 ### hiDecide
-Who: **any** · line 53907 · takes `hunt_id`, `item_id`, `status`
+Who: **any** · line 53953 · takes `hunt_id`, `item_id`, `status`
 
 Tables: hi_candidates, portal_config
 
 ### hiDemand
-Who: **any** · line 53830
+Who: **any** · line 53876
 
 demand building: the young listings already selling, grouped by what they are
 
 Tables: hi_candidates, hi_keywords, hi_rules
 
 ### hiEyeQueue
-Who: **splkey** · line 54179 · takes `known`, `limit`
+Who: **splkey** · line 54232 · takes `known`, `limit`
 
 26 Dec 2026 — THE AUTOMATIC PHOTO CHECK (owner: "I cannot keep giving approvals — build a system that runs by itself"). The checking agent that worked the proof check through Chrome stopped on an approval nobody was there to give (all three runs of 25 Dec). The look now runs on the office PC by itself (hi_eye.py, every hour): it takes the waiting pairs here, downloads both photos, has them compared, and files what it is sure of — same the supplier's page is the identical product (the reading becomes identical, proof "by eye"); diff a different product (the reading is dropped for good); and leaves alone whatever it is not sure of, which stays for a person's look in the proof check. hiEyeQueue
 
 Tables: hi_candidates, hi_rules, hi_supplier_cands, portal_config
 
 ### hiEyeReport
-Who: **splkey** (roles named in it: Management) · line 54212 · takes `check`, `fees_changed`, `fees_note`, `fees_seen`, `looks`, `note`, `seen`, `unsure`
+Who: **splkey** (roles named in it: Management) · line 54265 · takes `check`, `fees_changed`, `fees_note`, `fees_seen`, `looks`, `note`, `seen`, `unsure`
 
 counted from what the database took, never from what was sent
 
 Tables: hi_meta, hi_supplier_cands, portal_config, users
 
 ### hiFresh
-Who: **any** · line 53769 · takes `preset`
+Who: **any** · line 53815 · takes `preset`
 
 22 Dec: New & selling (UK listings under 60 days old already selling 10+) and the season calendar
 
 Tables: adtool_listing_day, adtool_listings, hi_candidates, hi_keywords, hi_meta, hi_rules, hi_scan_log, hi_sellers, hi_supplier_cands, hi_time, hunt_rows, item_links, items_api, supplier_items, supplier_links
 
 ### hiKeywordAdd
-Who: **any** · line 53715 · takes `category`, `kw`, `kws`
+Who: **any** · line 53761 · takes `category`, `kw`, `kws`
 
 20 Dec 2026 (owner: "build all 10" — "I put new keywords in and it generates no research"): research one phrase NOW — keyword saved (hunter keywords lead the hourly queue from then on), eBay searched (2 calls), the sold counts of its top 20 listings read five at a time, and the scored listings returned. A phrase scanned in the last 6 hours is not searched again; only its unread listings are read.
 
 Tables: hi_keywords, portal_config
 
 ### hiKeywordSet
-Who: **any** · line 53894 · takes `active`, `category`, `kw`, `remove`, `rescan`
+Who: **any** · line 53940 · takes `active`, `category`, `kw`, `remove`, `rescan`
 
 Tables: hi_keywords, portal_config
 
 ### hiKpis
-Who: **any** · line 53939
+Who: **any** · line 53985
 
 a hunter sees the fleet line and their own row; Management, Ops Head and the Team Lead see every hunter
 
 Tables: hi_outcomes, hi_time, hunt_rows
 
 ### hiOutcomeBoard
-Who: **any** · line 53982
+Who: **any** · line 54028
 
 Tables: hi_outcomes
 
 ### hiProofQueue
-Who: **any** · line 53806 · takes `fresh`
+Who: **any** · line 53852 · takes `fresh`
 
 the proof check: the "picture match" readings nobody has looked at yet (found in the first six places of AliExpress's picture search with half the title's words — likely the same product, not yet seen by an eye), the best-selling listings first, each with both photos. The checking agent works through this list several times a day; a person can too.
 
 Tables: hi_candidates, hi_supplier_cands, portal_config
 
 ### hiReaderQueue
-Who: **splkey** · line 54155
+Who: **splkey** · line 54208
 
 the office-PC reader: which candidates to search on AliExpress, and what it found
 
 Tables: hi_candidates, hi_keywords, hi_meta, hi_rules, hi_sellers, hi_supplier_cands, portal_config
 
 ### hiReaderReport
-Who: **splkey** · line 54161 · takes `cands`, `item_id`, `robot`, `searched_for`
+Who: **splkey** · line 54214 · takes `cands`, `item_id`, `robot`, `searched_for`
 
 26 Dec 2026 — THE AUTOMATIC PHOTO CHECK (owner: "I cannot keep giving approvals — build a system that runs by itself"). The checking agent that worked the proof check through Chrome stopped on an approval nobody was there to give (all three runs of 25 Dec). The look now runs on the office PC by itself (hi_eye.py, every hour): it takes the waiting pairs here, downloads both photos, has them compared, and files what it is sure of — same the supplier's page is the identical product (the reading becomes identical, proof "by eye"); diff a different product (the reading is dropped for good); and leaves alone whatever it is not sure of, which stays for a person's look in the proof check. hiEyeQueue
 
 Tables: hi_candidates, hi_meta, hi_supplier_cands, portal_config
 
 ### hiResearch
-Who: **any** · line 53738 · takes `category`, `deep`, `kw`, `preset`
+Who: **any** · line 53784 · takes `category`, `deep`, `kw`, `preset`
 
 20 Dec 2026 (owner: "build all 10" — "I put new keywords in and it generates no research"): research one phrase NOW — keyword saved (hunter keywords lead the hourly queue from then on), eBay searched (2 calls), the sold counts of its top 20 listings read five at a time, and the scored listings returned. A phrase scanned in the last 6 hours is not searched again; only its unread listings are read.
 
@@ -4228,14 +4228,14 @@ Tables: adtool_listing_day, adtool_listings, ha_jobs, hi_candidates, hi_keywords
 eBay: `/buy/browse/v1/`
 
 ### hiRulesSave
-Who: **any** (roles named in it: Management, Ops Head) · line 53921 · takes `preset`, `reset`, `rules`
+Who: **any** (roles named in it: Management, Ops Head) · line 53967 · takes `preset`, `reset`, `rules`
 
 the price rule: never under the competitor (0 or more above him), and the top of the band never under its bottom
 
 Tables: hi_rules, portal_config
 
 ### hiRunNow
-Who: **any** (roles named in it: Management, Ops Head) · line 53988 · takes `job`
+Who: **any** (roles named in it: Management, Ops Head) · line 54034 · takes `job`
 
 hunt auto-fill: the hunter gives the prime eBay link + the AliExpress link; the eBay side fills at once, the rest (AliExpress reading, backups, title + description writing) comes back from the hourly pass in Hasib's Chrome
 
@@ -4244,19 +4244,19 @@ Tables: adtool_listings, ha_jobs, hi_candidates, hi_keywords, hi_meta, hi_outcom
 eBay: `/buy/browse/v1/`
 
 ### hiScorecards
-Who: **any** · line 53948 · takes `hunt_ids`
+Who: **any** · line 53994 · takes `hunt_ids`
 
 Tables: hi_candidates, hi_meta, hi_rules, hi_snap, hunt_rows, items_api
 
 eBay: `/buy/browse/v1/`
 
 ### hiSeasons
-Who: **any** · line 53877 · takes `m`
+Who: **any** · line 53923 · takes `m`
 
 Tables: hi_candidates, hi_keywords, hi_meta, hi_rules, hi_tp, items_api
 
 ### hiSellerSet
-Who: **any** · line 53856 · takes `mine`, `seller`, `status`
+Who: **any** · line 53902 · takes `mine`, `seller`, `status`
 
 an eBay seller name, or a link that carries one (ebay.co.uk/usr/<name>, /str/<name>, ?_ssn=<name>)
 
@@ -4265,491 +4265,489 @@ Tables: hi_candidates, hi_meta, hi_rules, hi_scan_log, hi_sellers, portal_config
 eBay: `/buy/browse/v1/`
 
 ### hiSellers
-Who: **any** · line 53850 · takes `fresh`
+Who: **any** · line 53896 · takes `fresh`
 
 Tables: hi_candidates, hi_rules, hi_sellers, items_api
 
 ### hiStatus
-Who: **any** · line 53823
+Who: **any** · line 53869
 
 the page's status box: what the research did today and when each part last ran
 
 Tables: hi_candidates, hi_meta, hi_scan_log, hi_sellers, hi_supplier_cands
 
 ### hiTimeMark
-Who: **any** (roles named in it: Order Processor) · line 53954 · takes `hunt_id`, `phase`, `token`
+Who: **any** (roles named in it: Order Processor) · line 54000 · takes `hunt_id`, `phase`, `token`
 
 Tables: hi_time, portal_config
 
 ### hiTpGet
-Who: **any** · line 53883 · takes `kw`, `kws`, `queue`
+Who: **any** · line 53929 · takes `kw`, `kws`, `queue`
 
 a keyword with no read yet and none on its way gets one queued now (a hunter is looking at it)
 
 Tables: ha_jobs, hi_tp, portal_config
 
 ### hiVerdict
-Who: **any** · line 53789 · takes `agent`, `item_id`, `pid`, `verdict`
+Who: **any** · line 53835 · takes `agent`, `item_id`, `pid`, `verdict`
 
 25 Dec 2026 (owner: "confirm the information is absolutely perfect"): a look at the two photos, filed on the supplier reading — 'same' makes it identical (proof: by eye), 'diff' removes it for good, '' takes the look back. Any hunting role may file one; who and when are kept. A look filed by the checking agent (the scheduled task that works through the proof check) says so, so nobody reads its look as a person's.
 
 Tables: hi_supplier_cands, portal_config
 
 ### hiWatchers
-Who: **any** · line 53974 · takes `kind`
+Who: **any** · line 54020 · takes `kind`
 
 Tables: adtool_listings, hi_candidates, hi_sightings, items_api, orders
 
 ### hiWinners
-Who: **any** · line 53778 · takes `preset`, `q`
+Who: **any** · line 53824 · takes `preset`, `q`
 
 24 Dec 2026: the drop-ship winners (30 sold in 15 days or 60 in 30, sellers under the ceiling), the drop-ship sellers themselves, and a hunter's own watch / ignore / "open this seller's shop now"
 
 Tables: adtool_listing_day, adtool_listings, hi_candidates, hi_keywords, hi_meta, hi_rules, hi_scan_log, hi_sellers, hi_supplier_cands, hi_time, hunt_rows, item_links, items_api, supplier_items, supplier_links
 
 ### huntAutofill
-Who: **any** · line 54001 · takes `ali_url`, `ebay_url`, `kw`
+Who: **any** · line 54047 · takes `ali_url`, `ebay_url`, `kw`
 
 hunt auto-fill: the hunter gives the prime eBay link + the AliExpress link; the eBay side fills at once, the rest (AliExpress reading, backups, title + description writing) comes back from the hourly pass in Hasib's Chrome
 
 Tables: ha_jobs, hi_meta
 
-eBay: `/buy/browse/v1/`, `/ws/api.dll`, `Trading GetItem`
+eBay: `/buy/browse/v1/`
 
 ### huntAutofillJob
-Who: **any** · line 54105 · takes `job_id`
+Who: **any** · line 54157 · takes `job_id`
 
 19 Dec: result_json is {fields, src, tp}; older jobs stored the fields object alone
 
 Tables: ha_jobs
 
 ### huntAutofillQueue
-Who: **splkey** · line 54127 · takes `claim`, `kind`, `limit`
+Who: **splkey** · line 54180 · takes `claim`, `kind`, `limit`
 
 claim: the watcher on the office PC takes jobs the moment they land; a run that dies leaves its claim, which lapses after 15 minutes so the job is taken again
 
 Tables: ha_jobs
 
 ### huntAutofillReport
-Who: **splkey** · line 54148 · takes `job_id`
+Who: **splkey** · line 54201 · takes `job_id`
 
 the office-PC reader: which candidates to search on AliExpress, and what it found
 
 Tables: ha_jobs, hi_tp
 
 ### huntBrief
-Who: **any** (roles named in it: Order Processor) · line 54069
+Who: **any** (roles named in it: Order Processor) · line 54121
 
 26 Dec 2026: the hunt page's decision brief — the charts' series and findings, the prime listing's sales history, the life cycle, the crowding, the room above the market, the four ways to sell and the verdict (haBrief). Reads the two 6-hour caches only: no eBay call, no table read, nothing written.
 
 Tables: ha_jobs, hi_rules
 
 ### huntDecideMark
-Who: **any** (roles named in it: Management, Ops Head) · line 50644 · takes `clear`, `decision`, `hunt_id`
+Who: **any** (roles named in it: Management, Ops Head) · line 50690 · takes `clear`, `decision`, `hunt_id`
 
 12 Dec 2026 (owner: "I press Approve ten times and it all comes back"). The decision is written to the HUNTING_DB sheet by Apps Script, whose single global lock was held by engine order-book writes and the signals scan — ten decideHunt calls in a row answered "the hunting sheet is busy" and the queue (read from THIS mirror) showed the card again every time. The page now marks the mirror row the moment the approver decides, then keeps retrying the sheet write in the background until it lands (same pattern as the Send page's queue). The mark only touches `status`; `vals` keeps the sheet's last synced truth, so a mark can be undone only while the sheet still says pending — once the sheet write 
 
 Tables: alert_log, hunt_rows, portal_config
 
 ### huntInflightIds
-Who: **sync** · line 50687
+Who: **sync** · line 50733
 
 Tables: hunt_rows
 
 ### huntPendingSendHeld
-Who: **sync** · line 50670 · takes `ids`
+Who: **sync** · line 50716 · takes `ids`
 
 12 Dec 2026: the PENDING_SEND tab on the sheet keeps a row when its delete after a Send loses the lock, so the Send page counted 17 "pending" items that every one already had a listing task. The sheet's sweep asks here which of its pending ids already hold a listing_new task, and drops those.
 
 Tables: tasks
 
 ### huntQueueEngine
-Who: **any** (roles named in it: Management, Ops Head, Product Hunter, Team Lead) · line 47909 · takes `status`
+Who: **any** (roles named in it: Management, Ops Head, Product Hunter, Team Lead) · line 47955 · takes `status`
 
 early mirror rows flattened this array to a string — the queue must never crash on it
 
 Tables: alert_log, hunt_rows, portal_config, tasks, users
 
 ### huntReasonsEngine
-Who: **any** (roles named in it: Management, Ops Head) · line 48694
+Who: **any** (roles named in it: Management, Ops Head) · line 48740
 
 Tables: alert_log, portal_config
 
 ### huntShadowReport
-Who: **any** (roles named in it: Management, Ops Head) · line 49075 · takes `from`
+Who: **any** (roles named in it: Management, Ops Head) · line 49121 · takes `from`
 
 4 Sept (owner): the case scoreboard behind the service metrics — requests (returns), disputes, item-not-received and item-not-as-described, per account, over four windows. INAD = a RETURN whose reason is a seller-fault (damaged / defective / not-as-described).
 
 Tables: alert_log, hunt_shadow, portal_config
 
 ### huntShadowScan
-Who: **sync** · line 49072 · takes `limit`, `reset`
+Who: **sync** · line 49118 · takes `limit`, `reset`
 
 D1-primary hunt-submit SHADOW — scan + report (owner spec 4 Sept). Read-only shadow.
 
 Tables: alert_log, hunt_rows, hunt_shadow
 
 ### huntSourcingFillRun
-Who: **any** · line 52252 · takes `hunt_id`, `item_id`, `rounds`
+Who: **any** · line 52298 · takes `hunt_id`, `item_id`, `rounds`
 
 5 Dec: run the hunt-link adoption by hand — one item ({item_id[, hunt_id]}) or the whole sweep; answers with how many items still have a slot the hunt could fill.
 
 Tables: hunt_rows, provenance, sourcing, sync_state
 
 ### inboxPeople
-Who: **any** · line 49239
+Who: **any** · line 49285
 
 Tables: users
 
 ### inboxPoll
-Who: **any** · line 49327 · takes `since`
+Who: **any** · line 49373 · takes `since`
 
 the one-time (re-runnable) migration: Apps Script pushes MESSAGES rows; msg_id upsert keeps read/hidden state fresh, and the touched threads get their heads rebuilt.
 
 Tables: alert_log, inbox_messages, portal_config
 
 ### inboxSend
-Who: **any** · line 49299 · takes `body`, `to`
+Who: **any** · line 49345 · takes `body`, `to`
 
 Tables: alert_log, inbox_messages, inbox_threads, portal_config, users
 
 ### inboxThread
-Who: **any** · line 49274 · takes `before`, `with`
+Who: **any** · line 49320 · takes `before`, `with`
 
 opening the page IS the read receipt — one indexed UPDATE, not a per-row loop
 
 Tables: alert_log, inbox_messages, portal_config
 
 ### inboxThreads
-Who: **any** · line 49248
+Who: **any** · line 49294
 
 Tables: alert_log, inbox_messages, inbox_threads, portal_config
 
 ### itemImages
-Who: **any** · line 45276 · takes `item_ids`, `order_ids`
+Who: **any** · line 45322 · takes `item_ids`, `order_ids`
 
 Images live in items_api (the engine's own eBay truth); the day tabs never carried an Image Link column, so the Orders screen asks by ORDER NUMBER and Signals asks by ITEM — one cheap indexed read either way, any signed-in role (a product photo is not PII).
 
 Tables: items_api, orders
 
 ### itemPnl
-Who: **any** · line 43300 · takes `account`, `from`, `to`
+Who: **any** · line 43346 · takes `account`, `from`, `to`
 
 Tables: ads_daily, items_api, orders
 
 ### itemRisk
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Product Hunter, Team Lead) · line 44149 · takes `account`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Product Hunter, Team Lead) · line 44195 · takes `account`
 
 Owner (5 Sept): the risk board (returns · item-not-received · late-tracking) opens to Product Hunters and Order Processors too — hunters watch which products they sourced are coming back, processors own the late-tracking. Refund £ here is a RETURN LOSS, not earnings, so it carries no profit-gating.
 
 Tables: cases, golive, hunt_rows, item_risk_ack, items_api, items_facts, late_marks, orders, provenance, sourcing, trackings
 
 ### itemRiskAck
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Product Hunter, Team Lead) · line 44314 · takes `key`, `keys`, `note`, `tab`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Product Hunter, Team Lead) · line 44360 · takes `key`, `keys`, `note`, `tab`
 
 26 Nov (owner): acknowledging a product on the Product Returns board — one key or many at once, one comment, the latest word per key winning
 
 Tables: item_risk_ack
 
 ### keywordBoard
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49631
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49677
 
 TRUTH v2 WO-09: the keyword-doc queue. Zain sees his own once opens_at passes; Management sees everything including Scheduled. All timestamps UTC ISO from D1 itself.
 
 Tables: alert_log, keyword_docs, keyword_tasks, portal_config
 
 ### keywordDecide
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49653 · takes `doc_link`, `id`, `outcome`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 49699 · takes `doc_link`, `id`, `outcome`
 
 WO-08 ✕ action: pause ONE CPC ad by listing id. User-triggered only — never called by any cron/sync path (R10). COST_PER_SALE campaigns have no pause-per-ad on eBay; refused here.
 
 Tables: alert_log, keyword_docs, keyword_tasks, portal_config
 
 ### ladderCall
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44960 · takes `item_id`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 45006 · takes `item_id`
 
 Tier-2 step 2: after the product revision Zain sends it to VIDEO — the lister adds a video on the eBay listing and records the link here.
 
 Tables: ladder_decisions, listing_ladder
 
 ### ladderDecide
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44905 · takes `comment`, `decision`, `desc_keywords`, `item_id`, `stage`, `tier`, `title_keywords`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44951 · takes `comment`, `decision`, `desc_keywords`, `item_id`, `stage`, `tier`, `title_keywords`
 
 Zain's verdict. "he will have to must upload a proper keyword there" — a REVISION without title keywords is refused; the tier picks the lister's clock (T1 = 2 days, T2 = parkable).
 
 Tables: ladder_decisions, listing_ladder
 
 ### ladderFinal
-Who: **any** (roles named in it: Management, Ops Head) · line 45121 · takes `item_id`, `note`, `verdict`
+Who: **any** (roles named in it: Management, Ops Head) · line 45167 · takes `item_id`, `note`, `verdict`
 
 Tables: listing_ladder
 
 ### ladderFinalQueue
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 45102
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 45148
 
 Zaid's desk: the 20-day arrivals with the whole story — sales windows, every research version, every decision and keyword set, the video. He keeps, revises again, or ends it.
 
 Tables: items_api, ladder_decisions, listing_ladder, listing_research, orders
 
 ### ladderHistory
-Who: **any** · line 45147 · takes `item_id`
+Who: **any** · line 45193 · takes `item_id`
 
 ============ FAST order processing (owner, 10 Sept: "trackings and cost and aliexpress order numbers accepted very fastly … updates the sheet within seconds") ============ One engine write: D1 instantly (the portal's own record + the per-LISTING ali-link memory), then the v19 bridge stamps the day tab inline — typically 2–6 s end to end, never the 25 s lock queue. A bridge miss is marked PENDING and swept every 15 minutes until it lands.
 
 Tables: items_api, ladder_decisions, listing_ladder, listing_research, orders
 
 ### ladderPark
-Who: **any** (roles named in it: Advertising Manager, Item Lister, Listing Manager, Management, Ops Head) · line 44949 · takes `item_id`
+Who: **any** (roles named in it: Advertising Manager, Item Lister, Listing Manager, Management, Ops Head) · line 44995 · takes `item_id`
 
 Tier-2 park: "when he clicks it his work is done". The lister (or their manager) parks the item; it waits on Zain's page until he calls the revision in.
 
 Tables: listing_ladder, users
 
 ### ladderQueue
-Who: **any** (roles named in it: Advertising Manager, Listing Manager, Management, Ops Head, Team Lead) · line 44862 · takes `page`
+Who: **any** (roles named in it: Advertising Manager, Listing Manager, Management, Ops Head, Team Lead) · line 44908 · takes `page`
 
 12 Oct (owner): never show a listing eBay has ended — the sweep in ladderWatch closes these rungs within the hour, and this keeps them off the desk in the meantime.
 
 Tables: items_api, ladder_decisions, listing_ladder, listing_research, orders
 
 ### ladderResearch
-Who: **any** · line 45091 · takes `item_id`
+Who: **any** · line 45137 · takes `item_id`
 
 Zaid's desk: the 20-day arrivals with the whole story — sales windows, every research version, every decision and keyword set, the video. He keeps, revises again, or ends it.
 
 Tables: ladder_decisions, listing_research
 
 ### ladderResearchRekey
-Who: **sync** · line 45080 · takes `account`, `item_id`, `task_id`
+Who: **sync** · line 45126 · takes `account`, `item_id`, `task_id`
 
 Tables: listing_research
 
 ### ladderResearchSave
-Who: **any** (roles named in it: Advertising Manager, Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 45031 · takes `account`, `changes_note`, `data`, `item_id`, `kind`
+Who: **any** (roles named in it: Advertising Manager, Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 45077 · takes `account`, `changes_note`, `data`, `item_id`, `kind`
 
 The keyword/SEO research — one row per submission, EVERY version kept ("keep the archive").
 
 Tables: listing_ladder, listing_research
 
 ### ladderResearchSaveSync
-Who: **sync** · line 45059 · takes `account`, `changes_note`, `data`, `item_id`, `kind`, `submitted_by`
+Who: **sync** · line 45105 · takes `account`, `changes_note`, `data`, `item_id`, `kind`, `submitted_by`
 
 11 Sept: the SAME save, sync-authed, so the Apps Script relay (saveListingResearch) can land a lister's research even when their browser's direct engine call is failing on a bad night. AS passes submitted_by. Identical body to ladderResearchSave otherwise.
 
 Tables: listing_ladder, listing_research
 
 ### ladderSchema
-Who: **any** · line 44734
+Who: **any** · line 44780
 
 Tables: portal_config
 
 ### ladderSchemaSet
-Who: **mgmt** · line 44747 · takes `columns`
+Who: **mgmt** · line 44793 · takes `columns`
 
 ============ THE 7-DAY REVISION BOARD (owner, 14 Oct) ============ "Make the 7-day revision page with proper representation — the item lister will work there and add the status, and management can see the update and the status of the revision; when the lister says it is done, revision done." One row per listing that has reached the 7-day mark, carrying its WHOLE journey rather than one desk's slice of it: the Advertising Manager's decision, the revision task that decision raised, every status the lister has posted against it, and the management decision at the end. The stage is computed here, once, so every reader — lister, manager, owner — is looking at the same word for the same thing. dec
 
 Tables: portal_config
 
 ### ladderVideo
-Who: **any** (roles named in it: Advertising Manager, Item Lister, Listing Manager, Management, Ops Head) · line 44984 · takes `item_id`, `link`, `op`
+Who: **any** (roles named in it: Advertising Manager, Item Lister, Listing Manager, Management, Ops Head) · line 45030 · takes `item_id`, `link`, `op`
 
 Tier-2 step 2: after the product revision Zain sends it to VIDEO — the lister adds a video on the eBay listing and records the link here.
 
 Tables: listing_ladder, users
 
 ### ladderVideoList
-Who: **any** · line 45021
+Who: **any** · line 45067
 
 The keyword/SEO research — one row per submission, EVERY version kept ("keep the archive").
 
 Tables: items_api, listing_ladder
 
 ### lhBrief
-Who: **any** · line 54087
+Who: **any** · line 54139
 
-Tables: ha_jobs, hi_rules, lh_products, lh_suppliers
-
-eBay: `/buy/browse/v1/`
+Tables: ha_jobs, hi_meta, hi_rules, lh_products, lh_suppliers
 
 ### lhDecide
-Who: **any** · line 54093
+Who: **any** · line 54145
 
 Tables: hi_meta, lh_log, lh_products, lh_stock, lh_suppliers, users
 
 ### lhDesk
-Who: **any** · line 54081
+Who: **any** · line 54133
 
 Tables: hi_meta, hi_rules, lh_products, lh_stock, lh_suppliers
 
 ### lhFile
-Who: **splkey** · line 54079
+Who: **splkey** · line 54131
 
 26 Dec 2026: Local Hunting — products of UK wholesale suppliers, proven on eBay UK. lhFile and lhQueue are the office-PC collector's two doors (its own key, as the supplier reader and the photo check); the other four are the page's, for Management and the Ops Head (a supplier's facts are set by Management only).
 
 Tables: hi_meta, hi_rules, lh_log, lh_products, lh_stock, lh_suppliers, users
 
 ### lhQueue
-Who: **splkey** · line 54080
+Who: **splkey** · line 54132
 
 Tables: hi_rules, lh_products, lh_stock, lh_suppliers
 
 ### lhSupplierSave
-Who: **any** (roles named in it: Management) · line 54099
+Who: **any** (roles named in it: Management) · line 54151
 
 Tables: lh_log, lh_products, lh_suppliers
 
 ### listDeskEngine
-Who: **any** (roles named in it: Advertising Manager, Listing Manager, Management, Ops Head, Team Lead) · line 48576
+Who: **any** (roles named in it: Advertising Manager, Listing Manager, Management, Ops Head, Team Lead) · line 48622
 
 Tables: accounts, alert_log, portal_config, sync_state, tasks
 
 ### listingArchiveEngine
-Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 48455
+Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 48501
 
 Tables: provenance, tasks, users
 
 ### listingArchiveRow
-Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 48508 · takes `task_id`
+Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 48554 · takes `task_id`
 
 23 Nov (owner): ONE archive row's record, read when the person opens its Details — the §8.2 hunt-form pack the lister was handed (21 Nov: "the previous details — the item's supplier, its links, the previous sourcing suppliers, all of it") plus the LIVE supplier record, in the same per-slot source order the Product sourcing card uses: portal save → Main Sheet → go-live record → hunt form. WHAT IS DELIBERATELY NOT HERE: any cost or earning. Supplier NAMES and LINKS are not money; ali_cost / oe together reconstruct profit, which is why stripItem withholds them from a lister, and that rule stands — this carries none of those fields, and a REVISION's own details prose (management's reasoning, rou
 
 Tables: golive, hunt_rows, items_facts, provenance, sourcing, tasks, users
 
 ### listingCorrectionRaise
-Who: **any** · line 48394 · takes `draft_link`, `note`, `task_id`
+Who: **any** · line 48440 · takes `draft_link`, `note`, `task_id`
 
 the lister is whoever did the work: the person the draft came FROM when it sits with go-live, else the person it is assigned to
 
 Tables: alert_log, audit, listing_corrections, portal_config, tasks
 
 ### listingCorrectionResolve
-Who: **any** · line 48430 · takes `how`, `task_id`
+Who: **any** · line 48476 · takes `how`, `task_id`
 
 a lister may also close a sheet-side return of his own by resending — recorded here so the page clears at once instead of waiting for the mirror to show the new draft flag
 
 Tables: alert_log, listing_corrections, portal_config, tasks
 
 ### listingCorrections
-Who: **any** (roles named in it: Item Lister) · line 48383 · takes `lister`
+Who: **any** (roles named in it: Item Lister) · line 48429 · takes `lister`
 
 ══ LISTING CORRECTIONS (owner, 26 Nov: "I am sending listings back to the listers to update them, but they cannot send them back — make a listing correction page: management sees every lister's listings that need correction, each lister sees his own") ═══════════════════════════════════════ Until now a listing could be sent back ONLY from the go-live desk, and only while it sat there as a draft (goLiveReturn); it came back to the lister as a plain Working task with the note buried in the comments, and nothing on either side said "this needs correcting". Two sources now feed one answer: the sheet's own "[stamp] Name returned: note" lines (what goLiveReturn and an approver's Return write) and 
 
 Tables: alert_log, listing_corrections, notif_live, portal_config, tasks, users
 
 ### listingLoad
-Who: **any** · line 47947
+Who: **any** · line 47993
 
 Owner (18 Oct): "in Hunt approvals I need how many new listings are currently assigned to someone, how many for which account, with the breakdown of pending tasks and the dates — so I can check it when approving items." The listing_new workload straight from the task mirror: every OPEN task, plus the last 60 days of finished ones so an approved hunt in the archive can say "assigned on → due → listed on". The hunt id rides in each task's details JSON (the approval writes it there); statuses are the TASKS tab's own words, verbatim.
 
 Tables: tasks, users
 
 ### listingPipeline
-Who: **any** · line 47587
+Who: **any** · line 47633
 
 30 Aug (owner): "show in listings main dashboard how many dummy listings got live - for General, Dynamic and CPC, with different time windows." The go-live desk's own records joined with each item's campaign family.
 
 Tables: golive, items_facts
 
 ### listingTaskCard
-Who: **any** (roles named in it: Listing Manager, Management, Ops Head, Team Lead) · line 48651 · takes `task_id`
+Who: **any** (roles named in it: Listing Manager, Management, Ops Head, Team Lead) · line 48697 · takes `task_id`
 
 23 Nov (owner): the Listing desk opens a lister's stuck task and shows the LISTING itself — the §8.2-limited job card the lister was handed, the task's own comment trail (the "why is this sitting here"), the dates, and the hunt it came from. can_act is decided HERE so the desk can never offer Take back / Delete to a role the sheet would refuse. The details JSON is {hunt_id, limited:{...}} (huntAppendTask_), so the pack lives under .limited.
 
 Tables: hunt_rows, tasks, users
 
 ### marketingBoard
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44038 · takes `account`, `status`, `type`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44084 · takes `account`, `status`, `type`
 
 Review 4: the Marketing board — every sale event on every account, coverage, and the 14-day-eligible list.
 
 Tables: items_api, items_facts, promotions
 
 ### mgmtOverview
-Who: **mgmt** · line 46779
+Who: **mgmt** · line 46825
 
 The Management overview in one read (§9-C "per-department overview", the parts with real data behind them tonight): collective KPIs, per-account pulse, advertising vs the SOP ROAS-5 target, live health, confirmed duplicates and the worst loss items. Sections whose feeds land in Phase D (returns/cases, staff) stay on their own screens — no fake numbers.
 
 Tables: accounts, ads_daily, campaigns, dup_state, items_api, items_facts, orders, sales_daily
 
 ### mgmtPendingEngine
-Who: **any** (roles named in it: Management, Ops Head) · line 47438
+Who: **any** (roles named in it: Management, Ops Head) · line 47484
 
 R8-6 (engine half): what waits on management, one call.
 
 Tables: alert_log, listing_decisions, price_watch
 
 ### mgmtPendingEngine2
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48761
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48807
 
 4 Sept — the last three heavy Apps Script reads, moved to the engine.
 
 Tables: alert_log, hunt_rows, portal_config, tasks, users
 
 ### mgmtPulse
-Who: **mgmt** · line 43038
+Who: **mgmt** · line 43084
 
 "today" means the UK trading day everywhere on this strip: orders compare against the UK-midnight instant (date('now') is UTC and disagrees for an hour each summer night), and overdue compares ISO-to-ISO — ship_by holds 'T'-form stamps that SQL's space-form datetime('now') text-compare can never call overdue on the same date.
 
 Tables: ads_today, alert_log, campaign_ads, dup_state, items_api, listing_decisions, orders, traffic_daily
 
 ### missingLinkItems
-Who: **sync** · line 47027 · takes `hunter_email`, `item_id`, `lister_email`
+Who: **sync** · line 47073 · takes `hunter_email`, `item_id`, `lister_email`
 
 R8-2 tile 4 + the AS orderLinkSweep's shopping list: items with ORDERS but NO sourcing link, joined to provenance so the task lands on the hunter who hunted it.
 
 Tables: items_api, items_facts, orders, provenance, sourcing
 
 ### monthTruth
-Who: **sync** · line 47453
+Who: **sync** · line 47499
 
 Key-gated twin of runJobNow (which is session/mgmt-gated). The build session holds the sync key, not a portal session, so forcing a sync during a night repair had no lever at all.
 
 Tables: orders, sales_daily
 
 ### myCheckpointsEngine
-Who: **any** · line 48087
+Who: **any** · line 48133
 
 ————— §5 reporting, served from the engine (3 Sept: "my report is not coming for some staff" — every Shift-1 checkpoint sits inside Google's evening capacity collapse, so the My-reports page and the grid timed out exactly when reports were due). Reads come from the reports_2h + users mirrors; SUBMITTING stays on Apps Script (the sheet is master) and each submission write-throughs its own row.
 
 Tables: alert_log, portal_config, reports_2h, users
 
 ### myHuntsEngine
-Who: **any** · line 48065 · takes `status`
+Who: **any** · line 48111 · takes `status`
 
 ————— §5 reporting, served from the engine (3 Sept: "my report is not coming for some staff" — every Shift-1 checkpoint sits inside Google's evening capacity collapse, so the My-reports page and the grid timed out exactly when reports were due). Reads come from the reports_2h + users mirrors; SUBMITTING stays on Apps Script (the sheet is master) and each submission write-throughs its own row.
 
 Tables: alert_log, hunt_rows, portal_config
 
 ### myListingWorkEngine
-Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 48308 · takes `include_completed`
+Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 48354 · takes `include_completed`
 
 ————— the listing department, served from the engine (2 Sept: "listing department and all submissions, approvals, drafts doing issues") — reads only; every write stays on Apps Script. Same shapes as Listing.gs/R8.gs, same status walls, same §8.2 whitelist law.
 
 Tables: alert_log, portal_config, tasks
 
 ### mySignalsEngine
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor) · line 50422 · takes `include_acked`, `refresh`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor) · line 50468 · takes `include_acked`, `refresh`
 
 The same three server-side gates as Apps Script's signalsVisible_ (RL-4): account scope, profit clearance, targeted roles (incl. "owning lister" by the card's owner). Same output shape as actionMySignals_, so every screen is unchanged; AS stays the fallback on error.
 
 Tables: ads_daily, alert_log, orders, portal_config, signals, users
 
 ### myTasksEngine
-Who: **any** · line 47747 · takes `status`
+Who: **any** · line 47793 · takes `status`
 
 ————— 2 Sept, "issues in every department": the heavy per-visit reads move to the engine. Task boards read the FRESH D1 task mirror (every AS task mutation already write-throughs a single row); the hunt queue reads a new hunts mirror. AS stays the master for every WRITE. Shapes mirror the AS actions exactly — the shell's ENGINE_PREFERRED map swaps them in with automatic sheet fallback.
 
 Tables: alert_log, portal_config, tasks
 
 ### notifMarkRead
-Who: **any** · line 49195 · takes `all`, `id`, `notifId`
+Who: **any** · line 49241 · takes `all`, `id`, `notifId`
 
 Apps Script pushes its own letters in (per-letter dual-push + the 15-min sweep + the one-time backfill). Idempotent by the sheet's own notif id.
 
 Tables: alert_log, notif_live, portal_config
 
 ### offersAuto
-Who: **sync** · line 55386 · takes `limit`, `op`, `pct`, `value`
+Who: **sync** · line 55439 · takes `limit`, `op`, `pct`, `value`
 
 23 Dec 2026 (owner): offers to watchers, automated — the job's own door. `status` (default) reads the switch, the percentage, the accounts it covers, the last ten runs, each account's last pass or refusal, the last 24 hours per account and the newest log rows. `run` runs one tick now and answers with the same status. `switch` sets offers_auto on/off and, with `pct`, the percentage. Key-authed like runJobKey: the operator's door, not a page.
 
@@ -4758,21 +4756,21 @@ Tables: accounts, adtool_jobs, offers_auto_log, portal_config, sync_state
 eBay: `/sell/negotiation/v1/find_eligible_items`, `/sell/negotiation/v1/send_offer_to_interested_buyers`
 
 ### oosReport
-Who: **any** (roles named in it: Advertising Manager, Management, Team Lead) · line 47636 · takes `account`, `item_id`, `note`, `variation`
+Who: **any** (roles named in it: Advertising Manager, Management, Team Lead) · line 47682 · takes `account`, `item_id`, `note`, `variation`
 
 30 Aug (owner): variation-level out-of-stock is invisible to the API aggregate - the person who FINDS the dead variation (usually the processor buying it) reports it in one click, and Husnain (Team Lead) + Management + Advertising hear at once.
 
 Tables: items_api, users
 
 ### orderAddAliLink
-Who: **any** (roles named in it: Management, Ops Head, Order Processor, Team Lead) · line 46919 · takes `account`, `ali_link`, `ali_order`, `order_id`
+Who: **any** (roles named in it: Management, Ops Head, Order Processor, Team Lead) · line 46965 · takes `account`, `ali_link`, `ali_order`, `order_id`
 
 Req 16, the missing-Ali-link capture: the processor pastes the seller link once on the first order and it lands in BOTH truths — D1 and the day tab's own 'New Ali Link' column, through the v19 bridge under the full sheet law (whitelisted column, shadow via pipeline_write_external, old→new logged on the Apps Script side).
 
 Tables: audit, item_links, orders
 
 ### orderBackfill
-Who: **sync** · line 50100 · takes `account`, `from`, `to`
+Who: **sync** · line 50146 · takes `account`, `from`, `to`
 
 30 Aug: Sir Hasib's feed connected weeks after the others, so his July/early-August orders were never fetched (the rolling sync only walks 6 days) - his engine month read £5,355 while his book held £11,063. One-shot history walk: a date window, insert-only (existing rows untouched - the live sync owns their status), capped pages per call so one invocation never blows the subrequest budget; call again to continue further back.
 
@@ -4781,35 +4779,35 @@ Tables: accounts, alert_log, orders, portal_config
 eBay: `/sell/fulfillment/v1/order`
 
 ### orderFastRecord
-Who: **any** (roles named in it: Management, Ops Head, Order Processor, Team Lead) · line 45166 · takes `account`, `ali_express_link`, `ali_order_number`, `cost`, `delivery_status`, `email`, `new_ali_link`, `order_id`, `tab`, `tracking_number`
+Who: **any** (roles named in it: Management, Ops Head, Order Processor, Team Lead) · line 45212 · takes `account`, `ali_express_link`, `ali_order_number`, `cost`, `delivery_status`, `email`, `new_ali_link`, `order_id`, `tab`, `tracking_number`
 
 ============ FAST order processing (owner, 10 Sept: "trackings and cost and aliexpress order numbers accepted very fastly … updates the sheet within seconds") ============ One engine write: D1 instantly (the portal's own record + the per-LISTING ali-link memory), then the v19 bridge stamps the day tab inline — typically 2–6 s end to end, never the 25 s lock queue. A bridge miss is marked PENDING and swept every 15 minutes until it lands.
 
 Tables: item_links, order_processing, orders, trackings
 
 ### orderFind
-Who: **any** · line 41846 · takes `q`
+Who: **any** · line 41892 · takes `q`
 
 Find one order anywhere in the fleet (req 19 Aug: "there is not option of searching order by order id"). Until now a lookup meant knowing which account and which day tab an order landed on. This searches every order the Engine holds — by order number, buyer username or item number — and answers with the UK day, so the Orders screen can open that exact tab.
 
 Tables: items_api, orders
 
 ### orderPlacedSeed
-Who: **mgmt** · line 42812
+Who: **mgmt** · line 42858
 
 the one-off: buying days before the live stamp, from the nightly copies (Management)
 
 Tables: order_placed, orders
 
 ### orderPrefill
-Who: **any** · line 45256 · takes `order_ids`
+Who: **any** · line 45302 · takes `order_ids`
 
 The comeback (owner: "if new aliexpress link added for any listing, it comes back on another order of that specific listing") — batch prefill for the Orders screen.
 
 Tables: item_links, orders
 
 ### orderPushTracking
-Who: **any** · line 43668
+Who: **any** · line 43714
 
 The same push, but reachable by a PERSON (req: "give an option there to paste tracking and than a button there to upload it on ebay by choosing courier"). The automatic bulk path stays behind TRACKING_LIVE; this one is a deliberate per-order press with a courier the operator chose, so it sends for real. Every send is written to `trackings` with eBay's own answer.
 
@@ -4818,7 +4816,7 @@ Tables: accounts, trackings
 eBay: `/sell/fulfillment/v1/order/`, `/ws/api.dll`, `Trading GeteBayDetails`
 
 ### orderTruthSweep
-Who: **sync** · line 47709
+Who: **sync** · line 47755
 
 TRUTH v2: per-order truth fetch for the stragglers the window walks miss — old open rows with no payment truth. Five existed on 1 Sept; each gets one getOrder call.
 
@@ -4827,218 +4825,218 @@ Tables: accounts, alert_log, orders, portal_config
 eBay: `/sell/fulfillment/v1/order/`
 
 ### ordersBoard
-Who: **any** · line 42494 · takes `account`, `bucket`
+Who: **any** · line 42540 · takes `account`, `bucket`
 
 THE ORDERS BOARD (Hasib's item 2, 19 Aug review): eBay's own status dropdown as a screen — every bucket across ALL dates, counted in SQL, from the same statusRefresh-converged truth. 'Archived' is the honest home for the old orders eBay holds no dispatch record for: they were dispatched and delivered in the real world (Hasib's word) but tracking never reached eBay, so they must never read as LATE NOW. Overdue means: a RECENT order past its live ship-by.
 
 Tables: golive, items_api, items_facts, orders, sourcing, trackings
 
 ### ordersLive
-Who: **any** · line 46894 · takes `account`
+Who: **any** · line 46940 · takes `account`
 
 The instant first paint for the Orders screen (§10 step 1: "opens Orders, 240ms"): today's eBay-side order list from D1 while the sheet workspace loads behind it. Order VALUES and the buyer USERNAME are per-order data, so the gate matches the Orders workspace: the order chain + CS reads it, and the buyer name is stripped for anyone outside the PII set (the same rule ordersView_ enforces sheet-side). The memo is keyed by the PII verdict so a stripped copy is never served to someone who may see the name, or the reverse.
 
 Tables: items_api, orders
 
 ### ordersProcessing
-Who: **any** (roles named in it: Team Lead) · line 42813 · takes `account`, `day`, `order_id`, `placed_at`, `placed_day`
+Who: **any** (roles named in it: Team Lead) · line 42859 · takes `account`, `day`, `order_id`, `placed_at`, `placed_day`
 
 22 Dec 2026 (owner): nothing on this page is hidden from the Team Lead; the buyer's name stays hidden from the role on every other order page
 
 Tables: cases, golive, items_api, items_facts, order_book_rows, order_placed, orders, sourcing, sync_state, trackings
 
 ### ordersPulse
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 42677 · takes `from`, `to`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 42723 · takes `from`, `to`
 
 10 Oct (owner): "orders came today, orders processed yet, and orders remaining — updated every minute — I need to know how my staff is working and how much needs dispatching today." One cheap, memoized read the Business overview polls every 60 s. "Processed" is the portal's own long-standing definition (R5, the ordersBoard needs_processing bucket inverted): an AliExpress order number or link is on the order, a tracking number was pushed, or eBay has moved the order past NOT_STARTED. "Dispatched" = eBay itself saw the dispatch. The day is the UK trading day, same as every management strip. The 55 s memo means any number of open tabs cost one query burst a minute.
 
 Tables: orders, trackings
 
 ### pageMetrics
-Who: **any** (roles named in it: Management, Ops Head) · line 49851 · takes `account`, `from`, `to`
+Who: **any** (roles named in it: Management, Ops Head) · line 49897 · takes `account`, `from`, `to`
 
 TRUTH v2 §3.5 page API — metrics by ID, one call per page. Phase 1 serves the truth board and shadow chips; pages re-wire to it module by module.
 
 Tables: ads_daily, alert_log, campaign_ads, campaigns, items_api, orders, portal_config, sheet_rows, sync_state, tasks, validation_runs
 
 ### pendingApprovalsEngine
-Who: **any** (roles named in it: Management, Ops Head) · line 47774
+Who: **any** (roles named in it: Management, Ops Head) · line 47820
 
 Tables: alert_log, portal_config, tasks
 
 ### policyArchive
-Who: **any** · line 48000
+Who: **any** · line 48046
 
 The Item Policy Violation email archive (owner, 25 Sept) — every item eBay hid or removed, across all accounts, read out of eBay's own notices by policyScan. Titles and policy names only — no money — so every portal role may read it; the card lives on the hunting pages.
 
 Tables: buyer_messages, items_api, policy_violations
 
 ### policyCheck
-Who: **any** · line 48034 · takes `description`, `keyword`, `title`
+Who: **any** · line 48080 · takes `description`, `keyword`, `title`
 
 The hunter warning: "if a product hunter is selecting that kind of item with those keywords again then give a warning". Token overlap between what the hunter is typing and the archived titles — two shared meaningful words is the same kind of item; one long specific word counts. 25 Dec 2026: `risk` is the study's judgement of the title and keyword (pvRisk) and `word` a trademarked word found in the description; a case that was only a listing setting or a wording slip no longer warns about a product.
 
 Tables: policy_violations
 
 ### pollEngine
-Who: **any** · line 49183
+Who: **any** · line 49229
 
 ————— the bell, served from the engine (2 Sept migration off Google) —————
 
 Tables: alert_log, notif_live, portal_config
 
 ### priFromBooks
-Who: **sync** · line 47517 · takes `rows`
+Who: **sync** · line 47563 · takes `rows`
 
 30 Aug: where billing history has aged out and a day rides an ESTIMATE, the account books hold the REAL recorded N (CPC incl VAT) for that day. This lands book truth into those days only - a day with real billing (pri_est = 0) is never touched - and recomputes actual.
 
 Tables: sales_daily
 
 ### priceAck
-Who: **any** (roles named in it: Management, Ops Head, Pricing) · line 47398 · takes `alerted_at`, `item_id`, `note`
+Who: **any** (roles named in it: Management, Ops Head, Pricing) · line 47444 · takes `alerted_at`, `item_id`, `note`
 
 R8-3d: ACTIVE listings split — CPC-family vs General/Dynamic, by REAL campaign membership.
 
 Tables: price_watch
 
 ### priceBoard
-Who: **any** (roles named in it: Management, Ops Head, Pricing, Team Lead) · line 47385
+Who: **any** (roles named in it: Management, Ops Head, Pricing, Team Lead) · line 47431
 
 R8-7: the price desk — every recorded cost rise with its margin and ack state.
 
 Tables: items_api, price_watch
 
 ### priceDecide
-Who: **any** · line 47360 · takes `account`, `item_id`, `note`, `price_now`, `price_target`, `segment`, `task_id`, `verdict`
+Who: **any** · line 47406 · takes `account`, `item_id`, `note`, `price_now`, `price_target`, `segment`, `task_id`, `verdict`
 
 29 Nov (owner): 'done' — the revision was carried out; the row leaves the Revise list until the rules fail the listing again (a new suggestion 5p or more away). The target recorded is the suggestion that was done, which is what the page compares against.
 
 Tables: cost_history, items_api, items_facts, portal_config, price_decisions, price_watch
 
 ### priceItemDetail
-Who: **any** · line 47206 · takes `account`, `discount`, `end_at`, `item_id`, `name`, `promo_id`, `status`, `type`
+Who: **any** · line 47252 · takes `account`, `discount`, `end_at`, `item_id`, `name`, `promo_id`, `status`, `type`
 
 Item-ID search on the same desk: the listing's cost (sheet + what was actually paid), its sourcing links, supplier, the calculator breakdown both ways, its cost history, alerts and decisions.
 
 Tables: ads_daily, campaign_ads, campaigns, cost_history, golive, hunt_rows, items_api, items_facts, orders, portal_config, price_decisions, price_watch, promo_members, promotions, provenance, sourcing
 
 ### priceRevisionBoard
-Who: **any** · line 47046 · takes `account`, `discount`, `end_at`, `name`, `promo_id`, `status`, `type`
+Who: **any** · line 47092 · takes `account`, `discount`, `end_at`, `name`, `promo_id`, `status`, `type`
 
 31 Oct (Zaid's price-revision brief): the Price revision desk's one read — every ACTIVE listing judged by the calculator (prJudge) twice, neutral and with the last 14 days' ads; the open supplier-cost alerts with their tier and what to do about each; the supplier assessment; the decisions already taken. Money is per unit at the price buyers actually paid in the last 30 days (the list price when nothing sold).
 
 Tables: ads_daily, campaign_ads, campaigns, cost_history, golive, hunt_rows, items_api, items_facts, orders, portal_config, price_decisions, price_watch, promo_members, promotions, provenance, sourcing, sync_state
 
 ### priceWatchClear
-Who: **sync** · line 50302
+Who: **sync** · line 50348
 
 30 Aug one-shot: 66 of 67 open alerts were variation ghosts from the old blind detector (one item was alerted six times). Close them with the reason on the row; the corrected detector re-raises anything genuinely above every real variation cost.
 
 Tables: price_watch
 
 ### profitBoard
-Who: **any** (roles named in it: Pricing) · line 44521 · takes `account`, `discount`, `end_at`, `name`, `promo_id`, `status`, `type`
+Who: **any** (roles named in it: Pricing) · line 44567 · takes `account`, `discount`, `end_at`, `name`, `promo_id`, `status`, `type`
 
 1 Oct (owner): Product profitability — "the profit of every item working in the system, current profit, is it in a sale event, profit after the sale event, which prices need to be revised … along with the margin show the avg CPC cost per order of the last 7 days, the advertising status and the campaign." Profit = revenue − AliExpress cost − eBay fees − refunds − ads (orders + ads_daily, the itemPnl law). Benchmarks are the price-revision rules.
 
 Tables: ads_daily, adtool_listings, campaign_ads, campaigns, items_api, items_facts, orders, portal_config, price_watch, promo_members, promotions
 
 ### promoMembers
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44105 · takes `account`, `promo_id`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44151 · takes `account`, `promo_id`
 
 Review 4b: the listing-to-listing history of one sale event — who is in it and when each was ADDED (history accumulates from 21 Aug).
 
 Tables: items_api, promo_members
 
 ### provenanceGet
-Who: **sync** · line 47006 · takes `item_id`
+Who: **sync** · line 47052 · takes `item_id`
 
 Rating lands on the same row at approval time (R8-3g).
 
 Tables: provenance
 
 ### provenanceRate
-Who: **sync** · line 47014 · takes `item_id`, `rating`
+Who: **sync** · line 47060 · takes `item_id`, `rating`
 
 Rating lands on the same row at approval time (R8-3g).
 
 Tables: provenance
 
 ### provenanceSet
-Who: **sync** · line 46981 · takes `account`, `hunt_id`, `hunter_email`, `item_id`, `listed_at`, `lister_email`
+Who: **sync** · line 47027 · takes `account`, `hunt_id`, `hunter_email`, `item_id`, `listed_at`, `lister_email`
 
 R8-2c: who hunted it, who listed it — written at go-live (AS enterItemId bridges it here), read by every board that names people. Sync-gated: only the backends write history.
 
 Tables: hunt_rows, listing_ladder, provenance, sourcing
 
 ### recheckFeed
-Who: **any** · line 54830 · takes `china`, `date`, `uk1`, `uk2`, `uk3`
+Who: **any** · line 54883 · takes `china`, `date`, `uk1`, `uk2`, `uk3`
 
 Tables: items_api, orders
 
 ### recheckNoteList
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44345 · takes `days_back`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44391 · takes `days_back`
 
 ---- the books' refunds (17 Dec 2026) — Apps Script asks, writes, and reports back ----
 
 Tables: portal_config, recheck_notes
 
 ### recheckNoteSave
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44331 · takes `account`, `days`, `note`, `order_id`, `ref_date`, `status`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44377 · takes `account`, `days`, `note`, `order_id`, `ref_date`, `status`
 
 1 Oct (owner): Husnain's entry against a specific delivery check — status + note, per checkpoint day, optionally per account/order. The checkpoint card lists them back.
 
 Tables: portal_config, recheck_notes
 
 ### recoveryBoard
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 49544
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 49590
 
 candidates: refunded orders with an AliExpress order id and no tracker yet — money paid out on eBay that can be chased back on AliExpress (operational figures, not book P&L)
 
 Tables: alert_log, items_api, orders, portal_config, recovery_cases
 
 ### recoveryUpsert
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 49570 · takes `account`, `ali_order`, `amount`, `id`, `item_title`, `note`, `order_id`, `recovered_amount`, `stage`, `status`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 49616 · takes `account`, `ali_order`, `amount`, `id`, `item_title`, `note`, `order_id`, `recovered_amount`, `stage`, `status`
 
 TRUTH v2 WO-11 §3: the D1 side of the AliExpress duplicate check — supplier-sheet mirror (items_facts sup links), live/ended listings that went through Go-Live, and processed orders. The hunt-records side answers live from Apps Script; the page merges both.
 
 Tables: alert_log, items_api, orders, portal_config, recovery_cases
 
 ### refundLedger
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44434 · takes `account`, `by`, `from`, `to`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44480 · takes `account`, `by`, `from`, `to`
 
 17 Dec (owner): the refund history on the main dashboard — "which buyer got a partial refund and how much, which buyer got a full refund and how much" — on the books' own basis: the day the order was placed, the exact money eBay took, cancelled orders left out. AliExpress refunds received sit beside it, account by account. by:'refund' reads the same list by the day eBay paid the refund, for a page that looks at the last few days.
 
 Tables: ali_refunds, cases, cs_auto, items_api, order_book_rows, orders, portal_config
 
 ### refundsBoard
-Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44471 · takes `account`, `from`, `to`
+Who: **any** (roles named in it: CS, Management, Ops Head, Order Processor, Team Lead) · line 44517 · takes `account`, `from`, `to`
 
 1 Oct (owner): "proper tracking of refunded amount, date to date, account to account … compare it with previous month, history of every refund". Amounts are eBay's own Finances feed (what was really handed back); the date is eBay's transaction date where the sync has seen it, else the order date (marked approximate).
 
 Tables: items_api, orders, portal_config
 
 ### reportsGridEngine
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48126 · takes `date`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48172 · takes `date`
 
 Tables: alert_log, portal_config, reports_2h, users
 
 ### returnsBridgeSet
-Who: **any** (roles named in it: Management) · line 45450 · takes `key`, `url`
+Who: **any** (roles named in it: Management) · line 45496 · takes `key`, `url`
 
 12 Dec 2026 (owner): the returns workbooks — set the bridge, run the filing now, see what was filed
 
 Tables: portal_config
 
 ### returnsSheetInspect
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 45462 · takes `cols`, `limit`, `set`, `sheet`, `sheet_id`, `tab`, `tabs`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 45508 · takes `cols`, `limit`, `set`, `sheet`, `sheet_id`, `tab`, `tabs`
 
 'set' (Management only): overwrite named cells of ONE row found by key — a correction of a row the Engine itself wrote
 
 Tables: portal_config
 
 ### returnsSheetRun
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 45476 · takes `limit`, `wait`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 45522 · takes `limit`, `wait`
 
 the run reads one eBay order per return and talks to Apps Script, so it outlives the screen's wait: it runs on in the background and returnsSheetStatus carries its report
 
@@ -5047,28 +5045,28 @@ Tables: cases, items_api, order_book_rows, order_processing, orders, portal_conf
 eBay: `/sell/fulfillment/v1/order/`
 
 ### returnsSheetStatus
-Who: **any** (roles named in it: CS, Management, Ops Head) · line 45488 · takes `limit`
+Who: **any** (roles named in it: CS, Management, Ops Head) · line 45534 · takes `limit`
 
 12 Dec 2026 (owner): the Replacement box on the CS case — info first (what would go), then the row
 
 Tables: cases, portal_config, returns_sheet_log
 
 ### revisionBoard
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44774
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head) · line 44820
 
 ============ THE 7-DAY REVISION BOARD (owner, 14 Oct) ============ "Make the 7-day revision page with proper representation — the item lister will work there and add the status, and management can see the update and the status of the revision; when the lister says it is done, revision done." One row per listing that has reached the 7-day mark, carrying its WHOLE journey rather than one desk's slice of it: the Advertising Manager's decision, the revision task that decision raised, every status the lister has posted against it, and the management decision at the end. The stage is computed here, once, so every reader — lister, manager, owner — is looking at the same word for the same thing. dec
 
 Tables: items_api, ladder_decisions, listing_ladder, listing_research, tasks
 
 ### revisionDeskEngine
-Who: **any** (roles named in it: Advertising Manager, CS, Listing Manager, Management, Ops Head, Order Processor, Team Lead) · line 41758
+Who: **any** (roles named in it: Advertising Manager, CS, Listing Manager, Management, Ops Head, Order Processor, Team Lead) · line 41804
 
 Owner (5 Sept): the revision desk, served from the D1 task mirror instead of the slow Apps Script sheet read. Same shape as actionRevisionDesk_ — open queue, recently done, counts.
 
 Tables: tasks
 
 ### runJobKey
-Who: **sync** · line 50315 · takes `job`
+Who: **sync** · line 50361 · takes `job`
 
 the catch-up half of the roll-up (5 Nov), so a slot that was missed can be made up by hand without waiting an hour, and a once-over of the days the audit found carrying a stale eBay vintage or a stale unpriced-order count, which sits on no cron slot (item 5)
 
@@ -5077,7 +5075,7 @@ Tables: accounts, ad_report_tasks, ads_daily, ads_today, adtool_ads_daily, adtoo
 eBay: `/commerce/media/v1_beta/video/`, `/post-order/v2/cancellation/`, `/post-order/v2/cancellation/search`, `/post-order/v2/casemanagement/`, `/post-order/v2/casemanagement/search`, `/post-order/v2/inquiry/`, `/post-order/v2/inquiry/search`, `/post-order/v2/return/`, `/post-order/v2/return/search`, `/sell/analytics/v1/customer_service_metric/`, `/sell/analytics/v1/seller_standards_profile`, `/sell/analytics/v1/traffic_report`, `/sell/compliance/v1/listing_violation`, `/sell/compliance/v1/listing_violation_summary`
 
 ### runJobNow
-Who: **mgmt** · line 55094 · takes `job`
+Who: **mgmt** · line 55147 · takes `job`
 
 Ops lever for the build session and the Management ops panel: run any cron job now. mgmt-gated (nothing ever called it with the sync key): these are the same jobs the cron fires on its own, and the '@lock' lease keeps a forced run from racing a real tick.
 
@@ -5086,73 +5084,73 @@ Tables: accounts, ad_report_tasks, ads_daily, ads_today, adtool_ads_daily, adtoo
 eBay: `/post-order/v2/cancellation/`, `/post-order/v2/cancellation/search`, `/post-order/v2/casemanagement/`, `/post-order/v2/casemanagement/search`, `/post-order/v2/inquiry/`, `/post-order/v2/inquiry/search`, `/post-order/v2/return/`, `/post-order/v2/return/search`, `/sell/analytics/v1/customer_service_metric/`, `/sell/analytics/v1/seller_standards_profile`, `/sell/analytics/v1/traffic_report`, `/sell/compliance/v1/listing_violation`, `/sell/compliance/v1/listing_violation_summary`, `/sell/finances/v1/transaction`
 
 ### selfTest
-Who: **mgmt** · line 42663
+Who: **mgmt** · line 42709
 
 The validation battery, on demand: Management presses the button, every check answers.
 
 Tables: ads_daily, ads_today, items_api, orders, sales_daily, sync_state
 
 ### serviceCases
-Who: **any** (roles named in it: CS, Management, Ops Head, Team Lead) · line 49101
+Who: **any** (roles named in it: CS, Management, Ops Head, Team Lead) · line 49147
 
 4 Sept (owner): the case scoreboard behind the service metrics — requests (returns), disputes, item-not-received and item-not-as-described, per account, over four windows. INAD = a RETURN whose reason is a seller-fault (damaged / defective / not-as-described).
 
 Tables: alert_log, cases, portal_config
 
 ### sessionCheck
-Who: **sync** · line 43131 · takes `session`
+Who: **sync** · line 43177 · takes `session`
 
 For Apps Script: /exec asks the Engine who a session belongs to (sync-key gated), caches the answer five minutes, and applies its own users-table gates as always.
 
 Tables: sessions
 
 ### sessionEnd
-Who: **any** · line 43120 · takes `session`
+Who: **any** · line 43166 · takes `session`
 
 For Apps Script: /exec asks the Engine who a session belongs to (sync-key gated), caches the answer five minutes, and applies its own users-table gates as always.
 
 Tables: sessions
 
 ### sessionHello
-Who: **any** · line 43114
+Who: **any** · line 43160
 
 The boot check: proves the stored session still stands and refreshes the role (an access change lands on the very next page load, not in 7 days).
 
 ### sessionMint
-Who: **any** · line 43093
+Who: **any** · line 43139
 
 PORTAL SESSIONS (night list): minted only against a live Google sign-in, held 7 days, shared across tabs via localStorage on the client. Identity rides back so the shell can paint instantly on the next boot without asking anyone anything.
 
 Tables: sessions
 
 ### shadowHuntReport
-Who: **mgmt** · line 47886 · takes `since`
+Who: **mgmt** · line 47932 · takes `since`
 
 Tables: hunt_rows, shadow_hunt_submissions
 
 ### shadowHuntSubmit
-Who: **sync** (roles named in it: Management, Ops Head) · line 47826 · takes `caller`, `columns`, `override_note`, `role`
+Who: **sync** (roles named in it: Management, Ops Head) · line 47872 · takes `caller`, `columns`, `override_note`, `role`
 
 ── Write-path shadow (Phase 1, WO-2/WO-3): hunt submit rehearsed on the engine, per parity/hunt-submit.md. shadowHuntSubmit re-runs the §3 validation + §4 dup-check against the hunt_rows mirror and records the verdict it WOULD produce — no sheet write, no task, no notification, nothing external. shadowHuntReport is the nightly divergence reporter. Both stay inert until AS forwards submits under write_hunt_mode=shadow. Rollback = flip that flag off. ──
 
 Tables: hunt_rows, shadow_hunt_submissions
 
 ### sheetItems
-Who: **any** (roles named in it: Management, Ops Head) · line 49382 · takes `account`, `from`, `order`, `to`
+Who: **any** (roles named in it: Management, Ops Head) · line 49428 · takes `account`, `from`, `order`, `to`
 
 2 Sept (owner's law): item-by-item P&L straight from the Sales Analysis day rows — the sheet's own columns grouped by Item Title across the chosen range. No calculator, no API.
 
 Tables: alert_log, items_api, orders, portal_config, sheet_rows
 
 ### sheetTrackingAdmin
-Who: **sync** · line 43720 · takes `key`
+Who: **sync** · line 43766 · takes `key`
 
 The books' key is set once from the Mac with the sync key (a 24+ character secret, kept in portal_config like tracking_fetch_key); the same route reads the ledger for the night watch.
 
 Tables: portal_config, sheet_trackings
 
 ### sheetTrackingIntake
-Who: **sheet** · line 43709
+Who: **sheet** · line 43755
 
 ---- Order books hand in what the processors pasted (owner, 29 Nov 2026) — see SHEET TRACKING HAND-IN. ----
 
@@ -5161,330 +5159,330 @@ Tables: accounts, orders, sheet_trackings, trackings
 eBay: `/sell/fulfillment/v1/order/`, `/ws/api.dll`, `Trading GeteBayDetails`
 
 ### sheetTrackingRead
-Who: **any** · line 43712
+Who: **any** · line 43758
 
 The books' key is set once from the Mac with the sync key (a 24+ character secret, kept in portal_config like tracking_fetch_key); the same route reads the ledger for the night watch.
 
 Tables: portal_config, sheet_trackings
 
 ### signalsKick
-Who: **mgmt** · line 50552 · takes `alerts`
+Who: **mgmt** · line 50598 · takes `alerts`
 
 Owner (8 Sept): read-only workbook inspector for Management. Relays the AS wbInspect job (lists a connected workbook's tabs, or the top/tail of one tab) with the server-side SYNC_KEY, so the owner can see whether a Sales Analysis day tab actually exists — the signals engine can only read tabs the business has built. Strictly read-only: wbInspect never writes.
 
 ### sourcingBoard
-Who: **any** · line 52174
+Who: **any** · line 52220
 
 R5, Hasib: "make a separate dashboard page in sourcing links of the products" — three supplier slots per listing. The Main Sheet's supplier columns arrive via syncFacts; portal edits live in the `sourcing` overrides table so a sheet push can never erase what a processor typed here. Effective link = portal override, else the sheet's.
 
 Tables: golive, hunt_rows, items_api, items_facts, orders, provenance, sourcing
 
 ### sourcingImport
-Who: **sync** · line 52226 · takes `rows`, `source`
+Who: **sync** · line 52272 · takes `rows`, `source`
 
 R7 (22 Aug): bulk sourcing loader for Hasib's supplier workbooks — key-gated like every sync feed. Fills or corrects; an empty incoming slot never erases a stored link.
 
 Tables: sourcing
 
 ### sourcingSave
-Who: **any** (roles named in it: Management, Ops Head, Order Processor, Team Lead) · line 52264 · takes `item_id`, `slot`, `url`
+Who: **any** (roles named in it: Management, Ops Head, Order Processor, Team Lead) · line 52310 · takes `item_id`, `slot`, `url`
 
 The processor's courier dropdown speaks eBay's own list (A4) — per account, cached weekly.
 
 Tables: audit, items_api, sourcing
 
 ### staffDaySave
-Who: **any** (roles named in it: Management, Team Lead) · line 48889 · takes `rows`
+Who: **any** (roles named in it: Management, Team Lead) · line 48935 · takes `rows`
 
 the day log: one row per person per day, saved in a batch for the day (owner fills the roster in one go)
 
 Tables: alert_log, portal_config, staff_day
 
 ### staffDocGet
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48937 · takes `doc_id`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48983 · takes `doc_id`
 
 Tables: alert_log, portal_config, staff_doc
 
 ### staffDocUpload
-Who: **any** (roles named in it: Management, Team Lead) · line 48915 · takes `data`, `day`, `email`, `kind`, `name`, `note`
+Who: **any** (roles named in it: Management, Team Lead) · line 48961 · takes `data`, `day`, `email`, `kind`, `name`, `note`
 
 Tables: alert_log, portal_config, staff_doc
 
 ### staffDossierEngine
-Who: **any** (roles named in it: CS, Management, Ops Head, Team Lead) · line 48997 · takes `email`
+Who: **any** (roles named in it: CS, Management, Ops Head, Team Lead) · line 49043 · takes `email`
 
 Tables: alert_log, notif_live, portal_config, staff_reviews, tasks, users
 
 ### staffEvalBoard
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48806 · takes `weeks`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48852 · takes `weeks`
 
 9 Dec 2026 (owner): Staff performance — Zaid's weekly rubric reproduced in the portal with click-box answers, one row per person per ISO week (saving again replaces that week). The old weekly Staff reviews (1-5 stars) fold into the same page; its archive is read back for history. Staff do not see their own evaluation (the same rule the Apps Script rubric kept).
 
 Tables: alert_log, hunt_rows, portal_config, reports_2h, staff_day, staff_doc, staff_eval, staff_note, staff_reviews, tasks, users
 
 ### staffEvalSave
-Who: **any** (roles named in it: Management, Team Lead) · line 48968 · takes `comments`, `date`, `email`, `s_attend`, `s_attitude`, `s_discipline`, `s_output`, `s_rubric`, `s_work`, `score`, `vals`, `week`
+Who: **any** (roles named in it: Management, Team Lead) · line 49014 · takes `comments`, `date`, `email`, `s_attend`, `s_attitude`, `s_discipline`, `s_output`, `s_rubric`, `s_work`, `score`, `vals`, `week`
 
 Tables: alert_log, portal_config, staff_eval, users
 
 ### staffMirrorNow
-Who: **mgmt** · line 50374
+Who: **mgmt** · line 50420
 
 22 Dec 2026 (owner: "instant access, no one-hour wait, they are sitting at the desk"): a staff change is written to the USERS sheet, but sign-in reads the users mirror, which only the hourly push refreshed. The staff page calls this after every saved change. It runs that ONE fixed job and takes no input, so a caller can only make the mirror equal the sheet, never choose what is in it.
 
 ### staffNoteSave
-Who: **any** (roles named in it: Management, Team Lead) · line 48950 · takes `day`, `doc_id`, `email`, `kind`, `text`
+Who: **any** (roles named in it: Management, Team Lead) · line 48996 · takes `day`, `doc_id`, `email`, `kind`, `text`
 
 Tables: alert_log, portal_config, staff_note
 
 ### staffReportsDay
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48265 · takes `date`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48311 · takes `date`
 
 Owner (6 Sept): "a separate page of staff report submission — 2-hour to 2-hour of each staff, yesterday, with custom date; also show them their archive." Reads reports_2h straight from D1 (same store the checkpoint line writes), so it is always current and never touches the sheet. staffReportsDay = every scheduled person's checkpoints for one day, with the actual work summary, counts and on-time flag per 2-hour slot. Management / Ops Head / Team Lead only.
 
 Tables: alert_log, portal_config, reports_2h, users
 
 ### submitReportEngine
-Who: **any** · line 48203 · takes `checkpoint`, `counts`, `value_addition`, `work_summary`
+Who: **any** · line 48249 · takes `checkpoint`, `counts`, `value_addition`, `work_summary`
 
 §5 report submission, ON THE ENGINE (5 Sept, owner: "report submission not working for whole staff — make it a fast submission that works perfectly, and accurate"). Submitting used to be Apps-Script-only: under the sheet's peak overload the browser timed out at 25s and told the person "nothing was saved" even when the sheet HAD saved it, and either way the checkpoint line (which reads D1) did not reflect it for up to 15 minutes. This writes the row to D1 straight away — so the shift line updates instantly and the submit never hangs on the sheet — and the REPORTS_2H sheet (the human record) is filled from D1 by the reportsRelayToSheet cron. One row per person·date·checkpoint (deterministic id
 
 Tables: alert_log, err_log, portal_config, reports_2h, users
 
 ### supplierAltPick
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 53644 · takes `item_id`, `pid`, `slot`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 53690 · takes `item_id`, `pid`, `slot`
 
 Management / Team Lead / Admin picks an alternative as link 1, 2 or 3: the slot takes the new address, the reader reads it next run
 
 Tables: supplier_alts, supplier_events, supplier_links
 
 ### supplierDesk
-Who: **any** · line 47325
+Who: **any** · line 47371
 
 ---- Supplier Sourcing desk (27 Nov, owner): one item ID → its three suppliers, what each costs today, which one every past order was actually bought from and at what cost, the cost moves, and each variation's own cost and verdict. Without an item ID it is the board: live listings with no supplier anywhere, today's 30p+ moves, and the accounts whose order book feeds no costs. The auto-reprice is SHADOW here: every variation shows the price that would restore its target and nothing is sent to eBay; a listing inside a running sale event is marked locked, because eBay refuses a price revision on it until a person takes it out of the event in Seller Hub.
 
 Tables: cost_history, golive, hunt_rows, item_links, items_api, items_facts, orders, price_watch, provenance, sourcing
 
 ### supplierDeskKey
-Who: **sync** (roles named in it: Management) · line 47333
+Who: **sync** (roles named in it: Management) · line 47379
 
 the same read behind the sync key, for checks from the Mac — the key already reads every table
 
 Tables: cost_history, golive, hunt_rows, item_links, items_api, items_facts, orders, price_watch, provenance, sourcing
 
 ### supplierEyesQueue
-Who: **any** · line 53537 · takes `hours`, `limit`
+Who: **any** · line 53583 · takes `hours`, `limit`
 
 the browser extension's eyes: which links to open, and what it saw
 
 Tables: supplier_items, supplier_links
 
 ### supplierEyesReport
-Who: **any** · line 53551 · takes `reads`
+Who: **any** · line 53597 · takes `reads`
 
 ---- 17 Dec (owner: "a smooth, headache-free mechanism, no extension to reload"): the office-PC reader ---- A scheduled task on the office PC drives its own Chrome (signed in to AliExpress once) and is the card's eyes: it asks for the links due a read, files each reading as it goes, and hunts alternative suppliers for listings whose supplier is gone. Key-gated (auth 'splkey'); the key is set once by Management (supplierReaderKeySet).
 
 Tables: supplier_events, supplier_items, supplier_links
 
 ### supplierLinkCheck
-Who: **any** (roles named in it: Management, Team Lead) · line 53510 · takes `collect`, `eyesRequeue`, `item_id`, `peek`, `requeue`, `slot`, `url`, `watch`
+Who: **any** (roles named in it: Management, Team Lead) · line 53556 · takes `collect`, `eyesRequeue`, `item_id`, `peek`, `requeue`, `slot`, `url`, `watch`
 
 by hand: read one link now (Management), or run a watch tick now
 
 Tables: golive, hunt_rows, item_links, items_api, items_facts, orders, provenance, sourcing, supplier_events, supplier_items, supplier_links, sync_state, users
 
 ### supplierProblems
-Who: **any** · line 53497 · takes `_fresh`
+Who: **any** · line 53543 · takes `_fresh`
 
 ---- 17 Dec (owner, fifth word): Supplier problems on the tracking page ----
 
 Tables: golive, hunt_rows, item_links, items_api, items_facts, orders, portal_config, provenance, sourcing, supplier_alts, supplier_events, supplier_items, supplier_links, supplier_reader_runs, sync_state
 
 ### supplierReaderAlts
-Who: **splkey** (roles named in it: Management) · line 53613 · takes `cands`, `item_id`, `searched`
+Who: **splkey** (roles named in it: Management) · line 53659 · takes `cands`, `item_id`, `searched`
 
 an empty hunt still leaves a mark, so the same listing is not hunted again for 3 days
 
 Tables: supplier_alts, supplier_items, supplier_links, users
 
 ### supplierReaderKeySet
-Who: **mgmt** · line 53561 · takes `key`
+Who: **mgmt** · line 53607 · takes `key`
 
 ---- 17 Dec (owner: "a smooth, headache-free mechanism, no extension to reload"): the office-PC reader ---- A scheduled task on the office PC drives its own Chrome (signed in to AliExpress once) and is the card's eyes: it asks for the links due a read, files each reading as it goes, and hunts alternative suppliers for listings whose supplier is gone. Key-gated (auth 'splkey'); the key is set once by Management (supplierReaderKeySet).
 
 Tables: audit, portal_config
 
 ### supplierReaderQueue
-Who: **splkey** · line 53569 · takes `alt_items`, `hours`, `item_id`, `limit`, `run`
+Who: **splkey** · line 53615 · takes `alt_items`, `hours`, `item_id`, `limit`, `run`
 
 never read first (best sellers first), then gone / no-UK links every 2 hours (that is where a BACK is seen), then everything else once a day. 26 Dec 2026 (found: from 19:32 on 25 Dec every hourly run opened the same four never-read links, could not read them, and stopped — 834 links behind them were never reached): a never-read link whose last try could not be read ("not read …" with its time) steps to the very end, the oldest try first, so it is tried again only when everything else is done and four bad pages can no longer hold the head of the queue.
 
 Tables: supplier_alts, supplier_items, supplier_links, supplier_reader_runs
 
 ### supplierReaderReport
-Who: **splkey** (roles named in it: Management) · line 53597 · takes `reads`, `run`
+Who: **splkey** (roles named in it: Management) · line 53643 · takes `reads`, `run`
 
 Tables: supplier_events, supplier_items, supplier_links, supplier_reader_runs, users
 
 ### syncAccounts
-Who: **sync** · line 41823 · takes `accounts`
+Who: **sync** · line 41869 · takes `accounts`
 
 NEVER switch off an account that holds a working eBay token (25 Aug): Apps Script pushes a HARDCODED list of API accounts, and Sir Hasib was not on it — so every hourly sync silently set api_enabled = 0 and every sync skipped him (151 listings and 278 orders went missing for a day). A stored refresh token is the truth about whether an account can talk to eBay; a stale list is not allowed to override it.
 
 Tables: accounts
 
 ### syncAliOrders
-Who: **sync** · line 50580 · takes `rows`
+Who: **sync** · line 50626 · takes `rows`
 
 24 Dec 2026: only an order whose number or link really differs is written. `written` keeps its meaning — how many of the rows sent met an order the Engine holds — so a link for an order eBay has not imported still shows as a gap.
 
 Tables: orders
 
 ### syncConfig
-Who: **sync** · line 48721 · takes `rows`
+Who: **sync** · line 48767 · takes `rows`
 
 3 Sept — the two dropdowns loaded on almost every page (account picker, assign-to picker) were the last high-traffic Apps Script READS; at PKT peak they took 30+ seconds and hung every page that opened one. Served from D1 now (accounts + users are already mirrored).
 
 Tables: alert_log, portal_config
 
 ### syncCosts
-Who: **sync** · line 43505 · takes `account`, `costs`, `tab`
+Who: **sync** · line 43551 · takes `account`, `costs`, `tab`
 
 Order COST — the number that made every profit figure in the portal a fiction (19 Aug). eBay knows what an order sold for and what it charged in fees; it has no idea what we paid AliExpress for the goods. That number lives only where the processor typed it: the 'Cost' column of the order_processing day tab. Until this action existed, all 16,259 orders carried cost = 0, so 'profit' meant revenue minus eBay fees and overstated every day, every account and every item. Apps Script walks the day tabs on a cursor and posts them here.
 
 Tables: orders, sync_state
 
 ### syncFacts
-Who: **sync** (roles named in it: Management, Pricing) · line 43541 · takes `items`
+Who: **sync** (roles named in it: Management, Pricing) · line 43587 · takes `items`
 
 The Main Sheet's supplier and category columns ride in here too (19 Aug). Their headers are taken from the live sheet verbatim — 'Suuplier 2' really is spelled with two u's, and matching it exactly is the only reason supplier 2 arrives at all. The writes are batched: 150 items used to mean 150 sequential D1 round trips, which is most of why a facts push took minutes.
 
 Tables: cost_history, items_api, items_facts, orders, portal_config, price_watch, users
 
 ### syncHunts
-Who: **sync** · line 47801 · takes `rows`
+Who: **sync** · line 47847 · takes `rows`
 
 ── Write-path shadow (Phase 1, WO-2/WO-3): hunt submit rehearsed on the engine, per parity/hunt-submit.md. shadowHuntSubmit re-runs the §3 validation + §4 dup-check against the hunt_rows mirror and records the verdict it WOULD produce — no sheet write, no task, no notification, nothing external. shadowHuntReport is the nightly divergence reporter. Both stay inert until AS forwards submits under write_hunt_mode=shadow. Rollback = flip that flag off. ──
 
 Tables: alert_log, hunt_rows, portal_config
 
 ### syncInbox
-Who: **sync** · line 49348 · takes `messages`
+Who: **sync** · line 49394 · takes `messages`
 
 the one-time (re-runnable) migration: Apps Script pushes MESSAGES rows; msg_id upsert keeps read/hidden state fresh, and the touched threads get their heads rebuilt.
 
 Tables: alert_log, inbox_messages, inbox_threads, portal_config
 
 ### syncNotifs
-Who: **sync** · line 49213 · takes `rows`
+Who: **sync** · line 49259 · takes `rows`
 
 Apps Script pushes its own letters in (per-letter dual-push + the 15-min sweep + the one-time backfill). Idempotent by the sheet's own notif id.
 
 Tables: alert_log, notif_live, portal_config
 
 ### syncOrderSheetRows
-Who: **sync** · line 53338 · takes `account`, `day`, `rows`, `tab`, `workbook_id`
+Who: **sync** · line 53384 · takes `account`, `day`, `rows`, `tab`, `workbook_id`
 
 24 Dec 2026: the tab used to be deleted and written back whole on every push, 480,000 + 118,000 rows written a day for tabs that had mostly not changed. Now the push is compared with what is held: changed rows are written, rows the tab no longer has are deleted, and an unchanged tab only moves the stamp on one row, so "books read at" stays true.
 
 Tables: cs_auto, order_book_rows
 
 ### syncPerfSnapshot
-Who: **sync** · line 49046 · takes `columns`, `computed_at`, `day`, `sortable`, `week`
+Who: **sync** · line 49092 · takes `columns`, `computed_at`, `day`, `sortable`, `week`
 
 Tables: alert_log, perf_snapshot, portal_config
 
 ### syncReports
-Who: **sync** · line 48169 · takes `rows`
+Who: **sync** · line 48215 · takes `rows`
 
 §5 report submission, ON THE ENGINE (5 Sept, owner: "report submission not working for whole staff — make it a fast submission that works perfectly, and accurate"). Submitting used to be Apps-Script-only: under the sheet's peak overload the browser timed out at 25s and told the person "nothing was saved" even when the sheet HAD saved it, and either way the checkpoint line (which reads D1) did not reflect it for up to 15 minutes. This writes the row to D1 straight away — so the shift line updates instantly and the submit never hangs on the sheet — and the REPORTS_2H sheet (the human record) is filled from D1 by the reportsRelayToSheet cron. One row per person·date·checkpoint (deterministic id
 
 Tables: alert_log, portal_config, reports_2h
 
 ### syncSheetRows
-Who: **sync** · line 49812 · takes `account`, `day_pk`, `headers`, `last_row`, `rows`, `tab`, `workbook_id`
+Who: **sync** · line 49858 · takes `account`, `day_pk`, `headers`, `last_row`, `rows`, `tab`, `workbook_id`
 
 TRUTH v2 §3.3 sync-sheets: Apps Script reads the money day tabs (it holds the Google credentials) and hands the rows here; D1 is what pages and the verifier read.
 
 Tables: alert_log, portal_config, sheet_rows, sheet_tabs
 
 ### syncSignals
-Who: **sync** · line 50389 · takes `full`, `keys`, `pin_days`, `rows`
+Who: **sync** · line 50435 · takes `full`, `keys`, `pin_days`, `rows`
 
 12 Sept (owner: "make these things fast"): the signals feed, served from D1. Apps Script pushes every registered signal in the pin window (signalsPushEngine_) after each compute and each acknowledgement; this is the mirror. `full` (last slice) retires rows outside `keys`.
 
 Tables: alert_log, portal_config, signals
 
 ### syncStaffReviews
-Who: **sync** · line 49055 · takes `rows`
+Who: **sync** · line 49101 · takes `rows`
 
 D1-primary hunt-submit SHADOW — scan + report (owner spec 4 Sept). Read-only shadow.
 
 Tables: alert_log, portal_config, staff_reviews
 
 ### syncTasks
-Who: **sync** · line 41659 · takes `full`, `stamp`, `tasks`
+Who: **sync** · line 41705 · takes `full`, `stamp`, `tasks`
 
 ---------------- SPEED Phase 2: the task mirror ---------------- Every task screen used to re-read the Google Sheet on each click — 4.2s a page, and the department boards are people's landing pages. Apps Script now pushes TASKS here and the boards read D1 instead (~50ms). The SHEET stays the master: this table is a mirror, and a row that vanishes from the sheet is swept out by the `stale` pass below.
 
 Tables: notif_live, sync_state, tasks
 
 ### syncUsers
-Who: **sync** · line 41806 · takes `users`
+Who: **sync** · line 41852 · takes `users`
 
 Tables: users
 
 ### tasksMirrorPurge
-Who: **any** (roles named in it: Management, Ops Head) · line 44719 · takes `task_ids`
+Who: **any** (roles named in it: Management, Ops Head) · line 44765 · takes `task_ids`
 
 Mirror hygiene (10 Sept): the owner's "delete everything pending before Sep 3" turned out to be GHOSTS — rows long gone from the TASKS sheet that the mirror never dropped (the reconcile upserts, it does not delete). This removes named rows from the mirror only; the sheet is untouched because the sheet never had them.
 
 Tables: tasks
 
 ### teamPerformanceEngine
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48776 · takes `period`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 48822 · takes `period`
 
 strip earnings/pay-type metrics for anyone who is not Management/Ops Head (Team Lead)
 
 Tables: alert_log, perf_snapshot, portal_config
 
 ### toolStateLoad
-Who: **any** · line 47544 · takes `tool`
+Who: **any** · line 47590 · takes `tool`
 
 30 Aug (owner): "html tools demand backups - he adds a new case and it doesn't get updated." The docked tools run in an opaque-origin sandbox where localStorage THROWS - every case died with the frame. The dock now shims localStorage and rides it here: state lives per (tool, person) in D1, seeds the frame on open, saves on every write.
 
 Tables: tool_state
 
 ### toolStateSave
-Who: **any** · line 47557 · takes `entries`, `tool`
+Who: **any** · line 47603 · takes `entries`, `tool`
 
 30 Aug (owner): "show in listings main dashboard how many dummy listings got live - for General, Dynamic and CPC, with different time windows." The go-live desk's own records joined with each item's campaign family.
 
 Tables: tool_state
 
 ### trackingBoard
-Who: **any** · line 54247 · takes `_fresh`, `account`, `box`, `day`, `from`, `lean`, `to`, `window`
+Who: **any** · line 54300 · takes `_fresh`, `account`, `box`, `day`, `from`, `lean`, `to`, `window`
 
 7 Dec (owner: "pressing a day is slow"): a board older than 2 minutes used to be rebuilt in front of the person (10-24 s). Now one up to 10 minutes old answers at once and is rebuilt behind the answer, so the next press is current.
 
 Tables: items_api, order_book_rows, orders, portal_config, track_notify, track_trace, track_trace_runs, trackings
 
 ### trackingFetchSet
-Who: **mgmt** · line 43730 · takes `key`, `live`
+Who: **mgmt** · line 43776 · takes `key`, `live`
 
 Active Listings dashboard read (§5 second-module 2/3): API truth + sheet facts joined at the edge, stripped per §6 before it leaves. Sir Hasib rows arrive via the sheets bridge into items_facts with source='SHEET' (G-2 chip).
 
 Tables: alert_log, portal_config
 
 ### trackingInboxRead
-Who: **any** · line 43690 · takes `status`
+Who: **any** · line 43736 · takes `status`
 
 ---- Order books hand in what the processors pasted (owner, 29 Nov 2026) — see SHEET TRACKING HAND-IN. ----
 
 Tables: alert_log, portal_config, sync_state, tracking_inbox, tracking_pulls
 
 ### trackingIntake
-Who: **tracking** · line 43680
+Who: **tracking** · line 43726
 
 match (and in live mode push) after answering, inside this invocation; the quarter-hour job sweeps whatever this budget leaves
 
@@ -5493,14 +5491,14 @@ Tables: accounts, alert_log, orders, portal_config, tracking_inbox, tracking_pul
 eBay: `/sell/fulfillment/v1/order/`, `/ws/api.dll`, `Trading GeteBayDetails`
 
 ### trackingListingSpeed
-Who: **any** · line 53393 · takes `_fresh`, `account`, `days`
+Who: **any** · line 53439 · takes `_fresh`, `account`, `days`
 
 17 Dec (owner): "which listings reach the buyer fastest — best: at least 90% delivered by day 8 and every one by day 10; second best: at least 90% by day 10. Every account or one, and press a listing for its own delivered-by-day curve and how long each leg takes". Day 1 = the order day (UK). Only order days whose day 10 is over count, so a listing is judged on finished orders; cancelled orders are left out; an order with a tracking number that was never delivered by day 10 counts against the listing.
 
 Tables: items_api, listing_speed_snap, orders, track_trace, trackings
 
 ### trackingNotifySend
-Who: **any** · line 54451 · takes `again`, `opt`, `order_ids`, `picks`, `scan`, `send`
+Who: **any** · line 54504 · takes `again`, `opt`, `order_ids`, `picks`, `scan`, `send`
 
 two kinds of send: one of the owner's three saved options for every ticked order (opt 1-3), or (9 Dec, scan: 1) each order its own pick of the four replies built from its latest scan — stored as opt 11-14
 
@@ -5509,33 +5507,33 @@ Tables: accounts, audit, cs_shadow_cases, items_api, msg_held, orders, portal_co
 eBay: `/ws/api.dll`
 
 ### trackingNotifyTemplates
-Who: **any** · line 54350 · takes `save`, `templates`
+Who: **any** · line 54403 · takes `save`, `templates`
 
 7 Dec (owner): the buyer messages of the eBay Live Tracking page. Three options the owner writes and keeps here (portal_config.tk_notify_templates); on any list of parcels a person ticks orders, picks an option (Option 1 is the default) and presses Send: the engine sends that text to each ticked order's buyer as an eBay member message about the item. Placeholders: {name} buyer's first name · {order} · {item} · {tracking} · {courier}. Who may send: the people who may answer buyers on the eBay Customer Service page; who may change the options: Management.
 
 Tables: audit, portal_config, track_notify
 
 ### trackingOrder
-Who: **any** · line 54597 · takes `order_id`, `tracking`
+Who: **any** · line 54650 · takes `order_id`, `tracking`
 
 one order's full scan list, for the row a person opens
 
 Tables: track_trace
 
 ### trackingProbe
-Who: **mgmt** · line 54585 · takes `nums`, `timeout_ms`
+Who: **mgmt** · line 54638 · takes `nums`, `timeout_ms`
 
 a timed read of the global tracking for a few numbers, to see whether and how fast it answers from the engine's own network (Management)
 
 ### trackingPullList
-Who: **tracking** · line 43677
+Who: **tracking** · line 43723
 
 ---- Tracking Fetch Agent (fleet 07): the extension's two calls behind their own key, a read for the people who own the queue, and the owner's switch. Logic lives in the TRACKFETCH block.
 
 Tables: alert_log, orders, portal_config, tracking_inbox, tracking_pulls, trackings
 
 ### trackingReplyOptions
-Who: **any** · line 54372 · takes `addr`, `order_ids`
+Who: **any** · line 54425 · takes `addr`, `order_ids`
 
 9 Dec (owner): under each row, the four replies built from that parcel's latest scan, and the buyer's postcode for the couriers whose tracking page asks for it (Evri, Yodel) — read once from eBay's order (Fulfillment, not the Trading pool)
 
@@ -5544,59 +5542,59 @@ Tables: accounts, items_api, orders, tk_order_addr, tk_reply_tpl, track_trace
 eBay: `/sell/fulfillment/v1/order/`
 
 ### trackingReplyTplSave
-Who: **any** · line 54409 · takes `all`, `blank`, `kind`, `n`, `name`, `order_id`, `reset`, `text`
+Who: **any** · line 54462 · takes `all`, `blank`, `kind`, `n`, `name`, `order_id`, `reset`, `text`
 
 9 Dec (owner): Edit + Save on each reply option. The text as edited for one buyer is kept for its scan kind with that buyer's values turned back into {tokens}; reset: 1 brings back the standard text. Management only, like the saved options.
 
 Tables: audit, items_api, orders, tk_reply_tpl, track_trace
 
 ### trackingTraceRun
-Who: **mgmt** · line 54614 · takes `background`, `before`, `budget_ms`, `enrol_only`, `fix_tz`, `force`, `max`, `no_enrol`, `offset`
+Who: **mgmt** · line 54667 · takes `background`, `before`, `budget_ms`, `enrol_only`, `fix_tz`, `force`, `max`, `no_enrol`, `offset`
 
 run the read by hand (Management): one tick of up to `max` numbers, so a backlog can be drained without waiting for the quarter-hour slot
 
 Tables: order_book_rows, portal_config, sync_state, track_trace, track_trace_runs, trackings
 
 ### trafficBoard
-Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42346 · takes `account`, `from`, `hour_date`, `range`, `to`
+Who: **any** (roles named in it: Advertising Manager, Management, Ops Head, Team Lead) · line 42392 · takes `account`, `from`, `hour_date`, `range`, `to`
 
 THE TRAFFIC BOARD (Hasib item 11): eBay's own Traffic Report — impressions, views, CTR, conversion — per account per day, with the 7/30-day listing drilldown.
 
 Tables: accounts, adtool_orders, items_api, portal_config, traffic_clock_baseline, traffic_daily, traffic_hour, traffic_listing, traffic_quota
 
 ### truthBackfill
-Who: **mgmt** · line 50048 · takes `from`, `to`
+Who: **mgmt** · line 50094 · takes `from`, `to`
 
 A metric that starts being emitted today leaves every earlier day unverified for good: tier3's window is the last six closed days and it never comes back. That is how the VAT re-check added on 18 Sept left 4-11 Sept verified for profit and blank for VAT, on a VAT-registered business — and the 14-day prune then deletes the STALE rows, so the hole erases its own evidence. This re-runs the same day-check over an explicit window. Read-only against the books: it recomputes from the sheet_rows mirror and writes nothing but the truth ledger. Capped at 7 days a call so one invocation cannot blow the subrequest budget; call again with an earlier window to keep going.
 
 Tables: accounts, alert_log, orders, portal_config, sheet_rows, validation_runs
 
 ### truthBoard
-Who: **any** (roles named in it: Management, Ops Head) · line 50077
+Who: **any** (roles named in it: Management, Ops Head) · line 50123
 
 TRUTH v2 §6.5 — the verifier's page.
 
 Tables: alert_log, portal_config, sheet_rows, sync_state, validation_runs
 
 ### vatBoard
-Who: **mgmt** · line 50164 · takes `month`
+Who: **mgmt** · line 50210 · takes `month`
 
 30 Aug (owner): "VAT I need to pay on everything ... for that specific account". The calculator's own HMRC line, per account, from the same day rows every other screen uses: VAT = 20% x (sold - eBay fees ex VAT - AliExpress - CPC ex VAT). Fees ex VAT come from (sold - OE)/1.2 because OE already carries the fee stack incl VAT.
 
 Tables: sales_daily
 
 ### whoami
-Who: **any** · line 41630
+Who: **any** · line 41676
 
 ### zeroSaleDecide
-Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 43269 · takes `assignee`, `item_id`, `note`, `verdict`
+Who: **any** (roles named in it: Management, Ops Head, Team Lead) · line 43315 · takes `assignee`, `item_id`, `note`, `verdict`
 
 The decide lever: END lands with the Team Lead, REVISE with the chosen listing manager, KEEP closes the row quietly. Only Management/Ops Head decide.
 
 Tables: listing_decisions, portal_config, users
 
 ### zeroSaleList
-Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 43214 · takes `hunter_email`, `item_id`, `lister_email`
+Who: **any** (roles named in it: Item Lister, Listing Manager, Management, Ops Head, Team Lead) · line 43260 · takes `hunter_email`, `item_id`, `lister_email`
 
 Hasib item 12, the read side: the queue of week-old zero-sale listings. Management and the Team Lead see everything; a listing manager sees only revise jobs assigned to them.
 
@@ -10442,7 +10440,7 @@ What UK drop shippers are selling now, the identical supplier proven by picture,
 - One search every 10 minutes (faster trips AliExpress’s slider check). Order (26 December): shortlisted first, then Deep-research keywords, then by what a search is worth — the room for profit at our price (what the supplier may cost at most, against what our suppliers cost on average), the selling pace, winners, and a seller one of whose listings is already proven or who is a locked drop shipper go ahead; a big store goes behind. A listing handed out three times in a day without an answer waits until tomorrow.
 - The automatic photo check (26 December) runs on the office PC every hour, with no browser and no approval: it takes the waiting pairs, downloads both photos, compares them side by side, and files Same or Not the same only when it is sure. Any doubt is filed nowhere and waits for a person; it leaves that pair alone for 7 days. Once a day it tests itself on pairs whose answer is known — the ones people judged, and until there are some, 25 pairs kept from its first test on 26 December (29 known pairs: right on 27, unsure on 2, none wrongly called the same): if it calls a different product the same, it files no “Same” until a test passes, and Management is told.
 - The reader says with every filing whether AliExpress was signed in: a signed-out Chrome reads a guest’s prices, so it is named as a stopped part until someone signs in. It reads the page’s own words, shown or hidden: in a narrow window AliExpress hides its header words, and on the first night (26 Dec) the reading said “signed in” of a signed-out Chrome. The reading is taken from the page that was just read (the hidden frame, fresh for each search), not from the reader’s own tab: that tab can be hours old and still show the header of before a sign-in. A filing from an older copy of the reader’s page code, still held by an open tab, is not believed; until a new reading arrives the status box says “not known yet”.
-- A slider or robot check is never touched: the lane pauses until Hasib slides it in his Chrome.
+- A slider or robot check is never touched: the picture searches pause 10 minutes until Hasib slides it in his Chrome. A hunter’s own Auto-fill is still read during that pause (26 December): the supplier page answers while the search page shows the check. Only a check met by an Auto-fill read itself holds the Auto-fill reads too.
 
 **How the profit is worked — the company calculator**
 - It is the sum of Tools → Order earning calculator, the same one the hunters work on, held to it by a test across every category and run through to its last line, the actual profit: the category’s banded final value fee, the per-order fee (10p or 30p up to £10, 40p above), 0.35% regulatory, 20% VAT on all of it; less the supplier cost; less the advertising; less the VAT due to HMRC. The owner’s own line is pinned in the test: £29.99 in Clothes at 11.9%, supplier £13.89, CPC → £6.97.
@@ -10593,7 +10591,7 @@ The one hunt form: 33 columns, most of them filled by the research, with a decis
 **What is on the page**
 - Closed boxes: Opened by a click: Check AliExpress links for duplicates · Department (New · Duplicated · Seasonal; the box names the one chosen, New item unless changed) · My hunts · Violations study.
 - Auto-fill: Paste the eBay and AliExpress links: the numbers, the keywords and the description fill in, a blue chip under every filled box says where the figure came from, and the decision brief opens under it. Clear empties everything in one press.
-- The decision brief: Opens by itself once the links are in (owner, 26 December). Top to bottom: the two answers, the market (Terapeak’s charts with their findings), the prime listing’s own sales (eBay’s purchase history, the Demand Insights panel and the picture of that page), life cycle, competition and room, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 6 seconds for 5 minutes.
+- The decision brief: Opens by itself once the links are in (owner, 26 December). Top to bottom: the two answers, the market (Terapeak’s charts with their findings), Demand Insights (the prime listing’s own sales, counted from eBay’s purchase history), life cycle, competition and room, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 2 seconds in the first 45 seconds, then every 6 seconds, for 5 minutes.
 - A product finalised on the Hunting dashboard: Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is submitted by itself once every required box is full — the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or “Stop — I will submit myself”, hands it back to the hunter.
 - 8 · Ways to sell: Inside the form, above the Comment box; it replaced the old Projected profit card (26 December). The profit of CPC, General, Sale event + CPC and Sale event + General at three prices: their price, their price + £2 and their price + £3, plus the hunter’s own proposed price when it is none of the three. Click boxes set the sale event at 5, 10, 15 or 20% off. One line names the way most likely to work for us, and a last column gives the lowest price at which each way pays. Every figure is the hunters’ calculator’s own sum, to the penny.
 - 9 · Comment box: The last box before Submit (owner, 26 December; it was “Your suggestions” from the 25th), optional: comments, ideas, anything the hunter wants to mention. It goes with the hunt in the sheet’s Comment column, and Management reads it first on the approval card. What the portal itself adds to a finalised product is kept apart from the hunter’s words.
@@ -10606,10 +10604,12 @@ The one hunt form: 33 columns, most of them filled by the research, with a decis
 **The decision brief, part by part**
 - The two answers: Will it be a basis for growth for us over the next 2 to 3 months? and Is there room to sell above the market price and stay profitable? Each is YES, WITH CARE, NO or WAITING, with the figures behind it. They stand apart because a product can pay today and still be nothing to build on.
 - The market: Terapeak for the main keyword on eBay UK. Click boxes: 30 days, 60 days, 90 days, 12 months, 2 years. Each shows units sold and the average sold price on one time line (hover, or the arrow keys, reads any day or week; “The figures as a table” lists them), the findings of that period in words, and one concluding principle. The 12-month and 2-year charts also carry the same week a year earlier and the estimate for the next 13 weeks.
-- The prime listing’s own sales: eBay’s own Item Purchase History page of the listing pasted: sold in the last 24 hours, 3, 7, 14, 30 and 90 days; a day, a week, a month; days since the last sale; price paid and its swing; units on record; sold by offer; a bar for every UK day; the best-selling options. Under it the extension’s Demand Insights panel as it stood (its score and its figures) and the picture of the panel and of the whole page.
+- Demand Insights · the prime listing’s own sales: The same data the Demand Insights extension shows on eBay’s Item Purchase History page, counted by the portal itself from that page’s own purchase rows and laid out in the same order (owner, 26 December: brought the way Terapeak’s charts are, with no second page to open). The direction: rising, steady or falling demand. Headline figures: sold in 30 days, average daily sales, time since the last sale, price swing. Exact sales: the last 24 hours, 3, 7, 14, 30 and 90 days. Performance: sales a week and a month, units on the list, sold by offer, average price paid, price range, Terapeak’s own 30-day count. Trends: a bar for every UK day with its 7-day average, the price paid each day, and the best-selling options. It lands in the same read as Terapeak.
+- How the direction is read: The newer half of the days the purchase list covers against the older half, 45 days each at most: 15% or more up is rising, 15% or more down is falling, in between is steady; under 6 sales is too few to tell. The extension’s score out of 100 is its own sum and is not copied.
 - Life cycle, competition and room: The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword’s 50 best sellers with their price and our + £2 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.
-- Where it is read: In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together; the picture of the page follows from a second tab. Terapeak’s figures and the listing’s history are kept 6 hours, the pictures 30 days. A read is shown the moment it lands: the page looks every 6 seconds, for 5 minutes. If the picture of the page has not come within 10 minutes, or a read arrived without its day-by-day or week-by-week figures, the next Auto-fill on that listing asks again by itself.
-- Honest limits: eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak’s 50 best sellers are the keyword’s market, not only the identical product. The Demand Insights score is the extension’s own; every other figure is worked from eBay’s own tables.
+- Where it is read: In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together, in one read. Terapeak’s figures and the listing’s history are kept 6 hours, Terapeak’s graphs 30 days. A read is shown the moment it lands. Terapeak now and then answers one part of a read empty: the reader asks that part again, twice at most. If a read still arrived without its 30-day totals, its price list or its day-by-day or week-by-week figures, the page says which part is missing and the next Auto-fill on that listing asks again by itself. The photograph of eBay’s page with the extension’s panel is switched off (26 December): it kept the reader busy 15 to 20 seconds on every listing, and the page counts the same figures itself.
+- How fast (26 December): The aim is everything on the page inside 25 to 30 seconds of the press. The Terapeak reader and the supplier reader are handed their jobs the moment the eBay research knows the keyword (about 2 seconds in on a first press, no longer after the whole research). The engine writes a finished read into its job first and tidies up after answering. The page looks for a missing part every 2 seconds in the first 45 seconds. A read that has just landed is never queued a second time. What can still take longer: an AliExpress robot check on the supplier page (a person slides it), and a tab that Chrome has put to sleep, which costs the reader two extra steps.
+- Honest limits: eBay lists 90 days of purchases, and for a fast seller only its latest hundred or so: a window the list does not reach across carries a + (at least). Terapeak’s 50 best sellers are the keyword’s market, not only the identical product. The Demand Insights score out of 100 is the extension’s own and is not shown; every figure on the page is worked from eBay’s own tables.
 
 **How the brief judges**
 - Whose criteria: Built on 26 December 2026 at the owner’s request. They are reading aids, not rules of the business; the owner can change any of them.

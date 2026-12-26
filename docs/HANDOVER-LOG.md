@@ -3036,6 +3036,28 @@ window. The owner's first look is the check.
   listing's own sales equal to the extension's panel: 30 days 1, 90 days 9, 162 on record, average 9.66; ways to sell with a typed
   supplier price). The macOS suite itself was not run here.
 
+## 2026-12-26 19:47 UTC · WINDOWS · Product Hunt brief: a hollow part of a Terapeak read is asked for again; the page names the missing part
+
+- **Found on the live page right after 087097c.** Dog coat, item 395797415236: the brief was on the page 19 s after the press
+  (the wait of a minute is gone), but the read had no 30-day totals, so "Demand against crowding" said only "Not enough read yet"
+  and the 30-day tiles were empty.
+- **Cause, measured in the Terapeak tab (36 calls, 4 keywords):** Terapeak now and then answers one part "present but hollow", a
+  400-character answer with the module in it and no figures (1 of the 36 calls; it took 2.0 s against the usual 0.9 s). The retry of
+  087097c only caught a missing module and a trend without its series; totals with no figure in them passed as an answer.
+- **Fix (reader, `HA_JS.tp`):** each of the three parts of a period has its own test (totals carry "Total sold" or "Avg sold price";
+  the list has a row; the trend has a series). When some parts came whole and others hollow, the hollow ones are asked for again,
+  twice at most, after 0.7 s and 1.5 s. All three hollow is a keyword with no sales and nothing is asked again.
+- **Asked again by itself (`haTpQueue`):** a cached read without its 30-day totals, or without the price ladder for a keyword that
+  sells, queues a read at the next Auto-fill, as a read without a series already did.
+- **Page:** the period's tiles and the crowding map say that Terapeak did not give the totals with this read and that the next
+  Auto-fill asks again.
+- No table, cron or schema change. Instructions page (Product Hunt Page, "Where it is read") updated in this commit.
+- **Verified:** 7 new checks of the re-ask with a stand-in Terapeak (whole, hollow once, hollow twice, hollow for good, no sales,
+  no answer, signed out); 46 checks of the hand-over and the queue; 8 suite tests of this block under node; the new reader run in
+  the real Terapeak tab three ways: untouched (9 calls, 2.1 s, every part), with four parts withheld on purpose (15 calls, 4.1 s,
+  every part that could come back did) and on a keyword with no sales (9 calls, nothing asked again). The macOS suite itself was
+  not run here.
+
 ## 2026-12-26 21:30 UTC · WINDOWS · Local Hunting: a new page that hunts products at UK suppliers, with a stock guard and a search for a cheaper source
 
 - **Asked by the owner (26 Dec, on his 23 Dec report of 107 UK wholesalers):** a "Local Hunting" page in the portal, automatic: bring
@@ -3090,3 +3112,44 @@ window. The owner's first look is the check.
   three widths, no script error, and looked at by eye. **Not proven before this push:** the six actions on the live Engine (the
   collector's first real run follows the deploy), the macOS suite itself, and Approve on the live Hunting sheet (left for the
   owner's first click).
+
+## 2026-12-26 21:32 UTC · WINDOWS · Product Hunt page: Demand Insights composed by the portal, and everything on the page inside 25 to 30 seconds
+
+Owner, 26 Dec: "bring the Demand picture the way you brought Terapeak's: grab it into our own system and arrange it"; "the
+page gets slow, long delays, especially the second-last step"; "no pause in Terapeak; within 25 to 30 seconds at most, all the
+data on the table".
+
+- **Measured first (the readers' own records of 26 Dec):** the two readers were handed their jobs about 10 s after a first press
+  (after the whole eBay research); the Terapeak hand-over took about 3.5 s inside the engine; the page looked every 6 s; the
+  Terapeak reader lost about 14 s a listing on a photograph step it could not do (it cannot open a second tab, and Chrome blocks
+  a window the page opens by itself); the AliExpress reader's tab was put to sleep by Chrome and given a new number (10 to 60 s
+  to recover), and a robot check met by an idle picture search held hunters' Auto-fill reads for 10 minutes.
+- **Demand Insights (page, `hbHistory`):** the prime listing's own sales are laid out as the extension's panel is, counted by
+  the portal from eBay's purchase rows that arrive in the same read as Terapeak: the direction (rising, steady, falling), the
+  headline figures, exact sales, performance, and trends (a bar a UK day with its 7-day average, the price paid each day, the
+  best-selling options). The extension's score out of 100 is its own sum and is not copied.
+- **The photograph of the purchase-history page is switched off.** `af_next.py` on the reader PC sends the page's address only
+  while the empty file `data/af-history-photo-on` exists. The brief no longer waits for it (`haBrief`, the page's polling) and a
+  missing photograph no longer queues a new read (`haTpQueue`). The route `/hi/tph` and the page's picture box stay.
+- **Readers start earlier (`haEbayFill`, `huntAutofill`):** the Terapeak job and the supplier job are queued from inside the
+  eBay research the moment it knows the keyword (the listing's read and one market search), beside the competitor reads. A
+  typed phrase goes to both. The research reads the day's eBay call count once and files it once (`hiRunOf`), instead of a
+  read and a write around each of its ten or so calls.
+- **Hand-over (`haTpIngest`, `haTerapeakFields`):** the five graphs and the history record are stored side by side; the job's
+  own row is written first, then the open supplier jobs; the keyword cache, the keyword table and the typical time follow after
+  the reader has its answer (`ctx.waitUntil`).
+- **No second read of the same thing (`haTpQueue`, `huntAutofillJob`):** a read that landed seconds ago is found in its job's
+  row while the cache at this location still says "not there"; before, a press inside that minute queued the read again.
+- **Page polling:** the brief every 2 s in the first 45 s, then every 6 s, for 5 minutes; the stages every 2 s, then every 4 s.
+- **Reader PC (outside this repository):** `af_next.py`: a robot check met by a picture search pauses the picture searches
+  only; a hunter's Auto-fill job is held only when the check met that job. Both reader instructions (`af_ali_resident.md`,
+  `af_tp_resident.md`) gained a two-step recovery for a tab Chrome put to sleep; they take effect at each reader's own restart
+  (every 2 hours). No reader was restarted. The reader function reports where its seconds went (Terapeak, history).
+- No table, cron or schema change. Instructions page (Product Hunt Page; Hunting dashboard, robot check) and `docs/REBUILD.md`
+  (the reader's switch files) updated in this commit.
+- **Verified before the push:** 23 new checks with a stand-in eBay and database (the jobs are queued before the first
+  competitor read answers; one count read and one count write for nine eBay calls; the hand-over answers in 143 ms with 50 ms
+  a write; nothing queued twice); 11 checks of `af_next.py` with a stand-in engine; 47 + 11 + 7 older checks of the hand-over,
+  the queue and the brief; the calculator comparison (28,768 ways, 0 differences); 10 suite tests of this block under node; the
+  page drawn on a local copy with real data. The purchase history read by page request instead of the hidden frame was tried
+  in the real Terapeak tab and dropped: 1.6 s both ways. The macOS suite itself was not run here.

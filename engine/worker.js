@@ -489,7 +489,7 @@ export default {
         if (buf) return new Response(buf, { headers: { 'content-type': 'image/svg+xml', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' } });
         return new Response('not found', { status: 404 });
       }
-      if (new URL(req.url).pathname === '/hi/tp') { try { await haSchema(env); return await haTpReceive(env, new URL(req.url)); } catch (e) { return new Response('Terapeak hand-over failed: ' + String(e && e.message || e).slice(0, 200), { status: 400, headers: { 'content-type': 'text/plain' } }); } }
+      if (new URL(req.url).pathname === '/hi/tp') { try { await haSchema(env); return await haTpReceive(env, new URL(req.url), pr => { try { ctx.waitUntil(pr); } catch (e) { /* it runs on anyway */ } }); } catch (e) { return new Response('Terapeak hand-over failed: ' + String(e && e.message || e).slice(0, 200), { status: 400, headers: { 'content-type': 'text/plain' } }); } }
       /* the page readers the resident Claude readers import into the supplier / Terapeak tabs (one short call per page
          instead of 3–5 KB of script typed into every tool call) */
       const mj = new URL(req.url).pathname.match(/^\/hi\/js\/(ali|tp)\.mjs$/);
@@ -37726,12 +37726,21 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
      every 10 minutes at most, whatever became of the last one. */
   const item = String(itemId || '').replace(/\D/g, '');
   let needHist = false;
-  /* 26 Dec (evening): also when the listing's page picture has not come in 10 minutes after its history (the second tab
-     failed), and when the cached read arrived without one of its two series: the next press asks again by itself */
-  if (cached && item) {
-    try { const r = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); needHist = !r || (!(r.shot && r.shot.page) && !(Date.parse(r.seen || '') > Date.now() - 10 * 60000)); } catch (e) { needHist = false; }
+  /* 26 Dec (late): a read that landed seconds ago is looked up in its own job's row as well. The cache at a Cloudflare
+     location remembers "not there" for about a minute, and a press inside that minute queued the same read a second
+     time. The photograph of the history page is no longer a reason to read again: the page counts the same figures
+     itself (Demand Insights). */
+  let histHave = false, histAsked = false;
+  if (item) { try { histAsked = true; histHave = !!JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); } catch (e) { histAsked = false; } }
+  if (!cached || (histAsked && !histHave)) {
+    const j = await haJobCopy(env, haTpKey(kw).slice(6), item, Date.now());
+    if (!cached && j.tp) cached = j.tp;
+    if (j.rec) histHave = true;
   }
-  if (cached && (!cached.s730 || !cached.s90)) needHist = true;
+  if (cached && histAsked && !histHave) needHist = true;
+  /* ... and when it arrived without its 30-day totals or, for a keyword that sells, without the price ladder (Terapeak now
+     and then answers a part hollow; the reader asks again, and this covers the read where it still stayed hollow) */
+  if (cached && (!cached.s730 || !cached.s90 || !cached.r30 || (cached.r30.sold > 0 && !(cached.ladder && cached.ladder.length)))) needHist = true;
   if (cached && !needHist) return cached;
   const recent = new Date(Date.now() - 10 * 60000).toISOString();
   const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND created_at > ?2 AND ((status IN ('pending','running') AND (?3 = '' OR ebay_item = ?3)) OR (?4 = 1 AND ebay_item = ?3)) LIMIT 1").bind(kw, recent, item, needHist ? 1 : 0).first();
@@ -37786,27 +37795,32 @@ async function hiTpFor(env, kws) {
 function haRandKey() { const rnd = new Uint8Array(24); crypto.getRandomValues(rnd); return Array.from(rnd, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); }
 /* a finished Terapeak read for a kind='tp' job: into the keyword cache (6 h), into every open supplier job of that keyword
    (their boxes, chips, graph addresses and the stage time the tracker shows), and the job itself closed */
-async function haTpIngest(env, id, tpIn, note) {
+async function haTpIngest(env, id, tpIn, note, later) {
   const prev = await env.DB.prepare("SELECT status, kind, keyword, ebay_item, created_at, done_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
   if (!prev) throw new Error('SAY: Terapeak job not found');
   /* 26 Dec 2026: the prime listing's purchase-history tables ride with the Terapeak read; kept 6 hours by listing */
   const jobItem = String(prev.ebay_item || '').replace(/\D/g, '');
   /* the same record is also filed in the job's own row: the cache at a Cloudflare location remembers "not there" for
      about a minute, and the hunt page must show a read the moment it lands (haJobCopy) */
-  let histRec = null;
-  if (jobItem && tpIn && tpIn.hist && typeof tpIn.hist === 'object') {
+  const histWork = (async () => {
+    let rec = null;
+    if (!(jobItem && tpIn && tpIn.hist && typeof tpIn.hist === 'object')) return null;
     try {
       const h = haHistClean(tpIn.hist, Date.now());
-      let rec = null; try { rec = JSON.parse((await env.HOT.get('ha:hist:' + jobItem)) || 'null'); } catch (e) { rec = null; }
+      try { rec = JSON.parse((await env.HOT.get('ha:hist:' + jobItem)) || 'null'); } catch (e) { rec = null; }
       if (!rec || typeof rec !== 'object') rec = { item: jobItem };
       if (h && h.item === jobItem) { rec.hist = h; delete rec.err; } else if (!rec.hist) rec.err = String(tpIn.hist.error || 'the purchase-history page could not be read').replace(/[<>]/g, '').slice(0, 80);
       rec.seen = new Date().toISOString();
-      histRec = rec;
-      await env.HOT.put('ha:hist:' + jobItem, JSON.stringify(rec), { expirationTtl: 6 * 3600 });
-    } catch (e) { /* the Terapeak figures still land */ }
-  }
+      const out = rec;
+      try { await env.HOT.put('ha:hist:' + jobItem, JSON.stringify(rec), { expirationTtl: 6 * 3600 }); } catch (e) { /* the job's row still carries it */ }
+      return out;
+    } catch (e) { return null; /* the Terapeak figures still land */ }
+  })();
+  /* 26 Dec (owner: "all the data on the table inside 25 to 30 seconds"): the history record and the five graphs are
+     stored side by side, the job's own row is written next (the page reads it there), then the open supplier jobs of the
+     keyword; the keyword cache, the keyword table and the typical time follow after the reader has its answer */
   const f0 = {}, c0 = {};
-  const tp = await haTerapeakFields(env, tpIn, f0, c0);
+  const [histRec, tp] = await Promise.all([histWork, haTerapeakFields(env, tpIn, f0, c0)]);
   const nowIso = new Date().toISOString(), nowMs = Date.now();
   /* the typical Terapeak time = from the reader taking the job (done_at holds the claim time) to its numbers landing;
      a job queued at paste time and read later must not count the hunter's own typing */
@@ -37815,12 +37829,6 @@ async function haTpIngest(env, id, tpIn, note) {
   await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
     .bind(id, tp ? 'done' : 'error', nowIso, JSON.stringify({ fields: {}, src: {}, tp, rec: histRec || undefined }), String(note || '').slice(0, 300)).run();
   if (tp) {
-    try { await env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
-    /* 22 Dec: every Terapeak read is kept per keyword (seasons, deep research, the keyword list show it) */
-    /* 26 Dec: without the series and the price ladder — they serve the hunt page's brief from the 6-hour cache, and this
-       table is read 300 keywords at a time */
-    try { await ensureHiSchema(env); await env.DB.prepare('INSERT INTO hi_tp (kw, at, json) VALUES (?1, ?2, ?3) ON CONFLICT(kw) DO UPDATE SET at = ?2, json = ?3').bind(String(prev.keyword || '').toLowerCase().trim().slice(0, 80), nowIso, JSON.stringify(Object.assign({}, tp, { s90: undefined, s730: undefined, ladder: undefined }))).run(); } catch (e) { /* the 6-hour cache still has it */ }
-    await haTypicalNote(env, 'tp', tpMs);
     const recent = new Date(nowMs - 30 * 60000).toISOString();
     const sib = await env.DB.prepare("SELECT id, result_json, created_at FROM ha_jobs WHERE kind = 'ali' AND keyword = ?1 AND created_at > ?2").bind(prev.keyword, recent).all();
     for (const s of (sib.results || [])) {
@@ -37832,9 +37840,20 @@ async function haTpIngest(env, id, tpIn, note) {
       await env.DB.prepare('UPDATE ha_jobs SET result_json = ?2 WHERE id = ?1').bind(s.id, JSON.stringify(o)).run();
     }
   }
-  /* a job that names a listing keeps its token until the picture of the listing's history page has come in (POST
-     /hi/tph deletes it), or it lapses by itself within the hour */
-  if (!jobItem || !tp) { try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* none */ } }
+  const rest = (async () => {
+    if (tp) {
+      try { await env.HOT.put(haTpKey(prev.keyword), JSON.stringify(tp), { expirationTtl: 6 * 3600 }); } catch (e) { /* best effort */ }
+      /* 22 Dec: every Terapeak read is kept per keyword (seasons, deep research, the keyword list show it) */
+      /* 26 Dec: without the series and the price ladder — they serve the hunt page's brief from the 6-hour cache, and this
+         table is read 300 keywords at a time */
+      try { await ensureHiSchema(env); await env.DB.prepare('INSERT INTO hi_tp (kw, at, json) VALUES (?1, ?2, ?3) ON CONFLICT(kw) DO UPDATE SET at = ?2, json = ?3').bind(String(prev.keyword || '').toLowerCase().trim().slice(0, 80), nowIso, JSON.stringify(Object.assign({}, tp, { s90: undefined, s730: undefined, ladder: undefined }))).run(); } catch (e) { /* the 6-hour cache still has it */ }
+      try { await haTypicalNote(env, 'tp', tpMs); } catch (e) { /* the "usually" time keeps its last value */ }
+    }
+    /* a job that names a listing keeps its token until the picture of the listing's history page has come in (POST
+       /hi/tph deletes it), or it lapses by itself within the hour */
+    if (!jobItem || !tp) { try { await env.HOT.delete('ha:tpt:' + id); } catch (e) { /* none */ } }
+  })().catch(() => { /* the read itself has landed */ });
+  if (typeof later === 'function') later(rest); else await rest;
   return { job_id: id, status: tp ? 'done' : 'error', kind: 'tp', ms: tpMs };
 }
 /* the engine-served page readers (source: m98m-supplier-reader\hi_js\*.mjs, embedded verbatim) */
@@ -38196,20 +38215,27 @@ async function one(kw, days) {
   const now = Date.now();
   const q = 'marketplace=EBAY-GB&keywords=' + enc(kw) + '&dayRange=' + days + '&endDate=' + now + '&startDate=' + (now - days * 864e5) +
     '&categoryId=0&offset=0&limit=50&tabName=SOLD&tz=Europe%2FLondon';
-  /* a part that comes back empty is asked for once more (26 Dec: one read in a few arrived without its 90-day series) */
-  const get = async (mod, type, extra, full) => {
-    for (let k = 0; k < 2; k++) {
-      const r = await fetch('/sh/research/api/search?' + q + '&modules=' + mod + (extra || ''), { credentials: 'include' });
-      if (r.status === 401 || r.status === 403 || /signin/.test(r.url)) throw new Error('signed out');
-      const t = await r.text();
-      const m = t.split('\n').filter((s) => s.trim()).map((s) => { try { return JSON.parse(s); } catch (e) { return null; } }).filter((x) => x && x._type === type)[0] || null;
-      if ((m && (!full || full(m))) || k) return m;
-      await sleep(700);
-    }
-    return null;
+  /* Terapeak now and then answers a part "present but hollow" (26 Dec, measured: about 1 call in 30, a 400-character
+     answer with no figures in it; one read arrived without its 90-day series, another without its 30-day totals).
+     When some parts of a period came whole and others hollow, the hollow ones are asked for again, twice at most,
+     after 0.7 s and 1.5 s. All three hollow is a keyword with no sales: nothing is asked again. */
+  const ask = async (mod, type, extra) => {
+    const r = await fetch('/sh/research/api/search?' + q + '&modules=' + mod + extra, { credentials: 'include' });
+    if (r.status === 401 || r.status === 403 || /signin/.test(r.url)) throw new Error('signed out');
+    const t = await r.text();
+    return t.split('\n').filter((s) => s.trim()).map((s) => { try { return JSON.parse(s); } catch (e) { return null; } }).filter((x) => x && x._type === type)[0] || null;
   };
+  const told = (m) => (m.sections || []).some((s) => (s.dataItems || []).some((di) => /^(Total sold|Avg sold price)$/.test(T(di.header)) && T(di.value) !== ''));
+  const listed = (m) => (m.results || []).length > 0;
   const drawn = (m) => { const s = (m.series || []).find((x) => x.id === 'quantity'); return !!(s && s.data && s.data.length > 1); };
-  const [agg, sr, mt] = await Promise.all([get('aggregates', 'ResearchAggregateModule'), get('searchResults', 'SearchResultsModule', '&sorting=-itemssold'), get('metricsTrends', 'MetricsTrendsModule', '', drawn)]);
+  const parts = [['aggregates', 'ResearchAggregateModule', '', told], ['searchResults', 'SearchResultsModule', '&sorting=-itemssold', listed], ['metricsTrends', 'MetricsTrendsModule', '', drawn]];
+  let got = await Promise.all(parts.map((p) => ask(p[0], p[1], p[2])));
+  const whole = (i) => !!(got[i] && parts[i][3](got[i]));
+  for (let k = 0; k < 2 && parts.some((p, i) => !whole(i)) && parts.some((p, i) => whole(i)); k++) {
+    await sleep(k ? 1500 : 700);
+    got = await Promise.all(parts.map((p, i) => whole(i) ? got[i] : ask(p[0], p[1], p[2]).then((m) => (m && p[3](m)) ? m : (got[i] || m))));
+  }
+  const [agg, sr, mt] = got;
   const kv = {};
   for (const s of ((agg && agg.sections) || [])) for (const di of (s.dataItems || [])) kv[T(di.header)] = T(di.value);
   const range = String(kv['Sold price range'] || '').split(/\s+-\s+/);
@@ -38450,12 +38476,16 @@ export async function run(kw, job, tok) {
   if (!kw) return JSON.stringify({ error: 'no keyword' });
   if (!/\/sh\/research/.test(location.pathname)) return JSON.stringify({ error: 'not on Terapeak' });
   try {
-    const hp = item ? hist(item).catch(() => null) : Promise.resolve(null);
+    const t0 = Date.now(); let tH = 0;
+    const hp = item ? hist(item).catch(() => null).then((x) => { tH = Date.now() - t0; return x; }) : Promise.resolve(null);
     const [r30, r90, r730] = await Promise.all([one(kw, 30), one(kw, 90), one(kw, 730)]);
+    const tT = Date.now() - t0;
     const out = { keyword: kw, r30, r90, r730 };
     const h = await Promise.race([hp, sleep(14000).then(() => null)]);
     if (h) out.hist = h;
-    if (job && tok) return await send(out, job, tok);
+    /* where the seconds went, for whoever reads the reader's log */
+    const took = ' \u00b7 terapeak ' + tT + ' ms' + (item ? ', history ' + (h ? tH + ' ms' : 'not read') : '');
+    if (job && tok) return (await send(out, job, tok)) + took;
     return JSON.stringify(out);
   } catch (e) {
     const err = { error: String(e && e.message || e) };
@@ -38467,7 +38497,7 @@ export async function run(kw, job, tok) {
 };
 /* GET /hi/tp?job=<id>&t=<token>&d=<base64 gzip JSON> — the Terapeak tab's own hand-over (top-level navigation is the one
    channel the Seller Hub page policy leaves open); answers with a page that goes straight back to Terapeak */
-async function haTpReceive(env, url) {
+async function haTpReceive(env, url, later) {
   const back = 'https://www.ebay.co.uk/sh/research';
   /* via=img: the tab asked as an image request and stays on Terapeak — the answer is a 1×1 gif whatever happened */
   const asImg = url.searchParams.get('via') === 'img';
@@ -38490,7 +38520,7 @@ async function haTpReceive(env, url) {
     if (o && o.error) note = String(o.error).slice(0, 200); else tp = o;
   } catch (e) { note = 'Terapeak hand-over could not be read: ' + String(e && e.message || e).slice(0, 120); }
   if (note === 'signed out') note = 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again';
-  const r = await haTpIngest(env, id, tp, note);
+  const r = await haTpIngest(env, id, tp, note, later);
   return page('Terapeak read for job ' + id + ' received (' + r.status + ') — back to Terapeak…');
 }
 /* one report into a supplier job — from reader.py (huntAutofillReport) or from the AliExpress page itself (POST /hi/af):
@@ -38686,10 +38716,10 @@ async function haTradingRead(env, id) {
   }
   throw lastErr || new Error('GetItem: no seller token');
 }
-async function haItemRead(env, id) {
+async function haItemRead(env, id, run) {
   let j, sold = -1, variations = 1;
   try {
-    j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: id });
+    j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: id }, run);
     const a = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
     if (a && a.estimatedSoldQuantity != null) sold = Number(a.estimatedSoldQuantity) || 0;
   } catch (e1) {
@@ -38701,7 +38731,7 @@ async function haItemRead(env, id) {
     }
   }
   if (!j) {
-    const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: id });
+    const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: id }, run);
     const items = Array.isArray(g.items) ? g.items : [];
     if (!items.length) throw new Error('SAY: eBay returned no variations for listing ' + id);
     j = items[0]; variations = items.length; sold = 0;
@@ -38735,10 +38765,18 @@ function haDraftTitle(prime, kw) {
   for (const w of words) { const lw = w.toLowerCase(); if (!w || seen[lw]) continue; seen[lw] = 1; if ((out.join(' ') + ' ' + w).trim().length > 80) break; out.push(w); }
   return out.join(' ');
 }
-async function haEbayFill(env, ebayUrl) {
+async function haEbayFill(env, ebayUrl, onKeyword) {
+  /* 26 Dec: the day's count of eBay calls is read once at the start and filed once at the end of the research, and the
+     application token is fetched once, instead of a database read, a cache read and a database write around every one
+     of its ten or so calls (the same way the hourly jobs count, 25 Dec) */
+  const b = await hiBudget(env), run = hiRunOf(b, b.cap);
+  try { return await haEbayFillRun(env, ebayUrl, onKeyword, run); }
+  finally { try { await hiRunFlush(env, run); } catch (e) { /* the count is filed with the next research */ } }
+}
+async function haEbayFillRun(env, ebayUrl, onKeyword, run) {
   const id = haItemId(ebayUrl);
   if (!id) throw new Error('SAY: that eBay link has no item number — paste the listing link (ebay.co.uk/itm/…)');
-  const p = await haItemRead(env, id);
+  const p = await haItemRead(env, id, run);
   /* 20 Dec: the listing's own brand (eBay's brand aspect, e.g. "Oliver Kitchen") never enters the keyword — Terapeak
      researched "oliver kitchen ice cube", one seller's brand, instead of the product */
   const brandToks = hiTokens(p.brand || '');
@@ -38748,7 +38786,7 @@ async function haEbayFill(env, ebayUrl) {
   const q = primeToks.slice(0, 6).join(' ');
   const params = { q, limit: 100 };
   if (p.cat_id) params.category_ids = p.cat_id;
-  const s1 = await hiBrowse(env, 'item_summary/search', params);
+  const s1 = await hiBrowse(env, 'item_summary/search', params, run);
   const sums = Array.isArray(s1.itemSummaries) ? s1.itemSummaries : [];
   /* main keyword (19 Dec: "automatic rolling" won for a cat toy ball — adjectives shared by every title beat the noun).
      Now the keyword must hold the PRODUCT NOUN: a word of the eBay category's own name (Toys → toy), else the title word
@@ -38778,14 +38816,18 @@ async function haEbayFill(env, ebayUrl) {
   }
   if (!kw && heads.length) { const i = scan.indexOf(heads[0]); kw = scan.slice(Math.max(0, i - 1), i + 1).join(' '); }
   if (!kw) kw = primeToks.slice(0, 3).join(' ');
-  const s2p = hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }).catch(() => ({}));   /* runs alongside the reads below */
+  /* 26 Dec (owner: "all the data on the table inside 25 to 30 seconds"): the caller's two readers (Terapeak, the main
+     supplier) start here, the moment the keyword is known, beside the competitor reads below and not after them. On a
+     first press that is about 2 seconds in instead of about 9. */
+  const early = typeof onKeyword === 'function' ? Promise.resolve().then(() => onKeyword(id, kw, p)).then(() => null, e => e || new Error('the readers could not be started')) : null;
+  const s2p = hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run).catch(() => ({}));   /* runs alongside the reads below */
   /* serious sellers of THIS item: titles that match the prime's closely */
   const similar = sums.map(it => ({ it, sim: hiSim(primeToks, hiTokens(it.title), null) }))
     .filter(x => x.sim >= 0.55 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
   const reads = [{ id, title: p.title, price: p.price, sold: p.sold, url: p.url }];
   /* the competitor reads run side by side — one after another they took 15 s+ on variation listings */
   const ids = similar.slice(0, 6).map(x => String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '')).filter(Boolean);
-  const got = await Promise.all(ids.map(lid => haItemRead(env, lid).then(r => ({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url })).catch(() => null)));
+  const got = await Promise.all(ids.map(lid => haItemRead(env, lid, run).then(r => ({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url })).catch(() => null)));
   for (const g of got) if (g) reads.push(g);
   const total = Number((await s2p).total) || 0;
   const selling = reads.filter(r => r.sold > 0 && r.price > 0);
@@ -38832,6 +38874,7 @@ async function haEbayFill(env, ebayUrl) {
     'E-Bey Caluclator + £4': [['Prime listing', p.url]],
     'Image Link': p.image ? [['Image', p.image]] : [],
   };
+  if (early) { const startErr = await early; if (startErr) throw startErr; }
   return { item_id: id, fields, src, prime: p, keyword: kw, top3sum, similar: similar.length, reads: reads.length,
     notes: ['Sold counts are eBay\u2019s own per-listing totals (all time), not Terapeak\u2019s 30 days.', 'Proposed price is set against the prime competitor (' + haMoney(p.price) + ') — check the profit card before submitting.'] };
 }
@@ -38911,17 +38954,20 @@ async function haTerapeakFields(env, tpIn, f, chips) {
   };
   const kept = r => (r && typeof r === 'object' && r.derived) ? Object.assign(clean(r, 0) || {}, { derived: true }) : null;   /* a read that was already cleaned keeps its cut views */
   tp.r60 = cut(tp.r90, 60, 1) || kept(tpIn.r60); tp.r365 = cut(tp.r730, 52, 7) || kept(tpIn.r365);
+  /* 26 Dec: the five graphs are stored side by side; one after another they held every read back about a second */
+  const stored = [];
   for (const [rk, label] of [['r30', 'Last 30 days'], ['r60', 'Last 60 days'], ['r90', 'Last 90 days'], ['r365', 'Last 12 months'], ['r730', 'Last 2 years']]) {
     const r = tp[rk];
     if (!r || !r.series) continue;
     try {
       const rnd = new Uint8Array(24); crypto.getRandomValues(rnd);
       const key = Array.from(rnd, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-      await env.HOT.put('ha:img:' + key, haTpSvg(r.series, label, tp.keyword));
-      r.img = 'https://m98m-engine.m98m786.workers.dev/hi/img/' + key + '.svg';
-    } catch (e) { /* a graph that cannot be stored leaves its box for the hunter */ }
+      const svg = haTpSvg(r.series, label, tp.keyword);
+      stored.push(env.HOT.put('ha:img:' + key, svg).then(() => { r.img = 'https://m98m-engine.m98m786.workers.dev/hi/img/' + key + '.svg'; }, () => { /* a graph that cannot be stored leaves its box for the hunter */ }));
+    } catch (e) { /* a graph that cannot be drawn leaves its box for the hunter */ }
     delete r.series;
   }
+  if (stored.length) await Promise.all(stored);
   const g = n => n == null ? '' : Math.round(n).toLocaleString('en-GB');
   const m = n => n == null ? '' : '£' + Number(n).toFixed(2);
   const tchip = (lbl, r) => r && r.url ? [lbl, r.url] : null;
@@ -39503,9 +39549,9 @@ async function haBrief(env, p, user) {
   let tp = null, rec = null;
   if (kw) { try { tp = JSON.parse((await env.HOT.get(haTpKey(kw))) || 'null'); } catch (e) { tp = null; } }
   if (okItem) { try { rec = JSON.parse((await env.HOT.get('ha:hist:' + item)) || 'null'); } catch (e) { rec = null; } }
-  /* asked only while something is still missing: no Terapeak read, no history, or a history of the last 5 minutes whose
-     page picture has not come yet */
-  if ((kw && !tp) || (okItem && (!rec || (!(rec.shot && rec.shot.page) && Date.parse(rec.seen || '') > now - 5 * 60000)))) {
+  /* asked only while something is still missing: no Terapeak read or no history (the photograph of the history page
+     is not waited for: the page counts the same figures itself) */
+  if ((kw && !tp) || (okItem && !rec)) {
     const j = await haJobCopy(env, kw, okItem ? item : '', now);
     if (!tp && j.tp) tp = j.tp;
     if (j.rec && (!rec || String(j.rec.seen || '') > String(rec.seen || ''))) rec = j.rec;
@@ -54005,20 +54051,49 @@ const ROUTES = {
       const ali = String(p.ali_url || '').trim();
       const pid = (ali.match(/\/item\/(?:[^\/]*\/)?(\d{7,})/) || ali.match(/(\d{12,})/) || [])[1] || '';
       if (ali && !pid) throw new Error('SAY: that AliExpress link has no product number — paste the item link (aliexpress.com/item/…)');
+      /* 20 Dec (owner: "a Terapeak box where we put the exact word we want researched — it formulates all its research
+         on that"): a phrase the hunter typed replaces the portal's pick for Terapeak, the keyword boxes and the title
+         draft; the portal's own pick stays in the notes so the two can be compared. Not written to the 6-hour cache. */
+      const kwTyped = String(p.kw || '').replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
+      const typedFor = kw0 => !!kwTyped && kwTyped.split(' ').length <= 6 && kwTyped !== kw0;
+      const who = String(ctx.email || ctx.user.email || '').slice(0, 80);
+      /* 20 Dec: Terapeak starts the moment the keyword is known — at paste time, before the AliExpress link is in — and a
+         keyword read in the last 6 hours answers from the cache, so the graphs are usually there at the press.
+         20 Dec (owner: "all data within seconds of one click"): the form starts the supplier read the moment both links are
+         pasted; the press that follows (or a re-paste) gets that same job back instead of queueing a second read.
+         26 Dec (owner: "inside 25 to 30 seconds"): both start from inside the eBay research, as soon as it knows the
+         keyword (haEbayFill's onKeyword), so the two readers work beside the competitor reads and not after them. */
+      let tp = null, job = null, started = false;
+      const start = async (itemId, kw0, prime) => {
+        started = true;
+        const kw = typedFor(kw0) ? kwTyped : kw0;
+        try { tp = await haTpQueue(ctx.env, who, itemId, kw, prime.title); } catch (e) { tp = null; }
+        if (!pid) return;
+        const aliUrl = 'https://www.aliexpress.com/item/' + pid + '.html';
+        try {
+          const since = new Date(Date.now() - 30 * 60000).toISOString();
+          const ex = await ctx.env.DB.prepare("SELECT id, status, created_at FROM ha_jobs WHERE kind = 'ali' AND ebay_item = ?1 AND ali_url = ?2 AND keyword = ?3 AND created_at > ?4 AND status <> 'error' ORDER BY id DESC LIMIT 1")
+            .bind(itemId, aliUrl, kw, since).first();
+          if (ex) job = { id: ex.id, status: ex.status, created_at: ex.created_at, reused: true };
+        } catch (e) { job = null; }
+        if (job) return;
+        const now = new Date().toISOString();
+        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',?10,\'\',\'ali\')')
+          .bind(who, itemId, aliUrl, kw, String(prime.title || '').slice(0, 200), prime.price, prime.desc, haDraftTitle(prime.title, kw), now,
+            JSON.stringify({ fields: {}, src: {}, tp, stages: tp ? { tp: { at: now, ms: 0, cached: true } } : {} })).run();
+        job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
+      };
       /* 19 Dec (owner: "Yes, cache it"): one listing's eBay research is kept 6 hours, so a repeat press — a second
          hunter, a retry, a re-paste — answers at once instead of spending ~9 s and ~8 eBay calls again */
       const ck = 'ha:fill2:' + haItemId(p.ebay_url);   /* fill2: carries the source chips */
       let r = null;
       if (haItemId(p.ebay_url)) { try { const c = await ctx.env.HOT.get(ck); if (c) { r = JSON.parse(c); r.cached = true; } } catch (e) { r = null; } }
       if (!r) {
-        r = await haEbayFill(ctx.env, p.ebay_url);
+        r = await haEbayFill(ctx.env, p.ebay_url, start);
         try { await ctx.env.HOT.put(ck, JSON.stringify(r), { expirationTtl: 6 * 3600 }); } catch (e) { /* cache is best-effort */ }
       }
-      /* 20 Dec (owner: "a Terapeak box where we put the exact word we want researched — it formulates all its research
-         on that"): a phrase the hunter typed replaces the portal's pick for Terapeak, the keyword boxes and the title
-         draft; the portal's own pick stays in the notes so the two can be compared. Not written to the 6-hour cache. */
-      const kwTyped = String(p.kw || '').replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
-      if (kwTyped && kwTyped.split(' ').length <= 6 && kwTyped !== r.keyword) {
+      if (!started) await start(r.item_id, r.keyword, r.prime);
+      if (typedFor(r.keyword)) {
         r = Object.assign({}, r, { fields: Object.assign({}, r.fields), src: Object.assign({}, r.src || {}), notes: (r.notes || []).slice(), own_keyword: r.keyword });
         const encK = s => encodeURIComponent(s).replace(/%20/g, '+');
         let total = 0; try { total = Number((await hiBrowse(ctx.env, 'item_summary/search', { q: kwTyped, limit: 1 })).total) || 0; } catch (e) { total = 0; }
@@ -54032,29 +54107,6 @@ const ROUTES = {
         r.keyword = kwTyped;
       }
       if (pid) r.fields['Product Link 1 Main supplier'] = 'https://www.aliexpress.com/item/' + pid + '.html';
-      /* 20 Dec: Terapeak starts the moment the keyword is known — at paste time, before the AliExpress link is in — and a
-         keyword read in the last 6 hours answers from the cache, so the graphs are usually there at the press */
-      const who = String(ctx.email || ctx.user.email || '').slice(0, 80);
-      let tp = null;
-      try { tp = await haTpQueue(ctx.env, who, r.item_id, r.keyword, r.prime.title); } catch (e) { tp = null; }
-      let job = null;
-      /* 20 Dec (owner: "all data within seconds of one click"): the form starts the supplier read the moment both links are
-         pasted; the press that follows (or a re-paste) gets that same job back instead of queueing a second read */
-      if (pid) {
-        try {
-          const since = new Date(Date.now() - 30 * 60000).toISOString();
-          const ex = await ctx.env.DB.prepare("SELECT id, status, created_at FROM ha_jobs WHERE kind = 'ali' AND ebay_item = ?1 AND ali_url = ?2 AND keyword = ?3 AND created_at > ?4 AND status <> 'error' ORDER BY id DESC LIMIT 1")
-            .bind(r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, since).first();
-          if (ex) job = { id: ex.id, status: ex.status, created_at: ex.created_at, reused: true };
-        } catch (e) { job = null; }
-      }
-      if (pid && !job) {
-        const now = new Date().toISOString();
-        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',?10,\'\',\'ali\')')
-          .bind(who, r.item_id, 'https://www.aliexpress.com/item/' + pid + '.html', r.keyword, r.prime.title.slice(0, 200), r.prime.price, r.prime.desc, r.fields['Title'], now,
-            JSON.stringify({ fields: {}, src: {}, tp, stages: tp ? { tp: { at: now, ms: 0, cached: true } } : {} })).run();
-        job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
-      }
       if (pid) r.src = Object.assign({}, r.src || {}, { 'Product Link 1 Main supplier': [['AliExpress page', 'https://www.aliexpress.com/item/' + pid + '.html']] });
       /* a cached Terapeak (already cleaned and drawn) writes its boxes right now, at the press */
       r.src = r.src || {};
@@ -54118,7 +54170,8 @@ const ROUTES = {
       let tpJob = null;
       if (row.keyword) {
         try { const tj = await ctx.env.DB.prepare("SELECT status, created_at, done_at FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 ORDER BY id DESC LIMIT 1").bind(row.keyword).first(); if (tj) tpJob = tj; } catch (e) { tpJob = null; }
-        if (!tp) { try { const c = await ctx.env.HOT.get(haTpKey(row.keyword)); if (c) { tp = JSON.parse(c); const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); Object.assign(fields, f2); res.src = Object.assign({}, res.src || {}, c2); if (!stages.tp) stages.tp = { at: new Date().toISOString(), ms: Date.now() - Date.parse(row.created_at), cached: true }; } } catch (e) { /* none */ } }
+        /* 26 Dec: a read that landed seconds ago is taken from its own job's row when the cache still says "not there" */
+        if (!tp) { try { let c = await ctx.env.HOT.get(haTpKey(row.keyword)); if (!c && tpJob && tpJob.status === 'done') { const jc = await haJobCopy(ctx.env, haTpKey(row.keyword).slice(6), '', Date.now()); if (jc.tp) c = JSON.stringify(jc.tp); } if (c) { tp = JSON.parse(c); const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); Object.assign(fields, f2); res.src = Object.assign({}, res.src || {}, c2); if (!stages.tp) stages.tp = { at: new Date().toISOString(), ms: Date.now() - Date.parse(row.created_at), cached: true }; } } catch (e) { /* none */ } }
       }
       let robotHold = ''; try { robotHold = (await ctx.env.HOT.get('ha:robot')) || ''; } catch (e) { robotHold = ''; }
       return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env), robot_hold: robotHold };
