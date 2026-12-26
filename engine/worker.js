@@ -39593,6 +39593,11 @@ const LH_BLOCKS = [15.99, 30, 45, 60, 75, 90, 105];   /* the top of each cost bl
 const LH_SHOW_AT = 70;            /* a product that fulfils 70% of the rules is shown */
 const LH_CARE_CAP = 60;           /* a brand or a "care" policy word keeps a product out of the main list */
 const LH_PARCEL_GUESS = 3.99;     /* one small parcel, where a supplier does not state its price: flagged, and Approve stays closed */
+/* The rough profit the office PC files a matched product from. Below nought on purpose (owner, 26 Dec 2026: "if the
+   first supplier is not profitable, search further; someone must be selling it at a price where we are profitable"):
+   a product that makes a loss from this supplier is filed too, with its eBay sales, so that one that sells well is
+   handed to the search for a cheaper source. A parcel price alone moves a cost by up to £17 between two UK suppliers. */
+const LH_FILE_FROM = -10;
 const LH_ZONES = { critical: 10, red: 20, amber: 50 };   /* units left at the supplier */
 const LH_STALE_HOURS = 26;        /* the collector is hourly; a day and two hours of silence is a stopped part */
 const LH_SUP_STATES = ['found', 'written', 'replied', 'yes', 'account', 'connected', 'tested', 'live', 'out'];
@@ -40113,7 +40118,7 @@ async function lhQueue(env) {
   const watch = (w.results || []).map(r => { const f = lhJson(r.facts); return { id: r.id, supplier: r.supplier, url: f.url || '', sku: f.sku || '', zone: r.zone || '', read_at: r.read_at || '' }; });
   const edited = (e.results || []).map(r => { const f = lhJson(r.edited); delete f._state; delete f.account_login; delete f.note; return { id: r.id, facts: f }; }).filter(x => Object.keys(x.facts).length);
   const eye = (y.results || []).map(r => { const f = lhJson(r.facts); return { id: r.id, sup_img: f.img || '', ebay_img: (f.prime && f.prime.img) || '' }; }).filter(x => x.sup_img && x.ebay_img);
-  return { watch, edited, eye, seek, ids: n ? Number(n.n) || 0 : 0, rules: { blocks_top: LH_BLOCKS[LH_BLOCKS.length - 1], file_from: 0 }, at: new Date().toISOString() };
+  return { watch, edited, eye, seek, ids: n ? Number(n.n) || 0 : 0, rules: { blocks_top: LH_BLOCKS[LH_BLOCKS.length - 1], file_from: LH_FILE_FROM }, at: new Date().toISOString() };
 }
 /* a supplier as the page draws it */
 function lhSupOut(row, counts, mgmt) {

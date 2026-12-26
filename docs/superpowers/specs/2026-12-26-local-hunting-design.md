@@ -133,7 +133,7 @@ was created. `self` = 1 when the supplier itself is among the eBay sellers. The 
 ### What the PC asks: `lhQueue` (key-guarded)
 
 Answer: `{ watch: [ { id, supplier, url, sku, zone, read_at } ], edited: [ { id, facts } ], eye: [ { id, sup_img, ebay_img } ],
-ids: n, rules: { blocks_top: 105, file_from: 0 } }` (`file_from` 0: every matched product is filed, also one that does not pay, so a cheaper source can be looked for). `watch` = products in `short`, `sent` or `listed`; `edited` = the
+ids: n, rules: { blocks_top: 105, file_from: -10 } }` (`file_from` -10, `LH_FILE_FROM`: a matched product is filed down to a rough loss of £10 an order, so one that sells well and does not pay here can be handed to the search for a cheaper source). `watch` = products in `short`, `sent` or `listed`; `edited` = the
 passport fields people set on the page (they win on the PC too); `eye` = pairs whose photo still needs a look.
 
 ### What the page asks
@@ -212,7 +212,8 @@ One hourly hidden Windows task. Each run:
 3. eBay matching for products inside the blocks, newest and never-matched first, within a daily call cap (3,500):
    one search by title (UK, new, fixed price), the full read of the best same-title sellers, pack size compared,
    "their price" by the rule, the photos compared by hash. A product is filed when it has at least one same-title
-   seller, whether or not it pays (`file_from` 0, so that a cheaper source can be looked for; see section 10).
+   seller, whether or not it pays, down to a rough loss of £10 an order (`file_from` -10, so that a cheaper source can be
+   looked for; see section 10).
 4. Stock guard readings for the watch list by zone cadence.
 5. Photo looks for pairs still "to check" (the same look as the Hunting photo check).
 6. `lhFile`, in parts. Then a one-line log. The Engine notices a silent collector (26 hours) and rings once a day.

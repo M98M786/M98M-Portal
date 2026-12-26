@@ -3197,3 +3197,21 @@ reader PC got one change.
   far do not overlap).
 - **Open for the owner:** most products sit under 70 until their supplier's VAT basis, parcel price and eBay permission are confirmed
   on the Suppliers tab; supplier accounts (he types each password himself); the daily e-mail to suppliers.
+
+## 2026-12-26 22:55 UTC · WINDOWS · Local Hunting: suppliers' real terms read from their own pages; loss-makers that sell also go to the cheaper-source search
+
+- **Suppliers' terms (office PC, not in the repo):** the delivery, returns, VAT and reselling pages of the 79 suppliers with a readable
+  feed were read through the collector's own polite reader (robots.txt obeyed, nobody contacted, no log-in). Facts recorded for 76
+  (`discovery\terms_read.json`, each fact with the page it was read on): VAT basis 34, the price of one parcel 50 (10 free), delivery
+  days 49, returns 73, eBay 15 (11 allow, 4 forbid), single orders 20, minimum order 34. The registry lays them over the report and
+  discovery facts and under a person's edits. The 22:27 UTC run filed them: 76 suppliers written, 107 products changed. Real parcel
+  prices run from free to £16.79 for one small order, so the assumed £3.99 was wrong in both directions.
+- **Engine:** `lhQueue.rules.file_from` is now `LH_FILE_FROM` = -10 (it was 0). Until now the office PC dropped a matched product that
+  made a rough loss, before reading how it sells; such a product is the plainest case of "someone sells it cheaper". It is now filed
+  with its eBay sales, the Engine marks it as not paying, and with 5 or more sold it goes to "Cheaper supplier wanted". No table, cron
+  or schema change. Instructions page (Local Hunting, the eBay look-up step) and the design document updated in this commit.
+- **Cost of it:** about one and a half more eBay calls for each such product (about a quarter of the matched ones), inside the same
+  3,500 a day.
+- **Verified:** 70 checks of the Engine block under node (one new: the rule handed to the office PC); the suite under node with the
+  same failing set as main; the collector's 383 unit tests; the 22:27 run's log.
+
