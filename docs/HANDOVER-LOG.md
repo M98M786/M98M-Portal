@@ -3153,3 +3153,29 @@ data on the table".
   the queue and the brief; the calculator comparison (28,768 ways, 0 differences); 10 suite tests of this block under node; the
   page drawn on a local copy with real data. The purchase history read by page request instead of the hidden frame was tried
   in the real Terapeak tab and dropped: 1.6 s both ways. The macOS suite itself was not run here.
+
+## 2026-12-26 21:54 UTC · WINDOWS · Product Hunt page: the speed work measured live; the readers poll 9 minutes at a time
+
+Live, on the portal, signed in as the owner, three listings never read before (commit 311a386, build 20261226-2132). No code
+of the portal changed in this entry: the instructions page, the rebuild notes and this log record what was measured, and the
+reader PC got one change.
+
+- **Run 3 (car battery tester), nothing in the way: 29 s in all.** eBay boxes 5 s; Terapeak, Demand Insights and the two
+  answers on the page 20 s (the engine had the read at 16 s); supplier price and image 20 s; title and description 29 s. The
+  jobs were queued 3 s after the press (before: about 9 s) and the hand-over took 1.3 s (before: about 4 s).
+- **Run 1 (wind-up torch): 1:28.** Both readers were between two polls: queued at 3 s, handed at 32 s. The reader's own
+  records show the gap: a poll ended at 21:37:59 and the next one began at 21:38:33.
+- **Run 2 (heated gloves): 1:11.** Terapeak and Demand Insights at 29 s (the first hand-over attempt failed and the reader
+  sent it again by itself, 4 s); the AliExpress reader was in its 2-hourly restart and took the job 49 s after it was queued.
+- **Why the gap was that long:** the office PC has 8 GB of memory and 21.6 GB committed (28 Claude processes, 36 Chrome, 24
+  Edge). The readers' steps wait on the disk: 3 to 38 s between a tool answer and the next step, in both readers at the same
+  moments. The page's own code is not the cause: a press runs 6 ms and Clear 77 ms of script, measured in the page.
+- **Reader PC (outside this repository):** `af_next.py <lane> 540` waits up to 540 s for a job instead of 80, so the gap
+  between two polls comes once in 9 minutes instead of once in 80 seconds, and an idle reader takes about 7 turns an hour
+  instead of 40. Both reader instructions ask for it with the Bash tool's timeout at 600000; each takes effect at that
+  reader's own restart. Only the newest poll of a lane may claim a job (`data/af-poll-<lane>`), so a poll cut off by its
+  caller cannot take a job nobody reads. 16 checks with a stand-in engine; no reader was restarted.
+- **Not changed, and why:** the 2-hourly restart (about 45 s deaf a lane) lives in the watcher, which runs from logon and
+  was not restarted; the memory of the office PC is the owner's to decide.
+- No table, cron, schema or engine change. Instructions page (Product Hunt Page, "How fast", "What makes a run slower") and
+  `docs/REBUILD.md` (the reader's wait and its poll mark) updated in this commit.
