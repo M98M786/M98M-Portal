@@ -3035,3 +3035,58 @@ window. The owner's first look is the check.
   hand-over from the eBay history page reached the Engine; the live page checked before the fix (both answers, five periods, the
   listing's own sales equal to the extension's panel: 30 days 1, 90 days 9, 162 on record, average 9.66; ways to sell with a typed
   supplier price). The macOS suite itself was not run here.
+
+## 2026-12-26 21:30 UTC · WINDOWS · Local Hunting: a new page that hunts products at UK suppliers, with a stock guard and a search for a cheaper source
+
+- **Asked by the owner (26 Dec, on his 23 Dec report of 107 UK wholesalers):** a "Local Hunting" page in the portal, automatic: bring
+  the products of UK suppliers, look each up on eBay, show the ones worth selling in the Hunting page's form with the Terapeak demand
+  data and the Product Hunt page's decision brief; his Approve sends the product into hunting, then Hunt approvals, then Send to
+  listers. Cost blocks of £15 up to about £100; a product that fulfils 70% of the rules is shown; delivery ideally 3 days, up to 7
+  taken; a supplier that takes back faulty goods only is acceptable; stay away from violation risk; a weekly stock study with a red
+  zone and a critical number that says "stop the listing"; hundreds of suppliers, big and small. Later the same evening: "show me their
+  return policy and how long they take to deliver, do not reflect my rules to me here", and "if the first supplier is not profitable,
+  search further, someone must be selling it at a price where we are profitable".
+- **Engine (`engine/worker.js`, block "Local Hunting"):** six actions. `lhFile` and `lhQueue` are for the office PC (the supplier
+  reader's key); `lhDesk`, `lhBrief`, `lhDecide` are for Management and Ops Head; `lhSupplierSave` is Management only. Four tables made
+  at their own site (`lhSchema`): `lh_suppliers`, `lh_products` (4 indexes), `lh_stock`, `lh_log`. Schema version `2026-12-26.1`, DDL
+  fingerprint `415-41da28c9`. `lhPulse` rides the existing `47 * * * *` slot (no new cron; `engine/crons.json` unchanged).
+- **The sums:** cost = what we pay the supplier for one unit, VAT included, + one parcel; price = the eBay competitor's delivered price
+  + £3 (the hunting price rule); profit = the company calculator's own (`hiCalc`), better of the two routes; £3 pays, £2 to £3 is an
+  idea. Seven blocks by cost: £0.01–£15.99, £16–£30, then £15 steps to £105. A cost that rests on an assumed parcel price or VAT basis is
+  marked and cannot be approved.
+- **The score (0–100, shown at 70):** profit 30, sales 25, delivery 15, returns 10, eBay permission 10, same product 5, stock 5. Hidden
+  whatever the score: violation risk, a product we already list, a supplier that refuses eBay or drop-shipping, delivery over 7 days,
+  cost over £105, no eBay match, out of stock. A brand or care word caps the score at 60. Approve stays closed while the photo is
+  unchecked, the cost is assumed, or the supplier has not confirmed single orders.
+- **Labels:** each row says how long the supplier takes to deliver and what its return policy is, in its own words where we have them
+  (`lhSupSay`, supplier facts `deliv` / `returns`); no label compares with a rule and none is coloured pass or fail.
+- **Stock guard:** every shortlisted, sent or listed product has its supplier stock read; zones critical (out, under 10, under 3 days of
+  cover), red (under 20, under 7 days, 60% gone in a week), amber (under 50, under 14 days, 40% gone). A red or critical reading sends
+  one letter per product per zone per day and names the backup supplier when one sells the same eBay product.
+- **Cheaper source:** a product with 5 or more sold on eBay that does not leave £3 is listed under "Cheaper supplier wanted" with the
+  most a supplier may cost (`lhMaxCost`, the calculator's `hiCostFor`). The office PC is handed these (`lhQueue.seek`), searches the
+  other suppliers' catalogues and the web (15 products a day at most on the web), and files what it finds as that supplier's own product
+  on the same eBay listing; the Engine names the cheaper supplier on the row (`others`, `cheaper`).
+- **Page (`frontend/view-localHunt.js`, key `localHunt`, Hunting group after the Hunting dashboard):** click boxes for the lists and the
+  cost blocks, the product detail with the decision brief (the Product Hunt page's own drawing, exported as `HB_PANE` from
+  `frontend/view-hunting.js`; that page itself is unchanged), a Suppliers tab with the accounts record (never a password), the stock
+  guard, and the rules behind one fold. Approve files an ordinary hunt (`submitHunt`) and marks the product sent.
+- **Office PC (not in the repo, `C:\Users\mrhas\m98m-local-hunting`):** the collector reads supplier catalogues (Shopify, WooCommerce,
+  files; `robots.txt` obeyed, no log-in, no robot check passed), matches each product on eBay through one eBay app of its own at 3,500
+  look-ups a day at most, and files to the Engine. 259 UK suppliers were found beyond the report's 107; nobody was contacted.
+- **Independent review (a second agent, 20 findings, two serious):** the meaning of "gone" and the id rule differed between the PC and
+  the Engine; both fixed before any real filing, with the others (see the design document, section 10).
+- **Records:** `docs/superpowers/specs/2026-12-26-local-hunting-design.md` (design), `docs/REBUILD.md` (A7 the collector, A9 the sums),
+  instructions page (new entry "Local Hunting", in `SECTIONS` and `DEPTS`).
+- **Not built (said, not hidden):** the daily e-mail to suppliers (needs the owner's sending address and one yes on the text); our own
+  sales pace in the stock guard; any automatic change to a listing (the guard only tells); supplier accounts (the owner types each
+  password himself).
+- **Verified:** 69 checks of the Engine block under node against an in-memory database (filing, judging, decisions, stock guard, the
+  search for a cheaper source, caps, who may call each of the six actions, the cron map equal to `engine/crons.json`); the suite under
+  node 1590 of 1625, the 35 that fail being the same 35 that fail on main under node, with 4 new Local Hunting tests among the passes;
+  the SQL column check and the syntax check clean; the collector's own 364 unit tests; the collector's real trial (4 suppliers'
+  catalogues read, 15,696 products, 86 looked up on eBay with 236 calls, 21 matched) passed through the Engine code with every entry
+  accepted and a second filing of the same part writing nothing; the page in a local harness on pretend data, 13 cases, two themes,
+  three widths, no script error, and looked at by eye. **Not proven before this push:** the six actions on the live Engine (the
+  collector's first real run follows the deploy), the macOS suite itself, and Approve on the live Hunting sheet (left for the
+  owner's first click).

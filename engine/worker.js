@@ -425,7 +425,9 @@ function cronMap() {
     /* 25 Dec 2026 (owner: "increase the data multifold"): the hour's second run of sold-count reads (76 getItem calls)
        and, four times a day, the drop-ship sellers' profiles — an invocation of its own, so its round trips never
        eat the :13 run's. Inside the same daily Browse budget (4,000 for the hourly jobs of eBay's 5,000). */
-    '47 * * * *': [hiTrackMore],
+    /* 26 Dec 2026: lhPulse rides behind it — Local Hunting's hourly pulse reads eBay not at all (the office PC does
+       that with its own application): a few database reads, and a slice of products judged again. */
+    '47 * * * *': [hiTrackMore, lhPulse],
   };
 }
 
@@ -2235,12 +2237,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-25.1';   // 25 Dec: Hunting — a look at the two photos on a supplier reading (3 columns) and the drop-ship seller's profile (10 columns on hi_sellers)
+const ADTOOL_SCHEMA_VERSION = '2026-12-26.1';   // 26 Dec: Local Hunting — lh_suppliers, lh_products (4 indexes), lh_stock, lh_log, created at their own site (lhSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '407-19434931';
+const ADTOOL_SCHEMA_DDL_HASH = '415-41da28c9';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -39529,6 +39531,819 @@ async function haBrief(env, p, user) {
     verdict: haVerdict(life, sat, room, ways, hist, tpPrime), cat: { name: cat.cat && cat.cat.n || '', by: cat.by }, their, their_item: amount(p.their), their_ship: amount(p.their_ship) };
 }
 
+/* ---------- Local Hunting (26 Dec 2026) ----------
+   Owner: "bring products from the UK suppliers' sites, cross-research them on eBay, show me the potential ones the way
+   the Hunting page does; my Approve sends it into hunt approvals. Blocks in £15 steps to about £100; what fulfils 70%
+   of the rules is shown; delivery up to 7 days and faulty-only returns are accepted; keep away from violation risk;
+   study the stock, put a falling product in a red zone, tell me at a critical number and give a suggestion box."
+   The collector on the office PC reads the suppliers' own catalogues and finds the same product on eBay UK with its own
+   eBay application; it files only the candidates here (lhFile) and asks what to watch (lhQueue). Everything a person
+   reads is worked HERE: the cost (lhCost), the profit by the company calculator (hiCalc, the same sum the Hunting page
+   uses), how much of the rules a product fulfils (lhJudge, 0-100), what keeps it out (policy risk by pvRisk, our own
+   listings by hiOwnMatch), and the stock zone with its suggestion (lhZone, lhSuggest). A row is written only when what
+   was filed has changed (sig). The tables are created at their own site, like ha_jobs. */
+const LH_ROLES = ['Management', 'Ops Head'];
+const LH_BLOCKS = [15.99, 30, 45, 60, 75, 90, 105];   /* the top of each cost block; block 1 starts at £0.01, block 2 at £16 */
+const LH_SHOW_AT = 70;            /* a product that fulfils 70% of the rules is shown */
+const LH_CARE_CAP = 60;           /* a brand or a "care" policy word keeps a product out of the main list */
+const LH_PARCEL_GUESS = 3.99;     /* one small parcel, where a supplier does not state its price: flagged, and Approve stays closed */
+const LH_ZONES = { critical: 10, red: 20, amber: 50 };   /* units left at the supplier */
+const LH_STALE_HOURS = 26;        /* the collector is hourly; a day and two hours of silence is a stopped part */
+const LH_SUP_STATES = ['found', 'written', 'replied', 'yes', 'account', 'connected', 'tested', 'live', 'out'];
+const LH_SUP_LABEL = { found: 'Found', written: 'Written to', replied: 'Replied', yes: 'eBay yes in writing', account: 'Account open', connected: 'Prices read', tested: 'Test parcels passed', live: 'Live', out: 'Not suitable' };
+const LH_HIDE_WHY = { risk: 'Policy risk: kept out', ours: 'We already list or hunted this', refused: 'The supplier does not allow it', slow: 'Delivery takes more than 7 days', over: 'Cost is above the top block', nomatch: 'No same product on eBay yet', oos: 'Out of stock at the supplier' };
+const LH_SEASON = /\b(christmas|xmas|santa|advent|halloween|easter|valentine|mother'?s day|father'?s day|bonfire|new year|paddling pool|bbq|barbecue|snow|sledge|ice scraper|de-?icer|beach|sun ?lounger|parasol)\b/i;
+const lhGBP = v => { const n = Number(v) || 0; return (n < 0 ? '-' : '') + '\u00a3' + Math.abs(n).toFixed(2); };
+const lhS = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 200);
+const lhN = (v, lo, hi, dflt) => { if (v == null || v === '') return dflt; const x = Number(v); return isFinite(x) ? Math.max(lo, Math.min(hi, x)) : dflt; };
+const lhUrl = v => { const s = String(v == null ? '' : v).trim().slice(0, 500); return /^https:\/\/[^\s"'<>\\]+$/i.test(s) ? s : ''; };
+/* an id is `<supplier>:<their sku>`, lower case, every other character a dash, ONE FOR ONE: the collector on the PC
+   makes its ids by this same rule and looks its own rows up by the id it is handed back, so nothing is collapsed,
+   trimmed or cut here. An id over 140 characters is refused rather than shortened (two could become one). */
+const lhId = v => { const s = String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9.:_\-]/g, '-'); return s.length > 140 ? '' : s; };
+const lhPick = (v, list, dflt) => list.indexOf(String(v)) >= 0 ? String(v) : dflt;
+function lhHash(s) { s = String(s || ''); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return ('0000000' + h.toString(16)).slice(-8) + s.length.toString(36); }
+function lhBlock(cost) { const c = Number(cost) || 0; if (!(c > 0)) return 0; for (let i = 0; i < LH_BLOCKS.length; i++) if (c <= LH_BLOCKS[i] + 1e-9) return i + 1; return 0; }
+function lhBlockList() { return LH_BLOCKS.map((to, i) => ({ b: i + 1, from: i === 0 ? 0.01 : i === 1 ? 16 : hiR2(LH_BLOCKS[i - 1] + 0.01), to })); }
+function lhJson(s) { try { const o = JSON.parse(s || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+async function lhSchema(env) {
+  if (HOTMEM.get('lh:schema')) return;
+  const ddl = [
+    "CREATE TABLE IF NOT EXISTS lh_suppliers (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', site TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'found', score INTEGER NOT NULL DEFAULT 0, facts TEXT NOT NULL DEFAULT '{}', edited TEXT NOT NULL DEFAULT '{}', sig TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '', edited_by TEXT NOT NULL DEFAULT '', edited_at TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS lh_products (id TEXT PRIMARY KEY, supplier TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', ean TEXT NOT NULL DEFAULT '', prime_id TEXT NOT NULL DEFAULT '', block INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, their REAL NOT NULL DEFAULT 0, best REAL NOT NULL DEFAULT 0, pays TEXT NOT NULL DEFAULT '', score INTEGER NOT NULL DEFAULT 0, sold INTEGER NOT NULL DEFAULT 0, pace REAL NOT NULL DEFAULT 0, stock INTEGER NOT NULL DEFAULT -1, zone TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'new', hide TEXT NOT NULL DEFAULT '', flags TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', eye TEXT NOT NULL DEFAULT '', hunt_id TEXT NOT NULL DEFAULT '', listed_item TEXT NOT NULL DEFAULT '', facts TEXT NOT NULL DEFAULT '{}', sig TEXT NOT NULL DEFAULT '', first_seen TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL DEFAULT '', state_at TEXT NOT NULL DEFAULT '', state_by TEXT NOT NULL DEFAULT '', sought_at TEXT NOT NULL DEFAULT '', sought TEXT NOT NULL DEFAULT '')",
+    "CREATE INDEX IF NOT EXISTS idx_lhp_list ON lh_products(state, hide, block, score)",
+    "CREATE INDEX IF NOT EXISTS idx_lhp_sup ON lh_products(supplier)",
+    "CREATE INDEX IF NOT EXISTS idx_lhp_prime ON lh_products(prime_id)",
+    "CREATE INDEX IF NOT EXISTS idx_lhp_ean ON lh_products(ean)",
+    "CREATE TABLE IF NOT EXISTS lh_stock (id TEXT NOT NULL, day TEXT NOT NULL, stock INTEGER NOT NULL DEFAULT -1, cost REAL NOT NULL DEFAULT 0, PRIMARY KEY (id, day))",
+    "CREATE TABLE IF NOT EXISTS lh_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '')",
+  ];
+  await env.DB.batch(ddl.map(q => env.DB.prepare(q)));
+  HOTMEM.set('lh:schema', { at: Date.now() });
+}
+async function lhLog(env, kind, ref, note) {
+  try { await env.DB.prepare('INSERT INTO lh_log (at, kind, ref, note) VALUES (?1, ?2, ?3, ?4)').bind(new Date().toISOString(), String(kind).slice(0, 20), String(ref || '').slice(0, 140), String(note || '').slice(0, 400)).run(); } catch (e) { /* a log line only */ }
+}
+/* the rules the Hunting page judges by (its Criteria), read the same way hiScore reads them */
+function lhRulesOf(rules) {
+  rules = rules || {};
+  const minP = Number(rules.min_profit) > 0 ? Number(rules.min_profit) : 3;
+  const ideaP = Number(rules.idea_profit) > 0 ? Math.min(Number(rules.idea_profit), minP) : minP;
+  const upMin = Number(rules.price_up_min) >= 0 && rules.price_up_min != null ? Number(rules.price_up_min) : 2;
+  const upMax = Math.max(upMin, Number(rules.price_up_max) >= 0 && rules.price_up_max != null ? Number(rules.price_up_max) : 3);
+  return { minP, ideaP, adCost: Number(rules.ad_cost) || 0, genRate: Number(rules.general_rate) >= 0 && rules.general_rate != null ? Number(rules.general_rate) : 10, upMin, upMax };
+}
+/* a supplier's facts, cleaned. `person` = set on the page (may say the eBay yes is in writing, may hold the login e-mail
+   of the trade account); what the collector files can do neither, and an e-mail address is taken out of its words. */
+function lhSupFacts(o, person) {
+  o = o && typeof o === 'object' ? o : {};
+  const out = {}, txt = (k, n) => { if (o[k] != null && o[k] !== '') { const s = lhS(o[k], n); const t = person ? s : s.replace(/\S+@\S+\.\S+/g, '').trim(); if (t) out[k] = t; } };
+  const num = (k, lo, hi) => { if (o[k] != null && o[k] !== '' && isFinite(Number(o[k]))) out[k] = Math.max(lo, Math.min(hi, Number(o[k]))); };
+  const pick = (k, list) => { if (o[k] != null && list.indexOf(String(o[k])) >= 0) out[k] = String(o[k]); };
+  txt('sells', 160); txt('city', 60); txt('kind', 40); txt('platform', 30); txt('group', 10); txt('min_order', 60); txt('deliv', 200); txt('parcel_note', 160);
+  txt('returns', 200); txt('risk', 200); txt('note', 300); txt('src', 20); txt('account_at', 30); txt('mail_at', 30);
+  pick('ebay', person ? ['written', 'site', 'unknown', 'no'] : ['site', 'unknown', 'no']); if (!person && o.ebay === 'written') out.ebay = 'site';
+  pick('ds', ['yes', 'unknown', 'no']); pick('vat', ['inc', 'ex', 'unknown']); pick('ret_kind', ['any', 'faulty', 'none', 'unknown']);
+  pick('prices', ['public', 'login', 'file', 'none']); pick('connector', ['shopify', 'woo', 'file', 'none']); pick('account', ['none', 'open', 'pending']); pick('mail', ['none', 'sent', 'replied']);
+  num('dmin', 0, 60); num('dmax', 0, 60); num('parcel', 0, 50); num('ret_days', 0, 365); num('report_score', 0, 100);
+  if (o.contact_url) { const u = lhUrl(o.contact_url); if (u) out.contact_url = u; }
+  if (person && o.account_login != null && o.account_login !== '') out.account_login = lhS(o.account_login, 120);
+  return out;
+}
+/* what the page and the sums use: what was found, with what a person set on top */
+function lhSupEff(row) {
+  if (!row) return { id: '', name: '', site: '', state: 'found' };
+  const o = Object.assign({}, lhJson(row.facts), lhJson(row.edited));
+  delete o._state;
+  o.id = row.id; o.name = row.name; o.site = row.site; o.state = row.state;
+  return o;
+}
+function lhSupDays(f) { return f.dmax != null && isFinite(Number(f.dmax)) ? Number(f.dmax) : (f.dmin != null && isFinite(Number(f.dmin)) ? Number(f.dmin) : null); }
+/* a supplier's own terms, a line each: how long THEY take to deliver and what THEIR return policy is. Owner, 26 Dec
+   2026: "show me their return policy and how long they take to deliver; do not reflect my rules to me here". So these
+   lines never compare with a rule, and the labels built from them carry no pass or fail colour. */
+function lhSupSay(sup) {
+  sup = sup || {};
+  const n = v => v != null && v !== '' && isFinite(Number(v)) ? Number(v) : null, a = n(sup.dmin), b = n(sup.dmax);
+  const lo = a != null && b != null ? Math.min(a, b) : (a != null ? a : b), hi = a != null && b != null ? Math.max(a, b) : (b != null ? b : a);
+  const delivery = hi == null ? 'Delivery time not stated yet' : lo !== hi ? 'Delivers in ' + lo + '\u2013' + hi + ' working days' : hi <= 1 ? 'Delivers next working day' : 'Delivers in ' + hi + ' working days';
+  const rk = sup.ret_kind || 'unknown', rd = Number(sup.ret_days) || 0;
+  const returns = rk === 'any' ? (rd > 0 ? 'Returns: ' + rd + ' days, any reason' : 'Returns: accepted, days not stated') : rk === 'faulty' ? 'Returns: faulty or damaged only' + (rd > 0 ? ', within ' + rd + ' days' : '')
+    : rk === 'none' ? 'Returns: none accepted' : 'Return policy not stated yet';
+  return { delivery, returns };
+}
+/* the most a supplier may cost (one unit and its parcel, as we would pay them, the same kind of figure lhCost makes)
+   for the product to leave the profit bar at their price + the top of the band: the target the search for a cheaper
+   source works to */
+function lhMaxCost(f, their, R) {
+  const t = Number(their) || 0; if (!(t > 0)) return 0;
+  const cat = hiCalcCat({ cat_path: f && f.catpath, title: f && f.title }), S = hiR2(t + R.upMax);
+  return hiR2(Math.max(hiCostFor(S, cat.i, R.adCost, 0, R.minP), hiCostFor(S, cat.i, 0, R.genRate, R.minP)));
+}
+/* how well a supplier fits the model, 0-100 */
+function lhSupScore(f) {
+  const d = lhSupDays(f);
+  let s = f.ebay === 'written' ? 30 : f.ebay === 'site' ? 22 : f.ebay === 'no' ? 0 : 8;
+  s += f.ds === 'yes' ? 20 : f.ds === 'no' ? 0 : 6;
+  s += d == null ? 4 : d <= 3 ? 15 : d <= 4 ? 13 : d <= 7 ? 10 : 0;
+  s += f.ret_kind === 'any' && Number(f.ret_days) >= 15 ? 10 : (f.ret_kind === 'any' || f.ret_kind === 'faulty') ? 7 : f.ret_kind === 'none' ? 0 : 4;
+  s += (f.connector === 'shopify' || f.connector === 'woo' || f.connector === 'file') ? 15 : f.prices === 'login' ? 5 : 0;
+  s += /^(none|no|0|\u00a30)\b/i.test(String(f.min_order || '')) ? 10 : !f.min_order || /unknown/i.test(String(f.min_order)) ? 4 : 0;
+  return Math.max(0, Math.min(100, Math.round(s)));
+}
+/* the next step with a supplier, in plain words */
+function lhSupNext(f) {
+  if (f.state === 'out' || f.ebay === 'no' || f.ds === 'no') return 'Not suitable: nothing to do';
+  if (f.prices === 'login' && f.account !== 'open') return f.account === 'pending' ? 'Wait for the trade account to be approved' : 'Open a free trade account to read the prices';
+  if (f.ds !== 'yes') return 'Ask if they send single orders to our buyer';
+  if (f.ebay !== 'written' && f.ebay !== 'site') return 'Ask for the eBay yes in writing';
+  if (f.parcel == null) return 'Confirm the price of one small parcel';
+  if (f.vat !== 'inc' && f.vat !== 'ex') return 'Confirm whether prices include VAT';
+  if (f.connector !== 'shopify' && f.connector !== 'woo' && f.connector !== 'file') return 'Ask for a price and stock file';
+  if (f.ebay !== 'written') return 'Ask for the eBay yes in writing';
+  if (f.state !== 'tested' && f.state !== 'live') return 'Order two test parcels';
+  return 'Ready';
+}
+/* stock as it is kept: 0 = out of stock, -1 = in stock and the supplier gives no count, else the count. A filed 0 is
+   out of stock unless the collector says in so many words that it is in stock. */
+function lhStockOf(o) {
+  o = o && typeof o === 'object' ? o : {};
+  const flag = o.in_stock, no = flag === 0 || flag === false || flag === '0', yes = flag === 1 || flag === true || flag === '1';
+  const n = Math.round(lhN(o.stock, -1, 1e7, -1));
+  if (no) return 0;
+  if (n === 0) return yes ? -1 : 0;
+  return n;
+}
+/* a product as the collector files it, cleaned */
+function lhProdFacts(o) {
+  o = o && typeof o === 'object' ? o : {};
+  const seller = t => { t = t && typeof t === 'object' ? t : {}; return { id: String(t.id == null ? '' : t.id).replace(/\D/g, '').slice(0, 15), seller: lhS(t.seller, 60), price: hiR2(lhN(t.price, 0, 100000, 0)), ship: hiR2(lhN(t.ship, 0, 1000, 0)), sold: Math.round(lhN(t.sold, 0, 1e7, 0)), age: Math.round(lhN(t.age, -1, 20000, -1)), dmin: lhN(t.dmin, -1, 90, -1), dmax: lhN(t.dmax, -1, 90, -1) }; };
+  const pr = o.prime && typeof o.prime === 'object' ? o.prime : {};
+  const prime = seller(pr); prime.url = prime.id ? 'https://www.ebay.co.uk/itm/' + prime.id : ''; prime.img = lhUrl(pr.img); prime.title = lhS(pr.title, 160);
+  const stock = lhStockOf(o), inStock = stock === 0 ? 0 : 1;
+  return { title: lhS(o.title, 200), url: lhUrl(o.url), img: lhUrl(o.img), sku: lhS(o.sku, 80), ean: String(o.ean == null ? '' : o.ean).replace(/\D/g, '').slice(0, 14), brand: lhS(o.brand, 60), pack: Math.round(lhN(o.pack, 1, 10000, 1)),
+    price: hiR2(lhN(o.price, 0, 100000, 0)), parcel: hiR2(lhN(o.parcel, 0, 1000, LH_PARCEL_GUESS)), cost_basis: lhPick(o.cost_basis, ['firm', 'parcel assumed', 'vat assumed', 'parcel and vat assumed'], 'parcel and vat assumed'),
+    stock, in_stock: inStock, prime, twins: (Array.isArray(o.twins) ? o.twins : []).slice(0, 8).map(seller).filter(t => t.price > 0),
+    sellers: Math.round(lhN(o.sellers, 0, 100000, 0)), their: hiR2(lhN(o.their, 0, 100000, 0)), basis: o.basis === 'middle price' ? 'middle price' : 'best seller',
+    catpath: lhS(o.catpath, 300), identity: lhPick(o.identity, ['barcode', 'photo', 'eye', 'check'], 'check'), self: o.self ? 1 : 0 };
+}
+/* what we pay: the supplier's price with VAT, plus one parcel. A fact a person set on the supplier wins at once: the
+   parcel price always, the VAT basis where the collector had to assume one (it treats a shown price as before VAT). */
+function lhCost(f, sup) {
+  sup = sup || {};
+  let price = Number(f.price) || 0, vatA = /vat/.test(String(f.cost_basis || '')), parA = /parcel/.test(String(f.cost_basis || ''));
+  if (vatA && (sup.vat === 'inc' || sup.vat === 'ex')) { if (sup.vat === 'inc') price = price / 1.2; vatA = false; }
+  let parcel = Number(f.parcel); if (!isFinite(parcel) || parcel < 0) { parcel = LH_PARCEL_GUESS; parA = true; }
+  if (sup.parcel != null && isFinite(Number(sup.parcel)) && Number(sup.parcel) >= 0) { parcel = Number(sup.parcel); parA = false; }
+  return { price: hiR2(price), parcel: hiR2(parcel), cost: hiR2(hiR2(price) + hiR2(parcel)), basis: vatA && parA ? 'parcel and vat assumed' : vatA ? 'vat assumed' : parA ? 'parcel assumed' : 'firm' };
+}
+/* ONE PRODUCT JUDGED: the profit by the company calculator at each price, how much of the owner's rules it fulfils
+   (0-100, with the reason for every part), what keeps it out, and whether Approve is open. x = { eye, state, hide,
+   brand, care } — hide 'risk' / 'ours' and the two flags are worked where the policy study and our own titles are at
+   hand (lhAssess) and kept on the row; everything else is worked here, afresh, each time the row is read. */
+function lhJudge(f, sup, R, x) {
+  x = x || {}; sup = sup || {};
+  const c = lhCost(f, sup), cost = c.cost, block = lhBlock(cost);
+  const prime = f.prime || {}, twins = Array.isArray(f.twins) ? f.twins : [];
+  const dl = t => hiR2((Number(t && t.price) || 0) + (Number(t && t.ship) > 0 ? Number(t.ship) : 0));
+  const their = Number(f.their) > 0 ? hiR2(f.their) : dl(prime);
+  const cat = hiCalcCat({ cat_path: f.catpath, title: f.title });
+  const line = (S, way) => way === 'gen' ? hiCalc(S, cat.i, cost, 0, R.genRate) : hiCalc(S, cat.i, cost, R.adCost, 0);
+  const both = S => ({ S: hiR2(S), cpc: line(S, 'cpc').actual, gen: line(S, 'gen').actual });
+  const lo = hiR2(their + R.upMin), hi = hiR2(their + R.upMax);
+  const tw = twins.map(dl).filter(v => v > 0);
+  const at = their > 0 ? { cheapest: both(tw.length ? Math.min.apply(null, tw) : their), their: both(their), lo: both(lo), hi: both(hi) } : null;
+  const best = at ? Math.max(at.hi.cpc, at.hi.gen) : 0, route = at && at.hi.gen > at.hi.cpc ? 'gen' : 'cpc';
+  const pays = !at ? 'no' : best >= R.minP ? 'pays' : best >= R.ideaP ? 'idea' : 'no';
+  const need = at ? Math.min(hiPriceFor(R.minP, cost, cat.i, 0, R.adCost), hiPriceFor(R.minP, cost, cat.i, R.genRate, 0)) : 0;
+  const maxCost = at ? hiR2(Math.max(hiCostFor(hi, cat.i, R.adCost, 0, R.minP), hiCostFor(hi, cat.i, 0, R.genRate, R.minP))) : 0;
+  const sold = Math.max(0, Math.round(Number(prime.sold) || 0)), age = Number(prime.age) > 0 ? Math.max(7, Number(prime.age)) : 365;
+  const pace = sold > 0 ? hiR2(sold / age * 30) : 0;
+  const stock = Number(f.stock), inStock = !(f.in_stock === 0 || stock === 0), counted = isFinite(stock) && stock > 0;
+  const d = lhSupDays(sup), looked = x.eye === 'same', assumed = c.basis !== 'firm';
+  const parts = [], part = (k, label, pts, max, why) => parts.push({ k, label, pts, max, why });
+  let pPts = pays === 'pays' ? 30 : pays === 'idea' ? 20 : best >= 1 ? 8 : 0; if (assumed && pPts > 20) pPts = 20;
+  part('profit', 'Profit by the company calculator', pPts, 30, !at ? 'No same product on eBay to price against' :
+    lhGBP(best) + ' at ' + lhGBP(hi) + ' (their ' + lhGBP(their) + ' + ' + lhGBP(R.upMax) + '), ' + (route === 'gen' ? 'General' : 'CPC') + ' route' + (assumed && pPts === 20 && pays === 'pays' ? '. Held at 20 until the cost is confirmed' : ''));
+  const sPts = sold >= 5 && pace >= 15 ? 25 : sold >= 5 && pace >= 5 ? 20 : sold >= 5 ? 12 : sold >= 1 ? 8 : 0;
+  part('sales', 'Sales proof on eBay', sPts, 25, sold >= 1 ? sold + ' sold by the best seller, about ' + (pace >= 10 ? Math.round(pace) : pace.toFixed(1)) + ' a month' : 'No sale recorded yet');
+  const say = lhSupSay(sup);
+  part('delivery', 'Delivery', d == null ? 5 : d <= 3 ? 15 : d <= 4 ? 13 : d <= 7 ? 10 : 0, 15, say.delivery);
+  const rk = sup.ret_kind || 'unknown', rd = Number(sup.ret_days) || 0;
+  part('returns', 'Returns', rk === 'any' && rd >= 15 ? 10 : (rk === 'any' || rk === 'faulty') ? 7 : rk === 'none' ? 0 : 4, 10, say.returns);
+  part('ebay', 'eBay permission', sup.ebay === 'written' ? 10 : sup.ebay === 'site' ? 7 : sup.ebay === 'no' ? 0 : 3, 10, sup.ebay === 'written' ? 'Yes, in writing' : sup.ebay === 'site' ? 'Their website says yes' : sup.ebay === 'no' ? 'Refused' : 'Not stated yet');
+  const idPts = looked || f.identity === 'barcode' || f.identity === 'photo' ? 5 : f.identity === 'eye' ? 4 : 0;
+  part('same', 'Same product', idPts, 5, looked ? 'A person looked at the two photos' : f.identity === 'barcode' ? 'Same barcode' : f.identity === 'photo' ? 'Same photo' : f.identity === 'eye' ? 'The photo check looked' : 'Photo still to check');
+  part('stock', 'Stock at the supplier', !inStock ? 0 : !counted ? 3 : stock >= 50 ? 5 : stock >= 20 ? 3 : stock >= 10 ? 2 : 0, 5, !inStock ? 'Out of stock' : !counted ? 'In stock; no count given' : stock + ' in stock');
+  let score = parts.reduce((a, p) => a + p.pts, 0);
+  if (x.brand || x.care) score = Math.min(score, LH_CARE_CAP);
+  let hide = x.hide || '';
+  if (!hide) {
+    if (sup.ebay === 'no' || sup.ds === 'no' || sup.state === 'out') hide = 'refused';
+    else if (d != null && d > 7) hide = 'slow';
+    else if (!block) hide = 'over';
+    else if (!at) hide = 'nomatch';
+    else if (!inStock) hide = 'oos';
+  }
+  const flags = [];
+  if (x.brand) flags.push('brand');
+  if (x.care) flags.push('care');
+  if (f.identity === 'check' && !looked) flags.push('check');
+  const ages = twins.map(t => Number(t.age)).filter(a => a >= 0);
+  if (ages.length && ages.length === twins.length && Math.max.apply(null, ages) <= 30) flags.push('fresh');
+  if (LH_SEASON.test(String(f.title || ''))) flags.push('season');
+  if (assumed) flags.push('assumed');
+  if (f.self) flags.push('self');
+  const st = x.state || 'new';
+  let why = '';
+  if (hide) why = LH_HIDE_WHY[hide] || 'Kept out';
+  else if (st === 'sent' || st === 'listed') why = 'Already sent to Hunt approvals';
+  else if (st !== 'new' && st !== 'short') why = 'Undo the skip first';
+  else if (x.brand) why = 'A brand or character is named';
+  else if (f.identity === 'check' && !looked) why = 'Check the photo first';
+  else if (assumed) why = 'Confirm this supplier\u2019s ' + (c.basis === 'vat assumed' ? 'VAT basis' : c.basis === 'parcel assumed' ? 'parcel price' : 'parcel price and VAT basis') + ' first';
+  else if (sup.ds !== 'yes') why = 'Confirm this supplier sends single orders first';
+  else if (pays === 'no') why = 'Leaves under ' + lhGBP(R.ideaP) + ' at their price + ' + lhGBP(R.upMax);
+  return { c, cost, block, their, lo, hi, at, best: hiR2(best), route, pays, need, max_cost: maxCost, sold, pace, stock: !inStock ? 0 : counted ? stock : -1, in_stock: inStock ? 1 : 0, cat, parts, score, hide, flags, can_approve: why ? 0 : 1, why_not: why, days: d,
+    lines: at ? { cpc: line(hi, 'cpc'), gen: line(hi, 'gen') } : null };
+}
+/* the two judgements that need more than the row: eBay policy (the notices we were sent, as lessons) and our own
+   listings and hunts. A named brand or character is not hidden but set apart (flag `brand`, Approve closed); a "care"
+   word is set apart with its advice; anything else the study calls high is kept out. */
+function lhAssess(f, sup, R, o) {
+  o = o || {};
+  const ptitle = f.prime && f.prime.title ? f.prime.title : '';
+  /* both titles are read, the supplier's and the eBay listing's, and the worse reading stands */
+  const worth = x => !x ? 0 : x.k === 'brand' ? 2 : x.lvl === 'high' ? 3 : x.lvl === 'care' ? 1 : 0;
+  let risk = null; try { const r1 = pvRisk(f.title, o.study), r2 = ptitle ? pvRisk(ptitle, o.study) : null; risk = worth(r2) > worth(r1) ? r2 : r1; } catch (e) { risk = null; }
+  let ours = null;
+  if (o.fleet) { try { ours = hiOwnMatch(hiTokens(f.title), o.fleet) || (ptitle ? hiOwnMatch(hiTokens(ptitle), o.fleet) : null); } catch (e) { ours = null; } }
+  const brand = !!(risk && risk.k === 'brand'), high = !!(risk && risk.lvl === 'high' && !brand), care = !!(risk && risk.lvl === 'care' && !brand);
+  let hide = '', note = '';
+  if (high) { hide = 'risk'; note = risk.t + ': ' + risk.hit; }
+  else if (ours) { hide = 'ours'; note = 'Like one of ours: ' + String(ours.title || '').slice(0, 100); }
+  else if (brand) note = risk.t + ': ' + risk.hit;
+  else if (care) note = risk.t + ': ' + risk.hit + '. ' + risk.safe;
+  const j = lhJudge(f, sup, R, { eye: o.eye, state: o.state, hide, brand, care });
+  return { title: String(f.title || '').slice(0, 200), ean: f.ean || '', prime_id: (f.prime && f.prime.id) || '', block: j.block, cost: j.cost, their: j.their, best: j.best, pays: j.pays, score: j.score, sold: j.sold, pace: j.pace,
+    stock: j.stock, hide: j.hide, flags: j.flags.length ? '|' + j.flags.join('|') + '|' : '', note: note.slice(0, 300) };
+}
+async function lhSupRows(env, ids) {
+  const out = {}, list = Array.from(new Set((ids || []).filter(Boolean)));
+  for (let i = 0; i < list.length; i += 90) {
+    const part = list.slice(i, i + 90);
+    const rs = await env.DB.prepare('SELECT * FROM lh_suppliers WHERE id IN (' + part.map(() => '?').join(',') + ')').bind(...part).all().catch(() => ({ results: [] }));
+    for (const r of (rs.results || [])) out[r.id] = r;
+  }
+  return out;
+}
+/* the policy study and our own titles, for a run that has rows to judge */
+async function lhJudgeKit(env) {
+  const R = lhRulesOf((await hiRules(env)).general);
+  let study = null, fleet = null;
+  try { study = (await hiContext(env)).policy || null; } catch (e) { study = null; }
+  try { fleet = await hiFleetIndex(env, true); } catch (e) { fleet = null; }
+  return { R, study, fleet };
+}
+/* rows judged again and written only where the judgement moved (a rule, a supplier fact, a new notice, a new listing
+   of our own) */
+async function lhRescore(env, where, binds, limit, kit) {
+  const rows = (await env.DB.prepare('SELECT * FROM lh_products WHERE ' + where + ' ORDER BY id LIMIT ' + Math.max(1, Math.min(2000, Number(limit) || 400))).bind(...(binds || [])).all()).results || [];
+  if (!rows.length) return { seen: 0, changed: 0, last: '' };
+  kit = kit || await lhJudgeKit(env);
+  const sups = await lhSupRows(env, rows.map(r => r.supplier)), eff = {}, stmts = [];
+  for (const r of rows) {
+    const f = lhJson(r.facts); if (!f.title) continue;
+    f.stock = Number(r.stock); f.in_stock = Number(r.stock) === 0 ? 0 : 1;
+    const sup = eff[r.supplier] || (eff[r.supplier] = lhSupEff(sups[r.supplier]));
+    const a = lhAssess(f, sup, kit.R, { eye: r.eye, state: r.state, study: kit.study, fleet: kit.fleet });
+    if (a.block !== r.block || a.cost !== r.cost || a.their !== r.their || a.best !== r.best || a.pays !== r.pays || a.score !== r.score || a.hide !== r.hide || a.flags !== r.flags || a.note !== r.note || a.sold !== r.sold || a.pace !== r.pace) {
+      stmts.push(env.DB.prepare('UPDATE lh_products SET block = ?2, cost = ?3, their = ?4, best = ?5, pays = ?6, score = ?7, hide = ?8, flags = ?9, note = ?10, sold = ?11, pace = ?12 WHERE id = ?1')
+        .bind(r.id, a.block, a.cost, a.their, a.best, a.pays, a.score, a.hide, a.flags, a.note, a.sold, a.pace));
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+  return { seen: rows.length, changed: stmts.length, last: rows[rows.length - 1].id };
+}
+/* THE STOCK ZONE of one watched product. rs = its readings, oldest first ({ day, stock }); a restock starts the count
+   again. fall = units lost a day, cover = days the stock lasts at that pace, pct = share gone over the readings. */
+function lhZone(rs, stockNow) {
+  const n = Number(stockNow), out = n === 0, counted = isFinite(n) && n > 0;
+  const pts = (rs || []).filter(r => Number(r.stock) >= 0);
+  let first = null, last = null;
+  for (let i = 0; i < pts.length; i++) { if (i > 0 && Number(pts[i].stock) > Number(pts[i - 1].stock)) first = null; if (!first) first = pts[i]; last = pts[i]; }
+  let fall = 0, pct = 0, days = 0;
+  if (first && last && first !== last) {
+    days = Math.max(1, Math.round((Date.parse(last.day) - Date.parse(first.day)) / 86400000));
+    const drop = Number(first.stock) - Number(last.stock);
+    if (drop > 0) { fall = drop / days; pct = Number(first.stock) > 0 ? drop / Number(first.stock) : 0; }
+  }
+  const cover = counted && fall > 0 ? n / fall : null, cv = cover == null ? '' : (cover < 10 ? cover.toFixed(1) : String(Math.round(cover)));
+  let zone = 'green', why = counted ? '' : 'In stock; the supplier gives no count';
+  if (out) { zone = 'critical'; why = 'Out of stock at the supplier'; }
+  else if (counted && n < LH_ZONES.critical) { zone = 'critical'; why = 'Only ' + n + ' left'; }
+  else if (cover != null && cover < 3) { zone = 'critical'; why = 'About ' + cv + ' days of stock left at this pace'; }
+  else if (counted && n < LH_ZONES.red) { zone = 'red'; why = 'Only ' + n + ' left'; }
+  else if (cover != null && cover < 7) { zone = 'red'; why = 'About ' + cv + ' days of stock left at this pace'; }
+  else if (pct >= 0.6) { zone = 'red'; why = Math.round(pct * 100) + '% gone in ' + days + ' day' + (days === 1 ? '' : 's'); }
+  else if (counted && n < LH_ZONES.amber) { zone = 'amber'; why = n + ' left'; }
+  else if (cover != null && cover < 14) { zone = 'amber'; why = 'About ' + cv + ' days of stock left at this pace'; }
+  else if (pct >= 0.4) { zone = 'amber'; why = Math.round(pct * 100) + '% gone in ' + days + ' day' + (days === 1 ? '' : 's'); }
+  return { zone, why, fall: Math.round(fall * 10) / 10, cover: cover == null ? null : Math.round(cover * 10) / 10, pct: Math.round(pct * 100), days };
+}
+/* the suggestion box: what to do, with the figures */
+function lhSuggest(z, stockNow, state, backup) {
+  const n = Number(stockNow), counted = isFinite(n) && n > 0, listed = state === 'listed', lines = [];
+  let head = 'No action';
+  const bk = backup ? 'Switch the source to ' + backup.name + ': ' + lhGBP(backup.cost) + ' delivered, ' + (backup.stock > 0 ? backup.stock + ' in stock' : 'in stock') + '.' : '';
+  if (z.zone === 'critical') {
+    head = listed ? 'Stop the listing now' : 'Do not list this yet';
+    lines.push(listed ? 'Set the eBay quantity to 0 today, before another order comes in.' : 'Hold it back from the listers until the supplier has stock again.');
+    lines.push(bk || 'No other supplier holds the same product yet.');
+    lines.push('Ask the supplier for the restock date. It is read again at every run.');
+  } else if (z.zone === 'red') {
+    head = 'Cap the quantity and line up a backup';
+    if (counted) lines.push('Keep the eBay quantity at ' + Math.max(1, Math.floor(n / 2)) + ' or lower: half of what the supplier holds.');
+    lines.push(bk ? bk.replace(/^Switch the source to/, 'A backup is ready:') : 'No other supplier holds the same product yet.');
+    lines.push('It is read again every 4 hours of the working day.');
+  } else if (z.zone === 'amber') {
+    head = 'Watch it daily';
+    lines.push('Ask the supplier when the next delivery is due.');
+    if (bk) lines.push(bk.replace(/^Switch the source to/, 'A backup exists:'));
+    lines.push('It is read again every day.');
+  } else lines.push('Read again every week.');
+  return { head, lines, backup: backup || null };
+}
+/* another supplier's row for the same product (same barcode, or matched to the same eBay listing), cheapest first */
+async function lhBackups(env, row, n) {
+  const ean = String(row.ean || ''), pid = String(row.prime_id || '');
+  if (!ean && !pid) return [];
+  return (await lhBackupsMany(env, [row], n))[String(row.id || '')] || [];
+}
+/* the same for a page of rows in one read (by the eBay listing and by the barcode, each on its own index). A row we
+   already sent on makes every supplier's copy of that product read "ours": those copies are exactly the backups, so
+   `ours` does not keep a backup out. */
+async function lhBackupsMany(env, rows, n) {
+  const out = {}, keep = Math.max(1, Math.min(5, Number(n) || 2));
+  const pids = Array.from(new Set((rows || []).map(r => String(r.prime_id || '')).filter(Boolean))), eans = Array.from(new Set((rows || []).map(r => String(r.ean || '')).filter(Boolean)));
+  const found = {}, take = async (col, list) => {
+    for (let i = 0; i < list.length; i += 90) {
+      const part = list.slice(i, i + 90);
+      const rs = await env.DB.prepare("SELECT p.id, p.supplier, p.prime_id, p.ean, p.cost, p.stock, p.facts, s.name FROM lh_products p LEFT JOIN lh_suppliers s ON s.id = p.supplier WHERE p.hide IN ('', 'ours') AND p.state NOT IN ('gone', 'diff', 'skip') AND p.stock != 0 AND p." + col +
+        ' IN (' + part.map(() => '?').join(',') + ') ORDER BY p.cost LIMIT 900').bind(...part).all().catch(() => ({ results: [] }));
+      for (const r of (rs.results || [])) found[r.id] = r;
+    }
+  };
+  await take('prime_id', pids); await take('ean', eans);
+  const all = Object.keys(found).map(k => found[k]).sort((a, b) => (Number(a.cost) - Number(b.cost)) || (a.id < b.id ? -1 : 1));
+  for (const row of (rows || [])) {
+    const pid = String(row.prime_id || ''), ean = String(row.ean || '');
+    out[String(row.id || '')] = all.filter(r => r.supplier !== row.supplier && r.id !== row.id && ((pid && r.prime_id === pid) || (ean && r.ean === ean))).slice(0, keep)
+      .map(r => ({ name: String(r.name || r.supplier), url: lhUrl(lhJson(r.facts).url), cost: hiR2(r.cost), stock: Number(r.stock) }));
+  }
+  return out;
+}
+/* watched rows (shortlisted, sent to hunt approvals, listed) given their zone again from their readings; a row that
+   enters red or critical rings Management once a day. `dropped` = ids the supplier no longer lists. */
+async function lhZonesFor(env, ids, dropped) {
+  const out = { zoned: 0, alerts: 0 }, list = Array.from(new Set((ids || []).filter(Boolean)));
+  if (!list.length) return out;
+  const rows = [];
+  for (let i = 0; i < list.length; i += 90) {
+    const part = list.slice(i, i + 90);
+    const rs = await env.DB.prepare("SELECT id, supplier, title, state, stock, zone, ean, prime_id FROM lh_products WHERE state IN ('short', 'sent', 'listed') AND id IN (" + part.map(() => '?').join(',') + ')').bind(...part).all().catch(() => ({ results: [] }));
+    for (const r of (rs.results || [])) rows.push(r);
+  }
+  if (!rows.length) return out;
+  const day = ukDate(''), since = ukDate(new Date(Date.now() - 8 * 86400000).toISOString()), by = {};
+  for (let i = 0; i < rows.length; i += 90) {
+    const part = rows.slice(i, i + 90).map(r => r.id);
+    const rs = await env.DB.prepare('SELECT id, day, stock FROM lh_stock WHERE day >= ? AND id IN (' + part.map(() => '?').join(',') + ') ORDER BY day').bind(since, ...part).all().catch(() => ({ results: [] }));
+    for (const r of (rs.results || [])) (by[r.id] = by[r.id] || []).push(r);
+  }
+  let rang = {}; try { const a = await hiMetaGet(env, 'lh:alerted'), o = a && a.v ? JSON.parse(a.v) : null; if (o && o.day === day && o.k) rang = o.k; } catch (e) { rang = {}; }
+  const stmts = [], ring = [];
+  for (const r of rows) {
+    const z = lhZone(by[r.id] || [], r.stock);
+    if (z.zone !== r.zone) { stmts.push(env.DB.prepare('UPDATE lh_products SET zone = ?2 WHERE id = ?1').bind(r.id, z.zone)); out.zoned++; }
+    if ((z.zone === 'red' || z.zone === 'critical') && rang[r.id] !== 'critical' && rang[r.id] !== z.zone) ring.push({ r, z });
+  }
+  for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+  ring.sort((a, b) => (a.z.zone === 'critical' ? 0 : 1) - (b.z.zone === 'critical' ? 0 : 1));
+  const sups = ring.length ? await lhSupRows(env, ring.map(x => x.r.supplier)) : {};
+  for (const x of ring.slice(0, 12)) {
+    const bk = (await lhBackups(env, x.r, 1))[0] || null, sg = lhSuggest(x.z, x.r.stock, x.r.state, bk);
+    const gone = dropped && dropped[x.r.id] ? ' The supplier no longer lists it.' : '';
+    const msg = (x.z.zone === 'critical' ? 'CRITICAL' : 'Red zone') + ' \u2014 ' + String(x.r.title || '').slice(0, 90) + ' (' + String((sups[x.r.supplier] && sups[x.r.supplier].name) || x.r.supplier) + '): ' + x.z.why + '.' + gone + ' Suggested: ' + sg.head + '. ' + (sg.lines[0] || '');
+    /* the zone is in the letter's reference: red in the morning and critical in the afternoon are two letters, not one */
+    try { await notifyRole(env, 'Management', 'Local Hunting: supplier stock is running out', msg, 'lh-stock:' + lhHash(x.r.id) + ':' + x.z.zone + ':' + day); rang[x.r.id] = x.z.zone; out.alerts++; } catch (e) { /* a letter only */ }
+  }
+  if (out.alerts) { await hiMetaSet(env, 'lh:alerted', JSON.stringify({ day, k: rang })); await lhLog(env, 'alert', '', out.alerts + ' stock alert(s) sent'); }
+  return out;
+}
+/* THE COLLECTOR FILES (key-guarded): suppliers, candidates, stock readings, products that left. */
+async function lhFile(env, p) {
+  await lhSchema(env);
+  p = p && typeof p === 'object' ? p : {};
+  const now = new Date().toISOString(), day = ukDate('');
+  const out = { ok: 1, suppliers: { written: 0, same: 0 }, products: { new: 0, changed: 0, same: 0, hidden: 0, bad: 0 }, stock: { written: 0, alerts: 0 }, gone: 0, sought: 0, over: 0, at: now };
+  /* what came beyond a list's cap is not read, and the answer says how many entries that was */
+  const cap = (k, n) => { const a = Array.isArray(p[k]) ? p[k] : []; if (a.length > n) out.over += a.length - n; return a.slice(0, n); };
+  /* the run line is the heartbeat: written first, so a filing that fails further down still shows the PC is alive */
+  if (p.run && typeof p.run === 'object') {
+    const r = p.run, num = (v, hi) => Math.round(lhN(v, 0, hi, 0));
+    await hiMetaSet(env, 'lh:run', JSON.stringify({ note: lhS(r.note, 240).replace(/\S+@\S+\.\S+/g, ''), calls: num(r.calls, 1e6), sources_ok: num(r.sources_ok, 1e5), sources_failed: num(r.sources_failed, 1e5), catalogue: num(r.catalogue, 1e9), matched: num(r.matched, 1e9), suppliers: num(r.suppliers, 1e6) }));
+    await hiMetaSet(env, 'lh:stalls', '[]');
+  }
+  /* suppliers */
+  const sIn = cap('suppliers', 60).map(o => ({ id: lhId(o && o.id), name: lhS(o && o.name, 120), site: lhUrl(o && o.site), state: lhPick(o && o.state, ['found', 'connected', 'out'], 'found'), facts: lhSupFacts(o && o.facts, false) })).filter(s => s.id && s.name);
+  if (sIn.length) {
+    const have = await lhSupRows(env, sIn.map(s => s.id)), stmts = [];
+    const moved = [];
+    for (const s of sIn) {
+      const sig = lhHash(s.name + '|' + s.site + '|' + s.state + '|' + JSON.stringify(s.facts)), ex = have[s.id];
+      if (ex && ex.sig === sig) { out.suppliers.same++; continue; }
+      const edited = ex ? lhJson(ex.edited) : {}, state = ex && edited._state ? ex.state : s.state;
+      const eff = Object.assign({}, s.facts, edited, { state });
+      stmts.push(env.DB.prepare("INSERT INTO lh_suppliers (id, name, site, state, score, facts, edited, sig, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, '{}', ?7, ?8) ON CONFLICT(id) DO UPDATE SET name = ?2, site = ?3, state = ?4, score = ?5, facts = ?6, sig = ?7, updated_at = ?8")
+        .bind(s.id, s.name, s.site, state, lhSupScore(eff), JSON.stringify(s.facts), sig, now));
+      if (ex) moved.push(s.id);
+      out.suppliers.written++;
+    }
+    for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+    /* a supplier's facts moved: its products are judged again here and now (the first five of a filing; the hourly pass,
+       which never stops going round, reaches the rest) */
+    if (moved.length) { const kit = await lhJudgeKit(env); for (const id of moved.slice(0, 5)) await lhRescore(env, "supplier = ?1 AND state NOT IN ('gone', 'diff')", [id], 1500, kit); }
+  }
+  /* products */
+  const touched = [], clean = [];
+  for (const o of cap('products', 120)) {
+    const id = lhId(o && o.id), sid = lhId(o && o.supplier), f = lhProdFacts(o);
+    if (!id || !sid || !f.title || !(f.price > 0) || !f.prime.id || !(f.their > 0 || f.prime.price > 0)) { out.products.bad++; continue; }
+    clean.push({ id, sid, f, sig: lhHash(JSON.stringify(f)) });
+  }
+  if (clean.length) {
+    const have = {};
+    for (let i = 0; i < clean.length; i += 90) {
+      const part = clean.slice(i, i + 90).map(c => c.id);
+      const rs = await env.DB.prepare('SELECT id, sig, state, eye, prime_id FROM lh_products WHERE id IN (' + part.map(() => '?').join(',') + ')').bind(...part).all();
+      for (const r of (rs.results || [])) have[r.id] = r;
+    }
+    const todo = clean.filter(c => !have[c.id] || have[c.id].sig !== c.sig);
+    out.products.same = clean.length - todo.length;
+    if (todo.length) {
+      const kit = await lhJudgeKit(env), sups = await lhSupRows(env, todo.map(c => c.sid)), eff = {}, stmts = [];
+      for (const c of todo) {
+        const ex = have[c.id], primeMoved = !!(ex && ex.prime_id !== c.f.prime.id);
+        const eye = ex && !primeMoved ? ex.eye : '';                                   /* a look at another listing's photo says nothing about this one */
+        const state = !ex ? 'new' : (ex.state === 'gone' || (ex.state === 'diff' && primeMoved)) ? 'new' : ex.state;
+        const sup = eff[c.sid] || (eff[c.sid] = lhSupEff(sups[c.sid] || { id: c.sid, name: c.sid, site: '', state: 'found', facts: '{}', edited: '{}' }));
+        const a = lhAssess(c.f, sup, kit.R, { eye, state, study: kit.study, fleet: kit.fleet });
+        stmts.push(env.DB.prepare('INSERT INTO lh_products (id, supplier, title, ean, prime_id, block, cost, their, best, pays, score, sold, pace, stock, state, hide, flags, note, eye, facts, sig, first_seen, changed_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?22) ' +
+          /* the state and the look are worked on the row as it stands at the write, not as it was read a moment ago: a
+             click made while this filing was being judged is kept. Every right-hand side reads the row before the write. */
+          "ON CONFLICT(id) DO UPDATE SET supplier = ?2, title = ?3, ean = ?4, block = ?6, cost = ?7, their = ?8, best = ?9, pays = ?10, score = ?11, sold = ?12, pace = ?13, stock = ?14, " +
+          "state = CASE WHEN state = 'gone' OR (state = 'diff' AND prime_id != ?5) THEN 'new' ELSE state END, eye = CASE WHEN prime_id != ?5 THEN '' ELSE eye END, prime_id = ?5, hide = ?16, flags = ?17, note = ?18, facts = ?20, sig = ?21, changed_at = ?22")
+          .bind(c.id, c.sid, a.title, a.ean, a.prime_id, a.block, a.cost, a.their, a.best, a.pays, a.score, a.sold, a.pace, a.stock, state, a.hide, a.flags, a.note, eye, JSON.stringify(c.f), c.sig, now));
+        stmts.push(env.DB.prepare('INSERT INTO lh_stock (id, day, stock, cost) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id, day) DO UPDATE SET stock = ?3, cost = ?4').bind(c.id, day, a.stock, a.cost));
+        if (ex) out.products.changed++; else out.products.new++;
+        if (a.hide) out.products.hidden++;
+        touched.push(c.id);
+      }
+      for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+    }
+  }
+  /* stock readings of the watched products */
+  const sr = cap('stock', 400).map(o => ({ id: lhId(o && o.id), stock: lhStockOf(o), cost: hiR2(lhN(o && o.cost, 0, 100000, 0)) })).filter(o => o.id);
+  if (sr.length) {
+    const stmts = [];
+    for (const o of sr) {
+      stmts.push(env.DB.prepare("UPDATE lh_products SET stock = ?2, hide = CASE WHEN ?2 = 0 AND hide = '' THEN 'oos' WHEN ?2 != 0 AND hide = 'oos' THEN '' ELSE hide END WHERE id = ?1").bind(o.id, o.stock));
+      stmts.push(env.DB.prepare('INSERT INTO lh_stock (id, day, stock, cost) SELECT ?1, ?2, ?3, CASE WHEN ?4 > 0 THEN ?4 ELSE cost END FROM lh_products WHERE id = ?1 ON CONFLICT(id, day) DO UPDATE SET stock = excluded.stock, cost = excluded.cost').bind(o.id, day, o.stock, o.cost));
+      touched.push(o.id);
+    }
+    for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+    out.stock.written = sr.length;
+  }
+  /* `gone` = the collector no longer files this product, for whatever reason (the supplier dropped it, or it stopped
+     passing a rule). Only a row nobody has touched leaves; a person's skip or "not the same" stands, and a watched
+     product is not called out of stock on this word alone: its own stock reading, filed above, says what is true. */
+  const gone = cap('gone', 400).map(lhId).filter(Boolean);
+  for (let i = 0; i < gone.length; i += 80) {
+    const part = gone.slice(i, i + 80), q = part.map(() => '?').join(',');
+    const r = await env.DB.prepare("UPDATE lh_products SET state = 'gone', state_at = ?, state_by = 'collector' WHERE state = 'new' AND id IN (" + q + ')').bind(now, ...part).run().catch(() => null);
+    out.gone += r && r.meta ? Number(r.meta.changes) || 0 : 0;
+  }
+  if (touched.length) { const z = await lhZonesFor(env, touched, null); out.stock.alerts = z.alerts; }
+  /* the search for a cheaper source: the day it last looked for each product, in how many shops, what it found. (What
+     it found is filed above as that other supplier's own product, tied to the same eBay listing.) */
+  const sg = cap('sought', 200).map(o => ({ id: lhId(o && o.id), shops: Math.round(lhN(o && o.shops, 0, 100000, 0)), found: Math.round(lhN(o && o.found, 0, 1000, 0)), web: o && o.web ? 1 : 0 })).filter(o => o.id);
+  if (sg.length) {
+    const stmts = sg.map(o => env.DB.prepare('UPDATE lh_products SET sought_at = ?2, sought = ?3 WHERE id = ?1').bind(o.id, day, JSON.stringify({ shops: o.shops, found: o.found, web: o.web })));
+    for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+    out.sought = sg.length;
+  }
+  if (out.suppliers.written || out.products.new || out.products.changed || out.gone || out.stock.alerts) await lhLog(env, 'file', '', JSON.stringify({ s: out.suppliers.written, n: out.products.new, c: out.products.changed, h: out.products.hidden, g: out.gone, a: out.stock.alerts }));
+  return out;
+}
+/* THE COLLECTOR ASKS (key-guarded): what to watch and by which zone, the facts people set, the photos to look at */
+async function lhQueue(env) {
+  await lhSchema(env);
+  const R = lhRulesOf((await hiRules(env)).general);
+  const today = ukDate(''), weekAgo = ukDate(new Date(Date.now() - 7 * 86400000).toISOString());
+  const [w, e, y, n, sk] = await Promise.all([
+    env.DB.prepare("SELECT p.id, p.supplier, p.zone, p.facts, (SELECT MAX(day) FROM lh_stock s WHERE s.id = p.id) AS read_at FROM lh_products p WHERE p.state IN ('short', 'sent', 'listed') ORDER BY CASE p.state WHEN 'listed' THEN 0 WHEN 'sent' THEN 1 ELSE 2 END, read_at, p.id LIMIT 800").all().catch(() => ({ results: [] })),   /* live listings first, and of those the one read longest ago */
+    env.DB.prepare("SELECT id, edited FROM lh_suppliers WHERE edited != '{}' AND edited != '' LIMIT 1500").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT id, facts FROM lh_products WHERE hide = '' AND state IN ('new', 'short') AND eye = '' AND flags LIKE '%|check|%' AND flags NOT LIKE '%|brand|%' AND best >= ?1 ORDER BY best DESC LIMIT 40").bind(R.ideaP).all().catch(() => ({ results: [] })),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM lh_products').first().catch(() => null),
+    /* WHERE TO LOOK FOR A CHEAPER SOURCE: a product that sells on eBay and does not reach the profit bar at this supplier's
+       cost (again after 7 days), and a watched product whose supplier is running out (again every day) */
+    env.DB.prepare("SELECT id, supplier, title, ean, cost, their, state, zone, pays, facts FROM lh_products WHERE ((hide = '' AND state IN ('new', 'short') AND pays != 'pays' AND sold >= 5 AND flags NOT LIKE '%|brand|%') " +
+      "OR (hide IN ('', 'oos', 'ours') AND state IN ('short', 'sent', 'listed') AND zone IN ('red', 'critical'))) AND (sought_at = '' OR sought_at < CASE WHEN zone IN ('red', 'critical') THEN ?2 ELSE ?1 END) " +
+      "ORDER BY CASE WHEN zone IN ('red', 'critical') THEN 0 ELSE 1 END, pace DESC, sold DESC LIMIT 40").bind(weekAgo, today).all().catch(() => ({ results: [] })),
+  ]);
+  const seek = (sk.results || []).map(r => { const f = lhJson(r.facts), pr = f.prime || {}; return { id: r.id, supplier: r.supplier, why: r.zone === 'red' || r.zone === 'critical' ? 'stock' : 'profit', title: f.title || r.title, ean: r.ean || '', sku: f.sku || '', img: f.img || '',
+    pack: Number(f.pack) || 1, prime_id: pr.id || '', prime_title: pr.title || '', prime_img: pr.img || '', their: hiR2(r.their), cost: hiR2(r.cost), max_cost: lhMaxCost(f, r.their, R) }; });
+  const watch = (w.results || []).map(r => { const f = lhJson(r.facts); return { id: r.id, supplier: r.supplier, url: f.url || '', sku: f.sku || '', zone: r.zone || '', read_at: r.read_at || '' }; });
+  const edited = (e.results || []).map(r => { const f = lhJson(r.edited); delete f._state; delete f.account_login; delete f.note; return { id: r.id, facts: f }; }).filter(x => Object.keys(x.facts).length);
+  const eye = (y.results || []).map(r => { const f = lhJson(r.facts); return { id: r.id, sup_img: f.img || '', ebay_img: (f.prime && f.prime.img) || '' }; }).filter(x => x.sup_img && x.ebay_img);
+  return { watch, edited, eye, seek, ids: n ? Number(n.n) || 0 : 0, rules: { blocks_top: LH_BLOCKS[LH_BLOCKS.length - 1], file_from: 0 }, at: new Date().toISOString() };
+}
+/* a supplier as the page draws it */
+function lhSupOut(row, counts, mgmt) {
+  const f = lhSupEff(row), ed = lhJson(row.edited), facts = Object.assign({}, f);
+  delete facts.id; delete facts.name; delete facts.site; delete facts.state;
+  /* the trade account's login is Management's alone, and so is an e-mail address somebody typed into a note */
+  if (!mgmt) { delete facts.account_login; for (const k of ['note', 'min_order', 'deliv', 'returns']) if (facts[k]) facts[k] = String(facts[k]).replace(/\S+@\S+\.\S+/g, '(address kept for Management)'); }
+  const c = counts || {}, say = lhSupSay(f);
+  return { id: row.id, name: row.name, site: lhUrl(row.site), state: row.state, state_label: LH_SUP_LABEL[row.state] || row.state, score: lhSupScore(f), next: lhSupNext(f), delivery_say: say.delivery, returns_say: say.returns, products: { all: Number(c.n) || 0, show: Number(c.show) || 0, waiting: Number(c.waiting) || 0 },
+    facts, edited: Object.keys(ed).filter(k => k !== '_state') };
+}
+/* a product as the page draws it: judged afresh from what was filed and the supplier's facts as they stand now */
+function lhRow(r, supRow, R, feeView) {
+  const f = lhJson(r.facts), sup = lhSupEff(supRow || { id: r.supplier, name: r.supplier, site: '', state: 'found', facts: '{}', edited: '{}' });
+  f.stock = Number(r.stock); f.in_stock = Number(r.stock) === 0 ? 0 : 1;
+  const kept = r.hide === 'risk' || r.hide === 'ours' ? r.hide : '';
+  const j = lhJudge(f, sup, R, { eye: r.eye, state: r.state, hide: kept, brand: String(r.flags).indexOf('|brand|') >= 0, care: String(r.flags).indexOf('|care|') >= 0 });
+  const prime = f.prime || {}, pills = [], pill = (t, s) => pills.push({ t, s });
+  const rk = sup.ret_kind || 'unknown', say = lhSupSay(sup);
+  pill('info', say.delivery);       /* the supplier's own terms: stated as they are, with no pass or fail colour */
+  pill('info', say.returns);
+  if (/parcel/.test(j.c.basis)) pill('warn', 'Parcel price to confirm (' + lhGBP(j.c.parcel) + ' assumed)'); else pill(j.c.parcel === 0 ? 'ok' : 'gold', j.c.parcel === 0 ? 'Free delivery' : 'Parcel ' + lhGBP(j.c.parcel));
+  if (/vat/.test(j.c.basis)) pill('warn', 'VAT basis to confirm');
+  pill(sup.ebay === 'written' ? 'ok' : sup.ebay === 'site' ? 'gold' : 'warn', sup.ebay === 'written' ? 'eBay yes in writing' : sup.ebay === 'site' ? 'Website says yes to eBay' : 'eBay permission not stated');
+  pill(sup.ds === 'yes' ? 'ok' : 'warn', sup.ds === 'yes' ? 'Sends single orders' : 'Single orders: to confirm');
+  pill(j.stock === 0 ? 'bad' : j.stock < 0 ? 'gold' : j.stock >= 50 ? 'ok' : j.stock >= 20 ? 'gold' : 'warn', j.stock === 0 ? 'Out of stock' : j.stock < 0 ? 'In stock, no count given' : j.stock + ' in stock');
+  if (j.flags.indexOf('self') >= 0) pill('warn', 'The supplier sells this on eBay itself');
+  if (j.flags.indexOf('season') >= 0) pill('gold', 'Seasonal');
+  if (j.flags.indexOf('fresh') >= 0) pill('gold', 'Every seller listed it inside 30 days');
+  const o = { id: r.id, title: f.title || r.title, url: f.url || '', img: f.img || '', block: j.block, state: r.state, state_at: r.state_at || '', hunt_id: r.hunt_id || '', zone: r.zone || '', hide: j.hide, note: r.note || '',
+    supplier: { id: sup.id, name: sup.name, state: sup.state, ebay: sup.ebay || 'unknown', ds: sup.ds || 'unknown', dmin: sup.dmin == null ? null : Number(sup.dmin), dmax: sup.dmax == null ? null : Number(sup.dmax), ret_days: sup.ret_days == null ? null : Number(sup.ret_days), ret_kind: rk,
+      delivery_say: say.delivery, returns_say: say.returns, deliv: sup.deliv || '', returns: sup.returns || '' },
+    max_cost: j.max_cost, seek: { at: r.sought_at || '', shops: Number(lhJson(r.sought).shops) || 0, found: Number(lhJson(r.sought).found) || 0, web: lhJson(r.sought).web ? 1 : 0 }, others: [], cheaper: 0,
+    cost: j.cost, price: j.c.price, parcel: j.c.parcel, cost_basis: j.c.basis, stock: j.stock, in_stock: j.in_stock, their: j.their, basis: f.basis || 'best seller', lo: j.lo, hi: j.hi, at: j.at, best: j.best, route: j.route, pays: j.pays, need: j.need, cat: (j.cat.cat && j.cat.cat.n) || '',
+    prime: { id: prime.id || '', url: prime.url || '', seller: prime.seller || '', price: Number(prime.price) || 0, ship: Number(prime.ship) || 0, sold: j.sold, age: Number(prime.age), pace: j.pace, dmin: Number(prime.dmin), dmax: Number(prime.dmax), img: prime.img || '', title: prime.title || '' },
+    twins: Array.isArray(f.twins) ? f.twins : [], sellers: Number(f.sellers) || 0, fresh: j.flags.indexOf('fresh') >= 0 ? 1 : 0, identity: f.identity || 'check', eye: r.eye || '', pack: Number(f.pack) || 1, sku: f.sku || '', ean: f.ean || '', first_seen: r.first_seen || '',
+    score: j.score, parts: j.parts, flags: j.flags, pills, can_approve: j.can_approve, why_not: j.why_not, brief: null };
+  if (feeView && j.lines) o.lines = j.lines;
+  return o;
+}
+/* THE PAGE'S ONE READ */
+async function lhDesk(env, p, user) {
+  await lhSchema(env);
+  p = p || {};
+  const R = lhRulesOf((await hiRules(env)).general), feeView = hiFeeView(user), mgmt = !!(user && (user.super || user.role === 'Management'));
+  const tab = lhPick(p.tab, ['products', 'suppliers', 'mail', 'guard'], 'products'), block = Math.max(0, Math.min(LH_BLOCKS.length, Math.round(Number(p.block) || 0)));
+  /* the search words are kept short and plain: the database refuses a LIKE pattern over 50 bytes */
+  const supplier = lhId(p.supplier), q = lhS(p.q, 60).replace(/[%_]/g, ' ').replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 44).trim(), page = Math.max(0, Math.min(500, Math.round(Number(p.page) || 0)));
+  const live = "hide = '' AND state IN ('new', 'short')", plain = " AND flags NOT LIKE '%|brand|%' AND flags NOT LIKE '%|care|%'";
+  const F = {
+    show: live + ' AND score >= ' + LH_SHOW_AT,
+    proven: live + " AND pays = 'pays' AND sold >= 5 AND pace >= 5" + plain,
+    pays: live + " AND pays = 'pays'" + plain,
+    ideas: live + " AND pays = 'idea'" + plain,
+    under: live + ' AND score >= 50 AND score < ' + LH_SHOW_AT + plain,
+    check: live + " AND flags LIKE '%|check|%'",
+    brand: live + " AND (flags LIKE '%|brand|%' OR flags LIKE '%|care|%')",
+    fresh: live + " AND flags LIKE '%|fresh|%'",
+    seek: live + " AND pays != 'pays' AND sold >= 5" + plain,      /* sells on eBay, does not pay at this supplier's cost: a cheaper source is looked for */
+    short: "state = 'short'", sent: "state IN ('sent', 'listed')", skip: "state = 'skip'",
+  };
+  const filter = typeof p.filter === 'string' && Object.prototype.hasOwnProperty.call(F, p.filter) ? p.filter : 'show';
+  const W = [], B = [];
+  if (supplier) { W.push('supplier = ?'); B.push(supplier); }
+  if (q) { W.push('(title LIKE ? OR supplier LIKE ?)'); B.push('%' + q + '%', '%' + q + '%'); }
+  const scope = W.length ? ' AND ' + W.join(' AND ') : '', inBlock = block ? ' AND block = ' + block : '';
+  const sum = k => 'SUM(CASE WHEN ' + F[k] + ' THEN 1 ELSE 0 END) AS t_' + k;
+  const order = filter === 'short' || filter === 'sent' || filter === 'skip' ? 'state_at DESC' : filter === 'seek' ? 'pace DESC, sold DESC, id' : 'score DESC, best DESC, id';
+  const [tl, bl, rs, hd, mt, sc] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n, ' + Object.keys(F).map(sum).join(', ') + ' FROM lh_products WHERE 1 = 1' + inBlock + scope).bind(...B).first().catch(() => null),
+    env.DB.prepare('SELECT block, COUNT(*) AS n FROM lh_products WHERE ' + F[filter] + scope + ' GROUP BY block').bind(...B).all().catch(() => ({ results: [] })),
+    env.DB.prepare('SELECT * FROM lh_products WHERE ' + F[filter] + inBlock + scope + ' ORDER BY ' + order + ' LIMIT 60 OFFSET ' + (page * 60)).bind(...B).all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT hide, COUNT(*) AS n FROM lh_products WHERE hide != '' AND state IN ('new', 'short') GROUP BY hide").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('lh:run', 'lh:stalls')").all().catch(() => ({ results: [] })),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM lh_suppliers').first().catch(() => null),
+  ]);
+  const meta = {}; for (const r of (mt.results || [])) meta[r.k] = r;
+  const run = meta['lh:run'] ? lhJson(meta['lh:run'].v) : null;
+  let stalls = []; try { const a = JSON.parse((meta['lh:stalls'] && meta['lh:stalls'].v) || '[]'); if (Array.isArray(a)) stalls = a; } catch (e) { stalls = []; }
+  if (!run) stalls = [{ k: 'never', soft: 1, msg: 'The collector on the office PC has not filed yet. Products appear here after its first run.' }];
+  const hidden = {}; for (const r of (hd.results || [])) hidden[r.hide] = Number(r.n) || 0;
+  const tiles = {}; for (const k of Object.keys(F)) tiles[k] = tl ? Number(tl['t_' + k]) || 0 : 0;
+  const byBlock = {}; let all = 0; for (const r of (bl.results || [])) { byBlock[r.block] = Number(r.n) || 0; all += Number(r.n) || 0; }
+  const blocks = [{ b: 0, label: 'All blocks', n: all }].concat(lhBlockList().map(x => ({ b: x.b, label: lhGBP(x.from) + ' to ' + lhGBP(x.to), from: x.from, to: x.to, n: byBlock[x.b] || 0 })));
+  const rowsRaw = rs.results || [], sups = await lhSupRows(env, rowsRaw.map(r => r.supplier));
+  const rows = rowsRaw.map(r => lhRow(r, sups[r.supplier], R, feeView));
+  /* the same eBay product at other suppliers, cheapest first: the cheaper source is named on the row */
+  const pids = Array.from(new Set(rowsRaw.map(r => r.prime_id).filter(Boolean))), alt = {};
+  for (let i = 0; i < pids.length; i += 90) {
+    const part = pids.slice(i, i + 90);
+    const ar = await env.DB.prepare("SELECT p.id, p.supplier, p.prime_id, p.cost, p.best, p.stock, s.name FROM lh_products p LEFT JOIN lh_suppliers s ON s.id = p.supplier WHERE p.hide IN ('', 'ours') AND p.state NOT IN ('gone', 'diff', 'skip') AND p.stock != 0 AND p.prime_id IN (" +
+      part.map(() => '?').join(',') + ') ORDER BY p.cost LIMIT 600').bind(...part).all().catch(() => ({ results: [] }));
+    for (const a of (ar.results || [])) (alt[a.prime_id] = alt[a.prime_id] || []).push(a);
+  }
+  for (const o of rows) {
+    const list = (alt[o.prime.id] || []).filter(a => a.id !== o.id);
+    o.others = list.slice(0, 4).map(a => ({ id: a.id, name: String(a.name || a.supplier), cost: hiR2(a.cost), best: hiR2(a.best), stock: Number(a.stock) }));
+    o.cheaper = list.length && hiR2(list[0].cost) < o.cost ? 1 : 0;
+  }
+  const total = tiles[filter] != null && !block ? tiles[filter] : (block ? (byBlock[block] || 0) : rows.length);
+  const out = { at: new Date().toISOString(), fee_view: feeView ? 1 : 0, can_edit: mgmt ? 1 : 0, tab, filter, block, page,
+    rules: { min_profit: R.minP, idea_profit: R.ideaP, up_min: R.upMin, up_max: R.upMax, ad_cost: R.adCost, general_rate: R.genRate, show_at: LH_SHOW_AT, parcel_guess: LH_PARCEL_GUESS, blocks: lhBlockList(), zones: LH_ZONES },
+    status: { last_run: (meta['lh:run'] && meta['lh:run'].at) || '', note: (run && run.note) || '', stalls, suppliers: sc ? Number(sc.n) || 0 : 0, products: tl ? Number(tl.n) || 0 : 0, catalogue: (run && run.catalogue) || 0, matched: (run && run.matched) || 0, hidden },
+    blocks, tiles, rows, total, pages: Math.max(1, Math.ceil(total / 60)) };
+  if (tab === 'suppliers' || tab === 'mail') {
+    const [sr, cr] = await Promise.all([
+      env.DB.prepare('SELECT * FROM lh_suppliers ORDER BY score DESC, name LIMIT 1500').all().catch(() => ({ results: [] })),
+      env.DB.prepare("SELECT supplier, COUNT(*) AS n, SUM(CASE WHEN hide = '' AND state IN ('new', 'short') AND score >= " + LH_SHOW_AT + " THEN 1 ELSE 0 END) AS show, SUM(CASE WHEN hide = '' AND state IN ('new', 'short') AND score >= 50 AND score < " + LH_SHOW_AT + " AND flags NOT LIKE '%|brand|%' AND flags NOT LIKE '%|care|%' THEN 1 ELSE 0 END) AS waiting FROM lh_products GROUP BY supplier").all().catch(() => ({ results: [] })),
+    ]);
+    const cnt = {}; for (const r of (cr.results || [])) cnt[r.supplier] = r;
+    const list = (sr.results || []).map(r => lhSupOut(r, cnt[r.id], mgmt));
+    const by = {}; for (const s of list) by[s.state] = (by[s.state] || 0) + 1;
+    out.suppliers = list;
+    out.funnel = LH_SUP_STATES.map(k => ({ k, label: LH_SUP_LABEL[k], n: by[k] || 0 }));
+    if (tab === 'mail') {
+      const ask = s => { const f = s.facts, a = []; if (f.ebay !== 'written') a.push('the eBay yes in writing'); if (f.ds !== 'yes') a.push('single orders to our buyer'); if (f.parcel == null) a.push('the price of one small parcel'); if (f.connector !== 'shopify' && f.connector !== 'woo' && f.connector !== 'file') a.push('a price and stock file'); return a.join(', '); };
+      const batch = list.filter(s => s.state !== 'out' && s.facts.ebay !== 'no' && s.facts.ds !== 'no' && (s.facts.mail || 'none') === 'none' && ask(s)).sort((a, b) => (b.products.waiting - a.products.waiting) || (b.score - a.score)).slice(0, 10).map(s => ({ id: s.id, name: s.name, score: s.score, waiting: s.products.waiting, ask: ask(s) }));
+      out.mail = { state: 'waiting', note: 'Nothing is sent yet. Sending starts after the owner names the sending address and approves the message and the first list, once.', batch, log: [] };
+    }
+  }
+  if (tab === 'guard') {
+    const gr = (await env.DB.prepare("SELECT * FROM lh_products WHERE state IN ('short', 'sent', 'listed') ORDER BY CASE zone WHEN 'critical' THEN 0 WHEN 'red' THEN 1 WHEN 'amber' THEN 2 ELSE 3 END, state_at DESC LIMIT 150").all().catch(() => ({ results: [] }))).results || [];
+    const since = ukDate(new Date(Date.now() - 15 * 86400000).toISOString()), series = {};
+    for (let i = 0; i < gr.length; i += 90) {
+      const part = gr.slice(i, i + 90).map(r => r.id);
+      const st = await env.DB.prepare('SELECT id, day, stock FROM lh_stock WHERE day >= ? AND id IN (' + part.map(() => '?').join(',') + ') ORDER BY day').bind(since, ...part).all().catch(() => ({ results: [] }));
+      for (const r of (st.results || [])) (series[r.id] = series[r.id] || []).push(r);
+    }
+    const gs = await lhSupRows(env, gr.map(r => r.supplier)), counts = { critical: 0, red: 0, amber: 0, green: 0 }, guard = [], weekFrom = ukDate(new Date(Date.now() - 8 * 86400000).toISOString());
+    const zs = {}; for (const r of gr) zs[r.id] = lhZone((series[r.id] || []).filter(x => x.day >= weekFrom), r.stock);
+    const bks = await lhBackupsMany(env, gr.filter(r => zs[r.id].zone !== 'green'), 1);     /* one read for the page, not one a row */
+    for (const r of gr) {
+      const all14 = series[r.id] || [];
+      const z = zs[r.id], f = lhJson(r.facts);
+      counts[z.zone]++;
+      const bk = (bks[r.id] && bks[r.id][0]) || null;
+      guard.push({ id: r.id, title: f.title || r.title, img: f.img || '', url: f.url || '', supplier: { id: r.supplier, name: (gs[r.supplier] && gs[r.supplier].name) || r.supplier }, state: r.state, hunt_id: r.hunt_id || '', zone: z.zone, why: z.why, stock: Number(r.stock), fall: z.fall, cover: z.cover, pct: z.pct, days: z.days,
+        read_at: all14.length ? all14[all14.length - 1].day : '', cost: hiR2(r.cost), their: hiR2(r.their), series: all14.map(x => ({ d: x.day, s: Number(x.stock) })), suggestion: lhSuggest(z, r.stock, r.state, bk) });
+    }
+    out.guard = guard; out.guard_counts = counts;
+  }
+  return out;
+}
+/* the decision brief of the Product Hunt page for a Local Hunting product: the same eBay read (6-hour cache), the same
+   Terapeak read (queued once, answered from its cache), the same brief — only the cost is the UK supplier's. */
+async function lhBrief(env, p, user, who) {
+  await lhSchema(env); await haSchema(env);
+  const r = await env.DB.prepare('SELECT * FROM lh_products WHERE id = ?1').bind(lhId(p && p.id)).first();
+  if (!r) throw new Error('SAY: that product is no longer on the list');
+  const f = lhJson(r.facts), sup = lhSupEff((await lhSupRows(env, [r.supplier]))[r.supplier]);
+  f.stock = Number(r.stock); f.in_stock = Number(r.stock) === 0 ? 0 : 1;
+  const R = lhRulesOf((await hiRules(env)).general), j = lhJudge(f, sup, R, { eye: r.eye, state: r.state });
+  const item = String((f.prime && f.prime.id) || '').replace(/\D/g, ''), url = item ? 'https://www.ebay.co.uk/itm/' + item : '';
+  let fill = null, note = '';
+  if (item) {
+    const ck = 'ha:fill2:' + item;
+    try { const c = await env.HOT.get(ck); if (c) fill = JSON.parse(c); } catch (e) { fill = null; }
+    if (!fill) {
+      try { fill = await haEbayFill(env, url); try { await env.HOT.put(ck, JSON.stringify(fill), { expirationTtl: 6 * 3600 }); } catch (e) { /* the cache is best-effort */ } }
+      catch (e) { fill = null; note = 'eBay could not be read just now (' + String(e && e.message || e).replace(/^SAY:\s*/, '').slice(0, 120) + '). The demand graphs come when it can.'; }
+    }
+  }
+  const title = (f.prime && f.prime.title) || f.title || '';
+  const keyword = fill && fill.keyword ? fill.keyword : hiTokens(title).slice(0, 3).join(' ');
+  const fields = Object.assign({}, fill && fill.fields ? fill.fields : {}), src = Object.assign({}, fill && fill.src ? fill.src : {});
+  let tp = null;
+  if (fill && keyword) { try { tp = await haTpQueue(env, who, item, keyword, (fill.prime && fill.prime.title) || title); } catch (e) { tp = null; } }
+  if (tp) { try { const f2 = {}, c2 = {}; await haTerapeakFields(env, tp, f2, c2); for (const k of Object.keys(f2)) fields[k] = f2[k]; for (const k of Object.keys(c2)) src[k] = (c2[k] || []).concat(src[k] || []).slice(0, 12); } catch (e) { /* the boxes stay as eBay filled them */ } }
+  let brief = null;
+  try { brief = await haBrief(env, { keyword, item_id: item, their: String(j.their), their_ship: '', cost: String(j.cost), cost_ship: '', category: f.catpath || '', title: f.title || title /* the title the row's own sum takes its fee category from */, listings: fields['Total Competitors on main keyword'] || '', sale_pct: p && p.sale_pct }, user); }
+  catch (e) { brief = null; if (!note) note = 'The brief could not be worked just now.'; }
+  return { id: r.id, brief, fill: { fields, src, keyword }, backups: await lhBackups(env, r, 2), note };
+}
+/* a person's decision on a product */
+async function lhDecide(env, p, by) {
+  await lhSchema(env);
+  const id = lhId(p && p.id), act = String((p && p.act) || ''), now = new Date().toISOString();
+  if (!id) throw new Error('SAY: which product?');
+  if (['short', 'skip', 'undo', 'same', 'diff', 'sent', 'back'].indexOf(act) < 0) throw new Error('SAY: that is not a decision this page knows');
+  const r = await env.DB.prepare('SELECT id, state, eye FROM lh_products WHERE id = ?1').bind(id).first();
+  if (!r) throw new Error('SAY: that product is no longer on the list');
+  let state = r.state, eye = r.eye, hunt = '';
+  if (act === 'short') { if (r.state !== 'new' && r.state !== 'skip') throw new Error('SAY: it is already ' + (r.state === 'short' ? 'shortlisted' : 'sent on')); state = 'short'; }
+  else if (act === 'skip') { if (r.state === 'sent' || r.state === 'listed') throw new Error('SAY: it has already gone to Hunt approvals'); state = 'skip'; }
+  else if (act === 'undo') { if (r.state !== 'short' && r.state !== 'skip') throw new Error('SAY: nothing to undo'); state = 'new'; }
+  else if (act === 'same') { if (r.state === 'gone') throw new Error('SAY: the supplier no longer lists it'); eye = 'same'; if (r.state === 'diff') state = 'new'; }   /* "same" also takes back a "not the same" pressed by mistake */
+  else if (act === 'diff') { if (r.state === 'sent' || r.state === 'listed') throw new Error('SAY: it has already gone to Hunt approvals'); eye = 'diff'; state = 'diff'; }
+  else if (act === 'sent') {
+    hunt = lhS(p.hunt_id, 30); if (!hunt) throw new Error('SAY: the hunt number is missing');
+    if (['new', 'short', 'skip', 'sent'].indexOf(r.state) < 0) throw new Error('SAY: this product is not open for a hunt');
+    state = 'sent';
+  }
+  /* the hunt was rejected in Hunt approvals: the product leaves the watch list and waits among the skipped ones */
+  else if (act === 'back') { if (r.state !== 'sent') throw new Error(r.state === 'listed' ? 'SAY: it is a live listing now' : 'SAY: it was not sent to Hunt approvals'); state = 'skip'; }
+  await env.DB.prepare("UPDATE lh_products SET state = ?2, eye = ?3, hunt_id = CASE WHEN ?4 != '' THEN ?4 ELSE hunt_id END, state_at = ?5, state_by = ?6 WHERE id = ?1").bind(id, state, eye, hunt, now, String(by || '').slice(0, 80)).run();
+  if (act === 'same') await lhRescore(env, 'id = ?1', [id], 1);
+  if (state === 'short' || state === 'sent') await lhZonesFor(env, [id], null);
+  await lhLog(env, 'decide', id, act + (hunt ? ' ' + hunt : ''));
+  return { id, state, eye, changed: state !== r.state || eye !== r.eye };
+}
+/* a fact a person sets on a supplier: it wins over what was found, and that supplier's products are judged again at once */
+async function lhSupplierSave(env, p, by) {
+  await lhSchema(env);
+  const id = lhId(p && p.id), now = new Date().toISOString();
+  const row = id ? await env.DB.prepare('SELECT * FROM lh_suppliers WHERE id = ?1').bind(id).first() : null;
+  if (!row) throw new Error('SAY: that supplier is not on the list');
+  const inF = p.facts && typeof p.facts === 'object' ? p.facts : {}, edited = lhJson(row.edited);
+  const ok = ['ebay', 'ds', 'dmin', 'dmax', 'parcel', 'vat', 'ret_days', 'ret_kind', 'deliv', 'returns', 'min_order', 'account', 'account_login', 'note', 'mail'];
+  const set = lhSupFacts(inF, true);
+  for (const k of ok) { if (!(k in inF)) continue; if (inF[k] == null || inF[k] === '') delete edited[k]; else if (set[k] != null) edited[k] = set[k]; else throw new Error('SAY: "' + String(inF[k]).slice(0, 30) + '" is not a value the ' + k.replace(/_/g, ' ') + ' box takes'); }
+  if (edited.dmin != null && edited.dmax != null && Number(edited.dmin) > Number(edited.dmax)) throw new Error('SAY: the shortest delivery cannot be longer than the longest');
+  if ('account' in inF && edited.account && edited.account !== 'none') edited.account_at = now.slice(0, 10);
+  let state = row.state;
+  if (p.state != null && p.state !== '') { if (LH_SUP_STATES.indexOf(String(p.state)) < 0) throw new Error('SAY: that is not a step of the supplier list'); state = String(p.state); edited._state = 1; }
+  const eff = Object.assign({}, lhJson(row.facts), edited, { state });
+  await env.DB.prepare('UPDATE lh_suppliers SET edited = ?2, state = ?3, score = ?4, edited_by = ?5, edited_at = ?6 WHERE id = ?1').bind(id, JSON.stringify(edited), state, lhSupScore(eff), String(by || '').slice(0, 80), now).run();
+  const rs = await lhRescore(env, "supplier = ?1 AND state NOT IN ('gone', 'diff')", [id], 2000);
+  await lhLog(env, 'supplier', id, Object.keys(inF).filter(k => ok.indexOf(k) >= 0 && k !== 'account_login').join(',') + (p.state ? ' state=' + state : ''));
+  const fresh = await env.DB.prepare('SELECT * FROM lh_suppliers WHERE id = ?1').bind(id).first();
+  const c = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN hide = '' AND state IN ('new', 'short') AND score >= " + LH_SHOW_AT + " THEN 1 ELSE 0 END) AS show, SUM(CASE WHEN hide = '' AND state IN ('new', 'short') AND score >= 50 AND score < " + LH_SHOW_AT + " AND flags NOT LIKE '%|brand|%' AND flags NOT LIKE '%|care|%' THEN 1 ELSE 0 END) AS waiting FROM lh_products WHERE supplier = ?1").bind(id).first().catch(() => null);
+  return { id, supplier: lhSupOut(fresh, c, true), rescored: rs.changed };
+}
+/* THE HOURLY PULSE (rides the :47 slot behind the Hunting reads): a silent collector is named once a day; a hunt that
+   became a live listing marks its product listed; and every product is judged again — a slice an hour, all of them at
+   least once a day, and from the start whenever a rule, a notice or a supplier fact has moved. */
+async function lhPulse(env) {
+  await lhSchema(env);
+  const now = Date.now(), day = ukDate(''), out = { rescored: 0, changed: 0, listed: 0, stalls: 0 };
+  const run = await hiMetaGet(env, 'lh:run');
+  if (run && run.at) {
+    const h = (now - Date.parse(run.at)) / 3600000, stalls = [];
+    if (h >= LH_STALE_HOURS) stalls.push({ k: 'lh-pc', msg: 'The Local Hunting collector on the office PC has not filed for ' + Math.round(h) + ' hours. Wake the PC and check its charger is plugged in; then look at the Windows task \u201cM98M local hunting\u201d.' });
+    const was = await hiMetaGet(env, 'lh:stalls');
+    if (!was || String(was.v || '[]') !== JSON.stringify(stalls)) await hiMetaSet(env, 'lh:stalls', JSON.stringify(stalls));
+    out.stalls = stalls.length;
+    const ukH = ukHourAt(now);
+    if (stalls.length && ukH >= 8 && ukH < 22) {
+      const rang = await hiMetaGet(env, 'lh:stall_rang');
+      if (!rang || rang.v !== day) { try { await notifyRole(env, 'Management', 'Local Hunting: a part has stopped', stalls[0].msg, 'lh-stall:' + day); await hiMetaSet(env, 'lh:stall_rang', day); } catch (e) { /* a letter only */ } }
+    }
+  }
+  /* sent → listed: the hunt's number on a live listing (provenance) */
+  const sent = (await env.DB.prepare("SELECT id, hunt_id FROM lh_products WHERE state = 'sent' AND hunt_id != '' ORDER BY state_at DESC LIMIT 1800").all().catch(() => ({ results: [] }))).results || [];
+  for (let i = 0; i < sent.length; i += 90) {
+    const part = sent.slice(i, i + 90);
+    const pr = (await env.DB.prepare("SELECT hunt_id, item_id FROM provenance WHERE COALESCE(item_id, '') != '' AND hunt_id IN (" + part.map(() => '?').join(',') + ')').bind(...part.map(x => x.hunt_id)).all().catch(() => ({ results: [] }))).results || [];
+    const item = {}; for (const r of pr) item[String(r.hunt_id)] = String(r.item_id);
+    const stmts = part.filter(x => item[x.hunt_id]).map(x => env.DB.prepare("UPDATE lh_products SET state = 'listed', listed_item = ?2, state_at = ?3, state_by = 'listed' WHERE id = ?1 AND state = 'sent'").bind(x.id, item[x.hunt_id], new Date(now).toISOString()));
+    if (stmts.length) { await env.DB.batch(stmts); out.listed += stmts.length; }
+  }
+  /* the judging pass */
+  /* It never stops going round: a slice an hour, sized so that every product is reached inside a day however many there
+     are (a twentieth of them, 400 at least, 2,000 at most), and at the end it starts again from the first. A change of
+     the rules or a new policy notice starts it from the first at once. */
+  const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM lh_products WHERE state NOT IN ('gone', 'diff')").first().catch(() => null), live = cnt ? Number(cnt.n) || 0 : 0;
+  if (live) {
+    const kit = await lhJudgeKit(env), slice = Math.max(400, Math.min(2000, Math.ceil(live / 20)));
+    const sigNow = lhHash(JSON.stringify(kit.R)) + ':' + ((kit.study && kit.study.cases) || []).length;
+    let cur = { sig: '', after: '', rounds: 0 };
+    try { const m = await hiMetaGet(env, 'lh:rescore'); const o = m && m.v ? JSON.parse(m.v) : null; if (o && typeof o === 'object') cur = o; } catch (e) { cur = { sig: '', after: '', rounds: 0 }; }
+    if (cur.sig !== sigNow) cur = { sig: sigNow, after: '', rounds: 0 };
+    const r = await lhRescore(env, "id > ?1 AND state NOT IN ('gone', 'diff')", [String(cur.after || '')], slice, kit);
+    if (r.seen < slice) { cur.after = ''; cur.rounds = (Number(cur.rounds) || 0) + 1; cur.round_at = new Date(now).toISOString(); } else if (r.last) cur.after = r.last;
+    await hiMetaSet(env, 'lh:rescore', JSON.stringify(cur));
+    out.rescored = r.seen; out.changed = r.changed;
+  }
+  /* once a day: readings older than 120 days and log lines older than 90 leave */
+  const tidy = await hiMetaGet(env, 'lh:tidy');
+  if (!tidy || tidy.v !== day) {
+    await env.DB.prepare('DELETE FROM lh_stock WHERE day < ?1').bind(ukDate(new Date(now - 120 * 86400000).toISOString())).run().catch(() => {});
+    await env.DB.prepare('DELETE FROM lh_log WHERE at < ?1').bind(new Date(now - 90 * 86400000).toISOString()).run().catch(() => {});
+    await hiMetaSet(env, 'lh:tidy', day);
+  }
+  return out;
+}
+
 /* ---------- the outcome loop ---------- */
 async function hiOutcomes(env) {
   await ensureHiSchema(env);
@@ -53256,6 +54071,35 @@ const ROUTES = {
       /* the Product Hunt page is open to Order Processors too, and its profit card always worked for them */
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0 && ctx.user.role !== 'Order Processor') throw new AuthError('auth');
       return await haBrief(ctx.env, p || {}, ctx.user);
+    },
+  },
+  /* 26 Dec 2026: Local Hunting — products of UK wholesale suppliers, proven on eBay UK. lhFile and lhQueue are the
+     office-PC collector's two doors (its own key, as the supplier reader and the photo check); the other four are the
+     page's, for Management and the Ops Head (a supplier's facts are set by Management only). */
+  lhFile: { auth: 'splkey', fn: async (p, ctx) => lhFile(ctx.env, p || {}) },
+  lhQueue: { auth: 'splkey', fn: async (p, ctx) => lhQueue(ctx.env) },
+  lhDesk: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && LH_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return await lhDesk(ctx.env, p || {}, ctx.user);
+    },
+  },
+  lhBrief: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && LH_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return await lhBrief(ctx.env, p || {}, ctx.user, String(ctx.email || ctx.user.email || '').slice(0, 80));
+    },
+  },
+  lhDecide: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && LH_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return await lhDecide(ctx.env, p || {}, String(ctx.email || ctx.user.email || ''));
+    },
+  },
+  lhSupplierSave: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth');
+      return await lhSupplierSave(ctx.env, p || {}, String(ctx.email || ctx.user.email || ''));
     },
   },
   huntAutofillJob: {

@@ -1384,6 +1384,49 @@
     l = host.querySelectorAll('[data-hb-col]');
     for (i = 0; i < l.length; i++) { l[i].onclick = function () { HU_BR.col = this.getAttribute('data-hb-col'); huBrRender(); }; }
   }
+  /* 26 Dec 2026 (owner: "the very same brief, under the same rules, on the Local Hunting page"): the brief drawn into
+     any element of another page, by the functions above and nothing else: the head line, the verdict, the market (or
+     the "being read" hint), the listing's own sales, the life cycle and the ways to sell. Those functions read
+     HU_BR.period, .col, .plots, .err and .idle, so the five are set from `opt` for the length of the draw and put back
+     afterwards: this page's own brief is never disturbed, and the other page keeps its own period, column and sale %.
+     A click on a period, a column or a sale % is handed to opt.onPeriod(p), opt.onCol(c) or opt.onPct(n); the other
+     page then draws again. The same brief is not drawn twice (open boxes and a pointer on a chart are left alone).
+     Returns true when it drew. */
+  window.HB_PANE = {
+    /* what is still on its way, the same three things huBrNow above looks for: Terapeak, the purchase history, the page picture */
+    waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err) || (d.item_id && d.hist && !(d.shot && d.shot.page)))); },
+    draw: function (host, d, opt) {
+      if (!host || !d) { return false; }
+      opt = opt || {};
+      var per = HB_PERIODS.some(function (p) { return p[0] === opt.period; }) ? opt.period : 'r90', col = opt.col || '', err = opt.err || '', idle = opt.idle || '';
+      var sig = JSON.stringify([Object.assign({}, d, { at: '' }), per, col, err, idle]);
+      if (host.__hbSig === sig && host.firstChild) { return false; }
+      var mine = { period: HU_BR.period, col: HU_BR.col, plots: HU_BR.plots, err: HU_BR.err, idle: HU_BR.idle }, open = {}, l, i;
+      HU_BR.period = per; HU_BR.col = col; HU_BR.plots = {}; HU_BR.err = err; HU_BR.idle = idle;
+      try {
+        l = host.querySelectorAll('details[data-keep]');
+        for (i = 0; i < l.length; i++) { if (l[i].open) { open[l[i].getAttribute('data-keep')] = 1; } }
+        host.classList.add('hb');
+        host.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
+          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
+          hbHistory(d) + hbLife(d) +
+          '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>';
+        l = host.querySelectorAll('details[data-keep]');
+        for (i = 0; i < l.length; i++) { if (open[l[i].getAttribute('data-keep')]) { l[i].open = true; } }
+        hbWire(host);   /* the plots keep their own figures from here on: HU_BR.plots can go back to this page's */
+        l = host.querySelectorAll('[data-hb-per]');
+        for (i = 0; i < l.length; i++) { l[i].onclick = function () { if (typeof opt.onPeriod === 'function') { opt.onPeriod(this.getAttribute('data-hb-per')); } }; }
+        l = host.querySelectorAll('[data-hb-col]');
+        for (i = 0; i < l.length; i++) { l[i].onclick = function () { if (typeof opt.onCol === 'function') { opt.onCol(this.getAttribute('data-hb-col')); } }; }
+        l = host.querySelectorAll('[data-hb-pct]');
+        for (i = 0; i < l.length; i++) { l[i].onclick = function () { if (typeof opt.onPct === 'function') { opt.onPct(Number(this.getAttribute('data-hb-pct')) || 5); } }; }
+        host.__hbSig = sig;
+      } finally {
+        HU_BR.period = mine.period; HU_BR.col = mine.col; HU_BR.plots = mine.plots; HU_BR.err = mine.err; HU_BR.idle = mine.idle;
+      }
+      return true;
+    }
+  };
   /* the old names the rest of the page calls: a change of any price box re-works the sums; a Terapeak read re-draws the brief */
   function huAfTerapeak(tp) { if (tp) { huBrSoon(150, !(HU_BR.d && HU_BR.d.tp)); } else { huBrReset(); } }
   function huCalcIdle(msg) { HU_BR.idle = msg || ''; huBrSoon(60); }

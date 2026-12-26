@@ -7171,6 +7171,62 @@ function run(argv) {
     }
     t('product hunt, ways to sell: CPC, General and a sale event at their price, + £2 and + £3 are the company calculator\u2019s own sums at the price the buyer pays (a sale takes its discount off first); nothing is priced under the competitor; the pick is CPC or General inside the band, at + £3 only where the market buys there; a hunter gets the profit and no fee or ad line (their £12.99, supplier £4.20, Home: General at £14.99 leaves £5.05, CPC £4.49; 5% off £15.99 = £15.19 leaves £5.16)',
       !!(HBR && wGot) && wGot.join('|') === '5.05|4.49|15.19|5.16|gen@p2|gen@p3|4|list,pays,under,profit,ok|true|20.83' && wN > 5000 && !wBad.length, whyHBR || { got: wGot, n: wN, bad: wBad.slice(0, 3) });
+
+    /* Local Hunting (owner, 26 Dec 2026: "blocks in £15 steps to about £100; what fulfils 70% of the rules is shown;
+       delivery up to 7 days and faulty-only returns are accepted; put a falling product in a red zone, tell me at a
+       critical number and give a suggestion box"). The rules, lifted out and run on figures whose answers are known. */
+    let LHR = null, whyLHR = '';
+    try {
+      const a = src.indexOf('/* ---------- Local Hunting (26 Dec 2026) ----------'), b = src.indexOf('/* ---------- the outcome loop ---------- */', a);
+      if (a < 0 || b < 0) throw new Error('the Local Hunting block was not found');
+      LHR = new Function('round2', 'prBandFor', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + src.slice(a, b) + '\n return { lhBlock, lhBlockList, lhRulesOf, lhProdFacts, lhCost, lhJudge, lhZone, lhSuggest, lhSupSay, lhMaxCost, lhId, lhStockOf, LH_SHOW_AT, LH_CARE_CAP, LH_ZONES, LH_BLOCKS };')(round2, () => null);
+    } catch (e) { whyLHR = String((e && e.message) || e); }
+    let lhB = null;
+    if (LHR) lhB = [[0.01, 15.99, 16, 30, 30.01, 45, 45.01, 60.01, 75.01, 90.01, 105, 105.01, 0, -4].map(LHR.lhBlock).join(''), LHR.lhBlockList().map(x => x.from + '-' + x.to).join(' '), LHR.LH_SHOW_AT];
+    t('local hunting, the blocks: the supplier\u2019s delivered cost falls in seven blocks, £0.01 to £15.99, £16 to £30, then £15 steps to £105; a cost above the last block, or no cost, is in none; a product is shown at 70 of 100',
+      !!lhB && lhB[0] === '11223345677000' && lhB[1] === '0.01-15.99 16-30 30.01-45 45.01-60 60.01-75 75.01-90 90.01-105' && lhB[2] === 70, whyLHR || lhB);
+    let lhM = null;
+    if (LHR && ready) {
+      const R = LHR.lhRulesOf(G), sup = { ebay: 'site', ds: 'yes', dmin: 2, dmax: 3, parcel: 0, vat: 'inc', ret_kind: 'any', ret_days: 30, state: 'connected' };
+      const f = LHR.lhProdFacts({ title: '2 in 1 Pet Feeder Food Water Dispenser Bowl Automatic Dog Cat Bottle', url: 'https://supplier.example/p/feeder', price: 8.64, parcel: 0, cost_basis: 'firm', stock: 470, in_stock: 1,
+        prime: { id: '364590000001', seller: 'a', price: 19.99, ship: 0, sold: 1005, age: 1131, dmin: 4, dmax: 4 }, twins: [{ id: '407166109476', seller: 'b', price: 9.98, sold: 2, age: 124 }], sellers: 4, their: 19.99, basis: 'best seller',
+        catpath: 'Pet Supplies|Cat Supplies|Dishes, Feeders & Fountains', identity: 'photo' });
+      const j = LHR.lhJudge(f, sup, R, { state: 'new' }), i = j.cat.i, c = E.hiCalc(22.99, i, 8.64, 2, 0), g = E.hiCalc(22.99, i, 8.64, 0, 10);
+      const fA = Object.assign({}, f, { cost_basis: 'parcel and vat assumed', parcel: 3.99 }), u = LHR.lhJudge(fA, { state: 'found' }, R, { state: 'new' });
+      const wk = LHR.lhJudge(f, Object.assign({}, sup, { dmax: 7, ret_kind: 'faulty', ret_days: null }), R, { state: 'new' });
+      const br = LHR.lhJudge(f, sup, R, { state: 'new', brand: true }), per = LHR.lhCost(fA, { vat: 'inc', parcel: 2.5 });
+      lhM = [j.at.hi.S, j.at.hi.cpc, j.at.hi.gen, j.at.their.cpc, j.at.their.gen, j.at.hi.cpc === c.actual && j.at.hi.gen === g.actual, j.pays, j.block, j.score, j.can_approve, j.hide,
+        u.score < LHR.LH_SHOW_AT && u.can_approve === 0 && u.parts[0].pts <= 20, wk.hide === '' && wk.parts[2].pts === 10 && wk.parts[3].pts === 7 && wk.score >= LHR.LH_SHOW_AT,
+        LHR.lhJudge(f, Object.assign({}, sup, { dmax: 8 }), R, {}).hide, LHR.lhJudge(f, Object.assign({}, sup, { ebay: 'no' }), R, {}).hide, LHR.lhJudge(Object.assign({}, f, { price: 106 }), sup, R, {}).hide,
+        br.score === LHR.LH_CARE_CAP && br.can_approve === 0, LHR.lhJudge(f, Object.assign({}, sup, { ds: 'unknown' }), R, { state: 'new' }).can_approve, per.cost + '/' + per.basis].join('|');
+    }
+    t('local hunting, the sums: the profit is the company calculator\u2019s own at their price + £3 with the UK supplier\u2019s cost (supplier £8.64, their £19.99, Pet Supplies: CPC leaves £6.17, General £5.96; £4.15 and £4.23 at their own price); a confirmed supplier makes it 97 of 100 with Approve open; an assumed parcel price or VAT basis keeps it under 70 and Approve closed; 7 days and faulty-only returns are accepted, 8 days, a refusal and a cost over £105 are kept out; a brand stops at 60; single orders not confirmed closes Approve; a person\u2019s parcel price and VAT basis win at once',
+      !!lhM && lhM === '22.99|6.17|5.96|4.15|4.23|true|pays|1|97|1||true|true|slow|refused|over|true|0|9.7/firm', whyLHR || lhM);
+    let lhZ = null;
+    if (LHR) {
+      const z = (rs, n) => LHR.lhZone(rs, n).zone, D = n => '2026-12-' + ('0' + n).slice(-2);
+      const one = LHR.lhZone([{ day: D(1), stock: 400 }, { day: D(8), stock: 120 }], 120), back = LHR.lhZone([{ day: D(2), stock: 300 }, { day: D(4), stock: 40 }, { day: D(6), stock: 500 }, { day: D(8), stock: 480 }], 480);
+      lhZ = [z([], 0), z([], 9), z([], 10), z([], 19), z([], 20), z([], 49), z([], 50), z([], -1), one.zone + ':' + one.fall + ':' + one.cover + ':' + one.pct, z([{ day: D(1), stock: 400 }, { day: D(8), stock: 100 }], 100),
+        z([{ day: D(1), stock: 1000 }, { day: D(8), stock: 560 }], 560), back.zone + ':' + back.fall,
+        LHR.lhSuggest({ zone: 'critical' }, 4, 'listed', null).head, LHR.lhSuggest({ zone: 'critical' }, 4, 'sent', null).head, /quantity at 9 or lower/.test(LHR.lhSuggest({ zone: 'red' }, 18, 'listed', null).lines[0])].join('|');
+    }
+    t('local hunting, the stock guard: out of stock or under 10 left is critical, under 20 red, under 50 amber, and in stock with no count is green; a fall is read too (400 to 120 in a week is 70% gone and 3 days of cover: red; 400 to 100 leaves 2.3 days: critical; 1,000 to 560 is 44% gone: amber); a restock starts the count again; critical on a live listing says stop it now, before listing says not yet, and red caps the quantity at half the supplier\u2019s stock',
+      !!lhZ && lhZ === 'critical|critical|red|red|amber|amber|green|green|red:40:3:70|critical|amber|green:10|Stop the listing now|Do not list this yet|true', whyLHR || lhZ);
+    /* owner, 26 Dec 2026, on a label that read "2-7 days · rule 2-4": "show me their return policy and how long they take
+       to deliver; do not reflect my rules to me here". And: "if the first supplier is not profitable, search further". */
+    let lhT = null;
+    if (LHR && ready) {
+      const say = o => { const x = LHR.lhSupSay(o); return x.delivery + ' / ' + x.returns; }, R = LHR.lhRulesOf(G);
+      const f = { title: '2 in 1 Pet Feeder Food Water Dispenser Bowl', catpath: 'Pet Supplies|Cat Supplies|Dishes, Feeders & Fountains' }, mc = LHR.lhMaxCost(f, 19.99, R);
+      const j = LHR.lhJudge(LHR.lhProdFacts({ title: f.title, url: 'https://supplier.example/p/feeder', price: 8.64, parcel: 0, cost_basis: 'firm', stock: 470, in_stock: 1, prime: { id: '364590000001', price: 19.99, sold: 1005, age: 1131 }, their: 19.99, catpath: f.catpath, identity: 'photo' }),
+        { ebay: 'site', ds: 'yes', dmin: 2, dmax: 7, ret_kind: 'faulty', ret_days: 14 }, R, { state: 'new' });
+      const i = j.cat.i, bestAt = c => Math.max(E.hiCalc(22.99, i, c, 2, 0).actual, E.hiCalc(22.99, i, c, 0, 10).actual);
+      lhT = [say({ dmin: 2, dmax: 7, ret_kind: 'faulty' }), say({ dmin: 1, dmax: 1, ret_kind: 'any', ret_days: 30 }), say({ dmax: 4, ret_kind: 'faulty', ret_days: 14 }), say({ ret_kind: 'none' }), say({}),
+        j.parts.filter(p => /rule|ideal|allowed/i.test(p.why)).length, j.parts[2].why, j.parts[3].why, j.max_cost === mc && mc > 8.64 && bestAt(mc) >= 3 && bestAt(E.hiR2(mc + 0.02)) < 3,
+        LHR.lhId(' Good.co.uk:AB  12//R '), LHR.lhId('s:' + new Array(141).join('x')) === '', [LHR.lhStockOf({ stock: 0 }), LHR.lhStockOf({ stock: 0, in_stock: 1 }), LHR.lhStockOf({ stock: 5, in_stock: 0 }), LHR.lhStockOf({}), LHR.lhStockOf({ stock: 30 })].join(',')].join('|');
+    }
+    t('local hunting, the supplier\u2019s own terms and the cheaper source: a label says how long THEY take to deliver and what THEIR return policy is, and no label or score line compares with a rule; the most a supplier may cost is the company calculator\u2019s own figure at their price + £3 (a penny or two more and the product no longer leaves £3); an id is kept as the collector makes it, one dash for each odd character, and one over 140 characters is refused; a filed stock of 0 is out of stock unless the collector says it is in stock',
+      !!lhT && lhT === 'Delivers in 2\u20137 working days / Returns: faulty or damaged only|Delivers next working day / Returns: 30 days, any reason|Delivers in 4 working days / Returns: faulty or damaged only, within 14 days|Delivery time not stated yet / Returns: none accepted|Delivery time not stated yet / Return policy not stated yet|0|Delivers in 2\u20137 working days|Returns: faulty or damaged only, within 14 days|true|good.co.uk:ab--12--r|true|0,-1,0,-1,30', whyLHR || lhT);
     /* the life cycle and the two answers, on 2-year weekly series made for the purpose (103 whole weeks) */
     let lGot = null, vGot = null;
     if (HBR && ready) {
