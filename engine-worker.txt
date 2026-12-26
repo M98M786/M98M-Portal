@@ -33826,6 +33826,23 @@ function csThanksVerdict(x) {
   return { v: 'send', why: last ? 'a thank-you for our automatic message' : 'a thank-you with nothing before it' };
 }
 /* THANKS-PURE-END */
+/* UNFILLED-PURE-BEGIN — 26 Dec 2026 (owner: "Yes, block them"): a reply that still carries a blank from a saved wording —
+   [Amount], [Answer from the order record …], {tracking} — is never sent. Returns the first blank, or ''. Left alone: a bracket
+   with no letter in it, a tracking or order number in brackets, and one that stands in the item's own title. */
+function csUnfilled(text, title) {
+  const own = String(title || '').toLowerCase(), re = /\[([^\[\]\n]{1,300})(?:\]|(?=\n)|$)|\{([a-z][a-z_ ]{1,30})\}/gi;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    const inner = String(m[1] || m[2] || '').trim();
+    if (!/[a-z]/i.test(inner)) continue;
+    if (/^(?=(?:.*\d){6})[A-Z0-9-]{8,40}$/.test(inner)) continue;
+    if (m[1] && own.indexOf('[' + inner.toLowerCase() + ']') >= 0) continue;
+    return m[0].length > 70 ? m[0].slice(0, 67) + '…' : m[0];
+  }
+  return '';
+}
+function csUnfilledSay(blank) { return 'not sent — the reply still has an unfilled part: ' + blank + '. Fill it in or delete it, then send'; }
+/* UNFILLED-PURE-END */
 /* one member message to the buyer: a reply in their own thread, else a new message about the item */
 async function csShadowSendMember(env, acctName, row, text) {
   const tok = await ebayAccessToken(env, acctName);
@@ -43691,6 +43708,8 @@ const ROUTES = {
       const m = key.match(/^(RETURN|INR):(.+)$/);
       if (!m) throw new Error('SAY: replies work for returns and item-not-received inquiries — formal cases must be answered on eBay itself');
       if (!text) throw new Error('SAY: write the message first');
+      const blank = csUnfilled(text, '');
+      if (blank) throw new Error('SAY: ' + csUnfilledSay(blank));
       const row = await ctx.env.DB.prepare('SELECT account, buyer, item_id, status FROM cases WHERE case_id = ?1').bind(key).first();
       if (!row) throw new Error('SAY: that record is not on the desk');
       if (/CLOSED/i.test(String(row.status || ''))) throw new Error('SAY: that one is closed — refresh the desk');
@@ -51378,7 +51397,7 @@ const ROUTES = {
       await ensureCsShadowSchema(ctx.env);
       const key = String(p.case_key || ''), d = String(p.decision || '') === 'amend' ? 'save' : String(p.decision || '');
       if (!key || ['save', 'approve', 'reject', 'done', 'reopen', 'ignore'].indexOf(d) < 0) throw new Error('SAY: case_key and a decision (save, approve, reject, done, reopen, ignore) are needed');
-      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, draft, final_text, decision, sent_at, chosen, options_json FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
+      const row = await ctx.env.DB.prepare('SELECT case_key, account, nature, action, item_title, draft, final_text, decision, sent_at, chosen, options_json FROM cs_shadow_cases WHERE case_key = ?1').bind(key).first();
       if (!row) throw new Error('SAY: that enquiry is not on the page any more — refresh');
       if (row.sent_at && d !== 'done') throw new Error('SAY: this reply has been sent — it cannot be changed');
       const who = String(ctx.email || ''), now = new Date().toISOString();
@@ -51412,6 +51431,8 @@ const ROUTES = {
       } else if (d === 'approve') {
         const finalText = text || String(row.final_text || row.draft || '');
         if (!finalText) throw new Error('SAY: there is no reply to approve — write one, or mark it Done if nothing is owed');
+        const blank = csUnfilled(finalText, row.item_title);
+        if (blank) throw new Error('SAY: ' + csUnfilledSay(blank));
         if (p.policy) {
           const scope = String(p.scope || 'all') === 'account' ? String(row.account || '') : '';
           const statement = String(p.statement || '').trim().slice(0, 600) || ('For "' + String(row.nature || '') + '" enquiries, reply in these words.');
@@ -51476,6 +51497,8 @@ const ROUTES = {
       if (row.decision !== 'approved') throw new Error('SAY: approve the reply first — only an approved reply is sent');
       const text = String(row.final_text || row.draft || '').replace(/\r/g, '').trim().slice(0, 4000);
       if (!text) throw new Error('SAY: there is no reply text to send');
+      const blank = csUnfilled(text, row.item_title);
+      if (blank) throw new Error('SAY: ' + csUnfilledSay(blank));
       if (!row.buyer) throw new Error('SAY: this enquiry carries no buyer name to answer');
       /* 10 Dec (owner): nothing approved is held back. A buyer's follow-up sometimes arrives with no item on it;
          the reply still goes — into the buyer's thread by message id, with the item recovered from the buyer's
@@ -52787,6 +52810,8 @@ const ROUTES = {
             .replace(/\{tracking\}|\[\s*tracking(\s*(number|no))?\s*\]/gi, String(tr.tracking || '')).replace(/\{courier\}|\[\s*courier\s*\]/gi, String(tr.dest_cp || tr.courier || 'the courier')).slice(0, 2000);
         }
         const title = String(o.title || 'your item').slice(0, 80);
+        const blank = csUnfilled(text, o.title);
+        if (doSend && blank) { out.push({ order_id: id, ok: false, why: csUnfilledSay(blank) }); continue; }
         const prior = await ctx.env.DB.prepare("SELECT opt, at FROM track_notify WHERE order_id = ?1 AND status = 'SENT' ORDER BY at DESC LIMIT 1").bind(id).first().catch(() => null);
         if (!doSend) { out.push({ order_id: id, ok: true, opt: useOpt, opt_name: optName, preview: text, buyer: o.buyer, account: o.account, prior: prior ? [Number(prior.opt), prior.at] : null }); continue; }
         if (prior && Number(prior.opt) === useOpt && !p.again) { out.push({ order_id: id, ok: false, why: optName + ' was already sent ' + String(prior.at).slice(0, 16).replace('T', ' ') + ' UTC' }); continue; }

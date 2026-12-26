@@ -2962,3 +2962,14 @@ window. The owner's first look is the check.
 - **Open:** a proven supplier's cost is refreshed only by a new picture search of that eBay item (at most every 14 days). Seven suppliers
   re-read signed in at 02:40: five equal to the stored cost, two higher (3.45 -> 4.89, 3.89 -> 4.14). A daily price re-read is proposed to
   the owner, not built.
+
+## 2026-12-26 14:45 UTC · WINDOWS · Customer service: a reply with an unfilled blank is never sent
+
+- **Asked by the owner:** "Yes, block them", after 13 messages since October were found to have reached buyers with a blank still in them
+  (12 with "[Amount]", one with "[Answer from the order record ...]", the last on 19 December). This narrows the 10 December rule that
+  nothing approved is held back.
+- **Rule (engine/worker.js, UNFILLED-PURE block, `csUnfilled`):** a square bracket with a letter in it, or a {token}, stops the reply and the
+  message names it. Let through: a tracking or order number in brackets, and a bracket that stands in the item's own title.
+- **Where:** `csShadowDecide` (approve), `csShadowExecute`, `csReply` (CS desk) and `trackingNotifySend` (each order on its own). The automatic
+  order notes, the refund boxes and replies typed on eBay itself are not touched. No table, cron or schema change.
+- **Verified:** `node scripts/unfilled-test.js` 22 of 22, `thanks-test.js` 50 of 50, `earnings-test.js`, the SQL column check, build. The advertising suite under node gives the same 1,579 of 1,614 as `main` before the change (35 failures that were there already; the macOS run was not made).
