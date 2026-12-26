@@ -36545,6 +36545,13 @@ async function hiPulse(env) {
   try { const ck = meta['eye:check'] ? JSON.parse(meta['eye:check'].v) : null; if (ck && ck.wrong_same > 0 && hrs(meta['eye:check'].at) < 30) stalls.push({ k: 'eyecheck', msg: 'The automatic photo check failed its own daily test: it called ' + ck.wrong_same + ' pair(s) "same" that a person had judged different. It files no "same" until the next test passes; photo looks need a person meanwhile.' }); } catch (e) { /* no test on record */ }
   const trH = hrs(meta['run:track'] && meta['run:track'].at);
   if (trH >= HI_STALL_HOURS) stalls.push({ k: 'track', msg: 'The hourly eBay reads have not run for ' + h(trH) + '.' });
+  /* 27 Dec: the two readers of the Product Hunt page. One that has been away for an hour is named here too; while the
+     whole PC is down that one line already says it */
+  try {
+    const LN = await haLanes(env);
+    if (!pcDown) for (const k of HA_LANE_KINDS) { if (LN[k].off && hrs(LN[k].since) >= 1) stalls.push({ k: 'lane-' + k, msg: haLaneText(k, LN[k]) }); }
+    if (LN.ali.robot && hrs(LN.ali.robot) >= 1 && !stalls.some(s => s.k === 'pic')) stalls.push({ k: 'lane-robot', msg: haLaneText('robot', LN.ali) });
+  } catch (e) { /* the page still says it */ }
   await hiMetaSet(env, 'pulse:stalls', JSON.stringify(stalls));
   const ukH = ukHourAt(now);
   if (ukH >= 8 && ukH < 22 && stalls.length) {
@@ -36552,6 +36559,8 @@ async function hiPulse(env) {
        so the pulse keeps the day's list itself */
     let rang = {}; try { const a = await hiMetaGet(env, 'pulse:alerted'), o = a && a.v ? JSON.parse(a.v) : null; if (o && o.day === day && o.k) rang = o.k; } catch (e) { rang = {}; }
     let more = false;
+    /* 27 Dec: the two readers ring through their own bell (one in 6 hours), not through the once-a-day list */
+    for (const s of stalls) { if (/^lane-/.test(s.k)) { try { await haLaneRing(env, s.k.slice(5), null, s.msg); } catch (e) { /* a letter only */ } rang[s.k] = 1; } }
     for (const s of stalls) { if (rang[s.k]) continue; try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); rang[s.k] = 1; more = true; } catch (e) { /* a letter only */ } }
     if (more) await hiMetaSet(env, 'pulse:alerted', JSON.stringify({ day, k: rang }));
   }
@@ -37701,6 +37710,111 @@ async function haSchema(env) {
   try { await env.DB.prepare("ALTER TABLE ha_jobs ADD COLUMN kind TEXT DEFAULT 'ali'").run(); } catch (e) { /* already there */ }
   HOTMEM.set('ha:schema', { at: Date.now() });
 }
+/* ---------- the two readers' own state (27 Dec 2026) ----------
+   Owner, 26 Dec 23:30 UK: an Auto-fill showed "running 7:03" on Terapeak and on the supplier. Both had stopped long before
+   the press: the Terapeak Chrome had dropped off the Claude link at 22:55 (as on 23 and 25 Dec, for 7 and 4 hours), and an
+   AliExpress robot check had been waiting since 22:40. The page could not say so, because the engine did not know.
+   Now it does. The readers ask the queue every 2 seconds, so the queue keeps each lane's last sign of life; a reader that
+   cannot work says why; and the job's answer carries both (haLanes), so the page names what stopped instead of "running":
+     lane:<kind>:seen   at = the last sign of life (a poll, a claim or a filing; written at most every 40 s an isolate)
+     lane:<kind>:down   v = why the reader cannot work ('browser' = its Chrome is not connected), at = since when;
+                        emptied by the next sign of life
+     lane:ali:robot     v = since when the robot check waits, at = the last time the reader saw it
+     lane:<kind>:rang   at = the last alert for this lane (one in 6 hours at most) */
+const HA_LANE_KINDS = ['tp', 'ali'];
+const HA_LANE_QUIET_S = 150;    /* no sign of life for this long = the reader is not there (a restart is deaf about 45 s) */
+const HA_LANE_ROBOT_S = 900;    /* a robot check counts as waiting while the reader saw it in the last 15 minutes */
+const HA_LANE_STALE_MIN = 30;   /* a hunter's job older than this is not handed out any more: a new press queues a new one */
+async function haLaneBeat(env, kind, force) {
+  if (HA_LANE_KINDS.indexOf(kind) < 0) return;
+  const m = HOTMEM.get('ha:lane:beat:' + kind);
+  if (!force && m && Date.now() - m.at < 40000) return;
+  HOTMEM.set('ha:lane:beat:' + kind, { at: Date.now() });
+  const now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = ?2, at = ?3').bind('lane:' + kind + ':seen', '1', now),
+      env.DB.prepare("UPDATE hi_meta SET v = '', at = ?2 WHERE k = ?1 AND v != ''").bind('lane:' + kind + ':down', now),
+    ]);
+  } catch (e) { /* the next poll writes it */ }
+  HOTMEM.delete('ha:lanes');
+}
+function haLaneOf(by, kind, now) {
+  const seen = by['lane:' + kind + ':seen'], down = by['lane:' + kind + ':down'];
+  const age = seen && seen.at ? Math.max(0, Math.round((now - Date.parse(seen.at)) / 1000)) : -1;
+  const o = { seen: seen && seen.at ? seen.at : '', age, off: false, why: '', since: '' };
+  /* said by the reader itself, and no sign of life since */
+  if (down && down.v && !(seen && seen.at && seen.at > down.at)) { o.off = true; o.why = String(down.v); o.since = down.at; }
+  /* or simply silent (the PC asleep, the reader not running); a lane never heard of yet is not called off */
+  else if (age > HA_LANE_QUIET_S) { o.off = true; o.why = 'quiet'; o.since = seen.at; }
+  return o;
+}
+async function haLanes(env) {
+  const m = HOTMEM.get('ha:lanes');
+  if (m && Date.now() - m.at < 4000) return m.v;
+  const rs = await env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('lane:tp:seen', 'lane:tp:down', 'lane:ali:seen', 'lane:ali:down', 'lane:ali:robot')").all().catch(() => ({ results: [] }));
+  const by = {}; for (const r of (rs.results || [])) by[r.k] = r;
+  const now = Date.now(), out = { at: new Date(now).toISOString() };
+  for (const kind of HA_LANE_KINDS) out[kind] = haLaneOf(by, kind, now);
+  const rb = by['lane:ali:robot'];
+  out.ali.robot = (rb && rb.v && now - Date.parse(rb.at) < HA_LANE_ROBOT_S * 1000) ? String(rb.v) : '';
+  HOTMEM.set('ha:lanes', { at: now, v: out });
+  return out;
+}
+function haUkClock(iso) { try { return new Date(Date.parse(iso)).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+/* the one sentence that says what stopped and what to do: the alert's text, and the hourly pulse's */
+function haLaneText(kind, L) {
+  const since = L && L.since ? ' since ' + haUkClock(L.since) + ' UK' : '';
+  if (kind === 'robot') return 'AliExpress has been asking for a robot check in the office PC\u2019s Chrome' + (L && L.robot ? ' since ' + haUkClock(L.robot) + ' UK' : '') + '. Slide it in the tab called \u201cCAPTCHA Verification\u201d. Until then no picture search runs, and a hunt\u2019s supplier page is read only if AliExpress still serves it.';
+  if (kind === 'tp') return (L && L.why === 'browser')
+    ? 'Terapeak cannot be read' + since + ': the Terapeak Chrome on the remote desktop is not connected to Claude. Open Chrome on the remote desktop (Seller Hub signed in); the reader carries on by itself within 5 minutes. Until then every hunt comes without Terapeak and without Demand Insights.'
+    : 'The Terapeak reader on the office PC has not answered' + since + '. The PC may be asleep, or the reader stopped. Until it is back every hunt comes without Terapeak and without Demand Insights.';
+  return (L && L.why === 'browser')
+    ? 'The supplier reader cannot reach the office PC\u2019s Chrome' + since + '. Open Chrome on the office PC; the reader carries on by itself within 5 minutes. Until then no supplier price, image or listing text is filled.'
+    : 'The supplier reader on the office PC has not answered' + since + '. The PC may be asleep, or the reader stopped. Until it is back no supplier price, image or listing text is filled.';
+}
+/* one alert a lane in 6 hours at most. It rings when a hunter is waiting on the lane (any hour: the second shift hunts
+   at night), when the reader says it cannot work (08:00 to 22:00 UK), and from the hourly pulse while it stays down */
+async function haLaneRing(env, k, L, text) {
+  const mk = 'ha:lane:rang:' + k, m = HOTMEM.get(mk);
+  if (m && Date.now() - m.at < 600000) return false;
+  HOTMEM.set(mk, { at: Date.now() });
+  const was = await hiMetaGet(env, 'lane:' + k + ':rang');
+  if (was && was.at && Date.now() - Date.parse(was.at) < 6 * 3600000) return false;
+  await hiMetaSet(env, 'lane:' + k + ':rang', '1');
+  try { await notifyRole(env, 'Management', 'Product Hunt: a reader has stopped', text || haLaneText(k, L), 'ha-lane:' + k + ':' + new Date().toISOString().slice(0, 13)); } catch (e) { /* a letter only */ }
+  return true;
+}
+/* a reader's own word (splkey, from af_lane.py / af_next.py on the office PC): {kind, state: 'down' | 'robot' | 'clear', why} */
+async function haLaneSay(env, p) {
+  const kind = String((p && p.kind) || ''), state = String((p && p.state) || '');
+  if (HA_LANE_KINDS.indexOf(kind) < 0) throw new Error('SAY: lane must be tp or ali');
+  const now = new Date().toISOString();
+  if (state === 'down') {
+    const why = String(p.why || '').replace(/[^a-z_]/gi, '').slice(0, 24).toLowerCase() || 'unknown';
+    const L0 = (await haLanes(env))[kind];
+    /* "since" is kept while the same outage lasts: only its first word (or a new reason) is written */
+    if (!(L0.off && L0.why === why)) { await hiMetaSet(env, 'lane:' + kind + ':down', why); HOTMEM.delete('ha:lanes'); }
+    const L = (await haLanes(env))[kind], ukH = ukHourAt(Date.now());
+    const rang = (ukH >= 8 && ukH < 22) ? await haLaneRing(env, kind, L) : false;
+    return { ok: true, kind, state, why, since: L.since, alerted: rang };
+  }
+  if (state === 'robot' || state === 'clear') {
+    if (kind !== 'ali') throw new Error('SAY: the robot check belongs to the ali lane');
+    const was = await hiMetaGet(env, 'lane:ali:robot');
+    const live = !!(was && was.v && Date.now() - Date.parse(was.at) < HA_LANE_ROBOT_S * 1000);
+    if (state === 'clear') { if (was && was.v) { await hiMetaSet(env, 'lane:ali:robot', ''); HOTMEM.delete('ha:lanes'); } return { ok: true, kind, state }; }
+    await hiMetaSet(env, 'lane:ali:robot', live ? was.v : now);
+    HOTMEM.delete('ha:lanes');
+    const L = (await haLanes(env)).ali;
+    /* the first word of a check is not an alert yet: one that still waits after 10 minutes is */
+    let rang = false;
+    const ukH = ukHourAt(Date.now());
+    if (live && Date.now() - Date.parse(was.v) > 600000 && ukH >= 8 && ukH < 22) rang = await haLaneRing(env, 'robot', L);
+    return { ok: true, kind, state, since: L.robot, alerted: rang };
+  }
+  throw new Error('SAY: state must be down, robot or clear');
+}
 const HA_STAGES = ['tp', 'main', 'backups', 'write'];   /* write = the reader's listing title + description, filed last (20 Dec) */
 function haTpKey(kw) { return 'ha:tp:' + String(kw || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80); }
 /* typical duration of a stage (ms from the press), a running average over the last runs — the form's "usually 0:58" */
@@ -37798,6 +37912,7 @@ function haRandKey() { const rnd = new Uint8Array(24); crypto.getRandomValues(rn
 async function haTpIngest(env, id, tpIn, note, later) {
   const prev = await env.DB.prepare("SELECT status, kind, keyword, ebay_item, created_at, done_at FROM ha_jobs WHERE id = ?1 AND kind = 'tp'").bind(id).first();
   if (!prev) throw new Error('SAY: Terapeak job not found');
+  await haLaneBeat(env, 'tp');
   /* 26 Dec 2026: the prime listing's purchase-history tables ride with the Terapeak read; kept 6 hours by listing */
   const jobItem = String(prev.ebay_item || '').replace(/\D/g, '');
   /* the same record is also filed in the job's own row: the cache at a Cloudflare location remembers "not there" for
@@ -38543,6 +38658,20 @@ async function haReportApply(env, id, p) {
   /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
      open supplier job of that keyword, with the stage time the form's tracker shows */
   if (prev.kind === 'tp') return await haTpIngest(env, id, tp, p.note);
+  await haLaneBeat(env, 'ali');
+  /* 27 Dec (job 360): the reader's tab already stood on a robot check from a picture search, so it never opened the
+     supplier page, wrote the listing text from the eBay title and filed only that, "partial". The job stayed "running"
+     with no word about the main supplier, and the form said "running" for good. A writing that says it was done
+     because of a robot check, on a job whose main supplier never arrived, IS a robot check on the main supplier. */
+  if (p.partial && p.status !== 'robot' && /robot|captcha|human check/i.test(String(p.note || ''))) {
+    let o0 = {}; try { o0 = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { o0 = {}; }
+    const s0 = (o0 && o0.stages) || {}, f0 = (o0 && o0.fields) || {};
+    if (!s0.main && !f0['Source Price'] && prev.status !== 'done') {
+      await haReportApply(env, id, { stage: 'main', status: 'robot', note: 'robot check \u2014 Hasib must tick it in his Chrome', fields: {}, src: {} });
+      const again = await haReportApply(env, id, Object.assign({}, p, { note: 'robot check \u2014 Hasib must tick it in his Chrome' }));
+      return Object.assign({}, again, { main: 'robot' });
+    }
+  }
   /* a supplier job: every report (main supplier stage, then backups/done) is merged into what the job already holds */
   let old = {}; try { old = JSON.parse(prev.result_json || '{}') || {}; } catch (e) { old = {}; }
   if (old && !old.fields) old = { fields: old, src: {}, tp: null, stages: {} };
@@ -41024,6 +41153,9 @@ async function hiHsReceive(env, req) {
     if (Array.isArray(was) && keep.length !== was.length) { await hiMetaSet(env, 'pulse:stalls', JSON.stringify(keep)); HOTMEM.delete('hi:status'); }
   } catch (e) { /* the pulse rewrites it within the hour */ }
   if (p.robot) await hiMetaSet(env, 'reader:robot', '1');
+  /* 27 Dec: the supplier lane's sign of life, and its robot check: named from its first sighting, forgotten the moment
+     a search goes through */
+  try { await haLaneBeat(env, 'ali'); await haLaneSay(env, { kind: 'ali', state: p.robot ? 'robot' : 'clear' }); } catch (e) { /* the reader's own word follows */ }
   /* a picture search (or one that could not run) is on record: the candidate rests 14 days. The address of
      AliExpress's own picture results is kept so a hunter can open every look-alike with one click. */
   if (!p.robot && (p.mode === 'image' || p.mode === 'search')) {
@@ -54179,7 +54311,16 @@ const ROUTES = {
         if (!tp) { try { let c = await ctx.env.HOT.get(haTpKey(row.keyword)); if (!c && tpJob && tpJob.status === 'done') { const jc = await haJobCopy(ctx.env, haTpKey(row.keyword).slice(6), '', Date.now()); if (jc.tp) c = JSON.stringify(jc.tp); } if (c) { tp = JSON.parse(c); const f2 = {}, c2 = {}; await haTerapeakFields(ctx.env, tp, f2, c2); Object.assign(fields, f2); res.src = Object.assign({}, res.src || {}, c2); if (!stages.tp) stages.tp = { at: new Date().toISOString(), ms: Date.now() - Date.parse(row.created_at), cached: true }; } } catch (e) { /* none */ } }
       }
       let robotHold = ''; try { robotHold = (await ctx.env.HOT.get('ha:robot')) || ''; } catch (e) { robotHold = ''; }
-      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env), robot_hold: robotHold };
+      let lanes = null; try { lanes = await haLanes(ctx.env); } catch (e) { lanes = null; }
+      if (lanes) {
+        const fresh = Date.now() - Date.parse(row.created_at) < HA_LANE_STALE_MIN * 60000;
+        try {
+          if (fresh && lanes.tp.off && !tp && row.keyword) await haLaneRing(ctx.env, 'tp', lanes.tp);
+          if (fresh && lanes.ali.off && !stages.main && row.status !== 'done') await haLaneRing(ctx.env, 'ali', lanes.ali);
+          if (fresh && lanes.ali.robot && stages.main && stages.main.robot && Date.now() - Date.parse(lanes.ali.robot) > 600000) await haLaneRing(ctx.env, 'robot', lanes.ali);
+        } catch (e) { /* a letter only */ }
+      }
+      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env), robot_hold: robotHold, lanes };
     },
   },
   huntAutofillQueue: {
@@ -54189,7 +54330,12 @@ const ROUTES = {
          lapses after 15 minutes so the job is taken again */
       const stale = new Date(Date.now() - 15 * 60000).toISOString();
       const kind = p.kind === 'tp' ? 'tp' : p.kind === 'ali' ? 'ali' : '';
-      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND COALESCE(kind, 'ali') = CASE WHEN ?3 = '' THEN 'ali' ELSE ?3 END ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind).all();
+      /* 27 Dec: every poll is the lane's sign of life. After a reader was away, the hunt pasted last is read first (it
+         used to work through the backlog oldest first while the hunter at the page waited), and a hunter's job older
+         than 30 minutes is left where it is: a new press queues a new one (haTpQueue 10 minutes, huntAutofill 30). */
+      if (p.claim) await haLaneBeat(ctx.env, kind || 'ali');
+      const old = new Date(Date.now() - HA_LANE_STALE_MIN * 60000).toISOString();
+      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND COALESCE(kind, 'ali') = CASE WHEN ?3 = '' THEN 'ali' ELSE ?3 END AND (email = 'auto' OR created_at > ?4) ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind, old).all();
       const jobs = rs.results || [];
       /* every job carries its one-off token: the Terapeak tab hands over through GET /hi/tp, the AliExpress tab files
          through POST /hi/af (20 Dec) */
@@ -54199,7 +54345,7 @@ const ROUTES = {
            numbers over and the job would be claimed again every 15 minutes (jobs 24/25, 20 Dec) */
         if (!j.token) { j.token = haRandKey(); try { await ctx.env.HOT.put('ha:tpt:' + j.id, j.token, { expirationTtl: 3600 }); } catch (e) { /* none */ } }
       }
-      if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); }
+      if (p.claim && jobs.length) { const now = new Date().toISOString(); await ctx.env.DB.batch(jobs.map(j => ctx.env.DB.prepare("UPDATE ha_jobs SET status = 'running', done_at = ?2 WHERE id = ?1").bind(j.id, now))); await haLaneBeat(ctx.env, kind || 'ali', true); }
       return { jobs };
     },
   },
@@ -54207,6 +54353,20 @@ const ROUTES = {
     auth: 'splkey', fn: async (p, ctx) => {
       await haSchema(ctx.env);
       return await haReportApply(ctx.env, Number(p.job_id) || 0, p);
+    },
+  },
+  /* 27 Dec: a reader that cannot work says so (its Chrome is not connected, a robot check waits) */
+  huntAutofillLane: {
+    auth: 'splkey', fn: async (p, ctx) => {
+      await ensureHiSchema(ctx.env);
+      return await haLaneSay(ctx.env, p || {});
+    },
+  },
+  /* ... and the page asks before any press, so a stopped reader is named before the hunter waits for it */
+  huntLanes: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      return { lanes: await haLanes(ctx.env) };
     },
   },
   /* the office-PC reader: which candidates to search on AliExpress, and what it found */

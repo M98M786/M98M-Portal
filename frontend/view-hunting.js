@@ -302,6 +302,7 @@
     '.hu-track-r .t{color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}' +
     '.hu-track-r.done .t{color:#2fbf71}.hu-track-r.run .t{color:#7fb2ff}.hu-track-r.fail .t,.hu-track-r.fail .d{color:#e86a6a}.hu-track-r.fail .st{border-color:#e86a6a}' +
     '.hu-track-r .d{font-size:11px;color:var(--text-3,#8a93a6)}' +
+    '.hu-lanes{margin:0 0 10px}.hu-lane{border:1px solid #e86a6a;border-left-width:4px;border-radius:10px;padding:8px 12px;margin-top:6px;font-size:12.5px;line-height:1.45;color:var(--text)}.hu-lane b{color:#e86a6a}' +
     '.hu-tp-read{display:grid;gap:3px;font-size:12px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(56,132,255,.07)}' +
     '.hu-tp-read b{display:inline-block;min-width:120px;color:var(--text)}' +
     '.hb{--hb-s1:#338ced;--hb-s2:#e76624;--hb-mute:#7a8597;--hb-grid:rgba(150,162,184,.2);display:grid;gap:12px}' +
@@ -619,6 +620,7 @@
             '<div id="huAutoBand" class="hu-auto" style="display:none"></div>' +
             '<div class="hu-sec" id="huAfSec"><div class="hu-sec-h"><b>Auto-fill from two links</b>' +
               '<span>paste the prime eBay listing and the AliExpress supplier — the portal researches and fills the blocks below; type an exact phrase and Terapeak researches that phrase</span></div>' +
+              '<div id="huAfLanes" class="hu-lanes" style="display:none"></div>' +
               '<div class="hu-grid"><div class="field"><label>Prime eBay link</label><input class="hu-in" id="huAfEbay" type="text" autocomplete="off" placeholder="https://www.ebay.co.uk/itm/…"></div>' +
               '<div class="field"><label>AliExpress supplier link</label><input class="hu-in" id="huAfAli" type="text" autocomplete="off" placeholder="https://www.aliexpress.com/item/…"></div>' +
               /* 20 Dec (owner): "a Terapeak box where we put the exact word we want researched — it formulates all its research on that" */
@@ -864,6 +866,38 @@
     }
     if (box.href !== v) { box.href = v; box.innerHTML = '<img class="hu-img" style="max-width:100%;max-height:260px" src="' + esc(v) + '" alt="Terapeak graph">'; }
   }
+  /* 27 Dec 2026 (owner, on a run that said "running 7:03": "what the hell is it taking so long"). Both readers had
+     stopped before the press: the Terapeak Chrome was no longer connected and an AliExpress robot check was waiting.
+     The engine now knows each reader's last sign of life and its own word, and the page says it: a strip at the top of
+     this box before any press, and the stage's own row instead of "running". */
+  var HU_LANES = null, HU_LANES_T = 0;
+  function huUkClock(iso) { var t = Date.parse(iso || ''); if (!isFinite(t)) { return ''; } try { return new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  /* a stopped lane in words: t = the row's state, d = what happened and what to do, s = the strip's line. null = working */
+  function huLaneWord(kind, L) {
+    if (!L || !L.off) { return null; }
+    var since = L.since ? ' since ' + huUkClock(L.since) + ' UK' : '';
+    if (kind === 'tp') {
+      return L.why === 'browser'
+        ? { t: 'stopped · Terapeak Chrome not connected', d: 'the Terapeak Chrome on the remote desktop is not connected' + since + ' — open Chrome there and this read lands by itself', s: '<b>Terapeak is not available.</b> The Terapeak Chrome on the remote desktop is not connected' + since + '. Open Chrome on the remote desktop. Until then a hunt comes without Terapeak and without Demand Insights; everything else fills as usual.' }
+        : { t: 'stopped · Terapeak reader not answering', d: 'the Terapeak reader on the office PC has not answered' + since, s: '<b>Terapeak is not available.</b> The Terapeak reader on the office PC has not answered' + since + ': the PC may be asleep, or the reader stopped. Until then a hunt comes without Terapeak and without Demand Insights.' };
+    }
+    return L.why === 'browser'
+      ? { t: 'stopped · office Chrome not connected', d: 'the supplier reader cannot reach the office PC\u2019s Chrome' + since + ' — open Chrome on the office PC', s: '<b>Supplier pages cannot be read.</b> The supplier reader cannot reach the office PC\u2019s Chrome' + since + '. Open Chrome on the office PC. Until then source price, image, title and description stay empty.' }
+      : { t: 'stopped · supplier reader not answering', d: 'the supplier reader on the office PC has not answered' + since, s: '<b>Supplier pages cannot be read.</b> The supplier reader on the office PC has not answered' + since + ': the PC may be asleep, or the reader stopped. Until then source price, image, title and description stay empty.' };
+  }
+  function huLanesRender() {
+    var host = huEl('huAfLanes'); if (!host) { return; }
+    var L = HU_LANES, out = [];
+    if (L) {
+      var a = huLaneWord('tp', L.tp), b = huLaneWord('ali', L.ali);
+      if (a) { out.push(a.s); }
+      if (b) { out.push(b.s); }
+      else if (L.ali && L.ali.robot) { out.push('<b>AliExpress is asking for a robot check</b> in the office PC\u2019s Chrome since ' + esc(huUkClock(L.ali.robot)) + ' UK. Slide it in the tab called \u201cCAPTCHA Verification\u201d. A hunt\u2019s supplier page is still tried; if AliExpress refuses it too, the hunt waits for the slide.'); }
+    }
+    host.style.display = out.length ? '' : 'none';
+    host.innerHTML = out.map(function (x) { return '<div class="hu-lane">' + x + '</div>'; }).join('');
+  }
+  function huLanesAsk() { api('huntLanes', {}).then(function (d) { HU_LANES = (d && d.lanes) || null; huLanesRender(); }).catch(function () {}); }
   /* the stage tracker: what is done, what is running, what is queued — with the time each took or usually takes */
   var HU_AF_TICK = 0, HU_AF_LASTAUTO = '';   /* the last pair of links whose run started by itself */
   function huFmtS(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
@@ -879,13 +913,20 @@
     var rows = [
       { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
       { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
-      { k: 'main', label: 'Main supplier · source price · image', d: 'read in Hasib\u2019s Chrome', done: !!st.main || done, ms: st.main ? base + st.main.ms : 0, run: !st.main && !done && !err },
-      { k: 'write', label: 'Listing title + description', d: 'written from the prime listing and the supplier page', done: !!st.write || done, ms: st.write ? base + st.write.ms : 0, run: !!st.main && !st.write && !done && !err },
+      /* 27 Dec: a main stage that met a robot check is not "done" (it showed "done" with empty boxes once the job was taken again) */
+      { k: 'main', label: 'Main supplier · source price · image', d: 'read in Hasib\u2019s Chrome', done: (!!st.main && !st.main.robot) || done, ms: st.main ? base + st.main.ms : 0, run: (!st.main || !!st.main.robot) && !done && !err },
+      { k: 'write', label: 'Listing title + description', d: 'written from the prime listing and the supplier page', done: !!st.write || done, ms: st.write ? base + st.write.ms : 0, run: !!st.main && !st.main.robot && !st.write && !done && !err },
     ];
     var filled = 0; for (var i = 0; i < HU_FLAT.length; i++) { var x = huEl(HU_FLAT[i].id); if (x && huStr(x.value)) { filled++; } }
     var pct = Math.round(100 * filled / Math.max(1, HU_FLAT.length));
-    var remain = 0; rows.forEach(function (r) { if (!r.done && typ[r.k]) { remain = Math.max(remain, base + typ[r.k] - el); } });
-    var eta = done ? 'finished in ' + huFmtS(a.doneMs || el) : err ? 'stopped — see the note' : remain > 0 ? 'about ' + huFmtS(remain) + ' to go' : (Object.keys(typ).length ? 'finishing' : 'usually under 2 minutes');
+    /* 27 Dec: a stage whose reader is not there (its own word, or silence) is "stopped", never "running" */
+    var ln = HU_LANES || {}, offTp = huLaneWord('tp', ln.tp), offAli = huLaneWord('ali', ln.ali);
+    var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' || r.k === 'write') ? offAli : null; };
+    var robotOf = function (r) { return !r.done && r.k === 'main' && ((st.main && st.main.robot && a.status === 'pending') || !!a.robotHold); };
+    var waits = rows.filter(function (r) { return !r.done && r.k !== 'ebay'; });
+    var held = waits.length > 0 && waits.every(function (r) { return stopOf(r) || robotOf(r) || (r.k === 'write' && robotOf(rows[2])) || (r.k === 'tp' && r.fail); });
+    var remain = 0; rows.forEach(function (r) { if (!r.done && !stopOf(r) && typ[r.k]) { remain = Math.max(remain, base + typ[r.k] - el); } });
+    var eta = done ? 'finished in ' + huFmtS(a.doneMs || el) : err ? 'stopped — see the note' : held ? 'stopped — see the red lines' : remain > 0 ? 'about ' + huFmtS(remain) + ' to go' : (Object.keys(typ).length ? (el > 90000 ? 'taking longer than usual' : 'finishing') : 'usually under 2 minutes');
     host.style.display = '';
     host.innerHTML = '<div class="hu-track-h"><span>Auto-fill progress · ' + filled + ' of ' + HU_FLAT.length + ' boxes filled · ' + huFmtS(el) + (a.pre ? ' since the links were pasted' : ' since the press') + '</span><span class="hu-track-eta">' + esc(eta) + '</span></div>' +
       '<div class="hu-bar"><i style="width:' + pct + '%"></i></div>' +
@@ -895,11 +936,19 @@
         var rb = (r.k === 'main' || r.k === 'backups') && st[r.k] && st[r.k].robot;
         if (rb && r.k === 'main' && a.status === 'pending') { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; this hunt runs again by itself'; }
         else if (rb && r.k === 'backups') { cls = 'fail'; t = 'stopped · robot check'; r.d = 'AliExpress asked for a human check — tick it in Hasib\u2019s Chrome; add links 2 and 3 by hand for this hunt'; }
-        else if (r.done) { t = 'done · ' + huFmtS(r.ms || el); }
+        else if (r.done) { t = r.ms ? 'done · ' + huFmtS(r.ms) : (r.k === 'ebay' ? 'done' : 'done · ' + huFmtS(el)); }
         else if (r.fail) { cls = 'fail'; t = 'not available'; }
+        else if (stopOf(r)) { cls = 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }
+        else if (r.k === 'write' && robotOf(rows[2])) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'written once the supplier page can be read'; }
         else if (r.run && a.robotHold && (r.k === 'main' || r.k === 'backups')) { cls = 'fail'; t = 'waiting · robot check'; r.d = 'AliExpress asks for a human check — tick it in Hasib\u2019s Chrome; the reader carries on by itself'; }
         else if (r.run && a.status === 'pending' && r.k === 'main') { cls = ''; t = 'queued · ' + huFmtS(el); r.d = 'the AliExpress reader is finishing another hunt — one at a time'; }
-        else if (r.run) { t = 'running ' + huFmtS(el) + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
+        else if (r.run) {
+          t = 'running ' + huFmtS(el) + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : '');
+          /* a reader that has not looked at its queue for a while is restarting or busy: say it, with the seconds */
+          var lane = r.k === 'tp' ? ln.tp : ln.ali;
+          if (lane && lane.age > 40 && el > 20000) { r.d = 'its reader last looked ' + huFmtS(lane.age * 1000) + ' ago — restarting, or busy with another hunt'; }
+          else if (r.k === 'main' && ln.ali && ln.ali.robot) { r.d = 'a robot check waits in the office Chrome — this supplier page is tried all the same'; }
+        }
         else if (err) { t = 'not run'; }
         else { t = 'queued' + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : ''); }
         return '<div class="hu-track-r ' + cls + '"><span class="st"></span><span>' + esc(r.label) + ' <span class="d">' + esc(r.d) + '</span></span><span class="t">' + esc(t) + '</span></div>';
@@ -1486,6 +1535,7 @@
          shows each stage's state and time (20 Dec, owner: "show what is done, what is running, what is queued") */
       if (!HU_AF.t0 && d.created_at) { HU_AF.t0 = Date.parse(d.created_at) || Date.now(); }
       HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || '';
+      if (d.lanes) { HU_LANES = d.lanes; huLanesRender(); }
       var hadTp = HU_AF.tpShown;
       huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
       if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); HU_AF.tpShown = true; }
@@ -1514,22 +1564,34 @@
         return;
       }
       try { localStorage.setItem('m98m:huAf', JSON.stringify(HU_AF)); } catch (e) {}
-      if (st.main) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. Links 2 and 3 are for the team to add.'); }
+      /* 27 Dec: a part whose reader has stopped is said first, in plain words; the red lines carry the reason */
+      var mainIn = !!(st.main && !st.main.robot);
+      var noTp = !HU_AF.tpShown && !!huLaneWord('tp', (HU_LANES || {}).tp);
+      var noAli = !mainIn && (!!huLaneWord('ali', (HU_LANES || {}).ali) || !!(st.main && st.main.robot) || !!HU_AF.robotHold);
+      if (noTp && noAli) { huAfMsg('eBay research filled. Terapeak and the supplier page cannot be read now — the red lines say why and what to do. Nothing more arrives until they are back.'); }
+      else if (noAli) { huAfMsg('eBay research filled' + (HU_AF.tpShown ? ' and Terapeak is in' : '; Terapeak is being read') + '. The supplier page cannot be read now — the red line says why and what to do.'); }
+      else if (noTp) { huAfMsg((mainIn ? 'Main supplier, source price and image are in.' : 'eBay research filled; the main supplier is being read.') + ' Terapeak cannot be read now — the red line says why and what to do.'); }
+      else if (mainIn) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. Links 2 and 3 are for the team to add.'); }
       else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes). The main supplier is being read in Hasib\u2019s Chrome.'); }
       else if (!HU_AF.tpShown) { huAfMsg('eBay research filled. Terapeak and the main supplier are being read now — watch the progress below.'); }
       huAfTrackRender();
     }).catch(function () {});
   }
-  /* the stages are looked for every 2 s in the first 45 s (most runs end inside them), every 4 s after that */
+  /* the stages are looked for every 2 s in the first 45 s (most runs end inside them), every 4 s up to 3 minutes, and
+     every 15 s after that: a page left open on a reader that had stopped asked every 4 s for good (27 Dec) */
   function huAfStartPoll() {
     if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); }
     var mine = HU_AF_TIMER = setInterval(huAfPoll, 2000);
-    setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);
+    setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); mine = HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);
+    setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); mine = HU_AF_TIMER = setInterval(huAfPoll, 15000); } }, 180000);
     huAfPoll(); huAfTrackRender();
   }
   function huAfWire() {
     var b = huEl('huAfGo'); if (!b) { return; }
     if (huEl('huAfClear')) { huEl('huAfClear').onclick = huAfClear; }
+    huLanesRender(); huLanesAsk();
+    if (HU_LANES_T) { clearInterval(HU_LANES_T); }
+    HU_LANES_T = setInterval(function () { if (!huEl('huAfSec')) { clearInterval(HU_LANES_T); HU_LANES_T = 0; return; } if (!HU_AF_TIMER && !document.hidden) { huLanesAsk(); } }, 120000);
     /* 20 Dec (owner: "all data within seconds of one click"): the run starts by itself the moment BOTH links are in (auto),
        so the supplier read and Terapeak are under way while the hunter is still on the page; the press that follows gets
        the same job back (the engine reuses it) and shows whatever has landed, with the clock counted from the paste */

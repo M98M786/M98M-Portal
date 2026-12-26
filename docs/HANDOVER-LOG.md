@@ -3215,3 +3215,45 @@ reader PC got one change.
 - **Verified:** 70 checks of the Engine block under node (one new: the rule handed to the office PC); the suite under node with the
   same failing set as main; the collector's 383 unit tests; the 22:27 run's log.
 
+## 2026-12-26 23:53 UTC · WINDOWS · Product Hunt page: a reader that has stopped is named, not shown as "running"
+
+Owner, 26 December 23:30 UK, on a screenshot of an Auto-fill that said "running 7:03" on Terapeak and on the main supplier: why do the
+pages take so long. Researched from the office PC's reader log and the two readers' own transcripts before anything was changed.
+
+- **What had happened (proven):** both readers had stopped before he pressed. (1) The Terapeak Chrome on the remote desktop dropped off
+  the Claude link between 22:25 and 22:55 UK; the reader's `select_browser` answered "No connected browser" and the watcher then started
+  a new reader about every 80 seconds, each ending within 30 seconds. The same outage is in the log for 23 December (10:53 to 18:03, 323
+  failed starts) and 25 December (13:15 to 16:58, 156). (2) An AliExpress robot check had waited in the office Chrome since 22:40 UK,
+  met by a background picture search; nobody was told. For his hunt the supplier reader, seeing its tab on the check, did not open the
+  supplier page, wrote the title and description from the eBay title and filed them as "partial", so the job stayed "running" with no
+  main stage for ever. (3) The page and the engine knew nothing about a reader's state, so the tracker counted up and asked every 4
+  seconds without end. The 29-second run measured at 21:54 UTC stands: it needs both readers alive.
+- **Engine (`engine/worker.js`, no table, cron or schema change, `hi_meta` rows only):** a block "the two readers' own state" before
+  `HA_STAGES`. `haLaneBeat` (every claiming queue poll, every Terapeak hand-over, every supplier report and every picture search filed
+  is a sign of life; written at most every 40 s for each reader), `haLanes` (4 s in-isolate cache; a reader silent 150 s, or one that
+  says its Chrome is not connected, is off, with the time it began), `haLaneSay` (the reader's own word: down / robot / clear),
+  `haLaneText`, `haLaneRing` (Management, once in 6 hours for each reader). New actions `huntAutofillLane` (sync key, from the office
+  PC) and `huntLanes` (the page; in `ENGINE_ACTIONS`). `huntAutofillJob` answers with `lanes` and rings when a hunter waits on a stopped
+  reader. `haReportApply`: a partial writing filed because of a robot check marks that hunt's main supplier "robot" (the job goes back
+  to pending and runs again after the slide). `huntAutofillQueue`: newest hunt first, and a hunter's job older than 30 minutes is not
+  handed out. `hiPulse`: a reader away an hour, or a check waiting an hour, joins the Hunting dashboard's stalls and rings through the
+  reader's own bell.
+- **Page (`frontend/view-hunting.js`):** red lines at the top of the Auto-fill box (before any press) naming the stopped reader, since
+  when in UK time, and what to do; the progress rows say "stopped · Terapeak Chrome not connected" / "waiting · robot check" with the
+  reason instead of "running"; the head says "stopped — see the red lines"; a main stage that met a robot check no longer shows "done";
+  a reader that is only late says so; the eBay row no longer borrows the run's whole time; the stages are asked every 2 s, 4 s after 45
+  s, 15 s after 3 minutes.
+- **Office PC (`m98m-supplier-reader`, not in this repository; backups `*.bak-20261227a`):** new `af_lane.py` (a reader that cannot
+  reach its Chrome tells the engine, waits 4 minutes and tries again, inside one session, instead of ending); `af_next.py` tells the
+  engine of a fresh robot marker at each supplier poll and hands a hunter's job with the instruction to read it in a new tab; both
+  resident prompts changed to match (a hunter's supplier page is never skipped because another tab shows a check); `af_watch.py` pauses
+  1 to 10 minutes after a reader that ends within 90 seconds (effective when the watcher next starts; it was not restarted).
+- **Written down:** instructions page, Product Hunt Page (five rows: when a reader has stopped, who is told, the robot check and the
+  hunter's own supplier page, after a reader comes back, what only a person can do) and Hunting dashboard ("A stopped part"), both
+  re-read 27 Dec; `docs/REBUILD.md` (the reader's lane words and keys).
+- **Verified before the push:** 33 checks of the new engine code on a real SQLite under node; 30 checks of the office PC's poll and lane
+  scripts against a stand-in engine; 4 of the watcher's pause; the four states of the page viewed in a local copy; the suite's two new
+  pins and the earlier Product Hunt pins mirrored under node (16 of 16); the earlier engine and page mirrors unchanged.
+- **Open, the owner's:** the Terapeak Chrome has dropped off three times in four days; why it drops on that machine is not known from
+  here. It comes back when Chrome is opened there. The robot check needs his slide. Neither can be done by the portal.
+

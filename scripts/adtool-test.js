@@ -7326,7 +7326,7 @@ function run(argv) {
       pageH.indexOf('HU_BR.until = Date.now() + 5 * 60000; HU_BR.fast = Date.now() + 45000;') >= 0 &&
       pageH.indexOf("var want = (!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err);") >= 0 &&
       pageH.indexOf('document.hidden ? 20000 : Date.now() < (HU_BR.fast || 0) ? 2000 : 6000); }') >= 0 &&
-      pageH.indexOf('var mine = HU_AF_TIMER = setInterval(huAfPoll, 2000);') >= 0 && pageH.indexOf('if (HU_AF_TIMER === mine) { clearInterval(mine); HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);') >= 0 &&
+      pageH.indexOf('var mine = HU_AF_TIMER = setInterval(huAfPoll, 2000);') >= 0 && pageH.indexOf('if (HU_AF_TIMER === mine) { clearInterval(mine); mine = HU_AF_TIMER = setInterval(huAfPoll, 4000); } }, 45000);') >= 0 &&
       pageH.indexOf("var head = '<h4>Demand Insights <span>the prime listing\\u2019s own sales \\u00b7 eBay\\u2019s purchase history of item '") >= 0 &&
       pageH.indexOf("var word = !t.read || t.read === 'thin' ? 'Too few sales to tell a direction' : t.read === 'rising' ? 'Rising demand' : t.read === 'falling' ? 'Falling demand' : 'Steady demand';") >= 0 &&
       pageH.indexOf("'<div class=\"hb-find-h hb-gh\">Exact sales</div><div class=\"hb-tiles\">' + win + '</div>' + note +") >= 0 &&
@@ -7336,6 +7336,38 @@ function run(argv) {
       pageH.indexOf('The picture of the page and of its Demand Insights panel is taken') < 0 &&
       src.indexOf("const took = ' \\u00b7 terapeak ' + tT + ' ms' + (item ? ', history ' + (h ? tH + ' ms' : 'not read') : '');") >= 0 &&
       src.indexOf('if (job && tok) return (await send(out, job, tok)) + took;') >= 0, null);
+    /* 27 Dec 2026 (owner, on a run that said "running 7:03"): both readers had stopped before the press and the page
+       could not say so. The engine keeps each reader's last sign of life and its own word; the page names what stopped. */
+    const laneB = src.slice(src.indexOf("/* ---------- the two readers' own state (27 Dec 2026) ----------"), src.indexOf("const HA_STAGES = ['tp', 'main', 'backups', 'write'];"));
+    t('product hunt, a reader that has stopped: every queue poll is the lane\u2019s sign of life (written at most every 40 s), a lane silent 150 s or one that says its Chrome is not connected is "off" with the time it began, a robot check is kept from its first sighting; the job\u2019s answer and the page\u2019s own question carry it; Management is alerted once in 6 hours a lane; a writing filed because of a robot check marks the main supplier "robot"; after an outage the newest hunt is read first and one older than 30 minutes is left',
+      laneB.length > 2000 &&
+      laneB.indexOf('const HA_LANE_QUIET_S = 150;') >= 0 && laneB.indexOf('const HA_LANE_ROBOT_S = 900;') >= 0 && laneB.indexOf('const HA_LANE_STALE_MIN = 30;') >= 0 &&
+      laneB.indexOf('if (!force && m && Date.now() - m.at < 40000) return;') >= 0 &&
+      laneB.indexOf("if (down && down.v && !(seen && seen.at && seen.at > down.at)) { o.off = true; o.why = String(down.v); o.since = down.at; }") >= 0 &&
+      laneB.indexOf("else if (age > HA_LANE_QUIET_S) { o.off = true; o.why = 'quiet'; o.since = seen.at; }") >= 0 &&
+      laneB.indexOf("if (was && was.at && Date.now() - Date.parse(was.at) < 6 * 3600000) return false;") >= 0 &&
+      laneB.indexOf("await hiMetaSet(env, 'lane:ali:robot', live ? was.v : now);") >= 0 &&
+      src.indexOf("if (p.claim) await haLaneBeat(ctx.env, kind || 'ali');") >= 0 &&
+      src.indexOf("AND (email = 'auto' OR created_at > ?4) ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1") >= 0 &&
+      src.indexOf("robot_hold: robotHold, lanes };") >= 0 &&
+      src.indexOf("if (fresh && lanes.tp.off && !tp && row.keyword) await haLaneRing(ctx.env, 'tp', lanes.tp);") >= 0 &&
+      src.indexOf("if (p.partial && p.status !== 'robot' && /robot|captcha|human check/i.test(String(p.note || ''))) {") >= 0 &&
+      src.indexOf("if (!s0.main && !f0['Source Price'] && prev.status !== 'done') {") >= 0 &&
+      src.indexOf("try { await haLaneBeat(env, 'ali'); await haLaneSay(env, { kind: 'ali', state: p.robot ? 'robot' : 'clear' }); }") >= 0 &&
+      src.indexOf("if (!pcDown) for (const k of HA_LANE_KINDS) { if (LN[k].off && hrs(LN[k].since) >= 1) stalls.push({ k: 'lane-' + k, msg: haLaneText(k, LN[k]) }); }") >= 0 &&
+      /huntAutofillLane: \{\s*auth: 'splkey'/.test(src) && /huntLanes: \{\s*auth: 'any'/.test(src) &&
+      shellH.indexOf("'huntAutofillJob','huntLanes',") >= 0, null);
+    t('product hunt page, a reader that has stopped: the strip at the top of the Auto-fill box names it before any press; its stage says "stopped" with the reason and the UK time instead of "running"; a main stage that met a robot check is never "done"; the head says "stopped" when nothing more can arrive; the stages are asked every 2 s, 4 s, then every 15 s after 3 minutes',
+      pageH.indexOf("'<div id=\"huAfLanes\" class=\"hu-lanes\" style=\"display:none\"></div>' +") >= 0 &&
+      pageH.indexOf("function huLanesAsk() { api('huntLanes', {}).then(function (d) { HU_LANES = (d && d.lanes) || null; huLanesRender(); }).catch(function () {}); }") >= 0 &&
+      pageH.indexOf("? { t: 'stopped \u00b7 Terapeak Chrome not connected',") >= 0 &&
+      pageH.indexOf("var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' || r.k === 'write') ? offAli : null; };") >= 0 &&
+      pageH.indexOf("else if (stopOf(r)) { cls = 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }") >= 0 &&
+      pageH.indexOf("done: (!!st.main && !st.main.robot) || done,") >= 0 && pageH.indexOf("run: (!st.main || !!st.main.robot) && !done && !err },") >= 0 &&
+      pageH.indexOf("held ? 'stopped \u2014 see the red lines'") >= 0 &&
+      pageH.indexOf("if (d.lanes) { HU_LANES = d.lanes; huLanesRender(); }") >= 0 &&
+      pageH.indexOf("setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); mine = HU_AF_TIMER = setInterval(huAfPoll, 15000); } }, 180000);") >= 0 &&
+      pageH.indexOf("t = r.ms ? 'done \u00b7 ' + huFmtS(r.ms) : (r.k === 'ebay' ? 'done' : 'done \u00b7 ' + huFmtS(el));") >= 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may
