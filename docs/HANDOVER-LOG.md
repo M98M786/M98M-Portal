@@ -3179,3 +3179,21 @@ reader PC got one change.
   was not restarted; the memory of the office PC is the owner's to decide.
 - No table, cron, schema or engine change. Instructions page (Product Hunt Page, "How fast", "What makes a run slower") and
   `docs/REBUILD.md` (the reader's wait and its poll mark) updated in this commit.
+
+## 2026-12-26 22:10 UTC · WINDOWS · Local Hunting: proven live, the first two runs, the hourly task registered
+
+- **Deploy:** commit `195b798` on main; the engine guard run for that commit succeeded and the portal answered version `20261226-2124`.
+- **The six actions on the live Engine:** `lhQueue` answered the office PC at 21:26 UTC (until then it said "unknown action"), and
+  `lhFile` wrote 366 suppliers and 72 products in 7 parts, none refused.
+- **The hourly task:** "M98M local hunting" registered on the office PC (hidden, minute :50, start when available, 55-minute limit,
+  never two at once). Its first run started by itself at 21:50 UTC and ended in 14 minutes: 6 more suppliers' catalogues read, 142
+  products looked up on eBay (294 calls, 825 of the day's 3,500), 53 filed; the photo check looked at 19 pairs (same 9, different 5,
+  unsure 5); the search for a cheaper source ran for 3 products (3 web searches, nothing kept: two proposed pages were read here and
+  left out because their title was not the product); the Engine wrote 53 new, 12 changed, 2 gone.
+- **Pace, as measured:** about 2.1 eBay calls a product, so the 3,500 a day allow roughly 1,600 products a day. Six suppliers'
+  catalogues are read a run at most; 79 suppliers have a readable feed.
+- **Still not proven:** Approve on the live Hunting sheet (left for the owner's first click); a stock alert on live data (nothing is
+  watched until a product is shortlisted or sent); the own-catalogue match of the cheaper search on real data (the catalogues read so
+  far do not overlap).
+- **Open for the owner:** most products sit under 70 until their supplier's VAT basis, parcel price and eBay permission are confirmed
+  on the Suppliers tab; supplier accounts (he types each password himself); the daily e-mail to suppliers.
