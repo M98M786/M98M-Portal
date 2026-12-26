@@ -2942,3 +2942,23 @@ window. The owner's first look is the check.
 - **Verified:** `node scripts/thanks-test.js` 50 of 50, including the runner against a fake database (test mode: no send, no card written);
   replayed on 2,581 stored messages of 2-25 December: 152 would be answered. The macOS suite was not run here.
 - **Open:** the owner's word before `on`; read the test's record after two days.
+
+## 2026-12-26 10:55 UTC · WINDOWS · Hunting: the first night — the office PC slept on battery for seven hours; the alert now names the right cause and rings once a day
+
+- **What happened (Windows event log of the office PC):** the charger lost power at 02:38 UTC, the PC entered standby on its 3-minute
+  battery idle limit at 03:02, hibernated at 08:52 and was woken by its power button at 10:22. For those seven hours nothing on the PC
+  ran: no picture search, no photo check, no supplier-link reading. Everything on the engine ran. After the wake the watcher restarted
+  the AliExpress reader within a minute and the missed photo check ran by itself at 10:29. "Never sleep" was set for mains only (as agreed);
+  battery settings were left alone.
+- **The alert worked, with two faults:** Management was told at 08:47, but (1) the picture-search line blamed a robot check — one was on
+  record from before the last filed search, and the rule took it within an hour's slack; (2) it rang again at 09:47: the bell does not
+  deduplicate by its reference, only the alert log does, so "one alert a day" on the instructions page was not what ran.
+- **Fix (engine/worker.js, `hiPulse`):** picture searches and the photo check both stopped for 3 hours = the office PC, said in one line
+  (`k: 'pc'`) that names the charger; a robot check is blamed only when it is newer than the last filed search; the photo check alone
+  late names its Windows task. The pulse keeps the day's rung parts in `pulse:alerted` (hi_meta), so each part rings once a UK day.
+  The PC's line comes off the moment a search is filed or the photo check runs. No table, cron or schema change.
+- **The reader's own sign-in reading (842a578) is now proven end to end:** after its restart the reader filed "signed in" at 10:29.
+- **Verified:** engine under node 40 tests (5 new), the suite's hunting block 16 (1 new), build. The macOS suite itself was not run here.
+- **Open:** a proven supplier's cost is refreshed only by a new picture search of that eBay item (at most every 14 days). Seven suppliers
+  re-read signed in at 02:40: five equal to the stored cost, two higher (3.45 -> 4.89, 3.89 -> 4.14). A daily price re-read is proposed to
+  the owner, not built.

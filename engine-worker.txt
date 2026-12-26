@@ -36505,16 +36505,29 @@ async function hiPulse(env) {
   const hrs = iso => iso ? (now - Date.parse(iso)) / 3600000 : 1e6, h = x => (x >= 1e5 ? 'more than a day' : Math.round(x) + ' hours');
   const stalls = [];
   const picH = hrs(pc && pc.last), robotH = hrs(meta['reader:robot'] && meta['reader:robot'].at);
-  if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic', msg: 'No AliExpress picture search has been filed for ' + h(picH) + '. ' + (robotH < picH + 1 ? 'The last thing AliExpress showed was a robot check: open Chrome on the office PC and slide it.' : 'The office PC may be asleep or off, or its Chrome is closed: wake it and open Chrome.') });
-  if (meta['reader:guest3'] && meta['reader:guest3'].v === '1' && hrs(meta['reader:guest3'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
   const eyeH = hrs(meta['eye:last'] && meta['eye:last'].at), toCheck = num(tc && tc.n);
-  if (toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye', msg: 'The automatic photo check has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. The office PC may be asleep or off.' });
+  /* 26 Dec 2026, the first night: the charger lost power at 02:38, the PC slept on battery from 03:02 to 10:22, and the
+     alert blamed a robot check nobody had seen (one on record from before the last search). The picture searches (a
+     Claude session in Chrome) and the photo check (a Windows task) share nothing but the PC: when BOTH have stopped it
+     is the PC, said in one line. A robot check is named only when it came after the last search that was filed. */
+  const pcDown = picH >= HI_STALL_HOURS && eyeH >= HI_STALL_HOURS && eyeH < 1e5;
+  if (pcDown) stalls.push({ k: 'pc', msg: 'The office PC looks asleep, switched off or on battery: neither the picture searches nor the photo check has run for ' + h(Math.min(picH, eyeH)) + '. Wake it and check its charger is plugged in \u2014 on battery it sleeps after 3 minutes.' });
+  else if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic', msg: 'No AliExpress picture search has been filed for ' + h(picH) + '. ' + (robotH < picH ? 'The last thing AliExpress showed was a robot check: open Chrome on the office PC and slide it.' : 'The photo check still runs, so the PC is awake: its Chrome may be closed, or the reader stopped. Open Chrome on the office PC.') });
+  if (meta['reader:guest3'] && meta['reader:guest3'].v === '1' && hrs(meta['reader:guest3'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
+  if (!pcDown && toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye', msg: 'The automatic photo check has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. ' + (picH < HI_STALL_HOURS ? 'Picture searches still arrive, so the PC is awake: look at the Windows task \u201cM98M hunting photo check\u201d.' : 'The office PC may be asleep or off.') });
   try { const ck = meta['eye:check'] ? JSON.parse(meta['eye:check'].v) : null; if (ck && ck.wrong_same > 0 && hrs(meta['eye:check'].at) < 30) stalls.push({ k: 'eyecheck', msg: 'The automatic photo check failed its own daily test: it called ' + ck.wrong_same + ' pair(s) "same" that a person had judged different. It files no "same" until the next test passes; photo looks need a person meanwhile.' }); } catch (e) { /* no test on record */ }
   const trH = hrs(meta['run:track'] && meta['run:track'].at);
   if (trH >= HI_STALL_HOURS) stalls.push({ k: 'track', msg: 'The hourly eBay reads have not run for ' + h(trH) + '.' });
   await hiMetaSet(env, 'pulse:stalls', JSON.stringify(stalls));
   const ukH = ukHourAt(now);
-  if (ukH >= 8 && ukH < 22) for (const s of stalls) { try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); } catch (e) { /* a letter only */ } }
+  if (ukH >= 8 && ukH < 22 && stalls.length) {
+    /* one alert a day for each part: the bell does not know it has rung (26 Dec: it rang at 08:47 and again at 09:47),
+       so the pulse keeps the day's list itself */
+    let rang = {}; try { const a = await hiMetaGet(env, 'pulse:alerted'), o = a && a.v ? JSON.parse(a.v) : null; if (o && o.day === day && o.k) rang = o.k; } catch (e) { rang = {}; }
+    let more = false;
+    for (const s of stalls) { if (rang[s.k]) continue; try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); rang[s.k] = 1; more = true; } catch (e) { /* a letter only */ } }
+    if (more) await hiMetaSet(env, 'pulse:alerted', JSON.stringify({ day, k: rang }));
+  }
   HOTMEM.delete('hi:status');
   return Object.assign({ stalls: stalls.map(s => s.k) }, line);
 }
@@ -39290,7 +39303,7 @@ async function hiHsReceive(env, req) {
      strip does not wait for the next hourly pulse to say so */
   try {
     const st = await hiMetaGet(env, 'pulse:stalls'), was = st && st.v ? JSON.parse(st.v) : [];
-    const keep = (Array.isArray(was) ? was : []).filter(x => x && !(x.k === 'pic' && !p.robot) && !(x.k === 'guest' && gNow === 0));
+    const keep = (Array.isArray(was) ? was : []).filter(x => x && !((x.k === 'pic' || x.k === 'pc') && !p.robot) && !(x.k === 'guest' && gNow === 0));
     if (Array.isArray(was) && keep.length !== was.length) { await hiMetaSet(env, 'pulse:stalls', JSON.stringify(keep)); HOTMEM.delete('hi:status'); }
   } catch (e) { /* the pulse rewrites it within the hour */ }
   if (p.robot) await hiMetaSet(env, 'reader:robot', '1');
@@ -52511,7 +52524,7 @@ const ROUTES = {
       /* the check has run: its own stopped-part lines come off now, not at the next hourly pulse */
       try {
         const st = await hiMetaGet(env, 'pulse:stalls'), was = st && st.v ? JSON.parse(st.v) : [];
-        const keep = (Array.isArray(was) ? was : []).filter(s => s && s.k !== 'eye' && !(s.k === 'eyecheck' && chk && !(Number(chk.wrong_same) > 0)));
+        const keep = (Array.isArray(was) ? was : []).filter(s => s && s.k !== 'eye' && s.k !== 'pc' && !(s.k === 'eyecheck' && chk && !(Number(chk.wrong_same) > 0)));
         if (Array.isArray(was) && keep.length !== was.length) await hiMetaSet(env, 'pulse:stalls', JSON.stringify(keep));
       } catch (e) {}
       if (filed) { HOTMEM.delete('hi:board'); HOTMEM.delete('hi:proofq'); }

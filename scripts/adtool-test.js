@@ -7087,8 +7087,17 @@ function run(argv) {
     t('hunting pulse: once an hour, ahead of the call budget, the day\u2019s growth line is written (new selling products, picture searches, photo looks, suppliers proven, products that pay) and a part that stopped is named — alerts go to Management once a day per part, between 08:00 and 22:00 UK only',
       trk.indexOf('if (more) { try { out.pulse = await hiPulse(env); }') >= 0 && trk.indexOf('out.pulse = await hiPulse(env)') < trk.indexOf('const b = await hiBudget(env);') &&
       pulse.indexOf("await hiMetaSet(env, 'growth:' + day, JSON.stringify(line));") >= 0 && pulse.indexOf("await hiMetaSet(env, 'pulse:stalls', JSON.stringify(stalls));") >= 0 &&
-      pulse.indexOf("if (ukH >= 8 && ukH < 22) for (const s of stalls) { try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); }") >= 0 &&
-      ['pic', 'guest', 'eye', 'eyecheck', 'track'].every(k => pulse.indexOf("k: '" + k + "'") >= 0) && /const HI_STALL_HOURS = 3;/.test(src), null);
+      pulse.indexOf("for (const s of stalls) { if (rang[s.k]) continue; try { await notifyRole(env, 'Management', 'Hunting: a part has stopped', s.msg, 'hi-stall:' + s.k + ':' + day); rang[s.k] = 1; more = true; }") >= 0 &&
+      pulse.indexOf("if (ukH >= 8 && ukH < 22 && stalls.length) {") >= 0 && pulse.indexOf("if (more) await hiMetaSet(env, 'pulse:alerted', JSON.stringify({ day, k: rang }));") >= 0 &&
+      ['pc', 'pic', 'guest', 'eye', 'eyecheck', 'track'].every(k => pulse.indexOf("k: '" + k + "'") >= 0) && /const HI_STALL_HOURS = 3;/.test(src), null);
+    /* 26 Dec, the first night: the charger lost power at 02:38, the PC slept on battery until 10:22, and the alert blamed a
+       robot check nobody had seen and rang at 08:47 and again at 09:47. Both parts of the PC stopped = the PC, in one line;
+       a robot check is named only when it came after the last search that was filed. */
+    t('hunting pulse: picture searches and the photo check both stopped is said as ONE line about the office PC and its charger; a robot check is blamed only when it came after the last filed search; the photo check alone late names its Windows task',
+      pulse.indexOf("const pcDown = picH >= HI_STALL_HOURS && eyeH >= HI_STALL_HOURS && eyeH < 1e5;") >= 0 &&
+      pulse.indexOf("if (pcDown) stalls.push({ k: 'pc', msg: 'The office PC looks asleep, switched off or on battery: neither the picture searches nor the photo check has run for '") >= 0 &&
+      pulse.indexOf("else if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic',") >= 0 && pulse.indexOf("(robotH < picH ? 'The last thing AliExpress showed was a robot check") >= 0 && pulse.indexOf('robotH < picH + 1') < 0 &&
+      pulse.indexOf("if (!pcDown && toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye',") >= 0, null);
     t('supplier reader: a link that could not be read is noted with its time, and a never-read link carrying that note waits behind every other link (four bad pages held 834 links back on 25 Dec)',
       src.indexOf("('not read ' + now.slice(0, 16) + 'Z: ' + String(rd.note || '')).slice(0, 200)") >= 0 &&
       src.indexOf("\"ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, \" +") >= 0, null);
@@ -7122,8 +7131,8 @@ function run(argv) {
       (src.match(/guest: \(s\.g === 0 \|\| s\.g === 1\) \? s\.g : -1, gv: 3 \}\)/g) || []).length === 2 && src.indexOf("'reader:guest'") < 0 && src.indexOf("'reader:guest2'") < 0 &&
       src.indexOf("const gNow = Number(p.gv) === 3 && (p.guest === 1 || p.guest === 0) ? p.guest : -1;") >= 0 &&
       src.indexOf("if (gNow >= 0) await hiMetaSet(env, 'reader:guest3', String(gNow));") >= 0 &&
-      src.indexOf("filter(x => x && !(x.k === 'pic' && !p.robot) && !(x.k === 'guest' && gNow === 0))") >= 0 &&
-      eyeR.indexOf("filter(s => s && s.k !== 'eye' && !(s.k === 'eyecheck' && chk && !(Number(chk.wrong_same) > 0)))") >= 0 &&
+      src.indexOf("filter(x => x && !((x.k === 'pic' || x.k === 'pc') && !p.robot) && !(x.k === 'guest' && gNow === 0))") >= 0 &&
+      eyeR.indexOf("filter(s => s && s.k !== 'eye' && s.k !== 'pc' && !(s.k === 'eyecheck' && chk && !(Number(chk.wrong_same) > 0)))") >= 0 &&
       pulse.indexOf("meta['reader:guest3'] && meta['reader:guest3'].v === '1'") >= 0, null);
     const pageJ = rdFile('frontend/view-huntIntel.js');
     t('hunting page: a row shows the profit at our price at both ends of the band with one verdict, the fee category\u2019s source when eBay gave none, the growth of the day, and a stopped part in a red strip; the detail re-works the sum in the Tools calculator at our price and asks for equality to the penny',
