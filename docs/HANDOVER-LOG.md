@@ -3357,3 +3357,9 @@ command centre.
 - **Not proved yet, by design:** no write of this page has reached eBay. The sale-event create and update, the order discount and
   the ladder take-down are first proved by the owner's own "Test on one listing" press. The plan's figures are starting values from the
   marketing reports of 22 and 23 Dec, not owner rules.
+- **Corrected the same night after the first read of real listings (AZHAR ABRT, 257 listings, previews only):** the best competitor is
+  now looked for in eBay's own order (8 similar listings opened, 8 more when none of them shows a sale; the most sold wins), since the
+  closest titles were copies of our own listing with no sale; the Terapeak keyword no longer has to hold a category word and the
+  front of the title counts for more ("tyre pressure gauge", not "lcd backlit car air"); no price rise on a listing whose sales fell
+  under 70% of the 30 days before; a paused click advert is shown as paused, not as waiting for the gap filler; a ladder being put
+  back is tried once more after a fault on eBay's side; a one-listing multi-buy test prefers a new ladder, then the smallest ladder.

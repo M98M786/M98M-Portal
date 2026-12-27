@@ -41790,7 +41790,7 @@ function mkBase(L, C) {
       const want = mkP9(hiPriceFor(b.target, L.cost, L.cat_i, 0, 0));
       if (want <= P * 1.25) b.price = { kind: 'raise', to: want, left: hiR2(mkLeft(L, want, 1)), why: 'At \u00a3' + P.toFixed(2) + ' every order loses \u00a3' + Math.abs(b.bare).toFixed(2) + ' before any advert. \u00a3' + want.toFixed(2) + ' leaves the \u00a3' + b.target.toFixed(2) + ' target.' };
       else b.tasks.push('Find a cheaper supplier: the price that pays (\u00a3' + want.toFixed(2) + ') is more than 25% above today\u2019s \u00a3' + P.toFixed(2) + '.');
-    } else if (b.p1 < b.target - 0.05 && (Number(L.u30) || 0) >= 3 && L.cpc_u < 2) {
+    } else if (b.p1 < b.target - 0.05 && (Number(L.u30) || 0) >= 3 && L.cpc_u < 2 && (Number(L.u30) || 0) >= 0.7 * (Number(L.prev30) || 0)) {   /* never a rise on a listing whose sales are falling */
       const want = mkP9(hiPriceFor(b.target, L.cost, L.cat_i, L.ad_rate, L.cpc_u));
       if (want > P + 0.04 && want <= P * 1.12) b.price = { kind: 'raise', to: want, left: hiR2(mkLeft(L, want, 1)), why: 'Sells ' + L.u30 + ' a month and leaves \u00a3' + b.p1.toFixed(2) + ' an order after its own adverts. \u00a3' + want.toFixed(2) + ' leaves the \u00a3' + b.target.toFixed(2) + ' target.' };
       else if (want > P * 1.12 && b.p1 < floor) b.tasks.push((b.p1 < 0 ? 'Loses \u00a3' + Math.abs(b.p1).toFixed(2) : 'Leaves \u00a3' + b.p1.toFixed(2)) + ' an order after its adverts. The price that pays (\u00a3' + want.toFixed(2) + ') is more than 12% up: find a cheaper supplier, or look at its advert cost (\u00a3' + Number(L.cpc_u).toFixed(2) + ' an order).');
@@ -41818,6 +41818,7 @@ function mkFinish(L, b, picked, A, C) {
   const ad = L.ad || {};
   const adNow = ad.cpc_live ? 'Click advert live' + (ad.cps ? ' + ' + ad.cps : '') : ad.cps ? ad.cps + ' advert (pay when it sells)' : ad.cpc_paused ? 'Click advert paused' : 'No advert';
   if (ad.cpc_live || ad.cps) add('ads', 'keep', adNow, '', ad.cpc_live ? 'The click advert is switched on and off by the PPC rules, not from this page.' : 'Costs nothing until it sells.', { spend30: L.spend30, roas: L.roas });
+  else if (ad.cpc_paused) add('ads', 'keep', adNow, '', 'Paused by the PPC rules or by a person (every click advert is paused from 22:00 to 07:00 UK). This page never switches an advert.', { spend30: L.spend30, roas: L.roas });
   else add('ads', 'auto', adNow, 'Pay-when-it-sells advert', ad.blacklisted ? 'On the no-click-advert list. The hourly gap filler puts it in a pay-when-it-sells campaign.' : 'The hourly gap filler puts every live listing with no advert into a pay-when-it-sells campaign.', { spend30: L.spend30 });
   /* 2. the price */
   if (b.price) add('price', 'change', money(P), money(b.price.to), b.price.why + (L.sale && !L.sale.whole ? ' It is in a sale: the price is changed once it is out of it.' : ''), { from: P, to: b.price.to, left: b.price.left, kind: b.price.kind });
@@ -41929,12 +41930,13 @@ function mkKeyword(toks, cat, titles) {
   let kw = '', best = -1;
   for (let n = 4; n >= 2; n--) for (let i = 0; i + n <= scan.length; i++) {
     const run = scan.slice(i, i + n);
-    if (!run.some(w => heads.indexOf(w) >= 0)) continue;
-    if (MOD.test(run[run.length - 1]) && n > 2) continue;
+    if (MOD.test(run[run.length - 1])) continue;
+    if (/^\d/.test(run[0])) continue;
     const ph = run.join(' ');
     const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0 || d.indexOf(' ' + ph + 's ') >= 0).length;
     const mods = run.filter(w => MOD.test(w)).length;
-    const score = df * (1 + 0.35 * (n - 2)) * (mods ? 0.6 : 1);
+    /* a title leads with what the product is called: the first words count for more than the tail of it */
+    const score = df * (1 + 0.35 * (n - 2)) * (mods ? 0.6 : 1) * (run.some(w => heads.indexOf(w) >= 0) ? 1.25 : 1) * (i === 0 ? 1.3 : i === 1 ? 1.2 : i === 2 ? 1.1 : 1);
     if (df >= 2 && score > best) { best = score; kw = ph; }
   }
   if (!kw && heads.length) { const i = scan.indexOf(heads[0]); kw = scan.slice(Math.max(0, i - 1), i + 1).join(' '); }
@@ -41965,7 +41967,7 @@ function mkStepsFor(B, play, ids, test) {
       const stay = P.ids.filter(x => !leave[pid][x]);
       const del = push('mb_delete', 'Take down the ladder \u201c' + P.name + '\u201d (' + P.ids.length + ' listings) so it can be rebuilt without ' + Object.keys(leave[pid]).length, { promo_id: pid, was: P.name });
       delOf[pid] = del;
-      chunks(stay, 500).forEach((c, i) => push('mb_create', 'Put the same ladder (' + mkTiersKey(P.tiers) + ') back on the ' + c.length + ' listings that keep it', { name: String(P.name || 'Multi-buy').slice(0, 84) + (i ? ' ' + (i + 1) : ''), tiers: P.tiers, ids: c }, del));
+      chunks(stay, 500).forEach((c, i) => push('mb_create', 'Put the same ladder (' + mkTiersKey(P.tiers) + ') back on the ' + c.length + (c.length === 1 ? ' listing that keeps it' : ' listings that keep it'), { name: String(P.name || 'Multi-buy').slice(0, 84) + (i ? ' ' + (i + 1) : ''), tiers: P.tiers, ids: c }, del));
     }
     const groups = {};
     for (const r of adds) { const k = '0|' + mOf(r).n.key; (groups[k] = groups[k] || []).push(String(r.id)); }
@@ -42256,7 +42258,9 @@ async function mkExec(env, run, st, P, dep) {
     const rules = [{ discountBenefit: { percentageOffOrder: '0' }, discountSpecification: { minQuantity: 1 }, ruleOrder: 1 }];
     tiers.forEach((t, n) => rules.push({ discountBenefit: { percentageOffOrder: Number(t[1]).toFixed(0) }, discountSpecification: { minQuantity: Math.floor(Number(t[0])) }, ruleOrder: n + 2 }));
     const body = { name: String(P.name || 'Multi-buy').slice(0, 90), marketplaceId: 'EBAY_GB', promotionType: 'VOLUME_DISCOUNT', promotionStatus: 'SCHEDULED', discountRules: rules, inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids } };
-    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_promotion', body);
+    let r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_promotion', body);
+    /* a ladder being put back after its old one was taken down must not be lost to a passing fault on eBay's side: one more try */
+    if (!r.ok && (r.status >= 500 || r.status === 429)) { await new Promise(res => setTimeout(res, 2500)); r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_promotion', body); }
     const id = newId(r);
     await audit('multi-buy ' + mkTiersKey(tiers), ids.length + ' listings', r.ok ? 'CREATED ' + id : 'REFUSED ' + errOf(r));
     if (!r.ok) return fail(errOf(r), r.status);
@@ -42560,13 +42564,15 @@ async function mkCompFind(env, our) {
     const seen = {};
     const sim = sums.map(it => ({ it, id: lid(it), sim: hiSim(toks, hiTokens(it.title), null) }))
       .filter(x => x.id && x.id !== String(our.item_id) && !ours[x.id] && x.sim >= 0.55 && (!mySeller || String(x.it.seller && x.it.seller.username || '') !== mySeller) && !seen[x.id] && (seen[x.id] = 1))
-      .sort((x, y) => y.sim - x.sim);
-    const reads = await Promise.all(sim.slice(0, 6).map(x => haItemRead(env, x.id, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100) })).catch(() => null)));
-    const list = reads.filter(r => r && r.price > 0).sort((x, y) => (y.sold - x.sold) || (y.sim - x.sim));
+      ;   /* kept in eBay's own order: best match puts the sellers that sell first, and a copy of our own title that has never sold is not the competitor */
+    const open = (part, from) => Promise.all(part.map((x, n) => haItemRead(env, x.id, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100), rank: from + n })).catch(() => null)));
+    let reads = await open(sim.slice(0, 8), 0);
+    if (sim.length > 8 && !reads.some(r => r && r.sold > 0)) reads = reads.concat(await open(sim.slice(8, 16), 8));
+    const list = reads.filter(r => r && r.price > 0).sort((x, y) => (y.sold - x.sold) || (x.rank - y.rank));
     const kw = mkKeyword(toks, cat, sums.filter(it => !ours[lid(it)]).map(it => String(it.title || '')));
     let total = 0;
     try { total = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)).total) || 0; } catch (e) { total = 0; }
-    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, cat: cat.join('|'), searched: params.q };
+    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, opened: list.length, nosales: list.length && !(list[0].sold > 0) ? 1 : 0, cat: cat.join('|'), searched: params.q };
   } finally { try { await hiRunFlush(env, run); } catch (e) { /* counted with the next read */ } }
 }
 /* p = { item_id, again, pick, sale_pct } → the brief of the Product Hunt page, worked for OUR listing against ITS best
@@ -42602,6 +42608,7 @@ async function mkMarket(env, p, user, who) {
     }
   }
   const comp = data.comp || null, keyword = String(data.keyword || '');
+  if (comp && data.nosales && !note) note = 'None of the ' + (data.opened || 'closest') + ' sellers of this product that were opened shows a sale on eBay UK yet. The one eBay ranks first is shown.';
   /* our cost: the sheet's, else what the orders of the last 180 days paid. Only for the roles that see cost on the hunt pages. */
   let cost = 0;
   if (user && (user.super || HI_ROLES.indexOf(user.role) >= 0)) {

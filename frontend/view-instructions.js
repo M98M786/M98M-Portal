@@ -1509,7 +1509,7 @@
           '<b>Top sellers</b> (20 or more sold in 30 days, or on the protected list) get no sale event.',
           '<b>Private coupon</b>: 10%, listings up to \u00a315, past buyers only, one use each, budget \u00a3100, at most \u00a35 an order, 30 days. <b>Buy any 2</b>: 5% off the order.',
           '<b>Watcher offers</b>: 5%; 10% for a listing live 30 days with no sale in 30 days; none in a sale, out of stock, or where 5% would leave under the floor. The ten-minute offer job reads these figures.',
-          '<b>Price</b>: a rise of 10% or more in the last 45 days that halved the sales is undone; a loss at full price is lifted to its target (at most 25%); a selling listing under target is lifted by at most 12%. A listing in a sale, a listing with variations and an account whose revisions are off are never repriced here.',
+          '<b>Price</b>: a rise of 10% or more in the last 45 days that halved the sales is undone; a loss at full price is lifted to its target (at most 25%); a selling listing under target is lifted by at most 12%, and only while its sales hold (at least 70% of the 30 days before). A listing in a sale, a listing with variations and an account whose revisions are off are never repriced here.',
           'The figures above are the page\u2019s settings (<span class="mono">mk_\u2026</span> rows in the settings table) and can be changed there.' ] },
         { h: 'What the page never does', items: [
           'It never switches an advert on or off and never ends a campaign. The PPC rules own the adverts; a listing with no advert is put into a pay-when-it-sells campaign by the hourly gap filler.',

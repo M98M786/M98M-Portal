@@ -208,6 +208,7 @@
       tile(now, 'in a sale, ladder, coupon, discount or watcher offer now') +
       tile(n - now, 'on an advert only, or on nothing, now') +
       tile(after, 'in one of those once the plan is played') +
+      tile(n - after, 'on adverts only once the plan is played: out of stock, or no discount pays on them. Each has its task') +
       tile(ch, 'changes waiting for your authorisation') +
       tile(tasks, 'listings with a task for a person') +
       (held ? tile(held, 'held by you: left exactly as they are') : '');
@@ -248,7 +249,9 @@
   function mkTestPick(B, k) {
     var ids = mkSelIds(), rows = B.rows.filter(function (r) { return mkHasWork(r, k); });
     if (ids.length === 1) { var one = rows.filter(function (r) { return r.id === ids[0]; })[0]; if (one) { return { row: one, own: true }; } }
-    var rank = function (r) { var m = mkMech(r, k); return (m.act === 'add' ? 0 : m.act === 'stop' ? 1 : 2) * 100000 + (r.prot ? 50000 : 0) + (Number(r.u30) || 0); };
+    var size = {}; (B.promos || []).forEach(function (p) { size[p.id] = Number(p.n) || 0; });
+    /* a ladder cannot be changed for one listing without taking the whole ladder down, so a test prefers a new ladder, then the smallest ladder */
+    var rank = function (r) { var m = mkMech(r, k), big = (k === 'multibuy' && m.act !== 'add' && r.cur && r.cur.mb) ? (size[r.cur.mb.id] || 0) : 0; return (m.act === 'add' ? 0 : m.act === 'stop' ? 1 : 2) * 1e9 + big * 1e5 + (r.prot ? 50000 : 0) + (Number(r.u30) || 0); };
     rows.sort(function (x, y) { return rank(x) - rank(y); });
     return rows.length ? { row: rows[0], own: false } : null;
   }

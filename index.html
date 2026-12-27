@@ -1110,7 +1110,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261227-0333';
+var BUILD = '20261227-0348';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -35399,7 +35399,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Top sellers</b> (20 or more sold in 30 days, or on the protected list) get no sale event.',
           '<b>Private coupon</b>: 10%, listings up to \u00a315, past buyers only, one use each, budget \u00a3100, at most \u00a35 an order, 30 days. <b>Buy any 2</b>: 5% off the order.',
           '<b>Watcher offers</b>: 5%; 10% for a listing live 30 days with no sale in 30 days; none in a sale, out of stock, or where 5% would leave under the floor. The ten-minute offer job reads these figures.',
-          '<b>Price</b>: a rise of 10% or more in the last 45 days that halved the sales is undone; a loss at full price is lifted to its target (at most 25%); a selling listing under target is lifted by at most 12%. A listing in a sale, a listing with variations and an account whose revisions are off are never repriced here.',
+          '<b>Price</b>: a rise of 10% or more in the last 45 days that halved the sales is undone; a loss at full price is lifted to its target (at most 25%); a selling listing under target is lifted by at most 12%, and only while its sales hold (at least 70% of the 30 days before). A listing in a sale, a listing with variations and an account whose revisions are off are never repriced here.',
           'The figures above are the page\u2019s settings (<span class="mono">mk_\u2026</span> rows in the settings table) and can be changed there.' ] },
         { h: 'What the page never does', items: [
           'It never switches an advert on or off and never ends a campaign. The PPC rules own the adverts; a listing with no advert is put into a pay-when-it-sells campaign by the hourly gap filler.',
@@ -41617,6 +41617,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       tile(now, 'in a sale, ladder, coupon, discount or watcher offer now') +
       tile(n - now, 'on an advert only, or on nothing, now') +
       tile(after, 'in one of those once the plan is played') +
+      tile(n - after, 'on adverts only once the plan is played: out of stock, or no discount pays on them. Each has its task') +
       tile(ch, 'changes waiting for your authorisation') +
       tile(tasks, 'listings with a task for a person') +
       (held ? tile(held, 'held by you: left exactly as they are') : '');
@@ -41657,7 +41658,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   function mkTestPick(B, k) {
     var ids = mkSelIds(), rows = B.rows.filter(function (r) { return mkHasWork(r, k); });
     if (ids.length === 1) { var one = rows.filter(function (r) { return r.id === ids[0]; })[0]; if (one) { return { row: one, own: true }; } }
-    var rank = function (r) { var m = mkMech(r, k); return (m.act === 'add' ? 0 : m.act === 'stop' ? 1 : 2) * 100000 + (r.prot ? 50000 : 0) + (Number(r.u30) || 0); };
+    var size = {}; (B.promos || []).forEach(function (p) { size[p.id] = Number(p.n) || 0; });
+    /* a ladder cannot be changed for one listing without taking the whole ladder down, so a test prefers a new ladder, then the smallest ladder */
+    var rank = function (r) { var m = mkMech(r, k), big = (k === 'multibuy' && m.act !== 'add' && r.cur && r.cur.mb) ? (size[r.cur.mb.id] || 0) : 0; return (m.act === 'add' ? 0 : m.act === 'stop' ? 1 : 2) * 1e9 + big * 1e5 + (r.prot ? 50000 : 0) + (Number(r.u30) || 0); };
     rows.sort(function (x, y) { return rank(x) - rank(y); });
     return rows.length ? { row: rows[0], own: false } : null;
   }
