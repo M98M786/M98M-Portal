@@ -3363,3 +3363,12 @@ command centre.
   front of the title counts for more ("tyre pressure gauge", not "lcd backlit car air"); no price rise on a listing whose sales fell
   under 70% of the 30 days before; a paused click advert is shown as paused, not as waiting for the gap filler; a ladder being put
   back is tried once more after a fault on eBay's side; a one-listing multi-buy test prefers a new ladder, then the smallest ladder.
+- **Two more that night (f9da659, c349fab):** a run of title words made only of qualifiers ("pro max") is no keyword, and a
+  competitor found the older way is looked for again (`v: 2` in `mk_comp.data`); an account's promotions are read page by page (eBay
+  gives 200 a page; one account holds 207 one-listing ladders), 600 of a kind at most, past which the plays stay shut. The page waits
+  up to 90 seconds for a board.
+- **Verified live after the push (previews and reads only, no write to eBay):** all eight accounts open (2,393 live listings, 3,148
+  changes waiting); the step lists of all six plays on AZHAR ABRT; the Market data box on the Marketing strategy page, Product
+  history, All Account Listings and the Ads command centre, in the portal and in /ads/, with Terapeak and the competitor's purchase
+  history landing by themselves ("magsafe case": 95,106 sold in 90 days). 885 listings have no supplier cost on record (all 540 of
+  Yaseen Bhai, 181 of Rabia Masood's 197): the page offers them no discount until a cost is there.
