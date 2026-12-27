@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -300,7 +300,7 @@
           'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
       ] },
 
-    { key: 'adsCentre', label: 'Ads command centre', checked: '22 Dec 2026',
+    { key: 'adsCentre', label: 'Ads command centre', checked: '27 Dec 2026',
       detail: [
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
@@ -347,7 +347,8 @@
           'Combined tiles \u2192 one card per account \u2192 the per-item board, in eBay\u2019s own vocabulary.',
           'Waste rows first and red: <b>\u00a33+ spent today, no sale credited to the ad</b>.',
           'Went-negative signals for the day sit on the page and can be acknowledged with a note.',
-          'A <b>Team Lead sees this page in full</b>, earnings included (owner, 21 November).' ] }
+          'A <b>Team Lead sees this page in full</b>, earnings included (owner, 21 November).',
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes.' ] }
       ] },
 
     { key: 'ppc', label: 'The 17 advertising rules', checked: '22 Dec 2026',
@@ -435,7 +436,7 @@
           'Every stop, revision, fresh \u00a35 and move is written on the Ads command centre and under that listing\u2019s Product history. Pauses and resumes can be undone by Management or the Ops Head within 7 days.' ] }
       ] },
 
-    { key: 'activeListings', label: 'All Account Listings', checked: '22 Dec 2026',
+    { key: 'activeListings', label: 'All Account Listings', checked: '27 Dec 2026',
       detail: [
         { h: 'What to check on a listing here', items: [
           'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
@@ -464,7 +465,8 @@
         { h: 'Rules', items: [
           'The page <b>derives nothing</b>. If a column is missing, your role was not sent it.',
           '<b>API</b> chip = read from eBay on the hourly sync. <b>SHEET</b> chip = a fact kept in the workbooks.',
-          'Read-only in this version \u2014 editing a campaign from the row is a later phase.' ] }
+          'Read-only in this version \u2014 editing a campaign from the row is a later phase.',
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes.' ] }
       ] },
 
     { key: 'goLive', label: 'Go-live desk', checked: '22 Dec 2026',
@@ -1477,6 +1479,48 @@
           'The hours switch acts only on the <b>peak list</b>; suggestions are suggestions. The advertising rules also act on all-day listings.',
           'Every row says in plain words whether it was sent or only recorded.',
           'Hours are <b>picked, not typed</b>, and the page shows the exact text it will send.' ] }
+      ] },
+
+    { key: 'mktDesk', label: 'Marketing strategy', checked: '27 Dec 2026',
+      what: 'The page marketing is run from. Every live listing of an account, what it plays in on eBay right now, and the mechanism it should play in this month, with the sums. You pick a play, see the exact steps, prove it on one listing, then authorise it, and the portal sends it to eBay and writes down eBay\u2019s answer to every step. No listing is left without a mechanism. Under every listing sits the Market data box: its best competitor\u2019s demand and Terapeak, on one click.',
+      who: 'Management and Ops Head \u00b7 the Market data box opens for every signed-in person on Product history, All Account Listings and the Ads command centre', source: 'eBay itself, read live (every running and scheduled sale, multi-buy, order discount and coupon of the account) \u00b7 the Engine\u2019s orders, adverts, traffic and prices of the last 30 to 60 days \u00b7 the management calculator',
+      flow: [
+        { k: 'auto', t: 'Opening an account reads eBay', d: 'Every running and scheduled promotion of the account is read from eBay and opened for its member listings (kept 15 minutes; \u201cRead eBay again\u201d reads afresh). If eBay cannot be read, the listings are shown but nothing can be played.' },
+        { k: 'auto', t: 'Each listing gets its sums', d: 'Price (the full price is worked back when eBay is discounting it in a sale), supplier cost (the sheet\u2019s, else what the orders paid, else the hunt\u2019s), fee category, and its own advert cost an order over the last 30 days. The management calculator says what one order leaves now and at each discount.' },
+        { k: 'check', t: 'Where does the listing stand this month?', d: 'One segment a listing.',
+          outs: [ { a: 'Fix first', b: 'out of stock, no cost on record, or a loss at full price: a task for a person, nothing new switched on' }, { a: 'Price first', b: 'the price itself is the move' }, { a: 'Protect and grow', b: 'a top seller: no sale event' }, { a: 'Sale event', b: 'one of the best-placed 20 of the shop' }, { a: 'Multi-buy', b: 'a second unit adds profit' }, { a: 'Coupon and mix-and-match', b: 'a light discount only' }, { a: 'Adverts and offers only', b: 'too thin for any discount' } ] },
+        { k: 'auto', t: 'Every mechanism is marked keep, add, change or stop', d: 'Against what eBay shows now: the sale, the multi-buy ladder, the private coupon, the buy-any-2 discount, watcher offers, the price. The advert is shown and never moved from here.' },
+        { k: 'person', t: 'You press a play', d: 'Price revision \u00b7 Sale event \u00b7 Multi-buy ladder \u00b7 Private coupon for past buyers \u00b7 Buy any 2 in the shop \u00b7 Offers to watchers. With listings ticked, the play covers the ticked ones; with none ticked, every listing it has work for.' },
+        { k: 'auto', t: 'The exact steps are shown first', d: 'In the order they would go to eBay. Nothing has been sent.' },
+        { k: 'check', t: 'Has this play been proved on eBay?', d: 'A play must go through on one listing before it may run on many.',
+          outs: [ { a: 'Not yet', b: '\u201cTest on one listing\u201d: the listing that sells the least, or the one you ticked. A test coupon is paused again (removed, where eBay will not pause one that has not started) and nobody is e-mailed; a test order discount is removed again' }, { a: 'Proved', b: 'the Authorise button opens for the whole list' } ] },
+        { k: 'person', t: 'You authorise', d: 'The plan is worked once more from eBay as it stands that minute, the steps are written down, and the sending starts.' },
+        { k: 'auto', t: 'The portal sends step by step', d: 'One step after another. A step that depends on an earlier one (a ladder put back after it was taken down) is not sent if the earlier one did not go through. A step is marked before eBay is called, so nothing is ever sent twice. With the page closed, the two-minute job finishes the run.' },
+        { k: 'auto', t: 'eBay is read again', d: 'The table shows what now stands, and the run with eBay\u2019s own words stays under \u201cPlays sent from this page\u201d.' }
+      ],
+      bullets: [
+        { h: 'Rules the plan is worked by', items: [
+          'What a listing plays in is read from <b>eBay itself</b>, never from the hourly copy.',
+          'Every sum is the <b>management calculator\u2019s</b>, with the listing\u2019s own advert cost an order in it. No supplier cost on record = no discount offered.',
+          '<b>Floor</b>: no discount where an order would then leave under \u00a31.00.',
+          'A <b>sale and a multi-buy both apply</b> to the same order, so a listing is never in both. A listing in a sale gets no watcher offer and no coupon.',
+          '<b>Multi-buy</b>: 10 / 12 / 15% for 2 / 3 / 4 units where every step leaves more than the step before; else 5 / 7 / 10%; else none.',
+          '<b>Sale event</b>: at most 20 listings a shop, 15% (20% with room), 7 days. Only listings with 45% or more of the price left before adverts, some demand, live 14 days, price unchanged 14 days. A listing in a sale of under 10%, or listed in a sale eBay applies no discount to, is taken out.',
+          '<b>Top sellers</b> (20 or more sold in 30 days, or on the protected list) get no sale event.',
+          '<b>Private coupon</b>: 10%, listings up to \u00a315, past buyers only, one use each, budget \u00a3100, at most \u00a35 an order, 30 days. <b>Buy any 2</b>: 5% off the order.',
+          '<b>Watcher offers</b>: 5%; 10% for a listing live 30 days with no sale in 30 days; none in a sale, out of stock, or where 5% would leave under the floor. The ten-minute offer job reads these figures.',
+          '<b>Price</b>: a rise of 10% or more in the last 45 days that halved the sales is undone; a loss at full price is lifted to its target (at most 25%); a selling listing under target is lifted by at most 12%. A listing in a sale, a listing with variations and an account whose revisions are off are never repriced here.',
+          'The figures above are the page\u2019s settings (<span class="mono">mk_\u2026</span> rows in the settings table) and can be changed there.' ] },
+        { h: 'What the page never does', items: [
+          'It never switches an advert on or off and never ends a campaign. The PPC rules own the adverts; a listing with no advert is put into a pay-when-it-sells campaign by the hourly gap filler.',
+          'It never sends anything without a signed-in manager\u2019s own press, and never a whole play before that play went through on one listing.',
+          'It never touches a <b>held</b> listing, and never deletes a sale: a sale left with no listing is paused, and where eBay will not pause a sale its end date is brought forward, so its record stays on eBay.',
+          'A multi-buy ladder cannot be edited on eBay once it runs, so changing one listing of it means taking the ladder down and putting it back for the listings that keep it. The steps show this before you authorise.' ] },
+        { h: 'The Market data box', items: [
+          'On this page, <b>Product history</b>, <b>All Account Listings</b> and the <b>Ads command centre</b>. One click, nothing to type.',
+          'The portal searches eBay UK for our listing\u2019s own title in its category, leaves out our own shops, keeps the titles that match (55% and over), opens the closest and takes the one that has <b>sold the most</b>. About ten eBay reads, once a listing a week.',
+          'The brief is the Product Hunt page\u2019s own: their delivered price, their purchase history, Terapeak for the main keyword (read by the Terapeak Chrome on the Hafiza account), our cost and our price.',
+          'Another seller of the same product can be chosen with one click; the choice is kept.' ] }
       ] },
 
     { key: 'marketing', label: 'Marketing', checked: '22 Dec 2026',

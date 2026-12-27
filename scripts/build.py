@@ -161,6 +161,12 @@ ADS_MERGED_FILES = [
     # The company portal still splices every one of them, unchanged.
     'view-adsCentre.js',        # Ads command centre
     'view-marketing.js',        # Marketing
+    'view-marketingDesk.js',    # Marketing strategy (27 Dec 2026)
+    # 27 Dec 2026: the Market data box under a live listing (Product history, Ads command centre, Marketing strategy).
+    # view-hunting.js rides along HIDDEN for its window.HB_PANE, the decision brief the box draws; its own pages are
+    # not in the shell's allowlist, so they never appear here.
+    'view-aa-marketBox.js',
+    'view-hunting.js',
     'view-traffic.js',          # Traffic
     'view-advertisingMoney.js', # Advertising (money)
     'view-potential-cpc.js',    # Potential CPC
@@ -175,7 +181,7 @@ ADS_MERGED_FILES = [
 # The five merged pages the 28 Oct spec keeps, which the shell's ADS_MERGED allowlist must also carry.
 # ADS_HIDDEN_KEYS ride along hidden (routable by hash, never in the sidebar): Past situation's
 # acknowledgement link opens #adSignals, so losing it would silently break that page.
-ADS_MERGED_KEYS = ['adsCentre', 'marketing', 'traffic', 'advertising', 'potentialCpc', 'keywordApprovals']
+ADS_MERGED_KEYS = ['adsCentre', 'marketing', 'mktDesk', 'traffic', 'advertising', 'potentialCpc', 'keywordApprovals']
 ADS_HIDDEN_KEYS = ['adSignals']
 
 

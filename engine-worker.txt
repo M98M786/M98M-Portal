@@ -220,7 +220,9 @@ function cronMap() {
        while the Trading pool can carry it (it slows itself down when the pool runs low; see csWatchEvery). */
     /* 19 Dec 2026: csRefundBoxTick — a pressed refund row still waiting when nobody has the CS page open is finished here
        (one small read when nothing is sending; see csRefundBoxRunner) */
-    '*/2 * * * *': [csLiveWatch, adsIntraday, adsItemsWatched, ttListingWarm, csRefundBoxTick],   /* 17 Dec: ttListingWarm last, one KV read on most ticks */
+    /* 27 Dec 2026: mkTick — a Marketing play still sending when nobody has the page open is carried on here (one small
+       read when nothing is playing) */
+    '*/2 * * * *': [csLiveWatch, adsIntraday, adsItemsWatched, ttListingWarm, csRefundBoxTick, mkTick],   /* 17 Dec: ttListingWarm last, one KV read on most ticks */
     /* R8 speed (Hasib): tracking chases every 15 minutes now, not hourly — the paid plan
        carries 1000 subrequests per invocation, so the backfill batch grew 18 → 60 too. */
     /* adsItems LEFT this slot on 24 Oct. It used to read 2 campaigns per account per tick, which
@@ -2237,12 +2239,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-26.1';   // 26 Dec: Local Hunting — lh_suppliers, lh_products (4 indexes), lh_stock, lh_log, created at their own site (lhSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-27.1';   // 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '415-41da28c9';
+const ADTOOL_SCHEMA_DDL_HASH = '421-1bd4fae9';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -41710,6 +41712,914 @@ function offersAutoReply(status, bodyText) {
 }
 /* OFFERS-AUTO-PURE-END */
 
+/* ====================================================================================================
+   MARKETING STRATEGY DESK (27 Dec 2026)
+   Owner: "build me a page in the portal on which I can run marketing: the whole list of live listings, which
+   strategy each one should play in, what the budget is, the price revision with it. All month every listing
+   plays in some marketing mechanism, none left outside. I select a segment, authorise, and it goes to eBay by
+   itself. Keep in front what each listing is ALREADY playing in." And: "the Product Hunt brief (decision brief,
+   the market, demand insights, life cycle) under every live listing on one click, no search box: take my
+   listing, catch its best competitor, use that listing's history and Terapeak on the Hafiza Chrome."
+
+   What this block is:
+   - mkPromosLive: what eBay itself says is running or scheduled on an account (sales, multi-buy ladders, order
+     discounts, coupons), each promotion opened for its listings. Never the hourly mirror: a plan built on a
+     stale picture double-discounts.
+   - mkPlanAccount / mkBase / mkFinish (pure): one listing's place in the month. Every sum is the management
+     calculator's own (hiCalc), with the listing's own ad cost per order of the last 30 days in it.
+   - mkApply / mkDrain / mkExec: the plays. Nothing is sent without a signed-in manager's own press, a play is
+     proved on ONE listing before it may run on many, every eBay answer is written down, and the sending is
+     finished by the two-minute tick when nobody has the page open.
+   - mkMarket: the brief for a live listing, about its best competitor.
+   The advertising law of this file stands: nothing here ends, removes or archives an ad or a campaign, and no
+   ad a person or a rule paused is switched on. The page shows the ad lane; the PPC rules own it.
+   ==================================================================================================== */
+const MK_ROLES = ['Management', 'Ops Head'];
+const MK_PROMO_TTL_S = 900;                       /* eBay's own promotion list is read at most every 15 minutes an account, unless asked again */
+const MK_STRONG = [[2, 10], [3, 12], [4, 15]];
+const MK_LIGHT = [[2, 5], [3, 7], [4, 10]];
+const MK_PLAYS = ['multibuy', 'sale', 'coupon', 'bundle', 'offer', 'price'];
+const MK_DEFAULTS = { floor: 1, sale_pct: 15, sale_deep_pct: 20, sale_max: 20, sale_days: 7, sale_margin: 45, coupon_pct: 10, coupon_max_price: 15, coupon_days: 30, bundle_pct: 5, top_units: 20 };
+function mkCan(user) { return !!(user && (user.super || MK_ROLES.indexOf(user.role) >= 0)); }
+
+/* MK-PURE-BEGIN */
+/* the lowest price ending in 9 pence at or above v */
+function mkP9(v) { const n = Number(v) || 0; const p = Math.ceil(n * 10 - 1e-9) / 10 - 0.01; return hiR2(p < n - 0.0001 ? p + 0.10 : p); }
+function mkTiersKey(t) { return (t || []).map(x => x[1]).join('/'); }
+function mkTiersText(t) { return (t || []).map(x => x[0] + '+ ' + x[1] + '%').join(', '); }
+/* what one order of n units leaves (the calculator's ACTUAL profit) when the buyer pays `pay` for all of it, with
+   the listing's own ad cost per order in it */
+function mkLeft(L, pay, n) { return hiCalc(pay, L.cat_i, (n || 1) * L.cost, L.cpc_u, L.ad_rate).actual; }
+/* a ladder passes when every step leaves the floor AND more than the step before it: a second unit that adds
+   nothing is a discount given away */
+function mkLadderOk(L, tiers, floor) {
+  let prev = mkLeft(L, L.price, 1);
+  if (!(prev >= floor)) return false;
+  for (const t of tiers) {
+    const v = mkLeft(L, t[0] * L.price * (1 - t[1] / 100), t[0]);
+    if (!(v >= floor) || !(v > prev)) return false;
+    prev = v;
+  }
+  return true;
+}
+/* the facts of one listing that the plan is built from. L = { id, price, qty, cost, cat_i, cpc_u, ad_rate, u30,
+   prev30, o60, m60, views30, age_days, protected, hold, rev_blocked, price_prev, price_changed_days,
+   sale: { id, pct, status, applied, whole } | null, mb: { id, tiers } | null, od, coupon, offer_plan } */
+function mkBase(L, C) {
+  const P = Number(L.price) || 0, known = L.cost > 0 && P > 0, floor = C.floor;
+  const b = { known, P, floor, bare: null, p1: null, margin: null, target: null, loss: false, out: !(Number(L.qty) > 0), price: null, tasks: [] };
+  b.top = !!L.protected || (Number(L.u30) || 0) >= C.top_units;
+  b.sale_live = !!(L.sale && /RUNNING/i.test(String(L.sale.status || '')) && L.sale.applied !== false && Number(L.sale.pct) > 0);
+  b.sale_now = b.sale_live ? Number(L.sale.pct) : 0;
+  if (!known) return b;
+  const bare = hiCalc(P, L.cat_i, L.cost, 0, 0);
+  b.bare = bare.actual; b.earn = bare.earn;
+  b.p1 = hiR2(mkLeft(L, P, 1));
+  b.now = hiR2(mkLeft(L, P * (1 - b.sale_now / 100), 1));
+  b.margin = Math.round((bare.earn - L.cost) / P * 100);
+  b.target = prTierTarget(L.cost);
+  b.loss = b.bare < 0;
+  b.after = d => hiR2(mkLeft(L, P * (1 - d / 100), 1));
+  /* the price, where the listing's own numbers ask for it. Never on a held listing, never on an account whose
+     revisions are switched off, and one move only. */
+  if (!L.hold && !L.rev_blocked && !b.out) {
+    const prev = Number(L.price_prev) || 0, days = L.price_changed_days;
+    if (prev > 0 && P >= prev * 1.10 && days != null && days <= 45 && (Number(L.prev30) || 0) >= 4 && (Number(L.u30) || 0) <= (Number(L.prev30) || 0) * 0.5 && mkLeft(L, prev, 1) >= floor) {
+      b.price = { kind: 'undo', to: hiR2(prev), left: hiR2(mkLeft(L, prev, 1)), why: 'Sold ' + L.prev30 + ' in the 30 days before and ' + (Number(L.u30) || 0) + ' in the last 30, after the price went from \u00a3' + prev.toFixed(2) + ' to \u00a3' + P.toFixed(2) + ' ' + days + ' days ago. Put the old price back.' };
+    } else if (b.loss) {
+      const want = mkP9(hiPriceFor(b.target, L.cost, L.cat_i, 0, 0));
+      if (want <= P * 1.25) b.price = { kind: 'raise', to: want, left: hiR2(mkLeft(L, want, 1)), why: 'At \u00a3' + P.toFixed(2) + ' every order loses \u00a3' + Math.abs(b.bare).toFixed(2) + ' before any advert. \u00a3' + want.toFixed(2) + ' leaves the \u00a3' + b.target.toFixed(2) + ' target.' };
+      else b.tasks.push('Find a cheaper supplier: the price that pays (\u00a3' + want.toFixed(2) + ') is more than 25% above today\u2019s \u00a3' + P.toFixed(2) + '.');
+    } else if (b.p1 < b.target - 0.05 && (Number(L.u30) || 0) >= 3 && L.cpc_u < 2) {
+      const want = mkP9(hiPriceFor(b.target, L.cost, L.cat_i, L.ad_rate, L.cpc_u));
+      if (want > P + 0.04 && want <= P * 1.12) b.price = { kind: 'raise', to: want, left: hiR2(mkLeft(L, want, 1)), why: 'Sells ' + L.u30 + ' a month and leaves \u00a3' + b.p1.toFixed(2) + ' an order after its own adverts. \u00a3' + want.toFixed(2) + ' leaves the \u00a3' + b.target.toFixed(2) + ' target.' };
+      else if (want > P * 1.12 && b.p1 < floor) b.tasks.push((b.p1 < 0 ? 'Loses \u00a3' + Math.abs(b.p1).toFixed(2) : 'Leaves \u00a3' + b.p1.toFixed(2)) + ' an order after its adverts. The price that pays (\u00a3' + want.toFixed(2) + ') is more than 12% up: find a cheaper supplier, or look at its advert cost (\u00a3' + Number(L.cpc_u).toFixed(2) + ' an order).');
+    }
+    if (!b.price && !b.loss && b.p1 < floor && !b.tasks.length) b.tasks.push((b.p1 < 0 ? 'Loses \u00a3' + Math.abs(b.p1).toFixed(2) : 'Leaves \u00a3' + b.p1.toFixed(2)) + ' an order after its adverts (\u00a3' + Number(L.cpc_u).toFixed(2) + ' of clicks an order): no discount is put on it.');
+  }
+  /* may it go into a real sale event? A listing with demand, room in the price, no price move on the way, and
+     no ladder that already passes (a sale and a ladder are never put on the same listing). */
+  const ladderGood = !!(L.mb && L.mb.tiers && L.mb.tiers.length && mkLadderOk(L, L.mb.tiers, floor));
+  const deep = b.margin >= C.sale_margin + 10 && b.after(C.sale_deep_pct) >= floor * 1.5;
+  b.sale_pct = deep ? C.sale_deep_pct : C.sale_pct;
+  b.sale_ok = !L.hold && !b.top && !b.out && !b.loss && !b.price && b.margin >= C.sale_margin && b.after(C.sale_pct) >= floor &&
+    ((Number(L.u30) || 0) >= 1 || (Number(L.views30) || 0) >= 60) && !ladderGood &&
+    (L.price_changed_days == null || L.price_changed_days >= 14) && !(L.age_days != null && L.age_days < 14) && !(L.sale && L.sale.whole);
+  b.sale_score = (Number(L.views30) || 0) + (Number(L.u30) || 0) * 25;
+  return b;
+}
+/* the finished plan of one listing. picked = the sale event's percent when this listing won a place in it, else 0.
+   A = the account's own facts { buyers, has_coupon, has_bundle, offer_global }. */
+function mkFinish(L, b, picked, A, C) {
+  const P = b.P, floor = b.floor, mech = [], tasks = b.tasks.slice();
+  const add = (k, act, now, to, why, n) => { mech.push({ k, act, now: now || '', to: to || '', why: why || '', n: n || null }); };
+  const money = v => (Number(v) < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(Number(v)).toFixed(2);
+  /* 1. the advert: shown, never moved from here */
+  const ad = L.ad || {};
+  const adNow = ad.cpc_live ? 'Click advert live' + (ad.cps ? ' + ' + ad.cps : '') : ad.cps ? ad.cps + ' advert (pay when it sells)' : ad.cpc_paused ? 'Click advert paused' : 'No advert';
+  if (ad.cpc_live || ad.cps) add('ads', 'keep', adNow, '', ad.cpc_live ? 'The click advert is switched on and off by the PPC rules, not from this page.' : 'Costs nothing until it sells.', { spend30: L.spend30, roas: L.roas });
+  else add('ads', 'auto', adNow, 'Pay-when-it-sells advert', ad.blacklisted ? 'On the no-click-advert list. The hourly gap filler puts it in a pay-when-it-sells campaign.' : 'The hourly gap filler puts every live listing with no advert into a pay-when-it-sells campaign.', { spend30: L.spend30 });
+  /* 2. the price */
+  if (b.price) add('price', 'change', money(P), money(b.price.to), b.price.why + (L.sale && !L.sale.whole ? ' It is in a sale: the price is changed once it is out of it.' : ''), { from: P, to: b.price.to, left: b.price.left, kind: b.price.kind });
+  /* 3. the sale */
+  const S = L.sale || null, sNow = S ? (S.pct ? S.pct + '% sale' : 'sale') + (S.applied === false ? ', no discount applied by eBay' : /SCHEDULED/i.test(String(S.status || '')) ? ', not started' : '') : '';
+  let saleAfter = 0;
+  if (L.hold) { if (S) { add('sale', 'keep', sNow, '', 'Held by you: left exactly as it is.'); saleAfter = b.sale_now; } }
+  else if (picked) {
+    if (S && S.applied !== false && Number(S.pct) >= picked) { add('sale', 'keep', sNow, '', 'Already in a sale of ' + S.pct + '%.', { left: b.after(S.pct) }); saleAfter = Number(S.pct); }
+    else {
+      const need = b.after(picked) > 0 ? Math.round((b.p1 / b.after(picked) - 1) * 100) : null;
+      add('sale', S && !S.whole ? 'change' : 'add', sNow, picked + '% sale event, ' + C.sale_days + ' days', 'Room in the price (' + b.margin + '% before adverts) and buyers already looking. One order then leaves ' + money(b.after(picked)) + ' instead of ' + money(b.p1) + '.',
+        { pct: picked, left: b.after(picked), p1: b.p1, need: need, cost: hiR2((Number(L.u30) || 0) * C.sale_days / 30 * P * picked / 100) });
+      saleAfter = picked;
+    }
+  } else if (S) {
+    if (S.whole) { add('sale', 'keep', sNow, '', 'This sale is built by a rule over the shop, not listing by listing: it is changed on the sale itself in Seller Hub.'); saleAfter = b.sale_now; }
+    else if (S.applied === false) add('sale', 'stop', sNow, 'Out of the sale', 'Listed in the sale but eBay applies no discount to it, so the buyer sees nothing. Taking it out frees it for a mechanism that works.');
+    else if (b.known && Number(S.pct) >= 10 && b.after(S.pct) >= floor) { add('sale', 'keep', sNow, '', 'A real sale that still leaves ' + money(b.after(S.pct)) + ' an order.', { left: b.after(S.pct) }); saleAfter = Number(S.pct); }
+    else if (!b.known) { add('sale', 'keep', sNow, '', 'No supplier cost on record, so this sale cannot be judged. Left as it is.'); saleAfter = b.sale_now; }
+    else add('sale', 'stop', sNow, 'Out of the sale', Number(S.pct) < 10
+      ? 'A ' + S.pct + '% sale brought no extra orders in the 23 December reading' + (L.mb ? ', and here it stacks on top of the multi-buy.' : '.')
+      : 'After ' + S.pct + '% off one order leaves ' + money(b.after(S.pct)) + ', under the ' + money(floor) + ' floor.', { left: b.after(S.pct) });
+  }
+  /* 4. the multi-buy ladder: never together with a sale */
+  const M = L.mb || null, mNow = M ? 'Multi-buy ' + mkTiersKey(M.tiers) : '';
+  let ladder = null, want = null;
+  if (b.known && !b.loss && !saleAfter) want = mkLadderOk(L, MK_STRONG, floor) ? MK_STRONG : mkLadderOk(L, MK_LIGHT, floor) ? MK_LIGHT : null;
+  const ladderN = t => ({ key: mkTiersKey(t), p1: b.p1, p2: hiR2(mkLeft(L, 2 * P * (1 - t[0][1] / 100), 2)), p3: hiR2(mkLeft(L, 3 * P * (1 - t[1][1] / 100), 3)), share: L.o60 > 0 ? Math.round(L.m60 / L.o60 * 100) : null });
+  if (L.hold || b.out || !b.known) { if (M) { add('multibuy', 'keep', mNow, '', L.hold ? 'Held by you: left exactly as it is.' : b.out ? 'Out of stock: nothing is changed until it is back.' : 'No supplier cost on record, so the ladder cannot be judged. Left as it is.'); ladder = M.tiers; } }
+  else if (M && want && mkTiersKey(M.tiers) === mkTiersKey(want)) { add('multibuy', 'keep', mNow, '', 'Two units leave ' + money(ladderN(want).p2) + ' against ' + money(b.p1) + ' for one.', ladderN(want)); ladder = want; }
+  else if (M && want) { add('multibuy', 'change', mNow, 'Multi-buy ' + mkTiersKey(want), mkTiersKey(want) === mkTiersKey(MK_STRONG) ? 'The price carries the full ladder: two units leave ' + money(ladderN(want).p2) + ' against ' + money(b.p1) + ' for one.' : 'The ladder it has leaves too little; the lighter one still pays: two units leave ' + money(ladderN(want).p2) + '.', ladderN(want)); ladder = want; }
+  else if (M && !want) add('multibuy', 'stop', mNow, 'No multi-buy', saleAfter ? 'It is in a sale: a sale and a multi-buy both apply to the same order, so only one of them stays.' : b.loss ? 'The listing loses money at full price; a quantity discount makes each order worse.' : 'No ladder leaves the ' + money(floor) + ' floor and more with each extra unit.');
+  else if (want) { add('multibuy', 'add', '', 'Multi-buy ' + mkTiersKey(want), 'Costs nothing unless the buyer takes two: two units leave ' + money(ladderN(want).p2) + ' against ' + money(b.p1) + ' for one.', ladderN(want)); ladder = want; }
+  /* 5. the private coupon for past buyers (one coupon an account) */
+  let couponAfter = 0;
+  if (L.coupon) { add('coupon', 'keep', 'Coupon ' + (L.coupon.pct ? L.coupon.pct + '%' : '') + (L.coupon.code ? ' ' + L.coupon.code : ''), '', 'Already in the account\u2019s running coupon.'); couponAfter = Number(L.coupon.pct) || C.coupon_pct; }
+  else if (!L.hold && b.known && !b.out && !b.loss && !saleAfter && !A.has_coupon && A.buyers >= 10 && P <= C.coupon_max_price && b.after(C.coupon_pct) >= floor) {
+    add('coupon', 'add', '', C.coupon_pct + '% private coupon to past buyers', 'Only people who bought from this shop before can use it, once. One order then leaves ' + money(b.after(C.coupon_pct)) + '.', { pct: C.coupon_pct, left: b.after(C.coupon_pct) });
+    couponAfter = C.coupon_pct;
+  }
+  /* 6. the shop-wide "buy any 2" order discount */
+  let bundleAfter = 0;
+  if (L.od) { add('bundle', 'keep', 'Order discount' + (L.od.pct ? ' ' + L.od.pct + '%' : ''), '', 'Already in a running order discount.'); bundleAfter = Number(L.od.pct) || 0; }
+  else if (!L.hold && b.known && !b.out && !b.loss && !saleAfter && !A.has_bundle && b.after(C.bundle_pct) >= floor) {
+    add('bundle', 'add', '', 'Buy any 2 in the shop, ' + C.bundle_pct + '% off', 'Pays only when the buyer adds a second item, which is where the profit is. One unit of this at ' + C.bundle_pct + '% off still leaves ' + money(b.after(C.bundle_pct)) + '.', { pct: C.bundle_pct, left: b.after(C.bundle_pct) });
+    bundleAfter = C.bundle_pct;
+  }
+  /* 7. offers to watchers: the percent this listing may carry, or none */
+  const oNow = L.offer_plan != null ? Number(L.offer_plan) : A.offer_global;
+  let oWant = oNow;
+  if (!L.hold && b.known) {
+    const slow = (Number(L.u30) || 0) === 0 && L.age_days != null && L.age_days >= 30;
+    oWant = !A.offer_global ? 0 : (saleAfter || b.out) ? 0 : (slow && b.after(10) >= floor) ? 10 : b.after(5) >= floor ? 5 : 0;
+  }
+  const oTxt = v => v ? v + '% offers to watchers' : 'No offers to watchers';
+  if (oWant === oNow) { if (oNow) add('offer', 'keep', oTxt(oNow), '', 'Sent by itself to everyone who watches the listing.', b.known ? { pct: oNow, left: b.after(oNow) } : null); }
+  else add('offer', !oNow ? 'add' : !oWant ? 'stop' : 'change', oTxt(oNow), oTxt(oWant), !oWant
+    ? (saleAfter ? 'In a sale: a watcher offer on top would be a second discount.' : b.out ? 'Out of stock.' : 'After 5% off one order leaves ' + money(b.after(5)) + ', under the ' + money(floor) + ' floor.')
+    : oWant === 10 ? 'No sale in 30 days and watchers waiting: 10% still leaves ' + money(b.after(10)) + '.' : 'One order at 5% off leaves ' + money(b.after(5)) + '.', { pct: oWant, left: b.known && oWant ? b.after(oWant) : null });
+  /* the deepest discount one order of one unit can meet once the plan is played: a sale and a coupon both apply;
+     a watcher offer stands alone */
+  let worst = null;
+  if (b.known) {
+    const stacked = 100 - (100 - saleAfter) * (100 - couponAfter) / 100;
+    const deep = Math.max(stacked, oWant || 0);
+    worst = { pct: Math.round(deep * 10) / 10, left: hiR2(mkLeft(L, P * (1 - deep / 100), 1)) };
+    worst.ok = worst.left >= floor || deep === 0;
+  }
+  /* where the listing stands this month */
+  let seg, why;
+  if (b.out) { seg = 'fix'; why = 'Out of stock'; tasks.unshift('Refill the stock. Nothing new is switched on for it until it is back.'); }
+  else if (!b.known) { seg = 'fix'; why = 'No supplier cost on record'; tasks.unshift('Put the supplier cost on the sheet or the Sourcing page: no discount is offered on a listing whose profit cannot be worked out.'); }
+  else if (b.loss) { seg = 'fix'; why = 'Loses money at full price'; }
+  else if (b.price) { seg = 'price'; why = b.price.kind === 'undo' ? 'Undo the price rise' : 'Price too low for its costs'; }
+  else if (b.top) { seg = 'protect'; why = L.protected ? 'Protected top seller' : 'Sells ' + L.u30 + ' a month'; }
+  else if (saleAfter && picked) { seg = 'sale'; why = 'Room in the price and buyers looking'; }
+  else if (ladder) { seg = 'multibuy'; why = 'A second unit adds profit'; }
+  else if (couponAfter || bundleAfter || saleAfter) { seg = 'coupon'; why = 'Light discount only'; }
+  else { seg = 'thin'; why = 'Too thin for a discount'; }
+  if (b.top && L.o60 >= 20 && L.m60 / L.o60 >= 0.12) tasks.push('Sell packs of 2, 4 and 6 as their own listings: ' + Math.round(L.m60 / L.o60 * 100) + '% of its orders already take two or more.');
+  const live = mech.filter(m => m.act !== 'stop').length;
+  return { seg, why, mech, tasks, worst, live,
+    pr: b.known ? { bare: hiR2(b.bare), p1: b.p1, now: b.now, margin: b.margin, target: b.target } : null };
+}
+/* the whole account: the sale event takes the best-placed listings, at most C.sale_max of them; then each plan */
+function mkPlanAccount(list, A, C) {
+  const base = {};
+  for (const L of list) base[L.id] = mkBase(L, C);
+  const cand = list.filter(L => base[L.id].sale_ok).sort((x, y) => (base[y.id].sale_score - base[x.id].sale_score) || (x.id < y.id ? -1 : 1)).slice(0, C.sale_max);
+  const picked = {};
+  for (const L of cand) picked[L.id] = base[L.id].sale_pct;
+  const out = {};
+  for (const L of list) out[L.id] = mkFinish(L, base[L.id], picked[L.id] || 0, A, C);
+  return out;
+}
+/* the main keyword for a title among the market's own titles (the Product Hunt page's picker: the product noun of
+   the eBay category, the longest run of the title the market still uses, never ending on a modifier) */
+function mkKeyword(toks, cat, titles) {
+  const docs = (titles || []).map(t => ' ' + hiTokens(t).join(' ') + ' ');
+  const sing = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/(ch|sh|x)es$/, '$1').replace(/s$/, '') : w;
+  const MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|\d+\w*)$/;
+  const df1 = w => docs.filter(d => d.indexOf(' ' + w + ' ') >= 0 || d.indexOf(' ' + w + 's ') >= 0).length;
+  const c = cat || [];
+  const leaf = hiTokens((c[c.length - 1] || '') + ' ' + (c[c.length - 2] || '')).map(sing);
+  const scan = toks.slice(0, 12);
+  let heads = scan.filter(w => leaf.indexOf(sing(w)) >= 0 && !MOD.test(w));
+  if (!heads.length) heads = scan.filter(w => !MOD.test(w)).sort((a, b) => df1(b) - df1(a)).slice(0, 1);
+  let kw = '', best = -1;
+  for (let n = 4; n >= 2; n--) for (let i = 0; i + n <= scan.length; i++) {
+    const run = scan.slice(i, i + n);
+    if (!run.some(w => heads.indexOf(w) >= 0)) continue;
+    if (MOD.test(run[run.length - 1]) && n > 2) continue;
+    const ph = run.join(' ');
+    const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0 || d.indexOf(' ' + ph + 's ') >= 0).length;
+    const mods = run.filter(w => MOD.test(w)).length;
+    const score = df * (1 + 0.35 * (n - 2)) * (mods ? 0.6 : 1);
+    if (df >= 2 && score > best) { best = score; kw = ph; }
+  }
+  if (!kw && heads.length) { const i = scan.indexOf(heads[0]); kw = scan.slice(Math.max(0, i - 1), i + 1).join(' '); }
+  return kw || toks.slice(0, 3).join(' ');
+}
+/* the steps a play sends, in order. B = the board (rows + promotions as eBay shows them), ids = the listings
+   chosen (none = every listing the play has work for), test = the one-listing proof. Throws SAY when the choice
+   cannot be played as asked. A step: { op, say, payload, dep } — dep = the step that must have gone through first. */
+function mkStepsFor(B, play, ids, test) {
+  const want = ids && ids.length ? new Set(ids.map(String)) : null;
+  const mOf = r => (r.mech || []).filter(m => m.k === play)[0] || null;
+  const rows = (B.rows || []).filter(r => !r.hold && (!want || want.has(String(r.id))) && mOf(r) && ['add', 'change', 'stop'].indexOf(mOf(r).act) >= 0);
+  const is = (r, a) => mOf(r).act === a;
+  const steps = [], skipped = [];
+  const push = (op, say, payload, dep) => { steps.push({ op, say, payload, dep: dep || 0 }); return steps.length; };
+  const chunks = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+  const promo = id => (B.promos || []).filter(x => x.id === id)[0] || null;
+  if (test && rows.length !== 1) throw new Error('SAY: the test runs on exactly one listing: tick one listing that this play has work for');
+  if (play === 'multibuy') {
+    const adds = rows.filter(r => is(r, 'add')), chg = rows.filter(r => is(r, 'change')), stops = rows.filter(r => is(r, 'stop'));
+    if (test && !adds.length) throw new Error('SAY: for the test pick a listing that has no multi-buy yet (marked "add"): changing one listing of a running ladder rebuilds the whole ladder');
+    const leave = {};
+    for (const r of chg.concat(stops)) { const pid = r.cur && r.cur.mb && r.cur.mb.id; if (pid) (leave[pid] = leave[pid] || {})[String(r.id)] = 1; }
+    const delOf = {};
+    for (const pid of Object.keys(leave)) {
+      const P = promo(pid);
+      if (!P || !P.read || P.any || !(P.tiers || []).length) { skipped.push('The ladder ' + (P ? '\u201c' + P.name + '\u201d' : pid) + ' is built by a rule or could not be opened: it is changed in Seller Hub.'); delOf[pid] = -1; continue; }
+      const stay = P.ids.filter(x => !leave[pid][x]);
+      const del = push('mb_delete', 'Take down the ladder \u201c' + P.name + '\u201d (' + P.ids.length + ' listings) so it can be rebuilt without ' + Object.keys(leave[pid]).length, { promo_id: pid, was: P.name });
+      delOf[pid] = del;
+      chunks(stay, 500).forEach((c, i) => push('mb_create', 'Put the same ladder (' + mkTiersKey(P.tiers) + ') back on the ' + c.length + ' listings that keep it', { name: String(P.name || 'Multi-buy').slice(0, 84) + (i ? ' ' + (i + 1) : ''), tiers: P.tiers, ids: c }, del));
+    }
+    const groups = {};
+    for (const r of adds) { const k = '0|' + mOf(r).n.key; (groups[k] = groups[k] || []).push(String(r.id)); }
+    for (const r of chg) { const pid = r.cur && r.cur.mb && r.cur.mb.id; if (delOf[pid] === -1) continue; const k = (pid || '0') + '|' + mOf(r).n.key; (groups[k] = groups[k] || []).push(String(r.id)); }
+    for (const k of Object.keys(groups)) {
+      const pid = k.split('|')[0], key = k.split('|')[1], tiers = key === mkTiersKey(MK_STRONG) ? MK_STRONG : MK_LIGHT;
+      chunks(groups[k], 500).forEach((c, i) => push('mb_create', 'New ladder ' + key + ' on ' + c.length + ' listing' + (c.length === 1 ? '' : 's'), { name: ('Multi-buy ' + key + ' ' + B.stamp + (test ? ' test' : '') + (i ? ' ' + (i + 1) : '')).slice(0, 90), tiers: tiers, ids: c }, pid !== '0' ? delOf[pid] : 0));
+    }
+  } else if (play === 'sale') {
+    const out = {};
+    for (const r of rows.filter(r => is(r, 'stop') || is(r, 'change'))) { const pid = r.cur && r.cur.sale && r.cur.sale.id; if (pid) (out[pid] = out[pid] || []).push(String(r.id)); }
+    const rmOf = {};
+    for (const pid of Object.keys(out)) { const P = promo(pid); rmOf[pid] = push('sale_remove', 'Take ' + out[pid].length + ' listing' + (out[pid].length === 1 ? '' : 's') + ' out of the sale \u201c' + (P ? P.name : pid) + '\u201d', { promo_id: pid, remove: out[pid], name: P ? P.name : '' }); }
+    const groups = {};
+    for (const r of rows.filter(r => is(r, 'add') || is(r, 'change'))) { const pid = is(r, 'change') && r.cur && r.cur.sale && r.cur.sale.id || '0'; const k = pid + '|' + mOf(r).n.pct; (groups[k] = groups[k] || []).push(String(r.id)); }
+    for (const k of Object.keys(groups)) {
+      const pid = k.split('|')[0], pct = Number(k.split('|')[1]);
+      push('sale_create', 'New ' + pct + '% sale event for ' + B.cfg.sale_days + ' days on ' + groups[k].length + ' listing' + (groups[k].length === 1 ? '' : 's'), { name: ('Sale ' + pct + '% ' + B.stamp + (test ? ' test' : '')).slice(0, 90), pct: pct, days: B.cfg.sale_days, ids: groups[k] }, pid !== '0' ? rmOf[pid] : 0);
+    }
+  } else if (play === 'coupon') {
+    const idsC = rows.filter(r => is(r, 'add')).map(r => String(r.id));
+    if (idsC.length) {
+      const c = push('coupon_create', 'Private ' + B.cfg.coupon_pct + '% coupon for past buyers on ' + idsC.length + ' listing' + (idsC.length === 1 ? '' : 's') + ' (budget \u00a3100, \u00a35 an order at most, one use a buyer, ' + B.cfg.coupon_days + ' days)', { pct: B.cfg.coupon_pct, ids: idsC.slice(0, 500), days: B.cfg.coupon_days, max_price: B.cfg.coupon_max_price, test: test ? 1 : 0 });
+      if (test) push('promo_pause', 'Pause the test coupon again: it was only made to prove eBay takes it, and nobody is e-mailed', { or_remove: 1 }, c);
+      else push('coupon_send', 'E-mail the coupon to this shop\u2019s past buyers (eBay sends it; only they can use it)', {}, c);
+    }
+  } else if (play === 'bundle') {
+    const idsB = rows.filter(r => is(r, 'add')).map(r => String(r.id));
+    chunks(idsB, 500).forEach((c, i) => {
+      const s = push('bundle_create', '\u201cBuy any 2, save ' + B.cfg.bundle_pct + '%\u201d across ' + c.length + ' listing' + (c.length === 1 ? '' : 's'), { name: ('Buy any 2 save ' + B.cfg.bundle_pct + '% ' + B.stamp + (test ? ' test' : '') + (i ? ' ' + (i + 1) : '')).slice(0, 90), pct: B.cfg.bundle_pct, min_qty: 2, days: 30, ids: c });
+      if (test) push('promo_delete', 'Remove the test discount again: it was only made to prove eBay takes it', {}, s);
+    });
+  } else if (play === 'offer') {
+    const set = rows.map(r => [String(r.id), Number(mOf(r).n && mOf(r).n.pct) || 0]);
+    chunks(set, 400).forEach(c => push('offer_plan', 'Set the watcher-offer percent of ' + c.length + ' listing' + (c.length === 1 ? '' : 's') + ' (' + c.filter(x => !x[1]).length + ' get none)', { rows: c }));
+  } else if (play === 'price') {
+    for (const r of rows.filter(r => is(r, 'change'))) push('price_set', 'Price of ' + r.id + ' from \u00a3' + Number(mOf(r).n.from).toFixed(2) + ' to \u00a3' + Number(mOf(r).n.to).toFixed(2), { item_id: String(r.id), from: mOf(r).n.from, to: mOf(r).n.to });
+  } else throw new Error('SAY: no such play');
+  return { steps, skipped, listings: rows.length };
+}
+/* MK-PURE-END */
+
+async function mkSchema(env) {
+  if (HOTMEM.get('mk:schema')) return;
+  const ddl = [
+    "CREATE TABLE IF NOT EXISTS mk_comp (item_id TEXT PRIMARY KEY, comp_id TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', picked_by TEXT NOT NULL DEFAULT '', found_at TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS mk_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', account TEXT NOT NULL DEFAULT '', play TEXT NOT NULL DEFAULT '', test INTEGER NOT NULL DEFAULT 0, label TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'running', total INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, drain_at TEXT NOT NULL DEFAULT '', finished_at TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS mk_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0, dep INTEGER NOT NULL DEFAULT 0, op TEXT NOT NULL DEFAULT '', say TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL DEFAULT '{}', state TEXT NOT NULL DEFAULT 'queued', http INTEGER NOT NULL DEFAULT 0, answer TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '')",
+    "CREATE INDEX IF NOT EXISTS idx_mk_steps_run ON mk_steps(run_id, seq)",
+    "CREATE TABLE IF NOT EXISTS mk_offer_plan (item_id TEXT PRIMARY KEY, account TEXT NOT NULL DEFAULT '', pct INTEGER NOT NULL DEFAULT 5, set_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS mk_choice (item_id TEXT PRIMARY KEY, account TEXT NOT NULL DEFAULT '', hold INTEGER NOT NULL DEFAULT 0, set_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL DEFAULT '')",
+  ];
+  await env.DB.batch(ddl.map(q => env.DB.prepare(q)));
+  HOTMEM.set('mk:schema', { at: Date.now() });
+}
+/* the page's own settings (portal_config rows named mk_…), the plays already proved on one listing, and the
+   watcher-offer switch */
+async function mkCfg(env) {
+  const C = Object.assign({ proven: { offer: 'no eBay write of its own' }, offer_global: 0 }, MK_DEFAULTS);
+  let on = false, pct = OFFERS_AUTO_PCT_DEFAULT;
+  try {
+    for (const r of ((await env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'mk_%' OR key IN ('offers_auto', 'offers_auto_pct')").all()).results || [])) {
+      const k = String(r.key), v = String(r.value == null ? '' : r.value);
+      if (k === 'offers_auto') on = v === 'on';
+      else if (k === 'offers_auto_pct') pct = offersAutoPct(v);
+      else if (k.indexOf('mk_proven_') === 0) { if (v) C.proven[k.slice(10)] = v; }
+      else if (k.indexOf('mk_') === 0 && MK_DEFAULTS[k.slice(3)] !== undefined) { const n = Number(v); if (isFinite(n) && n > 0) C[k.slice(3)] = n; }
+    }
+  } catch (e) { /* the defaults stand */ }
+  C.offer_global = on ? pct : 0;
+  return C;
+}
+/* WHAT EBAY SAYS IS RUNNING OR SCHEDULED ON AN ACCOUNT, each promotion opened for its listings.
+   → { at, err, list: [{ id, type, name, status, start, end, ids, any, read, tiers, pct, pct_by, code, private }] } */
+async function mkPromosLive(env, account, fresh) {
+  const key = 'mk:promo:' + account;
+  if (!fresh) {
+    try { const c = await env.HOT.get(key, 'json'); if (c && c.at && Date.now() - Date.parse(c.at) < MK_PROMO_TTL_S * 1000) return c; } catch (e) { /* read eBay */ }
+  }
+  const heads = [];
+  for (const st of ['RUNNING', 'SCHEDULED']) {
+    const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_status=' + st + '&limit=200', null);
+    if (r.status !== 200 && r.status !== 204) throw new Error('eBay would not list the ' + st.toLowerCase() + ' promotions of ' + account + ' (' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 120) + ')');
+    let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { j = {}; }
+    for (const p0 of (j.promotions || [])) heads.push(p0);
+  }
+  const one = async (p0) => {
+    const id = String(p0.promotionId || String(p0.promotionHref || '').split('/').filter(Boolean).pop() || '');
+    const type = String(p0.promotionType || '');
+    const row = { id, type, name: String(p0.name || ''), status: String(p0.promotionStatus || ''), start: String(p0.startDate || ''), end: String(p0.endDate || ''), ids: [], any: false, read: false, tiers: [], pct: 0, code: String(p0.couponCode || '') };
+    if (!id) return row;
+    let r;
+    try { r = await ebayRestFetch(env, account, 'GET', (type === 'MARKDOWN_SALE' ? '/sell/marketing/v1/item_price_markdown/' : '/sell/marketing/v1/item_promotion/') + encodeURIComponent(id), null); } catch (e) { return row; }
+    if (r.status !== 200) return row;
+    let d = {}; try { d = JSON.parse(r.body || '{}'); } catch (e) { return row; }
+    row.read = true;
+    const take = (c) => { if (!c) return; const t = String(c.inventoryCriterionType || ''); if (Array.isArray(c.listingIds)) for (const x of c.listingIds) row.ids.push(String(x)); if (t && t !== 'INVENTORY_BY_VALUE') row.any = true; };
+    if (type === 'MARKDOWN_SALE') {
+      const by = {}, seen = {};
+      for (const s of (d.selectedInventoryDiscounts || [])) {
+        const pct = Number((s.discountBenefit || {}).percentageOffItem) || 0, c = s.inventoryCriterion || {};
+        take(c); seen[pct] = 1;
+        for (const x of (c.listingIds || [])) by[String(x)] = pct;
+        if (pct > row.pct) row.pct = pct;
+      }
+      if (Object.keys(seen).length > 1) row.pct_by = by;
+    } else {
+      take(d.inventoryCriterion);
+      const rules = (d.discountRules || []).slice().sort((a, b) => (Number(a.ruleOrder) || 0) - (Number(b.ruleOrder) || 0));
+      for (const ru of rules) {
+        const q = Number((ru.discountSpecification || {}).minQuantity) || 0, be = ru.discountBenefit || {}, pc = Number(be.percentageOffOrder || be.percentageOffItem) || 0;
+        if (type === 'VOLUME_DISCOUNT') { if (q >= 2 && pc > 0) row.tiers.push([q, pc]); }
+        else if (pc > row.pct) row.pct = pc;
+      }
+      const cc = d.couponConfiguration || null;
+      if (cc) { row.code = String(cc.couponCode || row.code); row.private = String(cc.couponType || '') === 'PRIVATE_SINGLE_SELLER_COUPON'; }
+    }
+    row.ids = Array.from(new Set(row.ids));
+    return row;
+  };
+  const list = [];
+  for (let i = 0; i < heads.length; i += 6) for (const row of await Promise.all(heads.slice(i, i + 6).map(one))) list.push(row);
+  const unread = list.filter(x => !x.read).length;
+  const out = { at: new Date().toISOString(), err: unread ? unread + ' of ' + list.length + ' promotions could not be opened' : '', list };
+  try { await env.HOT.put(key, JSON.stringify(out), { expirationTtl: MK_PROMO_TTL_S + 60 }); } catch (e) { /* the next open reads eBay again */ }
+  return out;
+}
+/* THE BOARD OF ONE ACCOUNT: every live listing, what it plays in now, and its plan */
+async function mkBoardBuild(env, account, fresh) {
+  await mkSchema(env);
+  const DB = env.DB, C = await mkCfg(env), now = Date.now();
+  const back = n => new Date(now - n * 86400000).toISOString().slice(0, 10);
+  const rowsOf = async (sql, binds) => { try { return (await DB.prepare(sql).bind(...binds).all()).results || []; } catch (e) { return []; } };
+  let promos, blocked = '';
+  try { promos = await mkPromosLive(env, account, fresh); }
+  catch (e) { promos = { at: '', err: String(e && e.message || e).slice(0, 240), list: [] }; blocked = 'eBay\u2019s own list of promotions could not be read for this account (' + promos.err + '). The listings are shown, but nothing can be played from a guess.'; }
+  if (!blocked && promos.err) blocked = promos.err + ' on eBay, so what those listings play in is not known. Press \u201cRead eBay again\u201d.';
+  let items = await rowsOf("SELECT i.item_id, i.title, i.price, i.qty, i.image, CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE COALESCE(i.first_seen, '') END AS born, COALESCE(i.primary_category, '') AS path, COALESCE(f.ali_cost, 0) AS ali FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id WHERE i.status = 'ACTIVE' AND i.account = ?1", [account]);
+  if (!items.length) items = await rowsOf("SELECT i.item_id, i.title, i.price, i.qty, i.image, COALESCE(i.first_seen, '') AS born, '' AS path, COALESCE(f.ali_cost, 0) AS ali FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id WHERE i.status = 'ACTIVE' AND i.account = ?1", [account]);
+  const ord = {}, ads = {}, traf = {}, hunt = {}, proof = {}, plan = {}, hold = {}, sent = {};
+  for (const r of await rowsOf(
+    'SELECT item_id, SUM(CASE WHEN created_at >= ?2 THEN MAX(qty, 1) ELSE 0 END) AS u7, SUM(CASE WHEN created_at >= ?3 THEN MAX(qty, 1) ELSE 0 END) AS u30, ' +
+    'SUM(CASE WHEN created_at >= ?4 AND created_at < ?3 THEN MAX(qty, 1) ELSE 0 END) AS prev30, SUM(CASE WHEN created_at >= ?3 THEN sold ELSE 0 END) AS rev30, ' +
+    'SUM(CASE WHEN created_at >= ?4 THEN 1 ELSE 0 END) AS o60, SUM(CASE WHEN created_at >= ?4 AND qty >= 2 THEN 1 ELSE 0 END) AS m60, ' +
+    'SUM(CASE WHEN created_at >= ?3 AND cost > 0 THEN cost ELSE 0 END) AS cost30, SUM(CASE WHEN created_at >= ?3 AND cost > 0 THEN MAX(qty, 1) ELSE 0 END) AS cu30, ' +
+    'SUM(CASE WHEN cost > 0 THEN cost ELSE 0 END) AS cost180, SUM(CASE WHEN cost > 0 THEN MAX(qty, 1) ELSE 0 END) AS cu180 ' +
+    "FROM orders WHERE account = ?1 AND created_at >= ?5 AND status NOT IN ('NOT_FOUND', 'CANCELLED') GROUP BY item_id", [account, back(7), back(30), back(60), back(180)])) ord[String(r.item_id)] = r;
+  const buyersRow = await DB.prepare("SELECT COUNT(DISTINCT buyer) AS n FROM orders WHERE account = ?1 AND created_at >= ?2 AND status NOT IN ('NOT_FOUND', 'CANCELLED')").bind(account, back(365)).first().catch(() => null);
+  for (const r of await rowsOf('SELECT item_id, SUM(COALESCE(spend, 0)) AS gen, SUM(COALESCE(cpc_spend, 0)) AS cpc, SUM(COALESCE(sale_amount, 0) + COALESCE(cpc_sale_amount, 0)) AS amt FROM ads_daily WHERE account = ?1 AND date >= ?2 GROUP BY item_id', [account, back(30)])) ads[String(r.item_id)] = r;
+  for (const r of await rowsOf('SELECT item_id, impressions, views FROM traffic_listing WHERE account = ?1 AND range_days = 30', [account])) traf[String(r.item_id)] = r;
+  for (const r of await rowsOf("SELECT pv.item_id, json_extract(h.vals, '$.\"Source Price\"') AS sp FROM provenance pv JOIN hunt_rows h ON h.hunt_id = pv.hunt_id JOIN items_api i ON i.item_id = pv.item_id WHERE i.account = ?1 AND i.status = 'ACTIVE'", [account])) hunt[String(r.item_id)] = prHuntCost(r.sp);
+  let pr = await rowsOf("SELECT item_id, in_sale, discount_pct, COALESCE(added, 0) AS added FROM adtool_sale_membership_day WHERE account = ?1 AND day = (SELECT MAX(day) FROM adtool_sale_membership_day WHERE account = ?1)", [account]);
+  for (const r of pr) proof[String(r.item_id)] = r;
+  for (const r of await rowsOf('SELECT item_id, pct FROM mk_offer_plan WHERE account = ?1', [account])) plan[String(r.item_id)] = Number(r.pct) || 0;
+  for (const r of await rowsOf('SELECT item_id FROM mk_choice WHERE account = ?1 AND hold = 1', [account])) hold[String(r.item_id)] = 1;
+  for (const r of await rowsOf('SELECT item_id, SUM(offers) AS n FROM offers_auto_log WHERE account = ?1 AND sent_at >= ?2 AND http >= 200 AND http < 300 GROUP BY item_id', [account, back(30)])) sent[String(r.item_id)] = Number(r.n) || 0;
+  /* the price each listing stood at, day by day, for the last 60 days: when it last moved and from what */
+  const moved = {};
+  {
+    let last = null;
+    for (const r of await rowsOf("SELECT pd.item_id, pd.day, pd.price FROM adtool_price_day pd JOIN items_api i ON i.item_id = pd.item_id WHERE i.account = ?1 AND i.status = 'ACTIVE' AND pd.day >= ?2 ORDER BY pd.item_id, pd.day", [account, back(60)])) {
+      const id = String(r.item_id), p = Number(r.price) || 0;
+      if (last && last.id === id && last.p > 0 && p > 0 && Math.abs(p - last.p) >= 0.02) moved[id] = { day: String(r.day), prev: last.p };
+      last = { id, p };
+    }
+  }
+  /* a listing eBay discounted in a sale inside those 60 days has no clean price history: its price fell and rose with the sale */
+  const saleLately = {};
+  for (const r of await rowsOf('SELECT item_id FROM adtool_sale_membership_day WHERE account = ?1 AND day >= ?2 AND in_sale = 1 GROUP BY item_id', [account, back(60)])) saleLately[String(r.item_id)] = 1;
+  let members = {}, prot = {}, black = {};
+  try { members = await (async () => { const o = {}; for (const r of await rowsOf(ADTOOL_PPC_MEMBERS_SQL + ' AND ca.account = ?1', [account])) { const m = { cpc: String(r.funding_model || '') === 'COST_PER_CLICK', status: String(r.ad_status || ''), name: String(r.name || ''), strategy: String(r.strategy || ''), rate: Number(r.bid_pct || r.c_bid) || 0 }; m.live = m.cpc ? (m.status === 'ACTIVE' || m.status === '') : true; (o[String(r.item_id)] = o[String(r.item_id)] || []).push(m); } return o; })(); } catch (e) { members = {}; }
+  try { prot = await adtPpcProtected(env); } catch (e) { prot = {}; }
+  try { black = await adtCpcBlacklistSet(env); } catch (e) { black = {}; }
+  /* each listing's place in eBay's promotions */
+  const inSale = {}, inMb = {}, inOd = {}, inCp = {};
+  let anySale = null, anyOd = null;
+  const rank = p => (/RUNNING/i.test(p.status) ? 1000 : 0) + (Number(p.pct) || 0);
+  for (const p of promos.list) {
+    if (p.type === 'MARKDOWN_SALE') { if (p.any && (!anySale || rank(p) > rank(anySale))) anySale = p; for (const id of p.ids) if (!inSale[id] || rank(p) > rank(inSale[id])) inSale[id] = p; }
+    else if (p.type === 'VOLUME_DISCOUNT') { for (const id of p.ids) if (!inMb[id] || rank(p) > rank(inMb[id])) inMb[id] = p; }
+    else if (p.type === 'ORDER_DISCOUNT') { if (p.any) anyOd = p; for (const id of p.ids) inOd[id] = p; }
+    else if (p.type === 'CODED_COUPON') { for (const id of p.ids) inCp[id] = p; }
+  }
+  const A = { buyers: Number(buyersRow && buyersRow.n) || 0, offer_global: C.offer_global,
+    has_coupon: promos.list.some(p => p.type === 'CODED_COUPON' && p.private !== false), has_bundle: promos.list.some(p => p.type === 'ORDER_DISCOUNT') };
+  const revBlocked = revisionAccountBlocked(account);
+  const list = [];
+  for (const it of items) {
+    const id = String(it.item_id), o = ord[id] || {}, a = ads[id] || {}, mem = members[id] || [];
+    let price = Number(it.price) || 0;
+    const u30 = Number(o.u30) || 0, rev30 = Number(o.rev30) || 0, cpc30 = Number(a.cpc) || 0, gen30 = Number(a.gen) || 0;
+    /* the sale it is in, and whether eBay really discounts it */
+    const sp = inSale[id] || anySale || null, pf = proof[id] || null;
+    let sale = null;
+    if (sp) {
+      const pct = sp.pct_by && sp.pct_by[id] != null ? sp.pct_by[id] : sp.pct;
+      sale = { id: sp.id, name: sp.name, pct: Number(pct) || 0, status: sp.status, end: sp.end, whole: !inSale[id], applied: !pf ? null : Number(pf.in_sale) ? true : Number(pf.added) ? false : null };
+      /* during a sale eBay shows the discounted price as the listing's price: the full price is worked back */
+      if (sale.applied === true && /RUNNING/i.test(sale.status) && sale.pct > 0 && sale.pct < 90) price = round2(price / (1 - sale.pct / 100));
+    }
+    const sane = c => c > 0 && (!(price > 0) || c <= price * 0.7);
+    const sheet = Number(it.ali) || 0, paid30 = Number(o.cu30) > 0 ? round2(Number(o.cost30) / Number(o.cu30)) : 0, paid180 = Number(o.cu180) > 0 ? round2(Number(o.cost180) / Number(o.cu180)) : 0, hc = Number(hunt[id]) || 0;
+    let cost = 0, costSrc = '';
+    if (sheet > 0) { cost = sheet; costSrc = 'sheet'; } else if (paid30 > 0) { cost = paid30; costSrc = 'orders, 30 days'; } else if (paid180 > 0) { cost = paid180; costSrc = 'orders, 180 days'; } else if (sane(hc)) { cost = hc; costSrc = 'hunt'; }
+    const cpcLive = mem.some(m => m.cpc && m.live), cps = mem.filter(m => !m.cpc)[0] || null;
+    const cpsKind = cps ? ((String(cps.strategy).toUpperCase() === 'DYNAMIC' || /dynamic/i.test(cps.name)) ? 'Dynamic' : 'General' + (cps.rate ? ' ' + cps.rate + '%' : '')) : '';
+    const mb = inMb[id] || null, od = inOd[id] || anyOd || null, cp = inCp[id] || null;
+    const mv = saleLately[id] ? null : (moved[id] || null), bornMs = Date.parse(String(it.born || '')) || 0;
+    const spend30 = round2(cpc30 + gen30);
+    list.push({ id, title: String(it.title || ''), image: String(it.image || ''), price, shown: Number(it.price) || 0, qty: Number(it.qty) || 0, cost, cost_src: costSrc,
+      cat_i: hiCalcCat({ cat_path: String(it.path || '').split('>').map(s => s.trim()).filter(Boolean).join('|'), title: String(it.title || '') }).i,
+      cpc_u: u30 > 0 ? round2(cpc30 / u30) : 0, ad_rate: (u30 > 0 && rev30 > 0) ? Math.min(30, round2(gen30 / rev30 * 100)) : (cps && cps.rate ? cps.rate : 0),
+      u7: Number(o.u7) || 0, u30, prev30: Number(o.prev30) || 0, o60: Number(o.o60) || 0, m60: Number(o.m60) || 0, rev30: round2(rev30),
+      views30: traf[id] ? Number(traf[id].views) || 0 : null, imp30: traf[id] ? Number(traf[id].impressions) || 0 : null,
+      age_days: bornMs ? Math.floor((now - bornMs) / 86400000) : null, protected: !!prot[id], hold: !!hold[id], rev_blocked: revBlocked,
+      price_prev: mv ? mv.prev : 0, price_changed_days: mv ? Math.floor((now - Date.parse(mv.day + 'T12:00:00Z')) / 86400000) : (saleLately[id] && !sale ? 0 : null),
+      spend30, roas: spend30 > 0 ? round2((Number(a.amt) || 0) / spend30) : null, offers30: sent[id] || 0,
+      ad: { cpc_live: cpcLive, cpc_paused: !cpcLive && mem.some(m => m.cpc), cps: cpsKind, blacklisted: !!black[id] },
+      sale, mb: mb ? { id: mb.id, name: mb.name, tiers: mb.tiers, status: mb.status } : null,
+      od: od ? { id: od.id, name: od.name, pct: od.pct } : null, coupon: cp ? { id: cp.id, code: cp.code, pct: cp.pct } : null,
+      offer_plan: plan[id] != null ? plan[id] : null });
+  }
+  const plans = mkPlanAccount(list, A, C);
+  const rows = list.map(L => {
+    const p = plans[L.id];
+    return { id: L.id, t: L.title, img: L.image, p: L.price, shown: L.shown, q: L.qty, c: L.cost, cs: L.cost_src, u7: L.u7, u30: L.u30, prev30: L.prev30, o60: L.o60, m60: L.m60,
+      v30: L.views30, age: L.age_days, cpc_u: L.cpc_u, ad_rate: L.ad_rate, spend30: L.spend30, roas: L.roas, offers30: L.offers30, prot: L.protected ? 1 : 0, hold: L.hold ? 1 : 0,
+      moved: L.price_changed_days, cur: { sale: L.sale, mb: L.mb, od: L.od, coupon: L.coupon, ad: L.ad, offer: L.offer_plan != null ? L.offer_plan : A.offer_global },
+      seg: p.seg, why: p.why, mech: p.mech, tasks: p.tasks, worst: p.worst, pr: p.pr, live: p.live };
+  });
+  const d = new Date(now);
+  return { account, at: d.toISOString(), promo_at: promos.at, blocked, cfg: C, acct: Object.assign({ rev_blocked: revBlocked }, A),
+    stamp: d.getUTCDate() + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getUTCMonth()],
+    promos: promos.list, rows };
+}
+async function mkBoard(env, p, ctx) {
+  const accts = await apiAccounts(env);
+  const account = String(p.account || '');
+  if (!account) { await mkSchema(env); return { accounts: accts, cfg: await mkCfg(env) }; }
+  if (accts.indexOf(account) < 0) throw new Error('SAY: not a connected account: ' + account);
+  const fresh = !!p.again;
+  if (fresh) HOTMEM.delete('mk:board:' + account);
+  const B = await memo('mk:board:' + account, 45000, () => mkBoardBuild(env, account, fresh));
+  /* the page gets each promotion without its member list: the rows already say which listing is in what */
+  return Object.assign({}, B, { promos: B.promos.map(x => ({ id: x.id, type: x.type, name: x.name, status: x.status, end: x.end, n: x.ids.length, any: x.any, read: x.read, pct: x.pct, tiers: x.tiers, code: x.code })) });
+}
+async function mkOwn(env, account, ids) {
+  const have = {}, list = Array.from(new Set((ids || []).map(String).filter(x => /^[0-9]{9,15}$/.test(x))));
+  for (let i = 0; i < list.length; i += 60) {
+    const blk = list.slice(i, i + 60);
+    for (const r of ((await env.DB.prepare("SELECT item_id FROM items_api WHERE account = ?1 AND status = 'ACTIVE' AND item_id IN (" + blk.map((x, n) => '?' + (n + 2)).join(',') + ')').bind(account, ...blk).all()).results || [])) have[String(r.item_id)] = 1;
+  }
+  return list.filter(x => have[x]);
+}
+/* our own best-selling listing's photo at eBay's 1600px size: the picture eBay asks for on a coupon, a sale and an
+   order discount */
+async function mkPromoImage(env, account, ids) {
+  const rows = (await env.DB.prepare("SELECT item_id, image FROM items_api WHERE account = ?1 AND status = 'ACTIVE' ORDER BY sold_30d DESC LIMIT 400").bind(account).all()).results || [];
+  const want = {}; (ids || []).forEach(x => { want[String(x)] = 1; });
+  const pick = rows.filter(r => want[String(r.item_id)]).concat(rows).map(r => String(r.image || '')).find(u => /^https:\/\/i\.ebayimg\.com\/images\/g\//.test(u)) || '';
+  return pick.replace(/\/s-l\d+\.(jpg|png|webp)$/i, '/s-l1600.jpg');
+}
+/* ONE STEP, SENT. Returns { ok, http, answer } and never throws for a refusal: eBay's own words are the record. */
+async function mkExec(env, run, st, P, dep) {
+  const acct = String(run.account), op = String(st.op);
+  const J = r => { try { return JSON.parse(r.body || '{}'); } catch (e) { return {}; } };
+  const errOf = r => { const e0 = (J(r).errors || [])[0]; return (e0 ? (String(e0.errorId || '') + ' ' + String(e0.longMessage || e0.message || '')).trim() : ('HTTP ' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' '))).slice(0, 300); };
+  const newId = r => decodeURIComponent(String(r.location || '').split('/').filter(Boolean).pop() || '');
+  const fail = (why, http) => ({ ok: false, http: http || 0, answer: { error: String(why).slice(0, 400) } });
+  const stampZ = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const audit = (what, old, nu) => env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'MARKETING_DESK', ?2, ?3, ?4, datetime('now'))")
+    .bind(String(run.who || 'marketing desk').slice(0, 80), (acct + ' ' + what).slice(0, 200), String(old || '').slice(0, 300), String(nu || '').slice(0, 300)).run().catch(() => {});
+  /* what eBay itself shows for a promotion a moment after it was written */
+  const readBack = async (id, markdown) => {
+    try {
+      const g = await ebayRestFetch(env, acct, 'GET', (markdown ? '/sell/marketing/v1/item_price_markdown/' : '/sell/marketing/v1/item_promotion/') + encodeURIComponent(id), null);
+      const d = J(g); let n = ((d.inventoryCriterion || {}).listingIds || []).length;
+      for (const s of (d.selectedInventoryDiscounts || [])) n += ((s.inventoryCriterion || {}).listingIds || []).length;
+      return g.status === 200 ? 'eBay shows it ' + String(d.promotionStatus || '').toLowerCase() + ' with ' + n + ' listing' + (n === 1 ? '' : 's') : 'eBay did not show it back (' + g.status + ')';
+    } catch (e) { return 'eBay could not be read back'; }
+  };
+  const depId = () => String((dep && dep.promotion_id) || P.promo_id || '');
+  if (op === 'mb_create') {
+    const ids = await mkOwn(env, acct, P.ids);
+    if (!ids.length) return fail('none of these listings is live on ' + acct + ' any more');
+    const tiers = (P.tiers || []).filter(t => Math.floor(Number(t[0])) >= 2 && Math.floor(Number(t[0])) <= 10 && Number(t[1]) >= 1 && Number(t[1]) <= 20);
+    if (!tiers.length || tiers.length !== (P.tiers || []).length) return fail('the ladder is not 1 to 4 steps of 2 to 10 units at 1% to 20%');
+    const rules = [{ discountBenefit: { percentageOffOrder: '0' }, discountSpecification: { minQuantity: 1 }, ruleOrder: 1 }];
+    tiers.forEach((t, n) => rules.push({ discountBenefit: { percentageOffOrder: Number(t[1]).toFixed(0) }, discountSpecification: { minQuantity: Math.floor(Number(t[0])) }, ruleOrder: n + 2 }));
+    const body = { name: String(P.name || 'Multi-buy').slice(0, 90), marketplaceId: 'EBAY_GB', promotionType: 'VOLUME_DISCOUNT', promotionStatus: 'SCHEDULED', discountRules: rules, inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids } };
+    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_promotion', body);
+    const id = newId(r);
+    await audit('multi-buy ' + mkTiersKey(tiers), ids.length + ' listings', r.ok ? 'CREATED ' + id : 'REFUSED ' + errOf(r));
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, listings: ids.length, dropped: (P.ids || []).length - ids.length, seen: await readBack(id, false) } };
+  }
+  if (op === 'mb_delete' || op === 'promo_delete') {
+    const id = depId();
+    if (!/^[0-9]+@[A-Z_]+$/.test(id)) return fail('no promotion to remove');
+    const r = await ebayRestFetch(env, acct, 'DELETE', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
+    await audit('remove promotion ' + id, String(P.was || ''), String(r.status));
+    if (!(r.ok || r.status === 404)) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, seen: r.status === 404 ? 'eBay no longer has it' : 'eBay removed it' } };
+  }
+  if (op === 'promo_pause') {
+    const id = depId();
+    if (!/^[0-9]+@[A-Z_]+$/.test(id)) return fail('no promotion to pause');
+    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/promotion/' + encodeURIComponent(id) + '/pause', null);
+    await audit('pause promotion ' + id, '', String(r.status));
+    if (!r.ok && P.or_remove) {
+      /* a test promotion that has not started yet is one eBay may refuse to pause: it was made by this run a moment
+         ago, nobody was told of it, so it is taken away instead */
+      const d = await ebayRestFetch(env, acct, 'DELETE', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
+      await audit('remove test promotion ' + id, 'pause refused: ' + errOf(r), String(d.status));
+      if (!(d.ok || d.status === 404)) return fail('eBay would neither pause nor remove the test promotion ' + id + ': ' + errOf(d) + '. Nobody was e-mailed; end it in Seller Hub.', d.status);
+      return { ok: true, http: d.status, answer: { promotion_id: id, seen: 'eBay removed the test promotion (it had not started, so it could not be paused)' } };
+    }
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, seen: 'eBay paused it' } };
+  }
+  if (op === 'coupon_create') {
+    const el = await buyerCouponEligibleLive(env, acct, { max_price: P.max_price });
+    if (el.whole_shop_sale) return fail(acct + ' has a whole-shop sale running until ' + el.whole_shop_sale.end_at + ': nothing is eligible for a coupon until it ends');
+    const okSet = {}; el.ids.forEach(x => { okSet[x] = 1; });
+    const want = (P.ids || []).map(String).filter(x => okSet[x]);
+    if (!want.length) return fail('none of the listings passes the coupon rules on eBay right now (in a sale, over \u00a3' + el.max_price + ', or not live)');
+    const pct = Number(P.pct) || 10, code = buyerCouponCode(acct, pct, '');
+    const lr = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_type=CODED_COUPON&limit=200', null);
+    if ((J(lr).promotions || []).some(x => String(x.couponCode || '').toUpperCase() === code)) return fail('the coupon code drawn is already in use on this account; press again');
+    const start = stampZ(Date.now() + 15 * 60000), end = stampZ(Date.now() + 15 * 60000 + (Number(P.days) || 30) * 86400000);
+    let body;
+    try { body = buyerCouponBody({ pct: pct, code: code, listing_ids: want, budget: 100, max_discount: 5, per_user: 1, start_at: start, end_at: end, name: 'Past buyers ' + pct + '% ' + code + (P.test ? ' test' : ''), image_url: await mkPromoImage(env, acct, want) }); }
+    catch (e) { return fail(String(e && e.message || e).replace(/^SAY:\s*/, '')); }
+    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_promotion', body);
+    const id = newId(r);
+    await audit('coupon ' + code, want.length + ' listings', r.ok ? 'CREATED ' + id : 'REFUSED ' + errOf(r));
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, code: code, listings: want.length, dropped: (P.ids || []).length - want.length, seen: await readBack(id, false) } };
+  }
+  if (op === 'coupon_send') {
+    const id = depId();
+    const g = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/item_promotion/' + encodeURIComponent(id), null);
+    if (g.status !== 200) return fail('eBay does not show coupon ' + id, g.status);
+    const promo = J(g), cc = promo.couponConfiguration || {};
+    if (String(promo.promotionType) !== 'CODED_COUPON' || String(cc.couponType) !== 'PRIVATE_SINGLE_SELLER_COUPON') return fail('that promotion is not a private coupon: nothing is e-mailed');
+    const mem = {}; (((promo.inventoryCriterion || {}).listingIds) || []).forEach(x => { mem[String(x)] = 1; });
+    const best = ((await env.DB.prepare("SELECT item_id FROM items_api WHERE account = ?1 AND status = 'ACTIVE' ORDER BY sold_30d DESC").bind(acct).all()).results || []).map(r => String(r.item_id)).filter(x => mem[x]).slice(0, 4);
+    const ar = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/email_campaign/audience?emailCampaignType=COUPON&limit=200', null);
+    if (ar.status !== 200) return fail('eBay lists no Store audiences on ' + acct + ' (' + ar.status + '): the coupon stands, the e-mail was not sent', ar.status);
+    const pick = buyerCouponAudiences(J(ar).audiences || [], 'Buyers till December', {});
+    if (!pick.codes.length) return fail('eBay lists no previous-buyer audience on ' + acct + ': the coupon stands, the e-mail was not sent');
+    let body;
+    try { body = buyerCouponEmail({ promotion_id: id, audience_codes: pick.codes, item_ids: best, pct: (((promo.discountRules || [])[0] || {}).discountBenefit || {}).percentageOffOrder, code: cc.couponCode, end_at: promo.endDate }); }
+    catch (e) { return fail(String(e && e.message || e).replace(/^SAY:\s*/, '')); }
+    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/email_campaign', body);
+    await audit('coupon e-mail ' + id, pick.chosen.map(a => a.type).join(', '), r.ok ? 'SENT' : 'REFUSED ' + errOf(r));
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, seen: 'eBay took the e-mail for ' + pick.chosen.map(a => a.name || a.type).join(', ') } };
+  }
+  if (op === 'sale_create') {
+    const ids = await mkOwn(env, acct, P.ids);
+    if (!ids.length) return fail('none of these listings is live on ' + acct + ' any more');
+    const pct = Math.round(Number(P.pct) || 0), days = Math.max(1, Math.min(14, Number(P.days) || 7));
+    if ([10, 15, 20, 25, 30].indexOf(pct) < 0) return fail('a sale event here is 10% to 30% in steps of 5');
+    const body = { name: String(P.name || 'Sale').slice(0, 90), description: (pct + '% off for ' + days + ' days').slice(0, 50), marketplaceId: 'EBAY_GB', promotionStatus: 'SCHEDULED',
+      startDate: stampZ(Date.now() + 15 * 60000), endDate: stampZ(Date.now() + 15 * 60000 + days * 86400000), applyFreeShipping: false, autoSelectFutureInventory: false, blockPriceIncreaseInItemRevision: true,
+      promotionImageUrl: await mkPromoImage(env, acct, ids),
+      selectedInventoryDiscounts: [{ discountBenefit: { percentageOffItem: String(pct) }, inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids }, ruleOrder: 1 }] };
+    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_price_markdown', body);
+    const id = newId(r);
+    await audit('sale ' + pct + '%', ids.length + ' listings, ' + days + ' days', r.ok ? 'CREATED ' + id : 'REFUSED ' + errOf(r));
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, listings: ids.length, seen: await readBack(id, true) } };
+  }
+  if (op === 'sale_remove') {
+    const id = String(P.promo_id || '');
+    const g = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/item_price_markdown/' + encodeURIComponent(id), null);
+    if (g.status !== 200) return fail('eBay does not show the sale ' + id, g.status);
+    const d = J(g), rm = {}; (P.remove || []).forEach(x => { rm[String(x)] = 1; });
+    let left = 0, cut = 0;
+    for (const s of (d.selectedInventoryDiscounts || [])) {
+      const c = s.inventoryCriterion || {};
+      if (Array.isArray(c.listingIds)) { const keep = c.listingIds.filter(x => !rm[String(x)]); cut += c.listingIds.length - keep.length; c.listingIds = keep; left += keep.length; } else left += 1;
+    }
+    if (!cut) return { ok: true, http: 200, answer: { promotion_id: id, seen: 'none of them is in this sale any more' } };
+    let r, closed = '';
+    if (!left) {
+      /* the sale would be empty: paused; where eBay will not pause a sale, its end date is brought forward with the
+         listings as they stood. Never deleted, so its record and its figures stay on eBay. */
+      r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/promotion/' + encodeURIComponent(id) + '/pause', null);
+      closed = 'PAUSED (empty)';
+      if (!r.ok) {
+        const whyNot = errOf(r), g2 = await ebayRestFetch(env, acct, 'GET', '/sell/marketing/v1/item_price_markdown/' + encodeURIComponent(id), null), d2 = J(g2);
+        if (g2.status === 200 && (d2.selectedInventoryDiscounts || []).length) {
+          const body = {};
+          for (const k of ['name', 'description', 'marketplaceId', 'startDate', 'applyFreeShipping', 'autoSelectFutureInventory', 'blockPriceIncreaseInItemRevision', 'priority', 'promotionImageUrl', 'selectedInventoryDiscounts']) if (d2[k] !== undefined && d2[k] !== null) body[k] = d2[k];
+          body.marketplaceId = body.marketplaceId || 'EBAY_GB';
+          body.promotionStatus = 'SCHEDULED';
+          body.endDate = stampZ(Date.now() + 10 * 60000);
+          const r2 = await ebayRestFetch(env, acct, 'PUT', '/sell/marketing/v1/item_price_markdown/' + encodeURIComponent(id), body);
+          if (r2.ok) { r = r2; closed = 'ENDS IN 10 MINUTES (eBay would not pause it: ' + whyNot.slice(0, 80) + ')'; }
+        }
+      }
+    } else {
+      const body = {};
+      for (const k of ['name', 'description', 'marketplaceId', 'startDate', 'endDate', 'applyFreeShipping', 'autoSelectFutureInventory', 'blockPriceIncreaseInItemRevision', 'priority', 'promotionImageUrl']) if (d[k] !== undefined && d[k] !== null) body[k] = d[k];
+      body.marketplaceId = body.marketplaceId || 'EBAY_GB';
+      body.promotionStatus = 'SCHEDULED';   /* RUNNING is a state eBay derives from the dates, never one a caller sets */
+      body.selectedInventoryDiscounts = (d.selectedInventoryDiscounts || []).filter(s => !Array.isArray((s.inventoryCriterion || {}).listingIds) || s.inventoryCriterion.listingIds.length);
+      r = await ebayRestFetch(env, acct, 'PUT', '/sell/marketing/v1/item_price_markdown/' + encodeURIComponent(id), body);
+    }
+    await audit('sale ' + id + ' minus ' + cut, String(P.name || ''), r.ok ? (left ? 'UPDATED, ' + left + ' stay' : closed) : 'REFUSED ' + errOf(r));
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, removed: cut, stay: left, seen: left ? await readBack(id, true) : (/^PAUSED/.test(closed) ? 'the sale had no listing left and was paused' : 'the sale had no listing left; eBay would not pause it, so its end was brought forward to 10 minutes from now') } };
+  }
+  if (op === 'bundle_create') {
+    const ids = await mkOwn(env, acct, P.ids);
+    if (!ids.length) return fail('none of these listings is live on ' + acct + ' any more');
+    const pct = Math.round(Number(P.pct) || 5), q = Math.max(2, Math.floor(Number(P.min_qty) || 2));
+    const body = { name: String(P.name || 'Buy any 2').slice(0, 90), description: ('Buy ' + q + ' or more, save ' + pct + '%').slice(0, 50), marketplaceId: 'EBAY_GB', promotionType: 'ORDER_DISCOUNT', promotionStatus: 'SCHEDULED',
+      promotionImageUrl: await mkPromoImage(env, acct, ids), startDate: stampZ(Date.now() + 15 * 60000), endDate: stampZ(Date.now() + 15 * 60000 + (Number(P.days) || 30) * 86400000),
+      discountRules: [{ discountSpecification: { minQuantity: q }, discountBenefit: { percentageOffOrder: String(pct) }, ruleOrder: 1 }],
+      inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ids } };
+    const r = await ebayRestFetch(env, acct, 'POST', '/sell/marketing/v1/item_promotion', body);
+    const id = newId(r);
+    await audit('order discount ' + pct + '%', ids.length + ' listings', r.ok ? 'CREATED ' + id : 'REFUSED ' + errOf(r));
+    if (!r.ok) return fail(errOf(r), r.status);
+    return { ok: true, http: r.status, answer: { promotion_id: id, listings: ids.length, seen: await readBack(id, false) } };
+  }
+  if (op === 'offer_plan') {
+    const rows = (P.rows || []).filter(x => x && /^[0-9]{9,15}$/.test(String(x[0])) && [0, 5, 10].indexOf(Number(x[1])) >= 0);
+    const own = {}; (await mkOwn(env, acct, rows.map(x => x[0]))).forEach(x => { own[x] = 1; });
+    const stmts = rows.filter(x => own[String(x[0])]).map(x => env.DB.prepare("INSERT INTO mk_offer_plan (item_id, account, pct, set_by, set_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(item_id) DO UPDATE SET account = ?2, pct = ?3, set_by = ?4, set_at = ?5 WHERE mk_offer_plan.pct <> ?3").bind(String(x[0]), acct, Number(x[1]), String(run.who || '').slice(0, 80), new Date().toISOString()));
+    if (stmts.length) await adtBatch(env, stmts);
+    await audit('watcher offers', '', stmts.length + ' listings set');
+    return { ok: true, http: 200, answer: { listings: stmts.length, seen: 'The ten-minute offer job uses these from its next run' } };
+  }
+  if (op === 'price_set') {
+    const item = String(P.item_id || '').replace(/\D/g, ''), to = Number(P.to), from = Number(P.from);
+    if (revisionAccountBlocked(acct)) return fail('price revisions are switched off for ' + acct);
+    if (!(await mkOwn(env, acct, [item])).length) return fail('the listing is not live on ' + acct + ' any more');
+    const cut = await env.DB.prepare("SELECT day FROM adtool_pulse_plan WHERE item_id = ?1 AND day >= ?2 AND cut_at <> '' AND restored_at = '' LIMIT 1").bind(item, new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)).first().catch(() => null);
+    if (cut) return fail('tonight\u2019s price pulse has this listing cut by a few pence and puts its old price back at 07:00 UK: play this after 07:00');
+    const tok = await ebayAccessToken(env, acct);
+    const H = { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1193', 'X-EBAY-API-SITEID': '3', 'X-EBAY-API-IAF-TOKEN': tok, 'content-type': 'text/xml' };
+    const gr = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: Object.assign({ 'X-EBAY-API-CALL-NAME': 'GetItem' }, H),
+      body: '<?xml version="1.0" encoding="utf-8"?><GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><ItemID>' + item + '</ItemID><OutputSelector>Item.StartPrice</OutputSelector><OutputSelector>Item.SellingStatus</OutputSelector><OutputSelector>Item.Variations.Variation.StartPrice</OutputSelector></GetItemRequest>' });
+    const gx = await gr.text();
+    if (!adTradeAckOf(gx).ok) return fail('eBay would not show the listing: ' + adTradeAckOf(gx).first_message, gr.status);
+    if (/<Variations>/.test(gx)) return fail('this listing has variations, each with its own price: it is priced on the Price desk, variation by variation');
+    /* in a sale eBay shows the discounted price as the listing's own and refuses a rise: the price waits for the sale */
+    if (/<PromotionalSaleDetails>/.test(gx)) return fail('eBay has this listing in a sale: its price is changed once it is out of the sale');
+    const list = hiNum(xmlTag(xmlTag(gx, 'Item'), 'StartPrice'));
+    if (!(list > 0) || Math.abs(list - from) > 0.011) return fail('on eBay the price is \u00a3' + (list > 0 ? list.toFixed(2) : '?') + ', not the \u00a3' + from.toFixed(2) + ' this plan was worked from: read eBay again');
+    const x = adtPulseReviseXml(item, to);
+    if (!x.ok) return fail(x.error);
+    const rr = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: Object.assign({ 'X-EBAY-API-CALL-NAME': 'ReviseFixedPriceItem' }, H, { 'X-EBAY-API-COMPATIBILITY-LEVEL': '1477' }), body: x.xml });
+    const rx = await rr.text(), ack = adTradeAckOf(rx);
+    await audit('price ' + item, '\u00a3' + from.toFixed(2), (rr.ok && ack.ok) ? '\u00a3' + to.toFixed(2) : 'REFUSED ' + ack.first_message);
+    if (!(rr.ok && ack.ok)) return fail(((ack.error_codes || []).join(',') + ' ' + ack.first_message).trim() || 'eBay refused the revision', rr.status);
+    await env.DB.prepare('UPDATE items_api SET price = ?2 WHERE item_id = ?1').bind(item, to).run().catch(() => {});
+    return { ok: true, http: rr.status, answer: { item_id: item, seen: 'eBay took \u00a3' + to.toFixed(2) + ' (Ack ' + ack.ack + ')' } };
+  }
+  return fail('no such step: ' + op);
+}
+/* THE SENDER OF A RUN. One holder at a time (the drain_at stamp is the lock, 90 seconds without a beat frees it); a
+   step is marked "sending" before eBay is called, so a crash can never send the same step twice; a step whose
+   earlier step did not go through is skipped, not sent. */
+async function mkDrain(env, runId, ms) {
+  const t0 = Date.now(), iso = () => new Date().toISOString();
+  const lock = await env.DB.prepare("UPDATE mk_runs SET drain_at = ?2 WHERE id = ?1 AND state = 'running' AND drain_at < ?3").bind(runId, iso(), new Date(Date.now() - 90000).toISOString()).run();
+  if (!(lock && lock.meta && Number(lock.meta.changes) === 1)) return { busy: true };
+  const run = await env.DB.prepare('SELECT * FROM mk_runs WHERE id = ?1').bind(runId).first();
+  for (;;) {
+    if (Date.now() - t0 > (ms || 20000)) break;
+    const st = await env.DB.prepare("SELECT * FROM mk_steps WHERE run_id = ?1 AND state = 'queued' ORDER BY seq LIMIT 1").bind(runId).first();
+    if (!st) break;
+    let dep = null;
+    if (Number(st.dep) > 0) {
+      const d = await env.DB.prepare('SELECT state, answer FROM mk_steps WHERE run_id = ?1 AND seq = ?2').bind(runId, Number(st.dep)).first();
+      if (!d || d.state !== 'ok') { await env.DB.prepare("UPDATE mk_steps SET state = 'skipped', answer = ?2, at = ?3 WHERE id = ?1").bind(st.id, JSON.stringify({ error: 'not sent: the step before it did not go through' }), iso()).run(); continue; }
+      try { dep = JSON.parse(d.answer || '{}'); } catch (e) { dep = {}; }
+    }
+    const took = await env.DB.prepare("UPDATE mk_steps SET state = 'sending', at = ?2 WHERE id = ?1 AND state = 'queued'").bind(st.id, iso()).run();
+    if (!(took && took.meta && Number(took.meta.changes) === 1)) continue;
+    let res, P = {};
+    try { P = JSON.parse(st.payload || '{}'); } catch (e) { P = {}; }
+    try { res = await mkExec(env, run, st, P, dep); } catch (e) { res = { ok: false, http: 0, answer: { error: String(e && e.message || e).replace(/^SAY:\s*/, '').slice(0, 300) } }; }
+    await env.DB.batch([
+      env.DB.prepare('UPDATE mk_steps SET state = ?2, http = ?3, answer = ?4, at = ?5 WHERE id = ?1').bind(st.id, res.ok ? 'ok' : 'failed', Number(res.http) || 0, JSON.stringify(res.answer || {}).slice(0, 1500), iso()),
+      env.DB.prepare('UPDATE mk_runs SET drain_at = ?2 WHERE id = ?1').bind(runId, iso()),
+    ]);
+  }
+  const c = await env.DB.prepare("SELECT SUM(CASE WHEN state = 'queued' THEN 1 ELSE 0 END) AS q, SUM(CASE WHEN state = 'ok' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN state IN ('failed', 'skipped', 'sending') THEN 1 ELSE 0 END) AS bad FROM mk_steps WHERE run_id = ?1").bind(runId).first();
+  if (Number(c && c.q) > 0) { await env.DB.prepare("UPDATE mk_runs SET drain_at = '', ok = ?2, failed = ?3 WHERE id = ?1").bind(runId, Number(c.ok) || 0, Number(c.bad) || 0).run(); return { left: Number(c.q) }; }
+  await env.DB.prepare("UPDATE mk_runs SET state = 'done', ok = ?2, failed = ?3, finished_at = ?4 WHERE id = ?1").bind(runId, Number(c && c.ok) || 0, Number(c && c.bad) || 0, iso()).run();
+  /* a clean one-listing test is the proof this play may run on many */
+  if (Number(run.test) === 1 && !(Number(c && c.bad) > 0) && Number(c && c.ok) > 0) {
+    await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?2, updated_at = datetime('now')").bind('mk_proven_' + String(run.play), iso().slice(0, 10) + ' run ' + runId).run().catch(() => {});
+  }
+  try { await env.HOT.delete('mk:promo:' + String(run.account)); } catch (e) { /* it ages out in 15 minutes */ }
+  HOTMEM.delete('mk:board:' + String(run.account));
+  return { done: true };
+}
+/* the two-minute tick: a run nobody is watching is carried on. One small read when nothing is playing. */
+async function mkTick(env) {
+  let rows = [];
+  try { rows = (await env.DB.prepare("SELECT id FROM mk_runs WHERE state = 'running' AND drain_at < ?1 LIMIT 2").bind(new Date(Date.now() - 90000).toISOString()).all()).results || []; } catch (e) { return; }
+  for (const r of rows) { try { await mkDrain(env, Number(r.id), 20000); } catch (e) { /* the next tick tries again */ } }
+}
+/* work carried on behind the answer */
+function mkBehind(ctx, promise) { const p = Promise.resolve(promise).catch(() => {}); try { if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p); } catch (e) { /* it runs on regardless */ } }
+/* a manager's press: p = { account, play, items: [ids] | none, test, dry, confirm: 'PLAY' } */
+async function mkApply(env, p, ctx) {
+  const account = String(p.account || ''), play = String(p.play || ''), test = !!p.test, dry = !!p.dry;
+  if (MK_PLAYS.indexOf(play) < 0) throw new Error('SAY: no such play');
+  if ((await apiAccounts(env)).indexOf(account) < 0) throw new Error('SAY: not a connected account: ' + account);
+  /* the plan is worked again here from eBay as it stands this minute: nothing is sent from what a page was holding */
+  const B = dry ? await memo('mk:board:' + account, 45000, () => mkBoardBuild(env, account, false)) : await mkBoardBuild(env, account, true);
+  if (B.blocked) throw new Error('SAY: ' + B.blocked);
+  const made = mkStepsFor(B, play, Array.isArray(p.items) ? p.items : [], test);
+  const proven = B.cfg.proven[play] || '';
+  if (dry) return { dry: true, play, test, proven, listings: made.listings, skipped: made.skipped, steps: made.steps.map(s => ({ op: s.op, say: s.say, dep: s.dep, n: ((s.payload && (s.payload.ids || s.payload.remove || s.payload.rows)) || []).length })) };
+  if (!made.steps.length) throw new Error('SAY: nothing to send for this choice' + (made.skipped.length ? ': ' + made.skipped[0] : ''));
+  if (String(p.confirm || '') !== 'PLAY') throw new Error('SAY: confirm PLAY');
+  if (!test && !proven) throw new Error('SAY: this play has not been proved on eBay yet: run it on one listing first (Test on one listing)');
+  const busy = await env.DB.prepare("SELECT id FROM mk_runs WHERE account = ?1 AND state = 'running' LIMIT 1").bind(account).first();
+  if (busy) throw new Error('SAY: run ' + busy.id + ' is still playing on ' + account + ': wait for it to finish');
+  const who = String((ctx.user && ctx.user.name) || ctx.email || '').slice(0, 80), at = new Date().toISOString();
+  const ins = await env.DB.prepare("INSERT INTO mk_runs (at, who, account, play, test, label, state, total) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'running', ?7)").bind(at, who, account, play, test ? 1 : 0, (made.listings + ' listing' + (made.listings === 1 ? '' : 's') + (test ? ' (test)' : '')).slice(0, 80), made.steps.length).run();
+  const runId = Number(ins && ins.meta && ins.meta.last_row_id) || 0;
+  if (!runId) throw new Error('SAY: the run could not be written down; nothing was sent');
+  await adtBatch(env, made.steps.map((s, i) => env.DB.prepare('INSERT INTO mk_steps (run_id, seq, dep, op, say, payload) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(runId, i + 1, Number(s.dep) || 0, s.op, String(s.say).slice(0, 300), JSON.stringify(s.payload || {}))));
+  HOTMEM.delete('mk:board:' + account);
+  mkBehind(ctx, mkDrain(env, runId, 22000));
+  return { run_id: runId, steps: made.steps.length, skipped: made.skipped };
+}
+async function mkRun(env, p, ctx) {
+  await mkSchema(env);
+  const id = Number(p.run_id) || 0;
+  if (!id) {
+    const acct = String(p.account || '');
+    return { runs: (await env.DB.prepare('SELECT id, at, who, account, play, test, label, state, total, ok, failed, finished_at FROM mk_runs' + (acct ? ' WHERE account = ?1' : '') + ' ORDER BY id DESC LIMIT 25').bind(...(acct ? [acct] : [])).all()).results || [] };
+  }
+  const run = await env.DB.prepare('SELECT id, at, who, account, play, test, label, state, total, ok, failed, drain_at, finished_at FROM mk_runs WHERE id = ?1').bind(id).first();
+  if (!run) throw new Error('SAY: that run is not on record');
+  if (run.state === 'running' && String(run.drain_at || '') < new Date(Date.now() - 90000).toISOString()) mkBehind(ctx, mkDrain(env, id, 22000));
+  const steps = ((await env.DB.prepare('SELECT seq, dep, op, say, state, http, answer, at FROM mk_steps WHERE run_id = ?1 ORDER BY seq LIMIT 400').bind(id).all()).results || []).map(s => { let a = {}; try { a = JSON.parse(s.answer || '{}'); } catch (e) { a = {}; } return { seq: s.seq, op: s.op, say: s.say, state: s.state, http: s.http, at: s.at, error: a.error || '', seen: a.seen || '', listings: a.listings, dropped: a.dropped, code: a.code || '', promotion_id: a.promotion_id || '' }; });
+  return { run, steps, proven: (await mkCfg(env)).proven };
+}
+async function mkHold(env, p, ctx) {
+  await mkSchema(env);
+  const id = String(p.item_id || '').replace(/\D/g, ''), on = p.hold ? 1 : 0;
+  const it = await env.DB.prepare('SELECT account FROM items_api WHERE item_id = ?1').bind(id).first();
+  if (!it) throw new Error('SAY: that listing is not on the live list');
+  await env.DB.prepare('INSERT INTO mk_choice (item_id, account, hold, set_by, set_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(item_id) DO UPDATE SET hold = ?3, set_by = ?4, set_at = ?5').bind(id, String(it.account), on, String((ctx.user && ctx.user.name) || ctx.email || '').slice(0, 80), new Date().toISOString()).run();
+  HOTMEM.delete('mk:board:' + String(it.account));
+  return { ok: true, item_id: id, hold: on };
+}
+/* the percent the Marketing plan gives the watcher offers of an account's listings: { item: pct }, 0 = send none.
+   A listing with no row takes the fleet percent. One read; an empty answer before the page has ever been opened. */
+async function mkOfferPlanAcct(env, account) {
+  const out = {};
+  for (const r of ((await env.DB.prepare('SELECT item_id, pct FROM mk_offer_plan WHERE account = ?1').bind(account).all()).results || [])) out[String(r.item_id)] = Number(r.pct) || 0;
+  return out;
+}
+
+/* ---------- the market of a live listing: its best competitor, that listing's history, Terapeak ---------- */
+/* THE BEST COMPETITOR OF ONE OF OUR LISTINGS: the same product (title match 0.55 and over, the Product Hunt page's own
+   measure) sold by somebody who is not one of our shops, and of those the one that has sold the most. About ten
+   eBay reads, once a listing a week; the choice is kept in mk_comp. */
+async function mkCompFind(env, our) {
+  const b = await hiBudget(env), run = hiRunOf(b, b.cap);
+  try {
+    let me = null;
+    try { me = await haItemRead(env, our.item_id, run); } catch (e) { me = null; }
+    const title = (me && me.title) || our.title, cat = (me && me.cat && me.cat.length) ? me.cat : String(our.path || '').split('>').map(s => s.trim()).filter(Boolean);
+    const brandToks = hiTokens((me && me.brand) || '');
+    const toks = hiTokens(String(title).replace(HA_BRANDS, ' ')).filter(w => brandToks.indexOf(w) < 0);
+    if (!toks.length) throw new Error('SAY: this listing has no readable title');
+    const params = { q: toks.slice(0, 6).join(' '), limit: 100 };
+    if (me && me.cat_id) params.category_ids = me.cat_id;
+    const s1 = await hiBrowse(env, 'item_summary/search', params, run);
+    const sums = Array.isArray(s1.itemSummaries) ? s1.itemSummaries : [];
+    const lid = it => String(it.legacyItemId || (String(it.itemId || '').split('|')[1]) || '').replace(/\D/g, '');
+    const ours = {}, all = Array.from(new Set(sums.map(lid).filter(Boolean)));
+    for (let i = 0; i < all.length; i += 60) {
+      const blk = all.slice(i, i + 60);
+      for (const r of ((await env.DB.prepare('SELECT item_id FROM items_api WHERE item_id IN (' + blk.map((x, n) => '?' + (n + 1)).join(',') + ')').bind(...blk).all()).results || [])) ours[String(r.item_id)] = 1;
+    }
+    const mySeller = String((me && me.seller) || '');
+    const seen = {};
+    const sim = sums.map(it => ({ it, id: lid(it), sim: hiSim(toks, hiTokens(it.title), null) }))
+      .filter(x => x.id && x.id !== String(our.item_id) && !ours[x.id] && x.sim >= 0.55 && (!mySeller || String(x.it.seller && x.it.seller.username || '') !== mySeller) && !seen[x.id] && (seen[x.id] = 1))
+      .sort((x, y) => y.sim - x.sim);
+    const reads = await Promise.all(sim.slice(0, 6).map(x => haItemRead(env, x.id, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100) })).catch(() => null)));
+    const list = reads.filter(r => r && r.price > 0).sort((x, y) => (y.sold - x.sold) || (y.sim - x.sim));
+    const kw = mkKeyword(toks, cat, sums.filter(it => !ours[lid(it)]).map(it => String(it.title || '')));
+    let total = 0;
+    try { total = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)).total) || 0; } catch (e) { total = 0; }
+    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, cat: cat.join('|'), searched: params.q };
+  } finally { try { await hiRunFlush(env, run); } catch (e) { /* counted with the next read */ } }
+}
+/* p = { item_id, again, pick, sale_pct } → the brief of the Product Hunt page, worked for OUR listing against ITS best
+   competitor: their price is that listing's delivered price, the purchase history and the Demand Insights are that
+   listing's, the cost is ours, "own" is our price. Nothing is typed: opening the box is the whole request. */
+async function mkMarket(env, p, user, who) {
+  await mkSchema(env); await haSchema(env);
+  const id = String((p && p.item_id) || '').replace(/\D/g, '');
+  if (!/^[0-9]{9,15}$/.test(id)) throw new Error('SAY: which listing?');
+  const our = await env.DB.prepare("SELECT i.item_id, i.account, i.title, i.price, i.image, COALESCE(i.primary_category, '') AS path, COALESCE(f.ali_cost, 0) AS ali FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id WHERE i.item_id = ?1").bind(id).first();
+  if (!our) throw new Error('SAY: that listing is not on the portal\u2019s list of our listings');
+  const row = await env.DB.prepare('SELECT comp_id, data, picked_by, found_at FROM mk_comp WHERE item_id = ?1').bind(id).first().catch(() => null);
+  let data = null, note = '', pickedBy = row ? String(row.picked_by || '') : '', foundAt = row ? String(row.found_at || '') : '';
+  try { data = row ? JSON.parse(row.data || 'null') : null; } catch (e) { data = null; }
+  const age = foundAt ? Date.now() - Date.parse(foundAt) : Infinity;
+  const save = async () => { foundAt = new Date().toISOString(); await env.DB.prepare('INSERT INTO mk_comp (item_id, comp_id, data, picked_by, found_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(item_id) DO UPDATE SET comp_id = ?2, data = ?3, picked_by = ?4, found_at = ?5').bind(id, String((data.comp && data.comp.id) || ''), JSON.stringify(data), pickedBy, foundAt).run().catch(() => {}); };
+  const pick = String((p && p.pick) || '').replace(/\D/g, '');
+  if (pick && data && data.comp && pick !== data.comp.id) {
+    /* a person names another of the sellers found as the one to measure against */
+    const o = (data.others || []).filter(x => x.id === pick)[0];
+    if (!o) throw new Error('SAY: that listing is not one of the sellers found for this product');
+    data.others = [data.comp].concat((data.others || []).filter(x => x.id !== pick));
+    data.comp = o; pickedBy = String(who || 'a person').slice(0, 80);
+    await save();
+  } else if (!data || p.again || (!pickedBy && age > (data.comp ? 7 : 1) * 86400000)) {
+    try { data = await mkCompFind(env, our); pickedBy = ''; await save(); }
+    catch (e) {
+      const m = String(e && e.message || e).replace(/^SAY:\s*/, '');
+      note = /budget spent/i.test(m) ? 'The portal has used today\u2019s allowance of eBay searches. The competitor is looked for after midnight UK.'
+        : /cooling|429/i.test(m) ? 'eBay asked the portal to slow down. The competitor is looked for again in half an hour.'
+        : 'eBay could not be searched just now (' + m.slice(0, 120) + ').';
+      if (!data) data = { comp: null, others: [], keyword: hiTokens(String(our.title || '')).slice(0, 3).join(' '), total: 0, similar: 0, cat: String(our.path || '').split('>').map(s => s.trim()).filter(Boolean).join('|'), unsearched: 1 };
+    }
+  }
+  const comp = data.comp || null, keyword = String(data.keyword || '');
+  /* our cost: the sheet's, else what the orders of the last 180 days paid. Only for the roles that see cost on the hunt pages. */
+  let cost = 0;
+  if (user && (user.super || HI_ROLES.indexOf(user.role) >= 0)) {
+    cost = Number(our.ali) || 0;
+    if (!(cost > 0)) { const c = await env.DB.prepare("SELECT SUM(cost) AS c, SUM(MAX(qty, 1)) AS u FROM orders WHERE item_id = ?1 AND cost > 0 AND created_at >= ?2 AND status NOT IN ('NOT_FOUND', 'CANCELLED')").bind(id, new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10)).first().catch(() => null); if (c && Number(c.u) > 0) cost = round2(Number(c.c) / Number(c.u)); }
+  }
+  if (keyword) { try { await haTpQueue(env, who, comp ? comp.id : '', keyword, comp ? comp.title : String(our.title || '')); } catch (e) { /* the brief says what is missing */ } }
+  let brief = null;
+  try {
+    brief = await haBrief(env, { keyword, item_id: comp ? comp.id : '', their: comp ? String(comp.price) : '', their_ship: comp && comp.ship > 0 ? String(comp.ship) : '', cost: cost > 0 ? String(cost) : '', cost_ship: '',
+      own: String(our.price || ''), category: String(data.cat || ''), title: String(our.title || ''), listings: data.total ? String(data.total) : '', sale_pct: p && p.sale_pct }, user);
+  } catch (e) { brief = null; if (!note) note = 'The brief could not be worked just now.'; }
+  let lane = '';
+  try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneText('tp', L); } catch (e) { lane = ''; }
+  return { item_id: id, ours: { id, account: String(our.account || ''), title: String(our.title || ''), price: Number(our.price) || 0, image: String(our.image || '') },
+    comp, others: data.others || [], keyword, total: data.total || 0, similar: data.similar || 0, found_at: foundAt, picked_by: pickedBy ? 1 : 0, unsearched: data.unsearched ? 1 : 0, brief, lane, note };
+}
+
 let OFFERS_AUTO_SCHEMA_OK = false;
 async function ensureOffersAutoSchema(env) {
   if (OFFERS_AUTO_SCHEMA_OK) return;
@@ -41762,20 +42672,25 @@ async function offersAutoTick(env) {
       if (refused) { failed++; notes.push(acct + ': eligible list refused ' + refused); await offersAutoAcctState(env, acct, '', refused); continue; }
       eligibleN += ids.length;
       if (!ids.length) { await offersAutoAcctState(env, acct, 'ok', ''); continue; }
+      /* 27 Dec 2026 (Marketing strategy page): a listing its plan gives a percent of its own is sent that percent, and
+         a listing its plan gives none (it is in a sale, or an offer would leave too little) is not sent to at all */
+      let mkPct = {};
+      try { mkPct = await mkOfferPlanAcct(env, acct); } catch (e) { mkPct = {}; }
       /* 2. the plan: skip the hour's own sends, spend what is left of the tick's budget */
-      const plan = offersAutoPlan(ids, recent[acct] || {}, now, budget);
+      const plan = offersAutoPlan(ids.filter(id => mkPct[id] !== 0), recent[acct] || {}, now, budget);
       heldN += plan.held.length;
       if (!plan.send.length) { await offersAutoAcctState(env, acct, 'ok', ''); continue; }
       if (!t) t = await adtJobStart(env, 'offersAutoTick');
       /* 3. one send per listing: eBay itself makes one offer per interested buyer of it */
       let acctSent = 0, acctOffers = 0, acctErr = '';
       for (const id of plan.send) {
-        const body = offersAutoBody(id, pct);
+        const pctOf = mkPct[id] || pct;
+        const body = offersAutoBody(id, pctOf);
         const r = await ebayRestFetch(env, acct, 'POST', '/sell/negotiation/v1/send_offer_to_interested_buyers', body);
         const rep = offersAutoReply(r.status, r.body);
         budget--;
         rows.push(env.DB.prepare('INSERT OR IGNORE INTO offers_auto_log (account, item_id, sent_at, http, offers, pct, buyers, error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)')
-          .bind(acct, id, new Date().toISOString(), Number(r.status) || 0, rep.offers, pct, rep.buyers.join(',').slice(0, 800), String(rep.error || '').slice(0, 300)));
+          .bind(acct, id, new Date().toISOString(), Number(r.status) || 0, rep.offers, pctOf, rep.buyers.join(',').slice(0, 800), String(rep.error || '').slice(0, 300)));
         if (rep.ok) { acctSent++; acctOffers += rep.offers; } else { acctErr = acctErr || rep.error; }
         /* the token is gone or the account never consented to the scope: stop this account now, not after 200 refusals */
         if (r.status === 401 || r.status === 403) { acctErr = 'HTTP ' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 120); break; }
@@ -54296,6 +55211,35 @@ const ROUTES = {
       if (!ctx.user.super && ctx.user.role !== 'Management') throw new AuthError('auth');
       return await lhSupplierSave(ctx.env, p || {}, String(ctx.email || ctx.user.email || ''));
     },
+  },
+  /* 27 Dec 2026 — the Marketing strategy page (mk…): the board and the plays are management's; the market brief
+     of a live listing opens for anybody signed in, with our cost in it only for the roles that see cost elsewhere */
+  mkBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!mkCan(ctx.user)) throw new AuthError('auth');
+      return await mkBoard(ctx.env, p || {}, ctx);
+    },
+  },
+  mkApply: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!mkCan(ctx.user)) throw new AuthError('auth');
+      return await mkApply(ctx.env, p || {}, ctx);
+    },
+  },
+  mkRun: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!mkCan(ctx.user)) throw new AuthError('auth');
+      return await mkRun(ctx.env, p || {}, ctx);
+    },
+  },
+  mkHold: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!mkCan(ctx.user)) throw new AuthError('auth');
+      return await mkHold(ctx.env, p || {}, ctx);
+    },
+  },
+  mkMarket: {
+    auth: 'any', fn: async (p, ctx) => await mkMarket(ctx.env, p || {}, ctx.user, String(ctx.email || ctx.user.email || '').slice(0, 80)),
   },
   huntAutofillJob: {
     auth: 'any', fn: async (p, ctx) => {

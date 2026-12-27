@@ -655,6 +655,13 @@
       '<div>Eligible for Sale Event On <b style="color:var(--text)">' + esc(H.eligible_on ? String(H.eligible_on).slice(0, 10) : '—') + '</b></div>' +
       /* 9 Nov (owner): is this listing on the peak-time list, and what does that mean for it right now */
       peakLines(H.peak) + '</div></div></div>';
+    /* 27 Dec 2026 (owner): "Decision brief, The market, Demand Insights, Life cycle: on one click, under the listing, nothing
+       to type". The shared box (view-aa-marketBox.js): this listing's best competitor on eBay UK, that listing's sales and
+       Terapeak. It stays open through this page's own five-minute refresh. */
+    if (window.MKT_BOX && /^\d{9,15}$/.test(String(H.item_id || ''))) {
+      h += '<div class="at-panel" style="padding:10px 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + window.MKT_BOX.btn(H.item_id, 'Market data \u00b7 best competitor, demand, Terapeak') +
+        '<span class="at-src">one click \u00b7 the Product Hunt page\u2019s decision brief, worked on this listing\u2019s best competitor</span></div>' + window.MKT_BOX.host(H.item_id) + '</div>';
+    }
     /* The five periods print ONCE. This page used to show them as a tile strip and then AGAIN, lower
        down, as a "Profit & loss" table carrying the same measures over the same five periods. The table
        is the home: it holds orders, units and units-not-from-ads as well, so nothing was lost when the
@@ -780,6 +787,7 @@
       '<textarea id="atNote" placeholder="Add a note (what was changed, where, why)"></textarea><button class="at-btn" id="atNoteBtn">Log note</button></div></div>';
     h += '<div class="at-note" style="margin-top:4px">Computed ' + esc(String(D.computed_at).slice(11, 19)) + ' UTC · ' + esc(D.source) + ' · ' + D.sample_size + ' listing-days of data · answered in ' + AT.ms + ' ms' + workedOut(D) + '</div>';
     $('atBody').innerHTML = h;
+    if (window.MKT_BOX) { window.MKT_BOX.sync($('atBody')); }
     var dtabs = document.querySelectorAll('.at-dtabs button');
     for (var di = 0; di < dtabs.length; di++) dtabs[di].onclick = function () { AT.dmode = this.getAttribute('data-dmode') || 'day'; for (var dj = 0; dj < dtabs.length; dj++) dtabs[dj].classList.toggle('on', dtabs[dj] === this); drawDaily(); };
     var tabs = document.querySelectorAll('.at-tabs:not(.at-dtabs) button');

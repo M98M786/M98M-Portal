@@ -748,7 +748,9 @@ var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffE
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
-  'lhDesk','lhBrief','lhDecide','lhSupplierSave'];
+  'lhDesk','lhBrief','lhDecide','lhSupplierSave',
+  /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
+  'mkBoard','mkApply','mkRun','mkHold','mkMarket'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -768,10 +770,10 @@ var ENGINE_MISSING = {};
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
 var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','huntAutofill','hiResearch',
-  'lhDecide','lhSupplierSave'];
+  'lhDecide','lhSupplierSave','mkApply','mkHold'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000 };
+var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, mkApply: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -973,7 +975,9 @@ function engineCall(action, payload, timeoutMs){
    It is a read, so it waits here and not on the slow-writes list: its first try is 25 s, so the ordinary read is
    not cut off at 12 s and asked a second time (which would read eBay twice). An Engine-only read now honours this
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000 };
+/* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
+   mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 40000, mkMarket: 30000 };
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1924,6 +1928,8 @@ function enterApp(user){
          one of them stands unchanged in the /ads/ portal, same files, same data. */
       /* 7 Dec, later (owner): Traffic pinned again */
       keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard',
+             /* 27 Dec 2026 (owner): "build me a page in the portal on which I can run marketing" */
+             'mktDesk',
              /* 10 Dec (owner): Ads command centre back in this portal, right under Sales analysis */
              'adsCentre', 'activeListings', 'goLive', 'huntQueue',
              /* 7 Dec (owner): eBay Live Tracking and eBay Live Customer Service together, right after Hunt approvals */
@@ -1985,7 +1991,7 @@ function enterApp(user){
     { name:'My desk',     keys:['home','tasks','approvals','reports'] },   // owner 10 Sept: My reports on every staff member's own desk
     { name:'Management',  keys:[
         'mgmtDesk','deptBoard',
-        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','supplierDesk','productSourcing',
+        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','mktDesk','supplierDesk','productSourcing',
         'truthCheck',
         /* 9 Dec (owner): Staff performance replaces Staff reviews (merged in); Staff reports and My performance deleted */
         'staffAdmin','staffPerformance',
@@ -2075,7 +2081,7 @@ function enterApp(user){
        into merged advertising pages (Past situation, Where each listing advertises, Entire live
        listings); Keyword approvals leaves the portal. The company portal keeps all five as they are. */
     /* 7 Dec (owner): Keyword approvals joins the advertising portal, now that the company portal lists no advertising page */
-    var ADS_MERGED = { adsCentre: 1, marketing: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1 };
+    var ADS_MERGED = { adsCentre: 1, marketing: 1, mktDesk: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1 };   /* 27 Dec 2026: Marketing strategy */
     /* The sidebar line and the page's own heading must read the same, or a reader cannot tell which
        page they landed on. These three were renamed here when their TOOL names were "Command centre"
        and the like and collided with the eleven above; the copy pass has since retitled the pages
@@ -2109,7 +2115,7 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
       /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management; named Listing update since 26 Dec */
       { name: 'Management',  keys: ['adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
       { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }

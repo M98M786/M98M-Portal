@@ -802,7 +802,9 @@ VIEW_CSS.push(
             ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\u2019s Product history in a new tab">History \u2197</a>' : '') +
           (r.waste ? ' \u00b7 <b style="color:var(--bad)">\u00a33+ TODAY, NO ORDER \u2014 PAUSE OR FIX</b>'
             : acFocusLine() && acUnderRoas(r, acFocusLine()) ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER ' + acFocusLine() + '\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +
-          (extra ? '<div class="ac-nline">' + extra + '</div>' : '') + '</div></div>';
+          (extra ? '<div class="ac-nline">' + extra + '</div>' : '') +
+          /* 27 Dec 2026 (owner): the market of this product on one click: its best competitor, that listing's sales, Terapeak */
+          (known && window.MKT_BOX ? '<div style="margin-top:4px">' + window.MKT_BOX.btn(id) + '</div>' : '') + '</div></div>';
   }
   function acCol(key) {
     for (var i = 0; i < AC_COLS.length; i++) { if (AC_COLS[i].key === key) { return AC_COLS[i]; } }
@@ -1035,6 +1037,7 @@ VIEW_CSS.push(
           : 'No ad activity recorded yet today \u2014 eBay produces the first same-day report at about 08:05 UK, so nothing can be read before then.') + '</div>';
     }
     box.innerHTML = h;
+    if (window.MKT_BOX) { window.MKT_BOX.sync(box); }   /* a Market data box a person opened is drawn again as it stood */
     acFocusWire(box);
     /* boxes already holding their answer draw their chart now; the rest draw when it lands */
     Array.prototype.forEach.call(box.querySelectorAll('[data-ac-det]'), function (d) { acDailyMount(d, d.getAttribute('data-ac-det')); });

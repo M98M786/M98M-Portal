@@ -361,7 +361,9 @@
       h += '<tr>' +
         '<td>' + (typeof adtProductCell === 'function'
           ? alxWithSup(adtProductCell({ item_id: axStr(r.item_id), account: axStr(r.account), title: axStr(r.title), image: img }, { open: canHistory }), r)
-          : '<a class="alx-title" style="display:block;color:inherit;text-decoration:none" href="https://www.ebay.co.uk/itm/' + esc(axStr(r.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(axStr(r.title) || '(no title)') + '</a><div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(axStr(r.item_id)) + ' · ' + esc(axStr(r.account)) + '</div>') + '</td>' +
+          : '<a class="alx-title" style="display:block;color:inherit;text-decoration:none" href="https://www.ebay.co.uk/itm/' + esc(axStr(r.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(axStr(r.title) || '(no title)') + '</a><div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(axStr(r.item_id)) + ' · ' + esc(axStr(r.account)) + '</div>') +
+          /* 27 Dec 2026 (owner): the market of this product on one click: its best competitor, that listing's sales, Terapeak */
+          (window.MKT_BOX && /^\d{9,15}$/.test(axStr(r.item_id)) ? '<div style="margin-top:5px">' + window.MKT_BOX.btn(axStr(r.item_id)) + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap;font-size:11.5px;font-weight:700">' + alxDate(r) + '</td>' +
         '<td class="alx-num">' + axGBP(r.price) + '</td>' +
         '<td class="alx-num">' + (Number(r.qty) || 0) + '</td>' +
@@ -383,6 +385,7 @@
       }
     });
     box.innerHTML = finder + h + '</tbody></table></div>';
+    if (window.MKT_BOX) { window.MKT_BOX.sync(box); }   /* a Market data box a person opened is drawn again as it stood */
     if (embed) { alxBoxesWatch(box); }
   }
 

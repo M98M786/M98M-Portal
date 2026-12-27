@@ -748,7 +748,9 @@ var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffE
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
-  'lhDesk','lhBrief','lhDecide','lhSupplierSave'];
+  'lhDesk','lhBrief','lhDecide','lhSupplierSave',
+  /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
+  'mkBoard','mkApply','mkRun','mkHold','mkMarket'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -768,10 +770,10 @@ var ENGINE_MISSING = {};
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
 var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','huntAutofill','hiResearch',
-  'lhDecide','lhSupplierSave'];
+  'lhDecide','lhSupplierSave','mkApply','mkHold'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000 };
+var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, mkApply: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -973,7 +975,9 @@ function engineCall(action, payload, timeoutMs){
    It is a read, so it waits here and not on the slow-writes list: its first try is 25 s, so the ordinary read is
    not cut off at 12 s and asked a second time (which would read eBay twice). An Engine-only read now honours this
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000 };
+/* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
+   mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 40000, mkMarket: 30000 };
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1106,7 +1110,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261227-0131';
+var BUILD = '20261227-0333';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -1996,6 +2000,221 @@ VIEWS.home = {
   };
 })();
 
+/* ---------- view-aa-marketBox.js ---------- */
+/* view-aa-marketBox.js — 27 Dec 2026 (owner: "Decision brief, The market, Demand Insights, Life cycle,
+ * competition and room: all of it under the listing on one click. Make it a drop-down box, take the search box
+ * away, make it automatic. For a live listing: take our listing, catch its best competitor, take that listing's
+ * history for the demand and the Terapeak data, so a solid decision can be made. On Product history, All account
+ * listings and the Ads command centre too").
+ * ONE box, shared by every page that shows a live listing. Nothing is typed: opening the box is the whole request.
+ * The Engine (mkMarket) finds the best competitor of OUR listing (the same product sold by somebody else on eBay UK,
+ * the one that has sold the most), and the brief is the Product Hunt page's own (window.HB_PANE in view-hunting.js),
+ * worked on that competitor: their price, their purchase history, Terapeak for the keyword, our cost, our price.
+ * Loads first (aa-) so every page can call it.
+ *   MKT_BOX.btn(itemId)            the small "Market data" click box for a row or a header. That is all a page needs:
+ *                                  with no host of its own on the page, the box opens in a row of its own right under
+ *                                  the table row the button sits in (or under the button's own block outside a table)
+ *   MKT_BOX.host(itemId)           a place of the page's own choosing for the box to open into (hidden until opened)
+ *   MKT_BOX.row(itemId, colspan)   the same, as a table row to put under the listing's row
+ *   MKT_BOX.sync(rootEl)           call after a page repaints: boxes a person opened are drawn again as they stood
+ * A box a person opened stays open through the page's own refreshes; what it showed is kept and not asked again.
+ * Engine: mkMarket. */
+(function () {
+  'use strict';
+
+  VIEW_CSS.push(
+    '.mkb-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:8px;border:1px solid var(--gold-line);background:transparent;color:var(--text-2);font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;line-height:1.3}' +
+    '.mkb-btn:hover{color:var(--text);border-color:var(--gold-a)}.mkb-btn i{font-style:normal;font-size:9px;transition:transform .15s}' +
+    '.mkb-btn.on{color:var(--gold-a);border-color:var(--gold-a);background:rgba(212,175,55,.12)}.mkb-btn.on i{transform:rotate(180deg)}' +
+    '.mkb-host{display:none;min-width:0;text-align:left;white-space:normal}.mkb-host.on{display:block;border:1px solid var(--gold-line);border-radius:14px;padding:12px 14px;margin:8px 0 10px;background:var(--panel)}' +
+    'tr.mkb-tr>td{padding:0 8px !important;border:0 !important;background:transparent !important}' +
+    '.mkb-comp{display:flex;gap:12px;align-items:flex-start;min-width:0}' +
+    '.mkb-img{flex:0 0 64px;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--gold-line);background:rgba(127,127,127,.08);display:block}.mkb-img img{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.mkb-ci{min-width:0;flex:1 1 auto}' +
+    '.mkb-k{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--gold-a)}.mkb-k span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3)}' +
+    '.mkb-t{display:block;margin:3px 0 5px;font-weight:700;font-size:13px;color:var(--text);text-decoration:none;overflow-wrap:anywhere}.mkb-t:hover{text-decoration:underline}' +
+    '.mkb-facts{display:flex;flex-wrap:wrap;gap:6px}.mkb-facts span{font-size:11.5px;color:var(--text-2);border:1px solid rgba(127,127,127,.28);border-radius:8px;padding:3px 8px}.mkb-facts b{color:var(--text)}' +
+    '.mkb-others{margin-top:9px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mkb-others>em{font-style:normal;font-size:11px;color:var(--text-3);font-weight:700;margin-right:2px}' +
+    '.mkb-o{font-size:11px;border:1px solid rgba(127,127,127,.3);border-radius:8px;padding:3px 8px;color:var(--text-2);cursor:pointer;background:transparent;font-weight:700}.mkb-o:hover{border-color:var(--gold-a);color:var(--text)}' +
+    '.mkb-foot{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11px;color:var(--text-3);font-weight:600}' +
+    '.mkb-foot details{flex:1 1 100%}.mkb-foot summary{cursor:pointer;color:var(--text-2);font-weight:700;list-style:none}.mkb-foot summary::-webkit-details-marker{display:none}.mkb-foot details>div{margin-top:5px;line-height:1.5;color:var(--text-2)}' +
+    '.mkb-msg{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5}.mkb-msg>div{margin:8px 0 0}.mkb-msg .w{color:var(--warn)}' +
+    '.mkb-msg .spinner{width:15px;height:15px;display:inline-block;vertical-align:middle;margin-right:8px}' +
+    '.mkb-brief{margin-top:10px;min-width:0}'
+  );
+
+  var S = {};                       /* one state a listing: kept while the portal is open, so a repaint loses nothing */
+  var WAIT_MS = 300000;             /* more of a brief (Terapeak, the purchase history) is waited for over five minutes */
+
+  function idOf(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+  function st(id) { return S[id] || (S[id] = { open: false, ans: null, err: '', loading: false, until: 0, seq: 0, t: null, period: 'r90', col: '', pct: 5, at: 0 }); }
+  function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function money(v) { var n = Number(v); return isFinite(n) ? '\u00a3' + n.toFixed(2) : ''; }
+  function num(v) { var n = Number(v) || 0; return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function ago(iso) {
+    var t = Date.parse(iso || ''); if (!t) { return ''; }
+    var d = Math.floor((Date.now() - t) / 86400000);
+    return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  }
+  function waiting(d) { return !!(d && window.HB_PANE && typeof window.HB_PANE.waiting === 'function' && window.HB_PANE.waiting(d)); }
+
+  function compHtml(ans) {
+    var c = ans.comp, h = '';
+    if (c) {
+      var url = c.url || ('https://www.ebay.co.uk/itm/' + idOf(c.id));
+      h += '<div class="mkb-comp">' +
+        '<a class="mkb-img" href="' + esc(url) + '" target="_blank" rel="noopener">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy">' : '') + '</a>' +
+        '<div class="mkb-ci"><div class="mkb-k">Best competitor of this listing <span>\u00b7 the same product, sold by somebody else on eBay UK</span></div>' +
+        '<a class="mkb-t" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(c.title || ('item ' + c.id)) + '</a>' +
+        '<div class="mkb-facts">' +
+          '<span><b>' + money(c.price) + '</b>' + (Number(c.ship) > 0 ? ' + ' + money(c.ship) + ' delivery' : ' \u00b7 free delivery') + '</span>' +
+          '<span><b>' + num(c.sold) + '</b> sold</span>' +
+          (c.seller ? '<span>seller <b>' + esc(c.seller) + '</b></span>' : '') +
+          (c.sim ? '<span>title match <b>' + esc(c.sim) + '%</b></span>' : '') +
+          '<span>our price <b>' + money(ans.ours && ans.ours.price) + '</b></span>' +
+          (ans.total ? '<span><b>' + num(ans.total) + '</b> listings for \u201c' + esc(ans.keyword) + '\u201d</span>' : '') +
+        '</div></div></div>';
+      if ((ans.others || []).length) {
+        h += '<div class="mkb-others"><em>Other sellers of this product \u00b7 click one to measure against it instead</em>' + ans.others.map(function (o) {
+          return '<button type="button" class="mkb-o" data-mkb-pick="' + esc(idOf(o.id)) + '" data-mkb-of="' + esc(ans.item_id) + '" title="' + esc(o.title || '') + '">' + money(o.price) + ' \u00b7 ' + num(o.sold) + ' sold' + (o.seller ? ' \u00b7 ' + esc(o.seller) : '') + '</button>';
+        }).join('') + '</div>';
+      }
+    } else {
+      h += '<div class="mkb-k">No other seller of this same product was found <span>\u00b7 ' + (ans.unsearched ? 'eBay has not been searched for it yet' : 'eBay UK was searched and nobody else sells it under a matching title') + '</span></div>' +
+        '<div class="mkb-msg"><div>What follows is the market for the keyword \u201c' + esc(ans.keyword || '') + '\u201d, with our own price (' + money(ans.ours && ans.ours.price) + ').</div></div>';
+    }
+    h += '<div class="mkb-foot">' + (ans.found_at ? '<span>Competitor ' + (ans.picked_by ? 'chosen by a person' : 'found') + ' ' + esc(ago(ans.found_at)) + '</span>' : '') +
+      '<button type="button" class="mkb-o" data-mkb-again="' + esc(ans.item_id) + '">Look for the competitor again</button>' +
+      '<details><summary title="click to read">\u24d8 How this box works</summary><div>The portal searches eBay UK for our listing\u2019s own title inside its category, leaves out every listing of our own shops, keeps the listings whose title matches ours, opens the closest ones and takes the one that has sold the most. Its price, its purchase history and Terapeak\u2019s figures for the main keyword are then put through the Product Hunt page\u2019s decision brief, with our supplier cost and our price. The competitor is looked for again after a week, or when you press \u201cLook for the competitor again\u201d. Terapeak and the purchase history are read by the Terapeak Chrome on the Hafiza account and land here by themselves, usually inside a minute.</div></details></div>';
+    return h;
+  }
+
+  function draw(id) {
+    var s = st(id), ans = s.ans, d = ans && ans.brief;
+    all('[data-mkb-btn="' + id + '"]').forEach(function (b) { b.classList.toggle('on', s.open); });
+    all('[data-mkb-tr="' + id + '"]').forEach(function (tr) { tr.style.display = s.open ? '' : 'none'; });
+    all('[data-mkb-host="' + id + '"]').forEach(function (host) {
+      host.classList.toggle('on', s.open);
+      if (!s.open) { return; }
+      if (!host.firstChild) { host.innerHTML = '<div class="mkb-top"></div><div class="mkb-msg"></div><div class="mkb-brief"></div>'; }
+      var top = host.children[0], msg = host.children[1], br = host.children[2], m = '';
+      var topHtml = ans ? compHtml(ans) : '';
+      if (top.__sig !== topHtml) { top.innerHTML = topHtml; top.__sig = topHtml; }
+      if (s.loading && !ans) { m += '<div><span class="spinner"></span>Finding the best competitor of this listing, then reading eBay UK and Terapeak for it. The first reading takes 10 to 30 seconds.</div>'; }
+      if (s.err) { m += '<div class="w">' + (ans ? 'The last reading did not arrive (' + esc(s.err) + '). This is the reading before it.' : 'The market data could not be fetched: ' + esc(s.err) + '.') + ' <button type="button" class="mkb-o" data-mkb-retry="' + esc(id) + '">Try again</button></div>'; }
+      if (ans && ans.note) { m += '<div class="w">' + esc(ans.note) + '</div>'; }
+      if (ans && ans.lane) { m += '<div class="w">' + esc(ans.lane) + '</div>'; }
+      if (ans && !d && !ans.note) { m += '<div class="w">The brief could not be worked just now.</div>'; }
+      if (d && waiting(d) && s.until > Date.now() && !(ans && ans.lane)) { m += '<div>More of this brief (Terapeak, the purchase history) is on its way and lands here by itself.</div>'; }
+      if (d && !(window.HB_PANE && typeof window.HB_PANE.draw === 'function')) { m += '<div class="w">The decision brief cannot be drawn on this screen. Open the listing on the Marketing strategy page of the main portal to see it.</div>'; }
+      if (msg.__sig !== m) { msg.innerHTML = m; msg.__sig = m; }
+      if (d && window.HB_PANE && typeof window.HB_PANE.draw === 'function') {
+        try {
+          window.HB_PANE.draw(br, d, { period: s.period, col: s.col,
+            onPeriod: function (p) { s.period = p; draw(id); },
+            onCol: function (c) { s.col = c; draw(id); },
+            onPct: function (n) { s.pct = Number(n) || 5; load(id, {}); } });
+        } catch (e) { br.innerHTML = '<div class="mkb-msg"><div class="w">The decision brief could not be drawn. The rest of this page still works.</div></div>'; }
+      }
+    });
+  }
+
+  function load(id, extra) {
+    var s = st(id), seq = ++s.seq, p = { item_id: id, sale_pct: s.pct }, k;
+    extra = extra || {};
+    for (k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) { p[k] = extra[k]; } }
+    if (!extra.quiet || !s.until) { s.until = Date.now() + WAIT_MS; }
+    delete p.quiet;
+    clearTimeout(s.t); s.t = null;
+    s.loading = true; if (!extra.quiet) { s.err = ''; }
+    draw(id);
+    api('mkMarket', p).then(function (ans) {
+      if (seq !== s.seq) { return; }
+      s.loading = false; s.err = ''; s.ans = ans || {}; s.at = Date.now();
+    }, function (e) {
+      if (seq !== s.seq) { return; }
+      s.loading = false; s.err = String((e && e.message) || 'no answer');
+    }).then(function () {
+      if (seq !== s.seq) { return; }
+      draw(id);
+      var d = s.ans && s.ans.brief;
+      /* the rest of the brief is asked for again by itself, and only while the box is open and on the screen */
+      if (s.open && d && waiting(d) && Date.now() < s.until && document.querySelector('[data-mkb-host="' + id + '"]')) {
+        s.t = setTimeout(function () { s.t = null; if (s.open && document.querySelector('[data-mkb-host="' + id + '"]')) { load(id, { quiet: 1 }); } },
+          (document.hidden || (s.ans && s.ans.lane)) ? 30000 : 6000);
+      }
+    });
+  }
+
+  /* a button with no host on the page gets one: a row under its own table row, or a block under its own block */
+  function ensureHost(btn, id) {
+    if (!btn || document.querySelector('[data-mkb-host="' + id + '"]')) { return; }
+    var tr = btn.closest ? btn.closest('tr') : null, i, n = 0;
+    if (tr && tr.parentNode) {
+      for (i = 0; i < tr.cells.length; i++) { n += tr.cells[i].colSpan || 1; }
+      var row = document.createElement('tr');
+      row.className = 'mkb-tr'; row.setAttribute('data-mkb-tr', id);
+      row.innerHTML = '<td colspan="' + (n || 1) + '"><div class="mkb-host" data-mkb-host="' + id + '"></div></td>';
+      tr.parentNode.insertBefore(row, tr.nextSibling);
+      return;
+    }
+    var at = btn.parentNode, d = document.createElement('div');
+    if (!at || !at.parentNode) { return; }
+    d.className = 'mkb-host'; d.setAttribute('data-mkb-host', id);
+    at.parentNode.insertBefore(d, at.nextSibling);
+  }
+  function toggle(id, btn) {
+    var s = st(id);
+    s.open = !s.open;
+    if (!s.open) { clearTimeout(s.t); s.t = null; draw(id); return; }
+    ensureHost(btn, id);
+    draw(id);
+    /* what the box showed inside the last ten minutes is shown again as it stood; a brief still on its way is asked for */
+    if (!s.ans || Date.now() - s.at > 600000 || (s.ans.brief && waiting(s.ans.brief))) { load(id, s.ans ? { quiet: 1 } : {}); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target, el = t && t.closest ? t.closest('[data-mkb-btn],[data-mkb-pick],[data-mkb-again],[data-mkb-retry]') : null, id;
+    if (!el) { return; }
+    if (el.hasAttribute('data-mkb-btn')) { e.preventDefault(); e.stopPropagation(); toggle(idOf(el.getAttribute('data-mkb-btn')), el); return; }
+    if (el.hasAttribute('data-mkb-pick')) { e.preventDefault(); e.stopPropagation(); id = idOf(el.getAttribute('data-mkb-of')); load(id, { pick: idOf(el.getAttribute('data-mkb-pick')) }); return; }
+    if (el.hasAttribute('data-mkb-again')) { e.preventDefault(); e.stopPropagation(); id = idOf(el.getAttribute('data-mkb-again')); st(id).ans = null; load(id, { again: 1 }); return; }
+    if (el.hasAttribute('data-mkb-retry')) { e.preventDefault(); e.stopPropagation(); load(idOf(el.getAttribute('data-mkb-retry')), {}); }
+  }, true);
+
+  window.MKT_BOX = {
+    btn: function (itemId, label) {
+      var id = idOf(itemId); if (!id) { return ''; }
+      return '<button type="button" class="mkb-btn' + (st(id).open ? ' on' : '') + '" data-mkb-btn="' + id + '" title="The market of this product: its best competitor on eBay UK, that listing\u2019s sales and Terapeak. One click, nothing to type.">' + esc(label || 'Market data') + ' <i>\u25be</i></button>';
+    },
+    host: function (itemId) { var id = idOf(itemId); return id ? '<div class="mkb-host' + (st(id).open ? ' on' : '') + '" data-mkb-host="' + id + '"></div>' : ''; },
+    row: function (itemId, colspan) {
+      var id = idOf(itemId); if (!id) { return ''; }
+      return '<tr class="mkb-tr" data-mkb-tr="' + id + '"' + (st(id).open ? '' : ' style="display:none"') + '><td colspan="' + (Number(colspan) || 1) + '">' + this.host(id) + '</td></tr>';
+    },
+    isOpen: function (itemId) { var id = idOf(itemId); return !!(id && S[id] && S[id].open); },
+    /* after a page has painted itself again: every box a person had open is drawn into the new elements */
+    sync: function (root) {
+      var seen = {};
+      all('[data-mkb-btn]', root || document).forEach(function (b) {
+        var id = idOf(b.getAttribute('data-mkb-btn')), open = !!(id && S[id] && S[id].open);
+        b.classList.toggle('on', open);
+        if (open) { ensureHost(b, id); }
+      });
+      all('[data-mkb-host]', root || document).forEach(function (h) {
+        var id = idOf(h.getAttribute('data-mkb-host'));
+        if (!id || seen[id]) { return; }
+        seen[id] = 1;
+        if (S[id] && S[id].open) {
+          draw(id);
+          var s = S[id];
+          if (!s.loading && (!s.ans || (s.ans.brief && waiting(s.ans.brief) && Date.now() < s.until && !s.t))) { load(id, s.ans ? { quiet: 1 } : {}); }
+        }
+      });
+    }
+  };
+})();
+
 /* ---------- view-accountHealth.js ---------- */
 /* view-accountHealth.js — V2 Phase C (§9-C "account health, own menu"): one row per selling
  * account with the numbers Management actually checks — live from the Engine, with the nightly
@@ -2857,7 +3076,9 @@ VIEWS.home = {
       h += '<tr>' +
         '<td>' + (typeof adtProductCell === 'function'
           ? alxWithSup(adtProductCell({ item_id: axStr(r.item_id), account: axStr(r.account), title: axStr(r.title), image: img }, { open: canHistory }), r)
-          : '<a class="alx-title" style="display:block;color:inherit;text-decoration:none" href="https://www.ebay.co.uk/itm/' + esc(axStr(r.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(axStr(r.title) || '(no title)') + '</a><div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(axStr(r.item_id)) + ' · ' + esc(axStr(r.account)) + '</div>') + '</td>' +
+          : '<a class="alx-title" style="display:block;color:inherit;text-decoration:none" href="https://www.ebay.co.uk/itm/' + esc(axStr(r.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(axStr(r.title) || '(no title)') + '</a><div class="mono" style="font-size:10.5px;color:var(--text-3)">' + esc(axStr(r.item_id)) + ' · ' + esc(axStr(r.account)) + '</div>') +
+          /* 27 Dec 2026 (owner): the market of this product on one click: its best competitor, that listing's sales, Terapeak */
+          (window.MKT_BOX && /^\d{9,15}$/.test(axStr(r.item_id)) ? '<div style="margin-top:5px">' + window.MKT_BOX.btn(axStr(r.item_id)) + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap;font-size:11.5px;font-weight:700">' + alxDate(r) + '</td>' +
         '<td class="alx-num">' + axGBP(r.price) + '</td>' +
         '<td class="alx-num">' + (Number(r.qty) || 0) + '</td>' +
@@ -2879,6 +3100,7 @@ VIEWS.home = {
       }
     });
     box.innerHTML = finder + h + '</tbody></table></div>';
+    if (window.MKT_BOX) { window.MKT_BOX.sync(box); }   /* a Market data box a person opened is drawn again as it stood */
     if (embed) { alxBoxesWatch(box); }
   }
 
@@ -3950,7 +4172,9 @@ VIEW_CSS.push(
             ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\u2019s Product history in a new tab">History \u2197</a>' : '') +
           (r.waste ? ' \u00b7 <b style="color:var(--bad)">\u00a33+ TODAY, NO ORDER \u2014 PAUSE OR FIX</b>'
             : acFocusLine() && acUnderRoas(r, acFocusLine()) ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER ' + acFocusLine() + '\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +
-          (extra ? '<div class="ac-nline">' + extra + '</div>' : '') + '</div></div>';
+          (extra ? '<div class="ac-nline">' + extra + '</div>' : '') +
+          /* 27 Dec 2026 (owner): the market of this product on one click: its best competitor, that listing's sales, Terapeak */
+          (known && window.MKT_BOX ? '<div style="margin-top:4px">' + window.MKT_BOX.btn(id) + '</div>' : '') + '</div></div>';
   }
   function acCol(key) {
     for (var i = 0; i < AC_COLS.length; i++) { if (AC_COLS[i].key === key) { return AC_COLS[i]; } }
@@ -4183,6 +4407,7 @@ VIEW_CSS.push(
           : 'No ad activity recorded yet today \u2014 eBay produces the first same-day report at about 08:05 UK, so nothing can be read before then.') + '</div>';
     }
     box.innerHTML = h;
+    if (window.MKT_BOX) { window.MKT_BOX.sync(box); }   /* a Market data box a person opened is drawn again as it stood */
     acFocusWire(box);
     /* boxes already holding their answer draw their chart now; the rest draw when it lands */
     Array.prototype.forEach.call(box.querySelectorAll('[data-ac-det]'), function (d) { acDailyMount(d, d.getAttribute('data-ac-det')); });
@@ -13439,6 +13664,13 @@ VIEW_CSS.push(
       '<div>Eligible for Sale Event On <b style="color:var(--text)">' + esc(H.eligible_on ? String(H.eligible_on).slice(0, 10) : '—') + '</b></div>' +
       /* 9 Nov (owner): is this listing on the peak-time list, and what does that mean for it right now */
       peakLines(H.peak) + '</div></div></div>';
+    /* 27 Dec 2026 (owner): "Decision brief, The market, Demand Insights, Life cycle: on one click, under the listing, nothing
+       to type". The shared box (view-aa-marketBox.js): this listing's best competitor on eBay UK, that listing's sales and
+       Terapeak. It stays open through this page's own five-minute refresh. */
+    if (window.MKT_BOX && /^\d{9,15}$/.test(String(H.item_id || ''))) {
+      h += '<div class="at-panel" style="padding:10px 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + window.MKT_BOX.btn(H.item_id, 'Market data \u00b7 best competitor, demand, Terapeak') +
+        '<span class="at-src">one click \u00b7 the Product Hunt page\u2019s decision brief, worked on this listing\u2019s best competitor</span></div>' + window.MKT_BOX.host(H.item_id) + '</div>';
+    }
     /* The five periods print ONCE. This page used to show them as a tile strip and then AGAIN, lower
        down, as a "Profit & loss" table carrying the same measures over the same five periods. The table
        is the home: it holds orders, units and units-not-from-ads as well, so nothing was lost when the
@@ -13564,6 +13796,7 @@ VIEW_CSS.push(
       '<textarea id="atNote" placeholder="Add a note (what was changed, where, why)"></textarea><button class="at-btn" id="atNoteBtn">Log note</button></div></div>';
     h += '<div class="at-note" style="margin-top:4px">Computed ' + esc(String(D.computed_at).slice(11, 19)) + ' UTC · ' + esc(D.source) + ' · ' + D.sample_size + ' listing-days of data · answered in ' + AT.ms + ' ms' + workedOut(D) + '</div>';
     $('atBody').innerHTML = h;
+    if (window.MKT_BOX) { window.MKT_BOX.sync($('atBody')); }
     var dtabs = document.querySelectorAll('.at-dtabs button');
     for (var di = 0; di < dtabs.length; di++) dtabs[di].onclick = function () { AT.dmode = this.getAttribute('data-dmode') || 'day'; for (var dj = 0; dj < dtabs.length; dj++) dtabs[dj].classList.toggle('on', dtabs[dj] === this); drawDaily(); };
     var tabs = document.querySelectorAll('.at-tabs:not(.at-dtabs) button');
@@ -33687,7 +33920,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -33957,7 +34190,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
       ] },
 
-    { key: 'adsCentre', label: 'Ads command centre', checked: '22 Dec 2026',
+    { key: 'adsCentre', label: 'Ads command centre', checked: '27 Dec 2026',
       detail: [
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
@@ -34004,7 +34237,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Combined tiles \u2192 one card per account \u2192 the per-item board, in eBay\u2019s own vocabulary.',
           'Waste rows first and red: <b>\u00a33+ spent today, no sale credited to the ad</b>.',
           'Went-negative signals for the day sit on the page and can be acknowledged with a note.',
-          'A <b>Team Lead sees this page in full</b>, earnings included (owner, 21 November).' ] }
+          'A <b>Team Lead sees this page in full</b>, earnings included (owner, 21 November).',
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes.' ] }
       ] },
 
     { key: 'ppc', label: 'The 17 advertising rules', checked: '22 Dec 2026',
@@ -34092,7 +34326,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Every stop, revision, fresh \u00a35 and move is written on the Ads command centre and under that listing\u2019s Product history. Pauses and resumes can be undone by Management or the Ops Head within 7 days.' ] }
       ] },
 
-    { key: 'activeListings', label: 'All Account Listings', checked: '22 Dec 2026',
+    { key: 'activeListings', label: 'All Account Listings', checked: '27 Dec 2026',
       detail: [
         { h: 'What to check on a listing here', items: [
           'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
@@ -34121,7 +34355,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'Rules', items: [
           'The page <b>derives nothing</b>. If a column is missing, your role was not sent it.',
           '<b>API</b> chip = read from eBay on the hourly sync. <b>SHEET</b> chip = a fact kept in the workbooks.',
-          'Read-only in this version \u2014 editing a campaign from the row is a later phase.' ] }
+          'Read-only in this version \u2014 editing a campaign from the row is a later phase.',
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes.' ] }
       ] },
 
     { key: 'goLive', label: 'Go-live desk', checked: '22 Dec 2026',
@@ -35134,6 +35369,48 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The hours switch acts only on the <b>peak list</b>; suggestions are suggestions. The advertising rules also act on all-day listings.',
           'Every row says in plain words whether it was sent or only recorded.',
           'Hours are <b>picked, not typed</b>, and the page shows the exact text it will send.' ] }
+      ] },
+
+    { key: 'mktDesk', label: 'Marketing strategy', checked: '27 Dec 2026',
+      what: 'The page marketing is run from. Every live listing of an account, what it plays in on eBay right now, and the mechanism it should play in this month, with the sums. You pick a play, see the exact steps, prove it on one listing, then authorise it, and the portal sends it to eBay and writes down eBay\u2019s answer to every step. No listing is left without a mechanism. Under every listing sits the Market data box: its best competitor\u2019s demand and Terapeak, on one click.',
+      who: 'Management and Ops Head \u00b7 the Market data box opens for every signed-in person on Product history, All Account Listings and the Ads command centre', source: 'eBay itself, read live (every running and scheduled sale, multi-buy, order discount and coupon of the account) \u00b7 the Engine\u2019s orders, adverts, traffic and prices of the last 30 to 60 days \u00b7 the management calculator',
+      flow: [
+        { k: 'auto', t: 'Opening an account reads eBay', d: 'Every running and scheduled promotion of the account is read from eBay and opened for its member listings (kept 15 minutes; \u201cRead eBay again\u201d reads afresh). If eBay cannot be read, the listings are shown but nothing can be played.' },
+        { k: 'auto', t: 'Each listing gets its sums', d: 'Price (the full price is worked back when eBay is discounting it in a sale), supplier cost (the sheet\u2019s, else what the orders paid, else the hunt\u2019s), fee category, and its own advert cost an order over the last 30 days. The management calculator says what one order leaves now and at each discount.' },
+        { k: 'check', t: 'Where does the listing stand this month?', d: 'One segment a listing.',
+          outs: [ { a: 'Fix first', b: 'out of stock, no cost on record, or a loss at full price: a task for a person, nothing new switched on' }, { a: 'Price first', b: 'the price itself is the move' }, { a: 'Protect and grow', b: 'a top seller: no sale event' }, { a: 'Sale event', b: 'one of the best-placed 20 of the shop' }, { a: 'Multi-buy', b: 'a second unit adds profit' }, { a: 'Coupon and mix-and-match', b: 'a light discount only' }, { a: 'Adverts and offers only', b: 'too thin for any discount' } ] },
+        { k: 'auto', t: 'Every mechanism is marked keep, add, change or stop', d: 'Against what eBay shows now: the sale, the multi-buy ladder, the private coupon, the buy-any-2 discount, watcher offers, the price. The advert is shown and never moved from here.' },
+        { k: 'person', t: 'You press a play', d: 'Price revision \u00b7 Sale event \u00b7 Multi-buy ladder \u00b7 Private coupon for past buyers \u00b7 Buy any 2 in the shop \u00b7 Offers to watchers. With listings ticked, the play covers the ticked ones; with none ticked, every listing it has work for.' },
+        { k: 'auto', t: 'The exact steps are shown first', d: 'In the order they would go to eBay. Nothing has been sent.' },
+        { k: 'check', t: 'Has this play been proved on eBay?', d: 'A play must go through on one listing before it may run on many.',
+          outs: [ { a: 'Not yet', b: '\u201cTest on one listing\u201d: the listing that sells the least, or the one you ticked. A test coupon is paused again (removed, where eBay will not pause one that has not started) and nobody is e-mailed; a test order discount is removed again' }, { a: 'Proved', b: 'the Authorise button opens for the whole list' } ] },
+        { k: 'person', t: 'You authorise', d: 'The plan is worked once more from eBay as it stands that minute, the steps are written down, and the sending starts.' },
+        { k: 'auto', t: 'The portal sends step by step', d: 'One step after another. A step that depends on an earlier one (a ladder put back after it was taken down) is not sent if the earlier one did not go through. A step is marked before eBay is called, so nothing is ever sent twice. With the page closed, the two-minute job finishes the run.' },
+        { k: 'auto', t: 'eBay is read again', d: 'The table shows what now stands, and the run with eBay\u2019s own words stays under \u201cPlays sent from this page\u201d.' }
+      ],
+      bullets: [
+        { h: 'Rules the plan is worked by', items: [
+          'What a listing plays in is read from <b>eBay itself</b>, never from the hourly copy.',
+          'Every sum is the <b>management calculator\u2019s</b>, with the listing\u2019s own advert cost an order in it. No supplier cost on record = no discount offered.',
+          '<b>Floor</b>: no discount where an order would then leave under \u00a31.00.',
+          'A <b>sale and a multi-buy both apply</b> to the same order, so a listing is never in both. A listing in a sale gets no watcher offer and no coupon.',
+          '<b>Multi-buy</b>: 10 / 12 / 15% for 2 / 3 / 4 units where every step leaves more than the step before; else 5 / 7 / 10%; else none.',
+          '<b>Sale event</b>: at most 20 listings a shop, 15% (20% with room), 7 days. Only listings with 45% or more of the price left before adverts, some demand, live 14 days, price unchanged 14 days. A listing in a sale of under 10%, or listed in a sale eBay applies no discount to, is taken out.',
+          '<b>Top sellers</b> (20 or more sold in 30 days, or on the protected list) get no sale event.',
+          '<b>Private coupon</b>: 10%, listings up to \u00a315, past buyers only, one use each, budget \u00a3100, at most \u00a35 an order, 30 days. <b>Buy any 2</b>: 5% off the order.',
+          '<b>Watcher offers</b>: 5%; 10% for a listing live 30 days with no sale in 30 days; none in a sale, out of stock, or where 5% would leave under the floor. The ten-minute offer job reads these figures.',
+          '<b>Price</b>: a rise of 10% or more in the last 45 days that halved the sales is undone; a loss at full price is lifted to its target (at most 25%); a selling listing under target is lifted by at most 12%. A listing in a sale, a listing with variations and an account whose revisions are off are never repriced here.',
+          'The figures above are the page\u2019s settings (<span class="mono">mk_\u2026</span> rows in the settings table) and can be changed there.' ] },
+        { h: 'What the page never does', items: [
+          'It never switches an advert on or off and never ends a campaign. The PPC rules own the adverts; a listing with no advert is put into a pay-when-it-sells campaign by the hourly gap filler.',
+          'It never sends anything without a signed-in manager\u2019s own press, and never a whole play before that play went through on one listing.',
+          'It never touches a <b>held</b> listing, and never deletes a sale: a sale left with no listing is paused, and where eBay will not pause a sale its end date is brought forward, so its record stays on eBay.',
+          'A multi-buy ladder cannot be edited on eBay once it runs, so changing one listing of it means taking the ladder down and putting it back for the listings that keep it. The steps show this before you authorise.' ] },
+        { h: 'The Market data box', items: [
+          'On this page, <b>Product history</b>, <b>All Account Listings</b> and the <b>Ads command centre</b>. One click, nothing to type.',
+          'The portal searches eBay UK for our listing\u2019s own title in its category, leaves out our own shops, keeps the titles that match (55% and over), opens the closest and takes the one that has <b>sold the most</b>. About ten eBay reads, once a listing a week.',
+          'The brief is the Product Hunt page\u2019s own: their delivered price, their purchase history, Terapeak for the main keyword (read by the Terapeak Chrome on the Hafiza account), our cost and our price.',
+          'Another seller of the same product can be chosen with one click; the choice is kept.' ] }
       ] },
 
     { key: 'marketing', label: 'Marketing', checked: '22 Dec 2026',
@@ -41125,6 +41402,521 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       var st = $('mkType');
       if (st) { st.value = MK.type; st.onchange = function () { MK.type = this.value; mkLoad(); }; }
       mkLoad();
+    }
+  };
+})();
+
+/* ---------- view-marketingDesk.js ---------- */
+/* M98M Portal — Marketing strategy (the page marketing is RUN from).
+ * 27 Dec 2026 (owner: "build me a page in the portal on which I can run marketing: the whole list of live listings,
+ * which strategy each one should play in, what the budget is, the price revision with it. All month every listing
+ * plays in some marketing mechanism, none left outside. I select a segment, authorise, and it goes to eBay by
+ * itself. Keep in front what each listing is ALREADY playing in. And under each listing the Product Hunt research
+ * of its best competitor, on one click").
+ * The page draws what the Engine sends and works no figure of its own. One account at a time is on the table (the
+ * plan is worked from what eBay itself says is running on that account, read live); every account stands in the
+ * row of click boxes above it with its own counts. A play is first shown as the exact list of steps that would go
+ * to eBay, then proved on ONE listing, and only then may be authorised for every listing it has work for. Nothing
+ * on this page moves an advert: the PPC rules own the adverts.
+ * Engine: mkBoard · mkApply · mkRun · mkHold · mkMarket (through MKT_BOX, view-aa-marketBox.js). */
+(function () {
+  'use strict';
+
+  var MK_ROLES = ['Management', 'Ops Head'];
+  var MK = { accounts: null, acct: '', boards: {}, seg: 'all', flt: '', q: '', sel: {}, open: {}, shown: 40, stage: null, run: null, runT: null, runs: null, qT: null, err: '', seq: 0 };
+  var MK_SEGS = [['all', 'All listings'], ['fix', 'Fix first'], ['price', 'Price first'], ['protect', 'Protect and grow'], ['sale', 'Sale event'], ['multibuy', 'Multi-buy'], ['coupon', 'Coupon and mix-and-match'], ['thin', 'Adverts and offers only']];
+  var MK_SEG_SAY = {
+    fix: 'Out of stock, no supplier cost on record, or losing money at full price. Nothing new is switched on until the task on the row is done.',
+    price: 'The price itself is the first move: a rise that was followed by a fall in sales is undone, or a price too low for its costs is lifted.',
+    protect: 'The top sellers. No sale event is put on them; a ladder, the private coupon and the buy-any-2 discount grow the order size.',
+    sale: 'Room in the price and buyers already looking: these take the places in the sale event, the best placed first.',
+    multibuy: 'A second unit adds profit, so the ladder is the main mechanism here.',
+    coupon: 'A light discount only: the private coupon for past buyers and the buy-any-2 discount.',
+    thin: 'Too little is left on an order for any discount. They stay on their adverts, and on watcher offers where those still pay.' };
+  var MK_PLAYS = [
+    ['price', 'Price revision', 'Sets the new price on eBay, listing by listing. eBay\u2019s own price is read first and the change is refused if it is not the price this plan was worked from.'],
+    ['sale', 'Sale event', 'Takes listings out of sales that do nothing and starts one real sale event on the best-placed listings.'],
+    ['multibuy', 'Multi-buy ladder', 'Adds, changes or removes the quantity discount. Costs nothing unless a buyer takes two or more.'],
+    ['coupon', 'Private coupon for past buyers', 'One coupon an account, e-mailed by eBay to the shop\u2019s past buyers. Only they can use it, once.'],
+    ['bundle', 'Buy any 2 in the shop', 'An order discount across the shop: it pays only when a buyer adds a second item.'],
+    ['offer', 'Offers to watchers', 'Sets, listing by listing, the percent the ten-minute offer job sends to watchers, or none.']];
+  var MK_MECH = { ads: 'Advert', price: 'Price', sale: 'Sale', multibuy: 'Multi-buy', coupon: 'Coupon', bundle: 'Buy any 2', offer: 'Watcher offers' };
+  var MK_ACT = { keep: 'Keep', add: 'Add', change: 'Change', stop: 'Stop', auto: 'By itself' };
+
+  VIEW_CSS.push(
+    '.mk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.mk-box{padding:7px 13px;border-radius:10px;border:1px solid var(--gold-line);font-weight:800;font-size:12px;cursor:pointer;color:var(--text-2);background:transparent;user-select:none;line-height:1.35;text-align:left}' +
+    '.mk-box:hover{color:var(--text)}.mk-box.on{color:var(--gold-a);border-color:var(--gold-a);background:rgba(212,175,55,.12)}' +
+    '.mk-box small{display:block;font-weight:600;font-size:10.5px;color:var(--text-3)}.mk-box.on small{color:var(--text-2)}' +
+    '.mk-box b{font-weight:800;color:var(--text)}' +
+    '.mk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}' +
+    '.mk-tile{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0}' +
+    '.mk-tile .n{font-size:22px;font-weight:800;color:var(--text);line-height:1.1}.mk-tile .l{font-size:11px;color:var(--text-3);font-weight:700;margin-top:3px;line-height:1.35}' +
+    '.mk-h{margin:18px 0 8px;font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
+    '.mk-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
+    '.mk-plays{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}' +
+    '.mk-play{border:1px solid var(--gold-line);border-radius:12px;padding:12px;background:var(--panel);display:flex;flex-direction:column;gap:7px;min-width:0}' +
+    '.mk-play h5{margin:0;font-size:13.5px;font-weight:800;color:var(--text)}' +
+    '.mk-play .c{font-size:12px;color:var(--text-2);font-weight:700;line-height:1.5}.mk-play .c b{color:var(--text)}' +
+    '.mk-play .s{font-size:11px;color:var(--text-3);font-weight:600;line-height:1.45}' +
+    '.mk-play .b{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}' +
+    '.mk-btn{padding:6px 11px;border-radius:8px;border:1px solid rgba(127,127,127,.4);background:transparent;color:var(--text-2);font-weight:800;font-size:11.5px;cursor:pointer;line-height:1.3}' +
+    '.mk-btn:hover{color:var(--text);border-color:var(--gold-a)}.mk-btn[disabled]{opacity:.45;cursor:not-allowed}' +
+    '.mk-btn.go{border-color:var(--gold-a);color:var(--gold-ink);background:linear-gradient(180deg,var(--gold-a),var(--gold-b))}' +
+    '.mk-i{font-size:11.5px;color:var(--text-2);line-height:1.55}.mk-i summary{cursor:pointer;font-weight:700;color:var(--text-2);list-style:none}.mk-i summary::-webkit-details-marker{display:none}' +
+    '.mk-i>div{margin-top:6px;border:1px solid rgba(127,127,127,.25);border-radius:10px;padding:10px 12px}.mk-i ul{margin:4px 0 0;padding-left:18px}.mk-i li{margin:3px 0}' +
+    '.mk-warn{border:1px solid var(--warn);background:var(--warn-soft);color:var(--text);border-radius:10px;padding:9px 12px;font-size:12px;font-weight:700;margin:10px 0;line-height:1.5}' +
+    '.mk-stage{border:1px solid var(--gold-a);border-radius:14px;padding:14px;margin:12px 0;background:var(--panel)}' +
+    '.mk-stage h5{margin:0 0 4px;font-size:14px;font-weight:800;color:var(--text)}.mk-stage .sub{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5;margin-bottom:8px}' +
+    '.mk-step{display:flex;gap:9px;align-items:flex-start;padding:6px 0;border-top:1px solid rgba(127,127,127,.16);font-size:12px;color:var(--text);line-height:1.45}' +
+    '.mk-step .i{flex:0 0 74px;font-weight:800;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;padding-top:2px;color:var(--text-3)}' +
+    '.mk-step.ok .i{color:var(--ok)}.mk-step.failed .i,.mk-step.skipped .i{color:var(--bad)}.mk-step.sending .i{color:var(--gold-a)}' +
+    '.mk-step .t{min-width:0;flex:1 1 auto}.mk-step .t small{display:block;color:var(--text-2);font-weight:600;overflow-wrap:anywhere}.mk-step.failed .t small{color:var(--bad)}' +
+    '.mk-tbl{width:100%;min-width:0 !important;border-collapse:collapse;table-layout:fixed}' +
+    '.mk-tbl th{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);font-weight:800;text-align:left;padding:7px 8px;border-bottom:1px solid var(--gold-line);white-space:normal;line-height:1.3;vertical-align:bottom}' +
+    '.mk-tbl td{padding:9px 8px;border-bottom:1px solid rgba(127,127,127,.16);vertical-align:top;font-size:12px;color:var(--text);overflow-wrap:anywhere;min-width:0}' +
+    '.mk-tbl tr.mk-sub>td{background:rgba(127,127,127,.05);border-bottom:1px solid rgba(127,127,127,.16)}' +
+    '.mk-it{display:flex;gap:9px;min-width:0}.mk-it img{flex:0 0 46px;width:46px;height:46px;border-radius:8px;object-fit:cover;border:1px solid rgba(127,127,127,.25);background:rgba(127,127,127,.08)}' +
+    '.mk-it a{color:var(--text);font-weight:700;text-decoration:none}.mk-it a:hover{text-decoration:underline}' +
+    '.mk-it .m{font-size:10.5px;color:var(--text-3);font-weight:600;margin-top:2px}' +
+    '.mk-chips{display:flex;flex-wrap:wrap;gap:4px}' +
+    '.mk-chip{font-size:10.5px;font-weight:700;border:1px solid rgba(127,127,127,.3);border-radius:7px;padding:2px 7px;color:var(--text-2);line-height:1.4;white-space:normal;overflow-wrap:anywhere;max-width:100%}' +
+    '.mk-chip b{font-weight:800;text-transform:uppercase;font-size:9.5px;letter-spacing:.05em;margin-right:4px}' +
+    '.mk-chip.add{border-color:var(--ok);color:var(--text)}.mk-chip.add b{color:var(--ok)}' +
+    '.mk-chip.change{border-color:var(--gold-a);color:var(--text)}.mk-chip.change b{color:var(--gold-a)}' +
+    '.mk-chip.stop{border-color:var(--bad);color:var(--text)}.mk-chip.stop b{color:var(--bad)}' +
+    '.mk-chip.keep b,.mk-chip.auto b{color:var(--text-3)}' +
+    '.mk-chip.seg{border-color:var(--gold-line);color:var(--gold-a)}.mk-chip.task{border-color:var(--warn);color:var(--warn)}' +
+    '.mk-nums{font-size:11.5px;color:var(--text-2);line-height:1.6;font-weight:600}.mk-nums b{color:var(--text)}' +
+    '.mk-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;align-items:center}' +
+    '.mk-why{width:100%;min-width:0 !important;border-collapse:collapse;table-layout:fixed}.mk-why td{border:0;border-top:1px solid rgba(127,127,127,.14);padding:6px 6px;font-size:11.5px;vertical-align:top}' +
+    '.mk-why tr:first-child td{border-top:0}.mk-why .k{font-weight:800;color:var(--text-2);width:13%}.mk-why .a{width:9%}.mk-why .x{width:30%;color:var(--text-2)}.mk-why .y{color:var(--text-2);line-height:1.5}' +
+    '.mk-task{margin:6px 0 0;padding:7px 10px;border:1px solid var(--warn);border-radius:9px;font-size:11.5px;color:var(--text);line-height:1.5}' +
+    '.mk-find{padding:6px 10px;border-radius:8px;border:1px solid rgba(127,127,127,.35);background:transparent;color:var(--text);font-size:12px;min-width:180px}' +
+    '.mk-muted{font-size:11.5px;color:var(--text-3);font-weight:600;line-height:1.5}' +
+    '@media (max-width:1100px){.mk-tbl thead{display:none}.mk-tbl,.mk-tbl tbody,.mk-tbl tr,.mk-tbl td{display:block;width:auto}.mk-tbl td{border-bottom:0;padding:4px 6px}.mk-tbl tr{border-bottom:1px solid rgba(127,127,127,.2);padding:8px 0}}'
+  );
+
+  function mkA(v) { return esc(v == null ? '' : v); }
+  function mkMoney(v) { var n = Number(v); if (!isFinite(n)) { return '\u2014'; } return (n < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(n).toFixed(2); }
+  function mkWhen(iso) {
+    var t = Date.parse(iso || ''); if (!t) { return ''; }
+    try { return new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(iso).slice(0, 16).replace('T', ' '); }
+  }
+  function mkB() { var b = MK.boards[MK.acct]; return b && b.data ? b.data : null; }
+  function mkMech(r, k) { var m = r.mech || [], i; for (i = 0; i < m.length; i++) { if (m[i].k === k) { return m[i]; } } return null; }
+  function mkHasWork(r, k) { var m = mkMech(r, k); return !!(m && !r.hold && (m.act === 'add' || m.act === 'change' || m.act === 'stop')); }
+  function mkChanges(r) { var n = 0; (r.mech || []).forEach(function (m) { if (m.act === 'add' || m.act === 'change' || m.act === 'stop') { n++; } }); return r.hold ? 0 : n; }
+  function mkSelIds() { var B = mkB(), out = []; if (!B) { return out; } B.rows.forEach(function (r) { if (MK.sel[r.id]) { out.push(r.id); } }); return out; }
+
+  /* ---------- reading ---------- */
+  function mkLoad(acct, again, quiet) {
+    var b = MK.boards[acct] || (MK.boards[acct] = { data: null, err: '', loading: false, seq: 0 }), seq = ++b.seq;
+    b.loading = true; if (!quiet) { b.err = ''; }
+    mkPaintFleet(); if (acct === MK.acct && !b.data) { mkPaintBody(); }
+    return api('mkBoard', again ? { account: acct, again: 1 } : { account: acct }).then(function (d) {
+      if (seq !== b.seq) { return; }
+      b.loading = false; b.err = ''; b.data = d || null;
+    }, function (e) {
+      if (seq !== b.seq) { return; }
+      b.loading = false; b.err = String((e && e.message) || 'no answer');
+    }).then(function () {
+      if (!$('mkRoot')) { return; }
+      mkPaintFleet();
+      if (acct === MK.acct) { mkPaintBody(); }
+    });
+  }
+  function mkStart() {
+    var seq = ++MK.seq;
+    MK.err = '';
+    api('mkBoard', {}).then(function (d) {
+      if (seq !== MK.seq || !$('mkRoot')) { return; }
+      MK.accounts = (d && d.accounts) || [];
+      var saved = ''; try { saved = localStorage.getItem('mk_acct') || ''; } catch (e) { saved = ''; }
+      if (MK.accounts.indexOf(MK.acct) < 0) { MK.acct = MK.accounts.indexOf(saved) >= 0 ? saved : (MK.accounts[0] || ''); }
+      mkPaintFleet(); mkPaintBody();
+      /* the open account first, then the others one after another, so every account's counts stand in its click box */
+      var rest = MK.accounts.filter(function (a) { return a !== MK.acct; }), chain = MK.acct ? mkLoad(MK.acct, false) : Promise.resolve();
+      rest.forEach(function (a) { chain = chain.then(function () { if (seq === MK.seq && $('mkRoot')) { return mkLoad(a, false, true); } }); });
+      mkRunsLoad();
+    }, function (e) {
+      if (seq !== MK.seq) { return; }
+      MK.err = String((e && e.message) || 'no answer'); mkPaintBody();
+    });
+  }
+  function mkRunsLoad() {
+    if (!MK.acct) { return; }
+    var acct = MK.acct;
+    api('mkRun', { account: acct }).then(function (d) { if (acct === MK.acct) { MK.runs = (d && d.runs) || []; mkPaintLog(); } }, function () { /* the log is not the page */ });
+  }
+
+  /* ---------- the row of accounts ---------- */
+  function mkPaintFleet() {
+    var host = $('mkFleet'); if (!host) { return; }
+    if (!MK.accounts) { host.innerHTML = ''; return; }
+    host.innerHTML = MK.accounts.map(function (a) {
+      var b = MK.boards[a] || {}, d = b.data, sub;
+      if (d) { var ch = 0; d.rows.forEach(function (r) { ch += mkChanges(r); }); sub = d.rows.length + ' listings \u00b7 ' + ch + ' change' + (ch === 1 ? '' : 's') + ' waiting' + (d.blocked ? ' \u00b7 eBay not read' : ''); }
+      else if (b.err) { sub = 'could not be read'; }
+      else { sub = b.loading ? 'reading\u2026' : 'waiting its turn'; }
+      return '<button type="button" class="mk-box' + (a === MK.acct ? ' on' : '') + '" data-mk="acct" data-v="' + mkA(a) + '">' + mkA(a) + '<small>' + mkA(sub) + '</small></button>';
+    }).join('');
+  }
+
+  /* ---------- the body of the open account ---------- */
+  function mkRowsShown(B) {
+    var q = MK.q.toLowerCase().trim();
+    return B.rows.filter(function (r) {
+      if (MK.seg !== 'all' && r.seg !== MK.seg) { return false; }
+      if (MK.flt === 'change' && !mkChanges(r)) { return false; }
+      if (MK.flt === 'task' && !(r.tasks || []).length) { return false; }
+      if (MK.flt === 'hold' && !r.hold) { return false; }
+      if (MK.flt === 'none' && mkInDiscount(r)) { return false; }
+      if (MK.flt === 'tick' && !MK.sel[r.id]) { return false; }
+      if (q && String(r.t || '').toLowerCase().indexOf(q) < 0 && String(r.id).indexOf(q) < 0) { return false; }
+      return true;
+    }).sort(function (a, b) { return (b.u30 - a.u30) || ((b.v30 || 0) - (a.v30 || 0)) || (a.id < b.id ? -1 : 1); });
+  }
+  function mkInDiscount(r) { var c = r.cur || {}; return !!(c.sale || c.mb || c.od || c.coupon || Number(c.offer) > 0); }
+  function mkAfterDiscount(r) { return (r.mech || []).some(function (m) { return m.k !== 'ads' && m.k !== 'price' && m.act !== 'stop' && (m.k !== 'offer' || !/^No offers/.test(m.to || m.now || '')); }); }
+
+  function mkPaintBody() {
+    var host = $('mkBody'); if (!host) { return; }
+    if (MK.err) { host.innerHTML = '<div class="mk-warn">The page could not be opened: ' + mkA(MK.err) + '. <button type="button" class="mk-btn" data-mk="restart">Try again</button></div>'; return; }
+    if (!MK.accounts) { host.innerHTML = '<div class="spinner" style="margin:30px auto"></div>'; return; }
+    if (!MK.accounts.length) { host.innerHTML = '<div class="mk-warn">No eBay account is connected to the Engine.</div>'; return; }
+    var b = MK.boards[MK.acct] || {}, B = b.data;
+    if (!B) {
+      host.innerHTML = b.err ? '<div class="mk-warn">' + mkA(MK.acct) + ' could not be read: ' + mkA(b.err) + '. <button type="button" class="mk-btn" data-mk="again">Try again</button></div>'
+        : '<div class="mk-muted" style="margin:24px 0"><span class="spinner" style="width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px"></span>Reading ' + mkA(MK.acct) + ': its live listings, its sales and adverts of the last 30 days, and every sale, ladder, coupon and discount eBay says is running on it.</div>';
+      return;
+    }
+    host.innerHTML =
+      (B.blocked ? '<div class="mk-warn">' + mkA(B.blocked) + '</div>' : '') +
+      (b.err ? '<div class="mk-warn">The last reading did not arrive (' + mkA(b.err) + '). This is the reading before it.</div>' : '') +
+      '<div class="mk-tiles" id="mkTiles"></div>' +
+      '<div class="mk-h">Plays <span>each one is shown step by step first, proved on one listing, then authorised for all</span></div>' +
+      '<div class="mk-plays" id="mkPlays"></div><div id="mkStage"></div>' +
+      '<div class="mk-h">Listings <span id="mkCount"></span></div>' +
+      '<div class="mk-row" id="mkSegs" style="margin-bottom:8px"></div>' +
+      '<div class="mk-row" id="mkFlts" style="margin-bottom:6px"></div>' +
+      '<div class="mk-muted" id="mkSegSay" style="margin-bottom:8px"></div>' +
+      '<div id="mkTable"></div>' +
+      '<details class="mk-i" style="margin-top:16px" data-mkk="promos"' + (MK.open['#promos'] ? ' open' : '') + '><summary title="click to read">\u24d8 What eBay says is running on ' + mkA(MK.acct) + ' (' + (B.promos || []).length + ')</summary><div id="mkPromos"></div></details>' +
+      '<details class="mk-i" style="margin-top:8px" data-mkk="log"' + (MK.open['#log'] ? ' open' : '') + '><summary title="click to read">\u24d8 Plays sent from this page</summary><div id="mkLog"></div></details>' +
+      '<details class="mk-i" style="margin-top:8px" data-mkk="month"' + (MK.open['#month'] ? ' open' : '') + '><summary title="click to read">\u24d8 The month on this account</summary><div>' + mkMonthHtml(B) + '</div></details>' +
+      '<details class="mk-i" style="margin-top:8px" data-mkk="rules"' + (MK.open['#rules'] ? ' open' : '') + '><summary title="click to read">\u24d8 Rules of this page</summary><div>' + mkRulesHtml(B) + '</div></details>';
+    mkPaintTiles(); mkPaintPlays(); mkPaintStage(); mkPaintSegs(); mkPaintTable(); mkPaintPromos(); mkPaintLog();
+  }
+  function mkPaintTiles() {
+    var host = $('mkTiles'), B = mkB(); if (!host || !B) { return; }
+    var n = B.rows.length, now = 0, after = 0, ch = 0, tasks = 0, held = 0;
+    B.rows.forEach(function (r) { if (mkInDiscount(r)) { now++; } if (mkAfterDiscount(r)) { after++; } ch += mkChanges(r); if ((r.tasks || []).length) { tasks++; } if (r.hold) { held++; } });
+    var tile = function (v, l) { return '<div class="mk-tile"><div class="n">' + v + '</div><div class="l">' + l + '</div></div>'; };
+    host.innerHTML = tile(n, 'live listings on ' + mkA(MK.acct)) +
+      tile(now, 'in a sale, ladder, coupon, discount or watcher offer now') +
+      tile(n - now, 'on an advert only, or on nothing, now') +
+      tile(after, 'in one of those once the plan is played') +
+      tile(ch, 'changes waiting for your authorisation') +
+      tile(tasks, 'listings with a task for a person') +
+      (held ? tile(held, 'held by you: left exactly as they are') : '');
+  }
+
+  /* ---------- the plays ---------- */
+  function mkPlayRows(B, k) {
+    var ids = mkSelIds(), pick = ids.length ? MK.sel : null;
+    return B.rows.filter(function (r) { return mkHasWork(r, k) && (!pick || pick[r.id]); });
+  }
+  function mkPaintPlays() {
+    var host = $('mkPlays'), B = mkB(); if (!host || !B) { return; }
+    var ticked = mkSelIds().length, proven = (B.cfg && B.cfg.proven) || {};
+    host.innerHTML = MK_PLAYS.map(function (P) {
+      var k = P[0], rows = mkPlayRows(B, k), a = 0, c = 0, s = 0, extra = '';
+      rows.forEach(function (r) { var m = mkMech(r, k); if (m.act === 'add') { a++; } else if (m.act === 'change') { c++; } else { s++; } });
+      if (k === 'sale') {
+        var cost = 0, need = 0, nn = 0;
+        rows.forEach(function (r) { var m = mkMech(r, k); if (m.n && m.act !== 'stop') { cost += Number(m.n.cost) || 0; if (m.n.need != null) { need += Number(m.n.need); nn++; } } });
+        if (nn) { extra = 'At the pace of the last 30 days the event gives away about ' + mkMoney(cost) + ' of discount. Orders on these listings must rise about ' + Math.round(need / nn) + '% for the same profit.'; }
+      } else if (k === 'coupon' && a) { extra = 'Budget \u00a3100 (eBay\u2019s lowest), at most \u00a35 off an order, one use a buyer, ' + ((B.cfg && B.cfg.coupon_days) || 30) + ' days. Playing it on the whole list e-mails the shop\u2019s past buyers.'; }
+      else if (k === 'offer' && rows.length) { var none = 0, ten = 0; rows.forEach(function (r) { var m = mkMech(r, k), p = Number(m.n && m.n.pct) || 0; if (!p) { none++; } else if (p === 10) { ten++; } }); extra = none + ' get none, ' + ten + ' get 10%, the rest 5%. Nothing is sent to eBay by this play itself: the ten-minute job uses the new figures.'; }
+      else if (k === 'price' && B.acct && B.acct.rev_blocked) { extra = 'Price revisions are switched off for this account.'; }
+      var pv = proven[k] || '', needsTest = k !== 'offer' && !pv;
+      var state = k === 'offer' ? '' : pv ? 'Proved on eBay: ' + mkA(pv) : 'Not proved on eBay yet: run it on one listing first.';
+      return '<div class="mk-play"><h5>' + mkA(P[1]) + '</h5>' +
+        '<div class="c">' + (rows.length ? '<b>' + rows.length + '</b> listing' + (rows.length === 1 ? '' : 's') + (ticked ? ' of the ' + ticked + ' ticked' : '') + ': ' + [a ? a + ' to add' : '', c ? c + ' to change' : '', s ? s + ' to stop' : ''].filter(Boolean).join(', ') : (ticked ? 'Nothing to do among the ' + ticked + ' ticked.' : 'Nothing to do: every listing already stands where its plan puts it.')) + '</div>' +
+        '<div class="s">' + mkA(P[2]) + (extra ? ' ' + mkA(extra) : '') + '</div>' +
+        (state ? '<div class="s">' + state + '</div>' : '') +
+        '<div class="b">' +
+          (k !== 'offer' ? '<button type="button" class="mk-btn" data-mk="test" data-v="' + k + '"' + (rows.length && !B.blocked ? '' : ' disabled') + '>Test on one listing</button>' : '') +
+          '<button type="button" class="mk-btn' + (needsTest ? '' : ' go') + '" data-mk="play" data-v="' + k + '"' + (rows.length && !B.blocked ? '' : ' disabled') + '>' + (needsTest ? 'Show the steps for all ' + rows.length : 'Play on ' + rows.length + ' listing' + (rows.length === 1 ? '' : 's')) + '</button>' +
+        '</div></div>';
+    }).join('');
+  }
+  /* the listing a test runs on: the one ticked listing when exactly one is ticked, else the listing that sells the
+     least among those the play has work for (the least at risk), an "add" before a change */
+  function mkTestPick(B, k) {
+    var ids = mkSelIds(), rows = B.rows.filter(function (r) { return mkHasWork(r, k); });
+    if (ids.length === 1) { var one = rows.filter(function (r) { return r.id === ids[0]; })[0]; if (one) { return { row: one, own: true }; } }
+    var rank = function (r) { var m = mkMech(r, k); return (m.act === 'add' ? 0 : m.act === 'stop' ? 1 : 2) * 100000 + (r.prot ? 50000 : 0) + (Number(r.u30) || 0); };
+    rows.sort(function (x, y) { return rank(x) - rank(y); });
+    return rows.length ? { row: rows[0], own: false } : null;
+  }
+  function mkPreview(k, test) {
+    var B = mkB(); if (!B) { return; }
+    var items, pick = null;
+    if (test) { pick = mkTestPick(B, k); if (!pick) { toast('No listing has work for this play.'); return; } items = [pick.row.id]; }
+    else { items = mkSelIds(); }
+    MK.stage = { play: k, test: !!test, items: items, pick: pick, loading: true, dry: null, err: '', sending: false };
+    mkPaintStage();
+    var st = MK.stage, acct = MK.acct;
+    api('mkApply', { account: acct, play: k, items: items, test: test ? 1 : 0, dry: 1 }).then(function (d) { st.loading = false; st.dry = d || {}; }, function (e) { st.loading = false; st.err = String((e && e.message) || 'no answer'); })
+      .then(function () { if (MK.stage === st && acct === MK.acct) { mkPaintStage(); var el = $('mkStage'); if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} } } });
+  }
+  function mkSend() {
+    var st = MK.stage, acct = MK.acct; if (!st || !st.dry || st.sending) { return; }
+    st.sending = true; st.err = ''; mkPaintStage();
+    api('mkApply', { account: acct, play: st.play, items: st.items, test: st.test ? 1 : 0, confirm: 'PLAY' }).then(function (d) {
+      if (MK.stage !== st) { return; }
+      MK.stage = null; MK.run = { id: d.run_id, acct: acct, play: st.play, test: st.test, data: null, err: '', skipped: d.skipped || [] };
+      mkPaintStage(); mkRunPoll();
+    }, function (e) { st.sending = false; st.err = String((e && e.message) || 'no answer'); if (MK.stage === st) { mkPaintStage(); } });
+  }
+  function mkRunPoll() {
+    var R = MK.run; if (!R) { return; }
+    clearTimeout(MK.runT);
+    api('mkRun', { run_id: R.id }).then(function (d) { R.data = d || null; R.err = ''; }, function (e) { R.err = String((e && e.message) || 'no answer'); }).then(function () {
+      if (MK.run !== R) { return; }
+      mkPaintStage();
+      var done = R.data && R.data.run && R.data.run.state !== 'running';
+      if (!done) { if ($('mkRoot')) { MK.runT = setTimeout(mkRunPoll, 2500); } return; }
+      /* the play is over: eBay is read again so the table shows what now stands */
+      if (!R.reloaded) { R.reloaded = true; MK.sel = {}; mkLoad(R.acct, true, true); mkRunsLoad(); }
+    });
+  }
+  function mkPlayName(k) { var i; for (i = 0; i < MK_PLAYS.length; i++) { if (MK_PLAYS[i][0] === k) { return MK_PLAYS[i][1]; } } return k; }
+  function mkPaintStage() {
+    var host = $('mkStage'); if (!host) { return; }
+    var st = MK.stage, R = MK.run, h = '';
+    if (st) {
+      h = '<div class="mk-stage"><h5>' + mkA(mkPlayName(st.play)) + (st.test ? ' \u00b7 test on one listing' : '') + ' \u00b7 ' + mkA(MK.acct) + '</h5>';
+      if (st.test && st.pick) { h += '<div class="sub">Test listing: <b>' + mkA(st.pick.row.t) + '</b> (' + mkA(st.pick.row.id) + '). ' + (st.pick.own ? 'The one you ticked.' : 'Chosen because it sells the least of the listings this play has work for, so the least is at risk. Tick one listing yourself to test on that one instead.') + '</div>'; }
+      if (st.loading) { h += '<div class="mk-muted"><span class="spinner" style="width:15px;height:15px;display:inline-block;vertical-align:middle;margin-right:8px"></span>Working out the exact steps\u2026</div>'; }
+      else if (st.dry) {
+        var steps = st.dry.steps || [];
+        h += '<div class="sub">' + (steps.length ? 'These ' + steps.length + ' step' + (steps.length === 1 ? '' : 's') + ' go to eBay in this order. Nothing has been sent yet. When you authorise, the plan is worked once more from eBay as it stands that minute, so a step can differ if something changed meanwhile.' : 'There is nothing to send for this choice.') + '</div>';
+        h += steps.map(function (s, i) { return '<div class="mk-step"><div class="i">Step ' + (i + 1) + '</div><div class="t">' + mkA(s.say) + (s.dep ? '<small>only if step ' + s.dep + ' goes through</small>' : '') + '</div></div>'; }).join('');
+        (st.dry.skipped || []).forEach(function (x) { h += '<div class="mk-step skipped"><div class="i">Left out</div><div class="t">' + mkA(x) + '</div></div>'; });
+        if (st.test && st.play === 'coupon') { h += '<div class="sub" style="margin-top:8px">The test coupon is paused again straight away (removed, if eBay will not pause a coupon that has not started) and nobody is e-mailed.</div>'; }
+        if (st.test && st.play === 'bundle') { h += '<div class="sub" style="margin-top:8px">The test discount is removed again straight away.</div>'; }
+        if (!st.test && !st.dry.proven) { h += '<div class="mk-warn" style="margin-bottom:0">This play has not been proved on eBay yet. Run \u201cTest on one listing\u201d first; when that goes through, this button opens.</div>'; }
+      }
+      if (st.err) { h += '<div class="mk-warn" style="margin-bottom:0">' + mkA(st.err) + '</div>'; }
+      var can = st.dry && (st.dry.steps || []).length && (st.test || st.dry.proven) && !st.sending;
+      var label = st.sending ? 'Sending\u2026' : st.test ? 'Authorise this test: send to eBay' : (st.play === 'coupon' ? 'Authorise: create the coupon and e-mail it to past buyers' : 'Authorise: send these steps to eBay');
+      h += '<div class="mk-row" style="margin-top:12px"><button type="button" class="mk-btn go" data-mk="send"' + (can ? '' : ' disabled') + '>' + label + '</button><button type="button" class="mk-btn" data-mk="cancel">Close without sending</button></div></div>';
+    } else if (R) {
+      var run = R.data && R.data.run, steps2 = (R.data && R.data.steps) || [], done = run && run.state !== 'running';
+      h = '<div class="mk-stage"><h5>' + mkA(mkPlayName(R.play)) + (R.test ? ' \u00b7 test' : '') + ' \u00b7 ' + mkA(R.acct) + ' \u00b7 run ' + mkA(R.id) + '</h5>' +
+        '<div class="sub">' + (!run ? 'Starting\u2026' : done ? (Number(run.failed) ? Number(run.ok) + ' of ' + run.total + ' steps went through; ' + run.failed + ' did not. eBay\u2019s own words are under each.' : 'All ' + run.total + ' step' + (Number(run.total) === 1 ? '' : 's') + ' went through.' + (R.test ? ' This play is now proved on eBay and can be played on every listing it has work for.' : '')) + ' eBay is being read again for the table below.'
+          : 'Sending to eBay, one step after another. You can leave this page: the portal finishes the run by itself.') + '</div>' +
+        steps2.map(function (s) {
+          var word = s.state === 'ok' ? 'Done' : s.state === 'failed' ? 'Refused' : s.state === 'skipped' ? 'Not sent' : s.state === 'sending' ? 'Sending' : 'Waiting';
+          var note = s.error || [s.seen, s.listings != null ? s.listings + ' listing' + (Number(s.listings) === 1 ? '' : 's') : '', s.dropped ? s.dropped + ' left out by eBay\u2019s own rules' : '', s.code ? 'code ' + s.code : '', s.promotion_id ? 'promotion ' + s.promotion_id : ''].filter(Boolean).join(' \u00b7 ');
+          return '<div class="mk-step ' + mkA(s.state) + '"><div class="i">' + word + '</div><div class="t">' + mkA(s.say) + (note ? '<small>' + mkA(note) + '</small>' : '') + '</div></div>';
+        }).join('') +
+        (R.skipped || []).map(function (x) { return '<div class="mk-step skipped"><div class="i">Left out</div><div class="t">' + mkA(x) + '</div></div>'; }).join('') +
+        (R.err ? '<div class="mk-muted">The run could not be read just now (' + mkA(R.err) + '); trying again.</div>' : '') +
+        (done ? '<div class="mk-row" style="margin-top:12px"><button type="button" class="mk-btn" data-mk="runclose">Close</button></div>' : '') + '</div>';
+    }
+    host.innerHTML = h;
+  }
+
+  /* ---------- segments, filters, the table ---------- */
+  function mkPaintSegs() {
+    var host = $('mkSegs'), fl = $('mkFlts'), say = $('mkSegSay'), B = mkB(); if (!host || !B) { return; }
+    var n = {}; B.rows.forEach(function (r) { n[r.seg] = (n[r.seg] || 0) + 1; });
+    host.innerHTML = MK_SEGS.map(function (s) { return '<button type="button" class="mk-box' + (MK.seg === s[0] ? ' on' : '') + '" data-mk="seg" data-v="' + s[0] + '">' + mkA(s[1]) + ' <b>' + (s[0] === 'all' ? B.rows.length : (n[s[0]] || 0)) + '</b></button>'; }).join('');
+    var ticked = mkSelIds().length;
+    var F = [['', 'Everything'], ['change', 'Has a change waiting'], ['task', 'Has a task'], ['none', 'In no discount now'], ['hold', 'Held'], ['tick', 'Ticked (' + ticked + ')']];
+    fl.innerHTML = F.map(function (f) { return '<button type="button" class="mk-box' + (MK.flt === f[0] ? ' on' : '') + '" data-mk="flt" data-v="' + f[0] + '" style="padding:5px 10px;font-size:11px">' + mkA(f[1]) + '</button>'; }).join('') +
+      '<input type="text" class="mk-find" id="mkFind" placeholder="Find a listing by title or number" value="' + mkA(MK.q) + '">' +
+      '<button type="button" class="mk-btn" data-mk="tickall">Tick all shown</button><button type="button" class="mk-btn" data-mk="untick"' + (ticked ? '' : ' disabled') + '>Untick all</button>';
+    say.textContent = MK.seg === 'all' ? '' : (MK_SEG_SAY[MK.seg] || '');
+    var inp = $('mkFind');
+    if (inp) { inp.oninput = function () { MK.q = this.value; clearTimeout(MK.qT); MK.qT = setTimeout(function () { MK.shown = 40; mkPaintTable(); }, 250); }; }
+  }
+  function mkNowChips(r) {
+    var c = r.cur || {}, out = [], chip = function (t) { out.push('<span class="mk-chip">' + mkA(t) + '</span>'); };
+    if (c.sale) { chip('Sale' + (c.sale.pct ? ' ' + c.sale.pct + '%' : '') + (c.sale.applied === false ? ' \u00b7 no discount applied' : /SCHEDULED/i.test(c.sale.status || '') ? ' \u00b7 not started' : '')); }
+    if (c.mb) { chip('Multi-buy ' + (c.mb.tiers || []).map(function (t) { return t[1]; }).join('/')); }
+    if (c.coupon) { chip('Coupon' + (c.coupon.pct ? ' ' + c.coupon.pct + '%' : '')); }
+    if (c.od) { chip('Order discount' + (c.od.pct ? ' ' + c.od.pct + '%' : '')); }
+    if (Number(c.offer) > 0) { chip('Watcher offers ' + c.offer + '%'); }
+    var ad = c.ad || {};
+    if (ad.cpc_live) { chip('Click advert live'); } else if (ad.cpc_paused) { chip('Click advert paused'); }
+    if (ad.cps) { chip(ad.cps + ' advert'); }
+    if (!ad.cpc_live && !ad.cpc_paused && !ad.cps) { chip('No advert'); }
+    return out.join('');
+  }
+  function mkPlanChips(r) {
+    var first = [], rest = [];
+    (r.mech || []).forEach(function (m) {
+      var html = '<span class="mk-chip ' + mkA(m.act) + '" title="' + mkA(m.why) + '"><b>' + mkA(MK_ACT[m.act] || m.act) + '</b>' + mkA(m.act === 'keep' ? (m.now || MK_MECH[m.k]) : (m.to || MK_MECH[m.k])) + '</span>';
+      if (m.act === 'keep' || m.act === 'auto') { rest.push(html); } else { first.push(html); }
+    });
+    return first.join('') + rest.join('') + ((r.tasks || []).length ? '<span class="mk-chip task">' + r.tasks.length + ' task' + (r.tasks.length === 1 ? '' : 's') + '</span>' : '');
+  }
+  function mkSums(m) {
+    var n = m.n || {}, out = [];
+    if (m.k === 'multibuy' && n.p2 != null) { out.push('1 unit ' + mkMoney(n.p1) + ' \u00b7 2 units ' + mkMoney(n.p2) + ' \u00b7 3 units ' + mkMoney(n.p3) + (n.share != null ? ' \u00b7 ' + n.share + '% of its orders take 2 or more' : '')); }
+    if (m.k === 'sale' && n.pct) { out.push('one order ' + mkMoney(n.p1) + ' \u2192 ' + mkMoney(n.left) + (n.need != null ? ' \u00b7 needs ' + n.need + '% more orders for the same profit' : '') + (n.cost ? ' \u00b7 about ' + mkMoney(n.cost) + ' of discount over the event' : '')); }
+    else if ((m.k === 'sale' || m.k === 'coupon' || m.k === 'bundle' || m.k === 'offer') && n.left != null) { out.push('one order then leaves ' + mkMoney(n.left)); }
+    if (m.k === 'price' && n.to) { out.push(mkMoney(n.from) + ' \u2192 ' + mkMoney(n.to) + ' \u00b7 one order then leaves ' + mkMoney(n.left)); }
+    if (m.k === 'ads' && n.spend30 != null) { out.push('adverts cost ' + mkMoney(n.spend30) + ' in 30 days' + (n.roas != null ? ' \u00b7 ' + Number(n.roas).toFixed(1) + ' back for each \u00a31' : '')); }
+    return out.join(' ');
+  }
+  function mkWhyHtml(r) {
+    var h = '<table class="mk-why"><tbody>' + (r.mech || []).map(function (m) {
+      return '<tr><td class="k">' + mkA(MK_MECH[m.k] || m.k) + '</td><td class="a"><span class="mk-chip ' + mkA(m.act) + '"><b style="margin:0">' + mkA(MK_ACT[m.act] || m.act) + '</b></span></td>' +
+        '<td class="x">' + (m.now ? mkA(m.now) : 'nothing') + (m.to ? ' \u2192 <b style="color:var(--text)">' + mkA(m.to) + '</b>' : '') + '</td>' +
+        '<td class="y">' + mkA(m.why) + (mkSums(m) ? '<br><span style="color:var(--text)">' + mkA(mkSums(m)) + '</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+    if (r.pr) { h += '<div class="mk-muted" style="margin-top:6px">The sums are the management calculator\u2019s: at ' + mkMoney(r.p) + ' with a supplier cost of ' + mkMoney(r.c) + ' (' + mkA(r.cs) + ') one order leaves ' + mkMoney(r.pr.bare) + ' before adverts, ' + mkMoney(r.pr.p1) + ' after this listing\u2019s own adverts of the last 30 days (' + mkMoney(r.cpc_u) + ' of clicks an order' + (r.ad_rate ? ', ' + r.ad_rate + '% pay-when-sold fee' : '') + ').' +
+      (r.worst && r.worst.pct ? ' At the deepest discount one order can meet once the plan is played (' + r.worst.pct + '%) it leaves ' + mkMoney(r.worst.left) + '.' : '') + '</div>'; }
+    (r.tasks || []).forEach(function (t) { h += '<div class="mk-task">' + mkA(t) + '</div>'; });
+    return h;
+  }
+  function mkPaintTable() {
+    var host = $('mkTable'), cnt = $('mkCount'), B = mkB(); if (!host || !B) { return; }
+    var rows = mkRowsShown(B), cut = rows.slice(0, MK.shown), box = window.MKT_BOX;
+    if (cnt) { cnt.textContent = rows.length + ' of ' + B.rows.length + ' \u00b7 most sold first \u00b7 eBay read ' + mkWhen(B.promo_at || B.at) + ' UK'; }
+    if (!rows.length) { host.innerHTML = '<div class="mk-muted" style="margin:14px 0">No listing matches these click boxes.</div>'; return; }
+    var h = '<table class="mk-tbl"><colgroup><col style="width:3%"><col style="width:28%"><col style="width:16%"><col style="width:14%"><col style="width:13%"><col style="width:26%"></colgroup>' +
+      '<thead><tr><th></th><th>Listing</th><th>Playing in now</th><th>Last 30 days</th><th>An order leaves</th><th>The plan</th></tr></thead><tbody>';
+    cut.forEach(function (r) {
+      var seg = ''; MK_SEGS.forEach(function (s) { if (s[0] === r.seg) { seg = s[1]; } });
+      var open = !!MK.open[r.id];
+      h += '<tr data-row="' + mkA(r.id) + '"><td><input type="checkbox" data-mk="tick" data-v="' + mkA(r.id) + '"' + (MK.sel[r.id] ? ' checked' : '') + (r.hold ? ' disabled' : '') + '></td>' +
+        '<td><div class="mk-it">' + (r.img ? '<img src="' + mkA(r.img) + '" alt="" loading="lazy">' : '<img alt="">') + '<div style="min-width:0"><a href="https://www.ebay.co.uk/itm/' + mkA(r.id) + '" target="_blank" rel="noopener">' + mkA(r.t) + '</a>' +
+          '<div class="m">' + mkA(r.id) + (r.age != null ? ' \u00b7 live ' + r.age + ' days' : '') + (r.q > 0 ? '' : ' \u00b7 out of stock') + '</div>' +
+          '<div class="mk-chips" style="margin-top:4px"><span class="mk-chip seg">' + mkA(seg) + '</span><span class="mk-chip">' + mkA(r.why) + '</span>' + (r.hold ? '<span class="mk-chip task">Held</span>' : '') + '</div>' +
+          '<div class="mk-acts">' + (box ? box.btn(r.id) : '') + '<button type="button" class="mk-btn" style="padding:4px 9px;font-size:11px" data-mk="hold" data-v="' + mkA(r.id) + '" title="A held listing is left exactly as it is: no play touches it">' + (r.hold ? 'Release' : 'Hold') + '</button></div></div></div></td>' +
+        '<td><div class="mk-chips">' + mkNowChips(r) + '</div></td>' +
+        '<td><div class="mk-nums"><b>' + mkMoney(r.p) + '</b>' + (r.shown && Math.abs(r.shown - r.p) > 0.01 ? ' (' + mkMoney(r.shown) + ' in the sale)' : '') + ' \u00b7 cost ' + (r.c > 0 ? '<b>' + mkMoney(r.c) + '</b>' : 'not on record') +
+          '<br>sold <b>' + r.u30 + '</b> (' + r.prev30 + ' the 30 days before)' + (r.v30 != null ? '<br>' + r.v30 + ' views' : '') + (r.spend30 ? '<br>adverts ' + mkMoney(r.spend30) + (r.u30 ? ' \u00b7 ' + mkMoney(r.cpc_u) + ' of clicks an order' : '') : '') + '</div></td>' +
+        '<td><div class="mk-nums">' + (r.pr ? 'now <b>' + mkMoney(r.pr.now) + '</b>' + (r.worst && r.worst.pct ? '<br>at the deepest discount of the plan (' + r.worst.pct + '%) <b>' + mkMoney(r.worst.left) + '</b>' : '') + '<br>' + r.pr.margin + '% of the price is left before adverts' : 'cannot be worked out without the supplier cost') + '</div></td>' +
+        '<td><div class="mk-chips">' + mkPlanChips(r) + '</div><div class="mk-acts"><button type="button" class="mkb-btn' + (open ? ' on' : '') + '" data-mk="why" data-v="' + mkA(r.id) + '">Why <i>\u25be</i></button></div></td></tr>' +
+        (open ? '<tr class="mk-sub"><td></td><td colspan="5">' + mkWhyHtml(r) + '</td></tr>' : '') +
+        (box ? box.row(r.id, 6) : '');
+    });
+    h += '</tbody></table>';
+    if (rows.length > cut.length) { h += '<div class="mk-row" style="margin-top:10px"><button type="button" class="mk-btn" data-mk="more">Show 40 more (' + (rows.length - cut.length) + ' left)</button></div>'; }
+    host.innerHTML = h;
+    if (box) { box.sync(host); }
+  }
+  function mkPaintPromos() {
+    var host = $('mkPromos'), B = mkB(); if (!host || !B) { return; }
+    var T = { MARKDOWN_SALE: 'Sale', VOLUME_DISCOUNT: 'Multi-buy', ORDER_DISCOUNT: 'Order discount', CODED_COUPON: 'Coupon' };
+    host.innerHTML = (B.promos || []).length ? '<ul>' + B.promos.map(function (p) {
+      return '<li><b>' + mkA(T[p.type] || p.type) + '</b> \u00b7 ' + mkA(p.name) + ' \u00b7 ' + mkA(String(p.status || '').toLowerCase()) + ' \u00b7 ' + (p.any ? 'built by a rule over the shop' : p.n + ' listing' + (p.n === 1 ? '' : 's')) +
+        ((p.tiers || []).length ? ' \u00b7 ' + p.tiers.map(function (t) { return t[0] + '+ ' + t[1] + '%'; }).join(', ') : p.pct ? ' \u00b7 ' + p.pct + '%' : '') + (p.code ? ' \u00b7 code ' + mkA(p.code) : '') + (p.end ? ' \u00b7 ends ' + mkA(mkWhen(p.end)) : '') + (p.read ? '' : ' \u00b7 could not be opened') + '</li>';
+    }).join('') + '</ul>' : 'eBay lists no running or scheduled promotion on this account.';
+  }
+  function mkPaintLog() {
+    var host = $('mkLog'); if (!host) { return; }
+    var runs = MK.runs;
+    host.innerHTML = !runs ? 'Reading\u2026' : !runs.length ? 'Nothing has been played from this page on this account yet.' : '<ul>' + runs.map(function (r) {
+      return '<li>' + mkA(mkWhen(r.at)) + ' \u00b7 <b>' + mkA(mkPlayName(r.play)) + '</b>' + (Number(r.test) ? ' (test)' : '') + ' \u00b7 ' + mkA(r.label) + ' \u00b7 by ' + mkA(r.who) + ' \u00b7 ' +
+        (r.state === 'running' ? 'still sending' : Number(r.failed) ? r.ok + ' of ' + r.total + ' steps went through' : 'all ' + r.total + ' steps went through') +
+        ' <button type="button" class="mk-btn" style="padding:2px 8px;font-size:10.5px" data-mk="runopen" data-v="' + mkA(r.id) + '" data-p="' + mkA(r.play) + '" data-t="' + (Number(r.test) ? 1 : 0) + '">Show the steps</button></li>';
+    }).join('') + '</ul>';
+  }
+  function mkMonthHtml(B) {
+    var C = B.cfg || {};
+    return '<ul>' +
+      '<li><b>All month:</b> the multi-buy ladder, the buy-any-2 discount and watcher offers run without an end date on every listing they pay on. The adverts are run by the PPC rules, and a listing with no advert is put into a pay-when-it-sells campaign by the hourly gap filler.</li>' +
+      '<li><b>The sale event:</b> ' + C.sale_days + ' days at ' + C.sale_pct + '% (' + C.sale_deep_pct + '% where the price carries it) on at most ' + C.sale_max + ' listings of this shop. When it ends those listings rest, and the page then offers the next ' + C.sale_max + ' best-placed listings: a listing whose price moved in the last 14 days is not offered a place.</li>' +
+      '<li><b>The private coupon:</b> ' + C.coupon_days + ' days, e-mailed once to the shop\u2019s past buyers. When it has ended the page offers the next one.</li>' +
+      '<li><b>Every time the page is opened</b> the plan is worked again from eBay as it stands, so a listing that has started or stopped selling moves to the mechanism that now fits it. Nothing is sent without your authorisation.</li></ul>';
+  }
+  function mkRulesHtml(B) {
+    var C = B.cfg || {};
+    return '<ul>' +
+      '<li>What a listing plays in now is read from eBay itself (every running and scheduled sale, ladder, order discount and coupon), not from the portal\u2019s hourly copy. If eBay cannot be read, nothing can be played.</li>' +
+      '<li>Every sum is the management calculator\u2019s own, with the listing\u2019s supplier cost and its own advert cost an order of the last 30 days. A listing with no supplier cost on record is offered no discount.</li>' +
+      '<li>No discount is put on a listing when an order would then leave less than ' + mkMoney(C.floor) + '.</li>' +
+      '<li>A sale and a multi-buy both apply to the same order, so a listing is never in both. A listing in a sale gets no watcher offer and no coupon.</li>' +
+      '<li>Multi-buy: 10 / 12 / 15% for 2 / 3 / 4 units where every step leaves more than the step before; else 5 / 7 / 10%; else none.</li>' +
+      '<li>Sale event: at most ' + C.sale_max + ' listings a shop, ' + C.sale_pct + '% (' + C.sale_deep_pct + '% with room), ' + C.sale_days + ' days; only listings with ' + C.sale_margin + '% or more of the price left before adverts, some demand, live 14 days, price unchanged 14 days; never a top seller. A listing in a sale of under 10%, or listed in a sale that eBay applies no discount to, is taken out.</li>' +
+      '<li>Top sellers (' + C.top_units + ' or more sold in 30 days, or on the protected list) get no sale event.</li>' +
+      '<li>Private coupon: ' + C.coupon_pct + '%, listings up to ' + mkMoney(C.coupon_max_price) + ', past buyers only, one use each. Buy any 2: ' + C.bundle_pct + '% off the order.</li>' +
+      '<li>Watcher offers: 5%; 10% for a listing live 30 days with no sale in 30 days; none where 5% would leave under the floor, in a sale, or out of stock.</li>' +
+      '<li>Price: a rise of 10% or more in the last 45 days that halved the sales is undone; a listing losing money at full price is lifted to its target profit (by at most 25%); a selling listing under its target is lifted by at most 12%. Accounts whose price revisions are switched off are never repriced.</li>' +
+      '<li>A play is proved on ONE listing before it may run on many. A held listing is never touched. Every step sent and eBay\u2019s answer to it is kept under \u201cPlays sent from this page\u201d.</li>' +
+      '<li>This page never switches an advert on or off and never ends a campaign.</li></ul>';
+  }
+
+  /* ---------- clicks ---------- */
+  function mkClick(e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-mk]') : null; if (!el) { return; }
+    var act = el.getAttribute('data-mk'), v = el.getAttribute('data-v') || '', B = mkB();
+    if (act === 'tick') { if (el.checked) { MK.sel[v] = 1; } else { delete MK.sel[v]; } mkPaintPlays(); mkPaintSegs(); return; }
+    if (el.disabled) { return; }
+    if (act === 'acct') {
+      if (v === MK.acct) { return; }
+      MK.acct = v; MK.sel = {}; MK.open = {}; MK.shown = 40; MK.stage = null; MK.run = null; MK.runs = null; MK.seg = 'all'; MK.flt = ''; MK.q = '';
+      try { localStorage.setItem('mk_acct', v); } catch (e2) {}
+      mkPaintFleet(); mkPaintBody(); mkRunsLoad();
+      if (!(MK.boards[v] && (MK.boards[v].data || MK.boards[v].loading))) { mkLoad(v, false); }
+      return;
+    }
+    if (act === 'restart') { mkStart(); return; }
+    if (act === 'again') { if (MK.acct) { mkLoad(MK.acct, true, !!B); toast('Reading eBay again for ' + MK.acct + '\u2026'); } return; }
+    if (act === 'seg') { MK.seg = v; MK.shown = 40; mkPaintSegs(); mkPaintTable(); return; }
+    if (act === 'flt') { MK.flt = v; MK.shown = 40; mkPaintSegs(); mkPaintTable(); return; }
+    if (act === 'more') { MK.shown += 40; mkPaintTable(); return; }
+    if (act === 'why') { if (MK.open[v]) { delete MK.open[v]; } else { MK.open[v] = 1; } mkPaintTable(); return; }
+    if (act === 'tickall') { if (B) { mkRowsShown(B).forEach(function (r) { if (!r.hold) { MK.sel[r.id] = 1; } }); mkPaintPlays(); mkPaintSegs(); mkPaintTable(); } return; }
+    if (act === 'untick') { MK.sel = {}; mkPaintPlays(); mkPaintSegs(); mkPaintTable(); return; }
+    if (act === 'hold') {
+      var row = B && B.rows.filter(function (r) { return r.id === v; })[0]; if (!row) { return; }
+      el.disabled = true;
+      api('mkHold', { item_id: v, hold: row.hold ? 0 : 1 }).then(function () { delete MK.sel[v]; return mkLoad(MK.acct, false, true); }, function (e3) { el.disabled = false; toast('Could not be saved: ' + String((e3 && e3.message) || 'no answer')); });
+      return;
+    }
+    if (act === 'test') { MK.run = null; mkPreview(v, true); return; }
+    if (act === 'play') { MK.run = null; mkPreview(v, false); return; }
+    if (act === 'send') { mkSend(); return; }
+    if (act === 'cancel') { MK.stage = null; mkPaintStage(); return; }
+    if (act === 'runclose') { clearTimeout(MK.runT); MK.run = null; mkPaintStage(); return; }
+    if (act === 'runopen') {
+      MK.stage = null; MK.run = { id: Number(v), acct: MK.acct, play: el.getAttribute('data-p') || '', test: el.getAttribute('data-t') === '1', data: null, err: '', skipped: [], reloaded: true };
+      mkPaintStage(); mkRunPoll();
+      var st = $('mkStage'); if (st && st.scrollIntoView) { try { st.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e4) {} }
+    }
+  }
+
+  VIEWS.mktDesk = {
+    label: 'Marketing strategy',
+    icon: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/>',
+    roles: MK_ROLES,
+    order: 7.35,
+    render: function () {
+      return '<div id="mkRoot"><div class="hgroup enter d1" style="flex-wrap:wrap"><h1>Marketing <span class="goldtext">strategy</span></h1>' +
+          '<span class="sub">every live listing \u00b7 what it plays in now \u00b7 its plan for the month \u00b7 played on eBay on your authorisation</span>' +
+          '<button type="button" class="mk-btn" data-mk="again" style="margin-left:auto">Read eBay again</button></div>' +
+        '<div class="mk-row" id="mkFleet"></div>' +
+        '<div id="mkBody"><div class="spinner" style="margin:30px auto"></div></div></div>';
+    },
+    init: function () {
+      var root = $('mkRoot'); if (!root) { return; }
+      root.onclick = mkClick;
+      /* a small box a person opened stays open through the page's own repaints */
+      root.addEventListener('toggle', function (e) { var t = e.target, k = t && t.getAttribute ? t.getAttribute('data-mkk') : ''; if (k) { if (t.open) { MK.open['#' + k] = 1; } else { delete MK.open['#' + k]; } } }, true);
+      clearTimeout(MK.runT);
+      MK.accounts = null; MK.boards = {}; MK.sel = {}; MK.open = {}; MK.shown = 40; MK.stage = null; MK.run = null; MK.runs = null; MK.err = '';
+      mkPaintFleet(); mkPaintBody();
+      mkStart();
     }
   };
 })();
@@ -62960,6 +63752,8 @@ function enterApp(user){
          one of them stands unchanged in the /ads/ portal, same files, same data. */
       /* 7 Dec, later (owner): Traffic pinned again */
       keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard',
+             /* 27 Dec 2026 (owner): "build me a page in the portal on which I can run marketing" */
+             'mktDesk',
              /* 10 Dec (owner): Ads command centre back in this portal, right under Sales analysis */
              'adsCentre', 'activeListings', 'goLive', 'huntQueue',
              /* 7 Dec (owner): eBay Live Tracking and eBay Live Customer Service together, right after Hunt approvals */
@@ -63021,7 +63815,7 @@ function enterApp(user){
     { name:'My desk',     keys:['home','tasks','approvals','reports'] },   // owner 10 Sept: My reports on every staff member's own desk
     { name:'Management',  keys:[
         'mgmtDesk','deptBoard',
-        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','supplierDesk','productSourcing',
+        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','mktDesk','supplierDesk','productSourcing',
         'truthCheck',
         /* 9 Dec (owner): Staff performance replaces Staff reviews (merged in); Staff reports and My performance deleted */
         'staffAdmin','staffPerformance',
@@ -63111,7 +63905,7 @@ function enterApp(user){
        into merged advertising pages (Past situation, Where each listing advertises, Entire live
        listings); Keyword approvals leaves the portal. The company portal keeps all five as they are. */
     /* 7 Dec (owner): Keyword approvals joins the advertising portal, now that the company portal lists no advertising page */
-    var ADS_MERGED = { adsCentre: 1, marketing: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1 };
+    var ADS_MERGED = { adsCentre: 1, marketing: 1, mktDesk: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1 };   /* 27 Dec 2026: Marketing strategy */
     /* The sidebar line and the page's own heading must read the same, or a reader cannot tell which
        page they landed on. These three were renamed here when their TOOL names were "Command centre"
        and the like and collided with the eleven above; the copy pass has since retitled the pages
@@ -63145,7 +63939,7 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
       /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management; named Listing update since 26 Dec */
       { name: 'Management',  keys: ['adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
       { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }

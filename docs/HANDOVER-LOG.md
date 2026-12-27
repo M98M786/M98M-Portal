@@ -3316,3 +3316,44 @@ supplier reader read the old supplier page for 45 seconds while the right run wa
   under node, 17 of 17; the earlier engine and page mirrors as before (the engine is not touched; one wall-clock check of an older
   engine mirror, an answer inside 200 ms, passes only when this PC is quiet: 1 run in 3 tonight).
 - **Known and left:** a link typed by hand, letter by letter, asks the eBay side on every key once "/itm/" is in. Links are pasted.
+
+## 2026-12-27 03:29 UTC · WINDOWS · Marketing strategy page (new) and the one-click Market data box on four pages
+
+**Why (owner, 27 Dec):** one page to run marketing from: every live listing, the mechanism it should play in this month given what it
+already plays in on eBay, the sums, and a button that plays a whole segment on eBay after his authorisation; no listing left out. And
+the Product Hunt page's four blocks (decision brief, the market, demand, life cycle and room) under every live listing as a click box
+that fills itself, measured against the listing's best competitor, on that page, Product history, All Account Listings and the Ads
+command centre.
+
+- **Engine** (`engine/worker.js`, block `MARKETING STRATEGY (MK)` before the offers job): actions `mkBoard`, `mkApply`, `mkRun`,
+  `mkHold` (Management and Ops Head) and `mkMarket` (any signed-in person). `mkPromosLive` reads every running and scheduled promotion
+  of the account from eBay with its members (kept 15 minutes in KV); `mkBoardBuild` puts each listing's 30/60-day orders, adverts,
+  traffic, price moves, cost and current mechanisms together; the pure planner (`MK-PURE-BEGIN` to `MK-PURE-END`) gives each listing a
+  segment and marks every mechanism keep / add / change / stop with the calculator's sums. `mkApply` writes a run and its steps
+  (`mk_runs`, `mk_steps`), `mkDrain` sends them one after another (a step is marked before eBay is called; a dependent step is skipped
+  when its parent failed), and `mkTick` on the two-minute slot finishes a run whose page was closed.
+- **What it can send to eBay, and only on a manager's press:** multi-buy ladders (create; take down and put back to change one
+  member), a markdown sale event (create; take listings out of an old one; one left empty is paused, or its end brought forward
+  where eBay will not pause a sale; never deleted), a private coupon
+  for past buyers (create, then eBay's own e-mail to them), a buy-any-2 order discount, and a price revision (refused when eBay's
+  price is not the price the plan was worked from, in any sale, with variations, or on a revision-blocked account). Watcher-offer
+  figures are a table (`mk_offer_plan`) that `offersAutoTick` now reads: a listing's own percentage, or 0 for none.
+- **Never:** an advert switched on or off, a campaign touched, a sale deleted, a held listing changed. A play runs on many
+  listings only after it went through on one (`mk_proven_<play>`); the offer play has no eBay write of its own and is open.
+- **The Market data box** (`frontend/view-aa-marketBox.js`, `window.MKT_BOX`): `mkMarket` finds the best competitor (our title's first
+  six words in our category, our own shops left out, title match 55% and over, the six closest opened, most sold wins; kept 7 days in
+  `mk_comp`, a person's pick is kept), queues Terapeak for the main keyword and answers with the Product Hunt brief (`haBrief`) at
+  their price and ours. Drawn by the Product Hunt page's own `HB_PANE`, so `view-hunting.js` now rides hidden in the /ads/ build.
+- **Pages:** `frontend/view-marketingDesk.js` (key `mktDesk`, Management nav after the price desk, and in /ads/); the box added to
+  `view-activeListings.js`, `view-adsCentre.js` and `view-adtool-product.js`.
+- **Schema:** five new tables (`mk_comp`, `mk_runs`, `mk_steps`, `mk_offer_plan`, `mk_choice`); `ADTOOL_SCHEMA_VERSION` 2026-12-27.1,
+  DDL hash 421-1bd4fae9. No new cron slot (`mkTick` joins `*/2`), `engine/crons.json` unchanged.
+- **Written down:** instructions page: a new entry "Marketing strategy" (Management), and the box in the Ads command centre and All
+  Account Listings entries; `docs/REBUILD.md` money rules (the page's sums, with a known answer).
+- **Verified before the push:** the worker parses; the SQL column check passes (1,645 references); the planner run on 12 hand-made
+  listings (every segment, all six step lists, the test refusal); the built page driven in a real browser on a local copy with a
+  stubbed Engine (account boxes, tiles, six plays, preview, authorise, run panel with a refused step, the box opening and surviving a
+  repaint, no sideways scroll). The macOS-only suite was not run on this PC.
+- **Not proved yet, by design:** no write of this page has reached eBay. The sale-event create and update, the order discount and
+  the ladder take-down are first proved by the owner's own "Test on one listing" press. The plan's figures are starting values from the
+  marketing reports of 22 and 23 Dec, not owner rules.
