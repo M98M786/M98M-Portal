@@ -3288,3 +3288,31 @@ and the alert shipped with the same words.
 - **Still the owner's:** the AliExpress robot check in the office Chrome; that remote desktop's Chrome must stay open and Windows there
   must stay signed in. Whether closing the Remote Desktop window keeps that Chrome connected is not tested yet.
 
+
+## 2026-12-27 01:27 UTC · WINDOWS · Product Hunt page: one new link beside an old one no longer starts a run
+
+**Why (owner, 27 Dec, "Fix it"):** after Terapeak moved to the Hafiza Chrome one Auto-fill was timed on the live page. The clean run
+finished in 25 seconds (eBay boxes 1.6 s, Terapeak 12.5 s, the decision brief 15 s, supplier price and image 16 s, title and description
+24.5 s). The first attempt took 65: the form still held an old pair of links (the draft keeper pours an unfinished hunt back 350 ms
+after the page is drawn), and the new eBay link pasted beside the old AliExpress link started a whole run on that wrong pair. The one
+supplier reader read the old supplier page for 45 seconds while the right run waited behind it. The same happens the other way round
+(a new supplier link beside the last eBay link).
+
+- **Page only** (`frontend/view-hunting.js`, `huAfWire`): `HU_AF_BASE` is the pair of links that last belonged together, the last
+  run's, or what the form held just before the hunter's first edit (taken on `beforeinput`, on the cursor going in, and 600 ms after
+  the page is drawn, i.e. after the draft keeper). A run starts by itself only when both links are new against it, or neither is (the
+  same pair with a new phrase). With one new link beside one old link the page waits: a new eBay link starts the eBay research and
+  Terapeak only, and the message line says which link it waits for. The Auto-fill button runs the pair as it stands, so another
+  supplier for the same listing is one press. Clear leaves no pair. Links are compared by item number, so the same listing in a longer
+  link is not a new link. No engine, table, cron or schema change.
+- **Kept as it was:** an empty form (either order of pasting), an exact phrase on the same pair, and the one-click path from the
+  Hunting dashboard (a script's event on a freshly drawn form starts the run as before).
+- **Also in those lines:** the words "Paste the AliExpress link and press Auto-fill" no longer come back from a late eBay answer when
+  the supplier link is already in and the run is under way.
+- **Written down:** instructions page, Product Hunt Page: a new row "When only one of the two links is new (27 December)"; one suite pin.
+- **Verified before the push:** 41 checks on the page's own wiring lifted out of the file (the three stray runs reproduced first on
+  the old code, 11 checks failing; all pass on the new); the same flows driven in a real browser on a local copy, with real keystrokes
+  (focus, then `beforeinput` with the old value still in the box) and with bare input events; the suite's Product Hunt pins mirrored
+  under node, 17 of 17; the earlier engine and page mirrors as before (the engine is not touched; one wall-clock check of an older
+  engine mirror, an answer inside 200 ms, passes only when this PC is quiet: 1 run in 3 tonight).
+- **Known and left:** a link typed by hand, letter by letter, asks the eBay side on every key once "/itm/" is in. Links are pasted.

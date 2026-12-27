@@ -902,6 +902,16 @@
   function huLanesAsk() { api('huntLanes', {}).then(function (d) { HU_LANES = (d && d.lanes) || null; huLanesRender(); }).catch(function () {}); }
   /* the stage tracker: what is done, what is running, what is queued — with the time each took or usually takes */
   var HU_AF_TICK = 0, HU_AF_LASTAUTO = '';   /* the last pair of links whose run started by itself */
+  /* 27 Dec 2026 (owner: "Fix it" — a timed run took 65 s, not 25: a new eBay link pasted beside the last item's
+     AliExpress link started a whole run on that wrong pair, and the right run waited behind it on the one supplier
+     reader). HU_AF_BASE is the pair of links that last belonged together: the last run's, or what the form held just
+     before the hunter's first edit (the draft keeper pours an old pair back 350 ms after the page is drawn, without
+     any event). A run starts by itself only when both links are new against it, or neither is (the same pair, a new
+     phrase); with one new link beside one old link the page waits for the other link, or for the Auto-fill button. */
+  var HU_AF_BASE = null, HU_AF_EDITED = false;
+  function huAfEbId(v) { v = huStr(v); var m = v.match(/\/itm\/(?:[^\/?#]*\/)?(\d{9,15})/) || v.match(/(?:^|\D)(\d{12})(?:\D|$)/); return m ? m[1] : ''; }
+  function huAfAliId(v) { var m = huStr(v).match(/\/item\/(?:[^\/?#]*\/)?(\d{7,})/); return m ? m[1] : ''; }
+  function huAfBaseTake() { HU_AF_BASE = { eb: huAfEbId((huEl('huAfEbay') || {}).value), al: huAfAliId((huEl('huAfAli') || {}).value) }; }
   function huFmtS(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
   function huAfTrackRender() {
     var host = huEl('huAfTrack'); if (!host) { return; }
@@ -1523,6 +1533,7 @@
     if (huEl('huAfEbay')) { huEl('huAfEbay').value = ''; }
     if (huEl('huAfAli')) { huEl('huAfAli').value = ''; }
     if (huEl('huAfKw')) { huEl('huAfKw').value = ''; }
+    HU_AF_BASE = { eb: '', al: '' };            /* an emptied form has no pair: the next two links are both new */
     huAfTerapeak(null); huAfMsg('Cleared — paste new links to research another item.');
     huCalcSoon();
   }
@@ -1597,13 +1608,14 @@
     /* 20 Dec (owner: "all data within seconds of one click"): the run starts by itself the moment BOTH links are in (auto),
        so the supplier read and Terapeak are under way while the hunter is still on the page; the press that follows gets
        the same job back (the engine reuses it) and shows whatever has landed, with the clock counted from the paste */
-    HU_AF_LASTAUTO = '';
+    HU_AF_LASTAUTO = ''; HU_AF_BASE = null; HU_AF_EDITED = false;
     var run = function (auto) {
       var eb = huStr((huEl('huAfEbay') || {}).value), al = huStr((huEl('huAfAli') || {}).value), kw = huAfPhrase();
       if (!eb) { if (!auto) { toast('Paste the prime eBay listing link first.'); } return; }
       var key = eb + '|' + al + '|' + kw;
       if (auto && key === HU_AF_LASTAUTO) { return; }
       HU_AF_LASTAUTO = key;
+      HU_AF_BASE = { eb: huAfEbId(eb), al: huAfAliId(al) };   /* these two links now belong together */
       b.disabled = true; huAfMsg(auto ? 'Both links are in — the research has started by itself…' : 'Researching the eBay market for this item…');
       huTimeTouch();
       var t0 = Date.now();
@@ -1628,7 +1640,26 @@
     var aliOk = function () { return /aliexpress\.[a-z.]+\/item\/(?:[^\/]*\/)?\d{7,}/i.test(huStr((huEl('huAfAli') || {}).value)); };
     var ebOk = function () { return /\/itm\/|\b\d{12}\b/.test(huStr((huEl('huAfEbay') || {}).value)); };
     var aliIn = huEl('huAfAli');
-    if (aliIn) { var autoGo = function () { if (aliOk() && ebOk()) { run(true); } }; aliIn.addEventListener('input', autoGo); aliIn.addEventListener('change', autoGo); }
+    /* 27 Dec: which ONE link is new against the pair that last belonged together — 'eb', 'al', or '' (both new, neither
+       new, or there was no whole pair before). A script's event brings no beforeinput, so on a fresh form the pair is
+       taken as it stands and the run starts: the one-click path from the Hunting dashboard depends on that. */
+    var oneNew = function () {
+      if (!HU_AF_BASE) { huAfBaseTake(); }
+      if (!HU_AF_BASE.eb || !HU_AF_BASE.al) { return ''; }
+      var e = huAfEbId((huEl('huAfEbay') || {}).value) !== HU_AF_BASE.eb, a = huAfAliId((huEl('huAfAli') || {}).value) !== HU_AF_BASE.al;
+      return e === a ? '' : (e ? 'eb' : 'al');
+    };
+    var WAIT_EB = 'The AliExpress link in the box is still the last item\u2019s: paste this item\u2019s AliExpress link and the rest starts by itself, or press Auto-fill to use this pair.';
+    var WAIT_AL = 'New AliExpress link, but the eBay link in the box is still the last item\u2019s: paste this item\u2019s eBay link and the research starts by itself, or press Auto-fill to read this supplier for the same listing.';
+    /* the pair is taken just before the hunter's first edit lands (beforeinput still sees the old value, and by then
+       the draft keeper has poured); the cursor going in takes it too, for a browser that sends no beforeinput; and it
+       is taken once the draft keeper has poured (it pours at 350 ms), for an edit that brings neither (a link set by
+       an extension or a script, with only an input event) */
+    var baseSoon = function () { if (!HU_AF_EDITED && huEl('huAfEbay') && huEl('huAfAli')) { huAfBaseTake(); } };
+    var baseLock = function () { baseSoon(); HU_AF_EDITED = true; };
+    [huEl('huAfEbay'), aliIn].forEach(function (el) { if (el) { el.addEventListener('focus', baseSoon); el.addEventListener('beforeinput', baseLock); } });
+    setTimeout(baseSoon, 600);
+    if (aliIn) { var autoGo = function () { if (aliOk() && ebOk()) { if (oneNew() === 'al') { if (!b.disabled) { huAfMsg(WAIT_AL); } return; } run(true); } }; aliIn.addEventListener('input', autoGo); aliIn.addEventListener('change', autoGo); }
     /* 19 Dec (owner: "microseconds"): the eBay research starts the moment a listing link is pasted, not when the button
        is pressed — the engine keeps it 6 hours, so the press that follows answers from the saved research at once */
     var ebIn = huEl('huAfEbay'), kwIn = huEl('huAfKw'), lastPre = '';
@@ -1636,15 +1667,24 @@
       var pre = function () {
         var v = huStr(ebIn.value), kw = huAfPhrase(), key = v + '|' + kw;
         if (!/\/itm\/|\b\d{12}\b/.test(v) || key === lastPre) { return; }
-        /* the AliExpress link is already in: start the whole run now, not just the eBay side */
-        if (aliOk()) { lastPre = key; run(true); return; }
+        /* the AliExpress link is already in: start the whole run now, not just the eBay side — unless that link is
+           the last item's (27 Dec): then only the eBay side starts, and the page says what it waits for */
+        var held = aliOk() && oneNew() === 'eb';
+        if (aliOk() && !held) { lastPre = key; run(true); return; }
         lastPre = key;
+        if (held && !b.disabled) { huAfMsg('New eBay link — its eBay research has started. ' + WAIT_EB); }
         api('huntAutofill', { ebay_url: v, ali_url: '', kw: kw }).then(function (d) {
           if (huStr(ebIn.value) === v) { huBrCtx(d); }
-          if (huStr(ebIn.value) === v && !b.disabled) { huAfMsg('eBay research ready — Terapeak is reading ' + (kw ? 'your phrase "' + kw + '"' : '"' + (d.keyword || '') + '"') + '. Paste the AliExpress link and press Auto-fill.'); }
+          if (huStr(ebIn.value) === v && !b.disabled) {
+            /* asked again now: the other link may have come in while the eBay research ran, and then a run is under way */
+            var wait = aliOk() && oneNew() === 'eb';
+            if (wait || !aliOk()) { huAfMsg('eBay research ready — Terapeak is reading ' + (kw ? 'your phrase "' + kw + '"' : '"' + (d.keyword || '') + '"') + '. ' + (wait ? WAIT_EB : 'Paste the AliExpress link and press Auto-fill.')); }
+          }
         }).catch(function () { lastPre = ''; });
       };
       ebIn.addEventListener('input', pre); ebIn.addEventListener('change', pre);
+      /* after the two boxes' own handlers have judged the edit, the pair is not taken again from the boxes */
+      [ebIn, aliIn].forEach(function (el) { if (el) { el.addEventListener('input', function () { HU_AF_EDITED = true; }); } });
       /* 20 Dec (owner): an exact research phrase starts its own Terapeak read the moment it is entered (Enter or leaving the box) */
       if (kwIn) { kwIn.addEventListener('change', pre); kwIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pre(); } }); }
     }

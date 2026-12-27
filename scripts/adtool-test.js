@@ -7373,6 +7373,18 @@ function run(argv) {
       pageH.indexOf("if (d.lanes) { HU_LANES = d.lanes; huLanesRender(); }") >= 0 &&
       pageH.indexOf("setTimeout(function () { if (HU_AF_TIMER === mine) { clearInterval(mine); mine = HU_AF_TIMER = setInterval(huAfPoll, 15000); } }, 180000);") >= 0 &&
       pageH.indexOf("t = r.ms ? 'done \u00b7 ' + huFmtS(r.ms) : (r.k === 'ebay' ? 'done' : 'done \u00b7 ' + huFmtS(el));") >= 0, null);
+    /* 27 Dec 2026 (owner: "Fix it" — a timed run took 65 s, not 25): a new link beside the last item's link started a
+       whole run on that wrong pair and held the one supplier reader. The page waits for the other link, or the button. */
+    t('product hunt page, one new link beside an old one: the run starts by itself only when both links are new against the pair that last belonged together (the last run\u2019s, or what the form held before the first edit), or neither is; with one new link only the eBay side starts and the page says which link it waits for; the button runs the pair as it stands; Clear leaves no pair',
+      pageH.indexOf('var HU_AF_BASE = null, HU_AF_EDITED = false;') >= 0 &&
+      pageH.indexOf("function huAfBaseTake() { HU_AF_BASE = { eb: huAfEbId((huEl('huAfEbay') || {}).value), al: huAfAliId((huEl('huAfAli') || {}).value) }; }") >= 0 &&
+      pageH.indexOf("if (!HU_AF_BASE.eb || !HU_AF_BASE.al) { return ''; }") >= 0 && pageH.indexOf("return e === a ? '' : (e ? 'eb' : 'al');") >= 0 &&
+      pageH.indexOf("var held = aliOk() && oneNew() === 'eb';") >= 0 && pageH.indexOf('if (aliOk() && !held) { lastPre = key; run(true); return; }') >= 0 &&
+      pageH.indexOf("if (aliOk() && ebOk()) { if (oneNew() === 'al') { if (!b.disabled) { huAfMsg(WAIT_AL); } return; } run(true); } };") >= 0 &&
+      pageH.indexOf('HU_AF_BASE = { eb: huAfEbId(eb), al: huAfAliId(al) };') >= 0 && pageH.indexOf("HU_AF_BASE = { eb: '', al: '' };") >= 0 &&
+      pageH.indexOf("el.addEventListener('focus', baseSoon); el.addEventListener('beforeinput', baseLock);") >= 0 && pageH.indexOf('setTimeout(baseSoon, 600);') >= 0 &&
+      /* the line this replaces started the whole run on whatever supplier link happened to be in the box */
+      pageH.indexOf('if (aliOk()) { lastPre = key; run(true); return; }') < 0, null);
   })();
   /* 24 Dec 2026: the hunting board's likeness sum was rewritten for speed (it ran 1.3 million times an answer and
      the board took 5 s). It must give the very number the plain sum gives, and the word index in front of it may
