@@ -41920,7 +41920,7 @@ function mkPlanAccount(list, A, C) {
 function mkKeyword(toks, cat, titles) {
   const docs = (titles || []).map(t => ' ' + hiTokens(t).join(' ') + ' ');
   const sing = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/(ch|sh|x)es$/, '$1').replace(/s$/, '') : w;
-  const MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|\d+\w*)$/;
+  const MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|max|plus|ultra|lite|new|set|kit|pack|pcs|pc|uk|for|with|and|the|\d+\w*)$/;
   const df1 = w => docs.filter(d => d.indexOf(' ' + w + ' ') >= 0 || d.indexOf(' ' + w + 's ') >= 0).length;
   const c = cat || [];
   const leaf = hiTokens((c[c.length - 1] || '') + ' ' + (c[c.length - 2] || '')).map(sing);
@@ -41932,6 +41932,7 @@ function mkKeyword(toks, cat, titles) {
     const run = scan.slice(i, i + n);
     if (MOD.test(run[run.length - 1])) continue;
     if (/^\d/.test(run[0])) continue;
+    if (run.filter(w => !MOD.test(w)).length < Math.min(2, n)) continue;   /* "pro max" names no product */
     const ph = run.join(' ');
     const df = docs.filter(d => d.indexOf(' ' + ph + ' ') >= 0 || d.indexOf(' ' + ph + 's ') >= 0).length;
     const mods = run.filter(w => MOD.test(w)).length;
@@ -42572,7 +42573,7 @@ async function mkCompFind(env, our) {
     const kw = mkKeyword(toks, cat, sums.filter(it => !ours[lid(it)]).map(it => String(it.title || '')));
     let total = 0;
     try { total = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)).total) || 0; } catch (e) { total = 0; }
-    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, opened: list.length, nosales: list.length && !(list[0].sold > 0) ? 1 : 0, cat: cat.join('|'), searched: params.q };
+    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, opened: list.length, nosales: list.length && !(list[0].sold > 0) ? 1 : 0, cat: cat.join('|'), searched: params.q, v: 2 };
   } finally { try { await hiRunFlush(env, run); } catch (e) { /* counted with the next read */ } }
 }
 /* p = { item_id, again, pick, sale_pct } → the brief of the Product Hunt page, worked for OUR listing against ITS best
@@ -42597,7 +42598,7 @@ async function mkMarket(env, p, user, who) {
     data.others = [data.comp].concat((data.others || []).filter(x => x.id !== pick));
     data.comp = o; pickedBy = String(who || 'a person').slice(0, 80);
     await save();
-  } else if (!data || p.again || (!pickedBy && age > (data.comp ? 7 : 1) * 86400000)) {
+  } else if (!data || p.again || (!pickedBy && (data.v !== 2 || age > (data.comp ? 7 : 1) * 86400000))) {   /* v: the way the competitor and the keyword are chosen; an older way's answer is looked for again */
     try { data = await mkCompFind(env, our); pickedBy = ''; await save(); }
     catch (e) {
       const m = String(e && e.message || e).replace(/^SAY:\s*/, '');
