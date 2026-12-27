@@ -37721,6 +37721,11 @@ async function haSchema(env) {
                         emptied by the next sign of life
      lane:ali:robot     v = since when the robot check waits, at = the last time the reader saw it
      lane:<kind>:rang   at = the last alert for this lane (one in 6 hours at most) */
+/* where the Terapeak Chrome lives, in words a person can act on. 27 Dec 2026 (owner): the Chrome on the remote desktop
+   where eBay is signed in as Hafiza. Until that night it was a Chrome signed in as Imtiaz, on a computer he does not
+   open himself (it went off for hours on 23, 25 and 26 Dec), and these lines said "the remote desktop", which sent him
+   to the Azhar one. When the Terapeak Chrome moves, this line and the office PC's af_tp_resident.md change together. */
+const HA_TP_WHERE = 'the remote desktop where eBay is signed in as Hafiza';
 const HA_LANE_KINDS = ['tp', 'ali'];
 const HA_LANE_QUIET_S = 150;    /* no sign of life for this long = the reader is not there (a restart is deaf about 45 s) */
 const HA_LANE_ROBOT_S = 900;    /* a robot check counts as waiting while the reader saw it in the last 15 minutes */
@@ -37756,6 +37761,7 @@ async function haLanes(env) {
   const by = {}; for (const r of (rs.results || [])) by[r.k] = r;
   const now = Date.now(), out = { at: new Date(now).toISOString() };
   for (const kind of HA_LANE_KINDS) out[kind] = haLaneOf(by, kind, now);
+  out.tp.where = HA_TP_WHERE;
   const rb = by['lane:ali:robot'];
   out.ali.robot = (rb && rb.v && now - Date.parse(rb.at) < HA_LANE_ROBOT_S * 1000) ? String(rb.v) : '';
   HOTMEM.set('ha:lanes', { at: now, v: out });
@@ -37767,7 +37773,7 @@ function haLaneText(kind, L) {
   const since = L && L.since ? ' since ' + haUkClock(L.since) + ' UK' : '';
   if (kind === 'robot') return 'AliExpress has been asking for a robot check in the office PC\u2019s Chrome' + (L && L.robot ? ' since ' + haUkClock(L.robot) + ' UK' : '') + '. Slide it in the tab called \u201cCAPTCHA Verification\u201d. Until then no picture search runs, and a hunt\u2019s supplier page is read only if AliExpress still serves it.';
   if (kind === 'tp') return (L && L.why === 'browser')
-    ? 'Terapeak cannot be read' + since + ': the Terapeak Chrome on the remote desktop is not connected to Claude. Open Chrome on the remote desktop (Seller Hub signed in); the reader carries on by itself within 5 minutes. Until then every hunt comes without Terapeak and without Demand Insights.'
+    ? 'Terapeak cannot be read' + since + ': the Terapeak Chrome is not connected to Claude. It is the Chrome on ' + HA_TP_WHERE + '. Open Chrome there (Seller Hub signed in); the reader carries on by itself within 5 minutes. Until then every hunt comes without Terapeak and without Demand Insights.'
     : 'The Terapeak reader on the office PC has not answered' + since + '. The PC may be asleep, or the reader stopped. Until it is back every hunt comes without Terapeak and without Demand Insights.';
   return (L && L.why === 'browser')
     ? 'The supplier reader cannot reach the office PC\u2019s Chrome' + since + '. Open Chrome on the office PC; the reader carries on by itself within 5 minutes. Until then no supplier price, image or listing text is filled.'

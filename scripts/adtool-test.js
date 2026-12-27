@@ -7342,6 +7342,11 @@ function run(argv) {
     t('product hunt, a reader that has stopped: every queue poll is the lane\u2019s sign of life (written at most every 40 s), a lane silent 150 s or one that says its Chrome is not connected is "off" with the time it began, a robot check is kept from its first sighting; the job\u2019s answer and the page\u2019s own question carry it; Management is alerted once in 6 hours a lane; a writing filed because of a robot check marks the main supplier "robot"; after an outage the newest hunt is read first and one older than 30 minutes is left',
       laneB.length > 2000 &&
       laneB.indexOf('const HA_LANE_QUIET_S = 150;') >= 0 && laneB.indexOf('const HA_LANE_ROBOT_S = 900;') >= 0 && laneB.indexOf('const HA_LANE_STALE_MIN = 30;') >= 0 &&
+      /* 27 Dec: the red line names the computer in words from one engine line, never "the remote desktop" alone (it sent the owner to the wrong one) */
+      laneB.indexOf("const HA_TP_WHERE = 'the remote desktop where eBay is signed in as ") >= 0 && laneB.indexOf('out.tp.where = HA_TP_WHERE;') >= 0 &&
+      laneB.indexOf("the Terapeak Chrome is not connected to Claude. It is the Chrome on ' + HA_TP_WHERE + '. Open Chrome there (Seller Hub signed in)") >= 0 &&
+      laneB.indexOf('Terapeak Chrome on the remote desktop is not connected') < 0 && pageH.indexOf('Terapeak Chrome on the remote desktop') < 0 &&
+      pageH.indexOf("var where = L.where ? ' on ' + L.where : '';") >= 0 && pageH.indexOf("(L.where ? ' It is the Chrome on ' + esc(L.where) + ': open Chrome there.' : ' Open Chrome on its computer.')") >= 0 &&
       laneB.indexOf('if (!force && m && Date.now() - m.at < 40000) return;') >= 0 &&
       laneB.indexOf("if (down && down.v && !(seen && seen.at && seen.at > down.at)) { o.off = true; o.why = String(down.v); o.since = down.at; }") >= 0 &&
       laneB.indexOf("else if (age > HA_LANE_QUIET_S) { o.off = true; o.why = 'quiet'; o.since = seen.at; }") >= 0 &&

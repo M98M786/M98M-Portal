@@ -877,8 +877,10 @@
     if (!L || !L.off) { return null; }
     var since = L.since ? ' since ' + huUkClock(L.since) + ' UK' : '';
     if (kind === 'tp') {
+      /* which Chrome it is comes from the engine (HA_TP_WHERE), so the page never names a computer of its own */
+      var where = L.where ? ' on ' + L.where : '';
       return L.why === 'browser'
-        ? { t: 'stopped · Terapeak Chrome not connected', d: 'the Terapeak Chrome on the remote desktop is not connected' + since + ' — open Chrome there and this read lands by itself', s: '<b>Terapeak is not available.</b> The Terapeak Chrome on the remote desktop is not connected' + since + '. Open Chrome on the remote desktop. Until then a hunt comes without Terapeak and without Demand Insights; everything else fills as usual.' }
+        ? { t: 'stopped · Terapeak Chrome not connected', d: 'the Terapeak Chrome' + where + ' is not connected' + since + ' — open Chrome there and this read lands by itself', s: '<b>Terapeak is not available.</b> The Terapeak Chrome is not connected' + since + '.' + (L.where ? ' It is the Chrome on ' + esc(L.where) + ': open Chrome there.' : ' Open Chrome on its computer.') + ' Until then a hunt comes without Terapeak and without Demand Insights; everything else fills as usual.' }
         : { t: 'stopped · Terapeak reader not answering', d: 'the Terapeak reader on the office PC has not answered' + since, s: '<b>Terapeak is not available.</b> The Terapeak reader on the office PC has not answered' + since + ': the PC may be asleep, or the reader stopped. Until then a hunt comes without Terapeak and without Demand Insights.' };
     }
     return L.why === 'browser'

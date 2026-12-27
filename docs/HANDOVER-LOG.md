@@ -3257,3 +3257,34 @@ pages take so long. Researched from the office PC's reader log and the two reade
 - **Open, the owner's:** the Terapeak Chrome has dropped off three times in four days; why it drops on that machine is not known from
   here. It comes back when Chrome is opened there. The robot check needs his slide. Neither can be done by the portal.
 
+## 2026-12-27 00:37 UTC · WINDOWS · Product Hunt page: CORRECTION — which Chrome reads Terapeak; it now reads from the Hafiza remote desktop
+
+Corrects the entry of 2026-12-26 23:53 UTC, which said "the Terapeak Chrome on the remote desktop". That was wrong, and the red line
+and the alert shipped with the same words.
+
+- **What was wrong:** on the owner's question "which remote link, show me", the Remote Desktop log of the office PC and the transcript
+  of 19 December were read. Every Remote Desktop session from the office PC goes to one computer, where eBay is signed in as Azhar; that
+  Chrome has no Claude extension and never read Terapeak. The Chrome that read Terapeak was one signed in to eBay as Imtiaz, found on
+  19 December among the Chromes on the owner's Claude account and from then on written down as "the remote-desktop Chrome". Which
+  computer holds it is not known; it came and went without the owner (off 23 Dec 10:53 to 18:03, 25 Dec 13:15 to 16:58, 26 Dec 22:55
+  on). The owner was sent to the Azhar computer on that wrong word and Terapeak did not come back. Also withdrawn: the remark made to
+  him that Terapeak drops about four hours after the Remote Desktop window is closed (those sessions were to the Azhar computer).
+- **The owner's decision (27 Dec, in words: "Yes, switch it"):** Terapeak is read from the Chrome on the remote desktop where eBay is
+  signed in as Hafiza, which he opened and which carries the Claude in Chrome extension. Read there first by hand, reading only:
+  "pet toy", 30 days, average sold price 8.48, sell-through 17.88 %, 5,469 sellers.
+- **Office PC (not in this repository):** one line of `af_tp_resident.md` now names that Chrome (backup `.bak-20261227b`); the Terapeak
+  reader was asked to finish through its stop file at 00:32:13 and the watcher started a fresh one at 00:32:21. It connected and was
+  polling 30 seconds later; the first two waiting hunts ("pet toy", "insulated bag") were read 12 seconds apart.
+- **Engine:** `HA_TP_WHERE` ("the remote desktop where eBay is signed in as Hafiza"), one line; `haLanes` hands it to the page as
+  `tp.where`; `haLaneText` says "the Terapeak Chrome is not connected to Claude. It is the Chrome on ... Open Chrome there". No table,
+  cron or schema change.
+- **Page:** the red line and the stopped Terapeak row take the computer's name from the engine; the page names none of its own.
+- **Written down:** instructions page, Product Hunt Page: a new row "Which Chrome reads Terapeak (27 December)", and "What only a person
+  can do" names the Hafiza remote desktop; `docs/REBUILD.md` (the reader's Chrome is one line of the instruction file and
+  `HA_TP_WHERE`; they change together); the suite pin of the lanes now also refuses the old words.
+- **Verified before the push:** 33 engine checks (the test's clock is now pinned, since after midnight its hour arithmetic ran
+  backwards and nine checks failed on the harness, not on the engine); the suite's Product Hunt pins mirrored under node, 16 of 16;
+  the earlier engine and page mirrors unchanged; the corrected red line viewed in a local copy, with and without a name from the engine.
+- **Still the owner's:** the AliExpress robot check in the office Chrome; that remote desktop's Chrome must stay open and Windows there
+  must stay signed in. Whether closing the Remote Desktop window keeps that Chrome connected is not tested yet.
+
