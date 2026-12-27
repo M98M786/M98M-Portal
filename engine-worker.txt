@@ -42049,11 +42049,18 @@ async function mkPromosLive(env, account, fresh) {
     try { const c = await env.HOT.get(key, 'json'); if (c && c.at && Date.now() - Date.parse(c.at) < MK_PROMO_TTL_S * 1000) return c; } catch (e) { /* read eBay */ }
   }
   const heads = [];
+  let cutShort = 0;
   for (const st of ['RUNNING', 'SCHEDULED']) {
-    const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_status=' + st + '&limit=200', null);
-    if (r.status !== 200 && r.status !== 204) throw new Error('eBay would not list the ' + st.toLowerCase() + ' promotions of ' + account + ' (' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 120) + ')');
-    let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { j = {}; }
-    for (const p0 of (j.promotions || [])) heads.push(p0);
+    /* eBay gives 200 a page: an account with a ladder a listing has more than that, so the pages are followed */
+    for (let off = 0; ; off += 200) {
+      const r = await ebayRestFetch(env, account, 'GET', '/sell/marketing/v1/promotion?marketplace_id=EBAY_GB&promotion_status=' + st + '&limit=200' + (off ? '&offset=' + off : ''), null);
+      if (r.status !== 200 && r.status !== 204) throw new Error('eBay would not list the ' + st.toLowerCase() + ' promotions of ' + account + ' (' + r.status + ' ' + String(r.body || '').replace(/\s+/g, ' ').slice(0, 120) + ')');
+      let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { j = {}; }
+      const page = j.promotions || [];
+      for (const p0 of page) heads.push(p0);
+      if (page.length < 200 || !(Number(j.total) > off + 200)) break;
+      if (off >= 400) { cutShort = Number(j.total) - (off + 200); break; }   /* 600 of one kind is the most one reading opens */
+    }
   }
   const one = async (p0) => {
     const id = String(p0.promotionId || String(p0.promotionHref || '').split('/').filter(Boolean).pop() || '');
@@ -42090,9 +42097,9 @@ async function mkPromosLive(env, account, fresh) {
     return row;
   };
   const list = [];
-  for (let i = 0; i < heads.length; i += 6) for (const row of await Promise.all(heads.slice(i, i + 6).map(one))) list.push(row);
+  for (let i = 0; i < heads.length; i += 10) for (const row of await Promise.all(heads.slice(i, i + 10).map(one))) list.push(row);
   const unread = list.filter(x => !x.read).length;
-  const out = { at: new Date().toISOString(), err: unread ? unread + ' of ' + list.length + ' promotions could not be opened' : '', list };
+  const out = { at: new Date().toISOString(), err: cutShort > 0 ? 'eBay lists ' + cutShort + ' more promotions than one reading opens' : unread ? unread + ' of ' + list.length + ' promotions could not be opened' : '', list };
   try { await env.HOT.put(key, JSON.stringify(out), { expirationTtl: MK_PROMO_TTL_S + 60 }); } catch (e) { /* the next open reads eBay again */ }
   return out;
 }
