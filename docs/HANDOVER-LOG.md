@@ -3664,3 +3664,22 @@ means the seller set no limit.
 - **Still open (owner decisions, asked):** the New item approval page (management approves each new listing before any PPC
   campaign is built; market data box under each row); the duplication check cadence (dupSweep confirms a double after 90 min
   and alerts once a day inside the 5-min ads sync; the Where chips follow the mirror, read every few hours per campaign).
+## 2026-12-28 · MAC · New item approval page + the quarter-hour duplication check (commit 5edacfe, deployed 17:05 UTC by the guard)
+
+- **Owner's words:** "the system creates new campaigns on its own, on whatever listing it likes. Make a page, New item approval:
+  every new item with no PPC campaign yet, for Management's approval, with the market research under the item; Approve and
+  Disapprove. What I approve gets its campaign the next morning and enters the SQR work; what I do not approve never enters a
+  PPC campaign." And: "the system is not updating the duplication on time; from now it checks on time."
+- **Engine:** table `adtool_ppc_approval` (schema 2026-12-28.5); gate key `adtool_ppc_approval_gate` (on unless 'off'). The
+  00:05 hand-over puts every new listing with no CPC ad on the page as pending, notifies Management, and hands over approved
+  listings only (any approval date), marking them handed; the Smart enrolment and the 7 Dec own campaigns take approved
+  listings only; disapproving a listing already handed (stage launch) withdraws it. Doors `adtoolApprovalBoard` (read) and
+  `adtoolApprovalDecide` (Management / Ops Head; writes the table, the rules' event and the audit; never eBay). `adtoolDupCheck`
+  (slot `12-59/15`, 38 slots): desk campaigns (two or more mirror ads, oldest read first, 60 a run) read from eBay itself, the
+  mirror's ad rows set to eBay's word; reads only.
+- **Pages:** `frontend/view-adtool-approval.js` (prefix apv-): tiles, the listing with the Market data box (MKT_BOX) under it,
+  price, live since, units 7/30, where advertised, Approve / Disapprove / Undo. Pinned in Management on the main portal and
+  first under Management in /ads/. CLAUDE.md carries both laws.
+- **Tests:** gate clean against main (1604/1644; the 40 FAILs are main's own); two new pins; the ad-reader count is seven.
+- **Verified:** guard log "REDEPLOYED … RE-REGISTERED the 38 slots". The first duplication run (17:12 UTC) and the page in the
+  Pages build are checked after this entry. **Open:** the owner's first approvals; the agent builds them from the next 00:05.
