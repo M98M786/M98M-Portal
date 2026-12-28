@@ -37526,17 +37526,27 @@ async function hiTeamDesk(env, me) {
   const mine = mailKey(me);
   return { hunters: v.hunters.map(h => Object.assign({}, h, { my: h.hunter === mine })), rejection_reasons: v.rejection_reasons, as_of: v.as_of, from: 'engine' };
 }
-/* 25 Dec 2026 (owner: "increase the data multifold… without hurting the API or costing much on Cloudflare"): eBay
-   allows this application 5,000 Browse calls a day. The hourly jobs (scan, sold-count reads, shop reads) stop at
-   HI_BG_CALLS; the calls between that and HI_DAILY_CALLS are kept for people — a hunter's research, the hunt
-   auto-fill, a hunt's card — and the last 600 of eBay's own allowance are never touched. More than this needs eBay's
-   Application Growth Check on the developer account (the owner's decision), never a second application. */
+/* THE DAY'S EBAY CALLS. eBay allows this application 5,000 Browse calls a day; more needs eBay's Application Growth
+   Check on the developer account (the owner's decision), never a second application.
+   28 Dec 2026 (owner: "minimise the eBay calls so they do not exhaust within 24 hours"; "Yes, build them"): that day the
+   allowance was used at 19:36 UK and nobody could search until midnight. Since then:
+     1 THE TEAM FIRST. HI_PEOPLE_KEEP calls are kept for people for the first HI_HOLD_H hours of eBay's day, and the part
+       kept then shrinks evenly to the end of the team's day (HI_TEAM_H). Measured on the hunters' own requests of 18 to
+       28 December: 10:00 to 02:00 UK, the most at 19:00, half of them after that. The hourly jobs share what is left over the hours left (hiPlan), so
+       they slow down when people use much and catch up at night with whatever nobody used.
+     2 the day counted is EBAY'S OWN (hiEbStart), not the UK calendar day: the count used to start again at midnight UK
+       while eBay's own had not. Twice an hour eBay is asked what is left (hiQuotaRead), and its figure stands above
+       our count.
+     3 every call is counted under the page or job that made it (hiCount, HI_WHO).
+   People stop at HI_DAILY_CALLS; the night's competitor finder may use HI_NIGHT_MORE above it, so a listing promised
+   "tonight" is looked for even after a full day; the rest of the 5,000 is never touched. */
 const HI_DAILY_CALLS = 4400;
-const HI_BG_CALLS = 4000;
-/* 25 Dec 2026, the day's eBay calls planned from the live figures (140,901 UK listings held, 3,726 with a sold count:
-   the sold-count reads are what was short, not the scan): reads 44 + 76 an hour = 2,880 a day, the keyword scan at
-   most 18 keywords x 2 = 864, shop reads 8 an hour = 192 — 3,936 of the 4,000 the hourly jobs may use. */
-const HI_TRACK_MORE = 76;       /* the second run of sold-count reads each hour, in its own slot (:47) */
+const HI_PEOPLE_KEEP = 2000;    /* kept for the team when eBay's day starts */
+const HI_HOLD_H = 4;            /* the whole part is held until 12:00 UK in winter (eBay's day starts at 08:00) */
+const HI_TEAM_H = 18;           /* and is down to HI_LATE_KEEP at 02:00 UK */
+const HI_LATE_KEEP = 100;       /* always kept for a person, to the end of eBay's day */
+const HI_NIGHT_MORE = 240;      /* the night's competitor finder: 40 finds of about 6 calls */
+const HI_TRACK_MORE = 100;      /* the most the second run of sold counts takes (:47, its own slot); 76 until 28 Dec, when it began to catch up on what the team left */
 const HI_MINE_NEW = 200;        /* listings we do not hold yet that one shop read may add (their sold counts are read by the tracker, locked sellers first).
                                    28 Dec 2026: 200, a whole page: it was 60, so 140 of the 200 listings a call had paid for were dropped and a locked
                                    seller's page number moved on all the same */
@@ -37576,11 +37586,11 @@ function hiPathFromSummary(cats) {
   const rest = names.filter(n => n !== l1[0]), leaf = rest.shift();
   return [l1[0]].concat(rest, leaf ? [leaf] : []).join('|').slice(0, 300);
 }
-const HI_SCAN_KW_PER_TICK = 18;  /* 20 Dec: 20 (the 729-keyword backlog cleared in ~36 h); 25 Dec: 18 — the calls go to sold-count reads */
+const HI_SCAN_KW_PER_TICK = 8;   /* 20 Dec: 20; 25 Dec: 18; 28 Dec 2026: 8 — scans and shop reads together added about 18,000 listings a day, 2,000 to 2,800 could be read, 204,735 were waiting */
 const HI_TRACK_PER_TICK = 44;   /* 24 Dec 2026: 28 → 44 — only 3% of the tracked UK listings had a sold count; the reads now go to likely drop-ship sellers first */
 const HI_SELLER_BIG = 50000;    /* a seller with this many feedback or more is a big stock-holding store, not a drop shipper (Criteria: seller_score_max) */
 const HI_WIN_15 = 30, HI_WIN_30 = 60;   /* the owner's sales bar (24 Dec): 30+ sold in 15 days or 60+ in 30 days */
-const HI_MINE_SELLERS_PER_TICK = 8;     /* drop-ship sellers whose store is read each hour (one eBay call each; 25 Dec: 2 → 8) */
+const HI_MINE_SELLERS_PER_TICK = 4;     /* drop-ship sellers whose store is read each hour (one eBay call each; 25 Dec: 2 → 8; 28 Dec: 4) */
 const HI_KW_MINE_PER_NIGHT = 25;        /* keywords the nightly miner may add from the titles of selling listings */
 const HI_RESEARCH_READS = 20;     /* instant research: sold counts read at once for a keyword's top 20 */
 /* brands, characters and "for <BRAND>" spares: VeRO / IP risk — flagged and the score capped at 40 */
@@ -37885,18 +37895,79 @@ async function ensureHiSchema(env) {
 }
 
 /* ---------- the Browse client, with its daily budget ---------- */
+/* EB-PURE-BEGIN */
+/* who may make a Browse call: the label the Research status box shows, and whether a person was waiting on it */
+const HI_WHO = {
+  autofill: ['Product Hunt page: Auto-fill', 1], local: ['Local Hunting: product brief', 1], market: ['Market data box: competitor search', 1], research: ['Keyword research typed by a person', 1],
+  hunts: ['Hunt approvals and hunt cards', 1], shopopen: ['A seller\u2019s shop opened by a person', 1], other: ['Other', 1],
+  first: ['Sold counts: first readings', 0], again: ['Sold counts: second readings', 0], scan: ['Keyword scan', 0], shops: ['Drop-shippers\u2019 shops', 0], night: ['Night competitor finder', 0], approval: ['New item approval pre-read', 0],
+};
+/* when eBay's running day began (ms). reset = the moment eBay itself last gave for its next turn; without it midnight in
+   California, where eBay's other daily allowances turn (08:00 UK in winter). */
+function hiEbStart(now, reset) {
+  const D = 86400000, r = Date.parse(String(reset || ''));
+  if (isFinite(r) && Math.abs(r - now) < 7 * D) return r - Math.ceil((r - now) / D) * D;
+  const p = {}; for (const x of new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(now))) p[x.type] = Number(x.value);
+  return now - ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 - (now % 1000);
+}
+/* what the hourly jobs may use now: `bg` = the day's count at which they stop at this moment, `hour` = their even share
+   of the hours left. h = hours since eBay's day began. */
+function hiPlan(used, cap, now, start) {
+  const h = Math.max(0, Math.min(24, (now - start) / 3600000)), left = Math.max(0.5, 24 - h);
+  const keep = Math.max(HI_LATE_KEEP, Math.round(HI_PEOPLE_KEEP * (1 - Math.max(0, Math.min(1, (h - HI_HOLD_H) / (HI_TEAM_H - HI_HOLD_H))))));
+  const bg = Math.max(0, cap - keep);
+  return { h, keep, bg, hour: Math.max(0, Math.floor((bg - used) / left)) };
+}
+/* how many sold counts one of the hour's two runs takes: the hour's share less the scan and the shops, 37% at :13 and
+   63% at :47, never more than the run can carry; nothing under four */
+function hiReadsNow(b, more) {
+  const n = Math.min(more ? HI_TRACK_MORE : HI_TRACK_PER_TICK, Math.round((b.hour - 16) * (more ? 0.63 : 0.37)));
+  return n >= 4 ? n : 0;
+}
+function hiScanNow(b) { return Math.max(b.hour > 0 ? 2 : 0, Math.min(HI_SCAN_KW_PER_TICK, Math.floor(b.hour / 10))); }
+/* a listing with options (colour, size) is an item GROUP: its search id ends in the option's number, not in 0 */
+function hiIsGroup(restId) { const x = String(restId || ''); return /^v1\|\d+\|\d+$/.test(x) && !/\|0$/.test(x); }
+/* EB-PURE-END */
 async function hiBudget(env) {
-  const day = ukDate('');
-  const row = await env.DB.prepare('SELECT v FROM hi_meta WHERE k = ?1').bind('calls:' + day).first().catch(() => null);
-  return { day, used: row ? (Number(row.v) || 0) : 0, cap: HI_DAILY_CALLS, bg: HI_BG_CALLS };
+  const now = Date.now(), d0 = new Date(now).toISOString().slice(0, 10), d1 = new Date(now - 86400000).toISOString().slice(0, 10), m = {};
+  for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('browse:quota', ?1, ?2)").bind('calls:' + d0, 'calls:' + d1).all().catch(() => ({ results: [] }))).results || [])) m[r.k] = r.v;
+  let q = null; try { q = JSON.parse(m['browse:quota'] || 'null'); } catch (e) { q = null; }
+  const start = hiEbStart(now, q && q.reset), day = new Date(start).toISOString().slice(0, 10), ours = Number(m['calls:' + day]) || 0;
+  /* eBay's own figure of this day, not older than three hours, and what we have made since it was read */
+  const own = q && q.limit > 0 && q.remaining >= 0 && Date.parse(q.at) >= start && now - Date.parse(q.at) < 3 * 3600000 ? q : null;
+  const used = own ? Math.max(0, own.limit - own.remaining) + Math.max(0, ours - (Number(own.ours) || 0)) : ours;
+  const cap = q && q.limit > 0 ? Math.min(HI_DAILY_CALLS, Math.max(0, q.limit - 600)) : HI_DAILY_CALLS;
+  return Object.assign({ day, used, cap, night: cap + HI_NIGHT_MORE, ours, start, reset: start + 86400000, own }, hiPlan(used, cap, now, start));
+}
+/* eBay's own answer to "how many Browse calls are left today, and when does the day turn" — the same reading the message
+   watch and the traffic report use for their own allowances. It is not a Browse call. */
+async function hiQuotaRead(env) {
+  const r = await fetch('https://api.ebay.com/developer/analytics/v1_beta/rate_limit?api_context=buy&api_name=browse', { headers: { authorization: 'Bearer ' + (await hiAppToken(env)), accept: 'application/json' } });
+  if (!r.ok) throw new Error('eBay\u2019s allowance reading ' + r.status);
+  const j = await r.json().catch(() => ({})); let best = null;
+  for (const L of (j.rateLimits || [])) {
+    if (!/browse/i.test(String(L.apiName || ''))) continue;
+    for (const rs of (L.resources || [])) {
+      const nm = String(rs.name || '').toLowerCase(), x = (rs.rates || []).filter(z => Number(z.timeWindow) === 86400 || z.timeWindow == null)[0];
+      if (!x || /bulk/.test(nm) || !(Number(x.limit) > 0) || x.remaining == null) continue;
+      if (!best || nm === 'buy.browse') best = { name: nm, limit: Number(x.limit), remaining: Math.max(0, Number(x.remaining) || 0), reset: String(x.reset || '') };
+    }
+  }
+  if (!best) throw new Error('eBay named no Browse allowance');
+  const at = new Date().toISOString(), day = new Date(hiEbStart(Date.now(), best.reset)).toISOString().slice(0, 10);
+  best.ours = Number(((await hiMetaGet(env, 'calls:' + day)) || {}).v) || 0; best.at = at;
+  await hiMetaSet(env, 'browse:quota', JSON.stringify(best));
+  return best;
 }
 /* 25 Dec 2026: an hourly job counts its own calls (`run`) instead of reading and writing the day's count around every
-   call — two database round trips fewer per eBay call — and files the count in steps (hiRunFlush) */
-function hiRunOf(b, cap) { return { day: b.day, used: b.used, cap: cap, n: 0, flushed: 0 }; }
-async function hiRunFlush(env, run) { if (run && run.n > run.flushed) { const d = run.n - run.flushed; run.flushed = run.n; await hiCount(env, d); } }
-async function hiCount(env, n) {
-  await env.DB.prepare("INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + ?2 AS TEXT), at = ?3")
-    .bind('calls:' + ukDate(''), Number(n) || 1, new Date().toISOString()).run().catch(() => {});
+   call — two database round trips fewer per eBay call — and files the count in steps (hiRunFlush). `who` (HI_WHO) names
+   the page or job the calls are filed under (28 Dec 2026). */
+function hiRunOf(b, cap, who) { return { day: b.day, used: b.used, cap: cap, n: 0, flushed: 0, who: who || 'other', by: {} }; }
+async function hiRunFlush(env, run) { if (run && run.n > run.flushed) { const d = run.n - run.flushed, by = run.by; run.flushed = run.n; run.by = {}; await hiCount(env, d, run.day, by); } }
+async function hiCount(env, n, day, by) {
+  const sql = 'INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + ?2 AS TEXT), at = ?3', at = new Date().toISOString();
+  const put = (k, v) => env.DB.prepare(sql).bind(k, Number(v) || 1, at);
+  await env.DB.batch([put('calls:' + day, n)].concat(Object.keys(by || {}).map(w => put('cb:' + day + ':' + w, by[w])))).catch(() => {});
 }
 async function hiMetaSet(env, k, v) {
   await env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = ?2, at = ?3').bind(k, String(v == null ? '' : v), new Date().toISOString()).run().catch(() => {});
@@ -37918,18 +37989,20 @@ async function hiAppToken(env) {
   await env.HOT.put('hi:apptok', t.access_token, { expirationTtl: Math.max(60, Number(t.expires_in || 7200) - 120) });
   return t.access_token;
 }
-async function hiBrowse(env, path, params, run) {
+async function hiBrowse(env, path, params, run, who) {
   const cool = HOTMEM.get('hi:cool');
   if (cool && Date.now() - cool < 30 * 60000) throw new Error('browse cooling after a rate limit');
   if (run) { if (run.used + run.n >= run.cap) throw new Error('browse budget spent for ' + run.day); }
-  else { const b = await hiBudget(env); if (b.used >= b.cap) throw new Error('browse budget spent for ' + b.day); }
+  let one = null;
+  if (!run) { one = await hiBudget(env); if (one.used >= one.cap) throw new Error('browse budget spent for ' + one.day); }
   let tok = run && run.tok || '';
   if (!tok) { tok = await hiAppToken(env); if (run) run.tok = tok; }
   const qs = Object.keys(params || {}).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
   const r = await fetch('https://api.ebay.com/buy/browse/v1/' + path + (qs ? '?' + qs : ''), {
     headers: { authorization: 'Bearer ' + tok, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB', 'X-EBAY-C-ENDUSERCTX': 'contextualLocation=country%3DGB%2Czip%3DEC1A1BB', accept: 'application/json' },
   });
-  if (run) run.n++; else await hiCount(env, 1);
+  const w = who || (run && run.who) || 'other';
+  if (run) { run.n++; run.by[w] = (run.by[w] || 0) + 1; } else await hiCount(env, 1, one.day, { [w]: 1 });
   if (r.status === 429) { HOTMEM.set('hi:cool', Date.now()); throw new Error('browse 429: eBay rate limit met'); }
   if (r.status === 401) { try { await env.HOT.delete('hi:apptok'); } catch (e) {} if (run) run.tok = ''; }
   const j = await r.json().catch(() => ({}));
@@ -37992,7 +38065,8 @@ async function hiScan(env, opts) {
   const only = opts && opts.kw ? String(opts.kw) : '';
   const b = await hiBudget(env);
   /* the hourly scan stops at the background ceiling; a hunter's own research may use the calls kept for people */
-  if (b.used + (only ? 2 : HI_SCAN_KW_PER_TICK * 2) > (only ? b.cap : b.bg)) { out.note = 'budget: ' + b.used + '/' + (only ? b.cap : b.bg); return out; }
+  const kwN = only ? 1 : hiScanNow(b), run = hiRunOf(b, only ? b.cap : b.bg, only ? 'research' : 'scan');
+  if (!kwN || b.used + kwN * 2 > run.cap) { out.note = 'budget: ' + b.used + '/' + (only ? b.cap : b.bg); return out; }
   /* 20 Dec (owner: "build all 10"): the order was alphabetical, so a hunter's new keyword waited days behind the
      backlog. Now: hunters' new keywords first, then never-scanned ones, then keywords that produced a 50+ score
      (daily), unread keywords every 3 days, the rest weekly. 25 Dec: a keyword scanned twice with nothing scored waits
@@ -38021,7 +38095,7 @@ async function hiScan(env, opts) {
   const seasonNow = JSON.stringify([0, 1, 2].flatMap(i => { const s = HI_SEASONS.find(x => x.m === ((curM - 1 + i) % 12) + 1); return s ? s.segs.flatMap(g => g.kws.map(k => String(k).toLowerCase())) : []; }));
   const due = only ? { results: [{ kw: only, category: '', nl_at: '' }] } : await env.DB.prepare(
     "SELECT kw, category, nl_at FROM hi_keywords WHERE active = 1 AND (last_scan = '' OR (last_scan < ?1 AND (best >= 50 OR source = 'hunter')) OR (last_scan < ?3 AND ((best < 0 AND scans < 2) OR kw IN (SELECT value FROM json_each(?5)))) OR last_scan < ?4) " +
-    "ORDER BY CASE WHEN last_scan = '' AND source = 'hunter' THEN 0 WHEN kw IN (SELECT value FROM json_each(?5)) THEN 1 WHEN last_scan = '' THEN 2 WHEN best >= 50 THEN 3 ELSE 4 END, last_scan, added_at DESC, kw LIMIT ?2").bind(cut, HI_SCAN_KW_PER_TICK, cut3, cut7, seasonNow).all();
+    "ORDER BY CASE WHEN last_scan = '' AND source = 'hunter' THEN 0 WHEN kw IN (SELECT value FROM json_each(?5)) THEN 1 WHEN last_scan = '' THEN 2 WHEN best >= 50 THEN 3 ELSE 4 END, last_scan, added_at DESC, kw LIMIT ?2").bind(cut, kwN, cut3, cut7, seasonNow).all();
   const since7 = new Date(t0 - 7 * 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z');
   /* 22 Dec (owner: "only the UK"): itemLocationCountry:GB — UK-located listings only (was: anything that delivers here) */
   const baseFilter = 'buyingOptions:{FIXED_PRICE},itemLocationCountry:GB,deliveryCountry:GB,priceCurrency:GBP,price:[3..80],conditions:{NEW}';
@@ -38030,13 +38104,15 @@ async function hiScan(env, opts) {
     /* the "newly listed in 7 days" search runs once a week per keyword (and on every research), not every scan */
     const wantNew = !!only || !k.nl_at || (t0 - Date.parse(k.nl_at)) > 6.5 * 86400000;
     try {
-      const s = await hiBrowse(env, 'item_summary/search', { q: k.kw, limit: 100, filter: baseFilter, fieldgroups: 'MATCHING_ITEMS' });
+      const s = await hiBrowse(env, 'item_summary/search', { q: k.kw, limit: 100, filter: baseFilter, fieldgroups: 'MATCHING_ITEMS' }, run);
       out.calls++; calls++; total = Number(s.total) || 0; main = Array.isArray(s.itemSummaries) ? s.itemSummaries : [];
       if (wantNew) {
-        const n = await hiBrowse(env, 'item_summary/search', { q: k.kw, limit: 50, sort: 'newlyListed', filter: baseFilter + ',itemStartDate:[' + since7 + ']' });
+        const n = await hiBrowse(env, 'item_summary/search', { q: k.kw, limit: 50, sort: 'newlyListed', filter: baseFilter + ',itemStartDate:[' + since7 + ']' }, run);
         out.calls++; calls++; new7 = Number(n.total) || 0; fresh = Array.isArray(n.itemSummaries) ? n.itemSummaries : [];
       }
+      await hiRunFlush(env, run);
     } catch (e) {
+      await hiRunFlush(env, run);
       note = String(e && e.message || e).slice(0, 160);
       await env.DB.prepare('INSERT INTO hi_scan_log (at, job, kw, calls, results, new_items, note) VALUES (?1,?2,?3,?4,?5,?6,?7)').bind(now, 'hiScan', k.kw, out.calls, -1, 0, note).run().catch(() => {});
       if (/cooling|budget|429|token/.test(note)) { out.note = note; break; }
@@ -38167,6 +38243,18 @@ async function hiPulse(env) {
   HOTMEM.delete('hi:status');
   return Object.assign({ stalls: stalls.map(s => s.k) }, line);
 }
+/* the day's calls as the Research status box shows them: what is used, what eBay itself says is left, and every page and
+   job that made calls, today and the eBay day before */
+async function hiCallsView(env, b) {
+  const prev = new Date(b.start - 43200000).toISOString().slice(0, 10), who = {};
+  for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k >= ?1 AND k < ?2").bind('cb:' + prev + ':', 'cb:' + b.day + ';').all().catch(() => ({ results: [] }))).results || [])) {
+    const x = String(r.k).split(':'), w = (who[x[2]] = who[x[2]] || { k: x[2], today: 0, before: 0 });
+    if (x[1] === b.day) w.today += Number(r.v) || 0; else if (x[1] === prev) w.before += Number(r.v) || 0;
+  }
+  const by = Object.keys(who).map(k => Object.assign(who[k], { label: (HI_WHO[k] || HI_WHO.other)[0], person: (HI_WHO[k] || HI_WHO.other)[1] })).sort((x, y) => (y.person - x.person) || (y.today - x.today) || (y.before - x.before));
+  const before = Number(((await hiMetaGet(env, 'calls:' + prev)) || {}).v) || 0;
+  return { used: b.used, hourly_jobs: b.bg, people: b.cap, ebay: b.own ? b.own.limit : 5000, left: b.own ? Math.max(0, b.own.limit - b.used) : -1, read_at: b.own ? b.own.at : '', kept: b.keep, hour: b.hour, since: new Date(b.start).toISOString(), reset: new Date(b.reset).toISOString(), counted: b.ours, before, by };
+}
 async function hiStatus(env) {
   await ensureHiSchema(env);
   const hit = HOTMEM.get('hi:status');
@@ -38193,7 +38281,7 @@ async function hiStatus(env) {
     .map(r => { try { return Object.assign({ day: String(r.k).slice(7), at: r.at }, JSON.parse(r.v)); } catch (e) { return null; } }).filter(Boolean);
   const nightN = await env.DB.prepare("SELECT SUM(CASE WHEN status IN ('pending','running') THEN 1 ELSE 0 END) AS open, COUNT(*) AS n FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 3000 AND created_at > ?1 AND email = 'auto' AND prime_desc = 'night'").bind(new Date(Date.now() - 24 * 3600000).toISOString()).first().catch(() => null);
   const v = {
-    day, calls: { used: b.used, hourly_jobs: b.bg, people: b.cap, ebay: 5000 },
+    day, calls: await hiCallsView(env, b),
     held: whole ? n(whole.n) : -1, read_n: n(readN && readN.read_n), vel_n: n(readN && readN.vel_n), selling: n(readN && readN.selling), reads_today: meta['reads:' + day] ? n(meta['reads:' + day].v) : 0,
     track: js('run:track'), more: js('run:more'), scan: scan ? { at: scan.at || '', kws_24h: n(scan.n), new_24h: n(scan.new_items) } : null,
     sellers: { profiled: n(sel && sel.profiled), locked: n(sel && sel.locked), shops: n(sel && sel.shops), shops_24h: n(sel && sel.shops_24h) },
@@ -38291,12 +38379,13 @@ async function hiTrack(env, opts) {
       if (!m || m.v !== slot) { await hiMetaSet(env, 'sellerprof:slot', slot); out.profiles = await hiSellerProfiles(env); }
     } catch (e) { out.prof_note = String(e && e.message || e).slice(0, 120); }
   }
+  if (!only) { try { out.ebay_left = (await hiQuotaRead(env)).remaining; } catch (e) { out.quota_note = String(e && e.message || e).slice(0, 120); } }
   const b = await hiBudget(env);
-  const perTick = more ? HI_TRACK_MORE : HI_TRACK_PER_TICK;
+  const perTick = only ? 0 : hiReadsNow(b, more);
   const nReads = only ? (opts.deep ? HI_DEEP_READS : HI_RESEARCH_READS) : perTick;
-  if (b.used + nReads > (only ? b.cap : b.bg)) { out.note = 'budget: ' + b.used + '/' + (only ? b.cap : b.bg); return out; }
-  /* the hourly runs count their own calls and file the count in steps; a hunter's research counts call by call */
-  const run = only ? null : hiRunOf(b, b.bg);
+  if (!nReads || b.used + nReads > (only ? b.cap : b.bg)) { out.note = 'budget: ' + b.used + '/' + (only ? b.cap : b.bg); return out; }
+  /* every run counts its own calls and files the count in steps */
+  const run = hiRunOf(b, only ? b.cap : b.bg, only ? 'research' : 'first');
   const iso = d => new Date(t0 - d * 86400000).toISOString();
   /* instant research (20 Dec): one keyword's best-ranked unread listings, read ten at a time. 22 Dec: UK-located only;
      Deep research reads the best 40.
@@ -38317,15 +38406,18 @@ async function hiTrack(env, opts) {
     /* 24 Dec 2026 (owner: "target the drop shippers; 30 sold in 15 days or 60 in 30"): the hour's reads go in two lanes.
        Before this every read went to listings never read, by search rank — so second readings starved (a real pace
        was known for 45 listings of 3,461) and big stock-holding stores took as many reads as drop shippers.
+       28 Dec 2026: of 642 second readings 314 found no new sale. A listing whose last measured pace was NOUGHT now waits
+       14 days (a shortlisted one 3.5); the reading a day after the first is for a listing that sells two or more a day,
+       a slower one is read after 3 days, when there is something to measure. What is saved goes to first readings.
        Lane A, 4 reads in 10: SECOND READINGS, which turn a sold count into a measured pace — shortlisted first, then
        a listing with 15+ sold read once (a day later), then the known sellers every 3.5 days, then the old weekly rule.
        Lane B, the rest: FIRST READINGS, in the order measured below. */
     const reN = Math.round(perTick * 0.4);
     const re = (await env.DB.prepare(
       'SELECT ' + COLS + " FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND rest_id != '' AND status NOT IN ('skip','ended') AND last_seen >= ?1 AND (" +
-      "(status = 'shortlist' AND sold_at < ?2) OR (our_match = '' AND vel7 < 0 AND sold >= 15 AND vel_all >= 0.5 AND sold_at < ?3) OR (our_match = '' AND vel7 >= 1 AND sold_at < ?4) OR (our_match = '' AND sold_at < ?5 AND (rank BETWEEN 1 AND 15 OR score >= 45))) " +
+      "(status = 'shortlist' AND sold_at < CASE WHEN vel7 = 0 THEN ?4 ELSE ?2 END) OR (our_match = '' AND vel7 < 0 AND sold >= 15 AND vel_all >= 0.5 AND sold_at < CASE WHEN vel_all >= 2 THEN ?3 ELSE ?8 END) OR (our_match = '' AND vel7 >= 1 AND sold_at < ?4) OR (our_match = '' AND sold_at < CASE WHEN vel7 = 0 THEN ?9 ELSE ?5 END AND (rank BETWEEN 1 AND 15 OR score >= 45))) " +
       "ORDER BY CASE WHEN status = 'shortlist' THEN 0 WHEN vel7 < 0 AND sold >= 15 THEN 1 WHEN vel7 >= 1 THEN 2 ELSE 3 END, CASE WHEN seller_score >= 0 AND seller_score < ?7 THEN 0 ELSE 1 END, vel_all DESC LIMIT ?6")
-      .bind(iso(21), iso(1.5), iso(1.1), iso(3.5), iso(6.5), reN, big).all().catch(() => ({ results: [] }))).results || [];
+      .bind(iso(21), iso(1.5), iso(1.1), iso(3.5), iso(6.5), reN, big, iso(3), iso(14)).all().catch(() => ({ results: [] }))).results || [];
     /* 25 Dec 2026, evening (owner: "the fewest calls, the greatest advantage"): MEASURED on 4,609 first reads. A young
        listing eBay does not rank sold 5+ in 2 of 3,493 reads (76% of all our reads); a drop-shipper-size seller's
        listing ranked 1-30 in 222 of 401. So the queue now asks eBay's own ranking first:
@@ -38363,6 +38455,7 @@ async function hiTrack(env, opts) {
     const un = tHot.concat(young, safe(main).filter(c => !inHot[c.item_id]).slice(0, Math.max(0, room - tHot.length - young.length)));
     out.tp_reads = tHot.length;
     if (risky.length) { out.risky = risky.length; await env.DB.prepare('UPDATE hi_candidates SET sold_at = ?1 WHERE item_id IN (SELECT value FROM json_each(?2))').bind(now, JSON.stringify(risky)).run().catch(() => {}); }
+    re.forEach(c => { c._again = 1; });
     list = re.concat(un);
     out.second_reads = re.length; out.first_reads = un.length;
   }
@@ -38372,21 +38465,21 @@ async function hiTrack(env, opts) {
     let j = null, note = '', group = null;
     /* a listing with options (colour, size) is an item GROUP: eBay's single-item read answers for ONE option only —
        measured 24 Dec: 320 sold shown where the listing had sold 983. Its options are read together and added up. */
-    const isGroup = /^v1\|\d+\|\d+$/.test(String(c.rest_id || '')) && !/\|0$/.test(String(c.rest_id || ''));
+    const isGroup = hiIsGroup(c.rest_id), who = only ? 'research' : c._again ? 'again' : 'first';
     const wantFull = !c.full_at;
     try {
       if (isGroup) {
-        const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: c.item_id }, run); out.calls++;
+        const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: c.item_id }, run, who); out.calls++;
         group = Array.isArray(g.items) ? g.items : [];
         j = group[0] || null;
         if (!j) { const e404 = new Error('browse 404: the listing has no options left'); e404.status = 404; throw e404; }
       } else {
-        j = await hiBrowse(env, 'item/' + encodeURIComponent(c.rest_id), (wantFull || HOTMEM.get('hi:nocompact')) ? {} : { fieldgroups: 'COMPACT' }, run);
+        j = await hiBrowse(env, 'item/' + encodeURIComponent(c.rest_id), (wantFull || HOTMEM.get('hi:nocompact')) ? {} : { fieldgroups: 'COMPACT' }, run, who);
         out.calls++;
         if (!(Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities.length) && !HOTMEM.get('hi:nocompact') && !j.title) {
           /* COMPACT did not carry the availabilities: read the full item from now on */
           HOTMEM.set('hi:nocompact', 1);
-          j = await hiBrowse(env, 'item/' + encodeURIComponent(c.rest_id), {}, run); out.calls++;
+          j = await hiBrowse(env, 'item/' + encodeURIComponent(c.rest_id), {}, run, who); out.calls++;
         }
       }
     } catch (e) {
@@ -38482,7 +38575,7 @@ async function hiTrack(env, opts) {
   try {
     if (ukHourAt(t0) === 2) {
       const d = ukDate(''), m = await hiMetaGet(env, 'kwmine:day');
-      if (!m || m.v !== d) { await hiMetaSet(env, 'kwmine:day', d); out.kw_mined = (await hiMineKeywords(env)).added; }
+      if (!m || m.v !== d) { await hiMetaSet(env, 'kwmine:day', d); await env.DB.prepare("DELETE FROM hi_meta WHERE k >= 'cb:' AND k < ?1").bind('cb:' + new Date(t0 - 14 * 86400000).toISOString().slice(0, 10)).run().catch(() => {}); out.kw_mined = (await hiMineKeywords(env)).added; }
     }
   } catch (e) { out.kw_note = String(e && e.message || e).slice(0, 120); }
   /* 22 Dec (owner: "never a product we already list"): 3,000 candidates an hour are checked against every title we
@@ -41265,10 +41358,18 @@ async function haTradingRead(env, id) {
   }
   throw lastErr || new Error('GetItem: no seller token');
 }
-async function haItemRead(env, id, run) {
-  let j, sold = -1, variations = 1;
-  try {
-    j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: id }, run);
+/* 28 Dec 2026 (owner: "minimise the eBay calls"): a listing with options was asked for twice — eBay refuses the single read
+   and names the group. A listing we hold tells us beforehand (its search id), so the group is asked for first. */
+async function haIsGroup(env, id) {
+  try { const r = await env.DB.prepare('SELECT rest_id, vars FROM hi_candidates WHERE item_id = ?1').bind(String(id)).first(); return !!r && (hiIsGroup(r.rest_id) || Number(r.vars) > 1); } catch (e) { return false; }
+}
+async function haItemRead(env, id, run, opt) {
+  opt = opt || {};
+  let j, sold = -1, variations = 1, g = null;
+  const who = opt.who, group = async () => { const x = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: id }, run, who); return Array.isArray(x.items) && x.items.length ? x : null; };
+  if (opt.group == null ? await haIsGroup(env, id) : opt.group) { try { g = await group(); } catch (e0) { if (mkStop(e0)) throw e0; g = null; } }   /* no longer a group: the single read answers */
+  if (!g) try {
+    j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: id }, run, who);
     const a = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
     if (a && a.estimatedSoldQuantity != null) sold = Number(a.estimatedSoldQuantity) || 0;
   } catch (e1) {
@@ -41280,8 +41381,8 @@ async function haItemRead(env, id, run) {
     }
   }
   if (!j) {
-    const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: id }, run);
-    const items = Array.isArray(g.items) ? g.items : [];
+    if (!g) g = await group();
+    const items = g ? g.items : [];
     if (!items.length) throw new Error('SAY: eBay returned no variations for listing ' + id);
     j = items[0]; variations = items.length; sold = 0;
     for (const it of items) { const a = Array.isArray(it.estimatedAvailabilities) && it.estimatedAvailabilities[0] || null; if (a && a.estimatedSoldQuantity != null) sold += Number(a.estimatedSoldQuantity) || 0; }
@@ -41314,11 +41415,38 @@ function haDraftTitle(prime, kw) {
   for (const w of words) { const lw = w.toLowerCase(); if (!w || seen[lw]) continue; seen[lw] = 1; if ((out.join(' ') + ' ' + w).trim().length > 80) break; out.push(w); }
   return out.join(' ');
 }
-async function haEbayFill(env, ebayUrl, onKeyword) {
+/* A SELLER FOUND BY A SEARCH, WITHOUT A SECOND READING (28 Dec 2026). The search's own answer already carries the title,
+   the price, the postage, the seller and the photograph as they are now; only the sold count is missing. It comes from
+   the hour's sold-count readings, or from the same listing's reading for another product, when that is under two days
+   old; else the listing is read, once. x = the search's own row. */
+async function haSoldKept(env, ids) {
+  const out = {}; if (!ids.length) return out;
+  try { for (const r of ((await env.DB.prepare('SELECT item_id, sold FROM hi_candidates WHERE item_id IN (' + ids.map((_, i) => '?' + (i + 2)).join(',') + ") AND sold >= 0 AND vars = 0 AND rest_id LIKE '%|0' AND sold_at >= ?1").bind(new Date(Date.now() - 2 * 86400000).toISOString(), ...ids).all()).results || [])) out[String(r.item_id)] = Number(r.sold) || 0; } catch (e) { /* read at eBay */ }
+  return out;
+}
+async function haCompRead(env, id, x, kept, run) {
+  const grp = hiIsGroup(x && x.itemId), ck = 'hr:' + id, c = x && !grp ? hiCandFromSummary(x, '', 0, false) : null;
+  const now = r => c && c.price > 0 ? Object.assign({}, r, { title: c.title || r.title, price: c.price, ship: c.ship_cost >= 0 ? c.ship_cost : r.ship }) : r;
+  if (c && c.price > 0 && c.title && kept && kept[id] != null) return { id, title: c.title, price: c.price, ship: c.ship_cost >= 0 ? c.ship_cost : null, sold: kept[id], variations: 1, seller: c.seller, image: c.image, url: 'https://www.ebay.co.uk/itm/' + id };
+  try { const k = JSON.parse((await env.HOT.get(ck)) || 'null'); if (k && k.id === id) return now(k); } catch (e) { /* read at eBay */ }
+  const r = await haItemRead(env, id, run, { group: x ? grp : null });
+  const k = { id, title: r.title, price: r.price, ship: r.ship, sold: r.sold, variations: r.variations, seller: r.seller, image: r.image, url: r.url };
+  if (k.title && k.price > 0) { try { await env.HOT.put(ck, JSON.stringify(k), { expirationTtl: 2 * 86400 }); } catch (e) { /* read again next time */ } }
+  return k;
+}
+/* how many listings eBay finds for a keyword: one call, kept three days */
+async function hiKwTotal(env, kw, run, who) {
+  const k = 'kt:' + String(kw || '').toLowerCase().trim().slice(0, 120);
+  try { const v = Number(await env.HOT.get(k)); if (v > 0) return v; } catch (e) { /* asked again */ }
+  const n = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run, who)).total) || 0;
+  if (n > 0) { try { await env.HOT.put(k, String(n), { expirationTtl: 3 * 86400 }); } catch (e) { /* asked again */ } }
+  return n;
+}
+async function haEbayFill(env, ebayUrl, onKeyword, who) {
   /* 26 Dec: the day's count of eBay calls is read once at the start and filed once at the end of the research, and the
      application token is fetched once, instead of a database read, a cache read and a database write around every one
      of its ten or so calls (the same way the hourly jobs count, 25 Dec) */
-  const b = await hiBudget(env), run = hiRunOf(b, b.cap);
+  const b = await hiBudget(env), run = hiRunOf(b, b.cap, who || 'autofill');
   try { return await haEbayFillRun(env, ebayUrl, onKeyword, run); }
   finally { try { await hiRunFlush(env, run); } catch (e) { /* the count is filed with the next research */ } }
 }
@@ -41369,16 +41497,17 @@ async function haEbayFillRun(env, ebayUrl, onKeyword, run) {
      supplier) start here, the moment the keyword is known, beside the competitor reads below and not after them. On a
      first press that is about 2 seconds in instead of about 9. */
   const early = typeof onKeyword === 'function' ? Promise.resolve().then(() => onKeyword(id, kw, p)).then(() => null, e => e || new Error('the readers could not be started')) : null;
-  const s2p = hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run).catch(() => ({}));   /* runs alongside the reads below */
+  const s2p = hiKwTotal(env, kw, run).catch(() => 0);   /* runs alongside the reads below */
   /* serious sellers of THIS item: titles that match the prime's closely */
   const similar = sums.map(it => ({ it, sim: hiSim(primeToks, hiTokens(it.title), null) }))
     .filter(x => x.sim >= 0.55 && String(x.it.legacyItemId || '') !== id).sort((a, b) => b.sim - a.sim);
   const reads = [{ id, title: p.title, price: p.price, sold: p.sold, url: p.url }];
   /* the competitor reads run side by side — one after another they took 15 s+ on variation listings */
-  const ids = similar.slice(0, 6).map(x => String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, '')).filter(Boolean);
-  const got = await Promise.all(ids.map(lid => haItemRead(env, lid, run).then(r => ({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url })).catch(() => null)));
+  const near = {}; similar.slice(0, 6).forEach(x => { const lid = String(x.it.legacyItemId || (String(x.it.itemId || '').split('|')[1]) || '').replace(/\D/g, ''); if (lid && !near[lid]) near[lid] = x.it; });
+  const ids = Object.keys(near), kept = await haSoldKept(env, ids);
+  const got = await Promise.all(ids.map(lid => haCompRead(env, lid, near[lid], kept, run).then(r => ({ id: lid, title: r.title, price: r.price, sold: r.sold, url: r.url })).catch(() => null)));
   for (const g of got) if (g) reads.push(g);
-  const total = Number((await s2p).total) || 0;
+  const total = await s2p;
   const selling = reads.filter(r => r.sold > 0 && r.price > 0);
   const top3 = selling.slice().sort((a, b) => b.sold - a.sold).slice(0, 3);
   const high = selling.filter(r => r.id !== id).sort((a, b) => b.price - a.price)[0] || null;
@@ -42848,7 +42977,7 @@ async function lhBrief(env, p, user, who) {
     const ck = 'ha:fill2:' + item;
     try { const c = await env.HOT.get(ck); if (c) fill = JSON.parse(c); } catch (e) { fill = null; }
     if (!fill) {
-      try { fill = await haEbayFill(env, url); try { await env.HOT.put(ck, JSON.stringify(fill), { expirationTtl: 6 * 3600 }); } catch (e) { /* the cache is best-effort */ } }
+      try { fill = await haEbayFill(env, url, null, 'local'); try { await env.HOT.put(ck, JSON.stringify(fill), { expirationTtl: 6 * 3600 }); } catch (e) { /* the cache is best-effort */ } }
       catch (e) { fill = null; note = 'eBay could not be read just now (' + String(e && e.message || e).replace(/^SAY:\s*/, '').slice(0, 120) + '). The demand graphs come when it can.'; }
     }
   }
@@ -43943,7 +44072,7 @@ async function hiMineSellers(env, opts) {
   const b = await hiBudget(env);
   /* the hourly shop reads stop at the background ceiling; "Open their shop now" may use the calls kept for people */
   if (b.used + (one ? 1 : HI_MINE_SELLERS_PER_TICK) > (one ? b.cap : b.bg)) { out.note = 'budget: ' + b.used + '/' + (one ? b.cap : b.bg); return out; }
-  const run = one ? null : hiRunOf(b, b.bg);
+  const run = hiRunOf(b, one ? b.cap : b.bg, one ? 'shopopen' : 'shops');
   const big = Number((await hiRules(env)).general.seller_score_max) || HI_SELLER_BIG;
   let list = [];
   if (one) list = [{ seller: one }];
@@ -43953,13 +44082,13 @@ async function hiMineSellers(env, opts) {
     list = watched.slice();
     const add = rows => { for (const r of rows) if (list.length < HI_MINE_SELLERS_PER_TICK && r.seller && !list.some(x => x.seller === r.seller)) list.push(r); };
     /* 25 Dec 2026: a LOCKED drop-ship seller's shop is read on, page by page (200 listings a call), until it is all
-       held — and again after 7 days for what they listed since. They take at most half the hour's shop reads; three
-       go to sellers whose held listings already show the signs and whose shop was never opened (that read measures
-       all three signs and decides the lock); the rest to the sellers of winners, as before. */
+       held — and again after 7 days for what they listed since. They take at most half the hour's shop reads; one
+       in four goes to a seller whose held listings already show the signs and whose shop was never opened (that read
+       measures all three signs and decides the lock); the rest to the sellers of winners, as before. */
     const lockedDue = (await env.DB.prepare("SELECT seller FROM hi_sellers WHERE locked = 1 AND status != 'ignore' AND (page > 0 OR mined_at < ?1) ORDER BY CASE WHEN page > 0 THEN 0 ELSE 1 END, ds_score DESC LIMIT ?2").bind(cut7, HI_MINE_SELLERS_PER_TICK).all().catch(() => ({ results: [] }))).results || [];
     const unopened = (await env.DB.prepare("SELECT seller FROM hi_sellers WHERE mined_at = '' AND ds_score >= 45 AND status != 'ignore' ORDER BY ds_score DESC, held DESC LIMIT ?1").bind(HI_MINE_SELLERS_PER_TICK).all().catch(() => ({ results: [] }))).results || [];
     add(lockedDue.slice(0, Math.ceil(HI_MINE_SELLERS_PER_TICK / 2)));
-    add(unopened.slice(0, 3));
+    add(unopened.slice(0, Math.max(1, Math.ceil(HI_MINE_SELLERS_PER_TICK / 2) - 1)));
     if (list.length < HI_MINE_SELLERS_PER_TICK) {
       const rs = (await env.DB.prepare(
         "SELECT c.seller AS seller, COUNT(*) AS wins, MAX(c.sold) AS top FROM hi_candidates c LEFT JOIN hi_sellers s ON s.seller = c.seller " +
@@ -44268,13 +44397,15 @@ async function hiScorecards(env, ids, ctx) {
         try {
           let j, av, variations = 1;
           try {
-            j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: primeId }); liveReads++;
+            /* a listing known to have options is asked for as a group at once (28 Dec) */
+            if (prime && hiIsGroup(prime.rest_id)) throw new Error('item_group');
+            j = await hiBrowse(env, 'item/get_item_by_legacy_id', { legacy_item_id: primeId }, null, 'hunts'); liveReads++;
             av = Array.isArray(j.estimatedAvailabilities) && j.estimatedAvailabilities[0] || null;
           } catch (e1) {
             /* eBay answers 400 "The legacy Id is invalid. Use get_items_by_item_group" for a listing with
                variations: the group read returns every variation — the listing's sold count is their sum */
             if (!/item_group/i.test(String(e1 && e1.message || ''))) throw e1;
-            const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: primeId }); liveReads++;
+            const g = await hiBrowse(env, 'item/get_items_by_item_group', { item_group_id: primeId }, null, 'hunts'); liveReads++;
             const items = Array.isArray(g.items) ? g.items : [];
             if (!items.length) throw e1;
             j = items[0]; variations = items.length;
@@ -45303,9 +45434,11 @@ async function mkOfferPlanAcct(env, account) {
        same photograph is the same product. After those, the titles that share half their words with ours.
    3 · when eBay cannot be searched, or nobody is found: the best seller Terapeak lists for the keyword whose title is
        closest to ours stands in (mkStandIn), named as what it is, at no eBay read.
-   Economy: our own listing is read once (its category number is kept), the keyword's total is kept, a competitor
+   Economy: our own listing is not read at eBay when our records hold its category number (mkOwnCat, 28 Dec), a seller's
+   sold count read under two days ago is not read again (haCompRead), the keyword's total is kept, a competitor
    found more than 7 days ago is READ again (one read) instead of being found again, and an answer of the second way
-   is not thrown away. A pre-read (bg) counts against the hourly jobs' part of the allowance; a person's find stops
+   is not thrown away. A pre-read (bg) counts against the hourly jobs' part of the allowance, the night's finder has
+   HI_NIGHT_MORE calls of its own above the people's limit; a person's find stops
    MK_KEEP_FOR_HUNTS reads before the people's limit, so Auto-fill keeps the day's last reads. A listing that could
    not be searched is put on the want list and found first after midnight UK (mkCompNight). */
 const MK_COMP_V = 3, MK_KEEP_FOR_HUNTS = 120, MK_NIGHT_FINDS = 40;
@@ -45322,13 +45455,20 @@ function mkCover(a, b) {
 }
 const mkItmId = u => (String(u || '').match(/\/itm\/(?:[^\/?#]*\/)?(\d{9,15})/) || [])[1] || '';
 const mkStop = e => /budget spent|cooling|429/i.test(String(e && e.message || e));
+/* eBay's number for the category our own listing stands in, from our own records: the listing's, else another of our
+   listings' on the same path */
+async function mkOwnCat(env, our) {
+  try { const r = await env.DB.prepare("SELECT ebay_category_id AS id FROM adtool_listings WHERE ebay_category_id != '' AND (item_id = ?1 OR (?2 != '' AND ebay_category_path = ?2)) ORDER BY CASE WHEN item_id = ?1 THEN 0 ELSE 1 END LIMIT 1").bind(String(our.item_id), String(our.path || '')).first(); return r && /^\d+$/.test(String(r.id)) ? String(r.id) : ''; } catch (e) { return ''; }
+}
+const mkPurse = (b, opt) => opt && opt.bg === 'night' ? hiRunOf(b, b.night, 'night') : opt && opt.bg ? hiRunOf(b, b.bg, 'approval') : hiRunOf(b, Math.max(0, b.cap - MK_KEEP_FOR_HUNTS), 'market');
 async function mkCompFind(env, our, opt) {
   opt = opt || {};
-  const b = await hiBudget(env), run = hiRunOf(b, opt.bg ? b.bg : Math.max(0, b.cap - MK_KEEP_FOR_HUNTS)), prev = opt.prev || null;
+  const b = await hiBudget(env), run = mkPurse(b, opt), prev = opt.prev || null;
   try {
     let me = null;
-    if (!(prev && prev.cat_id)) { try { me = await haItemRead(env, our.item_id, run); } catch (e) { if (mkStop(e)) throw e; me = null; } }
-    const catId = String((me && me.cat_id) || (prev && prev.cat_id) || ''), brand = String((me && me.brand) || (prev && prev.brand) || ''), mySeller = String((me && me.seller) || (prev && prev.seller) || '');
+    const ownCat = prev && prev.cat_id ? '' : await mkOwnCat(env, our);
+    if (!(prev && prev.cat_id) && !ownCat) { try { me = await haItemRead(env, our.item_id, run); } catch (e) { if (mkStop(e)) throw e; me = null; } }
+    const catId = String((me && me.cat_id) || ownCat || (prev && prev.cat_id) || ''), brand = String((me && me.brand) || (prev && prev.brand) || ''), mySeller = String((me && me.seller) || (prev && prev.seller) || '');
     const title = (me && me.title) || our.title, cat = (me && me.cat && me.cat.length) ? me.cat : String(our.path || '').split('>').map(s => s.trim()).filter(Boolean);
     const brandToks = hiTokens(brand);
     const toks = hiTokens(String(title).replace(HA_BRANDS, ' ')).filter(w => brandToks.indexOf(w) < 0);
@@ -45344,7 +45484,7 @@ async function mkCompFind(env, our, opt) {
       return ours;
     };
     const others = (sums, ours) => { const seen = {}; return sums.map(it => ({ it, id: lid(it) })).filter(x => x.id && x.id !== String(our.item_id) && !ours[x.id] && (!mySeller || String(x.it.seller && x.it.seller.username || '') !== mySeller) && !seen[x.id] && (seen[x.id] = 1)); };
-    const open = (part, from) => Promise.all(part.map((x, n) => haItemRead(env, x.id, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100), how: x.how, rank: from + n })).catch(() => null)));
+    const open = async (part, from) => { const kept = await haSoldKept(env, part.map(x => x.id)); return Promise.all(part.map((x, n) => haCompRead(env, x.id, x.it, kept, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100), how: x.how, rank: from + n })).catch(() => null))); };
     /* 1 · our title in other sellers' listings */
     const params = { q: toks.slice(0, 6).join(' '), limit: 100 };
     if (catId) params.category_ids = catId;
@@ -45387,7 +45527,7 @@ async function mkCompFind(env, our, opt) {
     const first = x => x.how === 'photo' ? 0 : 1;
     const list = reads.filter(r => r && r.price > 0).sort((x, y) => (first(x) - first(y)) || (y.sold - x.sold) || (x.rank - y.rank));
     let total = prev && prev.keyword === kw && Number(prev.total) > 0 ? Number(prev.total) : 0;
-    if (!total) { try { total = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)).total) || 0; } catch (e) { total = 0; } }
+    if (!total) { try { total = await hiKwTotal(env, kw, run); } catch (e) { total = 0; } }
     return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, opened: list.length, nosales: list.length && !(list[0].sold > 0) ? 1 : 0, cat: cat.join('|'),
       cat_id: catId, brand, seller: mySeller, searched: params.q, wide, way, looked, photos, calls: run.n, v: MK_COMP_V };
   } finally { try { await hiRunFlush(env, run); } catch (e) { /* counted with the next read */ } }
@@ -45395,7 +45535,7 @@ async function mkCompFind(env, our, opt) {
 /* a competitor found more than a week ago is read again, one read: its price, what it has sold, whether it still
    stands. null = it is gone, so the product is searched afresh. */
 async function mkCompRefresh(env, data, opt) {
-  const b = await hiBudget(env), run = hiRunOf(b, opt && opt.bg ? b.bg : Math.max(0, b.cap - MK_KEEP_FOR_HUNTS));
+  const b = await hiBudget(env), run = mkPurse(b, opt);
   try {
     let r = null;
     try { r = await haItemRead(env, data.comp.id, run); } catch (e) { if (mkStop(e)) throw e; r = null; }
@@ -45445,7 +45585,7 @@ async function mkCompNight(env, opt) {
   const done = Number(((await hiMetaGet(env, doneKey)) || {}).v) || 0;
   if (done >= capN && !force) return { full: 1, tonight: done };
   const b = await hiBudget(env);
-  if (b.used >= b.bg - 20) return { spent: 1, tonight: done };
+  if (b.used >= b.night - 20) return { spent: 1, tonight: done };
   let list = null;
   try { const m = await hiMetaGet(env, 'mk:nightlist'); if (m && String(m.v).indexOf(day + '|') === 0) list = JSON.parse(String(m.v).slice(day.length + 1)); } catch (e) { list = null; }
   if (!Array.isArray(list)) {
@@ -45460,7 +45600,7 @@ async function mkCompNight(env, opt) {
   const out = { looked: 0, found: 0, stood_in: 0, stopped: '', tonight: done, waiting: Math.max(0, queue.length - n), want: want.length };
   for (const id of queue.slice(0, n)) {
     try {
-      const m = await mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'auto', true);
+      const m = await mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'auto', 'night');
       out.looked++; tried[id] = 1;
       if (m && m.comp && !m.standin) out.found++; else if (m && m.standin) out.stood_in++;
       if (m && m.unsearched && m.note) { out.stopped = String(m.note).slice(0, 120); break; }
@@ -45475,7 +45615,7 @@ async function mkCompNight(env, opt) {
    listing's, the cost is ours, "own" is our price. Nothing is typed: opening the box is the whole request. */
 async function mkMarket(env, p, user, who, bg) {
   await mkSchema(env); await haSchema(env);
-  p = p || {}; bg = !!bg;
+  p = p || {}; bg = bg === 'night' ? 'night' : !!bg;   /* 'night' = the night's finder, true = the approval page's pre-read */
   const id = String(p.item_id || '').replace(/\D/g, '');
   if (!/^[0-9]{9,15}$/.test(id)) throw new Error('SAY: which listing?');
   const our = await env.DB.prepare("SELECT i.item_id, i.account, i.title, i.price, i.image, COALESCE(i.primary_category, '') AS path, COALESCE(f.ali_cost, 0) AS ali FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id WHERE i.item_id = ?1").bind(id).first();
@@ -45496,7 +45636,7 @@ async function mkMarket(env, p, user, who, bg) {
   } else if (!data || p.again || (!pickedBy && (data.comp ? age > 7 * 86400000 : (data.v !== MK_COMP_V || age > 86400000)))) {
     /* a competitor already found is read again after a week (one read); "nobody found" is searched again after a day,
        and at once when it was the answer of an older way of finding */
-    const stopKey = 'mk:stop:' + (bg ? 'bg' : 'fg'), held = HOTMEM.get(stopKey);
+    const stopKey = 'mk:stop:' + (bg === 'night' ? 'night' : bg ? 'bg' : 'fg'), held = HOTMEM.get(stopKey);
     const say = m => /budget spent/i.test(m) ? (data && data.comp ? 'Today\u2019s allowance of eBay searches is used: this competitor\u2019s price and sales are as they were read on ' + String(foundAt).slice(0, 10) + '.' : 'The portal has used today\u2019s allowance of eBay searches. This listing is on the list for tonight: its competitor is looked for after midnight UK.')
       : /cooling|429/i.test(m) ? 'eBay asked the portal to slow down. The competitor is looked for again in half an hour.'
       : 'eBay could not be searched just now (' + m.slice(0, 120) + ').';
@@ -58232,7 +58372,7 @@ const ROUTES = {
       if (typedFor(r.keyword)) {
         r = Object.assign({}, r, { fields: Object.assign({}, r.fields), src: Object.assign({}, r.src || {}), notes: (r.notes || []).slice(), own_keyword: r.keyword });
         const encK = s => encodeURIComponent(s).replace(/%20/g, '+');
-        let total = 0; try { total = Number((await hiBrowse(ctx.env, 'item_summary/search', { q: kwTyped, limit: 1 })).total) || 0; } catch (e) { total = 0; }
+        let total = 0; try { total = await hiKwTotal(ctx.env, kwTyped, null, 'autofill'); } catch (e) { total = 0; }
         const su = 'https://www.ebay.co.uk/sch/i.html?_nkw=' + encK(kwTyped);
         r.fields['Main Keyword Terapeak link'] = kwTyped;
         r.fields['Total Competitors on main keyword'] = total ? total.toLocaleString('en-GB') : '';
@@ -58377,7 +58517,7 @@ const ROUTES = {
       const k = 'ha:sup1:' + item;
       try { const c = await ctx.env.HOT.get(k); if (c) return JSON.parse(c); } catch (e) { /* searched again */ }
       let img = ''; try { img = String(((JSON.parse((await ctx.env.HOT.get('ha:fill2:' + item)) || '{}') || {}).prime || {}).image || ''); } catch (e) { img = ''; }
-      if (!img) img = String((await haItemRead(ctx.env, item)).image || '');
+      if (!img) img = String((await haItemRead(ctx.env, item, null, { who: 'autofill' })).image || '');
       if (!img) throw new Error('SAY: eBay gave no photo for this listing');
       await aeFront(ctx.env, AE_FRONT_S);   /* a hunter is waiting: this search goes ahead of the rounds (THE GATE) */
       let r; try { r = await haSupFind(ctx.env, img, '', null, { fg: true }); } finally { await aeFront(ctx.env, 0); }

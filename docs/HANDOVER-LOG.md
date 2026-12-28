@@ -3916,3 +3916,31 @@ space beside it, graphs belong next to each other.
   decision graphs' line on five entries.
 - **Noticed, not changed:** the instructions say hunters are not given the backup workbook's link, but every hunter's own page
   list holds Hunt approvals, and that page shows "Backup sheet" to whoever opens it. The owner's to decide.
+
+## 2026-12-28 22:10 UTC · PC · The day's eBay calls: the team first, eBay's own day, fewer scans, no double reading, a counter for every page and job
+
+Owner: "what steps can minimise the eBay calls so they do not exhaust within 24 hours", then "Yes, build them". On 28 December
+the portal's allowance was used at 19:36 UK (4,407 calls) and nobody could search eBay until midnight.
+
+- **The team first** (`hiPlan`). 2,000 calls are kept for people until hour 4 of eBay's day (12:00 UK in winter), then the part
+  shrinks evenly to 100 at hour 18 (02:00 UK). Shaped on the hunters' own requests of 18 to 28 December: 10:00 to 02:00 UK, the most
+  at 19:00, half of them after that. The hourly jobs share the rest evenly over the hours left: the scan 0 to 8 keywords, sold counts
+  up to 44 at :13 and up to 100 at :47. People stop at 4,400 as before; the night finder has 240 above that.
+- **eBay's own day** (`hiEbStart`, `hiQuotaRead`). The count started again at midnight UK. It now follows the reset time eBay gives;
+  without one, midnight in California (08:00 UK in winter). Before both hourly runs eBay's rate-limit reading is stored in `hi_meta`
+  `browse:quota` and stands above our count.
+- **Fewer scans and shop reads.** Keywords 18 to 8 an hour, shops 8 to 4.
+- **No double reading.** `haItemRead` asks for the group first when our records say the listing has options. `haCompRead` takes
+  price, postage and title from the search just made and reads a seller only when its sold count is older than two days
+  (`haSoldKept`, KV `hr:<item>`). `hiKwTotal` keeps a keyword's total three days. `mkOwnCat` takes our listing's category number
+  from `adtool_listings` (its own, or another listing's on the same path: 1,775 of 2,425 active listings today).
+- **Fewer repeat readings.** Last measured pace nought: 14 days (shortlisted 3.5). The first repeat after a day only for two or more
+  sales a day, else after three days. The reads saved go to first readings.
+- **The counter.** `hiCount` files each call under `cb:<eBay day>:<who>` (`HI_WHO`), kept 14 days. Research status, first line,
+  "Who used them": every page and job, today and the day before.
+- **Schema:** unchanged (`2026-12-28.6`, `431-7d2098bd`). **Crons:** unchanged (38).
+- **Tests:** four checks added to the engine test suite and seven of its pins moved with the code; the suite runs on macOS only and was
+  not run here. Run here: 35 on this change (with a day of 226, 900, 1,700 and 2,600 calls by people played through the plan: nobody
+  stopped in any of them), and the earlier sets; `node --check`; `adtool-sqlcheck.py` clean.
+- **Instructions:** Hunting dashboard & intelligence (scan, readings, shops, the calls), Marketing strategy (the finder, the allowance).
+  `docs/REBUILD.md` A9.

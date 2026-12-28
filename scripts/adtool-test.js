@@ -7441,14 +7441,14 @@ function run(argv) {
        you brought Terapeak's"). Measured that day: the two readers were handed their jobs about 10 s after the press
        (after the whole eBay research), the hand-over took about 3.5 s in the engine, the page looked every 6 s. */
     const fillA = (() => { const a = src.indexOf('\n  huntAutofill: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  huntBrief: {', a)) : ''; })();
-    const fillB = (() => { const a = src.indexOf('async function haEbayFill(env, ebayUrl, onKeyword) {'); return a >= 0 ? src.slice(a, src.indexOf('\nfunction haTpSvg(', a)) : ''; })();
+    const fillB = (() => { const a = src.indexOf('async function haEbayFill(env, ebayUrl, onKeyword, who) {'); return a >= 0 ? src.slice(a, src.indexOf('\nfunction haTpSvg(', a)) : ''; })();
     const tpFields = (() => { const a = src.indexOf('async function haTerapeakFields(env, tpIn, f, chips) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
     t('product hunt, speed: the Terapeak job and the supplier job are queued from inside the eBay research, the moment it knows the keyword, and a typed phrase goes to both; the research reads the day\u2019s call count once and files it once; the five graphs are stored side by side; the hand-over writes the job\u2019s own row, then the open supplier jobs, and the rest after the reader has its answer; a read that just landed is found in its job\u2019s row and not queued twice',
       fillB.indexOf("const early = typeof onKeyword === 'function' ? Promise.resolve().then(() => onKeyword(id, kw, p)).then(() => null, e => e || new Error('the readers could not be started')) : null;") >= 0 &&
-      fillB.indexOf("const early = ") < fillB.indexOf("const got = await Promise.all(ids.map(lid => haItemRead(env, lid, run)") && fillB.indexOf('if (early) { const startErr = await early; if (startErr) throw startErr; }') >= 0 &&
-      fillB.indexOf('const b = await hiBudget(env), run = hiRunOf(b, b.cap);') >= 0 && fillB.indexOf('finally { try { await hiRunFlush(env, run); }') >= 0 &&
+      fillB.indexOf("const early = ") < fillB.indexOf("const got = await Promise.all(ids.map(lid => haCompRead(env, lid, near[lid], kept, run)") && fillB.indexOf('if (early) { const startErr = await early; if (startErr) throw startErr; }') >= 0 &&
+      fillB.indexOf("const b = await hiBudget(env), run = hiRunOf(b, b.cap, who || 'autofill');") >= 0 && fillB.indexOf('finally { try { await hiRunFlush(env, run); }') >= 0 &&
       fillB.indexOf('const p = await haItemRead(env, id, run);') >= 0 && fillB.indexOf("const s1 = await hiBrowse(env, 'item_summary/search', params, run);") >= 0 &&
-      fillB.indexOf("hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)") >= 0 && fillB.split('hiBrowse(env, ').length === 3 &&
+      fillB.indexOf('const s2p = hiKwTotal(env, kw, run).catch(() => 0);') >= 0 && fillB.split('hiBrowse(env, ').length === 2 &&
       fillA.indexOf('r = await haEbayFill(ctx.env, p.ebay_url, start);') >= 0 && fillA.indexOf('if (!started) await start(r.item_id, r.keyword, r.prime);') >= 0 &&
       fillA.indexOf('const kw = typedFor(kw0) ? kwTyped : kw0;') >= 0 && fillA.indexOf('try { tp = await haTpQueue(ctx.env, who, itemId, kw, prime.title); } catch (e) { tp = null; }') >= 0 &&
       fillA.indexOf('haDraftTitle(prime.title, kw), now,') >= 0 && fillA.split('INSERT INTO ha_jobs').length === 2 &&
@@ -7821,6 +7821,31 @@ function run(argv) {
           (gPage.match(/<div class="dg-grid">/g) || []).length === 2 && gPage.indexOf('dg-st') < 0 && gPage.indexOf('var run = dg.list.filter(isDrawn).concat(') >= 0 &&
           bPage.indexOf("'tr.mkb-tr,tr.mkb-tr:hover{background:transparent !important;box-shadow:none !important}'") >= 0);
       })();
+      /* 28 Dec 2026, night (owner: "what steps can minimise the eBay calls so they do not exhaust within 24 hours"; "Yes,
+         build them"): the team first, eBay's own day, fewer scans, no double reading, a counter for every page and job */
+      (() => {
+        let B = null, whyB = '';
+        try {
+          const K = ['HI_DAILY_CALLS', 'HI_PEOPLE_KEEP', 'HI_HOLD_H', 'HI_TEAM_H', 'HI_LATE_KEEP', 'HI_TRACK_MORE', 'HI_TRACK_PER_TICK', 'HI_SCAN_KW_PER_TICK'].map(k => (src.match(new RegExp('\\nconst ' + k + ' = \\d+;')) || [''])[0]).join('');
+          B = new Function(K + src.slice(src.indexOf('/* EB-PURE-BEGIN */'), src.indexOf('/* EB-PURE-END */')) + '\n return { HI_WHO, hiEbStart, hiPlan, hiReadsNow, hiScanNow, hiIsGroup };')();
+        } catch (e) { whyB = String((e && e.message) || e); }
+        const H = 3600000, s0 = Date.parse('2026-12-28T08:00:00Z');
+        t('eBay calls, the day: it is eBay\u2019s own (its reset time, else midnight in California, summer time too), never the UK calendar day',
+          !!B && B.hiEbStart(s0 + 14 * H, '2026-12-29T08:00:00.000Z') === s0 && B.hiEbStart(s0 + 25 * H, '2026-12-28T08:00:00.000Z') === s0 + 24 * H && B.hiEbStart(s0 + 19 * H, '') === s0 && B.hiEbStart(Date.parse('2026-07-10T12:00:00Z'), '') === Date.parse('2026-07-10T07:00:00Z'), whyB);
+        const at = (used, h) => B.hiPlan(used, 4400, s0 + h * H, s0);
+        t('eBay calls, the team first: 2,000 are kept until noon, half of that at 19:00, 100 from 02:00 UK; the jobs share the rest evenly, slow down when people use much and never pass their share',
+          !!B && at(0, 0).keep === 2000 && at(0, 4).keep === 2000 && at(0, 11).keep === 1000 && at(0, 18).keep === 100 && at(0, 23).keep === 100 && at(0, 0).hour === 100 && at(1000, 4).hour === 70 && at(2400, 2).hour === 0 && at(5000, 9).hour === 0 &&
+          B.hiReadsNow(at(0, 0), false) === 31 && B.hiReadsNow(at(0, 0), true) === 53 && B.hiReadsNow(at(0, 20), true) === 100 && B.hiReadsNow(at(0, 20), false) === 44 && B.hiReadsNow(at(2400, 2), true) === 0 && B.hiScanNow(at(0, 0)) === 8 && B.hiScanNow(at(2400, 2)) === 0 &&
+          src.indexOf('const HI_MINE_SELLERS_PER_TICK = 4;') >= 0, whyB || [at(0, 0), at(1000, 4), at(0, 20)]);
+        t('eBay calls, no double reading: a listing known to have options is asked for as a group at once, a seller found by a search is read only when its sold count is older than two days, our own listing\u2019s category comes from our records, and a listing whose last pace was nought waits 14 days',
+          !!B && B.hiIsGroup('v1|123|77') && !B.hiIsGroup('v1|123|0') && !B.hiIsGroup('') && src.indexOf('if (opt.group == null ? await haIsGroup(env, id) : opt.group) { try { g = await group(); }') >= 0 &&
+          src.indexOf("AND sold >= 0 AND vars = 0 AND rest_id LIKE '%|0' AND sold_at >= ?1") >= 0 && src.indexOf("const ownCat = prev && prev.cat_id ? '' : await mkOwnCat(env, our);") >= 0 && src.indexOf('sold_at < CASE WHEN vel7 = 0 THEN ?9 ELSE ?5 END') >= 0, whyB);
+        /* every hiBrowse call outside the client itself runs in a named purse or names itself, so nothing lands under "Other" */
+        const names = B ? Object.keys(B.HI_WHO) : [];
+        t('eBay calls, the counter: every page and job files its calls under its own name, eBay\u2019s own figure stands above our count, and the box shows both days',
+          ['autofill', 'local', 'market', 'research', 'hunts', 'shopopen', 'first', 'again', 'scan', 'shops', 'night', 'approval'].every(k => names.indexOf(k) >= 0) && src.indexOf("put('cb:' + day + ':' + w, by[w])") >= 0 &&
+          src.indexOf('const used = own ? Math.max(0, own.limit - own.remaining) + Math.max(0, ours - (Number(own.ours) || 0)) : ours;') >= 0 && src.indexOf('calls: await hiCallsView(env, b),') >= 0 && page.indexOf("hiInfo('Who used them',") >= 0, names);
+      })();
       /* 28 Dec 2026, evening (owner, with box 8 of Product Hunt showing dashes: "it generated no figure at all"). The
          hunter's Product Link 1 was refused on its words alone, so no Source Price came and no sum could be worked. Now
          the photos decide where the words differ, and a link refused on both is offered with one press. */
@@ -7916,9 +7941,9 @@ function run(argv) {
         const mm = (() => { const a = src.indexOf('async function mkMarket(env, p, user, who, bg) {'); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
         const night = (() => { const a = src.indexOf('async function mkCompNight(env, opt) {'); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
         t('market data, the competitor finder: a person\u2019s search stops 120 reads before the people\u2019s limit and a pre-read draws on the jobs\u2019 part; where no title matches, the product is found by its photograph; a kept competitor is refreshed with one read; with the allowance used the listing goes on the night\u2019s list and Terapeak\u2019s closest best seller stands in, never stored',
-          src.indexOf('const MK_COMP_V = 3, MK_KEEP_FOR_HUNTS = 120, MK_NIGHT_FINDS = 40;') >= 0 && find.indexOf('opt.bg ? b.bg : Math.max(0, b.cap - MK_KEEP_FOR_HUNTS)') >= 0 && find.indexOf("x.how = 'photo'") >= 0 && find.indexOf('haPicSame(') >= 0 &&
+          src.indexOf('const MK_COMP_V = 3, MK_KEEP_FOR_HUNTS = 120, MK_NIGHT_FINDS = 40;') >= 0 && src.indexOf("const mkPurse = (b, opt) => opt && opt.bg === 'night' ? hiRunOf(b, b.night, 'night') : opt && opt.bg ? hiRunOf(b, b.bg, 'approval') : hiRunOf(b, Math.max(0, b.cap - MK_KEEP_FOR_HUNTS), 'market');") >= 0 && find.indexOf('run = mkPurse(b, opt)') >= 0 && find.indexOf("x.how = 'photo'") >= 0 && find.indexOf('haPicSame(') >= 0 &&
           mm.indexOf('mkCompRefresh(') >= 0 && mm.indexOf('mkStandIn(') >= 0 && mm.indexOf('await mkWant(env, id, 1);') >= 0 && mm.indexOf('data.v !== MK_COMP_V') >= 0 &&
-          night.indexOf("mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'auto', true)") >= 0 && night.indexOf('if (b.used >= b.bg - 20) return') >= 0 &&
+          night.indexOf("mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'auto', 'night')") >= 0 && night.indexOf('if (b.used >= b.night - 20) return') >= 0 &&
           src.indexOf('if (!opt) { try { await mkCompNight(env); } catch (e) {') >= 0, [find.length, mm.length, night.length]);
         /* the pages: the graphs are part of the brief wherever it is drawn, and every box of the Marketing page is a click box */
         const dgPage = readFile('frontend/view-aa-decisionGraphs.js'), mkPage = readFile('frontend/view-marketingDesk.js'), mbPage = readFile('frontend/view-aa-marketBox.js'), bld = readFile('scripts/build.py');

@@ -469,14 +469,26 @@
     });
   }
 
+  /* who used the day's eBay calls: every page a person works on, then every job that runs by itself */
+  function hiCallsBy(c) {
+    var by = c.by || []; if (!by.length) { return ''; }
+    var part = function (p, name) {
+      var l = by.filter(function (x) { return Number(x.person) === p; }); if (!l.length) { return ''; }
+      var sum = function (k) { return l.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); };
+      return '<tr><th style="text-align:left;padding:5px 14px 2px 0;color:var(--text)">' + name + '</th><th style="text-align:right;padding:5px 14px 2px 0;color:var(--text)">' + hiInt(sum('today')) + '</th><th style="text-align:right;padding:5px 0 2px 0;color:var(--text)">' + hiInt(sum('before')) + '</th></tr>' +
+        l.map(function (x) { return '<tr><td style="padding:1px 14px 1px 10px">' + esc(x.label) + '</td><td style="text-align:right;padding:1px 14px 1px 0">' + hiInt(x.today) + '</td><td style="text-align:right;padding:1px 0">' + hiInt(x.before) + '</td></tr>'; }).join('');
+    };
+    return hiInfo('Who used them', '<table style="border-collapse:collapse;font-size:12px"><tr><td></td><td style="text-align:right;padding:0 14px 0 0">since ' + esc(hiClock(c.since)) + '</td><td style="text-align:right">the day before</td></tr>' + part(1, 'People') + part(0, 'Jobs that run by themselves') + '</table>');
+  }
   /* what the research did today and when each part last ran: asked for only when the box is opened */
   function hiStatusHtml(s) {
     var c = s.calls || {}, p = s.proof || {}, se = s.sellers || {}, rh = s.rhythm || {}, li = function (a, b) { return '<li><b>' + a + '</b> ' + b + '</li>'; };
     var run = function (r) { return r ? esc(hiAgo(r.at)) + ' \u00b7 ' + hiInt(r.read) + ' read' + (r.note ? ' \u00b7 ' + esc(r.note) : '') : 'not yet since this build'; };
     return '<ul class="hi-ul">' +
-      li('eBay calls today:', hiInt(c.used) + ' used. The hourly jobs stop at ' + hiInt(c.hourly_jobs) + ', people\u2019s own research at ' + hiInt(c.people) + '; eBay allows ' + hiInt(c.ebay) + ' a day.') +
+      li('eBay calls today:', hiInt(c.used) + ' used of eBay\u2019s ' + hiInt(c.ebay) + (Number(c.left) >= 0 ? ' \u00b7 ' + hiInt(c.left) + ' left by eBay\u2019s own count (read ' + esc(hiAgo(c.read_at)) + ')' : ' by our count (eBay\u2019s own was not read in the last three hours)') +
+        '. eBay\u2019s day turns at ' + esc(hiClock(c.reset)) + ' UK. People may go on to ' + hiInt(c.people) + '. ' + hiInt(c.kept) + ' are kept for the team now; the hourly jobs take about ' + hiInt(c.hour) + ' an hour from the rest. ' + hiCallsBy(c)) +
       li('Listings:', hiInt(s.held) + ' UK listings held \u00b7 ' + hiInt(s.read_n) + ' with a sold count \u00b7 ' + hiInt(s.selling) + ' selling (' + (rh.board_sold || 5) + '+) \u00b7 ' + hiInt(s.vel_n) + ' with a measured pace \u00b7 ' + hiInt(s.reads_today) + ' sold counts read today.') +
-      li('Every hour:', 'the keyword scan (' + rh.scan_kws + ' keywords), sold counts at 13 minutes past (' + rh.reads_13 + ') and at 47 past (' + rh.reads_47 + '), ' + rh.shops + ' seller shops. Seller profiles four times a day.') +
+      li('Every hour:', 'the keyword scan (up to ' + rh.scan_kws + ' keywords), sold counts at 13 minutes past (up to ' + rh.reads_13 + ') and at 47 past (up to ' + rh.reads_47 + '), ' + rh.shops + ' seller shops. Seller profiles four times a day.') +
       li('How well the reads are spent:', (s.track && s.track.first ? hiInt((Number(s.track.sells) || 0) + (Number((s.more || {}).sells) || 0)) + ' of ' + hiInt((Number(s.track.read) || 0) + (Number((s.more || {}).read) || 0)) + ' listings read in the last two runs sold 5 or more. eBay\u2019s own search ranking decides what is read first.' : 'shown after the next run')) +
       li('Last sold-count runs:', ':13 \u2014 ' + run(s.track) + ' \u00b7 :47 \u2014 ' + run(s.more) + (s.scan && s.scan.at ? ' \u00b7 last scan ' + esc(hiAgo(s.scan.at)) + ', ' + hiInt(s.scan.new_24h) + ' new listings in 24 h' : '')) +
       li('Sellers:', hiInt(se.profiled) + ' profiled \u00b7 ' + hiInt(se.locked) + ' locked drop shippers \u00b7 ' + hiInt(se.shops) + ' shops read (' + hiInt(se.shops_24h) + ' in 24 h).') +
