@@ -3589,7 +3589,7 @@ Twenty minutes after the gate went live (f04ebd3) the counters showed what the a
   node checks against a stand-in for AliExpress (a round: one call; a person: one picture search, three reads, the
   delivery questions) and one more suite pin (10 for the day).
 
-## 2026-12-28 16:45 UTC · WINDOWS · Alibaba connection page (secret box, Connect, test box); not connected yet
+## 2026-12-28 16:10 UTC · WINDOWS · Alibaba connection page (secret box, Connect, test box); not connected yet
 
 **What was done.** Hasib: "Build the page: the secret box and Connect button". The company's app on the Alibaba.com Open Platform
 (Buyer Procurement Solution) was approved and created today and stands on Test. New Management page **Alibaba connection**, the twin
@@ -3603,6 +3603,9 @@ answers before that. `abbTick` runs beside `aeTick` (33 past) and renews the one
 
 **Files.** engine/worker.js (block after aeTick, six actions, cron 33), frontend/view-alibabaConnect.js, alibaba/index.html,
 src/shell.html, view-instructions.js, REBUILD.md. No table and no DDL change.
+
+**Verified live (20261228-1609).** Alibaba refused a made-up secret for its signature and nothing was stored; the return address opened the page
+and a code without a Connect press was refused. Alibaba's own worked signature example (its document 61) comes out the same.
 
 **Still open.** Hasib stores the secret and authorises; then the test box is compared with Alibaba's own pages. What the real answers look
 like is known only from Alibaba's documents until then.
