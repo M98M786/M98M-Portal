@@ -4068,7 +4068,7 @@ async function splAltRound(env, n, t0, only) {
     const lv = it.links.find(l => l.state === 'live' && splPid(l.url));
     const s = await haSupFind(env, img.image, lv ? splPid(lv.url) : '', lv ? async m => haMainSim('', it.title, m.title) >= 0.15 : null).catch(() => null); if (!s || s.failed) { out.silent++; continue; }
     const r = await splFileAlts(env, it.item_id, s.same.map(f => ({ pid: f.pid, src: 'same photo', title: f.title, exists: f.exists, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store,
-      free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', passes: f.ship_uk === true && f.stock > 0 && f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500, note: f.why || '' })), s.seen || 0);
+      free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', passes: f.ship_uk === true && f.stock > 0 && f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 && !supPackNo(it.title, f.title), note: f.why || supPackNo(it.title, f.title) })), s.seen || 0);
     out.searched++; if (s.same.some(f => !f.why)) out.filed++;
     /* fewer than two usable ones: the nearest look-alikes go to the photo check, and those it calls the same product become alternatives (supFill) */
     if (s.same.filter(f => !f.why).length < 2) {
@@ -4140,8 +4140,17 @@ async function supPut(env, r, slot, f, proof) {
 }
 const supNote = (env, r, f, state, proof, say) => env.DB.prepare("INSERT INTO sup_finds (item_id, pid, state, proof, title, img, price, store, say, at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(item_id, pid) DO UPDATE SET state = CASE WHEN state IN ('removed','diff','filled','same') AND ?3 = 'look' THEN state WHEN state = 'removed' THEN state ELSE ?3 END, say = ?9, price = ?7, at = ?10")
   .bind(r.item_id, String(f.pid), state, proof, String(f.title || '').slice(0, 160), f.img || '', Number(f.price) || 0, String(f.store || '').slice(0, 80), String(say || '').slice(0, 120), new Date().toISOString());
+/* the pack sizes a title states: "20/50/100pcs", "20-100 pieces", "pack of 12". Both titles state one and none agree = another pack
+   (28 Dec: the photo check met the same photo with 24 pieces on our listing and 4 on AliExpress) */
+function supPacks(t) {
+  const out = []; let m; const re = /(\d+(?:\s*[\/,\-~]\s*\d+)*)\s*-?\s*(?:pcs?|pieces?|packs?|pk|pairs?|rolls?)\b/gi, of = /\b(?:pack|set|box|lot|bundle)\s+of\s+(\d+)/gi;
+  while ((m = re.exec(String(t || '')))) for (const g of m[1].split(/\s*[\/,]\s*/)) { const r = g.split(/\s*[\-~]\s*/).map(Number); out.push([Math.min(...r), Math.max(...r)]); }
+  while ((m = of.exec(String(t || '')))) out.push([+m[1], +m[1]]);
+  return out.filter(x => x[0] > 0 && x[1] <= 5000);
+}
+function supPackNo(ours, theirs) { const a = supPacks(ours), b = supPacks(theirs); return a.length && b.length && !a.some(x => b.some(y => x[0] <= y[1] && y[0] <= x[1])) ? 'another pack size in the title' : ''; }
 /* '' = this supplier may take a slot of this listing */
-function supNo(r, f, main) { const w = haSupWhy(f, main); return w || (r.price > 0 && f.price + (f.ship || 0) >= r.price ? 'costs more than our selling price' : ''); }
+function supNo(r, f, main) { const w = haSupWhy(f, main) || supPackNo(r.title, f.title); return w || (r.price > 0 && f.price + (f.ship || 0) >= r.price ? 'costs more than our selling price' : ''); }
 async function supFillOne(env, r, a, out) {
   const had = r.eff.filter(Boolean), pids = had.map(splPid).filter(Boolean), barred = {}, notes = [];
   for (const x of ((await env.DB.prepare("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff')").bind(r.item_id).all()).results || [])) barred[x.pid] = 1;
@@ -4175,7 +4184,8 @@ async function supFillOne(env, r, a, out) {
   }
   if (notes.length) await env.DB.batch(notes);
   out.filled += n; if (!r.open.length) out.full++;
-  await tried(1, free.length + ' with the same photo, ' + good.length + ' usable', n);
+  /* one of the two picture searches gave no answer: asked again in three hours, not in fourteen days */
+  await tried(s.notes.length ? 0 : 1, free.length + ' with the same photo, ' + good.length + ' usable' + (s.notes.length ? ' \u00b7 half answered' : ''), n);
 }
 async function supFill(env, opt) {
   opt = opt || {}; const a = await aeOn(env); if (!a) return { off: 'no AliExpress account connected' };
@@ -4184,6 +4194,13 @@ async function supFill(env, opt) {
   /* a link written by a person in the sheet or on the hunt takes its slot back from one found here */
   const mine = {}; for (const x of ((await env.DB.prepare("SELECT item_id, pid, slot, state FROM sup_finds WHERE state IN ('filled','same')").all()).results || [])) (mine[x.item_id] = mine[x.item_id] || []).push(x);
   const back = [];
+  /* a link put in before the pack check existed, or whose listing's title has changed since */
+  for (const x of ((await env.DB.prepare("SELECT item_id, pid, slot, title FROM sup_finds WHERE state = 'filled' AND proof NOT LIKE 'our team%'").all()).results || [])) {
+    const r = byId[x.item_id]; if (!r || !x.slot || splPid(r.own[x.slot - 1]) !== x.pid || !supPackNo(r.title, x.title)) continue;
+    back.push(env.DB.prepare('UPDATE sourcing SET s' + x.slot + " = '' WHERE item_id = ?1").bind(x.item_id), env.DB.prepare("UPDATE sup_finds SET state = 'spare', say = 'another pack size in the title' WHERE item_id = ?1 AND pid = ?2").bind(x.item_id, x.pid),
+      env.DB.prepare("DELETE FROM supplier_links WHERE item_id = ?1 AND slot = ?2 AND pid = ?3 AND src = 'portal'").bind(x.item_id, x.slot, x.pid));
+    r.own[x.slot - 1] = ''; r.eff[x.slot - 1] = r.under[x.slot - 1] || ''; if (!r.eff[x.slot - 1]) r.open = r.open.concat(x.slot).sort(); out.packs = (out.packs || 0) + 1;
+  }
   for (const id of Object.keys(mine)) { const r = byId[id]; if (!r) continue; for (const x of mine[id]) { const i = x.slot - 1; if (x.state !== 'filled' || i < 0 || splPid(r.own[i]) !== x.pid) continue;
     const u = r.under[i], k = supKey(u); if (!u || k === x.pid || r.eff.some((e, j) => j !== i && supKey(e) === k)) continue;
     back.push(env.DB.prepare('UPDATE sourcing SET s' + x.slot + " = '' WHERE item_id = ?1").bind(id), env.DB.prepare("UPDATE sup_finds SET state = 'spare', say = 'a link was written by hand' WHERE item_id = ?1 AND pid = ?2").bind(id, x.pid)); r.own[i] = ''; r.eff[i] = u; out.gave_back++; } }
@@ -4282,11 +4299,12 @@ async function splBoard(env) {
     else kind = 'unchecked';
     return { item_id: it.item_id, account: it.account, title: it.title, image: it.image, status: it.status, d7: it.d7, d28: it.d28, d90: it.d90, per_week: Math.round(it.d28 / 4 * 100) / 100, last_sale: it.last_sale, last_ali_order: it.last_ali_order,
       links, kind, back: back ? { slot: back.slot, at: back.back_at, qty: back.back_qty, note: back.back_note } : null, events: (evByItem[it.item_id] || []).slice(0, 12),
-      alts: itAlts, alts_pass: itAlts.filter(a => a.passes).length };
+      alts: itAlts, alts_pass: itAlts.filter(a => a.passes).length,
+      alts_ok: dead.length ? itAlts.filter(a => a.pid !== '0' && a.exists === 1 && a.ship_uk === 1 && a.qty > 0 && !a.note && !a.picked_at).length : 0 };
   });
   const st = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'supplierLinkCollect' AND account = ''").first().catch(() => null);
   const counts = {}; for (const x of list) counts[x.kind] = (counts[x.kind] || 0) + 1;
-  counts.with_alts = list.filter(x => x.alts_pass > 0).length;
+  counts.with_alts = list.filter(x => x.alts_ok > 0).length;
   const checked = (lks.results || []).filter(l => l.checked_at).length, eyes = (lks.results || []).filter(l => l.eyes_at).length;
   const lastCheck = (lks.results || []).reduce((m, l) => (l.checked_at > m ? l.checked_at : m), ''), lastEyes = (lks.results || []).reduce((m, l) => (l.eyes_at > m ? l.eyes_at : m), '');
   const dayAgo = new Date(Date.now() - 86400000).toISOString().replace('T', ' ').slice(0, 19);
@@ -54348,6 +54366,7 @@ const ROUTES = {
       if (p.read) { await ensureSupplierLinkSchema(ctx.env); const q = async x => (await ctx.env.DB.prepare(x).all()).results || [];
         return { last: JSON.parse(await tfFlag(ctx.env, 'sup_fill_last', 'null') || 'null'), finds: await q('SELECT state, COUNT(*) AS n FROM sup_finds GROUP BY state'), why: await q("SELECT say, COUNT(*) AS n FROM sup_finds WHERE state = 'spare' GROUP BY say ORDER BY n DESC LIMIT 12"),
           newest: await q("SELECT f.item_id, f.pid, f.slot, f.proof, f.title AS sup_title, f.img, f.price AS sup_price, f.say, f.at, i.title, i.image, i.price FROM sup_finds f JOIN items_api i ON i.item_id = f.item_id WHERE f.state = 'filled' ORDER BY f.at DESC LIMIT 60") }; }
+      if (p.redo) { await ensureSupplierLinkSchema(ctx.env); const q = await ctx.env.DB.prepare('UPDATE sup_tries SET answered = 0 WHERE left_n > 0').run(); return { again: q && q.meta ? q.meta.changes : -1 }; }
       if (p.alts) { await ensureSupplierLinkSchema(ctx.env); HOTMEM.delete('spl:board'); return (await aeOn(ctx.env)) ? splAltRound(ctx.env, Math.max(1, Math.min(6, Number(p.alts) || 3)), Date.now() - 130000, String(p.item_id || '').replace(/\D/g, '') || undefined) : { off: 1 }; }
       return supFill(ctx.env, { limit: Math.max(1, Math.min(6, Number(p.limit) || 4)), item: String(p.item_id || '').replace(/\D/g, '') || undefined });
     },

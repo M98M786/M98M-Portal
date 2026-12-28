@@ -1787,7 +1787,7 @@
         { h: 'The rules', rows: [
           ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
           ['Where links come from', 'What is saved here, then the Main Sheet\u2019s supplier columns, the go-live record and the hunt. An empty slot is filled from AliExpress.'],
-          ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes up to twenty active listings with an empty slot, best sellers first. The supplier your team last bought from comes first; then it searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK and priced below our selling price.'],
+          ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes up to twenty active listings with an empty slot, best sellers first. The supplier your team last bought from comes first; then it searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK, priced below our selling price, and with no other pack size in its title.'],
           ['In photo check', 'A look-alike is not a link. The hourly photo check compares it, and only a \u201csame product\u201d answer fills the slot.'],
           ['Fewer than 3 after a search', 'AliExpress has no other seller that passes. It is searched again after 14 days, or when a link changes.'],
           ['Your own link', 'A link written later in the sheet or on the hunt takes its slot back. A found link somebody removes is not put back.'],
