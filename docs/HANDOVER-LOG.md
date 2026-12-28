@@ -3609,3 +3609,19 @@ and a code without a Connect press was refused. Alibaba's own worked signature e
 
 **Still open.** Hasib stores the secret and authorises; then the test box is compared with Alibaba's own pages. What the real answers look
 like is known only from Alibaba's documents until then.
+
+## 2026-12-28 16:34 UTC · WINDOWS · Alibaba connected and read for real; product and stock moved to /rest/2.0
+
+**What was done.** Hasib stored the secret and authorised (until 4 Jan 2027; the app is still on Test). The first real reading failed:
+`/eco/buyer/product/description` and `/inventory` answer "This http method is not supported" under `/rest`, by GET and by POST. They live
+under **`/rest/2.0`, GET only, signed with the path without `/2.0`**; no Alibaba document read so far says so. `/order/freight/calculate` and the
+token calls stay on `/rest`, POST.
+
+**Verified live, seven products against Alibaba's own pages.** Titles right, goods price the same on all seven (Alibaba's page rate, about 0.79 pounds
+to the dollar). UK delivery for one piece: the same on three, 2% to 10% away on four; `dispatch_location` and `enable_distribution_waybill`
+change nothing. `cost_*_price`, `shipping_fee` and `handling_time` come back empty: use `ladder_price` and the freight call. Stock 2147483647
+means the seller set no limit.
+
+**Files.** engine/worker.js (abbGet, abbStockOf), frontend/view-alibabaConnect.js.
+
+**Still open.** "Apply Online" at Alibaba (his yes), which should end the seven-day limit; written approval to store its data; no page uses Alibaba yet.

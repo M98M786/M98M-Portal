@@ -1845,7 +1845,7 @@ async function aeTick(env) {
 const ABB_API = 'https://openapi-api.alibaba.com/rest', ABB_AUTH = 'https://openapi-auth.alibaba.com/oauth/authorize';
 const ABB_CALLBACK = 'https://portal.m98mltd.co.uk/alibaba/';   // letter for letter the callback saved in the Alibaba app; its own folder, because the front address belongs to AliExpress's code
 const ABB_READS = ['/eco/buyer/product/description', '/eco/buyer/product/inventory', '/order/freight/calculate'];
-const ABB_GETS = ['/eco/buyer/product/description', '/eco/buyer/product/inventory'];   // seen live 28 Dec 2026: these refuse a POST ("This http method is not supported"), whatever document 61 says
+const ABB_GETS = ['/eco/buyer/product/description', '/eco/buyer/product/inventory'];   // these two live under /rest/2.0 and only as GET; under /rest both a GET and a POST answer "This http method is not supported" (seen live 28 Dec 2026, no document says it)
 
 /* ABB-PURE-BEGIN */
 function abbSay(s) { return String(s || '').replace(/AliExpress/g, 'Alibaba'); }
@@ -1867,14 +1867,15 @@ function abbPid(v) {
 function abbTokens(t, now) { const k = aeTokensFrom(t, now); k.refresh_to = Math.max(k.refresh_to || 0, k.access_to || 0); return k; }
 function abbProductOf(j) {
   const d = (j && j.result && j.result.result_data) || {}, w = d.wholesale_trade || {};
-  const steps = l => aeList(l).map(s => ({ from: aeNum(s.min_quantity), to: aeNum(s.max_quantity), price: aeNum(s.price), cur: String(s.currency || '') })).filter(s => s.price !== null);
+  const steps = l => aeList(l).map(s => ({ from: aeNum(s.min_quantity), to: aeNum(s.max_quantity) > 0 ? aeNum(s.max_quantity) : null, price: aeNum(s.price), cur: String(s.currency || '') })).filter(s => s.price !== null);
   return { id: String(d.product_id || ''), title: String(d.title || ''), state: String(d.status || ''), img: String(d.main_image || ''), link: String(d.detail_url || ''), supplier: String(d.supplier || ''),
     cur: String(d.currency || ''), min: aeNum(d.min_order_quantity), days: aeNum(w.handling_time), unit: String(w.unit_type || ''), risk: String(d.is_country_risk) === 'true', company: String(d.eCompanyId || ''),
     skus: aeList(d.skus).map(s => ({ sku_id: String(s.sku_id || ''), name: aeList(s.sku_attr_list).map(a => String(a.attr_value_desc || '')).filter(Boolean).join(' / '), price: aeNum(s.cost_discount_price) === null ? aeNum(s.cost_origin_price) : aeNum(s.cost_discount_price),
       ship: aeNum(s.shipping_fee), total: aeNum(s.total_discount_cost_price), cur: String(s.cost_price_currency || d.currency || ''), state: String(s.status || ''), steps: steps(s.ladder_price) })) };
 }
+/* 2147483647 is Alibaba's way of saying the seller set no limit */
 function abbStockOf(j) {
-  const out = []; for (const g of aeList(j && j.result && j.result.result_data)) for (const s of aeList(g.inventory_list)) out.push({ from: String(g.shipping_from || ''), sku_id: String(s.sku_id || ''), n: aeNum(s.inventory_count), unit: String(s.inventory_unit || '') });
+  const out = []; for (const g of aeList(j && j.result && j.result.result_data)) for (const s of aeList(g.inventory_list)) out.push({ from: String(g.shipping_from || ''), sku_id: String(s.sku_id || ''), n: aeNum(s.inventory_count), open: aeNum(s.inventory_count) >= 2147483647, unit: String(s.inventory_unit || '') });
   return out;
 }
 function abbFreightOf(j) {
@@ -1902,20 +1903,13 @@ async function abbAccounts(env) {
 function abbSystem(app, path, params) { return ABB_GETS.indexOf(path) < 0 ? aePost(ABB_API + path, app, path, params) : abbGet(app, path, params); }
 /* the same signed call as a GET. The token then stands in the address, so the address is never put into a message or a log. */
 async function abbGet(app, path, params) {
-  let last = null;
-  for (const lead of ['', '/2.0', '/rest/2.0']) {
-    const p = Object.assign({}, params, { app_key: app.key, timestamp: String(Date.now()), sign_method: 'sha256' }), q = new URLSearchParams();
-    p.sign = await aeSign(app.secret, lead + path, p);
-    Object.keys(p).forEach(k => { if (p[k] !== undefined && p[k] !== null && String(p[k]) !== '') q.append(k, String(p[k])); });
-    let r;
-    try { r = await fetch(ABB_API + '/2.0' + path + '?' + q.toString(), { signal: AbortSignal.timeout(15000) }); }
-    catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba did not answer in time' } }; }
-    try { last = JSON.parse(await r.text()); } catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba answered ' + r.status + ' without data' } }; }
-    last.signed_as = lead;
-    const no = abbRefusal(last); if (no) no.say += ' [' + lead + ']';
-    if (!no || !/signature/i.test(no.code + no.say)) return last;
-  }
-  return last;
+  const p = Object.assign({}, params, { app_key: app.key, timestamp: String(Date.now()), sign_method: 'sha256' }), q = new URLSearchParams();
+  p.sign = await aeSign(app.secret, path, p);   // signed without the /2.0
+  Object.keys(p).forEach(k => { if (p[k] !== undefined && p[k] !== null && String(p[k]) !== '') q.append(k, String(p[k])); });
+  let r;
+  try { r = await fetch(ABB_API + '/2.0' + path + '?' + q.toString(), { signal: AbortSignal.timeout(15000) }); }
+  catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba did not answer in time' } }; }
+  try { return JSON.parse(await r.text()); } catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba answered ' + r.status + ' without data' } }; }
 }
 async function abbRenew(env, app, a) {
   const now = Date.now(), t = await abbSystem(app, '/auth/token/refresh', { refresh_token: a.refresh }), no = abbRefusal(t);
@@ -1987,15 +1981,14 @@ async function abbForget(env, p, who) {
 async function abbTest(env, p) {
   const a = (await abbAccounts(env)).filter(x => Number(x.refresh_to) > Date.now())[0]; if (!a) throw new Error('SAY: connect the Alibaba account first');
   const pid = abbPid(p.product), n = Math.max(1, Math.min(9999, Math.round(Number(p.n) || 1))); if (!pid) throw new Error('SAY: that is not an Alibaba product link');
-  let sigSeen = '?'; const out = { product: null, stock: null, delivery: null, n, notes: [], raw: {} }, say = e => String((e && e.message) || e).replace(/^SAY: /, ''), keep = (k, j) => { out.raw[k] = JSON.stringify(j).slice(0, 7000); };
-  try { const j = await abbCall(env, '/eco/buyer/product/description', { query_req: JSON.stringify({ product_id: pid, country: 'GB' }) }, a); keep('product', j); sigSeen = 'lead:' + j.signed_as; out.product = abbProductOf(j); if (!out.product.id && !out.product.title) { out.product = null; out.notes.push('Product: Alibaba sent no product for this number'); } }
+  const out = { product: null, stock: null, delivery: null, n, notes: [], raw: {} }, say = e => String((e && e.message) || e).replace(/^SAY: /, ''), keep = (k, j) => { out.raw[k] = JSON.stringify(j).slice(0, 7000); };
+  try { const j = await abbCall(env, '/eco/buyer/product/description', { query_req: JSON.stringify({ product_id: pid, country: 'GB' }) }, a); keep('product', j); out.product = abbProductOf(j); if (!out.product.id && !out.product.title) { out.product = null; out.notes.push('Product: Alibaba sent no product for this number'); } }
   catch (e) { out.notes.push('Product: ' + say(e)); }
   try { const j = await abbCall(env, '/eco/buyer/product/inventory', { inv_req: JSON.stringify({ product_id: pid }) }, a); keep('stock', j); out.stock = abbStockOf(j); } catch (e) { out.notes.push('Stock: ' + say(e)); }
   const P = out.product, sku = P && (P.skus.filter(s => !out.stock || out.stock.some(x => x.sku_id === s.sku_id && x.n > 0))[0] || P.skus[0]);
   if (P && P.company) {
     const line = { quantity: String(n), product_id: pid }; if (sku && sku.sku_id) line.sku_id = sku.sku_id;
-    try { const j = await abbCall(env, '/order/freight/calculate', { e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, a); keep('UK delivery', j); out.delivery = abbFreightOf(j);
-      if (p.ways) { out.ways = {}; for (const [k, w] of [['cn', { dispatch_location: 'CN' }], ['drop', { enable_distribution_waybill: 'true' }], ['both', { dispatch_location: 'CN', enable_distribution_waybill: 'true' }]]) { try { out.ways[k] = abbFreightOf(await abbCall(env, '/order/freight/calculate', Object.assign({ e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, w), a)).slice(0, 5); } catch (e) { out.ways[k] = say(e); } } out.signed = sigSeen; } } catch (e) { out.notes.push('UK delivery: ' + say(e)); }
+    try { const j = await abbCall(env, '/order/freight/calculate', { e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, a); keep('UK delivery', j); out.delivery = abbFreightOf(j); } catch (e) { out.notes.push('UK delivery: ' + say(e)); }
   }
   if (P) delete P.company;
   return out;

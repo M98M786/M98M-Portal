@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1630';
+var BUILD = '20261228-1634';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -18827,11 +18827,12 @@ VIEW_CSS.push(
     if (L.some(function (a) { return a.ok; })) {
       h += '<div class="ac-row"><input class="ac-in" id="bc_product" placeholder="Alibaba product link" value="' + acA(AC.form.product) + '"><input class="ac-in" id="bc_n" inputmode="numeric" placeholder="Pieces" title="How many pieces the delivery is worked out for" value="' + acA(AC.form.n) + '" style="flex:0 1 90px">' +
         '<button type="button" class="ac-btn go" data-ac="test"' + (AC.busy ? ' disabled' : '') + '>' + (AC.busy === 'test' ? 'Reading\u2026' : 'Read it') + '</button></div>' +
-        '<div class="ac-t" style="margin-top:8px">Nothing is bought, and nothing Alibaba sends is stored.</div>' + (AC.testErr ? '<div class="ac-say bad">' + acA(AC.testErr) + '</div>' : '') + acTestHtml(AC.test);
+        '<div class="ac-t" style="margin-top:8px">Prices are in US dollars, as Alibaba sends them. Nothing is bought, and nothing Alibaba sends is stored.</div>' + (AC.testErr ? '<div class="ac-say bad">' + acA(AC.testErr) + '</div>' : '') + acTestHtml(AC.test);
     } else { h += '<div class="ac-t">Opens when an account is connected.</div>'; }
     h += '</div>' +
       '<details class="ac-i"><summary>\u24d8 Rules of this page</summary><ul>' +
       '<li>The portal only reads from Alibaba: a product, its stock and the delivery to the UK. It cannot place, pay, change or cancel an order.</li>' +
+      '<li>Goods prices are the same as on Alibaba\u2019s own page. Delivery is an estimate: on the day of the test it was the same on three of seven products and up to about 10% away on the other four.</li>' +
       '<li>What Alibaba sends is shown and then gone. Alibaba\u2019s agreement asks for written approval before its data is stored.</li>' +
       '<li>The App Secret and the permission are stored sealed in the Engine. No page shows them again.</li>' +
       '<li>While the app stands on Test at Alibaba, a permission lasts 7 days. The Engine renews it inside those days by itself and rings Management before it ends.</li>' +
@@ -18843,14 +18844,14 @@ VIEW_CSS.push(
   function acTestHtml(T) {
     if (!T) { return ''; }
     var h = '', P = T.product, stock = {};
-    (T.stock || []).forEach(function (s) { stock[s.sku_id] = (stock[s.sku_id] || 0) + (s.n || 0); });
+    (T.stock || []).forEach(function (s) { stock[s.sku_id] = s.open || stock[s.sku_id] === 'no limit' ? 'no limit' : (stock[s.sku_id] || 0) + (s.n || 0); });
     if (P) {
       var list = (P.skus || []).slice(0, 12);
       h += '<div class="ac-res">' + (/^https:/.test(P.img || '') ? '<img src="' + acA(P.img) + '" alt="">' : '') + '<div class="ac-t" style="min-width:0"><b>' + acA(P.title || P.id) + '</b><br>' +
         [P.state === 'PRODUCT_ONLINE' ? 'on sale' : P.state, P.min != null ? 'smallest order ' + P.min : '', P.days != null ? 'sent within ' + P.days + ' days' : '', P.supplier].filter(Boolean).map(acA).join(' \u00b7 ') +
         list.map(function (s) {
-          return '<br>' + acA(s.name || s.sku_id) + ': <b>' + bcMoney(s.price, s.cur) + '</b>' + (stock[s.sku_id] != null ? ' \u00b7 ' + acA(stock[s.sku_id]) + ' in stock' : '') +
-            (s.steps || []).map(function (q) { return ' \u00b7 ' + acA(q.from) + (q.to ? '\u2013' + acA(q.to) : '+') + ' pieces ' + bcMoney(q.price, q.cur); }).join('');
+          return '<br>' + acA(s.name || s.sku_id) + (s.price != null ? ': <b>' + bcMoney(s.price, s.cur) + '</b>' : '') + (stock[s.sku_id] != null ? ' \u00b7 ' + acA(stock[s.sku_id]) + (stock[s.sku_id] === 'no limit' ? ' set on stock' : ' in stock') : '') +
+            (s.steps || []).map(function (q) { return ' \u00b7 ' + acA(q.from) + (q.to ? '\u2013' + acA(q.to) : '+') + ' pieces <b>' + bcMoney(q.price, q.cur) + '</b>'; }).join('');
         }).join('') + ((P.skus || []).length > 12 ? '<br>and ' + (P.skus.length - 12) + ' more options' : '') + '</div></div>';
     }
     if (T.delivery) {
