@@ -44,6 +44,11 @@
      would break the real workflow, so the nav follows the server (which gates it anyway, RL-4). */
   var HU_SUBMIT_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management', 'Order Processor'];
   var HU_QUEUE_ROLES = ['Management', 'Ops Head', 'Team Lead'];   // §4.3 — Team Lead views, never decides
+  /* 28 Dec 2026, night (owner: "yes, open them"): a hunter with the wide view has Hunt approvals and Revision returns in
+     the sidebar, as the Team Lead has them: every card to read, nothing to decide. The Engine puts the two pages in the
+     identity it sends at sign-in and says "wide" with it; nothing here names a person. (Hunt approvals was in every
+     hunter's own page list already; Revision returns and the two counts beside them in the sidebar are what this adds.) */
+  function huWideHunter() { return !!(STATE.user && STATE.user.wide); }
 
   /* Column X's dropdown, header-echo placeholder excluded (it is a prompt, not a decision).
      Only a fallback: huntQueue sends the server's own list and that wins. */
@@ -663,7 +668,7 @@
       huLoadMine();
       huPvArchLoad();
       try { if (window.__huOpenMine) { window.__huOpenMine = 0; HU_MINE_WANT = HU_REVISION; huEl('huMineFold').open = true; } } catch (e) {}
-      if (huHas(HU_QUEUE_ROLES, huRole())) {
+      if (huHas(HU_QUEUE_ROLES, huRole()) || huWideHunter()) {
         api('huntQueue').then(function (d) {
           var hs = (d && d.hunts) || [];
           var ret = hs.filter(huIsReturned).length;
@@ -2518,9 +2523,13 @@
 
   function huLoadPendSend() {
     api('approvedArchive', {}).then(function (d) {
-      HU_PULSE.pend = (d && d.pending_send) || [];
+      HU_PULSE.pend = (d && d.pending_send) || []; HU_PULSE.pendErr = '';
       huPaintPulse();
-    }).catch(function () { HU_PULSE.pend = HU_PULSE.pend || []; huPaintPulse(); });
+    }).catch(function (e) {
+      /* 28 Dec 2026, night: an archive that could not be read is not a nought. The box says the list was not read, and why */
+      HU_PULSE.pendErr = String((e && e.message) || 'no answer');
+      huPaintPulse();
+    });
   }
 
   function huLoadQueueStats() {
@@ -2673,7 +2682,8 @@
         'Waiting for a decision', 'every undecided hunt — press a row to jump to its card', function () { return byHunt(S.pending); }, hc],
       ['revision', 1, 'In revision', S.revision.length, 'var(--warn)', 'sent back · with the hunter',
         'Sent back for revision', 'awaiting the hunter\u2019s rework — they come back as revised returns', function () { return byHunt(S.revision); }, hc],
-      ['tosend', 1, 'Approved · to send', pend ? pend.length : '…', 'var(--warn)', pend ? 'approved, no lister yet' : 'reading the archive…',
+      ['tosend', 1, 'Approved · to send', pend ? pend.length : (HU_PULSE.pendErr ? '\u2014' : '…'), 'var(--warn)',
+        pend ? 'approved, no lister yet' : (HU_PULSE.pendErr ? (/archive is for/i.test(HU_PULSE.pendErr) ? 'read by Management and the listing desk' : 'not read \u00b7 press Refresh') : 'reading the archive…'),
         'Approved, waiting to be sent', 'assign a lister on Send to listers', function () {
           return (pend || []).map(function (c) { return { id: huStr(c.hunt_id), title: huStr(c['Title']), who: huStr(c.hunter_name) || huStr(c.hunter_email) || huStr(c['Selected By']),
             acct: huStr(c['Account Selected']), when: fmtPkt(c.ts, true) || huStr(c['Date Added']), st: 'Approved · to send', cls: 'hu-ok' }; });

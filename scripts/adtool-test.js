@@ -7796,6 +7796,31 @@ function run(argv) {
         page.indexOf('function hiWideOn() { return hiCan(HI_MGMT) || !!HI.wide; }') >= 0 && page.indexOf("if (hiWideOn()) t.push(['proof', 'Proof check',") >= 0 && page.indexOf("if (hiWideOn()) t.push(['api', 'What the AliExpress API adds']);") >= 0 &&
         page.indexOf("(tab === 'rules' && !hiCan(HI_OWNER))") >= 0 && page.indexOf('if (!!s.mgmt_view !== !!HI.wide) { HI.wide = !!s.mgmt_view; hiPaintTabs(); }') >= 0 &&
         page.indexOf("api('hiWideSet', { email: b.getAttribute('data-wide'), on: on })") >= 0, fv);
+      /* 28 Dec 2026, night (owner: "yes, open them"): the team table on My desk, Hunt approvals and Revision returns for
+         the wide view, all through the Engine; and his two words on the graphs box: no yellow, no empty places */
+      (() => {
+        let W = null, whyW = '';
+        try { W = new Function(src.slice(src.indexOf('/* WIDE-PURE-BEGIN */'), src.indexOf('/* WIDE-PURE-END */')) + '\n return { hiWidePagesAdd, hiValsText, hiTeamTally };')(); } catch (e) { whyW = String((e && e.message) || e); }
+        let tOk = false, tGot = whyW;
+        if (W) {
+          const now = Date.parse('2026-12-28T20:00:00Z'), rows = [['a', 'APPROVED', '2026-12-05'], ['a', '', '2026-12-28'], ['a', 'NOT APPROVED', '2026-12-20'], ['a', 'NOT APPROVED', '2026-10-01'], ['b', 'REVISION REQUIRED', '2026-12-02'], ['b', 'APPROVED', '2026-11-30']]
+            .map(r => ({ hunter_email: r[0], status: r[1], ts: r[2] + 'T10:00:00+05:00' }));
+          const v = W.hiTeamTally(rows, [{ ts: '2026-12-20T10:00:00+05:00', com: 'Thin margin; Too many sellers' }, { ts: '2026-10-01T10:00:00+05:00', com: 'Old reason' }], now, x => x);
+          tGot = v;
+          tOk = JSON.stringify(v.hunters) === JSON.stringify([{ hunter: 'a', hunted: 4, hunted_month: 3, approved: 1, approved_month: 1, pending: 1, revision: 0, rejected_30d: 1 }, { hunter: 'b', hunted: 2, hunted_month: 1, approved: 1, approved_month: 0, pending: 0, revision: 1, rejected_30d: 0 }]) &&
+            v.rejection_reasons.map(x => x.reason).join('|') === 'Thin margin|Too many sellers' &&
+            W.hiWidePagesAdd('huntDesk,huntQueue') === 'huntDesk,huntQueue,huntRevised' && W.hiWidePagesAdd('-huntRevised') === '-huntRevised,huntQueue' &&
+            W.hiValsText('{"Comments":"Say \\"why\\"","Notes":"cut he', 'Comments') === 'Say "why"';
+        }
+        t('hunting, the wide view: the team table is counted from the Engine\u2019s copy of the Hunting sheet and answers only those who have the view; the two review pages are added to a wide hunter\u2019s identity and to nobody else\u2019s, and deciding a hunt stays with management',
+          tOk && /\n  hiTeamDesk: \{\s+auth: 'any', fn: async \(p, ctx\) => \{\s+const sees = await hiMgmtView\(ctx\);\s+if \(!sees\) throw new AuthError\('auth'\);/.test(src) &&
+          src.indexOf("if (!u || u.role !== 'Product Hunter' || u.status !== 'approved' || !env) return out;") >= 0 && src.indexOf('if (!on) return out;') >= 0 && (src.match(/hiWideIdentity\(ctx\.env, u, \{/g) || []).length === 3 &&
+          shellSrc.indexOf("'hiTeamDesk',") >= 0 && page.indexOf('function hdDeskOk() { return hdMgmt() || hdWide(); }') >= 0, tGot);
+        const gPage = readFile('frontend/view-aa-decisionGraphs.js'), bPage = readFile('frontend/view-aa-marketBox.js');
+        t('the decision graphs are one run of cards (no block a stage, so no card stands alone beside empty places), the drawn ones first, and the Market data box takes no colour from the row under the pointer',
+          (gPage.match(/<div class="dg-grid">/g) || []).length === 2 && gPage.indexOf('dg-st') < 0 && gPage.indexOf('var run = dg.list.filter(isDrawn).concat(') >= 0 &&
+          bPage.indexOf("'tr.mkb-tr,tr.mkb-tr:hover{background:transparent !important;box-shadow:none !important}'") >= 0);
+      })();
       /* 28 Dec 2026, evening (owner, with box 8 of Product Hunt showing dashes: "it generated no figure at all"). The
          hunter's Product Link 1 was refused on its words alone, so no Source Price came and no sum could be worked. Now
          the photos decide where the words differ, and a link refused on both is offered with one press. */

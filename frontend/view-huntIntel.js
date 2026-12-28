@@ -171,6 +171,10 @@
      so with every status (mgmt_view) and checks every action itself; the fee lines, the Criteria and the Engine's
      speed boxes are not part of it. */
   function hiWideOn() { return hiCan(HI_MGMT) || !!HI.wide; }
+  /* 28 Dec 2026, night (owner: "yes, open them"): the Engine names the wide view in the identity it sends at sign-in
+     (STATE.user.wide), so the page knows it before the first status lands; every status after that is the word that
+     counts (the line in hiAutoTick sets it either way). */
+  function hiWideSeed() { if (!HI.wideSeeded) { HI.wideSeeded = 1; if (STATE.user && STATE.user.wide) { HI.wide = true; } } }
   /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it"):
      what a reading's delivery to the UK is, in AliExpress's own terms. It is the supplier's fact, so it carries no colour. */
   function hiShipKind(r) { return !r ? '' : String(r.ship_kind || '') || (r.ship_uk === 0 ? 'none' : Number(r.free_ship) ? 'free' : Number(r.choice) ? 'choice' : ''); }
@@ -263,7 +267,10 @@
      24 Dec 2026 (owner): "What the AliExpress API adds" and "Criteria & weights" are for management; hunters see
      Opportunities, New & selling, Deep research, Seasons, Keywords, Sellers, Watchers and Outcomes & KPIs. */
   window.HI_PANE = {
+    /* a hunter with the wide view (never a role that has the view by itself): My desk and its team table open for them */
+    wide: function () { hiWideSeed(); return !hiCan(HI_MGMT) && !!HI.wide; },
     tabs: function () {
+      hiWideSeed();
       var d = HI.data || {};
       var t = [['opps', 'Opportunities', (HI.view !== 'all' && HI.win && HI.win.rows) ? HI.win.rows.filter(function (r) { return !hiRisk(r); }).length : (d.rows ? d.rows.filter(function (r) { return !hiRisk(r); }).length : null)], ['viol', 'Violations', HI.viol && HI.viol.counts ? HI.viol.counts.notices : null], ['fresh', 'New & selling', HI.fresh ? HI.fresh.rows.filter(function (r) { return !hiRisk(r); }).length : null], ['deep', 'Deep research'], ['seasons', 'Seasons'],
         ['keywords', 'Keywords', d.keywords ? d.keywords.length : null], ['sellers', 'Sellers', HI.sellers ? HI.sellers.sellers.length : null], ['watch', 'Watchers'], ['outcomes', 'Outcomes & KPIs']];
@@ -1934,8 +1941,12 @@
   /* ============================== OUTCOMES & KPIs ============================== */
   function hiPaintOutcomes(box) {
     box.innerHTML = '<div id="hiKpiBox"><div class="spinner"></div></div><div id="hiOcBox"></div>';
-    Promise.all([api('hiKpis', {}), api('huntDesk', {}).catch(function () { return null; })]).then(function (res) {
+    /* 28 Dec 2026, night: the Google side (huntDesk) answers a hunter with their own line only. For a hunter with the wide
+       view the team's waiting, sent-back and rejected counts come from the Engine's own copy of the Hunting sheet (hiTeamDesk) */
+    var wideHunter = !hiCan(HI_MGMT) && !!HI.wide;
+    Promise.all([api('hiKpis', {}), api('huntDesk', {}).catch(function () { return null; }), wideHunter ? api('hiTeamDesk', {}).catch(function () { return null; }) : null]).then(function (res) {
       var k = res[0] || {}, desk = res[1] || {};
+      if (res[2] && (res[2].hunters || []).length) { desk = { hunters: res[2].hunters }; }
       var el = $('hiKpiBox'); if (!el) return;
       var f = k.fleet || {}, t = k.targets || {};
       var me = hiS(STATE.user && STATE.user.email).toLowerCase();

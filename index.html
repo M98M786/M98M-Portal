@@ -746,7 +746,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet',
+  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
   'lhDesk','lhBrief','lhDecide','lhSupplierSave','aeLive',
   /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-2053';
+var BUILD = '20261228-2125';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -1972,11 +1972,11 @@ VIEWS.home = {
     '.dg{margin-top:12px;min-width:0}' +
     '.dg-h{font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);margin:14px 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
     '.dg-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
-    '.dg-st{font-size:11px;font-weight:800;color:var(--text-3);margin:12px 0 6px;letter-spacing:.06em;text-transform:uppercase}' +
-    '.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}' +
+    '.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px}' +
     '.dg-card{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0;display:flex;flex-direction:column;gap:6px;position:relative}' +
     '.dg-card h5{margin:0;font-size:12.5px;font-weight:800;color:var(--text);display:flex;gap:6px;align-items:baseline}' +
     '.dg-card h5 i{font-style:normal;color:var(--gold-a);font-size:11px;font-weight:800;min-width:16px}' +
+    '.dg-card h5 em{margin-left:auto;padding-left:8px;font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);white-space:nowrap;cursor:help}' +
     '.dg-say{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5}' +
     '.dg-no{font-size:11.5px;color:var(--text-3);font-weight:700;line-height:1.5}.dg-no b{color:var(--text-2);letter-spacing:.06em;font-size:10.5px;border:1px solid var(--gold-line);border-radius:6px;padding:1px 6px;margin-right:6px}' +
     '.dg-card.no{opacity:.86}' +
@@ -2191,8 +2191,9 @@ VIEWS.home = {
   };
   var STAGES = [['hunt', 'Hunting', 'is there real demand, and room for one more seller?'], ['sell', 'Sell or skip', 'does it leave the bar, even when things go a bit wrong?'], ['after', 'After launch', 'real growth, bad luck, or a product to stop?']];
 
-  function card(g) {
-    var head = '<h5><i>' + g.n + '</i>' + E(g.name) + '</h5>';
+  /* S = the card's stage [key, name, its question]: a small tag at the end of the title line, the question on hover */
+  function card(g, S) {
+    var head = '<h5><i>' + g.n + '</i>' + E(g.name) + (S ? '<em title="' + E(S[1] + ': ' + S[2]) + '">' + E(S[1]) + '</em>' : '') + '</h5>';
     if (g.state !== 'ok' || !DRAW[g.k]) { return '<div class="dg-card no">' + head + '<div class="dg-no"><b>NO DATA</b>' + E('Needs ' + (g.need || 'more data') + '.') + '</div></div>'; }
     var body = ''; try { body = DRAW[g.k](g); } catch (e) { body = '<div class="dg-no">This graph could not be drawn on this screen.</div>'; }
     return '<div class="dg-card">' + head + '<div class="dg-say">' + E(g.say || '') + '</div>' + body + '</div>';
@@ -2202,11 +2203,16 @@ VIEWS.home = {
     var at = dg.at || {}, n = dg.list.filter(function (g) { return g.state === 'ok'; }).length;
     var basis = at.S ? 'sums at ' + M(at.S) + ' (' + (at.S_src || 'the price') + ')' + (at.cost ? ', supplier ' + M(at.cost) : ', no supplier cost on record') + (at.cpc != null ? ', adverts ' + M(at.cpc) + ' an order' + (at.ad_rate ? ' + ' + N(at.ad_rate, 1) + '% General' : '') + ' (' + (at.cpc_src || '') + ')' : '') : 'no price to work the sums at yet';
     var h = '<div class="dg"><div class="dg-h">Decision graphs <span>' + n + ' of ' + dg.list.length + ' drawn \u00b7 information only \u00b7 the bars: ' + M(dg.pay) + ' pays, ' + M(dg.idea) + ' is an idea \u00b7 ' + E(basis) + '</span></div>';
-    STAGES.forEach(function (S) {
-      var l = dg.list.filter(function (g) { return g.stage === S[0]; }); if (!l.length) { return; }
-      h += '<div class="dg-st">' + E(S[1]) + ' \u00b7 <span style="text-transform:none;letter-spacing:0;font-weight:600">' + E(S[2]) + '</span></div><div class="dg-grid">' + l.map(card).join('') + '</div>';
-    });
+    /* 28 Dec 2026, night (owner: "the graphs sit next to each other; the empty space wastes room and breaks the flow"):
+       ONE RUN OF CARDS. Each stage used to open a block of its own, so a stage of five left one card alone in a row
+       with three empty places beside it. The stage is now a small tag on its card; the graphs that are drawn come
+       first, in their own order, and the ones that say NO DATA close the run, so no drawn graph sits beside a hole. */
+    var stageOf = {}; STAGES.forEach(function (S) { stageOf[S[0]] = S; });
+    var isDrawn = function (g) { return g.state === 'ok' && !!DRAW[g.k]; };
+    var run = dg.list.filter(isDrawn).concat(dg.list.filter(function (g) { return !isDrawn(g); }));
+    h += '<div class="dg-grid">' + run.map(function (g) { return card(g, stageOf[g.stage]); }).join('') + '</div>';
     return h + '<details class="dg-how" style="margin-top:8px" data-keep="dg-rules"><summary title="click to read">\u24d8 Rules of the decision graphs</summary><div>' +
+      E('The tag on a card is its stage: ' + STAGES.map(function (S) { return S[1] + ' (' + S[2] + ')'; }).join(', ') + '. The graphs that are drawn come first; the ones with no data close the run. ') +
       E('From the file \u201cSell it or skip it, in 16 graphs\u201d. Every sum is the company calculator\u2019s; the bars are ' + M(dg.pay) + ' (pays) and ' + M(dg.idea) + ' (an idea). The graphs inform: nothing is blocked, paused, priced or listed by them. A graph with a missing input says NO DATA and names what is missing; nothing is filled in from a guess. The thresholds the file calls starting points are settings Management can change (rows named dg_\u2026). Graphs 1 and 16 belong to a whole account and are on the Marketing strategy page.' + (dg.fee ? '' : ' The advert graphs (11 to 13) are shown to Management.')) + '</div></details></div>';
   }
   /* the account's two pictures */
@@ -2338,6 +2344,10 @@ VIEWS.home = {
     '.mkb-btn.on{color:var(--gold-a);border-color:var(--gold-a);background:rgba(212,175,55,.12)}.mkb-btn.on i{transform:rotate(180deg)}' +
     '.mkb-host{display:none;min-width:0;text-align:left;white-space:normal}.mkb-host.on{display:block;border:1px solid var(--gold-line);border-radius:14px;padding:12px 14px;margin:8px 0 10px;background:var(--panel)}' +
     'tr.mkb-tr>td{padding:0 8px !important;border:0 !important;background:transparent !important}' +
+    /* 28 Dec 2026, night (owner: "the data turns yellowish; show it in the normal screen colour"): All Account Listings
+       colours the row under the pointer (its own row rule, on the row itself), and the box is a row of that table, so
+       the whole box went yellow whenever the pointer was on it. The box's row takes no row colour from any page. */
+    'tr.mkb-tr,tr.mkb-tr:hover{background:transparent !important;box-shadow:none !important}' +
     '.mkb-comp{display:flex;gap:12px;align-items:flex-start;min-width:0}' +
     '.mkb-img{flex:0 0 64px;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--gold-line);background:rgba(127,127,127,.08);display:block}.mkb-img img{width:100%;height:100%;object-fit:cover;display:block}' +
     '.mkb-ci{min-width:0;flex:1 1 auto}' +
@@ -28214,6 +28224,30 @@ VIEWS.dashboard = {
 
   function hdS(v) { return String(v == null ? '' : v).trim(); }
   function hdMgmt() { return !!(STATE.user && (STATE.user.super || HD_MGMT_ROLES.indexOf(STATE.user.role) >= 0)); }
+  /* 28 Dec 2026, night (owner, asked whether My desk's team table should open for the wide view too: "yes, open them").
+     A hunter Management switched on has the My desk box as the Team Lead has it. The Google side (huntDesk) answers a
+     hunter with their own line only, so the team's lines and the team's rejection reasons come from the Engine's own copy
+     of the Hunting sheet (hiTeamDesk), counted the same way, and are drawn in when they land. What waits on the hunter
+     (their own revisions and link requests) still comes from the Google side, and the strip above the tabs stays. */
+  function hdWide() { return !hdMgmt() && !!(window.HI_PANE && window.HI_PANE.wide && window.HI_PANE.wide()); }
+  function hdDeskOk() { return hdMgmt() || hdWide(); }
+  function hdWithTeam(d, t) {
+    if (!t) { return d; }
+    var o = {}; Object.keys(d || {}).forEach(function (k) { o[k] = d[k]; });
+    o.hunters = t.hunters || []; o.rejection_reasons = t.rejection_reasons || [];
+    return o;
+  }
+  function hdTeamAsk() {
+    if (HD.teamAt && Date.now() - HD.teamAt < 5000) { return; }   /* the desk's answer comes twice (kept copy, then fresh): one ask */
+    HD.teamAt = Date.now();
+    api('hiTeamDesk', {}).then(function (t) {
+      HD.team = t || null; HD.teamErr = '';
+      if (HD.tab === 'desk' && HD.own) { hdDeskPaint(hdWithTeam(HD.own, HD.team)); }
+    }).catch(function (e) {
+      HD.teamErr = String((e && e.message) || 'no answer');
+      if (HD.tab === 'desk' && HD.own) { hdDeskPaint(hdWithTeam(HD.own, HD.team)); }
+    });
+  }
   /* what waits on a hunter, above the tabs (they have no My desk box): revisions sent back and link requests */
   function hdWaitPaint(d) {
     var el = $('hdWait'); if (!el) { return; }
@@ -28237,7 +28271,7 @@ VIEWS.dashboard = {
   function hdTabsPaint() {
     var row = $('hdTabs'); if (!row) { return; }
     var items = (window.HI_PANE ? window.HI_PANE.tabs() : []);
-    if (hdMgmt()) { items = items.concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]); }
+    if (hdDeskOk()) { items = items.concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]); }
     var boxes = window.HI_PANE ? window.HI_PANE.boxes(items, HD.tab, 'hdtab')
       : items.map(function (it) { return '<button class="minibtn" data-hdtab="' + esc(it[0]) + '">' + esc(it[1]) + '</button>'; }).join('');
     row.innerHTML = '<span class="lab">View</span>' + boxes;
@@ -28251,7 +28285,7 @@ VIEWS.dashboard = {
     var pane = $('hdPane'); if (!pane) { return; }
     var wasDesk = HD.tab === 'desk';
     HD.tab = tab || 'opps';
-    if (HD.tab === 'desk' && !hdMgmt()) { HD.tab = 'opps'; }   /* My desk is management's */
+    if (HD.tab === 'desk' && !hdDeskOk()) { HD.tab = 'opps'; }   /* My desk is management's, and a wide-view hunter's */
     hdTabsPaint();
     if (HD.tab === 'desk') {
       pane.innerHTML =
@@ -28323,6 +28357,17 @@ VIEWS.dashboard = {
         if (typeof refreshBadges === 'function') { refreshBadges(); }
       } catch (e) {}
       d = d || {};
+      HD.own = d;
+      if (hdWide()) { d = hdWithTeam(d, HD.team); hdTeamAsk(); }
+      hdDeskPaint(d);
+    }).done.catch(function (e) {
+      setHTML('hdTiles', '<div class="hu-hint">The dashboard could not load: ' + esc(e.message) + '</div>');
+      setHTML('hdTasks', ''); setHTML('hdReasons', '');
+    });
+  }
+
+  /* the desk drawn from one answer: the tiles, each hunter, what waits on this person, why products get rejected */
+  function hdDeskPaint(d) {
       try { hdTabsPaint(); } catch (e) {}   /* the My desk box carries the badge count */
       if (!$('hdTasks')) { return; }        /* another tab is on screen now */
       var m = d.mine || { hunted: 0, hunted_month: 0, approved: 0, approved_month: 0, pending: 0, revision: 0, rejected_30d: 0 };
@@ -28345,7 +28390,8 @@ VIEWS.dashboard = {
       '</div>' +
       (hs.length ? '<div class="card" style="margin:0 0 14px"><div class="hd">Each hunter <span class="hint">this month first \u00b7 from the Hunting sheet</span></div><div class="bd"><div class="scroll"><table class="hi-tbl" style="min-width:720px"><thead><tr><th>Hunter</th><th class="num">Hunted (month)</th><th class="num">Approved (month)</th><th class="num">Approval rate</th><th class="num">Awaiting</th><th class="num">Revision</th><th class="num">Rejected 30 d</th><th class="num">All time</th></tr></thead><tbody>' +
         hs.map(function (x) { return '<tr><td><b>' + esc(String(x.hunter).split('@')[0]) + '</b></td><td class="num">' + (x.hunted_month || 0) + '</td><td class="num">' + (x.approved_month || 0) + '</td><td class="num">' + pct(x.approved_month || 0, x.hunted_month || 0) + '</td><td class="num">' + (x.pending || 0) + '</td><td class="num">' + (x.revision || 0) + '</td><td class="num">' + (x.rejected_30d || 0) + '</td><td class="num">' + (x.hunted || 0) + ' hunted · ' + (x.approved || 0) + ' approved</td></tr>'; }).join('') +
-        '</tbody></table></div></div></div>' : ''));
+        '</tbody></table></div></div></div>'
+        : (hdWide() && !HD.team ? '<div class="hu-hint" style="margin:0 0 14px">' + (HD.teamErr ? 'The team\u2019s lines could not be read (' + esc(HD.teamErr) + ') \u2014 press Refresh.' : 'Reading the team\u2019s lines\u2026') + '</div>' : '')));
 
       var tb = $('hdTasks');
       if (!(d.open_tasks || []).length && !(m.revision || 0)) {
@@ -28386,11 +28432,6 @@ VIEWS.dashboard = {
             '<span class="bar"><i style="width:' + Math.max(4, Math.round(r.n / mx * 100)) + '%"></i></span><b>' + r.n + '</b></div>';
         }).join('') + '<div class="hu-hint">Read these before the next hunt — they are the fastest way to raise your approval rate.</div>';
       }
-
-    }).done.catch(function (e) {
-      setHTML('hdTiles', '<div class="hu-hint">The dashboard could not load: ' + esc(e.message) + '</div>');
-      setHTML('hdTasks', ''); setHTML('hdReasons', '');
-    });
   }
 
 })();
@@ -28569,6 +28610,10 @@ VIEWS.dashboard = {
      so with every status (mgmt_view) and checks every action itself; the fee lines, the Criteria and the Engine's
      speed boxes are not part of it. */
   function hiWideOn() { return hiCan(HI_MGMT) || !!HI.wide; }
+  /* 28 Dec 2026, night (owner: "yes, open them"): the Engine names the wide view in the identity it sends at sign-in
+     (STATE.user.wide), so the page knows it before the first status lands; every status after that is the word that
+     counts (the line in hiAutoTick sets it either way). */
+  function hiWideSeed() { if (!HI.wideSeeded) { HI.wideSeeded = 1; if (STATE.user && STATE.user.wide) { HI.wide = true; } } }
   /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it"):
      what a reading's delivery to the UK is, in AliExpress's own terms. It is the supplier's fact, so it carries no colour. */
   function hiShipKind(r) { return !r ? '' : String(r.ship_kind || '') || (r.ship_uk === 0 ? 'none' : Number(r.free_ship) ? 'free' : Number(r.choice) ? 'choice' : ''); }
@@ -28661,7 +28706,10 @@ VIEWS.dashboard = {
      24 Dec 2026 (owner): "What the AliExpress API adds" and "Criteria & weights" are for management; hunters see
      Opportunities, New & selling, Deep research, Seasons, Keywords, Sellers, Watchers and Outcomes & KPIs. */
   window.HI_PANE = {
+    /* a hunter with the wide view (never a role that has the view by itself): My desk and its team table open for them */
+    wide: function () { hiWideSeed(); return !hiCan(HI_MGMT) && !!HI.wide; },
     tabs: function () {
+      hiWideSeed();
       var d = HI.data || {};
       var t = [['opps', 'Opportunities', (HI.view !== 'all' && HI.win && HI.win.rows) ? HI.win.rows.filter(function (r) { return !hiRisk(r); }).length : (d.rows ? d.rows.filter(function (r) { return !hiRisk(r); }).length : null)], ['viol', 'Violations', HI.viol && HI.viol.counts ? HI.viol.counts.notices : null], ['fresh', 'New & selling', HI.fresh ? HI.fresh.rows.filter(function (r) { return !hiRisk(r); }).length : null], ['deep', 'Deep research'], ['seasons', 'Seasons'],
         ['keywords', 'Keywords', d.keywords ? d.keywords.length : null], ['sellers', 'Sellers', HI.sellers ? HI.sellers.sellers.length : null], ['watch', 'Watchers'], ['outcomes', 'Outcomes & KPIs']];
@@ -30332,8 +30380,12 @@ VIEWS.dashboard = {
   /* ============================== OUTCOMES & KPIs ============================== */
   function hiPaintOutcomes(box) {
     box.innerHTML = '<div id="hiKpiBox"><div class="spinner"></div></div><div id="hiOcBox"></div>';
-    Promise.all([api('hiKpis', {}), api('huntDesk', {}).catch(function () { return null; })]).then(function (res) {
+    /* 28 Dec 2026, night: the Google side (huntDesk) answers a hunter with their own line only. For a hunter with the wide
+       view the team's waiting, sent-back and rejected counts come from the Engine's own copy of the Hunting sheet (hiTeamDesk) */
+    var wideHunter = !hiCan(HI_MGMT) && !!HI.wide;
+    Promise.all([api('hiKpis', {}), api('huntDesk', {}).catch(function () { return null; }), wideHunter ? api('hiTeamDesk', {}).catch(function () { return null; }) : null]).then(function (res) {
       var k = res[0] || {}, desk = res[1] || {};
+      if (res[2] && (res[2].hunters || []).length) { desk = { hunters: res[2].hunters }; }
       var el = $('hiKpiBox'); if (!el) return;
       var f = k.fleet || {}, t = k.targets || {};
       var me = hiS(STATE.user && STATE.user.email).toLowerCase();
@@ -31004,6 +31056,11 @@ VIEWS.dashboard = {
      would break the real workflow, so the nav follows the server (which gates it anyway, RL-4). */
   var HU_SUBMIT_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management', 'Order Processor'];
   var HU_QUEUE_ROLES = ['Management', 'Ops Head', 'Team Lead'];   // §4.3 — Team Lead views, never decides
+  /* 28 Dec 2026, night (owner: "yes, open them"): a hunter with the wide view has Hunt approvals and Revision returns in
+     the sidebar, as the Team Lead has them: every card to read, nothing to decide. The Engine puts the two pages in the
+     identity it sends at sign-in and says "wide" with it; nothing here names a person. (Hunt approvals was in every
+     hunter's own page list already; Revision returns and the two counts beside them in the sidebar are what this adds.) */
+  function huWideHunter() { return !!(STATE.user && STATE.user.wide); }
 
   /* Column X's dropdown, header-echo placeholder excluded (it is a prompt, not a decision).
      Only a fallback: huntQueue sends the server's own list and that wins. */
@@ -31623,7 +31680,7 @@ VIEWS.dashboard = {
       huLoadMine();
       huPvArchLoad();
       try { if (window.__huOpenMine) { window.__huOpenMine = 0; HU_MINE_WANT = HU_REVISION; huEl('huMineFold').open = true; } } catch (e) {}
-      if (huHas(HU_QUEUE_ROLES, huRole())) {
+      if (huHas(HU_QUEUE_ROLES, huRole()) || huWideHunter()) {
         api('huntQueue').then(function (d) {
           var hs = (d && d.hunts) || [];
           var ret = hs.filter(huIsReturned).length;
@@ -33478,9 +33535,13 @@ VIEWS.dashboard = {
 
   function huLoadPendSend() {
     api('approvedArchive', {}).then(function (d) {
-      HU_PULSE.pend = (d && d.pending_send) || [];
+      HU_PULSE.pend = (d && d.pending_send) || []; HU_PULSE.pendErr = '';
       huPaintPulse();
-    }).catch(function () { HU_PULSE.pend = HU_PULSE.pend || []; huPaintPulse(); });
+    }).catch(function (e) {
+      /* 28 Dec 2026, night: an archive that could not be read is not a nought. The box says the list was not read, and why */
+      HU_PULSE.pendErr = String((e && e.message) || 'no answer');
+      huPaintPulse();
+    });
   }
 
   function huLoadQueueStats() {
@@ -33633,7 +33694,8 @@ VIEWS.dashboard = {
         'Waiting for a decision', 'every undecided hunt — press a row to jump to its card', function () { return byHunt(S.pending); }, hc],
       ['revision', 1, 'In revision', S.revision.length, 'var(--warn)', 'sent back · with the hunter',
         'Sent back for revision', 'awaiting the hunter\u2019s rework — they come back as revised returns', function () { return byHunt(S.revision); }, hc],
-      ['tosend', 1, 'Approved · to send', pend ? pend.length : '…', 'var(--warn)', pend ? 'approved, no lister yet' : 'reading the archive…',
+      ['tosend', 1, 'Approved · to send', pend ? pend.length : (HU_PULSE.pendErr ? '\u2014' : '…'), 'var(--warn)',
+        pend ? 'approved, no lister yet' : (HU_PULSE.pendErr ? (/archive is for/i.test(HU_PULSE.pendErr) ? 'read by Management and the listing desk' : 'not read \u00b7 press Refresh') : 'reading the archive…'),
         'Approved, waiting to be sent', 'assign a lister on Send to listers', function () {
           return (pend || []).map(function (c) { return { id: huStr(c.hunt_id), title: huStr(c['Title']), who: huStr(c.hunter_name) || huStr(c.hunter_email) || huStr(c['Selected By']),
             acct: huStr(c['Account Selected']), when: fmtPkt(c.ts, true) || huStr(c['Date Added']), st: 'Approved · to send', cls: 'hu-ok' }; });
@@ -35514,7 +35576,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Waste rows first and red: <b>\u00a33+ spent today, no sale credited to the ad</b>.',
           'Went-negative signals for the day sit on the page and can be acknowledged with a note.',
           'A <b>Team Lead sees this page in full</b>, earnings included (owner, 21 November).',
-          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes. When nobody words the product our way it is found by its <b>photograph</b>; when eBay cannot be searched that day, the closest Terapeak best seller stands in, named as such, and the listing is searched after midnight UK. Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures in three groups, each with its finding in one sentence. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.' ] }
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes. When nobody words the product our way it is found by its <b>photograph</b>; when eBay cannot be searched that day, the closest Terapeak best seller stands in, named as such, and the listing is searched after midnight UK. Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures side by side in one run, each with its finding in one sentence and a small tag for its stage; the drawn ones come first, the ones with no data last. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.' ] }
       ] },
 
     { key: 'ppc', label: 'The 17 advertising rules', checked: '22 Dec 2026',
@@ -35632,7 +35694,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The page <b>derives nothing</b>. If a column is missing, your role was not sent it.',
           '<b>API</b> chip = read from eBay on the hourly sync. <b>SHEET</b> chip = a fact kept in the workbooks.',
           'Read-only in this version \u2014 editing a campaign from the row is a later phase.',
-          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes. When nobody words the product our way it is found by its <b>photograph</b>; when eBay cannot be searched that day, the closest Terapeak best seller stands in, named as such, and the listing is searched after midnight UK. Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures in three groups, each with its finding in one sentence. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.' ] }
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes. When nobody words the product our way it is found by its <b>photograph</b>; when eBay cannot be searched that day, the closest Terapeak best seller stands in, named as such, and the listing is searched after midnight UK. Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures side by side in one run, each with its finding in one sentence and a small tag for its stage; the drawn ones come first, the ones with no data last. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.' ] }
       ] },
 
     { key: 'goLive', label: 'Go-live desk', checked: '22 Dec 2026',
@@ -35677,7 +35739,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The new listing enters the advertising rules at Rule 1: its own campaign at \u00a33 a day, day 1 starting 06:00 the next morning.' ] }
       ] },
 
-    { key: 'huntQueue', label: 'Hunt approvals', checked: '22 Dec 2026',
+    { key: 'huntQueue', label: 'Hunt approvals', checked: '28 Dec 2026',
       detail: [
         { h: 'Reviewing a hunt properly', items: [
           'Recompute the profit with the <b>Order earning calculator</b> rather than trusting the hunter\u2019s figure.',
@@ -35701,7 +35763,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Send back for revision</b> and <b>Not approved</b> both need a written comment; a send back also gives the hunter a task due in 24 hours.'] }
       ],
       what: 'Where a hunter\u2019s proposed product is approved, refused, or sent back for more work.',
-      who: 'Management and Ops Head decide \u2014 a Team Lead can look but not decide', source: 'The hunting database, mirrored live into a backup workbook',
+      who: 'Management and Ops Head decide \u2014 a Team Lead and the hunters can look but not decide', source: 'The hunting database, mirrored live into a backup workbook',
       flow: [
         { k: 'person', t: 'A hunter submits a product', d: 'The full hunt \u2014 the product, its supplier links, the competitor reading and the hunter\u2019s own profit calculation.' },
         { k: 'auto', t: 'It is written into the backup workbook the same moment', d: 'Pending for approval \u00b7 Approved \u00b7 No approved \u2014 the same columns as the database.' },
@@ -35721,7 +35783,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The reason chips compose the comment; free text is welcome around them.' ] },
         { h: 'Who may see what', items: [
           'Hunters do not get a link to the backup workbook \u2014 it holds every hunter\u2019s rows and their profit figures.',
-          'Reviewers reach it from <b>Hunt approvals \u2192 Backup sheet</b>.' ] }
+          'Reviewers reach it from <b>Hunt approvals \u2192 Backup sheet</b>.',
+          'A hunter given the <b>wide view</b> (Hunting dashboard \u2192 Criteria & weights) also has <b>Revision returns</b> and the two sidebar counts (28 Dec 2026). Reading only: the server takes a decision from Management and the Ops Head alone.' ] }
       ] },
 
     { key: 'tracking', label: 'eBay Live Tracking', checked: '28 Dec 2026',
@@ -36764,7 +36827,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Every threshold is the plan\u2019s own starting value and a setting (<span class="mono">mk_\u2026</span> rows): Management can change each.' ] },
         { h: 'The decision graphs (28 Dec 2026)', items: [
           'From the owner\u2019s file \u201cSell it or skip it, in 16 graphs\u201d. <b>Graphs 1 and 16</b> belong to a whole account and stand on this page: <b>Winner share</b> (how much of the month\u2019s profit the best 1% and 10% of listings bring) and <b>The whole shop on one page</b> (units sold against profit an order: Scale, Fix, Push, Stop; the lines at 30 sold and \u00a32.00).',
-          '<b>Graphs 2 to 15</b> stand inside every listing\u2019s Market data box and in the Product Hunt page\u2019s brief, under \u201cWays to sell\u201d: open water, crowding, life cycle, rating sweet spot; money steps, strongest lever, profit hill, risk picture, delivery speed; needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation.',
+          '<b>Graphs 2 to 15</b> stand inside every listing\u2019s Market data box and in the Product Hunt page\u2019s brief, under \u201cWays to sell\u201d: open water, crowding, life cycle, rating sweet spot; money steps, strongest lever, profit hill, risk picture, delivery speed; needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They stand side by side in one run, the drawn ones first; the tag on a card is its stage.',
           'Every sum is the <b>company calculator\u2019s</b>, with the owner\u2019s bars: \u00a33.00 pays, \u00a32.00 to \u00a33.00 is an idea. A live listing is worked at its own price, its own cost and its own advert cost an order; a hunted product at the price the brief proposes.',
           '<b>Information only.</b> No graph blocks, prices, pauses, ends or lists anything; nothing reads a graph to decide.',
           '<b>How three of them speak</b> (set after the first live reading, 28 Dec). <b>Risk picture:</b> a product that holds \u00a32.00 in 70% of the tries, but not \u00a33.00, is called <b>an idea</b>, not fragile. <b>Bad luck or bad product:</b> judged against the lowest bar the product can reach; with no advert sale it says luck or product, and once the click advert has brought sales it speaks of the <b>advert</b> (what one advert sale cost in clicks), never of the product, because sales that came without an advert are not counted there. <b>Signal or noise:</b> the usual pace is the 28 days before the last two periods; when nothing sold in them the period before stands in, and one period alone is never called a drop. Two periods above the band are named a real rise.',
@@ -37309,7 +37372,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Sellers', 'The UK sellers under the big-seller ceiling that hold a winner or a rising listing, with their feedback, winners and best products, and their <b>profile</b>: how many listings, how many top categories, what share promises slow delivery, a drop-ship score out of 100, and <b>Locked</b> once their own shop has shown the signs. Watch (their shop is opened every week and their listings are read first), Open shop now (one eBay call), Ignore, or add a seller by name or shop link.'],
           ['Watchers', 'Competitor stock and pace, search-result changes, our own seasonal calendar by category, bundle ideas from our orders.'],
           ['Outcomes & KPIs', 'The hunters\u2019 four KPIs against target, the hunter-to-hunter table, and what our hunted listings went on to sell.'],
-          ['The wide view for a hunter (28 December)', 'Owner: \u201cgive him everything my page shows on the two hunting pages; only the working of the calculation stays with management\u201d. A Product Hunter whom Management or the Ops Head switches on (a click box with their name, at the foot of <b>Criteria & weights</b>) sees this page as the Team Lead does: the <b>Proof check</b> and <b>What the AliExpress API adds</b> tabs, <b>every hunter\u2019s line</b> in Outcomes & KPIs, and the keyword <b>Pause / Activate</b> buttons. It never opens the fee lines (they see the final profit, as every hunter does), the Criteria, or the Engine\u2019s speed boxes. The Engine checks it on every call; the names are kept in the database. The team table on My desk and the hunt review queue belong to the Google side and still go by role.'],
+          ['The wide view for a hunter (28 December)', 'Owner: \u201cgive him everything my page shows on the two hunting pages; only the working of the calculation stays with management\u201d. A Product Hunter whom Management or the Ops Head switches on (a click box with their name, at the foot of <b>Criteria & weights</b>) sees this page as the Team Lead does: the <b>Proof check</b> and <b>What the AliExpress API adds</b> tabs, <b>every hunter\u2019s line</b> in Outcomes & KPIs, and the keyword <b>Pause / Activate</b> buttons. It never opens the fee lines (they see the final profit, as every hunter does), the Criteria, or the Engine\u2019s speed boxes. The Engine checks it on every call; the names are kept in the database. Since the night of 28 December they also have <b>My desk with the team table</b> (counted from the Engine\u2019s own copy of the Hunting sheet) and, in the sidebar, <b>Hunt approvals</b> and <b>Revision returns</b> with every hunter\u2019s cards: to read, never to decide. The list \u201cApproved \u00b7 to send\u201d stays with Management and the listing desk.'],
           ['Free delivery or Choice only (28 December)', 'Every AliExpress reading carries what its delivery to the UK is, in AliExpress\u2019s own words: <b>Choice</b> with its fee and the basket from which it is free (\u00a31.99, free over \u00a38), <b>free delivery</b>, a <b>charge</b> (\u201c+ \u00a35.63 delivery\u201d), or <b>delivery not read yet</b>. The page\u2019s live line counts them. A proven supplier that charges delivery outside Choice gives no cost: the row says \u201cno cost yet: the identical supplier charges delivery and is not Choice\u201d.'],
           ['Management only', '<b>My desk</b>, <b>Proof check</b> and <b>What the AliExpress API adds</b> (Management, Ops Head, Team Lead) and <b>Criteria & weights</b> (Management, Ops Head). A hunter does not see these boxes (owner, 24 December). A hunter\u2019s own revisions and supplier-link requests still reach them: the nav badge, and a strip above the tabs with a button to My hunts, Sourcing or My tasks.'],
           ['Sold counts', 'eBay\u2019s own counter. A listing with options has <b>every option added up</b> (until 24 December only one option was counted). <b>120 are read each hour</b> \u2014 44 at minute 13 and 76 at minute 47, about 2,880 a day (it was 44 an hour until 25 December). 4 in 10 are second readings, which turn a count into a measured pace; the rest are first readings. <b>Since 25 December they follow eBay\u2019s own search ranking</b>: of listings in the first 30 places of a search, more than half had sold 5 or more; of unranked listings under 15 days old, 2 in 3,493 had.'],
@@ -37344,7 +37407,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The fee tables are eBay UK\u2019s \u201cSelling fees for business sellers\u201d page (last updated by eBay 1 December 2026; compared with the calculator on 25 December: every rate equal). The office PC reads the date eBay prints on that page once a day; when eBay changes it, the status box says so and Management gets one alert.'] }
       ],
       what: 'What UK drop shippers are selling now, the identical supplier proven by picture, and the actual profit by the company calculator by both routes \u2014 with the hunters\u2019 own board, one page since 19 December.',
-      who: 'Hunters see the research tabs \u00b7 Management, Ops Head and Team Lead also see My desk, Proof check and the AliExpress API tab \u00b7 a hunter given the wide view sees Proof check, the AliExpress API tab and every hunter\u2019s line \u00b7 Management and Ops Head set the Criteria and see the fee lines', source: 'The hunt store and the Engine\u2019s market scans',
+      who: 'Hunters see the research tabs \u00b7 Management, Ops Head and Team Lead also see My desk, Proof check and the AliExpress API tab \u00b7 a hunter given the wide view sees the same three and every hunter\u2019s line \u00b7 Management and Ops Head set the Criteria and see the fee lines', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
         { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes. A freshly started engine does not read our own figures and the index of what we list from the database again: it starts from the copy the hourly run leaves in the fast store (used while it is under two and a half hours old; without one it reads the database as before).' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches up to 18 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly (a keyword whose first two scans found nothing worth scoring also goes weekly). The \u201cnewly listed\u201d search runs once a week per keyword.' },
@@ -37513,7 +37576,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Demand Insights \u00b7 the prime listing\u2019s own sales', 'The same data the Demand Insights extension shows on eBay\u2019s Item Purchase History page, counted by the portal itself from that page\u2019s own purchase rows and laid out in the same order (owner, 26 December: brought the way Terapeak\u2019s charts are, with no second page to open). <b>The direction</b>: rising, steady or falling demand. <b>Headline figures</b>: sold in 30 days, average daily sales, time since the last sale, price swing. <b>Exact sales</b>: the last 24 hours, 3, 7, 14, 30 and 90 days. <b>Performance</b>: sales a week and a month, units on the list, sold by offer, average price paid, price range, Terapeak\u2019s own 30-day count. <b>Trends</b>: a bar for every UK day with its 7-day average, the price paid each day, and the best-selling options. It lands in the same read as Terapeak.'],
           ['How the direction is read', 'The newer half of the days the purchase list covers against the older half, 45 days each at most: 15% or more up is <b>rising</b>, 15% or more down is <b>falling</b>, in between is <b>steady</b>; under 6 sales is too few to tell. The extension\u2019s score out of 100 is its own sum and is not copied.'],
           ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.'],
-          ['The decision graphs (28 December)', 'Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures in three groups, each with its finding in one sentence. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.'],
+          ['The decision graphs (28 December)', 'Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures side by side in one run, each with its finding in one sentence and a small tag for its stage; the drawn ones come first, the ones with no data last. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. A product that holds \u00a32 but not \u00a33 when things go a bit wrong is named an idea. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.'],
           ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together, in one read. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, Terapeak\u2019s graphs 30 days. A read is shown the moment it lands. Terapeak now and then answers one part of a read empty: the reader asks that part again, twice at most. If a read still arrived without its 30-day totals, its price list or its day-by-day or week-by-week figures, the page says which part is missing and the next Auto-fill on that listing asks again by itself. The photograph of eBay\u2019s page with the extension\u2019s panel is switched off (26 December): it kept the reader busy 15 to 20 seconds on every listing, and the page counts the same figures itself.'],
           ['How fast (26 December)', 'The aim is everything on the page inside 25 to 30 seconds of the press. <b>Measured on the live page that evening</b>, on a listing never read before: eBay boxes at 5 seconds, Terapeak with Demand Insights and the two answers at 20, the supplier\u2019s price and image at 20, the listing title and description at 29. The Terapeak reader and the supplier reader are handed their jobs the moment the eBay research knows the keyword (about 3 seconds after the press), the engine writes a finished read into its job first and tidies up after answering, the page looks for a missing part every 2 seconds in the first 45 seconds, and a read that has just landed is never queued a second time.'],
           ['What makes a run slower', 'Two other runs the same evening took 1:11 and 1:28. The causes, in the order they cost: <b>the reader was between two polls</b> (a reader is a Claude session on the office PC; between two polls it needs a turn of its own, and a job that arrives in that gap waits for it: up to 30 seconds; since 26 December a reader polls for 9 minutes at a time instead of 80 seconds, so the gap comes far less often); <b>a reader was restarting</b> (each reader restarts every 2 hours and is deaf for about 45 seconds); <b>the office PC is short of memory</b> (8 GB, and more than twice that in use), which makes every step of a reader wait on the disk; an AliExpress robot check on the supplier page (a person slides it); a tab that Chrome has put to sleep (two extra steps).'],

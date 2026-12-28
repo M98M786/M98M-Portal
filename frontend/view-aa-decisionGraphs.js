@@ -15,11 +15,11 @@
     '.dg{margin-top:12px;min-width:0}' +
     '.dg-h{font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);margin:14px 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
     '.dg-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
-    '.dg-st{font-size:11px;font-weight:800;color:var(--text-3);margin:12px 0 6px;letter-spacing:.06em;text-transform:uppercase}' +
-    '.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}' +
+    '.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px}' +
     '.dg-card{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0;display:flex;flex-direction:column;gap:6px;position:relative}' +
     '.dg-card h5{margin:0;font-size:12.5px;font-weight:800;color:var(--text);display:flex;gap:6px;align-items:baseline}' +
     '.dg-card h5 i{font-style:normal;color:var(--gold-a);font-size:11px;font-weight:800;min-width:16px}' +
+    '.dg-card h5 em{margin-left:auto;padding-left:8px;font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);white-space:nowrap;cursor:help}' +
     '.dg-say{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5}' +
     '.dg-no{font-size:11.5px;color:var(--text-3);font-weight:700;line-height:1.5}.dg-no b{color:var(--text-2);letter-spacing:.06em;font-size:10.5px;border:1px solid var(--gold-line);border-radius:6px;padding:1px 6px;margin-right:6px}' +
     '.dg-card.no{opacity:.86}' +
@@ -234,8 +234,9 @@
   };
   var STAGES = [['hunt', 'Hunting', 'is there real demand, and room for one more seller?'], ['sell', 'Sell or skip', 'does it leave the bar, even when things go a bit wrong?'], ['after', 'After launch', 'real growth, bad luck, or a product to stop?']];
 
-  function card(g) {
-    var head = '<h5><i>' + g.n + '</i>' + E(g.name) + '</h5>';
+  /* S = the card's stage [key, name, its question]: a small tag at the end of the title line, the question on hover */
+  function card(g, S) {
+    var head = '<h5><i>' + g.n + '</i>' + E(g.name) + (S ? '<em title="' + E(S[1] + ': ' + S[2]) + '">' + E(S[1]) + '</em>' : '') + '</h5>';
     if (g.state !== 'ok' || !DRAW[g.k]) { return '<div class="dg-card no">' + head + '<div class="dg-no"><b>NO DATA</b>' + E('Needs ' + (g.need || 'more data') + '.') + '</div></div>'; }
     var body = ''; try { body = DRAW[g.k](g); } catch (e) { body = '<div class="dg-no">This graph could not be drawn on this screen.</div>'; }
     return '<div class="dg-card">' + head + '<div class="dg-say">' + E(g.say || '') + '</div>' + body + '</div>';
@@ -245,11 +246,16 @@
     var at = dg.at || {}, n = dg.list.filter(function (g) { return g.state === 'ok'; }).length;
     var basis = at.S ? 'sums at ' + M(at.S) + ' (' + (at.S_src || 'the price') + ')' + (at.cost ? ', supplier ' + M(at.cost) : ', no supplier cost on record') + (at.cpc != null ? ', adverts ' + M(at.cpc) + ' an order' + (at.ad_rate ? ' + ' + N(at.ad_rate, 1) + '% General' : '') + ' (' + (at.cpc_src || '') + ')' : '') : 'no price to work the sums at yet';
     var h = '<div class="dg"><div class="dg-h">Decision graphs <span>' + n + ' of ' + dg.list.length + ' drawn \u00b7 information only \u00b7 the bars: ' + M(dg.pay) + ' pays, ' + M(dg.idea) + ' is an idea \u00b7 ' + E(basis) + '</span></div>';
-    STAGES.forEach(function (S) {
-      var l = dg.list.filter(function (g) { return g.stage === S[0]; }); if (!l.length) { return; }
-      h += '<div class="dg-st">' + E(S[1]) + ' \u00b7 <span style="text-transform:none;letter-spacing:0;font-weight:600">' + E(S[2]) + '</span></div><div class="dg-grid">' + l.map(card).join('') + '</div>';
-    });
+    /* 28 Dec 2026, night (owner: "the graphs sit next to each other; the empty space wastes room and breaks the flow"):
+       ONE RUN OF CARDS. Each stage used to open a block of its own, so a stage of five left one card alone in a row
+       with three empty places beside it. The stage is now a small tag on its card; the graphs that are drawn come
+       first, in their own order, and the ones that say NO DATA close the run, so no drawn graph sits beside a hole. */
+    var stageOf = {}; STAGES.forEach(function (S) { stageOf[S[0]] = S; });
+    var isDrawn = function (g) { return g.state === 'ok' && !!DRAW[g.k]; };
+    var run = dg.list.filter(isDrawn).concat(dg.list.filter(function (g) { return !isDrawn(g); }));
+    h += '<div class="dg-grid">' + run.map(function (g) { return card(g, stageOf[g.stage]); }).join('') + '</div>';
     return h + '<details class="dg-how" style="margin-top:8px" data-keep="dg-rules"><summary title="click to read">\u24d8 Rules of the decision graphs</summary><div>' +
+      E('The tag on a card is its stage: ' + STAGES.map(function (S) { return S[1] + ' (' + S[2] + ')'; }).join(', ') + '. The graphs that are drawn come first; the ones with no data close the run. ') +
       E('From the file \u201cSell it or skip it, in 16 graphs\u201d. Every sum is the company calculator\u2019s; the bars are ' + M(dg.pay) + ' (pays) and ' + M(dg.idea) + ' (an idea). The graphs inform: nothing is blocked, paused, priced or listed by them. A graph with a missing input says NO DATA and names what is missing; nothing is filled in from a guess. The thresholds the file calls starting points are settings Management can change (rows named dg_\u2026). Graphs 1 and 16 belong to a whole account and are on the Marketing strategy page.' + (dg.fee ? '' : ' The advert graphs (11 to 13) are shown to Management.')) + '</div></details></div>';
   }
   /* the account's two pictures */

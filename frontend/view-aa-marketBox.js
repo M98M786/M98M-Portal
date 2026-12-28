@@ -25,6 +25,10 @@
     '.mkb-btn.on{color:var(--gold-a);border-color:var(--gold-a);background:rgba(212,175,55,.12)}.mkb-btn.on i{transform:rotate(180deg)}' +
     '.mkb-host{display:none;min-width:0;text-align:left;white-space:normal}.mkb-host.on{display:block;border:1px solid var(--gold-line);border-radius:14px;padding:12px 14px;margin:8px 0 10px;background:var(--panel)}' +
     'tr.mkb-tr>td{padding:0 8px !important;border:0 !important;background:transparent !important}' +
+    /* 28 Dec 2026, night (owner: "the data turns yellowish; show it in the normal screen colour"): All Account Listings
+       colours the row under the pointer (its own row rule, on the row itself), and the box is a row of that table, so
+       the whole box went yellow whenever the pointer was on it. The box's row takes no row colour from any page. */
+    'tr.mkb-tr,tr.mkb-tr:hover{background:transparent !important;box-shadow:none !important}' +
     '.mkb-comp{display:flex;gap:12px;align-items:flex-start;min-width:0}' +
     '.mkb-img{flex:0 0 64px;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--gold-line);background:rgba(127,127,127,.08);display:block}.mkb-img img{width:100%;height:100%;object-fit:cover;display:block}' +
     '.mkb-ci{min-width:0;flex:1 1 auto}' +

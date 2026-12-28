@@ -3884,3 +3884,34 @@ it at once.
   61, the drawer 68 (with a brief kept from before the change still drawing), the finder 28, the page 97.
 - **Instructions:** Marketing strategy, "The decision graphs" (how three of them speak); the same sentence on the Ads
   command centre, All Account Listings and Product Hunt Page entries.
+## 2026-12-28 21:26 UTC · PC · The wide view opens the team table and the two review pages; the graphs box keeps its colour and closes its gaps
+
+Owner: "yes, open them" (the team table on My desk and the hunt review pages for the hunter with the wide view), then, with
+two screenshots: the graphs box turns yellowish, show it in the normal screen colour; a graph stands alone with empty
+space beside it, graphs belong next to each other.
+
+- **All through the Engine; the Google side is not deployed.** `hiTeamDesk` (route, `hiMgmtView` or refused) counts every
+  hunter's line and the month's rejection reasons from `hunt_rows` as `actionHuntDesk_` counts them from the sheet; the
+  answer is kept 60 s. `vals` is cut at 9,000 characters when it is stored, so `hiValsText` reads the comment from the
+  text when the record no longer parses. The two readings differ by at most the mirror's own delay.
+- **Identity.** `hiWideIdentity` adds `huntQueue` and `huntRevised` to the modules of an approved Product Hunter on the wide
+  list and says `wide: 1` (whoami, sessionMint, sessionHello). Everybody else's identity is returned untouched. A
+  `-key` in the modules still hides the page. `decideHunt` is unchanged: Management and the Ops Head only.
+- **Pages.** My desk opens for the wide view; its team lines land after the hunter's own (`hdTeamAsk`). Outcomes & KPIs uses
+  the same lines. "Approved · to send" no longer shows a nought when the archive was refused or not read: it shows a dash
+  and says who reads it (`approvedArchive` is on the Google side and stays by role).
+- **The yellow box.** All Account Listings colours the row under the pointer (`.alx-tbl tbody tr:hover`), and the Market data
+  box is a row of that table, so the whole box took the colour whenever the pointer was on it. The box's row now takes no
+  row colour from any page (`view-aa-marketBox.js`). Seen before the change: rgba(242,176,53,.12) under the pointer.
+- **The gaps.** Each stage of the decision graphs opened a grid of its own, so a stage of five left one card and three empty
+  places. They are now one run of cards: the stage is a small tag on the card, the drawn graphs come first, the ones with
+  no data last. Wherever the graphs show.
+- **Schema:** unchanged (`2026-12-28.6`, `431-7d2098bd`). **Crons:** unchanged (38).
+- **Tests:** two checks added to the engine test suite. The suite runs on macOS only and was not run here; its new pins were
+  checked against the source by hand. Run here: the wide view 18, the graphs 61, the drawer 68, the finder 28, the
+  Marketing page 97, and the earlier sets unchanged; `node --check` on every edited page and the engine;
+  `adtool-sqlcheck.py` clean.
+- **Instructions:** Hunting dashboard & intelligence (the wide view, who), Hunt approvals (who, who may see what), the
+  decision graphs' line on five entries.
+- **Noticed, not changed:** the instructions say hunters are not given the backup workbook's link, but every hunter's own page
+  list holds Hunt approvals, and that page shows "Backup sheet" to whoever opens it. The owner's to decide.

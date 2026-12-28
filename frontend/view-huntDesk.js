@@ -38,6 +38,30 @@
 
   function hdS(v) { return String(v == null ? '' : v).trim(); }
   function hdMgmt() { return !!(STATE.user && (STATE.user.super || HD_MGMT_ROLES.indexOf(STATE.user.role) >= 0)); }
+  /* 28 Dec 2026, night (owner, asked whether My desk's team table should open for the wide view too: "yes, open them").
+     A hunter Management switched on has the My desk box as the Team Lead has it. The Google side (huntDesk) answers a
+     hunter with their own line only, so the team's lines and the team's rejection reasons come from the Engine's own copy
+     of the Hunting sheet (hiTeamDesk), counted the same way, and are drawn in when they land. What waits on the hunter
+     (their own revisions and link requests) still comes from the Google side, and the strip above the tabs stays. */
+  function hdWide() { return !hdMgmt() && !!(window.HI_PANE && window.HI_PANE.wide && window.HI_PANE.wide()); }
+  function hdDeskOk() { return hdMgmt() || hdWide(); }
+  function hdWithTeam(d, t) {
+    if (!t) { return d; }
+    var o = {}; Object.keys(d || {}).forEach(function (k) { o[k] = d[k]; });
+    o.hunters = t.hunters || []; o.rejection_reasons = t.rejection_reasons || [];
+    return o;
+  }
+  function hdTeamAsk() {
+    if (HD.teamAt && Date.now() - HD.teamAt < 5000) { return; }   /* the desk's answer comes twice (kept copy, then fresh): one ask */
+    HD.teamAt = Date.now();
+    api('hiTeamDesk', {}).then(function (t) {
+      HD.team = t || null; HD.teamErr = '';
+      if (HD.tab === 'desk' && HD.own) { hdDeskPaint(hdWithTeam(HD.own, HD.team)); }
+    }).catch(function (e) {
+      HD.teamErr = String((e && e.message) || 'no answer');
+      if (HD.tab === 'desk' && HD.own) { hdDeskPaint(hdWithTeam(HD.own, HD.team)); }
+    });
+  }
   /* what waits on a hunter, above the tabs (they have no My desk box): revisions sent back and link requests */
   function hdWaitPaint(d) {
     var el = $('hdWait'); if (!el) { return; }
@@ -61,7 +85,7 @@
   function hdTabsPaint() {
     var row = $('hdTabs'); if (!row) { return; }
     var items = (window.HI_PANE ? window.HI_PANE.tabs() : []);
-    if (hdMgmt()) { items = items.concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]); }
+    if (hdDeskOk()) { items = items.concat([['desk', 'My desk', (STATE.counts && STATE.counts.huntDesk) || null]]); }
     var boxes = window.HI_PANE ? window.HI_PANE.boxes(items, HD.tab, 'hdtab')
       : items.map(function (it) { return '<button class="minibtn" data-hdtab="' + esc(it[0]) + '">' + esc(it[1]) + '</button>'; }).join('');
     row.innerHTML = '<span class="lab">View</span>' + boxes;
@@ -75,7 +99,7 @@
     var pane = $('hdPane'); if (!pane) { return; }
     var wasDesk = HD.tab === 'desk';
     HD.tab = tab || 'opps';
-    if (HD.tab === 'desk' && !hdMgmt()) { HD.tab = 'opps'; }   /* My desk is management's */
+    if (HD.tab === 'desk' && !hdDeskOk()) { HD.tab = 'opps'; }   /* My desk is management's, and a wide-view hunter's */
     hdTabsPaint();
     if (HD.tab === 'desk') {
       pane.innerHTML =
@@ -147,6 +171,17 @@
         if (typeof refreshBadges === 'function') { refreshBadges(); }
       } catch (e) {}
       d = d || {};
+      HD.own = d;
+      if (hdWide()) { d = hdWithTeam(d, HD.team); hdTeamAsk(); }
+      hdDeskPaint(d);
+    }).done.catch(function (e) {
+      setHTML('hdTiles', '<div class="hu-hint">The dashboard could not load: ' + esc(e.message) + '</div>');
+      setHTML('hdTasks', ''); setHTML('hdReasons', '');
+    });
+  }
+
+  /* the desk drawn from one answer: the tiles, each hunter, what waits on this person, why products get rejected */
+  function hdDeskPaint(d) {
       try { hdTabsPaint(); } catch (e) {}   /* the My desk box carries the badge count */
       if (!$('hdTasks')) { return; }        /* another tab is on screen now */
       var m = d.mine || { hunted: 0, hunted_month: 0, approved: 0, approved_month: 0, pending: 0, revision: 0, rejected_30d: 0 };
@@ -169,7 +204,8 @@
       '</div>' +
       (hs.length ? '<div class="card" style="margin:0 0 14px"><div class="hd">Each hunter <span class="hint">this month first \u00b7 from the Hunting sheet</span></div><div class="bd"><div class="scroll"><table class="hi-tbl" style="min-width:720px"><thead><tr><th>Hunter</th><th class="num">Hunted (month)</th><th class="num">Approved (month)</th><th class="num">Approval rate</th><th class="num">Awaiting</th><th class="num">Revision</th><th class="num">Rejected 30 d</th><th class="num">All time</th></tr></thead><tbody>' +
         hs.map(function (x) { return '<tr><td><b>' + esc(String(x.hunter).split('@')[0]) + '</b></td><td class="num">' + (x.hunted_month || 0) + '</td><td class="num">' + (x.approved_month || 0) + '</td><td class="num">' + pct(x.approved_month || 0, x.hunted_month || 0) + '</td><td class="num">' + (x.pending || 0) + '</td><td class="num">' + (x.revision || 0) + '</td><td class="num">' + (x.rejected_30d || 0) + '</td><td class="num">' + (x.hunted || 0) + ' hunted · ' + (x.approved || 0) + ' approved</td></tr>'; }).join('') +
-        '</tbody></table></div></div></div>' : ''));
+        '</tbody></table></div></div></div>'
+        : (hdWide() && !HD.team ? '<div class="hu-hint" style="margin:0 0 14px">' + (HD.teamErr ? 'The team\u2019s lines could not be read (' + esc(HD.teamErr) + ') \u2014 press Refresh.' : 'Reading the team\u2019s lines\u2026') + '</div>' : '')));
 
       var tb = $('hdTasks');
       if (!(d.open_tasks || []).length && !(m.revision || 0)) {
@@ -210,11 +246,6 @@
             '<span class="bar"><i style="width:' + Math.max(4, Math.round(r.n / mx * 100)) + '%"></i></span><b>' + r.n + '</b></div>';
         }).join('') + '<div class="hu-hint">Read these before the next hunt — they are the fastest way to raise your approval rate.</div>';
       }
-
-    }).done.catch(function (e) {
-      setHTML('hdTiles', '<div class="hu-hint">The dashboard could not load: ' + esc(e.message) + '</div>');
-      setHTML('hdTasks', ''); setHTML('hdReasons', '');
-    });
   }
 
 })();

@@ -37454,6 +37454,78 @@ async function hiMgmtView(ctx) {
   const me = String(ctx.email || u.email || '').toLowerCase();
   return !!me && (await hiWideList(ctx.env)).indexOf(me) >= 0;
 }
+/* 28 Dec 2026, night (owner, asked whether the two parts of the hunting pages that still went by role should open for
+   the wide view too: "yes, open them"). Both are served from here, so nothing on the Google side changes.
+   THE PAGES: the hunt review queue and its revision returns join a wide-view hunter's sidebar, as the Team Lead has
+   them: every card to read, nothing to decide (a decision stays Management's and the Ops Head's, checked where it is
+   written). The Engine names the two pages in the identity it sends at sign-in (whoami, sessionMint, sessionHello) and
+   the sidebar's own gate lets a page through that is in a person's list, so no name sits in any file; a page
+   Management took away on the Access desk ('-key') stays away, and nobody else's identity changes by a character.
+   THE TEAM TABLE of My desk: the Google side (huntDesk) answers a hunter with their own line only. hiTeamDesk counts
+   every hunter's line from the Engine's own copy of the Hunting sheet (hunt_rows) the way the sheet's desk counts it:
+   hunted and approved, all time and this month (the month of the hunt's own stamp, Pakistan time), waiting, sent
+   back, and not approved in the last 30 days with the reasons written on those hunts. */
+/* WIDE-PURE-BEGIN */
+const HI_WIDE_PAGES = ['huntQueue', 'huntRevised'];
+function hiWidePagesAdd(mods) {
+  const have = String(mods || '').split(',').map(x => x.trim()).filter(Boolean);
+  for (const k of HI_WIDE_PAGES) if (have.indexOf(k) < 0 && have.indexOf('-' + k) < 0) have.push(k);
+  return have.join(',');
+}
+/* one text field of a hunt's stored record. The record is cut at 9,000 characters when it is stored (syncHunts), so a
+   long one no longer parses: the field is then read from the text itself */
+function hiValsText(vals, key) {
+  const s = String(vals || '');
+  try { const o = JSON.parse(s); return String(o && o[key] != null ? o[key] : ''); } catch (e) { /* cut short: read below */ }
+  const m = s.match(new RegExp('"' + key + '":"((?:[^"\\\\]|\\\\.)*)"'));
+  if (!m) return '';
+  try { return String(JSON.parse('"' + m[1] + '"')); } catch (e) { return ''; }
+}
+/* rows = hunter_email, status, ts of every hunt; rej = ts and comment of the not-approved ones; keyOf folds an address
+   as the sheet folds it (googlemail = gmail, dots dropped) */
+function hiTeamTally(rows, rej, nowMs, keyOf) {
+  const monthKey = new Date(nowMs + 5 * 3600000).toISOString().slice(0, 7), cut30 = nowMs - 30 * 86400000, per = {}, reasons = {};
+  for (const r of rows || []) {
+    const h = keyOf(r.hunter_email), st = String(r.status || ''), ts = String(r.ts || ''), inMonth = ts.slice(0, 7) === monthKey;
+    const p = per[h] = per[h] || { hunter: h, hunted: 0, hunted_month: 0, approved: 0, approved_month: 0, pending: 0, revision: 0, rejected_30d: 0 };
+    p.hunted++; if (inMonth) p.hunted_month++;
+    if (st === 'APPROVED') { p.approved++; if (inMonth) p.approved_month++; }
+    else if (st === '') p.pending++;
+    else if (st === 'REVISION REQUIRED') p.revision++;
+    else if ((Date.parse(ts) || 0) >= cut30) p.rejected_30d++;
+  }
+  for (const r of rej || []) {
+    if ((Date.parse(String(r.ts || '')) || 0) < cut30) continue;
+    String(r.com || '').split(/;|\u00b7/).map(x => x.trim()).filter(x => x.length > 2 && x.length < 90 && x.indexOf('(revised') < 0).forEach(x => { reasons[x] = (reasons[x] || 0) + 1; });
+  }
+  return { hunters: Object.keys(per).map(k => per[k]).sort((a, b) => b.hunted_month - a.hunted_month),
+    rejection_reasons: Object.keys(reasons).map(k => ({ reason: k, n: reasons[k] })).sort((a, b) => b.n - a.n).slice(0, 15) };
+}
+/* WIDE-PURE-END */
+async function hiWideIdentity(env, u, out) {
+  if (!u || u.role !== 'Product Hunter' || u.status !== 'approved' || !env) return out;
+  let on = false;
+  try { on = (await hiWideList(env)).indexOf(String(u.email || '').toLowerCase()) >= 0; } catch (e) { on = false; }
+  if (!on) return out;
+  const list = Array.isArray(out.modules), mods = hiWidePagesAdd(list ? out.modules.join(',') : out.modules);
+  return Object.assign({}, out, { modules: list ? mods.split(',').filter(Boolean) : mods, wide: 1 });
+}
+async function hiTeamDesk(env, me) {
+  const hit = HOTMEM.get('hi:teamdesk');
+  let v = hit && Date.now() - hit.at < 60000 ? hit.v : null;
+  if (!v) {
+    const now = Date.now();
+    const rows = (await env.DB.prepare('SELECT hunter_email, status, ts FROM hunt_rows').all()).results || [];
+    /* the reasons: only the hunts not approved in the last month are opened (two days of slack for the stamp's own clock) */
+    const from = new Date(now - 32 * 86400000).toISOString().slice(0, 10);
+    const rej = ((await env.DB.prepare("SELECT ts, vals FROM hunt_rows WHERE status NOT IN ('', 'APPROVED', 'REVISION REQUIRED') AND substr(ts, 1, 10) >= ?1").bind(from).all()).results || [])
+      .map(r => ({ ts: r.ts, com: hiValsText(r.vals, 'Comments') }));
+    v = Object.assign(hiTeamTally(rows, rej, now, mailKey), { as_of: new Date(now).toISOString() });
+    HOTMEM.set('hi:teamdesk', { at: now, v });
+  }
+  const mine = mailKey(me);
+  return { hunters: v.hunters.map(h => Object.assign({}, h, { my: h.hunter === mine })), rejection_reasons: v.rejection_reasons, as_of: v.as_of, from: 'engine' };
+}
 /* 25 Dec 2026 (owner: "increase the data multifold… without hurting the API or costing much on Cloudflare"): eBay
    allows this application 5,000 Browse calls a day. The hourly jobs (scan, sold-count reads, shop reads) stop at
    HI_BG_CALLS; the calls between that and HI_DAILY_CALLS are kept for people — a hunter's research, the hunt
@@ -45608,8 +45680,8 @@ const ROUTES = {
       const u = ctx.user;
       if (!u) return { status: 'none', email: ctx.email, name: ctx.email };
       const csv = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
-      return { status: u.status, email: u.email, name: u.name, role: u.role, shift: '',
-        accounts: u.super ? 'ALL' : '', modules: csv(u.modules), tools: csv(u.tools), isSuper: !!u.super };
+      return hiWideIdentity(ctx.env, u, { status: u.status, email: u.email, name: u.name, role: u.role, shift: '',
+        accounts: u.super ? 'ALL' : '', modules: csv(u.modules), tools: csv(u.tools), isSuper: !!u.super });
     },
   },
 
@@ -47082,7 +47154,7 @@ const ROUTES = {
          so the flood can never build again and the just-minted token is never the one dropped. */
       await capSessions(ctx.env, ctx.email);
       const u = ctx.user;
-      return { session: token, user: { email: u.email, name: u.name, role: u.role, status: u.status, modules: u.modules, tools: u.tools, super: u.super } };
+      return { session: token, user: await hiWideIdentity(ctx.env, u, { email: u.email, name: u.name, role: u.role, status: u.status, modules: u.modules, tools: u.tools, super: u.super }) };
     },
   },
   /* The boot check: proves the stored session still stands and refreshes the role (an access
@@ -47090,7 +47162,7 @@ const ROUTES = {
   sessionHello: {
     auth: 'any', fn: async (p, ctx) => {
       const u = ctx.user;
-      return { user: { email: u.email, name: u.name, role: u.role, status: u.status, modules: u.modules, tools: u.tools, super: u.super } };
+      return { user: await hiWideIdentity(ctx.env, u, { email: u.email, name: u.name, role: u.role, status: u.status, modules: u.modules, tools: u.tools, super: u.super }) };
     },
   },
   sessionEnd: {
@@ -58067,6 +58139,15 @@ const ROUTES = {
       await hiMetaSet(ctx.env, 'wide:view', JSON.stringify(list));
       HOTMEM.set('hi:wide', { v: list, at: Date.now() });
       return { email, on: p.on ? 1 : 0, n: list.length };
+    },
+  },
+  /* 28 Dec 2026, night: the team table of My desk, for the people who see every hunter's line (hiMgmtView) */
+  hiTeamDesk: {
+    auth: 'any', fn: async (p, ctx) => {
+      const sees = await hiMgmtView(ctx);
+      if (!sees) throw new AuthError('auth');
+      await ensureTruthSchema(ctx.env);
+      return hiTeamDesk(ctx.env, ctx.email || ctx.user.email);
     },
   },
   /* 28 Dec 2026: a row a person opened is searched by picture now (it files what it finds, like a round) */
