@@ -3468,7 +3468,8 @@ command centre.
   our selling price; another store first. Look-alikes go to `sup_finds` as `look` and take every second place in `hiEyeQueue`; "same" fills the slot in
   the next round. Tries in `sup_tries`, again after 14 days or when the links change. A sheet or hunt link takes its slot back (`gave_back`); a link a
   person removes becomes `removed` and never returns.
-- **Alternatives:** `splAltItems` now takes every listing with a dead link (none live left first), four a round. `supplierAltPick` writes `sourcing`
+- **Alternatives:** `splAltItems` now takes every listing with a dead link (none live left first), four a round (`splAltRound`);
+  look-alikes go through the photo check too, and `hiEyeQueue` hands out up to 300 so undecided pairs no longer hide the rest. `supplierAltPick` writes `sourcing`
   too, so the pick shows on every page.
 - **Sourcing links page:** cards for all 3 links / found / not searched, a "Fewer than 3 links" view, "found" tag. `supFillRun` = by hand, Management.
 - `ADTOOL_SCHEMA_VERSION` 2026-12-28.3 (`sup_finds`, `sup_tries`), step filled.

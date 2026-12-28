@@ -4059,6 +4059,26 @@ async function splApply(env, row, read, by, extra) {
    are read through AliExpress's own connection, and its word is the judge (it says the product, its stock and whether it
    comes to the UK). The office Chrome then gets an empty queue. Never read first, then dead links every 2 hours, then
    every link once a day; the best sellers first. */
+async function splAltRound(env, n, t0, only) {
+  const out = { searched: 0, filed: 0, silent: 0 };
+  for (const it of await splAltItems(env, n, only)) {
+    if (Date.now() - t0 > 210000) break;
+    const img = await env.DB.prepare('SELECT image FROM supplier_items WHERE item_id = ?1').bind(it.item_id).first().catch(() => null);
+    if (!img || !img.image) continue;
+    const lv = it.links.find(l => l.state === 'live' && splPid(l.url));
+    const s = await haSupFind(env, img.image, lv ? splPid(lv.url) : '', lv ? async m => haMainSim('', it.title, m.title) >= 0.15 : null).catch(() => null); if (!s || s.failed) { out.silent++; continue; }
+    const r = await splFileAlts(env, it.item_id, s.same.map(f => ({ pid: f.pid, src: 'same photo', title: f.title, exists: f.exists, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store,
+      free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', passes: f.ship_uk === true && f.stock > 0 && f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500, note: f.why || '' })), s.seen || 0);
+    out.searched++; if (s.same.some(f => !f.why)) out.filed++;
+    /* fewer than two usable ones: the nearest look-alikes go to the photo check, and those it calls the same product become alternatives (supFill) */
+    if (s.same.filter(f => !f.why).length < 2) {
+      const a = await aeOn(env), have = it.links.map(l => splPid(l.url)), near = !a ? [] : (await Promise.all(s.like.filter(f => f.score >= HA_NEAR && !have.includes(String(f.pid))).slice(0, 3).map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale && f.img && f.price > 0);
+      if (near.length) await env.DB.batch(near.map(f => supNote(env, it, f, 'look', 'look-alike', '')));
+      out.looks = (out.looks || 0) + near.length;
+    }
+  }
+  return out;
+}
 async function splApiWatch(env, a, limit) {
   const t0 = Date.now(), h2 = new Date(t0 - 2 * 3600000).toISOString(), d1 = new Date(t0 - 24 * 3600000).toISOString(), started = new Date(t0).toISOString();
   const rows = (await env.DB.prepare(
@@ -4076,16 +4096,7 @@ async function splApiWatch(env, a, limit) {
     bad = r.unclear === part.length ? bad + 1 : 0; if (bad >= 3) { out.stopped = 'AliExpress did not answer 15 links in a row; the next round goes on'; break; }
   }
   /* a listing with a dead supplier: the same product by its own eBay photo and by the photo of a supplier that is still live, four a round */
-  if (!out.stopped) for (const it of await splAltItems(env, 4)) {
-    if (Date.now() - t0 > 210000) break;
-    const img = await env.DB.prepare('SELECT image FROM supplier_items WHERE item_id = ?1').bind(it.item_id).first().catch(() => null);
-    if (!img || !img.image) continue;
-    const lv = it.links.find(l => l.state === 'live' && splPid(l.url));
-    const s = await haSupFind(env, img.image, lv ? splPid(lv.url) : '', lv ? async m => haMainSim('', it.title, m.title) >= 0.15 : null).catch(() => null); if (!s || s.failed) continue;
-    const r = await splFileAlts(env, it.item_id, s.same.map(f => ({ pid: f.pid, src: 'same photo', title: f.title, exists: f.exists, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store,
-      free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', passes: f.ship_uk === true && f.stock > 0 && f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500, note: f.why || '' })), s.seen || 0);
-    out.alts += r.filed;
-  }
+  if (!out.stopped) out.alts += (await splAltRound(env, 4, t0)).filed;
   try {
     await env.DB.prepare("INSERT INTO supplier_reader_runs (started, ended, version, nread, filed, back, alts, pages, paused, note, at) VALUES (?1, ?2, 'AliExpress connection', ?3, ?4, ?5, ?6, 0, '', ?7, ?2)")
       .bind(started, new Date().toISOString(), out.read, out.applied, out.back, out.alts, (out.unclear ? out.unclear + ' not answered' : '') + (out.stopped ? ' \u00b7 ' + out.stopped : '')).run();
@@ -4180,6 +4191,11 @@ async function supFill(env, opt) {
   /* the photo check said Same: read once more, and into the empty slot */
   for (const id of Object.keys(mine).filter(k => mine[k].some(x => x.state === 'same')).slice(0, 20)) for (const x of mine[id].filter(y => y.state === 'same')) {
     const r = byId[id]; if (!r) continue; const f = r.open.length ? await aeWatchRead(env, x.pid, a) : null; if (f && f.exists === null) continue;
+    /* no empty slot, but a dead link among the three: it becomes an alternative on Supplier problems */
+    if (!f && await env.DB.prepare("SELECT 1 AS n FROM supplier_links WHERE item_id = ?1 AND state IN ('gone','nouk') LIMIT 1").bind(id).first()) {
+      const g = await aeWatchRead(env, x.pid, a); if (g.exists === null) continue;
+      if (!supNo(r, g, null)) { await splFileAlts(env, id, [{ pid: g.pid, src: 'photo check', title: g.title, exists: true, ship_uk: g.ship_uk, qty: g.stock, price: aeRange(g), rating: g.rating, reviews: g.reviews, sold: g.sold, sold_plus: /\+/.test(String(g.sold_text || '')), store: g.store, free_ship: g.ship === 0, delivery: haSupShip(g), passes: g.rating >= 4.9 && g.sold >= 5000 && g.reviews >= 500, note: '' }], 0); out.alts = (out.alts || 0) + 1; }
+    }
     const no = !f ? 'all three slots are filled' : r.eff.some(e => splPid(e) === x.pid) ? 'already a link' : supNo(r, f, null);
     if (no) await supNote(env, r, f || { pid: x.pid }, 'spare', 'photo check', no).run(); else { await supPut(env, r, r.open[0], f, 'photo check: same product'); out.by_eye++; out.filled++; }
   }
@@ -4193,7 +4209,7 @@ async function supFill(env, opt) {
   }));
   if (out.filled) HOTMEM.delete('spl:board');
   out.ms = Date.now() - t0; out.at = new Date().toISOString();
-  await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('sup_fill_last', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify(out)).run().catch(() => {});
+  if (!opt.item) await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('sup_fill_last', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify(out)).run().catch(() => {});
   return out;
 }
 /* the standing watch (every 15 minutes): re-collect the selling set every 6 hours; read the links that are due —
@@ -54332,6 +54348,7 @@ const ROUTES = {
       if (p.read) { await ensureSupplierLinkSchema(ctx.env); const q = async x => (await ctx.env.DB.prepare(x).all()).results || [];
         return { last: JSON.parse(await tfFlag(ctx.env, 'sup_fill_last', 'null') || 'null'), finds: await q('SELECT state, COUNT(*) AS n FROM sup_finds GROUP BY state'), why: await q("SELECT say, COUNT(*) AS n FROM sup_finds WHERE state = 'spare' GROUP BY say ORDER BY n DESC LIMIT 12"),
           newest: await q("SELECT f.item_id, f.pid, f.slot, f.proof, f.title AS sup_title, f.img, f.price AS sup_price, f.say, f.at, i.title, i.image, i.price FROM sup_finds f JOIN items_api i ON i.item_id = f.item_id WHERE f.state = 'filled' ORDER BY f.at DESC LIMIT 60") }; }
+      if (p.alts) { await ensureSupplierLinkSchema(ctx.env); HOTMEM.delete('spl:board'); return (await aeOn(ctx.env)) ? splAltRound(ctx.env, Math.max(1, Math.min(6, Number(p.alts) || 3)), Date.now() - 130000, String(p.item_id || '').replace(/\D/g, '') || undefined) : { off: 1 }; }
       return supFill(ctx.env, { limit: Math.max(1, Math.min(6, Number(p.limit) || 4)), item: String(p.item_id || '').replace(/\D/g, '') || undefined });
     },
   },
@@ -56333,7 +56350,7 @@ const ROUTES = {
   hiEyeQueue: {
     auth: 'splkey', fn: async (p, ctx) => {
       await ensureHiSchema(ctx.env);
-      const env = ctx.env, limit = Math.max(1, Math.min(60, Number(p.limit) || 24));
+      const env = ctx.env, limit = Math.max(1, Math.min(300, Number(p.limit) || 24));   /* 28 Dec: 300, not 60: the pairs the check could not decide filled the 60 and hid the rest */
       const bigPic = u => String(u || '').replace(/\/s-l\d+\.(jpe?g|png|webp)(\?.*)?$/i, '/s-l500.jpg');
       /* known: pairs somebody has already judged, newest first, so the photo check can be tested against them
          ('people' = judged by a person only). It files nothing. Who judged is never sent, only whether a person did. */
