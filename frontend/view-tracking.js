@@ -968,7 +968,7 @@
       '<div class="tk-note" style="margin-bottom:8px">' + spReaderLine(d.reader) + '</div>' + spSwitchLine(d);
     if (!shown.length) h += '<div class="tk-empty">Nothing here' + (SP.acct ? ' for ' + esc(SP.acct) : '') + ' at this threshold.</div>';
     else {
-      h += '<div class="tk-wrap"><table class="tk-at tk-sp"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>7D</th><th>28D</th><th>Per week</th><th>90D</th><th style="text-align:left">Link 1</th><th style="text-align:left">Link 2</th><th style="text-align:left">Link 3</th><th style="text-align:left">Came back</th><th>Last read</th></tr></thead><tbody>';
+      h += '<style>.tk-sp a{color:var(--gold,#d4af37)}</style><div class="tk-wrap"><table class="tk-at tk-sp"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>7D</th><th>28D</th><th>Per week</th><th>90D</th><th style="text-align:left">Link 1</th><th style="text-align:left">Link 2</th><th style="text-align:left">Link 3</th><th style="text-align:left">Came back</th><th>Last read</th></tr></thead><tbody>';
       shown.slice(0, 300).forEach(function (x) {
         var cls = isBack(x) ? 'green' : (x.kind === 'problem' || x.kind === 'problem_part') ? 'red' : x.kind === 'main_gone' ? 'amber' : '';
         if (SP.kind === 'ok' && x.kind === 'ok') cls = 'green';   /* on the Live view, a Chrome-confirmed row reads green too */
@@ -1014,10 +1014,12 @@
     var ST = { switched: 'in use', undone: 'put back', by_hand: 'a link was written by hand', changed: 'changed since' };
     return '<div class="tk-cbox" style="grid-column:1/-1"><div class="ct">Links that switched by themselves · the old link is kept here</div>' +
       held.map(function (h) { return '<div class="tk-note">Link ' + h.slot + ' was not switched ' + esc(spWhen(h.at)) + ': ' + esc(h.say) + '.</div>'; }).join('') +
-      (sw.length ? '<table class="tk-at"><thead><tr><th>When</th><th>Link</th><th style="text-align:left">Old link</th><th>Its last price</th><th style="text-align:left">Why</th><th style="text-align:left">New link</th><th>Price</th><th>Now</th>' + (spCanPick() ? '<th></th>' : '') + '</tr></thead><tbody>' + sw.map(function (w) {
-        return '<tr><td>' + esc(spWhen(w.at)) + '</td><td>' + w.slot + '</td><td style="text-align:left"><a href="' + esc(w.old_url) + '" target="_blank" rel="noopener">' + esc(w.old_pid) + '</a></td><td>' + esc(w.old_price || '–') + '</td><td style="text-align:left">' + esc(w.say) + '</td>' +
-          '<td style="text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis"><a href="' + esc(w.new_url) + '" target="_blank" rel="noopener">' + esc(w.new_title || w.new_pid) + '</a><div class="hint">' + esc(w.new_store) + '</div></td><td>' + esc(w.new_price) + '</td><td>' + esc(ST[w.state] || w.state) + '</td>' +
-          (spCanPick() ? '<td>' + (w.state === 'switched' ? '<button class="minibtn" data-sp-undo="' + w.id + '" title="the listing gets its old link again, and that link is not switched by itself any more">Put back</button>' : '') + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table>' : '') + '</div>';
+      sw.map(function (w) {
+        return '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 0;max-width:980px;white-space:normal;text-align:left;border-top:1px solid var(--line,#2a2a2a)">' +
+          '<b>Link ' + w.slot + '</b><span class="hint">' + esc(spWhen(w.at)) + '</span><span class="pill' + (w.state === 'switched' ? ' ok' : '') + '">' + esc(ST[w.state] || w.state) + '</span>' +
+          (spCanPick() && w.state === 'switched' ? '<button class="minibtn" data-sp-undo="' + w.id + '" title="the listing gets its old link again, and that link is not switched by itself any more">Put back</button>' : '') +
+          '<div style="flex-basis:100%"><span class="hint">Old:</span> <a href="' + esc(w.old_url) + '" target="_blank" rel="noopener">' + esc(w.old_pid) + '</a> · ' + (w.old_price ? 'last price ' + esc(w.old_price) + ' · ' : '') + esc(w.say) + '</div>' +
+          '<div style="flex-basis:100%"><span class="hint">New:</span> <a href="' + esc(w.new_url) + '" target="_blank" rel="noopener">' + esc(w.new_title || w.new_pid) + '</a> · ' + esc(w.new_price) + (w.new_store ? ' · ' + esc(w.new_store) : '') + '</div></div>'; }).join('') + '</div>';
   }
   /* the reader's own line: when it last ran, what it did, and whether it is paused on a robot check */
   function spReaderLine(r) {
