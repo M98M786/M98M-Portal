@@ -1568,7 +1568,7 @@
     var det = host.querySelector('details'), open = !!(det && det.open), same = s.same || [], like = s.like || [];
     host.style.display = '';
     host.innerHTML = '<div class="hu-tp-t">Suppliers by picture <span style="font-weight:400;color:var(--text-2)">\u00b7 read from AliExpress ' + esc(hbWhen(s.at)) + '</span></div>' +
-      (s.failed ? '<div class="hu-hint">AliExpress\u2019s picture search did not answer this time. Press Auto-fill again, or add links 2 and 3 by hand.</div>' : '') +
+      (s.failed ? '<div class="hu-hint">AliExpress\u2019s picture search did not answer this time. Press Auto-fill again, or add links 2 and 3 by hand.</div>' : (s.notes || []).length ? '<div class="hu-hint">One of the two picture searches did not answer, so this list may be incomplete.</div>' : '') +
       (s.main && s.main.exists ? '<div class="hu-sup-h" style="margin-top:0">Main supplier</div><div class="hu-sup">' + huSupCard(s.main, 'main') + '</div>' : '') +
       (s.failed ? '' : '<div class="hu-sup-h">Same photo: ' + same.length + '</div>' + (same.length ? '<div class="hu-sup">' + same.map(function (x) { return huSupCard(x, 'same'); }).join('') + '</div>' : '<div class="hu-hint">No other supplier carries this photo.</div>')) +
       (like.length ? '<details' + (open || (!same.length && !s.main) ? ' open' : '') + '><summary>Look-alikes, compare the photo before using one: ' + like.length + '</summary><div class="hu-sup" style="margin-top:8px">' + like.map(function (x) { return huSupCard(x, 'like'); }).join('') + '</div></details>' : '');

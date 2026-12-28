@@ -1459,8 +1459,9 @@ async function aeCall(env, method, params, a) {
   if (Number(a.access_to) < Date.now() + 1800000) await aeRenew(env, app, a);
   let j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)), no = aeRefusal(j);
   if (no && /IllegalAccessToken/i.test(no.code) && await aeRenew(env, app, a)) { j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
-  /* "Api access frequency exceeds the limit. this ban will last 1 seconds": wait it out, three times at most */
-  for (let i = 0; no && i < 3 && /frequency|CallLimit/i.test(no.code + ' ' + no.say); i++) { await new Promise(r => setTimeout(r, 1100 + i * 700)); j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
+  /* "Api access frequency exceeds the limit. this ban will last 1 seconds": wait it out, three times at most;
+     "RPC timeout" is AliExpress's own machine not answering, and is asked again the same way (only reads pass here) */
+  for (let i = 0; no && i < 3 && /frequency|CallLimit|time-?d? ?out/i.test(no.code + ' ' + no.say); i++) { await new Promise(r => setTimeout(r, 1100 + i * 700)); j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
   if (no) { const e = new Error('SAY: AliExpress: ' + no.say); e.ae = no; throw e; }
   return j;
 }
@@ -39066,7 +39067,7 @@ async function haSupFind(env, ebayImg, mainPid, onMain) {
   }
   const list = Object.keys(all).map(k => all[k]), best = x => Math.max(x.m || 0, x.e || 0), isSame = x => !!x.file || best(x) >= HA_SAME;
   const pick = list.filter(isSame).sort((x, y) => (y.file ? 1 : 0) - (x.file ? 1 : 0) || best(y) - best(x)).slice(0, 8);
-  const read = await Promise.all(pick.map(x => aeRead(env, x.pid, { a }).then(f => Object.assign({}, f, { score: best(x), by: x.m >= HA_SAME || x.file ? 'main' : 'ebay', why: haSupWhy(f, ref) })).catch(e => ({ pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), why: 'could not be read: ' + say(e) }))));
+  const read = await Promise.all(pick.map(x => aeRead(env, x.pid, { a }).then(f => Object.assign({}, f, { score: best(x), by: x.m >= HA_SAME || x.file ? 'main' : 'ebay', why: haSupWhy(f, ref) || (x.file ? '' : 'compare the photo before using it') })).catch(e => ({ pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), why: 'could not be read: ' + say(e) }))));
   /* the order the hunting board already uses: the established ones (4.3+ and 300+ sold) first; then those that have
      sold at all; then the cheapest delivered */
   const est = f => f.rating >= 4.3 && f.sold >= 300 ? 1 : 0, cost = f => (f.price || 0) + (f.ship || 0);
@@ -39104,7 +39105,7 @@ async function haSupRun(env, id, pid, img, keyword, primeTitle) {
     let had = {}; try { had = (JSON.parse(prev.result_json || '{}') || {}).fields || {}; } catch (e) { had = {}; }
     use.forEach((x, i) => { const k = 'Product Link ' + (i + 2); f[k] = url(x.pid); src[k] = [[haSupStars(x) + ' \u00b7 \u00a3' + x.price.toFixed(2) + ' ' + haSupShip(x), url(x.pid)]]; });
     if (use.length && had['Comment']) f['Comment'] = (String(had['Comment']) + use.map((x, i) => ' \u00b7 link ' + (i + 2) + ' ' + haSupStars(x) + ' \u00a3' + x.price.toFixed(2)).join('')).slice(0, 400);
-    const note = [mainNote, sup.failed ? 'the picture search did not answer, so links 2 and 3 are yours to add' : use.length === 2 ? '' : use.length + ' other supplier' + (use.length === 1 ? '' : 's') + ' of the same product can be used \u2014 see Suppliers by picture'].filter(Boolean).join('; ');
+    const note = [mainNote, sup.failed ? 'the picture search did not answer, so links 2 and 3 are yours to add' : use.length === 2 ? '' : sup.notes.length ? 'one of the two picture searches did not answer, so there may be more suppliers than the ' + use.length + ' filled in \u2014 press Auto-fill again later or add them by hand' : use.length + ' other supplier' + (use.length === 1 ? '' : 's') + ' of the same product can be used \u2014 see Suppliers by picture'].filter(Boolean).join('; ');
     await haReportApply(env, id, { stage: 'backups', partial: true, api: true, note, fields: f, src, sup });
   } catch (e) { console.log('haSupRun', String((e && e.message) || e).slice(0, 200)); }
   await hand();
