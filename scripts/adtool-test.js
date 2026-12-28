@@ -7129,6 +7129,49 @@ function run(argv) {
       src.indexOf('range, whatif, maybe: hiMaybe(c, sup, general), fee_view: feeView,') >= 0 &&
       pageHI.indexOf('<div class="t">If the picture match is the same product</div>') >= 0 && pageHI.indexOf('Picture match \\u00b7 not confirmed</span>') >= 0 && pageHI.indexOf("'picture search queued'") < 0 &&
       pageHI.indexOf("['maybe', 'Match would pay', function (r) { return !!(r.maybe && (r.maybe.pays === 'lo' || r.maybe.pays === 'hi')); }],") >= 0, whyHM || hmGot);
+    /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside
+       it"). The kind of a delivery is told from AliExpress's own freight answer (Choice by its code, its carrier and its
+       threshold); a supplier that charges delivery outside Choice gives no cost, is never the match a sum is worked on and
+       is never filled in as link 2 or 3; one whose delivery is not read yet stays until it is read. Lifted out and run. */
+    let SHP = null, whyShip = '', shipOk = false, shipGot = null, mbShip = false;
+    try {
+      const fnOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n}\n', a) + 2); };
+      const one = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n', a + 1)); };
+      SHP = new Function(fnOf('aeList') + '\n' + one('aeNum') + '\n' + one('aeChoiceWay') + '\n' + fnOf('aeDeliveryOf') + '\n' + fnOf('aeShipFace') + '\n' + fnOf('aeShipKind') + '\n' + fnOf('haSupShip') + '\n' + fnOf('haSupWhy') + '\n' + one('hiKind') + '\n return { aeDeliveryOf, aeShipFace, aeShipKind, haSupShip, haSupWhy, hiKind };')();
+    } catch (e) { whyShip = String((e && e.message) || e); }
+    if (SHP) {
+      const way = (o) => Object.assign({ shipping_fee_currency: 'GBP', min_delivery_days: '9', max_delivery_days: '12', ship_from_country: 'CN' }, o);
+      const choiceW = way({ code: 'CAINIAO_FULFILLMENT_PRE', company: 'AliExpress Selection Premium shipping', free_shipping: 'false', shipping_fee_cent: '1.99', free_shipping_threshold: '\uffe18.00', mayHavePFS: 'true' });
+      const paidW = way({ code: 'CAINIAO_STANDARD', company: 'AliExpress standard shipping', free_shipping: 'false', shipping_fee_cent: '5.63', mayHavePFS: 'false' });
+      const freeW = way({ code: 'CAINIAO_STANDARD', company: 'AliExpress standard shipping', free_shipping: 'true', shipping_fee_cent: '0' });
+      const face = (list) => SHP.aeShipFace(SHP.aeDeliveryOf({ delivery_options: { delivery_option_d_t_o: list } }));
+      const fc = face([choiceW]), fp = face([paidW]), ff = face([freeW]), fb = face([Object.assign({}, paidW, { shipping_fee_cent: '1.50' }), choiceW]);
+      const supOf = (x) => Object.assign({ exists: true, on_sale: true, stock: 5, price: 2, price_to: 2, rating: 4.8 }, x);
+      shipGot = { fc, fp, ff, fb, words: [SHP.haSupShip(fc), SHP.haSupShip(fp), SHP.haSupShip(ff)], why: SHP.haSupWhy(supOf(fp)) };
+      shipOk = fc.ship_kind === 'choice' && fc.ship === 1.99 && fc.ship_over === 8 && fp.ship_kind === 'paid' && fp.ship === 5.63 && fp.ship_over === null && ff.ship_kind === 'free' && ff.ship === 0 &&
+        fb.ship_kind === 'choice' && fb.ship === 1.99 && SHP.aeShipFace([]).ship_kind === 'none' && SHP.aeShipFace(null).ship_kind === '' && SHP.aeShipFace(null).ship_uk === null &&
+        SHP.haSupShip(fc) === 'Choice: \u00a31.99 delivery, free over \u00a38, 9\u201312 days' && SHP.haSupShip(fp) === '+ \u00a35.63 delivery, 9\u201312 days' && SHP.haSupShip(ff) === 'free delivery, 9\u201312 days' &&
+        SHP.haSupWhy(supOf(fp)) === 'charges \u00a35.63 delivery and is not Choice' && SHP.haSupWhy(supOf(fc)) === '' && SHP.haSupWhy(supOf(ff)) === '' &&
+        SHP.aeShipKind({ ship_uk: true, ship: 1.99, ship_by: 'AliExpress Selection Premium shipping' }) === 'choice' && SHP.aeShipKind({ ship_uk: true, ship: 3.37, ship_by: 'AliExpress standard shipping' }) === 'paid' &&
+        SHP.aeShipKind({ ship_uk: true, ship: 1.99, not_asked: true }) === '' && SHP.aeShipKind({ ship_uk: false }) === 'none' &&
+        SHP.hiKind({ choice: 1, ship_uk: 1 }) === 'choice' && SHP.hiKind({ free_ship: 1 }) === 'free' && SHP.hiKind({ ship_uk: 0 }) === 'none' && SHP.hiKind({ ship_kind: 'paid', choice: 1 }) === 'paid' && SHP.hiKind({ ship_uk: 1 }) === '';
+    }
+    if (HMB) {
+      const c2 = { title: 'Foot File Rasp Callus Remover', price: 2.79 }, cat2 = HMB.hiCalcCat(c2), sc2 = { proven: 0, px: { their: 2.79, lo: 4.79, hi: 5.79 }, calc: { cat_i: cat2.i }, ad_cost: 2, gen_rate: 10, min_profit: 3, idea_profit: 2 };
+      const rd2 = (pid, price, more) => Object.assign({ pid, url: 'https://x/' + pid, title: 'Foot File Rasp', price_gbp: price, match: 'check', img_rank: 2, ship_uk: 1, rating: 4.8, sold: 1200, delivery: '' }, more || {});
+      const a1 = HMB.hiMaybe(c2, { reader: [rd2('paid', 0.5, { ship_kind: 'paid' }), rd2('unread', 0.8), rd2('choice', 1.4, { ship_kind: 'choice' })] }, sc2);
+      const a2 = HMB.hiMaybe(c2, { reader: [rd2('paid', 0.5, { ship_kind: 'paid' }), rd2('gone', 0.4, { ship_kind: 'none' })] }, sc2);
+      const a3 = HMB.hiMaybe(c2, { reader: [rd2('unread', 0.8), rd2('unread2', 0.6)] }, sc2);
+      mbShip = !!a1 && a1.pid === 'choice' && a1.ship_kind === 'choice' && a1.n === 2 && a2 === null && !!a3 && a3.pid === 'unread2' && a3.ship_kind === '';
+    }
+    const pageHU = rdFile('frontend/view-hunting.js');
+    t('free delivery or Choice only (owner, 28 Dec): the delivery kind comes from AliExpress\u2019s own freight answer \u2014 Choice with its fee and its threshold, free, charged, none \u2014 and Choice is the way taken beside a cheaper charged one; a supplier that charges delivery outside Choice is never filled in as link 2 or 3 and is never the picture match a sum is worked on; the kind is kept with every reading, read for the matches not confirmed yet in what is left of a minute, and both pages show it in AliExpress\u2019s own terms',
+      shipOk && mbShip && src.indexOf("const HI_SHIP_KIND_DDL = \"ALTER TABLE hi_supplier_cands ADD COLUMN ship_kind TEXT DEFAULT ''\";") >= 0 && src.indexOf("const HI_SUP_FREE = \"s.ship_kind NOT IN ('paid', 'none')\";") >= 0 &&
+      src.indexOf('async function hiShipFill(env, a, n) {') >= 0 && src.indexOf('out.ship_read = await hiShipFill(env, a, Date.now() - t0 < 25000 ? 8 : 4);') >= 0 &&
+      src.indexOf("ship_kind = CASE WHEN ?24 != '' THEN ?24 ELSE ship_kind END") >= 0 && src.indexOf('if (asked >= 2 || out.held || lf.some(okShip)) break;') >= 0 &&
+      src.indexOf("OR ((s.ship_uk = -1 OR (s.ship_kind = '' AND s.ship_uk != 0)) AND s.read_at < ?4)") >= 0 && src.indexOf('    HI_SHIP_KIND_DDL,   /*') >= 0 &&
+      pageHI.indexOf('function hiShipTxt(r, cut) {') >= 0 && pageHI.indexOf("'no cost yet: the identical supplier charges delivery and is not Choice'") >= 0 && pageHI.indexOf("Delivery: <b>' + hiInt(p.ship_free)") >= 0 &&
+      pageHU.indexOf("x.ship_kind === 'choice' ? 'Choice: '") >= 0, whyShip || shipGot);
     /* a row a person opens is searched at once; the market data under a row; the night's pre-read; Terapeak's own best sellers */
     const supNow = (() => { const a = src.indexOf('async function hiSupNow('); return a >= 0 ? src.slice(a, src.indexOf('\n}\n', a)) : ''; })();
     const mktB = (() => { const a = src.indexOf('async function hiMarket('); return a >= 0 ? src.slice(a, src.indexOf('\n}\n', a)) : ''; })();
@@ -7721,6 +7764,47 @@ function run(argv) {
       const used = Array.from(new Set((page.match(/api\('hi[A-Za-z]+'/g) || []).map(x => x.slice(5, -1))));
       const lost = used.filter(a => shellSrc.indexOf("'" + a + "'") < 0 || src.indexOf('\n  ' + a + ': {') < 0);
       t('hunting page: every engine call the page makes is on the shell\u2019s list of engine actions and has its route in the engine (four were not, and answered "unknown action")', used.length >= 20 && lost.length === 0 && shellSrc.indexOf("'hiAgentNote'") >= 0, lost);
+      /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery
+         outside it"): the cost rule itself, run on the settle the board uses */
+      let shipSettle = false, shipSettleGot = null;
+      if (P) {
+        const rd = (more) => Object.assign({ pid: 'p', match: 'identical', price_gbp: 2, ship_uk: 1, rating: 4.8, sold: 900, pd: 3, img_rank: 1, sim: 70, verdict: '', title: 'x' }, more || {});
+        const onlyPaid = P.hiSupSettle({ reader: [rd({ ship_kind: 'paid', price_gbp: 1.2 })], matches: [] });
+        const mixed = P.hiSupSettle({ reader: [rd({ ship_kind: 'paid', price_gbp: 1.2 }), rd({ price_gbp: 2.4 }), rd({ ship_kind: 'choice', price_gbp: 2.9 })], matches: [] });
+        const unread = P.hiSupSettle({ reader: [rd({ price_gbp: 2.5 }), rd({ price_gbp: 1.9 })], matches: [] });
+        shipSettleGot = { onlyPaid, mixed, unread };
+        shipSettle = onlyPaid.cost === -1 && onlyPaid.ship_check === 1 && onlyPaid.source === 'lead' && onlyPaid.suppliers_ok === 0 && onlyPaid.identical === 1 &&
+          mixed.cost === 2.9 && mixed.cost_min === 2.4 && mixed.cost_max === 2.9 && mixed.ship_check === 0 && mixed.suppliers_ok === 2 &&
+          unread.cost === 2.5 && unread.cost_min === 1.9 && unread.ship_check === 0;
+      }
+      t('hunting suppliers, free delivery or Choice only: an identical supplier that charges delivery outside Choice gives no cost and the row says why; one read as free or Choice gives the cost before one whose delivery is not read yet, which keeps its cost until the reading comes; a charged supplier is listed after the others and is not counted among the proven',
+        !!P && shipSettle && src.indexOf('pack_check: sup.pack_check || 0, ship_check: sup.ship_check || 0,') >= 0 && (src.match(/\(hiShipLast\(a\) - hiShipLast\(b\)\)/g) || []).length === 3 &&
+        src.indexOf('s.ship_uk != 0 AND " + HI_SUP_IDENT + " AND " + HI_SUP_FREE + ")";') >= 0 && src.indexOf('COUNT(DISTINCT CASE WHEN " + HI_SUP_IDENT + " AND " + HI_SUP_FREE + " THEN s.item_id END) AS proven,') >= 0, whyP || shipSettleGot);
+      /* 28 Dec 2026, evening (owner: "give Jahanzaib everything my page shows on the two hunting pages; only the working
+         of the calculation stays with management"). THE WIDE VIEW: a hunter Management names sees the page as the Team
+         Lead does. The names are in the database; the fee lines, the Criteria and the Engine's speed stay by role. */
+      const fv = (() => { const a = src.indexOf('\nfunction hiFeeView('); return a >= 0 ? src.slice(a + 1, src.indexOf('\n', a + 1)) : ''; })();
+      t('hunting, the wide view: Management, the Ops Head and the Team Lead have it by role and a Product Hunter only when Management or the Ops Head switched it on for them; it opens the board\u2019s management parts, every hunter\u2019s line, the scorecards and the keyword switch, the page is told with every status, and it never opens the fee lines, the Criteria or the Engine\u2019s speed',
+        src.indexOf('async function hiMgmtView(ctx) {') >= 0 && src.indexOf('if (u.super || HI_MGMT_ROLES.indexOf(u.role) >= 0) return true;') >= 0 && src.indexOf('if (HI_ROLES.indexOf(u.role) < 0 || !ctx.env) return false;') >= 0 &&
+        src.indexOf("const m = await hiMetaGet(env, 'wide:view');") >= 0 && src.indexOf('const canManage = await hiMgmtView(ctx);') >= 0 && (src.match(/if \(!\(await hiMgmtView\(ctx\)\)\)/g) || []).length === 3 &&
+        src.indexOf('return Object.assign({}, await hiStatus(ctx.env), { mgmt_view: (await hiMgmtView(ctx)) ? 1 : 0 });') >= 0 &&
+        /\n  hiWideGet: \{\s+auth: 'any', fn: async \(p, ctx\) => \{\s+if \(!ctx\.user\.super && \['Management', 'Ops Head'\]\.indexOf\(ctx\.user\.role\) < 0\) throw new AuthError\('auth'\);/.test(src) &&
+        /\n  hiWideSet: \{\s+auth: 'any', fn: async \(p, ctx\) => \{\s+if \(!ctx\.user\.super && \['Management', 'Ops Head'\]\.indexOf\(ctx\.user\.role\) < 0\) throw new AuthError\('auth'\);/.test(src) &&
+        src.indexOf("if (!u || u.role !== 'Product Hunter') throw new Error('SAY: the wide view is for a Product Hunter on the staff list');") >= 0 &&
+        fv.length > 40 && fv.indexOf('hiMgmtView') < 0 && fv.indexOf('hiWide') < 0 &&
+        shellSrc.indexOf("'hiNightSet','hiWideGet','hiWideSet',") >= 0 && shellSrc.indexOf("'hiApiPace','hiSupNow','hiNightSet','hiWideSet',") >= 0 &&
+        page.indexOf('function hiWideOn() { return hiCan(HI_MGMT) || !!HI.wide; }') >= 0 && page.indexOf("if (hiWideOn()) t.push(['proof', 'Proof check',") >= 0 && page.indexOf("if (hiWideOn()) t.push(['api', 'What the AliExpress API adds']);") >= 0 &&
+        page.indexOf("(tab === 'rules' && !hiCan(HI_OWNER))") >= 0 && page.indexOf('if (!!s.mgmt_view !== !!HI.wide) { HI.wide = !!s.mgmt_view; hiPaintTabs(); }') >= 0 &&
+        page.indexOf("api('hiWideSet', { email: b.getAttribute('data-wide'), on: on })") >= 0, fv);
+      /* 28 Dec 2026, evening (owner, with box 8 of Product Hunt showing dashes: "it generated no figure at all"). The
+         hunter's Product Link 1 was refused on its words alone, so no Source Price came and no sum could be worked. Now
+         the photos decide where the words differ, and a link refused on both is offered with one press. */
+      const pageHunt = readFile('frontend/view-hunting.js');
+      t('Product Hunt, Product Link 1: where its title differs from the eBay title the photos decide, and only a link that differs in both has its price left out; the form then says why box 8 has no profit and offers the price with one press ("Same product"), on the supplier card and in box 8',
+        src.indexOf('async function haMainPic(ebayImg, m) {') >= 0 && src.indexOf("else if (haMainSim(keyword, primeTitle, m.title) < 0.15 && !(samePic = await haMainPic(img, m))) mainNote = 'main supplier link looks like a different product") >= 0 &&
+        src.indexOf("if (samePic) bits.push('its title differs from the eBay title, its photo is the same');") >= 0 && src.indexOf('return !/different product/.test(mainNote);') >= 0 &&
+        pageHunt.indexOf('function huUseMain() {') >= 0 && pageHunt.indexOf('function hbNoCost() {') >= 0 && pageHunt.indexOf('data-hb-usemain="1"') >= 0 &&
+        pageHunt.indexOf("host.querySelectorAll('[data-usemain]'), function (b) { b.onclick = huUseMain; }") >= 0 && pageHunt.indexOf("host.querySelectorAll('[data-hb-usemain]')") >= 0, '');
     })();
   })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {

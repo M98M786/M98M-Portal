@@ -3765,3 +3765,37 @@ it at once.
   optimistic Approve / Disapprove / Undo on the page with a revert on refusal.
 - **Harness:** main's suite did not run (calcAll outside the slices after 9ffcf15; a doubled `let wGot`): repaired in
   scripts/adtool-test.js. Gate clean against the same-shimmed main (1607/1649 both).
+## 2026-12-28 19:50 UTC · PC · Hunting: free delivery or Choice only, the wide view for a hunter, Product Link 1 compared by photo
+
+- **Owner, three asks in one deploy.** (1) Box 8 "Ways to sell" of the Product Hunt page showed dashes and no reason.
+  (2) "Target only the suppliers that give free delivery in Choice, or free delivery outside it." (3) One Product Hunter
+  is to see everything the owner's page shows on the two hunting pages, except the working of the calculation.
+- **(1) Found:** Auto-fill job 546. The hunter's Product Link 1 was refused on its words alone (`haMainSim < 0.15`), so
+  no Source Price came and every sum of box 8 had nothing to work on; the form said nothing. **Built:** `haMainPic`
+  compares the eBay photo with the link's first six photos before anything is refused; a link that differs in both keeps
+  its price out, and its card and box 8 (`hbNoCost`) say why and carry one box, "Same product · use £x.xx"
+  (`huUseMain`). Not proven: whether job 546's own photos match (the job was not run again).
+- **(2) Built:** the delivery kind of every AliExpress reading. `aeChoiceWay` / `aeDeliveryOf` / `aeShipFace` read it
+  from the freight answer (Choice = carrier code `CAINIAO_FULFILLMENT_PRE`, fee 1.99, threshold £8; the free way, then
+  Choice, then the cheapest); new column `hi_supplier_cands.ship_kind` (`HI_SHIP_KIND_DDL`). `hiSupSettle`: an identical
+  supplier of kind paid/none gives no cost (`ship_check = 1` when it is the only fit); `hiMaybe` never takes one;
+  `haSupWhy` keeps one out of links 2 and 3; `HI_SUP_FREE` keeps one out of the proven counts. Unread keeps its cost.
+  The delivery charge is NOT added to the cost (owner's rule as read; told to him). Reads: `hiSupReread` takes the
+  proven with no kind first; new `hiShipFill` reads the matches not confirmed yet in what is left of a round (4 to 8,
+  newest first, each retried after an hour when AliExpress gives nothing, rests 10 minutes when nothing waits); the lead
+  search itself asks at most two a listing. AliExpress calls: up to about 8 more a minute while the backlog lasts.
+- **(3) Built: the wide view.** `hi_meta` key `wide:view` holds the e-mails (lower case) of the hunters it is on for;
+  `hiWideList` (kept 2 minutes in the isolate), `hiMgmtView(ctx)` = Team Lead and above by role, or a Product Hunter on
+  that list. It opens `hiBoard`'s `canManage`, `hiKeywordSet`, `hiKpis`, `hiScorecards`; `hiStatus` tells the page
+  (`mgmt_view`), which then shows Proof check and the AliExpress API tab. Routes `hiWideGet` / `hiWideSet` (Management,
+  Ops Head, super; only for an approved Product Hunter); the click boxes sit at the foot of Criteria & weights.
+  **Never opened by it:** the fee lines (`hiFeeView`, by role), `hiRulesSave`, `hiApiPace`, `hiNightSet`, `hiRunNow`.
+  **Not covered:** the team table on My desk and the hunt review queue are Apps Script and still go by role.
+  No name is in the repository: the list lives in the database.
+- **Schema:** `ADTOOL_SCHEMA_VERSION` 2026-12-28.6, fingerprint 431-7d2098bd, step from 2026-12-28.5 = the one ALTER.
+- **Tests:** four checks added to the engine test suite (delivery kinds and wording run on AliExpress's own answer
+  shapes; the cost rule run on `hiSupSettle`; the wide view's gates; Product Link 1's photo comparison). The suite runs
+  on macOS only: on this PC the new checks and the standing ones they touch were run as node mirrors (13 of 13), with
+  `node --check` on every edited file and `adtool-sqlcheck.py` clean.
+- **Instructions:** Hunting dashboard & intelligence (wide view; free delivery or Choice) and Product Hunt Page (photo
+  comparison, "Same product", free delivery or Choice); `docs/REBUILD.md` A9 carries the supplier rule.

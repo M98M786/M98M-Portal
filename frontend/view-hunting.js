@@ -1410,7 +1410,8 @@
   }
   function huBrRender() {
     var top = huEl('huAfTp'), ways = huEl('huCalcBody'), d = HU_BR.d;
-    var sig = JSON.stringify([d ? Object.assign({}, d, { at: '' }) : null, HU_BR.period, HU_BR.col, HU_BR.err || '', HU_BR.idle]);
+    var sm = HU_SUP && HU_SUP.main;
+    var sig = JSON.stringify([d ? Object.assign({}, d, { at: '' }) : null, HU_BR.period, HU_BR.col, HU_BR.err || '', HU_BR.idle, sm ? [sm.pid, !!sm.other, sm.price] : 0, huStr((HU_AF || {}).note)]);
     if (sig === HU_BR.sig) { return; }
     HU_BR.sig = sig; HU_BR.plots = {};
     var keep = function (host) { var o = {}, l = host ? host.querySelectorAll('details[data-keep]') : [], i; for (i = 0; i < l.length; i++) { if (l[i].open) { o[l[i].getAttribute('data-keep')] = 1; } } return o; };
@@ -1433,6 +1434,18 @@
 
   /* ---- section 5 (in the form, above the Comment box): the ways to sell ---- */
   function hbOk(c) { return c.ok === 'pays' ? '<span class="hb-ok pays"><i>\u2713</i>pays \u00a33</span>' : c.ok === 'idea' ? '<span class="hb-ok idea"><i>!</i>idea, \u00a32+</span>' : c.ok === 'low' ? '<span class="hb-ok low"><i>\u2715</i>under \u00a32</span>' : ''; }
+  /* 28 Dec 2026, evening: an empty Source Price is named with its reason. On this page's own form, when Auto-fill
+     refused Product Link 1 as a different product, the box says so and offers its price with one press (huUseMain);
+     the brief drawn on another page (HB_PANE) keeps the plain line. */
+  function hbNoCost() {
+    var m = !HU_BR.pane && HU_SUP && HU_SUP.main, note = HU_BR.pane ? '' : huStr((HU_AF || {}).note), t = 'The prices below are ready; the profit waits for the Source Price.';
+    if (m && m.other && m.price != null) {
+      return '<div class="hb-prin"><b>No profit yet: the Source Price is empty</b>' + esc('Product Link 1 was read as a different product (\u201c' + huStr(m.title).slice(0, 70) + '\u201d): its title and its photos differ from the eBay listing, so its price was not taken.') +
+        '<div class="hb-prin-p"><button type="button" class="hb-box" data-hb-usemain="1">Same product \u00b7 use \u00a3' + Number(m.price).toFixed(2) + (m.option ? ' (' + esc(huStr(m.option).slice(0, 24)) + ')' : '') + '</button> Or put the right link in Product Link 1, or type the Source Price yourself.</div></div>';
+    }
+    var why = /main supplier[^;]*/i.exec(note);
+    return '<div class="hu-hint" style="margin-top:8px">' + esc(t + (why ? ' Auto-fill said: ' + why[0] + '.' : '')) + '</div>';
+  }
   function hbWays(d) {
     var w = d && d.ways;
     if (!w) { return '<div class="hu-hint" style="margin-top:0">' + esc(HU_BR.err ? 'The sums could not be fetched (' + HU_BR.err + '). They follow your next change.' : HU_BR.idle || 'Put in the prime competitor\u2019s price and the source price: the profit of every way to sell appears here.') + '</div>'; }
@@ -1446,7 +1459,7 @@
         (b.sale ? ' ' + esc('In a sale event: listed at ' + hbM(b.sale.list) + ', the buyer pays ' + hbM(b.sale.pays) + ' and it leaves ' + hbM(b.sale.profit) + '.') : '') +
         (room ? '<div class="hb-prin-p">' + esc((room.level === 'room' ? 'The top of our band is used' : 'The bottom of our band is used') + ': ' + hbP(room.at3) + ' of the best sellers\u2019 units sold at ' + hbM(room.p3) + ' or more, ' + hbP(room.at2) + ' at ' + hbM(room.p2) + ' or more.') + '</div>' : '') +
         (b.cost_for_idea != null ? '<div class="hb-prin-p">' + esc('For \u00a32 at the top of the band the supplier would have to come down to ' + hbM(b.cost_for_idea) + '.') + '</div>' : '') + '</div>';
-    } else if (!has) { best = '<div class="hu-hint" style="margin-top:8px">The prices below are ready; the profit waits for the Source Price.</div>'; }
+    } else if (!has) { best = hbNoCost(); }
     var th = '<tr><th>Way to sell</th>' + cols.map(function (p) { return '<th class="' + (p.k === col ? 'on' : '') + '"><button type="button" class="hb-box' + (p.k === col ? ' on' : '') + '" data-hb-col="' + p.k + '">' + esc(p.label) + ' \u00b7 ' + hbM(p.list) + '</button>' + (p.flag === 'under' ? '<div class="hb-flag"><i>\u2715</i>below their price</div>' : p.flag === 'over' ? '<div class="hb-flag"><i>!</i>above our band</div>' : '') + '</th>'; }).join('') + (has ? '<th>Lowest price that pays</th>' : '') + '</tr>';
     var rows = (w.routes || []).map(function (r) {
       return '<tr><td><b>' + esc(r.name) + '</b><div class="hb-sub">' + esc(r.sub || '') + '</div></td>' + cols.map(function (p) {
@@ -1476,6 +1489,8 @@
     for (i = 0; i < l.length; i++) { l[i].onclick = function () { HU_BR.pct = Number(this.getAttribute('data-hb-pct')) || 5; huBrSoon(0, true); }; }
     l = host.querySelectorAll('[data-hb-col]');
     for (i = 0; i < l.length; i++) { l[i].onclick = function () { HU_BR.col = this.getAttribute('data-hb-col'); huBrRender(); }; }
+    l = host.querySelectorAll('[data-hb-usemain]');
+    for (i = 0; i < l.length; i++) { l[i].onclick = huUseMain; }
   }
   /* 26 Dec 2026 (owner: "the very same brief, under the same rules, on the Local Hunting page"): the brief drawn into
      any element of another page, by the functions above and nothing else: the head line, the verdict, the market (or
@@ -1497,7 +1512,7 @@
       var sig = JSON.stringify([Object.assign({}, d, { at: '' }), per, col, err, idle]);
       if (host.__hbSig === sig && host.firstChild) { return false; }
       var mine = { period: HU_BR.period, col: HU_BR.col, plots: HU_BR.plots, err: HU_BR.err, idle: HU_BR.idle }, open = {}, l, i;
-      HU_BR.period = per; HU_BR.col = col; HU_BR.plots = {}; HU_BR.err = err; HU_BR.idle = idle;
+      HU_BR.period = per; HU_BR.col = col; HU_BR.plots = {}; HU_BR.err = err; HU_BR.idle = idle; HU_BR.pane = 1;
       try {
         l = host.querySelectorAll('details[data-keep]');
         for (i = 0; i < l.length; i++) { if (l[i].open) { open[l[i].getAttribute('data-keep')] = 1; } }
@@ -1517,7 +1532,7 @@
         for (i = 0; i < l.length; i++) { l[i].onclick = function () { if (typeof opt.onPct === 'function') { opt.onPct(Number(this.getAttribute('data-hb-pct')) || 5); } }; }
         host.__hbSig = sig;
       } finally {
-        HU_BR.period = mine.period; HU_BR.col = mine.col; HU_BR.plots = mine.plots; HU_BR.err = mine.err; HU_BR.idle = mine.idle;
+        HU_BR.period = mine.period; HU_BR.col = mine.col; HU_BR.plots = mine.plots; HU_BR.err = mine.err; HU_BR.idle = mine.idle; HU_BR.pane = 0;
       }
       return true;
     }
@@ -1557,13 +1572,13 @@
   function huSupCard(x, kind) {
     var url = huSupUrl(String(x.pid).replace(/\D/g, '')), in1 = [1, 2, 3].filter(function (n) { var b = huSupBox(n); return b && huAfAliId(b.value) === String(x.pid); })[0];
     var img = /^https:\/\/[a-z0-9.\-]+\.(aliexpress-media\.com|alicdn\.com)\//i.test(String(x.img || '')) ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(x.img) + '" alt="">' : '';
-    var ship = !x.at || x.not_asked ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
+    var ship = !x.at || x.not_asked ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship_kind === 'choice' ? 'Choice: ' + (x.ship > 0 ? '\u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'delivery') + (x.ship_over > 0 ? ', free over \u00a3' + x.ship_over : '') : x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
     var facts = !x.at ? '' : '<div>' + (x.rating != null ? esc(x.rating) + '\u2605' : 'unrated') + ' \u00b7 ' + (x.sold != null ? hbN(x.sold) + (/\+/.test(String(x.sold_text || '')) ? '+' : '') + ' sold' : 'sold not given') + ' \u00b7 stock ' + hbN(x.stock) + '</div>';
     var b = (kind === 'main' ? [] : huStr((huEl('huAfAli') || {}).value) ? [2, 3] : [1]).map(function (n) { return '<button type="button" class="minibtn" data-sup="' + n + '" data-pid="' + esc(String(x.pid).replace(/\D/g, '')) + '">' + (n === 1 ? 'Use as main supplier' : 'Link ' + n) + '</button>'; }).join('');
     return '<div class="hu-sup-c' + (in1 ? ' on' : '') + '"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' +
       '<div class="p">' + (x.price != null ? '\u00a3' + Number(x.price).toFixed(2) + (x.price_to > x.price ? '\u2013' + Number(x.price_to).toFixed(2) : '') : 'no price') + '</div>' + (ship ? '<div>' + esc(ship) + '</div>' : '') + facts +
-      '<div class="n" title="' + esc(x.title || '') + '">' + esc(x.title || '') + '</div>' + (x.why ? '<div class="y">' + esc(x.why) + '</div>' : '') + (kind === 'main' && x.other ? '<div class="y">looks like a different product</div>' : '') +
-      '<div class="b">' + (in1 ? '<b style="color:var(--ok)">Link ' + in1 + '</b>' : b) + '</div></div>';
+      '<div class="n" title="' + esc(x.title || '') + '">' + esc(x.title || '') + '</div>' + (x.why ? '<div class="y">' + esc(x.why) + '</div>' : '') + (kind === 'main' && x.other ? '<div class="y">looks like a different product: its title and its photos differ from the eBay listing</div>' : kind === 'main' && x.taken ? '<div class="y">its price was taken on your word that it is the same product</div>' : '') +
+      '<div class="b">' + (in1 ? '<b style="color:var(--ok)">Link ' + in1 + '</b>' : b) + (kind === 'main' && x.other && x.price != null ? '<button type="button" class="minibtn" data-usemain="1">Same product \u00b7 use \u00a3' + Number(x.price).toFixed(2) + '</button>' : '') + '</div></div>';
   }
   function huSupRender(d) {
     var host = huEl('huAfSup'); if (!host) { return; }
@@ -1577,6 +1592,8 @@
       (s.failed ? '' : '<div class="hu-sup-h">Same photo: ' + same.length + '</div>' + (same.length ? '<div class="hu-sup">' + same.map(function (x) { return huSupCard(x, 'same'); }).join('') + '</div>' : '<div class="hu-hint">None of the suppliers found carries the very same photo.</div>')) +
       /* 28 Dec: fewer than two usable suppliers with the same photo = the look-alikes stand open, the nearest three read in full */
       (like.length ? '<details' + (open || same.filter(function (x) { return !x.why; }).length < 2 ? ' open' : '') + '><summary>Look-alikes, compare the photo, then press Link 2 or Link 3: ' + like.length + '</summary><div class="hu-sup" style="margin-top:8px">' + like.map(function (x) { return huSupCard(x, 'like'); }).join('') + '</div></details>' : '');
+    [].forEach.call(host.querySelectorAll('[data-usemain]'), function (b) { b.onclick = huUseMain; });
+    huBrRender();   /* box 8 names the supplier link when it is the reason for an empty Source Price */
     [].forEach.call(host.querySelectorAll('[data-sup]'), function (b) {
       b.onclick = function () {
         var n = Number(b.getAttribute('data-sup')), url = huSupUrl(b.getAttribute('data-pid')), box;
@@ -1584,6 +1601,18 @@
         box = huSupBox(n); if (box) { box.value = url; box.dispatchEvent(new Event('input', { bubbles: true })); huTimeTouch(); huSupRender(); }
       };
     });
+  }
+  /* 28 Dec 2026, evening (owner: "no figure at all here, what is the issue"): Product Link 1 was read as a different
+     product, so Auto-fill took no price and the calculator had no cost. The hunter chose that link: one press says
+     "it is the same product" and its price (the cheapest option in stock) goes into Source Price, its photo into
+     Image Link when that box is empty, and the sums are worked at once. */
+  function huUseMain() {
+    var m = HU_SUP && HU_SUP.main; if (!m || m.price == null) { return; }
+    var f = huFieldFor('Source Price'), box = f ? huEl(f.id) : null, v = Number(m.price).toFixed(2);
+    if (box) { box.value = v; HU_AF_SET['Source Price'] = v; box.dispatchEvent(new Event('input', { bubbles: true })); }
+    var fi = huFieldFor('Image Link'), bi = fi ? huEl(fi.id) : null;
+    if (bi && huStr(bi.value) === '' && m.img) { bi.value = m.img; HU_AF_SET['Image Link'] = m.img; bi.dispatchEvent(new Event('input', { bubbles: true })); }
+    m.other = false; m.taken = true; huTimeTouch(); huSupRender(); huBrSoon(0, true);
   }
   /* the eBay link alone: which suppliers carry its photo, so that the main one can be picked from them */
   function huSupAsk(ebay) {

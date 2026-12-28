@@ -1353,10 +1353,15 @@ function aeProductOf(r) {
     rating: aeNum(b.avg_evaluation_rating), reviews: aeNum(b.evaluation_count), store: String(store.store_name || ''), store_id: String(store.store_id || ''),
     img: String(media.image_urls || '').split(';')[0] || '', imgs: String(media.image_urls || '').split(';').filter(Boolean).slice(0, 8), skus };
 }
+/* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it").
+   AliExpress's own Choice delivery as its freight answer names it (read live that day on six products): code
+   CAINIAO_FULFILLMENT_PRE, carrier "AliExpress Selection Premium shipping", £1.99 with free_shipping_threshold "￡8.00"
+   (free from £8 in one basket). No other way carried a threshold. */
+function aeChoiceWay(o) { return /^CAINIAO_FULFILLMENT/i.test(String(o.code || '')) || /AliExpress Selection/i.test(String(o.company || '')) || (String(o.mayHavePFS) === 'true' && aeNum(o.free_shipping_threshold) > 0); }
 function aeDeliveryOf(r) {
   return aeList(r && r.delivery_options).map(o => ({ code: String(o.code || ''), company: String(o.company || ''), fee: String(o.free_shipping) === 'true' ? 0 : (aeNum(o.shipping_fee_cent) !== null ? aeNum(o.shipping_fee_cent) : aeNum(o.shipping_fee_format)),
     fee_text: String(o.shipping_fee_format || ''), free: String(o.free_shipping) === 'true', cur: String(o.shipping_fee_currency || ''), min: aeNum(o.min_delivery_days), max: aeNum(o.max_delivery_days),
-    from: String(o.ship_from_country || ''), when: String(o.delivery_date_desc || ''), tracked: String(o.tracking) === 'true' }));
+    from: String(o.ship_from_country || ''), when: String(o.delivery_date_desc || ''), tracked: String(o.tracking) === 'true', over: aeNum(o.free_shipping_threshold), choice: aeChoiceWay(o) }));
 }
 function aeOrderOf(r) {
   const amt = a => (a && typeof a === 'object') ? (String(a.amount === undefined ? '' : a.amount) + ' ' + String(a.currency_code || '')).trim() : String(a === undefined || a === null ? '' : a);
@@ -1385,8 +1390,20 @@ function aeFoundOf(r) {
 /* one reading as every page uses it: what a UK buyer pays for the cheapest option in stock, its stock, its delivery */
 /* the UK delivery part of a reading: the cheapest way. delivery null = not answered, [] = does not deliver */
 function aeShipFace(delivery) {
-  const d = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee))[0] || null;
-  return { ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '' };
+  const all = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee));
+  /* the way an order of ours takes: a free one; else Choice (free in our basket from its threshold); else the cheapest */
+  const free = all.find(o => o.free || o.fee === 0) || null, ch = free ? null : (all.find(o => o.choice) || null), d = free || ch || all[0] || null;
+  return { ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '',
+    ship_kind: delivery === null ? '' : !d ? 'none' : free ? 'free' : ch ? 'choice' : d.fee > 0 ? 'paid' : '', ship_over: ch && ch.over > 0 ? ch.over : null };
+}
+/* the delivery kind of a reading: 'free', 'choice', 'paid' (charged, and not Choice), 'none' (no UK delivery) or '' (not
+   read). A reading kept from before 28 Dec carries no kind: it is told from its fee and its carrier. */
+function aeShipKind(f) {
+  if (!f) return '';
+  if (f.ship_kind) return f.ship_kind;
+  if (f.ship_uk === false) return 'none';
+  if (!f.ship_uk || f.not_asked) return '';
+  return f.ship === 0 ? 'free' : /AliExpress Selection/i.test(String(f.ship_by || '')) ? 'choice' : f.ship > 0 ? 'paid' : '';
 }
 function aeFaceOf(pid, r, delivery, at) {
   if (!r || (!r.id && !r.title)) return { pid, at, exists: false };
@@ -2982,12 +2999,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-28.5';   // 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-28.6';   // 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '430-bcf607b9';
+const ADTOOL_SCHEMA_DDL_HASH = '431-7d2098bd';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -3018,7 +3035,7 @@ async function adtSchemaMarked(env) {
    already holds everything of that version, so only what came after it is sent, and the marker follows. Any other marker
    takes the full pass above. WITH EVERY BUMP: put the new statements in `sql` and the versions left behind in `from`, or
    empty both. */
-const ADTOOL_SCHEMA_STEP = { from: ['2026-12-27.1', '2026-12-28.1', '2026-12-28.2', '2026-12-28.3'], sql: () => [HI_READ_AT_DDL, AE_PRODUCTS_DDL, ...SUP_DDL] };
+const ADTOOL_SCHEMA_STEP = { from: ['2026-12-28.5'], sql: () => [HI_SHIP_KIND_DDL] };
 let ADTOOL_SCHEMA_STEPPING = null;
 function adtSchemaStep(env) {
   return ADTOOL_SCHEMA_STEPPING || (ADTOOL_SCHEMA_STEPPING = (async () => {
@@ -37417,6 +37434,26 @@ async function lcCompute(env, onlyLister, filterLister) {
    most once per 20 hours, so 150 keywords ≈ 22k rows a day. Tracking writes 2 rows per read. */
 const HI_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management'];
 const HI_MGMT_ROLES = ['Management', 'Ops Head', 'Team Lead'];
+/* 28 Dec 2026, evening (owner: "give Jahanzaib everything my page shows on the Product Hunt page and the Hunting page;
+   only the working of the calculation stays with management: he sees the final figures, as staff do").
+   THE WIDE VIEW: a Product Hunter named here sees the two pages as the Team Lead does: the Proof check and "What the
+   AliExpress API adds" tabs, every hunter's line in Outcomes & KPIs, the scorecards, and the keyword Pause / Activate
+   buttons. It never opens the fee lines (hiFeeView: Management and the Ops Head), the Criteria & weights or the
+   Engine's speed boxes. The names live in the database (hi_meta 'wide:view'), switched by Management on the Criteria
+   tab (hiWideSet), never in this file. */
+async function hiWideList(env) {
+  const h = HOTMEM.get('hi:wide'); if (h && Date.now() - h.at < 120000) return h.v;
+  let v = []; try { const m = await hiMetaGet(env, 'wide:view'); v = m && m.v ? JSON.parse(m.v) : []; } catch (e) { v = []; }
+  if (!Array.isArray(v)) v = [];
+  HOTMEM.set('hi:wide', { v, at: Date.now() }); return v;
+}
+async function hiMgmtView(ctx) {
+  const u = (ctx && ctx.user) || {};
+  if (u.super || HI_MGMT_ROLES.indexOf(u.role) >= 0) return true;
+  if (HI_ROLES.indexOf(u.role) < 0 || !ctx.env) return false;
+  const me = String(ctx.email || u.email || '').toLowerCase();
+  return !!me && (await hiWideList(ctx.env)).indexOf(me) >= 0;
+}
 /* 25 Dec 2026 (owner: "increase the data multifold… without hurting the API or costing much on Cloudflare"): eBay
    allows this application 5,000 Browse calls a day. The hourly jobs (scan, sold-count reads, shop reads) stop at
    HI_BG_CALLS; the calls between that and HI_DAILY_CALLS are kept for people — a hunter's research, the hunt
@@ -37704,6 +37741,7 @@ const HI_WAITING = [
 
 const AE_PRODUCTS_DDL = "CREATE TABLE IF NOT EXISTS ae_products (pid TEXT PRIMARY KEY, at TEXT DEFAULT '', on_sale INTEGER DEFAULT 1, price REAL DEFAULT 0, price_to REAL DEFAULT 0, stock INTEGER DEFAULT -1, ship_uk INTEGER DEFAULT -1, ship REAL DEFAULT 0, days TEXT DEFAULT '', rating REAL DEFAULT 0, sold_text TEXT DEFAULT '', title TEXT DEFAULT '')";
 const HI_READ_AT_DDL = "ALTER TABLE hi_supplier_cands ADD COLUMN read_at TEXT DEFAULT ''";
+const HI_SHIP_KIND_DDL = "ALTER TABLE hi_supplier_cands ADD COLUMN ship_kind TEXT DEFAULT ''";
 async function ensureHiSchema(env) {
   if (HI_SCHEMA_OK) return;
   if (await adtSchemaMarked(env)) { HI_SCHEMA_OK = true; return; }
@@ -37759,6 +37797,7 @@ async function ensureHiSchema(env) {
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_at TEXT DEFAULT ''",
     AE_PRODUCTS_DDL,
     HI_READ_AT_DDL,   /* 28 Dec 2026: when AliExpress last gave its price and stock (hiSupReread) */
+    HI_SHIP_KIND_DDL,   /* 28 Dec 2026, evening: its delivery to the UK: 'free', 'choice', 'paid', 'none', '' = not read */
     "ALTER TABLE hi_sellers ADD COLUMN held INTEGER DEFAULT 0",
     "ALTER TABLE hi_sellers ADD COLUMN cats INTEGER DEFAULT -1",
     "ALTER TABLE hi_sellers ADD COLUMN slow_pct INTEGER DEFAULT -1",
@@ -37979,8 +38018,8 @@ async function hiScan(env, opts) {
 function hiSupLight(c, readerCands) {
   const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
   const rows = hiReadings((readerCands || []).filter(r => r && r.pid && r.pid !== 'none'), c.title);
-  rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
-  return hiSupSettle({ source: 'none', matches: [], our_match: '', reader: rows.slice(0, 6).map(r => Object.assign({}, r, { proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, pd: r.pd == null ? -1 : Number(r.pd) })) });
+  rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || (hiShipLast(a) - hiShipLast(b)) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
+  return hiSupSettle({ source: 'none', matches: [], our_match: '', reader: rows.slice(0, 6).map(r => Object.assign({}, r, { ship_kind: hiKind(r), proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, pd: r.pd == null ? -1 : Number(r.pd) })) });
 }
 const HI_STALL_HOURS = 3;
 async function hiPulse(env) {
@@ -38071,8 +38110,8 @@ async function hiStatus(env) {
     env.DB.prepare("SELECT SUM(CASE WHEN ds_score >= 0 THEN 1 ELSE 0 END) AS profiled, SUM(CASE WHEN locked = 1 THEN 1 ELSE 0 END) AS locked, SUM(CASE WHEN prof_src = 'shop' THEN 1 ELSE 0 END) AS shops, SUM(CASE WHEN mined_at >= ?1 THEN 1 ELSE 0 END) AS shops_24h FROM hi_sellers").bind(d1).first().catch(() => null),
     env.DB.prepare("SELECT COUNT(*) AS read_n, SUM(CASE WHEN vel7 >= 0 THEN 1 ELSE 0 END) AS vel_n, SUM(CASE WHEN sold >= ?1 THEN 1 ELSE 0 END) AS selling, SUM(CASE WHEN pic_at != '' THEN 1 ELSE 0 END) AS pictured, SUM(CASE WHEN pic_at >= ?2 THEN 1 ELSE 0 END) AS pictured_24h FROM hi_candidates WHERE location = 'GB' AND sold >= 0 AND status != 'ended'").bind(HI_BOARD_SOLD, d1).first().catch(() => null),
     Promise.resolve(null),
-    env.DB.prepare("SELECT COUNT(DISTINCT CASE WHEN " + HI_SUP_IDENT + " THEN s.item_id END) AS proven, SUM(CASE WHEN s.verdict = 'same' THEN 1 ELSE 0 END) AS eye_same, SUM(CASE WHEN s.verdict = 'diff' THEN 1 ELSE 0 END) AS eye_diff, " +
-      "SUM(CASE WHEN s.verdict = '' AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50 THEN 1 ELSE 0 END) AS to_check FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0").first().catch(() => null),
+    env.DB.prepare("SELECT COUNT(DISTINCT CASE WHEN " + HI_SUP_IDENT + " AND " + HI_SUP_FREE + " THEN s.item_id END) AS proven, SUM(CASE WHEN s.verdict = 'same' THEN 1 ELSE 0 END) AS eye_same, SUM(CASE WHEN s.verdict = 'diff' THEN 1 ELSE 0 END) AS eye_diff, " +
+      "SUM(CASE WHEN s.verdict = '' AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50 THEN 1 ELSE 0 END) AS to_check, SUM(CASE WHEN s.ship_kind IN ('free', 'choice') THEN 1 ELSE 0 END) AS ship_free, SUM(CASE WHEN s.ship_kind = 'paid' THEN 1 ELSE 0 END) AS ship_paid, SUM(CASE WHEN s.ship_kind = '' THEN 1 ELSE 0 END) AS ship_unread FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0").first().catch(() => null),
     env.DB.prepare("SELECT COUNT(*) AS waiting FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND (c.score >= 45 OR c.sold >= " + HI_BOARD_SOLD + ") AND c.last_seen >= ?1 AND c.pic_at = ''").bind(new Date(Date.now() - 21 * 86400000).toISOString()).first().catch(() => null),
     env.DB.prepare("SELECT MAX(at) AS at, COUNT(*) AS n, SUM(new_items) AS new_items FROM hi_scan_log WHERE job = 'hiScan' AND at >= ?1").bind(d1).first().catch(() => null),
   ]);
@@ -38086,7 +38125,7 @@ async function hiStatus(env) {
     held: whole ? n(whole.n) : -1, read_n: n(readN && readN.read_n), vel_n: n(readN && readN.vel_n), selling: n(readN && readN.selling), reads_today: meta['reads:' + day] ? n(meta['reads:' + day].v) : 0,
     track: js('run:track'), more: js('run:more'), scan: scan ? { at: scan.at || '', kws_24h: n(scan.n), new_24h: n(scan.new_items) } : null,
     sellers: { profiled: n(sel && sel.profiled), locked: n(sel && sel.locked), shops: n(sel && sel.shops), shops_24h: n(sel && sel.shops_24h) },
-    proof: { proven: n(proof && proof.proven), eye_same: n(proof && proof.eye_same), eye_diff: n(proof && proof.eye_diff), to_check: n(proof && proof.to_check), pictured: n(readN && readN.pictured), pictured_24h: n(readN && readN.pictured_24h), waiting: n(queue && queue.waiting) },
+    proof: { proven: n(proof && proof.proven), eye_same: n(proof && proof.eye_same), eye_diff: n(proof && proof.eye_diff), to_check: n(proof && proof.to_check), ship_free: n(proof && proof.ship_free), ship_paid: n(proof && proof.ship_paid), ship_unread: n(proof && proof.ship_unread), pictured: n(readN && readN.pictured), pictured_24h: n(readN && readN.pictured_24h), waiting: n(queue && queue.waiting) },
     reader: meta['reader:last'] ? { at: meta['reader:last'].at, note: meta['reader:last'].v } : null,
     agent: meta['agent:last'] ? { at: meta['agent:last'].at, note: meta['agent:last'].v } : null,
     fees: meta['fees:checked'] ? { at: meta['fees:checked'].at, note: meta['fees:checked'].v } : null,
@@ -38718,8 +38757,8 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
        and never gives a cost or counts as a supplier. */
     const rows = hiReadings(readerCands, c.title);
     const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
-    rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
-    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.read_at || r.found_at, verdict_at: r.verdict_at || '',
+    rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || (hiShipLast(a) - hiShipLast(b)) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
+    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_kind: hiKind(r), ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.read_at || r.found_at, verdict_at: r.verdict_at || '',
       match: r.match, proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict: String(r.verdict || ''), verdict_by: String(r.verdict_by || '').split('@')[0], img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
     if (out.reader.length) out.match = out.reader[0].match;   /* 25 Dec: every reading may have been dropped (found by words, titles disagree) */
   }
@@ -40444,6 +40483,19 @@ function haMainSim(keyword, primeTitle, title) {
   const kwHit = kT.length ? kT.filter(w => aT.indexOf(w) >= 0).length / kT.length : 0;
   return Math.max(hiSim(hiTokens(primeTitle).map(sg), aT, null) * 2, kwHit >= 0.5 ? 1 : 0);
 }
+/* 28 Dec 2026, evening (owner, on a hunt whose Ways to sell stayed empty: "you generated no figure at all, what is the
+   issue"). The hunter's own supplier link was refused on the WORDS of its title alone, and an AliExpress title is often
+   written for another use of the same goods: its price then never reached the form and the calculator had no cost. A
+   link whose words differ is now compared by its photos before it is refused: the eBay photo among the supplier's first
+   six photos (haPicSame, the test that proves every other supplier) = the same product, and its price is taken. */
+async function haMainPic(ebayImg, m) {
+  if (!ebayImg || !m || !m.img) return false;
+  try {
+    const eb = await haPicOf(ebayImg); if (!eb) return false;
+    const all = await Promise.all([m.img].concat((m.imgs || []).slice(1, 6)).map(u => haPicOf(u)));
+    return all.some(g => !!g && haPicSame(eb, g));
+  } catch (e) { return false; }
+}
 /* why a same-product supplier is not filled in by itself; '' = it can be */
 function haSupWhy(f, main) {
   if (!f.exists || !f.on_sale) return 'no longer on sale';
@@ -40451,6 +40503,8 @@ function haSupWhy(f, main) {
   if (!(f.stock > 0)) return 'out of stock';
   if (f.ship_uk === null) return 'UK delivery could not be read';
   if (f.price === null) return 'no price given';
+  /* 28 Dec 2026, evening (owner): only suppliers with free delivery, or Choice, are targets */
+  if (aeShipKind(f) === 'paid') return 'charges \u00a3' + Number(f.ship).toFixed(2) + ' delivery and is not Choice';
   if (f.rating !== null && f.rating < 4.3) return 'rated ' + f.rating;
   /* the same photo at another price level is usually another pack size */
   if (main && main.exists && main.price > 0 && (f.price > 2 * main.price_to || f.price_to < 0.5 * main.price)) return 'price far from the main supplier: check the pack size';
@@ -40521,7 +40575,14 @@ async function haSupFind(env, ebayImg, mainPid, onMain, opt) {
   return out;
 }
 function haSupStars(f) { return (f.rating !== null && f.rating !== undefined ? f.rating + '\u2605' : 'unrated') + (f.sold !== null && f.sold !== undefined ? ' ' + Number(f.sold).toLocaleString('en-GB') + (/\+/.test(String(f.sold_text || '')) ? '+' : '') + ' sold' : ''); }
-function haSupShip(f) { return f.ship_uk === null || f.ship_uk === undefined ? 'UK delivery could not be read' : f.ship_uk ? (f.ship > 0 ? '+ \u00a3' + f.ship.toFixed(2) + ' delivery' : 'free delivery') + (f.days_min !== null && f.days_max !== null ? ', ' + f.days_min + '\u2013' + f.days_max + ' days' : '') : 'does NOT deliver to the UK'; }
+function haSupShip(f) {
+  if (f.ship_uk === null || f.ship_uk === undefined) return 'UK delivery could not be read';
+  if (!f.ship_uk) return 'does NOT deliver to the UK';
+  const days = f.days_min !== null && f.days_min !== undefined && f.days_max !== null && f.days_max !== undefined ? ', ' + f.days_min + '\u2013' + f.days_max + ' days' : '';
+  /* Choice in AliExpress's own terms: its fee, and the basket from which it is free */
+  if (aeShipKind(f) === 'choice') return 'Choice: ' + (f.ship > 0 ? '\u00a3' + Number(f.ship).toFixed(2) + ' delivery' : 'delivery') + (f.ship_over > 0 ? ', free over \u00a3' + f.ship_over : '') + days;
+  return (f.ship > 0 ? '+ \u00a3' + f.ship.toFixed(2) + ' delivery' : 'free delivery') + days;
+}
 /* the supplier side of one Auto-fill job, in seconds and with no browser. Status 'api' while it works; then 'pending' with
    the supplier side done, and the office reader only writes the title and description (write_only in huntAutofillQueue).
    When AliExpress cannot answer, the job goes to the office reader whole, as before. */
@@ -40536,15 +40597,21 @@ async function haSupRun(env, id, pid, img, keyword, primeTitle) {
     const onMain = async m => {
       mainSeen = true;
       const f = {}, src = {}, link = url(pid), bits = ['main supplier ' + haSupStars(m)];
+      let samePic = false;
       if (!m.exists) mainNote = 'main supplier link is dead \u2014 pick a new Product Link 1';
-      else if (haMainSim(keyword, primeTitle, m.title) < 0.15) mainNote = 'main supplier link looks like a different product ("' + String(m.title).slice(0, 60) + '") \u2014 pick a new Product Link 1; price and image not taken';
+      /* words first; where they differ, the photos decide (haMainPic). Only a link that differs in both is refused,
+         and the form then offers its price with one press ("Same product"): the hunter chose the link */
+      else if (haMainSim(keyword, primeTitle, m.title) < 0.15 && !(samePic = await haMainPic(img, m))) mainNote = 'main supplier link looks like a different product ("' + String(m.title).slice(0, 60) + '"): its title and its photos differ from the eBay listing \u2014 price and image not taken; press "Same product" on its card to use its price, or pick a new Product Link 1';
       else {
+        if (samePic) bits.push('its title differs from the eBay title, its photo is the same');
         if (m.price !== null) { f['Source Price'] = m.price.toFixed(2); src['Source Price'] = [['Main supplier \u00a3' + m.price.toFixed(2), link]]; }
         if (m.img) { f['Image Link'] = m.img; src['Image Link'] = [['Supplier image', link]]; }
         if (m.price_to > m.price) bits.push('options from \u00a3' + m.price.toFixed(2) + ' to \u00a3' + m.price_to.toFixed(2));
         bits.push(haSupShip(m));
         if (m.ship_uk === false) mainNote = 'main supplier does not ship to the UK \u2014 pick a new Product Link 1';
         if (!m.on_sale || !(m.stock > 0)) { bits.push('SOLD OUT'); mainNote = mainNote || 'main supplier shows sold out \u2014 pick a new Product Link 1'; }
+        /* its price is still taken (the hunter chose the link); the form says what its delivery is */
+        if (aeShipKind(m) === 'paid') mainNote = mainNote || 'main supplier charges \u00a3' + Number(m.ship).toFixed(2) + ' delivery and is not Choice \u2014 the suppliers to use give free delivery or Choice: pick another Product Link 1';
         f['Comment'] = 'Auto-filled: ' + bits.join(' \u00b7 '); src['Comment'] = [['Main supplier', link]];
       }
       await haReportApply(env, id, { stage: 'main', partial: true, api: true, note: mainNote, fields: f, src });
@@ -42571,7 +42638,7 @@ function hiSupNorm(sup, ebayTitle) {
   sup.reader = (sup.reader || []).filter(r => r && r.match !== 'identical');
   return hiSupSettle(sup);
 }
-const hiSupRow = x => ({ pid: x.pid, url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk, rating: x.rating, sold: x.sold, choice: x.choice, match: x.match || 'title', proof: x.proof || '', pack: x.pack ? 1 : 0, verdict: x.verdict || '', img: x.img || '', pd: x.pd == null ? -1 : x.pd, img_rank: x.img_rank || 0, sim: x.sim == null ? -1 : x.sim });
+const hiSupRow = x => ({ pid: x.pid, url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk, ship_kind: hiKind(x), rating: x.rating, sold: x.sold, choice: x.choice, match: x.match || 'title', proof: x.proof || '', pack: x.pack ? 1 : 0, verdict: x.verdict || '', img: x.img || '', pd: x.pd == null ? -1 : x.pd, img_rank: x.img_rank || 0, sim: x.sim == null ? -1 : x.sim });
 
 /* ---------- the board (what the page opens on) ---------- */
 async function hiBoard(env, p, ctx) {
@@ -42592,7 +42659,7 @@ async function hiBoard(env, p, ctx) {
      title disagrees is no finding, and a listing with nothing else waits for its picture search */
   /* 25 Dec 2026 (owner: "identical, or it is worthless"): a row is complete only with an IDENTICAL reading that ships
      to the UK and has a price (HI_SUP_IDENT) — a look-alike our team sources no longer completes a row */
-  const HAS_SUP = "EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = hi_candidates.item_id AND s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + ")";
+  const HAS_SUP = "EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = hi_candidates.item_id AND s.pid != 'none' AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + " AND " + HI_SUP_FREE + ")";
   /* 24 Dec 2026 (measured live: the page asks for the winners and the board together, and each built every list
      below): the keywords are read for every mode; the board's own lists only by a mode that shows them — the winners'
      answer needs none. The count of every tracked listing walks the whole table (129,000 rows, about 50,000 more a
@@ -42693,7 +42760,7 @@ async function hiBoard(env, p, ctx) {
     search = (qx.length >= 3 || kwx) ? { q: qx, kw: kwx, matched: source.length, kw_known: !!asKw, kw_last_scan: asKw ? asKw.last_scan || '' : '' } : null;
   }
   const nowIso = new Date().toISOString();
-  const canManage = !!(ctx.user && (ctx.user.super || HI_MGMT_ROLES.indexOf(ctx.user.role) >= 0));
+  const canManage = await hiMgmtView(ctx);   /* the Team Lead's view, or a hunter given the wide view */
   const feeView = hiFeeView(ctx.user);
   let rows = source.map(c => {
     let sup = null; try { sup = c.supplier_json ? JSON.parse(c.supplier_json) : null; } catch (e) {}
@@ -42706,7 +42773,7 @@ async function hiBoard(env, p, ctx) {
        IDENTICAL suppliers (the only ones with a cost); `lead` = look-alikes to check by eye, never costed. */
     const scLite = hiScLite(sc, c.price, feeView);
     const rdr = (sup.reader || []).filter(x => x.ship_uk !== 0 && x.price_gbp > 0);
-    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', proved_at: sup.proved_at || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0,
+    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', proved_at: sup.proved_at || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0, ship_check: sup.ship_check || 0,
       reader: rdr.filter(x => x.match === 'identical').slice(0, 3).map(hiSupRow),
       lead: rdr.filter(x => x.match === 'check' || x.match === 'close' || x.match === 'title').slice(0, 2).map(hiSupRow),
       matches: (sup.matches || []).slice(0, 3).map(x => ({ url: x.url, price: x.price, sim: x.sim })) };
@@ -43003,6 +43070,8 @@ function hiProofOf(r) { return String(r.verdict || '') === 'same' ? 'eye' : 'pho
 /* 25 Dec 2026 (same day, after the live board was read): identical = confirmed by eye, or the same photo. The
    "picture match" tier is no longer identical — it is the proof check's queue (match 'check'). */
 const HI_SUP_IDENT = "(s.verdict = 'same' OR (s.verdict != 'diff' AND s.pd >= 0 AND s.pd <= 12))";
+/* 28 Dec 2026, evening: and its delivery is free, Choice, or not read yet (never one read as charged) */
+const HI_SUP_FREE = "s.ship_kind NOT IN ('paid', 'none')";
 /* The pack a title sells: "16 PCS", "36 pair", "6 pack", "set of 4", "2x ..." at the start, "... x2" at the end.
    Sizes and measures ("10 x 15 cm", "5M", "12 tier", "1.7L") are not packs. 0 = the title names none. */
 function hiPackQty(t) {
@@ -43017,13 +43086,23 @@ function hiPackDiffers(ebayTitle, supTitle) { const e = hiPackQty(ebayTitle); re
 /* what a listing's readings add up to. A COST comes only from an identical reading that ships to the UK and whose
    price is for the same pack: the best one is the main supplier, the cheapest and the dearest are the calculator's
    minimum and maximum AliExpress cost. Anything else is a lead (source 'lead') or nothing ('none'). */
+/* the delivery kind of a filed reading ('free', 'choice', 'paid', 'none' or '' = not read). A reading from before the
+   kind was kept is told from what the office reader saw on the page (its Choice badge, its free delivery). */
+function hiKind(r) { return !r ? '' : String(r.ship_kind || '') || (r.ship_uk === 0 || r.ship_uk === false ? 'none' : Number(r.free_ship) ? 'free' : Number(r.choice) ? 'choice' : ''); }
+function hiShipLast(r) { const k = hiKind(r); return k === 'paid' || k === 'none' ? 1 : 0; }
 function hiSupSettle(out) {
   const rd = out.reader || [];
-  const idn = rd.filter(r => r.match === 'identical' && r.price_gbp > 0 && r.ship_uk !== 0 && !r.pack);
+  /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it"):
+     an identical supplier that charges delivery and is not Choice gives no cost (ship_check says so when it is the only
+     one). One whose delivery is not read yet still gives it, until the reading comes; one read as free or Choice goes first. */
+  const paid = r => r.ship_kind === 'paid' || r.ship_kind === 'none', free = r => (r.ship_kind === 'free' || r.ship_kind === 'choice') ? 1 : 0;
+  const fit = rd.filter(r => r.match === 'identical' && r.price_gbp > 0 && r.ship_uk !== 0 && !r.pack);
+  const idn = fit.filter(r => !paid(r)).sort((a, b) => free(b) - free(a));
   out.identical = rd.filter(r => r.match === 'identical').length;
   out.same_photo = rd.filter(r => r.match === 'identical' && r.pd >= 0 && r.pd <= 12).length;
-  out.suppliers_ok = rd.filter(r => r.match === 'identical' && r.ship_uk !== 0 && Number(r.rating) >= 4.3 && Number(r.sold) >= 300).length;
+  out.suppliers_ok = rd.filter(r => r.match === 'identical' && r.ship_uk !== 0 && !paid(r) && Number(r.rating) >= 4.3 && Number(r.sold) >= 300).length;
   out.pack_check = (!idn.length && rd.some(r => r.match === 'identical' && r.pack)) ? 1 : 0;
+  out.ship_check = (!idn.length && fit.length) ? 1 : 0;
   out.leads = rd.filter(r => r.match === 'check' || r.match === 'close' || r.match === 'title').length + (out.matches || []).length;
   /* 26 Dec 2026: WHEN the identical product was first proven — the first look that said "same", or the first reading
      with the same photo — so the page can show what was proven today and the growth line can count it */
@@ -43032,7 +43111,7 @@ function hiSupSettle(out) {
     out.cost = idn[0].price_gbp; out.cost_src = 'identical'; out.source = 'reader'; out.proof = idn[0].proof || hiProofOf(idn[0]);
     out.cost_min = idn.reduce((a, r) => Math.min(a, r.price_gbp), idn[0].price_gbp);
     out.cost_max = idn.reduce((a, r) => Math.max(a, r.price_gbp), idn[0].price_gbp);
-  } else { out.cost = -1; out.cost_min = -1; out.cost_max = -1; out.cost_src = ''; out.proof = ''; out.source = (out.leads || out.pack_check) ? 'lead' : 'none'; }
+  } else { out.cost = -1; out.cost_min = -1; out.cost_max = -1; out.cost_src = ''; out.proof = ''; out.source = (out.leads || out.pack_check || out.ship_check) ? 'lead' : 'none'; }
   return out;
 }
 /* 25 Dec 2026: the readings filed before the agreement was measured (22-23 Dec, sim -1) are measured once, from the
@@ -43074,14 +43153,14 @@ async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) 
   const ok = ok0.filter(c => byPic(c) || (own && hiAgree(own.title, c.title) >= HI_TITLE_BAR));
   const okImg = (u) => { u = String(u || ''); return /^https:\/\/[a-z0-9.\-]+\.(aliexpress-media\.com|alicdn\.com)\//i.test(u) ? u.slice(0, 300) : ''; };
   const stmts = ok.map(c => env.DB.prepare(
-    'INSERT INTO hi_supplier_cands (item_id, pid, url, title, price, price_gbp, rating, reviews, sold, store, store_fb, choice, ship_uk, qty, free_ship, delivery, passes, src, found_at, img, img_rank, sim, pd) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23) ' +
+    'INSERT INTO hi_supplier_cands (item_id, pid, url, title, price, price_gbp, rating, reviews, sold, store, store_fb, choice, ship_uk, qty, free_ship, delivery, passes, src, found_at, img, img_rank, sim, pd, ship_kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24) ' +
     'ON CONFLICT(item_id, pid) DO UPDATE SET url = ?3, title = ?4, price = ?5, price_gbp = ?6, rating = ?7, reviews = ?8, sold = ?9, store = ?10, store_fb = ?11, choice = ?12, ship_uk = ?13, qty = ?14, free_ship = ?15, delivery = ?16, passes = ?17, found_at = ?19, ' +
     /* a later title-search reading of the same page never wipes what the picture search established */
-    "src = CASE WHEN img_rank > 0 AND ?21 = 0 THEN src ELSE ?18 END, img = CASE WHEN ?20 != '' THEN ?20 ELSE img END, img_rank = CASE WHEN ?21 > 0 THEN ?21 ELSE img_rank END, sim = ?22, pd = CASE WHEN ?23 >= 0 THEN ?23 ELSE pd END")
+    "src = CASE WHEN img_rank > 0 AND ?21 = 0 THEN src ELSE ?18 END, img = CASE WHEN ?20 != '' THEN ?20 ELSE img END, img_rank = CASE WHEN ?21 > 0 THEN ?21 ELSE img_rank END, sim = ?22, pd = CASE WHEN ?23 >= 0 THEN ?23 ELSE pd END, ship_kind = CASE WHEN ?24 != '' THEN ?24 ELSE ship_kind END")
     .bind(id, String(c.pid).replace(/\D/g, ''), String(c.url || ('https://www.aliexpress.com/item/' + String(c.pid).replace(/\D/g, '') + '.html')).slice(0, 300), String(c.title || '').slice(0, 200), String(c.price || '').slice(0, 40), c.price_gbp != null && isFinite(Number(c.price_gbp)) && Number(c.price_gbp) > 0 ? Number(c.price_gbp) : hiPriceGbp(c.price),
       Number(c.rating) || 0, Number(c.reviews) || 0, Number(c.sold) || 0, String(c.store || '').slice(0, 80), Number(c.store_fb) || 0, c.choice ? 1 : 0, c.ship_uk === true || c.ship_uk === 1 ? 1 : c.ship_uk === false || c.ship_uk === 0 ? 0 : -1, c.qty == null ? -1 : Number(c.qty) || 0, c.free_ship ? 1 : 0, String(c.delivery || '').slice(0, 60),
       (Number(c.rating) >= 4.3 && Number(c.sold) >= 300 && c.ship_uk !== false && c.ship_uk !== 0) ? 1 : 0, String(c.src || c.via || 'search').slice(0, 40), now,
-      okImg(c.img), Math.max(0, Math.min(99, Number(c.img_rank) || 0)), own ? hiAgree(own.title, c.title) : -1, c.pd != null && Number(c.pd) >= 0 && Number(c.pd) <= 100 ? Math.round(Number(c.pd)) : -1));
+      okImg(c.img), Math.max(0, Math.min(99, Number(c.img_rank) || 0)), own ? hiAgree(own.title, c.title) : -1, c.pd != null && Number(c.pd) >= 0 && Number(c.pd) <= 100 ? Math.round(Number(c.pd)) : -1, hiKind(c)));
   if (stmts.length) await env.DB.batch(stmts);
   else if (!robot) await env.DB.prepare('INSERT INTO hi_supplier_cands (item_id, pid, src, found_at, title) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(item_id, pid) DO UPDATE SET found_at = ?4, title = ?5').bind(id, 'none', 'search', now, 'nothing readable found for: ' + String(searchedFor || '').slice(0, 100)).run().catch(() => {});
   try { await env.HOT.delete('hi:hsc:' + id); } catch (e) { /* lapses anyway */ }
@@ -43139,12 +43218,23 @@ async function hiApiOne(env, a, it, out, opt) {
     try { const n = Number(await env.HOT.get('hi:hsa:' + it.item_id)) || 0; await env.HOT.put('hi:hsa:' + it.item_id, String(n + 1), { expirationTtl: 86400 }); } catch (e) { /* best effort */ }
     return false;
   }
-  const row = (f, i, pd) => ({ pid: f.pid, src: 'image-api', title: f.title, exists: f.exists && f.on_sale, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), price_gbp: f.price, rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', img: f.img, img_rank: i + 1, pd });
+  const row = (f, i, pd) => ({ pid: f.pid, src: 'image-api', title: f.title, exists: f.exists && f.on_sale, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), price_gbp: f.price, rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, choice: aeShipKind(f) === 'choice', free_ship: f.ship === 0, ship_kind: aeShipKind(f), delivery: f.ship_uk ? haSupShip(f) : '', img: f.img, img_rank: i + 1, pd });
   const same = r.same.filter(f => f.exists).map((f, i) => row(f, i, 0)), near = r.like.slice(0, 4);
   /* most eBay sellers edit their photo, so the right supplier usually stands among the first four look-alikes (measured 28
      Dec on 14 proven listings: 9 had it there, never lower than fourth). They are read live and wait for the photo check,
      with no cost until it says Same; their delivery is asked then (hiSupReread) */
-  const leads = (await Promise.all(near.map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale).map((f, i) => row(f, i, -1));
+  const lf = (await Promise.all(near.map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale);
+  /* 28 Dec 2026, evening: the delivery of the cheapest look-alikes is asked here, until one is free or Choice (two
+     questions at most a listing); the rest are read in what is left of a minute (hiShipFill) */
+  const okShip = f => { const k = aeShipKind(f); return k === 'free' || k === 'choice'; };
+  let asked = 0;
+  for (const f of lf.slice().sort((x, y) => (x.price > 0 ? x.price : 1e9) - (y.price > 0 ? y.price : 1e9))) {
+    if (asked >= 2 || out.held || lf.some(okShip)) break;
+    if (!f.not_asked) continue;
+    asked++;
+    try { const g = await aeShipTo(env, f, a); if (g) lf[lf.indexOf(f)] = g; } catch (e) { /* read later */ }
+  }
+  const leads = lf.map((f, i) => row(f, i, -1));
   const got = await hiFileSupplierCands(env, it.item_id, same.concat(leads), it.title, false, 'AliExpress connection');
   await env.DB.prepare('UPDATE hi_candidates SET pic_at = ?2 WHERE item_id = ?1').bind(it.item_id, new Date().toISOString()).run().catch(() => {});
   out.searched++; out.filed += got.filed; if (same.length) out.proven++;
@@ -43181,17 +43271,20 @@ async function hiSupNow(env, p) {
    sum the row WOULD have if that match is the same product, shown apart and named as such, so a person sees at once
    which matches are worth the look. The match taken: found by picture, delivers to the UK (or delivery not asked yet),
    the same pack as the eBay title; one at 4.3 stars with 300 sold before one that is not; then the cheapest. Worked
-   exactly as a proven row is (the company calculator, both routes, at the top of our price band). */
+   exactly as a proven row is (the company calculator, both routes, at the top of our price band).
+   The same evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it"):
+   a match that charges delivery and is not Choice is never taken; one read as free or Choice goes before one whose
+   delivery is not read yet. */
 function hiMaybe(c, sup, sc) {
   if (!sup || !sc || sc.proven || !sc.px || !(sc.px.hi > 0) || !sc.calc) return null;
-  const list = (sup.reader || []).filter(x => x && (x.match === 'check' || x.match === 'close') && hiViaPic(x) && x.ship_uk !== 0 && Number(x.price_gbp) > 0 && !hiPackDiffers(c.title, x.title));
+  const list = (sup.reader || []).filter(x => x && (x.match === 'check' || x.match === 'close') && hiViaPic(x) && x.ship_uk !== 0 && x.ship_kind !== 'paid' && x.ship_kind !== 'none' && Number(x.price_gbp) > 0 && !hiPackDiffers(c.title, x.title));
   if (!list.length) return null;
-  const bar = x => (Number(x.rating) >= 4.3 && Number(x.sold) >= 300) ? 1 : 0;
-  list.sort((x, y) => (bar(y) - bar(x)) || (Number(x.price_gbp) - Number(y.price_gbp)));
+  const bar = x => (Number(x.rating) >= 4.3 && Number(x.sold) >= 300) ? 1 : 0, free = x => (x.ship_kind === 'free' || x.ship_kind === 'choice') ? 1 : 0;
+  list.sort((x, y) => (free(y) - free(x)) || (bar(y) - bar(x)) || (Number(x.price_gbp) - Number(y.price_gbp)));
   const x = list[0], A = Number(x.price_gbp), i = sc.calc.cat_i, minP = Number(sc.min_profit) || 3, ideaP = Number(sc.idea_profit) > 0 ? Number(sc.idea_profit) : minP;
   const at = S => { const k = hiCalc(S, i, A, Number(sc.ad_cost) || 0, 0).actual, g = hiCalc(S, i, A, 0, Number(sc.gen_rate) >= 0 ? Number(sc.gen_rate) : 10).actual; return { best: Math.max(k, g), route: k >= g ? 'cpc' : 'general' }; };
   const hi = at(sc.px.hi), lo = at(sc.px.lo);
-  return { pid: x.pid, url: x.url, img: x.img || '', cost: hiR2(A), profit: hiR2(hi.best), route: hi.route, lo: hiR2(lo.best), bar: bar(x), rating: Number(x.rating) || 0, sold: Number(x.sold) || 0, delivery: String(x.delivery || ''), ship_uk: x.ship_uk, match: x.match, n: list.length,
+  return { pid: x.pid, url: x.url, img: x.img || '', cost: hiR2(A), profit: hiR2(hi.best), route: hi.route, lo: hiR2(lo.best), bar: bar(x), rating: Number(x.rating) || 0, sold: Number(x.sold) || 0, delivery: String(x.delivery || ''), ship_kind: String(x.ship_kind || ''), ship_uk: x.ship_uk, match: x.match, n: list.length,
     pays: hi.best >= minP ? (lo.best >= minP ? 'lo' : 'hi') : hi.best >= ideaP ? 'idea' : 'no' };
 }
 /* opt.n = this many now, whatever the pace says (a round started by hand); opt.force = even while another round is at work */
@@ -43219,6 +43312,8 @@ async function hiApiRound(env, opt) {
       await Promise.all([lane(), lane()]);
       if (todo.length) { out.back = todo.length; out.left += todo.length; await hiApiBack(env, todo); }
     }
+    /* what is left of the minute reads the delivery of the picture matches not confirmed yet (hiShipFill) */
+    if (!opt.n && !out.held && Date.now() - t0 < 44000) { try { out.ship_read = await hiShipFill(env, a, Date.now() - t0 < 25000 ? 8 : 4); } catch (e) { /* the next minute */ } }
   } finally { try { await hiMetaSet(env, 'api:busy', ''); } catch (e) { /* it lapses within the minute */ } }
   out.ms = Date.now() - t0;
   await hiMetaSet(env, 'api:last', JSON.stringify(out));
@@ -43229,18 +43324,44 @@ async function hiApiRound(env, opt) {
   await aeCount(env, true);
   return out;
 }
+/* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it").
+   A picture match nobody has confirmed is first read without its delivery (a round has six searches to make). Here it is
+   asked afterwards, in what is left of the minute: the newest matches first, each product once, and one AliExpress did
+   not answer for is asked again an hour later. With it every reading says free, Choice or charged, and the sums take
+   the first two only. Nothing to read = the list is not asked again for ten minutes. */
+async function hiShipFill(env, a, n) {
+  const idle = HOTMEM.get('hi:shipfill'); if (idle && Date.now() - idle.at < 600000) return 0;
+  const now = Date.now(), iso = t => new Date(t).toISOString();
+  const rows = (await env.DB.prepare("SELECT s.pid, MAX(s.found_at) AS t FROM hi_supplier_cands s WHERE s.pid != 'none' AND s.ship_kind = '' AND s.ship_uk != 0 AND s.price_gbp > 0 AND s.verdict != 'diff' AND s.img_rank >= 1 AND s.img_rank <= 4 AND s.found_at >= ?1 AND s.read_at < ?2 AND NOT " + HI_SUP_IDENT +
+    " GROUP BY s.pid ORDER BY t DESC LIMIT ?3").bind(iso(now - 30 * 86400000), iso(now - 6 * 3600000), Math.max(1, Math.min(12, Number(n) || 4))).all().catch(() => ({ results: [] }))).results || [];
+  if (!rows.length) { HOTMEM.set('hi:shipfill', { v: 1, at: now }); return 0; }
+  let done = 0;
+  await Promise.all(rows.map(async r => {
+    let f = null; try { f = await aeRead(env, r.pid, { a }); } catch (e) { f = null; }
+    const on = !!f && f.exists && f.on_sale, kind = !f ? '' : on ? aeShipKind(f) : 'none';
+    /* no answer, or no delivery in it: its turn comes again in an hour (read_at five hours back), the others are not
+       kept waiting behind it, and a kind another row of this product already holds is left alone */
+    if (!kind) { await env.DB.prepare("UPDATE hi_supplier_cands SET read_at = ?2 WHERE pid = ?1 AND ship_kind = ''").bind(r.pid, iso(Date.now() - 5 * 3600000)).run().catch(() => {}); return; }
+    const uk = !on || f.ship_uk === false ? 0 : f.ship_uk ? 1 : -1;
+    await env.DB.prepare("UPDATE hi_supplier_cands SET read_at = ?2, ship_uk = CASE WHEN ?3 >= 0 THEN ?3 ELSE ship_uk END, ship_kind = ?4, choice = ?5, free_ship = ?6, delivery = ?7 WHERE pid = ?1")
+      .bind(r.pid, f.at || iso(Date.now()), uk, kind, kind === 'choice' ? 1 : 0, kind === 'free' ? 1 : 0, on ? haSupShip(f) : 'no longer on AliExpress').run().catch(() => {});
+    done++;
+  }));
+  return done;
+}
 /* the identical suppliers already on the board, read again once a day: price, stock, delivery. found_at stays the day it was
    first proven; read_at is the reading. A supplier that is gone stays on record with no UK delivery, so it gives no cost. */
 async function hiSupReread(env, a, n) {
   const cut = new Date(Date.now() - 24 * 3600000).toISOString();
   const rows = (await env.DB.prepare("SELECT s.pid, MIN(CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) AS t FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.pid != 'none' AND " + HI_SUP_IDENT +
-    " AND c.status NOT IN ('ended', 'skip') AND c.our_match = '' AND s.found_at >= ?3 AND ((CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) < ?1 OR (s.ship_uk = -1 AND s.read_at < ?4)) GROUP BY s.pid ORDER BY MIN(CASE WHEN s.ship_uk = -1 THEN 0 ELSE 1 END), t LIMIT ?2").bind(cut, n, new Date(Date.now() - 30 * 86400000).toISOString(), new Date(Date.now() - 3600000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
+    " AND c.status NOT IN ('ended', 'skip') AND c.our_match = '' AND s.found_at >= ?3 AND ((CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) < ?1 OR ((s.ship_uk = -1 OR (s.ship_kind = '' AND s.ship_uk != 0)) AND s.read_at < ?4)) GROUP BY s.pid ORDER BY MIN(CASE WHEN s.ship_uk = -1 OR s.ship_kind = '' THEN 0 ELSE 1 END), t LIMIT ?2").bind(cut, n, new Date(Date.now() - 30 * 86400000).toISOString(), new Date(Date.now() - 3600000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
   let done = 0;
   for (let i = 0; i < rows.length; i += 6) await Promise.all(rows.slice(i, i + 6).map(async r => {
     const f = await aeWatchRead(env, r.pid, a); if (f.exists === null) return;
-    const on = f.exists && f.on_sale, uk = !on || f.ship_uk === false ? 0 : f.ship_uk ? 1 : -1;
-    await env.DB.prepare("UPDATE hi_supplier_cands SET read_at = ?2, ship_uk = CASE WHEN ?3 >= 0 THEN ?3 ELSE ship_uk END, qty = ?4, price = CASE WHEN ?5 != '' THEN ?5 ELSE price END, price_gbp = CASE WHEN ?6 > 0 THEN ?6 ELSE price_gbp END, rating = CASE WHEN ?7 > 0 THEN ?7 ELSE rating END, sold = CASE WHEN ?8 > 0 THEN ?8 ELSE sold END, delivery = ?9 WHERE pid = ?1")
-      .bind(r.pid, f.at, uk, on ? f.stock : 0, on ? aeRange(f) : '', on && f.price ? f.price : -1, f.rating || 0, f.sold || 0, on ? haSupShip(f) : 'no longer on AliExpress').run().catch(() => {});
+    const on = f.exists && f.on_sale, uk = !on || f.ship_uk === false ? 0 : f.ship_uk ? 1 : -1, kind = on ? aeShipKind(f) : 'none';
+    await env.DB.prepare("UPDATE hi_supplier_cands SET read_at = ?2, ship_uk = CASE WHEN ?3 >= 0 THEN ?3 ELSE ship_uk END, qty = ?4, price = CASE WHEN ?5 != '' THEN ?5 ELSE price END, price_gbp = CASE WHEN ?6 > 0 THEN ?6 ELSE price_gbp END, rating = CASE WHEN ?7 > 0 THEN ?7 ELSE rating END, sold = CASE WHEN ?8 > 0 THEN ?8 ELSE sold END, delivery = ?9, " +
+      "ship_kind = CASE WHEN ?10 != '' THEN ?10 ELSE ship_kind END, choice = CASE WHEN ?10 != '' THEN ?11 ELSE choice END, free_ship = CASE WHEN ?10 != '' THEN ?12 ELSE free_ship END WHERE pid = ?1")
+      .bind(r.pid, f.at, uk, on ? f.stock : 0, on ? aeRange(f) : '', on && f.price ? f.price : -1, f.rating || 0, f.sold || 0, on ? haSupShip(f) : 'no longer on AliExpress', kind, kind === 'choice' ? 1 : 0, kind === 'free' ? 1 : 0).run().catch(() => {});
     done++;
   }));
   return done;
@@ -56983,7 +57104,7 @@ const ROUTES = {
       const sup = hiSupplierFor(c, fleet, ctxN, reader);
       /* 24 Dec: every reading says what it is to this listing (identical / close / title / different), best first;
          pic_url opens AliExpress's own picture results for this photo (it lapses after a while on their side) */
-      const readerM = hiReadings(reader, c.title).sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || ((b.sold || 0) - (a.sold || 0)));
+      const readerM = hiReadings(reader, c.title).sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || (hiShipLast(a) - hiShipLast(b)) || ((b.passes || 0) - (a.passes || 0)) || ((b.sold || 0) - (a.sold || 0)));
       const picUrl = c.pic_ref && /^\?[A-Za-z0-9%&=._\-+]{10,400}$/.test(c.pic_ref) ? 'https://www.aliexpress.com/w/wholesale-.html' + c.pic_ref : '';
       const general = hiScore(c, rules.general, ctxN, sup, kwRow), strict = hiScore(c, rules.strict, ctxN, sup, kwRow);
       /* 25 Dec 2026: the fee lines go to management only; everyone gets the profit by both routes at the cheapest and
@@ -57120,7 +57241,7 @@ const ROUTES = {
   hiStatus: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
-      return hiStatus(ctx.env);
+      return Object.assign({}, await hiStatus(ctx.env), { mgmt_view: (await hiMgmtView(ctx)) ? 1 : 0 });
     },
   },
   /* demand building: the young listings already selling, grouped by what they are */
@@ -57190,7 +57311,7 @@ const ROUTES = {
   },
   hiKeywordSet: {
     auth: 'any', fn: async (p, ctx) => {
-      if (!ctx.user.super && HI_MGMT_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      if (!(await hiMgmtView(ctx))) throw new AuthError('auth');
       await ensureHiSchema(ctx.env);
       const kw = String(p.kw || '').toLowerCase().trim();
       if (!kw) throw new Error('SAY: kw');
@@ -57237,14 +57358,14 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       const v = await hiKpis(ctx.env, ctx);
-      /* a hunter sees the fleet line and their own row; Management, Ops Head and the Team Lead see every hunter */
-      if (!ctx.user.super && HI_MGMT_ROLES.indexOf(ctx.user.role) < 0) { const me = String(ctx.email || ctx.user.email || '').toLowerCase(); return Object.assign({}, v, { hunters: v.hunters.filter(h => String(h.hunter).toLowerCase() === me) }); }
+      /* a hunter sees the fleet line and their own row; Management, Ops Head, the Team Lead and a hunter with the wide view see every hunter */
+      if (!(await hiMgmtView(ctx))) { const me = String(ctx.email || ctx.user.email || '').toLowerCase(); return Object.assign({}, v, { hunters: v.hunters.filter(h => String(h.hunter).toLowerCase() === me) }); }
       return v;
     },
   },
   hiScorecards: {
     auth: 'any', fn: async (p, ctx) => {
-      if (!ctx.user.super && HI_MGMT_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      if (!(await hiMgmtView(ctx))) throw new AuthError('auth');
       return hiScorecards(ctx.env, p.hunt_ids, ctx);
     },
   },
@@ -57310,6 +57431,30 @@ const ROUTES = {
       await hiMetaSet(ctx.env, 'mkt:night', String(Math.round(x)));
       HOTMEM.delete('hi:status');
       return { n: Math.round(x) };
+    },
+  },
+  /* 28 Dec 2026, evening: THE WIDE VIEW (hiWideList): who has it, and Management switching it for one hunter */
+  hiWideGet: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      await ensureHiSchema(ctx.env);
+      const on = await hiWideList(ctx.env);
+      const us = (await ctx.env.DB.prepare("SELECT email, name FROM users WHERE role = 'Product Hunter' AND status = 'approved' ORDER BY name").all().catch(() => ({ results: [] }))).results || [];
+      return { hunters: us.map(u => { const e = String(u.email || '').toLowerCase(); return { email: e, name: String(u.name || '').trim() || e.split('@')[0], on: on.indexOf(e) >= 0 ? 1 : 0 }; }) };
+    },
+  },
+  hiWideSet: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      await ensureHiSchema(ctx.env);
+      const email = String(p.email || '').trim().toLowerCase();
+      const u = email ? await ctx.env.DB.prepare("SELECT role FROM users WHERE lower(email) = ?1 AND status = 'approved'").bind(email).first().catch(() => null) : null;
+      if (!u || u.role !== 'Product Hunter') throw new Error('SAY: the wide view is for a Product Hunter on the staff list');
+      HOTMEM.delete('hi:wide');
+      const list = (await hiWideList(ctx.env)).filter(e => e !== email); if (p.on) list.push(email);
+      await hiMetaSet(ctx.env, 'wide:view', JSON.stringify(list));
+      HOTMEM.set('hi:wide', { v: list, at: Date.now() });
+      return { email, on: p.on ? 1 : 0, n: list.length };
     },
   },
   /* 28 Dec 2026: a row a person opened is searched by picture now (it files what it finds, like a round) */
