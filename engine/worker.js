@@ -1475,8 +1475,16 @@ async function aeRenew(env, app, a) {
      COUNTED       the day's calls, refusals and picture searches are kept (hi_meta ae:n: / ae:no: / ae:pic: + AliExpress's
                    own day, which turns at 16:00 UTC), and a ban AliExpress says will last longer than a few seconds rests
                    the rounds until it is over (ae:hold) and tells Management once. */
-const AE_G = { gap: 120, next: 0, run: 0, ban: 0, front: 0, hold: 0, askedAt: 0, n: 0, no: 0, pic: 0, flushAt: 0 };
-const AE_GAP_MIN = 120, AE_GAP_MAX = 1500, AE_BG_RUN = 4, AE_FRONT_S = 25, AE_SEEN = new Map();
+/* The same afternoon, live, twenty minutes after the gate went in: 14 of 837 calls refused with one job running, and at
+   14:30, when the three-links round, the link watch and the picture searches fell into the same minute, AliExpress
+   answered "This ban will last 32 seconds". Each engine copy paces only itself, so three copies at eight calls a second
+   were twenty-four. Since then: a copy sends no faster than one call in AE_GAP_MIN (about three a second), three at once;
+   after any ban longer than ten seconds EVERY copy goes at half that for AE_SLOW_S (ae:slow, read with the two marks
+   above, so it costs no extra read); nobody, a hunter included, is sent into a ban that is still on (asking inside a
+   ban only feeds it): the hunter's page goes to the office reader at once instead of after eight refusals; and the
+   bell rings only for a pause of AE_BELL_S or longer: a rest of half a minute is not a stop. */
+const AE_G = { gap: 300, next: 0, run: 0, ban: 0, front: 0, hold: 0, slow: 0, askedAt: 0, n: 0, no: 0, pic: 0, flushAt: 0 };
+const AE_GAP_MIN = 300, AE_GAP_SLOW = 700, AE_GAP_MAX = 1500, AE_BG_RUN = 3, AE_FRONT_S = 25, AE_SLOW_S = 900, AE_BELL_S = 300, AE_SEEN = new Map();
 const aeNap = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
 const aeFreq = no => /frequency|CallLimit|ban will last/i.test(no.code + ' ' + no.say);
 const aeSlow = no => /time-?d? ?out/i.test(no.code + ' ' + no.say);
@@ -1491,6 +1499,8 @@ async function aeFront(env, s) {
   const until = s > 0 ? Date.now() + s * 1000 : 0;
   AE_G.front = until; AE_G.askedAt = Date.now();
   try { await hiMetaSet(env, 'ae:front', until ? new Date(until).toISOString() : ''); } catch (e) { /* this copy's own gate still knows */ }
+  /* the run's own engine copy learns of a pause that is on before its first call, so it sends nothing into it */
+  if (until) try { for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('ae:hold', 'ae:slow')").all()).results || [])) { const t = Date.parse(r.v) || 0; if (r.k === 'ae:hold') AE_G.hold = t; else AE_G.slow = t; } } catch (e) { /* its first refused call tells it */ }
 }
 /* is a person waiting, or is a long ban on? Asked of the database at most once a second by each engine copy. */
 async function aeHeldNow(env) {
@@ -1498,35 +1508,43 @@ async function aeHeldNow(env) {
   if (now - AE_G.askedAt > 1000) {
     AE_G.askedAt = now;
     try {
-      let f = 0, h = 0;
-      for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('ae:front', 'ae:hold')").all()).results || [])) { const t = Date.parse(r.v) || 0; if (r.k === 'ae:front') f = t; else h = t; }
-      AE_G.front = f; AE_G.hold = h;
+      let f = 0, h = 0, sl = 0;
+      for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('ae:front', 'ae:hold', 'ae:slow')").all()).results || [])) { const t = Date.parse(r.v) || 0; if (r.k === 'ae:front') f = t; else if (r.k === 'ae:hold') h = t; else sl = t; }
+      AE_G.front = f; AE_G.hold = h; AE_G.slow = sl;
     } catch (e) { /* as it stood */ }
   }
   return AE_G.front > Date.now();
 }
 async function aeHoldSet(env, s, say) {
   const until = Date.now() + Math.min(s, 6 * 3600) * 1000; if (AE_G.hold >= until - 5000) return;
-  AE_G.hold = until;
+  AE_G.hold = until; AE_G.slow = until + AE_SLOW_S * 1000;
   try {
     await hiMetaSet(env, 'ae:hold', new Date(until).toISOString());
+    await hiMetaSet(env, 'ae:slow', new Date(AE_G.slow).toISOString());
+    if (s < AE_BELL_S) return;
     const at = new Date(until).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
-    await queueNotify(env, 'management', 'AliExpress connection', 'AliExpress has paused the portal\u2019s reads until ' + at + ' UK ("' + String(say || '').slice(0, 120) + '"). The rounds that run by themselves rest until then; a hunter\u2019s own Auto-fill is still tried.', 'ae:hold:' + new Date(until).toISOString().slice(0, 13));
+    await queueNotify(env, 'management', 'AliExpress connection', 'AliExpress has paused the portal\u2019s reads until ' + at + ' UK ("' + String(say || '').slice(0, 120) + '"). The rounds that run by themselves rest until then, and a hunter\u2019s Auto-fill is read by the office reader meanwhile.', 'ae:hold:' + new Date(until).toISOString().slice(0, 13));
   } catch (e) { /* this copy's own gate still holds */ }
 }
-/* waits until this call may go. A person's call waits out a one-second ban and nothing else. */
+/* waits until this call may go. A person's call waits out a short ban (ten seconds at most) and nothing else; into a
+   long ban that is still on, nobody's call is sent. */
 async function aeGate(env, fg) {
-  if (fg) { const w = AE_G.ban - Date.now(); if (w > 0) await aeNap(Math.min(w, 1200)); return; }
+  const held = () => { const e = new Error('SAY: AliExpress: resting until its ban is over'); e.ae = { code: 'Held', say: 'resting until its ban is over' }; return e; };
+  if (fg) {
+    await aeHeldNow(env);
+    const h = AE_G.hold - Date.now(); if (h > 3000) throw held(); if (h > 0) await aeNap(h + 50);
+    const w = AE_G.ban - Date.now(); if (w > 0) await aeNap(Math.min(w, 10100)); return;
+  }
   for (const t0 = Date.now(); Date.now() - t0 < 40000;) {
     if (await aeHeldNow(env)) { await aeNap(400); continue; }
     const now = Date.now();
-    if (AE_G.hold > now) { const e = new Error('SAY: AliExpress: resting until its ban is over'); e.ae = { code: 'Held', say: 'resting until its ban is over' }; throw e; }
+    if (AE_G.hold > now) throw held();
     if (AE_G.ban > now) { await aeNap(AE_G.ban - now + 30); continue; }
-    if (AE_G.run >= AE_BG_RUN) { await aeNap(60); continue; }
+    if (AE_G.run >= (AE_G.slow > now ? 2 : AE_BG_RUN)) { await aeNap(60); continue; }
     if (AE_G.next > now) { await aeNap(AE_G.next - now); continue; }
     break;
   }
-  AE_G.next = Date.now() + AE_G.gap;
+  AE_G.next = Date.now() + (AE_G.slow > Date.now() ? Math.max(AE_G.gap, AE_GAP_SLOW) : AE_G.gap);
 }
 /* the day's counts into hi_meta: added to what stands there, at most every 20 seconds (or 40 calls) for each engine copy */
 async function aeCount(env, force) {
@@ -1558,8 +1576,8 @@ async function aeCall(env, method, params, a) {
   for (let i = 0; no && i < (fg ? 8 : 3) && (aeFreq(no) || aeSlow(no)); i++) {
     if (aeFreq(no)) {
       AE_G.no++;
-      const s = aeBanS(no); if (s > 10) { await aeHoldSet(env, s, no.say); if (!fg) break; }
-      AE_G.ban = Date.now() + 1100; AE_G.gap = Math.min(AE_GAP_MAX, Math.round(AE_G.gap * 1.6) + 40);
+      const s = aeBanS(no); if (s > 10) { await aeHoldSet(env, s, no.say); break; }
+      AE_G.ban = Date.now() + Math.max(1, s) * 1000 + 100; AE_G.gap = Math.min(AE_GAP_MAX, Math.round(AE_G.gap * 1.6) + 40);
       if (!fg) await aeNap(i * 700);
     } else await aeNap(fg ? 600 : 1100 + i * 700);
     j = await send(); no = aeRefusal(j);
@@ -37489,7 +37507,7 @@ async function hiStatus(env) {
   const day = ukDate(''), b = await hiBudget(env), d1 = new Date(Date.now() - 86400000).toISOString();
   const aeD = aeDay(), hrNow = new Date().toISOString().slice(0, 13), hrWas = new Date(Date.now() - 3600000).toISOString().slice(0, 13);
   const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest3', 'pulse:stalls', 'api:last', 'api:last_no',
-    'api:pace', 'api:queue', 'ae:hold', 'ae:n:' + aeD, 'ae:no:' + aeD, 'ae:pic:' + aeD, 'api:h:' + hrNow, 'api:h:' + hrWas];
+    'api:pace', 'api:queue', 'ae:hold', 'ae:slow', 'ae:n:' + aeD, 'ae:no:' + aeD, 'ae:pic:' + aeD, 'api:h:' + hrNow, 'api:h:' + hrWas];
   const meta = {};
   for (const r of ((await env.DB.prepare('SELECT k, v, at FROM hi_meta WHERE k IN (' + keys.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...keys).all().catch(() => ({ results: [] }))).results || [])) meta[r.k] = { v: r.v, at: r.at };
   const js = k => { try { return meta[k] ? Object.assign(JSON.parse(meta[k].v), { at: meta[k].at }) : null; } catch (e) { return null; } };
@@ -37523,6 +37541,7 @@ async function hiStatus(env) {
        listings a minute the picture searches take, how many stand in the kept queue, and a pause AliExpress imposed */
     ae: { day: aeD, calls: n(meta['ae:n:' + aeD] && meta['ae:n:' + aeD].v), refused: n(meta['ae:no:' + aeD] && meta['ae:no:' + aeD].v), pictures: n(meta['ae:pic:' + aeD] && meta['ae:pic:' + aeD].v),
       hold: meta['ae:hold'] && Date.parse(meta['ae:hold'].v) > Date.now() ? meta['ae:hold'].v : '',
+      slow: meta['ae:slow'] && Date.parse(meta['ae:slow'].v) > Date.now() ? meta['ae:slow'].v : '',
       pace: (() => { const m = meta['api:pace'], x = m && String(m.v) !== '' ? Number(m.v) : NaN; return isFinite(x) ? Math.max(0, Math.min(8, Math.round(x))) : HI_API_PACE; })(),
       queue: (() => { try { return meta['api:queue'] ? (JSON.parse(meta['api:queue'].v).items || []).length : -1; } catch (e) { return -1; } })(),
       hour: n(meta['api:h:' + hrNow] && meta['api:h:' + hrNow].v), hour_before: n(meta['api:h:' + hrWas] && meta['api:h:' + hrWas].v) },
@@ -42377,6 +42396,9 @@ async function hiApiOne(env, a, it, out) {
     const lead = r && !r.failed && r.same.find(f => f.on_sale);
     if (lead) { const more = await haSupFind(env, it.image, lead.pid, null, { eb: r.eb }); if (!more.failed) r = Object.assign({}, more, { same: [Object.assign({}, more.main, { score: 1, by: 'ebay' })].concat(more.same) }); }
   } catch (e) { r = null; why = String((e && e.message) || e).slice(0, 100); }
+  /* AliExpress has paused the whole app: this listing was not searched, through no fault of its own. It takes no strike
+     (three strikes rest a listing for a day) and goes back to the queue; the round stops there. */
+  if ((!r || r.failed) && AE_G.hold > Date.now()) { out.held = 1; return null; }
   if (!r || r.failed) {
     out.unanswered++; await hiMetaSet(env, 'api:last_no', (why || (r && r.notes || []).join('; ') || 'no photo') + ' \u00b7 ' + it.item_id);
     try { const n = Number(await env.HOT.get('hi:hsa:' + it.item_id)) || 0; await env.HOT.put('hi:hsa:' + it.item_id, String(n + 1), { expirationTtl: 86400 }); } catch (e) { /* best effort */ }
@@ -42402,13 +42424,16 @@ async function hiApiRound(env, opt) {
   /* one round at a time: a round still at work when the next minute strikes is left to finish */
   const busy = await hiMetaGet(env, 'api:busy');
   if (!opt.force && busy && busy.v && t0 - (Date.parse(busy.v) || 0) < 58000) return { busy: busy.v };
+  /* a pause by AliExpress that is still on: the round does not start, the queue stays as it is */
+  const hold = await hiMetaGet(env, 'ae:hold');
+  if (hold && (Date.parse(hold.v) || 0) > t0) return { held: hold.v };
   await hiMetaSet(env, 'api:busy', new Date(t0).toISOString());
   try {
     if (!opt.n && new Date(t0).getUTCMinutes() % 10 === 4) out.reread = await hiSupReread(env, a, 24);
     const pace = Math.max(0, Math.min(8, Number(opt.n) || await hiApiPace(env))); out.pace = pace;
     if (pace > 0) {
       const q = await hiApiTake(env, pace), todo = q.take.slice(); out.left = q.left;
-      const lane = async () => { while (todo.length && Date.now() - t0 < 42000) await hiApiOne(env, a, todo.shift(), out); };
+      const lane = async () => { while (todo.length && !out.held && Date.now() - t0 < 42000) { const it = todo.shift(); if ((await hiApiOne(env, a, it, out)) === null) todo.unshift(it); } };
       await Promise.all([lane(), lane()]);
       if (todo.length) { out.back = todo.length; out.left += todo.length; await hiApiBack(env, todo); }
     }

@@ -3549,3 +3549,35 @@ we give one link, the other two you must find; I want ten times the capacity."
 - **Two answers were read as silence:** `All SKU Unsaleable` (the page is gone) and an empty answer with no reason (the page says "currently unavailable
   in your location"). Checked on AliExpress's own pages. The first is now `exists: false` in `aeRead`, the second in `aeWatchRead` when it comes twice in a
   row, so such links stop counting as live. No real answer: the link rests an hour (`silent`).
+
+## 2026-12-28 · WINDOWS · AliExpress gate: gentler pace after the first live pause, and a pause costs no listing a strike
+
+Twenty minutes after the gate went live (f04ebd3) the counters showed what the app's allowance really is:
+
+- 14 of 837 calls were refused with one job running at eight calls a second, and at **14:30 UTC**, when the three-links
+  round (`supFill`, started :29), the link watch (`splApiWatch`, :30) and the picture searches fell into the same minute,
+  AliExpress answered **"This ban will last 32 seconds"**. Each engine copy paced only itself: three copies were 24 calls a
+  second. The brake held (rounds rested, resumed by themselves), but three things were wrong:
+  1. Management's bell rang for a 32-second rest. The owner's rule is a bell only when something stops.
+  2. The round ran through its four listings inside the pause; each failed at once and took a strike (`hi:hsa`) it had
+     not earned. Three strikes rest a listing for a day.
+  3. A hunter's call was still sent into a pause, eight times, which only feeds it.
+- **Now (`engine/worker.js`, the gate):** `AE_GAP_MIN` 300 ms (about three calls a second for each engine copy),
+  `AE_BG_RUN` 3. After any pause longer than ten seconds every copy goes at half speed for 15 minutes (`ae:slow` in
+  `hi_meta`, read in the same one-a-second read as `ae:front` and `ae:hold`; 700 ms apart, two at once). Nobody is sent
+  into a pause that is on: a round's call throws `Held`, a hunter's call too unless under three seconds are left, and
+  `aeFront` reads `ae:hold` at the start of a hunter's run so its engine copy knows before its first call. A short ban
+  that names its seconds (up to ten) is waited out in full instead of being asked into every second. The bell rings only
+  for a pause of five minutes or longer (`AE_BELL_S`).
+- **The round:** `hiApiRound` does not start while `ae:hold` is on; when the pause arrives in the middle, `hiApiOne`
+  returns `null` with `out.held`, the listing takes no strike and goes back to the queue with the rest.
+- **Pages:** Research status says "going at half speed until HH:MM" (`hiStatus.ae.slow`); the instructions page's
+  "Who goes first, and how fast" bullets carry the new pace, the half speed, the five-minute bell and the 14:30 reading.
+- **Checks:** the node run of the day now has 47 behaviour checks on the gate and 8 on a whole run (a 32-second pause:
+  no bell, half speed after, nothing sent into it by a round or a hunter; a pause in the middle of a round: every listing
+  back, no strike; an Auto-fill inside a pause: at the office reader within two seconds with the reason on the form).
+  Two suite pins changed and one added (9 in all for this day's work). No table changed.
+- **Office PC, same day (not in the repo):** `hi_eye.py` 1.1 ran at 14:35: 30 pairs in 2 min 28 s, 8 the same product,
+  4 different, 18 left for a person; the run before it had looked at 11 and found none.
+- **For whoever adds an AliExpress lane:** it paces itself only inside its own engine copy. Two lanes in the same minute
+  are fine at this pace; do not add a fourth that starts on :00 or :30 without looking at `hiStatus.ae.refused` first.
