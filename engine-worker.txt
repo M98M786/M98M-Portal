@@ -1845,6 +1845,7 @@ async function aeTick(env) {
 const ABB_API = 'https://openapi-api.alibaba.com/rest', ABB_AUTH = 'https://openapi-auth.alibaba.com/oauth/authorize';
 const ABB_CALLBACK = 'https://portal.m98mltd.co.uk/alibaba/';   // letter for letter the callback saved in the Alibaba app; its own folder, because the front address belongs to AliExpress's code
 const ABB_READS = ['/eco/buyer/product/description', '/eco/buyer/product/inventory', '/order/freight/calculate'];
+const ABB_GETS = ['/eco/buyer/product/description', '/eco/buyer/product/inventory'];   // seen live 28 Dec 2026: these refuse a POST ("This http method is not supported"), whatever document 61 says
 
 /* ABB-PURE-BEGIN */
 function abbSay(s) { return String(s || '').replace(/AliExpress/g, 'Alibaba'); }
@@ -1898,7 +1899,17 @@ async function abbAccounts(env) {
   for (const r of ((await env.DB.prepare("SELECT k, v FROM engine_config WHERE k >= 'abb_acct:' AND k < 'abb_acct;' ORDER BY k").all()).results || [])) { const a = await aeOpen(env, r.v); if (a && a.id) out.push(a); }
   return out;
 }
-function abbSystem(app, path, params) { return aePost(ABB_API + path, app, path, params); }
+function abbSystem(app, path, params) { return ABB_GETS.indexOf(path) < 0 ? aePost(ABB_API + path, app, path, params) : abbGet(app, path, params); }
+/* the same signed call as a GET. The token then stands in the address, so the address is never put into a message or a log. */
+async function abbGet(app, path, params) {
+  const p = Object.assign({}, params, { app_key: app.key, timestamp: String(Date.now()), sign_method: 'sha256' }), q = new URLSearchParams();
+  p.sign = await aeSign(app.secret, path, p);
+  Object.keys(p).forEach(k => { if (p[k] !== undefined && p[k] !== null && String(p[k]) !== '') q.append(k, String(p[k])); });
+  let r;
+  try { r = await fetch(ABB_API + path + '?' + q.toString(), { signal: AbortSignal.timeout(15000) }); }
+  catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba did not answer in time' } }; }
+  try { return JSON.parse(await r.text()); } catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba answered ' + r.status + ' without data' } }; }
+}
 async function abbRenew(env, app, a) {
   const now = Date.now(), t = await abbSystem(app, '/auth/token/refresh', { refresh_token: a.refresh }), no = abbRefusal(t);
   if (no || !t.access_token) { a.err = 'Alibaba did not renew it: ' + ((no && no.say) || 'no token in the answer'); a.err_n = (Number(a.err_n) || 0) + 1; await aePut(env, 'abb_acct:' + a.id, a); return false; }
