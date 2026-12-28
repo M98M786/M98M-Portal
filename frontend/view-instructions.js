@@ -875,7 +875,7 @@
           'Cost moved 30p+ since yesterday \u2192 it is counted on the board; from 50p it is red, from \u00a31 critical, and worth revising the price.',
           'No supplier anywhere on a listing that sells \u2192 that is the worst case on the page; it is sorted by 30-day sales for that reason.',
           'An account sending no costs <b>and</b> no buying links for 14 days \u2192 its order book is not connected. A processor who is behind shows as <b>costs behind</b> instead.',
-          'Alternatives are looked for only when a selling listing\u2019s supplier is gone. The bar is <b>4.9 rating, 5,000 sold, 500 reviews and ships to the UK</b>; they are shown on eBay Live Tracking \u2192 Supplier problems, not here.'] },
+          'Alternatives are looked for only when a selling listing\u2019s supplier is gone. The bar is <b>4.9 rating, 5,000 sold, 500 reviews and ships to the UK</b>; the best usable one takes the dead link\u2019s place by itself, and all are shown on eBay Live Tracking \u2192 Supplier problems, not here.'] },
         { h: 'What the board shows without an item number', items: [
           'Live listings with <b>no supplier anywhere</b>.',
           'Cost moves of <b>30p and over since yesterday</b>. A cost that only flips between two variations is left out of the count; the tab lists every move.',
@@ -1788,6 +1788,7 @@
           ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
           ['Where links come from', 'What is saved here, then the Main Sheet\u2019s supplier columns, the go-live record and the hunt. An empty slot is filled from AliExpress.'],
           ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes up to twenty active listings with an empty slot, best sellers first. The supplier your team last bought from comes first; then it searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK, priced below our selling price, and with no other pack size in its title.'],
+          ['A dead link switches by itself', 'When AliExpress says a selling listing\u2019s supplier is gone or does not deliver to the UK, that link is replaced by the best usable alternative: after two hours, or at once when no other link is live. Both are read again right before the switch. First come suppliers with 4.9 rating, 5,000 sold and 500 reviews, then another store, then the cheapest with delivery. An alternative that would sell at a loss, or whose price does not fit the old one, is left for a person. The old link stays on record on <b>Supplier problems</b> with a <b>Put back</b> button, and Management can set the switching On or Off there.'],
           ['In photo check', 'A look-alike is not a link. The hourly photo check compares it, and only a \u201csame product\u201d answer fills the slot.'],
           ['Fewer than 3 after a search', 'AliExpress has no other seller that passes. It is searched again after 14 days, or when a link changes.'],
           ['Your own link', 'A link written later in the sheet or on the hunt takes its slot back. A found link somebody removes is not put back.'],

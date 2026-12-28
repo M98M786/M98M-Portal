@@ -771,12 +771,12 @@ var ENGINE_MISSING = {};
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
 var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
-  'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','supFillRun','huntAutofill','hiResearch',
+  'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, supFillRun: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1113,7 +1113,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1343';
+var BUILD = '20261228-1403';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -35024,7 +35024,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Cost moved 30p+ since yesterday \u2192 it is counted on the board; from 50p it is red, from \u00a31 critical, and worth revising the price.',
           'No supplier anywhere on a listing that sells \u2192 that is the worst case on the page; it is sorted by 30-day sales for that reason.',
           'An account sending no costs <b>and</b> no buying links for 14 days \u2192 its order book is not connected. A processor who is behind shows as <b>costs behind</b> instead.',
-          'Alternatives are looked for only when a selling listing\u2019s supplier is gone. The bar is <b>4.9 rating, 5,000 sold, 500 reviews and ships to the UK</b>; they are shown on eBay Live Tracking \u2192 Supplier problems, not here.'] },
+          'Alternatives are looked for only when a selling listing\u2019s supplier is gone. The bar is <b>4.9 rating, 5,000 sold, 500 reviews and ships to the UK</b>; the best usable one takes the dead link\u2019s place by itself, and all are shown on eBay Live Tracking \u2192 Supplier problems, not here.'] },
         { h: 'What the board shows without an item number', items: [
           'Live listings with <b>no supplier anywhere</b>.',
           'Cost moves of <b>30p and over since yesterday</b>. A cost that only flips between two variations is left out of the count; the tab lists every move.',
@@ -35937,6 +35937,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
           ['Where links come from', 'What is saved here, then the Main Sheet\u2019s supplier columns, the go-live record and the hunt. An empty slot is filled from AliExpress.'],
           ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes up to twenty active listings with an empty slot, best sellers first. The supplier your team last bought from comes first; then it searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK, priced below our selling price, and with no other pack size in its title.'],
+          ['A dead link switches by itself', 'When AliExpress says a selling listing\u2019s supplier is gone or does not deliver to the UK, that link is replaced by the best usable alternative: after two hours, or at once when no other link is live. Both are read again right before the switch. First come suppliers with 4.9 rating, 5,000 sold and 500 reviews, then another store, then the cheapest with delivery. An alternative that would sell at a loss, or whose price does not fit the old one, is left for a person. The old link stays on record on <b>Supplier problems</b> with a <b>Put back</b> button, and Management can set the switching On or Off there.'],
           ['In photo check', 'A look-alike is not a link. The hourly photo check compares it, and only a \u201csame product\u201d answer fills the slot.'],
           ['Fewer than 3 after a search', 'AliExpress has no other seller that passes. It is searched again after 14 days, or when a link changes.'],
           ['Your own link', 'A link written later in the sheet or on the hunt takes its slot back. A found link somebody removes is not put back.'],
@@ -59660,7 +59661,7 @@ function saveSchedule() {
     var all = (d.list || []).filter(function (x) { return x.d28 >= SP.min; });
     var inAcct = all.filter(function (x) { return !SP.acct || x.account === SP.acct; });
     var isBack = function (x) { return !!x.back; };
-    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['alts', 'Alternative found · pick one', function (x) { return x.alts_ok > 0; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['ok', 'Live · read by the reader', function (x) { return x.kind === 'ok'; }], ['page_only', 'Page exists · reader not there yet', function (x) { return x.kind === 'page_only'; }], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
+    var KINDS = [['problem', 'Supplier gone · no live link', function (x) { return x.kind === 'problem' || x.kind === 'problem_part'; }], ['switched', 'Link switched · 30 days', function (x) { return (x.swaps || []).some(function (w) { return w.state === 'switched' && Date.now() - Date.parse(w.at) < 30 * 86400000; }); }], ['alts', 'Alternative found · not switched', function (x) { return x.alts_ok > 0; }], ['main_gone', 'Main link gone · a spare is live', function (x) { return x.kind === 'main_gone'; }], ['back', 'Came back · 7 days', isBack], ['ok', 'Live · read by the reader', function (x) { return x.kind === 'ok'; }], ['page_only', 'Page exists · reader not there yet', function (x) { return x.kind === 'page_only'; }], ['nolink', 'No link on record', function (x) { return x.kind === 'nolink'; }], ['unchecked', 'Not read yet', function (x) { return x.kind === 'unchecked'; }], ['all', 'All selling', function () { return true; }]];
     var kindFn = {}; KINDS.forEach(function (k) { kindFn[k[0]] = k[2]; });
     var shown = inAcct.filter(kindFn[SP.kind] || kindFn.problem);
     shown.sort(function (a, b) { return (isBack(b) - isBack(a)) || (b.d28 - a.d28) || (b.d90 - a.d90); });
@@ -59671,7 +59672,7 @@ function saveSchedule() {
       Object.keys(accts).sort().map(function (a) { return chip(SP.acct === a, 'data-sp-acct="' + esc(a) + '"', esc(a) + ' <b>' + accts[a] + '</b>'); }).join('') + '</div>' +
       '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Sold in 28 days, at least</span>' + [1, 2, 5, 10].map(function (n) { return chip(SP.min === n, 'data-sp-min="' + n + '"', n + ' order' + (n > 1 ? 's' : '')); }).join('') +
       '<span class="hint" style="margin-left:auto">' + d.links + ' links on ' + (d.list || []).length + ' selling listings · the reader has opened ' + d.eyes + (d.last_eyes ? ' (last ' + esc(spWhen(d.last_eyes)) + ')' : '') + ' · engine page check ' + d.checked + ' · set re-collected ' + esc(spWhen(d.collected_at)) + '</span></div>' +
-      '<div class="tk-note" style="margin-bottom:8px">' + spReaderLine(d.reader) + '</div>';
+      '<div class="tk-note" style="margin-bottom:8px">' + spReaderLine(d.reader) + '</div>' + spSwitchLine(d);
     if (!shown.length) h += '<div class="tk-empty">Nothing here' + (SP.acct ? ' for ' + esc(SP.acct) : '') + ' at this threshold.</div>';
     else {
       h += '<div class="tk-wrap"><table class="tk-at tk-sp"><thead><tr><th></th><th style="text-align:left">Listing</th><th>Account</th><th>7D</th><th>28D</th><th>Per week</th><th>90D</th><th style="text-align:left">Link 1</th><th style="text-align:left">Link 2</th><th style="text-align:left">Link 3</th><th style="text-align:left">Came back</th><th>Last read</th></tr></thead><tbody>';
@@ -59693,8 +59694,8 @@ function saveSchedule() {
               (x.links || []).map(function (l) { return '<tr><td>' + l.slot + '</td><td style="text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis"><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.url) + '</a>' + (l.page_title ? '<div class="hint">' + esc(l.page_title) + '</div>' : '') + '</td><td>' + esc(l.src) + '</td><td>' + spState(Object.assign({}, l, { url: '' })) + '</td><td>' + esc(spWhen(l.since)) + '</td><td>' + esc(spWhen(l.checked_at)) + (l.checks ? ' <span class="hint">×' + l.checks + '</span>' : '') + '</td><td>' + esc(spWhen(l.eyes_at)) + '</td><td>' + (l.eyes_qty >= 0 ? l.eyes_qty : '–') + '</td><td>' + (l.eyes_ship_uk === 1 ? 'yes' : l.eyes_ship_uk === 0 ? 'no' : '–') + '</td><td class="hint">' + esc(l.eyes_note || l.last_error || '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No supplier link on record for this listing' + (x.last_ali_order ? ' — last AliExpress order number ' + esc(x.last_ali_order) : '') + '.</div>') +
             '<div class="tk-note" style="margin-top:6px"><a href="https://www.ebay.co.uk/itm/' + esc(x.item_id) + '" target="_blank" rel="noopener">Open the listing on eBay</a> · <a href="#productSourcing" >Sourcing page</a></div></div>' +
             '<div class="tk-cbox"><div class="ct">What happened · last 14 days</div>' + ((x.events || []).length ? '<table class="tk-at"><thead><tr><th>When</th><th>Link</th><th style="text-align:left">Change</th><th>Stock</th><th>Seen by</th></tr></thead><tbody>' +
-              x.events.map(function (e) { return '<tr><td>' + esc(spWhen(e.at)) + '</td><td>' + e.slot + '</td><td style="text-align:left">' + esc((e.from_state || 'unread') + ' → ' + e.to_state) + (e.note ? ' <b>' + esc(e.note) + '</b>' : '') + '</td><td>' + (e.qty >= 0 ? e.qty : '–') + '</td><td>' + esc(e.by === 'eyes' ? 'the reader' : e.by === 'pick' ? 'Management' : 'engine') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No change recorded yet.</div>') + '</div>' +
-            spAltsBox(x) + '</div></td></tr>';
+              x.events.map(function (e) { return '<tr><td>' + esc(spWhen(e.at)) + '</td><td>' + e.slot + '</td><td style="text-align:left">' + esc((e.from_state || 'unread') + ' → ' + e.to_state) + (e.note ? ' <b>' + esc(e.note) + '</b>' : '') + '</td><td>' + (e.qty >= 0 ? e.qty : '–') + '</td><td>' + esc(e.by === 'eyes' ? 'the reader' : e.by === 'pick' ? 'Management' : e.by === 'auto' ? 'automatic switch' : 'engine') + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="tk-note">No change recorded yet.</div>') + '</div>' +
+            spSwapBox(x) + spAltsBox(x) + '</div></td></tr>';
         }
       });
       h += '</tbody></table></div>' + (shown.length > 300 ? '<div class="tk-note">First 300 of ' + shown.length + ' shown.</div>' : '');
@@ -59705,6 +59706,25 @@ function saveSchedule() {
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-min]'), function (b) { b.onclick = function () { SP.min = Number(this.getAttribute('data-sp-min')); spPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-open]'), function (b) { b.onclick = function (ev) { if (ev.target && ev.target.closest && ev.target.closest('a')) return; var id = this.getAttribute('data-sp-open'); SP.open = SP.open === id ? '' : id; spPaint(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-sp-pick]'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); spPick(this.getAttribute('data-sp-item'), this.getAttribute('data-sp-pick'), Number(this.getAttribute('data-sp-slot')), this); }; });
+    var act = function (sel, make) { Array.prototype.forEach.call(el.querySelectorAll(sel), function (b) { b.onclick = function (ev) { ev.stopPropagation(); var me = this; me.disabled = true; api('supSwap', make(me)).then(function () { spLoad(true); })['catch'](function (e) { me.disabled = false; alert('Not saved: ' + String((e && e.message) || e)); }); }; }); };
+    act('[data-sp-switch]', function (b) { return { set: b.getAttribute('data-sp-switch') }; });
+    act('[data-sp-undo]', function (b) { return { undo: Number(b.getAttribute('data-sp-undo')) }; });
+  }
+  /* dead links that switch by themselves: on or off (Management), and every switch with the link that was there */
+  function spSwitchLine(d) {
+    var on = d.auto_switch === true, mg = !!(STATE.user && STATE.user.super) || String(STATE.user && STATE.user.role || '') === 'Management';
+    return '<div class="tk-chips" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><span class="tk-lbl">Dead links switch by themselves</span>' +
+      (mg ? [['on', 'On'], ['off', 'Off']].map(function (o) { return '<button class="tk-chip' + ((o[0] === 'on') === on ? ' on' : '') + '" data-sp-switch="' + o[0] + '">' + o[1] + '</button>'; }).join('') : '<b>' + (on ? 'On' : 'Off') + '</b>') + '</div>';
+  }
+  function spSwapBox(x) {
+    var sw = x.swaps || [], held = x.held || []; if (!sw.length && !held.length) return '';
+    var ST = { switched: 'in use', undone: 'put back', by_hand: 'a link was written by hand', changed: 'changed since' };
+    return '<div class="tk-cbox" style="grid-column:1/-1"><div class="ct">Links that switched by themselves · the old link is kept here</div>' +
+      held.map(function (h) { return '<div class="tk-note">Link ' + h.slot + ' was not switched ' + esc(spWhen(h.at)) + ': ' + esc(h.say) + '.</div>'; }).join('') +
+      (sw.length ? '<table class="tk-at"><thead><tr><th>When</th><th>Link</th><th style="text-align:left">Old link</th><th>Its last price</th><th style="text-align:left">Why</th><th style="text-align:left">New link</th><th>Price</th><th>Now</th>' + (spCanPick() ? '<th></th>' : '') + '</tr></thead><tbody>' + sw.map(function (w) {
+        return '<tr><td>' + esc(spWhen(w.at)) + '</td><td>' + w.slot + '</td><td style="text-align:left"><a href="' + esc(w.old_url) + '" target="_blank" rel="noopener">' + esc(w.old_pid) + '</a></td><td>' + esc(w.old_price || '–') + '</td><td style="text-align:left">' + esc(w.say) + '</td>' +
+          '<td style="text-align:left;max-width:300px;overflow:hidden;text-overflow:ellipsis"><a href="' + esc(w.new_url) + '" target="_blank" rel="noopener">' + esc(w.new_title || w.new_pid) + '</a><div class="hint">' + esc(w.new_store) + '</div></td><td>' + esc(w.new_price) + '</td><td>' + esc(ST[w.state] || w.state) + '</td>' +
+          (spCanPick() ? '<td>' + (w.state === 'switched' ? '<button class="minibtn" data-sp-undo="' + w.id + '" title="the listing gets its old link again, and that link is not switched by itself any more">Put back</button>' : '') + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table>' : '') + '</div>';
   }
   /* the reader's own line: when it last ran, what it did, and whether it is paused on a robot check */
   function spReaderLine(r) {

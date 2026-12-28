@@ -2678,12 +2678,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-28.3';   // 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-28.4';   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '426-a9eaf8ef';
+const ADTOOL_SCHEMA_DDL_HASH = '428-5ebcdb61';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -2714,7 +2714,7 @@ async function adtSchemaMarked(env) {
    already holds everything of that version, so only what came after it is sent, and the marker follows. Any other marker
    takes the full pass above. WITH EVERY BUMP: put the new statements in `sql` and the versions left behind in `from`, or
    empty both. */
-const ADTOOL_SCHEMA_STEP = { from: ['2026-12-27.1', '2026-12-28.1', '2026-12-28.2'], sql: () => [HI_READ_AT_DDL, AE_PRODUCTS_DDL, ...SUP_DDL] };
+const ADTOOL_SCHEMA_STEP = { from: ['2026-12-27.1', '2026-12-28.1', '2026-12-28.2', '2026-12-28.3'], sql: () => [HI_READ_AT_DDL, AE_PRODUCTS_DDL, ...SUP_DDL] };
 let ADTOOL_SCHEMA_STEPPING = null;
 function adtSchemaStep(env) {
   return ADTOOL_SCHEMA_STEPPING || (ADTOOL_SCHEMA_STEPPING = (async () => {
@@ -3811,6 +3811,8 @@ const SUP_DDL = [
   "CREATE TABLE IF NOT EXISTS sup_finds (item_id TEXT NOT NULL, pid TEXT NOT NULL, slot INTEGER DEFAULT 0, state TEXT DEFAULT '', proof TEXT DEFAULT '', title TEXT DEFAULT '', img TEXT DEFAULT '', price REAL DEFAULT 0, store TEXT DEFAULT '', say TEXT DEFAULT '', asked_at TEXT DEFAULT '', at TEXT DEFAULT '', PRIMARY KEY (item_id, pid))",
   'CREATE INDEX IF NOT EXISTS idx_sup_finds_state ON sup_finds(state, asked_at)',
   "CREATE TABLE IF NOT EXISTS sup_tries (item_id TEXT PRIMARY KEY, at TEXT DEFAULT '', links TEXT DEFAULT '', filled INTEGER DEFAULT 0, left_n INTEGER DEFAULT 0, answered INTEGER DEFAULT 1, say TEXT DEFAULT '')",
+  "CREATE TABLE IF NOT EXISTS sup_swaps (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT DEFAULT '', item_id TEXT DEFAULT '', account TEXT DEFAULT '', slot INTEGER DEFAULT 0, state TEXT DEFAULT '', old_pid TEXT DEFAULT '', old_url TEXT DEFAULT '', old_own TEXT DEFAULT '', old_state TEXT DEFAULT '', old_since TEXT DEFAULT '', old_price TEXT DEFAULT '', under_pid TEXT DEFAULT '', new_pid TEXT DEFAULT '', new_url TEXT DEFAULT '', new_title TEXT DEFAULT '', new_img TEXT DEFAULT '', new_price TEXT DEFAULT '', new_store TEXT DEFAULT '', say TEXT DEFAULT '', ended_at TEXT DEFAULT '', ended_by TEXT DEFAULT '')",
+  'CREATE INDEX IF NOT EXISTS idx_sup_swaps_item ON sup_swaps(item_id, slot)',
 ];
 async function ensureSupplierLinkSchema(env) {
   if (SPL_SCHEMA_OK) return;
@@ -3890,7 +3892,8 @@ async function splFileAlts(env, item, cands, searched) {
   /* an empty hunt still leaves a mark, so the same listing is not hunted again for 3 days */
   if (!stmts.length) stmts.push(q.bind(item, '0', '', 'none', 'no candidate read', -1, -1, -1, '', 0, 0, 0, 0, '', 0, 0, 0, '', 0, 'searched ' + (Number(searched) || 0) + ' candidates, none could be read', now));
   for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
-  if (passes) {
+  /* 28 Dec: while dead links switch by themselves nobody has to come and pick */
+  if (passes && !(await supSwapOn(env))) {
     const it = await env.DB.prepare('SELECT account, title, d28 FROM supplier_items WHERE item_id = ?1').bind(item).first().catch(() => null);
     const t = (it && it.title) || item;
     await notifyRole(env, 'Management', 'Alternative supplier found: ' + String(t).slice(0, 60), (it ? it.account + ' · ' : '') + '"' + String(t).slice(0, 90) + '" (' + item + '): the reader found ' + passes + ' AliExpress supplier' + (passes === 1 ? '' : 's') + ' that pass the bar (rating 4.9+, 5,000+ sold, 500+ reviews, ships to the UK). Open Supplier problems on eBay Live Tracking to pick one.', 'engine:supalt:' + item + ':' + now.slice(0, 10));
@@ -4097,9 +4100,10 @@ async function splApiWatch(env, a, limit) {
   }
   /* a listing with a dead supplier: the same product by its own eBay photo and by the photo of a supplier that is still live, four a round */
   if (!out.stopped) out.alts += (await splAltRound(env, 4, t0)).filed;
+  if (!out.stopped && await supSwapOn(env)) { try { const w = await supSwapRound(env, a, { limit: 8 }); out.switched = w.switched; } catch (e) { out.swap_err = String((e && e.message) || e).slice(0, 120); } }
   try {
     await env.DB.prepare("INSERT INTO supplier_reader_runs (started, ended, version, nread, filed, back, alts, pages, paused, note, at) VALUES (?1, ?2, 'AliExpress connection', ?3, ?4, ?5, ?6, 0, '', ?7, ?2)")
-      .bind(started, new Date().toISOString(), out.read, out.applied, out.back, out.alts, (out.unclear ? out.unclear + ' not answered' : '') + (out.stopped ? ' \u00b7 ' + out.stopped : '')).run();
+      .bind(started, new Date().toISOString(), out.read, out.applied, out.back, out.alts, (out.unclear ? out.unclear + ' not answered' : '') + (out.stopped ? ' \u00b7 ' + out.stopped : '') + (out.switched ? ' \u00b7 ' + out.switched + ' dead link' + (out.switched === 1 ? '' : 's') + ' switched' : '') + (out.swap_err ? ' \u00b7 switching stopped: ' + out.swap_err : '')).run();
   } catch (e) { /* the note is not the work */ }
   HOTMEM.delete('spl:board'); out.ms = Date.now() - t0;
   return out;
@@ -4229,6 +4233,98 @@ async function supFill(env, opt) {
   if (!opt.item) await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('sup_fill_last', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(JSON.stringify(out)).run().catch(() => {});
   return out;
 }
+/* ================= A DEAD LINK SWITCHES BY ITSELF (28 Dec 2026, owner: "I make dead links switch to the best usable alternative, with
+   the old link kept on record") =================
+   After every reading round. A link counts as dead only on AliExpress's own word, for two hours or more (some come back within the
+   hour; at once when the listing has no live link left), and it is read once more right before the switch. The alternative is read
+   live too: on sale, in stock, UK delivery, the checks of supNo against the old link's price, and not at a loss at our selling price.
+   Those that pass the bar come first, then another store than the links that stay, then the cheapest with delivery. Everything goes
+   into sup_swaps: the old link, why, when, and the new one. "Put back" ends it, and that link is then left to people. A link somebody
+   writes in the sheet or on the hunt afterwards takes its slot back. What cannot be switched rests a day, or until a new alternative. */
+const SUP_SWAP_BY = 'Automatic supplier switch';
+async function supSwapOn(env) { return (await tfFlag(env, 'sup_swap', 'off')) === 'on'; }
+const supCost = f => Number(f.price) + (Number(f.ship) || 0);
+/* at our selling price, without any advertising, does this supplier leave a loss? The hunters' calculator decides. */
+function supLoss(r, f) { if (!(r.price > 0) || !(f.price > 0)) return ''; const k = hiCalc(r.price, hiCalcCat({ title: r.title }).i, supCost(f), 0, 0); return k.actual < 0 ? 'would sell at a loss of \u00a3' + (-k.actual).toFixed(2) : ''; }
+function supRefOf(txt) { const m = String(txt || '').match(/\d+(?:\.\d+)?/g); return m ? { exists: true, price: Number(m[0]), price_to: Number(m[1] || m[0]) } : null; }
+async function supSwapRound(env, a, opt) {
+  opt = opt || {}; await ensureSupplierLinkSchema(env); await huntSourcingSchema(env);
+  const t0 = Date.now(), iso = ms => new Date(t0 - ms).toISOString(), out = { switched: 0, came_back: 0, held: 0, unanswered: 0, by_hand: 0, list: [] }, dry = !!opt.preview;
+  const all = async (q, ...b) => ((await env.DB.prepare(q).bind(...b).all()).results || []);
+  /* a hand-written link under a switched one, other than the link that was there: it is the listing's link again */
+  if (!dry && !opt.item) for (const w of await all("SELECT w.*, s.s1, s.s2, s.s3 FROM sup_swaps w JOIN sourcing s ON s.item_id = w.item_id WHERE w.state = 'switched' AND w.at > ?1", iso(180 * 86400000))) {
+    const now = splPid([w.s1, w.s2, w.s3][w.slot - 1]);
+    if (now !== w.new_pid) { await env.DB.prepare("UPDATE sup_swaps SET state = 'changed', ended_at = ?2 WHERE id = ?1").bind(w.id, iso(0)).run(); continue; }
+    const r = (await supRows(env, w.item_id))[0], u = r ? r.under[w.slot - 1] : ''; if (!u || splPid(u) === w.under_pid || splPid(u) === w.new_pid) continue;
+    await env.DB.batch([env.DB.prepare('UPDATE sourcing SET s' + w.slot + " = '' WHERE item_id = ?1").bind(w.item_id), env.DB.prepare("UPDATE sup_swaps SET state = 'by_hand', ended_at = ?2 WHERE id = ?1").bind(w.id, iso(0)),
+      env.DB.prepare("UPDATE supplier_links SET url = ?3, pid = ?4, src = 'sheet', state = '', state_by = '', eyes_at = '', eyes_note = '', checked_at = '' WHERE item_id = ?1 AND slot = ?2").bind(w.item_id, w.slot, u, splPid(u))]); out.by_hand++;
+  }
+  const dead = await all(
+    "SELECT l.* FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id WHERE l.state IN ('gone','nouk') AND l.state_by = 'eyes'" + (opt.item ? ' AND l.item_id = ?4' : ' AND ?4 = ?4') +
+    " AND (l.state_since < ?1 OR NOT EXISTS (SELECT 1 FROM supplier_links v WHERE v.item_id = l.item_id AND v.state = 'live')) AND EXISTS (SELECT 1 FROM items_api p WHERE p.item_id = l.item_id AND p.status = 'ACTIVE') " +
+    "AND EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.page_exists = 1 AND t.ship_uk = 1 AND t.qty > 0 AND t.note = '' AND t.picked_at = '' AND t.src IN ('same photo','photo check') AND t.found_at > ?2) " +
+    "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.old_pid = l.pid AND w.state = 'undone') " +
+    "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.slot = l.slot AND w.old_pid = l.pid AND w.state = 'held' AND w.at > ?3 AND NOT EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.note = '' AND t.found_at > w.at)) " +
+    "ORDER BY EXISTS (SELECT 1 FROM supplier_links v WHERE v.item_id = l.item_id AND v.state = 'live'), i.d28 DESC, l.item_id, l.slot LIMIT " + Math.max(1, Math.min(40, opt.limit || 8)), iso(2 * 3600000), iso(14 * 86400000), iso(86400000), String(opt.item || '0'));
+  for (const l of dead) {
+    if (Date.now() - t0 > 90000 || out.unanswered >= 4) break;
+    const r = (await supRows(env, l.item_id))[0]; if (!r) continue;
+    const i = l.slot - 1, shown = splPid(r.eff[i]); if (shown && shown !== l.pid) continue;   /* somebody changed it since the last collection */
+    const was = await aeWatchRead(env, l.pid, a);
+    if (was.exists === null || (was.exists && was.on_sale && was.ship_uk === null)) { out.unanswered++; continue; }
+    if (was.exists && was.on_sale && was.ship_uk === true) {
+      out.came_back++; if (!dry) await splFileReads(env, [{ item_id: l.item_id, slot: l.slot, exists: true, ship_uk: true, qty: was.stock, price: aeRange(was), title: was.title || '', note: 'AliExpress' }]); continue;
+    }
+    const others = await all('SELECT pid, eyes_meta FROM supplier_links WHERE item_id = ?1 AND slot != ?2', l.item_id, l.slot), stores = {}, not = {};
+    others.forEach(o => { not[o.pid] = 1; try { const m = JSON.parse(o.eyes_meta || '{}'); if (m.store) stores[m.store] = 1; } catch (e) {} }); r.eff.concat(r.under).forEach(u => { const p = splPid(u); if (p) not[p] = 1; }); not[l.pid] = 1;
+    for (const x of await all("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff') UNION SELECT new_pid AS pid FROM sup_swaps WHERE item_id = ?1 AND state != 'held'", l.item_id)) not[x.pid] = 1;
+    const alts = (await all("SELECT * FROM supplier_alts WHERE item_id = ?1 AND page_exists = 1 AND ship_uk = 1 AND qty > 0 AND note = '' AND picked_at = '' AND src IN ('same photo','photo check') AND found_at > ?2", l.item_id, iso(14 * 86400000))).filter(x => !not[x.pid])
+      .sort((x, y) => y.passes - x.passes || ((supRefOf(x.price) || {}).price || 99999) - ((supRefOf(y.price) || {}).price || 99999)).slice(0, 5);
+    const ref = supRefOf(l.eyes_price), good = [], no = []; let silent = 0;
+    for (const x of alts) { const f = await aeWatchRead(env, x.pid, a); if (f.exists === null) { silent++; continue; } const w = supNo(r, f, ref) || supLoss(r, f); if (w) no.push(w); else good.push(Object.assign(f, { bar: f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 ? 1 : 0, src: x.src })); }
+    good.sort((x, y) => y.bar - x.bar || (stores[x.store] ? 1 : 0) - (stores[y.store] ? 1 : 0) || supCost(x) - supCost(y));
+    const f = good[0], at = new Date().toISOString(), row = { item_id: l.item_id, slot: l.slot, title: r.title, image: r.image, our_price: r.price, sold: r.sold, old: l.pid, old_state: l.state, old_price: l.eyes_price };
+    if (!f) {
+      if (silent) { out.unanswered++; continue; }
+      const say = no[0] || 'no other supplier left'; out.held++; out.list.push(Object.assign(row, { held: say }));
+      if (!dry) await env.DB.batch([env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state = 'held'").bind(l.item_id, l.slot),
+        env.DB.prepare("INSERT INTO sup_swaps (at, item_id, account, slot, state, old_pid, old_url, old_state, old_since, say) VALUES (?1,?2,?3,?4,'held',?5,?6,?7,?8,?9)").bind(at, l.item_id, r.account || '', l.slot, l.pid, l.url, l.state, l.state_since || '', say)]);
+      continue;
+    }
+    const url = 'https://www.aliexpress.com/item/' + f.pid + '.html', price = aeRange(f) + (f.ship > 0 ? ' + \u00a3' + Number(f.ship).toFixed(2) + ' delivery' : '');
+    out.list.push(Object.assign(row, { new: f.pid, new_title: f.title, new_img: f.img, new_price: price, store: f.store, bar: f.bar, src: f.src }));
+    if (dry) { out.switched++; continue; }
+    /* only while the slot still holds what was read above: a person who changes it in this second wins */
+    const put = await env.DB.prepare('INSERT INTO sourcing (item_id, account, s' + l.slot + ", updated_by, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now')) ON CONFLICT(item_id) DO UPDATE SET s" + l.slot + " = ?3, updated_by = ?4, updated_at = datetime('now') WHERE COALESCE(sourcing.s" + l.slot + ", '') = ?5")
+      .bind(l.item_id, String(r.account || ''), url, SUP_SWAP_BY, r['s' + l.slot] || '').run();
+    if (!(put && put.meta && put.meta.changes)) { out.list.pop(); continue; }
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state = 'held'").bind(l.item_id, l.slot),
+      env.DB.prepare("INSERT INTO sup_swaps (at, item_id, account, slot, state, old_pid, old_url, old_own, old_state, old_since, old_price, under_pid, new_pid, new_url, new_title, new_img, new_price, new_store, say) VALUES (?1,?2,?3,?4,'switched',?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)")
+        .bind(at, l.item_id, r.account || '', l.slot, l.pid, l.url, r['s' + l.slot] || '', l.state, l.state_since || '', l.eyes_price || '', splPid(r.under[i]), f.pid, url, String(f.title || '').slice(0, 160), f.img || '', price, String(f.store || '').slice(0, 80), !was.exists ? 'AliExpress no longer has it' : !was.on_sale ? 'taken off sale by the seller' : 'not delivered to the UK'),
+      env.DB.prepare("INSERT INTO supplier_links (item_id, slot, url, pid, src, state, state_by, state_since, checked_at, checks, gone_runs, page_title, eyes_at, eyes_exists, eyes_ship_uk, eyes_qty, eyes_price, eyes_note, eyes_meta) VALUES (?1,?2,?3,?4,'portal','live','eyes',?5,'',0,0,?6,?5,1,1,?7,?8,'AliExpress',?9) " +
+        "ON CONFLICT(item_id, slot) DO UPDATE SET url=excluded.url, pid=excluded.pid, src=excluded.src, state=excluded.state, state_by=excluded.state_by, state_since=excluded.state_since, checked_at='', checks=0, gone_runs=0, back_at='', back_qty=-1, back_slot_note='', page_title=excluded.page_title, eyes_at=excluded.eyes_at, eyes_exists=1, eyes_ship_uk=1, eyes_qty=excluded.eyes_qty, eyes_price=excluded.eyes_price, eyes_note=excluded.eyes_note, eyes_meta=excluded.eyes_meta, last_error=''")
+        .bind(l.item_id, l.slot, url, f.pid, at, String(f.title || '').slice(0, 120), f.stock, aeRange(f), JSON.stringify({ rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, delivery: haSupShip(f), ship: f.ship, by: 'api' }).slice(0, 600)),
+      env.DB.prepare('UPDATE supplier_alts SET picked_at = ?3 WHERE item_id = ?1 AND pid = ?2').bind(l.item_id, f.pid, at),
+      env.DB.prepare("UPDATE sup_finds SET state = 'spare', say = 'ran out, another supplier took its place' WHERE item_id = ?1 AND pid = ?2 AND state = 'filled'").bind(l.item_id, l.pid),
+      env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'SOURCING_SAVED', ?2, ?3, ?4, datetime('now'))").bind(SUP_SWAP_BY, l.item_id + ':s' + l.slot, String(l.url).slice(0, 200), url)]);
+    await splEvent(env, l.item_id, l.slot, url, l.state, 'live', f.stock, 'auto', 'SWITCHED \u00b7 replaced ' + String(l.url).slice(0, 90)); out.switched++;
+  }
+  if (!dry && (out.switched || out.held || out.came_back || out.by_hand)) HOTMEM.delete('spl:board');
+  out.ms = Date.now() - t0; return out;
+}
+/* "Put back": the listing has its old link again, and that link is never switched by itself any more */
+async function supSwapUndo(env, id, who) {
+  await ensureSupplierLinkSchema(env); await huntSourcingSchema(env);
+  const w = await env.DB.prepare("SELECT * FROM sup_swaps WHERE id = ?1 AND state = 'switched'").bind(Number(id) || 0).first(); if (!w) throw new Error('SAY: that switch is not open any more');
+  const at = new Date().toISOString(), u = await env.DB.prepare('UPDATE sourcing SET s' + w.slot + " = ?2, updated_by = ?3, updated_at = datetime('now') WHERE item_id = ?1 AND s" + w.slot + ' = ?4').bind(w.item_id, w.old_own, who, w.new_url).run();
+  if (!(u && u.meta && u.meta.changes)) throw new Error('SAY: link ' + w.slot + ' of this listing was changed after the switch, so it is left as it is');
+  await env.DB.batch([env.DB.prepare("UPDATE sup_swaps SET state = 'undone', ended_at = ?2, ended_by = ?3 WHERE id = ?1").bind(w.id, at, who),
+    env.DB.prepare("UPDATE supplier_links SET url = ?3, pid = ?4, src = 'portal', state = ?5, state_by = 'eyes', state_since = ?6, eyes_at = '', eyes_note = '', eyes_meta = '', eyes_qty = -1, eyes_price = ?7, page_title = '', checked_at = '' WHERE item_id = ?1 AND slot = ?2").bind(w.item_id, w.slot, w.old_url, w.old_pid, w.old_state, w.old_since, w.old_price),
+    env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'SOURCING_SAVED', ?2, ?3, ?4, datetime('now'))").bind(who, w.item_id + ':s' + w.slot, w.new_url, w.old_url)]);
+  await splEvent(env, w.item_id, w.slot, w.old_url, 'live', w.old_state, -1, 'pick', 'PUT BACK by ' + String(who).slice(0, 60)); HOTMEM.delete('spl:board');
+  return { item_id: w.item_id, slot: w.slot, url: w.old_url };
+}
 /* the standing watch (every 15 minutes): re-collect the selling set every 6 hours; read the links that are due —
    never-read first, then links of listings in trouble every 2 hours, then everything else once a day */
 async function supplierLinkWatch(env) {
@@ -4276,6 +4372,7 @@ async function splBoard(env) {
   /* the alternatives the reader found (14 days), those that pass the bar first */
   const alts = await env.DB.prepare("SELECT * FROM supplier_alts WHERE found_at >= ?1 ORDER BY passes DESC, choice DESC, sold DESC").bind(new Date(Date.now() - 14 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
   const altByItem = {}; for (const a of (alts.results || [])) (altByItem[a.item_id] = altByItem[a.item_id] || []).push(a);
+  const swByItem = {}; for (const w of ((await env.DB.prepare("SELECT id, at, item_id, slot, state, old_url, old_pid, old_price, old_since, new_url, new_pid, new_title, new_price, new_store, say, ended_at, ended_by FROM sup_swaps ORDER BY id DESC LIMIT 2000").all().catch(() => ({ results: [] }))).results || [])) (swByItem[w.item_id] = swByItem[w.item_id] || []).push(w);
   const runs = await env.DB.prepare('SELECT * FROM supplier_reader_runs ORDER BY id DESC LIMIT 24').all().catch(() => ({ results: [] }));
   const lastRun = (runs.results || [])[0] || null;
   const keySet = !!String(env.SUPPLIER_READER_KEY || '') || (await tfFlag(env, 'supplier_reader_key', '')) !== '';
@@ -4299,6 +4396,7 @@ async function splBoard(env) {
     else kind = 'unchecked';
     return { item_id: it.item_id, account: it.account, title: it.title, image: it.image, status: it.status, d7: it.d7, d28: it.d28, d90: it.d90, per_week: Math.round(it.d28 / 4 * 100) / 100, last_sale: it.last_sale, last_ali_order: it.last_ali_order,
       links, kind, back: back ? { slot: back.slot, at: back.back_at, qty: back.back_qty, note: back.back_note } : null, events: (evByItem[it.item_id] || []).slice(0, 12),
+      swaps: (swByItem[it.item_id] || []).filter(w => w.state !== 'held').slice(0, 12), held: (swByItem[it.item_id] || []).filter(w => w.state === 'held' && dead.some(l => l.pid === w.old_pid)).map(w => ({ slot: w.slot, say: w.say, at: w.at })),
       alts: itAlts, alts_pass: itAlts.filter(a => a.passes).length,
       alts_ok: dead.length ? itAlts.filter(a => a.pid !== '0' && a.exists === 1 && a.ship_uk === 1 && a.qty > 0 && !a.note && !a.picked_at).length : 0 };
   });
@@ -4310,7 +4408,7 @@ async function splBoard(env) {
   const dayAgo = new Date(Date.now() - 86400000).toISOString().replace('T', ' ').slice(0, 19);
   const reader = { key_set: keySet, last_run: lastRun ? { started: lastRun.started, ended: lastRun.ended, read: lastRun.nread, filed: lastRun.filed, back: lastRun.back, alts: lastRun.alts, pages: lastRun.pages, paused: lastRun.paused, note: lastRun.note, version: lastRun.version } : null,
     runs_24h: (runs.results || []).filter(r => String(r.started || '').replace('T', ' ') >= dayAgo).length, read_24h: (runs.results || []).filter(r => String(r.started || '').replace('T', ' ') >= dayAgo).reduce((s, r) => s + (Number(r.nread) || 0), 0) };
-  return { list, counts, links: (lks.results || []).length, checked, eyes, last_check: lastCheck, last_eyes: lastEyes, collected_at: st ? st.cursor : '', reader, at: new Date().toISOString() };
+  return { list, counts, links: (lks.results || []).length, checked, eyes, last_check: lastCheck, last_eyes: lastEyes, collected_at: st ? st.cursor : '', reader, auto_switch: await supSwapOn(env), at: new Date().toISOString() };
 }
 async function ttBoardBase(env, rules, from, to, account) {
   await ensureOrderBookSchema(env);
@@ -54369,6 +54467,21 @@ const ROUTES = {
       if (p.redo) { await ensureSupplierLinkSchema(ctx.env); const q = await ctx.env.DB.prepare('UPDATE sup_tries SET answered = 0 WHERE left_n > 0').run(); return { again: q && q.meta ? q.meta.changes : -1 }; }
       if (p.alts) { await ensureSupplierLinkSchema(ctx.env); HOTMEM.delete('spl:board'); return (await aeOn(ctx.env)) ? splAltRound(ctx.env, Math.max(1, Math.min(6, Number(p.alts) || 3)), Date.now() - 130000, String(p.item_id || '').replace(/\D/g, '') || undefined) : { off: 1 }; }
       return supFill(ctx.env, { limit: Math.max(1, Math.min(6, Number(p.limit) || 4)), item: String(p.item_id || '').replace(/\D/g, '') || undefined });
+    },
+  },
+  /* dead links that switch by themselves: Management sets it on or off, looks at what would be switched ({ preview: 1 }) or runs one round; the pickers' roles may put a link back */
+  supSwap: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (p.undo) { if (!ctx.user.super && ['Management', 'Ops Head', 'Admin', 'Team Lead'].indexOf(ctx.user.role) < 0) throw new AuthError('auth'); return supSwapUndo(ctx.env, p.undo, String(ctx.email || '')); }
+      if (!aeCan(ctx.user)) throw new Error('SAY: only Management can change this');
+      if (p.set === 'on' || p.set === 'off') {
+        await ctx.env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('sup_swap', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(p.set).run();
+        await ctx.env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'SUPPLIER_SWITCH_SET', 'sup_swap', '', ?2, datetime('now'))").bind(ctx.email, p.set).run().catch(() => {});
+        HOTMEM.delete('spl:board'); return { auto_switch: p.set === 'on' };
+      }
+      if (!p.preview && !p.run) return { auto_switch: await supSwapOn(ctx.env) };
+      const a = await aeOn(ctx.env); if (!a) throw new Error('SAY: no AliExpress account is connected');
+      return supSwapRound(ctx.env, a, { preview: !!p.preview, item: String(p.item_id || '').replace(/\D/g, '') || undefined, limit: Number(p.limit) || 8 });
     },
   },
   sourcingSave: {

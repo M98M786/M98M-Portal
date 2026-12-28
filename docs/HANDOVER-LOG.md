@@ -3473,3 +3473,15 @@ command centre.
   too, so the pick shows on every page.
 - **Sourcing links page:** cards for all 3 links / found / not searched, a "Fewer than 3 links" view, "found" tag. `supFillRun` = by hand, Management.
 - `ADTOOL_SCHEMA_VERSION` 2026-12-28.3 (`sup_finds`, `sup_tries`), step filled.
+
+## 2026-12-28 · WINDOWS · Dead supplier links switch by themselves
+
+- **Owner:** "Replace them itself. I make dead links switch to the best usable alternative, with the old link kept on record."
+- **`supSwapRound`** runs at the end of every `splApiWatch` round (up to eight links), only while `portal_config.sup_swap` = `on` (On / Off on Supplier
+  problems, Management). Dead = `gone` / `nouk` on AliExpress's word for two hours, or at once with no live link left; the link and the alternatives are read
+  again right before. Refused: `supNo` (against the old link's last price) and `supLoss` (the hunters' calculator, no advertising, below zero). Order: the bar
+  (4.9 / 5,000 / 500), another store, cheapest with delivery. Only `same photo` and `photo check` alternatives.
+- **Record:** `sup_swaps` (old link, why, when, new link). `held` = could not be switched, with the reason; tried again after a day or on a new alternative.
+  `Put back` (`supSwapUndo`) restores the old link, which is then never switched by itself. A link written later in the sheet or on the hunt takes the slot
+  back (`by_hand`). It writes `sourcing`, so every page shows the new link; `audit` and `supplier_events` carry it too.
+- Action `supSwap`: `{set}`, `{preview:1}` (writes nothing), `{run:1}`, `{undo:id}`. `ADTOOL_SCHEMA_VERSION` 2026-12-28.4, step filled.
