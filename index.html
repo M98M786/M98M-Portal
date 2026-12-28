@@ -748,7 +748,7 @@ var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffE
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
-  'lhDesk','lhBrief','lhDecide','lhSupplierSave',
+  'lhDesk','lhBrief','lhDecide','lhSupplierSave','aeLive',
   /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
   'mkBoard','mkApply','mkRun','mkHold','mkMarket',
   /* 28 Dec 2026: the AliExpress connection */
@@ -980,7 +980,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000, huntSuppliers: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000, huntSuppliers: 30000, aeLive: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1113,7 +1113,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1221';
+var BUILD = '20261228-1233';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -34938,9 +34938,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Main portal: in the pinned pages of the management accounts.' ] }
       ] },
 
-    { key: 'priceDesk', label: 'Price revision', checked: '22 Dec 2026',
+    { key: 'priceDesk', label: 'Price revision', checked: '28 Dec 2026',
       detail: [
         { h: 'Making the call on a row', items: [
+          'A listing with no cost on the Main Sheet, on its orders or on its hunt is judged on supplier 1\u2019s <b>AliExpress price now</b> (28 December); before, it was the old price written inside the link. A product that is gone gives no cost.',
           '<b>Neutral negative</b> \u2192 the price itself is wrong. Revise or end; advertising cannot save it.',
           '<b>Neutral positive, with-ads negative</b> \u2192 with CPC at \u00a32 or more a unit the desk says <b>Ads too high</b>, an advertising decision. With CPC under \u00a32 a unit it says <b>Raise price</b>.',
           '<b>Cost moved into red or critical</b> \u2192 check Supplier sourcing for a cheaper live supplier before revising the price.',
@@ -35003,16 +35004,22 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'An order can be read only through the AliExpress account that <b>placed</b> it, so every account the team buys with has to be connected.',
           'The App Secret and the permissions are stored <b>sealed</b> in the Engine\u2019s own settings table. They are in no backup and no page shows them.',
           '<b>Remove</b> deletes the permission from the portal; the AliExpress account itself is not touched.' ] },
+        { h: 'Where its data stands in the portal', items: [
+          '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
+          'One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.',
+          'Nothing beside a link means AliExpress did not answer about it. Nothing is guessed.',
+          '<b>Product Hunt</b>, <b>Hunting Intelligence</b> and <b>Supplier problems</b> read through it too. The office Chrome reads AliExpress only while no account is connected.',
+          'What we <b>paid</b> still comes from the order books and the Main Sheet; the connection does not replace it.'] },
         { h: 'If something looks wrong', items: [
           'AliExpress did not bring you back \u2192 paste the address of the page it left you on into the small box under Connect.',
           'An account shows Stopped \u2192 press Connect again on its row.',
           '\u201cThe stored secret can no longer be opened\u201d \u2192 the Engine\u2019s own key was changed; store the App Secret and connect the accounts again.' ] }
       ] },
 
-    { key: 'supplierDesk', label: 'Supplier sourcing', checked: '22 Dec 2026',
+    { key: 'supplierDesk', label: 'Supplier sourcing', checked: '28 Dec 2026',
       detail: [
         { h: 'Judging a supplier row', items: [
-          'A page that loads proves <b>nothing</b> \u2014 AliExpress keeps the page of a product that is gone. The office reader is the only real test.',
+          'A page that loads proves <b>nothing</b> \u2014 AliExpress keeps the page of a product that is gone. The figures beside the link come from the AliExpress connection and are the test.',
           'Cost moved 30p+ since yesterday \u2192 it is counted on the board; from 50p it is red, from \u00a31 critical, and worth revising the price.',
           'No supplier anywhere on a listing that sells \u2192 that is the worst case on the page; it is sorted by 30-day sales for that reason.',
           'An account sending no costs <b>and</b> no buying links for 14 days \u2192 its order book is not connected. A processor who is behind shows as <b>costs behind</b> instead.',
@@ -35464,7 +35471,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Folding by title is deliberate: a duplicated listing carries a different id per shop.' ] }
       ] },
 
-    { key: 'productSourcing', label: 'Product sourcing & profit', checked: '22 Dec 2026',
+    { key: 'productSourcing', label: 'Product sourcing & profit', checked: '28 Dec 2026',
       detail: [
         { h: 'What to settle before you leave the page', items: [
           'Is the main supplier still live, and at what cost today?',
@@ -36221,7 +36228,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Sold counts', 'eBay\u2019s own counter. A listing with options has <b>every option added up</b> (until 24 December only one option was counted). <b>120 are read each hour</b> \u2014 44 at minute 13 and 76 at minute 47, about 2,880 a day (it was 44 an hour until 25 December). 4 in 10 are second readings, which turn a count into a measured pace; the rest are first readings. <b>Since 25 December they follow eBay\u2019s own search ranking</b>: of listings in the first 30 places of a search, more than half had sold 5 or more; of unranked listings under 15 days old, 2 in 3,493 had.'],
           ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] },
         { h: 'How the supplier is found \u2014 the picture search', items: [
-          'Since 28 December the Engine asks AliExpress itself, through the company\u2019s <b>AliExpress connection</b>: the listing\u2019s eBay photo is searched, each find is read live, and a find that carries the very same photo (0.99 of 1, at most 3% of the picture different) is the identical supplier. Its own cover photo is then searched too, which brings the other sellers of the same thing. Up to 4 listings every 10 minutes. The identical suppliers on the board are read again once a day for price, stock and delivery.',
+          'Since 28 December the Engine asks AliExpress itself, through the company\u2019s <b>AliExpress connection</b>: the listing\u2019s eBay photo is searched, each find is read live, and a find that carries the very same photo (0.99 of 1, at most 3% of the picture different) is the identical supplier. Its own cover photo is then searched too, which brings the other sellers of the same thing. Up to 4 listings every 10 minutes. The first 4 look-alikes with another photo go to the automatic photo check and give no cost until it says Same. The identical suppliers on the board are read again once a day for price, stock and delivery.',
           'The lines below on the office Chrome hold only while no AliExpress account is connected.',
           'The reader in Hasib\u2019s signed-in Chrome drops the eBay photo on the camera box of AliExpress\u2019s search bar \u2014 AliExpress\u2019s own search by image \u2014 and reads the first results.',
           'Each result\u2019s photo is compared with the eBay photo. Two proofs make a supplier <b>identical</b>, and only an identical supplier gives a cost (owner, 25 December): <b>Confirmed by eye</b> \u2014 a person looked at the two photos and pressed Same product, or the automatic photo check compared them and was sure; <b>Same photo</b> \u2014 the two pictures are under 12% apart, so the seller is using the supplier\u2019s own photo.',
@@ -48192,10 +48199,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       (cost.paid_avg_180d ? row('Paid on orders · 180d avg', prM(cost.paid_avg_180d), cost.source === 'orders 180d' ? 'big' : '') : '') +
       ((cost.paid_costs_seen || []).length ? row('Costs actually paid', (cost.paid_costs_seen || []).map(function (x) { return prM(x.cost) + '×' + x.orders; }).join(', '), '', 'per unit, last 30 days of orders') : '') +
       (cost.hunt_source_price ? row('Hunter\'s source price', esc(prS(cost.hunt_source_price)), cost.source === 'hunt' ? 'big' : '', 'from the hunt form') : '') +
-      (cost.link_price ? row('Price in the sourcing link', prM(cost.link_price), cost.source === 'link' ? 'big' : '', 'AliExpress price carried in the link') : '') +
+      (cost.link_price ? row('AliExpress price now', prM(cost.link_price), cost.source === 'link' ? 'big' : '', 'supplier 1, read from AliExpress') : '') +
       row('Used for the verdict', cost.used ? prM(cost.used) : '—', 'tot', cost.source ? 'source: ' + cost.source : '') + '</div>';
     h += '<div class="pr-blk"><h3>Order (sourcing) links</h3>' +
-      ((d.links || []).length ? (d.links || []).map(function (l, i) { return '<div class="r"><span>Supplier ' + (i + 1) + '<em>' + esc(prS(l.src)) + (l.price ? ' · £' + Number(l.price).toFixed(2) + ' in the link' : '') + '</em></span><b><a href="' + esc(prS(l.url)) + '" target="_blank" rel="noopener noreferrer">open link</a></b></div>'; }).join('') : '<div class="pr-sub">no link anywhere — not on the Main Sheet, the go-live record or the hunt</div>') +
+      ((d.links || []).length ? (d.links || []).map(function (l, i) { return '<div class="r"><span>Supplier ' + (i + 1) + '<em>' + esc(prS(l.src)) + '' + '</em></span><b><a href="' + esc(prS(l.url)) + '" target="_blank" rel="noopener noreferrer">open link</a></b></div>'; }).join('') : '<div class="pr-sub">no link anywhere — not on the Main Sheet, the go-live record or the hunt</div>') +
       (d.hunt && d.hunt.temu ? '<div class="r"><span>Temu</span><b><a href="' + esc(prS(d.hunt.temu)) + '" target="_blank" rel="noopener noreferrer">open link</a></b></div>' : '') +
       (d.sourcing_saved_by ? '<div class="pr-sub" style="margin-top:4px">portal links saved by ' + esc(prS(d.sourcing_saved_by).split('@')[0]) + ' · ' + prWhen(d.sourcing_saved_at) + '</div>' : '') +
       (it.sheet_campaign || it.sheet_campaign_type ? '<div class="pr-sub" style="margin-top:4px">Main Sheet campaign: ' + esc(prS(it.sheet_campaign_type)) + (it.sheet_campaign ? ' · ' + esc(prS(it.sheet_campaign)) : '') + '</div>' : '') +
@@ -48424,7 +48431,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       links.forEach(function (l, i) {
         h += '<div class="sp-sup' + (i === 0 ? ' cur' : '') + '"><div class="t">Supplier ' + (i + 1) +
           (names[i] ? ' · ' + esc(spS(names[i]).slice(0, 36)) : '') +
-          (l.price ? ' <span class="sp-tag ok">' + spM(l.price) + ' in the link</span>' : '') + '</div>' +
+          '</div>' +
           spLink(l.url, spS(l.url).replace(/^https?:\/\//, '').slice(0, 56) + '…') +
           '<div class="sp-sub">from the ' + esc(spS(l.src)) + '</div></div>';
       });
@@ -48444,7 +48451,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ((cost.paid_costs_seen || []).length ? spRow('Prices we have really paid',
         (cost.paid_costs_seen || []).map(function (x) { return spM(x.cost) + ' ×' + x.orders; }).join(', '), '', 'per unit, from the order book') : '') +
       (cost.hunt_source_price ? spRow('The hunter’s source price', esc(spS(cost.hunt_source_price)), '', 'typed when the product was found') : '') +
-      (cost.link_price ? spRow('Price inside the buying link', spM(cost.link_price), '', 'AliExpress carries it in the link itself') : '') +
+      (cost.link_price ? spRow('AliExpress price now', spM(cost.link_price), '', 'supplier 1, read from AliExpress') : '') +
       '</div>';
 
     /* ---- 3. what it earns ---- */
@@ -56244,7 +56251,7 @@ function saveSchedule() {
       h += '<div>' + sdLink(s.url, sdHost(s.url) + (s.ali_item ? ' · ' + s.ali_item : '')) + dup + '</div>' +
         '<div class="cost">' + (s.cost_now ? sdM(s.cost_now) : '—') + (s.cost_now_source ? '<small>' + esc(s.cost_now_source) + '</small>' : '') + '</div>' +
         '<div class="f">Used on <b>' + s.orders_via + '</b> of the last ' + (d.orders || []).length + ' orders' + (s.paid_via ? ' · paid <b>' + sdM(s.paid_via) + '</b> a unit' : '') + (s.last_used ? ' · last ' + esc(s.last_used) : '') + '</div>' +
-        (s.link_price ? '<div class="f">price carried in the link <b>' + sdM(s.link_price) + '</b></div>' : '') + '</div>';
+        '</div>';
     }
     h += '</div>';
     if ((d.untracked || []).length) {
@@ -62794,6 +62801,63 @@ function saveSchedule() {
     },
     init: function () { $('vrRefresh').onclick = load; load(); },
   };
+})();
+
+/* ---------- view-zz-aliLive.js ---------- */
+/* view-zz-aliLive.js — 28 Dec 2026 (owner: "wherever AliExpress data stands in the portal it comes from this one source").
+ * Beside every AliExpress PRODUCT link on any page stands what AliExpress says about it now: price, sold out, gone, does it come
+ * to the UK. One place writes it (the Engine's ae_products, through the AliExpress connection), this file only shows it, so no
+ * two pages can differ. A link is asked about when it comes on screen, never before. What AliExpress did not answer is left
+ * blank, never guessed. */
+(function () {
+  'use strict';
+  VIEW_CSS.push('.ael{display:inline-block;margin:0 0 0 6px;font-size:11px;font-weight:700;line-height:1.35;color:var(--text-3);white-space:nowrap;vertical-align:baseline}.ael.no{color:var(--bad)}');
+  var KNOWN = {}, ASK = {}, timer = 0, sending = false, SKIP = { huntIntel: 1, aliConnect: 1, hunting: 1 };
+  function key() { return String(location.hash || '').replace(/^#/, '').split(/[/?]/)[0]; }
+  function pidOf(a) { var m = String(a.getAttribute('href') || '').match(/^https?:\/\/(?:[\w-]+\.)*aliexpress\.(?:com|us)\/(?:.*\/)?(?:item|i)\/(\d{8,20})/i); return m ? m[1] : ''; }
+  function gbp(n) { return '£' + Number(n).toFixed(2); }
+  function face(r) {
+    if (!r) { return null; }
+    var when = typeof fmtPkt === 'function' ? fmtPkt(r.at, true) : '';
+    var tip = 'AliExpress' + (when ? ', read ' + when : '') + (r.title ? ' · ' + r.title : '') + (r.rating > 0 ? ' · ' + r.rating + '★' : '') + (r.sold_text ? ' · ' + r.sold_text + ' sold' : '');
+    if (!r.on_sale) { return { t: 'not on AliExpress any more', no: 1, tip: tip }; }
+    var p = r.price > 0 ? gbp(r.price) + (r.price_to > r.price ? '–' + gbp(r.price_to) : '') : '';
+    if (r.stock === 0) { return { t: (p ? p + ' · ' : '') + 'sold out', no: 1, tip: tip }; }
+    if (r.ship_uk === 0) { return { t: (p ? p + ' · ' : '') + 'not to the UK', no: 1, tip: tip }; }
+    return { t: p + (r.ship_uk === 1 ? (r.ship > 0 ? ' + ' + gbp(r.ship) + ' delivery' : ' · free delivery') + (r.days ? ' · ' + r.days + ' days' : '') : ''), tip: tip };
+  }
+  function put(a, pid) {
+    var f = face(KNOWN[pid]); if (!f || !f.t || !a.isConnected) { return; }
+    var n = a.nextElementSibling; if (!n || !n.classList.contains('ael')) { n = document.createElement('span'); a.insertAdjacentElement('afterend', n); }
+    n.className = 'ael' + (f.no ? ' no' : ''); n.textContent = f.t; n.title = f.tip;
+  }
+  function paint() { Array.prototype.forEach.call(document.querySelectorAll('a[data-ael]'), function (a) { put(a, a.getAttribute('data-ael')); }); }
+  function send() {
+    timer = 0; if (sending) { return; }
+    var l = Object.keys(ASK).slice(0, 60); if (!l.length) { return; }
+    l.forEach(function (p) { delete ASK[p]; }); sending = true;
+    api('aeLive', { pids: l }).then(function (d) {
+      Object.keys((d && d.items) || {}).forEach(function (p) { KNOWN[p] = d.items[p]; });
+      ((d && d.waiting) || []).forEach(function (p) { if (document.querySelector('a[data-ael="' + p + '"]')) { ASK[p] = 1; } });
+      paint();
+    }).catch(function () { /* nothing is shown rather than a guess */ }).then(function () { sending = false; if (Object.keys(ASK).length && !timer) { timer = setTimeout(send, 400); } });
+  }
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) { return; }
+      io.unobserve(e.target); var p = e.target.getAttribute('data-ael');
+      if (KNOWN[p]) { put(e.target, p); } else { ASK[p] = 1; if (!timer) { timer = setTimeout(send, 250); } }
+    });
+  }, { rootMargin: '120px' }) : null;
+  function scan() {
+    if (!io || SKIP[key()]) { return; }
+    Array.prototype.forEach.call(document.querySelectorAll('a[href*="aliexpress."]:not([data-ael])'), function (a) {
+      var p = pidOf(a); a.setAttribute('data-ael', p); if (p) { io.observe(a); }
+    });
+  }
+  var wait = 0;
+  function soon() { if (!wait) { wait = setTimeout(function () { wait = 0; scan(); }, 300); } }
+  if ('MutationObserver' in window && document.body) { new MutationObserver(soon).observe(document.body, { childList: true, subtree: true }); soon(); }
 })();
 
 /* ---------- view-zz-csTools.js ---------- */

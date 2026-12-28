@@ -165,7 +165,7 @@
       h += '<div>' + sdLink(s.url, sdHost(s.url) + (s.ali_item ? ' · ' + s.ali_item : '')) + dup + '</div>' +
         '<div class="cost">' + (s.cost_now ? sdM(s.cost_now) : '—') + (s.cost_now_source ? '<small>' + esc(s.cost_now_source) + '</small>' : '') + '</div>' +
         '<div class="f">Used on <b>' + s.orders_via + '</b> of the last ' + (d.orders || []).length + ' orders' + (s.paid_via ? ' · paid <b>' + sdM(s.paid_via) + '</b> a unit' : '') + (s.last_used ? ' · last ' + esc(s.last_used) : '') + '</div>' +
-        (s.link_price ? '<div class="f">price carried in the link <b>' + sdM(s.link_price) + '</b></div>' : '') + '</div>';
+        '</div>';
     }
     h += '</div>';
     if ((d.untracked || []).length) {

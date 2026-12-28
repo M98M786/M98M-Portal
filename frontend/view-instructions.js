@@ -789,9 +789,10 @@
           'Main portal: in the pinned pages of the management accounts.' ] }
       ] },
 
-    { key: 'priceDesk', label: 'Price revision', checked: '22 Dec 2026',
+    { key: 'priceDesk', label: 'Price revision', checked: '28 Dec 2026',
       detail: [
         { h: 'Making the call on a row', items: [
+          'A listing with no cost on the Main Sheet, on its orders or on its hunt is judged on supplier 1\u2019s <b>AliExpress price now</b> (28 December); before, it was the old price written inside the link. A product that is gone gives no cost.',
           '<b>Neutral negative</b> \u2192 the price itself is wrong. Revise or end; advertising cannot save it.',
           '<b>Neutral positive, with-ads negative</b> \u2192 with CPC at \u00a32 or more a unit the desk says <b>Ads too high</b>, an advertising decision. With CPC under \u00a32 a unit it says <b>Raise price</b>.',
           '<b>Cost moved into red or critical</b> \u2192 check Supplier sourcing for a cheaper live supplier before revising the price.',
@@ -854,16 +855,22 @@
           'An order can be read only through the AliExpress account that <b>placed</b> it, so every account the team buys with has to be connected.',
           'The App Secret and the permissions are stored <b>sealed</b> in the Engine\u2019s own settings table. They are in no backup and no page shows them.',
           '<b>Remove</b> deletes the permission from the portal; the AliExpress account itself is not touched.' ] },
+        { h: 'Where its data stands in the portal', items: [
+          '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
+          'One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.',
+          'Nothing beside a link means AliExpress did not answer about it. Nothing is guessed.',
+          '<b>Product Hunt</b>, <b>Hunting Intelligence</b> and <b>Supplier problems</b> read through it too. The office Chrome reads AliExpress only while no account is connected.',
+          'What we <b>paid</b> still comes from the order books and the Main Sheet; the connection does not replace it.'] },
         { h: 'If something looks wrong', items: [
           'AliExpress did not bring you back \u2192 paste the address of the page it left you on into the small box under Connect.',
           'An account shows Stopped \u2192 press Connect again on its row.',
           '\u201cThe stored secret can no longer be opened\u201d \u2192 the Engine\u2019s own key was changed; store the App Secret and connect the accounts again.' ] }
       ] },
 
-    { key: 'supplierDesk', label: 'Supplier sourcing', checked: '22 Dec 2026',
+    { key: 'supplierDesk', label: 'Supplier sourcing', checked: '28 Dec 2026',
       detail: [
         { h: 'Judging a supplier row', items: [
-          'A page that loads proves <b>nothing</b> \u2014 AliExpress keeps the page of a product that is gone. The office reader is the only real test.',
+          'A page that loads proves <b>nothing</b> \u2014 AliExpress keeps the page of a product that is gone. The figures beside the link come from the AliExpress connection and are the test.',
           'Cost moved 30p+ since yesterday \u2192 it is counted on the board; from 50p it is red, from \u00a31 critical, and worth revising the price.',
           'No supplier anywhere on a listing that sells \u2192 that is the worst case on the page; it is sorted by 30-day sales for that reason.',
           'An account sending no costs <b>and</b> no buying links for 14 days \u2192 its order book is not connected. A processor who is behind shows as <b>costs behind</b> instead.',
@@ -1315,7 +1322,7 @@
           'Folding by title is deliberate: a duplicated listing carries a different id per shop.' ] }
       ] },
 
-    { key: 'productSourcing', label: 'Product sourcing & profit', checked: '22 Dec 2026',
+    { key: 'productSourcing', label: 'Product sourcing & profit', checked: '28 Dec 2026',
       detail: [
         { h: 'What to settle before you leave the page', items: [
           'Is the main supplier still live, and at what cost today?',
@@ -2072,7 +2079,7 @@
           ['Sold counts', 'eBay\u2019s own counter. A listing with options has <b>every option added up</b> (until 24 December only one option was counted). <b>120 are read each hour</b> \u2014 44 at minute 13 and 76 at minute 47, about 2,880 a day (it was 44 an hour until 25 December). 4 in 10 are second readings, which turn a count into a measured pace; the rest are first readings. <b>Since 25 December they follow eBay\u2019s own search ranking</b>: of listings in the first 30 places of a search, more than half had sold 5 or more; of unranked listings under 15 days old, 2 in 3,493 had.'],
           ['Merged 19 Dec 2026', 'Hunting intelligence became tabs on this page; the old address redirects here.'] ] },
         { h: 'How the supplier is found \u2014 the picture search', items: [
-          'Since 28 December the Engine asks AliExpress itself, through the company\u2019s <b>AliExpress connection</b>: the listing\u2019s eBay photo is searched, each find is read live, and a find that carries the very same photo (0.99 of 1, at most 3% of the picture different) is the identical supplier. Its own cover photo is then searched too, which brings the other sellers of the same thing. Up to 4 listings every 10 minutes. The identical suppliers on the board are read again once a day for price, stock and delivery.',
+          'Since 28 December the Engine asks AliExpress itself, through the company\u2019s <b>AliExpress connection</b>: the listing\u2019s eBay photo is searched, each find is read live, and a find that carries the very same photo (0.99 of 1, at most 3% of the picture different) is the identical supplier. Its own cover photo is then searched too, which brings the other sellers of the same thing. Up to 4 listings every 10 minutes. The first 4 look-alikes with another photo go to the automatic photo check and give no cost until it says Same. The identical suppliers on the board are read again once a day for price, stock and delivery.',
           'The lines below on the office Chrome hold only while no AliExpress account is connected.',
           'The reader in Hasib\u2019s signed-in Chrome drops the eBay photo on the camera box of AliExpress\u2019s search bar \u2014 AliExpress\u2019s own search by image \u2014 and reads the first results.',
           'Each result\u2019s photo is compared with the eBay photo. Two proofs make a supplier <b>identical</b>, and only an identical supplier gives a cost (owner, 25 December): <b>Confirmed by eye</b> \u2014 a person looked at the two photos and pressed Same product, or the automatic photo check compared them and was sure; <b>Same photo</b> \u2014 the two pictures are under 12% apart, so the seller is using the supplier\u2019s own photo.',

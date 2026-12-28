@@ -3430,7 +3430,7 @@ command centre.
 - **Asked:** every page's AliExpress data from the one source, the old feeds disconnected, exact.
 - **The switch is `aeOn(env)`:** an AliExpress account with a valid permission. While there is one, the Engine reads and the office Chrome's
   queues (`supplierReaderQueue`, `hiReaderQueue`, the resident lane of `hiReaderNext`) are empty. Without one they fill again by themselves.
-- **Supplier problems:** `splApiWatch` inside `supplierLinkWatch` (every 15 minutes, up to 40 links). "Gone" and "no UK" are asked twice
+- **Supplier problems:** `splApiWatch` inside `supplierLinkWatch` (every 15 minutes, up to 70 links). "Gone" and "no UK" are asked twice
   (`aeWatchRead`). The reading is filed through `splFileReads` as before, so the board, the bells and the Price desk's figures follow. A
   listing with no live supplier is searched by its own photo, one a round (`splFileAlts`, the old route's body made a function).
 - **Hunting Intelligence:** `hiApiRound` every ten minutes: 4 listings by photo, a find with the same photo is filed with pd 0, then the
@@ -3438,3 +3438,16 @@ command centre.
   `hi_supplier_cands.read_at` (`ADTOOL_SCHEMA_VERSION` 2026-12-28.1). `hiPulse` no longer names the Chrome or its sign-in.
 - **Known:** AliExpress's connection counts fewer units sold than its page (4,000+ against 10,000+ on one product), so the 300+ and 5,000+
   bars are met a little later than by eye. Prices, ratings and stock agreed with the pages.
+
+## 2026-12-28 · WINDOWS · One AliExpress reading beside every supplier link, and the photo check gets its pairs again
+
+- **`ae_products`** (new table): the last reading of every product, written by `aeKeep` on every AliExpress product read, whoever asked. Pages
+  ask `aeLive` (60 a call; six are read live, the rest come back in `waiting`). `frontend/view-zz-aliLive.js` puts the answer beside every
+  AliExpress product link on every page, when the link comes on screen. Order links are not touched.
+- **The price inside a link is no longer used** where AliExpress has been read: `aeLinkCost` (Price desk, Supplier sourcing, Product sourcing).
+  The old text only picks which option's price, between the lowest and highest now. It stays the LAST fallback of `prJudge`: Main Sheet and paid
+  costs come first, as before.
+- **Hunting Intelligence:** on 14 listings with a proven supplier, AliExpress's picture search held that supplier among the first four in 9, always
+  with an edited photo, so `haPicSame` alone would have missed them. `hiApiRound` now reads the first four look-alikes live and files them for
+  the hourly photo check (`hi_eye.py`), no cost until it says Same; `hiSupReread` then asks their delivery first.
+- `ADTOOL_SCHEMA_VERSION` 2026-12-28.2.

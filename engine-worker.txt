@@ -1508,10 +1508,48 @@ async function aeShip(env, a, pid, skuId) {
 /* one product as a UK buyer meets it (aeFaceOf). opt.fresh asks AliExpress again; opt.a = the account, when known.
    A product AliExpress no longer has comes back as { exists: false }; no answer at all throws, and is never kept. */
 /* opt.ship === false = everything but the delivery (not_asked), one question less; aeShipTo adds it to such a reading. */
+/* ---- THE SHELF (28 Dec 2026): the last reading of every product the portal has asked about, one row each. Every page that
+   shows a supplier link shows this row, so no two pages can differ. Delivery that was not asked keeps what stood before. */
+async function aeKeep(env, f) {
+  try {
+    await env.DB.prepare("INSERT INTO ae_products (pid, at, on_sale, price, price_to, stock, ship_uk, ship, days, rating, sold_text, title) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(pid) DO UPDATE SET at = ?2, on_sale = ?3, " +
+      "price = ?4, price_to = ?5, stock = ?6, ship_uk = CASE WHEN ?7 >= 0 THEN ?7 ELSE ship_uk END, ship = CASE WHEN ?7 >= 0 THEN ?8 ELSE ship END, days = CASE WHEN ?7 >= 0 THEN ?9 ELSE days END, rating = ?10, sold_text = ?11, title = CASE WHEN ?12 != '' THEN ?12 ELSE title END")
+      .bind(String(f.pid), f.at, f.exists && f.on_sale ? 1 : 0, f.price || 0, f.price_to || f.price || 0, f.exists ? Number(f.stock) || 0 : 0, f.ship_uk === true ? 1 : f.ship_uk === false ? 0 : -1, f.ship || 0,
+        f.days_min !== null && f.days_min !== undefined && f.days_max ? f.days_min + '\u2013' + f.days_max : '', f.rating || 0, String(f.sold_text || '').slice(0, 20), String(f.title || '').slice(0, 200)).run();
+    const h = HOTMEM.get('ae:shelf'); if (h) h.v[String(f.pid)] = { price: f.exists && f.on_sale ? f.price || 0 : 0, price_to: f.price_to || 0, on: f.exists && f.on_sale ? 1 : 0, at: f.at };
+  } catch (e) { /* the reading itself still answers whoever asked */ }
+}
+async function aeShelf(env) {
+  const h = HOTMEM.get('ae:shelf'); if (h && Date.now() - h.at < 600000) return h.v;
+  const v = {}; for (const r of ((await env.DB.prepare('SELECT pid, price, price_to, on_sale, at FROM ae_products').all().catch(() => ({ results: [] }))).results || [])) v[r.pid] = { price: r.on_sale ? r.price : 0, price_to: r.price_to, on: r.on_sale, at: r.at };
+  HOTMEM.set('ae:shelf', { v, at: Date.now() }); return v;
+}
+/* what a buying link costs. AliExpress's reading now; the price once written inside the link only chooses WHICH option's price
+   it was, while it still lies between the lowest and the highest option. A product read as gone costs nothing: no price. Only a
+   link AliExpress has not been asked about yet falls back to its own text. */
+function aeLinkCost(shelf, url) {
+  const old = prLinkCost(url), r = shelf[aePid(url)]; if (!r) return old;
+  if (!r.on || !(r.price > 0)) return 0;
+  const hi = Math.max(r.price, r.price_to || 0);
+  return round2(old > 0 ? Math.min(hi, Math.max(r.price, old)) : hi);
+}
+/* what the pages ask: up to 60 products a time, from the shelf; the ones never read or older than a day are read now, six a
+   call, the rest are named in `waiting` and asked again by the page */
+async function aeLive(env, p) {
+  await ensureHiSchema(env);
+  const pids = [...new Set((Array.isArray(p.pids) ? p.pids : []).map(x => String(x || '').replace(/\D/g, '')).filter(x => x.length >= 8 && x.length <= 20))].slice(0, 60), items = {};
+  if (!pids.length) return { items, waiting: [] };
+  const get = async l => { for (const r of ((await env.DB.prepare('SELECT * FROM ae_products WHERE pid IN (' + l.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...l).all()).results || [])) items[r.pid] = r; };
+  await get(pids);
+  const cut = new Date(Date.now() - 26 * 3600000).toISOString(), due = pids.filter(x => !items[x] || items[x].at < cut), a = due.length ? await aeOn(env) : null;
+  if (!a) return { items, waiting: [], off: due.length > 0 };
+  const now = due.slice(0, 6), ans = await Promise.all(now.map(x => aeWatchRead(env, x, a))); await get(now);
+  return { items, waiting: due.slice(6), silent: now.filter((x, i) => ans[i].exists === null) };
+}
 async function aeShipTo(env, face, a) {
   if (!face.not_asked) return face;
   let d = null; if (face.sku_id) { try { d = (await aeShip(env, a || await aeAny(env), face.pid, face.sku_id)).list; } catch (e) { d = null; } }
-  const out = Object.assign({}, face, aeShipFace(d)); delete out.not_asked;
+  const out = Object.assign({}, face, aeShipFace(d)); delete out.not_asked; await aeKeep(env, out);
   if (out.ship_uk !== null) { try { await env.HOT.put('ae:p2:' + face.pid, JSON.stringify(out), { expirationTtl: AE_KEEP_S }); } catch (e) { /* asked again next time */ } }
   return out;
 }
@@ -1527,11 +1565,12 @@ async function aeRead(env, pid, opt) {
     if (!/NOT_FOUND|not allowed/i.test(String((j && j.rsp_msg) || ''))) throw new Error('SAY: AliExpress sent nothing for this product (' + (String((j && j.rsp_msg) || code || 'no reason given')).slice(0, 80) + ')');
     face = { pid, at, exists: false, why: String(j.rsp_msg).slice(0, 80) };
   } else {
-    if (opt.ship === false) return Object.assign(aeFaceOf(pid, r, null, at), { not_asked: true });
+    if (opt.ship === false) { const f = Object.assign(aeFaceOf(pid, r, null, at), { not_asked: true }); await aeKeep(env, f); return f; }
     let d = null; const sku = r.skus.filter(s => s.stock > 0 && s.price !== null).sort((x, y) => x.price - y.price)[0] || r.skus[0];
     if (sku && sku.sku_id) { try { d = (await aeShip(env, a, pid, sku.sku_id)).list; } catch (e) { d = null; } }
     face = aeFaceOf(pid, r, d, at);
   }
+  await aeKeep(env, face);
   /* a reading whose delivery did not come is used once and not kept */
   if (face.ship_uk !== null) { try { await env.HOT.put(k, JSON.stringify(face), { expirationTtl: AE_KEEP_S }); } catch (e) { /* asked again next time */ } }
   return face;
@@ -2638,12 +2677,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-28.1';   // 28 Dec: hi_supplier_cands.read_at (when AliExpress last gave its price). Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-28.2';   // 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '422-18928734';
+const ADTOOL_SCHEMA_DDL_HASH = '423-7ef7bfbc';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -4032,7 +4071,7 @@ async function supplierLinkWatch(env) {
   const st = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'supplierLinkCollect' AND account = ''").first().catch(() => null);
   let collected = null;
   if (!st || !st.cursor || t0 - Date.parse(st.cursor) > 6 * 3600000) collected = await splCollect(env);
-  const acct = await aeOn(env); if (acct) return Object.assign({ collected }, await splApiWatch(env, acct, 40));
+  const acct = await aeOn(env); if (acct) return Object.assign({ collected }, await splApiWatch(env, acct, 70));
   const h2 = new Date(t0 - 2 * 3600000).toISOString(), d1 = new Date(t0 - 24 * 3600000).toISOString();
   const due = await env.DB.prepare(
     "SELECT l.*, COALESCE(i.d28, 0) AS d28 FROM supplier_links l LEFT JOIN supplier_items i ON i.item_id = l.item_id WHERE l.pid != '' AND (l.checked_at = '' " +
@@ -33067,7 +33106,7 @@ async function supplierDeskCore(p, ctx) {
       }
       return { order_id: r.order_id, date: String(r.created_at || '').slice(0, 10), variation: String(r.variation || ''), qty: n(r.qty), sold: n(r.sold), cost: n(r.cost), unit_cost: n(r.cost) > 0 ? round2(n(r.cost) / Math.max(1, n(r.qty))) : 0, via, ali_item: oid, has_link: !!String(r.ali_link || '').trim(), status: r.status };
     });
-    for (const s of slots) { s.paid_via = s.cost_units_via > 0 ? round2(s.cost_via / s.cost_units_via) : 0; s.cost_now = s.slot === 1 && n(base.cost && base.cost.sheet) > 0 ? n(base.cost.sheet) : (s.paid_via || s.link_price || 0); s.cost_now_source = s.slot === 1 && n(base.cost && base.cost.sheet) > 0 ? 'Main Sheet' : (s.paid_via ? 'paid on orders' : (s.link_price ? 'price in the link' : '')); }
+    for (const s of slots) { s.paid_via = s.cost_units_via > 0 ? round2(s.cost_via / s.cost_units_via) : 0; s.cost_now = s.slot === 1 && n(base.cost && base.cost.sheet) > 0 ? n(base.cost.sheet) : (s.paid_via || s.link_price || 0); s.cost_now_source = s.slot === 1 && n(base.cost && base.cost.sheet) > 0 ? 'Main Sheet' : (s.paid_via ? 'paid on orders' : (s.link_price ? 'AliExpress price' : '')); }
     const untracked = Object.keys(other).map((k) => Object.assign(other[k], { paid: other[k].cost_units > 0 ? round2(other[k].cost / other[k].cost_units) : 0 })).sort((x, y) => y.orders - x.orders);
     /* the supplier actually bought from: the three on file are what someone wrote down; the orders say
        where the money went. The most-used link in 180 days leads the page even when it is not on file. */
@@ -36742,6 +36781,7 @@ async function ensureHiSchema(env) {
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_by TEXT DEFAULT ''",
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_at TEXT DEFAULT ''",
+    "CREATE TABLE IF NOT EXISTS ae_products (pid TEXT PRIMARY KEY, at TEXT DEFAULT '', on_sale INTEGER DEFAULT 1, price REAL DEFAULT 0, price_to REAL DEFAULT 0, stock INTEGER DEFAULT -1, ship_uk INTEGER DEFAULT -1, ship REAL DEFAULT 0, days TEXT DEFAULT '', rating REAL DEFAULT 0, sold_text TEXT DEFAULT '', title TEXT DEFAULT '')",
     "ALTER TABLE hi_supplier_cands ADD COLUMN read_at TEXT DEFAULT ''",   /* 28 Dec 2026: when AliExpress last gave its price and stock (hiSupReread) */
     "ALTER TABLE hi_sellers ADD COLUMN held INTEGER DEFAULT 0",
     "ALTER TABLE hi_sellers ADD COLUMN cats INTEGER DEFAULT -1",
@@ -41860,7 +41900,11 @@ async function hiApiRound(env) {
     } catch (e) { r = null; why = String((e && e.message) || e).slice(0, 100); }
     if (!r || r.failed) { out.unanswered++; await hiMetaSet(env, 'api:last_no', (why || (r && r.notes || []).join('; ') || 'no photo') + ' \u00b7 ' + it.item_id); try { await env.HOT.delete('hi:hsc:' + it.item_id); } catch (e) { /* lapses */ } continue; }
     const row = (f, i, pd) => ({ pid: f.pid, src: 'image-api', title: f.title, exists: f.exists && f.on_sale, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), price_gbp: f.price, rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', img: f.img, img_rank: i + 1, pd });
-    const same = r.same.filter(f => f.exists).map((f, i) => row(f, i, 0)), leads = r.like.filter(f => f.at).slice(0, 4).map((f, i) => row(f, i, -1));
+    const same = r.same.filter(f => f.exists).map((f, i) => row(f, i, 0)), near = r.like.slice(0, 4);
+    /* most eBay sellers edit their photo, so the right supplier usually stands among the first four look-alikes (measured 28
+       Dec on 14 proven listings: 9 had it there, never lower than fourth). They are read live and wait for the photo check,
+       with no cost until it says Same; their delivery is asked then (hiSupReread) */
+    const leads = (await Promise.all(near.map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale).map((f, i) => row(f, i, -1));
     const got = await hiFileSupplierCands(env, it.item_id, same.concat(leads), it.title, false, 'AliExpress connection');
     await env.DB.prepare('UPDATE hi_candidates SET pic_at = ?2 WHERE item_id = ?1').bind(it.item_id, new Date().toISOString()).run().catch(() => {});
     out.searched++; out.filed += got.filed; if (same.length) out.proven++;
@@ -41873,7 +41917,7 @@ async function hiApiRound(env) {
 async function hiSupReread(env, a, n) {
   const cut = new Date(Date.now() - 24 * 3600000).toISOString();
   const rows = (await env.DB.prepare("SELECT s.pid, MIN(CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) AS t FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.pid != 'none' AND " + HI_SUP_IDENT +
-    " AND c.status NOT IN ('ended', 'skip') AND c.our_match = '' AND s.found_at >= ?3 AND (CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) < ?1 GROUP BY s.pid ORDER BY t LIMIT ?2").bind(cut, n, new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
+    " AND c.status NOT IN ('ended', 'skip') AND c.our_match = '' AND s.found_at >= ?3 AND ((CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) < ?1 OR (s.ship_uk = -1 AND s.read_at < ?4)) GROUP BY s.pid ORDER BY MIN(CASE WHEN s.ship_uk = -1 THEN 0 ELSE 1 END), t LIMIT ?2").bind(cut, n, new Date(Date.now() - 30 * 86400000).toISOString(), new Date(Date.now() - 3600000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
   let done = 0;
   for (let i = 0; i < rows.length; i += 6) await Promise.all(rows.slice(i, i + 6).map(async r => {
     const f = await aeWatchRead(env, r.pid, a); if (f.exists === null) return;
@@ -49003,9 +49047,10 @@ const ROUTES = {
       ).bind(...withA([])).all().catch(() => ({ results: [] }))).results || [];
       const lastDec = {};
       for (const d of decs) if (!lastDec[d.item_id]) lastDec[d.item_id] = d;
+      const shelf = await aeShelf(ctx.env);
       const rows = items.map((it) => {
         const o = o30[it.item_id] || {}, a = a30[it.item_id] || {}, ol = o180[it.item_id] || {}, hu = huntOf[it.item_id] || {};
-        const linkCost = [s1Of[it.item_id], it.f1, gOf[it.item_id], hu.link].map(prLinkCost).filter((c) => c > 0)[0] || 0;
+        const linkCost = [s1Of[it.item_id], it.f1, gOf[it.item_id], hu.link].map(u => aeLinkCost(shelf, u)).filter((c) => c > 0)[0] || 0;
         const j = prJudge({ price: it.price, ali: it.ali_cost, units30: o.units, units14: o.units_14d, orders30: o.orders_n, revenue30: o.revenue, revenue14: o.revenue_14d,
           cost30: o.cost, cost_units30: o.cost_units, cost180: ol.cost, cost_units180: ol.cost_units, hunt_cost: hu.cost, link_cost: linkCost,
           fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks,
@@ -49141,7 +49186,8 @@ const ROUTES = {
       const sr = await DB.prepare("SELECT p.name, p.type, p.discount, p.end_at FROM promo_members pm JOIN promotions p ON p.account = pm.account AND p.promo_id = pm.promo_id WHERE pm.item_id = ?1 AND p.status LIKE '%RUNNING%'").bind(id).all().catch(() => ({ results: [] }));
       for (const r of (sr.results || [])) { const m = String(r.discount || '').match(/(\d+(?:\.\d+)?)\s*%/); const pct = m ? Number(m[1]) : 0; if (!sale || pct > sale.pct) sale = { name: r.name, type: r.type, discount: r.discount, pct, end_at: r.end_at }; }
       const band = prBandFor(it.path, it.sheet_cat);
-      const linkCost = [s && s.s1, it.f1, g && g.ali_link, hunt && hunt.link1].map(prLinkCost).filter((c) => c > 0)[0] || 0;
+      const shelf = await aeShelf(ctx.env);
+      const linkCost = [s && s.s1, it.f1, g && g.ali_link, hunt && hunt.link1].map(u => aeLinkCost(shelf, u)).filter((c) => c > 0)[0] || 0;
       const j = prJudge({ price: it.price, ali: it.ali_cost, units30: o.units, units14: o.units_14d, orders30: o.orders_n, revenue30: o.revenue, revenue14: o.revenue_14d,
         cost30: o.cost, cost_units30: o.cost_units, cost180: o.cost180, cost_units180: o.cost_units180, hunt_cost: hunt ? prHuntCost(hunt.source_price) : 0, link_cost: linkCost,
         fees30: o.fees, fee_rev30: o.fee_rev, refunded30: o.refunded, units7: o.units_7d, cpc30: a.cpc, gen30: a.gen, clicks30: a.clicks, cpc14: a.cpc14, gen14: a.gen14, clicks14: a.clicks14, campaign, band, sale_pct: sale ? sale.pct : 0,
@@ -49152,7 +49198,7 @@ const ROUTES = {
       const alerts = (await DB.prepare("SELECT old_cost, new_cost, sell_price, margin_after, alerted_at, COALESCE(tier, '') AS tier, acked_by, acked_at, note FROM price_watch WHERE item_id = ?1 ORDER BY alerted_at DESC LIMIT 20").bind(id).all().catch(() => ({ results: [] }))).results || [];
       const decisions = (await DB.prepare('SELECT id, verdict, note, price_now, price_target, segment, by_email, at, task_id FROM price_decisions WHERE item_id = ?1 ORDER BY id DESC LIMIT 20').bind(id).all().catch(() => ({ results: [] }))).results || [];
       const isUrl = (v) => /^https?:\/\//i.test(String(v || '').trim());
-      const pick = (cands, name) => { for (const [src, v] of cands) if (isUrl(v)) return { url: String(v).trim(), src, price: prLinkCost(v), supplier: String(name || '') }; return null; };
+      const pick = (cands, name) => { for (const [src, v] of cands) if (isUrl(v)) return { url: String(v).trim(), src, price: aeLinkCost(shelf, v), read_at: (shelf[aePid(v)] || {}).at || '', supplier: String(name || '') }; return null; };
       const links = [
         pick([['portal', s && s.s1], ['sheet', it.f1], ['go-live', g && g.ali_link], ['hunt', hunt && hunt.link1]], it.sup1),
         pick([['portal', s && s.s2], ['sheet', it.f2], ['hunt', hunt && hunt.link2]], it.sup2),
@@ -56031,6 +56077,9 @@ const ROUTES = {
   },
   /* 28 Dec 2026: the suppliers AliExpress sees in the prime listing's photo, before any supplier link is pasted. The photo
      comes from the eBay research of the last 6 hours, never from the page. */
+  /* 28 Dec 2026: the live AliExpress reading beside every supplier link, on every page (view-zz-aliLive.js). It is what
+     anybody who opens the link sees, so anybody signed in may ask. */
+  aeLive: { auth: 'any', fn: async (p, ctx) => await aeLive(ctx.env, p || {}) },
   huntSuppliers: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');

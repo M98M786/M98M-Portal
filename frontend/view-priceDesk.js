@@ -748,10 +748,10 @@
       (cost.paid_avg_180d ? row('Paid on orders · 180d avg', prM(cost.paid_avg_180d), cost.source === 'orders 180d' ? 'big' : '') : '') +
       ((cost.paid_costs_seen || []).length ? row('Costs actually paid', (cost.paid_costs_seen || []).map(function (x) { return prM(x.cost) + '×' + x.orders; }).join(', '), '', 'per unit, last 30 days of orders') : '') +
       (cost.hunt_source_price ? row('Hunter\'s source price', esc(prS(cost.hunt_source_price)), cost.source === 'hunt' ? 'big' : '', 'from the hunt form') : '') +
-      (cost.link_price ? row('Price in the sourcing link', prM(cost.link_price), cost.source === 'link' ? 'big' : '', 'AliExpress price carried in the link') : '') +
+      (cost.link_price ? row('AliExpress price now', prM(cost.link_price), cost.source === 'link' ? 'big' : '', 'supplier 1, read from AliExpress') : '') +
       row('Used for the verdict', cost.used ? prM(cost.used) : '—', 'tot', cost.source ? 'source: ' + cost.source : '') + '</div>';
     h += '<div class="pr-blk"><h3>Order (sourcing) links</h3>' +
-      ((d.links || []).length ? (d.links || []).map(function (l, i) { return '<div class="r"><span>Supplier ' + (i + 1) + '<em>' + esc(prS(l.src)) + (l.price ? ' · £' + Number(l.price).toFixed(2) + ' in the link' : '') + '</em></span><b><a href="' + esc(prS(l.url)) + '" target="_blank" rel="noopener noreferrer">open link</a></b></div>'; }).join('') : '<div class="pr-sub">no link anywhere — not on the Main Sheet, the go-live record or the hunt</div>') +
+      ((d.links || []).length ? (d.links || []).map(function (l, i) { return '<div class="r"><span>Supplier ' + (i + 1) + '<em>' + esc(prS(l.src)) + '' + '</em></span><b><a href="' + esc(prS(l.url)) + '" target="_blank" rel="noopener noreferrer">open link</a></b></div>'; }).join('') : '<div class="pr-sub">no link anywhere — not on the Main Sheet, the go-live record or the hunt</div>') +
       (d.hunt && d.hunt.temu ? '<div class="r"><span>Temu</span><b><a href="' + esc(prS(d.hunt.temu)) + '" target="_blank" rel="noopener noreferrer">open link</a></b></div>' : '') +
       (d.sourcing_saved_by ? '<div class="pr-sub" style="margin-top:4px">portal links saved by ' + esc(prS(d.sourcing_saved_by).split('@')[0]) + ' · ' + prWhen(d.sourcing_saved_at) + '</div>' : '') +
       (it.sheet_campaign || it.sheet_campaign_type ? '<div class="pr-sub" style="margin-top:4px">Main Sheet campaign: ' + esc(prS(it.sheet_campaign_type)) + (it.sheet_campaign ? ' · ' + esc(prS(it.sheet_campaign)) : '') + '</div>' : '') +

@@ -152,7 +152,7 @@
       links.forEach(function (l, i) {
         h += '<div class="sp-sup' + (i === 0 ? ' cur' : '') + '"><div class="t">Supplier ' + (i + 1) +
           (names[i] ? ' · ' + esc(spS(names[i]).slice(0, 36)) : '') +
-          (l.price ? ' <span class="sp-tag ok">' + spM(l.price) + ' in the link</span>' : '') + '</div>' +
+          '</div>' +
           spLink(l.url, spS(l.url).replace(/^https?:\/\//, '').slice(0, 56) + '…') +
           '<div class="sp-sub">from the ' + esc(spS(l.src)) + '</div></div>';
       });
@@ -172,7 +172,7 @@
       ((cost.paid_costs_seen || []).length ? spRow('Prices we have really paid',
         (cost.paid_costs_seen || []).map(function (x) { return spM(x.cost) + ' ×' + x.orders; }).join(', '), '', 'per unit, from the order book') : '') +
       (cost.hunt_source_price ? spRow('The hunter’s source price', esc(spS(cost.hunt_source_price)), '', 'typed when the product was found') : '') +
-      (cost.link_price ? spRow('Price inside the buying link', spM(cost.link_price), '', 'AliExpress carries it in the link itself') : '') +
+      (cost.link_price ? spRow('AliExpress price now', spM(cost.link_price), '', 'supplier 1, read from AliExpress') : '') +
       '</div>';
 
     /* ---- 3. what it earns ---- */
