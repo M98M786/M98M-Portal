@@ -4240,7 +4240,8 @@ async function supFill(env, opt) {
    live too: on sale, in stock, UK delivery, the checks of supNo against the old link's price, and not at a loss at our selling price.
    Those that pass the bar come first, then another store than the links that stay, then the cheapest with delivery. Everything goes
    into sup_swaps: the old link, why, when, and the new one. "Put back" ends it, and that link is then left to people. A link somebody
-   writes in the sheet or on the hunt afterwards takes its slot back. What cannot be switched rests a day, or until a new alternative. */
+   writes in the sheet or on the hunt afterwards takes its slot back. What cannot be switched rests a day, or until a new alternative;
+   where AliExpress gave no answer, an hour. */
 const SUP_SWAP_BY = 'Automatic supplier switch';
 async function supSwapOn(env) { return (await tfFlag(env, 'sup_swap', 'off')) === 'on'; }
 const supCost = f => Number(f.price) + (Number(f.ship) || 0);
@@ -4265,41 +4266,47 @@ async function supSwapRound(env, a, opt) {
     "AND EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.page_exists = 1 AND t.ship_uk = 1 AND t.qty > 0 AND t.note = '' AND t.picked_at = '' AND t.src IN ('same photo','photo check') AND t.found_at > ?2) " +
     "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.old_pid = l.pid AND w.state = 'undone') " +
     "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.slot = l.slot AND w.old_pid = l.pid AND w.state = 'held' AND w.at > ?3 AND NOT EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.note = '' AND t.found_at > w.at)) " +
-    "ORDER BY EXISTS (SELECT 1 FROM supplier_links v WHERE v.item_id = l.item_id AND v.state = 'live'), i.d28 DESC, l.item_id, l.slot LIMIT " + Math.max(1, Math.min(40, opt.limit || 8)), iso(2 * 3600000), iso(14 * 86400000), iso(86400000), String(opt.item || '0'));
+    "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.slot = l.slot AND w.state = 'silent' AND w.at > ?5) " +
+    "ORDER BY EXISTS (SELECT 1 FROM supplier_links v WHERE v.item_id = l.item_id AND v.state = 'live'), i.d28 DESC, l.item_id, l.slot LIMIT " + Math.max(1, Math.min(40, opt.limit || 8)), iso(2 * 3600000), iso(14 * 86400000), iso(86400000), String(opt.item || '0'), iso(3600000));
+  const used = {}, rest = (l, r, say, at) => env.DB.batch([env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state IN ('held','silent')").bind(l.item_id, l.slot),
+    env.DB.prepare("INSERT INTO sup_swaps (at, item_id, account, slot, state, old_pid, old_url, old_state, old_since, say) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)").bind(at, l.item_id, r.account || '', l.slot, say ? 'held' : 'silent', l.pid, l.url, l.state, l.state_since || '', say || 'AliExpress did not answer')]);
+  /* no answer: the link rests an hour, so the same few never stand in front of the others */
+  const silence = async (l, r, why) => { out.unanswered++; out.list.push({ item_id: l.item_id, slot: l.slot, old: l.pid, old_state: l.state, silent: String(why || '').slice(0, 120) }); if (!dry) await rest(l, r, '', new Date().toISOString()); };
   for (const l of dead) {
-    if (Date.now() - t0 > 90000 || out.unanswered >= 4) break;
+    if (Date.now() - t0 > 90000 || (out.unanswered >= 4 && !out.switched && !out.held && !out.came_back)) break;
     const r = (await supRows(env, l.item_id))[0]; if (!r) continue;
     const i = l.slot - 1, shown = splPid(r.eff[i]); if (shown && shown !== l.pid) continue;   /* somebody changed it since the last collection */
     const was = await aeWatchRead(env, l.pid, a);
-    if (was.exists === null || (was.exists && was.on_sale && was.ship_uk === null)) { out.unanswered++; continue; }
+    if (was.exists === null || (was.exists && was.on_sale && was.ship_uk === null)) { await silence(l, r, 'old link: ' + (was.say || 'UK delivery not answered')); continue; }
     if (was.exists && was.on_sale && was.ship_uk === true) {
       out.came_back++; if (!dry) await splFileReads(env, [{ item_id: l.item_id, slot: l.slot, exists: true, ship_uk: true, qty: was.stock, price: aeRange(was), title: was.title || '', note: 'AliExpress' }]); continue;
     }
     const others = await all('SELECT pid, eyes_meta FROM supplier_links WHERE item_id = ?1 AND slot != ?2', l.item_id, l.slot), stores = {}, not = {};
     others.forEach(o => { not[o.pid] = 1; try { const m = JSON.parse(o.eyes_meta || '{}'); if (m.store) stores[m.store] = 1; } catch (e) {} }); r.eff.concat(r.under).forEach(u => { const p = splPid(u); if (p) not[p] = 1; }); not[l.pid] = 1;
-    for (const x of await all("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff') UNION SELECT new_pid AS pid FROM sup_swaps WHERE item_id = ?1 AND state != 'held'", l.item_id)) not[x.pid] = 1;
+    for (const x of await all("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff') UNION SELECT new_pid AS pid FROM sup_swaps WHERE item_id = ?1 AND state NOT IN ('held','silent')", l.item_id)) not[x.pid] = 1;
+    (used[l.item_id] || []).forEach(p => { not[p] = 1; });
     const alts = (await all("SELECT * FROM supplier_alts WHERE item_id = ?1 AND page_exists = 1 AND ship_uk = 1 AND qty > 0 AND note = '' AND picked_at = '' AND src IN ('same photo','photo check') AND found_at > ?2", l.item_id, iso(14 * 86400000))).filter(x => !not[x.pid])
       .sort((x, y) => y.passes - x.passes || ((supRefOf(x.price) || {}).price || 99999) - ((supRefOf(y.price) || {}).price || 99999)).slice(0, 5);
-    const ref = supRefOf(l.eyes_price), good = [], no = []; let silent = 0;
-    for (const x of alts) { const f = await aeWatchRead(env, x.pid, a); if (f.exists === null) { silent++; continue; } const w = supNo(r, f, ref) || supLoss(r, f); if (w) no.push(w); else good.push(Object.assign(f, { bar: f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 ? 1 : 0, src: x.src })); }
+    const ref = supRefOf(l.eyes_price), good = [], no = []; let silent = 0, lastSay = '';
+    for (const x of alts) { const f = await aeWatchRead(env, x.pid, a); if (f.exists === null || (f.exists && f.on_sale && f.ship_uk === null)) { silent++; lastSay = f.say || 'UK delivery not answered'; continue; } const w = supNo(r, f, ref) || supLoss(r, f); if (w) no.push(w); else good.push(Object.assign(f, { bar: f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 ? 1 : 0, src: x.src })); }
     good.sort((x, y) => y.bar - x.bar || (stores[x.store] ? 1 : 0) - (stores[y.store] ? 1 : 0) || supCost(x) - supCost(y));
     const f = good[0], at = new Date().toISOString(), row = { item_id: l.item_id, slot: l.slot, title: r.title, image: r.image, our_price: r.price, sold: r.sold, old: l.pid, old_state: l.state, old_price: l.eyes_price };
     if (!f) {
-      if (silent) { out.unanswered++; continue; }
+      if (silent) { await silence(l, r, 'alternative: ' + lastSay); continue; }
       const say = no[0] || 'no other supplier left'; out.held++; out.list.push(Object.assign(row, { held: say }));
-      if (!dry) await env.DB.batch([env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state = 'held'").bind(l.item_id, l.slot),
-        env.DB.prepare("INSERT INTO sup_swaps (at, item_id, account, slot, state, old_pid, old_url, old_state, old_since, say) VALUES (?1,?2,?3,?4,'held',?5,?6,?7,?8,?9)").bind(at, l.item_id, r.account || '', l.slot, l.pid, l.url, l.state, l.state_since || '', say)]);
+      if (!dry) await rest(l, r, say, at);
       continue;
     }
     const url = 'https://www.aliexpress.com/item/' + f.pid + '.html', price = aeRange(f) + (f.ship > 0 ? ' + \u00a3' + Number(f.ship).toFixed(2) + ' delivery' : '');
     out.list.push(Object.assign(row, { new: f.pid, new_title: f.title, new_img: f.img, new_price: price, store: f.store, bar: f.bar, src: f.src }));
+    (used[l.item_id] = used[l.item_id] || []).push(f.pid);
     if (dry) { out.switched++; continue; }
     /* only while the slot still holds what was read above: a person who changes it in this second wins */
     const put = await env.DB.prepare('INSERT INTO sourcing (item_id, account, s' + l.slot + ", updated_by, updated_at) VALUES (?1, ?2, ?3, ?4, datetime('now')) ON CONFLICT(item_id) DO UPDATE SET s" + l.slot + " = ?3, updated_by = ?4, updated_at = datetime('now') WHERE COALESCE(sourcing.s" + l.slot + ", '') = ?5")
       .bind(l.item_id, String(r.account || ''), url, SUP_SWAP_BY, r['s' + l.slot] || '').run();
     if (!(put && put.meta && put.meta.changes)) { out.list.pop(); continue; }
     await env.DB.batch([
-      env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state = 'held'").bind(l.item_id, l.slot),
+      env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state IN ('held','silent')").bind(l.item_id, l.slot),
       env.DB.prepare("INSERT INTO sup_swaps (at, item_id, account, slot, state, old_pid, old_url, old_own, old_state, old_since, old_price, under_pid, new_pid, new_url, new_title, new_img, new_price, new_store, say) VALUES (?1,?2,?3,?4,'switched',?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)")
         .bind(at, l.item_id, r.account || '', l.slot, l.pid, l.url, r['s' + l.slot] || '', l.state, l.state_since || '', l.eyes_price || '', splPid(r.under[i]), f.pid, url, String(f.title || '').slice(0, 160), f.img || '', price, String(f.store || '').slice(0, 80), !was.exists ? 'AliExpress no longer has it' : !was.on_sale ? 'taken off sale by the seller' : 'not delivered to the UK'),
       env.DB.prepare("INSERT INTO supplier_links (item_id, slot, url, pid, src, state, state_by, state_since, checked_at, checks, gone_runs, page_title, eyes_at, eyes_exists, eyes_ship_uk, eyes_qty, eyes_price, eyes_note, eyes_meta) VALUES (?1,?2,?3,?4,'portal','live','eyes',?5,'',0,0,?6,?5,1,1,?7,?8,'AliExpress',?9) " +
@@ -4396,7 +4403,7 @@ async function splBoard(env) {
     else kind = 'unchecked';
     return { item_id: it.item_id, account: it.account, title: it.title, image: it.image, status: it.status, d7: it.d7, d28: it.d28, d90: it.d90, per_week: Math.round(it.d28 / 4 * 100) / 100, last_sale: it.last_sale, last_ali_order: it.last_ali_order,
       links, kind, back: back ? { slot: back.slot, at: back.back_at, qty: back.back_qty, note: back.back_note } : null, events: (evByItem[it.item_id] || []).slice(0, 12),
-      swaps: (swByItem[it.item_id] || []).filter(w => w.state !== 'held').slice(0, 12), held: (swByItem[it.item_id] || []).filter(w => w.state === 'held' && dead.some(l => l.pid === w.old_pid)).map(w => ({ slot: w.slot, say: w.say, at: w.at })),
+      swaps: (swByItem[it.item_id] || []).filter(w => w.state !== 'held' && w.state !== 'silent').slice(0, 12), held: (swByItem[it.item_id] || []).filter(w => (w.state === 'held' || w.state === 'silent') && dead.some(l => l.pid === w.old_pid)).map(w => ({ slot: w.slot, say: w.say, at: w.at })),
       alts: itAlts, alts_pass: itAlts.filter(a => a.passes).length,
       alts_ok: dead.length ? itAlts.filter(a => a.pid !== '0' && a.exists === 1 && a.ship_uk === 1 && a.qty > 0 && !a.note && !a.picked_at).length : 0 };
   });
