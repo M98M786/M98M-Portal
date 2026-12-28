@@ -33882,7 +33882,10 @@ const PR_BANDS = [
   { name: 'Cameras & Photography', tiers: [[PR_INF, 9.9]], red: false, l1: /^camera/, sub: null },
   { name: 'Business, Office & Industrial', tiers: [[PR_INF, 12.5]], red: false, l1: /^business/, sub: null },
   { name: 'Crafts', tiers: [[PR_INF, 12.9]], red: false, l1: /^craft/, sub: null },
-  { name: 'Collectables', tiers: [[PR_INF, 10.9]], red: false, l1: /^collectable/, sub: null },
+  /* 28 Dec: red:true — the online calculator and the hunting tables both carry the reduced 10p
+     per-order fee on this category; only this table did not, so a Collectables item under £10 was
+     costed 20p heavy on the price-revision desk. */
+  { name: 'Collectables', tiers: [[PR_INF, 10.9]], red: true, l1: /^collectable/, sub: null },
   { name: 'Books, Comics & Magazines', tiers: [[PR_INF, 9.9]], red: false, l1: /^books/, sub: null },
   { name: 'Musical Instruments & DJ Equipment', tiers: [[PR_INF, 10.9]], red: false, l1: /^musical/, sub: null },
   { name: 'Music', tiers: [[PR_INF, 9.9]], red: false, l1: /^music$/, sub: null },
@@ -33926,7 +33929,19 @@ function prBandFor(path, sheetCat) {
   return { name: hit.name, tiers: hit.tiers, red: hit.red, source };
 }
 /* His tierFee, verbatim: the FVF is MARGINAL — the first £500 at one rate, the rest at the next. */
-function prTierFee(S, tiers) {
+/* ══════════ THE ONE SET OF CALCULATOR RULES (owner, 28 Dec 2026) ══════════════════════════════
+   "Jahan bhi product ki calculation ho rahi hai, naye calculator ke EXACT same rules, exact same
+   number of calculations." The ONLINE calculator — worker m98m-calculator serving calc-app.html —
+   is the truth. This block is its arithmetic, symbol for symbol (calcAll / priceForProfit /
+   listerTarget / tierFee), and every desk in this engine now reads from here instead of keeping a
+   copy of its own. A scratch parity harness runs the same fixtures through this block, the portal's
+   calculator page and the online app itself and asserts penny-for-penny equality.
+   Two things to know before changing anything here:
+   · adRate is a PERCENT, as it is online (adFee = S × adRate / 100). The price-revision desk holds
+     its ad rate as a FRACTION and converts at the boundary — never change that silently.
+   · Nothing is rounded in calcAll; the callers round for display exactly where they did before. */
+const CALC_RULES_VERSION = '2026-12-28.1';
+function calcTierFee(S, tiers) {
   let fee = 0, prev = 0;
   for (let i = 0; i < tiers.length; i++) {
     const cap = tiers[i][0], rate = tiers[i][1] / 100;
@@ -33937,33 +33952,57 @@ function prTierFee(S, tiers) {
   }
   return fee;
 }
+function calcAll(S, A, cat, adRate, cpc) {
+  S = Number(S) || 0; A = Number(A) || 0; adRate = Number(adRate) || 0; cpc = Number(cpc) || 0;
+  const fvf = calcTierFee(S, cat.t);
+  const perOrder = (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
+  const reg = S * 0.0035;
+  const adFee = S * adRate / 100;
+  const feesEx = fvf + perOrder + reg + adFee;
+  const feeVAT = feesEx * 0.20;
+  const deduct = feesEx + feeVAT;
+  const earn = S - deduct;
+  const cpcTot = cpc * 1.2;
+  const net = earn - A - cpcTot;
+  const vatC = S * 0.2, vatG = deduct * 0.2, vatJ = A * 0.2, vatCPC = cpc * 0.2;
+  const vatS = vatC - vatG - vatJ - vatCPC;
+  return { fvf, perOrder, reg, adFee, feesEx, feeVAT, deduct, earn, cpcTot, net,
+    vatC, vatG, vatJ, vatCPC, vatS, actual: net - vatS };
+}
+/* The smallest price that clears the rules asked of it, to the penny ABOVE — the online
+   priceForProfit exactly when pct is 0, which is how every calculator-facing caller asks.
+   `pct` is the price-revision desk's own margin floor (its October law, a share of the SALE
+   price); it is an extra condition on top, never a change to the chain. */
+function calcPriceForRules(target, pct, A, cat, adRate, cpc) {
+  target = Number(target) || 0; pct = Number(pct) || 0;
+  const ok = (S) => { const a = calcAll(S, A, cat, adRate, cpc).actual; return a >= target && a >= pct * S; };
+  let lo = 0.01, hi = Math.max(Number(A) || 0, 1) + 60, guard = 0;
+  while (!ok(hi) && hi < 1e6 && guard++ < 60) hi *= 1.6;
+  if (!ok(hi)) return null;
+  for (let i = 0; i < 64; i++) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  return Math.ceil(hi * 100) / 100;
+}
+function calcPriceForProfit(target, A, cat, adRate, cpc) { return calcPriceForRules(target, 0, A, cat, adRate, cpc); }
+/* The lister's target actual profit by AliExpress cost. ONLINE RULE, verbatim: under £5 → £1.50,
+   under £10 → £2, otherwise £3. The engine used to read the middle band as "£10 or under", so a
+   cost of exactly £10.00 asked £2 where the calculator asks £3 — the one rule that differed. */
+function calcListerTarget(A) { const a = Number(A) || 0; return a < 5 ? 1.5 : (a < 10 ? 2 : 3); }
+function prTierFee(S, tiers) { return calcTierFee(S, tiers); }
 /* ocCalc's chain for one unit sold at S: fees → VAT on fees → Order Earning → Net → VAT to HMRC → Actual. */
 function prChain(S, band, adRate, ali, cpc) {
-  const fvf = prTierFee(S, band.tiers);
-  const perOrder = (S <= 10) ? (band.red ? 0.10 : 0.30) : 0.40;
-  const reg = S * 0.0035, adFee = S * (Number(adRate) || 0);
-  const feesEx = fvf + perOrder + reg + adFee, feeVAT = feesEx * 0.20, deduct = feesEx + feeVAT;
-  const earn = S - deduct, cpcTot = (Number(cpc) || 0) * 1.2, net = earn - (Number(ali) || 0) - cpcTot;
-  const vat = 0.2 * S - 0.2 * deduct - 0.2 * (Number(ali) || 0) - 0.2 * (Number(cpc) || 0);
-  return { price: round2(S), fvf: round2(fvf), per_order: perOrder, reg: round2(reg), ad_fee: round2(adFee), fees_ex: round2(feesEx),
-    fee_vat: round2(feeVAT), deduct: round2(deduct), earn: round2(earn), cpc_incl: round2(cpcTot), net: round2(net), vat_hmrc: round2(vat), actual: round2(net - vat) };
+  /* 28 Dec: one chain for the whole system — calcAll above. The desk keeps its ad rate as a
+     FRACTION, the calculator as a PERCENT, so it is converted here and nowhere else. */
+  const r = calcAll(S, ali, { t: band.tiers, red: band.red }, (Number(adRate) || 0) * 100, cpc);
+  return { price: round2(S), fvf: round2(r.fvf), per_order: r.perOrder, reg: round2(r.reg), ad_fee: round2(r.adFee), fees_ex: round2(r.feesEx),
+    fee_vat: round2(r.feeVAT), deduct: round2(r.deduct), earn: round2(r.earn), cpc_incl: round2(r.cpcTot), net: round2(r.net), vat_hmrc: round2(r.vatS), actual: round2(r.actual) };
 }
 /* The price at which one unit clears BOTH targets (tier £T and pct of the price) under the same chain —
    solved by fixed point because the per-order fee steps at £10 and the FVF is banded. */
 function prRequiredPrice(band, adRate, ali, cpc, T, pct) {
-  let S = Math.max(1, (Number(ali) || 0) * 2 + 3);
-  for (let k = 0; k < 14; k++) {
-    const per = (S <= 10) ? (band.red ? 0.10 : 0.30) : 0.40;
-    const a = (S > 0 ? prTierFee(S, band.tiers) / S : band.tiers[0][1] / 100) + 0.0035 + (Number(adRate) || 0);
-    const kT = 1 - 1.2 * a, kP = 0.8 * kT - pct;
-    if (kT <= 0.05 || kP <= 0.05) return null;
-    const sT = (T / 0.8 + (Number(ali) || 0) + (Number(cpc) || 0) / 0.8 + 1.2 * per) / kT;
-    const sP = (0.96 * per + 0.8 * (Number(ali) || 0) + (Number(cpc) || 0)) / kP;
-    const next = Math.max(sT, sP);
-    if (Math.abs(next - S) < 0.005) { S = next; break; }
-    S = next;
-  }
-  return round2(S);
+  /* 28 Dec: solved the calculator's own way — bisection on the real chain, rounded UP to the
+     penny — instead of the fixed point this desk used to run. The fixed point agreed with the
+     calculator to about a penny; a penny on a price is a penny the owner did not ask for. */
+  return calcPriceForRules(T, pct, ali, { t: band.tiers, red: band.red }, (Number(adRate) || 0) * 100, cpc);
 }
 async function supplierDeskCore(p, ctx) {
   await ensurePriceSchema(ctx.env);
@@ -34099,7 +34138,7 @@ function prTier(delta) {
   const pc = Math.round((Number(delta) || 0) * 100);
   return pc >= 100 ? 'critical' : pc >= 50 ? 'red' : pc >= 30 ? 'serious' : pc >= 20 ? 'moderate' : pc >= 10 ? 'low' : '';
 }
-function prTierTarget(ali) { const a = Number(ali) || 0; return a < 5 ? 1.5 : a <= 10 ? 2 : 3; }
+function prTierTarget(ali) { return calcListerTarget(ali); }
 /* A sourcing link carries the AliExpress price in its pdp_npi parameter ("…!GBP!2.22!2.14!…" —
    list then current); the hunt form's Source Price is "3.02 - 3.30" (the higher end is the rule). */
 function prLinkCost(url) {
@@ -38749,17 +38788,7 @@ const HI_CALC_AUTO = [
   [/\b(lamp|light|lighting|led strip|bulb|chandelier|curtain|rug\b|cushion|mirror|shelf|shelving|storage box|clock)\b/, 'Home, Furniture & DIY (lighting, etc.)'],
 ];
 /* the calculator's tierFee, verbatim: the first band at one rate, the remainder at the next */
-function hiCalcTier(S, tiers) {
-  let fee = 0, prev = 0;
-  for (let i = 0; i < tiers.length; i++) {
-    const cap = tiers[i][0], rate = tiers[i][1] / 100;
-    const portion = Math.min(S, cap) - prev;
-    if (portion > 0) fee += portion * rate;
-    prev = cap;
-    if (S <= cap) break;
-  }
-  return fee;
-}
+function hiCalcTier(S, tiers) { return calcTierFee(S, tiers); }
 function hiCalcByName(name) { for (let i = 0; i < HI_CALC_CATS.length; i++) if (HI_CALC_CATS[i].n === name) return i; return -1; }
 /* eBay's own category path ("A|B|C" from the Browse API) → the calculator's category. The reading of the path is the
    Price desk's own (prBandFor, live on every listing since 31 Oct), so the two pages can never pick differently. */
@@ -38799,49 +38828,20 @@ function hiCalcCat(c) {
    selling price that leaves `target` of actual profit (bisection, rounded UP to the penny). */
 const hiR2 = v => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
 function hiCalcRaw(S, cat, A, adRate, cpc) {
-  const fvf = hiCalcTier(S, cat.t);
-  const perOrder = (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
-  const reg = S * 0.0035;
-  const adFee = S * adRate / 100;
-  const feesEx = fvf + perOrder + reg + adFee;
-  const feeVAT = feesEx * 0.20;
-  const deduct = feesEx + feeVAT;
-  const earn = S - deduct;
-  const cpcTot = cpc * 1.2;
-  const net = earn - A - cpcTot;
-  const vatS = S * 0.2 - deduct * 0.2 - A * 0.2 - cpc * 0.2;
-  return { earn, net, actual: net - vatS };
+  const r = calcAll(S, A, cat, adRate, cpc);
+  return { earn: r.earn, net: r.net, actual: r.actual };
 }
 function hiPriceFor(target, A, catIdx, adRate, cpc) {
-  const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0];
-  target = Number(target) || 0; A = Number(A) || 0; adRate = Number(adRate) || 0; cpc = Number(cpc) || 0;
-  let lo = 0.01, hi = Math.max(A, 1) + 60, guard = 0;
-  while (hiCalcRaw(hi, cat, A, adRate, cpc).actual < target && hi < 1e6 && guard++ < 60) hi *= 1.6;
-  for (let i = 0; i < 64; i++) {
-    const mid = (lo + hi) / 2;
-    if (hiCalcRaw(mid, cat, A, adRate, cpc).actual < target) lo = mid; else hi = mid;
-  }
-  return Math.ceil(hi * 100) / 100;
+  return calcPriceForProfit(target, A, HI_CALC_CATS[catIdx] || HI_CALC_CATS[0], adRate, cpc);
 }
 function hiCalc(S, catIdx, ali, cpc, adRate) {
   const round2 = hiR2;   /* every figure of this sum is rounded the calculator's way */
   S = Number(S) || 0; ali = Number(ali) || 0; cpc = Number(cpc) || 0; adRate = Number(adRate) || 0;
   const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0];
-  const fvf = hiCalcTier(S, cat.t);
-  const perOrder = S <= 0 ? 0 : (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
-  const reg = S * 0.0035;
-  const adFee = S * adRate / 100;
-  const feesEx = fvf + perOrder + reg + adFee;
-  const feeVAT = feesEx * 0.20;
-  const deduct = feesEx + feeVAT;
-  const earn = S - deduct;
-  const cpcTot = cpc * 1.2;
-  const net = earn - ali - cpcTot;
-  const vatS = S * 0.2 - deduct * 0.2 - ali * 0.2 - cpc * 0.2;
-  const actual = net - vatS;
-  return { S: round2(S), cat: cat.n, cat_i: HI_CALC_CATS.indexOf(cat), rate: cat.t.length === 1 ? cat.t[0][1] + '%' : cat.t.map(x => x[1] + '%' + (x[0] === Infinity ? ' above' : ' to \u00a3' + x[0])).join(', '), red: cat.red ? 1 : 0,
-    fvf: round2(fvf), per_order: perOrder, reg: round2(reg), ad_rate: adRate, ad_fee: round2(adFee), fees_ex: round2(feesEx), vat: round2(feeVAT), deduct: round2(deduct), earn: round2(earn), ali: round2(ali), cpc: round2(cpc), cpc_tot: round2(cpcTot), net: round2(net),
-    vat_hmrc: round2(vatS), actual: round2(actual) };
+  const r = calcAll(S, ali, cat, adRate, cpc);
+  return { S: round2(S), cat: cat.n, cat_i: HI_CALC_CATS.indexOf(cat), rate: cat.t.length === 1 ? cat.t[0][1] + '%' : cat.t.map(x => x[1] + '%' + (x[0] === Infinity ? ' above' : ' to \u00a3' + x[0])).join(', '),
+    fvf: round2(r.fvf), per_order: r.perOrder, reg: round2(r.reg), ad_rate: adRate, ad_fee: round2(r.adFee), fees_ex: round2(r.feesEx), vat: round2(r.feeVAT), deduct: round2(r.deduct), earn: round2(r.earn),
+    cpc_incl: round2(r.cpcTot), net: round2(r.net), vat_hmrc: round2(r.vatS), actual: round2(r.actual) };
 }
 /* the dearest a supplier may be for the route to leave `target` of actual profit: actual = 0.8 × (earning − supplier) − cpc.
    26 Dec 2026: exact by the calculator's own answer — the figure is the dearest whole-penny cost at which the

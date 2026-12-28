@@ -111,6 +111,36 @@
   function ocR2(v) { return Math.round((Number(v) + Number.EPSILON) * 100) / 100; }
   function ocGBP(v) { return '£' + ocR2(v).toFixed(2); }
 
+  /* 28 Dec (owner): "exact same rules, exact same number of calculations" as the online calculator.
+     The page already ran the calculator's fee chain and its 47 categories, symbol for symbol; the one
+     calculation it could not do was the lister's own — the price a cost has to be sold at. These two
+     are the online app's priceForProfit and listerTarget, verbatim. */
+  function ocChain(S, cat, ali, adRate, cpc) {
+    /* step for step as the online calcAll, including the order the sums are added in: a deduct
+       written as feesEx × 1.2 instead of feesEx + feesEx × 0.20 differs in the last bit, and a
+       last bit is a whole penny once the answer is rounded UP to one. */
+    var fvf = ocTierFee(S, cat.t);
+    var perOrder = (S <= 10) ? (cat.red ? 0.10 : 0.30) : 0.40;
+    var reg = S * 0.0035;
+    var adFee = S * adRate / 100;
+    var feesEx = fvf + perOrder + reg + adFee;
+    var feeVAT = feesEx * 0.20;
+    var deduct = feesEx + feeVAT;
+    var earn = S - deduct;
+    var cpcTot = cpc * 1.2;
+    var net = earn - ali - cpcTot;
+    var vatS = S * 0.2 - deduct * 0.2 - ali * 0.2 - cpc * 0.2;
+    return net - vatS;
+  }
+  function ocPriceFor(target, ali, cat, adRate, cpc) {
+    var lo = 0.01, hi = Math.max(ali, 1) + 60, guard = 0;
+    while (ocChain(hi, cat, ali, adRate, cpc) < target && hi < 1e6 && guard++ < 60) { hi *= 1.6; }
+    for (var i = 0; i < 64; i++) { var mid = (lo + hi) / 2; if (ocChain(mid, cat, ali, adRate, cpc) < target) { lo = mid; } else { hi = mid; } }
+    return Math.ceil(hi * 100) / 100;
+  }
+  /* under £5 → £1.50 · under £10 → £2 · otherwise £3 — the online rule, to the letter */
+  function ocListerTarget(a) { return a < 5 ? 1.5 : (a < 10 ? 2 : 3); }
+
   /* His tierFee, verbatim: the FVF is MARGINAL — the first £500 at one rate, the remainder at
      the next — never the whole price at one rate. */
   function ocTierFee(S, tiers) {
@@ -269,6 +299,14 @@
             '<div class="s">variations £' + priceR.lo.toFixed(2) + ' to £' + priceR.hi.toFixed(2) + ' sale</div></div>' +
           '<div class="oc-tile ' + (Math.min(net, hiCalc.net) >= 0 ? 'good' : 'bad') + '"><div class="k">Profit · min → max</div><div class="v">' + ocGBP(Math.min(net, hiCalc.net)) + ' → ' + ocGBP(Math.max(net, hiCalc.net)) + '</div>' +
             '<div class="s">worst variation to best — costs £' + aliR.lo.toFixed(2) + ' to £' + aliR.hi.toFixed(2) + '</div></div>'
+        : '') +
+      (aliR.lo > 0
+        ? '<div class="oc-tile"><div class="k">Price this cost needs' + (aliR.range ? ' · min \u2192 max' : '') + '</div><div class="v">' +
+            ocGBP(ocPriceFor(ocListerTarget(aliR.lo), aliR.lo, cat, adRate, cpc)) +
+            (aliR.range ? ' \u2192 ' + ocGBP(ocPriceFor(ocListerTarget(aliR.hi), aliR.hi, cat, adRate, cpc)) : '') + '</div>' +
+          '<div class="s">to clear \u00a3' + ocListerTarget(aliR.lo).toFixed(2) + ' actual profit' +
+            (aliR.range && ocListerTarget(aliR.hi) !== ocListerTarget(aliR.lo) ? ' \u2192 \u00a3' + ocListerTarget(aliR.hi).toFixed(2) : '') +
+            ' \u00b7 the calculator\u2019s own target</div></div>'
         : '') +
       '<div class="oc-tile gold"><div class="k">eBay order earning' + (isRange ? ' · low variation' : '') + '</div><div class="v">' + ocGBP(earn) + '</div>' +
         ((STATE.user && (['Management', 'Ops Head'].indexOf(STATE.user.role) >= 0 || STATE.user.super))

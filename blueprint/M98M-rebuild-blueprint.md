@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261228-1753. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261228-1809. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -2249,12 +2249,12 @@ Tables: accounts, auto_msgs, automsg_queue, orders, portal_config
 eBay: `/post-order/v2/inquiry/`, `/post-order/v2/return/`, `/ws/api.dll`, `Trading AddMemberMessageAAQToPartner`
 
 ### backup
-Slots (UTC): `10 2 * * *` · engine/worker.js:34627
+Slots (UTC): `10 2 * * *` · engine/worker.js:34666
 
 ---------------- actions ----------------
 
 ### cpcAudit
-Slots (UTC): `*/5 * * * *` · engine/worker.js:34539
+Slots (UTC): `*/5 * * * *` · engine/worker.js:34578
 
 THE DAY AS A RANGE AND NOT A date() (6 Nov). This guard is asked once per candidate listing on every five-minute tick — about 530 times an hour — and `date(at)` is a function of the column, so no index could answer it and each ask walked all 12,500 campaign events: 6.7 million rows an hour, the second biggest read in the night's bill. `at` is written by every writer of this table as datetime('now'), which is 'YYYY-MM-DD HH:MM:SS' in UTC, so `at >= date('now') AND at < date('now', '+1 day')` is the SAME SET OF ROWS — the same UTC day, by the lexical comparison this file uses on dates everywhere else — and it rides idx_campev_item_rule's own third column. A row with a blank or missing `at` matched neither form. Nothing about which listings are reported, or how often, moves.
 
@@ -2277,7 +2277,7 @@ Tables: audit, cases, cs_auto, cs_auto_runs, engine_config, items_api, msg_held,
 eBay: `/developer/key_management/v1/signing_key`, `/post-order/v2/cancellation/`, `/post-order/v2/return/`, `/sell/fulfillment/v1/order/`, `/ws/api.dll`, `Trading AddMemberMessageAAQToPartner`, `Trading AddMemberMessageRTQ`
 
 ### csLiveWatch
-Slots (UTC): `*/2 * * * *` · engine/worker.js:35070
+Slots (UTC): `*/2 * * * *` · engine/worker.js:35109
 
 11 Dec (owner): eBay's own notices (sender eBay) are kept too, headers only, for the "eBay messages" box
 
@@ -2361,7 +2361,7 @@ opt.n = this many now, whatever the pace says (a round started by hand); opt.for
 Tables: ae_products, engine_config, ha_jobs, hi_candidates, hi_keywords, hi_meta, hi_rules, hi_sellers, hi_supplier_cands, mk_comp, portal_config
 
 ### hiScan
-Slots (UTC): `13 * * * *` · engine/worker.js:37795
+Slots (UTC): `13 * * * *` · engine/worker.js:37834
 
 ---------- hiScan: the market scanner (hourly slice) ----------
 
@@ -2370,7 +2370,7 @@ Tables: hi_candidates, hi_keywords, hi_meta, hi_scan_log, hi_sightings, portal_c
 eBay: `/buy/browse/v1/`
 
 ### hiTrack
-Slots (UTC): `13 * * * *` · engine/worker.js:38078
+Slots (UTC): `13 * * * *` · engine/worker.js:38117
 
 ---------- hiTrack: sold-count re-reads → real velocity ----------
 
@@ -2379,7 +2379,7 @@ Tables: adtool_listing_day, adtool_listings, ha_jobs, hi_candidates, hi_keywords
 eBay: `/buy/browse/v1/`
 
 ### hiTrackMore
-Slots (UTC): `47 * * * *` · engine/worker.js:38076
+Slots (UTC): `47 * * * *` · engine/worker.js:38115
 
 the :47 slot: the hour's second run of sold-count reads (hiTrack's `more`)
 
@@ -2395,7 +2395,7 @@ Slots (UTC): `*/15 * * * *` · engine/worker.js:2782
 Tables: sourcing, sync_state
 
 ### itemStats
-Slots (UTC): `10 2 * * *` · engine/worker.js:34512
+Slots (UTC): `10 2 * * *` · engine/worker.js:34551
 
 Split out of rollups so one heavy pass can never kill the books again.
 
@@ -2489,7 +2489,7 @@ Tables: accounts, adtool_jobs, mk_offer_plan, offers_auto_log, portal_config, sy
 eBay: `/sell/negotiation/v1/find_eligible_items`, `/sell/negotiation/v1/send_offer_to_interested_buyers`
 
 ### openSync
-Slots (UTC): `*/5 * * * *` · engine/worker.js:35833
+Slots (UTC): `*/5 * * * *` · engine/worker.js:35872
 
 WO-07 source of record: eBay's own open-order set, pulled complete per account and stamped. The dispatch metrics count ONLY rows carrying the account's latest complete stamp — a stale D1 row that eBay no longer lists as open simply is not in the universe (it shipped or closed long ago; history rows keep serving SHIPPED_7D/CANCELLED_30D). Run-success guard: a partial pull changes nothing (§3.3).
 
@@ -2546,7 +2546,7 @@ Tables: accounts, cases, items_api, order_book_rows, order_processing, orders, p
 eBay: `/sell/fulfillment/v1/order/`
 
 ### rollups
-Slots (UTC): `10 2 * * *` · engine/worker.js:34351
+Slots (UTC): `10 2 * * *` · engine/worker.js:34390
 
 BOUNDED (19 Aug): the 8-day rebuild plus a full sold_30d pass plus computeHealth in ONE invocation started dying silently once orders passed 16k rows — the Worker was killed mid-run, so the books simply stopped updating and every money screen went stale with no error anywhere. Each piece now runs in its own job with its own lease, and the day rebuild covers 3 days (yesterday can still be corrected) instead of 8.
 
@@ -2641,7 +2641,7 @@ Tables: accounts, orders, sync_state, trackings
 eBay: `/sell/fulfillment/v1/order/`
 
 ### trackingInboxRetry
-Slots (UTC): `*/15 * * * *` · engine/worker.js:35815
+Slots (UTC): `*/15 * * * *` · engine/worker.js:35854
 
 Quarter-hour job: expire, retry NO_MATCH rows (aliSweep fills numbers hourly), push matches when live. Cheap D1 work in shadow; in live mode each push is two eBay calls plus the bridge.
 
@@ -2689,14 +2689,14 @@ TRUTH v2 WO-13 (one-time, re-runnable): the old-generation alert backlog, re-eva
 Tables: alert_log, portal_config, sync_state
 
 ### truthTier1
-Slots (UTC): `*/15 * * * *` · engine/worker.js:36911
+Slots (UTC): `*/15 * * * *` · engine/worker.js:36950
 
 dispatch invariant + D1 recompute per account
 
 Tables: accounts, alert_log, campaign_ads, campaigns, cases, items_api, keyword_tasks, orders, portal_config, recovery_cases, sheet_rows, sync_state, tasks, tracking_inbox, trackings, users, validation_runs
 
 ### truthTier3Gate
-Slots (UTC): `0 * * * *` · engine/worker.js:37113
+Slots (UTC): `0 * * * *` · engine/worker.js:37152
 
 One day, every account, re-read from the money-book mirror. Lifted out of truthTier3 so the backfill below can re-check a day the rolling window has already passed: tier3 only ever looks at days -2..-7, so a metric that started being emitted today is never filled in for the days before it — which is exactly how 4-11 Sept ended up with verified profit and unverified VAT.
 
@@ -8241,7 +8241,10 @@ new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth
  { name: 'Cameras & Photography', tiers: [[PR_INF, 9.9]], red: false, l1: /^camera/, sub: null },
  { name: 'Business, Office & Industrial', tiers: [[PR_INF, 12.5]], red: false, l1: /^business/, sub: null },
  { name: 'Crafts', tiers: [[PR_INF, 12.9]], red: false, l1: /^craft/, sub: null },
- { name: 'Collectables', tiers: [[PR_INF, 10.9]], red: false, l1: /^collectable/, sub: null },
+ /* 28 Dec: red:true — the online calculator and the hunting tables both carry the reduced 10p
+ per-order fee on this category; only this table did not, so a Collectables item under £10 was
+ costed 20p heavy on the price-revision desk. */
+ { name: 'Collectables', tiers: [[PR_INF, 10.9]], red: true, l1: /^collectable/, sub: null },
  { name: 'Books, Comics & Magazines', tiers: [[PR_INF, 9.9]], red: false, l1: /^books/, sub: null },
  { name: 'Musical Instruments & DJ Equipment', tiers: [[PR_INF, 10.9]], red: false, l1: /^musical/, sub: null },
  { name: 'Music', tiers: [[PR_INF, 9.9]], red: false, l1: /^music$/, sub: null },
@@ -8260,6 +8263,7 @@ new Set(['pageMetrics', 'itemPnl', 'dailyReport', 'mgmtOverview', 'accountHealth
 ```
  — The calculator's category bands. l1 is tested on the FIRST segment of eBay's "A > B > C" path, sub (when present) on the rest — sub-bands sit above their parent so they win.
 - `PR_BAND_OTHER` = `{ name: 'Everything Else', tiers: [[PR_INF, 12.9]], red: false }`
+- `CALC_RULES_VERSION` = `'2026-12-28.1'` — ══════════ THE ONE SET OF CALCULATOR RULES (owner, 28 Dec 2026) ══════════════════════════════ "Jahan bhi product ki calculation ho rahi hai, naye calculator ke EXACT same rules, exact same number of calculations." The ONLINE calculator — worker m98m-calculator serving calc-app.html — is the truth. This block is its arithmetic, symbol for symbol (calcAll / priceForProfit / listerTarget / tierFee), and every desk in t
 - `SUPPLIER_DESK_EXCLUDED_ACCOUNTS` = `['Yaseen Bhai', 'Rabia Masood']` — 28 Nov (owner): the accounts the Supplier sourcing board leaves out "for now, till instruction to include them back". Empty this list to bring them back.
 - `PR_TIER_RANK` = `{ '': 0, low: 1, moderate: 2, serious: 3, red: 4, critical: 5 }`
 - `PR_TIER_LABEL` = `{ '': 'Under 10p', low: 'Low risk', moderate: 'Moderate risk', serious: 'Serious risk', red: 'Red alert', critical: 'Critical alert' }`
