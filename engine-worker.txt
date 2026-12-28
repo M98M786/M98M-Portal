@@ -18870,6 +18870,7 @@ async function adtPpcApprovalGate(env) { try { const r = await env.DB.prepare('S
    (mk_comp, 7 days). Reads only, inside the hunt pages' daily eBay allowance; a spent allowance ends the run. */
 async function adtPpcApprovalWarm(env, n, who) {
   await adtPpcSchema(env); await mkSchema(env);
+  try { await adtPpcApprovalIntakeRows(env, ADTOOL_PPC.approval_days); } catch (e) { /* the rows already there are read below */ }
   const out = { looked: 0, found: 0, kept: 0, stopped: '' }, cap = Math.max(1, Math.min(40, Number(n) || 4));
   const rows = (await env.DB.prepare("SELECT a.item_id, m.found_at, m.data FROM adtool_ppc_approval a LEFT JOIN mk_comp m ON m.item_id = a.item_id WHERE a.status = 'pending' ORDER BY a.created_at DESC LIMIT 400").all()).results || [];
   const need = rows.filter(r => { if (!r.found_at) return true; let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } const age = Date.now() - Date.parse(String(r.found_at)); return !d || d.v !== 2 || (d.comp ? age > 7 * 86400000 : age > 86400000); });
@@ -18908,6 +18909,12 @@ async function adtPpcApprovalCandidates(env, days) {
 }
 /* at 00:05 (and from the page): every candidate without a row gets a 'pending' row, so the queue is on record */
 async function adtPpcApprovalIntake(env, days) {
+  const r = await adtPpcApprovalIntakeRows(env, days);
+  let warm = null; try { warm = await adtPpcApprovalWarm(env, 20, 'adtool (approval intake)'); } catch (e) { warm = { error: String(e && e.message || e).slice(0, 120) }; }
+  r.warm = warm; return r;
+}
+/* the rows alone (no pre-read): the warm files them first, so a listing waiting on the page is on record before its competitor is looked for */
+async function adtPpcApprovalIntakeRows(env, days) {
   await adtPpcSchema(env);
   const c = await adtPpcApprovalCandidates(env, days), have = await adtPpcApprovalSet(env, ''), stmts = [];
   let added = 0;
@@ -18919,8 +18926,7 @@ async function adtPpcApprovalIntake(env, days) {
   }
   if (stmts.length) { try { await adtBatch(env, stmts); } catch (e) {} }
   let pending = 0; try { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM adtool_ppc_approval WHERE status = 'pending'").first(); pending = Number(r && r.n) || 0; } catch (e) {}
-  let warm = null; try { warm = await adtPpcApprovalWarm(env, 20, 'adtool (approval intake)'); } catch (e) { warm = { error: String(e && e.message || e).slice(0, 120) }; }
-  return { added: added, pending: pending, candidates: c.order.length, warm: warm };
+  return { added: added, pending: pending, candidates: c.order.length };
 }
 async function adtPpcApprovalCounts(env) {
   const out = { pending: 0, approved: 0, built: 0, declined: 0 };
