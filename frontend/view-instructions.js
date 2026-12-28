@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'aliConnect', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -874,6 +874,27 @@
           'AliExpress did not bring you back \u2192 paste the address of the page it left you on into the small box under Connect.',
           'An account shows Stopped \u2192 press Connect again on its row.',
           '\u201cThe stored secret can no longer be opened\u201d \u2192 the Engine\u2019s own key was changed; store the App Secret and connect the accounts again.' ] }
+      ] },
+
+    { key: 'alibabaConnect', label: 'Alibaba connection', checked: '28 Dec 2026',
+      what: 'The portal\u2019s door to Alibaba.com, through the company\u2019s own Alibaba app. The App Secret is stored once, our buyer account is authorised, and a test box reads one product. No other page uses it yet.',
+      who: 'Management', source: 'Alibaba.com Open Platform, read live',
+      flow: [
+        { k: 'person', t: 'The App Secret is stored once', d: 'Copied from the app\u2019s App Overview page into step 1. Alibaba is asked whether the secret belongs to the AppKey before anything is kept.' },
+        { k: 'person', t: 'Our Alibaba buyer account is connected', d: 'Press Connect. Alibaba opens; sign in and press Sign in And Authorize. Alibaba sends you back and the portal keeps the permission.' },
+        { k: 'check', t: 'Is the code from your own press?', d: 'A code is taken only from the person who pressed Connect, within 30 minutes.',
+          outs: [ { a: 'Yes', b: 'the account stands as Working, with its last day' }, { a: 'No', b: 'nothing is kept; press Connect again' } ] },
+        { k: 'auto', t: 'The connection is renewed', d: 'Once an hour the Engine looks and renews the day\u2019s permission by itself, as long as the authorisation lasts: 7 days while the app stands on Test at Alibaba.' },
+        { k: 'auto', t: 'Management is told in time', d: 'When a quarter of the authorisation is left, on its last day, and when Alibaba refuses a renewal three times in a row.' }
+      ],
+      bullets: [
+        { h: 'What it may do', items: [
+          '<b>Reads only</b>: a product, its stock and the delivery to the UK. The Engine refuses any other Alibaba call, so no order can be placed or paid from here.',
+          '<b>Nothing Alibaba sends is stored.</b> It is shown on the page and then gone, because Alibaba\u2019s agreement asks for written approval before its data is kept.',
+          'The App Secret and the permission are stored <b>sealed</b>, in no backup, and no page shows them.' ] },
+        { h: 'If something looks wrong', items: [
+          'Alibaba did not bring you back \u2192 paste the address of the page it left you on into the small box under Connect.',
+          'The account shows Stopped \u2192 press Connect again on its row.' ] }
       ] },
 
     { key: 'supplierDesk', label: 'Supplier sourcing', checked: '28 Dec 2026',

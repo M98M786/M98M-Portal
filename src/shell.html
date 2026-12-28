@@ -752,7 +752,9 @@ var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffE
   /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
   'mkBoard','mkApply','mkRun','mkHold','mkMarket',
   /* 28 Dec 2026: the AliExpress connection */
-  'aeStatus','aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget','aeTest'];
+  'aeStatus','aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget','aeTest',
+  /* 28 Dec 2026: the Alibaba.com connection */
+  'abbStatus','abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget','abbTest'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
    the screen calls; value = the Engine's equivalent. These are the sheet-backed boards that cost
    3-6 seconds because Apps Script re-reads the whole TASKS tab per request; the Engine answers the
@@ -773,10 +775,11 @@ var ENGINE_MISSING = {};
 var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
-  'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget'];
+  'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget',
+  'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -980,7 +983,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000, huntSuppliers: 30000, aeLive: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -2004,7 +2007,7 @@ function enterApp(user){
     { name:'My desk',     keys:['home','tasks','approvals','reports'] },   // owner 10 Sept: My reports on every staff member's own desk
     { name:'Management',  keys:[
         'mgmtDesk','deptBoard',
-        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','mktDesk','supplierDesk','aliConnect','productSourcing',
+        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','mktDesk','supplierDesk','aliConnect','alibabaConnect','productSourcing',
         'truthCheck',
         /* 9 Dec (owner): Staff performance replaces Staff reviews (merged in); Staff reports and My performance deleted */
         'staffAdmin','staffPerformance',

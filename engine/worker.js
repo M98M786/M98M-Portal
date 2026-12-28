@@ -315,7 +315,7 @@ function cronMap() {
     '30 * * * *': [cpcRevisionWatch, standardsSync, processWatch, csRefundBoxCron],
     /* :31 was registered on 5 Nov and never fired a single job, while :32 fired at once; the minute
        is shared with the peak switch and the database was refusing work there. Moved to a quiet one. */
-    '33 * * * *': [alertAckWatch, uncampaignedDigest, darkAccountWatch, aeTick],   /* 28 Dec 2026: aeTick, the AliExpress connection's own clock: one small read on most ticks */
+    '33 * * * *': [alertAckWatch, uncampaignedDigest, darkAccountWatch, aeTick, abbTick],   /* 28 Dec 2026: aeTick, the AliExpress connection's own clock: one small read on most ticks */
     '32 * * * *': [supplierLinkFill, noSupplierScan, nightlyCatchup],
     /* Workers Paid (24 Aug): real slots are back — the 5-trigger cap and the 50-subrequest
        budget died with the upgrade. Each heavy family still keeps its own invocation. */
@@ -1828,6 +1828,171 @@ async function aeTick(env) {
       const msg = why === 'over' ? 'has stopped: its 60 days are over' : why === 'err' ? 'could not be renewed (' + a.err + ')' : 'ends in ' + Math.max(1, Math.ceil(left / 86400000)) + ' day' + (left < 86400000 ? '' : 's');
       await queueNotify(env, 'management', 'AliExpress connection', 'The AliExpress connection of ' + a.label + ' ' + msg + '. Open AliExpress connection and press Connect again on that account.', 'ae:' + a.id + ':' + why + ':' + String(a.at).slice(0, 10));
       a.warned = why; await aePut(env, 'ae_acct:' + a.id, a);
+    }
+  }
+}
+
+/* ================= ALIBABA.COM CONNECTION (28 Dec 2026, owner: "Build the page: the secret box and Connect button") ================
+   The company's own app on the Alibaba.com Open Platform (Buyer Procurement Solution). It is a second, separate door beside
+   the AliExpress one above and shares only its tools: the sealed storage (aePut / aeGet), the signature and the POST.
+   READ ONLY: abbCall refuses every path that is not on ABB_READS, so nothing here can create or pay an order.
+   NOTHING ALIBABA SENDS IS KEPT: articles 7.6 and 8.2 of Alibaba's API Use Agreement put storing its operation data under
+   written approval, which has not been asked for yet. A reading goes to the page that asked for it and is then gone; only
+   the keys and the permission are stored. Do not add a table, a cache or a log of these answers before that approval.
+   KEYS: engine_config 'abb_app', 'abb_acct:<id>', 'abb_pend:<email>', sealed like the AliExpress ones.
+   THE CLOCK: while the app stands on Test an access token lives 1 day and an authorisation 7 days (Auth Management page,
+   28 Dec 2026); the token is renewed here, the authorisation only by the person pressing Authorise again. */
+const ABB_API = 'https://openapi-api.alibaba.com/rest', ABB_AUTH = 'https://openapi-auth.alibaba.com/oauth/authorize';
+const ABB_CALLBACK = 'https://portal.m98mltd.co.uk/alibaba/';   // letter for letter the callback saved in the Alibaba app; its own folder, because the front address belongs to AliExpress's code
+const ABB_READS = ['/eco/buyer/product/description', '/eco/buyer/product/inventory', '/order/freight/calculate'];
+
+/* ABB-PURE-BEGIN */
+function abbSay(s) { return String(s || '').replace(/AliExpress/g, 'Alibaba'); }
+/* the platform's own refusal, or the refusal inside a result (result_code other than 200) */
+function abbRefusal(j) {
+  const no = aeRefusal(j); if (no) return { code: no.code, say: abbSay(no.say) };
+  const r = j && j.result; if (r && typeof r === 'object' && r.result_code !== undefined && String(r.result_code) !== '200') return { code: String(r.result_code), say: String(r.result_msg || r.result_code).slice(0, 240) };
+  return null;
+}
+/* a link or a bare number → the product number; an AliExpress link is not one */
+function abbPid(v) {
+  const s = String(v || '').trim();
+  if (/^\d{8,20}$/.test(s)) return s;
+  const m = /^https?:\/\/([a-z0-9-]+\.)*alibaba\.com\//i.test(s) ? (s.match(/_(\d{8,})\.html/) || s.match(/[?&]product_?id=(\d{8,})/i) || s.match(/\/(\d{10,})(?:[\/?#.]|$)/)) : null;
+  return m ? m[1] : '';
+}
+/* the two tokens and their ends. Alibaba may say a permission cannot be renewed (refresh_expires_in 0): it then lasts as
+   long as its access token does */
+function abbTokens(t, now) { const k = aeTokensFrom(t, now); k.refresh_to = Math.max(k.refresh_to || 0, k.access_to || 0); return k; }
+function abbProductOf(j) {
+  const d = (j && j.result && j.result.result_data) || {}, w = d.wholesale_trade || {};
+  const steps = l => aeList(l).map(s => ({ from: aeNum(s.min_quantity), to: aeNum(s.max_quantity), price: aeNum(s.price), cur: String(s.currency || '') })).filter(s => s.price !== null);
+  return { id: String(d.product_id || ''), title: String(d.title || ''), state: String(d.status || ''), img: String(d.main_image || ''), link: String(d.detail_url || ''), supplier: String(d.supplier || ''),
+    cur: String(d.currency || ''), min: aeNum(d.min_order_quantity), days: aeNum(w.handling_time), unit: String(w.unit_type || ''), risk: String(d.is_country_risk) === 'true', company: String(d.eCompanyId || ''),
+    skus: aeList(d.skus).map(s => ({ sku_id: String(s.sku_id || ''), name: aeList(s.sku_attr_list).map(a => String(a.attr_value_desc || '')).filter(Boolean).join(' / '), price: aeNum(s.cost_discount_price) === null ? aeNum(s.cost_origin_price) : aeNum(s.cost_discount_price),
+      ship: aeNum(s.shipping_fee), total: aeNum(s.total_discount_cost_price), cur: String(s.cost_price_currency || d.currency || ''), state: String(s.status || ''), steps: steps(s.ladder_price) })) };
+}
+function abbStockOf(j) {
+  const out = []; for (const g of aeList(j && j.result && j.result.result_data)) for (const s of aeList(g.inventory_list)) out.push({ from: String(g.shipping_from || ''), sku_id: String(s.sku_id || ''), n: aeNum(s.inventory_count), unit: String(s.inventory_unit || '') });
+  return out;
+}
+function abbFreightOf(j) {
+  return aeList(j && j.value).map(o => ({ company: String(o.vendor_name || o.vendor_code || ''), fee: aeNum(o.fee && o.fee.amount), cur: String((o.fee && o.fee.currency) || ''), days: String(o.delivery_time || ''), from: String(o.dispatch_country || ''), term: String(o.trade_term || '') }))
+    .sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee));
+}
+function abbFace(a, now) {
+  const f = aeAcctFace(a, now); if (Number(a.refresh_to) <= now) f.err = 'The permission has ended: connect it again';
+  return f;
+}
+/* the authorisation is announced when a quarter of its own life is left (7 days at most) */
+function abbWarnMs(a) { const life = Number(a.refresh_to) - Date.parse(a.at || ''); return Math.min(AE_WARN_MS, life > 0 ? life / 4 : AE_WARN_MS); }
+/* ABB-PURE-END */
+
+async function abbApp(env) {
+  const a = await aeGet(env, 'abb_app');
+  if (!a || !a.key || !a.secret) throw new Error('SAY: the Alibaba App Secret is not stored yet: step 1 of the Alibaba connection page');
+  return a;
+}
+async function abbAccounts(env) {
+  const out = [];
+  for (const r of ((await env.DB.prepare("SELECT k, v FROM engine_config WHERE k >= 'abb_acct:' AND k < 'abb_acct;' ORDER BY k").all()).results || [])) { const a = await aeOpen(env, r.v); if (a && a.id) out.push(a); }
+  return out;
+}
+function abbSystem(app, path, params) { return aePost(ABB_API + path, app, path, params); }
+async function abbRenew(env, app, a) {
+  const now = Date.now(), t = await abbSystem(app, '/auth/token/refresh', { refresh_token: a.refresh }), no = abbRefusal(t);
+  if (no || !t.access_token) { a.err = 'Alibaba did not renew it: ' + ((no && no.say) || 'no token in the answer'); a.err_n = (Number(a.err_n) || 0) + 1; await aePut(env, 'abb_acct:' + a.id, a); return false; }
+  const k = aeTokensFrom(t, now);
+  a.access = k.access; a.access_to = k.access_to; a.life = k.life; if (k.refresh) { a.refresh = k.refresh; if (k.refresh_to > now) a.refresh_to = k.refresh_to; }
+  a.renewed_at = new Date(now).toISOString(); a.err = ''; a.err_n = 0; if (a.warned === 'err') a.warned = '';
+  await aePut(env, 'abb_acct:' + a.id, a);
+  return true;
+}
+/* one read through one account. Anything that is not on ABB_READS is refused here, before it leaves */
+async function abbCall(env, path, params, a) {
+  if (ABB_READS.indexOf(path) < 0) throw new Error('SAY: the portal only reads from Alibaba');
+  const app = await abbApp(env);
+  if (Number(a.access_to) < Date.now() + 1800000 && Number(a.refresh_to) > Date.now() && a.refresh) await abbRenew(env, app, a);
+  const send = () => abbSystem(app, path, Object.assign({}, params, { access_token: a.access }));
+  let j = await send(), no = abbRefusal(j);
+  if (no && /IllegalAccessToken/i.test(no.code) && await abbRenew(env, app, a)) { j = await send(); no = abbRefusal(j); }
+  if (no) throw new Error('SAY: Alibaba: ' + no.say);
+  return j;
+}
+async function abbStatus(env) {
+  const row = await env.DB.prepare("SELECT v FROM engine_config WHERE k = 'abb_app'").first(), app = row ? await aeOpen(env, row.v) : null, now = Date.now();
+  return { app: app ? { key: app.key, at: app.at || '', by: app.by || '' } : null, app_lost: !!(row && !app), callback: ABB_CALLBACK, accounts: (await abbAccounts(env)).map(a => abbFace(a, now)) };
+}
+async function abbKeysSave(env, p, who) {
+  const key = String(p.app_key || '').trim(), sec = String(p.app_secret || '').trim();
+  if (!/^\d{4,12}$/.test(key)) throw new Error('SAY: the AppKey is the short number on the Alibaba App Overview page');
+  if (!/^[A-Za-z0-9]{16,80}$/.test(sec)) throw new Error('SAY: that does not look like an App Secret: copy the whole of it from the App Overview page, with nothing before or after it');
+  /* proved before it is kept, as for AliExpress: a made-up code; a wrong secret is refused for its signature, a right one for the code */
+  const no = abbRefusal(await abbSystem({ key, secret: sec }, '/auth/token/create', { code: 'portal_check_only' })) || { code: '', say: '' };
+  if (/NoAnswer/.test(no.code)) throw new Error('SAY: ' + no.say + '. Nothing was stored: try again in a minute');
+  if (/signature/i.test(no.code + ' ' + no.say)) throw new Error('SAY: Alibaba says this secret does not belong to this AppKey. Nothing was stored');
+  if (/app.?key/i.test(no.code + ' ' + no.say)) throw new Error('SAY: Alibaba does not know this AppKey. Nothing was stored');
+  await aePut(env, 'abb_app', { key, secret: sec, at: new Date().toISOString(), by: who });
+  await aeAudit(env, who, 'ALIBABA_KEYS', key, 'App Secret stored');
+  return { saved: true };
+}
+async function abbConnectUrl(env, p, who) {
+  const app = await abbApp(env), label = String(p.label || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!label) throw new Error('SAY: give the Alibaba account a name first');
+  await aePut(env, 'abb_pend:' + who, { label, id: String(p.id || '').slice(0, 40), at: Date.now() });
+  return { url: ABB_AUTH + '?response_type=code&redirect_uri=' + encodeURIComponent(ABB_CALLBACK) + '&client_id=' + encodeURIComponent(app.key) };
+}
+async function abbConnectFinish(env, p, who) {
+  const code = aeCodeOf(p.code);
+  if (!code) throw new Error('SAY: there is no Alibaba code in that. Copy the whole address of the page Alibaba left you on');
+  const pend = await aeGet(env, 'abb_pend:' + who);   // only the person who pressed Connect, only within the half hour
+  if (!pend || Date.now() - Number(pend.at) > AE_PEND_MS) throw new Error('SAY: press Connect first: this code is not from a Connect of yours in the last 30 minutes');
+  const app = await abbApp(env), now = Date.now(), t = await abbSystem(app, '/auth/token/create', { code }), no = abbRefusal(t);
+  if (no || !t.access_token) throw new Error('SAY: Alibaba did not accept the code: ' + ((no && no.say) || 'no token in the answer') + '. Press Connect once more');
+  await aeDrop(env, 'abb_pend:' + who);
+  const u = t.user_info || {}, nick = String(t.user_nick || u.loginId || ''), id = String(t.user_id || t.buyer_id || t.havana_id || u.user_id || t.account || nick).replace(/[^A-Za-z0-9_.@-]/g, '').slice(0, 60);
+  if (!id) throw new Error('SAY: Alibaba did not say which account this is. Press Connect once more');
+  const other = !!(pend.id && pend.id !== id), had = await aeGet(env, 'abb_acct:' + id);
+  const a = Object.assign({ id, nick, label: other ? ((had && had.label) || nick || id) : pend.label, by: who, at: new Date(now).toISOString(), renewed_at: '', err: '', err_n: 0, warned: '' }, abbTokens(t, now));
+  await aePut(env, 'abb_acct:' + id, a);
+  await aeAudit(env, who, 'ALIBABA_CONNECT', a.label, had ? 'authorised again' : 'connected');
+  return { account: abbFace(a, now), other };
+}
+async function abbForget(env, p, who) {
+  const id = String(p.id || ''), a = id ? await aeGet(env, 'abb_acct:' + id) : null;
+  if (!id) throw new Error('SAY: which account?');
+  await aeDrop(env, 'abb_acct:' + id);
+  await aeAudit(env, who, 'ALIBABA_FORGET', (a && a.label) || id, 'its tokens were deleted from the portal');
+  return { forgotten: true };
+}
+/* the test box: one product, its stock and what it costs to bring to the UK. Shown, never stored. */
+async function abbTest(env, p) {
+  const a = (await abbAccounts(env)).filter(x => Number(x.refresh_to) > Date.now())[0]; if (!a) throw new Error('SAY: connect the Alibaba account first');
+  const pid = abbPid(p.product), n = Math.max(1, Math.min(9999, Math.round(Number(p.n) || 1))); if (!pid) throw new Error('SAY: that is not an Alibaba product link');
+  const out = { product: null, stock: null, delivery: null, n, notes: [], raw: {} }, say = e => String((e && e.message) || e).replace(/^SAY: /, ''), keep = (k, j) => { out.raw[k] = JSON.stringify(j).slice(0, 7000); };
+  try { const j = await abbCall(env, '/eco/buyer/product/description', { query_req: JSON.stringify({ product_id: pid, country: 'GB' }) }, a); keep('product', j); out.product = abbProductOf(j); if (!out.product.id && !out.product.title) { out.product = null; out.notes.push('Product: Alibaba sent no product for this number'); } }
+  catch (e) { out.notes.push('Product: ' + say(e)); }
+  try { const j = await abbCall(env, '/eco/buyer/product/inventory', { inv_req: JSON.stringify({ product_id: pid }) }, a); keep('stock', j); out.stock = abbStockOf(j); } catch (e) { out.notes.push('Stock: ' + say(e)); }
+  const P = out.product, sku = P && (P.skus.filter(s => !out.stock || out.stock.some(x => x.sku_id === s.sku_id && x.n > 0))[0] || P.skus[0]);
+  if (P && P.company) {
+    const line = { quantity: String(n), product_id: pid }; if (sku && sku.sku_id) line.sku_id = sku.sku_id;
+    try { const j = await abbCall(env, '/order/freight/calculate', { e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, a); keep('UK delivery', j); out.delivery = abbFreightOf(j); } catch (e) { out.notes.push('UK delivery: ' + say(e)); }
+  }
+  if (P) delete P.company;
+  return out;
+}
+/* hourly, one small read when nothing is connected */
+async function abbTick(env) {
+  const accts = await abbAccounts(env); if (!accts.length) return;
+  const now = Date.now(); let app = null;
+  for (const a of accts) {
+    const left = Number(a.refresh_to) - now, near = Math.max(7200000, Math.min(AE_RENEW_MS, (Number(a.life) || 86400000) / 4));   // never under two of this job's own hours
+    if (left > 0 && a.refresh && (a.err || (Number(a.access_to) - now < near && Number(a.access_to) < Number(a.refresh_to) - 3600000))) { app = app || await abbApp(env); await abbRenew(env, app, a); }
+    const why = left <= 0 ? 'over' : left < 86400000 ? 'last' : Number(a.err_n) >= 3 ? 'err' : left < abbWarnMs(a) ? 'week' : '';
+    if (why && a.warned !== why) {
+      const msg = why === 'over' ? 'has stopped: its permission has ended' : why === 'err' ? 'could not be renewed (' + a.err + ')' : 'ends in ' + Math.max(1, Math.ceil(left / 86400000)) + ' day' + (left < 86400000 ? '' : 's');
+      await queueNotify(env, 'management', 'Alibaba connection', 'The Alibaba connection of ' + a.label + ' ' + msg + '. Open Alibaba connection and press Connect again on that account.', 'abb:' + a.id + ':' + why + ':' + String(a.at).slice(0, 10));
+      a.warned = why; await aePut(env, 'abb_acct:' + a.id, a);
     }
   }
 }
@@ -56610,6 +56775,13 @@ const ROUTES = {
   aeConnectFinish: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeConnectFinish(ctx.env, p || {}, ctx.email); } },
   aeForget: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeForget(ctx.env, p || {}, ctx.email); } },
   aeTest: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeTest(ctx.env, p || {}); } },
+  /* 28 Dec 2026: the Alibaba.com connection, Management only */
+  abbStatus: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await abbStatus(ctx.env); } },
+  abbKeysSave: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await abbKeysSave(ctx.env, p || {}, ctx.email); } },
+  abbConnectUrl: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await abbConnectUrl(ctx.env, p || {}, ctx.email); } },
+  abbConnectFinish: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await abbConnectFinish(ctx.env, p || {}, ctx.email); } },
+  abbForget: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await abbForget(ctx.env, p || {}, ctx.email); } },
+  abbTest: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await abbTest(ctx.env, p || {}); } },
   /* 27 Dec 2026 — the Marketing strategy page (mk…): the board and the plays are management's; the market brief
      of a live listing opens for anybody signed in, with our cost in it only for the roles that see cost elsewhere */
   mkBoard: {

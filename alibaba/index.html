@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Alibaba connection</title>
+<!-- 28 Dec 2026: the address Alibaba returns to after Authorise (the app's Callback URL, letter for letter). The code leaves
+     the address at once, is held for this tab only, and the Alibaba connection page hands it to the Engine, which takes it
+     only from the person who pressed Connect in the last half hour. Written by hand; build.py does not touch it. -->
+<script>
+(function () {
+  var m = (location.search || '').match(/[?&]code=([^&]+)/);
+  if (m) { try { sessionStorage.setItem('m98m:abbcode', decodeURIComponent(m[1])); } catch (e) {} }
+  location.replace('/#alibabaConnect');
+})();
+</script>
+</head>
+<body style="font-family:system-ui,sans-serif;background:#0d0d0f;color:#eee;padding:40px">
+<p>Back to the portal&hellip; <a href="/#alibabaConnect" style="color:#d4af37">Open the Alibaba connection page</a></p>
+</body>
+</html>

@@ -3588,3 +3588,21 @@ Twenty minutes after the gate went live (f04ebd3) the counters showed what the a
   score (product read, then the delivery question); one that is gone stays as listed; a round never does this. Four more
   node checks against a stand-in for AliExpress (a round: one call; a person: one picture search, three reads, the
   delivery questions) and one more suite pin (10 for the day).
+
+## 2026-12-28 16:45 UTC · WINDOWS · Alibaba connection page (secret box, Connect, test box); not connected yet
+
+**What was done.** Hasib: "Build the page: the secret box and Connect button". The company's app on the Alibaba.com Open Platform
+(Buyer Procurement Solution) was approved and created today and stands on Test. New Management page **Alibaba connection**, the twin
+of the AliExpress one: App Secret stored sealed (`abb_app`), the buyer account authorised (`abb_acct:<id>`), a test box that reads one
+product, its stock and the UK delivery. `alibaba/index.html` is the callback address, in its own folder because the front address belongs
+to AliExpress's `?code=`; it lifts the code out of the address and opens the page.
+
+**Rules in the code.** `abbCall` refuses every path not on `ABB_READS` (three reads), so no order can be created or paid. **Nothing Alibaba
+sends is stored**: articles 7.6 and 8.2 of its API Use Agreement ask for written approval first, so add no table, cache or log of its
+answers before that. `abbTick` runs beside `aeTick` (33 past) and renews the one-day token.
+
+**Files.** engine/worker.js (block after aeTick, six actions, cron 33), frontend/view-alibabaConnect.js, alibaba/index.html,
+src/shell.html, view-instructions.js, REBUILD.md. No table and no DDL change.
+
+**Still open.** Hasib stores the secret and authorises; then the test box is compared with Alibaba's own pages. What the real answers look
+like is known only from Alibaba's documents until then.
