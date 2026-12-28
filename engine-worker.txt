@@ -1370,7 +1370,7 @@ function aeFoundOf(r) {
   const d = r && r.data !== undefined && r.data !== null ? r.data : r;
   return aeList(d && d.products !== undefined ? d.products : d).map((x, i) => ({
     pid: String(x.product_id || x.itemId || '').replace(/\D/g, '') || aePid(x.product_detail_url), rank: i + 1, title: String(x.product_title || x.title || ''),
-    img: String(x.product_main_image_url || x.itemMainPic || ''), price: aeNum(x.target_sale_price !== undefined ? x.target_sale_price : x.sale_price), cur: String(x.target_sale_price_currency || x.sale_price_currency || ''),
+    img: String(x.product_main_image_url || x.itemMainPic || ''), price: aeNum(x.target_sale_price) === null ? null : aeNum(x.target_sale_price) / 100, cur: String(x.target_sale_price_currency || x.sale_price_currency || ''),
     score: aeNum(x.similarity_score), sold: aeNum(x.latest_volume !== undefined ? x.latest_volume : x.volume), rate: String(x.evaluate_rate || ''), from: String(x.ship_from || ''),
   })).filter(x => x.pid);
 }
@@ -1380,7 +1380,7 @@ function aeFaceOf(pid, r, delivery, at) {
   const inStock = r.skus.filter(s => s.stock > 0 && s.price !== null), pool = (inStock.length ? inStock : r.skus.filter(s => s.price !== null)).slice().sort((a, b) => a.price - b.price);
   const low = pool[0] || null, high = pool[pool.length - 1] || null, d = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee))[0] || null;
   const live = !/off|delete|sold_out/i.test(r.state.replace('onSelling', ''));
-  return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, store: r.store, rating: r.rating, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
+  return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
     price: low ? low.price : null, price_to: high ? high.price : null, cur: low ? low.cur : '', option: low ? low.name : '', sku_id: low ? low.sku_id : '', options: r.skus.length,
     stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '' };
 }
@@ -1459,6 +1459,8 @@ async function aeCall(env, method, params, a) {
   if (Number(a.access_to) < Date.now() + 1800000) await aeRenew(env, app, a);
   let j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)), no = aeRefusal(j);
   if (no && /IllegalAccessToken/i.test(no.code) && await aeRenew(env, app, a)) { j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
+  /* "Api access frequency exceeds the limit. this ban will last 1 seconds": wait it out, three times at most */
+  for (let i = 0; no && i < 3 && /frequency|CallLimit/i.test(no.code + ' ' + no.say); i++) { await new Promise(r => setTimeout(r, 1100 + i * 700)); j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
   if (no) { const e = new Error('SAY: AliExpress: ' + no.say); e.ae = no; throw e; }
   return j;
 }
@@ -1469,6 +1471,21 @@ async function aeAny(env) {
   const now = Date.now(), a = (await aeAccounts(env)).filter(x => Number(x.refresh_to) > now).sort((x, y) => Number(y.refresh_to) - Number(x.refresh_to))[0];
   if (!a) throw new Error('SAY: no AliExpress account is connected: Management opens AliExpress connection and presses Connect');
   return a;
+}
+/* UK delivery of one option. list = the ways it can come; [] = AliExpress says it does not deliver to the UK (its code 505);
+   null = AliExpress did not answer that question (it allows few questions a second about one product, its code 508), which
+   is never shown as "no delivery". */
+async function aeShip(env, a, pid, skuId) {
+  let why = '', raw = null;
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise(r => setTimeout(r, 1100));
+    raw = await aeCall(env, 'aliexpress.ds.freight.query', { queryDeliveryReq: JSON.stringify({ quantity: 1, shipToCountry: 'GB', productId: pid, selectedSkuId: skuId, language: 'en_US', locale: 'en_GB', currency: 'GBP' }) }, a);
+    const r = aeInner(raw), list = aeDeliveryOf(r); why = String((r && r.msg) || '');
+    if (list.length) return { list, raw, why: '' };
+    if (/NOT_AVAILABLE/i.test(why)) return { list: [], raw, why };
+    if (!/RATE_LIMIT/i.test(why)) break;
+  }
+  return { list: null, raw, why: why || 'no answer' };
 }
 /* one product as a UK buyer meets it (aeFaceOf). opt.fresh asks AliExpress again; opt.a = the account, when known.
    A product AliExpress no longer has comes back as { exists: false }; no answer at all throws, and is never kept. */
@@ -1485,7 +1502,7 @@ async function aeRead(env, pid, opt) {
     face = { pid, at, exists: false, why: String(j.rsp_msg).slice(0, 80) };
   } else {
     let d = null; const sku = r.skus.filter(s => s.stock > 0 && s.price !== null).sort((x, y) => x.price - y.price)[0] || r.skus[0];
-    if (sku && sku.sku_id) { try { d = aeDeliveryOf(aeInner(await aeCall(env, 'aliexpress.ds.freight.query', { queryDeliveryReq: JSON.stringify({ quantity: 1, shipToCountry: 'GB', productId: pid, selectedSkuId: sku.sku_id, language: 'en_US', locale: 'en_GB', currency: 'GBP' }) }, a))); } catch (e) { d = null; } }
+    if (sku && sku.sku_id) { try { d = (await aeShip(env, a, pid, sku.sku_id)).list; } catch (e) { d = null; } }
     face = aeFaceOf(pid, r, d, at);
   }
   /* a reading whose delivery did not come is used once and not kept */
@@ -1579,7 +1596,7 @@ async function aeTest(env, p) {
       out.product = Object.assign(aeProductOf(aeInner(j)), { by: a.label }); if (!out.product.id) out.product.id = pid;
       const sku = out.product.skus.filter(s => s.stock > 0)[0] || out.product.skus[0];
       if (sku && sku.sku_id) {
-        try { const f = await aeCall(env, 'aliexpress.ds.freight.query', { queryDeliveryReq: JSON.stringify({ quantity: 1, shipToCountry: 'GB', productId: pid, selectedSkuId: sku.sku_id, language: 'en_US', locale: 'en_GB', currency: 'GBP' }) }, a); keep('delivery', f); out.delivery = aeDeliveryOf(aeInner(f)); }
+        try { const f = await aeShip(env, a, pid, sku.sku_id); keep('delivery', f.raw); out.delivery = f.list; if (!f.list) out.notes.push('Delivery: AliExpress did not answer (' + f.why + ')'); }
         catch (e) { out.notes.push('Delivery: ' + say(e)); }
       }
     } catch (e) { out.notes.push('Product: ' + say(e)); }
@@ -39001,6 +39018,97 @@ async function haTpReceive(env, url, later) {
   const r = await haTpIngest(env, id, tp, note, later);
   return page('Terapeak read for job ' + id + ' received (' + r.status + ') — back to Terapeak…');
 }
+/* ================= THE SUPPLIERS OF A HUNT, FROM ALIEXPRESS ITSELF (28 Dec 2026, owner: "the Product Hunt page needs
+   three links, it gets one, and that one is wrong") =================
+   Until today links 2 and 3 came from a search in WORDS read page by page in the office Chrome: other products came with
+   it, and a robot check ended the run after the main link. Now AliExpress's own picture search looks for the main supplier's
+   photo and for the eBay photo, and each find is read live (aeRead).
+   SAME PRODUCT = it carries the same photo: AliExpress scores it HA_SAME or more, or the picture file is the very same one.
+   Measured that day on 8 of our listings, the first 8 finds of each looked at one by one: the same photo scored 0.93 to 0.97, another colour,
+   set or model 0.59 to 0.925, so everything under the line is only a look-alike and is never filled in. */
+const HA_SAME = 0.93;
+function haPicId(u) { return (String(u || '').split('?')[0].split('/').pop() || '').split('.')[0]; }
+/* does this supplier title speak of the hunted product? 0 = nothing in common (plural-tolerant: "trays" = "tray") */
+function haMainSim(keyword, primeTitle, title) {
+  const sg = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/s$/, '') : w;
+  const aT = hiTokens(title).map(sg), kT = hiTokens(keyword || '').map(sg);
+  const kwHit = kT.length ? kT.filter(w => aT.indexOf(w) >= 0).length / kT.length : 0;
+  return Math.max(hiSim(hiTokens(primeTitle).map(sg), aT, null) * 2, kwHit >= 0.5 ? 1 : 0);
+}
+/* why a same-product supplier is not filled in by itself; '' = it can be */
+function haSupWhy(f, main) {
+  if (!f.exists || !f.on_sale) return 'no longer on sale';
+  if (f.ship_uk === false) return 'does not deliver to the UK';
+  if (!(f.stock > 0)) return 'out of stock';
+  if (f.ship_uk === null) return 'UK delivery could not be read';
+  if (f.price === null) return 'no price given';
+  if (f.rating !== null && f.rating < 4.3) return 'rated ' + f.rating;
+  /* the same photo at another price level is usually another pack size */
+  if (main && main.exists && main.price > 0 && (f.price > 2 * main.price_to || f.price_to < 0.5 * main.price)) return 'price far from the main supplier: check the pack size';
+  return '';
+}
+async function haSupFind(env, ebayImg, mainPid, onMain) {
+  const a = await aeAny(env), notes = [], say = e => String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140);
+  const look = (img, what) => img ? aeFindPic(env, img, 'same', { a }).catch(e => { notes.push('Picture search on the ' + what + ' photo: ' + say(e)); return null; }) : Promise.resolve(null);
+  const byEbay = look(ebayImg, 'eBay');
+  const main = mainPid ? await aeRead(env, mainPid, { a }) : null;
+  /* onMain answers false when that link is another product: its photo and its price are then no measure of anything, and
+     only the eBay photo is searched */
+  const ref = main && main.exists && (!onMain || (await onMain(main)) !== false) ? main : null;
+  if (main && !main.exists && onMain) await onMain(main);
+  const [eb, su] = await Promise.all([byEbay, look(ref && ref.img, 'main supplier\u2019s')]);
+  if (!eb && !su) return { at: new Date().toISOString(), main, same: [], like: [], failed: true, notes };
+  const all = {}, mainPic = ref ? haPicId(ref.img) : '';
+  for (const [list, k] of [[su || [], 'm'], [eb || [], 'e']]) for (const x of list) {
+    if (mainPid && x.pid === String(mainPid)) continue;
+    const o = all[x.pid] = all[x.pid] || { pid: x.pid, title: x.title, img: x.img, price: x.price, m: null, e: null, rank: x.rank };
+    o[k] = x.score; o.rank = Math.min(o.rank, x.rank); if (mainPic && haPicId(x.img) === mainPic) o.file = true;
+  }
+  const list = Object.keys(all).map(k => all[k]), best = x => Math.max(x.m || 0, x.e || 0), isSame = x => !!x.file || best(x) >= HA_SAME;
+  const pick = list.filter(isSame).sort((x, y) => (y.file ? 1 : 0) - (x.file ? 1 : 0) || best(y) - best(x)).slice(0, 8);
+  const read = await Promise.all(pick.map(x => aeRead(env, x.pid, { a }).then(f => Object.assign({}, f, { score: best(x), by: x.m >= HA_SAME || x.file ? 'main' : 'ebay', why: haSupWhy(f, ref) })).catch(e => ({ pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), why: 'could not be read: ' + say(e) }))));
+  /* the order the hunting board already uses: the established ones (4.3+ and 300+ sold) first; then those that have
+     sold at all; then the cheapest delivered */
+  const est = f => f.rating >= 4.3 && f.sold >= 300 ? 1 : 0, cost = f => (f.price || 0) + (f.ship || 0);
+  const same = read.filter(f => f.exists).sort((x, y) => (x.why ? 1 : 0) - (y.why ? 1 : 0) || est(y) - est(x) || (y.sold > 0 ? 1 : 0) - (x.sold > 0 ? 1 : 0) || cost(x) - cost(y));
+  const like = list.filter(x => !isSame(x)).sort((x, y) => best(y) - best(x)).slice(0, 8).map(x => ({ pid: x.pid, title: x.title, img: x.img, price: x.price, score: best(x) }));
+  return { at: new Date().toISOString(), main: main ? Object.assign({}, main, { other: main.exists && !ref }) : null, same, like, seen: list.length, notes };
+}
+function haSupStars(f) { return (f.rating !== null && f.rating !== undefined ? f.rating + '\u2605' : 'unrated') + (f.sold !== null && f.sold !== undefined ? ' ' + Number(f.sold).toLocaleString('en-GB') + (/\+/.test(String(f.sold_text || '')) ? '+' : '') + ' sold' : ''); }
+function haSupShip(f) { return f.ship_uk === null || f.ship_uk === undefined ? 'UK delivery could not be read' : f.ship_uk ? (f.ship > 0 ? '+ \u00a3' + f.ship.toFixed(2) + ' delivery' : 'free delivery') + (f.days_min !== null && f.days_max !== null ? ', ' + f.days_min + '\u2013' + f.days_max + ' days' : '') : 'does NOT deliver to the UK'; }
+/* the supplier side of one Auto-fill job, in seconds and with no browser. Status 'api' while it works; then 'pending' with
+   the supplier side done, and the office reader only writes the title and description (write_only in huntAutofillQueue).
+   When AliExpress cannot answer, the job goes to the office reader whole, as before. */
+async function haSupRun(env, id, pid, img, keyword, primeTitle) {
+  const url = p => 'https://www.aliexpress.com/item/' + p + '.html';
+  const hand = () => env.DB.prepare("UPDATE ha_jobs SET status = 'pending' WHERE id = ?1 AND status = 'api'").bind(id).run();
+  try {
+    let mainNote = '';
+    const sup = await haSupFind(env, img, pid, async m => {
+      const f = {}, src = {}, link = url(pid), bits = ['main supplier ' + haSupStars(m)];
+      if (!m.exists) mainNote = 'main supplier link is dead \u2014 pick a new Product Link 1';
+      else if (haMainSim(keyword, primeTitle, m.title) < 0.15) mainNote = 'main supplier link looks like a different product ("' + String(m.title).slice(0, 60) + '") \u2014 pick a new Product Link 1; price and image not taken';
+      else {
+        if (m.price !== null) { f['Source Price'] = m.price.toFixed(2); src['Source Price'] = [['Main supplier \u00a3' + m.price.toFixed(2), link]]; }
+        if (m.img) { f['Image Link'] = m.img; src['Image Link'] = [['Supplier image', link]]; }
+        if (m.price_to > m.price) bits.push('options from \u00a3' + m.price.toFixed(2) + ' to \u00a3' + m.price_to.toFixed(2));
+        bits.push(haSupShip(m));
+        if (m.ship_uk === false) mainNote = 'main supplier does not ship to the UK \u2014 pick a new Product Link 1';
+        if (!m.on_sale || !(m.stock > 0)) { bits.push('SOLD OUT'); mainNote = mainNote || 'main supplier shows sold out \u2014 pick a new Product Link 1'; }
+        f['Comment'] = 'Auto-filled: ' + bits.join(' \u00b7 '); src['Comment'] = [['Main supplier', link]];
+      }
+      await haReportApply(env, id, { stage: 'main', partial: true, api: true, note: mainNote, fields: f, src });
+      return !/different product/.test(mainNote);
+    });
+    const f = {}, src = {}, use = sup.same.filter(x => !x.why).slice(0, 2), prev = await env.DB.prepare('SELECT result_json FROM ha_jobs WHERE id = ?1').bind(id).first();
+    let had = {}; try { had = (JSON.parse(prev.result_json || '{}') || {}).fields || {}; } catch (e) { had = {}; }
+    use.forEach((x, i) => { const k = 'Product Link ' + (i + 2); f[k] = url(x.pid); src[k] = [[haSupStars(x) + ' \u00b7 \u00a3' + x.price.toFixed(2) + ' ' + haSupShip(x), url(x.pid)]]; });
+    if (use.length && had['Comment']) f['Comment'] = (String(had['Comment']) + use.map((x, i) => ' \u00b7 link ' + (i + 2) + ' ' + haSupStars(x) + ' \u00a3' + x.price.toFixed(2)).join('')).slice(0, 400);
+    const note = [mainNote, sup.failed ? 'the picture search did not answer, so links 2 and 3 are yours to add' : use.length === 2 ? '' : use.length + ' other supplier' + (use.length === 1 ? '' : 's') + ' of the same product can be used \u2014 see Suppliers by picture'].filter(Boolean).join('; ');
+    await haReportApply(env, id, { stage: 'backups', partial: true, api: true, note, fields: f, src, sup });
+  } catch (e) { console.log('haSupRun', String((e && e.message) || e).slice(0, 200)); }
+  await hand();
+}
 /* one report into a supplier job — from reader.py (huntAutofillReport) or from the AliExpress page itself (POST /hi/af):
    p = {fields, src, tp, stage, partial, status, note, nostage}; every report is merged into what the job already holds */
 async function haReportApply(env, id, p) {
@@ -39021,7 +39129,7 @@ async function haReportApply(env, id, p) {
   /* 20 Dec: a Terapeak job (kind 'tp', one per keyword) — its result goes to the keyword cache for 6 hours and into every
      open supplier job of that keyword, with the stage time the form's tracker shows */
   if (prev.kind === 'tp') return await haTpIngest(env, id, tp, p.note);
-  await haLaneBeat(env, 'ali');
+  if (!p.api) await haLaneBeat(env, 'ali');   /* the engine's own AliExpress read (haSupRun) is no sign of life of the office reader */
   /* 27 Dec (job 360): the reader's tab already stood on a robot check from a picture search, so it never opened the
      supplier page, wrote the listing text from the eBay title and filed only that, "partial". The job stayed "running"
      with no word about the main supplier, and the form said "running" for good. A writing that says it was done
@@ -39042,6 +39150,7 @@ async function haReportApply(env, id, p) {
   const ms = Object.assign({}, old.src || {}, chips);
   const mtp = tp || old.tp || null;
   const stages = Object.assign({}, old.stages || {});
+  const sup = p.sup || old.sup || undefined;   /* the suppliers found by picture, for the page's list */
   const stage = HA_STAGES.indexOf(p.stage) >= 0 ? p.stage : (p.partial ? 'main' : 'backups');
   const sinceMs = nowMs - Date.parse(prev.created_at);
   /* the stage time the hunter sees counts from the press; the "usually" figure counts from the reader taking the job
@@ -39060,7 +39169,7 @@ async function haReportApply(env, id, p) {
     /* the writing after a robot check must not lift the robot hold the form shows */
     if (stage !== 'write') { try { await env.HOT.delete('ha:robot'); } catch (e) { /* none */ } }
     await env.DB.prepare('UPDATE ha_jobs SET status = ?2, result_json = ?3, note = ?4 WHERE id = ?1')
-      .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(keepNote).slice(0, 300)).run();
+      .bind(id, keepStatus, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages, sup }), String(keepNote).slice(0, 300)).run();
     return { job_id: id, status: keepStatus, partial: true, stage, fields: Object.keys(f) };
   }
   /* a robot check mid-run: if the writing and the main supplier's price are already done, hand them to the form now
@@ -39074,7 +39183,7 @@ async function haReportApply(env, id, p) {
   if (status === 'done' && !stages.backups) stages.backups = { at: nowIso, ms: sinceMs };
   if (status === 'done' && !stages.main) stages.main = { at: nowIso, ms: sinceMs };
   await env.DB.prepare('UPDATE ha_jobs SET status = ?2, done_at = ?3, result_json = ?4, note = ?5 WHERE id = ?1')
-    .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages }), String(keepNote).slice(0, 300)).run();
+    .bind(id, status, status === 'pending' ? '' : nowIso, JSON.stringify({ fields: mf, src: ms, tp: mtp, stages, sup }), String(keepNote).slice(0, 300)).run();
   return { job_id: id, status, fields: Object.keys(mf) };
 }
 /* POST /hi/af — the AliExpress tab's own filing (ali.mjs main / pick / backup / none, 20 Dec, owner: "speed up"): the
@@ -39106,10 +39215,7 @@ async function haAfReceive(env, req) {
     const f = {}, src = {}, url = itemUrl(prev.ali_url);
     /* a different product = the supplier title shares under half of the keyword's words AND little of the prime title,
        counted plural-tolerant ("trays" = "tray"; job 48 rejected a right supplier on plurals) */
-    const sg = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/s$/, '') : w;
-    const aT = hiTokens(r.title).map(sg), kT = hiTokens(prev.keyword || '').map(sg);
-    const kwHit = kT.length ? kT.filter(w => aT.indexOf(w) >= 0).length / kT.length : 0;
-    const sim = Math.max(hiSim(hiTokens(prev.prime_title).map(sg), aT, null) * 2, kwHit >= 0.5 ? 1 : 0);
+    const sim = haMainSim(prev.keyword, prev.prime_title, r.title);
     let note = '';
     if (r.exists === false) note = 'main supplier link is dead \u2014 pick a new Product Link 1';
     else if (!r.title) note = 'the main supplier page did not load in time \u2014 press Auto-fill again';
@@ -55506,10 +55612,13 @@ const ROUTES = {
         } catch (e) { job = null; }
         if (job) return;
         const now = new Date().toISOString();
-        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',?9,\'\',?10,\'\',\'ali\')')
+        /* 28 Dec: AliExpress itself answers for the suppliers while an account is connected; the office reader then only writes */
+        let api = false; try { api = !!(await aeAny(ctx.env)); } catch (e) { api = false; }
+        const ins = await ctx.env.DB.prepare('INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'' + (api ? 'api' : 'pending') + '\',?9,\'\',?10,\'\',\'ali\')')
           .bind(who, itemId, aliUrl, kw, String(prime.title || '').slice(0, 200), prime.price, prime.desc, haDraftTitle(prime.title, kw), now,
             JSON.stringify({ fields: {}, src: {}, tp, stages: tp ? { tp: { at: now, ms: 0, cached: true } } : {} })).run();
-        job = { id: ins.meta && ins.meta.last_row_id, status: 'pending', created_at: now };
+        job = { id: ins.meta && ins.meta.last_row_id, status: api ? 'api' : 'pending', created_at: now };
+        if (api && job.id) ctx.waitUntil(haSupRun(ctx.env, job.id, pid, String(prime.image || ''), kw, prime.title));
       };
       /* 19 Dec (owner: "Yes, cache it"): one listing's eBay research is kept 6 hours, so a repeat press — a second
          hunter, a retry, a re-paste — answers at once instead of spending ~9 s and ~8 eBay calls again */
@@ -55643,11 +55752,27 @@ const ROUTES = {
         const fresh = Date.now() - Date.parse(row.created_at) < HA_LANE_STALE_MIN * 60000;
         try {
           if (fresh && lanes.tp.off && !tp && row.keyword) await haLaneRing(ctx.env, 'tp', lanes.tp);
-          if (fresh && lanes.ali.off && !stages.main && row.status !== 'done') await haLaneRing(ctx.env, 'ali', lanes.ali);
+          if (fresh && lanes.ali.off && !stages.main && row.status !== 'done' && row.status !== 'api') await haLaneRing(ctx.env, 'ali', lanes.ali);
           if (fresh && lanes.ali.robot && stages.main && stages.main.robot && Date.now() - Date.parse(lanes.ali.robot) > 600000) await haLaneRing(ctx.env, 'robot', lanes.ali);
         } catch (e) { /* a letter only */ }
       }
-      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, tp_job: tpJob, typical: await haTypical(ctx.env), robot_hold: robotHold, lanes };
+      return { id: row.id, status: row.status, created_at: row.created_at, done_at: row.done_at, note: row.note, draft_title: row.draft_title, fields, src: (res && res.src) || {}, tp, stages, sup: (res && res.sup) || null, tp_job: tpJob, typical: await haTypical(ctx.env), robot_hold: robotHold, lanes };
+    },
+  },
+  /* 28 Dec 2026: the suppliers AliExpress sees in the prime listing's photo, before any supplier link is pasted. The photo
+     comes from the eBay research of the last 6 hours, never from the page. */
+  huntSuppliers: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      const item = haItemId(p.ebay_url); if (!item) throw new Error('SAY: paste the prime eBay link first');
+      const k = 'ha:sup1:' + item;
+      try { const c = await ctx.env.HOT.get(k); if (c) return JSON.parse(c); } catch (e) { /* searched again */ }
+      let img = ''; try { img = String(((JSON.parse((await ctx.env.HOT.get('ha:fill2:' + item)) || '{}') || {}).prime || {}).image || ''); } catch (e) { img = ''; }
+      if (!img) img = String((await haItemRead(ctx.env, item)).image || '');
+      if (!img) throw new Error('SAY: eBay gave no photo for this listing');
+      const r = await haSupFind(ctx.env, img, '');
+      if (!r.failed) { try { await ctx.env.HOT.put(k, JSON.stringify(r), { expirationTtl: AE_KEEP_S }); } catch (e) { /* searched again next time */ } }
+      return r;
     },
   },
   huntAutofillQueue: {
@@ -55662,8 +55787,15 @@ const ROUTES = {
          than 30 minutes is left where it is: a new press queues a new one (haTpQueue 10 minutes, huntAutofill 30). */
       if (p.claim) await haLaneBeat(ctx.env, kind || 'ali');
       const old = new Date(Date.now() - HA_LANE_STALE_MIN * 60000).toISOString();
-      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind FROM ha_jobs WHERE (status = 'pending' OR (status = 'running' AND done_at < ?2)) AND COALESCE(kind, 'ali') = CASE WHEN ?3 = '' THEN 'ali' ELSE ?3 END AND (email = 'auto' OR created_at > ?4) ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind, old).all();
+      const rs = await ctx.env.DB.prepare("SELECT id, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, created_at, kind, result_json FROM ha_jobs WHERE (status = 'pending' OR (status = 'api' AND created_at < ?5) OR (status = 'running' AND done_at < ?2)) AND COALESCE(kind, 'ali') = CASE WHEN ?3 = '' THEN 'ali' ELSE ?3 END AND (email = 'auto' OR created_at > ?4) ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1").bind(Math.max(1, Math.min(6, Number(p.limit) || 3)), stale, kind, old, new Date(Date.now() - 60000).toISOString()).all();
       const jobs = rs.results || [];
+      /* 28 Dec: the supplier side of this job came from AliExpress itself: the reader opens no AliExpress page for it and
+         writes the title and description from these facts */
+      for (const j of jobs) {
+        let o = null; try { o = JSON.parse(j.result_json || '{}'); } catch (e) { o = null; } delete j.result_json;
+        const m = o && o.sup && o.stages && o.stages.main && o.sup.main;
+        if (m) { j.write_only = true; j.supplier = m.exists && (o.fields || {})['Source Price'] ? { title: m.title, options: m.options, option: m.option, price: m.price } : { exists: false }; }
+      }
       /* every job carries its one-off token: the Terapeak tab hands over through GET /hi/tp, the AliExpress tab files
          through POST /hi/af (20 Dec) */
       for (const j of jobs) {

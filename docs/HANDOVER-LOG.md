@@ -3398,3 +3398,18 @@ command centre.
 - **Engine:** `aeRead` (one product as a UK buyer meets it: cheapest option in stock, total stock, UK delivery; kept 30 minutes in KV
   under `ae:p1:<product>`), `aeFindPic` (AliExpress's own picture search, `aliexpress.ds.image.searchV2`), both answered by the account
   with the longest authorisation left. `aeTest` takes `picture` and `read` too. Nothing on a page uses them yet.
+
+## 2026-12-28 · WINDOWS · Product Hunt: three supplier links by picture, from AliExpress itself
+
+- **Asked:** "the Product Hunt page needs three links, it gets one, and that one is wrong". Cause: links 2 and 3 came from a search in
+  words read in the office Chrome (and since 20 December were left to the team), and a robot check ended a run after the main link.
+- **Engine:** `haSupFind` (picture search on the main supplier's photo and on the eBay photo, every same-photo find read with `aeRead`),
+  `haSupWhy` (why one is not filled in), `haSupRun` (one Auto-fill job, in the background of `huntAutofill`), route `huntSuppliers` (the
+  eBay link alone). A job is `api` while that runs, then `pending` with `write_only`: the office reader writes the title and
+  description and opens no AliExpress page. AliExpress down, or a job left at `api` for a minute: the reader gets the whole job.
+- **The same-photo line, `HA_SAME` 0.93:** measured on 8 of our listings, the first 8 finds of each looked at by eye.
+- **`aeShip`:** AliExpress answers code 508 when asked too often about one product, and 505 when it does not deliver. The first is asked
+  again and is never shown as "no delivery". `aeCall` waits out its one-second bans.
+- **Page:** "Suppliers by picture" under the progress list; buttons Link 2, Link 3, Use as main supplier.
+- **Office PC:** `af_next.py` hands over `write_only` and `supplier`; `af_ali_resident.md` step A says what to do (copies kept as
+  `.bak-20261228`).

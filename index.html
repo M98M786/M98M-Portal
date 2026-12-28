@@ -746,7 +746,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote',
+  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
   'lhDesk','lhBrief','lhDecide','lhSupplierSave',
   /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
@@ -980,7 +980,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000, huntSuppliers: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1113,7 +1113,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1150';
+var BUILD = '20261228-1200';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -30128,9 +30128,9 @@ VIEWS.dashboard = {
           'Check the seller: rating 95%+, photo reviews, real stock.',
           'Also added in the supplier sheet.'] },
       { col: 'Product Link 2',
-        how: ['A backup supplier for the same item — the order desk switches to it when link 1 dies or runs dry.', 'Filled by the team by hand — the auto-fill leaves links 2 and 3 to you.'] },
+        how: ['A backup supplier for the same item — the order desk switches to it when link 1 dies or runs dry.', 'Auto-fill puts in a supplier with the same photo that is in stock and delivers to the UK; every find is listed under “Suppliers by picture”.'] },
       { col: 'Product Link 3',
-        how: ['A second backup — three working links is the standard for a new item.', 'Filled by the team by hand — the auto-fill leaves links 2 and 3 to you.'] },
+        how: ['A second backup — three working links is the standard for a new item.', 'Auto-fill puts in a supplier with the same photo that is in stock and delivers to the UK; every find is listed under “Suppliers by picture”.'] },
       { col: 'Source Price',
         how: ['The real landed cost from the main supplier — a range is fine ("3.02 - 3.30"), the higher end is used.',
           'Include any shipping the supplier charges to us.'] }
@@ -30259,6 +30259,9 @@ VIEWS.dashboard = {
     '.hu-chip:hover{background:rgba(56,132,255,.28);color:#fff}' +
     '.hu-tp{margin-top:12px;border:1px solid var(--gold-line);border-radius:12px;padding:10px;background:var(--panel-2)}' +
     '.hu-tp-t{font-weight:800;font-size:12px;margin-bottom:8px}' +
+    '.hu-sup{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}.hu-sup-c{border:1px solid rgba(120,132,152,.25);border-radius:10px;padding:7px;font-size:11px;line-height:1.45;min-width:0;display:flex;flex-direction:column;gap:3px}' +
+    '.hu-sup-c.on{border-color:var(--ok)}.hu-sup-c img{width:100%;height:120px;object-fit:contain;background:#fff;border-radius:7px;display:block}.hu-sup-c .n{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--text-2)}.hu-sup-c .p{font-weight:800;font-size:13px}.hu-sup-c .y{color:var(--warn);font-weight:700}' +
+    '.hu-sup-c .b{display:flex;flex-wrap:wrap;gap:4px;margin-top:auto;padding-top:3px}.hu-sup-c .b .minibtn{padding:3px 7px;font-size:11px}.hu-sup-h{font-weight:800;font-size:12px;margin:10px 0 6px}#huAfSup details{margin-top:8px;font-size:12px}#huAfSup summary{cursor:pointer;color:var(--text-2)}' +
     '.hu-tp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}' +
     '.hu-tp-card{border:1px solid rgba(120,132,152,.25);border-radius:10px;padding:8px}' +
     '.hu-tp-h{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12px;margin-bottom:6px}' +
@@ -30609,6 +30612,7 @@ VIEWS.dashboard = {
               '<button type="button" class="minibtn" id="huAfClear" title="Empty the links, every box the auto-fill filled, the source chips and the graphs">Clear</button>' +
               '<span class="hu-hint" id="huAfMsg" style="margin-top:0">eBay research starts as soon as the eBay link is pasted. Terapeak (30 days, 90 days, 2 years), the suppliers and the writing follow from Hasib\u2019s Chrome. Under every filled box, blue chips open the page each number came from.</span></div>' +
               '<div id="huAfTrack" class="hu-track" style="display:none"></div>' +
+              '<div id="huAfSup" class="hu-tp" style="display:none"></div>' +
               '<div id="huAfTp" class="hu-tp" style="display:none"></div></div>' +
             '<div id="huPvBand" style="display:none;margin:10px 0"></div>' + HU_SECTIONS.slice(0, -1).map(huSection).join('') +
             /* 26 Dec 2026: the ways to sell (the old Projected profit card, rebuilt) sit inside the form, above the Comment box */
@@ -30906,14 +30910,15 @@ VIEWS.dashboard = {
       { k: 'ebay', label: 'eBay market read', d: (a.ebayBoxes || 0) + ' boxes · ' + (a.read || 0) + ' listings' + (a.cached ? ' · saved research' : ''), done: true, ms: ebayMs },
       { k: 'tp', label: 'Terapeak 30 days · 90 days · 2 years + graphs', d: st.tp && st.tp.cached ? 'from the last 6 hours' : (a.tpJob && a.tpJob.status === 'error') ? 'Terapeak signed out — open Seller Hub in the Terapeak Chrome again' : (done && !st.tp) ? 'late — still reading in the Terapeak Chrome; it lands here by itself' : 'read in the Terapeak Chrome', done: !!st.tp, ms: st.tp ? base + st.tp.ms : 0, run: !st.tp && !err && !(a.tpJob && a.tpJob.status === 'error'), fail: !st.tp && a.tpJob && a.tpJob.status === 'error' },
       /* 27 Dec: a main stage that met a robot check is not "done" (it showed "done" with empty boxes once the job was taken again) */
-      { k: 'main', label: 'Main supplier · source price · image', d: 'read in Hasib\u2019s Chrome', done: (!!st.main && !st.main.robot) || done, ms: st.main ? base + st.main.ms : 0, run: (!st.main || !!st.main.robot) && !done && !err },
+      { k: 'main', label: 'Main supplier · source price · image', d: a.api ? 'read from AliExpress' : 'read in Hasib\u2019s Chrome', done: (!!st.main && !st.main.robot) || done, ms: st.main ? base + st.main.ms : 0, run: (!st.main || !!st.main.robot) && !done && !err },
+      !a.api ? null : { k: 'backups', label: 'Links 2 and 3 · the same photo on AliExpress', d: 'picture search, each supplier read live', done: !!st.backups || done, ms: st.backups ? base + st.backups.ms : 0, run: !st.backups && !done && !err },
       { k: 'write', label: 'Listing title + description', d: 'written from the prime listing and the supplier page', done: !!st.write || done, ms: st.write ? base + st.write.ms : 0, run: !!st.main && !st.main.robot && !st.write && !done && !err },
-    ];
+    ].filter(Boolean);
     var filled = 0; for (var i = 0; i < HU_FLAT.length; i++) { var x = huEl(HU_FLAT[i].id); if (x && huStr(x.value)) { filled++; } }
     var pct = Math.round(100 * filled / Math.max(1, HU_FLAT.length));
     /* 27 Dec: a stage whose reader is not there (its own word, or silence) is "stopped", never "running" */
     var ln = HU_LANES || {}, offTp = huLaneWord('tp', ln.tp), offAli = huLaneWord('ali', ln.ali);
-    var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' || r.k === 'write') ? offAli : null; };
+    var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' && a.api) || r.k === 'backups' ? null : (r.k === 'main' || r.k === 'write') ? offAli : null; };
     var robotOf = function (r) { return !r.done && r.k === 'main' && ((st.main && st.main.robot && a.status === 'pending') || !!a.robotHold); };
     var waits = rows.filter(function (r) { return !r.done && r.k !== 'ebay'; });
     var held = waits.length > 0 && waits.every(function (r) { return stopOf(r) || robotOf(r) || (r.k === 'write' && robotOf(rows[2])) || (r.k === 'tp' && r.fail); });
@@ -31514,11 +31519,55 @@ VIEWS.dashboard = {
     if (huEl('huAfAli')) { huEl('huAfAli').value = ''; }
     if (huEl('huAfKw')) { huEl('huAfKw').value = ''; }
     HU_AF_BASE = { eb: '', al: '' };            /* an emptied form has no pair: the next two links are both new */
+    HU_SUP_SEQ++; huSupRender(null);
     huAfTerapeak(null); huAfMsg('Cleared — paste new links to research another item.');
     huCalcSoon();
   }
   /* the hunter's exact research phrase, cleaned the way the engine keys Terapeak reads (lower case, one space, no quotes) */
   function huAfPhrase() { return huStr((huEl('huAfKw') || {}).value).replace(/["\u201c\u201d']/g, '').replace(/\s+/g, ' ').toLowerCase().slice(0, 60); }
+  /* 28 Dec 2026 (owner: "three links are needed, it gets one, and that one is wrong"): the suppliers AliExpress itself finds
+     by photo, each read live. Same product = the same photo; a look-alike is shown apart and never filled in by itself. */
+  var HU_SUP = null, HU_SUP_SEQ = 0;
+  function huSupUrl(pid) { return 'https://www.aliexpress.com/item/' + pid + '.html'; }
+  function huSupBox(n) { var f = huFieldFor(n === 1 ? 'Product Link 1 Main supplier' : 'Product Link ' + n); return f ? huEl(f.id) : null; }
+  function huSupCard(x, kind) {
+    var url = huSupUrl(String(x.pid).replace(/\D/g, '')), in1 = [1, 2, 3].filter(function (n) { var b = huSupBox(n); return b && huAfAliId(b.value) === String(x.pid); })[0];
+    var img = /^https:\/\/[a-z0-9.\-]+\.(aliexpress-media\.com|alicdn\.com)\//i.test(String(x.img || '')) ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(x.img) + '" alt="">' : '';
+    var ship = kind === 'like' ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
+    var facts = kind === 'like' ? '' : '<div>' + (x.rating != null ? esc(x.rating) + '\u2605' : 'unrated') + ' \u00b7 ' + (x.sold != null ? hbN(x.sold) + (/\+/.test(String(x.sold_text || '')) ? '+' : '') + ' sold' : 'sold not given') + ' \u00b7 stock ' + hbN(x.stock) + '</div>';
+    var b = (kind === 'main' ? [] : huStr((huEl('huAfAli') || {}).value) ? [2, 3] : [1]).map(function (n) { return '<button type="button" class="minibtn" data-sup="' + n + '" data-pid="' + esc(String(x.pid).replace(/\D/g, '')) + '">' + (n === 1 ? 'Use as main supplier' : 'Link ' + n) + '</button>'; }).join('');
+    return '<div class="hu-sup-c' + (in1 ? ' on' : '') + '"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' +
+      '<div class="p">' + (x.price != null ? '\u00a3' + Number(x.price).toFixed(2) + (x.price_to > x.price ? '\u2013' + Number(x.price_to).toFixed(2) : '') : 'no price') + '</div>' + (ship ? '<div>' + esc(ship) + '</div>' : '') + facts +
+      '<div class="n" title="' + esc(x.title || '') + '">' + esc(x.title || '') + '</div>' + (x.why ? '<div class="y">' + esc(x.why) + '</div>' : '') + (kind === 'main' && x.other ? '<div class="y">looks like a different product</div>' : '') +
+      '<div class="b">' + (in1 ? '<b style="color:var(--ok)">Link ' + in1 + '</b>' : b) + '</div></div>';
+  }
+  function huSupRender(d) {
+    var host = huEl('huAfSup'); if (!host) { return; }
+    if (d !== undefined) { HU_SUP = d; }
+    var s = HU_SUP; if (!s) { host.style.display = 'none'; host.innerHTML = ''; return; }
+    var det = host.querySelector('details'), open = !!(det && det.open), same = s.same || [], like = s.like || [];
+    host.style.display = '';
+    host.innerHTML = '<div class="hu-tp-t">Suppliers by picture <span style="font-weight:400;color:var(--text-2)">\u00b7 read from AliExpress ' + esc(hbWhen(s.at)) + '</span></div>' +
+      (s.failed ? '<div class="hu-hint">AliExpress\u2019s picture search did not answer this time. Press Auto-fill again, or add links 2 and 3 by hand.</div>' : '') +
+      (s.main && s.main.exists ? '<div class="hu-sup-h" style="margin-top:0">Main supplier</div><div class="hu-sup">' + huSupCard(s.main, 'main') + '</div>' : '') +
+      (s.failed ? '' : '<div class="hu-sup-h">Same photo: ' + same.length + '</div>' + (same.length ? '<div class="hu-sup">' + same.map(function (x) { return huSupCard(x, 'same'); }).join('') + '</div>' : '<div class="hu-hint">No other supplier carries this photo.</div>')) +
+      (like.length ? '<details' + (open || (!same.length && !s.main) ? ' open' : '') + '><summary>Look-alikes, compare the photo before using one: ' + like.length + '</summary><div class="hu-sup" style="margin-top:8px">' + like.map(function (x) { return huSupCard(x, 'like'); }).join('') + '</div></details>' : '');
+    [].forEach.call(host.querySelectorAll('[data-sup]'), function (b) {
+      b.onclick = function () {
+        var n = Number(b.getAttribute('data-sup')), url = huSupUrl(b.getAttribute('data-pid')), box;
+        if (n === 1) { box = huEl('huAfAli'); if (box) { box.value = url; box.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+        box = huSupBox(n); if (box) { box.value = url; box.dispatchEvent(new Event('input', { bubbles: true })); huTimeTouch(); huSupRender(); }
+      };
+    });
+  }
+  /* the eBay link alone: which suppliers carry its photo, so that the main one can be picked from them */
+  function huSupAsk(ebay) {
+    var mine = ++HU_SUP_SEQ;
+    api('huntSuppliers', { ebay_url: ebay }).then(function (d) {
+      if (mine !== HU_SUP_SEQ || huStr((huEl('huAfEbay') || {}).value) !== ebay || HU_AF) { return; }
+      huSupRender(d);
+    }).catch(function () { /* the boxes and the AliExpress link still work without it */ });
+  }
   function huAfPoll() {
     if (!HU_AF || !HU_AF.job) { return; }
     if (!huEl('huAfSec')) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; return; }
@@ -31527,10 +31576,11 @@ VIEWS.dashboard = {
       /* every poll merges what has landed so far — Terapeak, the main supplier + writing, the backups — and the tracker
          shows each stage's state and time (20 Dec, owner: "show what is done, what is running, what is queued") */
       if (!HU_AF.t0 && d.created_at) { HU_AF.t0 = Date.parse(d.created_at) || Date.now(); }
-      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || '';
+      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || ''; HU_AF.api = d.status === 'api' || !!d.sup;
       if (d.lanes) { HU_LANES = d.lanes; huLanesRender(); }
       var hadTp = HU_AF.tpShown;
       huAfApply(d.fields || {}, HU_AF.draft, d.src || {});
+      if (d.sup && (!HU_SUP || HU_SUP.at !== d.sup.at)) { huSupRender(d.sup); }
       if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { huAfTerapeak(d.tp); HU_AF.tpShown = true; }
       var st = HU_AF.stages;
       var writing = d.status === 'done' && !st.write && Date.now() - HU_AF.t0 < 180000;
@@ -31564,7 +31614,7 @@ VIEWS.dashboard = {
       if (noTp && noAli) { huAfMsg('eBay research filled. Terapeak and the supplier page cannot be read now — the red lines say why and what to do. Nothing more arrives until they are back.'); }
       else if (noAli) { huAfMsg('eBay research filled' + (HU_AF.tpShown ? ' and Terapeak is in' : '; Terapeak is being read') + '. The supplier page cannot be read now — the red line says why and what to do.'); }
       else if (noTp) { huAfMsg((mainIn ? 'Main supplier, source price and image are in.' : 'eBay research filled; the main supplier is being read.') + ' Terapeak cannot be read now — the red line says why and what to do.'); }
-      else if (mainIn) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. Links 2 and 3 are for the team to add.'); }
+      else if (mainIn) { huAfMsg('Main supplier, source price and image are in' + (st.tp ? '; Terapeak is in' : '; Terapeak still reading') + ' — the title and description are being written. ' + (HU_AF.api ? 'The suppliers found by picture are listed below.' : 'Links 2 and 3 are for the team to add.')); }
       else if (HU_AF.tpShown && !hadTp) { huAfMsg('Terapeak arrived — 30 days, 90 days and 2 years with graphs (below, and under the Terapeak boxes). The main supplier is being read in Hasib\u2019s Chrome.'); }
       else if (!HU_AF.tpShown) { huAfMsg('eBay research filled. Terapeak and the main supplier are being read now — watch the progress below.'); }
       huAfTrackRender();
@@ -31600,13 +31650,13 @@ VIEWS.dashboard = {
       huTimeTouch();
       var t0 = Date.now();
       if (HU_AF_TIMER) { clearInterval(HU_AF_TIMER); HU_AF_TIMER = 0; }
-      HU_AF = { t0: t0, status: 'ebay' }; huAfTrackRender();
+      HU_AF = { t0: t0, status: 'ebay' }; HU_SUP_SEQ++; huSupRender(null); huAfTrackRender();
       api('huntAutofill', { ebay_url: eb, ali_url: al, kw: kw }).then(function (d) {
         b.disabled = false;
         var n = Object.keys(d.fields || {}).filter(function (k) { return huStr((d.fields || {})[k]); }).length;
         var jc = d.job && d.job.created_at ? Date.parse(d.job.created_at) : 0, pre = !!(jc && jc < t0 - 2000);
         HU_AF = d.job ? { job: d.job.id, draft: (d.fields || {})['Title'] || '', ebay: eb, ali: al, kw: kw, t0: pre ? jc : t0, pre: pre || !!auto, ebayMs: pre ? 0 : Date.now() - t0, ebayBoxes: n, read: d.read || 0, cached: !!d.cached,
-          typical: d.typical || {}, stages: d.tp ? { tp: { at: new Date().toISOString(), ms: 0, cached: true } } : {}, status: 'pending' } : null;
+          typical: d.typical || {}, api: d.job.status === 'api', stages: d.tp ? { tp: { at: new Date().toISOString(), ms: 0, cached: true } } : {}, status: 'pending' } : null;
         huAfApply(d.fields || {}, '', d.src || {});
         huBrCtx(d);
         if (d.tp && (d.tp.r30 || d.tp.r90 || d.tp.r730)) { if (HU_AF) { HU_AF.tpShown = true; } }
@@ -31654,7 +31704,7 @@ VIEWS.dashboard = {
         lastPre = key;
         if (held && !b.disabled) { huAfMsg('New eBay link — its eBay research has started. ' + WAIT_EB); }
         api('huntAutofill', { ebay_url: v, ali_url: '', kw: kw }).then(function (d) {
-          if (huStr(ebIn.value) === v) { huBrCtx(d); }
+          if (huStr(ebIn.value) === v) { huBrCtx(d); if (!HU_AF && !huStr((huEl('huAfAli') || {}).value)) { huSupAsk(v); } }
           if (huStr(ebIn.value) === v && !b.disabled) {
             /* asked again now: the other link may have come in while the eBay research ran, and then a run is under way */
             var wait = aliOk() && oneNew() === 'eb';
@@ -36326,7 +36376,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Ending or changing an eBay listing from the stock guard</b>: the box suggests, a person acts.' ] }
       ] },
 
-    { key: 'hunting', label: 'Product Hunt Page', checked: '27 Dec 2026',
+    { key: 'hunting', label: 'Product Hunt Page', checked: '28 Dec 2026',
       detail: [
         { h: 'The 33 columns exist because', items: [
           'Every refusal reason the reviewers use maps to one of them \u2014 a blank column is usually the reason a hunt comes back.',
@@ -36336,6 +36386,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'What is on the page', rows: [
           ['Closed boxes', 'Opened by a click: <b>Check AliExpress links for duplicates</b> \u00b7 <b>Department</b> (New \u00b7 Duplicated \u00b7 Seasonal; the box names the one chosen, New item unless changed) \u00b7 <b>My hunts</b> \u00b7 <b>Violations study</b>.'],
           ['Auto-fill', 'Paste the eBay and AliExpress links: the numbers, the keywords and the description fill in, a blue chip under every filled box says where the figure came from, and the <b>decision brief</b> opens under it. Clear empties everything in one press.'],
+          ['The suppliers, straight from AliExpress (28 December)', 'The main supplier is read from AliExpress through the company\u2019s own approved connection, and <b>links 2 and 3 are found by picture</b>: AliExpress\u2019s picture search looks for the main supplier\u2019s photo and for the eBay photo. No browser and no robot check is involved. <b>Suppliers by picture</b>, under the progress list, shows every find with its photo, price, UK delivery, rating, sales, stock and the time it was read. With only the eBay link pasted it shows who carries that photo, and one press makes one of them the main supplier.'],
+          ['What fills links 2 and 3 by itself', 'Only a supplier with the <b>same photo</b> (AliExpress scores the two pictures 0.93 or more of 1, or it is the very same picture file) that is on sale, in stock, delivers to the UK, is not rated under 4.3, and costs between half and double the main supplier: the same photo at a far price is usually another pack size. Order: rated 4.3+ with 300+ sold first, then those with sales, then the cheapest delivered. A find that misses one of these is still listed, with the reason on it. A <b>look-alike</b> stands in a closed box and is never filled in by itself.'],
+          ['When the main link is wrong', 'A main link whose title has nothing in common with the hunted product gives no price and no picture, and its photo is not searched: links 2 and 3 then come from the eBay photo only.'],
+          ['When AliExpress does not answer', 'The supplier side goes to the reader in the office Chrome, as before 28 December; links 2 and 3 are then added by hand. A question AliExpress did not answer reads \u201cUK delivery could not be read\u201d, never \u201cno delivery\u201d. A supplier\u2019s reading serves every page for 30 minutes. The Source Price is the product\u2019s own price; its delivery charge stands beside it.'],
           ['When only one of the two links is new (27 December)', 'The research starts by itself the moment both links are in. If one link is new and the other is still the last item\u2019s, the page <b>waits</b> and says which link it is waiting for: replace that one too and the run starts by itself, or press <b>Auto-fill</b> to use the pair as it stands (another supplier for the same listing, say). A new eBay link still starts its own eBay research and Terapeak at once. An old pair is often in the boxes, because the form remembers an unfinished hunt. Why (owner, 27 December): a timed run took 65 seconds instead of 25. A new eBay link beside the old AliExpress link had started a whole run on that wrong pair, and the right run waited behind it on the one supplier reader. An exact research phrase on the same pair, and a product finalised on the Hunting dashboard, start by themselves as before.'],
           ['The decision brief', 'Opens by itself once the links are in (owner, 26 December). Top to bottom: <b>the two answers</b>, <b>the market</b> (Terapeak\u2019s charts with their findings), <b>Demand Insights</b> (the prime listing\u2019s own sales, counted from eBay\u2019s purchase history), <b>life cycle, competition and room</b>, and what a listing could sell over the next 13 weeks. A part still being read says so and lands by itself: the page asks again every 2 seconds in the first 45 seconds, then every 6 seconds, for 5 minutes.'],
           ['A product finalised on the Hunting dashboard', 'Arrives filled in, with both links already in Auto-fill, and the research starts by itself. A band at the top says what is happening. The hunt is <b>submitted by itself once every required box is full</b> \u2014 the same required boxes and the same checks as a press on Submit. If the research ends and a box is still empty (often Product Link 2 and 3, when fewer than three identical suppliers are known), it stops and lists the boxes. Typing in the form, or \u201cStop \u2014 I will submit myself\u201d, hands it back to the hunter.'],
