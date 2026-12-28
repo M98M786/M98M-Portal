@@ -527,7 +527,9 @@
       ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) { document.addEventListener(ev, touch, { passive: true }); });
       document.addEventListener('visibilitychange', function () { if (!document.hidden) hiAutoTick(false); });
     }
-    hiPaintLive(); hiAutoTick(true);
+    /* the first question waits until the winners and the board have been asked for: a fresh engine does its start-up work
+       once, not three times side by side (seen live after the deploy: the board timed out behind them) */
+    hiPaintLive(); setTimeout(function () { hiAutoTick(true); }, 7000);
   }
   function hiStatusBind() {
     var box = $('hiStatusFold'); if (!box || box.__b) return; box.__b = 1;

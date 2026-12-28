@@ -3538,6 +3538,11 @@ we give one link, the other two you must find; I want ten times the capacity."
   changed in this commit.
 - **Not known:** the app's daily call limit (it stands only in the AliExpress developer console, which needs the owner's
   sign-in). The counters above will show a day's use; the pace boxes are the brake.
+- **After the deploy (live):** job 512, the same product as the owner's stuck run: main supplier in 4.0 s (it was 100.1 s),
+  links 2 and 3 filled at 12.6 s, three suppliers with the same photo, nothing refused; three `huntSuppliers` searches
+  during a `supFill` round: 0 reads refused (6 of 10 before). The new slot fired from 14:26 UTC, 11 minutes after the guard
+  registered it: 4 listings in 11 s. One fix from that check, pages only: the dashboard's first `hiStatus` now waits 7 s,
+  because on the freshly deployed engine it ran beside the winners and the board and the board timed out behind them.
 
 - **Two answers were read as silence:** `All SKU Unsaleable` (the page is gone) and an empty answer with no reason (the page says "currently unavailable
   in your location"). Checked on AliExpress's own pages. The first is now `exists: false` in `aeRead`, the second in `aeWatchRead` when it comes twice in a
