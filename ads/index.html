@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-2034';
+var BUILD = '20261228-2053';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -16631,7 +16631,7 @@ VIEW_CSS.push(
     var R = B.review; if (!rv) { return; }
     if (!R) { rv.innerHTML = ''; return; }
     var tile = function (v, l, f) { return '<button type="button" class="mk-tile' + (f && MK.flt === f ? ' on' : '') + '" data-mk="focus" data-v="' + (f || '') + '"><div class="n">' + v + '</div><div class="l">' + l + '</div></button>'; };
-    rv.innerHTML = tile(R.u7, 'units sold in 7 days \u00b7 the plan\u2019s first review number', 'review') +
+    rv.innerHTML = tile(R.u7, (R.u7 === 1 ? 'unit' : 'units') + ' sold in 7 days \u00b7 the plan\u2019s first review number', 'review') +
       tile(R.ad_share == null ? '\u2014' : R.ad_share + '%', 'of 30 days\u2019 sales went on adverts (' + mkMoney(R.spend30) + ' of ' + mkMoney(R.rev30) + ')', 'line:ads') +
       tile(R.good_out, 'good sellers (' + R.good_units + '+ in 30 days) out of stock', 'line:stock') +
       tile(((B.lines || []).filter(function (L) { return L.k === 'cost'; })[0] || {}).n || 0, 'listings with no supplier cost on record', 'line:cost');
@@ -16656,7 +16656,7 @@ VIEW_CSS.push(
       say = 'Sales of the last 30 days ' + mkMoney(R.rev30) + ', adverts ' + mkMoney(R.spend30) + (R.ad_share != null ? ' (' + R.ad_share + '% of sales)' : '') + '. eBay read ' + mkWhen(B.promo_at || B.at) + ' UK. Click a segment, a number box, a play or a work line to see only its listings.';
     } else if (f === 'review') {
       title = 'The plan\u2019s review numbers on ' + MK.acct;
-      say = 'This account: ' + R.u7 + ' units sold in 7 days; adverts ' + (R.ad_share == null ? 'cannot be worked' : R.ad_share + '% of 30 days\u2019 sales') + '; ' + R.good_out + ' good seller' + (R.good_out === 1 ? '' : 's') + ' out of stock.';
+      say = 'This account: ' + R.u7 + ' unit' + (R.u7 === 1 ? '' : 's') + ' sold in 7 days; adverts ' + (R.ad_share == null ? 'cannot be worked' : R.ad_share + '% of 30 days\u2019 sales') + '; ' + R.good_out + ' good seller' + (R.good_out === 1 ? '' : 's') + ' out of stock.';
       extra = '<details class="mk-i" style="margin-top:6px" data-mkk="plan30"' + (MK.open['#plan30'] ? ' open' : '') + '><summary title="click to read">\u24d8 The 30-day plan\u2019s own targets (all six shops together, from the plan of 23 December)</summary><div><ul>' +
         '<li>Orders a week: 1,211 at the start, 1,200 or more on 6 January, 1,300 or more on 20 January. Two weeks running under 1,000: stop and think again.</li>' +
         '<li>Adverts as a share of sales: 32% at the start, 25% on 6 January, 22% on 20 January. Above 28% on 6 January: change course.</li>' +
@@ -17216,15 +17216,28 @@ VIEW_CSS.push(
   }
   /* dots on two axes with two gate lines */
   function scatter(pts, o) {
+    var tx = o.root ? function (v) { return Math.sqrt(Math.max(0, v)); } : function (v) { return v; };
     var xs = pts.map(function (p) { return p.x; }).concat([o.gx || 0]), ys = pts.map(function (p) { return p.y; }).concat([o.gy || 0]);
-    var x0 = Math.min.apply(null, xs.concat([0])), x1m = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys.concat([0])), y1m = Math.max.apply(null, ys), xr = nice(x0, x1m), yr = nice(y0, y1m);
-    var sx = scale(xr[0], xr[1], PL, W - PR), sy = scale(yr[0], yr[1], H - PB, PT), fx = o.fx || function (v) { return N(v, 0); }, fy = o.fy || function (v) { return N(v, 0); };
-    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + E(o.label || '') + '">' + axis(PL, W - PR, PT, H - PB, [[sx(x0), fx(x0), 'start'], [sx(x1m), fx(x1m) + (o.xn ? ' ' + o.xn : ''), 'end']], [[sy(y1m), fy(y1m)], [sy(y0), fy(y0)]]);
+    var x0 = Math.min.apply(null, xs.concat([0])), x1m = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys.concat([0])), y1m = Math.max.apply(null, ys), yr = nice(y0, y1m);
+    /* the root scale spreads the many small sellers out; the gate never sits on the edge, so the names right of it have room */
+    if (o.root && o.gx != null) { x1m = Math.max(x1m, o.gx * 1.6); }
+    var xr = o.root ? [0, tx(x1m) * 1.02] : nice(x0, x1m);
+    var sxr = scale(xr[0], xr[1], PL, W - PR), sx = function (v) { return sxr(tx(v)); }, sy = scale(yr[0], yr[1], H - PB, PT), fx = o.fx || function (v) { return N(v, 0); }, fy = o.fy || function (v) { return N(v, 0); };
+    var xt = [], yt = [], gyp = o.gy != null && o.gyl ? sy(o.gy) : null;
+    if (o.root) {
+      /* numbered ticks say the axis is not even: the gate first, then the round figures that do not touch a label already there */
+      var used = [], put = function (v, label) { var px = sx(v); if (used.some(function (u) { return Math.abs(u - px) < 24; })) { return; } used.push(px); xt.push([px, label, px < PL + 8 ? 'start' : 'middle']); };
+      if (o.gx != null && o.gxl) { put(o.gx, o.gxl + (o.xn ? ' ' + o.xn : '')); }
+      [0, 1, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].forEach(function (v) { if (v <= x1m) { put(v, String(v)); } });
+    } else { xt = [[sx(x0), fx(x0), 'start'], [sx(x1m), fx(x1m) + (o.xn ? ' ' + o.xn : ''), 'end']]; }
+    [[sy(y1m), fy(y1m)], [sy(y0), fy(y0)]].forEach(function (t) { if (gyp == null || Math.abs(t[0] - gyp) >= 10) { yt.push(t); } });
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + E(o.label || '') + '">' + axis(PL, W - PR, PT, H - PB, xt, yt);
+    if (o.root) { xt.forEach(function (t) { h += '<path class="dg-ax" d="M' + t[0].toFixed(1) + ' ' + (H - PB) + 'v3"/>'; }); }
     if (o.gx != null) { h += '<path class="dg-ref" d="M' + sx(o.gx).toFixed(1) + ' ' + PT + 'V' + (H - PB) + '"/>'; }
     if (o.gy != null) { h += '<path class="dg-ref" d="M' + PL + ' ' + sy(o.gy).toFixed(1) + 'H' + (W - PR) + '"/>'; }
     if (o.slope) { var x1 = xr[1], y1 = o.slope(x1); if (y1 > yr[1]) { y1 = yr[1]; x1 = o.slopeInv(y1); } h += '<path class="dg-ref" d="M' + sx(0).toFixed(1) + ' ' + sy(0).toFixed(1) + 'L' + sx(x1).toFixed(1) + ' ' + sy(y1).toFixed(1) + '"/>'; }
-    if (o.gxl && o.gx != null) { h += '<text x="' + sx(o.gx).toFixed(1) + '" y="' + (H - PB + 13) + '" text-anchor="middle">' + E(o.gxl) + '</text>'; }
-    if (o.gyl && o.gy != null) { h += '<text x="' + (PL - 5) + '" y="' + (sy(o.gy) + 3).toFixed(1) + '" text-anchor="end">' + E(o.gyl) + '</text>'; }
+    if (!o.root && o.gxl && o.gx != null) { h += '<text x="' + sx(o.gx).toFixed(1) + '" y="' + (H - PB + 13) + '" text-anchor="middle">' + E(o.gxl) + '</text>'; }
+    if (gyp != null) { h += '<text x="' + (PL - 5) + '" y="' + (gyp + 3).toFixed(1) + '" text-anchor="end">' + E(o.gyl) + '</text>'; }
     pts.forEach(function (p) { h += '<circle class="' + (p.cls || 'dg-dot') + '" r="' + (p.r || 4) + '" cx="' + sx(p.x).toFixed(1) + '" cy="' + sy(p.y).toFixed(1) + '"' + tipA(p.tip || '') + '/>'; });
     /* corner names: the left-hand ones sit against the gate line, clear of the crowd of small sellers at the axis */
     (o.notes || []).forEach(function (n) { var gl = !n.right && o.gx != null && o.corner; h += '<text class="m" x="' + (n.right ? W - PR - 3 : gl ? sx(o.gx) - 5 : PL + 4).toFixed(1) + '" y="' + (n.top ? PT + 9 : H - PB - 5) + '" text-anchor="' + (n.right || gl ? 'end' : 'start') + '">' + E(n.t) + '</text>'; });
@@ -17292,10 +17305,10 @@ VIEW_CSS.push(
     },
     risk: function (g) {
       var items = g.bins.map(function (v, i) { var a = g.lo + i * g.step, b = a + g.step; return { v: v, cls: (a + b) / 2 >= g.pay ? 'dg-b1' : (a + b) / 2 >= g.idea ? 'dg-b3' : 'dg-b2', tip: M(a) + ' to ' + M(b) + ': ' + v + '% of tries' }; });
-      return (g.verdict === 'list' ? chip('ok', '\u2713', g.p_pay + '% reach ' + M(g.pay)) : g.verdict === 'test' ? chip('warn', '!', g.p_pay + '%: a small test') : chip('bad', '\u2715', g.p_pay + '%: fragile')) +
+      return (g.verdict === 'list' ? chip('ok', '\u2713', g.p_pay + '% reach ' + M(g.pay)) : g.verdict === 'test' ? chip('warn', '!', g.p_pay + '%: a small test') : g.verdict === 'idea' ? chip('warn', '!', g.p_idea + '% hold ' + M(g.idea) + ': an idea') : chip('bad', '\u2715', g.p_pay + '%: fragile')) +
         barChart(items, { fy: function (v) { return N(v, 0) + '%'; }, label: 'share of tries by profit an order', xt: [[PL, M(g.lo), 'start'], [W - PR, M(g.hi), 'end']] }) +
         legend([[M(g.pay) + ' or more', ''], [M(g.idea) + ' to ' + M(g.pay), 'l3'], ['under ' + M(g.idea), 'l2']]) +
-        how(Number(g.tries).toLocaleString('en-GB') + ' tries. Each moves the price \u22128% to +2%, the supplier cost \u221210% to +25%, the advert cost \u221240% to +60%' + (g.prob != null ? ' and the problem orders (' + g.prob + '% of sales refunded, ' + g.prob_src + ') from half to double; a problem order loses the item and its advert' : '') + '. ' + g.list + '% or more: holds; ' + g.test + ' to ' + g.list + '%: a small test; under ' + g.test + '%: fragile. The ranges and the lines are the file\u2019s starting values: use them to compare products.');
+        how(Number(g.tries).toLocaleString('en-GB') + ' tries. Each moves the price \u22128% to +2%, the supplier cost \u221210% to +25%, the advert cost \u221240% to +60%' + (g.prob != null ? ' and the problem orders (' + g.prob + '% of sales refunded, ' + g.prob_src + ') from half to double; a problem order loses the item and its advert' : '') + '. ' + g.list + '% or more: holds; ' + g.test + ' to ' + g.list + '%: a small test; under ' + g.test + '%: fragile, unless ' + g.list + '% or more of the tries hold ' + M(g.idea) + ', which is an idea. The ranges and the lines are the file\u2019s starting values: use them to compare products.');
     },
     speed: function (g) {
       return lineChart(g.pct.map(function (v, i) { return [i + 1, v]; }), [{ yi: 1, cls: 'dg-l1', name: '' }], { fx: function (v) { return 'day ' + N(v, 0); }, fy: function (v) { return N(v, 0) + '%'; }, zero: 1, label: 'share of parcels delivered by day', marks: [{ x: 7, label: '7 days' }] }) +
@@ -17311,11 +17324,13 @@ VIEW_CSS.push(
         how('ROAS needed = sell price \u00f7 (profit before any click \u2212 the bar). The curve shows it for every supplier cost at this price: as the cost rises the needed ROAS climbs fast. The dashboard\u2019s ROAS counts only the sales eBay credits to adverts and looks worse; both are shown.');
     },
     luck: function (g) {
-      return (g.kill ? chip('bad', '\u2715', 'more likely the product') : chip('ok', '\u2713', g.luck + '%: still luck')) +
+      var low = g.target_low != null ? g.target_low : g.target, one = g.one_in_low != null ? g.one_in_low : g.one_in, v = g.verdict || (g.kill ? 'product' : 'wait');
+      var chips = { ok: ['ok', '\u2713', 'inside what luck allows'], idea: ['warn', '!', 'supports ' + M(low) + ', not ' + M(g.target)], advert: ['warn', '!', 'the advert does not earn ' + M(low)], product: ['bad', '\u2715', 'more likely the product'], cap: ['bad', '\u2715', 'the test cap is spent'], wait: ['ok', '\u2713', g.luck + '%: still luck'] }, c = chips[v] || chips.wait;
+      return chip(c[0], c[1], c[2]) +
         lineChart(g.curve, [{ yi: 1, cls: 'dg-l1', name: '' }], { fx: function (v) { return N(v, 0) + ' clicks'; }, fy: function (v) { return N(v, 0) + '%'; }, zero: 1, label: 'chance a good product still has no sale, by clicks', marks: [{ x: g.clicks, label: 'now' }].concat(g.judge !== g.clicks ? [{ x: g.judge, label: 'judge' }] : []),
-          refs: [{ y: g.kill_pct, label: g.kill_pct + '%' }], tip: function (p) { return p[0] + ' clicks: a good product still has no sale ' + p[1] + '% of the time'; } }) +
-        rows([['Clicks so far', g.clicks], ['Click spend', g.spend], ['Advert sales', g.sales]], 0, function (v, r) { return r[0] === 'Click spend' ? M(v) : String(v); }) +
-        how('A product good enough to keep ' + M(g.target) + ' needs 1 sale in every ' + g.one_in + ' clicks at ' + M(g.click_price) + ' a click. The line is the chance that such a product still has no sale after so many clicks. It is marked only when that chance, counting the sales it did make, is under ' + g.kill_pct + '%, or ' + M(g.cap) + ' is spent with no advert sale. All days with a click advert are added together (' + g.days + '). The file\u2019s starting values; nothing is paused by this.');
+          refs: [{ y: g.kill_pct, label: g.kill_pct + '%' }], tip: function (p) { return p[0] + ' clicks: a product good enough for ' + M(low) + ' still has no sale ' + p[1] + '% of the time'; } }) +
+        rows([['Clicks so far', g.clicks], ['Click spend', g.spend], ['Advert sales', g.sales]].concat(g.sale_cost != null ? [['Click cost a sale', g.sale_cost, 0, 1]] : []), 0, function (v, r) { return r[0] === 'Click spend' || r[0] === 'Click cost a sale' ? M(v) : String(v); }) +
+        how('A product good enough to keep ' + M(low) + ' needs 1 sale in every ' + one + ' clicks at ' + M(g.click_price) + ' a click' + (low !== g.target ? ' (' + M(g.target) + ' needs 1 in every ' + g.one_in + ')' : '') + ': the click price \u00f7 what an order leaves before any click less the bar. The line is the chance that such a product still has no sale after so many clicks. With no advert sale it is marked when that chance is under ' + g.kill_pct + '%, or when ' + M(g.cap) + ' is spent. With advert sales the same sum counts them, and it speaks of the click advert only: sales that came without an advert are not counted (graph 11 counts both). All days with a click advert are added together (' + g.days + '). The file\u2019s starting values; nothing is paused by this.');
     },
     next: function (g) {
       return (g.even == null ? '' : g.marginal >= g.even ? chip('ok', '\u2713', 'the last pound stood for ' + g.marginal) : chip('warn', '!', 'the last pound stood for ' + g.marginal)) +
@@ -17325,11 +17340,11 @@ VIEW_CSS.push(
     },
     signal: function (g) {
       var items = g.days.map(function (d) { return { v: d[1], tip: d[0].split('-').reverse().join('/') + ': ' + d[1] + ' sold', cls: 'dg-b1' }; });
-      return (g.alert ? chip('bad', '\u2715', 'a real drop') : g.last < g.low ? chip('warn', '!', 'one quiet period') : chip('ok', '\u2713', 'inside the band')) +
+      return (g.alert ? chip('bad', '\u2715', 'a real drop') : g.rise ? chip('ok', '\u2713', 'a real rise') : g.last < g.low ? chip('warn', '!', 'one period under the band') : chip('ok', '\u2713', 'inside the band')) +
         barChart(items, { band: [g.low_day, g.high_day], fy: function (v) { return N(v, 0); }, label: 'units sold a day', xt: [[PL, g.days[0][0].split('-').reverse().join('/'), 'start'], [W - PR, g.days[g.days.length - 1][0].split('-').reverse().join('/'), 'end']] }) +
         legend([['units sold that day', ''], ['where about 19 days in 20 fall by luck', 'band']]) +
-        rows([['Usual in ' + g.win + ' days', g.usual, 0, 1], ['Lowest that is still normal', g.low, 0, 1], ['The period before', g.prev], ['The last period', g.last]], 0, function (v) { return String(v); }) +
-        how('The band is the usual figure \u00b1 2 \u00d7 its square root. The period is ' + g.win + ' days: long enough for about 16 sales. Marked a real drop only when two periods running fall under the band. Days out of stock are not known day by day and are not left out, so read a drop beside the stock.');
+        rows([[(g.from === 'prev' ? 'Usual = period before' : 'Usual in ' + g.win + ' days'), g.usual, 0, 1], ['Lowest that is still normal', g.low, 0, 1]].concat(g.from === 'prev' ? [] : [['The period before', g.prev]]).concat([['The last period', g.last]]), 0, function (v) { return String(v); }) +
+        how('The band is the usual figure \u00b1 2 \u00d7 its square root. The period is ' + g.win + ' days: long enough for about 16 sales. Marked a real drop only when two periods running fall under the band (a real rise when two running are above it). The usual figure comes from the 28 days before those two periods; when nothing sold in them, the period before stands in and one period alone is never called a drop. Days out of stock are not known day by day and are not left out, so read a drop beside the stock.');
     },
     rep: function (g) {
       return (g.worse ? chip('bad', '\u2715', 'over ' + g.times + '\u00d7 the account') : chip('ok', '\u2713', 'in line with the account')) +
@@ -17370,9 +17385,9 @@ VIEW_CSS.push(
       var cls = { scale: 'dg-dot', fix: 'dg-dot2', push: 'dg-dot', stop: 'dg-dot2' }, name = { scale: 'Scale', fix: 'Fix', push: 'Push', stop: 'Stop' };
       h += '<div class="dg-card"><h5><i>16</i>The whole shop on one page</h5><div class="dg-say">' + E(m.say) + '</div>' +
         scatter(m.pts.map(function (p) { return { x: p[0], y: Math.max(-2, Math.min(8, p[1])), r: 3, cls: cls[p[4]], tip: name[p[4]] + ' \u00b7 ' + p[3] + ' \u00b7 ' + p[0] + ' sold \u00b7 ' + M(p[1]) + ' an order' }; }),
-          { gx: m.line_sold, gy: m.line_profit, gxl: String(m.line_sold), gyl: M(m.line_profit), corner: 1, xn: 'sold', fy: function (v) { return M(v); }, label: 'profit an order against units sold in 30 days', notes: [{ t: 'Push', top: 1 }, { t: 'Scale', top: 1, right: 1 }, { t: 'Stop' }, { t: 'Fix', right: 1 }] }) +
+          { gx: m.line_sold, gy: m.line_profit, gxl: String(m.line_sold), gyl: M(m.line_profit), corner: 1, root: 1, xn: 'sold', fy: function (v) { return M(v); }, label: 'profit an order against units sold in 30 days', notes: [{ t: 'Push', top: 1 }, { t: 'Scale', top: 1, right: 1 }, { t: 'Stop' }, { t: 'Fix', right: 1 }] }) +
         rows([['Scale: sells and pays', m.count.scale], ['Fix: sells, pays little', m.count.fix, 0, 1], ['Push: pays, few see it', m.count.push], ['Stop: neither', m.count.stop, 0, 1]], 0, function (v) { return v + ' listings'; }) +
-        how('Across: units sold in 30 days, the line at ' + m.line_sold + '. Up: profit an order at full price after adverts, the line at ' + M(m.line_profit) + '. Dots above ' + M(8) + ' or under ' + M(-2) + ' are drawn at the edge. Scale: give it budget. Fix: supplier or price. Push: title and adverts. Stop: neither. Information only: nothing is ended or paused by this picture.') + '</div>';
+        how('Across: units sold in 30 days, the line at ' + m.line_sold + '; the axis is stretched at the low end (a square-root scale) so the many small sellers do not sit on top of each other. Up: profit an order at full price after adverts, the line at ' + M(m.line_profit) + '. Dots above ' + M(8) + ' or under ' + M(-2) + ' are drawn at the edge. Scale: give it budget. Fix: supplier or price. Push: title and adverts. Stop: neither. Information only: nothing is ended or paused by this picture.') + '</div>';
     }
     return h + '</div></div>';
   }

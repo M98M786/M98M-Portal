@@ -7861,6 +7861,27 @@ function run(argv) {
         t('decision graphs: a hunter gets the profit only (no fee step, no advert graph), and a graph with a missing input says NO DATA and names it', hOk, whyDG);
         t('decision graphs: the account\u2019s winner share and shop map count every listing with a known cost once, with the lines at 30 sold and the \u00a32.00 idea bar', sOk, whyDG);
         t('marketing strategy, the plan\u2019s other lines: click adverts, packs, stock, missing costs, supplier, pages, e-mail picks, delivery test and season end are found by the 30-day plan\u2019s own thresholds', lOk, lGot || whyDG);
+        /* 28 Dec 2026, after the live check on a real listing: a product between the two bars is an idea (the owner's
+           own band), advert sales judge the click advert and not the product, and a listing that sold nothing before
+           its last two periods is never measured against a usual pace of nought */
+        let vOk = false, vGot = whyDG;
+        if (DGX) {
+          const base = { S: 9.99, cost: 3, cat_i: 0, cpc: 2, ad_rate: 0, pay: 3, idea: 2, fee: true, seed: '123456789012' };
+          const g = (I2, k) => DGX.dgBuild(I2, null).list.filter(x => x.k === k)[0];
+          const lk = (c) => g(Object.assign({}, base, { live: { clicks_all: Object.assign({ days: 6 }, c) } }), 'luck');
+          const dayOf = (i) => new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10);
+          const late = [], fresh = [];
+          for (let i = 0; i < 86; i++) late.push([dayOf(i), (i >= 30 && i < 55) || (i >= 60 && i < 66) ? 1 : 0, 0, 0]);
+          for (let i = 0; i < 100; i++) fresh.push([dayOf(i), i >= 80 ? 2 : 0, 0, 0]);
+          const rI = g(Object.assign({}, base, { cpc: 1.2 }), 'risk'), rH = g(Object.assign({}, base, { cost: 5.2 }), 'risk');
+          const a = lk({ clicks: 400, spend: 60, sales: 10 }), i2 = lk({ clicks: 180, spend: 27, sales: 12 }), p = lk({ clicks: 100, spend: 15, sales: 0 }), w = lk({ clicks: 20, spend: 3, sales: 0 });
+          const sL = g(Object.assign({}, base, { live: { days: late } }), 'signal'), sF = g(Object.assign({}, base, { live: { days: fresh } }), 'signal');
+          vGot = [rI.verdict, rI.p_pay, rI.p_idea, rH.verdict, a.verdict, a.kill, i2.verdict, i2.kill, p.verdict, w.verdict, w.target, w.target_low, sL.from, sL.usual, sL.low, sL.last, sL.alert, sF.state];
+          vOk = rI.verdict === 'idea' && rI.p_pay < 40 && rI.p_idea >= 70 && rH.verdict === 'hold' && a.verdict === 'advert' && a.kill === 1 && a.sale_cost === 6 && !/the product than luck/.test(a.say) &&
+            i2.verdict === 'idea' && i2.kill === 0 && p.verdict === 'product' && p.kill === 1 && w.verdict === 'wait' && w.kill === 0 && w.target === 3 && w.target_low === 2 &&
+            sL.state === 'ok' && sL.from === 'prev' && sL.usual === 25 && sL.low === 15 && sL.last === 6 && sL.alert === 0 && sF.state === 'nodata';
+        }
+        t('decision graphs: between the two bars is an idea, advert sales judge the click advert and not the product, and a listing that sold nothing before its last two periods is never measured against a pace of nought', vOk, vGot);
         /* the graphs and the lines inform: the block that works them reads nothing and writes nothing */
         const pureDg = src.slice(src.indexOf('/* DG-PURE-BEGIN */'), src.indexOf('/* DG-PURE-END */')), pureMk = src.slice(src.indexOf('function mkLines(list, plans, C) {'), src.indexOf('/* MK-PURE-END */'));
         t('decision graphs and plan lines are information only: their code holds no database call, no fetch and no eBay call',

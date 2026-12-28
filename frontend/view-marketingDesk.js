@@ -358,7 +358,7 @@
     var R = B.review; if (!rv) { return; }
     if (!R) { rv.innerHTML = ''; return; }
     var tile = function (v, l, f) { return '<button type="button" class="mk-tile' + (f && MK.flt === f ? ' on' : '') + '" data-mk="focus" data-v="' + (f || '') + '"><div class="n">' + v + '</div><div class="l">' + l + '</div></button>'; };
-    rv.innerHTML = tile(R.u7, 'units sold in 7 days \u00b7 the plan\u2019s first review number', 'review') +
+    rv.innerHTML = tile(R.u7, (R.u7 === 1 ? 'unit' : 'units') + ' sold in 7 days \u00b7 the plan\u2019s first review number', 'review') +
       tile(R.ad_share == null ? '\u2014' : R.ad_share + '%', 'of 30 days\u2019 sales went on adverts (' + mkMoney(R.spend30) + ' of ' + mkMoney(R.rev30) + ')', 'line:ads') +
       tile(R.good_out, 'good sellers (' + R.good_units + '+ in 30 days) out of stock', 'line:stock') +
       tile(((B.lines || []).filter(function (L) { return L.k === 'cost'; })[0] || {}).n || 0, 'listings with no supplier cost on record', 'line:cost');
@@ -383,7 +383,7 @@
       say = 'Sales of the last 30 days ' + mkMoney(R.rev30) + ', adverts ' + mkMoney(R.spend30) + (R.ad_share != null ? ' (' + R.ad_share + '% of sales)' : '') + '. eBay read ' + mkWhen(B.promo_at || B.at) + ' UK. Click a segment, a number box, a play or a work line to see only its listings.';
     } else if (f === 'review') {
       title = 'The plan\u2019s review numbers on ' + MK.acct;
-      say = 'This account: ' + R.u7 + ' units sold in 7 days; adverts ' + (R.ad_share == null ? 'cannot be worked' : R.ad_share + '% of 30 days\u2019 sales') + '; ' + R.good_out + ' good seller' + (R.good_out === 1 ? '' : 's') + ' out of stock.';
+      say = 'This account: ' + R.u7 + ' unit' + (R.u7 === 1 ? '' : 's') + ' sold in 7 days; adverts ' + (R.ad_share == null ? 'cannot be worked' : R.ad_share + '% of 30 days\u2019 sales') + '; ' + R.good_out + ' good seller' + (R.good_out === 1 ? '' : 's') + ' out of stock.';
       extra = '<details class="mk-i" style="margin-top:6px" data-mkk="plan30"' + (MK.open['#plan30'] ? ' open' : '') + '><summary title="click to read">\u24d8 The 30-day plan\u2019s own targets (all six shops together, from the plan of 23 December)</summary><div><ul>' +
         '<li>Orders a week: 1,211 at the start, 1,200 or more on 6 January, 1,300 or more on 20 January. Two weeks running under 1,000: stop and think again.</li>' +
         '<li>Adverts as a share of sales: 32% at the start, 25% on 6 January, 22% on 20 January. Above 28% on 6 January: change course.</li>' +

@@ -3857,3 +3857,30 @@ it at once.
   `docs/REBUILD.md` step 9 and A9 (the graphs, the plan lines, the day's eBay reads).
 - **Open, owner's:** eBay's Application Growth Check is the only thing that lifts the 5,000 a day. The thresholds of the
   graphs and of the plan lines are the file's and the plan's starting values, his to change.
+## 2026-12-28 20:55 UTC · PC · The live check of the entry above (commit d3de231, deployed 20:40 UTC) and its corrections
+
+- **Seen live, signed in as the owner:** build `20261228-2034`. Marketing strategy on one account: 7 number boxes, 6 play
+  names, 10 work-line boxes, 4 review numbers and the 2 account graphs, every one clicked and every one changed the
+  table and the panel to its own listings (missing costs 60, packs 3, stock 1, e-mail picks 2, delivery test 10, season
+  end 27). Market data box: 14 graphs under a listing with a competitor (12 drawn, 2 NO DATA with the reason); a listing
+  with no competitor says "eBay is searched for it tonight, after midnight UK" and shows the keyword's market. Hunting
+  dashboard: the same graphs under an opened row (3 of 14 drawn for a row with no supplier cost, each of the rest names
+  what is missing). Not seen: a hunter's screen, the first night run of `mkCompNight`, a find by photograph on eBay.
+- **Three readings were wrong in tone on a real listing** (one that sold 25, then 6, and earns 2.69 an order), though
+  each sum was right. Corrected inside DG-PURE, no DDL:
+  - *Risk picture* called it "fragile" (0% reach 3.00) while 99.5% of the tries held 2.00. New verdict `idea`: under
+    `risk_test` for the pay bar and `risk_list` or more for the idea bar.
+  - *Bad luck or bad product* judged it against 3.00 alone (1 sale in every 2 clicks) and said "more likely the
+    product". It now carries both bars (`target`, `target_low`), judges against the lowest the product can reach, and
+    has a `verdict`: `wait`, `product`, `cap` with no advert sale; `ok`, `idea`, `advert` once the advert has sold. With
+    advert sales it speaks of the click advert (`sale_cost`) and says that sales without an advert are not counted.
+  - *Signal or noise* said "it usually sells about 0" because nothing sold in the 28 days before the two periods. The
+    period before now stands in (`from: 'prev'`), one period alone is never an alert, every sale inside the last period
+    is NO DATA, and two periods above the band are a `rise`.
+- **The shop map** piled every small seller on the axis and its gate label sat on the axis end ("Push" over "Scale").
+  `scatter` takes `root: 1`: a square-root axis with numbered ticks, the gate no further than four fifths of the way across, no
+  two labels closer than 24. Also "1 unit", not "1 units", in the review tile.
+- **Tests:** one check added to the engine test suite (nine for this build; run as the node mirror, 9 of 9); the graphs
+  61, the drawer 68 (with a brief kept from before the change still drawing), the finder 28, the page 97.
+- **Instructions:** Marketing strategy, "The decision graphs" (how three of them speak); the same sentence on the Ads
+  command centre, All Account Listings and Product Hunt Page entries.

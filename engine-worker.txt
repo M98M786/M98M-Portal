@@ -39099,11 +39099,12 @@ function dgBuild(I, cfg) {
   if (has) {
     const r0 = I.prob && Number(I.prob.rate) >= 0 ? Math.min(0.5, Number(I.prob.rate)) : 0, known = !!(I.prob && I.prob.rate != null);
     const R = dgRisk(S, cost, cpc, adRate, catIdx, r0, pay, idea, C.risk_draws, Number(String(I.seed || '').replace(/\D/g, '').slice(-9)) || 98765);
-    const pp = pc(R.p_pay), verdict = pp >= C.risk_list ? 'list' : pp >= C.risk_test ? 'test' : 'hold';
+    /* the owner's own band: under the pay bar but holding the idea bar is an idea, not a product to hold back */
+    const pp = pc(R.p_pay), pi = pc(R.p_idea), verdict = pp >= C.risk_list ? 'list' : pp >= C.risk_test ? 'test' : pi >= C.risk_list ? 'idea' : 'hold';
     G('risk', Object.assign({ pay, idea, verdict, list: C.risk_list, test: C.risk_test, prob: known ? pc(r0) : null, prob_src: known ? String(I.prob.src || '') : '' }, R, { tries: R.n, p_pay: pp, p_idea: pc(R.p_idea), p_loss: pc(R.p_loss) }),
       null);
     by.risk.say = pp + '% chance of ' + money(pay) + ' or more, ' + pc(R.p_idea) + '% of ' + money(idea) + ' or more, ' + pc(R.p_loss) + '% of a loss, over ' + R.n.toLocaleString('en-GB') + ' tries. ' +
-      (verdict === 'list' ? 'Holds when things go a bit wrong.' : verdict === 'test' ? 'A small test only.' : 'Fragile: a cheaper supplier or cheaper clicks first.') + (known ? '' : ' Problem orders are not counted: no order history to take them from.');
+      (verdict === 'list' ? 'Holds when things go a bit wrong.' : verdict === 'test' ? 'A small test only.' : verdict === 'idea' ? 'It holds ' + money(idea) + ' when things go a bit wrong, not ' + money(pay) + ': an idea.' : 'Fragile: a cheaper supplier or cheaper clicks first.') + (known ? '' : ' Problem orders are not counted: no order history to take them from.');
   } else NO('risk', needSums);
 
   /* 10 · delivery speed */
@@ -39135,14 +39136,26 @@ function dgBuild(I, cfg) {
     const tgt = pre > pay ? pay : pre > idea ? idea : null;
     if (tgt == null) NO('luck', 'a price and cost that leave ' + money(idea) + ' before any click (it leaves ' + money(pre) + ')');
     else {
-      const clicks = Number(T.clicks), spend = Number(T.spend), sales = Number(T.sales) || 0, cp = spend / clicks, cv = Math.min(0.99, cp / (pre - tgt));
-      const luck = dgBinomLE(clicks, cv, sales), judge = Math.ceil(Math.log(C.luck_kill / 100) / Math.log(1 - cv));
-      const kill = luck < C.luck_kill / 100 || (spend >= C.test_cap && sales === 0);
+      /* tgt is the first bar it can reach; low is the lowest one (the idea bar when both can be reached). A product
+         is judged against the lowest bar: the owner's band calls 2 to 3 pounds an idea, not a failure */
+      const clicks = Number(T.clicks), spend = Number(T.spend), sales = Number(T.sales) || 0, cp = spend / clicks, cvOf = t => Math.min(0.99, cp / (pre - t));
+      const t2 = tgt === pay && pre > idea ? idea : null, low = t2 != null ? t2 : tgt, cvTop = cvOf(tgt), cv = cvOf(low), lim = C.luck_kill / 100;
+      const luckTop = dgBinomLE(clicks, cvTop, sales), luck = dgBinomLE(clicks, cv, sales), judge = Math.ceil(Math.log(lim) / Math.log(1 - cv));
+      const oneTop = Math.max(1, Math.round(1 / cvTop)), oneLow = Math.max(1, Math.round(1 / cv));
+      const verdict = sales === 0 ? (luck < lim ? 'product' : spend >= C.test_cap ? 'cap' : 'wait') : luckTop >= lim ? 'ok' : luck >= lim ? 'idea' : 'advert';
+      const kill = verdict === 'product' || verdict === 'cap' || verdict === 'advert';
       const maxN = Math.max(60, Math.ceil(Math.max(clicks, judge) * 1.25)), curve = [];
       for (let i = 0; i <= 40; i++) { const n = Math.round(maxN * i / 40); curve.push([n, r1(Math.pow(1 - cv, n) * 100)]); }
-      G('luck', { clicks, spend: hiR2(spend), sales, click_price: hiR2(cp), one_in: Math.max(1, Math.round(1 / cv)), luck: pc(luck), kill: kill ? 1 : 0, judge, judge_cost: hiR2(judge * cp), target: tgt, cap: C.test_cap, kill_pct: C.luck_kill, days: Number(T.days) || 0, curve,
-        say: 'To keep ' + money(tgt) + ' it needs 1 sale in every ' + Math.max(1, Math.round(1 / cv)) + ' clicks. It has had ' + clicks + ' click' + (clicks === 1 ? '' : 's') + ' (' + money(spend) + ') and ' + sales + ' advert sale' + (sales === 1 ? '' : 's') + ': a product that good shows this few ' + pc(luck) + '% of the time. ' +
-          (kill ? (luck < C.luck_kill / 100 ? 'Under ' + C.luck_kill + '%: more likely the product than luck.' : money(C.test_cap) + ' spent with no advert sale: the test cap.') : sales === 0 ? 'Still inside bad luck. Judge it after ' + judge + ' clicks (about ' + money(judge * cp) + ').' : 'Inside what luck allows.') });
+      G('luck', { clicks, spend: hiR2(spend), sales, click_price: hiR2(cp), one_in: oneTop, target: tgt, luck_top: pc(luckTop), target_low: low, one_in_low: oneLow, luck: pc(luck), verdict, kill: kill ? 1 : 0, judge, judge_cost: hiR2(judge * cp),
+        sale_cost: sales > 0 ? hiR2(spend / sales) : null, cap: C.test_cap, kill_pct: C.luck_kill, days: Number(T.days) || 0, curve,
+        say: 'To keep ' + money(tgt) + ' from its click advert it needs 1 sale in every ' + oneTop + ' click' + (oneTop === 1 ? '' : 's') + (t2 != null ? '; to keep ' + money(low) + ', 1 in every ' + oneLow : '') + '. It has had ' + clicks + ' click' + (clicks === 1 ? '' : 's') + ' (' + money(spend) + ') and ' + sales + ' advert sale' + (sales === 1 ? '' : 's') +
+          (sales > 0 ? ': 1 in ' + Math.max(1, Math.round(clicks / sales)) + ', ' + money(spend / sales) + ' of clicks a sale' : '') + '. ' +
+          (verdict === 'ok' ? 'Inside what luck allows for ' + money(tgt) + '.'
+            : verdict === 'idea' ? 'Too few for ' + money(tgt) + ' (luck explains it ' + pc(luckTop) + '% of the time), inside what luck allows for ' + money(low) + ': an idea.'
+            : verdict === 'advert' ? 'Luck explains this few ' + pc(luck) + '% of the time, under ' + C.luck_kill + '%: at this click price the click advert does not earn ' + money(low) + ' on its own sales. Sales that came without an advert are not counted here; graph 11 counts both.'
+            : verdict === 'product' ? 'A product good enough for ' + money(low) + ' shows no sale after this many clicks ' + pc(luck) + '% of the time. Under ' + C.luck_kill + '%: more likely the product than luck.'
+            : verdict === 'cap' ? money(C.test_cap) + ' spent with no advert sale: the test cap.'
+            : 'A product good enough for ' + money(low) + ' still shows no sale ' + pc(luck) + '% of the time: still inside bad luck. Judge it after ' + judge + ' clicks (about ' + money(judge * cp) + ').') });
     }
   } else NO('luck', !has ? needSums : 'clicks from a click advert on this listing');
 
@@ -39168,13 +39181,21 @@ function dgBuild(I, cfg) {
     else if (win > C.signal_max_days) NO('signal', C.signal_sales + ' sales inside ' + C.signal_max_days + ' days: it sells too slowly for a quiet week to mean anything (about ' + r1(rate0 * 30) + ' a month)');
     else if (all < win * 2 + 14) NO('signal', (win * 2 + 14) + ' days of history (it has ' + all + ')');
     else {
-      const base = units.slice(Math.max(0, all - 2 * win - 28), all - 2 * win), rate = tot(base) / base.length;
-      const Mw = rate * win, low = Math.max(0, Mw - 2 * Math.sqrt(Mw)), highDay = rate + 2 * Math.sqrt(rate), lowDay = Math.max(0, rate - 2 * Math.sqrt(rate));
-      const a = tot(units.slice(all - 2 * win, all - win)), b = tot(units.slice(all - win));
-      const alert = Mw > 0 && a < low && b < low;
-      G('signal', { win, usual: r1(Mw), low: r1(low), prev: a, last: b, alert: alert ? 1 : 0, rate: r1(rate), low_day: r1(lowDay), high_day: r1(highDay), days: D.slice(-Math.min(all, 2 * win + 28)).map(r => [String(r[0]).slice(5), Number(r[1]) || 0]),
-        say: 'It usually sells about ' + r1(Mw) + ' in ' + win + ' days; anything from ' + r1(low) + ' up is normal. The last two ' + win + '-day periods: ' + a + ', then ' + b + '. ' +
-          (alert ? 'Both under the band: a real drop, not a quiet week.' : (b < low ? 'One period under the band: wait for the next before acting.' : 'Inside the band: no reason to cut the price.')) });
+      const base = units.slice(Math.max(0, all - 2 * win - 28), all - 2 * win), a = tot(units.slice(all - 2 * win, all - win)), b = tot(units.slice(all - win));
+      /* nothing sold in the days before the two periods (a listing that began to sell later): no usual pace to take from
+         them, so the period before stands for it and only the last period is read against the band */
+      const own = tot(base) > 0, rate = own ? tot(base) / base.length : a / win;
+      if (!(rate > 0)) NO('signal', 'a usual pace to measure against: every sale on record is inside its last ' + win + ' days');
+      else {
+        const Mw = rate * win, low = Math.max(0, Mw - 2 * Math.sqrt(Mw)), high = Mw + 2 * Math.sqrt(Mw), highDay = rate + 2 * Math.sqrt(rate), lowDay = Math.max(0, rate - 2 * Math.sqrt(rate));
+        const alert = own && a < low && b < low, rise = own && a > high && b > high;
+        G('signal', { win, usual: r1(Mw), low: r1(low), high: r1(high), prev: a, last: b, alert: alert ? 1 : 0, rise: rise ? 1 : 0, from: own ? 'before' : 'prev', rate: r1(rate), low_day: r1(lowDay), high_day: r1(highDay), days: D.slice(-Math.min(all, 2 * win + 28)).map(r => [String(r[0]).slice(5), Number(r[1]) || 0]),
+          say: own
+            ? 'It usually sells about ' + r1(Mw) + ' in ' + win + ' days; anything from ' + r1(low) + ' to ' + r1(high) + ' is normal. The last two ' + win + '-day periods: ' + a + ', then ' + b + '. ' +
+              (alert ? 'Both under the band: a real drop, not a quiet week.' : rise ? 'Both above the band: a real rise, not a lucky week.' : b < low ? 'One period under the band: wait for the next before acting.' : 'Inside the band: no reason to cut the price.')
+            : 'Nothing sold in the ' + base.length + ' days before, so the period before stands for its usual pace: ' + a + ' in ' + win + ' days; anything from ' + r1(low) + ' up is normal. The last ' + win + ' days: ' + b + '. ' +
+              (b < low ? 'Under the band, on one period only: wait for the next before acting.' : 'Inside the band: no reason to cut the price.') });
+      }
     }
   } else NO('signal', '28 days of this listing\u2019s own orders');
 
