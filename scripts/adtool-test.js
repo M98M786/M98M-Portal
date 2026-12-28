@@ -69,7 +69,8 @@ function run(argv) {
   /* 24 Dec: the Listing revisions page, the revision agent's track record: its counts and its states */
   const iLR = src.indexOf('/* ADTOOL-LR-PURE-BEGIN */'); const jLR = src.indexOf('/* ADTOOL-LR-PURE-END */');
   if (iLR < 0 || jLR < 0) return 'FAIL: listing revisions block markers not found';
-  const pure = src.slice(ia, ib) + '\n' + src.slice(iv, jv) + (ip >= 0 && jp >= 0 ? '\n' + src.slice(ip, jp) : '') + (i3 >= 0 && j3 >= 0 ? '\n' + src.slice(i3, j3) : '') + (i4 >= 0 && j4 >= 0 ? '\n' + src.slice(i4, j4) : '') + (i5 >= 0 && j5 >= 0 ? '\n' + src.slice(i5, j5) : '') + (i6 >= 0 && j6 >= 0 ? '\n' + src.slice(i6, j6) : '') + (i7 >= 0 && j7 >= 0 ? '\n' + src.slice(i7, j7) : '') + (i8 >= 0 && j8 >= 0 ? '\n' + src.slice(i8, j8) : '') + (i9 >= 0 && j9 >= 0 ? '\n' + src.slice(i9, j9) : '') + (i10 >= 0 && j10 >= 0 ? '\n' + src.slice(i10, j10) : '') + (i11 >= 0 && j11 >= 0 ? '\n' + src.slice(i11, j11) : '') + (i12 >= 0 && j12 >= 0 ? '\n' + src.slice(i12, j12) : '') + (i13 >= 0 && j13 >= 0 ? '\n' + src.slice(i13, j13) : '') + (i14 >= 0 && j14 >= 0 ? '\n' + src.slice(i14, j14) : '') + (i15 >= 0 && j15 >= 0 ? '\n' + src.slice(i15, j15) : '') + (i16 >= 0 && j16 >= 0 ? '\n' + src.slice(i16, j16) : '') + '\n' + src.slice(i17, j17) + '\n' + src.slice(iAS, jAS) + '\n' + src.slice(iTR, jTR) + '\n' + src.slice(iWS, jWS) + '\n' + src.slice(iPT, jPT) + '\n' + src.slice(iWA, jWA) + '\n' + src.slice(iPU, jPU) + '\n' + src.slice(iPP, jPP) + '\n' + src.slice(iLR, jLR);   /* pure helpers of every phase */
+  /* 28 Dec: the one set of calculator rules (calcAll …) sits outside every slice that calls it */
+  const pure = src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(ia, ib) + '\n' + src.slice(iv, jv) + (ip >= 0 && jp >= 0 ? '\n' + src.slice(ip, jp) : '') + (i3 >= 0 && j3 >= 0 ? '\n' + src.slice(i3, j3) : '') + (i4 >= 0 && j4 >= 0 ? '\n' + src.slice(i4, j4) : '') + (i5 >= 0 && j5 >= 0 ? '\n' + src.slice(i5, j5) : '') + (i6 >= 0 && j6 >= 0 ? '\n' + src.slice(i6, j6) : '') + (i7 >= 0 && j7 >= 0 ? '\n' + src.slice(i7, j7) : '') + (i8 >= 0 && j8 >= 0 ? '\n' + src.slice(i8, j8) : '') + (i9 >= 0 && j9 >= 0 ? '\n' + src.slice(i9, j9) : '') + (i10 >= 0 && j10 >= 0 ? '\n' + src.slice(i10, j10) : '') + (i11 >= 0 && j11 >= 0 ? '\n' + src.slice(i11, j11) : '') + (i12 >= 0 && j12 >= 0 ? '\n' + src.slice(i12, j12) : '') + (i13 >= 0 && j13 >= 0 ? '\n' + src.slice(i13, j13) : '') + (i14 >= 0 && j14 >= 0 ? '\n' + src.slice(i14, j14) : '') + (i15 >= 0 && j15 >= 0 ? '\n' + src.slice(i15, j15) : '') + (i16 >= 0 && j16 >= 0 ? '\n' + src.slice(i16, j16) : '') + '\n' + src.slice(i17, j17) + '\n' + src.slice(iAS, jAS) + '\n' + src.slice(iTR, jTR) + '\n' + src.slice(iWS, jWS) + '\n' + src.slice(iPT, jPT) + '\n' + src.slice(iWA, jWA) + '\n' + src.slice(iPU, jPU) + '\n' + src.slice(iPP, jPP) + '\n' + src.slice(iLR, jLR);   /* pure helpers of every phase */
   const round2 = v => Math.round((Number(v) || 0) * 100) / 100;
   /* JavaScriptCore has no btoa/atob; the Workers runtime does. Small stand-ins so the PDF test can run here. */
   const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -6982,7 +6983,7 @@ function run(argv) {
       new Function('window', 'VIEWS', 'VIEW_CSS', 'STATE', 'esc', '$', 'localStorage', rdFile('frontend/view-calculator.js'))(win, {}, [], { user: { role: 'Management' } }, s => String(s), () => null, { getItem: () => null, removeItem: () => {} });
       OC = win.OC_CALC;
       const i = src.indexOf('/* HI-CALC-BEGIN */'), j = src.indexOf('/* HI-CALC-END */');
-      E = new Function('round2', 'prBandFor', src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle, hiCalcRaw, hiPriceFor, hiCostFor, hiR2, hiTheirPrice };')(round2, () => null);
+      E = new Function('round2', 'prBandFor', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(i, j) + '\n return { HI_CALC_CATS, hiCalc, hiCalcFromTitle, hiCalcRaw, hiPriceFor, hiCostFor, hiR2, hiTheirPrice };')(round2, () => null);
     } catch (e) { why = String((e && e.message) || e); }
     const ready = !!(OC && E && OC.cats && OC.sum && E.HI_CALC_CATS);
     /* 26 Dec 2026: both copies round the way the hunters' own calculator does (its r2, with the EPSILON), so a figure
@@ -7061,7 +7062,7 @@ function run(argv) {
     let QR = null, whyQ = '';
     try {
       const a = src.indexOf('function hiQueueRank(rows, rules, ctxN, o) {'), fnQ = src.slice(a, src.indexOf('\n}', a) + 2);
-      QR = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + fnQ + '\n return hiQueueRank;')(round2, () => null, 50000);
+      QR = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + fnQ + '\n return hiQueueRank;')(round2, () => null, 50000);
     } catch (e) { whyQ = String((e && e.message) || e); }
     let qOk = false, qGot = null;
     if (QR) {
@@ -7082,7 +7083,7 @@ function run(argv) {
     try {
       const fnOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n}\n', a) + 2); };
       const one = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n', a + 1)); };
-      QW = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + (src.match(/^const HI_WIN_15 = [^\n]+/m) || [''])[0] + '\n' + one('hiDaysBetween') + '\n' + fnOf('hiWinner') + '\n' + fnOf('hiQueueRank') + '\n return { hiQueueRank, hiWinner };')(round2, () => null, 50000);
+      QW = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + (src.match(/^const HI_WIN_15 = [^\n]+/m) || [''])[0] + '\n' + one('hiDaysBetween') + '\n' + fnOf('hiWinner') + '\n' + fnOf('hiQueueRank') + '\n return { hiQueueRank, hiWinner };')(round2, () => null, 50000);
     } catch (e) { whyW = String((e && e.message) || e); }
     if (QW) {
       const nowW = '2026-12-28T18:00:00.000Z';
@@ -7107,7 +7108,7 @@ function run(argv) {
     try {
       const fnOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n}\n', a) + 2); };
       const one = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n', a + 1)); };
-      HMB = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + one('hiViaPic') + '\n' + fnOf('hiPackQty') + '\n' + one('hiPackDiffers') + '\n' + fnOf('hiMaybe') + '\n return { hiMaybe, hiCalc, hiCalcCat };')(round2, () => null, 50000);
+      HMB = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + one('hiViaPic') + '\n' + fnOf('hiPackQty') + '\n' + one('hiPackDiffers') + '\n' + fnOf('hiMaybe') + '\n return { hiMaybe, hiCalc, hiCalcCat };')(round2, () => null, 50000);
     } catch (e) { whyHM = String((e && e.message) || e); }
     if (HMB) {
       const c = { title: 'Foot File Rasp Callus Remover', price: 2.79 }, cat = HMB.hiCalcCat(c);
@@ -7246,14 +7247,14 @@ function run(argv) {
     let HBR = null, whyHBR = '';
     try {
       const a = src.indexOf("/* ---------- the hunt's decision brief (HB) ----------"), b = src.indexOf('/* ---------- the outcome loop ---------- */', a);
-      HBR = new Function('round2', 'prBandFor', 'Intl', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + src.slice(a, b) + '\n return { haWays, haLife, haSat, haRoom, haVerdict, haSvgSafe, haPanel, haHistClean, haHistStats };')(round2, () => null,
+      HBR = new Function('round2', 'prBandFor', 'Intl', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + src.slice(a, b) + '\n return { haWays, haLife, haSat, haRoom, haVerdict, haSvgSafe, haPanel, haHistClean, haHistStats };')(round2, () => null,
         { DateTimeFormat: function () { return { format: function (d) { return d.toISOString().slice(0, 10); } }; } });
     } catch (e) { whyHBR = String((e && e.message) || e); }
     const G = { min_profit: 3, idea_profit: 2, ad_cost: 2, general_rate: 10, price_up_min: 2, price_up_max: 3 };
-    let wGot = null, wN = 0; const wBad = [];
+    let wGot2 = null, wN = 0; const wBad = [];
     if (HBR && ready) {
       const w = HBR.haWays(12.99, 4.2, 0, G, 5, true, 'tight', 0), h = HBR.haWays(12.99, 4.2, 0, G, 5, false, 'room', 13.49), by = {}; w.routes.forEach(r => { by[r.k] = r; });
-      wGot = [by.gen.cells.p2.profit, by.cpc.cells.p2.profit, by.sale_gen.cells.p3.pays, by.sale_gen.cells.p3.profit, w.best.route + '@' + w.best.price, h.best.route + '@' + h.best.price, h.prices.length, Object.keys(h.routes[0].cells.p2).join(','), h.ad_cost === undefined && h.even === undefined && h.routes[0].sub === 'pay per click', w.even];
+      wGot2 = [by.gen.cells.p2.profit, by.cpc.cells.p2.profit, by.sale_gen.cells.p3.pays, by.sale_gen.cells.p3.profit, w.best.route + '@' + w.best.price, h.best.route + '@' + h.best.price, h.prices.length, Object.keys(h.routes[0].cells.p2).join(','), h.ad_cost === undefined && h.even === undefined && h.routes[0].sub === 'pay per click', w.even];
       for (let i = 0; i < E.HI_CALC_CATS.length; i++) for (const their of [3.49, 6.99, 12.99, 24.5, 61]) for (const pct of [5, 10, 15, 20]) {
         const cost = round2(their * 0.37), x = HBR.haWays(their, cost, i, G, pct, true, '', 0);
         for (const r of x.routes) for (const p of x.prices) {
@@ -7264,7 +7265,7 @@ function run(argv) {
       }
     }
     t('product hunt, ways to sell: CPC, General and a sale event at their price, + £2 and + £3 are the company calculator\u2019s own sums at the price the buyer pays (a sale takes its discount off first); nothing is priced under the competitor; the pick is CPC or General inside the band, at + £3 only where the market buys there; a hunter gets the profit and no fee or ad line (their £12.99, supplier £4.20, Home: General at £14.99 leaves £5.05, CPC £4.49; 5% off £15.99 = £15.19 leaves £5.16)',
-      !!(HBR && wGot) && wGot.join('|') === '5.05|4.49|15.19|5.16|gen@p2|gen@p3|4|list,pays,under,profit,ok|true|20.83' && wN > 5000 && !wBad.length, whyHBR || { got: wGot, n: wN, bad: wBad.slice(0, 3) });
+      !!(HBR && wGot2) && wGot2.join('|') === '5.05|4.49|15.19|5.16|gen@p2|gen@p3|4|list,pays,under,profit,ok|true|20.83' && wN > 5000 && !wBad.length, whyHBR || { got: wGot2, n: wN, bad: wBad.slice(0, 3) });
 
     /* Local Hunting (owner, 26 Dec 2026: "blocks in £15 steps to about £100; what fulfils 70% of the rules is shown;
        delivery up to 7 days and faulty-only returns are accepted; put a falling product in a red zone, tell me at a
@@ -7273,7 +7274,7 @@ function run(argv) {
     try {
       const a = src.indexOf('/* ---------- Local Hunting (26 Dec 2026) ----------'), b = src.indexOf('/* ---------- the outcome loop ---------- */', a);
       if (a < 0 || b < 0) throw new Error('the Local Hunting block was not found');
-      LHR = new Function('round2', 'prBandFor', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + src.slice(a, b) + '\n return { lhBlock, lhBlockList, lhRulesOf, lhProdFacts, lhCost, lhJudge, lhZone, lhSuggest, lhSupSay, lhMaxCost, lhId, lhStockOf, LH_SHOW_AT, LH_CARE_CAP, LH_ZONES, LH_BLOCKS };')(round2, () => null);
+      LHR = new Function('round2', 'prBandFor', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + src.slice(a, b) + '\n return { lhBlock, lhBlockList, lhRulesOf, lhProdFacts, lhCost, lhJudge, lhZone, lhSuggest, lhSupSay, lhMaxCost, lhId, lhStockOf, LH_SHOW_AT, LH_CARE_CAP, LH_ZONES, LH_BLOCKS };')(round2, () => null);
     } catch (e) { whyLHR = String((e && e.message) || e); }
     let lhB = null;
     if (LHR) lhB = [[0.01, 15.99, 16, 30, 30.01, 45, 45.01, 60.01, 75.01, 90.01, 105, 105.01, 0, -4].map(LHR.lhBlock).join(''), LHR.lhBlockList().map(x => x.from + '-' + x.to).join(' '), LHR.LH_SHOW_AT];
@@ -10225,7 +10226,8 @@ function run(argv) {
   })(), F.ADTOOL_PPC);
   t('new item approval (owner, 28 Dec; real source): the approval table is in the rules\' schema, the gate reads one key, the 00:05 hand-over takes approved listings only and marks them handed, the Smart enrolment and the own campaigns obey the gate, the two doors exist with Management on the decision, and the board calls eBay nowhere', (() => {
     const ddl = /CREATE TABLE IF NOT EXISTS adtool_ppc_approval \(item_id TEXT PRIMARY KEY/.test(src) && /approval_gate_key: 'adtool_ppc_approval_gate', approval_days: 30, dup_check_reads: 60,/.test(src);
-    const gate = /async function adtPpcApprovalGate\(env\) \{ try \{ return \(await adtFlag\(env, ADTOOL_PPC\.approval_gate_key\)\) !== 'off'; \}/.test(src);
+    const gate = /async function adtPpcApprovalGate\(env\) \{ try \{ const r = await env\.DB\.prepare\('SELECT value FROM portal_config WHERE key = \?1'\)\.bind\(ADTOOL_PPC\.approval_gate_key\)\.first\(\); return !\(r && String\(r\.value \|\| ''\)\.toLowerCase\(\) === 'off'\); \}/.test(src) && !/adtFlag\(env, ADTOOL_PPC\.approval_gate_key\)/.test(src);
+    const warm = /async function adtPpcApprovalWarm\(env, n, who\) \{/.test(src) && /await mkMarket\(env, \{ item_id: String\(r\.item_id\) \}, \{ role: '', super: false, email: '' \}, who \|\| 'adtool \(approval pre-read\)'\)/.test(src) && /adtPpcApprovalWarm\(env, 20, 'adtool \(approval intake\)'\)/.test(src) && /adtPpcApprovalWarm\(env, 4, 'adtool \(approval pre-read\)'\)/.test(src) && /FROM mk_comp WHERE item_id IN /.test(src) && /expirationTtl: 45/.test(src) && /async function adtPpcApprovalMemoClear\(env\)/.test(src);
     const hand = src.slice(src.indexOf('async function adtPpcLaunchHandover(env, opts) {'), src.indexOf('/* ---- 28 Dec (owner): NEW ITEM APPROVAL ---'));
     const h = /const gateOn = await adtPpcApprovalGate\(env\), intake = gateOn \? await adtPpcApprovalIntake\(env, 14\) : null;/.test(hand) && /FROM adtool_ppc_approval a JOIN items_api i ON i\.item_id = a\.item_id WHERE a\.status = 'approved' AND COALESCE\(a\.handed_at, ''\) = ''/.test(hand) && /UPDATE adtool_ppc_approval SET handed_at = datetime\('now'\)/.test(hand);
     const enrol = src.slice(src.indexOf('async function adtPeakEnrolNewListings(env, opts) {'), src.indexOf('/* 11 Dec (owner, in Urdu): "the morning peak time'));
@@ -10234,9 +10236,9 @@ function run(argv) {
     const o = /const apvOn = await adtPpcApprovalGate\(env\), apvOk = apvOn \? await adtPpcApprovalSet\(env, 'approved'\) : null;/.test(own) && /else if \(apvOn && !apvOk\[id\]\) why = 'awaiting Management/.test(own);
     const doors = /adtoolApprovalBoard: \{\s*auth: 'any'/.test(src) && /adtoolApprovalDecide: \{\s*auth: 'any', fn: async \(p, ctx\) => \{\s*if \(\['Management', 'Ops Head'\]\.indexOf\(ctx\.user\.role\) < 0 && !ctx\.user\.super\) throw new AuthError\('auth'\);/.test(src);
     const blk = src.slice(src.indexOf('async function adtPpcApprovalGate(env)'), src.indexOf('/* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY'));
-    const noEbay = !!blk && !/api\.ebay\.com|await fetch\(|ebayAccessToken/.test(blk);
-    return ddl && gate && h && e && o && doors && noEbay;
-  })(), 'ddl/gate/handover/enrol/own/doors/no-ebay');
+    const noEbay = !!blk && !/api\.ebay\.com|await fetch\(|ebayAccessToken/.test(blk);   /* the pre-read goes through mkMarket, the box's own reader, nothing of its own */
+    return ddl && gate && warm && h && e && o && doors && noEbay;
+  })(), 'ddl/gate/warm/handover/enrol/own/doors/no-ebay');
   t('duplication check (owner, 28 Dec; real source): every quarter hour the desk campaigns (two or more mirror ads) are read from eBay itself through the one ad reader, the mirror rows take eBay\'s status, record and read time, nothing is sent, the job is registered in both registries and its slot is in the cron map', (() => {
     const b = src.slice(src.indexOf('async function adtDupCheckRun(env, O) {'), src.indexOf('async function adtoolDupCheck(env) {'));
     const reads = /HAVING COUNT\(\*\) >= 2 ORDER BY oldest LIMIT 400/.test(b) && /\.slice\(0, ADTOOL_PPC\.dup_check_reads\)/.test(b) && /const got = await adsFetchAdList\(toks\[acct\], acct, cid, null\);/.test(b) && /adPickLiveAd\(by\[lid\]\)/.test(b);

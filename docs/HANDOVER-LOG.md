@@ -3755,3 +3755,13 @@ it at once.
   The instructions say "about half a minute" for a search on opening a row (29 s measured), not 10 to 25 seconds.
 - **`board:counts` is kept 20 minutes:** the tile's whole count appears up to 20 minutes after a deploy (the page shows
   the list's own count until then).
+## 2026-12-28 · MAC · New item approval: gate fixed, competitors read ahead, one-call board, instant decisions
+
+- **Owner:** the page is good; the market data was taking 20–25 s per listing; decisions must be instant.
+- **Found:** `adtFlag` returns 'off' for a key never set, so `adtool_ppc_approval_gate` read as OFF (the page said so) and
+  the gate was NOT applied. Fixed: the gate reads its own key (on unless 'off').
+- **Built:** `adtPpcApprovalWarm` (mkMarket for pending listings: 20 at the 00:05 intake, 4 every quarter hour from
+  adtoolDupCheck); the board returns each row's competitor from mk_comp, memo 45 s in KV (cleared by a decision);
+  optimistic Approve / Disapprove / Undo on the page with a revert on refusal.
+- **Harness:** main's suite did not run (calcAll outside the slices after 9ffcf15; a doubled `let wGot`): repaired in
+  scripts/adtool-test.js. Gate clean against the same-shimmed main (1607/1649 both).

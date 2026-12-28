@@ -18862,7 +18862,25 @@ async function adtPpcLaunchHandover(env, opts) {
    approve never enters a PPC campaign." The gate sits in front of the three paths that make a campaign: the 00:05 hand-over
    to the revision agent (agent mode), the old Smart + Morning-peak enrolment (smart mode) and the 7 Dec own campaigns for
    peak-list rows. General Dynamic / General (cost per sale) is not PPC and is untouched. */
-async function adtPpcApprovalGate(env) { try { return (await adtFlag(env, ADTOOL_PPC.approval_gate_key)) !== 'off'; } catch (e) { return true; } }
+/* on unless the key itself reads 'off' — adtFlag answers 'off' for a key that was never set, which read the gate as off on its first evening */
+async function adtPpcApprovalGate(env) { try { const r = await env.DB.prepare('SELECT value FROM portal_config WHERE key = ?1').bind(ADTOOL_PPC.approval_gate_key).first(); return !(r && String(r.value || '').toLowerCase() === 'off'); } catch (e) { return true; } }
+/* 28 Dec (owner: "the market data takes far too long; have it loaded beforehand, one call for everything"): the competitor and the
+   keyword of every listing awaiting approval are looked for AHEAD of the page — at the 00:05 intake and a few every quarter hour —
+   through the same mkMarket the box uses, so its row already carries the best competitor and the box opens from the copy kept
+   (mk_comp, 7 days). Reads only, inside the hunt pages' daily eBay allowance; a spent allowance ends the run. */
+async function adtPpcApprovalWarm(env, n, who) {
+  await adtPpcSchema(env); await mkSchema(env);
+  const out = { looked: 0, found: 0, kept: 0, stopped: '' }, cap = Math.max(1, Math.min(40, Number(n) || 4));
+  const rows = (await env.DB.prepare("SELECT a.item_id, m.found_at, m.data FROM adtool_ppc_approval a LEFT JOIN mk_comp m ON m.item_id = a.item_id WHERE a.status = 'pending' ORDER BY a.created_at DESC LIMIT 400").all()).results || [];
+  const need = rows.filter(r => { if (!r.found_at) return true; let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } const age = Date.now() - Date.parse(String(r.found_at)); return !d || d.v !== 2 || (d.comp ? age > 7 * 86400000 : age > 86400000); });
+  out.kept = rows.length - need.length;
+  for (const r of need.slice(0, cap)) {
+    try { const m = await mkMarket(env, { item_id: String(r.item_id) }, { role: '', super: false, email: '' }, who || 'adtool (approval pre-read)'); out.looked++; if (m && m.comp) out.found++; if (m && m.unsearched) { out.stopped = m.note || 'eBay could not be searched'; break; } }
+    catch (e) { const msg = String(e && e.message || e); if (/budget spent|cooling|429/i.test(msg)) { out.stopped = msg.slice(0, 120); break; } }
+  }
+  out.waiting = Math.max(0, need.length - out.looked);
+  return out;
+}
 /* listings that have a CPC ad of any status but archived in a running campaign, boost campaigns discounted */
 async function adtPpcCpcAnySet(env) {
   const out = {};
@@ -18901,7 +18919,8 @@ async function adtPpcApprovalIntake(env, days) {
   }
   if (stmts.length) { try { await adtBatch(env, stmts); } catch (e) {} }
   let pending = 0; try { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM adtool_ppc_approval WHERE status = 'pending'").first(); pending = Number(r && r.n) || 0; } catch (e) {}
-  return { added: added, pending: pending, candidates: c.order.length };
+  let warm = null; try { warm = await adtPpcApprovalWarm(env, 20, 'adtool (approval intake)'); } catch (e) { warm = { error: String(e && e.message || e).slice(0, 120) }; }
+  return { added: added, pending: pending, candidates: c.order.length, warm: warm };
 }
 async function adtPpcApprovalCounts(env) {
   const out = { pending: 0, approved: 0, built: 0, declined: 0 };
@@ -18913,9 +18932,13 @@ async function adtPpcApprovalCounts(env) {
   } catch (e) {}
   return out;
 }
+const ADTOOL_APV_DAYS = [14, 30, 60, 90, 180];
 async function adtPpcApprovalBoard(env, p) {
-  await adtPpcSchema(env);
-  const days = Math.max(7, Math.min(180, Number(p && p.days) || ADTOOL_PPC.approval_days));
+  await adtPpcSchema(env); await mkSchema(env);
+  const days = Math.max(7, Math.min(180, Number(p && p.days) || ADTOOL_PPC.approval_days)), t0 = Date.now();
+  /* one answer kept 45 s (a decision clears it): the tiles and the list come back at once on every open */
+  const memoKey = 'apv:board:' + days;
+  if (!(p && p.fresh)) { try { const m = await env.HOT.get(memoKey, 'json'); if (m && m.rows) { m.memo = true; m.ms = Date.now() - t0; return m; } } catch (e) {} }
   const c = await adtPpcApprovalCandidates(env, days), apv = await adtPpcApprovalSet(env, '');
   /* decided rows whose listing fell out of the window (or now has its campaign) still show, so a decision is never lost from view */
   const ids = c.order.slice();
@@ -18930,9 +18953,13 @@ async function adtPpcApprovalBoard(env, p) {
     try { for (const r of ((await env.DB.prepare("SELECT x.listing_id AS item_id, c.name FROM campaign_ads x JOIN campaigns c ON c.account = x.account AND c.campaign_id = x.campaign_id WHERE c.funding_model <> 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(x.ad_status, '') <> 'ARCHIVED' AND x.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) (cps[String(r.item_id)] = cps[String(r.item_id)] || []).push(String(r.name || '')); } catch (e) {}
   }
   const states = live.length ? await adtPpcStates(env, live) : {}, PR = await adtPpcProtected(env), bl = await adtCpcBlacklistSet(env);
+  /* the competitor already looked for (the pre-read, or a box somebody opened), so the row carries it without a call of its own */
+  const market = {};
+  for (const ch of adtChunks(live)) { try { for (const r of ((await env.DB.prepare('SELECT item_id, data, found_at, picked_by FROM mk_comp WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) { let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } if (!d) continue; const cp = d.comp || null; market[String(r.item_id)] = { found_at: String(r.found_at || ''), keyword: String(d.keyword || ''), total: Number(d.total) || 0, similar: Number(d.similar) || 0, unsearched: d.unsearched ? 1 : 0, picked: r.picked_by ? 1 : 0, comp: cp ? { id: String(cp.id || ''), title: String(cp.title || '').slice(0, 120), price: Number(cp.price) || 0, ship: Number(cp.ship) || 0, sold: Number(cp.sold) || 0, seller: String(cp.seller || ''), url: String(cp.url || ''), image: String(cp.image || ''), sim: Number(cp.sim) || 0 } : null, others: (d.others || []).length }; } } catch (e) {} }
   const rows = live.map(id => {
     const r = c.by[id], a = apv[id] || null, st = states[id] || null, stage = st ? String(st.stage || '') : '';
     return {
+      market: market[id] || null,
       item_id: id, account: String(r.account || ''), title: String(r.title || ''), price: r.price == null ? null : Number(r.price), image: String(r.image || ''),
       live_day: String(r.born || '').slice(0, 10), source: String(r.source || 'new'),
       status: a ? String(a.status || 'pending') : 'pending', decided_by: a ? String(a.decided_by || '') : '', decided_at: a ? String(a.decided_at || '') : '', note: a ? String(a.note || '') : '',
@@ -18941,10 +18968,13 @@ async function adtPpcApprovalBoard(env, p) {
       units7: units[id] ? units[id].u7 : 0, units30: units[id] ? units[id].u30 : 0, cps: cps[id] || [], protected: !!PR[id], blacklisted: !!bl[id],
     };
   });
-  const counts = { pending: 0, approved: 0, built: 0, declined: 0 };
-  for (const r of rows) { if (r.built) counts.built++; else if (counts[r.status] != null) counts[r.status]++; }
-  return { days: days, gate_on: await adtPpcApprovalGate(env), rows: rows, counts: counts, computed_at: new Date().toISOString() };
+  const counts = { pending: 0, approved: 0, built: 0, declined: 0, market_ready: 0 };
+  for (const r of rows) { if (r.built) counts.built++; else if (counts[r.status] != null) counts[r.status]++; if (r.market && r.market.comp) counts.market_ready++; }
+  const out = { days: days, gate_on: await adtPpcApprovalGate(env), rows: rows, counts: counts, computed_at: new Date().toISOString(), ms: Date.now() - t0 };
+  try { await env.HOT.put(memoKey, JSON.stringify(out), { expirationTtl: 45 }); } catch (e) {}
+  return out;
 }
+async function adtPpcApprovalMemoClear(env) { for (const d of ADTOOL_APV_DAYS) { try { await env.HOT.delete('apv:board:' + d); } catch (e) {} } }
 async function adtPpcApprovalDecide(env, p, user) {
   await adtPpcSchema(env);
   const id = String((p && p.item_id) || '').replace(/[^0-9]/g, ''), decision = String((p && p.decision) || '').toLowerCase();
@@ -18971,8 +19001,9 @@ async function adtPpcApprovalDecide(env, p, user) {
   stmts.push(adtPpcEventStmt(env, { item_id: id, account: String(it.account || ''), rule: 'R1', event: 'approval', reason: (status === 'approved' ? 'approved by Management on New item approval: handed to the revision agent at 00:05, live in the next 09-13 window' : status === 'declined' ? 'disapproved by Management on New item approval: no PPC campaign' : 'back to awaiting approval') + ' (' + who + ')' + (note ? ': ' + note : ''), sent: 0, http_status: 0, mode: 'hand' }));
   stmts.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PPC_APPROVAL', ?2, '', ?3, datetime('now'))").bind(who, id, status + (note ? ' · ' + note : '')));
   try { await adtBatch(env, stmts); } catch (e) {}
+  await adtPpcApprovalMemoClear(env);
   const row = await env.DB.prepare('SELECT * FROM adtool_ppc_approval WHERE item_id = ?1').bind(id).first();
-  return { ok: true, row: Object.assign({ item_id: id, built: false }, row || {}), counts: await adtPpcApprovalCounts(env) };
+  return { ok: true, row: Object.assign({ item_id: id, built: false }, row || {}) };
 }
 /* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY ----------------------
    "Every new listing made live: first put it in its own individual campaign, at most five pounds a
@@ -30722,7 +30753,13 @@ async function adtDupCheckRun(env, O) {
 async function adtoolDupCheck(env) {
   if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
   const t = await adtJobStart(env, 'adtoolDupCheck');
-  try { const r = await adtDupCheckRun(env, {}); await adtJobEnd(env, 'adtoolDupCheck', t, r.corrected, 'ok', r.note); try { await ctx_setSync(env, 'adtoolDupCheck', '', r.note + ' @' + new Date().toISOString()); } catch (e) {} }
+  try {
+    const r = await adtDupCheckRun(env, {});
+    /* 28 Dec (owner): the competitors of the listings awaiting approval are looked for ahead of the page, four a quarter hour */
+    let w = null; try { w = await adtPpcApprovalWarm(env, 4, 'adtool (approval pre-read)'); } catch (e) { w = null; }
+    const note = r.note + (w && (w.looked || w.waiting) ? '; approval pre-read: ' + w.looked + ' competitor(s) looked for, ' + w.waiting + ' still waiting' + (w.stopped ? ' (' + w.stopped + ')' : '') : '');
+    await adtJobEnd(env, 'adtoolDupCheck', t, r.corrected, 'ok', note); try { await ctx_setSync(env, 'adtoolDupCheck', '', note + ' @' + new Date().toISOString()); } catch (e) {}
+  }
   catch (e) { await adtJobEnd(env, 'adtoolDupCheck', t, 0, 'error', String(e && e.message || e)); throw e; }
 }
 /* ---- 28 Dec (owner: "respect management's decision"): THE PICTURE OF MIDNIGHT FROM EBAY ITSELF ----------------------------

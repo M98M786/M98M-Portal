@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1809';
+var BUILD = '20261228-1851';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -4921,7 +4921,8 @@ VIEW_CSS.push(
     '.apv-pill.pending{color:#f0b46a;border-color:rgba(232,161,90,.5)}.apv-pill.approved{color:#78d3a6;border-color:rgba(120,211,166,.5)}.apv-pill.declined{color:#f08d8f;border-color:rgba(240,141,143,.5)}.apv-pill.built{color:#8dc6f2;border-color:rgba(141,198,242,.5)}' +
     '.apv-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.apv-btn{font:inherit;font-size:12px;font-weight:800;padding:6px 11px;border-radius:8px;border:1px solid var(--gold-line);background:transparent;color:var(--text);cursor:pointer}' +
     '.apv-btn.yes{border-color:rgba(120,211,166,.6);color:#78d3a6}.apv-btn.yes:hover{background:rgba(120,211,166,.12)}.apv-btn.no{border-color:rgba(240,141,143,.6);color:#f08d8f}.apv-btn.no:hover{background:rgba(240,141,143,.12)}' +
-    '.apv-btn:disabled{opacity:.5;cursor:default}.apv-empty{padding:18px;color:var(--text-2);font-weight:600}.apv-note{font-size:11px;color:var(--text-3);margin:6px 0 12px;font-weight:600}'
+    '.apv-btn:disabled{opacity:.5;cursor:default}.apv-empty{padding:18px;color:var(--text-2);font-weight:600}.apv-note{font-size:11px;color:var(--text-3);margin:6px 0 12px;font-weight:600}' +
+    '.apv-mkt{font-size:12px;color:var(--text-2);margin-top:6px;line-height:1.45}.apv-mkt .k{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold-a);font-weight:800;margin-right:4px}.apv-mkt a{color:var(--text)}.apv-mkt.wait,.apv-mkt.none{color:var(--text-3);font-weight:600}'
   );
   var FOCUS = {
     pending: ['Awaiting approval', 'new listings with no PPC campaign; nothing is built until you approve'],
@@ -4957,11 +4958,22 @@ VIEW_CSS.push(
     h += '</div>';
     return h;
   }
+  /* the best competitor, already looked for by the engine ahead of the page (the pre-read), on the row itself */
+  function marketLine(r) {
+    var m = r.market;
+    if (!m) return '<div class="apv-mkt wait">competitor being looked for by the engine · opens the moment it lands</div>';
+    if (!m.comp) return '<div class="apv-mkt none">' + (m.unsearched ? 'eBay could not be searched yet; looked for again' : 'no other seller of this same product found' + (m.total ? ' · ' + Number(m.total).toLocaleString() + ' listings for “' + esc(m.keyword) + '”' : '')) + '</div>';
+    var c = m.comp, dp = (Number(c.price) + Number(c.ship || 0));
+    return '<div class="apv-mkt"><span class="k">Best competitor</span> ' + (c.url ? '<a href="' + esc(c.url) + '" target="_blank" rel="noopener">' : '') + esc(c.title) + (c.url ? '</a>' : '') +
+      ' <span class="mono">£' + dp.toFixed(2) + '</span>' + (c.ship > 0 ? ' <span class="apv-sub">(£' + Number(c.ship).toFixed(2) + ' delivery)</span>' : '') +
+      ' · <b class="mono">' + Number(c.sold).toLocaleString() + '</b> sold · ' + esc(c.seller || '') + (c.sim ? ' · match ' + c.sim + '%' : '') +
+      (m.total ? ' · ' + Number(m.total).toLocaleString() + ' listings for “' + esc(m.keyword) + '”' : '') + (m.others ? ' · ' + m.others + ' more seller' + (m.others === 1 ? '' : 's') : '') + '</div>';
+  }
   function listingCell(r) {
     var cell = typeof adtProductCell === 'function' ? adtProductCell({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), image: String(r.image || '') }, { open: true })
       : '<b>' + esc(r.title || r.item_id) + '</b><div class="apv-sub mono">' + esc(r.item_id) + '</div>';
-    var mk = (typeof MKT_BOX !== 'undefined' && MKT_BOX && typeof MKT_BOX.btn === 'function') ? '<div style="margin-top:6px">' + MKT_BOX.btn(String(r.item_id)) + '</div>' : '';
-    return cell + mk;
+    var mk = (typeof MKT_BOX !== 'undefined' && MKT_BOX && typeof MKT_BOX.btn === 'function') ? '<div style="margin-top:6px">' + MKT_BOX.btn(String(r.item_id)) + ' <span class="apv-sub">Terapeak, purchase history and the decision brief</span></div>' : '';
+    return cell + marketLine(r) + mk;
   }
   function paint() {
     var el = $('apvBody'); if (!el) return;
@@ -4977,7 +4989,8 @@ VIEW_CSS.push(
     var h = '<div class="apv-tiles">' + tiles + '</div>' +
       '<div class="apv-note">' + (d.gate_on ? 'The gate is on: no new listing gets a PPC campaign until it is approved here. ' : 'The gate is OFF (adtool_ppc_approval_gate): the old automatic path is minting campaigns. ') +
       'Approved at any hour → handed to the revision agent at 00:05 UK → live inside the next 09:00–13:00 UK window, all day, under the rules. General Dynamic / General (cost per sale) is not PPC and is untouched by this page.' +
-      (d.computed_at ? ' Read ' + esc(String(d.computed_at).slice(11, 16)) + ' UTC.' : '') + '</div>' +
+      (d.computed_at ? ' Read ' + esc(String(d.computed_at).slice(11, 16)) + ' UTC' + (d.ms != null ? ' in ' + (d.memo ? 'a moment' : (Number(d.ms) / 1000).toFixed(1) + ' s') : '') + '.' : '') +
+      (C.market_ready != null ? ' Competitors already found for ' + Number(C.market_ready) + ' of ' + (d.rows || []).length + '; the rest are being looked for by the engine, four every quarter hour and twenty at 00:05.' : '') + '</div>' +
       '<div class="apv-bar"><input id="apvQ" placeholder="title, item id…" value="' + esc(AP.q) + '"><select id="apvAcct">' + opts + '</select>' +
       '<select id="apvDays">' + [14, 30, 60, 90].map(function (n) { return '<option value="' + n + '"' + (AP.days === n ? ' selected' : '') + '>live in the last ' + n + ' days</option>'; }).join('') + '</select>' +
       '<span class="apv-sub">' + rows.length + ' of ' + (d.rows || []).length + ' shown</span></div>';
@@ -5008,21 +5021,34 @@ VIEW_CSS.push(
     var name = r ? (String(r.title || '').slice(0, 60) || id) : id;
     if (decision === 'decline' && !confirm('Disapprove ' + name + '?\n\nIt never enters a PPC campaign (General Dynamic / General stays as it is). You can undo this here later.')) return;
     if (decision === 'approve' && !confirm('Approve ' + name + '?\n\nThe revision agent builds its keyword campaign at 00:05 UK and makes it live inside the next 09:00–13:00 UK window (£3 a day, all day, under the rules).')) return;
+    /* the word is shown at once and written behind it; a refusal puts the row back as it was */
+    var before = r ? Object.assign({}, r) : null, status = decision === 'approve' ? 'approved' : decision === 'decline' ? 'declined' : 'pending';
+    if (r) { r.status = status; r.decided_by = 'you'; r.decided_at = new Date().toISOString().slice(0, 19).replace('T', ' '); if (status !== 'approved') r.handed_at = ''; recount(); }
     AP.busy[id] = true; paint();
+    toast(decision === 'approve' ? 'Approved: the campaign is built tonight and goes live in the morning window' : decision === 'decline' ? 'Disapproved: no PPC campaign for it' : 'Back to awaiting approval');
     api('adtoolApprovalDecide', { item_id: id, decision: decision }).then(function (res) {
       delete AP.busy[id];
       if (res && res.row && AP.data) {
         var rows = AP.data.rows || [], hit = false;
         for (var i = 0; i < rows.length; i++) if (String(rows[i].item_id) === String(id)) { rows[i] = Object.assign({}, rows[i], res.row); hit = true; }
         if (!hit) rows.push(res.row);
-        if (res.counts) AP.data.counts = res.counts;
+        recount();
       }
-      toast(decision === 'approve' ? 'Approved: the campaign is built tonight and goes live in the morning window' : decision === 'decline' ? 'Disapproved: no PPC campaign for it' : 'Back to awaiting approval');
       paint();
-    }).catch(function (e) { delete AP.busy[id]; toast('Not written: ' + ((e && e.message) || 'the engine refused')); paint(); });
+    }).catch(function (e) {
+      delete AP.busy[id];
+      if (before && AP.data) { var rows2 = AP.data.rows || []; for (var j = 0; j < rows2.length; j++) if (String(rows2[j].item_id) === String(id)) rows2[j] = before; recount(); }
+      toast('Not written: ' + ((e && e.message) || 'the engine refused') + ' — the row is back as it was'); paint();
+    });
   }
-  function load() {
-    api('adtoolApprovalBoard', { days: AP.days }).then(function (d) { AP.data = d; AP.err = ''; paint(); }).catch(function (e) { AP.err = (e && e.message) || 'could not read'; paint(); });
+  function recount() {
+    if (!AP.data) return;
+    var c = { pending: 0, approved: 0, built: 0, declined: 0 };
+    (AP.data.rows || []).forEach(function (r) { var k = kindOf(r); if (c[k] != null) c[k]++; });
+    AP.data.counts = Object.assign({}, AP.data.counts || {}, c);
+  }
+  function load(fresh) {
+    api('adtoolApprovalBoard', { days: AP.days, fresh: fresh ? 1 : 0 }).then(function (d) { AP.data = d; AP.err = ''; paint(); }).catch(function (e) { AP.err = (e && e.message) || 'could not read'; paint(); });
     if (AP.timer) clearTimeout(AP.timer);
     AP.timer = setTimeout(function () { if ($('apvBody')) load(); }, 5 * 60 * 1000);
   }
@@ -5033,7 +5059,7 @@ VIEW_CSS.push(
       return '<div class="hgroup enter d1"><h1>New item <span class="goldtext">approval</span></h1><span class="sub">every new listing with no PPC campaign waits here; what you approve is built by the revision agent for the next morning, what you disapprove never enters PPC. Open Market data under a listing to judge it.</span>' +
         '<button class="minibtn" id="apvRefresh" style="margin-left:auto">Refresh</button></div><div id="apvBody" class="enter d2"><div class="spinner"></div></div>';
     },
-    init: function () { AP.data = null; AP.err = ''; var b = $('apvRefresh'); if (b) b.onclick = load; load(); }
+    init: function () { AP.data = null; AP.err = ''; var b = $('apvRefresh'); if (b) b.onclick = function () { load(true); }; load(); }
   };
 })();
 
