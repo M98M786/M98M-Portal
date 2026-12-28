@@ -4259,7 +4259,10 @@ function supPacks(t) {
   while ((m = of.exec(String(t || '')))) out.push([+m[1], +m[1]]);
   return out.filter(x => x[0] > 0 && x[1] <= 5000);
 }
-function supPackNo(ours, theirs) { const a = supPacks(ours), b = supPacks(theirs); return a.length && b.length && !a.some(x => b.some(y => x[0] <= y[1] && y[0] <= x[1])) ? 'another pack size in the title' : ''; }
+/* 28 Dec: "One Piece BBQ Gloves" under a listing that sells the pair: what comes in twos, offered as a single one */
+const SUP_TWOS = /\b(?:pairs?|gloves|mitts|mittens|socks|slippers|shoes|boots|insoles|earrings|earbuds|knee pads|cufflinks|crutches|laces)\b/i;
+function supSingle(t) { t = String(t || ''); return /\b(?:one|single|1)\s*-?\s*(?:piece|pcs?|glove|mitt|sock|only)\b|\bsingle\b/i.test(t) && !/\bpairs?\b|\b(?:[2-9]|\d\d+)\s*-?\s*(?:pcs?|pieces?|packs?)\b/i.test(t); }
+function supPackNo(ours, theirs) { if (SUP_TWOS.test(ours) && !supSingle(ours) && supSingle(theirs)) return 'one piece only, our listing sells the pair'; const a = supPacks(ours), b = supPacks(theirs); return a.length && b.length && !a.some(x => b.some(y => x[0] <= y[1] && y[0] <= x[1])) ? 'another pack size in the title' : ''; }
 /* '' = this supplier may take a slot of this listing */
 function supNo(r, f, main) { const w = haSupWhy(f, main) || supPackNo(r.title, f.title); return w || (r.price > 0 && f.price + (f.ship || 0) >= r.price ? 'costs more than our selling price' : ''); }
 async function supFillOne(env, r, a, out) {
@@ -4388,13 +4391,14 @@ async function supSwapRound(env, a, opt) {
     if (was.exists && was.on_sale && was.ship_uk === true) {
       out.came_back++; if (!dry) await splFileReads(env, [{ item_id: l.item_id, slot: l.slot, exists: true, ship_uk: true, qty: was.stock, price: aeRange(was), title: was.title || '', note: 'AliExpress' }]); continue;
     }
-    const others = await all('SELECT pid, eyes_meta FROM supplier_links WHERE item_id = ?1 AND slot != ?2', l.item_id, l.slot), stores = {}, not = {};
+    const others = await all('SELECT pid, state, eyes_price, eyes_meta FROM supplier_links WHERE item_id = ?1 AND slot != ?2', l.item_id, l.slot), stores = {}, not = {};
     others.forEach(o => { not[o.pid] = 1; try { const m = JSON.parse(o.eyes_meta || '{}'); if (m.store) stores[m.store] = 1; } catch (e) {} }); r.eff.concat(r.under).forEach(u => { const p = splPid(u); if (p) not[p] = 1; }); not[l.pid] = 1;
     for (const x of await all("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff') UNION SELECT new_pid AS pid FROM sup_swaps WHERE item_id = ?1 AND state NOT IN ('held','silent')", l.item_id)) not[x.pid] = 1;
     (used[l.item_id] || []).forEach(p => { not[p] = 1; });
     const alts = (await all("SELECT * FROM supplier_alts WHERE item_id = ?1 AND page_exists = 1 AND ship_uk = 1 AND qty > 0 AND note = '' AND picked_at = '' AND src IN ('same photo','photo check') AND found_at > ?2", l.item_id, iso(14 * 86400000))).filter(x => !not[x.pid])
       .sort((x, y) => y.passes - x.passes || ((supRefOf(x.price) || {}).price || 99999) - ((supRefOf(y.price) || {}).price || 99999)).slice(0, 5);
-    const ref = supRefOf(l.eyes_price), good = [], no = []; let silent = 0, lastSay = '';
+    /* the old link's last price, or that of a live link of the same listing */
+    const ref = supRefOf(l.eyes_price) || supRefOf((others.find(o => o.state === 'live' && o.eyes_price) || {}).eyes_price), good = [], no = []; let silent = 0, lastSay = '';
     for (const x of alts) { const f = await aeWatchRead(env, x.pid, a); if (f.exists === null || (f.exists && f.on_sale && f.ship_uk === null)) { silent++; lastSay = f.say || 'UK delivery not answered'; continue; } const w = supNo(r, f, ref) || supLoss(r, f); if (w) no.push(w); else good.push(Object.assign(f, { bar: f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 ? 1 : 0, src: x.src })); }
     good.sort((x, y) => y.bar - x.bar || (stores[x.store] ? 1 : 0) - (stores[y.store] ? 1 : 0) || supCost(x) - supCost(y));
     const f = good[0], at = new Date().toISOString(), row = { item_id: l.item_id, slot: l.slot, title: r.title, image: r.image, our_price: r.price, sold: r.sold, old: l.pid, old_state: l.state, old_price: l.eyes_price };
