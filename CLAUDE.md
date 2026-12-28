@@ -45,10 +45,12 @@ backup or a money rule changes, it changes in the same commit.
   **revision agent** (stage `launch`, the queue). The agent studies the item, Terapeak and eBay's suggested keywords, builds a manual
   keyword campaign (relevant keywords, 3–5 phrase/broad for discovery, negatives from day one, £3 a day, bids 0.20 where eBay asks for a
   higher bid else 0.15/0.10, live inside 09:00–13:00 UK) and hands back with `campaign_id` + `start_day`. The portal makes it an all-day row
-  (07-22) on that campaign; day 1 = 06:00 of the start day; the £2 brake, £5 stages, 72 h and 7 d, the night and the dawn apply unchanged.
+  (07-00, 07:00 to midnight) on that campaign; day 1 = 06:00 of the start day; the £2 brake, £5 stages, 72 h and 7 d, the night and the dawn apply unchanged.
   `adtool_ppc_launch_mode = smart` brings the old Smart + Morning-peak path back.
 - **Rev1 (72 h) and rev2 (7 d)** happen in that same campaign and carry keyword hygiene (negatives, keywords stopped over £3 in 72 h or
   non-performing over 7 days, fresh research). No new campaign at rev2.
-- **The Morning peak** is for the command centre's items and the morning test only. **Every CPC ad is paused 21:59–07:01 UK** and put back
-  exactly as it stood (Rule 16/17, 23 Dec). **Rule 18** moves keyword and per-item Smart max-CPC bids by 7-day ROAS once switched on.
+- **The Morning peak** is for the command centre's items and the morning test only. **Every CPC ad is paused 00:01–07:01 UK** (the midnight night, 28 Dec; 21:59 before) and put back
+  exactly as it stood (Rule 16/17, 23 Dec); the picture of midnight is read from eBay itself for the desk campaigns. **A pause a person
+  makes** (on eBay, or with the Pause / Remove buttons, written as decision `hand`) **is management's**: the dawn, the protected-list
+  refresh and the peak switch never undo it (28 Dec). **Rule 18** moves keyword and per-item Smart max-CPC bids by 7-day ROAS once switched on.
 - The agent's standing prescript: `M98M-Advertising-Tool-handover/switch-on-2026-12-21/REVISION-AGENT-PRESCRIPT-v2.md` (not in the repo).

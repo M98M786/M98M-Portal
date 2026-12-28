@@ -386,15 +386,15 @@ function cronMap() {
     '30 23 * * *': [adtoolDecisionsBoundary, adtoolPeakPlan],
     /* today-only pauses come back at 00:05 UK — or, while Rule 16 keeps the night dark, from the dawn run (adtoolResume returns at once) */
     '5 0 * * *': [adtoolResume, adtoolPeakNewListings],
-    /* 20 Dec (owner, PPC Final Rules): the night at 21:59 UK and the dawn at 07:01 UK (23 Dec, owner: was 06:01), each slot registered at both
+    /* 20 Dec (owner, PPC Final Rules): the night and the dawn at 07:01 UK (23 Dec, owner: was 06:01), each slot registered at both
        UTC hours it can fall on and gated on the UK clock inside the job; the hourly gaps-and-doubles run at :37 */
-    '59 20,21 * * *': [adtoolPpcNight],
-    /* 23 Dec (owner): every CPC ad stops at 22:00 — the night finishes in slices at 22:01 … 22:29 UK, the dawn at 07:01 … 07:29 UK */
-    '1-29/2 21,22 * * *': [adtoolPpcNight],
+    /* 28 Dec (owner: "run until 12, after 12 stop all the listings"): every CPC ad stops at MIDNIGHT — the night opens at 00:01 UK
+       and finishes in slices to 00:29 UK (was 21:59 … 22:29), the dawn at 07:01 … 07:29 UK unchanged */
+    '1-29/2 23,0 * * *': [adtoolPpcNight],
     /* 21 Dec: the rules' tick in its own invocation on the odd minutes, one run per new reading of the sampler */
     '1-41/2,45-59/2 * * * *': [adtoolPpcTick],
-    /* 22 Dec (owner): the nightly changes report at 22:11 UK, after the night job */
-    '11 21,22 * * *': [adtoolPpcDayReport],   /* the odd minutes, except :43 which is the roll-up catch-up's alone */
+    /* 22 Dec (owner): the nightly changes report after the night's slices — 00:41 UK since 28 Dec (was 22:11), composing yesterday */
+    '41 23,0 * * *': [adtoolPpcDayReport],   /* the odd minutes, except :43 which is the roll-up catch-up's alone */
     '1-29/2 6,7 * * *': [adtoolPpcDawn],   /* 23 Dec (owner): the restore at 07:01 UK (was 06:01), finished in slices */
     /* 23 Dec (owner, Rule 18): the keyword and Smart max-CPC ladder, every half hour inside its UK hours */
     '14-44/30 * * * *': [adtoolKwLadder],
@@ -18559,7 +18559,8 @@ const ADTOOL_KW_REPORT_ENDPOINTS = {
 };
 function adtApplyCaps(state, action, ukHour) {
   /* §6.11 hard caps. state: {account_actions_today, listing_bid_changes_week}. Returns {allowed, reason}. */
-  if (ukHour >= 22 || ukHour < 6) return { allowed: false, reason: 'no live action between 22:00 and 06:00 UK' };
+  /* 28 Dec: the night runs midnight to 07:00 (ADTOOL_PPC.quiet_to_hour; 22:00 to 06:00 before) — kept literal here so this pure function stays pure */
+  if (ukHour < 7) return { allowed: false, reason: 'no live action between midnight and 07:00 UK' };
   if (Number(state.account_actions_today) >= 30) return { allowed: false, reason: 'the account has already had 30 live actions today' };
   if ((action === 'bid' ) && Number(state.listing_bid_changes_week) >= 3) return { allowed: false, reason: 'this listing has already had 3 bid changes this week' };
   return { allowed: true, reason: '' };
@@ -27975,17 +27976,39 @@ async function adtPeakOffWindowsToday(env, acct) {
   await adtProductCells(env, out);
   return out;
 }
+/* ---- 28 Dec (owner: "respect management's decision"; "I stop it and the next day it is running again"): A PERSON'S OWN PAUSE,
+   WRITTEN WHERE THE RULES LOOK. The Pause and Remove buttons used to leave only a campaign_events note, which no rule reads — so
+   the protected-list refresh, the dawn and the switch could not tell a person's pause from a rule's. decision_id 'hand' is
+   management's word: nothing turns the ad on until a person does. */
+async function adtHandRow(env, o) {
+  const x = o || {}, uk = adtUkParts(Date.now());
+  const payload = { op: 'status', campaign_id: String(x.campaign_id || ''), listing_id: String(x.item_id || ''), to: String(x.to || 'PAUSED'), by: String(x.by || ''), why: String(x.why || '') };
+  try {
+    await env.DB.prepare("INSERT INTO adtool_apply_log (day, account, item_id, campaign_id, decision_id, op, payload_json, mode, http_status, response, undo_json, at) VALUES (?1, ?2, ?3, ?4, 'hand', 'status', ?5, 'live', ?6, ?7, '{}', datetime('now'))")
+      .bind(uk.date, String(x.account || ''), String(x.item_id || ''), String(x.campaign_id || ''), JSON.stringify(payload), Number(x.http) || 200, ('a person at a desk: ' + String(x.by || '')).slice(0, 200)).run();
+    return true;
+  } catch (e) { return false; }
+}
+/* the ads a person paused at a desk since `since` (UTC 'YYYY-MM-DD HH:MM:SS'): item|campaign -> when */
+async function adtHandPausesSince(env, ids, since) {
+  const out = {};
+  for (const ch of adtChunks((ids || []).map(String), 60)) {
+    try { for (const r of ((await env.DB.prepare("SELECT item_id, campaign_id, at FROM adtool_apply_log WHERE decision_id = 'hand' AND op = 'status' AND mode = 'live' AND payload_json LIKE '%\"to\":\"PAUSED\"%' AND at >= ?1 AND item_id IN " + adtInList(ch, 1)).bind(String(since), ...ch).all()).results || [])) out[String(r.item_id) + '|' + String(r.campaign_id)] = String(r.at || ''); } catch (e) { /* a failed read holds nothing back: the dawn then behaves as before */ }
+  }
+  return out;
+}
 /* ---- 24 Dec (owner): "tell automation to respect management's decision" — A PAUSE THE PORTAL DID NOT SEND IS MANAGEMENT'S.
    An ad eBay shows PAUSED while the portal's newest live status change for that ad is not a pause — or the portal never
-   touched that ad — was paused by a person, on eBay or at a desk. Nothing turns it on again: not the quarter-hour switch, not
-   the protected-list refresh, not the gap filler. It ends the moment a person turns the ad on (the mirror reads ACTIVE again). */
+   touched that ad — was paused by a person, on eBay or at a desk. 28 Dec: so is an ad whose newest change is a person's own
+   button (decision 'hand'). Nothing turns it on again: not the quarter-hour switch, not the protected-list refresh, not the gap
+   filler. It ends the moment a person turns the ad on (the mirror reads ACTIVE again). */
 async function adtManualPauseSet(env, pairs) {
   const out = {}, byItem = {};
   for (const p of (pairs || [])) { const id = String((p && p.item_id) || ''), cid = String((p && p.campaign_id) || ''); if (!id || !cid) continue; (byItem[id] = byItem[id] || {})[cid] = 1; }
   const ids = Object.keys(byItem); if (!ids.length) return out;
   const newest = {}, unknown = {};
   for (const ch of adtChunks(ids, 60)) {
-    const sql = "SELECT item_id, campaign_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN " + adtInList(ch, 0) + ' GROUP BY item_id, campaign_id)';
+    const sql = "SELECT item_id, campaign_id, decision_id, payload_json FROM adtool_apply_log WHERE id IN (SELECT MAX(id) FROM adtool_apply_log WHERE mode = 'live' AND op = 'status' AND item_id IN " + adtInList(ch, 0) + ' GROUP BY item_id, campaign_id)';
     let rows = null;
     /* 25 Dec: a read that fails (D1 "overloaded") is tried again, and if it still fails these ads are UNKNOWN, never "a person's":
        the first night read 22 of the portal's own pauses as management's. A failed read is not a verdict against the ad. */
@@ -27994,9 +28017,9 @@ async function adtManualPauseSet(env, pairs) {
       catch (e) { if (attempt < 2) await new Promise(r => setTimeout(r, attempt === 0 ? 1200 : 3000)); }
     }
     if (!rows) { for (const id of ch) unknown[id] = 1; continue; }
-    for (const r of rows) newest[String(r.item_id) + '|' + String(r.campaign_id)] = String(r.payload_json || '');
+    for (const r of rows) newest[String(r.item_id) + '|' + String(r.campaign_id)] = { pj: String(r.payload_json || ''), dec: String(r.decision_id || '') };
   }
-  for (const id of ids) { if (unknown[id]) continue; for (const cid of Object.keys(byItem[id])) { const pj = newest[id + '|' + cid]; if (!pj || !/"to":"PAUSED"/.test(pj)) out[id + '|' + cid] = true; } }
+  for (const id of ids) { if (unknown[id]) continue; for (const cid of Object.keys(byItem[id])) { const n = newest[id + '|' + cid]; if (!n || !/"to":"PAUSED"/.test(n.pj) || n.dec === 'hand') out[id + '|' + cid] = true; } }
   return out;
 }
 const ADTOOL_MANUAL_PAUSE_WHY = 'paused by a person (on eBay or at a desk), not by the portal: a management decision stands, nothing turns it on until a person does';
@@ -28068,7 +28091,7 @@ async function adtoolPeakSwitch(env) {
        paused for the night, and a session's own stop — read once; a row under one is wanted PAUSED whatever its hours */
     let ppcH = { by: {}, states: {}, night: {}, stops: {} };
     try { ppcH = await adtPpcHolds(env); } catch (e) { ppcH = { by: {}, states: {}, night: {}, stops: {} }; }
-    /* 24 Dec (owner: everything off 22:00–07:01): while the night is open, this switch turns nothing ON — a row whose hours begin at night, a hold on, a schedule: none of them wakes an ad before the dawn */
+    /* 24 Dec (owner: everything off through the night — midnight to 07:01 since 28 Dec): while the night is open, this switch turns nothing ON — a row whose hours begin at night, a hold on, a schedule: none of them wakes an ad before the dawn */
     const nightDark = (uk.hour >= ADTOOL_PPC.quiet_from_hour || uk.hour < ADTOOL_PPC.quiet_to_hour) && !!(ppcH && ppcH.night && Object.keys(ppcH.night).length);
     let nightHeld = 0;
     const doneToday = {};
@@ -29385,8 +29408,8 @@ const ADTOOL_PPC_RULES = {
   13: { key: 'adtool_ppc_rule_13', name: 'Three days running' },
   14: { key: 'adtool_ppc_rule_14', name: 'Out of CPC: paused, into General Dynamic or General at 10%' },
   15: { key: 'adtool_ppc_rule_15', name: 'Gaps and doubles, every hour' },
-  16: { key: 'adtool_ppc_rule_16', name: '21:59: every CPC ad stored and paused for the night (owner, 23 Dec: all items)' },
-  17: { key: 'adtool_ppc_rule_17', name: '07:01: every ad back exactly as it stood at 21:59' },
+  16: { key: 'adtool_ppc_rule_16', name: 'midnight (00:01): every CPC ad stored and paused for the night (owner, 23 Dec: all items; 28 Dec: at midnight, was 21:59)' },
+  17: { key: 'adtool_ppc_rule_17', name: '07:01: every ad back exactly as it stood at midnight' },
   18: { key: 'adtool_ppc_rule_18', name: 'Keyword and Smart max-CPC ladder: 0.25 at ROAS 5, 0.20 at 4, 0.15 at 3, 0.10 under 3, over 7 days' },
   readings: { key: 'adtool_ppc_readings', name: 'Readings every 5 minutes inside peak hours, sparing outside' },
 };
@@ -29397,19 +29420,24 @@ const ADTOOL_PPC = {
   morning_test_roas: 3, morning_test_small_gbp: 2.5, morning_test_small_roas: 3.5, morning_test_mornings: 3,
   transition_hours: 48, rev1_hours: 72, rev2_days: 7, three_days: 3, night_roas: 4, night_days: 3, roas_days_short: 3, roas_days_long: 7,
   general_bid_pct: 10, price_split_gbp: 15, own_budget_gbp: '3.00', morning_hours: '09-13', evening_hours: '17-22',
-  day_start_hour: 6, night_pause_hm: '21:59', night_restore_hm: '07:01', quiet_from_hour: 22, quiet_to_hour: 7,
+  /* 28 Dec (owner: "my 2 hours of sales were being wasted; run until 12, after 12 stop all the listings, restore them as they were"):
+     the night opens at MIDNIGHT (00:01 UK; 21:59 before), the dawn stays at 07:01. quiet_from_hour 24 = no evening quiet at all —
+     the dark hours are 00:00–07:00 only. night_truth_reads / night_truth_ms: how many desk campaigns (two or more listings) the
+     opening run reads from eBay itself for the picture of midnight, and how long it may spend doing so. */
+  day_start_hour: 6, night_pause_hm: '00:01', night_restore_hm: '07:01', quiet_from_hour: 24, quiet_to_hour: 7, night_label: 'midnight',
+  night_truth_reads: 400, night_truth_ms: 90000,
   readings_peak_min: 5, readings_quiet_min: 15, send_cap_per_account_day: 2000,
   /* Rule 18 (owner, 23 Dec): the bid a keyword or a per-item Smart campaign earns over kw_days, highest band first */
   kw_days: 7, kw_bands: [[5, '0.25'], [4, '0.20'], [3, '0.15'], [0, '0.10']], kw_cps_gbp: 2, kw_min_spend_down_gbp: 1, kw_step_hours: 24,
   kw_cap_run: 400, kw_cpc_cap_run: 60, kw_run_from_hour: 6, kw_run_to_hour: 21, kw_pull_every_hours: 2,
   /* 24 Dec, first live run: eBay refuses a Smart campaign's max CPC under 0.20 (36163: 0.20 taken, 0.15 and 0.10 refused 88 times) */
   kw_smart_floor: '0.20',
-  /* the night (owner, 23 Dec: every CPC ad off 22:00 to 07:01): requests a run may spend, the rest owed to the next continuation */
+  /* the night (owner, 23 Dec: every CPC ad off through the night; 28 Dec: from midnight to 07:01): requests a run may spend, the rest owed to the next continuation */
   night_all: true, night_requests_per_run: 300, dawn_requests_per_run: 300, dawn_verify_per_run: 250,
   /* 24 Dec (owner): a new listing's first campaign is built by the revision agent on relevant keywords and runs all day;
      the portal hands it over at 00:05 (stage launch) and takes it into the rules on the hand-back. 'smart' in the config key
      brings the old Smart campaign + Morning peak path back. */
-  launch_mode_key: 'adtool_ppc_launch_mode', launch_budget_gbp: '3.00', launch_live_window: '09-13', allday_new_hours: '07-22',
+  launch_mode_key: 'adtool_ppc_launch_mode', launch_budget_gbp: '3.00', launch_live_window: '09-13', allday_new_hours: '07-00',   /* 28 Dec: 07:00 to midnight (was 07-22) */
 };
 const ADTOOL_PPC_STAGES = ['', 'launch', 'new1', 'wait_rev1', 'new2', 'wait_rev2', 'new3', 'done', 'out', 'morning_test', 'transition', 'allday', 'r13'];
 /* which switches are on, as a plain map {1:true, 2:false, ... readings:true}; a key absent reads off */
@@ -29532,7 +29560,7 @@ function adtPpcDest(input) {
    CPC, held for the night or stopped three days running. {kind, reason} or kind '' for none. */
 function adtPpcHoldOf(state, night) {
   const st = String((state && state.stage) || '');
-  if (night && Number(night.paused) && !Number(night.restored)) return { kind: 'night', reason: 'paused for the night by the 21:59 rule; back at 07:01' };
+  if (night && Number(night.paused) && !Number(night.restored)) return { kind: 'night', reason: 'paused for the night by the midnight rule; back at 07:01' };
   if (st === 'launch') return { kind: 'launch', reason: 'waiting for the revision agent to build its keyword campaign (no CPC ad yet)' };
   if (st === 'wait_rev1' || st === 'wait_rev2') return { kind: 'wait_rev', reason: 'Waiting for revision (' + (st === 'wait_rev1' ? 'first, at 72 hours' : 'second, at 7 days') + ')' };
   if (st === 'out') return { kind: 'out', reason: 'out of CPC: it ate its last £5 without an order' };
@@ -29674,7 +29702,7 @@ async function adtPpcSchema(env) {
     "CREATE TABLE IF NOT EXISTS adtool_ppc_events (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, account TEXT DEFAULT '', at TEXT NOT NULL, day TEXT NOT NULL, session TEXT DEFAULT '', rule TEXT DEFAULT '', event TEXT NOT NULL, reason TEXT DEFAULT '', detail_json TEXT DEFAULT '', campaign_id TEXT DEFAULT '', sent INTEGER DEFAULT 0, http_status INTEGER DEFAULT 0, mode TEXT DEFAULT '')",
     'CREATE INDEX IF NOT EXISTS idx_adtppc_ev_item ON adtool_ppc_events(item_id, at)',
     'CREATE INDEX IF NOT EXISTS idx_adtppc_ev_day ON adtool_ppc_events(day, event)',
-    /* the state of every CPC ad as it stood at 21:59, and what the night did to it */
+    /* the state of every CPC ad as it stood at midnight (21:59 before 28 Dec), and what the night did to it */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_night (night TEXT NOT NULL, item_id TEXT NOT NULL, account TEXT DEFAULT '', campaign_id TEXT NOT NULL, ad_group TEXT DEFAULT '', status_before TEXT DEFAULT '', allday INTEGER DEFAULT 0, paused INTEGER DEFAULT 0, pause_http INTEGER DEFAULT 0, restored INTEGER DEFAULT 0, restore_http INTEGER DEFAULT 0, verified TEXT DEFAULT '', roas3 REAL, spend3 REAL, reason TEXT DEFAULT '', PRIMARY KEY (night, item_id, campaign_id))",
     'CREATE INDEX IF NOT EXISTS idx_adtppc_night_item ON adtool_ppc_night(item_id, night)',
     'CREATE INDEX IF NOT EXISTS idx_adtppc_night_open ON adtool_ppc_night(night) WHERE paused = 1 AND restored = 0',   /* 24 Dec: only the rows still to put back */
@@ -29776,7 +29804,7 @@ async function adtPpcCpcLiveIds(env) {
         kind: 'stop'|'resume'|'night'|'restore', switches, counts, dry }
    Pauses or resumes the listing's ad in each campaign named. A manual (keyword) campaign needs the ad
    group id, sent the first time; if eBay still says 36210 the groups are read and it is sent again.
-   Live only when the account's own live-apply switch is on. The quiet hours (22:00 to 07:00 UK, the restore) refuse a
+   Live only when the account's own live-apply switch is on. The quiet hours (midnight to 07:00 UK, the restore) refuse a
    rule's stop or resume; the night job's own pause and restore are the two exceptions, by design.
    The allowance is the rules' own, 2,000 an account a day, counted over this sender's live rows alone. */
 async function adtPpcSend(env, o) {
@@ -30503,17 +30531,59 @@ async function adtoolPpcTick(env) {
     await adtJobEnd(env, 'adtoolPpcTick', t, r.decisions ? r.decisions.length : 0, 'ok', (r.note || 'nothing') + ' · reading ' + last.slice(11, 19));
   } catch (e) { await adtJobEnd(env, 'adtoolPpcTick', t, 0, 'error', String(e && e.message || e)); throw e; }
 }
-/* ---- THE NIGHT (Rule 16): 21:59 UK, the state of every CPC ad stored, the all-day ones under 4 paused --- */
+/* ---- 28 Dec (owner: "respect management's decision"): THE PICTURE OF MIDNIGHT FROM EBAY ITSELF ----------------------------
+   For every desk campaign in the night's list (two or more listings on the mirror — scaling, top-listings, SQR and boost campaigns;
+   the per-item Smart campaigns hold one ad each and are trusted to the mirror) one ad-list read is made before anything is sent.
+   eBay's governing record for each listing (adPickLiveAd, duplicates discounted) becomes the status the night stores; where it
+   differs from the mirror the mirror row is corrected. A listing eBay already shows PAUSED is written down as PAUSED, nothing is
+   sent to it, and the dawn has nothing to put back — a person's pause on eBay stands. Bounded by night_truth_reads and
+   night_truth_ms; a campaign not read, or whose read fails, keeps the mirror's word as before. */
+async function adtPpcNightEbayTruth(env, ads, out) {
+  const res = { status: {}, campaigns: 0, desk: 0, read: 0, failed: 0, corrected: 0, person_paused: 0 };
+  const perCamp = {};
+  for (const a of (ads || [])) { const k = String(a.account) + '|' + String(a.campaign_id); (perCamp[k] = perCamp[k] || []).push(a); }
+  const keys = Object.keys(perCamp).filter(k => perCamp[k].length >= 2).slice(0, ADTOOL_PPC.night_truth_reads);
+  res.campaigns = Object.keys(perCamp).length; res.desk = keys.length;
+  const toks = {}, fixes = [], t0 = Date.now();
+  for (const k of keys) {
+    if (Date.now() - t0 > ADTOOL_PPC.night_truth_ms) { res.failed++; res.out_of_time = (res.out_of_time || 0) + 1; continue; }
+    const acct = k.slice(0, k.indexOf('|')), cid = k.slice(k.indexOf('|') + 1);
+    try {
+      if (!toks[acct]) toks[acct] = await ebayAccessToken(env, acct);
+      const got = await adsFetchAdList(toks[acct], acct, cid, null);
+      if (!got || !got.ok) { res.failed++; continue; }
+      res.read++;
+      const by = adGroupAdsByListing(got.ads);
+      for (const a of perCamp[k]) {
+        const id = String(a.item_id), pick = adPickLiveAd(by[id]);
+        if (!pick) continue;
+        const st = String(pick.st || ''), was = String(a.ad_status || '');
+        res.status[k + '|' + id] = st;
+        if (st !== was) {
+          res.corrected++; if (st === 'PAUSED' && (was === 'ACTIVE' || was === '')) res.person_paused++;
+          fixes.push(env.DB.prepare("UPDATE campaign_ads SET ad_status = ?4, ad_id = ?5, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(acct, cid, id, st, pick.ad_id));
+        }
+      }
+    } catch (e) { res.failed++; }
+  }
+  if (fixes.length) { try { await adtBatch(env, fixes); } catch (e) { /* the night's own record carries eBay's word regardless */ } }
+  if (out) out.ebay_truth = { desk_campaigns: res.desk, of_campaigns: res.campaigns, read: res.read, failed: res.failed, corrected: res.corrected, person_paused: res.person_paused, ms: Date.now() - t0 };
+  return res;
+}
+/* ---- THE NIGHT (Rule 16): midnight (00:01 UK since 28 Dec; 21:59 before), the state of every CPC ad stored, every running ad paused --- */
 async function adtPpcNightPlan(env, opts) {
   /* RULE 16 AS THE OWNER SET IT ON 23 DEC: "stop every item at 22:00; in the morning every single listing plays exactly as
-     it stood when it stopped". At 21:59 the state of EVERY CPC ad is written down first; then every ACTIVE ad is paused,
-     one request per campaign, inside a request budget per run — the 21:59 run and the continuations at 22:01 … 22:29, each
+     it stood when it stopped". 28 Dec (owner): "run until 12; after 12 stop all the listings; restore them as they were" — the
+     night opens at 00:01 UK now. At midnight the state of EVERY CPC ad is written down first — read from eBay itself for the desk
+     campaigns, so a pause a person made on eBay is never stored as ACTIVE — then every ACTIVE ad is paused,
+     one request per campaign, inside a request budget per run — the 00:01 run and the continuations to 00:29, each
      of which finds tonight's snapshot and sends only what is still owed. Peak-list listings are paused too (the dawn hands
      them back to their hours); protected top sellers are paused with the rest (the owner: all items) and come back first
      thing. The ROAS judgement of the 20 Dec sheet (adtPpcNight) is kept for the record and no longer applied at night. */
   const O = opts || {}, dry = !!O.dry;
   await adtPpcSchema(env);
-  const uk = O.uk || adtUkParts(Date.now()), night = uk.date;
+  /* 28 Dec: the night is keyed by the EVENING's date — the runs happen after midnight, and the dawn at 07:01 reads yesterday */
+  const uk = O.uk || adtUkParts(Date.now()), night = O.night || (uk.hour < ADTOOL_PPC.quiet_to_hour ? adtAddDays(uk.date, -1) : uk.date);
   const budget = Number(O.budget) || ADTOOL_PPC.night_requests_per_run;
   const have = dry ? null : await env.DB.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT item_id) AS items FROM adtool_ppc_night WHERE night = ?1").bind(night).first();
   const cont = !!(have && Number(have.n));
@@ -30522,6 +30592,12 @@ async function adtPpcNightPlan(env, opts) {
   const groups = {}, why = {}, acctOf = {};
   if (!cont) {
   const ads = (await env.DB.prepare("SELECT ca.listing_id AS item_id, ca.account, ca.campaign_id, COALESCE(ca.ad_status, '') AS ad_status, COALESCE(ca.ad_group, '') AS ad_group, c.name FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND c.funding_model = 'COST_PER_CLICK' AND ia.status = 'ACTIVE' AND COALESCE(ca.ad_status, '') <> 'ARCHIVED' LIMIT 9000").all()).results || [];
+    /* 28 Dec (owner: "respect management's decision"): the picture of midnight is taken from eBay ITSELF for every desk campaign
+       (two or more listings on the mirror), not from the mirror alone — a pause a person made on eBay that the mirror had not read
+       yet used to be stored as ACTIVE and put back at dawn. Per-item Smart campaigns (one ad each) are trusted to the mirror. A read
+       that fails leaves that campaign to the mirror, as before. The mirror is corrected where eBay disagrees. */
+    const ebayTruth = await adtPpcNightEbayTruth(env, ads, out);
+    for (const a of ads) { const k = String(a.account) + '|' + String(a.campaign_id) + '|' + String(a.item_id); const st = ebayTruth.status[k]; if (st != null) { if (st !== String(a.ad_status || '')) a.mirror_said = String(a.ad_status || ''); a.ad_status = st; } }
     const peakRows = await adtPeakListRows(env, ''), onList = {};
     for (const r of peakRows) onList[String(r.item_id)] = 1;
     const PR = await adtPpcProtected(env);
@@ -30534,7 +30610,9 @@ async function adtPpcNightPlan(env, opts) {
       const acct = String(byItem[id][0].account || ''), isAll = !onList[id], live = liveOf(byItem[id]);
       if (isAll) out.allday++; else out.on_list++;
       const pause = live.length > 0;
-      let w = pause ? 'every CPC ad is paused for the night (owner, 23 Dec: all items stop at 22:00)' : 'already paused at 21:59: nothing to pause, nothing to put back';
+      const personPaused = !pause && byItem[id].some(a => a.mirror_said != null);
+      if (personPaused) out.person_paused_items = (out.person_paused_items || 0) + 1;
+      let w = pause ? 'every CPC ad is paused for the night (owner, 23 Dec: all items; 28 Dec: at midnight)' : personPaused ? 'already paused at midnight: eBay says so where the mirror said ACTIVE — a person\'s pause, it stands, nothing to put back' : 'already paused at midnight: nothing to pause, nothing to put back';
       if (pause && PR[id]) { out.protected++; w += '; protected top seller, paused with the rest and back first thing'; }
       if (pause && !isAll) w += '; on a peak list: its hours decide the morning';
       plan.push({ id: id, acct: acct, isAll: isAll, pause: pause, why: w });
@@ -30542,7 +30620,7 @@ async function adtPpcNightPlan(env, opts) {
       if (pause) { if (dry) out.would_pause++; for (const a of live) { const k = acct + '|' + String(a.campaign_id); const g = groups[k] = groups[k] || { acct: acct, cid: String(a.campaign_id), grp: String(a.ad_group || ''), ids: [] }; if (g.ids.indexOf(id) < 0) g.ids.push(id); } }
       out.judged.push({ item_id: id, account: acct, pause: pause, why: w, on_list: !isAll, ads: byItem[id].length, live: live.length });
     }
-    /* THE STATE OF EVERY CPC AD AS IT STANDS AT 21:59, written down BEFORE anything is sent: a run that died half way would
+    /* THE STATE OF EVERY CPC AD AS IT STANDS AT MIDNIGHT, written down BEFORE anything is sent: a run that died half way would
        otherwise leave ads paused with nothing on record for the morning to put back */
     if (!dry) {
       const snap = [];
@@ -30557,7 +30635,7 @@ async function adtPpcNightPlan(env, opts) {
   }
   const keys = Object.keys(groups), owedNow = keys.reduce((n, k) => n + groups[k].ids.length, 0);
   if (dry) {
-    out.note = 'dry run: ' + out.ads + ' CPC ads on ' + out.items + ' listings would be stored as they stood at 21:59; ' + out.would_pause + ' listings (' + owedNow + ' ads in ' + keys.length + ' campaigns) would be paused for the night, every ACTIVE ad among them' + (out.protected ? ', ' + out.protected + ' of them protected top sellers (paused with the rest)' : '') + '; ' + out.on_list + ' on a peak list go back to their hours in the morning';
+    out.note = 'dry run: ' + out.ads + ' CPC ads on ' + out.items + ' listings would be stored as they stood at midnight; ' + out.would_pause + ' listings (' + owedNow + ' ads in ' + keys.length + ' campaigns) would be paused for the night, every ACTIVE ad among them' + (out.protected ? ', ' + out.protected + ' of them protected top sellers (paused with the rest)' : '') + '; ' + out.on_list + ' on a peak list go back to their hours in the morning';
     return out;
   }
   /* THE PAUSES, inside this run's request budget; what is not reached stays owed to the next continuation */
@@ -30566,7 +30644,7 @@ async function adtPpcNightPlan(env, opts) {
   for (; i < keys.length; i++) {
     if (out.requests >= budget) break;
     const g = groups[keys[i]];
-    const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'PAUSED', rule: 'R16', reason: 'paused for the night: every CPC ad stops at 22:00 and goes back as it stood at ' + ADTOOL_PPC.night_restore_hm, session: 'night', kind: 'night', switches: switches, counts: counts });
+    const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'PAUSED', rule: 'R16', reason: 'paused for the night: every CPC ad stops at midnight and goes back at ' + ADTOOL_PPC.night_restore_hm + ' as it stood', session: 'night', kind: 'night', switches: switches, counts: counts });
     out.requests += Number(res.requests) || 1; out.campaigns_sent++;
     const okIds = g.ids.filter(id => res.by[id] && res.by[id].ok), notOk = g.ids.filter(id => !(res.by[id] && res.by[id].ok)), http = Number(res.http_status) || 0;
     for (const ch of adtChunks(okIds)) marks.push(env.DB.prepare('UPDATE adtool_ppc_night SET paused = 1, pause_http = ?3 WHERE night = ?1 AND campaign_id = ?2 AND item_id IN ' + adtInList(ch, 3)).bind(night, g.cid, http || 200, ...ch));
@@ -30582,7 +30660,7 @@ async function adtPpcNightPlan(env, opts) {
     evs.push(adtPpcEventStmt(env, { item_id: id, account: acctOf[id] || '', day: night, session: 'night', rule: 'R16', event: 'night', reason: ((why[id] || '') + (r.refused.length ? '; refused in ' + r.refused.join(',') + ': ' + r.err : '')).slice(0, 400), campaign_id: r.ok.concat(r.refused).join(',').slice(0, 200), sent: okN ? 1 : 0, http_status: r.http, mode: r.mode }));
   }
   try { await adtBatchRetry(env, marks.concat(evs)); } catch (e) { /* the sends stand; the next continuation reads what was marked */ }
-  out.note = (cont ? 'continuation: ' : out.ads + ' CPC ads on ' + out.items + ' listings stored as they stood at 21:59 (' + out.on_list + ' on a peak list, ' + out.allday + ' all day' + (out.protected ? ', ' + out.protected + ' protected top sellers paused with the rest' : '') + '); ') +
+  out.note = (cont ? 'continuation: ' : out.ads + ' CPC ads on ' + out.items + ' listings stored as they stood at midnight (' + out.on_list + ' on a peak list, ' + out.allday + ' all day' + (out.protected ? ', ' + out.protected + ' protected top sellers paused with the rest' : '') + (out.ebay_truth ? '; eBay itself read for ' + out.ebay_truth.read + ' of ' + out.ebay_truth.desk_campaigns + ' desk campaigns, ' + out.ebay_truth.corrected + ' mirror rows corrected, ' + (out.person_paused_items || 0) + ' listings already paused by a person' : '') + '); ') +
     'this run: ' + out.paused + ' listings paused in ' + out.campaigns_sent + ' campaigns (' + out.requests + ' requests)' + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.owed_after ? ', ' + out.owed_after + ' ads still owed to the next run' : ', nothing left owed');
   return out;
 }
@@ -30592,18 +30670,22 @@ async function adtPpcNightOwed(env, night) {
 async function adtoolPpcNight(env) {
   const R = await adtPpcRulesFor(env);
   if (!R.on[16]) return;
-  /* 21:59 UK opens the night (the slot fires at 20:59 and 21:59 UTC so one of them is 21:59 UK in winter and in summer);
-     the continuations at 22:01 … 22:29 UK finish what the budget left owed, and do nothing when nothing is owed */
+  /* 28 Dec (owner: "run until 12; after 12 stop all the listings"): 00:01 UK opens the night (the slot fires at 23:01 … 23:29 and
+     00:01 … 00:29 UTC, so the 00:xx UK runs are found in winter and in summer). The first run writes the picture of midnight and
+     starts the pauses; the runs to 00:29 UK finish what the budget left owed and do nothing when nothing is owed. The night is
+     keyed by the evening's date, which is what the dawn at 07:01 reads back. (21:59 … 22:29 before 28 Dec.) */
   const uk = adtUkParts(Date.now());
-  const opening = uk.hour === 21 && uk.minute >= 59, cont = uk.hour === 22 && uk.minute <= 31;
-  if (!opening && !cont) return;
+  const inWindow = uk.hour === 0 && uk.minute >= 1 && uk.minute <= 31;
+  if (!inWindow) return;
   if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
-  if (cont) { const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM adtool_ppc_night WHERE night = ?1').bind(uk.date).first(); if (Number(have && have.n) && !(await adtPpcNightOwed(env, uk.date))) return; }
+  const night = adtAddDays(uk.date, -1);
+  const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM adtool_ppc_night WHERE night = ?1').bind(night).first();
+  if (Number(have && have.n) && !(await adtPpcNightOwed(env, night))) return;
   const t = await adtJobStart(env, 'adtoolPpcNight');
-  try { const r = await adtPpcNightPlan(env, { uk: uk }); await adtJobEnd(env, 'adtoolPpcNight', t, r.rows_written || r.paused, 'ok', r.note); try { await ctx_setSync(env, 'adtoolPpcNight', '', r.note + ' @' + new Date().toISOString()); } catch (e) {} }
+  try { const r = await adtPpcNightPlan(env, { uk: uk, night: night }); await adtJobEnd(env, 'adtoolPpcNight', t, r.rows_written || r.paused, 'ok', r.note); try { await ctx_setSync(env, 'adtoolPpcNight', '', r.note + ' @' + new Date().toISOString()); } catch (e) {} }
   catch (e) { await adtJobEnd(env, 'adtoolPpcNight', t, 0, 'error', String(e && e.message || e)); throw e; }
 }
-/* ---- THE DAWN (Rule 17): 07:01 UK, every ad the night paused goes back exactly as it stood at 21:59 ---------------
+/* ---- THE DAWN (Rule 17): 07:01 UK, every ad the night paused goes back exactly as it stood at midnight (21:59 before 28 Dec) ---
    One request per campaign, inside a request budget per run — 07:01 and the continuations at 07:03 … 07:29. A peak-list
    listing goes back to its hours: sent now only if its hours include this hour, else released to the quarter-hour switch,
    which brings it on at its start. What the rules hold (waiting for revision, out), what a person holds off, and what is
@@ -30632,6 +30714,9 @@ async function adtPpcDawnPlan(env, opts) {
     const byItem = {};
     for (const r of rows) (byItem[String(r.item_id)] = byItem[String(r.item_id)] || []).push(r);
     out.items = Object.keys(byItem).length;
+    /* 28 Dec (owner: "respect management's decision"): an ad a person paused AT A DESK after the night had paused it — the Pause and
+       Remove buttons write a decision-'hand' row since today — is not put back: the person's word stands until a person turns it on */
+    const handNight = await adtHandPausesSince(env, Object.keys(byItem), night + ' 22:30:00'), handLeft = [];
     const inHours = id => { const p = adPeakHoursParse(hoursOf[id] || ''); if (!p || !p.ranges) return false; return p.ranges.some(pr => pr[0] <= pr[1] ? (uk.hour >= pr[0] && uk.hour < pr[1]) : (uk.hour >= pr[0] || uk.hour < pr[1])); };
     /* 1. what may be put back now, what goes to its hours, what stays paused */
     const groups = {}, skip = {}, toHours = [];
@@ -30644,22 +30729,31 @@ async function adtPpcDawnPlan(env, opts) {
       if (why) { skip[id] = why; out.left++; out.rows.push({ item_id: id, account: acct, restored: false, why: why }); continue; }
       if (hoursOf[id] != null && !inHours(id)) {
         toHours.push(id);
-        for (const r of byItem[id]) { const cid = String(r.campaign_id); if (!boost[cid] && !(namedOf[id] && namedOf[id] !== cid)) continue; const k = acct + '|' + cid; const g = groups[k] = groups[k] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id); notSwitchable.push(id + '|' + cid); out.boost_now = (out.boost_now || 0) + 1; }
+        for (const r of byItem[id]) { const cid = String(r.campaign_id); if (handNight[id + '|' + cid]) { handLeft.push([id, cid, acct]); continue; } if (!boost[cid] && !(namedOf[id] && namedOf[id] !== cid)) continue; const k = acct + '|' + cid; const g = groups[k] = groups[k] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id); notSwitchable.push(id + '|' + cid); out.boost_now = (out.boost_now || 0) + 1; }
         continue;
       }
-      for (const r of byItem[id]) { const k = acct + '|' + String(r.campaign_id); const g = groups[k] = groups[k] || { acct: acct, cid: String(r.campaign_id), grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id); }
+      for (const r of byItem[id]) { if (handNight[id + '|' + String(r.campaign_id)]) { handLeft.push([id, String(r.campaign_id), acct]); continue; } const k = acct + '|' + String(r.campaign_id); const g = groups[k] = groups[k] || { acct: acct, cid: String(r.campaign_id), grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id); }
     }
     const marks = [];
     out.to_hours = toHours.length;
-    if (!dry) for (const id of toHours) for (const r of byItem[id]) { const cid = String(r.campaign_id); if (notSwitchable.indexOf(id + '|' + cid) >= 0) continue; marks.push(env.DB.prepare("UPDATE adtool_ppc_night SET restored = 1, restore_http = 0, verified = 'its hours decide' WHERE night = ?1 AND item_id = ?2 AND campaign_id = ?3").bind(night, id, cid)); }
-    for (const id of toHours) { const acct = String(byItem[id][0].account || ''); if (!dry) evs.push(adtPpcEventStmt(env, { item_id: id, account: acct, session: 'dawn', rule: 'R17', event: 'restore', reason: 'back to its hours (' + (hoursOf[id] || '') + '): the peak switch brings it on at its start, as it stood at 21:59', campaign_id: byItem[id].map(r => String(r.campaign_id)).join(',').slice(0, 200), sent: 0, http_status: 0, mode: 'hours' })); out.rows.push({ item_id: id, account: acct, restored: false, mode: 'hours', why: 'to its hours ' + (hoursOf[id] || '') }); }
+    for (const h of handLeft) {
+      const id = h[0], cid = h[1], acct = h[2];
+      out.hand_left = (out.hand_left || 0) + 1;
+      if (!dry) {
+        marks.push(env.DB.prepare("UPDATE adtool_ppc_night SET restored = 1, restore_http = 0, verified = 'a person paused it in the night: left paused' WHERE night = ?1 AND item_id = ?2 AND campaign_id = ?3").bind(night, id, cid));
+        evs.push(adtPpcEventStmt(env, { item_id: id, account: acct, session: 'dawn', rule: 'R17', event: 'restore', reason: 'left paused: a person paused it at a desk after the night had paused it (' + cid + ' at ' + handNight[id + '|' + cid] + ' UTC); a management decision stands', campaign_id: cid, sent: 0, http_status: 0, mode: 'hand' }));
+      }
+      out.rows.push({ item_id: id, account: acct, restored: false, why: 'left paused: a person paused it in the night (' + cid + ')' });
+    }
+    if (!dry) for (const id of toHours) for (const r of byItem[id]) { const cid = String(r.campaign_id); if (handNight[id + '|' + cid]) continue; if (notSwitchable.indexOf(id + '|' + cid) >= 0) continue; marks.push(env.DB.prepare("UPDATE adtool_ppc_night SET restored = 1, restore_http = 0, verified = 'its hours decide' WHERE night = ?1 AND item_id = ?2 AND campaign_id = ?3").bind(night, id, cid)); }
+    for (const id of toHours) { const acct = String(byItem[id][0].account || ''); if (!dry) evs.push(adtPpcEventStmt(env, { item_id: id, account: acct, session: 'dawn', rule: 'R17', event: 'restore', reason: 'back to its hours (' + (hoursOf[id] || '') + '): the peak switch brings it on at its start, as it stood at midnight', campaign_id: byItem[id].map(r => String(r.campaign_id)).join(',').slice(0, 200), sent: 0, http_status: 0, mode: 'hours' })); out.rows.push({ item_id: id, account: acct, restored: false, mode: 'hours', why: 'to its hours ' + (hoursOf[id] || '') }); }
     /* 2. the restores, one request per campaign, inside the budget; the rest stays owed to the next run */
     const result = {}, keys = Object.keys(groups);
     let i = 0;
     for (; i < keys.length; i++) {
       if (out.requests >= budget) break;
       const g = groups[keys[i]];
-      const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'ACTIVE', rule: 'R17', reason: 'back at ' + ADTOOL_PPC.night_restore_hm + ' exactly as it stood at 21:59', session: 'dawn', kind: 'restore', switches: switches, counts: counts, dry: dry });
+      const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'ACTIVE', rule: 'R17', reason: 'back at ' + ADTOOL_PPC.night_restore_hm + ' exactly as it stood at midnight', session: 'dawn', kind: 'restore', switches: switches, counts: counts, dry: dry });
       out.requests += Number(res.requests) || 1; out.campaigns_sent++;
       const okIds = g.ids.filter(id => res.by[id] && res.by[id].ok), notOk = g.ids.filter(id => !(res.by[id] && res.by[id].ok)), http = Number(res.http_status) || 0;
       if (!dry) {
@@ -30673,7 +30767,7 @@ async function adtPpcDawnPlan(env, opts) {
     for (const id of Object.keys(result)) {
       const acct = String(byItem[id][0].account || ''), r = result[id], okN = r.ok.length;
       if (r.mode === 'live' && okN) out.restored++; else if (r.mode === 'live') out.refused++; else if (r.mode === 'would-send') out.would_send++;
-      if (!dry) evs.push(adtPpcEventStmt(env, { item_id: id, account: acct, session: 'dawn', rule: 'R17', event: 'restore', reason: (r.mode === 'live' ? (okN ? 'put back at ' + ADTOOL_PPC.night_restore_hm + ' as it stood at 21:59' + (r.refused.length ? '; refused in ' + r.refused.join(',') + ': ' + r.err : '') : 'eBay refused the restore: ' + r.err) : 'would be put back, but this account’s live switch is off').slice(0, 400), campaign_id: r.ok.concat(r.refused).join(',').slice(0, 200), sent: okN ? 1 : 0, http_status: r.http, mode: r.mode }));
+      if (!dry) evs.push(adtPpcEventStmt(env, { item_id: id, account: acct, session: 'dawn', rule: 'R17', event: 'restore', reason: (r.mode === 'live' ? (okN ? 'put back at ' + ADTOOL_PPC.night_restore_hm + ' as it stood at midnight' + (r.refused.length ? '; refused in ' + r.refused.join(',') + ': ' + r.err : '') : 'eBay refused the restore: ' + r.err) : 'would be put back, but this account’s live switch is off').slice(0, 400), campaign_id: r.ok.concat(r.refused).join(',').slice(0, 200), sent: okN ? 1 : 0, http_status: r.http, mode: r.mode }));
       out.rows.push({ item_id: id, account: acct, restored: r.mode === 'live' && !!okN, mode: r.mode, why: r.err || '' });
     }
     if (!dry) { try { await adtBatchRetry(env, marks.concat(evs)); } catch (e) {} }
@@ -30766,9 +30860,9 @@ async function adtPpcHourlyPlan(env, opts) {
   if (!dry) { try { const pr = await adtPpcProtectRefresh(env, { by: 'adtool (hourly)' }); protectNote = pr.note || ''; } catch (e) { protectNote = 'protect refresh failed: ' + String(e && e.message || e).slice(0, 120); } }
   const H = await adtPpcHolds(env), switches = await adtPeakLiveSwitches(env), PR = H.protected || {};
   const out = { dry: dry, active: items.length, gaps: [], doubles: [], not_gaps: { on_list: 0, waiting_revision: 0, night: 0, hand_worked: 0, protected: 0 }, added: 0, removed: 0, would_send: 0, no_destination: 0, refused: 0, left_for_next_run: 0, dest: {}, protect: protectNote };
-  /* 24 Dec, first all-ads night (owner: "stop all the campaigns' products at 22:00"): an ad that turns ON after 21:59 — a campaign
+  /* 24 Dec, first all-ads night (owner: "stop all the campaigns' products"): an ad that turns ON after midnight (21:59 before 28 Dec) — a campaign
      the revision agent builds at night, an ad a desk adds — was never on the night's record, so nothing paused it and it ran till
-     morning. While the night is open (22:00–07:00 UK and tonight's record exists) every such ad is paused here, written onto the
+     morning. While the night is open (00:00–07:00 UK and tonight's record exists) every such ad is paused here, written onto the
      night's record as it stood (ACTIVE), so the dawn puts it back at 07:01 with everything else. A hand's re-activation of an ad
      the night already paused is NOT swept (its night row exists): the dawn resends ACTIVE to it anyway. */
   const nightSwept = {};
@@ -30785,12 +30879,12 @@ async function adtPpcHourlyPlan(env, opts) {
       let adsN = 0, okN = 0, reqN = 0;
       for (const k of keys) {
         const g = groups[k];
-        const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'PAUSED', rule: 'R16', reason: 'turned on after 21:59 (a new ad, or by hand): paused for the rest of the night, back at ' + ADTOOL_PPC.night_restore_hm, session: 'night', kind: 'night', switches: switches, counts: counts });
+        const res = await adtPpcSendBulk(env, { account: g.acct, campaign_id: g.cid, ad_group: g.grp, items: g.ids, to: 'PAUSED', rule: 'R16', reason: 'turned on after midnight (a new ad, or by hand): paused for the rest of the night, back at ' + ADTOOL_PPC.night_restore_hm, session: 'night', kind: 'night', switches: switches, counts: counts });
         reqN += Number(res.requests) || 1;
         for (const id of g.ids) {
           const ok = !!(res.by[id] && res.by[id].ok), http = Number(res.http_status) || 0; adsN++; if (ok) { okN++; nightSwept[id] = 1; }
-          stmts.push(env.DB.prepare("INSERT INTO adtool_ppc_night (night, item_id, account, campaign_id, ad_group, status_before, allday, paused, pause_http, restored, restore_http, verified, roas3, spend3, reason) VALUES (?1, ?2, ?3, ?4, ?5, 'ACTIVE', ?6, ?7, ?8, 0, 0, '', NULL, NULL, ?9) ON CONFLICT(night, item_id, campaign_id) DO NOTHING").bind(nightKey, id, g.acct, g.cid, g.grp, onList[id] ? 0 : 1, ok ? 1 : 0, ok ? (http || 200) : (http || -1), ('turned on after 21:59: ' + (ok ? 'paused by the night sweep' : (res.mode === 'live' ? 'refused: ' : res.mode + ': ') + String(res.why || (res.by[id] && res.by[id].err) || '').slice(0, 120))).slice(0, 300)));
-          stmts.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, day: nightKey, session: 'night', rule: 'R16', event: 'night', reason: 'turned on after 21:59 in ' + g.cid + ' (a new ad, or by hand): ' + (ok ? 'paused for the rest of the night, back at ' + ADTOOL_PPC.night_restore_hm : 'pause ' + (res.mode === 'live' ? 'refused: ' + String((res.by[id] && res.by[id].err) || '') : res.mode)), campaign_id: g.cid, sent: ok ? 1 : 0, http_status: http, mode: res.mode }));
+          stmts.push(env.DB.prepare("INSERT INTO adtool_ppc_night (night, item_id, account, campaign_id, ad_group, status_before, allday, paused, pause_http, restored, restore_http, verified, roas3, spend3, reason) VALUES (?1, ?2, ?3, ?4, ?5, 'ACTIVE', ?6, ?7, ?8, 0, 0, '', NULL, NULL, ?9) ON CONFLICT(night, item_id, campaign_id) DO NOTHING").bind(nightKey, id, g.acct, g.cid, g.grp, onList[id] ? 0 : 1, ok ? 1 : 0, ok ? (http || 200) : (http || -1), ('turned on after midnight: ' + (ok ? 'paused by the night sweep' : (res.mode === 'live' ? 'refused: ' : res.mode + ': ') + String(res.why || (res.by[id] && res.by[id].err) || '').slice(0, 120))).slice(0, 300)));
+          stmts.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, day: nightKey, session: 'night', rule: 'R16', event: 'night', reason: 'turned on after midnight in ' + g.cid + ' (a new ad, or by hand): ' + (ok ? 'paused for the rest of the night, back at ' + ADTOOL_PPC.night_restore_hm : 'pause ' + (res.mode === 'live' ? 'refused: ' + String((res.by[id] && res.by[id].err) || '') : res.mode)), campaign_id: g.cid, sent: ok ? 1 : 0, http_status: http, mode: res.mode }));
         }
       }
       if (stmts.length) { try { await adtBatch(env, stmts); } catch (e) {} }
@@ -30875,7 +30969,7 @@ async function adtPpcHourlyPlan(env, opts) {
     }
     if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
   }
-  out.note = (dry ? 'dry run: ' : '') + (out.night_sweep && out.night_sweep.ads ? 'night sweep: ' + out.night_sweep.paused + ' of ' + out.night_sweep.ads + ' ad(s) turned on after 21:59 paused in ' + out.night_sweep.campaigns + ' campaigns' + (out.night_sweep.more ? ', ' + out.night_sweep.more + ' campaigns left to the next run' : '') + ' · ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + (out.peak_no_ad ? ' (' + out.peak_no_ad + ' of them peak-list rows with no real CPC ad)' : '') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list with a CPC ad, ' + (out.not_gaps.management_stopped || 0) + ' stopped by management, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
+  out.note = (dry ? 'dry run: ' : '') + (out.night_sweep && out.night_sweep.ads ? 'night sweep: ' + out.night_sweep.paused + ' of ' + out.night_sweep.ads + ' ad(s) turned on after midnight paused in ' + out.night_sweep.campaigns + ' campaigns' + (out.night_sweep.more ? ', ' + out.night_sweep.more + ' campaigns left to the next run' : '') + ' · ' : '') + out.gaps.length + ' gap' + (out.gaps.length === 1 ? '' : 's') + (out.peak_no_ad ? ' (' + out.peak_no_ad + ' of them peak-list rows with no real CPC ad)' : '') + ' (advertised nowhere; not counting ' + out.not_gaps.on_list + ' on a peak list with a CPC ad, ' + (out.not_gaps.management_stopped || 0) + ' stopped by management, ' + out.not_gaps.waiting_revision + ' waiting for revision, ' + out.not_gaps.night + ' paused for the night, ' + out.not_gaps.hand_worked + ' on a hand-worked account' + (out.not_gaps.ended_on_ebay ? ', ' + out.not_gaps.ended_on_ebay + ' ended on eBay' : '') + ') and ' + out.doubles.length + ' double' + (out.doubles.length === 1 ? '' : 's') + ' (in CPC and in General/Dynamic at once): ' +
     (dry ? 'nothing sent' : out.added + ' added to General Dynamic/General, ' + out.removed + ' taken out of General/Dynamic') + (out.would_send ? ', ' + out.would_send + ' would-send (account switch off)' : '') + (out.no_destination ? ', ' + out.no_destination + ' with no destination campaign' : '') + (out.refused ? ', ' + out.refused + ' refused by eBay' : '') + (out.left_for_next_run ? ', ' + out.left_for_next_run + ' left for the next run' : '') + (out.not_gaps.protected ? '; ' + out.not_gaps.protected + ' protected left alone' : '') + (protectNote ? ' · protected list: ' + protectNote : '');
   return out;
 }
@@ -30903,7 +30997,7 @@ async function adtPpcDryRun(env, p) {
     out.ticks.push({ point: pt[0], at: String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (reached ? '' : ' (now; this session has not ended yet)'), note: r.note, counts: r.counts || {}, decisions: r.decisions, intake: r.intake, intake_old: r.intake_old || 0, intake_rows: r.intake_rows || [], diag: r.diag || null });
     if (!reached) break;
   }
-  try { out.night = await adtPpcNightPlan(env, { dry: true, uk: { date: day, hour: 21, minute: 59 } }); } catch (e) { out.night = { error: String(e && e.message || e) }; }
+  try { out.night = await adtPpcNightPlan(env, { dry: true, night: day, uk: { date: day, hour: 0, minute: 1 } }); } catch (e) { out.night = { error: String(e && e.message || e) }; }
   try { out.hourly = await adtPpcHourlyPlan(env, { dry: true }); } catch (e) { out.hourly = { error: String(e && e.message || e) }; }
   try { const own = await adtPeakOwnCandidates(env, ''); out.rule1 = { would_make: own.length, budget: ADTOOL_PPC.own_budget_gbp, max_cpc: ADTOOL_PEAK_OWN_MAX_CPC, rows: own.slice(0, 200).map(r => ({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || '').slice(0, 70), hours: String(r.hours || ''), status: String(r.status || '') })) }; } catch (e) { out.rule1 = { error: String(e && e.message || e) }; }
   try { const night = await adtPpcDawnPlan(env, { dry: true, uk: uk, night: adtAddDays(day, -1) }); out.dawn = night; } catch (e) { out.dawn = { error: String(e && e.message || e) }; }
@@ -30968,13 +31062,19 @@ async function adtPpcProtectRefresh(env, opts) {
   const paused = [];
   for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare(ADTOOL_PPC_MEMBERS_SQL + " AND ca.ad_status = 'PAUSED' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) paused.push(r);
   /* 23 Dec (owner: every CPC ad off at night, top sellers included): a pause the NIGHT sent is not undone here — the dawn puts it back */
-  const nightOpen = await adtPpcNightOpen(env);
+  const nightOpen = await adtPpcNightOpen(env), bl = await adtCpcBlacklistSet(env);
   const groups = {};
   for (const r of paused) {
     const id = String(r.item_id), cid = String(r.campaign_id), acct = String(r.account);
     if (nightOpen[id]) { out.night_held = (out.night_held || 0) + 1; continue; }
-    const last = await env.DB.prepare("SELECT payload_json, mode FROM adtool_apply_log WHERE item_id = ?1 AND campaign_id = ?2 AND mode = 'live' AND op = 'status' AND decision_id IN ('ppc', 'peak') ORDER BY id DESC LIMIT 1").bind(id, cid).first();
+    /* 28 Dec (owner: "respect management's decision" — 406483438958's Scaling campaign ad was put back on here on 22 and 24 Dec):
+       the newest live status change of ANY hand — a rule's ('ppc'), the switch's ('peak') or a person's at a desk ('hand', written by
+       the Pause and Remove buttons since today) decides. A person's pause is management's and stands; a CPC-blacklisted listing
+       stands; only a pause a RULE sent is undone here. */
+    if (bl[id]) { out.blacklisted_held = (out.blacklisted_held || 0) + 1; continue; }
+    const last = await env.DB.prepare("SELECT payload_json, mode, decision_id FROM adtool_apply_log WHERE item_id = ?1 AND campaign_id = ?2 AND mode = 'live' AND op = 'status' AND decision_id IN ('ppc', 'peak', 'hand') ORDER BY id DESC LIMIT 1").bind(id, cid).first();
     if (!last || !/"to":"PAUSED"/.test(String(last.payload_json || ''))) continue;
+    if (String(last.decision_id) === 'hand') { out.management_held = (out.management_held || 0) + 1; continue; }
     const g = groups[acct + '|' + cid] = groups[acct + '|' + cid] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id);
   }
   const switches = await adtPeakLiveSwitches(env), counts = await adtPpcSendCounts(env, today), evs = [];
@@ -30984,7 +31084,7 @@ async function adtPpcProtectRefresh(env, opts) {
     for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else { out.resume_refused++; if (/no answer for this listing/.test(String((res.by[id] && res.by[id].err) || ''))) { out.stale_dropped = (out.stale_dropped || 0) + 1; evs.push(env.DB.prepare('DELETE FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3').bind(g.acct, g.cid, id)); } } evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
   }
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
-  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
+  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.management_held ? '; ' + out.management_held + ' left paused by management (a person\'s pause)' : '') + (out.blacklisted_held ? '; ' + out.blacklisted_held + ' CPC blacklisted, left paused' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
 /* ---- RULE 18 (owner, 23 Dec 2026): THE KEYWORD AND SMART MAX-CPC LADDER, the engine side ----------------------------
@@ -31855,13 +31955,14 @@ async function adtPpcDayReportStore(env, day) {
   return rep;
 }
 async function adtoolPpcDayReport(env) {
-  /* 22:11 UK, after the night job: the slot fires at both UTC hours it can fall on; only the 22:xx UK one composes */
+  /* 00:41 UK since 28 Dec (22:11 before), after the night's slices, composing YESTERDAY so the midnight pauses are on it: the slot
+     fires at both UTC hours it can fall on; only the 00:xx UK one composes */
   const uk = adtUkParts(Date.now());
-  if (uk.hour !== 22) return;
+  if (uk.hour !== 0) return;
   if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
   const t = await adtJobStart(env, 'adtoolPpcDayReport');
   try {
-    const rep = await adtPpcDayReportStore(env, uk.date);
+    const rep = await adtPpcDayReportStore(env, adtAddDays(uk.date, -1));
     const line = rep.summary.map(s => s.listings + ' ' + s.name.replace(/ \(Rule \d+\)$/, '')).join('; ');
     try { await adtNotify(env, 'management', 'PPC changes report', '\ud83d\udccb Changes report for ' + rep.day + ': ' + rep.events + ' actions' + (rep.errors.length ? ', ' + rep.errors.length + ' job error(s)' : '') + ' - ' + line.slice(0, 600) + '. Every listing and the PDF are on the Ads command centre, Changes report.', 'ppc:report:' + rep.day); } catch (e) {}
     await adtJobEnd(env, 'adtoolPpcDayReport', t, rep.events, 'ok', rep.events + ' actions, ' + rep.summary.length + ' kinds, ' + rep.ticks + ' ticks' + (rep.errors.length ? ', ' + rep.errors.length + ' errors' : ''));
@@ -52375,6 +52476,9 @@ const ROUTES = {
       await ctx.env.DB.prepare(
         "INSERT INTO campaign_events (account, campaign, item_id, change_type, old, new, actor, at) VALUES (?1, ?2, ?3, 'ad-paused', 'ACTIVE', ?4, ?5, datetime('now'))"
       ).bind(acct, String(c.name || cid), lid, confirmed || 'PAUSED', ctx.user.name || ctx.user.email).run().catch(() => {});
+      /* 28 Dec: the person's pause, written where every rule looks (decision 'hand'): the dawn, the protected-list refresh and
+         the peak switch leave it alone until a person turns the ad on */
+      await adtHandRow(ctx.env, { account: acct, item_id: lid, campaign_id: cid, to: 'PAUSED', by: ctx.user.name || ctx.user.email, why: 'Pause this ad (Where each listing advertises)', http: r.status });
       return { ok: true, ad_status: confirmed || 'PAUSED', confirmed_from_ebay: !!confirmed, ad_records: records };
     },
   },
@@ -53604,6 +53708,8 @@ const ROUTES = {
       await adtPpcSchema(env);
       const q = async (sql, binds) => { try { const st = env.DB.prepare(sql); return ((await ((binds && binds.length) ? st.bind(...binds) : st).all()).results) || []; } catch (e) { return { error: String(e && e.message || e).slice(0, 200) }; } };
       const today = ukDate(''), days = Math.min(14, Math.max(1, Number((p && p.days)) || 3));
+      /* 28 Dec: one listing's whole trail, for "who turned it on" questions — read only */
+      const itemP = p && p.item ? String(p.item).replace(/[^0-9]/g, '').slice(0, 20) : '';
       /* a direct look at the as-of readers, for checking a replay against the raw rows (read only) */
       let probe = null;
       if (p && p.spend_probe && Array.isArray(p.spend_probe.ids)) {
@@ -53648,6 +53754,16 @@ const ROUTES = {
         events: await q('SELECT * FROM adtool_ppc_events WHERE day >= ?1 ORDER BY id DESC LIMIT 800', [adtAddDays(today, -days)]),
         revisions: await q('SELECT * FROM adtool_ppc_revisions ORDER BY handed_at DESC LIMIT 300'),
         night: await q('SELECT night, COUNT(*) AS ads, SUM(allday) AS allday, SUM(paused) AS paused, SUM(restored) AS restored FROM adtool_ppc_night GROUP BY night ORDER BY night DESC LIMIT 14'),
+        item: itemP ? await (async () => { const id = itemP; return {
+          id: id,
+          apply: await q("SELECT id, day, account, campaign_id, decision_id, op, mode, http_status, substr(COALESCE(response, ''), 1, 160) AS response, undone_at, at, payload_json FROM adtool_apply_log WHERE item_id = ?1 ORDER BY id DESC LIMIT 150", [id]),
+          night: await q('SELECT * FROM adtool_ppc_night WHERE item_id = ?1 ORDER BY night DESC LIMIT 40', [id]),
+          events: await q('SELECT at, day, session, rule, event, reason, campaign_id, sent, http_status, mode FROM adtool_ppc_events WHERE item_id = ?1 ORDER BY id DESC LIMIT 150', [id]),
+          campaign_events: await q('SELECT account, campaign, change_type, old, new, actor, at FROM campaign_events WHERE item_id = ?1 ORDER BY id DESC LIMIT 60', [id]),
+          ads: await q('SELECT account, campaign_id, ad_id, ad_status, ad_group, ad_records, synced_at FROM campaign_ads WHERE listing_id = ?1', [id]),
+          peak: await q('SELECT * FROM adtool_peak_items WHERE item_id = ?1 ORDER BY added_at DESC LIMIT 10', [id]),
+          protect: await q('SELECT * FROM adtool_ppc_protect WHERE item_id = ?1', [id]),
+          state: await q('SELECT * FROM adtool_ppc_items WHERE item_id = ?1', [id]) }; })() : null,
         night_open: await q('SELECT * FROM adtool_ppc_night WHERE paused = 1 AND restored = 0 ORDER BY night DESC LIMIT 400'),
         jobs: await q("SELECT job, started_at, finished_at, rows_written, status, note FROM adtool_jobs WHERE job IN ('adtoolPpcTick', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly', 'adtoolKwLadder') ORDER BY started_at DESC LIMIT 40"),
         sync: await q("SELECT job, cursor, last_ok, last_error FROM sync_state WHERE job IN ('adtoolPpcTick', 'adtoolPpcTickErr', 'adtoolPpcNight', 'adtoolPpcDawn', 'adtoolPpcHourly')"),
@@ -57738,6 +57854,8 @@ const ROUTES = {
         if (!(pr.status >= 200 && pr.status < 300)) throw new Error('SAY: eBay refused the pause (' + pr.status + '): ' + pr.text.slice(0, 160));
         await ctx.env.DB.prepare("UPDATE campaign_ads SET ad_status = 'PAUSED', synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(account, cid, lid).run();
         HOTMEM.delete('campaignWatch');
+        /* 28 Dec: a person's decision, written as 'hand' so no rule puts the ad back on */
+        await adtHandRow(ctx.env, { account: account, item_id: lid, campaign_id: cid, to: 'PAUSED', by: who, why: 'Remove from this campaign (a CPC ad is paused, never removed)', http: pr.status });
         await ctx.env.DB.prepare(
           "INSERT INTO campaign_events (account, campaign, item_id, change_type, old, new, actor, at) VALUES (?1, ?2, ?3, 'pause_item', '', 'paused; a CPC ad is never removed', ?4, datetime('now'))"
         ).bind(account, nm, lid, who).run();

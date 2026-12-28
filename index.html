@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1635';
+var BUILD = '20261228-1638';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -16278,7 +16278,7 @@ VIEW_CSS.push(
     ['New listings \u2192 the revision agent builds (24 Dec) + own campaigns', '00:05 UTC nightly', 'Hands yesterday\'s new listings to the revision agent to build their keyword campaigns (no Smart campaign, no Morning peak; config adtool_ppc_launch_mode = smart brings the old path back), and gives every command-centre peak listing with no CPC ad its own campaign.', 'this page\'s account switch'],
     ['Morning apply + resume', '05:55 UTC daily, resume 00:05 UTC', 'Sends this morning\'s confident Stop / Reduce / Push calls, and turns back on yesterday\'s "pause for today" ads.', 'this page\'s account switch'],
     ['Dynamic price automation', 'every 5 minutes', 'The evening price cut and morning restore on Dynamic and General campaign listings, and their re-adds.', 'its own switches, on the Dynamic Listings Price automation page'],
-    ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 21:59 to 22:29 and 07:01 to 07:29 UK in slices; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],
+    ['PPC Automation \u2014 The Final Rules', 'every reading (5 min inside peak hours, 15 outside); 00:01 to 00:29 (the night at midnight since 28 Dec) and 07:01 to 07:29 UK in slices; hourly at :37', 'Pauses or resumes a listing\'s CPC ad under the owner\'s rules of 20 Dec 2026; adds to or takes out of General Dynamic / General (Rules 14 and 15). Never ends, removes or archives a CPC ad.', 'each rule\'s own switch above AND this page\'s account switch'],
     ['PPC Rule 18 \u2014 the keyword and Smart max-CPC ladder', 'every 30 minutes, 06:00\u201322:00 UK, on a fresh keyword report every 2 hours', 'Moves an SQR campaign keyword\'s bid, or a per-item Smart campaign\'s max CPC, to the band its 7-day ROAS earns: 0.25 at 5, 0.20 at 4, 0.15 at 3, 0.10 under 3; once per 24 hours; never below 0.10 or above 0.25; protected top sellers never lowered.', 'the Rule 18 switch above and this page\'s account switch'],
     ['Buttons', 'when pressed', 'CPC blacklist (Peak pages); Pause this ad / Remove from this campaign (Where each listing advertises); Undo (this page).', 'the button\'s own role check']
   ];
@@ -34723,7 +34723,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Readings in peak hours', 'A listing is read every <b>5 minutes</b>.'],
           ['Readings outside them', 'Every <b>15 minutes</b>.'],
           ['The sampler\u2019s slot', 'It is offered a turn every 2 minutes. The advertising rules run in a separate slot and judge each new reading once.'],
-          ['Quiet hours', '22:00\u201306:00 \u2014 the PPC rules stop or resume nothing by performance inside them. The 21:59 night pause, the 06:01 restore and the peak-hours switch still act.'],
+          ['Quiet hours', '00:00\u201307:00 \u2014 the PPC rules stop or resume nothing by performance inside them. The midnight night pause (00:01), the 07:01 restore and the peak-hours switch still act.'],
           ['Daily send cap', '2,000 changes per account per day for the PPC rules, and a separate 600 for the peak-hours switch.'] ] },
         { h: 'The standing law', items: [
           '<b>Pause only.</b> A CPC ad is never ended, removed or archived, and a campaign is never ended \u2014 an ended ad\u2019s figures can no longer be read back from eBay.',
@@ -34762,7 +34762,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Ask for a <b>dry run</b> of a past day first; there is no button for it in the portal. The 19 December run would have paused <b>340 of 1,038</b> all-day listings overnight.',
           'All seventeen were switched on together on 21 December 2026, so use the nightly <b>Changes report</b> on the Ads command centre to see what each rule did. From here, change <b>one switch at a time</b> and leave it a day.',
           'Every action is written down. A pause or resume sent to eBay can be undone by <b>Management or the Ops Head, within 7 days</b>, on the Live apply page. Pay-per-sale adds and removals have no undo button, and switching a rule off does not undo what it already sent.',
-          'No rule will ever touch an ad a person turned off by hand. Inside 22:00\u201306:00 no rule stops or resumes an ad by performance; the night pause, the dawn restore and the hourly gaps-and-doubles check do run.',
+          'No rule will ever touch an ad a person turned off by hand \u2014 on eBay, or with the Pause / Remove buttons here (each written down as a management decision). Inside 00:00\u201307:00 no rule stops or resumes an ad by performance; the midnight pause, the 07:01 restore and the hourly gaps-and-doubles check do run.',
           'A listing handed over for revision <b>stays paused until the revision agent hands it back</b>. On 21 December 43 were handed over and the agent was not connected yet, so check that queue.'] },
         { h: 'Every figure the rules run on', rows: [
           ['The brake', '\u00a32 inside a session with nothing sold \u2014 counted again from the last order.'],
@@ -34777,8 +34777,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['First revision', '72 hours. Second revision: 7 days. Both are counted from 06:00 the morning after go-live. The revision agent makes the SQR campaign; the portal only records it.'],
           ['Three days running', '3.'],
           ['Hours', 'Morning 09\u201313 \u00b7 evening 17\u201322 \u00b7 the day starts at 06:00.'],
-          ['Night pause / restore', '21:59 state stored \u00b7 06:01 put back, except a listing held off by hand, blacklisted from CPC, or held by another rule.'],
-          ['Quiet hours', '22:00\u201306:00 \u2014 the night pause, the dawn restore and the peak-hours switch are exempt.'],
+          ['Night pause / restore', 'midnight (00:01) state stored and every CPC ad paused \u00b7 07:01 put back exactly as it stood, except a listing held off by hand, paused by a person, blacklisted from CPC, or held by another rule.'],
+          ['Quiet hours', '00:00\u201307:00 \u2014 the night pause, the dawn restore and the peak-hours switch are exempt.'],
           ['General bid', '10% \u00b7 price split \u00a315 \u00b7 send cap 2,000 per account per day.'] ] },
         { h: 'How a switch behaves', items: [
           '<b>All seventeen have been on since 21 December 2026.</b> Management or the Ops Head switches them on the <b>Live apply</b> page of the advertising portal.',
@@ -34803,7 +34803,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           outs: [ { a: 'Sold', b: 'the count restarts from the sale' }, { a: 'Nothing sold', b: 'paused for that session' } ] },
         { k: 'auto', t: 'Rule 4 \u00b7 after 72 hours, the first revision', d: 'The listing is handed to the revision agent and its ad is <b>paused until the agent hands it back</b>. Rule 5: the same after 7 days, when the agent also makes an SQR campaign.' },
         { k: 'auto', t: 'Rules 9 to 13 \u00b7 the all-day life', d: 'An all-day item under 3.5 ROAS on both the 3-day and the 7-day window stops for the day at \u00a33 with no order and moves to the mornings. Three mornings above ROAS 3 pass the test; under that it leaves CPC. A pass earns 48 hours all day on the \u00a32 brake. A listing stopped three days running without an order also leaves CPC.' },
-        { k: 'auto', t: 'Rule 16 \u00b7 21:59 the night pause', d: 'The state of everything is stored, then every all-day listing under ROAS 4 is paused for the night.' },
+        { k: 'auto', t: 'Rule 16 \u00b7 midnight, the night pause', d: 'At 00:01 UK the state of every CPC ad is stored (read from eBay itself for the desk campaigns), then every running ad is paused for the night \u2014 all items, top sellers included (owner, 23 and 28 Dec).' },
         { k: 'auto', t: 'Rule 17 \u00b7 06:01 everything back as it was', d: 'What the night paused is put back, except a listing held off by hand, blacklisted from CPC, or held by another rule.' },
         { k: 'check', t: 'Rule 7 \u00b7 ROAS 5 skips the revision', d: 'A new listing at ROAS 5 or more in its own campaign is not sent for that revision. The \u00a32 brake and the \u00a35 stage still apply.' }
       ],
@@ -34823,7 +34823,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>13</b> \u2014 stopped three days running with no order: off the list and out of CPC.',
           '<b>14</b> \u2014 out of CPC: paused, then into General Dynamic or General at 10%.',
           '<b>15</b> \u2014 gaps and doubles, checked every hour.',
-          '<b>16</b> \u2014 21:59: state stored, all-day under ROAS 4 paused.',
+          '<b>16</b> \u2014 midnight (00:01): state stored, every CPC ad paused.',
           '<b>17</b> \u2014 06:01: the night\u2019s pauses put back, except listings a person or another rule holds off.',
           '<b>Readings</b> \u2014 every 5 minutes inside peak hours, sparing outside.' ] },
         { h: 'The figures \u2014 all of them', items: [
@@ -34833,7 +34833,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Transition <b>48 hours</b> \u00b7 first revision <b>72 hours</b> \u00b7 second revision <b>7 days</b> \u00b7 three days running <b>3</b>.',
           'ROAS windows: <b>3 days</b> and <b>7 days</b>. General bid <b>10%</b>. Price split <b>\u00a315</b>.',
           'Morning hours <b>09\u201313</b> \u00b7 evening hours <b>17\u201322</b> \u00b7 the day starts at <b>06:00</b>.',
-          'Night pause <b>21:59</b> \u00b7 restore <b>06:01</b> \u00b7 quiet hours <b>22\u201306</b> (a rule may not stop or resume inside them; the night pause, the dawn restore and the peak-hours switch are exempt).',
+          'Night pause <b>00:01</b> (midnight) \u00b7 restore <b>07:01</b> \u00b7 quiet hours <b>00\u201307</b> (a rule may not stop or resume inside them; the night pause, the dawn restore and the peak-hours switch are exempt).',
           'Readings every <b>5</b> minutes in peak, <b>15</b> outside. At most <b>2,000</b> changes sent per account per day.' ] },
         { h: 'How a switch behaves', items: [
           'All were switched <b>on</b> on 21 December 2026. Management or the Ops Head changes them on the Live apply page. Switching off stops new decisions; it undoes nothing.',
@@ -37275,13 +37275,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           [':37 \u00b7 :40', 'The hourly advertising rule \u00b7 listings and traffic from eBay.'],
           [':50', 'Marketing \u00b7 feedback \u00b7 alerts \u00b7 policy scan.'] ] },
         { h: 'Overnight', rows: [
-          ['21:59', 'Advertising night pause \u2014 state stored first.'],
+          ['00:01', 'Advertising night pause (midnight) \u2014 state stored first, every CPC ad paused.'],
           ['23:30', 'The advertising day boundary.'],
           ['00:01 \u00b7 00:05', 'Customer-service escalation \u00b7 the resume and the new-listing campaigns.'],
           ['02:10', 'Roll-ups, the backup job, the ad reports, seller standards, the self-test and the security sweep.'],
           ['03:00', 'The buying day turns; order costs then refresh every 10 minutes until 09:00.'],
           ['05:20 \u00b7 05:55', 'Advertising truth, profiles, forecast, report and ROAS \u00b7 decisions, carry, analyst and apply.'],
-          ['06:01', 'Everything restored exactly as it was at 21:59.'] ] },
+          ['07:01', 'Everything restored exactly as it was at midnight.'] ] },
         { h: 'Why the timings look odd', items: [
           'Only <b>two jobs may write to eBay</b> \u2014 the advertising sampler and the peak switch \u2014 and each has an invocation of its own so a busy slot cannot starve it.',
           'A slot only <b>offers</b> a turn; whether the job takes it depends on eBay\u2019s stated quota and the part of the day.',
@@ -37294,7 +37294,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { k: 'auto', t: 'Every 5 minutes', d: 'Orders, ad data and open cases are synced \u00b7 the live traffic sample is taken \u00b7 parcels are traced \u00b7 the advertising rules tick.' },
         { k: 'auto', t: 'Every 15 minutes', d: 'The books are mirrored to the Engine \u00b7 ended listings marked \u00b7 ad items re-read \u00b7 supplier links watched \u00b7 the peak switch runs one minute past each quarter.' },
         { k: 'auto', t: 'Every hour', d: ':20 the roll-ups and the traffic quota \u00b7 :30 revision watch and the unprocessed-order chase \u00b7 :32 supplier fill \u00b7 :37 the hourly advertising rule \u00b7 :40 listings and traffic \u00b7 :50 marketing, feedback and alerts.' },
-        { k: 'auto', t: 'Overnight', d: '21:59 the advertising night pause \u00b7 23:30 the day boundary \u00b7 00:01 customer-service escalation \u00b7 00:05 the resume and new-listing campaigns \u00b7 02:10 the validation battery and the backup \u00b7 03:00 the buying day turns \u00b7 05:20 and 05:55 the advertising analysis \u00b7 06:01 everything restored.' },
+        { k: 'auto', t: 'Overnight', d: '23:30 the day boundary \u00b7 00:01 the advertising night pause (midnight) and the customer-service escalation \u00b7 00:05 the resume and new-listing campaigns \u00b7 02:10 the validation battery and the backup \u00b7 03:00 the buying day turns \u00b7 05:20 and 05:55 the advertising analysis \u00b7 07:01 everything restored as it stood at midnight.' },
         { k: 'stop', t: 'Two jobs may write to eBay \u2014 and only two', d: 'The advertising sampler and the peak switch. Each has an invocation of its own so a busy slot can never starve it, and neither may act inside the quiet hours 22:00\u201306:00.' }
       ],
       bullets: [
