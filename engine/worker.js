@@ -1488,7 +1488,12 @@ async function aeWatchRead(env, pid, a) {
     let f = await aeRead(env, pid, { a });
     if (!f.exists || !f.on_sale || f.ship_uk === false) { await new Promise(r => setTimeout(r, 1500)); f = await aeRead(env, pid, { a, fresh: true }); }
     return f;
-  } catch (e) { return { pid, exists: null, say: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140) }; }
+  } catch (e) {
+    const say = String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140);
+    /* an answer with no product and no reason, twice in a row: AliExpress's page then says "currently unavailable in your location" */
+    if (/no reason given/.test(say)) { try { await new Promise(r => setTimeout(r, 1500)); return await aeRead(env, pid, { a, fresh: true }); } catch (e2) { if (/no reason given/.test(String((e2 && e2.message) || e2))) { const f = { pid: aePid(pid), at: new Date().toISOString(), exists: false, why: 'not available in the UK' }; await aeKeep(env, f); return f; } } }
+    return { pid, exists: null, say };
+  }
 }
 function aeRange(f) { return f.price === null || f.price === undefined ? '' : '\u00a3' + f.price.toFixed(2) + (f.price_to > f.price ? ' \u2013 \u00a3' + f.price_to.toFixed(2) : ''); }
 /* UK delivery of one option. list = the ways it can come; [] = AliExpress says it does not deliver to the UK (its code 505);
@@ -1563,7 +1568,8 @@ async function aeRead(env, pid, opt) {
   const r = aeProductOf(j), code = String((j && j.rsp_code) || '');
   let face;
   if (!r.id && !r.title) {
-    if (!/NOT_FOUND|not allowed/i.test(String((j && j.rsp_msg) || ''))) throw new Error('SAY: AliExpress sent nothing for this product (' + (String((j && j.rsp_msg) || code || 'no reason given')).slice(0, 80) + ')');
+    /* 28 Dec, checked on AliExpress's own pages: "All SKU Unsaleable" is a page that no longer exists, not a missing answer */
+    if (!/NOT_FOUND|not allowed|Unsaleable/i.test(String((j && j.rsp_msg) || ''))) throw new Error('SAY: AliExpress sent nothing for this product (' + (String((j && j.rsp_msg) || code || 'no reason given')).slice(0, 80) + ')');
     face = { pid, at, exists: false, why: String(j.rsp_msg).slice(0, 80) };
   } else {
     if (opt.ship === false) { const f = Object.assign(aeFaceOf(pid, r, null, at), { not_asked: true }); await aeKeep(env, f); return f; }
@@ -4093,7 +4099,7 @@ async function splApiWatch(env, a, limit) {
     await Promise.all(pids.map(async p => { got[p] = await aeWatchRead(env, p, a); }));
     const r = await splFileReads(env, part.map(l => { const f = got[l.pid], on = f.exists === true && f.on_sale;
       return { item_id: l.item_id, slot: l.slot, exists: f.exists === null ? null : on, ship_uk: on ? f.ship_uk : null, qty: on ? f.stock : null, price: on ? aeRange(f) : '', title: f.title || '',
-        note: f.exists === null ? f.say : !f.exists ? 'AliExpress no longer has this product' : !f.on_sale ? 'taken off sale by the seller' : f.ship_uk === false ? 'AliExpress does not deliver it to the UK' : 'AliExpress',
+        note: f.exists === null ? f.say : !f.exists ? (/in the UK/.test(f.why || '') ? 'AliExpress: not available in the UK' : 'AliExpress no longer has this product') : !f.on_sale ? 'taken off sale by the seller' : f.ship_uk === false ? 'AliExpress does not deliver it to the UK' : 'AliExpress',
         meta: on ? { rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store, delivery: f.ship_uk ? haSupShip(f) : '', ship: f.ship, sku_n: f.options, by: 'api' } : null }; }));
     out.read += part.length; out.applied += r.applied; out.back += r.back; out.unclear += r.unclear;
     bad = r.unclear === part.length ? bad + 1 : 0; if (bad >= 3) { out.stopped = 'AliExpress did not answer 15 links in a row; the next round goes on'; break; }
@@ -4308,7 +4314,7 @@ async function supSwapRound(env, a, opt) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM sup_swaps WHERE item_id = ?1 AND slot = ?2 AND state IN ('held','silent')").bind(l.item_id, l.slot),
       env.DB.prepare("INSERT INTO sup_swaps (at, item_id, account, slot, state, old_pid, old_url, old_own, old_state, old_since, old_price, under_pid, new_pid, new_url, new_title, new_img, new_price, new_store, say) VALUES (?1,?2,?3,?4,'switched',?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)")
-        .bind(at, l.item_id, r.account || '', l.slot, l.pid, l.url, r['s' + l.slot] || '', l.state, l.state_since || '', l.eyes_price || '', splPid(r.under[i]), f.pid, url, String(f.title || '').slice(0, 160), f.img || '', price, String(f.store || '').slice(0, 80), !was.exists ? 'AliExpress no longer has it' : !was.on_sale ? 'taken off sale by the seller' : 'not delivered to the UK'),
+        .bind(at, l.item_id, r.account || '', l.slot, l.pid, l.url, r['s' + l.slot] || '', l.state, l.state_since || '', l.eyes_price || '', splPid(r.under[i]), f.pid, url, String(f.title || '').slice(0, 160), f.img || '', price, String(f.store || '').slice(0, 80), !was.exists ? (/in the UK/.test(was.why || '') ? 'not available in the UK' : 'AliExpress no longer has it') : !was.on_sale ? 'taken off sale by the seller' : 'not delivered to the UK'),
       env.DB.prepare("INSERT INTO supplier_links (item_id, slot, url, pid, src, state, state_by, state_since, checked_at, checks, gone_runs, page_title, eyes_at, eyes_exists, eyes_ship_uk, eyes_qty, eyes_price, eyes_note, eyes_meta) VALUES (?1,?2,?3,?4,'portal','live','eyes',?5,'',0,0,?6,?5,1,1,?7,?8,'AliExpress',?9) " +
         "ON CONFLICT(item_id, slot) DO UPDATE SET url=excluded.url, pid=excluded.pid, src=excluded.src, state=excluded.state, state_by=excluded.state_by, state_since=excluded.state_since, checked_at='', checks=0, gone_runs=0, back_at='', back_qty=-1, back_slot_note='', page_title=excluded.page_title, eyes_at=excluded.eyes_at, eyes_exists=1, eyes_ship_uk=1, eyes_qty=excluded.eyes_qty, eyes_price=excluded.eyes_price, eyes_note=excluded.eyes_note, eyes_meta=excluded.eyes_meta, last_error=''")
         .bind(l.item_id, l.slot, url, f.pid, at, String(f.title || '').slice(0, 120), f.stock, aeRange(f), JSON.stringify({ rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, delivery: haSupShip(f), ship: f.ship, by: 'api' }).slice(0, 600)),

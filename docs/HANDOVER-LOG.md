@@ -3485,3 +3485,6 @@ command centre.
   `Put back` (`supSwapUndo`) restores the old link, which is then never switched by itself. A link written later in the sheet or on the hunt takes the slot
   back (`by_hand`). It writes `sourcing`, so every page shows the new link; `audit` and `supplier_events` carry it too.
 - Action `supSwap`: `{set}`, `{preview:1}` (writes nothing), `{run:1}`, `{undo:id}`. `ADTOOL_SCHEMA_VERSION` 2026-12-28.4, step filled.
+- **Two answers were read as silence:** `All SKU Unsaleable` (the page is gone) and an empty answer with no reason (the page says "currently unavailable
+  in your location"). Checked on AliExpress's own pages. The first is now `exists: false` in `aeRead`, the second in `aeWatchRead` when it comes twice in a
+  row, so such links stop counting as live. No real answer: the link rests an hour (`silent`).
