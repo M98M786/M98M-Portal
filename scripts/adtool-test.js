@@ -10358,11 +10358,15 @@ function run(argv) {
     return /const app = await aeApp\(env\), fg = !!\(a && a\.fg\);/.test(f) && /await aeGate\(env, fg\);/.test(f) && (f.match(/aePost\(/g) || []).length === 1 &&
       /i < \(fg \? 8 : 3\) && \(aeFreq\(no\) \|\| aeSlow\(no\)\)/.test(f) && /await aeCount\(env\);/.test(f) && f.indexOf("if (AE_READS.indexOf(method) < 0) throw") < f.indexOf('aeGate');
   })(), null);
-  t('AliExpress gate: a round waits while a hunter\'s run is on and holds during a long ban; the hunter\'s own call waits for neither (real source)', (() => {
+  t('AliExpress gate: a round waits while a hunter\'s run is on; nobody is sent into a long ban, a hunter waits out only a short one; half speed after a ban for every copy (real source)', (() => {
     const a = src.indexOf('async function aeGate(env, fg) {'); if (a < 0) return false;
     const f = src.slice(a, src.indexOf('\n}\n', a));
-    return /if \(fg\) \{ const w = AE_G\.ban - Date\.now\(\); if \(w > 0\) await aeNap\(Math\.min\(w, 1200\)\); return; \}/.test(f) && /if \(await aeHeldNow\(env\)\) \{ await aeNap\(400\); continue; \}/.test(f) &&
-      /if \(AE_G\.hold > now\) \{/.test(f) && /if \(AE_G\.run >= AE_BG_RUN\)/.test(f) && /const AE_GAP_MIN = 120, AE_GAP_MAX = 1500, AE_BG_RUN = 4, AE_FRONT_S = 25/.test(src);
+    const hs = src.slice(src.indexOf('async function aeHoldSet('), src.indexOf('async function aeGate('));
+    return /const h = AE_G\.hold - Date\.now\(\); if \(h > 3000\) throw held\(\); if \(h > 0\) await aeNap\(h \+ 50\);/.test(f) && /if \(await aeHeldNow\(env\)\) \{ await aeNap\(400\); continue; \}/.test(f) &&
+      /if \(AE_G\.hold > now\) throw held\(\);/.test(f) && /if \(AE_G\.run >= \(AE_G\.slow > now \? 2 : AE_BG_RUN\)\)/.test(f) && /Math\.max\(AE_G\.gap, AE_GAP_SLOW\)/.test(f) &&
+      /const AE_GAP_MIN = 300, AE_GAP_SLOW = 700, AE_GAP_MAX = 1500, AE_BG_RUN = 3, AE_FRONT_S = 25, AE_SLOW_S = 900, AE_BELL_S = 300/.test(src) &&
+      /WHERE k IN \('ae:front', 'ae:hold', 'ae:slow'\)/.test(src) && /hiMetaSet\(env, 'ae:slow'/.test(hs) && /if \(s < AE_BELL_S\) return;/.test(hs) && hs.indexOf('if (s < AE_BELL_S) return;') < hs.indexOf('queueNotify(') &&
+      /if \(s > 10\) \{ await aeHoldSet\(env, s, no\.say\); break; \}/.test(src);
   })(), null);
   t('AliExpress gate: Product Hunt marks its own searches as a person\'s, and nothing that runs by itself does (real source)', (() => {
     const marks = (src.match(/\{ fg: true \}/g) || []).length, run = src.slice(src.indexOf('async function haSupRun('), src.indexOf('async function haReportApply('));
@@ -10381,7 +10385,17 @@ function run(argv) {
     const slots = (block.match(/'[^']+':\s*\[[^\]]*hiApiRound[^\]]*\]/g) || []);
     let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {}
     return slots.length === 1 && slots[0].indexOf("'0-42,44-59 * * * *'") === 0 && /\[hiApiRound\]/.test(slots[0]) && !!file && file.crons.indexOf('0-42,44-59 * * * *') >= 0 &&
-      /const HI_API_PACE = 4, HI_API_KEEP_MS = 600000;/.test(src) && /await hiReaderNext\(env, \{ lane: 'api', peek: 90 \}\)/.test(src) && /while \(todo\.length && Date\.now\(\) - t0 < 42000\)/.test(src);
+      /const HI_API_PACE = 4, HI_API_KEEP_MS = 600000;/.test(src) && /await hiReaderNext\(env, \{ lane: 'api', peek: 90 \}\)/.test(src) && /while \(todo\.length && !out\.held && Date\.now\(\) - t0 < 42000\)/.test(src);
+  })(), null);
+  /* 28 Dec, seen live at 14:33: during a 32-second pause by AliExpress the round ran through its four listings, each
+     failing at once and each taking a strike it had not earned (three strikes rest a listing for a day) */
+  t('picture searches: a pause by AliExpress costs a listing no strike, it goes back to the queue, and a round does not start inside a pause (real source)', (() => {
+    const a = src.indexOf('async function hiApiOne('), one = a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a));
+    const b = src.indexOf('async function hiApiRound('), rnd = b < 0 ? '' : src.slice(b, src.indexOf('\n}\n', b));
+    const held = one.indexOf('if ((!r || r.failed) && AE_G.hold > Date.now()) { out.held = 1; return null; }');
+    return held > 0 && held < one.indexOf("env.HOT.put('hi:hsa:'") && /if \(\(await hiApiOne\(env, a, it, out\)\) === null\) todo\.unshift\(it\);/.test(rnd) &&
+      /const hold = await hiMetaGet\(env, 'ae:hold'\);\s+if \(hold && \(Date\.parse\(hold\.v\) \|\| 0\) > t0\) return \{ held: hold\.v \};/.test(rnd) && rnd.indexOf("return { held: hold.v }") < rnd.indexOf("hiMetaSet(env, 'api:busy'") &&
+      /if \(until\) try \{ for \(const r of \(\(await env\.DB\.prepare\("SELECT k, v FROM hi_meta WHERE k IN \('ae:hold', 'ae:slow'\)"\)/.test(src);
   })(), null);
   t('photo check queue: the pairs the checker holds as undecided are left out before the count (real source)',
     /const held = r => skipK\[r\.item_id \+ '\|' \+ r\.pid\] === 1, hiRows = rows\.filter\(r => !held\(r\) && \(!p\.pay_only \|\| r\.cls <= 1\)\);/.test(src) &&
