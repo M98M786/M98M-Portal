@@ -12043,6 +12043,7 @@ function adtIsoWeek(ymd) {
 function adtAddDays(ymd, n) { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 /* ---- pure: money ---- */
+const ACTIVE_LISTINGS_CAP = 20000;    // 28 Dec: was a silent LIMIT 1500 against a 2,418-listing fleet
 const ADTOOL_FEE_RATE = 0.169;        // fleet median eBay fee share of price (Phase 0 finding)
 const ADTOOL_MARGIN_CAP = 0.8 * (1 - ADTOOL_FEE_RATE);   // 0.665 × price: the formula's ceiling at zero cost
 const ADTOOL_MARGIN_EST = 0.353;      // fleet median margin ÷ price when nothing else is known
@@ -46709,7 +46710,14 @@ const ROUTES = {
       const selTail =
         '       f.current_sup, f.category, f.oe, f.profit, f.roi, f.margin, ' +
         '       f.avg_profit_7d, f.campaign_name, f.campaign_type, f.source ';
-      const whereSql = "WHERE a.status = 'ACTIVE' " + (where.length ? 'AND ' + where.join(' AND ') + ' ' : '') + 'ORDER BY a.api_synced_at DESC LIMIT 1500';
+      /* 28 Dec (owner): "All Account Listings mein 1500 listing kyun dikha raha hai? saari items
+         dikhao." The cap was 1500 against a 2,418-listing ACTIVE fleet — 918 listings were simply
+         absent from the page, silently, with the footer counting the rows it was handed as if that
+         were the fleet. The ceiling is now far above any fleet this business will have, and the
+         reply carries the TRUE match count so a cap can never hide listings without saying so. */
+      const whereSql = "WHERE a.status = 'ACTIVE' " + (where.length ? 'AND ' + where.join(' AND ') + ' ' : '') + 'ORDER BY a.api_synced_at DESC LIMIT ' + ACTIVE_LISTINGS_CAP;
+      const totalRow = await ctx.env.DB.prepare('SELECT COUNT(*) AS n FROM items_api a ' + whereSql.replace(/ ORDER BY[\s\S]*$/, '')).bind(...bind).first().catch(() => null);
+      const matchTotal = Number(totalRow && totalRow.n) || 0;
       let rs;
       try {
         rs = await ctx.env.DB.prepare(selHead +
@@ -46730,14 +46738,21 @@ const ROUTES = {
          days". Start date rides from eBay's own start_time (first_seen when eBay withheld it);
          the sold windows come fresh from the orders table, cancelled and refunded excluded. */
       {
-        const sw = await ctx.env.DB.prepare(
+        /* 28 Dec (owner): "top sold in last 30 / 60 / 90 days and 6 months" — the same honest
+           count (cancelled and refunded orders excluded), now over five windows instead of three.
+           One grouped pass over 180 days of orders, memoised for a minute so a page open does not
+           re-read the order book for every reader. */
+        const sw = await memo('alxSoldWindows', 60000, async () => await ctx.env.DB.prepare(
           "SELECT item_id, " +
           "SUM(CASE WHEN created_at >= datetime('now','-7 day') THEN MAX(qty,1) ELSE 0 END) AS u7, " +
           "SUM(CASE WHEN created_at >= datetime('now','-14 day') THEN MAX(qty,1) ELSE 0 END) AS u14, " +
-          "SUM(MAX(qty,1)) AS u30 " +
-          "FROM orders WHERE created_at >= datetime('now','-30 day') AND (refunded IS NULL OR refunded <= 0) AND status != 'CANCELLED' " +
+          "SUM(CASE WHEN created_at >= datetime('now','-30 day') THEN MAX(qty,1) ELSE 0 END) AS u30, " +
+          "SUM(CASE WHEN created_at >= datetime('now','-60 day') THEN MAX(qty,1) ELSE 0 END) AS u60, " +
+          "SUM(CASE WHEN created_at >= datetime('now','-90 day') THEN MAX(qty,1) ELSE 0 END) AS u90, " +
+          "SUM(MAX(qty,1)) AS u180 " +
+          "FROM orders WHERE created_at >= datetime('now','-180 day') AND (refunded IS NULL OR refunded <= 0) AND status != 'CANCELLED' " +
           'GROUP BY item_id'
-        ).all();
+        ).all());
         const soldBy = {};
         for (const r of (sw.results || [])) soldBy[r.item_id] = r;
         for (const r of rows) {
@@ -46745,6 +46760,9 @@ const ROUTES = {
           r.sold_7d = sx ? Number(sx.u7) || 0 : 0;
           r.sold_14d = sx ? Number(sx.u14) || 0 : 0;
           r.sold_30d_live = sx ? Number(sx.u30) || 0 : 0;
+          r.sold_60d = sx ? Number(sx.u60) || 0 : 0;
+          r.sold_90d = sx ? Number(sx.u90) || 0 : 0;
+          r.sold_180d = sx ? Number(sx.u180) || 0 : 0;
           r.born = String(r.start_time || r.first_seen || '');
         }
       }
@@ -46853,7 +46871,8 @@ const ROUTES = {
           r.live_kind = top ? top.kind : (live.length ? 'paused' : 'none');
         }
       }
-      return { rows, source_note: 'API rows join sheet facts; SHEET rows are the bridge for the no-API account' };
+      return { rows, items_total: matchTotal, items_cap: ACTIVE_LISTINGS_CAP,
+        source_note: 'API rows join sheet facts; SHEET rows are the bridge for the no-API account' };
     },
   },
 

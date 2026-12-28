@@ -145,7 +145,21 @@
     var n = Number(r.roas_today) || 0, col = n >= 5 ? 'var(--ok)' : n >= 3 ? 'var(--warn)' : 'var(--bad)';
     return '<b style="color:' + col + '">' + n.toFixed(1) + '\u00d7</b><div style="font-size:10px;color:var(--text-3);white-space:nowrap">' + axGBP(sp) + ' spent \u00b7 ' + (Number(r.ad_rev_today) ? axGBP(r.ad_rev_today) : '\u00a30.00') + ' back</div>';
   }
-  function alxSoldWin(r) { return ALX.win === 14 ? (Number(r.sold_14d) || 0) : ALX.win === 30 ? (r.sold_30d_live !== undefined ? Number(r.sold_30d_live) : (Number(r.sold_30d) || 0)) : (Number(r.sold_7d) || 0); }
+  /* 28 Dec (owner): "top sold in last 30 / 60 / 90 days and 6 months" — the Sold column and the
+     Top sold lens read the same number, so whatever the dropdown says is what is ranked. A window
+     an older engine release does not carry answers null, never a silent nought. */
+  var ALX_WINS = [7, 14, 30, 60, 90, 180];
+  function alxWinLabel(n) { return n === 180 ? 'Sold \u00b7 6 months' : 'Sold \u00b7 ' + n + ' days'; }
+  function alxWinShort(n) { return n === 180 ? '6 months' : n + 'd'; }
+  function alxSoldWin(r) {
+    if (ALX.win === 14) { return Number(r.sold_14d) || 0; }
+    if (ALX.win === 30) { return r.sold_30d_live !== undefined ? Number(r.sold_30d_live) : (Number(r.sold_30d) || 0); }
+    if (ALX.win === 60) { return r.sold_60d === undefined ? null : Number(r.sold_60d) || 0; }
+    if (ALX.win === 90) { return r.sold_90d === undefined ? null : Number(r.sold_90d) || 0; }
+    if (ALX.win === 180) { return r.sold_180d === undefined ? null : Number(r.sold_180d) || 0; }
+    return Number(r.sold_7d) || 0;
+  }
+  function alxSoldWinN(r) { var v = alxSoldWin(r); return v === null ? 0 : v; }
 
   /* 31 Oct (owner, showing the ad tool's row): "I need these kind of listings page" — every row is the
      portal's standard listing cell (image, title → Product history, item number, account, eBay ↗,
@@ -165,6 +179,7 @@
     { key: 'nosale7', label: 'No sales in 7 days', days: 7, sold: 'sold_7d' },
     { key: 'nosale14', label: 'No sales in 14 days', days: 14, sold: 'sold_14d' },
     { key: 'nosale30', label: 'No sales in 30 days', days: 30, sold: 'sold_30d_live' },
+    { key: 'topsold', label: function () { return 'Top sold \u00b7 ' + alxWinShort(ALX.win); } },
     { key: 'top', label: 'Top items · 30+ sold' },
     { key: 'rate', label: 'Best weekly average' }   // 18 Oct (owner): weekly average across all weeks
   ];
@@ -192,6 +207,11 @@
          14 days" after 5 days live. The 7-day case has always sent those rows to New. */
       var span = win.days * 86400000;
       return rows.filter(function (r) { var b = alxBornMs(r); return !(alxSoldIn(r, win) > 0) && (!b || (now - b) > span); });
+    }
+    if (tab === 'topsold') {
+      /* every listing that sold at least one unit inside the chosen window, best first */
+      return rows.filter(function (r) { return alxSoldWinN(r) > 0; })
+        .sort(function (a, b) { return alxSoldWinN(b) - alxSoldWinN(a) || (Number(b.sold_qty) || 0) - (Number(a.sold_qty) || 0); });
     }
     if (tab === 'top') {
       return rows.filter(function (r) { return (Number(r.sold_qty) || 0) >= 30; })
@@ -280,6 +300,10 @@
     if (!box) { return; }
     if (d) {
       ALX.rows = d.rows || [];
+      /* 28 Dec (owner): the engine now says how many listings actually MATCHED, so the page can
+         never again report the size of a truncated reply as if it were the fleet. */
+      ALX.total = Number(d.items_total) || 0;
+      ALX.cap = Number(d.items_cap) || 0;
       ALX.rows.forEach(function (r) {
         if (r.live_campaigns) { r.live_campaign_names = r.live_campaigns.map(function (c) { return c.kind + ': ' + c.name + (c.live ? '' : ' (' + (axStr(c.ad_status).toLowerCase() || 'not live') + ')'); }).join(' | '); }
       });
@@ -305,7 +329,7 @@
       chips.innerHTML = ALX_TABS.map(function (t) {
         var n = alxTabFilter(ALX.rows, t.key).length;
         return '<button class="minibtn' + (ALX.tab === t.key ? ' on' : '') + '" data-alx-tab="' + t.key + '">' +
-          esc(t.label) + ' <span style="opacity:.7">' + n + '</span></button>';
+          esc(typeof t.label === 'function' ? t.label() : t.label) + ' <span style="opacity:.7">' + n + '</span></button>';
       }).join('') +
       (hasLive ? '<span style="width:100%"></span>' + [['CPC', 'Live in CPC'], ['Dynamic', 'Live in Dynamic'], ['General', 'Live in General'], ['paused', 'Paused'], ['none', 'Not advertised']].map(function (k) {
         return '<button class="minibtn' + (ALX.kind === k[0] ? ' on' : '') + '" data-alx-kind="' + k[0] + '">' + esc(k[1]) + ' <span style="opacity:.7">' + kindN(k[0]) + '</span></button>';
@@ -328,7 +352,17 @@
       });
     }
     var cnt = $('alxCount');
-    if (cnt) { cnt.textContent = all.length + (q || ALX.tab !== 'all' || ALX.kind || ALX.hist ? ' of ' + ALX.rows.length : '') + ' listing(s)'; }
+    if (cnt) {
+      var narrowed = q || ALX.tab !== 'all' || ALX.kind || ALX.hist;
+      var fleet = ALX.total || ALX.rows.length;
+      var short = ALX.total && ALX.rows.length < ALX.total;   /* the reply was cut: say it, never hide it */
+      cnt.textContent = all.length + (narrowed ? ' of ' + ALX.rows.length : '') + ' listing(s)' +
+        (!narrowed && fleet !== all.length ? ' · ' + fleet + ' live in all' : '');
+      cnt.title = short
+        ? 'The engine holds ' + ALX.total + ' live listings and sent ' + ALX.rows.length + ' — tell Claude, the row ceiling is biting.'
+        : ALX.total ? ALX.total + ' live listings across every account' : '';
+      cnt.style.color = short ? 'var(--bad)' : '';
+    }
     var finder = (/^\d{9,14}$/.test(axStr(ALX.q)) && all.length && all.length <= 5) ? alxFinder(all) : '';
     if (!all.length) {
       box.innerHTML = q
@@ -349,7 +383,7 @@
     var embed = ALX.hist === 'with' && canHistory && !!window.M98M_productBoxes;
     var ncols = 7 + (hasOE ? 1 : 0) + (hasProfit ? 1 : 0) + (hasAds ? 1 : 0) + (hasRoas ? 1 : 0) + (hasCampaign ? 1 : 0);
     var h = '<div class="scroll"><table class="alx-tbl"><thead><tr>' +
-      '<th>Listing</th><th>Listed</th><th>Price</th><th>Qty</th><th>Sold yet</th><th title="Average units per week across every week the listing has been live in our order history">Avg / week</th><th title="units sold in the window picked above">Sold · ' + ALX.win + 'd</th>' +
+      '<th>Listing</th><th>Listed</th><th>Price</th><th>Qty</th><th>Sold yet</th><th title="Average units per week across every week the listing has been live in our order history">Avg / week</th><th title="units sold in the window picked above">Sold · ' + alxWinShort(ALX.win) + '</th>' +
       (hasOE ? '<th>Order earning</th>' : '') +
       (hasProfit ? '<th>Profit</th>' : '') +
       (hasAds ? '<th>Ads 14d</th>' : '') +
@@ -431,7 +465,7 @@
         '<div class="card enter d2"><div class="bd">' +
           '<div class="alx-hist" id="alxHist"></div><div class="alx-bar" id="alxTabs" style="margin-bottom:8px"></div>' +
           '<div class="alx-bar"><select class="alx-sel" id="alxAcc"><option value="">All accounts</option></select>' +
-          '<select class="alx-sel" id="alxWin" title="the window the Sold column counts">' + [7, 14, 30].map(function (n) { return '<option value="' + n + '"' + (ALX.win === n ? ' selected' : '') + '>Sold \u00b7 ' + n + ' days</option>'; }).join('') + '</select>' +
+          '<select class="alx-sel" id="alxWin" title="the window the Sold column counts — and the period Top sold ranks by">' + ALX_WINS.map(function (n) { return '<option value="' + n + '"' + (ALX.win === n ? ' selected' : '') + '>' + alxWinLabel(n) + '</option>'; }).join('') + '</select>' +
           '<input class="alx-sel alx-q" id="alxQ" type="search" autocomplete="off" placeholder="Item ID → its campaign · or search title / campaign…">' +
           '<button class="minibtn" id="alxRefresh">Refresh</button>' +
           '<button class="minibtn" id="alxExport">⬇ Export CSV</button>' +
@@ -477,7 +511,7 @@
           // export exactly what the server sent this role — the strip law rides along
           var rows = ALX.rows || [];
           if (!rows.length) { toast('Nothing to export for this filter.'); return; }
-          var cols = ['item_id', 'account', 'title', 'born', 'price', 'qty', 'sold_qty', 'avg_week', 'weeks_covered', 'sold_all', 'sold_7d', 'sold_14d', 'sold_30d_live', 'oe', 'ali_cost', 'profit', 'ad_spend_14d', 'ad_spend_today', 'ad_rev_today', 'roas_today', 'live_kind', 'live_campaign_names', 'campaign_type', 'campaign_name', 'current_sup', 'sup1_link', 'sup2_link', 'sup3_link', 'category', 'source'];
+          var cols = ['item_id', 'account', 'title', 'born', 'price', 'qty', 'sold_qty', 'avg_week', 'weeks_covered', 'sold_all', 'sold_7d', 'sold_14d', 'sold_30d_live', 'sold_60d', 'sold_90d', 'sold_180d', 'oe', 'ali_cost', 'profit', 'ad_spend_14d', 'ad_spend_today', 'ad_rev_today', 'roas_today', 'live_kind', 'live_campaign_names', 'campaign_type', 'campaign_name', 'current_sup', 'sup1_link', 'sup2_link', 'sup3_link', 'category', 'source'];
           cols = cols.filter(function (c) { return rows.some(function (r) { return r[c] !== undefined; }); });
           var esc1 = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
           var out = cols.join(',') + '\n';
