@@ -1543,7 +1543,7 @@ async function aeLive(env, p) {
   await get(pids);
   const cut = new Date(Date.now() - 26 * 3600000).toISOString(), due = pids.filter(x => !items[x] || items[x].at < cut), a = due.length ? await aeOn(env) : null;
   if (!a) return { items, waiting: [], off: due.length > 0 };
-  const now = due.slice(0, 6), ans = await Promise.all(now.map(x => aeWatchRead(env, x, a))); await get(now);
+  const now = due.slice(0, 6), ans = await Promise.all(now.map(async x => { const f = await aeWatchRead(env, x, a); if (f.kept && f.exists !== null) await aeKeep(env, f); return f; })); await get(now);
   return { items, waiting: due.slice(6), silent: now.filter((x, i) => ans[i].exists === null) };
 }
 async function aeShipTo(env, face, a) {
