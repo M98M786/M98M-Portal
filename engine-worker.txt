@@ -1902,13 +1902,20 @@ async function abbAccounts(env) {
 function abbSystem(app, path, params) { return ABB_GETS.indexOf(path) < 0 ? aePost(ABB_API + path, app, path, params) : abbGet(app, path, params); }
 /* the same signed call as a GET. The token then stands in the address, so the address is never put into a message or a log. */
 async function abbGet(app, path, params) {
-  const p = Object.assign({}, params, { app_key: app.key, timestamp: String(Date.now()), sign_method: 'sha256' }), q = new URLSearchParams();
-  p.sign = await aeSign(app.secret, path, p);
-  Object.keys(p).forEach(k => { if (p[k] !== undefined && p[k] !== null && String(p[k]) !== '') q.append(k, String(p[k])); });
-  let r;
-  try { r = await fetch(ABB_API + path + '?' + q.toString(), { signal: AbortSignal.timeout(15000) }); }
-  catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba did not answer in time' } }; }
-  try { return JSON.parse(await r.text()); } catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba answered ' + r.status + ' without data' } }; }
+  let last = null;
+  for (const lead of ['', '/2.0', '/rest/2.0']) {
+    const p = Object.assign({}, params, { app_key: app.key, timestamp: String(Date.now()), sign_method: 'sha256' }), q = new URLSearchParams();
+    p.sign = await aeSign(app.secret, lead + path, p);
+    Object.keys(p).forEach(k => { if (p[k] !== undefined && p[k] !== null && String(p[k]) !== '') q.append(k, String(p[k])); });
+    let r;
+    try { r = await fetch(ABB_API + '/2.0' + path + '?' + q.toString(), { signal: AbortSignal.timeout(15000) }); }
+    catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba did not answer in time' } }; }
+    try { last = JSON.parse(await r.text()); } catch (e) { return { error_response: { code: 'NoAnswer', msg: 'Alibaba answered ' + r.status + ' without data' } }; }
+    last.signed_as = lead;
+    const no = abbRefusal(last); if (no) no.say += ' [' + lead + ']';
+    if (!no || !/signature/i.test(no.code + no.say)) return last;
+  }
+  return last;
 }
 async function abbRenew(env, app, a) {
   const now = Date.now(), t = await abbSystem(app, '/auth/token/refresh', { refresh_token: a.refresh }), no = abbRefusal(t);
