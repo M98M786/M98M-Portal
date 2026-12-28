@@ -859,6 +859,7 @@
           '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
           'One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.',
           'Nothing beside a link means AliExpress did not answer about it. Nothing is guessed.',
+          'Compared with 9 real pages on 28 December: 7 prices equal. On 2 the page was 11p and 12p cheaper, because it was opened in an AliExpress account that gets its own 3% Business discount. The connection does not show a discount that belongs to one buying account.',
           '<b>Product Hunt</b>, <b>Hunting Intelligence</b> and <b>Supplier problems</b> read through it too. The office Chrome reads AliExpress only while no account is connected.',
           'What we <b>paid</b> still comes from the order books and the Main Sheet; the connection does not replace it.'] },
         { h: 'If something looks wrong', items: [

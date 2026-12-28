@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261228-1244. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261228-1246. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -9281,6 +9281,7 @@ The portal’s own door to AliExpress, through the company’s approved AliExpre
 - Beside every AliExpress product link, on every page: the price now (lowest to highest option), the delivery charge and days to the UK, or in red “sold out”, “not to the UK” or “not on AliExpress any more”. Hold the mouse on it for the title, rating and when it was read.
 - One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.
 - Nothing beside a link means AliExpress did not answer about it. Nothing is guessed.
+- Compared with 9 real pages on 28 December: 7 prices equal. On 2 the page was 11p and 12p cheaper, because it was opened in an AliExpress account that gets its own 3% Business discount. The connection does not show a discount that belongs to one buying account.
 - Product Hunt, Hunting Intelligence and Supplier problems read through it too. The office Chrome reads AliExpress only while no account is connected.
 - What we paid still comes from the order books and the Main Sheet; the connection does not replace it.
 
