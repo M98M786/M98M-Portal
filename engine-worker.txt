@@ -401,6 +401,8 @@ function cronMap() {
     /* 21 Dec (owner): the AliExpress costs every two minutes, in an invocation of its own so no sync can starve it */
     '0-58/2 * * * *': [orderCostsFast],
     '37 * * * *': [adtoolPpcHourly],
+    /* 28 Dec (owner): the duplication check from eBay itself every quarter hour (desk campaigns), reads only */
+    '12-59/15 * * * *': [adtoolDupCheck],
     /* 12 Sept (owner: "make detection also every 15 minutes"): signal detection gets its own
        quarter-hour trigger (:05/:20/:35/:50). The Apps Script side fingerprints its inputs and
        skips the heavy scan when no workbook changed, so this costs almost nothing on a quiet
@@ -2980,12 +2982,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-28.4';   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-28.5';   // 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '428-5ebcdb61';
+const ADTOOL_SCHEMA_DDL_HASH = '430-bcf607b9';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -15275,6 +15277,20 @@ const ADTOOL_ACTIONS = {
       return adtPpcRevisionBoard(ctx.env);
     },
   },
+  /* 28 Dec (owner): NEW ITEM APPROVAL — the board is a read; the decision is Management's word and is written down (approval
+     table, the rules' event, the audit). Nothing here calls eBay. */
+  adtoolApprovalBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Management', 'Ops Head', 'Advertising Manager'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return adtPpcApprovalBoard(ctx.env, p || {});
+    },
+  },
+  adtoolApprovalDecide: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (['Management', 'Ops Head'].indexOf(ctx.user.role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return adtPpcApprovalDecide(ctx.env, p || {}, ctx.user);
+    },
+  },
   /* 24 Dec (owner): the Listing revisions page, the revision agent's track record: the lists it was given (old listings)
      and the portal's own hand-overs (new listings). Management only; every payload is a read. */
   adtoolListingRevisions: {
@@ -18727,7 +18743,9 @@ async function adtPeakEnrolNewListings(env, opts) {
   await ensureAdtoolPhase16Schema(env);
   await ensureAdtoolPeakBoxSchema(env);
   const bornExpr = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
-  const rows = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + bornExpr + ' >= ?1 AND ' + bornExpr + ' < ?2 ORDER BY born').bind(b1[0], b2[1]).all()).results || [];
+  let rows = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + bornExpr + ' >= ?1 AND ' + bornExpr + ' < ?2 ORDER BY born').bind(b1[0], b2[1]).all()).results || [];
+  /* 28 Dec (owner): NEW ITEM APPROVAL — with the gate on, only listings Management approved join the Morning peak */
+  if (await adtPpcApprovalGate(env)) { const ok = await adtPpcApprovalSet(env, 'approved'); rows = rows.filter(r => ok[String(r.item_id)]); }
   const bl = await adtCpcBlacklistSet(env);
   const onList = {};
   for (const r of ((await env.DB.prepare("SELECT item_id, COALESCE(removed_at, '') AS removed_at FROM adtool_peak_items").all()).results || [])) onList[String(r.item_id)] = String(r.removed_at || '') === '' ? 'open' : 'removed';
@@ -18800,7 +18818,13 @@ async function adtPpcLaunchHandover(env, opts) {
   if (O.include_today) b2[1] = new Date().toISOString().slice(0, 19).replace('T', ' ');
   await adtPpcSchema(env);
   const bornExpr = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
-  const rows = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + bornExpr + ' >= ?1 AND ' + bornExpr + ' < ?2 ORDER BY born').bind(b1[0], b2[1]).all()).results || [];
+  /* 28 Dec (owner): NEW ITEM APPROVAL — with the gate on, only the listings Management approved on the page are handed over,
+     whenever they were approved; every other new listing is put on the page as 'pending' first */
+  const gateOn = await adtPpcApprovalGate(env), intake = gateOn ? await adtPpcApprovalIntake(env, 14) : null;
+  const rows = gateOn
+    ? ((await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM adtool_ppc_approval a JOIN items_api i ON i.item_id = a.item_id WHERE a.status = 'approved' AND COALESCE(a.handed_at, '') = '' AND i.status = 'ACTIVE' ORDER BY a.decided_at LIMIT 500").all()).results || [])
+    : ((await env.DB.prepare('SELECT i.item_id, i.account, i.title, ' + bornExpr + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + bornExpr + ' >= ?1 AND ' + bornExpr + ' < ?2 ORDER BY born').bind(b1[0], b2[1]).all()).results || []);
+  if (intake && intake.added) { try { await adtNotify(env, 'management', 'New items await approval (PPC)', '\ud83d\udccb ' + intake.added + ' new listing' + (intake.added === 1 ? '' : 's') + ' added to New item approval; ' + intake.pending + ' awaiting your decision. Nothing is built until you approve.'); } catch (e) {} }
   const bl = await adtCpcBlacklistSet(env), PR = await adtPpcProtected(env);
   const ids = rows.map(r => String(r.item_id));
   const states = ids.length ? await adtPpcStates(env, ids) : {};
@@ -18822,13 +18846,132 @@ async function adtPpcLaunchHandover(env, opts) {
     handed.push({ item_id: id, account: a, title: String(r.title || '').slice(0, 80), live: live });
   }
   if (stmts.length) await adtBatch(env, stmts);
+  if (gateOn && handed.length) { for (const ch of adtChunks(handed.map(h => h.item_id))) { try { await env.DB.prepare("UPDATE adtool_ppc_approval SET handed_at = datetime('now'), updated_at = datetime('now') WHERE item_id IN " + adtInList(ch, 0)).bind(...ch).run(); } catch (e) {} } }
   if (handed.length) {
     const byA = {}; for (const h of handed) byA[h.account] = (byA[h.account] || 0) + 1;
     try { await adtNotify(env, 'management', 'New listings to build (PPC rules)', '\ud83e\uddf1 ' + handed.length + ' new listing' + (handed.length === 1 ? '' : 's') + ' live ' + lastDay + ' handed to the revision agent to build their keyword campaigns (' + Object.keys(byA).map(a => a + ' ' + byA[a]).join(', ') + '). They carry no CPC ad until the agent hands back.', 'adtool:ppc:launch:' + lastDay); } catch (e) {}
   }
-  const note = rows.length + ' new listing' + (rows.length === 1 ? '' : 's') + ' live ' + fromDay + (lastDay !== fromDay ? ' to ' + lastDay : '') + ': ' + handed.length + ' handed to the revision agent to build (stage launch, no Morning peak, no Smart campaign)' +
+  const note = (gateOn ? rows.length + ' listing' + (rows.length === 1 ? '' : 's') + ' approved by Management' + (intake ? ' (' + intake.pending + ' awaiting approval, ' + intake.added + ' new on the page)' : '') : rows.length + ' new listing' + (rows.length === 1 ? '' : 's') + ' live ' + fromDay + (lastDay !== fromDay ? ' to ' + lastDay : '')) + ': ' + handed.length + ' handed to the revision agent to build (stage launch, no Morning peak, no Smart campaign)' +
     (skipped.account ? ', ' + skipped.account + ' on a hand-worked account' : '') + (skipped.blacklisted ? ', ' + skipped.blacklisted + ' CPC blacklisted' : '') + (skipped.known ? ', ' + skipped.known + ' already under the rules' : '') + (skipped.on_list ? ', ' + skipped.on_list + ' already on a peak list' : '') + (skipped.protected ? ', ' + skipped.protected + ' protected' : '');
   return { ok: true, mode: 'agent', from: fromDay, to: lastDay, found: rows.length, added: handed.length, handed: handed, skipped: skipped, note: note };
+}
+/* ---- 28 Dec (owner): NEW ITEM APPROVAL ----------------------------------------------------------------------------
+   "The system creates new campaigns on its own, on whatever listing it likes. Every item must come from Management: it looks
+   at the item's current standing (the market data under the row) and approves it, and only then PPC runs on it; what I do not
+   approve never enters a PPC campaign." The gate sits in front of the three paths that make a campaign: the 00:05 hand-over
+   to the revision agent (agent mode), the old Smart + Morning-peak enrolment (smart mode) and the 7 Dec own campaigns for
+   peak-list rows. General Dynamic / General (cost per sale) is not PPC and is untouched. */
+async function adtPpcApprovalGate(env) { try { return (await adtFlag(env, ADTOOL_PPC.approval_gate_key)) !== 'off'; } catch (e) { return true; } }
+/* listings that have a CPC ad of any status but archived in a running campaign, boost campaigns discounted */
+async function adtPpcCpcAnySet(env) {
+  const out = {};
+  try { for (const r of ((await env.DB.prepare("SELECT DISTINCT x.listing_id AS item_id FROM campaign_ads x JOIN campaigns c ON c.account = x.account AND c.campaign_id = x.campaign_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(x.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || x.campaign_id AND pc.value = 'on') LIMIT 20000").all()).results || [])) out[String(r.item_id)] = 1; } catch (e) {}
+  return out;
+}
+async function adtPpcApprovalSet(env, status) {
+  await adtPpcSchema(env);
+  const out = {};
+  try { for (const r of ((await env.DB.prepare('SELECT * FROM adtool_ppc_approval' + (status ? ' WHERE status = ?1' : '') + ' LIMIT 5000').bind(...(status ? [status] : [])).all()).results || [])) out[String(r.item_id)] = r; } catch (e) {}
+  return out;
+}
+const ADTOOL_APV_BORN = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
+/* the listings waiting for a decision: new ones (live inside `days`) with no CPC ad, and open peak-list rows with no CPC ad */
+async function adtPpcApprovalCandidates(env, days) {
+  const since = adtAddDays(ukDate(''), -Math.max(1, Math.min(180, Number(days) || ADTOOL_PPC.approval_days))) + ' 00:00:00';
+  const items = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, i.price, COALESCE(i.image, \'\') AS image, ' + ADTOOL_APV_BORN + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + ADTOOL_APV_BORN + ' >= ?1 ORDER BY born DESC LIMIT 3000').bind(since).all()).results || [];
+  const cpcAny = await adtPpcCpcAnySet(env), out = {}, order = [];
+  for (const r of items) { const id = String(r.item_id); if (REVISION_EXCLUDE_ACCOUNTS.indexOf(String(r.account || '')) >= 0 || cpcAny[id]) continue; out[id] = Object.assign({ source: 'new' }, r); order.push(id); }
+  try {
+    const peak = (await env.DB.prepare("SELECT p.item_id, i.account, i.title, i.price, COALESCE(i.image, '') AS image, " + ADTOOL_APV_BORN + " AS born FROM adtool_peak_items p JOIN items_api i ON i.item_id = p.item_id WHERE p.removed_at = '' AND i.status = 'ACTIVE' LIMIT 2000").all()).results || [];
+    for (const r of peak) { const id = String(r.item_id); if (out[id] || REVISION_EXCLUDE_ACCOUNTS.indexOf(String(r.account || '')) >= 0 || cpcAny[id]) continue; out[id] = Object.assign({ source: 'peak list' }, r); order.push(id); }
+  } catch (e) {}
+  return { by: out, order: order, cpcAny: cpcAny };
+}
+/* at 00:05 (and from the page): every candidate without a row gets a 'pending' row, so the queue is on record */
+async function adtPpcApprovalIntake(env, days) {
+  await adtPpcSchema(env);
+  const c = await adtPpcApprovalCandidates(env, days), have = await adtPpcApprovalSet(env, ''), stmts = [];
+  let added = 0;
+  for (const id of c.order) {
+    if (have[id]) continue;
+    const r = c.by[id];
+    stmts.push(env.DB.prepare("INSERT INTO adtool_ppc_approval (item_id, account, title, live_day, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', datetime('now'), datetime('now')) ON CONFLICT(item_id) DO NOTHING").bind(id, String(r.account || ''), String(r.title || '').slice(0, 120), String(r.born || '').slice(0, 10)));
+    added++;
+  }
+  if (stmts.length) { try { await adtBatch(env, stmts); } catch (e) {} }
+  let pending = 0; try { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM adtool_ppc_approval WHERE status = 'pending'").first(); pending = Number(r && r.n) || 0; } catch (e) {}
+  return { added: added, pending: pending, candidates: c.order.length };
+}
+async function adtPpcApprovalCounts(env) {
+  const out = { pending: 0, approved: 0, built: 0, declined: 0 };
+  try {
+    for (const r of ((await env.DB.prepare('SELECT a.status, CASE WHEN a.status = \'approved\' AND COALESCE(s.stage, \'\') NOT IN (\'\', \'launch\') THEN 1 ELSE 0 END AS built, COUNT(*) AS n FROM adtool_ppc_approval a LEFT JOIN adtool_ppc_items s ON s.item_id = a.item_id GROUP BY a.status, built').all()).results || [])) {
+      const st = String(r.status), n = Number(r.n) || 0;
+      if (st === 'approved' && Number(r.built)) out.built += n; else if (out[st] != null) out[st] += n;
+    }
+  } catch (e) {}
+  return out;
+}
+async function adtPpcApprovalBoard(env, p) {
+  await adtPpcSchema(env);
+  const days = Math.max(7, Math.min(180, Number(p && p.days) || ADTOOL_PPC.approval_days));
+  const c = await adtPpcApprovalCandidates(env, days), apv = await adtPpcApprovalSet(env, '');
+  /* decided rows whose listing fell out of the window (or now has its campaign) still show, so a decision is never lost from view */
+  const ids = c.order.slice();
+  for (const id of Object.keys(apv)) if (!c.by[id]) ids.push(id);
+  const extra = ids.filter(id => !c.by[id]);
+  for (const ch of adtChunks(extra)) { try { for (const r of ((await env.DB.prepare('SELECT i.item_id, i.account, i.title, i.price, COALESCE(i.image, \'\') AS image, ' + ADTOOL_APV_BORN + ' AS born FROM items_api i WHERE i.item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) c.by[String(r.item_id)] = Object.assign({ source: 'decided' }, r); } catch (e) {} }
+  const live = ids.filter(id => c.by[id]);
+  const units = {}, cps = {};
+  const d7 = adtAddDays(ukDate(''), -6), d30 = adtAddDays(ukDate(''), -29);
+  for (const ch of adtChunks(live)) {
+    try { for (const r of ((await env.DB.prepare('SELECT item_id, SUM(CASE WHEN local_date >= ?1 THEN 1 ELSE 0 END) AS u7, COUNT(*) AS u30 FROM adtool_orders WHERE local_date >= ?2 AND status <> \'CANCELLED\' AND item_id IN ' + adtInList(ch, 2) + ' GROUP BY item_id').bind(d7, d30, ...ch).all()).results || [])) units[String(r.item_id)] = { u7: Number(r.u7) || 0, u30: Number(r.u30) || 0 }; } catch (e) {}
+    try { for (const r of ((await env.DB.prepare("SELECT x.listing_id AS item_id, c.name FROM campaign_ads x JOIN campaigns c ON c.account = x.account AND c.campaign_id = x.campaign_id WHERE c.funding_model <> 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(x.ad_status, '') <> 'ARCHIVED' AND x.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) (cps[String(r.item_id)] = cps[String(r.item_id)] || []).push(String(r.name || '')); } catch (e) {}
+  }
+  const states = live.length ? await adtPpcStates(env, live) : {}, PR = await adtPpcProtected(env), bl = await adtCpcBlacklistSet(env);
+  const rows = live.map(id => {
+    const r = c.by[id], a = apv[id] || null, st = states[id] || null, stage = st ? String(st.stage || '') : '';
+    return {
+      item_id: id, account: String(r.account || ''), title: String(r.title || ''), price: r.price == null ? null : Number(r.price), image: String(r.image || ''),
+      live_day: String(r.born || '').slice(0, 10), source: String(r.source || 'new'),
+      status: a ? String(a.status || 'pending') : 'pending', decided_by: a ? String(a.decided_by || '') : '', decided_at: a ? String(a.decided_at || '') : '', note: a ? String(a.note || '') : '',
+      handed_at: a ? String(a.handed_at || '') : '', stage: stage, own_campaign_id: st ? String(st.own_campaign_id || '') : '',
+      built: !!(a && String(a.status) === 'approved' && stage && stage !== 'launch'),
+      units7: units[id] ? units[id].u7 : 0, units30: units[id] ? units[id].u30 : 0, cps: cps[id] || [], protected: !!PR[id], blacklisted: !!bl[id],
+    };
+  });
+  const counts = { pending: 0, approved: 0, built: 0, declined: 0 };
+  for (const r of rows) { if (r.built) counts.built++; else if (counts[r.status] != null) counts[r.status]++; }
+  return { days: days, gate_on: await adtPpcApprovalGate(env), rows: rows, counts: counts, computed_at: new Date().toISOString() };
+}
+async function adtPpcApprovalDecide(env, p, user) {
+  await adtPpcSchema(env);
+  const id = String((p && p.item_id) || '').replace(/[^0-9]/g, ''), decision = String((p && p.decision) || '').toLowerCase();
+  if (!id) throw new Error('SAY: which listing?');
+  const status = decision === 'approve' ? 'approved' : decision === 'decline' ? 'declined' : decision === 'pending' ? 'pending' : '';
+  if (!status) throw new Error('SAY: the decision is approve, decline or pending');
+  const who = String((user && (user.name || user.email)) || 'a person'), note = String((p && p.note) || '').slice(0, 300);
+  const it = await env.DB.prepare('SELECT item_id, account, title, ' + ADTOOL_APV_BORN + ' AS born FROM items_api i WHERE item_id = ?1').bind(id).first();
+  if (!it) throw new Error('SAY: that listing is not on the listing map');
+  if (REVISION_EXCLUDE_ACCOUNTS.indexOf(String(it.account || '')) >= 0) throw new Error('SAY: ' + it.account + ' is a hand-worked account: no rule makes campaigns there');
+  await env.DB.prepare("INSERT INTO adtool_ppc_approval (item_id, account, title, live_day, status, decided_by, decided_at, note, handed_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, datetime('now'), ?7, '', datetime('now'), datetime('now')) ON CONFLICT(item_id) DO UPDATE SET status = excluded.status, decided_by = excluded.decided_by, decided_at = excluded.decided_at, note = excluded.note, handed_at = CASE WHEN excluded.status = 'approved' THEN adtool_ppc_approval.handed_at ELSE '' END, updated_at = datetime('now')")
+    .bind(id, String(it.account || ''), String(it.title || '').slice(0, 120), String(it.born || '').slice(0, 10), status, who, note).run();
+  const stmts = [];
+  if (status !== 'approved') {
+    /* a listing already handed to the agent (stage launch, nothing built yet) is taken back; a built campaign is left alone */
+    try {
+      const st = (await adtPpcStates(env, [id]))[id];
+      if (st && String(st.stage || '') === 'launch') {
+        stmts.push(adtPpcStateStmt(env, id, { stage: '', stage_since: adtUtcStamp(Date.now()), stage_reason: (status === 'declined' ? 'disapproved' : 'back to awaiting approval') + ' by Management on New item approval: the hand-over is withdrawn' }));
+        stmts.push(env.DB.prepare("UPDATE adtool_ppc_revisions SET status = 'cancelled', note = substr(COALESCE(note, '') || ' | withdrawn by Management (New item approval)', 1, 400) WHERE item_id = ?1 AND stage = 'launch' AND status = 'due'").bind(id));
+      }
+    } catch (e) {}
+  }
+  stmts.push(adtPpcEventStmt(env, { item_id: id, account: String(it.account || ''), rule: 'R1', event: 'approval', reason: (status === 'approved' ? 'approved by Management on New item approval: handed to the revision agent at 00:05, live in the next 09-13 window' : status === 'declined' ? 'disapproved by Management on New item approval: no PPC campaign' : 'back to awaiting approval') + ' (' + who + ')' + (note ? ': ' + note : ''), sent: 0, http_status: 0, mode: 'hand' }));
+  stmts.push(env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, 'ADTOOL_PPC_APPROVAL', ?2, '', ?3, datetime('now'))").bind(who, id, status + (note ? ' · ' + note : '')));
+  try { await adtBatch(env, stmts); } catch (e) {}
+  const row = await env.DB.prepare('SELECT * FROM adtool_ppc_approval WHERE item_id = ?1').bind(id).first();
+  return { ok: true, row: Object.assign({ item_id: id, built: false }, row || {}), counts: await adtPpcApprovalCounts(env) };
 }
 /* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY ----------------------
    "Every new listing made live: first put it in its own individual campaign, at most five pounds a
@@ -18893,6 +19036,8 @@ async function adtPeakOwnCampaigns(env, opts) {
   if (!dry && (await adtFlag(env, 'adtool_job_peakown')) !== 'on') return { ok: true, ran: false, note: 'own campaigns are switched off (adtool_job_peakown)' };
   const cands = await adtPeakOwnCandidates(env, only);
   const bl = await adtCpcBlacklistSet(env);
+  /* 28 Dec (owner): NEW ITEM APPROVAL — no own campaign for a listing Management has not approved while the gate is on */
+  const apvOn = await adtPpcApprovalGate(env), apvOk = apvOn ? await adtPpcApprovalSet(env, 'approved') : null;
   const switches = await adtPeakLiveSwitches(env);
   /* 20 Dec (owner, PPC Final Rules, Rule 1): £3 a day once that rule is on; and a listing the rules hold gets no campaign */
   let ownBudget = ADTOOL_PEAK_OWN_BUDGET, ppcHoldO = {};
@@ -18911,6 +19056,7 @@ async function adtPeakOwnCampaigns(env, opts) {
     if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) why = 'hand-worked account';
     else if (ppcHoldO[id]) why = 'the PPC rules hold it: ' + String(ppcHoldO[id].reason || ppcHoldO[id].kind);
     else if (bl[id]) why = 'CPC blacklisted';
+    else if (apvOn && !apvOk[id]) why = 'awaiting Management\u2019s approval on New item approval: no campaign is made before it';
     else if (String(r.status || '').toUpperCase() !== 'ACTIVE') why = 'eBay does not show it as active (' + (r.status || 'not read') + ')';
     else if (!switches[acct]) why = 'this account\u2019s live switch is off, so nothing could pause the ad outside its hours';
     else if (prev && String(prev.step || '') === 'done') {
@@ -29426,6 +29572,10 @@ const ADTOOL_PPC = {
      opening run reads from eBay itself for the picture of midnight, and how long it may spend doing so. */
   day_start_hour: 6, night_pause_hm: '00:01', night_restore_hm: '07:01', quiet_from_hour: 24, quiet_to_hour: 7, night_label: 'midnight',
   night_truth_reads: 400, night_truth_ms: 90000,
+  /* 28 Dec (owner): NEW ITEM APPROVAL — no new listing gets a PPC campaign until Management approves it on the page (the gate
+     is on unless the key reads 'off'); the page lists listings live in the last approval_days. dup_check_reads: desk campaigns
+     the quarter-hour duplication check reads from eBay itself in one run. */
+  approval_gate_key: 'adtool_ppc_approval_gate', approval_days: 30, dup_check_reads: 60,
   readings_peak_min: 5, readings_quiet_min: 15, send_cap_per_account_day: 2000,
   /* Rule 18 (owner, 23 Dec): the bid a keyword or a per-item Smart campaign earns over kw_days, highest band first */
   kw_days: 7, kw_bands: [[5, '0.25'], [4, '0.20'], [3, '0.15'], [0, '0.10']], kw_cps_gbp: 2, kw_min_spend_down_gbp: 1, kw_step_hours: 24,
@@ -29713,6 +29863,9 @@ async function adtPpcSchema(env) {
     /* 22 Dec (owner, after the rules paused his Rugged case): THE PROTECTED LIST — the top sellers of the last days and
        months, computed from the order book every hour, plus any listing named by hand; NO rule touches a protected item */
     "CREATE TABLE IF NOT EXISTS adtool_ppc_protect (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', why TEXT DEFAULT '', orders_7d INTEGER DEFAULT 0, orders_30d INTEGER DEFAULT 0, orders_60d INTEGER DEFAULT 0, source TEXT DEFAULT 'auto', added_by TEXT DEFAULT '', added_at TEXT, removed_at TEXT DEFAULT '', updated_at TEXT)",
+    /* 28 Dec (owner): NEW ITEM APPROVAL — Management's word on every new listing before any PPC campaign is built for it */
+    "CREATE TABLE IF NOT EXISTS adtool_ppc_approval (item_id TEXT PRIMARY KEY, account TEXT DEFAULT '', title TEXT DEFAULT '', live_day TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT DEFAULT '', decided_at TEXT DEFAULT '', note TEXT DEFAULT '', handed_at TEXT DEFAULT '', created_at TEXT DEFAULT '', updated_at TEXT DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS idx_adtppc_apv_status ON adtool_ppc_approval(status, account)',
   ]);
   ADTOOL_PPC_DDL_DONE = true;
 }
@@ -30530,6 +30683,46 @@ async function adtoolPpcTick(env) {
     try { await env.DB.prepare("INSERT INTO portal_config (key, value, updated_at) VALUES ('adtool_ppc_tick_seen', ?1, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = ?1, updated_at = datetime('now')").bind(last).run(); } catch (e) {}
     await adtJobEnd(env, 'adtoolPpcTick', t, r.decisions ? r.decisions.length : 0, 'ok', (r.note || 'nothing') + ' · reading ' + last.slice(11, 19));
   } catch (e) { await adtJobEnd(env, 'adtoolPpcTick', t, 0, 'error', String(e && e.message || e)); throw e; }
+}
+/* ---- 28 Dec (owner: "the system is not updating the duplication on time; from now it checks on time") ----------------
+   Every quarter hour the desk campaigns (two or more listings on the mirror; the per-item Smart campaigns hold one ad each)
+   are read from eBay itself and the mirror's ad rows are set to eBay's word — status, governing ad record, record count,
+   read time — so the Duplication section, the Where rows and the hourly doubles rule all work from a reading minutes old
+   instead of hours. Oldest-read campaigns first, dup_check_reads a run. Reads only: nothing is sent to eBay here. */
+async function adtDupCheckRun(env, O) {
+  const camps = (await env.DB.prepare("SELECT x.account, x.campaign_id, COUNT(*) AS n, MIN(COALESCE(x.synced_at, '')) AS oldest FROM campaign_ads x JOIN campaigns c ON c.account = x.account AND c.campaign_id = x.campaign_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND COALESCE(x.ad_status, '') <> 'ARCHIVED' GROUP BY x.account, x.campaign_id HAVING COUNT(*) >= 2 ORDER BY oldest LIMIT 400").all()).results || [];
+  const list = camps.filter(c => REVISION_EXCLUDE_ACCOUNTS.indexOf(String(c.account || '')) < 0).slice(0, ADTOOL_PPC.dup_check_reads);
+  const toks = {}, fixes = [], out = { desk_campaigns: camps.length, read: 0, failed: 0, ads: 0, corrected: 0, doubles: 0 }, t0 = Date.now();
+  for (const c of list) {
+    if (Date.now() - t0 > 60000) { out.out_of_time = (out.out_of_time || 0) + 1; continue; }
+    const acct = String(c.account), cid = String(c.campaign_id);
+    try {
+      if (!toks[acct]) toks[acct] = await ebayAccessToken(env, acct);
+      const got = await adsFetchAdList(toks[acct], acct, cid, null);
+      if (!got || !got.ok) { out.failed++; continue; }
+      out.read++;
+      const mirror = (await env.DB.prepare('SELECT listing_id, ad_status, ad_id FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2').bind(acct, cid).all()).results || [];
+      const by = adGroupAdsByListing(got.ads);
+      for (const m of mirror) {
+        const lid = String(m.listing_id), pick = adPickLiveAd(by[lid]); out.ads++;
+        if (!pick) continue;
+        if (String(pick.st) !== String(m.ad_status || '') || String(pick.ad_id) !== String(m.ad_id || '')) { out.corrected++; fixes.push(env.DB.prepare("UPDATE campaign_ads SET ad_status = ?4, ad_id = ?5, ad_records = ?6, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(acct, cid, lid, pick.st, pick.ad_id, pick.records)); }
+        else fixes.push(env.DB.prepare("UPDATE campaign_ads SET ad_records = ?4, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(acct, cid, lid, pick.records));
+      }
+    } catch (e) { out.failed++; }
+  }
+  if (fixes.length) { try { await adtBatch(env, fixes); } catch (e) { out.write_failed = true; } }
+  try { const d = await env.DB.prepare("SELECT COUNT(*) AS n FROM (SELECT x.listing_id FROM campaign_ads x JOIN campaigns c ON c.account = x.account AND c.campaign_id = x.campaign_id WHERE c.funding_model = 'COST_PER_CLICK' AND (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON') AND x.ad_status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || x.campaign_id AND pc.value = 'on') GROUP BY x.listing_id HAVING COUNT(DISTINCT x.campaign_id) >= 2)").first(); out.doubles = Number(d && d.n) || 0; } catch (e) {}
+  try { HOTMEM.delete('campaignWatch'); } catch (e) {}
+  out.ms = Date.now() - t0;
+  out.note = 'eBay read for ' + out.read + ' of ' + out.desk_campaigns + ' desk campaigns (' + out.ads + ' ads, ' + out.corrected + ' mirror rows corrected' + (out.failed ? ', ' + out.failed + ' reads failed' : '') + (out.out_of_time ? ', ' + out.out_of_time + ' left for the next run' : '') + '); ' + out.doubles + ' listing' + (out.doubles === 1 ? '' : 's') + ' live in two or more CPC campaigns now';
+  return out;
+}
+async function adtoolDupCheck(env) {
+  if ((await adtFlag(env, 'adtool_page_peak')) !== 'on') return;
+  const t = await adtJobStart(env, 'adtoolDupCheck');
+  try { const r = await adtDupCheckRun(env, {}); await adtJobEnd(env, 'adtoolDupCheck', t, r.corrected, 'ok', r.note); try { await ctx_setSync(env, 'adtoolDupCheck', '', r.note + ' @' + new Date().toISOString()); } catch (e) {} }
+  catch (e) { await adtJobEnd(env, 'adtoolDupCheck', t, 0, 'error', String(e && e.message || e)); throw e; }
 }
 /* ---- 28 Dec (owner: "respect management's decision"): THE PICTURE OF MIDNIGHT FROM EBAY ITSELF ----------------------------
    For every desk campaign in the night's list (two or more listings on the mirror — scaling, top-listings, SQR and boost campaigns;
@@ -53071,7 +53264,7 @@ const ROUTES = {
            advertises (14 Nov): run by hand it reads every watched account at once */
         adsItemsWatched,
         /* 20 Dec (owner, PPC Final Rules): the rules' own jobs, runnable by hand */
-        adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, adtoolKwLadder,
+        adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, adtoolKwLadder, adtoolDupCheck,
         orderCostsFast,
         /* 23 Nov: the five-minute warm of the pages people have open, run by hand to time it */
         adtoolPagesWarm,
@@ -58004,7 +58197,7 @@ const ROUTES = {
      fires on its own, and the '@lock' lease keeps a forced run from racing a real tick. */
   runJobNow: {
     auth: 'mgmt', fn: async (p, ctx) => {
-      const jobs = { orderCostsFast, listingSync, orderSync, adsSync, adsItems, adsItemsWatched, adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, adtoolKwLadder, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, csStepInCron, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
+      const jobs = { orderCostsFast, listingSync, orderSync, adsSync, adsItems, adsItemsWatched, adtoolPpcTick, adtoolPpcNight, adtoolPpcDawn, adtoolPpcHourly, adtoolPpcDayReport, adtoolKwLadder, adtoolDupCheck, rollups, rollupsWide, backup, adsReportKick, adsReportPoll, csSync, violationsSync, autoMsgScan, autoMsgSend, standardsSync, financeSync, itemStats, cpcAudit, statusRefresh, adsIntraday, trafficSync, trafficNow, cpcRevisionWatch, alertAckWatch, uncampaignedDigest, darkAccountWatch, supplierLinkFill, noSupplierScan, policyScan, selfTestJob, nightlyCatchup, marketingSync, feedbackSync, returnsSheetFeed, csStepInCron, securitySweep, processWatch, sleepWatch, trackingBackfill, truthTier1, truthTier3, openSync, signalReeval, truthAlertSweep, ladderWatch, adtoolRollups, adtoolRollupsCatchup, adtoolRollupOwedSeed, adtoolRollupsFull, adtoolTruth, adtoolRegisterSeed, adtoolListingsRefresh, adtoolProfiles, adtoolForecast, adtoolAlerts, adtoolReport, adtoolRoas, adtoolAlertsFixtureCheck, adtoolDecisions, adtoolDecisionsBoundary, adtoolDecisionScore, adtoolCarry, adtoolAnalyst, adtoolApply, adtoolApplyPreflight, adtoolResume, adtoolPeakSwitch, adtoolPeakPlan };
       const fn = jobs[String(p.job || '')];
       if (!fn) throw new Error('SAY: unknown job — one of ' + Object.keys(jobs).join(', '));
       await runJob(ctx.env, fn);

@@ -53,4 +53,9 @@ backup or a money rule changes, it changes in the same commit.
   exactly as it stood (Rule 16/17, 23 Dec); the picture of midnight is read from eBay itself for the desk campaigns. **A pause a person
   makes** (on eBay, or with the Pause / Remove buttons, written as decision `hand`) **is management's**: the dawn, the protected-list
   refresh and the peak switch never undo it (28 Dec). **Rule 18** moves keyword and per-item Smart max-CPC bids by 7-day ROAS once switched on.
+- **New item approval (28 Dec):** no new listing gets a PPC campaign until Management approves it on the New item approval page
+  (`adtool_ppc_approval`, gate key `adtool_ppc_approval_gate`, on unless 'off'). The 00:05 hand-over, the Smart enrolment and the
+  7 Dec own campaigns all take approved listings only; disapproved ones never enter PPC (General Dynamic / General untouched).
+- **The duplication check (28 Dec):** `adtoolDupCheck` every quarter hour (`12-59/15`) reads eBay itself for the desk campaigns
+  (two or more listings) and sets the mirror's ad rows to eBay's word; reads only.
 - The agent's standing prescript: `M98M-Advertising-Tool-handover/switch-on-2026-12-21/REVISION-AGENT-PRESCRIPT-v2.md` (not in the repo).

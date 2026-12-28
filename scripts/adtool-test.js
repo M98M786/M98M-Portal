@@ -2218,7 +2218,7 @@ function run(argv) {
     const allowlist = /ad_campaign\\\/\\d\+\\\/bulk_update_ads_status_by_listing_id\$\//.test(src);
     return bulk.length === 3 && allowlist && !/ad_campaign\/' \+ encodeURIComponent\(cid\) \+ '\/ad'[\s\S]{0,120}method/.test(src) && posts.length <= 2;
   })(), [(src.match(/bulk_update_ads_status_by_listing_id/g) || []).length]);
-  t('hard rule: the repair pass and the probe both go through the one read-only ad reader', (() => { const uses = (src.match(/adsFetchAdList\(/g) || []).length; return uses === 6 && /async function adsFetchAdList\(tok, acct, cid, budget\)/.test(src); })()   /* 28 Dec: the sixth is the night's picture of midnight (adtPpcNightEbayTruth) */, (src.match(/adsFetchAdList\(/g) || []).length);
+  t('hard rule: the repair pass and the probe both go through the one read-only ad reader', (() => { const uses = (src.match(/adsFetchAdList\(/g) || []).length; return uses === 7 && /async function adsFetchAdList\(tok, acct, cid, budget\)/.test(src); })()   /* 28 Dec: the sixth is the night's picture of midnight (adtPpcNightEbayTruth), the seventh the quarter-hour duplication check (adtDupCheckRun) */, (src.match(/adsFetchAdList\(/g) || []).length);
   t('hard rule: the money read uses the spend already held per day and never adds a click fee on top of it, and never reads impressions', (() => { const rp = src.slice(src.indexOf('async function adsItems(env) {'), src.indexOf('/* The safety net for the dedicated cron slot')); return /SUM\(spend\) AS sp/.test(rp) && !/impressions/.test(rp) && !/cpc_spend/.test(rp); })(), null);
 
 
@@ -10129,6 +10129,27 @@ function run(argv) {
       P.own_budget_gbp === '3.00' && P.morning_hours === '09-13' && P.evening_hours === '17-22' && P.day_start_hour === 6 && P.night_pause_hm === '00:01' && P.night_restore_hm === '07:01' && P.quiet_from_hour === 24 && P.quiet_to_hour === 7 && P.night_label === 'midnight' && P.night_truth_reads === 400 && P.night_truth_ms === 90000 && P.readings_peak_min === 5 && P.readings_quiet_min === 15 &&
       P.kw_days === 7 && JSON.stringify(P.kw_bands) === '[[5,"0.25"],[4,"0.20"],[3,"0.15"],[0,"0.10"]]' && P.kw_cps_gbp === 2 && P.kw_min_spend_down_gbp === 1 && P.kw_step_hours === 24 && P.kw_run_from_hour === 6 && P.kw_run_to_hour === 21 && P.kw_pull_every_hours === 2 && P.kw_cap_run === 400 && P.kw_cpc_cap_run === 60 && P.kw_smart_floor === '0.20' && P.night_all === true && P.night_requests_per_run === 300 && P.dawn_requests_per_run === 300 && P.dawn_verify_per_run === 250 && P.launch_mode_key === 'adtool_ppc_launch_mode' && P.launch_budget_gbp === '3.00' && P.launch_live_window === '09-13' && P.allday_new_hours === '07-00' && F.adtPpcNextStage('launch', 'back') === 'new1' && F.adtPpcHoldOf({ stage: 'launch' }, null).kind === 'launch';
   })(), F.ADTOOL_PPC);
+  t('new item approval (owner, 28 Dec; real source): the approval table is in the rules\' schema, the gate reads one key, the 00:05 hand-over takes approved listings only and marks them handed, the Smart enrolment and the own campaigns obey the gate, the two doors exist with Management on the decision, and the board calls eBay nowhere', (() => {
+    const ddl = /CREATE TABLE IF NOT EXISTS adtool_ppc_approval \(item_id TEXT PRIMARY KEY/.test(src) && /approval_gate_key: 'adtool_ppc_approval_gate', approval_days: 30, dup_check_reads: 60,/.test(src);
+    const gate = /async function adtPpcApprovalGate\(env\) \{ try \{ return \(await adtFlag\(env, ADTOOL_PPC\.approval_gate_key\)\) !== 'off'; \}/.test(src);
+    const hand = src.slice(src.indexOf('async function adtPpcLaunchHandover(env, opts) {'), src.indexOf('/* ---- 28 Dec (owner): NEW ITEM APPROVAL ---'));
+    const h = /const gateOn = await adtPpcApprovalGate\(env\), intake = gateOn \? await adtPpcApprovalIntake\(env, 14\) : null;/.test(hand) && /FROM adtool_ppc_approval a JOIN items_api i ON i\.item_id = a\.item_id WHERE a\.status = 'approved' AND COALESCE\(a\.handed_at, ''\) = ''/.test(hand) && /UPDATE adtool_ppc_approval SET handed_at = datetime\('now'\)/.test(hand);
+    const enrol = src.slice(src.indexOf('async function adtPeakEnrolNewListings(env, opts) {'), src.indexOf('/* 11 Dec (owner, in Urdu): "the morning peak time'));
+    const e = /if \(await adtPpcApprovalGate\(env\)\) \{ const ok = await adtPpcApprovalSet\(env, 'approved'\); rows = rows\.filter\(r => ok\[String\(r\.item_id\)\]\); \}/.test(enrol);
+    const own = src.slice(src.indexOf('async function adtPeakOwnCampaigns(env, opts) {'), src.indexOf('async function adtPeakOwnCampaigns(env, opts) {') + 6000);
+    const o = /const apvOn = await adtPpcApprovalGate\(env\), apvOk = apvOn \? await adtPpcApprovalSet\(env, 'approved'\) : null;/.test(own) && /else if \(apvOn && !apvOk\[id\]\) why = 'awaiting Management/.test(own);
+    const doors = /adtoolApprovalBoard: \{\s*auth: 'any'/.test(src) && /adtoolApprovalDecide: \{\s*auth: 'any', fn: async \(p, ctx\) => \{\s*if \(\['Management', 'Ops Head'\]\.indexOf\(ctx\.user\.role\) < 0 && !ctx\.user\.super\) throw new AuthError\('auth'\);/.test(src);
+    const blk = src.slice(src.indexOf('async function adtPpcApprovalGate(env)'), src.indexOf('/* ---- 7 Dec (owner): EVERY LISTING ON THE PEAK LIST GETS AN AD THAT CAN PLAY'));
+    const noEbay = !!blk && !/api\.ebay\.com|await fetch\(|ebayAccessToken/.test(blk);
+    return ddl && gate && h && e && o && doors && noEbay;
+  })(), 'ddl/gate/handover/enrol/own/doors/no-ebay');
+  t('duplication check (owner, 28 Dec; real source): every quarter hour the desk campaigns (two or more mirror ads) are read from eBay itself through the one ad reader, the mirror rows take eBay\'s status, record and read time, nothing is sent, the job is registered in both registries and its slot is in the cron map', (() => {
+    const b = src.slice(src.indexOf('async function adtDupCheckRun(env, O) {'), src.indexOf('async function adtoolDupCheck(env) {'));
+    const reads = /HAVING COUNT\(\*\) >= 2 ORDER BY oldest LIMIT 400/.test(b) && /\.slice\(0, ADTOOL_PPC\.dup_check_reads\)/.test(b) && /const got = await adsFetchAdList\(toks\[acct\], acct, cid, null\);/.test(b) && /adPickLiveAd\(by\[lid\]\)/.test(b);
+    const writes = /UPDATE campaign_ads SET ad_status = \?4, ad_id = \?5, ad_records = \?6, synced_at = datetime\('now'\)/.test(b) && !/method: 'POST'|adStatus|bulk_update/.test(b);
+    const reg = (src.match(/adtoolKwLadder, adtoolDupCheck,/g) || []).length === 2 && /'12-59\/15 \* \* \* \*': \[adtoolDupCheck\]/.test(src);
+    return reads && writes && reg;
+  })(), 'reads/writes/registry');
   t('midnight night (owner, 28 Dec; real source): the night opens at 00:01 UK and is keyed by the evening\'s date, the picture of midnight is read from eBay itself for the desk campaigns before anything is sent, the changes report composes yesterday at 00:41, and the hourly sweep names midnight', (() => {
     const i = src.indexOf('async function adtPpcNightPlan(env, opts) {'), j = src.indexOf('async function adtPpcNightOwed(env, night) {');
     const night = i > 0 && j > i ? src.slice(i, j) : '';
