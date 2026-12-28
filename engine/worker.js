@@ -251,7 +251,7 @@ function cronMap() {
        (the roll-up catch-up's minute, held free by test). Ten minutes, not five: eBay's eligible list moves as
        buyers watch, a buyer waits minutes for an offer either way, and the tick costs eight eBay reads even when
        nothing is eligible. A tick that finds nothing writes no job row (see offersAutoTick). */
-    '4-59/10 * * * *': [offersAutoTick],
+    '4-59/10 * * * *': [offersAutoTick, hiApiRound],   /* 28 Dec: Hunting Intelligence's picture searches through the AliExpress connection */
     /* The price pulse keeps a clock, not a workload: most ticks it reads one bounded SELECT and
        stamps nothing. It still gets an invocation of its own because it is the job built to one day
        write to eBay — prices and campaign membership both — and the law of this map is that such a
@@ -1478,6 +1478,18 @@ async function aeAny(env) {
   if (!a) throw new Error('SAY: no AliExpress account is connected: Management opens AliExpress connection and presses Connect');
   return a;
 }
+/* the account that answers, or null while none is connected: the old readers work only then (28 Dec 2026) */
+async function aeOn(env) { try { return await aeAny(env); } catch (e) { return null; } }
+/* one product for a standing watch. "Not there" and "does not deliver to the UK" stop work on a listing, so each is
+   asked a second time, afresh, before it is believed. { exists: null } = AliExpress gave no answer. */
+async function aeWatchRead(env, pid, a) {
+  try {
+    let f = await aeRead(env, pid, { a });
+    if (!f.exists || !f.on_sale || f.ship_uk === false) { await new Promise(r => setTimeout(r, 1500)); f = await aeRead(env, pid, { a, fresh: true }); }
+    return f;
+  } catch (e) { return { pid, exists: null, say: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140) }; }
+}
+function aeRange(f) { return f.price === null || f.price === undefined ? '' : '\u00a3' + f.price.toFixed(2) + (f.price_to > f.price ? ' \u2013 \u00a3' + f.price_to.toFixed(2) : ''); }
 /* UK delivery of one option. list = the ways it can come; [] = AliExpress says it does not deliver to the UK (its code 505);
    null = AliExpress did not answer that question (it allows few questions a second about one product, its code 508), which
    is never shown as "no delivery". */
@@ -2626,12 +2638,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-27.1';   // 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-28.1';   // 28 Dec: hi_supplier_cands.read_at (when AliExpress last gave its price). Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '421-1bd4fae9';
+const ADTOOL_SCHEMA_DDL_HASH = '422-18928734';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -3790,6 +3802,35 @@ async function splFileReads(env, reads) {
   HOTMEM.delete('spl:board');
   return Object.assign(out, { at: now });
 }
+/* the alternatives found for a listing with no live supplier: every one that was read, the ones that pass the bar first */
+async function splFileAlts(env, item, cands, searched) {
+  await ensureSupplierLinkSchema(env);
+  item = String(item || ''); if (!item) throw new Error('SAY: item_id');
+  cands = Array.isArray(cands) ? cands.slice(0, 40) : [];
+  const now = new Date().toISOString();
+  const own = await env.DB.prepare('SELECT pid FROM supplier_links WHERE item_id = ?1').bind(item).all().catch(() => ({ results: [] }));
+  const ownPids = {}; for (const o of (own.results || [])) ownPids[o.pid] = 1;
+  const q = env.DB.prepare("INSERT INTO supplier_alts (item_id, pid, url, src, title, page_exists, ship_uk, qty, price, rating, reviews, sold, sold_plus, store, store_fb, choice, free_ship, delivery, passes, note, found_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) " +
+    "ON CONFLICT(item_id, pid) DO UPDATE SET url=excluded.url, src=excluded.src, title=excluded.title, page_exists=excluded.page_exists, ship_uk=excluded.ship_uk, qty=excluded.qty, price=excluded.price, rating=excluded.rating, reviews=excluded.reviews, sold=excluded.sold, sold_plus=excluded.sold_plus, store=excluded.store, store_fb=excluded.store_fb, choice=excluded.choice, free_ship=excluded.free_ship, delivery=excluded.delivery, passes=excluded.passes, note=excluded.note, found_at=excluded.found_at");
+  const stmts = []; let passes = 0;
+  const tri = (v) => v === true ? 1 : v === false ? 0 : -1, n = (v) => (v == null || !isFinite(Number(v))) ? 0 : Number(v);
+  for (const c of cands) {
+    const pid = String(c.pid || '').replace(/\D/g, ''); if (!pid || ownPids[pid]) continue;
+    if (c.passes) passes++;
+    stmts.push(q.bind(item, pid, 'https://www.aliexpress.com/item/' + pid + '.html', String(c.src || '').slice(0, 40), String(c.title || '').slice(0, 160), tri(c.exists), tri(c.ship_uk), c.qty == null ? -1 : n(c.qty), String(c.price || '').slice(0, 30),
+      n(c.rating), n(c.reviews), n(c.sold), c.sold_plus ? 1 : 0, String(c.store || '').slice(0, 80), n(c.store_fb), c.choice ? 1 : 0, c.free_ship ? 1 : 0, String(c.delivery || '').slice(0, 60), c.passes ? 1 : 0, String(c.note || '').slice(0, 200), now));
+  }
+  /* an empty hunt still leaves a mark, so the same listing is not hunted again for 3 days */
+  if (!stmts.length) stmts.push(q.bind(item, '0', '', 'none', 'no candidate read', -1, -1, -1, '', 0, 0, 0, 0, '', 0, 0, 0, '', 0, 'searched ' + (Number(searched) || 0) + ' candidates, none could be read', now));
+  for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+  if (passes) {
+    const it = await env.DB.prepare('SELECT account, title, d28 FROM supplier_items WHERE item_id = ?1').bind(item).first().catch(() => null);
+    const t = (it && it.title) || item;
+    await notifyRole(env, 'Management', 'Alternative supplier found: ' + String(t).slice(0, 60), (it ? it.account + ' · ' : '') + '"' + String(t).slice(0, 90) + '" (' + item + '): the reader found ' + passes + ' AliExpress supplier' + (passes === 1 ? '' : 's') + ' that pass the bar (rating 4.9+, 5,000+ sold, 500+ reviews, ships to the UK). Open Supplier problems on eBay Live Tracking to pick one.', 'engine:supalt:' + item + ':' + now.slice(0, 10));
+  }
+  HOTMEM.delete('spl:board');
+  return { filed: stmts.length, passes, at: now };
+}
 /* the listings whose supplier is gone and that have no fresh set of alternatives (none, or older than 3 days) — what the reader hunts for */
 async function splAltItems(env, limit, onlyItem) {
   const rs = await env.DB.prepare(
@@ -3947,6 +3988,42 @@ async function splApply(env, row, read, by, extra) {
   if (back) await splNotifyBack(env, row.item_id, row.slot, backQty >= 0 ? backQty : null, by);
   return { state, back };
 }
+/* 28 Dec 2026 (owner: every page's AliExpress data from the one source): while an AliExpress account is connected the links
+   are read through AliExpress's own connection, and its word is the judge (it says the product, its stock and whether it
+   comes to the UK). The office Chrome then gets an empty queue. Never read first, then dead links every 2 hours, then
+   every link once a day; the best sellers first. */
+async function splApiWatch(env, a, limit) {
+  const t0 = Date.now(), h2 = new Date(t0 - 2 * 3600000).toISOString(), d1 = new Date(t0 - 24 * 3600000).toISOString(), started = new Date(t0).toISOString();
+  const rows = (await env.DB.prepare(
+    "SELECT l.item_id, l.slot, l.pid FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id WHERE l.pid != '' AND (l.eyes_at = '' OR (l.eyes_at < ?1 AND l.state IN ('gone','nouk','blocked','error','')) OR l.eyes_at < ?2) " +
+    "ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, CASE WHEN l.eyes_at = '' AND l.eyes_note LIKE 'not read%' THEN l.eyes_note ELSE '' END, i.d28 DESC, l.eyes_at LIMIT ?3").bind(h2, d1, limit).all()).results || [];
+  const out = { read: 0, applied: 0, back: 0, unclear: 0, alts: 0, due: rows.length }; let bad = 0;
+  for (let i = 0; i < rows.length && Date.now() - t0 < 150000; i += 5) {
+    const part = rows.slice(i, i + 5), got = {}, pids = [...new Set(part.map(r => r.pid))];
+    await Promise.all(pids.map(async p => { got[p] = await aeWatchRead(env, p, a); }));
+    const r = await splFileReads(env, part.map(l => { const f = got[l.pid], on = f.exists === true && f.on_sale;
+      return { item_id: l.item_id, slot: l.slot, exists: f.exists === null ? null : on, ship_uk: on ? f.ship_uk : null, qty: on ? f.stock : null, price: on ? aeRange(f) : '', title: f.title || '',
+        note: f.exists === null ? f.say : !f.exists ? 'AliExpress no longer has this product' : !f.on_sale ? 'taken off sale by the seller' : f.ship_uk === false ? 'AliExpress does not deliver it to the UK' : 'AliExpress',
+        meta: on ? { rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store, delivery: f.ship_uk ? haSupShip(f) : '', ship: f.ship, sku_n: f.options, by: 'api' } : null }; }));
+    out.read += part.length; out.applied += r.applied; out.back += r.back; out.unclear += r.unclear;
+    bad = r.unclear === part.length ? bad + 1 : 0; if (bad >= 3) { out.stopped = 'AliExpress did not answer 15 links in a row; the next round goes on'; break; }
+  }
+  /* a listing with no live supplier left: the same product by its own eBay photo, one a round */
+  if (!out.stopped) for (const it of await splAltItems(env, 1)) {
+    const img = await env.DB.prepare('SELECT image FROM supplier_items WHERE item_id = ?1').bind(it.item_id).first().catch(() => null);
+    if (!img || !img.image) continue;
+    const s = await haSupFind(env, img.image, '').catch(() => null); if (!s || s.failed) continue;
+    const r = await splFileAlts(env, it.item_id, s.same.map(f => ({ pid: f.pid, src: 'same photo', title: f.title, exists: f.exists, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store,
+      free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', passes: f.ship_uk === true && f.stock > 0 && f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500, note: f.why || '' })), s.seen || 0);
+    out.alts += r.filed;
+  }
+  try {
+    await env.DB.prepare("INSERT INTO supplier_reader_runs (started, ended, version, nread, filed, back, alts, pages, paused, note, at) VALUES (?1, ?2, 'AliExpress connection', ?3, ?4, ?5, ?6, 0, '', ?7, ?2)")
+      .bind(started, new Date().toISOString(), out.read, out.applied, out.back, out.alts, (out.unclear ? out.unclear + ' not answered' : '') + (out.stopped ? ' \u00b7 ' + out.stopped : '')).run();
+  } catch (e) { /* the note is not the work */ }
+  HOTMEM.delete('spl:board'); out.ms = Date.now() - t0;
+  return out;
+}
 /* the standing watch (every 15 minutes): re-collect the selling set every 6 hours; read the links that are due —
    never-read first, then links of listings in trouble every 2 hours, then everything else once a day */
 async function supplierLinkWatch(env) {
@@ -3955,6 +4032,7 @@ async function supplierLinkWatch(env) {
   const st = await env.DB.prepare("SELECT cursor FROM sync_state WHERE job = 'supplierLinkCollect' AND account = ''").first().catch(() => null);
   let collected = null;
   if (!st || !st.cursor || t0 - Date.parse(st.cursor) > 6 * 3600000) collected = await splCollect(env);
+  const acct = await aeOn(env); if (acct) return Object.assign({ collected }, await splApiWatch(env, acct, 40));
   const h2 = new Date(t0 - 2 * 3600000).toISOString(), d1 = new Date(t0 - 24 * 3600000).toISOString();
   const due = await env.DB.prepare(
     "SELECT l.*, COALESCE(i.d28, 0) AS d28 FROM supplier_links l LEFT JOIN supplier_items i ON i.item_id = l.item_id WHERE l.pid != '' AND (l.checked_at = '' " +
@@ -36664,6 +36742,7 @@ async function ensureHiSchema(env) {
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_by TEXT DEFAULT ''",
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_at TEXT DEFAULT ''",
+    "ALTER TABLE hi_supplier_cands ADD COLUMN read_at TEXT DEFAULT ''",   /* 28 Dec 2026: when AliExpress last gave its price and stock (hiSupReread) */
     "ALTER TABLE hi_sellers ADD COLUMN held INTEGER DEFAULT 0",
     "ALTER TABLE hi_sellers ADD COLUMN cats INTEGER DEFAULT -1",
     "ALTER TABLE hi_sellers ADD COLUMN slow_pct INTEGER DEFAULT -1",
@@ -36927,10 +37006,15 @@ async function hiPulse(env) {
      Claude session in Chrome) and the photo check (a Windows task) share nothing but the PC: when BOTH have stopped it
      is the PC, said in one line. A robot check is named only when it came after the last search that was filed. */
   const pcDown = picH >= HI_STALL_HOURS && eyeH >= HI_STALL_HOURS && eyeH < 1e5;
-  if (pcDown) stalls.push({ k: 'pc', msg: 'The office PC looks asleep, switched off or on battery: neither the picture searches nor the photo check has run for ' + h(Math.min(picH, eyeH)) + '. Wake it and check its charger is plugged in \u2014 on battery it sleeps after 3 minutes.' });
+  /* 28 Dec: with the AliExpress connection on, the picture searches no longer depend on the office PC or its sign-in */
+  const viaApi = !!(await aeOn(env));
+  if (viaApi && picH >= HI_STALL_HOURS) stalls.push({ k: 'pic', msg: 'AliExpress has answered no picture search for ' + h(picH) + '. Management: open AliExpress connection and press Test.' });
+  if (viaApi && eyeH >= HI_STALL_HOURS && eyeH < 1e5 && toCheck > 0) stalls.push({ k: 'eye', msg: 'The photo check on the office PC has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. The PC may be asleep, off or on battery.' });
+  if (viaApi) { /* the lines below are about the Chrome readers */ }
+  else if (pcDown) stalls.push({ k: 'pc', msg: 'The office PC looks asleep, switched off or on battery: neither the picture searches nor the photo check has run for ' + h(Math.min(picH, eyeH)) + '. Wake it and check its charger is plugged in \u2014 on battery it sleeps after 3 minutes.' });
   else if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic', msg: 'No AliExpress picture search has been filed for ' + h(picH) + '. ' + (robotH < picH ? 'The last thing AliExpress showed was a robot check: open Chrome on the office PC and slide it.' : 'The photo check still runs, so the PC is awake: its Chrome may be closed, or the reader stopped. Open Chrome on the office PC.') });
-  if (meta['reader:guest3'] && meta['reader:guest3'].v === '1' && hrs(meta['reader:guest3'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
-  if (!pcDown && toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye', msg: 'The automatic photo check has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. ' + (picH < HI_STALL_HOURS ? 'Picture searches still arrive, so the PC is awake: look at the Windows task \u201cM98M hunting photo check\u201d.' : 'The office PC may be asleep or off.') });
+  if (!viaApi && meta['reader:guest3'] && meta['reader:guest3'].v === '1' && hrs(meta['reader:guest3'].at) < 6) stalls.push({ k: 'guest', msg: 'AliExpress is signed OUT in the office PC\u2019s Chrome. The supplier prices read now are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' });
+  if (!viaApi && !pcDown && toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye', msg: 'The automatic photo check has not run for ' + h(eyeH) + ' and ' + toCheck + ' supplier photo(s) wait for a look. ' + (picH < HI_STALL_HOURS ? 'Picture searches still arrive, so the PC is awake: look at the Windows task \u201cM98M hunting photo check\u201d.' : 'The office PC may be asleep or off.') });
   try { const ck = meta['eye:check'] ? JSON.parse(meta['eye:check'].v) : null; if (ck && ck.wrong_same > 0 && hrs(meta['eye:check'].at) < 30) stalls.push({ k: 'eyecheck', msg: 'The automatic photo check failed its own daily test: it called ' + ck.wrong_same + ' pair(s) "same" that a person had judged different. It files no "same" until the next test passes; photo looks need a person meanwhile.' }); } catch (e) { /* no test on record */ }
   const trH = hrs(meta['run:track'] && meta['run:track'].at);
   if (trH >= HI_STALL_HOURS) stalls.push({ k: 'track', msg: 'The hourly eBay reads have not run for ' + h(trH) + '.' });
@@ -36939,7 +37023,7 @@ async function hiPulse(env) {
   try {
     const LN = await haLanes(env);
     if (!pcDown) for (const k of HA_LANE_KINDS) { if (LN[k].off && hrs(LN[k].since) >= 1) stalls.push({ k: 'lane-' + k, msg: haLaneText(k, LN[k]) }); }
-    if (LN.ali.robot && hrs(LN.ali.robot) >= 1 && !stalls.some(s => s.k === 'pic')) stalls.push({ k: 'lane-robot', msg: haLaneText('robot', LN.ali) });
+    if (!viaApi && LN.ali.robot && hrs(LN.ali.robot) >= 1 && !stalls.some(s => s.k === 'pic')) stalls.push({ k: 'lane-robot', msg: haLaneText('robot', LN.ali) });
   } catch (e) { /* the page still says it */ }
   await hiMetaSet(env, 'pulse:stalls', JSON.stringify(stalls));
   const ukH = ukHourAt(now);
@@ -36961,7 +37045,7 @@ async function hiStatus(env) {
   const hit = HOTMEM.get('hi:status');
   if (hit && Date.now() - hit.at < 120000) return hit.v;
   const day = ukDate(''), b = await hiBudget(env), d1 = new Date(Date.now() - 86400000).toISOString();
-  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest3', 'pulse:stalls'];
+  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest3', 'pulse:stalls', 'api:last', 'api:last_no'];
   const meta = {};
   for (const r of ((await env.DB.prepare('SELECT k, v, at FROM hi_meta WHERE k IN (' + keys.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...keys).all().catch(() => ({ results: [] }))).results || [])) meta[r.k] = { v: r.v, at: r.at };
   const js = k => { try { return meta[k] ? Object.assign(JSON.parse(meta[k].v), { at: meta[k].at }) : null; } catch (e) { return null; } };
@@ -36989,7 +37073,7 @@ async function hiStatus(env) {
     fees: meta['fees:checked'] ? { at: meta['fees:checked'].at, note: meta['fees:checked'].v } : null,
     /* 26 Dec 2026: the automatic photo check's last run, whether AliExpress is signed in on the PC, the parts that
        stopped (written by the hourly pulse), and the growth line of each of the last fourteen UK days */
-    eye: js('eye:last'), eye_check: js('eye:check'), guest: meta['reader:guest3'] ? { at: meta['reader:guest3'].at, v: meta['reader:guest3'].v } : null,
+    api: js('api:last'), api_no: meta['api:last_no'] ? { at: meta['api:last_no'].at, v: meta['api:last_no'].v } : null, eye: js('eye:last'), eye_check: js('eye:check'), guest: meta['reader:guest3'] ? { at: meta['reader:guest3'].at, v: meta['reader:guest3'].v } : null,
     stalls: (() => { try { return meta['pulse:stalls'] ? { at: meta['pulse:stalls'].at, list: JSON.parse(meta['pulse:stalls'].v) || [] } : null; } catch (e) { return null; } })(),
     growth: growthRows,
     /* how often each part runs (the numbers the code runs on, so the box can never drift from it) */
@@ -37591,7 +37675,7 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
     const rows = hiReadings(readerCands, c.title);
     const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
     rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
-    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.found_at, verdict_at: r.verdict_at || '',
+    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.read_at || r.found_at, verdict_at: r.verdict_at || '',
       match: r.match, proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict: String(r.verdict || ''), verdict_by: String(r.verdict_by || '').split('@')[0], img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
     if (out.reader.length) out.match = out.reader[0].match;   /* 25 Dec: every reading may have been dropped (found by words, titles disagree) */
   }
@@ -39176,7 +39260,7 @@ function haPicSame(a, b) { const v = haPicLike(a, b); return !!v && Math.abs(Mat
    it, and a robot check ended the run after the main link. Now AliExpress's own picture search looks for the main supplier's
    photo and for the eBay photo, and each find is read live (aeRead).
    SAME PRODUCT = it carries the same photo, compared area by area (haPicSame): the main supplier's cover photo is among the
-   find's photos, or the find's cover is among the main supplier's; or its cover is the eBay photo. AliExpress's own score
+   find's photos, or the find's cover is among the main supplier's; or the eBay photo is among the find's photos. AliExpress's own score
    only chooses which finds are read (HA_NEAR and above). Everything else is a look-alike and is never filled in. */
 const HA_NEAR = 0.90;
 function haPicId(u) { return (String(u || '').split('?')[0].split('/').pop() || '').split('.')[0]; }
@@ -39227,7 +39311,7 @@ async function haSupFind(env, ebayImg, mainPid, onMain) {
     if (ref && haPicSame(await mine, cover)) by = 'main';
     if (!by && ref) { const rest = await Promise.all(f.imgs.slice(1, 6).map(pic)), own = await mine; if (rest.some(g => haPicSame(own, g))) by = 'main'; }
     if (!by && ref) { const rest = await Promise.all((ref.imgs || []).slice(1, 6).map(pic)); if (rest.some(g => haPicSame(cover, g))) by = 'main'; }
-    if (!by && ebayPic && haPicSame(await ebayPic, cover)) by = 'ebay';
+    if (!by && ebayPic) { const eb = await ebayPic, all = [cover].concat(await Promise.all(f.imgs.slice(1, 6).map(pic))); if (all.some(g => haPicSame(eb, g))) by = 'ebay'; }
     if (by) f = await aeShipTo(env, f, a);   /* the delivery question only for a proven supplier: AliExpress answers few of them a second */
     return Object.assign({}, f, { imgs: undefined, score: best(x), by, why: haSupWhy(f, ref) });
   }));
@@ -41505,7 +41589,9 @@ function hiCollapse(rows, idf) {
 async function hiReaderNext(env, p) {
   const limit = Math.max(0, Math.min(6, Number(p.limit) || 0));
   if (!limit) return { items: [], at: new Date().toISOString() };
-  const lane = p.lane === 'resident' ? 'resident' : 'hourly';
+  const lane = p.lane === 'api' ? 'api' : p.lane === 'resident' ? 'resident' : 'hourly';
+  /* 28 Dec 2026: connected to AliExpress, the Engine searches by picture itself (hiApiRound); the Chrome lanes rest */
+  if (lane !== 'api' && await aeOn(env)) return { items: [], note: 'the AliExpress connection does this now', at: new Date().toISOString() };
   const hourKey = 'hi:hs:h:' + new Date().toISOString().slice(0, 13);
   if (lane === 'resident') { const used = Number(await env.HOT.get(hourKey).catch(() => 0)) || 0; if (used >= HI_HS_PER_HOUR) return { items: [], note: 'hourly pace reached (' + used + ')', at: new Date().toISOString() }; }
   const now = Date.now(), iso = d => new Date(now - d * 86400000).toISOString();
@@ -41520,7 +41606,7 @@ async function hiReaderNext(env, p) {
      (2) a drop-ship seller's winner (30+ sold and on the owner's pace, or 30+ sold in its first month) goes ahead of
          everything but the shortlist, whatever its score. */
   const WIN = "(c.seller_score >= 0 AND c.seller_score < ?4 AND c.sold >= 30 AND (c.vel7 >= 2 OR (c.vel7 < 0 AND c.vel_all >= 2) OR c.created >= ?5))";
-  const SEEN = lane === 'resident' ? 'c.pic_at < ?2' : "c.pic_at < ?2 AND NOT EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = c.item_id AND s.found_at >= ?2)";
+  const SEEN = lane !== 'hourly' ? 'c.pic_at < ?2' : "c.pic_at < ?2 AND NOT EXISTS (SELECT 1 FROM hi_supplier_cands s WHERE s.item_id = c.item_id AND s.found_at >= ?2)";
   /* 26 Dec 2026 (owner: "no real increase in new ideas and products — the growth must keep evolving"; measured the
      same day: about one picture search in five proves the identical product and one proven product in five paid, and
      AliExpress lets about 144 searches a day through). The scarce thing is the search, so the queue is no longer the
@@ -41534,7 +41620,7 @@ async function hiReaderNext(env, p) {
      A shortlisted listing and a Deep-research keyword (both asked for by a person) still go first. The order is for
      the queue only: no figure of it is ever shown as a cost or a profit. */
   const rs0 = (await env.DB.prepare(
-    "SELECT c.item_id, c.title, c.price, c.ship_cost, c.kw, c.kws, c.score, c.status, c.sold, c.vel7, c.vel_all, c.seller, c.seller_score, c.cat_path, c.created FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.last_seen >= ?1 " +
+    "SELECT c.item_id, c.title, c.price, c.ship_cost, c.kw, c.kws, c.score, c.status, c.sold, c.vel7, c.vel_all, c.seller, c.seller_score, c.cat_path, c.created, c.image FROM hi_candidates c WHERE c.status IN ('', 'shortlist') AND c.location = 'GB' AND c.sold >= 0 AND c.our_match = '' AND c.last_seen >= ?1 " +
     /* 25 Dec 2026: a look-alike product our team sources no longer keeps a listing out of the queue — only its own
        picture search proves the identical supplier */
     'AND ' + SEEN + ' ' +
@@ -41554,7 +41640,7 @@ async function hiReaderNext(env, p) {
     const tok = haRandKey();
     try { await env.HOT.put('hi:hsc:' + r.item_id, lane, { expirationTtl: 1200 }); await env.HOT.put('hi:hst:' + r.item_id, tok, { expirationTtl: 3600 }); await env.HOT.put('hi:hsa:' + r.item_id, String(tries + 1), { expirationTtl: 86400 }); } catch (e) { /* best effort */ }
     const q = String(r.title || '').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1).slice(0, 8).join(' ');
-    items.push({ item_id: r.item_id, title: r.title, q, price: r.price, kw: r.kw, score: r.score, sold: r.sold, token: tok, room: r._room, worth: r._worth });
+    items.push({ item_id: r.item_id, title: r.title, q, price: r.price, kw: r.kw, score: r.score, sold: r.sold, token: tok, room: r._room, worth: r._worth, image: r.image || '' });
   }
   if (lane === 'resident' && items.length) { try { const used = Number(await env.HOT.get(hourKey)) || 0; await env.HOT.put(hourKey, String(used + items.length), { expirationTtl: 7200 }); } catch (e) { /* best effort */ } }
   await hiMetaSet(env, 'reader:last', lane + ' reader took ' + items.length + ' candidate(s) for an AliExpress search' + (p.version ? ' · ' + String(p.version).slice(0, 16) : ''));
@@ -41753,6 +41839,50 @@ async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) 
   await hiMetaSet(env, 'reader:last', (via || 'reader') + ': filed ' + stmts.length + ' supplier page(s) for ' + id + (robot ? ' · robot check' : ''));
   HOTMEM.delete('hi:board');
   return { item_id: id, filed: stmts.length, dropped: ok0.length - ok.length, robot: !!robot };
+}
+/* 28 Dec 2026: Hunting Intelligence's suppliers from AliExpress itself, every ten minutes. Each listing's own eBay photo is
+   searched; a find that carries that photo (haPicSame) is the identical product (pd 0). From the first one found its cover
+   is searched too, which brings the cheaper sellers of the same thing. Finds with another photo are filed as leads for the
+   photo check, as before. A search AliExpress did not answer files nothing and is tried again. */
+async function hiApiRound(env) {
+  const a = await aeOn(env); if (!a) return { off: 'no AliExpress account connected' };
+  await ensureHiSchema(env);
+  const t0 = Date.now(), out = { searched: 0, proven: 0, filed: 0, unanswered: 0, reread: 0 };
+  out.reread = await hiSupReread(env, a, 24);
+  const q = await hiReaderNext(env, { lane: 'api', limit: 4 });
+  for (const it of q.items) {
+    if (Date.now() - t0 > 240000) break;
+    let r = null, why = '';
+    try {
+      r = it.image ? await haSupFind(env, it.image, '') : null;
+      const lead = r && !r.failed && r.same.find(f => f.on_sale);
+      if (lead) { const more = await haSupFind(env, it.image, lead.pid); if (!more.failed) r = Object.assign({}, more, { same: [Object.assign({}, more.main, { score: 1, by: 'ebay' })].concat(more.same) }); }
+    } catch (e) { r = null; why = String((e && e.message) || e).slice(0, 100); }
+    if (!r || r.failed) { out.unanswered++; await hiMetaSet(env, 'api:last_no', (why || (r && r.notes || []).join('; ') || 'no photo') + ' \u00b7 ' + it.item_id); try { await env.HOT.delete('hi:hsc:' + it.item_id); } catch (e) { /* lapses */ } continue; }
+    const row = (f, i, pd) => ({ pid: f.pid, src: 'image-api', title: f.title, exists: f.exists && f.on_sale, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), price_gbp: f.price, rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', img: f.img, img_rank: i + 1, pd });
+    const same = r.same.filter(f => f.exists).map((f, i) => row(f, i, 0)), leads = r.like.filter(f => f.at).slice(0, 4).map((f, i) => row(f, i, -1));
+    const got = await hiFileSupplierCands(env, it.item_id, same.concat(leads), it.title, false, 'AliExpress connection');
+    await env.DB.prepare('UPDATE hi_candidates SET pic_at = ?2 WHERE item_id = ?1').bind(it.item_id, new Date().toISOString()).run().catch(() => {});
+    out.searched++; out.filed += got.filed; if (same.length) out.proven++;
+  }
+  await hiMetaSet(env, 'api:last', JSON.stringify(Object.assign({ ms: Date.now() - t0 }, out)));
+  return out;
+}
+/* the identical suppliers already on the board, read again once a day: price, stock, delivery. found_at stays the day it was
+   first proven; read_at is the reading. A supplier that is gone stays on record with no UK delivery, so it gives no cost. */
+async function hiSupReread(env, a, n) {
+  const cut = new Date(Date.now() - 24 * 3600000).toISOString();
+  const rows = (await env.DB.prepare("SELECT s.pid, MIN(CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) AS t FROM hi_supplier_cands s JOIN hi_candidates c ON c.item_id = s.item_id WHERE s.pid != 'none' AND " + HI_SUP_IDENT +
+    " AND c.status NOT IN ('ended', 'skip') AND c.our_match = '' AND s.found_at >= ?3 AND (CASE WHEN s.read_at != '' THEN s.read_at ELSE s.found_at END) < ?1 GROUP BY s.pid ORDER BY t LIMIT ?2").bind(cut, n, new Date(Date.now() - 30 * 86400000).toISOString()).all().catch(() => ({ results: [] }))).results || [];
+  let done = 0;
+  for (let i = 0; i < rows.length; i += 6) await Promise.all(rows.slice(i, i + 6).map(async r => {
+    const f = await aeWatchRead(env, r.pid, a); if (f.exists === null) return;
+    const on = f.exists && f.on_sale, uk = !on || f.ship_uk === false ? 0 : f.ship_uk ? 1 : -1;
+    await env.DB.prepare("UPDATE hi_supplier_cands SET read_at = ?2, ship_uk = CASE WHEN ?3 >= 0 THEN ?3 ELSE ship_uk END, qty = ?4, price = CASE WHEN ?5 != '' THEN ?5 ELSE price END, price_gbp = CASE WHEN ?6 > 0 THEN ?6 ELSE price_gbp END, rating = CASE WHEN ?7 > 0 THEN ?7 ELSE rating END, sold = CASE WHEN ?8 > 0 THEN ?8 ELSE sold END, delivery = ?9 WHERE pid = ?1")
+      .bind(r.pid, f.at, uk, on ? f.stock : 0, on ? aeRange(f) : '', on && f.price ? f.price : -1, f.rating || 0, f.sold || 0, on ? haSupShip(f) : 'no longer on AliExpress').run().catch(() => {});
+    done++;
+  }));
+  return done;
 }
 /* POST /hi/hs — the resident AliExpress tab files a candidate's search (ali.mjs hunt()); token = hi:hst:<item> */
 async function hiHsReceive(env, req) {
@@ -55319,9 +55449,9 @@ const ROUTES = {
          read them, and stopped — 834 links behind them were never reached): a never-read link whose last try could
          not be read ("not read …" with its time) steps to the very end, the oldest try first, so it is tried again
          only when everything else is done and four bad pages can no longer hold the head of the queue. */
-      const limit = Math.max(0, Math.min(200, Number(p.limit) || 0));
+      const limit = Math.max(0, Math.min(200, Number(p.limit) || 0)), api = !!(await aeOn(ctx.env));   /* connected: the Engine reads the links itself (splApiWatch) */
       let queue = [];
-      if (limit) {
+      if (limit && !api) {
         const h2 = new Date(Date.now() - (Number(p.hours) || 2) * 3600000).toISOString(), d1 = new Date(Date.now() - 24 * 3600000).toISOString();
         const rs = await ctx.env.DB.prepare(
           "SELECT l.item_id, l.slot, l.url, l.state, l.eyes_at, i.d28 FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id " +
@@ -55331,7 +55461,7 @@ const ROUTES = {
         queue = (rs.results || []).map(r => ({ item_id: r.item_id, slot: r.slot, url: splCanon(r.url), state: r.state, eyes_at: r.eyes_at, d28: r.d28 }));
       }
       const left = await ctx.env.DB.prepare("SELECT COUNT(*) AS n FROM supplier_links WHERE pid != '' AND eyes_at = ''").first().catch(() => null);
-      const altItems = await splAltItems(ctx.env, Number(p.alt_items) || 0, p.item_id ? String(p.item_id) : '');
+      const altItems = api ? [] : await splAltItems(ctx.env, Number(p.alt_items) || 0, p.item_id ? String(p.item_id) : '');
       if (p.run && typeof p.run === 'object') {   /* the run's opening note, so the card can say "reading now" */
         try { await ctx.env.DB.prepare("INSERT INTO supplier_reader_runs (started, version, at) VALUES (?1, ?2, ?3)").bind(String(p.run.started || '').slice(0, 30), String(p.run.version || '').slice(0, 20), new Date().toISOString()).run(); } catch (e) {}
         HOTMEM.delete('spl:board');
@@ -55357,32 +55487,7 @@ const ROUTES = {
   },
   supplierReaderAlts: {
     auth: 'splkey', fn: async (p, ctx) => {
-      await ensureSupplierLinkSchema(ctx.env);
-      const item = String(p.item_id || ''); if (!item) throw new Error('SAY: item_id');
-      const cands = Array.isArray(p.cands) ? p.cands.slice(0, 40) : [];
-      const now = new Date().toISOString();
-      const own = await ctx.env.DB.prepare('SELECT pid FROM supplier_links WHERE item_id = ?1').bind(item).all().catch(() => ({ results: [] }));
-      const ownPids = {}; for (const o of (own.results || [])) ownPids[o.pid] = 1;
-      const q = ctx.env.DB.prepare("INSERT INTO supplier_alts (item_id, pid, url, src, title, page_exists, ship_uk, qty, price, rating, reviews, sold, sold_plus, store, store_fb, choice, free_ship, delivery, passes, note, found_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21) " +
-        "ON CONFLICT(item_id, pid) DO UPDATE SET url=excluded.url, src=excluded.src, title=excluded.title, page_exists=excluded.page_exists, ship_uk=excluded.ship_uk, qty=excluded.qty, price=excluded.price, rating=excluded.rating, reviews=excluded.reviews, sold=excluded.sold, sold_plus=excluded.sold_plus, store=excluded.store, store_fb=excluded.store_fb, choice=excluded.choice, free_ship=excluded.free_ship, delivery=excluded.delivery, passes=excluded.passes, note=excluded.note, found_at=excluded.found_at");
-      const stmts = []; let passes = 0;
-      const tri = (v) => v === true ? 1 : v === false ? 0 : -1, n = (v) => (v == null || !isFinite(Number(v))) ? 0 : Number(v);
-      for (const c of cands) {
-        const pid = String(c.pid || '').replace(/\D/g, ''); if (!pid || ownPids[pid]) continue;
-        if (c.passes) passes++;
-        stmts.push(q.bind(item, pid, 'https://www.aliexpress.com/item/' + pid + '.html', String(c.src || '').slice(0, 40), String(c.title || '').slice(0, 160), tri(c.exists), tri(c.ship_uk), c.qty == null ? -1 : n(c.qty), String(c.price || '').slice(0, 30),
-          n(c.rating), n(c.reviews), n(c.sold), c.sold_plus ? 1 : 0, String(c.store || '').slice(0, 80), n(c.store_fb), c.choice ? 1 : 0, c.free_ship ? 1 : 0, String(c.delivery || '').slice(0, 60), c.passes ? 1 : 0, String(c.note || '').slice(0, 200), now));
-      }
-      /* an empty hunt still leaves a mark, so the same listing is not hunted again for 3 days */
-      if (!stmts.length) stmts.push(q.bind(item, '0', '', 'none', 'no candidate read', -1, -1, -1, '', 0, 0, 0, 0, '', 0, 0, 0, '', 0, 'searched ' + (Number(p.searched) || 0) + ' candidates, none could be read', now));
-      for (let i = 0; i < stmts.length; i += 40) await ctx.env.DB.batch(stmts.slice(i, i + 40));
-      if (passes) {
-        const it = await ctx.env.DB.prepare('SELECT account, title, d28 FROM supplier_items WHERE item_id = ?1').bind(item).first().catch(() => null);
-        const t = (it && it.title) || item;
-        await notifyRole(ctx.env, 'Management', 'Alternative supplier found: ' + String(t).slice(0, 60), (it ? it.account + ' · ' : '') + '"' + String(t).slice(0, 90) + '" (' + item + '): the reader found ' + passes + ' AliExpress supplier' + (passes === 1 ? '' : 's') + ' that pass the bar (rating 4.9+, 5,000+ sold, 500+ reviews, ships to the UK). Open Supplier problems on eBay Live Tracking to pick one.', 'engine:supalt:' + item + ':' + now.slice(0, 10));
-      }
-      HOTMEM.delete('spl:board');
-      return { filed: stmts.length, passes, at: now };
+      return splFileAlts(ctx.env, p.item_id, p.cands, p.searched);
     },
   },
   /* Management / Team Lead / Admin picks an alternative as link 1, 2 or 3: the slot takes the new address, the reader reads it next run */

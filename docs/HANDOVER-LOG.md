@@ -3424,3 +3424,17 @@ command centre.
   3% of the areas different. The main supplier's cover may be anywhere in the find's first six photos, or the other way round, or the
   find's cover is the eBay photo. AliExpress's score only chooses which finds are read (`HA_NEAR` 0.90).
 - A search AliExpress did not answer (its "RPC timeout") is asked again, and an incomplete list says so.
+
+## 2026-12-28 · WINDOWS · Supplier problems and Hunting Intelligence read AliExpress through its own connection
+
+- **Asked:** every page's AliExpress data from the one source, the old feeds disconnected, exact.
+- **The switch is `aeOn(env)`:** an AliExpress account with a valid permission. While there is one, the Engine reads and the office Chrome's
+  queues (`supplierReaderQueue`, `hiReaderQueue`, the resident lane of `hiReaderNext`) are empty. Without one they fill again by themselves.
+- **Supplier problems:** `splApiWatch` inside `supplierLinkWatch` (every 15 minutes, up to 40 links). "Gone" and "no UK" are asked twice
+  (`aeWatchRead`). The reading is filed through `splFileReads` as before, so the board, the bells and the Price desk's figures follow. A
+  listing with no live supplier is searched by its own photo, one a round (`splFileAlts`, the old route's body made a function).
+- **Hunting Intelligence:** `hiApiRound` every ten minutes: 4 listings by photo, a find with the same photo is filed with pd 0, then the
+  first one's own cover is searched for more sellers. `hiSupReread` reads the identical suppliers on the board again once a day: new column
+  `hi_supplier_cands.read_at` (`ADTOOL_SCHEMA_VERSION` 2026-12-28.1). `hiPulse` no longer names the Chrome or its sign-in.
+- **Known:** AliExpress's connection counts fewer units sold than its page (4,000+ against 10,000+ on one product), so the 300+ and 5,000+
+  bars are met a little later than by eye. Prices, ratings and stock agreed with the pages.
