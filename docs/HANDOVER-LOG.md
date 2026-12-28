@@ -3625,3 +3625,14 @@ means the seller set no limit.
 **Files.** engine/worker.js (abbGet, abbStockOf), frontend/view-alibabaConnect.js.
 
 **Still open.** "Apply Online" at Alibaba (his yes), which should end the seven-day limit; written approval to store its data; no page uses Alibaba yet.
+## 2026-12-28 · WINDOWS · Photo check: 60 pairs a run (owner: "Raise to 60 now")
+
+- **Why:** the picture searches run every minute since this afternoon and file look-alikes faster than three runs of 30
+  an hour could look at them. Pairs that would pay if identical: 91 waiting at 14:35 UTC, 149 at 16:15; all pairs 594 to 680.
+- **What (office PC, not in the repo):** `hi_eye.py` 1.2, `MAX_PAIRS` 60 (backup `hi_eye.py.bak-20261228c`). Still three runs
+  an hour (:15, :35, :55), five pairs a comparison, the Sonnet model, the Claude plan signed in on that PC's command-line
+  tool. The Engine takes up to 80 verdicts a report, so 60 fit. Nothing in the Engine changed.
+- **What it spends:** no bill per use; it draws on that plan's usage allowance, twice what it drew at 30. How much one run
+  draws is NOT measured: the tool reports it after every request and the script does not keep it. The owner was told so
+  and chose to raise it now.
+- **Pages:** the two lines of the instructions page that named 30 pairs a run say 60.
