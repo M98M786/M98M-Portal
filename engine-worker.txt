@@ -251,7 +251,12 @@ function cronMap() {
        (the roll-up catch-up's minute, held free by test). Ten minutes, not five: eBay's eligible list moves as
        buyers watch, a buyer waits minutes for an offer either way, and the tick costs eight eBay reads even when
        nothing is eligible. A tick that finds nothing writes no job row (see offersAutoTick). */
-    '4-59/10 * * * *': [offersAutoTick, hiApiRound],   /* 28 Dec: Hunting Intelligence's picture searches through the AliExpress connection */
+    '4-59/10 * * * *': [offersAutoTick],
+    /* 28 Dec 2026 (owner: "why is it not updating constantly; ten times the capacity"): Hunting Intelligence's picture
+       searches through the AliExpress connection, EVERY MINUTE and in an invocation of their own (they rode the offers'
+       slot above for some hours that day, which that slot's own test forbids). Every minute but :43, the roll-up
+       catch-up's minute, which the map keeps free of every other slot. How many listings a minute: hiApiPace. */
+    '0-42,44-59 * * * *': [hiApiRound],
     '9-59/10 * * * *': [supFill],   /* 28 Dec: up to three supplier links for every active listing */
     /* The price pulse keeps a clock, not a workload: most ticks it reads one bounded SELECT and
        stamps nothing. It still gets an invocation of its own because it is the job built to one day
@@ -732,7 +737,7 @@ export default {
         /* 10 Nov: the sampler's own two-minute slot joins the five-minute one in being left off this
            beat. KV carries a thousand writes a day for the whole worker and a two-minute beat is 720
            of them; the per-slot row written below is in D1 and costs nothing of that budget. */
-        if (event.cron !== '*/5 * * * *' && event.cron !== '*/2 * * * *' && event.cron !== '1-41/2,45-59/2 * * * *' && event.cron !== '0-58/2 * * * *') {
+        if (event.cron !== '*/5 * * * *' && event.cron !== '*/2 * * * *' && event.cron !== '1-41/2,45-59/2 * * * *' && event.cron !== '0-58/2 * * * *' && event.cron !== '0-42,44-59 * * * *') {
           try { await env.HOT.put('cron:beat', JSON.stringify({ cron: event.cron, at: new Date().toISOString() })); } catch (e) {}
         }
         /* 5 Nov: one shared key cannot say WHICH slot stopped firing. Three watches sat dead for two
@@ -1458,16 +1463,109 @@ async function aeRenew(env, app, a) {
   await aePut(env, 'ae_acct:' + a.id, a);
   return true;
 }
+/* ---- THE GATE (28 Dec 2026, owner: "AliExpress is connected, why is the Product Hunt page still slow") ----
+   Measured that afternoon: AliExpress allows the whole app a number of calls a second. While the ten-minute "three links"
+   round ran it refused 8 of 32 product reads of a hunter's search ("the frequency of app access to the api exceeds the
+   limit"); outside that round, none of 30. An Auto-fill that landed in those minutes lost its supplier read and went to
+   the office Chrome instead: 100 seconds, and no picture search at all. Three rules now stand in front of every call:
+     PEOPLE FIRST  a hunter's own run (aeFront, calls marked `fg`) holds every other call back until it is through, and
+                   is asked again patiently instead of being given up after three tries;
+     PACED         everything that runs by itself sends one call after another with a gap, at most AE_BG_RUN at a time,
+                   never a burst; a refusal widens the gap for every call of this engine copy and a quiet spell narrows it;
+     COUNTED       the day's calls, refusals and picture searches are kept (hi_meta ae:n: / ae:no: / ae:pic: + AliExpress's
+                   own day, which turns at 16:00 UTC), and a ban AliExpress says will last longer than a few seconds rests
+                   the rounds until it is over (ae:hold) and tells Management once. */
+const AE_G = { gap: 120, next: 0, run: 0, ban: 0, front: 0, hold: 0, askedAt: 0, n: 0, no: 0, pic: 0, flushAt: 0 };
+const AE_GAP_MIN = 120, AE_GAP_MAX = 1500, AE_BG_RUN = 4, AE_FRONT_S = 25, AE_SEEN = new Map();
+const aeNap = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
+const aeFreq = no => /frequency|CallLimit|ban will last/i.test(no.code + ' ' + no.say);
+const aeSlow = no => /time-?d? ?out/i.test(no.code + ' ' + no.say);
+/* the seconds AliExpress says a ban lasts ("this ban will last 1 seconds", "… 3600 more seconds"); 0 = it did not say */
+function aeBanS(no) { const m = /last\s+(\d+)\s*(?:more\s+)?second/i.exec(String((no && no.say) || '')); return m ? Number(m[1]) : 0; }
+/* AliExpress's own day (its counts start again at midnight in China) */
+function aeDay(ms) { return new Date((ms || Date.now()) + 8 * 3600000).toISOString().slice(0, 10); }
+/* marks the account of a run a person is waiting on. Not kept with the account: the mark lives on this object only. */
+function aeFg(a) { if (a && !a.fg) Object.defineProperty(a, 'fg', { value: true, enumerable: false, configurable: true }); return a; }
+/* a person is waiting on AliExpress from now: every other call stands back for `s` seconds (0 = the run is over) */
+async function aeFront(env, s) {
+  const until = s > 0 ? Date.now() + s * 1000 : 0;
+  AE_G.front = until; AE_G.askedAt = Date.now();
+  try { await hiMetaSet(env, 'ae:front', until ? new Date(until).toISOString() : ''); } catch (e) { /* this copy's own gate still knows */ }
+}
+/* is a person waiting, or is a long ban on? Asked of the database at most once a second by each engine copy. */
+async function aeHeldNow(env) {
+  const now = Date.now();
+  if (now - AE_G.askedAt > 1000) {
+    AE_G.askedAt = now;
+    try {
+      let f = 0, h = 0;
+      for (const r of ((await env.DB.prepare("SELECT k, v FROM hi_meta WHERE k IN ('ae:front', 'ae:hold')").all()).results || [])) { const t = Date.parse(r.v) || 0; if (r.k === 'ae:front') f = t; else h = t; }
+      AE_G.front = f; AE_G.hold = h;
+    } catch (e) { /* as it stood */ }
+  }
+  return AE_G.front > Date.now();
+}
+async function aeHoldSet(env, s, say) {
+  const until = Date.now() + Math.min(s, 6 * 3600) * 1000; if (AE_G.hold >= until - 5000) return;
+  AE_G.hold = until;
+  try {
+    await hiMetaSet(env, 'ae:hold', new Date(until).toISOString());
+    const at = new Date(until).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+    await queueNotify(env, 'management', 'AliExpress connection', 'AliExpress has paused the portal\u2019s reads until ' + at + ' UK ("' + String(say || '').slice(0, 120) + '"). The rounds that run by themselves rest until then; a hunter\u2019s own Auto-fill is still tried.', 'ae:hold:' + new Date(until).toISOString().slice(0, 13));
+  } catch (e) { /* this copy's own gate still holds */ }
+}
+/* waits until this call may go. A person's call waits out a one-second ban and nothing else. */
+async function aeGate(env, fg) {
+  if (fg) { const w = AE_G.ban - Date.now(); if (w > 0) await aeNap(Math.min(w, 1200)); return; }
+  for (const t0 = Date.now(); Date.now() - t0 < 40000;) {
+    if (await aeHeldNow(env)) { await aeNap(400); continue; }
+    const now = Date.now();
+    if (AE_G.hold > now) { const e = new Error('SAY: AliExpress: resting until its ban is over'); e.ae = { code: 'Held', say: 'resting until its ban is over' }; throw e; }
+    if (AE_G.ban > now) { await aeNap(AE_G.ban - now + 30); continue; }
+    if (AE_G.run >= AE_BG_RUN) { await aeNap(60); continue; }
+    if (AE_G.next > now) { await aeNap(AE_G.next - now); continue; }
+    break;
+  }
+  AE_G.next = Date.now() + AE_G.gap;
+}
+/* the day's counts into hi_meta: added to what stands there, at most every 20 seconds (or 40 calls) for each engine copy */
+async function aeCount(env, force) {
+  const now = Date.now(), n = AE_G.n, no = AE_G.no, pic = AE_G.pic;
+  if (!(n || no || pic) || (!force && now - AE_G.flushAt < 20000 && n < 40)) return;
+  AE_G.n = 0; AE_G.no = 0; AE_G.pic = 0; AE_G.flushAt = now;
+  const day = aeDay(now), at = new Date(now).toISOString();
+  try {
+    await env.DB.batch([['ae:n:', n], ['ae:no:', no], ['ae:pic:', pic]].filter(x => x[1] > 0).map(x => env.DB.prepare(
+      'INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + CAST(?2 AS INTEGER) AS TEXT), at = ?3').bind(x[0] + day, String(x[1]), at)));
+  } catch (e) { AE_G.n += n; AE_G.no += no; AE_G.pic += pic; }
+}
 /* one read for one connected account. Throws AliExpress's own words. */
 async function aeCall(env, method, params, a) {
   if (AE_READS.indexOf(method) < 0) throw new Error('SAY: the portal only reads from AliExpress: ' + method + ' is not on its list');
-  const app = await aeApp(env);
+  const app = await aeApp(env), fg = !!(a && a.fg);
   if (Number(a.access_to) < Date.now() + 1800000) await aeRenew(env, app, a);
-  let j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)), no = aeRefusal(j);
-  if (no && /IllegalAccessToken/i.test(no.code) && await aeRenew(env, app, a)) { j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
-  /* "Api access frequency exceeds the limit. this ban will last 1 seconds": wait it out, three times at most;
+  const send = async () => {
+    await aeGate(env, fg);
+    if (!fg) AE_G.run++;
+    try { return await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); }
+    finally { if (!fg) AE_G.run--; AE_G.n++; if (method === 'aliexpress.ds.image.searchV2') AE_G.pic++; }
+  };
+  let j = await send(), no = aeRefusal(j);
+  if (no && /IllegalAccessToken/i.test(no.code) && await aeRenew(env, app, a)) { j = await send(); no = aeRefusal(j); }
+  /* "Api access frequency exceeds the limit. this ban will last 1 seconds": wait it out, three times at most for a round
+     and eight for a person (about ten seconds: far less than the office Chrome needs for the same page).
      "RPC timeout" is AliExpress's own machine not answering, and is asked again the same way (only reads pass here) */
-  for (let i = 0; no && i < 3 && /frequency|CallLimit|time-?d? ?out/i.test(no.code + ' ' + no.say); i++) { await new Promise(r => setTimeout(r, 1100 + i * 700)); j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
+  for (let i = 0; no && i < (fg ? 8 : 3) && (aeFreq(no) || aeSlow(no)); i++) {
+    if (aeFreq(no)) {
+      AE_G.no++;
+      const s = aeBanS(no); if (s > 10) { await aeHoldSet(env, s, no.say); if (!fg) break; }
+      AE_G.ban = Date.now() + 1100; AE_G.gap = Math.min(AE_GAP_MAX, Math.round(AE_G.gap * 1.6) + 40);
+      if (!fg) await aeNap(i * 700);
+    } else await aeNap(fg ? 600 : 1100 + i * 700);
+    j = await send(); no = aeRefusal(j);
+  }
+  if (!no && AE_G.gap > AE_GAP_MIN) AE_G.gap = Math.max(AE_GAP_MIN, Math.round(AE_G.gap * 0.96));
+  await aeCount(env);
   if (no) { const e = new Error('SAY: AliExpress: ' + no.say); e.ae = no; throw e; }
   return j;
 }
@@ -1558,6 +1656,9 @@ async function aeRead(env, pid, opt) {
   opt = opt || {}; pid = aePid(pid); if (!pid) throw new Error('SAY: that is not an AliExpress product link');
   const k = 'ae:p2:' + pid;
   if (!opt.fresh) { try { const c = await env.HOT.get(k); if (c) return Object.assign(JSON.parse(c), { kept: true }); } catch (e) { /* asked again below */ } }
+  /* a reading without its delivery is not kept in the fast store, and one search reads the same finds twice (by the eBay
+     photo, then by the first supplier's): the answer of the last minute and a half serves the second time */
+  if (!opt.fresh && opt.ship === false) { const m = AE_SEEN.get(pid); if (m && Date.now() - m.t < 90000) return Object.assign({}, m.f); }
   const a = opt.a || await aeAny(env), at = new Date().toISOString();
   const j = aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a));
   const r = aeProductOf(j), code = String((j && j.rsp_code) || '');
@@ -1566,7 +1667,7 @@ async function aeRead(env, pid, opt) {
     if (!/NOT_FOUND|not allowed/i.test(String((j && j.rsp_msg) || ''))) throw new Error('SAY: AliExpress sent nothing for this product (' + (String((j && j.rsp_msg) || code || 'no reason given')).slice(0, 80) + ')');
     face = { pid, at, exists: false, why: String(j.rsp_msg).slice(0, 80) };
   } else {
-    if (opt.ship === false) { const f = Object.assign(aeFaceOf(pid, r, null, at), { not_asked: true }); await aeKeep(env, f); return f; }
+    if (opt.ship === false) { const f = Object.assign(aeFaceOf(pid, r, null, at), { not_asked: true }); await aeKeep(env, f); if (AE_SEEN.size > 400) AE_SEEN.clear(); AE_SEEN.set(pid, { t: Date.now(), f }); return Object.assign({}, f); }
     let d = null; const sku = r.skus.filter(s => s.stock > 0 && s.price !== null).sort((x, y) => x.price - y.price)[0] || r.skus[0];
     if (sku && sku.sku_id) { try { d = (await aeShip(env, a, pid, sku.sku_id)).list; } catch (e) { d = null; } }
     face = aeFaceOf(pid, r, d, at);
@@ -37359,7 +37460,9 @@ async function hiStatus(env) {
   const hit = HOTMEM.get('hi:status');
   if (hit && Date.now() - hit.at < 120000) return hit.v;
   const day = ukDate(''), b = await hiBudget(env), d1 = new Date(Date.now() - 86400000).toISOString();
-  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest3', 'pulse:stalls', 'api:last', 'api:last_no'];
+  const aeD = aeDay(), hrNow = new Date().toISOString().slice(0, 13), hrWas = new Date(Date.now() - 3600000).toISOString().slice(0, 13);
+  const keys = ['run:track', 'run:more', 'reads:' + day, 'reader:last', 'agent:last', 'fees:checked', 'board:counts', 'eye:last', 'eye:check', 'reader:guest3', 'pulse:stalls', 'api:last', 'api:last_no',
+    'api:pace', 'api:queue', 'ae:hold', 'ae:n:' + aeD, 'ae:no:' + aeD, 'ae:pic:' + aeD, 'api:h:' + hrNow, 'api:h:' + hrWas];
   const meta = {};
   for (const r of ((await env.DB.prepare('SELECT k, v, at FROM hi_meta WHERE k IN (' + keys.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...keys).all().catch(() => ({ results: [] }))).results || [])) meta[r.k] = { v: r.v, at: r.at };
   const js = k => { try { return meta[k] ? Object.assign(JSON.parse(meta[k].v), { at: meta[k].at }) : null; } catch (e) { return null; } };
@@ -37389,6 +37492,13 @@ async function hiStatus(env) {
        stopped (written by the hourly pulse), and the growth line of each of the last fourteen UK days */
     api: js('api:last'), api_no: meta['api:last_no'] ? { at: meta['api:last_no'].at, v: meta['api:last_no'].v } : null, eye: js('eye:last'), eye_check: js('eye:check'), guest: meta['reader:guest3'] ? { at: meta['reader:guest3'].at, v: meta['reader:guest3'].v } : null,
     stalls: (() => { try { return meta['pulse:stalls'] ? { at: meta['pulse:stalls'].at, list: JSON.parse(meta['pulse:stalls'].v) || [] } : null; } catch (e) { return null; } })(),
+    /* 28 Dec 2026: what the AliExpress connection carried today (its own day turns at 16:00 UK time in winter), how many
+       listings a minute the picture searches take, how many stand in the kept queue, and a pause AliExpress imposed */
+    ae: { day: aeD, calls: n(meta['ae:n:' + aeD] && meta['ae:n:' + aeD].v), refused: n(meta['ae:no:' + aeD] && meta['ae:no:' + aeD].v), pictures: n(meta['ae:pic:' + aeD] && meta['ae:pic:' + aeD].v),
+      hold: meta['ae:hold'] && Date.parse(meta['ae:hold'].v) > Date.now() ? meta['ae:hold'].v : '',
+      pace: (() => { const m = meta['api:pace'], x = m && String(m.v) !== '' ? Number(m.v) : NaN; return isFinite(x) ? Math.max(0, Math.min(8, Math.round(x))) : HI_API_PACE; })(),
+      queue: (() => { try { return meta['api:queue'] ? (JSON.parse(meta['api:queue'].v).items || []).length : -1; } catch (e) { return -1; } })(),
+      hour: n(meta['api:h:' + hrNow] && meta['api:h:' + hrNow].v), hour_before: n(meta['api:h:' + hrWas] && meta['api:h:' + hrWas].v) },
     growth: growthRows,
     /* how often each part runs (the numbers the code runs on, so the box can never drift from it) */
     rhythm: { scan_kws: HI_SCAN_KW_PER_TICK, reads_13: HI_TRACK_PER_TICK, reads_47: HI_TRACK_MORE, shops: HI_MINE_SELLERS_PER_TICK, picture_per_hour: HI_HS_PER_HOUR, slow_days: HI_SLOW_DAYS, board_sold: HI_BOARD_SOLD },
@@ -39597,10 +39707,14 @@ function haSupWhy(f, main) {
   if (main && main.exists && main.price > 0 && (f.price > 2 * main.price_to || f.price_to < 0.5 * main.price)) return 'price far from the main supplier: check the pack size';
   return '';
 }
-async function haSupFind(env, ebayImg, mainPid, onMain) {
+/* opt.fg = a person is waiting on this search (their calls go first, see THE GATE); opt.eb = what the eBay photo's search
+   already found, so a second pass on the same listing does not ask AliExpress the same question again */
+async function haSupFind(env, ebayImg, mainPid, onMain, opt) {
+  opt = opt || {};
   const a = await aeAny(env), notes = [], say = e => String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 140);
+  if (opt.fg) aeFg(a);
   const look = (img, what) => img ? aeFindPic(env, img, 'same', { a }).catch(e => { notes.push('Picture search on the ' + what + ' photo: ' + say(e)); return null; }) : Promise.resolve(null);
-  const byEbay = look(ebayImg, 'eBay');
+  const byEbay = opt.eb ? Promise.resolve(opt.eb) : look(ebayImg, 'eBay');
   const main = mainPid ? await aeRead(env, mainPid, { a }) : null;
   /* onMain answers false when that link is another product: its photo and its price are then no measure of anything, and
      only the eBay photo is searched */
@@ -39635,7 +39749,19 @@ async function haSupFind(env, ebayImg, mainPid, onMain) {
   const same = read.filter(f => f.exists && f.by).sort((x, y) => (x.why ? 1 : 0) - (y.why ? 1 : 0) || est(y) - est(x) || (y.sold > 0 ? 1 : 0) - (x.sold > 0 ? 1 : 0) || cost(x) - cost(y));
   const like = read.filter(f => f.exists && !f.by).concat(list.filter(x => !near(x)).map(x => ({ pid: x.pid, title: x.title, img: x.img, price: x.price, score: best(x) }))).sort((x, y) => y.score - x.score).slice(0, 8);
   if (ref && !(await mine)) notes.push('The main supplier\u2019s photo could not be opened, so nothing could be compared with it');
-  return { at: new Date().toISOString(), main: main ? Object.assign({}, main, { imgs: undefined, other: main.exists && !ref }) : null, same, like, seen: list.length, notes };
+  /* 28 Dec (owner: "we give one link, the other two you must find and present"): a person's own search that found fewer
+     than two usable suppliers with the same photo has the three nearest look-alikes read to the end (their delivery too),
+     so each stands on the form with every fact, for the hunter to compare the photo and take with one press. They are
+     never filled in by themselves: a look-alike is not proof. */
+  if (opt.fg && same.filter(f => !f.why).length < 2) {
+    await Promise.all(like.slice(0, 3).map(async (f, i) => {
+      if (!f.at || !f.not_asked) return;
+      try { const g = await aeShipTo(env, f, a); like[i] = Object.assign({}, g, { why: haSupWhy(g, ref) }); } catch (e) { /* shown without its delivery */ }
+    }));
+  }
+  const out = { at: new Date().toISOString(), main: main ? Object.assign({}, main, { imgs: undefined, other: main.exists && !ref }) : null, same, like, seen: list.length, notes };
+  Object.defineProperty(out, 'eb', { value: eb, enumerable: false });
+  return out;
 }
 function haSupStars(f) { return (f.rating !== null && f.rating !== undefined ? f.rating + '\u2605' : 'unrated') + (f.sold !== null && f.sold !== undefined ? ' ' + Number(f.sold).toLocaleString('en-GB') + (/\+/.test(String(f.sold_text || '')) ? '+' : '') + ' sold' : ''); }
 function haSupShip(f) { return f.ship_uk === null || f.ship_uk === undefined ? 'UK delivery could not be read' : f.ship_uk ? (f.ship > 0 ? '+ \u00a3' + f.ship.toFixed(2) + ' delivery' : 'free delivery') + (f.days_min !== null && f.days_max !== null ? ', ' + f.days_min + '\u2013' + f.days_max + ' days' : '') : 'does NOT deliver to the UK'; }
@@ -39645,9 +39771,13 @@ function haSupShip(f) { return f.ship_uk === null || f.ship_uk === undefined ? '
 async function haSupRun(env, id, pid, img, keyword, primeTitle) {
   const url = p => 'https://www.aliexpress.com/item/' + p + '.html';
   const hand = () => env.DB.prepare("UPDATE ha_jobs SET status = 'pending' WHERE id = ?1 AND status = 'api'").bind(id).run();
+  const say = e => String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 120);
   try {
-    let mainNote = '';
-    const sup = await haSupFind(env, img, pid, async m => {
+    let mainNote = '', mainSeen = false;
+    /* 28 Dec: a person is waiting on this run, so its calls go first (THE GATE) and each is asked up to eight times */
+    await aeFront(env, AE_FRONT_S);
+    const onMain = async m => {
+      mainSeen = true;
       const f = {}, src = {}, link = url(pid), bits = ['main supplier ' + haSupStars(m)];
       if (!m.exists) mainNote = 'main supplier link is dead \u2014 pick a new Product Link 1';
       else if (haMainSim(keyword, primeTitle, m.title) < 0.15) mainNote = 'main supplier link looks like a different product ("' + String(m.title).slice(0, 60) + '") \u2014 pick a new Product Link 1; price and image not taken';
@@ -39662,7 +39792,23 @@ async function haSupRun(env, id, pid, img, keyword, primeTitle) {
       }
       await haReportApply(env, id, { stage: 'main', partial: true, api: true, note: mainNote, fields: f, src });
       return !/different product/.test(mainNote);
-    });
+    };
+    let sup = null, why = '';
+    try { sup = await haSupFind(env, img, pid, onMain, { fg: true }); } catch (e) { why = say(e); console.log('haSupRun', id, why); }
+    if (!sup) {
+      /* AliExpress would not read the main link (eight patient tries). Until 28 Dec the job then went to the office reader
+         without a word and with no picture search at all: the form showed "running" for 100 seconds and links 2 and 3
+         stayed empty. Now the office reader is handed that page at once, the form says why, and the suppliers that carry
+         the eBay photo are still looked for here, so links 2 and 3 arrive whatever happened to link 1. */
+      if (!mainSeen) {
+        mainNote = 'AliExpress did not answer for the main supplier (' + (why || 'no reason given') + '); the office reader takes that page';
+        await haReportApply(env, id, { stage: 'main', partial: true, api: true, nostage: true, note: mainNote, fields: {}, src: {} });
+      }
+      await hand();
+      await aeFront(env, AE_FRONT_S);
+      try { sup = await haSupFind(env, img, '', null, { fg: true }); } catch (e) { sup = null; }
+      if (!sup) { await aeFront(env, 0); return; }
+    }
     const f = {}, src = {}, use = sup.same.filter(x => !x.why).slice(0, 2), prev = await env.DB.prepare('SELECT result_json FROM ha_jobs WHERE id = ?1').bind(id).first();
     let had = {}; try { had = (JSON.parse(prev.result_json || '{}') || {}).fields || {}; } catch (e) { had = {}; }
     use.forEach((x, i) => { const k = 'Product Link ' + (i + 2); f[k] = url(x.pid); src[k] = [[haSupStars(x) + ' \u00b7 \u00a3' + x.price.toFixed(2) + ' ' + haSupShip(x), url(x.pid)]]; });
@@ -39670,6 +39816,7 @@ async function haSupRun(env, id, pid, img, keyword, primeTitle) {
     const note = [mainNote, sup.failed ? 'the picture search did not answer, so links 2 and 3 are yours to add' : use.length === 2 ? '' : sup.notes.length ? 'one of the two picture searches did not answer, so there may be more suppliers than the ' + use.length + ' filled in \u2014 press Auto-fill again later or add them by hand' : use.length + ' other supplier' + (use.length === 1 ? '' : 's') + ' of the same product can be used \u2014 see Suppliers by picture'].filter(Boolean).join('; ');
     await haReportApply(env, id, { stage: 'backups', partial: true, api: true, note, fields: f, src, sup });
   } catch (e) { console.log('haSupRun', String((e && e.message) || e).slice(0, 200)); }
+  try { await aeFront(env, 0); } catch (e) { /* it lapses by itself */ }
   await hand();
 }
 /* one report into a supplier job — from reader.py (huntAutofillReport) or from the AliExpress page itself (POST /hi/af):
@@ -41902,8 +42049,11 @@ function hiCollapse(rows, idf) {
    ours. A claim (20 min) stops the two lanes taking the same candidate. */
 async function hiReaderNext(env, p) {
   const limit = Math.max(0, Math.min(6, Number(p.limit) || 0));
-  if (!limit) return { items: [], at: new Date().toISOString() };
   const lane = p.lane === 'api' ? 'api' : p.lane === 'resident' ? 'resident' : 'hourly';
+  /* 28 Dec 2026: `peek` = the head of the queue in its order, claiming nothing (the every-minute round keeps the list
+     itself for ten minutes, hiApiTake, so this sum runs once in ten minutes and not once a round) */
+  const peek = lane === 'api' ? Math.max(0, Math.min(120, Number(p.peek) || 0)) : 0;
+  if (!limit && !peek) return { items: [], at: new Date().toISOString() };
   /* 28 Dec 2026: connected to AliExpress, the Engine searches by picture itself (hiApiRound); the Chrome lanes rest */
   if (lane !== 'api' && await aeOn(env)) return { items: [], note: 'the AliExpress connection does this now', at: new Date().toISOString() };
   const hourKey = 'hi:hs:h:' + new Date().toISOString().slice(0, 13);
@@ -41941,7 +42091,12 @@ async function hiReaderNext(env, p) {
     "AND (c.score >= 45 OR " + WIN + " OR (" + deepSql + " AND c.sold >= 3) OR (c.sold >= 10 AND c.created >= ?3)) " +
     "ORDER BY CASE WHEN c.status = 'shortlist' THEN 0 WHEN " + WIN + " THEN 1 WHEN " + deepSql + " THEN 2 WHEN c.sold >= 10 AND c.created >= ?3 THEN 3 ELSE 4 END, c.score DESC, c.sold DESC LIMIT 800").bind(...binds).all().catch(() => ({ results: [] }))).results || [];
   const rulesG = (await hiRules(env)).general, ctxQ = await hiContext(env).catch(() => null), provenSellers = await hiProvenSellers(env);
-  const rs = hiQueueRank(rs0, rulesG, ctxQ, { deep, big, proven: provenSellers.proven, locked: provenSellers.locked, cut30: iso(30) }).slice(0, 60);
+  const rs = hiQueueRank(rs0, rulesG, ctxQ, { deep, big, proven: provenSellers.proven, locked: provenSellers.locked, cut30: iso(30) }).slice(0, Math.max(60, peek + 20));
+  if (peek) {
+    /* a listing AliExpress did not answer for three times today stays out until tomorrow */
+    const tries = await Promise.all(rs.map(r => env.HOT.get('hi:hsa:' + r.item_id).then(v => Number(v) || 0).catch(() => 0)));
+    return { items: rs.filter((r, i) => tries[i] < 3).slice(0, peek).map(r => ({ item_id: r.item_id, title: r.title, image: r.image || '' })), at: new Date().toISOString() };
+  }
   const items = [];
   for (const r of rs) {
     if (items.length >= limit) break;
@@ -42154,36 +42309,88 @@ async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) 
   HOTMEM.delete('hi:board');
   return { item_id: id, filed: stmts.length, dropped: ok0.length - ok.length, robot: !!robot };
 }
-/* 28 Dec 2026: Hunting Intelligence's suppliers from AliExpress itself, every ten minutes. Each listing's own eBay photo is
-   searched; a find that carries that photo (haPicSame) is the identical product (pd 0). From the first one found its cover
-   is searched too, which brings the cheaper sellers of the same thing. Finds with another photo are filed as leads for the
-   photo check, as before. A search AliExpress did not answer files nothing and is tried again. */
-async function hiApiRound(env) {
+/* 28 Dec 2026: Hunting Intelligence's suppliers from AliExpress itself. Each listing's own eBay photo is searched; a find
+   that carries that photo (haPicSame) is the identical product (pd 0). From the first one found its cover is searched too,
+   which brings the cheaper sellers of the same thing. Finds with another photo are filed as leads for the photo check, as
+   before. A search AliExpress did not answer files nothing and is tried again.
+   LATER THAT DAY (owner: "why is it not updating constantly; I want ten times the capacity"): the round ran every ten
+   minutes and took 4 listings, 24 an hour, with 4,340 waiting. It now runs EVERY MINUTE (cron "* * * * *", a fresh
+   allowance each time) and takes HI_API_PACE listings a minute (hi_meta api:pace, 0 to 8; 0 rests it), two at a time,
+   starting none after 42 seconds. The order is the one the queue always had (hiReaderNext, by what a search is worth), but
+   it is worked out once in ten minutes and kept (hi_meta api:queue), not once a round: that sum walks every listing on
+   record. A hunter's own Auto-fill goes first (THE GATE): the round waits, and what it could not reach goes back to the head
+   of the queue. A listing AliExpress did not answer for three times in a day steps aside until tomorrow (hi:hsa, as before).
+   The daily re-read of the proven suppliers rides the minutes ending in 4. */
+const HI_API_PACE = 4, HI_API_KEEP_MS = 600000;
+async function hiApiPace(env) { const m = await hiMetaGet(env, 'api:pace'), n = m && String(m.v) !== '' ? Number(m.v) : NaN; return isFinite(n) ? Math.max(0, Math.min(8, Math.round(n))) : HI_API_PACE; }
+/* the next `n` listings of the kept queue; it is worked out again when it is ten minutes old or empty */
+async function hiApiTake(env, n) {
+  const now = Date.now(); let q = null;
+  try { const m = await hiMetaGet(env, 'api:queue'); q = m && m.v ? JSON.parse(m.v) : null; } catch (e) { q = null; }
+  if (!q || !Array.isArray(q.items) || !q.items.length || now - (Number(q.at) || 0) > HI_API_KEEP_MS) {
+    const fresh = await hiReaderNext(env, { lane: 'api', peek: 90 });
+    q = { at: now, items: fresh.items.map(x => ({ item_id: x.item_id, title: String(x.title || '').slice(0, 120), image: x.image })) };
+  }
+  const take = q.items.slice(0, n); q.items = q.items.slice(take.length);
+  await hiMetaSet(env, 'api:queue', JSON.stringify(q));
+  return { take, left: q.items.length };
+}
+/* listings a round could not reach go back to the head of the queue */
+async function hiApiBack(env, items) {
+  if (!items.length) return;
+  try { const m = await hiMetaGet(env, 'api:queue'), q = m && m.v ? JSON.parse(m.v) : null; if (q && Array.isArray(q.items)) { q.items = items.concat(q.items); await hiMetaSet(env, 'api:queue', JSON.stringify(q)); } } catch (e) { /* found again when the queue is next worked out */ }
+}
+/* one listing. true = searched and filed; false = AliExpress did not answer (it is counted, and tried again later) */
+async function hiApiOne(env, a, it, out) {
+  let r = null, why = '';
+  try {
+    r = it.image ? await haSupFind(env, it.image, '') : null;
+    const lead = r && !r.failed && r.same.find(f => f.on_sale);
+    if (lead) { const more = await haSupFind(env, it.image, lead.pid, null, { eb: r.eb }); if (!more.failed) r = Object.assign({}, more, { same: [Object.assign({}, more.main, { score: 1, by: 'ebay' })].concat(more.same) }); }
+  } catch (e) { r = null; why = String((e && e.message) || e).slice(0, 100); }
+  if (!r || r.failed) {
+    out.unanswered++; await hiMetaSet(env, 'api:last_no', (why || (r && r.notes || []).join('; ') || 'no photo') + ' \u00b7 ' + it.item_id);
+    try { const n = Number(await env.HOT.get('hi:hsa:' + it.item_id)) || 0; await env.HOT.put('hi:hsa:' + it.item_id, String(n + 1), { expirationTtl: 86400 }); } catch (e) { /* best effort */ }
+    return false;
+  }
+  const row = (f, i, pd) => ({ pid: f.pid, src: 'image-api', title: f.title, exists: f.exists && f.on_sale, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), price_gbp: f.price, rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', img: f.img, img_rank: i + 1, pd });
+  const same = r.same.filter(f => f.exists).map((f, i) => row(f, i, 0)), near = r.like.slice(0, 4);
+  /* most eBay sellers edit their photo, so the right supplier usually stands among the first four look-alikes (measured 28
+     Dec on 14 proven listings: 9 had it there, never lower than fourth). They are read live and wait for the photo check,
+     with no cost until it says Same; their delivery is asked then (hiSupReread) */
+  const leads = (await Promise.all(near.map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale).map((f, i) => row(f, i, -1));
+  const got = await hiFileSupplierCands(env, it.item_id, same.concat(leads), it.title, false, 'AliExpress connection');
+  await env.DB.prepare('UPDATE hi_candidates SET pic_at = ?2 WHERE item_id = ?1').bind(it.item_id, new Date().toISOString()).run().catch(() => {});
+  out.searched++; out.filed += got.filed; if (same.length) out.proven++;
+  return true;
+}
+/* opt.n = this many now, whatever the pace says (a round started by hand); opt.force = even while another round is at work */
+async function hiApiRound(env, opt) {
+  opt = opt || {};
   const a = await aeOn(env); if (!a) return { off: 'no AliExpress account connected' };
   await ensureHiSchema(env);
   const t0 = Date.now(), out = { searched: 0, proven: 0, filed: 0, unanswered: 0, reread: 0 };
-  out.reread = await hiSupReread(env, a, 24);
-  const q = await hiReaderNext(env, { lane: 'api', limit: 4 });
-  for (const it of q.items) {
-    if (Date.now() - t0 > 240000) break;
-    let r = null, why = '';
-    try {
-      r = it.image ? await haSupFind(env, it.image, '') : null;
-      const lead = r && !r.failed && r.same.find(f => f.on_sale);
-      if (lead) { const more = await haSupFind(env, it.image, lead.pid); if (!more.failed) r = Object.assign({}, more, { same: [Object.assign({}, more.main, { score: 1, by: 'ebay' })].concat(more.same) }); }
-    } catch (e) { r = null; why = String((e && e.message) || e).slice(0, 100); }
-    if (!r || r.failed) { out.unanswered++; await hiMetaSet(env, 'api:last_no', (why || (r && r.notes || []).join('; ') || 'no photo') + ' \u00b7 ' + it.item_id); try { await env.HOT.delete('hi:hsc:' + it.item_id); } catch (e) { /* lapses */ } continue; }
-    const row = (f, i, pd) => ({ pid: f.pid, src: 'image-api', title: f.title, exists: f.exists && f.on_sale, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), price_gbp: f.price, rating: f.rating, reviews: f.reviews, sold: f.sold, store: f.store, free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', img: f.img, img_rank: i + 1, pd });
-    const same = r.same.filter(f => f.exists).map((f, i) => row(f, i, 0)), near = r.like.slice(0, 4);
-    /* most eBay sellers edit their photo, so the right supplier usually stands among the first four look-alikes (measured 28
-       Dec on 14 proven listings: 9 had it there, never lower than fourth). They are read live and wait for the photo check,
-       with no cost until it says Same; their delivery is asked then (hiSupReread) */
-    const leads = (await Promise.all(near.map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale).map((f, i) => row(f, i, -1));
-    const got = await hiFileSupplierCands(env, it.item_id, same.concat(leads), it.title, false, 'AliExpress connection');
-    await env.DB.prepare('UPDATE hi_candidates SET pic_at = ?2 WHERE item_id = ?1').bind(it.item_id, new Date().toISOString()).run().catch(() => {});
-    out.searched++; out.filed += got.filed; if (same.length) out.proven++;
+  /* one round at a time: a round still at work when the next minute strikes is left to finish */
+  const busy = await hiMetaGet(env, 'api:busy');
+  if (!opt.force && busy && busy.v && t0 - (Date.parse(busy.v) || 0) < 58000) return { busy: busy.v };
+  await hiMetaSet(env, 'api:busy', new Date(t0).toISOString());
+  try {
+    if (!opt.n && new Date(t0).getUTCMinutes() % 10 === 4) out.reread = await hiSupReread(env, a, 24);
+    const pace = Math.max(0, Math.min(8, Number(opt.n) || await hiApiPace(env))); out.pace = pace;
+    if (pace > 0) {
+      const q = await hiApiTake(env, pace), todo = q.take.slice(); out.left = q.left;
+      const lane = async () => { while (todo.length && Date.now() - t0 < 42000) await hiApiOne(env, a, todo.shift(), out); };
+      await Promise.all([lane(), lane()]);
+      if (todo.length) { out.back = todo.length; out.left += todo.length; await hiApiBack(env, todo); }
+    }
+  } finally { try { await hiMetaSet(env, 'api:busy', ''); } catch (e) { /* it lapses within the minute */ } }
+  out.ms = Date.now() - t0;
+  await hiMetaSet(env, 'api:last', JSON.stringify(out));
+  /* what the hour did, for the page: one count per clock hour, added to what stands there */
+  if (out.searched || out.unanswered) {
+    try { await env.DB.prepare('INSERT INTO hi_meta (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + CAST(?2 AS INTEGER) AS TEXT), at = ?3').bind('api:h:' + new Date(t0).toISOString().slice(0, 13), String(out.searched), new Date().toISOString()).run(); } catch (e) { /* the growth line still counts them */ }
   }
-  await hiMetaSet(env, 'api:last', JSON.stringify(Object.assign({ ms: Date.now() - t0 }, out)));
+  await aeCount(env, true);
   return out;
 }
 /* the identical suppliers already on the board, read again once a day: price, stock, delivery. found_at stays the day it was
@@ -56195,12 +56402,24 @@ const ROUTES = {
       return hiOutcomeBoard(ctx.env);
     },
   },
+  /* 28 Dec 2026: how many listings a minute the picture searches take through the AliExpress connection (0 rests them,
+     8 at most). Kept in hi_meta, read by every round, so it changes with no deploy. */
+  hiApiPace: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      await ensureHiSchema(ctx.env);
+      const x = Number(p.pace); if (!isFinite(x) || x < 0 || x > 8 || String(p.pace) === '') throw new Error('SAY: the pace is a number from 0 to 8 listings a minute');
+      await hiMetaSet(ctx.env, 'api:pace', String(Math.round(x)));
+      HOTMEM.delete('hi:status');
+      return { pace: Math.round(x) };
+    },
+  },
   hiRunNow: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       const job = String(p.job || '');
-      const fns = { hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords };
-      if (!fns[job]) throw new Error('SAY: job must be hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers or hiMineKeywords');
+      const fns = { hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiApiRound: env => hiApiRound(env, { n: Math.max(1, Math.min(4, Number(p.n) || 2)), force: true }) };
+      if (!fns[job]) throw new Error('SAY: job must be hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords or hiApiRound');
       const r = await fns[job](ctx.env);
       HOTMEM.delete('hi:board'); HOTMEM.delete('hi:kpis');
       return { job, result: r };
@@ -56215,6 +56434,9 @@ const ROUTES = {
       const ali = String(p.ali_url || '').trim();
       const pid = (ali.match(/\/item\/(?:[^\/]*\/)?(\d{7,})/) || ali.match(/(\d{12,})/) || [])[1] || '';
       if (ali && !pid) throw new Error('SAY: that AliExpress link has no product number — paste the item link (aliexpress.com/item/…)');
+      /* 28 Dec: a hunter's supplier link is on its way to AliExpress: the rounds that run by themselves stand back from now,
+         while eBay is still being read, so the supplier read meets a free line (THE GATE) */
+      if (pid) await aeFront(ctx.env, AE_FRONT_S);
       /* 20 Dec (owner: "a Terapeak box where we put the exact word we want researched — it formulates all its research
          on that"): a phrase the hunter typed replaces the portal's pick for Terapeak, the keyword boxes and the title
          draft; the portal's own pick stays in the notes so the two can be compared. Not written to the 6-hour cache. */
@@ -56403,7 +56625,8 @@ const ROUTES = {
       let img = ''; try { img = String(((JSON.parse((await ctx.env.HOT.get('ha:fill2:' + item)) || '{}') || {}).prime || {}).image || ''); } catch (e) { img = ''; }
       if (!img) img = String((await haItemRead(ctx.env, item)).image || '');
       if (!img) throw new Error('SAY: eBay gave no photo for this listing');
-      const r = await haSupFind(ctx.env, img, '');
+      await aeFront(ctx.env, AE_FRONT_S);   /* a hunter is waiting: this search goes ahead of the rounds (THE GATE) */
+      let r; try { r = await haSupFind(ctx.env, img, '', null, { fg: true }); } finally { await aeFront(ctx.env, 0); }
       if (!r.failed) { try { await ctx.env.HOT.put(k, JSON.stringify(r), { expirationTtl: AE_KEEP_S }); } catch (e) { /* searched again next time */ } }
       return r;
     },
@@ -56516,14 +56739,19 @@ const ROUTES = {
           ebay_img: /^https:\/\/i\.ebayimg\.com\//.test(big) ? big : '', sup_img: r.img, cls: Number(r.has_ident) > 0 ? 3 : best >= minP ? 0 : best >= ideaP ? 1 : 2, if_same: hiR2(best) };
       }).filter(r => r.ebay_img && /^https:\/\//.test(String(r.sup_img || '')));
       rows.sort((a, b) => (a.cls - b.cls) || (b.sim - a.sim) || (b.sold - a.sold));
+      /* 28 Dec (later): the checker sends the pairs it could not decide (it holds them seven days), and they are left out
+         HERE, before the count, so no number of them can hide the rest; `pay_only` = only the pairs that would pay or be
+         an idea if identical (the runs between the hourly ones spend the office PC's Claude plan on those alone) */
+      const skipK = {}; for (const k of (Array.isArray(p.skip) ? p.skip : []).slice(0, 6000)) skipK[String(k)] = 1;
+      const held = r => skipK[r.item_id + '|' + r.pid] === 1, hiRows = rows.filter(r => !held(r) && (!p.pay_only || r.cls <= 1));
       /* 28 Dec: look-alikes for listings of ours that are short of supplier links take every second place; asked about longest ago first,
          so pairs it could not decide do not block the queue */
       await ensureSupplierLinkSchema(env);
       const mine = ((await env.DB.prepare("SELECT s.item_id, s.pid, s.title AS sup_title, s.img, s.price AS sup_price, i.title, i.image, i.price, i.sold_30d AS sold FROM sup_finds s JOIN items_api i ON i.item_id = s.item_id " +
         "WHERE s.state = 'look' AND i.status = 'ACTIVE' ORDER BY s.asked_at, i.sold_30d DESC, s.item_id LIMIT ?1").bind(limit).all().catch(() => ({ results: [] }))).results || [])
         .map(r => ({ item_id: r.item_id, pid: r.pid, title: r.title, sup_title: r.sup_title, price: Number(r.price) || 0, sup_price: Number(r.sup_price) || 0, sold: Number(r.sold) || 0, vars: 0, rank: 1, sim: -1, ebay_img: bigPic(r.image), sup_img: r.img, cls: 0, if_same: 0, ours: 1 }))
-        .filter(r => /^https:\/\/i\.ebayimg\.com\//.test(r.ebay_img) && /^https:\/\//.test(String(r.sup_img || '')));
-      const mix = []; for (let i = 0; mix.length < limit && (i < rows.length || i < mine.length); i++) { if (mine[i]) mix.push(mine[i]); if (rows[i]) mix.push(rows[i]); }
+        .filter(r => /^https:\/\/i\.ebayimg\.com\//.test(r.ebay_img) && /^https:\/\//.test(String(r.sup_img || '')) && !held(r));
+      const mix = []; for (let i = 0; mix.length < limit && (i < hiRows.length || i < mine.length); i++) { if (mine[i]) mix.push(mine[i]); if (hiRows[i]) mix.push(hiRows[i]); }
       const given = mix.slice(0, limit), nowQ = new Date().toISOString(), ask = given.slice(0, 30).filter(r => r.ours).map(r => env.DB.prepare('UPDATE sup_finds SET asked_at = ?3 WHERE item_id = ?1 AND pid = ?2').bind(r.item_id, r.pid, nowQ));
       if (ask.length) await env.DB.batch(ask);
       return { rows: given, waiting: rows.length + mine.length, would_pay: rows.filter(r => r.cls === 0).length, at: nowQ };

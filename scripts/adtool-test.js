@@ -8989,7 +8989,9 @@ function run(argv) {
         !/'\*\/5 \* \* \* \*': \[[^\]]*adsIntraday/.test(bare);
     })(), (() => { let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {} return file && file.crons; })());
   t('spend rule cron: the two-minute slot is off the KV heartbeat, because a beat every two minutes is most of the day’s whole write budget (real source)',
-    /if \(event\.cron !== '\*\/5 \* \* \* \*' && event\.cron !== '\*\/2 \* \* \* \*' && event\.cron !== '1-41\/2,45-59\/2 \* \* \* \*'\) \{/.test(src) &&
+    /* 28 Dec 2026: the line had grown a fourth slot ('0-58/2') without this pin being moved; it now names all five, the
+       every-minute picture-search slot included (1,400 beats a day would be more than KV's whole daily write budget) */
+    /if \(event\.cron !== '\*\/5 \* \* \* \*' && event\.cron !== '\*\/2 \* \* \* \*' && event\.cron !== '1-41\/2,45-59\/2 \* \* \* \*' && event\.cron !== '0-58\/2 \* \* \* \*' && event\.cron !== '0-42,44-59 \* \* \* \*'\) \{/.test(src) &&
     /INSERT INTO sync_state \(job, account, cursor, last_ok, last_error\) VALUES \('cronBeat'/.test(src), null);
   t('spend rule gate: the sampler asks the pure gate whether to take this turn, from the cadence in force and the envelope, and the ONE lock is runJob’s own per-name lease (real source)',
     (() => {
@@ -10346,6 +10348,47 @@ function run(argv) {
     const slots = (block.match(/'[^']+':\s*\[[^\]]*offersAutoTick[^\]]*\]/g) || []);
     let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {}
     return slots.length === 1 && slots[0].indexOf("'4-59/10 * * * *'") === 0 && /\[offersAutoTick\]/.test(slots[0]) && !!file && file.crons.indexOf('4-59/10 * * * *') >= 0;
+  })(), null);
+  /* 28 Dec 2026 (owner: "the AliExpress connection is in, why is Product Hunt still slow; ten times the capacity"). The
+     behaviour itself is run under node against a stand-in for AliExpress (45 checks, hand-over log of that day); these
+     hold the shape of it in the source, so a later edit cannot quietly take the gate out of the one door. */
+  t('AliExpress gate: every call passes the gate, a person\'s run is asked eight times and a round three, and the calls are counted (real source)', (() => {
+    const a = src.indexOf('async function aeCall(env, method, params, a) {'); if (a < 0) return false;
+    const f = src.slice(a, src.indexOf('\n}\n', a));
+    return /const app = await aeApp\(env\), fg = !!\(a && a\.fg\);/.test(f) && /await aeGate\(env, fg\);/.test(f) && (f.match(/aePost\(/g) || []).length === 1 &&
+      /i < \(fg \? 8 : 3\) && \(aeFreq\(no\) \|\| aeSlow\(no\)\)/.test(f) && /await aeCount\(env\);/.test(f) && f.indexOf("if (AE_READS.indexOf(method) < 0) throw") < f.indexOf('aeGate');
+  })(), null);
+  t('AliExpress gate: a round waits while a hunter\'s run is on and holds during a long ban; the hunter\'s own call waits for neither (real source)', (() => {
+    const a = src.indexOf('async function aeGate(env, fg) {'); if (a < 0) return false;
+    const f = src.slice(a, src.indexOf('\n}\n', a));
+    return /if \(fg\) \{ const w = AE_G\.ban - Date\.now\(\); if \(w > 0\) await aeNap\(Math\.min\(w, 1200\)\); return; \}/.test(f) && /if \(await aeHeldNow\(env\)\) \{ await aeNap\(400\); continue; \}/.test(f) &&
+      /if \(AE_G\.hold > now\) \{/.test(f) && /if \(AE_G\.run >= AE_BG_RUN\)/.test(f) && /const AE_GAP_MIN = 120, AE_GAP_MAX = 1500, AE_BG_RUN = 4, AE_FRONT_S = 25/.test(src);
+  })(), null);
+  t('AliExpress gate: Product Hunt marks its own searches as a person\'s, and nothing that runs by itself does (real source)', (() => {
+    const marks = (src.match(/\{ fg: true \}/g) || []).length, run = src.slice(src.indexOf('async function haSupRun('), src.indexOf('async function haReportApply('));
+    const sup = src.slice(src.indexOf('  huntSuppliers: {'), src.indexOf('  huntSuppliers: {') + 2600);
+    return marks === 3 && (run.match(/\{ fg: true \}/g) || []).length === 2 && /haSupFind\(ctx\.env, img, '', null, \{ fg: true \}\)/.test(sup) && /await aeFront\(env, AE_FRONT_S\);/.test(run) && /await aeFront\(env, 0\)/.test(run) &&
+      /if \(pid\) await aeFront\(ctx\.env, AE_FRONT_S\);/.test(src) && /if \(opt\.fg\) aeFg\(a\);/.test(src);
+  })(), null);
+  t('Product Hunt: a main link AliExpress will not read is said on the form, handed to the office reader at once, and the eBay photo is still searched (real source)', (() => {
+    const run = src.slice(src.indexOf('async function haSupRun('), src.indexOf('async function haReportApply('));
+    const a = run.indexOf("mainNote = 'AliExpress did not answer for the main supplier ('"), b = run.indexOf('await hand();', a), c = run.indexOf("sup = await haSupFind(env, img, '', null, { fg: true });", b);
+    return a > 0 && b > a && c > b && /nostage: true, note: mainNote/.test(run) && /AliExpress did not answer/.test(readFile('frontend/view-hunting.js'));
+  })(), null);
+  t('picture searches: an invocation of their own on every minute but :43, off the offers slot, four listings a minute by default, the queue worked out once in ten minutes (real source, real file)', (() => {
+    const i = src.indexOf('function cronMap() {');
+    const block = i < 0 ? '' : src.slice(i, src.indexOf('\n}', i)).replace(/\/\*[\s\S]*?\*\//g, '');
+    const slots = (block.match(/'[^']+':\s*\[[^\]]*hiApiRound[^\]]*\]/g) || []);
+    let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {}
+    return slots.length === 1 && slots[0].indexOf("'0-42,44-59 * * * *'") === 0 && /\[hiApiRound\]/.test(slots[0]) && !!file && file.crons.indexOf('0-42,44-59 * * * *') >= 0 &&
+      /const HI_API_PACE = 4, HI_API_KEEP_MS = 600000;/.test(src) && /await hiReaderNext\(env, \{ lane: 'api', peek: 90 \}\)/.test(src) && /while \(todo\.length && Date\.now\(\) - t0 < 42000\)/.test(src);
+  })(), null);
+  t('photo check queue: the pairs the checker holds as undecided are left out before the count (real source)',
+    /const held = r => skipK\[r\.item_id \+ '\|' \+ r\.pid\] === 1, hiRows = rows\.filter\(r => !held\(r\) && \(!p\.pay_only \|\| r\.cls <= 1\)\);/.test(src) &&
+    /if \(mine\[i\]\) mix\.push\(mine\[i\]\); if \(hiRows\[i\]\) mix\.push\(hiRows\[i\]\);/.test(src), null);
+  t('Hunting dashboard: the live AliExpress label stays off it (its address is huntDesk), and the page asks again by itself (real source)', (() => {
+    const live = readFile('frontend/view-zz-aliLive.js'), hi = readFile('frontend/view-huntIntel.js');
+    return /SKIP = \{[^}]*huntDesk: 1[^}]*\}/.test(live) && /HI_AUTO\.t = setInterval\(function \(\) \{ hiAutoTick\(false\); \}, 120000\);/.test(hi) && /if \(!\$\('hiBody'\) \|\| document\.hidden\) return;/.test(hi) && /hiAutoBusy\(\)\) return;/.test(hi);
   })(), null);
   t('offers: the job reads the switch first, sends only through ebayRestFetch to the one Negotiation path, and is runnable by key and by its own door (real source)', (() => {
     const a = src.indexOf('async function offersAutoTick(env) {'); if (a < 0) return false;
