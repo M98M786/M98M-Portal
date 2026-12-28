@@ -159,7 +159,9 @@
      7 Nov (owner): "with No sales in 7 days we also need No sales in 14 days and 30 days". */
   var ALX_TABS = [
     { key: 'all', label: 'All listings' },
-    { key: 'new7', label: 'New listings · 7d' },
+    { key: 'new7', label: 'New listings · 7d', fresh: 7 },
+    /* 28 Dec (owner): "create a new listings 14 days page here too" — the same lens, two weeks wide */
+    { key: 'new14', label: 'New listings · 14d', fresh: 14 },
     { key: 'nosale7', label: 'No sales in 7 days', days: 7, sold: 'sold_7d' },
     { key: 'nosale14', label: 'No sales in 14 days', days: 14, sold: 'sold_14d' },
     { key: 'nosale30', label: 'No sales in 30 days', days: 30, sold: 'sold_30d_live' },
@@ -176,9 +178,11 @@
     return Number(v) || 0;
   }
   function alxTabFilter(rows, tab) {
-    var now = Date.now(), wk = 7 * 86400000;
-    if (tab === 'new7') {
-      return rows.filter(function (r) { var b = alxBornMs(r); return b && (now - b) <= wk; })
+    var now = Date.now(), fresh = null;
+    ALX_TABS.forEach(function (t) { if (t.key === tab && t.fresh) { fresh = t.fresh * 86400000; } });
+    if (fresh) {
+      /* listed within the window, newest first — the 7-day lens since 30 Aug, the 14-day one since 28 Dec */
+      return rows.filter(function (r) { var b = alxBornMs(r); return b && (now - b) <= fresh; })
         .sort(function (a, b) { return alxBornMs(b) - alxBornMs(a); });
     }
     var win = null;

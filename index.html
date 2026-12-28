@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1609';
+var BUILD = '20261228-1611';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -2890,7 +2890,9 @@ VIEWS.home = {
      7 Nov (owner): "with No sales in 7 days we also need No sales in 14 days and 30 days". */
   var ALX_TABS = [
     { key: 'all', label: 'All listings' },
-    { key: 'new7', label: 'New listings · 7d' },
+    { key: 'new7', label: 'New listings · 7d', fresh: 7 },
+    /* 28 Dec (owner): "create a new listings 14 days page here too" — the same lens, two weeks wide */
+    { key: 'new14', label: 'New listings · 14d', fresh: 14 },
     { key: 'nosale7', label: 'No sales in 7 days', days: 7, sold: 'sold_7d' },
     { key: 'nosale14', label: 'No sales in 14 days', days: 14, sold: 'sold_14d' },
     { key: 'nosale30', label: 'No sales in 30 days', days: 30, sold: 'sold_30d_live' },
@@ -2907,9 +2909,11 @@ VIEWS.home = {
     return Number(v) || 0;
   }
   function alxTabFilter(rows, tab) {
-    var now = Date.now(), wk = 7 * 86400000;
-    if (tab === 'new7') {
-      return rows.filter(function (r) { var b = alxBornMs(r); return b && (now - b) <= wk; })
+    var now = Date.now(), fresh = null;
+    ALX_TABS.forEach(function (t) { if (t.key === tab && t.fresh) { fresh = t.fresh * 86400000; } });
+    if (fresh) {
+      /* listed within the window, newest first — the 7-day lens since 30 Aug, the 14-day one since 28 Dec */
+      return rows.filter(function (r) { var b = alxBornMs(r); return b && (now - b) <= fresh; })
         .sort(function (a, b) { return alxBornMs(b) - alxBornMs(a); });
     }
     var win = null;
