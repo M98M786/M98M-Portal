@@ -3636,3 +3636,31 @@ means the seller set no limit.
   draws is NOT measured: the tool reports it after every request and the script does not keep it. The owner was told so
   and chose to raise it now.
 - **Pages:** the two lines of the instructions page that named 30 pairs a run say 60.
+## 2026-12-28 · MAC · The night moves to midnight; a person's pause is management's everywhere; root cause of 406483438958 (commit 398b4ed)
+
+- **Owner's words:** "run until 12; after 12 stop all the listings; restore them as they were — my 2 hours of sales were being
+  wasted" (the 21:59 stop rested on the belief that eBay refuses calls after 22:00; it does not). And: "I stop this item and
+  the next day it is running again; find who turns it on" — item 406483438958 (Azhar Bhai, Scaling Campaign June + New Top
+  listings campaign April, a protected top seller).
+- **Root cause (read from the item's own records):** no pause by a person ever reached the portal's records for that item
+  (no desk click, no campaign note, no audit row) — the pauses were made on eBay itself, which the portal only learns at the
+  next read of that campaign's ads (June's mirror row was read at 09:08, April's at 14:38 the same day). Two automatic hands
+  then turned the ad back on: the protected-list refresh ("top seller: a rule's pause is undone") on 22 Dec 21:19 and 24 Dec
+  18:37 — until the evening of 24 Dec it undid ANY pause on a top seller; and the dawn at 07:01 every day from 25 Dec, which
+  put back whatever the mirror said was ACTIVE at 21:59 (nights 24–27 Dec all stored June as ACTIVE). The desk's own Pause and
+  Remove buttons wrote only a campaign_events note, which no rule reads, so even a pause made in the portal was invisible to
+  the rules' "who paused it" test.
+- **Engine (398b4ed, deployed 16:40 UTC by the engine guard; 37 slots re-registered):** night slot `1-29/2 23,0` gated to
+  00:01–00:31 UK, keyed by the evening's date; `night_pause_hm 00:01`, `quiet_from_hour 24` (dark 00–07), `allday_new_hours
+  07-00`; the changes report at `41 23,0` composes yesterday. `adtPpcNightEbayTruth`: the opening run reads eBay for every
+  desk campaign (≥2 listings; 29 campaigns, 203 ads today) and stores eBay's status, correcting the mirror. `adtHandRow` (the
+  Pause / Remove buttons write decision `hand`), `adtManualPauseSet` treats `hand` as management's, the protect refresh reads
+  `hand` rows + the CPC blacklist and never undoes them, the dawn leaves an ad hand-paused after the night opened
+  (`adtHandPausesSince`). `adsPpcProbe {item}`: one listing's whole trail, read only. Apply caps: no live action 00–07.
+- **Pages:** Stop page sender row, Instructions texts (midnight / 07:01 / 00–07), CLAUDE.md. **Tests:** gate clean against a
+  re-baselined main (1602/1642; the 40 FAILs are main's own); two new pins (midnight night; management pause by hand).
+- **Verified:** probe `item` board answers from the live worker; guard log "REDEPLOYED … RE-REGISTERED the 37 slots";
+  old night slots gone. First midnight night = 28→29 Dec (checks scheduled 00:47 and 07:43 UTC).
+- **Still open (owner decisions, asked):** the New item approval page (management approves each new listing before any PPC
+  campaign is built; market data box under each row); the duplication check cadence (dupSweep confirms a double after 90 min
+  and alerts once a day inside the 5-min ads sync; the Where chips follow the mirror, read every few hours per campaign).
