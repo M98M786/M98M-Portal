@@ -3413,3 +3413,14 @@ command centre.
 - **Page:** "Suppliers by picture" under the progress list; buttons Link 2, Link 3, Use as main supplier.
 - **Office PC:** `af_next.py` hands over `write_only` and `supplier`; `af_ali_resident.md` step A says what to do (copies kept as
   `.bak-20261228`).
+
+## 2026-12-28 · WINDOWS · Product Hunt: the portal compares the photos itself
+
+- **Why:** the entry above took AliExpress's similarity score (0.93 and up) as "the same photo". Looked at by eye on eight live hunts it was
+  not: a collar with a remote control scored 0.967, a set of four belts 0.948 against a set of three. For half an hour links 2 and 3 could be
+  filled with such a find; then only the very same picture file filled them, until this change.
+- **Now:** `haPicSame` lays two photos over each other in 24 x 24 areas of light and colour (`haJpeg`, `haWebp`, `haPng` read the files, no
+  library and no paid service). 67 live photos: identical pairs 0.998 and up, the nearest other photo 0.969; the line is 0.99 with at most
+  3% of the areas different. The main supplier's cover may be anywhere in the find's first six photos, or the other way round, or the
+  find's cover is the eBay photo. AliExpress's score only chooses which finds are read (`HA_NEAR` 0.90).
+- A search AliExpress did not answer (its "RPC timeout") is asked again, and an incomplete list says so.

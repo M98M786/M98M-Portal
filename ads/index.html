@@ -1113,7 +1113,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1205';
+var BUILD = '20261228-1210';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -18385,8 +18385,8 @@ VIEW_CSS.push(
   function huSupCard(x, kind) {
     var url = huSupUrl(String(x.pid).replace(/\D/g, '')), in1 = [1, 2, 3].filter(function (n) { var b = huSupBox(n); return b && huAfAliId(b.value) === String(x.pid); })[0];
     var img = /^https:\/\/[a-z0-9.\-]+\.(aliexpress-media\.com|alicdn\.com)\//i.test(String(x.img || '')) ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(x.img) + '" alt="">' : '';
-    var ship = kind === 'like' ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
-    var facts = kind === 'like' ? '' : '<div>' + (x.rating != null ? esc(x.rating) + '\u2605' : 'unrated') + ' \u00b7 ' + (x.sold != null ? hbN(x.sold) + (/\+/.test(String(x.sold_text || '')) ? '+' : '') + ' sold' : 'sold not given') + ' \u00b7 stock ' + hbN(x.stock) + '</div>';
+    var ship = !x.at ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
+    var facts = !x.at ? '' : '<div>' + (x.rating != null ? esc(x.rating) + '\u2605' : 'unrated') + ' \u00b7 ' + (x.sold != null ? hbN(x.sold) + (/\+/.test(String(x.sold_text || '')) ? '+' : '') + ' sold' : 'sold not given') + ' \u00b7 stock ' + hbN(x.stock) + '</div>';
     var b = (kind === 'main' ? [] : huStr((huEl('huAfAli') || {}).value) ? [2, 3] : [1]).map(function (n) { return '<button type="button" class="minibtn" data-sup="' + n + '" data-pid="' + esc(String(x.pid).replace(/\D/g, '')) + '">' + (n === 1 ? 'Use as main supplier' : 'Link ' + n) + '</button>'; }).join('');
     return '<div class="hu-sup-c' + (in1 ? ' on' : '') + '"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' +
       '<div class="p">' + (x.price != null ? '\u00a3' + Number(x.price).toFixed(2) + (x.price_to > x.price ? '\u2013' + Number(x.price_to).toFixed(2) : '') : 'no price') + '</div>' + (ship ? '<div>' + esc(ship) + '</div>' : '') + facts +
@@ -18402,7 +18402,7 @@ VIEW_CSS.push(
     host.innerHTML = '<div class="hu-tp-t">Suppliers by picture <span style="font-weight:400;color:var(--text-2)">\u00b7 read from AliExpress ' + esc(hbWhen(s.at)) + '</span></div>' +
       (s.failed ? '<div class="hu-hint">AliExpress\u2019s picture search did not answer this time. Press Auto-fill again, or add links 2 and 3 by hand.</div>' : (s.notes || []).length ? '<div class="hu-hint">One of the two picture searches did not answer, so this list may be incomplete.</div>' : '') +
       (s.main && s.main.exists ? '<div class="hu-sup-h" style="margin-top:0">Main supplier</div><div class="hu-sup">' + huSupCard(s.main, 'main') + '</div>' : '') +
-      (s.failed ? '' : '<div class="hu-sup-h">Same photo: ' + same.length + '</div>' + (same.length ? '<div class="hu-sup">' + same.map(function (x) { return huSupCard(x, 'same'); }).join('') + '</div>' : '<div class="hu-hint">No other supplier carries this photo.</div>')) +
+      (s.failed ? '' : '<div class="hu-sup-h">Same photo: ' + same.length + '</div>' + (same.length ? '<div class="hu-sup">' + same.map(function (x) { return huSupCard(x, 'same'); }).join('') + '</div>' : '<div class="hu-hint">None of the suppliers found carries the very same photo.</div>')) +
       (like.length ? '<details' + (open || (!same.length && !s.main) ? ' open' : '') + '><summary>Look-alikes, compare the photo before using one: ' + like.length + '</summary><div class="hu-sup" style="margin-top:8px">' + like.map(function (x) { return huSupCard(x, 'like'); }).join('') + '</div></details>' : '');
     [].forEach.call(host.querySelectorAll('[data-sup]'), function (b) {
       b.onclick = function () {

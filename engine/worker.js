@@ -1343,7 +1343,7 @@ function aeProductOf(r) {
   }));
   return { id: String(b.product_id || ''), title: String(b.subject || ''), state: String(b.product_status_type || ''), sold: String(b.sales_count === undefined ? '' : b.sales_count),
     rating: aeNum(b.avg_evaluation_rating), reviews: aeNum(b.evaluation_count), store: String(store.store_name || ''), store_id: String(store.store_id || ''),
-    img: String(media.image_urls || '').split(';')[0] || '', skus };
+    img: String(media.image_urls || '').split(';')[0] || '', imgs: String(media.image_urls || '').split(';').filter(Boolean).slice(0, 8), skus };
 }
 function aeDeliveryOf(r) {
   return aeList(r && r.delivery_options).map(o => ({ code: String(o.code || ''), company: String(o.company || ''), fee: String(o.free_shipping) === 'true' ? 0 : (aeNum(o.shipping_fee_cent) !== null ? aeNum(o.shipping_fee_cent) : aeNum(o.shipping_fee_format)),
@@ -1380,7 +1380,7 @@ function aeFaceOf(pid, r, delivery, at) {
   const inStock = r.skus.filter(s => s.stock > 0 && s.price !== null), pool = (inStock.length ? inStock : r.skus.filter(s => s.price !== null)).slice().sort((a, b) => a.price - b.price);
   const low = pool[0] || null, high = pool[pool.length - 1] || null, d = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee))[0] || null;
   const live = !/off|delete|sold_out/i.test(r.state.replace('onSelling', ''));
-  return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
+  return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, imgs: r.imgs || [], store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
     price: low ? low.price : null, price_to: high ? high.price : null, cur: low ? low.cur : '', option: low ? low.name : '', sku_id: low ? low.sku_id : '', options: r.skus.length,
     stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '' };
 }
@@ -1492,7 +1492,7 @@ async function aeShip(env, a, pid, skuId) {
    A product AliExpress no longer has comes back as { exists: false }; no answer at all throws, and is never kept. */
 async function aeRead(env, pid, opt) {
   opt = opt || {}; pid = aePid(pid); if (!pid) throw new Error('SAY: that is not an AliExpress product link');
-  const k = 'ae:p1:' + pid;
+  const k = 'ae:p2:' + pid;
   if (!opt.fresh) { try { const c = await env.HOT.get(k); if (c) return Object.assign(JSON.parse(c), { kept: true }); } catch (e) { /* asked again below */ } }
   const a = opt.a || await aeAny(env), at = new Date().toISOString();
   const j = aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a));
@@ -39019,15 +39019,152 @@ async function haTpReceive(env, url, later) {
   const r = await haTpIngest(env, id, tp, note, later);
   return page('Terapeak read for job ' + id + ' received (' + r.status + ') — back to Terapeak…');
 }
+/* ---- IS IT THE SAME PHOTO? (28 Dec 2026) ----
+   AliExpress's own similarity score also passes other sets and models (a collar with a remote control scored 0.967 against one
+   without, a set of four belts 0.948 against a set of three), so the portal looks at the pictures itself: each one is reduced
+   to 24 x 24 areas of light and colour and laid over the other. On 67 live photos every identical pair came to 0.998 or
+   more, and the nearest other photo to 0.969. The readers below take JPEG, lossy WebP and PNG, which is all AliExpress sends;
+   the WebP number tables are the ones fixed in RFC 6386. Checked against the Pillow library. */
+/* the 8x8 block averages of a baseline JPEG: { w, h, y:[], b:[], r:[] } (w x h blocks); null = not such a file */
+function haJpeg(u8) {
+  if (!u8 || u8[0] !== 0xff || u8[1] !== 0xd8) return null;
+  const qt = [], hd = [], ha = []; let i = 2, F = null, dri = 0;
+  const huff = (o) => { const m = new Map(); let code = 0, k = o + 16; for (let l = 1; l <= 16; l++) { for (let n = 0; n < u8[o + l - 1]; n++) m.set((l << 16) | code++, u8[k++]); code <<= 1; } return { m, end: k }; };
+  while (i < u8.length) {
+    if (u8[i] !== 0xff) return null; const t = u8[i + 1]; if (t === 0xff) { i++; continue; }
+    const len = u8[i + 2] * 256 + u8[i + 3], e = i + 2 + len; let o = i + 4;
+    if (t === 0xdb) while (o < e) { const p = u8[o] >> 4, id = u8[o] & 15; qt[id] = p ? u8[o + 1] * 256 + u8[o + 2] : u8[o + 1]; o += 1 + 64 * (p ? 2 : 1); }
+    else if (t === 0xc4) while (o < e) { const c = u8[o] >> 4, id = u8[o] & 15, h = huff(o + 1); (c ? ha : hd)[id] = h.m; o = h.end; }
+    else if (t === 0xdd) dri = u8[o] * 256 + u8[o + 1];
+    else if (t === 0xc0 || t === 0xc1) { F = { H: u8[o + 1] * 256 + u8[o + 2], W: u8[o + 3] * 256 + u8[o + 4], c: [] }; for (let n = 0; n < u8[o + 5]; n++) F.c.push({ id: u8[o + 6 + n * 3], h: u8[o + 7 + n * 3] >> 4, v: u8[o + 7 + n * 3] & 15, q: u8[o + 8 + n * 3], p: 0 }); }
+    else if (t === 0xc2) return null;
+    else if (t === 0xda) { if (!F || u8[o] !== F.c.length) return null; for (let n = 0; n < u8[o]; n++) { const c = F.c.find(x => x.id === u8[o + 1 + n * 2]); if (!c) return null; c.d = hd[u8[o + 2 + n * 2] >> 4]; c.a = ha[u8[o + 2 + n * 2] & 15]; } i = e; break; }
+    i = e;
+  }
+  if (!F || !F.W || !F.H) return null;
+  let acc = 0, nb = 0, end = false;
+  const bit = () => { if (!nb) { if (i >= u8.length) { end = true; return 0; } acc = u8[i++]; if (acc === 0xff) { if (u8[i] === 0) i++; else { i--; end = true; return 0; } } nb = 8; } nb--; return (acc >> nb) & 1; };
+  const sym = m => { let c = 0; for (let l = 1; l <= 16; l++) { c = (c << 1) | bit(); const s = m.get((l << 16) | c); if (s !== undefined) return s; if (end) return 0; } end = true; return 0; };
+  const num = n => { let v = 0; for (let k = 0; k < n; k++) v = (v << 1) | bit(); return n && v < (1 << (n - 1)) ? v - (1 << n) + 1 : v; };
+  const hm = Math.max(...F.c.map(c => c.h)), vm = Math.max(...F.c.map(c => c.v)), mx = Math.ceil(F.W / (8 * hm)), my = Math.ceil(F.H / (8 * vm));
+  for (const c of F.c) { c.bw = mx * c.h; c.g = new Float32Array(c.bw * my * c.v); }
+  for (let m = 0; m < mx * my && !end; m++) {
+    if (dri && m && m % dri === 0) { nb = 0; while (i < u8.length && !(u8[i] === 0xff && u8[i + 1] >= 0xd0 && u8[i + 1] <= 0xd7)) i++; i += 2; for (const c of F.c) c.p = 0; }
+    for (const c of F.c) for (let y = 0; y < c.v; y++) for (let x = 0; x < c.h; x++) {
+      c.p += num(sym(c.d)); for (let k = 1; k < 64; k++) { const s = sym(c.a); if (!s) break; k += s >> 4; if (s & 15) num(s & 15); if (end) break; }
+      c.g[((m / mx | 0) * c.v + y) * c.bw + (m % mx) * c.h + x] = c.p * qt[c.q] / 8 + 128;
+    }
+  }
+  /* any size -> 24 x 24, area by area */
+  const N = 24, fit = c => { const uw = F.W * c.h / hm / 8, uh = F.H * c.v / vm / 8, out = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const x0 = x * uw / N, x1 = (x + 1) * uw / N, y0 = y * uh / N, y1 = (y + 1) * uh / N; let s = 0, w = 0; for (let yy = Math.floor(y0); yy < y1; yy++) for (let xx = Math.floor(x0); xx < x1; xx++) { const a = (Math.min(xx + 1, x1) - Math.max(xx, x0)) * (Math.min(yy + 1, y1) - Math.max(yy, y0)); s += a * c.g[yy * c.bw + xx]; w += a; } out.push(s / w); } return out; };
+  return { ratio: F.W / F.H, ch: F.c.slice(0, 3).map(fit) };
+}
+/* how alike two pictures are, 0..1: r = the light pattern, d = the mean colour distance (0-255), far = share of areas that differ clearly */
+function haPicLike(a, b) {
+  if (!a || !b) return null; const n = 576, m = v => v.reduce((s, x) => s + x, 0) / n;
+  const A = a.ch[0], B = b.ch[0], ma = m(A), mb = m(B); let ab = 0, aa = 0, bb = 0, d = 0, far = 0;
+  for (let i = 0; i < n; i++) { ab += (A[i] - ma) * (B[i] - mb); aa += (A[i] - ma) ** 2; bb += (B[i] - mb) ** 2; let e = Math.abs(A[i] - B[i]); for (let c = 1; c < 3; c++) if (a.ch[c] && b.ch[c]) e = Math.max(e, Math.abs(a.ch[c][i] - b.ch[c][i])); d += e; if (e > 20) far++; }
+  return { r: aa && bb ? ab / Math.sqrt(aa * bb) : 0, d: d / n, far: far / n };
+}
+let HA_VP8 = null;
+function haVp8() {
+  if (HA_VP8) return HA_VP8;
+  return HA_VP8 = {
+    coef: aeUnB64('gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA/Yj+/+TbgICAgIC9gfL/49X/24CAgGp+4/zW0f//gICAAWL4/+zi//+AgIC1he7+3er/moCAgE6GyvfGtP/bgICAAbn5//P/gICAgIC4lvf/7OCAgICAgE1u2P/s5oCAgICAAWX7//H/gICAgICqi/H87NH//4CAgCV0xPPk////gICAAcz+//X/gICAgIDPoPr/7oCAgICAgGZn5//Tq4CAgICAAZj8//D/gICAgICxh/P/6uGAgICAgFCB0//C4ICAgICAAQH/gICAgICAgID2Af+AgICAgICAgP+AgICAgICAgICAxiPt38G7oqCRmz6DLcbdrLDcnfzdAUQvktCVp92i/9+AAZXx/93g//+AgIC4jer93tz/x4CAgFFjtfKwvvnK//+AAYHo/dbF8sT//4BjedL6ycb/yoCAgBdbo/Kqu/fS//+AAcj2/+r/gICAgIBtsvH/5/X//4CAgCyCyf3NwP//gICAAYTv+9vR/6WAgIBeiOH72r7//4CAgBZkrvW6of/HgICAAbb5/+jrgICAgIB8j/H/4+qAgICAgCNNtfvB0//NgICAAZ33/+zn//+AgIB5jev/4eP//4CAgC1jvPvD2f/ggICAAQH7/9X/gICAgIDLAfj//4CAgICAgIkBsf/g/4CAgICA/Qn4+8/Q/8CAgICvDeDzwbn5xv//gEkRq92hs+yn/+qAAV/3/dS3//+AgIDvWvT609H//4CAgJtNw/i8w///gICAARjv+9rb/82AgIDJM9v/xLqAgICAgEUuvu/J2v/kgICAAb/7//+AgICAgIDfpfn/1f+AgICAgI18+P//gICAgICAARD4//+AgICAgIC+JOb/7P+AgICAgJUB/4CAgICAgICAAeL/gICAgICAgID3wP+AgICAgICAgPCA/4CAgICAgICAAYb8//+AgICAgIDVPvr//4CAgICAgDdd/4CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAyhjV67q/3KDwr/9+Jrboqbjkrv+7gD0uituXsvCq/9iAAXDm+se/95///4CmbeT809f/roCAgCdNouistPWy//+AATTc9sbH+dz//4B8Sr/zt8H63f//gBhHgtuaqvO2//+AAbbh+dvw/+CAgICVluL82M3/q4CAgBxsqvK3wv7f//+AAVHm/MzL/8CAgIB7ZtH3vMT/6YCAgBRfmfOkrf/LgICAAd74/9jVgICAgICor/b8683//4CAgC901//T1P//gICAAXns/dTW//+AgICNVNX8ycr/24CAgCpQoPCiuf/NgICAAQH/gICAgICAgID0Af+AgICAgICAgO4B/4CAgICAgICA'),
+    upd: aeUnB64('////////////////////////////////////////////sPb////////////f8fz///////////n9/f////////////T8///////////q/v7///////////3///////////////b+///////////v/f7///////////7//v////////////j+///////////7//7///////////////////////////3+///////////7/v7///////////7//v////////////79//7////////6//7//v////////7/////////////////////////////////////////////////////////2f/////////////h/PH9///+/////+r68fr9//3+//////7////////////f/v7//////////+79/v7///////////j+///////////5/v////////////////////////////3////////////3/v////////////////////////////3+///////////8//////////////////////////////7+///////////9//////////////////////////////79///////////6//////////////7/////////////////////////////////////////////////////////uvv6///////////q+/T+//////////v78/3+//7///////3+///////////s/f7///////////v9/f7+//////////7+///////////+/v7///////////////////////////7////////////+/v////////////7////////////////////////////+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+P/////////////6/vz+//////////j++f3///////////39///////////2/f3///////////z++/7+//////////78///////////4/v3///////////3//v7///////////v+///////////1+/7///////////39/v////////////v9///////////8/f7////////////+//////////////z////////////5//7//////////////v/////////////9///////////6///////////////////////////////////////////+////////////////////////////'),
+    bm: aeUnB64('53gwWXNxeJhwmLNAfqp2LkZfr0WPUFVSSJtnODoKq9q9EQ2YchoRoyzDFQqteRhQwxo+LEBVkEcKJqvVkCIaqi43E4igIc5HPxQIcnLQDAniUSgLYLZUHRAkhrdZiWJlaqWUSLtkgp1vIEtQQmanY0o+KOqAKTUJsvGNGghrSisakkmmMRedQSZpoDM0H3OAaE8MG9n/VxEHV0RHLHIzD7oXLykObra3FRHCQi0ZZsW9FxIWWFiTliouLcTNK2G3dVUmI7M9JzXIVxoVK+irOCIzaHJmHV1NJxxVqzqlWmJAIhZ0zhciK6ZJazYgGjMBUSsfRBlqFkCrJOFyIhMVZoS8EEx8PhJOX1U5MjAzwWUjn9dvWS5vPJQfrNvkFRJvcHFNVbP/JnhyKCoBxPXRChltWCsdjKbVJSuaPT8em0MtRAHRZFAIK5oBMxpHjk5OEP+AIsWrKSgFZtO3BAHdMzIRqNHAFxlSih8kqxumJizlQ1c6qVJzGjuzPztatDumXUmaKCgVdI/RIievLw8QtyLfMS23LhEhtwZiDyC3OS4WGIABNhElQSBJcxyAF4DNKAMJczPAEgbfVyUJcztNQBUvaDcs2gk2NYLiQFpGzSgpFxo5NjlwuAUpJqbVHiIahZh0CiCGJxM13RpyIEn/HwlB6gIPAXZJSyAMM8D/oCszWB8jQ2ZVN7pVOBUXbzvNLSXANyZGfElmASJifWIqWGhVda9SX1Q1WYBkcWUtS097LzOAUasBOREFR2Y5NSkxJiENeTlJGgFVKQpDik1uWi9ycxUCCmb/phcGZR0QClWAZcQaORIKZmbVIhQrdRQPJKOARAEaZj1HJSI1H/PARTxHJkl3HN4lRC2AIgEvC/WrPhETRpJVNz5GJSslmmSjVaABPwlciBxAIMlVSw8JCUD/uHcQVgYcBUD/GfgBOAgRhIn/N3SAOg8UUoc5GnkopDIfiZqFGSPaM2csg4N7HwaeVihAh5TgLbeAFhoRg/CaDgHRLRAVW0DeBwHFOBUnmzyKF2bVUwwNNsD/RC8cVRpVVYCAIJKrEgsHP5CrBAT2IxsKkq6rDBqAvlAjY7RQfjYtVX4vV7AzKRQgZUuAi3aSdIBVOCkPsOxVJQk+Rx4Rd3b/ERKKZSY8ijdGKxqOkiQTHqv/YRsUii09PtsBUbxAICkUdZeOFBWjcBMMPcOAMAQY'),
+    dc: aeUnB64('BAUGBwgJCgoLDA0ODxARERITFBQVFRYWFxcYGRkaGxwdHh8gISIjJCUlJicoKSorLC0uLi8wMTIzNDU2Nzg5Ojs8PT4/QEFCQ0RFRkdISUpLTExNTk9QUVJTVFVWV1hZW11fYGJkZWZoamxucHJ0dnp8foCChIaIioyPkZSXmp0='),
+    ac: new Uint16Array(aeUnB64('BAAFAAYABwAIAAkACgALAAwADQAOAA8AEAARABIAEwAUABUAFgAXABgAGQAaABsAHAAdAB4AHwAgACEAIgAjACQAJQAmACcAKAApACoAKwAsAC0ALgAvADAAMQAyADMANAA1ADYANwA4ADkAOgA8AD4AQABCAEQARgBIAEoATABOAFAAUgBUAFYAWABaAFwAXgBgAGIAZABmAGgAagBsAG4AcAByAHQAdwB6AH0AgACDAIYAiQCMAI8AkgCVAJgAmwCeAKEApACnAKoArQCxALUAuQC9AMEAxQDJAM0A0QDVANkA3QDhAOUA6gDvAPUA+QD+AAMBCAENARIBFwEcAQ==').buffer),
+  };
+}
+/* any plane (w x h, stride st, first pixel at o) -> 24 x 24, area by area */
+function haPicFit(p, w, h, st, o) {
+  const N = 24, out = []; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const x0 = x * w / N, x1 = (x + 1) * w / N, y0 = y * h / N, y1 = (y + 1) * h / N; let s = 0, t = 0;
+    for (let yy = Math.floor(y0); yy < y1; yy++) for (let xx = Math.floor(x0); xx < x1; xx++) { const a = (Math.min(xx + 1, x1) - Math.max(xx, x0)) * (Math.min(yy + 1, y1) - Math.max(yy, y0)); s += a * p[o + yy * st + xx]; t += a; } out.push(s / t); } return out;
+}
+/* a lossy WebP still (VP8 key frame, RFC 6386), without the final edge smoothing */
+function haWebp(u8) {
+  const tag = i => String.fromCharCode(u8[i], u8[i + 1], u8[i + 2], u8[i + 3]); if (tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return null;
+  let p = 12; while (p + 8 < u8.length && tag(p) !== 'VP8 ') { if (tag(p) === 'VP8L') return null; const n = u8[p + 4] | u8[p + 5] << 8 | u8[p + 6] << 16; p += 8 + n + (n & 1); }
+  if (p + 18 > u8.length) return null; p += 8; if (u8[p] & 1 || u8[p + 3] !== 0x9d) return null;
+  const first = (u8[p] | u8[p + 1] << 8 | u8[p + 2] << 16) >> 5, W = (u8[p + 6] | u8[p + 7] << 8) & 0x3fff, H = (u8[p + 8] | u8[p + 9] << 8) & 0x3fff; p += 10;
+  const bool = (at, to) => { let v = (u8[at] || 0) << 8 | (u8[at + 1] || 0), r = 255, n = 0; at += 2; const f = pr => { const s = 1 + ((r - 1) * pr >> 8), S = s << 8; let b; if (v >= S) { b = 1; r -= s; v -= S; } else { b = 0; r = s; } while (r < 128) { v <<= 1; r <<= 1; if (++n === 8) { n = 0; v |= at < to ? u8[at] : 0; at++; } } return b; }; f.n = k => { let x = 0; while (k--) x = x << 1 | f(128); return x; }; f.s = k => { const x = f.n(k); return f(128) ? -x : x; }; f.o = k => f(128) ? f.s(k) : 0; return f; };
+  const VP = haVp8();
+  const h = bool(p, p + first); h.n(2); let seg = 0, map = 0, abs = 0; const sq = [0, 0, 0, 0], sp = [255, 255, 255];
+  if ((seg = h(128))) { map = h(128); if (h(128)) { abs = h(128); for (let i = 0; i < 4; i++) sq[i] = h.o(7); for (let i = 0; i < 4; i++) h.o(6); } if (map) for (let i = 0; i < 3; i++) sp[i] = h(128) ? h.n(8) : 255; }
+  h.n(10); if (h(128) && h(128)) for (let i = 0; i < 8; i++) h.o(6);
+  const np = 1 << h.n(2), q0 = h.n(7), dq = [h.o(4), h.o(4), h.o(4), h.o(4), h.o(4)], cl = (x, m) => x < 0 ? 0 : x > m ? m : x;
+  const Q = [0, 1, 2, 3].map(i => { const q = seg ? (abs ? sq[i] : q0 + sq[i]) : q0; return { y: [VP.dc[cl(q + dq[0], 127)], VP.ac[cl(q, 127)]], d: [VP.dc[cl(q + dq[1], 127)] * 2, Math.max(8, VP.ac[cl(q + dq[2], 127)] * 101581 >> 16)], c: [VP.dc[cl(q + dq[3], 117)], VP.ac[cl(q + dq[4], 127)]] }; });
+  h(128); const co = VP.coef.slice(); for (let i = 0; i < 1056; i++) if (h(VP.upd[i])) co[i] = h.n(8);
+  const skp = h(128) ? h.n(8) : -1; let a = p + first + 3 * (np - 1); const parts = []; for (let i = 0; i < np; i++) { const z = p + first + 3 * i, n = i < np - 1 ? u8[z] | u8[z + 1] << 8 | u8[z + 2] << 16 : u8.length - a; parts.push(bool(a, a + n)); a += n; }
+  const mw = W + 15 >> 4, mh = H + 15 >> 4, ys = mw * 16 + 5, cs = mw * 8 + 5, Y = new Uint8Array(ys * (mh * 16 + 1)), U = new Uint8Array(cs * (mh * 8 + 1)), V = new Uint8Array(cs * (mh * 8 + 1));
+  for (const [P, s] of [[Y, ys], [U, cs], [V, cs]]) { for (let i = s; i < P.length; i += s) P[i] = 129; P.fill(127, 0, s); }
+  const BD = [0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7, 0], ZZ = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15], C3 = [[173, 148, 140], [176, 155, 140, 135], [180, 157, 141, 134, 130], [254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129]], TR = [0, 1, -1, 2, -2, 3, 4, 6, -3, 5, -4, -5, -6, 7, -7, 8, -8, -9];
+  const c8 = x => x < 0 ? 0 : x > 255 ? 255 : x, m1 = x => Math.floor(x * 20091 / 65536) + x, m2 = x => Math.floor(x * 35468 / 65536);
+  const toks = (b, ty, ctx, d, n, out, o) => { const at = (k, c) => ((ty * 8 + BD[k]) * 3 + c) * 11; let q = at(n, ctx); for (; n < 16; n++) { if (!b(co[q])) return n; while (!b(co[q + 1])) { q = at(++n, 0); if (n === 16) return 16; } let v, c = 2;
+    if (!b(co[q + 2])) { v = 1; c = 1; } else if (!b(co[q + 3])) v = !b(co[q + 4]) ? 2 : 3 + b(co[q + 5]); else if (!b(co[q + 6])) { if (!b(co[q + 7])) v = 5 + b(159); else { v = 7 + 2 * b(165); v += b(145); } } else { const g = b(co[q + 8]), k = 2 * g + b(co[q + 9 + g]); v = 0; for (const t of C3[k]) v += v + b(t); v += 3 + (8 << k); }
+    out[o + ZZ[n]] = (b(128) ? -v : v) * d[n ? 1 : 0]; q = at(n + 1, c); } return 16; };
+  const idct = (P, s, o, k, e) => { const t = []; let any = 0; for (let i = 0; i < 16; i++) any |= k[e + i]; if (!any) return; for (let i = 0; i < 4; i++) { const A = k[e + i] + k[e + 8 + i], B = k[e + i] - k[e + 8 + i], C = m2(k[e + 4 + i]) - m1(k[e + 12 + i]), D = m1(k[e + 4 + i]) + m2(k[e + 12 + i]); t[i * 4] = A + D; t[i * 4 + 1] = B + C; t[i * 4 + 2] = B - C; t[i * 4 + 3] = A - D; }
+    for (let r = 0; r < 4; r++) { const z = t[r] + 4, A = z + t[8 + r], B = z - t[8 + r], C = m2(t[4 + r]) - m1(t[12 + r]), D = m1(t[4 + r]) + m2(t[12 + r]), w = o + r * s; P[w] = c8(P[w] + (A + D >> 3)); P[w + 1] = c8(P[w + 1] + (B + C >> 3)); P[w + 2] = c8(P[w + 2] + (B - C >> 3)); P[w + 3] = c8(P[w + 3] + (A - D >> 3)); } };
+  const big = (P, s, o, n, m, x, y) => { let v = 128; if (m === 0) { let t = 0, k = 0; if (y) { for (let i = 0; i < n; i++) t += P[o - s + i]; k += n; } if (x) { for (let i = 0; i < n; i++) t += P[o + i * s - 1]; k += n; } if (k) v = (t + (k >> 1)) / k | 0; } const X = P[o - s - 1]; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) P[o + j * s + i] = m === 0 ? v : m === 1 ? c8(P[o + j * s - 1] + P[o - s + i] - X) : m === 2 ? P[o - s + i] : P[o + j * s - 1]; };
+  const g2 = (x, y) => x + y + 1 >> 1, g3 = (x, y, z) => x + 2 * y + z + 2 >> 2;
+  const small = (o, m, tr) => { const s = ys, X = Y[o - s - 1], t = [Y[o - s], Y[o - s + 1], Y[o - s + 2], Y[o - s + 3], tr[0], tr[1], tr[2], tr[3]], [A, B, C, D, E, F, G, HH] = t, I = Y[o - 1], Jj = Y[o + s - 1], K = Y[o + 2 * s - 1], L = Y[o + 3 * s - 1], l = [I, Jj, K, L]; let f;
+    if (m === 0) { const v = A + B + C + D + I + Jj + K + L + 4 >> 3; f = () => v; } else if (m === 1) f = (x, y) => c8(l[y] + t[x] - X); else if (m === 2) { const v = [g3(X, A, B), g3(A, B, C), g3(B, C, D), g3(C, D, E)]; f = x => v[x]; } else if (m === 3) { const v = [g3(X, I, Jj), g3(I, Jj, K), g3(Jj, K, L), g3(K, L, L)]; f = (x, y) => v[y]; }
+    else if (m === 4) { const e = [L, K, Jj, I, X, A, B, C, D]; f = (x, y) => g3(e[x - y + 3], e[x - y + 4], e[x - y + 5]); } else if (m === 6) f = (x, y) => x + y === 6 ? g3(G, HH, HH) : g3(t[x + y], t[x + y + 1], t[x + y + 2]);
+    else { let v; if (m === 5) { const a0 = g2(X, A), a1 = g2(A, B), a2 = g2(B, C), b0 = g3(I, X, A), b1 = g3(X, A, B), b2 = g3(A, B, C); v = [a0, a1, a2, g2(C, D), b0, b1, b2, g3(B, C, D), g3(Jj, I, X), a0, a1, a2, g3(K, Jj, I), b0, b1, b2]; }
+      else if (m === 7) { const a1 = g2(B, C), a2 = g2(C, D), a3 = g2(D, E), b1 = g3(B, C, D), b2 = g3(C, D, E), b3 = g3(D, E, F); v = [g2(A, B), a1, a2, a3, g3(A, B, C), b1, b2, b3, a1, a2, a3, g3(E, F, G), b1, b2, b3, g3(F, G, HH)]; }
+      else if (m === 8) { const a0 = g2(I, X), a1 = g2(Jj, I), a2 = g2(K, Jj), b0 = g3(I, X, A), b1 = g3(Jj, I, X), b2 = g3(K, Jj, I); v = [a0, b0, g3(X, A, B), g3(A, B, C), a1, b1, a0, b0, a2, b2, a1, b1, g2(L, K), g3(L, K, Jj), a2, b2]; }
+      else { const a1 = g2(Jj, K), a2 = g2(K, L), b1 = g3(Jj, K, L), b2 = g3(K, L, L); v = [g2(I, Jj), g3(I, Jj, K), a1, b1, a1, b1, a2, b2, a2, b2, L, L, L, L, L, L]; } f = (x, y) => v[y * 4 + x]; }
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) Y[o + y * s + x] = f(x, y); };
+  const tm = new Uint8Array(mw * 4), tn = new Uint8Array(mw * 9);
+  for (let my = 0; my < mh; my++) { const b = parts[my & np - 1], lm = [0, 0, 0, 0], ln = new Uint8Array(9);
+    for (let mx = 0; mx < mw; mx++) {
+      let sg = 0; if (map) sg = !h(sp[0]) ? h(sp[1]) : 2 + h(sp[2]); const skip = skp >= 0 ? h(skp) : 0, i4 = !h(145), md = []; let ym = 0;
+      if (!i4) { ym = h(156) ? (h(128) ? 1 : 3) : (h(163) ? 2 : 0); for (let i = 0; i < 4; i++) { tm[mx * 4 + i] = ym; lm[i] = ym; } }
+      else for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const pb = (tm[mx * 4 + x] * 10 + lm[y]) * 9; let i = TR[h(VP.bm[pb])]; while (i > 0) i = TR[2 * i + h(VP.bm[pb + i])]; md.push(-i); tm[mx * 4 + x] = lm[y] = -i; }
+      const um = !h(142) ? 0 : !h(114) ? 2 : h(183) ? 1 : 3, k = new Int32Array(400), q = Q[sg], tb = mx * 9;
+      if (!skip) { let ty = 3, f0 = 0; if (!i4) { const d = new Int32Array(16), n = toks(b, 1, tn[tb + 8] + ln[8], q.d, 0, d, 0); tn[tb + 8] = ln[8] = n > 0 ? 1 : 0; const t = []; for (let i = 0; i < 4; i++) { const a0 = d[i] + d[12 + i], a1 = d[4 + i] + d[8 + i], a2 = d[4 + i] - d[8 + i], a3 = d[i] - d[12 + i]; t[i] = a0 + a1; t[8 + i] = a0 - a1; t[4 + i] = a3 + a2; t[12 + i] = a3 - a2; } for (let i = 0; i < 4; i++) { const z = t[i * 4] + 3, a0 = z + t[i * 4 + 3], a1 = t[i * 4 + 1] + t[i * 4 + 2], a2 = t[i * 4 + 1] - t[i * 4 + 2], a3 = z - t[i * 4 + 3]; k[i * 64] = a0 + a1 >> 3; k[i * 64 + 16] = a3 + a2 >> 3; k[i * 64 + 32] = a0 - a1 >> 3; k[i * 64 + 48] = a3 - a2 >> 3; } ty = 0; f0 = 1; }
+        for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const n = toks(b, ty, tn[tb + x] + ln[y], q.y, f0, k, (y * 4 + x) * 16); tn[tb + x] = ln[y] = n > f0 ? 1 : 0; }
+        for (let c = 0; c < 2; c++) for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const n = toks(b, 2, tn[tb + 4 + c * 2 + x] + ln[4 + c * 2 + y], q.c, 0, k, 256 + (c * 4 + y * 2 + x) * 16); tn[tb + 4 + c * 2 + x] = ln[4 + c * 2 + y] = n > 0 ? 1 : 0; }
+      } else { for (let i = 0; i < 8; i++) tn[tb + i] = ln[i] = 0; if (!i4) tn[tb + 8] = ln[8] = 0; }
+      const yo = (my * 16 + 1) * ys + mx * 16 + 1, uo = (my * 8 + 1) * cs + mx * 8 + 1;
+      if (i4) { const tr = my && mx === mw - 1 ? Array(4).fill(Y[yo - ys + 15]) : [16, 17, 18, 19].map(i => Y[yo - ys + i]); for (let n = 0; n < 16; n++) { const o = yo + (n >> 2) * 4 * ys + (n & 3) * 4; small(o, md[n], (n & 3) === 3 ? tr : [4, 5, 6, 7].map(i => Y[o - ys + i])); idct(Y, ys, o, k, n * 16); } }
+      else { big(Y, ys, yo, 16, ym, mx, my); for (let n = 0; n < 16; n++) idct(Y, ys, yo + (n >> 2) * 4 * ys + (n & 3) * 4, k, n * 16); }
+      [U, V].forEach((P, c) => { big(P, cs, uo, 8, um, mx, my); for (let n = 0; n < 4; n++) idct(P, cs, uo + (n >> 1) * 4 * cs + (n & 1) * 4, k, 256 + (c * 4 + n) * 16); });
+    } }
+  const L = haPicFit(Y, W, H, ys, ys + 1).map(v => (v - 16) * 255 / 219), CC = P => haPicFit(P, W / 2, H / 2, cs, cs + 1).map(v => (v - 128) * 255 / 224 + 128);
+  return { ratio: W / H, ch: [L, CC(U), CC(V)] };
+}
+/* a PNG, 8 bits a colour, on white */
+async function haPng(u8) {
+  if (u8[0] !== 0x89 || u8[1] !== 0x50) return null; const n4 = i => (u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) >>> 0; let i = 8, W, H, t, pal, al; const z = [];
+  while (i + 8 < u8.length) { const n = n4(i), k = String.fromCharCode(u8[i + 4], u8[i + 5], u8[i + 6], u8[i + 7]), d = u8.subarray(i + 8, i + 8 + n); if (k === 'IHDR') { W = n4(i + 8); H = n4(i + 12); t = d[9]; if (d[8] !== 8 || d[12]) return null; } else if (k === 'PLTE') pal = d; else if (k === 'tRNS') al = d; else if (k === 'IDAT') z.push(d); i += 12 + n; }
+  const bp = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[t]; if (!bp || W * H > 4e6) return null; const r = new Uint8Array(await new Response(new Blob(z).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), s = W * bp, px = new Uint8Array(s * H);
+  for (let y = 0; y < H; y++) { const f = r[y * (s + 1)]; for (let x = 0; x < s; x++) { const v = r[y * (s + 1) + 1 + x], a = x >= bp ? px[y * s + x - bp] : 0, b = y ? px[(y - 1) * s + x] : 0, c = y && x >= bp ? px[(y - 1) * s + x - bp] : 0; let q = 0; if (f === 1) q = a; else if (f === 2) q = b; else if (f === 3) q = a + b >> 1; else if (f === 4) { const e = a + b - c, pa = Math.abs(e - a), pb = Math.abs(e - b), pc = Math.abs(e - c); q = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; } px[y * s + x] = v + q; } }
+  const ch = [0, 1, 2].map(() => new Float32Array(W * H)); for (let k = 0; k < W * H; k++) { const o = k * bp; let R, G, B, A = 255; if (t === 3) { const e = px[o]; R = pal[e * 3]; G = pal[e * 3 + 1]; B = pal[e * 3 + 2]; if (al && e < al.length) A = al[e]; } else { R = px[o]; G = bp > 2 ? px[o + 1] : R; B = bp > 2 ? px[o + 2] : R; if (bp === 4 || bp === 2) A = px[o + bp - 1]; } const w = 255 - A; R = (R * A) / 255 + w; G = (G * A) / 255 + w; B = (B * A) / 255 + w; ch[0][k] = .299 * R + .587 * G + .114 * B; ch[1][k] = 128 - .168736 * R - .331264 * G + .5 * B; ch[2][k] = 128 + .5 * R - .418688 * G - .081312 * B; }
+  return { ratio: W / H, ch: ch.map(c => haPicFit(c, W, H, W, 0)) };
+}
+/* the 24 x 24 areas of a photo on eBay's or AliExpress's picture hosts; null = it could not be read */
+async function haPicOf(url) {
+  try {
+    const u = new URL(String(url || '')); if (u.protocol !== 'https:' || !/(^|\.)(ebayimg\.com|alicdn\.com|aliexpress-media\.com)$/i.test(u.hostname)) return null;
+    const get = async x => { const r = await fetch(x, { headers: { accept: 'image/jpeg' }, signal: AbortSignal.timeout(8000) }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; };
+    if (/ebayimg/i.test(u.hostname)) { const b = await get(u.href.replace(/\/s-l\d+\.(jpe?g|png|webp)(\?.*)?$/i, '/s-l500.jpg')); return b && (haJpeg(b) || haWebp(b) || await haPng(b)); }
+    const base = u.origin + u.pathname.replace(/(\.(?:jpe?g|png|webp))_.*$/i, '$1'); let b = await get(base + '_220x220.jpg');
+    if (b && b[0] === 0xff) b = await get(base + '_480x480.jpg') || b;   /* a JPEG is read by its 8 x 8 blocks, so from a larger copy */
+    return b && (haJpeg(b) || haWebp(b) || await haPng(b));
+  } catch (e) { return null; }
+}
+function haPicSame(a, b) { const v = haPicLike(a, b); return !!v && Math.abs(Math.log(a.ratio / b.ratio)) < 0.06 && v.r >= 0.99 && v.far <= 0.03; }
 /* ================= THE SUPPLIERS OF A HUNT, FROM ALIEXPRESS ITSELF (28 Dec 2026, owner: "the Product Hunt page needs
    three links, it gets one, and that one is wrong") =================
    Until today links 2 and 3 came from a search in WORDS read page by page in the office Chrome: other products came with
    it, and a robot check ended the run after the main link. Now AliExpress's own picture search looks for the main supplier's
    photo and for the eBay photo, and each find is read live (aeRead).
-   SAME PRODUCT = it carries the same photo: AliExpress scores it HA_SAME or more, or the picture file is the very same one.
-   Measured that day on 8 of our listings, the first 8 finds of each looked at one by one: the same photo scored 0.93 to 0.97, another colour,
-   set or model 0.59 to 0.925, so everything under the line is only a look-alike and is never filled in. */
-const HA_SAME = 0.93;
+   SAME PRODUCT = it carries the same photo, compared area by area (haPicSame): the main supplier's cover photo is among the
+   find's photos, or the find's cover is among the main supplier's; or its cover is the eBay photo. AliExpress's own score
+   only chooses which finds are read (HA_NEAR and above). Everything else is a look-alike and is never filled in. */
+const HA_NEAR = 0.90;
 function haPicId(u) { return (String(u || '').split('?')[0].split('/').pop() || '').split('.')[0]; }
 /* does this supplier title speak of the hunted product? 0 = nothing in common (plural-tolerant: "trays" = "tray") */
 function haMainSim(keyword, primeTitle, title) {
@@ -39065,15 +39202,27 @@ async function haSupFind(env, ebayImg, mainPid, onMain) {
     const o = all[x.pid] = all[x.pid] || { pid: x.pid, title: x.title, img: x.img, price: x.price, m: null, e: null, rank: x.rank };
     o[k] = x.score; o.rank = Math.min(o.rank, x.rank); if (mainPic && haPicId(x.img) === mainPic) o.file = true;
   }
-  const list = Object.keys(all).map(k => all[k]), best = x => Math.max(x.m || 0, x.e || 0), isSame = x => !!x.file || best(x) >= HA_SAME;
-  const pick = list.filter(isSame).sort((x, y) => (y.file ? 1 : 0) - (x.file ? 1 : 0) || best(y) - best(x)).slice(0, 8);
-  const read = await Promise.all(pick.map(x => aeRead(env, x.pid, { a }).then(f => Object.assign({}, f, { score: best(x), by: x.m >= HA_SAME || x.file ? 'main' : 'ebay', why: haSupWhy(f, ref) || (x.file ? '' : 'compare the photo before using it') })).catch(e => ({ pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), why: 'could not be read: ' + say(e) }))));
+  const list = Object.keys(all).map(k => all[k]), best = x => Math.max(x.m || 0, x.e || 0), near = x => !!x.file || best(x) >= HA_NEAR;
+  const pick = list.filter(near).sort((x, y) => (y.file ? 1 : 0) - (x.file ? 1 : 0) || best(y) - best(x)).slice(0, 10);
+  const seen = {}, pic = u => { const k = haPicId(u) || String(u); return seen[k] = seen[k] || haPicOf(u); };
+  const mine = ref ? pic(ref.img) : null, ebayPic = ebayImg ? haPicOf(ebayImg) : null;
+  const read = await Promise.all(pick.map(async x => {
+    let f; try { f = await aeRead(env, x.pid, { a }); } catch (e) { return { pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), unread: say(e) }; }
+    if (!f.exists) return f;
+    let by = '', cover = await pic(f.img);
+    if (ref && haPicSame(await mine, cover)) by = 'main';
+    if (!by && ref) { const rest = await Promise.all(f.imgs.slice(1, 6).map(pic)), own = await mine; if (rest.some(g => haPicSame(own, g))) by = 'main'; }
+    if (!by && ref) { const rest = await Promise.all((ref.imgs || []).slice(1, 6).map(pic)); if (rest.some(g => haPicSame(cover, g))) by = 'main'; }
+    if (!by && ebayPic && haPicSame(await ebayPic, cover)) by = 'ebay';
+    return Object.assign({}, f, { imgs: undefined, score: best(x), by, why: haSupWhy(f, ref) });
+  }));
   /* the order the hunting board already uses: the established ones (4.3+ and 300+ sold) first; then those that have
      sold at all; then the cheapest delivered */
   const est = f => f.rating >= 4.3 && f.sold >= 300 ? 1 : 0, cost = f => (f.price || 0) + (f.ship || 0);
-  const same = read.filter(f => f.exists).sort((x, y) => (x.why ? 1 : 0) - (y.why ? 1 : 0) || est(y) - est(x) || (y.sold > 0 ? 1 : 0) - (x.sold > 0 ? 1 : 0) || cost(x) - cost(y));
-  const like = list.filter(x => !isSame(x)).sort((x, y) => best(y) - best(x)).slice(0, 8).map(x => ({ pid: x.pid, title: x.title, img: x.img, price: x.price, score: best(x) }));
-  return { at: new Date().toISOString(), main: main ? Object.assign({}, main, { other: main.exists && !ref }) : null, same, like, seen: list.length, notes };
+  const same = read.filter(f => f.exists && f.by).sort((x, y) => (x.why ? 1 : 0) - (y.why ? 1 : 0) || est(y) - est(x) || (y.sold > 0 ? 1 : 0) - (x.sold > 0 ? 1 : 0) || cost(x) - cost(y));
+  const like = read.filter(f => f.exists && !f.by).concat(list.filter(x => !near(x)).map(x => ({ pid: x.pid, title: x.title, img: x.img, price: x.price, score: best(x) }))).sort((x, y) => y.score - x.score).slice(0, 8);
+  if (ref && !(await mine)) notes.push('The main supplier\u2019s photo could not be opened, so nothing could be compared with it');
+  return { at: new Date().toISOString(), main: main ? Object.assign({}, main, { imgs: undefined, other: main.exists && !ref }) : null, same, like, seen: list.length, notes };
 }
 function haSupStars(f) { return (f.rating !== null && f.rating !== undefined ? f.rating + '\u2605' : 'unrated') + (f.sold !== null && f.sold !== undefined ? ' ' + Number(f.sold).toLocaleString('en-GB') + (/\+/.test(String(f.sold_text || '')) ? '+' : '') + ' sold' : ''); }
 function haSupShip(f) { return f.ship_uk === null || f.ship_uk === undefined ? 'UK delivery could not be read' : f.ship_uk ? (f.ship > 0 ? '+ \u00a3' + f.ship.toFixed(2) + ' delivery' : 'free delivery') + (f.days_min !== null && f.days_max !== null ? ', ' + f.days_min + '\u2013' + f.days_max + ' days' : '') : 'does NOT deliver to the UK'; }
