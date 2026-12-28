@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1704';
+var BUILD = '20261228-1731';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -24409,9 +24409,10 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolApproval', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
       /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management; named Listing update since 26 Dec */
-      { name: 'Management',  keys: ['adtoolApproval', 'adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
+      /* 28 Dec (owner: "where is the page?"): New item approval sits in Advertising after Revision updates, not in the folded Management group */
+      { name: 'Management',  keys: ['adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
       { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }
     ];
     /* "Only management email accounts can see it; staff email accounts get no access." Enforced in

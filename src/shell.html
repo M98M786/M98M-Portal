@@ -2133,9 +2133,10 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolApproval', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
       /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management; named Listing update since 26 Dec */
-      { name: 'Management',  keys: ['adtoolApproval', 'adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
+      /* 28 Dec (owner: "where is the page?"): New item approval sits in Advertising after Revision updates, not in the folded Management group */
+      { name: 'Management',  keys: ['adtoolListingRevisions', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },
       { name: 'More',        keys: ['adtoolReport', 'potentialCpc', 'adtoolCampaignBoard', 'adtoolCategories', 'adtoolCases', 'adtoolSlots', 'adtoolAlerts', 'adtoolDepts'] }
     ];
     /* "Only management email accounts can see it; staff email accounts get no access." Enforced in
