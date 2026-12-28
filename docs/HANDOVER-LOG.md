@@ -3905,7 +3905,8 @@ space beside it, graphs belong next to each other.
   row colour from any page (`view-aa-marketBox.js`). Seen before the change: rgba(242,176,53,.12) under the pointer.
 - **The gaps.** Each stage of the decision graphs opened a grid of its own, so a stage of five left one card and three empty
   places. They are now one run of cards: the stage is a small tag on the card, the drawn graphs come first, the ones with
-  no data last. Wherever the graphs show.
+  no data last. Each card takes its own height and the next closes up under it (`pack`, a ResizeObserver; the block
+  measured 1,810 px before and 1,380 after on a real listing). Wherever the graphs show.
 - **Schema:** unchanged (`2026-12-28.6`, `431-7d2098bd`). **Crons:** unchanged (38).
 - **Tests:** two checks added to the engine test suite. The suite runs on macOS only and was not run here; its new pins were
   checked against the source by hand. Run here: the wide view 18, the graphs 61, the drawer 68, the finder 28, the

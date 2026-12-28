@@ -16,6 +16,7 @@
     '.dg-h{font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);margin:14px 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
     '.dg-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
     '.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px}' +
+    '.dg-grid.pk{grid-auto-rows:2px;row-gap:0;align-items:start}' +
     '.dg-card{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0;display:flex;flex-direction:column;gap:6px;position:relative}' +
     '.dg-card h5{margin:0;font-size:12.5px;font-weight:800;color:var(--text);display:flex;gap:6px;align-items:baseline}' +
     '.dg-card h5 i{font-style:normal;color:var(--gold-a);font-size:11px;font-weight:800;min-width:16px}' +
@@ -241,6 +242,19 @@
     var body = ''; try { body = DRAW[g.k](g); } catch (e) { body = '<div class="dg-no">This graph could not be drawn on this screen.</div>'; }
     return '<div class="dg-card">' + head + '<div class="dg-say">' + E(g.say || '') + '</div>' + body + '</div>';
   }
+  /* each card takes its own height and the next one closes up under it: in rows of equal height a short card stood half
+     empty beside a tall one (measured on a real listing: the run is a quarter shorter). A card that opens, closes or
+     changes width is measured again by the browser's own watcher; without it the plain rows stay. */
+  function pack(root) {
+    if (!root || !root.querySelectorAll || typeof ResizeObserver === 'undefined') { return; }
+    Array.prototype.forEach.call(root.querySelectorAll('.dg-grid:not(.pk)'), function (g) {
+      var ro = new ResizeObserver(function (es) {
+        es.forEach(function (e) { var hh = e.target.offsetHeight; if (hh) { e.target.style.gridRowEnd = 'span ' + Math.ceil((hh + 10) / 2); } });
+      });
+      g.classList.add('pk');
+      Array.prototype.forEach.call(g.children, function (c) { ro.observe(c); });
+    });
+  }
   function html(dg) {
     if (!dg || !dg.list || !dg.list.length) { return ''; }
     var at = dg.at || {}, n = dg.list.filter(function (g) { return g.state === 'ok'; }).length;
@@ -280,6 +294,7 @@
   /* one pointer read-out for every mark inside root */
   var TIP = null;
   function wire(root) {
+    pack(root);   /* every time: a repaint of the same place brings new cards */
     if (!root || root.__dgWired) { return; }
     root.__dgWired = true;
     root.addEventListener('mousemove', function (e) {
