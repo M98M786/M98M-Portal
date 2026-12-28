@@ -39803,8 +39803,14 @@ async function haSupFind(env, ebayImg, mainPid, onMain, opt) {
      never filled in by themselves: a look-alike is not proof. */
   if (opt.fg && same.filter(f => !f.why).length < 2) {
     await Promise.all(like.slice(0, 3).map(async (f, i) => {
-      if (!f.at || !f.not_asked) return;
-      try { const g = await aeShipTo(env, f, a); like[i] = Object.assign({}, g, { why: haSupWhy(g, ref) }); } catch (e) { /* shown without its delivery */ }
+      try {
+        let g = f;
+        /* a look-alike AliExpress scores under HA_NEAR was never read (seen live 28 Dec: best score 0.69, eight look-alikes
+           with a photo and a price and nothing else): on a person's search the nearest three are read now */
+        if (!g.at) { const r = await aeRead(env, f.pid, { a, ship: false }); if (!r.exists) return; g = Object.assign({}, r, { imgs: undefined, score: f.score, by: '' }); }
+        if (g.not_asked) g = await aeShipTo(env, g, a);
+        like[i] = Object.assign({}, g, { why: haSupWhy(g, ref) });
+      } catch (e) { /* shown as it stood, without its delivery */ }
     }));
   }
   const out = { at: new Date().toISOString(), main: main ? Object.assign({}, main, { imgs: undefined, other: main.exists && !ref }) : null, same, like, seen: list.length, notes };

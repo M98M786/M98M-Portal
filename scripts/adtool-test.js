@@ -10397,6 +10397,14 @@ function run(argv) {
       /const hold = await hiMetaGet\(env, 'ae:hold'\);\s+if \(hold && \(Date\.parse\(hold\.v\) \|\| 0\) > t0\) return \{ held: hold\.v \};/.test(rnd) && rnd.indexOf("return { held: hold.v }") < rnd.indexOf("hiMetaSet(env, 'api:busy'") &&
       /if \(until\) try \{ for \(const r of \(\(await env\.DB\.prepare\("SELECT k, v FROM hi_meta WHERE k IN \('ae:hold', 'ae:slow'\)"\)/.test(src);
   })(), null);
+  /* 28 Dec, seen live: a listing whose best look-alike scored 0.69 showed eight look-alikes with a photo and a price and
+     nothing else, because only finds of HA_NEAR and over are read. On a person's search the nearest three are read now. */
+  t('Product Hunt: with fewer than two same-photo suppliers the three nearest look-alikes are read to the end on a person\'s search, whatever their score, and never by a round (real source)', (() => {
+    const a = src.indexOf('async function haSupFind('), f = a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a));
+    const i = f.indexOf('if (opt.fg && same.filter(f => !f.why).length < 2) {'), blk = i < 0 ? '' : f.slice(i, i + 900);
+    return i > 0 && /like\.slice\(0, 3\)\.map\(async \(f, i\) => \{/.test(blk) && /if \(!g\.at\) \{ const r = await aeRead\(env, f\.pid, \{ a, ship: false \}\); if \(!r\.exists\) return;/.test(blk) &&
+      /if \(g\.not_asked\) g = await aeShipTo\(env, g, a\);/.test(blk) && /like\[i\] = Object\.assign\(\{\}, g, \{ why: haSupWhy\(g, ref\) \}\);/.test(blk) && /by: ''/.test(blk);
+  })(), null);
   t('photo check queue: the pairs the checker holds as undecided are left out before the count (real source)',
     /const held = r => skipK\[r\.item_id \+ '\|' \+ r\.pid\] === 1, hiRows = rows\.filter\(r => !held\(r\) && \(!p\.pay_only \|\| r\.cls <= 1\)\);/.test(src) &&
     /if \(mine\[i\]\) mix\.push\(mine\[i\]\); if \(hiRows\[i\]\) mix\.push\(hiRows\[i\]\);/.test(src), null);

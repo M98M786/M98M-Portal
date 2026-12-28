@@ -3581,3 +3581,10 @@ Twenty minutes after the gate went live (f04ebd3) the counters showed what the a
   4 different, 18 left for a person; the run before it had looked at 11 and found none.
 - **For whoever adds an AliExpress lane:** it paces itself only inside its own engine copy. Two lanes in the same minute
   are fine at this pace; do not add a fourth that starts on :00 or :30 without looking at `hiStatus.ae.refused` first.
+- **Look-alikes on a person's search (same day, found in the last live check):** only finds AliExpress scores 0.90 or
+  over (`HA_NEAR`) are read, so a listing whose best look-alike scored 0.69 showed eight look-alikes with a photo and a
+  price and nothing else, while the instructions page said the nearest three are read to the end. In `haSupFind`, when a
+  person is waiting and fewer than two usable same-photo suppliers stand, the nearest three are now read whatever their
+  score (product read, then the delivery question); one that is gone stays as listed; a round never does this. Four more
+  node checks against a stand-in for AliExpress (a round: one call; a person: one picture search, three reads, the
+  delivery questions) and one more suite pin (10 for the day).
