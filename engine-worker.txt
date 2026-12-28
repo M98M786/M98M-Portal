@@ -309,7 +309,7 @@ function cronMap() {
     '30 * * * *': [cpcRevisionWatch, standardsSync, processWatch, csRefundBoxCron],
     /* :31 was registered on 5 Nov and never fired a single job, while :32 fired at once; the minute
        is shared with the peak switch and the database was refusing work there. Moved to a quiet one. */
-    '33 * * * *': [alertAckWatch, uncampaignedDigest, darkAccountWatch],
+    '33 * * * *': [alertAckWatch, uncampaignedDigest, darkAccountWatch, aeTick],   /* 28 Dec 2026: aeTick, the AliExpress connection's own clock: one small read on most ticks */
     '32 * * * *': [supplierLinkFill, noSupplierScan, nightlyCatchup],
     /* Workers Paid (24 Aug): real slots are back — the 5-trigger cap and the 50-subrequest
        budget died with the upgrade. Each heavy family still keeps its own invocation. */
@@ -1265,6 +1265,285 @@ async function runJob(env, fn) {
       "INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES (?1, '', '', '', ?2) " +
       'ON CONFLICT(job, account) DO UPDATE SET last_error = ?2'
     ).bind(name, String(e && e.message || e).slice(0, 300)).run();
+  }
+}
+
+/* ================= ALIEXPRESS CONNECTION (28 Dec 2026, owner: "it is approved, integrate it with the portal") ================
+   The company's own AliExpress Open Platform app (Drop Shipping). READ ONLY: a product, its delivery to the UK, an order
+   and its tracking. Nothing in this file places, pays, changes or cancels an AliExpress order, and aeCall refuses any
+   method that is not on AE_READS, so a later edit cannot do it by accident.
+   WHERE THE KEYS LIVE: engine_config rows 'ae_app' (App Key + App Secret), 'ae_acct:<id>' (one per AliExpress buying
+   account: its two tokens) and 'ae_pend:<email>' (a Connect press waiting for its answer). Each value is sealed (AES-GCM)
+   with a key made from the SYNC_KEY secret, so a person reading the database sees no key. Changing SYNC_KEY therefore
+   means storing the App Secret and connecting the accounts once more. No route ever returns a secret or a token.
+   THE CLOCK AliExpress sets: an access token lives 30 days and is renewed here by itself; the renewal right lives 60 days
+   from the day the person pressed Authorise and renewing does not lengthen it, so each account is authorised again every
+   60 days. aeTick says so 7 days before and on the last day. */
+const AE_API = 'https://api-sg.aliexpress.com';
+const AE_CALLBACK = 'https://portal.m98mltd.co.uk/';   // must equal the callback saved in the AliExpress app, letter for letter
+const AE_READS = ['aliexpress.ds.product.get', 'aliexpress.ds.freight.query', 'aliexpress.trade.ds.order.get', 'aliexpress.ds.order.tracking.get'];
+const AE_RENEW_MS = 6 * 86400000;      // an access token with less than this left (or a quarter of its life, if that is shorter) is renewed
+const AE_WARN_MS = 7 * 86400000;       // the authorisation itself has less than this left: say so
+const AE_PEND_MS = 30 * 60000;         // AliExpress keeps a code for 30 minutes
+
+/* AE-PURE-BEGIN */
+/* the text AliExpress signs: every parameter that has a value, sorted by name, name and value run together; a system
+   call (/auth/token/…) has its path in front */
+function aeSignText(path, params) {
+  return String(path || '') + Object.keys(params).filter(k => k !== 'sign' && k !== '' && params[k] !== undefined && params[k] !== null && String(params[k]) !== '')
+    .sort().map(k => k + String(params[k])).join('');
+}
+/* a list arrives as an array, or as an object holding one array under a type name */
+function aeList(x) {
+  if (Array.isArray(x)) return x;
+  if (x && typeof x === 'object') {
+    for (const k of Object.keys(x)) if (Array.isArray(x[k])) return x[k];
+    const ks = Object.keys(x);
+    if (ks.length === 1 && x[ks[0]] && typeof x[ks[0]] === 'object') return [x[ks[0]]];
+  }
+  return [];
+}
+/* AliExpress's own refusal in an answer: { code, say } or null */
+function aeRefusal(j) {
+  if (!j || typeof j !== 'object') return { code: 'NoAnswer', say: 'AliExpress sent no readable answer' };
+  const e = j.error_response || ((j.code !== undefined && String(j.code) !== '0' && (j.message || j.msg)) ? j : null);
+  if (!e) return null;
+  return { code: String(e.sub_code || e.code || ''), say: String(e.sub_msg || e.msg || e.message || e.code || 'refused').slice(0, 240) };
+}
+/* { aliexpress_…_response: { result: {…} } } → the inner part */
+function aeInner(j) {
+  const k = Object.keys(j || {}).find(x => /_response$/.test(x) && x !== 'error_response');
+  const b = k ? j[k] : j;
+  return b && b.result !== undefined && b.result !== null ? b.result : b;
+}
+function aeNum(v) { const n = Number(String(v === undefined || v === null ? '' : v).replace(/[^0-9.\-]/g, '')); return v === undefined || v === null || v === '' || !isFinite(n) ? null : n; }
+/* a link or a bare number → the product number */
+function aePid(v) {
+  const s = String(v || '').trim();
+  if (/^\d{8,20}$/.test(s)) return s;
+  const m = /aliexpress\./i.test(s) ? (s.match(/\/item\/(?:[^\/?#]*\/)?(\d{8,})/) || s.match(/[?&]productIds?=(\d{8,})/) || s.match(/(\d{12,})/)) : null;
+  return m ? m[1] : '';
+}
+/* the code in whatever AliExpress's page left behind: the whole address, or the code alone */
+function aeCodeOf(v) {
+  const s = String(v || '').trim(), m = s.match(/[?&]code=([^&#\s]+)/);
+  let c = m ? m[1] : (/^https?:/i.test(s) ? '' : s);
+  try { c = decodeURIComponent(c); } catch (e) { /* as it stands */ }
+  return /^[A-Za-z0-9_\-.]{6,200}$/.test(c) ? c : '';
+}
+function aeProductOf(r) {
+  const b = (r && r.ae_item_base_info_dto) || {}, store = (r && r.ae_store_info) || {}, media = (r && r.ae_multimedia_info_dto) || {};
+  const skus = aeList(r && r.ae_item_sku_info_dtos).map(s => ({
+    sku_id: String(s.sku_id || s.id || ''),
+    name: aeList(s.ae_sku_property_dtos).map(p => String(p.property_value_definition_name || p.sku_property_value || '')).filter(Boolean).join(' / ') || String(s.sku_attr || ''),
+    price: aeNum(s.offer_sale_price), list: aeNum(s.sku_price), stock: aeNum(s.sku_available_stock), cur: String(s.currency_code || ''),
+    tax_in: s.price_include_tax === undefined ? null : String(s.price_include_tax) === 'true',
+  }));
+  return { id: String(b.product_id || ''), title: String(b.subject || ''), state: String(b.product_status_type || ''), sold: String(b.sales_count === undefined ? '' : b.sales_count),
+    rating: aeNum(b.avg_evaluation_rating), reviews: aeNum(b.evaluation_count), store: String(store.store_name || ''), store_id: String(store.store_id || ''),
+    img: String(media.image_urls || '').split(';')[0] || '', skus };
+}
+function aeDeliveryOf(r) {
+  return aeList(r && r.delivery_options).map(o => ({ code: String(o.code || ''), company: String(o.company || ''), fee: String(o.free_shipping) === 'true' ? 0 : (aeNum(o.shipping_fee_cent) !== null ? aeNum(o.shipping_fee_cent) : aeNum(o.shipping_fee_format)),
+    fee_text: String(o.shipping_fee_format || ''), free: String(o.free_shipping) === 'true', cur: String(o.shipping_fee_currency || ''), min: aeNum(o.min_delivery_days), max: aeNum(o.max_delivery_days),
+    from: String(o.ship_from_country || ''), when: String(o.delivery_date_desc || ''), tracked: String(o.tracking) === 'true' }));
+}
+function aeOrderOf(r) {
+  const amt = a => (a && typeof a === 'object') ? (String(a.amount === undefined ? '' : a.amount) + ' ' + String(a.currency_code || '')).trim() : String(a === undefined || a === null ? '' : a);
+  return { status: String((r && r.order_status) || ''), logistics: String((r && r.logistics_status) || ''), made: String((r && r.gmt_create) || ''), paid: amt(r && (r.user_order_amount || r.order_amount)),
+    store: String((r && r.store_info && r.store_info.store_name) || ''),
+    items: aeList(r && r.child_order_list).map(c => ({ product: String(c.product_id || ''), name: String(c.product_name || ''), n: aeNum(c.product_count), price: amt(c.product_price) })),
+    parcels: aeList(r && r.logistics_info_list).map(l => ({ no: String(l.logistics_no || ''), carrier: String(l.logistics_service || '') })) };
+}
+function aeTrackingOf(r) {
+  const d = (r && r.data) || r || {};
+  return aeList(d.tracking_detail_line_list).map(l => {
+    const nodes = aeList(l.detail_node_list).map(n => ({ at: aeNum(n.time_stamp), what: String(n.tracking_detail_desc || n.tracking_name || '') })).filter(n => n.what);
+    nodes.sort((a, b) => (b.at || 0) - (a.at || 0));
+    return { no: String(l.mail_no || ''), carrier: String(l.carrier_name || ''), eta: aeNum(l.eta_time_stamps), nodes };
+  });
+}
+/* one account's row for the page: dates and names, never a token */
+function aeAcctFace(a, now) {
+  const left = Math.floor((Number(a.refresh_to) - now) / 86400000);
+  return { id: a.id, label: a.label, nick: a.nick || '', by: a.by || '', at: a.at || '', renewed_at: a.renewed_at || '', auth_to: a.refresh_to ? new Date(Number(a.refresh_to)).toISOString() : '',
+    days_left: isFinite(left) ? Math.max(0, left) : null, ok: Number(a.refresh_to) > now && !a.err, err: Number(a.refresh_to) > now ? (a.err || '') : 'The 60 days are over: connect it again' };
+}
+/* AE-PURE-END */
+
+function aeB64(buf) { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function aeUnB64(t) { const s = atob(t), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+async function aeSealKey(env) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ae-store:' + (await secret(env, 'SYNC_KEY'))));
+  return crypto.subtle.importKey('raw', d, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+async function aePut(env, k, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aeSealKey(env), new TextEncoder().encode(JSON.stringify(obj)));
+  await env.DB.prepare('INSERT INTO engine_config (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2').bind(k, 'e1:' + aeB64(iv) + ':' + aeB64(ct)).run();
+}
+async function aeOpen(env, v) {
+  const m = String(v || '').split(':'); if (m[0] !== 'e1' || !m[2]) return null;
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: aeUnB64(m[1]) }, await aeSealKey(env), aeUnB64(m[2])))); }
+  catch (e) { return null; }   // sealed with an older SYNC_KEY: as good as not stored
+}
+async function aeGet(env, k) { const r = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind(k).first(); return r ? aeOpen(env, r.v) : null; }
+async function aeDrop(env, k) { await env.DB.prepare('DELETE FROM engine_config WHERE k = ?1').bind(k).run(); }
+async function aeAccounts(env) {
+  const out = [];
+  for (const r of ((await env.DB.prepare("SELECT k, v FROM engine_config WHERE k >= 'ae_acct:' AND k < 'ae_acct;' ORDER BY k").all()).results || [])) { const a = await aeOpen(env, r.v); if (a && a.id) out.push(a); }
+  return out;
+}
+async function aeApp(env) {
+  const a = await aeGet(env, 'ae_app');
+  if (!a || !a.key || !a.secret) throw new Error('SAY: the AliExpress App Secret is not stored yet: step 1 of the AliExpress connection page');
+  return a;
+}
+async function aeSign(secretText, path, params) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secretText), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const s = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(aeSignText(path, params))));
+  return Array.from(s).map(b => ('0' + b.toString(16)).slice(-2)).join('').toUpperCase();
+}
+/* one signed POST. Everything travels in the body, so no token stands in an address. */
+async function aePost(url, app, path, params) {
+  const p = Object.assign({}, params, { app_key: app.key, timestamp: String(Date.now()), sign_method: 'sha256' });
+  p.sign = await aeSign(app.secret, path, p);
+  const body = new URLSearchParams(); Object.keys(p).forEach(k => { if (p[k] !== undefined && p[k] !== null && String(p[k]) !== '') body.append(k, String(p[k])); });
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded;charset=utf-8' }, body: body.toString(), signal: AbortSignal.timeout(15000) }); }
+  catch (e) { return { error_response: { code: 'NoAnswer', msg: 'AliExpress did not answer in time' } }; }
+  try { return JSON.parse(await r.text()); } catch (e) { return { error_response: { code: 'NoAnswer', msg: 'AliExpress answered ' + r.status + ' without data' } }; }
+}
+function aeSystem(app, path, params) { return aePost(AE_API + '/rest' + path, app, path, params); }
+/* the two tokens out of an answer, with the moments they stop working */
+function aeTokensFrom(t, now) {
+  const until = (ms, sec) => { const m = Number(ms); return m > now ? m : now + (Number(sec) || 0) * 1000; };
+  const to = until(t.expire_time, t.expires_in);
+  return { access: String(t.access_token || ''), refresh: String(t.refresh_token || ''), access_to: to, life: to - now, refresh_to: until(t.refresh_token_valid_time, t.refresh_expires_in) };
+}
+async function aeRenew(env, app, a) {
+  const now = Date.now(), t = await aeSystem(app, '/auth/token/refresh', { refresh_token: a.refresh }), no = aeRefusal(t);
+  if (no || !t.access_token) { a.err = 'AliExpress did not renew it: ' + ((no && no.say) || 'no token in the answer'); a.err_n = (Number(a.err_n) || 0) + 1; await aePut(env, 'ae_acct:' + a.id, a); return false; }
+  const k = aeTokensFrom(t, now);
+  a.access = k.access; a.access_to = k.access_to; a.life = k.life;
+  if (k.refresh) { a.refresh = k.refresh; if (k.refresh_to > now) a.refresh_to = k.refresh_to; }
+  a.renewed_at = new Date(now).toISOString(); a.err = ''; a.err_n = 0; if (a.warned === 'err') a.warned = '';
+  await aePut(env, 'ae_acct:' + a.id, a);
+  return true;
+}
+/* one read for one connected account. Throws AliExpress's own words. */
+async function aeCall(env, method, params, a) {
+  if (AE_READS.indexOf(method) < 0) throw new Error('SAY: the portal only reads from AliExpress: ' + method + ' is not on its list');
+  const app = await aeApp(env);
+  if (Number(a.access_to) < Date.now() + 1800000) await aeRenew(env, app, a);
+  let j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)), no = aeRefusal(j);
+  if (no && /IllegalAccessToken/i.test(no.code) && await aeRenew(env, app, a)) { j = await aePost(AE_API + '/sync', app, '', Object.assign({ method, access_token: a.access }, params)); no = aeRefusal(j); }
+  if (no) { const e = new Error('SAY: AliExpress: ' + no.say); e.ae = no; throw e; }
+  return j;
+}
+
+/* ---- what the page asks for ---- */
+function aeCan(u) { return !!(u && (u.super || u.role === 'Management')); }
+async function aeStatus(env) {
+  const row = await env.DB.prepare("SELECT v FROM engine_config WHERE k = 'ae_app'").first(), app = row ? await aeOpen(env, row.v) : null, now = Date.now();
+  return { app: app ? { key: app.key, at: app.at || '', by: app.by || '' } : null, app_lost: !!(row && !app), callback: AE_CALLBACK, accounts: (await aeAccounts(env)).map(a => aeAcctFace(a, now)) };
+}
+async function aeAudit(env, who, action, target, what) {
+  try { await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES (?1, ?2, ?3, '', ?4, datetime('now'))").bind(who, action, target, what).run(); } catch (e) { /* the note is not the work */ }
+}
+async function aeKeysSave(env, p, who) {
+  const key = String(p.app_key || '').trim(), sec = String(p.app_secret || '').trim();
+  if (!/^\d{4,12}$/.test(key)) throw new Error('SAY: the AppKey is the short number on the AliExpress App Overview page');
+  if (!/^[A-Za-z0-9]{16,80}$/.test(sec)) throw new Error('SAY: that does not look like an App Secret: copy the whole of it from the App Overview page, with nothing before or after it');
+  /* proved before it is kept: a made-up code is sent with this signature. A wrong secret is refused for its signature, a
+     right one for the code. */
+  const no = aeRefusal(await aeSystem({ key, secret: sec }, '/auth/token/create', { code: 'portal_check_only' })) || { code: '', say: '' };
+  if (/NoAnswer/.test(no.code)) throw new Error('SAY: ' + no.say + '. Nothing was stored: try again in a minute');
+  if (/signature/i.test(no.code + ' ' + no.say)) throw new Error('SAY: AliExpress says this secret does not belong to this AppKey. Nothing was stored');
+  if (/app.?key/i.test(no.code + ' ' + no.say)) throw new Error('SAY: AliExpress does not know this AppKey. Nothing was stored');
+  await aePut(env, 'ae_app', { key, secret: sec, at: new Date().toISOString(), by: who });
+  await aeAudit(env, who, 'ALIEXPRESS_KEYS', key, 'App Secret stored');
+  return { saved: true, checked: no.say };
+}
+async function aeConnectUrl(env, p, who) {
+  const app = await aeApp(env), label = String(p.label || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!label) throw new Error('SAY: give the AliExpress account a name first');
+  await aePut(env, 'ae_pend:' + who, { label, id: String(p.id || '').slice(0, 40), at: Date.now() });
+  return { url: AE_API + '/oauth/authorize?response_type=code&force_auth=true&redirect_uri=' + encodeURIComponent(AE_CALLBACK) + '&client_id=' + encodeURIComponent(app.key) };
+}
+async function aeConnectFinish(env, p, who) {
+  const code = aeCodeOf(p.code);
+  if (!code) throw new Error('SAY: there is no AliExpress code in that. Copy the whole address of the page AliExpress left you on');
+  /* a code is taken only from the person who pressed Connect, and only within its half hour: a link somebody else sent
+     cannot put their account in here */
+  const pend = await aeGet(env, 'ae_pend:' + who);
+  if (!pend || Date.now() - Number(pend.at) > AE_PEND_MS) throw new Error('SAY: press Connect first: this code is not from a Connect of yours in the last 30 minutes');
+  const app = await aeApp(env), now = Date.now(), t = await aeSystem(app, '/auth/token/create', { code }), no = aeRefusal(t);
+  if (no || !t.access_token) throw new Error('SAY: AliExpress did not accept the code: ' + ((no && no.say) || 'no token in the answer') + '. Press Connect once more');
+  await aeDrop(env, 'ae_pend:' + who);
+  const nick = String(t.user_nick || t.account || ''), id = String(t.user_id || t.seller_id || t.account || nick).replace(/[^A-Za-z0-9_.@-]/g, '').slice(0, 60);
+  if (!id) throw new Error('SAY: AliExpress did not say which account this is. Press Connect once more');
+  const other = !!(pend.id && pend.id !== id), had = await aeGet(env, 'ae_acct:' + id);
+  const a = Object.assign({ id, nick, label: other ? ((had && had.label) || nick || id) : pend.label, by: who, at: new Date(now).toISOString(), renewed_at: '', err: '', err_n: 0, warned: '' }, aeTokensFrom(t, now));
+  await aePut(env, 'ae_acct:' + id, a);
+  await aeAudit(env, who, 'ALIEXPRESS_CONNECT', a.label, had ? 'authorised again' : 'connected');
+  return { account: aeAcctFace(a, now), other };
+}
+async function aeForget(env, p, who) {
+  const id = String(p.id || ''), a = id ? await aeGet(env, 'ae_acct:' + id) : null;
+  if (!id) throw new Error('SAY: which account?');
+  await aeDrop(env, 'ae_acct:' + id);
+  await aeAudit(env, who, 'ALIEXPRESS_FORGET', (a && a.label) || id, 'its tokens were deleted from the portal');
+  return { forgotten: true };
+}
+/* the test box: one product as the UK buyer sees it, and/or one order with its tracking. Reads only. */
+async function aeTest(env, p) {
+  const all = (await aeAccounts(env)).filter(a => Number(a.refresh_to) > Date.now());
+  if (!all.length) throw new Error('SAY: connect an AliExpress account first');
+  const pick = all.filter(a => a.id === String(p.id || ''))[0], out = { product: null, delivery: null, order: null, tracking: null, notes: [], raw: {} };
+  const say = e => String((e && e.message) || e).replace(/^SAY: /, '');
+  const keep = (k, j) => { out.raw[k] = JSON.stringify(j).slice(0, 7000); };
+  if (String(p.product || '').trim()) {
+    const pid = aePid(p.product); if (!pid) throw new Error('SAY: that is not an AliExpress product link');
+    const a = pick || all[0];
+    try {
+      const j = await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a); keep('product', j);
+      out.product = Object.assign(aeProductOf(aeInner(j)), { by: a.label }); if (!out.product.id) out.product.id = pid;
+      const sku = out.product.skus.filter(s => s.stock > 0)[0] || out.product.skus[0];
+      if (sku && sku.sku_id) {
+        try { const f = await aeCall(env, 'aliexpress.ds.freight.query', { queryDeliveryReq: JSON.stringify({ quantity: 1, shipToCountry: 'GB', productId: pid, selectedSkuId: sku.sku_id, language: 'en_US', locale: 'en_GB', currency: 'GBP' }) }, a); keep('delivery', f); out.delivery = aeDeliveryOf(aeInner(f)); }
+        catch (e) { out.notes.push('Delivery: ' + say(e)); }
+      }
+    } catch (e) { out.notes.push('Product: ' + say(e)); }
+  }
+  if (String(p.order || '').trim()) {
+    const no = String(p.order).replace(/\D/g, ''); if (no.length < 10 || no.length > 22) throw new Error('SAY: that is not an AliExpress order number');
+    /* only the account that placed an order can read it, so each connected account is asked until one knows it */
+    for (const a of (pick ? [pick] : all)) {
+      let got = false;
+      try { const j = await aeCall(env, 'aliexpress.trade.ds.order.get', { single_order_query: JSON.stringify({ order_id: Number(no) <= Number.MAX_SAFE_INTEGER ? Number(no) : no }) }, a); const o = aeOrderOf(aeInner(j)); keep('order (' + a.label + ')', j); if (o.status || o.items.length) { out.order = Object.assign(o, { by: a.label }); got = true; } else out.notes.push('Order, ' + a.label + ': AliExpress returned no order'); }
+      catch (e) { out.notes.push('Order, ' + a.label + ': ' + say(e)); }
+      try { const j = await aeCall(env, 'aliexpress.ds.order.tracking.get', { ae_order_id: no, language: 'en_US' }, a); const t = aeTrackingOf(aeInner(j)); keep('tracking (' + a.label + ')', j); if (t.length) { out.tracking = t.map(x => Object.assign(x, { by: a.label })); got = true; } else out.notes.push('Tracking, ' + a.label + ': AliExpress returned none'); }
+      catch (e) { out.notes.push('Tracking, ' + a.label + ': ' + say(e)); }
+      if (got) break;
+    }
+  }
+  return out;
+}
+/* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a
+   renewal that was refused, rings Management once for each reason */
+async function aeTick(env) {
+  const accts = await aeAccounts(env); if (!accts.length) return;
+  const now = Date.now(); let app = null;
+  for (const a of accts) {
+    const left = Number(a.refresh_to) - now, near = Math.min(AE_RENEW_MS, (Number(a.life) || AE_RENEW_MS * 4) / 4);
+    if (left > 0 && (a.err || (Number(a.access_to) - now < near && Number(a.access_to) < Number(a.refresh_to) - 3600000))) { app = app || await aeApp(env); await aeRenew(env, app, a); }
+    const why = left <= 0 ? 'over' : left < 86400000 ? 'last' : Number(a.err_n) >= 3 ? 'err' : left < AE_WARN_MS ? 'week' : '';
+    if (why && a.warned !== why) {
+      const msg = why === 'over' ? 'has stopped: its 60 days are over' : why === 'err' ? 'could not be renewed (' + a.err + ')' : 'ends in ' + Math.max(1, Math.ceil(left / 86400000)) + ' day' + (left < 86400000 ? '' : 's');
+      await queueNotify(env, 'management', 'AliExpress connection', 'The AliExpress connection of ' + a.label + ' ' + msg + '. Open AliExpress connection and press Connect again on that account.', 'ae:' + a.id + ':' + why + ':' + String(a.at).slice(0, 10));
+      a.warned = why; await aePut(env, 'ae_acct:' + a.id, a);
+    }
   }
 }
 
@@ -55227,6 +55506,13 @@ const ROUTES = {
       return await lhSupplierSave(ctx.env, p || {}, String(ctx.email || ctx.user.email || ''));
     },
   },
+  /* 28 Dec 2026 — the AliExpress connection (ae…): Management only; reads from AliExpress, never an order */
+  aeStatus: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeStatus(ctx.env); } },
+  aeKeysSave: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeKeysSave(ctx.env, p || {}, ctx.email); } },
+  aeConnectUrl: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeConnectUrl(ctx.env, p || {}, ctx.email); } },
+  aeConnectFinish: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeConnectFinish(ctx.env, p || {}, ctx.email); } },
+  aeForget: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeForget(ctx.env, p || {}, ctx.email); } },
+  aeTest: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeTest(ctx.env, p || {}); } },
   /* 27 Dec 2026 — the Marketing strategy page (mk…): the board and the plays are management's; the market brief
      of a live listing opens for anybody signed in, with our cost in it only for the roles that see cost elsewhere */
   mkBoard: {

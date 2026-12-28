@@ -3372,3 +3372,19 @@ command centre.
   history, All Account Listings and the Ads command centre, in the portal and in /ads/, with Terapeak and the competitor's purchase
   history landing by themselves ("magsafe case": 95,106 sold in 90 days). 885 listings have no supplier cost on record (all 540 of
   Yaseen Bhai, 181 of Rabia Masood's 197): the page offers them no discount until a cost is there.
+
+## 2026-12-28 · WINDOWS · The AliExpress connection: the portal reads AliExpress through the company's own approved app
+
+- **Asked:** the owner's AliExpress developer profile was approved; "conclude the whole process so that it is integrated with the
+  portal". Agreed: reads only, automatic order placing stays off unless he asks for it.
+- **Engine** (`ae…`, before the eBay OAuth section): signed calls to the AliExpress Open Platform (`aePost`, HMAC-SHA256, everything in the
+  body), `aeKeysSave` (proves the App Secret against AliExpress before keeping it), `aeConnectUrl` / `aeConnectFinish` (a code is taken
+  only from the person who pressed Connect in the last 30 minutes), `aeForget`, `aeTest`, `aeStatus`. `aeCall` refuses any method not on
+  `AE_READS` (product, UK freight, order, tracking), so nothing here can place an order. Management only.
+- **Where the keys live:** `engine_config` rows, sealed with a key made from `SYNC_KEY`; never returned, never in a backup. No DDL.
+- **Clock:** `aeTick` joins the hourly :33 slot (`engine/crons.json` unchanged): renews the 30-day token, warns Management 7 days before and on
+  the last day of the 60-day authorisation.
+- **Page:** `frontend/view-aliConnect.js` (key `aliConnect`, Management). `src/shell.html` lifts AliExpress's `?code=` out of the address.
+- **Written down:** instructions page (new entry, the clock entry), `docs/REBUILD.md` (keys table, step 7).
+- **Open:** whether AliExpress gives tracking for orders placed by hand is not known until one real order number is read. Only after that
+  is the tracking hand-in, the supplier price and stock watch and the picture search moved onto it.

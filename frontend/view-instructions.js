@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'aliConnect', 'productSourcing', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -832,6 +832,30 @@
         { h: 'Who sees what', items: [
           'Per-unit profit sits on every row for Management, Ops Head and Pricing. Only <b>Management and the Ops Head</b> get the decision buttons; everybody else can only flag a row for management.',
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
+      ] },
+
+    { key: 'aliConnect', label: 'AliExpress connection', checked: '28 Dec 2026',
+      what: 'The portal\u2019s own door to AliExpress, through the company\u2019s approved AliExpress app. The App Secret is stored once, each buying account is authorised once every 60 days, and a test box reads one product and one order.',
+      who: 'Management', source: 'AliExpress Open Platform, read live',
+      flow: [
+        { k: 'person', t: 'The App Secret is stored once', d: 'Copied from the app\u2019s App Overview page into step 1. AliExpress is asked whether the secret belongs to the AppKey before anything is kept.' },
+        { k: 'person', t: 'An AliExpress buying account is connected', d: 'Give it a name and press Connect. AliExpress opens; sign in with that buying account and press Authorise. AliExpress sends you back and the portal keeps the permission.' },
+        { k: 'check', t: 'Is the code from your own press?', d: 'A code is taken only from the person who pressed Connect, within 30 minutes.',
+          outs: [ { a: 'Yes', b: 'the account stands as Working, with its last day' }, { a: 'No', b: 'nothing is kept; press Connect again' } ] },
+        { k: 'auto', t: 'The connection is renewed', d: 'Once an hour the Engine looks; a permission with under 6 days left is renewed by itself.' },
+        { k: 'auto', t: 'Management is told in time', d: 'AliExpress ends every authorisation 60 days after the day it was given. A notice goes out 7 days before and on the last day, and when AliExpress refuses a renewal three times in a row.' },
+        { k: 'person', t: 'Connect again', d: 'One press on that account\u2019s row starts its next 60 days.' }
+      ],
+      bullets: [
+        { h: 'What it may do', items: [
+          '<b>Reads only</b>: a product, its delivery to the UK, an order, its tracking. The Engine refuses any other AliExpress call, so no order can be placed, paid, changed or cancelled from here.',
+          'An order can be read only through the AliExpress account that <b>placed</b> it, so every account the team buys with has to be connected.',
+          'The App Secret and the permissions are stored <b>sealed</b> in the Engine\u2019s own settings table. They are in no backup and no page shows them.',
+          '<b>Remove</b> deletes the permission from the portal; the AliExpress account itself is not touched.' ] },
+        { h: 'If something looks wrong', items: [
+          'AliExpress did not bring you back \u2192 paste the address of the page it left you on into the small box under Connect.',
+          'An account shows Stopped \u2192 press Connect again on its row.',
+          '\u201cThe stored secret can no longer be opened\u201d \u2192 the Engine\u2019s own key was changed; store the App Secret and connect the accounts again.' ] }
       ] },
 
     { key: 'supplierDesk', label: 'Supplier sourcing', checked: '22 Dec 2026',
@@ -2762,7 +2786,7 @@
           'A new page gets a new entry; a page that is deleted loses its one.' ] }
       ] },
 
-    { key: 'clock', label: 'The clock behind everything', checked: '22 Dec 2026',
+    { key: 'clock', label: 'The clock behind everything', checked: '28 Dec 2026',
       detail: [
         { h: 'Why the slots are where they are', rows: [
           ['Nothing heavy in UK daytime', 'The office is working; the sheets are being written by people.'],
@@ -2788,7 +2812,7 @@
           [':00', 'Peak plan \u00b7 lister top-up \u00b7 finances \u00b7 customer service \u00b7 returns sheet feed \u00b7 stock \u00b7 late deliveries \u00b7 standards.'],
           [':20', 'Roll-ups and the traffic quota.'],
           [':30', 'Revision watch \u00b7 standards \u00b7 the unprocessed-order chase \u00b7 the CS refund box.'],
-          [':32 \u00b7 :33', 'Supplier fill and the no-supplier scan \u00b7 alert acknowledgements, the uncampaigned digest and the dark-account watch.'],
+          [':32 \u00b7 :33', 'Supplier fill and the no-supplier scan \u00b7 alert acknowledgements, the uncampaigned digest, the dark-account watch and the renewal of the AliExpress connection.'],
           [':37 \u00b7 :40', 'The hourly advertising rule \u00b7 listings and traffic from eBay.'],
           [':50', 'Marketing \u00b7 feedback \u00b7 alerts \u00b7 policy scan.'] ] },
         { h: 'Overnight', rows: [

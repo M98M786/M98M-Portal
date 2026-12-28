@@ -37,7 +37,7 @@ Do not start a step until the check at the end of the one before it passes.
 
 **Step 6. Sign-in.** In Google Cloud, create an OAuth client of the Web type with the portal's address as an allowed origin. Put its ID in the `oauth_client_id` setting. *Check:* the owner can sign in and sees Management's pages.
 
-**Step 7. eBay.** In the eBay developer account, take the app ID, cert ID, dev ID and RuName. In the portal open Account health, then eBay connections, and give consent once for each selling account. *Check:* `orderSync` brings in today's orders for every account.
+**Step 7. eBay.** In the eBay developer account, take the app ID, cert ID, dev ID and RuName. In the portal open Account health, then eBay connections, and give consent once for each selling account. *Check:* `orderSync` brings in today's orders for every account. Then AliExpress: the app's callback address must be the portal's front address with the closing slash; store its AppKey and App Secret on the AliExpress connection page and connect each buying account. *Check:* the test box on that page reads one product.
 
 **Step 8. The data.** Load the backups in A8 before the clock starts, so that no job works on an empty database.
 
@@ -62,6 +62,7 @@ Do not start a step until the check at the end of the one before it passes.
 | Database, `portal_config` | `automsg_live` and the other switches in Part G | `on` or `off`. The old `AUTOMSG_LIVE` value in Cloudflare no longer decides anything | typed in the portal |
 | Database, `accounts`, column `oauth_ref` | one refresh token per selling account | permission to act for that account | eBay consent, Account health |
 | Database, `engine_config` | `ebay_sign_key` | the signature eBay's Finances service demands | the Engine makes its own |
+| Database, `engine_config` | `ae_app`, `ae_acct:<id>` | the AliExpress app's key and secret, and one permission per AliExpress buying account. Sealed with a key made from `SYNC_KEY`: a new `SYNC_KEY` means entering them again. Not in any backup | openservice.aliexpress.com, App Overview; then Connect on the AliExpress connection page. Each account must be connected again every 60 days |
 | Script Properties | `ENGINE_SYNC_KEY` | the same value as `SYNC_KEY` | copied |
 | Script Properties | `ANTHROPIC_API_KEY` | the AI audit and drafting | console.anthropic.com |
 | GitHub secret | `CF_API_TOKEN` | lets the guard deploy the Engine | Cloudflare, My Profile, API Tokens |
