@@ -1777,7 +1777,7 @@
           'Nothing leaves the archive \u2014 a replacement is part of that order\u2019s story for good.' ] }
       ] },
 
-    { key: 'sourcing', label: 'Sourcing links', checked: '22 Dec 2026',
+    { key: 'sourcing', label: 'Sourcing links', checked: '28 Dec 2026',
       detail: [
         { h: 'Judging the Missing tab', items: [
           'It is sorted by <b>30-day sales</b>: the top row is the listing losing the most money by having no supplier.',
@@ -1786,7 +1786,11 @@
           '16 December audit: <b>223 listings sell 2+ a week, and 15 of them had a dead supplier.</b>'] },
         { h: 'The rules', rows: [
           ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
-          ['Where links come from', 'The Main Sheet\u2019s supplier columns, through the Engine.'],
+          ['Where links come from', 'What is saved here, then the Main Sheet\u2019s supplier columns, the go-live record and the hunt. An empty slot is filled from AliExpress.'],
+          ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes ten active listings with an empty slot, best sellers first, and searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK and priced below our selling price.'],
+          ['In photo check', 'A look-alike is not a link. The hourly photo check compares it, and only a \u201csame product\u201d answer fills the slot.'],
+          ['Fewer than 3 after a search', 'AliExpress has no other seller that passes. It is searched again after 14 days, or when a link changes.'],
+          ['Your own link', 'A link written later in the sheet or on the hunt takes its slot back. A found link somebody removes is not put back.'],
           ['A link typed here', 'Lives in the portal\u2019s own store and <b>wins the merge</b> \u2014 a sheet push can never erase it.'],
           ['The Missing tab', 'Active listings with <b>no link recorded at all</b>, sorted by 30-day sales. A dead link still counts as a link, so a listing whose supplier died does not show here.'],
           ['The 09:00 letter', 'Points the Order Processors at it every day it is not empty. The Missing tab IS their queue.'] ] },
@@ -2822,7 +2826,8 @@
         { h: 'Every five and fifteen minutes', rows: [
           ['Every 5 minutes', 'Orders, ad data and open cases synced \u00b7 the CPC audit \u00b7 the tracking board warmed.'],
           ['At :04, :09, :14\u2026', 'Parcels traced \u00b7 live traffic sampled \u00b7 the advertising pages warmed.'],
-          ['Every 15 minutes', 'Reports relayed to the sheets \u00b7 ended listings marked \u00b7 violations \u00b7 sleep watch \u00b7 tracking backfill \u00b7 supplier links \u00b7 go-live fill \u00b7 hunt sourcing fill.'],
+          ['Every 15 minutes', 'Reports relayed to the sheets \u00b7 ended listings marked \u00b7 violations \u00b7 sleep watch \u00b7 tracking backfill \u00b7 supplier links \u00b7 go-live fill \u00b7 hunt sourcing fill \u00b7 alternatives for four listings with a dead supplier.'],
+          ['At :09, :19, :29\u2026', 'Up to three supplier links: ten active listings with an empty slot.'],
           ['At :01 past each quarter', 'The advertising peak switch.'] ] },
         { h: 'Every hour', rows: [
           [':00', 'Peak plan \u00b7 lister top-up \u00b7 finances \u00b7 customer service \u00b7 returns sheet feed \u00b7 stock \u00b7 late deliveries \u00b7 standards.'],

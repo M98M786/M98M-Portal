@@ -11,7 +11,7 @@
   var SRC_EDIT_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead'];
   var SRC = { tab: 'missing', acct: '', q: '', rows: [], sums: null, justSaved: {}, fresh: '' };
   /* 1 Oct (owner): links now also come from the go-live record and the hunt's own product links. */
-  var SRC_SRC_WORD = { portal: 'saved in the portal', sheet: 'from the central Main Sheet', 'go-live': 'from the go-live record', hunt: 'from the hunt’s product links' };
+  var SRC_SRC_WORD = { portal: 'saved in the portal', sheet: 'from the central Main Sheet', 'go-live': 'from the go-live record', hunt: 'from the hunt’s product links', found: 'found on AliExpress' };
 
   VIEW_CSS.push(
     '.src-cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:14px}' +
@@ -43,6 +43,7 @@
     var h = '<span class="src-slot" data-item="' + esc(srcStr(r.item_id)) + '" data-slot="' + slot + '">';
     if (eff) {
       h += '<a href="' + esc(eff) + '" target="_blank" rel="noopener noreferrer" title="' + esc(eff) + ' (' + esc(SRC_SRC_WORD[src] || src) + ')">' + esc(srcHost(eff)) + '</a>' +
+        (src === 'found' ? '<span class="src-tag" title="Found by the AliExpress search">found</span>' : '') +
         (src === 'go-live' || src === 'hunt' ? '<span class="src-tag" title="' + esc(SRC_SRC_WORD[src]) + '">' + esc(src) + '</span>' : '');
       if (srcCanEdit()) { h += '<button class="src-edit" data-act="edit" title="Replace this link">✎</button>'; }
     } else if (srcCanEdit()) {
@@ -62,6 +63,7 @@
        updated", owner 5 Sept). Keep it pinned with a green ✓ until they press Refresh, so the
        save is VISIBLY confirmed; it drops off the queue on the next load. */
     if (SRC.tab === 'missing') { rows = rows.filter(function (r) { return !r.links_n || SRC.justSaved[srcStr(r.item_id)]; }); }
+    if (SRC.tab === 'short') { rows = rows.filter(function (r) { return r.links_n < 3; }); }
     if (SRC.acct) { rows = rows.filter(function (r) { return srcStr(r.account) === SRC.acct; }); }
     if (SRC.q) {
       var q = SRC.q.toLowerCase();
@@ -71,6 +73,9 @@
     var h = '<div class="src-cards">' +
       '<div class="src-card"><div class="l">Active listings</div><div class="v">' + (s.total || 0) + '</div></div>' +
       '<div class="src-card"><div class="l">With supplier links</div><div class="v" style="color:var(--ok)">' + (s.with_links || 0) + '</div></div>' +
+      '<div class="src-card"><div class="l">With all 3 links</div><div class="v">' + (s.full_n || 0) + '</div></div>' +
+      '<div class="src-card"><div class="l">Links found on AliExpress</div><div class="v">' + (s.found_n || 0) + '</div></div>' +
+      '<div class="src-card"><div class="l">Fewer than 3, not searched yet</div><div class="v">' + (s.unsearched_n || 0) + '</div></div>' +
       '<div class="src-card"><div class="l">Missing — the task queue</div><div class="v" style="color:' + (s.missing_n ? 'var(--bad)' : 'var(--ok)') + '">' + (s.missing_n || 0) + '</div></div>' +
       '<div class="src-card"><div class="l">Missing AND selling / has open orders</div><div class="v" style="color:' + (s.missing_hot ? 'var(--bad)' : 'var(--ok)') + '">' + (s.missing_hot || 0) + '</div></div>' +
       '<div class="src-card"><div class="l">Central sheets last read</div><div class="v" style="font-size:13px">' + esc(fmtPkt(SRC.fresh, true) || '—') + '</div></div></div>';
@@ -87,6 +92,7 @@
         var js = SRC.justSaved[srcStr(r.item_id)];
         h += '<tr' + (js ? ' style="background:rgba(46,204,113,.10)"' : (!r.links_n ? ' style="background:var(--bad-soft,rgba(255,80,80,.05))"' : '')) + '>' +
           '<td style="text-align:left"><a href="https://www.ebay.co.uk/itm/' + esc(srcStr(r.item_id)) + '" target="_blank" rel="noopener noreferrer" style="color:inherit"><div style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(srcStr(r.title) || srcStr(r.item_id)) +
+            (r.links_n < 3 && srcStr(r.searched) ? ' <span class="src-tag" title="AliExpress searched on ' + esc(srcStr(r.searched).slice(0, 10)) + ': ' + esc(srcStr(r.search_say)) + '">' + (Number(r.looks) ? r.looks + ' in photo check' : 'searched') + '</span>' : '') +
             (js ? ' <span style="font-size:9px;font-weight:800;letter-spacing:.04em;color:var(--ok);border:1px solid rgba(46,204,113,.5);border-radius:99px;padding:1px 6px">✓ LINK ADDED</span>' : '') +
           '</div></a></td>' +
           '<td style="text-align:left">' + esc(srcStr(r.account)) + '</td>' +
@@ -139,7 +145,8 @@
 
   function srcRecount() {
     var miss = SRC.rows.filter(function (r) { return !r.links_n; });
-    SRC.sums = { total: SRC.rows.length, with_links: SRC.rows.length - miss.length, missing_n: miss.length,
+    SRC.sums = { total: SRC.rows.length, with_links: SRC.rows.length - miss.length, missing_n: miss.length, found_n: (SRC.sums || {}).found_n, unsearched_n: (SRC.sums || {}).unsearched_n,
+      full_n: SRC.rows.filter(function (r) { return r.links_n === 3; }).length,
       missing_hot: miss.filter(function (r) { return Number(r.open_orders) > 0 || Number(r.sold_30d) > 0; }).length };
     var mt = $('srcTabMiss');
     if (mt) { mt.innerHTML = 'Missing — task queue <b>' + miss.length + '</b>'; }
@@ -153,7 +160,7 @@
     api('sourcingBoard', {}).then(function (d) {
       SRC.rows = (d && d.rows) || [];
       SRC.fresh = (d && d.facts_fresh) || '';
-      SRC.sums = { total: d.total, with_links: d.with_links, missing_n: d.missing_n, missing_hot: d.missing_hot };
+      SRC.sums = { total: d.total, with_links: d.with_links, missing_n: d.missing_n, missing_hot: d.missing_hot, full_n: d.full_n, found_n: d.found_n, unsearched_n: d.unsearched_n };
       if (!d.missing_n && SRC.tab === 'missing') { SRC.tab = 'all'; }
       var mt = $('srcTabMiss');
       if (mt) { mt.innerHTML = 'Missing — task queue <b>' + (d.missing_n || 0) + '</b>'; }
@@ -175,6 +182,7 @@
         '<div class="card enter d2"><div class="bd">' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">' +
         '<button class="ob-chip" id="srcTabMiss" data-tab="missing">Missing — task queue <b>…</b></button>' +
+        '<button class="ob-chip" id="srcTabShort" data-tab="short">Fewer than 3 links</button>' +
         '<button class="ob-chip" id="srcTabAll" data-tab="all">All listings</button>' +
         '<select class="alx-sel" id="srcAcct"><option value="">All accounts</option></select>' +
         '<input class="src-input" id="srcQ" placeholder="Search title or item id…" style="flex:1;min-width:180px">' +
@@ -185,7 +193,8 @@
     init: function () {
       var setTab = function (t) {
         SRC.tab = t;
-        var m = $('srcTabMiss'), a = $('srcTabAll');
+        var m = $('srcTabMiss'), a = $('srcTabAll'), k = $('srcTabShort');
+        if (k) { k.classList.toggle('on', t === 'short'); }
         if (m) { m.classList.toggle('on', t === 'missing'); }
         if (a) { a.classList.toggle('on', t === 'all'); }
         srcRender();
@@ -193,6 +202,7 @@
       var m = $('srcTabMiss'), a = $('srcTabAll');
       if (m) { m.onclick = function () { setTab('missing'); }; m.classList.add('on'); }
       if (a) { a.onclick = function () { setTab('all'); }; }
+      if ($('srcTabShort')) { $('srcTabShort').onclick = function () { setTab('short'); }; }
       cachedCall('accountList', {}, function (d) {
         var sel = $('srcAcct');
         if (!sel) { return; }

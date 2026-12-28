@@ -1021,7 +1021,7 @@
     var hunted = (x.alts || []).length > 0;
     var dead = (x.links || []).some(function (l) { return l.state === 'gone' || l.state === 'nouk'; });
     var h = '<div class="tk-cbox" style="grid-column:1/-1"><div class="ct">Alternative suppliers from AliExpress · the bar: rating 4.9+, 5,000+ sold, 500+ reviews, ships to the UK</div>';
-    if (!alts.length) h += '<div class="tk-note">' + (hunted ? 'The reader searched and read ' + esc(((x.alts || [])[0] || {}).note || 'candidates') + ' · looked for again after 3 days.' : dead ? 'Not looked for yet: one listing every 15 minutes, best sellers first.' : 'Only listings whose supplier is gone get a hunt.') + '</div></div>';
+    if (!alts.length) h += '<div class="tk-note">' + (hunted ? 'The reader searched and read ' + esc(((x.alts || [])[0] || {}).note || 'candidates') + ' · looked for again after 3 days.' : dead ? 'Not looked for yet: four listings every 15 minutes, those with no live supplier first.' : 'Only listings whose supplier is gone get a hunt.') + '</div></div>';
     else {
       h += '<table class="tk-at"><thead><tr><th>Bar</th><th style="text-align:left">Product</th><th>Choice</th><th>Rating</th><th>Reviews</th><th>Sold</th><th>Price</th><th>Stock</th><th style="text-align:left">Delivery</th><th style="text-align:left">Store</th><th>Found</th>' + (spCanPick() ? '<th style="text-align:left">Use as</th>' : '') + '</tr></thead><tbody>';
       alts.forEach(function (a) {
@@ -1034,7 +1034,7 @@
           (spCanPick() ? '<td style="text-align:left">' + (picked ? '<span class="pill ok">picked ' + esc(spWhen(a.picked_at)) + '</span>' : [1, 2, 3].map(function (s) { return '<button class="minibtn" data-sp-pick="' + esc(a.pid) + '" data-sp-item="' + esc(x.item_id) + '" data-sp-slot="' + s + '" title="put this product in link ' + s + ' of this listing (the card’s record; the reader keeps watching it)">link ' + s + '</button>'; }).join(' ')) + '</td>' : '') + '</tr>';
       });
       h += '</tbody></table>';
-      if (spCanPick()) h += '<div class="tk-note" style="margin-top:6px">Pressing <b>link 1 / 2 / 3</b> puts the product in that slot of this card’s record (replacing what was there) and the reader keeps watching it. The Sourcing page and the sheets are not changed by this.</div>';
+      if (spCanPick()) h += '<div class="tk-note" style="margin-top:6px">Pressing <b>link 1 / 2 / 3</b> makes the product that link of the listing on every portal page (replacing what was there), and it is watched from then on. The sheets are not changed.</div>';
       h += '</div>';
     }
     return h;

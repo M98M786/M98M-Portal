@@ -3458,3 +3458,17 @@ command centre.
   about 12:34 UTC. The likely cause is the full settle pass (423 statements) running in every isolate at the same time.
 - **Now:** `adtSchemaStep`. From a version named in `ADTOOL_SCHEMA_STEP.from` only the new statements are sent and the marker is moved.
   With every bump, fill `from` and `sql` (or empty both); any other marker still takes the full pass.
+
+## 2026-12-28 · WINDOWS · Up to three supplier links for every active listing, and alternatives for every dead supplier
+
+- **Owner:** "wherever three links should be, bring three; if one is there and accepted, bring the others; build the alternatives for every
+  supplier we ran out of."
+- **`supFill`** (cron `9-59/10`): ten active listings a round with an empty slot, best sellers first. Product Hunt's search (`haSupFind`) with the
+  listing's photo and a live link's photo. Fills empty slots of `sourcing` only; same photo, on sale, in stock, UK delivery, `haSupWhy` clear, below
+  our selling price; another store first. Look-alikes go to `sup_finds` as `look` and take every second place in `hiEyeQueue`; "same" fills the slot in
+  the next round. Tries in `sup_tries`, again after 14 days or when the links change. A sheet or hunt link takes its slot back (`gave_back`); a link a
+  person removes becomes `removed` and never returns.
+- **Alternatives:** `splAltItems` now takes every listing with a dead link (none live left first), four a round. `supplierAltPick` writes `sourcing`
+  too, so the pick shows on every page.
+- **Sourcing links page:** cards for all 3 links / found / not searched, a "Fewer than 3 links" view, "found" tag. `supFillRun` = by hand, Management.
+- `ADTOOL_SCHEMA_VERSION` 2026-12-28.3 (`sup_finds`, `sup_tries`), step filled.
