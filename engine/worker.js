@@ -4176,8 +4176,8 @@ async function splAltRound(env, n, t0, only) {
     const img = await env.DB.prepare('SELECT image FROM supplier_items WHERE item_id = ?1').bind(it.item_id).first().catch(() => null);
     if (!img || !img.image) continue;
     const lv = it.links.find(l => l.state === 'live' && splPid(l.url));
-    const s = await haSupFind(env, img.image, lv ? splPid(lv.url) : '', lv ? async m => haMainSim('', it.title, m.title) >= 0.15 : null).catch(() => null); if (!s || s.failed) { out.silent++; continue; }
-    const r = await splFileAlts(env, it.item_id, s.same.map(f => ({ pid: f.pid, src: 'same photo', title: f.title, exists: f.exists, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store,
+    const s = await haSupFind(env, img.image, lv ? splPid(lv.url) : '', lv ? async m => haMainSim('', it.title, m.title) >= 0.15 : null, { own: true }).catch(() => null); if (!s || s.failed) { out.silent++; continue; }
+    const r = await splFileAlts(env, it.item_id, s.same.map(f => ({ pid: f.pid, src: f.own ? SUP_OWN : 'same photo as another link', title: f.title, exists: f.exists, ship_uk: f.ship_uk, qty: f.stock, price: aeRange(f), rating: f.rating, reviews: f.reviews, sold: f.sold, sold_plus: /\+/.test(String(f.sold_text || '')), store: f.store,
       free_ship: f.ship === 0, delivery: f.ship_uk ? haSupShip(f) : '', passes: f.ship_uk === true && f.stock > 0 && f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 && !supPackNo(it.title, f.title), note: f.why || supPackNo(it.title, f.title) })), s.seen || 0);
     out.searched++; if (s.same.some(f => !f.why)) out.filed++;
     /* fewer than two usable ones: the nearest look-alikes go to the photo check, and those it calls the same product become alternatives (supFill) */
@@ -4358,11 +4358,12 @@ async function supFill(env, opt) {
    the old link kept on record") =================
    After every reading round. A link counts as dead only on AliExpress's own word, for two hours or more (some come back within the
    hour; at once when the listing has no live link left), and it is read once more right before the switch. The alternative is read
-   live too: on sale, in stock, UK delivery, the checks of supNo against the old link's price, and not at a loss at our selling price.
+   live too: on sale, in stock, UK delivery, the checks of supNo against the old link's price, and not at a loss at our selling price. It must show our listing's own photo, or have passed the photo check.
    Those that pass the bar come first, then another store than the links that stay, then the cheapest with delivery. Everything goes
    into sup_swaps: the old link, why, when, and the new one. "Put back" ends it, and that link is then left to people. A link somebody
    writes in the sheet or on the hunt afterwards takes its slot back. What cannot be switched rests a day, or until a new alternative;
    where AliExpress gave no answer, an hour. */
+const SUP_OWN = 'same photo as our listing', SUP_SRC = "('same photo','same photo as our listing','same photo as another link','photo check')";
 const SUP_SWAP_BY = 'Automatic supplier switch';
 async function supSwapOn(env) { return (await tfFlag(env, 'sup_swap', 'off')) === 'on'; }
 const supCost = f => Number(f.price) + (Number(f.ship) || 0);
@@ -4384,7 +4385,7 @@ async function supSwapRound(env, a, opt) {
   const dead = await all(
     "SELECT l.* FROM supplier_links l JOIN supplier_items i ON i.item_id = l.item_id WHERE l.state IN ('gone','nouk') AND l.state_by = 'eyes'" + (opt.item ? ' AND l.item_id = ?4' : ' AND ?4 = ?4') +
     " AND (l.state_since < ?1 OR NOT EXISTS (SELECT 1 FROM supplier_links v WHERE v.item_id = l.item_id AND v.state = 'live')) AND EXISTS (SELECT 1 FROM items_api p WHERE p.item_id = l.item_id AND p.status = 'ACTIVE') " +
-    "AND EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.page_exists = 1 AND t.ship_uk = 1 AND t.qty > 0 AND t.note = '' AND t.picked_at = '' AND t.src IN ('same photo','photo check') AND t.found_at > ?2) " +
+    "AND EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.page_exists = 1 AND t.ship_uk = 1 AND t.qty > 0 AND t.note = '' AND t.picked_at = '' AND t.src IN " + SUP_SRC + " AND t.found_at > ?2) " +
     "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.old_pid = l.pid AND w.state = 'undone') " +
     "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.slot = l.slot AND w.old_pid = l.pid AND w.state = 'held' AND w.at > ?3 AND NOT EXISTS (SELECT 1 FROM supplier_alts t WHERE t.item_id = l.item_id AND t.note = '' AND t.found_at > w.at)) " +
     "AND NOT EXISTS (SELECT 1 FROM sup_swaps w WHERE w.item_id = l.item_id AND w.slot = l.slot AND w.state = 'silent' AND w.at > ?5) " +
@@ -4406,13 +4407,18 @@ async function supSwapRound(env, a, opt) {
     others.forEach(o => { not[o.pid] = 1; try { const m = JSON.parse(o.eyes_meta || '{}'); if (m.store) stores[m.store] = 1; } catch (e) {} }); r.eff.concat(r.under).forEach(u => { const p = splPid(u); if (p) not[p] = 1; }); not[l.pid] = 1;
     for (const x of await all("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff') UNION SELECT new_pid AS pid FROM sup_swaps WHERE item_id = ?1 AND state NOT IN ('held','silent')", l.item_id)) not[x.pid] = 1;
     (used[l.item_id] || []).forEach(p => { not[p] = 1; });
-    const alts = (await all("SELECT * FROM supplier_alts WHERE item_id = ?1 AND page_exists = 1 AND ship_uk = 1 AND qty > 0 AND note = '' AND picked_at = '' AND src IN ('same photo','photo check') AND found_at > ?2", l.item_id, iso(14 * 86400000))).filter(x => !not[x.pid])
+    const alts = (await all("SELECT * FROM supplier_alts WHERE item_id = ?1 AND page_exists = 1 AND ship_uk = 1 AND qty > 0 AND note = '' AND picked_at = '' AND src IN " + SUP_SRC + ' AND found_at > ?2', l.item_id, iso(14 * 86400000))).filter(x => !not[x.pid])
       .sort((x, y) => y.passes - x.passes || ((supRefOf(x.price) || {}).price || 99999) - ((supRefOf(y.price) || {}).price || 99999)).slice(0, 5);
     /* the old link's last price, or that of a live link of the same listing */
     const ref = supRefOf(l.eyes_price) || supRefOf((others.find(o => o.state === 'live' && o.eyes_price) || {}).eyes_price), good = [], no = []; let silent = 0, lastSay = '';
     for (const x of alts) { const f = await aeWatchRead(env, x.pid, a); if (f.exists === null || (f.exists && f.on_sale && f.ship_uk === null)) { silent++; lastSay = f.say || 'UK delivery not answered'; continue; } const w = supNo(r, f, ref) || supLoss(r, f); if (w) no.push(w); else good.push(Object.assign(f, { bar: f.rating >= 4.9 && f.sold >= 5000 && f.reviews >= 500 ? 1 : 0, src: x.src })); }
     good.sort((x, y) => y.bar - x.bar || (stores[x.store] ? 1 : 0) - (stores[y.store] ? 1 : 0) || supCost(x) - supCost(y));
-    const f = good[0], at = new Date().toISOString(), row = { item_id: l.item_id, slot: l.slot, title: r.title, image: r.image, our_price: r.price, sold: r.sold, old: l.pid, old_state: l.state, old_price: l.eyes_price };
+    /* 28 Dec, a car door handle: the same photo as the listing's OTHER link was another handle than the one we sell. Only our own photo, or
+       the photo check's "same product", switches a link; the best three of the rest go to that check first */
+    const said = {}; for (const x of await all("SELECT pid, state FROM sup_finds WHERE item_id = ?1 AND state = 'same'", l.item_id)) said[x.pid] = 1;
+    const sure = good.filter(x => x.src === SUP_OWN || x.src === 'photo check' || said[x.pid]), ask = sure.length ? [] : good.filter(x => x.img).slice(0, 3);
+    if (ask.length) { no.unshift('waiting for the photo check'); if (!dry) await env.DB.batch(ask.map(x => supNote(env, r, x, 'look', 'alternative for a dead link', ''))); }
+    const f = sure[0], at = new Date().toISOString(), row = { item_id: l.item_id, slot: l.slot, title: r.title, image: r.image, our_price: r.price, sold: r.sold, old: l.pid, old_state: l.state, old_price: l.eyes_price };
     if (!f) {
       if (silent) { await silence(l, r, 'alternative: ' + lastSay); continue; }
       const say = no[0] || 'no other supplier left'; out.held++; out.list.push(Object.assign(row, { held: say }));
@@ -39761,8 +39767,10 @@ async function haSupFind(env, ebayImg, mainPid, onMain, opt) {
     if (!by && ref) { const rest = await Promise.all(f.imgs.slice(1, 6).map(pic)), own = await mine; if (rest.some(g => haPicSame(own, g))) by = 'main'; }
     if (!by && ref) { const rest = await Promise.all((ref.imgs || []).slice(1, 6).map(pic)); if (rest.some(g => haPicSame(cover, g))) by = 'main'; }
     if (!by && ebayPic) { const eb = await ebayPic, all = [cover].concat(await Promise.all(f.imgs.slice(1, 6).map(pic))); if (all.some(g => haPicSame(eb, g))) by = 'ebay'; }
+    /* opt.own: is our listing's own photo among theirs as well, or only the photo of the supplier we have? (dead links switch on the first only) */
+    let own = by === 'ebay'; if (opt.own && by === 'main' && ebayPic) { const eb = await ebayPic; own = [cover].concat(await Promise.all(f.imgs.slice(1, 6).map(pic))).some(g => haPicSame(eb, g)); }
     if (by) f = await aeShipTo(env, f, a);   /* the delivery question only for a proven supplier: AliExpress answers few of them a second */
-    return Object.assign({}, f, { imgs: undefined, score: best(x), by, why: haSupWhy(f, ref) });
+    return Object.assign({}, f, { imgs: undefined, score: best(x), by, own, why: haSupWhy(f, ref) });
   }));
   /* the order the hunting board already uses: the established ones (4.3+ and 300+ sold) first; then those that have
      sold at all; then the cheapest delivered */

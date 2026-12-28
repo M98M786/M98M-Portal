@@ -3481,7 +3481,9 @@ command centre.
   problems, Management). Dead = `gone` / `nouk` on AliExpress's word for two hours, or at once with no live link left; the link and the alternatives are read
   again right before. Refused: `supNo` (against the old link's last price, else a live link's; `supPackNo` also refuses a single piece where the listing sells a pair, and `supFitNo` a case for another make or
   one that does not name our newest model; both also clean the links `supFill` put in earlier) and `supLoss` (the hunters' calculator, no advertising, below zero). Order: the bar
-  (4.9 / 5,000 / 500), another store, cheapest with delivery. Only `same photo` and `photo check` alternatives.
+  (4.9 / 5,000 / 500), another store, cheapest with delivery. Only an alternative with our listing's own photo (`src` = `same photo
+  as our listing`) or one the photo check called the same; the photo of the listing's other link is not enough (seen: another car door handle), those go to
+  the photo check first.
 - **Record:** `sup_swaps` (old link, why, when, new link). `held` = could not be switched, with the reason; tried again after a day or on a new alternative.
   `Put back` (`supSwapUndo`) restores the old link, which is then never switched by itself. A link written later in the sheet or on the hunt takes the slot
   back (`by_hand`). It writes `sourcing`, so every page shows the new link; `audit` and `supplier_events` carry it too.
