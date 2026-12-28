@@ -1553,7 +1553,7 @@
   function huSupCard(x, kind) {
     var url = huSupUrl(String(x.pid).replace(/\D/g, '')), in1 = [1, 2, 3].filter(function (n) { var b = huSupBox(n); return b && huAfAliId(b.value) === String(x.pid); })[0];
     var img = /^https:\/\/[a-z0-9.\-]+\.(aliexpress-media\.com|alicdn\.com)\//i.test(String(x.img || '')) ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(x.img) + '" alt="">' : '';
-    var ship = !x.at ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
+    var ship = !x.at || x.not_asked ? '' : x.ship_uk === false ? 'no UK delivery' : x.ship_uk == null ? 'UK delivery not read' : (x.ship > 0 ? '+ \u00a3' + Number(x.ship).toFixed(2) + ' delivery' : 'free delivery') + (x.days_min != null && x.days_max != null ? ' \u00b7 ' + x.days_min + '\u2013' + x.days_max + ' days' : '');
     var facts = !x.at ? '' : '<div>' + (x.rating != null ? esc(x.rating) + '\u2605' : 'unrated') + ' \u00b7 ' + (x.sold != null ? hbN(x.sold) + (/\+/.test(String(x.sold_text || '')) ? '+' : '') + ' sold' : 'sold not given') + ' \u00b7 stock ' + hbN(x.stock) + '</div>';
     var b = (kind === 'main' ? [] : huStr((huEl('huAfAli') || {}).value) ? [2, 3] : [1]).map(function (n) { return '<button type="button" class="minibtn" data-sup="' + n + '" data-pid="' + esc(String(x.pid).replace(/\D/g, '')) + '">' + (n === 1 ? 'Use as main supplier' : 'Link ' + n) + '</button>'; }).join('');
     return '<div class="hu-sup-c' + (in1 ? ' on' : '') + '"><a href="' + url + '" target="_blank" rel="noopener noreferrer">' + img + '</a>' +

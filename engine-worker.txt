@@ -1375,14 +1375,19 @@ function aeFoundOf(r) {
   })).filter(x => x.pid);
 }
 /* one reading as every page uses it: what a UK buyer pays for the cheapest option in stock, its stock, its delivery */
+/* the UK delivery part of a reading: the cheapest way. delivery null = not answered, [] = does not deliver */
+function aeShipFace(delivery) {
+  const d = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee))[0] || null;
+  return { ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '' };
+}
 function aeFaceOf(pid, r, delivery, at) {
   if (!r || (!r.id && !r.title)) return { pid, at, exists: false };
   const inStock = r.skus.filter(s => s.stock > 0 && s.price !== null), pool = (inStock.length ? inStock : r.skus.filter(s => s.price !== null)).slice().sort((a, b) => a.price - b.price);
-  const low = pool[0] || null, high = pool[pool.length - 1] || null, d = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee))[0] || null;
+  const low = pool[0] || null, high = pool[pool.length - 1] || null;
   const live = !/off|delete|sold_out/i.test(r.state.replace('onSelling', ''));
   return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, imgs: r.imgs || [], store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
     price: low ? low.price : null, price_to: high ? high.price : null, cur: low ? low.cur : '', option: low ? low.name : '', sku_id: low ? low.sku_id : '', options: r.skus.length,
-    stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '' };
+    stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ...aeShipFace(delivery) };
 }
 /* one account's row for the page: dates and names, never a token */
 function aeAcctFace(a, now) {
@@ -1484,12 +1489,20 @@ async function aeShip(env, a, pid, skuId) {
     const r = aeInner(raw), list = aeDeliveryOf(r); why = String((r && r.msg) || '');
     if (list.length) return { list, raw, why: '' };
     if (/NOT_AVAILABLE/i.test(why)) return { list: [], raw, why };
-    if (!/RATE_LIMIT/i.test(why)) break;
+    if (!/RATE_LIMIT|TIME|BUSY|SYSTEM/i.test(why)) break;
   }
   return { list: null, raw, why: why || 'no answer' };
 }
 /* one product as a UK buyer meets it (aeFaceOf). opt.fresh asks AliExpress again; opt.a = the account, when known.
    A product AliExpress no longer has comes back as { exists: false }; no answer at all throws, and is never kept. */
+/* opt.ship === false = everything but the delivery (not_asked), one question less; aeShipTo adds it to such a reading. */
+async function aeShipTo(env, face, a) {
+  if (!face.not_asked) return face;
+  let d = null; if (face.sku_id) { try { d = (await aeShip(env, a || await aeAny(env), face.pid, face.sku_id)).list; } catch (e) { d = null; } }
+  const out = Object.assign({}, face, aeShipFace(d)); delete out.not_asked;
+  if (out.ship_uk !== null) { try { await env.HOT.put('ae:p2:' + face.pid, JSON.stringify(out), { expirationTtl: AE_KEEP_S }); } catch (e) { /* asked again next time */ } }
+  return out;
+}
 async function aeRead(env, pid, opt) {
   opt = opt || {}; pid = aePid(pid); if (!pid) throw new Error('SAY: that is not an AliExpress product link');
   const k = 'ae:p2:' + pid;
@@ -1502,6 +1515,7 @@ async function aeRead(env, pid, opt) {
     if (!/NOT_FOUND|not allowed/i.test(String((j && j.rsp_msg) || ''))) throw new Error('SAY: AliExpress sent nothing for this product (' + (String((j && j.rsp_msg) || code || 'no reason given')).slice(0, 80) + ')');
     face = { pid, at, exists: false, why: String(j.rsp_msg).slice(0, 80) };
   } else {
+    if (opt.ship === false) return Object.assign(aeFaceOf(pid, r, null, at), { not_asked: true });
     let d = null; const sku = r.skus.filter(s => s.stock > 0 && s.price !== null).sort((x, y) => x.price - y.price)[0] || r.skus[0];
     if (sku && sku.sku_id) { try { d = (await aeShip(env, a, pid, sku.sku_id)).list; } catch (e) { d = null; } }
     face = aeFaceOf(pid, r, d, at);
@@ -39207,13 +39221,14 @@ async function haSupFind(env, ebayImg, mainPid, onMain) {
   const seen = {}, pic = u => { const k = haPicId(u) || String(u); return seen[k] = seen[k] || haPicOf(u); };
   const mine = ref ? pic(ref.img) : null, ebayPic = ebayImg ? haPicOf(ebayImg) : null;
   const read = await Promise.all(pick.map(async x => {
-    let f; try { f = await aeRead(env, x.pid, { a }); } catch (e) { return { pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), unread: say(e) }; }
+    let f; try { f = await aeRead(env, x.pid, { a, ship: false }); } catch (e) { return { pid: x.pid, exists: true, title: x.title, img: x.img, price: x.price, score: best(x), unread: say(e) }; }
     if (!f.exists) return f;
     let by = '', cover = await pic(f.img);
     if (ref && haPicSame(await mine, cover)) by = 'main';
     if (!by && ref) { const rest = await Promise.all(f.imgs.slice(1, 6).map(pic)), own = await mine; if (rest.some(g => haPicSame(own, g))) by = 'main'; }
     if (!by && ref) { const rest = await Promise.all((ref.imgs || []).slice(1, 6).map(pic)); if (rest.some(g => haPicSame(cover, g))) by = 'main'; }
     if (!by && ebayPic && haPicSame(await ebayPic, cover)) by = 'ebay';
+    if (by) f = await aeShipTo(env, f, a);   /* the delivery question only for a proven supplier: AliExpress answers few of them a second */
     return Object.assign({}, f, { imgs: undefined, score: best(x), by, why: haSupWhy(f, ref) });
   }));
   /* the order the hunting board already uses: the established ones (4.3+ and 300+ sold) first; then those that have
