@@ -1787,7 +1787,7 @@
         { h: 'The rules', rows: [
           ['Three slots', 'Supplier 1, 2 and 3 per active listing.'],
           ['Where links come from', 'What is saved here, then the Main Sheet\u2019s supplier columns, the go-live record and the hunt. An empty slot is filled from AliExpress.'],
-          ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes ten active listings with an empty slot, best sellers first, and searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK and priced below our selling price.'],
+          ['Links marked \u201cfound\u201d', 'Every ten minutes the Engine takes up to twenty active listings with an empty slot, best sellers first. The supplier your team last bought from comes first; then it searches AliExpress with the listing\u2019s photo and its present supplier\u2019s photo. It fills only empty slots, only with the same photo, on sale, in stock, delivered to the UK and priced below our selling price.'],
           ['In photo check', 'A look-alike is not a link. The hourly photo check compares it, and only a \u201csame product\u201d answer fills the slot.'],
           ['Fewer than 3 after a search', 'AliExpress has no other seller that passes. It is searched again after 14 days, or when a link changes.'],
           ['Your own link', 'A link written later in the sheet or on the hunt takes its slot back. A found link somebody removes is not put back.'],
@@ -2827,7 +2827,7 @@
           ['Every 5 minutes', 'Orders, ad data and open cases synced \u00b7 the CPC audit \u00b7 the tracking board warmed.'],
           ['At :04, :09, :14\u2026', 'Parcels traced \u00b7 live traffic sampled \u00b7 the advertising pages warmed.'],
           ['Every 15 minutes', 'Reports relayed to the sheets \u00b7 ended listings marked \u00b7 violations \u00b7 sleep watch \u00b7 tracking backfill \u00b7 supplier links \u00b7 go-live fill \u00b7 hunt sourcing fill \u00b7 alternatives for four listings with a dead supplier.'],
-          ['At :09, :19, :29\u2026', 'Up to three supplier links: ten active listings with an empty slot.'],
+          ['At :09, :19, :29\u2026', 'Up to three supplier links: up to twenty active listings with an empty slot.'],
           ['At :01 past each quarter', 'The advertising peak switch.'] ] },
         { h: 'Every hour', rows: [
           [':00', 'Peak plan \u00b7 lister top-up \u00b7 finances \u00b7 customer service \u00b7 returns sheet feed \u00b7 stock \u00b7 late deliveries \u00b7 standards.'],

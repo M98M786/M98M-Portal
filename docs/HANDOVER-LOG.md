@@ -3463,7 +3463,7 @@ command centre.
 
 - **Owner:** "wherever three links should be, bring three; if one is there and accepted, bring the others; build the alternatives for every
   supplier we ran out of."
-- **`supFill`** (cron `9-59/10`): ten active listings a round with an empty slot, best sellers first. Product Hunt's search (`haSupFind`) with the
+- **`supFill`** (cron `9-59/10`): up to twenty active listings a round with an empty slot, best sellers first. The supplier last bought from (`item_links`) first, then Product Hunt's search (`haSupFind`) with the
   listing's photo and a live link's photo. Fills empty slots of `sourcing` only; same photo, on sale, in stock, UK delivery, `haSupWhy` clear, below
   our selling price; another store first. Look-alikes go to `sup_finds` as `look` and take every second place in `hiEyeQueue`; "same" fills the slot in
   the next round. Tries in `sup_tries`, again after 14 days or when the links change. A sheet or hunt link takes its slot back (`gave_back`); a link a

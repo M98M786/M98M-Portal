@@ -4114,9 +4114,9 @@ async function supRows(env, only) {
   const rs = (await env.DB.prepare(
     "SELECT i.item_id, i.account, i.title, i.image, COALESCE(i.price, 0) AS price, COALESCE(i.sold_30d, 0) AS sold, COALESCE(f.sup1_link,'') AS f1, COALESCE(f.sup2_link,'') AS f2, COALESCE(f.sup3_link,'') AS f3, " +
     "COALESCE(s.s1,'') AS s1, COALESCE(s.s2,'') AS s2, COALESCE(s.s3,'') AS s3, COALESCE(g.ali_link,'') AS g1, COALESCE(json_extract(h.vals, '$.\"Product Link 1 Main supplier\"'),'') AS h1, " +
-    "COALESCE(json_extract(h.vals, '$.\"Product Link 2\"'),'') AS h2, COALESCE(json_extract(h.vals, '$.\"Product Link 3\"'),'') AS h3, COALESCE(t.at,'') AS t_at, COALESCE(t.links,'') AS t_links, COALESCE(t.answered,1) AS t_ok " +
+    "COALESCE(json_extract(h.vals, '$.\"Product Link 2\"'),'') AS h2, COALESCE(json_extract(h.vals, '$.\"Product Link 3\"'),'') AS h3, COALESCE(il.ali_link,'') AS bought, COALESCE(t.at,'') AS t_at, COALESCE(t.links,'') AS t_links, COALESCE(t.answered,1) AS t_ok " +
     'FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id LEFT JOIN sourcing s ON s.item_id = i.item_id LEFT JOIN golive g ON g.item_id = i.item_id LEFT JOIN provenance pv ON pv.item_id = i.item_id ' +
-    "LEFT JOIN hunt_rows h ON h.hunt_id = pv.hunt_id LEFT JOIN sup_tries t ON t.item_id = i.item_id WHERE i.status = 'ACTIVE'" + (only ? ' AND i.item_id = ?1' : '') + ' ORDER BY sold DESC, i.item_id').bind(...(only ? [String(only)] : [])).all()).results || [];
+    "LEFT JOIN hunt_rows h ON h.hunt_id = pv.hunt_id LEFT JOIN item_links il ON il.item_id = i.item_id LEFT JOIN sup_tries t ON t.item_id = i.item_id WHERE i.status = 'ACTIVE'" + (only ? ' AND i.item_id = ?1' : '') + ' ORDER BY sold DESC, i.item_id').bind(...(only ? [String(only)] : [])).all()).results || [];
   const seen = {}; return rs.filter(r => !seen[r.item_id] && (seen[r.item_id] = 1)).map(r => Object.assign(r, supSlots(r)));
 }
 async function supPut(env, r, slot, f, proof) {
@@ -4136,7 +4136,13 @@ async function supFillOne(env, r, a, out) {
   for (const x of ((await env.DB.prepare("SELECT pid FROM sup_finds WHERE item_id = ?1 AND state IN ('removed','diff')").bind(r.item_id).all()).results || [])) barred[x.pid] = 1;
   const okMain = async m => haMainSim('', r.title, m.title) >= 0.15;
   /* the photo to search with: the first link of the listing that is still on sale */
-  let main = '';
+  let main = '', n = 0;
+  /* the supplier our team last bought this listing from comes before any search, when it is no link yet and still passes */
+  const bp = splPid(r.bought);
+  if (bp && !pids.includes(bp) && !barred[bp] && r.open.length) {
+    const f = await aeWatchRead(env, bp, a);
+    if (f.exists && f.on_sale && !supNo(r, f, null) && await okMain(f)) { await supPut(env, r, r.open[0], f, 'our team bought it here'); n++; pids.push(bp); }
+  }
   for (const p of pids) { const f = await aeWatchRead(env, p, a); if (f.exists && f.on_sale) { main = p; break; } }
   let s = r.image || main ? await haSupFind(env, r.image, main, okMain) : null;
   if (s && !s.failed && (!s.main || !s.main.exists || s.main.other)) {
@@ -4144,12 +4150,12 @@ async function supFillOne(env, r, a, out) {
     if (lead) { const more = await haSupFind(env, r.image, lead.pid, okMain); if (!more.failed && more.main && more.main.exists && !more.main.other) s = Object.assign({}, more, { same: [lead].concat(more.same.filter(f => f.pid !== lead.pid)) }); }
   }
   const tried = (ok, say, n) => env.DB.prepare('INSERT OR REPLACE INTO sup_tries (item_id, at, links, filled, left_n, answered, say) VALUES (?1,?2,?3,?4,?5,?6,?7)').bind(r.item_id, new Date().toISOString(), r.eff.map(supKey).join('|'), n, r.open.length, ok, String(say || '').slice(0, 160)).run();
-  if (!s || s.failed) { out.unanswered++; await tried(0, s ? s.notes.join('; ') : 'no photo', 0); return; }
+  if (!s || s.failed) { out.unanswered++; out.filled += n; await tried(0, s ? s.notes.join('; ') : 'no photo', n); return; }
   const ref = s.main && s.main.exists && !s.main.other ? s.main : null, taken = {}, stores = {}; pids.forEach(p => { taken[p] = 1; }); if (ref && ref.store) stores[ref.store] = 1;
-  const free = s.same.filter(f => !taken[f.pid] && !barred[f.pid]); let n = 0;
+  const free = s.same.filter(f => !taken[f.pid] && !barred[f.pid]);
   /* another store first: two links of one store run out together */
   const good = free.filter(f => !supNo(r, f, ref)), order = good.filter(f => !stores[f.store]).concat(good.filter(f => stores[f.store]));
-  for (const f of order) { if (!r.open.length) break; await supPut(env, r, r.open[0], f, f.by === 'main' ? 'same photo as the supplier we have' : 'same photo as our listing'); n++; }
+  for (const f of order) { if (!r.open.length) break; await supPut(env, r, r.open[0], f, f.by === 'main' ? (pids.includes(ref && ref.pid) ? 'same photo as the supplier we have' : 'same photo as the first supplier found') : 'same photo as our listing'); n++; }
   for (const f of free.filter(x => !good.includes(x)).slice(0, 6)) notes.push(supNote(env, r, f, 'spare', 'same photo', supNo(r, f, ref)));
   if (r.open.length) {
     const near = (await Promise.all(s.like.filter(f => !taken[f.pid] && !barred[f.pid] && f.score >= HA_NEAR).slice(0, 3).map(f => f.at ? f : aeRead(env, f.pid, { a, ship: false }).catch(() => null)))).filter(f => f && f.exists && f.on_sale && f.img && f.price > 0 && (!(r.price > 0) || f.price < r.price));
@@ -4181,7 +4187,7 @@ async function supFill(env, opt) {
   const due = rows.filter(r => r.open.length && (opt.item || !r.t_at || (r.t_ok ? r.t_at < d14 || r.t_links !== r.eff.map(supKey).join('|') : r.t_at < h3)));
   due.sort((x, y) => (x.t_at ? 1 : 0) - (y.t_at ? 1 : 0) || y.sold - x.sold || x.eff.filter(Boolean).length - y.eff.filter(Boolean).length);
   out.due = due.length; let bad = 0;
-  const take = due.slice(0, opt.limit || 10);
+  const take = due.slice(0, opt.limit || 20);
   for (let i = 0; i < take.length && Date.now() - t0 < 200000 && bad < 3; i += 2) await Promise.all(take.slice(i, i + 2).map(async r => {
     try { const u0 = out.unanswered; await supFillOne(env, r, a, out); out.searched++; bad = out.unanswered > u0 ? bad + 1 : 0; } catch (e) { bad++; out.unanswered++; out.say = String((e && e.message) || e).slice(0, 120); }
   }));
