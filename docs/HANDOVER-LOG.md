@@ -3451,3 +3451,10 @@ command centre.
   with an edited photo, so `haPicSame` alone would have missed them. `hiApiRound` now reads the first four look-alikes live and files them for
   the hourly photo check (`hi_eye.py`), no cost until it says Same; `hiSupReread` then asks their delivery first.
 - `ADTOOL_SCHEMA_VERSION` 2026-12-28.2.
+
+## 2026-12-28 · WINDOWS · A schema bump no longer sends every statement from every isolate
+
+- **What happened:** after `ADTOOL_SCHEMA_VERSION` moved twice in working hours, the portal's screens said "the Engine is taking long" from
+  about 12:34 UTC. The likely cause is the full settle pass (423 statements) running in every isolate at the same time.
+- **Now:** `adtSchemaStep`. From a version named in `ADTOOL_SCHEMA_STEP.from` only the new statements are sent and the marker is moved.
+  With every bump, fill `from` and `sql` (or empty both); any other marker still takes the full pass.

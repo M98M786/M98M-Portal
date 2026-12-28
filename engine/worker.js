@@ -2682,7 +2682,7 @@ const ADTOOL_SCHEMA_VERSION = '2026-12-28.2';   // 28 Dec: ae_products (the last
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '423-7ef7bfbc';
+const ADTOOL_SCHEMA_DDL_HASH = '423-f6422452';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -2704,8 +2704,27 @@ async function adtSchemaMarked(env) {
   /* behind, or unreadable: bring the whole version up, once per isolate, and then ask the marker
      again rather than assume. A pass that could not finish answers false, and the caller falls
      back to its own guards: a family left out of the list below is therefore slow, never skipped. */
+  if (await adtSchemaStep(env)) return true;
   try { await adtSchemaSettle(env); } catch (e) { return false; }
   return (await adtSchemaMarkRead(env)) === ADTOOL_SCHEMA_VERSION;
+}
+/* THE SHORT STEP (28 Dec 2026). A new version made every isolate send all 423 statements at once; in working hours that
+   kept the database so busy that the portal stood still for minutes. A database whose marker names a version listed here
+   already holds everything of that version, so only what came after it is sent, and the marker follows. Any other marker
+   takes the full pass above. WITH EVERY BUMP: put the new statements in `sql` and the versions left behind in `from`, or
+   empty both. */
+const ADTOOL_SCHEMA_STEP = { from: ['2026-12-27.1', '2026-12-28.1'], sql: () => [HI_READ_AT_DDL, AE_PRODUCTS_DDL] };
+let ADTOOL_SCHEMA_STEPPING = null;
+function adtSchemaStep(env) {
+  return ADTOOL_SCHEMA_STEPPING || (ADTOOL_SCHEMA_STEPPING = (async () => {
+    if (ADTOOL_SCHEMA_STEP.from.indexOf(await adtSchemaMarkRead(env)) < 0) return false;
+    for (const q of ADTOOL_SCHEMA_STEP.sql()) {
+      try { await env.DB.prepare(q).run(); } catch (e) { if (!/duplicate column name|already exists/i.test(String((e && e.message) || e))) return false; }
+    }
+    try { await env.DB.prepare("UPDATE portal_config SET value = ?2, updated_at = datetime('now') WHERE key = ?1").bind(ADTOOL_SCHEMA_KEY, ADTOOL_SCHEMA_VERSION).run(); } catch (e) { return false; }
+    ADTOOL_SCHEMA_MARK = Promise.resolve(ADTOOL_SCHEMA_VERSION);
+    return true;
+  })());
 }
 function adtSchemaSettle(env) { return ADTOOL_SCHEMA_SETTLE || (ADTOOL_SCHEMA_SETTLE = adtSchemaSettleRun(env)); }
 /* did the marker answer for the guards on this isolate, or did this isolate have to apply them? */
@@ -36728,6 +36747,8 @@ const HI_WAITING = [
     after: 'Daily re-read of every candidate\u2019s suppliers inside the budget.' },
 ];
 
+const AE_PRODUCTS_DDL = "CREATE TABLE IF NOT EXISTS ae_products (pid TEXT PRIMARY KEY, at TEXT DEFAULT '', on_sale INTEGER DEFAULT 1, price REAL DEFAULT 0, price_to REAL DEFAULT 0, stock INTEGER DEFAULT -1, ship_uk INTEGER DEFAULT -1, ship REAL DEFAULT 0, days TEXT DEFAULT '', rating REAL DEFAULT 0, sold_text TEXT DEFAULT '', title TEXT DEFAULT '')";
+const HI_READ_AT_DDL = "ALTER TABLE hi_supplier_cands ADD COLUMN read_at TEXT DEFAULT ''";
 async function ensureHiSchema(env) {
   if (HI_SCHEMA_OK) return;
   if (await adtSchemaMarked(env)) { HI_SCHEMA_OK = true; return; }
@@ -36781,8 +36802,8 @@ async function ensureHiSchema(env) {
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_by TEXT DEFAULT ''",
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_at TEXT DEFAULT ''",
-    "CREATE TABLE IF NOT EXISTS ae_products (pid TEXT PRIMARY KEY, at TEXT DEFAULT '', on_sale INTEGER DEFAULT 1, price REAL DEFAULT 0, price_to REAL DEFAULT 0, stock INTEGER DEFAULT -1, ship_uk INTEGER DEFAULT -1, ship REAL DEFAULT 0, days TEXT DEFAULT '', rating REAL DEFAULT 0, sold_text TEXT DEFAULT '', title TEXT DEFAULT '')",
-    "ALTER TABLE hi_supplier_cands ADD COLUMN read_at TEXT DEFAULT ''",   /* 28 Dec 2026: when AliExpress last gave its price and stock (hiSupReread) */
+    AE_PRODUCTS_DDL,
+    HI_READ_AT_DDL,   /* 28 Dec 2026: when AliExpress last gave its price and stock (hiSupReread) */
     "ALTER TABLE hi_sellers ADD COLUMN held INTEGER DEFAULT 0",
     "ALTER TABLE hi_sellers ADD COLUMN cats INTEGER DEFAULT -1",
     "ALTER TABLE hi_sellers ADD COLUMN slow_pct INTEGER DEFAULT -1",
