@@ -472,13 +472,14 @@
   /* who used the day's eBay calls: every page a person works on, then every job that runs by itself */
   function hiCallsBy(c) {
     var by = c.by || []; if (!by.length) { return ''; }
+    var was = by.some(function (x) { return Number(x.before) > 0; }), two = function (h) { return was ? h : ''; };
     var part = function (p, name) {
       var l = by.filter(function (x) { return Number(x.person) === p; }); if (!l.length) { return ''; }
       var sum = function (k) { return l.reduce(function (a, x) { return a + (Number(x[k]) || 0); }, 0); };
-      return '<tr><th style="text-align:left;padding:5px 14px 2px 0;color:var(--text)">' + name + '</th><th style="text-align:right;padding:5px 14px 2px 0;color:var(--text)">' + hiInt(sum('today')) + '</th><th style="text-align:right;padding:5px 0 2px 0;color:var(--text)">' + hiInt(sum('before')) + '</th></tr>' +
-        l.map(function (x) { return '<tr><td style="padding:1px 14px 1px 10px">' + esc(x.label) + '</td><td style="text-align:right;padding:1px 14px 1px 0">' + hiInt(x.today) + '</td><td style="text-align:right;padding:1px 0">' + hiInt(x.before) + '</td></tr>'; }).join('');
+      return '<tr><th style="text-align:left;padding:5px 14px 2px 0;color:var(--text)">' + name + '</th><th style="text-align:right;padding:5px 14px 2px 0;color:var(--text)">' + hiInt(sum('today')) + '</th>' + two('<th style="text-align:right;padding:5px 0 2px 0;color:var(--text)">' + hiInt(sum('before')) + '</th>') + '</tr>' +
+        l.map(function (x) { return '<tr><td style="padding:1px 14px 1px 10px">' + esc(x.label) + '</td><td style="text-align:right;padding:1px 14px 1px 0">' + hiInt(x.today) + '</td>' + two('<td style="text-align:right;padding:1px 0">' + hiInt(x.before) + '</td>') + '</tr>'; }).join('');
     };
-    return hiInfo('Who used them', '<table style="border-collapse:collapse;font-size:12px"><tr><td></td><td style="text-align:right;padding:0 14px 0 0">since ' + esc(hiClock(c.since)) + '</td><td style="text-align:right">the day before</td></tr>' + part(1, 'People') + part(0, 'Jobs that run by themselves') + '</table>');
+    return hiInfo('Who used them', '<table style="border-collapse:collapse;font-size:12px"><tr><td></td><td style="text-align:right;padding:0 14px 0 0">since ' + esc(hiClock(c.since)) + '</td>' + two('<td style="text-align:right">the day before</td>') + '</tr>' + part(1, 'People') + part(0, 'Jobs that run by themselves') + '</table>');
   }
   /* what the research did today and when each part last ran: asked for only when the box is opened */
   function hiStatusHtml(s) {
@@ -603,7 +604,7 @@
       '<div class="hi-tile"><span class="k">Waiting for the picture search</span><b>' + hiInt(pl.waiting) + '</b><span class="s">' + hiInt(pl.pictured_24h) + ' searched in 24 h</span></div>' +
       '<div class="hi-tile"><span class="k">Shortlisted \u00b7 hunted</span><b>' + hiInt(c.shortlisted) + ' \u00b7 ' + hiInt(c.hunted) + '</b><span class="s">your picks, and the hunts made</span></div>' +
       '<div class="hi-tile"><span class="k">Keywords</span><b>' + active + '</b><span class="s">' + (kws.length - active) + ' paused</span></div>' +
-      '<div class="hi-tile' + (b.used >= b.cap ? ' bad' : '') + '"><span class="k">eBay calls today</span><b>' + hiInt(b.used) + '<span style="font-size:12px;color:var(--text-3)"> / ' + hiInt(b.bg || b.cap) + '</span></b><span class="s">UK day ' + esc(b.day || '') + '</span></div>' +
+      '<div class="hi-tile' + (b.used >= b.cap ? ' bad' : '') + '"><span class="k">eBay calls today</span><b>' + hiInt(b.used) + '<span style="font-size:12px;color:var(--text-3)"> / ' + hiInt(b.cap) + '</span></b><span class="s">since ' + esc(b.start ? hiClock(new Date(b.start).toISOString()) : '08:00') + ' UK, when eBay\u2019s day turns</span></div>' +
       '<div class="hi-tile' + (d.reader ? '' : ' warn') + '"><span class="k">AliExpress reader</span><b style="font-size:14px;margin-top:8px">' + (d.reader ? esc(hiAgo(d.reader.at)) : 'not yet') + '</b><span class="s"></span></div>' +
       '</div><details class="hi-fold" id="hiGrowthFold"><summary>Growth, day by day \u2014 new selling products, suppliers proven, products that pay</summary><div id="hiGrowthBody"></div></details>' +
       '<details class="hi-fold" id="hiStatusFold"><summary>Research status \u2014 what ran today, how often each part runs</summary><div id="hiStatusBody"></div></details>');

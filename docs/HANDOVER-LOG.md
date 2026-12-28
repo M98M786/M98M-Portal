@@ -3944,3 +3944,8 @@ the portal's allowance was used at 19:36 UK (4,407 calls) and nobody could searc
   stopped in any of them), and the earlier sets; `node --check`; `adtool-sqlcheck.py` clean.
 - **Instructions:** Hunting dashboard & intelligence (scan, readings, shops, the calls), Marketing strategy (the finder, the allowance).
   `docs/REBUILD.md` A9.
+- **Live check (28 Dec, 22:13 to 22:17 UTC, commit 49c887b).** eBay's reading: limit 5,000, 1,750 left, reset 08:00 UTC, while the
+  portal's own count since midnight stood at 4,407 of 4,400 and had stopped everybody since 19:36: 1,150 calls belonged to eBay's day
+  before. The runs started again by themselves. Two competitor searches cost 12 calls, an Auto-fill of a listing with options 9; each
+  stands under its own name. The tile "eBay calls today" said "UK day" and showed the jobs' ceiling: it now shows the people's limit and
+  the hour eBay's day began; the day-before column appears once a day has been counted.
