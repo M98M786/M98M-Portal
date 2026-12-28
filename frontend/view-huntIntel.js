@@ -120,6 +120,7 @@
     /* 26 Dec 2026: the profit at both ends of our price band, side by side; the day's growth beside a figure; a stopped part */
     '.hi-lad{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 6px;font-size:11.5px;line-height:1.5;align-items:baseline;margin-top:2px}.hi-lad span{color:var(--text-3);font-weight:700;text-align:left}.hi-lad .c{font-size:10px}.hi-lad .p{text-align:right;font-size:10.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad .l.on{color:var(--gold-a)}' +
     '.hi-up{display:inline-block;margin-left:7px;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);vertical-align:middle}' +
+    '.hi-live{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin:-4px 0 12px;font-size:12px;color:var(--text-2);line-height:1.5}.hi-live b{color:var(--text);font-weight:700}.hi-live .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}.hi-live .dot.off{background:var(--bad)}' +
     '.hi-stall{flex:1 1 100%;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.08);border-radius:11px;padding:9px 13px;font-size:12px;line-height:1.5;color:var(--text);font-weight:600}.hi-stall b{color:var(--bad);display:block;margin-bottom:2px}' +
     '.hi-bdg.viol{background:var(--bad);color:#fff}.hi-bdg.vcare{background:rgba(255,159,67,.18);color:var(--warn)}.hi-chip.risk{border-color:var(--bad);color:var(--bad)}.hi-chip.risk.on{background:var(--bad);color:#fff}' +
     '.hi-bdg.idea{background:rgba(233,169,60,.2);color:var(--gold-a)}.hi-bdg.lock{background:rgba(192,132,252,.18);color:#c084fc}' +
@@ -267,6 +268,7 @@
          24 Dec: one line of the day's figures sits above the list; each figure is a click into that view. */
       pane.innerHTML =
         '<div class="hi-brief" id="hiBrief"></div>' +
+        '<div class="hi-live" id="hiLive"></div>' +
         '<div class="card enter d2"><div class="bd" style="padding-top:12px">' +
           '<div class="hi-row"><span class="lab">Criteria</span>' +
             '<button class="hi-box' + (HI.preset === 'general' ? ' on' : '') + '" data-preset="general">General</button>' +
@@ -281,6 +283,7 @@
       hiPaintRulesBox();
       if (HI.data) { hiPaintAll(); }   /* instant from memory, then refreshed */
       hiLoad(false);
+      hiAutoStart();
     },
     refresh: function () { HI.data = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.viol = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'viol', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
   };
@@ -454,11 +457,77 @@
       li('Sellers:', hiInt(se.profiled) + ' profiled \u00b7 ' + hiInt(se.locked) + ' locked drop shippers \u00b7 ' + hiInt(se.shops) + ' shops read (' + hiInt(se.shops_24h) + ' in 24 h).') +
       li('Supplier proof:', hiInt(p.proven) + ' products with an identical supplier \u00b7 ' + hiInt(p.pictured_24h) + ' picture searches in 24 h (' + hiInt(p.pictured) + ' in all) \u00b7 ' + hiInt(p.waiting) + ' queued \u00b7 ' + hiInt(p.to_check) + ' picture matches waiting for a look by eye \u00b7 by eye so far: ' + hiInt(p.eye_same) + ' same, ' + hiInt(p.eye_diff) + ' not the same.') +
       li('AliExpress reader:', s.reader ? esc(hiAgo(s.reader.at)) + ' \u2014 ' + esc(s.reader.note) : 'has not asked for a listing yet') +
-      li('Automatic photo check (office PC, hourly):', s.eye ? esc(hiAgo(s.eye.at)) + ' \u2014 looked at ' + hiInt(s.eye.seen) + ' pair(s): ' + hiInt(s.eye.same) + ' the same product, ' + hiInt(s.eye.diff) + ' different, ' + hiInt(s.eye.unsure) + ' left for a person' + (s.eye.note ? ' \u00b7 ' + esc(s.eye.note) : '') : (s.agent ? esc(hiAgo(s.agent.at)) + ' \u2014 ' + esc(s.agent.note) : 'no check filed yet')) +
+      li('Automatic photo check (office PC, three times an hour):', s.eye ? esc(hiAgo(s.eye.at)) + ' \u2014 looked at ' + hiInt(s.eye.seen) + ' pair(s): ' + hiInt(s.eye.same) + ' the same product, ' + hiInt(s.eye.diff) + ' different, ' + hiInt(s.eye.unsure) + ' left for a person' + (s.eye.note ? ' \u00b7 ' + esc(s.eye.note) : '') : (s.agent ? esc(hiAgo(s.agent.at)) + ' \u2014 ' + esc(s.agent.note) : 'no check filed yet')) +
       (s.eye_check ? li('Its own daily test:', esc(hiAgo(s.eye_check.at)) + ' \u2014 on ' + hiInt(s.eye_check.n) + ' pair(s) whose answer is known it agrees on ' + hiInt(s.eye_check.agree) + (Number(s.eye_check.wrong_same) > 0 ? ' and called ' + hiInt(s.eye_check.wrong_same) + ' different product(s) the same: it files no \u201csame\u201d until a test passes' : ' and called no different product the same')) : '') +
+      (s.ae ? li('Picture searches through the AliExpress connection:', hiInt(s.ae.hour) + ' listing(s) this hour, ' + hiInt(s.ae.hour_before) + ' the hour before \u00b7 ' + (s.ae.pace > 0 ? hiInt(s.ae.pace) + ' a minute' : '<span style="color:var(--bad)">resting (pace 0)</span>') + ', every minute \u00b7 ' + (s.ae.queue >= 0 ? hiInt(s.ae.queue) + ' next in line' : 'queue not built yet') +
+        ' \u00b7 AliExpress calls today: ' + hiInt(s.ae.calls) + ', ' + hiInt(s.ae.refused) + ' refused for coming too fast (asked again)' + (s.ae.hold ? ' \u00b7 <span style="color:var(--bad)">AliExpress has paused the reads until ' + esc(hiClock(s.ae.hold)) + '</span>' : '') +
+        (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a minute</span>' + [0, 2, 4, 6, 8].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.ae.pace) === n ? ' on' : '') + '" data-pace="' + n + '">' + (n === 0 ? 'Rest' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
       (s.api ? li('AliExpress connection:', 'last round ' + esc(hiAgo(s.api.at)) + ': ' + hiInt(s.api.searched) + ' listing(s) searched by photo, ' + hiInt(s.api.proven) + ' with an identical supplier, ' + hiInt(s.api.reread) + ' supplier(s) read again' + (Number(s.api.unanswered) > 0 ? ', ' + hiInt(s.api.unanswered) + ' not answered' : '')) : li('AliExpress on the office PC:', s.guest ? (s.guest.v === '1' ? '<span style="color:var(--bad)">signed OUT</span> when it last read (' + esc(hiAgo(s.guest.at)) + '): prices read are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' : 'signed in when it last read (' + esc(hiAgo(s.guest.at)) + ')') : 'not known yet \u2014 said by the next picture search')) +
       li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) +
       li('eBay fee page:', s.fees ? 'compared ' + esc(hiAgo(s.fees.at)) + ' \u2014 ' + esc(s.fees.note) : 'no comparison filed yet') + '</ul>';
+  }
+  function hiClock(iso) { var t = Date.parse(iso); return isFinite(t) ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : ''; }
+  /* the status box, and its pace boxes (Management): how many listings a minute the picture searches take */
+  function hiStatusPaint(s) {
+    var el = $('hiStatusBody'); if (!el) return;
+    el.innerHTML = hiStatusHtml(s);
+    el.querySelectorAll('[data-pace]').forEach(function (b) {
+      b.onclick = function () {
+        var n = Number(b.getAttribute('data-pace'));
+        api('hiApiPace', { pace: n }).then(function () { toast(n ? 'Picture searches: ' + n + ' listings a minute from the next round' : 'Picture searches are resting'); return api('hiStatus', {}); })
+          .then(function (s2) { hiStatusPaint(s2); HI.live = s2; hiPaintLive(); }).catch(function (e) { toast('Could not change the pace: ' + e.message); });
+      };
+    });
+  }
+  /* 28 Dec 2026 (owner: "why is it not updating constantly"): the page had no clock of its own, so it showed what stood
+     when it was opened until somebody pressed Refresh. It now asks every two minutes while it is on screen: the live line
+     (one light question, hiStatus), the winners, and the whole board whenever a supplier was proven or judged since the
+     last look, and at least every ten minutes. Nothing is redrawn under a hand: a row that stands open, a box being
+     typed in, marked text or a search keeps the list as it is until that is done. A page nobody has touched for half an
+     hour asks every ten minutes. */
+  var HI_AUTO = { t: 0, act: Date.now(), n: 0, mark: '', board: Date.now(), asked: 0 };
+  function hiAutoBusy() {
+    var a = document.activeElement, tag = a && a.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (Object.keys(HI.open || {}).length) return true;
+    try { if (window.getSelection && String(window.getSelection()) !== '') return true; } catch (e) {}
+    return false;
+  }
+  function hiPaintLive() {
+    var el = $('hiLive'), s = HI.live; if (!el) return;
+    if (!s) { el.innerHTML = ''; return; }
+    var p = s.proof || {}, ae = s.ae || null, on = ae && ae.pace > 0 && !ae.hold;
+    el.innerHTML = '<span title="this page asks again by itself every two minutes"><span class="dot' + (ae && !on ? ' off' : '') + '"></span>Live \u00b7 ' + esc(hiClock(s.at)) + '</span>' +
+      (ae ? '<span>Picture searches: <b>' + hiInt(ae.hour) + '</b> this hour \u00b7 <b>' + hiInt(p.pictured_24h) + '</b> in 24 h' + (ae.hold ? ' \u00b7 <span style="color:var(--bad)">paused by AliExpress until ' + esc(hiClock(ae.hold)) + '</span>' : ae.pace > 0 ? ' \u00b7 ' + hiInt(ae.pace) + ' a minute' : ' \u00b7 <span style="color:var(--bad)">resting</span>') + '</span>' : '<span>Picture searches: <b>' + hiInt(p.pictured_24h) + '</b> in 24 h</span>') +
+      '<span><b>' + hiInt(p.waiting) + '</b> queued</span>' +
+      '<span><b>' + hiInt(p.proven) + '</b> products with a proven supplier</span>' +
+      '<span><b>' + hiInt(p.to_check) + '</b> look-alikes waiting for the photo check</span>';
+  }
+  function hiAutoTick(first) {
+    if (!$('hiBody') || document.hidden) return;
+    if (!first && Date.now() - HI_AUTO.act > 1800000 && (++HI_AUTO.n % 5)) return;
+    if (Date.now() - HI_AUTO.asked < 30000) return;
+    HI_AUTO.asked = Date.now();
+    api('hiStatus', {}).then(function (s) {
+      HI.live = s; hiPaintLive();
+      if ($('hiStatusFold') && $('hiStatusFold').open) hiStatusPaint(s);
+      var p = s.proof || {}, mark = [p.proven, p.eye_same, p.eye_diff].join('|'), changed = !!HI_AUTO.mark && mark !== HI_AUTO.mark;
+      HI_AUTO.mark = mark;
+      if (first || !$('hiBody') || HI.tab !== 'opps' || HI.loading || hiAutoBusy()) return;
+      var q = hiParams(); if (q.q || q.kw) return;
+      if (changed || Date.now() - HI_AUTO.board > 600000) { HI_AUTO.board = Date.now(); hiLoad(true); }
+      else hiLoadWin(true);
+    }).catch(function () { /* asked again in two minutes */ });
+  }
+  function hiAutoStart() {
+    HI_AUTO.act = Date.now(); HI_AUTO.board = Date.now();
+    if (!HI_AUTO.t) {
+      HI_AUTO.t = setInterval(function () { hiAutoTick(false); }, 120000);
+      var touch = function () { HI_AUTO.act = Date.now(); };
+      ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) { document.addEventListener(ev, touch, { passive: true }); });
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) hiAutoTick(false); });
+    }
+    hiPaintLive(); hiAutoTick(true);
   }
   function hiStatusBind() {
     var box = $('hiStatusFold'); if (!box || box.__b) return; box.__b = 1;
@@ -466,7 +535,7 @@
       if (!box.open) return;
       var el = $('hiStatusBody'); if (!el) return;
       el.innerHTML = '<div class="spinner"></div>';
-      api('hiStatus', {}).then(function (s) { if ($('hiStatusBody')) $('hiStatusBody').innerHTML = hiStatusHtml(s); }).catch(function (e) { if ($('hiStatusBody')) $('hiStatusBody').innerHTML = '<div class="hi-hint">Could not load: ' + esc(e.message) + '</div>'; });
+      api('hiStatus', {}).then(function (s) { hiStatusPaint(s); HI.live = s; hiPaintLive(); }).catch(function (e) { if ($('hiStatusBody')) $('hiStatusBody').innerHTML = '<div class="hi-hint">Could not load: ' + esc(e.message) + '</div>'; });
     });
   }
 

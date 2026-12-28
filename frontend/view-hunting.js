@@ -963,7 +963,9 @@
           t = 'running ' + huFmtS(el) + (typ[r.k] ? ' · usually ' + huFmtS(base + typ[r.k]) : '');
           /* a reader that has not looked at its queue for a while is restarting or busy: say it, with the seconds */
           var lane = r.k === 'tp' ? ln.tp : ln.ali;
-          if (lane && lane.age > 40 && el > 20000) { r.d = 'its reader last looked ' + huFmtS(lane.age * 1000) + ' ago — restarting, or busy with another hunt'; }
+          /* 28 Dec: AliExpress itself did not answer for this link, so the office Chrome is reading the page: said in its own words */
+          if (r.k === 'main' && a.note && /AliExpress did not answer/.test(a.note)) { r.d = a.note; }
+          else if (lane && lane.age > 40 && el > 20000) { r.d = 'its reader last looked ' + huFmtS(lane.age * 1000) + ' ago — restarting, or busy with another hunt'; }
           else if (r.k === 'main' && ln.ali && ln.ali.robot) { r.d = 'a robot check waits in the office Chrome — this supplier page is tried all the same'; }
         }
         else if (err) { t = 'not run'; }
@@ -1571,7 +1573,8 @@
       (s.failed ? '<div class="hu-hint">AliExpress\u2019s picture search did not answer this time. Press Auto-fill again, or add links 2 and 3 by hand.</div>' : (s.notes || []).length ? '<div class="hu-hint">One of the two picture searches did not answer, so this list may be incomplete.</div>' : '') +
       (s.main && s.main.exists ? '<div class="hu-sup-h" style="margin-top:0">Main supplier</div><div class="hu-sup">' + huSupCard(s.main, 'main') + '</div>' : '') +
       (s.failed ? '' : '<div class="hu-sup-h">Same photo: ' + same.length + '</div>' + (same.length ? '<div class="hu-sup">' + same.map(function (x) { return huSupCard(x, 'same'); }).join('') + '</div>' : '<div class="hu-hint">None of the suppliers found carries the very same photo.</div>')) +
-      (like.length ? '<details' + (open || (!same.length && !s.main) ? ' open' : '') + '><summary>Look-alikes, compare the photo before using one: ' + like.length + '</summary><div class="hu-sup" style="margin-top:8px">' + like.map(function (x) { return huSupCard(x, 'like'); }).join('') + '</div></details>' : '');
+      /* 28 Dec: fewer than two usable suppliers with the same photo = the look-alikes stand open, the nearest three read in full */
+      (like.length ? '<details' + (open || same.filter(function (x) { return !x.why; }).length < 2 ? ' open' : '') + '><summary>Look-alikes, compare the photo, then press Link 2 or Link 3: ' + like.length + '</summary><div class="hu-sup" style="margin-top:8px">' + like.map(function (x) { return huSupCard(x, 'like'); }).join('') + '</div></details>' : '');
     [].forEach.call(host.querySelectorAll('[data-sup]'), function (b) {
       b.onclick = function () {
         var n = Number(b.getAttribute('data-sup')), url = huSupUrl(b.getAttribute('data-pid')), box;
@@ -1596,7 +1599,7 @@
       /* every poll merges what has landed so far — Terapeak, the main supplier + writing, the backups — and the tracker
          shows each stage's state and time (20 Dec, owner: "show what is done, what is running, what is queued") */
       if (!HU_AF.t0 && d.created_at) { HU_AF.t0 = Date.parse(d.created_at) || Date.now(); }
-      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || ''; HU_AF.api = d.status === 'api' || !!d.sup;
+      HU_AF.stages = d.stages || {}; HU_AF.typical = d.typical || HU_AF.typical || {}; HU_AF.tpJob = d.tp_job || null; HU_AF.status = d.status; HU_AF.robotHold = d.robot_hold || ''; HU_AF.api = d.status === 'api' || !!d.sup; HU_AF.note = d.note || '';
       if (d.lanes) { HU_LANES = d.lanes; huLanesRender(); }
       var hadTp = HU_AF.tpShown;
       huAfApply(d.fields || {}, HU_AF.draft, d.src || {});

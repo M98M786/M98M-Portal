@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   VIEW_CSS.push('.ael{display:inline-block;margin:0 0 0 6px;font-size:11px;font-weight:700;line-height:1.35;color:var(--text-3);white-space:nowrap;vertical-align:baseline}.ael.no{color:var(--bad)}');
-  var KNOWN = {}, ASK = {}, timer = 0, sending = false, SKIP = { huntIntel: 1, aliConnect: 1, hunting: 1 };
+  var KNOWN = {}, ASK = {}, timer = 0, sending = false, SKIP = { huntIntel: 1, huntDesk: 1, aliConnect: 1, hunting: 1 };   /* 28 Dec: huntDesk is the dashboard's own address; its supplier cell is 155 px wide and already says the price */
   function key() { return String(location.hash || '').replace(/^#/, '').split(/[/?]/)[0]; }
   function pidOf(a) { var m = String(a.getAttribute('href') || '').match(/^https?:\/\/(?:[\w-]+\.)*aliexpress\.(?:com|us)\/(?:.*\/)?(?:item|i)\/(\d{8,20})/i); return m ? m[1] : ''; }
   function gbp(n) { return '£' + Number(n).toFixed(2); }

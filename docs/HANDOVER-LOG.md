@@ -3485,6 +3485,59 @@ command centre.
   `Put back` (`supSwapUndo`) restores the old link, which is then never switched by itself. A link written later in the sheet or on the hunt takes the slot
   back (`by_hand`). It writes `sourcing`, so every page shows the new link; `audit` and `supplier_events` carry it too.
 - Action `supSwap`: `{set}`, `{preview:1}` (writes nothing), `{run:1}`, `{undo:id}`. `ADTOOL_SCHEMA_VERSION` 2026-12-28.4, step filled.
+
+## 2026-12-28 · WINDOWS · AliExpress: a hunter goes first, the picture searches run every minute, the dashboard updates itself
+
+Owner (screenshots of the Hunting dashboard and of a Product Hunt Auto-fill stuck on "running"): "why was this page not
+built properly, why is it not updating constantly; AliExpress is connected now, why is its data still captured so slowly;
+we give one link, the other two you must find; I want ten times the capacity."
+
+**What was found (all measured live that afternoon):**
+- **Dashboard drawn badly:** `view-zz-aliLive.js` skipped `huntIntel`, but the dashboard's address is `huntDesk`. Its
+  no-wrap label (164 px) was written into the 155 px supplier cell, ran over COST and PROFIT and squeezed the link to one
+  letter a line. Only rows with a proven supplier were hit.
+- **Not updating:** (1) the page had no clock: data came on open and on Refresh only; (2) `hiApiRound` took 4 listings
+  every 10 minutes (24 an hour) with 4,340 waiting; (3) the photo check was handed the same 60 pairs every hour, 103 of
+  them held as undecided (fixed by another session the same hour: 300 handed out; made safe for good here, below).
+- **Product Hunt slow, links 2 and 3 empty:** job 505 took 100 s for the main supplier and had no picture search. Cause:
+  AliExpress allows the app so many calls a second, and the rounds that run by themselves (`supFill`, `splApiWatch`,
+  `hiApiRound`) took them. During `supFill` 8 of 32 reads of a hunter's search were refused after four tries each; outside
+  it none of 30. `haSupRun` then gave the WHOLE job to the office Chrome without a word.
+
+**What changed (no schema change):**
+- **THE GATE in front of `aeCall`** (`AE_G`, `aeGate`, `aeFront`, `aeHeldNow`, `aeCount`, `aeHoldSet`). People first:
+  `huntAutofill` / `haSupRun` / `huntSuppliers` raise `hi_meta ae:front` (25 s) and their calls carry `a.fg` (set in
+  `haSupFind(…, opt)` with `aeFg`, a non-enumerable mark that is never stored); every other call waits while the flag
+  stands, in any isolate (one D1 read a second at most). Paced: background calls leave `AE_G.gap` apart (120 ms, widened
+  x1.6 by a refusal up to 1.5 s, narrowed x0.96 by a success), four in flight at most. A person's call is retried 8 times,
+  a round's 3. Counted: `hi_meta ae:n:/ae:no:/ae:pic:<AliExpress day>` (its day turns at 16:00 UTC). A ban longer than
+  10 s writes `ae:hold`: rounds rest until it ends, Management gets one notice, a person's call is still tried.
+  The pacing lives in each isolate's memory; only the people-first flag and the long ban are shared through D1.
+- **`haSupRun`:** a main link AliExpress will not read is said in the job's note (the form's progress line shows it), the
+  job goes to the office reader at once, and the picture search by the eBay photo still runs, so links 2 and 3 are found
+  all the same. With fewer than two usable same-photo suppliers, a person's search has the three nearest look-alikes read
+  to the end (delivery too); the page opens that list. A look-alike is never filled in by itself.
+- **`hiApiRound` every minute:** cron `0-42,44-59 * * * *` (its own invocation; never :43, which the map keeps free; off
+  the KV beat). It had been put on the offers' slot `4-59/10`, which that slot's own test forbids; the slot is
+  `[offersAutoTick]` again. `HI_API_PACE` 4 listings a minute (`hi_meta api:pace`, 0 to 8, route `hiApiPace`, Management),
+  two at a time, none started after 42 s. The order is `hiReaderNext`'s, asked once in ten minutes with the new `peek`
+  (claims nothing, no KV writes) and kept in `hi_meta api:queue` (`hiApiTake` / `hiApiBack`); `hiApiOne` is one listing.
+  The second pass on a lead reuses the eBay photo's search (`opt.eb`) and the reads of the last 90 s (`AE_SEEN`).
+  `hiSupReread` rides the minutes ending in 4. `hiRunNow` takes `hiApiRound` (a round by hand, `n` 1 to 4).
+- **`hiEyeQueue`:** takes `skip` (the pairs the checker holds as undecided; left out BEFORE the count, so no number of
+  them can hide the rest) and `pay_only`. `hi_eye.py` on the office PC sends both; its task runs at :15, :35 and :55
+  (the :35 run takes every pair, the other two only pairs that would pay or be an idea, and our own listings').
+- **Dashboard:** asks again by itself every two minutes while on screen (`hiAutoTick`): `hiStatus` for the new live line,
+  the winners, and the whole board when a supplier was proven or judged since the last look or after ten minutes; nothing
+  is redrawn while a row is open, a box is typed in, text is marked or a search is on. `hiStatus` carries `ae` (calls,
+  refusals, pace, queue, this hour and the hour before, a pause). Research status shows them, with the pace boxes.
+- **Checks:** 45 behaviour checks under node against a stand-in for AliExpress (the gate, the pace, the queue, the long
+  ban, the fallback), 8 source pins mirrored; the suite's KV-beat pin had drifted when `0-58/2` joined that line and now
+  names all five slots. Instructions (AliExpress connection, Hunting dashboard, Product Hunt Page) and REBUILD (38 slots)
+  changed in this commit.
+- **Not known:** the app's daily call limit (it stands only in the AliExpress developer console, which needs the owner's
+  sign-in). The counters above will show a day's use; the pace boxes are the brake.
+
 - **Two answers were read as silence:** `All SKU Unsaleable` (the page is gone) and an empty answer with no reason (the page says "currently unavailable
   in your location"). Checked on AliExpress's own pages. The first is now `exists: false` in `aeRead`, the second in `aeWatchRead` when it comes twice in a
   row, so such links stop counting as live. No real answer: the link rests an hour (`silent`).
