@@ -59943,6 +59943,93 @@ const ROUTES = {
      stance as ebayTradeCall). GET only, and only two feeds: the finances feed (signed — funds
      summary, transactions by status, payouts) and the fulfillment order feed (payment holds with
      eBay's expected release date). Nothing here can write to eBay. */
+  /* 29 Dec 2026 (owner): "currently i have 6 pounds + aliexpress cost business policies in my current system,
+     update all those business policies, and set free shipping and not 1.99" — the £1.99 postage put on in the
+     10 Dec policy change comes back off, finishing what the 12 Dec decision started (fold the AliExpress
+     shipping into the price, give free postage back).
+     Nothing else on this file could do it: ebayRestCall opens Marketing, Media and the analytics quota and
+     nothing of the Account API, and ebayTradeCall's GetUserPreferences can name a business policy but never
+     read its cost or change one. So this door, and only this: eBay's FULFILMENT policies, read and written.
+     Not payment, not returns, not the seller's own account settings — a postage cost and the handling time
+     behind it, for accounts this worker already holds a token for.
+     The blast radius is why it reads before it writes: a fulfilment policy is attached to every listing that
+     uses it, so `list` and `get` are the ordinary path, and `set_free` changes ONE policy per call, names the
+     cost it found before it moved, and writes an audit line for each. */
+  ebayPolicy: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const account = String(p.account || '').trim();
+      const op = String(p.op || 'list').trim().toLowerCase();
+      if (!account) throw new Error('SAY: account');
+      if (['list', 'get', 'set_free'].indexOf(op) < 0) throw new Error('SAY: op = list | get | set_free');
+      const BASE = '/sell/account/v1/fulfillment_policy';
+
+      const api = async (method, path, body) => {
+        const tok = await ebayAccessToken(env, account);
+        const r = await fetch('https://api.ebay.com' + path, {
+          method: method,
+          headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json', accept: 'application/json',
+            'content-language': 'en-GB', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await r.text();
+        let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+        return { status: r.status, ok: r.ok, text: text, json: json };
+      };
+
+      if (op === 'list') {
+        const r = await api('GET', BASE + '?marketplace_id=EBAY_GB&limit=100', null);
+        return { status: r.status, body: r.json || r.text };
+      }
+      const id = String(p.policy_id || '').trim();
+      if (!/^[0-9]{6,24}$/.test(id)) throw new Error('SAY: policy_id');
+      if (op === 'get') {
+        const r = await api('GET', BASE + '/' + encodeURIComponent(id), null);
+        return { status: r.status, body: r.json || r.text };
+      }
+
+      /* set_free — the one write. The policy is read first, every shipping cost on it is zeroed in place,
+         and everything else about it (services, handling time, locations, the rest) is sent back unchanged.
+         A policy that is already free is reported as such and not written. */
+      if (String(p.confirm || '') !== 'FREE') throw new Error('SAY: confirm FREE');
+      const cur = await api('GET', BASE + '/' + encodeURIComponent(id), null);
+      if (!cur.ok || !cur.json) throw new Error('SAY: could not read policy ' + id + ' (' + cur.status + ') — nothing written');
+      const pol = cur.json;
+      const was = [];
+      let changed = 0;
+      (pol.shippingOptions || []).forEach((opt) => {
+        if (String(opt.costType || '') === 'CALCULATED') return;   /* a calculated policy has no flat cost to zero */
+        (opt.shippingServices || []).forEach((s) => {
+          const c = s.shippingCost && s.shippingCost.value;
+          const a = s.additionalShippingCost && s.additionalShippingCost.value;
+          if (c !== undefined && c !== null && Number(c) !== 0) {
+            was.push(String(s.shippingServiceCode || opt.optionType || '') + ' ' + String(c));
+            s.shippingCost = { currency: (s.shippingCost && s.shippingCost.currency) || 'GBP', value: '0.0' };
+            changed++;
+          }
+          if (a !== undefined && a !== null && Number(a) !== 0) {
+            was.push(String(s.shippingServiceCode || '') + ' extra ' + String(a));
+            s.additionalShippingCost = { currency: (s.additionalShippingCost && s.additionalShippingCost.currency) || 'GBP', value: '0.0' };
+            changed++;
+          }
+          /* free postage is what the buyer must see on the listing, not merely a zero cost */
+          if (String(opt.optionType || '') === 'DOMESTIC') s.freeShipping = true;
+        });
+      });
+      if (!changed) return { status: 200, already_free: true, policy_id: id, name: pol.name, body: pol };
+      if (p.dry) return { dry: true, policy_id: id, name: pol.name, would_zero: was, body: pol };
+      const upd = { ...pol };
+      delete upd.fulfillmentPolicyId;      /* the id travels in the path, never in the body */
+      delete upd.warnings;
+      const w = await api('PUT', BASE + '/' + encodeURIComponent(id), upd);
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'POLICY_FREE_POST', ?1, ?2, ?3, datetime('now'))")
+        .bind((account + ' ' + id + ' ' + String(pol.name || '')).slice(0, 200), was.join(', ').slice(0, 300),
+              ('free postage — ' + String(w.status)).slice(0, 300)).run().catch(() => {});
+      if (!w.ok) throw new Error('eBay refused the policy update: ' + w.status + ' ' + String(w.text || '').slice(0, 300));
+      return { status: w.status, policy_id: id, name: pol.name, was: was, body: w.json || w.text };
+    },
+  },
+
   ebayFinanceRead: {
     auth: 'sync', fn: async (p, ctx) => {
       const url = String(p.url || '');
