@@ -1987,14 +1987,15 @@ async function abbForget(env, p, who) {
 async function abbTest(env, p) {
   const a = (await abbAccounts(env)).filter(x => Number(x.refresh_to) > Date.now())[0]; if (!a) throw new Error('SAY: connect the Alibaba account first');
   const pid = abbPid(p.product), n = Math.max(1, Math.min(9999, Math.round(Number(p.n) || 1))); if (!pid) throw new Error('SAY: that is not an Alibaba product link');
-  const out = { product: null, stock: null, delivery: null, n, notes: [], raw: {} }, say = e => String((e && e.message) || e).replace(/^SAY: /, ''), keep = (k, j) => { out.raw[k] = JSON.stringify(j).slice(0, 7000); };
-  try { const j = await abbCall(env, '/eco/buyer/product/description', { query_req: JSON.stringify({ product_id: pid, country: 'GB' }) }, a); keep('product', j); out.product = abbProductOf(j); if (!out.product.id && !out.product.title) { out.product = null; out.notes.push('Product: Alibaba sent no product for this number'); } }
+  let sigSeen = '?'; const out = { product: null, stock: null, delivery: null, n, notes: [], raw: {} }, say = e => String((e && e.message) || e).replace(/^SAY: /, ''), keep = (k, j) => { out.raw[k] = JSON.stringify(j).slice(0, 7000); };
+  try { const j = await abbCall(env, '/eco/buyer/product/description', { query_req: JSON.stringify({ product_id: pid, country: 'GB' }) }, a); keep('product', j); sigSeen = 'lead:' + j.signed_as; out.product = abbProductOf(j); if (!out.product.id && !out.product.title) { out.product = null; out.notes.push('Product: Alibaba sent no product for this number'); } }
   catch (e) { out.notes.push('Product: ' + say(e)); }
   try { const j = await abbCall(env, '/eco/buyer/product/inventory', { inv_req: JSON.stringify({ product_id: pid }) }, a); keep('stock', j); out.stock = abbStockOf(j); } catch (e) { out.notes.push('Stock: ' + say(e)); }
   const P = out.product, sku = P && (P.skus.filter(s => !out.stock || out.stock.some(x => x.sku_id === s.sku_id && x.n > 0))[0] || P.skus[0]);
   if (P && P.company) {
     const line = { quantity: String(n), product_id: pid }; if (sku && sku.sku_id) line.sku_id = sku.sku_id;
-    try { const j = await abbCall(env, '/order/freight/calculate', { e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, a); keep('UK delivery', j); out.delivery = abbFreightOf(j); } catch (e) { out.notes.push('UK delivery: ' + say(e)); }
+    try { const j = await abbCall(env, '/order/freight/calculate', { e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, a); keep('UK delivery', j); out.delivery = abbFreightOf(j);
+      if (p.ways) { out.ways = {}; for (const [k, w] of [['cn', { dispatch_location: 'CN' }], ['drop', { enable_distribution_waybill: 'true' }], ['both', { dispatch_location: 'CN', enable_distribution_waybill: 'true' }]]) { try { out.ways[k] = abbFreightOf(await abbCall(env, '/order/freight/calculate', Object.assign({ e_company_id: P.company, destination_country: 'GB', logistics_product_list: JSON.stringify([line]) }, w), a)).slice(0, 5); } catch (e) { out.ways[k] = say(e); } } out.signed = sigSeen; } } catch (e) { out.notes.push('UK delivery: ' + say(e)); }
   }
   if (P) delete P.company;
   return out;
