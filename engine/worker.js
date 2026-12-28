@@ -37998,7 +37998,7 @@ async function hiStatus(env) {
   const n = v => Number(v) || 0;
   const growthRows = (((await env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k >= 'growth:' AND k < 'growth;' ORDER BY k DESC LIMIT 14").all().catch(() => ({ results: [] }))).results) || [])
     .map(r => { try { return Object.assign({ day: String(r.k).slice(7), at: r.at }, JSON.parse(r.v)); } catch (e) { return null; } }).filter(Boolean);
-  const nightN = await env.DB.prepare("SELECT SUM(CASE WHEN status IN ('pending','running') THEN 1 ELSE 0 END) AS open, COUNT(*) AS n FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 3000 AND created_at > ?1 AND email = 'auto' AND prime_desc = 'night' AND kind = 'tp'").bind(new Date(Date.now() - 24 * 3600000).toISOString()).first().catch(() => null);
+  const nightN = await env.DB.prepare("SELECT SUM(CASE WHEN status IN ('pending','running') THEN 1 ELSE 0 END) AS open, COUNT(*) AS n FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 3000 AND created_at > ?1 AND email = 'auto' AND prime_desc = 'night'").bind(new Date(Date.now() - 24 * 3600000).toISOString()).first().catch(() => null);
   const v = {
     day, calls: { used: b.used, hourly_jobs: b.bg, people: b.cap, ebay: 5000 },
     held: whole ? n(whole.n) : -1, read_n: n(readN && readN.read_n), vel_n: n(readN && readN.vel_n), selling: n(readN && readN.selling), reads_today: meta['reads:' + day] ? n(meta['reads:' + day].v) : 0,
@@ -39375,10 +39375,13 @@ async function hiMarket(env, p, user, who) {
   if (!poll && ((kw && !tpk) || !hik) && !HOTMEM.get('hi:mkbf:' + id)) {
     HOTMEM.set('hi:mkbf:' + id, now);
     try {
-      const rs = await env.DB.prepare("SELECT keyword, ebay_item, result_json FROM ha_jobs WHERE status = 'done' AND ((?1 <> '' AND lower(keyword) = ?1) OR ebay_item = ?2) AND kind = 'tp' ORDER BY id DESC LIMIT 6").bind(kw, id).all();
+      const rs = await env.DB.prepare("SELECT keyword, ebay_item, done_at, result_json FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 8000 AND status = 'done' AND ((?1 <> '' AND lower(keyword) = ?1) OR ebay_item = ?2) AND kind = 'tp' ORDER BY id DESC LIMIT 6").bind(kw, id).all();
       for (const r of (rs.results || [])) {
         let o = null; try { o = JSON.parse(r.result_json || 'null'); } catch (e) { o = null; }
         if (!o || typeof o !== 'object') continue;
+        /* a reading from before 26 Dec carries no time of its own: the time its job ended is its time */
+        if (o.tp && typeof o.tp === 'object' && !o.tp.at && r.done_at) o.tp.at = String(r.done_at);
+        if (o.rec && typeof o.rec === 'object' && !o.rec.seen && r.done_at) o.rec.seen = String(r.done_at);
         if (!tpk && kw && haTpKey(r.keyword) === haTpKey(kw) && o.tp && typeof o.tp === 'object') { tpk = o.tp; try { await env.HOT.put(haTpKeep(kw), JSON.stringify(tpk), { expirationTtl: HA_KEEP_S }); } catch (e) { /* next time */ } }
         if (!hik && String(r.ebay_item || '').replace(/\D/g, '') === id && o.rec && typeof o.rec === 'object') { hik = o.rec; try { await env.HOT.put('ha:hik:' + id, JSON.stringify(hik), { expirationTtl: HA_KEEP_S }); } catch (e) { /* next time */ } }
       }
@@ -39415,25 +39418,30 @@ async function hiMktNight(env, opt) {
   if (cap <= 0) return { off: 1 };
   const L = (await haLanes(env)).tp; if (L && L.off && !force) return { lane_off: 1 };
   const iso = ms => new Date(now - ms).toISOString();
-  const cnt = await env.DB.prepare("SELECT SUM(CASE WHEN status IN ('pending','running') AND created_at > ?1 THEN 1 ELSE 0 END) AS open, COUNT(*) AS n FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 1500 AND created_at > ?2 AND email = 'auto' AND prime_desc = 'night' AND kind = 'tp'").bind(iso(3 * 3600000), iso(9 * 3600000)).first().catch(() => null);
+  const cnt = await env.DB.prepare("SELECT SUM(CASE WHEN status IN ('pending','running') AND created_at > ?1 THEN 1 ELSE 0 END) AS open, COUNT(*) AS n FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 1500 AND created_at > ?2 AND email = 'auto' AND prime_desc = 'night'").bind(iso(3 * 3600000), iso(9 * 3600000)).first().catch(() => null);
   const pend = Math.max(3, Math.min(8, Math.ceil(cap / 75)));
   const room = Math.min(pend - (Number(cnt && cnt.open) || 0), cap - (Number(cnt && cnt.n) || 0), force ? Math.max(1, Math.min(8, Number(opt.n) || 3)) : pend);
   if (room <= 0) return { full: 1, tonight: Number(cnt && cnt.n) || 0 };
   /* the night's list: worked out once, kept 20 hours */
-  let list = null;
-  try { const m = await hiMetaGet(env, 'mkt:list'); if (m && now - (Date.parse(m.at) || 0) < 20 * 3600000) list = JSON.parse(m.v || 'null'); } catch (e) { list = null; }
+  /* 28 Dec, seen live at 17:46 UTC: the first build of this list held the database long enough that other pages'
+     requests were refused for some twenty seconds ("D1 DB is overloaded"). It sorted the competitors' whole stored
+     answers and read past every job's stored reading. Now: the Hunting rows through the location index, the newest
+     200 competitors in the order they were stored (no sort, only the keyword lifted out), no column behind a job's
+     reading, and the time each part took is handed back. */
+  let list = null, built = 0; const tList = Date.now();
+  if (!(opt && opt.rebuild)) { try { const m = await hiMetaGet(env, 'mkt:list'); if (m && now - (Date.parse(m.at) || 0) < 20 * 3600000) list = JSON.parse(m.v || 'null'); } catch (e) { list = null; } }
   if (!Array.isArray(list) || !list.length) {
+    built = 1;
     const big = Number((await hiRules(env)).general.seller_score_max) || HI_SELLER_BIG, d30 = iso(30 * 86400000), d21 = iso(21 * 86400000);
     const WINB = "(seller_score < ?2 AND sold >= 8 AND (vel7 >= 1.9 OR (vel7 < 0 AND vel_all >= 1.9) OR created >= ?3))";
-    const rs = (await env.DB.prepare("SELECT item_id, title, kw, kws, status, CASE WHEN status = 'shortlist' OR " + WINB + " THEN 1 ELSE 0 END AS w FROM hi_candidates WHERE status IN ('', 'shortlist') AND location = 'GB' AND our_match = '' AND sold >= ?1 AND (last_seen >= ?4 OR (" + WINB + " AND last_seen >= ?3)) " +
+    const rs = (await env.DB.prepare("SELECT item_id, title, kw, kws, status, CASE WHEN status = 'shortlist' OR " + WINB + " THEN 1 ELSE 0 END AS w FROM hi_candidates WHERE location = 'GB' AND sold >= ?1 AND +status IN ('', 'shortlist') AND our_match = '' AND (last_seen >= ?4 OR (" + WINB + " AND last_seen >= ?3)) " +
       "ORDER BY CASE WHEN status = 'shortlist' THEN 0 WHEN " + WINB + " THEN 1 ELSE 2 END, sold DESC LIMIT 1500").bind(HI_BOARD_SOLD, big, d30, d21).all().catch(() => ({ results: [] }))).results || [];
     const W = [], R = [], O = [];
     for (const r of rs) { const kw = hiMktKw(r); if (kw) (Number(r.w) === 1 ? W : R).push([r.item_id, kw]); }
     try {
       await mkSchema(env);
-      for (const r of ((await env.DB.prepare("SELECT comp_id, data FROM mk_comp WHERE comp_id <> '' ORDER BY found_at DESC LIMIT 400").all().catch(() => ({ results: [] }))).results || [])) {
-        let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; }
-        const kw = d && String(d.keyword || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80), cid = String(r.comp_id || '').replace(/\D/g, '');
+      for (const r of ((await env.DB.prepare("SELECT comp_id, json_extract(data, '$.keyword') AS kw FROM mk_comp WHERE comp_id <> '' ORDER BY rowid DESC LIMIT 200").all().catch(() => ({ results: [] }))).results || [])) {
+        const kw = String(r.kw || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80), cid = String(r.comp_id || '').replace(/\D/g, '');
         if (kw && /^\d{9,15}$/.test(cid)) O.push([cid, kw]);
       }
     } catch (e) { /* the Hunting rows still go */ }
@@ -39442,20 +39450,23 @@ async function hiMktNight(env, opt) {
     while ((W.length || O.length || R.length) && list.length < 1500) { take(W); take(W); take(O); take(R); }
     await hiMetaSet(env, 'mkt:list', JSON.stringify(list));
   }
-  /* when each listing's market was last asked for (a person's click counts as well) */
+  const listMs = Date.now() - tList;
+  /* when each listing's market was last asked for (a person's click or Auto-fill counts as well) */
   const last = {};
-  for (const r of ((await env.DB.prepare("SELECT ebay_item AS i, MAX(created_at) AS at FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 6000 AND created_at > ?1 AND ebay_item <> '' AND kind = 'tp' GROUP BY ebay_item").bind(iso(HI_NIGHT_AGE_D * 86400000)).all().catch(() => ({ results: [] }))).results || [])) last[String(r.i)] = 1;
-  const pick = [], kwSeen = {};
+  for (const r of ((await env.DB.prepare("SELECT ebay_item AS i, MAX(created_at) AS at FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 6000 AND created_at > ?1 AND ebay_item <> '' GROUP BY ebay_item").bind(iso(HI_NIGHT_AGE_D * 86400000)).all().catch(() => ({ results: [] }))).results || [])) last[String(r.i)] = 1;
+  const pick = [], kwSeen = {}; let queued = 0;
   for (const x of list) { if (pick.length >= room) break; if (last[x[0]] || kwSeen[x[1]]) continue; kwSeen[x[1]] = 1; pick.push(x); }
   const nowIso = new Date(now).toISOString();
   for (const x of pick) {
     const t = await env.DB.prepare('SELECT title FROM hi_candidates WHERE item_id = ?1').bind(x[0]).first().catch(() => null);
-    const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES ('auto',?1,'',?2,?3,0,'night','','pending',?4,'','','','tp')").bind(x[0], x[1], String(t && t.title || '').slice(0, 200), nowIso).run();
+    const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES ('auto',?1,'',?2,?3,0,'night','','pending',?4,'','','','tp')").bind(x[0], x[1], String(t && t.title || '').slice(0, 200), nowIso).run().catch(() => null);
+    if (!ins) break;   /* the database refused it: the next tick goes on from here */
+    queued++;
     const jid = ins && ins.meta && ins.meta.last_row_id;
     if (jid) { try { await env.HOT.put('ha:tpt:' + jid, haRandKey(), { expirationTtl: 6 * 3600 }); } catch (e) { /* the queue gives one */ } }
   }
   HOTMEM.delete('hi:status');
-  return { queued: pick.length, tonight: (Number(cnt && cnt.n) || 0) + pick.length, cap, list: list.length };
+  return { queued, tonight: (Number(cnt && cnt.n) || 0) + queued, cap, list: list.length, built, list_ms: listMs, ms: Date.now() - now };
 }
 /* TERAPEAK'S OWN BEST SELLERS, READ FIRST. Every Terapeak read carries the keyword's 50 best sellers with the units each
    sold in 30 days and its item number, at no eBay call. The listings of those lists that we hold and have never read are
@@ -39488,7 +39499,7 @@ async function hiBulkProbe(env) {
     out.with_sold = items.filter(x => Array.isArray(x.estimatedAvailabilities) && x.estimatedAvailabilities[0] && x.estimatedAvailabilities[0].estimatedSoldQuantity != null).length;
     out.fields = (items[0] ? Object.keys(items[0]) : Object.keys(j || {})).slice(0, 60).join(',').slice(0, 900);
   } catch (e) { out.status = Number(e && e.status) || 0; out.error = String(e && e.message || e).slice(0, 200); }
-  await hiMetaSet(env, 'bulk:probe', JSON.stringify(out));
+  await hiMetaSet(env, 'bulk:probe', JSON.stringify(out)); HOTMEM.delete('hi:status');
   return out;
 }
 /* the kept Terapeak reads for a list of keywords → { kw: tp } */
@@ -57268,7 +57279,7 @@ const ROUTES = {
       if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       const job = String(p.job || '');
       const fns = { hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiApiRound: env => hiApiRound(env, { n: Math.max(1, Math.min(4, Number(p.n) || 2)), force: true }),
-        hiMktNight: env => hiMktNight(env, { force: true, n: Math.max(1, Math.min(8, Number(p.n) || 3)) }) };
+        hiMktNight: env => hiMktNight(env, { force: true, rebuild: !!p.rebuild, n: Math.max(1, Math.min(8, Number(p.n) || 3)) }) };
       if (!fns[job]) throw new Error('SAY: job must be hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiMktNight or hiApiRound');
       const r = await fns[job](ctx.env);
       HOTMEM.delete('hi:board'); HOTMEM.delete('hi:kpis');

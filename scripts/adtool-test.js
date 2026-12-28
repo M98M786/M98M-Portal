@@ -7157,6 +7157,12 @@ function run(argv) {
     t('hunting, the night\u2019s market pre-read: 00:10 to 06:50 UK on the fifth minute (and the minute after), started by the picture round\u2019s own minute with no cron slot of its own; the owner\u2019s count (150 when not set, 0 = off, 600 at most); background jobs marked "night" that make no eBay call; none while the Terapeak reader is off; the hourly background reads keep their own allowance; Terapeak\u2019s best sellers that we hold unread take half of the tracker\u2019s first reads',
       capOk && nightB.indexOf('if (!force && (mi % 5 > 1 || h >= 7 || (h === 0 && mi < 10) || (h === 6 && mi > 51))) return null;') >= 0 && nightB.indexOf('if (L && L.off && !force) return { lane_off: 1 };') >= 0 &&
       nightB.indexOf("VALUES ('auto',?1,'',?2,?3,0,'night','','pending',?4,'','','','tp')") >= 0 && !/hiBrowse\(|fetch\(/.test(nightB) &&
+      /* 28 Dec, seen live: the first build of the night's list held the database until other pages were refused.
+         The list is built light: the Hunting rows through the location index, the newest 200 competitors in stored
+         order with only the keyword lifted out, and no column that lies behind a job's stored reading */
+      nightB.indexOf("FROM hi_candidates WHERE location = 'GB' AND sold >= ?1 AND +status IN ('', 'shortlist') AND our_match = ''") >= 0 &&
+      nightB.indexOf("SELECT comp_id, json_extract(data, '$.keyword') AS kw FROM mk_comp WHERE comp_id <> '' ORDER BY rowid DESC LIMIT 200") >= 0 &&
+      nightB.indexOf('SELECT comp_id, data FROM mk_comp') < 0 && nightB.indexOf("AND kind = 'tp'") < 0 && nightB.indexOf('.run().catch(() => null);') >= 0 &&
       (src.match(/email = 'auto' AND prime_desc <> 'night'/g) || []).length === 2 &&
       src.indexOf('if (!opt) { try { await hiMktNight(env); } catch (e) { /* the round still runs */ } }') >= 0 &&
       src.indexOf("  hiNightSet: {\n    auth: 'any', fn: async (p, ctx) => {\n      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');") >= 0 &&

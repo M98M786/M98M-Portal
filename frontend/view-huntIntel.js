@@ -1348,7 +1348,7 @@
       retry(); return;
     }
     var on = b.until > Date.now(), wait = hiMkWaiting(d), fresh = !!b.fresh && on;
-    var facts = [ans.keyword ? 'Keyword read on Terapeak: <b style="color:var(--text)">\u201c' + esc(ans.keyword) + '\u201d</b>' : '', ans.tp_at ? 'Terapeak read ' + esc(hiAgo(ans.tp_at)) : 'Terapeak not read yet', ans.hist_at ? 'this listing\u2019s own sales read ' + esc(hiAgo(ans.hist_at)) : 'this listing\u2019s own sales not read yet'].filter(Boolean).join(' \u00b7 ');
+    var facts = [ans.keyword ? 'Keyword read on Terapeak: <b style="color:var(--text)">\u201c' + esc(ans.keyword) + '\u201d</b>' : '', ans.tp_at ? 'Terapeak read ' + esc(hiAgo(ans.tp_at)) : (ans.brief && ans.brief.tp ? 'Terapeak read earlier' : 'Terapeak not read yet'), ans.hist_at ? 'this listing\u2019s own sales read ' + esc(hiAgo(ans.hist_at)) : 'this listing\u2019s own sales not read yet'].filter(Boolean).join(' \u00b7 ');
     var state = ans.lane ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">' + esc(ans.lane) + (ans.tp_at || ans.hist_at ? ' What is shown is the reading kept from before.' : '') + '</div>'
       : (wait || fresh) && on ? '<div class="hi-hint" style="margin:4px 0 0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>' + (wait ? 'The rest is being read on Terapeak now and lands here by itself, usually inside a minute.' : 'A fresh reading is on its way and replaces this one by itself.') + '</div>'
       : wait ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The reading did not arrive in five minutes. <button type="button" class="minibtn" data-mkretry="1" style="margin-left:6px">Read it again</button></div>' : '';

@@ -3731,3 +3731,27 @@ it at once.
   against a local SQLite: 18 of 18 on the new routes, the earlier gate / run / look-alike suites unchanged.
 - **Pages:** All instructions (Hunting dashboard: the queue's order, a row searched when opened, the night, the sum on a
   picture match, Market data), `docs/REBUILD.md` (the night rides the picture round's slot; it needs the office PC).
+
+## 2026-12-28 17:55 UTC · WINDOWS · The live check of the entry above (commit 8c16a4e, deployed 17:42 UTC) and what it found
+
+- **Live, proven:** pace 6 (a round searched 6); `hiSupNow` on 398200613525 (the owner's first row): searched in 29 s,
+  4 picture matches filed, the cheapest fitting one GBP 2.23 + GBP 1.99 delivery, 4.9 stars, 139 sold; the sum at our top
+  price GBP 1.38 (under the bar; shown as such). `hiMarket` on the same row: 2.0 s, keyword "foot file", an older reading
+  shown at once and a fresh one landed 37 s later (4,990 sold in 30 days, 868 sellers, this listing 87 sold).
+- **eBay's answer to the 20-in-one-call read (`hiBulkProbe`): 403 "Insufficient permissions to fulfill the request".**
+  `getItems` is not open to this application. The 5,000 calls a day stay the limit on sold-count reads; opening it is
+  eBay's decision (the Application Growth Check / a request to eBay), the owner's to ask for.
+- **Found and corrected: the first build of the night's list held the database.** The hand run at 17:46 UTC answered
+  "request failed"; `err_log` shows eight "D1 DB is overloaded" refusals on other pages (orders board, CS case lookup,
+  sourcing board, the poll) in the same 25 seconds, the worst minute in three days. Cause: the list's build sorted
+  `mk_comp` by `found_at` with every row's whole stored answer (`data`) carried through the sort, and the job counts
+  read `kind`, which lies behind `result_json` in every `ha_jobs` row. Now: Hunting rows through the location index
+  (`+status`), the newest 200 competitors `ORDER BY rowid DESC` with only `json_extract(data, '$.keyword')`, no `kind`
+  in the night's counts (its `prime_desc = 'night'` mark is enough), an insert that fails ends the tick instead of
+  throwing, and the run hands back `built`, `list_ms`, `ms`. `hiRunNow {job:'hiMktNight', rebuild:1}` builds the list
+  again to time it. The second hand run (list kept) took 2.7 s and queued 3.
+- **Also:** a reading found in the reader's job rows from before 26 Dec carries no time; the job's `done_at` is now its
+  time (the card said "Terapeak not read yet" above a drawn reading). The probe's answer shows in Research status at once.
+  The instructions say "about half a minute" for a search on opening a row (29 s measured), not 10 to 25 seconds.
+- **`board:counts` is kept 20 minutes:** the tile's whole count appears up to 20 minutes after a deploy (the page shows
+  the list's own count until then).
