@@ -47095,12 +47095,16 @@ const ROUTES = {
          under one week, so a two-day-old listing with ten sales does not read as 35 a week; the
          Listed column already says how young it is. */
       {
-        const floorRow = await ctx.env.DB.prepare("SELECT MIN(created_at) AS f FROM orders WHERE status != 'CANCELLED'").first().catch(() => null);
+        /* 29 Dec: both of these walk the WHOLE order book — ~50,000 rows — and they were doing it
+           on every open of the page, for every reader. They move about once a day, so a minute of
+           memory costs nothing and the page stops paying for them. */
+        const floorRow = await memo('alxOrderFloor', 60000, async () =>
+          await ctx.env.DB.prepare("SELECT MIN(created_at) AS f FROM orders WHERE status != 'CANCELLED'").first().catch(() => null));
         const floorMs = Date.parse(String((floorRow && floorRow.f) || '')) || 0;
-        const all = await ctx.env.DB.prepare(
+        const all = await memo('alxOrdersAllTime', 60000, async () => await ctx.env.DB.prepare(
           'SELECT item_id, SUM(MAX(qty,1)) AS u_all, MIN(created_at) AS first_order FROM orders ' +
           "WHERE (refunded IS NULL OR refunded <= 0) AND status != 'CANCELLED' GROUP BY item_id"
-        ).all().catch(() => ({ results: [] }));
+        ).all().catch(() => ({ results: [] })));
         const allBy = {};
         for (const r of (all.results || [])) allBy[r.item_id] = r;
         const now = Date.now(), WEEK = 7 * 86400000;
@@ -47159,12 +47163,12 @@ const ROUTES = {
            naming (adDynamicRate's rule), General = the rest. A paused CPC ad in a running campaign
            rides along as not-live so the row can say "paused", never "live". The sheet's own
            campaign label still travels (campaign_type / campaign_name) — this is eBay's answer. */
-        const cm = await ctx.env.DB.prepare(
+        const cm = await memo('alxCampaignMap:' + account, 60000, async () => await ctx.env.DB.prepare(
           "SELECT ca.listing_id, ca.campaign_id, COALESCE(ca.ad_status, '') AS ad_status, COALESCE(ca.bid_pct, '') AS ad_bid, c.name, c.status AS c_status, " +
           "COALESCE(c.funding_model, '') AS funding_model, COALESCE(c.bid_pct, '') AS c_bid, COALESCE(c.ad_rate_strategy, '') AS strategy " +
           'FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id ' +
           "WHERE (c.status LIKE '%RUNNING%' OR c.status = 'ENDING_SOON')" + (account ? ' AND ca.account = ?1' : '')
-        ).bind(...(account ? [account] : [])).all().catch(() => ({ results: [] }));
+        ).bind(...(account ? [account] : [])).all().catch(() => ({ results: [] })));
         const byListing = {};
         for (const m of (cm.results || [])) (byListing[m.listing_id] = byListing[m.listing_id] || []).push(m);
         const KIND_RANK = { CPC: 3, Dynamic: 2, General: 1 };

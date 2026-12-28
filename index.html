@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1900';
+var BUILD = '20261228-1904';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -2832,7 +2832,14 @@ VIEWS.home = {
   /* 26 Nov (owner): "7, 14, 30 — make it a dropdown selection" — `win` is the sold window the one
      Sold column shows; the Suppliers and Source columns are gone (the supplier links ride on the
      listing cell now) */
-  var ALX = { account: '', rows: [], q: '', tab: 'all', kind: '', win: 7, hist: '' };
+  /* 29 Dec (owner): "jab bhi All Account Listings kholta hoon, pura portal stuck kar deta hai." The
+     page painted EVERY listing in one string — 2,418 rows since the cap was lifted, and for anyone
+     who can see Product history a second row under each one, so roughly 4,800 rows and tens of
+     thousands of nodes parsed by the browser in a single synchronous go. That is the freeze, and it
+     is the whole tab that freezes, not just this page. The DATA is still every listing — the chips,
+     the search, the counts and the CSV all cover the fleet — only the DOM is paged. */
+  var ALX_PAGE = 150;
+  var ALX = { account: '', rows: [], q: '', tab: 'all', kind: '', win: 7, hist: '', show: ALX_PAGE };
   /* 30 Nov (owner): "two boxes at the very top — Items with product history and Items without.
      Click the first and every item carries its Product history graph underneath, the way the
      command centre and the Product history page embed it; everything below stays as it is."
@@ -3031,6 +3038,7 @@ VIEWS.home = {
     if (!box) { return; }
     if (d) {
       ALX.rows = d.rows || [];
+      ALX.show = ALX_PAGE;
       /* 28 Dec (owner): the engine now says how many listings actually MATCHED, so the page can
          never again report the size of a truncated reply as if it were the fleet. */
       ALX.total = Number(d.items_total) || 0;
@@ -3050,7 +3058,7 @@ VIEWS.home = {
       hb.innerHTML = tile('with', 'Items with product history', nWith, ALX.hist === 'with' ? 'showing \u2014 each item carries its graph below \u00b7 click to let go' : 'click: every item with its Product history graph underneath') +
         tile('without', 'Items without product history', nWithout, ALX.hist === 'without' ? 'showing \u2014 click to let go' : (known ? 'no day held for these yet' : 'the engine has not said which'));
       Array.prototype.forEach.call(hb.querySelectorAll('[data-alx-hist]'), function (t) {
-        var go = function () { var k = t.getAttribute('data-alx-hist'); ALX.hist = ALX.hist === k ? '' : k; alxPaint(); };
+        var go = function () { var k = t.getAttribute('data-alx-hist'); ALX.hist = ALX.hist === k ? '' : k; ALX.show = ALX_PAGE; alxPaint(); };
         t.onclick = go; t.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } };
       });
     }
@@ -3066,10 +3074,10 @@ VIEWS.home = {
         return '<button class="minibtn' + (ALX.kind === k[0] ? ' on' : '') + '" data-alx-kind="' + k[0] + '">' + esc(k[1]) + ' <span style="opacity:.7">' + kindN(k[0]) + '</span></button>';
       }).join('') : '');
       Array.prototype.forEach.call(chips.querySelectorAll('[data-alx-tab]'), function (b) {
-        b.onclick = function () { ALX.tab = this.getAttribute('data-alx-tab'); alxPaint(); };
+        b.onclick = function () { ALX.tab = this.getAttribute('data-alx-tab'); ALX.show = ALX_PAGE; alxPaint(); };
       });
       Array.prototype.forEach.call(chips.querySelectorAll('[data-alx-kind]'), function (b) {
-        b.onclick = function () { var k = this.getAttribute('data-alx-kind'); ALX.kind = ALX.kind === k ? '' : k; alxPaint(); };
+        b.onclick = function () { var k = this.getAttribute('data-alx-kind'); ALX.kind = ALX.kind === k ? '' : k; ALX.show = ALX_PAGE; alxPaint(); };
       });
     }
     var all = alxTabFilter(ALX.rows, ALX.tab);
@@ -3121,7 +3129,8 @@ VIEWS.home = {
       (hasRoas ? '<th title="today\u2019s sales eBay credits to the ad, over today\u2019s ad spend \u00b7 live \u00b7 green at the 5\u00d7 target, amber under it, red under 3\u00d7">ROAS today</th>' : '') +
       (hasCampaign ? '<th>Campaign</th>' : '') +
       '</tr></thead><tbody>';
-    all.forEach(function (r) {
+    var shown = all.slice(0, ALX.show);
+    shown.forEach(function (r) {
       var img = axStr(r.image);
       /* The chip answers "where did this ROW come from": a row eBay itself synced is API, even
        * though its sheet facts ride along. Only a row with no API sync at all is SHEET (Sir
@@ -3153,7 +3162,18 @@ VIEWS.home = {
           '<div class="ac-dwait">Its Product history is read when this row comes into view\u2026</div></div></td></tr>';
       }
     });
-    box.innerHTML = finder + h + '</tbody></table></div>';
+    /* the rest of the fleet is one press away — never a silent cut */
+    var more = all.length - shown.length;
+    h += '</tbody></table></div>';
+    if (more > 0) {
+      h += '<div style="display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;padding:14px 0 4px">' +
+        '<button class="minibtn" id="alxMore">Show ' + Math.min(ALX_PAGE, more) + ' more</button>' +
+        '<button class="minibtn" id="alxAll">Show all ' + all.length + '</button>' +
+        '<span style="font-size:11.5px;color:var(--text-3);font-weight:700">' + shown.length + ' of ' + all.length + ' drawn \u00b7 searching, sorting and the CSV still cover every one</span></div>';
+    }
+    box.innerHTML = finder + h;
+    var mb = $('alxMore'); if (mb) { mb.onclick = function () { ALX.show += ALX_PAGE; alxPaint(); }; }
+    var ab = $('alxAll'); if (ab) { ab.onclick = function () { ALX.show = all.length; alxPaint(); }; }
     if (window.MKT_BOX) { window.MKT_BOX.sync(box); }   /* a Market data box a person opened is drawn again as it stood */
     if (embed) { alxBoxesWatch(box); }
   }
@@ -3189,7 +3209,11 @@ VIEWS.home = {
     order: 6,
     roles: ALX_ROLES,
     icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M8 13h4M8 16h7"/>',
-    prefetch: function () { return alxFetch(); },
+    /* 29 Dec (owner: "pura portal stuck kar deta hai"): NO prefetch. The sign-in warm-up fires
+       every view's prefetch at once, and this one is the heaviest read in the portal — eight
+       queries over the order book, the ads tables and the campaign map, then 2,418 rows down the
+       wire — so every sign-in, for every member of staff, paid for a page they had not opened.
+       The page loads its own data when it is opened, which is the only time it is wanted. */
     render: function () {
       return '<div class="hgroup enter d1"><h1>All Account <span class="goldtext">Listings</span></h1>' +
           '<span class="sub">Live from eBay every 15 minutes · joined with the sheet facts · what you may see is decided server-side</span></div>' +
@@ -3206,7 +3230,7 @@ VIEWS.home = {
     },
     init: function () {
       var sw = $('alxWin');
-      if (sw) { sw.onchange = function () { ALX.win = Number(sw.value) || 7; alxPaint(); }; }
+      if (sw) { sw.onchange = function () { ALX.win = Number(sw.value) || 7; ALX.show = ALX_PAGE; alxPaint(); }; }
       cachedCall('accountList', {}, function (d) {
         var sel = $('alxAcc');
         if (!sel) { return; }
