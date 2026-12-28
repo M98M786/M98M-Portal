@@ -3683,3 +3683,51 @@ means the seller set no limit.
 - **Tests:** gate clean against main (1604/1644; the 40 FAILs are main's own); two new pins; the ad-reader count is seven.
 - **Verified:** guard log "REDEPLOYED … RE-REGISTERED the 38 slots". The first duplication run (17:12 UTC) and the page in the
   Pages build are checked after this entry. **Open:** the owner's first approvals; the agent builds them from the next 00:05.
+
+## 2026-12-28 17:50 UTC · WINDOWS · Hunting dashboard: a supplier search for every row, market data under every row, read ahead by night
+
+Owner (with a picture of three Opportunities rows, each "No identical supplier yet / picture search queued"): no rows
+waiting in a queue now the AliExpress connection is there; take the lowest-priced picture matches that meet our criteria,
+work the calculations on them and present them; many times more products; all the market data (demand, Terapeak, the
+competition) under every row, also the rows with no link; and fetch the data of the listings overnight so a click shows
+it at once.
+
+- **Root cause of "queued".** The page lists by what sells; the picture queue (`hiReaderNext` lane `api`, `hiQueueRank`)
+  went by what a search is worth (room for profit at our price), and admitted only score 45+. A best seller under GBP 3
+  sank behind dearer listings: 100 of the 503 Opportunities rows had never been searched, 92 of them under GBP 5.
+  Now: shortlist, Deep-research keywords, then **the rows the Opportunities list shows in that list's own order**
+  (`hiWinner`: winner before rising, then 30-day sales), then the rest by worth. The queue also takes every listing that
+  sells `HI_BOARD_SOLD`+ and a winner seen in the last 30 days (the board's own bar). `HI_API_PACE` 4 -> 6 a minute.
+- **A row is searched when it is opened.** `hiSupNow` (hunting roles; `ENGINE_WRITE_ACTIONS`, 60 s): a person's search
+  (the people-first mark, `aeFront` up and down again), once a day a listing, one at a time, never into `ae:hold`. The
+  page calls it by itself when the opened row has no `pic_at`.
+- **The sum on a picture match** (`hiMaybe`): the cheapest reading found by picture (`match` check/close) that delivers
+  to the UK and sells the same pack, 4.3 stars with 300 sold first; `hiCalc` at `px.lo` and `px.hi`. On the board rows,
+  in `hiCandidate`, counted apart in `brief.maybe_pays`. **It is never a proof**: `hiSupSettle`, cost, profit, the "pays"
+  counts and Finalise are untouched; the page shows it in a dashed box under its own heading.
+- **Market data under every row.** `hiMarket` = the Product Hunt page's own `haBrief` (signature now
+  `haBrief(env, p, user, kept)`), fed from copies kept 45 days (`HA_KEEP_S`): KV `ha:tpk:<keyword hash>` and
+  `ha:hik:<item>`, written by `haTpIngest` and the history receiver beside the 6-hour copies; the first look falls back to
+  the reader's own `ha_jobs` rows once. Younger than a day = shown as it is; older or none = shown and read again as the
+  person's own Terapeak job; the page's second looks (`poll`) queue nothing. No eBay call. The card is drawn by
+  `window.HB_PANE.draw`; `HB_PANE.waiting` no longer waits for a page photograph (not taken since 26 Dec).
+- **Read ahead by night.** `hiMktNight`, started by `hiApiRound`'s own minute (no cron slot; `crons.json` untouched):
+  00:10-06:50 UK on minutes 0-1 of every five, background `ha_jobs` rows marked `prime_desc = 'night'`; list kept 20 h in
+  `hi_meta mkt:list` (2 Opportunities rows : 1 competitor of an own listing from `mk_comp` : 1 other selling row), 3 days
+  between reads of a listing, count in `hi_meta mkt:night` (150; boxes Off/60/150/300/600, `hiNightSet`, Management).
+  `hiTpAuto` does not count the night's jobs. **Why Terapeak only at night:** a competitor find for an own listing costs
+  about 14 eBay Browse calls; the night uses none.
+- **More products without more eBay calls.** `HI_MINE_NEW` 60 -> 200 (a shop read keeps the page it paid for) and a held
+  listing still in a shop gets `last_seen` moved; every Terapeak read's 50 best sellers go to `hi_meta tp:hot`
+  (`hiTpHot`) and `hiTrack` gives half of an hour's first sold-count reads to those we hold unread (lane T). The tile now
+  shows every product that sells (`counts.selling`); the list is still the best 1,000.
+- **One-call question to eBay:** `hiRunNow {job:'hiBulkProbe'}` asks `getItems` for 20 listings once and keeps the answer
+  (`hi_meta bulk:probe`, shown in Research status). If eBay opens it to this application, sold counts can be read 20 to
+  a call; nothing is built on it until it answers.
+- **No DDL change** (schema version untouched). **Not verified:** AliExpress's daily limit at 6 a minute; what a night of
+  150 reads uses of the office PC's Claude plan.
+- **Tests:** eight new or changed pins in the engine test suite (queue order run with the real `hiWinner`; `hiMaybe` run;
+  `hiSupNow`; `hiMarket`; the night; the people-first mark count 3 -> 5; pace 6; the `haBrief` signature). Under node
+  against a local SQLite: 18 of 18 on the new routes, the earlier gate / run / look-alike suites unchanged.
+- **Pages:** All instructions (Hunting dashboard: the queue's order, a row searched when opened, the night, the sum on a
+  picture match, Market data), `docs/REBUILD.md` (the night rides the picture round's slot; it needs the office PC).

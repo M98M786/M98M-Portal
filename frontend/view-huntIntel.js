@@ -30,7 +30,7 @@
   var HI_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management'];
   var HI_MGMT = ['Management', 'Ops Head', 'Team Lead'];
   var HI_OWNER = ['Management', 'Ops Head'];
-  var HI = { preset: 'general', tab: 'opps', view: 'win', data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {} };
+  var HI = { preset: 'general', tab: 'opps', view: 'win', data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {}, mk: {}, now: {} };
 
   VIEW_CSS.push(
     '.hi-tiles{display:grid;gap:11px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:12px 0 14px}' +
@@ -117,6 +117,8 @@
     '.hi-ptbl .hi-acts,.hi-ftbl .hi-acts{flex-direction:column;gap:4px}.hi-ptbl .hi-acts .minibtn,.hi-ftbl .hi-acts .minibtn{white-space:normal;width:100%;padding:4px 4px;line-height:1.25;font-size:10.5px}' +
     '.hi-m{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.5}.hi-m span{color:var(--text-3);font-weight:700}.hi-m b{font-variant-numeric:tabular-nums}.hi-m.on span{color:var(--gold-a)}' +
     '.hi-cap{font-size:11px;color:var(--text-2);font-weight:700;margin-top:3px}.hi-cap b{color:var(--text)}' +
+    '.hi-mb{border:1px dashed var(--gold-line);border-radius:8px;padding:4px 7px;margin-top:4px}.hi-mb .t{font-size:10px;line-height:1.3;color:var(--text-3);font-weight:800;margin-bottom:2px}' +
+    '.hi-mkt{margin-top:10px}.hi-mkt .hb{margin-top:8px}' +
     /* 26 Dec 2026: the profit at both ends of our price band, side by side; the day's growth beside a figure; a stopped part */
     '.hi-lad{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 6px;font-size:11.5px;line-height:1.5;align-items:baseline;margin-top:2px}.hi-lad span{color:var(--text-3);font-weight:700;text-align:left}.hi-lad .c{font-size:10px}.hi-lad .p{text-align:right;font-size:10.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad .l.on{color:var(--gold-a)}' +
     '.hi-up{display:inline-block;margin-left:7px;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);vertical-align:middle}' +
@@ -416,11 +418,12 @@
       stat('gold', has ? hiInt((d.rows || []).filter(hiReady).length) : '\u2026', 'ready to hunt', 'ready', 'identical supplier proven, \u00a3' + hiMinProfit() + '+ actual profit at our price, no violation flag, not hunted or skipped yet \u2014 best profit at the lower price first') +
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners', 'win', (b.win15 || (w || {}).win15 || 30) + ' sold in 15 days or ' + (b.win30 || (w || {}).win30 || 60) + ' in 30, from sellers under the big-store ceiling') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising', 'rising', 'listed under 30 days ago and already on the winning pace') +
-      stat('', has ? hiInt(b.rows) : '\u2026', 'selling products', 'all', 'every UK listing on the board: ' + (b.board_sold || 5) + '+ sold, not ours', has ? b.new_24h : 0) +
+      stat('', has ? hiInt(Number((d.counts || {}).selling) > 0 ? d.counts.selling : b.rows) : '\u2026', 'selling products', 'all', 'every UK listing that sells (' + (b.board_sold || 5) + '+ sold), not ours. The list below shows the best ' + hiInt(b.rows) + ' of them: the proven ones first, then by how they sell', has ? (Number((d.counts || {}).selling_24h) > 0 ? d.counts.selling_24h : b.new_24h) : 0) +
       stat('gold', has ? hiInt(b.identical) : '\u2026', 'identical supplier proven', 'ident', 'the same photo, or confirmed by eye \u2014 only these carry a cost', has ? b.proven_24h : 0) +
       stat('ok', has ? hiInt(b.profit_ok) : '\u2026', 'pay \u00a3' + hiMinProfit() + '+ at our price', 'profit', 'proven supplier and actual profit at the bar by the better route, selling \u00a3' + up.max + ' above their price') +
       (up.max > up.min ? stat('ok', has ? hiInt(b.pays_lo) : '\u2026', 'pay already at + \u00a3' + up.min, 'paylo', 'the strongest: the bar is reached at the bottom of our price band, only \u00a3' + up.min + ' above their price') : '') +
       stat('', has ? hiInt(b.ideas) : '\u2026', 'ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit(), 'idea', 'proven supplier, actual profit under the bar at our price, demand proven') +
+      stat('', has ? hiInt(b.maybe_pays) : '\u2026', 'would pay if the picture match is confirmed', 'maybe', 'no supplier proven yet, and the cheapest picture match that delivers to the UK would leave \u00a3' + hiMinProfit() + '+ at our price if it is the same product. ' + (has ? hiInt(b.maybe_n) : '\u2026') + ' rows have such a match. Open one and press Same product or Not the same.') +
       stat('', has ? hiInt(pl.pictured_24h) : '\u2026', 'picture searches in 24 h', '', (has ? hiInt(pl.waiting) : '\u2026') + ' selling listings queued for their AliExpress search by picture') +
       (ev ? stat(ev.stage === 'hunt now' ? 'ok' : ev.stage === 'list now' ? 'warn' : '', ev.days_left + ' d', esc(ev.name), 'seasons', ev.stage + ' \u00b7 live by ' + hiDate(ev.live_by)) : '') +
       (sup ? stat('warn', sup.days_left + ' d', 'Chinese New Year', 'seasons', 'suppliers close: check stock') : '');
@@ -437,6 +440,7 @@
         else if (go === 'paylo') { HI.view = 'all'; HI.f.c.paylo = 1; }
         else if (go === 'ready') { HI.view = 'all'; HI.f.c.ready = 1; HI_SORT.opps = { k: 'plo', dir: -1 }; }
         else if (go === 'idea') { HI.view = 'all'; HI.f.c.idea = 1; }
+        else if (go === 'maybe') { HI.view = 'all'; HI.f.c.maybe = 1; }
         HI_N = 60;
         var ob = document.querySelector('[data-hdtab="opps"]');
         if (HI.tab !== 'opps' && ob) ob.click(); else if ($('hiBody')) hiPaintOpps($('hiBody'));
@@ -463,6 +467,10 @@
         ' \u00b7 AliExpress calls today: ' + hiInt(s.ae.calls) + ', ' + hiInt(s.ae.refused) + ' refused for coming too fast (asked again)' + (s.ae.hold ? ' \u00b7 <span style="color:var(--bad)">AliExpress has paused the reads until ' + esc(hiClock(s.ae.hold)) + '</span>' : s.ae.slow ? ' \u00b7 going at half speed until ' + esc(hiClock(s.ae.slow)) + ', after a pause by AliExpress' : '') +
         (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a minute</span>' + [0, 2, 4, 6, 8].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.ae.pace) === n ? ' on' : '') + '" data-pace="' + n + '">' + (n === 0 ? 'Rest' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
       (s.api ? li('AliExpress connection:', 'last round ' + esc(hiAgo(s.api.at)) + ': ' + hiInt(s.api.searched) + ' listing(s) searched by photo, ' + hiInt(s.api.proven) + ' with an identical supplier, ' + hiInt(s.api.reread) + ' supplier(s) read again' + (Number(s.api.unanswered) > 0 ? ', ' + hiInt(s.api.unanswered) + ' not answered' : '')) : li('AliExpress on the office PC:', s.guest ? (s.guest.v === '1' ? '<span style="color:var(--bad)">signed OUT</span> when it last read (' + esc(hiAgo(s.guest.at)) + '): prices read are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' : 'signed in when it last read (' + esc(hiAgo(s.guest.at)) + ')') : 'not known yet \u2014 said by the next picture search')) +
+      (s.night ? li('Market data read ahead by night:', (s.night.set > 0 ? 'up to ' + hiInt(s.night.set) + ' listings a night, 00:10 to 06:50 UK' : '<span style="color:var(--bad)">off</span>') + ' \u00b7 ' + hiInt(s.night.last) + ' queued in the last 24 hours' + (s.night.waiting ? ', ' + hiInt(s.night.waiting) + ' waiting for the Terapeak reader' : '') +
+        hiInfo('What this is', 'Terapeak and the listing\u2019s own sales history are read ahead for the Opportunities rows, then for the competitors already found for our own listings, then for the rest of what sells, so the market data under a row shows at once. A market read in the last three days is not read again. It costs no eBay call; the reads run on the Claude plan signed in on the office PC, like every Terapeak read.') +
+        (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a night</span>' + [0, 60, 150, 300, 600].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.night.set) === n ? ' on' : '') + '" data-night="' + n + '">' + (n === 0 ? 'Off' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
+      (s.bulk ? li('eBay\u2019s read of twenty listings in one call:', (s.bulk.ok ? 'answered ' + hiInt(s.bulk.items) + ' of ' + hiInt(s.bulk.asked) + ' listings, ' + hiInt(s.bulk.with_sold) + ' with a sold count' : 'refused' + (s.bulk.status ? ' (' + esc(String(s.bulk.status)) + ')' : '') + ': ' + esc(s.bulk.error || '')) + ' \u00b7 asked ' + esc(hiAgo(s.bulk.at))) : '') +
       li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) +
       li('eBay fee page:', s.fees ? 'compared ' + esc(hiAgo(s.fees.at)) + ' \u2014 ' + esc(s.fees.note) : 'no comparison filed yet') + '</ul>';
   }
@@ -471,6 +479,13 @@
   function hiStatusPaint(s) {
     var el = $('hiStatusBody'); if (!el) return;
     el.innerHTML = hiStatusHtml(s);
+    el.querySelectorAll('[data-night]').forEach(function (b) {
+      b.onclick = function () {
+        var n = Number(b.getAttribute('data-night'));
+        api('hiNightSet', { n: n }).then(function () { toast(n ? 'The night reads ' + n + ' markets ahead, from tonight' : 'The night\u2019s market pre-read is off'); return api('hiStatus', {}); })
+          .then(function (s2) { hiStatusPaint(s2); HI.live = s2; hiPaintLive(); }).catch(function (e) { toast('Could not change it: ' + e.message); });
+      };
+    });
     el.querySelectorAll('[data-pace]').forEach(function (b) {
       b.onclick = function () {
         var n = Number(b.getAttribute('data-pace'));
@@ -549,7 +564,7 @@
     if (open) return;   /* an open status box is not redrawn under the reader */
     setHTML('hiTiles', '<div class="hi-tiles">' +
       '<div class="hi-tile gold"><span class="k">UK listings tracked</span><b>' + hiInt(c.n) + '</b><span class="s">' + hiInt(c.read_n) + ' with a sold count \u00b7 ' + hiInt(c.ours) + ' ours (hidden)</span></div>' +
-      '<div class="hi-tile ok"><span class="k">Identical supplier proven</span><b>' + hiInt(br.identical) + '</b><span class="s">of ' + hiInt(br.rows) + ' selling products shown</span></div>' +
+      '<div class="hi-tile ok"><span class="k">Identical supplier proven</span><b>' + hiInt(br.identical) + '</b><span class="s">of the ' + hiInt(br.rows) + ' shown \u00b7 ' + hiInt(Number(c.selling) > 0 ? c.selling : br.rows) + ' sell in all</span></div>' +
       '<div class="hi-tile"><span class="k">Waiting for the picture search</span><b>' + hiInt(pl.waiting) + '</b><span class="s">' + hiInt(pl.pictured_24h) + ' searched in 24 h</span></div>' +
       '<div class="hi-tile"><span class="k">Shortlisted \u00b7 hunted</span><b>' + hiInt(c.shortlisted) + ' \u00b7 ' + hiInt(c.hunted) + '</b><span class="s">your picks, and the hunts made</span></div>' +
       '<div class="hi-tile"><span class="k">Keywords</span><b>' + active + '</b><span class="s">' + (kws.length - active) + ' paused</span></div>' +
@@ -658,11 +673,20 @@
       '<div><a class="hu-link" href="' + hiA(b.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(b.price_gbp) + '</span></a>' +
       '<div class="hi-hint" style="margin:0">' + [b.rating ? b.rating + '\u2605' : '', b.sold ? hiInt(b.sold) + ' sold' : '', b.choice ? 'Choice' : ''].filter(Boolean).join(' \u00b7 ') + '</div></div></div>' +
       '<div style="margin:4px 0 0">' + hiMatchPill(b) + ((s.reader || []).length > 1 ? '<span class="hi-hint" style="margin:0 0 0 5px;display:inline">+' + (s.reader.length - 1) + ' more identical</span>' : '') + '</div>';
-    var l = (s.lead || [])[0], m = (s.matches || [])[0];
+    var l = (s.lead || [])[0], m = (s.matches || [])[0], mb = r.maybe || null, nw = HI.now[r.item_id] || null;
+    /* 28 Dec 2026 (owner: "I do not want rows that say their picture search is queued"): a row not searched yet is
+       searched the moment it is opened, and the rounds now take the rows of this list first */
+    var ran = '<div class="hi-hint" style="margin:2px 0 0">' + (r.pic_at ? 'picture search ran ' + esc(hiAgo(r.pic_at)) : nw && !nw.done ? 'searching AliExpress by its photo now\u2026' : nw && nw.note ? esc(nw.note) : 'not searched by picture yet \u00b7 open the row and it is searched at once') + '</div>';
+    /* the cheapest picture match that fits (delivers to the UK, the same pack): shown with its price, never as proven */
+    if (mb) return '<div class="hi-sup">' + (mb.img ? '<a href="' + hiA(mb.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(mb.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '') +
+      '<div><a class="hu-link" href="' + hiA(mb.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(mb.cost) + '</span></a>' +
+      '<div class="hi-hint" style="margin:0">' + [mb.rating ? mb.rating + '\u2605' : '', mb.sold ? hiInt(mb.sold) + ' sold' : '', mb.delivery ? esc(String(mb.delivery).slice(0, 42)) : ''].filter(Boolean).join(' \u00b7 ') + '</div></div></div>' +
+      '<div style="margin:4px 0 0"><span class="hi-pill warn" title="found on AliExpress by the listing\u2019s photo and not yet confirmed as the same product. It gives no cost and no profit until the photo check or a person confirms it: open the row and press Same product or Not the same.">Picture match \u00b7 not confirmed</span>' +
+      (mb.n > 1 ? '<span class="hi-hint" style="margin:0 0 0 5px;display:inline">+' + (mb.n - 1) + ' more</span>' : '') + '</div>' + ran;
     return '<span class="hi-pill" title="only the identical product gives a cost \u2014 nothing else is costed">No identical supplier yet</span>' +
       (l ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(l.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(l.price_gbp) + '</span></a> \u00b7 ' + (l.match === 'check' ? 'picture match, to check by eye' : l.match === 'close' ? 'look-alike' : 'found by words') + '</div>'
         : m ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(m.url) + '" target="_blank" rel="noopener noreferrer">a supplier we use</a> for a similar product</div>' : '') +
-      '<div class="hi-hint" style="margin:2px 0 0">' + (r.pic_at ? 'picture search ran ' + esc(hiAgo(r.pic_at)) : 'picture search queued') + '</div>';
+      ran;
   }
   /* the supplier's cost and the ACTUAL profit by both routes, the way the hunters' calculator ends its sum.
      26 Dec 2026 (owner: "we never play below the competitor: \u00a32 to \u00a33 higher — then see whether we are
@@ -678,6 +702,15 @@
   }
   function hiMoneyCell(r) {
     var sc = r.sc || {}, px = sc.px || null, ld = sc.ladder || null;
+    /* 28 Dec 2026 (owner: "take the lowest-priced picture matches that meet our criteria, work the calculations on them and
+       present them"): the sum the row WOULD have if its cheapest fitting picture match is the same product. It stands in
+       a dashed box under its own heading, in plain figures, and is counted nowhere as a product that pays. */
+    var mb = r.maybe || null;
+    if (!sc.proven && mb && px) return '<div class="hi-mb" title="worked by the company calculator at the cost of the cheapest picture match that delivers to the UK and sells the same pack. Not a proven supplier: confirm the match first (open the row)."><div class="t">If the picture match is the same product</div>' +
+      '<div class="hi-m"><span>AliExpress</span><b>' + hiGbp(mb.cost) + '</b></div>' +
+      (px.hi > px.lo ? '<div class="hi-m"><span>at ' + hiGbp(px.lo) + '</span><b>' + hiGbp(mb.lo) + '</b></div>' : '') +
+      '<div class="hi-m"><span>at ' + hiGbp(px.hi) + '</span><b>' + hiGbp(mb.profit) + '</b></div>' +
+      '<div class="hi-hint" style="margin:0;text-align:right">' + (mb.route === 'general' ? 'General' : 'CPC') + ' is the better route \u00b7 ' + (mb.pays === 'lo' || mb.pays === 'hi' ? 'reaches \u00a3' + hiMinProfit() : mb.pays === 'idea' ? 'between \u00a3' + hiIdeaProfit() + ' and \u00a3' + hiMinProfit() : 'under \u00a3' + hiIdeaProfit()) + '</div></div>';
     if (!sc.proven) return '<span class="hi-hint" style="margin:0">' + ((r.sup || {}).pack_check ? 'no cost yet: the supplier\u2019s price is not for the same pack' : 'no cost until the identical supplier is proven') + '</span>' +
       (sc.cost_cap > 0 ? '<div class="hi-cap" title="what the supplier may cost at most, delivered, for \u00a3' + hiMinProfit() + ' actual profit by the better route' + (px ? ', selling at ' + hiGbp(px.hi) + ' (their price + \u00a3' + px.up_max + ')' : '') + '">supplier up to <b>' + hiGbp(sc.cost_cap) + '</b>' + (px && px.hi > px.their ? '<div class="hi-hint" style="margin:0">selling at ' + hiGbp(px.hi) + '</div>' : '') + '</div>' : '');
     var h = '<div class="hi-m"><span>AliExpress</span><b>' + hiGbp(sc.cost) + '</b></div>' +
@@ -861,6 +894,7 @@
     ['ident', 'Supplier proven', function (r) { return hiSupRank(r) <= 1; }],
     ['await', 'Awaiting supplier', function (r) { return hiSupRank(r) >= 2; }],
     ['eye', 'Picture match to check', function (r) { return hiSupRank(r) === 2; }],
+    ['maybe', 'Match would pay', function (r) { return !!(r.maybe && (r.maybe.pays === 'lo' || r.maybe.pays === 'hi')); }],
     /* 26 Dec 2026 (owner: "make decision making easier"): one box for what can be hunted now — the identical supplier
        proven for the pack the listing sells, the profit bar reached at our price, no violation flag, not decided yet */
     ['ready', 'Ready to hunt', hiReady],
@@ -1114,7 +1148,7 @@
     var lead = (d.reader || []).filter(function (r) { return (r.match === 'check' || r.match === 'close' || r.match === 'title') && r.ship_uk !== 0 && Number(r.price_gbp) > 0; });
     hiPools().forEach(function (rows) { rows.forEach(function (r) {
       if (r.item_id !== id) return;
-      r.sc = sc; r.score = sc.score; r.complete = !!sc.proven; r.ds = d.ds || r.ds; r.win = d.win || r.win;
+      r.sc = sc; r.score = sc.score; r.complete = !!sc.proven; r.ds = d.ds || r.ds; r.win = d.win || r.win; r.maybe = d.maybe || null; if (d.pic_at) r.pic_at = d.pic_at;
       r.sup = Object.assign({}, r.sup || {}, { reader: idn.slice(0, 3), lead: lead.slice(0, 2), identical: idn.length, pack_check: (!sc.proven && idn.some(function (x) { return x.pack; })) ? 1 : 0 });
     }); });
   }
@@ -1141,6 +1175,7 @@
         val('Their price', theirTxt) + (px && S > price ? val('Our price', band ? hiGbp(px.lo) + '\u2013' + hiGbp(px.hi) : hiGbp(S)) : '') + val('Sold', hiInt(c.sold)) + val('15 / 30 days', (w.s30 >= 0 ? hiInt(w.s15) + ' / ' + hiInt(w.s30) : '\u2014')) + val('Pace', (w.pace >= 0 ? Number(w.pace).toFixed(1) + ' a day' : '\u2014')) +
         val('Listed', (age != null ? age + ' d' : '\u2014')) + val('Seller', esc(c.seller || '\u2014')) +
         val('AliExpress cost', sc.proven ? hiGbp(sc.cost) : 'not proven') +
+        (!sc.proven && d.maybe ? val('If the picture match is the same', hiGbp(d.maybe.cost) + ' \u2192 ' + hiGbp(d.maybe.profit) + (S > price ? ' at ' + hiGbp(S) : '')) : '') +
         val('Profit CPC' + (S > price ? ' at ' + hiGbp(S) : ''), sc.proven ? '<span style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</span>' : '\u2014') +
         val('Profit General' + (S > price ? ' at ' + hiGbp(S) : ''), sc.proven ? '<span style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</span>' : '\u2014') +
         val('Score', String(sc.score)) +
@@ -1162,7 +1197,7 @@
       h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. Only these two give a cost. <b>Picture match \u00b7 to check</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree: the likeliest supplier, but a lead. A <b>lead</b> (a picture match, a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. <b>Pack size to check</b> = the listing sells a pack the supplier\u2019s page does not name, so its price gives no cost. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
         '<div class="hi-shot me"><div class="h">eBay listing</div>' + (c.image ? '<a href="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l1600.')) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l500.')) + '" alt="" loading="lazy"></a>' : '') + '<b>' + hiGbp(price) + '</b> \u00b7 ' + hiInt(c.sold) + ' sold<br><span style="color:var(--text-3)">' + esc(c.seller || '') + '</span></div>' +
         idn.slice(0, 4).map(shot).join('') +
-        (!idn.length ? '<div class="hi-hint" style="max-width:300px;margin:0;align-self:center"><b style="color:var(--text)">No identical supplier proven yet.</b><br>' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + '.' : 'Its AliExpress search by picture is queued \u2014 shortlist it to send it first.') + '</div>' : '') +
+        (!idn.length ? '<div class="hi-hint" style="max-width:300px;margin:0;align-self:center"><b style="color:var(--text)">No identical supplier proven yet.</b><br>' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + '.' : '<span id="hiNow_' + hiA(id) + '">' + hiNowText(id) + '</span>') + '</div>' : '') +
         (leads.length ? '<div class="hi-leadsep">Leads to check \u2014 not costed</div>' + leads.slice(0, 4).map(shot).join('') : '') +
         '</div>' + (diff.length ? '<div class="hi-hint">' + diff.length + ' other page(s) were a different product and are left out.</div>' : '') + '</div>';
 
@@ -1172,7 +1207,13 @@
       h += '<div class="hi-card"><div class="k">Profit \u2014 by the company calculator</div>';
       if (!sc.proven) {
         h += '<div class="hi-sum"><div class="r"><span>Their price</span><b>' + theirTxt + '</b></div>' + (S > price ? '<div class="r"><span>Our price (theirs + \u00a3' + px.up_min + (band ? ' to + \u00a3' + px.up_max : '') + ')</span><b>' + (band ? hiGbp(px.lo) + ' to ' + hiGbp(px.hi) : hiGbp(S)) + '</b></div>' : '') + '<div class="r"><span>AliExpress cost</span><b>not proven yet</b></div></div>' +
-          '<div class="hi-hint">A cost and a profit are worked only from the identical product. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit selling at ' + hiGbp(S) + ' the supplier may cost at most <b style="color:var(--text)">' + hiGbp(sc.cost_cap) + '</b> delivered.' : '') + '</div>';
+          '<div class="hi-hint">A cost and a profit are worked only from the identical product. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit selling at ' + hiGbp(S) + ' the supplier may cost at most <b style="color:var(--text)">' + hiGbp(sc.cost_cap) + '</b> delivered.' : '') + '</div>' +
+          (d.maybe ? '<div class="hi-mb" style="margin-top:8px"><div class="t">If the picture match is the same product \u00b7 not confirmed yet</div>' +
+            '<div class="hi-m"><span><a class="hu-link" href="' + hiA(d.maybe.url) + '" target="_blank" rel="noopener noreferrer">The cheapest match that fits \u2197</a></span><b>' + hiGbp(d.maybe.cost) + '</b></div>' +
+            (band ? '<div class="hi-m"><span>Actual profit at ' + hiGbp(px.lo) + '</span><b>' + hiGbp(d.maybe.lo) + '</b></div>' : '') +
+            '<div class="hi-m"><span>Actual profit at ' + hiGbp(S) + ' \u00b7 ' + (d.maybe.route === 'general' ? 'General' : 'CPC') + '</span><b>' + hiGbp(d.maybe.profit) + '</b></div>' +
+            '<div class="hi-hint" style="margin:4px 0 0">' + [d.maybe.rating ? d.maybe.rating + '\u2605' : '', d.maybe.sold ? hiInt(d.maybe.sold) + ' sold' : '', d.maybe.delivery ? esc(d.maybe.delivery) : '', d.maybe.n > 1 ? d.maybe.n + ' matches fit' : ''].filter(Boolean).join(' \u00b7 ') +
+            '. Worked by the company calculator on the match\u2019s item price. It becomes the row\u2019s cost only when the photos are confirmed: press <b>Same product</b> under the match above.</div></div>' : '');
       } else {
         h += '<table class="hi-mini"><thead><tr><th style="text-align:left"></th><th>CPC</th><th>General ' + gr + '%</th></tr></thead><tbody>' +
           '<tr style="color:var(--text-3)"><td style="text-align:left">Their price</td><td colspan="2">' + theirTxt + '</td></tr>' +
@@ -1252,6 +1293,9 @@
         h += '<details class="hi-fold"><summary>Leads from our own accounts: products we source that read like this one (' + sup.matches.length + ') \u2014 never costed</summary>' +
           sup.matches.map(function (m) { return '<div style="font-size:12px;margin:3px 0">' + (m.kind === 'fleet' ? '<span class="hi-pill ok">' + esc(m.account || 'fleet') + ' \u00b7 ' + esc(m.item_id) + (m.d28 ? ' \u00b7 ' + m.d28 + ' sold/28d' : '') + '</span>' : '<span class="hi-pill">hunt ' + esc(m.hunt_id) + '</span>') + ' ' + esc(m.title) + ' <span class="hi-hint" style="margin:0;display:inline">(' + m.sim + '% alike)</span> \u2192 <a class="hu-link" href="' + hiA(m.url) + '" target="_blank" rel="noopener noreferrer">link ' + m.slot + '</a>' + (m.price ? ' \u00b7 ' + esc(m.price) : '') + (m.state ? ' \u00b7 ' + esc(m.state) : '') + '</div>'; }).join('') + '</details>';
       }
+      /* 28 Dec 2026 (owner: "under every product, all its marketing data: the demand, Terapeak, the competitors"): the
+         Product Hunt page's own decision brief, from the copies the night keeps; drawn by hiMkDraw below */
+      h += '<div class="hi-card hi-mkt"><div class="k">Market data \u2014 Terapeak, this listing\u2019s own sales, the competition ' + hiInfo('Where this comes from', 'The same decision brief the Product Hunt page draws: Terapeak for the keyword (30 days, 90 days, 2 years), this listing\u2019s own sales from eBay\u2019s purchase history, where the product is in its life, how crowded the keyword is, and what each way to sell would leave. A reading up to a day old is shown at once; an older one is read again while you look, and the night reads the Opportunities rows ahead (00:10 to 06:50 UK). It costs no eBay call.') + '</div><div id="hiMkMsg_' + hiA(id) + '"></div><div id="hiMkHost_' + hiA(id) + '"></div></div>';
       if (sup.our_match) h += '<div class="hi-gate" style="margin-top:6px">We already sell this: ' + esc(sup.our_account || '') + ' \u00b7 ' + esc(sup.our_match) + ' \u00b7 "' + esc(sup.our_title || '') + '"' + (sup.our_d28 ? ' \u00b7 ' + sup.our_d28 + ' sold in 28 days' : '') + ' \u2014 a Duplicated-department hunt at most.</div>';
       el2.innerHTML = h;
       var hb = el2.querySelector('[data-dhunt]'); if (hb) hb.onclick = function () { hiFinalise(id, hb); };
@@ -1261,7 +1305,92 @@
       el2.querySelectorAll('[data-dsell]').forEach(function (b) {
         b.onclick = function () { var what = b.getAttribute('data-dsell'); hiSellerAct(sname, what === 'watch' ? 'watch' : '', what === 'mine', b, function () { if (what === 'mine') { HI.win = null; hiLoadWin(true); } }); };
       });
+      hiMkLoad(id, sc.proven ? sc.cost : 0, false);
+      if (!d.pic_at && !idn.length) hiNowSearch(id);
     }).catch(function (e) { var el3 = $('hiDet_' + id); if (el3) el3.innerHTML = '<div class="hi-hint">Could not load: ' + esc(e.message) + '</div>'; });
+  }
+
+  /* ---------- a row that was never searched by picture is searched the moment it is opened ---------- */
+  function hiNowText(id) {
+    var nw = HI.now[id] || null;
+    if (nw && !nw.done) return '<span class="spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Searching AliExpress by this photo now. The finds land here in about 20 seconds.';
+    return nw && nw.note ? esc(nw.note) : 'Its AliExpress search by picture starts now.';
+  }
+  function hiNowSearch(id) {
+    id = String(id);
+    var nw = HI.now[id];
+    if (nw && (!nw.done || Date.now() - nw.at < 300000)) return;   /* at work, or tried in the last five minutes */
+    HI.now[id] = { at: Date.now(), done: 0, note: '' };
+    var sp = $('hiNow_' + id); if (sp) sp.innerHTML = hiNowText(id);
+    api('hiSupNow', { item_id: id }).then(function (r) {
+      r = r || {};
+      var note = r.searched ? '' : r.already ? '' : r.no_photo ? 'eBay gave no photo for this listing, so it cannot be searched by picture.' : r.off ? 'The AliExpress connection is not signed in, so no picture search can run. Management can connect it on the AliExpress connection page.'
+        : r.held ? 'AliExpress has asked for a short pause. The search runs by itself in the next round.' : r.busy ? 'This listing is being searched now by someone else. Open the row again in a minute.' : 'AliExpress did not answer this time. The next round tries it again.';
+      HI.now[id] = { at: Date.now(), done: 1, note: note };
+      if ((r.searched || r.already) && HI.open[id] && $('hiDet_' + id)) { hiLoadDetail(id, true); return; }
+      var sp2 = $('hiNow_' + id); if (sp2) sp2.innerHTML = hiNowText(id);
+    }, function (e) {
+      HI.now[id] = { at: Date.now(), done: 1, note: 'The picture search could not be started (' + hiS(e && e.message).slice(0, 90) + '). The next round tries it again.' };
+      var sp3 = $('hiNow_' + id); if (sp3) sp3.innerHTML = hiNowText(id);
+    });
+  }
+
+  /* ---------- the market data of the open row: the Product Hunt page's own brief (window.HB_PANE in view-hunting.js) ---------- */
+  function hiMkWaiting(d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err))); }
+  function hiMkDraw(id) {
+    var host = $('hiMkHost_' + id), msg = $('hiMkMsg_' + id), b = HI.mk[id] || {}, ans = b.ans || null, d = ans && ans.brief;
+    if (!host || !msg) return;
+    var retry = function () { var rb = msg.querySelector('[data-mkretry]'); if (rb) rb.onclick = function () { delete HI.mk[id]; hiMkLoad(id, b.cost || 0, false); }; };
+    if (!d) {
+      host.innerHTML = '';
+      if (b.loading && !b.err) { msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0"><span class="spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Fetching the market data kept for this product\u2026</div>'; return; }
+      msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0;color:var(--warn)">' + (b.err ? 'The market data could not be fetched: ' + esc(b.err) + '.' : esc((ans && hiS(ans.note)) || 'No market data came back.')) + ' <button type="button" class="minibtn" data-mkretry="1" style="margin-left:6px">Try again</button></div>';
+      retry(); return;
+    }
+    var on = b.until > Date.now(), wait = hiMkWaiting(d), fresh = !!b.fresh && on;
+    var facts = [ans.keyword ? 'Keyword read on Terapeak: <b style="color:var(--text)">\u201c' + esc(ans.keyword) + '\u201d</b>' : '', ans.tp_at ? 'Terapeak read ' + esc(hiAgo(ans.tp_at)) : 'Terapeak not read yet', ans.hist_at ? 'this listing\u2019s own sales read ' + esc(hiAgo(ans.hist_at)) : 'this listing\u2019s own sales not read yet'].filter(Boolean).join(' \u00b7 ');
+    var state = ans.lane ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">' + esc(ans.lane) + (ans.tp_at || ans.hist_at ? ' What is shown is the reading kept from before.' : '') + '</div>'
+      : (wait || fresh) && on ? '<div class="hi-hint" style="margin:4px 0 0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>' + (wait ? 'The rest is being read on Terapeak now and lands here by itself, usually inside a minute.' : 'A fresh reading is on its way and replaces this one by itself.') + '</div>'
+      : wait ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The reading did not arrive in five minutes. <button type="button" class="minibtn" data-mkretry="1" style="margin-left:6px">Read it again</button></div>' : '';
+    msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0">' + facts + '</div>' + state + (b.err ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The last look did not answer (' + esc(b.err) + '). This is the reading before it.</div>' : '');
+    retry();
+    if (!window.HB_PANE || typeof window.HB_PANE.draw !== 'function') { host.innerHTML = '<div class="hi-hint">The decision brief cannot be drawn on this screen. Press Finalise &amp; hunt to see it on the Product Hunt page.</div>'; return; }
+    try {
+      window.HB_PANE.draw(host, d, { period: b.period || 'r90', col: b.col || '',
+        onPeriod: function (p) { b.period = p; hiMkDraw(id); },
+        onCol: function (c) { b.col = c; hiMkDraw(id); },
+        onPct: function (n) { b.pct = Number(n) || 5; hiMkLoad(id, b.cost || 0, true); } });
+    } catch (e) { host.innerHTML = '<div class="hi-hint" style="color:var(--warn)">The decision brief could not be drawn. The rest of this row still works.</div>'; }
+  }
+  /* again = the page looking once more for a read that is on its way (it queues nothing) */
+  function hiMkLoad(id, cost, again) {
+    id = String(id);
+    var b = HI.mk[id] || (HI.mk[id] = { ans: null, err: '', loading: false, until: 0, seq: 0, period: 'r90', col: '', pct: 5, cost: 0, fresh: 0, t: 0 });
+    if (Number(cost) > 0) b.cost = Number(cost);
+    /* the detail was drawn again (the list repaints): what is already here is shown at once, and a look that is on its way is left alone */
+    if (!again && b.ans && Date.now() - b.at < 600000) { hiMkDraw(id); if (b.t || b.loading) return; if (!(hiMkWaiting(b.ans.brief) || b.fresh) || b.until < Date.now()) return; }
+    var seq = ++b.seq, poll = !!again && !!b.ans;
+    if (!poll && (!b.first || Date.now() - b.first > 600000)) { b.until = Date.now() + 300000; b.first = Date.now(); }   /* a read on its way is looked for over five minutes, then no longer */
+    clearTimeout(b.t); b.t = 0; b.loading = true; if (!again) b.err = '';
+    hiMkDraw(id);
+    api('hiMarket', { item_id: id, cost: b.cost || '', sale_pct: b.pct, poll: poll ? 1 : 0 }).then(function (ans) {
+      if (seq !== b.seq) return;
+      ans = ans || {};
+      /* a fresh read was asked for behind a kept copy: it has landed when either reading time moves */
+      if (!poll) { b.fresh = ans.asked && ans.brief && !hiMkWaiting(ans.brief) ? 1 : 0; b.was = hiS(ans.tp_at) + '|' + hiS(ans.hist_at); }
+      else if (b.fresh && hiS(ans.tp_at) + '|' + hiS(ans.hist_at) !== b.was) b.fresh = 0;
+      b.loading = false; b.err = ''; b.ans = ans; b.at = Date.now();
+    }, function (e) {
+      if (seq !== b.seq) return;
+      b.loading = false; b.err = hiS(e && e.message) || 'no answer';
+    }).then(function () {
+      if (seq !== b.seq) return;
+      hiMkDraw(id);
+      var d = b.ans && b.ans.brief;
+      if (HI.open[id] && $('hiMkHost_' + id) && b.until > Date.now() && (!d || hiMkWaiting(d) || b.fresh) && !(b.ans && b.ans.lane)) {
+        b.t = setTimeout(function () { b.t = 0; if (HI.open[id] && $('hiMkHost_' + id)) hiMkLoad(id, b.cost, true); }, document.hidden ? 20000 : Date.now() - b.first < 60000 ? 4000 : 8000);
+      }
+    });
   }
 
   /* Terapeak for one keyword: the figures, then the five graphs (30 d, 60 d, 90 d, 12 months, 2 years) — click opens */

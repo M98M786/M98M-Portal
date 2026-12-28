@@ -746,7 +746,7 @@ function apiRetrySingly(batch){
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
 var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
-  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote',
+  'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
   'lhDesk','lhBrief','lhDecide','lhSupplierSave','aeLive',
   /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
@@ -773,13 +773,13 @@ var ENGINE_MISSING = {};
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
 var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
-  'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','supFillRun','supSwap','huntAutofill','hiResearch',
+  'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget',
   'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -983,7 +983,7 @@ function engineCall(action, payload, timeoutMs){
    list for its first try; none of the three older names is Engine-only, so nothing else changes. */
 /* 27 Dec 2026: mkBoard reads every running promotion of an account from eBay on its first call (KV keeps it 15 minutes);
    mkMarket finds a listing's best competitor on its first call (about ten eBay reads). Both are reads and wait here. */
-var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
+var ENGINE_PATIENT = { myCheckpointsEngine: 12000, mySignalsEngine: 8000, myTasksEngine: 8000, lhBrief: 25000, mkBoard: 90000, mkMarket: 30000, hiMarket: 20000, aeTest: 60000, abbTest: 60000, huntSuppliers: 30000, aeLive: 30000 };   /* 28 Dec: aeTest asks AliExpress up to four things in turn */
 function engineApi(action, payload, engineOnly){
   var isWrite = ENGINE_WRITE_ACTIONS.indexOf(action) >= 0;
   /* Engine-ONLY actions (the ENGINE_ACTIONS list) get a patient first try and NEVER detour
@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1737';
+var BUILD = '20261228-1740';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -28043,7 +28043,7 @@ VIEWS.dashboard = {
   var HI_ROLES = ['Product Hunter', 'Team Lead', 'Ops Head', 'Management'];
   var HI_MGMT = ['Management', 'Ops Head', 'Team Lead'];
   var HI_OWNER = ['Management', 'Ops Head'];
-  var HI = { preset: 'general', tab: 'opps', view: 'win', data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {} };
+  var HI = { preset: 'general', tab: 'opps', view: 'win', data: null, f: { status: 'all', score: 0, kw: '', q: '', sup: 'all', c: {} }, watch: 'stock', open: {}, busy: {}, mk: {}, now: {} };
 
   VIEW_CSS.push(
     '.hi-tiles{display:grid;gap:11px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:12px 0 14px}' +
@@ -28130,6 +28130,8 @@ VIEWS.dashboard = {
     '.hi-ptbl .hi-acts,.hi-ftbl .hi-acts{flex-direction:column;gap:4px}.hi-ptbl .hi-acts .minibtn,.hi-ftbl .hi-acts .minibtn{white-space:normal;width:100%;padding:4px 4px;line-height:1.25;font-size:10.5px}' +
     '.hi-m{display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.5}.hi-m span{color:var(--text-3);font-weight:700}.hi-m b{font-variant-numeric:tabular-nums}.hi-m.on span{color:var(--gold-a)}' +
     '.hi-cap{font-size:11px;color:var(--text-2);font-weight:700;margin-top:3px}.hi-cap b{color:var(--text)}' +
+    '.hi-mb{border:1px dashed var(--gold-line);border-radius:8px;padding:4px 7px;margin-top:4px}.hi-mb .t{font-size:10px;line-height:1.3;color:var(--text-3);font-weight:800;margin-bottom:2px}' +
+    '.hi-mkt{margin-top:10px}.hi-mkt .hb{margin-top:8px}' +
     /* 26 Dec 2026: the profit at both ends of our price band, side by side; the day's growth beside a figure; a stopped part */
     '.hi-lad{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 6px;font-size:11.5px;line-height:1.5;align-items:baseline;margin-top:2px}.hi-lad span{color:var(--text-3);font-weight:700;text-align:left}.hi-lad .c{font-size:10px}.hi-lad .p{text-align:right;font-size:10.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad .l.on{color:var(--gold-a)}' +
     '.hi-up{display:inline-block;margin-left:7px;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);vertical-align:middle}' +
@@ -28429,11 +28431,12 @@ VIEWS.dashboard = {
       stat('gold', has ? hiInt((d.rows || []).filter(hiReady).length) : '\u2026', 'ready to hunt', 'ready', 'identical supplier proven, \u00a3' + hiMinProfit() + '+ actual profit at our price, no violation flag, not hunted or skipped yet \u2014 best profit at the lower price first') +
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners', 'win', (b.win15 || (w || {}).win15 || 30) + ' sold in 15 days or ' + (b.win30 || (w || {}).win30 || 60) + ' in 30, from sellers under the big-store ceiling') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising', 'rising', 'listed under 30 days ago and already on the winning pace') +
-      stat('', has ? hiInt(b.rows) : '\u2026', 'selling products', 'all', 'every UK listing on the board: ' + (b.board_sold || 5) + '+ sold, not ours', has ? b.new_24h : 0) +
+      stat('', has ? hiInt(Number((d.counts || {}).selling) > 0 ? d.counts.selling : b.rows) : '\u2026', 'selling products', 'all', 'every UK listing that sells (' + (b.board_sold || 5) + '+ sold), not ours. The list below shows the best ' + hiInt(b.rows) + ' of them: the proven ones first, then by how they sell', has ? (Number((d.counts || {}).selling_24h) > 0 ? d.counts.selling_24h : b.new_24h) : 0) +
       stat('gold', has ? hiInt(b.identical) : '\u2026', 'identical supplier proven', 'ident', 'the same photo, or confirmed by eye \u2014 only these carry a cost', has ? b.proven_24h : 0) +
       stat('ok', has ? hiInt(b.profit_ok) : '\u2026', 'pay \u00a3' + hiMinProfit() + '+ at our price', 'profit', 'proven supplier and actual profit at the bar by the better route, selling \u00a3' + up.max + ' above their price') +
       (up.max > up.min ? stat('ok', has ? hiInt(b.pays_lo) : '\u2026', 'pay already at + \u00a3' + up.min, 'paylo', 'the strongest: the bar is reached at the bottom of our price band, only \u00a3' + up.min + ' above their price') : '') +
       stat('', has ? hiInt(b.ideas) : '\u2026', 'ideas \u00a3' + hiIdeaProfit() + '\u2013\u00a3' + hiMinProfit(), 'idea', 'proven supplier, actual profit under the bar at our price, demand proven') +
+      stat('', has ? hiInt(b.maybe_pays) : '\u2026', 'would pay if the picture match is confirmed', 'maybe', 'no supplier proven yet, and the cheapest picture match that delivers to the UK would leave \u00a3' + hiMinProfit() + '+ at our price if it is the same product. ' + (has ? hiInt(b.maybe_n) : '\u2026') + ' rows have such a match. Open one and press Same product or Not the same.') +
       stat('', has ? hiInt(pl.pictured_24h) : '\u2026', 'picture searches in 24 h', '', (has ? hiInt(pl.waiting) : '\u2026') + ' selling listings queued for their AliExpress search by picture') +
       (ev ? stat(ev.stage === 'hunt now' ? 'ok' : ev.stage === 'list now' ? 'warn' : '', ev.days_left + ' d', esc(ev.name), 'seasons', ev.stage + ' \u00b7 live by ' + hiDate(ev.live_by)) : '') +
       (sup ? stat('warn', sup.days_left + ' d', 'Chinese New Year', 'seasons', 'suppliers close: check stock') : '');
@@ -28450,6 +28453,7 @@ VIEWS.dashboard = {
         else if (go === 'paylo') { HI.view = 'all'; HI.f.c.paylo = 1; }
         else if (go === 'ready') { HI.view = 'all'; HI.f.c.ready = 1; HI_SORT.opps = { k: 'plo', dir: -1 }; }
         else if (go === 'idea') { HI.view = 'all'; HI.f.c.idea = 1; }
+        else if (go === 'maybe') { HI.view = 'all'; HI.f.c.maybe = 1; }
         HI_N = 60;
         var ob = document.querySelector('[data-hdtab="opps"]');
         if (HI.tab !== 'opps' && ob) ob.click(); else if ($('hiBody')) hiPaintOpps($('hiBody'));
@@ -28476,6 +28480,10 @@ VIEWS.dashboard = {
         ' \u00b7 AliExpress calls today: ' + hiInt(s.ae.calls) + ', ' + hiInt(s.ae.refused) + ' refused for coming too fast (asked again)' + (s.ae.hold ? ' \u00b7 <span style="color:var(--bad)">AliExpress has paused the reads until ' + esc(hiClock(s.ae.hold)) + '</span>' : s.ae.slow ? ' \u00b7 going at half speed until ' + esc(hiClock(s.ae.slow)) + ', after a pause by AliExpress' : '') +
         (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a minute</span>' + [0, 2, 4, 6, 8].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.ae.pace) === n ? ' on' : '') + '" data-pace="' + n + '">' + (n === 0 ? 'Rest' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
       (s.api ? li('AliExpress connection:', 'last round ' + esc(hiAgo(s.api.at)) + ': ' + hiInt(s.api.searched) + ' listing(s) searched by photo, ' + hiInt(s.api.proven) + ' with an identical supplier, ' + hiInt(s.api.reread) + ' supplier(s) read again' + (Number(s.api.unanswered) > 0 ? ', ' + hiInt(s.api.unanswered) + ' not answered' : '')) : li('AliExpress on the office PC:', s.guest ? (s.guest.v === '1' ? '<span style="color:var(--bad)">signed OUT</span> when it last read (' + esc(hiAgo(s.guest.at)) + '): prices read are a guest\u2019s prices. Sign in to AliExpress in that Chrome.' : 'signed in when it last read (' + esc(hiAgo(s.guest.at)) + ')') : 'not known yet \u2014 said by the next picture search')) +
+      (s.night ? li('Market data read ahead by night:', (s.night.set > 0 ? 'up to ' + hiInt(s.night.set) + ' listings a night, 00:10 to 06:50 UK' : '<span style="color:var(--bad)">off</span>') + ' \u00b7 ' + hiInt(s.night.last) + ' queued in the last 24 hours' + (s.night.waiting ? ', ' + hiInt(s.night.waiting) + ' waiting for the Terapeak reader' : '') +
+        hiInfo('What this is', 'Terapeak and the listing\u2019s own sales history are read ahead for the Opportunities rows, then for the competitors already found for our own listings, then for the rest of what sells, so the market data under a row shows at once. A market read in the last three days is not read again. It costs no eBay call; the reads run on the Claude plan signed in on the office PC, like every Terapeak read.') +
+        (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a night</span>' + [0, 60, 150, 300, 600].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.night.set) === n ? ' on' : '') + '" data-night="' + n + '">' + (n === 0 ? 'Off' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
+      (s.bulk ? li('eBay\u2019s read of twenty listings in one call:', (s.bulk.ok ? 'answered ' + hiInt(s.bulk.items) + ' of ' + hiInt(s.bulk.asked) + ' listings, ' + hiInt(s.bulk.with_sold) + ' with a sold count' : 'refused' + (s.bulk.status ? ' (' + esc(String(s.bulk.status)) + ')' : '') + ': ' + esc(s.bulk.error || '')) + ' \u00b7 asked ' + esc(hiAgo(s.bulk.at))) : '') +
       li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) +
       li('eBay fee page:', s.fees ? 'compared ' + esc(hiAgo(s.fees.at)) + ' \u2014 ' + esc(s.fees.note) : 'no comparison filed yet') + '</ul>';
   }
@@ -28484,6 +28492,13 @@ VIEWS.dashboard = {
   function hiStatusPaint(s) {
     var el = $('hiStatusBody'); if (!el) return;
     el.innerHTML = hiStatusHtml(s);
+    el.querySelectorAll('[data-night]').forEach(function (b) {
+      b.onclick = function () {
+        var n = Number(b.getAttribute('data-night'));
+        api('hiNightSet', { n: n }).then(function () { toast(n ? 'The night reads ' + n + ' markets ahead, from tonight' : 'The night\u2019s market pre-read is off'); return api('hiStatus', {}); })
+          .then(function (s2) { hiStatusPaint(s2); HI.live = s2; hiPaintLive(); }).catch(function (e) { toast('Could not change it: ' + e.message); });
+      };
+    });
     el.querySelectorAll('[data-pace]').forEach(function (b) {
       b.onclick = function () {
         var n = Number(b.getAttribute('data-pace'));
@@ -28562,7 +28577,7 @@ VIEWS.dashboard = {
     if (open) return;   /* an open status box is not redrawn under the reader */
     setHTML('hiTiles', '<div class="hi-tiles">' +
       '<div class="hi-tile gold"><span class="k">UK listings tracked</span><b>' + hiInt(c.n) + '</b><span class="s">' + hiInt(c.read_n) + ' with a sold count \u00b7 ' + hiInt(c.ours) + ' ours (hidden)</span></div>' +
-      '<div class="hi-tile ok"><span class="k">Identical supplier proven</span><b>' + hiInt(br.identical) + '</b><span class="s">of ' + hiInt(br.rows) + ' selling products shown</span></div>' +
+      '<div class="hi-tile ok"><span class="k">Identical supplier proven</span><b>' + hiInt(br.identical) + '</b><span class="s">of the ' + hiInt(br.rows) + ' shown \u00b7 ' + hiInt(Number(c.selling) > 0 ? c.selling : br.rows) + ' sell in all</span></div>' +
       '<div class="hi-tile"><span class="k">Waiting for the picture search</span><b>' + hiInt(pl.waiting) + '</b><span class="s">' + hiInt(pl.pictured_24h) + ' searched in 24 h</span></div>' +
       '<div class="hi-tile"><span class="k">Shortlisted \u00b7 hunted</span><b>' + hiInt(c.shortlisted) + ' \u00b7 ' + hiInt(c.hunted) + '</b><span class="s">your picks, and the hunts made</span></div>' +
       '<div class="hi-tile"><span class="k">Keywords</span><b>' + active + '</b><span class="s">' + (kws.length - active) + ' paused</span></div>' +
@@ -28671,11 +28686,20 @@ VIEWS.dashboard = {
       '<div><a class="hu-link" href="' + hiA(b.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(b.price_gbp) + '</span></a>' +
       '<div class="hi-hint" style="margin:0">' + [b.rating ? b.rating + '\u2605' : '', b.sold ? hiInt(b.sold) + ' sold' : '', b.choice ? 'Choice' : ''].filter(Boolean).join(' \u00b7 ') + '</div></div></div>' +
       '<div style="margin:4px 0 0">' + hiMatchPill(b) + ((s.reader || []).length > 1 ? '<span class="hi-hint" style="margin:0 0 0 5px;display:inline">+' + (s.reader.length - 1) + ' more identical</span>' : '') + '</div>';
-    var l = (s.lead || [])[0], m = (s.matches || [])[0];
+    var l = (s.lead || [])[0], m = (s.matches || [])[0], mb = r.maybe || null, nw = HI.now[r.item_id] || null;
+    /* 28 Dec 2026 (owner: "I do not want rows that say their picture search is queued"): a row not searched yet is
+       searched the moment it is opened, and the rounds now take the rows of this list first */
+    var ran = '<div class="hi-hint" style="margin:2px 0 0">' + (r.pic_at ? 'picture search ran ' + esc(hiAgo(r.pic_at)) : nw && !nw.done ? 'searching AliExpress by its photo now\u2026' : nw && nw.note ? esc(nw.note) : 'not searched by picture yet \u00b7 open the row and it is searched at once') + '</div>';
+    /* the cheapest picture match that fits (delivers to the UK, the same pack): shown with its price, never as proven */
+    if (mb) return '<div class="hi-sup">' + (mb.img ? '<a href="' + hiA(mb.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(mb.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '') +
+      '<div><a class="hu-link" href="' + hiA(mb.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(mb.cost) + '</span></a>' +
+      '<div class="hi-hint" style="margin:0">' + [mb.rating ? mb.rating + '\u2605' : '', mb.sold ? hiInt(mb.sold) + ' sold' : '', mb.delivery ? esc(String(mb.delivery).slice(0, 42)) : ''].filter(Boolean).join(' \u00b7 ') + '</div></div></div>' +
+      '<div style="margin:4px 0 0"><span class="hi-pill warn" title="found on AliExpress by the listing\u2019s photo and not yet confirmed as the same product. It gives no cost and no profit until the photo check or a person confirms it: open the row and press Same product or Not the same.">Picture match \u00b7 not confirmed</span>' +
+      (mb.n > 1 ? '<span class="hi-hint" style="margin:0 0 0 5px;display:inline">+' + (mb.n - 1) + ' more</span>' : '') + '</div>' + ran;
     return '<span class="hi-pill" title="only the identical product gives a cost \u2014 nothing else is costed">No identical supplier yet</span>' +
       (l ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(l.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(l.price_gbp) + '</span></a> \u00b7 ' + (l.match === 'check' ? 'picture match, to check by eye' : l.match === 'close' ? 'look-alike' : 'found by words') + '</div>'
         : m ? '<div class="hi-hint" style="margin:3px 0 0">lead: <a class="hu-link" href="' + hiA(m.url) + '" target="_blank" rel="noopener noreferrer">a supplier we use</a> for a similar product</div>' : '') +
-      '<div class="hi-hint" style="margin:2px 0 0">' + (r.pic_at ? 'picture search ran ' + esc(hiAgo(r.pic_at)) : 'picture search queued') + '</div>';
+      ran;
   }
   /* the supplier's cost and the ACTUAL profit by both routes, the way the hunters' calculator ends its sum.
      26 Dec 2026 (owner: "we never play below the competitor: \u00a32 to \u00a33 higher — then see whether we are
@@ -28691,6 +28715,15 @@ VIEWS.dashboard = {
   }
   function hiMoneyCell(r) {
     var sc = r.sc || {}, px = sc.px || null, ld = sc.ladder || null;
+    /* 28 Dec 2026 (owner: "take the lowest-priced picture matches that meet our criteria, work the calculations on them and
+       present them"): the sum the row WOULD have if its cheapest fitting picture match is the same product. It stands in
+       a dashed box under its own heading, in plain figures, and is counted nowhere as a product that pays. */
+    var mb = r.maybe || null;
+    if (!sc.proven && mb && px) return '<div class="hi-mb" title="worked by the company calculator at the cost of the cheapest picture match that delivers to the UK and sells the same pack. Not a proven supplier: confirm the match first (open the row)."><div class="t">If the picture match is the same product</div>' +
+      '<div class="hi-m"><span>AliExpress</span><b>' + hiGbp(mb.cost) + '</b></div>' +
+      (px.hi > px.lo ? '<div class="hi-m"><span>at ' + hiGbp(px.lo) + '</span><b>' + hiGbp(mb.lo) + '</b></div>' : '') +
+      '<div class="hi-m"><span>at ' + hiGbp(px.hi) + '</span><b>' + hiGbp(mb.profit) + '</b></div>' +
+      '<div class="hi-hint" style="margin:0;text-align:right">' + (mb.route === 'general' ? 'General' : 'CPC') + ' is the better route \u00b7 ' + (mb.pays === 'lo' || mb.pays === 'hi' ? 'reaches \u00a3' + hiMinProfit() : mb.pays === 'idea' ? 'between \u00a3' + hiIdeaProfit() + ' and \u00a3' + hiMinProfit() : 'under \u00a3' + hiIdeaProfit()) + '</div></div>';
     if (!sc.proven) return '<span class="hi-hint" style="margin:0">' + ((r.sup || {}).pack_check ? 'no cost yet: the supplier\u2019s price is not for the same pack' : 'no cost until the identical supplier is proven') + '</span>' +
       (sc.cost_cap > 0 ? '<div class="hi-cap" title="what the supplier may cost at most, delivered, for \u00a3' + hiMinProfit() + ' actual profit by the better route' + (px ? ', selling at ' + hiGbp(px.hi) + ' (their price + \u00a3' + px.up_max + ')' : '') + '">supplier up to <b>' + hiGbp(sc.cost_cap) + '</b>' + (px && px.hi > px.their ? '<div class="hi-hint" style="margin:0">selling at ' + hiGbp(px.hi) + '</div>' : '') + '</div>' : '');
     var h = '<div class="hi-m"><span>AliExpress</span><b>' + hiGbp(sc.cost) + '</b></div>' +
@@ -28874,6 +28907,7 @@ VIEWS.dashboard = {
     ['ident', 'Supplier proven', function (r) { return hiSupRank(r) <= 1; }],
     ['await', 'Awaiting supplier', function (r) { return hiSupRank(r) >= 2; }],
     ['eye', 'Picture match to check', function (r) { return hiSupRank(r) === 2; }],
+    ['maybe', 'Match would pay', function (r) { return !!(r.maybe && (r.maybe.pays === 'lo' || r.maybe.pays === 'hi')); }],
     /* 26 Dec 2026 (owner: "make decision making easier"): one box for what can be hunted now — the identical supplier
        proven for the pack the listing sells, the profit bar reached at our price, no violation flag, not decided yet */
     ['ready', 'Ready to hunt', hiReady],
@@ -29127,7 +29161,7 @@ VIEWS.dashboard = {
     var lead = (d.reader || []).filter(function (r) { return (r.match === 'check' || r.match === 'close' || r.match === 'title') && r.ship_uk !== 0 && Number(r.price_gbp) > 0; });
     hiPools().forEach(function (rows) { rows.forEach(function (r) {
       if (r.item_id !== id) return;
-      r.sc = sc; r.score = sc.score; r.complete = !!sc.proven; r.ds = d.ds || r.ds; r.win = d.win || r.win;
+      r.sc = sc; r.score = sc.score; r.complete = !!sc.proven; r.ds = d.ds || r.ds; r.win = d.win || r.win; r.maybe = d.maybe || null; if (d.pic_at) r.pic_at = d.pic_at;
       r.sup = Object.assign({}, r.sup || {}, { reader: idn.slice(0, 3), lead: lead.slice(0, 2), identical: idn.length, pack_check: (!sc.proven && idn.some(function (x) { return x.pack; })) ? 1 : 0 });
     }); });
   }
@@ -29154,6 +29188,7 @@ VIEWS.dashboard = {
         val('Their price', theirTxt) + (px && S > price ? val('Our price', band ? hiGbp(px.lo) + '\u2013' + hiGbp(px.hi) : hiGbp(S)) : '') + val('Sold', hiInt(c.sold)) + val('15 / 30 days', (w.s30 >= 0 ? hiInt(w.s15) + ' / ' + hiInt(w.s30) : '\u2014')) + val('Pace', (w.pace >= 0 ? Number(w.pace).toFixed(1) + ' a day' : '\u2014')) +
         val('Listed', (age != null ? age + ' d' : '\u2014')) + val('Seller', esc(c.seller || '\u2014')) +
         val('AliExpress cost', sc.proven ? hiGbp(sc.cost) : 'not proven') +
+        (!sc.proven && d.maybe ? val('If the picture match is the same', hiGbp(d.maybe.cost) + ' \u2192 ' + hiGbp(d.maybe.profit) + (S > price ? ' at ' + hiGbp(S) : '')) : '') +
         val('Profit CPC' + (S > price ? ' at ' + hiGbp(S) : ''), sc.proven ? '<span style="color:' + hiProfitCol(sc.p_cpc) + '">' + hiGbp(sc.p_cpc) + '</span>' : '\u2014') +
         val('Profit General' + (S > price ? ' at ' + hiGbp(S) : ''), sc.proven ? '<span style="color:' + hiProfitCol(sc.p_gen) + '">' + hiGbp(sc.p_gen) + '</span>' : '\u2014') +
         val('Score', String(sc.score)) +
@@ -29175,7 +29210,7 @@ VIEWS.dashboard = {
       h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. Only these two give a cost. <b>Picture match \u00b7 to check</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree: the likeliest supplier, but a lead. A <b>lead</b> (a picture match, a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. <b>Pack size to check</b> = the listing sells a pack the supplier\u2019s page does not name, so its price gives no cost. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
         '<div class="hi-shot me"><div class="h">eBay listing</div>' + (c.image ? '<a href="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l1600.')) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(String(c.image).replace(/s-l\d+\./, 's-l500.')) + '" alt="" loading="lazy"></a>' : '') + '<b>' + hiGbp(price) + '</b> \u00b7 ' + hiInt(c.sold) + ' sold<br><span style="color:var(--text-3)">' + esc(c.seller || '') + '</span></div>' +
         idn.slice(0, 4).map(shot).join('') +
-        (!idn.length ? '<div class="hi-hint" style="max-width:300px;margin:0;align-self:center"><b style="color:var(--text)">No identical supplier proven yet.</b><br>' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + '.' : 'Its AliExpress search by picture is queued \u2014 shortlist it to send it first.') + '</div>' : '') +
+        (!idn.length ? '<div class="hi-hint" style="max-width:300px;margin:0;align-self:center"><b style="color:var(--text)">No identical supplier proven yet.</b><br>' + (d.pic_at ? 'The picture search ran ' + esc(hiAgo(d.pic_at)) + '.' : '<span id="hiNow_' + hiA(id) + '">' + hiNowText(id) + '</span>') + '</div>' : '') +
         (leads.length ? '<div class="hi-leadsep">Leads to check \u2014 not costed</div>' + leads.slice(0, 4).map(shot).join('') : '') +
         '</div>' + (diff.length ? '<div class="hi-hint">' + diff.length + ' other page(s) were a different product and are left out.</div>' : '') + '</div>';
 
@@ -29185,7 +29220,13 @@ VIEWS.dashboard = {
       h += '<div class="hi-card"><div class="k">Profit \u2014 by the company calculator</div>';
       if (!sc.proven) {
         h += '<div class="hi-sum"><div class="r"><span>Their price</span><b>' + theirTxt + '</b></div>' + (S > price ? '<div class="r"><span>Our price (theirs + \u00a3' + px.up_min + (band ? ' to + \u00a3' + px.up_max : '') + ')</span><b>' + (band ? hiGbp(px.lo) + ' to ' + hiGbp(px.hi) : hiGbp(S)) + '</b></div>' : '') + '<div class="r"><span>AliExpress cost</span><b>not proven yet</b></div></div>' +
-          '<div class="hi-hint">A cost and a profit are worked only from the identical product. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit selling at ' + hiGbp(S) + ' the supplier may cost at most <b style="color:var(--text)">' + hiGbp(sc.cost_cap) + '</b> delivered.' : '') + '</div>';
+          '<div class="hi-hint">A cost and a profit are worked only from the identical product. ' + (sc.cost_cap > 0 ? 'For ' + hiGbp(minP) + ' actual profit selling at ' + hiGbp(S) + ' the supplier may cost at most <b style="color:var(--text)">' + hiGbp(sc.cost_cap) + '</b> delivered.' : '') + '</div>' +
+          (d.maybe ? '<div class="hi-mb" style="margin-top:8px"><div class="t">If the picture match is the same product \u00b7 not confirmed yet</div>' +
+            '<div class="hi-m"><span><a class="hu-link" href="' + hiA(d.maybe.url) + '" target="_blank" rel="noopener noreferrer">The cheapest match that fits \u2197</a></span><b>' + hiGbp(d.maybe.cost) + '</b></div>' +
+            (band ? '<div class="hi-m"><span>Actual profit at ' + hiGbp(px.lo) + '</span><b>' + hiGbp(d.maybe.lo) + '</b></div>' : '') +
+            '<div class="hi-m"><span>Actual profit at ' + hiGbp(S) + ' \u00b7 ' + (d.maybe.route === 'general' ? 'General' : 'CPC') + '</span><b>' + hiGbp(d.maybe.profit) + '</b></div>' +
+            '<div class="hi-hint" style="margin:4px 0 0">' + [d.maybe.rating ? d.maybe.rating + '\u2605' : '', d.maybe.sold ? hiInt(d.maybe.sold) + ' sold' : '', d.maybe.delivery ? esc(d.maybe.delivery) : '', d.maybe.n > 1 ? d.maybe.n + ' matches fit' : ''].filter(Boolean).join(' \u00b7 ') +
+            '. Worked by the company calculator on the match\u2019s item price. It becomes the row\u2019s cost only when the photos are confirmed: press <b>Same product</b> under the match above.</div></div>' : '');
       } else {
         h += '<table class="hi-mini"><thead><tr><th style="text-align:left"></th><th>CPC</th><th>General ' + gr + '%</th></tr></thead><tbody>' +
           '<tr style="color:var(--text-3)"><td style="text-align:left">Their price</td><td colspan="2">' + theirTxt + '</td></tr>' +
@@ -29265,6 +29306,9 @@ VIEWS.dashboard = {
         h += '<details class="hi-fold"><summary>Leads from our own accounts: products we source that read like this one (' + sup.matches.length + ') \u2014 never costed</summary>' +
           sup.matches.map(function (m) { return '<div style="font-size:12px;margin:3px 0">' + (m.kind === 'fleet' ? '<span class="hi-pill ok">' + esc(m.account || 'fleet') + ' \u00b7 ' + esc(m.item_id) + (m.d28 ? ' \u00b7 ' + m.d28 + ' sold/28d' : '') + '</span>' : '<span class="hi-pill">hunt ' + esc(m.hunt_id) + '</span>') + ' ' + esc(m.title) + ' <span class="hi-hint" style="margin:0;display:inline">(' + m.sim + '% alike)</span> \u2192 <a class="hu-link" href="' + hiA(m.url) + '" target="_blank" rel="noopener noreferrer">link ' + m.slot + '</a>' + (m.price ? ' \u00b7 ' + esc(m.price) : '') + (m.state ? ' \u00b7 ' + esc(m.state) : '') + '</div>'; }).join('') + '</details>';
       }
+      /* 28 Dec 2026 (owner: "under every product, all its marketing data: the demand, Terapeak, the competitors"): the
+         Product Hunt page's own decision brief, from the copies the night keeps; drawn by hiMkDraw below */
+      h += '<div class="hi-card hi-mkt"><div class="k">Market data \u2014 Terapeak, this listing\u2019s own sales, the competition ' + hiInfo('Where this comes from', 'The same decision brief the Product Hunt page draws: Terapeak for the keyword (30 days, 90 days, 2 years), this listing\u2019s own sales from eBay\u2019s purchase history, where the product is in its life, how crowded the keyword is, and what each way to sell would leave. A reading up to a day old is shown at once; an older one is read again while you look, and the night reads the Opportunities rows ahead (00:10 to 06:50 UK). It costs no eBay call.') + '</div><div id="hiMkMsg_' + hiA(id) + '"></div><div id="hiMkHost_' + hiA(id) + '"></div></div>';
       if (sup.our_match) h += '<div class="hi-gate" style="margin-top:6px">We already sell this: ' + esc(sup.our_account || '') + ' \u00b7 ' + esc(sup.our_match) + ' \u00b7 "' + esc(sup.our_title || '') + '"' + (sup.our_d28 ? ' \u00b7 ' + sup.our_d28 + ' sold in 28 days' : '') + ' \u2014 a Duplicated-department hunt at most.</div>';
       el2.innerHTML = h;
       var hb = el2.querySelector('[data-dhunt]'); if (hb) hb.onclick = function () { hiFinalise(id, hb); };
@@ -29274,7 +29318,92 @@ VIEWS.dashboard = {
       el2.querySelectorAll('[data-dsell]').forEach(function (b) {
         b.onclick = function () { var what = b.getAttribute('data-dsell'); hiSellerAct(sname, what === 'watch' ? 'watch' : '', what === 'mine', b, function () { if (what === 'mine') { HI.win = null; hiLoadWin(true); } }); };
       });
+      hiMkLoad(id, sc.proven ? sc.cost : 0, false);
+      if (!d.pic_at && !idn.length) hiNowSearch(id);
     }).catch(function (e) { var el3 = $('hiDet_' + id); if (el3) el3.innerHTML = '<div class="hi-hint">Could not load: ' + esc(e.message) + '</div>'; });
+  }
+
+  /* ---------- a row that was never searched by picture is searched the moment it is opened ---------- */
+  function hiNowText(id) {
+    var nw = HI.now[id] || null;
+    if (nw && !nw.done) return '<span class="spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Searching AliExpress by this photo now. The finds land here in about 20 seconds.';
+    return nw && nw.note ? esc(nw.note) : 'Its AliExpress search by picture starts now.';
+  }
+  function hiNowSearch(id) {
+    id = String(id);
+    var nw = HI.now[id];
+    if (nw && (!nw.done || Date.now() - nw.at < 300000)) return;   /* at work, or tried in the last five minutes */
+    HI.now[id] = { at: Date.now(), done: 0, note: '' };
+    var sp = $('hiNow_' + id); if (sp) sp.innerHTML = hiNowText(id);
+    api('hiSupNow', { item_id: id }).then(function (r) {
+      r = r || {};
+      var note = r.searched ? '' : r.already ? '' : r.no_photo ? 'eBay gave no photo for this listing, so it cannot be searched by picture.' : r.off ? 'The AliExpress connection is not signed in, so no picture search can run. Management can connect it on the AliExpress connection page.'
+        : r.held ? 'AliExpress has asked for a short pause. The search runs by itself in the next round.' : r.busy ? 'This listing is being searched now by someone else. Open the row again in a minute.' : 'AliExpress did not answer this time. The next round tries it again.';
+      HI.now[id] = { at: Date.now(), done: 1, note: note };
+      if ((r.searched || r.already) && HI.open[id] && $('hiDet_' + id)) { hiLoadDetail(id, true); return; }
+      var sp2 = $('hiNow_' + id); if (sp2) sp2.innerHTML = hiNowText(id);
+    }, function (e) {
+      HI.now[id] = { at: Date.now(), done: 1, note: 'The picture search could not be started (' + hiS(e && e.message).slice(0, 90) + '). The next round tries it again.' };
+      var sp3 = $('hiNow_' + id); if (sp3) sp3.innerHTML = hiNowText(id);
+    });
+  }
+
+  /* ---------- the market data of the open row: the Product Hunt page's own brief (window.HB_PANE in view-hunting.js) ---------- */
+  function hiMkWaiting(d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err))); }
+  function hiMkDraw(id) {
+    var host = $('hiMkHost_' + id), msg = $('hiMkMsg_' + id), b = HI.mk[id] || {}, ans = b.ans || null, d = ans && ans.brief;
+    if (!host || !msg) return;
+    var retry = function () { var rb = msg.querySelector('[data-mkretry]'); if (rb) rb.onclick = function () { delete HI.mk[id]; hiMkLoad(id, b.cost || 0, false); }; };
+    if (!d) {
+      host.innerHTML = '';
+      if (b.loading && !b.err) { msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0"><span class="spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Fetching the market data kept for this product\u2026</div>'; return; }
+      msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0;color:var(--warn)">' + (b.err ? 'The market data could not be fetched: ' + esc(b.err) + '.' : esc((ans && hiS(ans.note)) || 'No market data came back.')) + ' <button type="button" class="minibtn" data-mkretry="1" style="margin-left:6px">Try again</button></div>';
+      retry(); return;
+    }
+    var on = b.until > Date.now(), wait = hiMkWaiting(d), fresh = !!b.fresh && on;
+    var facts = [ans.keyword ? 'Keyword read on Terapeak: <b style="color:var(--text)">\u201c' + esc(ans.keyword) + '\u201d</b>' : '', ans.tp_at ? 'Terapeak read ' + esc(hiAgo(ans.tp_at)) : 'Terapeak not read yet', ans.hist_at ? 'this listing\u2019s own sales read ' + esc(hiAgo(ans.hist_at)) : 'this listing\u2019s own sales not read yet'].filter(Boolean).join(' \u00b7 ');
+    var state = ans.lane ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">' + esc(ans.lane) + (ans.tp_at || ans.hist_at ? ' What is shown is the reading kept from before.' : '') + '</div>'
+      : (wait || fresh) && on ? '<div class="hi-hint" style="margin:4px 0 0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>' + (wait ? 'The rest is being read on Terapeak now and lands here by itself, usually inside a minute.' : 'A fresh reading is on its way and replaces this one by itself.') + '</div>'
+      : wait ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The reading did not arrive in five minutes. <button type="button" class="minibtn" data-mkretry="1" style="margin-left:6px">Read it again</button></div>' : '';
+    msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0">' + facts + '</div>' + state + (b.err ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The last look did not answer (' + esc(b.err) + '). This is the reading before it.</div>' : '');
+    retry();
+    if (!window.HB_PANE || typeof window.HB_PANE.draw !== 'function') { host.innerHTML = '<div class="hi-hint">The decision brief cannot be drawn on this screen. Press Finalise &amp; hunt to see it on the Product Hunt page.</div>'; return; }
+    try {
+      window.HB_PANE.draw(host, d, { period: b.period || 'r90', col: b.col || '',
+        onPeriod: function (p) { b.period = p; hiMkDraw(id); },
+        onCol: function (c) { b.col = c; hiMkDraw(id); },
+        onPct: function (n) { b.pct = Number(n) || 5; hiMkLoad(id, b.cost || 0, true); } });
+    } catch (e) { host.innerHTML = '<div class="hi-hint" style="color:var(--warn)">The decision brief could not be drawn. The rest of this row still works.</div>'; }
+  }
+  /* again = the page looking once more for a read that is on its way (it queues nothing) */
+  function hiMkLoad(id, cost, again) {
+    id = String(id);
+    var b = HI.mk[id] || (HI.mk[id] = { ans: null, err: '', loading: false, until: 0, seq: 0, period: 'r90', col: '', pct: 5, cost: 0, fresh: 0, t: 0 });
+    if (Number(cost) > 0) b.cost = Number(cost);
+    /* the detail was drawn again (the list repaints): what is already here is shown at once, and a look that is on its way is left alone */
+    if (!again && b.ans && Date.now() - b.at < 600000) { hiMkDraw(id); if (b.t || b.loading) return; if (!(hiMkWaiting(b.ans.brief) || b.fresh) || b.until < Date.now()) return; }
+    var seq = ++b.seq, poll = !!again && !!b.ans;
+    if (!poll && (!b.first || Date.now() - b.first > 600000)) { b.until = Date.now() + 300000; b.first = Date.now(); }   /* a read on its way is looked for over five minutes, then no longer */
+    clearTimeout(b.t); b.t = 0; b.loading = true; if (!again) b.err = '';
+    hiMkDraw(id);
+    api('hiMarket', { item_id: id, cost: b.cost || '', sale_pct: b.pct, poll: poll ? 1 : 0 }).then(function (ans) {
+      if (seq !== b.seq) return;
+      ans = ans || {};
+      /* a fresh read was asked for behind a kept copy: it has landed when either reading time moves */
+      if (!poll) { b.fresh = ans.asked && ans.brief && !hiMkWaiting(ans.brief) ? 1 : 0; b.was = hiS(ans.tp_at) + '|' + hiS(ans.hist_at); }
+      else if (b.fresh && hiS(ans.tp_at) + '|' + hiS(ans.hist_at) !== b.was) b.fresh = 0;
+      b.loading = false; b.err = ''; b.ans = ans; b.at = Date.now();
+    }, function (e) {
+      if (seq !== b.seq) return;
+      b.loading = false; b.err = hiS(e && e.message) || 'no answer';
+    }).then(function () {
+      if (seq !== b.seq) return;
+      hiMkDraw(id);
+      var d = b.ans && b.ans.brief;
+      if (HI.open[id] && $('hiMkHost_' + id) && b.until > Date.now() && (!d || hiMkWaiting(d) || b.fresh) && !(b.ans && b.ans.lane)) {
+        b.t = setTimeout(function () { b.t = 0; if (HI.open[id] && $('hiMkHost_' + id)) hiMkLoad(id, b.cost, true); }, document.hidden ? 20000 : Date.now() - b.first < 60000 ? 4000 : 8000);
+      }
+    });
   }
 
   /* Terapeak for one keyword: the figures, then the five graphs (30 d, 60 d, 90 d, 12 months, 2 years) — click opens */
@@ -31898,8 +32027,10 @@ VIEWS.dashboard = {
      page then draws again. The same brief is not drawn twice (open boxes and a pointer on a chart are left alone).
      Returns true when it drew. */
   window.HB_PANE = {
-    /* what is still on its way, the same three things huBrNow above looks for: Terapeak, the purchase history, the page picture */
-    waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err) || (d.item_id && d.hist && !(d.shot && d.shot.page)))); },
+    /* what is still on its way, the same two things huBrNow above looks for: Terapeak and the purchase history.
+       28 Dec 2026: the photograph of the history page was still waited for here, though it has not been taken since
+       26 Dec, so the pages that draw this pane (Local Hunting, the Market data box) kept asking for five minutes. */
+    waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err))); },
     draw: function (host, d, opt) {
       if (!host || !d) { return false; }
       opt = opt || {};
@@ -36683,6 +36814,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Violations', 'Every notice eBay has sent any of our accounts, sorted by cause: what was removed, eBay\u2019s own reason, how often, and <b>how to stay safe</b>. The same panel is on the Product Hunt Page and on Hunt approvals.'],
           ['Violation marks', '<b>\u26D4 Violation risk</b> (red) = like something eBay removed from us, or a kind eBay does not allow: knives and blades, recalled goods, police and emergency lights, counterfeits, famous brands. It leaves every list and every count, its sold count is never read, and it stands only in the red \u201cViolation risk\u201d box. <b>\u26A0 Care</b> (amber) = a protected word in the title, or goods that need safety papers (baby, electrical, cosmetics): still shown, with a lower score.'],
           ['Research status', 'A closed box under the tiles: eBay calls used today, when the scan, the sold-count reads, the shop reads and the picture search last ran, how many suppliers are proven, the automatic photo check\u2019s last run and its daily self-test, whether AliExpress was signed in on the office PC when it last read, and the parts that stopped. Since 28 December also the picture searches of this hour and the hour before, how many listings a minute they take, how many are next in line, and AliExpress\u2019s calls and refusals today. Management sees five boxes there, <b>Listings a minute: Rest, 2, 4, 6, 8</b>; a click changes the pace from the next round.'],
+          ['Market data under every row (28 Dec)', 'Open any row, with or without a supplier: under the proof and the profit stands <b>Market data</b>, the same reading the Product Hunt Page gives \u2014 Terapeak for the row\u2019s keyword (sold, average price, sellers, sell-through, the 30-day, 90-day and 2-year pictures, the best sellers), this listing\u2019s own sales, the competition and the life-cycle answers. A reading kept from the night or from an earlier look is drawn at once with its time; when it is older than a day, or there is none, a fresh one is read while you look (about 15 to 40 seconds) and the card fills in by itself. When the Terapeak reader is off the card says so.'],
+          ['Read ahead by night (28 Dec)', 'In Research status: how many products had their market data read last night and how many are waiting. Management sees five boxes, <b>Off, 60, 150, 300, 600</b> \u2014 the number read each night.'],
           ['The page updates itself (28 Dec)', 'The page used to show what stood when it was opened until somebody pressed Refresh. It now asks again <b>every two minutes</b> while it is on screen. The <b>live line</b> under the day\u2019s figures (green dot, the time, picture searches this hour and in 24 hours, queued, products with a proven supplier, look-alikes waiting for the photo check) is replaced each time; the winners are replaced each time; the whole board is asked for again whenever a supplier was proven or judged since the last look, and at least every ten minutes. Nothing is redrawn under a hand: a row that stands open, a box being typed in, marked text or a search keeps the list as it is. A page nobody touched for half an hour asks every ten minutes. A red dot means the picture searches are resting or AliExpress has paused them.'],
           ['Sorting', 'Every heading of every list on this page sorts on a click and shows an arrow. A heading that holds two or three words (Sold \u00b7 30 d \u00b7 Pace) sorts on the word clicked. The first click on Price, Cost, Listed, Competitors and Seller goes <b>lowest first</b>; on Sold, Pace, Profit, Drop-ship and Score <b>highest first</b>; a second click reverses; \u201cList order\u201d puts the list back. On the product lists and on Keywords the <b>whole list</b> is sorted, not only the rows on screen, and the choice is remembered.'],
           ['Narrow boxes', 'Supplier proven \u00b7 Awaiting supplier \u00b7 Picture match to check \u00b7 Ready to hunt \u00b7 Pays \u00a33+ at our price \u00b7 Pays already at + \u00a32 \u00b7 Proven in 24 h \u00b7 New in 24 h \u00b7 Ideas \u00b7 Pays on CPC \u00b7 Pays on General \u00b7 Locked drop shipper \u00b7 Drop-ship seller \u00b7 Winner \u00b7 Rising \u00b7 Listed in 30 days \u00b7 Under 5,000 competitors \u00b7 Found this week \u00b7 No violation flag \u00b7 Needs care \u00b7 Violation risk \u2014 each with its count. \u201cDownload this list\u201d saves the list as it is sorted and narrowed.'],
@@ -36732,14 +36865,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       flow: [
         { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes. A freshly started engine does not read our own figures and the index of what we list from the database again: it starts from the copy the hourly run leaves in the fast store (used while it is under two and a half hours old; without one it reads the database as before).' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches up to 18 keywords on eBay UK', d: 'UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly (a keyword whose first two scans found nothing worth scoring also goes weekly). The \u201cnewly listed\u201d search runs once a week per keyword.' },
-        { k: 'auto', t: 'Then 44 sold counts are read, and 76 more at minute 47', d: 'The second run reads sold counts only, and four times a day it also re-works every seller\u2019s profile from the listings held. Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading, known sellers every 3.5 days, the rest weekly. First readings, each at least 15 days after listing: shortlisted; locked sellers\u2019 ranked listings; drop-ship-size sellers in eBay\u2019s first 30 places; big sellers in the first 30; a locked seller\u2019s own shop; places 31 to 60; unranked last. One in five of them is kept for listings 6 to 15 days old that already rank in the first 30. A violation-risk title is never read. A listing with options has every option added up.' },
-        { k: 'auto', t: 'Then eight drop-ship sellers\u2019 shops are opened', d: 'One eBay call each (192 a day; it was two an hour until 25 December): the shop\u2019s own listing count, categories and delivery promises make the seller\u2019s profile, and up to 60 of their UK listings we do not hold join the tracker. Watched sellers first, then sellers with a winner, then the sellers whose held listings show the signs; a big shop is read a page further each time; an ignored seller never.' },
+        { k: 'auto', t: 'Then 44 sold counts are read, and 76 more at minute 47', d: 'The second run reads sold counts only, and four times a day it also re-works every seller\u2019s profile from the listings held. Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading, known sellers every 3.5 days, the rest weekly. First readings, each at least 15 days after listing: shortlisted; locked sellers\u2019 ranked listings; drop-ship-size sellers in eBay\u2019s first 30 places; big sellers in the first 30; a locked seller\u2019s own shop; places 31 to 60; unranked last. One in five of them is kept for listings 6 to 15 days old that already rank in the first 30. Since 28 December half of an hour\u2019s first readings go first to the listings <b>Terapeak itself named as a keyword\u2019s best sellers</b> (every Terapeak read hands over its 50 best sellers with their units sold in 30 days, at no eBay call) and that we hold unread, most units first. A violation-risk title is never read. A listing with options has every option added up.' },
+        { k: 'auto', t: 'Then eight drop-ship sellers\u2019 shops are opened', d: 'One eBay call each (192 a day; it was two an hour until 25 December): the shop\u2019s own listing count, categories and delivery promises make the seller\u2019s profile, and up to 200 of their UK listings we do not hold join the tracker (the whole page the call paid for; 60 until 28 December). A listing we hold that is still in the shop is marked seen again, so it does not fall off the lists while it is on sale. Watched sellers first, then sellers with a winner, then the sellers whose held listings show the signs; a big shop is read a page further each time; an ignored seller never.' },
         { k: 'auto', t: 'The automatic photo check runs three times an hour on the office PC', d: 'A hidden Windows task (hi_eye.py) at :15, :35 and :55, no browser and no approval: up to 60 waiting photo pairs a run (the owner raised it from 30 on 28 December), the ones that would pay first (the :15 and :55 runs take only those and our own listings\u2019 look-alikes); the pairs it could not decide are named to the Engine and left out before the count, so they can never hide the rest; Same or Not the same filed only when it is sure; a self-test once a day on pairs people judged; the date on eBay\u2019s fee page read once a day. It replaced the checking agent in Chrome, which stopped on an approval nobody was there to give (25 December).' },
         { k: 'auto', t: 'Every hour at minute 47 the pulse runs', d: 'From our own tables only, ahead of the call budget: it writes the UK day\u2019s growth line and names any part that stopped \u2014 the office PC (no picture search and no photo check for 3 hours), no picture search for 3 hours, the photo check not run for 3 hours with pairs waiting, the hourly reads late, AliExpress signed out, or the photo check failing its own test. The page shows it in a red strip; Management gets one alert a day per part, 08:00 to 22:00 UK.' },
         { k: 'auto', t: 'Once a night (02:13 UK) keywords are mined from the winners\u2019 titles', d: 'Two- and three-word phrases carried by 3+ winning listings from 2+ different sellers, never a brand, at most 25 a night. A mined keyword scanned three times that never found a 45+ listing switches itself off.' },
         { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round. Since 25 December the hourly run also checks, in one pass, every UK listing the board can show that is not yet marked ours, and marks the ones that are. The board trusts those marks while they are under two and a half hours old; when they are older, every engine checks for itself \u2014 the rule never rests on a job that did not run.' },
-        { k: 'auto', t: 'AliExpress is searched by picture, every minute', d: 'Through the company\u2019s AliExpress connection, 4 listings a minute, two at a time, every minute of the hour but :43 (28 December; it was 4 every 10 minutes that morning). The order is worked out once in ten minutes and kept; a listing AliExpress did not answer for goes back and steps aside after three tries in a day. A hunter\u2019s own Auto-fill goes first: the round waits. Order: shortlisted, Deep-research keywords, then by what a search is worth (room for profit at our price, pace, proven or locked sellers ahead, big stores behind). While no account is connected the office Chrome does it: one every 10 minutes.' },
-        { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords.' },
+        { k: 'auto', t: 'AliExpress is searched by picture, every minute', d: 'Through the company\u2019s AliExpress connection, 6 listings a minute, two at a time, every minute of the hour but :43 (28 December, evening; 4 a minute that afternoon, 4 every 10 minutes that morning). The order is worked out once in ten minutes and kept; a listing AliExpress did not answer for goes back and steps aside after three tries in a day. A hunter\u2019s own Auto-fill goes first: the round waits. Order (28 December, evening): shortlisted, Deep-research keywords, then <b>the rows the Opportunities list shows, in that list\u2019s own order</b> (a winner before a rising one, then by what it sold in 30 days), then every other listing by what a search is worth (room for profit at our price, pace, proven or locked sellers ahead, big stores behind). Before that evening the whole queue went by what a search is worth, so a best seller under \u00a33 waited behind dearer listings for days. While no account is connected the office Chrome does it: one every 10 minutes.' },
+        { k: 'auto', t: 'A row that was never searched is searched when it is opened', d: 'Opening a row whose photo has not been through AliExpress\u2019s picture search starts that search at once, as a person\u2019s own search: it goes ahead of the round, takes about 10 to 25 seconds and the row redraws itself with what was found. Once a day a listing; never into a pause by AliExpress (the page then says until when).' },
+        { k: 'auto', t: 'Market data is read ahead by night', d: 'From 00:10 to 06:50 UK, every five minutes, Terapeak and the listing\u2019s own sales history are read for the products on the page and kept 45 days: two Opportunities rows, then one competitor of a listing of ours (where the Market data box already found one), then one other selling product, round and round; a listing read in the last 3 days is skipped. 150 a night unless Management clicks another count (Research status: Off, 60, 150, 300, 600). No eBay call is made; the reads run on the office PC\u2019s Claude plan, so they need that PC awake and the Terapeak reader on. The day\u2019s 40 background reads keep their own allowance.' },
+        { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords. The night\u2019s reads (above) are counted apart. Every read is kept 45 days under its keyword and its listing, for the Market data card.' },
         { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Finalise & hunt', d: 'Finalise & hunt opens the Product Hunt Page filled in and starts its research; only the links of identical suppliers travel with it. The hunt submits itself once every required box is full; otherwise it says which boxes are still empty.' },
         { k: 'person', t: 'Management reads My desk and sets the Criteria', d: 'Every hunter at once; the big-seller ceiling and the minimum profit are Criteria fields. The sales bar is the owner\u2019s.' }
       ],
@@ -36758,9 +36893,11 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>The product is always presented</b>: a UK listing with 5+ sold that is not ours is on the board even before its supplier is proven \u2014 with no cost. Near-identical listings fold into one (\u201c+N alike\u201d).',
           '<b>The drop shipper\u2019s signs</b> (owner, 25 December): sells across several top categories, lists hundreds of items, and promises delivery from 4 working days or later on most of them. A seller is <b>Locked</b> when a read of their own shop scores 65+ with the slow-delivery sign and one of the other two.',
           'Keyword chips are built from the rows at the chosen score, each with its count \u2014 a chip never opens an empty table.',
-          'Eligible for a supplier search: UK, sold count read, not ours, and score 45+, or a drop-ship-size seller\u2019s listing with 30+ sold that sells 2 a day or was listed within 30 days, or a Deep-research keyword with 3+ sold, or new (under 60 days) with 10+ sold.',
+          'Eligible for a supplier search: UK, sold count read, not ours, and score 45+, or a drop-ship-size seller\u2019s listing with 30+ sold that sells 2 a day or was listed within 30 days, or a Deep-research keyword with 3+ sold, or new (under 60 days) with 10+ sold, or \u2014 since 28 December \u2014 any listing that sells 5 or more (everything \u201cAll selling products\u201d can show).',
+          '<b>The sum on a picture match is not a proof</b> (28 December; owner: \u201ctake the lowest-priced matches that meet our criteria, work your calculations on them and present them\u201d). A row with no proven supplier shows, in a dashed box headed \u201cIf the picture match is the same product\u201d, the cheapest AliExpress listing its picture search found that delivers to the UK and sells the same pack (one at 4.3 stars with 300 sold goes before one that is not), its price, rating, units sold and delivery time, and the profit the company calculator gives at our two prices. It counts nowhere as a supplier: no cost, no profit figure, no \u201cpays\u201d count and no Finalise link comes from it until the photo check or a person confirms the product is the same. The day\u2019s line counts these rows apart (\u201cwould pay if the picture match is confirmed\u201d).',
+          '<b>How many products</b>: the tile shows every product that sells 5+ and is not ours; the list below shows the best 1,000 of them.',
           'eBay allows 5,000 Browse calls a day. The hourly jobs stop at <b>4,000</b>; the calls from there to <b>4,400</b> are kept for people (a hunter\u2019s research, the hunt auto-fill); the last 600 are never touched. More than this needs eBay\u2019s Application Growth Check \u2014 the owner\u2019s decision \u2014 never a second application.',
-          'Since 28 December the picture search runs through the AliExpress connection at 4 listings a minute (about 240 an hour); the office Chrome\u2019s one every 10 minutes was the limit before. Most eBay photos are edited, so most finds are look-alikes, and how fast those become proofs is set by the photo check (three runs an hour, 60 pairs a run since the owner raised it from 30 on 28 December; it runs on the Claude plan signed in on the office PC).',
+          'Since 28 December the picture search runs through the AliExpress connection at 6 listings a minute (about 360 an hour; 4 a minute until that evening); the office Chrome\u2019s one every 10 minutes was the limit before. Most eBay photos are edited, so most finds are look-alikes, and how fast those become proofs is set by the photo check (three runs an hour, 60 pairs a run since the owner raised it from 30 on 28 December; it runs on the Claude plan signed in on the office PC).',
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 

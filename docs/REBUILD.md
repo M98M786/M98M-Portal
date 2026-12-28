@@ -41,7 +41,7 @@ Do not start a step until the check at the end of the one before it passes.
 
 **Step 8. The data.** Load the backups in A8 before the clock starts, so that no job works on an empty database.
 
-**Step 9. The clock.** Add the cron slots exactly as in `engine/crons.json` (Part C; 38 since 28 Dec 2026, when `0-42,44-59 * * * *` was added for the every-minute AliExpress picture searches, `hiApiRound`) and the Google triggers in A6. *Check:* after an hour, `sync_state` shows a recent `last_ok` for every hourly job.
+**Step 9. The clock.** Add the cron slots exactly as in `engine/crons.json` (Part C; 38 since 28 Dec 2026, when `0-42,44-59 * * * *` was added for the every-minute AliExpress picture searches, `hiApiRound`; that same minute also starts the Hunting page's night pre-read of market data, `hiMktNight`, 00:10 to 06:50 UK, which has no slot of its own and is done by the office PC's Terapeak reader: with that PC asleep the reads wait and nothing else stops) and the Google triggers in A6. *Check:* after an hour, `sync_state` shows a recent `last_ok` for every hourly job.
 
 **Step 10. The page.** Turn on GitHub Pages for the repository root and point the company address at it. *Check:* `version.txt` on the live address shows the new build stamp.
 

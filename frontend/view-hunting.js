@@ -1486,8 +1486,10 @@
      page then draws again. The same brief is not drawn twice (open boxes and a pointer on a chart are left alone).
      Returns true when it drew. */
   window.HB_PANE = {
-    /* what is still on its way, the same three things huBrNow above looks for: Terapeak, the purchase history, the page picture */
-    waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err) || (d.item_id && d.hist && !(d.shot && d.shot.page)))); },
+    /* what is still on its way, the same two things huBrNow above looks for: Terapeak and the purchase history.
+       28 Dec 2026: the photograph of the history page was still waited for here, though it has not been taken since
+       26 Dec, so the pages that draw this pane (Local Hunting, the Market data box) kept asking for five minutes. */
+    waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err))); },
     draw: function (host, d, opt) {
       if (!host || !d) { return false; }
       opt = opt || {};

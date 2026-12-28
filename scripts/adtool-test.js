@@ -7073,7 +7073,95 @@ function run(argv) {
       qOk = out[0].item_id === 'short' && by.mid._worth > by.cheap._worth && by.fast._worth > by.mid._worth && by.prov._worth > by.mid._worth && by.big._worth < by.mid._worth && by.mid._room > by.cheap._room;
     }
     t('hunting picture searches: the queue is ordered by what a search is worth — a shortlisted product first, then more room for profit at our price, faster sales and a seller already proven ahead, a big store behind — and the reader takes its listings from that order',
-      qOk && src.indexOf('const rs = hiQueueRank(rs0, rulesG, ctxQ, { deep, big, proven: provenSellers.proven, locked: provenSellers.locked, cut30: iso(30) }).slice(0, 60);') >= 0, whyQ || qGot);
+      qOk && src.indexOf('const rs = hiQueueRank(rs0, rulesG, ctxQ, { deep, big, proven: provenSellers.proven, locked: provenSellers.locked, cut30: iso(30), winner: r => hiWinner(r, nowQ) }).slice(0, Math.max(60, peek + 20));') >= 0, whyQ || qGot);
+    /* 28 Dec 2026, evening (owner, with a picture of the Opportunities list: its 2nd, 3rd and 4th rows "picture search
+       queued" since 24 Dec, each a best seller under £3): the page lists by what sells and the queue went by what a
+       search is worth, so the rows he was looking at sank. The rows the Opportunities list shows now go ahead of every
+       listing nobody asked for, in that list's own order; lifted out and run with the real hiWinner. */
+    let QW = null, whyW = '', wOk = false, wGot = null;
+    try {
+      const fnOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n}\n', a) + 2); };
+      const one = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n', a + 1)); };
+      QW = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + (src.match(/^const HI_WIN_15 = [^\n]+/m) || [''])[0] + '\n' + one('hiDaysBetween') + '\n' + fnOf('hiWinner') + '\n' + fnOf('hiQueueRank') + '\n return { hiQueueRank, hiWinner };')(round2, () => null, 50000);
+    } catch (e) { whyW = String((e && e.message) || e); }
+    if (QW) {
+      const nowW = '2026-12-28T18:00:00.000Z';
+      const row = (id, price, more) => Object.assign({ item_id: id, title: 'Garden Hose Reel', price, sold: 40, vel7: 1, vel_all: 1, seller: 's' + id, seller_score: 500, cat_path: '', kws: '', created: '2026-01-01', status: '' }, more || {});
+      const out = QW.hiQueueRank([row('rich', 24.99, { vel7: 0.5, vel_all: 0.5, sold: 12 }), row('cheapwin', 2.99, { sold: 900, vel7: 6, vel_all: 5 }), row('cheapwin2', 2.79, { sold: 400, vel7: 3, vel_all: 3 }),
+        row('rising', 6.99, { sold: 20, vel7: -1, vel_all: 2.5, created: '2026-12-20' }), row('bigwin', 9.99, { sold: 5000, vel7: 20, seller_score: 90000 }), row('deep', 14.99, { sold: 4, kws: '|hose reel|' }), row('short', 3.99, { status: 'shortlist' })],
+        { min_profit: 3, ad_cost: 2, general_rate: 10, price_up_min: 2, price_up_max: 3 }, { cost_ratio: 0.42 }, { deep: ['hose reel'], big: 50000, proven: {}, locked: {}, cut30: '2026-11-28', winner: r => QW.hiWinner(r, nowW) });
+      const pos = id => out.findIndex(r => r.item_id === id);
+      wGot = out.map(r => r.item_id + ':' + r._tier);
+      wOk = pos('short') === 0 && pos('deep') === 1 && pos('cheapwin') === 2 && pos('cheapwin2') === 3 && pos('rising') === 4 && pos('rich') > 4 && pos('bigwin') > 4 && out[pos('bigwin')]._tier === 3;
+    }
+    const rdN = (() => { const a = src.indexOf('async function hiReaderNext('); return a >= 0 ? src.slice(a, src.indexOf('\nfunction hiQueueRank(', a)) : ''; })();
+    t('hunting picture searches: the rows the Opportunities list shows are searched first, in that list\u2019s own order (a winner before a rising one, then by what it sold in 30 days), ahead of every listing nobody asked for and whatever their price; a big store is not among them; the queue takes the board\u2019s own bar (8 sold, the pace, 30 days seen) and every listing that sells ' + 5 + '+',
+      wOk && rdN.indexOf('const WIN = "(c.seller_score < ?4 AND c.sold >= 8 AND (c.vel7 >= 1.9 OR (c.vel7 < 0 AND c.vel_all >= 1.9) OR c.created >= ?5))";') >= 0 &&
+      rdN.indexOf('AND (c.last_seen >= ?1 OR (" + WIN + " AND c.last_seen >= ?5)) " +') >= 0 && rdN.indexOf('OR (c.sold >= 10 AND c.created >= ?3) OR c.sold >= ?6) " +') >= 0 &&
+      rdN.indexOf('const binds = [iso(21), iso(14), iso(60), big, iso(30), HI_BOARD_SOLD];') >= 0 &&
+      src.indexOf("c.our_match = '' AND (c.score >= 45 OR c.sold >= \" + HI_BOARD_SOLD + \") AND c.last_seen >= ?1 AND c.pic_at = ''\")") >= 0, whyW || wGot);
+    /* the same evening (owner: "take the lowest-priced picture matches that meet our criteria as suppliers, work your
+       calculations on them and present them"): the sum a row WOULD have on its cheapest fitting picture match. It is
+       never a proven supplier: no cost, no profit, no count of what pays comes from it. Lifted out and run. */
+    let HMB = null, whyHM = '', hmOk = false, hmGot = null;
+    try {
+      const fnOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n}\n', a) + 2); };
+      const one = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n', a + 1)); };
+      HMB = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + one('hiViaPic') + '\n' + fnOf('hiPackQty') + '\n' + one('hiPackDiffers') + '\n' + fnOf('hiMaybe') + '\n return { hiMaybe, hiCalc, hiCalcCat };')(round2, () => null, 50000);
+    } catch (e) { whyHM = String((e && e.message) || e); }
+    if (HMB) {
+      const c = { title: 'Foot File Rasp Callus Remover', price: 2.79 }, cat = HMB.hiCalcCat(c);
+      const sc = { proven: 0, px: { their: 2.79, lo: 4.79, hi: 5.79 }, calc: { cat_i: cat.i }, ad_cost: 2, gen_rate: 10, min_profit: 3, idea_profit: 2 };
+      const rd = (pid, price, more) => Object.assign({ pid, url: 'https://x/' + pid, title: 'Foot File Rasp', price_gbp: price, match: 'check', img_rank: 2, ship_uk: 1, rating: 4.8, sold: 1200, delivery: '7 days' }, more || {});
+      const m1 = HMB.hiMaybe(c, { reader: [rd('a', 1.2), rd('b', 0.6, { rating: 4.0, sold: 20 }), rd('c', 0.4, { ship_uk: 0 }), rd('d', 0.3, { match: 'title', img_rank: 0 }), rd('e', 0.9, { match: 'different' })] }, sc);
+      const want = Math.max(HMB.hiCalc(5.79, cat.i, 1.2, 2, 0).actual, HMB.hiCalc(5.79, cat.i, 1.2, 0, 10).actual);
+      const none = HMB.hiMaybe(c, { reader: [rd('c', 0.4, { ship_uk: 0 }), rd('d', 0.3, { match: 'title', img_rank: 0 })] }, sc);
+      const proven = HMB.hiMaybe(c, { reader: [rd('a', 1.2)] }, Object.assign({}, sc, { proven: 1 }));
+      const pack = HMB.hiMaybe({ title: '4 Pack Mouse Traps', price: 2.99 }, { reader: [rd('p', 0.5, { title: 'Mouse Trap 1pc' })] }, sc);
+      const cheap = HMB.hiMaybe(c, { reader: [rd('b', 0.6, { rating: 4.0, sold: 20 }), rd('b2', 0.7, { rating: 3.9, sold: 5 })] }, sc);
+      hmGot = { m1, want, none, proven, pack, cheap: cheap && cheap.pid };
+      hmOk = !!m1 && m1.pid === 'a' && m1.cost === 1.2 && m1.profit === round2(want) && m1.n === 2 && m1.bar === 1 && m1.lo <= m1.profit && none === null && proven === null && pack === null && !!cheap && cheap.pid === 'b';
+    }
+    const pageHI = rdFile('frontend/view-huntIntel.js');
+    t('hunting, the sum on a picture match: the cheapest match found by picture that delivers to the UK and sells the same pack (one at 4.3 stars with 300 sold before one that is not), worked by the company calculator at the top of our band; none for a proven row, a find by words, another pack or a supplier that does not deliver; the board counts it apart and the page shows it in a dashed box under its own heading, never as a proven supplier',
+      hmOk && src.indexOf('return { maybe: hiMaybe(c, sup, sc), item_id: c.item_id,') >= 0 && src.indexOf("maybe_pays: shown.filter(r => r.maybe && (r.maybe.pays === 'lo' || r.maybe.pays === 'hi')).length, maybe_n: shown.filter(r => r.maybe).length,") >= 0 &&
+      src.indexOf('range, whatif, maybe: hiMaybe(c, sup, general), fee_view: feeView,') >= 0 &&
+      pageHI.indexOf('<div class="t">If the picture match is the same product</div>') >= 0 && pageHI.indexOf('Picture match \\u00b7 not confirmed</span>') >= 0 && pageHI.indexOf("'picture search queued'") < 0 &&
+      pageHI.indexOf("['maybe', 'Match would pay', function (r) { return !!(r.maybe && (r.maybe.pays === 'lo' || r.maybe.pays === 'hi')); }],") >= 0, whyHM || hmGot);
+    /* a row a person opens is searched at once; the market data under a row; the night's pre-read; Terapeak's own best sellers */
+    const supNow = (() => { const a = src.indexOf('async function hiSupNow('); return a >= 0 ? src.slice(a, src.indexOf('\n}\n', a)) : ''; })();
+    const mktB = (() => { const a = src.indexOf('async function hiMarket('); return a >= 0 ? src.slice(a, src.indexOf('\n}\n', a)) : ''; })();
+    const nightB = (() => { const a = src.indexOf('async function hiMktNight('); return a >= 0 ? src.slice(a, src.indexOf('\n}\n', a)) : ''; })();
+    const shellHI = rdFile('src/shell.html'), pageHN = rdFile('frontend/view-hunting.js');
+    const ingN = (() => { const a = src.indexOf('async function haTpIngest(env, id, tpIn, note, later) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const tphN = (() => { const a = src.indexOf('async function haTphReceive(env, req) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const briefN = (() => { const a = src.indexOf('async function haBrief(env, p, user, kept) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const trkN = (() => { const a = src.indexOf('async function hiTrack(env, opts) {'); return a >= 0 ? src.slice(a, src.indexOf('async function hiContext(', a)) : ''; })();
+    t('hunting, a row that was never searched by picture is searched the moment it is opened: a hunting role\u2019s own action, once a day a listing, one at a time, not into a pause by AliExpress, and the page asks for it by itself',
+      src.indexOf("  hiSupNow: {\n    auth: 'any', fn: async (p, ctx) => {\n      if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');") >= 0 &&
+      supNow.indexOf("if (c.pic_at && Date.now() - (Date.parse(c.pic_at) || 0) < 86400000) return { item_id: id, already: c.pic_at };") >= 0 &&
+      supNow.indexOf("if (hold && (Date.parse(hold.v) || 0) > Date.now()) return { item_id: id, held: hold.v };") >= 0 && supNow.indexOf("if (m && Date.now() - m < 45000) return { item_id: id, busy: 1 };") >= 0 &&
+      shellHI.indexOf("'hiMarket','hiSupNow','hiNightSet',") >= 0 && shellHI.indexOf("'hiApiPace','hiSupNow','hiNightSet',") >= 0 && shellHI.indexOf('hiSupNow: 60000') >= 0 && shellHI.indexOf('hiMarket: 20000') >= 0 &&
+      pageHI.indexOf("if (!d.pic_at && !idn.length) hiNowSearch(id);") >= 0 && pageHI.indexOf("api('hiSupNow', { item_id: id })") >= 0, null);
+    t('hunting, the market data under every row: the Product Hunt page\u2019s own brief from the copies kept 45 days, a reading up to a day old shown as it is, an older one read again as the person\u2019s own job, the page\u2019s second look queues nothing, and no eBay call anywhere; every landed read is kept under both the 6-hour and the 45-day name',
+      mktB.indexOf('const kw = hiMktKw(c), now = Date.now(), poll = !!(p && p.poll);') >= 0 && mktB.indexOf("if (!poll && kw && !(tpk && young(tpk.at) && hik && young(hik.seen))) { try { await haTpQueue(env, who, id, kw, String(c.title || '')); asked = 1; }") >= 0 &&
+      mktB.indexOf('}, user, { tp: tpk, rec: hik });') >= 0 && !/hiBrowse\(|fetch\(/.test(mktB) && src.indexOf('const HA_KEEP_S = 45 * 86400;') >= 0 &&
+      ingN.indexOf("try { await env.HOT.put('ha:hik:' + jobItem, JSON.stringify(rec), { expirationTtl: HA_KEEP_S }); }") >= 0 && ingN.indexOf('try { await env.HOT.put(haTpKeep(prev.keyword), JSON.stringify(tp), { expirationTtl: HA_KEEP_S }); }') >= 0 &&
+      tphN.indexOf("try { await env.HOT.put('ha:hik:' + item, JSON.stringify(rec), { expirationTtl: HA_KEEP_S }); }") >= 0 &&
+      briefN.indexOf('if (kept) { if (!tp && kept.tp) tp = kept.tp; if (kept.rec && (!rec || (!rec.hist && kept.rec.hist))) rec = kept.rec; }') >= 0 &&
+      src.indexOf("listings: data.total ? String(data.total) : '', sale_pct: p && p.sale_pct }, user, keptM);") >= 0 &&
+      pageHI.indexOf("api('hiMarket', { item_id: id, cost: b.cost || '', sale_pct: b.pct, poll: poll ? 1 : 0 })") >= 0 && pageHI.indexOf('window.HB_PANE.draw(host, d, {') >= 0 &&
+      pageHN.indexOf("waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err))); },") >= 0, null);
+    let capOk = false, capGot = null;
+    try { const C = new Function((src.match(/^const HI_NIGHT_MAX = [^\n]+/m) || [''])[0] + '\n' + (() => { const a = src.indexOf('\nfunction hiNightCap('); return src.slice(a + 1, src.indexOf('\n', a + 1)); })() + '\n return hiNightCap;')(); capGot = [C(undefined), C(''), C('0'), C('60'), C('9999'), C('abc')]; capOk = capGot.join(',') === '150,150,0,60,600,150'; } catch (e) { capGot = String((e && e.message) || e); }
+    t('hunting, the night\u2019s market pre-read: 00:10 to 06:50 UK on the fifth minute (and the minute after), started by the picture round\u2019s own minute with no cron slot of its own; the owner\u2019s count (150 when not set, 0 = off, 600 at most); background jobs marked "night" that make no eBay call; none while the Terapeak reader is off; the hourly background reads keep their own allowance; Terapeak\u2019s best sellers that we hold unread take half of the tracker\u2019s first reads',
+      capOk && nightB.indexOf('if (!force && (mi % 5 > 1 || h >= 7 || (h === 0 && mi < 10) || (h === 6 && mi > 51))) return null;') >= 0 && nightB.indexOf('if (L && L.off && !force) return { lane_off: 1 };') >= 0 &&
+      nightB.indexOf("VALUES ('auto',?1,'',?2,?3,0,'night','','pending',?4,'','','','tp')") >= 0 && !/hiBrowse\(|fetch\(/.test(nightB) &&
+      (src.match(/email = 'auto' AND prime_desc <> 'night'/g) || []).length === 2 &&
+      src.indexOf('if (!opt) { try { await hiMktNight(env); } catch (e) { /* the round still runs */ } }') >= 0 &&
+      src.indexOf("  hiNightSet: {\n    auth: 'any', fn: async (p, ctx) => {\n      if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');") >= 0 &&
+      trkN.indexOf('tHot = tHot.slice(0, Math.ceil(room * 0.5));') >= 0 && trkN.indexOf('const un = tHot.concat(young, safe(main).filter(c => !inHot[c.item_id]).slice(0, Math.max(0, room - tHot.length - young.length)));') >= 0 &&
+      src.indexOf('const HI_MINE_NEW = 200;') >= 0, capGot);
     /* the hands-off parts (owner, 26 Dec: "I cannot keep giving approvals — build a system that runs by itself") */
     const eyeQ = (() => { const a = src.indexOf('\n  hiEyeQueue: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  hiEyeReport: {', a)) : ''; })();
     const eyeR = (() => { const a = src.indexOf('\n  hiEyeReport: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  },', a)) : ''; })();
@@ -7268,7 +7356,7 @@ function run(argv) {
     const pageH = rdFile('frontend/view-hunting.js'), shellH = rdFile('src/shell.html'), brief = (() => { const a = src.indexOf('\n  huntBrief: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  },', a) + 5) : src.slice(src.indexOf('huntBrief: {'), src.indexOf('huntBrief: {') + 600); })();
     t('product hunt page: the brief is one engine action open to the hunting roles and Order Processors that writes nothing; the form ends with "8 · Ways to sell" and "9 · Comment box" before Submit; the old one-price profit card is gone; the reader function is also served as a picture the eBay tab can load',
       brief.indexOf("auth: 'any'") >= 0 && brief.indexOf("ctx.user.role !== 'Order Processor') throw new AuthError('auth');") >= 0 && brief.indexOf('return await haBrief(ctx.env, p || {}, ctx.user);') >= 0 &&
-      (() => { const a = src.indexOf('async function haBrief(env, p, user) {'), b = src.slice(a, src.indexOf('\n}', a)); return a >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(b); })() &&
+      (() => { const a = src.indexOf('async function haBrief(env, p, user, kept) {'), b = src.slice(a, src.indexOf('\n}', a)); return a >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(b); })() &&
       shellH.indexOf("'huntBrief'") >= 0 && pageH.indexOf("api('huntBrief', p)") >= 0 && pageH.indexOf("{ title: '9 \u00b7 Comment box',") >= 0 && pageH.indexOf('<b>8 \\u00b7 Ways to sell</b>') >= 0 &&
       pageH.indexOf("api('calcProjectedProfit'") < 0 && pageH.indexOf('huServerAmount') < 0 &&
       src.indexOf("if (new URL(req.url).pathname === '/hi/js/tp.bmp') return new Response(haTextBmp(haTpFn()), { headers: { 'content-type': 'image/bmp', 'access-control-allow-origin': '*',") >= 0 && src.indexOf("t = String(url.searchParams.get('t') || '').split('.')[0]") >= 0, null);
@@ -7277,7 +7365,7 @@ function run(argv) {
        "not there" for about a minute, so every read is also filed in its job's row and the brief asks that row while
        something is missing. */
     const jobCopy = (() => { const a = src.indexOf('async function haJobCopy(env, kw, item, now) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
-    const briefB = (() => { const a = src.indexOf('async function haBrief(env, p, user) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
+    const briefB = (() => { const a = src.indexOf('async function haBrief(env, p, user, kept) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
     const ingest = (() => { const a = src.indexOf('async function haTpIngest(env, id, tpIn, note, later) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
     const queueB = (() => { const a = src.indexOf('async function haTpQueue(env, email, itemId, kw, primeTitle) {'); return a >= 0 ? src.slice(a, src.indexOf('\n}', a)) : ''; })();
     t('product hunt, a read is shown the moment it lands: the Terapeak read and the listing\u2019s history record ride in the job\u2019s own row as well as in the 6-hour cache; the brief asks that row only while the read or the history is missing (the photograph of the history page is not waited for), among the latest 300 jobs and the last 6 hours, and writes nothing; a listing with no history record is read again at the next press, a history without its photograph is not',
@@ -10414,21 +10502,29 @@ function run(argv) {
   t('AliExpress gate: Product Hunt marks its own searches as a person\'s, and nothing that runs by itself does (real source)', (() => {
     const marks = (src.match(/\{ fg: true \}/g) || []).length, run = src.slice(src.indexOf('async function haSupRun('), src.indexOf('async function haReportApply('));
     const sup = src.slice(src.indexOf('  huntSuppliers: {'), src.indexOf('  huntSuppliers: {') + 2600);
-    return marks === 3 && (run.match(/\{ fg: true \}/g) || []).length === 2 && /haSupFind\(ctx\.env, img, '', null, \{ fg: true \}\)/.test(sup) && /await aeFront\(env, AE_FRONT_S\);/.test(run) && /await aeFront\(env, 0\)/.test(run) &&
-      /if \(pid\) await aeFront\(ctx\.env, AE_FRONT_S\);/.test(src) && /if \(opt\.fg\) aeFg\(a\);/.test(src);
+    /* 28 Dec, evening: a row a person opens on the Hunting dashboard is the fourth of a person's searches (hiSupNow); the
+       round's own search (hiApiOne) carries the mark only when it is handed in, and the round never hands it in */
+    const one = (() => { const a = src.indexOf('async function hiApiOne('); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
+    const now = (() => { const a = src.indexOf('async function hiSupNow('); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
+    const rnd = (() => { const a = src.indexOf('async function hiApiRound('); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
+    return marks === 5 && (run.match(/\{ fg: true \}/g) || []).length === 2 && /haSupFind\(ctx\.env, img, '', null, \{ fg: true \}\)/.test(sup) && /await aeFront\(env, AE_FRONT_S\);/.test(run) && /await aeFront\(env, 0\)/.test(run) &&
+      /if \(pid\) await aeFront\(ctx\.env, AE_FRONT_S\);/.test(src) && /if \(opt\.fg\) aeFg\(a\);/.test(src) &&
+      /const fg = !!\(opt && opt\.fg\);/.test(one) && /haSupFind\(env, it\.image, '', null, fg \? \{ fg: true \} : null\)/.test(one) &&
+      /await aeFront\(env, AE_FRONT_S\);\s+try \{ ok = await hiApiOne\(env, a, \{ item_id: id, title: c\.title, image: c\.image \}, out, \{ fg: true \}\); \} finally \{ await aeFront\(env, 0\); HOTMEM\.delete\(mk\); \}/.test(now) &&
+      /hiApiOne\(env, a, it, out\)\) === null/.test(rnd) && !/fg: true/.test(rnd);
   })(), null);
   t('Product Hunt: a main link AliExpress will not read is said on the form, handed to the office reader at once, and the eBay photo is still searched (real source)', (() => {
     const run = src.slice(src.indexOf('async function haSupRun('), src.indexOf('async function haReportApply('));
     const a = run.indexOf("mainNote = 'AliExpress did not answer for the main supplier ('"), b = run.indexOf('await hand();', a), c = run.indexOf("sup = await haSupFind(env, img, '', null, { fg: true });", b);
     return a > 0 && b > a && c > b && /nostage: true, note: mainNote/.test(run) && /AliExpress did not answer/.test(readFile('frontend/view-hunting.js'));
   })(), null);
-  t('picture searches: an invocation of their own on every minute but :43, off the offers slot, four listings a minute by default, the queue worked out once in ten minutes (real source, real file)', (() => {
+  t('picture searches: an invocation of their own on every minute but :43, off the offers slot, six listings a minute by default (28 Dec, evening; four before), the queue worked out once in ten minutes (real source, real file)', (() => {
     const i = src.indexOf('function cronMap() {');
     const block = i < 0 ? '' : src.slice(i, src.indexOf('\n}', i)).replace(/\/\*[\s\S]*?\*\//g, '');
     const slots = (block.match(/'[^']+':\s*\[[^\]]*hiApiRound[^\]]*\]/g) || []);
     let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {}
     return slots.length === 1 && slots[0].indexOf("'0-42,44-59 * * * *'") === 0 && /\[hiApiRound\]/.test(slots[0]) && !!file && file.crons.indexOf('0-42,44-59 * * * *') >= 0 &&
-      /const HI_API_PACE = 4, HI_API_KEEP_MS = 600000;/.test(src) && /await hiReaderNext\(env, \{ lane: 'api', peek: 90 \}\)/.test(src) && /while \(todo\.length && !out\.held && Date\.now\(\) - t0 < 42000\)/.test(src);
+      /const HI_API_PACE = 6, HI_API_KEEP_MS = 600000;/.test(src) && /await hiReaderNext\(env, \{ lane: 'api', peek: 90 \}\)/.test(src) && /while \(todo\.length && !out\.held && Date\.now\(\) - t0 < 42000\)/.test(src);
   })(), null);
   /* 28 Dec, seen live at 14:33: during a 32-second pause by AliExpress the round ran through its four listings, each
      failing at once and each taking a strike it had not earned (three strikes rest a listing for a day) */
