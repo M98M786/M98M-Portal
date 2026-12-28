@@ -3479,7 +3479,8 @@ command centre.
 - **Owner:** "Replace them itself. I make dead links switch to the best usable alternative, with the old link kept on record."
 - **`supSwapRound`** runs at the end of every `splApiWatch` round (up to eight links), only while `portal_config.sup_swap` = `on` (On / Off on Supplier
   problems, Management). Dead = `gone` / `nouk` on AliExpress's word for two hours, or at once with no live link left; the link and the alternatives are read
-  again right before. Refused: `supNo` (against the old link's last price, else a live link's; `supPackNo` also refuses a single piece where the listing sells a pair) and `supLoss` (the hunters' calculator, no advertising, below zero). Order: the bar
+  again right before. Refused: `supNo` (against the old link's last price, else a live link's; `supPackNo` also refuses a single piece where the listing sells a pair, and `supFitNo` a case for another make or
+  one that does not name our newest model; both also clean the links `supFill` put in earlier) and `supLoss` (the hunters' calculator, no advertising, below zero). Order: the bar
   (4.9 / 5,000 / 500), another store, cheapest with delivery. Only `same photo` and `photo check` alternatives.
 - **Record:** `sup_swaps` (old link, why, when, new link). `held` = could not be switched, with the reason; tried again after a day or on a new alternative.
   `Put back` (`supSwapUndo`) restores the old link, which is then never switched by itself. A link written later in the sheet or on the hunt takes the slot

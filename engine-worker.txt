@@ -4262,7 +4262,18 @@ function supPacks(t) {
 /* 28 Dec: "One Piece BBQ Gloves" under a listing that sells the pair: what comes in twos, offered as a single one */
 const SUP_TWOS = /\b(?:pairs?|gloves|mitts|mittens|socks|slippers|shoes|boots|insoles|earrings|earbuds|knee pads|cufflinks|crutches|laces)\b/i;
 function supSingle(t) { t = String(t || ''); return /\b(?:one|single|1)\s*-?\s*(?:piece|pcs?|glove|mitt|sock|only)\b|\bsingle\b/i.test(t) && !/\bpairs?\b|\b(?:[2-9]|\d\d+)\s*-?\s*(?:pcs?|pieces?|packs?)\b/i.test(t); }
-function supPackNo(ours, theirs) { if (SUP_TWOS.test(ours) && !supSingle(ours) && supSingle(theirs)) return 'one piece only, our listing sells the pair'; const a = supPacks(ours), b = supPacks(theirs); return a.length && b.length && !a.some(x => b.some(y => x[0] <= y[1] && y[0] <= x[1])) ? 'another pack size in the title' : ''; }
+/* 28 Dec: the same case style made for Samsung under an iPhone listing. Both titles name a device and share none = made for another
+   one; both name models and ours has a newer one than theirs = the newest model cannot be bought there */
+const SUP_DEV = { iPhone: /iphone/i, iPad: /ipad/i, Samsung: /samsung|galaxy/i, Pixel: /\bpixel\b/i, Huawei: /huawei|\bhonor\b/i, Xiaomi: /xiaomi|redmi|\bpoco\b/i, Oppo: /\boppo\b|realme|oneplus/i, Motorola: /motorola|\bmoto\b/i,
+  PS5: /\bps ?5\b|play ?station ?5/i, PS4: /\bps ?4\b|play ?station ?4/i, Xbox: /xbox/i, Switch: /nintendo|switch (?:2|oled|lite)/i, 'Apple Watch': /apple watch|iwatch/i, AirPods: /airpods?/i, MacBook: /macbook/i, Kindle: /kindle/i };
+function supFitNo(ours, theirs) {
+  const dev = t => Object.keys(SUP_DEV).filter(k => SUP_DEV[k].test(String(t || ''))), a = dev(ours), b = dev(theirs); if (!a.length || !b.length) return '';
+  const both = a.filter(k => b.includes(k)); if (!both.length) return 'made for ' + b[0] + ', our listing is for ' + a[0];
+  const top = (t, re) => Math.max(0, ...(String(t || '').match(re) || []).map(x => Number(x.replace(/\D/g, ''))));
+  for (const [k, re, pre] of [['iPhone', /\b1[1-9](?=\b|pro|plus|mini|e\b)/gi, ''], ['Samsung', /\bs ?[12]\d(?=\b|\+|plus|ultra|fe)/gi, 'S']]) if (both.includes(k)) { const x = top(ours, re), y = top(theirs, re); if (x && y && x > y) return 'does not name ' + k + ' ' + pre + x + ', our newest model'; }
+  return '';
+}
+function supPackNo(ours, theirs) { const fit = supFitNo(ours, theirs); if (fit) return fit; if (SUP_TWOS.test(ours) && !supSingle(ours) && supSingle(theirs)) return 'one piece only, our listing sells the pair'; const a = supPacks(ours), b = supPacks(theirs); return a.length && b.length && !a.some(x => b.some(y => x[0] <= y[1] && y[0] <= x[1])) ? 'another pack size in the title' : ''; }
 /* '' = this supplier may take a slot of this listing */
 function supNo(r, f, main) { const w = haSupWhy(f, main) || supPackNo(r.title, f.title); return w || (r.price > 0 && f.price + (f.ship || 0) >= r.price ? 'costs more than our selling price' : ''); }
 async function supFillOne(env, r, a, out) {
@@ -4311,7 +4322,7 @@ async function supFill(env, opt) {
   /* a link put in before the pack check existed, or whose listing's title has changed since */
   for (const x of ((await env.DB.prepare("SELECT item_id, pid, slot, title FROM sup_finds WHERE state = 'filled' AND proof NOT LIKE 'our team%'").all()).results || [])) {
     const r = byId[x.item_id]; if (!r || !x.slot || splPid(r.own[x.slot - 1]) !== x.pid || !supPackNo(r.title, x.title)) continue;
-    back.push(env.DB.prepare('UPDATE sourcing SET s' + x.slot + " = '' WHERE item_id = ?1").bind(x.item_id), env.DB.prepare("UPDATE sup_finds SET state = 'spare', say = 'another pack size in the title' WHERE item_id = ?1 AND pid = ?2").bind(x.item_id, x.pid),
+    back.push(env.DB.prepare('UPDATE sourcing SET s' + x.slot + " = '' WHERE item_id = ?1").bind(x.item_id), env.DB.prepare("UPDATE sup_finds SET state = 'spare', say = ?3 WHERE item_id = ?1 AND pid = ?2").bind(x.item_id, x.pid, supPackNo(r.title, x.title)),
       env.DB.prepare("DELETE FROM supplier_links WHERE item_id = ?1 AND slot = ?2 AND pid = ?3 AND src = 'portal'").bind(x.item_id, x.slot, x.pid));
     r.own[x.slot - 1] = ''; r.eff[x.slot - 1] = r.under[x.slot - 1] || ''; if (!r.eff[x.slot - 1]) r.open = r.open.concat(x.slot).sort(); out.packs = (out.packs || 0) + 1;
   }
