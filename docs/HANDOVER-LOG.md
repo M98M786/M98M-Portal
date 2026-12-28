@@ -3799,3 +3799,61 @@ it at once.
   `node --check` on every edited file and `adtool-sqlcheck.py` clean.
 - **Instructions:** Hunting dashboard & intelligence (wide view; free delivery or Choice) and Product Hunt Page (photo
   comparison, "Same product", free delivery or Choice); `docs/REBUILD.md` A9 carries the supplier rule.
+
+## 2026-12-28 20:40 UTC · PC · Decision graphs in the market data, every Marketing box a click box, the plan's other lines, the competitor finder
+
+- **Owner, four asks in one deploy** (with the file "Sell it or skip it, in 16 graphs" and two screenshots): every box of
+  the Marketing strategy page a clickable label that shows its own data; the marketing documents held eight to nine
+  steps and the page integrates three or four, so study them again; on some products the competitor data comes and on
+  some it does not, find why and fix it; build every graph of the file into the decision analysis and show it wherever a
+  listing's market data shows. Told to him with the proposal and not corrected: the graphs are worked on the company
+  calculator and his £3 / £2 bars (not the file's own formula and £2 target), and they inform only.
+- **Why a product had no competitor (found live, 28 Dec).** (a) *Never searched, allowance spent:* 11 of 12 sampled
+  listings of one account answered `unsearched`. A find cost 11 to 19 Browse reads from the people's slice, the New item
+  approval pre-read drew the same slice, and the day's allowance was spent at 19:36 UK (`used 4407`; 18 Auto-fills
+  failed "browse budget spent" 19:36 to 19:40). (b) *Searched, nobody matched:* 7 of 46 searched listings had
+  `similar: 0` on keywords holding 2,509 to 866,558 listings: the search was our own six title words AND-ed, held to a
+  55% word match.
+- **The finder, v3** (`mkCompFind`, `MK_COMP_V = 3`). Way 1 as before (six title words in the category, 55%). Way 2 when
+  nobody matches: the first three, then two, product words in the category, the keyword re-picked from that market's
+  own titles, the ten closest compared with our photograph (`haPicSame` → `how: 'photo'`), else the closest title at
+  half the words shared (`how: 'words'`, shown as "check it is the same product"). Our own listing is read once and its
+  category kept; a kept competitor is refreshed with ONE read a week (`mkCompRefresh`); a v2 "nobody" is searched again
+  after a day. First find 5 to 7 reads, repeat 3.
+- **The allowance.** A person's search runs to `cap - 120` (`MK_KEEP_FOR_HUNTS`) so Auto-fill keeps the day's last
+  reads; `mkMarket(env, p, user, who, bg)` has a fifth argument the page cannot set, and the pre-read
+  (`adtPpcApprovalWarm`, the other session's function: two small edits, the age rule and `bg = true`) and the night
+  finder draw on the jobs' part. When a search is refused the box says so, a competitor already kept stands as read,
+  Terapeak's closest best seller stands in (`mkStandIn`, `how: 'terapeak'`, never stored), the listing goes on the want
+  list (`hi_meta 'mk:want'`), and further tries wait five minutes. Caps 4,000 / 4,400 / 5,000 are unchanged.
+- **The night finder** (`mkCompNight`, no cron slot: it rides `hiApiRound`'s minute). From 00:12 UK, two finds on two
+  minutes of every five until 40 that night (`hi_meta 'mk:night'`, 0 to 300): the want list first, then active listings
+  that sold in 30 days with no `mk_comp` row, best sellers first; stops 20 reads before the jobs' limit. `hiRunNow`
+  takes `mkCompNight` for a hand run.
+- **Decision graphs** (`/* DG-PURE-BEGIN */ … END`, no DDL). `dgBuild` gives a listing its graphs 2 to 15, sent in the
+  brief as `dg` (`haBrief`, so the Product Hunt page, the Market data box, the Hunting dashboard and Local Hunting all
+  carry them); `dgLive` reads the listing's 120 days of `adtool_listing_day`, its delivery (`listing_speed_snap`) and
+  its refunds against the account's; `dgShop` gives an account graphs 1 and 16 on the Marketing board. A graph with a
+  missing input is `nodata` with `need`; graphs 11 to 13 and the fee steps go to fee viewers only (`hiFeeView`).
+  Thresholds: `DG_DEFAULTS`, each a `dg_<name>` row in `portal_config`. Page: new `frontend/view-aa-decisionGraphs.js`
+  (`window.DG`), hooked into `huBrRender` and `HB_PANE.draw`, added to the advertising portal's file list in
+  `scripts/build.py`. Not held per listing, so not drawn: positive feedback against orders, not-as-described cases,
+  late delivery, days out of stock.
+- **Marketing strategy page.** Every account box, number box, play name, work line and review number is a click box
+  (`data-mk="focus"`, `mkPaintFocus`): the table shows its listings and a panel counts what they are. New on the board
+  (`mkBoardBuild`): `lines`, `yard`, `review`, `shop`, and `todo` / `i30` on each row. `mkLines` (inside MK-PURE) finds
+  the 30-day plan's other lines by the plan's own thresholds (`MK_LINE`, `mk_<name>` rows): click adverts, packs, stock,
+  missing costs, supplier, pages (main photo, details), e-mail and coupon picks, delivery test, season end. Tasks for a
+  person; nothing on them is sent to eBay, and the page still never switches an advert. `MK_MOD` was hoisted out of
+  `mkKeyword` (the other session's function) so the finder can use it; its behaviour is unchanged.
+- **Schema:** unchanged (`2026-12-28.6`, `431-7d2098bd`). **Crons:** unchanged (38).
+- **Tests:** eight checks added to the engine test suite (the graphs' known answers, the hunter's view, the account
+  pictures, the plan lines, "information only" as code, the finder's pins, the two pages' pins). The suite runs on
+  macOS only: on this PC the eight were run as a node mirror (8 of 8), with the graphs (49), the finder against a mocked
+  eBay (28), the drawer on real engine output (57) and the Marketing page clicked box by box in a pretend browser (97);
+  `node --check` on every edited file, `adtool-sqlcheck.py` clean, fingerprint unchanged.
+- **Instructions:** Marketing strategy (click boxes, the plan's other lines, the decision graphs, the Market data box),
+  Ads command centre, All Account Listings, Product Hunt Page, Hunting dashboard & intelligence, Local Hunting;
+  `docs/REBUILD.md` step 9 and A9 (the graphs, the plan lines, the day's eBay reads).
+- **Open, owner's:** eBay's Application Growth Check is the only thing that lifts the 5,000 a day. The thresholds of the
+  graphs and of the plan lines are the file's and the plan's starting values, his to change.

@@ -7805,6 +7805,88 @@ function run(argv) {
         src.indexOf("if (samePic) bits.push('its title differs from the eBay title, its photo is the same');") >= 0 && src.indexOf('return !/different product/.test(mainNote);') >= 0 &&
         pageHunt.indexOf('function huUseMain() {') >= 0 && pageHunt.indexOf('function hbNoCost() {') >= 0 && pageHunt.indexOf('data-hb-usemain="1"') >= 0 &&
         pageHunt.indexOf("host.querySelectorAll('[data-usemain]'), function (b) { b.onclick = huUseMain; }") >= 0 && pageHunt.indexOf("host.querySelectorAll('[data-hb-usemain]')") >= 0, '');
+      /* 28 Dec 2026, night (owner, with the file "Sell it or skip it, in 16 graphs" and the Marketing strategy page:
+         "every box a clickable label that shows its own data; you integrated three or four of the plan's eight or nine
+         steps; on some products the competitor comes and on some it does not: find why and put it right; build every
+         graph we have not integrated into the decision analysis and show it wherever the market data shows"). The
+         graphs are worked on the company calculator with the owner's bars and inform only; the plan's other lines are
+         tasks for a person; the competitor finder no longer spends the hunters' share of the day's eBay reads. */
+      (() => {
+        let DGX = null, whyDG = '';
+        try {
+          const calc = src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */'));
+          const dg = src.slice(src.indexOf('/* DG-PURE-BEGIN */'), src.indexOf('/* DG-PURE-END */'));
+          const mk = src.slice(src.indexOf('/* MK-PURE-BEGIN */'), src.indexOf('/* MK-PURE-END */'));
+          const fnOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n}\n', a) + 2); };
+          const lineOf = (name) => { const a = src.indexOf('\nfunction ' + name + '('); return src.slice(a + 1, src.indexOf('\n', a + 1)); };
+          DGX = new Function('round2', 'prBandFor', 'hiTokens', 'hiSim', calc + '\n' + dg + '\n' + mk + '\n' + lineOf('mkStem') + '\n' + fnOf('mkCover') + '\n return { dgBuild, dgShop, dgBinomLE, mkLines, mkCover };')(round2, () => null, s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), () => 0);
+        } catch (e) { whyDG = String((e && e.message) || e); }
+        let gOk = false, gGot = whyDG, hOk = false, sOk = false, lOk = false, lGot = null;
+        if (DGX) {
+          const days = []; for (let i = 0; i < 70; i++) days.push([new Date(Date.UTC(2026, 9, 19 + i)).toISOString().slice(0, 10), i < 56 ? 8 : 2, i < 56 ? 80 : 20, i < 63 ? 5 : 9]);
+          const live = { days, ads30: { rev: 2400, attr: 900, cpc: 300, gen: 0 }, clicks_all: { clicks: 20, spend: 3, sales: 0, days: 4 }, rep: { own: { refunds: 30, revenue: 600, orders: 60 }, acct: { refunds: 100, revenue: 10000, orders: 900 }, days: 90 },
+            prob: { rate: 0.05, src: 'this listing, 90 days' }, speed: { n: 40, delivered: 36, all_by: 12, pct: [0, 0, 5, 20, 45, 70, 85, 92, 96, 100], days: 30, day: '2026-12-27' } };
+          const I = { S: 9.99, cost: 3, cat_i: 0, cpc: 2, ad_rate: 0, pay: 3, idea: 2, fee: true, their: 7.99, seed: '123456789012', units_day: 8, market: { sold30: 90, active: 240 }, prices: [8.49, 7.99, 9.2],
+            life: { sold30: 90, prev30: 70, own30: 240, own_prev30: 200 }, sup: { stars: 4.5, reviews: 300 }, prob: live.prob, speed: live.speed, live };
+          const d = DGX.dgBuild(I, null), by = {}; d.list.forEach(g => { by[g.k] = g; });
+          const d2 = DGX.dgBuild(I, null), dh = DGX.dgBuild(Object.assign({}, I, { fee: false }), null), d0 = DGX.dgBuild({ S: 0, cost: 0, fee: true }, null);
+          gGot = [d.list.map(g => g.n + g.k + (g.state === 'ok' ? '' : '!')).join(' '), by.money && by.money.profit, by.lever && by.lever.rows[0], by.water && by.water.str, by.crowd && by.crowd.gap, by.risk && [by.risk.tries, by.risk.verdict, by.risk.p_pay], by.signal && [by.signal.win, by.signal.alert], by.roas && [by.roas.need_pay, by.roas.even]];
+          /* the file's own formulas, on one known listing: £9.99, supplier £3.00, clicks £2.00 an order */
+          gOk = d.list.length === 14 && d.list.every(g => g.state === 'ok') && d.list.map(g => g.n).join(',') === '2,3,4,5,6,7,8,9,10,11,12,13,14,15' &&
+            by.money.profit === 2.32 && by.money.band === 'idea' && by.lever.rows[0][0] === 'Price up 1%' && by.lever.rows[0][1] === 6.8 &&
+            by.water.str === 27.3 && by.water.pass === 1 && by.crowd.gap === 6.3 && by.crowd.war === 0 && by.life.rows[0].state === 'rising' && by.rating.state_r === 'best' &&
+            by.risk.tries === 20000 && by.risk.bins.length === 24 && JSON.stringify(by.risk.bins) === JSON.stringify(d2.list.filter(g => g.k === 'risk')[0].bins) && by.risk.verdict === 'hold' &&
+            by.speed.parcels === 40 && by.roas.need_pay === 7.6 && by.roas.even === 2.3 && by.luck.kill === 0 && by.luck.one_in === 9 && by.signal.win === 7 && by.signal.alert === 1 && by.rep.worse === 1 &&
+            Math.abs(DGX.dgBinomLE(20, 0.11, 0) - Math.pow(0.89, 20)) < 1e-9;
+          /* a hunter and the wide view see the profit only: no fee step, no advert graph; nothing known = NO DATA with what is missing, never a guess */
+          hOk = dh.list.length === 11 && dh.list.every(g => ['roas', 'luck', 'next'].indexOf(g.k) < 0) && dh.at.cpc == null && dh.list.filter(g => g.k === 'money')[0].steps.length === 4 &&
+            !/eBay fees, with VAT|HMRC|Clicks/.test(JSON.stringify(dh.list.filter(g => g.k === 'money')[0].steps)) && dh.list.filter(g => g.k === 'hill')[0].pts[0].length === 2 &&
+            d0.list.length === 14 && d0.list.every(g => g.state === 'nodata' && typeof g.need === 'string' && g.need.length > 5);
+          /* the account's two pictures */
+          const rows = []; for (let i = 0; i < 100; i++) rows.push({ id: String(1000 + i), t: 'L' + i, u30: i < 10 ? 100 - i : i < 40 ? 20 : 1, p1: i % 2 ? 3 : 1 });
+          const sh = DGX.dgShop(rows, null, 3, 2), none = DGX.dgShop([{ id: '1', t: 'a', u30: 5, p1: null }], null, 3, 2);
+          sOk = !!sh.map && sh.map.count.scale === 5 && sh.map.count.fix === 5 && sh.map.count.scale + sh.map.count.fix + sh.map.count.push + sh.map.count.stop === 100 && sh.map.line_sold === 30 && sh.map.line_profit === 2 &&
+            !!sh.winner && sh.winner.top10.n === 10 && sh.winner.top.length === 5 && none.map === null && none.winner === null;
+          /* the plan's other lines */
+          const L = (o) => Object.assign({ id: 'x', title: 'Thing', price: 9.99, qty: 5, cost: 3, cat_i: 0, cpc_u: 0, ad_rate: 0, u7: 1, u30: 5, prev30: 5, o60: 8, m60: 0, rev30: 50, views30: 200, imp30: 4000, spend30: 0, cpc30: 0, ad: { cpc_live: false } }, o);
+          const list = [L({ id: 'a', u30: 10, cpc30: 60, cpc_u: 6, ad: { cpc_live: true } }), L({ id: 'b', o60: 30, m60: 6 }), L({ id: 'c', qty: 0, u30: 6 }), L({ id: 'd', cost: 0 }), L({ id: 'e', title: 'Santa Hat', u30: 0 }),
+            L({ id: 'f', u30: 0, cpc30: 12, ad: { cpc_live: true } }), L({ id: 'g', imp30: 9000, views30: 100, u30: 3 }), L({ id: 'h', views30: 900, u30: 1 }), L({ id: 'i', u30: 40, o60: 70 }), L({ id: 'j', imp30: 6000, views30: 320 }), L({ id: 'k', imp30: 6000, views30: 330 })];
+          const ln = DGX.mkLines(list, { h: { tasks: [], seg: 'thin' } }, { floor: 1 }), has = (id, k) => !!(ln.by[id] && ln.by[id][k]);
+          lGot = [ln.lines.map(x => x.k + x.n).join(' '), ln.review];
+          lOk = ln.lines.length === 10 && has('a', 'ads') && has('f', 'ads') && !has('i', 'ads') && has('b', 'packs') && !has('a', 'packs') && has('c', 'stock') && has('d', 'cost') && has('e', 'season') && has('g', 'photo') && has('h', 'details') &&
+            has('i', 'supplier') && has('i', 'speed') && !has('c', 'speed') && has('i', 'email') && ln.lines.filter(x => x.k === 'email')[0].n <= 3 && ln.review.good_out === 1 && ln.review.good_units === 4 &&
+            DGX.mkCover(['bike', 'horns', 'electric', 'bell'], ['electric', 'bike', 'horn', 'loud', 'cycle']) === 0.75 && DGX.mkCover(['bike'], ['bike']) === 0;
+        }
+        t('decision graphs: the 14 graphs of a listing are the file\u2019s own formulas on the company calculator and the owner\u2019s bars (\u00a39.99, supplier \u00a33.00, clicks \u00a32.00 an order leave \u00a32.32; a 1% price rise is worth 6.8p), each keeps its own number, and the risk picture of a listing is the same picture every time', gOk, gGot);
+        t('decision graphs: a hunter gets the profit only (no fee step, no advert graph), and a graph with a missing input says NO DATA and names it', hOk, whyDG);
+        t('decision graphs: the account\u2019s winner share and shop map count every listing with a known cost once, with the lines at 30 sold and the \u00a32.00 idea bar', sOk, whyDG);
+        t('marketing strategy, the plan\u2019s other lines: click adverts, packs, stock, missing costs, supplier, pages, e-mail picks, delivery test and season end are found by the 30-day plan\u2019s own thresholds', lOk, lGot || whyDG);
+        /* the graphs and the lines inform: the block that works them reads nothing and writes nothing */
+        const pureDg = src.slice(src.indexOf('/* DG-PURE-BEGIN */'), src.indexOf('/* DG-PURE-END */')), pureMk = src.slice(src.indexOf('function mkLines(list, plans, C) {'), src.indexOf('/* MK-PURE-END */'));
+        t('decision graphs and plan lines are information only: their code holds no database call, no fetch and no eBay call',
+          pureDg.length > 5000 && pureMk.length > 2000 && !/env\.|fetch\(|ebayRest|\.prepare\(|await /.test(pureDg) && !/env\.|fetch\(|ebayRest|\.prepare\(|await /.test(pureMk), '');
+        /* the competitor finder: why a product had no competitor, and what stands now */
+        const find = (() => { const a = src.indexOf('async function mkCompFind(env, our, opt) {'); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
+        const mm = (() => { const a = src.indexOf('async function mkMarket(env, p, user, who, bg) {'); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
+        const night = (() => { const a = src.indexOf('async function mkCompNight(env, opt) {'); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
+        t('market data, the competitor finder: a person\u2019s search stops 120 reads before the people\u2019s limit and a pre-read draws on the jobs\u2019 part; where no title matches, the product is found by its photograph; a kept competitor is refreshed with one read; with the allowance used the listing goes on the night\u2019s list and Terapeak\u2019s closest best seller stands in, never stored',
+          src.indexOf('const MK_COMP_V = 3, MK_KEEP_FOR_HUNTS = 120, MK_NIGHT_FINDS = 40;') >= 0 && find.indexOf('opt.bg ? b.bg : Math.max(0, b.cap - MK_KEEP_FOR_HUNTS)') >= 0 && find.indexOf("x.how = 'photo'") >= 0 && find.indexOf('haPicSame(') >= 0 &&
+          mm.indexOf('mkCompRefresh(') >= 0 && mm.indexOf('mkStandIn(') >= 0 && mm.indexOf('await mkWant(env, id, 1);') >= 0 && mm.indexOf('data.v !== MK_COMP_V') >= 0 &&
+          night.indexOf("mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'auto', true)") >= 0 && night.indexOf('if (b.used >= b.bg - 20) return') >= 0 &&
+          src.indexOf('if (!opt) { try { await mkCompNight(env); } catch (e) {') >= 0, [find.length, mm.length, night.length]);
+        /* the pages: the graphs are part of the brief wherever it is drawn, and every box of the Marketing page is a click box */
+        const dgPage = readFile('frontend/view-aa-decisionGraphs.js'), mkPage = readFile('frontend/view-marketingDesk.js'), mbPage = readFile('frontend/view-aa-marketBox.js'), bld = readFile('scripts/build.py');
+        t('decision graphs on the pages: drawn under \u201cWays to sell\u201d on the Product Hunt page and wherever the brief is drawn (the Market data box, the Hunting dashboard, Local Hunting), spliced into the advertising portal too, and they say they are information only',
+          dgPage.indexOf('window.DG = { html: html, shopHtml: shopHtml, wire: wire };') >= 0 && dgPage.indexOf('information only') >= 0 && dgPage.indexOf('<b>NO DATA</b>') >= 0 &&
+          pageHunt.indexOf("ways.innerHTML = hbWays(d) + (dgSig && window.DG ? window.DG.html(d.dg) : '');") >= 0 && pageHunt.indexOf("(d.dg && window.DG ? '<div class=\"hb-sec\">' + window.DG.html(d.dg) + '</div>' : '');") >= 0 &&
+          bld.indexOf("'view-aa-decisionGraphs.js',") >= 0 && src.indexOf("hist_at: ") >= 0 && /hist_at: [^\n]*, dg \}/.test(src) &&
+          mbPage.indexOf("c.how === 'terapeak'") >= 0 && mbPage.indexOf("c.how === 'photo'") >= 0, '');
+        t('marketing strategy: every account box, number box, play and work line is a click box that shows its own listings and figures, and the page still sends nothing by itself',
+          mkPage.indexOf("data-mk=\"focus\" data-v=\"' + f + '\" title=\"click: these listings\">") >= 0 && mkPage.indexOf("class=\"mk-playhead\" data-mk=\"focus\" data-v=\"play:' + k + '\"") >= 0 &&
+          mkPage.indexOf("data-mk=\"focus\" data-v=\"line:' + mkA(L.k) + '\">") >= 0 && mkPage.indexOf("if (act === 'focus') {") >= 0 && mkPage.indexOf('function mkPaintFocus() {') >= 0 &&
+          mkPage.indexOf("if (MK.flt.indexOf('line:') === 0 && !(r.todo && r.todo[MK.flt.slice(5)])) { return false; }") >= 0 && mkPage.indexOf('window.DG.shopHtml(B.shop)') >= 0 &&
+          (mkPage.match(/api\('mkApply'/g) || []).length === 2 && mkPage.indexOf('<select') < 0, '');
+      })();
     })();
   })();
   t('schema marker: every family that owns an isolate flag asks the marker first, and the one pass that writes the marker runs every one of those families', (() => {

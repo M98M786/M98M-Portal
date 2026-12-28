@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261228-1941';
+var BUILD = '20261228-2034';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -1954,6 +1954,285 @@ VIEWS.home = {
   };
 })();
 
+/* ---------- view-aa-decisionGraphs.js ---------- */
+/* DECISION GRAPHS (28 Dec 2026) — the owner's file "Sell it or skip it, in 16 graphs", drawn as part of the market data
+ * of a listing: "every graph we have not integrated yet … shown everywhere the market data already shows, beside the
+ * competitor and Terapeak graphs, as part of the same box."
+ * The engine works every figure (dgBuild / dgShop in engine/worker.js, on the company calculator and the owner's £3
+ * and £2 bars) and sends it inside the decision brief as `dg`. This file only draws:
+ *   DG.html(dg)        the graphs of one listing, as cards under three headings (Hunting · Sell or skip · After launch)
+ *   DG.shopHtml(shop)  the account's two pictures (1 · winner share, 16 · the whole shop on one page)
+ *   DG.wire(el)        the pointer read-out over the marks (one handler for every chart inside el)
+ * INFORMATION ONLY: nothing here blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA
+ * and names what is missing. Text wears the text colours; the gold line is the listing, grey is the yardstick. */
+(function () {
+  'use strict';
+
+  VIEW_CSS.push(
+    '.dg{margin-top:12px;min-width:0}' +
+    '.dg-h{font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);margin:14px 0 4px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
+    '.dg-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
+    '.dg-st{font-size:11px;font-weight:800;color:var(--text-3);margin:12px 0 6px;letter-spacing:.06em;text-transform:uppercase}' +
+    '.dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}' +
+    '.dg-card{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0;display:flex;flex-direction:column;gap:6px;position:relative}' +
+    '.dg-card h5{margin:0;font-size:12.5px;font-weight:800;color:var(--text);display:flex;gap:6px;align-items:baseline}' +
+    '.dg-card h5 i{font-style:normal;color:var(--gold-a);font-size:11px;font-weight:800;min-width:16px}' +
+    '.dg-say{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5}' +
+    '.dg-no{font-size:11.5px;color:var(--text-3);font-weight:700;line-height:1.5}.dg-no b{color:var(--text-2);letter-spacing:.06em;font-size:10.5px;border:1px solid var(--gold-line);border-radius:6px;padding:1px 6px;margin-right:6px}' +
+    '.dg-card.no{opacity:.86}' +
+    '.dg-card svg{display:block;width:100%;height:auto;overflow:visible}' +
+    '.dg-card svg text{fill:var(--text-3);font-size:10px;font-weight:700;font-family:inherit}.dg-card svg text.v{fill:var(--text);font-weight:800}.dg-card svg text.m{fill:var(--text-2);paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}' +
+    '.dg-ax{stroke:var(--gold-line);stroke-width:1;fill:none}.dg-ref{stroke:var(--text-3);stroke-width:1;stroke-dasharray:4 3;fill:none}' +
+    '.dg-l1{stroke:var(--gold-a);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}.dg-l2{stroke:var(--text-2);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}' +
+    '.dg-b1{fill:var(--gold-a)}.dg-b2{fill:var(--text-3)}.dg-b3{fill:rgba(212,175,55,.38)}.dg-band{fill:rgba(212,175,55,.12)}.dg-dot{fill:var(--gold-a);stroke:var(--panel);stroke-width:2}.dg-dot2{fill:var(--text-2);stroke:var(--panel);stroke-width:2}' +
+    '.dg-hit{fill:transparent;cursor:crosshair}' +
+    '.dg-chip{display:inline-block;align-self:flex-start;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;border:1px solid var(--gold-line);color:var(--text-2);white-space:nowrap}.dg-chip i{font-style:normal;margin-right:4px}' +
+    '.dg-chip.ok i{color:var(--ok)}.dg-chip.warn i{color:var(--warn)}.dg-chip.bad i{color:var(--bad)}' +
+    '.dg-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;color:var(--text-3);font-weight:700}.dg-leg span:before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;background:var(--gold-a)}.dg-leg span.l2:before{background:var(--text-3)}.dg-leg span.l3:before{background:rgba(212,175,55,.38)}.dg-leg span.band:before{height:8px;background:rgba(212,175,55,.3)}.dg-leg span.ref:before{height:0;border-top:1px dashed var(--text-3);background:none}' +
+    '.dg-rows{display:grid;gap:5px}.dg-row{display:grid;grid-template-columns:minmax(90px,42%) 1fr auto;gap:8px;align-items:center;font-size:11.5px;color:var(--text-2);font-weight:700}' +
+    '.dg-row .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dg-row .bar{height:8px;border-radius:4px;background:rgba(127,127,127,.14);overflow:hidden}.dg-row .bar i{display:block;height:100%;border-radius:4px;background:var(--gold-a)}.dg-row .bar i.g{background:var(--text-3)}.dg-row b{color:var(--text);font-weight:800;white-space:nowrap}' +
+    '.dg-how{font-size:11px;color:var(--text-3)}.dg-how summary{cursor:pointer;font-weight:700}.dg-how div{margin-top:5px;line-height:1.5;color:var(--text-2);font-weight:600}' +
+    '.dg-tip{position:fixed;z-index:9999;pointer-events:none;background:var(--bg1,#111);color:var(--text);border:1px solid var(--gold-line-hi,var(--gold-line));border-radius:8px;padding:5px 8px;font-size:11px;font-weight:700;max-width:260px;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.35);display:none}' +
+    '.dg-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:6px}.dg-tbl td,.dg-tbl th{padding:3px 6px;border-bottom:1px solid var(--gold-line);text-align:left;color:var(--text-2)}.dg-tbl th{color:var(--text-3);font-weight:800}'
+  );
+
+  function E(v) { return esc(v == null ? '' : v); }
+  function M(v) { var n = Number(v); if (!isFinite(n)) { return '\u2014'; } return (n < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(n).toFixed(2); }
+  function N(v, d) { var n = Number(v); return isFinite(n) ? n.toFixed(d == null ? 0 : d) : '\u2014'; }
+  function chip(tone, mark, text) { return '<span class="dg-chip ' + tone + '"><i>' + mark + '</i>' + E(text) + '</span>'; }
+  function tipA(t) { return ' data-dg-tip="' + E(t) + '"'; }
+
+  /* ---------- small chart builders (SVG, one y axis each) ---------- */
+  var W = 300, H = 132, PL = 34, PR = 10, PT = 10, PB = 20;
+  function scale(lo, hi, a, b) { var d = (hi - lo) || 1; return function (v) { return a + (v - lo) / d * (b - a); }; }
+  function nice(lo, hi) { if (hi <= lo) { hi = lo + 1; } var pad = (hi - lo) * 0.08; return [lo - (lo < 0 || lo - pad > 0 ? pad : 0), hi + pad]; }
+  function axis(x0, x1, y0, y1, xt, yt) {
+    var h = '<path class="dg-ax" d="M' + x0 + ' ' + y0 + 'V' + y1 + 'H' + x1 + '"/>';
+    (xt || []).forEach(function (t) { h += '<text x="' + t[0].toFixed(1) + '" y="' + (y1 + 13) + '" text-anchor="' + (t[2] || 'middle') + '">' + E(t[1]) + '</text>'; });
+    (yt || []).forEach(function (t) { h += '<text x="' + (x0 - 5) + '" y="' + (t[0] + 3).toFixed(1) + '" text-anchor="end">' + E(t[1]) + '</text>'; });
+    return h;
+  }
+  function path(pts, sx, sy, xi, yi) { return pts.map(function (p, i) { return (i ? 'L' : 'M') + sx(p[xi]).toFixed(1) + ' ' + sy(p[yi]).toFixed(1); }).join(''); }
+  /* lines over a shared x: series = [{ yi, cls, name }], marks = [{ x, label }], refs = [{ y, label }] */
+  function lineChart(pts, series, o) {
+    o = o || {};
+    var xs = pts.map(function (p) { return p[0]; }), ys = [];
+    series.forEach(function (s) { pts.forEach(function (p) { if (p[s.yi] != null) { ys.push(p[s.yi]); } }); });
+    (o.refs || []).forEach(function (r) { ys.push(r.y); });
+    var xr = [Math.min.apply(null, xs), Math.max.apply(null, xs)], d0 = Math.min.apply(null, ys.concat(o.zero ? [0] : [])), d1 = Math.max.apply(null, ys), yr = nice(d0, d1);
+    var sx = scale(xr[0], xr[1], PL, W - PR), sy = scale(yr[0], yr[1], H - PB, PT), fx = o.fx || function (v) { return N(v, 0); }, fy = o.fy || function (v) { return N(v, 0); };
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + E(o.label || '') + '">' +
+      axis(PL, W - PR, PT, H - PB, [[PL, fx(xr[0]), 'start'], [W - PR, fx(xr[1]), 'end']], [[sy(d1), fy(d1)], [sy(d0), fy(d0)]]), lastX = -99;
+    (o.refs || []).forEach(function (r) { h += '<path class="dg-ref" d="M' + PL + ' ' + sy(r.y).toFixed(1) + 'H' + (W - PR) + '"/><text x="' + (W - PR) + '" y="' + (sy(r.y) - 3).toFixed(1) + '" text-anchor="end">' + E(r.label) + '</text>'; });
+    series.forEach(function (s) { h += '<path class="' + s.cls + '" d="' + path(pts.filter(function (p) { return p[s.yi] != null; }), sx, sy, 0, s.yi) + '"/>'; });
+    (o.marks || []).slice().sort(function (a, b) { return a.x - b.x; }).forEach(function (m) {
+      if (m.x < xr[0] || m.x > xr[1]) { return; }
+      var mx = sx(m.x), low = mx - lastX < 62, anc = low ? (mx > W - 70 ? 'end' : 'start') : (mx > W - 60 ? 'end' : mx < 70 ? 'start' : 'middle'); if (!low) { lastX = mx; }
+      h += '<path class="dg-ref" d="M' + mx.toFixed(1) + ' ' + PT + 'V' + (H - PB) + '"/><text class="m" x="' + (mx + (low ? (anc === 'end' ? -4 : 4) : 0)).toFixed(1) + '" y="' + (low ? PT + 11 : PT - 2) + '" text-anchor="' + anc + '">' + E(m.label) + '</text>';
+    });
+    (o.dots || []).forEach(function (d) { h += '<circle class="' + (d.cls || 'dg-dot') + '" r="4.5" cx="' + sx(d.x).toFixed(1) + '" cy="' + sy(d.y).toFixed(1) + '"' + tipA(d.tip || '') + '/>'; });
+    /* the pointer read-out: one thin band a point */
+    var bw = (W - PL - PR) / Math.max(1, pts.length - 1);
+    pts.forEach(function (p) { var t = (o.tip ? o.tip(p) : fx(p[0]) + ': ' + series.map(function (s) { return (s.name ? s.name + ' ' : '') + fy(p[s.yi]); }).join(' \u00b7 ')); h += '<rect class="dg-hit" x="' + (sx(p[0]) - bw / 2).toFixed(1) + '" y="' + PT + '" width="' + bw.toFixed(1) + '" height="' + (H - PB - PT) + '"' + tipA(t) + '/>'; });
+    return h + '</svg>';
+  }
+  /* upright bars on a baseline: items = [{ v, tip, cls }] */
+  function barChart(items, o) {
+    o = o || {};
+    var vs = items.map(function (i) { return i.v; }).concat((o.refs || []).map(function (r) { return r.y; })).concat(o.band || []), d1 = Math.max.apply(null, vs.concat([0])), yr = nice(Math.min.apply(null, vs.concat([0])), d1);
+    var sy = scale(yr[0], yr[1], H - PB, PT), n = items.length, bw = (W - PL - PR) / n, fy = o.fy || function (v) { return N(v, 0); };
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + E(o.label || '') + '">' + axis(PL, W - PR, PT, H - PB, o.xt || [], [[sy(d1), fy(d1)], [sy(0), fy(0)]]);
+    if (o.band) { h += '<rect class="dg-band" x="' + PL + '" y="' + sy(o.band[1]).toFixed(1) + '" width="' + (W - PL - PR) + '" height="' + Math.max(0, sy(o.band[0]) - sy(o.band[1])).toFixed(1) + '"/>'; }
+    items.forEach(function (it, i) {
+      var y0 = sy(0), y1 = sy(it.v), x = PL + i * bw + Math.min(2, bw * 0.15), w = Math.max(1, bw - Math.min(4, bw * 0.3));
+      h += '<rect class="' + (it.cls || 'dg-b1') + '" rx="' + Math.min(3, w / 2) + '" x="' + x.toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(1, Math.abs(y1 - y0)).toFixed(1) + '"/>' +
+        '<rect class="dg-hit" x="' + (PL + i * bw).toFixed(1) + '" y="' + PT + '" width="' + bw.toFixed(1) + '" height="' + (H - PB - PT) + '"' + tipA(it.tip || '') + '/>';
+    });
+    (o.refs || []).forEach(function (r) { h += '<path class="dg-ref" d="M' + PL + ' ' + sy(r.y).toFixed(1) + 'H' + (W - PR) + '"/><text x="' + (W - PR) + '" y="' + (sy(r.y) - 3).toFixed(1) + '" text-anchor="end">' + E(r.label) + '</text>'; });
+    return h + '</svg>';
+  }
+  /* dots on two axes with two gate lines */
+  function scatter(pts, o) {
+    var xs = pts.map(function (p) { return p.x; }).concat([o.gx || 0]), ys = pts.map(function (p) { return p.y; }).concat([o.gy || 0]);
+    var x0 = Math.min.apply(null, xs.concat([0])), x1m = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys.concat([0])), y1m = Math.max.apply(null, ys), xr = nice(x0, x1m), yr = nice(y0, y1m);
+    var sx = scale(xr[0], xr[1], PL, W - PR), sy = scale(yr[0], yr[1], H - PB, PT), fx = o.fx || function (v) { return N(v, 0); }, fy = o.fy || function (v) { return N(v, 0); };
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + E(o.label || '') + '">' + axis(PL, W - PR, PT, H - PB, [[sx(x0), fx(x0), 'start'], [sx(x1m), fx(x1m) + (o.xn ? ' ' + o.xn : ''), 'end']], [[sy(y1m), fy(y1m)], [sy(y0), fy(y0)]]);
+    if (o.gx != null) { h += '<path class="dg-ref" d="M' + sx(o.gx).toFixed(1) + ' ' + PT + 'V' + (H - PB) + '"/>'; }
+    if (o.gy != null) { h += '<path class="dg-ref" d="M' + PL + ' ' + sy(o.gy).toFixed(1) + 'H' + (W - PR) + '"/>'; }
+    if (o.slope) { var x1 = xr[1], y1 = o.slope(x1); if (y1 > yr[1]) { y1 = yr[1]; x1 = o.slopeInv(y1); } h += '<path class="dg-ref" d="M' + sx(0).toFixed(1) + ' ' + sy(0).toFixed(1) + 'L' + sx(x1).toFixed(1) + ' ' + sy(y1).toFixed(1) + '"/>'; }
+    if (o.gxl && o.gx != null) { h += '<text x="' + sx(o.gx).toFixed(1) + '" y="' + (H - PB + 13) + '" text-anchor="middle">' + E(o.gxl) + '</text>'; }
+    if (o.gyl && o.gy != null) { h += '<text x="' + (PL - 5) + '" y="' + (sy(o.gy) + 3).toFixed(1) + '" text-anchor="end">' + E(o.gyl) + '</text>'; }
+    pts.forEach(function (p) { h += '<circle class="' + (p.cls || 'dg-dot') + '" r="' + (p.r || 4) + '" cx="' + sx(p.x).toFixed(1) + '" cy="' + sy(p.y).toFixed(1) + '"' + tipA(p.tip || '') + '/>'; });
+    /* corner names: the left-hand ones sit against the gate line, clear of the crowd of small sellers at the axis */
+    (o.notes || []).forEach(function (n) { var gl = !n.right && o.gx != null && o.corner; h += '<text class="m" x="' + (n.right ? W - PR - 3 : gl ? sx(o.gx) - 5 : PL + 4).toFixed(1) + '" y="' + (n.top ? PT + 9 : H - PB - 5) + '" text-anchor="' + (n.right || gl ? 'end' : 'start') + '">' + E(n.t) + '</text>'; });
+    return h + '</svg>';
+  }
+  function rows(list, max, fmt) {
+    var top = max || Math.max.apply(null, list.map(function (r) { return Math.abs(r[1]); }).concat([0.0001]));
+    return '<div class="dg-rows">' + list.map(function (r) { return '<div class="dg-row"><span class="t" title="' + E(r[0]) + '">' + E(r[0]) + '</span><span class="bar"><i class="' + (r[3] ? 'g' : '') + '" style="width:' + Math.max(1, Math.min(100, Math.abs(r[1]) / top * 100)).toFixed(1) + '%"></i></span><b>' + E(fmt ? fmt(r[1], r) : r[1]) + '</b></div>'; }).join('') + '</div>';
+  }
+  function legend(items) { return '<div class="dg-leg">' + items.map(function (i) { return '<span class="' + (i[1] || '') + '">' + E(i[0]) + '</span>'; }).join('') + '</div>'; }
+  function how(text) { return '<details class="dg-how"><summary title="click to read">\u24d8 How it is worked</summary><div>' + E(text) + '</div></details>'; }
+
+  /* ---------- one card a graph ---------- */
+  var DRAW = {
+    water: function (g) {
+      var gs = g.gate_sold, gt = g.gate_str / 100, slope = function (x) { return x * gt / (1 - gt); };
+      return (g.pass ? chip('ok', '\u2713', 'passes both gates') : chip('warn', '!', 'under a gate')) +
+        scatter([{ x: g.active, y: g.sold30, tip: g.sold30 + ' sold in 30 days \u00b7 ' + g.active + ' listings \u00b7 ' + g.str + '% sell-through' }],
+          { gy: gs, slope: slope, slopeInv: function (y) { return y * (1 - gt) / gt; }, xn: 'listings', label: 'sold in 30 days against live listings', notes: [{ t: 'more sold \u2191  fewer listings \u2190', top: 1 }] }) +
+        legend([['this keyword', ''], [g.gate_sold + ' sold and ' + g.gate_str + '% sell-through', 'ref']]) +
+        how('Sell-through = sold in 30 days \u00f7 (sold in 30 days + live listings). Sold comes from Terapeak for the keyword, the listings from eBay UK. The two gates are the file\u2019s starting values.');
+    },
+    crowd: function (g) {
+      return (g.war ? chip('bad', '\u2715', 'price war') : chip('ok', '\u2713', 'gap ' + g.gap + '%')) +
+        rows(g.prices.map(function (p, i) { return [i === 0 ? 'Lowest delivered price' : i === 1 ? 'Second lowest' : 'Seller ' + (i + 1), p, 0, i > 1]; }).concat(g.ours ? [['Our price', g.ours, 0, 1]] : []), 0, function (v) { return M(v); }) +
+        how('The gap between the cheapest and the second cheapest delivered price (price + postage) among the sellers of this same product that were read. Under ' + g.war_gap + '% is marked a price war: the file\u2019s starting value.');
+    },
+    life: function (g) {
+      return g.rows.map(function (r) { return '<div>' + (r.state === 'rising' ? chip('ok', '\u2191', 'rising ' + r.g + '%') : r.state === 'falling' ? chip('bad', '\u2193', 'falling ' + Math.abs(r.g) + '%') : chip('warn', '\u2192', 'flat ' + (r.g >= 0 ? '+' : '\u2212') + Math.abs(r.g) + '%')) + ' <span class="dg-say">' + E(r.label) + '</span></div>' +
+        rows([['30 days before', r.prev, 0, 1], ['Last 30 days', r.now]], Math.max(r.prev, r.now), function (v) { return v + ' sold'; }); }).join('') +
+        how('Month on month: last 30 days \u00f7 the 30 days before. ' + g.rise + '% up or more is rising, ' + g.fall + '% down or more is falling (the file\u2019s starting values). The year-on-year life cycle is in the brief above.');
+    },
+    rating: function (g) {
+      var x = function (v) { return 20 + (Math.max(1, Math.min(5, v)) - 1) / 4 * 260; };
+      return (g.state_r === 'best' ? chip('ok', '\u2713', 'in the sweet spot') : g.state_r === 'unproven' ? chip('warn', '!', 'unproven') : g.state_r === 'low' ? chip('bad', '\u2715', 'under ' + g.star_min) : chip('ok', '\u2713', 'over ' + g.star_top + ', many reviews')) +
+        '<svg viewBox="0 0 300 46" role="img" aria-label="star rating"><rect class="dg-band" x="' + x(g.star_min) + '" y="12" width="' + (x(g.star_top) - x(g.star_min)) + '" height="14" rx="3"/><path class="dg-ax" d="M20 19H280"/>' +
+        [1, 2, 3, 4, 5].map(function (s) { return '<text x="' + x(s) + '" y="40" text-anchor="middle">' + s + '\u2605</text>'; }).join('') +
+        '<circle class="dg-dot" r="5.5" cx="' + x(g.stars) + '" cy="19"' + tipA(g.stars.toFixed(1) + ' stars' + (g.reviews != null ? ' \u00b7 ' + g.reviews + ' reviews' : '')) + '/></svg>' +
+        how('Products rated ' + g.star_min + ' to ' + g.star_top + ' sell best; a perfect score with under ' + g.few + ' reviews is unproven, not better (the file\u2019s starting values). The rating is read from ' + (g.src || 'the supplier') + '.');
+    },
+    money: function (g) {
+      var run = 0, items = g.steps.map(function (s) {
+        var v = s[1], from = s[2] === 'out' ? run + v : 0, to = s[2] === 'out' ? run : v; if (s[2] === 'start') { run = v; } else if (s[2] === 'out') { run += v; }
+        return { name: s[0], v: v, lo: Math.min(from, to), hi: Math.max(from, to), kind: s[2] };
+      });
+      var top = Math.max.apply(null, items.map(function (i) { return i.hi; })), bot = Math.min.apply(null, items.map(function (i) { return i.lo; }).concat([0]));
+      var sy = scale(bot, top * 1.04, H - PB - 12, PT), n = items.length, bw = (W - 8) / n;
+      var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="money steps"><path class="dg-ax" d="M4 ' + sy(0).toFixed(1) + 'H' + (W - 4) + '"/>';
+      items.forEach(function (it, i) {
+        var x = 4 + i * bw + 3, w = bw - 6, y = sy(it.hi), hh = Math.max(1.5, sy(it.lo) - sy(it.hi));
+        h += '<rect class="' + (it.kind === 'out' ? 'dg-b2' : it.kind === 'end' ? 'dg-b1' : 'dg-b3') + '" rx="3" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '"' + tipA(it.name + ': ' + M(it.v)) + '/>' +
+          '<text class="v" x="' + (x + w / 2).toFixed(1) + '" y="' + (y - 3).toFixed(1) + '" text-anchor="middle">' + E(M(Math.abs(it.v))) + '</text>' +
+          '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + E(it.name.split(/[ ,]/)[0]) + '</text>';
+      });
+      return (g.band === 'pays' ? chip('ok', '\u2713', 'pays the bar') : g.band === 'idea' ? chip('warn', '!', 'an idea') : chip('bad', '\u2715', g.band === 'loss' ? 'a loss' : 'under the idea line')) + h + '</svg>' +
+        '<table class="dg-tbl">' + g.steps.map(function (s) { return '<tr><td>' + E(s[0]) + '</td><td style="text-align:right"><b>' + M(s[1]) + '</b></td></tr>'; }).join('') + '</table>';
+    },
+    lever: function (g) { return rows(g.rows.map(function (r) { return [r[0], r[1], 0, r[1] < 0]; }), 0, function (v) { return (v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(1) + 'p'; }) + how('Pence more profit an order for each lever moved 1% in our favour, at today\u2019s sales. The per-order fee is held at the listed price\u2019s. Before raising a price, look at the profit hill: sales may drop.'); },
+    hill: function (g) {
+      var two = !!g.two, ser = [{ yi: 1, cls: 'dg-l1', name: two ? 'advert cost a sale kept' : 'profit a day' }].concat(two ? [{ yi: 2, cls: 'dg-l2', name: 'daily advert spend kept' }] : []);
+      return lineChart(g.pts, ser, { fx: function (v) { return M(v); }, fy: function (v) { return M(v); }, zero: 1, label: 'profit a day by price', marks: [{ x: g.now, label: 'now' }].concat(g.their ? [{ x: g.their, label: 'their price' }] : []),
+        dots: [{ x: g.best_a[0], y: g.best_a[1], tip: 'best at ' + M(g.best_a[0]) + ': ' + M(g.best_a[1]) + ' a day' }].concat(two && g.best_b ? [{ x: g.best_b[0], y: g.best_b[1], cls: 'dg-dot2', tip: 'best at ' + M(g.best_b[0]) + ': ' + M(g.best_b[1]) + ' a day' }] : []) }) +
+        (two ? legend([['advert cost of each sale stays the same', ''], ['daily advert spend stays the same', 'l2']]) : '') +
+        how('Sales at a price p = today\u2019s ' + g.units_day + ' a day \u00d7 (p \u00f7 today\u2019s price) to the power \u2212' + g.e + ' (' + g.e + ' is the average of 1,851 measured cases, the file\u2019s starting value; a crowded product reacts more). Taken from: ' + (g.units_src || 'sales a day') + '. Never a reason to change a price by itself: a test of one small step.');
+    },
+    risk: function (g) {
+      var items = g.bins.map(function (v, i) { var a = g.lo + i * g.step, b = a + g.step; return { v: v, cls: (a + b) / 2 >= g.pay ? 'dg-b1' : (a + b) / 2 >= g.idea ? 'dg-b3' : 'dg-b2', tip: M(a) + ' to ' + M(b) + ': ' + v + '% of tries' }; });
+      return (g.verdict === 'list' ? chip('ok', '\u2713', g.p_pay + '% reach ' + M(g.pay)) : g.verdict === 'test' ? chip('warn', '!', g.p_pay + '%: a small test') : chip('bad', '\u2715', g.p_pay + '%: fragile')) +
+        barChart(items, { fy: function (v) { return N(v, 0) + '%'; }, label: 'share of tries by profit an order', xt: [[PL, M(g.lo), 'start'], [W - PR, M(g.hi), 'end']] }) +
+        legend([[M(g.pay) + ' or more', ''], [M(g.idea) + ' to ' + M(g.pay), 'l3'], ['under ' + M(g.idea), 'l2']]) +
+        how(Number(g.tries).toLocaleString('en-GB') + ' tries. Each moves the price \u22128% to +2%, the supplier cost \u221210% to +25%, the advert cost \u221240% to +60%' + (g.prob != null ? ' and the problem orders (' + g.prob + '% of sales refunded, ' + g.prob_src + ') from half to double; a problem order loses the item and its advert' : '') + '. ' + g.list + '% or more: holds; ' + g.test + ' to ' + g.list + '%: a small test; under ' + g.test + '%: fragile. The ranges and the lines are the file\u2019s starting values: use them to compare products.');
+    },
+    speed: function (g) {
+      return lineChart(g.pct.map(function (v, i) { return [i + 1, v]; }), [{ yi: 1, cls: 'dg-l1', name: '' }], { fx: function (v) { return 'day ' + N(v, 0); }, fy: function (v) { return N(v, 0) + '%'; }, zero: 1, label: 'share of parcels delivered by day', marks: [{ x: 7, label: '7 days' }] }) +
+        rows([1, 2, 3].map(function (d) { return [d + ' day' + (d > 1 ? 's' : '') + ' faster', d * g.speed_pct]; }), 0, function (v) { return '+' + v.toFixed(2) + '% sales'; }) +
+        how('The line: of this listing\u2019s ' + g.parcels + ' parcels in the tracking page\u2019s ' + (g.window ? g.window + '-day ' : '') + 'window, the share delivered by each day. The bars: one study (a US clothing shop) found about ' + g.speed_pct + '% more sales for each day faster. Not proven for our delivery times: a number to test.');
+    },
+    roas: function (g) {
+      var dots = g.need_pay != null ? [{ x: g.cost, y: Math.min(25, g.need_pay), tip: 'this listing: supplier ' + M(g.cost) + ', needs ROAS ' + g.need_pay }] : [];
+      var lines = [['Needed for ' + M(g.pay), g.need_pay], ['Needed for ' + M(g.idea), g.need_idea], ['Break-even', g.even]].filter(function (r) { return r[1] != null; }).concat(g.total != null ? [['All sales \u00f7 click spend, 30 days', g.total, 0, 1]] : []).concat(g.ad_only != null ? [['Advert-credited sales \u00f7 click spend', g.ad_only, 0, 1]] : []);
+      return (g.need_pay == null ? chip('bad', '\u2715', 'cannot keep ' + M(g.pay) + ' on clicks') : g.total != null ? (g.total >= g.need_pay ? chip('ok', '\u2713', 'its ' + g.total + ' is above the ' + g.need_pay + ' it needs') : chip('warn', '!', 'its ' + g.total + ' is under the ' + g.need_pay + ' it needs')) : chip('warn', '!', 'needs ROAS ' + g.need_pay)) +
+        (g.curve.length > 2 ? lineChart(g.curve, [{ yi: 1, cls: 'dg-l1', name: 'ROAS needed' }], { fx: function (v) { return M(v); }, fy: function (v) { return v >= 25 ? '25+' : N(v, 0); }, zero: 1, label: 'ROAS needed by supplier cost', dots: dots, tip: function (p) { return 'supplier ' + M(p[0]) + ': ROAS ' + p[1] + ' needed' + (p[1] >= 25 ? ' or more' : ''); } }) : '') +
+        rows(lines, 0, function (v) { return String(v); }) +
+        how('ROAS needed = sell price \u00f7 (profit before any click \u2212 the bar). The curve shows it for every supplier cost at this price: as the cost rises the needed ROAS climbs fast. The dashboard\u2019s ROAS counts only the sales eBay credits to adverts and looks worse; both are shown.');
+    },
+    luck: function (g) {
+      return (g.kill ? chip('bad', '\u2715', 'more likely the product') : chip('ok', '\u2713', g.luck + '%: still luck')) +
+        lineChart(g.curve, [{ yi: 1, cls: 'dg-l1', name: '' }], { fx: function (v) { return N(v, 0) + ' clicks'; }, fy: function (v) { return N(v, 0) + '%'; }, zero: 1, label: 'chance a good product still has no sale, by clicks', marks: [{ x: g.clicks, label: 'now' }].concat(g.judge !== g.clicks ? [{ x: g.judge, label: 'judge' }] : []),
+          refs: [{ y: g.kill_pct, label: g.kill_pct + '%' }], tip: function (p) { return p[0] + ' clicks: a good product still has no sale ' + p[1] + '% of the time'; } }) +
+        rows([['Clicks so far', g.clicks], ['Click spend', g.spend], ['Advert sales', g.sales]], 0, function (v, r) { return r[0] === 'Click spend' ? M(v) : String(v); }) +
+        how('A product good enough to keep ' + M(g.target) + ' needs 1 sale in every ' + g.one_in + ' clicks at ' + M(g.click_price) + ' a click. The line is the chance that such a product still has no sale after so many clicks. It is marked only when that chance, counting the sales it did make, is under ' + g.kill_pct + '%, or ' + M(g.cap) + ' is spent with no advert sale. All days with a click advert are added together (' + g.days + '). The file\u2019s starting values; nothing is paused by this.');
+    },
+    next: function (g) {
+      return (g.even == null ? '' : g.marginal >= g.even ? chip('ok', '\u2713', 'the last pound stood for ' + g.marginal) : chip('warn', '!', 'the last pound stood for ' + g.marginal)) +
+        rows([['Advert spend, week before', g.spend1, 0, 1], ['Advert spend, last week', g.spend2], ['All sales, week before', g.rev1, 0, 1], ['All sales, last week', g.rev2]], 0, function (v) { return M(v); }) +
+        rows([['The ' + (g.up ? 'extra' : 'saved') + ' pound', g.marginal]].concat(g.avg != null ? [['Average of the week', g.avg, 0, 1]] : []).concat(g.even != null ? [['Break-even', g.even, 0, 1]] : []), 0, function (v) { return String(v); }) +
+        how('(All sales last week \u2212 all sales the week before) \u00f7 (advert spend last week \u2212 the week before), free and paid sales together. A good average can hide a bad last pound. Two weeks are a short record: weigh it with graph 14.');
+    },
+    signal: function (g) {
+      var items = g.days.map(function (d) { return { v: d[1], tip: d[0].split('-').reverse().join('/') + ': ' + d[1] + ' sold', cls: 'dg-b1' }; });
+      return (g.alert ? chip('bad', '\u2715', 'a real drop') : g.last < g.low ? chip('warn', '!', 'one quiet period') : chip('ok', '\u2713', 'inside the band')) +
+        barChart(items, { band: [g.low_day, g.high_day], fy: function (v) { return N(v, 0); }, label: 'units sold a day', xt: [[PL, g.days[0][0].split('-').reverse().join('/'), 'start'], [W - PR, g.days[g.days.length - 1][0].split('-').reverse().join('/'), 'end']] }) +
+        legend([['units sold that day', ''], ['where about 19 days in 20 fall by luck', 'band']]) +
+        rows([['Usual in ' + g.win + ' days', g.usual, 0, 1], ['Lowest that is still normal', g.low, 0, 1], ['The period before', g.prev], ['The last period', g.last]], 0, function (v) { return String(v); }) +
+        how('The band is the usual figure \u00b1 2 \u00d7 its square root. The period is ' + g.win + ' days: long enough for about 16 sales. Marked a real drop only when two periods running fall under the band. Days out of stock are not known day by day and are not left out, so read a drop beside the stock.');
+    },
+    rep: function (g) {
+      return (g.worse ? chip('bad', '\u2715', 'over ' + g.times + '\u00d7 the account') : chip('ok', '\u2713', 'in line with the account')) +
+        rows([['This listing', g.own], ['The account', g.acct, 0, 1]], 0, function (v) { return v + '% refunded'; }) +
+        how('Refunded money \u00f7 sales money over ' + g.days + ' days, this listing (' + g.orders + ' orders) against its account. Marked when the listing has ' + g.min_orders + ' orders or more and over ' + g.times + ' times the account\u2019s share (starting values). Positive feedback \u00f7 orders, not-as-described cases and late delivery are not held per listing by the portal yet: NO DATA for those.');
+    }
+  };
+  var STAGES = [['hunt', 'Hunting', 'is there real demand, and room for one more seller?'], ['sell', 'Sell or skip', 'does it leave the bar, even when things go a bit wrong?'], ['after', 'After launch', 'real growth, bad luck, or a product to stop?']];
+
+  function card(g) {
+    var head = '<h5><i>' + g.n + '</i>' + E(g.name) + '</h5>';
+    if (g.state !== 'ok' || !DRAW[g.k]) { return '<div class="dg-card no">' + head + '<div class="dg-no"><b>NO DATA</b>' + E('Needs ' + (g.need || 'more data') + '.') + '</div></div>'; }
+    var body = ''; try { body = DRAW[g.k](g); } catch (e) { body = '<div class="dg-no">This graph could not be drawn on this screen.</div>'; }
+    return '<div class="dg-card">' + head + '<div class="dg-say">' + E(g.say || '') + '</div>' + body + '</div>';
+  }
+  function html(dg) {
+    if (!dg || !dg.list || !dg.list.length) { return ''; }
+    var at = dg.at || {}, n = dg.list.filter(function (g) { return g.state === 'ok'; }).length;
+    var basis = at.S ? 'sums at ' + M(at.S) + ' (' + (at.S_src || 'the price') + ')' + (at.cost ? ', supplier ' + M(at.cost) : ', no supplier cost on record') + (at.cpc != null ? ', adverts ' + M(at.cpc) + ' an order' + (at.ad_rate ? ' + ' + N(at.ad_rate, 1) + '% General' : '') + ' (' + (at.cpc_src || '') + ')' : '') : 'no price to work the sums at yet';
+    var h = '<div class="dg"><div class="dg-h">Decision graphs <span>' + n + ' of ' + dg.list.length + ' drawn \u00b7 information only \u00b7 the bars: ' + M(dg.pay) + ' pays, ' + M(dg.idea) + ' is an idea \u00b7 ' + E(basis) + '</span></div>';
+    STAGES.forEach(function (S) {
+      var l = dg.list.filter(function (g) { return g.stage === S[0]; }); if (!l.length) { return; }
+      h += '<div class="dg-st">' + E(S[1]) + ' \u00b7 <span style="text-transform:none;letter-spacing:0;font-weight:600">' + E(S[2]) + '</span></div><div class="dg-grid">' + l.map(card).join('') + '</div>';
+    });
+    return h + '<details class="dg-how" style="margin-top:8px" data-keep="dg-rules"><summary title="click to read">\u24d8 Rules of the decision graphs</summary><div>' +
+      E('From the file \u201cSell it or skip it, in 16 graphs\u201d. Every sum is the company calculator\u2019s; the bars are ' + M(dg.pay) + ' (pays) and ' + M(dg.idea) + ' (an idea). The graphs inform: nothing is blocked, paused, priced or listed by them. A graph with a missing input says NO DATA and names what is missing; nothing is filled in from a guess. The thresholds the file calls starting points are settings Management can change (rows named dg_\u2026). Graphs 1 and 16 belong to a whole account and are on the Marketing strategy page.' + (dg.fee ? '' : ' The advert graphs (11 to 13) are shown to Management.')) + '</div></details></div>';
+  }
+  /* the account's two pictures */
+  function shopHtml(shop) {
+    if (!shop) { return ''; }
+    var h = '<div class="dg"><div class="dg-grid">', w = shop.winner, m = shop.map;
+    h += '<div class="dg-card' + (w ? '' : ' no') + '"><h5><i>1</i>Winner share</h5>' + (w ? '<div class="dg-say">' + E(w.say) + '</div>' +
+      rows([['Best 1% (' + w.top1.n + ')', w.top1.share], ['Best 10% (' + w.top10.n + ')', w.top10.share], ['The other 90% (' + w.rest.n + ')', w.rest.share, 0, 1]], 100, function (v) { return v + '% of profit'; }) +
+      '<table class="dg-tbl"><tr><th>The five that bring most</th><th style="text-align:right">30 days</th></tr>' + w.top.map(function (t) { return '<tr><td>' + E(t.t) + '</td><td style="text-align:right"><b>' + M(t.m) + '</b></td></tr>'; }).join('') + '</table>' +
+      how('Each listing\u2019s profit an order at full price (after its adverts) \u00d7 the units it sold in 30 days. Listings with no supplier cost on record are left out (' + (shop.n - shop.known) + ' here).')
+      : '<div class="dg-no"><b>NO DATA</b>Needs the supplier cost of the listings that sell.</div>') + '</div>';
+    if (m) {
+      var cls = { scale: 'dg-dot', fix: 'dg-dot2', push: 'dg-dot', stop: 'dg-dot2' }, name = { scale: 'Scale', fix: 'Fix', push: 'Push', stop: 'Stop' };
+      h += '<div class="dg-card"><h5><i>16</i>The whole shop on one page</h5><div class="dg-say">' + E(m.say) + '</div>' +
+        scatter(m.pts.map(function (p) { return { x: p[0], y: Math.max(-2, Math.min(8, p[1])), r: 3, cls: cls[p[4]], tip: name[p[4]] + ' \u00b7 ' + p[3] + ' \u00b7 ' + p[0] + ' sold \u00b7 ' + M(p[1]) + ' an order' }; }),
+          { gx: m.line_sold, gy: m.line_profit, gxl: String(m.line_sold), gyl: M(m.line_profit), corner: 1, xn: 'sold', fy: function (v) { return M(v); }, label: 'profit an order against units sold in 30 days', notes: [{ t: 'Push', top: 1 }, { t: 'Scale', top: 1, right: 1 }, { t: 'Stop' }, { t: 'Fix', right: 1 }] }) +
+        rows([['Scale: sells and pays', m.count.scale], ['Fix: sells, pays little', m.count.fix, 0, 1], ['Push: pays, few see it', m.count.push], ['Stop: neither', m.count.stop, 0, 1]], 0, function (v) { return v + ' listings'; }) +
+        how('Across: units sold in 30 days, the line at ' + m.line_sold + '. Up: profit an order at full price after adverts, the line at ' + M(m.line_profit) + '. Dots above ' + M(8) + ' or under ' + M(-2) + ' are drawn at the edge. Scale: give it budget. Fix: supplier or price. Push: title and adverts. Stop: neither. Information only: nothing is ended or paused by this picture.') + '</div>';
+    }
+    return h + '</div></div>';
+  }
+  /* one pointer read-out for every mark inside root */
+  var TIP = null;
+  function wire(root) {
+    if (!root || root.__dgWired) { return; }
+    root.__dgWired = true;
+    root.addEventListener('mousemove', function (e) {
+      var t = e.target && e.target.getAttribute ? e.target.getAttribute('data-dg-tip') : null;
+      if (!TIP) { TIP = document.createElement('div'); TIP.className = 'dg-tip'; document.body.appendChild(TIP); }
+      if (!t) { TIP.style.display = 'none'; return; }
+      TIP.textContent = t; TIP.style.display = 'block';
+      var x = e.clientX + 14, y = e.clientY + 14, r = TIP.getBoundingClientRect();
+      if (x + r.width > window.innerWidth - 8) { x = e.clientX - r.width - 10; }
+      if (y + r.height > window.innerHeight - 8) { y = e.clientY - r.height - 10; }
+      TIP.style.left = Math.max(4, x) + 'px'; TIP.style.top = Math.max(4, y) + 'px';
+    });
+    root.addEventListener('mouseleave', function () { if (TIP) { TIP.style.display = 'none'; } });
+  }
+  window.DG = { html: html, shopHtml: shopHtml, wire: wire };
+})();
+
 /* ---------- view-aa-fold.js ---------- */
 /* view-aa-fold.js — 7 Dec 2026 (owner): retired sidebar pages live on INSIDE their host page as click-box
  * sections, so nothing they showed is lost and nothing is drawn twice. The host keeps its own body under the
@@ -2080,13 +2359,16 @@ VIEWS.home = {
       var url = c.url || ('https://www.ebay.co.uk/itm/' + idOf(c.id));
       h += '<div class="mkb-comp">' +
         '<a class="mkb-img" href="' + esc(url) + '" target="_blank" rel="noopener">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy">' : '') + '</a>' +
-        '<div class="mkb-ci"><div class="mkb-k">Best competitor of this listing <span>\u00b7 the same product, sold by somebody else on eBay UK</span></div>' +
+        '<div class="mkb-ci"><div class="mkb-k">' + (c.how === 'terapeak' ? 'Closest best seller for the keyword, from Terapeak <span>\u00b7 not confirmed as the same product: ' + (ans.unsearched ? (ans.queued ? 'eBay is searched for it tonight' : 'eBay has not been searched for it yet') : 'eBay UK was searched and nobody sells it under a matching title or photograph') + '</span>'
+          : c.how === 'photo' ? 'Best competitor of this listing <span>\u00b7 the same product by its photograph, sold by somebody else on eBay UK</span>'
+          : c.how === 'words' ? 'Closest seller found <span>\u00b7 its title shares ' + esc(c.sim) + '% of our words and its photograph is not ours: check it is the same product</span>'
+          : 'Best competitor of this listing <span>\u00b7 the same product, sold by somebody else on eBay UK</span>') + '</div>' +
         '<a class="mkb-t" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(c.title || ('item ' + c.id)) + '</a>' +
         '<div class="mkb-facts">' +
           '<span><b>' + money(c.price) + '</b>' + (Number(c.ship) > 0 ? ' + ' + money(c.ship) + ' delivery' : ' \u00b7 free delivery') + '</span>' +
           '<span><b>' + num(c.sold) + '</b> sold</span>' +
           (c.seller ? '<span>seller <b>' + esc(c.seller) + '</b></span>' : '') +
-          (c.sim ? '<span>title match <b>' + esc(c.sim) + '%</b></span>' : '') +
+          (c.how === 'photo' ? '<span><b>same photograph</b></span>' : c.sim ? '<span>' + (c.how === 'words' || c.how === 'terapeak' ? 'words shared' : 'title match') + ' <b>' + esc(c.sim) + '%</b></span>' : '') +
           '<span>our price <b>' + money(ans.ours && ans.ours.price) + '</b></span>' +
           (ans.total ? '<span><b>' + num(ans.total) + '</b> listings for \u201c' + esc(ans.keyword) + '\u201d</span>' : '') +
         '</div></div></div>';
@@ -2096,12 +2378,12 @@ VIEWS.home = {
         }).join('') + '</div>';
       }
     } else {
-      h += '<div class="mkb-k">No other seller of this same product was found <span>\u00b7 ' + (ans.unsearched ? 'eBay has not been searched for it yet' : 'eBay UK was searched and nobody else sells it under a matching title') + '</span></div>' +
+      h += '<div class="mkb-k">No other seller of this same product was found <span>\u00b7 ' + (ans.unsearched ? (ans.queued ? 'eBay is searched for it tonight, after midnight UK' : 'eBay has not been searched for it yet') : 'eBay UK was searched' + (ans.looked ? ' (' + num(ans.looked) + ' listings read' + (ans.photos ? ', ' + num(ans.photos) + ' photographs compared' : '') + ')' : '') + ' and nobody else sells it under a matching title or photograph') + '</span></div>' +
         '<div class="mkb-msg"><div>What follows is the market for the keyword \u201c' + esc(ans.keyword || '') + '\u201d, with our own price (' + money(ans.ours && ans.ours.price) + ').</div></div>';
     }
     h += '<div class="mkb-foot">' + (ans.found_at ? '<span>Competitor ' + (ans.picked_by ? 'chosen by a person' : 'found') + ' ' + esc(ago(ans.found_at)) + '</span>' : '') +
       '<button type="button" class="mkb-o" data-mkb-again="' + esc(ans.item_id) + '">Look for the competitor again</button>' +
-      '<details><summary title="click to read">\u24d8 How this box works</summary><div>The portal searches eBay UK for our listing\u2019s own title inside its category, leaves out every listing of our own shops, keeps the listings whose title matches ours, opens the closest ones and takes the one that has sold the most. Its price, its purchase history and Terapeak\u2019s figures for the main keyword are then put through the Product Hunt page\u2019s decision brief, with our supplier cost and our price. The competitor is looked for again after a week, or when you press \u201cLook for the competitor again\u201d. Terapeak and the purchase history are read by the Terapeak Chrome on the Hafiza account and land here by themselves, usually inside a minute.</div></details></div>';
+      '<details><summary title="click to read">\u24d8 How this box works</summary><div>The portal searches eBay UK for our listing\u2019s own title inside its category, leaves out every listing of our own shops, keeps the listings whose title matches ours, opens the closest ones and takes the one that has sold the most. When nobody words the product our way it searches the product\u2019s own two or three words and compares the photographs: the same photograph is the same product. When eBay cannot be searched (the day\u2019s allowance is used) or nobody is found, the closest best seller Terapeak lists for the keyword stands in, named as such, and the listing is searched after midnight UK. The decision graphs under the brief are worked from this listing\u2019s own price, cost, orders and adverts. Its price, its purchase history and Terapeak\u2019s figures for the main keyword are then put through the Product Hunt page\u2019s decision brief, with our supplier cost and our price. The competitor is looked for again after a week, or when you press \u201cLook for the competitor again\u201d. Terapeak and the purchase history are read by the Terapeak Chrome on the Hafiza account and land here by themselves, usually inside a minute.</div></details></div>';
     return h;
   }
 
@@ -32092,7 +32374,8 @@ VIEWS.dashboard = {
         for (i = 0; i < pb.length; i++) { pb[i].onclick = function () { HU_BR.period = this.getAttribute('data-hb-per'); huBrRender(); }; }
       }
     }
-    if (ways) { var k2 = keep(ways); ways.innerHTML = hbWays(d); back(ways, k2); hbWire(ways); hbWaysWire(ways); }
+    /* 28 Dec 2026: the decision graphs (view-aa-decisionGraphs.js) follow the ways to sell, as part of the same brief */
+    if (ways) { var k2 = keep(ways), dgSig = d && d.dg ? JSON.stringify(d.dg) : ''; ways.innerHTML = hbWays(d) + (dgSig && window.DG ? window.DG.html(d.dg) : ''); back(ways, k2); hbWire(ways); hbWaysWire(ways); if (window.DG) { window.DG.wire(ways); } }
   }
 
   /* ---- section 5 (in the form, above the Comment box): the ways to sell ---- */
@@ -32183,7 +32466,9 @@ VIEWS.dashboard = {
         host.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
           (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
           hbHistory(d) + hbLife(d) +
-          '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>';
+          '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>' +
+          (d.dg && window.DG ? '<div class="hb-sec">' + window.DG.html(d.dg) + '</div>' : '');
+        if (window.DG) { window.DG.wire(host); }
         l = host.querySelectorAll('details[data-keep]');
         for (i = 0; i < l.length; i++) { if (open[l[i].getAttribute('data-keep')]) { l[i].open = true; } }
         hbWire(host);   /* the plots keep their own figures from here on: HU_BR.plots can go back to this page's */
@@ -35166,7 +35451,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
       ] },
 
-    { key: 'adsCentre', label: 'Ads command centre', checked: '27 Dec 2026',
+    { key: 'adsCentre', label: 'Ads command centre', checked: '28 Dec 2026',
       detail: [
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
@@ -35214,7 +35499,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Waste rows first and red: <b>\u00a33+ spent today, no sale credited to the ad</b>.',
           'Went-negative signals for the day sit on the page and can be acknowledged with a note.',
           'A <b>Team Lead sees this page in full</b>, earnings included (owner, 21 November).',
-          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes.' ] }
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes. When nobody words the product our way it is found by its <b>photograph</b>; when eBay cannot be searched that day, the closest Terapeak best seller stands in, named as such, and the listing is searched after midnight UK. Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures in three groups, each with its finding in one sentence. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.' ] }
       ] },
 
     { key: 'ppc', label: 'The 17 advertising rules', checked: '22 Dec 2026',
@@ -35302,7 +35587,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Every stop, revision, fresh \u00a35 and move is written on the Ads command centre and under that listing\u2019s Product history. Pauses and resumes can be undone by Management or the Ops Head within 7 days.' ] }
       ] },
 
-    { key: 'activeListings', label: 'All Account Listings', checked: '27 Dec 2026',
+    { key: 'activeListings', label: 'All Account Listings', checked: '28 Dec 2026',
       detail: [
         { h: 'What to check on a listing here', items: [
           'Is it still live \u2014 ended listings are marked every 15 minutes, so a listing shown live was live within the quarter-hour.',
@@ -35332,7 +35617,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'The page <b>derives nothing</b>. If a column is missing, your role was not sent it.',
           '<b>API</b> chip = read from eBay on the hourly sync. <b>SHEET</b> chip = a fact kept in the workbooks.',
           'Read-only in this version \u2014 editing a campaign from the row is a later phase.',
-          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes.' ] }
+          '<b>Market data</b> (27 Dec 2026): a click box on every listing. One click and it fills itself, nothing is typed: the portal finds this listing\u2019s <b>best competitor</b> on eBay UK (the same product sold by somebody else, the one that has sold the most) and shows the Product Hunt page\u2019s decision brief for it: the verdict, the market from Terapeak, that listing\u2019s own sales history, the life cycle, competition and room. Other sellers of the product are one click away. A box you opened stays open through the page\u2019s own refreshes. When nobody words the product our way it is found by its <b>photograph</b>; when eBay cannot be searched that day, the closest Terapeak best seller stands in, named as such, and the listing is searched after midnight UK. Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures in three groups, each with its finding in one sentence. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.' ] }
       ] },
 
     { key: 'goLive', label: 'Go-live desk', checked: '22 Dec 2026',
@@ -36410,8 +36695,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Hours are <b>picked, not typed</b>, and the page shows the exact text it will send.' ] }
       ] },
 
-    { key: 'mktDesk', label: 'Marketing strategy', checked: '27 Dec 2026',
-      what: 'The page marketing is run from. Every live listing of an account, what it plays in on eBay right now, and the mechanism it should play in this month, with the sums. You pick a play, see the exact steps, prove it on one listing, then authorise it, and the portal sends it to eBay and writes down eBay\u2019s answer to every step. No listing is left without a mechanism. Under every listing sits the Market data box: its best competitor\u2019s demand and Terapeak, on one click.',
+    { key: 'mktDesk', label: 'Marketing strategy', checked: '28 Dec 2026',
+      what: 'The page marketing is run from. Every live listing of an account, what it plays in on eBay right now, and the mechanism it should play in this month, with the sums. You pick a play, see the exact steps, prove it on one listing, then authorise it, and the portal sends it to eBay and writes down eBay\u2019s answer to every step. No listing is left without a mechanism. Under every listing sits the Market data box: its best competitor\u2019s demand and Terapeak, on one click, with the decision graphs. Every box on the page is a click box that shows its own listings and figures; the plan\u2019s other work lines (click adverts, packs, stock, costs, supplier, pages, e-mail picks, delivery test, season end) and the account\u2019s two graphs stand under the plays.',
       who: 'Management and Ops Head \u00b7 the Market data box opens for every signed-in person on Product history, All Account Listings and the Ads command centre', source: 'eBay itself, read live (every running and scheduled sale, multi-buy, order discount and coupon of the account) \u00b7 the Engine\u2019s orders, adverts, traffic and prices of the last 30 to 60 days \u00b7 the management calculator',
       flow: [
         { k: 'auto', t: 'Opening an account reads eBay', d: 'Every running and scheduled promotion of the account is read from eBay and opened for its member listings (kept 15 minutes; \u201cRead eBay again\u201d reads afresh). If eBay cannot be read, the listings are shown but nothing can be played.' },
@@ -36425,7 +36710,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           outs: [ { a: 'Not yet', b: '\u201cTest on one listing\u201d: the listing that sells the least, or the one you ticked. A test coupon is paused again (removed, where eBay will not pause one that has not started) and nobody is e-mailed; a test order discount is removed again' }, { a: 'Proved', b: 'the Authorise button opens for the whole list' } ] },
         { k: 'person', t: 'You authorise', d: 'The plan is worked once more from eBay as it stands that minute, the steps are written down, and the sending starts.' },
         { k: 'auto', t: 'The portal sends step by step', d: 'One step after another. A step that depends on an earlier one (a ladder put back after it was taken down) is not sent if the earlier one did not go through. A step is marked before eBay is called, so nothing is ever sent twice. With the page closed, the two-minute job finishes the run.' },
-        { k: 'auto', t: 'eBay is read again', d: 'The table shows what now stands, and the run with eBay\u2019s own words stays under \u201cPlays sent from this page\u201d.' }
+        { k: 'auto', t: 'eBay is read again', d: 'The table shows what now stands, and the run with eBay\u2019s own words stays under \u201cPlays sent from this page\u201d.' },
+        { k: 'person', t: 'You click any box', d: 'An account box, a number box, a play\u2019s name, a work line or a review number: the table shows exactly its listings, and a panel above it says what they are, counted. A second click, or \u201cShow every listing\u201d, closes it. (28 Dec 2026)' },
+        { k: 'auto', t: 'Competitors are found by night', d: 'From 00:12 UK, two finds a minute on two minutes of every five until 40 are done that night (the window closes at 06:50): first the listings a person opened while that day\u2019s eBay allowance was used, then the listings that sold in 30 days and have no competitor yet, best sellers first. The finds are taken from the hourly jobs\u2019 part of the allowance and stop 20 reads before its end. (28 Dec 2026)' }
       ],
       bullets: [
         { h: 'Rules the plan is worked by', items: [
@@ -36445,9 +36732,36 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'It never sends anything without a signed-in manager\u2019s own press, and never a whole play before that play went through on one listing.',
           'It never touches a <b>held</b> listing, and never deletes a sale: a sale left with no listing is paused, and where eBay will not pause a sale its end date is brought forward, so its record stays on eBay.',
           'A multi-buy ladder cannot be edited on eBay once it runs, so changing one listing of it means taking the ladder down and putting it back for the listings that keep it. The steps show this before you authorise.' ] },
+        { h: 'Every box is a click box (28 Dec 2026)', items: [
+          'An <b>account box</b> opens the account with its summary: listings by segment, out of stock, no cost on record, held, 30 days\u2019 sales and advert spend. Clicking the open account\u2019s own box shows the same.',
+          'A <b>number box</b> shows exactly the listings it counts: every live listing, in a discount now, on adverts only, in a discount once the plan is played, on adverts only then, changes waiting, tasks, held. The panel above the table counts what they are in.',
+          'A <b>play\u2019s name</b> shows the listings that play has work for, counted by add, change and stop. Its Test and Play buttons are as before.',
+          'A second click, or \u201cShow every listing\u201d, closes the box. The segments and the search narrow whatever box is open. Click boxes only: no drop-down lists.' ] },
+        { h: 'The plan\u2019s other work lines (28 Dec 2026)', items: [
+          'The 30-day plan of 23 December has an aim and eight work lines. The six plays cover Prices and Offers; the other lines are click boxes with their listings and, on each row, why that listing is on the line. They are <b>tasks for a person and information: nothing on these lines is sent to eBay</b>.',
+          '<b>Click adverts</b>: a live click advert that cost \u00a31 or more in 30 days and costs more an order than the listing leaves before any click, or spent \u00a310 with no sale. A person pauses it or lowers its bid on the Ads command centre (pause only).',
+          '<b>Packs</b>: 20 or more orders in 60 days with 12% or more taking two or more units: packs of 2 and 4 (or 3) as their own listings.',
+          '<b>Stock</b>: out of stock and sold in the last 30 days (a good seller sells 4 or more). <b>Missing costs</b>: no supplier cost on record.',
+          '<b>Supplier</b>: a cheaper supplier where the price that pays is more than 25% above today\u2019s; a second supplier for the shop\u2019s ten best sellers before 6 February.',
+          '<b>Pages: main photo</b>: 5,000 impressions or more and a click rate under 60% of the shop\u2019s middle one (taken among listings with 3,000 impressions; needs five of them). <b>Pages: details</b>: 150 views or more, in stock, and under 35% of the shop\u2019s conversion.',
+          '<b>E-mail and coupon picks</b>: three products a shop for the coupon e-mail to past buyers (4 or more sold in 30 days, in stock, still above the floor at 10% off, most orders in 60 days first). <b>Delivery test</b>: the ten best sellers in stock. <b>Season end</b>: Christmas and winter titles.',
+          '<b>Review numbers</b>: units sold in 7 days, adverts as a share of 30 days\u2019 sales, good sellers out of stock, listings with no cost. The plan\u2019s own targets and reading dates (6, 14, 16, 20 and 21\u201322 January) open under the first of them.',
+          'Every threshold is the plan\u2019s own starting value and a setting (<span class="mono">mk_\u2026</span> rows): Management can change each.' ] },
+        { h: 'The decision graphs (28 Dec 2026)', items: [
+          'From the owner\u2019s file \u201cSell it or skip it, in 16 graphs\u201d. <b>Graphs 1 and 16</b> belong to a whole account and stand on this page: <b>Winner share</b> (how much of the month\u2019s profit the best 1% and 10% of listings bring) and <b>The whole shop on one page</b> (units sold against profit an order: Scale, Fix, Push, Stop; the lines at 30 sold and \u00a32.00).',
+          '<b>Graphs 2 to 15</b> stand inside every listing\u2019s Market data box and in the Product Hunt page\u2019s brief, under \u201cWays to sell\u201d: open water, crowding, life cycle, rating sweet spot; money steps, strongest lever, profit hill, risk picture, delivery speed; needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation.',
+          'Every sum is the <b>company calculator\u2019s</b>, with the owner\u2019s bars: \u00a33.00 pays, \u00a32.00 to \u00a33.00 is an idea. A live listing is worked at its own price, its own cost and its own advert cost an order; a hunted product at the price the brief proposes.',
+          '<b>Information only.</b> No graph blocks, prices, pauses, ends or lists anything; nothing reads a graph to decide.',
+          '<b>NO DATA, never a guess.</b> A graph whose input is missing says so and names it. Not held per listing yet: positive feedback against orders, not-as-described cases and late delivery (graph 15 shows refunds against sales instead); days out of stock, day by day (graph 14 reads a drop beside the stock).',
+          'The three advert graphs (11 to 13) and the fee lines of the money steps are shown to the people who see fee lines on the Hunting pages (Management and Ops Head); everyone else sees the profit only.',
+          'The file\u2019s thresholds (30 sold and 15% sell-through, a 5% price war, 15% rising, 4.0 to 4.7 stars, elasticity 2.6, 20,000 tries with 70% and 40%, 5% for bad luck, \u00a310 test cap, 16 sales for a signal) are starting values and settings (<span class="mono">dg_\u2026</span> rows).' ] },
         { h: 'The Market data box', items: [
           'On this page, <b>Product history</b>, <b>All Account Listings</b> and the <b>Ads command centre</b>. One click, nothing to type.',
-          'The portal searches eBay UK for our listing\u2019s own title in its category, leaves out our own shops, keeps the titles that match (55% and over), opens the closest and takes the one that has <b>sold the most</b>. About ten eBay reads, once a listing a week.',
+          'The portal searches eBay UK for our listing\u2019s own title in its category, leaves out our own shops, keeps the titles that match (55% and over), opens the closest and takes the one that has <b>sold the most</b>.',
+          '<b>When nobody words the product our way</b> (28 Dec 2026) it searches the product\u2019s own two or three words in the category and compares photographs: the same photograph is the same product. Failing that, the closest title is shown and marked \u201ccheck it is the same product\u201d.',
+          '<b>What a find costs</b>: 5 to 7 eBay reads the first time, 3 when it is looked for again, and <b>one</b> read a week to refresh a kept competitor\u2019s price and sales. (Before 28 Dec: 11 to 19 every time.)',
+          '<b>The day\u2019s eBay allowance</b>: eBay gives 5,000 reads a day; the hourly jobs may use 4,000 and people 4,400. A person\u2019s competitor search stops 120 reads before the people\u2019s limit, so the hunters\u2019 Auto-fill keeps working; the New item approval pre-read and the night finder draw on the jobs\u2019 part.',
+          '<b>When the allowance is used</b>: the box says so, shows the closest best seller Terapeak lists for the keyword (named as a stand-in, never stored as the competitor), keeps a competitor already found as it was read, and puts the listing on the list for the night.',
           'The brief is the Product Hunt page\u2019s own: their delivered price, their purchase history, Terapeak for the main keyword (read by the Terapeak Chrome on the Hafiza account), our cost and our price.',
           'Another seller of the same product can be chosen with one click; the choice is kept.' ] }
       ] },
@@ -36965,7 +37279,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Violations', 'Every notice eBay has sent any of our accounts, sorted by cause: what was removed, eBay\u2019s own reason, how often, and <b>how to stay safe</b>. The same panel is on the Product Hunt Page and on Hunt approvals.'],
           ['Violation marks', '<b>\u26D4 Violation risk</b> (red) = like something eBay removed from us, or a kind eBay does not allow: knives and blades, recalled goods, police and emergency lights, counterfeits, famous brands. It leaves every list and every count, its sold count is never read, and it stands only in the red \u201cViolation risk\u201d box. <b>\u26A0 Care</b> (amber) = a protected word in the title, or goods that need safety papers (baby, electrical, cosmetics): still shown, with a lower score.'],
           ['Research status', 'A closed box under the tiles: eBay calls used today, when the scan, the sold-count reads, the shop reads and the picture search last ran, how many suppliers are proven, the automatic photo check\u2019s last run and its daily self-test, whether AliExpress was signed in on the office PC when it last read, and the parts that stopped. Since 28 December also the picture searches of this hour and the hour before, how many listings a minute they take, how many are next in line, and AliExpress\u2019s calls and refusals today. Management sees five boxes there, <b>Listings a minute: Rest, 2, 4, 6, 8</b>; a click changes the pace from the next round.'],
-          ['Market data under every row (28 Dec)', 'Open any row, with or without a supplier: under the proof and the profit stands <b>Market data</b>, the same reading the Product Hunt Page gives \u2014 Terapeak for the row\u2019s keyword (sold, average price, sellers, sell-through, the 30-day, 90-day and 2-year pictures, the best sellers), this listing\u2019s own sales, the competition and the life-cycle answers. A reading kept from the night or from an earlier look is drawn at once with its time; when it is older than a day, or there is none, a fresh one is read while you look (about 15 to 40 seconds) and the card fills in by itself. When the Terapeak reader is off the card says so.'],
+          ['Market data under every row (28 Dec)', 'Open any row, with or without a supplier: under the proof and the profit stands <b>Market data</b>, the same reading the Product Hunt Page gives \u2014 Terapeak for the row\u2019s keyword (sold, average price, sellers, sell-through, the 30-day, 90-day and 2-year pictures, the best sellers), this listing\u2019s own sales, the competition and the life-cycle answers. A reading kept from the night or from an earlier look is drawn at once with its time; when it is older than a day, or there is none, a fresh one is read while you look (about 15 to 40 seconds) and the card fills in by itself. When the Terapeak reader is off the card says so. Since 28 December the <b>decision graphs</b> stand under it, worked at the price the brief proposes and the supplier found for the row; a row with no supplier shows the market graphs and NO DATA for the money ones.'],
           ['Read ahead by night (28 Dec)', 'In Research status: how many products had their market data read last night and how many are waiting. Management sees five boxes, <b>Off, 60, 150, 300, 600</b> \u2014 the number read each night.'],
           ['The page updates itself (28 Dec)', 'The page used to show what stood when it was opened until somebody pressed Refresh. It now asks again <b>every two minutes</b> while it is on screen. The <b>live line</b> under the day\u2019s figures (green dot, the time, picture searches this hour and in 24 hours, queued, products with a proven supplier, look-alikes waiting for the photo check) is replaced each time; the winners are replaced each time; the whole board is asked for again whenever a supplier was proven or judged since the last look, and at least every ten minutes. Nothing is redrawn under a hand: a row that stands open, a box being typed in, marked text or a search keeps the list as it is. A page nobody touched for half an hour asks every ten minutes. A red dot means the picture searches are resting or AliExpress has paused them.'],
           ['Sorting', 'Every heading of every list on this page sorts on a click and shows an arrow. A heading that holds two or three words (Sold \u00b7 30 d \u00b7 Pace) sorts on the word clicked. The first click on Price, Cost, Listed, Competitors and Seller goes <b>lowest first</b>; on Sold, Pace, Profit, Drop-ship and Score <b>highest first</b>; a second click reverses; \u201cList order\u201d puts the list back. On the product lists and on Keywords the <b>whole list</b> is sorted, not only the rows on screen, and the choice is remembered.'],
@@ -37055,7 +37369,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 
-    { key: 'localHunt', label: 'Local Hunting', checked: '26 Dec 2026',
+    { key: 'localHunt', label: 'Local Hunting', checked: '28 Dec 2026',
       what: 'Products held in the UK by UK wholesale suppliers. Each one is proven on eBay UK as the same product, costed by the company calculator and scored against the owner\u2019s rules. One click sends a good one into the normal hunt route. A product that sells but does not pay is searched for at a cheaper supplier. AliExpress is not involved.',
       who: 'Management and Ops Head \u00b7 only Management edits a supplier\u2019s facts', source: 'The collector on the office PC (supplier catalogues, eBay UK matching, stock readings) and the Engine (profit, score, stock zones, alerts)',
       flow: [
@@ -37082,7 +37396,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Violation risk</b> is kept out. The Engine\u2019s policy study and brand words decide.',
           '<b>Never</b> a product we already list, and nothing that is not held in the UK.',
           '<b>Stock</b>: every product is studied weekly, a watched product by its zone. A red or critical one raises an alert with a suggestion box.',
-          '<b>Demand proof</b>: the Product Hunt page\u2019s decision brief is shown for every product, under that page\u2019s own rules.',
+          '<b>Demand proof</b>: the Product Hunt page\u2019s decision brief is shown for every product, under that page\u2019s own rules, with the decision graphs under it (28 Dec 2026; information only).',
           '<b>Suppliers</b>: UK-wide, big and small, unit shops and website-only, found continuously.',
           '<b>Accounts</b>: free trade accounts are opened by the agent. The owner types the password. The record of every account lives on this page, never a password.' ] },
         { h: 'The score, out of 100', items: [
@@ -37183,6 +37497,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Demand Insights \u00b7 the prime listing\u2019s own sales', 'The same data the Demand Insights extension shows on eBay\u2019s Item Purchase History page, counted by the portal itself from that page\u2019s own purchase rows and laid out in the same order (owner, 26 December: brought the way Terapeak\u2019s charts are, with no second page to open). <b>The direction</b>: rising, steady or falling demand. <b>Headline figures</b>: sold in 30 days, average daily sales, time since the last sale, price swing. <b>Exact sales</b>: the last 24 hours, 3, 7, 14, 30 and 90 days. <b>Performance</b>: sales a week and a month, units on the list, sold by offer, average price paid, price range, Terapeak\u2019s own 30-day count. <b>Trends</b>: a bar for every UK day with its 7-day average, the price paid each day, and the best-selling options. It lands in the same read as Terapeak.'],
           ['How the direction is read', 'The newer half of the days the purchase list covers against the older half, 45 days each at most: 15% or more up is <b>rising</b>, 15% or more down is <b>falling</b>, in between is <b>steady</b>; under 6 sales is too few to tell. The extension\u2019s score out of 100 is its own sum and is not copied.'],
           ['Life cycle, competition and room', 'The product life-cycle curve (introduction, growth, maturity, decline) with the keyword marked on it; a map of demand against crowding; the price ladder of the keyword\u2019s 50 best sellers with their price and our + \u00a32 line marked; and what an average seller, the 50th, the 10th and the prime listing could sell over the next 13 weeks.'],
+          ['The decision graphs (28 December)', 'Under the brief stand the <b>decision graphs</b> (28 Dec 2026), 14 pictures in three groups, each with its finding in one sentence. <b>Hunting</b>: open water (sold against listings), crowding (the gap between the two lowest delivered prices), life cycle (this 30 days against the 30 before), the supplier\u2019s rating. <b>Sell or skip</b>: money steps, the strongest lever, the profit hill by price, the risk picture (20,000 tries), delivery speed. <b>After launch</b>: needed ROAS, bad luck or bad product, the next pound of adverts, signal or noise, reputation. They are worked on the company calculator with the \u00a33 and \u00a32 bars, from the listing\u2019s own price, cost, orders and adverts. <b>Information only</b>: no graph blocks, prices, pauses or lists anything. A graph with a missing input says NO DATA and names what is missing. The three advert graphs are shown to Management.'],
           ['Where it is read', 'In the Terapeak Chrome, by its resident reader, read-only: nothing on eBay is clicked, typed or changed. Terapeak and the purchase tables arrive together, in one read. Terapeak\u2019s figures and the listing\u2019s history are kept 6 hours, Terapeak\u2019s graphs 30 days. A read is shown the moment it lands. Terapeak now and then answers one part of a read empty: the reader asks that part again, twice at most. If a read still arrived without its 30-day totals, its price list or its day-by-day or week-by-week figures, the page says which part is missing and the next Auto-fill on that listing asks again by itself. The photograph of eBay\u2019s page with the extension\u2019s panel is switched off (26 December): it kept the reader busy 15 to 20 seconds on every listing, and the page counts the same figures itself.'],
           ['How fast (26 December)', 'The aim is everything on the page inside 25 to 30 seconds of the press. <b>Measured on the live page that evening</b>, on a listing never read before: eBay boxes at 5 seconds, Terapeak with Demand Insights and the two answers at 20, the supplier\u2019s price and image at 20, the listing title and description at 29. The Terapeak reader and the supplier reader are handed their jobs the moment the eBay research knows the keyword (about 3 seconds after the press), the engine writes a finished read into its job first and tidies up after answering, the page looks for a missing part every 2 seconds in the first 45 seconds, and a read that has just landed is never queued a second time.'],
           ['What makes a run slower', 'Two other runs the same evening took 1:11 and 1:28. The causes, in the order they cost: <b>the reader was between two polls</b> (a reader is a Claude session on the office PC; between two polls it needs a turn of its own, and a job that arrives in that gap waits for it: up to 30 seconds; since 26 December a reader polls for 9 minutes at a time instead of 80 seconds, so the gap comes far less often); <b>a reader was restarting</b> (each reader restarts every 2 hours and is deaf for about 45 seconds); <b>the office PC is short of memory</b> (8 GB, and more than twice that in use), which makes every step of a reader wait on the disk; an AliExpress robot check on the supplier page (a person slides it); a tab that Chrome has put to sleep (two extra steps).'],
@@ -42515,7 +42830,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     '.mk-box small{display:block;font-weight:600;font-size:10.5px;color:var(--text-3)}.mk-box.on small{color:var(--text-2)}' +
     '.mk-box b{font-weight:800;color:var(--text)}' +
     '.mk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}' +
-    '.mk-tile{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0}' +
+    '.mk-tile{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0;cursor:pointer;text-align:left;font:inherit;color:inherit;display:block;width:100%}' +
+    '.mk-tile:hover{border-color:var(--gold-a)}.mk-tile.on{border-color:var(--gold-a);background:rgba(212,175,55,.12)}' +
+    '.mk-playhead{display:block;width:100%;text-align:left;background:transparent;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}.mk-playhead:hover .t{color:var(--gold-a)}' +
+    '.mk-playhead .t{display:block;margin:0 0 7px;font-size:13.5px;font-weight:800;color:var(--text)}.mk-play.on{border-color:var(--gold-a);background:rgba(212,175,55,.08)}' +
+    '.mk-focus{border:1px solid var(--gold-a);border-radius:12px;padding:10px 12px;margin:0 0 10px;background:rgba(212,175,55,.06)}' +
+    '.mk-focus h6{margin:0 0 4px;font-size:13px;font-weight:800;color:var(--text);display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mk-focus h6 span{font-weight:700;color:var(--text-2);font-size:12px}' +
+    '.mk-focus .x{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5}.mk-focus .mk-chips{margin-top:6px}' +
+    '.mk-todo{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.45;margin-top:5px;border-left:2px solid var(--gold-a);padding-left:8px}' +
     '.mk-tile .n{font-size:22px;font-weight:800;color:var(--text);line-height:1.1}.mk-tile .l{font-size:11px;color:var(--text-3);font-weight:700;margin-top:3px;line-height:1.35}' +
     '.mk-h{margin:18px 0 8px;font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
     '.mk-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
@@ -42638,6 +42960,11 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       if (MK.flt === 'hold' && !r.hold) { return false; }
       if (MK.flt === 'none' && mkInDiscount(r)) { return false; }
       if (MK.flt === 'tick' && !MK.sel[r.id]) { return false; }
+      if (MK.flt === 'in' && !mkInDiscount(r)) { return false; }
+      if (MK.flt === 'after' && !mkAfterDiscount(r)) { return false; }
+      if (MK.flt === 'afternone' && mkAfterDiscount(r)) { return false; }
+      if (MK.flt.indexOf('play:') === 0 && !mkHasWork(r, MK.flt.slice(5))) { return false; }
+      if (MK.flt.indexOf('line:') === 0 && !(r.todo && r.todo[MK.flt.slice(5)])) { return false; }
       if (q && String(r.t || '').toLowerCase().indexOf(q) < 0 && String(r.id).indexOf(q) < 0) { return false; }
       return true;
     }).sort(function (a, b) { return (b.u30 - a.u30) || ((b.v30 || 0) - (a.v30 || 0)) || (a.id < b.id ? -1 : 1); });
@@ -42662,30 +42989,33 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<div class="mk-tiles" id="mkTiles"></div>' +
       '<div class="mk-h">Plays <span>each one is shown step by step first, proved on one listing, then authorised for all</span></div>' +
       '<div class="mk-plays" id="mkPlays"></div><div id="mkStage"></div>' +
+      '<div class="mk-h">The plan\u2019s other work lines <span>click a line: its listings, and what each one needs. Tasks for a person: nothing here is sent to eBay</span></div>' +
+      '<div class="mk-row" id="mkLines"></div><div class="mk-tiles" id="mkReview" style="margin-bottom:0"></div>' +
+      '<div class="mk-h">The account on one page <span>graphs 1 and 16 of the decision graphs: where the profit comes from, and what to do with each listing</span></div><div id="mkShop"></div>' +
       '<div class="mk-h">Listings <span id="mkCount"></span></div>' +
       '<div class="mk-row" id="mkSegs" style="margin-bottom:8px"></div>' +
       '<div class="mk-row" id="mkFlts" style="margin-bottom:6px"></div>' +
       '<div class="mk-muted" id="mkSegSay" style="margin-bottom:8px"></div>' +
-      '<div id="mkTable"></div>' +
+      '<div id="mkFocus"></div><div id="mkTable"></div>' +
       '<details class="mk-i" style="margin-top:16px" data-mkk="promos"' + (MK.open['#promos'] ? ' open' : '') + '><summary title="click to read">\u24d8 What eBay says is running on ' + mkA(MK.acct) + ' (' + (B.promos || []).length + ')</summary><div id="mkPromos"></div></details>' +
       '<details class="mk-i" style="margin-top:8px" data-mkk="log"' + (MK.open['#log'] ? ' open' : '') + '><summary title="click to read">\u24d8 Plays sent from this page</summary><div id="mkLog"></div></details>' +
       '<details class="mk-i" style="margin-top:8px" data-mkk="month"' + (MK.open['#month'] ? ' open' : '') + '><summary title="click to read">\u24d8 The month on this account</summary><div>' + mkMonthHtml(B) + '</div></details>' +
       '<details class="mk-i" style="margin-top:8px" data-mkk="rules"' + (MK.open['#rules'] ? ' open' : '') + '><summary title="click to read">\u24d8 Rules of this page</summary><div>' + mkRulesHtml(B) + '</div></details>';
-    mkPaintTiles(); mkPaintPlays(); mkPaintStage(); mkPaintSegs(); mkPaintTable(); mkPaintPromos(); mkPaintLog();
+    mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintShop(); mkPaintStage(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); mkPaintPromos(); mkPaintLog();
   }
   function mkPaintTiles() {
     var host = $('mkTiles'), B = mkB(); if (!host || !B) { return; }
     var n = B.rows.length, now = 0, after = 0, ch = 0, tasks = 0, held = 0;
     B.rows.forEach(function (r) { if (mkInDiscount(r)) { now++; } if (mkAfterDiscount(r)) { after++; } ch += mkChanges(r); if ((r.tasks || []).length) { tasks++; } if (r.hold) { held++; } });
-    var tile = function (v, l) { return '<div class="mk-tile"><div class="n">' + v + '</div><div class="l">' + l + '</div></div>'; };
-    host.innerHTML = tile(n, 'live listings on ' + mkA(MK.acct)) +
-      tile(now, 'in a sale, ladder, coupon, discount or watcher offer now') +
-      tile(n - now, 'on an advert only, or on nothing, now') +
-      tile(after, 'in one of those once the plan is played') +
-      tile(n - after, 'on adverts only once the plan is played: out of stock, or no discount pays on them. Each has its task') +
-      tile(ch, 'changes waiting for your authorisation') +
-      tile(tasks, 'listings with a task for a person') +
-      (held ? tile(held, 'held by you: left exactly as they are') : '');
+    var tile = function (v, l, f) { return '<button type="button" class="mk-tile' + (MK.flt === f ? ' on' : '') + '" data-mk="focus" data-v="' + f + '" title="click: these listings"><div class="n">' + v + '</div><div class="l">' + l + '</div></button>'; };
+    host.innerHTML = tile(n, 'live listings on ' + mkA(MK.acct), 'all') +
+      tile(now, 'in a sale, ladder, coupon, discount or watcher offer now', 'in') +
+      tile(n - now, 'on an advert only, or on nothing, now', 'none') +
+      tile(after, 'in one of those once the plan is played', 'after') +
+      tile(n - after, 'on adverts only once the plan is played: out of stock, or no discount pays on them. Each has its task', 'afternone') +
+      tile(ch, 'changes waiting for your authorisation', 'change') +
+      tile(tasks, 'listings with a task for a person', 'task') +
+      (held ? tile(held, 'held by you: left exactly as they are', 'hold') : '');
   }
 
   /* ---------- the plays ---------- */
@@ -42708,8 +43038,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       else if (k === 'price' && B.acct && B.acct.rev_blocked) { extra = 'Price revisions are switched off for this account.'; }
       var pv = proven[k] || '', needsTest = k !== 'offer' && !pv;
       var state = k === 'offer' ? '' : pv ? 'Proved on eBay: ' + mkA(pv) : 'Not proved on eBay yet: run it on one listing first.';
-      return '<div class="mk-play"><h5>' + mkA(P[1]) + '</h5>' +
-        '<div class="c">' + (rows.length ? '<b>' + rows.length + '</b> listing' + (rows.length === 1 ? '' : 's') + (ticked ? ' of the ' + ticked + ' ticked' : '') + ': ' + [a ? a + ' to add' : '', c ? c + ' to change' : '', s ? s + ' to stop' : ''].filter(Boolean).join(', ') : (ticked ? 'Nothing to do among the ' + ticked + ' ticked.' : 'Nothing to do: every listing already stands where its plan puts it.')) + '</div>' +
+      return '<div class="mk-play' + (MK.flt === 'play:' + k ? ' on' : '') + '"><button type="button" class="mk-playhead" data-mk="focus" data-v="play:' + k + '" title="click: the listings of this play"><span class="t">' + mkA(P[1]) + '</span>' +
+        '<span class="c" style="display:block">' + (rows.length ? '<b>' + rows.length + '</b> listing' + (rows.length === 1 ? '' : 's') + (ticked ? ' of the ' + ticked + ' ticked' : '') + ': ' + [a ? a + ' to add' : '', c ? c + ' to change' : '', s ? s + ' to stop' : ''].filter(Boolean).join(', ') : (ticked ? 'Nothing to do among the ' + ticked + ' ticked.' : 'Nothing to do: every listing already stands where its plan puts it.')) + '</span></button>' +
         '<div class="s">' + mkA(P[2]) + (extra ? ' ' + mkA(extra) : '') + '</div>' +
         (state ? '<div class="s">' + state + '</div>' : '') +
         '<div class="b">' +
@@ -42799,6 +43129,88 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     host.innerHTML = h;
   }
 
+  /* ---------- the plan's other work lines (28 Dec 2026): click boxes, one a line ---------- */
+  var MK_LINE_SAY = {
+    ads: 'Click adverts that cost more an order than the listing leaves before any click, or that spent the cap with no sale. A person pauses the advert or lowers its bid on the Ads command centre: this page never switches an advert.',
+    packs: 'Listings where buyers already take two or more: the plan lists packs of 2 and 4 (or 3) as their own listings.',
+    stock: 'Out of stock, yet sold in the last 30 days. The good sellers come first.',
+    cost: 'No supplier cost on record, so no profit can be worked and no discount is offered. The best sellers first.',
+    supplier: 'A cheaper supplier where the price that pays is out of reach, and a second supplier for the shop\u2019s ten best sellers before 6 February.',
+    photo: 'Many impressions, few clicks against the shop\u2019s own middle click rate: the main photo or the title does not win the click.',
+    details: 'Many views, few buyers against the shop\u2019s own conversion: the photos, the variations or the description lose the sale.',
+    email: 'The three products for the shop\u2019s coupon e-mail to past buyers: good sellers with the most recent orders, in stock, still paying at the coupon\u2019s discount.',
+    speed: 'The shop\u2019s ten best sellers in stock: the plan runs its faster-dispatch test on these and reads it on 20 January.',
+    season: 'Christmas and winter items, by their titles: adverts off after their season.' };
+  function mkPaintLines() {
+    var host = $('mkLines'), rv = $('mkReview'), B = mkB(); if (!host || !B) { return; }
+    host.innerHTML = (B.lines || []).map(function (L) { return '<button type="button" class="mk-box' + (MK.flt === 'line:' + L.k ? ' on' : '') + '" data-mk="focus" data-v="line:' + mkA(L.k) + '">' + mkA(L.name) + ' <b>' + L.n + '</b></button>'; }).join('') || '<span class="mk-muted">The lines arrive with the next reading.</span>';
+    var R = B.review; if (!rv) { return; }
+    if (!R) { rv.innerHTML = ''; return; }
+    var tile = function (v, l, f) { return '<button type="button" class="mk-tile' + (f && MK.flt === f ? ' on' : '') + '" data-mk="focus" data-v="' + (f || '') + '"><div class="n">' + v + '</div><div class="l">' + l + '</div></button>'; };
+    rv.innerHTML = tile(R.u7, 'units sold in 7 days \u00b7 the plan\u2019s first review number', 'review') +
+      tile(R.ad_share == null ? '\u2014' : R.ad_share + '%', 'of 30 days\u2019 sales went on adverts (' + mkMoney(R.spend30) + ' of ' + mkMoney(R.rev30) + ')', 'line:ads') +
+      tile(R.good_out, 'good sellers (' + R.good_units + '+ in 30 days) out of stock', 'line:stock') +
+      tile(((B.lines || []).filter(function (L) { return L.k === 'cost'; })[0] || {}).n || 0, 'listings with no supplier cost on record', 'line:cost');
+  }
+  function mkPaintShop() {
+    var host = $('mkShop'), B = mkB(); if (!host || !B) { return; }
+    host.innerHTML = window.DG && B.shop ? window.DG.shopHtml(B.shop) : '<div class="mk-muted">The two pictures arrive with the next reading.</div>';
+    if (window.DG) { window.DG.wire(host); }
+  }
+  /* what the open click box stands for: its own data, above the listings it filtered */
+  function mkPaintFocus() {
+    var host = $('mkFocus'), B = mkB(); if (!host || !B) { return; }
+    var f = MK.flt, rows = f ? mkRowsShown(B) : [], title = '', say = '', chips = [], count = function (o) { return Object.keys(o).filter(function (k) { return o[k]; }).map(function (k) { return '<span class="mk-chip"><b>' + o[k] + '</b>' + mkA(k) + '</span>'; }).join(''); };
+    if (!f || f === 'tick') { host.innerHTML = ''; return; }
+    var by = {}, sold = 0, extra = '', R = B.review || {}; rows.forEach(function (r) { sold += Number(r.u30) || 0; });
+    if (f === 'all') {
+      title = 'Live listings on ' + MK.acct;
+      MK_SEGS.forEach(function (sg) { if (sg[0] !== 'all') { by[sg[1].toLowerCase()] = rows.filter(function (r) { return r.seg === sg[0]; }).length; } });
+      by['out of stock'] = rows.filter(function (r) { return !(r.q > 0); }).length;
+      by['no supplier cost on record'] = rows.filter(function (r) { return !(r.c > 0); }).length;
+      by['held by you'] = rows.filter(function (r) { return r.hold; }).length;
+      say = 'Sales of the last 30 days ' + mkMoney(R.rev30) + ', adverts ' + mkMoney(R.spend30) + (R.ad_share != null ? ' (' + R.ad_share + '% of sales)' : '') + '. eBay read ' + mkWhen(B.promo_at || B.at) + ' UK. Click a segment, a number box, a play or a work line to see only its listings.';
+    } else if (f === 'review') {
+      title = 'The plan\u2019s review numbers on ' + MK.acct;
+      say = 'This account: ' + R.u7 + ' units sold in 7 days; adverts ' + (R.ad_share == null ? 'cannot be worked' : R.ad_share + '% of 30 days\u2019 sales') + '; ' + R.good_out + ' good seller' + (R.good_out === 1 ? '' : 's') + ' out of stock.';
+      extra = '<details class="mk-i" style="margin-top:6px" data-mkk="plan30"' + (MK.open['#plan30'] ? ' open' : '') + '><summary title="click to read">\u24d8 The 30-day plan\u2019s own targets (all six shops together, from the plan of 23 December)</summary><div><ul>' +
+        '<li>Orders a week: 1,211 at the start, 1,200 or more on 6 January, 1,300 or more on 20 January. Two weeks running under 1,000: stop and think again.</li>' +
+        '<li>Adverts as a share of sales: 32% at the start, 25% on 6 January, 22% on 20 January. Above 28% on 6 January: change course.</li>' +
+        '<li>Money left in 14 days: \u00a32,900 at the start, \u00a33,500, then \u00a34,200.</li>' +
+        '<li>Good sellers out of stock: 11 at the start, 2 or fewer, then none.</li>' +
+        '<li>Readings: 6, 14, 16, 20 and 21\u201322 January.</li>' +
+        '<li>Guard rails: one new kind of discount a week; a fifth of the listings held out to compare; 14 days of rest between sales; a sale or a multi-buy, never both.</li></ul></div></details>';
+    } else if (f === 'in' || f === 'none') {
+      title = f === 'in' ? 'In a sale, ladder, coupon, discount or watcher offer now' : 'On an advert only, or on nothing, now';
+      rows.forEach(function (r) { var c = r.cur || {}, ad = c.ad || {}; if (c.sale) { by['in a sale' + (c.sale.applied === false ? ' (no discount applied)' : '')] = (by['in a sale' + (c.sale.applied === false ? ' (no discount applied)' : '')] || 0) + 1; } if (c.mb) { by['on a multi-buy ladder'] = (by['on a multi-buy ladder'] || 0) + 1; } if (c.coupon) { by['in a coupon'] = (by['in a coupon'] || 0) + 1; } if (c.od) { by['in an order discount'] = (by['in an order discount'] || 0) + 1; } if (Number(c.offer) > 0) { by['on watcher offers'] = (by['on watcher offers'] || 0) + 1; }
+        if (f === 'none') { var k = ad.cpc_live ? 'click advert live' : ad.cps ? ad.cps + ' advert only' : ad.cpc_paused ? 'click advert paused' : 'no advert at all'; by[k] = (by[k] || 0) + 1; } });
+      say = f === 'in' ? 'What eBay itself says each of these listings is in today.' : 'These listings carry no discount of any kind today. The plan column says what each one would play in.';
+    } else if (f === 'after' || f === 'afternone') {
+      title = f === 'after' ? 'In a discount once the plan is played' : 'On adverts only once the plan is played';
+      rows.forEach(function (r) { if (f === 'after') { (r.mech || []).forEach(function (m) { if (m.k !== 'ads' && m.k !== 'price' && m.act !== 'stop') { var k = (MK_MECH[m.k] || m.k).toLowerCase(); by[k] = (by[k] || 0) + 1; } }); } else { var k2 = r.why || 'no reason on record'; by[k2] = (by[k2] || 0) + 1; } });
+      say = f === 'after' ? 'Where each listing would stand after every play is authorised.' : 'No discount pays on these, or they are out of stock. The reason is counted below; each has its task on its row.';
+    } else if (f === 'change') {
+      title = 'Changes waiting for your authorisation';
+      rows.forEach(function (r) { (r.mech || []).forEach(function (m) { if (m.act === 'add' || m.act === 'change' || m.act === 'stop') { var k = (MK_MECH[m.k] || m.k).toLowerCase() + ': ' + (MK_ACT[m.act] || m.act).toLowerCase(); by[k] = (by[k] || 0) + 1; } }); });
+      say = 'Each change is sent only by its play above, after you authorise it.';
+    } else if (f === 'task') {
+      title = 'Listings with a task for a person'; (B.lines || []).forEach(function (L) { var n = rows.filter(function (r) { return r.todo && r.todo[L.k]; }).length; if (n) { by[L.name.toLowerCase()] = n; } });
+      say = 'The tasks the plan cannot do by itself. The work lines above count every line\u2019s listings.';
+    } else if (f === 'hold') { title = 'Held by you'; say = 'A held listing is left exactly as it is: no play touches it. Press Release on its row to let the plan work on it again.'; }
+    else if (f.indexOf('play:') === 0) {
+      var k3 = f.slice(5), P = MK_PLAYS.filter(function (x) { return x[0] === k3; })[0] || [k3, k3, ''];
+      title = P[1]; say = P[2];
+      rows.forEach(function (r) { var m = mkMech(r, k3); if (m) { var a = 'to ' + (MK_ACT[m.act] || m.act).toLowerCase(); by[a] = (by[a] || 0) + 1; } });
+    } else if (f.indexOf('line:') === 0) {
+      var k4 = f.slice(5), L4 = (B.lines || []).filter(function (x) { return x.k === k4; })[0] || { name: k4 };
+      title = L4.name; say = MK_LINE_SAY[k4] || '';
+      if ((k4 === 'photo' || k4 === 'details') && B.yard) { say += k4 === 'photo' ? (B.yard.ctr != null ? ' The shop\u2019s middle click rate is ' + B.yard.ctr + '%.' : ' The shop has too few listings with 3,000 impressions for a yardstick yet.') : (B.yard.conv != null ? ' The shop\u2019s conversion is ' + B.yard.conv + '%.' : ''); }
+    }
+    host.innerHTML = '<div class="mk-focus"><h6>' + mkA(title) + ' <span>' + rows.length + ' listing' + (rows.length === 1 ? '' : 's') + ' \u00b7 ' + sold + ' sold in 30 days' + (MK.seg !== 'all' ? ' \u00b7 inside the segment chosen above' : '') + '</span>' +
+      '<button type="button" class="mk-btn" data-mk="focus" data-v="" style="margin-left:auto">Show every listing</button></h6>' +
+      (say ? '<div class="x">' + mkA(say) + '</div>' : '') + (count(by) ? '<div class="mk-chips">' + count(by) + '</div>' : '') + extra + '</div>';
+  }
+
   /* ---------- segments, filters, the table ---------- */
   function mkPaintSegs() {
     var host = $('mkSegs'), fl = $('mkFlts'), say = $('mkSegSay'), B = mkB(); if (!host || !B) { return; }
@@ -42806,7 +43218,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     host.innerHTML = MK_SEGS.map(function (s) { return '<button type="button" class="mk-box' + (MK.seg === s[0] ? ' on' : '') + '" data-mk="seg" data-v="' + s[0] + '">' + mkA(s[1]) + ' <b>' + (s[0] === 'all' ? B.rows.length : (n[s[0]] || 0)) + '</b></button>'; }).join('');
     var ticked = mkSelIds().length;
     var F = [['', 'Everything'], ['change', 'Has a change waiting'], ['task', 'Has a task'], ['none', 'In no discount now'], ['hold', 'Held'], ['tick', 'Ticked (' + ticked + ')']];
-    fl.innerHTML = F.map(function (f) { return '<button type="button" class="mk-box' + (MK.flt === f[0] ? ' on' : '') + '" data-mk="flt" data-v="' + f[0] + '" style="padding:5px 10px;font-size:11px">' + mkA(f[1]) + '</button>'; }).join('') +
+    fl.innerHTML = F.map(function (f) { return '<button type="button" class="mk-box' + (MK.flt === f[0] || (!f[0] && (MK.flt === 'all' || MK.flt === 'review')) ? ' on' : '') + '" data-mk="flt" data-v="' + f[0] + '" style="padding:5px 10px;font-size:11px">' + mkA(f[1]) + '</button>'; }).join('') +
       '<input type="text" class="mk-find" id="mkFind" placeholder="Find a listing by title or number" value="' + mkA(MK.q) + '">' +
       '<button type="button" class="mk-btn" data-mk="tickall">Tick all shown</button><button type="button" class="mk-btn" data-mk="untick"' + (ticked ? '' : ' disabled') + '>Untick all</button>';
     say.textContent = MK.seg === 'all' ? '' : (MK_SEG_SAY[MK.seg] || '');
@@ -42826,6 +43238,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (!ad.cpc_live && !ad.cpc_paused && !ad.cps) { chip('No advert'); }
     return out.join('');
   }
+  function mkTodoChips(r) { var t = r.todo || {}, B = mkB(); return ((B && B.lines) || []).filter(function (L) { return t[L.k]; }).map(function (L) { return '<span class="mk-chip task" title="' + mkA(t[L.k]) + '">' + mkA(L.name) + '</span>'; }).join(''); }
+  function mkTodoWhy(r) { var k = MK.flt.indexOf('line:') === 0 ? MK.flt.slice(5) : ''; return k && r.todo && r.todo[k] ? '<div class="mk-todo">' + mkA(r.todo[k]) + '</div>' : ''; }
   function mkPlanChips(r) {
     var first = [], rest = [];
     (r.mech || []).forEach(function (m) {
@@ -42852,6 +43266,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (r.pr) { h += '<div class="mk-muted" style="margin-top:6px">The sums are the management calculator\u2019s: at ' + mkMoney(r.p) + ' with a supplier cost of ' + mkMoney(r.c) + ' (' + mkA(r.cs) + ') one order leaves ' + mkMoney(r.pr.bare) + ' before adverts, ' + mkMoney(r.pr.p1) + ' after this listing\u2019s own adverts of the last 30 days (' + mkMoney(r.cpc_u) + ' of clicks an order' + (r.ad_rate ? ', ' + r.ad_rate + '% pay-when-sold fee' : '') + ').' +
       (r.worst && r.worst.pct ? ' At the deepest discount one order can meet once the plan is played (' + r.worst.pct + '%) it leaves ' + mkMoney(r.worst.left) + '.' : '') + '</div>'; }
     (r.tasks || []).forEach(function (t) { h += '<div class="mk-task">' + mkA(t) + '</div>'; });
+    var td = r.todo || {}, B = mkB(); ((B && B.lines) || []).forEach(function (L) { if (td[L.k]) { h += '<div class="mk-task"><b>' + mkA(L.name) + ':</b> ' + mkA(td[L.k]) + '</div>'; } });
     return h;
   }
   function mkPaintTable() {
@@ -42867,7 +43282,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       h += '<tr data-row="' + mkA(r.id) + '"><td><input type="checkbox" data-mk="tick" data-v="' + mkA(r.id) + '"' + (MK.sel[r.id] ? ' checked' : '') + (r.hold ? ' disabled' : '') + '></td>' +
         '<td><div class="mk-it">' + (r.img ? '<img src="' + mkA(r.img) + '" alt="" loading="lazy">' : '<img alt="">') + '<div style="min-width:0"><a href="https://www.ebay.co.uk/itm/' + mkA(r.id) + '" target="_blank" rel="noopener">' + mkA(r.t) + '</a>' +
           '<div class="m">' + mkA(r.id) + (r.age != null ? ' \u00b7 live ' + r.age + ' days' : '') + (r.q > 0 ? '' : ' \u00b7 out of stock') + '</div>' +
-          '<div class="mk-chips" style="margin-top:4px"><span class="mk-chip seg">' + mkA(seg) + '</span><span class="mk-chip">' + mkA(r.why) + '</span>' + (r.hold ? '<span class="mk-chip task">Held</span>' : '') + '</div>' +
+          '<div class="mk-chips" style="margin-top:4px"><span class="mk-chip seg">' + mkA(seg) + '</span><span class="mk-chip">' + mkA(r.why) + '</span>' + (r.hold ? '<span class="mk-chip task">Held</span>' : '') + mkTodoChips(r) + '</div>' + mkTodoWhy(r) +
           '<div class="mk-acts">' + (box ? box.btn(r.id) : '') + '<button type="button" class="mk-btn" style="padding:4px 9px;font-size:11px" data-mk="hold" data-v="' + mkA(r.id) + '" title="A held listing is left exactly as it is: no play touches it">' + (r.hold ? 'Release' : 'Hold') + '</button></div></div></div></td>' +
         '<td><div class="mk-chips">' + mkNowChips(r) + '</div></td>' +
         '<td><div class="mk-nums"><b>' + mkMoney(r.p) + '</b>' + (r.shown && Math.abs(r.shown - r.p) > 0.01 ? ' (' + mkMoney(r.shown) + ' in the sale)' : '') + ' \u00b7 cost ' + (r.c > 0 ? '<b>' + mkMoney(r.c) + '</b>' : 'not on record') +
@@ -42921,6 +43336,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<li>Watcher offers: 5%; 10% for a listing live 30 days with no sale in 30 days; none where 5% would leave under the floor, in a sale, or out of stock.</li>' +
       '<li>Price: a rise of 10% or more in the last 45 days that halved the sales is undone; a listing losing money at full price is lifted to its target profit (by at most 25%); a selling listing under its target is lifted by at most 12%. Accounts whose price revisions are switched off are never repriced.</li>' +
       '<li>A play is proved on ONE listing before it may run on many. A held listing is never touched. Every step sent and eBay\u2019s answer to it is kept under \u201cPlays sent from this page\u201d.</li>' +
+      '<li>Every box is a click box: a number box, a play\u2019s name or a work line shows its own listings and figures in the table; a second click, or \u201cShow every listing\u201d, closes it.</li>' +
+      '<li>The plan\u2019s other work lines (click adverts, packs, stock, missing costs, supplier, pages, e-mail picks, delivery test, season end) are tasks for a person and information. Their thresholds are the 30-day plan\u2019s own: a click advert dearer an order than the listing leaves before clicks (or ' + mkMoney(C.ads_cap) + ' of clicks with no sale); packs from ' + C.pack_orders + ' orders in 60 days with ' + C.pack_share + '% taking two or more; a good seller sells ' + C.good_units + ' or more in 30 days; main photo: ' + C.photo_imp + ' impressions and a click rate under ' + C.photo_ctr + '% of the shop\u2019s middle one; details: ' + C.details_views + ' views and under ' + C.details_conv + '% of the shop\u2019s conversion. Starting values: Management can change each.</li>' +
+      '<li>The two account graphs and the decision graphs in each listing\u2019s Market data box are information only: nothing is blocked, paused, priced or ended by a graph.</li>' +
       '<li>This page never switches an advert on or off and never ends a campaign.</li></ul>';
   }
 
@@ -42931,8 +43349,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (act === 'tick') { if (el.checked) { MK.sel[v] = 1; } else { delete MK.sel[v]; } mkPaintPlays(); mkPaintSegs(); return; }
     if (el.disabled) { return; }
     if (act === 'acct') {
-      if (v === MK.acct) { return; }
-      MK.acct = v; MK.sel = {}; MK.open = {}; MK.shown = 40; MK.stage = null; MK.run = null; MK.runs = null; MK.seg = 'all'; MK.flt = ''; MK.q = '';
+      if (v === MK.acct) { MK.flt = MK.flt === 'all' ? '' : 'all'; MK.seg = 'all'; MK.shown = 40; mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); return; }
+      /* an account box opens the account with its own summary above the listings */
+      MK.acct = v; MK.sel = {}; MK.open = {}; MK.shown = 40; MK.stage = null; MK.run = null; MK.runs = null; MK.seg = 'all'; MK.flt = 'all'; MK.q = '';
       try { localStorage.setItem('mk_acct', v); } catch (e2) {}
       mkPaintFleet(); mkPaintBody(); mkRunsLoad();
       if (!(MK.boards[v] && (MK.boards[v].data || MK.boards[v].loading))) { mkLoad(v, false); }
@@ -42940,11 +43359,18 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     }
     if (act === 'restart') { mkStart(); return; }
     if (act === 'again') { if (MK.acct) { mkLoad(MK.acct, true, !!B); toast('Reading eBay again for ' + MK.acct + '\u2026'); } return; }
-    if (act === 'seg') { MK.seg = v; MK.shown = 40; mkPaintSegs(); mkPaintTable(); return; }
-    if (act === 'flt') { MK.flt = v; MK.shown = 40; mkPaintSegs(); mkPaintTable(); return; }
+    if (act === 'seg') { MK.seg = v; MK.shown = 40; mkPaintSegs(); mkPaintFocus(); mkPaintTable(); return; }
+    if (act === 'flt') { MK.flt = v; MK.shown = 40; mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); return; }
+    if (act === 'focus') {
+      /* a number box, a play or a work line: its own listings and its own figures, in the table below (a second click closes it) */
+      MK.flt = (v && MK.flt === v) ? '' : v; MK.seg = 'all'; MK.shown = 40;
+      mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintSegs(); mkPaintFocus(); mkPaintTable();
+      var fo = $('mkFocus') || $('mkTable'); if (MK.flt && fo && fo.scrollIntoView) { try { fo.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e5) {} }
+      return;
+    }
     if (act === 'more') { MK.shown += 40; mkPaintTable(); return; }
     if (act === 'why') { if (MK.open[v]) { delete MK.open[v]; } else { MK.open[v] = 1; } mkPaintTable(); return; }
-    if (act === 'tickall') { if (B) { mkRowsShown(B).forEach(function (r) { if (!r.hold) { MK.sel[r.id] = 1; } }); mkPaintPlays(); mkPaintSegs(); mkPaintTable(); } return; }
+    if (act === 'tickall') { if (B) { mkRowsShown(B).forEach(function (r) { if (!r.hold) { MK.sel[r.id] = 1; } }); mkPaintPlays(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); } return; }
     if (act === 'untick') { MK.sel = {}; mkPaintPlays(); mkPaintSegs(); mkPaintTable(); return; }
     if (act === 'hold') {
       var row = B && B.rows.filter(function (r) { return r.id === v; })[0]; if (!row) { return; }

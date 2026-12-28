@@ -1429,7 +1429,8 @@
         for (i = 0; i < pb.length; i++) { pb[i].onclick = function () { HU_BR.period = this.getAttribute('data-hb-per'); huBrRender(); }; }
       }
     }
-    if (ways) { var k2 = keep(ways); ways.innerHTML = hbWays(d); back(ways, k2); hbWire(ways); hbWaysWire(ways); }
+    /* 28 Dec 2026: the decision graphs (view-aa-decisionGraphs.js) follow the ways to sell, as part of the same brief */
+    if (ways) { var k2 = keep(ways), dgSig = d && d.dg ? JSON.stringify(d.dg) : ''; ways.innerHTML = hbWays(d) + (dgSig && window.DG ? window.DG.html(d.dg) : ''); back(ways, k2); hbWire(ways); hbWaysWire(ways); if (window.DG) { window.DG.wire(ways); } }
   }
 
   /* ---- section 5 (in the form, above the Comment box): the ways to sell ---- */
@@ -1520,7 +1521,9 @@
         host.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
           (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
           hbHistory(d) + hbLife(d) +
-          '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>';
+          '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>' +
+          (d.dg && window.DG ? '<div class="hb-sec">' + window.DG.html(d.dg) + '</div>' : '');
+        if (window.DG) { window.DG.wire(host); }
         l = host.querySelectorAll('details[data-keep]');
         for (i = 0; i < l.length; i++) { if (open[l[i].getAttribute('data-keep')]) { l[i].open = true; } }
         hbWire(host);   /* the plots keep their own figures from here on: HU_BR.plots can go back to this page's */

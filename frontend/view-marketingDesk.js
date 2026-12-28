@@ -41,7 +41,14 @@
     '.mk-box small{display:block;font-weight:600;font-size:10.5px;color:var(--text-3)}.mk-box.on small{color:var(--text-2)}' +
     '.mk-box b{font-weight:800;color:var(--text)}' +
     '.mk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}' +
-    '.mk-tile{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0}' +
+    '.mk-tile{border:1px solid var(--gold-line);border-radius:12px;padding:10px 12px;background:var(--panel);min-width:0;cursor:pointer;text-align:left;font:inherit;color:inherit;display:block;width:100%}' +
+    '.mk-tile:hover{border-color:var(--gold-a)}.mk-tile.on{border-color:var(--gold-a);background:rgba(212,175,55,.12)}' +
+    '.mk-playhead{display:block;width:100%;text-align:left;background:transparent;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}.mk-playhead:hover .t{color:var(--gold-a)}' +
+    '.mk-playhead .t{display:block;margin:0 0 7px;font-size:13.5px;font-weight:800;color:var(--text)}.mk-play.on{border-color:var(--gold-a);background:rgba(212,175,55,.08)}' +
+    '.mk-focus{border:1px solid var(--gold-a);border-radius:12px;padding:10px 12px;margin:0 0 10px;background:rgba(212,175,55,.06)}' +
+    '.mk-focus h6{margin:0 0 4px;font-size:13px;font-weight:800;color:var(--text);display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mk-focus h6 span{font-weight:700;color:var(--text-2);font-size:12px}' +
+    '.mk-focus .x{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.5}.mk-focus .mk-chips{margin-top:6px}' +
+    '.mk-todo{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.45;margin-top:5px;border-left:2px solid var(--gold-a);padding-left:8px}' +
     '.mk-tile .n{font-size:22px;font-weight:800;color:var(--text);line-height:1.1}.mk-tile .l{font-size:11px;color:var(--text-3);font-weight:700;margin-top:3px;line-height:1.35}' +
     '.mk-h{margin:18px 0 8px;font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-a);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}' +
     '.mk-h span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-3);font-size:11.5px}' +
@@ -164,6 +171,11 @@
       if (MK.flt === 'hold' && !r.hold) { return false; }
       if (MK.flt === 'none' && mkInDiscount(r)) { return false; }
       if (MK.flt === 'tick' && !MK.sel[r.id]) { return false; }
+      if (MK.flt === 'in' && !mkInDiscount(r)) { return false; }
+      if (MK.flt === 'after' && !mkAfterDiscount(r)) { return false; }
+      if (MK.flt === 'afternone' && mkAfterDiscount(r)) { return false; }
+      if (MK.flt.indexOf('play:') === 0 && !mkHasWork(r, MK.flt.slice(5))) { return false; }
+      if (MK.flt.indexOf('line:') === 0 && !(r.todo && r.todo[MK.flt.slice(5)])) { return false; }
       if (q && String(r.t || '').toLowerCase().indexOf(q) < 0 && String(r.id).indexOf(q) < 0) { return false; }
       return true;
     }).sort(function (a, b) { return (b.u30 - a.u30) || ((b.v30 || 0) - (a.v30 || 0)) || (a.id < b.id ? -1 : 1); });
@@ -188,30 +200,33 @@
       '<div class="mk-tiles" id="mkTiles"></div>' +
       '<div class="mk-h">Plays <span>each one is shown step by step first, proved on one listing, then authorised for all</span></div>' +
       '<div class="mk-plays" id="mkPlays"></div><div id="mkStage"></div>' +
+      '<div class="mk-h">The plan\u2019s other work lines <span>click a line: its listings, and what each one needs. Tasks for a person: nothing here is sent to eBay</span></div>' +
+      '<div class="mk-row" id="mkLines"></div><div class="mk-tiles" id="mkReview" style="margin-bottom:0"></div>' +
+      '<div class="mk-h">The account on one page <span>graphs 1 and 16 of the decision graphs: where the profit comes from, and what to do with each listing</span></div><div id="mkShop"></div>' +
       '<div class="mk-h">Listings <span id="mkCount"></span></div>' +
       '<div class="mk-row" id="mkSegs" style="margin-bottom:8px"></div>' +
       '<div class="mk-row" id="mkFlts" style="margin-bottom:6px"></div>' +
       '<div class="mk-muted" id="mkSegSay" style="margin-bottom:8px"></div>' +
-      '<div id="mkTable"></div>' +
+      '<div id="mkFocus"></div><div id="mkTable"></div>' +
       '<details class="mk-i" style="margin-top:16px" data-mkk="promos"' + (MK.open['#promos'] ? ' open' : '') + '><summary title="click to read">\u24d8 What eBay says is running on ' + mkA(MK.acct) + ' (' + (B.promos || []).length + ')</summary><div id="mkPromos"></div></details>' +
       '<details class="mk-i" style="margin-top:8px" data-mkk="log"' + (MK.open['#log'] ? ' open' : '') + '><summary title="click to read">\u24d8 Plays sent from this page</summary><div id="mkLog"></div></details>' +
       '<details class="mk-i" style="margin-top:8px" data-mkk="month"' + (MK.open['#month'] ? ' open' : '') + '><summary title="click to read">\u24d8 The month on this account</summary><div>' + mkMonthHtml(B) + '</div></details>' +
       '<details class="mk-i" style="margin-top:8px" data-mkk="rules"' + (MK.open['#rules'] ? ' open' : '') + '><summary title="click to read">\u24d8 Rules of this page</summary><div>' + mkRulesHtml(B) + '</div></details>';
-    mkPaintTiles(); mkPaintPlays(); mkPaintStage(); mkPaintSegs(); mkPaintTable(); mkPaintPromos(); mkPaintLog();
+    mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintShop(); mkPaintStage(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); mkPaintPromos(); mkPaintLog();
   }
   function mkPaintTiles() {
     var host = $('mkTiles'), B = mkB(); if (!host || !B) { return; }
     var n = B.rows.length, now = 0, after = 0, ch = 0, tasks = 0, held = 0;
     B.rows.forEach(function (r) { if (mkInDiscount(r)) { now++; } if (mkAfterDiscount(r)) { after++; } ch += mkChanges(r); if ((r.tasks || []).length) { tasks++; } if (r.hold) { held++; } });
-    var tile = function (v, l) { return '<div class="mk-tile"><div class="n">' + v + '</div><div class="l">' + l + '</div></div>'; };
-    host.innerHTML = tile(n, 'live listings on ' + mkA(MK.acct)) +
-      tile(now, 'in a sale, ladder, coupon, discount or watcher offer now') +
-      tile(n - now, 'on an advert only, or on nothing, now') +
-      tile(after, 'in one of those once the plan is played') +
-      tile(n - after, 'on adverts only once the plan is played: out of stock, or no discount pays on them. Each has its task') +
-      tile(ch, 'changes waiting for your authorisation') +
-      tile(tasks, 'listings with a task for a person') +
-      (held ? tile(held, 'held by you: left exactly as they are') : '');
+    var tile = function (v, l, f) { return '<button type="button" class="mk-tile' + (MK.flt === f ? ' on' : '') + '" data-mk="focus" data-v="' + f + '" title="click: these listings"><div class="n">' + v + '</div><div class="l">' + l + '</div></button>'; };
+    host.innerHTML = tile(n, 'live listings on ' + mkA(MK.acct), 'all') +
+      tile(now, 'in a sale, ladder, coupon, discount or watcher offer now', 'in') +
+      tile(n - now, 'on an advert only, or on nothing, now', 'none') +
+      tile(after, 'in one of those once the plan is played', 'after') +
+      tile(n - after, 'on adverts only once the plan is played: out of stock, or no discount pays on them. Each has its task', 'afternone') +
+      tile(ch, 'changes waiting for your authorisation', 'change') +
+      tile(tasks, 'listings with a task for a person', 'task') +
+      (held ? tile(held, 'held by you: left exactly as they are', 'hold') : '');
   }
 
   /* ---------- the plays ---------- */
@@ -234,8 +249,8 @@
       else if (k === 'price' && B.acct && B.acct.rev_blocked) { extra = 'Price revisions are switched off for this account.'; }
       var pv = proven[k] || '', needsTest = k !== 'offer' && !pv;
       var state = k === 'offer' ? '' : pv ? 'Proved on eBay: ' + mkA(pv) : 'Not proved on eBay yet: run it on one listing first.';
-      return '<div class="mk-play"><h5>' + mkA(P[1]) + '</h5>' +
-        '<div class="c">' + (rows.length ? '<b>' + rows.length + '</b> listing' + (rows.length === 1 ? '' : 's') + (ticked ? ' of the ' + ticked + ' ticked' : '') + ': ' + [a ? a + ' to add' : '', c ? c + ' to change' : '', s ? s + ' to stop' : ''].filter(Boolean).join(', ') : (ticked ? 'Nothing to do among the ' + ticked + ' ticked.' : 'Nothing to do: every listing already stands where its plan puts it.')) + '</div>' +
+      return '<div class="mk-play' + (MK.flt === 'play:' + k ? ' on' : '') + '"><button type="button" class="mk-playhead" data-mk="focus" data-v="play:' + k + '" title="click: the listings of this play"><span class="t">' + mkA(P[1]) + '</span>' +
+        '<span class="c" style="display:block">' + (rows.length ? '<b>' + rows.length + '</b> listing' + (rows.length === 1 ? '' : 's') + (ticked ? ' of the ' + ticked + ' ticked' : '') + ': ' + [a ? a + ' to add' : '', c ? c + ' to change' : '', s ? s + ' to stop' : ''].filter(Boolean).join(', ') : (ticked ? 'Nothing to do among the ' + ticked + ' ticked.' : 'Nothing to do: every listing already stands where its plan puts it.')) + '</span></button>' +
         '<div class="s">' + mkA(P[2]) + (extra ? ' ' + mkA(extra) : '') + '</div>' +
         (state ? '<div class="s">' + state + '</div>' : '') +
         '<div class="b">' +
@@ -325,6 +340,88 @@
     host.innerHTML = h;
   }
 
+  /* ---------- the plan's other work lines (28 Dec 2026): click boxes, one a line ---------- */
+  var MK_LINE_SAY = {
+    ads: 'Click adverts that cost more an order than the listing leaves before any click, or that spent the cap with no sale. A person pauses the advert or lowers its bid on the Ads command centre: this page never switches an advert.',
+    packs: 'Listings where buyers already take two or more: the plan lists packs of 2 and 4 (or 3) as their own listings.',
+    stock: 'Out of stock, yet sold in the last 30 days. The good sellers come first.',
+    cost: 'No supplier cost on record, so no profit can be worked and no discount is offered. The best sellers first.',
+    supplier: 'A cheaper supplier where the price that pays is out of reach, and a second supplier for the shop\u2019s ten best sellers before 6 February.',
+    photo: 'Many impressions, few clicks against the shop\u2019s own middle click rate: the main photo or the title does not win the click.',
+    details: 'Many views, few buyers against the shop\u2019s own conversion: the photos, the variations or the description lose the sale.',
+    email: 'The three products for the shop\u2019s coupon e-mail to past buyers: good sellers with the most recent orders, in stock, still paying at the coupon\u2019s discount.',
+    speed: 'The shop\u2019s ten best sellers in stock: the plan runs its faster-dispatch test on these and reads it on 20 January.',
+    season: 'Christmas and winter items, by their titles: adverts off after their season.' };
+  function mkPaintLines() {
+    var host = $('mkLines'), rv = $('mkReview'), B = mkB(); if (!host || !B) { return; }
+    host.innerHTML = (B.lines || []).map(function (L) { return '<button type="button" class="mk-box' + (MK.flt === 'line:' + L.k ? ' on' : '') + '" data-mk="focus" data-v="line:' + mkA(L.k) + '">' + mkA(L.name) + ' <b>' + L.n + '</b></button>'; }).join('') || '<span class="mk-muted">The lines arrive with the next reading.</span>';
+    var R = B.review; if (!rv) { return; }
+    if (!R) { rv.innerHTML = ''; return; }
+    var tile = function (v, l, f) { return '<button type="button" class="mk-tile' + (f && MK.flt === f ? ' on' : '') + '" data-mk="focus" data-v="' + (f || '') + '"><div class="n">' + v + '</div><div class="l">' + l + '</div></button>'; };
+    rv.innerHTML = tile(R.u7, 'units sold in 7 days \u00b7 the plan\u2019s first review number', 'review') +
+      tile(R.ad_share == null ? '\u2014' : R.ad_share + '%', 'of 30 days\u2019 sales went on adverts (' + mkMoney(R.spend30) + ' of ' + mkMoney(R.rev30) + ')', 'line:ads') +
+      tile(R.good_out, 'good sellers (' + R.good_units + '+ in 30 days) out of stock', 'line:stock') +
+      tile(((B.lines || []).filter(function (L) { return L.k === 'cost'; })[0] || {}).n || 0, 'listings with no supplier cost on record', 'line:cost');
+  }
+  function mkPaintShop() {
+    var host = $('mkShop'), B = mkB(); if (!host || !B) { return; }
+    host.innerHTML = window.DG && B.shop ? window.DG.shopHtml(B.shop) : '<div class="mk-muted">The two pictures arrive with the next reading.</div>';
+    if (window.DG) { window.DG.wire(host); }
+  }
+  /* what the open click box stands for: its own data, above the listings it filtered */
+  function mkPaintFocus() {
+    var host = $('mkFocus'), B = mkB(); if (!host || !B) { return; }
+    var f = MK.flt, rows = f ? mkRowsShown(B) : [], title = '', say = '', chips = [], count = function (o) { return Object.keys(o).filter(function (k) { return o[k]; }).map(function (k) { return '<span class="mk-chip"><b>' + o[k] + '</b>' + mkA(k) + '</span>'; }).join(''); };
+    if (!f || f === 'tick') { host.innerHTML = ''; return; }
+    var by = {}, sold = 0, extra = '', R = B.review || {}; rows.forEach(function (r) { sold += Number(r.u30) || 0; });
+    if (f === 'all') {
+      title = 'Live listings on ' + MK.acct;
+      MK_SEGS.forEach(function (sg) { if (sg[0] !== 'all') { by[sg[1].toLowerCase()] = rows.filter(function (r) { return r.seg === sg[0]; }).length; } });
+      by['out of stock'] = rows.filter(function (r) { return !(r.q > 0); }).length;
+      by['no supplier cost on record'] = rows.filter(function (r) { return !(r.c > 0); }).length;
+      by['held by you'] = rows.filter(function (r) { return r.hold; }).length;
+      say = 'Sales of the last 30 days ' + mkMoney(R.rev30) + ', adverts ' + mkMoney(R.spend30) + (R.ad_share != null ? ' (' + R.ad_share + '% of sales)' : '') + '. eBay read ' + mkWhen(B.promo_at || B.at) + ' UK. Click a segment, a number box, a play or a work line to see only its listings.';
+    } else if (f === 'review') {
+      title = 'The plan\u2019s review numbers on ' + MK.acct;
+      say = 'This account: ' + R.u7 + ' units sold in 7 days; adverts ' + (R.ad_share == null ? 'cannot be worked' : R.ad_share + '% of 30 days\u2019 sales') + '; ' + R.good_out + ' good seller' + (R.good_out === 1 ? '' : 's') + ' out of stock.';
+      extra = '<details class="mk-i" style="margin-top:6px" data-mkk="plan30"' + (MK.open['#plan30'] ? ' open' : '') + '><summary title="click to read">\u24d8 The 30-day plan\u2019s own targets (all six shops together, from the plan of 23 December)</summary><div><ul>' +
+        '<li>Orders a week: 1,211 at the start, 1,200 or more on 6 January, 1,300 or more on 20 January. Two weeks running under 1,000: stop and think again.</li>' +
+        '<li>Adverts as a share of sales: 32% at the start, 25% on 6 January, 22% on 20 January. Above 28% on 6 January: change course.</li>' +
+        '<li>Money left in 14 days: \u00a32,900 at the start, \u00a33,500, then \u00a34,200.</li>' +
+        '<li>Good sellers out of stock: 11 at the start, 2 or fewer, then none.</li>' +
+        '<li>Readings: 6, 14, 16, 20 and 21\u201322 January.</li>' +
+        '<li>Guard rails: one new kind of discount a week; a fifth of the listings held out to compare; 14 days of rest between sales; a sale or a multi-buy, never both.</li></ul></div></details>';
+    } else if (f === 'in' || f === 'none') {
+      title = f === 'in' ? 'In a sale, ladder, coupon, discount or watcher offer now' : 'On an advert only, or on nothing, now';
+      rows.forEach(function (r) { var c = r.cur || {}, ad = c.ad || {}; if (c.sale) { by['in a sale' + (c.sale.applied === false ? ' (no discount applied)' : '')] = (by['in a sale' + (c.sale.applied === false ? ' (no discount applied)' : '')] || 0) + 1; } if (c.mb) { by['on a multi-buy ladder'] = (by['on a multi-buy ladder'] || 0) + 1; } if (c.coupon) { by['in a coupon'] = (by['in a coupon'] || 0) + 1; } if (c.od) { by['in an order discount'] = (by['in an order discount'] || 0) + 1; } if (Number(c.offer) > 0) { by['on watcher offers'] = (by['on watcher offers'] || 0) + 1; }
+        if (f === 'none') { var k = ad.cpc_live ? 'click advert live' : ad.cps ? ad.cps + ' advert only' : ad.cpc_paused ? 'click advert paused' : 'no advert at all'; by[k] = (by[k] || 0) + 1; } });
+      say = f === 'in' ? 'What eBay itself says each of these listings is in today.' : 'These listings carry no discount of any kind today. The plan column says what each one would play in.';
+    } else if (f === 'after' || f === 'afternone') {
+      title = f === 'after' ? 'In a discount once the plan is played' : 'On adverts only once the plan is played';
+      rows.forEach(function (r) { if (f === 'after') { (r.mech || []).forEach(function (m) { if (m.k !== 'ads' && m.k !== 'price' && m.act !== 'stop') { var k = (MK_MECH[m.k] || m.k).toLowerCase(); by[k] = (by[k] || 0) + 1; } }); } else { var k2 = r.why || 'no reason on record'; by[k2] = (by[k2] || 0) + 1; } });
+      say = f === 'after' ? 'Where each listing would stand after every play is authorised.' : 'No discount pays on these, or they are out of stock. The reason is counted below; each has its task on its row.';
+    } else if (f === 'change') {
+      title = 'Changes waiting for your authorisation';
+      rows.forEach(function (r) { (r.mech || []).forEach(function (m) { if (m.act === 'add' || m.act === 'change' || m.act === 'stop') { var k = (MK_MECH[m.k] || m.k).toLowerCase() + ': ' + (MK_ACT[m.act] || m.act).toLowerCase(); by[k] = (by[k] || 0) + 1; } }); });
+      say = 'Each change is sent only by its play above, after you authorise it.';
+    } else if (f === 'task') {
+      title = 'Listings with a task for a person'; (B.lines || []).forEach(function (L) { var n = rows.filter(function (r) { return r.todo && r.todo[L.k]; }).length; if (n) { by[L.name.toLowerCase()] = n; } });
+      say = 'The tasks the plan cannot do by itself. The work lines above count every line\u2019s listings.';
+    } else if (f === 'hold') { title = 'Held by you'; say = 'A held listing is left exactly as it is: no play touches it. Press Release on its row to let the plan work on it again.'; }
+    else if (f.indexOf('play:') === 0) {
+      var k3 = f.slice(5), P = MK_PLAYS.filter(function (x) { return x[0] === k3; })[0] || [k3, k3, ''];
+      title = P[1]; say = P[2];
+      rows.forEach(function (r) { var m = mkMech(r, k3); if (m) { var a = 'to ' + (MK_ACT[m.act] || m.act).toLowerCase(); by[a] = (by[a] || 0) + 1; } });
+    } else if (f.indexOf('line:') === 0) {
+      var k4 = f.slice(5), L4 = (B.lines || []).filter(function (x) { return x.k === k4; })[0] || { name: k4 };
+      title = L4.name; say = MK_LINE_SAY[k4] || '';
+      if ((k4 === 'photo' || k4 === 'details') && B.yard) { say += k4 === 'photo' ? (B.yard.ctr != null ? ' The shop\u2019s middle click rate is ' + B.yard.ctr + '%.' : ' The shop has too few listings with 3,000 impressions for a yardstick yet.') : (B.yard.conv != null ? ' The shop\u2019s conversion is ' + B.yard.conv + '%.' : ''); }
+    }
+    host.innerHTML = '<div class="mk-focus"><h6>' + mkA(title) + ' <span>' + rows.length + ' listing' + (rows.length === 1 ? '' : 's') + ' \u00b7 ' + sold + ' sold in 30 days' + (MK.seg !== 'all' ? ' \u00b7 inside the segment chosen above' : '') + '</span>' +
+      '<button type="button" class="mk-btn" data-mk="focus" data-v="" style="margin-left:auto">Show every listing</button></h6>' +
+      (say ? '<div class="x">' + mkA(say) + '</div>' : '') + (count(by) ? '<div class="mk-chips">' + count(by) + '</div>' : '') + extra + '</div>';
+  }
+
   /* ---------- segments, filters, the table ---------- */
   function mkPaintSegs() {
     var host = $('mkSegs'), fl = $('mkFlts'), say = $('mkSegSay'), B = mkB(); if (!host || !B) { return; }
@@ -332,7 +429,7 @@
     host.innerHTML = MK_SEGS.map(function (s) { return '<button type="button" class="mk-box' + (MK.seg === s[0] ? ' on' : '') + '" data-mk="seg" data-v="' + s[0] + '">' + mkA(s[1]) + ' <b>' + (s[0] === 'all' ? B.rows.length : (n[s[0]] || 0)) + '</b></button>'; }).join('');
     var ticked = mkSelIds().length;
     var F = [['', 'Everything'], ['change', 'Has a change waiting'], ['task', 'Has a task'], ['none', 'In no discount now'], ['hold', 'Held'], ['tick', 'Ticked (' + ticked + ')']];
-    fl.innerHTML = F.map(function (f) { return '<button type="button" class="mk-box' + (MK.flt === f[0] ? ' on' : '') + '" data-mk="flt" data-v="' + f[0] + '" style="padding:5px 10px;font-size:11px">' + mkA(f[1]) + '</button>'; }).join('') +
+    fl.innerHTML = F.map(function (f) { return '<button type="button" class="mk-box' + (MK.flt === f[0] || (!f[0] && (MK.flt === 'all' || MK.flt === 'review')) ? ' on' : '') + '" data-mk="flt" data-v="' + f[0] + '" style="padding:5px 10px;font-size:11px">' + mkA(f[1]) + '</button>'; }).join('') +
       '<input type="text" class="mk-find" id="mkFind" placeholder="Find a listing by title or number" value="' + mkA(MK.q) + '">' +
       '<button type="button" class="mk-btn" data-mk="tickall">Tick all shown</button><button type="button" class="mk-btn" data-mk="untick"' + (ticked ? '' : ' disabled') + '>Untick all</button>';
     say.textContent = MK.seg === 'all' ? '' : (MK_SEG_SAY[MK.seg] || '');
@@ -352,6 +449,8 @@
     if (!ad.cpc_live && !ad.cpc_paused && !ad.cps) { chip('No advert'); }
     return out.join('');
   }
+  function mkTodoChips(r) { var t = r.todo || {}, B = mkB(); return ((B && B.lines) || []).filter(function (L) { return t[L.k]; }).map(function (L) { return '<span class="mk-chip task" title="' + mkA(t[L.k]) + '">' + mkA(L.name) + '</span>'; }).join(''); }
+  function mkTodoWhy(r) { var k = MK.flt.indexOf('line:') === 0 ? MK.flt.slice(5) : ''; return k && r.todo && r.todo[k] ? '<div class="mk-todo">' + mkA(r.todo[k]) + '</div>' : ''; }
   function mkPlanChips(r) {
     var first = [], rest = [];
     (r.mech || []).forEach(function (m) {
@@ -378,6 +477,7 @@
     if (r.pr) { h += '<div class="mk-muted" style="margin-top:6px">The sums are the management calculator\u2019s: at ' + mkMoney(r.p) + ' with a supplier cost of ' + mkMoney(r.c) + ' (' + mkA(r.cs) + ') one order leaves ' + mkMoney(r.pr.bare) + ' before adverts, ' + mkMoney(r.pr.p1) + ' after this listing\u2019s own adverts of the last 30 days (' + mkMoney(r.cpc_u) + ' of clicks an order' + (r.ad_rate ? ', ' + r.ad_rate + '% pay-when-sold fee' : '') + ').' +
       (r.worst && r.worst.pct ? ' At the deepest discount one order can meet once the plan is played (' + r.worst.pct + '%) it leaves ' + mkMoney(r.worst.left) + '.' : '') + '</div>'; }
     (r.tasks || []).forEach(function (t) { h += '<div class="mk-task">' + mkA(t) + '</div>'; });
+    var td = r.todo || {}, B = mkB(); ((B && B.lines) || []).forEach(function (L) { if (td[L.k]) { h += '<div class="mk-task"><b>' + mkA(L.name) + ':</b> ' + mkA(td[L.k]) + '</div>'; } });
     return h;
   }
   function mkPaintTable() {
@@ -393,7 +493,7 @@
       h += '<tr data-row="' + mkA(r.id) + '"><td><input type="checkbox" data-mk="tick" data-v="' + mkA(r.id) + '"' + (MK.sel[r.id] ? ' checked' : '') + (r.hold ? ' disabled' : '') + '></td>' +
         '<td><div class="mk-it">' + (r.img ? '<img src="' + mkA(r.img) + '" alt="" loading="lazy">' : '<img alt="">') + '<div style="min-width:0"><a href="https://www.ebay.co.uk/itm/' + mkA(r.id) + '" target="_blank" rel="noopener">' + mkA(r.t) + '</a>' +
           '<div class="m">' + mkA(r.id) + (r.age != null ? ' \u00b7 live ' + r.age + ' days' : '') + (r.q > 0 ? '' : ' \u00b7 out of stock') + '</div>' +
-          '<div class="mk-chips" style="margin-top:4px"><span class="mk-chip seg">' + mkA(seg) + '</span><span class="mk-chip">' + mkA(r.why) + '</span>' + (r.hold ? '<span class="mk-chip task">Held</span>' : '') + '</div>' +
+          '<div class="mk-chips" style="margin-top:4px"><span class="mk-chip seg">' + mkA(seg) + '</span><span class="mk-chip">' + mkA(r.why) + '</span>' + (r.hold ? '<span class="mk-chip task">Held</span>' : '') + mkTodoChips(r) + '</div>' + mkTodoWhy(r) +
           '<div class="mk-acts">' + (box ? box.btn(r.id) : '') + '<button type="button" class="mk-btn" style="padding:4px 9px;font-size:11px" data-mk="hold" data-v="' + mkA(r.id) + '" title="A held listing is left exactly as it is: no play touches it">' + (r.hold ? 'Release' : 'Hold') + '</button></div></div></div></td>' +
         '<td><div class="mk-chips">' + mkNowChips(r) + '</div></td>' +
         '<td><div class="mk-nums"><b>' + mkMoney(r.p) + '</b>' + (r.shown && Math.abs(r.shown - r.p) > 0.01 ? ' (' + mkMoney(r.shown) + ' in the sale)' : '') + ' \u00b7 cost ' + (r.c > 0 ? '<b>' + mkMoney(r.c) + '</b>' : 'not on record') +
@@ -447,6 +547,9 @@
       '<li>Watcher offers: 5%; 10% for a listing live 30 days with no sale in 30 days; none where 5% would leave under the floor, in a sale, or out of stock.</li>' +
       '<li>Price: a rise of 10% or more in the last 45 days that halved the sales is undone; a listing losing money at full price is lifted to its target profit (by at most 25%); a selling listing under its target is lifted by at most 12%. Accounts whose price revisions are switched off are never repriced.</li>' +
       '<li>A play is proved on ONE listing before it may run on many. A held listing is never touched. Every step sent and eBay\u2019s answer to it is kept under \u201cPlays sent from this page\u201d.</li>' +
+      '<li>Every box is a click box: a number box, a play\u2019s name or a work line shows its own listings and figures in the table; a second click, or \u201cShow every listing\u201d, closes it.</li>' +
+      '<li>The plan\u2019s other work lines (click adverts, packs, stock, missing costs, supplier, pages, e-mail picks, delivery test, season end) are tasks for a person and information. Their thresholds are the 30-day plan\u2019s own: a click advert dearer an order than the listing leaves before clicks (or ' + mkMoney(C.ads_cap) + ' of clicks with no sale); packs from ' + C.pack_orders + ' orders in 60 days with ' + C.pack_share + '% taking two or more; a good seller sells ' + C.good_units + ' or more in 30 days; main photo: ' + C.photo_imp + ' impressions and a click rate under ' + C.photo_ctr + '% of the shop\u2019s middle one; details: ' + C.details_views + ' views and under ' + C.details_conv + '% of the shop\u2019s conversion. Starting values: Management can change each.</li>' +
+      '<li>The two account graphs and the decision graphs in each listing\u2019s Market data box are information only: nothing is blocked, paused, priced or ended by a graph.</li>' +
       '<li>This page never switches an advert on or off and never ends a campaign.</li></ul>';
   }
 
@@ -457,8 +560,9 @@
     if (act === 'tick') { if (el.checked) { MK.sel[v] = 1; } else { delete MK.sel[v]; } mkPaintPlays(); mkPaintSegs(); return; }
     if (el.disabled) { return; }
     if (act === 'acct') {
-      if (v === MK.acct) { return; }
-      MK.acct = v; MK.sel = {}; MK.open = {}; MK.shown = 40; MK.stage = null; MK.run = null; MK.runs = null; MK.seg = 'all'; MK.flt = ''; MK.q = '';
+      if (v === MK.acct) { MK.flt = MK.flt === 'all' ? '' : 'all'; MK.seg = 'all'; MK.shown = 40; mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); return; }
+      /* an account box opens the account with its own summary above the listings */
+      MK.acct = v; MK.sel = {}; MK.open = {}; MK.shown = 40; MK.stage = null; MK.run = null; MK.runs = null; MK.seg = 'all'; MK.flt = 'all'; MK.q = '';
       try { localStorage.setItem('mk_acct', v); } catch (e2) {}
       mkPaintFleet(); mkPaintBody(); mkRunsLoad();
       if (!(MK.boards[v] && (MK.boards[v].data || MK.boards[v].loading))) { mkLoad(v, false); }
@@ -466,11 +570,18 @@
     }
     if (act === 'restart') { mkStart(); return; }
     if (act === 'again') { if (MK.acct) { mkLoad(MK.acct, true, !!B); toast('Reading eBay again for ' + MK.acct + '\u2026'); } return; }
-    if (act === 'seg') { MK.seg = v; MK.shown = 40; mkPaintSegs(); mkPaintTable(); return; }
-    if (act === 'flt') { MK.flt = v; MK.shown = 40; mkPaintSegs(); mkPaintTable(); return; }
+    if (act === 'seg') { MK.seg = v; MK.shown = 40; mkPaintSegs(); mkPaintFocus(); mkPaintTable(); return; }
+    if (act === 'flt') { MK.flt = v; MK.shown = 40; mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); return; }
+    if (act === 'focus') {
+      /* a number box, a play or a work line: its own listings and its own figures, in the table below (a second click closes it) */
+      MK.flt = (v && MK.flt === v) ? '' : v; MK.seg = 'all'; MK.shown = 40;
+      mkPaintTiles(); mkPaintPlays(); mkPaintLines(); mkPaintSegs(); mkPaintFocus(); mkPaintTable();
+      var fo = $('mkFocus') || $('mkTable'); if (MK.flt && fo && fo.scrollIntoView) { try { fo.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e5) {} }
+      return;
+    }
     if (act === 'more') { MK.shown += 40; mkPaintTable(); return; }
     if (act === 'why') { if (MK.open[v]) { delete MK.open[v]; } else { MK.open[v] = 1; } mkPaintTable(); return; }
-    if (act === 'tickall') { if (B) { mkRowsShown(B).forEach(function (r) { if (!r.hold) { MK.sel[r.id] = 1; } }); mkPaintPlays(); mkPaintSegs(); mkPaintTable(); } return; }
+    if (act === 'tickall') { if (B) { mkRowsShown(B).forEach(function (r) { if (!r.hold) { MK.sel[r.id] = 1; } }); mkPaintPlays(); mkPaintSegs(); mkPaintFocus(); mkPaintTable(); } return; }
     if (act === 'untick') { MK.sel = {}; mkPaintPlays(); mkPaintSegs(); mkPaintTable(); return; }
     if (act === 'hold') {
       var row = B && B.rows.filter(function (r) { return r.id === v; })[0]; if (!row) { return; }

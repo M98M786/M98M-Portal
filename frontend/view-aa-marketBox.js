@@ -61,13 +61,16 @@
       var url = c.url || ('https://www.ebay.co.uk/itm/' + idOf(c.id));
       h += '<div class="mkb-comp">' +
         '<a class="mkb-img" href="' + esc(url) + '" target="_blank" rel="noopener">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy">' : '') + '</a>' +
-        '<div class="mkb-ci"><div class="mkb-k">Best competitor of this listing <span>\u00b7 the same product, sold by somebody else on eBay UK</span></div>' +
+        '<div class="mkb-ci"><div class="mkb-k">' + (c.how === 'terapeak' ? 'Closest best seller for the keyword, from Terapeak <span>\u00b7 not confirmed as the same product: ' + (ans.unsearched ? (ans.queued ? 'eBay is searched for it tonight' : 'eBay has not been searched for it yet') : 'eBay UK was searched and nobody sells it under a matching title or photograph') + '</span>'
+          : c.how === 'photo' ? 'Best competitor of this listing <span>\u00b7 the same product by its photograph, sold by somebody else on eBay UK</span>'
+          : c.how === 'words' ? 'Closest seller found <span>\u00b7 its title shares ' + esc(c.sim) + '% of our words and its photograph is not ours: check it is the same product</span>'
+          : 'Best competitor of this listing <span>\u00b7 the same product, sold by somebody else on eBay UK</span>') + '</div>' +
         '<a class="mkb-t" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(c.title || ('item ' + c.id)) + '</a>' +
         '<div class="mkb-facts">' +
           '<span><b>' + money(c.price) + '</b>' + (Number(c.ship) > 0 ? ' + ' + money(c.ship) + ' delivery' : ' \u00b7 free delivery') + '</span>' +
           '<span><b>' + num(c.sold) + '</b> sold</span>' +
           (c.seller ? '<span>seller <b>' + esc(c.seller) + '</b></span>' : '') +
-          (c.sim ? '<span>title match <b>' + esc(c.sim) + '%</b></span>' : '') +
+          (c.how === 'photo' ? '<span><b>same photograph</b></span>' : c.sim ? '<span>' + (c.how === 'words' || c.how === 'terapeak' ? 'words shared' : 'title match') + ' <b>' + esc(c.sim) + '%</b></span>' : '') +
           '<span>our price <b>' + money(ans.ours && ans.ours.price) + '</b></span>' +
           (ans.total ? '<span><b>' + num(ans.total) + '</b> listings for \u201c' + esc(ans.keyword) + '\u201d</span>' : '') +
         '</div></div></div>';
@@ -77,12 +80,12 @@
         }).join('') + '</div>';
       }
     } else {
-      h += '<div class="mkb-k">No other seller of this same product was found <span>\u00b7 ' + (ans.unsearched ? 'eBay has not been searched for it yet' : 'eBay UK was searched and nobody else sells it under a matching title') + '</span></div>' +
+      h += '<div class="mkb-k">No other seller of this same product was found <span>\u00b7 ' + (ans.unsearched ? (ans.queued ? 'eBay is searched for it tonight, after midnight UK' : 'eBay has not been searched for it yet') : 'eBay UK was searched' + (ans.looked ? ' (' + num(ans.looked) + ' listings read' + (ans.photos ? ', ' + num(ans.photos) + ' photographs compared' : '') + ')' : '') + ' and nobody else sells it under a matching title or photograph') + '</span></div>' +
         '<div class="mkb-msg"><div>What follows is the market for the keyword \u201c' + esc(ans.keyword || '') + '\u201d, with our own price (' + money(ans.ours && ans.ours.price) + ').</div></div>';
     }
     h += '<div class="mkb-foot">' + (ans.found_at ? '<span>Competitor ' + (ans.picked_by ? 'chosen by a person' : 'found') + ' ' + esc(ago(ans.found_at)) + '</span>' : '') +
       '<button type="button" class="mkb-o" data-mkb-again="' + esc(ans.item_id) + '">Look for the competitor again</button>' +
-      '<details><summary title="click to read">\u24d8 How this box works</summary><div>The portal searches eBay UK for our listing\u2019s own title inside its category, leaves out every listing of our own shops, keeps the listings whose title matches ours, opens the closest ones and takes the one that has sold the most. Its price, its purchase history and Terapeak\u2019s figures for the main keyword are then put through the Product Hunt page\u2019s decision brief, with our supplier cost and our price. The competitor is looked for again after a week, or when you press \u201cLook for the competitor again\u201d. Terapeak and the purchase history are read by the Terapeak Chrome on the Hafiza account and land here by themselves, usually inside a minute.</div></details></div>';
+      '<details><summary title="click to read">\u24d8 How this box works</summary><div>The portal searches eBay UK for our listing\u2019s own title inside its category, leaves out every listing of our own shops, keeps the listings whose title matches ours, opens the closest ones and takes the one that has sold the most. When nobody words the product our way it searches the product\u2019s own two or three words and compares the photographs: the same photograph is the same product. When eBay cannot be searched (the day\u2019s allowance is used) or nobody is found, the closest best seller Terapeak lists for the keyword stands in, named as such, and the listing is searched after midnight UK. The decision graphs under the brief are worked from this listing\u2019s own price, cost, orders and adverts. Its price, its purchase history and Terapeak\u2019s figures for the main keyword are then put through the Product Hunt page\u2019s decision brief, with our supplier cost and our price. The competitor is looked for again after a week, or when you press \u201cLook for the competitor again\u201d. Terapeak and the purchase history are read by the Terapeak Chrome on the Hafiza account and land here by themselves, usually inside a minute.</div></details></div>';
     return h;
   }
 

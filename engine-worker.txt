@@ -18890,10 +18890,10 @@ async function adtPpcApprovalWarm(env, n, who) {
   try { await adtPpcApprovalIntakeRows(env, ADTOOL_PPC.approval_days); } catch (e) { /* the rows already there are read below */ }
   const out = { looked: 0, found: 0, kept: 0, stopped: '' }, cap = Math.max(1, Math.min(40, Number(n) || 4));
   const rows = (await env.DB.prepare("SELECT a.item_id, m.found_at, m.data FROM adtool_ppc_approval a LEFT JOIN mk_comp m ON m.item_id = a.item_id WHERE a.status = 'pending' ORDER BY a.created_at DESC LIMIT 400").all()).results || [];
-  const need = rows.filter(r => { if (!r.found_at) return true; let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } const age = Date.now() - Date.parse(String(r.found_at)); return !d || d.v !== 2 || (d.comp ? age > 7 * 86400000 : age > 86400000); });
+  const need = rows.filter(r => { if (!r.found_at) return true; let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } const age = Date.now() - Date.parse(String(r.found_at)); return !d || (d.comp ? age > 7 * 86400000 : (d.v !== MK_COMP_V || age > 86400000)); });
   out.kept = rows.length - need.length;
   for (const r of need.slice(0, cap)) {
-    try { const m = await mkMarket(env, { item_id: String(r.item_id) }, { role: '', super: false, email: '' }, who || 'adtool (approval pre-read)'); out.looked++; if (m && m.comp) out.found++; if (m && m.unsearched) { out.stopped = m.note || 'eBay could not be searched'; break; } }
+    try { const m = await mkMarket(env, { item_id: String(r.item_id) }, { role: '', super: false, email: '' }, who || 'adtool (approval pre-read)', true); out.looked++; if (m && m.comp) out.found++; if (m && m.unsearched) { out.stopped = m.note || 'eBay could not be searched'; break; } }
     catch (e) { const msg = String(e && e.message || e); if (/budget spent|cooling|429/i.test(msg)) { out.stopped = msg.slice(0, 120); break; } }
   }
   out.waiting = Math.max(0, need.length - out.looked);
@@ -38943,6 +38943,329 @@ function hiCostFor(S, catIdx, cpc, adRate, target) {
    and our band stands on £12.98). Free or unknown postage adds nothing. */
 function hiTheirPrice(c) { const p = Number(c && c.price) || 0, s = Number(c && c.ship_cost); return hiR2(p + (s > 0 ? s : 0)); }
 /* HI-CALC-END */
+
+/* ============================================================
+ * DECISION GRAPHS (DG) — 28 December 2026
+ * Owner, with the file "Sell it or skip it, in 16 graphs": "every graph we have not integrated yet is built into the
+ * decision analysis … and shown everywhere a listing's market data already shows, beside the competitor and Terapeak
+ * graphs, as part of the same box."
+ * What stands, told to him with the proposal and not corrected:
+ *  - every sum is the company calculator's (calcAll / hiCalc above), never the file's own "Brain v17" formula;
+ *  - the bars are his: £3 an order pays, £2 to £3 with demand is an idea (hi_rules), never the file's £2 target;
+ *  - INFORMATION ONLY. Nothing here blocks, pauses, prices or lists anything. No job reads a graph.
+ *  - a missing input shows "NO DATA" with what is missing; nothing is filled in from a guess.
+ * The thresholds the file calls its own "starting points" live in DG_DEFAULTS and can each be overridden by a
+ * portal_config row named dg_<name> (dgCfg). They are the file's starting values, not the owner's rules.
+ * dgBuild and dgShop are pure: the same inputs give the same answer (the risk picture draws from a seeded generator).
+ * ============================================================ */
+/* DG-PURE-BEGIN */
+const DG_DEFAULTS = { gate_sold: 30, gate_str: 15, war_gap: 5, rise: 15, fall: 10, star_min: 4, star_top: 4.7, few_reviews: 20,
+  elasticity: 2.6, risk_draws: 20000, risk_list: 70, risk_test: 40, luck_kill: 5, test_cap: 10, signal_sales: 16, signal_max_days: 42,
+  speed_pct: 1.45, map_sold: 30, step_pct: 20, rep_times: 2, rep_orders: 20 };
+const DG_LIST = [[1, 'winner', 'Winner share', 'hunt'], [2, 'water', 'Open water map', 'hunt'], [3, 'crowd', 'Crowding', 'hunt'], [4, 'life', 'Life cycle', 'hunt'], [5, 'rating', 'Rating sweet spot', 'hunt'],
+  [6, 'money', 'Money steps', 'sell'], [7, 'lever', 'Strongest lever', 'sell'], [8, 'hill', 'Profit hill', 'sell'], [9, 'risk', 'Risk picture', 'sell'], [10, 'speed', 'Delivery speed', 'sell'],
+  [11, 'roas', 'Needed ROAS', 'after'], [12, 'luck', 'Bad luck or bad product', 'after'], [13, 'next', 'The next pound of ads', 'after'], [14, 'signal', 'Signal or noise', 'after'], [15, 'rep', 'Reputation', 'after'], [16, 'map', 'The whole shop on one page', 'after']];
+/* one draw of triangular(lo, 1, hi) from one uniform number */
+function dgTri(u, lo, hi) { const c = (1 - lo) / (hi - lo); return u < c ? lo + Math.sqrt(u * (hi - lo) * (1 - lo)) : hi - Math.sqrt((1 - u) * (hi - lo) * (hi - 1)); }
+function dgRand(seed) { let a = (Number(seed) || 1) >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/* P(X <= k) for X ~ Binomial(n, p) */
+function dgBinomLE(n, p, k) {
+  n = Math.floor(Number(n) || 0); k = Math.floor(Number(k) || 0);
+  if (!(n > 0) || !(p > 0) || k >= n) return 1;
+  if (p >= 1) return 0;
+  let lp = n * Math.log(1 - p), sum = Math.exp(lp); const step = Math.log(p / (1 - p));
+  for (let i = 1; i <= k; i++) { lp += Math.log((n - i + 1) / i) + step; sum += Math.exp(lp); }
+  return Math.max(0, Math.min(1, sum));
+}
+const DG_RISK_MEMO = new Map();
+function dgRisk(S, cost, cpc, adRate, catIdx, r0, pay, idea, draws, seed) {
+  const key = [S, cost, cpc, adRate, catIdx, r0, pay, idea, draws, seed].join('|');
+  if (DG_RISK_MEMO.has(key)) return DG_RISK_MEMO.get(key);
+  const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0], rnd = dgRand(seed), fee0 = calcAll(S, cost, cat, adRate, cpc).perOrder;
+  const N = Math.max(1000, Math.min(20000, Math.round(draws) || 20000)), out = new Float64Array(N);
+  let nPay = 0, nIdea = 0, nLoss = 0, sum = 0;
+  for (let i = 0; i < N; i++) {
+    const s = S * dgTri(rnd(), 0.92, 1.02), a = cost * dgTri(rnd(), 0.90, 1.25), c = cpc * dgTri(rnd(), 0.6, 1.6), r = Math.min(0.9, r0 * dgTri(rnd(), 0.5, 2));
+    const q = calcAll(s, a, cat, adRate, c);
+    /* the per-order fee is held at the listed price's (0.96 = the fee with its VAT, after the VAT return) */
+    const actual = q.actual + 0.96 * (q.perOrder - fee0);
+    const avg = (1 - r) * actual - r * (a + c);
+    out[i] = avg; sum += avg;
+    if (avg >= pay) nPay++; if (avg >= idea) nIdea++; if (avg < 0) nLoss++;
+  }
+  const sorted = Array.from(out).sort((x, y) => x - y), lo = sorted[Math.floor(N * 0.005)], hi = sorted[Math.min(N - 1, Math.ceil(N * 0.995))];
+  const B = 24, w = (hi - lo) / B || 1, bins = new Array(B).fill(0);
+  for (let i = 0; i < N; i++) { const b = Math.floor((out[i] - lo) / w); if (b >= 0 && b < B) bins[b]++; else if (b === B && out[i] <= hi) bins[B - 1]++; }
+  const res = { n: N, p_pay: nPay / N, p_idea: nIdea / N, p_loss: nLoss / N, mean: hiR2(sum / N), lo: hiR2(lo), hi: hiR2(hi), step: w, bins: bins.map(v => Math.round(v / N * 1000) / 10) };
+  if (DG_RISK_MEMO.size > 400) DG_RISK_MEMO.clear();
+  DG_RISK_MEMO.set(key, res);
+  return res;
+}
+function dgBuild(I, cfg) {
+  I = I || {};
+  const C = Object.assign({}, DG_DEFAULTS, cfg || {});
+  const pay = Number(I.pay) > 0 ? Number(I.pay) : 3, idea = Number(I.idea) > 0 ? Number(I.idea) : 2;
+  const S = hiR2(I.S), cost = hiR2(I.cost), catIdx = Number(I.cat_i) || 0, adRate = Number(I.ad_rate) || 0, cpc = Number(I.cpc) > 0 ? Number(I.cpc) : 0, fee = !!I.fee;
+  const cat = HI_CALC_CATS[catIdx] || HI_CALC_CATS[0], has = S > 0 && cost > 0, live = I.live || null;
+  const raw = (s, a, c) => calcAll(s, a, cat, adRate, c).actual;
+  const r1 = v => Math.round(v * 10) / 10, pc = v => Math.round(v * 1000) / 10;
+  const money = v => (v < 0 ? '\u2212' : '') + '\u00a3' + Math.abs(Number(v) || 0).toFixed(2);
+  const band = v => v >= pay ? 'pays' : v >= idea ? 'idea' : v >= 0 ? 'low' : 'loss';
+  const out = [], by = {};
+  const G = (k, o) => { const d = DG_LIST.filter(x => x[1] === k)[0]; const g = Object.assign({ k, name: d[2], stage: d[3], state: 'ok' }, o || {}, { n: d[0] }); out.push(g); by[k] = g; return g; };
+  const NO = (k, need) => G(k, { state: 'nodata', need });
+  const needSums = !(S > 0) ? 'the price to work the sum at' : 'the supplier cost of this product';
+  const pre = has ? raw(S, cost, 0) : null, actual = has ? hiCalc(S, catIdx, cost, cpc, adRate).actual : null;
+
+  /* 2 · open water: sold in 30 days against the listings that compete for them */
+  const M = I.market || null;
+  if (M && Number(M.sold30) > 0 && Number(M.active) > 0) {
+    const sold = Number(M.sold30), act = Number(M.active), str = sold / (sold + act) * 100;
+    const okS = sold >= C.gate_sold, okT = str >= C.gate_str;
+    G('water', { sold30: sold, active: act, str: r1(str), gate_sold: C.gate_sold, gate_str: C.gate_str, pass: okS && okT ? 1 : 0, kw: M.kw || '',
+      say: r1(str) + '% sell-through: ' + sold + ' sold in 30 days against ' + act + ' listings. ' + (okS && okT ? 'Passes both gates.' : !okS && !okT ? 'Under both gates.' : !okS ? 'Under the ' + C.gate_sold + '-sold gate.' : 'Under the ' + C.gate_str + '% gate.') });
+  } else NO('water', M && Number(M.sold30) > 0 ? 'the count of live listings for the keyword' : 'the Terapeak read of the keyword (sold in 30 days)');
+
+  /* 3 · crowding: the gap between the two lowest delivered prices of the same product */
+  const P = (I.prices || []).map(Number).filter(v => v > 0).sort((a, b) => a - b);
+  if (P.length >= 2) {
+    const gap = (P[1] - P[0]) / P[0] * 100, war = gap < C.war_gap;
+    G('crowd', { p1: hiR2(P[0]), p2: hiR2(P[1]), gap: r1(gap), sellers: P.length, war: war ? 1 : 0, war_gap: C.war_gap, prices: P.slice(0, 8).map(hiR2), ours: S > 0 ? S : null,
+      say: 'The two lowest delivered prices are ' + money(P[0]) + ' and ' + money(P[1]) + ': a gap of ' + r1(gap) + '% (' + money(P[1] - P[0]) + '). ' + (war ? 'Under ' + C.war_gap + '%: a price war. A bundle or a different variation gives more room.' : 'No price war among the ' + P.length + ' sellers read.') });
+  } else NO('crowd', P.length === 1 ? 'a second seller of the same product (one was found)' : 'two sellers of the same product');
+
+  /* 4 · life cycle, month on month */
+  const L = I.life || null, lifeRows = [];
+  const lifeOf = (label, now, prev) => { if (!(prev > 0) || now == null) return null; const g = (now / prev - 1) * 100; return { label, now, prev, g: r1(g), state: g >= C.rise ? 'rising' : g <= -C.fall ? 'falling' : 'flat' }; };
+  if (L) { const a = lifeOf('The market for the keyword', L.sold30, L.prev30), b = lifeOf('This listing', L.own30, L.own_prev30); if (a) lifeRows.push(a); if (b) lifeRows.push(b); }
+  if (lifeRows.length) {
+    const m = lifeRows[0];
+    G('life', { rows: lifeRows, rise: C.rise, fall: C.fall,
+      say: lifeRows.map(x => x.label + ': ' + x.now + ' sold in the last 30 days against ' + x.prev + ' in the 30 before, ' + (x.g >= 0 ? 'up ' : 'down ') + Math.abs(x.g) + '%. ' + (x.state === 'rising' ? 'Rising.' : x.state === 'falling' ? 'Falling: it needs a season reason.' : 'Flat.')).join(' ') });
+  } else NO('life', 'the sales of two 30-day periods (Terapeak\u2019s 30 and 60 days, or this listing\u2019s own orders)');
+
+  /* 5 · the supplier's rating */
+  const U = I.sup || null;
+  if (U && Number(U.stars) > 0) {
+    const st = Number(U.stars), rv = U.reviews == null ? null : Number(U.reviews) || 0;
+    const state = st < C.star_min ? 'low' : (st > C.star_top && rv != null && rv < C.few_reviews) ? 'unproven' : (st > C.star_top ? 'high' : 'best');
+    G('rating', { stars: st, reviews: rv, star_min: C.star_min, star_top: C.star_top, few: C.few_reviews, state_r: state, src: U.src || '',
+      say: st.toFixed(1) + ' stars' + (rv != null ? ' from ' + rv + ' review' + (rv === 1 ? '' : 's') : ', review count not read') + '. ' +
+        (state === 'low' ? 'Under ' + C.star_min + ' stars.' : state === 'unproven' ? 'Over ' + C.star_top + ' with under ' + C.few_reviews + ' reviews: unproven, not better.' : state === 'high' ? 'Over ' + C.star_top + ' with many reviews.' : 'Inside ' + C.star_min + ' to ' + C.star_top + ', where products sell best.') });
+  } else NO('rating', 'the supplier\u2019s star rating (read with the AliExpress link)');
+
+  /* 6 · money steps */
+  if (has) {
+    const m = hiCalc(S, catIdx, cost, cpc, adRate);
+    const steps = fee
+      ? [['Sell price', m.S, 'start'], [adRate > 0 ? 'eBay fees and the advert fee, with VAT' : 'eBay fees, with VAT', -m.deduct, 'out'], ['Supplier', -cost, 'out']].concat(m.cpc_incl > 0 ? [['Clicks, with VAT', -m.cpc_incl, 'out']] : [])
+          .concat([['VAT to HMRC', -hiR2(m.S - m.deduct - cost - m.cpc_incl - m.actual), 'out'], ['Profit', m.actual, 'end']])
+      : [['Sell price', m.S, 'start'], ['Supplier', -cost, 'out'], ['eBay fees, VAT and adverts', -hiR2(m.S - cost - m.actual), 'out'], ['Profit', m.actual, 'end']];
+    G('money', { steps, band: band(m.actual), profit: m.actual,
+      say: money(m.actual) + ' is left of ' + money(m.S) + ' an order. ' + (m.actual >= pay ? 'It pays the ' + money(pay) + ' bar.' : m.actual >= idea ? 'An idea: between ' + money(idea) + ' and ' + money(pay) + '.' : m.actual >= 0 ? 'Under the ' + money(idea) + ' idea line.' : 'A loss on every order.') });
+  } else NO('money', needSums);
+
+  /* 7 · the strongest lever: pence an order for 1% better */
+  if (has) {
+    const base = raw(S, cost, cpc);
+    /* the per-order fee is held at the listed price's: a 1% rise across £10 would otherwise show the fee step, not the lever */
+    const up = calcAll(S * 1.01, cost, cat, adRate, cpc), fee0 = calcAll(S, cost, cat, adRate, cpc).perOrder;
+    const rows = [['Price up 1%', up.actual + 0.96 * (up.perOrder - fee0) - base], ['Supplier cost down 1%', raw(S, cost * 0.99, cpc) - base], ['Volume up 1%', base * 0.01]];
+    if (cpc > 0 && fee) rows.push(['Click cost down 1%', raw(S, cost, cpc * 0.99) - base]);
+    rows.sort((a, b) => b[1] - a[1]);
+    G('lever', { rows: rows.map(r => [r[0], r1(r[1] * 100)]), base: hiR2(base),
+      say: rows[0][0] + ' is the strongest: ' + r1(rows[0][1] * 100) + 'p an order' + (base > 0 ? ', ' + r1(rows[0][1] / base * 100) + '% more profit' : '') + '. This holds only while sales stay the same.' });
+  } else NO('lever', needSums);
+
+  /* 8 · the profit hill */
+  const u0 = Number(I.units_day) > 0 ? Number(I.units_day) : 0;
+  if (has && u0 > 0) {
+    const E = Number(C.elasticity) || 2.6, pts = [], n = 36, from = S * 0.7, to = S * 1.5, adDay = cpc * u0;
+    let bA = null, bB = null;
+    for (let i = 0; i <= n; i++) {
+      const p = from + (to - from) * i / n, u = u0 * Math.pow(p / S, -E), pr = raw(p, cost, 0);
+      const a = u * (pr - cpc), b = u * pr - adDay;
+      pts.push([hiR2(p), hiR2(a), hiR2(b)]);
+      if (!bA || a > bA[1]) bA = [hiR2(p), hiR2(a)];
+      if (!bB || b > bB[1]) bB = [hiR2(p), hiR2(b)];
+    }
+    const their = Number(I.their) > 0 ? Number(I.their) : 0;
+    G('hill', { pts: fee ? pts : pts.map(x => [x[0], x[1]]), now: S, best_a: bA, best_b: fee ? bB : null, e: E, units_day: r1(u0), units_src: I.units_src || '', their: their || null, two: cpc > 0 && fee ? 1 : 0,
+      say: 'Best price about ' + money(bA[0]) + ' if the advert cost of each sale stays the same' + (cpc > 0 && fee ? ', ' + money(bB[0]) + ' if the daily advert spend stays the same' : '') + '. Now ' + money(S) + '.' +
+        (their && Math.min(bA[0], fee ? bB[0] : bA[0]) < their - 0.005 ? ' A price under the competitor\u2019s ' + money(their) + ' is outside our price rule.' : '') + ' A model, not a measurement: test one small step.' });
+  } else NO('hill', !has ? needSums : 'how many it sells a day');
+
+  /* 9 · the risk picture */
+  if (has) {
+    const r0 = I.prob && Number(I.prob.rate) >= 0 ? Math.min(0.5, Number(I.prob.rate)) : 0, known = !!(I.prob && I.prob.rate != null);
+    const R = dgRisk(S, cost, cpc, adRate, catIdx, r0, pay, idea, C.risk_draws, Number(String(I.seed || '').replace(/\D/g, '').slice(-9)) || 98765);
+    const pp = pc(R.p_pay), verdict = pp >= C.risk_list ? 'list' : pp >= C.risk_test ? 'test' : 'hold';
+    G('risk', Object.assign({ pay, idea, verdict, list: C.risk_list, test: C.risk_test, prob: known ? pc(r0) : null, prob_src: known ? String(I.prob.src || '') : '' }, R, { tries: R.n, p_pay: pp, p_idea: pc(R.p_idea), p_loss: pc(R.p_loss) }),
+      null);
+    by.risk.say = pp + '% chance of ' + money(pay) + ' or more, ' + pc(R.p_idea) + '% of ' + money(idea) + ' or more, ' + pc(R.p_loss) + '% of a loss, over ' + R.n.toLocaleString('en-GB') + ' tries. ' +
+      (verdict === 'list' ? 'Holds when things go a bit wrong.' : verdict === 'test' ? 'A small test only.' : 'Fragile: a cheaper supplier or cheaper clicks first.') + (known ? '' : ' Problem orders are not counted: no order history to take them from.');
+  } else NO('risk', needSums);
+
+  /* 10 · delivery speed */
+  const SP = I.speed || null;
+  if (SP && Number(SP.n) > 0 && Array.isArray(SP.pct) && SP.pct.length) {
+    const by7 = SP.pct[6] != null ? Number(SP.pct[6]) : null;
+    G('speed', { parcels: Number(SP.n), delivered: Number(SP.delivered) || 0, all_by: Number(SP.all_by) || 0, pct: SP.pct.slice(0, 21).map(v => Math.round(Number(v) || 0)), window: Number(SP.days) || 0, day: SP.day || '', speed_pct: C.speed_pct,
+      say: (Number(SP.delivered) || 0) + ' of ' + Number(SP.n) + ' parcels delivered' + (by7 != null ? ', ' + Math.round(by7) + '% inside 7 days' : '') + (Number(SP.all_by) > 0 ? ', all by day ' + Number(SP.all_by) : '') + '. In one study each day faster sold about ' + C.speed_pct + '% more: when two suppliers cost nearly the same, the faster one wins.' });
+  } else NO('speed', 'delivered parcels of this listing (the tracking page reads them once it sells)');
+
+  /* 11 · the ROAS this listing needs. 11, 12 and 13 are advert economics: for the people who see the fee lines */
+  if (!fee) { /* not shown */ }
+  else if (has) {
+    const need = t => pre > t ? S / (pre - t) : null, nPay = need(pay), nIdea = need(idea), even = pre > 0 ? S / pre : null;
+    const curve = [], maxC = Math.max(cost * 1.6, 1);
+    for (let i = 0; i <= 30; i++) { const a = maxC * i / 30, p0 = raw(S, a, 0); if (p0 - pay > 0.05) curve.push([hiR2(a), Math.min(25, r1(S / (p0 - pay)))]); }
+    const A = live && live.ads30 ? live.ads30 : null, sp = A ? Number(A.cpc) || 0 : 0;
+    const total = sp > 0 ? r1(Number(A.rev) / sp) : null, adOnly = sp > 0 ? r1(Number(A.attr) / sp) : null;
+    G('roas', { need_pay: nPay == null ? null : r1(nPay), need_idea: nIdea == null ? null : r1(nIdea), even: even == null ? null : r1(even), curve, cost, pay, idea, total, ad_only: adOnly, spend30: sp > 0 ? hiR2(sp) : null,
+      say: (nPay != null ? 'To keep ' + money(pay) + ' it needs ROAS ' + r1(nPay) + ' or better' : 'It cannot keep ' + money(pay) + ' with click adverts: before any click it leaves ' + money(pre)) +
+        (nIdea != null ? '; ' + money(idea) + ' needs ' + r1(nIdea) : '') + (even != null ? '; break-even is ' + r1(even) : '') + '.' +
+        (total != null ? ' In 30 days all its sales came to ' + total + ' times its click spend' + (adOnly != null ? ' (' + adOnly + ' counting only the sales eBay credits to adverts)' : '') + '.' : '') });
+  } else NO('roas', needSums);
+
+  /* 12 · bad luck or bad product */
+  const T = live && live.clicks_all ? live.clicks_all : null;
+  if (!fee) { /* not shown */ }
+  else if (has && T && Number(T.clicks) > 0 && Number(T.spend) > 0) {
+    const tgt = pre > pay ? pay : pre > idea ? idea : null;
+    if (tgt == null) NO('luck', 'a price and cost that leave ' + money(idea) + ' before any click (it leaves ' + money(pre) + ')');
+    else {
+      const clicks = Number(T.clicks), spend = Number(T.spend), sales = Number(T.sales) || 0, cp = spend / clicks, cv = Math.min(0.99, cp / (pre - tgt));
+      const luck = dgBinomLE(clicks, cv, sales), judge = Math.ceil(Math.log(C.luck_kill / 100) / Math.log(1 - cv));
+      const kill = luck < C.luck_kill / 100 || (spend >= C.test_cap && sales === 0);
+      const maxN = Math.max(60, Math.ceil(Math.max(clicks, judge) * 1.25)), curve = [];
+      for (let i = 0; i <= 40; i++) { const n = Math.round(maxN * i / 40); curve.push([n, r1(Math.pow(1 - cv, n) * 100)]); }
+      G('luck', { clicks, spend: hiR2(spend), sales, click_price: hiR2(cp), one_in: Math.max(1, Math.round(1 / cv)), luck: pc(luck), kill: kill ? 1 : 0, judge, judge_cost: hiR2(judge * cp), target: tgt, cap: C.test_cap, kill_pct: C.luck_kill, days: Number(T.days) || 0, curve,
+        say: 'To keep ' + money(tgt) + ' it needs 1 sale in every ' + Math.max(1, Math.round(1 / cv)) + ' clicks. It has had ' + clicks + ' click' + (clicks === 1 ? '' : 's') + ' (' + money(spend) + ') and ' + sales + ' advert sale' + (sales === 1 ? '' : 's') + ': a product that good shows this few ' + pc(luck) + '% of the time. ' +
+          (kill ? (luck < C.luck_kill / 100 ? 'Under ' + C.luck_kill + '%: more likely the product than luck.' : money(C.test_cap) + ' spent with no advert sale: the test cap.') : sales === 0 ? 'Still inside bad luck. Judge it after ' + judge + ' clicks (about ' + money(judge * cp) + ').' : 'Inside what luck allows.') });
+    }
+  } else NO('luck', !has ? needSums : 'clicks from a click advert on this listing');
+
+  /* 13 · the next pound of adverts, and 14 · signal or noise: both from the listing's own days */
+  const D = live && Array.isArray(live.days) ? live.days : null;   /* [day, units, revenue, ad spend], oldest first, today left out */
+  if (!fee) { /* not shown */ }
+  else if (D && D.length >= 14 && has) {
+    const sum = (a, i) => a.reduce((t, r) => t + (Number(r[i]) || 0), 0), w2 = D.slice(-7), w1 = D.slice(-14, -7);
+    const s1 = sum(w1, 3), s2 = sum(w2, 3), v1 = sum(w1, 2), v2 = sum(w2, 2), even = pre > 0 ? S / pre : null;
+    if (Math.abs(s2 - s1) >= Math.max(1, s1 * C.step_pct / 100)) {
+      const mr = (v2 - v1) / (s2 - s1);
+      G('next', { spend1: hiR2(s1), spend2: hiR2(s2), rev1: hiR2(v1), rev2: hiR2(v2), marginal: r1(mr), even: even == null ? null : r1(even), avg: s2 > 0 ? r1(v2 / s2) : null, up: s2 > s1 ? 1 : 0,
+        say: 'Advert spend went from ' + money(s1) + ' to ' + money(s2) + ' between the last two weeks and all sales from ' + money(v1) + ' to ' + money(v2) + ': the ' + (s2 > s1 ? 'extra' : 'saved') + ' pound stood for ' + r1(mr) + ' of sales. ' +
+          (even == null ? '' : mr < even ? 'Under the break-even ROAS of ' + r1(even) + (s2 > s1 ? ': the step did not pay.' : ': the cut cost little.') : 'Above the break-even ROAS of ' + r1(even) + (s2 > s1 ? ': the step paid.' : ': the cut cost sales.')) + ' Two weeks only: read it with graph 14.' });
+    } else NO('next', 'a change of ' + C.step_pct + '% or more in advert spend between the last two weeks (' + money(s1) + ' then ' + money(s2) + ')');
+  } else NO('next', !has ? needSums : 'two weeks of this listing\u2019s own days');
+  if (D && D.length >= 28) {
+    const units = D.map(r => Number(r[1]) || 0), all = units.length, tot = a => a.reduce((t, v) => t + v, 0);
+    /* the usual pace: the 28 days before the two windows under test (the days at hand when there are fewer) */
+    const rate0 = tot(units.slice(-56)) / Math.min(56, all);
+    let win = rate0 > 0 ? Math.max(7, Math.ceil(C.signal_sales / rate0)) : 0;
+    if (!(rate0 > 0)) NO('signal', 'a sale in the last 56 days');
+    else if (win > C.signal_max_days) NO('signal', C.signal_sales + ' sales inside ' + C.signal_max_days + ' days: it sells too slowly for a quiet week to mean anything (about ' + r1(rate0 * 30) + ' a month)');
+    else if (all < win * 2 + 14) NO('signal', (win * 2 + 14) + ' days of history (it has ' + all + ')');
+    else {
+      const base = units.slice(Math.max(0, all - 2 * win - 28), all - 2 * win), rate = tot(base) / base.length;
+      const Mw = rate * win, low = Math.max(0, Mw - 2 * Math.sqrt(Mw)), highDay = rate + 2 * Math.sqrt(rate), lowDay = Math.max(0, rate - 2 * Math.sqrt(rate));
+      const a = tot(units.slice(all - 2 * win, all - win)), b = tot(units.slice(all - win));
+      const alert = Mw > 0 && a < low && b < low;
+      G('signal', { win, usual: r1(Mw), low: r1(low), prev: a, last: b, alert: alert ? 1 : 0, rate: r1(rate), low_day: r1(lowDay), high_day: r1(highDay), days: D.slice(-Math.min(all, 2 * win + 28)).map(r => [String(r[0]).slice(5), Number(r[1]) || 0]),
+        say: 'It usually sells about ' + r1(Mw) + ' in ' + win + ' days; anything from ' + r1(low) + ' up is normal. The last two ' + win + '-day periods: ' + a + ', then ' + b + '. ' +
+          (alert ? 'Both under the band: a real drop, not a quiet week.' : (b < low ? 'One period under the band: wait for the next before acting.' : 'Inside the band: no reason to cut the price.')) });
+    }
+  } else NO('signal', '28 days of this listing\u2019s own orders');
+
+  /* 15 · reputation: what the portal holds per listing */
+  const RP = live && live.rep ? live.rep : null;
+  if (RP && RP.own && Number(RP.own.revenue) > 0 && RP.acct && Number(RP.acct.revenue) > 0) {
+    const o = Number(RP.own.refunds) / Number(RP.own.revenue) * 100, a = Number(RP.acct.refunds) / Number(RP.acct.revenue) * 100;
+    const worse = Number(RP.own.orders) >= C.rep_orders && o > a * C.rep_times && o > 0;
+    G('rep', { own: r1(o), acct: r1(a), orders: Number(RP.own.orders) || 0, worse: worse ? 1 : 0, times: C.rep_times, min_orders: C.rep_orders, days: Number(RP.days) || 90,
+      say: 'Refunded: ' + r1(o) + '% of this listing\u2019s sales in ' + (Number(RP.days) || 90) + ' days against ' + r1(a) + '% for the account. ' + (worse ? 'More than ' + C.rep_times + ' times the account: a supplier review before more adverts.' : 'Not out of line with the account.') + ' Feedback, not-as-described cases and late delivery are not held per listing yet.' });
+  } else NO('rep', 'this listing\u2019s own orders and refunds');
+
+  const order = DG_LIST.map(x => x[1]);
+  out.sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k));
+  return { v: 1, pay, idea, at: { S: S > 0 ? S : null, S_src: I.S_src || '', cost: cost > 0 ? cost : null, cpc: fee ? hiR2(cpc) : null, cpc_src: fee ? (I.cpc_src || '') : '', ad_rate: fee ? adRate : null, live: live ? 1 : 0 }, fee: fee ? 1 : 0, list: out };
+}
+/* the account's two pictures: 1 · winner share and 16 · the whole shop on one page. rows: [{ id, t, u30, p1 }] */
+function dgShop(rows, cfg, payBar, ideaBar) {
+  const C = Object.assign({}, DG_DEFAULTS, cfg || {}), pay = Number(payBar) > 0 ? Number(payBar) : 3, idea = Number(ideaBar) > 0 ? Number(ideaBar) : 2;
+  const known = (rows || []).filter(r => r && r.p1 != null && isFinite(Number(r.p1)));
+  const out = { v: 1, pay, idea, map_sold: C.map_sold, n: (rows || []).length, known: known.length, winner: null, map: null };
+  if (!known.length) return out;
+  const prof = known.map(r => ({ id: String(r.id), t: String(r.t || '').slice(0, 60), u: Number(r.u30) || 0, p: Number(r.p1) || 0 })).map(r => Object.assign(r, { m: r.u * r.p }));
+  const pos = prof.filter(r => r.m > 0).sort((a, b) => b.m - a.m), total = pos.reduce((t, r) => t + r.m, 0);
+  if (total > 0) {
+    const share = f => { const k = Math.max(1, Math.round(known.length * f)); return { n: k, share: Math.round(pos.slice(0, k).reduce((t, r) => t + r.m, 0) / total * 1000) / 10 }; };
+    const t1 = share(0.01), t10 = share(0.10);
+    out.winner = { total: hiR2(total), top1: t1, top10: t10, rest: { n: known.length - t10.n, share: Math.round((100 - t10.share) * 10) / 10 }, top: pos.slice(0, 5).map(r => ({ id: r.id, t: r.t, m: hiR2(r.m) })),
+      say: 'The best ' + t10.n + ' of ' + known.length + ' listings (10%) bring ' + t10.share + '% of the month\u2019s profit; the best ' + t1.n + ' (1%) bring ' + t1.share + '%. New colours, models and packs of these come before a new niche.' };
+  }
+  const corner = r => r.u >= C.map_sold ? (r.p >= idea ? 'scale' : 'fix') : (r.p >= idea ? 'push' : 'stop');
+  const cnt = { scale: 0, fix: 0, push: 0, stop: 0 };
+  const pts = prof.map(r => { const c = corner(r); cnt[c]++; return [r.u, hiR2(r.p), r.id, r.t, c]; });
+  out.map = { pts: pts.sort((a, b) => b[0] - a[0]).slice(0, 600), count: cnt, line_sold: C.map_sold, line_profit: idea,
+    say: 'Scale ' + cnt.scale + ' (sell and pay) \u00b7 Fix ' + cnt.fix + ' (sell, pay little: supplier or price) \u00b7 Push ' + cnt.push + ' (pay, few see them: title and adverts) \u00b7 Stop ' + cnt.stop + ' (neither).' };
+  return out;
+}
+/* DG-PURE-END */
+/* the settings: the file's starting values, each one moved by a portal_config row named dg_<name> */
+async function dgCfg(env) {
+  return memo('dg:cfg', 300000, async () => {
+    const C = Object.assign({}, DG_DEFAULTS);
+    try {
+      for (const r of ((await env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'dg_%'").all()).results || [])) {
+        const k = String(r.key).slice(3), n = Number(r.value);
+        if (DG_DEFAULTS[k] !== undefined && isFinite(n) && n > 0) C[k] = n;
+      }
+    } catch (e) { /* the starting values stand */ }
+    return C;
+  });
+}
+/* a live listing's own days, adverts, refunds and delivered parcels: four small reads, each by its key */
+async function dgLive(env, account, itemId, now) {
+  const id = String(itemId || ''), acct = String(account || '');
+  if (!id || !acct) return null;
+  const today = ukDate(''), back = n => new Date((now || Date.now()) - n * 86400000).toISOString().slice(0, 10);
+  const one = async (sql, binds) => { try { return (await env.DB.prepare(sql).bind(...binds).all()).results || []; } catch (e) { return []; } };
+  const rows = await one('SELECT day, units, orders, revenue, refunds, clicks, spend, cpc_spend, attr_units, attr_revenue FROM adtool_listing_day WHERE account = ?1 AND item_id = ?2 AND day >= ?3 AND day < ?4 ORDER BY day', [acct, id, back(120), today]);
+  const live = { days: null, ads30: null, clicks_all: null, rep: null, speed: null, own30: 0, own_prev30: 0, units_day: 0 };
+  if (rows.length) {
+    /* every day from the first one on record to yesterday: a day with no row is a day with no sale and no click */
+    const map = {}; for (const r of rows) map[String(r.day)] = r;
+    const first = Date.parse(String(rows[0].day) + 'T12:00:00Z'), last = Date.parse(today + 'T12:00:00Z') - 86400000, days = [];
+    for (let t = first; t <= last; t += 86400000) { const d = new Date(t).toISOString().slice(0, 10), r = map[d]; days.push([d, r ? Number(r.units) || 0 : 0, r ? Number(r.revenue) || 0 : 0, r ? Number(r.spend) || 0 : 0]); }
+    live.days = days;
+    const d30 = back(30), d60 = back(60), d90 = back(90); let rev = 0, attr = 0, cpc = 0, gen = 0, cl = 0, sp = 0, su = 0, cd = 0, oRef = 0, oRev = 0, oOrd = 0;
+    for (const r of rows) {
+      const d = String(r.day), u = Number(r.units) || 0;
+      if (d >= d30) { live.own30 += u; rev += Number(r.revenue) || 0; attr += Number(r.attr_revenue) || 0; cpc += Number(r.cpc_spend) || 0; gen += Math.max(0, (Number(r.spend) || 0) - (Number(r.cpc_spend) || 0)); }
+      else if (d >= d60) live.own_prev30 += u;
+      if (Number(r.cpc_spend) > 0) { cl += Number(r.clicks) || 0; sp += Number(r.cpc_spend) || 0; su += Number(r.attr_units) || 0; cd++; }
+      if (d >= d90) { oRef += Number(r.refunds) || 0; oRev += Number(r.revenue) || 0; oOrd += Number(r.orders) || 0; }
+    }
+    live.units_day = live.own30 / 30;
+    live.ads30 = { rev, attr, cpc, gen };
+    if (cl > 0) live.clicks_all = { clicks: cl, spend: sp, sales: su, days: cd };
+    const A = await memo('dg:acct:' + acct, 6 * 3600000, async () => { const r = (await one('SELECT SUM(refunds) AS f, SUM(revenue) AS v, SUM(orders) AS o FROM adtool_listing_day WHERE account = ?1 AND day >= ?2', [acct, d90]))[0] || {}; return { refunds: Number(r.f) || 0, revenue: Number(r.v) || 0, orders: Number(r.o) || 0 }; });
+    live.rep = { own: { refunds: oRef, revenue: oRev, orders: oOrd }, acct: A, days: 90 };
+    /* the share of sales refunded stands for the problem orders of the risk picture: this listing's own from 30 orders, else the account's */
+    live.prob = oOrd >= 30 && oRev > 0 ? { rate: oRef / oRev, src: 'this listing, 90 days' } : A.revenue > 0 ? { rate: A.refunds / A.revenue, src: 'the account, 90 days' } : null;
+  }
+  try {
+    const snaps = await memo('dg:speedday', 3600000, async () => await one('SELECT days, MAX(day_uk) AS d FROM listing_speed_snap GROUP BY days', []));
+    const pick = snaps.filter(x => x && x.d).sort((a, b) => (Number(b.days) || 0) - (Number(a.days) || 0))[0];
+    if (pick) {
+      const s = (await one('SELECT n, delivered, all_by, tier, pct FROM listing_speed_snap WHERE day_uk = ?1 AND days = ?2 AND item_id = ?3', [pick.d, pick.days, id]))[0];
+      if (s) { let pct = null; try { pct = JSON.parse(s.pct || 'null'); } catch (e) { pct = null; } if (Array.isArray(pct)) live.speed = { n: s.n, delivered: s.delivered, all_by: s.all_by, tier: s.tier, pct, days: pick.days, day: pick.d }; }
+    }
+  } catch (e) { /* no delivery picture */ }
+  return live;
+}
 function hiFees(price, catIdx) { return hiCalc(price, catIdx, 0, 0).deduct; }
 function hiClamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
 function hiScore(c, rules, ctxN, sup, kwRow, o) {
@@ -39473,10 +39796,11 @@ async function hiMarket(env, p, user, who) {
   let asked = 0;
   if (!poll && kw && !(tpk && young(tpk.at) && hik && young(hik.seen))) { try { await haTpQueue(env, who, id, kw, String(c.title || '')); asked = 1; } catch (e) { asked = 0; } }
   const kwRow = kw ? await env.DB.prepare('SELECT kw, total_results, new_7d, last_scan FROM hi_keywords WHERE kw = ?1').bind(kw).first().catch(() => null) : null;
-  let brief = null, note = '';
+  let brief = null, note = '', supR = null;
+  try { const sr = await env.DB.prepare('SELECT rating, reviews FROM hi_supplier_cands WHERE item_id = ?1 AND rating > 0 ORDER BY passes DESC, price_gbp LIMIT 1').bind(id).first(); if (sr && Number(sr.rating) > 0) supR = { stars: Number(sr.rating), reviews: Number(sr.reviews) || 0, src: 'the closest supplier found' }; } catch (e) { supR = null; }
   try {
     brief = await haBrief(env, { keyword: kw, item_id: id, their: Number(c.price) > 0 ? String(c.price) : '', their_ship: Number(c.ship_cost) > 0 ? String(c.ship_cost) : '', cost: p && Number(p.cost) > 0 ? String(p.cost) : '', cost_ship: '',
-      category: String(c.cat_path || c.category || ''), title: String(c.title || ''), listings: kwRow && Number(kwRow.total_results) > 0 ? String(kwRow.total_results) : '', sale_pct: p && p.sale_pct }, user, { tp: tpk, rec: hik });
+      category: String(c.cat_path || c.category || ''), title: String(c.title || ''), listings: kwRow && Number(kwRow.total_results) > 0 ? String(kwRow.total_results) : '', sale_pct: p && p.sale_pct, sup: supR, seed: id }, user, { tp: tpk, rec: hik });
   } catch (e) { brief = null; note = 'The market data could not be worked just now.'; }
   let lane = '';
   try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneText('tp', L); } catch (e) { lane = ''; }
@@ -41705,12 +42029,30 @@ async function haBrief(env, p, user, kept) {
   const tpRow = item && tp ? (tp.ladder || []).filter(r => r[3] === item)[0] : null;
   const tpTop = !tpRow && item && tp && tp.r30 ? (tp.r30.top || []).filter(t => String(t.url || '').indexOf('/itm/' + item) >= 0)[0] : null;
   const tpPrime = tpRow ? { sold: tpRow[1], price: tpRow[0], rank: tp.ladder.indexOf(tpRow) + 1 } : tpTop ? { sold: tpTop.sold, price: tpTop.price } : null;
+  /* the decision graphs (28 Dec 2026): the sums at OUR price when the listing is ours, else at the price the pick stands on. Information only. */
+  let dg = null;
+  try {
+    const live = p.dg_live && typeof p.dg_live === 'object' ? p.dg_live : null, ownP = amount(p.own), best = ways && ways.best ? ways.best : null;
+    const S = live && ownP > 0 ? ownP : best ? Number(best.list) : their > 0 ? hiR2(their + upMin) : 0;
+    let cpcU = Number(rules.ad_cost) >= 0 ? Number(rules.ad_cost) : 2, adRate = 0, cpcSrc = 'the click allowance of the Product Hunt page';
+    if (live && live.own30 > 0 && live.ads30) { cpcU = live.ads30.cpc / live.own30; adRate = live.ads30.rev > 0 ? Math.min(30, (Number(live.ads30.gen) || 0) / live.ads30.rev * 100) : 0; cpcSrc = 'this listing\u2019s own advert cost an order over 30 days'; }
+    else if (!live && best && /gen/.test(String(best.route))) { cpcU = 0; adRate = Number(rules.general_rate) >= 0 ? Number(rules.general_rate) : 10; cpcSrc = 'the General rate of the Product Hunt page'; }
+    const r30 = tp && tp.r30 ? Number(tp.r30.sold) || 0 : 0, r60 = tp && tp.r60 && !tp.r60.derived ? Number(tp.r60.sold) || 0 : 0, r90 = tp && tp.r90 ? Number(tp.r90.sold) || 0 : 0;
+    const prev = r60 > r30 ? r60 - r30 : r90 > r30 ? Math.round((r90 - r30) / 2) : null;
+    dg = dgBuild({ S, S_src: live && ownP > 0 ? 'our own price' : best ? 'the price the pick stands on' : 'their price + \u00a3' + upMin, cost, cat_i: cat.i, cpc: cpcU, cpc_src: cpcSrc, ad_rate: adRate,
+      pay: Number(rules.min_profit) || 3, idea: Number(rules.idea_profit) || 2, fee: feeView, their, seed: String(p.seed || item || ''),
+      units_day: live && live.own30 > 0 ? live.units_day : tpPrime && Number(tpPrime.sold) > 0 ? Number(tpPrime.sold) / 30 : hist && Number(hist.est30) > 0 ? Number(hist.est30) / 30 : 0,
+      units_src: live && live.own30 > 0 ? 'this listing sold ' + live.own30 + ' in 30 days' : 'the competitor\u2019s last 30 days',
+      market: r30 > 0 ? { sold30: r30, active: amount(p.listings), kw } : null, prices: Array.isArray(p.prices) ? p.prices.slice(0, 12) : [],
+      life: { sold30: r30 > 0 ? r30 : null, prev30: prev, own30: live ? live.own30 : null, own_prev30: live ? live.own_prev30 : null },
+      sup: p.sup && typeof p.sup === 'object' ? p.sup : null, prob: live ? live.prob : null, speed: live ? live.speed : null, live }, await dgCfg(env));
+  } catch (e) { dg = null; }
   const lite = r => r ? { url: r.url, img: r.img, avg: r.avg, min: r.min, max: r.max, sold: r.sold, sellers: r.sellers, str: r.str, revenue: r.revenue, free_ship: r.free_ship, derived: r.derived ? 1 : 0, top: (r.top || []).slice(0, 5) } : null;
   return { keyword: kw, item_id: item, at: new Date(now).toISOString(), fee_view: feeView ? 1 : 0,
     tp: tp ? { keyword: tp.keyword, at: tp.at || '', r30: lite(tp.r30), r60: lite(tp.r60), r90: lite(tp.r90), r365: lite(tp.r365), r730: lite(tp.r730), s90: tp.s90 || null, s730: tp.s730 || null, cut: haCut(tp, now), best5_price: tp.best5_price, best5_sold: tp.best5_sold } : null,
     hist, hist_err: rec && !rec.hist && rec.err || '', tp_prime: tpPrime, panel: rec && rec.panel || null, shot: rec && rec.shot || null, life, sat, room, find, ways, potential: haPotential(life, sat, hist, tpPrime),
     verdict: haVerdict(life, sat, room, ways, hist, tpPrime), cat: { name: cat.cat && cat.cat.n || '', by: cat.by }, their, their_item: amount(p.their), their_ship: amount(p.their_ship),
-    hist_at: rec && rec.seen || '' };
+    hist_at: rec && rec.seen || '', dg };
 }
 
 /* ---------- Local Hunting (26 Dec 2026) ----------
@@ -43292,6 +43634,7 @@ async function hiApiRound(env, opt) {
   /* the minute's own invocation also starts the night's market pre-read (hiMktNight, every fifth minute, 00:10-06:50 UK):
      three or four statements, and it must run whether or not AliExpress is connected or held */
   if (!opt) { try { await hiMktNight(env); } catch (e) { /* the round still runs */ } }
+  if (!opt) { try { await mkCompNight(env); } catch (e) { /* the round still runs */ } }
   opt = opt || {};
   const a = await aeOn(env); if (!a) return { off: 'no AliExpress account connected' };
   await ensureHiSchema(env);
@@ -44159,10 +44502,11 @@ function mkPlanAccount(list, A, C) {
 }
 /* the main keyword for a title among the market's own titles (the Product Hunt page's picker: the product noun of
    the eBay category, the longest run of the title the market still uses, never ending on a modifier) */
+const MK_MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|max|plus|ultra|lite|new|set|kit|pack|pcs|pc|uk|for|with|and|the|\d+\w*)$/;
 function mkKeyword(toks, cat, titles) {
   const docs = (titles || []).map(t => ' ' + hiTokens(t).join(' ') + ' ');
   const sing = w => (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) ? w.replace(/ies$/, 'y').replace(/(ch|sh|x)es$/, '$1').replace(/s$/, '') : w;
-  const MOD = /^(automatic|auto|electric|electronic|smart|rechargeable|usb|wireless|portable|mini|large|small|big|upgraded|upgrade|professional|pro|premium|heavy|duty|durable|adjustable|waterproof|universal|multifunctional|multi|function|digital|magnetic|rolling|interactive|funny|cute|soft|black|white|red|blue|green|pink|grey|gray|silver|gold|max|plus|ultra|lite|new|set|kit|pack|pcs|pc|uk|for|with|and|the|\d+\w*)$/;
+  const MOD = MK_MOD;
   const df1 = w => docs.filter(d => d.indexOf(' ' + w + ' ') >= 0 || d.indexOf(' ' + w + 's ') >= 0).length;
   const c = cat || [];
   const leaf = hiTokens((c[c.length - 1] || '') + ' ' + (c[c.length - 2] || '')).map(sing);
@@ -44251,6 +44595,61 @@ function mkStepsFor(B, play, ids, test) {
   } else throw new Error('SAY: no such play');
   return { steps, skipped, listings: rows.length };
 }
+/* THE PLAN'S OTHER WORK LINES (28 Dec 2026, owner: "the marketing documents held eight to nine steps and the page
+   integrates three or four: study the reports again and pick up what was missed"). The 30-day plan of 23 December
+   has an aim and eight work lines: prices, click adverts, offers, e-mail and coupon, stock and supplier, pages,
+   delivery, review. The plays cover prices and offers. These lines say, listing by listing, what the others ask for.
+   They are tasks for a person and information: nothing here writes to eBay, and this page never switches an advert.
+   The thresholds are the reports' own (the plan's model), kept in MK_LINE: starting values, each one moved by a
+   portal_config row named mk_<name>. */
+const MK_LINE = { ads_spend: 1, ads_cap: 10, pack_orders: 20, pack_share: 12, good_units: 4, photo_imp: 5000, photo_ctr: 60, photo_base_imp: 3000, details_views: 150, details_conv: 35, email_pct: 10, email_n: 3, speed_n: 10, second_n: 10 };
+const MK_XMAS = /christmas|xmas|santa|advent|elf\b|snowflake|reindeer|bauble|stocking|icicle/i;
+const MK_WINTER = /winter|thermal|heated|warmer|hot water bottle|gloves|snow|balaclava|scarf|beanie|fleece|ice scraper|windscreen cover|de-?ic/i;
+const MK_LINES = [['ads', 'Click adverts'], ['packs', 'Packs'], ['stock', 'Stock'], ['cost', 'Missing costs'], ['supplier', 'Supplier'], ['photo', 'Pages: main photo'], ['details', 'Pages: details'], ['email', 'E-mail and coupon picks'], ['speed', 'Delivery test'], ['season', 'Season end']];
+function mkLines(list, plans, C) {
+  C = C || {};
+  const K = Object.assign({}, MK_LINE); for (const k of Object.keys(MK_LINE)) if (Number(C[k]) > 0) K[k] = Number(C[k]);
+  const floor = Number(C.floor) > 0 ? Number(C.floor) : 1;
+  const by = {}, add = (id, k, why) => { (by[id] = by[id] || {})[k] = why; };
+  const money = v => '\u00a3' + (Number(v) || 0).toFixed(2);
+  /* the shop's own middle click rate and its conversion: the yardsticks of the two page lines */
+  const ctrs = list.filter(L => Number(L.imp30) >= K.photo_base_imp && L.views30 != null).map(L => L.views30 / L.imp30).sort((a, b) => a - b);
+  const medCtr = ctrs.length >= 5 ? ctrs[Math.floor(ctrs.length / 2)] : null;
+  let V = 0, U = 0;
+  for (const L of list) if (Number(L.views30) > 0) { V += Number(L.views30); U += Number(L.u30) || 0; }
+  const conv = V > 0 && U > 0 ? U / V : null;
+  const inStock = L => Number(L.qty) > 0, knownOf = L => L.cost > 0 && L.price > 0;
+  for (const L of list) {
+    const p = plans[L.id] || {}, u30 = Number(L.u30) || 0, cpc30 = Number(L.cpc30) || 0;
+    /* a click advert that costs more an order than the listing leaves before any click */
+    if (L.ad && L.ad.cpc_live && cpc30 >= K.ads_spend) {
+      if (u30 > 0 && knownOf(L)) { const pre = hiCalc(L.price, L.cat_i, L.cost, 0, L.ad_rate).actual, per = cpc30 / u30; if (per > pre) add(L.id, 'ads', 'Clicks cost ' + money(per) + ' an order in 30 days; before any click an order leaves ' + money(pre) + '. Pause the click advert, or lower its bid.'); }
+      else if (u30 === 0 && cpc30 >= K.ads_cap) add(L.id, 'ads', money(cpc30) + ' of clicks in 30 days and no sale. Pause the click advert.');
+    }
+    if (Number(L.o60) >= K.pack_orders && L.m60 / L.o60 * 100 >= K.pack_share) add(L.id, 'packs', Math.round(L.m60 / L.o60 * 100) + '% of its ' + L.o60 + ' orders in 60 days took two or more. List packs of 2 and 4 (or 3) as their own listings.');
+    if (!inStock(L) && u30 > 0) add(L.id, 'stock', 'Out of stock; it sold ' + u30 + ' in the last 30 days' + (u30 >= K.good_units ? ' (a good seller)' : '') + '. Refill it.');
+    if (!(L.cost > 0)) add(L.id, 'cost', 'No supplier cost on record' + (u30 > 0 ? '; it sold ' + u30 + ' in 30 days' : '') + '. Put the cost on the sheet or the Sourcing page.');
+    if ((p.tasks || []).some(t => /cheaper supplier/i.test(t))) add(L.id, 'supplier', 'A cheaper supplier is needed: the price that pays is more than 25% above today\u2019s.');
+    if (medCtr != null && Number(L.imp30) >= K.photo_imp && L.views30 != null && L.views30 / L.imp30 < medCtr * K.photo_ctr / 100)
+      add(L.id, 'photo', L.imp30 + ' impressions and ' + L.views30 + ' views in 30 days: a click rate of ' + (L.views30 / L.imp30 * 100).toFixed(2) + '% against the shop\u2019s middle ' + (medCtr * 100).toFixed(2) + '%. The main photo or the title does not win the click.');
+    if (conv != null && Number(L.views30) >= K.details_views && u30 / L.views30 < conv * K.details_conv / 100 && p.seg !== 'price' && !(by[L.id] && by[L.id].supplier) && inStock(L))
+      add(L.id, 'details', L.views30 + ' views and ' + u30 + ' sold in 30 days: ' + (u30 / L.views30 * 100).toFixed(1) + '% buy, against ' + (conv * 100).toFixed(1) + '% across the shop. Check the photos, the variations and the description before the price.');
+    if (MK_XMAS.test(L.title)) add(L.id, 'season', 'A Christmas item: adverts off after the season, the listing kept for next year.');
+    else if (MK_WINTER.test(L.title)) add(L.id, 'season', 'A winter item: watch its sales from February and stop its adverts when they fall.');
+  }
+  /* the shop's best sellers: a second supplier for the first ten, the delivery test on the first ten in stock, the coupon e-mail's three */
+  const sellers = list.filter(L => Number(L.u30) > 0).sort((a, b) => (b.u30 - a.u30) || (a.id < b.id ? -1 : 1));
+  sellers.slice(0, K.second_n).forEach((L, i) => add(L.id, 'supplier', (by[L.id] && by[L.id].supplier ? by[L.id].supplier + ' ' : '') + 'Number ' + (i + 1) + ' of the shop by units sold: the plan keeps a second supplier ready for it before 6 February.'));
+  sellers.filter(inStock).slice(0, K.speed_n).forEach(L => add(L.id, 'speed', 'One of the shop\u2019s ' + K.speed_n + ' best sellers in stock (' + L.u30 + ' in 30 days): the plan\u2019s faster-dispatch test is run on these.'));
+  sellers.filter(L => inStock(L) && Number(L.u30) >= K.good_units && knownOf(L) && hiCalc(L.price * (1 - K.email_pct / 100), L.cat_i, L.cost, L.cpc_u, L.ad_rate).actual >= floor)
+    .sort((a, b) => (b.o60 - a.o60) || (b.u30 - a.u30)).slice(0, K.email_n)
+    .forEach(L => add(L.id, 'email', L.o60 + ' orders in 60 days, in stock, and ' + money(hiCalc(L.price * (1 - K.email_pct / 100), L.cat_i, L.cost, L.cpc_u, L.ad_rate).actual) + ' left at ' + K.email_pct + '% off: one of the three products for the shop\u2019s coupon e-mail to past buyers.'));
+  let u7 = 0, rev = 0, spend = 0, goodOut = 0;
+  for (const L of list) { u7 += Number(L.u7) || 0; rev += Number(L.rev30) || 0; spend += Number(L.spend30) || 0; if (!inStock(L) && Number(L.u30) >= K.good_units) goodOut++; }
+  return { by, lines: MK_LINES.map(x => ({ k: x[0], name: x[1], n: list.filter(L => by[L.id] && by[L.id][x[0]]).length })),
+    yard: { ctr: medCtr == null ? null : Math.round(medCtr * 10000) / 100, conv: conv == null ? null : Math.round(conv * 1000) / 10 },
+    review: { u7, rev30: hiR2(rev), spend30: hiR2(spend), ad_share: rev > 0 ? Math.round(spend / rev * 1000) / 10 : null, good_out: goodOut, good_units: K.good_units } };
+}
 /* MK-PURE-END */
 
 async function mkSchema(env) {
@@ -44269,7 +44668,7 @@ async function mkSchema(env) {
 /* the page's own settings (portal_config rows named mk_…), the plays already proved on one listing, and the
    watcher-offer switch */
 async function mkCfg(env) {
-  const C = Object.assign({ proven: { offer: 'no eBay write of its own' }, offer_global: 0 }, MK_DEFAULTS);
+  const C = Object.assign({ proven: { offer: 'no eBay write of its own' }, offer_global: 0 }, MK_DEFAULTS, MK_LINE);
   let on = false, pct = OFFERS_AUTO_PCT_DEFAULT;
   try {
     for (const r of ((await env.DB.prepare("SELECT key, value FROM portal_config WHERE key LIKE 'mk_%' OR key IN ('offers_auto', 'offers_auto_pct')").all()).results || [])) {
@@ -44277,7 +44676,7 @@ async function mkCfg(env) {
       if (k === 'offers_auto') on = v === 'on';
       else if (k === 'offers_auto_pct') pct = offersAutoPct(v);
       else if (k.indexOf('mk_proven_') === 0) { if (v) C.proven[k.slice(10)] = v; }
-      else if (k.indexOf('mk_') === 0 && MK_DEFAULTS[k.slice(3)] !== undefined) { const n = Number(v); if (isFinite(n) && n > 0) C[k.slice(3)] = n; }
+      else if (k.indexOf('mk_') === 0 && (MK_DEFAULTS[k.slice(3)] !== undefined || MK_LINE[k.slice(3)] !== undefined)) { const n = Number(v); if (isFinite(n) && n > 0) C[k.slice(3)] = n; }
     }
   } catch (e) { /* the defaults stand */ }
   C.offer_global = on ? pct : 0;
@@ -44434,24 +44833,26 @@ async function mkBoardBuild(env, account, fresh) {
       views30: traf[id] ? Number(traf[id].views) || 0 : null, imp30: traf[id] ? Number(traf[id].impressions) || 0 : null,
       age_days: bornMs ? Math.floor((now - bornMs) / 86400000) : null, protected: !!prot[id], hold: !!hold[id], rev_blocked: revBlocked,
       price_prev: mv ? mv.prev : 0, price_changed_days: mv ? Math.floor((now - Date.parse(mv.day + 'T12:00:00Z')) / 86400000) : (saleLately[id] && !sale ? 0 : null),
-      spend30, roas: spend30 > 0 ? round2((Number(a.amt) || 0) / spend30) : null, offers30: sent[id] || 0,
+      spend30, cpc30: round2(cpc30), roas: spend30 > 0 ? round2((Number(a.amt) || 0) / spend30) : null, offers30: sent[id] || 0,
       ad: { cpc_live: cpcLive, cpc_paused: !cpcLive && mem.some(m => m.cpc), cps: cpsKind, blacklisted: !!black[id] },
       sale, mb: mb ? { id: mb.id, name: mb.name, tiers: mb.tiers, status: mb.status } : null,
       od: od ? { id: od.id, name: od.name, pct: od.pct } : null, coupon: cp ? { id: cp.id, code: cp.code, pct: cp.pct } : null,
       offer_plan: plan[id] != null ? plan[id] : null });
   }
   const plans = mkPlanAccount(list, A, C);
+  const LN = mkLines(list, plans, C);
   const rows = list.map(L => {
     const p = plans[L.id];
     return { id: L.id, t: L.title, img: L.image, p: L.price, shown: L.shown, q: L.qty, c: L.cost, cs: L.cost_src, u7: L.u7, u30: L.u30, prev30: L.prev30, o60: L.o60, m60: L.m60,
-      v30: L.views30, age: L.age_days, cpc_u: L.cpc_u, ad_rate: L.ad_rate, spend30: L.spend30, roas: L.roas, offers30: L.offers30, prot: L.protected ? 1 : 0, hold: L.hold ? 1 : 0,
+      v30: L.views30, i30: L.imp30, todo: LN.by[L.id] || null, age: L.age_days, cpc_u: L.cpc_u, ad_rate: L.ad_rate, spend30: L.spend30, roas: L.roas, offers30: L.offers30, prot: L.protected ? 1 : 0, hold: L.hold ? 1 : 0,
       moved: L.price_changed_days, cur: { sale: L.sale, mb: L.mb, od: L.od, coupon: L.coupon, ad: L.ad, offer: L.offer_plan != null ? L.offer_plan : A.offer_global },
       seg: p.seg, why: p.why, mech: p.mech, tasks: p.tasks, worst: p.worst, pr: p.pr, live: p.live };
   });
   const d = new Date(now);
   return { account, at: d.toISOString(), promo_at: promos.at, blocked, cfg: C, acct: Object.assign({ rev_blocked: revBlocked }, A),
     stamp: d.getUTCDate() + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[d.getUTCMonth()],
-    promos: promos.list, rows };
+    promos: promos.list, rows, lines: LN.lines, yard: LN.yard, review: LN.review,
+    shop: await (async () => { try { const g = (await hiRules(env)).general; return dgShop(rows.map(r => ({ id: r.id, t: r.t, u30: r.u30, p1: r.pr ? r.pr.p1 : null })), await dgCfg(env), g.min_profit, g.idea_profit); } catch (e) { return null; } })() };
 }
 async function mkBoard(env, p, ctx) {
   const accts = await apiAccounts(env);
@@ -44791,55 +45192,207 @@ async function mkOfferPlanAcct(env, account) {
 /* THE BEST COMPETITOR OF ONE OF OUR LISTINGS: the same product (title match 0.55 and over, the Product Hunt page's own
    measure) sold by somebody who is not one of our shops, and of those the one that has sold the most. About ten
    eBay reads, once a listing a week; the choice is kept in mk_comp. */
-async function mkCompFind(env, our) {
-  const b = await hiBudget(env), run = hiRunOf(b, b.cap);
+/* 28 Dec 2026, evening (owner: "on some products the competitor data comes, on others it cannot work the competitor
+   out: find the cause and put it right"). Two causes, both seen live:
+   (1) the finder searched eBay for the first six words of OUR title and asked for a 55% title match. Sellers word the
+       same product their own way, so 7 of 46 listings searched came back with nobody, though their keywords hold
+       thousands of listings;
+   (2) a find cost 11 to 19 eBay reads, taken from the part of the day's allowance the hunters' Auto-fill lives on, and
+       the New item approval pre-read took its reads from that same part: by 19:36 UK the allowance was gone and every
+       listing not yet searched showed nobody.
+   The third way of finding (v3):
+   1 · as before, our title's first six words inside our category, 55% title match. Four listings are opened, four
+       more only when none of the first shows a sale.
+   2 · when nobody words it our way: the product's own two or three words are searched inside our category (the
+       keyword is then taken from THAT market's titles; with only our own title to go on the picker had been
+       choosing words like "electronic bike" for a bike horn). The ten whose titles share most
+       words with ours are compared with OUR photograph (haPicSame, the Product Hunt page's own picture proof): the
+       same photograph is the same product. After those, the titles that share half their words with ours.
+   3 · when eBay cannot be searched, or nobody is found: the best seller Terapeak lists for the keyword whose title is
+       closest to ours stands in (mkStandIn), named as what it is, at no eBay read.
+   Economy: our own listing is read once (its category number is kept), the keyword's total is kept, a competitor
+   found more than 7 days ago is READ again (one read) instead of being found again, and an answer of the second way
+   is not thrown away. A pre-read (bg) counts against the hourly jobs' part of the allowance; a person's find stops
+   MK_KEEP_FOR_HUNTS reads before the people's limit, so Auto-fill keeps the day's last reads. A listing that could
+   not be searched is put on the want list and found first after midnight UK (mkCompNight). */
+const MK_COMP_V = 3, MK_KEEP_FOR_HUNTS = 120, MK_NIGHT_FINDS = 40;
+function mkStem(w) { w = String(w || ''); return w.length > 3 && /s$/.test(w) && !/ss$/.test(w) ? w.slice(0, -1) : w; }
+/* the words two titles share, as a share of the shorter title's words (plural and singular are one word) */
+function mkCover(a, b) {
+  const A = {}, B = {};
+  for (const w of a || []) A[mkStem(w)] = 1;
+  for (const w of b || []) B[mkStem(w)] = 1;
+  const ka = Object.keys(A), kb = Object.keys(B), m = Math.min(ka.length, kb.length);
+  if (m < 2) return 0;
+  let n = 0; for (const w of kb) if (A[w]) n++;
+  return n / m;
+}
+const mkItmId = u => (String(u || '').match(/\/itm\/(?:[^\/?#]*\/)?(\d{9,15})/) || [])[1] || '';
+const mkStop = e => /budget spent|cooling|429/i.test(String(e && e.message || e));
+async function mkCompFind(env, our, opt) {
+  opt = opt || {};
+  const b = await hiBudget(env), run = hiRunOf(b, opt.bg ? b.bg : Math.max(0, b.cap - MK_KEEP_FOR_HUNTS)), prev = opt.prev || null;
   try {
     let me = null;
-    try { me = await haItemRead(env, our.item_id, run); } catch (e) { me = null; }
+    if (!(prev && prev.cat_id)) { try { me = await haItemRead(env, our.item_id, run); } catch (e) { if (mkStop(e)) throw e; me = null; } }
+    const catId = String((me && me.cat_id) || (prev && prev.cat_id) || ''), brand = String((me && me.brand) || (prev && prev.brand) || ''), mySeller = String((me && me.seller) || (prev && prev.seller) || '');
     const title = (me && me.title) || our.title, cat = (me && me.cat && me.cat.length) ? me.cat : String(our.path || '').split('>').map(s => s.trim()).filter(Boolean);
-    const brandToks = hiTokens((me && me.brand) || '');
+    const brandToks = hiTokens(brand);
     const toks = hiTokens(String(title).replace(HA_BRANDS, ' ')).filter(w => brandToks.indexOf(w) < 0);
     if (!toks.length) throw new Error('SAY: this listing has no readable title');
+    const lid = it => String(it.legacyItemId || (String(it.itemId || '').split('|')[1]) || '').replace(/\D/g, '');
+    /* our own listings are left out, whichever of our shops holds them */
+    const oursOf = async sums => {
+      const ours = {}, all = Array.from(new Set(sums.map(lid).filter(Boolean)));
+      for (let i = 0; i < all.length; i += 60) {
+        const blk = all.slice(i, i + 60);
+        for (const r of ((await env.DB.prepare('SELECT item_id FROM items_api WHERE item_id IN (' + blk.map((x, n) => '?' + (n + 1)).join(',') + ')').bind(...blk).all()).results || [])) ours[String(r.item_id)] = 1;
+      }
+      return ours;
+    };
+    const others = (sums, ours) => { const seen = {}; return sums.map(it => ({ it, id: lid(it) })).filter(x => x.id && x.id !== String(our.item_id) && !ours[x.id] && (!mySeller || String(x.it.seller && x.it.seller.username || '') !== mySeller) && !seen[x.id] && (seen[x.id] = 1)); };
+    const open = (part, from) => Promise.all(part.map((x, n) => haItemRead(env, x.id, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100), how: x.how, rank: from + n })).catch(() => null)));
+    /* 1 · our title in other sellers' listings */
     const params = { q: toks.slice(0, 6).join(' '), limit: 100 };
-    if (me && me.cat_id) params.category_ids = me.cat_id;
+    if (catId) params.category_ids = catId;
     const s1 = await hiBrowse(env, 'item_summary/search', params, run);
     const sums = Array.isArray(s1.itemSummaries) ? s1.itemSummaries : [];
-    const lid = it => String(it.legacyItemId || (String(it.itemId || '').split('|')[1]) || '').replace(/\D/g, '');
-    const ours = {}, all = Array.from(new Set(sums.map(lid).filter(Boolean)));
-    for (let i = 0; i < all.length; i += 60) {
-      const blk = all.slice(i, i + 60);
-      for (const r of ((await env.DB.prepare('SELECT item_id FROM items_api WHERE item_id IN (' + blk.map((x, n) => '?' + (n + 1)).join(',') + ')').bind(...blk).all()).results || [])) ours[String(r.item_id)] = 1;
+    const ours = await oursOf(sums);
+    /* kept in eBay's own order: best match puts the sellers that sell first, and a copy of our own title that has never sold is not the competitor */
+    let sim = others(sums, ours).map(x => Object.assign(x, { sim: hiSim(toks, hiTokens(x.it.title), null), how: 'title' })).filter(x => x.sim >= 0.55);
+    const docs1 = sums.filter(it => !ours[lid(it)]).map(it => String(it.title || ''));
+    let kw = mkKeyword(toks, cat, docs1), way = 'title', looked = sums.length, photos = 0, wide = '';
+    /* 2 · nobody words it our way. The product's own two or three words (the title without "electric", "mini", "pro"
+       and the like) are searched in our category: that brings the market's listings, and with them the keyword the
+       market really uses. The same photograph first, then the titles that share half their words with ours. */
+    if (!sim.length) {
+      const heads = toks.slice(0, 10).filter(w => !MK_MOD.test(w));
+      const tries = [heads.slice(0, 3).join(' '), heads.slice(0, 2).join(' ')].filter((q, i, a) => q.indexOf(' ') > 0 && q !== params.q && a.indexOf(q) === i);
+      let sums2 = [];
+      for (const q of tries) {
+        const p2 = { q, limit: 100 };
+        if (catId) p2.category_ids = catId;
+        try { const s2 = await hiBrowse(env, 'item_summary/search', p2, run); const got = Array.isArray(s2.itemSummaries) ? s2.itemSummaries : []; looked += got.length; if (got.length > sums2.length) { sums2 = got; wide = q; } } catch (e) { if (mkStop(e)) throw e; }
+        if (sums2.length >= 12) break;
+      }
+      const ours2 = await oursOf(sums2), docs2 = sums2.filter(it => !ours2[lid(it)]).map(it => String(it.title || ''));
+      if (docs2.length > docs1.length) kw = mkKeyword(toks, cat, docs2);
+      const cand = others(sums2, ours2).map(x => Object.assign(x, { sim: mkCover(toks, hiTokens(x.it.title)), how: 'words' })).sort((x, y) => y.sim - x.sim);
+      const same = [], myImg = String((me && me.image) || our.image || '');
+      const mine = myImg && cand.length ? await haPicOf(myImg) : null;
+      if (mine) {
+        const top = cand.filter(x => x.sim >= 0.2).slice(0, 10);
+        const pics = await Promise.all(top.map(x => haPicOf(String((x.it.image && x.it.image.imageUrl) || '')).catch(() => null)));
+        photos = top.length;
+        top.forEach((x, i) => { if (pics[i] && haPicSame(mine, pics[i])) { x.how = 'photo'; same.push(x); } });
+      }
+      sim = same.concat(cand.filter(x => x.how !== 'photo' && x.sim >= 0.5));
+      way = same.length ? 'photo' : 'words';
     }
-    const mySeller = String((me && me.seller) || '');
-    const seen = {};
-    const sim = sums.map(it => ({ it, id: lid(it), sim: hiSim(toks, hiTokens(it.title), null) }))
-      .filter(x => x.id && x.id !== String(our.item_id) && !ours[x.id] && x.sim >= 0.55 && (!mySeller || String(x.it.seller && x.it.seller.username || '') !== mySeller) && !seen[x.id] && (seen[x.id] = 1))
-      ;   /* kept in eBay's own order: best match puts the sellers that sell first, and a copy of our own title that has never sold is not the competitor */
-    const open = (part, from) => Promise.all(part.map((x, n) => haItemRead(env, x.id, run).then(r => ({ id: x.id, title: r.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller, image: r.image, url: r.url, sim: Math.round(x.sim * 100), rank: from + n })).catch(() => null)));
-    let reads = await open(sim.slice(0, 8), 0);
-    if (sim.length > 8 && !reads.some(r => r && r.sold > 0)) reads = reads.concat(await open(sim.slice(8, 16), 8));
-    const list = reads.filter(r => r && r.price > 0).sort((x, y) => (y.sold - x.sold) || (x.rank - y.rank));
-    const kw = mkKeyword(toks, cat, sums.filter(it => !ours[lid(it)]).map(it => String(it.title || '')));
-    let total = 0;
-    try { total = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)).total) || 0; } catch (e) { total = 0; }
-    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, opened: list.length, nosales: list.length && !(list[0].sold > 0) ? 1 : 0, cat: cat.join('|'), searched: params.q, v: 2 };
+    let reads = await open(sim.slice(0, 4), 0);
+    if (sim.length > 4 && !reads.some(r => r && r.sold > 0)) reads = reads.concat(await open(sim.slice(4, 8), 4));
+    const first = x => x.how === 'photo' ? 0 : 1;
+    const list = reads.filter(r => r && r.price > 0).sort((x, y) => (first(x) - first(y)) || (y.sold - x.sold) || (x.rank - y.rank));
+    let total = prev && prev.keyword === kw && Number(prev.total) > 0 ? Number(prev.total) : 0;
+    if (!total) { try { total = Number((await hiBrowse(env, 'item_summary/search', { q: kw, limit: 1 }, run)).total) || 0; } catch (e) { total = 0; } }
+    return { comp: list[0] || null, others: list.slice(1, 6), keyword: kw, total, similar: sim.length, opened: list.length, nosales: list.length && !(list[0].sold > 0) ? 1 : 0, cat: cat.join('|'),
+      cat_id: catId, brand, seller: mySeller, searched: params.q, wide, way, looked, photos, calls: run.n, v: MK_COMP_V };
   } finally { try { await hiRunFlush(env, run); } catch (e) { /* counted with the next read */ } }
+}
+/* a competitor found more than a week ago is read again, one read: its price, what it has sold, whether it still
+   stands. null = it is gone, so the product is searched afresh. */
+async function mkCompRefresh(env, data, opt) {
+  const b = await hiBudget(env), run = hiRunOf(b, opt && opt.bg ? b.bg : Math.max(0, b.cap - MK_KEEP_FOR_HUNTS));
+  try {
+    let r = null;
+    try { r = await haItemRead(env, data.comp.id, run); } catch (e) { if (mkStop(e)) throw e; r = null; }
+    if (!r || !(Number(r.price) > 0)) return null;
+    const c = Object.assign({}, data.comp, { title: r.title || data.comp.title, price: r.price, ship: r.ship, sold: Math.max(0, Number(r.sold) || 0), seller: r.seller || data.comp.seller, image: r.image || data.comp.image, url: r.url || data.comp.url });
+    return Object.assign({}, data, { comp: c, nosales: c.sold > 0 ? 0 : data.nosales, reread: 1, calls: run.n });
+  } finally { try { await hiRunFlush(env, run); } catch (e) { /* counted with the next read */ } }
+}
+/* the best seller Terapeak lists for the keyword whose title is closest to ours: a stand-in, never stored as the
+   competitor. tp = the kept Terapeak read; ours = { item id: 1 } of our own listings among its best sellers. */
+function mkStandIn(tp, title, ours) {
+  const top = tp && tp.r30 && Array.isArray(tp.r30.top) ? tp.r30.top : [];
+  const toks = hiTokens(String(title || '').replace(HA_BRANDS, ' '));
+  let best = null;
+  for (const t of top) {
+    const id = mkItmId(t && t.url);
+    if (!id || (ours && ours[id]) || !(Number(t.price) > 0)) continue;
+    const c = mkCover(toks, hiTokens(t.title));
+    if (c >= 0.34 && (!best || c > best.c || (c === best.c && (Number(t.sold) || 0) > best.sold))) best = { c, sold: Number(t.sold) || 0, id, t };
+  }
+  return best ? { id: best.id, title: String(best.t.title || ''), price: Number(best.t.price) || 0, ship: 0, sold: best.sold, seller: '', image: '', url: 'https://www.ebay.co.uk/itm/' + best.id, sim: Math.round(best.c * 100), how: 'terapeak' } : null;
+}
+/* the want list: listings whose competitor could not be looked for (the allowance was spent, or eBay asked for a
+   pause). One hi_meta row, at most 400 listings, the newest last; the night's finder takes them first. */
+async function mkWantGet(env) { try { const m = await hiMetaGet(env, 'mk:want'); const a = JSON.parse((m && m.v) || '[]'); return Array.isArray(a) ? a.map(String).filter(x => /^\d{9,15}$/.test(x)) : []; } catch (e) { return []; } }
+async function mkWant(env, id, on) {
+  id = String(id || '');
+  if (!/^\d{9,15}$/.test(id)) return;
+  const k = 'mk:want:' + id;
+  if (on && HOTMEM.get(k)) return;
+  if (!on && !HOTMEM.get(k) && !HOTMEM.get('mk:want:any')) return;
+  const a = await mkWantGet(env), has = a.indexOf(id) >= 0;
+  if (on) { HOTMEM.set(k, Date.now()); HOTMEM.set('mk:want:any', Date.now()); if (!has) { a.push(id); await hiMetaSet(env, 'mk:want', JSON.stringify(a.slice(-400))); } }
+  else { HOTMEM.delete(k); if (has) await hiMetaSet(env, 'mk:want', JSON.stringify(a.filter(x => x !== id))); }
+}
+/* THE NIGHT'S COMPETITOR FINDER. From 00:12 to 06:50 UK, every fifth minute (two minutes after the market pre-read),
+   two listings' competitors are looked for from the hourly jobs' part of the new day's allowance: first the want
+   list, then the listings that sell and have never been searched (worked out once a night, the best sellers first).
+   The count a night is hi_meta mk:night (0 to 300, MK_NIGHT_FINDS when not set). Reads only: nothing on eBay changes. */
+async function mkCompNight(env, opt) {
+  const now = Date.now(), h = ukHourAt(now), mi = new Date(now).getUTCMinutes(), force = !!(opt && opt.force);
+  if (!force && (mi % 5 < 2 || mi % 5 > 3 || h >= 7 || (h === 0 && mi < 12) || (h === 6 && mi > 51))) return null;
+  await mkSchema(env); await ensureHiSchema(env);
+  const set = await hiMetaGet(env, 'mk:night'), capN = set && String(set.v) !== '' && isFinite(Number(set.v)) ? Math.max(0, Math.min(300, Math.round(Number(set.v)))) : MK_NIGHT_FINDS;
+  if (capN <= 0) return { off: 1 };
+  const day = ukDate(''), doneKey = 'mk:nightn:' + day;
+  const done = Number(((await hiMetaGet(env, doneKey)) || {}).v) || 0;
+  if (done >= capN && !force) return { full: 1, tonight: done };
+  const b = await hiBudget(env);
+  if (b.used >= b.bg - 20) return { spent: 1, tonight: done };
+  let list = null;
+  try { const m = await hiMetaGet(env, 'mk:nightlist'); if (m && String(m.v).indexOf(day + '|') === 0) list = JSON.parse(String(m.v).slice(day.length + 1)); } catch (e) { list = null; }
+  if (!Array.isArray(list)) {
+    const d30 = new Date(now - 30 * 86400000).toISOString().slice(0, 10), have = {};
+    for (const r of ((await env.DB.prepare('SELECT item_id FROM mk_comp').all().catch(() => ({ results: [] }))).results || [])) have[String(r.item_id)] = 1;
+    const rs = (await env.DB.prepare("SELECT o.item_id, SUM(MAX(o.qty, 1)) AS u FROM orders o JOIN items_api i ON i.item_id = o.item_id AND i.status = 'ACTIVE' WHERE o.created_at >= ?1 AND o.status NOT IN ('NOT_FOUND', 'CANCELLED') GROUP BY o.item_id ORDER BY u DESC LIMIT 600").bind(d30).all().catch(() => ({ results: [] }))).results || [];
+    list = rs.map(r => String(r.item_id)).filter(id => /^\d{9,15}$/.test(id) && !have[id]).slice(0, 300);
+    await hiMetaSet(env, 'mk:nightlist', day + '|' + JSON.stringify(list));
+  }
+  const want = await mkWantGet(env), tried = HOTMEM.get('mk:nighttried') || {}, queue = want.concat(list.filter(x => want.indexOf(x) < 0)).filter(x => !tried[x]);
+  const n = Math.max(1, Math.min(force ? Math.max(1, Math.min(6, Number(opt.n) || 2)) : 2, capN - done > 0 ? capN - done : 1));
+  const out = { looked: 0, found: 0, stood_in: 0, stopped: '', tonight: done, waiting: Math.max(0, queue.length - n), want: want.length };
+  for (const id of queue.slice(0, n)) {
+    try {
+      const m = await mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'auto', true);
+      out.looked++; tried[id] = 1;
+      if (m && m.comp && !m.standin) out.found++; else if (m && m.standin) out.stood_in++;
+      if (m && m.unsearched && m.note) { out.stopped = String(m.note).slice(0, 120); break; }
+    } catch (e) { const msg = String(e && e.message || e); if (mkStop(e)) { out.stopped = msg.slice(0, 120); break; } }
+  }
+  HOTMEM.set('mk:nighttried', tried);
+  if (out.looked) { out.tonight = done + out.looked; await hiMetaSet(env, doneKey, String(out.tonight)); }
+  return out;
 }
 /* p = { item_id, again, pick, sale_pct } → the brief of the Product Hunt page, worked for OUR listing against ITS best
    competitor: their price is that listing's delivered price, the purchase history and the Demand Insights are that
    listing's, the cost is ours, "own" is our price. Nothing is typed: opening the box is the whole request. */
-async function mkMarket(env, p, user, who) {
+async function mkMarket(env, p, user, who, bg) {
   await mkSchema(env); await haSchema(env);
-  const id = String((p && p.item_id) || '').replace(/\D/g, '');
+  p = p || {}; bg = !!bg;
+  const id = String(p.item_id || '').replace(/\D/g, '');
   if (!/^[0-9]{9,15}$/.test(id)) throw new Error('SAY: which listing?');
   const our = await env.DB.prepare("SELECT i.item_id, i.account, i.title, i.price, i.image, COALESCE(i.primary_category, '') AS path, COALESCE(f.ali_cost, 0) AS ali FROM items_api i LEFT JOIN items_facts f ON f.item_id = i.item_id WHERE i.item_id = ?1").bind(id).first();
   if (!our) throw new Error('SAY: that listing is not on the portal\u2019s list of our listings');
   const row = await env.DB.prepare('SELECT comp_id, data, picked_by, found_at FROM mk_comp WHERE item_id = ?1').bind(id).first().catch(() => null);
-  let data = null, note = '', pickedBy = row ? String(row.picked_by || '') : '', foundAt = row ? String(row.found_at || '') : '';
+  let data = null, note = '', queued = 0, pickedBy = row ? String(row.picked_by || '') : '', foundAt = row ? String(row.found_at || '') : '';
   try { data = row ? JSON.parse(row.data || 'null') : null; } catch (e) { data = null; }
   const age = foundAt ? Date.now() - Date.parse(foundAt) : Infinity;
   const save = async () => { foundAt = new Date().toISOString(); await env.DB.prepare('INSERT INTO mk_comp (item_id, comp_id, data, picked_by, found_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(item_id) DO UPDATE SET comp_id = ?2, data = ?3, picked_by = ?4, found_at = ?5').bind(id, String((data.comp && data.comp.id) || ''), JSON.stringify(data), pickedBy, foundAt).run().catch(() => {}); };
-  const pick = String((p && p.pick) || '').replace(/\D/g, '');
+  const pick = String(p.pick || '').replace(/\D/g, '');
   if (pick && data && data.comp && pick !== data.comp.id) {
     /* a person names another of the sellers found as the one to measure against */
     const o = (data.others || []).filter(x => x.id === pick)[0];
@@ -44847,37 +45400,75 @@ async function mkMarket(env, p, user, who) {
     data.others = [data.comp].concat((data.others || []).filter(x => x.id !== pick));
     data.comp = o; pickedBy = String(who || 'a person').slice(0, 80);
     await save();
-  } else if (!data || p.again || (!pickedBy && (data.v !== 2 || age > (data.comp ? 7 : 1) * 86400000))) {   /* v: the way the competitor and the keyword are chosen; an older way's answer is looked for again */
-    try { data = await mkCompFind(env, our); pickedBy = ''; await save(); }
-    catch (e) {
-      const m = String(e && e.message || e).replace(/^SAY:\s*/, '');
-      note = /budget spent/i.test(m) ? 'The portal has used today\u2019s allowance of eBay searches. The competitor is looked for after midnight UK.'
-        : /cooling|429/i.test(m) ? 'eBay asked the portal to slow down. The competitor is looked for again in half an hour.'
-        : 'eBay could not be searched just now (' + m.slice(0, 120) + ').';
-      if (!data) data = { comp: null, others: [], keyword: hiTokens(String(our.title || '')).slice(0, 3).join(' '), total: 0, similar: 0, cat: String(our.path || '').split('>').map(s => s.trim()).filter(Boolean).join('|'), unsearched: 1 };
+  } else if (!data || p.again || (!pickedBy && (data.comp ? age > 7 * 86400000 : (data.v !== MK_COMP_V || age > 86400000)))) {
+    /* a competitor already found is read again after a week (one read); "nobody found" is searched again after a day,
+       and at once when it was the answer of an older way of finding */
+    const stopKey = 'mk:stop:' + (bg ? 'bg' : 'fg'), held = HOTMEM.get(stopKey);
+    const say = m => /budget spent/i.test(m) ? (data && data.comp ? 'Today\u2019s allowance of eBay searches is used: this competitor\u2019s price and sales are as they were read on ' + String(foundAt).slice(0, 10) + '.' : 'The portal has used today\u2019s allowance of eBay searches. This listing is on the list for tonight: its competitor is looked for after midnight UK.')
+      : /cooling|429/i.test(m) ? 'eBay asked the portal to slow down. The competitor is looked for again in half an hour.'
+      : 'eBay could not be searched just now (' + m.slice(0, 120) + ').';
+    const blank = () => ({ comp: null, others: [], keyword: hiTokens(String(our.title || '')).slice(0, 3).join(' '), total: 0, similar: 0, cat: String(our.path || '').split('>').map(s => s.trim()).filter(Boolean).join('|'), unsearched: 1 });
+    if (held && Date.now() - held.at < 5 * 60000 && !p.again) {
+      /* the allowance was found spent a moment ago: not asked again for five minutes */
+      note = say(held.m); queued = /budget spent/i.test(held.m) ? 1 : 0;
+      if (!data) data = blank();
+    } else {
+      try {
+        let nd = null;
+        if (data && data.comp && !p.again) nd = await mkCompRefresh(env, data, { bg });
+        if (!nd) nd = await mkCompFind(env, our, { bg, prev: data });
+        data = nd; pickedBy = ''; await save();
+        try { await mkWant(env, id, 0); } catch (e) { /* it leaves the list at the next find */ }
+      } catch (e) {
+        const m = String(e && e.message || e).replace(/^SAY:\s*/, '');
+        note = say(m);
+        if (mkStop(e)) { HOTMEM.set(stopKey, { at: Date.now(), m }); if (!(data && data.comp)) { queued = /budget spent/i.test(m) ? 1 : 0; try { await mkWant(env, id, 1); } catch (e2) { /* asked again at the next click */ } } }
+        if (!data) data = blank();
+      }
     }
   }
-  const comp = data.comp || null, keyword = String(data.keyword || '');
-  if (comp && data.nosales && !note) note = 'None of the ' + (data.opened || 'closest') + ' sellers of this product that were opened shows a sale on eBay UK yet. The one eBay ranks first is shown.';
+  let comp = data.comp || null, standin = 0;
+  const keyword = String(data.keyword || '');
+  const getK = async k => { try { return JSON.parse((await env.HOT.get(k)) || 'null'); } catch (e) { return null; } };
+  /* 28 Dec: the copies kept 45 days stand in until the fresh read lands (the nightly pre-read keeps them young) */
+  const tpk = keyword ? await getK(haTpKeep(keyword)) : null;
+  if (!comp && tpk) {
+    /* nobody found on eBay, or eBay not searched: Terapeak's best seller for the keyword whose title is closest to ours */
+    try {
+      const ids = ((tpk.r30 && tpk.r30.top) || []).map(t => mkItmId(t && t.url)).filter(Boolean), ours = {};
+      if (ids.length) for (const r of ((await env.DB.prepare('SELECT item_id FROM items_api WHERE item_id IN (' + ids.map((x, n) => '?' + (n + 1)).join(',') + ')').bind(...ids).all()).results || [])) ours[String(r.item_id)] = 1;
+      ours[id] = 1;
+      const s = mkStandIn(tpk, String(our.title || ''), ours);
+      if (s) { comp = s; standin = 1; }
+    } catch (e) { /* the box says nobody was found */ }
+  }
+  if (comp && !standin && data.nosales && !note) note = 'None of the ' + (data.opened || 'closest') + ' sellers of this product that were opened shows a sale on eBay UK yet. The one eBay ranks first is shown.';
   /* our cost: the sheet's, else what the orders of the last 180 days paid. Only for the roles that see cost on the hunt pages. */
   let cost = 0;
-  if (user && (user.super || HI_ROLES.indexOf(user.role) >= 0)) {
+  if (!bg && user && (user.super || HI_ROLES.indexOf(user.role) >= 0)) {
     cost = Number(our.ali) || 0;
     if (!(cost > 0)) { const c = await env.DB.prepare("SELECT SUM(cost) AS c, SUM(MAX(qty, 1)) AS u FROM orders WHERE item_id = ?1 AND cost > 0 AND created_at >= ?2 AND status NOT IN ('NOT_FOUND', 'CANCELLED')").bind(id, new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10)).first().catch(() => null); if (c && Number(c.u) > 0) cost = round2(Number(c.c) / Number(c.u)); }
   }
   if (keyword) { try { await haTpQueue(env, who, comp ? comp.id : '', keyword, comp ? comp.title : String(our.title || '')); } catch (e) { /* the brief says what is missing */ } }
   let brief = null;
-  try {
-    /* 28 Dec: the copies kept 45 days stand in until the fresh read lands (the nightly pre-read keeps them young) */
-    const getK = async k => { try { return JSON.parse((await env.HOT.get(k)) || 'null'); } catch (e) { return null; } };
-    const keptM = { tp: keyword ? await getK(haTpKeep(keyword)) : null, rec: comp ? await getK('ha:hik:' + comp.id) : null };
-    brief = await haBrief(env, { keyword, item_id: comp ? comp.id : '', their: comp ? String(comp.price) : '', their_ship: comp && comp.ship > 0 ? String(comp.ship) : '', cost: cost > 0 ? String(cost) : '', cost_ship: '',
-      own: String(our.price || ''), category: String(data.cat || ''), title: String(our.title || ''), listings: data.total ? String(data.total) : '', sale_pct: p && p.sale_pct }, user, keptM);
-  } catch (e) { brief = null; if (!note) note = 'The brief could not be worked just now.'; }
+  if (!bg) {
+    try {
+      const keptM = { tp: tpk, rec: comp ? await getK('ha:hik:' + comp.id) : null };
+      /* the decision graphs take this listing's own days, adverts, refunds and delivered parcels, and its supplier's rating */
+      let live = null, sup = null;
+      try { live = await dgLive(env, String(our.account || ''), id, Date.now()); } catch (e) { live = null; }
+      try { const s = await env.DB.prepare('SELECT p.rating FROM supplier_links s JOIN ae_products p ON p.pid = s.pid WHERE s.item_id = ?1 AND p.rating > 0 ORDER BY s.slot LIMIT 1').bind(id).first(); if (s && Number(s.rating) > 0) sup = { stars: Number(s.rating), reviews: null, src: 'the main supplier link' }; } catch (e) { sup = null; }
+      const same = standin || !comp ? [] : [comp].concat(data.others || []).map(x => (Number(x.price) || 0) + (Number(x.ship) > 0 ? Number(x.ship) : 0)).filter(v => v > 0);
+      brief = await haBrief(env, { keyword, item_id: comp ? comp.id : '', their: comp ? String(comp.price) : '', their_ship: comp && comp.ship > 0 ? String(comp.ship) : '', cost: cost > 0 ? String(cost) : '', cost_ship: '',
+        own: String(our.price || ''), category: String(data.cat || ''), title: String(our.title || ''), listings: data.total ? String(data.total) : '', sale_pct: p.sale_pct,
+        dg_live: live, prices: same, sup, seed: id }, user, keptM);
+    } catch (e) { brief = null; if (!note) note = 'The brief could not be worked just now.'; }
+  }
   let lane = '';
   try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneText('tp', L); } catch (e) { lane = ''; }
   return { item_id: id, ours: { id, account: String(our.account || ''), title: String(our.title || ''), price: Number(our.price) || 0, image: String(our.image || '') },
-    comp, others: data.others || [], keyword, total: data.total || 0, similar: data.similar || 0, found_at: foundAt, picked_by: pickedBy ? 1 : 0, unsearched: data.unsearched ? 1 : 0, brief, lane, note };
+    comp, others: standin ? [] : (data.others || []), keyword, total: data.total || 0, similar: data.similar || 0, found_at: foundAt, picked_by: pickedBy ? 1 : 0, unsearched: data.unsearched ? 1 : 0,
+    standin, queued, way: String(data.way || (data.comp ? 'title' : '')), looked: Number(data.looked) || 0, photos: Number(data.photos) || 0, brief, lane, note };
 }
 
 let OFFERS_AUTO_SCHEMA_OK = false;
@@ -57471,8 +58062,9 @@ const ROUTES = {
       if (!ctx.user.super && ['Management', 'Ops Head'].indexOf(ctx.user.role) < 0) throw new AuthError('auth');
       const job = String(p.job || '');
       const fns = { hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiApiRound: env => hiApiRound(env, { n: Math.max(1, Math.min(4, Number(p.n) || 2)), force: true }),
-        hiMktNight: env => hiMktNight(env, { force: true, rebuild: !!p.rebuild, n: Math.max(1, Math.min(8, Number(p.n) || 3)) }) };
-      if (!fns[job]) throw new Error('SAY: job must be hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiMktNight or hiApiRound');
+        hiMktNight: env => hiMktNight(env, { force: true, rebuild: !!p.rebuild, n: Math.max(1, Math.min(8, Number(p.n) || 3)) }),
+        mkCompNight: env => mkCompNight(env, { force: true, n: Math.max(1, Math.min(6, Number(p.n) || 2)) }) };
+      if (!fns[job]) throw new Error('SAY: job must be hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiMktNight, mkCompNight or hiApiRound');
       const r = await fns[job](ctx.env);
       HOTMEM.delete('hi:board'); HOTMEM.delete('hi:kpis');
       return { job, result: r };
@@ -57564,7 +58156,7 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       /* the Product Hunt page is open to Order Processors too, and its profit card always worked for them */
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0 && ctx.user.role !== 'Order Processor') throw new AuthError('auth');
-      return await haBrief(ctx.env, p || {}, ctx.user);
+      return await haBrief(ctx.env, Object.assign({}, p || {}, { dg_live: null }), ctx.user);
     },
   },
   /* 26 Dec 2026: Local Hunting — products of UK wholesale suppliers, proven on eBay UK. lhFile and lhQueue are the
