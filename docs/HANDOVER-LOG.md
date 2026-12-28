@@ -3388,3 +3388,13 @@ command centre.
 - **Written down:** instructions page (new entry, the clock entry), `docs/REBUILD.md` (keys table, step 7).
 - **Open:** whether AliExpress gives tracking for orders placed by hand is not known until one real order number is read. Only after that
   is the tracking hand-in, the supplier price and stock watch and the picture search moved onto it.
+
+## 2026-12-28 · WINDOWS · AliExpress: the app is Online, tracking is proven, the shared reader
+
+- **Proven live:** one buying account is connected. Its hand-placed order gave status, price paid, tracking number and 14 tracking
+  events; orders of the other buying accounts answer "Insufficient permission" (each account reads only its own). Six products read
+  against the Chrome reader's figures: same stock, 4 of 5 prices equal.
+- **App status Online** (owner's yes): authorisation 60 days and up to 1,000 accounts. In Test status it was 2 days and 5 accounts.
+- **Engine:** `aeRead` (one product as a UK buyer meets it: cheapest option in stock, total stock, UK delivery; kept 30 minutes in KV
+  under `ae:p1:<product>`), `aeFindPic` (AliExpress's own picture search, `aliexpress.ds.image.searchV2`), both answered by the account
+  with the longest authorisation left. `aeTest` takes `picture` and `read` too. Nothing on a page uses them yet.

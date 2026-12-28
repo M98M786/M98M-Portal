@@ -1281,7 +1281,9 @@ async function runJob(env, fn) {
    60 days. aeTick says so 7 days before and on the last day. */
 const AE_API = 'https://api-sg.aliexpress.com';
 const AE_CALLBACK = 'https://portal.m98mltd.co.uk/';   // must equal the callback saved in the AliExpress app, letter for letter
-const AE_READS = ['aliexpress.ds.product.get', 'aliexpress.ds.freight.query', 'aliexpress.trade.ds.order.get', 'aliexpress.ds.order.tracking.get'];
+const AE_READS = ['aliexpress.ds.product.get', 'aliexpress.ds.freight.query', 'aliexpress.trade.ds.order.get', 'aliexpress.ds.order.tracking.get',
+  'aliexpress.ds.image.searchV2'];
+const AE_KEEP_S = 1800;                // a product's reading serves every page for 30 minutes, with the time it was read
 const AE_RENEW_MS = 6 * 86400000;      // an access token with less than this left (or a quarter of its life, if that is shorter) is renewed
 const AE_WARN_MS = 7 * 86400000;       // the authorisation itself has less than this left: say so
 const AE_PEND_MS = 30 * 60000;         // AliExpress keeps a code for 30 minutes
@@ -1363,6 +1365,25 @@ function aeTrackingOf(r) {
     return { no: String(l.mail_no || ''), carrier: String(l.carrier_name || ''), eta: aeNum(l.eta_time_stamps), nodes };
   });
 }
+/* AliExpress's list of look-alikes for a picture, in its own order */
+function aeFoundOf(r) {
+  const d = r && r.data !== undefined && r.data !== null ? r.data : r;
+  return aeList(d && d.products !== undefined ? d.products : d).map((x, i) => ({
+    pid: String(x.product_id || x.itemId || '').replace(/\D/g, '') || aePid(x.product_detail_url), rank: i + 1, title: String(x.product_title || x.title || ''),
+    img: String(x.product_main_image_url || x.itemMainPic || ''), price: aeNum(x.target_sale_price !== undefined ? x.target_sale_price : x.sale_price), cur: String(x.target_sale_price_currency || x.sale_price_currency || ''),
+    score: aeNum(x.similarity_score), sold: aeNum(x.latest_volume !== undefined ? x.latest_volume : x.volume), rate: String(x.evaluate_rate || ''), from: String(x.ship_from || ''),
+  })).filter(x => x.pid);
+}
+/* one reading as every page uses it: what a UK buyer pays for the cheapest option in stock, its stock, its delivery */
+function aeFaceOf(pid, r, delivery, at) {
+  if (!r || (!r.id && !r.title)) return { pid, at, exists: false };
+  const inStock = r.skus.filter(s => s.stock > 0 && s.price !== null), pool = (inStock.length ? inStock : r.skus.filter(s => s.price !== null)).slice().sort((a, b) => a.price - b.price);
+  const low = pool[0] || null, high = pool[pool.length - 1] || null, d = (delivery || []).slice().sort((a, b) => (a.fee === null ? 1e9 : a.fee) - (b.fee === null ? 1e9 : b.fee))[0] || null;
+  const live = !/off|delete|sold_out/i.test(r.state.replace('onSelling', ''));
+  return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, store: r.store, rating: r.rating, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
+    price: low ? low.price : null, price_to: high ? high.price : null, cur: low ? low.cur : '', option: low ? low.name : '', sku_id: low ? low.sku_id : '', options: r.skus.length,
+    stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ship_uk: delivery === null ? null : !!d, ship: d ? d.fee : null, ship_by: d ? d.company : '', days_min: d ? d.min : null, days_max: d ? d.max : null, when: d ? d.when : '', from: d ? d.from : '' };
+}
 /* one account's row for the page: dates and names, never a token */
 function aeAcctFace(a, now) {
   const left = Math.floor((Number(a.refresh_to) - now) / 86400000);
@@ -1442,6 +1463,53 @@ async function aeCall(env, method, params, a) {
   return j;
 }
 
+/* ---- THE SHARED READER: every page that needs AliExpress asks here, never AliExpress itself ----
+   Product data is the same whichever buying account asks, so the account with the longest authorisation left answers. */
+async function aeAny(env) {
+  const now = Date.now(), a = (await aeAccounts(env)).filter(x => Number(x.refresh_to) > now).sort((x, y) => Number(y.refresh_to) - Number(x.refresh_to))[0];
+  if (!a) throw new Error('SAY: no AliExpress account is connected: Management opens AliExpress connection and presses Connect');
+  return a;
+}
+/* one product as a UK buyer meets it (aeFaceOf). opt.fresh asks AliExpress again; opt.a = the account, when known.
+   A product AliExpress no longer has comes back as { exists: false }; no answer at all throws, and is never kept. */
+async function aeRead(env, pid, opt) {
+  opt = opt || {}; pid = aePid(pid); if (!pid) throw new Error('SAY: that is not an AliExpress product link');
+  const k = 'ae:p1:' + pid;
+  if (!opt.fresh) { try { const c = await env.HOT.get(k); if (c) return Object.assign(JSON.parse(c), { kept: true }); } catch (e) { /* asked again below */ } }
+  const a = opt.a || await aeAny(env), at = new Date().toISOString();
+  const j = aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a));
+  const r = aeProductOf(j), code = String((j && j.rsp_code) || '');
+  let face;
+  if (!r.id && !r.title) {
+    if (!/NOT_FOUND|not allowed/i.test(String((j && j.rsp_msg) || ''))) throw new Error('SAY: AliExpress sent nothing for this product (' + (String((j && j.rsp_msg) || code || 'no reason given')).slice(0, 80) + ')');
+    face = { pid, at, exists: false, why: String(j.rsp_msg).slice(0, 80) };
+  } else {
+    let d = null; const sku = r.skus.filter(s => s.stock > 0 && s.price !== null).sort((x, y) => x.price - y.price)[0] || r.skus[0];
+    if (sku && sku.sku_id) { try { d = aeDeliveryOf(aeInner(await aeCall(env, 'aliexpress.ds.freight.query', { queryDeliveryReq: JSON.stringify({ quantity: 1, shipToCountry: 'GB', productId: pid, selectedSkuId: sku.sku_id, language: 'en_US', locale: 'en_GB', currency: 'GBP' }) }, a))); } catch (e) { d = null; } }
+    face = aeFaceOf(pid, r, d, at);
+  }
+  /* a reading whose delivery did not come is used once and not kept */
+  if (face.ship_uk !== null) { try { await env.HOT.put(k, JSON.stringify(face), { expirationTtl: AE_KEEP_S }); } catch (e) { /* asked again next time */ } }
+  return face;
+}
+/* the photo itself, for the picture search: eBay's and AliExpress's own picture hosts only */
+async function aePhoto(url) {
+  let u; try { u = new URL(String(url || '')); } catch (e) { u = null; }
+  if (!u || u.protocol !== 'https:' || !/(^|\.)(ebayimg\.com|alicdn\.com|aliexpress-media\.com)$/i.test(u.hostname)) throw new Error('SAY: the picture has to be an eBay or AliExpress photo');
+  const big = u.href.replace(/\/s-l\d+\.(jpe?g|png|webp)(\?.*)?$/i, '/s-l500.jpg');
+  const r = await fetch(big, { headers: { accept: 'image/jpeg,image/*' }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('SAY: the photo could not be opened (' + r.status + ')');
+  const b = await r.arrayBuffer(); if (b.byteLength < 500 || b.byteLength > 3000000) throw new Error('SAY: the photo is too ' + (b.byteLength < 500 ? 'small' : 'large') + ' for a picture search');
+  return aeB64(b);
+}
+/* products AliExpress sees in a photo. type 'same' = the identical product, 'similar' = look-alikes */
+async function aeFindPic(env, imageUrl, type, opt) {
+  opt = opt || {}; const a = opt.a || await aeAny(env), pic = opt.pic || await aePhoto(imageUrl);
+  const j = await aeCall(env, 'aliexpress.ds.image.searchV2', { param0: JSON.stringify({ search_type: type === 'similar' ? 'similar' : 'same', image_base64: pic, currency: 'GBP', lang: 'en', ship_to: 'GB', sort_type: opt.sort || '', sort_order: opt.sort ? 'asc' : '' }) }, a);
+  const found = aeFoundOf(aeInner(j)); if (opt.raw) return { found, raw: j };
+  return found;
+}
+
 /* ---- what the page asks for ---- */
 function aeCan(u) { return !!(u && (u.super || u.role === 'Management')); }
 async function aeStatus(env) {
@@ -1516,6 +1584,14 @@ async function aeTest(env, p) {
       }
     } catch (e) { out.notes.push('Product: ' + say(e)); }
   }
+  if (String(p.picture || '').trim()) {
+    const a = pick || all[0]; out.found = {};
+    try {
+      const pic = await aePhoto(p.picture);
+      for (const t of ['same', 'similar']) { try { const f = await aeFindPic(env, '', t, { a, pic, raw: true, sort: String(p.sort || '') }); out.found[t] = f.found; keep('picture ' + t, f.raw); } catch (e) { out.notes.push('Picture (' + t + '): ' + say(e)); } }
+    } catch (e) { out.notes.push('Picture: ' + say(e)); }
+  }
+  if (String(p.read || '').trim()) { try { out.read = await aeRead(env, p.read, { fresh: true, a: pick || undefined }); } catch (e) { out.notes.push('Reading: ' + say(e)); } }
   if (String(p.order || '').trim()) {
     const no = String(p.order).replace(/\D/g, ''); if (no.length < 10 || no.length > 22) throw new Error('SAY: that is not an AliExpress order number');
     /* only the account that placed an order can read it, so each connected account is asked until one knows it */
