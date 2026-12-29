@@ -1306,7 +1306,8 @@ const PG_FEEDS = {
   mk: { n: 'Marketing plans', job: 'mkTick' }, lhp: { n: 'Local products judged again', job: 'lhPulse' },
   lh: { n: 'UK suppliers\u2019 products, from the office PC', meta: 'lh:run', every: 60, late: 1560 }, tp: { n: 'Terapeak reader', meta: 'lane:tp:seen', every: 1, late: 10 },
   icost: { n: 'Item costs from the central sheets', job: 'costSync', each: 1, every: 60 },
-  money: { n: 'Daily profit sheets', hand: 'syncSheetRows', every: 15 }, books: { n: 'Order books', hand: 'syncOrderSheetRows', every: 15 },
+  /* a book nobody edited is handed over once an hour, an edited one within 15 minutes */
+  money: { n: 'Daily profit sheets', hand: 'syncSheetRows', every: 60 }, books: { n: 'Order books', hand: 'syncOrderSheetRows', every: 15 },
   hunts: { n: 'Hunts sheet', hand: 'syncHunts', every: 15 }, tasks: { n: 'Tasks sheet', hand: 'syncTasks', every: 15 }, rep: { n: 'Staff reports sheet', hand: 'syncReports', every: 15 },
 };
 /* department | page | feeds, the main one first ('' = saved records read on opening) | x = folded into another page or off the

@@ -3977,3 +3977,7 @@ title"; "on every page show an update column: that the updates run smoothly, whe
 - **Schema:** `2026-12-29.1`, `439-be4fae89`, short step from `2026-12-28.6` (8 ALTERs). **Crons:** unchanged (38).
 - **Tests:** the engine test suite has two new checks and one changed pin; it runs on macOS only and was not run here. Run here: the scratch sets
   (242 on page updates, 17 on the AliExpress reading, the earlier sets), `node --check`, `adtool-sqlcheck.py`.
+- **Live check (29 Dec, 18:45 to 19:02 UTC, commit ede21b4).** Schema step applied. AliExpress sends the store's marks and the "ships from" option: two
+  products read, 4.57 and 4.67 out of 5, from China, stock by option, first trend point. All 46 feeds on time: 84 pages on time, 13 read on opening, none late.
+  After it: the opened box has a solid background (`--panel` is see-through in the galaxy theme), the "read on opening" dot is blue in every theme, and the
+  profit sheets are judged hourly (an unedited book is handed over once an hour).

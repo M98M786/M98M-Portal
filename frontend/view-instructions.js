@@ -1396,7 +1396,7 @@
           ['First reading awaited', 'Nothing has arrived yet since the portal began to note that feed. It is never shown as on time.'] ] },
         { h: 'The rhythms', rows: [
           ['Every 2 to 5 minutes', 'Orders, campaigns, today\u2019s views, buyer messages, today\u2019s ad spend, order costs, parcel tracking, the PPC rules. The AliExpress picture search: every minute.'],
-          ['Every 15 minutes', 'Ads in each campaign, violations, supplier links, signals, and the sheets that hand their rows over: hunts, tasks, reports, order books, daily profit sheets.'],
+          ['Every 15 minutes', 'Ads in each campaign, violations, supplier links, signals, and the sheets that hand their rows over: hunts, tasks, reports and order books. A daily profit sheet somebody edited comes in the same 15 minutes, an unedited one once an hour.'],
           ['Every hour', 'Listings, past traffic, eBay fees, returns and cases, feedback, sales events, seller level, policy check, advertising totals, item costs, competitors\u2019 sold counts.'],
           ['Once a day', 'The 30-day sales of each listing and the morning advertising report.'] ] }
       ],
