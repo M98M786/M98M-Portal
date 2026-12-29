@@ -1131,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261229-2054';
+var BUILD = '20261229-2239';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36173,12 +36173,13 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'For the eBay orders and rows the owner names: the customer\u2019s product and one model car go into one AliExpress order, so the \u00a31.99 delivery is shared by price. Management only, one order a press.',
           '<b>Plan</b> reads eBay, the order book row, the product and the car, and shows customer, option, quantity, price and expected total. It orders nothing.',
           'It refuses when: the row is filled or is not the row named; the eBay order is unpaid, cancelled, dispatched or has more than one line; a part of the address is missing; an option is not chosen or not in stock; the product comes to \u00a38 or more; the car is under \u00a370; the basket is over \u00a3134.50.',
-          'AliExpress tells the portal the same words for every Choice item, so a person must see <b>Shipping: \u00a31.99</b> on the car\u2019s own page. On 29 December every car opened said Free shipping; a marked test order may be placed with one, unpaid, and is never called safe to pay.',
+          'The car must be of the kind that charges <b>Shipping: \u00a31.99</b> whatever the basket holds. A car that ships free from \u00a38 is tied to the product: the two must then be paid together and run out in 15 minutes. The portal\u2019s own reading tells them apart (29 December, proven on four orders): the tied kind names a free-from amount, the right kind names none. A person still says <b>car_tag</b> for each order; a marked test order with the tied kind may be placed unpaid and is never called safe to pay.',
           '<b>Place</b> reads all of it again and orders only if nothing moved, within 30 minutes of the plan. The order is <b>unpaid</b>; the owner pays the customer\u2019s order on AliExpress and leaves the car\u2019s to run out.',
           '<b>Check</b> says which number is the customer\u2019s, its postage, and whether it may be paid. No postage, a different total, or both products in one order means: do not pay.',
           '<b>Alone</b> (29 December): on the owner\u2019s word for that order the product goes by itself, with no car and its own full postage (\u00a31.99, free from \u00a38). Every other check is the same: unpaid, once only, and another total than planned means look before paying.',
           'The order\u2019s row is looked for on the order book tab of its <b>UK day</b>. An order that is not in the book yet cannot be placed.',
-          'One eBay order can be placed once. If AliExpress\u2019s answer is lost, the order is locked until a person has looked under To pay on AliExpress.' ] },
+          'One eBay order can be placed once. If AliExpress\u2019s answer is lost, the order is locked until a person has looked under To pay on AliExpress.',
+          '<b>Without a browser</b> (29 December): the owner\u2019s PC may call plan, place, check, settle and one product reading through the Engine\u2019s order door (<b>aeDoor</b>, <b>scripts/aedoor.js</b>). The door has a key of its own that is made on that PC and stays there; Management hands the Engine only its SHA-256 (<b>aeDoorKeySet</b>, or off: true to shut the door). It opens nothing else, every check above is the same, and it cannot pay.' ] },
         { h: 'Where its data stands in the portal', items: [
           '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
           'One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.',
@@ -38536,7 +38537,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
      blueprint/M98M-rebuild-blueprint.md (the download). Only docs/REBUILD.md is written by hand. */
   var RBF = { json: 'blueprint/blueprint.json', md: 'blueprint/M98M-rebuild-blueprint.md' };
   var RB = { d: null, p: null, q: '', rows: [] };
-  var WHO = { any: 'any approved person (many check the role again inside)', mgmt: 'Management and Ops Head', 'public': 'anyone, before sign-in', sync: 'the sync key', splkey: 'the supplier reader\u2019s key', cskey: 'the customer-service key', tracking: 'the tracking key', sheet: 'the sheet scripts\u2019 key' };
+  var WHO = { any: 'any approved person (many check the role again inside)', mgmt: 'Management and Ops Head', 'public': 'anyone, before sign-in', sync: 'the sync key', splkey: 'the supplier reader\u2019s key', cskey: 'the customer-service key', tracking: 'the tracking key', sheet: 'the sheet scripts\u2019 key', aekey: 'the order door\u2019s key' };
   var CHAPTERS = [
     { key: 'rbRead', label: 'Start here: the rebuild guide', what: 'What is needed, the order to rebuild in with a check after each step, every key by name, how changes go live, the backups, and the money rules.' },
     { key: 'rbDb', label: 'The database', what: 'Every table with its exact columns and indexes, and whether the nightly copy to Google Sheets includes it.' },

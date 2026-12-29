@@ -7,9 +7,9 @@ const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i <
 const fn = name => { const m = new RegExp('^(async )?function ' + name + '\\(', 'm').exec(src); const one = src.slice(m.index, src.indexOf('\n', m.index)); return /\}\s*$/.test(one) ? one : src.slice(m.index, src.indexOf('\n}\n', m.index) + 3); };
 let n = 0; const fails = []; const ok = (c, m) => { n++; if (!c) fails.push(m); };
 const block = cut('const AE_ORDER_METHOD', '/* hourly, and normally one small read: an access token');
-const build = new Function('X', 'const { ebayAccessToken, returnsCfg, csAutoOrderRow, aePost, aeShip, aeCall, aeGate, aeRenew, aeApp, aeAudit, secret, fetch } = X;\n' +
+const build = new Function('X', 'const { ebayAccessToken, returnsCfg, csAutoOrderRow, aePost, aeShip, aeCall, aeGate, aeRenew, aeApp, aeAudit, aeTest, secret, fetch } = X;\n' +
   cut('/* AE-PURE-BEGIN */', '/* AE-PURE-END */') + ['aeB64', 'aeUnB64', 'aeSealKey', 'aeSeal', 'aePut', 'aeOpen', 'aeAccounts', 'csLineVariation'].map(fn).join('\n') +
-  "\nconst round2 = v => Math.round((Number(v) || 0) * 100) / 100, AE_API = '', AE_G = { n: 0 };\n" + block + '\nreturn { aeOrdPlan, aeOrdPlace, aeOrdCheck, aeOrdSettle, aeOrdAddress, aeOrdAnswer, aeOrdParams, aeOrdSums, aeOrdVerdict, aeOrdHold, aeOrdMove, aePut };');
+  "\nconst round2 = v => Math.round((Number(v) || 0) * 100) / 100, AE_API = '', AE_G = { n: 0 };\n" + block + '\nreturn { aeOrdPlan, aeOrdPlace, aeOrdCheck, aeOrdSettle, aeOrdAddress, aeOrdAnswer, aeOrdParams, aeOrdSums, aeOrdVerdict, aeOrdHold, aeOrdMove, aePut, aeDoor, aeDoorKeyOk, aeDoorKeySet, aeDoorHash };');
 const EB = '12-34567-89012', REAL = '1005000000000001', CAR = '1005000000000002';
 function world() {
   const kv = {}, sent = [], audit = [], W = { kv, sent, audit, real: 4.21, car: 120, stock: 50, sheet: { found: true, row: 14, tab: '29 December', aCol: 12, cCol: 11, ali: '', cost: '' }, pay: 'PAID', cancel: 'NONE_REQUESTED', street: '1 Test Road', lines: 1, qty: 1, fee: 1.99,
@@ -22,7 +22,7 @@ function world() {
     3079160000000001: { order_status: 'PLACE_ORDER_SUCCESS', user_order_amount: { amount: '4.28', currency_code: 'GBP' }, pay_timeout_second: '7200', child_order_list: { d: [{ product_id: Number(REAL), product_count: 1, actual_shipping_fee: { amount: '0.07' } }] } },
     3079160000000002: { order_status: 'PLACE_ORDER_SUCCESS', user_order_amount: { amount: '121.92', currency_code: 'GBP' }, child_order_list: { d: [{ product_id: Number(CAR), product_count: 1, actual_shipping_fee: { amount: '1.92' } }] } } };
   const sku = (price, id) => ({ sku_id: id, sku_attr: '14:' + id, offer_sale_price: String(price), sku_available_stock: W.stock, currency_code: 'GBP' });
-  const X = { secret: async () => 'k', ebayAccessToken: async () => 't', returnsCfg: async () => ({}), csAutoOrderRow: async (e, c, i, a, uk) => { W.uk = uk; return W.sheet; }, aeGate: async () => {}, aeRenew: async () => true, aeApp: async () => ({}), aeAudit: async (...a) => { audit.push(a); },
+  const X = { secret: async () => 'k', aeTest: async (e, p) => ({ product: { id: p.product }, delivery: [{ fee: 1.99 }], notes: [], raw: { all: 1 }, picture: p.picture, order: p.order }), ebayAccessToken: async () => 't', returnsCfg: async () => ({}), csAutoOrderRow: async (e, c, i, a, uk) => { W.uk = uk; return W.sheet; }, aeGate: async () => {}, aeRenew: async () => true, aeApp: async () => ({}), aeAudit: async (...a) => { audit.push(a); },
     aeShip: async () => ({ list: W.fee === null ? [] : [{ code: 'CAINIAO_FULFILLMENT_PRE', choice: true, fee: W.fee, over: 8 }] }),
     aeCall: async (e, m, p) => { if (/product/.test(m)) { const r = p.product_id === REAL; return { x_response: { result: { ae_item_base_info_dto: { product_id: p.product_id, subject: r ? 'Case' : 'Car', product_status_type: 'onSelling' }, ae_item_sku_info_dtos: { d: r ? [sku(W.real, '11'), sku(9, '12')] : [sku(W.car, '21')] } } } }; } return { x_response: { result: W.orders[JSON.parse(p.single_order_query).order_id] } }; },
     aePost: async (u, a, q, p) => { sent.push(p); await new Promise(r => setTimeout(r, 5)); if (W.answer === 'throw') throw new Error('gone'); return W.answer; },
@@ -87,6 +87,22 @@ const fresh = async over => { const W = Object.assign(world(), over); await W.re
   W = await fresh(); await plan(W); ok(W.uk === true, 'the order path asks for the UK day');
   const T = W.T, st = (o, ph) => ({ fullName: 'A B', primaryPhone: { phoneNumber: ph === undefined ? '07700900123' : ph }, contactAddress: Object.assign({ addressLine1: '1 Road ebayq1w2e3r', city: 'X', stateOrProvince: 'Kent', postalCode: 'ct1 1aa', countryCode: 'GB' }, o) });
   ok(T.aeOrdAddress(st()).to.address === '1 Road' && T.aeOrdAddress(st()).miss.length === 0, 'code at the end of a line'); ok(T.aeOrdAddress(st({}, '')).miss.length === 1, 'no phone'); ok(T.aeOrdAddress(st({ stateOrProvince: '' })).miss.length === 1 && T.aeOrdAddress(st({ stateOrProvince: '' }), 'Kent').miss.length === 0, 'county by hand'); ok(T.aeOrdAddress(st({ countryCode: 'JE' })).miss.length === 1, 'UK only');
+  /* the order door (29 Dec 2026): a key of its own, of which the Engine keeps only the SHA-256; it opens the order actions and nothing else */
+  W = await fresh(); const KEY = 'k'.repeat(48), H = await T.aeDoorHash(KEY);
+  ok(/^[0-9a-f]{64}$/.test(H) && H !== await T.aeDoorHash(KEY + 'x'), 'door: the hash');
+  ok(!await W.T.aeDoorKeyOk(W.env, KEY), 'door: no key set, shut');
+  ok(/SHA-256/.test(await err(W.T.aeDoorKeySet(W.env, { hash: KEY }, 'me'))) && !W.kv.ae_door_key, 'door: the key itself is never taken');
+  await W.T.aeDoorKeySet(W.env, { hash: H.toUpperCase() }, 'me');
+  ok(W.kv.ae_door_key === H && !JSON.stringify(W.kv).includes(KEY), 'door: only the hash is kept');
+  ok(await W.T.aeDoorKeyOk(W.env, KEY) && !await W.T.aeDoorKeyOk(W.env, KEY + 'x') && !await W.T.aeDoorKeyOk(W.env, '') && !await W.T.aeDoorKeyOk(W.env, H) && !await W.T.aeDoorKeyOk(W.env, 'short'), 'door: the right key opens, nothing else does');
+  let D = await W.T.aeDoor(W.env, Object.assign({ do: 'plan' }, ASK)); ok(D.ready && W.sent.length === 0, 'door: plan');
+  D = await W.T.aeDoor(W.env, { do: 'place', order_id: EB, plan_id: D.plan_id }); ok(D.placed && W.sent.length === 1, 'door: place, once');
+  D = await W.T.aeDoor(W.env, { do: 'check', order_id: EB }); ok(D.ok === true && D.real === '3079160000000001', 'door: check');
+  ok(/order-door/.test(JSON.stringify(W.audit)), 'door: it signs its own name');
+  D = await W.T.aeDoor(W.env, { do: 'read', product: REAL, picture: 'x', order: '1' }); ok(D.product.id === REAL && D.delivery[0].fee === 1.99 && !('raw' in D) && D.picture === undefined && D.order === undefined, 'door: read gives a product and its delivery only');
+  ok(/plan, place, check, settle or read/.test(await err(W.T.aeDoor(W.env, { do: 'aeForget' }))) && /plan, place/.test(await err(W.T.aeDoor(W.env, {}))), 'door: nothing else');
+  await W.T.aeDoorKeySet(W.env, { off: true }, 'me'); ok(!await W.T.aeDoorKeyOk(W.env, KEY) && !W.kv.ae_door_key, 'door: off shuts it');
+  ok(/aeDoor: \{ auth: 'aekey', fn/.test(src) && /route\.auth === 'aekey'\) \{[^}]*aeDoorKeyOk\(env, body\.key\)/.test(src) && /aeDoorKeySet: \{ auth: 'any', fn: async \(p, ctx\) => \{ if \(!aeCan\(ctx\.user\)\)/.test(src), 'door: the routes');
   /* the block itself: one sender, never paying; aeCall still reads only */
   const all = src.replace(/\/\*[\s\S]*?\*\//g, ''); ok((all.match(/aeOrdSend\(/g) || []).length === 2 && (all.match(/AE_ORDER_METHOD/g) || []).length === 2 && (all.match(/ds\.order\.create/g) || []).length === 1, 'one way out'); ok(!/afterpay|try_to_pay: 'true'/.test(all), 'no payment'); ok(!/order\.create/.test(cut('const AE_READS', '];')), 'aeCall reads only');
   const sh = fs.readFileSync(path.join(__dirname, '..', 'src', 'shell.html'), 'utf8'); for (const a of ['aeOrdPlan', 'aeOrdPlace', 'aeOrdCheck', 'aeOrdSettle']) { ok(new RegExp("ENGINE_WRITE_ACTIONS = \\[[^\\n]*'" + a + "'").test(sh), 'never re-sent: ' + a); ok(new RegExp(a + ": \\{ auth: 'any', fn: async \\(p, ctx\\) => \\{ if \\(!aeCan\\(ctx.user\\)\\) throw").test(src), 'Management only: ' + a); }

@@ -348,7 +348,7 @@ def markdown(B, depts, secs, chapters, contract):
         if j['e']: w('\neBay: `' + '`, `'.join(j['e'][:14]) + '`')
         w('')
     w('\n# Part D \u2014 The engine\u2019s %d actions\n' % len(E['actions']))
-    w('Every call is `POST {action, payload, idToken|session|key}`. Who may call: **any** = an approved, signed-in person (many then check the role inside) \u00b7 **mgmt** = Management or Ops Head \u00b7 **sync** = the sync key \u00b7 **splkey / cskey / tracking / sheet** = that one helper\u2019s own key \u00b7 **public** = nobody checked.\n')
+    w('Every call is `POST {action, payload, idToken|session|key}`. Who may call: **any** = an approved, signed-in person (many then check the role inside) \u00b7 **mgmt** = Management or Ops Head \u00b7 **sync** = the sync key \u00b7 **splkey / cskey / tracking / sheet / aekey** = that one helper\u2019s own key \u00b7 **public** = nobody checked.\n')
     for a in E['actions']:
         w('### %s\nWho: **%s**%s \u00b7 line %d%s' % (a['n'], a['auth'], (' (roles named in it: ' + ', '.join(a['roles']) + ')') if a['roles'] else '', a['l'], (' \u00b7 takes `' + '`, `'.join(a['in']) + '`') if a['in'] else ''))
         if a['c']: w('\n' + a['c'])

@@ -4028,3 +4028,17 @@ product with the real order; you process the given order numbers and rows".
 - **Fixed:** the row of an evening order was looked for on the Pakistan day (`orderDayTabCandidates`), but the books keep UK days: sales of 19:15 to 19:57
   UTC stood on "29 December". Only this path asks `csAutoOrderRow` for the UK day; the cancellation round that shares it is unchanged.
 - **Tests:** `aliorder-test.js` 96 of 96 (21 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-29 22:40 UTC · PC · AliExpress orders by hand without a browser: the order door
+
+- **Found:** the API does tell the two kinds of Choice item apart. A filler that ships free from 8 pounds carries `free_shipping_threshold` in the freight
+  answer and is tied to the product (two orders, 15 minutes, paid together). One that charges 1.99 whatever the basket holds carries none: the customer's
+  order stands alone with pennies of postage and its own time to pay. Four orders placed that way on the owner's word, all unpaid, all called payable by
+  `aeOrdCheck`. Every model car of the 25 Dec list is of the tied kind now; the owner's new list of 1:43 cars is of the right kind.
+- **Added** (owner: "I need no browser, fast engine route"): action `aeDoor` (auth `aekey`) takes `do: plan | place | check | settle | read` and runs the same
+  `aeOrdPlan`, `aeOrdPlace`, `aeOrdCheck`, `aeOrdSettle` and one product reading. Its key is made on the owner's PC by `scripts/aedoor.js newkey` and stays
+  there; the Engine keeps only its SHA-256 in `engine_config.ae_door_key`, handed over once by Management with `aeDoorKeySet` (`off: true` shuts it).
+  A wrong key is an ordinary `auth` refusal and counts toward the address lock like any other. Nothing about paying exists in it.
+- **Seen on the way:** a Northern Ireland address with the county "Co. Antrim" was refused by AliExpress ("Please enter a City"); `county: 'County Antrim'`
+  went through. The team buys the same orders at the same time: `aeOrdPlan` refused two that had been filled in the order book meanwhile, as it should.
+- **Tests:** `aliorder-test.js` 109 of 109 (13 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.

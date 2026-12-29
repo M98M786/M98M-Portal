@@ -553,6 +553,10 @@ export default {
            portal_config supplier_reader_key), never the sync key. It opens exactly three things: the list of supplier
            links due a read, filing what it read, and filing alternative suppliers it found. */
         if (!(await splKeyOk(env, body.key))) throw new AuthError('auth');
+      } else if (route.auth === 'aekey') {
+        /* AliExpress orders by hand without a browser (29 Dec 2026): the owner's PC has its own key, of which the Engine keeps
+           only the SHA-256 (engine_config ae_door_key), never the sync key. It opens exactly one action, aeDoor. */
+        if (!(await aeDoorKeyOk(env, body.key))) throw new AuthError('auth');
       } else if (route.auth === 'sheet') {
         /* Order books' tracking hand-in (29 Nov 2026): their own key (SHEET_TRACKING_KEY secret or portal_config
            sheet_tracking_key), never the sync key. The key opens exactly one thing: handing in a tracking number
@@ -2243,6 +2247,39 @@ async function aeOrdSettle(env, p, who) {
   if (!await aeOrdMove(env, id, h.raw, Object.assign({}, rec, { state: ids.length ? 'placed' : 'refused', ids, say: 'settled by hand' }))) throw new Error('SAY: the record moved: look again');
   await aeAudit(env, who, 'ALIEXPRESS_ORDER', id, 'settled by hand: ' + (ids.join(', ') || 'nothing on AliExpress'));
   return { order_id: id, state: ids.length ? 'placed' : 'refused', ali: ids };
+}
+
+/* ---- the order door (29 Dec 2026, owner: "I need no browser, fast engine route") ----
+   The order actions above, and the one reading they need, for a caller that holds the door's own key instead of a signed-in
+   Management browser. The key is made on the owner's PC and stays there: Management hands the Engine only its SHA-256
+   (aeDoorKeySet), so nobody who reads the database can use the door. It opens nothing else, and it cannot pay. */
+async function aeDoorHash(key) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ae-door:' + String(key)));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function aeDoorKeyOk(env, key) {
+  const k = String(key || ''); if (k.length < 40 || k.length > 200) return false;
+  const r = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_door_key').first(), want = String((r && r.v) || '');
+  if (!/^[0-9a-f]{64}$/.test(want)) return false;
+  const got = await aeDoorHash(k); let d = 0; for (let i = 0; i < 64; i++) d |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  return d === 0;
+}
+async function aeDoorKeySet(env, p, who) {
+  if (p.off === true) { await env.DB.prepare('DELETE FROM engine_config WHERE k = ?1').bind('ae_door_key').run(); await aeAudit(env, who, 'ALIEXPRESS_DOOR', 'key', 'the order door is shut'); return { set: false }; }
+  const h = String(p.hash || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(h)) throw new Error('SAY: give the SHA-256 of the key as the PC command prints it (64 letters and digits), never the key itself');
+  await env.DB.prepare('INSERT INTO engine_config (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2').bind('ae_door_key', h).run();
+  await aeAudit(env, who, 'ALIEXPRESS_DOOR', 'key', 'a new key opens the order door');
+  return { set: true };
+}
+async function aeDoor(env, p) {
+  const what = String(p.do || ''), who = 'order-door';
+  if (what === 'plan') return aeOrdPlan(env, p, who);
+  if (what === 'place') return aeOrdPlace(env, p, who);
+  if (what === 'check') return aeOrdCheck(env, p);
+  if (what === 'settle') return aeOrdSettle(env, p, who);
+  if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a
@@ -59040,6 +59077,8 @@ const ROUTES = {
   aeOrdPlace: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeOrdPlace(ctx.env, p || {}, ctx.email); } },
   aeOrdCheck: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeOrdCheck(ctx.env, p || {}); } },
   aeOrdSettle: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeOrdSettle(ctx.env, p || {}, ctx.email); } },
+  aeDoor: { auth: 'aekey', fn: async (p, ctx) => await aeDoor(ctx.env, p || {}) },
+  aeDoorKeySet: { auth: 'any', fn: async (p, ctx) => { if (!aeCan(ctx.user)) throw new AuthError('auth'); return await aeDoorKeySet(ctx.env, p || {}, ctx.email); } },
   aeLive: { auth: 'any', fn: async (p, ctx) => await aeLive(ctx.env, p || {}) },
   huntSuppliers: {
     auth: 'any', fn: async (p, ctx) => {
