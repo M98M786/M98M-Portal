@@ -2,7 +2,8 @@
  * 28 Dec 2026 (owner: the AliExpress API is approved, "integrate it with the portal").
  * Three steps on one page: the App Secret is stored once (it goes straight to the Engine, which seals it and never
  * sends it back), each AliExpress buying account is authorised by the person who can sign in to it, and a test box
- * reads one product and one order. The page only reads from AliExpress; nothing here can place an order.
+ * reads one product and one order. The page only reads from AliExpress; it has no button that places an order
+ * (orders by hand, Method 1: aeOrdPlan / aeOrdPlace / aeOrdCheck / aeOrdSettle in the Engine, 29 Dec 2026).
  * AliExpress comes back to the portal's front address with ?code=…; src/shell.html lifts the code out of the address at
  * once, keeps it for this tab only and opens this page, which hands it to the Engine.
  * Engine: aeStatus · aeKeysSave · aeConnectUrl · aeConnectFinish · aeForget · aeTest. */
@@ -93,7 +94,7 @@
     } else { h += '<div class="ac-t">Opens when an account is connected.</div>'; }
     h += '</div>' +
       '<details class="ac-i"><summary>\u24d8 Rules of this page</summary><ul>' +
-      '<li>The portal only reads from AliExpress: product, UK delivery, order and tracking. It cannot place, pay, change or cancel an order.</li>' +
+      '<li>The portal only reads from AliExpress: product, UK delivery, order and tracking. Nothing on this page places an order. Management can have one order at a time placed by hand, unpaid; nothing is ever paid, changed or cancelled from the portal.</li>' +
       '<li>The App Secret and every account\u2019s permission are stored sealed in the Engine. No page shows them again.</li>' +
       '<li>AliExpress lets an account stay connected for 60 days from the day you press Authorise. The Engine rings Management 7 days before that ends, and again on the last day.</li>' +
       '<li>In between, the Engine renews the connection by itself.</li>' +

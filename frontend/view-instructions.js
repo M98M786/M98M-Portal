@@ -838,7 +838,7 @@
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
       ] },
 
-    { key: 'aliConnect', label: 'AliExpress connection', checked: '28 Dec 2026',
+    { key: 'aliConnect', label: 'AliExpress connection', checked: '29 Dec 2026',
       what: 'The portal\u2019s own door to AliExpress, through the company\u2019s approved AliExpress app. The App Secret is stored once, each buying account is authorised once every 60 days, and a test box reads one product and one order.',
       who: 'Management', source: 'AliExpress Open Platform, read live',
       flow: [
@@ -852,10 +852,19 @@
       ],
       bullets: [
         { h: 'What it may do', items: [
-          '<b>Reads only</b>: a product, its delivery to the UK, an order, its tracking. The Engine refuses any other AliExpress call, so no order can be placed, paid, changed or cancelled from here.',
+          '<b>Everything that runs by itself only reads</b>: a product, its delivery to the UK, an order, its tracking. Nothing is ever paid, changed or cancelled from here.',
+          '<b>One order at a time can be placed by hand, unpaid</b> (29 December, see below). No job and no button does it by itself.',
           'An order can be read only through the AliExpress account that <b>placed</b> it, so every account the team buys with has to be connected.',
           'The App Secret and the permissions are stored <b>sealed</b> in the Engine\u2019s own settings table. They are in no backup and no page shows them.',
           '<b>Remove</b> deletes the permission from the portal; the AliExpress account itself is not touched.' ] },
+        { h: 'Orders placed by hand, Method 1 (29 December)', items: [
+          'For the eBay orders and rows the owner names: the customer\u2019s product and one model car go into one AliExpress order, so the \u00a31.99 delivery is shared by price. Management only, one order a press.',
+          '<b>Plan</b> reads eBay, the order book row, the product and the car, and shows customer, option, quantity, price and expected total. It orders nothing.',
+          'It refuses when: the row is filled or is not the row named; the eBay order is unpaid, cancelled, dispatched or has more than one line; a part of the address is missing; an option is not chosen or not in stock; the product comes to \u00a38 or more; the car is under \u00a370; the basket is over \u00a3134.50.',
+          'AliExpress tells the portal the same words for every Choice item, so a person must see <b>Shipping: \u00a31.99</b> on the car\u2019s own page.',
+          '<b>Place</b> reads all of it again and orders only if nothing moved, within 30 minutes of the plan. The order is <b>unpaid</b>; the owner pays the customer\u2019s order on AliExpress and leaves the car\u2019s to run out.',
+          '<b>Check</b> says which number is the customer\u2019s, its postage, and whether it may be paid. No postage, a different total, or both products in one order means: do not pay.',
+          'One eBay order can be placed once. If AliExpress\u2019s answer is lost, the order is locked until a person has looked under To pay on AliExpress.' ] },
         { h: 'Where its data stands in the portal', items: [
           '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
           'One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.',

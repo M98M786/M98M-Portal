@@ -63,6 +63,7 @@ Do not start a step until the check at the end of the one before it passes.
 | Database, `accounts`, column `oauth_ref` | one refresh token per selling account | permission to act for that account | eBay consent, Account health |
 | Database, `engine_config` | `ebay_sign_key` | the signature eBay's Finances service demands | the Engine makes its own |
 | Database, `engine_config` | `ae_app`, `ae_acct:<id>` | the AliExpress app's key and secret, and one permission per AliExpress buying account. Sealed with a key made from `SYNC_KEY`: a new `SYNC_KEY` means entering them again. Not in any backup | openservice.aliexpress.com, App Overview; then Connect on the AliExpress connection page. Each account must be connected again every 60 days |
+| Database, `engine_config` | `ae_ord:<eBay order>` | one sealed record per AliExpress order placed by hand (state, plan, AliExpress numbers): it stops an order being placed twice. Not in any backup | nowhere: after a loss look on AliExpress before ordering again |
 | Database, `engine_config` | `abb_app`, `abb_acct:<id>` | the Alibaba.com app's key and secret, and the buyer account's permission. Sealed with the same key made from `SYNC_KEY`. Not in any backup | openapi.alibaba.com, App Overview; then Connect on the Alibaba connection page. While the app stands on Test the account must be connected again every 7 days |
 | Script Properties | `ENGINE_SYNC_KEY` | the same value as `SYNC_KEY` | copied |
 | Script Properties | `ANTHROPIC_API_KEY` | the AI audit and drafting | console.anthropic.com |

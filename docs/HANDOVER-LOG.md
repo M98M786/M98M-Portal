@@ -3977,3 +3977,18 @@ title"; "on every page show an update column: that the updates run smoothly, whe
 - **Schema:** `2026-12-29.1`, `439-be4fae89`, short step from `2026-12-28.6` (8 ALTERs). **Crons:** unchanged (38).
 - **Tests:** the engine test suite has two new checks and one changed pin; it runs on macOS only and was not run here. Run here: the scratch sets
   (242 on page updates, 17 on the AliExpress reading, the earlier sets), `node --check`, `adtool-sqlcheck.py`.
+
+## 2026-12-29 19:10 UTC · PC · AliExpress orders by hand, Method 1 (live)
+
+Owner: "write the path that can process orders, but not an automated system: one car, high priced, with the shipping fee, and one
+product with the real order; you process the given order numbers and rows".
+
+- **Engine:** `aeOrdPlan`, `aeOrdPlace`, `aeOrdCheck`, `aeOrdSettle` (Management only, one eBay order a press; no cron and no page button).
+  `aliexpress.ds.order.create` goes out only through `aeOrdSend`, once, with `try_to_pay` false. `aeCall` still refuses anything but reads.
+- **Never twice:** one sealed record per eBay order (`engine_config` `ae_ord:<order>`), moved on by compare-and-swap; a lost answer locks the order
+  until `aeOrdSettle`. The four actions stand on the shell's write list, because the shell sends an Engine-only read a second time after a timeout.
+- **Read live today:** two model cars answer the freight call with the same words as any Choice item (1.99, free from 8.00), so the API cannot tell
+  whether a car counts to the free delivery. A person must see "Shipping: 1.99" on the car's page (`car_tag`).
+- **Schema and crons:** unchanged. **Tests:** `node scripts/aliorder-test.js` 72 of 72; `adtool-sqlcheck.py` clean; build passes. `adtool-test.js` not run here.
+- **Open:** no order was placed. Unproven until the first real one: that AliExpress splits the 1.99 by price for an order made through the API,
+  that it makes two separate orders, and that the customer's order outlives the car's.
