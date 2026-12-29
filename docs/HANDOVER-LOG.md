@@ -4042,3 +4042,17 @@ product with the real order; you process the given order numbers and rows".
 - **Seen on the way:** a Northern Ireland address with the county "Co. Antrim" was refused by AliExpress ("Please enter a City"); `county: 'County Antrim'`
   went through. The team buys the same orders at the same time: `aeOrdPlan` refused two that had been filled in the order book meanwhile, as it should.
 - **Tests:** `aliorder-test.js` 109 of 109 (13 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-29 23:40 UTC · PC · AliExpress orders: the filler pool and the batch call
+
+- **Why** (owner): the goal is a live order agent for every order of the day (300 to 400), through the Engine without a browser, kept in shadow
+  until he switches it on; payment stays his. This entry is its first two parts. Shadow mode (the day's orders listed and planned by themselves) is not built.
+- **Added, all behind the order door (`aeDoor`, auth `aekey`):** `fill_add` / `fill_list` / `fill_drop` / `find` keep `engine_config.ae_fill`, the cars the
+  Engine itself read as Choice, 1.99 with no free-from amount, 70 to 124.50 pounds, in stock. `batch` takes up to 6 eBay orders (3 side by side): the least
+  recently used fit car each, `aeOrdPlan` then, only with `place: true`, `aeOrdPlace`. `checks` reads up to 12 back. `scripts/aedoor.js` got
+  `batch`, `checks`, `fill`, `pool`, which cut a long list into those portions.
+- **Rules that changed:** a plan now refuses a car whose freight answer names a free-from amount ("ties it to the product"); the marked test order is the
+  one exception. In a batch the pool's reading stands for the person's `car_tag`, and the option is taken from eBay's variation words only when all of them
+  name exactly one option (no guess: "Purple" against "Plum" and "Dark Purple" stops). A plan by hand is as before. `Co.` in a county is sent as `County`.
+- **Not changed:** unpaid always (`try_to_pay "false"`), once per eBay order, no clock calls any of it, no schema or cron change.
+- **Tests:** `aliorder-test.js` 133 of 133 (24 new, written first). The macOS-only engine test suite was not run here.

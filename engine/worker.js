@@ -2046,7 +2046,7 @@ function aeOrdAddress(st, county, nation) {
   let ph = String(((st && st.primaryPhone) || {}).phoneNumber || '').replace(/\D/g, '').replace(/^00/, '');
   if (/^44\d{9,11}$/.test(ph)) ph = ph.slice(2); ph = ph.replace(/^0+/, '');
   let a1 = line(a.addressLine1), a2 = line(a.addressLine2); if (!a1 && a2) { a1 = a2; a2 = ''; }
-  const zip = T(a.postalCode, 12).toUpperCase(), name = T(st && st.fullName, 100), town = T(a.city, 80), city = T(county, 80) || T(a.stateOrProvince, 80), province = T(nation, 30) || aeOrdNation(zip);
+  const zip = T(a.postalCode, 12).toUpperCase(), name = T(st && st.fullName, 100), town = T(a.city, 80), city = (T(county, 80) || T(a.stateOrProvince, 80)).replace(/^Co\.?\s+(?=\S)/i, 'County '), province = T(nation, 30) || aeOrdNation(zip);
   if (String(a.countryCode || '') !== 'GB') miss.push('the address is not in the United Kingdom');
   if (!name) miss.push('no name'); if (!a1) miss.push('no street'); if (!town) miss.push('no town');
   if (!city) miss.push('eBay gives no county: say it with `county`');
@@ -2077,6 +2077,9 @@ function aeOrdStops(x) {
     if (!l.way) no.push(who + ': no Choice delivery to the UK');
     else if (x.alone) { if (typeof l.way.fee !== 'number') no.push(who + ': AliExpress did not say the postage'); }
     else if (aePence(l.way.fee) !== aePence(AE_M1.fee)) no.push(who + ': its delivery is £' + l.way.fee + ', not £' + AE_M1.fee);
+    /* 29 Dec 2026, read on four orders: a car that AliExpress ships free from an amount is paid together with the product (one 15-minute
+       window for both); one that names no such amount stands apart. The freight answer says which. */
+    else if (l === C && l.way.over > 0 && !x.free_car_test) no.push('car: it ships free from £' + l.way.over + ', which ties it to the product (the two are then paid together): take one that charges £' + AE_M1.fee + ' whatever the basket holds');
   }
   if (R && C && R.pid === C.pid) no.push('the car and the product are the same listing');
   /* free_car_test (29 Dec 2026, owner: "Run the truck test"): every car then shipped free; one unpaid order to see whether the API ties
@@ -2166,11 +2169,21 @@ async function aeOrdAccount(env, id) {
   return a;
 }
 /* one line of the basket, read afresh */
-async function aeOrdLine(env, a, link, skuId) {
+/* the option the buyer chose, found by their own words: every word of eBay's variation and nothing else, in any order. One match or
+   none: no guess. Only the batch asks for it (ask.pick); a plan by hand names the option itself. */
+function aeOrdPickSku(vari, options) {
+  const words = t => [...new Set(String(t || '').toLowerCase().split(/[^a-z0-9.]+/).filter(w => w && w !== 'for'))].sort().join(' ');
+  const want = words(String(vari || '').replace(/^\[|\]$/g, '').split(',').map(x => x.slice(x.indexOf(':') + 1)).join(' ')); if (!want) return '';
+  const hit = (options || []).filter(o => words(o.name) === want);
+  return hit.length === 1 ? String(hit[0].sku_id) : '';
+}
+async function aeOrdWay(env, a, pid, skuId) { const s = await aeShip(env, a, pid, skuId); return (s.list || []).filter(o => o.choice && o.code).sort((x, y) => x.fee - y.fee)[0] || null; }
+async function aeOrdLine(env, a, link, skuId, vari) {
   const pid = aePid(link); if (!pid) return { pid: '', exists: false, sku: null, way: null, options: [] };
   const j = aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a)), p = aeProductOf(j), options = aeOrdSkus(j);
   const l = { pid, title: p.title, exists: !!p.title && !/off|delete|sold_out/i.test(p.state.replace('onSelling', '')), options, sku: options.find(s => s.sku_id === String(skuId || '')) || (!skuId && options.length === 1 ? options[0] : null), way: null };
-  if (l.exists && l.sku) { const s = await aeShip(env, a, pid, l.sku.sku_id); l.way = (s.list || []).filter(o => o.choice && o.code).sort((x, y) => x.fee - y.fee)[0] || null; }
+  if (!l.sku && !skuId && vari) { const id = aeOrdPickSku(vari, options); if (id) { l.sku = options.find(s => s.sku_id === id); l.picked = true; } }
+  if (l.exists && l.sku) l.way = await aeOrdWay(env, a, pid, l.sku.sku_id);
   return l;
 }
 /* everything about one order as it stands this minute. ask = { order_id, row, link, sku_id, car, car_sku_id, car_tag, alone, county, nation, acct } */
@@ -2183,19 +2196,23 @@ async function aeOrdLook(env, ask) {
   const od = await er.json(), lines = od.lineItems || [], li = lines[0] || {}, item = String(li.legacyItemId || (o && o.item_id) || ''), qty = Number(li.quantity) || 0;
   const sheet = await csAutoOrderRow(env, await returnsCfg(env), id, account, true), alone = ask.alone === true;
   const sup = item ? await env.DB.prepare('SELECT s1, s2, s3 FROM sourcing WHERE item_id = ?1').bind(item).first() : null, links = sup ? [sup.s1, sup.s2, sup.s3].filter(Boolean).map(String) : [];
-  const real = await aeOrdLine(env, a, ask.link || links[0] || '', ask.sku_id), car = alone ? null : await aeOrdLine(env, a, ask.car || '', ask.car_sku_id);
+  const vari = csLineVariation(od, item) || String((o && o.variation) || '');
+  const real = await aeOrdLine(env, a, ask.link || links[0] || '', ask.sku_id, ask.pick === true ? vari : ''), car = alone ? null : await aeOrdLine(env, a, ask.car || '', ask.car_sku_id);
   const addr = aeOrdAddress((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo, ask.county, ask.nation);
   const x = { sheet, ebay: { pay: String(od.orderPaymentStatus || ''), cancel: String((od.cancelStatus || {}).cancelState || ''), sent: String(od.orderFulfillmentStatus || ''), lines: lines.length }, addr, real, car, qty, alone, car_tag: ask.car_tag === true, free_car_test: ask.free_car_test === true, want_row: Number(ask.row) || 0 };
   const stops = aeOrdStops(x), sums = !real.sku || !qty ? null : alone ? aeOrdAlone(real.sku.price, qty, real.way) : car.sku ? aeOrdSums(real.sku.price, qty, car.sku.price) : null;
   const face = l => ({ pid: l.pid, title: l.title || '', option: l.sku ? l.sku.name : '', sku_id: l.sku ? l.sku.sku_id : '', price: l.sku ? l.sku.price : null, stock: l.sku ? l.sku.stock : null, options: l.sku ? undefined : l.options.slice(0, 80).map(s => ({ sku_id: s.sku_id, name: s.name, price: s.price, stock: s.stock })) });
-  const show = { order_id: id, account, book: { tab: sheet.tab || '', row: sheet.row || 0 }, bought: String(li.title || '').slice(0, 160), variation: csLineVariation(od, item) || String((o && o.variation) || ''), qty, address: addr.to, links, product: face(real), car: alone ? null : face(car), sums,
+  const show = { order_id: id, account, book: { tab: sheet.tab || '', row: sheet.row || 0 }, bought: String(li.title || '').slice(0, 160), variation: vari, picked: real.picked === true, qty, address: addr.to, links, product: face(real), car: alone ? null : face(car), sums,
     left: sums && o && Number(o.sold) > 0 && Number(o.ebay_fees) > 0 ? round2(Number(o.sold) - Number(o.ebay_fees) - sums.expect) : null, buys_with: a.label };
   /* what must be the same when it is placed: who gets what, at which price */
   const mark = stops.length ? '' : JSON.stringify([id, a.id, addr.to, real.pid, real.sku.attr, aePence(real.sku.price), real.way.code, qty].concat(alone ? ['alone', aePence(sums.expect)] : [car.pid, car.sku.attr, aePence(car.sku.price), car.way.code]));
   return { id, a, real, car, qty, to: addr.to, stops, show, sums, mark };
 }
-async function aeOrdPlan(env, p, who) {
+async function aeOrdPlan(env, p, who, auto) {
   const ask = {}; for (const k of ['order_id', 'row', 'link', 'sku_id', 'car', 'car_sku_id', 'car_tag', 'alone', 'free_car_test', 'county', 'nation', 'acct']) if (p[k] !== undefined && p[k] !== '') ask[k] = p[k];
+  /* the batch: its car comes from the pool, where the Engine's own reading stands for the person's look (car_tag), and the option is
+     taken from the buyer's words when they name exactly one */
+  if (auto === true) { ask.car_tag = true; ask.pick = true; delete ask.alone; delete ask.free_car_test; }
   if (ask.alone === true && (ask.car || ask.free_car_test)) throw new Error('SAY: say a car or alone, not both');
   const id = aeOrdNo(ask.order_id), h = await aeOrdHold(env, id);
   if (h.rec && !['planned', 'refused', 'ended'].includes(h.rec.state)) throw new Error('SAY: this order is already ' + h.rec.state + ' on AliExpress' + (h.rec.ids && h.rec.ids.length ? ' (' + h.rec.ids.join(', ') + ')' : '') + (h.rec.state === 'placed' ? ': check it with aeOrdCheck' : ': settle it first with aeOrdSettle'));
@@ -2249,6 +2266,130 @@ async function aeOrdSettle(env, p, who) {
   return { order_id: id, state: ids.length ? 'placed' : 'refused', ali: ids };
 }
 
+/* ---- the filler pool and the batch (29 Dec 2026, owner: "one call that fills in a good many orders and places them", "keep finding
+   the 1.99 items") ----
+   The pool is the list of cars the Engine itself has read as the right kind: Choice, £1.99 whatever the basket holds, £70 to £124.50,
+   in stock. engine_config 'ae_fill', plain (products only, nobody's data). A car that reads otherwise when an order is planned is set
+   aside with the reason and the next one is taken. The batch is aeOrdPlan and aeOrdPlace in a row for a few orders: the same checks,
+   the same once-only record, unpaid. It plans only, unless place: true is said. */
+const AE_FILL = { max: AE_M1.basket_max - AE_M1.fee - AE_M1.free_from, add: 8, keep: 400, batch: 6, at_once: 3 };
+function aeFillWhy(l) {
+  if (!l || !l.exists) return 'not on AliExpress, or not on sale';
+  if (!l.sku) return 'no option between £' + AE_M1.car_min + ' and £' + AE_FILL.max.toFixed(2) + ' in stock';
+  if (!(l.sku.price > 0) || l.sku.cur !== 'GBP') return 'no price in pounds';
+  if (l.sku.price < AE_M1.car_min) return '£' + l.sku.price.toFixed(2) + ' is under £' + AE_M1.car_min;
+  if (l.sku.price > AE_FILL.max) return '£' + l.sku.price.toFixed(2) + ' is over £' + AE_FILL.max.toFixed(2);
+  if (!(l.sku.stock >= 1)) return 'no stock';
+  if (!l.way) return 'no Choice delivery to the UK';
+  if (aePence(l.way.fee) !== aePence(AE_M1.fee)) return 'its delivery is £' + l.way.fee + ', not £' + AE_M1.fee;
+  if (l.way.over > 0) return 'it ships free from £' + l.way.over + ': tied to the product';
+  return '';
+}
+async function aeFillGet(env) {
+  const r = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_fill').first(), raw = r && r.v ? String(r.v) : null;
+  let items = []; try { items = (JSON.parse(raw || '{}').items || []).filter(i => i && i.pid); } catch (e) { items = []; }
+  return { raw, items };
+}
+/* change the pool, whoever else writes it meanwhile: read, change, write only if nobody wrote in between */
+async function aeFillChange(env, change) {
+  for (let t = 0; t < 4; t++) {
+    const g = await aeFillGet(env), items = change(g.items.map(i => Object.assign({}, i))).slice(-AE_FILL.keep), v = JSON.stringify({ items });
+    const r = g.raw === null ? await env.DB.prepare('INSERT INTO engine_config (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO NOTHING').bind('ae_fill', v).run()
+      : await env.DB.prepare('UPDATE engine_config SET v = ?2 WHERE k = ?1 AND v = ?3').bind('ae_fill', v, g.raw).run();
+    if (r && r.meta && Number(r.meta.changes) === 1) return items;
+  }
+  throw new Error('SAY: the filler pool is being written by another call: try again');
+}
+const aeFillFit = items => items.filter(i => !i.bad).sort((x, y) => String(x.last || '') < String(y.last || '') ? -1 : String(x.last || '') > String(y.last || '') ? 1 : (x.n || 0) - (y.n || 0));
+async function aeFillAdd(env, p, who) {
+  const pids = [...new Set((Array.isArray(p.products) ? p.products : []).map(aePid).filter(Boolean))];
+  if (!pids.length || pids.length > AE_FILL.add) throw new Error('SAY: give products: 1 to ' + AE_FILL.add + ' AliExpress links or numbers');
+  const a = await aeOrdAccount(env, p.acct), added = [], refused = [], now = new Date().toISOString();
+  for (const pid of pids) {
+    try {
+      const l = await aeOrdLine(env, a, pid, '');
+      if (l.exists && !l.sku) { const s = l.options.find(o => o.stock >= 1 && o.cur === 'GBP' && o.price >= AE_M1.car_min && o.price <= AE_FILL.max); if (s) { l.sku = s; l.way = await aeOrdWay(env, a, pid, s.sku_id); } }
+      const why = aeFillWhy(l);
+      if (why) refused.push({ pid, why }); else added.push({ pid, sku: l.sku.sku_id, price: l.sku.price, stock: l.sku.stock, title: String(l.title || '').slice(0, 60), read: now });
+    } catch (e) { refused.push({ pid, why: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 160) }); }
+  }
+  /* a car read as unfit stays in the list with the reason, so a look at the pool says why it is not taken */
+  const items = await aeFillChange(env, list => {
+    for (const x of added) { const i = list.find(y => y.pid === x.pid); if (i) { Object.assign(i, x); delete i.bad; delete i.bad_at; } else list.push(Object.assign({ n: 0, last: '', added: now }, x)); }
+    for (const x of refused) { const i = list.find(y => y.pid === x.pid); if (i) { i.bad = x.why; i.bad_at = now; } }
+    return list;
+  });
+  if (added.length) await aeAudit(env, who, 'ALIEXPRESS_FILLERS', 'pool', added.length + ' read as fit, ' + items.filter(i => !i.bad).length + ' fit of ' + items.length);
+  return { added, refused, pool: items.length, fit: items.filter(i => !i.bad).length };
+}
+async function aeFillList(env) { const items = (await aeFillGet(env)).items; return { n: items.length, fit: items.filter(i => !i.bad).length, items }; }
+async function aeFillDrop(env, p, who) {
+  const pid = aePid(p.pid); if (!pid) throw new Error('SAY: give pid, the product to take out of the pool');
+  const items = await aeFillChange(env, list => list.filter(i => i.pid !== pid)); await aeAudit(env, who, 'ALIEXPRESS_FILLERS', pid, 'taken out of the pool');
+  return { pool: items.length, fit: items.filter(i => !i.bad).length };
+}
+/* candidates for the pool: what AliExpress sees in the photo of a known good car, inside the price band and not in the pool yet.
+   Nothing is added here: fill_add reads each one and keeps only the right kind. */
+async function aeFillFind(env, p) {
+  if (!/^https:\/\//.test(String(p.picture || ''))) throw new Error('SAY: give picture, the https address of a photo of a car that works');
+  const have = new Set((await aeFillGet(env)).items.map(i => i.pid)), seen = new Set(), found = [];
+  for (const x of await aeFindPic(env, String(p.picture), p.kind === 'same' ? 'same' : 'similar', {})) {
+    if (!x.pid || seen.has(x.pid) || have.has(x.pid) || x.cur !== 'GBP' || !(x.price >= AE_M1.car_min && x.price <= AE_FILL.max)) continue;
+    seen.add(x.pid); found.push({ pid: x.pid, price: x.price, title: String(x.title || '').slice(0, 60), img: x.img || '' });
+  }
+  return { found };
+}
+/* a few at a time, side by side */
+async function aeSome(list, n, fn) {
+  const out = new Array(list.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k], k); } }));
+  return out;
+}
+async function aeOrdBatch(env, p, who) {
+  const list = Array.isArray(p.orders) ? p.orders.map(o => (o && typeof o === 'object' ? o : { order_id: o })) : [];
+  if (!list.length) throw new Error('SAY: give orders: a list of eBay order numbers, each alone or as { order_id, sku_id, link, county, nation, row }');
+  if (list.length > AE_FILL.batch) throw new Error('SAY: at most ' + AE_FILL.batch + ' orders in one call');
+  const place = p.place === true, fit = aeFillFit((await aeFillGet(env)).items), busy = new Set(), marks = {};
+  const take = () => { const f = fit.find(i => !busy.has(i.pid) && !(marks[i.pid] && marks[i.pid].bad)); if (f) busy.add(f.pid); return f || null; };
+  const say = e => String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 300);
+  const orders = await aeSome(list, AE_FILL.at_once, async o => {
+    const out = { order_id: String(o.order_id || '') }, ask = { acct: o.acct || p.acct }; for (const k of ['order_id', 'row', 'link', 'sku_id', 'county', 'nation']) ask[k] = o[k];
+    for (let t = 0; t < 3; t++) {
+      const f = take(); if (!f) break;
+      let used = false;
+      try {
+        const P = await aeOrdPlan(env, Object.assign({}, ask, { car: f.pid, car_sku_id: f.sku }), who, true), s = P.plan;
+        out.plan = { account: s.account, tab: s.book.tab, row: s.book.row, bought: s.bought, variation: s.variation, qty: s.qty, pid: s.product.pid, opt: s.product.option, picked: s.picked, price: s.product.price, filler: f.pid, filler_price: s.car ? s.car.price : null, sums: s.sums, left: s.left };
+        if (!P.ready) {
+          const car = P.stops.filter(x => /^(car:|the car )/.test(x)), own = P.stops.filter(x => car.indexOf(x) < 0);
+          if (car.length) marks[f.pid] = { bad: car[0] };
+          if (car.length && !own.length) continue;
+          out.state = 'stopped'; out.stops = own; if (s.product.options) out.options = s.product.options; return out;
+        }
+        if (!place) { out.state = 'planned'; out.plan_id = P.plan_id; return out; }
+        const R = await aeOrdPlace(env, { order_id: ask.order_id, plan_id: P.plan_id }, who);
+        out.state = R.placed ? 'placed' : R.state === 'planned' ? 'stopped' : R.state; out.ali = R.ali || []; if (R.say) out.say = R.say; if (R.stops) out.stops = R.stops; if (R.next) out.next = R.next;
+        if (R.placed) { used = true; marks[f.pid] = { used: true }; }
+        return out;
+      } catch (e) { out.state = 'error'; out.err = say(e); return out; }
+      finally { if (!used) busy.delete(f.pid); }
+    }
+    out.state = 'no filler'; out.err = 'the pool has no fit car left: add some (fill_add)'; return out;
+  });
+  if (Object.keys(marks).length) {
+    const now = new Date().toISOString();
+    await aeFillChange(env, items => { for (const i of items) { const m = marks[i.pid]; if (!m) continue; if (m.bad) { i.bad = m.bad; i.bad_at = now; } else { i.n = (i.n || 0) + 1; i.last = now; } } return items; });
+  }
+  return { place, placed: orders.filter(o => o.state === 'placed').length, planned: orders.filter(o => o.state === 'planned').length, orders, next: place ? 'checks, then the owner pays each customer\'s order on AliExpress; never a car\'s' : 'nothing was ordered: say place: true to order these, unpaid' };
+}
+async function aeOrdChecks(env, p) {
+  const ids = (Array.isArray(p.orders) ? p.orders : []).map(String); if (!ids.length || ids.length > 12) throw new Error('SAY: give orders: 1 to 12 eBay order numbers');
+  const orders = await aeSome(ids, AE_FILL.at_once, async id => {
+    try { const c = await aeOrdCheck(env, { order_id: id }); return { order_id: c.order_id, ok: c.ok, real: c.real, car: c.car, total: c.total, ship: c.ship, expect: c.expect, pay_by: c.pay_by, status: c.status, notes: c.notes }; }
+    catch (e) { return { order_id: id, err: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 300) }; }
+  });
+  return { orders, pay: orders.filter(o => o.ok === true).map(o => ({ order_id: o.order_id, ali: o.real, total: o.total })) };
+}
 /* ---- the order door (29 Dec 2026, owner: "I need no browser, fast engine route") ----
    The order actions above, and the one reading they need, for a caller that holds the door's own key instead of a signed-in
    Management browser. The key is made on the owner's PC and stays there: Management hands the Engine only its SHA-256
@@ -2278,8 +2419,14 @@ async function aeDoor(env, p) {
   if (what === 'place') return aeOrdPlace(env, p, who);
   if (what === 'check') return aeOrdCheck(env, p);
   if (what === 'settle') return aeOrdSettle(env, p, who);
+  if (what === 'batch') return aeOrdBatch(env, p, who);
+  if (what === 'checks') return aeOrdChecks(env, p);
+  if (what === 'fill_add') return aeFillAdd(env, p, who);
+  if (what === 'fill_list') return aeFillList(env);
+  if (what === 'fill_drop') return aeFillDrop(env, p, who);
+  if (what === 'find') return aeFillFind(env, p);
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks; fill_add, fill_list, fill_drop, find');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a
