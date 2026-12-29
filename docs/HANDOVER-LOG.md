@@ -4018,3 +4018,13 @@ product with the real order; you process the given order numbers and rows".
   The editor's CpcResearch section is still four characters behind the repository (ee703d5, a role label); left as found.
 - **Proof, 20:28 to 20:39 UTC:** three parts (243, 276 and 129 s); stamp 49 tables, 400,341 rows, no error; `ads_daily` 159,344 rows in the sheet and in D1,
   though split over two parts; dated copies made. **Tests:** new `node scripts/night-backup-test.js` 21 of 21; the engine test suite not run here. No schema or cron change.
+
+## 2026-12-29 21:00 UTC · PC · AliExpress orders by hand: the product alone, and the row on its UK day
+
+- **Truck test read (unpaid, both ended by themselves):** placing through the API works, two separate orders. AliExpress ties a free-shipping car to the
+  product: its payment window says the two "share a discount and need to be paid together". Method 1 needs a car that really charges 1.99.
+- **Added** (owner: "Place it alone", "place through API"): `alone: true` on `aeOrdPlan` = the product by itself with its own full postage, none from the
+  amount AliExpress names as free. Same checks, unpaid, once only; the planned total is part of what must not move before `aeOrdPlace`.
+- **Fixed:** the row of an evening order was looked for on the Pakistan day (`orderDayTabCandidates`), but the books keep UK days: sales of 19:15 to 19:57
+  UTC stood on "29 December". Only this path asks `csAutoOrderRow` for the UK day; the cancellation round that shares it is unchanged.
+- **Tests:** `aliorder-test.js` 96 of 96 (21 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.

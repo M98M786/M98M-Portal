@@ -864,6 +864,8 @@
           'AliExpress tells the portal the same words for every Choice item, so a person must see <b>Shipping: \u00a31.99</b> on the car\u2019s own page. On 29 December every car opened said Free shipping; a marked test order may be placed with one, unpaid, and is never called safe to pay.',
           '<b>Place</b> reads all of it again and orders only if nothing moved, within 30 minutes of the plan. The order is <b>unpaid</b>; the owner pays the customer\u2019s order on AliExpress and leaves the car\u2019s to run out.',
           '<b>Check</b> says which number is the customer\u2019s, its postage, and whether it may be paid. No postage, a different total, or both products in one order means: do not pay.',
+          '<b>Alone</b> (29 December): on the owner\u2019s word for that order the product goes by itself, with no car and its own full postage (\u00a31.99, free from \u00a38). Every other check is the same: unpaid, once only, and another total than planned means look before paying.',
+          'The order\u2019s row is looked for on the order book tab of its <b>UK day</b>. An order that is not in the book yet cannot be placed.',
           'One eBay order can be placed once. If AliExpress\u2019s answer is lost, the order is locked until a person has looked under To pay on AliExpress.' ] },
         { h: 'Where its data stands in the portal', items: [
           '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
