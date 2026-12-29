@@ -2025,21 +2025,30 @@ function aeOrdSkus(r) {
     price: aeNum(s.offer_sale_price), stock: aeNum(s.sku_available_stock), cur: String(s.currency_code || '') }));
 }
 /* the UK address as eBay gives it → AliExpress's fields. eBay's own "ebay…" code goes, the phone loses +44 and spaces.
-   Nothing is made up: a missing part comes back in `miss`. */
-function aeOrdAddress(st, county) {
+   Nothing is made up: a missing part comes back in `miss`. AliExpress's UK form (seen in the address book, 29 Dec 2026, after it
+   refused a county in `province`): province = the nation, city = the county, the town stands on the second address line. */
+function aeOrdNation(zip) {
+  const z = (/^[A-Z]{1,2}/.exec(zip) || [''])[0];
+  if (z === 'BT') return 'Northern Ireland';
+  if (/^(AB|DD|DG|EH|FK|G|HS|IV|KA|KW|KY|ML|PA|PH|ZE)$/.test(z)) return 'Scotland';
+  if (/^(CF|LD|SA)$/.test(z)) return 'Wales';
+  return /^(TD|SY|CH|HR|LL|NP|)$/.test(z) ? '' : 'England';   // these areas cross a border: a person says which
+}
+function aeOrdAddress(st, county, nation) {
   const T = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n), a = (st && st.contactAddress) || {}, miss = [];
   const line = v => T(T(v, 200).replace(/(^|[\s,])ebay[a-z0-9]{7}$/i, ''), 120).replace(/,$/, '');
   let ph = String(((st && st.primaryPhone) || {}).phoneNumber || '').replace(/\D/g, '').replace(/^00/, '');
   if (/^44\d{9,11}$/.test(ph)) ph = ph.slice(2); ph = ph.replace(/^0+/, '');
   let a1 = line(a.addressLine1), a2 = line(a.addressLine2); if (!a1 && a2) { a1 = a2; a2 = ''; }
-  const zip = T(a.postalCode, 12).toUpperCase(), name = T(st && st.fullName, 100), city = T(a.city, 80), province = T(county, 80) || T(a.stateOrProvince, 80);
+  const zip = T(a.postalCode, 12).toUpperCase(), name = T(st && st.fullName, 100), town = T(a.city, 80), city = T(county, 80) || T(a.stateOrProvince, 80), province = T(nation, 30) || aeOrdNation(zip);
   if (String(a.countryCode || '') !== 'GB') miss.push('the address is not in the United Kingdom');
-  if (!name) miss.push('no name'); if (!a1) miss.push('no street'); if (!city) miss.push('no town');
-  if (!province) miss.push('eBay gives no county: say it with `county`');
+  if (!name) miss.push('no name'); if (!a1) miss.push('no street'); if (!town) miss.push('no town');
+  if (!city) miss.push('eBay gives no county: say it with `county`');
+  if (!/^(England|Scotland|Wales|Northern Ireland)$/.test(province)) miss.push('the postcode area crosses a border: say England, Scotland or Wales with `nation`');
   if (!/^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/.test(zip)) miss.push('the postcode does not read as a UK postcode');
   if (!/^\d{9,10}$/.test(ph)) miss.push('no usable phone number');
   const to = { full_name: name, contact_person: name, address: a1, city, province, zip, country: 'GB', phone_country: '+44', mobile_no: ph, locale: 'en_GB' };
-  if (a2) to.address2 = a2;
+  const second = T([a2, town].filter(Boolean).join(', '), 120); if (second) to.address2 = second;
   return { to, miss };
 }
 /* every reason not to order. x = { sheet, ebay, addr, real, car, qty }; a line = { pid, sku, way, exists } */
@@ -2160,7 +2169,7 @@ async function aeOrdLook(env, ask) {
   const sheet = await csAutoOrderRow(env, await returnsCfg(env), id, account);
   const sup = item ? await env.DB.prepare('SELECT s1, s2, s3 FROM sourcing WHERE item_id = ?1').bind(item).first() : null, links = sup ? [sup.s1, sup.s2, sup.s3].filter(Boolean).map(String) : [];
   const real = await aeOrdLine(env, a, ask.link || links[0] || '', ask.sku_id), car = await aeOrdLine(env, a, ask.car || '', ask.car_sku_id);
-  const addr = aeOrdAddress((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo, ask.county);
+  const addr = aeOrdAddress((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo, ask.county, ask.nation);
   const x = { sheet, ebay: { pay: String(od.orderPaymentStatus || ''), cancel: String((od.cancelStatus || {}).cancelState || ''), sent: String(od.orderFulfillmentStatus || ''), lines: lines.length }, addr, real, car, qty, car_tag: ask.car_tag === true, free_car_test: ask.free_car_test === true, want_row: Number(ask.row) || 0 };
   const stops = aeOrdStops(x), sums = real.sku && car.sku && qty ? aeOrdSums(real.sku.price, qty, car.sku.price) : null;
   const face = l => ({ pid: l.pid, title: l.title || '', option: l.sku ? l.sku.name : '', sku_id: l.sku ? l.sku.sku_id : '', price: l.sku ? l.sku.price : null, stock: l.sku ? l.sku.stock : null, options: l.sku ? undefined : l.options.slice(0, 80).map(s => ({ sku_id: s.sku_id, name: s.name, price: s.price, stock: s.stock })) });
@@ -2171,7 +2180,7 @@ async function aeOrdLook(env, ask) {
   return { id, a, real, car, qty, to: addr.to, stops, show, sums, mark };
 }
 async function aeOrdPlan(env, p, who) {
-  const ask = {}; for (const k of ['order_id', 'row', 'link', 'sku_id', 'car', 'car_sku_id', 'car_tag', 'free_car_test', 'county', 'acct']) if (p[k] !== undefined && p[k] !== '') ask[k] = p[k];
+  const ask = {}; for (const k of ['order_id', 'row', 'link', 'sku_id', 'car', 'car_sku_id', 'car_tag', 'free_car_test', 'county', 'nation', 'acct']) if (p[k] !== undefined && p[k] !== '') ask[k] = p[k];
   const id = aeOrdNo(ask.order_id), h = await aeOrdHold(env, id);
   if (h.rec && !['planned', 'refused', 'ended'].includes(h.rec.state)) throw new Error('SAY: this order is already ' + h.rec.state + ' on AliExpress' + (h.rec.ids && h.rec.ids.length ? ' (' + h.rec.ids.join(', ') + ')' : '') + (h.rec.state === 'placed' ? ': check it with aeOrdCheck' : ': settle it first with aeOrdSettle'));
   const L = await aeOrdLook(env, ask);

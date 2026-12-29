@@ -37,7 +37,8 @@ const fresh = async over => { const W = Object.assign(world(), over); await W.re
 (async () => {
   let W = await fresh(), P = await plan(W);
   ok(P.ready && P.plan.sums.expect === 4.28 && W.sent.length === 0, 'a good plan, nothing sent: ' + JSON.stringify(P.stops));
-  ok(!JSON.stringify(P.plan.address).includes('ebayab12cd3') && P.plan.address.mobile_no === '7700900123', 'the address is clean');
+  ok(!JSON.stringify(P.plan.address).includes('ebayab12cd3') && P.plan.address.mobile_no === '7700900123' && P.plan.address.province === 'England' && P.plan.address.city === 'West Yorkshire' && P.plan.address.address2 === 'Leeds', 'the address is clean, in AliExpress\'s form');
+  ok(['BT92 7JS', 'G21 3PF', 'CF10 1AA', 'PE22 7AA', 'SW16 6QX', 'TD15 1AA'].map(z => W.T.aeOrdAddress({ contactAddress: { postalCode: z } }).to.province).join() === 'Northern Ireland,Scotland,Wales,England,England,', 'the nation from the postcode, none for a border area');
   let R = await place(W, P.plan_id); const body = JSON.parse(W.sent[0].param_place_order_request4_open_api_d_t_o), ext = JSON.parse(W.sent[0].ds_extend_request);
   ok(R.placed && R.kept && R.ali.length === 2 && W.sent.length === 1, 'placed once');
   ok(ext.payment.try_to_pay === 'false' && body.product_items.length === 2 && body.product_items[0].sku_attr === '14:11' && body.product_items[1].product_count === 1 && body.out_order_id === EB + '-1', 'the request');

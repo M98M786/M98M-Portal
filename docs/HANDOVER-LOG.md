@@ -4001,4 +4001,6 @@ product with the real order; you process the given order numbers and rows".
 
 - **Found:** eight model-car pages and one car in the cart, two sellers: all "Free shipping" now, none "Shipping: 1.99". Method 1 has nothing to split.
 - **Added** (owner: "Run the truck test"): `free_car_test: true` on `aeOrdPlan` lifts the `car_tag` check only; `aeOrdCheck` never calls such an order payable.
-- **Tests:** `aliorder-test.js` 74 of 74. No schema or cron change.
+- **Address form fixed:** the first press was refused (nothing ordered): AliExpress takes the nation as province, the county as city and the town on
+  the second address line. Border postcode areas ask a person for the nation.
+- **Tests:** `aliorder-test.js` 75 of 75. No schema or cron change.
