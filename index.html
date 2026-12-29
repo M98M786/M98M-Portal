@@ -225,8 +225,8 @@ a.adt-pc-t:hover{color:var(--gold-a)}
 .pg-chip{display:flex; align-items:center; gap:8px; max-width:560px; padding:5px 12px; border-radius:99px; border:1px solid var(--gold-line); background:var(--panel); color:var(--text-2); font:inherit; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer}
 .pg-chip:hover{border-color:var(--gold-line-hi)} .pg-chip b{color:var(--text)} .pg-chip .pg-st{overflow:hidden; text-overflow:ellipsis}
 .pg-dot{flex:none; width:9px; height:9px; border-radius:50%; background:var(--text-3)}
-.pg-dot.pg-ok{background:var(--ok)} .pg-dot.pg-live{background:var(--blue-2)} .pg-dot.pg-part{background:var(--warn)} .pg-dot.pg-late{background:var(--bad)}
-.pg-pop{position:absolute; right:0; top:calc(100% + 7px); z-index:70; width:min(430px,92vw); max-height:70vh; overflow:auto; padding:13px 15px; border-radius:12px; border:1px solid var(--gold-line-hi); background:var(--panel-2); box-shadow:0 12px 34px rgba(0,0,0,.5)}
+.pg-dot.pg-ok{background:var(--ok)} .pg-dot.pg-live{background:#4C9BF5} .pg-dot.pg-part{background:var(--warn)} .pg-dot.pg-late{background:var(--bad)}
+.pg-pop{position:absolute; right:0; top:calc(100% + 7px); z-index:70; width:min(430px,92vw); max-height:70vh; overflow:auto; padding:13px 15px; border-radius:12px; border:1px solid var(--gold-line-hi); background:linear-gradient(var(--panel),var(--panel)),var(--bg0); box-shadow:0 12px 34px rgba(0,0,0,.5)}
 .pg-h{font-weight:800; font-size:13px; margin-bottom:5px} .pg-h small,.pg-row small{display:block; font-size:11.5px; font-weight:600; color:var(--text-3); white-space:normal}
 .pg-row{display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-top:1px solid var(--gold-line); font-size:12.5px; font-weight:700}
 .pg-row .pg-dot{margin-top:4px} .pg-row .pg-n{flex:1; min-width:0} .pg-row .pg-t{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums} .pg-row .pg-err{color:var(--bad)}
@@ -766,6 +766,8 @@ var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refund
   'mkBoard','mkApply','mkRun','mkHold','mkMarket',
   /* 28 Dec 2026: the AliExpress connection */
   'aeStatus','aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget','aeTest',
+  /* 29 Dec 2026: AliExpress orders by hand. All four are on the write list too: a call that may order is never sent twice */
+  'aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle',
   /* 28 Dec 2026: the Alibaba.com connection */
   'abbStatus','abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget','abbTest'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
@@ -785,14 +787,14 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
+var ENGINE_WRITE_ACTIONS = ['aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','hiWideSet','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget',
   'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1129,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261229-1842';
+var BUILD = '20261229-1923';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -19127,7 +19129,8 @@ VIEW_CSS.push(
  * 28 Dec 2026 (owner: the AliExpress API is approved, "integrate it with the portal").
  * Three steps on one page: the App Secret is stored once (it goes straight to the Engine, which seals it and never
  * sends it back), each AliExpress buying account is authorised by the person who can sign in to it, and a test box
- * reads one product and one order. The page only reads from AliExpress; nothing here can place an order.
+ * reads one product and one order. The page only reads from AliExpress; it has no button that places an order
+ * (orders by hand, Method 1: aeOrdPlan / aeOrdPlace / aeOrdCheck / aeOrdSettle in the Engine, 29 Dec 2026).
  * AliExpress comes back to the portal's front address with ?code=…; src/shell.html lifts the code out of the address at
  * once, keeps it for this tab only and opens this page, which hands it to the Engine.
  * Engine: aeStatus · aeKeysSave · aeConnectUrl · aeConnectFinish · aeForget · aeTest. */
@@ -19218,7 +19221,7 @@ VIEW_CSS.push(
     } else { h += '<div class="ac-t">Opens when an account is connected.</div>'; }
     h += '</div>' +
       '<details class="ac-i"><summary>\u24d8 Rules of this page</summary><ul>' +
-      '<li>The portal only reads from AliExpress: product, UK delivery, order and tracking. It cannot place, pay, change or cancel an order.</li>' +
+      '<li>The portal only reads from AliExpress: product, UK delivery, order and tracking. Nothing on this page places an order. Management can have one order at a time placed by hand, unpaid; nothing is ever paid, changed or cancelled from the portal.</li>' +
       '<li>The App Secret and every account\u2019s permission are stored sealed in the Engine. No page shows them again.</li>' +
       '<li>AliExpress lets an account stay connected for 60 days from the day you press Authorise. The Engine rings Management 7 days before that ends, and again on the last day.</li>' +
       '<li>In between, the Engine renews the connection by itself.</li>' +
@@ -36147,7 +36150,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
       ] },
 
-    { key: 'aliConnect', label: 'AliExpress connection', checked: '28 Dec 2026',
+    { key: 'aliConnect', label: 'AliExpress connection', checked: '29 Dec 2026',
       what: 'The portal\u2019s own door to AliExpress, through the company\u2019s approved AliExpress app. The App Secret is stored once, each buying account is authorised once every 60 days, and a test box reads one product and one order.',
       who: 'Management', source: 'AliExpress Open Platform, read live',
       flow: [
@@ -36161,10 +36164,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       ],
       bullets: [
         { h: 'What it may do', items: [
-          '<b>Reads only</b>: a product, its delivery to the UK, an order, its tracking. The Engine refuses any other AliExpress call, so no order can be placed, paid, changed or cancelled from here.',
+          '<b>Everything that runs by itself only reads</b>: a product, its delivery to the UK, an order, its tracking. Nothing is ever paid, changed or cancelled from here.',
+          '<b>One order at a time can be placed by hand, unpaid</b> (29 December, see below). No job and no button does it by itself.',
           'An order can be read only through the AliExpress account that <b>placed</b> it, so every account the team buys with has to be connected.',
           'The App Secret and the permissions are stored <b>sealed</b> in the Engine\u2019s own settings table. They are in no backup and no page shows them.',
           '<b>Remove</b> deletes the permission from the portal; the AliExpress account itself is not touched.' ] },
+        { h: 'Orders placed by hand, Method 1 (29 December)', items: [
+          'For the eBay orders and rows the owner names: the customer\u2019s product and one model car go into one AliExpress order, so the \u00a31.99 delivery is shared by price. Management only, one order a press.',
+          '<b>Plan</b> reads eBay, the order book row, the product and the car, and shows customer, option, quantity, price and expected total. It orders nothing.',
+          'It refuses when: the row is filled or is not the row named; the eBay order is unpaid, cancelled, dispatched or has more than one line; a part of the address is missing; an option is not chosen or not in stock; the product comes to \u00a38 or more; the car is under \u00a370; the basket is over \u00a3134.50.',
+          'AliExpress tells the portal the same words for every Choice item, so a person must see <b>Shipping: \u00a31.99</b> on the car\u2019s own page.',
+          '<b>Place</b> reads all of it again and orders only if nothing moved, within 30 minutes of the plan. The order is <b>unpaid</b>; the owner pays the customer\u2019s order on AliExpress and leaves the car\u2019s to run out.',
+          '<b>Check</b> says which number is the customer\u2019s, its postage, and whether it may be paid. No postage, a different total, or both products in one order means: do not pay.',
+          'One eBay order can be placed once. If AliExpress\u2019s answer is lost, the order is locked until a person has looked under To pay on AliExpress.' ] },
         { h: 'Where its data stands in the portal', items: [
           '<b>Beside every AliExpress product link, on every page</b>: the price now (lowest to highest option), the delivery charge and days to the UK, or in red \u201csold out\u201d, \u201cnot to the UK\u201d or \u201cnot on AliExpress any more\u201d. Hold the mouse on it for the title, rating and when it was read.',
           'One reading is kept for each product and all pages show that one, so no two pages can differ. A reading older than 26 hours is taken again when somebody opens a page that shows the link.',
@@ -36705,7 +36717,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['First reading awaited', 'Nothing has arrived yet since the portal began to note that feed. It is never shown as on time.'] ] },
         { h: 'The rhythms', rows: [
           ['Every 2 to 5 minutes', 'Orders, campaigns, today\u2019s views, buyer messages, today\u2019s ad spend, order costs, parcel tracking, the PPC rules. The AliExpress picture search: every minute.'],
-          ['Every 15 minutes', 'Ads in each campaign, violations, supplier links, signals, and the sheets that hand their rows over: hunts, tasks, reports, order books, daily profit sheets.'],
+          ['Every 15 minutes', 'Ads in each campaign, violations, supplier links, signals, and the sheets that hand their rows over: hunts, tasks, reports and order books. A daily profit sheet somebody edited comes in the same 15 minutes, an unedited one once an hour.'],
           ['Every hour', 'Listings, past traffic, eBay fees, returns and cases, feedback, sales events, seller level, policy check, advertising totals, item costs, competitors\u2019 sold counts.'],
           ['Once a day', 'The 30-day sales of each listing and the morning advertising report.'] ] }
       ],

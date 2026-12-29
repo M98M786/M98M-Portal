@@ -225,8 +225,8 @@ a.adt-pc-t:hover{color:var(--gold-a)}
 .pg-chip{display:flex; align-items:center; gap:8px; max-width:560px; padding:5px 12px; border-radius:99px; border:1px solid var(--gold-line); background:var(--panel); color:var(--text-2); font:inherit; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer}
 .pg-chip:hover{border-color:var(--gold-line-hi)} .pg-chip b{color:var(--text)} .pg-chip .pg-st{overflow:hidden; text-overflow:ellipsis}
 .pg-dot{flex:none; width:9px; height:9px; border-radius:50%; background:var(--text-3)}
-.pg-dot.pg-ok{background:var(--ok)} .pg-dot.pg-live{background:var(--blue-2)} .pg-dot.pg-part{background:var(--warn)} .pg-dot.pg-late{background:var(--bad)}
-.pg-pop{position:absolute; right:0; top:calc(100% + 7px); z-index:70; width:min(430px,92vw); max-height:70vh; overflow:auto; padding:13px 15px; border-radius:12px; border:1px solid var(--gold-line-hi); background:var(--panel-2); box-shadow:0 12px 34px rgba(0,0,0,.5)}
+.pg-dot.pg-ok{background:var(--ok)} .pg-dot.pg-live{background:#4C9BF5} .pg-dot.pg-part{background:var(--warn)} .pg-dot.pg-late{background:var(--bad)}
+.pg-pop{position:absolute; right:0; top:calc(100% + 7px); z-index:70; width:min(430px,92vw); max-height:70vh; overflow:auto; padding:13px 15px; border-radius:12px; border:1px solid var(--gold-line-hi); background:linear-gradient(var(--panel),var(--panel)),var(--bg0); box-shadow:0 12px 34px rgba(0,0,0,.5)}
 .pg-h{font-weight:800; font-size:13px; margin-bottom:5px} .pg-h small,.pg-row small{display:block; font-size:11.5px; font-weight:600; color:var(--text-3); white-space:normal}
 .pg-row{display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-top:1px solid var(--gold-line); font-size:12.5px; font-weight:700}
 .pg-row .pg-dot{margin-top:4px} .pg-row .pg-n{flex:1; min-width:0} .pg-row .pg-t{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums} .pg-row .pg-err{color:var(--bad)}
@@ -766,6 +766,8 @@ var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refund
   'mkBoard','mkApply','mkRun','mkHold','mkMarket',
   /* 28 Dec 2026: the AliExpress connection */
   'aeStatus','aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget','aeTest',
+  /* 29 Dec 2026: AliExpress orders by hand. All four are on the write list too: a call that may order is never sent twice */
+  'aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle',
   /* 28 Dec 2026: the Alibaba.com connection */
   'abbStatus','abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget','abbTest'];
 /* Prefer the Engine, but survive an Engine that has not shipped the action yet. Key = the action
@@ -785,14 +787,14 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
+var ENGINE_WRITE_ACTIONS = ['aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','hiWideSet','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'aeKeysSave','aeConnectUrl','aeConnectFinish','aeForget',
   'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1129,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261229-1842';
+var BUILD = '20261229-1923';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
