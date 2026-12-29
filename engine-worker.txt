@@ -34888,6 +34888,9 @@ return { shadow: false, pushed: true, carrier_auto: shown || carrier, carrier_se
 const TRACKING_PUSH_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead'];
 /* Who may read per-order data (buyer, value, deadline): the order-handling chain and CS —
    mirrors ordersView_'s PII rule on the sheet side and the Orders/Dispatch screens' role lists. */
+/* who may read the hunters' archive, and who may look a supplier link up (29 Dec, owner) */
+const HUNT_ARCHIVE_ROLES = ['Product Hunter', 'Management', 'Ops Head', 'Team Lead', 'Sales Operations'];
+const SUPPLIER_FIND_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead'];
 const ORDER_DATA_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead', 'CS'];
 /* Who may see the buyer USERNAME (PII) — mirrors ordersView_: management, Ops Head, CS,
    Order Processor. A Team Lead reads orders but never the buyer's name. */
@@ -47229,6 +47232,98 @@ const ROUTES = {
       });
     },
   },
+  /* 29 Dec (owner): "hunter jab upload karta hai tab ek title hota hai, aage ja ke list hoti hai to
+     dusra title aur ek item id ho jata hai — hunter ke archive mein dono title rakho, aur listing
+     aur item id ka column bhi." A hunt and the listing it became are tied in `provenance`
+     (item_id ↔ hunt_id, written when the listing goes live), so the archive can carry the eBay item
+     id and the LIVE eBay title beside the hunter's own title without Apps Script knowing anything
+     about it — which matters, because huntRecords is an Apps Script action and /exec is pinned. */
+  huntListings: {
+    auth: 'any', fn: async (p, ctx) => {
+      const role = String(ctx.user.role || '');
+      if (HUNT_ARCHIVE_ROLES.indexOf(role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      return memo('huntListings', 120000, async () => {
+        const rs = await ctx.env.DB.prepare(
+          "SELECT pr.hunt_id, pr.item_id, COALESCE(pr.account, '') AS account, COALESCE(pr.listed_at, '') AS listed_at, " +
+          "COALESCE(i.title, '') AS ebay_title, COALESCE(i.status, '') AS ebay_status, COALESCE(i.price, 0) AS price " +
+          'FROM provenance pr LEFT JOIN items_api i ON i.item_id = pr.item_id ' +
+          "WHERE COALESCE(pr.hunt_id, '') != '' AND COALESCE(pr.item_id, '') != ''"
+        ).all().catch(() => ({ results: [] }));
+        const by = {};
+        for (const r of (rs.results || [])) {
+          const h = String(r.hunt_id);
+          /* a hunt listed twice keeps the newest listing */
+          if (by[h] && String(by[h].listed_at || '') >= String(r.listed_at || '')) continue;
+          by[h] = { item_id: String(r.item_id), ebay_title: String(r.ebay_title || ''), account: String(r.account || ''),
+            listed_at: String(r.listed_at || ''), ebay_status: String(r.ebay_status || ''), price: Number(r.price) || 0 };
+        }
+        return { by_hunt: by, n: Object.keys(by).length, as_of: new Date().toISOString() };
+      });
+    },
+  },
+
+  /* 29 Dec (owner): "order processors ke paas bhi aisa archive generate kar do — eBay ka title ya
+     link daalein aur unhe suppliers ke link mil jayein. Keep in mind: SIRF supplier ke link dene
+     hain, koi eBay link, koi data, koi previous archive kuch nahi."
+     So this route answers with the item it matched and its supplier links, and NOTHING else — no
+     cost, no profit, no hunt, no hunter, no eBay link, no account. The stripping is here, on the
+     server, so the reply cannot carry what the screen does not draw. */
+  supplierLookup: {
+    auth: 'any', fn: async (p, ctx) => {
+      const role = String(ctx.user.role || '');
+      if (SUPPLIER_FIND_ROLES.indexOf(role) < 0 && !ctx.user.super) throw new AuthError('auth');
+      const raw = String(p.q || '').trim().slice(0, 160);
+      if (raw.length < 3) throw new Error('SAY: paste the eBay title, the item number or the eBay link');
+      /* an item number, however it arrives: bare, inside an eBay link, or inside pasted text */
+      const byId = (raw.match(/(?:itm\/)?(\d{9,15})(?:\D|$)/) || [])[1] || '';
+      const links = async (ids) => {
+        if (!ids.length) return {};
+        const qs = ids.map((_, i) => '?' + (i + 1)).join(',');
+        const out = {};
+        const s = await ctx.env.DB.prepare(
+          "SELECT item_id, COALESCE(s1,'') AS s1, COALESCE(s2,'') AS s2, COALESCE(s3,'') AS s3 FROM sourcing WHERE item_id IN (" + qs + ')'
+        ).bind(...ids).all().catch(() => ({ results: [] }));
+        for (const r of (s.results || [])) out[String(r.item_id)] = [r.s1, r.s2, r.s3];
+        /* the sheet's own supplier columns, then the hunt the listing came from — a link the
+           15-minute sweep has not copied into `sourcing` yet is still a link the processor needs */
+        const f = await ctx.env.DB.prepare(
+          "SELECT item_id, COALESCE(sup1_link,'') AS a, COALESCE(sup2_link,'') AS b, COALESCE(sup3_link,'') AS c FROM items_facts WHERE item_id IN (" + qs + ')'
+        ).bind(...ids).all().catch(() => ({ results: [] }));
+        for (const r of (f.results || [])) {
+          const have = out[String(r.item_id)] || ['', '', ''];
+          out[String(r.item_id)] = [have[0] || r.a, have[1] || r.b, have[2] || r.c];
+        }
+        const h = await ctx.env.DB.prepare(
+          'SELECT pr.item_id, hr.vals FROM provenance pr JOIN hunt_rows hr ON hr.hunt_id = pr.hunt_id WHERE pr.item_id IN (' + qs + ')'
+        ).bind(...ids).all().catch(() => ({ results: [] }));
+        for (const r of (h.results || [])) {
+          const L = huntLinksOf(r.vals), have = out[String(r.item_id)] || ['', '', ''];
+          out[String(r.item_id)] = [have[0] || L.s1, have[1] || L.s2, have[2] || L.s3];
+        }
+        return out;
+      };
+      let rows = [];
+      if (byId) {
+        const r = await ctx.env.DB.prepare("SELECT item_id, COALESCE(title,'') AS title FROM items_api WHERE item_id = ?1").bind(byId).first().catch(() => null);
+        rows = r ? [r] : [{ item_id: byId, title: '' }];
+      } else {
+        const like = '%' + raw.toLowerCase().replace(/[%_]/g, ' ') + '%';
+        const rs = await ctx.env.DB.prepare(
+          "SELECT item_id, COALESCE(title,'') AS title FROM items_api WHERE lower(title) LIKE ?1 ORDER BY CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END, api_synced_at DESC LIMIT 12"
+        ).bind(like).all().catch(() => ({ results: [] }));
+        rows = rs.results || [];
+      }
+      const map = await links(rows.map((r) => String(r.item_id)));
+      /* the ONLY fields that leave this route */
+      const items = rows.map((r) => {
+        const L = (map[String(r.item_id)] || ['', '', '']).filter((x) => /^https?:\/\//i.test(String(x || '')));
+        return { item_id: String(r.item_id), title: String(r.title || ''), suppliers: L };
+      });
+      return { q: raw, matched_by: byId ? 'item number' : 'title', items,
+        note: 'Supplier links only. Nothing else about the listing leaves this page.' };
+    },
+  },
+
   mgmtPulse: {
     auth: 'mgmt', fn: async (p, ctx) => {
       return memo('mgmtPulse', 60000, async () => {

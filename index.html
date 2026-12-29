@@ -744,7 +744,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
+var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
@@ -1116,7 +1116,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261229-0755';
+var BUILD = '20261229-1552';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -30569,7 +30569,7 @@ VIEWS.dashboard = {
     return '<a href="' + hrAttr(u) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
   }
 
-  var HR = { tab: 'pending', cache: {}, counts: null, query: '', seq: 0, load: null, loadErr: '' };
+  var HR = { tab: 'pending', cache: {}, counts: null, query: '', seq: 0, load: null, loadErr: '', lst: null };
 
   /* Owner (18 Oct): "Product Hunting — which date listings were assigned, to which date." An
      approved hunt's own listing task: assigned on → due → listed on, from the same engine feed
@@ -30593,6 +30593,21 @@ VIEWS.dashboard = {
       HR.load = {};
       if (HR.tab === 'approved') { hrPaint(HR.tab); }
     });
+  }
+  /* Owner (29 Dec): "Jab hunters upload karte hain tab ek different title hota hai. Jab aage jaake
+     wo list hoti hai tab ek different title ho jata hai aur uski ek item ID ho jati hai … hunters ke
+     paas DONO title rakho, naya bhi aur purana bhi." So the hunter's own title stays in the Product
+     column and the live eBay title arrives beside it, with the item number, from provenance. */
+  function hrLoadListings() {
+    HR.lst = null;
+    engineCall('huntListings', {}, 20000).then(function (d) {
+      HR.lst = (d && d.by_hunt) || {};
+      hrPaint(HR.tab);
+    }).catch(function () { HR.lst = {}; hrPaint(HR.tab); });
+  }
+  function hrListing(r) {
+    if (!HR.lst) { return null; }
+    return HR.lst[hrStr(r.hunt_id)] || undefined;
   }
   function hrTaskCells(r) {
     var dim = 'style="text-align:left;color:var(--text-3);font-size:11.5px"';
@@ -30627,12 +30642,13 @@ VIEWS.dashboard = {
           '<div class="bd" id="hrBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
-      $('hrRefresh').onclick = function () { HR.cache = {}; HR.counts = null; hrLoad(HR.tab, true); hrLoadTasks(); };
+      $('hrRefresh').onclick = function () { HR.cache = {}; HR.counts = null; HR.lst = null; hrLoadListings(); hrLoad(HR.tab, true); hrLoadTasks(); };
       var find = $('hrFind');
       if (find) { find.value = HR.query; find.oninput = function () { HR.query = this.value; hrPaint(HR.tab); }; }
       hrRenderTabs();
       hrLoad(HR.tab, false);
       hrLoadTasks();
+      hrLoadListings();   /* the listing each hunt became — title and item number (29 Dec) */
     }
   };
 
@@ -30686,7 +30702,9 @@ VIEWS.dashboard = {
     if (q) {
       rows = rows.filter(function (r) {
         return (hrStr(r['Title']) + ' ' + hrStr(r.hunter_name) + ' ' + hrStr(r.hunter_email) + ' ' +
-          hrStr(r['Comments']) + ' ' + hrStr(r['Account Selected']) + ' ' + hrStr(r.hunt_id)).toLowerCase().indexOf(q) >= 0;
+          hrStr(r['Comments']) + ' ' + hrStr(r['Account Selected']) + ' ' + hrStr(r.hunt_id) + ' ' +
+          /* the live eBay title and item number too, so a processor's new title finds the old hunt */
+          (function () { var L = hrListing(r); return L ? (L.ebay_title + ' ' + L.item_id) : ''; })()).toLowerCase().indexOf(q) >= 0;
       });
     }
     var tab = HR_TABS.filter(function (t) { return t.key === tabKey; })[0];
@@ -30706,11 +30724,26 @@ VIEWS.dashboard = {
       '<th style="text-align:left">Type</th><th style="text-align:left">Hunter</th>' +
       (showAcct ? '<th style="text-align:left">Account</th><th style="text-align:left" title="The listing task: the day it was assigned → its deadline, and the lister">Assigned → due</th><th style="text-align:left">Listing</th>' : '') +
       '<th style="text-align:left">' + (tabKey === 'rejected' ? 'Why it was turned away' : 'Comment') + '</th>' +
+      '<th style="text-align:left" title="The title and number the listing carries on eBay now — the hunter\'s own title stays in the Product column">Listed as \u00b7 item number</th>' +
       '<th style="text-align:left">Links</th><th style="text-align:left">Submitted</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var c = hrStr(r['Comments']);
         var kind = hrStr(r['Seasonal']);
         var links = hrLink(r['Product Link 1 Main supplier'], 'Supplier') + hrLink(r['Ebay Link'], 'eBay');
+        var L = hrListing(r), listedCell;
+        if (L === null) { listedCell = '<td style="text-align:left;color:var(--text-3)">\u2026</td>'; }
+        else if (!L) { listedCell = '<td style="text-align:left;color:var(--text-3);font-size:11.5px">not listed yet</td>'; }
+        else {
+          var et = hrStr(L.ebay_title);
+          listedCell = '<td style="text-align:left;max-width:260px">' +
+            '<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px" title="' + hrAttr(et) + '">' +
+              esc(et ? (et.length > 110 ? et.slice(0, 110) + '\u2026' : et) : '(no title on file)') + '</div>' +
+              '<a class="mono" style="font-size:10.5px;font-weight:700" target="_blank" rel="noopener noreferrer" href="https://www.ebay.co.uk/itm/' +
+                esc(hrStr(L.item_id)) + '">' + esc(hrStr(L.item_id)) + '</a>' +
+              (hrStr(L.ebay_status) && hrStr(L.ebay_status) !== 'ACTIVE'
+                ? '<span style="font-size:10.5px;color:var(--text-3);margin-left:6px">' + esc(hrStr(L.ebay_status).toLowerCase()) + '</span>' : '') +
+            '</td>';
+        }
         return '<tr>' +
           '<td style="text-align:left;white-space:nowrap">' + hrPill(r) + '</td>' +
           '<td style="text-align:left;max-width:250px"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' +
@@ -30730,6 +30763,7 @@ VIEWS.dashboard = {
           (showAcct ? '<td style="text-align:left">' + esc(hrStr(r['Account Selected']) || '—') + '</td>' + hrTaskCells(r) : '') +
           '<td style="text-align:left;max-width:300px;font-size:12px" title="' + hrAttr(c) + '">' +
             esc(c ? (c.length > 150 ? c.slice(0, 150) + '…' : c) : '—') + '</td>' +
+          listedCell +
           '<td style="text-align:left" class="hr-links">' + (links || '<span style="color:var(--text-3)">—</span>') + '</td>' +
           '<td style="text-align:left;white-space:nowrap;font-size:11.5px;color:var(--text-3)">' +
             esc(fmtPkt(r.ts, true) || hrStr(r['Date Added']) || '—') + '</td></tr>';
@@ -57739,6 +57773,117 @@ function saveSchedule() {
 
 })();
 
+/* ---------- view-supplierFind.js ---------- */
+/* view-supplierFind.js — SUPPLIER LINKS, for the people who buy (owner, 29 Dec 2026):
+ * "Order processors ke paas bhi aisa archive generate kar do — eBay ka title ya link daalein aur
+ *  unhe suppliers ke link mil jayein. Keep in mind: SIRF supplier ke link dene hain, koi eBay link,
+ *  koi data, koi previous archive kuch nahi. Taake unhe hunter se link na maangne pade."
+ *
+ * One box. Paste the eBay title, the item number or the eBay link; out come the supplier links for
+ * that item and NOTHING else. The engine route (supplierLookup) decides what may leave — item
+ * number, title, and up to three supplier links — so there is nothing else in the reply to leak,
+ * whatever this page draws. CSS prefix `sf-` (shared-view-file law). */
+(function () {
+  var SF_ROLES = ['Order Processor', 'Management', 'Ops Head', 'Team Lead'];
+  var SF = { q: '', data: null, err: '', busy: false, seq: 0 };
+
+  VIEW_CSS.push(
+    '.sf-wrap{max-width:860px}' +
+    '.sf-box{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 6px}' +
+    '.sf-in{flex:1 1 420px;padding:12px 14px;border-radius:10px;border:1px solid var(--gold-line-hi);background:var(--panel);color:var(--text);font:inherit;font-size:14px}' +
+    '.sf-hint{font-size:11.5px;color:var(--text-3);font-weight:700;margin:0 0 14px;line-height:1.6}' +
+    '.sf-card{border:1px solid var(--gold-line);border-radius:12px;padding:14px 16px;background:var(--panel-2);margin-bottom:10px}' +
+    '.sf-t{font-weight:800;font-size:13.5px;margin-bottom:2px}' +
+    '.sf-id{font-size:11px;color:var(--text-3);font-weight:700;letter-spacing:.03em}' +
+    '.sf-links{display:flex;flex-direction:column;gap:7px;margin-top:11px}' +
+    '.sf-l{display:flex;gap:9px;align-items:center;flex-wrap:wrap}' +
+    '.sf-n{font-size:10.5px;font-weight:800;color:var(--text-3);min-width:74px;text-transform:uppercase;letter-spacing:.07em}' +
+    '.sf-u{flex:1 1 300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}' +
+    '.sf-copy{border:1px solid var(--gold-line);background:var(--panel);color:var(--text);border-radius:8px;padding:4px 10px;font:inherit;font-size:11px;font-weight:800;cursor:pointer}' +
+    '.sf-none{color:var(--bad);font-weight:800;font-size:12px}' +
+    '.sf-empty{padding:18px 0;color:var(--text-2);font-weight:700}'
+  );
+
+  function sfS(v) { return String(v == null ? '' : v).trim(); }
+
+  VIEWS.supplierFind = {
+    label: 'Supplier links',
+    icon: '<circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/><path d="M8 11h6M11 8v6"/>',
+    roles: SF_ROLES,
+    order: 3.45,
+    render: function () {
+      return '<div class="hgroup enter d1"><h1>Supplier <span class="goldtext">links</span></h1>' +
+          '<span class="sub">paste the eBay title, the item number or the eBay link · you get the supplier links for that item, nothing else</span></div>' +
+        '<div class="card enter d2"><div class="bd sf-wrap">' +
+          '<div class="sf-box">' +
+            '<input class="sf-in" id="sfQ" type="search" autocomplete="off" placeholder="e.g. 336966242409 · or the eBay link · or Interactive Cat Toy Ball…">' +
+            '<button class="btn-gold" id="sfGo">Find</button></div>' +
+          '<div class="sf-hint">No need to ask a hunter. Type an item number or paste the eBay link for the exact item; type a title to see the listings that match it.</div>' +
+          '<div id="sfBody"></div>' +
+        '</div></div>';
+    },
+    init: function () {
+      var go = function () { SF.q = sfS(($('sfQ') || {}).value); sfLoad(); };
+      var b = $('sfGo'); if (b) { b.onclick = go; }
+      var q = $('sfQ');
+      if (q) { q.value = SF.q; q.onkeydown = function (e) { if (e.key === 'Enter') { go(); } }; q.focus(); }
+      if (SF.data || SF.err) { sfPaint(); }
+    }
+  };
+
+  function sfLoad() {
+    var box = $('sfBody'); if (!box) { return; }
+    if (sfS(SF.q).length < 3) { SF.data = null; SF.err = 'Type at least three characters — an item number, an eBay link, or part of the title.'; sfPaint(); return; }
+    var seq = ++SF.seq;
+    SF.busy = true; box.innerHTML = '<div class="spinner"></div>';
+    api('supplierLookup', { q: SF.q }).then(function (d) {
+      if (seq !== SF.seq || !$('sfBody')) { return; }
+      SF.data = d || {}; SF.err = ''; SF.busy = false; sfPaint();
+    }).catch(function (e) {
+      if (seq !== SF.seq || !$('sfBody')) { return; }
+      if (typeof navGone === 'function' && navGone(e)) { return; }
+      SF.data = null; SF.busy = false; SF.err = (e && e.message) || 'That could not be looked up.'; sfPaint();
+    });
+  }
+
+  function sfPaint() {
+    var box = $('sfBody'); if (!box) { return; }
+    if (SF.err) { box.innerHTML = '<div class="sf-empty">' + esc(SF.err) + '</div>'; return; }
+    var d = SF.data || {}, items = d.items || [];
+    if (!items.length) {
+      box.innerHTML = '<div class="sf-empty">Nothing matched “' + esc(sfS(d.q)) + '”. Try the item number from the order, or a shorter piece of the title.</div>';
+      return;
+    }
+    var h = '<div class="sf-hint" style="margin:0 0 10px">' + items.length + ' item' + (items.length === 1 ? '' : 's') +
+      ' matched by ' + esc(sfS(d.matched_by) || 'title') + '</div>';
+    h += items.map(function (it) {
+      var sup = it.suppliers || [];
+      return '<div class="sf-card">' +
+        '<div class="sf-t">' + esc(sfS(it.title) || '(no title on file)') + '</div>' +
+        '<div class="sf-id">item ' + esc(sfS(it.item_id)) + '</div>' +
+        (sup.length
+          ? '<div class="sf-links">' + sup.map(function (u, i) {
+              return '<div class="sf-l"><span class="sf-n">Supplier ' + (i + 1) + '</span>' +
+                '<a class="sf-u" href="' + esc(safeUrl(u)) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + '</a>' +
+                '<button class="sf-copy" data-sf-copy="' + esc(u) + '">Copy</button></div>';
+            }).join('') + '</div>'
+          : '<div class="sf-links"><span class="sf-none">No supplier link on file for this item — ask the hunter who found it.</span></div>') +
+        '</div>';
+    }).join('');
+    box.innerHTML = h;
+    box.querySelectorAll('[data-sf-copy]').forEach(function (bt) {
+      bt.onclick = function () {
+        var txt = this.getAttribute('data-sf-copy') || '', me = this;
+        var ok = function () { me.textContent = 'Copied ✓'; setTimeout(function () { me.textContent = 'Copy'; }, 1200); };
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(ok, function () { toast(txt); }); }
+          else { toast(txt); }
+        } catch (e) { toast(txt); }
+      };
+    });
+  }
+})();
+
 /* ---------- view-tasks.js ---------- */
 /* view-tasks.js — §7 TASKS + §8.0b UNIVERSAL APPROVAL GATE.
  * Views: tasks (My tasks) · approvals (Pending approvals).
@@ -65519,7 +65664,7 @@ function enterApp(user){
         'reports'] },
     /* 28 Oct: Activated today merged into Activated and stopped (adtoolStopped), so its key left. */
     { name:'Advertising', keys:['tasksAds','adSignals','adsCentre','adtoolStopped', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay','marketing','traffic','liveSplit','cpc','potentialCpc','keywordApprovals'] },
-    { name:'Orders',      keys:['tasksOrders','orderProcessing','ordersBoard','tracking','csShadow','orders','replacements','sourcing','supplierDesk'] },   // 7 Dec: eBay Customer Service right after eBay Live Tracking
+    { name:'Orders',      keys:['tasksOrders','orderProcessing','supplierFind','ordersBoard','tracking','csShadow','orders','replacements','sourcing','supplierDesk'] },   // 7 Dec: eBay Customer Service right after eBay Live Tracking
     { name:'Listings',    keys:['tasksListing','listDesk','listingCorrections','goLive','revisionDesk','activeListings','listingDecisions','listing','listingArchive','pipeline','calculator'] },
     /* 19 Dec 2026 (owner): Hunting intelligence merged into the Hunting page (huntDesk) as tabs; #huntIntel redirects */
     /* 26 Dec 2026 (owner): Local Hunting (UK suppliers; Management and Ops Head) sits right after the Hunting dashboard */

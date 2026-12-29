@@ -49,7 +49,7 @@
     return '<a href="' + hrAttr(u) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
   }
 
-  var HR = { tab: 'pending', cache: {}, counts: null, query: '', seq: 0, load: null, loadErr: '' };
+  var HR = { tab: 'pending', cache: {}, counts: null, query: '', seq: 0, load: null, loadErr: '', lst: null };
 
   /* Owner (18 Oct): "Product Hunting — which date listings were assigned, to which date." An
      approved hunt's own listing task: assigned on → due → listed on, from the same engine feed
@@ -73,6 +73,21 @@
       HR.load = {};
       if (HR.tab === 'approved') { hrPaint(HR.tab); }
     });
+  }
+  /* Owner (29 Dec): "Jab hunters upload karte hain tab ek different title hota hai. Jab aage jaake
+     wo list hoti hai tab ek different title ho jata hai aur uski ek item ID ho jati hai … hunters ke
+     paas DONO title rakho, naya bhi aur purana bhi." So the hunter's own title stays in the Product
+     column and the live eBay title arrives beside it, with the item number, from provenance. */
+  function hrLoadListings() {
+    HR.lst = null;
+    engineCall('huntListings', {}, 20000).then(function (d) {
+      HR.lst = (d && d.by_hunt) || {};
+      hrPaint(HR.tab);
+    }).catch(function () { HR.lst = {}; hrPaint(HR.tab); });
+  }
+  function hrListing(r) {
+    if (!HR.lst) { return null; }
+    return HR.lst[hrStr(r.hunt_id)] || undefined;
   }
   function hrTaskCells(r) {
     var dim = 'style="text-align:left;color:var(--text-3);font-size:11.5px"';
@@ -107,12 +122,13 @@
           '<div class="bd" id="hrBody"><div class="spinner"></div></div></div>';
     },
     init: function () {
-      $('hrRefresh').onclick = function () { HR.cache = {}; HR.counts = null; hrLoad(HR.tab, true); hrLoadTasks(); };
+      $('hrRefresh').onclick = function () { HR.cache = {}; HR.counts = null; HR.lst = null; hrLoadListings(); hrLoad(HR.tab, true); hrLoadTasks(); };
       var find = $('hrFind');
       if (find) { find.value = HR.query; find.oninput = function () { HR.query = this.value; hrPaint(HR.tab); }; }
       hrRenderTabs();
       hrLoad(HR.tab, false);
       hrLoadTasks();
+      hrLoadListings();   /* the listing each hunt became — title and item number (29 Dec) */
     }
   };
 
@@ -166,7 +182,9 @@
     if (q) {
       rows = rows.filter(function (r) {
         return (hrStr(r['Title']) + ' ' + hrStr(r.hunter_name) + ' ' + hrStr(r.hunter_email) + ' ' +
-          hrStr(r['Comments']) + ' ' + hrStr(r['Account Selected']) + ' ' + hrStr(r.hunt_id)).toLowerCase().indexOf(q) >= 0;
+          hrStr(r['Comments']) + ' ' + hrStr(r['Account Selected']) + ' ' + hrStr(r.hunt_id) + ' ' +
+          /* the live eBay title and item number too, so a processor's new title finds the old hunt */
+          (function () { var L = hrListing(r); return L ? (L.ebay_title + ' ' + L.item_id) : ''; })()).toLowerCase().indexOf(q) >= 0;
       });
     }
     var tab = HR_TABS.filter(function (t) { return t.key === tabKey; })[0];
@@ -186,11 +204,26 @@
       '<th style="text-align:left">Type</th><th style="text-align:left">Hunter</th>' +
       (showAcct ? '<th style="text-align:left">Account</th><th style="text-align:left" title="The listing task: the day it was assigned → its deadline, and the lister">Assigned → due</th><th style="text-align:left">Listing</th>' : '') +
       '<th style="text-align:left">' + (tabKey === 'rejected' ? 'Why it was turned away' : 'Comment') + '</th>' +
+      '<th style="text-align:left" title="The title and number the listing carries on eBay now — the hunter\'s own title stays in the Product column">Listed as \u00b7 item number</th>' +
       '<th style="text-align:left">Links</th><th style="text-align:left">Submitted</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var c = hrStr(r['Comments']);
         var kind = hrStr(r['Seasonal']);
         var links = hrLink(r['Product Link 1 Main supplier'], 'Supplier') + hrLink(r['Ebay Link'], 'eBay');
+        var L = hrListing(r), listedCell;
+        if (L === null) { listedCell = '<td style="text-align:left;color:var(--text-3)">\u2026</td>'; }
+        else if (!L) { listedCell = '<td style="text-align:left;color:var(--text-3);font-size:11.5px">not listed yet</td>'; }
+        else {
+          var et = hrStr(L.ebay_title);
+          listedCell = '<td style="text-align:left;max-width:260px">' +
+            '<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px" title="' + hrAttr(et) + '">' +
+              esc(et ? (et.length > 110 ? et.slice(0, 110) + '\u2026' : et) : '(no title on file)') + '</div>' +
+              '<a class="mono" style="font-size:10.5px;font-weight:700" target="_blank" rel="noopener noreferrer" href="https://www.ebay.co.uk/itm/' +
+                esc(hrStr(L.item_id)) + '">' + esc(hrStr(L.item_id)) + '</a>' +
+              (hrStr(L.ebay_status) && hrStr(L.ebay_status) !== 'ACTIVE'
+                ? '<span style="font-size:10.5px;color:var(--text-3);margin-left:6px">' + esc(hrStr(L.ebay_status).toLowerCase()) + '</span>' : '') +
+            '</td>';
+        }
         return '<tr>' +
           '<td style="text-align:left;white-space:nowrap">' + hrPill(r) + '</td>' +
           '<td style="text-align:left;max-width:250px"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' +
@@ -210,6 +243,7 @@
           (showAcct ? '<td style="text-align:left">' + esc(hrStr(r['Account Selected']) || '—') + '</td>' + hrTaskCells(r) : '') +
           '<td style="text-align:left;max-width:300px;font-size:12px" title="' + hrAttr(c) + '">' +
             esc(c ? (c.length > 150 ? c.slice(0, 150) + '…' : c) : '—') + '</td>' +
+          listedCell +
           '<td style="text-align:left" class="hr-links">' + (links || '<span style="color:var(--text-3)">—</span>') + '</td>' +
           '<td style="text-align:left;white-space:nowrap;font-size:11.5px;color:var(--text-3)">' +
             esc(fmtPkt(r.ts, true) || hrStr(r['Date Added']) || '—') + '</td></tr>';
