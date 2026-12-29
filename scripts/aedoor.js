@@ -8,6 +8,8 @@
                                                              the day's work in one go: lists the orders the books call unbought, plans each
                                                              (six to a call) and prints one line an order: ready with its total, or why not.
                                                              ORDERS NOTHING unless --place is said; then each ready order is placed once, unpaid
+   node scripts/aedoor.js teach <eBay order> <sku_id>        a person's word on an option: this listing and these buyer's words mean this
+                                                             option, from now on. Orders nothing
    node scripts/aedoor.js checks <eBay order> ...            which AliExpress number is the customer's, and whether it may be paid
    node scripts/aedoor.js fill <product> ...                 reads cars and keeps the right kind in the pool;  pool  shows it
    The key opens the Engine's aeDoor action and nothing else. The customer's address is not printed unless --full is given. */
@@ -31,23 +33,24 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     const opt = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; }, place = process.argv.includes('--place');
     const t = await send({ do: 'todo', days: Number(opt('--days')) || 2, account: opt('--account') || '' });
     if (!t || !t.ok) { console.log(JSON.stringify(t)); process.exitCode = 1; return; }
-    const list = t.data.orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0), sum = { ready: 0, placed: 0, stopped: 0, other: 0, pounds: 0 };
+    const list = t.data.orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0), sum = { ready: 0, placed: 0, check: 0, stopped: 0, other: 0, pounds: 0 }, close = process.argv.includes('--close');
     console.log('unbought in the books: ' + t.data.n + ', of them still open: ' + list.length + (place ? ' | PLACING, unpaid' : ' | shadow: nothing is ordered'));
     for (const o of t.data.orders.filter(x => list.indexOf(x) < 0)) console.log([o.order_id, o.account, 'already ' + o.state, o.ali.join(' ')].join(' | '));
     for (let i = 0; i < list.length; i += 6) {
-      const part = list.slice(i, i + 6), j = await send({ do: 'batch', orders: part.map(o => o.order_id), place });
+      const part = list.slice(i, i + 6), j = await send({ do: 'batch', orders: part.map(o => o.order_id), place, close });
       if (!j || !j.ok) { console.log('portion failed: ' + JSON.stringify(j).slice(0, 300)); sum.other += part.length; continue; }
       for (const r of j.data.orders) {
         const p = r.plan || {}, total = p.sums ? p.sums.expect : null, good = r.state === 'planned' || r.state === 'placed';
-        if (r.state === 'planned') sum.ready++; else if (r.state === 'placed') sum.placed++; else if (r.state === 'stopped') sum.stopped++; else sum.other++;
+        if (r.state === 'planned') sum.ready++; else if (r.state === 'placed') sum.placed++; else if (r.state === 'check') sum.check++; else if (r.state === 'stopped') sum.stopped++; else sum.other++;
         if (good && total) sum.pounds += total;
-        console.log([r.order_id, p.account || '', p.tab ? p.tab + ' row ' + p.row : '', r.state === 'planned' ? 'READY' : r.state.toUpperCase(), total === null ? '' : '£' + total.toFixed(2), good ? (p.alone ? 'alone' : 'car ' + p.filler) : '', p.opt || '',
+        console.log([r.order_id, p.account || '', p.tab ? p.tab + ' row ' + p.row : '', r.state === 'planned' ? 'READY' : r.state.toUpperCase(), total === null ? '' : '£' + total.toFixed(2), good ? (p.alone ? 'alone' : 'car ' + p.filler) : '', (p.opt || '') + (p.picked ? ' (' + p.picked + ')' : '') + (p.link_no > 1 ? ' (link ' + p.link_no + ')' : '') + (p.city_is_town ? ' (town as city)' : ''),
           (r.ali || []).join(' '), (r.stops || []).join('; ') || r.err || r.say || ''].join(' | '));
       }
     }
-    console.log('ready ' + sum.ready + ', placed ' + sum.placed + ', needs a person ' + sum.stopped + ', other ' + sum.other + ' | customers\' orders together £' + sum.pounds.toFixed(2));
+    console.log('ready ' + sum.ready + ', placed ' + sum.placed + ', option to confirm ' + sum.check + ', needs a person ' + sum.stopped + ', other ' + sum.other + ' | customers\' orders together £' + sum.pounds.toFixed(2));
     return;
   }
+  if (cmd === 'teach') { const j = await send({ do: 'teach', order_id: arg, sku_id: flag }); console.log(JSON.stringify(quiet(j))); process.exitCode = j && j.ok ? 0 : 1; return; }
   if (cmd === 'checks') { if (!rest.length) { console.error('give eBay order numbers'); process.exit(2); } return portions(rest, 12, orders => ({ do: 'checks', orders })); }
   if (cmd === 'fill') { if (!rest.length) { console.error('give AliExpress links or product numbers'); process.exit(2); } return portions(rest, 8, products => ({ do: 'fill_add', products })); }
   if (cmd === 'pool') { const j = await send({ do: 'fill_list' }); console.log(JSON.stringify(j)); process.exitCode = j && j.ok ? 0 : 1; return; }
@@ -62,5 +65,5 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     const j = await send(payload);
     console.log(JSON.stringify(flag === '--full' ? j : quiet(j))); process.exitCode = j && j.ok ? 0 : 1; return;
   }
-  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | checks <orders> | fill <products> | pool'); process.exit(2);
+  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] [--close] | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
 })().catch(e => { console.error(String((e && e.message) || e)); process.exit(1); });

@@ -4083,3 +4083,14 @@ product with the real order; you process the given order numbers and rows".
   stops for a person. Before, it stopped with "it needs no car" and nothing happened.
 - **Pool:** 9 fit (the two block sets and two more 1:43 cars of the earlier chat's list added by reading).
 - **Tests:** `aliorder-test.js` 154 of 154 (5 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 00:40 UTC · PC · AliExpress orders: the first shadow run, and what it changed
+
+- **Shadow run, 23:50 UTC (nothing ordered):** 62 open orders planned in 183 s through the order door. 14 ready (13 with a car, 1 alone), 48 for a person:
+  29 the option, 8 the first supplier link not on sale, 5 no county from eBay, 5 Yaseen's book (kept by hand), 3 cancellation in progress, 2 no phone.
+- **Changed, batch only (a plan by hand is as before):** option words are compared as words (`aeOrdWordSet`: 15Pro = 15 Pro, Lights = Light, Grey = Gray);
+  `ae_map:<listing>` remembers listing + buyer's words -> product + option from every order placed and from the new `teach`; a closest match
+  (`aeOrdPickClose`) is state `check`, ordered only with `close: true`; a dead first link gives way to the next link on sale; no county = the town as city.
+- **Not solved by code:** eBay "Purple" against the supplier's "Plum" and "Dark Purple", "Brown" with no such option, listings with no variation and two
+  supplier options: a person says it once (teach), then it is known.
+- **Tests:** `aliorder-test.js` 169 of 169 (15 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
