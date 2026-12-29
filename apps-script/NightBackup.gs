@@ -15,6 +15,12 @@
  *  already exist, the same way alertsRefresh and dispatchOverdueSweep do:
  *    · aliSweep        rides runMissedCheckpointSweep (hourly, Setup.gs)
  *    · nightBackupPull rides nightlyBackup            (nightly, Integrity.gs)
+ *    · nightBackupResume rides runLossEscalationSweep (every 5 minutes, Signals.gs)
+ *
+ *  IN PARTS (29 Dec 2026). The whole backup needs about seven minutes and Google ends a run at six, so
+ *  the end of the fixed order (listings, the office tabs, people and system) was missed every night.
+ *  A run is now a queue kept in Script Properties (BACKUP_RUN): each part works until its time is up,
+ *  notes the table and the row it reached, and the next 5-minute sweep carries on from there.
  *  First-run bootstrap: until the backup files exist (no BACKUP_SS_MONEY property), the hourly
  *  sweep runs the backup once itself, so night one has an off-site copy without waiting a day.
  */
@@ -67,45 +73,62 @@ function nbLog_(ss, row) {
   if (extra > 0) sh.deleteRows(2, extra);
 }
 
-/** One table: page the Engine dump and rewrite the tab wholesale. Returns the row count. */
-function nbPullTable_(ss, table) {
-  var t0 = Date.now();
-  var header = null, all = [];
-  for (var offset = 0; offset < 200000; ) {
-    var d = enginePost_('backupDump', { table: table, offset: offset, limit: 2500 });
-    if (!header && d.header && d.header.length) header = d.header;
-    var rows = d.rows || [];
-    for (var i = 0; i < rows.length; i++) {
-      all.push(rows[i].map(function (c) {
-        if (c === null || c === undefined) return '';
-        var s = typeof c === 'number' ? c : String(c);
-        return typeof s === 'string' && s.length > 45000 ? s.slice(0, 45000) : s;   // cell cap
-      }));
-    }
-    offset += rows.length;
-    if (d.done || !rows.length) break;
-  }
+var NB_PAGE = 2500;
+/* A table is never cut short silently: past this it is reported as failed. (It was 200,000, stopping without
+ * a word, with ads_daily at 159,344 and growing by some 2,300 rows a day.) */
+var NB_ROW_LIMIT = 600000;
+var NB_MAX_PARTS = 15;                                     // a night takes two or three
+
+function nbCell_(c) {
+  if (c === null || c === undefined) return '';
+  if (typeof c === 'number') return c;
+  var s = String(c);
+  return s.length > 45000 ? s.slice(0, 45000) : s;         // cell cap
+}
+
+/** One table, page by page, straight into its tab. Yesterday's rows are overwritten from the top and never
+ *  cleared first, so an interrupted table still holds a full copy. st.off is the row reached and is saved
+ *  after every page. Returns true when the table is finished, false when the time is up. */
+function nbPullTable_(ss, table, st, until) {
   var sh = ss.getSheetByName(table) || ss.insertSheet(table);
-  sh.clearContents();
-  if (header) {
-    sh.getRange(1, 1, 1, header.length).setValues([header]);
-    for (var r = 0; r < all.length; r += 2000) {
-      var chunk = all.slice(r, r + 2000);
-      sh.getRange(r + 2, 1, chunk.length, header.length).setValues(chunk);
+  var t0 = Date.now(), before = Number(st.ms) || 0, width = 0;
+  for (;;) {
+    var d = enginePost_('backupDump', { table: table, offset: st.off, limit: NB_PAGE });
+    var rows = d.rows || [], header = d.header || [];
+    if (header.length) width = header.length;
+    if (rows.length) {
+      var need = st.off + rows.length + 1 - sh.getMaxRows();
+      if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+      if (st.off === 0) sh.getRange(1, 1, 1, width).setValues([header]);
+      sh.getRange(st.off + 2, 1, rows.length, width).setValues(rows.map(function (r) { return r.map(nbCell_); }));
+      st.off += rows.length;
     }
-  } else {
-    sh.getRange(1, 1).setValue('(empty on ' + new Date().toISOString() + ')');
+    st.ms = before + (Date.now() - t0);
+    if (d.done || !rows.length) break;
+    if (st.off >= NB_ROW_LIMIT) throw new Error('over ' + NB_ROW_LIMIT + ' rows');
+    SpreadsheetApp.flush();                                // the rows first, then the note that they are there
+    nbSave_(st);
+    if (Date.now() > until) return false;
   }
-  nbLog_(ss, [new Date().toISOString(), table, all.length, Math.round((Date.now() - t0) / 100) / 10, '']);
-  return all.length;
+  if (!st.off) {
+    sh.clearContents();
+    sh.getRange(1, 1).setValue('(empty on ' + new Date().toISOString() + ')');
+  } else {
+    /* what the last copy held beyond this one: rows below, columns to the right */
+    var last = sh.getLastRow(), cols = sh.getLastColumn();
+    if (last > st.off + 1) sh.getRange(st.off + 2, 1, last - st.off - 1, cols).clearContent();
+    if (width && cols > width) sh.getRange(1, width + 1, st.off + 1, cols - width).clearContent();
+  }
+  nbLog_(ss, [new Date().toISOString(), table, st.off, Math.round(st.ms / 100) / 10, '']);
+  return true;
 }
 
 /** One Portal DB tab, line for line, into the department backup file. */
-function nbCopyPortalTab_(ss, db, name, t0) {
+function nbCopyPortalTab_(ss, db, name) {
+  var t0 = Date.now();
   var src = db.getSheetByName(name);
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
-  sh.clearContents();
-  if (!src || src.getLastRow() === 0) { sh.getRange(1, 1).setValue('(no such tab or empty on ' + new Date().toISOString() + ')'); return 0; }
+  if (!src || src.getLastRow() === 0) { sh.clearContents(); sh.getRange(1, 1).setValue('(no such tab or empty on ' + new Date().toISOString() + ')'); return 0; }
   var vals = src.getDataRange().getValues();
   var cap = NB_TAB_ROW_CAP[name];
   if (cap && vals.length > cap + 1) vals = [vals[0]].concat(vals.slice(vals.length - cap));  // header + newest lines
@@ -117,6 +140,7 @@ function nbCopyPortalTab_(ss, db, name, t0) {
       return s.length > 45000 ? s.slice(0, 45000) : s;
     });
   });
+  sh.clearContents();                                      // only once the new copy is in hand
   for (var r = 0; r < vals.length; r += 2000) {
     var chunk = vals.slice(r, r + 2000);
     sh.getRange(r + 1, 1, chunk.length, chunk[0].length).setValues(chunk);
@@ -129,18 +153,12 @@ function nbCopyPortalTab_(ss, db, name, t0) {
  *  (rewritten nightly). Copy 2 = a dated file-copy of each into the Drive backup folder
  *  (30-day history, pruned by the same prune the DB copy uses). Copy 3 = the Night Watch's
  *  local .xlsx exports on the office Mac. Plus the untouched nightly Portal DB copy. */
-function nbGenerationCopies_(fails) {
+function nbGenerationCopy_(propKey) {
+  var id = PropertiesService.getScriptProperties().getProperty(propKey);
+  if (!id) return;
+  SpreadsheetApp.flush();
   var stamp = Utilities.formatDate(new Date(), 'Asia/Karachi', 'yyyy-MM-dd');
-  var folder;
-  try { folder = backupFolder_(); } catch (e) { fails.push('gen:folder ' + String(e).slice(0, 50)); return 0; }
-  var made = 0;
-  Object.keys(NB_FILES).forEach(function (k) {
-    var id = PropertiesService.getScriptProperties().getProperty(k);
-    if (!id) return;
-    try { DriveApp.getFileById(id).makeCopy(NB_FILES[k].title + ' — ' + stamp, folder); made++; }
-    catch (e) { fails.push('gen:' + k + ' ' + String(e).slice(0, 40)); }
-  });
-  return made;
+  DriveApp.getFileById(id).makeCopy(NB_FILES[propKey].title + ' — ' + stamp, backupFolder_());
 }
 
 /** Hasib: "create every sheet i gave you at the back end for which ebay is not putting data,
@@ -188,35 +206,114 @@ function nbRefreshReportBooks_(fails) {
   return done;
 }
 
-/** The nightly pull (rides nightlyBackup; first run rides the hourly sweep via the bootstrap).
- *  Engine tables + Portal DB department tabs into their files, then the dated generation
- *  copies; failures collect and stamp back to the Engine, which letters Management if anything
- *  failed. */
-function nightBackupPull() {
-  var t0 = Date.now(), fails = [], tables = 0, rowsTotal = 0;
-  var db = null;
-  try { db = getPortalDb_(false); } catch (e) { fails.push('portalDb: ' + String(e).slice(0, 60)); }
-  Object.keys(NB_FILES).forEach(function (propKey) {
-    var ss;
-    try { ss = nbFile_(propKey); } catch (e) { fails.push(propKey + ': ' + String(e).slice(0, 60)); return; }
-    NB_FILES[propKey].tables.forEach(function (table) {
-      if (Date.now() - t0 > 270000) { fails.push('TIME:' + table); return; }   // never die mid-write
-      try { rowsTotal += nbPullTable_(ss, table); tables++; }
-      catch (e) { fails.push(table + ': ' + String(e).slice(0, 60)); }
-    });
-    (NB_FILES[propKey].portalTabs || []).forEach(function (tab) {
-      if (!db) return;
-      if (Date.now() - t0 > 270000) { fails.push('TIME:portal:' + tab); return; }
-      try { rowsTotal += nbCopyPortalTab_(ss, db, tab, t0); tables++; }
-      catch (e) { fails.push('portal:' + tab + ': ' + String(e).slice(0, 50)); }
-    });
+/** The run's own notebook. q = what is still to do, in order: 'T|file|table' (an Engine table),
+ *  'P|file|tab' (a Portal DB tab), 'G|file' (the dated copy) and 'R' (the report books). */
+function nbSave_(st) { PropertiesService.getScriptProperties().setProperty('BACKUP_RUN', JSON.stringify(st)); }
+function nbLoad_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('BACKUP_RUN') || 'null'); } catch (e) { return null; }
+}
+function nbQueue_() {
+  var q = [], keys = Object.keys(NB_FILES);
+  keys.forEach(function (k) {
+    NB_FILES[k].tables.forEach(function (t) { q.push('T|' + k + '|' + t); });
+    (NB_FILES[k].portalTabs || []).forEach(function (t) { q.push('P|' + k + '|' + t); });
   });
-  var copies = nbGenerationCopies_(fails);
-  var books = nbRefreshReportBooks_(fails);
-  var stamp = { ok: fails.length === 0, tables: tables, rows: rowsTotal, fails: fails, copies: copies, report_books: books, secs: Math.round((Date.now() - t0) / 1000) };
+  keys.forEach(function (k) { q.push('G|' + k); });
+  q.push('R');
+  return q;
+}
+function nbName_(job) { var p = job.split('|'); return p[0] === 'T' ? p[2] : p[0] === 'P' ? 'portal:' + p[2] : p[0] === 'G' ? 'copy:' + p[1] : 'reportBooks'; }
+
+/** Take the run for this part, or null when there is nothing to do or another part is still working. The
+ *  script lock is held only for this moment: the staff's own saves use the same lock. */
+function nbClaim_(start) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return null;
+  try {
+    var st = nbLoad_(), now = Date.now();
+    var open = !!(st && st.q && st.q.length);
+    if (open && Number(st.busy) > now) return null;
+    /* last night's never finished, or it stops at the same place every time: say so in the letter and close it */
+    if (open && ((start && now - Number(st.at) > 12 * 3600000) || st.parts >= NB_MAX_PARTS)) {
+      st.q.forEach(function (j) { st.fails.push('UNFINISHED:' + nbName_(j)); });
+      st.q = [];
+      nbSave_(st);
+      nbStamp_(st);
+      open = false;
+    }
+    if (!open) {
+      if (!start) return null;
+      st = { at: now, q: nbQueue_(), off: 0, ms: 0, tables: 0, rows: 0, copies: 0, books: 0, parts: 0, again: [], fails: [] };
+    }
+    st.busy = now + 390000;                                            // a part Google kills is picked up after this
+    st.parts++;
+    nbSave_(st);
+    return st;
+  } finally { lock.releaseLock(); }
+}
+
+function nbStamp_(st) {
+  var stamp = { ok: st.fails.length === 0, tables: st.tables, rows: st.rows, fails: st.fails, copies: st.copies, report_books: st.books,
+    parts: st.parts, secs: Math.round((Date.now() - Number(st.at)) / 1000) };
   try { enginePost_('backupStamp', stamp); } catch (e) { stamp.stampError = String(e).slice(0, 120); }
-  PropertiesService.getScriptProperties().setProperty('BACKUP_LAST', JSON.stringify({ at: new Date().toISOString(), tables: tables, rows: rowsTotal, copies: copies, fails: fails }));
+  PropertiesService.getScriptProperties().setProperty('BACKUP_LAST', JSON.stringify({ at: new Date().toISOString(), tables: st.tables, rows: st.rows, copies: st.copies, parts: st.parts, fails: st.fails }));
   return stamp;
+}
+
+/** One part of the run: jobs off the front of the queue until the time is up. A job that fails goes back once,
+ *  ahead of the dated copies; failing twice puts it in the letter. The Engine is stamped only at the end, so
+ *  "backed up" always means every table. */
+function nbPart_(start, until) {
+  var st = nbClaim_(start);
+  if (!st) return { idle: true };
+  var db = null, open = {};
+  while (st.q.length && Date.now() < until) {
+    var job = st.q[0], p = job.split('|'), finished = true;
+    try {
+      if (p[0] === 'T' || p[0] === 'P') {
+        var ss = open[p[1]] || (open[p[1]] = nbFile_(p[1]));
+        if (p[0] === 'T') {
+          finished = nbPullTable_(ss, p[2], st, until);
+          if (finished) { st.rows += st.off; st.tables++; }
+        } else {
+          db = db || getPortalDb_(false);
+          st.rows += nbCopyPortalTab_(ss, db, p[2]); st.tables++;
+        }
+      } else if (p[0] === 'G') { nbGenerationCopy_(p[1]); st.copies++; }
+      else { st.books = nbRefreshReportBooks_(st.fails); }
+      if (!finished) break;
+      st.q.shift();
+    } catch (e) {
+      st.q.shift();
+      if (st.again.indexOf(job) < 0) {
+        st.again.push(job);
+        var at = 0;
+        while (at < st.q.length && /^[TP]/.test(st.q[at]) && p[0] !== 'G') at++;
+        st.q.splice(p[0] === 'G' ? st.q.length : at, 0, job);
+      } else st.fails.push(nbName_(job) + ': ' + String(e && e.message || e).slice(0, 60));
+    }
+    SpreadsheetApp.flush();
+    st.off = 0; st.ms = 0;
+    nbSave_(st);
+  }
+  st.busy = 0;
+  nbSave_(st);
+  if (!st.q.length) return nbStamp_(st);
+  return { more: st.q.length, next: nbName_(st.q[0]), row: st.off, parts: st.parts };
+}
+
+/** The nightly pull (rides nightlyBackup; first run rides the hourly sweep via the bootstrap). Starts the
+ *  night's run, or carries on with one already open. */
+function nightBackupPull() { return nbPart_(true, Date.now() + 240000); }
+
+/** Carries on with an open run, from the 5-minute sweep. sweepStart = when that sweep began: a part ends four
+ *  and a half minutes after it, before the next sweep. Returns null when no backup is waiting (one property read). */
+function nightBackupResume(sweepStart) {
+  var st = nbLoad_();
+  if (!st || !st.q || !st.q.length || Number(st.busy) > Date.now()) return null;
+  var until = Number(sweepStart) + 270000;
+  if (until - Date.now() < 45000) return null;
+  return nbPart_(false, until);
 }
 
 /* ------------------------------------------------------------------------------------------ */

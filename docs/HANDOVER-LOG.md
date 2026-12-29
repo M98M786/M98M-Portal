@@ -4004,3 +4004,17 @@ product with the real order; you process the given order numbers and rows".
 - **Address form fixed:** the first press was refused (nothing ordered): AliExpress takes the nation as province, the county as city and the town on
   the second address line. Border postcode areas ask a person for the nation.
 - **Tests:** `aliorder-test.js` 75 of 75. No schema or cron change.
+
+## 2026-12-29 20:45 UTC · PC · The nightly Google backup is whole again: done in parts, 49 of 49 tables
+
+- **Found:** the backup needs about eight minutes and Google ends a run at six (nightly runs 338 to 361 s, 24 Dec cut off). The order is fixed, so the end
+  of the list was missed: 17 of 49 on 29 Dec; staff and alert copies last written 7 Dec, audit and sync state 25 Nov. Also a silent stop at 200,000 rows a
+  table, with `ads_daily` at 159,344 and growing about 2,300 a day.
+- **Changed** (owner: "Yes, fix it"): `apps-script/NightBackup.gs` keeps the run as a queue in Script Property `BACKUP_RUN` (table and row reached, saved after
+  every page). `nightlyBackup` starts it, the 5-minute `runLossEscalationSweep` carries on (`nightBackupResume`). Old rows are overwritten, not cleared
+  first. A failed job is tried once more. Stamped only when all is in; a run left open for 12 h or 15 parts is named in the letter. Limit now 600,000 rows, and said aloud.
+- **Live:** saved in the script editor, no deploy needed (these triggers run the saved code). Only the NightBackup and Signals sections were replaced. The
+  `/exec` deployment (version 201) still holds the OLD `nightBackupPull`: the Mac's 00:30 UTC retry calls that one, and only when the stamp is not clean.
+  The editor's CpcResearch section is still four characters behind the repository (ee703d5, a role label); left as found.
+- **Proof, 20:28 to 20:39 UTC:** three parts (243, 276 and 129 s); stamp 49 tables, 400,341 rows, no error; `ads_daily` 159,344 rows in the sheet and in D1,
+  though split over two parts; dated copies made. **Tests:** new `node scripts/night-backup-test.js` 21 of 21; the engine test suite not run here. No schema or cron change.

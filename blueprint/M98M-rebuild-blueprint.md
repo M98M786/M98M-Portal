@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261229-1940. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261229-2025. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -93,12 +93,12 @@ These are made by hand in the script editor (Triggers, Add trigger), because mak
 
 | Function | How often |
 |---|---|
-| `runLossEscalationSweep` | every 5 minutes; also repairs the hunting backup workbook |
+| `runLossEscalationSweep` | every 5 minutes; also repairs the hunting backup workbook, and carries on an unfinished nightly backup |
 | `buildDashboardCache` | every 15 minutes |
 | `runMissedCheckpointSweep` | hourly; also carries the AliExpress order-number sweep |
 | `runSubmissionEscalationSweep` | hourly |
 | `consumeAgentQueue` | hourly |
-| `nightlyBackup` | daily, 4 to 5 am Pakistan time; also carries the Engine table backup |
+| `nightlyBackup` | daily, 4 to 5 am Pakistan time; also starts the Engine table backup, which is done in parts (Google ends a run at six minutes) |
 | `generateRecheckRows` | daily, 6 to 7 am Pakistan time |
 
 Three more are made by code and listed in Part E: `pushSheetRowsHot`, `pushOrderBooksMirror` and `booksRefundTick`.
@@ -119,7 +119,7 @@ A rebuild from this repository alone will not bring these back. Each needs its o
 
 ## A8. The data, and how it comes back
 
-**What is backed up.** Every night the Google side copies the Engine tables on its backup list into four Google spreadsheets, and makes a dated copy of the Portal DB, kept 30 days. Every hunt is also written to the Product Hunting Backup Sheet. Part B marks each table that is on the nightly list.
+**What is backed up.** Every night the Google side copies the Engine tables on its backup list and twenty Portal DB tabs into seven Google spreadsheets (49 tabs in all), and makes a dated copy of each and of the Portal DB, kept 30 days. The run is a queue in the Script Property `BACKUP_RUN`; it is reported as done only when every table is in. Every hunt is also written to the Product Hunting Backup Sheet. Part B marks each table that is on the nightly list.
 
 **What is not backed up.** Every table without that mark. This includes the advertising rules and their history, the customer-service records, Hunting intelligence and the portal's own settings (`portal_config`). The Engine also has code for a second backup into Cloudflare storage, but the storage it needs (`BACKUPS`) is not connected, so that code does nothing.
 
@@ -6011,7 +6011,7 @@ Tables: campaign_ads, campaigns, items_api, listing_decisions, orders, portal_co
 - `pushOrderBooksMirror` every 15 Minutes
 
 ## Script Properties it uses (names only)
-`ADD_MGMT_EMAIL_22OCT`, `ALERTS_SWEEP_CURSOR`, `ALI_FAST_FP`, `ALI_SWEEP_FP`, `ALI_SWEEP_LAST`, `ANTHROPIC_API_KEY`, `BACKUP_LAST`, `BACKUP_SS_MONEY`, `BOOKS_RF_ALI`, `BOOKS_RF_BACKUP`, `BOOKS_RF_BUSY`, `BOOKS_RF_SEEN`, `BOOKS_RF_TRIGGER`, `DASH_SWEEP_AT`, `DASH_SWEEP_CURSOR`, `DISPATCH_SWEEP_CURSOR`, `DISPATCH_SWEEP_DUE`, `ENGINE_SYNC_KEY`, `FACTS_CURSOR`, `FREE_HAMZA_18OCT`, `HUNTER_PORTAL_M98MFOUR_V2`, `HUNT_BACKUP_FULL_AT`, `HUNT_BACKUP_SS_ID`, `HUNT_BACKUP_TOUCH_SEEN`, `HUNT_DB_TOUCH`, `METRICS_SNAPSHOT`, `METRICS_WATCH_DAY`, `NOTIF_PUSH_ROW`, `NW_BOOT_LOCK`, `ORDERBOOK_MIRROR_AT`, `ORDERBOOK_MIRROR_DEEP_AT`, `ORDERBOOK_MIRROR_ROT`, `PORTAL_STATS_DAY`, `PRODUCT_HISTORY_M98MFOUR`, `PURGE_AUTOREV_YR_17NOV`, `REBUILD_PENDING_SEND_TAB_22OCT`, `REVQ_DAY`, `REVQ_SAT_DAY`, `SHEETMIRROR_BOOK_FP`, `SHEETMIRROR_COLD`, `SHEETMIRROR_HOT_AT`, `SIG_FP`, `SIG_FP_AT`, `SIG_FP_MAP`, `SIG_LAST_SKIP`, `SIG_LAST_SUMMARY`, `STAFF_REASSIGN_7NOV`, `TASKS_SWEEP_CURSOR`
+`ADD_MGMT_EMAIL_22OCT`, `ALERTS_SWEEP_CURSOR`, `ALI_FAST_FP`, `ALI_SWEEP_FP`, `ALI_SWEEP_LAST`, `ANTHROPIC_API_KEY`, `BACKUP_LAST`, `BACKUP_RUN`, `BACKUP_SS_MONEY`, `BOOKS_RF_ALI`, `BOOKS_RF_BACKUP`, `BOOKS_RF_BUSY`, `BOOKS_RF_SEEN`, `BOOKS_RF_TRIGGER`, `DASH_SWEEP_AT`, `DASH_SWEEP_CURSOR`, `DISPATCH_SWEEP_CURSOR`, `DISPATCH_SWEEP_DUE`, `ENGINE_SYNC_KEY`, `FACTS_CURSOR`, `FREE_HAMZA_18OCT`, `HUNTER_PORTAL_M98MFOUR_V2`, `HUNT_BACKUP_FULL_AT`, `HUNT_BACKUP_SS_ID`, `HUNT_BACKUP_TOUCH_SEEN`, `HUNT_DB_TOUCH`, `METRICS_SNAPSHOT`, `METRICS_WATCH_DAY`, `NOTIF_PUSH_ROW`, `NW_BOOT_LOCK`, `ORDERBOOK_MIRROR_AT`, `ORDERBOOK_MIRROR_DEEP_AT`, `ORDERBOOK_MIRROR_ROT`, `PORTAL_STATS_DAY`, `PRODUCT_HISTORY_M98MFOUR`, `PURGE_AUTOREV_YR_17NOV`, `REBUILD_PENDING_SEND_TAB_22OCT`, `REVQ_DAY`, `REVQ_SAT_DAY`, `SHEETMIRROR_BOOK_FP`, `SHEETMIRROR_COLD`, `SHEETMIRROR_HOT_AT`, `SIG_FP`, `SIG_FP_AT`, `SIG_FP_MAP`, `SIG_LAST_SKIP`, `SIG_LAST_SUMMARY`, `STAFF_REASSIGN_7NOV`, `TASKS_SWEEP_CURSOR`
 
 ## The Portal DB spreadsheet — every tab and its header row
 - **USERS**: `email` · `name` · `role` · `shift` · `accounts_access` · `status` · `joined_at` · `approved_by` · `deactivated_at` · `notes` · `modules` · `tools`
@@ -6125,8 +6125,8 @@ Phase 4 — LISTING. The lister's LIMITED workspace (§8.2), the eBay Item ID ga
 ### Messaging.gs (391 lines)
 §24 Direct Messages + §14 in-portal bell / unread counts. thread_id is the two participants' normalized emails, sorted and joined — so a message in either direction lands in exactly one thread. PRIVACY ([OPEN-10] default, confirmed in §24): a DM is readable ONLY by its two participants. No role — including Management and super admins — gets a reading UI here; every attempt to open someone else's thread is refused and logged. (§24 states the honest technical limit: the Portal DB spreadsheet's owner can always open the raw sheet; the portal enforces the rule.) §16 / RL-6: nothing is ever deleted. MESSAGES.hidden is the tombstone.
 
-### NightBackup.gs (468 lines)
-NightBackup.gs — R5 (21 Aug): Hasib's off-site insurance + the Ali order-number sweep. "at any day portal dies , we need backup data" — so every night this file PULLS the Engine's tables (backupDump, key-authed, credential-free whitelist) and writes them into four Google backup spreadsheets in the owner's Drive. Pull, not push: each page is its own Engine invocation, so the Worker's subrequest budget is never in the picture, and these functions run on HEAD — no /exec redeploy is ever needed to change what gets backed up. The hourly aliSweep reads the day tabs' processor columns (the AliExpress 'Order Number' and 'New Ali Link') and pours them into the Engine, which is what lets the portal answer "which orders are still not processed" from its own tables. NO TRIGGERS OF THEIR OWN — this project deliberately never calls ScriptApp (the scriptapp scope forces a re-consent that blocks every function). Both jobs RIDE the two triggers that already exist, the same way alertsRefresh and dispatchOverdueSweep do: · aliSweep rides runMissedCheckpointSweep (hourly, Setup.gs) · nightBackupPull rides nightlyBackup (nightly, Integrity.gs) First-run bootstrap: until the backup files exist (no BACKUP_SS_MONEY property), the hourly sweep runs the backup once itself, so night one has an off-site copy without waiting a day.
+### NightBackup.gs (565 lines)
+NightBackup.gs — R5 (21 Aug): Hasib's off-site insurance + the Ali order-number sweep. "at any day portal dies , we need backup data" — so every night this file PULLS the Engine's tables (backupDump, key-authed, credential-free whitelist) and writes them into four Google backup spreadsheets in the owner's Drive. Pull, not push: each page is its own Engine invocation, so the Worker's subrequest budget is never in the picture, and these functions run on HEAD — no /exec redeploy is ever needed to change what gets backed up. The hourly aliSweep reads the day tabs' processor columns (the AliExpress 'Order Number' and 'New Ali Link') and pours them into the Engine, which is what lets the portal answer "which orders are still not processed" from its own tables. NO TRIGGERS OF THEIR OWN — this project deliberately never calls ScriptApp (the scriptapp scope forces a re-consent that blocks every function). Both jobs RIDE the two triggers that already exist, the same way alertsRefresh and dispatchOverdueSweep do: · aliSweep rides runMissedCheckpointSweep (hourly, Setup.gs) · nightBackupPull rides nightlyBackup (nightly, Integrity.gs) · nightBackupResume rides runLossEscalationSweep (every 5 minutes, Signals.gs) IN PARTS (29 Dec 2026). The whole backup needs about seven minutes and Google ends a run at six, so the end of the fixed order (listings, the office tabs, people and system) was …
 
 ### Orders.gs (1057 lines)
 Phase 5 — ORDER PROCESSING (§10). The processor's daily orders workspace (§10.1), the two writes that workspace exists for (purchase + tracking), the dispatch dashboard (§10.2), the Returns & INAD feed (§10.3) and the REPLACEMENT tab (§10.4). Every touch of a live workbook goes through SheetBridge, header-addressed, inside the §10.1 write whitelist. REALITY WINS over the spec more here than anywhere else in the portal: · §10.1 writes 'Order number (eBay)' and 'Order Number (AliExpress)'. The live tabs carry 'Order number' (col B) and 'Order Number' (col M) — the same letters in a different case, no qualifiers, and they normalize to the SAME string. They are told apart by exact header spelling first and by column order second (the earlier one is eBay's); a case-blind match resolves to both, and the bridge refuses it rather than guess. · The 7-column Post-to block floats across 14 different positions and is absent from 7 tabs where 'Full Address' (E) holds literal pasted text — so no column is ever addressed by letter, and a missing Post-to field is simply absent from the payload. · REPLACEMENT has no 'New Ali Link' column, so everything from I shifts one left. A 'New Ali Link' write there comes back in skippedMissing — the column is never created. · Daily tabs keep a TOTALS row at row 2 (P2 literally reads 'Delivery Status'); it carries no eBay order number and is excluded from …
@@ -6176,7 +6176,7 @@ Phase 1 — setupDatabase(): builds the M98M Portal DB spreadsheet (every §7 ta
 ### SheetBridge.gs (607 lines)
 Phase 4 — THE SHEET CONTRACT. The only door between the portal and Hasib's live business workbooks. Every column is addressed BY HEADER NAME, never by letter or index: the real headers carry trailing spaces, embedded newlines and typos ('Perfomance', 'Costumer', 'E-Bey Caluclator + £4', 'Suuplier 2'), the daily-tab Post-to block floats across 14 different column positions and is absent on 7 tabs, REPLACEMENT drops 'New Ali Link' so everything from I shifts left, and PPC's 'Azhar Bhai' tab swaps Item ID and Campaign. Structure is never changed: no column or tab is created, renamed, reordered or deleted; a whitelisted header the sheet does not have is skipped and reported, never added. Missing connection or missing tab degrades to { ok:false, reason:'not connected yet' } (§6).
 
-### Signals.gs (1779 lines)
+### Signals.gs (1786 lines)
 Phase 6 — §27 SIGNALS. Problems come to people, not people to problems: one daily engine computes item-level signals per account and pins them to the top of the right people's home screens, unmissable until acknowledged. REALITY WINS over §27 in four load-bearing places: · The Sales Analysis daily tabs carry NO item number. 'Item Title' (col A) is the only identifier on all 24 live tabs, so the eBay number and the image are resolved from the account's Central Main Sheet by title; when that lookup fails the title itself becomes the signal's identity, because a signal with no identity re-raises on every single run. · Ad waste is not itemised per day anywhere in the business. Each daily tab books it as a hardcoded constant inside its GRAND TOTAL formula ('=SUM(L2:L22)+33.22', documented by a cell comment) and only the month-end Overall Report lists the listings behind it. §27's "top Ad Waste contributor" is therefore served by the half of the rule that IS measurable per item per day: ad fees >= earning. · Item-level ad spend is the tab's own two 'incl VAT' fee columns added together, unmodified. The Dashboard tile computes All Ads as Priority + 1.2 x General while the per-row chain subtracts only 20% of the general fee; both cannot be right and the question is still open (IMPROVEMENTS §3), so neither correction is applied to a number Hasib's team reads daily. · Returns & INAD …
 
 ### StaffAdmin.gs (1171 lines)
@@ -9180,7 +9180,7 @@ The report each person files through the day, and the grid that shows who has fi
 ### Management desk
 The approvals and the pending work that only Management can clear.
 
-*Who: Management, Ops Head and Team Lead (Manage a task is Management and Ops Head only) · Figures from: The Engine’s pending queues · Checked 22 Dec 2026*
+*Who: Management, Ops Head and Team Lead (Manage a task is Management and Ops Head only) · Figures from: The Engine’s pending queues · Checked 29 Dec 2026*
 
 1. **Anything needing Management arrives here** — New people waiting for access, department items waiting for a decision, letters nobody has acted on.
 2. **You approve or refuse** — A new person’s role and shift are set on Staff & accounts, which the Registrations tile opens.
@@ -9215,7 +9215,7 @@ The approvals and the pending work that only Management can clear.
 
 **How it heals itself**
 - Stale nightly job: At :32 each hour, six nightly jobs are checked; any that has not finished cleanly since 02:00 UTC is run again, two an hour.
-- Missing backup: Letters Management by itself, and the battery rings if no backup stamp lands within 26 hours.
+- Missing backup: The Google copy (49 tabs in seven spreadsheets) starts just after 23:00 UK in winter, midnight in summer, and works in parts of about four minutes until every table is in. A table that fails twice is named in a letter to Management, and the battery rings if no complete backup lands within 26 hours.
 - A letter: Is resolved only after acting. Mark all handled appears when a type has more than three open. It is for a flood, not for tidying, and pricing or advertising letters need a note.
 - First place to look: Account health, then the Alerts centre — the battery has almost certainly already filed a letter.
 
@@ -12023,7 +12023,7 @@ What left the Business overview: the live-listings table and the settled-days sa
 ### The clock behind everything
 What the system does by itself, and when. Every one of these runs whether anybody is logged in or not.
 
-*Who: Nobody presses these · Figures from: The Engine’s own timetable · Checked 28 Dec 2026*
+*Who: Nobody presses these · Figures from: The Engine’s own timetable · Checked 29 Dec 2026*
 
 1. **Every 2 minutes** — The advertising sampler takes a reading · each account’s eBay inbox is checked · the order costs refresh · a pressed refund still waiting is finished.
 2. **Every 5 minutes** — Orders, ad data and open cases are synced · the live traffic sample is taken · parcels are traced · the advertising rules tick.
@@ -12039,7 +12039,8 @@ What the system does by itself, and when. Every one of these runs whether anybod
 
 **Healing**
 - An hourly sentinel re-runs any nightly job gone stale past 26 hours.
-- A failed nightly backup letters Management by itself, and the battery rings if no backup stamp lands within 26 hours.
+- The nightly Google backup works in parts and carries on from the row it reached; it counts as done only when all 49 tables and tabs are in.
+- A table that fails twice letters Management by itself, and the battery rings if no complete backup lands within 26 hours.
 
 **Why the slots are where they are**
 - Nothing heavy in UK daytime: The office is working; the sheets are being written by people.

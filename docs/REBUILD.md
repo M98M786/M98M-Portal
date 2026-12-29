@@ -84,12 +84,12 @@ These are made by hand in the script editor (Triggers, Add trigger), because mak
 
 | Function | How often |
 |---|---|
-| `runLossEscalationSweep` | every 5 minutes; also repairs the hunting backup workbook |
+| `runLossEscalationSweep` | every 5 minutes; also repairs the hunting backup workbook, and carries on an unfinished nightly backup |
 | `buildDashboardCache` | every 15 minutes |
 | `runMissedCheckpointSweep` | hourly; also carries the AliExpress order-number sweep |
 | `runSubmissionEscalationSweep` | hourly |
 | `consumeAgentQueue` | hourly |
-| `nightlyBackup` | daily, 4 to 5 am Pakistan time; also carries the Engine table backup |
+| `nightlyBackup` | daily, 4 to 5 am Pakistan time; also starts the Engine table backup, which is done in parts (Google ends a run at six minutes) |
 | `generateRecheckRows` | daily, 6 to 7 am Pakistan time |
 
 Three more are made by code and listed in Part E: `pushSheetRowsHot`, `pushOrderBooksMirror` and `booksRefundTick`.
@@ -110,7 +110,7 @@ A rebuild from this repository alone will not bring these back. Each needs its o
 
 ## A8. The data, and how it comes back
 
-**What is backed up.** Every night the Google side copies the Engine tables on its backup list into four Google spreadsheets, and makes a dated copy of the Portal DB, kept 30 days. Every hunt is also written to the Product Hunting Backup Sheet. Part B marks each table that is on the nightly list.
+**What is backed up.** Every night the Google side copies the Engine tables on its backup list and twenty Portal DB tabs into seven Google spreadsheets (49 tabs in all), and makes a dated copy of each and of the Portal DB, kept 30 days. The run is a queue in the Script Property `BACKUP_RUN`; it is reported as done only when every table is in. Every hunt is also written to the Product Hunting Backup Sheet. Part B marks each table that is on the nightly list.
 
 **What is not backed up.** Every table without that mark. This includes the advertising rules and their history, the customer-service records, Hunting intelligence and the portal's own settings (`portal_config`). The Engine also has code for a second backup into Cloudflare storage, but the storage it needs (`BACKUPS`) is not connected, so that code does nothing.
 

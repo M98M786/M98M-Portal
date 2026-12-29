@@ -957,7 +957,7 @@
           'If AliExpress shows a robot check, the reader <b>stops and waits for a person</b>. We never route around it.' ] }
       ] },
 
-    { key: 'mgmtDesk', label: 'Management desk', checked: '22 Dec 2026',
+    { key: 'mgmtDesk', label: 'Management desk', checked: '29 Dec 2026',
       detail: [
         { h: 'Reading the night\u2019s letters', items: [
           '<b>Books vs orders</b> failing on a closed day is the most serious one on the list \u2014 the ledger and reality have parted.',
@@ -972,7 +972,7 @@
           'Intraday ads agree with eBay\u2019s official report \u00b7 fee sanity \u00b7 duplicates \u00b7 future-dated rows \u00b7 zero-priced listings.'] },
         { h: 'How it heals itself', rows: [
           ['Stale nightly job', 'At :32 each hour, six nightly jobs are checked; any that has not finished cleanly since 02:00 UTC is run again, two an hour.'],
-          ['Missing backup', 'Letters Management by itself, and the battery rings if no backup stamp lands within 26 hours.'],
+          ['Missing backup', 'The Google copy (49 tabs in seven spreadsheets) starts just after 23:00 UK in winter, midnight in summer, and works in parts of about four minutes until every table is in. A table that fails twice is named in a letter to Management, and the battery rings if no complete backup lands within 26 hours.'],
           ['A letter', 'Is resolved only after acting. <b>Mark all handled</b> appears when a type has more than three open. It is for a flood, not for tidying, and pricing or advertising letters need a note.'],
           ['First place to look', 'Account health, then the Alerts centre \u2014 the battery has almost certainly already filed a letter.'] ] },
         { h: 'Before you decide', items: [
@@ -2928,7 +2928,7 @@
           'A new page gets a new entry; a page that is deleted loses its one.' ] }
       ] },
 
-    { key: 'clock', label: 'The clock behind everything', checked: '28 Dec 2026',
+    { key: 'clock', label: 'The clock behind everything', checked: '29 Dec 2026',
       detail: [
         { h: 'Why the slots are where they are', rows: [
           ['Nothing heavy in UK daytime', 'The office is working; the sheets are being written by people.'],
@@ -2988,7 +2988,8 @@
           'A missed tick costs nothing: the job compares what it wants with what it believes and puts things right on the next tick, rather than replaying a missed boundary.' ] },
         { h: 'Healing', items: [
           'An hourly sentinel re-runs any nightly job gone stale past <b>26 hours</b>.',
-          'A failed nightly backup letters Management by itself, and the battery rings if no backup stamp lands within 26 hours.' ] }
+          'The nightly Google backup works in parts and carries on from the row it reached; it counts as done only when all 49 tables and tabs are in.',
+          'A table that fails twice letters Management by itself, and the battery rings if no complete backup lands within 26 hours.' ] }
       ] }
   ];
 

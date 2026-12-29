@@ -1598,6 +1598,7 @@ const LOSS_PING_START = 14;                       // 2 PM PKT (Q6 default until 
 const LOSS_PING_END = 23;                         // 11 PM PKT
 
 function runLossEscalationSweep() {
+  const sweepT0 = Date.now();
   /* R5: one-time night-watch bootstrap rides the fastest trigger in the project (this one,
    * every 5 minutes) so the FIRST backup + Ali sweep never wait for the hourly clock. A pure
    * property-check no-op forever after; sits above the ping-hours gate on purpose. */
@@ -1698,6 +1699,12 @@ function runLossEscalationSweep() {
       logActivity_('system', 'ADD_MGMT_EMAIL_22OCT', 'mrhasibullah@googlemail.com', '', 'run from the 5-minute sweep', addHasibThirdManagementEmail());
     }
   } catch (e) { logActivity_('trigger', 'ERROR:addMgmtEmail22Oct', '', '', '', String(e && e.stack || e).slice(0, 300)); }
+  /* 29 Dec 2026: the nightly backup is longer than one run may last, so it is done in parts; an open one is carried
+     on here. Any other time this costs one property read. The loss pings below wait for the next sweep. */
+  if (typeof nightBackupResume === 'function') {
+    try { const nb = nightBackupResume(sweepT0); if (nb && !nb.idle) return 'backup part: ' + JSON.stringify(nb).slice(0, 300); }
+    catch (e) { logActivity_('trigger', 'ERROR:nightBackupResume', '', '', '', String(e && e.stack || e).slice(0, 300)); }
+  }
   const hour = Number(Utilities.formatDate(new Date(), 'Asia/Karachi', 'H'));
   if (hour < LOSS_PING_START || hour >= LOSS_PING_END) return 'outside ping hours';
 
