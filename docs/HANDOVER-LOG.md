@@ -4056,3 +4056,17 @@ product with the real order; you process the given order numbers and rows".
   name exactly one option (no guess: "Purple" against "Plum" and "Dark Purple" stops). A plan by hand is as before. `Co.` in a county is sent as `County`.
 - **Not changed:** unpaid always (`try_to_pay "false"`), once per eBay order, no clock calls any of it, no schema or cron change.
 - **Tests:** `aliorder-test.js` 133 of 133 (24 new, written first). The macOS-only engine test suite was not run here.
+
+## 2026-12-30 00:10 UTC · PC · AliExpress orders: the finder round keeps the filler pool stocked
+
+- **Read first:** all 32 cars of the owner's list charge 1.99 with no free-from amount, but only 4 cost 70 pounds or more; a picture search of the five
+  pool cars gave 20 candidates in the band and none fit (9 tied, 11 not Choice). Owner, asked whether to lower the minimum: "Keep £70", build the finder.
+- **Added:** `aeFillRound`, in the ten-minute slot `9-59/10 * * * *` after `supFill` (no new cron string) and by hand as `fill_round` through the order door.
+  It orders nothing. One search a round: a page of one of the search words (`fill_words`; `aliexpress.ds.text.search`, new on `AE_READS`), or, with no
+  words or when AliExpress refuses the word search, the photo of a pool car. Up to six candidates read (the same `aeFillWhy`), unfit ones remembered ten
+  days, plus the oldest pool reading taken again. From 300 fit it only refreshes. Its notebook is `engine_config.ae_fill_find`; `fill_status` shows it.
+- **Not known yet:** whether the company's AliExpress app may call the word search, and what it answers. The parser reads the field names of
+  AliExpress's documentation from memory; `find` with `raw: true` returns the start of the raw answer to put that right. Until then the round falls
+  back to the photo search and says so in `note`.
+- **Also:** a reading AliExpress did not answer no longer sets a pool car aside (only a real unfit reading does); pool cars keep their photo.
+- **Tests:** `aliorder-test.js` 149 of 149 (16 new, written first). No schema change, no new cron string. The macOS-only engine test suite was not run here.

@@ -257,7 +257,7 @@ function cronMap() {
        slot above for some hours that day, which that slot's own test forbids). Every minute but :43, the roll-up
        catch-up's minute, which the map keeps free of every other slot. How many listings a minute: hiApiPace. */
     '0-42,44-59 * * * *': [hiApiRound],
-    '9-59/10 * * * *': [supFill],   /* 28 Dec: up to three supplier links for every active listing */
+    '9-59/10 * * * *': [supFill, aeFillRound],   /* 28 Dec: up to three supplier links for every active listing */
     /* The price pulse keeps a clock, not a workload: most ticks it reads one bounded SELECT and
        stamps nothing. It still gets an invocation of its own because it is the job built to one day
        write to eBay — prices and campaign membership both — and the law of this map is that such a
@@ -1426,7 +1426,7 @@ async function pgRead(env) {
 const AE_API = 'https://api-sg.aliexpress.com';
 const AE_CALLBACK = 'https://portal.m98mltd.co.uk/';   // must equal the callback saved in the AliExpress app, letter for letter
 const AE_READS = ['aliexpress.ds.product.get', 'aliexpress.ds.freight.query', 'aliexpress.trade.ds.order.get', 'aliexpress.ds.order.tracking.get',
-  'aliexpress.ds.image.searchV2'];
+  'aliexpress.ds.image.searchV2', 'aliexpress.ds.text.search'];
 const AE_KEEP_S = 1800;                // a product's reading serves every page for 30 minutes, with the time it was read
 const AE_RENEW_MS = 6 * 86400000;      // an access token with less than this left (or a quarter of its life, if that is shorter) is renewed
 const AE_WARN_MS = 7 * 86400000;       // the authorisation itself has less than this left: say so
@@ -2181,7 +2181,7 @@ async function aeOrdWay(env, a, pid, skuId) { const s = await aeShip(env, a, pid
 async function aeOrdLine(env, a, link, skuId, vari) {
   const pid = aePid(link); if (!pid) return { pid: '', exists: false, sku: null, way: null, options: [] };
   const j = aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a)), p = aeProductOf(j), options = aeOrdSkus(j);
-  const l = { pid, title: p.title, exists: !!p.title && !/off|delete|sold_out/i.test(p.state.replace('onSelling', '')), options, sku: options.find(s => s.sku_id === String(skuId || '')) || (!skuId && options.length === 1 ? options[0] : null), way: null };
+  const l = { pid, title: p.title, img: p.img || '', exists: !!p.title && !/off|delete|sold_out/i.test(p.state.replace('onSelling', '')), options, sku: options.find(s => s.sku_id === String(skuId || '')) || (!skuId && options.length === 1 ? options[0] : null), way: null };
   if (!l.sku && !skuId && vari) { const id = aeOrdPickSku(vari, options); if (id) { l.sku = options.find(s => s.sku_id === id); l.picked = true; } }
   if (l.exists && l.sku) l.way = await aeOrdWay(env, a, pid, l.sku.sku_id);
   return l;
@@ -2290,35 +2290,53 @@ async function aeFillGet(env) {
   let items = []; try { items = (JSON.parse(raw || '{}').items || []).filter(i => i && i.pid); } catch (e) { items = []; }
   return { raw, items };
 }
-/* change the pool, whoever else writes it meanwhile: read, change, write only if nobody wrote in between */
-async function aeFillChange(env, change) {
+/* change one of the two lists, whoever else writes it meanwhile: read, change, write only if nobody wrote in between */
+async function aeJsonChange(env, key, change) {
   for (let t = 0; t < 4; t++) {
-    const g = await aeFillGet(env), items = change(g.items.map(i => Object.assign({}, i))).slice(-AE_FILL.keep), v = JSON.stringify({ items });
-    const r = g.raw === null ? await env.DB.prepare('INSERT INTO engine_config (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO NOTHING').bind('ae_fill', v).run()
-      : await env.DB.prepare('UPDATE engine_config SET v = ?2 WHERE k = ?1 AND v = ?3').bind('ae_fill', v, g.raw).run();
-    if (r && r.meta && Number(r.meta.changes) === 1) return items;
+    const row = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind(key).first(), raw = row && row.v ? String(row.v) : null;
+    let o = {}; try { o = JSON.parse(raw || '{}') || {}; } catch (e) { o = {}; }
+    const next = change(o), v = JSON.stringify(next);
+    const r = raw === null ? await env.DB.prepare('INSERT INTO engine_config (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO NOTHING').bind(key, v).run()
+      : await env.DB.prepare('UPDATE engine_config SET v = ?2 WHERE k = ?1 AND v = ?3').bind(key, v, raw).run();
+    if (r && r.meta && Number(r.meta.changes) === 1) return next;
   }
   throw new Error('SAY: the filler pool is being written by another call: try again');
+}
+async function aeFillChange(env, change) { return (await aeJsonChange(env, 'ae_fill', o => ({ items: change((o.items || []).filter(i => i && i.pid).map(i => Object.assign({}, i))).slice(-AE_FILL.keep) }))).items; }
+/* one car read afresh: fit (item), unfit (why), or AliExpress did not answer (lost: nothing is concluded from that) */
+async function aeFillRead(env, a, pid, now) {
+  try {
+    const l = await aeOrdLine(env, a, pid, '');
+    if (l.exists && !l.sku) { const s = l.options.find(o => o.stock >= 1 && o.cur === 'GBP' && o.price >= AE_M1.car_min && o.price <= AE_FILL.max); if (s) { l.sku = s; l.way = await aeOrdWay(env, a, pid, s.sku_id); } }
+    const why = aeFillWhy(l);
+    return why ? { pid, why } : { pid, item: { pid, sku: l.sku.sku_id, price: l.sku.price, stock: l.sku.stock, title: String(l.title || '').slice(0, 60), img: l.img || '', read: now } };
+  } catch (e) { return { pid, why: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 160), lost: true }; }
+}
+/* what a reading does to the pool: a fit car comes in or is put right; one of the pool read as unfit stays, with the reason */
+function aeFillMerge(list, reads, now) {
+  for (const r of reads) {
+    const i = list.find(y => y.pid === r.pid);
+    if (r.item) { if (i) { Object.assign(i, r.item); delete i.bad; delete i.bad_at; } else list.push(Object.assign({ n: 0, last: '', added: now }, r.item)); }
+    else if (i) { i.read = now; if (!r.lost) { i.bad = r.why; i.bad_at = now; } }
+  }
+  return list;
+}
+/* reading needs no particular buying account: the one named, or the first that is connected */
+async function aeFillAcct(env, id) {
+  if (id) return aeOrdAccount(env, id);
+  const a = (await aeAccounts(env)).filter(x => Number(x.refresh_to) > Date.now())[0]; if (!a) throw new Error('SAY: no AliExpress account is connected');
+  return a;
 }
 const aeFillFit = items => items.filter(i => !i.bad).sort((x, y) => String(x.last || '') < String(y.last || '') ? -1 : String(x.last || '') > String(y.last || '') ? 1 : (x.n || 0) - (y.n || 0));
 async function aeFillAdd(env, p, who) {
   const pids = [...new Set((Array.isArray(p.products) ? p.products : []).map(aePid).filter(Boolean))];
   if (!pids.length || pids.length > AE_FILL.add) throw new Error('SAY: give products: 1 to ' + AE_FILL.add + ' AliExpress links or numbers');
-  const a = await aeOrdAccount(env, p.acct), added = [], refused = [], now = new Date().toISOString();
-  for (const pid of pids) {
-    try {
-      const l = await aeOrdLine(env, a, pid, '');
-      if (l.exists && !l.sku) { const s = l.options.find(o => o.stock >= 1 && o.cur === 'GBP' && o.price >= AE_M1.car_min && o.price <= AE_FILL.max); if (s) { l.sku = s; l.way = await aeOrdWay(env, a, pid, s.sku_id); } }
-      const why = aeFillWhy(l);
-      if (why) refused.push({ pid, why }); else added.push({ pid, sku: l.sku.sku_id, price: l.sku.price, stock: l.sku.stock, title: String(l.title || '').slice(0, 60), read: now });
-    } catch (e) { refused.push({ pid, why: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 160) }); }
-  }
+  const a = await aeFillAcct(env, p.acct), now = new Date().toISOString(), reads = [];
+  for (const pid of pids) reads.push(await aeFillRead(env, a, pid, now));
+  const added = reads.filter(r => r.item).map(r => r.item), refused = reads.filter(r => !r.item).map(r => ({ pid: r.pid, why: r.why }));
   /* a car read as unfit stays in the list with the reason, so a look at the pool says why it is not taken */
-  const items = await aeFillChange(env, list => {
-    for (const x of added) { const i = list.find(y => y.pid === x.pid); if (i) { Object.assign(i, x); delete i.bad; delete i.bad_at; } else list.push(Object.assign({ n: 0, last: '', added: now }, x)); }
-    for (const x of refused) { const i = list.find(y => y.pid === x.pid); if (i) { i.bad = x.why; i.bad_at = now; } }
-    return list;
-  });
+  const items = await aeFillChange(env, list => aeFillMerge(list, reads, now));
+  const unfit = reads.filter(r => !r.item && !r.lost).map(r => r.pid); if (unfit.length) { try { await aeFindChange(env, st => { for (const x of unfit) st.seen[x] = now.slice(0, 10); return st; }); } catch (e) { /* read again one day, no harm */ } }
   if (added.length) await aeAudit(env, who, 'ALIEXPRESS_FILLERS', 'pool', added.length + ' read as fit, ' + items.filter(i => !i.bad).length + ' fit of ' + items.length);
   return { added, refused, pool: items.length, fit: items.filter(i => !i.bad).length };
 }
@@ -2331,13 +2349,88 @@ async function aeFillDrop(env, p, who) {
 /* candidates for the pool: what AliExpress sees in the photo of a known good car, inside the price band and not in the pool yet.
    Nothing is added here: fill_add reads each one and keeps only the right kind. */
 async function aeFillFind(env, p) {
-  if (!/^https:\/\//.test(String(p.picture || ''))) throw new Error('SAY: give picture, the https address of a photo of a car that works');
-  const have = new Set((await aeFillGet(env)).items.map(i => i.pid)), seen = new Set(), found = [];
-  for (const x of await aeFindPic(env, String(p.picture), p.kind === 'same' ? 'same' : 'similar', {})) {
-    if (!x.pid || seen.has(x.pid) || have.has(x.pid) || x.cur !== 'GBP' || !(x.price >= AE_M1.car_min && x.price <= AE_FILL.max)) continue;
-    seen.add(x.pid); found.push({ pid: x.pid, price: x.price, title: String(x.title || '').slice(0, 60), img: x.img || '' });
+  const words = String(p.words || '').trim(), pic = String(p.picture || '');
+  if (!words && !/^https:\/\//.test(pic)) throw new Error('SAY: give words to search for, or picture, the https address of a photo of a car that works');
+  const a = await aeFillAcct(env, p.acct), have = new Set((await aeFillGet(env)).items.map(i => i.pid)), st = (await aeFindGet(env)).st, today = new Date().toISOString().slice(0, 10);
+  const got = words ? await aeFillSearch(env, a, words, p.page, p.sort, p.raw === true) : { hits: await aeFindPic(env, pic, p.kind === 'same' ? 'same' : 'similar', { a }) };
+  const found = aeFillBand(got.hits, have, st.seen, today).map(x => ({ pid: x.pid, price: x.price, title: String(x.title || '').slice(0, 60), img: x.img || '' }));
+  return Object.assign({ found, all: got.hits.length }, got.raw ? { raw: got.raw } : {});
+}
+/* ---- the finder round (29 Dec 2026, owner: "keep finding the 1.99 items all night and all day", "keep £70") ----
+   Every ten minutes, by the clock (cronMap, after supFill) or by hand through the door (fill_round). It ORDERS NOTHING: it searches
+   AliExpress for candidates, by the words Management gave (fill_words), one page of one of them a round, or else by the photo of a
+   car already in the pool; reads up to six that were not read lately and keeps the right kind (aeFillWhy, the same rule as ever).
+   Each round also reads the oldest reading of the pool again, so a car that changed is set aside and one that is right again comes
+   back. Once the pool holds enough it stops searching and only keeps the readings fresh.
+   engine_config 'ae_fill_find', plain: the words, where the search stands, what was read as unfit and when (asked again after ten
+   days), and what the last round did. */
+const AE_FIND = { n: 6, want: 300, seen_days: 10, seen_max: 5000, words: 40 };
+async function aeFindGet(env) {
+  const r = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_fill_find').first(); let o = {}; try { o = JSON.parse((r && r.v) || '{}') || {}; } catch (e) { o = {}; }
+  return { st: aeFindShape(o) };
+}
+function aeFindShape(o) { return { words: Array.isArray(o.words) ? o.words.map(String) : [], w: Number(o.w) || 0, pages: o.pages && typeof o.pages === 'object' ? o.pages : {}, pic: Number(o.pic) || 0, seen: o.seen && typeof o.seen === 'object' ? o.seen : {}, last: o.last || null }; }
+async function aeFindChange(env, change) { return aeJsonChange(env, 'ae_fill_find', o => change(aeFindShape(o))); }
+/* candidates worth a reading: in the price band, not in the pool, not read as unfit in the last ten days, each once */
+function aeFillBand(hits, have, seen, today) {
+  const once = new Set(), out = [];
+  for (const x of hits || []) {
+    if (!x || !x.pid || once.has(x.pid) || have.has(x.pid) || (x.cur && x.cur !== 'GBP') || !(x.price >= AE_M1.car_min && x.price <= AE_FILL.max)) continue;
+    if (seen[x.pid] && Date.parse(today) - Date.parse(seen[x.pid]) < AE_FIND.seen_days * 86400000) continue;
+    once.add(x.pid); out.push(x);
   }
-  return { found };
+  return out;
+}
+/* AliExpress's search by words, one page of fifty, prices in pounds for the UK */
+async function aeFillSearch(env, a, words, page, sort, raw) {
+  const q = { keyWord: String(words).slice(0, 100), local: 'en_US', countryCode: 'GB', currency: 'GBP', pageSize: 50, pageIndex: Math.max(1, Math.min(60, Math.round(Number(page)) || 1)) }; if (sort) q.sortBy = String(sort).slice(0, 30);
+  const j = await aeCall(env, 'aliexpress.ds.text.search', q, a), r = aeInner(j), d = r && r.data !== undefined && r.data !== null ? r.data : r;
+  const hits = aeList(d && d.products !== undefined ? d.products : d).map(x => ({ pid: String(x.itemId || x.product_id || '').replace(/\D/g, '') || aePid(x.itemUrl), title: String(x.title || x.product_title || ''),
+    img: String(x.itemMainPic || x.product_main_image_url || '').replace(/^\/\//, 'https://'), price: aeNum(x.targetSalePrice !== undefined ? x.targetSalePrice : x.salePrice),
+    cur: String(x.targetSalePriceCurrency || x.targetOriginalPriceCurrency || x.salePriceCurrency || '') })).filter(x => x.pid);
+  return raw ? { hits, raw: JSON.stringify(j).slice(0, 1800) } : { hits };
+}
+async function aeFillWords(env, p, who) {
+  const clean = v => (Array.isArray(v) ? v : []).map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim()).filter(x => x && x.length <= 60);
+  const add = clean(p.add), drop = clean(p.drop).map(x => x.toLowerCase());
+  const st = await aeFindChange(env, s => { s.words = [...new Set(s.words.filter(x => drop.indexOf(x.toLowerCase()) < 0).concat(add))].slice(0, AE_FIND.words); for (const k of Object.keys(s.pages)) if (s.words.indexOf(k) < 0) delete s.pages[k]; return s; });
+  if (add.length || drop.length) await aeAudit(env, who, 'ALIEXPRESS_FILLERS', 'words', st.words.length + ' search words stand');
+  return { words: st.words };
+}
+async function aeFillStatus(env) { const st = (await aeFindGet(env)).st, items = (await aeFillGet(env)).items; return { n: items.length, fit: items.filter(i => !i.bad).length, want: AE_FIND.want, words: st.words, seen: Object.keys(st.seen).length, last: st.last }; }
+async function aeFillRound(env, opt) {
+  opt = opt || {}; const out = { at: new Date().toISOString(), read: 0, added: 0, reread: 0 }, say = e => String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 200);
+  try {
+    const a = await aeFillAcct(env, opt.acct), pool = (await aeFillGet(env)).items, st = (await aeFindGet(env)).st, have = new Set(pool.map(i => i.pid)), today = out.at.slice(0, 10), move = {};
+    let cands = [];
+    if (pool.filter(i => !i.bad).length >= (Number(opt.want) || AE_FIND.want)) out.full = true;
+    else {
+      if (st.words.length) {
+        const i = st.w % st.words.length, word = st.words[i], page = Number(st.pages[word]) || 1;
+        try { const hits = (await aeFillSearch(env, a, word, page)).hits; out.source = 'words: ' + word + ', page ' + page; cands = aeFillBand(hits, have, st.seen, today); out.hits = hits.length; move.w = i + 1; move.word = word; move.page = hits.length ? page + 1 : 1; }
+        catch (e) { out.note = 'words: ' + say(e); }
+      }
+      if (!out.source) {
+        const pics = pool.filter(i => i.img);
+        if (pics.length) { const i = st.pic % pics.length; out.source = 'picture of ' + pics[i].pid; move.pic = i + 1; const hits = await aeFindPic(env, pics[i].img, 'similar', { a }); out.hits = hits.length; cands = aeFillBand(hits, have, st.seen, today); }
+        else if (!out.note) out.note = 'nothing to search with yet: give words (fill_words) or a car with a photo (fill_add)';
+      }
+    }
+    const reads = []; for (const c of cands.slice(0, Math.max(1, Math.min(8, Number(opt.n) || AE_FIND.n)))) { reads.push(await aeFillRead(env, a, c.pid, out.at)); out.read++; }
+    out.added = reads.filter(r => r.item).length;
+    const old = pool.slice().sort((x, y) => String(x.read || '') < String(y.read || '') ? -1 : String(x.read || '') > String(y.read || '') ? 1 : 0)[0];
+    if (old) { reads.push(await aeFillRead(env, a, old.pid, out.at)); out.reread = 1; }
+    if (reads.length) { const items = await aeFillChange(env, list => aeFillMerge(list, reads, out.at)); out.pool = items.length; out.fit = items.filter(i => !i.bad).length; }
+    else { out.pool = pool.length; out.fit = pool.filter(i => !i.bad).length; }
+    await aeFindChange(env, s => {
+      if (move.word !== undefined) { s.w = s.words.length ? move.w % s.words.length : 0; if (s.words.indexOf(move.word) >= 0) s.pages[move.word] = move.page; }
+      if (move.pic !== undefined) s.pic = move.pic;
+      for (const r of reads) if (!r.item && !r.lost && !have.has(r.pid)) s.seen[r.pid] = today;
+      const ks = Object.keys(s.seen).filter(k => Date.parse(today) - Date.parse(s.seen[k]) < AE_FIND.seen_days * 86400000).sort((x, y) => s.seen[x] < s.seen[y] ? 1 : -1).slice(0, AE_FIND.seen_max), keep = {}; for (const k of ks) keep[k] = s.seen[k]; s.seen = keep;
+      s.last = out; return s;
+    });
+  } catch (e) { out.err = say(e); try { await aeFindChange(env, s => { s.last = out; return s; }); } catch (e2) { /* the next round says it */ } }
+  return out;
 }
 /* a few at a time, side by side */
 async function aeSome(list, n, fn) {
@@ -2425,8 +2518,11 @@ async function aeDoor(env, p) {
   if (what === 'fill_list') return aeFillList(env);
   if (what === 'fill_drop') return aeFillDrop(env, p, who);
   if (what === 'find') return aeFillFind(env, p);
+  if (what === 'fill_words') return aeFillWords(env, p, who);
+  if (what === 'fill_status') return aeFillStatus(env);
+  if (what === 'fill_round') return aeFillRound(env, { n: p.n, acct: p.acct });
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks; fill_add, fill_list, fill_drop, find');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a
