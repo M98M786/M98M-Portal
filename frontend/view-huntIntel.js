@@ -85,8 +85,6 @@
     '.hi-part{border:1px solid var(--gold-line);border-radius:10px;padding:8px 10px;background:var(--panel)}.hi-part .k{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);font-weight:800}' +
     '.hi-part .bar{height:6px;border-radius:4px;background:rgba(120,132,152,.15);margin:5px 0;overflow:hidden}.hi-part .bar i{display:block;height:100%;background:var(--gold-a)}' +
     '.hi-part .w{font-size:11.5px;color:var(--text-2);font-weight:600;line-height:1.4}' +
-    '.hi-api{border:1px solid #c084fc55;border-radius:12px;padding:12px 14px;background:var(--panel);margin-top:10px}.hi-api .t{font-weight:800;font-size:13px}.hi-api .d{font-size:12px;color:var(--text-2);margin-top:5px;line-height:1.5}.hi-api .d b{color:var(--text)}' +
-    '.hi-def{display:inline-block;padding:2px 9px;border-radius:99px;font-size:10.5px;font-weight:800;margin-left:8px}.hi-def.minor{background:rgba(16,185,129,.15);color:var(--ok)}.hi-def.moderate{background:rgba(255,159,67,.15);color:var(--warn)}.hi-def.major{background:rgba(239,68,68,.15);color:var(--bad)}' +
     '.hi-kw{display:inline-block;padding:3px 9px;border-radius:99px;border:1px solid var(--gold-line);font-size:11px;font-weight:700;color:var(--text-2);cursor:pointer;margin:0 5px 5px 0}.hi-kw.on{border-color:var(--gold-a);color:var(--gold-a)}' +
     '.hi-chip{border:1px dashed var(--gold-line-hi);border-radius:99px;padding:5px 12px;background:transparent;color:var(--text-2);font:inherit;font-weight:800;font-size:11.5px;cursor:pointer}.hi-chip:hover{border-color:var(--blue);color:var(--text)}.hi-chip.on{border-style:solid;border-color:var(--ok);color:var(--ok);background:rgba(16,185,129,.1)}.hi-chip b{margin-left:4px}' +
     '.hi-hint{font-size:11.5px;color:var(--text-3);font-weight:600;line-height:1.5;margin-top:6px}' +
@@ -183,6 +181,29 @@
     if (d && /delivery|deliver/i.test(d) && !/could not be read/.test(d)) return cut ? d.slice(0, cut) : d;
     return k === 'choice' ? 'Choice delivery' : k === 'free' ? 'free delivery' : k === 'paid' ? 'delivery charged, not Choice' : k === 'none' ? 'no UK delivery' : 'delivery not read yet';
   }
+  /* 29 Dec 2026: the supplier facts AliExpress's own connection gives (r.ae, from ae_products) */
+  var HI_LANDS = { GB: 'UK', CN: 'China', ES: 'Spain', PL: 'Poland', FR: 'France', DE: 'Germany', CZ: 'Czechia', BE: 'Belgium', IT: 'Italy', US: 'USA', RU: 'Russia', TR: 'Turkey', AU: 'Australia' };
+  function hiLandTxt(a) { return String((a && a.lands) || '').split(',').filter(Boolean).map(function (x) { return HI_LANDS[x] || x; }).join(', '); }
+  function hiStockTxt(r) {
+    var a = r.ae;
+    if (a && Number(a.opts) > 1) return hiInt(a.stock) + ' in ' + a.opts + ' options \u00b7 ' + (Number(a.opts_out) ? a.opts_out + ' out' : 'none out') + (Number(a.opts_low) ? ' \u00b7 ' + a.opts_low + ' under 5' : '') + ' \u00b7 lowest ' + hiInt(a.opt_min);
+    var n = a && Number(a.opts) === 1 ? Number(a.stock) : Number(r.qty);
+    return n > 0 ? hiInt(n) + ' in stock' : n === 0 ? 'out of stock' : '\u2014';
+  }
+  function hiStoreTxt(r) { return r.ae && Number(r.ae.store_rate) > 0 ? 'store ' + Number(r.ae.store_rate).toFixed(1) + ' / 5' : r.store_fb ? r.store_fb + '% positive' : ''; }
+  function hiTrendTxt(r) {
+    var t = r.ae && r.ae.trend; if (!t || !(t.pts || []).length) return '\u2014';
+    if (!(t.days > 0)) return 'first reading ' + t.pts[0].day.slice(8) + '/' + t.pts[0].day.slice(5, 7);
+    return t.moved ? '+' + hiInt(t.up) + ' sold in ' + t.days + (t.days === 1 ? ' day' : ' days') : 'no change in ' + t.days + (t.days === 1 ? ' day' : ' days');
+  }
+  function hiTrendTip(r) { return (((r.ae || {}).trend || {}).pts || []).slice(-14).map(function (p) { return p.day.slice(8) + '/' + p.day.slice(5, 7) + ': ' + (p.sold ? hiInt(p.sold) + ' sold' : 'no sold count') + ', ' + (p.price ? hiGbp(p.price) : 'not on sale') + ', stock ' + hiInt(p.stock); }).join('\n'); }
+  /* what changed at the proven supplier in the last seven days */
+  function hiChgPill(c) {
+    if (!c) return '';
+    var up = c.now > c.was, bad = c.gone || c.k === 'out' || (c.k === 'price' && up);
+    var t = c.gone ? 'Supplier gone from AliExpress' : c.k === 'out' ? 'Supplier out of stock' : c.k === 'back' ? 'Supplier back in stock' : 'Supplier price ' + (up ? 'up' : 'down') + ' ' + hiGbp(c.was) + ' \u2192 ' + hiGbp(c.now);
+    return '<span class="hi-pill ' + (bad ? 'bad' : 'ok') + '" title="' + hiA('read ' + hiAgo(c.at)) + '">' + t + '</span>';
+  }
   function hiScoreCls(s) { return s >= 70 ? 'g' : s >= 50 ? 'a' : 'r'; }
   function hiBoxes(items, cur, attr) {
     return items.map(function (it) {
@@ -264,7 +285,8 @@
 
   /* 19 Dec 2026 (owner: "Merge them"): Hunting intelligence is no longer a page of its own. Its tabs sit on the one
      Hunting page (view-huntDesk.js), which hands this module a pane to paint in. The old #huntIntel route redirects.
-     24 Dec 2026 (owner): "What the AliExpress API adds" and "Criteria & weights" are for management; hunters see
+     24 Dec 2026 (owner): "Criteria & weights" is for management (29 Dec: the tab of what the AliExpress connection
+     would add is gone, everything on it is at work); hunters see
      Opportunities, New & selling, Deep research, Seasons, Keywords, Sellers, Watchers and Outcomes & KPIs. */
   window.HI_PANE = {
     /* a hunter with the wide view (never a role that has the view by itself): My desk and its team table open for them */
@@ -275,13 +297,12 @@
       var t = [['opps', 'Opportunities', (HI.view !== 'all' && HI.win && HI.win.rows) ? HI.win.rows.filter(function (r) { return !hiRisk(r); }).length : (d.rows ? d.rows.filter(function (r) { return !hiRisk(r); }).length : null)], ['viol', 'Violations', HI.viol && HI.viol.counts ? HI.viol.counts.notices : null], ['fresh', 'New & selling', HI.fresh ? HI.fresh.rows.filter(function (r) { return !hiRisk(r); }).length : null], ['deep', 'Deep research'], ['seasons', 'Seasons'],
         ['keywords', 'Keywords', d.keywords ? d.keywords.length : null], ['sellers', 'Sellers', HI.sellers ? HI.sellers.sellers.length : null], ['watch', 'Watchers'], ['outcomes', 'Outcomes & KPIs']];
       if (hiWideOn()) t.push(['proof', 'Proof check', HI.proof ? (HI.proof.rows || []).filter(function (r) { return !r._done; }).length : null]);
-      if (hiWideOn()) t.push(['api', 'What the AliExpress API adds']);
       if (hiCan(HI_OWNER)) t.push(['rules', 'Criteria & weights']);
       return t;
     },
     boxes: function (items, cur, attr) { return hiBoxes(items, cur, attr); },
     mount: function (pane, tab) {
-      if (((tab === 'api' || tab === 'proof') && !hiWideOn()) || (tab === 'rules' && !hiCan(HI_OWNER))) tab = 'opps';
+      if ((tab === 'proof' && !hiWideOn()) || (tab === 'rules' && !hiCan(HI_OWNER))) tab = 'opps';
       HI.tab = tab;
       /* a look filed on the Proof check tab changed what the lists say: they are asked for again on the way back */
       if ($('hiBody')) { if (HI.stale && tab !== 'proof') { HI.stale = 0; hiLoad(true); } hiPaintBody(); return; }   /* already on an intelligence tab: switch without a reload */
@@ -650,7 +671,6 @@
     else if (HI.tab === 'keywords') hiPaintKeywords(box);
     else if (HI.tab === 'watch') hiPaintWatch(box);
     else if (HI.tab === 'outcomes') hiPaintOutcomes(box);
-    else if (HI.tab === 'api' && hiWideOn()) hiPaintApi(box);
     else if (HI.tab === 'rules' && hiCan(HI_OWNER)) hiPaintRules(box);
     else hiPaintOpps(box);
   }
@@ -703,7 +723,8 @@
     if (l || (s.matches || []).length) return 3;
     return r.pic_at ? 4 : 5;
   }
-  function hiSupPill(r) {
+  function hiSupPill(r) { var c = hiChgPill((r.sup || {}).chg); return hiSupPill0(r) + (c ? '<div style="margin:4px 0 0">' + c + '</div>' : ''); }
+  function hiSupPill0(r) {
     var s = r.sup || {}, b = (s.reader || [])[0];
     if (b) return '<div class="hi-sup">' + (b.img ? '<a href="' + hiA(b.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(b.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '') +
       '<div><a class="hu-link" href="' + hiA(b.url) + '" target="_blank" rel="noopener noreferrer">AliExpress <span class="hi-nw">' + hiGbp(b.price_gbp) + '</span></a>' +
@@ -937,6 +958,8 @@
     ['profit', 'Profit at the bar', function (r) { return r.sc && r.sc.proven && r.sc.profit >= hiMinProfit(); }],
     ['paylo', 'Pays at the lower price', function (r) { return !!(r.sc && r.sc.proven && r.sc.pays === 'lo'); }],
     ['proven24', 'Proven in 24 h', function (r) { return !!(r.sc && r.sc.proven && r.sup && r.sup.proved_at && (Date.now() - Date.parse(r.sup.proved_at)) < 86400000); }],
+    /* 29 Dec 2026: the proven supplier's price moved, or its stock ran out or came back, in the last seven days */
+    ['chg', 'Supplier changed', function (r) { return !!(r.sup && r.sup.chg); }],
     ['new24', 'New in 24 h', function (r) { return !!(r.first_seen && (Date.now() - Date.parse(r.first_seen)) < 86400000); }],
     ['idea', 'Ideas', function (r) { return !!(r.sc && r.sc.idea); }],
     ['cpc', 'Pays on CPC', function (r) { return r.sc && r.sc.proven && r.sc.p_cpc >= hiMinProfit(); }],
@@ -1230,6 +1253,7 @@
         var looked = r.verdict === 'same' ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--ok)">confirmed by ' + esc(r.verdict_by || 'eye') + ' <button class="minibtn" style="padding:1px 6px;font-size:10px" data-vd="" data-pid="' + hiA(r.pid) + '">undo</button></div>' : '';
         return '<div class="hi-shot"><div class="h">' + hiMatchPill(r) + '</div>' + (r.img ? '<a href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><img src="' + hiA(r.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '<div style="height:150px;display:grid;place-items:center;color:var(--text-3);font-size:11px;background:var(--panel-2);border-radius:8px;margin-bottom:6px;text-align:center">no photo kept<br>(found by words)</div>') +
           '<a class="hu-link" href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer"><b>' + (r.price_gbp > 0 ? hiGbp(r.price_gbp) : esc(r.price || 'open')) + '</b> on AliExpress \u2197</a><br>' + [r.rating ? r.rating + '\u2605' : '', hiInt(r.sold) + ' sold', esc(hiShipTxt(r))].filter(Boolean).join(' \u00b7 ') +
+          '<div class="hi-hint" style="margin:2px 0 0" title="' + hiA(hiTrendTip(r)) + '">' + [hiStockTxt(r), hiLandTxt(r.ae) ? 'from ' + esc(hiLandTxt(r.ae)) : '', esc(hiStoreTxt(r)), hiTrendTxt(r) === '\u2014' ? '' : hiTrendTxt(r)].filter(function (x) { return x && x !== '\u2014'; }).join(' \u00b7 ') + '</div>' +
           looked + (r.verdict === 'same' ? '' : '<div class="hi-vd"><button class="minibtn ok" data-vd="same" data-pid="' + hiA(r.pid) + '" title="you looked at both photos: it is the same product">\u2713 Same product</button><button class="minibtn bad" data-vd="diff" data-pid="' + hiA(r.pid) + '" title="it is not the same product: never show or cost it for this listing">\u2717 Not the same</button></div>') + '</div>';
       };
       h += '<div class="hi-card" style="margin-top:10px"><div class="k">Photo proof \u2014 the identical product only ' + hiInfo('How a supplier is proven', '<b>Same photo</b> = the supplier\u2019s picture and the eBay picture are the same image. <b>Confirmed by eye</b> = a person or the checking agent looked at both photos. Only these two give a cost. <b>Picture match \u00b7 to check</b> = found in the first six places of AliExpress\u2019s search by picture and the titles agree: the likeliest supplier, but a lead. A <b>lead</b> (a picture match, a look-alike, or a page found by words) is never costed until someone presses \u201cSame product\u201d. <b>Pack size to check</b> = the listing sells a pack the supplier\u2019s page does not name, so its price gives no cost. \u201cNot the same\u201d removes a page for good.') + '</div><div class="hi-proof">' +
@@ -1324,8 +1348,8 @@
 
       /* every supplier page read, and the fleet's own look-alikes: closed until asked for */
       if (readers.length) {
-        h += '<details class="hi-fold"><summary>Every AliExpress page read for this listing (' + readers.length + ')</summary><div class="scroll"><table class="hi-tbl" style="min-width:760px"><thead><tr><th>Supplier page</th><th>Match</th><th class="num">Price</th><th class="num">Rating</th><th class="num">Sold</th><th>Store</th><th>UK delivery</th><th>Bar</th></tr></thead><tbody>' +
-          readers.map(function (r) { return '<tr' + (r.match === 'different' ? ' class="skip"' : '') + '><td><a class="hu-link" href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.title || r.pid) + '</a>' + (r.choice ? ' <span class="hi-pill ok">Choice</span>' : '') + '</td><td data-v="' + (r.match === 'identical' ? (r.proof === 'eye' ? 0 : r.proof === 'photo' ? 1 : 2) : r.match === 'close' ? 3 : r.match === 'title' ? 4 : 5) + '">' + hiMatchPill(r) + '</td><td class="num">' + esc(r.price || '\u2014') + '</td><td class="num">' + (r.rating || '\u2014') + '</td><td class="num">' + hiInt(r.sold) + '</td><td>' + esc(r.store || '\u2014') + (r.store_fb ? ' ' + r.store_fb + '%' : '') + '</td><td>' + (r.ship_uk === 1 ? '<span class="hi-pill ok">ships</span>' : r.ship_uk === 0 ? '<span class="hi-pill bad">no</span>' : '\u2014') + (r.ship_uk === 0 ? '' : '<div class="hi-hint" style="margin:0">' + esc(hiShipTxt(r)) + '</div>') + '</td><td>' + (r.passes ? '<span class="hi-pill ok">4.3+ \u00b7 300+</span>' : '<span class="hi-pill">below</span>') + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+        h += '<details class="hi-fold"><summary>Every AliExpress page read for this listing (' + readers.length + ')</summary><div class="scroll"><table class="hi-tbl" style="min-width:1060px"><thead><tr><th>Supplier page</th><th>Match</th><th class="num">Price</th><th class="num">Rating</th><th class="num">Sold</th><th class="num">Trend</th><th class="num">Stock by option</th><th>Store</th><th>UK delivery</th><th>Leaves from</th><th>Bar</th></tr></thead><tbody>' +
+          readers.map(function (r) { return '<tr' + (r.match === 'different' ? ' class="skip"' : '') + '><td><a class="hu-link" href="' + hiA(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.title || r.pid) + '</a>' + (r.choice ? ' <span class="hi-pill ok">Choice</span>' : '') + '</td><td data-v="' + (r.match === 'identical' ? (r.proof === 'eye' ? 0 : r.proof === 'photo' ? 1 : 2) : r.match === 'close' ? 3 : r.match === 'title' ? 4 : 5) + '">' + hiMatchPill(r) + '</td><td class="num">' + esc(r.price || '\u2014') + '</td><td class="num">' + (r.rating || '\u2014') + '</td><td class="num">' + hiInt(r.sold) + '</td><td class="num" data-v="' + (((r.ae || {}).trend || {}).a_day || 0) + '" title="' + hiA(hiTrendTip(r)) + '">' + hiTrendTxt(r) + '</td><td class="num" data-v="' + (r.ae ? Number(r.ae.stock) : Number(r.qty)) + '">' + hiStockTxt(r) + '</td><td data-v="' + (Number((r.ae || {}).store_rate) || 0) + '">' + esc(r.store || '\u2014') + (hiStoreTxt(r) ? '<div class="hi-hint" style="margin:0">' + esc(hiStoreTxt(r)) + '</div>' : '') + '</td><td>' + (r.ship_uk === 1 ? '<span class="hi-pill ok">ships</span>' : r.ship_uk === 0 ? '<span class="hi-pill bad">no</span>' : '\u2014') + (r.ship_uk === 0 ? '' : '<div class="hi-hint" style="margin:0">' + esc(hiShipTxt(r)) + '</div>') + '</td><td>' + (esc(hiLandTxt(r.ae)) || '\u2014') + '</td><td>' + (r.passes ? '<span class="hi-pill ok">4.3+ \u00b7 300+</span>' : '<span class="hi-pill">below</span>') + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
       }
       if ((sup.matches || []).length) {
         h += '<details class="hi-fold"><summary>Leads from our own accounts: products we source that read like this one (' + sup.matches.length + ') \u2014 never costed</summary>' +
@@ -1999,24 +2023,6 @@
     }).catch(function (e) { var el = $('hiOcBox'); if (el) el.innerHTML = '<div class="hi-hint">Outcomes could not load: ' + esc(e.message) + '</div>'; });
   }
 
-  /* ============================== WAITING FOR THE ALIEXPRESS API (management) ============================== */
-  function hiPaintApi(box) {
-    var d = HI.data, rows = d.rows || [], pl = d.pipeline || {};
-    var rd = rows.filter(function (r) { return r.sc && r.sc.proven; }).length, lead = rows.filter(function (r) { return !(r.sc && r.sc.proven) && r.sup && r.sup.source === 'lead'; }).length, none = rows.length - rd - lead;
-    var h = '<div class="hi-hint" style="margin:0 0 10px">Everything on the eBay side runs now. These are the elements the AliExpress API will make exact; each says how it works today and how much that leaves wanting. ' +
-      'On today\u2019s board: <b>' + hiInt(rd) + '</b> products have an identical supplier proven and are costed, <b>' + hiInt(lead) + '</b> have a lead to check (a look-alike or a page found by words \u2014 never costed), <b>' + hiInt(none) + '</b> wait for their picture search and show no cost. ' +
-      'Picture searches: <b>' + hiInt(pl.pictured) + '</b> done, <b>' + hiInt(pl.pictured_24h) + '</b> in the last 24 hours, <b>' + hiInt(pl.waiting) + '</b> queued.</div>';
-    var cl = d.chrome_last || {};
-    h += '<div class="hi-hint" style="margin:0 0 10px"><b>Connected since 28 December 2026.</b> Picture searches, prices, stock and UK delivery come from AliExpress\u2019s own connection; the list below is how things stood before it.</div>';
-    h += (d.waiting || []).map(function (w) {
-      return '<div class="hi-api"><div class="t">' + esc(w.label) + '<span class="hi-def ' + esc(w.deficiency) + '">deficiency today: ' + esc(w.deficiency) + '</span></div>' +
-        (w.chrome ? '<div class="d"><b>Hasib\u2019s Chrome:</b> <span class="hi-def ' + (w.chrome === 'covered' ? 'minor' : w.chrome === 'partly' ? 'moderate' : 'major') + '" style="margin-left:0">' + esc(w.chrome === 'covered' ? 'covered' : w.chrome === 'partly' ? 'partly covered' : 'blocked by a robot check') + '</span> ' + esc(w.chrome_note || '') + '</div>' : '') +
-        '<div class="d"><b>Today (reader):</b> ' + esc(w.today) + '</div><div class="d"><b>With the API:</b> ' + esc(w.after) + '</div></div>';
-    }).join('');
-    h += '<div class="hi-hint" style="margin-top:12px">Not on this list because no API changes it: Terapeak (no API, no automation by house policy — the hunter still pastes the two screenshots), competitor revenue and supplier identity (eBay does not expose them), eBay-wide basket data (bundle ideas come from our own orders).</div>';
-    box.innerHTML = h;
-  }
-
   /* ============================== CRITERIA & WEIGHTS (Management) ============================== */
   function hiWideLoad() {
     api('hiWideGet', {}).then(function (d) { hiWidePaint(d.hunters || []); }).catch(function (e) { var el = $('hiWideBoxes'); if (el) el.innerHTML = '<span class="hi-hint" style="margin:0">Could not load: ' + esc(e.message) + '</span>'; });
@@ -2046,7 +2052,7 @@
         '<div class="hi-row" style="margin-top:10px"><button class="btn-gold" data-save="' + p + '">Save ' + esc(r.label || p) + '</button><button class="minibtn" data-reset="' + p + '">Back to defaults</button></div></div>';
     });
     /* 28 Dec 2026, evening: the wide view, one click box per hunter (the Engine keeps the names, hiWideSet) */
-    h += '<div class="hu-box" style="margin:0 0 12px"><div class="k">The wide view for a hunter</div><div class="hi-hint" style="margin:0 0 8px">A Product Hunter switched on here sees the Hunting page as the Team Lead does: the Proof check and \u201cWhat the AliExpress API adds\u201d tabs, every hunter\u2019s line in Outcomes & KPIs, and the keyword Pause / Activate buttons. The fee lines, these Criteria and the Engine\u2019s speed boxes stay with Management and the Ops Head.</div><div class="hi-row" id="hiWideBoxes"><span class="hi-hint" style="margin:0">Loading\u2026</span></div></div>';
+    h += '<div class="hu-box" style="margin:0 0 12px"><div class="k">The wide view for a hunter</div><div class="hi-hint" style="margin:0 0 8px">A Product Hunter switched on here sees the Hunting page as the Team Lead does: the Proof check tab, every hunter\u2019s line in Outcomes & KPIs, and the keyword Pause / Activate buttons. The fee lines, these Criteria and the Engine\u2019s speed boxes stay with Management and the Ops Head.</div><div class="hi-row" id="hiWideBoxes"><span class="hi-hint" style="margin:0">Loading\u2026</span></div></div>';
     box.innerHTML = h;
     hiWideLoad();
     box.querySelectorAll('[data-save]').forEach(function (b2) {

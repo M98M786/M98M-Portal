@@ -7793,7 +7793,7 @@ function run(argv) {
         src.indexOf("if (!u || u.role !== 'Product Hunter') throw new Error('SAY: the wide view is for a Product Hunter on the staff list');") >= 0 &&
         fv.length > 40 && fv.indexOf('hiMgmtView') < 0 && fv.indexOf('hiWide') < 0 &&
         shellSrc.indexOf("'hiNightSet','hiWideGet','hiWideSet',") >= 0 && shellSrc.indexOf("'hiApiPace','hiSupNow','hiNightSet','hiWideSet',") >= 0 &&
-        page.indexOf('function hiWideOn() { return hiCan(HI_MGMT) || !!HI.wide; }') >= 0 && page.indexOf("if (hiWideOn()) t.push(['proof', 'Proof check',") >= 0 && page.indexOf("if (hiWideOn()) t.push(['api', 'What the AliExpress API adds']);") >= 0 &&
+        page.indexOf('function hiWideOn() { return hiCan(HI_MGMT) || !!HI.wide; }') >= 0 && page.indexOf("if (hiWideOn()) t.push(['proof', 'Proof check',") >= 0 && page.indexOf('What the AliExpress API adds') < 0 && page.indexOf('hiPaintApi') < 0 &&
         page.indexOf("(tab === 'rules' && !hiCan(HI_OWNER))") >= 0 && page.indexOf('if (!!s.mgmt_view !== !!HI.wide) { HI.wide = !!s.mgmt_view; hiPaintTabs(); }') >= 0 &&
         page.indexOf("api('hiWideSet', { email: b.getAttribute('data-wide'), on: on })") >= 0, fv);
       /* 28 Dec 2026, night (owner: "yes, open them"): the team table on My desk, Hunt approvals and Revision returns for
@@ -7820,6 +7820,19 @@ function run(argv) {
         t('the decision graphs are one run of cards (no block a stage, so no card stands alone beside empty places), the drawn ones first, and the Market data box takes no colour from the row under the pointer',
           (gPage.match(/<div class="dg-grid">/g) || []).length === 2 && gPage.indexOf('dg-st') < 0 && gPage.indexOf('var run = dg.list.filter(isDrawn).concat(') >= 0 &&
           bPage.indexOf("'tr.mkb-tr,tr.mkb-tr:hover{background:transparent !important;box-shadow:none !important}'") >= 0);
+      })();
+      /* 29 Dec 2026 (owner: "on every page show an update column: that it updates smoothly, when last, each by its own process") */
+      (() => {
+        let G = null, whyG = '';
+        try { G = new Function(src.slice(src.indexOf('const PG_FEEDS = {'), src.indexOf('/* PG-PURE-END */')) + '\n return { PG_FEEDS, PG_PAGES, pgSlotMin, pgLateAt, pgBuild };')(); } catch (e) { whyG = String((e && e.message) || e); }
+        const now = Date.parse('2026-12-29T20:00:00Z'), ago = m => new Date(now - m * 60000).toISOString().slice(0, 19).replace('T', ' ');
+        const map = { '*/5 * * * *': [{ name: 'orderSync' }] }, one = (a, b) => G.pgBuild(map, [{ job: 'orderSync', account: '', last_ok: ago(a), last_error: '' }, { job: 'orderSync', account: 'A', last_ok: ago(b), last_error: '' }], {}, ['A'], now);
+        t('page updates: a feed\u2019s rhythm is read off its slot; three turns and half an hour missed is late, one account behind is named, a feed that never arrived is never called on time, a page without a feed is read on opening',
+          !!G && G.pgSlotMin('*/5 * * * *') === 5 && G.pgSlotMin('1-41/2,45-59/2 * * * *') === 2 && G.pgSlotMin('0-42,44-59 * * * *') === 1 && G.pgSlotMin('10 2 * * *') === 1440 && G.pgLateAt(5) === 35 && G.pgLateAt(1440) === 1620 &&
+          one(1, 1).pages.orders.st === 'ok' && one(1, 50).feeds.ord.st === 'part' && one(1, 50).feeds.ord.who.join() === 'A' && one(50, 50).pages.orders.st === 'late' && one(1, 1).pages.huntQueue.st === 'wait' && one(1, 1).pages.ideaBox.st === 'live', whyG);
+        const listed = G ? G.PG_PAGES.map(l => l.split('|')[1]) : [], views = JSON.parse(readFile('blueprint/blueprint.json')).pages.map(p => p.k).filter(k => listed.indexOf(k) < 0);
+        t('page updates: every page of the portal has its line in PG_PAGES, the box is drawn by the one function every page opens through, and a fault\u2019s text goes to management only',
+          !!G && !views.length && shellSrc.indexOf("try{ pgPage(v && canSee(v) ? key : ''); }catch(e){}") >= 0 && shellSrc.indexOf('id="pgChip"') >= 0 && src.indexOf("feeds[k] = Object.assign({}, b.feeds[k], { err: '' });") >= 0, views);
       })();
       /* 28 Dec 2026, night (owner: "what steps can minimise the eBay calls so they do not exhaust within 24 hours"; "Yes,
          build them"): the team first, eBay's own day, fewer scans, no double reading, a counter for every page and job */

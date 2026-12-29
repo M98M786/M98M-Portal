@@ -221,6 +221,16 @@ a.adt-pc-t:hover{color:var(--gold-a)}
 .sl-track{position:relative; flex:1; height:36px; display:flex; align-items:center; min-width:180px}
 .sl-bar{position:absolute; left:0; right:0; height:5px; border-radius:99px; background:rgba(120,132,152,.22)}
 .sl-fill{position:absolute; left:0; height:5px; border-radius:99px; background:linear-gradient(90deg,var(--blue-deep),var(--blue-2)); box-shadow:var(--glow-blue); transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.pg-wrap{position:relative; flex:none; min-width:0}
+.pg-chip{display:flex; align-items:center; gap:8px; max-width:560px; padding:5px 12px; border-radius:99px; border:1px solid var(--gold-line); background:var(--panel); color:var(--text-2); font:inherit; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer}
+.pg-chip:hover{border-color:var(--gold-line-hi)} .pg-chip b{color:var(--text)} .pg-chip .pg-st{overflow:hidden; text-overflow:ellipsis}
+.pg-dot{flex:none; width:9px; height:9px; border-radius:50%; background:var(--text-3)}
+.pg-dot.pg-ok{background:var(--ok)} .pg-dot.pg-live{background:var(--blue-2)} .pg-dot.pg-part{background:var(--warn)} .pg-dot.pg-late{background:var(--bad)}
+.pg-pop{position:absolute; right:0; top:calc(100% + 7px); z-index:70; width:min(430px,92vw); max-height:70vh; overflow:auto; padding:13px 15px; border-radius:12px; border:1px solid var(--gold-line-hi); background:var(--panel-2); box-shadow:0 12px 34px rgba(0,0,0,.5)}
+.pg-h{font-weight:800; font-size:13px; margin-bottom:5px} .pg-h small,.pg-row small{display:block; font-size:11.5px; font-weight:600; color:var(--text-3); white-space:normal}
+.pg-row{display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-top:1px solid var(--gold-line); font-size:12.5px; font-weight:700}
+.pg-row .pg-dot{margin-top:4px} .pg-row .pg-n{flex:1; min-width:0} .pg-row .pg-t{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums} .pg-row .pg-err{color:var(--bad)}
+@media (max-width:880px){.pg-chip .pg-more{display:none} .pg-chip{max-width:58vw}}
 .streak{display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:800; white-space:nowrap; color:var(--gold-a); background:linear-gradient(135deg,rgba(233,169,60,.18),rgba(233,169,60,.05)); border:1px solid var(--gold-line-hi); padding:6px 13px; border-radius:99px}
 .main{grid-area:main; overflow:auto; padding:26px 28px 44px; position:relative}
 .enter{opacity:0; transform:translateY(10px); animation:enter .55s cubic-bezier(.2,.8,.2,1) forwards}
@@ -402,6 +412,7 @@ try{ if(/^[0-9a-f]{64}$/.test(localStorage.getItem('m98m:psess')||'')){ document
   <div class="shiftline">
     <div class="sl-meta" id="slMeta"><b>Shift</b></div>
     <div class="sl-track"><div class="sl-bar"></div><div class="sl-fill" id="slFill" style="width:0%"></div></div>
+    <div class="pg-wrap"><button type="button" class="pg-chip hidden" id="pgChip" aria-expanded="false" title="When this page was last updated"></button><div class="pg-pop hidden" id="pgPop"></div></div>
     <div class="streak"><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 2c1 4-3 5-3 9a5 5 0 0 0 10 0c0-2-1-3.5-2-5-1.5 2-2.5 2-2.5 0 0-1.5-1-3-2.5-4z"/></svg><span class="streak-label" id="streakLabel">Welcome</span></div>
   </div>
   <main class="main" id="mainView"></main>
@@ -749,6 +760,8 @@ var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refund
   'hiBoard','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
   'lhDesk','lhBrief','lhDecide','lhSupplierSave','aeLive',
+  /* 29 Dec 2026: every page's last update */
+  'pageUpdates',
   /* 27 Dec 2026: the Marketing strategy page and the Market data box under a live listing */
   'mkBoard','mkApply','mkRun','mkHold','mkMarket',
   /* 28 Dec 2026: the AliExpress connection */
@@ -839,7 +852,7 @@ var INFLIGHT = [];         // { epoch, ac } for every read a screen is waiting f
 var NAV_PREFETCH = false;  // true while the idle warm-up fires: those belong to no screen
 var NAV_KEEP = { getPublicConfig:1, whoami:1, sessionHello:1, sessionMint:1, sessionEnd:1,
                  pollEngine:1, poll:1, notifMarkRead:1, markNotifRead:1, markThreadRead:1,
-                 engineHealth:1, selfTest:1, register:1 };
+                 engineHealth:1, selfTest:1, register:1, pageUpdates:1 };
 function navHold(action, ac){
   if(NAV_PREFETCH || NAV_KEEP[action] || isSheetWrite(action) || ENGINE_WRITE_ACTIONS.indexOf(action) >= 0){ return function(){}; }
   var rec = { epoch: NAV_EPOCH, ac: ac };
@@ -1116,7 +1129,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261229-1552';
+var BUILD = '20261229-1842';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -24789,7 +24802,7 @@ function enterApp(user){
     { name:'Management',  keys:[
         'mgmtDesk','deptBoard',
         'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','mktDesk','supplierDesk','aliConnect','alibabaConnect','productSourcing',
-        'truthCheck',
+        'pageUpdates','truthCheck',   /* 29 Dec 2026: every page's last update */
         /* 9 Dec (owner): Staff performance replaces Staff reviews (merged in); Staff reports and My performance deleted */
         'staffAdmin','staffPerformance',
         /* less important — kept in a line at the end (Reports grid folded into Staff performance, 9 Dec) */
@@ -25169,6 +25182,7 @@ function renderView(key){
   NAV_EPOCH++; try{ navLetGo(); }catch(e){}
   CUR_HASH = String(location.hash || '');
   navMark(key);
+  try{ pgPage(v && canSee(v) ? key : ''); }catch(e){}
   if(!v || !canSee(v)){
     m.innerHTML='<div class="hgroup enter d1"><h1>Not available</h1><span class="sub">This section is not part of your version.</span></div>';
     return;
@@ -25181,6 +25195,71 @@ function renderView(key){
      draftClear(view) so a finished form never refills itself. */
   try{ setTimeout(function(){ DRAFT.restore(key); }, 350); }catch(e){}
 }
+/* ══ PAGE UPDATES (owner, 29 Dec 2026) ═══════════════════════════════════════════════════════════
+   One small box in the line above every page: when the page was last updated (UK time), how often it updates by its
+   own process, and whether that is on time. Press it for every feed behind the page. The map and the judging are the
+   Engine's (pageUpdates); this only draws. It asks a moment after the page has asked for its own data, then once a
+   minute while the tab is in view, so it never stands in front of a page's own reads. */
+var PG = { d: null, at: 0, key: '', opened: 0, busy: null, open: false, onData: null };
+function pgFetch(force){
+  if(PG.busy){ return PG.busy; }
+  if(!force && PG.d && Date.now() - PG.at < 55000){ return Promise.resolve(PG.d); }
+  PG.busy = api('pageUpdates', {}).then(function(d){ PG.d = d; PG.at = Date.now(); PG.busy = null; pgDraw(); if(PG.onData){ try{ PG.onData(d); }catch(e){} } return d; },
+    function(e){ PG.busy = null; pgDraw(); throw e; });
+  return PG.busy;
+}
+function pgEvery(m){ m = Number(m) || 0; return !m ? '' : m === 1 ? 'every minute' : m < 60 ? 'every ' + m + ' minutes' : m === 60 ? 'every hour' : m < 1440 ? 'every ' + Math.round(m / 60) + ' hours' : 'once a day'; }
+function pgWhen(t){
+  var d = new Date(t); if(!t || isNaN(d.getTime())){ return ''; }
+  var z = 'Europe/London', day = function(x){ return new Intl.DateTimeFormat('en-CA', { timeZone: z }).format(x); };
+  var hm = d.toLocaleTimeString('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit' });
+  return day(d) === day(new Date()) ? hm : d.toLocaleDateString('en-GB', { timeZone: z, day: 'numeric', month: 'short' }) + ' ' + hm;
+}
+function pgFeedState(f){ return f.st === 'ok' ? 'On time' : f.st === 'wait' ? 'First reading awaited' : f.st === 'part' ? (f.who.length === 1 ? f.who[0] + ' is late' : f.who.length + ' accounts late') : 'Late'; }
+/* the page's own word: which of its feeds is behind, by count */
+function pgPageState(p, feeds){
+  if(p.st === 'live'){ return 'Read on opening'; }
+  if(p.st === 'ok'){ return 'On time'; }
+  var bad = p.f.filter(function(k){ return feeds[k] && feeds[k].st === p.st; });
+  return p.f.length > 1 ? feeds[bad[0]].n + ': ' + pgFeedState(feeds[bad[0]]).toLowerCase() + (bad.length > 1 ? ' + ' + (bad.length - 1) + ' more' : '') : pgFeedState(feeds[bad[0]]);
+}
+function pgFeedRows(p, feeds){
+  if(!p.f.length){ return '<div class="pg-row"><i class="pg-dot pg-live"></i><span class="pg-n">Saved records<small>read again each time the page opens</small></span></div>'; }
+  return p.f.map(function(k){
+    var f = feeds[k]; if(!f){ return ''; }
+    return '<div class="pg-row"><i class="pg-dot pg-' + f.st + '"></i><span class="pg-n">' + esc(f.n) + '<small>' + esc(pgEvery(f.every)) + (f.who.length ? ' \u00b7 late: ' + esc(f.who.join(', ')) : '') + '</small>' +
+      (f.err ? '<small class="pg-err">' + esc(f.err) + '</small>' : '') + '</span><span class="pg-t">' + esc(pgWhen(f.at) || '\u2014') + '<small>' + esc(pgFeedState(f)) + '</small></span></div>';
+  }).join('');
+}
+function pgDraw(){
+  var c = $('pgChip'), pop = $('pgPop'); if(!c){ return; }
+  var d = PG.d, p = d && d.pages && d.pages[PG.key];
+  if(!p){ c.classList.add('hidden'); if(pop){ pop.classList.add('hidden'); } PG.open = false; return; }
+  var live = p.st === 'live', stale = Date.now() - PG.at > 300000;
+  c.classList.remove('hidden');
+  c.innerHTML = '<i class="pg-dot pg-' + (stale ? 'wait' : p.st) + '"></i>' + (live ? '<b>Read ' + esc(pgWhen(PG.opened)) + '</b>' : '<b>' + (p.at ? 'Updated ' + esc(pgWhen(p.at)) : 'Not updated yet') + '</b><span class="pg-more">' + esc(pgEvery(p.every)) + '</span>') +
+    '<span class="pg-st">' + (stale ? 'not checked since ' + esc(pgWhen(PG.at)) : live ? 'fresh on opening' : esc(pgPageState(p, d.feeds))) + '</span>';
+  c.setAttribute('aria-expanded', PG.open ? 'true' : 'false');
+  if(pop){
+    pop.classList.toggle('hidden', !PG.open);
+    if(PG.open){
+      pop.innerHTML = '<div class="pg-h">What updates this page<small>UK time \u00b7 checked ' + esc(pgWhen(PG.at)) + '</small></div>' + pgFeedRows(p, d.feeds) +
+        (VIEWS.pageUpdates && canSee(VIEWS.pageUpdates) && PG.key !== 'pageUpdates' ? '<button class="minibtn" id="pgAll" style="margin-top:9px">See every page</button>' : '');
+      var a = $('pgAll'); if(a){ a.onclick = function(){ PG.open = false; location.hash = 'pageUpdates'; }; }
+    }
+  }
+}
+function pgPage(key){
+  PG.key = key; PG.opened = Date.now(); PG.open = false; PG.onData = null; pgDraw();
+  setTimeout(function(){ if(PG.key === key && STATE.user){ pgFetch().catch(function(){}); } }, PG.d ? 300 : 2500);
+}
+(function(){
+  var c = $('pgChip'); if(!c){ return; }
+  c.onclick = function(e){ e.stopPropagation(); PG.open = !PG.open; pgDraw(); };
+  document.addEventListener('click', function(e){ var pop = $('pgPop'); if(PG.open && pop && !pop.contains(e.target)){ PG.open = false; pgDraw(); } });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && PG.open){ PG.open = false; pgDraw(); } });
+  setInterval(function(){ if(!document.hidden && STATE.user && PG.key){ pgFetch().catch(function(){}); } }, 60000);
+})();
 /** Nav badges: view modules set STATE.counts[key] and call refreshBadges(). */
 function refreshBadges(){
   var els=document.querySelectorAll('.nav .badge[data-badge]');

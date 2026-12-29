@@ -657,6 +657,7 @@ export default {
           ).bind(action, String(msTaken)).run();
         } catch (e) { /* never let telemetry fail the page */ }
       }
+      if (PG_HANDS.has(action)) ctx2.waitUntil(pgArrived(env, action));   /* 29 Dec 2026: page updates */
       return json({ ok: true, data, ms: msTaken, auth_ms: t0 - tReq }, 200, cors);   /* ms: server time, so "slow" can be split engine vs network from the page */
     } catch (e) {
       /* daily security telemetry: every refused call ticks a counter the nightly
@@ -1276,6 +1277,135 @@ async function runJob(env, fn) {
   }
 }
 
+/* ================= PAGE UPDATES (29 Dec 2026, owner: "on every page show that it updates smoothly, when it last updated,
+   and that it updates by its own process") ================
+   One map, page -> the feeds that fill it. A feed is a job of cronMap() (its rhythm is read off the slot it rides, so a
+   moved slot moves the words with it), a hand-over that arrives by key (Apps Script: `hand`), or a sign of life kept in
+   hi_meta (`meta`). A page with no feed reads its saved records each time it is opened, and says so.
+   Reads only sync_state, hi_meta and the account names; kept 45 s per isolate. A NEW PAGE GETS A LINE IN PG_PAGES.
+   PG-PURE-BEGIN */
+const PG_FEEDS = {
+  ord: { n: 'Orders from eBay', job: 'orderSync', each: 1 }, open: { n: 'Orders waiting to be sent, from eBay', job: 'openSync', each: 1 },
+  fin: { n: 'eBay fees, refunds and payouts', job: 'financeSync', each: 1 }, list: { n: 'Live listings from eBay', job: 'listingSync', each: 1 },
+  traf: { n: 'Views and clicks, past days', job: 'trafficSync', each: 1 }, trafn: { n: 'Views and clicks, today', job: 'trafficNow', each: 1 },
+  cs: { n: 'Returns and cases from eBay', job: 'csSync', each: 1 }, inbox: { n: 'Buyer messages', job: 'csLiveWatch' },
+  fb: { n: 'Feedback from eBay', job: 'feedbackSync', each: 1 }, mkt: { n: 'Sales and offers from eBay', job: 'marketingSync', each: 1 },
+  viol: { n: 'eBay violations', job: 'violationsSync', each: 1 }, std: { n: 'Seller level from eBay', job: 'standardsSync', each: 1 },
+  pol: { n: 'Policy check of our listings', job: 'policyScan', each: 1 }, camp: { n: 'Campaigns from eBay', job: 'adsSync', each: 1 },
+  ads: { n: 'Ads inside each campaign', job: 'adsItems', each: 1 }, spend: { n: 'Ad spend today', job: 'adsIntraday' },
+  adroll: { n: 'Advertising totals', job: 'adtoolRollups' }, adal: { n: 'Advertising alerts', job: 'adtoolAlerts' },
+  adrep: { n: 'Morning advertising report', job: 'adtoolReport' }, peak: { n: 'Peak hours switch', job: 'adtoolPeakSwitch' },
+  ppc: { n: 'PPC rules', job: 'adtoolPpcTick' }, dup: { n: 'Desk campaigns checked on eBay', job: 'adtoolDupCheck' },
+  video: { n: 'Listing videos', job: 'adtoolVideoSweep', each: 1 }, pulse: { n: 'Price automation', job: 'adtoolPricePulse' },
+  cost: { n: 'Costs typed in the order books', job: 'orderCostsFast' }, track: { n: 'Parcel tracking', job: 'trackingTrace' },
+  sig: { n: 'Signals', job: 'signalsPull' }, alr: { n: 'Alerts', job: 'alertsPull' }, stats: { n: '30-day sales of each listing', job: 'itemStats' },
+  truth: { n: 'The independent check', job: 'truthTier1' }, ladder: { n: 'Revision calls (72 hours, 7 and 14 days)', job: 'ladderWatch' },
+  golive: { n: 'New live listings filled in the central sheets', job: 'goliveCentralFill' }, retsheet: { n: 'Returns filed in the returns sheet', job: 'returnsSheetFeed' },
+  sup: { n: 'Supplier links read', job: 'supplierLinkWatch' }, ae: { n: 'AliExpress connection', job: 'aeTick' }, abb: { n: 'Alibaba connection', job: 'abbTick' },
+  api: { n: 'AliExpress picture search', job: 'hiApiRound' }, scan: { n: 'eBay keyword scan', job: 'hiScan' }, sold: { n: 'Competitors\u2019 sold counts', job: 'hiTrack' },
+  mk: { n: 'Marketing plans', job: 'mkTick' }, lhp: { n: 'Local products judged again', job: 'lhPulse' },
+  lh: { n: 'UK suppliers\u2019 products, from the office PC', meta: 'lh:run', every: 60, late: 1560 }, tp: { n: 'Terapeak reader', meta: 'lane:tp:seen', every: 1, late: 10 },
+  icost: { n: 'Item costs from the central sheets', job: 'costSync', each: 1, every: 60 },
+  money: { n: 'Daily profit sheets', hand: 'syncSheetRows', every: 15 }, books: { n: 'Order books', hand: 'syncOrderSheetRows', every: 15 },
+  hunts: { n: 'Hunts sheet', hand: 'syncHunts', every: 15 }, tasks: { n: 'Tasks sheet', hand: 'syncTasks', every: 15 }, rep: { n: 'Staff reports sheet', hand: 'syncReports', every: 15 },
+};
+/* department | page | feeds, the main one first ('' = saved records read on opening) | x = folded into another page or off the
+   sidebar: the page itself still says its state, the summary leaves it out */
+const PG_PAGES = [
+  'My desk|home|', 'My desk|tasks|tasks', 'My desk|approvals|tasks hunts|x', 'My desk|reports|rep', 'My desk|reportsGrid|rep|x', 'My desk|notifications||x',
+  'Management|mgmtDesk|tasks hunts alr', 'Management|deptBoard|tasks hunts|x', 'Management|dashboard|money ord icost', 'Management|overview|ord money list camp cs fin inbox',
+  'Management|accountReport|money|x', 'Management|accountHealth|std viol pol ord', 'Management|vatBreakdown|money', 'Management|itemRisk|cs ord', 'Management|priceDesk|list icost stats',
+  'Management|mktDesk|mk mkt stats', 'Management|supplierDesk|ord list hunts sup', 'Management|aliConnect|ae', 'Management|alibabaConnect|abb', 'Management|productSourcing|list icost',
+  'Management|pageUpdates|', 'Management|truthCheck|truth', 'Management|staffAdmin|', 'Management|staffPerformance|rep hunts', 'Management|alerts|alr|x', 'Management|profitability|money|x',
+  'Advertising|tasksAds|tasks', 'Advertising|adSignals|sig', 'Advertising|adsCentre|camp ads spend adroll', 'Advertising|adtoolOverview|spend adroll trafn', 'Advertising|adtoolStopped|ads ppc',
+  'Advertising|adtoolPeak|peak ppc spend|x', 'Advertising|adtoolPeakMorning|peak ppc spend dup', 'Advertising|adtoolPeakEvening|peak ppc spend dup', 'Advertising|adtoolPeakAllDay|peak ppc spend dup',
+  'Advertising|marketing|mkt', 'Advertising|traffic|trafn traf', 'Advertising|liveSplit|ads list', 'Advertising|cpc|tasks', 'Advertising|potentialCpc|adroll', 'Advertising|keywordApprovals|tasks',
+  'Advertising|advertising|camp adroll|x', 'Advertising|adtoolRunToday|spend ppc', 'Advertising|adtoolProduct|adroll ads trafn', 'Advertising|adtoolRevisions|ppc', 'Advertising|adtoolApproval|list ads',
+  'Advertising|adtoolCpc|ads adroll', 'Advertising|adtoolPulse|pulse', 'Advertising|adtoolItemCampaigns|ads adroll', 'Advertising|adtoolSales|mkt adroll', 'Advertising|adtoolListingRevisions|ppc',
+  'Advertising|adtoolAccounts|adroll', 'Advertising|adtoolStop|ppc adroll', 'Advertising|adtoolHealth|adroll spend', 'Advertising|adtoolReport|adrep', 'Advertising|adtoolCampaignBoard|camp ads adroll',
+  'Advertising|adtoolCategories|adroll', 'Advertising|adtoolCases|adroll', 'Advertising|adtoolSlots|adroll', 'Advertising|adtoolAlerts|adal', 'Advertising|adtoolDepts|adroll ads', 'Advertising|adtoolVideos|video',
+  'Advertising|adtoolNewListings|adroll|x', 'Advertising|adtoolCampaigns|camp adroll|x', 'Advertising|adtoolSpendingToday|spend|x',
+  'Orders|tasksOrders|tasks', 'Orders|orderProcessing|ord cost books', 'Orders|supplierFind|list hunts', 'Orders|ordersBoard|ord fin', 'Orders|tracking|track books ord', 'Orders|csShadow|inbox cs',
+  'Orders|orders|ord', 'Orders|replacements|', 'Orders|sourcing|ord list hunts', 'Orders|recheck|books track|x', 'Orders|wrongOrders|books|x',
+  'Listings|tasksListing|tasks', 'Listings|listDesk|hunts', 'Listings|listingCorrections|tasks', 'Listings|goLive|hunts golive', 'Listings|revisionDesk|tasks ladder', 'Listings|activeListings|list ads stats',
+  'Listings|listingDecisions|ladder ord', 'Listings|listing|hunts', 'Listings|listingArchive|hunts', 'Listings|pipeline|hunts', 'Listings|calculator|',
+  'Listings|rev72|ladder|x', 'Listings|rev20|ladder|x', 'Listings|videoRev|ladder|x', 'Listings|revApproval|tasks|x',
+  'Hunting|tasksHunting|tasks', 'Hunting|huntDesk|api scan sold', 'Hunting|huntIntel|api scan sold|x', 'Hunting|localHunt|lh lhp', 'Hunting|hunting|api tp hunts', 'Hunting|huntQueue|hunts',
+  'Hunting|approvedArchive|hunts', 'Hunting|huntRevised|hunts', 'Hunting|huntRevisions|hunts tasks', 'Hunting|huntRecords|hunts list', 'Hunting|ideaBox|',
+  'Customer Service|tasksCS|tasks', 'Customer Service|csSignals|sig', 'Customer Service|csDesk|inbox cs viol', 'Customer Service|csReplyDesk|', 'Customer Service|csDefenseDesk|', 'Customer Service|csRecoveryDesk|',
+  'Customer Service|returns|cs retsheet', 'Customer Service|refunds|ord fin', 'Customer Service|inbox|', 'Customer Service|feedback|fb',
+  'Library|instructions|', 'Library|tools|', 'Library|rules|', 'Library|rota||x', 'Extras|overviewExtras|list ads',
+];
+function pgSlotMin(cron) {
+  const p = String(cron).trim().split(/\s+/);
+  if (/^\d+$/.test(p[0])) return p[1] === '*' ? 60 : 1440;
+  /* "1-41/2,45-59/2" is every 2 minutes, "0-42,44-59" every minute; a plain list of minutes is read as hourly */
+  return Math.min(...p[0].split(',').map(x => { const s = x.match(/^(?:\*|\d+-\d+)(?:\/(\d+))?$/); return s ? Number(s[1]) || 1 : 60; }));
+}
+/* job -> how often it runs, the fastest slot it rides */
+function pgCadence(map) {
+  const out = {};
+  for (const cron of Object.keys(map)) for (const f of (map[cron] || [])) { const n = (f && f.name) || '', m = pgSlotMin(cron); if (n && !(out[n] <= m)) out[n] = m; }
+  return out;
+}
+/* late = three turns missed and at least half an hour behind; a daily job has three hours' grace */
+function pgLateAt(every) { return every >= 720 ? every + 180 : Math.max(every * 3, every + 30); }
+function pgMs(t) { const s = String(t || ''); if (!s) return 0; const v = Date.parse(/[zZ]$|[+-]\d\d:?\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z'); return isFinite(v) ? v : 0; }
+/* rows: sync_state { job, account, last_ok, last_error } · meta: { k: at } · accounts: the names that are switched on */
+function pgBuild(map, rows, meta, accounts, now) {
+  const every = pgCadence(map), whole = {}, per = {}, live = {};
+  for (const a of accounts) live[a] = 1;
+  for (const r of rows) { if (!r.account) whole[r.job] = r; else if (live[r.account]) (per[r.job] = per[r.job] || {})[r.account] = r; }
+  const feeds = {};
+  for (const id of Object.keys(PG_FEEDS)) {
+    const f = PG_FEEDS[id], e = f.every || every[f.job] || 0, limit = (f.late || pgLateAt(e)) * 60000;
+    const o = { n: f.n, every: e, at: 0, st: 'ok', who: [], err: '' };
+    const row = f.hand ? whole['in:' + f.hand] : f.job ? whole[f.job] : null;
+    o.at = f.meta ? pgMs(meta[f.meta]) : pgMs(row && row.last_ok);
+    if (f.each) {
+      const mine = per[f.job] || {}, ats = accounts.filter(a => mine[a]).map(a => pgMs(mine[a].last_ok));
+      if (!o.at && ats.length) o.at = Math.max(...ats);
+      for (const a of accounts) if (mine[a] && now - pgMs(mine[a].last_ok) > limit) { o.who.push(a); if (!o.err) o.err = String(mine[a].last_error || ''); }
+    }
+    if (!o.at) o.st = 'wait';                                  /* nothing filed yet: said as that, never as on time */
+    else if (now - o.at > limit) o.st = 'late';
+    else if (o.who.length) o.st = 'part';
+    if (row && row.last_error && o.st !== 'ok' && !o.err) o.err = String(row.last_error);
+    o.err = o.err.slice(0, 160); o.at = o.at ? new Date(o.at).toISOString() : '';
+    feeds[id] = o;
+  }
+  const pages = {}, rank = { ok: 0, wait: 1, part: 2, late: 3 };
+  for (const line of PG_PAGES) {
+    const [d, k, f, x] = line.split('|'), ids = f ? f.split(' ') : [];
+    let st = ids.length ? 'ok' : 'live';
+    for (const id of ids) if (rank[feeds[id].st] > rank[st]) st = feeds[id].st;
+    pages[k] = { d, f: ids, st, at: ids.length ? feeds[ids[0]].at : '', every: ids.length ? feeds[ids[0]].every : 0, x: x ? 1 : 0 };
+  }
+  return { at: new Date(now).toISOString(), feeds, pages };
+}
+/* PG-PURE-END */
+/* A hand-over by key leaves its time of arrival, at most once in four minutes per isolate */
+const PG_HANDS = new Set(Object.keys(PG_FEEDS).map(k => PG_FEEDS[k].hand).filter(Boolean));
+async function pgArrived(env, action) {
+  const key = 'pg:in:' + action, was = HOTMEM.get(key);
+  if (was && Date.now() - was.at < 240000) return;
+  HOTMEM.set(key, { at: Date.now() });
+  await env.DB.prepare("INSERT INTO sync_state (job, account, cursor, last_ok, last_error) VALUES (?1, '', '', datetime('now'), '') ON CONFLICT(job, account) DO UPDATE SET last_ok = datetime('now')")
+    .bind('in:' + action).run().catch(() => {});
+}
+async function pgRead(env) {
+  return memo('pg:board', 45000, async () => {
+    const metaKeys = Object.keys(PG_FEEDS).map(k => PG_FEEDS[k].meta).filter(Boolean);
+    const [s, m, a] = await env.DB.batch([
+      env.DB.prepare("SELECT job, account, last_ok, last_error FROM sync_state WHERE account != '@lock'"),
+      env.DB.prepare('SELECT k, at FROM hi_meta WHERE k IN (' + metaKeys.map((x, i) => '?' + (i + 1)).join(',') + ')').bind(...metaKeys),
+      env.DB.prepare('SELECT name FROM accounts WHERE api_enabled = 1 ORDER BY name'),
+    ]);
+    const meta = {}; for (const r of (m.results || [])) meta[r.k] = r.at;
+    return pgBuild(cronMap(), s.results || [], meta, (a.results || []).map(r => String(r.name)), Date.now());
+  });
+}
+
 /* ================= ALIEXPRESS CONNECTION (28 Dec 2026, owner: "it is approved, integrate it with the portal") ================
    The company's own AliExpress Open Platform app (Drop Shipping). READ ONLY: a product, its delivery to the UK, an order
    and its tracking. Nothing in this file places, pays, changes or cancels an AliExpress order, and aeCall refuses any
@@ -1341,6 +1471,11 @@ function aeCodeOf(v) {
   try { c = decodeURIComponent(c); } catch (e) { /* as it stands */ }
   return /^[A-Za-z0-9_\-.]{6,200}$/.test(c) ? c : '';
 }
+/* a warehouse country as its two letters: AliExpress names it as a code on the delivery and as a word on the option */
+function aeLand(x) {
+  const t = String(x || '').trim(), W = { 'united kingdom': 'GB', uk: 'GB', china: 'CN', 'cn': 'CN', spain: 'ES', poland: 'PL', france: 'FR', germany: 'DE', 'czech republic': 'CZ', czechia: 'CZ', belgium: 'BE', italy: 'IT', 'united states': 'US', 'russian federation': 'RU', turkey: 'TR', australia: 'AU' };
+  return W[t.toLowerCase()] || (/^[A-Z]{2}$/.test(t) ? t : '');
+}
 function aeProductOf(r) {
   const b = (r && r.ae_item_base_info_dto) || {}, store = (r && r.ae_store_info) || {}, media = (r && r.ae_multimedia_info_dto) || {};
   const skus = aeList(r && r.ae_item_sku_info_dtos).map(s => ({
@@ -1348,9 +1483,13 @@ function aeProductOf(r) {
     name: aeList(s.ae_sku_property_dtos).map(p => String(p.property_value_definition_name || p.sku_property_value || '')).filter(Boolean).join(' / ') || String(s.sku_attr || ''),
     price: aeNum(s.offer_sale_price), list: aeNum(s.sku_price), stock: aeNum(s.sku_available_stock), cur: String(s.currency_code || ''),
     tax_in: s.price_include_tax === undefined ? null : String(s.price_include_tax) === 'true',
+    from: aeList(s.ae_sku_property_dtos).filter(p => /ship/i.test(String(p.sku_property_name || ''))).map(p => aeLand(p.property_value_definition_name || p.sku_property_value)).filter(Boolean)[0] || '',
   }));
+  /* the store's three marks out of 5 (as described, communication, dispatch): their average (29 Dec 2026) */
+  const marks = [store.item_as_described_rating, store.communication_rating, store.shipping_speed_rating].map(aeNum).filter(x => x > 0);
   return { id: String(b.product_id || ''), title: String(b.subject || ''), state: String(b.product_status_type || ''), sold: String(b.sales_count === undefined ? '' : b.sales_count),
     rating: aeNum(b.avg_evaluation_rating), reviews: aeNum(b.evaluation_count), store: String(store.store_name || ''), store_id: String(store.store_id || ''),
+    store_rate: marks.length ? Math.round(marks.reduce((n, x) => n + x, 0) / marks.length * 100) / 100 : null,
     img: String(media.image_urls || '').split(';')[0] || '', imgs: String(media.image_urls || '').split(';').filter(Boolean).slice(0, 8), skus };
 }
 /* 28 Dec 2026, evening (owner: "target only the suppliers that give free delivery in Choice, or free delivery outside it").
@@ -1405,14 +1544,31 @@ function aeShipKind(f) {
   if (!f.ship_uk || f.not_asked) return '';
   return f.ship === 0 ? 'free' : /AliExpress Selection/i.test(String(f.ship_by || '')) ? 'choice' : f.ship > 0 ? 'paid' : '';
 }
+/* one day's point of a supplier's history: day:sold:price:stock; ("" = nothing to keep) */
+function aePoint(f) {
+  if (!f || !f.exists || !f.at) return '';
+  return String(f.at).slice(2, 10) + ':' + (f.sold > 0 ? Math.round(f.sold) : 0) + ':' + (f.on_sale && f.price > 0 ? Number(f.price).toFixed(2) : 0) + ':' + (f.on_sale ? Math.round(Number(f.stock) || 0) : 0) + ';';
+}
+/* the history as the page reads it: the points, and what the supplier sold between the first and the last. AliExpress
+   rounds a big count ("10,000+"), so a count that never moved says nothing: moved = 0 */
+function aeTrend(hist) {
+  const pts = String(hist || '').split(';').map(x => x.split(':')).filter(x => x.length === 4 && /^\d\d-\d\d-\d\d$/.test(x[0])).map(x => ({ day: '20' + x[0], sold: Number(x[1]) || 0, price: Number(x[2]) || 0, stock: Number(x[3]) || 0 }));
+  const s = pts.filter(x => x.sold > 0), a = s[0], b = s[s.length - 1];
+  const days = a && b ? Math.round((Date.parse(b.day) - Date.parse(a.day)) / 86400000) : 0, up = days > 0 ? b.sold - a.sold : 0;
+  return { pts, days, up: Math.max(0, up), moved: up > 0 ? 1 : 0, a_day: days > 0 && up > 0 ? Math.round(up / days * 10) / 10 : 0 };
+}
 function aeFaceOf(pid, r, delivery, at) {
   if (!r || (!r.id && !r.title)) return { pid, at, exists: false };
   const inStock = r.skus.filter(s => s.stock > 0 && s.price !== null), pool = (inStock.length ? inStock : r.skus.filter(s => s.price !== null)).slice().sort((a, b) => a.price - b.price);
   const low = pool[0] || null, high = pool[pool.length - 1] || null;
   const live = !/off|delete|sold_out/i.test(r.state.replace('onSelling', ''));
-  return { pid, at, exists: true, on_sale: live, title: r.title, img: r.img, imgs: r.imgs || [], store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
+  /* 29 Dec 2026: the stock of EVERY option, not only the sum: how many there are, are out, are under 5, and the lowest
+     of the ones in stock; and every country the goods leave from (GB first) */
+  const known = r.skus.filter(s => s.stock !== null), has = known.filter(s => s.stock > 0), ship = aeShipFace(delivery);
+  const lands = [...new Set(has.map(s => s.from).concat([aeLand(ship.from)]).filter(Boolean))].sort((x, y) => (y === 'GB') - (x === 'GB') || (x < y ? -1 : 1));
+  return { pid, at, exists: true, store_rate: r.store_rate || null, opts: known.length, opts_out: known.length - has.length, opts_low: has.filter(s => s.stock < 5).length, opt_min: has.length ? Math.min(...has.map(s => s.stock)) : 0, lands, on_sale: live, title: r.title, img: r.img, imgs: r.imgs || [], store: r.store, rating: r.rating > 0 ? r.rating : null, reviews: r.reviews, sold: aeNum(String(r.sold).replace(/[+,]/g, '')), sold_text: r.sold,
     price: low ? low.price : null, price_to: high ? high.price : null, cur: low ? low.cur : '', option: low ? low.name : '', sku_id: low ? low.sku_id : '', options: r.skus.length,
-    stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ...aeShipFace(delivery) };
+    stock: r.skus.reduce((n, s) => n + (s.stock || 0), 0), ...ship };
 }
 /* one account's row for the page: dates and names, never a token */
 function aeAcctFace(a, now) {
@@ -1653,10 +1809,14 @@ async function aeShip(env, a, pid, skuId) {
    shows a supplier link shows this row, so no two pages can differ. Delivery that was not asked keeps what stood before. */
 async function aeKeep(env, f) {
   try {
-    await env.DB.prepare("INSERT INTO ae_products (pid, at, on_sale, price, price_to, stock, ship_uk, ship, days, rating, sold_text, title) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(pid) DO UPDATE SET at = ?2, on_sale = ?3, " +
-      "price = ?4, price_to = ?5, stock = ?6, ship_uk = CASE WHEN ?7 >= 0 THEN ?7 ELSE ship_uk END, ship = CASE WHEN ?7 >= 0 THEN ?8 ELSE ship END, days = CASE WHEN ?7 >= 0 THEN ?9 ELSE days END, rating = ?10, sold_text = ?11, title = CASE WHEN ?12 != '' THEN ?12 ELSE title END")
+    await env.DB.prepare("INSERT INTO ae_products (pid, at, on_sale, price, price_to, stock, ship_uk, ship, days, rating, sold_text, title, store_rate, opts, opts_out, opts_low, opt_min, lands, hist) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19) ON CONFLICT(pid) DO UPDATE SET at = ?2, on_sale = ?3, " +
+      "price = ?4, price_to = ?5, stock = ?6, ship_uk = CASE WHEN ?7 >= 0 THEN ?7 ELSE ship_uk END, ship = CASE WHEN ?7 >= 0 THEN ?8 ELSE ship END, days = CASE WHEN ?7 >= 0 THEN ?9 ELSE days END, rating = ?10, sold_text = ?11, title = CASE WHEN ?12 != '' THEN ?12 ELSE title END, " +
+      /* one point a day; a product read before 29 Dec 2026 starts its history with the reading that stood */
+      "store_rate = CASE WHEN ?13 > 0 THEN ?13 ELSE store_rate END, opts = ?14, opts_out = ?15, opts_low = ?16, opt_min = ?17, lands = CASE WHEN ?18 != '' THEN ?18 ELSE lands END, " +
+      "hist = CASE WHEN ?19 = '' OR instr(hist, substr(?19, 1, 9)) > 0 THEN hist ELSE substr((CASE WHEN hist = '' AND on_sale = 1 AND price > 0 AND substr(at, 3, 8) != substr(?19, 1, 8) THEN substr(at, 3, 8) || ':' || CAST(replace(replace(sold_text, ',', ''), '+', '') AS INTEGER) || ':' || price || ':' || MAX(stock, 0) || ';' ELSE hist END) || ?19, -900) END")
       .bind(String(f.pid), f.at, f.exists && f.on_sale ? 1 : 0, f.price || 0, f.price_to || f.price || 0, f.exists ? Number(f.stock) || 0 : 0, f.ship_uk === true ? 1 : f.ship_uk === false ? 0 : -1, f.ship || 0,
-        f.days_min !== null && f.days_min !== undefined && f.days_max ? f.days_min + '\u2013' + f.days_max : '', f.rating || 0, String(f.sold_text || '').slice(0, 20), String(f.title || '').slice(0, 200)).run();
+        f.days_min !== null && f.days_min !== undefined && f.days_max ? f.days_min + '\u2013' + f.days_max : '', f.rating || 0, String(f.sold_text || '').slice(0, 20), String(f.title || '').slice(0, 200),
+        f.store_rate || 0, Number(f.opts) || 0, Number(f.opts_out) || 0, Number(f.opts_low) || 0, Number(f.opt_min) || 0, (f.lands || []).join(',').slice(0, 40), aePoint(f)).run();
     const h = HOTMEM.get('ae:shelf'); if (h) h.v[String(f.pid)] = { price: f.exists && f.on_sale ? f.price || 0 : 0, price_to: f.price_to || 0, on: f.exists && f.on_sale ? 1 : 0, at: f.at };
   } catch (e) { /* the reading itself still answers whoever asked */ }
 }
@@ -1690,8 +1850,10 @@ async function aeLive(env, p) {
 async function aeShipTo(env, face, a) {
   if (!face.not_asked) return face;
   let d = null; if (face.sku_id) { try { d = (await aeShip(env, a || await aeAny(env), face.pid, face.sku_id)).list; } catch (e) { d = null; } }
-  const out = Object.assign({}, face, aeShipFace(d)); delete out.not_asked; await aeKeep(env, out);
-  if (out.ship_uk !== null) { try { await env.HOT.put('ae:p2:' + face.pid, JSON.stringify(out), { expirationTtl: AE_KEEP_S }); } catch (e) { /* asked again next time */ } }
+  const out = Object.assign({}, face, aeShipFace(d)); delete out.not_asked; const land = aeLand(out.from); if (land && (out.lands || []).indexOf(land) < 0) out.lands = (out.lands || []).concat([land]); await aeKeep(env, out);
+  /* 29 Dec 2026: a picture search hands its finds back without their photos; kept like that, the next search of the same
+     product stopped on the missing list and the listing counted as not answered */
+  if (out.ship_uk !== null && out.imgs) { try { await env.HOT.put('ae:p2:' + face.pid, JSON.stringify(out), { expirationTtl: AE_KEEP_S }); } catch (e) { /* asked again next time */ } }
   return out;
 }
 async function aeRead(env, pid, opt) {
@@ -2999,12 +3161,12 @@ function pvTokens(s) {
 /* 24 Nov: moved so the pulse family runs its seeds again — the mode row has to be SET to live and
    every account's switch written, and a marker from the rehearsal build would skip that family. No
    DDL statement changed with it. */
-const ADTOOL_SCHEMA_VERSION = '2026-12-28.6';   // 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
+const ADTOOL_SCHEMA_VERSION = '2026-12-29.1';   // 29 Dec: ae_products store_rate, opts, lands, hist and hi_supplier_cands.chg. Before it: 2026-12-28.6, 28 Dec: hi_supplier_cands.ship_kind (free delivery or Choice only). Before it: 2026-12-28.5, 28 Dec: adtool_ppc_approval (New item approval). Before it: 2026-12-28.4,   // 28 Dec: sup_swaps (dead links switch by themselves). Before it: 2026-12-28.3, 28 Dec: sup_finds and sup_tries (three supplier links for every active listing). Before it: 2026-12-28.2, 28 Dec: ae_products (the last AliExpress reading of every product) and hi_supplier_cands.read_at. Before it: 2026-12-27.1, 27 Dec: Marketing strategy page — mk_comp, mk_runs, mk_steps (1 index), mk_offer_plan, mk_choice, created at their own site (mkSchema)
 /* the fingerprint of every DDL statement in engine/worker.js, held to this value by the suite */
 /* 22 Nov: the count moved to 215 on 21 Nov with adtool_neg_ack (Ads command centre), a table created at its own two
    sites on every use rather than under a guard, so nothing was missing from the database; the marker simply had not
    been moved with it, and the suite has said so since. Moved here, with no guarded statement added. */
-const ADTOOL_SCHEMA_DDL_HASH = '431-7d2098bd';
+const ADTOOL_SCHEMA_DDL_HASH = '439-be4fae89';
 const ADTOOL_SCHEMA_KEY = 'adtool_schema_version';
 let ADTOOL_SCHEMA_MARK = null;      /* the one marker read per isolate */
 let ADTOOL_SCHEMA_SETTLE = null;    /* the one apply pass per isolate, and the proof DDL ran here */
@@ -3035,7 +3197,7 @@ async function adtSchemaMarked(env) {
    already holds everything of that version, so only what came after it is sent, and the marker follows. Any other marker
    takes the full pass above. WITH EVERY BUMP: put the new statements in `sql` and the versions left behind in `from`, or
    empty both. */
-const ADTOOL_SCHEMA_STEP = { from: ['2026-12-28.5'], sql: () => [HI_SHIP_KIND_DDL] };
+const ADTOOL_SCHEMA_STEP = { from: ['2026-12-28.6'], sql: () => AE_MORE_DDL };
 let ADTOOL_SCHEMA_STEPPING = null;
 function adtSchemaStep(env) {
   return ADTOOL_SCHEMA_STEPPING || (ADTOOL_SCHEMA_STEPPING = (async () => {
@@ -37427,12 +37589,9 @@ async function lcCompute(env, onlyLister, filterLister) {
        REAL velocity (sold in the last 7 days), which is what Terapeak sells and no API gives.
      - budget: eBay allows 5,000 Browse calls a day per application; the engine caps itself at
        HI_DAILY_CALLS in hi_meta (UK day) and never bursts: 10 keywords + 28 re-reads an hour.
-   AliExpress side (no API yet): the supplier of a candidate comes from (1) the fleet — every
-   supplier link the six accounts already use, matched on title; (2) the office-PC reader, which
-   searches AliExpress for the top-scored candidates (2 an hour, a person's pace) and files the
-   pages it read (hi_supplier_cands); (3) otherwise an ESTIMATE from our own approved hunts'
-   cost ratio, marked as such. Every element the API will make exact is listed in HI_WAITING with
-   its deficiency today, so the owner sees what the API unlocks.
+   AliExpress side (its own connection since 28 Dec 2026, aeOn): every candidate is searched by its photo (hiApiRound), its
+   proven suppliers are read again once a day (hiSupReread), and each reading leaves price, options, stock, warehouse, store
+   rating and one point of history on ae_products. The office-PC reader is the stand-by for a day without the connection.
    Scoring: the AI Opportunity Score 1–100 = weighted parts (demand, margin after fees + ad
    cost, competition, price band, trend, supplier confidence, risk) under two presets, General and
    Strict (the hunters' final criteria), editable by Management (hi_rules).
@@ -37805,32 +37964,25 @@ const HI_DEFAULT_RULES = {
     seller_score_max: HI_SELLER_BIG, weights: { demand: 25, margin: 25, competition: 15, price: 10, trend: 5, supplier: 10, risk: 10 },
   },
 };
-/* the elements that wait for the AliExpress API, each with how it works TODAY and the deficiency that leaves */
-const HI_WAITING = [
-  { key: 'supplier_search', chrome: 'partly', chrome_note: 'Running since 19 Dec 20:42 UK (Hasib ticked the search page\u2019s robot check): the 2 best-scored candidates with no fleet match are searched each hour and their top suppliers read. If the check comes back, searches pause until he ticks it again.', label: 'Supplier search for every candidate', deficiency: 'moderate',
-    today: 'Every candidate is matched against the fleet\u2019s own supplier links by title (instant). Candidates with no fleet match are searched on AliExpress by the office-PC reader. Since 24 Dec the search is by PICTURE: the listing\u2019s own eBay photo goes into AliExpress\u2019s search by image, each result\u2019s photo is compared with it, and the row says identical, close, title only or different. Shortlisted rows first, then drop-ship sellers\u2019 winners.',
-    after: 'Every candidate gets its AliExpress search in seconds — all of them, every day.' },
-  { key: 'supplier_bar', chrome: 'partly', chrome_note: 'Every supplier page read in Hasib\u2019s Chrome gives rating, sold, store feedback and ship-to-UK. New candidates still need the search page (see above).', label: 'The 3–5 suppliers at 4.3+ / 300–1,000+ sold gate', deficiency: 'moderate',
-    today: 'Known only for candidates the reader has searched (it opens up to four supplier pages each). Elsewhere the gate reads "unknown" and the Strict preset holds the score back.',
-    after: 'Rating, orders, store feedback and ship-to-UK for every supplier of every candidate.' },
-  { key: 'supplier_price', chrome: 'covered', chrome_note: 'The live price is read on every supplier page opened in Hasib\u2019s Chrome (12 links an hour).', label: 'Exact supplier price → exact margin', deficiency: 'minor',
-    today: 'Real where the reader has read the page of the IDENTICAL product (the same photo, a picture match, or confirmed by eye). Since 25 Dec nothing else gives a cost: a look-alike is a lead, and a row without a proven supplier shows no cost and no profit, only what the supplier may cost at most.',
-    after: 'Live SKU price per candidate, so every profit figure is exact.' },
-  { key: 'sku_stock', chrome: 'covered', chrome_note: 'Since 19 Dec every page read in Hasib\u2019s Chrome reports stock for EVERY variation: count, lowest, total, how many out or under 5.', label: 'Variation (SKU) stock — 25+ at one supplier, 50+ across', deficiency: 'major',
-    today: 'The reader reads the quantity of the variant the page opens on, not every SKU. Variation items therefore show one quantity, not the spread.',
-    after: 'Stock per SKU for each supplier — the hunters\u2019 "all variations available" rule becomes automatic.' },
-  { key: 'delivery', chrome: 'covered', chrome_note: 'Delivery date, free shipping and Choice are read on every page in Hasib\u2019s Chrome.', label: 'Delivery promise and UK-warehouse flag per supplier', deficiency: 'minor',
-    today: 'The reader reads the shipping block (delivery date, free shipping, Choice) on every page it opens.',
-    after: 'Structured delivery days and warehouse country for every supplier, no page needed.' },
-  { key: 'supplier_trend', chrome: 'covered', chrome_note: 'The sold count is stored on every hourly read, so each supplier\u2019s trend builds from repeat visits.', label: 'Supplier order trend (is the source itself rising)', deficiency: 'minor',
-    today: 'The page\u2019s own "sold" text is read at each visit; a trend appears only after repeat visits.',
-    after: 'Order volume per supplier with history.' },
-  { key: 'supplier_watch', chrome: 'partly', chrome_note: 'Suppliers of selling listings are re-read hourly in Hasib\u2019s Chrome. Candidate suppliers wait for the search page.', label: 'Price and stock alerts on candidates\u2019 suppliers', deficiency: 'moderate',
-    today: 'Only the suppliers of SELLING listings are re-read daily (Supplier problems). Candidate suppliers are read once.',
-    after: 'Daily re-read of every candidate\u2019s suppliers inside the budget.' },
-];
-
 const AE_PRODUCTS_DDL = "CREATE TABLE IF NOT EXISTS ae_products (pid TEXT PRIMARY KEY, at TEXT DEFAULT '', on_sale INTEGER DEFAULT 1, price REAL DEFAULT 0, price_to REAL DEFAULT 0, stock INTEGER DEFAULT -1, ship_uk INTEGER DEFAULT -1, ship REAL DEFAULT 0, days TEXT DEFAULT '', rating REAL DEFAULT 0, sold_text TEXT DEFAULT '', title TEXT DEFAULT '')";
+/* 29 Dec 2026 (owner: everything on the "What the AliExpress API adds" list must be at work): the store's rating, the stock
+   of every option, the warehouse countries, one point of history a day, and what changed at a supplier since the day before */
+const AE_MORE_DDL = [
+  "ALTER TABLE ae_products ADD COLUMN store_rate REAL DEFAULT 0",
+  "ALTER TABLE ae_products ADD COLUMN opts INTEGER DEFAULT 0",
+  "ALTER TABLE ae_products ADD COLUMN opts_out INTEGER DEFAULT 0",
+  "ALTER TABLE ae_products ADD COLUMN opts_low INTEGER DEFAULT 0",
+  "ALTER TABLE ae_products ADD COLUMN opt_min INTEGER DEFAULT 0",
+  "ALTER TABLE ae_products ADD COLUMN lands TEXT DEFAULT ''",
+  "ALTER TABLE ae_products ADD COLUMN hist TEXT DEFAULT ''",
+  "ALTER TABLE hi_supplier_cands ADD COLUMN chg TEXT DEFAULT ''",
+];
+/* what changed at a supplier between two AliExpress readings, written in the same row update (no extra write): 'price',
+   'out' (nothing left) or 'back', with the figure before and the time. p, q, t = the new price, stock and time in the
+   statement; ok = when the reading before is a fair measure (an office reader's page could stand on another option).
+   A price counts as moved from 10p and 3%. */
+const hiChgSql = (p, q, t, ok) => "chg = CASE WHEN NOT (" + ok + ") THEN chg WHEN qty > 0 AND " + q + " = 0 THEN 'out|' || qty || '|' || " + t + " WHEN qty = 0 AND " + q + " > 0 THEN 'back|0|' || " + t +
+  " WHEN price_gbp > 0 AND " + p + " > 0 AND ABS(" + p + " - price_gbp) >= 0.1 AND ABS(" + p + " - price_gbp) >= price_gbp * 0.03 THEN 'price|' || price_gbp || '|' || " + t + " ELSE chg END";
 const HI_READ_AT_DDL = "ALTER TABLE hi_supplier_cands ADD COLUMN read_at TEXT DEFAULT ''";
 const HI_SHIP_KIND_DDL = "ALTER TABLE hi_supplier_cands ADD COLUMN ship_kind TEXT DEFAULT ''";
 async function ensureHiSchema(env) {
@@ -37888,6 +38040,7 @@ async function ensureHiSchema(env) {
     "ALTER TABLE hi_supplier_cands ADD COLUMN verdict_at TEXT DEFAULT ''",
     AE_PRODUCTS_DDL,
     HI_READ_AT_DDL,   /* 28 Dec 2026: when AliExpress last gave its price and stock (hiSupReread) */
+    ...AE_MORE_DDL,
     HI_SHIP_KIND_DDL,   /* 28 Dec 2026, evening: its delivery to the UK: 'free', 'choice', 'paid', 'none', '' = not read */
     "ALTER TABLE hi_sellers ADD COLUMN held INTEGER DEFAULT 0",
     "ALTER TABLE hi_sellers ADD COLUMN cats INTEGER DEFAULT -1",
@@ -38932,7 +39085,7 @@ function hiSupplierFor(c, fleet, ctxN, readerCands) {
     const rows = hiReadings(readerCands, c.title);
     const pdOf = r => (Number(r.pd) >= 0 ? Number(r.pd) : 99);
     rows.sort((a, b) => (HI_MATCH_RANK[a.match] - HI_MATCH_RANK[b.match]) || (hiShipLast(a) - hiShipLast(b)) || ((b.passes || 0) - (a.passes || 0)) || (pdOf(a) - pdOf(b)) || ((b.sold || 0) - (a.sold || 0)));
-    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_kind: hiKind(r), ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, found_at: r.read_at || r.found_at, verdict_at: r.verdict_at || '',
+    out.reader = rows.slice(0, 6).map(r => ({ pid: r.pid, url: r.url, title: r.title, price: r.price, price_gbp: r.price_gbp, rating: r.rating, reviews: r.reviews, sold: r.sold, store: r.store, store_fb: r.store_fb, choice: r.choice, ship_kind: hiKind(r), ship_uk: r.ship_uk, qty: r.qty, delivery: r.delivery, passes: r.passes, chg: r.chg || '', found_at: r.read_at || r.found_at, verdict_at: r.verdict_at || '',
       match: r.match, proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict: String(r.verdict || ''), verdict_by: String(r.verdict_by || '').split('@')[0], img: r.img || '', img_rank: Number(r.img_rank) || 0, sim: r.sim == null ? -1 : Number(r.sim), pd: r.pd == null ? -1 : Number(r.pd), src: r.src || '' }));
     if (out.reader.length) out.match = out.reader[0].match;   /* 25 Dec: every reading may have been dropped (found by words, titles disagree) */
   }
@@ -39561,8 +39714,8 @@ function hiScore(c, rules, ctxN, sup, kwRow, o) {
   else if (sup && sup.source === 'fleet') { pts = w.supplier * (sup.cost_src === 'estimate' ? 0.6 : 0.85); why = 'matches a product the fleet already sources (' + sup.matches.length + ' link' + (sup.matches.length === 1 ? '' : 's') + ')'; }
   else if (sup && sup.source === 'lead') { pts = w.supplier * 0.2; why = (sup.leads || 0) + ' look-alike(s) to check by eye; the identical product is not proven yet'; }
   else { pts = 0; why = 'no supplier known yet \u2014 its picture search on AliExpress is queued'; }
-  parts.push({ k: 'supplier', label: 'Supplier confidence', pts: round2(pts), max: w.supplier, why, waiting_api: !(sup && sup.source === 'reader' && sup.suppliers_ok >= rules.suppliers_min) });
-  if (rules.suppliers_min > 1 && !(sup && sup.suppliers_ok >= rules.suppliers_min)) gates.push('suppliers at 4.3+ not confirmed (' + (sup ? sup.suppliers_ok : 0) + ' of ' + rules.suppliers_min + ') — waits for the reader or the API');
+  parts.push({ k: 'supplier', label: 'Supplier confidence', pts: round2(pts), max: w.supplier, why });
+  if (rules.suppliers_min > 1 && !(sup && sup.suppliers_ok >= rules.suppliers_min)) gates.push('suppliers at 4.3+ not confirmed (' + (sup ? sup.suppliers_ok : 0) + ' of ' + rules.suppliers_min + ')');
   /* risk */
   pts = w.risk; const risks = [];
   if (sup && sup.our_match) { pts -= w.risk * 0.5; risks.push('we already sell this (' + sup.our_match + ')'); }
@@ -41059,11 +41212,11 @@ async function haSupFind(env, ebayImg, mainPid, onMain, opt) {
     if (!f.exists) return f;
     let by = '', cover = await pic(f.img);
     if (ref && haPicSame(await mine, cover)) by = 'main';
-    if (!by && ref) { const rest = await Promise.all(f.imgs.slice(1, 6).map(pic)), own = await mine; if (rest.some(g => haPicSame(own, g))) by = 'main'; }
+    if (!by && ref) { const rest = await Promise.all((f.imgs || []).slice(1, 6).map(pic)), own = await mine; if (rest.some(g => haPicSame(own, g))) by = 'main'; }
     if (!by && ref) { const rest = await Promise.all((ref.imgs || []).slice(1, 6).map(pic)); if (rest.some(g => haPicSame(cover, g))) by = 'main'; }
-    if (!by && ebayPic) { const eb = await ebayPic, all = [cover].concat(await Promise.all(f.imgs.slice(1, 6).map(pic))); if (all.some(g => haPicSame(eb, g))) by = 'ebay'; }
+    if (!by && ebayPic) { const eb = await ebayPic, all = [cover].concat(await Promise.all((f.imgs || []).slice(1, 6).map(pic))); if (all.some(g => haPicSame(eb, g))) by = 'ebay'; }
     /* opt.own: is our listing's own photo among theirs as well, or only the photo of the supplier we have? (dead links switch on the first only) */
-    let own = by === 'ebay'; if (opt.own && by === 'main' && ebayPic) { const eb = await ebayPic; own = [cover].concat(await Promise.all(f.imgs.slice(1, 6).map(pic))).some(g => haPicSame(eb, g)); }
+    let own = by === 'ebay'; if (opt.own && by === 'main' && ebayPic) { const eb = await ebayPic; own = [cover].concat(await Promise.all((f.imgs || []).slice(1, 6).map(pic))).some(g => haPicSame(eb, g)); }
     if (by) f = await aeShipTo(env, f, a);   /* the delivery question only for a proven supplier: AliExpress answers few of them a second */
     return Object.assign({}, f, { imgs: undefined, score: best(x), by, own, why: haSupWhy(f, ref) });
   }));
@@ -43211,7 +43364,19 @@ function hiSupNorm(sup, ebayTitle) {
   sup.reader = (sup.reader || []).filter(r => r && r.match !== 'identical');
   return hiSupSettle(sup);
 }
-const hiSupRow = x => ({ pid: x.pid, url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk, ship_kind: hiKind(x), rating: x.rating, sold: x.sold, choice: x.choice, match: x.match || 'title', proof: x.proof || '', pack: x.pack ? 1 : 0, verdict: x.verdict || '', img: x.img || '', pd: x.pd == null ? -1 : x.pd, img_rank: x.img_rank || 0, sim: x.sim == null ? -1 : x.sim });
+/* the newest change at a listing's proven suppliers in the last seven days (chg, hiChgSql): what it was, what it is now.
+   A supplier that is gone counts too, although it no longer gives a cost */
+const hiSupChg = (sup, now) => {
+  let best = null;
+  for (const x of ((sup && sup.reader) || [])) {
+    if (!x || x.match !== 'identical' || !x.chg) continue;
+    const c = String(x.chg).split('|'), at = Date.parse(c[2]); if (c.length !== 3 || !isFinite(at) || now - at > 7 * 86400000) continue;
+    if (!best || at > best.t) best = { t: at, k: c[0], was: Number(c[1]) || 0, now: c[0] === 'price' ? Number(x.price_gbp) || 0 : Number(x.qty) || 0, at: c[2], pid: x.pid, gone: /no longer on AliExpress/.test(String(x.delivery || '')) ? 1 : 0 };
+  }
+  if (best) delete best.t;
+  return best;
+};
+const hiSupRow = x => ({ pid: x.pid, url: x.url, price_gbp: x.price_gbp, ship_uk: x.ship_uk, ship_kind: hiKind(x), rating: x.rating, sold: x.sold, choice: x.choice, chg: x.chg || '', match: x.match || 'title', proof: x.proof || '', pack: x.pack ? 1 : 0, verdict: x.verdict || '', img: x.img || '', pd: x.pd == null ? -1 : x.pd, img_rank: x.img_rank || 0, sim: x.sim == null ? -1 : x.sim });
 
 /* ---------- the board (what the page opens on) ---------- */
 async function hiBoard(env, p, ctx) {
@@ -43346,7 +43511,7 @@ async function hiBoard(env, p, ctx) {
        IDENTICAL suppliers (the only ones with a cost); `lead` = look-alikes to check by eye, never costed. */
     const scLite = hiScLite(sc, c.price, feeView);
     const rdr = (sup.reader || []).filter(x => x.ship_uk !== 0 && x.price_gbp > 0);
-    const supLite = { source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', proved_at: sup.proved_at || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0, ship_check: sup.ship_check || 0,
+    const supLite = { chg: hiSupChg(sup, Date.now()), source: sup.source, suppliers_ok: sup.suppliers_ok, cost: sup.cost, cost_src: sup.cost_src, proof: sup.proof || '', proved_at: sup.proved_at || '', our_match: sup.our_match, match: sup.match || '', identical: sup.identical || 0, same_photo: sup.same_photo || 0, leads: sup.leads || 0, pack_check: sup.pack_check || 0, ship_check: sup.ship_check || 0,
       reader: rdr.filter(x => x.match === 'identical').slice(0, 3).map(hiSupRow),
       lead: rdr.filter(x => x.match === 'check' || x.match === 'close' || x.match === 'title').slice(0, 2).map(hiSupRow),
       matches: (sup.matches || []).slice(0, 3).map(x => ({ url: x.url, price: x.price, sim: x.sim })) };
@@ -43403,9 +43568,6 @@ async function hiBoard(env, p, ctx) {
   return {
     preset, mode, rules, rows: cut, brief, search, pipeline: base.pipeline || null, stalls,
     keywords: base.kws.map(k => ({ kw: k.kw, category: k.category, source: k.source, added_by: String(k.added_by || '').split('@')[0], active: k.active, last_scan: k.last_scan, scans: k.scans, total_results: k.total_results, prev_results: k.prev_results, new_7d: k.new_7d, best: k.best, note: k.note })), counts: base.counts, log: base.log, budget,
-    /* 24 Dec 2026 (owner: "What the AliExpress API adds is for management only"): the list travels to management alone */
-    waiting: canManage ? HI_WAITING : [],
-    chrome_last: light ? {} : ((await env.DB.prepare("SELECT MAX(eyes_at) AS t, COUNT(*) AS n FROM supplier_links WHERE eyes_note LIKE '%Hasib''s Chrome%'").first().catch(() => null)) || {}),
     /* what our own campaigns really paid per order travels to management only (the hunters' calculator hides its click cost) */
     ctx: feeView ? { ad_cost_fleet: ctxN.ad_cost_fleet, ad_n: ctxN.ad_n, ad_cost_by_cat: ctxN.ad_cost_by_cat, fleet_items: fleet.items.length, fleet_hunts: fleet.hunts.length } : { fleet_items: fleet.items.length, fleet_hunts: fleet.hunts.length },
     fee_view: feeView,
@@ -43729,7 +43891,7 @@ async function hiFileSupplierCands(env, itemId, cands, searchedFor, robot, via) 
     'INSERT INTO hi_supplier_cands (item_id, pid, url, title, price, price_gbp, rating, reviews, sold, store, store_fb, choice, ship_uk, qty, free_ship, delivery, passes, src, found_at, img, img_rank, sim, pd, ship_kind) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24) ' +
     'ON CONFLICT(item_id, pid) DO UPDATE SET url = ?3, title = ?4, price = ?5, price_gbp = ?6, rating = ?7, reviews = ?8, sold = ?9, store = ?10, store_fb = ?11, choice = ?12, ship_uk = ?13, qty = ?14, free_ship = ?15, delivery = ?16, passes = ?17, found_at = ?19, ' +
     /* a later title-search reading of the same page never wipes what the picture search established */
-    "src = CASE WHEN img_rank > 0 AND ?21 = 0 THEN src ELSE ?18 END, img = CASE WHEN ?20 != '' THEN ?20 ELSE img END, img_rank = CASE WHEN ?21 > 0 THEN ?21 ELSE img_rank END, sim = ?22, pd = CASE WHEN ?23 >= 0 THEN ?23 ELSE pd END, ship_kind = CASE WHEN ?24 != '' THEN ?24 ELSE ship_kind END")
+    "src = CASE WHEN img_rank > 0 AND ?21 = 0 THEN src ELSE ?18 END, img = CASE WHEN ?20 != '' THEN ?20 ELSE img END, img_rank = CASE WHEN ?21 > 0 THEN ?21 ELSE img_rank END, sim = ?22, pd = CASE WHEN ?23 >= 0 THEN ?23 ELSE pd END, ship_kind = CASE WHEN ?24 != '' THEN ?24 ELSE ship_kind END, " + hiChgSql('?6', '?14', '?19', "src = 'image-api' AND ?18 = 'image-api'"))
     .bind(id, String(c.pid).replace(/\D/g, ''), String(c.url || ('https://www.aliexpress.com/item/' + String(c.pid).replace(/\D/g, '') + '.html')).slice(0, 300), String(c.title || '').slice(0, 200), String(c.price || '').slice(0, 40), c.price_gbp != null && isFinite(Number(c.price_gbp)) && Number(c.price_gbp) > 0 ? Number(c.price_gbp) : hiPriceGbp(c.price),
       Number(c.rating) || 0, Number(c.reviews) || 0, Number(c.sold) || 0, String(c.store || '').slice(0, 80), Number(c.store_fb) || 0, c.choice ? 1 : 0, c.ship_uk === true || c.ship_uk === 1 ? 1 : c.ship_uk === false || c.ship_uk === 0 ? 0 : -1, c.qty == null ? -1 : Number(c.qty) || 0, c.free_ship ? 1 : 0, String(c.delivery || '').slice(0, 60),
       (Number(c.rating) >= 4.3 && Number(c.sold) >= 300 && c.ship_uk !== false && c.ship_uk !== 0) ? 1 : 0, String(c.src || c.via || 'search').slice(0, 40), now,
@@ -43934,7 +44096,7 @@ async function hiSupReread(env, a, n) {
     const f = await aeWatchRead(env, r.pid, a); if (f.exists === null) return;
     const on = f.exists && f.on_sale, uk = !on || f.ship_uk === false ? 0 : f.ship_uk ? 1 : -1, kind = on ? aeShipKind(f) : 'none';
     await env.DB.prepare("UPDATE hi_supplier_cands SET read_at = ?2, ship_uk = CASE WHEN ?3 >= 0 THEN ?3 ELSE ship_uk END, qty = ?4, price = CASE WHEN ?5 != '' THEN ?5 ELSE price END, price_gbp = CASE WHEN ?6 > 0 THEN ?6 ELSE price_gbp END, rating = CASE WHEN ?7 > 0 THEN ?7 ELSE rating END, sold = CASE WHEN ?8 > 0 THEN ?8 ELSE sold END, delivery = ?9, " +
-      "ship_kind = CASE WHEN ?10 != '' THEN ?10 ELSE ship_kind END, choice = CASE WHEN ?10 != '' THEN ?11 ELSE choice END, free_ship = CASE WHEN ?10 != '' THEN ?12 ELSE free_ship END WHERE pid = ?1")
+      "ship_kind = CASE WHEN ?10 != '' THEN ?10 ELSE ship_kind END, choice = CASE WHEN ?10 != '' THEN ?11 ELSE choice END, free_ship = CASE WHEN ?10 != '' THEN ?12 ELSE free_ship END, " + hiChgSql('?6', '?4', '?2', "read_at != '' OR src = 'image-api'") + " WHERE pid = ?1")
       .bind(r.pid, f.at, uk, on ? f.stock : 0, on ? aeRange(f) : '', on && f.price ? f.price : -1, f.rating || 0, f.sold || 0, on ? haSupShip(f) : 'no longer on AliExpress', kind, kind === 'choice' ? 1 : 0, kind === 'free' ? 1 : 0).run().catch(() => {});
     done++;
   }));
@@ -54390,6 +54552,16 @@ const ROUTES = {
   },
 
   /* TRUTH v2 §6.5 — the verifier's page. */
+  /* 29 Dec 2026: every page's last update, rhythm and state (PAGE UPDATES above). Any signed-in person; the text of a
+     fault only for Management and the Ops Head. */
+  pageUpdates: {
+    auth: 'any', fn: async (p, ctx) => {
+      const b = await pgRead(ctx.env);
+      if (MGMT_ROLES.indexOf(ctx.user.role) >= 0 || ctx.user.super) return b;
+      const feeds = {}; for (const k of Object.keys(b.feeds)) feeds[k] = Object.assign({}, b.feeds[k], { err: '' });
+      return { at: b.at, feeds, pages: b.pages };
+    },
+  },
   truthBoard: {
     auth: 'any', fn: async (p, ctx) => {
       const mgmt = ['Management', 'Ops Head'].indexOf(ctx.user.role) >= 0 || ctx.user.super;
@@ -58024,6 +58196,8 @@ const ROUTES = {
       const snaps = (await ctx.env.DB.prepare('SELECT day, sold, price, qty FROM hi_snap WHERE item_id = ?1 ORDER BY day').bind(id).all().catch(() => ({ results: [] }))).results || [];
       const sights = (await ctx.env.DB.prepare('SELECT kw, day, rank, price FROM hi_sightings WHERE item_id = ?1 ORDER BY day DESC, kw LIMIT 60').bind(id).all().catch(() => ({ results: [] }))).results || [];
       const reader = (await ctx.env.DB.prepare("SELECT * FROM hi_supplier_cands WHERE item_id = ?1 AND pid != 'none' AND title != '' ORDER BY passes DESC, sold DESC").bind(id).all().catch(() => ({ results: [] }))).results || [];
+      const facts = {}, pidsF = [...new Set(reader.map(r => String(r.pid)))].slice(0, 60);
+      if (pidsF.length) for (const x of ((await ctx.env.DB.prepare('SELECT pid, at, stock, store_rate, opts, opts_out, opts_low, opt_min, lands, hist FROM ae_products WHERE pid IN (' + pidsF.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...pidsF).all().catch(() => ({ results: [] }))).results || [])) { const o = Object.assign({}, x, { trend: aeTrend(x.hist) }); delete o.hist; facts[x.pid] = o; }
       const rules = await hiRules(ctx.env), ctxN = await hiContext(ctx.env), fleet = await hiFleetIndex(ctx.env, !!c.our_match);   /* marked ours: the panel names which listing, so the whole index is read */
       const kwRow = c.kw ? await ctx.env.DB.prepare('SELECT * FROM hi_keywords WHERE kw = ?1').bind(c.kw).first().catch(() => null) : null;
       const sup = hiSupplierFor(c, fleet, ctxN, reader);
@@ -58051,7 +58225,7 @@ const ROUTES = {
       }
       const sp = c.seller ? await ctx.env.DB.prepare('SELECT seller, mined_n, mined_at, held, cats, slow_pct, deliv_n, ds_score, ds_why, locked, prof_at, prof_src, status FROM hi_sellers WHERE seller = ?1').bind(c.seller).first().catch(() => null) : null;
       const cand = Object.assign({}, c); delete cand.score_json; delete cand.supplier_json;
-      return { cand, snaps, sightings: sights, reader: readerM.map(r => Object.assign({}, r, { proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict_by: String(r.verdict_by || '').split('@')[0] })), sup, scores: { general: lite(general), strict: lite(strict) }, keyword: kwRow,
+      return { cand, snaps, sightings: sights, reader: readerM.map(r => Object.assign({}, r, { ae: facts[r.pid] || null, proof: r.match === 'identical' ? hiProofOf(r) : '', pack: (r.match === 'identical' && hiPackDiffers(c.title, r.title)) ? 1 : 0, verdict_by: String(r.verdict_by || '').split('@')[0] })), sup, scores: { general: lite(general), strict: lite(strict) }, keyword: kwRow,
         range, whatif, maybe: hiMaybe(c, sup, general), fee_view: feeView, seller_profile: sp, win: hiWinner(c, new Date().toISOString()), ds: hiDropship(c, sup, rules.general, sp), pic_url: picUrl, pic_at: c.pic_at || '', min_profit: rules.general.min_profit, idea_profit: rules.general.idea_profit };
     },
   },

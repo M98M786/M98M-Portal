@@ -3959,3 +3959,21 @@ the portal's allowance was used at 19:36 UK (4,407 calls) and nobody could searc
   at 23:37 and 07:37). **Fixed:** the refresh never undoes a 'peak' pause (the command centre's own hours) and does nothing while
   the night is dark (midnight–07:00 UK). Pin extended; the approval pin's regex allows mkMarket's new fifth argument (other session).
 - **Still slightly wasteful:** the dawn re-runs every 2 minutes to 07:29 when one held ad stays owed (0 requests each); left as is.
+
+## 2026-12-29 18:50 UTC · PC · The AliExpress tab closed with everything on it built; every page says when it was last updated
+
+Owner: "confirm that everything on What the AliExpress API adds is integrated, and what is not, do it; then complete and close that
+title"; "on every page show an update column: that the updates run smoothly, when the last one was, each by its own process".
+
+- **Found on the tab's list:** live already: the picture search for every candidate, exact price, delivery, days, Choice. Missing: the store's rating,
+  the stock of each option, the country a parcel leaves from, the orders trend, price and stock changes on candidates' suppliers. Built now.
+- **AliExpress reading** (`aeProductOf`, `aeFaceOf`, `aeKeep`): `ae_products` gains store_rate, opts, opts_out, opts_low, opt_min, lands, hist (one point a
+  day, 900 characters at most); `hi_supplier_cands` gains chg (price moved by 10p and 3%, sold out, back), shown for 7 days. No extra eBay or AliExpress call.
+- **Fixed:** a picture-search round could stop with "reading 'slice'" when a stored reading had no pictures (`aeShipTo`).
+- **Hunting page:** the tab, its code and its style are gone; new facts on the supplier cards and table, the box "Supplier changed".
+- **Page updates** (`pageUpdates`, PG_FEEDS / PG_PAGES in `engine/worker.js`): one map from each page to the feeds that fill it. The rhythm is read off
+  `cronMap()`. A box above every page (shell, `PG`) and the page `#pageUpdates` (Management, Ops Head) draw the same answer. Sheets handed over by
+  key now leave their time of arrival (`sync_state` rows `in:<action>`, at most one write in 4 minutes per isolate). **A new page needs a line in PG_PAGES.**
+- **Schema:** `2026-12-29.1`, `439-be4fae89`, short step from `2026-12-28.6` (8 ALTERs). **Crons:** unchanged (38).
+- **Tests:** the engine test suite has two new checks and one changed pin; it runs on macOS only and was not run here. Run here: the scratch sets
+  (242 on page updates, 17 on the AliExpress reading, the earlier sets), `node --check`, `adtool-sqlcheck.py`.
