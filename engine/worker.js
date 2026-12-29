@@ -31317,6 +31317,9 @@ async function adtPpcProtectRefresh(env, opts) {
   for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare(ADTOOL_PPC_MEMBERS_SQL + " AND ca.ad_status = 'PAUSED' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) paused.push(r);
   /* 23 Dec (owner: every CPC ad off at night, top sellers included): a pause the NIGHT sent is not undone here — the dawn puts it back */
   const nightOpen = await adtPpcNightOpen(env), bl = await adtCpcBlacklistSet(env);
+  /* 29 Dec: while the night is dark (midnight to 07:00 UK) nothing is put back on here, whatever the records say — the dawn does that */
+  const ukP = adtUkParts(Date.now()), darkP = ukP.hour >= ADTOOL_PPC.quiet_from_hour || ukP.hour < ADTOOL_PPC.quiet_to_hour;
+  if (darkP) { out.note = out.qualifying + ' protected; the night is dark, nothing put back on until the dawn'; return out; }
   const groups = {};
   for (const r of paused) {
     const id = String(r.item_id), cid = String(r.campaign_id), acct = String(r.account);
@@ -31329,6 +31332,9 @@ async function adtPpcProtectRefresh(env, opts) {
     const last = await env.DB.prepare("SELECT payload_json, mode, decision_id FROM adtool_apply_log WHERE item_id = ?1 AND campaign_id = ?2 AND mode = 'live' AND op = 'status' AND decision_id IN ('ppc', 'peak', 'hand') ORDER BY id DESC LIMIT 1").bind(id, cid).first();
     if (!last || !/"to":"PAUSED"/.test(String(last.payload_json || ''))) continue;
     if (String(last.decision_id) === 'hand') { out.management_held = (out.management_held || 0) + 1; continue; }
+    /* 29 Dec (first midnight night): the quarter-hour switch's pause is the command centre's own hours, not a rule's verdict —
+       undoing it here turned a protected Evening-peak listing on for ten minutes every hour, dark hours included */
+    if (String(last.decision_id) === 'peak') { out.hours_held = (out.hours_held || 0) + 1; continue; }
     const g = groups[acct + '|' + cid] = groups[acct + '|' + cid] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id);
   }
   const switches = await adtPeakLiveSwitches(env), counts = await adtPpcSendCounts(env, today), evs = [];
@@ -31338,7 +31344,7 @@ async function adtPpcProtectRefresh(env, opts) {
     for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else { out.resume_refused++; if (/no answer for this listing/.test(String((res.by[id] && res.by[id].err) || ''))) { out.stale_dropped = (out.stale_dropped || 0) + 1; evs.push(env.DB.prepare('DELETE FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3').bind(g.acct, g.cid, id)); } } evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
   }
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
-  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.management_held ? '; ' + out.management_held + ' left paused by management (a person\'s pause)' : '') + (out.blacklisted_held ? '; ' + out.blacklisted_held + ' CPC blacklisted, left paused' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
+  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.management_held ? '; ' + out.management_held + ' left paused by management (a person\'s pause)' : '') + (out.hours_held ? '; ' + out.hours_held + ' outside their peak hours, left to the switch' : '') + (out.blacklisted_held ? '; ' + out.blacklisted_held + ' CPC blacklisted, left paused' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
 /* ---- RULE 18 (owner, 23 Dec 2026): THE KEYWORD AND SMART MAX-CPC LADDER, the engine side ----------------------------

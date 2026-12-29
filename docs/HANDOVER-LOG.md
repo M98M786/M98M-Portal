@@ -3949,3 +3949,13 @@ the portal's allowance was used at 19:36 UK (4,407 calls) and nobody could searc
   before. The runs started again by themselves. Two competitor searches cost 12 calls, an Auto-fill of a listing with options 9; each
   stands under its own name. The tile "eBay calls today" said "UK day" and showed the jobs' ceiling: it now shows the people's limit and
   the hour eBay's day began; the day-before column appears once a day has been counted.
+## 2026-12-29 · MAC · First midnight night checked; the protected-list refresh no longer undoes the peak switch's hours, nor acts in the dark
+
+- **Night 28→29 Dec:** opened 00:01 UK, 1,028 CPC ads on 883 listings stored as they stood at midnight (eBay read for 29 of 29 desk
+  campaigns), 334 + 165 listings paused, nothing owed; changes report at 00:41; dawn 07:01 + 07:05 put 539 of 540 back (1 held).
+  No 21:59 run. 406483438958: paused 00:01, back 07:01, nobody paused it by hand.
+- **Found:** a protected listing on the Evening peak (17-22, hand row) was paused by the switch outside its hours and turned back on
+  by the protected-list refresh 37 minutes later, every hour, dark hours included (366817820922 at 00:37, 02:37, 05:37; 840148528842
+  at 23:37 and 07:37). **Fixed:** the refresh never undoes a 'peak' pause (the command centre's own hours) and does nothing while
+  the night is dark (midnight–07:00 UK). Pin extended; the approval pin's regex allows mkMarket's new fifth argument (other session).
+- **Still slightly wasteful:** the dawn re-runs every 2 minutes to 07:29 when one held ad stays owed (0 requests each); left as is.

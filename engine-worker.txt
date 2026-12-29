@@ -31317,6 +31317,9 @@ async function adtPpcProtectRefresh(env, opts) {
   for (const ch of adtChunks(ids)) for (const r of ((await env.DB.prepare(ADTOOL_PPC_MEMBERS_SQL + " AND ca.ad_status = 'PAUSED' AND c.funding_model = 'COST_PER_CLICK' AND ca.listing_id IN " + adtInList(ch, 0)).bind(...ch).all()).results || [])) paused.push(r);
   /* 23 Dec (owner: every CPC ad off at night, top sellers included): a pause the NIGHT sent is not undone here — the dawn puts it back */
   const nightOpen = await adtPpcNightOpen(env), bl = await adtCpcBlacklistSet(env);
+  /* 29 Dec: while the night is dark (midnight to 07:00 UK) nothing is put back on here, whatever the records say — the dawn does that */
+  const ukP = adtUkParts(Date.now()), darkP = ukP.hour >= ADTOOL_PPC.quiet_from_hour || ukP.hour < ADTOOL_PPC.quiet_to_hour;
+  if (darkP) { out.note = out.qualifying + ' protected; the night is dark, nothing put back on until the dawn'; return out; }
   const groups = {};
   for (const r of paused) {
     const id = String(r.item_id), cid = String(r.campaign_id), acct = String(r.account);
@@ -31329,6 +31332,9 @@ async function adtPpcProtectRefresh(env, opts) {
     const last = await env.DB.prepare("SELECT payload_json, mode, decision_id FROM adtool_apply_log WHERE item_id = ?1 AND campaign_id = ?2 AND mode = 'live' AND op = 'status' AND decision_id IN ('ppc', 'peak', 'hand') ORDER BY id DESC LIMIT 1").bind(id, cid).first();
     if (!last || !/"to":"PAUSED"/.test(String(last.payload_json || ''))) continue;
     if (String(last.decision_id) === 'hand') { out.management_held = (out.management_held || 0) + 1; continue; }
+    /* 29 Dec (first midnight night): the quarter-hour switch's pause is the command centre's own hours, not a rule's verdict —
+       undoing it here turned a protected Evening-peak listing on for ten minutes every hour, dark hours included */
+    if (String(last.decision_id) === 'peak') { out.hours_held = (out.hours_held || 0) + 1; continue; }
     const g = groups[acct + '|' + cid] = groups[acct + '|' + cid] || { acct: acct, cid: cid, grp: String(r.ad_group || ''), ids: [] }; g.ids.push(id);
   }
   const switches = await adtPeakLiveSwitches(env), counts = await adtPpcSendCounts(env, today), evs = [];
@@ -31338,7 +31344,7 @@ async function adtPpcProtectRefresh(env, opts) {
     for (const id of g.ids) { const ok = !!(res.by[id] && res.by[id].ok); if (ok) { out.resumed++; out.resumed_items.push(id); } else { out.resume_refused++; if (/no answer for this listing/.test(String((res.by[id] && res.by[id].err) || ''))) { out.stale_dropped = (out.stale_dropped || 0) + 1; evs.push(env.DB.prepare('DELETE FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3').bind(g.acct, g.cid, id)); } } evs.push(adtPpcEventStmt(env, { item_id: id, account: g.acct, rule: 'PROTECT', event: 'resume', reason: ok ? 'protected top seller: ad put back on in ' + g.cid : 'protected top seller: resume refused (' + ((res.by[id] && res.by[id].err) || res.why) + ')', campaign_id: g.cid, sent: ok ? 1 : 0, http_status: res.http_status, mode: res.mode })); }
   }
   if (evs.length) { try { await adtBatch(env, evs); } catch (e) {} }
-  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.management_held ? '; ' + out.management_held + ' left paused by management (a person\'s pause)' : '') + (out.blacklisted_held ? '; ' + out.blacklisted_held + ' CPC blacklisted, left paused' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
+  out.note = out.qualifying + ' protected (' + out.added + ' new, ' + out.dropped + ' dropped, ' + out.hand + ' by hand) at 7d>=' + T.d7 + ' / 30d>=' + T.d30 + ' / 60d>=' + T.d60 + (out.off_list ? '; ' + out.off_list + ' taken off the peak list' : '') + (out.states_cleared ? '; ' + out.states_cleared + ' stage(s) cleared' : '') + (out.night_held ? '; ' + out.night_held + ' left paused for the night (back at ' + ADTOOL_PPC.night_restore_hm + ')' : '') + (out.management_held ? '; ' + out.management_held + ' left paused by management (a person\'s pause)' : '') + (out.hours_held ? '; ' + out.hours_held + ' outside their peak hours, left to the switch' : '') + (out.blacklisted_held ? '; ' + out.blacklisted_held + ' CPC blacklisted, left paused' : '') + (out.stale_dropped ? '; ' + out.stale_dropped + ' ad row(s) eBay no longer has, dropped from the mirror' : '') + (out.resumed || out.resume_refused ? '; ' + out.resumed + ' paused ad(s) put back on' + (out.resume_refused ? ', ' + out.resume_refused + ' refused' : '') : '');
   return out;
 }
 /* ---- RULE 18 (owner, 23 Dec 2026): THE KEYWORD AND SMART MAX-CPC LADDER, the engine side ----------------------------
@@ -59943,6 +59949,93 @@ const ROUTES = {
      stance as ebayTradeCall). GET only, and only two feeds: the finances feed (signed — funds
      summary, transactions by status, payouts) and the fulfillment order feed (payment holds with
      eBay's expected release date). Nothing here can write to eBay. */
+  /* 29 Dec 2026 (owner): "currently i have 6 pounds + aliexpress cost business policies in my current system,
+     update all those business policies, and set free shipping and not 1.99" — the £1.99 postage put on in the
+     10 Dec policy change comes back off, finishing what the 12 Dec decision started (fold the AliExpress
+     shipping into the price, give free postage back).
+     Nothing else on this file could do it: ebayRestCall opens Marketing, Media and the analytics quota and
+     nothing of the Account API, and ebayTradeCall's GetUserPreferences can name a business policy but never
+     read its cost or change one. So this door, and only this: eBay's FULFILMENT policies, read and written.
+     Not payment, not returns, not the seller's own account settings — a postage cost and the handling time
+     behind it, for accounts this worker already holds a token for.
+     The blast radius is why it reads before it writes: a fulfilment policy is attached to every listing that
+     uses it, so `list` and `get` are the ordinary path, and `set_free` changes ONE policy per call, names the
+     cost it found before it moved, and writes an audit line for each. */
+  ebayPolicy: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env;
+      const account = String(p.account || '').trim();
+      const op = String(p.op || 'list').trim().toLowerCase();
+      if (!account) throw new Error('SAY: account');
+      if (['list', 'get', 'set_free'].indexOf(op) < 0) throw new Error('SAY: op = list | get | set_free');
+      const BASE = '/sell/account/v1/fulfillment_policy';
+
+      const api = async (method, path, body) => {
+        const tok = await ebayAccessToken(env, account);
+        const r = await fetch('https://api.ebay.com' + path, {
+          method: method,
+          headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json', accept: 'application/json',
+            'content-language': 'en-GB', 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_GB' },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await r.text();
+        let json = null; try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
+        return { status: r.status, ok: r.ok, text: text, json: json };
+      };
+
+      if (op === 'list') {
+        const r = await api('GET', BASE + '?marketplace_id=EBAY_GB&limit=100', null);
+        return { status: r.status, body: r.json || r.text };
+      }
+      const id = String(p.policy_id || '').trim();
+      if (!/^[0-9]{6,24}$/.test(id)) throw new Error('SAY: policy_id');
+      if (op === 'get') {
+        const r = await api('GET', BASE + '/' + encodeURIComponent(id), null);
+        return { status: r.status, body: r.json || r.text };
+      }
+
+      /* set_free — the one write. The policy is read first, every shipping cost on it is zeroed in place,
+         and everything else about it (services, handling time, locations, the rest) is sent back unchanged.
+         A policy that is already free is reported as such and not written. */
+      if (String(p.confirm || '') !== 'FREE') throw new Error('SAY: confirm FREE');
+      const cur = await api('GET', BASE + '/' + encodeURIComponent(id), null);
+      if (!cur.ok || !cur.json) throw new Error('SAY: could not read policy ' + id + ' (' + cur.status + ') — nothing written');
+      const pol = cur.json;
+      const was = [];
+      let changed = 0;
+      (pol.shippingOptions || []).forEach((opt) => {
+        if (String(opt.costType || '') === 'CALCULATED') return;   /* a calculated policy has no flat cost to zero */
+        (opt.shippingServices || []).forEach((s) => {
+          const c = s.shippingCost && s.shippingCost.value;
+          const a = s.additionalShippingCost && s.additionalShippingCost.value;
+          if (c !== undefined && c !== null && Number(c) !== 0) {
+            was.push(String(s.shippingServiceCode || opt.optionType || '') + ' ' + String(c));
+            s.shippingCost = { currency: (s.shippingCost && s.shippingCost.currency) || 'GBP', value: '0.0' };
+            changed++;
+          }
+          if (a !== undefined && a !== null && Number(a) !== 0) {
+            was.push(String(s.shippingServiceCode || '') + ' extra ' + String(a));
+            s.additionalShippingCost = { currency: (s.additionalShippingCost && s.additionalShippingCost.currency) || 'GBP', value: '0.0' };
+            changed++;
+          }
+          /* free postage is what the buyer must see on the listing, not merely a zero cost */
+          if (String(opt.optionType || '') === 'DOMESTIC') s.freeShipping = true;
+        });
+      });
+      if (!changed) return { status: 200, already_free: true, policy_id: id, name: pol.name, body: pol };
+      if (p.dry) return { dry: true, policy_id: id, name: pol.name, would_zero: was, body: pol };
+      const upd = { ...pol };
+      delete upd.fulfillmentPolicyId;      /* the id travels in the path, never in the body */
+      delete upd.warnings;
+      const w = await api('PUT', BASE + '/' + encodeURIComponent(id), upd);
+      await env.DB.prepare("INSERT INTO audit (actor, action, target, old, new, at) VALUES ('sync-key', 'POLICY_FREE_POST', ?1, ?2, ?3, datetime('now'))")
+        .bind((account + ' ' + id + ' ' + String(pol.name || '')).slice(0, 200), was.join(', ').slice(0, 300),
+              ('free postage — ' + String(w.status)).slice(0, 300)).run().catch(() => {});
+      if (!w.ok) throw new Error('eBay refused the policy update: ' + w.status + ' ' + String(w.text || '').slice(0, 300));
+      return { status: w.status, policy_id: id, name: pol.name, was: was, body: w.json || w.text };
+    },
+  },
+
   ebayFinanceRead: {
     auth: 'sync', fn: async (p, ctx) => {
       const url = String(p.url || '');
