@@ -4,6 +4,10 @@
    node scripts/aedoor.js call '<json>'   one call, e.g. '{"do":"plan","order_id":"12-34567-89012","car":"…","car_tag":true}'
    node scripts/aedoor.js batch [--place] <eBay order> ...   many orders, six to a call, each with its own car from the pool; plans only
                                                              unless --place is said. Unpaid either way: the owner pays
+   node scripts/aedoor.js shadow [--days 2] [--account <name>] [--place]
+                                                             the day's work in one go: lists the orders the books call unbought, plans each
+                                                             (six to a call) and prints one line an order: ready with its total, or why not.
+                                                             ORDERS NOTHING unless --place is said; then each ready order is placed once, unpaid
    node scripts/aedoor.js checks <eBay order> ...            which AliExpress number is the customer's, and whether it may be paid
    node scripts/aedoor.js fill <product> ...                 reads cars and keeps the right kind in the pool;  pool  shows it
    The key opens the Engine's aeDoor action and nothing else. The customer's address is not printed unless --full is given. */
@@ -23,6 +27,27 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
 (async () => {
   const [cmd, arg, flag] = process.argv.slice(2), rest = process.argv.slice(3).filter(x => !/^--/.test(x));
   if (cmd === 'batch') { if (!rest.length) { console.error('give eBay order numbers'); process.exit(2); } return portions(rest, 6, orders => ({ do: 'batch', orders, place: process.argv.includes('--place') })); }
+  if (cmd === 'shadow') {
+    const opt = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; }, place = process.argv.includes('--place');
+    const t = await send({ do: 'todo', days: Number(opt('--days')) || 2, account: opt('--account') || '' });
+    if (!t || !t.ok) { console.log(JSON.stringify(t)); process.exitCode = 1; return; }
+    const list = t.data.orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0), sum = { ready: 0, placed: 0, stopped: 0, other: 0, pounds: 0 };
+    console.log('unbought in the books: ' + t.data.n + ', of them still open: ' + list.length + (place ? ' | PLACING, unpaid' : ' | shadow: nothing is ordered'));
+    for (const o of t.data.orders.filter(x => list.indexOf(x) < 0)) console.log([o.order_id, o.account, 'already ' + o.state, o.ali.join(' ')].join(' | '));
+    for (let i = 0; i < list.length; i += 6) {
+      const part = list.slice(i, i + 6), j = await send({ do: 'batch', orders: part.map(o => o.order_id), place });
+      if (!j || !j.ok) { console.log('portion failed: ' + JSON.stringify(j).slice(0, 300)); sum.other += part.length; continue; }
+      for (const r of j.data.orders) {
+        const p = r.plan || {}, total = p.sums ? p.sums.expect : null, good = r.state === 'planned' || r.state === 'placed';
+        if (r.state === 'planned') sum.ready++; else if (r.state === 'placed') sum.placed++; else if (r.state === 'stopped') sum.stopped++; else sum.other++;
+        if (good && total) sum.pounds += total;
+        console.log([r.order_id, p.account || '', p.tab ? p.tab + ' row ' + p.row : '', r.state === 'planned' ? 'READY' : r.state.toUpperCase(), total === null ? '' : '£' + total.toFixed(2), good ? (p.alone ? 'alone' : 'car ' + p.filler) : '', p.opt || '',
+          (r.ali || []).join(' '), (r.stops || []).join('; ') || r.err || r.say || ''].join(' | '));
+      }
+    }
+    console.log('ready ' + sum.ready + ', placed ' + sum.placed + ', needs a person ' + sum.stopped + ', other ' + sum.other + ' | customers\' orders together £' + sum.pounds.toFixed(2));
+    return;
+  }
   if (cmd === 'checks') { if (!rest.length) { console.error('give eBay order numbers'); process.exit(2); } return portions(rest, 12, orders => ({ do: 'checks', orders })); }
   if (cmd === 'fill') { if (!rest.length) { console.error('give AliExpress links or product numbers'); process.exit(2); } return portions(rest, 8, products => ({ do: 'fill_add', products })); }
   if (cmd === 'pool') { const j = await send({ do: 'fill_list' }); console.log(JSON.stringify(j)); process.exitCode = j && j.ok ? 0 : 1; return; }
@@ -37,5 +62,5 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     const j = await send(payload);
     console.log(JSON.stringify(flag === '--full' ? j : quiet(j))); process.exitCode = j && j.ok ? 0 : 1; return;
   }
-  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | checks <orders> | fill <products> | pool'); process.exit(2);
+  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | checks <orders> | fill <products> | pool'); process.exit(2);
 })().catch(e => { console.error(String((e && e.message) || e)); process.exit(1); });

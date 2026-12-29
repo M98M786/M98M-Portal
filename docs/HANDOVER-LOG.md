@@ -4070,3 +4070,16 @@ product with the real order; you process the given order numbers and rows".
   back to the photo search and says so in `note`.
 - **Also:** a reading AliExpress did not answer no longer sets a pool car aside (only a real unfit reading does); pool cars keep their photo.
 - **Tests:** `aliorder-test.js` 149 of 149 (16 new, written first). No schema change, no new cron string. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 00:00 UTC · PC · AliExpress orders: the day's list, dear products without a car, and what was measured
+
+- **Measured** (owner: "do your own search, learn the lessons, make it fail-safe"): the four cars used at 22:11 to 22:31 UTC still had their unpaid orders
+  open an hour later (pay-by 12 days) and read full stock again: an unpaid car order does not hold stock, so the pool is no capacity limit. The
+  customer's order had 120 minutes on three of four (12 days on one). The 1.99 belongs to the shop (all 40 links of the earlier chat are one shop,
+  store 1103137100); the shop used on 25 Dec has since gone to free shipping. Word search works for the app (20 a page); about 50 candidates read, none fit.
+- **Added:** `todo` through the order door = the orders with no cost and no AliExpress number in `orders`, not cancelled or dispatched, with the door's own
+  state for each (no name, no address). `scripts/aedoor.js shadow` = todo, then plan-only batches, one line an order; `--place` orders them, unpaid.
+- **Changed:** in a batch a product of 8 pounds or more is planned by itself (`aeOrdPlan(..., 'alone')`) when its postage is then nothing; otherwise it
+  stops for a person. Before, it stopped with "it needs no car" and nothing happened.
+- **Pool:** 9 fit (the two block sets and two more 1:43 cars of the earlier chat's list added by reading).
+- **Tests:** `aliorder-test.js` 154 of 154 (5 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.

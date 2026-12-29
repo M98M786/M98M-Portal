@@ -2213,6 +2213,8 @@ async function aeOrdPlan(env, p, who, auto) {
   /* the batch: its car comes from the pool, where the Engine's own reading stands for the person's look (car_tag), and the option is
      taken from the buyer's words when they name exactly one */
   if (auto === true) { ask.car_tag = true; ask.pick = true; delete ask.alone; delete ask.free_car_test; }
+  /* the batch again, for a product that comes to £8 or more: by itself, as the rule above says it needs no car */
+  if (auto === 'alone') { ask.alone = true; ask.pick = true; delete ask.car; delete ask.car_sku_id; delete ask.car_tag; delete ask.free_car_test; }
   if (ask.alone === true && (ask.car || ask.free_car_test)) throw new Error('SAY: say a car or alone, not both');
   const id = aeOrdNo(ask.order_id), h = await aeOrdHold(env, id);
   if (h.rec && !['planned', 'refused', 'ended'].includes(h.rec.state)) throw new Error('SAY: this order is already ' + h.rec.state + ' on AliExpress' + (h.rec.ids && h.rec.ids.length ? ' (' + h.rec.ids.join(', ') + ')' : '') + (h.rec.state === 'placed' ? ': check it with aeOrdCheck' : ': settle it first with aeOrdSettle'));
@@ -2447,22 +2449,35 @@ async function aeOrdBatch(env, p, who) {
   const say = e => String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 300);
   const orders = await aeSome(list, AE_FILL.at_once, async o => {
     const out = { order_id: String(o.order_id || '') }, ask = { acct: o.acct || p.acct }; for (const k of ['order_id', 'row', 'link', 'sku_id', 'county', 'nation']) ask[k] = o[k];
+    const face = (s, f) => ({ account: s.account, tab: s.book.tab, row: s.book.row, bought: s.bought, variation: s.variation, qty: s.qty, pid: s.product.pid, opt: s.product.option, picked: s.picked, price: s.product.price, alone: !f, filler: f ? f.pid : '', filler_price: f && s.car ? s.car.price : null, sums: s.sums, left: s.left });
+    /* a plan that stands: shown, or with place: true ordered once, unpaid */
+    const go = async P => {
+      if (!place) { out.state = 'planned'; out.plan_id = P.plan_id; return false; }
+      const R = await aeOrdPlace(env, { order_id: ask.order_id, plan_id: P.plan_id }, who);
+      out.state = R.placed ? 'placed' : R.state === 'planned' ? 'stopped' : R.state; out.ali = R.ali || []; if (R.say) out.say = R.say; if (R.stops) out.stops = R.stops; if (R.next) out.next = R.next;
+      return R.placed === true;
+    };
     for (let t = 0; t < 3; t++) {
       const f = take(); if (!f) break;
       let used = false;
       try {
         const P = await aeOrdPlan(env, Object.assign({}, ask, { car: f.pid, car_sku_id: f.sku }), who, true), s = P.plan;
-        out.plan = { account: s.account, tab: s.book.tab, row: s.book.row, bought: s.bought, variation: s.variation, qty: s.qty, pid: s.product.pid, opt: s.product.option, picked: s.picked, price: s.product.price, filler: f.pid, filler_price: s.car ? s.car.price : null, sums: s.sums, left: s.left };
+        out.plan = face(s, f);
         if (!P.ready) {
           const car = P.stops.filter(x => /^(car:|the car )/.test(x)), own = P.stops.filter(x => car.indexOf(x) < 0);
           if (car.length) marks[f.pid] = { bad: car[0] };
+          /* from £8 the product needs no car: by itself, and only when its postage is then nothing (else a person decides) */
+          if (own.length === 1 && /it needs no car$/.test(own[0])) {
+            busy.delete(f.pid);
+            const Q = await aeOrdPlan(env, ask, who, 'alone'); out.plan = face(Q.plan, null);
+            if (!Q.ready) { out.state = 'stopped'; out.stops = Q.stops; return out; }
+            if (!(Q.plan.sums && Q.plan.sums.share === 0)) { out.state = 'stopped'; out.stops = ['by itself it would carry £' + (Q.plan.sums ? Q.plan.sums.share.toFixed(2) : '?') + ' postage: a person decides (aeOrdPlan with alone: true)']; return out; }
+            await go(Q); return out;
+          }
           if (car.length && !own.length) continue;
           out.state = 'stopped'; out.stops = own; if (s.product.options) out.options = s.product.options; return out;
         }
-        if (!place) { out.state = 'planned'; out.plan_id = P.plan_id; return out; }
-        const R = await aeOrdPlace(env, { order_id: ask.order_id, plan_id: P.plan_id }, who);
-        out.state = R.placed ? 'placed' : R.state === 'planned' ? 'stopped' : R.state; out.ali = R.ali || []; if (R.say) out.say = R.say; if (R.stops) out.stops = R.stops; if (R.next) out.next = R.next;
-        if (R.placed) { used = true; marks[f.pid] = { used: true }; }
+        if (await go(P)) { used = true; marks[f.pid] = { used: true }; }
         return out;
       } catch (e) { out.state = 'error'; out.err = say(e); return out; }
       finally { if (!used) busy.delete(f.pid); }
@@ -2474,6 +2489,22 @@ async function aeOrdBatch(env, p, who) {
     await aeFillChange(env, items => { for (const i of items) { const m = marks[i.pid]; if (!m) continue; if (m.bad) { i.bad = m.bad; i.bad_at = now; } else { i.n = (i.n || 0) + 1; i.last = now; } } return items; });
   }
   return { place, placed: orders.filter(o => o.state === 'placed').length, planned: orders.filter(o => o.state === 'planned').length, orders, next: place ? 'checks, then the owner pays each customer\'s order on AliExpress; never a car\'s' : 'nothing was ordered: say place: true to order these, unpaid' };
+}
+/* the orders the books call unbought, oldest first, each with what the door has done to it so far. Reading only: it is the list a
+   batch is fed from, so "all the day's orders" needs no browser and no person to type numbers. No buyer's name or address. */
+async function aeOrdTodo(env, p) {
+  const days = Math.max(1, Math.min(10, Number(p.days) || 2)), max = Math.max(1, Math.min(200, Number(p.max) || 120)), account = String(p.account || '').trim().slice(0, 60);
+  const q = 'SELECT o.order_id, o.account, o.created_at, o.item_id, o.variation, o.sold, o.status, o.payment_status, o.cancel_state, i.title FROM orders o LEFT JOIN items_api i ON i.item_id = o.item_id ' +
+    "WHERE o.created_at >= ?1 AND o.status NOT IN ('CANCELLED', 'NOT_FOUND', 'FULFILLED') AND COALESCE(o.fh_count, 0) = 0 AND COALESCE(o.cost, 0) = 0 AND COALESCE(o.ali_order, '') = ''" +
+    (account ? ' AND o.account = ?3' : '') + ' ORDER BY o.created_at ASC LIMIT ?2';
+  const since = new Date(Date.now() - days * 86400000).toISOString(), st = env.DB.prepare(q), rows = (await (account ? st.bind(since, max, account) : st.bind(since, max)).all()).results || [];
+  const orders = await aeSome(rows, 6, async r => {
+    let rec = null; try { rec = (await aeOrdHold(env, aeOrdNo(r.order_id))).rec; } catch (e) { rec = null; }
+    const fresh = rec && rec.state === 'planned' && Date.now() - Date.parse(rec.at) <= AE_ORD_PLAN_MS;
+    return { order_id: String(r.order_id), account: String(r.account || ''), at: String(r.created_at || ''), title: String(r.title || '').slice(0, 80), variation: String(r.variation || ''), sold: Number(r.sold) || 0,
+      ebay: [r.status, r.payment_status, r.cancel_state].filter(Boolean).join(' / '), state: !rec ? 'new' : rec.state === 'planned' && !fresh ? 'new' : rec.state, ali: (rec && rec.ids) || [] };
+  });
+  return { n: orders.length, open: orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0).length, since, orders };
 }
 async function aeOrdChecks(env, p) {
   const ids = (Array.isArray(p.orders) ? p.orders : []).map(String); if (!ids.length || ids.length > 12) throw new Error('SAY: give orders: 1 to 12 eBay order numbers');
@@ -2514,6 +2545,7 @@ async function aeDoor(env, p) {
   if (what === 'settle') return aeOrdSettle(env, p, who);
   if (what === 'batch') return aeOrdBatch(env, p, who);
   if (what === 'checks') return aeOrdChecks(env, p);
+  if (what === 'todo') return aeOrdTodo(env, p);
   if (what === 'fill_add') return aeFillAdd(env, p, who);
   if (what === 'fill_list') return aeFillList(env);
   if (what === 'fill_drop') return aeFillDrop(env, p, who);
@@ -2522,7 +2554,7 @@ async function aeDoor(env, p) {
   if (what === 'fill_status') return aeFillStatus(env);
   if (what === 'fill_round') return aeFillRound(env, { n: p.n, acct: p.acct });
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, todo; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a
