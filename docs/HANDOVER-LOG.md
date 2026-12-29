@@ -3996,3 +3996,9 @@ product with the real order; you process the given order numbers and rows".
 - **Schema and crons:** unchanged. **Tests:** `node scripts/aliorder-test.js` 72 of 72; `adtool-sqlcheck.py` clean; build passes. `adtool-test.js` not run here.
 - **Open:** no order was placed. Unproven until the first real one: that AliExpress splits the 1.99 by price for an order made through the API,
   that it makes two separate orders, and that the customer's order outlives the car's.
+
+## 2026-12-29 20:00 UTC · PC · AliExpress orders by hand: a marked test with a free-shipping car
+
+- **Found:** eight model-car pages and one car in the cart, two sellers: all "Free shipping" now, none "Shipping: 1.99". Method 1 has nothing to split.
+- **Added** (owner: "Run the truck test"): `free_car_test: true` on `aeOrdPlan` lifts the `car_tag` check only; `aeOrdCheck` never calls such an order payable.
+- **Tests:** `aliorder-test.js` 74 of 74. No schema or cron change.

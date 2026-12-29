@@ -2063,7 +2063,9 @@ function aeOrdStops(x) {
     else if (aePence(l.way.fee) !== aePence(AE_M1.fee)) no.push(who + ': its delivery is £' + l.way.fee + ', not £' + AE_M1.fee);
   }
   if (R && C && R.pid === C.pid) no.push('the car and the product are the same listing');
-  if (!x.car_tag) no.push('car: AliExpress tells the portal the same words for every Choice item, so a person must see "Shipping: £1.99" on the car\'s own page and say car_tag: true');
+  /* free_car_test (29 Dec 2026, owner: "Run the truck test"): every car then shipped free; one unpaid order to see whether the API ties
+     the two. Lifts this one check only, and aeOrdVerdict never calls such an order payable. */
+  if (!x.car_tag && !x.free_car_test) no.push('car: AliExpress tells the portal the same words for every Choice item, so a person must see "Shipping: £1.99" on the car\'s own page and say car_tag: true');
   if (R && R.sku && C && C.sku && R.sku.price > 0 && C.sku.price > 0) {
     const g = aeOrdSums(R.sku.price, x.qty, C.sku.price);
     if (g.real >= AE_M1.free_from) no.push('the product comes to £' + g.real.toFixed(2) + ': from £' + AE_M1.free_from + ' it needs no car');
@@ -2096,13 +2098,14 @@ function aeOrdAnswer(j) {
   return { state: 'unknown', ids: [], say: say || 'an answer that cannot be read' };
 }
 /* orders read back → which is the customer's and whether it may be paid */
-function aeOrdVerdict(reads, realPid, carPid, expect) {
+function aeOrdVerdict(reads, realPid, carPid, expect, test) {
   const has = (o, pid) => o.items.some(i => i.product === pid), notes = [], both = reads.find(o => has(o, realPid) && has(o, carPid));
   const real = reads.find(o => has(o, realPid) && !has(o, carPid)) || null, car = reads.find(o => has(o, carPid) && !has(o, realPid)) || null;
   if (both) notes.push('the product and the car stand in ONE order: do not pay it');
   if (!real && !both) notes.push('the customer\'s order was not found among the numbers');
   if (!car && !both) notes.push('the car\'s order was not found among the numbers');
   let ok = !!(real && car);
+  if (test) { ok = false; notes.push('a test with a free-shipping car: pay nothing until a person has seen on AliExpress whether the two are tied'); }
   if (real) {
     if (!/PLACE_ORDER_SUCCESS/i.test(real.status)) { ok = false; notes.push('the customer\'s order stands as ' + (real.status || 'no status')); }
     if (real.total === null || real.cur !== 'GBP') { ok = false; notes.push('no total in pounds was read'); }
@@ -2158,7 +2161,7 @@ async function aeOrdLook(env, ask) {
   const sup = item ? await env.DB.prepare('SELECT s1, s2, s3 FROM sourcing WHERE item_id = ?1').bind(item).first() : null, links = sup ? [sup.s1, sup.s2, sup.s3].filter(Boolean).map(String) : [];
   const real = await aeOrdLine(env, a, ask.link || links[0] || '', ask.sku_id), car = await aeOrdLine(env, a, ask.car || '', ask.car_sku_id);
   const addr = aeOrdAddress((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo, ask.county);
-  const x = { sheet, ebay: { pay: String(od.orderPaymentStatus || ''), cancel: String((od.cancelStatus || {}).cancelState || ''), sent: String(od.orderFulfillmentStatus || ''), lines: lines.length }, addr, real, car, qty, car_tag: ask.car_tag === true, want_row: Number(ask.row) || 0 };
+  const x = { sheet, ebay: { pay: String(od.orderPaymentStatus || ''), cancel: String((od.cancelStatus || {}).cancelState || ''), sent: String(od.orderFulfillmentStatus || ''), lines: lines.length }, addr, real, car, qty, car_tag: ask.car_tag === true, free_car_test: ask.free_car_test === true, want_row: Number(ask.row) || 0 };
   const stops = aeOrdStops(x), sums = real.sku && car.sku && qty ? aeOrdSums(real.sku.price, qty, car.sku.price) : null;
   const face = l => ({ pid: l.pid, title: l.title || '', option: l.sku ? l.sku.name : '', sku_id: l.sku ? l.sku.sku_id : '', price: l.sku ? l.sku.price : null, stock: l.sku ? l.sku.stock : null, options: l.sku ? undefined : l.options.slice(0, 80).map(s => ({ sku_id: s.sku_id, name: s.name, price: s.price, stock: s.stock })) });
   const show = { order_id: id, account, book: { tab: sheet.tab || '', row: sheet.row || 0 }, bought: String(li.title || '').slice(0, 160), variation: csLineVariation(od, item) || String((o && o.variation) || ''), qty, address: addr.to, links, product: face(real), car: face(car), sums,
@@ -2168,7 +2171,7 @@ async function aeOrdLook(env, ask) {
   return { id, a, real, car, qty, to: addr.to, stops, show, sums, mark };
 }
 async function aeOrdPlan(env, p, who) {
-  const ask = {}; for (const k of ['order_id', 'row', 'link', 'sku_id', 'car', 'car_sku_id', 'car_tag', 'county', 'acct']) if (p[k] !== undefined && p[k] !== '') ask[k] = p[k];
+  const ask = {}; for (const k of ['order_id', 'row', 'link', 'sku_id', 'car', 'car_sku_id', 'car_tag', 'free_car_test', 'county', 'acct']) if (p[k] !== undefined && p[k] !== '') ask[k] = p[k];
   const id = aeOrdNo(ask.order_id), h = await aeOrdHold(env, id);
   if (h.rec && !['planned', 'refused', 'ended'].includes(h.rec.state)) throw new Error('SAY: this order is already ' + h.rec.state + ' on AliExpress' + (h.rec.ids && h.rec.ids.length ? ' (' + h.rec.ids.join(', ') + ')' : '') + (h.rec.state === 'placed' ? ': check it with aeOrdCheck' : ': settle it first with aeOrdSettle'));
   const L = await aeOrdLook(env, ask);
@@ -2206,7 +2209,7 @@ async function aeOrdCheck(env, p) {
   if (!rec || !rec.ids || !rec.ids.length) throw new Error('SAY: no AliExpress number is kept for ' + id + (rec ? ' (it is ' + rec.state + ')' : ''));
   const a = await aeOrdAccount(env, rec.acct), reads = [];
   for (const no of rec.ids) reads.push(aeOrdRead(no, aeInner(await aeCall(env, 'aliexpress.trade.ds.order.get', { single_order_query: JSON.stringify({ order_id: Number(no) }) }, a))));
-  const v = aeOrdVerdict(reads, rec.real_pid, rec.car_pid, rec.expect), real = reads.find(r => r.id === v.real);
+  const v = aeOrdVerdict(reads, rec.real_pid, rec.car_pid, rec.expect, !!(rec.ask && rec.ask.free_car_test)), real = reads.find(r => r.id === v.real);
   /* the customer's order ran out unpaid or was cancelled: the way is free for a new plan. Only then. */
   if (rec.state === 'placed' && real && /FINISH|CANCEL|CLOSE/i.test(real.status) && /cancel|time_?out|expire|not_?pay|unpaid/i.test(real.end)) { await aeOrdMove(env, id, h.raw, Object.assign({}, rec, { state: 'ended', old: (rec.old || []).concat(rec.ids).slice(-10) })); v.notes.push('it ended unpaid: it can be planned again'); }
   return Object.assign({ order_id: id, expect: rec.expect }, v, { orders: reads });

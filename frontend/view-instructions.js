@@ -861,7 +861,7 @@
           'For the eBay orders and rows the owner names: the customer\u2019s product and one model car go into one AliExpress order, so the \u00a31.99 delivery is shared by price. Management only, one order a press.',
           '<b>Plan</b> reads eBay, the order book row, the product and the car, and shows customer, option, quantity, price and expected total. It orders nothing.',
           'It refuses when: the row is filled or is not the row named; the eBay order is unpaid, cancelled, dispatched or has more than one line; a part of the address is missing; an option is not chosen or not in stock; the product comes to \u00a38 or more; the car is under \u00a370; the basket is over \u00a3134.50.',
-          'AliExpress tells the portal the same words for every Choice item, so a person must see <b>Shipping: \u00a31.99</b> on the car\u2019s own page.',
+          'AliExpress tells the portal the same words for every Choice item, so a person must see <b>Shipping: \u00a31.99</b> on the car\u2019s own page. On 29 December every car opened said Free shipping; a marked test order may be placed with one, unpaid, and is never called safe to pay.',
           '<b>Place</b> reads all of it again and orders only if nothing moved, within 30 minutes of the plan. The order is <b>unpaid</b>; the owner pays the customer\u2019s order on AliExpress and leaves the car\u2019s to run out.',
           '<b>Check</b> says which number is the customer\u2019s, its postage, and whether it may be paid. No postage, a different total, or both products in one order means: do not pay.',
           'One eBay order can be placed once. If AliExpress\u2019s answer is lost, the order is locked until a person has looked under To pay on AliExpress.' ] },
