@@ -4389,5 +4389,11 @@ with me on a central management overlook".
 - **Verified:** the new functions taken from the real worker source and run on a real SQLite database, 38 checks (a lister sees only their own, a
   moved listing moves, a red check stops a lister, the account cannot be changed, nothing is prepared twice, the overview and its feed); the two
   screens drawn in a browser with stand-in data without error; worker syntax, the suite and the SQL check as the next entry says.
-- **Open:** the office PC task "M98M listing studio" must run for Claude to write; the sheets bridge as before. On the day of this entry 202 listings
-  were open with the listers, 103 of them with a sign-in that is no longer active.
+- **Open:** the office PC task "M98M listing studio" must run for Claude to write; the sheets bridge as before. At go-live 177 listings were open with the listers (one of them with a sign-in that is no longer active).
+- **Live, 30 Dec 20:05 UTC (commit `29afc76`):** the page opens for the owner's Management sign-in; `lsTeam` lists 177 open sent listings; the
+  writer on the office PC reached the live Engine; one real listing sent that day was taken end to end: read in 10 s with nothing missing,
+  compared with 44 other sellers' pictures in 7 s (none of our 16 matched), written by Claude in 163 s ($0.56 at list price). Claude found
+  added text, icons or a collage on every one of the supplier's 16 photos, so none was chosen and the file asks for clean pictures, built or
+  uploaded. Building is Claude's work, which a lister cannot start while `ls:staffai` is off: who builds them is the open question.
+- **Corrected after that first file:** "waterproof" is red only when the supplier's own page does not say it; when the supplier says it without an
+  IP rating it is amber (it was red for a cot mattress protector, whose main keyword it is). The writer's brief says the same.

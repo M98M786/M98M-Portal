@@ -2038,6 +2038,7 @@
           'The five main keywords: a search buyers typed stands before a phrase only sellers write. Up to five Terapeak readings a listing, inside Terapeak\u2019s own daily limit.'] },
         { h: 'Title', items: [
           'At most 80 characters, the main keyword first, each word once, no brand, no condition word, no number the supplier does not state, never the title of another seller word for word.',
+          '\u201cWaterproof\u201d, in the title or the text: red when the supplier\u2019s own page does not say it; amber when the supplier says it without an IP rating (right for a cover or a fabric; anything electrical needs the rating, or \u201cwater resistant\u201d).',
           'eBay shows a listing for a search only when the title carries every word of that search. So each word is measured by the typed searches it helps to answer: \u201cwithout it the title loses\u201d is the share of those searches\u2019 showings that would no longer find the listing.',
           'A phone\u2019s search page shows about the first 50 characters (sellers\u2019 measurement; eBay prints no figure): two of the five strongest keywords must stand there. The page marks 50, 60 and 80.',
           'A colour or a size that only some of the supplier\u2019s options have is chosen by the buyer: the portal\u2019s own drafts do not spend title room on it. A colour the supplier\u2019s own title and options do not name never enters a draft, however many rival titles carry it.'] },
