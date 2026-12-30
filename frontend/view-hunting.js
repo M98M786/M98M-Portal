@@ -1535,7 +1535,7 @@
         for (i = 0; i < l.length; i++) { if (l[i].open) { open[l[i].getAttribute('data-keep')] = 1; } }
         host.classList.add('hb');
         host.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
-          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
+          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is not in yet. The charts and their findings land here by themselves.</div></div>') +
           hbHistory(d) + hbLife(d) +
           '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>' +
           (d.dg && window.DG ? '<div class="hb-sec">' + window.DG.html(d.dg) + '</div>' : '');

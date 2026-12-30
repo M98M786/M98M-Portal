@@ -4188,3 +4188,16 @@ product with the real order; you process the given order numbers and rows".
   sign-up pages of suppliers behind a login; nothing is filled in), `lh/terms.py` (delivery, returns and VAT pages of suppliers whose products pay; a fact needs its sentence).
 - **Engine:** `lhFile` takes `run.days` and `sup_lines` (hi_meta `lh:days`, `lh:lines`); `lhDesk` returns `progress` and, for the Suppliers tab, `now` on each supplier.
 - **Page:** the progress table on top; on Suppliers the boxes "Where it stands" and "Account page found". No account opened, nobody written to: the owner's company details are awaited.
+
+## 2026-12-30 04:17 UTC · PC · Local Hunting shows the full market data; Hunting: tiles on top, the list goes on, the stopped line small
+
+- **Owner, 30 Dec:** the same market data on Local Hunting as on Hunting intelligence, with the local supplier in the place of AliExpress; the tiles on top, for
+  Management only; the list ends at Monday with no next page; the red Terapeak message small and for Management only.
+- **Local Hunting:** a product opens under its own row in the Hunting page's order (`lhDetailHtml`, `lhSideHtml`). `lhBrief` returns `side` (demand, seller, winner and drop-ship
+  signs, `lhMarketSide`), the kept Terapeak and sales readings with their dates, and `lane`; a new read is queued only when the kept one is over a week old. eBay research kept 3 days (KV `lh:fill:<item>`).
+  `lhAhead` (every fifth minute, minute 3) reads the market of paying products ahead, one at a time, inside the background's share.
+- **Why the list ended at Monday:** finishing began on 28 Dec, and only 31 products were finished before eBay's daily Terapeak limit. `hiFinish` now stores who waits (hi_meta `fin:next`, 700 at most);
+  `hiDone` with `part: 'next'` returns them (`hiBoard` mode `next`) and the page lists them under the last day as "Next in line". The end of a list says so.
+- **The stopped line:** `hiStallsNow` works the reader lanes as they stand when the page asks (the hourly text said "not connected" while the daily limit was the reason). `hiBoard` and `hiStatus` return stalls
+  to Management and the Ops Head only; everyone else reads `haLaneBrief`, one short line beside the market data.
+- No new table, no DDL, no cron change. The macOS-only engine test suite was not run here; the new functions were run offline against a copy of the tables and both pages in a browser.

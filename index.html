@@ -1131,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261230-0354';
+var BUILD = '20261230-0418';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -28589,6 +28589,7 @@ VIEWS.dashboard = {
     '.hi-cap{font-size:11px;color:var(--text-2);font-weight:700;margin-top:3px}.hi-cap b{color:var(--text)}' +
     '.hi-mb{border:1px dashed var(--gold-line);border-radius:8px;padding:4px 7px;margin-top:4px}.hi-mb .t{font-size:10px;line-height:1.3;color:var(--text-3);font-weight:800;margin-bottom:2px}' +
     '.hi-mkt{margin-top:10px}.hi-mkt .hb{margin-top:8px}' +
+    '.hi-toptiles{margin:0 0 12px}.hi-toptiles .hi-tiles{margin-bottom:0}details.hi-stallf{margin-top:8px}details.hi-stallf.bad>summary{color:var(--bad);border-color:rgba(239,68,68,.45)}' +
     /* 26 Dec 2026: the profit at both ends of our price band, side by side; the day's growth beside a figure; a stopped part */
     '.hi-lad{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 6px;font-size:11.5px;line-height:1.5;align-items:baseline;margin-top:2px}.hi-lad span{color:var(--text-3);font-weight:700;text-align:left}.hi-lad .c{font-size:10px}.hi-lad .p{text-align:right;font-size:10.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad .l.on{color:var(--gold-a)}' +
     '.hi-up{display:inline-block;margin-left:7px;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);vertical-align:middle}' +
@@ -28781,7 +28782,10 @@ VIEWS.dashboard = {
       hiPin();
       /* 22 Dec (owner: "the page starts with the data"): the list comes first, the summary tiles sit under it.
          24 Dec: one line of the day's figures sits above the list; each figure is a click into that view. */
+      /* 30 Dec 2026 (owner: "show this on top, and to Management only"): the figures of the machine are the first thing Management
+         and the Ops Head see; nobody else is shown them. The growth and status boxes stay under the list. */
       pane.innerHTML =
+        (hiFeeView() ? '<div id="hiTiles" class="hi-toptiles"></div>' : '') +
         '<div class="hi-brief" id="hiBrief"></div>' +
         '<div class="hi-live" id="hiLive"></div>' +
         '<div class="card enter d2"><div class="bd" style="padding-top:12px">' +
@@ -28791,16 +28795,17 @@ VIEWS.dashboard = {
             '<details class="hi-i" id="hiRulesFold" style="margin-left:6px"><summary title="the rules this page runs on \u2014 click to read">\u24d8 Rules of this page</summary><div id="hiRulesBox"></div></details></div>' +
           '<div id="hiBody"><div class="spinner"></div></div>' +
         '</div></div>' +
-        '<div id="hiTiles" style="margin-top:14px"></div>';
+        '<div id="hiFolds" style="margin-top:14px"></div>';
       pane.querySelectorAll('[data-preset]').forEach(function (b) {
-        b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; hiLoad(false); };
+        b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; hiLoad(false); };
       });
       hiPaintRulesBox();
+      hiPaintTiles();
       if (HI.data) { hiPaintAll(); }   /* instant from memory, then refreshed */
       hiLoad(false);
       hiAutoStart();
     },
-    refresh: function () { HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.viol = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'viol', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
+    refresh: function () { HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.viol = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'viol', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
   };
 
   VIEWS.huntIntel = {
@@ -28869,7 +28874,7 @@ VIEWS.dashboard = {
      data, a profit) are the list the page opens on; a day given = that UK day alone */
   function hiLoadDone(force) {
     var preset = HI.preset, day = HI.day || '', key = preset + '|' + day;
-    if (!force && HI.done && HI.doneKey === key && Date.now() - (HI.doneAt || 0) < 120000) return null;
+    if (!force && HI.done && HI.doneKey === key && Date.now() - (HI.doneAt || 0) < 120000) { hiLoadNext(false); return null; }
     if (!force && (!HI.done || HI.doneKey !== key) && typeof cacheRead === 'function') { var had = cacheRead('hiDone', { preset: preset, day: day }); HI.done = had && had.rows ? had : (HI.doneKey === key ? HI.done : null); HI.doneKey = key; HI.doneAt = 0; }
     HI.doneErr = '';
     return api('hiDone', { preset: preset, day: day }).then(function (d) {
@@ -28879,7 +28884,28 @@ VIEWS.dashboard = {
       if (typeof cacheWrite === 'function') { try { cacheWrite('hiDone', { preset: preset, day: day }, d); } catch (e) {} }
       hiPaintBrief(); hiPaintTabs();
       if (!same && HI.tab === 'opps' && HI.view === 'done' && $('hiBody')) { HI.painted = 'opps'; hiPaintOpps($('hiBody')); }
+      hiLoadNext(force);
     }).catch(function (e) { HI.doneErr = e.message; if (HI.tab === 'opps' && HI.view === 'done' && !HI.done && $('hiBody')) hiPaintOpps($('hiBody')); });
+  }
+  /* 30 Dec 2026 (owner: "at the end there is no next page"): after the finished products the list goes on with the ones next in line:
+     a proven supplier and a profit, only their market data still to come. Asked for once the finished ones are on screen. */
+  function hiLoadNext(force) {
+    if (HI.day || HI.nextBusy) return;
+    var preset = HI.preset;
+    if (!force && HI.next && HI.nextPreset === preset && Date.now() - HI.nextAt < 300000) return;
+    HI.nextBusy = 1;
+    api('hiDone', { preset: preset, part: 'next' }).then(function (d) {
+      HI.nextBusy = 0;
+      if (preset !== HI.preset) return;
+      var same = !!(HI.next && HI.nextPreset === preset && JSON.stringify(HI.next.rows) === JSON.stringify(d.rows));
+      HI.next = { rows: (d && d.rows) || [], n: Number(d && d.n) || 0 }; HI.nextPreset = preset; HI.nextAt = Date.now(); HI.nextErr = '';
+      if (!same && HI.tab === 'opps' && HI.view === 'done' && !HI.day && $('hiBody')) { HI.painted = 'opps'; hiPaintOpps($('hiBody')); }
+    }, function (e) { HI.nextBusy = 0; HI.nextErr = hiS(e && e.message) || 'no answer'; });
+  }
+  function hiNextRows() {
+    if (HI.view !== 'done' || HI.day || !HI.next || HI.nextPreset !== HI.preset) return [];
+    var on = {}; ((HI.done || {}).rows || []).forEach(function (r) { on[r.item_id] = 1; });
+    return HI.next.rows.filter(function (r) { return !on[r.item_id]; });
   }
   /* the view on screen has its own answer already (it does not wait for the whole board) */
   function hiOwnView() { return (HI.view === 'win' && !!HI.win) || HI.view === 'done'; }
@@ -28950,10 +28976,8 @@ VIEWS.dashboard = {
     if (!HI.data && !HI.win) { el.innerHTML = ''; return; }
     var has = !!HI.data;
     var stat = function (cls, n, label, go, tip, plus) { return '<div class="hi-stat ' + cls + (go ? ' go' : '') + '"' + (go ? ' data-go="' + go + '"' : '') + (tip ? ' title="' + hiA(tip) + '"' : '') + '><b>' + n + (plus > 0 ? '<i class="hi-up" title="in the last 24 hours">+' + hiInt(plus) + ' in 24 h</i>' : '') + '</b>' + label + '</div>'; };
-    var up = hiUp(), stalls = d.stalls || [];
+    var up = hiUp();
     el.innerHTML =
-      /* 26 Dec 2026: a part that stopped is said here, in plain words with what to do — nobody has to open a box to learn it */
-      (stalls.length ? '<div class="hi-stall"><b>\u26A0 ' + (stalls.length === 1 ? 'One part has stopped' : stalls.length + ' parts have stopped') + '</b>' + stalls.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div>' : '') +
       stat('gold', has ? hiInt((d.rows || []).filter(hiReady).length) : '\u2026', 'ready to hunt', 'ready', 'identical supplier proven, \u00a3' + hiMinProfit() + '+ actual profit at our price, no violation flag, not hunted or skipped yet \u2014 best profit at the lower price first') +
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners', 'win', (b.win15 || (w || {}).win15 || 30) + ' sold in 15 days or ' + (b.win30 || (w || {}).win30 || 60) + ' in 30, from sellers under the big-store ceiling') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising', 'rising', 'listed under 30 days ago and already on the winning pace') +
@@ -29026,7 +29050,7 @@ VIEWS.dashboard = {
         hiInfo('What this is', 'Terapeak and the listing\u2019s own sales history are read ahead for the Opportunities rows, then for the competitors already found for our own listings, then for the rest of what sells, so the market data under a row shows at once. A market read in the last three days is not read again. It costs no eBay call; the reads run on the Claude plan signed in on the office PC, like every Terapeak read.') +
         (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a night</span>' + [0, 60, 150, 300, 600].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.night.set) === n ? ' on' : '') + '" data-night="' + n + '">' + (n === 0 ? 'Off' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
       (s.bulk ? li('eBay\u2019s read of twenty listings in one call:', (s.bulk.ok ? 'answered ' + hiInt(s.bulk.items) + ' of ' + hiInt(s.bulk.asked) + ' listings, ' + hiInt(s.bulk.with_sold) + ' with a sold count' : 'refused' + (s.bulk.status ? ' (' + esc(String(s.bulk.status)) + ')' : '') + ': ' + esc(s.bulk.error || '')) + ' \u00b7 asked ' + esc(hiAgo(s.bulk.at))) : '') +
-      li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) +
+      (hiFeeView() ? li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls && s.stalls.at ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) : '') +
       li('eBay fee page:', s.fees ? 'compared ' + esc(hiAgo(s.fees.at)) + ' \u2014 ' + esc(s.fees.note) : 'no comparison filed yet') + '</ul>';
   }
   function hiClock(iso) { var t = Date.parse(iso); return isFinite(t) ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : ''; }
@@ -29122,11 +29146,14 @@ VIEWS.dashboard = {
   }
 
   function hiPaintTiles() {
-    if (!HI.data) { setHTML('hiTiles', ''); return; }
+    if (!$('hiBody')) return;
+    hiPaintFolds();
+    if (!hiFeeView() || !$('hiTiles')) return;
+    if (!HI.data) { setHTML('hiTiles', '<div class="hi-tiles">' + ['UK listings tracked', 'Identical supplier proven', 'Waiting for the picture search', 'Shortlisted \u00b7 hunted', 'Keywords', 'eBay calls today', 'AliExpress reader'].map(function (k) { return '<div class="hi-tile"><span class="k">' + k + '</span><b>\u2026</b><span class="s">&nbsp;</span></div>'; }).join('') + '</div>'); return; }
     var d = HI.data || {}, c = d.counts || {}, b = d.budget || {}, kws = d.keywords || [], br = d.brief || {};
     var active = kws.filter(function (k) { return Number(k.active) === 1; }).length;
-    var pl = d.pipeline || {}, open = ($('hiStatusFold') && $('hiStatusFold').open) || ($('hiGrowthFold') && $('hiGrowthFold').open);
-    if (open) return;   /* an open status box is not redrawn under the reader */
+    var pl = d.pipeline || {};
+    var stOpen = !!document.querySelector('#hiTiles .hi-stallf[open]');
     setHTML('hiTiles', '<div class="hi-tiles">' +
       '<div class="hi-tile gold"><span class="k">UK listings tracked</span><b>' + hiInt(c.n) + '</b><span class="s">' + hiInt(c.read_n) + ' with a sold count \u00b7 ' + hiInt(c.ours) + ' ours (hidden)</span></div>' +
       '<div class="hi-tile ok"><span class="k">Identical supplier proven</span><b>' + hiInt(br.identical) + '</b><span class="s">of the ' + hiInt(br.rows) + ' shown \u00b7 ' + hiInt(Number(c.selling) > 0 ? c.selling : br.rows) + ' sell in all</span></div>' +
@@ -29135,7 +29162,19 @@ VIEWS.dashboard = {
       '<div class="hi-tile"><span class="k">Keywords</span><b>' + active + '</b><span class="s">' + (kws.length - active) + ' paused</span></div>' +
       '<div class="hi-tile' + (b.used >= b.cap ? ' bad' : '') + '"><span class="k">eBay calls today</span><b>' + hiInt(b.used) + '<span style="font-size:12px;color:var(--text-3)"> / ' + hiInt(b.cap) + '</span></b><span class="s">since ' + esc(b.start ? hiClock(new Date(b.start).toISOString()) : '08:00') + ' UK, when eBay\u2019s day turns</span></div>' +
       '<div class="hi-tile' + (d.reader ? '' : ' warn') + '"><span class="k">AliExpress reader</span><b style="font-size:14px;margin-top:8px">' + (d.reader ? esc(hiAgo(d.reader.at)) : 'not yet') + '</b><span class="s"></span></div>' +
-      '</div><details class="hi-fold" id="hiGrowthFold"><summary>Growth, day by day \u2014 new selling products, suppliers proven, products that pay</summary><div id="hiGrowthBody"></div></details>' +
+      '</div>' + hiStallHtml(d.stalls));
+    if (stOpen) { var so = document.querySelector('#hiTiles .hi-stallf'); if (so) so.open = true; }
+  }
+  /* a part that stopped: one small closed line under the tiles, Management and the Ops Head only; the sentence with what to do opens on a click */
+  function hiStallHtml(list) {
+    list = (list || []).filter(function (s) { return s && s.msg; });
+    if (!list.length) return '';
+    var hard = list.filter(function (s) { return !s.wait; }).length;
+    return '<details class="hi-i hi-stallf' + (hard ? ' bad' : '') + '"><summary title="click to read">' + (hard ? '\u26A0 ' + (hard === 1 ? 'One part has stopped' : hard + ' parts have stopped') : 'Terapeak opens again at about 08:00 UK') + '</summary><div>' + list.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>';
+  }
+  function hiPaintFolds() {
+    if (!$('hiFolds') || $('hiStatusFold')) return;   /* drawn once: an open box is not redrawn under the reader */
+    setHTML('hiFolds', '<details class="hi-fold" id="hiGrowthFold"><summary>Growth, day by day \u2014 new selling products, suppliers proven, products that pay</summary><div id="hiGrowthBody"></div></details>' +
       '<details class="hi-fold" id="hiStatusFold"><summary>Research status \u2014 what ran today, how often each part runs</summary><div id="hiStatusBody"></div></details>');
     hiStatusBind();
     hiGrowthBind();
@@ -29412,11 +29451,11 @@ VIEWS.dashboard = {
     return d === hiDayBack(0) ? ['Today', txt] : d === hiDayBack(1) ? ['Yesterday', txt] : [txt || 'No date', ''];
   }
   /* the day a product came to this page: finished, else the day its sold count was first read */
-  function hiDoneDay(r) { return hiUkDay(r.done_at); }
+  function hiDoneDay(r) { return r.done_at ? hiUkDay(r.done_at) : '0'; }   /* '0' = next in line: under every day */
   function hiCameDay(r) { return hiUkDay(r.sold_first_at || r.first_seen); }
   function hiByDay(rows, day) { return rows.map(function (r, i) { return { r: r, i: i, d: day(r) }; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : a.i - b.i; }).map(function (x) { return x.r; }); }
   function hiDayRow(d, whole, list, opts) {
-    var nm = hiDayName(d), here = list.filter(function (r) { return opts.day(r) === d; }).length;
+    var nm = d === '0' ? ['Next in line', 'a proven supplier and a profit; the market data is still to come'] : hiDayName(d), here = list.filter(function (r) { return opts.day(r) === d; }).length;
     return '<tr class="hi-day"><td colspan="' + HI_COLS.length + '"><div class="d"><b>' + esc(nm[0]) + '</b>' + (nm[1] ? '<span>' + esc(nm[1]) + '</span>' : '') + '<span>' + hiInt(here) + ' product(s)' + (whole != null && whole > here ? ' of ' + hiInt(whole) + ' that day' : '') + '</span></div></td></tr>';
   }
   /* one table of listings: sorted by the list's own choice, the first `limit` drawn, a "show more" under it */
@@ -29536,7 +29575,7 @@ VIEWS.dashboard = {
   function hiTheir(r) { var px = r && r.sc && r.sc.px; if (px && px.their > 0) return Number(px.their); var p = Number(r && r.price) || 0, s = Number(r && r.ship_cost); return Math.round((p + (s > 0 ? s : 0)) * 100) / 100; }
   function hiReady(r) { return !!(r && r.sc && r.sc.proven && (r.sc.pays === 'lo' || r.sc.pays === 'hi') && !r.sc.viol && r.status !== 'hunted' && r.status !== 'skip' && !r.our_match); }
   function hiCare(r) { return !!(r && r.sc && r.sc.viol && r.sc.viol.lvl !== 'high'); }
-  function hiViewAll() { var a = (HI.view === 'win' ? HI.win : HI.view === 'done' ? HI.done : HI.data) || {}; a = a.rows || []; return HI.day && HI.view === 'win' ? a.filter(function (r) { return hiCameDay(r) === HI.day; }) : a; }
+  function hiViewAll() { var a = (HI.view === 'win' ? HI.win : HI.view === 'done' ? HI.done : HI.data) || {}; a = a.rows || []; if (HI.view === 'done') { var nx = hiNextRows(); if (nx.length) a = a.concat(nx); } return HI.day && HI.view === 'win' ? a.filter(function (r) { return hiCameDay(r) === HI.day; }) : a; }
   function hiViewRows() { var on = !!HI.f.c.risk; return hiViewAll().filter(function (r) { return hiRisk(r) === on; }); }
   function hiRiskN() { return hiViewAll().filter(hiRisk).length; }
   /* the day boxes: All days, Today, Yesterday and the five before, and any other date; the counts are the engine's own */
@@ -29580,7 +29619,7 @@ VIEWS.dashboard = {
         '<button class="hi-box' + (HI.view === 'win' ? ' on' : '') + '" data-view="win" title="30 sold in 15 days or 60 in 30, or young and on that pace \u00b7 sellers under ' + hiInt(big) + ' feedback">Drop-ship winners' + (wn != null ? ' <b>' + hiInt(wn) + '</b>' : '') + '</button>' +
         '<button class="hi-box' + (all ? ' on' : '') + '" data-view="all" title="every UK listing with ' + bs + '+ sold that is not ours: the proven ones first, then by how they sell">All selling products <b id="hiAllN">' + (has ? hiInt((d.rows || []).filter(notRisk).length) : '\u2026') + '</b></button>' +
         '<input class="hi-in" id="hiQ" placeholder="' + (all ? 'search all ' + hiInt((d.counts || {}).n) + ' UK listings, or type a new keyword' : 'find in this list, or type a new keyword') + '" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:260px;flex:0 1 340px"></div>' + hiDayBar() + hiRejLine() +
-      (fin && HI.done && (Number(ds.waiting) > 0 || (dn.tp || {}).until) ? '<div class="hi-hint" style="margin:0 0 8px">' + (Number(ds.waiting) > 0 ? '<b style="color:var(--text)">' + hiInt(ds.waiting) + '</b> more have a proven supplier and a profit and wait for their market data. ' : '') + ((dn.tp || {}).until ? 'eBay has closed Terapeak for today; it opens again at about 08:00 UK and they are finished then.' : '') + '</div>' : '') +
+      (fin && HI.done && Number(ds.waiting) > 0 ? '<div class="hi-hint" style="margin:0 0 8px"><b style="color:var(--text)">' + hiInt(ds.waiting) + '</b> more have a proven supplier and a profit and wait for their market data' + (HI.day ? '. Press \u201cAll days\u201d to see them at the end of the list.' : '; they stand under the finished ones, as \u201cNext in line\u201d.') + ((dn.tp || {}).until ? ' New Terapeak readings start again at about 08:00 UK.' : '') + '</div>' : '') +
       '<div class="hi-row"><span class="lab">Status</span>' + hiBoxes([
         ['all', 'All', rows.length], ['open', 'Undecided', cnt(function (r) { return r.status !== 'skip' && r.status !== 'hunted'; })],
         ['shortlist', 'Shortlisted', cnt(function (r) { return r.status === 'shortlist'; })],
@@ -29609,7 +29648,7 @@ VIEWS.dashboard = {
           '<button class="btn-gold" id="hiResearch" style="margin-left:auto">Research \u201c' + esc(qNow) + '\u201d on eBay now</button>') + '</div>';
     }
     var foot = hiInfo('How to read this list', fin
-      ? 'A product is <b>finished</b> when it has a supplier proven to be the same product that delivers free or by Choice, up to three AliExpress links, its market data (Terapeak and the listing\u2019s own sales) and an actual profit of ' + hiGbp(hiIdeaProfit()) + ' or more at our price. It stands under the UK day it was finished, the newest first. Its supplier is read again every three days, its market data every week. The same product from another seller is not counted again.'
+      ? 'A product is <b>finished</b> when it has a supplier proven to be the same product that delivers free or by Choice, up to three AliExpress links, its market data (Terapeak and the listing\u2019s own sales) and an actual profit of ' + hiGbp(hiIdeaProfit()) + ' or more at our price. It stands under the UK day it was finished, the newest first. Its supplier is read again every three days, its market data every week. The same product from another seller is not counted again. Finishing began on 28 Dec 2026, so no earlier day exists. Under the finished products stand the ones <b>next in line</b>: a proven supplier and a profit, and only their market data still to come.'
       : all
       ? 'Every UK listing that sells (' + bs + '+ sold on eBay\u2019s own counter, every option added up), never a product we list or have hunted. Rows with a proven identical supplier come first, best score first; the rest follow by how they sell. A row without a proven supplier shows no cost and no profit \u2014 only what the supplier may cost at most. ' + hiInt((d.pipeline || {}).waiting) + ' selling listings are queued for their AliExpress search by picture.'
       : 'UK listings that sold <b>30+ in 15 days or 60+ in 30</b> (or are young and on that pace: Rising), from sellers under ' + hiInt(big) + ' feedback, any category, never a product we list. \u201c15 / 30 days\u201d is <b>counted</b> (the listing is younger than the window), <b>measured</b> (between two readings of eBay\u2019s sold counter) or an <b>average</b> since it was listed until the second reading lands. A winner\u2019s AliExpress search by picture runs first in the queue.');
@@ -29623,10 +29662,13 @@ VIEWS.dashboard = {
     else if (!rows.length) h += '<div class="hu-empty">No listing is on the bar yet.<span>Winners appear here as their sold counts are read. \u201cAll selling products\u201d shows every listing that sells meanwhile.</span></div>';
     else if (!list.length) h += '<div class="hi-hint">Nothing matches these boxes \u2014 ' + rows.length + ' listing(s) in this view. Press \u201cClear all\u201d.</div>';
     else { var dN = ((dn.days || (HI.win || {}).days || d.days || {})[fin ? 'done' : 'came']) || {}, plain = !(all && (sr || f.kw)); h += hiProdTable(fin ? 'done' : all ? 'opps' : 'win', list, { limit: HI_N, max: 1000, day: plain ? (fin ? hiDoneDay : hiCameDay) : null, dayN: HI.view === 'win' || Object.keys(f.c).length || f.score || f.status !== 'all' || qNow ? null : function (x) { return dN[x] == null ? null : dN[x]; } }); }
+    /* the end of a list says so and leads on */
+    if (fin && HI.done && list.length <= HI_N) h += '<div class="hi-row hi-end"><span class="hi-hint" style="margin:0">' + (HI.nextBusy && !HI.day ? 'The products next in line are on their way.' : HI.nextErr && !HI.day && !HI.next ? 'The products next in line could not load.' : 'This is the end of the list.') + ' Go on with</span>' +
+      (HI.day ? '<button class="hi-box sm" data-day="">All days</button>' : '') + '<button class="hi-box sm" data-view="win" data-top="1">Drop-ship winners' + (wn != null ? ' <b>' + hiInt(wn) + '</b>' : '') + '</button><button class="hi-box sm" data-view="all" data-top="1">All selling products' + (has ? ' <b>' + hiInt((d.rows || []).filter(notRisk).length) + '</b>' : '') + '</button></div>';
     h += '<div style="margin-top:8px">' + foot + '</div>';
     box.innerHTML = h;
     var repaint = function () { hiPaintOpps(box); };
-    box.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { var wasV = HI.view; HI.view = b.getAttribute('data-view'); HI_N = 60; if (HI.view === 'win') hiLoadWin(false); else if (HI.view === 'done') hiLoadDone(false); else if (HI.day && wasV !== 'all') { HI.loading = true; hiLoad(false); } else if (hiS(HI.f.q).trim().length >= 3 && !((HI.data || {}).search || {}).q) hiLoad(false); repaint(); }; });
+    box.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { var wasV = HI.view; HI.view = b.getAttribute('data-view'); HI_N = 60; if (HI.view === 'win') hiLoadWin(false); else if (HI.view === 'done') hiLoadDone(false); else if (HI.day && wasV !== 'all') { HI.loading = true; hiLoad(false); } else if (hiS(HI.f.q).trim().length >= 3 && !((HI.data || {}).search || {}).q) hiLoad(false); repaint(); if (b.getAttribute('data-top')) { try { $('hiBody').scrollIntoView({ block: 'start' }); } catch (e) {} } }; });
     var setDay = function (v) {
       HI.day = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; HI_N = 60;
       if (HI.view === 'done') hiLoadDone(false); else if (HI.view === 'all') { HI.loading = true; hiLoad(false); }
@@ -29657,7 +29699,7 @@ VIEWS.dashboard = {
 
   /* every list that holds full rows: a decision or a hunt shows on all of them at once */
   function hiPools() {
-    var pools = [(HI.data || {}).rows || [], (HI.done || {}).rows || [], (HI.win || {}).rows || [], (HI.fresh || {}).rows || []];
+    var pools = [(HI.data || {}).rows || [], (HI.done || {}).rows || [], (HI.next || {}).rows || [], (HI.win || {}).rows || [], (HI.fresh || {}).rows || []];
     Object.keys(HI.deepRes || {}).forEach(function (k) { pools.push((HI.deepRes[k] || {}).rows || []); });
     return pools;
   }
@@ -29670,7 +29712,7 @@ VIEWS.dashboard = {
         var out = {}; ((ans && ans.ids) || [id]).forEach(function (x) { out[x] = 1; }); out[id] = 1;
         HI.lastRej = { id: id, title: hiS(was && was.title).slice(0, 80), n: Object.keys(out).length, at: Date.now() };
         var keep = function (o) { if (o && o.rows) o.rows = o.rows.filter(function (r) { return !out[r.item_id]; }); };
-        keep(HI.data); keep(HI.done); keep(HI.win); keep(HI.fresh); Object.keys(HI.deepRes || {}).forEach(function (k) { keep(HI.deepRes[k]); });
+        keep(HI.data); keep(HI.done); keep(HI.next); keep(HI.win); keep(HI.fresh); Object.keys(HI.deepRes || {}).forEach(function (k) { keep(HI.deepRes[k]); });
         delete HI.open[id]; delete HI.busy[id];
         toast('Rejected. It is out of the system and does not come back.');
         if (repaint) repaint(); else if ($('hiBody')) hiPaintBody();
@@ -30515,7 +30557,7 @@ VIEWS.dashboard = {
           hiVerdict(key[0], key[1], vd, b, function () {
             (HI.proof.rows || []).forEach(function (r) { if (r.item_id === key[0] && String(r.pid) === key[1]) r._done = 1; });
             if (vd === 'same') HI.proof.checked_same++; else HI.proof.checked_diff++;
-            HI.data = null; HI.done = null; HI.win = null;          /* the lists are asked for again when next opened */
+            HI.data = null; HI.done = null; HI.next = null; HI.win = null;          /* the lists are asked for again when next opened */
             if (HI.tab === 'proof' && $('hiBody')) paint();
           });
         };
@@ -30653,11 +30695,11 @@ VIEWS.dashboard = {
         var p = b2.getAttribute('data-save'), o = { weights: {} };
         box.querySelectorAll('input[data-rule="' + p + '"]').forEach(function (i) { if (i.getAttribute('data-k')) o[i.getAttribute('data-k')] = i.value; else o.weights[i.getAttribute('data-w')] = i.value; });
         b2.disabled = true;
-        api('hiRulesSave', { preset: p, rules: o }).then(function () { toast('Saved — every score now follows the new ' + p + ' criteria.'); HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast('Not saved: ' + e.message); });
+        api('hiRulesSave', { preset: p, rules: o }).then(function () { toast('Saved — every score now follows the new ' + p + ' criteria.'); HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast('Not saved: ' + e.message); });
       };
     });
     box.querySelectorAll('[data-reset]').forEach(function (b2) {
-      b2.onclick = function () { var p = b2.getAttribute('data-reset'); b2.disabled = true; api('hiRulesSave', { preset: p, reset: true }).then(function () { toast('Defaults restored.'); HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast(e.message); }); };
+      b2.onclick = function () { var p = b2.getAttribute('data-reset'); b2.disabled = true; api('hiRulesSave', { preset: p, reset: true }).then(function () { toast('Defaults restored.'); HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast(e.message); }); };
     });
   }
 })();
@@ -32754,7 +32796,7 @@ VIEWS.dashboard = {
         for (i = 0; i < l.length; i++) { if (l[i].open) { open[l[i].getAttribute('data-keep')] = 1; } }
         host.classList.add('hb');
         host.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
-          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
+          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is not in yet. The charts and their findings land here by themselves.</div></div>') +
           hbHistory(d) + hbLife(d) +
           '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>' +
           (d.dg && window.DG ? '<div class="hb-sec">' + window.DG.html(d.dg) + '</div>' : '');
@@ -37633,7 +37675,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Our price (26 Dec)', '<b>We never list under the competitor.</b> Our price is their price + \u00a32 to + \u00a33 (theirs \u00a35.00 \u2192 ours \u00a37.00 to \u00a38.00); both figures are Criteria fields. <b>Their price is what the buyer pays them</b>: the item, and their postage where they charge one (\u00a310.99 + \u00a31.99 post is a \u00a312.98 competitor, so ours is \u00a314.98 to \u00a315.98). Every profit on the page is worked at our price: the Cost & profit cell shows CPC and General at both ends of the band, and one verdict \u2014 <b>\u2713 Pays at + \u00a32</b>, <b>Pays from \u00a3x</b> (the bar is reached only higher in the band), <b>Idea</b>, or <b>Does not pay \u00b7 needs \u00a3x</b>.'],
           ['Ready to hunt (26 Dec)', 'The first figure of the day\u2019s line and the first Narrow box: identical supplier proven, \u00a33+ actual profit at our price, no violation flag, not hunted or skipped. One click lists them with the best profit at the lower price first.'],
           ['Growth, day by day (26 Dec)', 'A closed box under the tiles: one line a UK day \u2014 new selling products, picture searches, photo looks, suppliers proven, and how many of those pay \u00a33+ or are ideas. Written by the engine every hour; kept from 26 December. The day\u2019s line also shows \u201c+N in 24 h\u201d beside the selling products and the proven suppliers.'],
-          ['A stopped part (26 Dec)', 'When picture searches, the photo check or the hourly reads stop for 3 hours, or AliExpress is signed out on the office PC, a <b>red strip</b> at the top of the page says which part and what to do. When the picture searches <b>and</b> the photo check have both stopped, it is the office PC (asleep, switched off or on battery), said in one line that names the charger: on battery that PC sleeps after 3 minutes, as it did on the night of 26 Dec when its charger lost power at 02:38. A robot check is named only when it came after the last search that was filed. Management also gets one alert a day for each part, between 08:00 and 22:00 UK (the pulse keeps the day\u2019s list, so the next hour does not ring again). A line comes off the moment its part works again: the photo check\u2019s when the check runs, \u201cno picture search\u201d when a search is filed, \u201csigned out\u201d when a search reads AliExpress signed in, the PC\u2019s line when either of its two parts works again; the hourly reads\u2019 line at the next pulse. <b>27 December:</b> the two readers of the Product Hunt page (Terapeak, and the supplier page) are named here too once one has been away an hour, and so is an AliExpress robot check that has waited an hour; they ring through their own bell, once in 6 hours each (see Product Hunt Page, \u201cWho is told\u201d).'],
+          ['A stopped part (26 Dec)', 'When picture searches, the photo check or the hourly reads stop for 3 hours, or AliExpress is signed out on the office PC, <b>one small line under the tiles</b> names it, and a click opens which part and what to do (30 December: Management and the Ops Head only; until then a large red strip for everyone). The Terapeak line is worked as the page opens, so it leaves as soon as the reader is back; when eBay\u2019s daily number of Terapeak reads is used up it says so, with the time it opens again (about 08:00 UK). When the picture searches <b>and</b> the photo check have both stopped, it is the office PC (asleep, switched off or on battery), said in one line that names the charger: on battery that PC sleeps after 3 minutes, as it did on the night of 26 Dec when its charger lost power at 02:38. A robot check is named only when it came after the last search that was filed. Management also gets one alert a day for each part, between 08:00 and 22:00 UK (the pulse keeps the day\u2019s list, so the next hour does not ring again). A line comes off the moment its part works again: the photo check\u2019s when the check runs, \u201cno picture search\u201d when a search is filed, \u201csigned out\u201d when a search reads AliExpress signed in, the PC\u2019s line when either of its two parts works again; the hourly reads\u2019 line at the next pulse. <b>27 December:</b> the two readers of the Product Hunt page (Terapeak, and the supplier page) are named here too once one has been away an hour, and so is an AliExpress robot check that has waited an hour; they ring through their own bell, once in 6 hours each (see Product Hunt Page, \u201cWho is told\u201d).'],
           ['The table', 'Nine columns that fit the screen at 90% and 100% zoom with nothing cut off: Product \u00b7 Their price \u00b7 Sold, 30 days, Pace \u00b7 Listed, Competitors \u00b7 Seller, Drop-ship \u00b7 Supplier \u00b7 Cost, Profit, At + min, Room \u00b7 Score \u00b7 Decide. \u201cAt + min\u201d sorts by the profit at the bottom of our band; \u201cRoom\u201d by what the supplier may cost at most. Long words wrap downward. <b>The headings stay at the top while you scroll</b>, and an open product keeps a strip of its own figures right under them.'],
           ['Less text', 'The page\u2019s one-line description and its six steps sit behind a small \u201c\u24d8 How it works\u201d beside the title; every explanation on the page is behind a small \u24d8. <b>\u24d8 Rules of this page</b> (beside General / Strict) is the one list of the rules, written from the live Criteria figures.'],
           ['Finalise & hunt', 'On every row and on an open product. One click opens the Product Hunt Page with everything known filled in and both links in Auto-fill; the research runs by itself and the hunt is <b>submitted by itself once every required box is full</b>. If a box is still empty, or the product was hunted before, or a violation warning stands, it stops and says exactly what is needed. A product marked \u26D4 Violation risk is not sent at all.'],
@@ -37693,17 +37735,17 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       what: 'What UK drop shippers are selling now, the identical supplier proven by picture, and the actual profit by the company calculator by both routes \u2014 with the hunters\u2019 own board, one page since 19 December.',
       who: 'Hunters see the research tabs \u00b7 Management, Ops Head and Team Lead also see My desk, Proof check and the AliExpress API tab \u00b7 a hunter given the wide view sees the same three and every hunter\u2019s line \u00b7 Management and Ops Head set the Criteria and see the fee lines', source: 'The hunt store and the Engine\u2019s market scans',
       flow: [
-        { k: 'auto', t: 'The page opens on Opportunities \u2192 Drop-ship winners', d: 'One line of the day\u2019s figures, then the list, then the summary tiles. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes. A freshly started engine does not read our own figures and the index of what we list from the database again: it starts from the copy the hourly run leaves in the fast store (used while it is under two and a half hours old; without one it reads the database as before).' },
+        { k: 'auto', t: 'The page opens on Opportunities \u2192 Finished products', d: 'Management and the Ops Head see the summary tiles first (30 December; nobody else is shown them). Then one line of the day\u2019s figures, then the list, then the growth and status boxes. Each figure is a click into its view. The winners draw first (the copy kept on your device at once, the fresh list about a second later); the board\u2019s own figures fill in under them. The lists are rebuilt every three minutes; the total of UK listings tracked is counted once in twenty minutes. A freshly started engine does not read our own figures and the index of what we list from the database again: it starts from the copy the hourly run leaves in the fast store (used while it is under two and a half hours old; without one it reads the database as before).' },
         { k: 'auto', t: 'Every hour at minute 13 the scanner searches up to 8 keywords on eBay UK', d: '18 until 28 December: the scan and the shop reads added about 18,000 listings a day, 2,000 to 2,800 could be read and 204,735 were waiting. UK-located listings only. New hunter keywords first, then this month\u2019s and the next two months\u2019 season keywords (kept fresh every 3 days), then never-scanned ones, then keywords that scored 50+ (daily), the rest weekly (a keyword whose first two scans found nothing worth scoring also goes weekly). The \u201cnewly listed\u201d search runs once a week per keyword.' },
         { k: 'auto', t: 'Then up to 44 sold counts are read, and up to 100 more at minute 47', d: 'How many depends on what the team used: the jobs share evenly what is left of eBay\u2019s day after the team\u2019s part, so they slow down on a busy day and catch up at night. The second run reads sold counts only, and four times a day it also re-works every seller\u2019s profile from the listings held. Second readings (4 in 10): shortlisted listings every day and a half, a listing with 15+ sold a day after its first reading when it sells two or more a day and after three days when it is slower, known sellers every 3.5 days, the rest weekly. A listing whose last measured pace was nought waits 14 days, a shortlisted one 3.5 (28 December: 314 of 642 second readings had found no new sale); what that saves goes to first readings. First readings, each at least 15 days after listing: shortlisted; locked sellers\u2019 ranked listings; drop-ship-size sellers in eBay\u2019s first 30 places; big sellers in the first 30; a locked seller\u2019s own shop; places 31 to 60; unranked last. One in five of them is kept for listings 6 to 15 days old that already rank in the first 30. Since 28 December half of an hour\u2019s first readings go first to the listings <b>Terapeak itself named as a keyword\u2019s best sellers</b> (every Terapeak read hands over its 50 best sellers with their units sold in 30 days, at no eBay call) and that we hold unread, most units first. A violation-risk title is never read. A listing with options has every option added up.' },
         { k: 'auto', t: 'Then four drop-ship sellers\u2019 shops are opened', d: 'One eBay call each (96 a day; eight an hour from 25 to 28 December): the shop\u2019s own listing count, categories and delivery promises make the seller\u2019s profile, and up to 200 of their UK listings we do not hold join the tracker (the whole page the call paid for; 60 until 28 December). A listing we hold that is still in the shop is marked seen again, so it does not fall off the lists while it is on sale. Watched sellers first, then sellers with a winner, then the sellers whose held listings show the signs; a big shop is read a page further each time; an ignored seller never.' },
         { k: 'auto', t: 'The automatic photo check runs three times an hour on the office PC', d: 'A hidden Windows task (hi_eye.py) at :15, :35 and :55, no browser and no approval: up to 40 listings a run, each with up to four look-alikes on one picture, only those that would pay if identical, each looked at once; Same only when two looks agree; a self-test once a day; the date on eBay\u2019s fee page read once a day. (30 December; before that 60 single pairs a run.)' },
-        { k: 'auto', t: 'Every hour at minute 47 the pulse runs', d: 'From our own tables only, ahead of the call budget: it writes the UK day\u2019s growth line and names any part that stopped \u2014 the office PC (no picture search and no photo check for 3 hours), no picture search for 3 hours, the photo check not run for 3 hours with pairs waiting, the hourly reads late, AliExpress signed out, or the photo check failing its own test. The page shows it in a red strip; Management gets one alert a day per part, 08:00 to 22:00 UK.' },
+        { k: 'auto', t: 'Every hour at minute 47 the pulse runs', d: 'From our own tables only, ahead of the call budget: it writes the UK day\u2019s growth line and names any part that stopped \u2014 the office PC (no picture search and no photo check for 3 hours), no picture search for 3 hours, the photo check not run for 3 hours with pairs waiting, the hourly reads late, AliExpress signed out, or the photo check failing its own test. The page shows Management and the Ops Head one small line that opens on a click; Management gets one alert a day per part, 08:00 to 22:00 UK.' },
         { k: 'auto', t: 'Once a night (02:13 UK) keywords are mined from the winners\u2019 titles', d: 'Two- and three-word phrases carried by 3+ winning listings from 2+ different sellers, never a brand, at most 25 a night. A mined keyword scanned three times that never found a 45+ listing switches itself off.' },
         { k: 'auto', t: 'Our own products are removed', d: 'Every candidate is checked against every title we have ever listed on any account (live or ended) and every approved or pending hunt \u2014 3,000 an hour, round and round. Since 25 December the hourly run also checks, in one pass, every UK listing the board can show that is not yet marked ours, and marks the ones that are. The board trusts those marks while they are under two and a half hours old; when they are older, every engine checks for itself \u2014 the rule never rests on a job that did not run.' },
         { k: 'auto', t: 'AliExpress is searched by picture, every minute', d: 'Through the company\u2019s AliExpress connection, 6 listings a minute, two at a time, every minute of the hour but :43 (28 December, evening; 4 a minute that afternoon, 4 every 10 minutes that morning). The order is worked out once in ten minutes and kept; a listing AliExpress did not answer for goes back and steps aside after three tries in a day. A hunter\u2019s own Auto-fill goes first: the round waits. Order (28 December, evening): shortlisted, Deep-research keywords, then <b>the rows the Opportunities list shows, in that list\u2019s own order</b> (a winner before a rising one, then by what it sold in 30 days), then every other listing by what a search is worth (room for profit at our price, pace, proven or locked sellers ahead, big stores behind). Before that evening the whole queue went by what a search is worth, so a best seller under \u00a33 waited behind dearer listings for days. While no account is connected the office Chrome does it: one every 10 minutes.' },
         { k: 'auto', t: 'A row that was never searched is searched when it is opened', d: 'Opening a row whose photo has not been through AliExpress\u2019s picture search starts that search at once, as a person\u2019s own search: it goes ahead of the round, takes about half a minute (29 seconds when first measured) and the row redraws itself with what was found. Once a day a listing; never into a pause by AliExpress (the page then says until when).' },
-        { k: 'auto', t: 'Products are finished, day and night', d: 'Every five minutes (30 December) the Engine looks at the products with a proven supplier and a profit. One that has its links and its market data is marked finished and stands on the page. One that lacks links is searched for more (up to five a round); one that lacks Terapeak or the listing\u2019s sales gets that one read in the queue, at most six waiting. It stops at the day\u2019s number (450 unless Management clicks another). A Terapeak read of a keyword is used for every product with that keyword.' },
+        { k: 'auto', t: 'Products are finished, day and night', d: 'Every five minutes (30 December) the Engine looks at the products with a proven supplier and a profit. One that has its links and its market data is marked finished and stands on the page. One that lacks links is searched for more (up to five a round); one that lacks Terapeak or the listing\u2019s sales gets that one read in the queue, at most six waiting. It stops at the day\u2019s number (450 unless Management clicks another). A Terapeak read of a keyword is used for every product with that keyword. The products that still wait stand at the end of the finished list as <b>Next in line</b>, in the order they are taken (30 December).' },
         { k: 'auto', t: 'Market data is read ahead by night', d: 'From 00:10 to 06:50 UK, every five minutes, Terapeak and the listing\u2019s own sales history are read for the products on the page and kept 45 days: two Opportunities rows, then one competitor of a listing of ours (where the Market data box already found one), then one other selling product, round and round; a listing read or researched in the last 3 days is skipped. 150 a night unless Management clicks another count (Research status: Off, 60, 150, 300, 600). It stands back while products wait to be finished. No eBay call is made; the reads run on the office PC\u2019s Claude plan, so they need that PC awake and the Terapeak reader on. The day\u2019s 40 background reads keep their own allowance.' },
         { k: 'auto', t: 'Terapeak is read in the background', d: 'Up to 40 a day, 3 waiting at once, a hunter\u2019s paste always first: Deep-research keywords, this month\u2019s and the next two months\u2019 season keywords, the best keywords. The night\u2019s reads (above) are counted apart. Every read is kept 45 days under its keyword and its listing, for the Market data card.' },
         { k: 'person', t: 'A hunter sorts, narrows, opens the detail, shortlists or presses Finalise & hunt', d: 'Finalise & hunt opens the Product Hunt Page filled in and starts its research; only the links of identical suppliers travel with it. The hunt submits itself once every required box is full; otherwise it says which boxes are still empty.' },
@@ -37721,13 +37763,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>The profit is the company calculator\u2019s actual profit</b>, to the penny, by both routes (CPC and General); there is no separate fee setting on this page. Hunters see price, cost and actual profit; the fee lines are for Management and Ops Head.',
           '<b>We never sell under the competitor</b> (owner, 26 December): our price is their price + \u00a32 to + \u00a33 (Criteria: \u201cOur price: their price + \u00a3 from / to\u201d). Their price counts their postage where they charge one. Every profit, every \u201csupplier may cost at most\u201d and the picture-search order are worked at our price.',
           '<b>\u00a33 is the bar, not an absolute</b>: it is judged at their price + \u00a33; \u00a32 to \u00a33 with proven demand is shown as an Idea (Criteria: \u201cIdea from \u00a3\u201d).',
-          '<b>The machine runs without approvals</b> (owner, 26 December): the photo check, the growth line and the alerts need nobody. Three things only a person can do, and each is named in the red strip when it is needed: slide an AliExpress robot check, sign in to AliExpress, wake the office PC.',
+          '<b>The machine runs without approvals</b> (owner, 26 December): the photo check, the growth line and the alerts need nobody. Three things only a person can do, and each is named in the small line under the tiles when it is needed: slide an AliExpress robot check, sign in to AliExpress, wake the office PC.',
           '<b>The product is always presented</b>: a UK listing with 5+ sold that is not ours is on the board even before its supplier is proven \u2014 with no cost. Near-identical listings fold into one (\u201c+N alike\u201d).',
           '<b>The drop shipper\u2019s signs</b> (owner, 25 December): sells across several top categories, lists hundreds of items, and promises delivery from 4 working days or later on most of them. A seller is <b>Locked</b> when a read of their own shop scores 65+ with the slow-delivery sign and one of the other two.',
           'Keyword chips are built from the rows at the chosen score, each with its count \u2014 a chip never opens an empty table.',
           'Eligible for a supplier search: UK, sold count read, not ours, and score 45+, or a drop-ship-size seller\u2019s listing with 30+ sold that sells 2 a day or was listed within 30 days, or a Deep-research keyword with 3+ sold, or new (under 60 days) with 10+ sold, or \u2014 since 28 December \u2014 any listing that sells 5 or more (everything \u201cAll selling products\u201d can show).',
           '<b>The sum on a picture match is not a proof</b> (28 December; owner: \u201ctake the lowest-priced matches that meet our criteria, work your calculations on them and present them\u201d). A row with no proven supplier shows, in a dashed box headed \u201cIf the picture match is the same product\u201d, the cheapest AliExpress listing its picture search found that delivers to the UK and sells the same pack (one at 4.3 stars with 300 sold goes before one that is not), its price, rating, units sold and delivery time, and the profit the company calculator gives at our two prices. It counts nowhere as a supplier: no cost, no profit figure, no \u201cpays\u201d count and no Finalise link comes from it until the photo check or a person confirms the product is the same. The day\u2019s line counts these rows apart (\u201cwould pay if the picture match is confirmed\u201d).',
-          '<b>How many products</b>: the tile shows every product that sells 5+ and is not ours; the list below shows the best 1,000 of them.',
+          '<b>How many products</b>: the tile shows every product that sells 5+ and is not ours; \u201cAll selling products\u201d shows the best 1,000 of them.',
+          '<b>How far the finished list goes</b> (30 December): finishing began on 28 December 2026, so no earlier day exists. Under the last day stand the products next in line (a proven supplier and a profit, market data still to come), 60 at first and 100 more on a click. The last line says that the list ends and leads to the drop-ship winners and to all selling products.',
           'eBay allows 5,000 Browse calls a day. Its day runs from <b>08:00 to 08:00 UK</b> in winter, and since 28 December the portal counts that same day (it used to start again at midnight). <b>The team comes first</b>: 2,000 calls are kept for people until 12:00, and that part then shrinks evenly to 100 at 02:00 UK, because the hunters\u2019 own requests run from 10:00 to 02:00 with the most at 19:00. The hourly jobs share what is left evenly over the hours left. People may go on to <b>4,400</b>; the night\u2019s competitor finder has 240 above that; the rest is never touched. Twice an hour eBay itself is asked what is left, and its figure stands above our count.',
           '<b>Who used the calls</b>: Research status, first line, \u24d8 Who used them: every page and every job with its calls since eBay\u2019s day began, and the day before beside it (since 28 December).',
           '<b>No double reading</b>: a listing with options that we hold is asked for once, not twice; Auto-fill does not read a seller again whose sold count was read in the last two days (price, postage and title come from the search made now); a keyword\u2019s number of listings is kept three days. The prime listing itself is always read fresh.',
@@ -37747,7 +37790,8 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { k: 'check', t: 'Is it kept out, and does it score 70 or more?', d: 'Decided by the Engine from the filed facts and the supplier\u2019s passport.',
           outs: [ { a: 'Kept out', b: 'never in a product list; counted under \u201cHow it works\u201d' }, { a: 'Score 70 or more', b: 'in the main list, best score first, 60 a page' }, { a: 'Score 50 to 69', b: 'one click away, under its own box' } ] },
         { k: 'auto', t: 'A product that sells but does not pay goes to \u201cCheaper supplier wanted\u201d', d: 'It has 5 or more sold on eBay and does not leave \u00a33 at this supplier\u2019s cost. The office PC searches every other supplier\u2019s catalogue it holds, and the web for up to 15 products a day, best sellers first. What it finds is filed as that supplier\u2019s own product. It shows on the row as \u201cAlso at\u201d, with a \u201cCheaper at\u201d badge when it costs less.' },
-        { k: 'person', t: 'You open a row and read its proof', d: 'The supplier\u2019s photo beside the eBay photo, with Same product and Not the same. The decision brief of the Product Hunt page: Terapeak, the listing\u2019s own sales history, its pictures, the life cycle and the ways to sell. What each price leaves, the sellers, the supplier\u2019s own delivery and return terms, the same product at other suppliers, and the parts of the score behind a small box. The brief is asked for when the row opens and fills in by itself: the page asks again every 6 seconds for up to 5 minutes.' },
+        { k: 'person', t: 'You open a row and read its proof', d: 'It opens under its own row, in the order of the Hunting page (30 December), with the UK supplier in the place of AliExpress: the supplier\u2019s photo beside the eBay photo, the sum by the company calculator, the supplier\u2019s own delivery and return terms, what each price leaves, the demand (15 days, 30 days, a day, in all), the seller, then the full market data: Terapeak, the listing\u2019s own sales history, the life cycle, the competition and the ways to sell. Last the other sellers and the same product at other suppliers. What is kept shows at once: the eBay research 3 days, Terapeak and the sales history 45 days. A reading older than a week is read again, and the page looks for it every 6 seconds for up to 5 minutes; while Terapeak is closed it says when it opens.' },
+        { k: 'auto', t: 'The market of a product that pays is read ahead', d: 'Every fifth minute, day and night, one Local Hunting product that pays (shortlisted first, then by score) gets its eBay research and its Terapeak read before anyone opens it. One at a time, inside the background\u2019s share of Terapeak\u2019s day, and none once 70% of the day\u2019s eBay calls are used. A listing read in the last 30 days is left; one that eBay would not give is tried again after a day.' },
         { k: 'person', t: 'You decide: Approve \u2192 hunt, Shortlist or Skip', d: 'Approve asks once, on the page: \u201cSend to Hunt approvals?\u201d. Yes sends a filled-in hunt and marks the product as sent. If the hunt is refused, the page shows the server\u2019s words and changes nothing. Shortlist and Skip can be undone. In the sent list, \u201cThe hunt was rejected\u201d takes a product back to the skipped ones.' },
         { k: 'auto', t: 'From there it is an ordinary hunt', d: 'It waits in Hunt approvals. After the approval there it goes to Send to listers like any other hunt.' },
         { k: 'auto', t: 'The stock guard watches it', d: 'Every product that is shortlisted, sent to Hunt approvals or listed is read again by its zone: green weekly, amber daily, red every 4 hours of the working day, critical at every run. A stock alert is one letter per product per zone per day: red and critical on the same day are two.' }
@@ -37828,7 +37872,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>A supplier\u2019s delivery, returns and VAT pages</b> are read by the PC when it has products that pay and one of these facts is missing: up to 3 suppliers a run, 24 a day. A fact is kept only with the sentence it stands in, and never over a fact already on file.',
           '<b>Where it stands</b>, on the Suppliers tab: catalogue read \u00b7 to be read next \u00b7 prices behind a login \u00b7 no price list to read \u00b7 site refuses a reader \u00b7 not suitable \u00b7 not reachable. \u201cAccount page found\u201d lists the suppliers whose sign-up page is known; nothing is filled in by the PC.',
           'When the collector stops filing a product, only a product nobody touched leaves the lists. A skip, a \u201cnot the same\u201d and a watched product stay as they are.',
-          'When the collector has been silent for 26 hours the Engine rings once a day, and the page shows a red strip that says so.' ] },
+          'When the collector has been silent for 26 hours the Engine rings once a day, and the page shows one small line that opens on a click.' ] },
         { h: 'Not built yet', items: [
           '<b>Sending supplier e-mails</b>: built after the owner names the sending address and approves the text and the first list. Until then nobody is written to.',
           '<b>Our own sales pace in the stock guard</b>: joins when the first Local Hunting product is listed.',
@@ -37876,7 +37920,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['What makes a run slower', 'Two other runs the same evening took 1:11 and 1:28. The causes, in the order they cost: <b>the reader was between two polls</b> (a reader is a Claude session on the office PC; between two polls it needs a turn of its own, and a job that arrives in that gap waits for it: up to 30 seconds; since 26 December a reader polls for 9 minutes at a time instead of 80 seconds, so the gap comes far less often); <b>a reader was restarting</b> (each reader restarts every 2 hours and is deaf for about 45 seconds); <b>the office PC is short of memory</b> (8 GB, and more than twice that in use), which makes every step of a reader wait on the disk; an AliExpress robot check on the supplier page (a person slides it); a tab that Chrome has put to sleep (two extra steps).'],
           ['When a reader has stopped (27 December)', 'On 26 December at 23:30 an Auto-fill said \u201crunning 7:03\u201d on Terapeak and on the supplier. Both readers had stopped before the press: the Terapeak Chrome had dropped off the Claude link at 22:55 (as it had for 7 hours on 23 December and 4 hours on 25 December), and an AliExpress robot check had waited in the office Chrome since 22:40. Nothing told anyone. <b>Now the page says it.</b> The engine keeps each reader\u2019s last sign of life (a reader asks its queue every 2 seconds) and the reader\u2019s own word when it cannot work. A reader silent for 150 seconds, or one that says its Chrome is not connected, is <b>stopped</b>: a red line at the top of the Auto-fill box names it before any press, with the UK time it began and what to do, and its stage in the progress list reads \u201cstopped\u201d with the same reason instead of \u201crunning\u201d. A robot check is named from the moment the reader first meets it. Everything the other reader and the eBay research can fill is still filled.'],
           ['Which Chrome reads Terapeak (27 December)', 'One Chrome only, named in the Terapeak reader\u2019s instruction file on the office PC: <b>since 27 December 00:32 UK, the Chrome on the remote desktop where eBay is signed in as Hafiza</b> (the owner chose it; it carries the Claude in Chrome extension, signed in to his Claude account). Terapeak is product research inside Seller Hub: any seller account shows the same market, and nothing on that account is changed. Until that night it was a Chrome signed in as Imtiaz, on a computer the owner does not open himself, and it was wrongly written down as \u201cthe remote desktop\u201d: on the night of the outage that sent him to the Azhar remote desktop, whose Chrome has no Claude extension. The red line and the alert now name the computer in words (the engine\u2019s one line <code>HA_TP_WHERE</code>); when the Terapeak Chrome moves, that line and the reader\u2019s instruction file change together.'],
-          ['Who is told', '<b>Management is alerted</b> (the portal bell and the alerts centre), once in 6 hours for each reader: at once, at any hour, when a hunter is waiting on the stopped reader; between 08:00 and 22:00 UK when the reader itself says it cannot work; and from the hourly pulse once a reader has been away an hour (the Hunting dashboard\u2019s red strip then names it too). A robot check rings when it has waited 10 minutes. The first sign of life from the reader ends the outage by itself: no button to press.'],
+          ['Who is told', '<b>Management is alerted</b> (the portal bell and the alerts centre), once in 6 hours for each reader: at once, at any hour, when a hunter is waiting on the stopped reader; between 08:00 and 22:00 UK when the reader itself says it cannot work; and from the hourly pulse once a reader has been away an hour (the small line under the Hunting dashboard\u2019s tiles then names it too, for Management). A robot check rings when it has waited 10 minutes. The first sign of life from the reader ends the outage by itself: no button to press.'],
           ['A robot check and the hunter\u2019s own supplier page', 'A check that came from a background picture search no longer costs a hunt its supplier: the reader opens the supplier page in a new tab and reads it, because AliExpress usually still serves a product page while its search page asks for the slide. Only when that page is refused too does the hunt wait (\u201cwaiting \u00b7 robot check\u201d), and it runs again by itself after the slide. A reader that wrote the listing text from the eBay title because of a check has that hunt\u2019s main supplier marked \u201crobot check\u201d by the engine, never \u201cdone\u201d and never \u201crunning\u201d.'],
           ['After a reader comes back', 'The hunt pasted last is read first. A hunter\u2019s job older than 30 minutes is not read any more (a new press queues a new one), so nobody waits behind an evening\u2019s backlog. The page asks for the stages every 2 seconds in the first 45 seconds, every 4 seconds up to 3 minutes, then every 15 seconds.'],
           ['What only a person can do', 'Open Chrome on the remote desktop where eBay is signed in as Hafiza, with Seller Hub signed in, and leave it open (Terapeak then reconnects by itself within 5 minutes), and slide the AliExpress check in the office Chrome\u2019s tab called \u201cCAPTCHA Verification\u201d. The portal never solves a robot check and never signs in anywhere.'],
@@ -42105,6 +42149,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     try {
       var m = $('mainView'); if (!m) { return; }
       m.style.setProperty('--hi-top', '-' + (parseFloat(getComputedStyle(m).paddingTop) || 0) + 'px');
+      m.querySelectorAll('.hi-ptbl').forEach(function (t) { var th = t.tHead && t.tHead.offsetHeight; if (th) { t.style.setProperty('--hi-headh', th + 'px'); } });
     } catch (e) {}
   }
 
@@ -42251,8 +42296,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var st = d.status || {}, stalls = st.stalls || [], h = '';
     if (none) { return LH.err ? '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 The page could not be read</b><div>' + esc(LH.err) + ' <button type="button" class="minibtn" data-lh="refresh" style="margin-left:8px">Try again</button></div></div>' : ''; }
     var hard = stalls.filter(function (s) { return s && !Number(s.soft) && lhS(s.msg); }), soft = stalls.filter(function (s) { return s && Number(s.soft) && lhS(s.msg); });
-    h += '<div class="hi-row" style="margin-bottom:8px">' + lhInfo('How it works', lhHowHtml(d)) + lhInfo('Rules of this page', lhRulesHtml()) + '</div>';
-    hard.forEach(function (s) { h += '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 A part of this page has stopped</b><div>' + esc(s.msg) + '</div></div>'; });
+    h += '<div class="hi-row" style="margin-bottom:8px">' + lhInfo('How it works', lhHowHtml(d)) + lhInfo('Rules of this page', lhRulesHtml()) +
+      /* 30 Dec 2026 (owner): a part that stopped is one small closed line; its sentence opens on a click */
+      (hard.length ? '<details class="hi-i hi-stallf bad"><summary title="click to read">\u26a0 A part of this page has stopped</summary><div>' + hard.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>' : '') + '</div>';
     soft.forEach(function (s) { h += '<div class="lh-soft">' + esc(s.msg) + '</div>'; });
     var ago = lhAgo(st.last_run), bits = [];
     bits.push(ago ? 'The collector last ran <b>' + esc(ago) + '</b>' : 'The collector has not run yet');
@@ -42356,13 +42402,14 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     h += '<div class="hi-pwrap"><table class="hi-tbl hi-ptbl"><colgroup><col style="width:22%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:16%"><col style="width:17%"><col style="width:6%"><col style="width:10%"></colgroup>' +
       '<thead><tr><th data-nosort="1">Product</th><th data-nosort="1">Their price</th><th data-nosort="1">Sales</th><th data-nosort="1">Market</th><th data-nosort="1">Supplier</th><th data-nosort="1">Cost &amp; profit</th><th data-nosort="1">Score</th><th data-nosort="1">Decide</th></tr></thead><tbody>';
     if (!rows.length) { var w = lhEmptyWords(d); h += '<tr><td colspan="8"><div class="hu-empty">' + esc(w[0]) + '<span>' + esc(w[1]) + '</span></div></td></tr>'; }
-    h += rows.map(lhRowHtml).join('') + '</tbody></table></div>';
+    /* 30 Dec 2026: the opened product stands under its own row, as on the Hunting page (it used to open below the whole table) */
+    h += rows.map(function (r) { return lhRowHtml(r) + (LH.open === String(r.id) ? '<tr class="hi-drow"><td colspan="8" style="padding:0 2px 8px"><div id="lhDetail"></div></td></tr>' : ''); }).join('') + '</tbody></table></div>';
     var pages = Number(d.pages) || 1, page = Number(d.page) || 0;
     if (pages > 1) {
       h += '<div class="lh-pager"><button type="button" class="minibtn" data-lh="page" data-v="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>\u2190 Previous</button><span>Page ' + (page + 1) + ' of ' + pages + ' \u00b7 60 a page</span>' +
         '<button type="button" class="minibtn" data-lh="page" data-v="' + (page + 1) + '"' + (page >= pages - 1 ? ' disabled' : '') + '>Next \u2192</button></div>';
     }
-    return h + '<div id="lhDetail"></div>';
+    return h;
   }
 
   /* ---------- the open product ---------- */
@@ -42458,9 +42505,28 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<button type="button" class="minibtn" style="border-color:var(--gold-a);color:var(--gold-a)" data-lh="yes" data-id="' + id + '">Yes, send it</button>' + no +
       (LH.sendErr ? '<span style="flex:1 1 100%;color:var(--bad)">Not sent: ' + esc(LH.sendErr) + '</span>' : '') + '</div>';
   }
+  /* the demand and the seller, as the Hunting page draws them (the Engine's lhMarketSide) */
+  function lhSideHtml(r) {
+    var b = LH.br[r.id] || {}, s = (b.ans && b.ans.side) || null, pr = r.prime || {}, w = (s && s.win) || {}, c = (s && s.cand) || {}, ds = (s && s.ds) || {}, sp = s && s.seller_profile;
+    var sold = lhN(c.sold) !== null && Number(c.sold) >= 0 ? Number(c.sold) : lhN(pr.sold), pace = Number(w.pace) >= 0 ? Number(w.pace) : null, mon = lhN(pr.pace), age = lhN(pr.age), name = lhS(c.seller) || lhS(pr.seller);
+    function big(v, t) { return '<div><b style="font-size:20px">' + v + '</b><div class="hi-hint" style="margin:0">' + t + '</div></div>'; }
+    function no(v) { return lhN(v) !== null && Number(v) >= 0; }
+    var h = '<div class="hi-card"><div class="k">Demand</div><div style="display:flex;gap:14px;flex-wrap:wrap">' + big(no(w.s15) ? lhInt(w.s15) : '\u2014', 'in 15 days') + big(no(w.s30) ? lhInt(w.s30) : mon !== null ? lhInt(mon) : '\u2014', 'in 30 days') +
+      big(pace !== null ? pace.toFixed(1) : mon !== null ? (mon / 30).toFixed(1) : '\u2014', 'a day') + big(sold === null ? '\u2014' : lhInt(sold), 'sold in all' + (age !== null ? ' \u00b7 ' + lhInt(age) + ' d listed' : '')) + '</div>' +
+      '<div style="margin-top:4px">' + (s ? (w.win ? '<span class="hi-bdg win">Winner</span>' : w.rising ? '<span class="hi-bdg rise">Rising</span>' : '') + '<span class="hi-hint" style="margin:0;display:inline"> ' + (w.basis === 'measured' ? 'measured between two readings' : w.basis === 'counted' ? 'counted: younger than the window' : w.basis === 'average' ? 'an average since it was listed' : 'no sold count read yet') + '</span>' : '<span class="hi-hint" style="margin:0">' + (b.err ? '' : 'More is on its way.') + '</span>') + '</div>' +
+      (Number(c.vars) > 1 || no(c.qty_avail) ? '<div class="hi-hint">' + [Number(c.vars) > 1 ? lhInt(c.vars) + ' options added up' : '', no(c.qty_avail) ? lhInt(c.qty_avail) + ' left in stock' : ''].filter(Boolean).join(' \u00b7 ') + '</div>' : '') + '</div>';
+    var nl = sp ? Math.max(Number(sp.mined_n) || 0, Number(sp.held) || 0) : 0, promise = lhDays(pr.dmin, pr.dmax);
+    h += '<div class="hi-card"><div class="k">The seller</div><div style="font-weight:800;font-size:14px;overflow-wrap:anywhere">' + esc(name || '\u2014') + '</div>' +
+      '<div class="hi-hint" style="margin:2px 0 6px">' + [no(c.seller_score) ? lhInt(c.seller_score) + ' feedback' : s ? 'feedback not read' : '', no(c.seller_fb) ? c.seller_fb + '% positive' : '', lhS(c.brand) ? 'brand: ' + esc(c.brand) : '', Number(c.top_rated) === 1 ? 'Top Rated' : '', promise ? 'promises ' + esc(promise) : ''].filter(Boolean).join(' \u00b7 ') + '</div>' +
+      (s && ds.ds != null ? '<div>' + (ds.big ? '<span class="hi-bdg big">Big seller</span>' : (ds.locked ? '<span class="hi-bdg lock">Locked drop shipper</span>' : '') + '<span class="hi-bdg' + (ds.is ? ' ds' : '') + '">Drop-ship ' + esc(String(ds.ds)) + ' / 100</span>') + '</div>' : '') +
+      (sp && Number(sp.ds_score) >= 0 ? '<div class="hi-signs"><div><b>' + (nl ? lhInt(nl) : '\u2014') + '</b>listings</div><div><b>' + (no(sp.cats) ? lhInt(sp.cats) : '\u2014') + '</b>top categories</div><div><b>' + (no(sp.slow_pct) ? sp.slow_pct + '%' : '\u2014') + '</b>slow delivery</div><div><b>' + esc(String(sp.ds_score)) + '</b>seller score</div></div>' : '') +
+      ((ds.why || []).length ? lhInfo('Why', esc(ds.why.join(' \u00b7 '))) : '') +
+      (name ? '<div class="hi-row" style="margin:8px 0 0"><a class="hi-box sm" href="https://www.ebay.co.uk/usr/' + encodeURIComponent(name) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">eBay shop \u2197</a></div>' : '') + '</div>';
+    return h;
+  }
   function lhDetailHtml(r) {
     var hi = (r.at || {}).hi || {}, sent = r.state === 'sent' || r.state === 'listed', parts = r.parts || [], why = lhS(r.why_not);
-    var h = '<div class="hi-detail" style="--hi-headh:0px"><div class="hi-dstrip"><div class="v"><span>Product</span><b class="tt">' + esc(r.title) + '</b></div>' +
+    var h = '<div class="hi-detail"><div class="hi-dstrip"><div class="v"><span>Product</span><b class="tt">' + esc(r.title) + '</b></div>' +
       '<div class="v"><span>Their price</span><b>' + lhGbp(r.their) + '</b></div><div class="v"><span>Cost delivered</span><b>' + lhGbp(r.cost) + '</b></div>' +
       '<div class="v"><span>We sell at</span><b>' + lhGbp(r.lo) + ' to ' + lhGbp(r.hi) + '</b></div>' +
       '<div class="v"><span>Profit \u00b7 CPC / General</span><b><span style="color:' + lhCol(hi.cpc) + '">' + lhGbp(hi.cpc) + '</span> / <span style="color:' + lhCol(hi.gen) + '">' + lhGbp(hi.gen) + '</span></b></div>' +
@@ -42470,9 +42536,16 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     else if (!lhCan(r) && why && !sent) { h += '<div class="lh-soft" style="margin:8px 0 0"><b style="color:var(--warn)">Approve is closed:</b> ' + esc(why) + '</div>'; }
     if (LH.said[String(r.id)]) { h += '<div class="lh-soft" style="margin:8px 0 0;border-color:var(--bad);color:var(--bad)">' + esc(LH.said[String(r.id)]) + '</div>'; }
     if (lhS(r.note)) { h += '<div class="lh-soft" style="margin:8px 0 0;border-color:rgba(255,159,67,.5);color:var(--warn)">' + esc(r.note) + '</div>'; }
-    h += '<div class="hi-dwrap"><div style="min-width:0">' + lhProofHtml(r) +
-      '<div class="hi-card" style="margin-top:12px"><div class="k">Demand proof \u00b7 the decision brief of the Product Hunt page</div><div id="lhBrMsg"></div><div id="lhBrHost"></div></div>' +
-      '<div class="hi-dgrid" style="margin-top:12px">' + (LH.data && Number(LH.data.fee_view) ? lhLinesHtml(r) : '') + lhLeavesHtml(r) + lhTwinsHtml(r) + lhPassportHtml(r) + lhOthersHtml(r) + '</div></div>' +
+    /* 30 Dec 2026 (owner: "show me here what the Hunting intelligence page shows, with the local supplier's details in the place of
+       AliExpress"): the same order as an opened row there. Photo proof; the profit and the supplier beside the prices, the
+       demand and the seller; then the market data; then the other sellers and suppliers. */
+    var pid = lhS((r.prime || {}).id), surl = lhUrl(r.url), words = lhS((r.prime || {}).title) || lhS(r.title);
+    h += '<div class="hi-row" style="margin:8px 0 0">' + (/^\d{9,15}$/.test(pid) ? '<a class="hi-box sm" href="https://www.ebay.co.uk/itm/' + pid + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open on eBay \u2197</a>' : '') +
+      (surl ? '<a class="hi-box sm" href="' + lhA(surl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Supplier\u2019s page \u2197</a>' : '') +
+      '<a class="hi-box sm" href="https://www.ebay.co.uk/sch/i.html?_nkw=' + encodeURIComponent(words.split(/\s+/).slice(0, 6).join(' ')) + '&LH_Sold=1&LH_Complete=1&LH_PrefLoc=1" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Sold on eBay UK \u2197</a></div>';
+    h += '<div style="margin-top:10px">' + lhProofHtml(r) + '</div>' +
+      '<div class="hi-dwrap"><div class="hi-dgrid"><div class="hi-dcol">' + (LH.data && Number(LH.data.fee_view) ? lhLinesHtml(r) : '') + lhPassportHtml(r) + '</div>' +
+        '<div class="hi-dcol">' + lhLeavesHtml(r) + '<div id="lhSide" class="hi-dcol">' + lhSideHtml(r) + '</div></div></div>' +
       /* the parts of the score sit behind one small box (26 Dec 2026: the product's own facts come first, the points on a click); the box stays open once opened */
       '<div style="min-width:0"><div class="hi-dside"><div class="k"><span>Score</span><span>' + esc(String(lhN(r.score) === null ? '\u2014' : r.score)) + ' / 100</span></div>' +
         '<details class="hi-i" data-lhk="parts"' + (LH.keep.parts ? ' open' : '') + ' style="margin-top:7px"><summary title="click to read">\u24d8 How this score is made</summary><div>' +
@@ -42481,7 +42554,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           return '<div class="hi-part"><div class="k"><span>' + esc(p.label || p.k) + '</span><span>' + pts + ' / ' + max + '</span></div><div class="bar"><i style="width:' + (max > 0 ? Math.max(0, Math.min(100, pts / max * 100)) : 0).toFixed(0) + '%"></i></div><div class="w">' + esc(p.why) + '</div></div>';
         }).join('') : 'The parts of this score did not come with the product.') + '</div></details></div>' +
         '<div class="hi-dside" style="margin-top:12px"><div class="k"><span>After you approve</span></div><div class="lh-flow" style="margin-top:7px"><span' + (sent ? ' class="on"' : '') + '>1 \u00b7 Sent to Hunt approvals</span><i>\u2192</i><span>2 \u00b7 You approve there</span><i>\u2192</i><span>3 \u00b7 Send to listers</span></div>' +
-        '<div class="hi-hint">The hunt arrives filled in: title, eBay link, their price, the supplier\u2019s link, cost, our price, photo, and the supplier\u2019s delivery and returns.</div></div></div></div></div>';
+        '<div class="hi-hint">The hunt arrives filled in: title, eBay link, their price, the supplier\u2019s link, cost, our price, photo, and the supplier\u2019s delivery and returns.</div></div></div></div>' +
+      '<div class="hi-card hi-mkt"><div class="k">Market data \u2014 Terapeak, this listing\u2019s own sales, the competition ' + lhInfo('Where this comes from', 'The same market data as on the Hunting page: Terapeak for the keyword (30 days, 90 days, 2 years), the best seller\u2019s own sales from eBay\u2019s purchase history, where the product is in its life, how crowded the keyword is, and what each way to sell would leave with this supplier\u2019s cost. What is kept shows at once; a reading older than a week is read again while you look. Products that pay are read ahead, day and night.') + '</div><div id="lhBrMsg"></div><div id="lhBrHost"></div></div>' +
+      '<div class="hi-dgrid" style="margin-top:12px">' + lhTwinsHtml(r) + lhOthersHtml(r) + '</div></div>';
     return h;
   }
 
@@ -42494,15 +42569,22 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   function lhBriefDraw(id) {
     var host = $('lhBrHost'), msg = $('lhBrMsg'), b = LH.br[id] || {}, ans = b.ans || null, d = ans && ans.brief;
     if (!host || !msg || LH.open !== String(id)) { return; }
+    var side = $('lhSide'), sr = lhRow(id), sig = b.ans ? JSON.stringify(b.ans.side || null) : b.err ? 'err' : '';
+    if (side && sr && side.getAttribute('data-sig') !== sig) { side.innerHTML = lhSideHtml(sr); side.setAttribute('data-sig', sig); }
     if (!d) {
       host.innerHTML = '';
-      if (b.loading && !b.err) { msg.innerHTML = '<div class="hi-hint" style="margin:0"><span class="spinner" style="width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px"></span>Reading eBay UK and Terapeak for this product. The first reading takes about 10 seconds.</div>'; return; }
+      if (b.loading && !b.err) { msg.innerHTML = '<div class="hi-hint" style="margin:0"><span class="spinner" style="width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px"></span>Fetching the market data of this product. A first reading takes about 10 seconds.</div>'; return; }
       msg.innerHTML = '<div class="hi-hint" style="margin:0;color:var(--warn)">' + (b.err ? 'The decision brief could not be fetched: ' + esc(b.err) + '.' : esc((ans && lhS(ans.note)) || 'eBay could not be read just now.')) +
         ' The rest of this product still works. <button type="button" class="minibtn" data-lh="retry" data-id="' + lhA(id) + '" style="margin-left:6px">Try again</button></div>';
       return;
     }
     if (!window.HB_PANE || typeof window.HB_PANE.draw !== 'function') { msg.innerHTML = '<div class="hi-hint" style="margin:0">The decision brief cannot be drawn on this screen. Open the product on the Product Hunt page to see it.</div>'; return; }
-    msg.innerHTML = b.err ? '<div class="hi-hint" style="margin:0 0 6px;color:var(--warn)">The last reading did not arrive (' + esc(b.err) + '). This is the reading before it.</div>' : (lhBriefWaiting(d) && b.until > Date.now() ? '<div class="hi-hint" style="margin:0 0 6px">More of this brief is on its way and lands here by itself.</div>' : '');
+    var facts = [lhS(ans.keyword) ? 'Keyword read on Terapeak: <b style="color:var(--text)">\u201c' + esc(ans.keyword) + '\u201d</b>' : '', ans.tp_at ? 'Terapeak read ' + esc(lhAgo(ans.tp_at)) : d.tp ? 'Terapeak read earlier' : 'Terapeak not read yet', ans.hist_at ? 'this listing\u2019s own sales read ' + esc(lhAgo(ans.hist_at)) : 'this listing\u2019s own sales not read yet'].filter(Boolean).join(' \u00b7 ');
+    var wait = lhBriefWaiting(d), on = b.until > Date.now();
+    msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0">' + facts + '</div>' + (b.err ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The last look did not answer (' + esc(b.err) + '). This is the reading before it.</div>'
+      : lhS(ans.lane) && (wait || ans.asked) ? '<div class="hi-hint" style="margin:4px 0 0">' + esc(ans.lane) + (d.tp || d.hist ? ' What is shown is the reading kept from before.' : ' This product is in the queue.') + '</div>'
+      : wait && on ? '<div class="hi-hint" style="margin:4px 0 0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>The rest is being read on Terapeak now and lands here by itself, usually inside a minute.</div>'
+      : wait ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The reading did not arrive in five minutes. <button type="button" class="minibtn" data-lh="retry" data-id="' + lhA(id) + '" style="margin-left:6px">Read it again</button></div>' : '');
     try {
       window.HB_PANE.draw(host, d, { period: LH.period, col: LH.col,
         onPeriod: function (p) { LH.period = p; lhBriefDraw(id); },
@@ -42517,7 +42599,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     clearTimeout(LH.brT);
     b.loading = true; b.err = again ? b.err : '';
     lhBriefDraw(id);
-    api('lhBrief', { id: id, sale_pct: LH.pct }).then(function (ans) {
+    api('lhBrief', { id: id, sale_pct: LH.pct, poll: again && b.ans && b.ans.brief ? 1 : 0 }).then(function (ans) {
       if (seq !== b.seq) { return; }
       b.loading = false; b.err = ''; b.ans = ans || {};
     }, function (e) {
@@ -42527,7 +42609,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       if (seq !== b.seq || LH.open !== id || !$('lhBrHost')) { return; }
       if (LH.confirm === id) { lhDetailPaint(); } else { lhBriefDraw(id); }   /* the confirm line waits on this reading */
       var d = b.ans && b.ans.brief;
-      if (d && lhBriefWaiting(d) && Date.now() < b.until) {
+      if (d && lhBriefWaiting(d) && Date.now() < b.until && !lhS(b.ans.lane)) {
         LH.brT = setTimeout(function () { if (LH.open === id && $('lhBrHost')) { lhBriefLoad(id, true); } }, document.hidden ? 20000 : 6000);
       }
     });
@@ -42879,7 +42961,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     var alarm = C ? (Number(C.critical) || 0) + (Number(C.red) || 0) : 0;
     el.innerHTML = LH_TABS.map(function (t) { return '<button type="button" class="hi-box' + (LH.tab === t[0] ? ' on' : '') + '" data-lh="tab" data-v="' + t[0] + '">' + t[1] + (t[0] === 'guard' && alarm ? ' <b style="color:var(--bad)">' + alarm + '</b>' : '') + '</button>'; }).join('');
   }
-  function lhShowDetail() { var el = $('lhDetail'); if (el && el.firstChild) { try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } }
+  function lhShowDetail() { var el = $('lhDetail'), row = el && el.closest('tr') && el.closest('tr').previousElementSibling; if (el && el.firstChild) { try { (row || el).scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } }
   function lhDetailPaint(kept) {
     var el = $('lhDetail'); if (!el) { return; }
     var r = LH.open ? lhRow(LH.open) : null;

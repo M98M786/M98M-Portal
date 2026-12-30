@@ -1131,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261230-0354';
+var BUILD = '20261230-0418';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -18989,7 +18989,7 @@ VIEW_CSS.push(
         for (i = 0; i < l.length; i++) { if (l[i].open) { open[l[i].getAttribute('data-keep')] = 1; } }
         host.classList.add('hb');
         host.innerHTML = '<div class="hb-h">Decision brief <span>' + (d.keyword ? '\u201c' + esc(d.keyword) + '\u201d' : '') + (d.item_id ? ' \u00b7 item ' + esc(d.item_id) : '') + '</span></div>' + hbVerdict(d) +
-          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is being read in the Terapeak Chrome. The charts and their findings land here by themselves.</div></div>') +
+          (d.tp ? hbMarket(d) : '<div class="hb-sec"><h4>The market</h4><div class="hu-hint" style="margin-top:0">Terapeak (30 days, 90 days, 2 years) is not in yet. The charts and their findings land here by themselves.</div></div>') +
           hbHistory(d) + hbLife(d) +
           '<div class="hb-sec"><h4>Ways to sell <span>the profit by CPC, by General and in a sale event, at their price, + \u00a32 and + \u00a33</span></h4>' + hbWays(d) + '</div>' +
           (d.dg && window.DG ? '<div class="hb-sec">' + window.DG.html(d.dg) + '</div>' : '');

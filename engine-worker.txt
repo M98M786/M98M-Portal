@@ -40821,6 +40821,26 @@ function haLaneText(kind, L) {
     ? 'The supplier reader cannot reach the office PC\u2019s Chrome' + since + '. Open Chrome on the office PC; the reader carries on by itself within 5 minutes. Until then no supplier price, image or listing text is filled.'
     : 'The supplier reader on the office PC has not answered' + since + '. The PC may be asleep, or the reader stopped. Until it is back no supplier price, image or listing text is filled.';
 }
+/* 30 Dec 2026 (owner: "this message must not stand so big, and only Management sees it"): the short line every page shows;
+   the full sentence with what to do reaches Management alone */
+function haLaneBrief(L) {
+  if (!L || !L.off) return '';
+  if (L.why === 'limit') return 'New Terapeak readings start again at about 08:00 UK.';
+  return 'New Terapeak readings are on hold for now and start again by themselves.';
+}
+/* the parts that stopped, as the hourly pulse wrote them, with the two reader lanes as they stand this second: a lane that is
+   back leaves at once, and a lane that is down says its present reason (an hour-old "Chrome is not connected" stood on the
+   page while eBay's daily limit was the reason) */
+async function hiStallsNow(env, list) {
+  const out = []; let LN = null; try { LN = await haLanes(env); } catch (e) { LN = null; }
+  for (const s of (Array.isArray(list) ? list : [])) {
+    const k = s && /^lane-(tp|ali)$/.exec(String(s.k || '')), L = k && LN ? LN[k[1]] : null;
+    if (!k || !L) { if (s && s.msg) out.push({ k: s.k, msg: s.msg }); continue; }
+    if (L.off) out.push({ k: s.k, msg: haLaneText(k[1], L), wait: L.why === 'limit' ? 1 : 0 });
+  }
+  if (LN && LN.tp && LN.tp.off && LN.tp.why === 'limit' && !out.some(s => s.k === 'lane-tp')) out.push({ k: 'lane-tp', msg: haLaneText('tp', LN.tp), wait: 1 });
+  return out;
+}
 /* one alert a lane in 6 hours at most. It rings when a hunter is waiting on the lane (any hour: the second shift hunts
    at night), when the reader says it cannot work (08:00 to 22:00 UK), and from the hourly pulse while it stays down */
 async function haLaneRing(env, k, L, text) {
@@ -41041,7 +41061,7 @@ async function hiMarket(env, p, user, who) {
       category: String(c.cat_path || c.category || ''), title: String(c.title || ''), listings: kwRow && Number(kwRow.total_results) > 0 ? String(kwRow.total_results) : '', sale_pct: p && p.sale_pct, sup: supR, seed: id }, user, { tp: tpk, rec: hik });
   } catch (e) { brief = null; note = 'The market data could not be worked just now.'; }
   let lane = '';
-  try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneText('tp', L); } catch (e) { lane = ''; }
+  try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneBrief(L); } catch (e) { lane = ''; }
   brief = hiNoGraphs(brief, user);
   return { item_id: id, keyword: kw, brief, asked, kw_row: kwRow, lane, note, tp_at: brief && brief.tp ? String(brief.tp.at || '') : '', hist_at: brief ? String(brief.hist_at || '') : '' };
 }
@@ -42482,6 +42502,8 @@ async function haItemRead(env, id, run, opt) {
     image: (j.image && j.image.imageUrl) || '',
     url: 'https://www.ebay.co.uk/itm/' + id,
     seller: j.seller && j.seller.username || '',
+    fb: j.seller && j.seller.feedbackScore != null ? Number(j.seller.feedbackScore) : -1, fbp: j.seller && j.seller.feedbackPercentage != null ? Number(j.seller.feedbackPercentage) : -1, top: j.topRatedBuyingExperience === true ? 1 : j.topRatedBuyingExperience === false ? 0 : -1,
+    created: String(j.itemCreationDate || ''),
     brand: /^(unbranded|generic|none|no brand|does not apply|n\/?a)/i.test(String(j.brand || '')) ? '' : String(j.brand || '').slice(0, 60),
     desc: desc.slice(0, 3000),
     /* 26 Dec 2026: the cheapest postage the listing charges (0 = free), null where eBay gave none — "their price" is what the buyer pays */
@@ -44082,35 +44104,90 @@ async function lhDesk(env, p, user) {
   }
   return out;
 }
-/* the decision brief of the Product Hunt page for a Local Hunting product: the same eBay read (6-hour cache), the same
-   Terapeak read (queued once, answered from its cache), the same brief — only the cost is the UK supplier's. */
+/* THE MARKET OF A LOCAL HUNTING PRODUCT (26 Dec 2026; 30 Dec, owner: "show me here the same market data as on the Hunting
+   intelligence page, with the local supplier's details in the place of AliExpress"): the same eBay read, the same Terapeak
+   read, the same brief, demand and seller; only the cost is the UK supplier's. What is kept shows at once: the eBay research
+   three days, Terapeak and the listing's own sales 45 days; a reading older than a week is read again behind it. */
+const LH_FILL_KEEP_S = 3 * 86400;
+async function lhFill(env, item) {
+  const url = 'https://www.ebay.co.uk/itm/' + item;
+  for (const k of ['ha:fill2:' + item, 'lh:fill:' + item]) { try { const c = await env.HOT.get(k); if (c) return JSON.parse(c); } catch (e) { /* the next copy, else eBay */ } }
+  const fill = await haEbayFill(env, url, null, 'local');
+  try { await env.HOT.put('ha:fill2:' + item, JSON.stringify(fill), { expirationTtl: 6 * 3600 }); await env.HOT.put('lh:fill:' + item, JSON.stringify(fill), { expirationTtl: LH_FILL_KEEP_S }); } catch (e) { /* the cache is best-effort */ }
+  return fill;
+}
+/* the demand and the seller, as the Hunting page works them: from its own row of the listing where it holds one, else from what
+   the collector and the eBay research read */
+async function lhMarketSide(env, item, f, fill, rules) {
+  const now = Date.now(), pr = f.prime || {}, fp = (fill && fill.prime) || {}, age = pr.age != null && Number(pr.age) > 0 ? Number(pr.age) : null;
+  const c0 = item ? await env.DB.prepare('SELECT item_id, sold, sold_at, vel7, vel_all, created, seller, seller_score, seller_fb, brand, top_rated, deliv_days, vars, qty_avail FROM hi_candidates WHERE item_id = ?1').bind(item).first().catch(() => null) : null;
+  const sold = Math.max(Number(pr.sold) >= 0 ? Number(pr.sold) : -1, Number(fp.sold) >= 0 ? Number(fp.sold) : -1, c0 && Number(c0.sold) >= 0 ? Number(c0.sold) : -1);
+  const c = Object.assign({ vel7: -1, vel_all: age && sold >= 0 ? sold / age : -1, created: fp.created || (age ? new Date(now - age * 86400000).toISOString() : ''), seller: pr.seller || fp.seller || '', brand: fp.brand || '', deliv_days: pr.dmin != null && Number(pr.dmin) >= 0 ? Number(pr.dmin) : -1, vars: Number(fp.variations) || 0, qty_avail: -1 }, c0 || {}, { sold });
+  if (!(Number(c.seller_score) >= 0)) c.seller_score = fp.fb != null ? Number(fp.fb) : -1;
+  if (!(Number(c.seller_fb) >= 0)) c.seller_fb = fp.fbp != null ? Number(fp.fbp) : -1;
+  if (!(Number(c.top_rated) >= 0)) c.top_rated = fp.top != null ? Number(fp.top) : -1;
+  const sp = c.seller ? await env.DB.prepare('SELECT seller, mined_n, held, cats, slow_pct, deliv_n, ds_score, locked FROM hi_sellers WHERE seller = ?1').bind(c.seller).first().catch(() => null) : null;
+  return { cand: c, win: hiWinner(c, new Date(now).toISOString()), ds: hiDropship(c, null, rules, sp), seller_profile: sp };
+}
 async function lhBrief(env, p, user, who) {
-  await lhSchema(env); await haSchema(env);
+  await lhSchema(env); await haSchema(env); await ensureHiSchema(env);
   const r = await env.DB.prepare('SELECT * FROM lh_products WHERE id = ?1').bind(lhId(p && p.id)).first();
   if (!r) throw new Error('SAY: that product is no longer on the list');
-  const f = lhJson(r.facts), sup = lhSupEff((await lhSupRows(env, [r.supplier]))[r.supplier]);
+  const f = lhJson(r.facts), sup = lhSupEff((await lhSupRows(env, [r.supplier]))[r.supplier]), rules = (await hiRules(env)).general;
   f.stock = Number(r.stock); f.in_stock = Number(r.stock) === 0 ? 0 : 1;
-  const R = lhRulesOf((await hiRules(env)).general), j = lhJudge(f, sup, R, { eye: r.eye, state: r.state });
-  const item = String((f.prime && f.prime.id) || '').replace(/\D/g, ''), url = item ? 'https://www.ebay.co.uk/itm/' + item : '';
+  const j = lhJudge(f, sup, lhRulesOf(rules), { eye: r.eye, state: r.state }), poll = !!(p && p.poll), now = Date.now();
+  const item = String((f.prime && f.prime.id) || '').replace(/\D/g, '');
   let fill = null, note = '';
   if (item) {
-    const ck = 'ha:fill2:' + item;
-    try { const c = await env.HOT.get(ck); if (c) fill = JSON.parse(c); } catch (e) { fill = null; }
-    if (!fill) {
-      try { fill = await haEbayFill(env, url, null, 'local'); try { await env.HOT.put(ck, JSON.stringify(fill), { expirationTtl: 6 * 3600 }); } catch (e) { /* the cache is best-effort */ } }
-      catch (e) { fill = null; note = 'eBay could not be read just now (' + String(e && e.message || e).replace(/^SAY:\s*/, '').slice(0, 120) + '). The demand graphs come when it can.'; }
-    }
+    try { fill = await lhFill(env, item); }
+    catch (e) { fill = null; note = 'eBay could not be read just now (' + String(e && e.message || e).replace(/^SAY:\s*/, '').slice(0, 120) + '). The demand graphs come when it can.'; }
   }
   const title = (f.prime && f.prime.title) || f.title || '';
   const keyword = fill && fill.keyword ? fill.keyword : hiTokens(title).slice(0, 3).join(' ');
   const fields = Object.assign({}, fill && fill.fields ? fill.fields : {}), src = Object.assign({}, fill && fill.src ? fill.src : {});
-  let tp = null;
-  if (fill && keyword) { try { tp = await haTpQueue(env, who, item, keyword, (fill.prime && fill.prime.title) || title); } catch (e) { tp = null; } }
+  const getK = async k => { try { return JSON.parse((await env.HOT.get(k)) || 'null'); } catch (e) { return null; } };
+  let [tp, hik] = await Promise.all([keyword ? getK(haTpKeep(keyword)) : null, item ? getK('ha:hik:' + item) : null]);
+  if (poll && keyword && (!tp || !hik)) { const jc = await haJobCopy(env, haTpKey(keyword).slice(6), item, now); if (!tp && jc.tp) tp = jc.tp; if (!hik && jc.rec) hik = jc.rec; }
+  const young = t => now - (Date.parse(t || '') || 0) < 7 * 86400000;
+  let asked = 0;
+  if (!poll && fill && keyword && !(tp && young(tp.at) && hik && young(hik.seen))) { try { const t2 = await haTpQueue(env, who, item, keyword, (fill.prime && fill.prime.title) || title); if (t2) tp = t2; asked = 1; } catch (e) { asked = 0; } }
   if (tp) { try { const f2 = {}, c2 = {}; await haTerapeakFields(env, tp, f2, c2); for (const k of Object.keys(f2)) fields[k] = f2[k]; for (const k of Object.keys(c2)) src[k] = (c2[k] || []).concat(src[k] || []).slice(0, 12); } catch (e) { /* the boxes stay as eBay filled them */ } }
-  let brief = null;
-  try { brief = await haBrief(env, { keyword, item_id: item, their: String(j.their), their_ship: '', cost: String(j.cost), cost_ship: '', category: f.catpath || '', title: f.title || title /* the title the row's own sum takes its fee category from */, listings: fields['Total Competitors on main keyword'] || '', sale_pct: p && p.sale_pct }, user); }
+  let brief = null, side = null, lane = '';
+  try { brief = await haBrief(env, { keyword, item_id: item, their: String(j.their), their_ship: '', cost: String(j.cost), cost_ship: '', category: f.catpath || '', title: f.title || title /* the title the row's own sum takes its fee category from */, listings: fields['Total Competitors on main keyword'] || '', sale_pct: p && p.sale_pct }, user, { tp, rec: hik }); }
   catch (e) { brief = null; if (!note) note = 'The brief could not be worked just now.'; }
-  return { id: r.id, brief, fill: { fields, src, keyword }, backups: await lhBackups(env, r, 2), note };
+  try { side = await lhMarketSide(env, item, f, fill, rules); } catch (e) { side = null; }
+  try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneBrief(L); } catch (e) { lane = ''; }
+  brief = hiNoGraphs(brief, user);
+  return { id: r.id, brief, side, fill: { fields, src, keyword }, keyword, lane, asked, tp_at: brief && brief.tp ? String(brief.tp.at || '') : '', hist_at: brief ? String(brief.hist_at || '') : '', backups: await lhBackups(env, r, 2), note };
+}
+/* THE MARKET READ AHEAD (30 Dec 2026): every fifth minute one Local Hunting product that pays (shortlisted first, then by score)
+   has its eBay research and its Terapeak read asked for before anyone opens it. One read at a time, inside the background's
+   share of Terapeak's day, and none once 70% of the day's eBay calls are used. A listing read in the last 30 days is left. */
+async function lhAhead(env, opt) {
+  const now = Date.now(), force = !!(opt && opt.force);
+  if (!force && new Date(now).getUTCMinutes() % 5 !== 3) return null;
+  await lhSchema(env); await haSchema(env);
+  const room = await haTpRoom(env); if (room.until || !room.bg_ok) return { tp_day_full: 1 };
+  const L = (await haLanes(env)).tp; if (L && L.off) return { lane_off: 1 };
+  const rs = (await env.DB.prepare("SELECT prime_id, title FROM lh_products WHERE hide = '' AND state IN ('new', 'short') AND pays = 'pays' AND prime_id != '' AND flags NOT LIKE '%|brand|%' ORDER BY CASE WHEN state = 'short' THEN 0 ELSE 1 END, score DESC, best DESC LIMIT 400").all().catch(() => ({ results: [] }))).results || [];
+  const items = [], tt = {}; for (const r of rs) { const id = String(r.prime_id).replace(/\D/g, ''); if (/^\d{9,15}$/.test(id) && !tt[id]) { tt[id] = String(r.title || '') || id; items.push(id); } }
+  if (!items.length) return { none: 1 };
+  const iso = ms => new Date(now - ms).toISOString(), had = {}; let open = 0;
+  for (const x of ((await env.DB.prepare("SELECT ebay_item AS i, status AS s, created_at AS c FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 9000 AND kind = 'tp' AND ebay_item IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(items)).all().catch(() => ({ results: [] }))).results || [])) {
+    if ((x.s === 'pending' || x.s === 'running') && x.c > iso(12 * 3600000)) { had[x.i] = 1; open++; }
+    else if (x.s === 'done' ? x.c > iso(30 * 86400000) : x.c > iso(24 * 3600000)) had[x.i] = 1;
+  }
+  const left = items.filter(i => !had[i]), out = { pays: items.length, left: left.length, open };
+  if (!left.length || open >= 1) return out;
+  const b = await hiBudget(env); if (b.used > b.cap * 0.7) return Object.assign(out, { ebay_day: 1 });
+  const id = left[0], nowIso = new Date(now).toISOString(); let kw = '', bad = '';
+  try { const fill = await lhFill(env, id); kw = String((fill && fill.keyword) || '').toLowerCase().trim(); if (!kw) bad = 'no keyword'; } catch (e) { bad = String(e && e.message || e).slice(0, 160); }
+  /* a listing eBay would not give is noted as a failed read, so tomorrow tries it again and the others go on */
+  const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES ('auto',?1,'',?2,?3,0,'night','f',?4,?5,?6,'',?7,'tp')")
+    .bind(id, kw, tt[id].slice(0, 200), bad ? 'error' : 'pending', nowIso, bad ? nowIso : '', bad).run().catch(() => null);
+  const jid = ins && ins.meta && ins.meta.last_row_id;
+  if (jid && !bad) { try { await env.HOT.put('ha:tpt:' + jid, haRandKey(), { expirationTtl: 24 * 3600 }); } catch (e) { /* the queue gives one */ } }
+  return Object.assign(out, bad ? { failed: 1 } : { queued: 1 });
 }
 /* a person's decision on a product */
 async function lhDecide(env, p, by) {
@@ -44350,7 +44427,10 @@ async function hiBoard(env, p, ctx) {
   /* 24 Dec 2026 (owner: "target the drop shippers, not the huge sellers — 30 sold in 15 days or 60 in 30; present the
      product promptly"): mode 'winners' is every UK listing on that bar from a seller under the Criteria ceiling, shown
      at once — its supplier column says identical / close / title only, or that its picture search is queued. */
-  const mode = p && (p.mode === 'deep' || p.mode === 'fresh' || p.mode === 'winners' || p.mode === 'done') ? p.mode : 'complete';
+  const mode = p && (p.mode === 'deep' || p.mode === 'fresh' || p.mode === 'winners' || p.mode === 'done' || p.mode === 'next') ? p.mode : 'complete';
+  /* mode 'next' (30 Dec 2026, owner: "at the end of the list there is no next page"): the products that have a proven supplier and
+     a profit and wait for their market data, in the order hiFinish takes them (p.ids) */
+  const nextIds = mode === 'next' && Array.isArray(p.ids) ? p.ids.map(x => String(x).replace(/\D/g, '')).filter(Boolean).slice(0, HI_NEXT_MAX) : [];
   /* 30 Dec 2026 (owner: "a date selection: all data reflects that date"): mode 'done' = the finished products (hiFinish) by the
      day they were finished; a day given with the whole board = the listings first read as selling on that day */
   const dayx = p && /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) ? String(p.day) : '', span = dayx ? hiDaySpan(dayx) : null;
@@ -44364,7 +44444,7 @@ async function hiBoard(env, p, ctx) {
      answer needs none. The count of every tracked listing walks the whole table (129,000 rows, about 50,000 more a
      day), so it is kept in hi_meta for twenty minutes for all isolates; the counts that move on a click (shortlisted,
      hunted) and the ones the index answers (sold read, pace measured) are read with the board. */
-  const light = mode === 'winners' || mode === 'done';
+  const light = mode === 'winners' || mode === 'done' || mode === 'next';
   /* 25 Dec 2026 (owner: "make the first load after an engine restart fast too"; a fresh engine took 5.5 s to its first
      answer, 3.8 s of it our own figures and the fleet index, read one statement after another): the keywords, the
      rules and the start-up copy (hiStartFill: the figures and the index in one read of the fast store) are asked for
@@ -44436,6 +44516,7 @@ async function hiBoard(env, p, ctx) {
     /* the plus signs leave the finished day's own index to answer, not the location's (every UK listing) */
     if (mode === 'done') where = "done_at >= ?1 AND done_at < ?2 AND +status != 'ended' AND +location = 'GB' AND +our_match = ''";
     if (mode === 'done') { if (span) binds.push(span[0], span[1]); else binds.push(hiDaySpan(ukYmdAt(Date.now() - 20 * 86400000))[0], '9999'); }
+    else if (mode === 'next') { where = "item_id IN (SELECT value FROM json_each(?1)) AND +status IN ('', 'shortlist', 'hunted') AND +location = 'GB' AND +our_match = '' AND +done_at = ''"; binds.push(JSON.stringify(nextIds)); }
     else if (span && mode === 'complete') { binds.push(span[0], span[1], HI_BOARD_SOLD); where += ' AND sold_first_at >= ?1 AND sold_first_at < ?2 AND sold >= ?3'; }
     if (kwx) { binds.push(kwx); const bk = '?' + binds.length; where += " AND (kw = " + bk + " OR instr(kws, '|' || " + bk + " || '|') > 0)"; }
     qx.split(' ').filter(w => w.length >= 2).slice(0, 5).forEach(w => { binds.push('%' + w + '%'); where += ' AND (lower(title) LIKE ?' + binds.length + ' OR kws LIKE ?' + binds.length + ')'; });
@@ -44449,8 +44530,8 @@ async function hiBoard(env, p, ctx) {
       where += ' AND sold >= 8 AND seller_score < ?' + bBig + ' AND last_seen >= ?' + b30 + ' AND (vel7 >= 1.9 OR (vel7 < 0 AND vel_all >= 1.9) OR created >= ?' + b30 + ')';
     }
     const order = mode === 'done' ? 'ORDER BY done_at DESC' : mode === 'fresh' || mode === 'winners' || span ? 'ORDER BY sold DESC' : mode === 'deep' ? 'ORDER BY sold DESC, score DESC' : 'ORDER BY score DESC, rank';
-    source = (await env.DB.prepare('SELECT ' + HI_BOARD_COLS + ' FROM hi_candidates WHERE ' + where + ' ' + order + ' LIMIT ' + (mode === 'winners' ? 1300 : mode === 'done' || span ? 1000 : 600)).bind(...binds).all().catch(() => ({ results: [] }))).results || [];
-    if (((kwx || qx) && mode !== 'complete') || mode === 'winners' || mode === 'done' || span) {
+    source = (await env.DB.prepare('SELECT ' + HI_BOARD_COLS + ' FROM hi_candidates WHERE ' + where + ' ' + order + ' LIMIT ' + (mode === 'winners' ? 1300 : mode === 'done' || mode === 'next' || span ? 1000 : 600)).bind(...binds).all().catch(() => ({ results: [] }))).results || [];
+    if (((kwx || qx) && mode !== 'complete') || mode === 'winners' || mode === 'done' || mode === 'next' || span) {
       /* their supplier readings join from D1 (the board's reader list covers 30 days of the best rows only) */
       const ids = source.map(c => c.item_id).filter(id => !rdBy[id]);
       /* 25 Dec: the chunks are asked for together (each waited on the one before); a listing's readings all come from
@@ -44491,6 +44572,7 @@ async function hiBoard(env, p, ctx) {
   const waitingHere = rows.filter(r => !r.our_match && !r.complete).length;
   rows = rows.filter(r => !r.our_match && (mode !== 'winners' || ((r.win.win || r.win.rising) && !r.ds.big)));
   if (mode === 'done') rows.sort((a, b) => (a.done_at < b.done_at ? 1 : a.done_at > b.done_at ? -1 : 0));
+  else if (mode === 'next') { const at = {}; nextIds.forEach((id, i) => { at[id] = i; }); rows.sort((a, b) => at[a.item_id] - at[b.item_id]); }
   else if (mode === 'winners') rows.sort((a, b) => (b.win.win - a.win.win) || (b.win.s30 - a.win.s30) || (b.sold - a.sold));
   else if (mode === 'fresh') rows.sort((a, b) => (b.sold - a.sold) || (b.score - a.score));
   else if (mode === 'deep') rows.sort((a, b) => (Math.max(b.vel7, b.vel_all) - Math.max(a.vel7, a.vel_all)) || (b.sold - a.sold));
@@ -44512,7 +44594,8 @@ async function hiBoard(env, p, ctx) {
   /* 26 Dec 2026: the parts that stopped, as the hourly pulse wrote them (hiPulse) — the page shows them in a red strip
      without anyone opening a box; older than three hours they are no longer taken as current */
   let stalls = [];
-  if (!light) { try { const m = await hiMetaGet(env, 'pulse:stalls'); if (m && m.v && Date.now() - Date.parse(m.at) < 3 * 3600000) stalls = (JSON.parse(m.v) || []).map(s => ({ k: s.k, msg: s.msg })); } catch (e) { stalls = []; } }
+  /* 30 Dec 2026: Management and the Ops Head only */
+  if (!light && feeView) { try { const m = await hiMetaGet(env, 'pulse:stalls'); stalls = await hiStallsNow(env, m && m.v && Date.now() - Date.parse(m.at) < 3 * 3600000 ? JSON.parse(m.v) : []); } catch (e) { stalls = []; } }
   const time = light ? null : await env.DB.prepare("SELECT COUNT(*) AS n, AVG(minutes) AS avg_min FROM hi_time WHERE ended_at != '' AND minutes > 0 AND started_at >= ?1").bind(new Date(Date.now() - 30 * 86400000).toISOString()).first().catch(() => null);
   const cut = rows.slice(0, HI_BOARD_ROWS), shown = cut.filter(r => !keepAway(r));
   /* the day's brief, counted on the rows this answer carries: the owner's bar (30 in 15 days or 60 in 30) on a
@@ -45025,6 +45108,8 @@ async function hiApiRound(env, opt) {
   if (!opt) { try { await mkCompNight(env); } catch (e) { /* the round still runs */ } }
   /* 30 Dec 2026: every fifth minute, day and night, the products that pay are finished (hiFinish) */
   if (!opt) { try { await hiFinish(env); } catch (e) { /* the round still runs */ } }
+  /* ... and a minute later one Local Hunting product that pays has its market read ahead (lhAhead) */
+  if (!opt) { try { await lhAhead(env); } catch (e) { /* the round still runs */ } }
   opt = opt || {};
   const a = await aeOn(env); if (!a) return { off: 'no AliExpress account connected' };
   await ensureHiSchema(env);
@@ -45177,7 +45262,7 @@ function hiPayBar(rules) {
   return { min, idea: Number(rules.idea_profit) > 0 ? Math.min(Number(rules.idea_profit), min) : min, ad: Number(rules.ad_cost) || 0, gen: Number(rules.general_rate) >= 0 ? Number(rules.general_rate) : 10,
     up: Math.max(Number(rules.price_up_min) >= 0 ? Number(rules.price_up_min) : 2, Number(rules.price_up_max) >= 0 ? Number(rules.price_up_max) : 3) };
 }
-const HI_FIN_LINKS = 5, HI_FIN_OPEN = 6;
+const HI_FIN_LINKS = 5, HI_FIN_OPEN = 6, HI_NEXT_MAX = 700;
 async function hiFinish(env, opt) {
   const now = Date.now(), force = !!(opt && opt.force), mi = new Date(now).getUTCMinutes();
   if (!force && mi % 5 !== 2) return null;
@@ -45218,7 +45303,7 @@ async function hiFinish(env, opt) {
     else if ((r.s === 'pending' || r.s === 'running') && r.c > iso(12 * 3600000)) { open[r.i] = 1; openKw[String(r.k || '').toLowerCase()] = 1; if (r.d === 'night') nOpen++; }
   }
   const d30 = iso(30 * 86400000), stm = [], out = { twins, waiting: 0, need_links: 0, need_tp: 0, need_hist: 0, done: 0, links: 0, queued: 0, proven: order.length, pays: pays.length }, links = [], jobs = [];
-  const room = await haTpRoom(env), jobRoom = Math.max(0, HI_FIN_OPEN - nOpen);
+  const room = await haTpRoom(env), jobRoom = Math.max(0, HI_FIN_OPEN - nOpen), next = [];
   for (const x of pays) {
     const t = tpAt[x.kw] || '', tpOk = !!x.kw && t >= d30, ex = err[x.id] || null, h = hist[x.id] || (ex && ex.n >= 2 ? ex.t : '');   /* two reads that gave no sales history: the listing has none to give */
     if (!x.linked) { out.need_links++; if (links.length < HI_FIN_LINKS && x.main) links.push(x); }
@@ -45226,7 +45311,7 @@ async function hiFinish(env, opt) {
       const at = [x.proved, t, h].sort().pop();
       stm.push(env.DB.prepare("UPDATE hi_candidates SET done_at = ?2 WHERE item_id = ?1 AND done_at = ''").bind(x.id, at > nowIso ? nowIso : at)); out.done++; continue;
     }
-    out.waiting++; if (!tpOk) out.need_tp++; else if (!h) out.need_hist++;
+    out.waiting++; if (next.length < HI_NEXT_MAX) next.push(x.id); if (!tpOk) out.need_tp++; else if (!h) out.need_hist++;
     if (room.until || open[x.id] || !x.kw || jobs.length >= jobRoom) continue;
     if (!tpOk && (!room.bg_ok || openKw[x.kw])) continue;
     if ((tpOk && h) || (ex && ex.t > iso(24 * 3600000))) continue;   /* a read that failed is tried again after a day */
@@ -45241,6 +45326,8 @@ async function hiFinish(env, opt) {
     if (jid) { try { await env.HOT.put('ha:tpt:' + jid, haRandKey(), { expirationTtl: 24 * 3600 }); } catch (e) { /* the queue gives one */ } }
   }
   await hiMetaSet(env, 'fin:last', JSON.stringify(out));
+  /* who is next, for the end of the finished list; written only when it moved */
+  try { const was = await hiMetaGet(env, 'fin:next'), now2 = JSON.stringify(next); if (!was || was.v !== now2) await hiMetaSet(env, 'fin:next', now2); } catch (e) { /* the list ends with the finished ones */ }
   if (out.done) { HOTMEM.delete('hi:board'); HOTMEM.delete('hi:status'); }
   /* the other sellers of a supplier the photo check confirmed: one search from its own photo, once in a product's life */
   const a = links.length ? await aeOn(env) : null, hold = a ? await hiMetaGet(env, 'ae:hold') : null;
@@ -47069,7 +47156,7 @@ async function mkMarket(env, p, user, who, bg) {
     } catch (e) { brief = null; if (!note) note = 'The brief could not be worked just now.'; }
   }
   let lane = '';
-  try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneText('tp', L); } catch (e) { lane = ''; }
+  try { const L = (await haLanes(env)).tp; if (L && L.off) lane = haLaneBrief(L); } catch (e) { lane = ''; }
   return { item_id: id, ours: { id, account: String(our.account || ''), title: String(our.title || ''), price: Number(our.price) || 0, image: String(our.image || '') },
     comp, others: standin ? [] : (data.others || []), keyword, total: data.total || 0, similar: data.similar || 0, found_at: foundAt, picked_by: pickedBy ? 1 : 0, unsearched: data.unsearched ? 1 : 0,
     standin, queued, way: String(data.way || (data.comp ? 'title' : '')), looked: Number(data.looked) || 0, photos: Number(data.photos) || 0, brief, lane, note };
@@ -59503,6 +59590,13 @@ const ROUTES = {
   hiDone: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
+      if (p.part === 'next') {
+        const m = await hiMetaGet(ctx.env, 'fin:next'); let ids = []; try { ids = JSON.parse((m && m.v) || '[]'); } catch (e) { ids = []; }
+        if (!Array.isArray(ids) || !ids.length) return { rows: [], n: 0, at: (m && m.at) || '' };
+        const nb = await hiBoard(ctx.env, { preset: p.preset, mode: 'next', ids }, ctx);
+        /* a violation risk is no suggestion, and a row the photos no longer prove carries no profit */
+        return { rows: nb.rows.filter(r => r.sc && r.sc.proven && !(r.sc.viol && r.sc.viol.lvl === 'high')), n: ids.length, at: (m && m.at) || '', took: nb.took };
+      }
       const [b, state] = await Promise.all([hiBoard(ctx.env, { preset: p.preset, mode: 'done', day: p.day, q: p.q }, ctx), hiDoneState(ctx.env)]);
       const room = await haTpRoom(ctx.env);
       return { rows: b.rows, brief: b.brief, rules: b.rules, preset: b.preset, ctx: b.ctx, at: b.at, took: b.took, fee_view: b.fee_view, day: b.day, days: b.days, state, tp: { until: room.until, used: room.used } };
@@ -59549,7 +59643,10 @@ const ROUTES = {
   hiStatus: {
     auth: 'any', fn: async (p, ctx) => {
       if (!ctx.user.super && HI_ROLES.indexOf(ctx.user.role) < 0) throw new AuthError('auth');
-      return Object.assign({}, await hiStatus(ctx.env), { mgmt_view: (await hiMgmtView(ctx)) ? 1 : 0 });
+      const s = await hiStatus(ctx.env);
+      /* 30 Dec 2026: what stopped is Management's to read; the lanes are said as they stand now */
+      const stalls = hiFeeView(ctx.user) ? { at: s.stalls ? s.stalls.at : '', list: await hiStallsNow(ctx.env, s.stalls ? s.stalls.list : []) } : null;
+      return Object.assign({}, s, { stalls, mgmt_view: (await hiMgmtView(ctx)) ? 1 : 0 });
     },
   },
   /* demand building: the young listings already selling, grouped by what they are */
@@ -59811,6 +59908,7 @@ const ROUTES = {
       const fns = { hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiApiRound: env => hiApiRound(env, { n: Math.max(1, Math.min(4, Number(p.n) || 2)), force: true }),
         hiMktNight: env => hiMktNight(env, { force: true, rebuild: !!p.rebuild, n: Math.max(1, Math.min(8, Number(p.n) || 3)) }),
         hiFinish: env => hiFinish(env, { force: true }),
+        lhAhead: env => lhAhead(env, { force: true }),
         mkCompNight: env => mkCompNight(env, { force: true, n: Math.max(1, Math.min(6, Number(p.n) || 2)) }) };
       if (!fns[job]) throw new Error('SAY: job must be hiScan, hiTrack, hiTrackMore, hiSellerProfiles, hiOutcomes, hiSeed, hiMineSellers, hiMineKeywords, hiBulkProbe, hiMktNight, mkCompNight, hiFinish or hiApiRound');
       const r = await fns[job](ctx.env);

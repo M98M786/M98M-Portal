@@ -7275,7 +7275,7 @@ function run(argv) {
     const pageJ = rdFile('frontend/view-huntIntel.js');
     t('hunting page: a row shows the profit at our price at both ends of the band with one verdict, the fee category\u2019s source when eBay gave none, the growth of the day, and a stopped part in a red strip; the detail re-works the sum in the Tools calculator at our price and asks for equality to the penny',
       pageJ.indexOf("function hiPaysBadge(sc) {") >= 0 && pageJ.indexOf("'<span class=\"c\">we sell at</span><span class=\"p\">' + hiGbp(px.lo) + '</span><span class=\"p\">' + hiGbp(px.hi) + '</span>'") >= 0 &&
-      pageJ.indexOf("if (sc.cat_by && sc.cat_by !== 'eBay category')") >= 0 && pageJ.indexOf('function hiGrowthHtml(s) {') >= 0 && pageJ.indexOf('<div class="hi-stall">') >= 0 &&
+      pageJ.indexOf("if (sc.cat_by && sc.cat_by !== 'eBay category')") >= 0 && pageJ.indexOf('function hiGrowthHtml(s) {') >= 0 && pageJ.indexOf('<details class="hi-i hi-stallf') >= 0 &&
       pageJ.indexOf('var mine = OC.sum(S, cat, sc.cost, sc.ad_cost, 0), mineG = OC.sum(S, cat, sc.cost, 0, gr);') >= 0 && pageJ.indexOf('r2(mine.actual) === Number(sc.p_cpc) && r2(mineG.actual) === Number(sc.p_gen)') >= 0 &&
       pageJ.indexOf("['price_up_min', 'Our price: their price + \u00a3 (from)'], ['price_up_max', 'Our price: their price + \u00a3 (to)']") >= 0 &&
       /* one box for what can be hunted now: proven, pays at our price, no violation flag, not decided, not ours */

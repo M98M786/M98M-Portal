@@ -119,6 +119,7 @@
     '.hi-cap{font-size:11px;color:var(--text-2);font-weight:700;margin-top:3px}.hi-cap b{color:var(--text)}' +
     '.hi-mb{border:1px dashed var(--gold-line);border-radius:8px;padding:4px 7px;margin-top:4px}.hi-mb .t{font-size:10px;line-height:1.3;color:var(--text-3);font-weight:800;margin-bottom:2px}' +
     '.hi-mkt{margin-top:10px}.hi-mkt .hb{margin-top:8px}' +
+    '.hi-toptiles{margin:0 0 12px}.hi-toptiles .hi-tiles{margin-bottom:0}details.hi-stallf{margin-top:8px}details.hi-stallf.bad>summary{color:var(--bad);border-color:rgba(239,68,68,.45)}' +
     /* 26 Dec 2026: the profit at both ends of our price band, side by side; the day's growth beside a figure; a stopped part */
     '.hi-lad{display:grid;grid-template-columns:auto 1fr 1fr;gap:1px 6px;font-size:11.5px;line-height:1.5;align-items:baseline;margin-top:2px}.hi-lad span{color:var(--text-3);font-weight:700;text-align:left}.hi-lad .c{font-size:10px}.hi-lad .p{text-align:right;font-size:10.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.hi-lad .l.on{color:var(--gold-a)}' +
     '.hi-up{display:inline-block;margin-left:7px;font-style:normal;font-size:10.5px;font-weight:800;color:var(--ok);vertical-align:middle}' +
@@ -311,7 +312,10 @@
       hiPin();
       /* 22 Dec (owner: "the page starts with the data"): the list comes first, the summary tiles sit under it.
          24 Dec: one line of the day's figures sits above the list; each figure is a click into that view. */
+      /* 30 Dec 2026 (owner: "show this on top, and to Management only"): the figures of the machine are the first thing Management
+         and the Ops Head see; nobody else is shown them. The growth and status boxes stay under the list. */
       pane.innerHTML =
+        (hiFeeView() ? '<div id="hiTiles" class="hi-toptiles"></div>' : '') +
         '<div class="hi-brief" id="hiBrief"></div>' +
         '<div class="hi-live" id="hiLive"></div>' +
         '<div class="card enter d2"><div class="bd" style="padding-top:12px">' +
@@ -321,16 +325,17 @@
             '<details class="hi-i" id="hiRulesFold" style="margin-left:6px"><summary title="the rules this page runs on \u2014 click to read">\u24d8 Rules of this page</summary><div id="hiRulesBox"></div></details></div>' +
           '<div id="hiBody"><div class="spinner"></div></div>' +
         '</div></div>' +
-        '<div id="hiTiles" style="margin-top:14px"></div>';
+        '<div id="hiFolds" style="margin-top:14px"></div>';
       pane.querySelectorAll('[data-preset]').forEach(function (b) {
-        b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; hiLoad(false); };
+        b.onclick = function () { HI.preset = b.getAttribute('data-preset'); pane.querySelectorAll('[data-preset]').forEach(function (x) { x.classList.toggle('on', x === b); }); HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; hiLoad(false); };
       });
       hiPaintRulesBox();
+      hiPaintTiles();
       if (HI.data) { hiPaintAll(); }   /* instant from memory, then refreshed */
       hiLoad(false);
       hiAutoStart();
     },
-    refresh: function () { HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.viol = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'viol', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
+    refresh: function () { HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; HI.sellers = null; HI.demand = null; HI.proof = null; HI.viol = null; HI.seasons = {}; hiLoad(true); if (['fresh', 'viol', 'seasons', 'sellers', 'proof'].indexOf(HI.tab) >= 0) hiPaintBody(); }
   };
 
   VIEWS.huntIntel = {
@@ -399,7 +404,7 @@
      data, a profit) are the list the page opens on; a day given = that UK day alone */
   function hiLoadDone(force) {
     var preset = HI.preset, day = HI.day || '', key = preset + '|' + day;
-    if (!force && HI.done && HI.doneKey === key && Date.now() - (HI.doneAt || 0) < 120000) return null;
+    if (!force && HI.done && HI.doneKey === key && Date.now() - (HI.doneAt || 0) < 120000) { hiLoadNext(false); return null; }
     if (!force && (!HI.done || HI.doneKey !== key) && typeof cacheRead === 'function') { var had = cacheRead('hiDone', { preset: preset, day: day }); HI.done = had && had.rows ? had : (HI.doneKey === key ? HI.done : null); HI.doneKey = key; HI.doneAt = 0; }
     HI.doneErr = '';
     return api('hiDone', { preset: preset, day: day }).then(function (d) {
@@ -409,7 +414,28 @@
       if (typeof cacheWrite === 'function') { try { cacheWrite('hiDone', { preset: preset, day: day }, d); } catch (e) {} }
       hiPaintBrief(); hiPaintTabs();
       if (!same && HI.tab === 'opps' && HI.view === 'done' && $('hiBody')) { HI.painted = 'opps'; hiPaintOpps($('hiBody')); }
+      hiLoadNext(force);
     }).catch(function (e) { HI.doneErr = e.message; if (HI.tab === 'opps' && HI.view === 'done' && !HI.done && $('hiBody')) hiPaintOpps($('hiBody')); });
+  }
+  /* 30 Dec 2026 (owner: "at the end there is no next page"): after the finished products the list goes on with the ones next in line:
+     a proven supplier and a profit, only their market data still to come. Asked for once the finished ones are on screen. */
+  function hiLoadNext(force) {
+    if (HI.day || HI.nextBusy) return;
+    var preset = HI.preset;
+    if (!force && HI.next && HI.nextPreset === preset && Date.now() - HI.nextAt < 300000) return;
+    HI.nextBusy = 1;
+    api('hiDone', { preset: preset, part: 'next' }).then(function (d) {
+      HI.nextBusy = 0;
+      if (preset !== HI.preset) return;
+      var same = !!(HI.next && HI.nextPreset === preset && JSON.stringify(HI.next.rows) === JSON.stringify(d.rows));
+      HI.next = { rows: (d && d.rows) || [], n: Number(d && d.n) || 0 }; HI.nextPreset = preset; HI.nextAt = Date.now(); HI.nextErr = '';
+      if (!same && HI.tab === 'opps' && HI.view === 'done' && !HI.day && $('hiBody')) { HI.painted = 'opps'; hiPaintOpps($('hiBody')); }
+    }, function (e) { HI.nextBusy = 0; HI.nextErr = hiS(e && e.message) || 'no answer'; });
+  }
+  function hiNextRows() {
+    if (HI.view !== 'done' || HI.day || !HI.next || HI.nextPreset !== HI.preset) return [];
+    var on = {}; ((HI.done || {}).rows || []).forEach(function (r) { on[r.item_id] = 1; });
+    return HI.next.rows.filter(function (r) { return !on[r.item_id]; });
   }
   /* the view on screen has its own answer already (it does not wait for the whole board) */
   function hiOwnView() { return (HI.view === 'win' && !!HI.win) || HI.view === 'done'; }
@@ -480,10 +506,8 @@
     if (!HI.data && !HI.win) { el.innerHTML = ''; return; }
     var has = !!HI.data;
     var stat = function (cls, n, label, go, tip, plus) { return '<div class="hi-stat ' + cls + (go ? ' go' : '') + '"' + (go ? ' data-go="' + go + '"' : '') + (tip ? ' title="' + hiA(tip) + '"' : '') + '><b>' + n + (plus > 0 ? '<i class="hi-up" title="in the last 24 hours">+' + hiInt(plus) + ' in 24 h</i>' : '') + '</b>' + label + '</div>'; };
-    var up = hiUp(), stalls = d.stalls || [];
+    var up = hiUp();
     el.innerHTML =
-      /* 26 Dec 2026: a part that stopped is said here, in plain words with what to do — nobody has to open a box to learn it */
-      (stalls.length ? '<div class="hi-stall"><b>\u26A0 ' + (stalls.length === 1 ? 'One part has stopped' : stalls.length + ' parts have stopped') + '</b>' + stalls.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div>' : '') +
       stat('gold', has ? hiInt((d.rows || []).filter(hiReady).length) : '\u2026', 'ready to hunt', 'ready', 'identical supplier proven, \u00a3' + hiMinProfit() + '+ actual profit at our price, no violation flag, not hunted or skipped yet \u2014 best profit at the lower price first') +
       stat('ok', w ? hiInt(w.winners) : '\u2026', 'drop-ship winners', 'win', (b.win15 || (w || {}).win15 || 30) + ' sold in 15 days or ' + (b.win30 || (w || {}).win30 || 60) + ' in 30, from sellers under the big-store ceiling') +
       stat('warn', w ? hiInt(w.rising) : '\u2026', 'rising', 'rising', 'listed under 30 days ago and already on the winning pace') +
@@ -556,7 +580,7 @@
         hiInfo('What this is', 'Terapeak and the listing\u2019s own sales history are read ahead for the Opportunities rows, then for the competitors already found for our own listings, then for the rest of what sells, so the market data under a row shows at once. A market read in the last three days is not read again. It costs no eBay call; the reads run on the Claude plan signed in on the office PC, like every Terapeak read.') +
         (hiCan(HI_MGMT) ? '<div style="margin-top:5px"><span class="lab" style="margin-right:6px">Listings a night</span>' + [0, 60, 150, 300, 600].map(function (n) { return '<button type="button" class="hi-box' + (Number(s.night.set) === n ? ' on' : '') + '" data-night="' + n + '">' + (n === 0 ? 'Off' : n) + '</button>'; }).join('') + '</div>' : '')) : '') +
       (s.bulk ? li('eBay\u2019s read of twenty listings in one call:', (s.bulk.ok ? 'answered ' + hiInt(s.bulk.items) + ' of ' + hiInt(s.bulk.asked) + ' listings, ' + hiInt(s.bulk.with_sold) + ' with a sold count' : 'refused' + (s.bulk.status ? ' (' + esc(String(s.bulk.status)) + ')' : '') + ': ' + esc(s.bulk.error || '')) + ' \u00b7 asked ' + esc(hiAgo(s.bulk.at))) : '') +
-      li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) +
+      (hiFeeView() ? li('Stopped parts:', s.stalls && (s.stalls.list || []).length ? s.stalls.list.map(function (x) { return esc(x.msg); }).join(' \u00b7 ') : 'none' + (s.stalls && s.stalls.at ? ' (checked ' + esc(hiAgo(s.stalls.at)) + ')' : '')) : '') +
       li('eBay fee page:', s.fees ? 'compared ' + esc(hiAgo(s.fees.at)) + ' \u2014 ' + esc(s.fees.note) : 'no comparison filed yet') + '</ul>';
   }
   function hiClock(iso) { var t = Date.parse(iso); return isFinite(t) ? new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : ''; }
@@ -652,11 +676,14 @@
   }
 
   function hiPaintTiles() {
-    if (!HI.data) { setHTML('hiTiles', ''); return; }
+    if (!$('hiBody')) return;
+    hiPaintFolds();
+    if (!hiFeeView() || !$('hiTiles')) return;
+    if (!HI.data) { setHTML('hiTiles', '<div class="hi-tiles">' + ['UK listings tracked', 'Identical supplier proven', 'Waiting for the picture search', 'Shortlisted \u00b7 hunted', 'Keywords', 'eBay calls today', 'AliExpress reader'].map(function (k) { return '<div class="hi-tile"><span class="k">' + k + '</span><b>\u2026</b><span class="s">&nbsp;</span></div>'; }).join('') + '</div>'); return; }
     var d = HI.data || {}, c = d.counts || {}, b = d.budget || {}, kws = d.keywords || [], br = d.brief || {};
     var active = kws.filter(function (k) { return Number(k.active) === 1; }).length;
-    var pl = d.pipeline || {}, open = ($('hiStatusFold') && $('hiStatusFold').open) || ($('hiGrowthFold') && $('hiGrowthFold').open);
-    if (open) return;   /* an open status box is not redrawn under the reader */
+    var pl = d.pipeline || {};
+    var stOpen = !!document.querySelector('#hiTiles .hi-stallf[open]');
     setHTML('hiTiles', '<div class="hi-tiles">' +
       '<div class="hi-tile gold"><span class="k">UK listings tracked</span><b>' + hiInt(c.n) + '</b><span class="s">' + hiInt(c.read_n) + ' with a sold count \u00b7 ' + hiInt(c.ours) + ' ours (hidden)</span></div>' +
       '<div class="hi-tile ok"><span class="k">Identical supplier proven</span><b>' + hiInt(br.identical) + '</b><span class="s">of the ' + hiInt(br.rows) + ' shown \u00b7 ' + hiInt(Number(c.selling) > 0 ? c.selling : br.rows) + ' sell in all</span></div>' +
@@ -665,7 +692,19 @@
       '<div class="hi-tile"><span class="k">Keywords</span><b>' + active + '</b><span class="s">' + (kws.length - active) + ' paused</span></div>' +
       '<div class="hi-tile' + (b.used >= b.cap ? ' bad' : '') + '"><span class="k">eBay calls today</span><b>' + hiInt(b.used) + '<span style="font-size:12px;color:var(--text-3)"> / ' + hiInt(b.cap) + '</span></b><span class="s">since ' + esc(b.start ? hiClock(new Date(b.start).toISOString()) : '08:00') + ' UK, when eBay\u2019s day turns</span></div>' +
       '<div class="hi-tile' + (d.reader ? '' : ' warn') + '"><span class="k">AliExpress reader</span><b style="font-size:14px;margin-top:8px">' + (d.reader ? esc(hiAgo(d.reader.at)) : 'not yet') + '</b><span class="s"></span></div>' +
-      '</div><details class="hi-fold" id="hiGrowthFold"><summary>Growth, day by day \u2014 new selling products, suppliers proven, products that pay</summary><div id="hiGrowthBody"></div></details>' +
+      '</div>' + hiStallHtml(d.stalls));
+    if (stOpen) { var so = document.querySelector('#hiTiles .hi-stallf'); if (so) so.open = true; }
+  }
+  /* a part that stopped: one small closed line under the tiles, Management and the Ops Head only; the sentence with what to do opens on a click */
+  function hiStallHtml(list) {
+    list = (list || []).filter(function (s) { return s && s.msg; });
+    if (!list.length) return '';
+    var hard = list.filter(function (s) { return !s.wait; }).length;
+    return '<details class="hi-i hi-stallf' + (hard ? ' bad' : '') + '"><summary title="click to read">' + (hard ? '\u26A0 ' + (hard === 1 ? 'One part has stopped' : hard + ' parts have stopped') : 'Terapeak opens again at about 08:00 UK') + '</summary><div>' + list.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>';
+  }
+  function hiPaintFolds() {
+    if (!$('hiFolds') || $('hiStatusFold')) return;   /* drawn once: an open box is not redrawn under the reader */
+    setHTML('hiFolds', '<details class="hi-fold" id="hiGrowthFold"><summary>Growth, day by day \u2014 new selling products, suppliers proven, products that pay</summary><div id="hiGrowthBody"></div></details>' +
       '<details class="hi-fold" id="hiStatusFold"><summary>Research status \u2014 what ran today, how often each part runs</summary><div id="hiStatusBody"></div></details>');
     hiStatusBind();
     hiGrowthBind();
@@ -942,11 +981,11 @@
     return d === hiDayBack(0) ? ['Today', txt] : d === hiDayBack(1) ? ['Yesterday', txt] : [txt || 'No date', ''];
   }
   /* the day a product came to this page: finished, else the day its sold count was first read */
-  function hiDoneDay(r) { return hiUkDay(r.done_at); }
+  function hiDoneDay(r) { return r.done_at ? hiUkDay(r.done_at) : '0'; }   /* '0' = next in line: under every day */
   function hiCameDay(r) { return hiUkDay(r.sold_first_at || r.first_seen); }
   function hiByDay(rows, day) { return rows.map(function (r, i) { return { r: r, i: i, d: day(r) }; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : a.i - b.i; }).map(function (x) { return x.r; }); }
   function hiDayRow(d, whole, list, opts) {
-    var nm = hiDayName(d), here = list.filter(function (r) { return opts.day(r) === d; }).length;
+    var nm = d === '0' ? ['Next in line', 'a proven supplier and a profit; the market data is still to come'] : hiDayName(d), here = list.filter(function (r) { return opts.day(r) === d; }).length;
     return '<tr class="hi-day"><td colspan="' + HI_COLS.length + '"><div class="d"><b>' + esc(nm[0]) + '</b>' + (nm[1] ? '<span>' + esc(nm[1]) + '</span>' : '') + '<span>' + hiInt(here) + ' product(s)' + (whole != null && whole > here ? ' of ' + hiInt(whole) + ' that day' : '') + '</span></div></td></tr>';
   }
   /* one table of listings: sorted by the list's own choice, the first `limit` drawn, a "show more" under it */
@@ -1066,7 +1105,7 @@
   function hiTheir(r) { var px = r && r.sc && r.sc.px; if (px && px.their > 0) return Number(px.their); var p = Number(r && r.price) || 0, s = Number(r && r.ship_cost); return Math.round((p + (s > 0 ? s : 0)) * 100) / 100; }
   function hiReady(r) { return !!(r && r.sc && r.sc.proven && (r.sc.pays === 'lo' || r.sc.pays === 'hi') && !r.sc.viol && r.status !== 'hunted' && r.status !== 'skip' && !r.our_match); }
   function hiCare(r) { return !!(r && r.sc && r.sc.viol && r.sc.viol.lvl !== 'high'); }
-  function hiViewAll() { var a = (HI.view === 'win' ? HI.win : HI.view === 'done' ? HI.done : HI.data) || {}; a = a.rows || []; return HI.day && HI.view === 'win' ? a.filter(function (r) { return hiCameDay(r) === HI.day; }) : a; }
+  function hiViewAll() { var a = (HI.view === 'win' ? HI.win : HI.view === 'done' ? HI.done : HI.data) || {}; a = a.rows || []; if (HI.view === 'done') { var nx = hiNextRows(); if (nx.length) a = a.concat(nx); } return HI.day && HI.view === 'win' ? a.filter(function (r) { return hiCameDay(r) === HI.day; }) : a; }
   function hiViewRows() { var on = !!HI.f.c.risk; return hiViewAll().filter(function (r) { return hiRisk(r) === on; }); }
   function hiRiskN() { return hiViewAll().filter(hiRisk).length; }
   /* the day boxes: All days, Today, Yesterday and the five before, and any other date; the counts are the engine's own */
@@ -1110,7 +1149,7 @@
         '<button class="hi-box' + (HI.view === 'win' ? ' on' : '') + '" data-view="win" title="30 sold in 15 days or 60 in 30, or young and on that pace \u00b7 sellers under ' + hiInt(big) + ' feedback">Drop-ship winners' + (wn != null ? ' <b>' + hiInt(wn) + '</b>' : '') + '</button>' +
         '<button class="hi-box' + (all ? ' on' : '') + '" data-view="all" title="every UK listing with ' + bs + '+ sold that is not ours: the proven ones first, then by how they sell">All selling products <b id="hiAllN">' + (has ? hiInt((d.rows || []).filter(notRisk).length) : '\u2026') + '</b></button>' +
         '<input class="hi-in" id="hiQ" placeholder="' + (all ? 'search all ' + hiInt((d.counts || {}).n) + ' UK listings, or type a new keyword' : 'find in this list, or type a new keyword') + '" value="' + hiA(f.q) + '" style="margin-left:auto;min-width:260px;flex:0 1 340px"></div>' + hiDayBar() + hiRejLine() +
-      (fin && HI.done && (Number(ds.waiting) > 0 || (dn.tp || {}).until) ? '<div class="hi-hint" style="margin:0 0 8px">' + (Number(ds.waiting) > 0 ? '<b style="color:var(--text)">' + hiInt(ds.waiting) + '</b> more have a proven supplier and a profit and wait for their market data. ' : '') + ((dn.tp || {}).until ? 'eBay has closed Terapeak for today; it opens again at about 08:00 UK and they are finished then.' : '') + '</div>' : '') +
+      (fin && HI.done && Number(ds.waiting) > 0 ? '<div class="hi-hint" style="margin:0 0 8px"><b style="color:var(--text)">' + hiInt(ds.waiting) + '</b> more have a proven supplier and a profit and wait for their market data' + (HI.day ? '. Press \u201cAll days\u201d to see them at the end of the list.' : '; they stand under the finished ones, as \u201cNext in line\u201d.') + ((dn.tp || {}).until ? ' New Terapeak readings start again at about 08:00 UK.' : '') + '</div>' : '') +
       '<div class="hi-row"><span class="lab">Status</span>' + hiBoxes([
         ['all', 'All', rows.length], ['open', 'Undecided', cnt(function (r) { return r.status !== 'skip' && r.status !== 'hunted'; })],
         ['shortlist', 'Shortlisted', cnt(function (r) { return r.status === 'shortlist'; })],
@@ -1139,7 +1178,7 @@
           '<button class="btn-gold" id="hiResearch" style="margin-left:auto">Research \u201c' + esc(qNow) + '\u201d on eBay now</button>') + '</div>';
     }
     var foot = hiInfo('How to read this list', fin
-      ? 'A product is <b>finished</b> when it has a supplier proven to be the same product that delivers free or by Choice, up to three AliExpress links, its market data (Terapeak and the listing\u2019s own sales) and an actual profit of ' + hiGbp(hiIdeaProfit()) + ' or more at our price. It stands under the UK day it was finished, the newest first. Its supplier is read again every three days, its market data every week. The same product from another seller is not counted again.'
+      ? 'A product is <b>finished</b> when it has a supplier proven to be the same product that delivers free or by Choice, up to three AliExpress links, its market data (Terapeak and the listing\u2019s own sales) and an actual profit of ' + hiGbp(hiIdeaProfit()) + ' or more at our price. It stands under the UK day it was finished, the newest first. Its supplier is read again every three days, its market data every week. The same product from another seller is not counted again. Finishing began on 28 Dec 2026, so no earlier day exists. Under the finished products stand the ones <b>next in line</b>: a proven supplier and a profit, and only their market data still to come.'
       : all
       ? 'Every UK listing that sells (' + bs + '+ sold on eBay\u2019s own counter, every option added up), never a product we list or have hunted. Rows with a proven identical supplier come first, best score first; the rest follow by how they sell. A row without a proven supplier shows no cost and no profit \u2014 only what the supplier may cost at most. ' + hiInt((d.pipeline || {}).waiting) + ' selling listings are queued for their AliExpress search by picture.'
       : 'UK listings that sold <b>30+ in 15 days or 60+ in 30</b> (or are young and on that pace: Rising), from sellers under ' + hiInt(big) + ' feedback, any category, never a product we list. \u201c15 / 30 days\u201d is <b>counted</b> (the listing is younger than the window), <b>measured</b> (between two readings of eBay\u2019s sold counter) or an <b>average</b> since it was listed until the second reading lands. A winner\u2019s AliExpress search by picture runs first in the queue.');
@@ -1153,10 +1192,13 @@
     else if (!rows.length) h += '<div class="hu-empty">No listing is on the bar yet.<span>Winners appear here as their sold counts are read. \u201cAll selling products\u201d shows every listing that sells meanwhile.</span></div>';
     else if (!list.length) h += '<div class="hi-hint">Nothing matches these boxes \u2014 ' + rows.length + ' listing(s) in this view. Press \u201cClear all\u201d.</div>';
     else { var dN = ((dn.days || (HI.win || {}).days || d.days || {})[fin ? 'done' : 'came']) || {}, plain = !(all && (sr || f.kw)); h += hiProdTable(fin ? 'done' : all ? 'opps' : 'win', list, { limit: HI_N, max: 1000, day: plain ? (fin ? hiDoneDay : hiCameDay) : null, dayN: HI.view === 'win' || Object.keys(f.c).length || f.score || f.status !== 'all' || qNow ? null : function (x) { return dN[x] == null ? null : dN[x]; } }); }
+    /* the end of a list says so and leads on */
+    if (fin && HI.done && list.length <= HI_N) h += '<div class="hi-row hi-end"><span class="hi-hint" style="margin:0">' + (HI.nextBusy && !HI.day ? 'The products next in line are on their way.' : HI.nextErr && !HI.day && !HI.next ? 'The products next in line could not load.' : 'This is the end of the list.') + ' Go on with</span>' +
+      (HI.day ? '<button class="hi-box sm" data-day="">All days</button>' : '') + '<button class="hi-box sm" data-view="win" data-top="1">Drop-ship winners' + (wn != null ? ' <b>' + hiInt(wn) + '</b>' : '') + '</button><button class="hi-box sm" data-view="all" data-top="1">All selling products' + (has ? ' <b>' + hiInt((d.rows || []).filter(notRisk).length) + '</b>' : '') + '</button></div>';
     h += '<div style="margin-top:8px">' + foot + '</div>';
     box.innerHTML = h;
     var repaint = function () { hiPaintOpps(box); };
-    box.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { var wasV = HI.view; HI.view = b.getAttribute('data-view'); HI_N = 60; if (HI.view === 'win') hiLoadWin(false); else if (HI.view === 'done') hiLoadDone(false); else if (HI.day && wasV !== 'all') { HI.loading = true; hiLoad(false); } else if (hiS(HI.f.q).trim().length >= 3 && !((HI.data || {}).search || {}).q) hiLoad(false); repaint(); }; });
+    box.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { var wasV = HI.view; HI.view = b.getAttribute('data-view'); HI_N = 60; if (HI.view === 'win') hiLoadWin(false); else if (HI.view === 'done') hiLoadDone(false); else if (HI.day && wasV !== 'all') { HI.loading = true; hiLoad(false); } else if (hiS(HI.f.q).trim().length >= 3 && !((HI.data || {}).search || {}).q) hiLoad(false); repaint(); if (b.getAttribute('data-top')) { try { $('hiBody').scrollIntoView({ block: 'start' }); } catch (e) {} } }; });
     var setDay = function (v) {
       HI.day = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; HI_N = 60;
       if (HI.view === 'done') hiLoadDone(false); else if (HI.view === 'all') { HI.loading = true; hiLoad(false); }
@@ -1187,7 +1229,7 @@
 
   /* every list that holds full rows: a decision or a hunt shows on all of them at once */
   function hiPools() {
-    var pools = [(HI.data || {}).rows || [], (HI.done || {}).rows || [], (HI.win || {}).rows || [], (HI.fresh || {}).rows || []];
+    var pools = [(HI.data || {}).rows || [], (HI.done || {}).rows || [], (HI.next || {}).rows || [], (HI.win || {}).rows || [], (HI.fresh || {}).rows || []];
     Object.keys(HI.deepRes || {}).forEach(function (k) { pools.push((HI.deepRes[k] || {}).rows || []); });
     return pools;
   }
@@ -1200,7 +1242,7 @@
         var out = {}; ((ans && ans.ids) || [id]).forEach(function (x) { out[x] = 1; }); out[id] = 1;
         HI.lastRej = { id: id, title: hiS(was && was.title).slice(0, 80), n: Object.keys(out).length, at: Date.now() };
         var keep = function (o) { if (o && o.rows) o.rows = o.rows.filter(function (r) { return !out[r.item_id]; }); };
-        keep(HI.data); keep(HI.done); keep(HI.win); keep(HI.fresh); Object.keys(HI.deepRes || {}).forEach(function (k) { keep(HI.deepRes[k]); });
+        keep(HI.data); keep(HI.done); keep(HI.next); keep(HI.win); keep(HI.fresh); Object.keys(HI.deepRes || {}).forEach(function (k) { keep(HI.deepRes[k]); });
         delete HI.open[id]; delete HI.busy[id];
         toast('Rejected. It is out of the system and does not come back.');
         if (repaint) repaint(); else if ($('hiBody')) hiPaintBody();
@@ -2045,7 +2087,7 @@
           hiVerdict(key[0], key[1], vd, b, function () {
             (HI.proof.rows || []).forEach(function (r) { if (r.item_id === key[0] && String(r.pid) === key[1]) r._done = 1; });
             if (vd === 'same') HI.proof.checked_same++; else HI.proof.checked_diff++;
-            HI.data = null; HI.done = null; HI.win = null;          /* the lists are asked for again when next opened */
+            HI.data = null; HI.done = null; HI.next = null; HI.win = null;          /* the lists are asked for again when next opened */
             if (HI.tab === 'proof' && $('hiBody')) paint();
           });
         };
@@ -2183,11 +2225,11 @@
         var p = b2.getAttribute('data-save'), o = { weights: {} };
         box.querySelectorAll('input[data-rule="' + p + '"]').forEach(function (i) { if (i.getAttribute('data-k')) o[i.getAttribute('data-k')] = i.value; else o.weights[i.getAttribute('data-w')] = i.value; });
         b2.disabled = true;
-        api('hiRulesSave', { preset: p, rules: o }).then(function () { toast('Saved — every score now follows the new ' + p + ' criteria.'); HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast('Not saved: ' + e.message); });
+        api('hiRulesSave', { preset: p, rules: o }).then(function () { toast('Saved — every score now follows the new ' + p + ' criteria.'); HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast('Not saved: ' + e.message); });
       };
     });
     box.querySelectorAll('[data-reset]').forEach(function (b2) {
-      b2.onclick = function () { var p = b2.getAttribute('data-reset'); b2.disabled = true; api('hiRulesSave', { preset: p, reset: true }).then(function () { toast('Defaults restored.'); HI.data = null; HI.done = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast(e.message); }); };
+      b2.onclick = function () { var p = b2.getAttribute('data-reset'); b2.disabled = true; api('hiRulesSave', { preset: p, reset: true }).then(function () { toast('Defaults restored.'); HI.data = null; HI.done = null; HI.next = null; HI.win = null; HI.fresh = null; HI.sellers = null; hiLoad(true); }).catch(function (e) { b2.disabled = false; toast(e.message); }); };
     });
   }
 })();

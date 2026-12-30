@@ -116,6 +116,7 @@
     try {
       var m = $('mainView'); if (!m) { return; }
       m.style.setProperty('--hi-top', '-' + (parseFloat(getComputedStyle(m).paddingTop) || 0) + 'px');
+      m.querySelectorAll('.hi-ptbl').forEach(function (t) { var th = t.tHead && t.tHead.offsetHeight; if (th) { t.style.setProperty('--hi-headh', th + 'px'); } });
     } catch (e) {}
   }
 
@@ -262,8 +263,9 @@
     var st = d.status || {}, stalls = st.stalls || [], h = '';
     if (none) { return LH.err ? '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 The page could not be read</b><div>' + esc(LH.err) + ' <button type="button" class="minibtn" data-lh="refresh" style="margin-left:8px">Try again</button></div></div>' : ''; }
     var hard = stalls.filter(function (s) { return s && !Number(s.soft) && lhS(s.msg); }), soft = stalls.filter(function (s) { return s && Number(s.soft) && lhS(s.msg); });
-    h += '<div class="hi-row" style="margin-bottom:8px">' + lhInfo('How it works', lhHowHtml(d)) + lhInfo('Rules of this page', lhRulesHtml()) + '</div>';
-    hard.forEach(function (s) { h += '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 A part of this page has stopped</b><div>' + esc(s.msg) + '</div></div>'; });
+    h += '<div class="hi-row" style="margin-bottom:8px">' + lhInfo('How it works', lhHowHtml(d)) + lhInfo('Rules of this page', lhRulesHtml()) +
+      /* 30 Dec 2026 (owner): a part that stopped is one small closed line; its sentence opens on a click */
+      (hard.length ? '<details class="hi-i hi-stallf bad"><summary title="click to read">\u26a0 A part of this page has stopped</summary><div>' + hard.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>' : '') + '</div>';
     soft.forEach(function (s) { h += '<div class="lh-soft">' + esc(s.msg) + '</div>'; });
     var ago = lhAgo(st.last_run), bits = [];
     bits.push(ago ? 'The collector last ran <b>' + esc(ago) + '</b>' : 'The collector has not run yet');
@@ -367,13 +369,14 @@
     h += '<div class="hi-pwrap"><table class="hi-tbl hi-ptbl"><colgroup><col style="width:22%"><col style="width:8%"><col style="width:10%"><col style="width:11%"><col style="width:16%"><col style="width:17%"><col style="width:6%"><col style="width:10%"></colgroup>' +
       '<thead><tr><th data-nosort="1">Product</th><th data-nosort="1">Their price</th><th data-nosort="1">Sales</th><th data-nosort="1">Market</th><th data-nosort="1">Supplier</th><th data-nosort="1">Cost &amp; profit</th><th data-nosort="1">Score</th><th data-nosort="1">Decide</th></tr></thead><tbody>';
     if (!rows.length) { var w = lhEmptyWords(d); h += '<tr><td colspan="8"><div class="hu-empty">' + esc(w[0]) + '<span>' + esc(w[1]) + '</span></div></td></tr>'; }
-    h += rows.map(lhRowHtml).join('') + '</tbody></table></div>';
+    /* 30 Dec 2026: the opened product stands under its own row, as on the Hunting page (it used to open below the whole table) */
+    h += rows.map(function (r) { return lhRowHtml(r) + (LH.open === String(r.id) ? '<tr class="hi-drow"><td colspan="8" style="padding:0 2px 8px"><div id="lhDetail"></div></td></tr>' : ''); }).join('') + '</tbody></table></div>';
     var pages = Number(d.pages) || 1, page = Number(d.page) || 0;
     if (pages > 1) {
       h += '<div class="lh-pager"><button type="button" class="minibtn" data-lh="page" data-v="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>\u2190 Previous</button><span>Page ' + (page + 1) + ' of ' + pages + ' \u00b7 60 a page</span>' +
         '<button type="button" class="minibtn" data-lh="page" data-v="' + (page + 1) + '"' + (page >= pages - 1 ? ' disabled' : '') + '>Next \u2192</button></div>';
     }
-    return h + '<div id="lhDetail"></div>';
+    return h;
   }
 
   /* ---------- the open product ---------- */
@@ -469,9 +472,28 @@
       '<button type="button" class="minibtn" style="border-color:var(--gold-a);color:var(--gold-a)" data-lh="yes" data-id="' + id + '">Yes, send it</button>' + no +
       (LH.sendErr ? '<span style="flex:1 1 100%;color:var(--bad)">Not sent: ' + esc(LH.sendErr) + '</span>' : '') + '</div>';
   }
+  /* the demand and the seller, as the Hunting page draws them (the Engine's lhMarketSide) */
+  function lhSideHtml(r) {
+    var b = LH.br[r.id] || {}, s = (b.ans && b.ans.side) || null, pr = r.prime || {}, w = (s && s.win) || {}, c = (s && s.cand) || {}, ds = (s && s.ds) || {}, sp = s && s.seller_profile;
+    var sold = lhN(c.sold) !== null && Number(c.sold) >= 0 ? Number(c.sold) : lhN(pr.sold), pace = Number(w.pace) >= 0 ? Number(w.pace) : null, mon = lhN(pr.pace), age = lhN(pr.age), name = lhS(c.seller) || lhS(pr.seller);
+    function big(v, t) { return '<div><b style="font-size:20px">' + v + '</b><div class="hi-hint" style="margin:0">' + t + '</div></div>'; }
+    function no(v) { return lhN(v) !== null && Number(v) >= 0; }
+    var h = '<div class="hi-card"><div class="k">Demand</div><div style="display:flex;gap:14px;flex-wrap:wrap">' + big(no(w.s15) ? lhInt(w.s15) : '\u2014', 'in 15 days') + big(no(w.s30) ? lhInt(w.s30) : mon !== null ? lhInt(mon) : '\u2014', 'in 30 days') +
+      big(pace !== null ? pace.toFixed(1) : mon !== null ? (mon / 30).toFixed(1) : '\u2014', 'a day') + big(sold === null ? '\u2014' : lhInt(sold), 'sold in all' + (age !== null ? ' \u00b7 ' + lhInt(age) + ' d listed' : '')) + '</div>' +
+      '<div style="margin-top:4px">' + (s ? (w.win ? '<span class="hi-bdg win">Winner</span>' : w.rising ? '<span class="hi-bdg rise">Rising</span>' : '') + '<span class="hi-hint" style="margin:0;display:inline"> ' + (w.basis === 'measured' ? 'measured between two readings' : w.basis === 'counted' ? 'counted: younger than the window' : w.basis === 'average' ? 'an average since it was listed' : 'no sold count read yet') + '</span>' : '<span class="hi-hint" style="margin:0">' + (b.err ? '' : 'More is on its way.') + '</span>') + '</div>' +
+      (Number(c.vars) > 1 || no(c.qty_avail) ? '<div class="hi-hint">' + [Number(c.vars) > 1 ? lhInt(c.vars) + ' options added up' : '', no(c.qty_avail) ? lhInt(c.qty_avail) + ' left in stock' : ''].filter(Boolean).join(' \u00b7 ') + '</div>' : '') + '</div>';
+    var nl = sp ? Math.max(Number(sp.mined_n) || 0, Number(sp.held) || 0) : 0, promise = lhDays(pr.dmin, pr.dmax);
+    h += '<div class="hi-card"><div class="k">The seller</div><div style="font-weight:800;font-size:14px;overflow-wrap:anywhere">' + esc(name || '\u2014') + '</div>' +
+      '<div class="hi-hint" style="margin:2px 0 6px">' + [no(c.seller_score) ? lhInt(c.seller_score) + ' feedback' : s ? 'feedback not read' : '', no(c.seller_fb) ? c.seller_fb + '% positive' : '', lhS(c.brand) ? 'brand: ' + esc(c.brand) : '', Number(c.top_rated) === 1 ? 'Top Rated' : '', promise ? 'promises ' + esc(promise) : ''].filter(Boolean).join(' \u00b7 ') + '</div>' +
+      (s && ds.ds != null ? '<div>' + (ds.big ? '<span class="hi-bdg big">Big seller</span>' : (ds.locked ? '<span class="hi-bdg lock">Locked drop shipper</span>' : '') + '<span class="hi-bdg' + (ds.is ? ' ds' : '') + '">Drop-ship ' + esc(String(ds.ds)) + ' / 100</span>') + '</div>' : '') +
+      (sp && Number(sp.ds_score) >= 0 ? '<div class="hi-signs"><div><b>' + (nl ? lhInt(nl) : '\u2014') + '</b>listings</div><div><b>' + (no(sp.cats) ? lhInt(sp.cats) : '\u2014') + '</b>top categories</div><div><b>' + (no(sp.slow_pct) ? sp.slow_pct + '%' : '\u2014') + '</b>slow delivery</div><div><b>' + esc(String(sp.ds_score)) + '</b>seller score</div></div>' : '') +
+      ((ds.why || []).length ? lhInfo('Why', esc(ds.why.join(' \u00b7 '))) : '') +
+      (name ? '<div class="hi-row" style="margin:8px 0 0"><a class="hi-box sm" href="https://www.ebay.co.uk/usr/' + encodeURIComponent(name) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">eBay shop \u2197</a></div>' : '') + '</div>';
+    return h;
+  }
   function lhDetailHtml(r) {
     var hi = (r.at || {}).hi || {}, sent = r.state === 'sent' || r.state === 'listed', parts = r.parts || [], why = lhS(r.why_not);
-    var h = '<div class="hi-detail" style="--hi-headh:0px"><div class="hi-dstrip"><div class="v"><span>Product</span><b class="tt">' + esc(r.title) + '</b></div>' +
+    var h = '<div class="hi-detail"><div class="hi-dstrip"><div class="v"><span>Product</span><b class="tt">' + esc(r.title) + '</b></div>' +
       '<div class="v"><span>Their price</span><b>' + lhGbp(r.their) + '</b></div><div class="v"><span>Cost delivered</span><b>' + lhGbp(r.cost) + '</b></div>' +
       '<div class="v"><span>We sell at</span><b>' + lhGbp(r.lo) + ' to ' + lhGbp(r.hi) + '</b></div>' +
       '<div class="v"><span>Profit \u00b7 CPC / General</span><b><span style="color:' + lhCol(hi.cpc) + '">' + lhGbp(hi.cpc) + '</span> / <span style="color:' + lhCol(hi.gen) + '">' + lhGbp(hi.gen) + '</span></b></div>' +
@@ -481,9 +503,16 @@
     else if (!lhCan(r) && why && !sent) { h += '<div class="lh-soft" style="margin:8px 0 0"><b style="color:var(--warn)">Approve is closed:</b> ' + esc(why) + '</div>'; }
     if (LH.said[String(r.id)]) { h += '<div class="lh-soft" style="margin:8px 0 0;border-color:var(--bad);color:var(--bad)">' + esc(LH.said[String(r.id)]) + '</div>'; }
     if (lhS(r.note)) { h += '<div class="lh-soft" style="margin:8px 0 0;border-color:rgba(255,159,67,.5);color:var(--warn)">' + esc(r.note) + '</div>'; }
-    h += '<div class="hi-dwrap"><div style="min-width:0">' + lhProofHtml(r) +
-      '<div class="hi-card" style="margin-top:12px"><div class="k">Demand proof \u00b7 the decision brief of the Product Hunt page</div><div id="lhBrMsg"></div><div id="lhBrHost"></div></div>' +
-      '<div class="hi-dgrid" style="margin-top:12px">' + (LH.data && Number(LH.data.fee_view) ? lhLinesHtml(r) : '') + lhLeavesHtml(r) + lhTwinsHtml(r) + lhPassportHtml(r) + lhOthersHtml(r) + '</div></div>' +
+    /* 30 Dec 2026 (owner: "show me here what the Hunting intelligence page shows, with the local supplier's details in the place of
+       AliExpress"): the same order as an opened row there. Photo proof; the profit and the supplier beside the prices, the
+       demand and the seller; then the market data; then the other sellers and suppliers. */
+    var pid = lhS((r.prime || {}).id), surl = lhUrl(r.url), words = lhS((r.prime || {}).title) || lhS(r.title);
+    h += '<div class="hi-row" style="margin:8px 0 0">' + (/^\d{9,15}$/.test(pid) ? '<a class="hi-box sm" href="https://www.ebay.co.uk/itm/' + pid + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Open on eBay \u2197</a>' : '') +
+      (surl ? '<a class="hi-box sm" href="' + lhA(surl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Supplier\u2019s page \u2197</a>' : '') +
+      '<a class="hi-box sm" href="https://www.ebay.co.uk/sch/i.html?_nkw=' + encodeURIComponent(words.split(/\s+/).slice(0, 6).join(' ')) + '&LH_Sold=1&LH_Complete=1&LH_PrefLoc=1" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Sold on eBay UK \u2197</a></div>';
+    h += '<div style="margin-top:10px">' + lhProofHtml(r) + '</div>' +
+      '<div class="hi-dwrap"><div class="hi-dgrid"><div class="hi-dcol">' + (LH.data && Number(LH.data.fee_view) ? lhLinesHtml(r) : '') + lhPassportHtml(r) + '</div>' +
+        '<div class="hi-dcol">' + lhLeavesHtml(r) + '<div id="lhSide" class="hi-dcol">' + lhSideHtml(r) + '</div></div></div>' +
       /* the parts of the score sit behind one small box (26 Dec 2026: the product's own facts come first, the points on a click); the box stays open once opened */
       '<div style="min-width:0"><div class="hi-dside"><div class="k"><span>Score</span><span>' + esc(String(lhN(r.score) === null ? '\u2014' : r.score)) + ' / 100</span></div>' +
         '<details class="hi-i" data-lhk="parts"' + (LH.keep.parts ? ' open' : '') + ' style="margin-top:7px"><summary title="click to read">\u24d8 How this score is made</summary><div>' +
@@ -492,7 +521,9 @@
           return '<div class="hi-part"><div class="k"><span>' + esc(p.label || p.k) + '</span><span>' + pts + ' / ' + max + '</span></div><div class="bar"><i style="width:' + (max > 0 ? Math.max(0, Math.min(100, pts / max * 100)) : 0).toFixed(0) + '%"></i></div><div class="w">' + esc(p.why) + '</div></div>';
         }).join('') : 'The parts of this score did not come with the product.') + '</div></details></div>' +
         '<div class="hi-dside" style="margin-top:12px"><div class="k"><span>After you approve</span></div><div class="lh-flow" style="margin-top:7px"><span' + (sent ? ' class="on"' : '') + '>1 \u00b7 Sent to Hunt approvals</span><i>\u2192</i><span>2 \u00b7 You approve there</span><i>\u2192</i><span>3 \u00b7 Send to listers</span></div>' +
-        '<div class="hi-hint">The hunt arrives filled in: title, eBay link, their price, the supplier\u2019s link, cost, our price, photo, and the supplier\u2019s delivery and returns.</div></div></div></div></div>';
+        '<div class="hi-hint">The hunt arrives filled in: title, eBay link, their price, the supplier\u2019s link, cost, our price, photo, and the supplier\u2019s delivery and returns.</div></div></div></div>' +
+      '<div class="hi-card hi-mkt"><div class="k">Market data \u2014 Terapeak, this listing\u2019s own sales, the competition ' + lhInfo('Where this comes from', 'The same market data as on the Hunting page: Terapeak for the keyword (30 days, 90 days, 2 years), the best seller\u2019s own sales from eBay\u2019s purchase history, where the product is in its life, how crowded the keyword is, and what each way to sell would leave with this supplier\u2019s cost. What is kept shows at once; a reading older than a week is read again while you look. Products that pay are read ahead, day and night.') + '</div><div id="lhBrMsg"></div><div id="lhBrHost"></div></div>' +
+      '<div class="hi-dgrid" style="margin-top:12px">' + lhTwinsHtml(r) + lhOthersHtml(r) + '</div></div>';
     return h;
   }
 
@@ -505,15 +536,22 @@
   function lhBriefDraw(id) {
     var host = $('lhBrHost'), msg = $('lhBrMsg'), b = LH.br[id] || {}, ans = b.ans || null, d = ans && ans.brief;
     if (!host || !msg || LH.open !== String(id)) { return; }
+    var side = $('lhSide'), sr = lhRow(id), sig = b.ans ? JSON.stringify(b.ans.side || null) : b.err ? 'err' : '';
+    if (side && sr && side.getAttribute('data-sig') !== sig) { side.innerHTML = lhSideHtml(sr); side.setAttribute('data-sig', sig); }
     if (!d) {
       host.innerHTML = '';
-      if (b.loading && !b.err) { msg.innerHTML = '<div class="hi-hint" style="margin:0"><span class="spinner" style="width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px"></span>Reading eBay UK and Terapeak for this product. The first reading takes about 10 seconds.</div>'; return; }
+      if (b.loading && !b.err) { msg.innerHTML = '<div class="hi-hint" style="margin:0"><span class="spinner" style="width:16px;height:16px;display:inline-block;vertical-align:middle;margin-right:8px"></span>Fetching the market data of this product. A first reading takes about 10 seconds.</div>'; return; }
       msg.innerHTML = '<div class="hi-hint" style="margin:0;color:var(--warn)">' + (b.err ? 'The decision brief could not be fetched: ' + esc(b.err) + '.' : esc((ans && lhS(ans.note)) || 'eBay could not be read just now.')) +
         ' The rest of this product still works. <button type="button" class="minibtn" data-lh="retry" data-id="' + lhA(id) + '" style="margin-left:6px">Try again</button></div>';
       return;
     }
     if (!window.HB_PANE || typeof window.HB_PANE.draw !== 'function') { msg.innerHTML = '<div class="hi-hint" style="margin:0">The decision brief cannot be drawn on this screen. Open the product on the Product Hunt page to see it.</div>'; return; }
-    msg.innerHTML = b.err ? '<div class="hi-hint" style="margin:0 0 6px;color:var(--warn)">The last reading did not arrive (' + esc(b.err) + '). This is the reading before it.</div>' : (lhBriefWaiting(d) && b.until > Date.now() ? '<div class="hi-hint" style="margin:0 0 6px">More of this brief is on its way and lands here by itself.</div>' : '');
+    var facts = [lhS(ans.keyword) ? 'Keyword read on Terapeak: <b style="color:var(--text)">\u201c' + esc(ans.keyword) + '\u201d</b>' : '', ans.tp_at ? 'Terapeak read ' + esc(lhAgo(ans.tp_at)) : d.tp ? 'Terapeak read earlier' : 'Terapeak not read yet', ans.hist_at ? 'this listing\u2019s own sales read ' + esc(lhAgo(ans.hist_at)) : 'this listing\u2019s own sales not read yet'].filter(Boolean).join(' \u00b7 ');
+    var wait = lhBriefWaiting(d), on = b.until > Date.now();
+    msg.innerHTML = '<div class="hi-hint" style="margin:6px 0 0">' + facts + '</div>' + (b.err ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The last look did not answer (' + esc(b.err) + '). This is the reading before it.</div>'
+      : lhS(ans.lane) && (wait || ans.asked) ? '<div class="hi-hint" style="margin:4px 0 0">' + esc(ans.lane) + (d.tp || d.hist ? ' What is shown is the reading kept from before.' : ' This product is in the queue.') + '</div>'
+      : wait && on ? '<div class="hi-hint" style="margin:4px 0 0"><span class="spinner" style="width:13px;height:13px;display:inline-block;vertical-align:middle;margin-right:6px"></span>The rest is being read on Terapeak now and lands here by itself, usually inside a minute.</div>'
+      : wait ? '<div class="hi-hint" style="margin:4px 0 0;color:var(--warn)">The reading did not arrive in five minutes. <button type="button" class="minibtn" data-lh="retry" data-id="' + lhA(id) + '" style="margin-left:6px">Read it again</button></div>' : '');
     try {
       window.HB_PANE.draw(host, d, { period: LH.period, col: LH.col,
         onPeriod: function (p) { LH.period = p; lhBriefDraw(id); },
@@ -528,7 +566,7 @@
     clearTimeout(LH.brT);
     b.loading = true; b.err = again ? b.err : '';
     lhBriefDraw(id);
-    api('lhBrief', { id: id, sale_pct: LH.pct }).then(function (ans) {
+    api('lhBrief', { id: id, sale_pct: LH.pct, poll: again && b.ans && b.ans.brief ? 1 : 0 }).then(function (ans) {
       if (seq !== b.seq) { return; }
       b.loading = false; b.err = ''; b.ans = ans || {};
     }, function (e) {
@@ -538,7 +576,7 @@
       if (seq !== b.seq || LH.open !== id || !$('lhBrHost')) { return; }
       if (LH.confirm === id) { lhDetailPaint(); } else { lhBriefDraw(id); }   /* the confirm line waits on this reading */
       var d = b.ans && b.ans.brief;
-      if (d && lhBriefWaiting(d) && Date.now() < b.until) {
+      if (d && lhBriefWaiting(d) && Date.now() < b.until && !lhS(b.ans.lane)) {
         LH.brT = setTimeout(function () { if (LH.open === id && $('lhBrHost')) { lhBriefLoad(id, true); } }, document.hidden ? 20000 : 6000);
       }
     });
@@ -890,7 +928,7 @@
     var alarm = C ? (Number(C.critical) || 0) + (Number(C.red) || 0) : 0;
     el.innerHTML = LH_TABS.map(function (t) { return '<button type="button" class="hi-box' + (LH.tab === t[0] ? ' on' : '') + '" data-lh="tab" data-v="' + t[0] + '">' + t[1] + (t[0] === 'guard' && alarm ? ' <b style="color:var(--bad)">' + alarm + '</b>' : '') + '</button>'; }).join('');
   }
-  function lhShowDetail() { var el = $('lhDetail'); if (el && el.firstChild) { try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } }
+  function lhShowDetail() { var el = $('lhDetail'), row = el && el.closest('tr') && el.closest('tr').previousElementSibling; if (el && el.firstChild) { try { (row || el).scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} } }
   function lhDetailPaint(kept) {
     var el = $('lhDetail'); if (!el) { return; }
     var r = LH.open ? lhRow(LH.open) : null;
