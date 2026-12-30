@@ -4479,3 +4479,9 @@ with me on a central management overlook".
 - **The task "M98M listing studio" did not start from 21:35 to 22:01 UTC:** the office PC is a laptop and went onto battery, and the task had been
   created with Windows' default "start only on mains power". Both battery settings are off now, as on "M98M local hunting". A task made with
   `schtasks /Create` always needs this second step.
+- **Re-measured with the model (22:01 to 22:09 UTC), the two listings that had none:** coffee mug 1 of 5 (the whole mug on white), stamps set
+  2 of 5 (on white, and on a soft backdrop); $0.44 each for the five tries. Still refused: option pictures whose tiles carry the supplier's text
+  (right: eBay allows none), a text clean-up that left smears, one own idea with a torn edge. So far 10 built of 46 tried, $4.15.
+- **Ceiling and catch-up:** `LS_AUTOPIC_DAY` 240 -> 600, and `lsAutoPicTick` (in `lsTick`, four listings a turn) gives a listing written while
+  the ceiling was full its pictures in a later turn; before this such a listing got none until someone pressed. Only listings written since
+  the switch went on; a listing whose photos give nothing is marked in KV (`ls:nopic:<id>`, three days). `pics-test.mjs` 30 checks.

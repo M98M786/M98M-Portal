@@ -44793,7 +44793,26 @@ async function lsMake(env, p, who) {
    a close-up, the options in one picture, the product on a library background. Never from a photo another seller also uses,
    and every built picture is compared with the other sellers' again before it stands in the file. By itself only while
    Management's switch is on (hi_meta ls:autopics, off until the use of Claude was measured); a press on one file works without it. */
-const LS_AUTOPIC_N = 5, LS_AUTOPIC_DAY = 240;
+/* 600 since 30 Dec 2026: the owner had every sent listing prepared at once (116 listings, five pictures each); five pictures
+   took the office PC three to four and a half minutes (measured on two listings that evening). 240 before. */
+const LS_AUTOPIC_N = 5, LS_AUTOPIC_DAY = 600;
+/* the listings written while the ceiling was full: a few each turn get their pictures after all. Only listings written since
+   the switch went on, and one whose photos gave nothing to build is not asked again for three days. */
+async function lsAutoPicTick(env) {
+  const s = await hiMetaGet(env, 'ls:autopics'); if (!(s && s.v === 'on')) return 0;
+  const from = String(s.at || '') > new Date(Date.now() - 14 * 86400000).toISOString() ? String(s.at) : new Date(Date.now() - 14 * 86400000).toISOString();
+  const due = ((await env.DB.prepare("SELECT f.id FROM ls_files f WHERE f.ai = 'done' AND f.state = 'open' AND f.ai_at >= ?1 AND NOT EXISTS (SELECT 1 FROM ls_pics p WHERE p.file_id = f.id AND p.by_who = 'the portal') ORDER BY f.ai_at LIMIT 12").bind(from).all()).results || []);
+  let n = 0, tried = 0;
+  for (const f of due) {
+    if (tried >= 4) break;
+    const k = 'ls:nopic:' + f.id; let skip = null; try { skip = await env.HOT.get(k); } catch (e) { skip = null; }
+    if (skip) continue; tried++;
+    const r = await lsAutoPics(env, f.id, 'the portal', false).catch(() => null);
+    if (r && r.full) break;
+    if (r && r.n) n += r.n; else if (r) { try { await env.HOT.put(k, '1', { expirationTtl: 3 * 86400 }); } catch (e) { /* asked again next turn */ } }
+  }
+  return n;
+}
 function lsAutoPicPlan(F, lib) {
   const w = F.work || {}, a = (F.facts || {}).ali || {}, tw = w.twins || {};
   const free = p => /^(main|alt|page|option)$/.test(p.from) && !(tw[p.u] && tw[p.u].k && tw[p.u].k !== 'none') && !/\bsame as \d+/i.test(p.bad || '') && !((p.w && p.w < 500) || (p.h && p.h < 500));
@@ -45069,6 +45088,7 @@ async function lsTick(env) {
      research rows of approved listings for the accounts' sheets (a person approved each one) */
   try { await lsQTick(env); } catch (e) { await hiMetaSet(env, 'ls:q:err', lsS((e && e.message) || e, 200)).catch(() => {}); }
   try { await lsSheetTick(env, 3); } catch (e) { /* the rows wait for the next turn */ }
+  try { await lsAutoPicTick(env); } catch (e) { /* the pictures wait for the next turn */ }
   /* what a person sent to a lister comes before the hunts nobody has sent yet, and has the whole turn when there is any */
   let sent = 0; try { sent = await lsTeamTick(env); } catch (e) { sent = 0; }
   if (sent) return;
