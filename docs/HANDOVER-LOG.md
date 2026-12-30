@@ -4443,3 +4443,6 @@ with me on a central management overlook".
   after ads page, the chip's overlay). Red = under break-even, amber = between break-even and target, green = at or above target.
 - **Instructions page:** the `profitAds` entry carries the ROAS box. **Tests:** `scripts/profitads-test.js` holds the ROAS figures and wording.
 - **Still Management only; advice only:** it changes no ad, price or campaign.
+- **A fault of this change, live 20:38 to about 21:25 UTC:** the new switch line on the Team tab declared a variable `P` that the same function
+  already used for the list of people, so the Team tab stayed on its loading mark for Management. Found when the switch was looked at on the live
+  page; renamed. The engine and the listers' desks were not affected. Lesson kept: a change to a page is opened on a screen before it is pushed.
