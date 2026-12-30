@@ -4071,7 +4071,7 @@ product with the real order; you process the given order numbers and rows".
 - **Also:** a reading AliExpress did not answer no longer sets a pool car aside (only a real unfit reading does); pool cars keep their photo.
 - **Tests:** `aliorder-test.js` 149 of 149 (16 new, written first). No schema change, no new cron string. The macOS-only engine test suite was not run here.
 
-## 2026-12-30 00:00 UTC · PC · AliExpress orders: the day's list, dear products without a car, and what was measured
+## 2026-12-29 23:35 UTC · PC · AliExpress orders: the day's list, dear products without a car, and what was measured
 
 - **Measured** (owner: "do your own search, learn the lessons, make it fail-safe"): the four cars used at 22:11 to 22:31 UTC still had their unpaid orders
   open an hour later (pay-by 12 days) and read full stock again: an unpaid car order does not hold stock, so the pool is no capacity limit. The
@@ -4084,7 +4084,7 @@ product with the real order; you process the given order numbers and rows".
 - **Pool:** 9 fit (the two block sets and two more 1:43 cars of the earlier chat's list added by reading).
 - **Tests:** `aliorder-test.js` 154 of 154 (5 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
 
-## 2026-12-30 00:40 UTC · PC · AliExpress orders: the first shadow run, and what it changed
+## 2026-12-29 23:45 UTC · PC · AliExpress orders: the first shadow run, and what it changed
 
 - **Shadow run, 23:50 UTC (nothing ordered):** 62 open orders planned in 183 s through the order door. 14 ready (13 with a car, 1 alone), 48 for a person:
   29 the option, 8 the first supplier link not on sale, 5 no county from eBay, 5 Yaseen's book (kept by hand), 3 cancellation in progress, 2 no phone.
@@ -4094,3 +4094,15 @@ product with the real order; you process the given order numbers and rows".
 - **Not solved by code:** eBay "Purple" against the supplier's "Plum" and "Dark Purple", "Brown" with no such option, listings with no variation and two
   supplier options: a person says it once (teach), then it is known.
 - **Tests:** `aliorder-test.js` 169 of 169 (15 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 00:30 UTC · PC · AliExpress orders: 13 placed from the shadow list, the speed limit, and the city AliExpress accepts
+
+- **Shadow after the fixes (23:56 UTC):** 56 open: 20 ready, 6 options to confirm, 30 for a person. The run before it met AliExpress's call limit
+  ("ban will last 23 seconds", then the engine rests): 12 orders got no plan. `scripts/aedoor.js shadow` now waits 35 s and asks again for just those.
+- **Placed on the owner's word, all unpaid (23:58 to 00:02 UTC):** 13 of the 20. 2 stopped (the team had filled the row meanwhile). 5 refused by AliExpress:
+  `B_DROPSHIPPER_DELIVERY_ADDRESS_VALIDATE_FAIL: Please enter a City` (counties Humberside, Middlesex, Kincardineshire, and two towns sent as the city).
+  One town as the city was accepted. Seven of the 13 customers' orders got 120 minutes to pay, six got 12 days.
+- **Added:** `aliexpress.ds.address.get` on the read list; `aePlaces` keeps AliExpress's UK list in `engine_config.ae_gb` (a week; a failed read an hour);
+  `aeOrdCity` = county, else town, else AliExpress's "Other" with town and county in the second line, else a stop. Door verb `places {like, force, raw}`.
+  The answer's shape was not known when this was written: `aePlacesShape` walks whatever comes; an empty reading leaves orders as before.
+- **Tests:** `aliorder-test.js` 180 of 180 (11 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.

@@ -39,6 +39,17 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     for (let i = 0; i < list.length; i += 6) {
       const part = list.slice(i, i + 6), j = await send({ do: 'batch', orders: part.map(o => o.order_id), place, close });
       if (!j || !j.ok) { console.log('portion failed: ' + JSON.stringify(j).slice(0, 300)); sum.other += part.length; continue; }
+      /* AliExpress allows only so many calls a minute and then rests the app for some seconds. Nothing was ordered for those: wait,
+         ask again for just them, three at a time, at most three times */
+      const rest = r => r.state === 'error' && /ban|frequency|limit|resting/i.test(String(r.err || ''));
+      for (let again = 0; again < 3 && j.data.orders.some(rest); again++) {
+        await new Promise(ok => setTimeout(ok, 35000));
+        const ids = j.data.orders.filter(rest).map(r => r.order_id);
+        for (let k = 0; k < ids.length; k += 3) {
+          const jj = await send({ do: 'batch', orders: ids.slice(k, k + 3), place, close });
+          if (jj && jj.ok) for (const r of jj.data.orders) { const at = j.data.orders.findIndex(x => x.order_id === r.order_id); if (at >= 0) j.data.orders[at] = r; }
+        }
+      }
       for (const r of j.data.orders) {
         const p = r.plan || {}, total = p.sums ? p.sums.expect : null, good = r.state === 'planned' || r.state === 'placed';
         if (r.state === 'planned') sum.ready++; else if (r.state === 'placed') sum.placed++; else if (r.state === 'check') sum.check++; else if (r.state === 'stopped') sum.stopped++; else sum.other++;

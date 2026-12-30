@@ -1426,7 +1426,7 @@ async function pgRead(env) {
 const AE_API = 'https://api-sg.aliexpress.com';
 const AE_CALLBACK = 'https://portal.m98mltd.co.uk/';   // must equal the callback saved in the AliExpress app, letter for letter
 const AE_READS = ['aliexpress.ds.product.get', 'aliexpress.ds.freight.query', 'aliexpress.trade.ds.order.get', 'aliexpress.ds.order.tracking.get',
-  'aliexpress.ds.image.searchV2', 'aliexpress.ds.text.search'];
+  'aliexpress.ds.image.searchV2', 'aliexpress.ds.text.search', 'aliexpress.ds.address.get'];
 const AE_KEEP_S = 1800;                // a product's reading serves every page for 30 minutes, with the time it was read
 const AE_RENEW_MS = 6 * 86400000;      // an access token with less than this left (or a quarter of its life, if that is shorter) is renewed
 const AE_WARN_MS = 7 * 86400000;       // the authorisation itself has less than this left: say so
@@ -2040,7 +2040,48 @@ function aeOrdNation(zip) {
   if (/^(CF|LD|SA)$/.test(z)) return 'Wales';
   return /^(TD|SY|CH|HR|LL|NP|)$/.test(z) ? '' : 'England';   // these areas cross a border: a person says which
 }
-function aeOrdAddress(st, county, nation, townOk) {
+/* AliExpress takes only a "city" from its own list for the nation ("Please enter a City" for Humberside, Middlesex, Kincardineshire
+   and for many towns, 30 Dec 2026). The list is read from AliExpress itself and kept a week; one that cannot be read is asked for
+   again after an hour, and the orders go on as before. Places only: no person's data. */
+const AE_NATIONS = ['England', 'Scotland', 'Wales', 'Northern Ireland'], AE_PLACES_MS = 7 * 86400000, AE_PLACES_NO_MS = 3600000;
+const aePlaceKey = v => String(v == null ? '' : v).toLowerCase().trim().replace(/^co\.?\s+(?=\S)/, '').replace(/^county\s+(of\s+)?/, '').replace(/^city\s+of\s+/, '').replace(/[^a-z]/g, '');
+function aePlacesShape(j) {
+  const out = {}, nm = o => { for (const k of ['name', 'provinceName', 'province_name', 'cityName', 'city_name', 'enName', 'en_name', 'province', 'city']) if (typeof o[k] === 'string' && o[k].trim()) return o[k].trim(); return ''; };
+  const each = (o, d, f) => {
+    if (d > 9 || o == null) return;
+    if (typeof o === 'string') { if (/^\s*[\[{]/.test(o) && o.length < 4000000) { try { each(JSON.parse(o), d + 1, f); } catch (e) { /* plain words */ } } return; }
+    if (typeof o !== 'object') return;
+    if (Array.isArray(o)) { for (const x of o) each(x, d + 1, f); return; }
+    if (f(o) === false) return;
+    for (const k of Object.keys(o)) each(o[k], d + 1, f);
+  };
+  each(j, 0, o => {
+    const n = AE_NATIONS.find(x => x.toLowerCase() === nm(o).toLowerCase()); if (!n) return true;
+    const seen = {}, list = out[n] || [];
+    for (const k of Object.keys(o)) each(o[k], 0, c => { const v = nm(c).slice(0, 80), key = v.toLowerCase(); if (v && !seen[key] && list.length < 4000 && AE_NATIONS.indexOf(v) < 0) { seen[key] = 1; list.push(v); } return true; });
+    if (list.length) out[n] = list;
+    return false;
+  });
+  return out;
+}
+async function aePlaces(env, a, force) {
+  let c = null; try { const r = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_gb').first(); c = JSON.parse((r && r.v) || 'null'); } catch (e) { c = null; }
+  const age = c && c.at ? Date.now() - Date.parse(c.at) : Infinity;
+  if (force !== true && c && age < (c.p ? AE_PLACES_MS : AE_PLACES_NO_MS)) return c.p || null;
+  let p = null, no = '';
+  try { p = aePlacesShape(await aeCall(env, 'aliexpress.ds.address.get', { language: 'en', countryCode: 'GB', isMultiLanguage: 'false' }, a)); if (!Object.keys(p).length) { p = null; no = 'no places in the answer'; } }
+  catch (e) { p = null; no = String((e && e.message) || e).replace(/^SAY:\s*/, '').slice(0, 160); }
+  try { await aeJsonChange(env, 'ae_gb', () => ({ at: new Date().toISOString(), p: p || (c && c.p) || null, no })); } catch (e) { /* read again at the next order */ }
+  return p || (c && c.p) || null;
+}
+/* the city for AliExpress, in its own spelling: the first of the candidates (the county said, eBay's county, the town) that is on
+   the list; else its "Other", where it has one; else none */
+function aeOrdCity(list, cands) {
+  const by = {}; for (const x of list || []) { const k = aePlaceKey(x); if (k && !by[k]) by[k] = x; }
+  for (const c of cands || []) { const k = aePlaceKey(c); if (k && k !== 'other' && by[k]) return by[k]; }
+  return by.other || '';
+}
+function aeOrdAddress(st, county, nation, townOk, places) {
   const T = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n), a = (st && st.contactAddress) || {}, miss = [];
   const line = v => T(T(v, 200).replace(/(^|[\s,])ebay[a-z0-9]{7}$/i, ''), 120).replace(/,$/, '');
   let ph = String(((st && st.primaryPhone) || {}).phoneNumber || '').replace(/\D/g, '').replace(/^00/, '');
@@ -2049,15 +2090,21 @@ function aeOrdAddress(st, county, nation, townOk) {
   const zip = T(a.postalCode, 12).toUpperCase(), name = T(st && st.fullName, 100), town = T(a.city, 80), shire = (T(county, 80) || T(a.stateOrProvince, 80)).replace(/^Co\.?\s+(?=\S)/i, 'County '),
     /* 30 Dec 2026: eBay gives many UK addresses no county. For the batch the town then stands as AliExpress's "city" (it is one), and
        is not written a second time; a plan by hand still asks a person */
-    townIsCity = !shire && townOk === true && !!town, city = shire || (townIsCity ? town : ''), province = T(nation, 30) || aeOrdNation(zip);
+    province = T(nation, 30) || aeOrdNation(zip), list = places && Array.isArray(places[province]) && places[province].length ? places[province] : null;
+  let townIsCity = !shire && townOk === true && !!town, city = shire || (townIsCity ? town : ''), also = townIsCity ? [] : [town];
+  /* AliExpress's own list is known: its spelling of the county, else of the town, else its "Other" with town and county written out */
+  if (list) {
+    city = aeOrdCity(list, [T(county, 80), shire, town]); const k = aePlaceKey(city);
+    townIsCity = !!city && k === aePlaceKey(town); also = k === 'other' ? [town, shire] : townIsCity ? [] : [town];
+  }
   if (String(a.countryCode || '') !== 'GB') miss.push('the address is not in the United Kingdom');
   if (!name) miss.push('no name'); if (!a1) miss.push('no street'); if (!town) miss.push('no town');
-  if (!city) miss.push('eBay gives no county: say it with `county`');
+  if (!city) miss.push(list ? 'AliExpress has no city for ' + [shire, town].filter(Boolean).join(', ').slice(0, 80) + ' in ' + province + ': say one it knows with `county` (the door\'s places)' : 'eBay gives no county: say it with `county`');
   if (!/^(England|Scotland|Wales|Northern Ireland)$/.test(province)) miss.push('the postcode area crosses a border: say England, Scotland or Wales with `nation`');
   if (!/^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/.test(zip)) miss.push('the postcode does not read as a UK postcode');
   if (!/^\d{9,10}$/.test(ph)) miss.push('no usable phone number');
   const to = { full_name: name, contact_person: name, address: a1, city, province, zip, country: 'GB', phone_country: '+44', mobile_no: ph, locale: 'en_GB' };
-  const second = T([a2, townIsCity ? '' : town].filter(Boolean).join(', '), 120); if (second) to.address2 = second;
+  const second = T([a2].concat(also).filter(Boolean).join(', '), 120); if (second) to.address2 = second;
   return { to, miss, city_is_town: townIsCity };
 }
 /* every reason not to order. x = { sheet, ebay, addr, real, car, qty }; a line = { pid, sku, way, exists } */
@@ -2239,7 +2286,7 @@ async function aeOrdLook(env, ask) {
   let real = null, link_no = 0;
   for (let i = 0; i < tries.length; i++) { const l = await aeOrdLine(env, a, tries[i], ask.sku_id, pick); if (!real || l.exists) { real = l; link_no = i + 1; } if (l.exists) break; }
   const car = alone ? null : await aeOrdLine(env, a, ask.car || '', ask.car_sku_id);
-  const addr = aeOrdAddress((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo, ask.county, ask.nation, auto);
+  const addr = aeOrdAddress((((od.fulfillmentStartInstructions || [])[0] || {}).shippingStep || {}).shipTo, ask.county, ask.nation, auto, await aePlaces(env, a));
   const x = { sheet, ebay: { pay: String(od.orderPaymentStatus || ''), cancel: String((od.cancelStatus || {}).cancelState || ''), sent: String(od.orderFulfillmentStatus || ''), lines: lines.length }, addr, real, car, qty, alone, car_tag: ask.car_tag === true, free_car_test: ask.free_car_test === true, want_row: Number(ask.row) || 0 };
   const stops = aeOrdStops(x), sums = !real.sku || !qty ? null : alone ? aeOrdAlone(real.sku.price, qty, real.way) : car.sku ? aeOrdSums(real.sku.price, qty, car.sku.price) : null;
   const face = l => ({ pid: l.pid, title: l.title || '', option: l.sku ? l.sku.name : '', sku_id: l.sku ? l.sku.sku_id : '', price: l.sku ? l.sku.price : null, stock: l.sku ? l.sku.stock : null, options: l.sku ? undefined : l.options.slice(0, 80).map(s => ({ sku_id: s.sku_id, name: s.name, price: s.price, stock: s.stock })) });
@@ -2600,6 +2647,14 @@ async function aeDoor(env, p) {
   if (what === 'checks') return aeOrdChecks(env, p);
   if (what === 'todo') return aeOrdTodo(env, p);
   if (what === 'teach') return aeOrdTeach(env, p, who);
+  if (what === 'places') {
+    const a = await aeFillAcct(env, p.acct), pl = (await aePlaces(env, a, p.force === true)) || {}, like = aePlaceKey(p.like), out = { n: {}, sample: {} };
+    const row = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_gb').first(); let c = {}; try { c = JSON.parse((row && row.v) || '{}') || {}; } catch (e) { c = {}; }
+    out.at = c.at || ''; if (c.no) out.no = c.no;
+    for (const n of AE_NATIONS) { const l = pl[n] || []; out.n[n] = l.length; out.sample[n] = (like ? l.filter(x => aePlaceKey(x).indexOf(like) >= 0) : l).slice(0, like ? 60 : 25); }
+    if (p.raw === true) { try { out.raw = JSON.stringify(await aeCall(env, 'aliexpress.ds.address.get', { language: 'en', countryCode: 'GB', isMultiLanguage: 'false' }, a)).slice(0, 4000); } catch (e) { out.raw = 'refused: ' + String((e && e.message) || e).slice(0, 300); } }
+    return out;
+  }
   if (what === 'fill_add') return aeFillAdd(env, p, who);
   if (what === 'fill_list') return aeFillList(env);
   if (what === 'fill_drop') return aeFillDrop(env, p, who);
@@ -2608,7 +2663,7 @@ async function aeDoor(env, p) {
   if (what === 'fill_status') return aeFillStatus(env);
   if (what === 'fill_round') return aeFillRound(env, { n: p.n, acct: p.acct });
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, todo, teach; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, todo, teach, places; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a
