@@ -41,7 +41,9 @@
   VIEW_CSS.push(
     '.lh-go{cursor:pointer;transition:border-color .15s}.lh-go:hover{border-color:var(--blue)}.lh-go.on{border-color:var(--gold-a);box-shadow:0 0 0 1px var(--gold-a) inset}' +
     '.lh-funnel{grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px}.lh-funnel .hi-tile{padding:9px 11px}.lh-funnel .hi-tile b{font-size:18px}.lh-funnel .hi-tile.z b{color:var(--text-3)}' +
-    '.lh-status{font-size:11.5px;color:var(--text-3);font-weight:700;margin:0 0 10px;line-height:1.5}.lh-status b{color:var(--text-2)}' +
+    '.lh-status{font-size:11.5px;color:var(--text-3);font-weight:700;margin:0 4px;line-height:1.5}.lh-status b{color:var(--text-2)}' +
+    '.lh-progbox{margin:0 0 10px;padding:9px 12px}.lh-proghead{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:baseline;justify-content:space-between;font-size:11.5px;font-weight:700;color:var(--text-3);margin-bottom:4px}.lh-proghead .k{margin:0}.lh-proghead b{color:var(--text)}.lh-prog td,.lh-prog th{padding-top:4px;padding-bottom:4px}.lh-olddays{margin-top:5px}' +
+    '.lh-fold{margin:3px 0 0}.lh-fold>summary{font-size:11px;font-weight:700;color:var(--lhf,var(--text-3));cursor:pointer}.lh-fold>div{font-size:11.5px;line-height:1.45;color:var(--text-2);font-weight:600}' +
     '.lh-soft{border:1px solid var(--gold-line);background:var(--panel-2);border-radius:11px;padding:8px 13px;font-size:12px;line-height:1.5;color:var(--text-2);font-weight:600;margin:0 0 10px}' +
     '.lh-nopic{width:50px;height:50px;border-radius:9px;border:1px dashed var(--gold-line-hi);flex:0 0 auto}' +
     '.lh-row{cursor:pointer}.lh-gold{color:var(--gold-a);border-color:var(--gold-a)}.lh-crit{background:var(--bad);border-color:var(--bad);color:#fff}' +
@@ -249,30 +251,38 @@
   /* day by day: what the collector did, and what it brought (owner, 30 Dec 2026: "what is updated, when, and the daily progress") */
   var LH_PROG = [['read', 'Catalogues read'], ['checked', 'Products checked on eBay'], ['sells', 'Sell on eBay'], ['came', 'New products filed'], ['pays', 'Pay'], ['show', 'Shown'], ['looks', 'Photo looks'], ['found_sup', 'New suppliers'], ['terms', 'Delivery pages read'], ['seeks', 'Cheaper-source searches']];
   function lhProgHtml(d) {
-    var P = d.progress || [], T = d.tiles || {}; if (!P.length) { return ''; }
+    var P = (d.progress || []).slice(), T = d.tiles || {}; if (!P.length) { return ''; }
     var yest = d.today ? new Date(Date.parse(d.today + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10) : '';
+    /* the day has a line from midnight on, also before the first run of the day has reported */
+    if (d.today && !P.some(function (x) { return x.d === d.today; })) { P.unshift({ d: d.today }); }
     function name(x) { return x.d === d.today ? 'Today' : x.d === yest ? 'Yesterday' : esc(lhDay(x.d)); }
     function row(x) { return '<tr' + (x.d === d.today ? ' style="font-weight:800"' : '') + '><td style="text-align:left;white-space:nowrap">' + name(x) + '</td>' + LH_PROG.map(function (k) { var n = lhN(x[k[0]]); return '<td' + ((k[0] === 'pays' || k[0] === 'show') && n ? ' style="color:var(--ok);font-weight:800"' : '') + '>' + (n ? lhInt(n) : '<span style="color:var(--text-3)">0</span>') + '</td>'; }).join('') + '</tr>'; }
-    var head = '<thead><tr><th style="text-align:left">Day</th>' + LH_PROG.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '</tr></thead>';
-    var wait = Math.max(0, (Number(T.pays) || 0) - (Number(T.show) || 0));
-    return '<div class="hi-card" style="margin:0 0 12px"><div class="k">Progress, day by day</div><div style="overflow-x:auto"><table class="hi-mini">' + head + '<tbody>' + P.slice(0, 5).map(row).join('') + '</tbody></table></div>' +
-      (P.length > 5 ? '<details class="hi-i" style="margin-top:6px"><summary>The days before</summary><div><table class="hi-mini">' + head + '<tbody>' + P.slice(5).map(row).join('') + '</tbody></table></div></details>' : '') +
-      '<div class="hi-hint" style="margin:7px 0 0">The office PC works every hour, at 10 to the hour.' + (wait ? ' <b>' + lhInt(wait) + '</b> more products pay and wait for their supplier\u2019s parcel price, VAT basis, delivery days or eBay permission.' : '') + '</div></div>';
+    function table(rows) { return '<div style="overflow-x:auto"><table class="hi-mini lh-prog"><thead><tr><th style="text-align:left">Day</th>' + LH_PROG.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(row).join('') + '</tbody></table></div>'; }
+    /* 30 Dec 2026 (owner): only today and yesterday stand open; the days before open on a click */
+    var near = P.filter(function (x) { return x.d === d.today || x.d === yest; }), old = P.filter(function (x) { return near.indexOf(x) < 0; });
+    if (!near.length) { near = P.slice(0, 2); old = P.slice(2); }
+    function sum(k) { return P.reduce(function (n, x) { return n + (lhN(x[k]) || 0); }, 0); }
+    var wait = Math.max(0, (Number(T.pays) || 0) - (Number(T.show) || 0)), first = P[P.length - 1];
+    return '<div class="hi-card lh-progbox"><div class="lh-proghead"><span class="k">Progress, day by day</span><span>Since ' + esc(lhDay(first.d)) + ': <b>' + lhInt(sum('checked')) + '</b> checked \u00b7 <b>' + lhInt(sum('sells')) + '</b> sell' +
+        (lhN(T.pays) !== null ? ' \u00b7 <b>' + lhInt(T.pays) + '</b> pay' : '') + (lhN(T.show) !== null ? ' \u00b7 <b>' + lhInt(T.show) + '</b> shown' : '') + (wait ? ' \u00b7 <b>' + lhInt(wait) + '</b> pay but wait for a supplier\u2019s answer' : '') + '</span></div>' + table(near) +
+      (old.length ? '<details class="hi-i lh-olddays"><summary>The days before (' + old.length + ')</summary><div>' + table(old) + '</div></details>' : '') + '</div>';
   }
   function lhTopHtml(d, none) {
     var st = d.status || {}, stalls = st.stalls || [], h = '';
     if (none) { return LH.err ? '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 The page could not be read</b><div>' + esc(LH.err) + ' <button type="button" class="minibtn" data-lh="refresh" style="margin-left:8px">Try again</button></div></div>' : ''; }
     var hard = stalls.filter(function (s) { return s && !Number(s.soft) && lhS(s.msg); }), soft = stalls.filter(function (s) { return s && Number(s.soft) && lhS(s.msg); });
-    h += '<div class="hi-row" style="margin-bottom:8px">' + lhInfo('How it works', lhHowHtml(d)) + lhInfo('Rules of this page', lhRulesHtml()) +
-      /* 30 Dec 2026 (owner): a part that stopped is one small closed line; its sentence opens on a click */
-      (hard.length ? '<details class="hi-i hi-stallf bad"><summary title="click to read">\u26a0 A part of this page has stopped</summary><div>' + hard.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>' : '') + '</div>';
-    soft.forEach(function (s) { h += '<div class="lh-soft">' + esc(s.msg) + '</div>'; });
     var ago = lhAgo(st.last_run), bits = [];
-    bits.push(ago ? 'The collector last ran <b>' + esc(ago) + '</b>' : 'The collector has not run yet');
+    var did = /matched (\d+)/.exec(lhS(st.note)), next = new Date(); next.setSeconds(0, 0); next.setMinutes(next.getMinutes() < 50 ? 50 : 110);
+    bits.push(ago ? 'Last run <b>' + esc(ago) + '</b>' + (did ? ', <b>' + lhInt(did[1]) + '</b> products checked' : '') : 'The collector has not run yet');
+    if (ago) { try { bits.push('next at <b>' + next.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) + '</b>'); } catch (e) {} }
     if (lhN(st.suppliers) !== null) { bits.push('<b>' + lhInt(st.suppliers) + '</b> suppliers'); }
     if (lhN(st.products) !== null) { bits.push('<b>' + lhInt(st.products) + '</b> products matched on eBay UK'); }
     if (lhN(st.catalogue) !== null) { bits.push('<b>' + lhInt(st.catalogue) + '</b> catalogue lines read'); }
-    h += '<div class="lh-status">' + bits.join(' \u00b7 ') + '</div>' + lhProgHtml(d);
+    h += '<div class="hi-row" style="margin-bottom:8px">' + lhInfo('How it works', lhHowHtml(d)) + lhInfo('Rules of this page', lhRulesHtml()) + '<span class="lh-status">' + bits.join(' \u00b7 ') + '</span>' +
+      /* 30 Dec 2026 (owner): a part that stopped is one small closed line; its sentence opens on a click */
+      (hard.length ? '<details class="hi-i hi-stallf bad"><summary title="click to read">\u26a0 A part of this page has stopped</summary><div>' + hard.map(function (s) { return '<div>' + esc(s.msg) + '</div>'; }).join('') + '</div></details>' : '') + '</div>';
+    soft.forEach(function (s) { h += '<div class="lh-soft">' + esc(s.msg) + '</div>'; });
+    h += lhProgHtml(d);
     if (LH.err) { h += '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 The page could not be read</b><div>' + esc(LH.err) + ' <button type="button" class="minibtn" data-lh="refresh" style="margin-left:8px">Try again</button></div></div>'; }
     return h;
   }
@@ -357,7 +367,9 @@
       tile('ideas', 'Ideas ' + idea + ' to ' + minP, 'Under the bar, still worth a look', 'gold') +
       tile('under', 'Score 50 to ' + esc(String(show - 1)), 'One click away from the main list', '') +
       tile('check', 'Photo to check', 'A person must look before a profit is trusted', 'warn') + '</div>';
-    h += '<div class="hi-row"><span class="lab">Show</span>' + LH_FILTERS.map(function (f) {
+    /* 30 Dec 2026 (owner, "tighten it up"): the six tiles are click boxes themselves, so this row holds only the other lists */
+    var TILES = ['show', 'proven', 'pays', 'ideas', 'under', 'check'];
+    h += '<div class="hi-row"><span class="lab">More lists</span>' + LH_FILTERS.filter(function (f) { return TILES.indexOf(f[0]) < 0; }).map(function (f) {
       var label = f[0] === 'proven' ? 'Pays ' + minP + '+ \u00b7 sales proven' : f[0] === 'pays' ? 'Pays ' + minP + '+' : f[0] === 'ideas' ? 'Ideas ' + idea + ' to ' + minP : f[0] === 'under' ? 'Score 50 to ' + (show - 1) : f[1];
       return lhBox('filter', f[0], label, LH.filter === f[0], lhN(T[f[0]]) === null ? null : lhInt(T[f[0]]));
     }).join('') + '</div>';
@@ -706,6 +718,14 @@
     return '<div class="hi-tiles lh-funnel">' + (click ? '<div class="hi-tile lh-go' + (LH.sState === 'all' ? ' on' : '') + '" data-lh="sstate" data-v="all"><div class="k">All suppliers</div><b>' + lhInt(all) + '</b></div>' : '') +
       f.map(function (x) { return '<div class="hi-tile' + (Number(x.n) ? '' : ' z') + (click ? ' lh-go' + (LH.sState === x.k ? ' on' : '') + '" data-lh="sstate" data-v="' + lhA(x.k) : '') + '"><div class="k">' + esc(x.label || x.k) + '</div><b>' + lhInt(x.n) + '</b></div>'; }).join('') + '</div>';
   }
+  /* the same steps as one line of click boxes (the Suppliers tab): an empty step stays, so the way ahead can be seen */
+  function lhStepBoxes(d) {
+    var f = d.funnel || [], all = 0; if (!f.length) { return ''; }
+    f.forEach(function (x) { all += Number(x.n) || 0; });
+    return '<div class="hi-row"><span class="lab">Step</span>' + lhBox('sstate', 'all', 'All suppliers', LH.sState === 'all', lhInt(all)) + f.map(function (x) { return lhBox('sstate', x.k, lhS(x.label || x.k), LH.sState === x.k, lhInt(x.n)); }).join('') + '</div>';
+  }
+  /* a supplier's own words and our notes, closed until they are wanted */
+  function lhFold(label, inner, tone) { return '<details class="hi-i lh-fold"' + (tone ? ' style="--lhf:var(--' + tone + ')"' : '') + '><summary>' + label + '</summary><div>' + inner + '</div></details>'; }
   /* 30 Dec 2026: where each supplier stands on the office PC, and the sign-up page of those we need an account with */
   var LH_NOW = [['read', 'Catalogue read'], ['next', 'To be read next'], ['login', 'Prices behind a login'], ['nofeed', 'No price list to read'], ['blocked', 'Site refuses a reader'], ['out', 'Not suitable'], ['down', 'Site not reachable']];
   function lhNowIs(s, k) { var n = s.now || {}; return k === 'all' ? true : k === 'signup' ? !!lhUrl(n.signup) && (n.st === 'login' || n.st === 'nofeed') : k === 'pays' ? Number(n.pays) > 0 : k === 'read' ? n.st === 'read' || n.st === 'reading' : n.st === k; }
@@ -734,13 +754,12 @@
     var where = [lhS(f.city), lhS(f.kind)].filter(Boolean).join(' \u00b7 ');
     return '<tr><td><div style="font-weight:800">' + esc(s.name) + '</div>' + (where ? '<div class="hi-hint" style="margin:2px 0 0">' + esc(where) + '</div>' : '') + (lhS(f.sells) ? '<div class="hi-hint" style="margin:2px 0 0">' + esc(f.sells) + '</div>' : '') +
         (site ? '<a class="hu-link" style="font-size:11px" href="' + lhA(site) + '" target="_blank" rel="noopener noreferrer">website \u2197</a>' : '') +
-        (lhS(f.note) ? '<div class="hi-gate">' + esc(f.note) + dot('note') + '</div>' : '') + (lhS(f.risk) ? '<div class="hi-gate" style="color:var(--bad)">' + esc(f.risk) + '</div>' : '') + '</td>' +
+        (lhS(f.note) || lhS(f.risk) ? lhFold(lhS(f.risk) ? '\u26a0 Read before writing' : '\u24d8 Note', (lhS(f.note) ? '<div>' + esc(f.note) + dot('note') + '</div>' : '') + (lhS(f.risk) ? '<div style="color:var(--bad)">' + esc(f.risk) + '</div>' : ''), lhS(f.risk) ? 'warn' : '') : '') + '</td>' +
       '<td><span class="hi-score ' + lhScoreCls(s.score) + '">' + esc(String(lhN(s.score) === null ? '\u2014' : s.score)) + '</span></td>' +
       '<td>' + lhPill(eb[0], eb[1]) + dot('ebay') + '<div class="hi-hint" style="margin:3px 0 0">' + (f.ds === 'yes' ? 'Sends single orders to our buyers' : f.ds === 'no' ? '<span style="color:var(--bad)">Does not send single orders</span>' : 'Single orders: not known') + dot('ds') + '</div></td>' +
-      '<td><b>' + esc(lhDelivSay(terms)) + '</b>' + dot('dmin') + dot('dmax') + (lhS(f.deliv) ? '<div class="hi-hint" style="margin:3px 0 0">As their site states it: ' + esc(lhS(f.deliv)) + dot('deliv') + '</div>' : '') + '</td>' +
-      '<td><b>' + (parcel === null ? 'Not known' : parcel === 0 ? 'Free' : lhGbp(parcel)) + '</b>' + dot('parcel') + (lhS(f.parcel_note) ? '<div class="hi-hint" style="margin:3px 0 0">' + esc(f.parcel_note) + '</div>' : '') +
-        '<div class="hi-hint" style="margin:3px 0 0">' + (f.vat === 'inc' ? 'Prices include VAT' : f.vat === 'ex' ? 'Prices before VAT' : 'VAT basis not known') + dot('vat') + (lhS(f.min_order) ? '<br>Smallest order: ' + esc(f.min_order) + dot('min_order') : '') + '</div></td>' +
-      '<td><b>' + esc(lhRetSay(terms)) + '</b>' + dot('ret_days') + dot('ret_kind') + (lhS(f.returns) ? '<div class="hi-hint" style="margin:3px 0 0">As their site states it: ' + esc(lhS(f.returns)) + dot('returns') + '</div>' : '') + '</td>' +
+      '<td><b>' + esc(lhDelivSay(terms)) + '</b>' + dot('dmin') + dot('dmax') + (lhS(f.deliv) ? lhFold('\u24d8 Their words', esc(lhS(f.deliv)) + dot('deliv')) : '') + '</td>' +
+      '<td><b>' + (parcel === null ? 'Not known' : parcel === 0 ? 'Free' : lhGbp(parcel)) + '</b>' + dot('parcel') + '<div class="hi-hint" style="margin:3px 0 0">' + (f.vat === 'inc' ? 'Prices include VAT' : f.vat === 'ex' ? 'Prices before VAT' : 'VAT basis not known') + dot('vat') + '</div>' + (lhS(f.parcel_note) || lhS(f.min_order) ? lhFold('\u24d8 Details', (lhS(f.parcel_note) ? '<div>' + esc(f.parcel_note) + '</div>' : '') + (lhS(f.min_order) ? '<div>Smallest order: ' + esc(f.min_order) + dot('min_order') + '</div>' : '')) : '') + '</td>' +
+      '<td><b>' + esc(lhRetSay(terms)) + '</b>' + dot('ret_days') + dot('ret_kind') + (lhS(f.returns) ? lhFold('\u24d8 Their words', esc(lhS(f.returns)) + dot('returns')) : '') + '</td>' +
       '<td><b>' + prices + '</b><div class="hi-hint" style="margin:3px 0 0">' + conn + '</div>' + lhNowHtml(s) + '</td>' +
       '<td>' + lhPill(acct[0], acct[1]) + dot('account') + (lhS(f.account_login) ? '<div class="hi-hint" style="margin:3px 0 0">Login: ' + esc(f.account_login) + dot('account_login') + '</div>' : '') +
         (lhDay(f.account_at) ? '<div class="hi-hint" style="margin:3px 0 0">since ' + esc(lhDay(f.account_at)) + '</div>' : '') + (mail ? '<div class="hi-hint" style="margin:3px 0 0">E-mail: ' + mail + (lhDay(f.mail_at) ? ', ' + esc(lhDay(f.mail_at)) : '') + '</div>' : '') + '</td>' +
@@ -829,7 +848,7 @@
     });
   }
   function lhSuppliersHtml(d) {
-    var list = d.suppliers || [], q = LH.sQ.toLowerCase(), h = lhFunnelHtml(d, true) + lhNowBoxes(list);
+    var list = d.suppliers || [], q = LH.sQ.toLowerCase(), h = lhStepBoxes(d) + lhNowBoxes(list);
     var shown = list.filter(function (s) {
       if (LH.sState !== 'all' && s.state !== LH.sState) { return false; }
       if (!lhNowIs(s, LH.sNow)) { return false; }
@@ -837,8 +856,11 @@
       var f = s.facts || {};
       return [s.name, f.city, f.sells, f.kind, f.note, s.next].join(' ').toLowerCase().indexOf(q) >= 0;
     });
+    /* first the suppliers whose answer opens the most products, then the Engine's own order */
+    function waits(s) { return Number((s.products || {}).waiting) || 0; }
+    shown = shown.map(function (s, i) { return [s, i]; }).sort(function (a, b) { return waits(b[0]) - waits(a[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
     h += '<div class="hi-row"><input class="hi-in" id="lhSQ" type="search" autocomplete="off" placeholder="Search a supplier, a town or what it sells" value="' + lhA(LH.sQ) + '" style="min-width:280px">' +
-      '<span class="hi-hint" style="margin:0">' + lhInt(shown.length) + ' of ' + lhInt(list.length) + ' suppliers. Click a step above to see only its suppliers.' + (lhMgmt() ? '' : ' The facts are edited by Management.') + '</span>' +
+      '<span class="hi-hint" style="margin:0">' + lhInt(shown.length) + ' of ' + lhInt(list.length) + ' suppliers. Those with the most products waiting stand first.' + (lhMgmt() ? '' : ' The facts are edited by Management.') + '</span>' +
       lhInfo('What the passport is', 'Each supplier carries its facts: eBay permission, delivery days, the price of one parcel, returns, how its prices are read and the record of its trade account. A blue dot marks a fact <b>set by hand</b>. A product\u2019s score rests on these facts, so a supplier with products waiting is the one to confirm first. Passwords are never kept here.') + '</div>';
     h += '<div class="hi-pwrap"><table class="hi-tbl hi-ptbl"><colgroup><col style="width:15%"><col style="width:5%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>' +
       '<thead><tr><th data-nosort="1">Supplier</th><th data-nosort="1">Score</th><th data-nosort="1">eBay permission</th><th data-nosort="1">Delivery</th><th data-nosort="1">One parcel</th><th data-nosort="1">Returns</th><th data-nosort="1">Prices</th><th data-nosort="1">Account record</th><th data-nosort="1">Next step</th><th data-nosort="1">Products</th></tr></thead><tbody>';

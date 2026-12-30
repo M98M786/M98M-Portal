@@ -4201,3 +4201,19 @@ product with the real order; you process the given order numbers and rows".
 - **The stopped line:** `hiStallsNow` works the reader lanes as they stand when the page asks (the hourly text said "not connected" while the daily limit was the reason). `hiBoard` and `hiStatus` return stalls
   to Management and the Ops Head only; everyone else reads `haLaneBrief`, one short line beside the market data.
 - No new table, no DDL, no cron change. The macOS-only engine test suite was not run here; the new functions were run offline against a copy of the tables and both pages in a browser.
+
+## 2026-12-30 04:42 UTC · PC · Local Hunting: the page tightened, a third more eBay look-ups, a fault in the PC's own Claude calls
+
+- **Owner, 30 Dec:** the progress table shows only today and yesterday, the days before in a box he opens; tighten the rest of the page; keep the mechanism
+  going; use his own e-mail for the supplier accounts.
+- **Page (`view-localHunt.js` only, no Engine change):** `lhProgHtml` shows today and yesterday, "The days before" is closed, one line adds up every day shown;
+  the status line stands beside the two boxes on top and names the last run, what it checked and the next run; on Products the row of boxes no longer repeats the
+  six tiles; on Suppliers the ten step tiles are one line of click boxes (`lhStepBoxes`), a supplier's own words and our notes are closed (`lhFold`), and the
+  suppliers with the most products waiting stand first.
+- **Collector (office PC, not in git):** the cap follows eBay's own day (08:00 UK) and eBay's own count (`Ebay.sync`, the Analytics rate-limit read): 4,700 of the
+  5,000 eBay allows, 3,500 before. The bulk item read is closed to this application (403), so it is not used. Web searches for a cheaper source 15 -> 6 a day (69 in
+  five days found nothing), searches for new suppliers 6 -> 12.
+- **Fault found:** the four Claude command-line calls (photo look, cheaper source, supplier search, supplier pages) read the owner's personal chat rules file; one
+  supplier read came back as a chat proposal instead of facts. They now run with `--safe-mode`. Any other `claude -p` call on this PC can meet the same.
+- **What holds the numbers down:** one supplier (Direktek) holds most of the products that pay, and its parcel price is on none of its public pages we read: a trade account or a question to them is the way.
+- **Verified:** the page on the local copy in a browser (Products, Suppliers, the closed boxes, the empty and the stopped cases); the collector's 385 unit tests.

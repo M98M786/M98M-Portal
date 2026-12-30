@@ -209,7 +209,8 @@ One hourly hidden Windows task. Each run:
 2. Catalogues due (weekly per supplier, spread over the week): `shopify` public product feed, `woo` public store feed,
    `file` (a supplier's own CSV or spreadsheet dropped in its inbox folder). robots.txt is read first and obeyed; a block
    or a 429 ends that supplier's turn until the next day. Into a local SQLite catalogue, with price and stock history.
-3. eBay matching for products inside the blocks, newest and never-matched first, within a daily call cap (3,500):
+3. eBay matching for products inside the blocks, newest and never-matched first, within a daily call cap (4,700 in one eBay day since
+   30 Dec 2026, 3,500 before):
    one search by title (UK, new, fixed price), the full read of the best same-title sellers, pack size compared,
    "their price" by the rule, the photos compared by hash. A product is filed when it has at least one same-title
    seller, whether or not it pays, down to a rough loss of £10 an order (`file_from` -10, so that a cheaper source can be
