@@ -45,7 +45,8 @@
     '.pag-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.pag-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}'
   );
   var TTL = 240000, ERR_TTL = 45000, CACHE = {}, FLY = {}, ERR = {}, SPAN = { from: '', to: '', at: '' };
-  var C_CPC = 'var(--gold-b)', C_GEN = 'var(--blue)';
+  /* General keeps a blue of its own: the galaxy theme's --blue is a gold, and the two kinds of ad must not share a colour */
+  var C_CPC = 'var(--gold-b)', C_GEN = '#4F9CE8';
 
   function can() { var u = (typeof STATE !== 'undefined' && STATE && STATE.user) || null; return !!(u && (u.role === 'Management' || u.super)); }
   function okId(id) { return /^\d{6,20}$/.test(String(id == null ? '' : id).trim()); }
@@ -63,7 +64,6 @@
   function scale(d) {
     var p0 = num(d.p0), m = d.marks || {}, xs = [0], ys = [0, p0], k, n = d.nums || {};
     for (k in m) { if (m[k] && m[k].x !== null && m[k].x !== undefined) { xs.push(num(m[k].x)); ys.push(num(m[k].y)); } }
-    if (n.x7 !== null && n.x7 !== undefined) { xs.push(num(n.x7)); ys.push(p0 - num(n.x7)); }
     if (d.target !== null && d.target !== undefined) { ys.push(num(d.target)); }
     var xNeed = Math.max(p0 > 0 ? p0 * 1.35 : 0, Math.max.apply(null, xs) * 1.18, 2);
     var xs1 = step(xNeed, 8), xMax = Math.ceil(xNeed / xs1 - 1e-9) * xs1;
@@ -112,7 +112,8 @@
       put(X(p0), Y(0), 'Most it can spend ' + gbp(p0));
     }
     var m = d.marks || {}, n = d.nums || {};
-    if (n.x7 !== null && n.x7 !== undefined && m.all && Math.abs(num(n.x7) - num(m.all.x)) >= 0.05) {
+    /* the last week's ring never stretches the axis: when it lies past the edge the legend alone carries it */
+    if (n.x7 !== null && n.x7 !== undefined && m.all && Math.abs(num(n.x7) - num(m.all.x)) >= 0.05 && num(n.x7) <= sc.xMax) {
       h += '<circle cx="' + f(X(n.x7)) + '" cy="' + f(Y(p0 - n.x7)) + '" r="3.2" fill="var(--panel)" stroke="var(--text-3)" stroke-width="1.4"><title>Last 7 days, all orders: ' + gbp(n.x7) + ' of ads an order, ' + keeps(p0 - n.x7) + '</title></circle>';
     }
     if (m.gen && m.gen.x !== null) {
