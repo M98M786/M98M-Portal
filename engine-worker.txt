@@ -44317,6 +44317,12 @@ async function lsAspects(env, cat) {
   try { await env.HOT.put(k, JSON.stringify(out), { expirationTtl: 14 * 86400 }); } catch (e) { /* asked again */ }
   return out;
 }
+/* another supplier of the same product: its gallery photos only (one call; no price, no delivery) */
+async function lsAliPics(env, pid, fg) {
+  const a0 = await aeAny(env), a = fg ? aeFg(Object.assign({}, a0)) : a0;
+  const o = lsAliFacts(aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a)), pid);
+  return { pid, store: lsS(o.store, 60), imgs: (o.imgs || []).slice(0, 4) };
+}
 async function lsAli(env, pid, fg) {
   const a0 = await aeAny(env), a = fg ? aeFg(Object.assign({}, a0)) : a0;
   const j = aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a));
@@ -44473,6 +44479,18 @@ async function lsRead(env, id, who, opt) {
       kw ? lsAsked(env, kw).then(x => { f.asked = x; }).catch(x => note('Buyers\u2019 typed searches', x)) : null,
       kw ? lsVoice(env, kw).then(x => { f.voice = x; }).catch(() => { f.voice = null; }) : null]);
     if (ali) f.ali = ali; f.rivals = rivals.slice(0, 200);
+    /* THE MARKET'S NATURAL PHOTOS OF THIS PRODUCT (owner, 30 Dec: "research it in the market in every way, adopt the natural
+       images of the product, and develop its pictures on that basis, so they are more realistic and robust"). The hunt's second
+       and third supplier sell the same product and photograph it themselves: their gallery photos join the material a picture
+       may be built from. Another eBay seller's picture is never taken: those are only looked at, so that ours differ from them.
+       Reading them never stops the file: a link that fails is left out. */
+    if (f.ali && hunt) {
+      try {
+        const more = [...new Set((hunt.links || []).slice(1).map(aePid).filter(x => x && x !== row.ae_pid))].slice(0, 2), got = [];
+        for (const pid of more) { try { const x = await lsAliPics(env, pid, opt.fg); if (x.imgs.length) got.push(x); } catch (e) { /* that supplier is left out */ } }
+        f.ali.ximgs = [].concat(...got.map(x => x.imgs)); f.alt = got.map(x => ({ pid: x.pid, store: x.store, n: x.imgs.length }));
+      } catch (e) { /* the file is read without them */ }
+    }
     const tp = await lsTpRead(env, kw, row.ebay_item); let bank = lsBank(f, tp, (F.work || {}).ai || null);
     /* how many listings compete, for the six best phrases (kept three days, shared with the Hunting page) */
     f.totals = {}; const ask = bank.rows.filter(x => x.w >= 2 && x.r >= 0.85 && x.place !== 'hold').slice(0, opt.fg ? 6 : 4);
@@ -44514,7 +44532,8 @@ function lsWork(f, tp, was, study) {
 function lsPics(f, was) {
   const a = f.ali || {}, old = {}; for (const p of (was || [])) old[p.u] = p; const out = [], seen = {};
   const id = u => (u.match(/\/(S?[A-Za-z0-9]{20,})[._]/) || [0, u])[1];
-  for (const [l, from] of [[a.imgs, 'main'], [a.oimgs, 'option'], [a.dimgs, 'page']]) for (const u of (l || [])) { const k = id(u); if (seen[k]) continue; seen[k] = 1; const o = old[u] || {}; out.push({ u, from, w: o.w || 0, h: o.h || 0, role: o.role || '', bad: o.bad || '', say: o.say || '' }); }
+  /* 'alt' = the gallery of another supplier of the same product (the hunt's second and third link): after the main gallery, so Claude sees them */
+  for (const [l, from] of [[a.imgs, 'main'], [a.ximgs, 'alt'], [a.oimgs, 'option'], [a.dimgs, 'page']]) for (const u of (l || [])) { const k = id(u); if (seen[k]) continue; seen[k] = 1; const o = old[u] || {}; out.push({ u, from, w: o.w || 0, h: o.h || 0, role: o.role || '', bad: o.bad || '', say: o.say || '' }); }
   return out.slice(0, 40);
 }
 function lsMerge(work, ai) {
@@ -44670,6 +44689,7 @@ function lsPrompt(F) {
     'DESCRIPTION: a phone shows the first lines only, so facts come first. head = "Main Keyword | short descriptor". features = exactly 6 pairs [label of 1 to 3 words, what it does for the buyer in 5 to 9 words]; they are shown before anything else and must make sense on their own ("Padded handle: soft foam that spares your hand"). paras = exactly 3 short paragraphs of 40 to 70 words: what it is and who it is for; how it is used and what it fits or does not fit; sizes and the honest limitation. Say two to four of the keywords naturally near the top; never a list of keywords. specs = only values the supplier states, as [name, value]. perfect = 6 to 9 uses. steps = 4 to 8 steps of use. pack = what is in the box, the product first. faq = 3 or 4 pairs [a question a buyer really asks before buying, the answer from the facts in one or two sentences]; where buyers of similar products wrote to us, answer what they asked or what went wrong for them, and never quote them. notes = 5 to 8 lines, first the fact that prevents most returns, and always one line that sizes are measured by hand and one that colours can look different on a screen. No emoji, no exclamation mark, no markdown, no promise about delivery or returns. The buyer reads this text: never mention a supplier, a factory, a parcel, another listing or what "is not stated"; say plainly what the product is and what it is not made for.',
     'SPECIFICS: spec = [name, value] for each name of eBay\u2019s list whose value the facts or the photos prove. Where eBay gives values to choose from, use one of them word for word. Never guess: leave it out and put the question in ask.',
     'PHOTOS: open each picture sheet named below with the Read tool. Every photo carries its number. For each: role (main, use, size, detail, box, option, other), bad = the text, logo, watermark, collage or doubtful editing you see on it ("" if clean; eBay allows no added text on any photo), say = what it shows in a few words. The first three are what a phone buyer swipes through before reading anything: together they must show the product, its use and its key detail. order = the numbers to use on eBay, the best clean photo of the whole product first (no text, no logo, one product, what is really in the box), then use, detail, size, box; leave out bad, doubled and misleading ones, 8 to 12 if there are that many.',
+    (() => { const n = ((F.work || {}).pics || []).slice(0, 24).map((p, i) => p.from === 'alt' ? i + 1 : 0).filter(Boolean); return n.length ? 'ANOTHER SUPPLIER\u2019S PHOTOS: photo' + (n.length > 1 ? 's ' : ' ') + n.join(', ') + ' come from another supplier of the same product. Use one only when it shows the very same product as the first photos (same shape, parts and colour options); if it shows another version, give it bad = "another version of the product" and leave it out of order and of plan.' : ''; })(),
     'OTHER SELLERS\u2019 PICTURES: the sheets named others-*.jpg (when there are any) show pictures other sellers already use for this very product, each with its number, OTHER 1 and up. The owner\u2019s rule for pictures is absolute: every picture we show, and every picture idea, must be unique: never the same as, and never resembling, a picture of anybody else (not the same photograph, not the same angle and arrangement, not the same scene or props). For each of our photos add same = the number of the OTHER picture that is the same photograph (with or without another ground, crop or badge), or 0.',
     'plan = up to 6 pictures still worth making, each { shot, how, kind, from, unlike, why }. kind = "build" (made from the real photo with the number from: the product itself must stay exactly as photographed, only surroundings, light and crop may change) or "shoot" (a new photograph we take ourselves of the real product, from = 0). Never an idea that one of the OTHER pictures already shows, and never one that merely repeats one of them on another ground. unlike = in one plain line what makes this picture different from every OTHER picture you saw (the angle, the setting, what it proves to the buyer). An idea you cannot say that for is left out.',
     'video = { script, shots }: a 20-second product video without speech, 4 to 6 shots; shots = each shot in one line: what the camera shows and the number of the photo it starts from; script = the few words shown on screen, shot by shot.',
@@ -44776,7 +44796,7 @@ async function lsMake(env, p, who) {
 const LS_AUTOPIC_N = 5, LS_AUTOPIC_DAY = 240;
 function lsAutoPicPlan(F, lib) {
   const w = F.work || {}, a = (F.facts || {}).ali || {}, tw = w.twins || {};
-  const free = p => /^(main|page|option)$/.test(p.from) && !(tw[p.u] && tw[p.u].k && tw[p.u].k !== 'none') && !/\bsame as \d+/i.test(p.bad || '') && !((p.w && p.w < 500) || (p.h && p.h < 500));
+  const free = p => /^(main|alt|page|option)$/.test(p.from) && !(tw[p.u] && tw[p.u].k && tw[p.u].k !== 'none') && !/\bsame as \d+/i.test(p.bad || '') && !((p.w && p.w < 500) || (p.h && p.h < 500));
   const mess = p => /collage|cannot be seen|stock photo|grid|panels/i.test(p.bad || '');
   const sc = p => ({ main: 5, use: 3, detail: 3, option: 2, size: 1 }[p.role] || 0) + (p.from === 'main' ? 1 : 0) - (mess(p) ? 4 : 0) - (p.bad ? 1 : 0);
   const src = (w.pics || []).filter(free).map((p, i) => ({ p, i })).sort((x, y) => sc(y.p) - sc(x.p) || x.i - y.i).map(x => x.p), out = [];

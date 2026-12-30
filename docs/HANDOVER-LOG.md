@@ -4460,3 +4460,22 @@ with me on a central management overlook".
 - **Owner:** "old items are still there in New item approval" → the board kept EVERY approval-table row outside the window in view,
   pending ones included (the 237 filed before the date floor). Now only decided rows are kept; the pre-read reads pending rows
   from the floor date only. Gate clean against main (1629/1676 vs 1628/1675).
+
+## 2026-12-30 22:15 UTC · WINDOWS · Listing studio: the cut-out model, the other suppliers' photos, every sent listing prepared (owner, 30 Dec)
+
+- **Owner:** "Download it" (the cut-out model); then: build every listing already sent to the listers and show it there; and: research the product
+  in the market, adopt its natural images and develop the pictures on that basis, if this is not done already.
+- **Office PC (not in git), writer v1.4:** `matte()` runs `isnet-general-use.onnx` with `onnxruntime` (already on the PC; the download's md5 equals
+  the project's own). On a busy ground the model's cut replaces GrabCut (square crop round the box); on a plain ground the model looks at the whole
+  photo and its edge is taken when it and the edge-in cut agree on at least 72% of each other. `wiped()` no longer keeps a graded ground as a
+  "shadow" (more than 10% of the product hanging on it). Seen on the two photos that failed before: the stamps box has straight edges, the mug
+  comes out whole.
+- **Engine:** `lsRead` also reads the hunt's Product Link 2 and 3 (`lsAliPics`, one call each, gallery photos only, four each) into `facts.ali.ximgs`;
+  `lsPics` gives them `from: 'alt'` after the main gallery; the writer's brief names their numbers and tells Claude to leave out another version;
+  `lsAutoPicPlan` may build from them. Other eBay sellers' pictures are still only compared against (the owner's rule of unique pictures).
+- **Run started 21:58 UTC:** `lsTeamSet {prep}` for each lister put 116 unprepared listings in the line (Abdul Ahad 48, Bilal 44, Hasib 23, one
+  on a sign-in that is not active). Three every ten minutes, 80 in a UK day, so the last ones are due on the morning of 31 Dec. The office PC
+  must stay on and awake for it.
+- **The task "M98M listing studio" did not start from 21:35 to 22:01 UTC:** the office PC is a laptop and went onto battery, and the task had been
+  created with Windows' default "start only on mains power". Both battery settings are off now, as on "M98M local hunting". A task made with
+  `schtasks /Create` always needs this second step.
