@@ -4400,3 +4400,18 @@ with me on a central management overlook".
 - **A fault of that correction, live for about eight minutes (20:06 to 20:14 UTC, commit `e108eeb`):** the description check named a variable that
   does not exist there, so every studio file with the word in its text refused to open. Found by opening the live file again, fixed at once. The
   checks are now also run on a made-up file before a push (the team test did not reach them).
+
+## 2026-12-30 21:15 UTC · WINDOWS · Listing studio: the portal builds the pictures by itself (owner, 30 Dec)
+
+- **Owner:** "The portal builds them", and: the listers keep listing and keep building their own pictures, while the portal keeps presenting ideas,
+  recommendations and built pictures for them in the background. He asked for Claude's use to be measured on a few listings before the switch goes on.
+- **Engine (`engine/worker.js`):** `lsAutoPicPlan` chooses up to 5 pictures from what Claude saw on the supplier's photos (white, buildable ideas as
+  `own`, `clean`, `close`, `set`, `scene` with a matching library picture, `soft`); never from a photo another seller uses, a doubled one, a collage,
+  one under 500 px or an upload. `lsAutoPics` files them in `ls_pics` with `by_who = 'the portal'`; `lsDone` calls it after every writing while
+  `hi_meta ls:autopics` is on (off by default). New action `lsPicsAuto` (a press on one file; Management, or a lister while `ls:staffai` is on).
+  `lsPicJob` hands a person's picture to the office PC before the portal's own. Ceiling 240 portal pictures in any 24 hours. `lsTeam` returns `pics`
+  (switch, built, not good enough, waiting, dollars); `lsTeamSet {pics}` sets the switch. No table changed.
+- **Page:** Team tab, third switch "Build the pictures by themselves" with its figures; in a file, Pictures step, the box "Pictures the portal builds
+  for this listing" with its button. `src/shell.html` knows `lsPicsAuto`.
+- **Checked:** `pics-test.mjs` (21 checks on real SQLite, functions taken from the worker source), `team-test.mjs` 38, `checks-test.mjs`; the suite
+  shows the same failing lines as `origin/main` on this PC. Nothing is sent to eBay.

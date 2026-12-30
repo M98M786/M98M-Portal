@@ -44672,6 +44672,7 @@ async function lsDone(env, p) {
   let waitM = false; try { const b = await hiBudget(env), run = hiRunOf(b, b.bg, 'studiobg'); waitM = await lsMainsFill(env, F.facts, F.work.bank, tp, run, 'the writer', false, true); await hiRunFlush(env, run).catch(() => {}); } catch (e) { /* the figures follow at the next read */ }
   const dr = lsDraftOf(F), ck = lsChecks(F, dr, await lsStudy(env));
   await env.DB.batch([pay, env.DB.prepare('UPDATE ls_data SET facts = ?2, work = ?3 WHERE id = ?1').bind(id, JSON.stringify(F.facts), JSON.stringify(F.work)), env.DB.prepare("UPDATE ls_files SET ai = 'done', ai_no = '', ai_at = ?2, checks = ?3, tp = ?4, updated_at = ?2 WHERE id = ?1").bind(id, now, ck.bad + '/' + ck.warn + '/' + ck.ok, tp && !waitM ? 'yes' : 'wait'), lsLogSql(env, id, 'Claude', 'Written', ai.titles.length + ' titles, description, ' + ai.spec.length + ' specifics, ' + ai.order.length + ' pictures chosen, ' + secs + ' s')]);
+  try { await lsAutoPics(env, id, 'the portal', false); } catch (e) { /* the writing stands; the pictures can be asked for by a press */ }
   return { ok: true, bad: ck.bad, warn: ck.warn };
 }
 /* ---- PICTURES: uploaded from a computer, or built from the real product photo by Claude on the office PC ----
@@ -44728,11 +44729,53 @@ async function lsMake(env, p, who) {
   await env.DB.batch([env.DB.prepare("INSERT INTO ls_pics (file_id, kind, state, src, back, ask, by_who, at) VALUES (?1, ?2, 'wait', ?3, ?4, ?5, ?6, ?7)").bind(F.row.id, kind, src.u, back ? back.u : '', lsS(p.ask, 500), who, lsNow()), lsLogSql(env, F.row.id, who, 'Picture asked for', LS_MAKE[kind] + (p.ask ? ': ' + lsS(p.ask, 200) : ''))]);
   return { pics: await lsPicRows(env, F.row.id) };
 }
+/* THE PORTAL BUILDS THE PICTURES BY ITSELF (owner, 30 Dec 2026: "the portal builds them"; "the listers keep listing and keep
+   building their own pictures, and you keep presenting ideas, recommendations and pictures for them, built in the background").
+   When Claude has written a file, the pictures worth building from the supplier's real photos are filed as jobs for the office
+   PC with nobody pressing: the whole product on white, the ideas Claude marked as buildable, a photo with its text taken off,
+   a close-up, the options in one picture, the product on a library background. Never from a photo another seller also uses,
+   and every built picture is compared with the other sellers' again before it stands in the file. By itself only while
+   Management's switch is on (hi_meta ls:autopics, off until the use of Claude was measured); a press on one file works without it. */
+const LS_AUTOPIC_N = 5, LS_AUTOPIC_DAY = 240;
+function lsAutoPicPlan(F, lib) {
+  const w = F.work || {}, a = (F.facts || {}).ali || {}, tw = w.twins || {};
+  const free = p => /^(main|page|option)$/.test(p.from) && !(tw[p.u] && tw[p.u].k && tw[p.u].k !== 'none') && !/\bsame as \d+/i.test(p.bad || '') && !((p.w && p.w < 500) || (p.h && p.h < 500));
+  const mess = p => /collage|cannot be seen|stock photo|grid|panels/i.test(p.bad || '');
+  const sc = p => ({ main: 5, use: 3, detail: 3, option: 2, size: 1 }[p.role] || 0) + (p.from === 'main' ? 1 : 0) - (mess(p) ? 4 : 0) - (p.bad ? 1 : 0);
+  const src = (w.pics || []).filter(free).map((p, i) => ({ p, i })).sort((x, y) => sc(y.p) - sc(x.p) || x.i - y.i).map(x => x.p), out = [];
+  const add = (kind, p, ask, back) => { if (p && !out.some(o => o.kind === kind && o.u === p.u)) out.push({ kind, u: p.u, ask: lsS(ask, 500), back: back || '' }); };
+  if (!src.length) return out;
+  const whole = src.filter(p => !mess(p))[0] || src[0];
+  add('white', whole, '');
+  for (const x of (w.plan || []).filter(x => x.kind === 'build' && x.u).slice(0, 2)) add('own', src.filter(p => p.u === x.u)[0], x.shot + '. ' + x.how);
+  add('clean', src.filter(p => p.bad && !mess(p) && p.u !== whole.u)[0], '');
+  const det = src.filter(p => p.role === 'detail' && !mess(p))[0]; if (det) add('close', det, det.say || '');
+  if ((a.opts || []).filter(o => o.img).length >= 2) add('set', whole, '');
+  if (lib && lib.url) add('scene', whole, '', lib.url);
+  add('soft', whole, '');
+  return out.slice(0, LS_AUTOPIC_N);
+}
+async function lsAutoPics(env, id, who, now) {
+  if (!now) { const s = await hiMetaGet(env, 'ls:autopics'); if (!(s && s.v === 'on')) return { n: 0, off: 1 }; }
+  const F = await lsGet(env, id); if (F.row.ai !== 'done') { if (now) throw new Error('SAY: Claude has not written this listing yet: the pictures are chosen from what it saw on the photos'); return { n: 0 }; }
+  if (F.row.state !== 'open') return { n: 0 };
+  const rows = await lsPicRows(env, id); if (!now && rows.some(r => r.by_who === 'the portal')) return { n: 0, had: 1 };
+  const day = await env.DB.prepare("SELECT COUNT(*) AS n FROM ls_pics WHERE by_who = 'the portal' AND at >= ?1").bind(new Date(Date.now() - 86400000).toISOString()).first(), room = LS_AUTOPIC_DAY - (Number(day && day.n) || 0);
+  if (room <= 0) { if (now) throw new Error('SAY: ' + LS_AUTOPIC_DAY + ' pictures were built by the portal in the last 24 hours: that is the ceiling'); return { n: 0, full: 1 }; }
+  let lib = null; try { lib = lsLibRank(await lsLibRows(env), [F.row.kw, (F.facts.ali || {}).title].join(' '), 1).filter(x => x.hit && x.hit.length)[0] || null; } catch (e) { lib = null; }
+  const want = lsAutoPicPlan(F, lib).filter(x => !rows.some(r => r.kind === x.kind && r.src === x.u && r.state !== 'fail')).slice(0, room);
+  if (!want.length) { if (now) throw new Error('SAY: there is nothing more to build from the supplier\u2019s photos: every one is either built already or is also used by another seller'); return { n: 0 }; }
+  const at = lsNow();
+  await env.DB.batch(want.map(x => env.DB.prepare("INSERT INTO ls_pics (file_id, kind, state, src, back, ask, by_who, at) VALUES (?1, ?2, 'wait', ?3, ?4, ?5, 'the portal', ?6)").bind(id, x.kind, x.u, x.back, x.ask, at))
+    .concat([lsLogSql(env, id, who || 'the portal', 'Pictures being built', want.map(x => LS_MAKE[x.kind]).join('; '))]));
+  return { n: want.length, pics: await lsPicRows(env, id) };
+}
 /* the PC's side: one picture job. No kind writes on a photo: eBay's picture policy allows no added text, sizes stand in the description */
 async function lsPicJob(env) {
   const old = new Date(Date.now() - 10 * 60000).toISOString();
   await env.DB.prepare("UPDATE ls_pics SET state = 'fail', note = 'the office PC took it three times and did not finish' WHERE state = 'busy' AND tries >= 3 AND at < ?1").bind(old).run();
-  const r = await env.DB.prepare("SELECT * FROM ls_pics WHERE state = 'wait' OR (state = 'busy' AND at < ?1) ORDER BY id LIMIT 1").bind(old).first(); if (!r) return null;
+  /* a picture a person asked for goes before the ones the portal builds by itself */
+  const r = await env.DB.prepare("SELECT * FROM ls_pics WHERE state = 'wait' OR (state = 'busy' AND at < ?1) ORDER BY CASE WHEN by_who = 'the portal' THEN 1 ELSE 0 END, id LIMIT 1").bind(old).first(); if (!r) return null;
   const t = await env.DB.prepare("UPDATE ls_pics SET state = 'busy', tries = tries + 1, at = ?2 WHERE id = ?1 AND state = ?3 AND at = ?4").bind(r.id, lsNow(), r.state, r.at).run(); if (!(t && t.meta && t.meta.changes)) return null;
   const F = await lsGet(env, r.file_id), a = F.facts.ali || {};
   return { pic: r.id, kind: r.kind, what: LS_MAKE[r.kind] || '', ask: r.ask, src: r.src, back: r.back, title: a.title || F.row.title, opts: (a.opts || []).filter(o => o.img).slice(0, 12).map(o => ({ n: o.name, u: o.img })), facts: (a.props || []).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1500) };
@@ -44933,6 +44976,9 @@ async function lsTeam(env) {
   const [rows, us, lg, sw, ai, seen, day] = await Promise.all([lsTeamRows(env, ''), env.DB.prepare('SELECT email, name, role, status FROM users').all().catch(() => ({ results: [] })),
     env.DB.prepare("SELECT l.at, l.who, l.what, l.note, l.file_id, f.title FROM ls_log l JOIN ls_files f ON f.id = l.file_id WHERE f.task_id <> '' ORDER BY l.id DESC LIMIT 120").all().catch(() => ({ results: [] })),
     hiMetaGet(env, 'ls:team'), hiMetaGet(env, 'ls:staffai'), hiMetaGet(env, 'ls:writer'), hiMetaGet(env, 'ls:n:' + ukDate(lsNow()))]);
+  /* what the portal's own pictures took in the last 24 hours and in all: the figures Management decides the switch on */
+  const ap = await hiMetaGet(env, 'ls:autopics'), pd = new Date(Date.now() - 86400000).toISOString();
+  const pc = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN state = 'fail' THEN 1 ELSE 0 END) AS no, SUM(CASE WHEN state IN ('wait', 'busy') THEN 1 ELSE 0 END) AS due, SUM(usd) AS usd, COUNT(DISTINCT file_id) AS files, SUM(CASE WHEN at >= ?1 THEN 1 ELSE 0 END) AS day FROM ls_pics WHERE by_who = 'the portal' AND state <> 'gone'").bind(pd).first().catch(() => null) || {};
   const nm = {}; for (const u of (us.results || [])) nm[String(u.email || '').toLowerCase()] = { name: lsS(u.name, 60), role: u.role || '', on: u.status === 'approved' };
   const name = x => (nm[String(x || '').toLowerCase()] || {}).name || String(x || '').split('@')[0], by = {};
   for (const r of rows) {
@@ -44941,13 +44987,15 @@ async function lsTeam(env) {
     for (const a of [r.seen_at, r.ed_at, r.sub_at]) if (a && a > p.last) p.last = a;
   }
   return { boss: 1, people: Object.values(by).sort((a, b) => b.on - a.on || b.n - a.n), rows, feed: (lg.results || []).map(r => ({ at: r.at, who: name(r.who), what: r.what, note: r.note || '', id: r.file_id, t: lsS(r.title, 90) })),
-    auto: !sw || sw.v === 'on', auto_at: sw ? sw.at : '', staffai: !!(ai && ai.v === 'on'), writer: seen ? { at: seen.at, say: seen.v } : null, today: Number((day || {}).v) || 0, max: LS_DAY_MAX, now: lsNow() };
+    auto: !sw || sw.v === 'on', auto_at: sw ? sw.at : '', staffai: !!(ai && ai.v === 'on'), writer: seen ? { at: seen.at, say: seen.v } : null, today: Number((day || {}).v) || 0, max: LS_DAY_MAX, now: lsNow(),
+    pics: { on: !!(ap && ap.v === 'on'), n: Number(pc.n) || 0, ok: Number(pc.ok) || 0, no: Number(pc.no) || 0, due: Number(pc.due) || 0, usd: Math.round((Number(pc.usd) || 0) * 100) / 100, files: Number(pc.files) || 0, day: Number(pc.day) || 0, max: LS_AUTOPIC_DAY, each: LS_AUTOPIC_N } };
 }
 /* Management's switches: prepare what is sent by itself; Claude for the team's own presses; and one lister's waiting listings into the line */
 async function lsTeamSet(env, p) {
   let n = 0;
   if (p.auto != null) await hiMetaSet(env, 'ls:team', p.auto ? 'on' : 'off');
   if (p.staffai != null) await hiMetaSet(env, 'ls:staffai', p.staffai ? 'on' : 'off');
+  if (p.pics != null) await hiMetaSet(env, 'ls:autopics', p.pics ? 'on' : 'off');
   if (p.prep) {
     await lsSchema(env); const me = String(p.prep).toLowerCase().slice(0, 80);
     const ts = (await env.DB.prepare("SELECT t.task_id, t.type, t.account, t.title, t.details, t.assigned_to, t.status, t.created_at FROM tasks t LEFT JOIN ls_files f ON f.task_id = t.task_id WHERE t.type = 'listing_new' AND lower(t.assigned_to) = ?1 AND t.status IN ('Pending', 'Working', 'Updated') AND f.id IS NULL ORDER BY t.created_at DESC LIMIT 40").bind(me).all()).results || [];
@@ -61653,6 +61701,7 @@ const ROUTES = {
   lsPicPut: { auth: 'any', fn: async (p, ctx) => { const w = lsWho(ctx); await lsMine(ctx.env, w, p && p.id); return await lsPicPut(ctx.env, p || {}, w.me); } },
   lsPicGone: { auth: 'any', fn: async (p, ctx) => lsPicGoneFor(ctx.env, p || {}, lsWho(ctx)) },
   lsMake: { auth: 'any', fn: async (p, ctx) => { const w = lsWho(ctx); await lsMine(ctx.env, w, p && p.id); await lsStaffAi(ctx.env, w); return await lsMake(ctx.env, p || {}, w.me); } },
+  lsPicsAuto: { auth: 'any', fn: async (p, ctx) => { const w = lsWho(ctx); await lsMine(ctx.env, w, p && p.id); await lsStaffAi(ctx.env, w); return await lsAutoPics(ctx.env, lsS(p && p.id, 60), w.me, true); } },
   lsTake: { auth: 'any', fn: async (p, ctx) => lsTake(ctx.env, p || {}, lsWho(ctx)) },
   lsTeam: { auth: 'mgmt', fn: async (p, ctx) => { lsOnly(ctx); return await lsTeam(ctx.env); } },
   lsTeamSet: { auth: 'mgmt', fn: async (p, ctx) => { lsOnly(ctx); return await lsTeamSet(ctx.env, p || {}); } },
