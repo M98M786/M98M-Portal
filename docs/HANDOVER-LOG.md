@@ -4415,6 +4415,18 @@ with me on a central management overlook".
   for this listing" with its button. `src/shell.html` knows `lsPicsAuto`.
 - **Checked:** `pics-test.mjs` (21 checks on real SQLite, functions taken from the worker source), `team-test.mjs` 38, `checks-test.mjs`; the suite
   shows the same failing lines as `origin/main` on this PC. Nothing is sent to eBay.
+- **Measured on four real listings, 30 Dec 20:40 to 21:13 UTC (the owner asked for this before the switch):** 20 pictures tried, 6 built, $2.14 of
+  Claude at list price: about $0.54 a listing beside about $0.51 for the writing. Cot protector 2 of 5, door stop 4 of 5, coffee mug 0 of 5, stamps
+  set 0 of 5. Why the 14 were not built: 7 honest refusals (text printed on the product, a spill lying on it, options that exist only as captioned
+  cards), 4 cuts with torn edges on a busy ground, 2 errors of the picture script, 1 misuse of a background that was not there.
+- **Faults the measurement found, all corrected the same hour:** (1) a close-up cut from a photo with text kept the text and passed the check; that
+  picture was taken out of the file, the check now counts any text, label or callout line as a fault, and the plan takes a clean detail photo first.
+  (2) GrabCut stopped with an unreadable error when the box covered the whole photo: said in plain words now, so the next try changes the box.
+  (3) `scene` was chosen with no background photo: the brief says when none exists. (4) the portal's own pictures get two tries, not three
+  (`auto` in the job). (5) the writer's photo numbers are taken out of the words sent with an idea. Writer on the office PC is v1.3.
+- **Second run on the two faulty cases:** the text close-up was refused, the script error did not come back; 0 of 7 built, $0.71. The low yield
+  is the supplier's photos and the cut on busy grounds; the cut-out model (`isnet-general-use`, 178.6 MB) is still not downloaded: the owner's yes.
+- **Switch `ls:autopics` set ON, 30 Dec about 21:25 UTC, on the owner's word ("I measure the Claude use on a few listings first, then switch it on").**
 
 ## 2026-12-30 21:00 UTC · PC · Profit after ads: the box is the graph and ONE ROAS box (owner, 30 Dec, second word)
 

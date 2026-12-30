@@ -44780,7 +44780,7 @@ function lsAutoPicPlan(F, lib) {
   if (!src.length) return out;
   const whole = src.filter(p => !mess(p))[0] || src[0];
   add('white', whole, '');
-  for (const x of (w.plan || []).filter(x => x.kind === 'build' && x.u).slice(0, 2)) add('own', src.filter(p => p.u === x.u)[0], x.shot + '. ' + x.how);
+  for (const x of (w.plan || []).filter(x => x.kind === 'build' && x.u).slice(0, 2)) add('own', src.filter(p => p.u === x.u)[0], (x.shot + '. ' + x.how).replace(/\b(?:photo|picture|image) (?:number |no\.? ?)?\d+\b/gi, 'this photo'));   /* the office PC sees one photo, without the writer's numbers */
   add('clean', src.filter(p => p.bad && !mess(p) && p.u !== whole.u)[0], '');
   /* measured 30 Dec: a close-up cut from a photo that carries text kept the text. A clean detail photo goes first, and the words say it either way */
   const dets = src.filter(p => p.role === 'detail' && !mess(p)), det = dets.filter(p => !p.bad)[0] || dets[0];

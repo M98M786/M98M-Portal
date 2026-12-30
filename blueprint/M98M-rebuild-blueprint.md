@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261230-2105. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261230-2113. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -11376,6 +11376,7 @@ Two links in, a finished new listing out: keywords, title, pictures, description
 - Never built from: a photo another seller also uses, a doubled photo, a collage, a photo under 500 pixels, an upload. The product itself is never redrawn; no text is added.
 - Every built picture is compared with the other sellers’ pictures again. The lister chooses which ones go into the listing, and keeps uploading and building their own as before.
 - By itself only while the switch “Build the pictures by themselves” on the Team tab is on (off until Management switches it on). “Build this listing’s pictures now” inside a file works without the switch, for Management; for a lister only while Claude is on for the team.
+- The office PC gives each of the portal’s own pictures two tries, then leaves it with its reason; a picture a person asks for gets three. A picture that would still show text, a label or a callout line, or whose cut edge is torn, is refused, not kept.
 - Ceiling: 240 pictures in any 24 hours. A picture a person asks for goes to the office PC before the portal’s own. The Team tab shows how many were built, how many were not good enough, and what they took of Claude at list price.
 
 **Keywords**
