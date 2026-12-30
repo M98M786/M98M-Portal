@@ -2637,6 +2637,40 @@ async function aeOrdAudit(env, p) {
   });
   return { orders, ok: orders.filter(o => o.ok === true).length, wrong: orders.filter(o => o.ok === false).length };
 }
+/* the recheck (30 Dec 2026, owner): orders of the last seven days that the books call bought and that have no tracking yet, each
+   beside what AliExpress holds for its order number. A REPORT: it orders nothing and cancels nothing.
+     leave   eBay holds a cancellation (asked for, or done by the team): never bought again
+     again   AliExpress ended the order (ran out unpaid, cancelled, closed): to be bought again
+     late    paid, not sent, three days or more without tracking
+     wait    paid, not sent, younger than that        unpaid   placed and not paid yet
+     shipped AliExpress has sent it (the tracking is not in the book yet)      done   finished on AliExpress
+     unread  no order number in the book, or the connected AliExpress account does not hold that order
+   No buyer's name or address. */
+const AE_RECHECK = { days: 7, late: 3, max: 60 };
+async function aeOrdRecheck(env, p) {
+  const days = Math.max(1, Math.min(10, Number(p.days) || AE_RECHECK.days)), max = Math.max(1, Math.min(AE_RECHECK.max, Number(p.max) || 30)), skip = Math.max(0, Math.floor(Number(p.skip) || 0)), account = String(p.account || '').trim().slice(0, 60);
+  const q = "SELECT o.order_id, o.account, o.created_at, o.status, o.cancel_state, o.ali_order FROM orders o WHERE o.created_at >= ?1 AND COALESCE(o.status, '') != 'NOT_FOUND' AND COALESCE(o.ali_order, '') != '' AND COALESCE(o.tracking, '') = ''" +
+    (account ? ' AND o.account = ?4' : '') + ' ORDER BY o.created_at ASC LIMIT ?2 OFFSET ?3';
+  const since = new Date(Date.now() - days * 86400000).toISOString(), st = env.DB.prepare(q), rows = (await (account ? st.bind(since, max, skip, account) : st.bind(since, max, skip)).all()).results || [];
+  const accts = (await aeAccounts(env)).filter(x => Number(x.refresh_to) > Date.now());
+  const orders = await aeSome(rows, 2, async r => {
+    const age = Math.floor((Date.now() - Date.parse(r.created_at)) / 86400000), no = (String(r.ali_order || '').match(/\d{15,20}/) || [''])[0];
+    const out = { order_id: String(r.order_id), account: String(r.account || ''), day: String(r.created_at || '').slice(0, 10), days: age, ali: no, status: '', end: '', verdict: '', why: '' };
+    const set = (v, why) => { out.verdict = v; out.why = why; return out; };
+    if (String(r.status || '') === 'CANCELLED' || (r.cancel_state && String(r.cancel_state) !== 'NONE_REQUESTED')) return set('leave', 'eBay: ' + (String(r.status || '') === 'CANCELLED' ? 'cancelled' : 'cancellation ' + r.cancel_state));
+    if (!no) return set('unread', 'the book holds no AliExpress order number');
+    let read = null;
+    for (const a of accts) { try { const x = aeOrdRead(no, aeInner(await aeCall(env, 'aliexpress.trade.ds.order.get', { single_order_query: JSON.stringify({ order_id: Number(no) }) }, a))); if (x.status) { read = x; break; } } catch (e) { /* another account's order, or AliExpress is resting: unread */ } }
+    if (!read) return set('unread', 'no connected AliExpress account holds this order');
+    out.status = read.status; out.end = read.end;
+    if (/FINISH|CLOSE|CANCEL/i.test(read.status)) return /cancel|time_?out|expire|not_?pay|unpaid|close/i.test(read.end) || /IN_CANCEL|CLOSE/i.test(read.status) ? set('again', 'AliExpress ended it' + (read.end ? ': ' + read.end : '')) : set('done', 'finished on AliExpress');
+    if (/PLACE_ORDER_SUCCESS/i.test(read.status)) return set('unpaid', 'placed, not paid' + (read.pay_by ? ' (' + read.pay_by + ')' : ''));
+    if (/WAIT_BUYER_ACCEPT_GOODS|SELLER_PART_SEND_GOODS/i.test(read.status)) return set('shipped', 'AliExpress has sent it: the tracking is not in the book yet');
+    return age >= AE_RECHECK.late ? set('late', age + ' days, paid, not sent, no tracking') : set('wait', age + ' days, paid, not sent yet');
+  });
+  const count = {}; for (const o of orders) count[o.verdict] = (count[o.verdict] || 0) + 1;
+  return { n: orders.length, more: rows.length === max, skip, since, accounts: accts.length, count, orders };
+}
 /* the orders the books call unbought, oldest first, each with what the door has done to it so far. Reading only: it is the list a
    batch is fed from, so "all the day's orders" needs no browser and no person to type numbers. No buyer's name or address. */
 async function aeOrdTodo(env, p) {
@@ -2695,6 +2729,7 @@ async function aeDoor(env, p) {
   if (what === 'todo') return aeOrdTodo(env, p);
   if (what === 'teach') return aeOrdTeach(env, p, who);
   if (what === 'audit') return aeOrdAudit(env, p);
+  if (what === 'recheck') return aeOrdRecheck(env, p);
   if (what === 'places') {
     const a = await aeFillAcct(env, p.acct), pl = (await aePlaces(env, a, p.force === true)) || {}, like = aePlaceKey(p.like), out = { n: {}, sample: {} };
     const row = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_gb').first(); let c = {}; try { c = JSON.parse((row && row.v) || '{}') || {}; } catch (e) { c = {}; }
@@ -2715,7 +2750,7 @@ async function aeDoor(env, p) {
   if (what === 'fill_status') return aeFillStatus(env);
   if (what === 'fill_round') return aeFillRound(env, { n: p.n, acct: p.acct });
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, audit, todo, teach, places; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, audit, recheck, todo, teach, places; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a

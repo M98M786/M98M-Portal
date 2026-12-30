@@ -4119,3 +4119,15 @@ product with the real order; you process the given order numbers and rows".
   word comparison. `ae_map` entries carry `how` (placed or taught).
 - **Added:** door verb `audit {orders}` and `scripts/aedoor.js audit`: sent address and option beside eBay now and AliExpress now, by plain comparison.
 - **Tests:** `aliorder-test.js` 195 of 195 (15 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 01:50 UTC · PC · AliExpress orders: the audit result, and the recheck report
+
+- **Audit, 00:20 UTC:** the 17 orders placed on 29 and 30 Dec, all in order (option = the buyer's words; name, street, postcode, phone, town as eBay holds
+  them; the city on AliExpress's list). The list as read: England 97 cities and 1,702 towns, Scotland 34 and 387, Wales 26 and 257, Northern Ireland 35 and 44.
+  Many towns lie in two or three cities and are not guessed: they go to "Other" unless eBay gives the county.
+- **Owner, 30 Dec:** leave every order with a cancellation on eBay; recheck the last seven days: an order AliExpress ended is bought again, unless the team
+  cancelled it for an eBay cancellation; an order with no tracking in three days is bought again. Asked back, not answered yet: a paid order with no
+  tracking is still paid, so buying it again pays twice unless the first one is cancelled.
+- **Added:** door verb `recheck {days, max, skip, account}` and `scripts/aedoor.js recheck`: a report only (verdicts leave, again, late, wait, unpaid,
+  shipped, done, unread). It reads `orders` (bought, no tracking) and `aliexpress.trade.ds.order.get` with every connected account.
+- **Tests:** `aliorder-test.js` 199 of 199 (4 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.

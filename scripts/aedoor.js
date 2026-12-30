@@ -13,6 +13,11 @@
    node scripts/aedoor.js audit <eBay order> ...             what was SENT for each placed order, read again beside eBay and AliExpress: the
                                                              option against the buyer's words, name, street, postcode, phone, town, city.
                                                              Run after every placing and before anything is paid. Reads only
+   node scripts/aedoor.js recheck [--days 7] [--account <name>] [--all]
+                                                             the bought orders of the last days that have no tracking, each beside what
+                                                             AliExpress holds: leave (cancellation on eBay), again (AliExpress ended it),
+                                                             late (paid, 3 days, no tracking), unread... A report: orders and cancels nothing.
+                                                             Prints again, late and leave; --all prints every order
    node scripts/aedoor.js checks <eBay order> ...            which AliExpress number is the customer's, and whether it may be paid
    node scripts/aedoor.js fill <product> ...                 reads cars and keeps the right kind in the pool;  pool  shows it
    The key opens the Engine's aeDoor action and nothing else. The customer's address is not printed unless --full is given. */
@@ -64,6 +69,25 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     console.log('ready ' + sum.ready + ', placed ' + sum.placed + ', option for the team ' + sum.check + ', needs a person ' + sum.stopped + ', other ' + sum.other + ' | customers\' orders together £' + sum.pounds.toFixed(2));
     return;
   }
+  if (cmd === 'recheck') {
+    const opt = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; }, all = process.argv.includes('--all'), count = {}, per = {};
+    let skip = 0, n = 0, accounts = 0;
+    for (let turn = 0; turn < 60; turn++) {
+      let j = await send({ do: 'recheck', days: Number(opt('--days')) || 7, account: opt('--account') || '', max: 30, skip });
+      if (!j || !j.ok) { await new Promise(ok => setTimeout(ok, 35000)); j = await send({ do: 'recheck', days: Number(opt('--days')) || 7, account: opt('--account') || '', max: 30, skip }); }
+      if (!j || !j.ok) { console.log('portion failed: ' + JSON.stringify(j).slice(0, 300)); process.exitCode = 1; break; }
+      accounts = j.data.accounts;
+      for (const o of j.data.orders) {
+        n++; count[o.verdict] = (count[o.verdict] || 0) + 1; (per[o.account] = per[o.account] || {})[o.verdict] = (per[o.account][o.verdict] || 0) + 1;
+        if (all || ['again', 'late', 'leave'].indexOf(o.verdict) >= 0) console.log([o.order_id, o.account, o.day, o.days + ' d', o.verdict.toUpperCase(), o.ali, o.status, o.why].join(' | '));
+      }
+      if (!j.data.more) break;
+      skip += j.data.orders.length; await new Promise(ok => setTimeout(ok, 3000));
+    }
+    console.log('bought, no tracking: ' + n + ' | ' + Object.keys(count).sort().map(k => k + ' ' + count[k]).join(', ') + ' | AliExpress accounts connected: ' + accounts);
+    for (const a of Object.keys(per).sort()) console.log('  ' + a + ': ' + Object.keys(per[a]).sort().map(k => k + ' ' + per[a][k]).join(', '));
+    return;
+  }
   if (cmd === 'audit') {
     const ids = process.argv.slice(3).filter(x => /^\d{2}-\d{5}-\d{5}$/.test(x)); let bad = 0;
     for (let i = 0; i < ids.length; i += 6) {
@@ -92,5 +116,5 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     const j = await send(payload);
     console.log(JSON.stringify(flag === '--full' ? j : quiet(j))); process.exitCode = j && j.ok ? 0 : 1; return;
   }
-  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | audit <orders> | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
+  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | audit <orders> | recheck [--days n] [--account a] [--all] | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
 })().catch(e => { console.error(String((e && e.message) || e)); process.exit(1); });
