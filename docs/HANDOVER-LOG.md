@@ -4178,3 +4178,13 @@ product with the real order; you process the given order numbers and rows".
   Local Hunting as before).
 - **Schema:** `ADTOOL_SCHEMA_VERSION` 2026-12-30.1, step from 2026-12-29.1 (`HI_DONE_DDL`). No cron change. The macOS-only engine test suite was not run here; its pins
   touched by this change were moved and three tests added; the new functions were run offline against a copy of the tables.
+
+## 2026-12-30 03:54 UTC · PC · Local Hunting: progress day by day, every supplier tried, new suppliers searched daily
+
+- **Owner, 30 Dec:** "I see no progress on this page; show what is updated, when, and the daily progress; keep searching for suppliers."
+- **Why it stood still:** the collector worked one supplier to its end: 4,526 products of one shop checked on eBay (0.3% pay) while 47 suppliers were never tried.
+  Four suppliers pay 11 to 24% of the time. Now every supplier and cost band gets a small trial and the calls follow what pays (`lh/match.py new_list`).
+- **Collector (office PC, not in git), v1.2:** `lh/daybook.py` (what was done each day, filled from the logs), `lh/finder.py` (6 searches a day for new UK trade suppliers;
+  sign-up pages of suppliers behind a login; nothing is filled in), `lh/terms.py` (delivery, returns and VAT pages of suppliers whose products pay; a fact needs its sentence).
+- **Engine:** `lhFile` takes `run.days` and `sup_lines` (hi_meta `lh:days`, `lh:lines`); `lhDesk` returns `progress` and, for the Suppliers tab, `now` on each supplier.
+- **Page:** the progress table on top; on Suppliers the boxes "Where it stands" and "Account page found". No account opened, nobody written to: the owner's company details are awaited.

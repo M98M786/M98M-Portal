@@ -1131,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261230-0338';
+var BUILD = '20261230-0354';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -37737,12 +37737,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 
-    { key: 'localHunt', label: 'Local Hunting', checked: '28 Dec 2026',
+    { key: 'localHunt', label: 'Local Hunting', checked: '30 Dec 2026',
       what: 'Products held in the UK by UK wholesale suppliers. Each one is proven on eBay UK as the same product, costed by the company calculator and scored against the owner\u2019s rules. One click sends a good one into the normal hunt route. A product that sells but does not pay is searched for at a cheaper supplier. AliExpress is not involved.',
       who: 'Management and Ops Head \u00b7 only Management edits a supplier\u2019s facts', source: 'The collector on the office PC (supplier catalogues, eBay UK matching, stock readings) and the Engine (profit, score, stock zones, alerts)',
       flow: [
         { k: 'auto', t: 'Every hour the collector runs on the office PC', d: 'A hidden Windows task. It keeps the list of UK suppliers: the 107 of the supplier report and the ones found since. It reads each supplier\u2019s catalogue once a week, from the shop\u2019s own public product feed or from the price and stock file the supplier gave. The supplier\u2019s robots.txt is read first and obeyed. Logins and files never leave the PC.' },
-        { k: 'auto', t: 'Each product inside the cost blocks is looked up on eBay UK', d: 'One search by title (UK, new, fixed price). The best same-title sellers are read in full, the pack size is compared and the photos are compared. At most 3,500 eBay calls a day. A product with at least one same-title seller is filed, also one that does not pay or makes a loss (down to a rough loss of \u00a310 an order), so that a cheaper supplier can be looked for.' },
+        { k: 'auto', t: 'Each product inside the cost blocks is looked up on eBay UK', d: 'One search by title (UK, new, fixed price). The best same-title sellers are read in full, the pack size is compared and the photos are compared. At most 3,500 eBay calls a day. Every supplier gets a small trial first; after that the calls go to the suppliers and the cost bands that pay most often (30 Dec 2026; before, one supplier was worked to its end). A product with at least one same-title seller is filed, also one that does not pay or makes a loss (down to a rough loss of \u00a310 an order), so that a cheaper supplier can be looked for.' },
         { k: 'auto', t: 'The Engine works the profit, the score and the stock zone', d: 'The company calculator at their delivered price + \u00a32 and + \u00a33, by CPC and by General. The better route counts and the profit is judged at + \u00a33. Then the score out of 100. Each row is judged afresh when it is read, and every product again inside a day.' },
         { k: 'check', t: 'Is it kept out, and does it score 70 or more?', d: 'Decided by the Engine from the filed facts and the supplier\u2019s passport.',
           outs: [ { a: 'Kept out', b: 'never in a product list; counted under \u201cHow it works\u201d' }, { a: 'Score 70 or more', b: 'in the main list, best score first, 60 a page' }, { a: 'Score 50 to 69', b: 'one click away, under its own box' } ] },
@@ -37823,6 +37823,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'One hidden Windows task on the office PC, every hour. Catalogues are read weekly for each supplier, spread over the week.',
           'A supplier whose website blocks the reader is left alone until the next day. Nothing works around a block or a login.',
           'eBay matching stops at 3,500 calls a day and carries on the next day.',
+          '<b>Progress, day by day</b> (30 Dec 2026), at the top of the page: catalogues read, products checked on eBay, how many sell there, new products filed, how many of them pay and are shown now, photo looks, new suppliers, delivery pages read and searches for a cheaper source.',
+          '<b>New suppliers</b> are searched for up to 6 times a day, one kind of goods at a time. A site is kept only when it answers and its home page shows a UK trade seller. Its eBay permission and single orders stay \u201cnot known\u201d until its own site or a person says so.',
+          '<b>A supplier\u2019s delivery, returns and VAT pages</b> are read by the PC when it has products that pay and one of these facts is missing: up to 3 suppliers a run, 24 a day. A fact is kept only with the sentence it stands in, and never over a fact already on file.',
+          '<b>Where it stands</b>, on the Suppliers tab: catalogue read \u00b7 to be read next \u00b7 prices behind a login \u00b7 no price list to read \u00b7 site refuses a reader \u00b7 not suitable \u00b7 not reachable. \u201cAccount page found\u201d lists the suppliers whose sign-up page is known; nothing is filled in by the PC.',
           'When the collector stops filing a product, only a product nobody touched leaves the lists. A skip, a \u201cnot the same\u201d and a watched product stay as they are.',
           'When the collector has been silent for 26 hours the Engine rings once a day, and the page shows a red strip that says so.' ] },
         { h: 'Not built yet', items: [
@@ -42004,7 +42008,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   var LH_ROLES = ['Management', 'Ops Head'];
   var LH = { tab: 'products', block: 0, filter: 'show', q: '', supplier: '', supName: '', page: 0, data: null, sig: '', seq: 0, loading: false, err: '', painted: '',
     open: '', confirm: '', busy: {}, sending: '', sendErr: '', sentWait: {}, br: {}, brT: null, period: 'r90', col: '', pct: 5,
-    sState: 'all', sQ: '', edit: '', form: null, form0: null, formErr: '', zone: 'all', qT: null, timer: null, dataTab: '', follow: '', said: {}, marking: {}, keep: {} };
+    sState: 'all', sNow: 'all', sQ: '', edit: '', form: null, form0: null, formErr: '', zone: 'all', qT: null, timer: null, dataTab: '', follow: '', said: {}, marking: {}, keep: {} };
 
   /* the seven cost blocks, the stock zones and the funnel words of the design: used only until the Engine's own arrive */
   var LH_BLOCKS = [[1, 0.01, 15.99], [2, 16, 30], [3, 30.01, 45], [4, 45.01, 60], [5, 60.01, 75], [6, 75.01, 90], [7, 90.01, 105]];
@@ -42230,6 +42234,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<table class="hi-mini"><thead><tr><th>Part</th><th>Most</th><th style="text-align:left">How it is given</th></tr></thead><tbody>' +
       S.map(function (x) { return '<tr><td><b>' + x[0] + '</b></td><td>' + x[1] + '</td><td style="text-align:left">' + x[2] + '</td></tr>'; }).join('') + '</tbody></table>';
   }
+  /* day by day: what the collector did, and what it brought (owner, 30 Dec 2026: "what is updated, when, and the daily progress") */
+  var LH_PROG = [['read', 'Catalogues read'], ['checked', 'Products checked on eBay'], ['sells', 'Sell on eBay'], ['came', 'New products filed'], ['pays', 'Pay'], ['show', 'Shown'], ['looks', 'Photo looks'], ['found_sup', 'New suppliers'], ['terms', 'Delivery pages read'], ['seeks', 'Cheaper-source searches']];
+  function lhProgHtml(d) {
+    var P = d.progress || [], T = d.tiles || {}; if (!P.length) { return ''; }
+    var yest = d.today ? new Date(Date.parse(d.today + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10) : '';
+    function name(x) { return x.d === d.today ? 'Today' : x.d === yest ? 'Yesterday' : esc(lhDay(x.d)); }
+    function row(x) { return '<tr' + (x.d === d.today ? ' style="font-weight:800"' : '') + '><td style="text-align:left;white-space:nowrap">' + name(x) + '</td>' + LH_PROG.map(function (k) { var n = lhN(x[k[0]]); return '<td' + ((k[0] === 'pays' || k[0] === 'show') && n ? ' style="color:var(--ok);font-weight:800"' : '') + '>' + (n ? lhInt(n) : '<span style="color:var(--text-3)">0</span>') + '</td>'; }).join('') + '</tr>'; }
+    var head = '<thead><tr><th style="text-align:left">Day</th>' + LH_PROG.map(function (k) { return '<th>' + k[1] + '</th>'; }).join('') + '</tr></thead>';
+    var wait = Math.max(0, (Number(T.pays) || 0) - (Number(T.show) || 0));
+    return '<div class="hi-card" style="margin:0 0 12px"><div class="k">Progress, day by day</div><div style="overflow-x:auto"><table class="hi-mini">' + head + '<tbody>' + P.slice(0, 5).map(row).join('') + '</tbody></table></div>' +
+      (P.length > 5 ? '<details class="hi-i" style="margin-top:6px"><summary>The days before</summary><div><table class="hi-mini">' + head + '<tbody>' + P.slice(5).map(row).join('') + '</tbody></table></div></details>' : '') +
+      '<div class="hi-hint" style="margin:7px 0 0">The office PC works every hour, at 10 to the hour.' + (wait ? ' <b>' + lhInt(wait) + '</b> more products pay and wait for their supplier\u2019s parcel price, VAT basis, delivery days or eBay permission.' : '') + '</div></div>';
+  }
   function lhTopHtml(d, none) {
     var st = d.status || {}, stalls = st.stalls || [], h = '';
     if (none) { return LH.err ? '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 The page could not be read</b><div>' + esc(LH.err) + ' <button type="button" class="minibtn" data-lh="refresh" style="margin-left:8px">Try again</button></div></div>' : ''; }
@@ -42242,7 +42259,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (lhN(st.suppliers) !== null) { bits.push('<b>' + lhInt(st.suppliers) + '</b> suppliers'); }
     if (lhN(st.products) !== null) { bits.push('<b>' + lhInt(st.products) + '</b> products matched on eBay UK'); }
     if (lhN(st.catalogue) !== null) { bits.push('<b>' + lhInt(st.catalogue) + '</b> catalogue lines read'); }
-    h += '<div class="lh-status">' + bits.join(' \u00b7 ') + (lhS(st.note) ? '<br>' + esc(st.note) : '') + '</div>';
+    h += '<div class="lh-status">' + bits.join(' \u00b7 ') + '</div>' + lhProgHtml(d);
     if (LH.err) { h += '<div class="hi-stall" style="margin:0 0 10px"><b>\u26a0 The page could not be read</b><div>' + esc(LH.err) + ' <button type="button" class="minibtn" data-lh="refresh" style="margin-left:8px">Try again</button></div></div>'; }
     return h;
   }
@@ -42640,6 +42657,22 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     return '<div class="hi-tiles lh-funnel">' + (click ? '<div class="hi-tile lh-go' + (LH.sState === 'all' ? ' on' : '') + '" data-lh="sstate" data-v="all"><div class="k">All suppliers</div><b>' + lhInt(all) + '</b></div>' : '') +
       f.map(function (x) { return '<div class="hi-tile' + (Number(x.n) ? '' : ' z') + (click ? ' lh-go' + (LH.sState === x.k ? ' on' : '') + '" data-lh="sstate" data-v="' + lhA(x.k) : '') + '"><div class="k">' + esc(x.label || x.k) + '</div><b>' + lhInt(x.n) + '</b></div>'; }).join('') + '</div>';
   }
+  /* 30 Dec 2026: where each supplier stands on the office PC, and the sign-up page of those we need an account with */
+  var LH_NOW = [['read', 'Catalogue read'], ['next', 'To be read next'], ['login', 'Prices behind a login'], ['nofeed', 'No price list to read'], ['blocked', 'Site refuses a reader'], ['out', 'Not suitable'], ['down', 'Site not reachable']];
+  function lhNowIs(s, k) { var n = s.now || {}; return k === 'all' ? true : k === 'signup' ? !!lhUrl(n.signup) && (n.st === 'login' || n.st === 'nofeed') : k === 'pays' ? Number(n.pays) > 0 : k === 'read' ? n.st === 'read' || n.st === 'reading' : n.st === k; }
+  function lhNowBoxes(list) {
+    if (!list.some(function (s) { return s.now; })) { return ''; }
+    function n(k) { return list.filter(function (s) { return lhNowIs(s, k); }).length; }
+    return '<div class="hi-row"><span class="lab">Where it stands</span>' + lhBox('snow', 'all', 'All', LH.sNow === 'all', list.length) + lhBox('snow', 'pays', 'Has products that pay', LH.sNow === 'pays', n('pays')) +
+      LH_NOW.map(function (x) { var c = n(x[0]); return c ? lhBox('snow', x[0], x[1], LH.sNow === x[0], c) : ''; }).join('') + lhBox('snow', 'signup', 'Account page found', LH.sNow === 'signup', n('signup')) + '</div>';
+  }
+  function lhNowHtml(s) {
+    var n = s.now; if (!n) { return ''; }
+    var w = ''; LH_NOW.forEach(function (x) { if (lhNowIs(s, x[0])) { w = x[1]; } });
+    return '<div class="hi-hint" style="margin:4px 0 0;color:var(--text-2)"><b>' + esc(w) + '</b>' + (n.why ? ': ' + esc(n.why) : '') + (n.st === 'read' && n.last ? ' ' + esc(lhDay(n.last)) + ' \u00b7 ' + lhInt(n.held) + ' products' : '') + '</div>' +
+      (Number(n.tried) ? '<div class="hi-hint" style="margin:2px 0 0">' + lhInt(n.tried) + ' checked on eBay \u00b7 ' + lhInt(n.sells) + ' sell \u00b7 <b style="color:' + (Number(n.pays) ? 'var(--ok)' : 'var(--text-3)') + '">' + lhInt(n.pays) + ' pay</b></div>' : n.st === 'read' ? '<div class="hi-hint" style="margin:2px 0 0">not checked on eBay yet</div>' : '') +
+      (lhUrl(n.signup) && (n.st === 'login' || n.st === 'nofeed') ? '<a class="hu-link" style="font-size:11px" href="' + lhA(lhUrl(n.signup)) + '" target="_blank" rel="noopener noreferrer">account page \u2197</a>' : '');
+  }
   function lhSupRowHtml(s) {
     var f = s.facts || {}, ed = s.edited || [], p = s.products || {}, eb = lhEbayWord(f.ebay), site = lhUrl(s.site), parcel = lhN(f.parcel), id = lhA(s.id);
     /* the supplier's own terms: the Engine's two sentences, and under each the supplier's own words where we hold them */
@@ -42659,7 +42692,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       '<td><b>' + (parcel === null ? 'Not known' : parcel === 0 ? 'Free' : lhGbp(parcel)) + '</b>' + dot('parcel') + (lhS(f.parcel_note) ? '<div class="hi-hint" style="margin:3px 0 0">' + esc(f.parcel_note) + '</div>' : '') +
         '<div class="hi-hint" style="margin:3px 0 0">' + (f.vat === 'inc' ? 'Prices include VAT' : f.vat === 'ex' ? 'Prices before VAT' : 'VAT basis not known') + dot('vat') + (lhS(f.min_order) ? '<br>Smallest order: ' + esc(f.min_order) + dot('min_order') : '') + '</div></td>' +
       '<td><b>' + esc(lhRetSay(terms)) + '</b>' + dot('ret_days') + dot('ret_kind') + (lhS(f.returns) ? '<div class="hi-hint" style="margin:3px 0 0">As their site states it: ' + esc(lhS(f.returns)) + dot('returns') + '</div>' : '') + '</td>' +
-      '<td><b>' + prices + '</b><div class="hi-hint" style="margin:3px 0 0">' + conn + '</div></td>' +
+      '<td><b>' + prices + '</b><div class="hi-hint" style="margin:3px 0 0">' + conn + '</div>' + lhNowHtml(s) + '</td>' +
       '<td>' + lhPill(acct[0], acct[1]) + dot('account') + (lhS(f.account_login) ? '<div class="hi-hint" style="margin:3px 0 0">Login: ' + esc(f.account_login) + dot('account_login') + '</div>' : '') +
         (lhDay(f.account_at) ? '<div class="hi-hint" style="margin:3px 0 0">since ' + esc(lhDay(f.account_at)) + '</div>' : '') + (mail ? '<div class="hi-hint" style="margin:3px 0 0">E-mail: ' + mail + (lhDay(f.mail_at) ? ', ' + esc(lhDay(f.mail_at)) : '') + '</div>' : '') + '</td>' +
       '<td><span class="hi-pill">' + esc(s.state_label || lhFunnelLabel(s.state)) + '</span><div class="hi-hint" style="margin:4px 0 0;color:var(--text-2)">' + esc(s.next) + '</div></td>' +
@@ -42747,9 +42780,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     });
   }
   function lhSuppliersHtml(d) {
-    var list = d.suppliers || [], q = LH.sQ.toLowerCase(), h = lhFunnelHtml(d, true);
+    var list = d.suppliers || [], q = LH.sQ.toLowerCase(), h = lhFunnelHtml(d, true) + lhNowBoxes(list);
     var shown = list.filter(function (s) {
       if (LH.sState !== 'all' && s.state !== LH.sState) { return false; }
+      if (!lhNowIs(s, LH.sNow)) { return false; }
       if (!q) { return true; }
       var f = s.facts || {};
       return [s.name, f.city, f.sells, f.kind, f.note, s.next].join(' ').toLowerCase().indexOf(q) >= 0;
@@ -42951,8 +42985,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (act === 'short' || act === 'skip' || act === 'undo' || act === 'same' || act === 'diff' || act === 'back') { lhDecide(id, act); return; }
     if (act === 'retry') { lhBriefLoad(id); return; }
     if (act === 'sup') { var s = lhSup(id); LH.supplier = String(id); LH.supName = s ? lhS(s.name) : ''; LH.tab = 'products'; LH.filter = 'show'; LH.block = 0; LH.q = ''; LH.page = 0; LH.edit = ''; LH.form = null; lhLoad(false); return; }
-    if (act === 'opensup') { clearTimeout(LH.brT); LH.tab = 'suppliers'; LH.sQ = lhS(v); LH.sState = 'all'; LH.open = ''; LH.confirm = ''; lhLoad(false); return; }
+    if (act === 'opensup') { clearTimeout(LH.brT); LH.tab = 'suppliers'; LH.sQ = lhS(v); LH.sState = 'all'; LH.sNow = 'all'; LH.open = ''; LH.confirm = ''; lhLoad(false); return; }
     if (act === 'sstate') { LH.sState = v; lhPaint(); return; }
+    if (act === 'snow') { LH.sNow = v; lhPaint(); return; }
     if (act === 'zone') { LH.zone = v; lhPaint(); return; }
     if (act === 'edit') {
       if (!lhMgmt()) { return; }

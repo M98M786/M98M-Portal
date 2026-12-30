@@ -43800,7 +43800,13 @@ async function lhFile(env, p) {
     const r = p.run, num = (v, hi) => Math.round(lhN(v, 0, hi, 0));
     await hiMetaSet(env, 'lh:run', JSON.stringify({ note: lhS(r.note, 240).replace(/\S+@\S+\.\S+/g, ''), calls: num(r.calls, 1e6), sources_ok: num(r.sources_ok, 1e5), sources_failed: num(r.sources_failed, 1e5), catalogue: num(r.catalogue, 1e9), matched: num(r.matched, 1e9), suppliers: num(r.suppliers, 1e6) }));
     await hiMetaSet(env, 'lh:stalls', '[]');
+    /* 30 Dec 2026 (owner: "show me what is being updated, when, and the daily progress"): the collector's day book */
+    const days = lhDaysClean(r.days);
+    if (days.length) await hiMetaSet(env, 'lh:days', JSON.stringify(days));
   }
+  /* where each supplier stands on the PC, once a run */
+  const lines = lhLinesClean(p.sup_lines);
+  if (lines.length) await hiMetaSet(env, 'lh:lines', JSON.stringify(lines));
   /* suppliers */
   const sIn = cap('suppliers', 60).map(o => ({ id: lhId(o && o.id), name: lhS(o && o.name, 120), site: lhUrl(o && o.site), state: lhPick(o && o.state, ['found', 'connected', 'out'], 'found'), facts: lhSupFacts(o && o.facts, false) })).filter(s => s.id && s.name);
   if (sIn.length) {
@@ -43892,6 +43898,16 @@ async function lhFile(env, p) {
   if (out.suppliers.written || out.products.new || out.products.changed || out.gone || out.stock.alerts) await lhLog(env, 'file', '', JSON.stringify({ s: out.suppliers.written, n: out.products.new, c: out.products.changed, h: out.products.hidden, g: out.gone, a: out.stock.alerts }));
   return out;
 }
+const LH_DAY_KEYS = ['read', 'lines', 'checked', 'sells', 'filed', 'looks', 'same', 'seeks', 'found_sup', 'terms', 'signup', 'calls'];
+const LH_NOW = ['read', 'reading', 'next', 'login', 'nofeed', 'blocked', 'down', 'out'];
+function lhDaysClean(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 14).filter(x => x && /^\d{4}-\d\d-\d\d$/.test(String(x.d))).map(x => { const o = { d: x.d }; for (const k of LH_DAY_KEYS) o[k] = Math.round(lhN(x[k], 0, 1e9, 0)); return o; });
+}
+/* [id, where it stands, products held, checked on eBay, sell there, pay, last read, why, sign-up page] */
+function lhLinesClean(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 1500).map(x => Array.isArray(x) && x.length >= 9 && lhId(x[0]) && LH_NOW.indexOf(x[1]) >= 0
+    ? [lhId(x[0]), x[1]].concat([2, 3, 4, 5].map(i => Math.round(lhN(x[i], 0, 1e7, 0))), [/^\d{4}-\d\d-\d\d$/.test(String(x[6])) ? x[6] : '', lhS(x[7], 60).replace(/\S+@\S+/g, ''), lhUrl(x[8])]) : null).filter(Boolean);
+}
 /* THE COLLECTOR ASKS (key-guarded): what to watch and by which zone, the facts people set, the photos to look at */
 async function lhQueue(env) {
   await lhSchema(env);
@@ -43982,18 +43998,23 @@ async function lhDesk(env, p, user) {
   const scope = W.length ? ' AND ' + W.join(' AND ') : '', inBlock = block ? ' AND block = ' + block : '';
   const sum = k => 'SUM(CASE WHEN ' + F[k] + ' THEN 1 ELSE 0 END) AS t_' + k;
   const order = filter === 'short' || filter === 'sent' || filter === 'skip' ? 'state_at DESC' : filter === 'seek' ? 'pace DESC, sold DESC, id' : 'score DESC, best DESC, id';
-  const [tl, bl, rs, hd, mt, sc] = await Promise.all([
+  const [tl, bl, rs, hd, mt, sc, pd] = await Promise.all([
     env.DB.prepare('SELECT COUNT(*) AS n, ' + Object.keys(F).map(sum).join(', ') + ' FROM lh_products WHERE 1 = 1' + inBlock + scope).bind(...B).first().catch(() => null),
     env.DB.prepare('SELECT block, COUNT(*) AS n FROM lh_products WHERE ' + F[filter] + scope + ' GROUP BY block').bind(...B).all().catch(() => ({ results: [] })),
     env.DB.prepare('SELECT * FROM lh_products WHERE ' + F[filter] + inBlock + scope + ' ORDER BY ' + order + ' LIMIT 60 OFFSET ' + (page * 60)).bind(...B).all().catch(() => ({ results: [] })),
     env.DB.prepare("SELECT hide, COUNT(*) AS n FROM lh_products WHERE hide != '' AND state IN ('new', 'short') GROUP BY hide").all().catch(() => ({ results: [] })),
-    env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('lh:run', 'lh:stalls')").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT k, v, at FROM hi_meta WHERE k IN ('lh:run', 'lh:stalls', 'lh:days'" + (tab === 'suppliers' ? ", 'lh:lines'" : '') + ')').all().catch(() => ({ results: [] })),
     env.DB.prepare('SELECT COUNT(*) AS n FROM lh_suppliers').first().catch(() => null),
+    /* the day each product came, and how many of that day's stand in the lists now */
+    env.DB.prepare('SELECT substr(first_seen, 1, 10) AS d, COUNT(*) AS n, ' + sum('pays') + ', ' + sum('show') + ' FROM lh_products GROUP BY 1 ORDER BY 1 DESC LIMIT 14').all().catch(() => ({ results: [] })),
   ]);
   const meta = {}; for (const r of (mt.results || [])) meta[r.k] = r;
   const run = meta['lh:run'] ? lhJson(meta['lh:run'].v) : null;
   let stalls = []; try { const a = JSON.parse((meta['lh:stalls'] && meta['lh:stalls'].v) || '[]'); if (Array.isArray(a)) stalls = a; } catch (e) { stalls = []; }
   if (!run) stalls = [{ k: 'never', soft: 1, msg: 'The collector on the office PC has not filed yet. Products appear here after its first run.' }];
+  const dayBook = {}; try { for (const x of JSON.parse((meta['lh:days'] && meta['lh:days'].v) || '[]')) dayBook[x.d] = x; } catch (e) { /* the table stays short */ }
+  for (const r of (pd.results || [])) if (r.d) dayBook[r.d] = Object.assign({ d: r.d }, dayBook[r.d], { came: Number(r.n) || 0, pays: Number(r.t_pays) || 0, show: Number(r.t_show) || 0 });
+  const progress = Object.keys(dayBook).sort().reverse().slice(0, 14).map(k => dayBook[k]);
   const hidden = {}; for (const r of (hd.results || [])) hidden[r.hide] = Number(r.n) || 0;
   const tiles = {}; for (const k of Object.keys(F)) tiles[k] = tl ? Number(tl['t_' + k]) || 0 : 0;
   const byBlock = {}; let all = 0; for (const r of (bl.results || [])) { byBlock[r.block] = Number(r.n) || 0; all += Number(r.n) || 0; }
@@ -44017,7 +44038,7 @@ async function lhDesk(env, p, user) {
   const out = { at: new Date().toISOString(), fee_view: feeView ? 1 : 0, can_edit: mgmt ? 1 : 0, tab, filter, block, page,
     rules: { min_profit: R.minP, idea_profit: R.ideaP, up_min: R.upMin, up_max: R.upMax, ad_cost: R.adCost, general_rate: R.genRate, show_at: LH_SHOW_AT, parcel_guess: LH_PARCEL_GUESS, blocks: lhBlockList(), zones: LH_ZONES },
     status: { last_run: (meta['lh:run'] && meta['lh:run'].at) || '', note: (run && run.note) || '', stalls, suppliers: sc ? Number(sc.n) || 0 : 0, products: tl ? Number(tl.n) || 0 : 0, catalogue: (run && run.catalogue) || 0, matched: (run && run.matched) || 0, hidden },
-    blocks, tiles, rows, total, pages: Math.max(1, Math.ceil(total / 60)) };
+    blocks, tiles, rows, total, progress, today: ukDate(''), pages: Math.max(1, Math.ceil(total / 60)) };
   if (tab === 'suppliers' || tab === 'mail') {
     const [sr, cr] = await Promise.all([
       env.DB.prepare('SELECT * FROM lh_suppliers ORDER BY score DESC, name LIMIT 1500').all().catch(() => ({ results: [] })),
@@ -44027,6 +44048,10 @@ async function lhDesk(env, p, user) {
     const list = (sr.results || []).map(r => lhSupOut(r, cnt[r.id], mgmt));
     const by = {}; for (const s of list) by[s.state] = (by[s.state] || 0) + 1;
     out.suppliers = list;
+    if (meta['lh:lines']) {
+      const at = {}; try { for (const x of JSON.parse(meta['lh:lines'].v)) at[x[0]] = x; } catch (e) { /* without them the tab reads as before */ }
+      for (const s of list) { const x = at[s.id]; if (x) s.now = { st: x[1], held: x[2], tried: x[3], sells: x[4], pays: x[5], last: x[6], why: x[7], signup: x[8] }; }
+    }
     out.funnel = LH_SUP_STATES.map(k => ({ k, label: LH_SUP_LABEL[k], n: by[k] || 0 }));
     if (tab === 'mail') {
       const ask = s => { const f = s.facts, a = []; if (f.ebay !== 'written') a.push('the eBay yes in writing'); if (f.ds !== 'yes') a.push('single orders to our buyer'); if (f.parcel == null) a.push('the price of one small parcel'); if (f.connector !== 'shopify' && f.connector !== 'woo' && f.connector !== 'file') a.push('a price and stock file'); return a.join(', '); };
