@@ -44050,7 +44050,7 @@ function lsDescCheck(d, f, bank) {
     out.push(odd.length ? lsRow('d7', 'bad', 'A number the supplier does not state: ' + odd.slice(0, 4).join('; '), 'ask the supplier, or take it out') : lsRow('d7', 'ok', 'Every number in the specifications stands on the supplier\u2019s page'));
     const free = [...new Set((lsNorm([d.head].concat(d.paras, d.features.map(x => x.join(' ')), d.perfect, d.notes, d.faq.map(x => x.join(' '))).join(' ')).match(/\d+(?:\.\d+)?/g) || []).filter(n => (Number(n) >= 10 || n.indexOf('.') >= 0) && !sup[n]))];
     if (free.length) out.push(lsRow('d10', 'warn', 'A number in the text the supplier does not state: ' + free.slice(0, 6).join(', '), 'a wrong size, power or count comes back as a return'));
-    if (/\bwater ?proof\b/i.test(all)) { const wet = lsWet(F.facts); if (wet < 2) out.push(lsRow('d12', wet ? 'warn' : 'bad', wet ? '"Waterproof" in the text is the supplier\u2019s own word, with no IP rating' : '"Waterproof" in the text without an IP rating', wet ? 'right for a cover or a fabric; for anything electrical write "water resistant" unless a rating is stated' : 'the supplier states none: "water resistant" at most')); } }
+    if (/\bwater ?proof\b/i.test(all)) { const wet = lsWet(f); if (wet < 2) out.push(lsRow('d12', wet ? 'warn' : 'bad', wet ? '"Waterproof" in the text is the supplier\u2019s own word, with no IP rating' : '"Waterproof" in the text without an IP rating', wet ? 'right for a cover or a fabric; for anything electrical write "water resistant" unless a rating is stated' : 'the supplier states none: "water resistant" at most')); } }
   if (!d.pack.length) out.push(lsRow('d8', 'warn', 'What is in the box is not written'));
   return out;
 }

@@ -4397,3 +4397,6 @@ with me on a central management overlook".
   uploaded. Building is Claude's work, which a lister cannot start while `ls:staffai` is off: who builds them is the open question.
 - **Corrected after that first file:** "waterproof" is red only when the supplier's own page does not say it; when the supplier says it without an
   IP rating it is amber (it was red for a cot mattress protector, whose main keyword it is). The writer's brief says the same.
+- **A fault of that correction, live for about eight minutes (20:06 to 20:14 UTC, commit `e108eeb`):** the description check named a variable that
+  does not exist there, so every studio file with the word in its text refused to open. Found by opening the live file again, fixed at once. The
+  checks are now also run on a made-up file before a push (the team test did not reach them).
