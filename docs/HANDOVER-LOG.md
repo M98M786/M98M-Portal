@@ -4283,3 +4283,111 @@ product with the real order; you process the given order numbers and rows".
   stretches ≥ 12 h belong to neither). Gate clean against main (1627/1674 vs 1626/1673).
 - **Watch:** the adtoolSlow markers over the next hours; if page doors still exceed 10 s, the next suspect is the hunting
   robot's ha_jobs poll (4,683 reads of ~1,700 rows in three hours) and the 2-minute sampler's 80,000 inserts.
+
+## 2026-12-30 05:20 UTC · WINDOWS · Listing studio: two links in, a finished new listing out (owner's sign-in only)
+
+- **Owner, 30 Dec:** listing building inside the portal, integrated and automatic with Claude; pictures built in the portal without giving staff
+  Claude, and uploads from a computer kept; the outcome right on a phone and on a laptop; the present listing tool stays until he has approved the new one.
+- **Page `listStudio`** (`view-listStudio.js`, `listing-kit.js`): Product, Keywords, Title, Pictures, Description, Specifics, Approve, After live. Hidden from
+  everybody but the owner's sign-in (`lsOnly` in the Engine says the same). It writes nothing to eBay.
+- **Engine:** the block LISTING STUDIO (tables `ls_files`, `ls_data`, `ls_log`, `ls_pics`; pictures in KV `ls:pic:`, served at `/hi/lp/<key>.jpg`);
+  `lsTick` on the slot `9-59/10` prepares newly approved hunts only while `hi_meta` `ls:auto` = on. **It is off**: the owner switches it on.
+- **Office PC (not in git):** `m98m-supplier-reader\ls_writer.py`, task "M98M listing studio".
+- **Phone and laptop:** the start of the title a phone shows, the square first picture, the 800-character phone text (eBay's own mark-up and count), no pictures
+  inside the description unless asked for (eBay's UK advice), text of 16 pixels.
+- **Open:** `ADTOOL_SCHEMA_DDL_HASH` still carries the value from before the four `ls_` tables: the suite prints the new one, set it then. Before staff use the
+  page: a paid Claude key for the office PC in place of the owner's own plan.
+
+## 2026-12-30 17:15 UTC · WINDOWS · Listing studio rebuilt: the research sheet done by the portal, the title word by word, each account's sheet fed, a picture library
+
+- **Owner, 30 Dec:** re-evaluate what was built on the lower model and rebuild what fell short; "a robust research of the main title through the same
+  metrics" as his sheet (Central sheet, tab "CPC New Listing Critera"), then the specific words: which, in what order, where in the 80 characters, what
+  each adds; on submission the data goes by itself into every account's own sheet and is kept up to date; a library of his own photographs of people and
+  places to choose from; "being a second position is unacceptable".
+- **Keywords (Engine, block LISTING STUDIO):** `lsBank` v2 counts a rival title once however many sellers copy it, and takes two new kinds of evidence:
+  the searches buyers typed where our click adverts were shown (new table `ls_queries`, filled by `lsQTick`: eBay's search query report, one account a
+  turn, each account once in seven days, last 30 days, at most 12,000 rows an account; the task on its way is kept in `hi_meta` `ls:q:task`, never in
+  `ad_report_tasks`) and Claude's own judgement of which words are true of the product (`ai.keys`, `ai.judge`). `lsMains` picks the five main keywords and
+  `lsMainsFill` researches each as the sheet does (eBay's count, Terapeak 30 and 90 days: sell-through, average sold price, units, sellers); `lsSeason`
+  gives the months from Terapeak's two years. It reads reports only; no advert is changed.
+- **Title:** `lsTitles` v3 builds on the typed searches (a listing is found only when the title carries every word of the search) and leaves out a colour
+  or size only some options have; `lsTitleMap` gives each word its place, kind, the searches it helps to answer and what the title loses without it.
+- **Checks:** new ones for typed-search cover, option words, the five gallery places, eight pictures, the supplier's permission (`draft.perm`), the
+  questions buyers ask (`desc.faq`), and eBay's own values for item specifics.
+- **Each account's sheet:** `lsSheetRow` builds the 22 columns; `lsDecide` files the row at approval (table `ls_sheet`); `lsSheetTick` (three rows every
+  ten minutes, six tries) posts it to the owner's Google bridge as `{action: 'lsrow', sheet, tab, file, row}`. Config keys `ls_sheet_url`, `ls_sheet_key`,
+  `ls_sheet_map` (account to sheet id and tab), set through `lsSheetSet`; the key is never sent back. The bridge places each value by the tab's own
+  heading, never by position: the six tabs have three different column orders (read 30 Dec). Its source is `scripts/sheet-bridge-lsrow.gs`. **Not connected yet**: the bridge needs its `lsrow`
+  action and each account's sheet id; until then rows wait in `ls_sheet`. Two columns stay empty (competitors' sold history over 1 and 7 days).
+- **Picture library:** table `ls_lib` (kind, words, picture in KV `ls:pic:`), `lsLib`, `lsLibPut`, `lsLibSet`; `lsLibRank` proposes twelve for a file;
+  `lsMake` takes `lib` as the background of a scene. The product is set into the photograph; it is never drawn on a person.
+- **Page:** the five main keywords table, months chart, 80-character ruler with marks at 50, 60 and 80, the title word by word, a first-glance wall of
+  rival pictures, prices of the rivals, gallery places, permission boxes, library, video plan, eBay's values as click boxes, account boxes, the whole
+  listing on a phone, the row's state, the account's middle listing and the next title to try after it is live. Saves go one after another; an open
+  page stops asking after twenty minutes. `listing-kit.js`: questions and answers in every layout, key features before the paragraphs.
+- **Shell:** every writing `ls` action is in `ENGINE_WRITE_ACTIONS`, slow ones in `ENGINE_SLOW_WRITES`, readers in `ENGINE_PATIENT`.
+- **Office PC (not in git):** `ls_writer.py` 1.1: Claude may open only its own work folder (`Read(./**)`, proven: a file outside was refused), a work
+  folder per process, the lock kept fresh during a long job, a see-through PNG on white, plain words for a failure.
+- **Verified here:** the engine block's own copy ran on three real products and one worked file; the page rendered every step from that file in a
+  browser with no error; one real picture job after the writer's changes (22 s, $0.08). **Not verified here:** the worker file as a whole and the
+  portal's suite (the owner runs the check command), anything on the live Engine.
+- **Open:** `ADTOOL_SCHEMA_DDL_HASH` (the suite prints the value); the bridge's `lsrow` action and the six sheet ids; the tables `ls_files`, `ls_data`,
+  `ls_log`, `ls_pics`, `ls_queries`, `ls_sheet`, `ls_lib` are not on the nightly backup list; a paid Claude key for the office PC before staff use the
+  page; re-work of the listings already live is the next stage and is not built.
+
+## 2026-12-30 17:45 UTC · WINDOWS · Listing studio: every picture compared with other sellers' pictures (owner's rule: unique pictures only)
+
+- **Owner, 30 Dec:** "even when you only present a picture idea to me, there must be no duplication: a completely unique picture, relating to
+  nobody's in any context."
+- **The comparison (Engine `lsCmpJob` / `lsCmpDone`, office PC `ls_writer.py` v1.2 `compare`):** after every reading, upload and built picture the
+  file is due (`ls_files.cmp = wait`). `lsJob` hands the office PC all pictures of the file and the others' pictures (`lsOthers`: up to 12 of the
+  competitor's, then the first picture of each rival listing that carries one; `lsRead` now keeps the picture of the first 40 rivals, 24 before). The
+  PC compares pixels only, no Claude and no cost: two fingerprints of the whole picture for the same picture, then matched corner points (also
+  mirrored) for the same product photo on another ground, cropped or with a badge; a matching fingerprint in another colour counts as the same
+  photo, not the same picture; a match that covers under a fifth of our picture counts as "shares the product photo". The answer lies in
+  `work.twins` (per picture: kind, score, the other picture, its seller), `work.twin_n`, `work.twin_at`. A new reading clears the pixels' verdicts.
+- **Claude's eyes:** the writing job carries up to 24 of the others' pictures as numbered sheets; the prompt states the owner's rule; each of our
+  photos may be marked as the same photograph as one of them (`same`), and every picture idea must carry `unlike` (what makes it different from all
+  of them) or `lsWriterClean` drops it. An idea is `build` (from a real photo) or `shoot` (a new photograph to take). The pixels' word wins where
+  both spoke.
+- **The check (`lsPicCheck`, row `p8`):** a chosen picture that is the same as, or a changed copy of, another seller's is red and closes Approve;
+  one that shares the product photo inside different surroundings is amber; not compared yet is amber. The Pictures step shows a mark on every
+  picture and each match beside the other seller's picture.
+- **Also:** a colour the supplier's own title and options do not name no longer enters the portal's own title drafts (a rival's "Pink" had).
+- **Schema:** `ls_files` gains `cmp`, `cmp_at` inside the same undeployed `LS_DDL`; the version stays `2026-12-30.2`.
+- **Verified:** on one real product against 48 real rival pictures read on 23 Dec: 6 of our listing's 13 pictures matched (2 the same picture, 3 the
+  same photo changed, 1 sharing the photo), every pair looked at by eye, no match against two unrelated products; exact, shrunk, badged,
+  cropped-and-mirrored and cut-out copies each caught in a made-up test; the Engine's two functions run end to end on a stand-in database (a
+  second hand-out while busy gives nothing, an answer sent twice is refused); one real writing job with the others' pictures (149 s, $0.52): six
+  ideas, each with its reason, five of them new photographs; the page drawn in a browser without error. **Not verified here:** the worker file as a
+  whole and the portal's suite, anything on the live Engine.
+- **Open:** as the entry above. A built picture or an upload is compared only once the office PC task runs.
+
+## 2026-12-30 20:00 UTC · WINDOWS · Listing studio: the listers' desk and Management's overview (owner, 30 Dec)
+
+**Owner:** "as a listing is approved and goes to the listers, grab the data from that approval and build it in the backend for them
+instantaneously ... whichever account it was sent to, it shows on that account's lister only", and "whatever shows and happens on their system is
+with me on a central management overlook".
+
+- **The moment of sending (`lsFromTasks`, called from `syncTasks`):** every open `listing_new` task in a push gets the studio file of its hunt in the
+  same push, stamped with the task (`ls_files.task_id`) and with the task's account written into the draft. At most 20 new files a push; the hourly
+  full push hands over whatever was missed. A hunt the studio cannot build from still gets a file that says why.
+- **Prepared by itself (`lsTeamTick` inside `lsTick`, slot `9-59/10`):** three sent listings a turn, oldest first, read and handed to the writer,
+  whatever `ls:auto` says, under the same ceiling of 80 a UK day. Only what is sent while `ls:team` is on (set on at the first send) is put in the
+  line; older open listings get a file but wait for a press (the lister's "Prepare this listing now", or Management's "Prepare the ones that are not
+  prepared" for one lister).
+- **Who sees what (`lsWho`, `lsMine`):** Management, Ops Head and the owner's sign-in see everything. An Item Lister or Listing Manager reaches a file
+  only while its task is assigned to them, read from the task every time (a moved listing moves with it). A lister cannot change the account, cannot
+  pass a red check, cannot put a file away, is not sent Claude's cost, and starts Claude only while `ls:staffai` is on (off by default).
+- **The page was closed to the owner himself:** every door asked for the `super` flag, and his own Management sign-in does not carry it. The doors now
+  ask for Management, Ops Head or that flag.
+- **The trace (`ls_files` `seen_at/seen_by/seen_n`, `ed_at/ed_by/ed_what`, `sub_at/sub_by`, and `ls_log`):** opened (once a sitting), changed (the part
+  named, one line a part a sitting), submitted. **Team tab (`lsTeam`, `lsTeamSet`):** every unfinished sent listing with lister, account, stage and
+  last action, the listers with their counts (a sign-in that is no longer active is marked), what happened newest first, the two switches, and "See
+  this desk as the lister sees it" (`lsDesk` with `as`).
+- **Schema:** `ls_files` gains ten columns and `idx_lsf_task` inside the same undeployed `LS_DDL`; version `2026-12-30.2`, fingerprint moved.
+- **Verified:** the new functions taken from the real worker source and run on a real SQLite database, 38 checks (a lister sees only their own, a
+  moved listing moves, a red check stops a lister, the account cannot be changed, nothing is prepared twice, the overview and its feed); the two
+  screens drawn in a browser with stand-in data without error; worker syntax, the suite and the SQL check as the next entry says.
+- **Open:** the office PC task "M98M listing studio" must run for Claude to write; the sheets bridge as before. On the day of this entry 202 listings
+  were open with the listers, 103 of them with a sign-in that is no longer active.

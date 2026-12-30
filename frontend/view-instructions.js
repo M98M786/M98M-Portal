@@ -33,7 +33,7 @@
     { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
-    { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
+    { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listStudio', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
     { name: 'Hunting',          hue: 'gold',  keys: ['huntQueue', 'huntDesk', 'localHunt', 'hunting', 'approvedArchive', 'huntRevisions', 'huntRecords', 'ideaBox'] },
     { name: 'Customer service', hue: 'bad',   keys: ['csShadow', 'csDesk', 'csSignals', 'csReplyDesk', 'csDefenseDesk', 'csRecoveryDesk', 'returns', 'refunds', 'inbox', 'feedback'] },
     { name: 'Library',          hue: 'blue',  keys: ['instructions', 'tools', 'rules'] },
@@ -2005,6 +2005,67 @@
           'The desk is <b>lister-first</b>: people across the top, work underneath.',
           '<b>Take back</b> is the cure for a stuck listing \u2014 it goes back to the approved pile rather than being deleted.' ] }
       ] },
+
+    { key: 'listStudio', label: 'Listing studio', checked: '30 Dec 2026',
+      what: 'Two links in, a finished new listing out: keywords, title, pictures, description, item specifics, checks, approval and the live figures of one product on one page. Every listing sent to a lister gets its file on that lister\u2019s desk in the same minute, under the account it was sent for; Management sees the whole team\u2019s work on the Team tab.',
+      who: 'Management and Ops Head see everything. An Item Lister or Listing Manager sees only the listings sent to them', source: 'eBay (Browse, Taxonomy and the weekly report of the searches where our click adverts were shown), our AliExpress connection, Terapeak, our own adverts\u2019 keywords, buyers\u2019 messages on our similar products, and Claude on the office PC',
+      flow: [
+        { k: 'auto', t: 'A listing sent to a lister gets its file at once', d: 'When Management sends an approved listing to a lister, the portal makes its studio file in the same push, stamped with that task and that account. Every ten minutes it prepares three of them (reads the pages, measures the keywords, hands them to Claude on the office PC), at most 80 in a UK day, the oldest first. Nothing has to be pressed.' },
+        { k: 'person', t: 'Paste the AliExpress link and the competitor\u2019s eBay link', d: 'Or press an approved hunt that is not live yet: its links come from the hunt.' },
+        { k: 'auto', t: 'The portal reads everything in seconds', d: 'The competitor, up to 200 rival titles, eBay\u2019s item specifics for the category with eBay\u2019s own values, the supplier\u2019s page with every photo, Terapeak, our own adverts\u2019 keywords, the searches buyers typed, our live listings with the same words.' },
+        { k: 'auto', t: 'The five main keywords are researched', d: 'The team\u2019s research sheet done by the portal: for each of the five, the listings eBay finds, Terapeak\u2019s sell-through, average sold price and units for 30 and 90 days, and the months the product sells in.' },
+        { k: 'auto', t: 'Claude looks at the photos and writes', d: 'On the office PC: which words are true of this product, the names UK buyers use, five titles, the description with the questions buyers ask, the specifics, the order of the pictures, a 20-second video plan, what to ask the supplier.' },
+        { k: 'check', t: 'Every word is checked by the same rules', d: 'Red closes Approve until it is changed or the owner says yes to it; amber is for the eye. The title is shown word by word: its place in the 80 characters and what the title loses without it.' },
+        { k: 'person', t: 'Change anything, build or upload pictures, choose the account, approve', d: 'Then each part is copied into eBay\u2019s listing form. The page itself changes nothing on eBay.' },
+        { k: 'auto', t: 'The research row is written into the account\u2019s own sheet', d: 'At approval, into the tab \u201cCPC New Listing Critera\u201d of that account\u2019s Central sheet, each value under its own heading (the accounts\u2019 tabs do not all have the same columns); corrected when the live item number is known.' },
+        { k: 'auto', t: 'After it is live', d: 'Its sales, views for every 100 showings beside the account\u2019s middle listing, whether it still carries the approved title, and the next title to try.' }
+      ],
+      bullets: [
+        { h: 'The team\u2019s desk and Management\u2019s overview (owner, 30 Dec 2026)', items: [
+          'A lister sees only the listings sent to them that are not finished, each under the account it was sent for. Who may open a file is read from the listing task every time, so a listing moved to another lister moves with it, and nobody else can open, change or submit it.',
+          'The account is the one the listing was sent for: a lister cannot change it. The research row goes to that account\u2019s sheet.',
+          'A lister changes the title, description, specifics, pictures and price, uploads pictures, and submits. A red check stops the submit until it is fixed; only Management can pass a red one, and only Management can put a file away.',
+          'Claude: every sent listing is written by Claude before the lister opens it. A lister\u2019s own press (ask for a rewrite, build a picture) reaches Claude only while Management has \u201cClaude for the team\u2019s own presses\u201d on; it is off until the office PC runs Claude on a paid key.',
+          'A lister is never sent what Claude cost. No figure of profit is kept in a studio file.',
+          'Listings sent before 30 Dec 2026 have a file on the desk but are not prepared by themselves: the lister presses \u201cPrepare this listing now\u201d (the portal\u2019s own reading), or Management presses \u201cPrepare the ones that are not prepared\u201d for that lister (with Claude).',
+          'Team tab (Management): every sent listing that is not finished, with its lister, its account and where it stands (not prepared, being prepared, Claude is writing, ready, opened, being worked on, submitted, listed on eBay); when each file was last open and how many separate times; which parts were changed; and everything that happened, newest first. \u201cSee this desk as the lister sees it\u201d shows exactly their screen.',
+          'A lister whose sign-in is no longer active is marked, with the listings still sitting on that desk.',
+          'Switch \u201cPrepare what I send by itself\u201d: on from the first send. Off: the file still appears on the lister\u2019s desk and is prepared at a press.'] },
+        { h: 'Keywords', items: [
+          'Score 0 to 100: 30 parts what Terapeak\u2019s best sellers sold with the phrase, 20 parts sales per click where buyers typed it or we bid on it, 15 parts how often buyers typed it, 20 parts how many different rival titles carry it, 15 parts how few listings compete. An unknown part is left out and the others share its place. Starting values.',
+          'Twenty copies of one rival title count once. The score is lowered when only one kind of evidence shows the phrase. A phrase the supplier\u2019s page does not support is held back unless Claude sees it in the photos; a number must stand on the supplier\u2019s page whoever vouches for it.',
+          'What buyers type: once a week for each account the portal asks eBay for the report of every search where one of our click adverts was shown (times shown, clicks, sales, last 30 days). It reads a report; it changes no advert. One account every ten-minute turn.',
+          'The five main keywords: a search buyers typed stands before a phrase only sellers write. Up to five Terapeak readings a listing, inside Terapeak\u2019s own daily limit.'] },
+        { h: 'Title', items: [
+          'At most 80 characters, the main keyword first, each word once, no brand, no condition word, no number the supplier does not state, never the title of another seller word for word.',
+          'eBay shows a listing for a search only when the title carries every word of that search. So each word is measured by the typed searches it helps to answer: \u201cwithout it the title loses\u201d is the share of those searches\u2019 showings that would no longer find the listing.',
+          'A phone\u2019s search page shows about the first 50 characters (sellers\u2019 measurement; eBay prints no figure): two of the five strongest keywords must stand there. The page marks 50, 60 and 80.',
+          'A colour or a size that only some of the supplier\u2019s options have is chosen by the buyer: the portal\u2019s own drafts do not spend title room on it. A colour the supplier\u2019s own title and options do not name never enters a draft, however many rival titles carry it.'] },
+        { h: 'Pictures', items: [
+          '<b>Unique pictures (owner, 30 Dec 2026):</b> every picture, and every picture idea, must be like nobody else\u2019s. After every reading, upload and built picture the office PC compares all pictures of the file with all pictures of the competitor\u2019s listing and the first picture of up to 40 rival listings: the same picture; the same product photo on another ground, cropped, mirrored, with a badge or in another colour; the same product photo inside different surroundings. No Claude, no cost. A chosen picture that is the same as, or a changed copy of, another seller\u2019s is red and closes Approve; one that only shares the product photo is amber. Each match is shown beside the other seller\u2019s picture.',
+          'Claude is shown the other sellers\u2019 pictures before it proposes any: each idea says what makes it unlike all of them, or it is left out; an idea may be a new photograph to take ourselves. A supplier\u2019s photo is usually on other listings too, so it is raw material; the pictures nobody else can have are our own photographs and the product set into a photograph from the picture library. Listings eBay did not return for the main keyword are not seen.',
+          'Built from the real product photo only: cut out on white or a soft ground, close-up, badge taken off the background, all options together, or placed on a background photo. Never redrawn. Claude checks each outcome beside the original and refuses what cannot be made honestly.',
+          '<b>Picture library:</b> the owner\u2019s own photographs of people, hands, rooms and surfaces, each with its words. For a scene the studio proposes the twelve whose words meet the product; the cut-out product is set into the chosen one. It cannot dress a person in the product.',
+          'A full gallery shows the whole product, the product in use, its size, a close detail and what is in the box: eight pictures or more. The day the supplier\u2019s written permission for the photos was recorded is kept on the file.',
+          'Staff need no Claude of their own: a press files the job, the office PC does it (for a lister, while Management has the team switch on).',
+          'Upload from a computer: JPG, PNG or WebP, made at most 1600 pixels, square with white edges or as it is.',
+          'No text on any photo, 500 pixels at least, 24 at most (eBay\u2019s picture rules). The first one is square.',
+          'The 20-second video: the studio writes the shots and the words on screen; the video itself is made by hand.'] },
+        { h: 'Description, for phone and laptop', items: [
+          'Four layouts and ten colours, no script, text of 16 pixels, and eBay\u2019s own short phone text of at most 800 characters, made from the key features.',
+          'Questions buyers ask, with their answers, from what buyers of our similar products wrote to us and from the supplier\u2019s facts.',
+          'No pictures inside the description unless asked for: eBay\u2019s UK Seller Centre advises against them.',
+          'It adds no promise by itself: nothing about delivery speed, UK stock or quality that nobody wrote.'] },
+        { h: 'The accounts\u2019 research sheets', items: [
+          'One row a listing, filed at approval, written by the Engine through the owner\u2019s Google bridge every ten minutes, three rows a turn. Until the bridge and an account\u2019s sheet are set, rows wait in the portal and nothing is lost.',
+          'A value whose heading an account\u2019s tab does not have is left out; an empty value never clears a cell; a column the team keeps by hand (Listing Update) is not touched.',
+          'Two columns stay empty because nothing measures them: the sold history of three competitors over 1 day and over 7 days. \u201cChecked through Claude and ChatGPT\u201d carries Claude\u2019s result only.',
+          'A row that fails is tried again at the next turns, six times; <b>Write the waiting rows now</b> starts them again.'] },
+        { h: 'The background', items: [
+          '<b>Prepare my approved hunts by themselves</b> is off until the owner switches it on. On: every ten minutes up to 3 newly approved hunts, at most 80 a day, are read and written before anybody opens them.',
+          'The weekly searches report and the sheet rows run whatever that switch says: they cost no Claude.',
+          'Claude\u2019s cost at list price is counted on every file and shown on the front.',
+          'An open page asks for news for twenty minutes after the last thing that was started, then stops.'] } ] },
 
     { key: 'listingCorrections', label: 'Listing corrections', checked: '22 Dec 2026',
       detail: [
