@@ -56,7 +56,7 @@
       var cm = /https?:\/\/\S+/i.exec(String(k.cur || '')), curUrl = cm ? cm[0] : '', curName = String(k.cur || '').replace(curUrl, '').replace(/[\s:\-\u00b7|,]+$/, '').trim();
       return '<div class="ir-links"><span class="mono">' + esc(id) + '</span>' +
         '<a href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener noreferrer">eBay \u2197</a>' +
-        '<a href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener">History \u2197</a>' +
+        '<a href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener">History \u2197</a>' + (window.PAG ? window.PAG.chip(id) : '') +
         /* the current-supplier field is often the working link itself, not a name: a link is drawn as
            one, a name is printed, and a link already among the three is not printed twice */
         (sups.length || curUrl ? sups.join('') : '<span>no supplier link on file</span>') +

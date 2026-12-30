@@ -4246,3 +4246,25 @@ product with the real order; you process the given order numbers and rows".
 - **eBay's own calls figure lags:** at 08:13 it answered 4,030 used under the new day's date, while 8 calls were made. `hiBudget` leaves an answer that is over 1,000 above our count in the first two hours.
 - **A dead job counted as open:** a job a person queued while the lane was shut lapses after 30 minutes but stayed "pending"; `lhAhead` waited for it. It is no longer counted.
 - **"This product is in the queue" was not true for long:** a product opened while the lane is shut is now filed as the machine's own job (`haTpWho`) and read when the lane is back; one a keyword and listing a day.
+
+## 2026-12-30 · PC · Profit per order after ads: the owner's graph against every live listing (Management only)
+
+- **Why (owner, 30 Dec):** his graph (profit per order against ad cost per order, the line falling £1 for £1, break-even at £0: "the most you can spend on ads
+  per order is the profit you make before ads") is to stand against every product on that product's own figures, with the words written for that product, so
+  one reading says whether it is still worth running and where (CPC, General or neither). **Access: Management only for now**, his word.
+- **Engine (`engine/worker.js`, no table, no schema move, no job):** the pure block `PAG-PURE` (`pagCanSee`, `pagJudge`, `pagSort`), `pagCompute` / `pagRows` /
+  `pagOut`, and two routes, `profitAdsBoard` (the page, a page of rows at a time) and `profitAdsItems` (up to 80 listings for the boxes and lines on other pages).
+  Both refuse every role but Management (and the owner) inside the route; they are not `adtool*` actions on purpose, so the wider advertising gate does not open them.
+  Figures: profit before ads = the Price revision desk's neutral reading (`prJudge` through `priceRevisionBoard`, the one calculator); orders, refunds and the
+  Sales Analysis profit = `adtool_listing_day`, finished days; click spend, General fee and the orders eBay credits to each = `ads_daily`; the window is the 30 days
+  ending on the last day the ad report has published. £1 of click charges takes £1 off Actual profit, £1 of General fee takes 96p (`PAG_GEN_KEEP`). Kept 4 minutes
+  per isolate and 8 in KV; `_fresh` reads again. Reads only: nothing here pauses, moves, prices or ends anything.
+- **Page:** `frontend/view-profitAds.js` = `window.PAG` (the box, the one-line chip, the overlay, a self-filling observer that batches the asks) and the page
+  **Profit after ads** (`profitAds`, Management group in both portals; loss-makers first, click boxes, a small copy of the line in every row).
+- **Where it shows:** opens by itself on Product history, in the shared product box (Ads command centre, Morning / Evening / All day Peak) and on the Price
+  revision item card; one line beside the product through `adtProductCell` (every advertising list, All Account Listings, Traffic, Potential CPC) and on the
+  Price revision lists, Profitability, Marketing strategy, Item risk, Listing decisions and the Revision desk. All Account Listings keeps its small box (the line only).
+- **Not shown (no keep-or-stop decision on a live listing):** orders, tracking, customer service, hunting and Local Hunting, sourcing, staff, VAT, the connections, the library.
+- **Also:** `PG_PAGES` line, `ENGINE_ACTIONS`, the All instructions entry (`profitAds`, and a line on Price revision, Ads command centre and Peak), `ADS_MERGED_FILES`.
+- **Test:** `node scripts/profitads-test.js` (the gate, the owner's own example: a £6 item at £4 of ads keeps £2 and a £3 item loses £1, a listing in the £2 to £3
+  band, and one listing of every kind).

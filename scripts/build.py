@@ -166,6 +166,7 @@ ADS_MERGED_FILES = [
     # view-hunting.js rides along HIDDEN for its window.HB_PANE, the decision brief the box draws; its own pages are
     # not in the shell's allowlist, so they never appear here.
     'view-aa-marketBox.js',
+    'view-profitAds.js',        # 30 Dec 2026: Profit per order after ads (window.PAG + its page), Management only
     'view-aa-decisionGraphs.js', # 28 Dec 2026: the decision graphs drawn inside the brief and on Marketing strategy (window.DG)
     'view-hunting.js',
     'view-traffic.js',          # Traffic

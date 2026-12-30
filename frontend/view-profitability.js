@@ -148,7 +148,7 @@
       var cell = typeof O.itemCell === 'function' ? O.itemCell(r) : '';
       h += '<tr' + (r.revise ? ' class="ir-hot"' : '') + ' data-pr-row="' + esc(pfS(r.item_id)) + '">' +
         '<td style="text-align:left;max-width:320px">' + (cell || ('<a href="https://www.ebay.co.uk/itm/' + esc(pfS(r.item_id)) + '" target="_blank" rel="noopener noreferrer" style="color:inherit;font-weight:700">' + esc(pfS(r.title).slice(0, 70) || pfS(r.item_id)) + '</a>' +
-          '<div class="pf-sub"><span class="mono">' + esc(pfS(r.item_id)) + '</span> · ' + esc(pfS(r.account)) + '</div>')) +
+          '<div class="pf-sub"><span class="mono">' + esc(pfS(r.item_id)) + '</span> · ' + esc(pfS(r.account)) + (window.PAG ? window.PAG.chip(r.item_id) : '') + '</div>')) +
           (r.cost_pending_7d ? '<div class="pf-sub">' + r.cost_pending_7d + ' order' + (r.cost_pending_7d === 1 ? '' : 's') + ' awaiting cost</div>' : '') + '</td>' +
         '<td>' + pfM(r.price) + '</td><td>' + (r.ali_cost ? pfM(r.ali_cost) : '—') + '</td>' +
         '<td class="' + pfTone(r.margin_now) + '">' + pfM(r.margin_now) + '</td>' +

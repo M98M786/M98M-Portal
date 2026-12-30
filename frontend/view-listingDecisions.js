@@ -85,7 +85,7 @@
         h += '<div class="ld-row" style="grid-template-columns:56px 1fr auto">' +
           '<span class="ld-thumb">' + (u ? '<img src="' + u.replace(/"/g, '&quot;') + '" alt="">' : '📦') + '</span>' +
           '<div class="ld-mid"><div class="ld-title"><a href="https://www.ebay.co.uk/itm/' + esc(r.item_id) + '" target="_blank" rel="noopener noreferrer">' + esc(r.title || r.item_id) + '</a></div>' +
-          '<div class="ld-badges"><span class="ld-b mono">' + esc(r.item_id) + '</span><span class="ld-b">' + esc(r.account || '') + '</span>' +
+          '<div class="ld-badges"><span class="ld-b mono">' + esc(r.item_id) + '</span><span class="ld-b">' + esc(r.account || '') + '</span>' + (window.PAG ? window.PAG.chip(r.item_id) : '') +
           '<span class="ld-b zero">' + esc(String(r.sales_first10)) + ' + ' + esc(String(r.sales_second10)) + ' sales</span>' +
           '<span class="ld-b">research ×' + esc(String(r.research_n || 0)) + '</span><span class="ld-b">decisions ×' + esc(String(r.decisions_n || 0)) + '</span></div>' +
           '<div class="ld-meta">' + (r.lister_email ? 'listed by ' + esc(r.lister_email) + ' · ' : '') + 'live since ' + esc(String(r.go_live_at || '').slice(0, 10)) + '</div></div>' +

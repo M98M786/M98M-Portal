@@ -658,6 +658,9 @@
     /* 27 Dec 2026 (owner): "Decision brief, The market, Demand Insights, Life cycle: on one click, under the listing, nothing
        to type". The shared box (view-aa-marketBox.js): this listing's best competitor on eBay UK, that listing's sales and
        Terapeak. It stays open through this page's own five-minute refresh. */
+    /* 30 Dec 2026 (owner): "integrate this graph, especially against products": profit per order after ads for THIS
+       listing, opening by itself with the page. Management only (PAG.box answers '' for everybody else). */
+    if (window.PAG) { h += window.PAG.box(H.item_id); }
     if (window.MKT_BOX && /^\d{9,15}$/.test(String(H.item_id || ''))) {
       h += '<div class="at-panel" style="padding:10px 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + window.MKT_BOX.btn(H.item_id, 'Market data \u00b7 best competitor, demand, Terapeak') +
         '<span class="at-src">one click \u00b7 the Product Hunt page\u2019s decision brief, worked on this listing\u2019s best competitor</span></div>' + window.MKT_BOX.host(H.item_id) + '</div>';

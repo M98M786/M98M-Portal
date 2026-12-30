@@ -492,7 +492,7 @@
       var open = !!MK.open[r.id];
       h += '<tr data-row="' + mkA(r.id) + '"><td><input type="checkbox" data-mk="tick" data-v="' + mkA(r.id) + '"' + (MK.sel[r.id] ? ' checked' : '') + (r.hold ? ' disabled' : '') + '></td>' +
         '<td><div class="mk-it">' + (r.img ? '<img src="' + mkA(r.img) + '" alt="" loading="lazy">' : '<img alt="">') + '<div style="min-width:0"><a href="https://www.ebay.co.uk/itm/' + mkA(r.id) + '" target="_blank" rel="noopener">' + mkA(r.t) + '</a>' +
-          '<div class="m">' + mkA(r.id) + (r.age != null ? ' \u00b7 live ' + r.age + ' days' : '') + (r.q > 0 ? '' : ' \u00b7 out of stock') + '</div>' +
+          '<div class="m">' + mkA(r.id) + (r.age != null ? ' \u00b7 live ' + r.age + ' days' : '') + (r.q > 0 ? '' : ' \u00b7 out of stock') + (window.PAG ? window.PAG.chip(r.id) : '') + '</div>' +
           '<div class="mk-chips" style="margin-top:4px"><span class="mk-chip seg">' + mkA(seg) + '</span><span class="mk-chip">' + mkA(r.why) + '</span>' + (r.hold ? '<span class="mk-chip task">Held</span>' : '') + mkTodoChips(r) + '</div>' + mkTodoWhy(r) +
           '<div class="mk-acts">' + (box ? box.btn(r.id) : '') + '<button type="button" class="mk-btn" style="padding:4px 9px;font-size:11px" data-mk="hold" data-v="' + mkA(r.id) + '" title="A held listing is left exactly as it is: no play touches it">' + (r.hold ? 'Release' : 'Hold') + '</button></div></div></div></td>' +
         '<td><div class="mk-chips">' + mkNowChips(r) + '</div></td>' +

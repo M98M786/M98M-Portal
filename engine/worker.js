@@ -1319,7 +1319,7 @@ const PG_FEEDS = {
 const PG_PAGES = [
   'My desk|home|', 'My desk|tasks|tasks', 'My desk|approvals|tasks hunts|x', 'My desk|reports|rep', 'My desk|reportsGrid|rep|x', 'My desk|notifications||x',
   'Management|mgmtDesk|tasks hunts alr', 'Management|deptBoard|tasks hunts|x', 'Management|dashboard|money ord icost', 'Management|overview|ord money list camp cs fin inbox',
-  'Management|accountReport|money|x', 'Management|accountHealth|std viol pol ord', 'Management|vatBreakdown|money', 'Management|itemRisk|cs ord', 'Management|priceDesk|list icost stats',
+  'Management|accountReport|money|x', 'Management|accountHealth|std viol pol ord', 'Management|vatBreakdown|money', 'Management|itemRisk|cs ord', 'Management|priceDesk|list icost stats', 'Management|profitAds|adroll icost camp ads',
   'Management|mktDesk|mk mkt stats', 'Management|supplierDesk|ord list hunts sup', 'Management|aliConnect|ae', 'Management|alibabaConnect|abb', 'Management|productSourcing|list icost',
   'Management|pageUpdates|', 'Management|truthCheck|truth', 'Management|staffAdmin|', 'Management|staffPerformance|rep hunts', 'Management|alerts|alr|x', 'Management|profitability|money|x',
   'Advertising|tasksAds|tasks', 'Advertising|adSignals|sig', 'Advertising|adsCentre|camp ads spend adroll', 'Advertising|adtoolOverview|spend adroll trafn', 'Advertising|adtoolStopped|ads ppc',
@@ -35397,6 +35397,301 @@ function prSupplierAssessment(hist, supOf, acctOf, d30, yday, today) {
       verdict, why, item_ids: Object.keys(g.items).slice(0, 8) };
   }).sort((a, b) => (RANK[b.verdict] - RANK[a.verdict]) || (b.changes_30d - a.changes_30d) || (b.items - a.items));
 }
+/* ══════════ PROFIT PER ORDER AFTER ADS (owner, 30 Dec 2026) ═══════════════════════════════════
+   The owner's graph: profit per order up the side, ad cost per order along the bottom, a line that falls £1 for
+   every £1 of ad cost, and the break-even line at £0. "The most you can spend on ads per order is the profit you
+   make before ads." He asked for it against every product, on that product's own figures, with the words written
+   for that product, so one reading says whether it is still worth running and where (CPC, General or neither).
+   MANAGEMENT ONLY until he says otherwise: the gate is pagCanSee, on both actions, and the page asks nobody else.
+   WHERE EVERY FIGURE COMES FROM, none of it new:
+   · profit before ads = the company calculator's Actual profit with no advertising: the Price revision desk's own
+     neutral reading (prJudge) of the price buyers paid, the banded eBay fees with VAT, the AliExpress cost by the
+     desk's cost chain and VAT the calculator's way. No cost on record = no line, never a guess.
+   · the fall of the line is the calculator's own arithmetic: £1 of click charges (before VAT) takes exactly £1 off
+     Actual profit, and £1 of General fee takes 96p (PAG_GEN_KEEP).
+   · orders, units, refunds and the Sales Analysis profit = adtool_listing_day, finished days only, the grain
+     Product history prints; click spend, General fee, clicks and the orders eBay credits to each = ads_daily over
+     the same days. The window ends on the last day eBay's ad report has published.
+   INFORMATION ONLY: nothing here pauses, moves, prices or ends anything. */
+/* PAG-PURE-BEGIN */
+const PAG_ROLES = ['Management'];
+function pagCanSee(user) { const u = user || {}; return PAG_ROLES.indexOf(String(u.role || '')) >= 0 || !!u.super; }
+const PAG_GEN_KEEP = 0.96, PAG_DAYS = 30;
+const PAG_COST_SRC = { sheet: 'from the Main Sheet', orders: 'the average paid on its orders in 30 days', 'orders 180d': 'the average paid on its orders in 180 days', hunt: 'the hunt\u2019s source price', link: 'the supplier link\u2019s price' };
+function pagN(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+function pagR2(v) { return Math.round(pagN(v) * 100) / 100; }
+function pagGbp(v) { const n = pagN(v); return (n < -0.004 ? '\u2212' : '') + '\u00a3' + Math.abs(n).toFixed(2); }
+function pagClick(v) { const n = pagN(v); return n < 1 ? (Math.round(n * 1000) / 10).toFixed(1).replace(/\.0$/, '') + 'p' : '\u00a3' + n.toFixed(2); }
+function pagMany(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+/* where its ads sit now, in one line: the kinds, live first */
+function pagWhereText(where) {
+  const w = Array.isArray(where) ? where : [];
+  const live = w.filter(r => r && r.live), cpcP = w.filter(r => r && !r.live && r.kind === 'CPC' && /PAUSED/i.test(String(r.ad_status || '')));
+  const nm = r => r.kind === 'CPC' ? 'click ads (CPC)' : r.kind === 'Dynamic' ? 'General Dynamic' : 'General' + (pagN(r.bid_pct) > 0 ? ' at ' + pagN(r.bid_pct) + '%' : '');
+  const seen = {}, parts = [];
+  for (const r of live) { const k = nm(r); if (!seen[k]) { seen[k] = 1; parts.push(k); } }
+  let t = parts.length ? 'Its advert is live in ' + parts.join(' and ') + '.' : 'It has no live advert in any campaign.';
+  if (cpcP.length && !live.some(r => r.kind === 'CPC')) t += ' Its click ad is paused.';
+  return t;
+}
+/* One listing judged. x = the facts (see pagCompute for each); R = { general_pct, split } from the PPC rules' own figures.
+   Answers the line (p0, target), the marks on it, the facts table and the words, all for THIS listing. */
+function pagJudge(x, R) {
+  x = x || {}; R = R || {};
+  const genPct = pagN(R.general_pct) || 10, split = pagN(R.split) || 15;
+  const S = pagR2(pagN(x.paid) > 0 ? x.paid : x.price), A = pagR2(x.ali);
+  const hasCost = A > 0 && x.p0 !== null && x.p0 !== undefined && isFinite(Number(x.p0));
+  const p0 = hasCost ? pagR2(x.p0) : null;
+  const T = x.target !== null && x.target !== undefined && isFinite(Number(x.target)) && Number(x.target) > 0 ? pagR2(x.target) : null;
+  const units = Math.round(pagN(x.units)), orders = Math.round(pagN(x.orders)), units7 = Math.round(pagN(x.units7));
+  const cpcSpend = pagR2(x.cpc_spend), cpcOrders = Math.round(pagN(x.cpc_orders)), cpcClicks = Math.round(pagN(x.cpc_clicks)), cpcSales = pagR2(x.cpc_sales);
+  const genFee = pagR2(x.gen_fee), genOrders = Math.round(pagN(x.gen_orders)), genSales = pagR2(x.gen_sales);
+  const adAll = pagR2(cpcSpend + PAG_GEN_KEEP * genFee), adAll7 = pagR2(pagN(x.cpc_spend7) + PAG_GEN_KEEP * pagN(x.gen_fee7));
+  const where = Array.isArray(x.where) ? x.where : [];
+  const cpcLive = where.some(w => w && w.kind === 'CPC' && w.live);
+  const genRow = where.filter(w => w && w.kind !== 'CPC' && w.live)[0] || null;
+  const cpcSeen = cpcSpend > 0.005, genSeen = genFee > 0.005;
+  const span = String(x.span || 'the last ' + PAG_DAYS + ' days');
+  /* ad cost per order, each the calculator's way */
+  const xAll = units > 0 ? pagR2(adAll / units) : null;
+  const xCpc = cpcOrders > 0 ? pagR2(cpcSpend / cpcOrders) : null;
+  let xGen = null, genSrc = '', genRate = null;
+  if (genOrders > 0 && genSeen) { xGen = pagR2(PAG_GEN_KEEP * genFee / genOrders); genSrc = 'paid'; genRate = genSales > 0 ? Math.round(genFee / genSales * 1000) / 10 : null; }
+  else if (genRow && pagN(genRow.bid_pct) > 0 && S > 0) { genRate = pagN(genRow.bid_pct); xGen = pagR2(PAG_GEN_KEEP * S * genRate / 100); genSrc = 'rate'; }
+  else if (S > 0) { genRate = genPct; xGen = pagR2(PAG_GEN_KEEP * S * genPct / 100); genSrc = 'reference'; }
+  const x7 = units7 > 0 ? pagR2(adAll7 / units7) : null;
+  const keep = v => (p0 === null || v === null || v === undefined) ? null : pagR2(p0 - v);
+  const kAll = keep(xAll), kCpc = keep(xCpc), kGen = keep(xGen);
+  const organic = Math.max(0, units - cpcOrders - genOrders);
+  const conv = cpcClicks > 0 && cpcOrders > 0 ? cpcOrders / cpcClicks : null;
+  const out = {
+    state: '', group: '', tone: 'none', worth: 'unknown', place: '', head: '', decision: '', say: [],
+    p0, target: T, sell: S, cost: A, cost_source: String(x.ali_source || ''), cost_estimate: /^(hunt|link)$/.test(String(x.ali_source || '')),
+    marks: {
+      all: xAll === null ? null : { x: xAll, y: kAll },
+      cpc: xCpc !== null ? { x: xCpc, y: kCpc } : (cpcSeen ? { x: null, y: null, no_order: true, spend: cpcSpend } : null),
+      gen: xGen === null ? null : { x: xGen, y: kGen, est: genSrc !== 'paid', src: genSrc, rate: genRate },
+    },
+    nums: {
+      units, orders, units7, organic, revenue: pagR2(x.revenue), refunds: pagR2(x.refunds),
+      ad_all: adAll, ad_all7: adAll7, x7,
+      cpc_spend: cpcSpend, cpc_clicks: cpcClicks, cpc_orders: cpcOrders, cpc_sales: cpcSales,
+      cpc_conv_pct: conv === null ? null : Math.round(conv * 1000) / 10, cpc_clicks_per_order: conv === null ? null : Math.round(1 / conv),
+      cpc_per_click: cpcClicks > 0 ? Math.round(cpcSpend / cpcClicks * 1000) / 1000 : null,
+      cpc_click_max: conv !== null && p0 !== null && p0 > 0 ? Math.round(p0 * conv * 1000) / 1000 : null,
+      cpc_roas: cpcSpend > 0.005 ? Math.round(cpcSales / cpcSpend * 10) / 10 : null,
+      roas_breakeven: p0 !== null && p0 > 0 && S > 0 ? Math.round(S / p0 * 10) / 10 : null,
+      gen_fee: genFee, gen_orders: genOrders, gen_sales: genSales, gen_rate_pct: genRate, gen_src: genSrc,
+      real: x.real === null || x.real === undefined ? null : pagR2(x.real), pending: Math.round(pagN(x.pending)),
+      required: x.required === null || x.required === undefined ? null : pagR2(x.required), new_list: x.new_list === null || x.new_list === undefined ? null : pagR2(x.new_list),
+      deduct: x.deduct === null || x.deduct === undefined ? null : pagR2(x.deduct), sale_pct: pagN(x.sale_pct), list_price: pagR2(x.price),
+      month: 0,
+    },
+    where_text: pagWhereText(where),
+  };
+  const say = out.say, g = pagGbp;
+  const set = (state, group, tone, worth, place, head, decision) => { out.state = state; out.group = group; out.tone = tone; out.worth = worth; out.place = place; out.head = head; out.decision = decision; };
+  /* ---- no cost on record: no line, never a guess ---- */
+  if (!hasCost) {
+    set('nocost', 'nocost', 'none', 'unknown', '', 'Cost missing',
+      'No AliExpress cost is on record for this listing, so its profit before ads cannot be worked and no line is drawn. Nothing here is guessed. Once a cost is typed in the order book or the Main Sheet, the graph appears.');
+    say.push('Known so far: buyers pay ' + g(S) + '; ' + pagMany(units, 'item', 'items') + ' sold in ' + span + '; its ads cost ' + g(adAll) + ' in that time.');
+    say.push(out.where_text);
+    return out;
+  }
+  const costWords = PAG_COST_SRC[out.cost_source] || 'on record';
+  const outOfCpc = 'the portal\u2019s own rule sends a listing that leaves CPC to ' + (S < split ? 'General Dynamic (its price is under ' + g(split).replace('.00', '') + ')' : 'General at ' + genPct + '% (its price is ' + g(split).replace('.00', '') + ' or more)');
+  const genAmt = kGen === null ? '' : g(Math.abs(kGen));
+  const genWords = genSrc === 'paid' ? 'In General an order costs ' + g(xGen) + ' and ' + (kGen >= 0 ? 'keeps ' : 'loses ') + genAmt
+    : genSrc === 'rate' ? 'In General at its ' + genRate + '% rate an order would cost ' + g(xGen) + ' and ' + (kGen >= 0 ? 'keep ' : 'lose ') + genAmt
+    : 'In General at ' + genRate + '% an order would cost ' + g(xGen) + ' and ' + (kGen >= 0 ? 'keep ' : 'lose ') + genAmt;
+  /* 1 · before ads */
+  say.push((p0 > 0 ? 'Before any advert it keeps ' + g(p0) + ' an order' : 'Before any advert it already loses ' + g(-p0) + ' an order') +
+    ': buyers pay ' + g(S) + (out.nums.deduct !== null ? ', eBay\u2019s fees with VAT take ' + g(out.nums.deduct) : '') + ', the AliExpress cost is ' + g(A) + ' (' + costWords + '), and VAT is settled the company calculator\u2019s way.' +
+    (out.cost_estimate ? ' That cost is not from a paid order, so read the line as an estimate.' : ''));
+  /* 2 · the rule, on this listing */
+  if (p0 > 0) {
+    say.push('So the most it can spend on ads for one order is ' + g(p0) + '. Past that, every order loses money.' +
+      (T === null ? '' : p0 > T ? ' To still reach the calculator\u2019s target of ' + g(T) + ' it can spend up to ' + g(p0 - T) + ' an order.' : ' The calculator\u2019s target for this cost is ' + g(T) + ', which it does not reach even with no advert.'));
+  }
+  /* 3 · what the ads cost, all orders together */
+  if (units > 0) {
+    say.push('In ' + span + ' it sold ' + pagMany(units, 'item', 'items') + ' and its ads cost ' + g(adAll) + ' in all: ' + g(xAll) + ' an order. After ads it ' + (kAll >= 0 ? 'keeps ' + g(kAll) : 'loses ' + g(-kAll)) + ' an order.');
+  } else if (adAll > 0.005) {
+    say.push('In ' + span + ' it sold nothing and its ads cost ' + g(adAll) + '.');
+  } else {
+    say.push('In ' + span + ' it sold nothing and spent nothing on ads.');
+  }
+  /* 4 · click ads */
+  if (cpcSeen) {
+    say.push('Click ads (CPC): ' + g(cpcSpend) + ' for ' + pagMany(cpcClicks, 'click', 'clicks') + ' and ' + pagMany(cpcOrders, 'order', 'orders') +
+      (xCpc !== null ? ', which is ' + g(xCpc) + ' an order, so a click-ad order ' + (kCpc >= 0 ? 'keeps ' + g(kCpc) : 'loses ' + g(-kCpc)) + '.' : '.') +
+      (conv !== null ? ' One order takes about ' + pagMany(out.nums.cpc_clicks_per_order, 'click', 'clicks') + '; it pays ' + pagClick(out.nums.cpc_per_click) + ' a click' + (out.nums.cpc_click_max !== null ? ' and can afford ' + pagClick(out.nums.cpc_click_max) : '') + '.' : '') +
+      (out.nums.cpc_roas !== null && out.nums.roas_breakeven !== null ? ' ROAS ' + out.nums.cpc_roas + ' against a break-even of ' + out.nums.roas_breakeven + '.' : ''));
+  }
+  /* 5 · General */
+  if (genSeen) {
+    say.push('General ads: a fee of ' + g(genFee) + ' on ' + pagMany(genOrders, 'order', 'orders') +
+      (genSrc === 'paid' ? ', which is ' + g(xGen) + ' an order, so a General order ' + (kGen >= 0 ? 'keeps ' + g(kGen) : 'loses ' + g(-kGen)) + '.' : '.'));
+  }
+  if (p0 > 0 && units > 0 && organic > 0 && (cpcSeen || genSeen)) say.push(pagMany(organic, 'item', 'items') + ' of the ' + units + ' sold with no advert credited and keep the full ' + g(p0) + '.');
+  if (orders > 0 && units / orders > 1.05) say.push('Its orders carry ' + (units / orders).toFixed(1) + ' items on average; every figure here is for one item sold.');
+  /* 6 · the last week against the month */
+  if (xAll !== null && x7 !== null && Math.abs(x7 - xAll) >= Math.max(0.3, 0.2 * xAll)) say.push(x7 < 0.005 ? 'In the last 7 days it sold ' + pagMany(units7, 'item', 'items') + ' and spent nothing on ads.' : 'In the last 7 days its ads cost ' + g(x7) + ' an order, ' + (x7 > xAll ? 'more' : 'less') + ' than the 30-day ' + g(xAll) + '.');
+  else if (units > 0 && units7 === 0 && adAll7 > 0.005) say.push('In the last 7 days it spent ' + g(adAll7) + ' on ads and sold nothing.');
+  /* 7 · the real result, refunds counted */
+  if (out.nums.real !== null && (units > 0 || Math.abs(out.nums.real) > 0.005)) {
+    say.push('With refunds counted as well' + (out.nums.refunds > 0.005 ? ' (' + g(out.nums.refunds) + ' refunded)' : '') + ', the Sales Analysis sheet makes its real profit for ' + span + ' ' + g(out.nums.real) +
+      (out.nums.pending > 0 ? '; ' + pagMany(out.nums.pending, 'order', 'orders') + ' not costed yet ' + (out.nums.pending === 1 ? 'is' : 'are') + ' left out' : '') + '.');
+  }
+  say.push(out.where_text);
+  out.nums.month = units > 0 ? pagR2(kAll * units) : pagR2(-adAll);
+  const needPrice = out.nums.required !== null && out.nums.required > S + 0.004 ? ' Buyers would have to pay ' + g(out.nums.required) + ' (now ' + g(S) + ')' + (T !== null ? ' to reach the target of ' + g(T) : '') + ', or the cost has to fall.' : ' The price has to rise or the cost has to fall.';
+  /* ---- it loses before any advert ---- */
+  if (p0 <= 0) {
+    set('loss_before', units > 0 || adAll > 0.005 ? 'loss' : 'quiet', 'bad', 'no', 'fix', 'Losing before any advert',
+      'Not worth running as it stands. It loses ' + g(-p0) + ' an order before any advert, and no ad setting can fix that.' + needPrice +
+      (cpcLive || cpcSeen ? ' Until then take it out of CPC: clicks only add to the loss.' : ''));
+    return out;
+  }
+  /* ---- no sale in the window ---- */
+  if (units === 0) {
+    if (adAll > 0.005) {
+      set('spend_no_sale', 'loss', 'bad', 'no', cpcSeen ? 'General' : '', 'Spending with no sale',
+        'It spent ' + g(adAll) + ' on ads in ' + span + ' and sold nothing.' + (cpcSeen ? ' Take it out of CPC: ' + outOfCpc + ', where it costs nothing until it sells.' : ''));
+    } else {
+      set('no_sale', 'quiet', 'none', 'unknown', '', 'No sale in 30 days',
+        'No order and no ad spend in ' + span + ', so there is nothing to judge yet. The line shows what it could afford: up to ' + g(p0) + ' of ads for one order.');
+    }
+    return out;
+  }
+  const blendLoss = kAll < 0;
+  const tOf = k => (T !== null && k >= T - 0.05);
+  /* ---- it has spent on click ads ---- */
+  if (cpcSeen) {
+    if (cpcOrders === 0) {
+      if (cpcSpend >= p0) {
+        set('cpc_no_order', blendLoss ? 'loss' : 'act', blendLoss ? 'bad' : 'warn', blendLoss ? 'no' : 'thin', kGen > 0 ? 'General' : 'fix', 'Click ads are not paying',
+          'Take it out of CPC. Click ads have spent ' + g(cpcSpend) + ' in ' + span + ' without one order, more than the ' + g(p0) + ' one order earns. ' + genWords + '; ' + outOfCpc + '.');
+      } else {
+        set('cpc_early', blendLoss ? 'loss' : tOf(kAll) ? 'ok' : 'thin', blendLoss ? 'bad' : tOf(kAll) ? 'ok' : 'warn', blendLoss ? 'no' : tOf(kAll) ? 'yes' : 'thin', 'CPC', 'Click ads: too early to say',
+          'Nothing to change yet. Click ads have spent ' + g(cpcSpend) + ' so far with no order from them, still less than the ' + g(p0) + ' one order earns. Across all its orders it ' + (kAll >= 0 ? 'keeps ' + g(kAll) : 'loses ' + g(-kAll)) + ' an order after ads.');
+      }
+    } else if (kCpc <= 0) {
+      set('cpc_loss', blendLoss ? 'loss' : 'act', blendLoss ? 'bad' : 'warn', blendLoss ? 'no' : 'thin', kGen > 0 ? 'General' : 'fix', 'Losing on click ads',
+        'Take it out of CPC. A click-ad order costs ' + g(xCpc) + ' in clicks and one order earns only ' + g(p0) + ', so each one loses ' + g(-kCpc) + '. ' +
+        (kGen > 0 ? genWords + '; ' + outOfCpc + '.' : genWords + ' as well, so the price or the cost has to change before any advert pays.'));
+    } else if (tOf(kCpc)) {
+      set('cpc_ok', blendLoss ? 'loss' : 'ok', blendLoss ? 'bad' : 'ok', blendLoss ? 'no' : 'yes', 'CPC', 'Worth running: keep in CPC',
+        'Worth running. Keep it in CPC: a click-ad order costs ' + g(xCpc) + ' and still keeps ' + g(kCpc) + (T !== null ? ', at or above the calculator\u2019s target of ' + g(T) : '') + '. It can pay up to ' + g(p0) + ' an order before it loses.');
+    } else if (tOf(kAll)) {
+      /* a click-ad order is a little under the target, but with the orders that needed no click the listing clears it */
+      set('cpc_ok_all', 'ok', 'ok', 'yes', 'CPC', 'Worth running: keep in CPC',
+        'Worth running. Keep it in CPC: a click-ad order costs ' + g(xCpc) + ' and keeps ' + g(kCpc) + (T !== null ? ', under the calculator\u2019s target of ' + g(T) : '') +
+        ', but across all its orders it keeps ' + g(kAll) + ' an order after ads' + (T !== null ? ', at or above that target' : '') + '.');
+    } else {
+      const genBetter = kGen !== null && kGen > kCpc + 0.05;
+      set('cpc_thin', blendLoss ? 'loss' : 'thin', blendLoss ? 'bad' : 'warn', blendLoss ? 'no' : 'thin', genBetter ? 'General' : 'CPC', 'CPC makes money, under target',
+        'It makes money in CPC but thinly: a click-ad order costs ' + g(xCpc) + ' and keeps ' + g(kCpc) + (T !== null ? ', under the calculator\u2019s target of ' + g(T) : '') + '. ' + genWords +
+        (genBetter ? ', so General is the better home unless the click ads bring orders General would not.' : ', no better than CPC.'));
+    }
+    if (blendLoss) out.decision += ' Across all its orders it loses ' + g(-kAll) + ' an order after ads.';
+    else if ((out.state === 'cpc_loss' || out.state === 'cpc_no_order') && kAll > 0) out.decision += ' Across all its orders it still keeps ' + g(kAll) + ' an order after ads' + (organic + genOrders > 0 ? ', because ' + pagMany(organic + genOrders, 'item', 'items') + ' sold without a click ad.' : '.');
+    return out;
+  }
+  /* ---- no click spend: General, or no advert at all ---- */
+  if (genSeen || genRow) {
+    if (kGen <= 0) {
+      set('gen_loss', 'loss', 'bad', 'no', 'fix', 'Losing on General',
+        'Not worth running as it stands. ' + genWords + '.' + needPrice);
+    } else if (tOf(kGen)) {
+      set('gen_ok', 'ok', 'ok', 'yes', 'General', 'Worth running: keep in General',
+        'Worth running. Keep it in General: ' + genWords.charAt(0).toLowerCase() + genWords.slice(1) + (T !== null ? ', at or above the calculator\u2019s target of ' + g(T) : '') + '. Click ads would have to bring an order for under ' + g(Math.max(0, p0 - (T || 0))) + ' to do as well.');
+    } else {
+      set('gen_thin', 'thin', 'warn', 'thin', 'General', 'General makes money, under target',
+        'It makes money in General but thinly: ' + genWords.charAt(0).toLowerCase() + genWords.slice(1) + (T !== null ? ', under the calculator\u2019s target of ' + g(T) : '') + '.' + (out.nums.required !== null && out.nums.required > S + 0.004 ? ' A price of ' + g(out.nums.required) + ' would reach the target.' : ''));
+    }
+    return out;
+  }
+  set('no_ads', tOf(p0) ? 'ok' : 'thin', tOf(p0) ? 'ok' : 'warn', tOf(p0) ? 'yes' : 'thin', '', 'Selling with no advert',
+    'It sells with no advert and keeps the full ' + g(p0) + ' an order' + (T !== null ? (tOf(p0) ? ', at or above the calculator\u2019s target of ' + g(T) : ', under the calculator\u2019s target of ' + g(T)) : '') + '. It can afford up to ' + g(p0) + ' of ads for one order. ' + genWords + '.');
+  return out;
+}
+const PAG_GROUP_RANK = { loss: 0, act: 1, thin: 2, ok: 3, quiet: 4, nocost: 5 };
+/* loss-makers first (the biggest monthly loss leading), then what needs a change, the thin, the paying, the quiet */
+function pagSort(a, b) {
+  const ra = PAG_GROUP_RANK[a.group], rb = PAG_GROUP_RANK[b.group];
+  if (ra !== rb) return ra - rb;
+  const na = a.nums || {}, nb = b.nums || {};
+  const am = pagN(na.month), bm = pagN(nb.month), au = pagN(na.units), bu = pagN(nb.units);
+  if (a.group === 'ok') return (bm - am) || (bu - au);
+  if (a.group === 'quiet' || a.group === 'nocost') return (bu - au) || String(a.title || '').localeCompare(String(b.title || ''));
+  return (am - bm) || (bu - au);
+}
+/* PAG-PURE-END */
+function pagDayWords(ymd) { const s = String(ymd || ''); return /^\d{4}-\d\d-\d\d$/.test(s) ? Number(s.slice(8)) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(s.slice(5, 7)) - 1] : s; }
+/* every live listing's facts, read once for all of them: the Price revision desk's own rows, the finished days
+   and the ad report over the same 30 days, and where each ad sits. Kept 4 minutes per isolate and 8 in KV. */
+async function pagCompute(ctx) {
+  const env = ctx.env, DB = env.DB, n = pagN;
+  const board = await ROUTES.priceRevisionBoard.fn({}, Object.assign({}, ctx, { user: { role: 'Management', email: '', super: false } }));
+  const today = ukDate(''), yday = adtAddDays(today, -1);
+  let to = yday;
+  try { const r = await DB.prepare('SELECT MAX(date) AS d FROM ads_daily WHERE date <= ?1').bind(yday).first(); if (r && /^\d{4}-\d\d-\d\d$/.test(String(r.d || '')) && String(r.d) < yday) to = String(r.d); } catch (e) { /* yesterday stands */ }
+  const from = adtAddDays(to, -(PAG_DAYS - 1)), from7 = adtAddDays(to, -6);
+  const none = { results: [] };
+  const got = await Promise.all([
+    adtSettledAll(env, 'pag30', 'SELECT item_id, SUM(orders) AS orders, SUM(units) AS units, ROUND(SUM(revenue), 2) AS revenue, ROUND(SUM(refunds), 2) AS refunds, ROUND(SUM(actual_profit), 2) AS law_profit, SUM(pending_cost_orders) AS pc, SUM(pending_fee_orders) AS pf, SUM(CASE WHEN day >= ?3 THEN units ELSE 0 END) AS units7 FROM adtool_listing_day WHERE day >= ?1 AND day <= ?2 GROUP BY item_id', [from, to, from7]).catch(() => none),
+    adsDailyKept(env, 'pag30', 'SELECT item_id, ROUND(SUM(spend), 2) AS gen_fee, SUM(clicks) AS gen_clicks, SUM(sales) AS gen_orders, ROUND(SUM(sale_amount), 2) AS gen_sales, ROUND(SUM(cpc_spend), 2) AS cpc_spend, SUM(cpc_clicks) AS cpc_clicks, SUM(cpc_sales) AS cpc_orders, ROUND(SUM(cpc_sale_amount), 2) AS cpc_sales, ROUND(SUM(CASE WHEN date >= ?3 THEN spend ELSE 0 END), 2) AS gen_fee7, ROUND(SUM(CASE WHEN date >= ?3 THEN cpc_spend ELSE 0 END), 2) AS cpc_spend7 FROM ads_daily WHERE date >= ?1 AND date <= ?2 GROUP BY item_id', [from, to, from7]).catch(() => none),
+    DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.ad_status, ca.bid_pct AS ad_bid, c.name, c.status, c.funding_model, c.bid_pct AS c_bid, COALESCE(c.ad_rate_strategy, '') AS strategy FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id AND ia.status = 'ACTIVE' WHERE COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') LIMIT 20000").all().catch(() => none),
+  ]);
+  const dayOf = {}, adsOf = {}, memb = {};
+  for (const r of (got[0].results || [])) dayOf[String(r.item_id)] = r;
+  for (const r of (got[1].results || [])) adsOf[String(r.item_id)] = r;
+  for (const r of (got[2].results || [])) (memb[String(r.item_id)] = memb[String(r.item_id)] || []).push(r);
+  const rows = {};
+  for (const r of (board.rows || [])) {
+    const id = String(r.item_id || ''); if (!id) continue;
+    const d = dayOf[id] || {}, a = adsOf[id] || {}, ms = memb[id] || [];
+    const live = {};
+    for (const c of adDupVerdict(ms, 'ACTIVE').live_campaigns) live[String(c.account || '') + '|' + String(c.campaign_id || '')] = 1;
+    const where = ms.map(m => {
+      const rate = m.ad_bid !== null && m.ad_bid !== undefined && m.ad_bid !== '' ? m.ad_bid : m.c_bid;
+      return { kind: String(m.funding_model || '') === 'COST_PER_CLICK' ? 'CPC' : (String(m.strategy || '').toUpperCase() === 'DYNAMIC' || /dynamic/i.test(String(m.name || ''))) ? 'Dynamic' : 'General',
+        name: String(m.name || ''), campaign_id: String(m.campaign_id || ''), live: !!live[String(m.account || '') + '|' + String(m.campaign_id || '')],
+        ad_status: adtAdState(m.funding_model, m.ad_status).state, bid_pct: adtMoneyNum(rate) === null ? null : round2(adtMoneyNum(rate)) };
+    }).sort((p, q) => (q.live ? 1 : 0) - (p.live ? 1 : 0)).slice(0, 8);
+    rows[id] = {
+      item_id: id, account: String(r.account || ''), title: String(r.title || ''), image: String(r.image || ''),
+      price: n(r.price), paid: n(r.paid), ali: n(r.ali), ali_source: String(r.ali_source || ''), band: String(r.band || ''), band_rate: n(r.band_rate),
+      sale_pct: r.sale ? n(r.sale.pct) : 0, p0: n(r.ali) > 0 && r.n_actual !== null && r.n_actual !== undefined ? n(r.n_actual) : null,
+      target: r.target === null || r.target === undefined ? null : n(r.target), required: r.n_required === null || r.n_required === undefined ? null : n(r.n_required),
+      new_list: r.n_new_list === null || r.n_new_list === undefined ? null : n(r.n_new_list), deduct: r.n_deduct === null || r.n_deduct === undefined ? null : n(r.n_deduct),
+      units: n(d.units), orders: n(d.orders), revenue: n(d.revenue), refunds: n(d.refunds), units7: n(d.units7),
+      real: d.law_profit === null || d.law_profit === undefined ? null : n(d.law_profit), pending: Math.max(n(d.pc), n(d.pf)),
+      cpc_spend: n(a.cpc_spend), cpc_clicks: n(a.cpc_clicks), cpc_orders: n(a.cpc_orders), cpc_sales: n(a.cpc_sales), cpc_spend7: n(a.cpc_spend7),
+      gen_fee: n(a.gen_fee), gen_clicks: n(a.gen_clicks), gen_orders: n(a.gen_orders), gen_sales: n(a.gen_sales), gen_fee7: n(a.gen_fee7),
+      where,
+    };
+  }
+  return { at: new Date().toISOString(), from, to, from7, days: PAG_DAYS, rows };
+}
+async function pagRows(ctx, fresh) {
+  const key = 'pag:rows:v1';
+  if (fresh) {
+    const data = await pagCompute(ctx);
+    HOTMEM.set(key, { v: data, at: Date.now() });
+    const put = ctx.env.HOT.put(key, JSON.stringify({ at: Date.now(), data }), { expirationTtl: 600 }).catch(() => {});
+    if (ctx.waitUntil) { try { ctx.waitUntil(put); } catch (e) { /* it runs on anyway */ } }
+    return data;
+  }
+  return memo(key, 240000, () => portalKvMemo(ctx.env, key, 480000, () => pagCompute(ctx), ctx.waitUntil));
+}
+/* one listing's facts → what the page draws: the facts, the line, the marks and the words */
+function pagOut(row, B) {
+  const j = pagJudge(Object.assign({}, row, { span: 'the ' + B.days + ' days to ' + pagDayWords(B.to) }), { general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp });
+  return Object.assign({ item_id: row.item_id, account: row.account, title: row.title, image: row.image, band: row.band, band_rate: row.band_rate, where: row.where, from: B.from, to: B.to }, j);
+}
 let PRICE_SCHEMA_OK = false;
 async function ensurePriceSchema(env) {
   if (PRICE_SCHEMA_OK) return;
@@ -52817,6 +53112,43 @@ const ROUTES = {
      supplier-cost alerts with their tier and what to do about each; the supplier assessment; the
      decisions already taken. Money is per unit at the price buyers actually paid in the last 30 days
      (the list price when nothing sold). */
+  /* PROFIT PER ORDER AFTER ADS (owner, 30 Dec 2026): the graph against every live listing. MANAGEMENT ONLY — the gate is
+     pagCanSee on both routes, whatever page asks. Reads only; nothing here touches an ad, a price or a campaign.
+     profitAdsBoard = the page (loss-makers first, a page of rows at a time); profitAdsItems = the boxes and chips other
+     pages place beside a product (up to 80 listings a call). */
+  profitAdsBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const B = await pagRows(ctx, !!ctx.fresh);
+      const all = await memo('pag:judged:' + B.at, 600000, async () => Object.keys(B.rows).map(id => pagOut(B.rows[id], B)).sort(pagSort));
+      const acct = String(p.account || '').trim(), group = String(p.group || '').trim(), q = String(p.q || '').trim().toLowerCase().slice(0, 60);
+      const inAcct = all.filter(r => (!acct || r.account === acct) && (!q || String(r.title || '').toLowerCase().indexOf(q) >= 0 || String(r.item_id).indexOf(q) >= 0));
+      const counts = { all: inAcct.length, loss: 0, act: 0, thin: 0, ok: 0, quiet: 0, nocost: 0 };
+      let lossMonth = 0, okMonth = 0;
+      for (const r of inAcct) {
+        counts[r.group] = (counts[r.group] || 0) + 1;
+        if (r.group === 'loss') lossMonth += pagN(r.nums.month);
+        if (r.group === 'ok' || r.group === 'thin' || r.group === 'act') okMonth += Math.max(0, pagN(r.nums.month));
+      }
+      const picked = group && group !== 'all' ? inAcct.filter(r => r.group === group) : inAcct;
+      const offset = Math.max(0, Math.floor(pagN(p.offset))), limit = Math.max(1, Math.min(60, Math.floor(pagN(p.limit)) || 30));
+      const accounts = {};
+      for (const r of all) accounts[r.account] = 1;
+      return { rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, counts,
+        loss_month: pagR2(lossMonth), kept_month: pagR2(okMonth), accounts: Object.keys(accounts).filter(Boolean).sort(),
+        from: B.from, to: B.to, days: B.days, at: B.at, general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp, gen_keep: PAG_GEN_KEEP };
+    },
+  },
+  profitAdsItems: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const ids = Array.from(new Set((Array.isArray(p.ids) ? p.ids : [p.item_id]).map(v => String(v == null ? '' : v).trim()).filter(v => /^\d{6,20}$/.test(v)))).slice(0, 80);
+      const B = await pagRows(ctx, !!ctx.fresh);
+      const items = {};
+      for (const id of ids) items[id] = B.rows[id] ? pagOut(B.rows[id], B) : { item_id: id, state: 'not_live', group: '', tone: 'none', head: 'Not a live listing', decision: 'This listing is not live on eBay now, so there is nothing to judge.', say: [] };
+      return { items, from: B.from, to: B.to, days: B.days, at: B.at };
+    },
+  },
   priceRevisionBoard: {
     auth: 'any', fn: async (p, ctx) => {
       if (!prCanSee(ctx.user)) throw new AuthError('auth');

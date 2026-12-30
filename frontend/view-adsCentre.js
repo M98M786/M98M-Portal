@@ -689,7 +689,9 @@ VIEW_CSS.push(
        one: all time, last 30, last 7, yesterday, today so far; the big one makes the page huge" — a
        caller may ask for the By period table alone */
     if (o && o.sections === 'periods') { return top + dPeriods(D); }
-    return top + dPeriods(D) + dDaily(D, id) + dWhere(D);
+    /* 30 Dec 2026 (owner): the profit-per-order-after-ads graph opens with the product's history, on this listing's own
+       figures. Management only: PAG.box answers '' for everybody else. */
+    return top + (window.PAG ? window.PAG.box(id, 'compact') : '') + dPeriods(D) + dDaily(D, id) + dWhere(D);
   }
   /* the red rows' Product histories are read one after another, never all at once, and kept for ten
      minutes so the two-minute board refresh does not re-ask for every one of them */
@@ -800,6 +802,7 @@ VIEW_CSS.push(
           '<div class="mono" style="font-size:9.5px;color:var(--text-3)">' + esc(id) + ' \u00b7 ' + esc(String(r.account)) +
           (known ? ' \u00b7 <a class="ac-eb" href="https://www.ebay.co.uk/itm/' + esc(id) + '" target="_blank" rel="noopener noreferrer" title="open on eBay">eBay \u2197</a>' +
             ' \u00b7 <a class="ac-eb" href="#adtoolProduct/' + esc(id) + '" target="_blank" rel="noopener" title="open this listing\u2019s Product history in a new tab">History \u2197</a>' : '') +
+          (known && window.PAG ? window.PAG.chip(id) : '') +
           (r.waste ? ' \u00b7 <b style="color:var(--bad)">\u00a33+ TODAY, NO ORDER \u2014 PAUSE OR FIX</b>'
             : acFocusLine() && acUnderRoas(r, acFocusLine()) ? ' \u00b7 <b style="color:var(--bad)">ROAS UNDER ' + acFocusLine() + '\u00d7 \u2014 FIX OR PAUSE</b>' : '') + '</div>' +
           (extra ? '<div class="ac-nline">' + extra + '</div>' : '') +

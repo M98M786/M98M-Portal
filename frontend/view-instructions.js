@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -300,7 +300,7 @@
           'On a day still open, some eBay fees have not landed, so a small gap is honest, not a bug.' ] }
       ] },
 
-    { key: 'adsCentre', label: 'Ads command centre', checked: '28 Dec 2026',
+    { key: 'adsCentre', label: 'Ads command centre', checked: '30 Dec 2026',
       detail: [
         { h: 'Working the board', items: [
           '<b>Red waste rows first</b> \u2014 \u00a33+ today with no order. That is the owner\u2019s rule and it outranks everything else on the page.',
@@ -328,7 +328,7 @@
         { h: 'Before you decide', items: [
           'Every night at <b>22:11 UK</b> the <b>Changes report</b> lists every action the rules took that day, item by item, with a PDF; today so far can be opened at any time.'] }
       ],
-      what: 'Where the advertising is actually watched and acted on: what every account and every listing is spending today, and what is wasting money.',
+      what: 'Where the advertising is actually watched and acted on: what every account and every listing is spending today, and what is wasting money. For Management, each product\u2019s history box opens with its profit-per-order-after-ads graph (see Profit after ads).',
       who: 'Advertising Manager, Management, Ops Head, Team Lead', source: 'The intraday snapshot, read every 5 minutes in peak hours and every 15 outside',
       flow: [
         { k: 'auto', t: 'The sampler takes its readings', d: 'It is offered a turn every 2 minutes. Inside peak hours a listing is read every 5 minutes, outside them every 15.' },
@@ -790,7 +790,7 @@
           'Main portal: in the pinned pages of the management accounts.' ] }
       ] },
 
-    { key: 'priceDesk', label: 'Price revision', checked: '28 Dec 2026',
+    { key: 'priceDesk', label: 'Price revision', checked: '30 Dec 2026',
       detail: [
         { h: 'Making the call on a row', items: [
           'A listing with no cost on the Main Sheet, on its orders or on its hunt is judged on supplier 1\u2019s <b>AliExpress price now</b> (28 December); before, it was the old price written inside the link. A product that is gone gives no cost.',
@@ -814,7 +814,7 @@
         { h: 'Before you decide', items: [
           'The target is <b>\u00a31.50 a unit</b> when the AliExpress cost is under \u00a35, <b>\u00a32</b> from \u00a35 to \u00a310 and <b>\u00a33</b> above, or 15% of the price buyers paid, whichever is higher.'] }
       ],
-      what: 'Every live listing judged three ways against the minimum profit: with no advertising, with the last 14 days\u2019 advertising per unit, and with a flat \u00a32.00 of advertising a unit (the reading the page opens on).',
+      what: 'Every live listing judged three ways against the minimum profit: with no advertising, with the last 14 days\u2019 advertising per unit, and with a flat \u00a32.00 of advertising a unit (the reading the page opens on). For Management, each listing also carries its profit-per-order-after-ads line, and the item card opens with that graph (see Profit after ads).',
       who: 'Management, Ops Head, Pricing \u2014 and a Team Lead, with every earning stripped',
       source: 'One Engine read that judges every active listing at the price buyers actually paid',
       flow: [
@@ -836,6 +836,48 @@
         { h: 'Who sees what', items: [
           'Per-unit profit sits on every row for Management, Ops Head and Pricing. Only <b>Management and the Ops Head</b> get the decision buttons; everybody else can only flag a row for management.',
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
+      ] },
+
+    { key: 'profitAds', label: 'Profit after ads', checked: '30 Dec 2026',
+      detail: [
+        { h: 'The graph, for one listing', rows: [
+          ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
+          ['The rule', 'The most a listing can spend on ads for one order is the profit it makes before ads.'],
+          ['Profit before ads', 'The company calculator\u2019s Actual profit with no advert: the price buyers paid over 30 days (the list price when nothing sold), eBay\u2019s banded fees with VAT, the AliExpress cost the Price revision desk holds, VAT settled the calculator\u2019s way. <b>No cost on record = no line</b>; nothing is guessed.'],
+          ['The marks', 'What its ads really cost for one order over 30 finished days: <b>click ads (CPC)</b> = click spend \u00f7 the orders eBay credits to them; <b>General</b> = its fee \u00f7 its orders; <b>all orders</b> = all ad cost \u00f7 all items sold. A small ring shows the last 7 days.'],
+          ['96p in the pound', 'A General fee takes 96p off Actual profit for each \u00a31, the way the calculator settles VAT. Click charges take the full \u00a31.'],
+          ['The target line', 'The calculator\u2019s target for that cost: \u00a31.50 under \u00a35 of cost, \u00a32 to \u00a310, \u00a33 above, or 15% of the price when that is more.'],
+          ['The window', 'The 30 days ending on the last day eBay\u2019s ad report has published. Today is never in it.'] ] },
+        { h: 'What each verdict means', rows: [
+          ['Losing before any advert', 'Profit before ads is \u00a30 or less. No ad setting can fix it: the price or the cost has to change. The price that reaches the target is named.'],
+          ['Losing on click ads', 'A click-ad order costs more than one order earns. The box says to take it out of CPC and what General would keep.'],
+          ['Click ads are not paying', 'Clicks spent more than one order earns and brought no order.'],
+          ['Click ads: too early to say', 'Clicks spent less than one order earns, with no order from them yet.'],
+          ['CPC / General makes money, under target', 'The order still pays, under the calculator\u2019s target.'],
+          ['Worth running: keep in CPC / keep in General', 'After its ads an order keeps at least the target (within 5p).'],
+          ['Spending with no sale', 'Ad spend in the 30 days and nothing sold.'],
+          ['Leaving CPC', 'The wording follows PPC Rule 14: under \u00a315 to General Dynamic, \u00a315 and over to General at 10%.'] ] },
+        { h: 'Where it shows', rows: [
+          ['Opens by itself', 'This page; <b>Product history</b>; the product box of the <b>Ads command centre</b> and of the <b>Morning, Evening and All day Peak</b> pages; the <b>Price revision</b> item card.'],
+          ['One line beside the product', 'Every advertising page that lists products, All Account Listings, Traffic, Potential CPC, the Price revision lists, Profitability, Marketing strategy, Item risk, Listing decisions and the Revision desk. A press opens the full graph.'],
+          ['Not shown', 'Pages with no keep-or-stop decision on a live listing: orders, tracking, customer service, hunting and local hunting (the product is not listed yet), sourcing, staff, VAT, the connections and the library.'] ] }
+      ],
+      what: 'The owner\u2019s profit-per-order-after-ads graph for every live listing, on that listing\u2019s own figures, with the words written for that listing: is it still worth running, and in CPC, in General or neither.',
+      who: 'Management only (the owner\u2019s word, 30 Dec 2026). The Engine refuses every other role, and no other role sees the box or the line anywhere.',
+      source: 'The Price revision desk\u2019s calculator reading, eBay\u2019s ad report by day, the Sales Analysis days and the campaign membership of each listing',
+      flow: [
+        { k: 'auto', t: 'Every live listing is read together', d: 'Price paid, cost, fees, 30 days of orders, click spend and General fee, and where its ads sit. Kept for a few minutes, then read again.' },
+        { k: 'check', t: 'Is a cost on record?', d: 'Main Sheet, else what was paid on orders, else the hunt\u2019s source price, else the supplier link.',
+          outs: [ { a: 'No', b: 'Cost missing: no line is drawn' }, { a: 'Yes', b: 'The line is drawn from its profit before ads' } ] },
+        { k: 'check', t: 'Does an order still pay after its ads?', d: 'Each mark sits on the line at what the ads cost for one order.',
+          outs: [ { a: 'Above \u00a30', b: 'It pays; at or above the target = worth running' }, { a: 'Below \u00a30', b: 'It loses on every such order' } ] },
+        { k: 'human', t: 'Management decides', d: 'The sentence is advice. Nothing here pauses, moves or prices anything.' }
+      ],
+      bullets: [
+        { h: 'How to use it', items: [
+          'The page opens on <b>Losing money after ads</b>, the biggest 30-day loss first. Press a row for its full graph.',
+          'Move the pointer along a graph: it reads what an order keeps at that much ads.',
+          'A click ad is never ended from here or anywhere: stopped means paused.' ] }
       ] },
 
     { key: 'aliConnect', label: 'AliExpress connection', checked: '29 Dec 2026',
@@ -1562,7 +1604,7 @@
           'Loss is the only thing drawn in the loss colour; nothing else borrows it.' ] }
       ] },
 
-    { key: 'adtoolPeak', label: 'Peak time listings', checked: '22 Dec 2026',
+    { key: 'adtoolPeak', label: 'Peak time listings', checked: '30 Dec 2026',
       detail: [
         { h: 'Judging a peak candidate', items: [
           'Look at the money it spends <b>outside</b> its own hours \u2014 that is the whole saving.',
@@ -1584,7 +1626,7 @@
           'The advertising rules pause a morning or evening listing for that session once <b>\u00a32</b> has gone since its last order; an all-day one at <b>\u00a33</b> with no order today when its 3-day and 7-day ROAS are both under 3.5.',
           'A listing stopped on <b>three days</b> goes to the Rerun box, and only Management can let it run again, from the next day.'] }
       ],
-      what: 'Listings that sell mostly in one part of the day, and the peak list \u2014 part hand-kept, part filled by the new-listing rule \u2014 which the system switches on and off at those hours.',
+      what: 'Listings that sell mostly in one part of the day, and the peak list \u2014 part hand-kept, part filled by the new-listing rule \u2014 which the system switches on and off at those hours. For Management, each product\u2019s history box opens with its profit-per-order-after-ads graph (see Profit after ads).',
       who: 'Advertising, Management, Ops Head', source: 'The hourly sales pattern and the team\u2019s own list',
       flow: [
         { k: 'auto', t: 'System suggested', d: 'Every advertised listing whose units land mostly in one part of the day, with the money it spends outside that part. The thresholds are printed from the live settings, never typed into the page.' },

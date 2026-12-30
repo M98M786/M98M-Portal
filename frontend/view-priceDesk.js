@@ -281,6 +281,7 @@
     return '<div class="pr-item">' + (r.image ? '<img src="' + esc(prS(r.image)).replace(/"/g, '&quot;') + '" alt="" loading="lazy">' : '') +
       '<div><div class="t"><a href="https://www.ebay.co.uk/itm/' + esc(prS(r.item_id)) + '" target="_blank" rel="noopener noreferrer">' + esc(prS(r.title).slice(0, 80) || prS(r.item_id)) + '</a></div>' +
       '<div class="m"><a data-pr-open="' + esc(prS(r.item_id)) + '" class="mono" title="open the full card">' + esc(prS(r.item_id)) + '</a> · ' + esc(prS(r.account)) +
+      (window.PAG ? window.PAG.chip(r.item_id) : '') +
       (r.supplier ? ' · ' + prSupHtml(r.supplier) : '') +
       (r.band ? ' · ' + esc(prS(r.band).replace(/\s*\(.*\)$/, '').slice(0, 30)) + ' ' + prN(r.band_rate) + '%' + (r.band_source === 'unmatched' || r.band_source === 'none' ? ' (assumed)' : '') : '') +
       (cmp ? ' · ' + esc(prS(cmp.name).slice(0, 26)) + (cmp.is_cpc ? ' · CPC' : ' · general') : ' · no campaign') + '</div>' +
@@ -741,6 +742,8 @@
       (fl.changes_30d ? '<span class="pr-tag warn">cost moved ' + fl.changes_30d + '× in 30 days' + (fl.changed_yesterday ? ' · yesterday too' : '') + (fl.changed_today ? ' · today' : '') + '</span>' : '') + '</div></div>' +
       '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">' + (r ? prActions(r, 'detail') : '') + '<button class="minibtn" id="prDetClose">Close</button></div></div>' +
       '<div class="pr-boxrow hidden" data-pr-box="' + esc(prS(it.item_id)) + '"></div>' +
+      /* 30 Dec 2026 (owner): profit per order after ads for this listing, opening with its card. Management only. */
+      (window.PAG ? window.PAG.box(it.item_id) : '') +
       '<div class="pr-grid">';
     h += '<div class="pr-blk"><h3>AliExpress cost · from the system</h3>' +
       row('Main Sheet cost', cost.sheet ? prM(cost.sheet) : '<span class="pr-sub">none</span>', cost.source === 'sheet' ? 'big' : '', it.facts_at ? 'read ' + (fmtPkt(it.facts_at, true) || it.facts_at) : '') +

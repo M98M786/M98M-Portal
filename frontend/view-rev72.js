@@ -105,7 +105,7 @@
   function lrHead(r, extraBadges) {
     return '<div class="lr-top">' + lrThumb(r) +
       '<div><div class="lr-title"><a href="https://www.ebay.co.uk/itm/' + esc(r.item_id) + '" target="_blank" rel="noopener noreferrer">' + esc(r.title || r.item_id) + '</a></div>' +
-      '<div class="lr-meta"><span class="mono">' + esc(r.item_id) + '</span><span>' + esc(r.account || '') + '</span>' +
+      '<div class="lr-meta"><span class="mono">' + esc(r.item_id) + '</span><span>' + esc(r.account || '') + '</span>' + (window.PAG ? window.PAG.chip(r.item_id) : '') +
       (r.lister_email ? '<span>listed by ' + rvWho(r.lister_email) + '</span>' : '') +
       '<span>' + esc(lrAge(r.go_live_at)) + '</span>' +
       '<span class="lr-badge">research ×' + esc(String(r.research_n || 0)) + '</span>' + (extraBadges || '') + '</div></div>';
@@ -152,7 +152,7 @@
     var h = '<div class="rv-card" style="--tone:' + st.tone + '" data-rv="' + esc(r.item_id) + '">' +
       '<div class="rv-head">' + lrThumb(r) +
         '<div><div class="rv-ttl"><a href="https://www.ebay.co.uk/itm/' + esc(r.item_id) + '" target="_blank" rel="noopener noreferrer">' + esc(r.title || r.item_id) + '</a></div>' +
-        '<div class="lr-meta"><span class="mono">' + esc(r.item_id) + '</span><span>' + esc(r.account) + '</span>' +
+        '<div class="lr-meta"><span class="mono">' + esc(r.item_id) + '</span><span>' + esc(r.account) + '</span>' + (window.PAG ? window.PAG.chip(r.item_id) : '') +
           '<span>' + esc(lrAge(r.go_live_at)) + '</span>' +
           (r.tier ? '<span class="lr-badge">Tier ' + esc(r.tier.replace('T', '')) + '</span>' : '') +
           (t && t.assigned_to ? '<span>with <b>' + rvWho(t.assigned_to) + '</b></span>' : (r.lister_email ? '<span>listed by ' + rvWho(r.lister_email) + '</span>' : '')) +
