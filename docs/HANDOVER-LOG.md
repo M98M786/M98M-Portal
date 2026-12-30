@@ -4239,3 +4239,10 @@ product with the real order; you process the given order numbers and rows".
   run picks where to look next (`match.UNSOLD`). The PC's own contract check had refused `parcel_own`, so the run's first filing was held back; the field is allowed
   now and tested.
 - **Verified:** 401 collector tests; 611 products filed, none refused; the live page read in a browser.
+
+## 2026-12-30 08:26 UTC · PC · Terapeak's first morning after the limit: three causes that held the background work
+
+- Seen at 08:23 UK, after eBay reopened Terapeak at 08:05: readings and sales histories arrive (about 12 seconds each), finished products rise, but no Local Hunting product was read ahead.
+- **eBay's own calls figure lags:** at 08:13 it answered 4,030 used under the new day's date, while 8 calls were made. `hiBudget` leaves an answer that is over 1,000 above our count in the first two hours.
+- **A dead job counted as open:** a job a person queued while the lane was shut lapses after 30 minutes but stayed "pending"; `lhAhead` waited for it. It is no longer counted.
+- **"This product is in the queue" was not true for long:** a product opened while the lane is shut is now filed as the machine's own job (`haTpWho`) and read when the lane is back; one a keyword and listing a day.

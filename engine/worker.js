@@ -38941,7 +38941,11 @@ async function hiBudget(env) {
   let q = null; try { q = JSON.parse(m['browse:quota'] || 'null'); } catch (e) { q = null; }
   const start = hiEbStart(now, q && q.reset), day = new Date(start).toISOString().slice(0, 10), ours = Number(m['calls:' + day]) || 0;
   /* eBay's own figure of this day, not older than three hours, and what we have made since it was read */
-  const own = q && q.limit > 0 && q.remaining >= 0 && Date.parse(q.at) >= start && now - Date.parse(q.at) < 3 * 3600000 ? q : null;
+  /* 30 Dec 2026: for a while after its day turns eBay still answers with the day before's count under the new day's date (08:13 UK:
+     4,030 used, 8 made), and every background job stood still. In the first two hours an answer more than 1,000 above our own
+     count is that old figure and is left. */
+  const lag = q && q.limit > 0 && now - start < 2 * 3600000 && (q.limit - q.remaining) - (Number(q.ours) || 0) > 1000;
+  const own = !lag && q && q.limit > 0 && q.remaining >= 0 && Date.parse(q.at) >= start && now - Date.parse(q.at) < 3 * 3600000 ? q : null;
   const used = own ? Math.max(0, own.limit - own.remaining) + Math.max(0, ours - (Number(own.ours) || 0)) : ours;
   const cap = q && q.limit > 0 ? Math.min(HI_DAILY_CALLS, Math.max(0, q.limit - 600)) : HI_DAILY_CALLS;
   return Object.assign({ day, used, cap, night: cap + HI_NIGHT_MORE, ours, start, reset: start + 86400000, own }, hiPlan(used, cap, now, start));
@@ -40937,6 +40941,9 @@ async function haTypicalNote(env, stage, ms) {
   try { const old = Number(await env.HOT.get('ha:typ:' + stage)) || 0; const nv = !old ? ms : ms < old / 3 ? ms : ms < old ? Math.round(old * 0.3 + ms * 0.7) : Math.round(old * 0.7 + ms * 0.3); await env.HOT.put('ha:typ:' + stage, String(nv)); } catch (e) { /* best effort */ }
 }
 /* queue a Terapeak read for this keyword unless one is cached or already on its way */
+/* 30 Dec 2026: who a read asked for by opening a product is filed under. A person's job lapses after 30 minutes; while the lane is
+   shut it would never be read although the page says it waits, so it is filed as the machine's own and stays until the lane is back. */
+async function haTpWho(env, who) { try { const L = (await haLanes(env)).tp; return L && L.off ? 'auto' : who; } catch (e) { return who; } }
 async function haTpQueue(env, email, itemId, kw, primeTitle) {
   if (!kw) return null;
   let cached = null;
@@ -40963,7 +40970,7 @@ async function haTpQueue(env, email, itemId, kw, primeTitle) {
      and then answers a part hollow; the reader asks again, and this covers the read where it still stayed hollow) */
   if (cached && (!cached.s730 || !cached.s90 || !cached.r30 || (cached.r30.sold > 0 && !(cached.ladder && cached.ladder.length)))) needHist = true;
   if (cached && !needHist) return cached;
-  const recent = new Date(Date.now() - 10 * 60000).toISOString();
+  const recent = new Date(Date.now() - (email === 'auto' ? 24 * 60 : 10) * 60000).toISOString();   /* the machine's own job waits as long as it must: one is enough */
   const open = await env.DB.prepare("SELECT id FROM ha_jobs WHERE kind = 'tp' AND keyword = ?1 AND created_at > ?2 AND ((status IN ('pending','running') AND (?3 = '' OR ebay_item = ?3)) OR (?4 = 1 AND ebay_item = ?3)) LIMIT 1").bind(kw, recent, item, needHist ? 1 : 0).first();
   if (!open) {
     const ins = await env.DB.prepare("INSERT INTO ha_jobs (email, ebay_item, ali_url, keyword, prime_title, prime_price, prime_desc, draft_title, status, created_at, done_at, result_json, note, kind) VALUES (?1,?2,'',?3,?4,0,'','','pending',?5,'','','','tp')")
@@ -41052,6 +41059,7 @@ async function hiMarket(env, p, user, who) {
   }
   const young = t => now - (Date.parse(t || '') || 0) < 7 * 86400000;   /* 30 Dec: a week, not a day (owner: a finished product is not read again every day) */
   let asked = 0;
+  if (!poll) who = await haTpWho(env, who);
   if (!poll && kw && !(tpk && young(tpk.at) && hik && young(hik.seen))) { try { await haTpQueue(env, who, id, kw, String(c.title || '')); asked = 1; } catch (e) { asked = 0; } }
   const kwRow = kw ? await env.DB.prepare('SELECT kw, total_results, new_7d, last_scan FROM hi_keywords WHERE kw = ?1').bind(kw).first().catch(() => null) : null;
   let brief = null, note = '', supR = null;
@@ -44153,6 +44161,7 @@ async function lhBrief(env, p, user, who) {
   if (poll && keyword && (!tp || !hik)) { const jc = await haJobCopy(env, haTpKey(keyword).slice(6), item, now); if (!tp && jc.tp) tp = jc.tp; if (!hik && jc.rec) hik = jc.rec; }
   const young = t => now - (Date.parse(t || '') || 0) < 7 * 86400000;
   let asked = 0;
+  if (!poll) who = await haTpWho(env, who);
   if (!poll && fill && keyword && !(tp && young(tp.at) && hik && young(hik.seen))) { try { const t2 = await haTpQueue(env, who, item, keyword, (fill.prime && fill.prime.title) || title); if (t2) tp = t2; asked = 1; } catch (e) { asked = 0; } }
   if (tp) { try { const f2 = {}, c2 = {}; await haTerapeakFields(env, tp, f2, c2); for (const k of Object.keys(f2)) fields[k] = f2[k]; for (const k of Object.keys(c2)) src[k] = (c2[k] || []).concat(src[k] || []).slice(0, 12); } catch (e) { /* the boxes stay as eBay filled them */ } }
   let brief = null, side = null, lane = '';
@@ -44176,7 +44185,9 @@ async function lhAhead(env, opt) {
   const items = [], tt = {}; for (const r of rs) { const id = String(r.prime_id).replace(/\D/g, ''); if (/^\d{9,15}$/.test(id) && !tt[id]) { tt[id] = String(r.title || '') || id; items.push(id); } }
   if (!items.length) return { none: 1 };
   const iso = ms => new Date(now - ms).toISOString(), had = {}; let open = 0;
-  for (const x of ((await env.DB.prepare("SELECT ebay_item AS i, status AS s, created_at AS c FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 9000 AND kind = 'tp' AND ebay_item IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(items)).all().catch(() => ({ results: [] }))).results || [])) {
+  for (const x of ((await env.DB.prepare("SELECT ebay_item AS i, status AS s, created_at AS c, email AS e FROM ha_jobs WHERE id > (SELECT MAX(id) FROM ha_jobs) - 9000 AND kind = 'tp' AND ebay_item IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(items)).all().catch(() => ({ results: [] }))).results || [])) {
+    /* a person's job nobody read inside its 30 minutes is dead: it neither counts as open nor as read */
+    if (x.s === 'pending' && x.e !== 'auto' && x.c <= iso(HA_LANE_STALE_MIN * 60000)) continue;
     if ((x.s === 'pending' || x.s === 'running') && x.c > iso(12 * 3600000)) { had[x.i] = 1; open++; }
     else if (x.s === 'done' ? x.c > iso(30 * 86400000) : x.c > iso(24 * 3600000)) had[x.i] = 1;
   }
@@ -47143,7 +47154,7 @@ async function mkMarket(env, p, user, who, bg) {
     cost = Number(our.ali) || 0;
     if (!(cost > 0)) { const c = await env.DB.prepare("SELECT SUM(cost) AS c, SUM(MAX(qty, 1)) AS u FROM orders WHERE item_id = ?1 AND cost > 0 AND created_at >= ?2 AND status NOT IN ('NOT_FOUND', 'CANCELLED')").bind(id, new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10)).first().catch(() => null); if (c && Number(c.u) > 0) cost = round2(Number(c.c) / Number(c.u)); }
   }
-  if (keyword) { try { await haTpQueue(env, who, comp ? comp.id : '', keyword, comp ? comp.title : String(our.title || '')); } catch (e) { /* the brief says what is missing */ } }
+  if (keyword) { try { await haTpQueue(env, await haTpWho(env, who), comp ? comp.id : '', keyword, comp ? comp.title : String(our.title || '')); } catch (e) { /* the brief says what is missing */ } }
   let brief = null;
   if (!bg) {
     try {
