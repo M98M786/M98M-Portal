@@ -4229,3 +4229,13 @@ product with the real order; you process the given order numbers and rows".
 - **Corrects the entry above:** Direktek does publish its parcel price, on its help centre (a host of its own, `help.`), which the reader never opened. It opens a
   supplier's help centre now.
 - **Verified:** 396 collector tests, 73 engine checks for Local Hunting, the repo suite against main.
+
+## 2026-12-30 05:15 UTC · PC · Local Hunting: the first run with real delivery prices, and a line that said the wrong thing
+
+- **Result of the run (filed 05:12 UTC):** 39 suppliers tried (9 before), 300 products checked, 232 pay on the page (85 before), 24 shown (15 before), 2 of them with
+  sales proof. Most paying products score 65 to 67: nobody has sold them on eBay yet.
+- **Page (`view-localHunt.js`):** the progress line called every paying product under 70 "waiting for a supplier's answer". It names the three real reasons now.
+- **Collector (office PC, not in git):** half of each run goes to suppliers not tried yet (`match.trials`); a paying product nobody has sold counts a quarter when the
+  run picks where to look next (`match.UNSOLD`). The PC's own contract check had refused `parcel_own`, so the run's first filing was held back; the field is allowed
+  now and tested.
+- **Verified:** 401 collector tests; 611 products filed, none refused; the live page read in a browser.

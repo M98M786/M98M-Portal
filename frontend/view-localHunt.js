@@ -264,7 +264,7 @@
     function sum(k) { return P.reduce(function (n, x) { return n + (lhN(x[k]) || 0); }, 0); }
     var wait = Math.max(0, (Number(T.pays) || 0) - (Number(T.show) || 0)), first = P[P.length - 1];
     return '<div class="hi-card lh-progbox"><div class="lh-proghead"><span class="k">Progress, day by day</span><span>Since ' + esc(lhDay(first.d)) + ': <b>' + lhInt(sum('checked')) + '</b> checked \u00b7 <b>' + lhInt(sum('sells')) + '</b> sell' +
-        (lhN(T.pays) !== null ? ' \u00b7 <b>' + lhInt(T.pays) + '</b> pay' : '') + (lhN(T.show) !== null ? ' \u00b7 <b>' + lhInt(T.show) + '</b> shown' : '') + (wait ? ' \u00b7 <b>' + lhInt(wait) + '</b> pay but wait for a supplier\u2019s answer' : '') + '</span></div>' + table(near) +
+        (lhN(T.pays) !== null ? ' \u00b7 <b>' + lhInt(T.pays) + '</b> pay' : '') + (lhN(T.show) !== null ? ' \u00b7 <b>' + lhInt(T.show) + '</b> shown' : '') + (wait ? ' \u00b7 <b>' + lhInt(wait) + '</b> pay, not shown yet (no sales on eBay yet, a photo to check, or a supplier fact missing)' : '') + '</span></div>' + table(near) +
       (old.length ? '<details class="hi-i lh-olddays"><summary>The days before (' + old.length + ')</summary><div>' + table(old) + '</div></details>' : '') + '</div>';
   }
   function lhTopHtml(d, none) {
