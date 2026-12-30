@@ -4451,3 +4451,12 @@ with me on a central management overlook".
 - `ADTOOL_PPC.approval_from_day = '2026-12-29'`: the candidates (new and peak-list arms), the 00:05 intake, the pre-read and the
   board all start there; the answer carries `from_day`, the page says so. Decided rows stay visible. Older listings are never
   judged here and stay in General Dynamic / General (the hourly gap rule), which is cost per sale, not PPC.
+## 2026-12-30 · MAC · Profit before ads beside ROAS on the Ads command centre; the approval page's old rows gone
+
+- **Owner:** "add the raw profit of the item along with the ROAS numbers" → both board reads carry adtool_listings.margin_before_ads
+  as `profit_order`; the Ads command centre has a "Profit before ads" column after the window ROAS: one order's profit before
+  any ad cost, the break-even ROAS under it, red when the window's ROAS sits under break-even on real spend, a dash with
+  "cost not known" where there is no cost. Sortable (no cost last).
+- **Owner:** "old items are still there in New item approval" → the board kept EVERY approval-table row outside the window in view,
+  pending ones included (the 237 filed before the date floor). Now only decided rows are kept; the pre-read reads pending rows
+  from the floor date only. Gate clean against main (1629/1676 vs 1628/1675).

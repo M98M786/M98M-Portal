@@ -19894,7 +19894,7 @@ async function adtPpcApprovalWarm(env, n, who) {
   await adtPpcSchema(env); await mkSchema(env);
   try { await adtPpcApprovalIntakeRows(env, ADTOOL_PPC.approval_days); } catch (e) { /* the rows already there are read below */ }
   const out = { looked: 0, found: 0, kept: 0, stopped: '' }, cap = Math.max(1, Math.min(40, Number(n) || 4));
-  const rows = (await env.DB.prepare("SELECT a.item_id, m.found_at, m.data FROM adtool_ppc_approval a LEFT JOIN mk_comp m ON m.item_id = a.item_id WHERE a.status = 'pending' ORDER BY a.created_at DESC LIMIT 400").all()).results || [];
+  const rows = (await env.DB.prepare("SELECT a.item_id, m.found_at, m.data FROM adtool_ppc_approval a LEFT JOIN mk_comp m ON m.item_id = a.item_id WHERE a.status = 'pending' AND a.live_day >= ?1 ORDER BY a.created_at DESC LIMIT 400").bind(ADTOOL_PPC.approval_from_day).all()).results || [];
   const need = rows.filter(r => { if (!r.found_at) return true; let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } const age = Date.now() - Date.parse(String(r.found_at)); return !d || (d.comp ? age > 7 * 86400000 : (d.v !== MK_COMP_V || age > 86400000)); });
   out.kept = rows.length - need.length;
   for (const r of need.slice(0, cap)) {
@@ -19971,7 +19971,8 @@ async function adtPpcApprovalBoard(env, p) {
   const c = await adtPpcApprovalCandidates(env, days), apv = await adtPpcApprovalSet(env, '');
   /* decided rows whose listing fell out of the window (or now has its campaign) still show, so a decision is never lost from view */
   const ids = c.order.slice();
-  for (const id of Object.keys(apv)) if (!c.by[id]) ids.push(id);
+  /* 30 Dec: only a DECIDED row outside the window is kept in view — a pending row filed before the date floor is not (the owner: "old items are still there") */
+  for (const id of Object.keys(apv)) if (!c.by[id] && String(apv[id].status || 'pending') !== 'pending') ids.push(id);
   const extra = ids.filter(id => !c.by[id]);
   for (const ch of adtChunks(extra)) { try { for (const r of ((await env.DB.prepare('SELECT i.item_id, i.account, i.title, i.price, COALESCE(i.image, \'\') AS image, ' + ADTOOL_APV_BORN + ' AS born FROM items_api i WHERE i.item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) c.by[String(r.item_id)] = Object.assign({ source: 'decided' }, r); } catch (e) {} }
   const live = ids.filter(id => c.by[id]);
@@ -20649,7 +20650,7 @@ const ADTOOL_ACTIONS_P9 = {
       const sum7 = (f, r) => (r ? 'ROUND(' : '') + 'SUM(CASE WHEN ' + in7 + ' THEN ' + f + ' ELSE 0 END)' + (r ? ', 2)' : '');
       const bindW = acct ? [from, to, acct] : [from, to], awW = acct ? ' AND l.account = ?3' : '', joinL = acct ? ' JOIN adtool_listings l ON l.item_id = d.item_id' : '';
       const B = await env.DB.batch([
-        env.DB.prepare('SELECT d.item_id, l.account, l.title, i.image AS image, l.margin_source, ROUND(l.breakeven_roas, 2) AS breakeven_roas, ' +
+        env.DB.prepare('SELECT d.item_id, l.account, l.title, i.image AS image, l.margin_source, ROUND(l.breakeven_roas, 2) AS breakeven_roas, ROUND(l.margin_before_ads, 2) AS profit_order, ' +
           sumW('d.spend', 1) + ' AS spend, ' + sumW('d.clicks') + ' AS clicks, ' + sumW('d.attr_revenue', 1) + ' AS attr_revenue, ' + sumW('d.attr_units') + ' AS attr_units, ' + sumW('d.orders') + ' AS orders, ' + sumW('d.units') + ' AS units, ' +
           sumW('d.actual_profit', 1) + ' AS actual_profit, ' + sumW('d.pending_cost_orders') + ' AS pending_cost_orders, ' + sumW('COALESCE(d.pending_fee_orders, 0)') + ' AS pending_fee_orders, ' +
           sum7('d.spend', 1) + ' AS spend_d7, ' + sum7('d.attr_revenue', 1) + ' AS attr_revenue_d7, ' + sum7('d.actual_profit', 1) + ' AS actual_profit_d7, ' + sum7('d.pending_cost_orders') + ' AS pending_cost_orders_d7, ' + sum7('COALESCE(d.pending_fee_orders, 0)') + ' AS pending_fee_orders_d7 ' +
@@ -20662,7 +20663,7 @@ const ADTOOL_ACTIONS_P9 = {
         env.DB.prepare("SELECT DISTINCT account FROM adtool_listings WHERE account <> '' ORDER BY account"),
         /* Budget: which listings ran out of money in the window, and whether the one that did deserved more — on this
            fleet most capped listings are losing, so the cap is doing the owner a favour */
-        env.DB.prepare('SELECT c.item_id, l.account, l.title, i.image AS image, l.margin_source, ROUND(l.breakeven_roas, 2) AS breakeven_roas, COUNT(*) AS capped_days, MIN(c.cap_hour) AS earliest_hour, ROUND(AVG(c.budget), 2) AS budget_capped, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.attr_revenue), 2) AS attr_revenue, ROUND(SUM(d.actual_profit), 2) AS actual_profit, SUM(d.pending_cost_orders) AS pending_cost_orders, SUM(COALESCE(d.pending_fee_orders, 0)) AS pending_fee_orders FROM adtool_cap_days c JOIN adtool_listing_day d ON d.item_id = c.item_id AND d.day = c.day LEFT JOIN adtool_listings l ON l.item_id = c.item_id LEFT JOIN items_api i ON i.item_id = c.item_id' + coJoin('c.item_id', 'c.day') + ' WHERE c.day >= ?1 AND c.day <= ?2' + awW + ' GROUP BY c.item_id ORDER BY SUM(d.actual_profit) DESC').bind(...bindW),
+        env.DB.prepare('SELECT c.item_id, l.account, l.title, i.image AS image, l.margin_source, ROUND(l.breakeven_roas, 2) AS breakeven_roas, ROUND(l.margin_before_ads, 2) AS profit_order, COUNT(*) AS capped_days, MIN(c.cap_hour) AS earliest_hour, ROUND(AVG(c.budget), 2) AS budget_capped, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.attr_revenue), 2) AS attr_revenue, ROUND(SUM(d.actual_profit), 2) AS actual_profit, SUM(d.pending_cost_orders) AS pending_cost_orders, SUM(COALESCE(d.pending_fee_orders, 0)) AS pending_fee_orders FROM adtool_cap_days c JOIN adtool_listing_day d ON d.item_id = c.item_id AND d.day = c.day LEFT JOIN adtool_listings l ON l.item_id = c.item_id LEFT JOIN items_api i ON i.item_id = c.item_id' + coJoin('c.item_id', 'c.day') + ' WHERE c.day >= ?1 AND c.day <= ?2' + awW + ' GROUP BY c.item_id ORDER BY SUM(d.actual_profit) DESC').bind(...bindW),
         env.DB.prepare('SELECT COUNT(DISTINCT day) AS d FROM adtool_cap_days' + coJoin('item_id', 'day') + ' WHERE day >= ?1 AND day <= ?2').bind(from, to),
       ]);
       const rows = B[0].results || [], byAcctRaw = B[1].results || [], byDayRaw = B[2].results || [], wdRaw = B[3].results || [];

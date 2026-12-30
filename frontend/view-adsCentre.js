@@ -794,8 +794,20 @@ VIEW_CSS.push(
     { key: 'sold_14d', label: function () { return 'Sold ' + AC.win; }, sorts: 'units from ads over the window',
       val: function (r) { return acNum(r.sold_14d); }, cell: function (r) { return r.sold_14d || 0; } },
     { key: 'roas_14d', label: function () { return 'ROAS ' + AC.win; }, money: true, sorts: 'the window\u2019s sales credited to the ad for each \u00a31 spent',
-      val: function (r) { return r.roas_14d == null ? -1 : acNum(r.roas_14d); }, cell: function (r) { return acRoasCell(r.roas_14d, r.rev_14d, r.spend_14d); } }
+      val: function (r) { return r.roas_14d == null ? -1 : acNum(r.roas_14d); }, cell: function (r) { return acRoasCell(r.roas_14d, r.rev_14d, r.spend_14d); } },
+    /* 31 Dec (owner): "add the raw profit of the item along with the ROAS numbers" — what ONE order earns before any ad
+       cost (the listings table's margin_before_ads, the one calculator chain), with the break-even ROAS under it: the ROAS
+       the listing needs just to cover its ads. Red where the window's ROAS sits under break-even on real spend. */
+    { key: 'profit_order', label: 'Profit before ads', money: true, sorts: 'what one order earns before any ad cost (cost missing sorts last)',
+      val: function (r) { return r.profit_order == null ? -999 : acNum(r.profit_order); }, cell: function (r) { return acProfitCell(r); } }
   ];
+  function acProfitCell(r) {
+    if (r.profit_order == null || r.profit_order === '') { return '<span class="ac-roas none" title="' + esc(r.margin_source === 'orders' ? 'no costed order yet' : 'cost not known: no AliExpress cost on the sheet and no costed order') + '">\u2014 <small>cost not known</small></span>'; }
+    var p = Number(r.profit_order) || 0, be = r.breakeven_roas == null ? null : Number(r.breakeven_roas), ro = r.roas_14d == null ? null : Number(r.roas_14d), sp = Number(r.spend_14d) || 0;
+    var under = be != null && ro != null && sp > 0.005 && ro < be, cls = p <= 0 ? 'bad' : under ? 'warn' : 'ok';
+    return '<span class="ac-roas ' + cls + '" title="' + esc('one order earns ' + acGBP(p) + ' before ads (' + (r.margin_source === 'orders' ? 'from costed orders' : 'from the sheet cost') + ')' + (be != null ? '; break-even ROAS ' + be.toFixed(1) + '\u00d7 \u2014 the ROAS this listing needs just to cover its ads' : '')) + '">' + acGBP(p) +
+      (be != null ? '<br><small style="font-weight:600;color:' + (under ? 'var(--bad)' : 'var(--text-3)') + '">break-even ' + be.toFixed(1) + '\u00d7' + (under ? ' \u00b7 under it' : '') + '</small>' : '') + '</span>';
+  }
   /* a listing's ROAS: green at the 5\u00d7 target or better, amber under it, red where the ad
      brought nothing back, a dash where it spent nothing; the credited revenue sits in the tooltip */
   function acRoasCell(ro, rev, sp) {
