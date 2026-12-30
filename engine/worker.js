@@ -44782,7 +44782,9 @@ function lsAutoPicPlan(F, lib) {
   add('white', whole, '');
   for (const x of (w.plan || []).filter(x => x.kind === 'build' && x.u).slice(0, 2)) add('own', src.filter(p => p.u === x.u)[0], x.shot + '. ' + x.how);
   add('clean', src.filter(p => p.bad && !mess(p) && p.u !== whole.u)[0], '');
-  const det = src.filter(p => p.role === 'detail' && !mess(p))[0]; if (det) add('close', det, det.say || '');
+  /* measured 30 Dec: a close-up cut from a photo that carries text kept the text. A clean detail photo goes first, and the words say it either way */
+  const dets = src.filter(p => p.role === 'detail' && !mess(p)), det = dets.filter(p => !p.bad)[0] || dets[0];
+  if (det) add('close', det, (det.say || 'the detail') + '. Only the product inside the crop: no text, label, arrow or callout line');
   if ((a.opts || []).filter(o => o.img).length >= 2) add('set', whole, '');
   if (lib && lib.url) add('scene', whole, '', lib.url);
   add('soft', whole, '');
@@ -44811,7 +44813,7 @@ async function lsPicJob(env) {
   const r = await env.DB.prepare("SELECT * FROM ls_pics WHERE state = 'wait' OR (state = 'busy' AND at < ?1) ORDER BY CASE WHEN by_who = 'the portal' THEN 1 ELSE 0 END, id LIMIT 1").bind(old).first(); if (!r) return null;
   const t = await env.DB.prepare("UPDATE ls_pics SET state = 'busy', tries = tries + 1, at = ?2 WHERE id = ?1 AND state = ?3 AND at = ?4").bind(r.id, lsNow(), r.state, r.at).run(); if (!(t && t.meta && t.meta.changes)) return null;
   const F = await lsGet(env, r.file_id), a = F.facts.ali || {};
-  return { pic: r.id, kind: r.kind, what: LS_MAKE[r.kind] || '', ask: r.ask, src: r.src, back: r.back, title: a.title || F.row.title, opts: (a.opts || []).filter(o => o.img).slice(0, 12).map(o => ({ n: o.name, u: o.img })), facts: (a.props || []).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1500) };
+  return { pic: r.id, kind: r.kind, auto: r.by_who === 'the portal' ? 1 : 0, what: LS_MAKE[r.kind] || '', ask: r.ask, src: r.src, back: r.back, title: a.title || F.row.title, opts: (a.opts || []).filter(o => o.img).slice(0, 12).map(o => ({ n: o.name, u: o.img })), facts: (a.props || []).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1500) };
 }
 /* THE COMPARISON WITH OTHER SELLERS' PICTURES (owner, 30 Dec: "a completely unique picture, relating to nobody's in any
    context"). No Claude and no cost: the office PC opens our pictures and the others' and compares the pixels (the same
