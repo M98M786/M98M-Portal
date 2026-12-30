@@ -4146,3 +4146,12 @@ product with the real order; you process the given order numbers and rows".
 - **First recheck reading (00:48 to 00:55 UTC, the orders of 23 to 25 Dec, stopped by hand at 390 of them):** order numbers of five AliExpress accounts
   (endings 0195: 175, 7629: 90, 8287: 47, 1788: 41, 1758: 37); only the one ending 8287 is connected. Of its 47, 46 were already SENT by AliExpress with no
   tracking in the book: "no tracking in the book" is not "not sent". The recheck now asks an account that is not connected once a call, not for every order.
+
+## 2026-12-30 01:30 UTC · PC · AliExpress orders: the book after payment, for the one-day live test
+
+- **Owner, 30 Dec:** one testing day, today, on ONE account only, from 20:00 Pakistan time (15:00 UK): the agent places that account's orders itself.
+  Paying stays a step the owner says yes to in the chat; any doubt about an option goes to the team. The standing shadow for all accounts goes on.
+- **Added:** door verbs `book {order_id}` and `books {orders}`, `scripts/aedoor.js book`: the paid customer's order number and its cost into the order's own
+  book row through the returns bridge's `rowset` (`only_blank`, guarded by the eBay order number). It refuses an order AliExpress does not show as paid.
+- **Shadow proven:** the clock ran round 2 at 01:00:31 UTC by itself.
+- **Tests:** `aliorder-test.js` 219 of 219 (9 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.

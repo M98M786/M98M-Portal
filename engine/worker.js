@@ -2691,6 +2691,35 @@ async function aeOrdTodo(env, p) {
   });
   return { n: orders.length, open: orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0).length, since, orders };
 }
+/* the book (30 Dec 2026, for the owner's live test on one account): once the customer's order is PAID on AliExpress, its number and
+   what it cost go into the order's own row of the order book, as the processors write them by hand: into EMPTY cells only, guarded
+   by the eBay order number in that row. Never the car's number; never for an order that is not paid; a row somebody filled is left. */
+async function aeOrdBook(env, p, who) {
+  const id = aeOrdNo(p.order_id), h = await aeOrdHold(env, id), rec = h.rec;
+  if (!rec || rec.state !== 'placed' || !rec.ids || !rec.ids.length) throw new Error('SAY: nothing was placed through the portal for ' + id + (rec ? ' (it is ' + rec.state + ')' : ''));
+  if (rec.booked) return { order_id: id, written: false, already: true, ali: rec.booked.ali, cost: rec.booked.cost, tab: rec.booked.tab, row: rec.booked.row };
+  const a = await aeOrdAccount(env, rec.acct), reads = [];
+  for (const no of rec.ids) reads.push(aeOrdRead(no, aeInner(await aeCall(env, 'aliexpress.trade.ds.order.get', { single_order_query: JSON.stringify({ order_id: Number(no) }) }, a))));
+  const real = reads.find(r => r.items.some(i => i.product === String(rec.real_pid)));
+  if (!real) throw new Error('SAY: no AliExpress order kept for ' + id + ' holds the product');
+  if (!/^(WAIT_SELLER_SEND_GOODS|SELLER_PART_SEND_GOODS|WAIT_BUYER_ACCEPT_GOODS)$/.test(real.status)) throw new Error('SAY: the customer\'s order ' + real.id + ' is not paid on AliExpress (' + (real.status || 'no status') + ')');
+  if (real.cur !== 'GBP' || !(real.total > 0)) throw new Error('SAY: AliExpress gives no total in pounds for ' + real.id);
+  const o = await env.DB.prepare('SELECT account FROM orders WHERE order_id = ?1').bind(id).first(), cfg = await returnsCfg(env), sheet = await csAutoOrderRow(env, cfg, id, String((o && o.account) || ''), true), cost = real.total.toFixed(2);
+  if (!sheet || !sheet.found) throw new Error('SAY: order book: ' + ((sheet && sheet.why) || 'the row was not found'));
+  const done = async () => { await aeOrdMove(env, id, h.raw, Object.assign({}, rec, { booked: { at: new Date().toISOString(), ali: real.id, cost: real.total, tab: sheet.tab, row: sheet.row } })); };
+  if (String(sheet.ali || '').indexOf(real.id) >= 0) { await done(); return { order_id: id, written: false, already: true, ali: real.id, cost: real.total, tab: sheet.tab, row: sheet.row }; }
+  if (sheet.ali || sheet.cost) throw new Error('SAY: order book row ' + sheet.row + ' already holds an AliExpress number or a cost: it is left as it is');
+  if (!(sheet.aCol > 0 && sheet.cCol > 0 && sheet.eCol > 0)) throw new Error('SAY: the book tab has no AliExpress order column or no cost column');
+  const w = await returnsBridge(cfg, { action: 'rowset', sheet_id: sheet.book, tab: sheet.tab, row: sheet.row, cells: { [sheet.aCol]: { only_blank: true, value: real.id }, [sheet.cCol]: { only_blank: true, value: cost } }, guard: { col: sheet.eCol, value: id } });
+  if (!(w && w.ok)) throw new Error('SAY: the book did not take it: ' + String((w && w.note) || 'no answer').slice(0, 160));
+  await done(); await aeAudit(env, who, 'ALIEXPRESS_BOOK', id, sheet.tab + ' row ' + sheet.row + ': ' + real.id + ', £' + cost);
+  return { order_id: id, written: true, ali: real.id, cost: real.total, tab: sheet.tab, row: sheet.row };
+}
+async function aeOrdBooks(env, p, who) {
+  const ids = (Array.isArray(p.orders) ? p.orders : []).map(String); if (!ids.length || ids.length > 12) throw new Error('SAY: give orders: 1 to 12 eBay order numbers');
+  const orders = await aeSome(ids, 2, async id => { try { return await aeOrdBook(env, { order_id: id }, who); } catch (e) { return { order_id: id, err: String((e && e.message) || e).replace(/^SAY: /, '').slice(0, 300) }; } });
+  return { orders, written: orders.filter(x => x.written === true).length };
+}
 /* ---- the standing shadow (30 Dec 2026, owner: "complete your system development and put it under shadow") ----
    Every ten minutes the clock takes the open orders of the books (the same list as todo), plans up to six that it has not read in
    the last hour, and keeps what it found: ready with its total, an option for the team, or the reason a person is needed. It is the
@@ -2774,6 +2803,8 @@ async function aeDoor(env, p) {
   if (what === 'teach') return aeOrdTeach(env, p, who);
   if (what === 'audit') return aeOrdAudit(env, p);
   if (what === 'recheck') return aeOrdRecheck(env, p);
+  if (what === 'book') return aeOrdBook(env, p, who);
+  if (what === 'books') return aeOrdBooks(env, p, who);
   if (what === 'shadow_status') return aeShadowStatus(env);
   if (what === 'shadow_round') return aeShadowRound(env, { hand: true });
   if (what === 'shadow_switch') return aeShadowSwitch(env, p, who);
@@ -2797,7 +2828,7 @@ async function aeDoor(env, p) {
   if (what === 'fill_status') return aeFillStatus(env);
   if (what === 'fill_round') return aeFillRound(env, { n: p.n, acct: p.acct });
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, audit, recheck, todo, teach, places; shadow_status, shadow_round, shadow_switch; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, audit, book, books, recheck, todo, teach, places; shadow_status, shadow_round, shadow_switch; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a

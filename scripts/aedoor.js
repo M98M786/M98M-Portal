@@ -21,6 +21,8 @@
    node scripts/aedoor.js status [--all]                     the STANDING shadow: what the engine itself found at its rounds (every ten
                                                              minutes, six orders a round): ready with totals, options for the team, and
                                                              the reasons a person is needed. --all prints every order
+   node scripts/aedoor.js book <eBay order> ...              after the customer's order is PAID: its AliExpress number and its cost into the
+                                                             order's own row of the order book (empty cells only). Refuses an unpaid order
    node scripts/aedoor.js checks <eBay order> ...            which AliExpress number is the customer's, and whether it may be paid
    node scripts/aedoor.js fill <product> ...                 reads cars and keeps the right kind in the pool;  pool  shows it
    The key opens the Engine's aeDoor action and nothing else. The customer's address is not printed unless --full is given. */
@@ -71,6 +73,15 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     }
     console.log('ready ' + sum.ready + ', placed ' + sum.placed + ', option for the team ' + sum.check + ', needs a person ' + sum.stopped + ', other ' + sum.other + ' | customers\' orders together £' + sum.pounds.toFixed(2));
     return;
+  }
+  if (cmd === 'book') {
+    const ids = process.argv.slice(3).filter(x => /^\d{2}-\d{5}-\d{5}$/.test(x)); let bad = 0;
+    for (let i = 0; i < ids.length; i += 6) {
+      const j = await send({ do: 'books', orders: ids.slice(i, i + 6) });
+      if (!j || !j.ok) { console.log('portion failed: ' + JSON.stringify(j).slice(0, 300)); bad++; continue; }
+      for (const o of j.data.orders) { if (o.err) bad++; console.log([o.order_id, o.err ? 'NOT WRITTEN' : o.written ? 'WRITTEN' : 'already there', o.err || (o.tab + ' row ' + o.row + ' | ' + o.ali + ' | £' + Number(o.cost).toFixed(2))].join(' | ')); }
+    }
+    process.exitCode = bad ? 1 : 0; return;
   }
   if (cmd === 'status') {
     const j = await send({ do: 'shadow_status' }); if (!j || !j.ok) { console.log(JSON.stringify(j)); process.exitCode = 1; return; }
@@ -128,5 +139,5 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     const j = await send(payload);
     console.log(JSON.stringify(flag === '--full' ? j : quiet(j))); process.exitCode = j && j.ok ? 0 : 1; return;
   }
-  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | status [--all] | audit <orders> | recheck [--days n] [--account a] [--all] | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
+  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | status [--all] | book <orders> | audit <orders> | recheck [--days n] [--account a] [--all] | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
 })().catch(e => { console.error(String((e && e.message) || e)); process.exit(1); });
