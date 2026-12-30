@@ -58490,6 +58490,48 @@ const ROUTES = {
       return out;
     },
   },
+  /* 30 Dec (owner): "two reports over every listing running in CPC: which ones the market trend says to stop, and which
+     are not profitable enough to carry CPC". READ ONLY, sync-key only. One answer per listing with an ACTIVE click ad in a
+     running campaign (boost campaigns and the hand-worked accounts left out): the profit-after-ads verdict (pagOut, the
+     owner's graph rules), the market copy already held (mk_comp: best competitor, keyword, crowd) with the keyword's
+     Terapeak life cycle from the copy kept, and our own units in the last four weeks against the four before. Nothing here
+     calls eBay; {warm:1} only puts the listings with no market copy on the night pre-read's want list (mkCompNight finds
+     them first after midnight UK, inside the hunt pages' allowance). Paged: {offset, limit} (limit ≤ 300). */
+  adsCpcReview: {
+    auth: 'sync', fn: async (p, ctx) => {
+      const env = ctx.env, t0 = Date.now();
+      await mkSchema(env);
+      const live = (await env.DB.prepare(ADTOOL_LIVE_AD_SQL + ' LIMIT 20000').all()).results || [];
+      const by = {};
+      for (const r of live) { if (String(r.funding_model) !== 'COST_PER_CLICK') continue; const acct = String(r.account || ''); if (REVISION_EXCLUDE_ACCOUNTS.indexOf(acct) >= 0) continue; (by[String(r.item_id)] = by[String(r.item_id)] || { account: acct, campaigns: [] }).campaigns.push({ id: String(r.campaign_id), name: String(r.name || ''), budget: r.budget == null ? null : Number(r.budget) }); }
+      const ids = Object.keys(by).sort();
+      const B = await pagRows({ env: env, waitUntil: ctx.waitUntil }, false);
+      /* our own demand: units in the last 28 days against the 28 before, from the order book */
+      const own = {}, d28 = new Date(t0 - 28 * 86400000).toISOString().slice(0, 19).replace('T', ' '), d56 = new Date(t0 - 56 * 86400000).toISOString().slice(0, 19).replace('T', ' ');
+      for (const ch of adtChunks(ids, 80)) { try { for (const r of ((await env.DB.prepare("SELECT item_id, SUM(CASE WHEN created_at >= ?1 THEN MAX(qty, 1) ELSE 0 END) AS u28, SUM(CASE WHEN created_at < ?1 THEN MAX(qty, 1) ELSE 0 END) AS p28 FROM orders WHERE created_at >= ?2 AND status NOT IN ('NOT_FOUND', 'CANCELLED') AND item_id IN " + adtInList(ch, 2) + ' GROUP BY item_id').bind(d28, d56, ...ch).all()).results || [])) own[String(r.item_id)] = { u28: Number(r.u28) || 0, p28: Number(r.p28) || 0 }; } catch (e) {} }
+      const mk = {};
+      for (const ch of adtChunks(ids, 80)) { try { for (const r of ((await env.DB.prepare('SELECT item_id, data, found_at, picked_by FROM mk_comp WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) { let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } if (d) mk[String(r.item_id)] = { d, found_at: String(r.found_at || '') }; } } catch (e) {} }
+      let warmed = 0;
+      if (p && p.warm) { const missing = ids.filter(id => !mk[id] || !mk[id].d.comp); for (const id of missing.slice(0, Math.min(400, Number(p.warm) || 400))) { try { await mkWant(env, id, true); warmed++; } catch (e) {} } }
+      const off = Math.max(0, Number(p && p.offset) || 0), lim = Math.max(1, Math.min(300, Number(p && p.limit) || 300));
+      const page = ids.slice(off, off + lim), now = Date.now();
+      const getK = async k => { try { return JSON.parse((await env.HOT.get(k)) || 'null'); } catch (e) { return null; } };
+      const rows = [];
+      for (const ch of adtChunks(page, 40)) {
+        const parts = await Promise.all(ch.map(async id => {
+          const pr = B.rows[id] || null, m = mk[id] || null, kw = m && m.d ? String(m.d.keyword || '') : '';
+          let life = null; if (kw) { try { const tpk = await getK(haTpKeep(kw)); life = tpk ? haLife(tpk, now) : null; } catch (e) { life = null; } }
+          const j = pr ? pagOut(pr, B) : null;
+          return { item_id: id, account: by[id].account, title: pr ? pr.title : '', price: pr ? pr.price : null, campaigns: by[id].campaigns,
+            profit: j ? { group: j.group, state: j.state, tone: j.tone, worth: j.worth, place: j.place, head: j.head, decision: j.decision, p0: j.p0, target: j.target, cost: j.cost, cost_source: j.cost_source, marks: j.marks, nums: j.nums, roas: j.roas } : null,
+            market: m ? { found_at: m.found_at, keyword: kw, total: Number(m.d.total) || 0, similar: Number(m.d.similar) || 0, unsearched: m.d.unsearched ? 1 : 0, comp: m.d.comp ? { id: String(m.d.comp.id || ''), title: String(m.d.comp.title || '').slice(0, 120), price: Number(m.d.comp.price) || 0, ship: Number(m.d.comp.ship) || 0, sold: Number(m.d.comp.sold) || 0, seller: String(m.d.comp.seller || ''), sim: Number(m.d.comp.sim) || 0 } : null, others: (m.d.others || []).slice(0, 5).map(o => ({ price: Number(o.price) || 0, ship: Number(o.ship) || 0, sold: Number(o.sold) || 0, seller: String(o.seller || '') })), life } : null,
+            own: own[id] || { u28: 0, p28: 0 } };
+        }));
+        for (const x of parts) rows.push(x);
+      }
+      return { total: ids.length, offset: off, limit: lim, rows, span: { from: B.from, to: B.to, days: B.days, at: B.at }, warmed, ms: Date.now() - t0 };
+    },
+  },
   adsPpcProbe: {
     auth: 'sync', fn: async (p, ctx) => {
       const env = ctx.env;
