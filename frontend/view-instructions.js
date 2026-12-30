@@ -848,6 +848,13 @@
           ['96p in the pound', 'A General fee takes 96p off Actual profit for each \u00a31, the way the calculator settles VAT. Click charges take the full \u00a31.'],
           ['The target line', 'The calculator\u2019s target for that cost: \u00a31.50 under \u00a35 of cost, \u00a32 to \u00a310, \u00a33 above, or 15% of the price when that is more.'],
           ['The window', 'The 30 days ending on the last day eBay\u2019s ad report has published. Today is never in it.'] ] },
+        { h: 'The ROAS box, beside the graph', rows: [
+          ['What it holds', 'Only ROAS, in one highlighted box (the owner\u2019s word, 30 Dec 2026: no breakdown, no calculator lines): <b>break-even ROAS</b>, <b>target ROAS</b>, <b>current ROAS</b> (the 30 days), <b>all time</b>, <b>last 7 days</b>, <b>last 3 days</b>, each with the ad spend and ad sales under it.'],
+          ['ROAS', 'Sales eBay credits to the listing\u2019s ads \u00f7 what those ads cost, click ads and General together, the way Product history counts it. No ad spend in a window shows a dash.'],
+          ['Break-even ROAS', 'The price buyers pay \u00f7 the profit for one order before ads. Under it an ad order loses money.'],
+          ['Target ROAS', 'The price buyers pay \u00f7 (profit before ads \u2212 the calculator\u2019s target). From it an ad order also keeps the target. Not shown when one order earns no more than the target.'],
+          ['Colours', 'Red under break-even, amber between break-even and target, green at or above target.'],
+          ['The windows', 'All end on the last day eBay\u2019s ad report has published. All time is every day the portal holds for that listing.'] ] },
         { h: 'What each verdict means', rows: [
           ['Losing before any advert', 'Profit before ads is \u00a30 or less. No ad setting can fix it: the price or the cost has to change. The price that reaches the target is named.'],
           ['Losing on click ads', 'A click-ad order costs more than one order earns. The box says to take it out of CPC and what General would keep.'],
@@ -862,11 +869,11 @@
           ['One line beside the product', 'Every advertising page that lists products, All Account Listings, Traffic, Potential CPC, the Price revision lists, Profitability, Marketing strategy, Item risk, Listing decisions and the Revision desk. A press opens the full graph.'],
           ['Not shown', 'Pages with no keep-or-stop decision on a live listing: orders, tracking, customer service, hunting and local hunting (the product is not listed yet), sourcing, staff, VAT, the connections and the library.'] ] }
       ],
-      what: 'The owner\u2019s profit-per-order-after-ads graph for every live listing, on that listing\u2019s own figures, with the words written for that listing: is it still worth running, and in CPC, in General or neither.',
+      what: 'The owner\u2019s profit-per-order-after-ads graph for every live listing, with one ROAS box beside it (break-even, target, current, all time, 7 days, 3 days) and one sentence written for that listing: is it still worth running, and in CPC, in General or neither.',
       who: 'Management only (the owner\u2019s word, 30 Dec 2026). The Engine refuses every other role, and no other role sees the box or the line anywhere.',
       source: 'The Price revision desk\u2019s calculator reading, eBay\u2019s ad report by day, the Sales Analysis days and the campaign membership of each listing',
       flow: [
-        { k: 'auto', t: 'Every live listing is read together', d: 'Price paid, cost, fees, 30 days of orders, click spend and General fee, and where its ads sit. Kept for a few minutes, then read again.' },
+        { k: 'auto', t: 'Every live listing is read together', d: 'Price paid, cost, fees, 30 days of orders, click spend and General fee, ad spend and ad sales over 3 days, 7 days and all time, and where its ads sit. Kept for a few minutes, then read again.' },
         { k: 'check', t: 'Is a cost on record?', d: 'Main Sheet, else what was paid on orders, else the hunt\u2019s source price, else the supplier link.',
           outs: [ { a: 'No', b: 'Cost missing: no line is drawn' }, { a: 'Yes', b: 'The line is drawn from its profit before ads' } ] },
         { k: 'check', t: 'Does an order still pay after its ads?', d: 'Each mark sits on the line at what the ads cost for one order.',

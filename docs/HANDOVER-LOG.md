@@ -4415,3 +4415,19 @@ with me on a central management overlook".
   for this listing" with its button. `src/shell.html` knows `lsPicsAuto`.
 - **Checked:** `pics-test.mjs` (21 checks on real SQLite, functions taken from the worker source), `team-test.mjs` 38, `checks-test.mjs`; the suite
   shows the same failing lines as `origin/main` on this PC. Nothing is sent to eBay.
+
+## 2026-12-30 21:00 UTC · PC · Profit after ads: the box is the graph and ONE ROAS box (owner, 30 Dec, second word)
+
+- **Owner:** on Product history he wants only the graph, and "one big highlighted box" with break-even ROAS and current ROAS, plus all-time
+  ROAS, ROAS of the last 7 days and of the last 3 days. The breakdown beside the graph (buyers pay, eBay fees with VAT, cost, sold, spend) goes:
+  "I am not running a calculator here." Only what helps him see what the ROAS is and what to target.
+- **Engine (`engine/worker.js`):** `pagJudge` returns `roas` = break-even (price paid / profit before ads), target (price paid / (profit before
+  ads - the calculator's target)), the 30 days, 7 days, 3 days and all time (each: ad spend, ad sales, ROAS), the 30 days by kind of ad, and one
+  line of words. ROAS counts click ads and General together, as Product history does. `pagCompute` gains one kept read of `ads_daily` (live
+  listings only, kept until the ad report next lands) for the 3-day, 7-day and all-time sums; a failed read is marked "not read", never nought.
+  Row cache key `pag:rows:v2`. No table changed.
+- **Page (`frontend/view-profitAds.js`):** the shared box is now the verdict, one sentence, the graph and the ROAS box; the facts table and the
+  bullet list are removed everywhere the box opens (Product history, Ads command centre and Peak product boxes, Price revision card, the Profit
+  after ads page, the chip's overlay). Red = under break-even, amber = between break-even and target, green = at or above target.
+- **Instructions page:** the `profitAds` entry carries the ROAS box. **Tests:** `scripts/profitads-test.js` holds the ROAS figures and wording.
+- **Still Management only; advice only:** it changes no ad, price or campaign.

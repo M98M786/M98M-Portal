@@ -35472,6 +35472,12 @@ function pagJudge(x, R) {
   const kAll = keep(xAll), kCpc = keep(xCpc), kGen = keep(xGen);
   const organic = Math.max(0, units - cpcOrders - genOrders);
   const conv = cpcClicks > 0 && cpcOrders > 0 ? cpcOrders / cpcClicks : null;
+  /* ROAS (owner, 30 Dec, second word: "break-even ROAS and current ROAS, all time, last 7 days, last 3 days, in one
+     clear box"). Sales credited to its ads / what the ads cost, click ads and General together, as Product history counts it. */
+  const roasOk = x.roas_ok !== false;
+  const ro = (sp, rv, read) => { const s = pagR2(sp), v = pagR2(rv); return read === false ? { spend: null, sales: null, roas: null, unread: true } : { spend: s, sales: v, roas: s > 0.005 ? Math.round(v / s * 100) / 100 : null }; };
+  const beR = p0 !== null && p0 > 0 && S > 0 ? Math.round(S / p0 * 100) / 100 : null;
+  const tgR = beR !== null && T !== null && p0 - T > 0.005 ? Math.round(S / (p0 - T) * 100) / 100 : null;
   const out = {
     state: '', group: '', tone: 'none', worth: 'unknown', place: '', head: '', decision: '', say: [],
     p0, target: T, sell: S, cost: A, cost_source: String(x.ali_source || ''), cost_estimate: /^(hunt|link)$/.test(String(x.ali_source || '')),
@@ -35496,7 +35502,29 @@ function pagJudge(x, R) {
       month: 0,
     },
     where_text: pagWhereText(where),
+    roas: {
+      breakeven: beR, target: tgR, target_gbp: T, line: '',
+      d30: ro(cpcSpend + genFee, cpcSales + genSales), d7: ro(x.ad_spend7, x.ad_sales7, roasOk), d3: ro(x.ad_spend3, x.ad_sales3, roasOk),
+      all: Object.assign(ro(x.ad_spend_all, x.ad_sales_all, roasOk), { since: String(x.ad_first || '') }),
+      cpc30: cpcSpend > 0.005 ? Math.round(cpcSales / cpcSpend * 100) / 100 : null, gen30: genSeen ? Math.round(genSales / genFee * 100) / 100 : null,
+    },
   };
+  {
+    const rx = v => Number(v).toFixed(2) + '\u00d7', cur = out.roas.d30.roas;
+    let t;
+    if (!hasCost) t = 'No cost is on record for this listing, so no break-even ROAS can be worked out.';
+    else if (beR === null) t = 'One order loses money before any advert, so no ROAS makes its ads pay.';
+    else {
+      t = 'Its ads pay from ' + rx(beR) + ' upward.';
+      if (tgR !== null) t += ' From ' + rx(tgR) + ' an ad order also keeps the calculator\u2019s target of ' + pagGbp(T) + '.';
+      else if (T !== null) t += ' An ad order cannot keep the calculator\u2019s target of ' + pagGbp(T) + ', because one order earns ' + pagGbp(p0) + ' before ads.';
+      if (cur === null) t += ' It had no ad spend in ' + span + '.';
+      else if (cur < beR) t += ' It ran at ' + rx(cur) + ' over ' + span + ', below break-even.';
+      else if (tgR !== null && cur < tgR) t += ' It ran at ' + rx(cur) + ' over ' + span + ': above break-even, under the target.';
+      else t += ' It ran at ' + rx(cur) + ' over ' + span + '.';
+    }
+    out.roas.line = t;
+  }
   const say = out.say, g = pagGbp;
   const set = (state, group, tone, worth, place, head, decision) => { out.state = state; out.group = group; out.tone = tone; out.worth = worth; out.place = place; out.head = head; out.decision = decision; };
   /* ---- no cost on record: no line, never a guess ---- */
@@ -35646,13 +35674,17 @@ async function pagCompute(ctx) {
   const today = ukDate(''), yday = adtAddDays(today, -1);
   let to = yday;
   try { const r = await DB.prepare('SELECT MAX(date) AS d FROM ads_daily WHERE date <= ?1').bind(yday).first(); if (r && /^\d{4}-\d\d-\d\d$/.test(String(r.d || '')) && String(r.d) < yday) to = String(r.d); } catch (e) { /* yesterday stands */ }
-  const from = adtAddDays(to, -(PAG_DAYS - 1)), from7 = adtAddDays(to, -6);
+  const from = adtAddDays(to, -(PAG_DAYS - 1)), from7 = adtAddDays(to, -6), from3 = adtAddDays(to, -2);
   const none = { results: [] };
   const got = await Promise.all([
     adtSettledAll(env, 'pag30', 'SELECT item_id, SUM(orders) AS orders, SUM(units) AS units, ROUND(SUM(revenue), 2) AS revenue, ROUND(SUM(refunds), 2) AS refunds, ROUND(SUM(actual_profit), 2) AS law_profit, SUM(pending_cost_orders) AS pc, SUM(pending_fee_orders) AS pf, SUM(CASE WHEN day >= ?3 THEN units ELSE 0 END) AS units7 FROM adtool_listing_day WHERE day >= ?1 AND day <= ?2 GROUP BY item_id', [from, to, from7]).catch(() => none),
     adsDailyKept(env, 'pag30', 'SELECT item_id, ROUND(SUM(spend), 2) AS gen_fee, SUM(clicks) AS gen_clicks, SUM(sales) AS gen_orders, ROUND(SUM(sale_amount), 2) AS gen_sales, ROUND(SUM(cpc_spend), 2) AS cpc_spend, SUM(cpc_clicks) AS cpc_clicks, SUM(cpc_sales) AS cpc_orders, ROUND(SUM(cpc_sale_amount), 2) AS cpc_sales, ROUND(SUM(CASE WHEN date >= ?3 THEN spend ELSE 0 END), 2) AS gen_fee7, ROUND(SUM(CASE WHEN date >= ?3 THEN cpc_spend ELSE 0 END), 2) AS cpc_spend7 FROM ads_daily WHERE date >= ?1 AND date <= ?2 GROUP BY item_id', [from, to, from7]).catch(() => none),
     DB.prepare("SELECT ca.account, ca.campaign_id, ca.listing_id AS item_id, ca.ad_status, ca.bid_pct AS ad_bid, c.name, c.status, c.funding_model, c.bid_pct AS c_bid, COALESCE(c.ad_rate_strategy, '') AS strategy FROM campaign_ads ca JOIN campaigns c ON c.account = ca.account AND c.campaign_id = ca.campaign_id JOIN items_api ia ON ia.item_id = ca.listing_id AND ia.status = 'ACTIVE' WHERE COALESCE(ca.ad_status, '') <> 'ARCHIVED' AND NOT EXISTS (SELECT 1 FROM portal_config pc WHERE pc.key = 'adtool_boost_campaign_' || ca.campaign_id AND pc.value = 'on') LIMIT 20000").all().catch(() => none),
+    /* ROAS over the last 3 days, the last 7 and every day on record, live listings only. Kept until the ad report next lands. */
+    adsDailyKept(env, 'pagroas', "SELECT item_id, MIN(date) AS first_day, ROUND(COALESCE(SUM(spend), 0) + COALESCE(SUM(cpc_spend), 0), 2) AS sp_all, ROUND(COALESCE(SUM(sale_amount), 0) + COALESCE(SUM(cpc_sale_amount), 0), 2) AS rv_all, ROUND(SUM(CASE WHEN date >= ?2 THEN COALESCE(spend, 0) + COALESCE(cpc_spend, 0) ELSE 0 END), 2) AS sp7, ROUND(SUM(CASE WHEN date >= ?2 THEN COALESCE(sale_amount, 0) + COALESCE(cpc_sale_amount, 0) ELSE 0 END), 2) AS rv7, ROUND(SUM(CASE WHEN date >= ?3 THEN COALESCE(spend, 0) + COALESCE(cpc_spend, 0) ELSE 0 END), 2) AS sp3, ROUND(SUM(CASE WHEN date >= ?3 THEN COALESCE(sale_amount, 0) + COALESCE(cpc_sale_amount, 0) ELSE 0 END), 2) AS rv3 FROM ads_daily WHERE date <= ?1 AND item_id IN (SELECT item_id FROM items_api WHERE status = 'ACTIVE') GROUP BY item_id", [to, from7, from3]).catch(() => null),
   ]);
+  const roasOk = !!got[3], roasOf = {};
+  for (const r of ((got[3] || none).results || [])) roasOf[String(r.item_id)] = r;
   const dayOf = {}, adsOf = {}, memb = {};
   for (const r of (got[0].results || [])) dayOf[String(r.item_id)] = r;
   for (const r of (got[1].results || [])) adsOf[String(r.item_id)] = r;
@@ -35660,7 +35692,7 @@ async function pagCompute(ctx) {
   const rows = {};
   for (const r of (board.rows || [])) {
     const id = String(r.item_id || ''); if (!id) continue;
-    const d = dayOf[id] || {}, a = adsOf[id] || {}, ms = memb[id] || [];
+    const d = dayOf[id] || {}, a = adsOf[id] || {}, ms = memb[id] || [], ra = roasOf[id] || {};
     const live = {};
     for (const c of adDupVerdict(ms, 'ACTIVE').live_campaigns) live[String(c.account || '') + '|' + String(c.campaign_id || '')] = 1;
     const where = ms.map(m => {
@@ -35679,13 +35711,14 @@ async function pagCompute(ctx) {
       real: d.law_profit === null || d.law_profit === undefined ? null : n(d.law_profit), pending: Math.max(n(d.pc), n(d.pf)),
       cpc_spend: n(a.cpc_spend), cpc_clicks: n(a.cpc_clicks), cpc_orders: n(a.cpc_orders), cpc_sales: n(a.cpc_sales), cpc_spend7: n(a.cpc_spend7),
       gen_fee: n(a.gen_fee), gen_clicks: n(a.gen_clicks), gen_orders: n(a.gen_orders), gen_sales: n(a.gen_sales), gen_fee7: n(a.gen_fee7),
+      roas_ok: roasOk, ad_spend7: n(ra.sp7), ad_sales7: n(ra.rv7), ad_spend3: n(ra.sp3), ad_sales3: n(ra.rv3), ad_spend_all: n(ra.sp_all), ad_sales_all: n(ra.rv_all), ad_first: String(ra.first_day || ''),
       where,
     };
   }
-  return { at: new Date().toISOString(), from, to, from7, days: PAG_DAYS, rows };
+  return { at: new Date().toISOString(), from, to, from7, from3, days: PAG_DAYS, rows };
 }
 async function pagRows(ctx, fresh) {
-  const key = 'pag:rows:v1';
+  const key = 'pag:rows:v2';
   if (fresh) {
     const data = await pagCompute(ctx);
     HOTMEM.set(key, { v: data, at: Date.now() });

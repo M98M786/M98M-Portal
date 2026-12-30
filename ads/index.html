@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261230-2038';
+var BUILD = '20261230-2100';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17172,8 +17172,9 @@ VIEW_CSS.push(
  * for that listing. MANAGEMENT ONLY for now (his word): the Engine refuses everybody else (profitAdsBoard /
  * profitAdsItems), and nothing in this file draws, asks or leaves a mark on the page for any other role.
  * Two parts:
- *   window.PAG  — the shared box and chip any page places beside a product: PAG.box(id) (the graph, the product's
- *                 figures and the words; fills itself), PAG.chip(id) (one line; a click opens the full box).
+ *   window.PAG  — the shared box and chip any page places beside a product: PAG.box(id) (the graph and ONE ROAS box:
+ *                 break-even, target, current, all time, 7 days, 3 days; fills itself), PAG.chip(id) (one line; a click
+ *                 opens the full box). The owner's second word, 30 Dec: no breakdown table, no calculator lines.
  *   VIEWS.profitAds — the page: every live listing, loss-makers first.
  * Every figure is the Engine's (pagJudge); this file only draws. It changes nothing on eBay. */
 (function () {
@@ -17185,15 +17186,19 @@ VIEW_CSS.push(
     '.pag-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--gold-line);font-size:11.5px;font-weight:800;color:var(--text);background:transparent;white-space:nowrap}' +
     '.pag-pill i{width:8px;height:8px;border-radius:50%;background:var(--text-3);flex:0 0 auto}.pag-ok i{background:var(--ok)}.pag-warn i{background:var(--warn)}.pag-bad i{background:var(--bad)}' +
     '.pag-dec{font-size:13px;color:var(--text);font-weight:600;margin:2px 0 10px;max-width:980px}' +
-    '.pag-grid{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}.pag-g{flex:1 1 430px;min-width:300px;max-width:720px}.pag-f{flex:1 1 300px;min-width:260px;max-width:460px}' +
+    '.pag-grid{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}.pag-g{flex:1 1 430px;min-width:300px;max-width:720px}.pag-f{flex:1 1 330px;min-width:270px;max-width:520px}' +
     '.pag-svg{width:100%;height:auto;display:block;touch-action:pan-y}.pag-svg text{font-family:inherit;fill:var(--text-2);font-size:11px}.pag-svg .ax{fill:var(--text-3);font-size:10.5px}' +
     '.pag-svg .ttl{fill:var(--text-3);font-size:11px;font-weight:700}.pag-svg .lab{fill:var(--text);font-size:11px;font-weight:700}.pag-svg .ro{fill:var(--text);font-size:11.5px;font-weight:800}' +
     '.pag-leg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px;font-size:11.5px}.pag-leg>span{display:inline-block}.pag-leg b{color:var(--text)}' +
     '.pag-k{width:10px;height:10px;display:inline-block;vertical-align:-1px;margin-right:6px}' +
-    '.pag-tbl{width:100%;border-collapse:collapse;font-size:12px}.pag-tbl td{padding:4px 0;border-bottom:1px solid var(--gold-line);vertical-align:top}' +
-    '.pag-tbl td:last-child{text-align:right;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:10px}.pag-tbl tr.s td{padding-top:9px;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;border-bottom:0}' +
-    '.pag-tbl em{font-style:normal;color:var(--text-3);font-size:11px}.pag-neg{color:var(--bad)!important}' +
-    '.pag-say{margin:10px 0 0;padding:0 0 0 18px}.pag-say li{margin:3px 0}' +
+    '.pag-neg{color:var(--bad)!important}.pag-mid{color:var(--warn)!important}.pag-pos{color:var(--ok)!important}' +
+    '.pag-ro{border:1px solid var(--gold-a);border-radius:13px;background:rgba(233,169,60,.09);padding:13px 15px}' +
+    '.pag-ro-a,.pag-ro-b{display:flex;flex-wrap:wrap;gap:10px 22px}.pag-ro-b{margin-top:12px;padding-top:11px;border-top:1px solid var(--gold-line)}' +
+    '.pag-ro-a>div,.pag-ro-b>div{flex:1 1 118px;min-width:108px}.pag-ro span{display:block;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}' +
+    '.pag-ro b{display:block;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.15}.pag-ro-a b{font-size:30px;font-weight:800}.pag-ro-b b{font-size:20px;font-weight:800}' +
+    '.pag-ro em{display:block;font-style:normal;font-size:11px;color:var(--text-3);line-height:1.35}' +
+    '.pag-ro-l{margin-top:12px;padding-top:10px;border-top:1px solid var(--gold-line);font-size:12.5px;font-weight:600;color:var(--text)}' +
+    '.pag-ro-s{margin-top:6px;font-size:11.5px;color:var(--text-2)}.pag-ro-s b{display:inline;font-size:12.5px}' +
     '.pag-box details{margin-top:8px}.pag-box summary{cursor:pointer;font-weight:700;color:var(--text-2);font-size:12px}.pag-box details ul{margin:6px 0 0;padding-left:18px}' +
     '.pag-chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;margin-left:6px;border-radius:999px;border:1px solid var(--gold-line);background:transparent;color:var(--text-2);font:inherit;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;vertical-align:middle}' +
     '.pag-chip:hover{border-color:var(--gold-a);color:var(--text)}.pag-chip i{width:7px;height:7px;border-radius:50%;background:var(--text-3)}.pag-chip.pag-ok i{background:var(--ok)}.pag-chip.pag-warn i{background:var(--warn)}.pag-chip.pag-bad i{background:var(--bad)}.pag-chip:empty{display:none}' +
@@ -17225,7 +17230,6 @@ VIEW_CSS.push(
   function dayWords(ymd) { var s = String(ymd || ''); return /^\d{4}-\d\d-\d\d$/.test(s) ? Number(s.slice(8)) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(s.slice(5, 7)) - 1] : s; }
   function toneCls(t) { return t === 'ok' ? ' pag-ok' : t === 'warn' ? ' pag-warn' : t === 'bad' ? ' pag-bad' : ''; }
   function keeps(y) { return (num(y) >= 0 ? 'keeps ' : 'loses ') + gbp(Math.abs(num(y))); }
-  function clickP(v) { var n = num(v); return n < 1 ? (Math.round(n * 1000) / 10) + 'p' : gbp(n); }
 
   /* ---------- the scales: one listing's own line, so its own axes ---------- */
   function step(span, most) { var S = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100], i; for (i = 0; i < S.length; i++) { if (span / S[i] <= most) { return S[i]; } } return 200; }
@@ -17344,51 +17348,35 @@ VIEW_CSS.push(
     return h + '</div>';
   }
   function keepsHtml(y) { return '<b' + (num(y) < -0.004 ? ' class="pag-neg"' : '') + '>' + keeps(y) + '</b>'; }
-  /* this product's own figures, beside its graph */
-  function facts(d) {
-    var n = d.nums || {}, m = d.marks || {}, h = '<table class="pag-tbl"><tbody>';
-    var row = function (l, v, hint) { h += '<tr><td>' + l + (hint ? ' <em>' + hint + '</em>' : '') + '</td><td>' + v + '</td></tr>'; };
-    var sec = function (t) { h += '<tr class="s"><td colspan="2">' + t + '</td></tr>'; };
-    var SRC = { sheet: 'Main Sheet', orders: 'paid on orders, 30 days', 'orders 180d': 'paid on orders, 180 days', hunt: 'hunt source price', link: 'supplier link price' };
-    sec('One order, before ads');
-    row('Buyers pay', gbp(d.sell), num(n.list_price) > 0 && Math.abs(num(n.list_price) - num(d.sell)) > 0.005 ? 'list price ' + gbp(n.list_price) + (num(n.sale_pct) > 0 ? ', sale ' + num(n.sale_pct) + '%' : '') : (num(n.sale_pct) > 0 ? 'sale ' + num(n.sale_pct) + '% running' : ''));
-    if (n.deduct !== null && n.deduct !== undefined) { row('eBay fees with VAT', '\u2212' + gbp(n.deduct), d.band ? esc(String(d.band).replace(/\s*\(.*\)$/, '').slice(0, 28)) + ' ' + num(d.band_rate) + '%' : ''); }
-    row('AliExpress cost', num(d.cost) > 0 ? '\u2212' + gbp(d.cost) : 'not on record', num(d.cost) > 0 ? (SRC[d.cost_source] || '') : '');
-    row('Profit before ads', money(d.p0), 'the company calculator, no advert');
-    if (d.target !== null && d.target !== undefined) { row('Calculator target', gbp(d.target), 'for this cost'); }
-    sec('The ' + (SPAN.to ? '30 days to ' + dayWords(d.to || SPAN.to) : 'last 30 days'));
-    row('Sold', num(n.units) + (num(n.units) === 1 ? ' item' : ' items'), num(n.orders) + (num(n.orders) === 1 ? ' order' : ' orders') + (num(n.units7) ? ', ' + num(n.units7) + ' in the last 7 days' : ''));
-    row('Ads in all', gbp(n.ad_all), 'click ' + gbp(n.cpc_spend) + ' + General ' + gbp(n.gen_fee));
-    if (m.all && m.all.x !== null) { row('Ad cost per order', gbp(m.all.x), 'all orders together'); row('Profit after ads, an order', money(m.all.y)); }
-    row('After ads, the 30 days', money(n.month), num(n.units) > 0 ? 'per order \u00d7 items sold' : 'ad spend with no sale');
-    if (n.real !== null && n.real !== undefined) { row('Real profit, refunds counted', money(n.real), 'Sales Analysis' + (num(n.refunds) > 0.005 ? ', ' + gbp(n.refunds) + ' refunded' : '') + (num(n.pending) > 0 ? ', ' + num(n.pending) + ' not costed yet' : '')); }
-    if (num(n.cpc_spend) > 0.005) {
-      sec('Click ads (CPC)');
-      row('Spend', gbp(n.cpc_spend), num(n.cpc_clicks) + ' clicks, ' + num(n.cpc_orders) + (num(n.cpc_orders) === 1 ? ' order' : ' orders'));
-      if (m.cpc && m.cpc.x !== null && m.cpc.x !== undefined) { row('Cost per order', gbp(m.cpc.x), keeps(m.cpc.y)); }
-      if (n.cpc_conv_pct !== null && n.cpc_conv_pct !== undefined) { row('Conversion rate', num(n.cpc_conv_pct) + '%', 'orders \u00f7 clicks'); }
-      if (n.cpc_per_click !== null && n.cpc_per_click !== undefined) { row('Paid per click', clickP(n.cpc_per_click), n.cpc_click_max !== null && n.cpc_click_max !== undefined ? 'can afford ' + clickP(n.cpc_click_max) : ''); }
-      if (n.cpc_roas !== null && n.cpc_roas !== undefined) { row('ROAS', String(n.cpc_roas), n.roas_breakeven !== null && n.roas_breakeven !== undefined ? 'break-even ' + n.roas_breakeven : ''); }
-    }
-    if (num(n.gen_fee) > 0.005) {
-      sec('General ads');
-      row('Fee', gbp(n.gen_fee), num(n.gen_orders) + (num(n.gen_orders) === 1 ? ' order' : ' orders') + (n.gen_src === 'paid' && n.gen_rate_pct !== null ? ', ' + num(n.gen_rate_pct) + '% of those sales' : ''));
-      if (m.gen && m.gen.x !== null && !m.gen.est) { row('Cost per order', gbp(m.gen.x), keeps(m.gen.y)); }
-    }
-    h += '</tbody></table>';
-    var w = (d.where || []).slice(0, 5);
-    if (w.length) {
-      h += '<div style="margin-top:8px;font-size:11.5px"><b style="color:var(--text)">Where its ads sit</b>' + w.map(function (c) {
-        return '<div>' + esc(c.kind === 'CPC' ? 'Click ads (CPC)' : c.kind === 'Dynamic' ? 'General Dynamic' : 'General') + ' \u00b7 ' + esc(String(c.name || '').slice(0, 44)) + ' \u00b7 ' + (c.live ? '<b style="color:var(--text)">live</b>' : esc(String(c.ad_status || 'not live').toLowerCase())) + (c.kind !== 'CPC' && num(c.bid_pct) > 0 ? ' \u00b7 ' + num(c.bid_pct) + '%' : '') + '</div>';
-      }).join('') + '</div>';
-    } else if (d.where_text) { h += '<div style="margin-top:8px;font-size:11.5px">' + esc(d.where_text) + '</div>'; }
-    return h;
+  /* ROAS in one clear box (owner, 30 Dec: "only the graph, and one big highlighted box with break-even ROAS and current
+     ROAS, all time, last 7 days, last 3 days; no breakdown, I am not running a calculator here") */
+  function rx(v) { return v === null || v === undefined ? '\u2014' : Number(v).toFixed(2) + '\u00d7'; }
+  function monthWords(ymd) { var t = String(ymd || ''); return /^\d{4}-\d\d/.test(t) ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(t.slice(5, 7)) - 1] + ' ' + t.slice(0, 4) : ''; }
+  function roasBox(d) {
+    var R = d.roas; if (!R) { return ''; }
+    var be = R.breakeven, tg = R.target;
+    var cls = function (v) { return v === null || v === undefined || be === null || be === undefined ? '' : v < be ? ' pag-neg' : (tg !== null && tg !== undefined && v < tg) ? ' pag-mid' : ' pag-pos'; };
+    var under = function (w) { return !w ? '' : w.unread ? 'not read just now' : num(w.spend) > 0.005 ? gbp(w.spend) + ' of ads, ' + gbp(w.sales) + ' of sales' : 'no ad spend'; };
+    var tile = function (l, w, extra) { return '<div><span>' + l + '</span><b class="' + cls(w && w.roas).trim() + '">' + rx(w ? w.roas : null) + '</b><em>' + under(w) + (extra || '') + '</em></div>'; };
+    var h = '<div class="pag-ro"><div class="pag-ro-a">';
+    h += '<div><span>Break-even ROAS</span><b>' + rx(be) + '</b><em>' + (be !== null && be !== undefined ? 'under this, an ad order loses money' : num(d.cost) > 0 ? 'it loses before any advert' : 'no cost on record') + '</em></div>';
+    if (tg !== null && tg !== undefined) { h += '<div><span>Target ROAS</span><b>' + rx(tg) + '</b><em>keeps the calculator\u2019s target of ' + gbp(R.target_gbp) + '</em></div>'; }
+    h += tile('Current ROAS \u00b7 30 days', R.d30);
+    h += '</div><div class="pag-ro-b">';
+    h += tile('All time', R.all, R.all && R.all.since && num(R.all.spend) > 0.005 ? ', since ' + monthWords(R.all.since) : '');
+    h += tile('Last 7 days', R.d7) + tile('Last 3 days', R.d3);
+    h += '</div>';
+    if (R.line) { h += '<div class="pag-ro-l">' + esc(R.line) + '</div>'; }
+    if (R.cpc30 !== null && R.cpc30 !== undefined && R.gen30 !== null && R.gen30 !== undefined) { h += '<div class="pag-ro-s">The 30 days by kind of ad: click ads (CPC) <b class="' + cls(R.cpc30).trim() + '">' + rx(R.cpc30) + '</b> \u00b7 General <b class="' + cls(R.gen30).trim() + '">' + rx(R.gen30) + '</b></div>'; }
+    return h + '</div>';
   }
   var HOW = '<details><summary>How to read this graph</summary><ul>' +
     '<li>The line starts at this listing\u2019s profit before ads and falls \u00a31 for every \u00a31 of ads spent to win one order.</li>' +
     '<li>Where the line meets \u00a30 is break-even: the most this listing can spend on ads for one order. Past it the line is red and every order loses money.</li>' +
     '<li>Each mark is what its ads really cost for one order in the 30 days: click ads (CPC, eBay Priority campaigns), General ads (a share of the sale, paid only when it sells) and all its orders together.</li>' +
     '<li>Conversion rate = orders \u00f7 clicks. ROAS = ad sales \u00f7 ad spend. Profit after ads = what is left once the product cost, eBay\u2019s fees and the ad spend are paid.</li>' +
+    '<li>Break-even ROAS = the price buyers pay \u00f7 the profit for one order before ads. Under it an ad order loses money. Target ROAS is the same sum with the calculator\u2019s target taken off the profit first.</li>' +
+    '<li>The ROAS figures count click ads and General together, as Product history does: current is the 30 days, then every day on record, the last 7 days and the last 3.</li>' +
     '<li>A General fee counts 96p in the pound, the way the company calculator settles VAT; click charges count in full.</li>' +
     '<li>The figures are the company calculator\u2019s, eBay\u2019s ad report and the Sales Analysis days. This box is advice: it changes no ad, price or campaign.</li></ul></details>';
   function boxHtml(d, mode) {
@@ -17396,11 +17384,9 @@ VIEW_CSS.push(
     var span = d.to ? '30 days to ' + dayWords(d.to) : '';
     var hd = '<div class="pag-hd"><h4>Profit per order after ads</h4><span class="pag-pill' + toneCls(d.tone) + '"><i></i>' + esc(d.head || '') + '</span>' + (span ? '<span class="pag-span">' + esc(span) + ' \u00b7 Management only</span>' : '') + '</div>';
     if (d.state === 'not_live') { return '<div class="pag-box">' + hd + '<div class="pag-dec" style="margin:0">' + esc(d.decision || '') + '</div></div>'; }
-    var say = (d.say || []).length ? '<ul class="pag-say">' + d.say.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>' : '';
-    var words = mode === 'compact' ? '<details><summary>This listing in words</summary>' + say + '</details>' : say;
-    if (d.state === 'nocost') { return '<div class="pag-box">' + hd + '<div class="pag-dec">' + esc(d.decision || '') + '</div>' + say + '</div>'; }
+    if (d.state === 'nocost') { return '<div class="pag-box">' + hd + '<div class="pag-dec">' + esc(d.decision || '') + '</div>' + roasBox(d) + '</div>'; }
     return '<div class="pag-box">' + hd + '<div class="pag-dec">' + esc(d.decision || '') + '</div>' +
-      '<div class="pag-grid"><div class="pag-g">' + svg(d) + legend(d) + '</div><div class="pag-f">' + facts(d) + '</div></div>' + words + HOW + '</div>';
+      '<div class="pag-grid"><div class="pag-g">' + svg(d) + legend(d) + '</div><div class="pag-f">' + roasBox(d) + '</div></div>' + HOW + '</div>';
   }
   function chipInner(d) {
     if (!d || d.state === 'not_live') { return ''; }
@@ -17577,6 +17563,7 @@ VIEW_CSS.push(
         '<li>Profit before ads is the company calculator\u2019s Actual profit with no advert, at the price buyers paid over 30 days (the list price when nothing sold), with the cost the Price revision desk holds. No cost on record = no line.</li>' +
         '<li>The marks are 30 finished days ending on the last day eBay\u2019s ad report has published: click ads (CPC) by the orders eBay credits to them, General ads by their fee, and all orders together.</li>' +
         '<li>Losing money after ads comes first, the biggest loss over the 30 days leading. Then click ads that are not paying, listings under the calculator\u2019s target, those worth running, those with no sale, and those with no cost.</li>' +
+        '<li>Beside the graph is one ROAS box and nothing else: break-even ROAS, target ROAS, current ROAS (the 30 days), all time, the last 7 days and the last 3. Red is under break-even, amber is between break-even and target, green is at or above target.</li>' +
         '<li>The sentence on each listing is advice. Nothing on this page pauses, moves or prices anything; the ad rules and the people who run them do that.</li>' +
         '<li>The same box opens by itself on Product history, the Ads command centre, the Peak pages and the Price revision card, and as a small line beside products on the other advertising pages.</li></ul></details>' +
         '<div id="pagBody" class="enter d2"><div class="spinner"></div></div>';

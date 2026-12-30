@@ -34,6 +34,24 @@ ok(/Take it out of CPC/.test(three.decision), 'the £3 item is told to leave CPC
 ok(six.place === 'CPC' && six.tone !== 'bad', 'the £6 item stays in CPC');
 ok(six.marks.all.y === 2 && three.marks.all.y === -1, 'the all-orders mark sits on the line');
 
+/* the ROAS box (owner, 30 Dec, second word): break-even, target, current, all time, 7 days, 3 days */
+const rs = J(Object.assign({ p0: 6, target: 2, gen_fee: 5, gen_orders: 2, gen_sales: 40, ad_spend7: 10, ad_sales7: 25, ad_spend3: 4, ad_sales3: 0, ad_spend_all: 200, ad_sales_all: 1300, ad_first: '2026-03-14' }, ex));
+ok(rs.roas.breakeven === 3.33 && rs.roas.target === 5, 'a £20 sale earning £6 breaks even at 3.33 and keeps a £2 target from 5: ' + JSON.stringify([rs.roas.breakeven, rs.roas.target]));
+ok(rs.roas.d30.roas === 5.6 && rs.roas.d30.spend === 25, 'current ROAS counts click ads and General together: ' + JSON.stringify(rs.roas.d30));
+ok(rs.roas.d7.roas === 2.5 && rs.roas.d3.roas === 0 && rs.roas.all.roas === 6.5 && rs.roas.all.since === '2026-03-14', 'the 7-day, 3-day and all-time ROAS: ' + JSON.stringify([rs.roas.d7, rs.roas.d3, rs.roas.all]));
+ok(rs.roas.cpc30 === 5 && rs.roas.gen30 === 8, 'the 30 days by kind of ad');
+ok(/pay from 3\.33×/.test(rs.roas.line) && /From 5\.00×/.test(rs.roas.line) && /ran at 5\.60×/.test(rs.roas.line), 'the ROAS line: ' + rs.roas.line);
+const rsNo = J({ p0: 6, target: 2, units: 2, orders: 2 });
+ok(rsNo.roas.d30.roas === null && rsNo.roas.d7.roas === null && /no ad spend/.test(rsNo.roas.line), 'no ad spend = no ROAS, said plainly: ' + rsNo.roas.line);
+const rsLow = J(Object.assign({ p0: 3 }, ex));
+ok(rsLow.roas.breakeven === 6.67 && rsLow.roas.target === null && /below break-even/.test(rsLow.roas.line) && /cannot keep the calculator/.test(rsLow.roas.line), 'ROAS 5 under a break-even of 6.67, target out of reach: ' + rsLow.roas.line);
+const rsNc = J({ ali: 0, p0: null, target: null, units: 4, orders: 4, cpc_spend: 3, cpc_sales: 9 });
+ok(rsNc.roas.breakeven === null && rsNc.roas.d30.roas === 3 && /No cost is on record/.test(rsNc.roas.line), 'no cost = no break-even, the ROAS itself still shown');
+const rsLb = J({ p0: -0.6, units: 6, orders: 6, gen_fee: 2, gen_orders: 2, gen_sales: 40 });
+ok(rsLb.roas.breakeven === null && /loses money before any advert/.test(rsLb.roas.line), 'a loss before ads has no break-even ROAS');
+ok(J(Object.assign({ p0: 6, roas_ok: false }, ex)).roas.d7.unread === true, 'a failed read is marked, never shown as nought');
+for (const r of [rs, rsNo, rsLow, rsNc, rsLb]) ok(!/undefined|NaN|null/.test(r.roas.line), 'clean ROAS wording: ' + r.roas.line);
+
 /* a listing in the £2 to £3 band (owner: test a judging reading there before it ships) */
 const band = J({ p0: 2.5, target: 1.5, ali: 4, cpc_spend: 8, cpc_clicks: 70, cpc_orders: 10, cpc_sales: 130, units: 14, orders: 14, units7: 3, where: [{ kind: 'CPC', live: true }] });
 ok(band.marks.cpc.x === 0.8 && band.marks.cpc.y === 1.7, '£2.50 before ads at 80p of clicks keeps £1.70');
