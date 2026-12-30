@@ -4217,3 +4217,15 @@ product with the real order; you process the given order numbers and rows".
   supplier read came back as a chat proposal instead of facts. They now run with `--safe-mode`. Any other `claude -p` call on this PC can meet the same.
 - **What holds the numbers down:** one supplier (Direktek) holds most of the products that pay, and its parcel price is on none of its public pages we read: a trade account or a question to them is the way.
 - **Verified:** the page on the local copy in a browser (Products, Suppliers, the closed boxes, the empty and the stopped cases); the collector's 385 unit tests.
+
+## 2026-12-30 04:52 UTC · PC · Local Hunting: a supplier's second delivery price ("free over £30") now counts
+
+- **Why:** the cost took one parcel price per supplier. About 4,600 products in the blocks are dearer than their supplier's free-delivery line and still carried
+  the parcel (£2.69 to £8.99 too much), so paying products were screened out.
+- **Engine:** `lhProdFacts` keeps `parcel_own`; `lhCost` lets such a product's own parcel price stand over the supplier's usual one, unless a person set that price
+  (`lhSupEff` marks it `parcel_by: 'person'`; the mark is not sent to the page). No table changed. Without `parcel_own` every sum is as before.
+- **Collector (office PC, not in git):** `registry.parse_over` reads "free over / from £N" out of the supplier's own words, `cost.parcel_of` applies it, `filer` marks
+  the product. A dearer step above a value works too (Direktek: £4.00 + VAT up to £50 of goods, £6.00 + VAT up to £100).
+- **Corrects the entry above:** Direktek does publish its parcel price, on its help centre (a host of its own, `help.`), which the reader never opened. It opens a
+  supplier's help centre now.
+- **Verified:** 396 collector tests, 73 engine checks for Local Hunting, the repo suite against main.

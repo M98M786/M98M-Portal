@@ -2310,7 +2310,7 @@
       ],
       bullets: [
         { h: 'The owner\u2019s rules', items: [
-          '<b>Cost blocks</b> in steps of \u00a315. The cost is what we pay: the unit price with VAT plus one parcel. Block 1: \u00a30.01 to \u00a315.99 \u00b7 Block 2: \u00a316 to \u00a330 \u00b7 Block 3: \u00a330.01 to \u00a345 \u00b7 Block 4: \u00a345.01 to \u00a360 \u00b7 Block 5: \u00a360.01 to \u00a375 \u00b7 Block 6: \u00a375.01 to \u00a390 \u00b7 Block 7: \u00a390.01 to \u00a3105.',
+          '<b>Cost blocks</b> in steps of \u00a315. The cost is what we pay: the unit price with VAT plus one parcel. A supplier that sends free from an order value (\u201cfree over \u00a330\u201d), or charges more above one, is costed that way: one product is one order, so its own price decides. Block 1: \u00a30.01 to \u00a315.99 \u00b7 Block 2: \u00a316 to \u00a330 \u00b7 Block 3: \u00a330.01 to \u00a345 \u00b7 Block 4: \u00a345.01 to \u00a360 \u00b7 Block 5: \u00a360.01 to \u00a375 \u00b7 Block 6: \u00a375.01 to \u00a390 \u00b7 Block 7: \u00a390.01 to \u00a3105.',
           '<b>Profit</b> by the Criteria of the Hunting page: \u00a33 is the bar, \u00a32 to \u00a33 is an idea. The better of CPC and General counts.',
           '<b>Our price</b> is their delivered price + \u00a32 to + \u00a33. The profit is judged at + \u00a33.',
           '<b>Their price</b> is the delivered price of the best-selling seller of the same product. Where no seller has 5 sales, it is the middle delivered price of the sellers found. Only sellers of the same pack size count.',
@@ -2373,7 +2373,7 @@
           '<b>The passport</b> of a supplier: eBay permission, single orders, delivery days, the price of one parcel, the VAT basis, returns, where its prices come from, its trade account and the next step.',
           '<b>Labels</b> show the supplier\u2019s own delivery time and return policy, as its site states them where we have read them. No label compares with a rule.',
           '<b>Edit the facts</b> is for Management only. What a person sets wins over what was found, field by field, and carries a small dot. An empty box clears it. Saving scores that supplier\u2019s products again at once.',
-          '<b>As their site states it</b>: the office PC files what it read on the supplier\u2019s site about delivery and returns; Management can type over it, 200 characters each. The price of one parcel is entered as we pay it, with VAT.',
+          '<b>As their site states it</b>: the office PC files what it read on the supplier\u2019s site about delivery and returns; Management can type over it, 200 characters each. The price of one parcel is entered as we pay it, with VAT, and then stands for every product of that supplier.',
           '<b>Passwords are never kept here.</b> The account record holds whether an account is open, the login e-mail used and the date.' ] },
         { h: 'The collector and its alerts', items: [
           'One hidden Windows task on the office PC, every hour. Catalogues are read weekly for each supplier, spread over the week.',

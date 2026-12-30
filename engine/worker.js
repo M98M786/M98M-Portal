@@ -43481,8 +43481,9 @@ function lhSupFacts(o, person) {
 /* what the page and the sums use: what was found, with what a person set on top */
 function lhSupEff(row) {
   if (!row) return { id: '', name: '', site: '', state: 'found' };
-  const o = Object.assign({}, lhJson(row.facts), lhJson(row.edited));
-  delete o._state;
+  const ed = lhJson(row.edited), o = Object.assign({}, lhJson(row.facts), ed);
+  delete o._state; delete o.parcel_by;
+  if (ed.parcel != null && ed.parcel !== '') o.parcel_by = 'person';
   o.id = row.id; o.name = row.name; o.site = row.site; o.state = row.state;
   return o;
 }
@@ -43553,16 +43554,18 @@ function lhProdFacts(o) {
     price: hiR2(lhN(o.price, 0, 100000, 0)), parcel: hiR2(lhN(o.parcel, 0, 1000, LH_PARCEL_GUESS)), cost_basis: lhPick(o.cost_basis, ['firm', 'parcel assumed', 'vat assumed', 'parcel and vat assumed'], 'parcel and vat assumed'),
     stock, in_stock: inStock, prime, twins: (Array.isArray(o.twins) ? o.twins : []).slice(0, 8).map(seller).filter(t => t.price > 0),
     sellers: Math.round(lhN(o.sellers, 0, 100000, 0)), their: hiR2(lhN(o.their, 0, 100000, 0)), basis: o.basis === 'middle price' ? 'middle price' : 'best seller',
-    catpath: lhS(o.catpath, 300), identity: lhPick(o.identity, ['barcode', 'photo', 'eye', 'check'], 'check'), self: o.self ? 1 : 0 };
+    catpath: lhS(o.catpath, 300), identity: lhPick(o.identity, ['barcode', 'photo', 'eye', 'check'], 'check'), self: o.self ? 1 : 0, parcel_own: o.parcel_own ? 1 : 0 };
 }
 /* what we pay: the supplier's price with VAT, plus one parcel. A fact a person set on the supplier wins at once: the
-   parcel price always, the VAT basis where the collector had to assume one (it treats a shown price as before VAT). */
+   parcel price always, the VAT basis where the collector had to assume one (it treats a shown price as before VAT).
+   `parcel_own` = this product's parcel is not the supplier's usual one: many change it at an order value ("free over
+   £50"), and one product is one order. It stands unless a person set the parcel price on the supplier (parcel_by). */
 function lhCost(f, sup) {
   sup = sup || {};
   let price = Number(f.price) || 0, vatA = /vat/.test(String(f.cost_basis || '')), parA = /parcel/.test(String(f.cost_basis || ''));
   if (vatA && (sup.vat === 'inc' || sup.vat === 'ex')) { if (sup.vat === 'inc') price = price / 1.2; vatA = false; }
   let parcel = Number(f.parcel); if (!isFinite(parcel) || parcel < 0) { parcel = LH_PARCEL_GUESS; parA = true; }
-  if (sup.parcel != null && isFinite(Number(sup.parcel)) && Number(sup.parcel) >= 0) { parcel = Number(sup.parcel); parA = false; }
+  if (sup.parcel != null && isFinite(Number(sup.parcel)) && Number(sup.parcel) >= 0 && (!f.parcel_own || sup.parcel_by === 'person')) { parcel = Number(sup.parcel); parA = false; }
   return { price: hiR2(price), parcel: hiR2(parcel), cost: hiR2(hiR2(price) + hiR2(parcel)), basis: vatA && parA ? 'parcel and vat assumed' : vatA ? 'vat assumed' : parA ? 'parcel assumed' : 'firm' };
 }
 /* ONE PRODUCT JUDGED: the profit by the company calculator at each price, how much of the owner's rules it fulfils
@@ -43956,7 +43959,7 @@ async function lhQueue(env) {
 /* a supplier as the page draws it */
 function lhSupOut(row, counts, mgmt) {
   const f = lhSupEff(row), ed = lhJson(row.edited), facts = Object.assign({}, f);
-  delete facts.id; delete facts.name; delete facts.site; delete facts.state;
+  delete facts.id; delete facts.name; delete facts.site; delete facts.state; delete facts.parcel_by;
   /* the trade account's login is Management's alone, and so is an e-mail address somebody typed into a note */
   if (!mgmt) { delete facts.account_login; for (const k of ['note', 'min_order', 'deliv', 'returns']) if (facts[k]) facts[k] = String(facts[k]).replace(/\S+@\S+\.\S+/g, '(address kept for Management)'); }
   const c = counts || {}, say = lhSupSay(f);
