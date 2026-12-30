@@ -10506,6 +10506,7 @@ function run(argv) {
     const chip = /var QUEUE = \[\], PUMPING = false;/.test(pg) && /while \(need\.length\) \{ QUEUE\.push\(need\.splice\(0, 80\)\); \}\s*pump\(\);/.test(pg) && /return api\('profitAdsItems', \{ ids: ids \}\)/.test(pg) && /rc\.top > \(window\.innerHeight \|\| 800\) \* 2\.5/.test(pg) && /window\.addEventListener\('scroll', later, \{ passive: true \}\);/.test(pg);
     return eng && d && page && chip;
   })(), 'engine/dup/page/chip');
+  t('new item approval, the date floor (owner, 30 Dec; real source): only listings live from 2026-12-29 reach the page, its intake and the peak-list arm; the answer names the date', (() => /approval_from_day: '2026-12-29',/.test(src) && /const floor = ADTOOL_PPC\.approval_from_day \+ ' 00:00:00', since0 = /.test(src) && /const since = since0 > floor \? since0 : floor;/.test(src) && /AND " \+ ADTOOL_APV_BORN \+ ' >= \?1 LIMIT 2000'\)\.bind\(floor\)/.test(src) && /from_day: ADTOOL_PPC\.approval_from_day, gate_on:/.test(src))(), null);
   t('midnight night (owner, 28 Dec; real source): the night opens at 00:01 UK and is keyed by the evening\'s date, the picture of midnight is read from eBay itself for the desk campaigns before anything is sent, the changes report composes yesterday at 00:41, and the hourly sweep names midnight', (() => {
     const i = src.indexOf('async function adtPpcNightPlan(env, opts) {'), j = src.indexOf('async function adtPpcNightOwed(env, night) {');
     const night = i > 0 && j > i ? src.slice(i, j) : '';

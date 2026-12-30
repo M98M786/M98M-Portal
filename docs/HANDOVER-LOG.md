@@ -4446,3 +4446,8 @@ with me on a central management overlook".
 - **A fault of this change, live 20:38 to about 21:25 UTC:** the new switch line on the Team tab declared a variable `P` that the same function
   already used for the list of people, so the Team tab stayed on its loading mark for Management. Found when the switch was looked at on the live
   page; renamed. The engine and the listers' desks were not affected. Lesson kept: a change to a page is opened on a screen before it is pushed.
+## 2026-12-30 · MAC · New item approval: only listings live from 29 Dec 2026 (owner: "after 28th Dec")
+
+- `ADTOOL_PPC.approval_from_day = '2026-12-29'`: the candidates (new and peak-list arms), the 00:05 intake, the pre-read and the
+  board all start there; the answer carries `from_day`, the page says so. Decided rows stay visible. Older listings are never
+  judged here and stay in General Dynamic / General (the hourly gap rule), which is cost per sale, not PPC.

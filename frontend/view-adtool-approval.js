@@ -92,7 +92,7 @@
     var accts = {}; (d.rows || []).forEach(function (r) { accts[String(r.account || '')] = 1; });
     var opts = '<option value="">every account</option>' + Object.keys(accts).sort().map(function (a) { return '<option value="' + esc(a) + '"' + (AP.acct === a ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('');
     var h = '<div class="apv-tiles">' + tiles + '</div>' +
-      '<div class="apv-note">' + (d.gate_on ? 'The gate is on: no new listing gets a PPC campaign until it is approved here. ' : 'The gate is OFF (adtool_ppc_approval_gate): the old automatic path is minting campaigns. ') +
+      '<div class="apv-note">' + (d.from_day ? 'Listings live from ' + esc(d.from_day) + ' onward (the owner\u2019s date); older listings are not judged here. ' : '') + (d.gate_on ? 'The gate is on: no new listing gets a PPC campaign until it is approved here. ' : 'The gate is OFF (adtool_ppc_approval_gate): the old automatic path is minting campaigns. ') +
       'Approved at any hour → handed to the revision agent at 00:05 UK → live inside the next 09:00–13:00 UK window, all day, under the rules. General Dynamic / General (cost per sale) is not PPC and is untouched by this page.' +
       (d.computed_at ? ' Read ' + esc(String(d.computed_at).slice(11, 16)) + ' UTC' + (d.ms != null ? ' in ' + (d.memo ? 'a moment' : (Number(d.ms) / 1000).toFixed(1) + ' s') : '') + '.' : '') +
       (C.market_ready != null ? ' Competitors already found for ' + Number(C.market_ready) + ' of ' + (d.rows || []).length + '; the rest are being looked for by the engine, four every quarter hour and twenty at 00:05.' : '') + '</div>' +

@@ -19919,12 +19919,13 @@ async function adtPpcApprovalSet(env, status) {
 const ADTOOL_APV_BORN = "replace(substr(CASE WHEN COALESCE(i.start_time, '') != '' THEN i.start_time ELSE i.first_seen END, 1, 19), 'T', ' ')";
 /* the listings waiting for a decision: new ones (live inside `days`) with no CPC ad, and open peak-list rows with no CPC ad */
 async function adtPpcApprovalCandidates(env, days) {
-  const since = adtAddDays(ukDate(''), -Math.max(1, Math.min(180, Number(days) || ADTOOL_PPC.approval_days))) + ' 00:00:00';
+  const floor = ADTOOL_PPC.approval_from_day + ' 00:00:00', since0 = adtAddDays(ukDate(''), -Math.max(1, Math.min(180, Number(days) || ADTOOL_PPC.approval_days))) + ' 00:00:00';
+  const since = since0 > floor ? since0 : floor;
   const items = (await env.DB.prepare('SELECT i.item_id, i.account, i.title, i.price, COALESCE(i.image, \'\') AS image, ' + ADTOOL_APV_BORN + " AS born FROM items_api i WHERE i.status = 'ACTIVE' AND " + ADTOOL_APV_BORN + ' >= ?1 ORDER BY born DESC LIMIT 3000').bind(since).all()).results || [];
   const cpcAny = await adtPpcCpcAnySet(env), out = {}, order = [];
   for (const r of items) { const id = String(r.item_id); if (REVISION_EXCLUDE_ACCOUNTS.indexOf(String(r.account || '')) >= 0 || cpcAny[id]) continue; out[id] = Object.assign({ source: 'new' }, r); order.push(id); }
   try {
-    const peak = (await env.DB.prepare("SELECT p.item_id, i.account, i.title, i.price, COALESCE(i.image, '') AS image, " + ADTOOL_APV_BORN + " AS born FROM adtool_peak_items p JOIN items_api i ON i.item_id = p.item_id WHERE p.removed_at = '' AND i.status = 'ACTIVE' LIMIT 2000").all()).results || [];
+    const peak = (await env.DB.prepare("SELECT p.item_id, i.account, i.title, i.price, COALESCE(i.image, '') AS image, " + ADTOOL_APV_BORN + " AS born FROM adtool_peak_items p JOIN items_api i ON i.item_id = p.item_id WHERE p.removed_at = '' AND i.status = 'ACTIVE' AND " + ADTOOL_APV_BORN + ' >= ?1 LIMIT 2000').bind(floor).all()).results || [];
     for (const r of peak) { const id = String(r.item_id); if (out[id] || REVISION_EXCLUDE_ACCOUNTS.indexOf(String(r.account || '')) >= 0 || cpcAny[id]) continue; out[id] = Object.assign({ source: 'peak list' }, r); order.push(id); }
   } catch (e) {}
   return { by: out, order: order, cpcAny: cpcAny };
@@ -19998,7 +19999,7 @@ async function adtPpcApprovalBoard(env, p) {
   });
   const counts = { pending: 0, approved: 0, built: 0, declined: 0, market_ready: 0 };
   for (const r of rows) { if (r.built) counts.built++; else if (counts[r.status] != null) counts[r.status]++; if (r.market && r.market.comp) counts.market_ready++; }
-  const out = { days: days, gate_on: await adtPpcApprovalGate(env), rows: rows, counts: counts, computed_at: new Date().toISOString(), ms: Date.now() - t0 };
+  const out = { days: days, from_day: ADTOOL_PPC.approval_from_day, gate_on: await adtPpcApprovalGate(env), rows: rows, counts: counts, computed_at: new Date().toISOString(), ms: Date.now() - t0 };
   try { await env.HOT.put(memoKey, JSON.stringify(out), { expirationTtl: 45 }); } catch (e) {}
   return out;
 }
@@ -30636,6 +30637,8 @@ const ADTOOL_PPC = {
      is on unless the key reads 'off'); the page lists listings live in the last approval_days. dup_check_reads: desk campaigns
      the quarter-hour duplication check reads from eBay itself in one run. */
   approval_gate_key: 'adtool_ppc_approval_gate', approval_days: 30, dup_check_reads: 60,
+  /* 30 Dec (owner): "I only need items here that got live after 28 Dec 2026" — the page, its intake and its pre-read start here */
+  approval_from_day: '2026-12-29',
   readings_peak_min: 5, readings_quiet_min: 15, send_cap_per_account_day: 2000,
   /* Rule 18 (owner, 23 Dec): the bid a keyword or a per-item Smart campaign earns over kw_days, highest band first */
   kw_days: 7, kw_bands: [[5, '0.25'], [4, '0.20'], [3, '0.15'], [0, '0.10']], kw_cps_gbp: 2, kw_min_spend_down_gbp: 1, kw_step_hours: 24,
