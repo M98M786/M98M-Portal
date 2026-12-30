@@ -340,6 +340,7 @@
     '.hb-tbl table{border-collapse:collapse;width:100%}.hb-tbl th,.hb-tbl td{padding:3px 8px;border-bottom:1px solid var(--hb-grid);text-align:right;white-space:nowrap;color:var(--text-2)}.hb-tbl th:first-child,.hb-tbl td:first-child{text-align:left}.hb-tbl th{position:sticky;top:0;background:var(--bg1)}' +
     '.hb-find{display:grid;gap:5px;font-size:12.5px;line-height:1.45;margin-top:8px;color:var(--text-2)}.hb-find-h{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}' +
     '.hb-gh{margin-top:10px}.hb-di{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;margin:0 0 8px;font-size:12.5px;line-height:1.45;color:var(--text-2)}.hb-di>b{font-size:14px;color:var(--text)}' +
+    '.hb-say{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:12px;padding:13px 15px;border:1px solid var(--line,var(--gold-line));border-radius:12px;background:var(--panel-2)}.hb-say>div{flex:1 1 300px;min-width:0}.hb-say-r{display:grid;grid-template-columns:16px 104px minmax(0,1fr);gap:6px;align-items:baseline;padding:4px 0;font-size:13px;line-height:1.4}.hb-say-r span{color:var(--text-3);font-size:12px}.hb-say-r b{color:var(--text);font-weight:700}.hb-say>.hb-say-do{flex:1 1 100%}.hb-say-do{border-top:1px solid var(--line,var(--gold-line));padding-top:10px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.hb-say-do span{color:var(--text-3);font-size:12px}.hb-say-do b{font-size:14.5px;color:var(--text)}' +
     '.hb-prin{margin-top:10px;border-left:3px solid var(--gold-a);padding:8px 12px;background:rgba(233,180,60,.08);border-radius:0 8px 8px 0;font-size:12.5px;line-height:1.5;color:var(--text)}' +
     '.hb-prin>b{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--gold-a);margin-bottom:2px}.hb-prin-p{margin-top:4px;font-weight:700}' +
     '.hb-how{font-size:11.5px;color:var(--text-2);margin-top:8px}.hb-how ul{margin:6px 0 0 16px;padding:0;display:grid;gap:3px;line-height:1.45}.hb-how img{max-width:100%;border-radius:8px;background:#fff;margin-top:6px;display:block}' +
@@ -1224,6 +1225,17 @@
       panels: [{ title: unit, h: 150, zero: true, fmt: hbTickN, vf: hbN, series: series, marks: pk >= 0 ? [{ i: pk, v: q[pk], text: (daily ? 'best day ' : 'best week ') + hbN(q[pk]) }] : [] },
         { title: 'Average sold price', h: 78, zero: false, fmt: hbTickM, vf: hbM, series: [{ name: 'Average sold price', kind: 'line', c: 's2', v: pr }], refs: refs }] });
   }
+  /* 30 Dec 2026 (owner: "one box, crisper, simpler language"): what the period on screen says, what all five say together, and
+     what to do, in short words side by side; every figure in full opens under it. A brief from before that day has no short words: its own are shown */
+  function hbSays(f, con, name) {
+    if (!f.length && !con.principle) { return ''; }
+    var li = function (it) { return '<div class="hb-say-r">' + hbTone(it.tone) + '<span>' + esc(it.k) + '</span><b>' + esc(it.s || it.v) + '</b></div>'; };
+    var say = (con.say || []).length ? con.say : (con.conclude || []).map(function (x) { return { k: '', s: x, tone: '' }; });
+    var full = f.map(function (it) { return it.k + ': ' + it.v; }).concat(con.conclude || []).concat(con.principle ? [con.principle] : []);
+    return '<div class="hb-say">' + (f.length ? '<div><div class="hb-find-h">' + esc(name) + '</div>' + f.map(li).join('') + '</div>' : '') +
+      (say.length ? '<div><div class="hb-find-h">The whole picture</div>' + say.map(li).join('') + '</div>' : '') +
+      (con.principle ? '<div class="hb-say-do"><span>What to do</span><b>' + esc(con.todo || con.principle) + '</b></div>' : '') + '</div>' + hbHow('how-say', 'The figures in full', full);
+  }
   function hbMarket(d) {
     var tp = d.tp, per = HU_BR.period, r = tp[per] || {}, f = (d.find && d.find[per]) || [], tiles = '';
     var boxes = HB_PERIODS.map(function (p) { return '<button type="button" class="hb-box' + (p[0] === per ? ' on' : '') + '" data-hb-per="' + p[0] + '">' + p[1] + '</button>'; }).join('');
@@ -1239,8 +1251,7 @@
     var plot = hbMarketPlot(d) || '<div class="hu-hint" style="margin-top:0">Terapeak did not give the ' + (per === 'r365' || per === 'r730' ? 'week-by-week' : 'day-by-day') + ' figures with this read, so this period has no chart. The totals above stand; the next Auto-fill on this listing asks Terapeak again.</div>';
     return '<div class="hb-sec"><h4>The market <span>Terapeak \u00b7 \u201c' + esc(tp.keyword || d.keyword) + '\u201d \u00b7 eBay UK' + (tp.at ? ' \u00b7 read ' + esc(hbWhen(tp.at)) : '') + '</span>' + hbLink(r.url, 'Open in Terapeak') + '</h4>' +
       '<div class="hb-boxes">' + boxes + '</div><div class="hb-tiles">' + tiles + '</div>' + plot +
-      (f.length ? '<div class="hb-find"><div class="hb-find-h">What these ' + esc((HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') + ' say</div>' + f.map(function (it) { return '<div>' + hbTone(it.tone) + '<b>' + esc(it.k) + '.</b> ' + esc(it.v) + '</div>'; }).join('') + '</div>' : '') +
-      (con.principle ? '<div class="hb-prin"><b>The conclusion of all five periods</b>' + esc((con.conclude || []).join(' ')) + '<div class="hb-prin-p">' + esc(con.principle) + '</div></div>' : '') +
+      hbSays(f, con, (HB_PERIODS.filter(function (p) { return p[0] === per; })[0] || [])[1] || '') +
       hbHow('how-mkt', 'How the charts are read', ['30, 60 and 90 days come from Terapeak\u2019s daily series; 12 months and 2 years from its weekly series. Part-days and part-weeks are left out.',
         'Up or down means a change of 10% or more; a price moving under 5% is \u201cholding\u201d.',
         'A season = the best 13 weeks in a row hold 40% or more of the year\u2019s sales (some lift from 31%; an even year would be 25%).',

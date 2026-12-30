@@ -4155,3 +4155,26 @@ product with the real order; you process the given order numbers and rows".
   book row through the returns bridge's `rowset` (`only_blank`, guarded by the eBay order number). It refuses an order AliExpress does not show as paid.
 - **Shadow proven:** the clock ran round 2 at 01:00:31 UTC by itself.
 - **Tests:** `aliorder-test.js` 219 of 219 (9 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 03:38 UTC · PC · Hunting: finished products, day by day; three links; own link; Reject; Terapeak's daily limit
+
+- **Owner, 30 Dec:** the photo check stopped, find out why; Demand and The seller under "What each price leaves"; every Claude tab closed when its purpose is
+  complete; confirm Terapeak, and a WhatsApp message to him when it cannot be read; one crisp box for what the graphs say; a box for his own AliExpress link;
+  the decision graphs for him alone; a date selection with a line between the days; Reject that does not come back; a finished product is not read daily.
+  Then: never look at the same picture again, three AliExpress links are enough, 300 to 500 finished products a day with the fewest calls.
+- **Why the photo check stopped:** its daily test took the five newest pairs people had judged, and all four on record were one plastic key tag a person
+  refused although the photos show the same tag. Now 12 pairs of 12 different listings; one listing alone cannot fail it (hi_eye.py on the office PC, not in git).
+- **Photo check 2.0 (hi_eye.py):** by listing (`hiEyeQueue {by: 'listing'}`, `hiEyeListings`): 40 a run, up to four look-alikes on one picture, only where a match
+  would pay, each looked at once (`undecided` marks `asked_at`), "same" only when two separate looks agree. Known pairs: 25, none wrongly the same.
+- **Finished products:** `hiFinish` every fifth minute, `hi_candidates.done_at` and `links_at`; the day's number `hiDoneSet` (450); one product is finished once
+  (the same proven supplier behind another listing is a twin). `hiDone`, `hiBoard mode 'done'` and `day`. The page opens on them. `HI_LINKS_MAX` 3,
+  `HI_REREAD_H` 72 (24 before), a photo is never searched twice, delivery is asked only of confirmed suppliers.
+- **Own link:** `hiOwnLink` (source `own-link`, first in every order). **Reject:** `hiReject` ends the listing and the others with the same proven supplier; `unreject`.
+- **Terapeak:** closed since 00:51 UK by eBay's own daily limit ("Daily limit exceeded", about 2,000 requests a sign-in, day from 08:00 UK): the night's reading used
+  it up. One merged request a period, requests counted (`tp:req:<day>`), the background stops at 1,500, no job handed out while closed (`tp:limit`), the
+  closed state named on the page. The reader restarted every ten minutes and left a tab each time: it now opens a tab only for a job and closes it after.
+  WhatsApp message to the owner from the office PC (`wa_alert.py`, once an outage; the number is on that PC only).
+- **Page:** `hbSays` replaces the yellow conclusion box; `hiNoGraphs`: the decision graphs only for the owner on Hunting and Product Hunt (Marketing strategy and
+  Local Hunting as before).
+- **Schema:** `ADTOOL_SCHEMA_VERSION` 2026-12-30.1, step from 2026-12-29.1 (`HI_DONE_DDL`). No cron change. The macOS-only engine test suite was not run here; its pins
+  touched by this change were moved and three tests added; the new functions were run offline against a copy of the tables.

@@ -7491,7 +7491,7 @@ function run(argv) {
       laneB.indexOf("if (was && was.at && Date.now() - Date.parse(was.at) < 6 * 3600000) return false;") >= 0 &&
       laneB.indexOf("await hiMetaSet(env, 'lane:ali:robot', live ? was.v : now);") >= 0 &&
       src.indexOf("if (p.claim) await haLaneBeat(ctx.env, kind || 'ali');") >= 0 &&
-      src.indexOf("AND (email = 'auto' OR created_at > ?4) ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1") >= 0 &&
+      src.indexOf("AND (email = 'auto' OR created_at > ?4)\" + (tpr && !tpr.bg_ok ? \" AND (email != 'auto' OR draft_title = 'h')\" : '') + \" ORDER BY CASE WHEN email = 'auto' THEN 1 ELSE 0 END, id DESC LIMIT ?1") >= 0 &&
       src.indexOf("robot_hold: robotHold, lanes };") >= 0 &&
       src.indexOf("if (fresh && lanes.tp.off && !tp && row.keyword) await haLaneRing(ctx.env, 'tp', lanes.tp);") >= 0 &&
       src.indexOf("if (p.partial && p.status !== 'robot' && /robot|captcha|human check/i.test(String(p.note || ''))) {") >= 0 &&
@@ -7686,7 +7686,7 @@ function run(argv) {
     const sup = (() => { const i = src.indexOf('function hiSupplierFor(c, fleet, ctxN, readerCands) {'); return i >= 0 ? src.slice(i, src.indexOf('\n}', i)) : ''; })();
     t('hunting suppliers: both lanes file through one gate that refuses a page found by words whose title disagrees, the board and the panel read their readings through hiReadings, and the search in words ranks the cards by their agreement with the words searched for, never by sold alone',
       file.indexOf('const ok = ok0.filter(c => byPic(c) || (own && hiAgree(own.title, c.title) >= HI_TITLE_BAR));') >= 0 && file.indexOf('dropped: ok0.length - ok.length') >= 0 &&
-      (src.match(/hiFileSupplierCands\(/g) || []).length === 3 &&
+      (src.match(/hiFileSupplierCands\(/g) || []).length === 6 &&   /* 30 Dec: the finishing round and a person's own link file through it too */
       sup.indexOf('const rows = hiReadings(readerCands, c.title);') >= 0 && sup.indexOf('if (out.reader.length) out.match = out.reader[0].match;') >= 0 &&
       src.indexOf('const readerM = hiReadings(reader, c.title).sort(') >= 0 && (src.match(/hiMatchOf\(/g) || []).length === 3 &&
       scan.indexOf("get('SearchText')") >= 0 && scan.indexOf('if (c.ag >= 0.4) rel.push(c);') >= 0 && scan.indexOf('top: rel.slice(0, 8)') >= 0 && scan.indexOf('top: cards.slice(0, 8)') < 0 &&
@@ -10766,7 +10766,8 @@ function run(argv) {
     const one = (() => { const a = src.indexOf('async function hiApiOne('); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
     const now = (() => { const a = src.indexOf('async function hiSupNow('); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
     const rnd = (() => { const a = src.indexOf('async function hiApiRound('); return a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); })();
-    return marks === 5 && (run.match(/\{ fg: true \}/g) || []).length === 2 && /haSupFind\(ctx\.env, img, '', null, \{ fg: true \}\)/.test(sup) && /await aeFront\(env, AE_FRONT_S\);/.test(run) && /await aeFront\(env, 0\)/.test(run) &&
+    /* 30 Dec: and a person's own supplier link (hiOwnLink), its reading and the search for two more sellers from it */
+    return marks === 7 && (run.match(/\{ fg: true \}/g) || []).length === 2 && /haSupFind\(ctx\.env, img, '', null, \{ fg: true \}\)/.test(sup) && /await aeFront\(env, AE_FRONT_S\);/.test(run) && /await aeFront\(env, 0\)/.test(run) &&
       /if \(pid\) await aeFront\(ctx\.env, AE_FRONT_S\);/.test(src) && /if \(opt\.fg\) aeFg\(a\);/.test(src) &&
       /const fg = !!\(opt && opt\.fg\);/.test(one) && /haSupFind\(env, it\.image, '', null, fg \? \{ fg: true \} : null\)/.test(one) &&
       /await aeFront\(env, AE_FRONT_S\);\s+try \{ ok = await hiApiOne\(env, a, \{ item_id: id, title: c\.title, image: c\.image \}, out, \{ fg: true \}\); \} finally \{ await aeFront\(env, 0\); HOTMEM\.delete\(mk\); \}/.test(now) &&
@@ -10802,6 +10803,20 @@ function run(argv) {
     const i = f.indexOf('if (opt.fg && same.filter(f => !f.why).length < 2) {'), blk = i < 0 ? '' : f.slice(i, i + 900);
     return i > 0 && /like\.slice\(0, 3\)\.map\(async \(f, i\) => \{/.test(blk) && /if \(!g\.at\) \{ const r = await aeRead\(env, f\.pid, \{ a, ship: false \}\); if \(!r\.exists\) return;/.test(blk) &&
       /if \(g\.not_asked\) g = await aeShipTo\(env, g, a\);/.test(blk) && /like\[i\] = Object\.assign\(\{\}, g, \{ why: haSupWhy\(g, ref\) \}\);/.test(blk) && /by: ''/.test(blk);
+  })(), null);
+  /* 30 Dec 2026 (owner: "stop reading the same pictures; three links are enough; 300 to 500 finished products a day; a
+     Reject that does not come back; the graphs for me only"; and Terapeak closed by eBay's daily limit at 00:51) */
+  t('finished products: three links at most, the day\'s number has a ceiling, a rejected product and the other sellers of it are ended for good, and the hourly clean-up never deletes a rejected row (real source)', (() => {
+    const rj = src.slice(src.indexOf('async function hiReject('), src.indexOf('\n}\n', src.indexOf('async function hiReject(')));
+    return /const HI_LINKS_MAX = 3;/.test(src) && /const HI_DONE_TARGET = 450[,;]/.test(src) && /const HI_REREAD_H = 72;/.test(src) && rj.indexOf("'reject:'") > 0 && rj.indexOf("status = 'ended'") > 0 &&
+      src.indexOf("COALESCE(status_by, '') NOT LIKE 'reject:%' AND last_seen < ?1") > 0 && src.indexOf('\n  hiOwnLink: {') > 0 && src.indexOf('\n  hiDoneSet: {') > 0 && src.indexOf('\n  hiDone: {') > 0;
+  })(), null);
+  t('decision graphs: drawn for the owner alone on the two hunting pages (real source)', (() => {
+    const f = src.slice(src.indexOf('function hiNoGraphs('), src.indexOf('function hiNoGraphs(') + 400);
+    return /user && user\.super|user\.super/.test(f) && (src.match(/hiNoGraphs\(/g) || []).length >= 3;
+  })(), null);
+  t('Terapeak: the background stops at 1,500 requests of eBay\'s day, no job is handed out while eBay has it closed, and the closed state is named as the daily limit (real source)', (() => {
+    return /const HI_TP_BG = 1500;/.test(src) && src.indexOf('if (tpr && tpr.until) return { jobs: [], limit: tpr.until };') > 0 && src.indexOf("if (state === 'limit') {") > 0 && src.indexOf('its number of reads a day is used up') > 0;
   })(), null);
   t('photo check queue: the pairs the checker holds as undecided are left out before the count (real source)',
     /const held = r => skipK\[r\.item_id \+ '\|' \+ r\.pid\] === 1, hiRows = rows\.filter\(r => !held\(r\) && \(!p\.pay_only \|\| r\.cls <= 1\)\);/.test(src) &&
