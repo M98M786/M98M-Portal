@@ -4106,3 +4106,16 @@ product with the real order; you process the given order numbers and rows".
   `aeOrdCity` = county, else town, else AliExpress's "Other" with town and county in the second line, else a stop. Door verb `places {like, force, raw}`.
   The answer's shape was not known when this was written: `aePlacesShape` walks whatever comes; an empty reading leaves orders as before.
 - **Tests:** `aliorder-test.js` 180 of 180 (11 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 01:15 UTC · PC · AliExpress orders: any doubt to the team, the audit, and the city list as it really is
+
+- **Owner, 30 Dec:** the 20 orders were a test of the system and are not paid; check addresses and variations of what was placed; any doubt about a
+  variation goes to the team; later the orders are to be paid straight after placing.
+- **AliExpress's list read (00:10 UTC):** three steps, nation > CITY > TOWN, sent as a text inside the answer; England 1,222 names, Scotland 325, Wales 203,
+  Northern Ireland 65. Only a CITY name passes as the city; "Other" exists in all four nations. The first parser had laid cities and towns flat.
+- **Changed:** `aePlacesShape` keeps `[[city, town...]]` (a flat list from the first hour is read as no list); `aeOrdCity` = said, county, the one city the
+  town lies in, the town where it is a city, Other, else a stop. `close: true` is gone: `check` is never ordered by a batch. New doubt: the buyer chose
+  on eBay and the supplier has one option under other words (`picked: 'one'`). A part every option carries the same ("China Mainland") is left out of the
+  word comparison. `ae_map` entries carry `how` (placed or taught).
+- **Added:** door verb `audit {orders}` and `scripts/aedoor.js audit`: sent address and option beside eBay now and AliExpress now, by plain comparison.
+- **Tests:** `aliorder-test.js` 195 of 195 (15 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
