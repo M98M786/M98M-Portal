@@ -4131,3 +4131,18 @@ product with the real order; you process the given order numbers and rows".
 - **Added:** door verb `recheck {days, max, skip, account}` and `scripts/aedoor.js recheck`: a report only (verdicts leave, again, late, wait, unpaid,
   shipped, done, unread). It reads `orders` (bought, no tracking) and `aliexpress.trade.ds.order.get` with every connected account.
 - **Tests:** `aliorder-test.js` 199 of 199 (4 new, written first). No schema or cron change. The macOS-only engine test suite was not run here.
+
+## 2026-12-30 02:20 UTC · PC · AliExpress orders: the standing shadow
+
+- **Owner, 30 Dec:** "all cards are in the system, now complete your system development and put it under shadow."
+- **Added:** `aeShadowRound` in the ten-minute slot (after `aeFillRound`): the open orders of `todo`, six a round that were not read in the last hour, planned
+  through `aeOrdBatch` WITHOUT place, the finding kept in `engine_config.ae_shadow`. A reading lost to AliExpress's call limit is no finding and is read
+  again. Door verbs `shadow_status`, `shadow_round`, `shadow_switch {on}`; `scripts/aedoor.js status`. The round holds no placing call (a test reads its text).
+- **Not built, said to the owner:** buying again from the recheck (a paid order with no tracking would be paid twice), the supplier search for an unclear
+  variation, the WhatsApp approval message, paying. The first recheck met what was expected: the team's orders carry another AliExpress account's
+  numbers, which the one connected account cannot read.
+- **Tests:** `aliorder-test.js` 209 of 209 (10 new, written first). No schema change; one job joins an existing cron slot (no cron string changed).
+  The macOS-only engine test suite was not run here.
+- **First recheck reading (00:48 to 00:55 UTC, the orders of 23 to 25 Dec, stopped by hand at 390 of them):** order numbers of five AliExpress accounts
+  (endings 0195: 175, 7629: 90, 8287: 47, 1788: 41, 1758: 37); only the one ending 8287 is connected. Of its 47, 46 were already SENT by AliExpress with no
+  tracking in the book: "no tracking in the book" is not "not sent". The recheck now asks an account that is not connected once a call, not for every order.

@@ -257,7 +257,7 @@ function cronMap() {
        slot above for some hours that day, which that slot's own test forbids). Every minute but :43, the roll-up
        catch-up's minute, which the map keeps free of every other slot. How many listings a minute: hiApiPace. */
     '0-42,44-59 * * * *': [hiApiRound],
-    '9-59/10 * * * *': [supFill, aeFillRound],   /* 28 Dec: up to three supplier links for every active listing */
+    '9-59/10 * * * *': [supFill, aeFillRound, aeShadowRound],   /* 28 Dec: up to three supplier links for every active listing */
     /* The price pulse keeps a clock, not a workload: most ticks it reads one bounded SELECT and
        stamps nothing. It still gets an invocation of its own because it is the job built to one day
        write to eBay — prices and campaign membership both — and the law of this map is that such a
@@ -2652,16 +2652,20 @@ async function aeOrdRecheck(env, p) {
   const q = "SELECT o.order_id, o.account, o.created_at, o.status, o.cancel_state, o.ali_order FROM orders o WHERE o.created_at >= ?1 AND COALESCE(o.status, '') != 'NOT_FOUND' AND COALESCE(o.ali_order, '') != '' AND COALESCE(o.tracking, '') = ''" +
     (account ? ' AND o.account = ?4' : '') + ' ORDER BY o.created_at ASC LIMIT ?2 OFFSET ?3';
   const since = new Date(Date.now() - days * 86400000).toISOString(), st = env.DB.prepare(q), rows = (await (account ? st.bind(since, max, skip, account) : st.bind(since, max, skip)).all()).results || [];
-  const accts = (await aeAccounts(env)).filter(x => Number(x.refresh_to) > Date.now());
+  /* an AliExpress order number ends in four digits of the account that bought it. An ending no connected account answered for once
+     is not asked for again in this call (the first reading of 30 Dec: five accounts buy, one is connected) */
+  const accts = (await aeAccounts(env)).filter(x => Number(x.refresh_to) > Date.now()), none = {}, endings = {};
   const orders = await aeSome(rows, 2, async r => {
     const age = Math.floor((Date.now() - Date.parse(r.created_at)) / 86400000), no = (String(r.ali_order || '').match(/\d{15,20}/) || [''])[0];
     const out = { order_id: String(r.order_id), account: String(r.account || ''), day: String(r.created_at || '').slice(0, 10), days: age, ali: no, status: '', end: '', verdict: '', why: '' };
     const set = (v, why) => { out.verdict = v; out.why = why; return out; };
     if (String(r.status || '') === 'CANCELLED' || (r.cancel_state && String(r.cancel_state) !== 'NONE_REQUESTED')) return set('leave', 'eBay: ' + (String(r.status || '') === 'CANCELLED' ? 'cancelled' : 'cancellation ' + r.cancel_state));
     if (!no) return set('unread', 'the book holds no AliExpress order number');
-    let read = null;
-    for (const a of accts) { try { const x = aeOrdRead(no, aeInner(await aeCall(env, 'aliexpress.trade.ds.order.get', { single_order_query: JSON.stringify({ order_id: Number(no) }) }, a))); if (x.status) { read = x; break; } } catch (e) { /* another account's order, or AliExpress is resting: unread */ } }
-    if (!read) return set('unread', 'no connected AliExpress account holds this order');
+    const end4 = no.slice(-4); endings[end4] = (endings[end4] || 0) + 1;
+    if (none[end4]) return set('unread', 'bought on an AliExpress account that is not connected (order numbers ending ' + end4 + ')');
+    let read = null, lost = false;
+    for (const a of accts) { try { const x = aeOrdRead(no, aeInner(await aeCall(env, 'aliexpress.trade.ds.order.get', { single_order_query: JSON.stringify({ order_id: Number(no) }) }, a))); if (x.status) { read = x; break; } } catch (e) { if (/ban|frequency|limit|resting|timeout/i.test(String((e && e.message) || e))) lost = true; } }
+    if (!read) { if (!lost) none[end4] = true; return set('unread', lost ? 'AliExpress did not answer: read it again' : 'bought on an AliExpress account that is not connected (order numbers ending ' + end4 + ')'); }
     out.status = read.status; out.end = read.end;
     if (/FINISH|CLOSE|CANCEL/i.test(read.status)) return /cancel|time_?out|expire|not_?pay|unpaid|close/i.test(read.end) || /IN_CANCEL|CLOSE/i.test(read.status) ? set('again', 'AliExpress ended it' + (read.end ? ': ' + read.end : '')) : set('done', 'finished on AliExpress');
     if (/PLACE_ORDER_SUCCESS/i.test(read.status)) return set('unpaid', 'placed, not paid' + (read.pay_by ? ' (' + read.pay_by + ')' : ''));
@@ -2669,7 +2673,7 @@ async function aeOrdRecheck(env, p) {
     return age >= AE_RECHECK.late ? set('late', age + ' days, paid, not sent, no tracking') : set('wait', age + ' days, paid, not sent yet');
   });
   const count = {}; for (const o of orders) count[o.verdict] = (count[o.verdict] || 0) + 1;
-  return { n: orders.length, more: rows.length === max, skip, since, accounts: accts.length, count, orders };
+  return { n: orders.length, more: rows.length === max, skip, since, accounts: accts.length, count, endings, orders };
 }
 /* the orders the books call unbought, oldest first, each with what the door has done to it so far. Reading only: it is the list a
    batch is fed from, so "all the day's orders" needs no browser and no person to type numbers. No buyer's name or address. */
@@ -2686,6 +2690,46 @@ async function aeOrdTodo(env, p) {
       ebay: [r.status, r.payment_status, r.cancel_state].filter(Boolean).join(' / '), state: !rec ? 'new' : rec.state === 'planned' && !fresh ? 'new' : rec.state, ali: (rec && rec.ids) || [] };
   });
   return { n: orders.length, open: orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0).length, since, orders };
+}
+/* ---- the standing shadow (30 Dec 2026, owner: "complete your system development and put it under shadow") ----
+   Every ten minutes the clock takes the open orders of the books (the same list as todo), plans up to six that it has not read in
+   the last hour, and keeps what it found: ready with its total, an option for the team, or the reason a person is needed. It is the
+   whole agent except the last step. THE ROUND CANNOT ORDER: it asks the batch for plans only and holds no other call. Going live is a
+   later change the owner asks for, not a switch in here. engine_config 'ae_shadow': order numbers, sums and reasons; no buyer. */
+const AE_SHADOW = { n: 6, again_ms: 3600000, days: 2, keep: 400 };
+async function aeShadowGet(env) {
+  const r = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_shadow').first(); let o = {}; try { o = JSON.parse((r && r.v) || '{}') || {}; } catch (e) { o = {}; }
+  return { off: o.off === true, at: String(o.at || ''), rounds: Number(o.rounds) || 0, open: Number(o.open) || 0, seen: o.seen && typeof o.seen === 'object' ? o.seen : {} };
+}
+async function aeShadowRound(env, opt) {
+  const st = await aeShadowGet(env); if (st.off && !(opt && opt.hand === true)) return { off: true };
+  const t = await aeOrdTodo(env, { days: AE_SHADOW.days, max: 200 }), open = t.orders.filter(o => ['new', 'planned', 'refused', 'ended'].indexOf(o.state) >= 0), now = Date.now(), got = {};
+  const due = open.filter(o => !st.seen[o.order_id] || !(now - Date.parse(st.seen[o.order_id].at) < AE_SHADOW.again_ms)).slice(0, AE_SHADOW.n);
+  if (due.length) {
+    let B = null; try { B = await aeOrdBatch(env, { orders: due.map(o => o.order_id) }, 'shadow'); } catch (e) { B = null; }
+    for (const r of (B && B.orders) || []) {
+      const why = (r.stops || []).join('; ') || r.err || r.say || '', pl = r.plan || {}, o = due.find(x => x.order_id === r.order_id) || {};
+      /* AliExpress resting the portal is no finding: the order is read again at the next round */
+      if (r.state === 'error' && /ban|frequency|limit|resting/i.test(why)) continue;
+      got[r.order_id] = { at: new Date().toISOString(), made: String(o.at || ''), account: String(pl.account || o.account || ''), row: pl.tab ? pl.tab + ' row ' + pl.row : '', state: r.state === 'planned' ? 'ready' : r.state === 'check' ? 'check' : r.state === 'stopped' ? 'stopped' : 'error',
+        total: pl.sums && r.state === 'planned' ? pl.sums.expect : null, alone: pl.alone === true, opt: String(pl.opt || '').slice(0, 80), why: String(why).slice(0, 240) };
+    }
+  }
+  await aeJsonChange(env, 'ae_shadow', o => { const old = (o && o.seen) || {}, seen = {}; for (const x of open.slice(0, AE_SHADOW.keep)) { const v = got[x.order_id] || old[x.order_id]; if (v) seen[x.order_id] = v; } return { off: !!(o && o.off === true), at: new Date().toISOString(), rounds: (Number(o && o.rounds) || 0) + 1, open: open.length, seen }; });
+  return { open: open.length, planned: Object.keys(got).length };
+}
+async function aeShadowStatus(env) {
+  const st = await aeShadowGet(env), orders = Object.keys(st.seen).map(id => Object.assign({ order_id: id }, st.seen[id])).sort((x, y) => (String(x.made) < String(y.made) ? -1 : String(x.made) > String(y.made) ? 1 : 0)), count = {}, reasons = {};
+  let pounds = 0;
+  for (const o of orders) {
+    count[o.state] = (count[o.state] || 0) + 1; if (o.state === 'ready') { pounds += Number(o.total) || 0; continue; }
+    for (const part of String(o.why || '').split('; ').slice(0, 2)) { const k = part.replace(/£[0-9.]+/g, '£x').replace(/\(.*?\)/g, '').replace(/row \d+/g, 'row').replace(/\d{2}-\d{5}-\d{5}/g, 'the order').replace(/\s+/g, ' ').trim().slice(0, 90); if (k) reasons[k] = (reasons[k] || 0) + 1; }
+  }
+  return { on: !st.off, live: false, at: st.at, rounds: st.rounds, open: st.open, n: orders.length, count, pounds: Math.round(pounds * 100) / 100, reasons, orders };
+}
+async function aeShadowSwitch(env, p, who) {
+  const on = p.on === true; await aeJsonChange(env, 'ae_shadow', o => Object.assign({}, o, { off: !on })); await aeAudit(env, who, 'ALIEXPRESS_SHADOW', '', on ? 'the shadow rounds are on' : 'the shadow rounds are off');
+  return { on };
 }
 async function aeOrdChecks(env, p) {
   const ids = (Array.isArray(p.orders) ? p.orders : []).map(String); if (!ids.length || ids.length > 12) throw new Error('SAY: give orders: 1 to 12 eBay order numbers');
@@ -2730,6 +2774,9 @@ async function aeDoor(env, p) {
   if (what === 'teach') return aeOrdTeach(env, p, who);
   if (what === 'audit') return aeOrdAudit(env, p);
   if (what === 'recheck') return aeOrdRecheck(env, p);
+  if (what === 'shadow_status') return aeShadowStatus(env);
+  if (what === 'shadow_round') return aeShadowRound(env, { hand: true });
+  if (what === 'shadow_switch') return aeShadowSwitch(env, p, who);
   if (what === 'places') {
     const a = await aeFillAcct(env, p.acct), pl = (await aePlaces(env, a, p.force === true)) || {}, like = aePlaceKey(p.like), out = { n: {}, sample: {} };
     const row = await env.DB.prepare('SELECT v FROM engine_config WHERE k = ?1').bind('ae_gb').first(); let c = {}; try { c = JSON.parse((row && row.v) || '{}') || {}; } catch (e) { c = {}; }
@@ -2750,7 +2797,7 @@ async function aeDoor(env, p) {
   if (what === 'fill_status') return aeFillStatus(env);
   if (what === 'fill_round') return aeFillRound(env, { n: p.n, acct: p.acct });
   if (what === 'read') { const t = await aeTest(env, { product: p.product }); return { product: t.product, delivery: t.delivery, notes: t.notes }; }
-  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, audit, recheck, todo, teach, places; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
+  throw new Error('SAY: the order door takes do: plan, place, check, settle or read; batch, checks, audit, recheck, todo, teach, places; shadow_status, shadow_round, shadow_switch; fill_add, fill_list, fill_drop, find, fill_words, fill_status, fill_round');
 }
 
 /* hourly, and normally one small read: an access token close to its end is renewed; an authorisation close to its end, or a

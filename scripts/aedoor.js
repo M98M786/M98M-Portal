@@ -18,6 +18,9 @@
                                                              AliExpress holds: leave (cancellation on eBay), again (AliExpress ended it),
                                                              late (paid, 3 days, no tracking), unread... A report: orders and cancels nothing.
                                                              Prints again, late and leave; --all prints every order
+   node scripts/aedoor.js status [--all]                     the STANDING shadow: what the engine itself found at its rounds (every ten
+                                                             minutes, six orders a round): ready with totals, options for the team, and
+                                                             the reasons a person is needed. --all prints every order
    node scripts/aedoor.js checks <eBay order> ...            which AliExpress number is the customer's, and whether it may be paid
    node scripts/aedoor.js fill <product> ...                 reads cars and keeps the right kind in the pool;  pool  shows it
    The key opens the Engine's aeDoor action and nothing else. The customer's address is not printed unless --full is given. */
@@ -69,6 +72,15 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     console.log('ready ' + sum.ready + ', placed ' + sum.placed + ', option for the team ' + sum.check + ', needs a person ' + sum.stopped + ', other ' + sum.other + ' | customers\' orders together £' + sum.pounds.toFixed(2));
     return;
   }
+  if (cmd === 'status') {
+    const j = await send({ do: 'shadow_status' }); if (!j || !j.ok) { console.log(JSON.stringify(j)); process.exitCode = 1; return; }
+    const d = j.data, c = d.count || {};
+    console.log('shadow rounds: ' + (d.on ? 'ON' : 'OFF') + ' | placing by itself: ' + (d.live ? 'ON' : 'off') + ' | last round ' + d.at + ' (round ' + d.rounds + ') | open in the books ' + d.open + ', read so far ' + d.n);
+    console.log('ready ' + (c.ready || 0) + ' (customers\' orders together £' + Number(d.pounds || 0).toFixed(2) + '), option for the team ' + (c.check || 0) + ', needs a person ' + (c.stopped || 0) + ', other ' + (c.error || 0));
+    for (const k of Object.keys(d.reasons || {}).sort((x, y) => d.reasons[y] - d.reasons[x])) console.log('  ' + d.reasons[k] + ' x ' + k);
+    for (const o of d.orders) if (process.argv.includes('--all') || o.state === 'ready') console.log([o.order_id, o.account, o.row, o.state.toUpperCase(), o.total === null ? '' : '£' + Number(o.total).toFixed(2), o.alone ? 'alone' : '', o.opt, o.why].join(' | '));
+    return;
+  }
   if (cmd === 'recheck') {
     const opt = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; }, all = process.argv.includes('--all'), count = {}, per = {};
     let skip = 0, n = 0, accounts = 0;
@@ -116,5 +128,5 @@ const portions = async (list, n, make) => { let bad = 0; for (let i = 0; i < lis
     const j = await send(payload);
     console.log(JSON.stringify(flag === '--full' ? j : quiet(j))); process.exitCode = j && j.ok ? 0 : 1; return;
   }
-  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | audit <orders> | recheck [--days n] [--account a] [--all] | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
+  console.error('use: newkey | hash | call \'<json>\' [--full] | batch [--place] <orders> | shadow [--days n] [--account a] [--place] | status [--all] | audit <orders> | recheck [--days n] [--account a] [--all] | teach <order> <sku_id> | checks <orders> | fill <products> | pool'); process.exit(2);
 })().catch(e => { console.error(String((e && e.message) || e)); process.exit(1); });
