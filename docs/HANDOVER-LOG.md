@@ -4499,3 +4499,21 @@ with me on a central management overlook".
 - **Report 1 (market trend) interim:** market copy for 27 of 475 tonight; 400 queued for the night pre-read; 85 flagged by our own
   4-week trend (SEASONAL: Nov peak vs post-Christmas — stated on the report) and, where held, Terapeak yoy13/outlook/stage and the
   competitor's delivered price. Part one 31 Dec 13:07 PKT, full report 2 Jan (self-scheduled).
+
+## 2026-12-30 23:00 UTC · WINDOWS · Listing studio: details in closed boxes, nothing of the background for listers, no picture twice (owner, 30 Dec)
+
+- **Owner (with a screenshot of the Team tab's feed):** so many details; wrap all of it up, extra information goes into boxes that open; and
+  listers are shown no information of this kind at all. Earlier the same evening, to my question: drop a built picture that looks the same as
+  one the listing already has ("go").
+- **Page (`frontend/view-listStudio.js`):** `fold(k, title, inner)` = a closed box with a name, and `draw()` re-opens what was open (the page
+  redraws every few seconds). `line()` = one short line of a trace, its note behind "Details"; a background actor (the office PC, the
+  background, Claude, the portal) is named inside the box only. The Team tab's feed and a file's trace are one closed box each; refused
+  pictures, unread parts, a failed reading and Claude's use keep their reasons in boxes.
+- **Engine (`lsTeamFace`, `lsDeskOf`):** a lister's answer carries no log, no `facts.missing`, no refused picture of the portal's own, and
+  `read_no` / `ai_no` only as a plain mark. Before this a lister's file showed "What happened to this file" with the readings and their eBay calls.
+- **No picture twice:** `lsPicJob` sends the listing's built pictures (`built`); writer v1.5 `doubled()` compares the new one with them by the
+  same pixel measure as the other sellers' (`alike() == 'same'`) before Claude's look check and keeps none that is the same. `lsAutoPicPlan`:
+  the soft backdrop from another clean whole-product photo than the white one, or not planned. Measured on the two doubled pairs: 3 and 2 of
+  64 fingerprint bits apart, ground 9 and 7 of 255 apart.
+- **Checks:** `team-test.mjs` 42, `pics-test.mjs` 31, `cut\double-test.py` 8, and `view-smoke.mjs` (new): the real page code fed what the real
+  engine code sends, once as Management and once as a lister, 11 checks. That dry run is the answer to the Team-tab fault of 20:38 UTC.

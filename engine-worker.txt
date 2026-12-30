@@ -44830,7 +44830,9 @@ function lsAutoPicPlan(F, lib) {
   if (det) add('close', det, (det.say || 'the detail') + '. Only the product inside the crop: no text, label, arrow or callout line');
   if ((a.opts || []).filter(o => o.img).length >= 2) add('set', whole, '');
   if (lib && lib.url) add('scene', whole, '', lib.url);
-  add('soft', whole, '');
+  /* measured 30 Dec on two listings: the same photo on a soft backdrop came out as the white picture again (the same framing,
+     a ground a shade darker). So the soft backdrop is built from ANOTHER clean photo of the whole product, or not at all. */
+  add('soft', src.filter(p => !mess(p) && !p.bad && p.u !== whole.u && (p.role === 'main' || p.role === 'option'))[0], '');
   return out.slice(0, LS_AUTOPIC_N);
 }
 async function lsAutoPics(env, id, who, now) {
@@ -44856,7 +44858,9 @@ async function lsPicJob(env) {
   const r = await env.DB.prepare("SELECT * FROM ls_pics WHERE state = 'wait' OR (state = 'busy' AND at < ?1) ORDER BY CASE WHEN by_who = 'the portal' THEN 1 ELSE 0 END, id LIMIT 1").bind(old).first(); if (!r) return null;
   const t = await env.DB.prepare("UPDATE ls_pics SET state = 'busy', tries = tries + 1, at = ?2 WHERE id = ?1 AND state = ?3 AND at = ?4").bind(r.id, lsNow(), r.state, r.at).run(); if (!(t && t.meta && t.meta.changes)) return null;
   const F = await lsGet(env, r.file_id), a = F.facts.ali || {};
-  return { pic: r.id, kind: r.kind, auto: r.by_who === 'the portal' ? 1 : 0, what: LS_MAKE[r.kind] || '', ask: r.ask, src: r.src, back: r.back, title: a.title || F.row.title, opts: (a.opts || []).filter(o => o.img).slice(0, 12).map(o => ({ n: o.name, u: o.img })), facts: (a.props || []).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1500) };
+  /* the pictures this listing already has built: the office PC keeps no new one that came out the same as one of them */
+  const built = ((await env.DB.prepare("SELECT url FROM ls_pics WHERE file_id = ?1 AND state = 'done' AND url <> '' AND id <> ?2 ORDER BY id DESC LIMIT 12").bind(r.file_id, r.id).all().catch(() => null)) || {}).results || [];
+  return { pic: r.id, kind: r.kind, auto: r.by_who === 'the portal' ? 1 : 0, what: LS_MAKE[r.kind] || '', ask: r.ask, src: r.src, back: r.back, built: built.map(x => x.url), title: a.title || F.row.title, opts: (a.opts || []).filter(o => o.img).slice(0, 12).map(o => ({ n: o.name, u: o.img })), facts: (a.props || []).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1500) };
 }
 /* THE COMPARISON WITH OTHER SELLERS' PICTURES (owner, 30 Dec: "a completely unique picture, relating to nobody's in any
    context"). No Claude and no cost: the office PC opens our pictures and the others' and compares the pixels (the same
@@ -44985,7 +44989,7 @@ async function lsTeamRows(env, me) {
 async function lsDeskOf(env, me, as) {
   await lsSchema(env); me = String(me || '').toLowerCase().slice(0, 80);
   const [rows, ai, seen, u] = await Promise.all([lsTeamRows(env, me), hiMetaGet(env, 'ls:staffai'), hiMetaGet(env, 'ls:writer'), env.DB.prepare('SELECT name, role FROM users WHERE email = ?1').bind(me).first().catch(() => null)]);
-  return { team: 1, as: as ? me : '', who: { name: lsS((u && u.name) || me.split('@')[0], 60), role: (u && u.role) || '' }, files: rows, accounts: [...new Set(rows.map(r => r.account).filter(Boolean))].sort(), staffai: !!(ai && ai.v === 'on'), writer: seen ? { at: seen.at } : null, now: lsNow() };
+  return { team: 1, as: as ? me : '', who: { name: lsS((u && u.name) || me.split('@')[0], 60), role: (u && u.role) || '' }, files: rows.map(r => Object.assign({}, r, { read_no: r.read_no ? 'not prepared' : '', ai_no: r.ai_no ? 'no answer' : '' })), accounts: [...new Set(rows.map(r => r.account).filter(Boolean))].sort(), staffai: !!(ai && ai.v === 'on'), writer: seen ? { at: seen.at } : null, now: lsNow() };
 }
 /* a sent listing that has no file yet (sent before the studio was open to the team) gets one at the lister's press */
 async function lsTake(env, p, w) {
@@ -44997,8 +45001,13 @@ async function lsTake(env, p, w) {
 }
 /* what a lister is sent of a file: no cost of Claude, and other people's addresses shortened */
 function lsTeamFace(face) {
-  face.team = 1; face.file = Object.assign({}, face.file, { ai_usd: 0, ai_runs: 0, ai_secs: 0, by_who: '', seen_by: '', ed_by: '', sub_by: '' });
-  face.log = (face.log || []).map(l => Object.assign({}, l, { who: String(l.who || '').split('@')[0] }));
+  /* owner, 30 Dec 2026: "no information of this kind is shown to the listers, of any kind". What the background did (the
+     readings and their eBay calls, what could not be read and why, what Claude or the office PC refused, the file's trace)
+     is Management's: it does not leave the Engine for a lister. A lister's own picture request keeps its answer. */
+  face.team = 1; face.file = Object.assign({}, face.file, { ai_usd: 0, ai_runs: 0, ai_secs: 0, by_who: '', seen_by: '', ed_by: '', sub_by: '', read_no: face.file.read_no ? 'not prepared' : '', ai_no: face.file.ai_no ? 'no answer' : '' });
+  face.log = [];
+  if (face.facts && face.facts.missing) face.facts = Object.assign({}, face.facts, { missing: [] });
+  if (Array.isArray(face.made)) face.made = face.made.filter(r => !(r.by_who === 'the portal' && r.state === 'fail'));
   return face;
 }
 async function lsFaceFor(env, face, w, as) {
