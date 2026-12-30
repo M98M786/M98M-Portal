@@ -4268,3 +4268,18 @@ product with the real order; you process the given order numbers and rows".
 - **Also:** `PG_PAGES` line, `ENGINE_ACTIONS`, the All instructions entry (`profitAds`, and a line on Price revision, Ads command centre and Peak), `ADS_MERGED_FILES`.
 - **Test:** `node scripts/profitads-test.js` (the gate, the owner's own example: a £6 item at £4 of ads keeps £2 and a £3 item loses £1, a listing in the £2 to £3
   band, and one listing of every kind).
+## 2026-12-30 · MAC · Peak time boxes on the Ads command centre; the slow evening explained and fixed
+
+- **Owner (31 Dec his clock):** Morning / Evening peak time boxes on the Ads command centre; the portal was slow opening and
+  loading today.
+- **Found (CF analytics + the slow markers):** D1 p90 under 5 ms all day, but page doors at 15–50 s from 18:58 UTC
+  (adtoolListing 49.7 s, adtoolPlan 20.7 s, adtoolPeak/adtoolCommand 19.9 s) and 100M+ rows read an hour from 17:00. The
+  profit-per-order chip (240fedf, 17:21) is on every board row; its scan fired a batch call per 80 rows at once (~30 on a
+  2,400-row board), each on a cold isolate recomputing pagCompute (priceRevisionBoard + three big sums). Also the
+  quarter-hour duplication check rewrote ~1,000 unchanged campaign_ads rows a run.
+- **Fixed:** view-profitAds.js asks one batch at a time and leaves chips far below the fold to the scroll; adtDupCheckRun
+  stamps campaigns.ads_synced_at once per campaign and writes rows only on change.
+- **Built:** `peak_hours` on adsBoard items; `acPeakBand` + tiles peakMorning / peakEvening on the Ads command centre (all-day
+  stretches ≥ 12 h belong to neither). Gate clean against main (1627/1674 vs 1626/1673).
+- **Watch:** the adtoolSlow markers over the next hours; if page doors still exceed 10 s, the next suspect is the hunting
+  robot's ha_jobs poll (4,683 reads of ~1,700 rows in three hours) and the 2-minute sampler's 80,000 inserts.

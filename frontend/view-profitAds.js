@@ -259,6 +259,9 @@
     for (i = 0; i < els.length; i++) {
       el = els[i]; id = el.getAttribute('data-pag-box') || el.getAttribute('data-pag-chip'); c = CACHE[id];
       if (c && now - c.at < TTL) { fill(el, c.d); continue; }
+      /* 30 Dec: a chip far below the fold is not asked for until the page scrolls near it — a 2,400-row board used to fire
+         thirty batch calls at once on open, each landing on a cold engine copy that rebuilt the whole board */
+      if (!el.hasAttribute('data-pag-box')) { var rc = el.getBoundingClientRect(); if (rc.top > (window.innerHeight || 800) * 2.5 || rc.bottom < -(window.innerHeight || 800) * 2.5) { continue; } }
       if (ERR[id] && now - ERR[id].at < ERR_TTL) {
         if (el.hasAttribute('data-pag-box')) { el.setAttribute('data-pag-done', '1'); el.innerHTML = '<div class="pag-box"><div class="pag-hd"><h4>Profit per order after ads</h4></div>The figures could not be read: ' + esc(ERR[id].msg) + '. They are read again on the next look.</div>'; }
         continue;
@@ -266,11 +269,19 @@
       if (el.hasAttribute('data-pag-box') && !el.getAttribute('data-pag-wait')) { el.setAttribute('data-pag-wait', '1'); el.innerHTML = '<div class="pag-box"><div class="pag-hd"><h4>Profit per order after ads</h4><span class="pag-span">reading this listing\u2019s figures\u2026</span></div></div>'; }
       if (!FLY[id] && need.indexOf(id) < 0) { need.push(id); }
     }
-    while (need.length) { ask(need.splice(0, 80)); }
+    while (need.length) { QUEUE.push(need.splice(0, 80)); }
+    pump();
+  }
+  /* 30 Dec: one batch in flight at a time — the first answer fills the engine's memo, every batch after it is a memo read */
+  var QUEUE = [], PUMPING = false;
+  function pump() {
+    if (PUMPING || !QUEUE.length) { return; }
+    PUMPING = true;
+    ask(QUEUE.shift()).then(function () { PUMPING = false; pump(); });
   }
   function ask(ids) {
     ids.forEach(function (id) { FLY[id] = 1; });
-    api('profitAdsItems', { ids: ids }).then(function (r) {
+    return api('profitAdsItems', { ids: ids }).then(function (r) {
       var items = (r && r.items) || {}, now = Date.now();
       SPAN = { from: r.from || '', to: r.to || '', at: r.at || '' };
       ids.forEach(function (id) { delete FLY[id]; delete ERR[id]; CACHE[id] = { d: items[id] || { item_id: id, state: 'not_live', tone: 'none', head: 'Not a live listing', decision: 'This listing is not live on eBay now, so there is nothing to judge.', say: [] }, at: now }; });
@@ -285,6 +296,7 @@
     if (!document.body || start.on) { return; }
     start.on = true;
     try { new MutationObserver(later).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* no observer: pages call PAG.sync themselves */ }
+    window.addEventListener('scroll', later, { passive: true });
     /* a chip opens the full box over the page */
     document.addEventListener('click', function (e) {
       var t = e.target && e.target.closest ? e.target.closest('[data-pag-open]') : null;

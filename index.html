@@ -1131,7 +1131,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261230-1729';
+var BUILD = '20261230-1912';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -3824,6 +3824,22 @@ VIEWS.home = {
     AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n) && acRunning(r); }, sortKey: 'roas_14d', asc: true,
       what: function () { return 'bring back under ' + n + '\u00d7 what they spent on ads over ' + acWinWords() + ' (\u00a33 or more spent)'; } };
   });
+  /* 31 Dec (owner): "a separate option to see the history of Morning peak time and Evening peak time listings — boxes for
+     both, one click shows only those". Membership is the peak list's open rows (the engine puts each row's hours on the
+     item), split as the peak pages split them (the engine's adPeakHomeBand rule); an all-day row (a stretch of 12 hours or
+     more, the new listings' 07-00) belongs to neither box. */
+  function acPeakBand(hours) {
+    var parts = String(hours == null ? '' : hours).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!parts.length) { return ''; }
+    var rs = parts.map(function (p) { var m = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(p); return m ? [Number(m[1]), Number(m[2])] : null; });
+    if (rs.some(function (r) { return !r; })) { return 'mixed'; }
+    if (rs.some(function (r) { var len = r[1] > r[0] ? r[1] - r[0] : (r[1] + 24 - r[0]); return len >= 12; })) { return 'allday'; }
+    if (rs.every(function (r) { return r[0] < 15 && r[1] > r[0] && r[1] <= 15; })) { return 'morning'; }
+    if (rs.every(function (r) { return r[0] >= 15; })) { return 'evening'; }
+    return rs[0][0] >= 15 ? 'evening' : 'morning';
+  }
+  AC_FOCUS.peakMorning = { peak: 'morning', pick: function (r) { return acPeakBand(r.peak_hours) === 'morning'; }, sortKey: 'spend_14d', what: 'are on the Morning peak time list' };
+  AC_FOCUS.peakEvening = { peak: 'evening', pick: function (r) { return acPeakBand(r.peak_hours) === 'evening'; }, sortKey: 'spend_14d', what: 'are on the Evening peak time list' };
   function acUnderRoas(r, n) { var sp = acNum(r.spend_14d) || 0, ro = r.roas_14d; return sp >= 3 && ro != null && Number(ro) < n; }
   /* 20 Dec (owner, PPC Final Rules, Rule 19): the under-ROAS lists carry RUNNING items only — a listing whose
      CPC ad is paused is already stopped and belongs in the box of stops, not in a list of things to act on.
@@ -3835,7 +3851,7 @@ VIEWS.home = {
      if I do not press it, the items come as they are, the simple figures". The boxes under the rows are
      therefore a choice per tile: OFF on the four ROAS tiles until the button is pressed, ON behind the
      Wasting tile as it has been since 20 Nov, and the button turns either the other way. */
-  function acHistCan() { var f = AC_FOCUS[AC.focus]; return !!(f && (AC.focus === 'waste' || f.line)); }
+  function acHistCan() { var f = AC_FOCUS[AC.focus]; return !!(f && (AC.focus === 'waste' || f.line || f.peak)); }
   function acHistOn() {
     var f = AC.focus;
     if (!f || !AC_FOCUS[f]) { return false; }
@@ -4871,6 +4887,11 @@ VIEW_CSS.push(
         var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n) && acRunning(r); }).length;
         return tile('roas' + n, cnt ? 'bad' : '', 'ROAS under ' + n + '\u00d7 \u00b7 ' + esc(acWin(d)), cnt, 'on \u00a33+ of ad spend');
       }).join('');
+      /* 31 Dec (owner): the Morning and Evening peak time boxes — one click shows only those listings, their Product history on the button */
+      var peakTiles = ['peakMorning', 'peakEvening'].map(function (k) {
+        var F = AC_FOCUS[k], cnt = (d.items || []).filter(F.pick).length;
+        return tile(k, cnt ? 'gold' : '', (F.peak === 'morning' ? 'Morning' : 'Evening') + ' peak time listings', cnt, (F.peak === 'morning' ? '09-13' : '17-22') + ' \u00b7 on the peak list and on this board');
+      }).join('');
       /* 27 Nov (owner): "a box with the overall ROAS of all accounts" — today's live figure, the
          sales eBay credits to every ad over every ad's spend; a figure, so no narrowing behind it */
       var roasTile = '';
@@ -4885,7 +4906,7 @@ VIEW_CSS.push(
         tile('clicks', '', 'Clicks today', (c.clicks_today || 0), '') +
         tile('sold', '', 'Sold via ads today', (c.sold_today || 0), '') +
         tile('waste', c.waste_n ? 'bad' : '', 'Wasting £3+ · no order', (c.waste_n || 0), '') +
-        roasTiles +
+        roasTiles + peakTiles +
         tile('neg', '', 'Went negative yesterday · not acted on', '<span id="acNegN">\u2026</span>', '<span id="acNegS"></span>') +
         tile('window', '', 'Spend · ' + esc(acWin(d)), acGBP(c.spend_14d), '') +
       '</div>';
@@ -50671,6 +50692,9 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     for (i = 0; i < els.length; i++) {
       el = els[i]; id = el.getAttribute('data-pag-box') || el.getAttribute('data-pag-chip'); c = CACHE[id];
       if (c && now - c.at < TTL) { fill(el, c.d); continue; }
+      /* 30 Dec: a chip far below the fold is not asked for until the page scrolls near it — a 2,400-row board used to fire
+         thirty batch calls at once on open, each landing on a cold engine copy that rebuilt the whole board */
+      if (!el.hasAttribute('data-pag-box')) { var rc = el.getBoundingClientRect(); if (rc.top > (window.innerHeight || 800) * 2.5 || rc.bottom < -(window.innerHeight || 800) * 2.5) { continue; } }
       if (ERR[id] && now - ERR[id].at < ERR_TTL) {
         if (el.hasAttribute('data-pag-box')) { el.setAttribute('data-pag-done', '1'); el.innerHTML = '<div class="pag-box"><div class="pag-hd"><h4>Profit per order after ads</h4></div>The figures could not be read: ' + esc(ERR[id].msg) + '. They are read again on the next look.</div>'; }
         continue;
@@ -50678,11 +50702,19 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       if (el.hasAttribute('data-pag-box') && !el.getAttribute('data-pag-wait')) { el.setAttribute('data-pag-wait', '1'); el.innerHTML = '<div class="pag-box"><div class="pag-hd"><h4>Profit per order after ads</h4><span class="pag-span">reading this listing\u2019s figures\u2026</span></div></div>'; }
       if (!FLY[id] && need.indexOf(id) < 0) { need.push(id); }
     }
-    while (need.length) { ask(need.splice(0, 80)); }
+    while (need.length) { QUEUE.push(need.splice(0, 80)); }
+    pump();
+  }
+  /* 30 Dec: one batch in flight at a time — the first answer fills the engine's memo, every batch after it is a memo read */
+  var QUEUE = [], PUMPING = false;
+  function pump() {
+    if (PUMPING || !QUEUE.length) { return; }
+    PUMPING = true;
+    ask(QUEUE.shift()).then(function () { PUMPING = false; pump(); });
   }
   function ask(ids) {
     ids.forEach(function (id) { FLY[id] = 1; });
-    api('profitAdsItems', { ids: ids }).then(function (r) {
+    return api('profitAdsItems', { ids: ids }).then(function (r) {
       var items = (r && r.items) || {}, now = Date.now();
       SPAN = { from: r.from || '', to: r.to || '', at: r.at || '' };
       ids.forEach(function (id) { delete FLY[id]; delete ERR[id]; CACHE[id] = { d: items[id] || { item_id: id, state: 'not_live', tone: 'none', head: 'Not a live listing', decision: 'This listing is not live on eBay now, so there is nothing to judge.', say: [] }, at: now }; });
@@ -50697,6 +50729,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (!document.body || start.on) { return; }
     start.on = true;
     try { new MutationObserver(later).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* no observer: pages call PAG.sync themselves */ }
+    window.addEventListener('scroll', later, { passive: true });
     /* a chip opens the full box over the page */
     document.addEventListener('click', function (e) {
       var t = e.target && e.target.closest ? e.target.closest('[data-pag-open]') : null;

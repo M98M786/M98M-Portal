@@ -39,6 +39,22 @@
     AC_FOCUS['roas' + n] = { line: n, pick: function (r) { return acUnderRoas(r, n) && acRunning(r); }, sortKey: 'roas_14d', asc: true,
       what: function () { return 'bring back under ' + n + '\u00d7 what they spent on ads over ' + acWinWords() + ' (\u00a33 or more spent)'; } };
   });
+  /* 31 Dec (owner): "a separate option to see the history of Morning peak time and Evening peak time listings — boxes for
+     both, one click shows only those". Membership is the peak list's open rows (the engine puts each row's hours on the
+     item), split as the peak pages split them (the engine's adPeakHomeBand rule); an all-day row (a stretch of 12 hours or
+     more, the new listings' 07-00) belongs to neither box. */
+  function acPeakBand(hours) {
+    var parts = String(hours == null ? '' : hours).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!parts.length) { return ''; }
+    var rs = parts.map(function (p) { var m = /^(\d{1,2})\s*-\s*(\d{1,2})$/.exec(p); return m ? [Number(m[1]), Number(m[2])] : null; });
+    if (rs.some(function (r) { return !r; })) { return 'mixed'; }
+    if (rs.some(function (r) { var len = r[1] > r[0] ? r[1] - r[0] : (r[1] + 24 - r[0]); return len >= 12; })) { return 'allday'; }
+    if (rs.every(function (r) { return r[0] < 15 && r[1] > r[0] && r[1] <= 15; })) { return 'morning'; }
+    if (rs.every(function (r) { return r[0] >= 15; })) { return 'evening'; }
+    return rs[0][0] >= 15 ? 'evening' : 'morning';
+  }
+  AC_FOCUS.peakMorning = { peak: 'morning', pick: function (r) { return acPeakBand(r.peak_hours) === 'morning'; }, sortKey: 'spend_14d', what: 'are on the Morning peak time list' };
+  AC_FOCUS.peakEvening = { peak: 'evening', pick: function (r) { return acPeakBand(r.peak_hours) === 'evening'; }, sortKey: 'spend_14d', what: 'are on the Evening peak time list' };
   function acUnderRoas(r, n) { var sp = acNum(r.spend_14d) || 0, ro = r.roas_14d; return sp >= 3 && ro != null && Number(ro) < n; }
   /* 20 Dec (owner, PPC Final Rules, Rule 19): the under-ROAS lists carry RUNNING items only — a listing whose
      CPC ad is paused is already stopped and belongs in the box of stops, not in a list of things to act on.
@@ -50,7 +66,7 @@
      if I do not press it, the items come as they are, the simple figures". The boxes under the rows are
      therefore a choice per tile: OFF on the four ROAS tiles until the button is pressed, ON behind the
      Wasting tile as it has been since 20 Nov, and the button turns either the other way. */
-  function acHistCan() { var f = AC_FOCUS[AC.focus]; return !!(f && (AC.focus === 'waste' || f.line)); }
+  function acHistCan() { var f = AC_FOCUS[AC.focus]; return !!(f && (AC.focus === 'waste' || f.line || f.peak)); }
   function acHistOn() {
     var f = AC.focus;
     if (!f || !AC_FOCUS[f]) { return false; }
@@ -1086,6 +1102,11 @@ VIEW_CSS.push(
         var cnt = (d.items || []).filter(function (r) { return r && acUnderRoas(r, n) && acRunning(r); }).length;
         return tile('roas' + n, cnt ? 'bad' : '', 'ROAS under ' + n + '\u00d7 \u00b7 ' + esc(acWin(d)), cnt, 'on \u00a33+ of ad spend');
       }).join('');
+      /* 31 Dec (owner): the Morning and Evening peak time boxes — one click shows only those listings, their Product history on the button */
+      var peakTiles = ['peakMorning', 'peakEvening'].map(function (k) {
+        var F = AC_FOCUS[k], cnt = (d.items || []).filter(F.pick).length;
+        return tile(k, cnt ? 'gold' : '', (F.peak === 'morning' ? 'Morning' : 'Evening') + ' peak time listings', cnt, (F.peak === 'morning' ? '09-13' : '17-22') + ' \u00b7 on the peak list and on this board');
+      }).join('');
       /* 27 Nov (owner): "a box with the overall ROAS of all accounts" — today's live figure, the
          sales eBay credits to every ad over every ad's spend; a figure, so no narrowing behind it */
       var roasTile = '';
@@ -1100,7 +1121,7 @@ VIEW_CSS.push(
         tile('clicks', '', 'Clicks today', (c.clicks_today || 0), '') +
         tile('sold', '', 'Sold via ads today', (c.sold_today || 0), '') +
         tile('waste', c.waste_n ? 'bad' : '', 'Wasting £3+ · no order', (c.waste_n || 0), '') +
-        roasTiles +
+        roasTiles + peakTiles +
         tile('neg', '', 'Went negative yesterday · not acted on', '<span id="acNegN">\u2026</span>', '<span id="acNegS"></span>') +
         tile('window', '', 'Spend · ' + esc(acWin(d)), acGBP(c.spend_14d), '') +
       '</div>';

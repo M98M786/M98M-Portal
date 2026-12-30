@@ -10449,7 +10449,7 @@ function run(argv) {
   t('command centre (19 Dec): the Product history boxes are a choice per tile — off on the ROAS tiles until the bar\'s button is pressed, on behind the Wasting tile as before, the button repaints from the rows in hand, and the box\'s own sentence names the line it was drawn under', (() => {
     const v = readFile('frontend/view-adsCentre.js');
     const choice = /function acHistOn\(\) \{/.test(v) && /return f === 'waste';/.test(v) && /Object\.prototype\.hasOwnProperty\.call\(AC\.hist, f\)/.test(v) &&
-      /function acHistCan\(\) \{ var f = AC_FOCUS\[AC\.focus\]; return !!\(f && \(AC\.focus === 'waste' \|\| f\.line\)\); \}/.test(v) &&
+      /function acHistCan\(\) \{ var f = AC_FOCUS\[AC\.focus\]; return !!\(f && \(AC\.focus === 'waste' \|\| f\.line \|\| f\.peak\)\); \}/.test(v) &&
       /var roasLine = acFocusLine\(\), lowOn = !!roasLine, boxes = acHistOn\(\);/.test(v) && !/boxes = AC\.focus === 'waste' \|\| AC\.focus === 'roas'/.test(v);
     const button = /data-ac-hist="1"/.test(v) && /\(acHistOn\(\) \? 'Hide Product history' : 'Show Product history'\)/.test(v) &&
       /hb\.onclick = function \(\) \{ AC\.hist\[AC\.focus\] = !acHistOn\(\); acPaintItems\(\); \};/.test(v) && !/data-ac-hist[^\n]*api\(/.test(v);
@@ -10496,6 +10496,16 @@ function run(argv) {
     const reg = (src.match(/adtoolKwLadder, adtoolDupCheck,/g) || []).length === 2 && /'12-59\/15 \* \* \* \*': \[adtoolDupCheck\]/.test(src);
     return reads && writes && reg;
   })(), 'reads/writes/registry');
+  t('peak time boxes (owner, 31 Dec; real source): the board items carry the open peak-list hours, the Ads command centre has a Morning and an Evening peak time tile that filter by the peak pages\' band rule (an all-day stretch belongs to neither), the Product history button works behind them; the duplication check stamps the campaign once and rewrites a mirror row only where eBay\'s word differs; the profit chip asks one batch at a time and leaves chips far below the fold to the scroll', (() => {
+    const eng = /peak_hours: peakHoursOf\[String\(r\.item_id\)\] \|\| '', avg_spend_active_day_28:/.test(src) && /for \(const pr of \(await adtPeakListRows\(env, ''\) \|\| \[\]\)\) peakHoursOf\[String\(pr\.item_id\)\] = String\(pr\.hours \|\| ''\);/.test(src);
+    const dup = src.slice(src.indexOf('async function adtDupCheckRun(env, O) {'), src.indexOf('async function adtoolDupCheck(env) {'));
+    const d = /SELECT listing_id, ad_status, ad_id, ad_records FROM campaign_ads WHERE account = \?1 AND campaign_id = \?2/.test(dup) && /UPDATE campaigns SET ads_synced_at = datetime\('now'\) WHERE account = \?1 AND campaign_id = \?2/.test(dup) && /else if \(Number\(pick\.records\) !== Number\(m\.ad_records \|\| 1\)\) fixes\.push/.test(dup);
+    const v = rdFile('frontend/view-adsCentre.js');
+    const page = /function acPeakBand\(hours\) \{/.test(v) && /return len >= 12; \}\)\) \{ return 'allday'; \}/.test(v) && /AC_FOCUS\.peakMorning = \{ peak: 'morning', pick: function \(r\) \{ return acPeakBand\(r\.peak_hours\) === 'morning'; \}/.test(v) && /AC_FOCUS\.peakEvening = \{ peak: 'evening'/.test(v) && /var peakTiles = \['peakMorning', 'peakEvening'\]\.map\(function \(k\) \{/.test(v) && /roasTiles \+ peakTiles \+/.test(v);
+    const pg = rdFile('frontend/view-profitAds.js');
+    const chip = /var QUEUE = \[\], PUMPING = false;/.test(pg) && /while \(need\.length\) \{ QUEUE\.push\(need\.splice\(0, 80\)\); \}\s*pump\(\);/.test(pg) && /return api\('profitAdsItems', \{ ids: ids \}\)/.test(pg) && /rc\.top > \(window\.innerHeight \|\| 800\) \* 2\.5/.test(pg) && /window\.addEventListener\('scroll', later, \{ passive: true \}\);/.test(pg);
+    return eng && d && page && chip;
+  })(), 'engine/dup/page/chip');
   t('midnight night (owner, 28 Dec; real source): the night opens at 00:01 UK and is keyed by the evening\'s date, the picture of midnight is read from eBay itself for the desk campaigns before anything is sent, the changes report composes yesterday at 00:41, and the hourly sweep names midnight', (() => {
     const i = src.indexOf('async function adtPpcNightPlan(env, opts) {'), j = src.indexOf('async function adtPpcNightOwed(env, night) {');
     const night = i > 0 && j > i ? src.slice(i, j) : '';

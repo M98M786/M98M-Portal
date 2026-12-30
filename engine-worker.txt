@@ -18574,7 +18574,10 @@ const ADTOOL_ACTIONS_P5 = {
         }
       }
       const spendToday = items.reduce((t, r) => t + (Number(r.spend) || 0), 0);
-      const itemsToday = items.map(r => Object.assign({}, r, { avg_spend_active_day_28: avg[String(r.item_id)] == null ? null : avg[String(r.item_id)], spend_vs_avg: (avg[String(r.item_id)] > 0 && r.spend != null) ? round2(Number(r.spend) / avg[String(r.item_id)]) : null, spend_share: spendToday > 0 && r.spend != null ? round2(Number(r.spend) / spendToday) : null }, back[String(r.item_id)] || { spend_3d: null, spend_7d: null, spend_14d: null }))
+      /* 31 Dec (owner): the Morning / Evening peak time boxes on the Ads command centre — each row carries its open peak-list hours */
+      const peakHoursOf = {};
+      try { for (const pr of (await adtPeakListRows(env, '') || [])) peakHoursOf[String(pr.item_id)] = String(pr.hours || ''); } catch (e) { /* no list: no box counts */ }
+      const itemsToday = items.map(r => Object.assign({}, r, { peak_hours: peakHoursOf[String(r.item_id)] || '', avg_spend_active_day_28: avg[String(r.item_id)] == null ? null : avg[String(r.item_id)], spend_vs_avg: (avg[String(r.item_id)] > 0 && r.spend != null) ? round2(Number(r.spend) / avg[String(r.item_id)]) : null, spend_share: spendToday > 0 && r.spend != null ? round2(Number(r.spend) / spendToday) : null }, back[String(r.item_id)] || { spend_3d: null, spend_7d: null, spend_14d: null }))
         .sort((a, b) => (Number(b.spend) || 0) - (Number(a.spend) || 0) || (Number(b.orders) || 0) - (Number(a.orders) || 0));
       /* the open alerts and today's decision count, in one round trip. The old `decisions_waiting`
          stood at a hard 0 from the day the Command centre was written, and the Overview that replaced
@@ -31755,13 +31758,15 @@ async function adtDupCheckRun(env, O) {
       const got = await adsFetchAdList(toks[acct], acct, cid, null);
       if (!got || !got.ok) { out.failed++; continue; }
       out.read++;
-      const mirror = (await env.DB.prepare('SELECT listing_id, ad_status, ad_id FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2').bind(acct, cid).all()).results || [];
+      const mirror = (await env.DB.prepare('SELECT listing_id, ad_status, ad_id, ad_records FROM campaign_ads WHERE account = ?1 AND campaign_id = ?2').bind(acct, cid).all()).results || [];
+      /* 30 Dec: the read is stamped once on the campaign; a mirror row is written only where eBay's word differs (1,000 rewrites a run before) */
+      fixes.push(env.DB.prepare("UPDATE campaigns SET ads_synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2").bind(acct, cid));
       const by = adGroupAdsByListing(got.ads);
       for (const m of mirror) {
         const lid = String(m.listing_id), pick = adPickLiveAd(by[lid]); out.ads++;
         if (!pick) continue;
         if (String(pick.st) !== String(m.ad_status || '') || String(pick.ad_id) !== String(m.ad_id || '')) { out.corrected++; fixes.push(env.DB.prepare("UPDATE campaign_ads SET ad_status = ?4, ad_id = ?5, ad_records = ?6, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(acct, cid, lid, pick.st, pick.ad_id, pick.records)); }
-        else fixes.push(env.DB.prepare("UPDATE campaign_ads SET ad_records = ?4, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(acct, cid, lid, pick.records));
+        else if (Number(pick.records) !== Number(m.ad_records || 1)) fixes.push(env.DB.prepare("UPDATE campaign_ads SET ad_records = ?4, synced_at = datetime('now') WHERE account = ?1 AND campaign_id = ?2 AND listing_id = ?3").bind(acct, cid, lid, pick.records));
       }
     } catch (e) { out.failed++; }
   }
