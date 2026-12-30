@@ -4485,3 +4485,17 @@ with me on a central management overlook".
 - **Ceiling and catch-up:** `LS_AUTOPIC_DAY` 240 -> 600, and `lsAutoPicTick` (in `lsTick`, four listings a turn) gives a listing written while
   the ceiling was full its pictures in a later turn; before this such a listing got none until someone pressed. Only listings written since
   the switch went on; a listing whose photos give nothing is marked in KV (`ls:nopic:<id>`, three days). `pics-test.mjs` 30 checks.
+## 2026-12-30 · MAC · CPC review: two reports over every live click ad (owner's order); the read door adsCpcReview (15ae929)
+
+- **Owner:** "two reports over every listing currently running in CPC: which the market trend says to stop, and which are not
+  profitable enough to carry CPC." Read only; nothing paused.
+- **Door `adsCpcReview` (sync key):** live click ads through ADTOOL_LIVE_AD_SQL (boost + hand-worked accounts out), each judged by
+  the profit-after-ads engine (pagOut over pagRows), with its mk_comp market copy + the keyword's Terapeak life cycle (haLife over
+  the kept copy) and our own units 28 d vs the 28 before; {warm:n} puts listings without market copy on mkCompNight's want list.
+- **Report 2 (profitability, complete) — 475 CPC listings, 30 Nov–29 Dec, £11,357 CPC spend:** A losing on every click-ad order 119
+  (£2,820) · B spending with no sale 86 (£206) · C losing before any advert 2 · D keeps under 50p an order 37 (£2,267) · E under
+  target 99 (£4,195) · F worth running 95 (£1,826) · G too early / no cost 37. Files: CPC-Review-2026-12-30.pdf, the CSV and JSON in
+  the handover folder (switch-on-2026-12-21) and Downloads.
+- **Report 1 (market trend) interim:** market copy for 27 of 475 tonight; 400 queued for the night pre-read; 85 flagged by our own
+  4-week trend (SEASONAL: Nov peak vs post-Christmas — stated on the report) and, where held, Terapeak yoy13/outlook/stage and the
+  competitor's delivered price. Part one 31 Dec 13:07 PKT, full report 2 Jan (self-scheduled).
