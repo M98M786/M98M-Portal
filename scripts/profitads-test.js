@@ -116,6 +116,8 @@ const gend = D({ units: 1, spend: 2, cpc_spend: 0, ad_sales: 20 });
 ok(gend.gen_fee === 2 && gend.keep === 2.6, 'a General fee carries its VAT too: ' + gend.keep);
 const refd = D({ units: 2, spend: 1, cpc_spend: 1, ad_sales: 20, refunds: 6.5 });
 ok(refd.keep === 2.3, 'a refund comes off: ' + refd.keep);
+const voidd = D({ units: 2, spend: 1, cpc_spend: 1, ad_sales: 20, void_units: 1 });
+ok(voidd.before === 5 && voidd.keep === 3.8, 'refunded and never bought: that item earns nothing: ' + voidd.keep);
 const freed = D({ units: 2, spend: 0, ad_sales: 0 }), zero = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 0 });
 ok(freed.group === 'free' && freed.roas === null && freed.keep === 10, 'sold with no ad spend');
 ok(zero.group === 'below' && zero.roas === 0 && zero.keep === 3.8, 'ad spend with no ad sale is below break-even even when the listing keeps money');

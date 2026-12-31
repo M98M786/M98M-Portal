@@ -4636,4 +4636,6 @@ with VAT, unsold listings included), break-even, target, and the true profit lef
 with one line in words. The page's ROAS, 30-day ROAS, colours and profit carry the VAT too.
 **Known difference, on purpose.** The calculator and Sales analysis (0.96 x CPC) claim that VAT back; here it is a full cost,
 so profit reads lower. The six tiles, the Product history graph (PAG_GEN_KEEP) and every ad rule are unchanged.
+**Refunds (same day, second build).** `adtool_listing_day.refunds` leaves out the refund of an order with no typed cost, so
+`pagSoldDays` reads refunds from `orders` itself: bought = taken off in full, refunded and never bought = the item earns nothing.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, build outputs.

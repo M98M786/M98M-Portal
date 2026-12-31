@@ -14961,7 +14961,7 @@ async function adtoolRollupsFull(env) {
 
 /* ---- job: register seed (spec §11.3) ---- */
 const ADTOOL_REGISTER = [
-  ['AD_SPEND_DAY', 'Ad spend per listing per day', 'What eBay billed for that listing\'s ads that day, both kinds of campaign together, including VAT. It is eBay\'s own figure, not an estimate.', 'ads_daily', 'Once a day, when eBay publishes the previous day', 'The listing figures add up to the account\'s own daily total'],
+  ['AD_SPEND_DAY', 'Ad spend per listing per day', 'What eBay billed for that listing\'s ads that day, both kinds of campaign together, before the 20% VAT eBay adds on the invoice. It is eBay\'s own figure, not an estimate.', 'ads_daily', 'Once a day, when eBay publishes the previous day', 'The listing figures add up to the account\'s own daily total'],
   ['AD_CLICKS_DAY', 'Ad clicks per listing per day', 'Clicks on that listing\'s ads that day, both kinds of campaign together.', 'ads_daily', 'Once a day, with the spend', 'Added up again from eBay\'s own rows'],
   ['AD_ATTR_UNITS_DAY', 'Units sold through the ad, per listing per day', 'Units eBay credits to that listing\'s ads that day. eBay decides what counts, not us.', 'ads_daily', 'Once a day, with the spend', 'Added up again from eBay\'s own rows'],
   ['AD_ATTR_REVENUE_DAY', 'Sales through the ad, per listing per day', 'The money eBay credits to that listing\'s ads that day.', 'ads_daily', 'Once a day, with the spend', 'Added up again from eBay\'s own rows'],
@@ -35675,7 +35675,9 @@ function pagSort(a, b) {
    taken off first.
    THE TRUE NUMBER (owner, 31 Dec, second word: "£1 of ad fee is not £1, it is £1.20; add it, then divide by the total"): every
    ad figure here is eBay's fee WITH its 20% VAT, click ads and General alike, taken off in FULL (PAGD_VAT). The calculator
-   and Sales analysis claim that VAT back, so profit reads lower here than there, on his word. Refunds are taken off too. */
+   and Sales analysis claim that VAT back, so profit reads lower here than there, on his word.
+   Refunds: d.refunds = refunds on orders we had bought, taken off in full; d.void_units = items refunded in full and never
+   bought from the supplier: no sale and no cost, so they earn nothing and nothing more is taken off. */
 const PAGD_VAT = 1.2;
 const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
 function pagDayRow(d, c) {
@@ -35689,7 +35691,7 @@ function pagDayRow(d, c) {
   const be = has && p0 > 0 ? x2(S / p0) : null, tg = be !== null && T !== null && p0 - T > 0.005 ? x2(S / (p0 - T)) : null;
   const cost = pagR2(spend * PAGD_VAT), refunds = pagR2(d.refunds);
   const roas = cost > 0.005 ? x2(sales / cost) : null;
-  const before = has ? pagR2(units * p0) : null, keep = has ? pagR2(before - refunds - cost) : null;
+  const voided = Math.min(units, Math.round(pagN(d.void_units))), before = has ? pagR2((units - voided) * p0) : null, keep = has ? pagR2(before - refunds - cost) : null;
   let group, head;
   if (!has) { group = 'nocost'; head = c ? 'Cost missing' : 'Not live now'; }
   else if (p0 <= 0) { group = 'below'; head = 'Loses before any advert'; }
@@ -35697,7 +35699,7 @@ function pagDayRow(d, c) {
   else if (roas < be) { group = 'below'; head = 'Below break-even'; }
   else if (T !== null && (tg === null || roas < tg)) { group = 'mid'; head = 'Above break-even'; }
   else { group = 'good'; head = T !== null ? 'At or above target' : 'Above break-even'; }
-  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, before, spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
+  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, void_units: voided, before, spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
     breakeven: be, target: tg, target_gbp: T, p0, sell: S || null, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / ((pagN(c.cpc_spend) + pagN(c.gen_fee)) * PAGD_VAT)) : null };
 }
 /* The box: ONE true ROAS and ONE true profit for the days, everything inside. ROAS = every ad sale / every ad's cost with
@@ -35832,13 +35834,21 @@ async function pagSoldDays(ctx, w) {
   const env = ctx.env;
   const load = async () => {
     await ensureAdtoolPhase1Schema(env);
-    const r = await env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
-      'SUM(d.units) AS units, SUM(d.orders) AS orders, ROUND(SUM(d.revenue), 2) AS revenue, ROUND(SUM(COALESCE(d.refunds, 0)), 2) AS refunds, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
+    /* refunds come from the order book itself: the day roll-up leaves out the refund of any order whose AliExpress cost
+       was never typed (30 days to 30 Dec: 210.52 there against 664.65 in the refund ledger) */
+    const never = "(COALESCE(o.cost, 0) <= 0 AND COALESCE(o.ali_order, '') = '' AND o.refunded >= COALESCE(o.sold, 0) - COALESCE(o.ebay_fees, 0) - 0.05)";
+    const refundsQ = env.DB.prepare('SELECT a.item_id, ROUND(SUM(CASE WHEN ' + never + ' THEN 0 ELSE o.refunded END), 2) AS refunds, SUM(CASE WHEN ' + never + ' THEN a.qty ELSE 0 END) AS void_units ' +
+      "FROM adtool_orders a JOIN orders o ON o.order_id = a.order_id WHERE a.local_date >= ?1 AND a.local_date <= ?2 AND a.status <> 'CANCELLED' AND o.refunded > 0 GROUP BY a.item_id").bind(w.from, w.to).all();
+    const daysQ = env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
+      'SUM(d.units) AS units, SUM(d.orders) AS orders, ROUND(SUM(d.revenue), 2) AS revenue, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
       'FROM ' + adtDaySrc(w, ukDate(''), utcDate()) + ' d LEFT JOIN adtool_listings l ON l.item_id = d.item_id LEFT JOIN items_api i ON i.item_id = d.item_id ' +
       'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0 OR SUM(d.attr_revenue) > 0').bind(w.from, w.to).all();
+    const got = await Promise.all([daysQ, refundsQ]), r = got[0], back = {};
+    for (const x of (got[1].results || [])) back[String(x.item_id)] = x;
+    for (const x of (r.results || [])) { const b = back[String(x.item_id)]; x.refunds = b ? pagN(b.refunds) : 0; x.void_units = b ? pagN(b.void_units) : 0; }
     return { at: new Date().toISOString(), rows: r.results || [] };
   };
-  const key = 'pag:sold:v2:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  const key = 'pag:sold:v3:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
 }

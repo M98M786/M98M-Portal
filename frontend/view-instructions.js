@@ -851,6 +851,7 @@
           ['Target ROAS', 'The same sum with the calculator\u2019s target taken off the profit first.'],
           ['ROAS 30 days', 'The steadier reading, beside the single day, with VAT in as well.'],
           ['True profit', 'Items sold \u00d7 profit before ads \u2212 refunds \u2212 the ads of those days with their VAT.'],
+          ['Refunds', 'Read from the order book, on the day of the sale, so an old day can still fall when a late refund is paid. An item refunded in full and never bought from the supplier earns nothing, and nothing more is taken off.'],
           ['Why it reads lower than Sales analysis', 'The calculator and Sales analysis claim the VAT on ads back from HMRC. On this page and in the box it is a full cost. The six tiles, the Product history graph and the ad rules are unchanged: ads without VAT there.'] ] },
         { h: 'Where a listing stands', rows: [
           ['Below break-even', 'Its ads cost more than their sales earned. It can still keep money when other items sold without an ad.'],

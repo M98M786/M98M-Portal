@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261231-1311';
+var BUILD = '20261231-1315';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17758,7 +17758,7 @@ VIEW_CSS.push(
         '<li>ROAS = the sales eBay credits to its ads \u00f7 what those ads cost <b>with the 20% VAT eBay adds</b> (\u00a31 of ads is \u00a31.20), click ads and General together, in those days only. No ad spend shows a dash.</li>' +
         '<li>Break-even ROAS = the price buyers pay \u00f7 the profit for one order before ads, by the company calculator. Target ROAS is the same with the calculator\u2019s target taken off the profit first. Both use today\u2019s cost and the price paid over the last 30 days, also for past days.</li>' +
         '<li>Red is below break-even, amber is above break-even but under target, green is at or above target.</li>' +
-        '<li>True profit = items sold \u00d7 profit before ads, less refunds, less the ads of those days with their VAT. Every item sold counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money.</li>' +
+        '<li>True profit = items sold \u00d7 profit before ads, less refunds, less the ads of those days with their VAT. A refund counts on the day of its sale, whenever it was paid; an item refunded in full and never bought from the supplier earns nothing. Every item sold counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money.</li>' +
         '<li>The calculator and Sales analysis claim the VAT on ads back from HMRC. Here it is a full cost, so profit reads lower here. The six tiles and the graph on Product history show ads without VAT.</li>' +
         '<li>The box counts every ad of those days, also on listings that sold nothing, against one break-even ROAS for the mix that sold. A sold listing with no cost on record: its ads are counted, its profit is not, and nothing is guessed.</li>' +
         '<li>One day is a small sample: the 30-day ROAS stands beside it, and \u201cOpen its graph\u201d shows the full reading of that listing.</li>' +
