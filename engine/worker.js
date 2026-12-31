@@ -45151,8 +45151,10 @@ async function lsDecideFor(env, p, w) {
 async function lsPicFile(env, p) {
   const F = await lsGet(env, p.id), rows = await lsPicRows(env, F.row.id), u = String(p.u || '');
   if (!lsPicsWith(F.work, rows).pics.some(x => x.u === u) || !/^https:\/\//.test(u)) throw new Error('SAY: that picture does not belong to this listing');
-  /* JPEG or PNG is asked for by name: left to itself the supplier's server hands out WebP, which not every picture program opens */
-  const r = await fetch(u, { headers: { accept: 'image/jpeg,image/png' }, cf: { cacheTtl: 3600 } }); if (!r.ok) throw new Error('SAY: the picture could not be fetched from where it lies');
+  /* JPEG or PNG is asked for by name: left to itself the supplier's server hands out WebP, which not every picture program opens.
+     The address gets a mark of its own, because the cache between keeps one answer for an address whatever was asked for:
+     without the mark a WebP fetched earlier came back (seen on the live page, 31 Dec 2026). */
+  const r = await fetch(u + (u.indexOf('?') < 0 ? '?f=jpg' : ''), { headers: { accept: 'image/jpeg,image/png' } }); if (!r.ok) throw new Error('SAY: the picture could not be fetched from where it lies');
   const b = await r.arrayBuffer(); if (b.byteLength > 6000000) throw new Error('SAY: that picture is larger than 6 MB: open it and save it by hand');
   const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   if (!/^image\//.test(type)) throw new Error('SAY: what lies there is not a picture');

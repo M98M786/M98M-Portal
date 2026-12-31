@@ -230,19 +230,20 @@
   /* "Download all pictures": each chosen picture is fetched through the Engine (the supplier's server lets no other page read
      its pictures) and saved to the Downloads folder, numbered in the gallery's order */
   function download() {
-    var F = S.F, id = S.id, list = (F.draft.pics || []).slice(0, 15), i = 0, bad = 0, base = String(F.file.title || 'listing').replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).slice(0, 5).join(' ') || 'listing';
+    var F = S.F, id = S.id, list = (F.draft.pics || []).slice(0, 15), at = 0, done = 0, bad = 0, live = 0, base = String(F.file.title || 'listing').replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).slice(0, 5).join(' ') || 'listing';
     if (S.dl || !list.length) { return; }
-    function next() {
-      if (S.id !== id) { S.dl = ''; return; }
-      if (i >= list.length) { S.dl = ''; draw(); toast(bad ? (list.length - bad) + ' saved, ' + bad + ' could not be fetched: open those and save them by hand' : list.length + (list.length === 1 ? ' picture' : ' pictures') + ' saved to Downloads, numbered in this order'); return; }
-      var n = i + 1; S.dl = 'Fetching picture ' + n + ' of ' + list.length; draw();
+    function end() { S.dl = ''; if (S.id === id) { draw(); toast(bad ? (list.length - bad) + ' saved, ' + bad + ' could not be fetched: open those and save them by hand' : list.length + (list.length === 1 ? ' picture' : ' pictures') + ' saved to Downloads, numbered in this order'); } }
+    function one(i) {
+      var n = i + 1; live++;
       api('lsPicFile', { id: id, u: list[i] }).then(function (r) {
         var bin = atob(r.b64), u8 = new Uint8Array(bin.length), j; for (j = 0; j < bin.length; j++) { u8[j] = bin.charCodeAt(j); }
         var ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'image/gif': 'gif' }[r.type] || 'jpg', url = URL.createObjectURL(new Blob([u8], { type: r.type })), l = document.createElement('a');
         l.href = url; l.download = base + ' ' + (n < 10 ? '0' : '') + n + (n === 1 ? ' main' : '') + '.' + ext; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
-      }, function () { bad++; }).then(function () { i++; setTimeout(next, 400); });
+      }, function () { bad++; }).then(function () { live--; done++; if (S.id === id && done < list.length) { S.dl = 'Fetched ' + done + ' of ' + list.length; draw(); } go(); });
     }
-    next();
+    /* three at a time: one by one took about five seconds a picture on the live page */
+    function go() { if (S.id !== id) { S.dl = ''; return; } while (live < 3 && at < list.length) { one(at++); } if (done >= list.length && !live) { end(); } }
+    S.dl = 'Fetching ' + list.length + (list.length === 1 ? ' picture' : ' pictures'); draw(); go();
   }
   /* a file from the computer: turned upright, at most 1600 pixels, a JPEG the engine takes */
   function shrink(fl) {
