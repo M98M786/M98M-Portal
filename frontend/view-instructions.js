@@ -225,8 +225,8 @@
     { key: 'adtoolOverview', label: 'Advertising overview', checked: '31 Dec 2026',
       detail: [
         { h: 'The Profit-based ROAS box (Management only)', items: [
-          'Under the six tiles, for the same days and account: the ROAS of the listings that <b>sold</b>, beside the break-even and target ROAS of exactly that mix, and the profit left after ads.',
-          'It counts how many of them stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
+          'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, the <b>true profit left</b>, and one line saying what it means.',
+          'It counts how many of the listings that sold stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
           'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
           'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
@@ -846,20 +846,21 @@
       detail: [
         { h: 'What each figure is', rows: [
           ['A listing is here when', 'At least one item of it sold in the days picked, through an ad or not, by UK day from the order book.'],
-          ['ROAS that day', 'Sales eBay credits to its ads \u00f7 what those ads cost, click ads and General together, in those days only.'],
+          ['ROAS that day', 'Sales eBay credits to its ads \u00f7 what those ads cost <b>with the 20% VAT eBay adds</b>: \u00a31 of ads is \u00a31.20 (the owner\u2019s word, 31 Dec 2026). Click ads and General together, in those days only.'],
           ['Break-even ROAS', 'The price buyers pay \u00f7 the profit for one order before ads (the company calculator). The same figure as the ROAS box on Product history.'],
           ['Target ROAS', 'The same sum with the calculator\u2019s target taken off the profit first.'],
-          ['ROAS 30 days', 'The steadier reading, beside the single day.'],
-          ['Profit after ads', 'Items sold \u00d7 profit before ads \u2212 the ad spend of those days (a General fee counts 96p in the pound). Refunds are not in it.'] ] },
+          ['ROAS 30 days', 'The steadier reading, beside the single day, with VAT in as well.'],
+          ['True profit', 'Items sold \u00d7 profit before ads \u2212 refunds \u2212 the ads of those days with their VAT.'],
+          ['Why it reads lower than Sales analysis', 'The calculator and Sales analysis claim the VAT on ads back from HMRC. On this page and in the box it is a full cost. The six tiles, the Product history graph and the ad rules are unchanged: ads without VAT there.'] ] },
         { h: 'Where a listing stands', rows: [
           ['Below break-even', 'Its ads cost more than their sales earned. It can still keep money when other items sold without an ad.'],
           ['Above break-even, under target', 'Its ads pay, but not the calculator\u2019s target.'],
           ['At or above target', 'Its ads pay and keep the target.'],
           ['Sold without ad spend', 'It sold and spent nothing on ads in those days.'],
-          ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even, and it is left out of the totals.'] ] },
+          ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even. Its ads are in the totals, its profit is not known.'] ] },
         { h: 'The box at the top, also on the Advertising overview', items: [
-          'One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.',
-          'Ad spend on listings that sold nothing is <b>not</b> in the four figures. It is named under them, with what is left once it is taken off too.',
+          'One true ROAS: all ad sales \u00f7 all ads with VAT, against one break-even ROAS for the mix that sold.',
+          'Everything is inside the four figures: product cost, eBay fees, VAT, refunds, and every ad, also those on listings that sold nothing.',
           'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.',
           'Costs and prices: the last reading (up to a day old) shows at once and a new one is read behind it; the screen changes to it by itself. Today\u2019s sales and ad spend are kept two minutes.'] }
       ],

@@ -4626,3 +4626,14 @@ calculator reading of every live listing) was kept 8 minutes and takes 5-8 s to 
 pages: up to an hour), and every build is kept alive to its end (`pagKeepAlive`). The shell waits 25 s for the three profit
 reads. The box asks again by itself instead of standing on an error, and never wipes figures already shown.
 **Files.** engine/worker.js, src/shell.html, frontend/view-soldRoas.js, view-instructions.js, build outputs.
+
+## 2026-12-31 13:25 UTC · WINDOWS · The Profit-based ROAS is now the true number: VAT on ads, every ad, refunds
+
+**Owner's word (31 Dec).** "£1 of ad fee is not £1, it is £1.20. Add it, make the total ad fee, divide by that. Everything
+in, then show me the true number and what it means." **What changed.** In `pagDayRow` / `pagDaySum` every ad figure is eBay's
+fee x 1.2 (`PAGD_VAT`), click ads and General alike, taken off in full. The box is one true ROAS (all ad sales over all ads
+with VAT, unsold listings included), break-even, target, and the true profit left (profit before ads - refunds - every ad),
+with one line in words. The page's ROAS, 30-day ROAS, colours and profit carry the VAT too.
+**Known difference, on purpose.** The calculator and Sales analysis (0.96 x CPC) claim that VAT back; here it is a full cost,
+so profit reads lower. The six tiles, the Product history graph (PAG_GEN_KEEP) and every ad rule are unchanged.
+**Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, build outputs.

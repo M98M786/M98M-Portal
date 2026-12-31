@@ -35671,8 +35671,12 @@ function pagSort(a, b) {
 /* PROFIT-BASED ROAS OF THE LISTINGS THAT SOLD (owner, 31 Dec 2026): "every listing that sold that day, its own ROAS that
    day, and what that is worth by its profitability". One listing over the days asked for. d = the days' own figures (units,
    orders, revenue, spend, cpc_spend, ad_sales, ad_units); c = the same listing's calculator row (pagCompute), null when it
-   is not live. ROAS = ad sales / ad spend, click ads and General together, the Overview tile's own sum. Break-even and
-   target are yesterday's ROAS box's: price paid / profit before ads, and the same with the target taken off first. */
+   is not live. Break-even and target are the 30 Dec ROAS box's: price paid / profit before ads, and the same with the target
+   taken off first.
+   THE TRUE NUMBER (owner, 31 Dec, second word: "£1 of ad fee is not £1, it is £1.20; add it, then divide by the total"): every
+   ad figure here is eBay's fee WITH its 20% VAT, click ads and General alike, taken off in FULL (PAGD_VAT). The calculator
+   and Sales analysis claim that VAT back, so profit reads lower here than there, on his word. Refunds are taken off too. */
+const PAGD_VAT = 1.2;
 const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
 function pagDayRow(d, c) {
   d = d || {};
@@ -35683,8 +35687,9 @@ function pagDayRow(d, c) {
   const spend = pagR2(d.spend), cpc = Math.min(spend, pagR2(d.cpc_spend)), gen = pagR2(spend - cpc), sales = pagR2(d.ad_sales), units = Math.round(pagN(d.units));
   const x2 = v => Math.round(v * 100) / 100;
   const be = has && p0 > 0 ? x2(S / p0) : null, tg = be !== null && T !== null && p0 - T > 0.005 ? x2(S / (p0 - T)) : null;
-  const roas = spend > 0.005 ? x2(sales / spend) : null;
-  const cost = pagR2(cpc + PAG_GEN_KEEP * gen), keep = has ? pagR2(units * p0 - cost) : null;
+  const cost = pagR2(spend * PAGD_VAT), refunds = pagR2(d.refunds);
+  const roas = cost > 0.005 ? x2(sales / cost) : null;
+  const before = has ? pagR2(units * p0) : null, keep = has ? pagR2(before - refunds - cost) : null;
   let group, head;
   if (!has) { group = 'nocost'; head = c ? 'Cost missing' : 'Not live now'; }
   else if (p0 <= 0) { group = 'below'; head = 'Loses before any advert'; }
@@ -35692,29 +35697,29 @@ function pagDayRow(d, c) {
   else if (roas < be) { group = 'below'; head = 'Below break-even'; }
   else if (T !== null && (tg === null || roas < tg)) { group = 'mid'; head = 'Above break-even'; }
   else { group = 'good'; head = T !== null ? 'At or above target' : 'Above break-even'; }
-  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), spend, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
-    breakeven: be, target: tg, target_gbp: T, p0, sell: S || null, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / (pagN(c.cpc_spend) + pagN(c.gen_fee))) : null };
+  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, before, spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
+    breakeven: be, target: tg, target_gbp: T, p0, sell: S || null, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / ((pagN(c.cpc_spend) + pagN(c.gen_fee)) * PAGD_VAT)) : null };
 }
-/* The box. The headline ROAS covers the sold listings whose cost is known, so it can stand against ONE break-even ROAS: the
-   one at which the ad sales of exactly these listings, in the mix they sold in, earn before ads just what their ads cost.
-   Listings with no cost are counted and left out, never guessed. idle = ad spend on listings that sold nothing. */
+/* The box: ONE true ROAS and ONE true profit for the days, everything inside. ROAS = every ad sale / every ad's cost with
+   its VAT, the ads on listings that sold nothing included (idle). left = profit before ads of what sold - refunds - every ad's
+   cost with its VAT. Break-even = the ROAS at which the ad sales, in the mix they sold in, earn before ads just what the ads
+   cost. A sold listing with no cost on record: its ads count, its profit is not known and is counted, never guessed. */
 function pagDaySum(rows, idle) {
   const n = { sold: 0, below: 0, mid: 0, good: 0, free: 0, nocost: 0 };
-  let units = 0, orders = 0, spend = 0, sales = 0, earn = 0, earnT = 0, hasT = false, keep = 0, lost = 0, ncSpend = 0, ncUnits = 0;
+  let units = 0, orders = 0, spend = pagN(idle && idle.spend), sales = pagN(idle && idle.ad_sales), known = 0, earn = 0, earnT = 0, hasT = false, before = 0, refunds = 0, ncUnits = 0;
   for (const r of (rows || [])) {
-    n.sold++; n[r.group]++; units += r.units; orders += r.orders;
-    if (r.group === 'nocost') { ncSpend += r.spend; ncUnits += r.units; continue; }
-    keep += r.keep; if (r.keep < 0) lost += r.keep;
-    spend += r.spend; sales += r.ad_sales;
+    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales;
+    if (r.group === 'nocost') { ncUnits += r.units; continue; }
+    before += r.before; refunds += r.refunds; known += r.ad_sales;
     const share = r.sell > 0 ? r.ad_sales / r.sell : 0;
     earn += share * r.p0; earnT += share * (r.p0 - (r.target_gbp || 0)); if (r.target_gbp) hasT = true;
   }
-  const x2 = v => Math.round(v * 100) / 100;
-  const be = sales > 0.005 && earn > 0.005 ? x2(sales / earn) : null, roas = spend > 0.005 ? x2(sales / spend) : null;
-  const tg = be !== null && hasT && earnT > 0.005 ? x2(sales / earnT) : null;
-  return { counts: n, units, orders, spend: pagR2(spend), ad_sales: pagR2(sales), roas, breakeven: be, target: tg,
-    tone: roas === null ? 'none' : be === null ? (sales <= 0.005 || earn <= 0.005 ? 'bad' : 'none') : roas < be ? 'bad' : (hasT && (tg === null || roas < tg)) ? 'warn' : 'ok',
-    keep: pagR2(keep), lost: pagR2(lost), nocost_spend: pagR2(ncSpend), nocost_units: ncUnits,
+  const x2 = v => Math.round(v * 100) / 100, cost = pagR2(spend * PAGD_VAT);
+  const be = known > 0.005 && earn > 0.005 ? x2(known / earn) : null, roas = cost > 0.005 ? x2(sales / cost) : null;
+  const tg = be !== null && hasT && earnT > 0.005 ? x2(known / earnT) : null;
+  return { counts: n, units, orders, ads: pagR2(spend), ads_vat: pagR2(cost - pagR2(spend)), ad_cost: cost, ad_sales: pagR2(sales), roas, breakeven: be, target: tg,
+    tone: roas === null ? 'none' : be === null ? (sales <= 0.005 || (known > 0.005 && earn <= 0.005) ? 'bad' : 'none') : roas < be ? 'bad' : (hasT && (tg === null || roas < tg)) ? 'warn' : 'ok',
+    before: pagR2(before), refunds: pagR2(refunds), left: pagR2(before - refunds - cost), nocost_units: ncUnits,
     idle_spend: pagR2(idle && idle.spend), idle_listings: Math.round(pagN(idle && idle.listings)) };
 }
 const PAGD_SORTS = {
@@ -35828,12 +35833,12 @@ async function pagSoldDays(ctx, w) {
   const load = async () => {
     await ensureAdtoolPhase1Schema(env);
     const r = await env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
-      'SUM(d.units) AS units, SUM(d.orders) AS orders, ROUND(SUM(d.revenue), 2) AS revenue, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
+      'SUM(d.units) AS units, SUM(d.orders) AS orders, ROUND(SUM(d.revenue), 2) AS revenue, ROUND(SUM(COALESCE(d.refunds, 0)), 2) AS refunds, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
       'FROM ' + adtDaySrc(w, ukDate(''), utcDate()) + ' d LEFT JOIN adtool_listings l ON l.item_id = d.item_id LEFT JOIN items_api i ON i.item_id = d.item_id ' +
-      'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0').bind(w.from, w.to).all();
+      'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0 OR SUM(d.attr_revenue) > 0').bind(w.from, w.to).all();
     return { at: new Date().toISOString(), rows: r.results || [] };
   };
-  const key = 'pag:sold:v1:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  const key = 'pag:sold:v2:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
 }
@@ -54799,11 +54804,11 @@ const ROUTES = {
       if (!pagCanSee(ctx.user)) throw new AuthError('auth');
       const w = adtPeriodOr(p, ukDate(''), 'today');
       const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false, 86400000)]);
-      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, listings: 0 }, sold = [];
+      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, ad_sales: 0, listings: 0 }, sold = [];
       for (const r of D.rows) {
         if (r.account) accounts[r.account] = 1;
         if (acct && String(r.account || '') !== acct) continue;
-        if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.listings++; continue; }
+        if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
         sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), image: String(r.image || '') }, pagDayRow(r, B.rows[String(r.item_id)] || null)));
       }
       const summary = pagDaySum(sold, idle);

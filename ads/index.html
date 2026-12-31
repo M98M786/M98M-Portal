@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261231-1243';
+var BUILD = '20261231-1311';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17608,7 +17608,7 @@ VIEW_CSS.push(
     '.sr-c{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text-2);font:inherit;font-size:12px;font-weight:700;cursor:pointer}' +
     '.sr-c b{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}.sr-c i{width:8px;height:8px;border-radius:50%;background:var(--text-3);flex:0 0 auto}.sr-c i.ok{background:var(--ok)}.sr-c i.warn{background:var(--warn)}.sr-c i.bad{background:var(--bad)}' +
     '.sr-c.on{border-color:var(--gold-a);background:rgba(233,169,60,.14);color:var(--text)}.sr-c:hover{border-color:var(--gold-a)}' +
-    '.sr-note{margin-top:9px;font-size:12px;color:var(--text-2);line-height:1.5}' +
+    '.sr-note{margin-top:9px;font-size:12px;color:var(--text-2);line-height:1.5}.sr-say{font-size:13.5px;color:var(--text)}' +
     '.sr-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;align-items:center}.sr-bar em{font-style:normal;font-size:11.5px;color:var(--text-3);font-weight:700}' +
     '.sr-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
     '.sr-scroll{overflow-x:auto;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel)}' +
@@ -17633,15 +17633,16 @@ VIEW_CSS.push(
   function ukTime(t) { var d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''; }
   function when(P) { return P ? (P.key === 'today' ? 'today' : P.key === 'yesterday' ? 'yesterday' : String(P.label || '').replace(/^./, function (c) { return c.toLowerCase(); })) : ''; }
 
-  /* the figures: one drawing for the Overview's box and the head of the page */
+  /* the figures: one drawing for the Overview's box and the head of the page. Everything is inside them (owner, 31 Dec): every
+     ad with its 20% VAT, the ads on listings that sold nothing, and refunds */
   function figures(d) {
-    var s = d.summary || {}, c = s.counts || {}, keep = num(s.keep);
+    var s = d.summary || {}, c = s.counts || {}, left = num(s.left);
     var one = function (k, v, cls, t) { return '<div><span class="sr-k">' + k + '</span><span class="sr-v' + (cls ? ' ' + cls : '') + '">' + v + '</span><span class="sr-d">' + t + '</span></div>'; };
     var h = '<div class="sr-big">';
-    h += one('ROAS of listings sold', rx(s.roas), s.tone && s.tone !== 'none' ? 'sr-' + s.tone : '', gbp(s.ad_sales) + ' of ad sales, ' + gbp(s.spend) + ' of ads');
-    h += one('Their break-even ROAS', rx(s.breakeven), '', 'under this, their ads lose money');
-    if (s.target !== null && s.target !== undefined) { h += one('Their target ROAS', rx(s.target), '', 'keeps the calculator\u2019s target profit'); }
-    h += one('Profit after ads', gbp(s.keep), keep < -0.004 ? 'sr-bad' : '', many(s.units, 'item') + ' sold from ' + many(c.sold, 'listing') + (num(c.nocost) ? ', cost missing on ' + num(c.nocost) : ''));
+    h += one('True ROAS', rx(s.roas), s.tone && s.tone !== 'none' ? 'sr-' + s.tone : '', gbp(s.ad_sales) + ' of ad sales \u00f7 ' + gbp(s.ad_cost) + ' of ads, 20% VAT in');
+    h += one('Break-even ROAS', rx(s.breakeven), '', 'under this, the ads lose money');
+    if (s.target !== null && s.target !== undefined) { h += one('Target ROAS', rx(s.target), '', 'keeps the calculator\u2019s target profit'); }
+    h += one('True profit left', gbp(s.left), left < -0.004 ? 'sr-bad' : 'sr-ok', many(s.units, 'item') + ' sold; product cost, fees, VAT, refunds and every ad taken off');
     return h + '</div>';
   }
   function countBoxes(d, on, all) {
@@ -17649,18 +17650,24 @@ VIEW_CSS.push(
     return (all ? '<button type="button" class="sr-c' + (on === '' ? ' on' : '') + '" data-sr-group="">Every listing sold <b>' + num(c.sold) + '</b></button>' : '') +
       GROUPS.map(function (g) { return '<button type="button" class="sr-c' + (on === g[0] ? ' on' : '') + '" data-sr-group="' + g[0] + '"><i class="' + g[2] + '"></i>' + g[1] + ' <b>' + num(c[g[0]]) + '</b></button>'; }).join('');
   }
+  /* the real picture, in words */
   function noteLine(d) {
-    var s = d.summary || {}, t = [];
-    if (num(s.idle_spend) > 0.004) { t.push('Not in these figures: <b class="sr-bad">' + gbp(s.idle_spend) + '</b> of ads on ' + many(s.idle_listings, 'listing') + ' that sold nothing' + (d.period && d.period.includes_today ? ' yet' : '') + '. With that taken off too, <b>' + gbp(num(s.keep) - num(s.idle_spend)) + '</b> is left.'); }
-    if (num((s.counts || {}).nocost)) { t.push(many(s.counts.nocost, 'sold listing') + ' with no cost on record left out of the ROAS and the profit.'); }
-    return t.length ? '<div class="sr-note">' + t.join(' ') + '</div>' : '';
+    var s = d.summary || {}, c = s.counts || {}, P = d.period || {}, so = P.includes_today ? ' so far' : '', t = [], left = num(s.left);
+    if (s.roas === null || s.roas === undefined) { t.push(num(c.sold) ? 'No ad money was spent' + so + '.' : 'Nothing has sold and no ad money was spent' + so + '.'); }
+    else {
+      t.push('Every \u00a31 of ads, VAT included, brought back <b>' + gbp(s.roas) + '</b> in sales.');
+      if (s.breakeven !== null && s.breakeven !== undefined) { t.push('It needs ' + gbp(s.breakeven) + ' to break even, so the ads <b class="sr-' + (s.roas < s.breakeven ? 'bad">are losing money' : 'ok">are paying for themselves') + '</b>' + (s.roas >= s.breakeven && s.tone === 'warn' ? ', but under target' : '') + '.'); }
+    }
+    if (num(c.sold) || num(s.ad_cost) > 0.004) { t.push('After every cost, ' + (left < -0.004 ? 'the loss is <b class="sr-bad">' + gbp(-left) + '</b>' : '<b class="sr-ok">' + gbp(left) + '</b> is left') + so + '.'); }
+    if (num(c.nocost)) { t.push(many(c.nocost, 'sold listing') + (num(c.nocost) === 1 ? ' has' : ' have') + ' no cost on record: the ads are counted, the profit is not.'); }
+    return '<div class="sr-note sr-say">' + t.join(' ') + '</div>';
   }
 
   /* ---------- the box on the Advertising overview ---------- */
   function boxHtml(d) {
     var P = d.period || {};
-    return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>every listing that sold, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + ' \u00b7 Management only</span>' +
-      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + noteLine(d) + '</div>';
+    return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + ' \u00b7 Management only</span>' +
+      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + noteLine(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div></div>';
   }
   /* the calculator reading can be an older copy with a new one being built behind it: ask once more, quietly, when it is */
   function oldCalc(d) { var t = d && d.calc_at ? Date.parse(d.calc_at) : 0; return !!t && Date.now() - t > 1200000; }
@@ -17709,7 +17716,7 @@ VIEW_CSS.push(
   function rowHtml(r) {
     var t = toneOf(r.group), cell = adtProductCell(r, { pag: false });
     return '<tr><td>' + cell + '</td><td>' + num(r.units) + '<em>' + many(r.orders, 'order') + '</em></td>' +
-      '<td><span class="sr-ro' + (t && r.roas !== null ? ' sr-' + t : '') + '">' + rx(r.roas) + '</span><em>' + (r.roas === null ? 'no ad spend' : gbp(r.ad_sales) + ' \u00f7 ' + gbp(r.spend)) + '</em></td>' +
+      '<td><span class="sr-ro' + (t && r.roas !== null ? ' sr-' + t : '') + '">' + rx(r.roas) + '</span><em>' + (r.roas === null ? 'no ad spend' : gbp(r.ad_sales) + ' \u00f7 ' + gbp(r.ad_cost)) + '</em></td>' +
       '<td>' + rx(r.breakeven) + '</td><td>' + rx(r.target) + '</td><td>' + rx(r.roas30) + '</td>' +
       '<td>' + (r.keep === null || r.keep === undefined ? '\u2014' : '<b' + (r.keep < -0.004 ? ' class="sr-bad"' : '') + '>' + gbp(r.keep) + '</b>') + '</td>' +
       '<td><span class="sr-pill"><i class="' + t + '"></i>' + esc(r.head || '') + '</span>' + (window.PAG && r.head !== 'Not live now' ? '<br><button type="button" class="sr-g" data-sr-graph="' + esc(r.item_id) + '">Open its graph</button>' : '') + '</td></tr>';
@@ -17717,13 +17724,13 @@ VIEW_CSS.push(
   function paint() {
     var box = $('srBody'), d = S.d; if (!box || !d) { return; }
     var h = '<div class="sr-bar">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="sr-c' + (S.account === a ? ' on' : '') + '" data-sr-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') + '</div>';
-    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>every listing that sold, ' + esc(when(d.period)) + '</span></div>' + figures(d) + noteLine(d) + '</div>';
+    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + '</span></div>' + figures(d) + noteLine(d) + '</div>';
     h += '<div class="sr-bar">' + countBoxes(d, S.group, true) + '</div>';
     h += '<div class="sr-bar">' + SORTS.map(function (x) { return '<button type="button" class="sr-c' + (S.sort === x[0] ? ' on' : '') + '" data-sr-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '<input class="sr-q" id="srQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
     if (S.rows.length) {
       var one = !d.period || num(d.period.days) <= 1;
-      h += '<div class="sr-scroll"><table class="sr-t"><thead><tr><th>Listing</th><th>Sold</th><th>ROAS ' + (one ? 'that day' : 'those days') + '</th><th>Break-even ROAS</th><th>Target ROAS</th><th>ROAS 30 days</th><th>Profit after ads</th><th>Where it stands</th></tr></thead><tbody>' + S.rows.map(rowHtml).join('') + '</tbody></table></div>';
+      h += '<div class="sr-scroll"><table class="sr-t"><thead><tr><th>Listing</th><th>Sold</th><th>ROAS ' + (one ? 'that day' : 'those days') + ', VAT in</th><th>Break-even ROAS</th><th>Target ROAS</th><th>30 days, VAT in</th><th>True profit</th><th>Where it stands</th></tr></thead><tbody>' + S.rows.map(rowHtml).join('') + '</tbody></table></div>';
       h += '<div class="sr-note">Showing ' + S.rows.length + ' of ' + num(d.total) + '.</div>';
       if (S.rows.length < num(d.total)) { h += '<button type="button" class="sr-c" id="srMore">Show 50 more</button>'; }
     } else { h += '<div class="card"><div class="bd">' + (num(((d.summary || {}).counts || {}).sold) ? 'No listing is in this group.' : 'Nothing has sold in these days' + (d.period && d.period.includes_today ? ' yet' : '') + '.') + '</div></div>'; }
@@ -17748,11 +17755,12 @@ VIEW_CSS.push(
         '<details class="sr-rules enter d2"><summary>Rules of this page</summary><ul>' +
         '<li>Management only for now. It is the same answer as the Profit-based ROAS box on the Advertising overview.</li>' +
         '<li>A listing is here when at least one item of it sold in the days picked, by any channel, counted by UK day from the order book. Cancelled orders are out.</li>' +
-        '<li>ROAS = the sales eBay credits to its ads \u00f7 what those ads cost, click ads and General together, in those days only. No ad spend shows a dash.</li>' +
+        '<li>ROAS = the sales eBay credits to its ads \u00f7 what those ads cost <b>with the 20% VAT eBay adds</b> (\u00a31 of ads is \u00a31.20), click ads and General together, in those days only. No ad spend shows a dash.</li>' +
         '<li>Break-even ROAS = the price buyers pay \u00f7 the profit for one order before ads, by the company calculator. Target ROAS is the same with the calculator\u2019s target taken off the profit first. Both use today\u2019s cost and the price paid over the last 30 days, also for past days.</li>' +
         '<li>Red is below break-even, amber is above break-even but under target, green is at or above target.</li>' +
-        '<li>Profit after ads = items sold \u00d7 profit before ads, less the ad spend of those days. Every item sold counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money. Refunds are not in it.</li>' +
-        '<li>The box compares the ROAS of the sold listings with one break-even ROAS for exactly their mix. Listings with no cost on record are counted and left out, never guessed. Ad spend on listings that sold nothing is named under the figures and is not in them.</li>' +
+        '<li>True profit = items sold \u00d7 profit before ads, less refunds, less the ads of those days with their VAT. Every item sold counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money.</li>' +
+        '<li>The calculator and Sales analysis claim the VAT on ads back from HMRC. Here it is a full cost, so profit reads lower here. The six tiles and the graph on Product history show ads without VAT.</li>' +
+        '<li>The box counts every ad of those days, also on listings that sold nothing, against one break-even ROAS for the mix that sold. A sold listing with no cost on record: its ads are counted, its profit is not, and nothing is guessed.</li>' +
         '<li>One day is a small sample: the 30-day ROAS stands beside it, and \u201cOpen its graph\u201d shows the full reading of that listing.</li>' +
         '<li>Today moves all day and eBay credits some ad sales late. Nothing here changes an ad, a price or a campaign.</li></ul></details>' +
         '<div id="srBar"></div><div id="srBody" class="enter d2"><div class="spinner"></div></div>';

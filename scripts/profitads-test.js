@@ -101,35 +101,42 @@ for (const r of [six, three, band, bandThin, nc, lb, no, noCheap, early, gen, ge
   const t = [r.head, r.decision].concat(r.say).join(' ');
   ok(!/undefined|NaN|null|\u2212\u2212|-\u00a3|\u00a3-/.test(t), 'bad wording in ' + r.state + ': ' + t);
 }
-/* the listings that sold (owner, 31 Dec 2026): one day, each on its own break-even */
+/* the listings that sold (owner, 31 Dec 2026): each on its own break-even, every ad with its 20% VAT */
 const cal = { price: 20, paid: 20, ali: 8, p0: 5, target: 3 };
 const D = (d, c) => api.pagDayRow(d, c === undefined ? cal : c);
-const under = D({ units: 1, orders: 1, revenue: 20, spend: 6, cpc_spend: 6, ad_sales: 20, ad_units: 1 });
-ok(under.breakeven === 4 && under.target === 10 && under.roas === 3.33 && under.group === 'below' && under.keep === -1, 'one £20 sale on £6 of clicks loses £1: ' + JSON.stringify(under));
-const midd = D({ units: 1, spend: 4, cpc_spend: 4, ad_sales: 20 }), goodd = D({ units: 1, spend: 2, cpc_spend: 2, ad_sales: 20 });
-ok(midd.group === 'mid' && midd.keep === 1 && goodd.group === 'good' && goodd.keep === 3, 'ROAS 5 is under target, ROAS 10 meets it');
+const one = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 12 });
+ok(one.ad_cost === 1.2 && one.roas === 10, 'his example: £1 of ads is £1.20, so £12 of sales is a ROAS of 10: ' + JSON.stringify(one));
+const under = D({ units: 1, orders: 1, revenue: 20, spend: 5, cpc_spend: 5, ad_sales: 20, ad_units: 1 });
+ok(under.breakeven === 4 && under.target === 10 && under.roas === 3.33 && under.group === 'below' && under.keep === -1, 'one £20 sale on £5 of clicks costs £6 and loses £1: ' + JSON.stringify(under));
+const even = D({ units: 1, spend: 4.1666667, cpc_spend: 4.1666667, ad_sales: 20 });
+ok(even.roas === 4 && even.keep === 0, 'at break-even ROAS nothing is left and nothing is lost');
+const midd = D({ units: 1, spend: 3, cpc_spend: 3, ad_sales: 20 }), goodd = D({ units: 1, spend: 1.5, cpc_spend: 1.5, ad_sales: 20 });
+ok(midd.group === 'mid' && midd.keep === 1.4 && goodd.group === 'good' && goodd.keep === 3.2, 'under target, and at target');
 const gend = D({ units: 1, spend: 2, cpc_spend: 0, ad_sales: 20 });
-ok(gend.gen_fee === 2 && gend.keep === 3.08, 'a General fee counts 96p in the pound: ' + gend.keep);
+ok(gend.gen_fee === 2 && gend.keep === 2.6, 'a General fee carries its VAT too: ' + gend.keep);
+const refd = D({ units: 2, spend: 1, cpc_spend: 1, ad_sales: 20, refunds: 6.5 });
+ok(refd.keep === 2.3, 'a refund comes off: ' + refd.keep);
 const freed = D({ units: 2, spend: 0, ad_sales: 0 }), zero = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 0 });
 ok(freed.group === 'free' && freed.roas === null && freed.keep === 10, 'sold with no ad spend');
-ok(zero.group === 'below' && zero.roas === 0 && zero.keep === 4, 'ad spend with no ad sale is below break-even even when the listing keeps money');
+ok(zero.group === 'below' && zero.roas === 0 && zero.keep === 3.8, 'ad spend with no ad sale is below break-even even when the listing keeps money');
 /* the £2-£3 band: £10 price, £2.40 before ads, £1.50 target */
 const bandd = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, p0: 2.4, target: 1.5 });
-ok(bandd.breakeven === 4.17 && bandd.target === 11.11 && bandd.group === 'mid' && bandd.keep === 1.4, 'a £2.40 listing is above break-even, not a loss: ' + JSON.stringify(bandd));
+ok(bandd.breakeven === 4.17 && bandd.target === 11.11 && bandd.roas === 8.33 && bandd.group === 'mid' && bandd.keep === 1.2, 'a £2.40 listing is above break-even, not a loss: ' + JSON.stringify(bandd));
 const thin = D({ units: 1, spend: 0.5, cpc_spend: 0.5, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, p0: 1.4, target: 1.5 });
 ok(thin.target === null && thin.group === 'mid', 'an order that earns less than the target is never shown as at target');
-const nocost = D({ units: 1, spend: 3, cpc_spend: 3, ad_sales: 12 }, { price: 12, paid: 12, ali: 0, p0: null, target: null }), gone = D({ units: 1, spend: 1, ad_sales: 9 }, null);
-ok(nocost.group === 'nocost' && nocost.roas === 4 && nocost.keep === null && nocost.breakeven === null, 'cost missing keeps its ROAS and nothing is guessed');
+const nocost = D({ units: 1, spend: 3, cpc_spend: 3, ad_sales: 18 }, { price: 12, paid: 12, ali: 0, p0: null, target: null }), gone = D({ units: 1, spend: 1, ad_sales: 9 }, null);
+ok(nocost.group === 'nocost' && nocost.roas === 5 && nocost.keep === null && nocost.breakeven === null, 'cost missing keeps its ROAS and nothing is guessed');
 ok(gone.group === 'nocost' && gone.head === 'Not live now', 'a listing no longer live');
 const lossd = D({ units: 1, spend: 0, ad_sales: 0 }, { price: 9, paid: 9, ali: 9, p0: -0.6, target: 1.5 });
 ok(lossd.group === 'below' && lossd.breakeven === null && lossd.keep === -0.6, 'loses before any advert');
-/* the box: at its break-even ROAS the mix earns exactly what its ads cost */
-const mix = api.pagDaySum([under, bandd, freed, nocost], { spend: 7.5, listings: 3 });
-ok(mix.counts.sold === 4 && mix.counts.below === 1 && mix.counts.mid === 1 && mix.counts.free === 1 && mix.counts.nocost === 1, 'counts');
-ok(mix.spend === 7 && mix.ad_sales === 30 && mix.roas === 4.29 && mix.breakeven === 4.05 && mix.tone === 'warn', 'the mix: ' + JSON.stringify(mix));
-ok(mix.keep === 10.4 && mix.lost === -1 && mix.idle_spend === 7.5 && mix.nocost_spend === 3, 'profit after ads leaves the unknown cost out: ' + mix.keep);
-ok(api.pagDaySum([], null).roas === null && api.pagDaySum([], null).tone === 'none', 'nothing sold');
-ok(api.pagDaySum([zero], null).tone === 'bad', 'spend with no ad sale reads red');
+/* the box: everything inside, the ads of unsold listings and of the unknown cost too */
+const mix = api.pagDaySum([under, bandd, freed, nocost, refd], { spend: 5, ad_sales: 2, listings: 3 });
+ok(mix.counts.sold === 5 && mix.counts.below === 1 && mix.counts.mid === 1 && mix.counts.good === 0 + (refd.group === 'good' ? 1 : 0) && mix.counts.free === 1 && mix.counts.nocost === 1, 'counts');
+ok(mix.ads === 15 && mix.ads_vat === 3 && mix.ad_cost === 18 && mix.ad_sales === 70 && mix.roas === 3.89, 'every ad with its VAT: ' + JSON.stringify(mix));
+ok(mix.before === 27.4 && mix.refunds === 6.5 && mix.left === 2.9, 'profit before ads less refunds less every ad: ' + mix.left);
+ok(mix.breakeven === 4.03 && mix.tone === 'bad', 'the mix against its break-even: ' + mix.breakeven);
+ok(api.pagDaySum([], null).roas === null && api.pagDaySum([], null).tone === 'none' && api.pagDaySum([], null).left === 0, 'nothing sold');
+ok(api.pagDaySum([], { spend: 10, listings: 4 }).left === -12 && api.pagDaySum([], { spend: 10, listings: 4 }).tone === 'bad', '£10 of ads and no sale is a £12 loss');
 const srt = [freed, nocost, under].sort(api.PAGD_SORTS.worst);
 ok(srt[0] === under && srt[2] === nocost, 'biggest loss first, unknown last');
 
