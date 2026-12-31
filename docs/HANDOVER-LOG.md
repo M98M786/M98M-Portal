@@ -4588,3 +4588,6 @@ with me on a central management overlook".
   and the Picture library tab are off the page. The stored library and its table are untouched.
 - **PC program 2.2:** lanes `read,write,write,write`; old `pic-` work folders are cleared at start.
 - **Checks:** `speed-test` 55, `pics-test` 31 (with the building woken), `team-test` 42, `view-smoke` in both views.
+- **Found on the live screen and fixed (12:45 UTC):** the studio's step wrapper shared its class name `ls-sec` with a heading
+  style of `view-listing.js`, so every step inherited capitals, 10.5 px and bold; the wrapper is `ls-stp` now. The "where it lies"
+  links carry `data-ael=""` so the live AliExpress price is not printed under every picture (it stays on the Product step).
