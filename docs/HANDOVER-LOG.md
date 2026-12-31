@@ -4518,6 +4518,30 @@ with me on a central management overlook".
 - **Checks:** `team-test.mjs` 42, `pics-test.mjs` 31, `cut\double-test.py` 8, and `view-smoke.mjs` (new): the real page code fed what the real
   engine code sends, once as Management and once as a lister, 11 checks. That dry run is the answer to the Team-tab fault of 20:38 UTC.
 
+<<<<<<< HEAD
+## 2026-12-31 04:00 UTC · WINDOWS · Listing studio: lanes for speed, any company PC, no country, no supplier questions (owner, 31 Dec)
+
+- **Owner (seven screenshots):** everything is pending and 45 to 50 listings a day are coming; the country must never be China (empty
+  or UK), no country suggestion; the ask-the-supplier box has no use (the facts are in the supplier's listing and what is attached
+  below it; use the given competitor link and the three supplier links); his picture requests were not built and the page said it
+  waited for the office PC ("why can it not use this PC: all PCs are one system"); the empty search-page preview; a leaver still shown.
+- **Why it was slow (measured):** one PC, one job at a time, and `lsJob` handed out every picture before the next writing. 53 of 120
+  sent listings written in 7.5 h; 232 portal pictures asked, 60 built, 169 refused.
+- **Engine:** `lsJob` takes `lane` (`read` / `write` / `pic`); `lsPullRead` reads one waiting listing in the PC's own call, claimed by
+  `want: auto -> reading` (the ten-minute turn uses the same door); a lost claim looks again; `lsDone` with `again` puts a listing back
+  in the line; `LS_DAY_MAX` 400. `lsIsCountry`: no country from `lsSpecs`, `lsMerge`, `lsDraftOf` (old files too), `lsDescClean`,
+  `lsAliFacts`, the brief. `lsAliPics` keeps the second and third supplier's properties, words and description pictures; `lsEbayRaw`
+  keeps the competitor's description; `lsReadPics` sends up to 8 description pictures to be read; the brief's `ask` is gone.
+  `lsMake` answers a repeated press with the earlier refusal. `lsTeam` leaves out people whose seat is not approved.
+- **PC (`ls_writer.py` 2.0, not in git):** lanes as threads (`read,write,write,write,pic,pic`, `M98M_STUDIO_LANES`), a folder per
+  thread, the model loaded once, idle lanes wake when another finishes; `page-*.jpg` sheets. Found on the way: the others-sheets were
+  never named to Claude when a competitor photo existed (`extra =` for `extra +=`), so the uniqueness look ran on pixels only.
+- **Page:** the ask box, the empty preview square and the five "missing" boxes are gone; the permission sits in a closed box; the
+  price strip's label has room; a waiting listing reads "Next for Claude"; "office PC" reads "a company PC" in the studio.
+- **Country: empty, not United Kingdom.** The owner allowed either; the products are made in China and eBay counts a wrong country of
+  manufacture as a misleading listing, so the portal fills nothing.
+- **Checks:** `speed-test.mjs` 29 (new), `team-test` 42, `pics-test` 31, `view-smoke` 17 in both views.
+=======
 ## 2026-12-31 00:20 UTC · PC · Local Hunting: the Suppliers tab draws 40 rows at a time
 
 - **Fault:** the tab drew all 375 suppliers (16,000 elements) again on every click. On the owner's PC, short of memory, one Save held Chrome for about
@@ -4525,3 +4549,4 @@ with me on a central management overlook".
 - **Fix (`view-localHunt.js`):** 40 rows, then "Show 40 more"; a new filter or search starts again at 40; the supplier being edited is always drawn. The
   search still looks through all of them. Frontend only.
 - **Supplier accounts:** five trade accounts are open and recorded on the page (DK Wholesale, TekBox, My Wholesale Warehouse, Arya, Wholesale Finds UK).
+>>>>>>> origin/main

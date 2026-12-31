@@ -44064,7 +44064,7 @@ const lsLines = (v, n, len) => (Array.isArray(v) ? v : []).map(x => lsS(x, len))
 const lsPairs = (v, n, a, b) => (Array.isArray(v) ? v : []).map(x => Array.isArray(x) ? [lsS(x[0], a), lsS(x[1], b)] : x && typeof x === 'object' ? [lsS(x.n || x.name || x.label, a), lsS(x.v || x.value || x.text, b)] : [lsS(x, a), '']).filter(x => x[0]).slice(0, n);
 function lsDescClean(d) {
   d = d && typeof d === 'object' ? d : {};
-  return { head: lsS(d.head, 160), paras: lsLines(d.paras, 5, 1400), features: lsPairs(d.features, 10, 60, 140), specs: lsPairs(d.specs, 24, 50, 120), perfect: lsLines(d.perfect, 12, 90), steps: lsLines(d.steps, 10, 200), pack: lsLines(d.pack, 12, 120), notes: lsLines(d.notes, 12, 240), faq: lsPairs(d.faq, 6, 140, 300) };
+  return { head: lsS(d.head, 160), paras: lsLines(d.paras, 5, 1400), features: lsPairs(d.features, 10, 60, 140), specs: lsPairs(d.specs, 24, 50, 120).filter(x => !lsIsCountry(x[0])), perfect: lsLines(d.perfect, 12, 90), steps: lsLines(d.steps, 10, 200), pack: lsLines(d.pack, 12, 120), notes: lsLines(d.notes, 12, 240), faq: lsPairs(d.faq, 6, 140, 300) };
 }
 const lsDescText = d => [d.head].concat(d.paras, d.features.map(x => x.join(' ')), d.specs.map(x => x.join(' ')), d.perfect, d.steps, d.pack, d.notes, d.faq.map(x => x.join(' '))).join('\n');
 function lsDescCheck(d, f, bank) {
@@ -44091,8 +44091,9 @@ function lsDescCheck(d, f, bank) {
   if (!d.pack.length) out.push(lsRow('d8', 'warn', 'What is in the box is not written'));
   return out;
 }
-/* eBay's item specifics for the category, filled from the supplier's stated facts only; an empty one says who to ask */
-const LS_SPEC_AS = { colour: ['color', 'colour', 'metal color', 'main color'], material: ['material', 'main material', 'material type', 'fabric type', 'frame material'], 'country of origin': ['origin', 'place of origin'], 'power source': ['power source', 'power supply', 'power mode'], shape: ['shape'], style: ['style'], type: ['type', 'product type', 'item type'], voltage: ['voltage'], wattage: ['wattage', 'power'], pattern: ['pattern', 'pattern type'], theme: ['theme'], occasion: ['occasion'], 'suitable for': ['suitable for', 'applicable'], features: ['feature', 'features'], department: ['gender', 'department name'], capacity: ['capacity'], size: ['size'], 'number of items in set': ['quantity', 'number of pieces', 'piece'], 'item length': ['length'], 'item width': ['width'], 'item height': ['height'], 'item weight': ['weight', 'net weight'], room: ['room', 'applicable place'], finish: ['finish', 'surface treatment'], model: [] };
+/* eBay's item specifics for the category, filled from the supplier's stated facts only; what they do not state stays empty */
+const lsIsCountry = n => /country|region of (?:origin|manufacture)|^(?:place of )?origin$|^made in$/i.test(String(n || '').trim());
+const LS_SPEC_AS = { colour: ['color', 'colour', 'metal color', 'main color'], material: ['material', 'main material', 'material type', 'fabric type', 'frame material'], 'power source': ['power source', 'power supply', 'power mode'], shape: ['shape'], style: ['style'], type: ['type', 'product type', 'item type'], voltage: ['voltage'], wattage: ['wattage', 'power'], pattern: ['pattern', 'pattern type'], theme: ['theme'], occasion: ['occasion'], 'suitable for': ['suitable for', 'applicable'], features: ['feature', 'features'], department: ['gender', 'department name'], capacity: ['capacity'], size: ['size'], 'number of items in set': ['quantity', 'number of pieces', 'piece'], 'item length': ['length'], 'item width': ['width'], 'item height': ['height'], 'item weight': ['weight', 'net weight'], room: ['room', 'applicable place'], finish: ['finish', 'surface treatment'], model: [] };
 function lsSpecs(f) {
   const a = f.ali || {}, e = f.ebay || {}, props = {}, rival = {};
   for (const p of (a.props || [])) { const k = lsNorm(p.n).trim(); if (!props[k] && p.v && !/^(none|other|n\/a|no)$/i.test(p.v)) props[k] = p.v; }
@@ -44103,8 +44104,10 @@ function lsSpecs(f) {
     if (vals && vals.length) { o.vals = vals.slice(0, free === false ? 60 : 12); if (free === false) o.sel = 1; }
     if (k === 'brand') return Object.assign(o, { v: 'Unbranded', from: 'fixed' });
     if (/^(mpn|ean|gtin|upc|isbn)$/.test(k)) return Object.assign(o, { v: 'Does not apply', from: 'fixed' });
+    /* owner, 31 Dec 2026: the country is never filled in as China and no country is suggested under the field. The portal
+       leaves it empty: what a person types there stands (lsDraftOf), and nothing else ever fills it */
+    if (lsIsCountry(n)) { delete o.vals; delete o.sel; return o; }
     for (const c of [k].concat(LS_SPEC_AS[k] || [])) if (props[c]) { o.v = props[c]; o.from = 'supplier'; break; }
-    if (/country.*origin|country.*manufacture/.test(k)) { if (!o.v || /china|cn/i.test(o.v)) { o.v = 'China'; o.from = o.from || 'fixed'; } }
     if (o.v && vals && vals.length) { const hit = vals.filter(v => lsNorm(v) === lsNorm(o.v))[0] || vals.filter(v => lsSing(lsKey(lsNorm(v).trim())) === lsKey(lsNorm(o.v).trim()))[0]; if (hit) o.v = hit; }
     if (/^(yes|true)$/i.test(o.v)) o.v = 'Yes';
     if (!o.v && rival[k]) o.hint = 'the competitor writes "' + String(rival[k]).slice(0, 60) + '"';
@@ -44150,7 +44153,7 @@ function lsPicCheck(pics, perm, tw) {
     const m = tw.map || {}, who = p => { const t = m[p.u]; return t.s ? 'seller ' + t.s : 'another seller'; }, same = on.filter(p => m[p.u] && m[p.u].k === 'same'), alike = on.filter(p => m[p.u] && m[p.u].k === 'alike'), part = on.filter(p => m[p.u] && m[p.u].k === 'part'), un = on.filter(p => !m[p.u]);
     if (same.length) out.push(lsRow('p8', 'bad', same.length + ' chosen picture' + (same.length > 1 ? 's are' : ' is') + ' the same as another seller\u2019s', 'for example the one of ' + who(same[0]) + ': a picture of ours must be like nobody\u2019s'));
     if (alike.length) out.push(lsRow('p8', 'bad', alike.length + ' chosen picture' + (alike.length > 1 ? 's show' : ' shows') + ' the same product photo as another seller\u2019s, only the ground, the crop or the colour differs', 'for example ' + who(alike[0]) + ': set the product into a photograph of your own, or upload your own photo'));
-    if (!tw.at) out.push(lsRow('p8', 'warn', 'The pictures have not been compared with other sellers\u2019 pictures yet', 'the office PC does it within minutes of a reading, an upload or a built picture'));
+    if (!tw.at) out.push(lsRow('p8', 'warn', 'The pictures have not been compared with other sellers\u2019 pictures yet', 'a company PC does it within minutes of a reading, an upload or a built picture'));
     else if (!tw.n) out.push(lsRow('p8', 'warn', 'No picture of another seller could be read to compare with'));
     else if (un.length) out.push(lsRow('p8', 'warn', un.length + ' chosen picture' + (un.length > 1 ? 's have' : ' has') + ' not been compared yet'));
     else if (!same.length && !alike.length && part.length) out.push(lsRow('p8', 'warn', part.length + ' chosen picture' + (part.length > 1 ? 's carry' : ' carries') + ' the same product photo as a picture of another seller; only the surroundings differ', 'a photograph of your own of the real product is the one picture nobody else can have'));
@@ -44168,7 +44171,7 @@ function lsAliFacts(j, pid) {
   const html = String(b.detail || '') + ' ' + String(b.mobile_detail || '').replace(/\\"/g, '"').replace(/\\\//g, '/');
   const dimgs = uniq([...html.matchAll(/(?:src|url)\s*["']?\s*[=:]\s*["']([^"']+\.(?:jpe?g|png|webp|avif)[^"']*)["']/gi)].map(x => x[1]));
   const dtext = html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/g, ' ').replace(/["{}\[\]]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2500);
-  const props = aeList(j && j.ae_item_properties).map(p => ({ n: lsS(p.attr_name, 50), v: lsS([p.attr_value || p.attr_value_start || '', p.attr_value_end ? '- ' + p.attr_value_end : '', p.attr_value_unit || ''].filter(Boolean).join(' '), 160) })).filter(p => p.n && p.v && !/^(brand name|model number|hign-concerned chemical|choice|semi_choice)$/i.test(p.n));
+  const props = aeList(j && j.ae_item_properties).map(p => ({ n: lsS(p.attr_name, 50), v: lsS([p.attr_value || p.attr_value_start || '', p.attr_value_end ? '- ' + p.attr_value_end : '', p.attr_value_unit || ''].filter(Boolean).join(' '), 160) })).filter(p => p.n && p.v && !/^(brand name|model number|hign-concerned chemical|choice|semi_choice)$/i.test(p.n) && !lsIsCountry(p.n));
   const join = {}; for (const p of props) join[p.n] = join[p.n] ? (join[p.n].split(', ').indexOf(p.v) < 0 ? join[p.n] + ', ' + p.v : join[p.n]) : p.v;
   const oimgs = [], opts = aeList(j && j.ae_item_sku_info_dtos).map(s => { const pr = aeList(s.ae_sku_property_dtos), im = url((pr.filter(p => p.sku_image)[0] || {}).sku_image); if (im) oimgs.push(im); return { name: lsS(pr.filter(p => !/ship/i.test(String(p.sku_property_name || ''))).map(p => String(p.property_value_definition_name || p.sku_property_value || '')).join(' / '), 90), price: aeNum(s.offer_sale_price), stock: aeNum(s.sku_available_stock), img: im }; });
   const seen = {}, o2 = opts.filter(o => { const k = o.name + '|' + o.price; if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, 40);
@@ -44182,7 +44185,7 @@ function lsWriterClean(o, pics) {
     desc: lsDescClean(o.desc), spec: lsPairs(o.spec, 45, 65, 65),
     pics: (Array.isArray(o.pics) ? o.pics : []).map(x => ({ n: num(x && x.n), role: lsS(x && x.role, 30).toLowerCase(), bad: lsS(x && x.bad, 80), say: lsS(x && x.say, 120), same: Math.max(0, Math.min(48, Math.round(Number(x && x.same) || 0))) })).filter(x => x.n), order: (Array.isArray(o.order) ? o.order : []).map(num).filter(Boolean).slice(0, 24),
     plan: (Array.isArray(o.plan) ? o.plan : []).map(x => ({ shot: lsS(x && x.shot, 80), how: lsS(x && x.how, 300), from: num(x && x.from), why: lsS(x && x.why, 160), unlike: lsS(String((x && x.unlike) || '').replace(/\bOTHER \d+\b/g, 'one of the other sellers\u2019 pictures').replace(/\bOTHER\b/g, 'other').replace(/^[a-z]/, c => c.toUpperCase()), 200), kind: /shoot/i.test(String(x && x.kind)) ? 'shoot' : 'build' })).filter(x => x.shot && x.unlike).slice(0, 10),
-    ask: lsLines(o.ask, 12, 220), warn: lsLines(o.warn, 12, 240),
+    ask: [], warn: lsLines(o.warn, 12, 240),
     video: o.video && typeof o.video === 'object' ? { script: lsS(o.video.script, 700), shots: lsLines(o.video.shots, 8, 200) } : null,
     keys: (Array.isArray(o.keys) ? o.keys : []).map(x => ({ p: lsS(x && (x.p || x.phrase) || (typeof x === 'string' ? x : ''), 60).toLowerCase(), kind: lsS(x && x.kind, 30).toLowerCase(), why: lsS(x && x.why, 160) })).filter(x => x.p.length >= 3).slice(0, 24),
     judge: (Array.isArray(o.judge) ? o.judge : []).map(x => ({ p: lsS(x && x.p, 60).toLowerCase(), v: /^(true|yes)$/i.test(String(x && x.v)) ? 'true' : /^(no|false)$/i.test(String(x && x.v)) ? 'no' : 'unsure', why: lsS(x && x.why, 160) })).filter(x => x.p).slice(0, 40) };
@@ -44244,8 +44247,10 @@ const LS_DDL = [
   "CREATE TABLE IF NOT EXISTS ls_lib (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'other', tags TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'on', uses INTEGER NOT NULL DEFAULT 0, by_who TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '')",
   "CREATE INDEX IF NOT EXISTS idx_lsb_state ON ls_lib(state, id)",
 ];
-const LS_DAY_MAX = 80;          /* files the background prepares in one UK day, at most: a runaway guard */
-const LS_TICK_N = 3;            /* files a background turn (every ten minutes) */
+/* 400 since 31 Dec 2026 (80 before): the owner sends 30 listings a day now and 45 to 50 soon, and a backlog of 120 stood
+   unfinished behind the old figure. It is a runaway guard, not a pace: the pace is the PCs' lanes (lsJob). */
+const LS_DAY_MAX = 400;         /* files the background prepares in one UK day, at most */
+const LS_TICK_N = 3;            /* files a background turn (every ten minutes) reads when no PC's read lane has taken them */
 const LS_WRITE_STALE_MS = 15 * 60000;
 async function lsSchema(env) {
   if (HOTMEM.get('ls:schema')) return;
@@ -44304,7 +44309,9 @@ async function lsEbayRaw(env, id, run) {
   const so = (Array.isArray(j.shippingOptions) ? j.shippingOptions : []).filter(x => x && x.shippingCost && x.shippingCost.value != null).map(x => Number(x.shippingCost.value)).filter(v => v >= 0);
   return { id, url: 'https://www.ebay.co.uk/itm/' + id, title: lsS(j.title, 120), price: hiNum(j.price), ship: so.length ? Math.min(...so) : null, sold: av && av.estimatedSoldQuantity != null ? Number(av.estimatedSoldQuantity) : (j.sold != null ? Number(j.sold) : null), options: Math.max(n, Number(j.variations) || 1),
     seller: lsS(j.seller && j.seller.username, 80), cat: String(j.categoryPath || '').split('|').map(s => s.trim()).filter(Boolean), cat_id: String(j.categoryId || ''), image: big(j.image && j.image.imageUrl), imgs: [j.image].concat(Array.isArray(j.additionalImages) ? j.additionalImages : []).map(x => big(x && x.imageUrl)).filter(Boolean).slice(0, 24),
-    aspects: (Array.isArray(j.localizedAspects) ? j.localizedAspects : []).map(x => ({ n: lsS(x.name, 65), v: lsS(x.value, 200) })).filter(x => x.n && x.v).slice(0, 50) };
+    aspects: (Array.isArray(j.localizedAspects) ? j.localizedAspects : []).map(x => ({ n: lsS(x.name, 65), v: lsS(x.value, 200) })).filter(x => x.n && x.v && !lsIsCountry(x.n)).slice(0, 50),
+    /* the competitor's own description as plain words (31 Dec 2026): a second place a size or a material may be stated */
+    dtext: String(j.shortDescription || '').concat(' ', String(j.description || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 1800) };
 }
 /* what eBay asks for in this category: required, recommended, optional; kept two weeks */
 async function lsAspects(env, cat) {
@@ -44317,11 +44324,23 @@ async function lsAspects(env, cat) {
   try { await env.HOT.put(k, JSON.stringify(out), { expirationTtl: 14 * 86400 }); } catch (e) { /* asked again */ }
   return out;
 }
-/* another supplier of the same product: its gallery photos only (one call; no price, no delivery) */
+/* another supplier of the same product: its gallery photos, and what its page states (one call; no price, no delivery).
+   Owner, 31 Dec 2026: "all the information is in the supplier's listing or in the pictures of its description: study the
+   specification and look there yourself", with the primary link and the two beside it. So the stated properties, the words
+   and the description pictures of the second and third supplier are read as well. */
 async function lsAliPics(env, pid, fg) {
   const a0 = await aeAny(env), a = fg ? aeFg(Object.assign({}, a0)) : a0;
   const o = lsAliFacts(aeInner(await aeCall(env, 'aliexpress.ds.product.get', { product_id: pid, ship_to_country: 'GB', target_currency: 'GBP', target_language: 'en' }, a)), pid);
-  return { pid, store: lsS(o.store, 60), imgs: (o.imgs || []).slice(0, 4) };
+  return { pid, store: lsS(o.store, 60), imgs: (o.imgs || []).slice(0, 4), title: lsS(o.title, 160), props: (o.props || []).slice(0, 30), dtext: String(o.dtext || '').slice(0, 900), dimgs: (o.dimgs || []).slice(0, 4), packs: o.packs || '' };
+}
+/* the pictures of the suppliers' long descriptions, for reading only: the size table, the materials, the care label and what
+   is in the box usually stand there as a picture, not as text. Those the writer is already sent as photos are left out. */
+function lsReadPics(F) {
+  const f = F.facts || {}, a = f.ali || {}, sent = {}; for (const p of ((F.work || {}).pics || []).slice(0, 24)) sent[p.u] = 1;
+  const out = [], add = u => { if (u && !sent[u] && out.indexOf(u) < 0) out.push(u); };
+  for (const u of (a.dimgs || [])) add(u);
+  for (const x of (f.alt || [])) for (const u of (x.dimgs || [])) add(u);
+  return out.slice(0, 8);
 }
 async function lsAli(env, pid, fg) {
   const a0 = await aeAny(env), a = fg ? aeFg(Object.assign({}, a0)) : a0;
@@ -44488,7 +44507,7 @@ async function lsRead(env, id, who, opt) {
       try {
         const more = [...new Set((hunt.links || []).slice(1).map(aePid).filter(x => x && x !== row.ae_pid))].slice(0, 2), got = [];
         for (const pid of more) { try { const x = await lsAliPics(env, pid, opt.fg); if (x.imgs.length) got.push(x); } catch (e) { /* that supplier is left out */ } }
-        f.ali.ximgs = [].concat(...got.map(x => x.imgs)); f.alt = got.map(x => ({ pid: x.pid, store: x.store, n: x.imgs.length }));
+        f.ali.ximgs = [].concat(...got.map(x => x.imgs)); f.alt = got.map(x => ({ pid: x.pid, store: x.store, n: x.imgs.length, title: x.title, props: x.props, dtext: x.dtext, dimgs: x.dimgs, packs: x.packs }));
       } catch (e) { /* the file is read without them */ }
     }
     const tp = await lsTpRead(env, kw, row.ebay_item); let bank = lsBank(f, tp, (F.work || {}).ai || null);
@@ -44538,16 +44557,20 @@ function lsPics(f, was) {
 }
 function lsMerge(work, ai) {
   const sp = {}; for (const x of (ai.spec || [])) sp[lsNorm(x[0])] = x[1];
-  for (const x of work.spec) { const v = sp[lsNorm(x.n)]; delete sp[lsNorm(x.n)]; if (v && x.from !== 'fixed' && (!x.v || lsNorm(x.v) !== lsNorm(v))) { x.v = v; x.from = 'claude'; } }
-  work.desc = ai.desc; work.video = ai.video || null; work.plan = ai.plan || []; work.ask = ai.ask || []; work.warn = ai.warn || []; work.order = ai.order || [];
+  for (const x of work.spec) { const v = sp[lsNorm(x.n)]; delete sp[lsNorm(x.n)]; if (v && x.from !== 'fixed' && !lsIsCountry(x.n) && (!x.v || lsNorm(x.v) !== lsNorm(v))) { x.v = v; x.from = 'claude'; } }
+  /* no list of questions for the supplier any more (owner, 31 Dec 2026: nobody can ask one, and no supplier answers) */
+  work.desc = ai.desc; work.video = ai.video || null; work.plan = ai.plan || []; work.ask = []; work.warn = ai.warn || []; work.order = ai.order || [];
 }
 /* the draft a person works on: their own words where they wrote any, else the best of what was built */
 function lsDraftOf(F) {
   const w = F.work, d = F.draft || {}, cl = (w.titles || []).filter(x => x.by === 'claude'), good = l => l.filter(x => x.st !== 'bad').sort((a, b) => b.sc - a.sc)[0];
   const ord = (w.order || []).map(u => (w.pics || []).filter(p => p.u === u)[0]).filter(Boolean);
-  const auto = ord.length ? ord : (w.pics || []).filter(p => p.from === 'main' && !p.bad);
+  /* where every supplier photo carries text, the pictures the portal built from them are the clean ones: they start the gallery */
+  const clean = ord.length ? ord : (w.pics || []).filter(p => p.from === 'main' && !p.bad), auto = clean.length ? clean : (w.pics || []).filter(p => p.from === 'made');
+  /* the country: only what a person typed. A file prepared before 31 Dec 2026 still carries "China" in its stored work */
+  const country = x => lsIsCountry(x.n) ? Object.assign({}, x, { v: '', from: '', hint: '', vals: undefined, sel: undefined }) : x;
   return { title: d.title != null ? d.title : ((good(cl) || cl[0] || good(w.titles || []) || (w.titles || [])[0] || {}).t || ''), title_by: d.title != null ? 'you' : '', desc: d.desc ? lsDescClean(d.desc) : (w.desc ? lsDescClean(w.desc) : null), desc_by: d.desc ? 'you' : w.desc ? 'claude' : '',
-    spec: (w.spec || []).map(x => { const v = d.spec && d.spec[x.n]; return v != null ? Object.assign({}, x, { v: lsS(v, 65), from: 'you' }) : x; }), pics: Array.isArray(d.pics) ? d.pics : auto.map(p => p.u),
+    spec: (w.spec || []).map(country).map(x => { const v = d.spec && d.spec[x.n]; return v != null ? Object.assign({}, x, { v: lsS(v, 65), from: 'you' }) : x; }), pics: Array.isArray(d.pics) ? d.pics : auto.map(p => p.u),
     price: d.price != null ? d.price : ((F.facts.hunt || {}).price || 0), account: d.account || '', tpl: d.tpl || '', theme: d.theme || '', cards: Array.isArray(d.cards) ? d.cards : null, claims: d.claims ? 1 : 0, perm: d.perm || '', note: d.note || '' };
 }
 function lsChecks(F, dr, study) {
@@ -44679,37 +44702,71 @@ function lsPrompt(F) {
     'KEYWORDS WITH THEIR EVIDENCE (score 0 to 100): ' + kw,
     asked ? 'SEARCHES UK BUYERS REALLY TYPED where our adverts for this kind of product were shown (times shown/clicks/sales): ' + asked : '',
     doubt ? 'WORDS RIVAL TITLES CARRY THAT THE SUPPLIER\u2019S PAGE DOES NOT STATE (share of rival titles). They may still be true of this product: ' + doubt : '',
-    'THE SUPPLIER\u2019S PRODUCT (this is what the buyer receives): ' + (a.title || 'not read'), 'Stated properties: ' + (a.props || []).map(p => p.n + ': ' + p.v).join('; '), 'Options: ' + (a.opts || []).slice(0, 25).map(o => o.name).filter(Boolean).join('; '), 'Parcel: ' + (a.packs || 'not stated'), 'Supplier\u2019s own text: ' + String(a.dtext || '').slice(0, 1800),
-    'THE COMPETITOR\u2019S TITLE: ' + (e.title || ''), 'The competitor\u2019s specifics: ' + (e.aspects || []).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1200), f.hunt ? 'THE HUNTER\u2019S NOTE: ' + f.hunt.title + '. ' + String(f.hunt.desc || '').slice(0, 900) : '',
+    'THE SUPPLIER\u2019S PRODUCT (this is what the buyer receives): ' + (a.title || 'not read'), 'Stated properties: ' + (a.props || []).filter(p => !lsIsCountry(p.n)).map(p => p.n + ': ' + p.v).join('; '), 'Options: ' + (a.opts || []).slice(0, 25).map(o => o.name).filter(Boolean).join('; '), 'Parcel: ' + (a.packs || 'not stated'), 'Supplier\u2019s own text: ' + String(a.dtext || '').slice(0, 2500),
+    /* the second and third supplier of the same product (31 Dec 2026): what one page leaves out, another often states */
+    ...(f.alt || []).filter(x => (x.props || []).length || x.dtext).slice(0, 2).map((x, i) => 'ANOTHER SUPPLIER OF THE SAME PRODUCT (' + (i + 2) + '): ' + (x.title || '') + '. Stated properties: ' + (x.props || []).filter(p => !lsIsCountry(p.n)).map(p => p.n + ': ' + p.v).join('; ').slice(0, 1400) + (x.packs ? '. Parcel: ' + x.packs : '') + (x.dtext ? '. Its text: ' + String(x.dtext).slice(0, 700) : '')),
+    'THE COMPETITOR\u2019S TITLE: ' + (e.title || ''), 'The competitor\u2019s specifics: ' + (e.aspects || []).filter(x => !lsIsCountry(x.n)).map(x => x.n + ': ' + x.v).join('; ').slice(0, 1200), e.dtext ? 'The competitor\u2019s own description (another shop\u2019s words about the same kind of product: a place to find a size, a material or a use; never copy a sentence of it, and a number in it counts only when a supplier or a photo shows the same): ' + String(e.dtext).slice(0, 1500) : '', f.hunt ? 'THE HUNTER\u2019S NOTE: ' + f.hunt.title + '. ' + String(f.hunt.desc || '').slice(0, 900) : '',
     v ? 'WHAT BUYERS OF OUR OWN SIMILAR PRODUCTS WROTE TO US in the last 60 days (' + f.voice.n + ' cases). ' + v : '',
     'EBAY\u2019S ITEM SPECIFICS FOR THIS CATEGORY: ' + (f.aspects || []).filter(x => x.need !== 'optional').map(x => x.n + (x.need === 'required' ? ' (required)' : '') + (x.free ? '' : ' [choose from: ' + x.vals.slice(0, 25).join(', ') + ']')).join('; ').slice(0, 3500), 'FACTS END', '',
     'KEYWORD RESEARCH. judge = for each of the words rival titles carry that the supplier does not state: { p, v, why }, v = "true" when the photos or the facts show it, "no" when they show otherwise, "unsure" when nothing shows it. A size, a count or any number is never "true" unless the supplier states it. keys = 12 to 18 phrases a UK buyer would type to find this very product, 2 to 4 words each, in UK words (torch, not flashlight), each { p, kind (name, use, feature, buyer, problem), why }. Give the names UK buyers use for this thing that the lists above miss; never a brand, never a claim the facts do not show.',
     'TITLES: write 5. At most 80 characters each, aim for 74 to 80. Open with the main keyword. eBay shows a listing for a search only when the title carries every word of that search, in any order: choose the words that answer the most of the typed searches above, by how often they were shown and how often they sold, and spend no room on a word no search and few rivals use. A phone\u2019s search page is sure to show only about the first 50 characters: what the thing is and its strongest reason to buy must stand there. Each word once. Keep it readable. The five must differ in what they stress (widest search reach, use, size or material, buyer, problem solved). For each: why = which searches it answers that the others do not.',
     'Never write: a brand or character name; Original, Genuine, Official; Eco-Friendly; Waterproof unless the supplier\u2019s own page says waterproof (and for anything electrical only with a stated IP rating); Premium, Luxury, High Quality, Best; condition words (used, worn, refurbished); UK seller, UK stock, fast delivery; a medical claim; a safety mark or certificate; anything the facts or the photos do not show. Leave colours and sizes out when the buyer picks them from options.',
     'DESCRIPTION: a phone shows the first lines only, so facts come first. head = "Main Keyword | short descriptor". features = exactly 6 pairs [label of 1 to 3 words, what it does for the buyer in 5 to 9 words]; they are shown before anything else and must make sense on their own ("Padded handle: soft foam that spares your hand"). paras = exactly 3 short paragraphs of 40 to 70 words: what it is and who it is for; how it is used and what it fits or does not fit; sizes and the honest limitation. Say two to four of the keywords naturally near the top; never a list of keywords. specs = only values the supplier states, as [name, value]. perfect = 6 to 9 uses. steps = 4 to 8 steps of use. pack = what is in the box, the product first. faq = 3 or 4 pairs [a question a buyer really asks before buying, the answer from the facts in one or two sentences]; where buyers of similar products wrote to us, answer what they asked or what went wrong for them, and never quote them. notes = 5 to 8 lines, first the fact that prevents most returns, and always one line that sizes are measured by hand and one that colours can look different on a screen. No emoji, no exclamation mark, no markdown, no promise about delivery or returns. The buyer reads this text: never mention a supplier, a factory, a parcel, another listing or what "is not stated"; say plainly what the product is and what it is not made for.',
-    'SPECIFICS: spec = [name, value] for each name of eBay\u2019s list whose value the facts or the photos prove. Where eBay gives values to choose from, use one of them word for word. Never guess: leave it out and put the question in ask.',
+    'SPECIFICS: spec = [name, value] for each name of eBay\u2019s list whose value the facts or the photos prove. Where eBay gives values to choose from, use one of them word for word. Never guess: what nothing shows is left out. Never give a country of origin or of manufacture, in the specifics or anywhere in the text.',
+    'WHERE THE ANSWERS ARE. Nobody can ask a supplier anything, so there are no questions to anybody: every fact comes from the three suppliers\u2019 stated properties and words above, from the competitor\u2019s specifics, and from the pictures. The sheets named page-*.jpg (when there are any) are pictures out of the suppliers\u2019 long descriptions, each marked PAGE with its number: open every one and read it like a document, because the size table, the measurements of each option, the materials and layers, the care instructions, the colours and what is in the box usually stand there as a picture and nowhere as text. A value you read there is a stated fact and goes into specs, spec, the paragraphs and the notes. PAGE pictures are for reading only: they are not photos to choose, so they never appear in pics, order or plan.',
     'PHOTOS: open each picture sheet named below with the Read tool. Every photo carries its number. For each: role (main, use, size, detail, box, option, other), bad = the text, logo, watermark, collage or doubtful editing you see on it ("" if clean; eBay allows no added text on any photo), say = what it shows in a few words. The first three are what a phone buyer swipes through before reading anything: together they must show the product, its use and its key detail. order = the numbers to use on eBay, the best clean photo of the whole product first (no text, no logo, one product, what is really in the box), then use, detail, size, box; leave out bad, doubled and misleading ones, 8 to 12 if there are that many.',
     (() => { const n = ((F.work || {}).pics || []).slice(0, 24).map((p, i) => p.from === 'alt' ? i + 1 : 0).filter(Boolean); return n.length ? 'ANOTHER SUPPLIER\u2019S PHOTOS: photo' + (n.length > 1 ? 's ' : ' ') + n.join(', ') + ' come from another supplier of the same product. Use one only when it shows the very same product as the first photos (same shape, parts and colour options); if it shows another version, give it bad = "another version of the product" and leave it out of order and of plan.' : ''; })(),
     'OTHER SELLERS\u2019 PICTURES: the sheets named others-*.jpg (when there are any) show pictures other sellers already use for this very product, each with its number, OTHER 1 and up. The owner\u2019s rule for pictures is absolute: every picture we show, and every picture idea, must be unique: never the same as, and never resembling, a picture of anybody else (not the same photograph, not the same angle and arrangement, not the same scene or props). For each of our photos add same = the number of the OTHER picture that is the same photograph (with or without another ground, crop or badge), or 0.',
     'plan = up to 6 pictures still worth making, each { shot, how, kind, from, unlike, why }. kind = "build" (made from the real photo with the number from: the product itself must stay exactly as photographed, only surroundings, light and crop may change) or "shoot" (a new photograph we take ourselves of the real product, from = 0). Never an idea that one of the OTHER pictures already shows, and never one that merely repeats one of them on another ground. unlike = in one plain line what makes this picture different from every OTHER picture you saw (the angle, the setting, what it proves to the buyer). An idea you cannot say that for is left out.',
     'video = { script, shots }: a 20-second product video without speech, 4 to 6 shots; shots = each shot in one line: what the camera shows and the number of the photo it starts from; script = the few words shown on screen, shot by shot.',
-    'warn = anything that could bring a return, a safety paper, a brand complaint or a photo that shows another product than the text. ask = what the supplier must answer first.' + was, '',
-    'Answer with ONE JSON object and nothing else: {"judge":[{"p":"","v":"true","why":""}],"keys":[{"p":"","kind":"","why":""}],"titles":[{"t":"","why":""}],"desc":{"head":"","paras":["","",""],"features":[["",""]],"specs":[["",""]],"perfect":[""],"steps":[""],"pack":[""],"faq":[["",""]],"notes":[""]},"spec":[["",""]],"pics":[{"n":1,"role":"","bad":"","say":"","same":0}],"order":[1],"plan":[{"shot":"","how":"","kind":"build","from":1,"unlike":"","why":""}],"video":{"script":"","shots":[""]},"warn":[""],"ask":[""]}']);
+    'warn = anything that could bring a return, a safety paper, a brand complaint or a photo that shows another product than the text.' + was, '',
+    'Answer with ONE JSON object and nothing else: {"judge":[{"p":"","v":"true","why":""}],"keys":[{"p":"","kind":"","why":""}],"titles":[{"t":"","why":""}],"desc":{"head":"","paras":["","",""],"features":[["",""]],"specs":[["",""]],"perfect":[""],"steps":[""],"pack":[""],"faq":[["",""]],"notes":[""]},"spec":[["",""]],"pics":[{"n":1,"role":"","bad":"","say":"","same":0}],"order":[1],"plan":[{"shot":"","how":"","kind":"build","from":1,"unlike":"","why":""}],"video":{"script":"","shots":[""]},"warn":[""]}']);
 }
 /* the writer's two doors (splkey). A job given out and never answered is given out again after a quarter of an hour, twice at most. */
+/* SEVERAL JOBS AT ONCE, ON ANY COMPANY PC (owner, 31 Dec 2026: "everything is pending ... 45 to 50 listings a day will come:
+   at this speed it is of no use to us"; "all the PCs here are part of one system: it can use any of them").
+   Until then one PC took one job at a time and every picture went before the next listing's writing, so five pictures stood
+   between two listings: 53 of 120 sent listings were written in seven and a half hours.
+   Now a PC asks with a lane, and runs several lanes side by side:
+     read  = the engine reads one waiting listing in this very call (the pages, the keywords) and hands it to the writer;
+             a sent listing no longer waits for the ten-minute turn
+     write = one listing's writing, a person's own request first
+     pic   = a picture a person asked for, then the comparing, then the portal's own pictures
+   Every job is taken by one statement that only one asker can win, so two PCs never work on the same job. A PC that sends
+   no lane (the program before 31 Dec) is served as before, except that the writing now goes before the portal's own pictures. */
 async function lsJob(env, p) {
-  await lsSchema(env); const now = Date.now(), old = new Date(now - LS_WRITE_STALE_MS).toISOString();
-  /* a job the office PC took twice and never answered is closed with its reason: no third paid run */
-  await env.DB.prepare("UPDATE ls_files SET ai = 'fail', ai_no = 'the office PC took it twice and sent no answer', updated_at = ?2 WHERE ai = 'busy' AND ai_out >= 2 AND ai_at < ?1").bind(old, lsNow()).run();
-  const r = await env.DB.prepare("SELECT id, ai FROM ls_files WHERE state <> 'out' AND read_at <> '' AND (ai = 'wait' OR (ai = 'busy' AND ai_at < ?1)) ORDER BY CASE WHEN src = 'link' OR ai_ask <> '' THEN 0 ELSE 1 END, ai_at LIMIT 1").bind(old).first();
-  if (p && p.seen) { const was = HOTMEM.get('ls:seen') || 0; if (now - was > 60000) { HOTMEM.set('ls:seen', now); await hiMetaSet(env, 'ls:writer', lsS(p.seen, 120)); } }
-  const pj = await lsPicJob(env); if (pj) return pj;
-  const cj = await lsCmpJob(env); if (cj) return cj;
-  if (!r) return { none: 1 };
-  const took = await env.DB.prepare("UPDATE ls_files SET ai = 'busy', ai_out = ai_out + 1, ai_at = ?2 WHERE id = ?1 AND ai = ?3 AND (ai = 'wait' OR ai_at < ?4)").bind(r.id, lsNow(), r.ai, old).run();
-  if (!(took && took.meta && took.meta.changes)) return { none: 1, again: 1 };
+  await lsSchema(env); p = p || {}; const now = Date.now(), old = new Date(now - LS_WRITE_STALE_MS).toISOString(), lane = /^(read|write|pic)$/.test(String(p.lane || '')) ? String(p.lane) : '';
+  if (p.seen) { const was = HOTMEM.get('ls:seen') || 0; if (now - was > 60000) { HOTMEM.set('ls:seen', now); await hiMetaSet(env, 'ls:writer', lsS(p.seen, 120)); } }
+  if (lane === 'read') return await lsPullRead(env);
+  if (lane === 'pic') return (await lsPicJob(env, 'person')) || (await lsCmpJob(env)) || (await lsPicJob(env, 'portal')) || { none: 1 };
+  if (!lane) { const pj = await lsPicJob(env, 'person'); if (pj) return pj; }
+  /* a job a PC took twice and never answered is closed with its reason: no third paid run */
+  await env.DB.prepare("UPDATE ls_files SET ai = 'fail', ai_no = 'a company PC took it twice and sent no answer', updated_at = ?2 WHERE ai = 'busy' AND ai_out >= 2 AND ai_at < ?1").bind(old, lsNow()).run();
+  /* lanes that ask in the same instant see the same first listing: one wins it, the others look again at once */
+  let r = null;
+  for (let go = 0; go < 4 && !r; go++) {
+    const c = await env.DB.prepare("SELECT id, ai FROM ls_files WHERE state <> 'out' AND read_at <> '' AND (ai = 'wait' OR (ai = 'busy' AND ai_at < ?1)) ORDER BY CASE WHEN src = 'link' OR ai_ask <> '' THEN 0 ELSE 1 END, ai_at LIMIT 1").bind(old).first();
+    if (!c) return lane ? { none: 1 } : ((await lsCmpJob(env)) || (await lsPicJob(env, 'portal')) || { none: 1 });
+    const took = await env.DB.prepare("UPDATE ls_files SET ai = 'busy', ai_out = ai_out + 1, ai_at = ?2 WHERE id = ?1 AND ai = ?3 AND (ai = 'wait' OR ai_at < ?4)").bind(c.id, lsNow(), c.ai, old).run();
+    if (took && took.meta && took.meta.changes) r = c;
+  }
+  if (!r) return { none: 1, again: 1 };
   const F = await lsGet(env, r.id), pics = (F.work.pics || []).slice(0, 24);
-  return { id: r.id, title: F.row.title, prompt: lsPrompt(F), pics: pics.map((x, i) => ({ n: i + 1, u: x.u, from: x.from })), prime: (F.facts.ebay || {}).image || '', others: lsOthers(F.facts).slice(0, 24).map((o, i) => ({ n: i + 1, u: o.u })) };
+  return { id: r.id, title: F.row.title, prompt: lsPrompt(F), pics: pics.map((x, i) => ({ n: i + 1, u: x.u, from: x.from })), prime: (F.facts.ebay || {}).image || '', others: lsOthers(F.facts).slice(0, 24).map((o, i) => ({ n: i + 1, u: o.u })), reads: lsReadPics(F).map((u, i) => ({ n: i + 1, u })) };
+}
+/* one waiting listing read now. The claim (want: auto -> reading) is one statement, so the ten-minute turn and a PC's read
+   lane never read the same listing; a claim nobody finished is free again after five minutes. */
+async function lsPullRead(env) {
+  const day = 'ls:n:' + ukDate(lsNow()), had = Number(((await hiMetaGet(env, day)) || {}).v) || 0; if (had >= LS_DAY_MAX) return { none: 1, full: 1 };
+  const f = await env.DB.prepare("SELECT id, want, updated_at FROM ls_files WHERE read_at = '' AND tries < 3 AND state <> 'out' AND (want = 'auto' OR (want = 'reading' AND updated_at < ?1)) ORDER BY created_at LIMIT 1").bind(new Date(Date.now() - 5 * 60000).toISOString()).first();
+  if (!f) return { none: 1 };
+  const t = await env.DB.prepare("UPDATE ls_files SET want = 'reading', updated_at = ?2 WHERE id = ?1 AND want = ?3 AND updated_at = ?4 AND read_at = ''").bind(f.id, lsNow(), f.want, f.updated_at).run();
+  if (!(t && t.meta && t.meta.changes)) return { none: 1, again: 1 };
+  let ok = false;
+  try { const r = await lsRead(env, f.id, 'the background', {}); ok = !!r.ok; await env.DB.prepare("UPDATE ls_files SET want = 'auto' WHERE id = ?1 AND want = 'reading'").bind(f.id).run(); if (ok) await lsAsk(env, { id: f.id, note: '' }, 'the background'); }
+  catch (e) { await env.DB.prepare("UPDATE ls_files SET want = 'auto', tries = tries + 1, read_no = ?2 WHERE id = ?1").bind(f.id, lsS(String((e && e.message) || e).replace(/^SAY: /, ''), 300)).run().catch(() => {}); }
+  await hiMetaSet(env, day, (Number(((await hiMetaGet(env, day)) || {}).v) || 0) + 1).catch(() => {});
+  return { read: f.id, ok };
 }
 async function lsDone(env, p) {
   const F = await lsGet(env, p.id); if (F.row.ai !== 'busy') return { ok: false, late: 1 };   /* an answer sent twice, or one that came after its job was closed */
@@ -44717,6 +44774,9 @@ async function lsDone(env, p) {
   const pay = env.DB.prepare('UPDATE ls_files SET ai_runs = ai_runs + 1, ai_usd = ai_usd + ?2, ai_secs = ?3 WHERE id = ?1').bind(id, usd, secs);
   const sent = (F.work.pics || []).slice(0, 24), size = {}; for (const s of (Array.isArray(p.sizes) ? p.sizes : [])) if (Array.isArray(s) && s[0] >= 1) size[s[0]] = [Math.round(Number(s[1]) || 0), Math.round(Number(s[2]) || 0)];
   const ai = p.out ? lsWriterClean(p.out, sent) : null;
+  /* Claude was not to be had on that PC just then (its use ran out for the hour, or it did not answer in time): the listing
+     goes back into the line and another lane or another PC takes it, three times at most */
+  if (!ai && p.again && Number(F.row.ai_out) < 3) { await env.DB.batch([pay, env.DB.prepare("UPDATE ls_files SET ai = 'wait', ai_at = ?2, updated_at = ?2 WHERE id = ?1").bind(id, now), lsLogSql(env, id, 'the writer', 'Back in the line', p.no)]); return { ok: false, again: 1 }; }
   if (!ai || !ai.titles.length || !ai.desc.paras.length) { await env.DB.batch([pay, env.DB.prepare("UPDATE ls_files SET ai = 'fail', ai_no = ?2, ai_at = ?3, updated_at = ?3 WHERE id = ?1").bind(id, lsS(p.no || 'the writer sent no usable answer', 200), now), lsLogSql(env, id, 'the writer', 'No answer', p.no)]); return { ok: false }; }
   /* what Claude's eyes say about a photo stands beside what the pixels say: the pixels' word wins where both spoke */
   const oth = lsOthers(F.facts).slice(0, 24), tw = Object.assign({}, F.work.twins || {});
@@ -44783,6 +44843,10 @@ async function lsMake(env, p, who) {
   const back = lib ? { u: lib.url } : kind === 'scene' ? all.filter(x => x.from === 'backdrop' && (!p.back || x.u === p.back))[0] : null; if (kind === 'scene' && !back) throw new Error('SAY: choose a picture from the library, or upload the background photo first');
   if (lib) await env.DB.prepare('UPDATE ls_lib SET uses = uses + 1 WHERE id = ?1').bind(lib.id).run().catch(() => {});
   if (rows.filter(r => r.state === 'wait' || r.state === 'busy').length >= 12) throw new Error('SAY: twelve pictures are being built already');
+  /* the same press again (owner, 31 Dec 2026: five presses on one photo, five refusals nobody saw): the answer already given
+     for this photo is said at once, and Claude is not asked a second time for what it refused within the day */
+  const was = rows.filter(r => r.state === 'fail' && r.kind === kind && r.src === src.u && String(r.ask || '') === lsS(p.ask, 500) && Date.now() - Date.parse(r.at) < 86400000 && r.note && !/took it three times|did not answer|could not be worked|came out the same/i.test(r.note))[0];
+  if (was) throw new Error('SAY: Not built from this photo: ' + lsS(was.note, 200).replace(/[. ]+$/, '') + '. Choose another photo' + (kind === 'own' ? ', or change your words' : ''));
   await env.DB.batch([env.DB.prepare("INSERT INTO ls_pics (file_id, kind, state, src, back, ask, by_who, at) VALUES (?1, ?2, 'wait', ?3, ?4, ?5, ?6, ?7)").bind(F.row.id, kind, src.u, back ? back.u : '', lsS(p.ask, 500), who, lsNow()), lsLogSql(env, F.row.id, who, 'Picture asked for', LS_MAKE[kind] + (p.ask ? ': ' + lsS(p.ask, 200) : ''))]);
   return { pics: await lsPicRows(env, F.row.id) };
 }
@@ -44851,11 +44915,11 @@ async function lsAutoPics(env, id, who, now) {
   return { n: want.length, pics: await lsPicRows(env, id) };
 }
 /* the PC's side: one picture job. No kind writes on a photo: eBay's picture policy allows no added text, sizes stand in the description */
-async function lsPicJob(env) {
+async function lsPicJob(env, only) {
   const old = new Date(Date.now() - 10 * 60000).toISOString();
-  await env.DB.prepare("UPDATE ls_pics SET state = 'fail', note = 'the office PC took it three times and did not finish' WHERE state = 'busy' AND tries >= 3 AND at < ?1").bind(old).run();
-  /* a picture a person asked for goes before the ones the portal builds by itself */
-  const r = await env.DB.prepare("SELECT * FROM ls_pics WHERE state = 'wait' OR (state = 'busy' AND at < ?1) ORDER BY CASE WHEN by_who = 'the portal' THEN 1 ELSE 0 END, id LIMIT 1").bind(old).first(); if (!r) return null;
+  await env.DB.prepare("UPDATE ls_pics SET state = 'fail', note = 'a company PC took it three times and did not finish' WHERE state = 'busy' AND tries >= 3 AND at < ?1").bind(old).run();
+  /* a picture a person asked for goes before the ones the portal builds by itself; only = 'person' or 'portal' takes that kind alone */
+  const r = await env.DB.prepare("SELECT * FROM ls_pics WHERE (state = 'wait' OR (state = 'busy' AND at < ?1))" + (only === 'person' ? " AND by_who <> 'the portal'" : only === 'portal' ? " AND by_who = 'the portal'" : '') + " ORDER BY CASE WHEN by_who = 'the portal' THEN 1 ELSE 0 END, id LIMIT 1").bind(old).first(); if (!r) return null;
   const t = await env.DB.prepare("UPDATE ls_pics SET state = 'busy', tries = tries + 1, at = ?2 WHERE id = ?1 AND state = ?3 AND at = ?4").bind(r.id, lsNow(), r.state, r.at).run(); if (!(t && t.meta && t.meta.changes)) return null;
   const F = await lsGet(env, r.file_id), a = F.facts.ali || {};
   /* the pictures this listing already has built: the office PC keeps no new one that came out the same as one of them */
@@ -44876,7 +44940,7 @@ async function lsCmpJob(env) {
 async function lsCmpDone(env, p) {
   const F = await lsGet(env, p.cmp); if (F.row.cmp !== 'busy') return { ok: false, late: 1 };      /* a picture came in meanwhile: the next turn compares them all */
   const id = F.row.id, now = lsNow();
-  if (!Array.isArray(p.seen)) { await env.DB.batch([env.DB.prepare("UPDATE ls_files SET cmp = 'fail', cmp_at = ?2 WHERE id = ?1").bind(id, now), lsLogSql(env, id, 'the office PC', 'Pictures not compared', lsS(p.no, 200))]); return { ok: false }; }
+  if (!Array.isArray(p.seen)) { await env.DB.batch([env.DB.prepare("UPDATE ls_files SET cmp = 'fail', cmp_at = ?2 WHERE id = ?1").bind(id, now), lsLogSql(env, id, 'a company PC', 'Pictures not compared', lsS(p.no, 200))]); return { ok: false }; }
   const prow = await lsPicRows(env, id), mine = {}, by = {}, tw = Object.assign({}, F.work.twins || {}); for (const x of lsPicsWith(F.work, prow).pics) mine[x.u] = 1; for (const o of lsOthers(F.facts)) by[o.u] = o;
   for (const u of p.seen.slice(0, 80)) if (mine[u] && !(tw[u] && tw[u].by === 'claude')) tw[u] = { k: 'none', by: 'pc' };
   let hit = 0; for (const t of (Array.isArray(p.twins) ? p.twins : []).slice(0, 80)) { const o = Array.isArray(t) && by[t[1]], k = o && /^(same|alike|part)$/.test(String(t[2])) ? String(t[2]) : ''; if (mine[t[0]] && k) { tw[t[0]] = { k, sc: Math.max(0, Math.min(100, Math.round(Number(t[3]) || 0))), g: o.u, s: o.s, i: o.i, by: 'pc' }; if (k !== 'part') hit++; } }
@@ -44884,13 +44948,13 @@ async function lsCmpDone(env, p) {
   F.work.twins = tw; F.work.twin_n = Math.max(0, Math.min(48, Math.round(Number(p.n) || 0))); F.work.twin_at = now;
   const Fm = Object.assign({}, F, { work: lsPicsWith(F.work, prow) }), ck = lsChecks(Fm, lsDraftOf(Fm), await lsStudy(env));
   await env.DB.batch([env.DB.prepare('UPDATE ls_data SET work = ?2 WHERE id = ?1').bind(id, JSON.stringify(F.work)), env.DB.prepare("UPDATE ls_files SET cmp = 'done', cmp_at = ?2, checks = ?3, updated_at = ?2 WHERE id = ?1 AND cmp = 'busy'").bind(id, now, ck.bad + '/' + ck.warn + '/' + ck.ok),
-    lsLogSql(env, id, 'the office PC', 'Pictures compared with other sellers\u2019', p.seen.length + ' of ours against ' + F.work.twin_n + ': ' + (hit ? hit + ' alike' : 'none alike'))]);
+    lsLogSql(env, id, 'a company PC', 'Pictures compared with other sellers\u2019', p.seen.length + ' of ours against ' + F.work.twin_n + ': ' + (hit ? hit + ' alike' : 'none alike'))]);
   return { ok: true, alike: hit };
 }
 async function lsPicDone(env, p) {
   await lsSchema(env); const r = await env.DB.prepare('SELECT id, file_id, kind, state FROM ls_pics WHERE id = ?1').bind(Number(p.pic) || 0).first(); if (!r || r.state !== 'busy') return { ok: false, late: 1 };
   const usd = Math.max(0, Math.min(20, Number(p.usd) || 0)), pay = env.DB.prepare('UPDATE ls_files SET ai_usd = ai_usd + ?2 WHERE id = ?1').bind(r.file_id, usd);
-  if (!p.data) { await env.DB.batch([pay, env.DB.prepare("UPDATE ls_pics SET state = 'fail', note = ?2, usd = usd + ?3, at = ?4 WHERE id = ?1").bind(r.id, lsS(p.no || 'it could not be built', 240), usd, lsNow()), lsLogSql(env, r.file_id, 'the office PC', 'Picture not built', p.no)]); return { ok: false }; }
+  if (!p.data) { await env.DB.batch([pay, env.DB.prepare("UPDATE ls_pics SET state = 'fail', note = ?2, usd = usd + ?3, at = ?4 WHERE id = ?1").bind(r.id, lsS(p.no || 'it could not be built', 240), usd, lsNow()), lsLogSql(env, r.file_id, 'a company PC', 'Picture not built', p.no)]); return { ok: false }; }
   const b = lsPicBytes(p.data), key = haRandKey(), url = LS_PIC_HOST + key + '.jpg'; await env.HOT.put('ls:pic:' + key, b.u8, { metadata: { t: b.type } });
   await env.DB.batch([pay, env.DB.prepare("UPDATE ls_pics SET state = 'done', url = ?2, w = ?3, h = ?4, note = ?5, usd = usd + ?6, at = ?7 WHERE id = ?1").bind(r.id, url, Math.round(Number(p.w) || 0), Math.round(Number(p.h) || 0), lsS(p.say, 240), usd, lsNow()), lsLogSql(env, r.file_id, 'Claude', 'Picture built', (LS_MAKE[r.kind] || r.kind) + (p.say ? ': ' + p.say : '')), env.DB.prepare("UPDATE ls_files SET cmp = 'wait', cmp_at = ?2 WHERE id = ?1").bind(r.file_id, lsNow())]);
   return { ok: true, url };
@@ -44957,15 +45021,10 @@ async function lsFromTasks(env, rows, cap) {
 }
 /* the sent listings wait in a line of their own: oldest first, the day's ceiling shared with the hunts */
 async function lsTeamTick(env) {
-  await lsSchema(env); const day = 'ls:n:' + ukDate(lsNow()), had = Number(((await hiMetaGet(env, day)) || {}).v) || 0; if (had >= LS_DAY_MAX) return 0;
-  const due = ((await env.DB.prepare("SELECT id FROM ls_files WHERE want = 'auto' AND read_at = '' AND tries < 3 AND state <> 'out' ORDER BY created_at LIMIT ?1").bind(Math.min(LS_TICK_N, LS_DAY_MAX - had)).all()).results || []);
-  const t0 = Date.now(); let n = 0;
-  for (const f of due) {
-    if (Date.now() - t0 > 120000) break; n++;
-    try { const r = await lsRead(env, f.id, 'the background', {}); if (r.ok) await lsAsk(env, { id: f.id, note: '' }, 'the background'); }
-    catch (e) { await env.DB.prepare('UPDATE ls_files SET tries = tries + 1, read_no = ?2 WHERE id = ?1').bind(f.id, lsS(String((e && e.message) || e).replace(/^SAY: /, ''), 300)).run().catch(() => {}); }
-  }
-  if (n) { await hiMetaSet(env, day, had + n); await hiMetaSet(env, 'ls:run', n + ' prepared for the listers'); }
+  await lsSchema(env); const t0 = Date.now(); let n = 0;
+  /* the same door a PC's read lane uses (lsPullRead), so a listing is never read twice */
+  for (let i = 0; i < LS_TICK_N && Date.now() - t0 < 120000; i++) { const r = await lsPullRead(env); if (!r.read) break; n++; }
+  if (n) await hiMetaSet(env, 'ls:run', n + ' prepared for the listers');
   return n;
 }
 /* where a sent listing stands, in the order a listing travels */
@@ -44978,7 +45037,7 @@ function lsStage(r) {
   if (r.ai === 'done') return 'ready';
   if (r.ai === 'wait' || r.ai === 'busy') return 'writing';
   if (r.read_at) return 'data';
-  if (r.want === 'auto' && Number(r.tries) < 3) return 'preparing';
+  if ((r.want === 'auto' || r.want === 'reading') && Number(r.tries) < 3) return 'preparing';
   return r.read_no ? 'stuck' : 'none';
 }
 async function lsTeamRows(env, me) {
@@ -45060,7 +45119,7 @@ async function lsPicGoneFor(env, p, w) {
    last thing that happened to it; then what the team did, newest first */
 async function lsTeam(env) {
   await lsSchema(env);
-  const [rows, us, lg, sw, ai, seen, day] = await Promise.all([lsTeamRows(env, ''), env.DB.prepare('SELECT email, name, role, status FROM users').all().catch(() => ({ results: [] })),
+  let [rows, us, lg, sw, ai, seen, day] = await Promise.all([lsTeamRows(env, ''), env.DB.prepare('SELECT email, name, role, status FROM users').all().catch(() => ({ results: [] })),
     env.DB.prepare("SELECT l.at, l.who, l.what, l.note, l.file_id, f.title FROM ls_log l JOIN ls_files f ON f.id = l.file_id WHERE f.task_id <> '' ORDER BY l.id DESC LIMIT 120").all().catch(() => ({ results: [] })),
     hiMetaGet(env, 'ls:team'), hiMetaGet(env, 'ls:staffai'), hiMetaGet(env, 'ls:writer'), hiMetaGet(env, 'ls:n:' + ukDate(lsNow()))]);
   /* what the portal's own pictures took in the last 24 hours and in all: the figures Management decides the switch on */
@@ -45068,13 +45127,16 @@ async function lsTeam(env) {
   const pc = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS ok, SUM(CASE WHEN state = 'fail' THEN 1 ELSE 0 END) AS no, SUM(CASE WHEN state IN ('wait', 'busy') THEN 1 ELSE 0 END) AS due, SUM(usd) AS usd, COUNT(DISTINCT file_id) AS files, SUM(CASE WHEN at >= ?1 THEN 1 ELSE 0 END) AS day FROM ls_pics WHERE by_who = 'the portal' AND state <> 'gone'").bind(pd).first().catch(() => null) || {};
   const nm = {}; for (const u of (us.results || [])) nm[String(u.email || '').toLowerCase()] = { name: lsS(u.name, 60), role: u.role || '', on: u.status === 'approved' };
   const name = x => (nm[String(x || '').toLowerCase()] || {}).name || String(x || '').split('@')[0], by = {};
+  /* somebody who has left (their seat is removed on Staff & accounts) is not shown here, and neither is a task still in their
+     name (owner, 31 Dec 2026: "he is no longer an employee: remove whatever of his is shown here") */
+  const left = rows.filter(r => r.who && nm[r.who] && !nm[r.who].on).length; rows = rows.filter(r => !(r.who && nm[r.who] && !nm[r.who].on));
   for (const r of rows) {
     const k = r.who || '', p = by[k] = by[k] || { who: k, name: k ? name(k) : 'Nobody', role: (nm[k] || {}).role || '', on: nm[k] ? (nm[k].on ? 1 : 0) : 0, n: 0, acc: {}, st: {}, last: '' };
     p.n++; p.acc[r.account] = (p.acc[r.account] || 0) + 1; p.st[r.stage] = (p.st[r.stage] || 0) + 1;
     for (const a of [r.seen_at, r.ed_at, r.sub_at]) if (a && a > p.last) p.last = a;
   }
   return { boss: 1, people: Object.values(by).sort((a, b) => b.on - a.on || b.n - a.n), rows, feed: (lg.results || []).map(r => ({ at: r.at, who: name(r.who), what: r.what, note: r.note || '', id: r.file_id, t: lsS(r.title, 90) })),
-    auto: !sw || sw.v === 'on', auto_at: sw ? sw.at : '', staffai: !!(ai && ai.v === 'on'), writer: seen ? { at: seen.at, say: seen.v } : null, today: Number((day || {}).v) || 0, max: LS_DAY_MAX, now: lsNow(),
+    auto: !sw || sw.v === 'on', auto_at: sw ? sw.at : '', staffai: !!(ai && ai.v === 'on'), writer: seen ? { at: seen.at, say: seen.v } : null, today: Number((day || {}).v) || 0, max: LS_DAY_MAX, now: lsNow(), left,
     pics: { on: !!(ap && ap.v === 'on'), n: Number(pc.n) || 0, ok: Number(pc.ok) || 0, no: Number(pc.no) || 0, due: Number(pc.due) || 0, usd: Math.round((Number(pc.usd) || 0) * 100) / 100, files: Number(pc.files) || 0, day: Number(pc.day) || 0, max: LS_AUTOPIC_DAY, each: LS_AUTOPIC_N } };
 }
 /* Management's switches: prepare what is sent by itself; Claude for the team's own presses; and one lister's waiting listings into the line */
