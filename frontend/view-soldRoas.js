@@ -102,7 +102,8 @@
       row('On the fee eBay really charged', '', num(f.fee_real) + ' of ' + many(ords, 'order')) +
       (num(f.fee_est) ? row('Fee not posted by eBay yet', 'at that listing\u2019s own fee share', many(f.fee_est, 'order')) : '') +
       (num(f.void_units) ? row('Refunded before it was bought', 'no sale, no cost', many(f.void_units, 'item')) : '') +
-      (num(s.nocost_units) ? row('No paid cost on record anywhere', 'ads counted, profit not', many(s.nocost_units, 'item')) : '');
+      (num(s.nocost_units) ? row('No paid cost on record anywhere', 'ads counted, profit not', many(s.nocost_units, 'item')) : '') +
+      ((d.left_out || []).length ? row('Left out, sales and ads', 'their paid costs are not on record', esc(d.left_out.join(', '))) : '');
     return '<details class="sr-pic"' + (OPEN ? ' open' : '') + '><summary>The full picture</summary>' + dayBoxes(d.period) + '<div class="sr-pg"><div class="sr-gr">' + h + '</div><div class="sr-li">' + t + '</div></div></details>';
   }
   function firmWords(d) { var f = (d.summary || {}).firm || {}, n = num(f.cost_real) + num(f.cost_est); return n ? num(f.cost_real) + ' of ' + many(n, 'item') + ' on the cost really paid' : ''; }
@@ -211,6 +212,7 @@
       return '<div class="hgroup enter d1"><h1>Sold listings <span class="goldtext">ROAS</span></h1><span class="sub" id="srStamp">reading the listings that sold</span></div>' +
         '<details class="sr-rules enter d2"><summary>Rules of this page</summary><ul>' +
         '<li>Management only for now. It is the same answer as the Profit-based ROAS box on the Advertising overview.</li>' +
+        '<li><b>Yaseen Bhai and Rabia Masood are left out</b>, their sales and their ads alike, until what they pay AliExpress is on record. So the ads here are a little under the Overview\u2019s six tiles, which count every account.</li>' +
         '<li>A listing is here when at least one item of it sold in the days picked, by any channel, counted by UK day from the order book. Cancelled orders are out.</li>' +
         '<li>ROAS = the sales eBay credits to its ads \u00f7 what those ads cost <b>with the 20% VAT eBay adds</b> (\u00a31 of ads is \u00a31.20), click ads and General together, in those days only. No ad spend shows a dash.</li>' +
         '<li>Every order stands on its own figures: what the buyer paid, the fee eBay really charged on it, and the AliExpress cost typed in the order book when it was bought. Profit before ads = 0.8 \u00d7 (sold \u2212 eBay fee \u2212 cost), the company calculator\u2019s sum.</li>' +

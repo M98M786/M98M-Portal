@@ -9,7 +9,7 @@ const i = src.indexOf(a), j = src.indexOf(b);
 if (i < 0 || j < 0) { console.log('FAIL: markers not found'); process.exit(1); }
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
-const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS };')();
+const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS, pagLeftOut, PAGD_LEFT_OUT };')();
 const R = { general_pct: 10, split: 15 };
 const base = { price: 20, paid: 20, ali: 8, ali_source: 'sheet', target: 3, deduct: 4.5, span: 'the 30 days to 29 Dec', where: [] };
 const J = (x) => api.pagJudge(Object.assign({}, base, x), R);
@@ -182,6 +182,8 @@ for (let k = 0; k < 400; k++) {
   ok(m.firm.cost_real + m.firm.cost_est + m.firm.void_units === p.items, 'every item is real, waiting or refunded before it was bought: ' + JSON.stringify(m.firm) + ' / ' + p.items);
   if (p.per) ok(near(p.per.p0 - p.per.all, p.per.left) && near(p.per.left * p.items, m.left, 0.0101 * p.items + 0.01) && p.per.sold <= p.per.all + 0.0051, 'one item stands for the whole: ' + JSON.stringify(p.per));
 }
+/* the two hand-worked accounts are left out until their paid costs are recorded (owner, 31 Dec 2026) */
+ok(api.pagLeftOut('Yaseen Bhai') && api.pagLeftOut(' rabia masood ') && !api.pagLeftOut('Sir Hasib') && !api.pagLeftOut('') && !api.pagLeftOut(null) && api.PAGD_LEFT_OUT.length === 2, 'Yaseen Bhai and Rabia Masood are left out, nobody else');
 const srt = [freed, nocost, under].sort(api.PAGD_SORTS.worst);
 ok(srt[0] === under && srt[2] === nocost, 'biggest loss first, unknown last');
 

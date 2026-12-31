@@ -35690,6 +35690,12 @@ function pagSort(a, b) {
 const PAGD_VAT = 1.2;
 const PAGD_FEE_SHARE = 0.17;   /* the last fallback for a fee eBay has not posted: the fleet's own share stands in before it */
 const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
+/* LEFT OUT (owner, 31 Dec 2026: "leave them out"): the two accounts worked by hand. Yaseen Bhai has no order book in the
+   portal and Rabia Masood only part of one, so what they pay AliExpress is not on record (70 of 6,996 items in 28 days had no
+   paid cost anywhere, all theirs). Their sales AND their ads stay out of the box and of Sold listings ROAS until their paid
+   costs are recorded. One list, so putting them back is one edit. */
+const PAGD_LEFT_OUT = ['Yaseen Bhai', 'Rabia Masood'];
+function pagLeftOut(account) { const a = String(account || '').trim().toLowerCase(); return !!a && PAGD_LEFT_OUT.some(x => x.toLowerCase() === a); }
 /* one listing's orders of the days -> its real money. list: [{ qty, sold, cost, fees, refunded, bought, v }] (cost and fees
    are 0 until they exist; bought = an AliExpress order number is on it; v = the option sold). est: { by: { option: cost a
    unit }, any: cost a unit, fee: fee share } = what that same item's other orders really cost in the weeks around. */
@@ -54916,6 +54922,7 @@ const ROUTES = {
       const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false, 86400000)]);
       const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, cpc_spend: 0, ad_sales: 0, listings: 0 }, sold = [];
       for (const r of D.rows) {
+        if (pagLeftOut(r.account)) continue;
         if (r.account) accounts[r.account] = 1;
         if (acct && String(r.account || '') !== acct) continue;
         if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.cpc_spend += pagN(r.cpc_spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
@@ -54927,7 +54934,7 @@ const ROUTES = {
       const picked = sold.filter(r => (PAGD_GROUPS.indexOf(group) < 0 || r.group === group) && (!q || r.title.toLowerCase().indexOf(q) >= 0 || r.item_id.indexOf(q) >= 0))
         .sort(PAGD_SORTS[String((p && p.sort) || '')] || PAGD_SORTS.worst);
       const offset = Math.max(0, Math.floor(pagN(p && p.offset))), lim = p && p.limit !== undefined && p.limit !== null ? Math.floor(pagN(p.limit)) : 50, limit = Math.max(0, Math.min(100, lim));
-      return { period: w, summary, rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, accounts: Object.keys(accounts).sort(), account: acct || 'all', at: D.at, calc_at: B.at, calc_to: B.to };
+      return { period: w, summary, rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, accounts: Object.keys(accounts).sort(), account: acct || 'all', left_out: PAGD_LEFT_OUT.slice(), at: D.at, calc_at: B.at, calc_to: B.to };
     },
   },
   priceRevisionBoard: {

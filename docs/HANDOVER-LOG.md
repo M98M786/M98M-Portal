@@ -4671,3 +4671,15 @@ later: 579.00 / 579.03, 531.16 / 531.68, 682.75 / 676.66; calculator fees 494.63
 **Keys.** `pag:rows:v3`, `pag:sold:v4`. No table or column changed.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-profitAds.js, view-instructions.js, scripts/profitads-test.js,
 docs/REBUILD.md, build outputs.
+
+## 2026-12-31 16:05 UTC · WINDOWS · Profit-based ROAS: Yaseen Bhai and Rabia Masood left out
+
+**Owner's word (31 Dec).** "Leave them out", asked whether the two hand-worked accounts stay in the box as unknown.
+**Why.** After the rebuild on real order figures, every item with no paid cost anywhere was theirs: 70 of 6,996 items in 28
+days (Yaseen Bhai 65, Rabia Masood 5). Yaseen Bhai has no order book in the portal and Rabia Masood only part of one.
+**What changed.** `PAGD_LEFT_OUT` / `pagLeftOut` in the pure block; `soldRoasBoard` skips those accounts' rows, sold or not,
+so their sales and their ads are both out of the box and of Sold listings ROAS, and they are not offered as an account box.
+The answer carries `left_out`, which the full picture states. The Overview's six tiles, the Profit-after-ads page and every
+ad rule still count every account. Putting them back is one edit of that list.
+**Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, docs/REBUILD.md,
+build outputs.

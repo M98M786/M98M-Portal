@@ -227,6 +227,7 @@
         { h: 'The Profit-based ROAS box (Management only)', items: [
           'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, and the <b>true profit left</b>. <b>The full picture</b>, closed until pressed, opens the graph and every cost in pounds.',
           'Every order stands on its own real figures (31 Dec 2026): what the buyer paid, the fee eBay charged, the AliExpress cost typed in the order book when it was bought. The top line says how many items stand on the cost really paid.',
+          '<b>Yaseen Bhai and Rabia Masood are left out</b> of the box (the owner\u2019s word, 31 Dec 2026), sales and ads alike, until what they pay AliExpress is on record. The six tiles above still count every account.',
           'Inside the full picture, ten click boxes pick the days of the box: Today, Yesterday, 3, 4, 5, 6 and 7 days, 2, 3 and 4 weeks. A count of days is that many finished days ending yesterday. The choice stands until the Overview\u2019s own days or account are changed.',
           'It counts how many of the listings that sold stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
           'Nobody but Management receives it: the Engine refuses every other role.'] },
@@ -853,6 +854,7 @@
           ['Not bought yet', 'The order takes the last price paid for that same item over the 30 days before, its own option first, until its cost is typed (the book is read every two minutes). Counted as \u201cnot bought yet\u201d.'],
           ['Fee not posted yet', 'eBay posts an order\u2019s fee within the hour. Until then the order takes that listing\u2019s own fee share. Counted as well.'],
           ['No paid cost anywhere', 'Never bought before and no cost on any record: the calculator\u2019s cost if there is one, else the item\u2019s profit is not known and is counted, never guessed.'],
+          ['Accounts left out', '<b>Yaseen Bhai and Rabia Masood</b> (the owner\u2019s word, 31 Dec 2026: \u201cleave them out\u201d). They are worked by hand: Yaseen Bhai has no order book in the portal and Rabia Masood only part of one, so what they pay is not on record. Their sales and their ads are out of the box and of this page until it is; the Overview\u2019s six tiles still count them.'],
           ['Break-even ROAS', 'The sales of those days \u00f7 their profit before ads, from the orders themselves.'],
           ['Target ROAS', 'The same sum with the calculator\u2019s target taken off the profit first.'],
           ['ROAS 30 days', 'The steadier reading, beside the single day, with VAT in as well.'],
