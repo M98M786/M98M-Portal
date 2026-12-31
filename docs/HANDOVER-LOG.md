@@ -4731,3 +4731,13 @@ Schema rules are now read over the marker's own 32 families, not counted over ev
 **Seen, not changed.** The retired Peak list's code (`manualPanel`, `patternBlock`, `loadProfile`) is still in
 view-adtool-peak.js and nothing opens it.
 **Files.** engine/worker.js (two names), scripts/adtool-test.js, build outputs.
+
+## 2026-12-31 22:46 UTC · WINDOWS · Profit-based ROAS: counts in orders, Update now button, pinned
+
+**Owner's word (31 Dec).** "I have above 300 orders, why does this show fewer?"; a square to press that updates; the page up in the pins.
+**Cause.** No order was missing. The box counted items, the dispatch clock orders; the box holds bought orders only and leaves two accounts out.
+**What changed.** `pagOutSum` gives came = processed + not processed + left-out accounts, in orders. New action `soldRoasRefresh` (`pagPull`)
+runs `orderSync` and `orderCostsFast` at once under the clock's own lock. A `_fresh` read of `pagSoldDays` is stored in KV as well.
+`soldRoas` is pinned after `adtoolOverview` and leaves the Management group for whoever has the pin.
+**Checked live.** 331 orders on the box and on the clock, 183 bought on both; the button took 25 s.
+**Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, src/shell.html, scripts/profitads-test.js, build outputs.
