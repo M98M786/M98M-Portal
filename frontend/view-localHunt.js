@@ -19,7 +19,7 @@
   var LH_ROLES = ['Management', 'Ops Head'];
   var LH = { tab: 'products', block: 0, filter: 'show', q: '', supplier: '', supName: '', page: 0, data: null, sig: '', seq: 0, loading: false, err: '', painted: '',
     open: '', confirm: '', busy: {}, sending: '', sendErr: '', sentWait: {}, br: {}, brT: null, period: 'r90', col: '', pct: 5,
-    sState: 'all', sNow: 'all', sQ: '', edit: '', form: null, form0: null, formErr: '', zone: 'all', qT: null, timer: null, dataTab: '', follow: '', said: {}, marking: {}, keep: {} };
+    sState: 'all', sNow: 'all', sQ: '', sMore: 0, sCut: '', edit: '', form: null, form0: null, formErr: '', zone: 'all', qT: null, timer: null, dataTab: '', follow: '', said: {}, marking: {}, keep: {} };
 
   /* the seven cost blocks, the stock zones and the funnel words of the design: used only until the Engine's own arrive */
   var LH_BLOCKS = [[1, 0.01, 15.99], [2, 16, 30], [3, 30.01, 45], [4, 45.01, 60], [5, 60.01, 75], [6, 75.01, 90], [7, 90.01, 105]];
@@ -847,6 +847,7 @@
       delete LH.busy['s' + id]; LH.formErr = 'Not saved: ' + (lhS(e && e.message) || 'no answer'); lhPaint();
     });
   }
+  var LH_SUP_ROWS = 40;
   function lhSuppliersHtml(d) {
     var list = d.suppliers || [], q = LH.sQ.toLowerCase(), h = lhStepBoxes(d) + lhNowBoxes(list);
     var shown = list.filter(function (s) {
@@ -865,7 +866,10 @@
     h += '<div class="hi-pwrap"><table class="hi-tbl hi-ptbl"><colgroup><col style="width:15%"><col style="width:5%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>' +
       '<thead><tr><th data-nosort="1">Supplier</th><th data-nosort="1">Score</th><th data-nosort="1">eBay permission</th><th data-nosort="1">Delivery</th><th data-nosort="1">One parcel</th><th data-nosort="1">Returns</th><th data-nosort="1">Prices</th><th data-nosort="1">Account record</th><th data-nosort="1">Next step</th><th data-nosort="1">Products</th></tr></thead><tbody>';
     if (!shown.length) { h += '<tr><td colspan="10"><div class="hu-empty">' + (list.length ? 'No supplier matches.' : 'No supplier has been filed yet.') + '<span>' + (list.length ? 'Clear the search box or click \u201cAll suppliers\u201d.' : 'The collector files the suppliers on its first run.') + '</span></div></td></tr>'; }
-    return h + shown.map(lhSupRowHtml).join('') + '</tbody></table></div>';
+    /* 31 Dec 2026: 40 rows at a time. All 375 were drawn again on every click, and a full PC froze on it; the supplier being edited is always drawn */
+    var cut = LH.sState + '|' + LH.sNow + '|' + q; if (cut !== LH.sCut) { LH.sCut = cut; LH.sMore = 0; }
+    var most = LH_SUP_ROWS * (1 + LH.sMore), rows = shown.filter(function (s, i) { return i < most || String(s.id) === LH.edit; });
+    return h + rows.map(lhSupRowHtml).join('') + '</tbody></table></div>' + (shown.length > rows.length ? '<div class="hi-row" style="justify-content:center;margin:12px 0 0"><button type="button" class="minibtn" data-lh="smore">Show ' + lhInt(Math.min(LH_SUP_ROWS, shown.length - most)) + ' more</button><span class="hi-hint" style="margin:0">' + lhInt(rows.length) + ' of ' + lhInt(shown.length) + ' shown</span></div>' : '');
   }
 
   /* ---------- Supplier e-mails ---------- */
@@ -1059,6 +1063,7 @@
     if (act === 'opensup') { clearTimeout(LH.brT); LH.tab = 'suppliers'; LH.sQ = lhS(v); LH.sState = 'all'; LH.sNow = 'all'; LH.open = ''; LH.confirm = ''; lhLoad(false); return; }
     if (act === 'sstate') { LH.sState = v; lhPaint(); return; }
     if (act === 'snow') { LH.sNow = v; lhPaint(); return; }
+    if (act === 'smore') { LH.sMore++; lhPaint(); return; }
     if (act === 'zone') { LH.zone = v; lhPaint(); return; }
     if (act === 'edit') {
       if (!lhMgmt()) { return; }

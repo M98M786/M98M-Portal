@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261230-2232';
+var BUILD = '20261231-0009';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -38035,7 +38035,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'Selling speed is the change between two readings of eBay\u2019s sold count, <b>not a nightly figure</b>; before the second reading it is counted (a listing younger than the window) or an average since listing.' ] }
       ] },
 
-    { key: 'localHunt', label: 'Local Hunting', checked: '30 Dec 2026',
+    { key: 'localHunt', label: 'Local Hunting', checked: '31 Dec 2026',
       what: 'Products held in the UK by UK wholesale suppliers. Each one is proven on eBay UK as the same product, costed by the company calculator and scored against the owner\u2019s rules. One click sends a good one into the normal hunt route. A product that sells but does not pay is searched for at a cheaper supplier. AliExpress is not involved.',
       who: 'Management and Ops Head \u00b7 only Management edits a supplier\u2019s facts', source: 'The collector on the office PC (supplier catalogues, eBay UK matching, stock readings) and the Engine (profit, score, stock zones, alerts)',
       flow: [
@@ -38125,7 +38125,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           '<b>Progress, day by day</b> (30 Dec 2026), at the top of the page: catalogues read, products checked on eBay, how many sell there, new products filed, how many of them pay and are shown now, photo looks, new suppliers, delivery pages read and searches for a cheaper source. Today and yesterday stand open; \u201cThe days before\u201d opens the rest. The line above the table adds up every day since the first one shown. A product that pays is \u201cnot shown yet\u201d while its score is under 70: nobody has sold it on eBay yet, its photo is still to check, or a fact of the supplier is missing. The status line says when the PC last ran, how many products it checked and when it runs next.',
           '<b>New suppliers</b> are searched for up to 12 times a day, one kind of goods at a time. A site is kept only when it answers and its home page shows a UK trade seller. Its eBay permission and single orders stay \u201cnot known\u201d until its own site or a person says so.',
           '<b>A supplier\u2019s delivery, returns and VAT pages</b> are read by the PC when it has products that pay and one of these facts is missing: up to 3 suppliers a run, 24 a day. A fact is kept only with the sentence it stands in, and never over a fact already on file.',
-          '<b>Where it stands</b>, on the Suppliers tab: catalogue read \u00b7 to be read next \u00b7 prices behind a login \u00b7 no price list to read \u00b7 site refuses a reader \u00b7 not suitable \u00b7 not reachable. \u201cAccount page found\u201d lists the suppliers whose sign-up page is known; nothing is filled in by the PC. The suppliers with the most products waiting on them stand first. A supplier\u2019s own words, the parcel details and our notes are closed behind a small box; \u201cRead before writing\u201d marks a supplier with a warning.',
+          'The Suppliers tab shows 40 suppliers at a time; \u201cShow 40 more\u201d opens the next ones, and the search box looks through all of them. <b>Where it stands</b>, on that tab: catalogue read \u00b7 to be read next \u00b7 prices behind a login \u00b7 no price list to read \u00b7 site refuses a reader \u00b7 not suitable \u00b7 not reachable. \u201cAccount page found\u201d lists the suppliers whose sign-up page is known; nothing is filled in by the PC. The suppliers with the most products waiting on them stand first. A supplier\u2019s own words, the parcel details and our notes are closed behind a small box; \u201cRead before writing\u201d marks a supplier with a warning.',
           'When the collector stops filing a product, only a product nobody touched leaves the lists. A skip, a \u201cnot the same\u201d and a watched product stay as they are.',
           'When the collector has been silent for 26 hours the Engine rings once a day, and the page shows one small line that opens on a click.' ] },
         { h: 'Not built yet', items: [
@@ -42742,7 +42742,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   var LH_ROLES = ['Management', 'Ops Head'];
   var LH = { tab: 'products', block: 0, filter: 'show', q: '', supplier: '', supName: '', page: 0, data: null, sig: '', seq: 0, loading: false, err: '', painted: '',
     open: '', confirm: '', busy: {}, sending: '', sendErr: '', sentWait: {}, br: {}, brT: null, period: 'r90', col: '', pct: 5,
-    sState: 'all', sNow: 'all', sQ: '', edit: '', form: null, form0: null, formErr: '', zone: 'all', qT: null, timer: null, dataTab: '', follow: '', said: {}, marking: {}, keep: {} };
+    sState: 'all', sNow: 'all', sQ: '', sMore: 0, sCut: '', edit: '', form: null, form0: null, formErr: '', zone: 'all', qT: null, timer: null, dataTab: '', follow: '', said: {}, marking: {}, keep: {} };
 
   /* the seven cost blocks, the stock zones and the funnel words of the design: used only until the Engine's own arrive */
   var LH_BLOCKS = [[1, 0.01, 15.99], [2, 16, 30], [3, 30.01, 45], [4, 45.01, 60], [5, 60.01, 75], [6, 75.01, 90], [7, 90.01, 105]];
@@ -43570,6 +43570,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
       delete LH.busy['s' + id]; LH.formErr = 'Not saved: ' + (lhS(e && e.message) || 'no answer'); lhPaint();
     });
   }
+  var LH_SUP_ROWS = 40;
   function lhSuppliersHtml(d) {
     var list = d.suppliers || [], q = LH.sQ.toLowerCase(), h = lhStepBoxes(d) + lhNowBoxes(list);
     var shown = list.filter(function (s) {
@@ -43588,7 +43589,10 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     h += '<div class="hi-pwrap"><table class="hi-tbl hi-ptbl"><colgroup><col style="width:15%"><col style="width:5%"><col style="width:11%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup>' +
       '<thead><tr><th data-nosort="1">Supplier</th><th data-nosort="1">Score</th><th data-nosort="1">eBay permission</th><th data-nosort="1">Delivery</th><th data-nosort="1">One parcel</th><th data-nosort="1">Returns</th><th data-nosort="1">Prices</th><th data-nosort="1">Account record</th><th data-nosort="1">Next step</th><th data-nosort="1">Products</th></tr></thead><tbody>';
     if (!shown.length) { h += '<tr><td colspan="10"><div class="hu-empty">' + (list.length ? 'No supplier matches.' : 'No supplier has been filed yet.') + '<span>' + (list.length ? 'Clear the search box or click \u201cAll suppliers\u201d.' : 'The collector files the suppliers on its first run.') + '</span></div></td></tr>'; }
-    return h + shown.map(lhSupRowHtml).join('') + '</tbody></table></div>';
+    /* 31 Dec 2026: 40 rows at a time. All 375 were drawn again on every click, and a full PC froze on it; the supplier being edited is always drawn */
+    var cut = LH.sState + '|' + LH.sNow + '|' + q; if (cut !== LH.sCut) { LH.sCut = cut; LH.sMore = 0; }
+    var most = LH_SUP_ROWS * (1 + LH.sMore), rows = shown.filter(function (s, i) { return i < most || String(s.id) === LH.edit; });
+    return h + rows.map(lhSupRowHtml).join('') + '</tbody></table></div>' + (shown.length > rows.length ? '<div class="hi-row" style="justify-content:center;margin:12px 0 0"><button type="button" class="minibtn" data-lh="smore">Show ' + lhInt(Math.min(LH_SUP_ROWS, shown.length - most)) + ' more</button><span class="hi-hint" style="margin:0">' + lhInt(rows.length) + ' of ' + lhInt(shown.length) + ' shown</span></div>' : '');
   }
 
   /* ---------- Supplier e-mails ---------- */
@@ -43782,6 +43786,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
     if (act === 'opensup') { clearTimeout(LH.brT); LH.tab = 'suppliers'; LH.sQ = lhS(v); LH.sState = 'all'; LH.sNow = 'all'; LH.open = ''; LH.confirm = ''; lhLoad(false); return; }
     if (act === 'sstate') { LH.sState = v; lhPaint(); return; }
     if (act === 'snow') { LH.sNow = v; lhPaint(); return; }
+    if (act === 'smore') { LH.sMore++; lhPaint(); return; }
     if (act === 'zone') { LH.zone = v; lhPaint(); return; }
     if (act === 'edit') {
       if (!lhMgmt()) { return; }

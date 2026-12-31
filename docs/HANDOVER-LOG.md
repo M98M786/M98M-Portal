@@ -4517,3 +4517,11 @@ with me on a central management overlook".
   64 fingerprint bits apart, ground 9 and 7 of 255 apart.
 - **Checks:** `team-test.mjs` 42, `pics-test.mjs` 31, `cut\double-test.py` 8, and `view-smoke.mjs` (new): the real page code fed what the real
   engine code sends, once as Management and once as a lister, 11 checks. That dry run is the answer to the Team-tab fault of 20:38 UTC.
+
+## 2026-12-31 00:20 UTC · PC · Local Hunting: the Suppliers tab draws 40 rows at a time
+
+- **Fault:** the tab drew all 375 suppliers (16,000 elements) again on every click. On the owner's PC, short of memory, one Save held Chrome for about
+  24 seconds and the answer timed out: the supplier was not saved until it was done again with one row on screen.
+- **Fix (`view-localHunt.js`):** 40 rows, then "Show 40 more"; a new filter or search starts again at 40; the supplier being edited is always drawn. The
+  search still looks through all of them. Frontend only.
+- **Supplier accounts:** five trade accounts are open and recorded on the page (DK Wholesale, TekBox, My Wholesale Warehouse, Arya, Wholesale Finds UK).
