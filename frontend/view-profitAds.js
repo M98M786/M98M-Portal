@@ -187,7 +187,7 @@
   function roasBox(d) {
     var R = d.roas; if (!R) { return ''; }
     var be = R.breakeven, tg = R.target;
-    var cls = function (v) { return v === null || v === undefined || be === null || be === undefined ? '' : v < be ? ' pag-neg' : (tg !== null && tg !== undefined && v < tg) ? ' pag-mid' : ' pag-pos'; };
+    var cls = function (v) { return v === null || v === undefined || be === null || be === undefined ? '' : v < be ? ' pag-neg' : (tg !== null && tg !== undefined ? v < tg : num(R.target_gbp) > 0) ? ' pag-mid' : ' pag-pos'; };
     var under = function (w) { return !w ? '' : w.unread ? 'not read just now' : num(w.spend) > 0.005 ? gbp(w.spend) + ' of ads, ' + gbp(w.sales) + ' of sales' : 'no ad spend'; };
     var tile = function (l, w, extra) { return '<div><span>' + l + '</span><b class="' + cls(w && w.roas).trim() + '">' + rx(w ? w.roas : null) + '</b><em>' + under(w) + (extra || '') + '</em></div>'; };
     var h = '<div class="pag-ro"><div class="pag-ro-a">';

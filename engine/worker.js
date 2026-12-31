@@ -1322,7 +1322,7 @@ const PG_FEEDS = {
 const PG_PAGES = [
   'My desk|home|', 'My desk|tasks|tasks', 'My desk|approvals|tasks hunts|x', 'My desk|reports|rep', 'My desk|reportsGrid|rep|x', 'My desk|notifications||x',
   'Management|mgmtDesk|tasks hunts alr', 'Management|deptBoard|tasks hunts|x', 'Management|dashboard|money ord icost', 'Management|overview|ord money list camp cs fin inbox',
-  'Management|accountReport|money|x', 'Management|accountHealth|std viol pol ord', 'Management|vatBreakdown|money', 'Management|itemRisk|cs ord', 'Management|priceDesk|list icost stats', 'Management|profitAds|adroll icost camp ads',
+  'Management|accountReport|money|x', 'Management|accountHealth|std viol pol ord', 'Management|vatBreakdown|money', 'Management|itemRisk|cs ord', 'Management|priceDesk|list icost stats', 'Management|profitAds|adroll icost camp ads', 'Management|soldRoas|spend ord adroll icost',
   'Management|mktDesk|mk mkt stats', 'Management|supplierDesk|ord list hunts sup', 'Management|aliConnect|ae', 'Management|alibabaConnect|abb', 'Management|productSourcing|list icost',
   'Management|pageUpdates|', 'Management|truthCheck|truth', 'Management|staffAdmin|', 'Management|staffPerformance|rep hunts', 'Management|alerts|alr|x', 'Management|profitability|money|x',
   'Advertising|tasksAds|tasks', 'Advertising|adSignals|sig', 'Advertising|adsCentre|camp ads spend adroll', 'Advertising|adtoolOverview|spend adroll trafn', 'Advertising|adtoolStopped|ads ppc',
@@ -35668,6 +35668,61 @@ function pagSort(a, b) {
   if (a.group === 'quiet' || a.group === 'nocost') return (bu - au) || String(a.title || '').localeCompare(String(b.title || ''));
   return (am - bm) || (bu - au);
 }
+/* PROFIT-BASED ROAS OF THE LISTINGS THAT SOLD (owner, 31 Dec 2026): "every listing that sold that day, its own ROAS that
+   day, and what that is worth by its profitability". One listing over the days asked for. d = the days' own figures (units,
+   orders, revenue, spend, cpc_spend, ad_sales, ad_units); c = the same listing's calculator row (pagCompute), null when it
+   is not live. ROAS = ad sales / ad spend, click ads and General together, the Overview tile's own sum. Break-even and
+   target are yesterday's ROAS box's: price paid / profit before ads, and the same with the target taken off first. */
+const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
+function pagDayRow(d, c) {
+  d = d || {};
+  const S = c ? pagR2(pagN(c.paid) > 0 ? c.paid : c.price) : 0;
+  const has = !!c && pagN(c.ali) > 0 && c.p0 !== null && c.p0 !== undefined && isFinite(Number(c.p0)) && S > 0;
+  const p0 = has ? pagR2(c.p0) : null;
+  const T = has && c.target !== null && c.target !== undefined && Number(c.target) > 0 ? pagR2(c.target) : null;
+  const spend = pagR2(d.spend), cpc = Math.min(spend, pagR2(d.cpc_spend)), gen = pagR2(spend - cpc), sales = pagR2(d.ad_sales), units = Math.round(pagN(d.units));
+  const x2 = v => Math.round(v * 100) / 100;
+  const be = has && p0 > 0 ? x2(S / p0) : null, tg = be !== null && T !== null && p0 - T > 0.005 ? x2(S / (p0 - T)) : null;
+  const roas = spend > 0.005 ? x2(sales / spend) : null;
+  const cost = pagR2(cpc + PAG_GEN_KEEP * gen), keep = has ? pagR2(units * p0 - cost) : null;
+  let group, head;
+  if (!has) { group = 'nocost'; head = c ? 'Cost missing' : 'Not live now'; }
+  else if (p0 <= 0) { group = 'below'; head = 'Loses before any advert'; }
+  else if (roas === null) { group = 'free'; head = 'Sold without ad spend'; }
+  else if (roas < be) { group = 'below'; head = 'Below break-even'; }
+  else if (T !== null && (tg === null || roas < tg)) { group = 'mid'; head = 'Above break-even'; }
+  else { group = 'good'; head = T !== null ? 'At or above target' : 'Above break-even'; }
+  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), spend, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
+    breakeven: be, target: tg, target_gbp: T, p0, sell: S || null, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / (pagN(c.cpc_spend) + pagN(c.gen_fee))) : null };
+}
+/* The box. The headline ROAS covers the sold listings whose cost is known, so it can stand against ONE break-even ROAS: the
+   one at which the ad sales of exactly these listings, in the mix they sold in, earn before ads just what their ads cost.
+   Listings with no cost are counted and left out, never guessed. idle = ad spend on listings that sold nothing. */
+function pagDaySum(rows, idle) {
+  const n = { sold: 0, below: 0, mid: 0, good: 0, free: 0, nocost: 0 };
+  let units = 0, orders = 0, spend = 0, sales = 0, earn = 0, earnT = 0, hasT = false, keep = 0, lost = 0, ncSpend = 0, ncUnits = 0;
+  for (const r of (rows || [])) {
+    n.sold++; n[r.group]++; units += r.units; orders += r.orders;
+    if (r.group === 'nocost') { ncSpend += r.spend; ncUnits += r.units; continue; }
+    keep += r.keep; if (r.keep < 0) lost += r.keep;
+    spend += r.spend; sales += r.ad_sales;
+    const share = r.sell > 0 ? r.ad_sales / r.sell : 0;
+    earn += share * r.p0; earnT += share * (r.p0 - (r.target_gbp || 0)); if (r.target_gbp) hasT = true;
+  }
+  const x2 = v => Math.round(v * 100) / 100;
+  const be = sales > 0.005 && earn > 0.005 ? x2(sales / earn) : null, roas = spend > 0.005 ? x2(sales / spend) : null;
+  const tg = be !== null && hasT && earnT > 0.005 ? x2(sales / earnT) : null;
+  return { counts: n, units, orders, spend: pagR2(spend), ad_sales: pagR2(sales), roas, breakeven: be, target: tg,
+    tone: roas === null ? 'none' : be === null ? (sales <= 0.005 || earn <= 0.005 ? 'bad' : 'none') : roas < be ? 'bad' : (hasT && (tg === null || roas < tg)) ? 'warn' : 'ok',
+    keep: pagR2(keep), lost: pagR2(lost), nocost_spend: pagR2(ncSpend), nocost_units: ncUnits,
+    idle_spend: pagR2(idle && idle.spend), idle_listings: Math.round(pagN(idle && idle.listings)) };
+}
+const PAGD_SORTS = {
+  worst: (a, b) => (a.keep === null) - (b.keep === null) || pagN(a.keep) - pagN(b.keep) || b.units - a.units,
+  best: (a, b) => (a.keep === null) - (b.keep === null) || pagN(b.keep) - pagN(a.keep) || b.units - a.units,
+  sold: (a, b) => b.units - a.units || b.revenue - a.revenue,
+  spend: (a, b) => b.spend - a.spend || b.units - a.units,
+};
 /* PAG-PURE-END */
 function pagDayWords(ymd) { const s = String(ymd || ''); return /^\d{4}-\d\d-\d\d$/.test(s) ? Number(s.slice(8)) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(s.slice(5, 7)) - 1] : s; }
 /* every live listing's facts, read once for all of them: the Price revision desk's own rows, the finished days
@@ -35736,6 +35791,22 @@ async function pagRows(ctx, fresh) {
 function pagOut(row, B) {
   const j = pagJudge(Object.assign({}, row, { span: 'the ' + B.days + ' days to ' + pagDayWords(B.to) }), { general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp });
   return Object.assign({ item_id: row.item_id, account: row.account, title: row.title, image: row.image, band: row.band, band_rate: row.band_rate, where: row.where, from: B.from, to: B.to }, j);
+}
+/* the days' own figures for every listing that sold or spent, from the same grain the Overview's six tiles read (today from
+   the running ad sample and the order book, finished days from the day roll-up). One read for every account. */
+async function pagSoldDays(ctx, w) {
+  const env = ctx.env;
+  const load = async () => {
+    await ensureAdtoolPhase1Schema(env);
+    const r = await env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
+      'SUM(d.units) AS units, SUM(d.orders) AS orders, ROUND(SUM(d.revenue), 2) AS revenue, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
+      'FROM ' + adtDaySrc(w, ukDate(''), utcDate()) + ' d LEFT JOIN adtool_listings l ON l.item_id = d.item_id LEFT JOIN items_api i ON i.item_id = d.item_id ' +
+      'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0').bind(w.from, w.to).all();
+    return { at: new Date().toISOString(), rows: r.results || [] };
+  };
+  const key = 'pag:sold:v1:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
+  return memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil));
 }
 let PRICE_SCHEMA_OK = false;
 async function ensurePriceSchema(env) {
@@ -54690,6 +54761,28 @@ const ROUTES = {
       const items = {};
       for (const id of ids) items[id] = B.rows[id] ? pagOut(B.rows[id], B) : { item_id: id, state: 'not_live', group: '', tone: 'none', head: 'Not a live listing', decision: 'This listing is not live on eBay now, so there is nothing to judge.', say: [] };
       return { items, from: B.from, to: B.to, days: B.days, at: B.at };
+    },
+  },
+  /* PROFIT-BASED ROAS OF THE LISTINGS THAT SOLD (owner, 31 Dec 2026): the box on the Advertising overview (limit 0) and the
+     page Sold listings ROAS (its rows) are this one answer, so they cannot disagree. MANAGEMENT ONLY, like the graph. */
+  soldRoasBoard: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const w = adtPeriodOr(p, ukDate(''), 'today');
+      const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false)]);
+      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, listings: 0 }, sold = [];
+      for (const r of D.rows) {
+        if (r.account) accounts[r.account] = 1;
+        if (acct && String(r.account || '') !== acct) continue;
+        if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.listings++; continue; }
+        sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), image: String(r.image || '') }, pagDayRow(r, B.rows[String(r.item_id)] || null)));
+      }
+      const summary = pagDaySum(sold, idle);
+      const group = String((p && p.group) || ''), q = String((p && p.q) || '').trim().toLowerCase().slice(0, 60);
+      const picked = sold.filter(r => (PAGD_GROUPS.indexOf(group) < 0 || r.group === group) && (!q || r.title.toLowerCase().indexOf(q) >= 0 || r.item_id.indexOf(q) >= 0))
+        .sort(PAGD_SORTS[String((p && p.sort) || '')] || PAGD_SORTS.worst);
+      const offset = Math.max(0, Math.floor(pagN(p && p.offset))), lim = p && p.limit !== undefined && p.limit !== null ? Math.floor(pagN(p.limit)) : 50, limit = Math.max(0, Math.min(100, lim));
+      return { period: w, summary, rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, accounts: Object.keys(accounts).sort(), account: acct || 'all', at: D.at, calc_at: B.at, calc_to: B.to };
     },
   },
   priceRevisionBoard: {

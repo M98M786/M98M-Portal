@@ -167,6 +167,7 @@ ADS_MERGED_FILES = [
     # not in the shell's allowlist, so they never appear here.
     'view-aa-marketBox.js',
     'view-profitAds.js',        # 30 Dec 2026: Profit per order after ads (window.PAG + its page), Management only
+    'view-soldRoas.js',         # 31 Dec 2026: Profit-based ROAS of the listings that sold (the Overview's box + its page), Management only
     'view-aa-decisionGraphs.js', # 28 Dec 2026: the decision graphs drawn inside the brief and on Marketing strategy (window.DG)
     'view-hunting.js',
     'view-traffic.js',          # Traffic

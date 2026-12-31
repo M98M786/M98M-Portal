@@ -30,7 +30,7 @@
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'soldRoas', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listStudio', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -222,8 +222,12 @@
           'A feed that is not wired yet <b>says so</b> rather than showing an invented number.' ] }
       ] },
 
-    { key: 'adtoolOverview', label: 'Advertising overview', checked: '22 Dec 2026',
+    { key: 'adtoolOverview', label: 'Advertising overview', checked: '31 Dec 2026',
       detail: [
+        { h: 'The Profit-based ROAS box (Management only)', items: [
+          'Under the six tiles, for the same days and account: the ROAS of the listings that <b>sold</b>, beside the break-even and target ROAS of exactly that mix, and the profit left after ads.',
+          'It counts how many of them stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
+          'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
           'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
           'The four parts of the day: money going out in Night 00\u201306 with no orders is the clearest waste there is.',
@@ -234,7 +238,7 @@
         { h: 'Rules of this page', items: [
           'It is the merge of the two old screens \u2014 <b>What to do today</b> and <b>Today at a glance</b>.',
           'Every block is a shared function, so a tile cannot read one way here and another way elsewhere \u2014 there is only one of it.',
-          '<b>No account profit total appears here.</b> One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
+          '<b>No account profit total appears here for the team.</b> Only the Management-only ROAS box carries a profit figure. One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
           '<b>Nothing here is ever sent to eBay.</b>',
           'Spend is the orange bar, orders the green one; the last block always says how fresh the rest is.'] }
       ],
@@ -838,7 +842,44 @@
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
       ] },
 
-    { key: 'profitAds', label: 'Profit after ads', checked: '30 Dec 2026',
+    { key: 'soldRoas', label: 'Sold listings ROAS', checked: '31 Dec 2026',
+      detail: [
+        { h: 'What each figure is', rows: [
+          ['A listing is here when', 'At least one item of it sold in the days picked, through an ad or not, by UK day from the order book.'],
+          ['ROAS that day', 'Sales eBay credits to its ads \u00f7 what those ads cost, click ads and General together, in those days only.'],
+          ['Break-even ROAS', 'The price buyers pay \u00f7 the profit for one order before ads (the company calculator). The same figure as the ROAS box on Product history.'],
+          ['Target ROAS', 'The same sum with the calculator\u2019s target taken off the profit first.'],
+          ['ROAS 30 days', 'The steadier reading, beside the single day.'],
+          ['Profit after ads', 'Items sold \u00d7 profit before ads \u2212 the ad spend of those days (a General fee counts 96p in the pound). Refunds are not in it.'] ] },
+        { h: 'Where a listing stands', rows: [
+          ['Below break-even', 'Its ads cost more than their sales earned. It can still keep money when other items sold without an ad.'],
+          ['Above break-even, under target', 'Its ads pay, but not the calculator\u2019s target.'],
+          ['At or above target', 'Its ads pay and keep the target.'],
+          ['Sold without ad spend', 'It sold and spent nothing on ads in those days.'],
+          ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even, and it is left out of the totals.'] ] },
+        { h: 'The box at the top, also on the Advertising overview', items: [
+          'One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.',
+          'Ad spend on listings that sold nothing is named under the figures and is <b>not</b> in them.',
+          'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.'] }
+      ],
+      what: 'Every listing that sold in the days you pick, with its own ROAS for those days against the ROAS it needs to make money.',
+      who: 'Management only (the owner\u2019s word, 30 and 31 Dec 2026). The Engine refuses every other role.',
+      source: 'The order book, eBay\u2019s ad spend and ad sales by day, and the Price revision desk\u2019s calculator reading',
+      flow: [
+        { k: 'person', t: 'You pick the days and the account', d: 'It opens on today. Today refreshes every five minutes.' },
+        { k: 'auto', t: 'Every listing that sold is read', d: 'Items, ad spend and ad sales, from the same figures as the Overview\u2019s tiles.' },
+        { k: 'check', t: 'Is its ROAS above its own break-even?', d: 'Each listing is judged on its own cost and price.',
+          outs: [ { a: 'Below', b: 'Red: its ads lost money' }, { a: 'Above', b: 'Amber under target, green from target' } ] },
+        { k: 'human', t: 'Management decides', d: '\u201cOpen its graph\u201d shows the full reading. Nothing here changes an ad, a price or a campaign.' }
+      ],
+      bullets: [
+        { h: 'How to use it', items: [
+          'It opens on the biggest loss first. Press a coloured count to see one group only.',
+          'One day is a small sample: compare it with the 30-day ROAS before acting.',
+          'eBay credits some ad sales late, so today\u2019s ROAS can rise tomorrow.'] }
+      ] },
+
+    { key: 'profitAds', label: 'Profit after ads', checked: '31 Dec 2026',
       detail: [
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],

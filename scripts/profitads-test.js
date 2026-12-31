@@ -9,7 +9,7 @@ const i = src.indexOf(a), j = src.indexOf(b);
 if (i < 0 || j < 0) { console.log('FAIL: markers not found'); process.exit(1); }
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
-const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP };')();
+const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagDayRow, pagDaySum, PAGD_SORTS };')();
 const R = { general_pct: 10, split: 15 };
 const base = { price: 20, paid: 20, ali: 8, ali_source: 'sheet', target: 3, deduct: 4.5, span: 'the 30 days to 29 Dec', where: [] };
 const J = (x) => api.pagJudge(Object.assign({}, base, x), R);
@@ -101,6 +101,38 @@ for (const r of [six, three, band, bandThin, nc, lb, no, noCheap, early, gen, ge
   const t = [r.head, r.decision].concat(r.say).join(' ');
   ok(!/undefined|NaN|null|\u2212\u2212|-\u00a3|\u00a3-/.test(t), 'bad wording in ' + r.state + ': ' + t);
 }
+/* the listings that sold (owner, 31 Dec 2026): one day, each on its own break-even */
+const cal = { price: 20, paid: 20, ali: 8, p0: 5, target: 3 };
+const D = (d, c) => api.pagDayRow(d, c === undefined ? cal : c);
+const under = D({ units: 1, orders: 1, revenue: 20, spend: 6, cpc_spend: 6, ad_sales: 20, ad_units: 1 });
+ok(under.breakeven === 4 && under.target === 10 && under.roas === 3.33 && under.group === 'below' && under.keep === -1, 'one £20 sale on £6 of clicks loses £1: ' + JSON.stringify(under));
+const midd = D({ units: 1, spend: 4, cpc_spend: 4, ad_sales: 20 }), goodd = D({ units: 1, spend: 2, cpc_spend: 2, ad_sales: 20 });
+ok(midd.group === 'mid' && midd.keep === 1 && goodd.group === 'good' && goodd.keep === 3, 'ROAS 5 is under target, ROAS 10 meets it');
+const gend = D({ units: 1, spend: 2, cpc_spend: 0, ad_sales: 20 });
+ok(gend.gen_fee === 2 && gend.keep === 3.08, 'a General fee counts 96p in the pound: ' + gend.keep);
+const freed = D({ units: 2, spend: 0, ad_sales: 0 }), zero = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 0 });
+ok(freed.group === 'free' && freed.roas === null && freed.keep === 10, 'sold with no ad spend');
+ok(zero.group === 'below' && zero.roas === 0 && zero.keep === 4, 'ad spend with no ad sale is below break-even even when the listing keeps money');
+/* the £2-£3 band: £10 price, £2.40 before ads, £1.50 target */
+const bandd = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, p0: 2.4, target: 1.5 });
+ok(bandd.breakeven === 4.17 && bandd.target === 11.11 && bandd.group === 'mid' && bandd.keep === 1.4, 'a £2.40 listing is above break-even, not a loss: ' + JSON.stringify(bandd));
+const thin = D({ units: 1, spend: 0.5, cpc_spend: 0.5, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, p0: 1.4, target: 1.5 });
+ok(thin.target === null && thin.group === 'mid', 'an order that earns less than the target is never shown as at target');
+const nocost = D({ units: 1, spend: 3, cpc_spend: 3, ad_sales: 12 }, { price: 12, paid: 12, ali: 0, p0: null, target: null }), gone = D({ units: 1, spend: 1, ad_sales: 9 }, null);
+ok(nocost.group === 'nocost' && nocost.roas === 4 && nocost.keep === null && nocost.breakeven === null, 'cost missing keeps its ROAS and nothing is guessed');
+ok(gone.group === 'nocost' && gone.head === 'Not live now', 'a listing no longer live');
+const lossd = D({ units: 1, spend: 0, ad_sales: 0 }, { price: 9, paid: 9, ali: 9, p0: -0.6, target: 1.5 });
+ok(lossd.group === 'below' && lossd.breakeven === null && lossd.keep === -0.6, 'loses before any advert');
+/* the box: at its break-even ROAS the mix earns exactly what its ads cost */
+const mix = api.pagDaySum([under, bandd, freed, nocost], { spend: 7.5, listings: 3 });
+ok(mix.counts.sold === 4 && mix.counts.below === 1 && mix.counts.mid === 1 && mix.counts.free === 1 && mix.counts.nocost === 1, 'counts');
+ok(mix.spend === 7 && mix.ad_sales === 30 && mix.roas === 4.29 && mix.breakeven === 4.05 && mix.tone === 'warn', 'the mix: ' + JSON.stringify(mix));
+ok(mix.keep === 10.4 && mix.lost === -1 && mix.idle_spend === 7.5 && mix.nocost_spend === 3, 'profit after ads leaves the unknown cost out: ' + mix.keep);
+ok(api.pagDaySum([], null).roas === null && api.pagDaySum([], null).tone === 'none', 'nothing sold');
+ok(api.pagDaySum([zero], null).tone === 'bad', 'spend with no ad sale reads red');
+const srt = [freed, nocost, under].sort(api.PAGD_SORTS.worst);
+ok(srt[0] === under && srt[2] === nocost, 'biggest loss first, unknown last');
+
 if (fails.length) { console.log('FAIL (' + fails.length + ')'); for (const f of fails) console.log('  - ' + f); process.exit(1); }
 console.log('PASS profitads: gate, the owner\'s example, the £2-£3 band and every kind of listing');
 if (process.argv[2] === 'show') for (const r of [six, three, band, no, gen, lb]) console.log('\n[' + r.state + '] ' + r.head + '\n  ' + r.decision + '\n  · ' + r.say.join('\n  · '));

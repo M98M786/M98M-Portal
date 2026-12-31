@@ -4597,3 +4597,22 @@ with me on a central management overlook".
   cache between keeps one answer for an address; `lsPicFile` asks under `?f=jpg` with `accept: image/jpeg,image/png`. The page
   fetches three at a time: six pictures in 9 s, saved as `<title> 01 main.jpg` to `06`. One fresh write with the new brief:
   142 s, $0.55, 8 ideas (145 s and $0.55 before): the writing itself is no faster, the picture and comparing jobs are gone.
+
+## 2026-12-31 12:05 UTC · WINDOWS · Profit-based ROAS: a box on the Advertising overview and the page Sold listings ROAS
+
+**What was done (owner, 31 Dec 2026).** (1) Under the Overview's six tiles, a box: the ROAS of every listing that SOLD in
+the days picked, beside the break-even and target ROAS of exactly that mix, the profit left after ads, and how many stand
+below break-even, above it, at target, sold with no ad spend, or have no cost on record. Ad spend on listings that sold
+nothing is named under it, not mixed in. (2) A new page, Sold listings ROAS (`#soldRoas`): each of those listings with its
+own ROAS for the days, break-even, target, 30-day ROAS and profit after ads; opens on today, biggest loss first.
+Both are one Engine answer, `soldRoasBoard`: the days from `adtDaySrc` (the tiles' own grain) joined to `pagRows` (the
+30 Dec graph's calculator reading). MANAGEMENT ONLY (`pagCanSee`), like the graph; the Overview itself stays open to its
+other roles, who receive nothing of the box. (3) Profit after ads was listed for the /ads/ sidebar on 30 Dec but hidden
+there by `ADS_MERGED`; both pages now show there, still by their own roles. (4) In the graph's ROAS box a figure over
+break-even is amber, not green, when one order cannot earn the target at all.
+
+**Files.** engine/worker.js (`pagDayRow`, `pagDaySum`, `pagSoldDays`, `soldRoasBoard`, `PG_PAGES`), frontend/view-soldRoas.js
+(new), view-adtool-overview.js, view-profitAds.js, view-instructions.js, src/shell.html, scripts/build.py,
+scripts/profitads-test.js, build outputs.
+
+**Not run.** `scripts/adtool-test.js` on this PC (a local privacy hook refuses the command).

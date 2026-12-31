@@ -755,7 +755,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
+var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiDone','hiOwnLink','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261231-1134';
+var BUILD = '20261231-1203';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -10277,7 +10277,8 @@ VIEW_CSS.push(
  * stop today, Switch off, Improving, Worth more money, Budget, Weekdays, Listings spending today,
  * Fleet ad spend by date, the two old hour charts and Every check are all off this page; the
  * listings table now has its own page. No profit figure appears here at all: profit is a listing's
- * own and lives on the pages that show listings. Galaxy tokens; gold the accent, #e0563f the spend
+ * own and lives on the pages that show listings. ONE EXCEPTION, 31 Dec 2026 (owner): the Profit-based ROAS box under the six
+ * tiles, for Management only (view-soldRoas.js; the Engine refuses everybody else). Galaxy tokens; gold the accent, #e0563f the spend
  * bar and the only loss colour, var(--ok) the orders bar. Nothing here is sent to eBay.
  *
  * 31 Oct (owner's brief, section 2): every block above is a function on window.adtOverviewBlocks,
@@ -10372,7 +10373,7 @@ VIEW_CSS.push(
         '<div class="ov-win" style="margin:-4px 0 12px">These same figures over the listings that carry a product video: ' +
         '<a class="vid-link" href="#adtoolVideos">Videos</a></div>' +
         '<div id="ovBar"></div><div id="ovAcct" class="ov-acct"></div>' +
-        '<div id="ovHero"><div class="ov-empty">Loading…</div></div>' +
+        '<div id="ovHero"><div class="ov-empty">Loading…</div></div><div id="ovSold"></div>' +
         '<div id="ovToday"><div class="ov-empty">Loading…</div></div></div>';
     },
     init: function () {
@@ -10400,6 +10401,7 @@ VIEW_CSS.push(
     for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { OV.account = this.getAttribute('data-a'); HR.account = null; acctChips(); loadPlan(false)['catch'](function () {}); loadCmd(false)['catch'](function () {}); };
   }
   function loadPlan(quiet) {
+    if (window.SOLD_ROAS && $('ovSold')) { window.SOLD_ROAS.mount($('ovSold'), OV.period, OV.account, quiet); }   /* 31 Dec: the sold listings' ROAS, same days and account as the tiles */
     var p = adtPeriodParams(OV.period); if (OV.account) p.account = OV.account;
     return api('adtoolPlan', p).then(function (d) {
       OV.plan = d || {};
@@ -35650,7 +35652,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
      appear; a new page is added to its group here and to SECTIONS below, in the same commit. */
   var DEPTS = [
     { name: 'My desk',          hue: 'blue',  keys: ['home', 'tasks', 'deptTasks', 'approvals', 'reports'] },
-    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
+    { name: 'Management',       hue: 'gold',  keys: ['mgmtDesk', 'deptBoard', 'overview', 'dashboard', 'accountReport', 'accountHealth', 'vatBreakdown', 'itemRisk', 'priceDesk', 'profitAds', 'soldRoas', 'mktDesk', 'supplierDesk', 'aliConnect', 'alibabaConnect', 'productSourcing', 'pageUpdates', 'truthCheck', 'staffAdmin', 'staffPerformance', 'alerts', 'adtoolListingRevisions'] },
     { name: 'Advertising',      hue: 'warn',  keys: ['adtoolOverview', 'adsCentre', 'ppc', 'adSignals', 'adtoolStopped', 'adtoolPeak', 'marketing', 'traffic', 'liveSplit', 'cpc', 'potentialCpc'] },
     { name: 'Orders',           hue: 'ok',    keys: ['orderProcessing', 'ordersBoard', 'tracking', 'orders', 'replacements', 'sourcing'] },
     { name: 'Listings',         hue: 'blue',  keys: ['activeListings', 'goLive', 'listDesk', 'listStudio', 'listingCorrections', 'revisionDesk', 'listingDecisions', 'listing', 'listingArchive', 'pipeline', 'calculator'] },
@@ -35842,8 +35844,12 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A feed that is not wired yet <b>says so</b> rather than showing an invented number.' ] }
       ] },
 
-    { key: 'adtoolOverview', label: 'Advertising overview', checked: '22 Dec 2026',
+    { key: 'adtoolOverview', label: 'Advertising overview', checked: '31 Dec 2026',
       detail: [
+        { h: 'The Profit-based ROAS box (Management only)', items: [
+          'Under the six tiles, for the same days and account: the ROAS of the listings that <b>sold</b>, beside the break-even and target ROAS of exactly that mix, and the profit left after ads.',
+          'It counts how many of them stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
+          'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
           'Spend against orders by hour \u2014 the shape tells you whether the money is landing in the hours that sell.',
           'The four parts of the day: money going out in Night 00\u201306 with no orders is the clearest waste there is.',
@@ -35854,7 +35860,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
         { h: 'Rules of this page', items: [
           'It is the merge of the two old screens \u2014 <b>What to do today</b> and <b>Today at a glance</b>.',
           'Every block is a shared function, so a tile cannot read one way here and another way elsewhere \u2014 there is only one of it.',
-          '<b>No account profit total appears here.</b> One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
+          '<b>No account profit total appears here for the team.</b> Only the Management-only ROAS box carries a profit figure. One chart does set ad spend against the order earning of the advertised sales over the last 14 days; that difference is not the full profit.',
           '<b>Nothing here is ever sent to eBay.</b>',
           'Spend is the orange bar, orders the green one; the last block always says how fresh the rest is.'] }
       ],
@@ -36458,7 +36464,44 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           'A <b>Team Lead</b> works the desk too \u2014 which listings to revise, what to list them at, what sold, which supplier costs moved \u2014 but the Engine strips every earning before it sends the page, and the profit columns and the calculator come off the screen rather than filling with dashes.' ] }
       ] },
 
-    { key: 'profitAds', label: 'Profit after ads', checked: '30 Dec 2026',
+    { key: 'soldRoas', label: 'Sold listings ROAS', checked: '31 Dec 2026',
+      detail: [
+        { h: 'What each figure is', rows: [
+          ['A listing is here when', 'At least one item of it sold in the days picked, through an ad or not, by UK day from the order book.'],
+          ['ROAS that day', 'Sales eBay credits to its ads \u00f7 what those ads cost, click ads and General together, in those days only.'],
+          ['Break-even ROAS', 'The price buyers pay \u00f7 the profit for one order before ads (the company calculator). The same figure as the ROAS box on Product history.'],
+          ['Target ROAS', 'The same sum with the calculator\u2019s target taken off the profit first.'],
+          ['ROAS 30 days', 'The steadier reading, beside the single day.'],
+          ['Profit after ads', 'Items sold \u00d7 profit before ads \u2212 the ad spend of those days (a General fee counts 96p in the pound). Refunds are not in it.'] ] },
+        { h: 'Where a listing stands', rows: [
+          ['Below break-even', 'Its ads cost more than their sales earned. It can still keep money when other items sold without an ad.'],
+          ['Above break-even, under target', 'Its ads pay, but not the calculator\u2019s target.'],
+          ['At or above target', 'Its ads pay and keep the target.'],
+          ['Sold without ad spend', 'It sold and spent nothing on ads in those days.'],
+          ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even, and it is left out of the totals.'] ] },
+        { h: 'The box at the top, also on the Advertising overview', items: [
+          'One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.',
+          'Ad spend on listings that sold nothing is named under the figures and is <b>not</b> in them.',
+          'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.'] }
+      ],
+      what: 'Every listing that sold in the days you pick, with its own ROAS for those days against the ROAS it needs to make money.',
+      who: 'Management only (the owner\u2019s word, 30 and 31 Dec 2026). The Engine refuses every other role.',
+      source: 'The order book, eBay\u2019s ad spend and ad sales by day, and the Price revision desk\u2019s calculator reading',
+      flow: [
+        { k: 'person', t: 'You pick the days and the account', d: 'It opens on today. Today refreshes every five minutes.' },
+        { k: 'auto', t: 'Every listing that sold is read', d: 'Items, ad spend and ad sales, from the same figures as the Overview\u2019s tiles.' },
+        { k: 'check', t: 'Is its ROAS above its own break-even?', d: 'Each listing is judged on its own cost and price.',
+          outs: [ { a: 'Below', b: 'Red: its ads lost money' }, { a: 'Above', b: 'Amber under target, green from target' } ] },
+        { k: 'human', t: 'Management decides', d: '\u201cOpen its graph\u201d shows the full reading. Nothing here changes an ad, a price or a campaign.' }
+      ],
+      bullets: [
+        { h: 'How to use it', items: [
+          'It opens on the biggest loss first. Press a coloured count to see one group only.',
+          'One day is a small sample: compare it with the 30-day ROAS before acting.',
+          'eBay credits some ad sales late, so today\u2019s ROAS can rise tomorrow.'] }
+      ] },
+
+    { key: 'profitAds', label: 'Profit after ads', checked: '31 Dec 2026',
       detail: [
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
@@ -51273,7 +51316,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
   function roasBox(d) {
     var R = d.roas; if (!R) { return ''; }
     var be = R.breakeven, tg = R.target;
-    var cls = function (v) { return v === null || v === undefined || be === null || be === undefined ? '' : v < be ? ' pag-neg' : (tg !== null && tg !== undefined && v < tg) ? ' pag-mid' : ' pag-pos'; };
+    var cls = function (v) { return v === null || v === undefined || be === null || be === undefined ? '' : v < be ? ' pag-neg' : (tg !== null && tg !== undefined ? v < tg : num(R.target_gbp) > 0) ? ' pag-mid' : ' pag-pos'; };
     var under = function (w) { return !w ? '' : w.unread ? 'not read just now' : num(w.spend) > 0.005 ? gbp(w.spend) + ' of ads, ' + gbp(w.sales) + ' of sales' : 'no ad spend'; };
     var tile = function (l, w, extra) { return '<div><span>' + l + '</span><b class="' + cls(w && w.roas).trim() + '">' + rx(w ? w.roas : null) + '</b><em>' + under(w) + (extra || '') + '</em></div>'; };
     var h = '<div class="pag-ro"><div class="pag-ro-a">';
@@ -56707,6 +56750,180 @@ function saveSchedule() {
     };
   }
 }());
+
+/* ---------- view-soldRoas.js ---------- */
+/* view-soldRoas.js — owner, 31 Dec 2026: "the way ROAS shows here, show a performance-based ROAS too: every listing that sold,
+ * on that day's own figures, what its ROAS is and what that is worth by its profitability; build its box here. And a page of
+ * every listing that sold that day, with that day's ROAS beside it."
+ *   window.SOLD_ROAS.mount(el, period, account) — the box on the Advertising overview, under the six tiles.
+ *   VIEWS.soldRoas — the page: every listing that sold in the days picked.
+ * One Engine answer (soldRoasBoard) feeds both. MANAGEMENT ONLY, like the graph (30 Dec): the Engine refuses everybody else
+ * and this file draws nothing for them. It only draws; it changes no ad, price or campaign. */
+(function () {
+  'use strict';
+  VIEW_CSS.push(
+    '.sr-box{border:1px solid var(--gold-a);border-radius:13px;background:rgba(233,169,60,.09);padding:13px 16px;margin:0 0 14px;color:var(--text-2);font-size:12px}' +
+    '.sr-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:9px}.sr-top b{color:var(--text);font-size:13.5px;font-weight:800}.sr-top span{font-size:11.5px;color:var(--text-3)}' +
+    '.sr-top a{margin-left:auto;font-weight:800;color:var(--gold-a);text-decoration:none;font-size:12.5px}' +
+    '.sr-big{display:flex;flex-wrap:wrap;gap:12px 28px}.sr-big>div{flex:0 1 auto;min-width:128px}' +
+    '.sr-k{display:block;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}' +
+    '.sr-v{display:block;font-size:28px;font-weight:800;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums}.sr-d{display:block;font-size:11.5px;color:var(--text-2);line-height:1.4;max-width:230px}' +
+    '.sr-ok{color:var(--ok)!important}.sr-warn{color:var(--warn)!important}.sr-bad{color:var(--bad)!important}' +
+    '.sr-cnt{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid var(--gold-line)}' +
+    '.sr-c{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text-2);font:inherit;font-size:12px;font-weight:700;cursor:pointer}' +
+    '.sr-c b{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}.sr-c i{width:8px;height:8px;border-radius:50%;background:var(--text-3);flex:0 0 auto}.sr-c i.ok{background:var(--ok)}.sr-c i.warn{background:var(--warn)}.sr-c i.bad{background:var(--bad)}' +
+    '.sr-c.on{border-color:var(--gold-a);background:rgba(233,169,60,.14);color:var(--text)}.sr-c:hover{border-color:var(--gold-a)}' +
+    '.sr-note{margin-top:9px;font-size:12px;color:var(--text-2);line-height:1.5}' +
+    '.sr-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;align-items:center}.sr-bar em{font-style:normal;font-size:11.5px;color:var(--text-3);font-weight:700}' +
+    '.sr-q{padding:8px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:12.5px;min-width:230px}' +
+    '.sr-scroll{overflow-x:auto;border:1px solid var(--gold-line);border-radius:12px;background:var(--panel)}' +
+    '.sr-t{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums;min-width:980px}' +
+    '.sr-t th{text-align:right;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);padding:9px 10px;border-bottom:1px solid var(--gold-line);font-weight:800;white-space:nowrap}' +
+    '.sr-t td{text-align:right;padding:9px 10px;border-bottom:1px solid var(--gold-line);color:var(--text);vertical-align:middle;white-space:nowrap}.sr-t th:first-child,.sr-t td:first-child{text-align:left;white-space:normal;min-width:300px}' +
+    '.sr-t tr:last-child td{border-bottom:0}.sr-t td em{display:block;font-style:normal;font-size:11px;color:var(--text-3)}.sr-ro{font-size:18px;font-weight:800}' +
+    '.sr-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--gold-line);font-size:11.5px;font-weight:800;color:var(--text);white-space:nowrap}' +
+    '.sr-pill i{width:8px;height:8px;border-radius:50%;background:var(--text-3)}.sr-pill i.ok{background:var(--ok)}.sr-pill i.warn{background:var(--warn)}.sr-pill i.bad{background:var(--bad)}' +
+    '.sr-g{margin-top:5px;padding:2px 9px;border-radius:999px;border:1px solid var(--gold-line);background:transparent;color:var(--text-2);font:inherit;font-size:11px;font-weight:700;cursor:pointer}.sr-g:hover{border-color:var(--gold-a);color:var(--text)}' +
+    '.sr-rules{border:1px solid var(--gold-line);border-radius:11px;background:var(--panel);padding:8px 13px;margin-bottom:12px;font-size:12.5px;color:var(--text-2)}.sr-rules summary{cursor:pointer;font-weight:800;color:var(--text)}.sr-rules ul{margin:8px 0 2px;padding-left:18px;line-height:1.6}'
+  );
+  var GROUPS = [['below', 'Below break-even', 'bad'], ['mid', 'Above break-even, under target', 'warn'], ['good', 'At or above target', 'ok'], ['free', 'Sold without ad spend', ''], ['nocost', 'Cost missing', '']];
+  var SORTS = [['worst', 'Biggest loss first'], ['best', 'Biggest profit first'], ['sold', 'Most sold first'], ['spend', 'Most ad spend first']];
+
+  function can() { var u = (typeof STATE !== 'undefined' && STATE && STATE.user) || null; return !!(u && (u.role === 'Management' || u.super)); }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function gbp(v) { if (v === null || v === undefined) { return '\u2014'; } var n = num(v); return (n < -0.004 ? '\u2212' : '') + '\u00a3' + Math.abs(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function rx(v) { return v === null || v === undefined ? '\u2014' : Number(v).toFixed(2) + '\u00d7'; }
+  function many(n, w) { return num(n) + ' ' + w + (num(n) === 1 ? '' : 's'); }
+  function toneOf(g) { return g === 'below' ? 'bad' : g === 'mid' ? 'warn' : g === 'good' ? 'ok' : ''; }
+  function ukTime(t) { var d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }) + ' UK' : ''; }
+  function when(P) { return P ? (P.key === 'today' ? 'today' : P.key === 'yesterday' ? 'yesterday' : String(P.label || '').replace(/^./, function (c) { return c.toLowerCase(); })) : ''; }
+
+  /* the figures: one drawing for the Overview's box and the head of the page */
+  function figures(d) {
+    var s = d.summary || {}, c = s.counts || {}, keep = num(s.keep);
+    var one = function (k, v, cls, t) { return '<div><span class="sr-k">' + k + '</span><span class="sr-v' + (cls ? ' ' + cls : '') + '">' + v + '</span><span class="sr-d">' + t + '</span></div>'; };
+    var h = '<div class="sr-big">';
+    h += one('ROAS of listings sold', rx(s.roas), s.tone && s.tone !== 'none' ? 'sr-' + s.tone : '', gbp(s.ad_sales) + ' of ad sales, ' + gbp(s.spend) + ' of ads');
+    h += one('Their break-even ROAS', rx(s.breakeven), '', 'under this, their ads lose money');
+    if (s.target !== null && s.target !== undefined) { h += one('Their target ROAS', rx(s.target), '', 'keeps the calculator\u2019s target profit'); }
+    h += one('Profit after ads', gbp(s.keep), keep < -0.004 ? 'sr-bad' : '', many(s.units, 'item') + ' sold from ' + many(c.sold, 'listing') + (num(c.nocost) ? ', cost missing on ' + num(c.nocost) : ''));
+    return h + '</div>';
+  }
+  function countBoxes(d, on, all) {
+    var c = (d.summary || {}).counts || {};
+    return (all ? '<button type="button" class="sr-c' + (on === '' ? ' on' : '') + '" data-sr-group="">Every listing sold <b>' + num(c.sold) + '</b></button>' : '') +
+      GROUPS.map(function (g) { return '<button type="button" class="sr-c' + (on === g[0] ? ' on' : '') + '" data-sr-group="' + g[0] + '"><i class="' + g[2] + '"></i>' + g[1] + ' <b>' + num(c[g[0]]) + '</b></button>'; }).join('');
+  }
+  function noteLine(d) {
+    var s = d.summary || {}, t = [];
+    if (num(s.idle_spend) > 0.004) { t.push('Not in these figures: <b class="sr-bad">' + gbp(s.idle_spend) + '</b> of ads on ' + many(s.idle_listings, 'listing') + ' that sold nothing' + (d.period && d.period.includes_today ? ' yet' : '') + '.'); }
+    if (num((s.counts || {}).nocost)) { t.push(many(s.counts.nocost, 'sold listing') + ' with no cost on record left out of the ROAS and the profit.'); }
+    return t.length ? '<div class="sr-note">' + t.join(' ') + '</div>' : '';
+  }
+
+  /* ---------- the box on the Advertising overview ---------- */
+  function boxHtml(d) {
+    var P = d.period || {};
+    return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>every listing that sold, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + ' \u00b7 Management only</span>' +
+      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + noteLine(d) + '</div>';
+  }
+  var SEQ = 0;
+  function mount(el, period, account, quiet) {
+    if (!el) { return; }
+    if (!can()) { el.innerHTML = ''; return; }
+    var my = ++SEQ, p = adtPeriodParams(period); p.limit = 0; if (account) { p.account = account; }
+    if (!quiet) { el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>reading the listings that sold\u2026</span></div></div>'; }
+    api('soldRoasBoard', p).then(function (d) {
+      if (my !== SEQ || !document.body.contains(el)) { return; }
+      el.innerHTML = boxHtml(d);
+      var go = function (g) { return function (e) { if (e) { e.preventDefault(); } S.group = g; S.account = account || ''; S.q = ''; S.keepPick = true; adtPeriodSave('soldRoas', period || { key: 'today' }); location.hash = 'soldRoas'; }; };
+      var a = el.querySelector('[data-sr-go]'); if (a) { a.onclick = go(''); }
+      el.querySelectorAll('[data-sr-group]').forEach(function (b) { b.onclick = go(b.getAttribute('data-sr-group')); });
+    })['catch'](function (e) {
+      if (my !== SEQ || quiet) { return; }
+      el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>could not be read: ' + esc((e && e.message) || 'no answer') + '</span></div></div>';
+    });
+  }
+  window.SOLD_ROAS = { can: can, mount: mount };
+
+  /* ---------- the page: every listing that sold ---------- */
+  var S = { period: null, account: '', group: '', sort: 'worst', q: '', rows: [], d: null, seq: 0 };
+  function load(more, quiet) {
+    var my = ++S.seq, p = adtPeriodParams(S.period || { key: 'today' });
+    p.group = S.group; p.sort = S.sort; p.limit = 50; if (S.q) { p.q = S.q; } if (S.account) { p.account = S.account; }
+    p.offset = more ? S.rows.length : 0;
+    if (quiet && S.rows.length > 50) { p.limit = Math.min(100, S.rows.length); }
+    return api('soldRoasBoard', p).then(function (d) {
+      if (my !== S.seq) { return; }
+      S.d = d; S.rows = more ? S.rows.concat(d.rows || []) : (d.rows || []);
+      adtPeriodEcho('srBar', d.period);
+      paint();
+      if (d.period && d.period.includes_today) { adtPoll('srBody', 300000, function () { return load(false, true); }); } else { adtPollStop('srBody'); }
+    })['catch'](function (e) {
+      if (my !== S.seq) { return; }
+      var b = $('srBody'); if (b && !quiet) { b.innerHTML = '<div class="card"><div class="bd">' + esc(/auth/i.test(String(e && e.message)) ? 'This page is open to Management only.' : 'The page could not be read: ' + ((e && e.message) || 'no answer')) + '</div></div>'; }
+      throw e;
+    });
+  }
+  function rowHtml(r) {
+    var t = toneOf(r.group), cell = adtProductCell(r, { pag: false });
+    return '<tr><td>' + cell + '</td><td>' + num(r.units) + '<em>' + many(r.orders, 'order') + '</em></td>' +
+      '<td><span class="sr-ro' + (t && r.roas !== null ? ' sr-' + t : '') + '">' + rx(r.roas) + '</span><em>' + (r.roas === null ? 'no ad spend' : gbp(r.ad_sales) + ' \u00f7 ' + gbp(r.spend)) + '</em></td>' +
+      '<td>' + rx(r.breakeven) + '</td><td>' + rx(r.target) + '</td><td>' + rx(r.roas30) + '</td>' +
+      '<td>' + (r.keep === null || r.keep === undefined ? '\u2014' : '<b' + (r.keep < -0.004 ? ' class="sr-bad"' : '') + '>' + gbp(r.keep) + '</b>') + '</td>' +
+      '<td><span class="sr-pill"><i class="' + t + '"></i>' + esc(r.head || '') + '</span>' + (window.PAG && r.head !== 'Not live now' ? '<br><button type="button" class="sr-g" data-sr-graph="' + esc(r.item_id) + '">Open its graph</button>' : '') + '</td></tr>';
+  }
+  function paint() {
+    var box = $('srBody'), d = S.d; if (!box || !d) { return; }
+    var h = '<div class="sr-bar">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="sr-c' + (S.account === a ? ' on' : '') + '" data-sr-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') + '</div>';
+    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>every listing that sold, ' + esc(when(d.period)) + '</span></div>' + figures(d) + noteLine(d) + '</div>';
+    h += '<div class="sr-bar">' + countBoxes(d, S.group, true) + '</div>';
+    h += '<div class="sr-bar">' + SORTS.map(function (x) { return '<button type="button" class="sr-c' + (S.sort === x[0] ? ' on' : '') + '" data-sr-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
+      '<input class="sr-q" id="srQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
+    if (S.rows.length) {
+      var one = !d.period || num(d.period.days) <= 1;
+      h += '<div class="sr-scroll"><table class="sr-t"><thead><tr><th>Listing</th><th>Sold</th><th>ROAS ' + (one ? 'that day' : 'those days') + '</th><th>Break-even ROAS</th><th>Target ROAS</th><th>ROAS 30 days</th><th>Profit after ads</th><th>Where it stands</th></tr></thead><tbody>' + S.rows.map(rowHtml).join('') + '</tbody></table></div>';
+      h += '<div class="sr-note">Showing ' + S.rows.length + ' of ' + num(d.total) + '.</div>';
+      if (S.rows.length < num(d.total)) { h += '<button type="button" class="sr-c" id="srMore">Show 50 more</button>'; }
+    } else { h += '<div class="card"><div class="bd">' + (num(((d.summary || {}).counts || {}).sold) ? 'No listing is in this group.' : 'Nothing has sold in these days' + (d.period && d.period.includes_today ? ' yet' : '') + '.') + '</div></div>'; }
+    /* a five-minute refresh must not take the search box away from somebody typing in it */
+    var typing = document.activeElement && document.activeElement.id === 'srQ' ? document.activeElement.value : null;
+    box.innerHTML = h;
+    var st = $('srStamp'); if (st) { st.textContent = 'every listing that sold, with its own ROAS \u00b7 read ' + ukTime(d.at) + (d.period && d.period.includes_today ? ' \u00b7 today is still updating' : ''); }
+    var on = function (sel, attr, key) { box.querySelectorAll('[' + sel + ']').forEach(function (b) { b.onclick = function () { S[key] = b.getAttribute(attr); go(); }; }); };
+    on('data-sr-acct', 'data-sr-acct', 'account'); on('data-sr-group', 'data-sr-group', 'group'); on('data-sr-sort', 'data-sr-sort', 'sort');
+    box.querySelectorAll('[data-sr-graph]').forEach(function (b) { b.onclick = function () { window.PAG.open(b.getAttribute('data-sr-graph')); }; });
+    var q = $('srQ'); if (q) { if (typing !== null) { q.value = typing; q.focus(); } q.onkeydown = function (e) { if (e.key === 'Enter') { S.q = q.value.trim(); go(); } }; q.onsearch = function () { if (q.value.trim() !== S.q) { S.q = q.value.trim(); go(); } }; }
+    var m = $('srMore'); if (m) { m.onclick = function () { load(true)['catch'](function () {}); }; }
+  }
+  function go() { load(false)['catch'](function () {}); }
+  VIEWS.soldRoas = {
+    label: 'Sold listings ROAS',
+    icon: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/><circle cx="19" cy="6" r="1.6"/>',
+    roles: ['Management'],
+    order: 10.36,
+    render: function () {
+      return '<div class="hgroup enter d1"><h1>Sold listings <span class="goldtext">ROAS</span></h1><span class="sub" id="srStamp">reading the listings that sold</span></div>' +
+        '<details class="sr-rules enter d2"><summary>Rules of this page</summary><ul>' +
+        '<li>Management only for now. It is the same answer as the Profit-based ROAS box on the Advertising overview.</li>' +
+        '<li>A listing is here when at least one item of it sold in the days picked, by any channel, counted by UK day from the order book. Cancelled orders are out.</li>' +
+        '<li>ROAS = the sales eBay credits to its ads \u00f7 what those ads cost, click ads and General together, in those days only. No ad spend shows a dash.</li>' +
+        '<li>Break-even ROAS = the price buyers pay \u00f7 the profit for one order before ads, by the company calculator. Target ROAS is the same with the calculator\u2019s target taken off the profit first. Both use today\u2019s cost and the price paid over the last 30 days, also for past days.</li>' +
+        '<li>Red is below break-even, amber is above break-even but under target, green is at or above target.</li>' +
+        '<li>Profit after ads = items sold \u00d7 profit before ads, less the ad spend of those days. Every item sold counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money. Refunds are not in it.</li>' +
+        '<li>The box compares the ROAS of the sold listings with one break-even ROAS for exactly their mix. Listings with no cost on record are counted and left out, never guessed. Ad spend on listings that sold nothing is named under the figures and is not in them.</li>' +
+        '<li>One day is a small sample: the 30-day ROAS stands beside it, and \u201cOpen its graph\u201d shows the full reading of that listing.</li>' +
+        '<li>Today moves all day and eBay credits some ad sales late. Nothing here changes an ad, a price or a campaign.</li></ul></details>' +
+        '<div id="srBar"></div><div id="srBody" class="enter d2"><div class="spinner"></div></div>';
+    },
+    init: function () {
+      if (!S.keepPick) { S.group = ''; S.q = ''; }
+      S.keepPick = false; S.rows = []; S.d = null;
+      S.period = adtPeriodBar('srBar', { page: 'soldRoas', def: 'today', onChange: function (v) { S.period = v; go(); } });
+      go();
+    }
+  };
+})();
 
 /* ---------- view-sourcing.js ---------- */
 /* view-sourcing.js — R5 (21 Aug), Hasib: "make a separate dashboard page in sourcing links of
@@ -67233,7 +67450,7 @@ function enterApp(user){
     { name:'My desk',     keys:['home','tasks','approvals','reports'] },   // owner 10 Sept: My reports on every staff member's own desk
     { name:'Management',  keys:[
         'mgmtDesk','deptBoard',
-        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','profitAds','mktDesk','supplierDesk','aliConnect','alibabaConnect','productSourcing',
+        'dashboard','overview','accountReport','accountHealth','vatBreakdown','itemRisk','priceDesk','profitAds','soldRoas','mktDesk','supplierDesk','aliConnect','alibabaConnect','productSourcing',
         'pageUpdates','truthCheck',   /* 29 Dec 2026: every page's last update */
         /* 9 Dec (owner): Staff performance replaces Staff reviews (merged in); Staff reports and My performance deleted */
         'staffAdmin','staffPerformance',
@@ -67323,7 +67540,7 @@ function enterApp(user){
        into merged advertising pages (Past situation, Where each listing advertises, Entire live
        listings); Keyword approvals leaves the portal. The company portal keeps all five as they are. */
     /* 7 Dec (owner): Keyword approvals joins the advertising portal, now that the company portal lists no advertising page */
-    var ADS_MERGED = { adsCentre: 1, marketing: 1, mktDesk: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1 };   /* 27 Dec 2026: Marketing strategy */
+    var ADS_MERGED = { adsCentre: 1, marketing: 1, mktDesk: 1, traffic: 1, advertising: 1, potentialCpc: 1, keywordApprovals: 1, profitAds: 1, soldRoas: 1 };   /* 27 Dec 2026: Marketing strategy; 31 Dec: the two Management-only profit pages, each by its own roles */
     /* The sidebar line and the page's own heading must read the same, or a reader cannot tell which
        page they landed on. These three were renamed here when their TOOL names were "Command centre"
        and the like and collided with the eleven above; the copy pass has since retitled the pages
@@ -67357,7 +67574,7 @@ function enterApp(user){
        labels come from the view files. */
     NAV_DEPTS = [
       /* owner, 31 Oct: Ads command centre joins the main Advertising pages */
-      { name: 'Advertising', keys: ['adtoolOverview', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolApproval', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
+      { name: 'Advertising', keys: ['adtoolOverview', 'soldRoas', 'traffic', 'adtoolRunToday', 'adtoolProduct', 'adtoolRevisions', 'adtoolApproval', 'adtoolCpc', 'adtoolPeakMorning', 'adtoolPeakEvening', 'adtoolPeakAllDay', 'adtoolPulse', 'adtoolItemCampaigns', 'adtoolSales', 'marketing', 'mktDesk', 'adtoolStopped', 'adsCentre', 'keywordApprovals'] },
       /* 24 Dec (owner): Listing revisions, the revision agent's track record, leads Management; named Listing update since 26 Dec */
       /* 28 Dec (owner: "where is the page?"): New item approval sits in Advertising after Revision updates, not in the folded Management group */
       { name: 'Management',  keys: ['adtoolListingRevisions', 'profitAds', 'adtoolAccounts', 'adtoolStop', 'adtoolHealth'] },   /* 30 Dec 2026: Profit after ads, Management only (its own roles; never re-gated below) */
