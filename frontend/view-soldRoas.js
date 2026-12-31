@@ -73,7 +73,9 @@
     return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>every listing that sold, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + ' \u00b7 Management only</span>' +
       '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + noteLine(d) + '</div>';
   }
-  var SEQ = 0;
+  /* the calculator reading can be an older copy with a new one being built behind it: ask once more, quietly, when it is */
+  function oldCalc(d) { var t = d && d.calc_at ? Date.parse(d.calc_at) : 0; return !!t && Date.now() - t > 1200000; }
+  var SEQ = 0, TRIES = 0, AGAIN = 0;
   function mount(el, period, account, quiet) {
     if (!el) { return; }
     if (!can()) { el.innerHTML = ''; return; }
@@ -81,13 +83,16 @@
     if (!quiet) { el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>reading the listings that sold\u2026</span></div></div>'; }
     api('soldRoasBoard', p).then(function (d) {
       if (my !== SEQ || !document.body.contains(el)) { return; }
-      el.innerHTML = boxHtml(d);
+      el.innerHTML = boxHtml(d); TRIES = 0;
+      if (oldCalc(d) && Date.now() - AGAIN > 300000) { AGAIN = Date.now(); setTimeout(function () { if (my === SEQ && document.body.contains(el)) { mount(el, period, account, true); } }, 20000); }
       var go = function (g) { return function (e) { if (e) { e.preventDefault(); } S.group = g; S.account = account || ''; S.q = ''; S.keepPick = true; adtPeriodSave('soldRoas', period || { key: 'today' }); location.hash = 'soldRoas'; }; };
       var a = el.querySelector('[data-sr-go]'); if (a) { a.onclick = go(''); }
       el.querySelectorAll('[data-sr-group]').forEach(function (b) { b.onclick = go(b.getAttribute('data-sr-group')); });
     })['catch'](function (e) {
-      if (my !== SEQ || quiet) { return; }
-      el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>could not be read: ' + esc((e && e.message) || 'no answer') + '</span></div></div>';
+      if (my !== SEQ || !document.body.contains(el) || el.querySelector('.sr-big')) { return; }   /* figures already on screen stay */
+      var again = TRIES < 4 && !/^auth$/i.test(String(e && e.message));
+      el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>' + (again ? 'still reading, it fills by itself in a moment\u2026' : 'could not be read: ' + esc((e && e.message) || 'no answer')) + '</span></div></div>';
+      if (again) { TRIES++; setTimeout(function () { if (my === SEQ && document.body.contains(el)) { mount(el, period, account, true); } }, 8000); }
     });
   }
   window.SOLD_ROAS = { can: can, mount: mount };
@@ -104,6 +109,7 @@
       S.d = d; S.rows = more ? S.rows.concat(d.rows || []) : (d.rows || []);
       adtPeriodEcho('srBar', d.period);
       paint();
+      if (oldCalc(d) && !more && Date.now() - AGAIN > 300000) { AGAIN = Date.now(); setTimeout(function () { if (my === S.seq && $('srBody')) { load(false, true)['catch'](function () {}); } }, 20000); }
       if (d.period && d.period.includes_today) { adtPoll('srBody', 300000, function () { return load(false, true); }); } else { adtPollStop('srBody'); }
     })['catch'](function (e) {
       if (my !== S.seq) { return; }

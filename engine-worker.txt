@@ -35776,16 +35776,45 @@ async function pagCompute(ctx) {
   }
   return { at: new Date().toISOString(), from, to, from7, from3, days: PAG_DAYS, rows };
 }
-async function pagRows(ctx, fresh) {
-  const key = 'pag:rows:v2';
-  if (fresh) {
-    const data = await pagCompute(ctx);
-    HOTMEM.set(key, { v: data, at: Date.now() });
-    const put = ctx.env.HOT.put(key, JSON.stringify({ at: Date.now(), data }), { expirationTtl: 600 }).catch(() => {});
-    if (ctx.waitUntil) { try { ctx.waitUntil(put); } catch (e) { /* it runs on anyway */ } }
+/* 31 Dec 2026 (owner's screen: "could not be read: the Engine is taking long"): the reading takes 5-8 s on a quiet screen and
+   more among the Overview's other reads, it was kept 8 minutes, and a page that stopped waiting could cut the build off before
+   it was stored, so the next asker started again. Now the last copy is handed out AT ONCE when it is over 8 minutes old and
+   the new one is built behind the answer (oldest = how old a copy that caller may be given; past it, or with nobody to build
+   behind, the caller waits), and every build runs to its end whoever stops waiting. */
+const PAG_KEEP_MS = 480000, PAG_STORE_S = 90000;
+function pagKeepAlive(ctx, pr) { if (ctx.waitUntil) { try { ctx.waitUntil(pr.catch(() => {})); } catch (e) { /* it runs on anyway */ } } return pr; }
+async function pagRows(ctx, fresh, oldest) {
+  const key = 'pag:rows:v2', busy = 'pag:rows:busy', env = ctx.env;
+  const build = async () => {
+    const data = await pagCompute(ctx), at = Date.now();
+    HOTMEM.set(key, { v: data, at });
+    await env.HOT.put(key, JSON.stringify({ at, data }), { expirationTtl: PAG_STORE_S }).catch(() => {});
     return data;
+  };
+  if (fresh) return pagKeepAlive(ctx, build());
+  let c = HOTMEM.get(key);
+  if (!c || Date.now() - c.at >= 240000) {
+    try {
+      const kv = await env.HOT.get(key, 'json');
+      if (kv && kv.at && kv.data && (!c || Number(kv.at) > c.at)) { c = { v: kv.data, at: Number(kv.at) }; HOTMEM.set(key, c); }
+    } catch (e) { /* no stored copy: build */ }
   }
-  return memo(key, 240000, () => portalKvMemo(ctx.env, key, 480000, () => pagCompute(ctx), ctx.waitUntil));
+  const age = c ? Date.now() - c.at : Infinity;
+  if (age < PAG_KEEP_MS) return c.v;
+  if (c && ctx.waitUntil && age < (oldest || 3600000)) {
+    /* one build at a time: the marker lasts a minute, longer than a build */
+    pagKeepAlive(ctx, (async () => {
+      if (await env.HOT.get(busy)) return;
+      await env.HOT.put(busy, '1', { expirationTtl: 60 });
+      await build();
+    })());
+    return c.v;
+  }
+  const running = MEMO_INFLIGHT.get(key);
+  if (running) return running;
+  const pr = build().finally(() => { MEMO_INFLIGHT.delete(key); });
+  MEMO_INFLIGHT.set(key, pr);
+  return pagKeepAlive(ctx, pr);
 }
 /* one listing's facts → what the page draws: the facts, the line, the marks and the words */
 function pagOut(row, B) {
@@ -35806,7 +35835,7 @@ async function pagSoldDays(ctx, w) {
   };
   const key = 'pag:sold:v1:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
-  return memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil));
+  return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
 }
 let PRICE_SCHEMA_OK = false;
 async function ensurePriceSchema(env) {
@@ -54769,7 +54798,7 @@ const ROUTES = {
     auth: 'any', fn: async (p, ctx) => {
       if (!pagCanSee(ctx.user)) throw new AuthError('auth');
       const w = adtPeriodOr(p, ukDate(''), 'today');
-      const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false)]);
+      const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false, 86400000)]);
       const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, listings: 0 }, sold = [];
       for (const r of D.rows) {
         if (r.account) accounts[r.account] = 1;

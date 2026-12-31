@@ -4616,3 +4616,13 @@ break-even is amber, not green, when one order cannot earn the target at all.
 scripts/profitads-test.js, build outputs.
 
 **Not run.** `scripts/adtool-test.js` on this PC (a local privacy hook refuses the command).
+
+## 2026-12-31 12:50 UTC · WINDOWS · The Profit-based ROAS box timed out on a cold reading: fixed
+
+**Seen.** The owner's screen: "could not be read: the Engine is taking long on this screen". **Cause.** `pagRows` (the
+calculator reading of every live listing) was kept 8 minutes and takes 5-8 s to build on a quiet screen (measured 7.6 s and
+5.3 s), more among the Overview's other reads; the shell stops at 12 s, twice, and nothing kept an abandoned build alive.
+**Fix.** The last copy is handed out at once and rebuilt behind the answer (sold listings: a copy up to a day old; graph
+pages: up to an hour), and every build is kept alive to its end (`pagKeepAlive`). The shell waits 25 s for the three profit
+reads. The box asks again by itself instead of standing on an error, and never wipes figures already shown.
+**Files.** engine/worker.js, src/shell.html, frontend/view-soldRoas.js, view-instructions.js, build outputs.

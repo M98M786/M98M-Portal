@@ -860,7 +860,8 @@
         { h: 'The box at the top, also on the Advertising overview', items: [
           'One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.',
           'Ad spend on listings that sold nothing is <b>not</b> in the four figures. It is named under them, with what is left once it is taken off too.',
-          'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.'] }
+          'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.',
+          'Costs and prices: the last reading (up to a day old) shows at once and a new one is read behind it; the screen changes to it by itself. Today\u2019s sales and ad spend are kept two minutes.'] }
       ],
       what: 'Every listing that sold in the days you pick, with its own ROAS for those days against the ROAS it needs to make money.',
       who: 'Management only (the owner\u2019s word, 30 and 31 Dec 2026). The Engine refuses every other role.',
@@ -914,7 +915,7 @@
       who: 'Management only (the owner\u2019s word, 30 Dec 2026). The Engine refuses every other role, and no other role sees the box or the line anywhere.',
       source: 'The Price revision desk\u2019s calculator reading, eBay\u2019s ad report by day, the Sales Analysis days and the campaign membership of each listing',
       flow: [
-        { k: 'auto', t: 'Every live listing is read together', d: 'Price paid, cost, fees, 30 days of orders, click spend and General fee, ad spend and ad sales over 3 days, 7 days and all time, and where its ads sit. Kept for a few minutes, then read again.' },
+        { k: 'auto', t: 'Every live listing is read together', d: 'Price paid, cost, fees, 30 days of orders, click spend and General fee, ad spend and ad sales over 3 days, 7 days and all time, and where its ads sit. Kept for 8 minutes; after that the last copy (up to an hour old) shows at once while a new one is read behind it.' },
         { k: 'check', t: 'Is a cost on record?', d: 'Main Sheet, else what was paid on orders, else the hunt\u2019s source price, else the supplier link.',
           outs: [ { a: 'No', b: 'Cost missing: no line is drawn' }, { a: 'Yes', b: 'The line is drawn from its profit before ads' } ] },
         { k: 'check', t: 'Does an order still pay after its ads?', d: 'Each mark sits on the line at what the ads cost for one order.',
