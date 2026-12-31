@@ -4548,3 +4548,12 @@ with me on a central management overlook".
 - **Country: empty, not United Kingdom.** The owner allowed either; the products are made in China and eBay counts a wrong country of
   manufacture as a misleading listing, so the portal fills nothing.
 - **Checks:** `speed-test.mjs` 29 (new), `team-test` 42, `pics-test` 31, `view-smoke` 17 in both views.
+## 2026-12-31 · MAC · CPC market review, part one (1436b46 kick): competitor for all 471 live click ads, Terapeak life cycle for 313
+
+- **Pre-read pace:** mkCompNight added 8 of 400 overnight (≈40 finds a night by design, and it stands still after midnight while
+  eBay's counter lags). Added `adsCpcReview {kick:n≤8, kick_stop_pct}`: mkMarket for CPC listings lacking a competitor, highest
+  spend first, inside the hunt pages' day allowance (stop line 70%). Two day-time runs: 471 looked, 444 found, allowance at
+  ~2,400 of 4,400 when done — the hunting desks kept theirs.
+- **Verdicts (rules on the PDF):** STOP 95 (£3,235 CPC spend / 30 d), WATCH 204 (£5,072), MARKET FINE 172. Our own 4-week trend
+  is marked seasonal and never decides alone. Files: CPC-Market-Review-part1-2026-12-31.pdf + json in the handover folder and
+  Downloads. Full report 2 Jan when the robot's Terapeak reads cover the other 158 keywords.
