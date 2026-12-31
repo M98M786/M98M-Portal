@@ -4702,3 +4702,17 @@ the orders that need them. The box, the page and the full picture show `summary.
 cancelled-after-buying. A listing with no processed order counts as ads only.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, docs/REBUILD.md,
 build outputs.
+
+## 2026-12-31 15:55 UTC · WINDOWS · The main advertising checks run on Windows
+
+**Why they did not.** (1) `adtool-check.sh`, `adtool-test.js` and `jxa-syntax.js` were written for macOS `osascript`. (2) One
+example row in `adtool-test.js` carried a real e-mail address, and this PC's privacy hook refuses any command naming such a
+file. The hook was right: the address is now `someone@example.com`; the hook itself was not touched or passed around.
+**What changed.** New `scripts/adtool-run.js` gives the two Mac scripts the one file read they need under Node; the tests are
+not softened. `adtool-check.sh` uses osascript on a Mac and Node elsewhere. The boost-campaign check counts ten places, not
+nine: the profit-after-ads graph of 30 Dec (240fedf) added the tenth, rightly.
+**Result.** 21 files' syntax ok, SQL columns ok, unit tests 1631/1677. The 46 left are older than the ROAS work of 30-31 Dec.
+**Open, found by it.** Commit 9ffcf15 (28 Dec) renamed hiCalc's `cpc_tot` to `cpc_incl`; two readers in the engine (the routes
+of the market data and `hiScLite`'s `calc.ads`) still ask for the old name, so the ad cost there is empty. The profit is right.
+Not changed yet.
+**Files.** scripts/adtool-run.js (new), adtool-check.sh, adtool-test.js. No engine or page change.

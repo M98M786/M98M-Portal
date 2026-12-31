@@ -13,10 +13,19 @@
 set -u
 cd "$(dirname "$0")/.."
 fail=0
+# 31 Dec 2026: a Mac runs the two JavaScript checks with osascript, any other machine with node (scripts/adtool-run.js).
+if command -v osascript >/dev/null 2>&1; then
+  syntax() { osascript -l JavaScript scripts/jxa-syntax.js "$PWD/$1" 2>&1; }
+  units() { osascript -l JavaScript scripts/adtool-test.js "$PWD" 2>&1; }
+else
+  syntax() { node scripts/adtool-run.js --syntax "$1" 2>&1; }
+  units() { node scripts/adtool-run.js . 2>&1; }
+fi
+PY=python3; python3 -c 1 >/dev/null 2>&1 || PY=python
 
 echo "== syntax =="
 for f in engine/worker.js frontend/view-adtool-*.js; do
-  out=$(osascript -l JavaScript scripts/jxa-syntax.js "$PWD/$f" 2>&1)
+  out=$(syntax "$f")
   case "$out" in
     *"SYNTAX OK"*) printf '  ok    %s\n' "$(basename "$f")" ;;
     *) printf '  FAIL  %s — %s\n' "$(basename "$f")" "$out"; fail=1 ;;
@@ -24,12 +33,12 @@ for f in engine/worker.js frontend/view-adtool-*.js; do
 done
 
 echo "== unit tests =="
-t=$(osascript -l JavaScript scripts/adtool-test.js "$PWD" 2>&1 | tail -1)
+t=$(units | tail -1)
 echo "  $t"
 case "$t" in PASS*) ;; *) fail=1 ;; esac
 
 echo "== sql columns =="
-if python3 scripts/adtool-sqlcheck.py engine/worker.js | sed 's/^/  /'; then :; else fail=1; fi
+if "$PY" scripts/adtool-sqlcheck.py engine/worker.js | sed 's/^/  /'; then :; else fail=1; fi
 
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "SOMETHING FAILED — do not deploy"; fi
