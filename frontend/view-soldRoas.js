@@ -62,7 +62,7 @@
   }
   function noteLine(d) {
     var s = d.summary || {}, t = [];
-    if (num(s.idle_spend) > 0.004) { t.push('Not in these figures: <b class="sr-bad">' + gbp(s.idle_spend) + '</b> of ads on ' + many(s.idle_listings, 'listing') + ' that sold nothing' + (d.period && d.period.includes_today ? ' yet' : '') + '.'); }
+    if (num(s.idle_spend) > 0.004) { t.push('Not in these figures: <b class="sr-bad">' + gbp(s.idle_spend) + '</b> of ads on ' + many(s.idle_listings, 'listing') + ' that sold nothing' + (d.period && d.period.includes_today ? ' yet' : '') + '. With that taken off too, <b>' + gbp(num(s.keep) - num(s.idle_spend)) + '</b> is left.'); }
     if (num((s.counts || {}).nocost)) { t.push(many(s.counts.nocost, 'sold listing') + ' with no cost on record left out of the ROAS and the profit.'); }
     return t.length ? '<div class="sr-note">' + t.join(' ') + '</div>' : '';
   }

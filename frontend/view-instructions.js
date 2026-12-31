@@ -859,7 +859,7 @@
           ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even, and it is left out of the totals.'] ] },
         { h: 'The box at the top, also on the Advertising overview', items: [
           'One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.',
-          'Ad spend on listings that sold nothing is named under the figures and is <b>not</b> in them.',
+          'Ad spend on listings that sold nothing is <b>not</b> in the four figures. It is named under them, with what is left once it is taken off too.',
           'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.'] }
       ],
       what: 'Every listing that sold in the days you pick, with its own ROAS for those days against the ROAS it needs to make money.',

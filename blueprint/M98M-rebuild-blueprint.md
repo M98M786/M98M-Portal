@@ -1,6 +1,6 @@
 # M98M — the rebuild blueprint
 
-Generated from the source on build 20261231-1203. Nothing in Parts B to H is typed by hand.
+Generated from the source on build 20261231-1207. Nothing in Parts B to H is typed by hand.
 
 **Contents** — A. Read first, and the rebuild order · B. Database · C. The clock · D. Engine actions · E. Google side · F. Pages · G. Settings and constants · H. Page-by-page rules · I. Sheet contract
 
@@ -10068,7 +10068,7 @@ Every listing that sold in the days you pick, with its own ROAS for those days a
 
 **The box at the top, also on the Advertising overview**
 - One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.
-- Ad spend on listings that sold nothing is named under the figures and is not in them.
+- Ad spend on listings that sold nothing is not in the four figures. It is named under them, with what is left once it is taken off too.
 - Break-even uses today’s cost and the price paid over the last 30 days, also when an older day is picked.
 
 ### Marketing strategy

@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261231-1203';
+var BUILD = '20261231-1207';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -36481,7 +36481,7 @@ function ibMs(v) { var t = Date.parse(String(v || '')); return isNaN(t) ? 0 : t;
           ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even, and it is left out of the totals.'] ] },
         { h: 'The box at the top, also on the Advertising overview', items: [
           'One ROAS for every listing that sold, against one break-even ROAS for exactly that mix.',
-          'Ad spend on listings that sold nothing is named under the figures and is <b>not</b> in them.',
+          'Ad spend on listings that sold nothing is <b>not</b> in the four figures. It is named under them, with what is left once it is taken off too.',
           'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.'] }
       ],
       what: 'Every listing that sold in the days you pick, with its own ROAS for those days against the ROAS it needs to make money.',
@@ -56816,7 +56816,7 @@ function saveSchedule() {
   }
   function noteLine(d) {
     var s = d.summary || {}, t = [];
-    if (num(s.idle_spend) > 0.004) { t.push('Not in these figures: <b class="sr-bad">' + gbp(s.idle_spend) + '</b> of ads on ' + many(s.idle_listings, 'listing') + ' that sold nothing' + (d.period && d.period.includes_today ? ' yet' : '') + '.'); }
+    if (num(s.idle_spend) > 0.004) { t.push('Not in these figures: <b class="sr-bad">' + gbp(s.idle_spend) + '</b> of ads on ' + many(s.idle_listings, 'listing') + ' that sold nothing' + (d.period && d.period.includes_today ? ' yet' : '') + '. With that taken off too, <b>' + gbp(num(s.keep) - num(s.idle_spend)) + '</b> is left.'); }
     if (num((s.counts || {}).nocost)) { t.push(many(s.counts.nocost, 'sold listing') + ' with no cost on record left out of the ROAS and the profit.'); }
     return t.length ? '<div class="sr-note">' + t.join(' ') + '</div>' : '';
   }
