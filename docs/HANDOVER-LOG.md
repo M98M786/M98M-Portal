@@ -4557,3 +4557,17 @@ with me on a central management overlook".
 - **Verdicts (rules on the PDF):** STOP 95 (£3,235 CPC spend / 30 d), WATCH 204 (£5,072), MARKET FINE 172. Our own 4-week trend
   is marked seasonal and never decides alone. Files: CPC-Market-Review-part1-2026-12-31.pdf + json in the handover folder and
   Downloads. Full report 2 Jan when the robot's Terapeak reads cover the other 158 keywords.
+
+## 2026-12-31 05:00 UTC · WINDOWS · Listing studio: web search while writing, no AI name on screen, "Left out" box gone (owner, 31 Dec)
+
+- **Owner:** "add web search" (Amazon and others beside the given links); then, with a screenshot of the Keywords step: the
+  "Left out, and why" list has no value, remove it; and remove the word Claude, every reference to it, everywhere.
+- **Web:** `lsPrompt(F, web)` adds the paragraph THE WEB and `web` to the answer's shape; `lsJob` sends `web: 1` unless `ls:web` is
+  `off`; `lsWebClean` keeps up to 8 lines (fact, shop, page), drops eBay and supplier hosts; `lsMerge` keeps them as `work.web`;
+  `lsTeamFace` empties them for a lister. PC program 2.1 allows `WebSearch` only when the job says so. Numbers, certificates and
+  safety claims still come from a supplier only. Switch on the Team tab (`lsTeamSet {web}`).
+- **Wording:** the studio page, its toasts, the engine's SAY texts, the log's actor and the keyword reasons say "the writer" or
+  nothing; `nc()` on the page rewords notes stored before today. The sheet row's last column reads `Portal, <date>`.
+  Other pages of the portal still name Claude; only the studio was asked.
+- **Page:** the "Left out, and why" card is not drawn; the supplier's stated properties hide the origin line on old files too.
+- **Checks:** `speed-test` 35, `pics-test` 31, `team-test` 42, `view-smoke` 21 in both views.
