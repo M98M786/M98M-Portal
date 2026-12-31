@@ -35743,14 +35743,14 @@ function pagBookFold(rows, num, digits) {
    unit }, any: cost a unit, fee: fee share } = what that same item's other orders really cost in the weeks around. */
 function pagOrdersRow(list, est) {
   est = est || {};
-  const o = { units: 0, orders: 0, revenue: 0, known_units: 0, sales: 0, fees: 0, ali: 0, refunds: 0, cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, dead_units: 0, dead_cost: 0, repl_n: 0, repl_cost: 0, repl_wait: 0, out: {}, out_units: 0, out_orders: 0, open: [] };
+  const o = { units: 0, orders: 0, revenue: 0, known_units: 0, sales: 0, fees: 0, ali: 0, refunds: 0, cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, dead_units: 0, dead_cost: 0, repl_n: 0, repl_cost: 0, repl_wait: 0, out: {}, out_n: {}, out_units: 0, out_orders: 0, gone: 0, open: [] };
   let fS = 0, fF = 0;
   for (const x of (list || [])) { if (!x.out && !x.dead && pagN(x.fees) > 0 && pagN(x.sold) > 0) { fS += pagN(x.sold); fF += pagN(x.fees); } }
   const share = fS > 0 ? fF / fS : pagN(est.fee) > 0 ? pagN(est.fee) : PAGD_FEE_SHARE;
   for (const x of (list || [])) {
     const q = Math.max(1, Math.round(pagN(x.qty))), dead = !!x.dead, s = dead ? 0 : pagN(x.sold), paid = pagN(x.cost), fr = dead ? 0 : pagN(x.fees), rf = dead ? 0 : pagN(x.refunded), again = pagN(x.repl_cost);
-    o.repl_wait += Math.round(pagN(x.repl_wait));
-    if (x.out) { o.out[x.out] = (o.out[x.out] || 0) + q; o.out_units += q; o.out_orders++; continue; }
+    o.repl_wait += Math.round(pagN(x.repl_wait)); if (x.gone) o.gone++;
+    if (x.out) { o.out[x.out] = (o.out[x.out] || 0) + q; o.out_n[x.out] = (o.out_n[x.out] || 0) + 1; o.out_units += q; o.out_orders++; continue; }
     o.units += q; o.orders++; o.revenue += s; o.repl_n += Math.round(pagN(x.repl_n)); o.repl_cost += again;
     const f = fr > 0 || dead ? fr : s * share, fe = fr > 0 || dead ? 0 : 1;
     let k = paid;
@@ -35836,13 +35836,18 @@ function pagDaySum(rows, idle) {
     before: pagR2(before), refunds: pagR2(refunds), left: pagR2(B - Rf - cost), nocost_units: ncUnits, pic, firm,
     idle_spend: pagR2(idle && idle.spend), idle_listings: Math.round(pagN(idle && idle.listings)) };
 }
-/* the orders that were not processed, of every listing of the days: how many items, and why */
-function pagOutSum(list) {
-  const t = { units: 0, orders: 0, why: {}, repl_wait: 0 };
+/* the orders that were not processed, of every listing of the days: how many, and why (why = items, why_n = orders).
+   came (owner, 31 Dec 2026: "I have above 300 orders, why does this show fewer?") = every order of the days, so the box closes
+   on the dispatch clock: came = processed + orders (not processed) + left (the accounts left out). gone = how many of them
+   eBay has cancelled; the clock does not count those. left = the left-out accounts' rows. */
+function pagOutSum(list, left) {
+  const t = { units: 0, orders: 0, why: {}, why_n: {}, repl_wait: 0, processed: 0, left: 0, gone: 0, came: 0 };
+  for (const r of (left || [])) { t.left += pagN(r.orders) + pagN(r.out_orders); t.gone += pagN(r.gone); }
   for (const r of (list || [])) {
-    t.units += pagN(r.out_units); t.orders += pagN(r.out_orders); t.repl_wait += pagN(r.repl_wait);
-    for (const k of PAGD_OUT) { const n = pagN((r.out || {})[k]); if (n) t.why[k] = (t.why[k] || 0) + n; }
+    t.units += pagN(r.out_units); t.orders += pagN(r.out_orders); t.repl_wait += pagN(r.repl_wait); t.processed += pagN(r.orders); t.gone += pagN(r.gone);
+    for (const k of PAGD_OUT) { const n = pagN((r.out || {})[k]), m = pagN((r.out_n || {})[k]); if (n) t.why[k] = (t.why[k] || 0) + n; if (m) t.why_n[k] = (t.why_n[k] || 0) + m; }
   }
+  t.came = t.processed + t.orders + t.left;
   return t;
 }
 const PAGD_SORTS = {
@@ -35985,7 +35990,7 @@ async function pagSoldDays(ctx, w) {
     for (const o of (got[0].results || [])) {
       const id = String(o.item_id || ''), oid = String(o.order_id), bk = pagBookFold(bookOf[oid], opCostNum, opAliDigits), own = bk.own;
       const st = pagOrderState({ status: o.status, cancel_state: o.cancel_state, sold: o.sold, cost: o.cost, fees: o.fees, refunded: o.refunded, ali: opAliDigits(o.ali_order) }, own, !!asked[oid] || String(o.cancel_state || '') === 'IN_PROGRESS');
-      (byItem[id] = byItem[id] || []).push({ qty: o.qty, sold: o.sold, cost: own && own.cost > 0 ? own.cost : o.cost, fees: o.fees, refunded: o.refunded, v: String(o.v || ''), out: st.out, dead: st.dead, repl_cost: bk.repl_cost, repl_n: bk.repl_n, repl_wait: bk.repl_wait });
+      (byItem[id] = byItem[id] || []).push({ qty: o.qty, sold: o.sold, cost: own && own.cost > 0 ? own.cost : o.cost, fees: o.fees, refunded: o.refunded, v: String(o.v || ''), out: st.out, dead: st.dead, gone: String(o.status || '') === 'CANCELLED', repl_cost: bk.repl_cost, repl_n: bk.repl_n, repl_wait: bk.repl_wait });
       if (!acctOf[id]) acctOf[id] = String(o.account || '');
       if (!st.out && !st.dead && pagN(o.fees) > 0 && pagN(o.sold) > 0) { fS += pagN(o.sold); fF += pagN(o.fees); }
     }
@@ -36023,9 +36028,27 @@ async function pagSoldDays(ctx, w) {
     for (const id of Object.keys(adOf)) if (!seen[id] && (pagN(adOf[id].spend) > 0 || pagN(adOf[id].ad_sales) > 0)) one(id);
     return { at: new Date().toISOString(), rows };
   };
-  const key = 'pag:sold:v5:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
-  if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
+  const key = 'pag:sold:v6:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  /* a fresh reading is stored for everybody: without the KV copy the next refresh could show an older one again */
+  if (ctx.fresh) { const v = await load(), at = Date.now(); HOTMEM.set(key, { v, at }); await env.HOT.put(key, JSON.stringify({ at, data: v }), { expirationTtl: Math.ceil(ttl / 1000) + 30 }).catch(() => {}); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
+}
+/* UPDATE NOW (owner, 31 Dec 2026: "give me a square there; when I press it, it scans and brings everything up to date").
+   Runs one of the box's own two feeds at once, under the same lock the clock uses, so a press never races a tick: a feed
+   read less than 45 s ago is not read again, one being read now is waited for. Ad spend is read every 2 minutes as it is.
+   -> { at: when the feed last landed, late: true if it had not finished, bad: [accounts eBay refused] } */
+async function pagPull(env, fn) {
+  const look = async () => {
+    const m = {}; for (const r of ((await env.DB.prepare('SELECT account, cursor, last_ok, last_error FROM sync_state WHERE job = ?1').bind(fn.name).all()).results || [])) m[String(r.account)] = r;
+    return m;
+  };
+  const okAt = (m) => { const t = m[''] && m[''].last_ok ? Date.parse(String(m[''].last_ok).replace(' ', 'T') + 'Z') : 0; return t || 0; };
+  const busy = (m) => !!(m['@lock'] && Number(m['@lock'].cursor) > Date.now());
+  let m = await look();
+  if (busy(m)) { for (let i = 0; i < 20 && busy(m); i++) { await new Promise(r => setTimeout(r, 2000)); m = await look(); } }
+  else if (Date.now() - okAt(m) > 45000) { await runJob(env, fn); m = await look(); }
+  const at = okAt(m);
+  return { at: at ? new Date(at).toISOString() : '', late: busy(m), bad: Object.keys(m).filter(a => (a === '' || a[0] !== '@') && String(m[a].last_error || '')) };
 }
 let PRICE_SCHEMA_OK = false;
 async function ensurePriceSchema(env) {
@@ -54999,12 +55022,22 @@ const ROUTES = {
         const c = B.rows[String(r.item_id)] || null;
         sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || (c && c.account) || ''), title: String(r.title || (c && c.title) || ''), image: String(r.image || (c && c.image) || '') }, pagDayRow(r, c)));
       }
-      const summary = pagDaySum(sold, idle); summary.out = pagOutSum(mine);
+      const summary = pagDaySum(sold, idle); summary.out = pagOutSum(mine, D.rows.filter(r => pagLeftOut(r.account) && (!acct || String(r.account || '') === acct)));
       const group = String((p && p.group) || ''), q = String((p && p.q) || '').trim().toLowerCase().slice(0, 60);
       const picked = sold.filter(r => (PAGD_GROUPS.indexOf(group) < 0 || r.group === group) && (!q || r.title.toLowerCase().indexOf(q) >= 0 || r.item_id.indexOf(q) >= 0))
         .sort(PAGD_SORTS[String((p && p.sort) || '')] || PAGD_SORTS.worst);
       const offset = Math.max(0, Math.floor(pagN(p && p.offset))), lim = p && p.limit !== undefined && p.limit !== null ? Math.floor(pagN(p.limit)) : 50, limit = Math.max(0, Math.min(100, lim));
       return { period: w, summary, rows: picked.slice(offset, offset + limit), total: picked.length, offset, limit, accounts: Object.keys(accounts).sort(), account: acct || 'all', left_out: PAGD_LEFT_OUT.slice(), at: D.at, calc_at: B.at, calc_to: B.to };
+    },
+  },
+  /* the box's Update now button: orders from eBay and costs from the order books, read at once (pagPull). MANAGEMENT ONLY.
+     It answers inside 50 s whatever happens; a feed that needs longer runs on to its end behind the answer. */
+  soldRoasRefresh: {
+    auth: 'any', fn: async (p, ctx) => {
+      if (!pagCanSee(ctx.user)) throw new AuthError('auth');
+      const one = (fn) => { const pr = pagPull(ctx.env, fn).catch(e => ({ at: '', late: false, bad: [String(e && e.message || e).slice(0, 80)] })); pagKeepAlive(ctx, pr); return Promise.race([pr, new Promise(r => setTimeout(() => r({ at: '', late: true, bad: [] }), 50000))]); };
+      const got = await Promise.all([one(orderSync), one(orderCostsFast)]);
+      return { orders: got[0], costs: got[1] };
     },
   },
   priceRevisionBoard: {

@@ -11,6 +11,7 @@
     '.sr-box{border:1px solid var(--gold-a);border-radius:13px;background:rgba(233,169,60,.09);padding:13px 16px;margin:0 0 14px;color:var(--text-2);font-size:12px}' +
     '.sr-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:9px}.sr-top b{color:var(--text);font-size:13.5px;font-weight:800}.sr-top span{font-size:11.5px;color:var(--text-3)}' +
     '.sr-top a{margin-left:auto;font-weight:800;color:var(--gold-a);text-decoration:none;font-size:12.5px}' +
+    '.sr-up{appearance:none;border:1px solid var(--gold-a);border-radius:8px;background:rgba(233,169,60,.14);color:var(--gold-a);font:inherit;font-size:12px;font-weight:800;padding:6px 12px;cursor:pointer}.sr-up:disabled{opacity:.6;cursor:default}.sr-top .sr-up+a{margin-left:0}.sr-top .sr-up{margin-left:auto}' +
     '.sr-big{display:flex;flex-wrap:wrap;gap:12px 28px}.sr-big>div{flex:0 1 auto;min-width:128px}' +
     '.sr-k{display:block;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}' +
     '.sr-v{display:block;font-size:28px;font-weight:800;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums}' +
@@ -114,11 +115,34 @@
   function dot(c) { return '<i style="background:' + (c || 'transparent') + (c ? '' : ';border:1px solid var(--text-3)') + '"></i>'; }
   function outBox(d) {
     var o = (d.summary || {}).out; if (!o) { return ''; }
-    var w = o.why || {}, h = OUT.filter(function (x) { return num(w[x[0]]); }).map(function (x) { return '<span>' + dot(x[2]) + x[1] + ' <b>' + num(w[x[0]]) + '</b></span>'; }).join('') +
+    var w = o.why_n || {}, h = OUT.filter(function (x) { return num(w[x[0]]); }).map(function (x) { return '<span>' + dot(x[2]) + x[1] + ' <b>' + num(w[x[0]]) + '</b></span>'; }).join('') +
       (num(o.repl_wait) ? '<span>' + dot('#ff69b4') + 'Replacement not bought yet, pink <b>' + num(o.repl_wait) + '</b></span>' : '');
-    return '<div class="sr-out"><b>Not processed, left out: ' + many(o.units, 'item') + '</b>' + h + '</div>';
+    /* every count here is in ORDERS and adds up to the dispatch clock (owner, 31 Dec: "I have above 300, why fewer?") */
+    var gone = num(o.gone), out = (d.left_out || []).join(' and ');
+    return '<div class="sr-out"><b>' + many(o.came, 'order') + ' came</b><span>Bought, counted here <b>' + num(o.processed) + '</b></span><span>Not bought, left out <b>' + num(o.orders) + '</b></span>' +
+      (num(o.left) ? '<span>' + esc(out) + ', left out <b>' + num(o.left) + '</b></span>' : '') + (gone ? '<span>Of these, cancelled on eBay <b>' + gone + '</b></span>' : '') + '</div>' +
+      (h ? '<div class="sr-out"><b>Why not bought</b>' + h + '</div>' : '');
   }
-  function firmWords(d) { var f = (d.summary || {}).firm || {}, n = num(f.cost_real) + num(f.cost_est); return n ? num(f.cost_real) + ' of ' + many(n, 'item') + ' on the cost really paid' : ''; }
+  /* UPDATE NOW: the Engine reads eBay's new orders and the order sheets' costs at once, then the figures are drawn afresh.
+     again = draws them, and is handed what to say beside the button */
+  var UP = false, SAID = '';
+  function upBtn() { return '<button type="button" class="sr-up" data-sr-up=""' + (UP ? ' disabled' : '') + '>' + (UP ? 'Updating\u2026' : 'Update now') + '</button>'; }
+  function wireUp(el, again) {
+    var b = el.querySelector('[data-sr-up]'); if (!b) { return; }
+    b.onclick = function () {
+      if (UP) { return; }
+      UP = true; SAID = ''; b.disabled = true; b.textContent = 'Updating\u2026';
+      api('soldRoasRefresh', {}).then(function (r) {
+        var o = (r && r.orders) || {}, c = (r && r.costs) || {}, w = [];
+        if (o.late || c.late) { w.push((o.late && c.late ? 'orders and costs are' : o.late ? 'orders are' : 'costs are') + ' still being read, press again in a minute'); }
+        if ((o.bad || []).length) { w.push('eBay orders not read' + (o.bad.filter(Boolean).length ? ': ' + o.bad.filter(Boolean).join(', ') : '')); }
+        if ((c.bad || []).length) { w.push('some order sheets not read'); }
+        SAID = w.join(' \u00b7 ');
+      }, function (e) { SAID = 'the update did not finish: ' + ((e && e.message) || 'no answer'); }).then(function () { UP = false; toast(SAID ? 'Profit-based ROAS: ' + SAID : 'Orders and costs read again. Figures updating\u2026'); again(); });
+    };
+  }
+  /* said only when some item is NOT on its paid cost yet */
+  function firmWords(d) { var f = (d.summary || {}).firm || {}, n = num(f.cost_real) + num(f.cost_est); return n && num(f.cost_est) ? num(f.cost_real) + ' of ' + many(n, 'item') + ' on the cost really paid' : ''; }
   function wirePicture(el, pick) {
     var x = el.querySelector('.sr-pic'); if (!x) { return; }
     x.addEventListener('toggle', function () { OPEN = x.open; });
@@ -132,23 +156,23 @@
   function boxHtml(d) {
     var P = d.period || {};
     return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + ' \u00b7 Management only</span>' +
-      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + outBox(d) + picture(d) + '</div>';
+      upBtn() + '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + outBox(d) + picture(d) + '</div>';
   }
   /* the calculator reading can be an older copy with a new one being built behind it: ask once more, quietly, when it is */
   function oldCalc(d) { var t = d && d.calc_at ? Date.parse(d.calc_at) : 0; return !!t && Date.now() - t > 1200000; }
   var SEQ = 0, TRIES = 0, AGAIN = 0, PICK = null, PICK_BASE = '';
-  function mount(el, period, account, quiet) {
+  function mount(el, period, account, quiet, fresh) {
     if (!el) { return; }
     if (!can()) { el.innerHTML = ''; return; }
     /* days picked inside the picture stand until the Overview's own days or account change */
     var base = JSON.stringify(adtPeriodParams(period)) + '|' + (account || '');
     if (PICK && PICK_BASE !== base) { PICK = null; }
     var bar = period; period = PICK || period;
-    var my = ++SEQ, p = adtPeriodParams(period); p.limit = 0; if (account) { p.account = account; }
+    var my = ++SEQ, p = adtPeriodParams(period); p.limit = 0; if (account) { p.account = account; } if (fresh) { p._fresh = 1; }
     if (!quiet) { el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>reading the listings that sold\u2026</span></div></div>'; }
     api('soldRoasBoard', p).then(function (d) {
       if (my !== SEQ || !document.body.contains(el)) { return; }
-      el.innerHTML = boxHtml(d); wirePicture(el, function (v) { PICK = v; PICK_BASE = base; mount(el, bar, account, true); }); TRIES = 0;
+      el.innerHTML = boxHtml(d); wirePicture(el, function (v) { PICK = v; PICK_BASE = base; mount(el, bar, account, true); }); wireUp(el, function () { if (document.body.contains(el)) { mount(el, bar, account, true, true); } }); TRIES = 0;
       if (oldCalc(d) && Date.now() - AGAIN > 300000) { AGAIN = Date.now(); setTimeout(function () { if (my === SEQ && document.body.contains(el)) { mount(el, bar, account, true); } }, 20000); }
       var go = function (g) { return function (e) { if (e) { e.preventDefault(); } S.group = g; S.account = account || ''; S.q = ''; S.keepPick = true; adtPeriodSave('soldRoas', period || { key: 'today' }); location.hash = 'soldRoas'; }; };
       var a = el.querySelector('[data-sr-go]'); if (a) { a.onclick = go(''); }
@@ -164,10 +188,10 @@
 
   /* ---------- the page: every listing that sold ---------- */
   var S = { period: null, account: '', group: '', sort: 'worst', q: '', rows: [], d: null, seq: 0 };
-  function load(more, quiet) {
+  function load(more, quiet, fresh) {
     var my = ++S.seq, p = adtPeriodParams(S.period || { key: 'today' });
     p.group = S.group; p.sort = S.sort; p.limit = 50; if (S.q) { p.q = S.q; } if (S.account) { p.account = S.account; }
-    p.offset = more ? S.rows.length : 0;
+    p.offset = more ? S.rows.length : 0; if (fresh) { p._fresh = 1; }
     if (quiet && S.rows.length > 50) { p.limit = Math.min(100, S.rows.length); }
     return api('soldRoasBoard', p).then(function (d) {
       if (my !== S.seq) { return; }
@@ -194,7 +218,7 @@
   function paint() {
     var box = $('srBody'), d = S.d; if (!box || !d) { return; }
     var h = '<div class="sr-bar">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="sr-c' + (S.account === a ? ' on' : '') + '" data-sr-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') + '</div>';
-    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + '</span></div>' + figures(d) + outBox(d) + picture(d) + '</div>';
+    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + ' \u00b7 read ' + esc(ukTime(d.at)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + '</span>' + upBtn() + '</div>' + figures(d) + outBox(d) + picture(d) + '</div>';
     h += '<div class="sr-bar">' + countBoxes(d, S.group, true) + '</div>';
     h += '<div class="sr-bar">' + SORTS.map(function (x) { return '<button type="button" class="sr-c' + (S.sort === x[0] ? ' on' : '') + '" data-sr-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '<input class="sr-q" id="srQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
@@ -206,7 +230,7 @@
     } else { h += '<div class="card"><div class="bd">' + (num(((d.summary || {}).counts || {}).sold) ? 'No listing is in this group.' : 'Nothing has sold in these days' + (d.period && d.period.includes_today ? ' yet' : '') + '.') + '</div></div>'; }
     /* a five-minute refresh must not take the search box away from somebody typing in it */
     var typing = document.activeElement && document.activeElement.id === 'srQ' ? document.activeElement.value : null;
-    box.innerHTML = h; wirePicture(box, function (v) { S.period = adtPeriodBar('srBar', { page: 'soldRoas', def: 'today', value: v, onChange: function (n) { S.period = n; go(); } }); adtPeriodSave('soldRoas', v); go(); });
+    box.innerHTML = h; wirePicture(box, function (v) { S.period = adtPeriodBar('srBar', { page: 'soldRoas', def: 'today', value: v, onChange: function (n) { S.period = n; go(); } }); adtPeriodSave('soldRoas', v); go(); }); wireUp(box, function () { if ($('srBody')) { load(false, true, true)['catch'](function () {}); } });
     var st = $('srStamp'); if (st) { st.textContent = 'every listing that sold, with its own ROAS \u00b7 read ' + ukTime(d.at) + (d.period && d.period.includes_today ? ' \u00b7 today is still updating' : ''); }
     var on = function (sel, attr, key) { box.querySelectorAll('[' + sel + ']').forEach(function (b) { b.onclick = function () { S[key] = b.getAttribute(attr); go(); }; }); };
     on('data-sr-acct', 'data-sr-acct', 'account'); on('data-sr-group', 'data-sr-group', 'group'); on('data-sr-sort', 'data-sr-sort', 'sort');

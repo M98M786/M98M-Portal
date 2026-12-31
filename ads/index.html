@@ -755,7 +755,7 @@ function apiRetrySingly(batch){
    When CONFIG serves an engine_url, the actions on this list go to the Engine (50–150ms edge
    reads) with a hard 2.5s abort; any failure falls straight back to Apps Script, so pulling the
    Engine's plug can never break a screen. Everything not listed keeps its old path untouched. */
-var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
+var ENGINE_ACTIONS = ['supplierLookup','huntListings','ordersProcessing','refundLedger','staffEvalBoard','staffEvalSave','staffDaySave','staffDocUpload','staffDocGet','staffNoteSave','csShadowBoard','csShadowCase','csShadowRead','csShadowEffort','csCaseLookup','csShadowMove','csAutoCloseRun','csPostOrderBoard','csEbayNotices','csEbayNoticesBackfill','heldMsgList','heldMsgDone','heldBackfill','heldMsgNext','heldMsgResult','csPostOrderDetail','returnsBridgeSet','returnsSheetInspect','returnsSheetRun','returnsSheetStatus','csCaseReplacement','csCaseRefund','csAutoRun','csAutoStatus', 'csAutoPreview', 'csRefundBox', 'csRefundBoxSend', 'csRefundProbe', 'csRefundSheetDecide', 'csCaseRefundRetry', 'csReplacementRepaint', 'csReplacementVariation', 'csCancelRepaint', 'csCancelBox', 'csCancelAct', 'csStepIn', 'csStepInSend', 'csStepInSet','csAutoSwitch','csPostOrderAct', 'csPostOrderDone','csPostOrderSyncNow','csPostOrderProbe','csShadowDecide','csShadowExecute','csShadowPolicySet','csShadowKeySet','trackingBoard','trackingListingSpeed', 'supplierProblems', 'supplierLinkCheck', 'supplierEyesQueue', 'supplierEyesReport', 'supplierAltPick','supFillRun','supSwap', 'supplierReaderKeySet','trackingOrder','trackingTraceRun','trackingProbe','trackingNotifyTemplates','trackingNotifySend','trackingReplyOptions','trackingReplyTplSave','csUploadImage','supplierDesk','priceRevisionBoard','profitAdsBoard','profitAdsItems','soldRoasBoard','soldRoasRefresh','priceItemDetail','priceDecide','adtoolPeakHold','adtoolPeakProfile','adtoolVideoBoard','adtoolPeakCampaigns','adtoolDepts','adtoolLiveSplit','adtoolPotentialCpc','adtoolChangeDay','adtoolPeak','adtoolPeakAdd','adtoolPeakRemove','adtoolPeakRerun','adtoolCpcBlacklist','adtoolPeakNewListingsRun', 'huntSourcingFillRun','adtoolPeakNewListingsUndo','adtoolPulse','adtoolPulseSet','adtoolPulseRun','adtoolCampaignBoard','adtoolCampaignListings','adtoolItemCampaigns','adtoolPlan','adtoolToday','adtoolSales','adtoolStopToday','adtoolRunToday','adtoolCpcListings','adtoolOverview','adtoolNarrative','adtoolApplyPage','adtoolCommand','adtoolHourWindow','adtoolAlerts','adtoolReport','adtoolHealthPage','adtoolAccounts','adtoolCategories','adtoolCases','adtoolSlots','adtoolWhereIs','adtoolCampaigns','adtoolFlags','adtoolSearch','adtoolListing','adtoolActionLog','adtoolHealth','adtoolRegister','whoami','getPublicConfig','mgmtPendingEngine','priceBoard','priceAck','activeSplit','activeListings','engineHealth','ebayConsentLinks','ebaySubmitConsent','campaignWatch','accountHealth','dailyReport','campaignRemoveItem','recheckFeed','mgmtOverview','csDesk','autoMsgConfig','autoMsgSet','ackViolation','csReply','csRefund','courierList','ordersLive', 'dispatchLive', 'orderFind', 'orderPushTracking', 'ordersBoard', 'itemPnl', 'adsBoard','adtoolPpcDayReport','adtoolRevisionBoard','adtoolListingRevisions','adtoolApprovalBoard','adtoolApprovalDecide','adsEarnSeries','adsNegativeDay','adsNegativeAck','bizSalesSeries','itemRiskAck', 'trafficBoard', 'zeroSaleList', 'zeroSaleDecide', 'alertMail', 'alertMailResolve', 'mgmtPulse', 'sessionMint', 'sessionHello', 'sessionEnd', 'selfTest', 'alertMailResolveAll', 'accountKpisEngine','orderAddAliLink','runJobNow','deliveryCheckpoints','accountDay','itemRisk','marketingBoard','feedbackBoard','promoMembers','sourcingBoard','sourcingSave','fundsSummary','vatBoard','accountReport2','oosReport','toolStateLoad','toolStateSave','listingPipeline','pageMetrics','truthBoard','adsTruth','adsPauseListing','keywordBoard','keywordDecide','aliCheck','inboxThreads','inboxThread','inboxSend','inboxPoll','inboxPeople','deptPendingEngine','sheetItems','csPlaybook','csPlaybookSave','csPlaybookImport','csToolLog','csToolStats','csFillContext','recoveryBoard','recoveryUpsert','pollEngine','notifMarkRead','serviceCases','bizExtras','allTasksEngine','staffReportsDay','staffReportsArchive','policyArchive','policyCheck','profitBoard','refundsBoard','recheckNoteSave','recheckNoteList','ordersPulse','revisionBoard','listingLoad','listingCorrections','listingCorrectionRaise','listingCorrectionResolve',
   /* 19 Dec 2026: Hunting intelligence */
   'hiBoard','hiDone','hiOwnLink','hiDoneSet','hiCandidate','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiKpis','hiScorecards','hiTimeMark','hiWatchers','hiOutcomeBoard','hiRunNow','hiApiPace','huntAutofill','huntAutofillJob','huntSuppliers','huntLanes','huntBrief','hiResearch','hiFresh','hiSeasons','hiTpGet','hiWinners','hiSellers','hiSellerSet','hiStatus','hiDemand','hiProofQueue','hiVerdict','hiAgentNote','hiMarket','hiSupNow','hiNightSet','hiWideGet','hiWideSet','hiTeamDesk',
   /* 26 Dec 2026: Local Hunting (UK suppliers) */
@@ -788,7 +788,7 @@ var ENGINE_MISSING = {};
 /* Writes never fall back and get a patient timeout: a 2.5s abort on a write could report
    failure while the Engine finishes the change — the read path's resilience trick becomes a
    lie on a mutation. The Engine is the ONLY server that knows these actions. */
-var ENGINE_WRITE_ACTIONS = ['aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
+var ENGINE_WRITE_ACTIONS = ['soldRoasRefresh','aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle','staffEvalSave','staffDaySave','staffDocUpload','staffNoteSave','priceDecide','campaignRemoveItem','autoMsgSet','ackViolation','csReply','csRefund','csPostOrderAct', 'csPostOrderDone','returnsBridgeSet','returnsSheetRun','csCaseReplacement','csCaseRefund','csAutoRun','csAutoSwitch','csRefundBox','csRefundBoxSend', 'csRefundProbe','csRefundSheetDecide','csCaseRefundRetry','csReplacementRepaint','csReplacementVariation','csCancelRepaint','csCancelAct','csStepIn','csStepInSend','csStepInSet','ebaySubmitConsent','orderAddAliLink','orderPushTracking','listingCorrectionRaise','listingCorrectionResolve','trackingNotifySend','csShadowExecute','heldMsgDone',
   'hiOwnLink','hiDoneSet','hiKeywordAdd','hiKeywordSet','hiDecide','hiRulesSave','hiTimeMark','hiRunNow','hiApiPace','hiSupNow','hiNightSet','hiWideSet','supFillRun','supSwap','huntAutofill','hiResearch',
   'lhDecide','lhSupplierSave','mkApply','mkHold',
   'lsAdd','lsRead','lsSave','lsAsk','lsDecide','lsPicPut','lsPicGone','lsMake','lsSwitch','lsLibPut','lsLibSet','lsSheetSet','lsSheetRun','lsQRun','lsTake','lsTeamSet','lsPicsAuto',   /* 30 Dec: the listing studio's writes are never sent twice */
@@ -796,7 +796,7 @@ var ENGINE_WRITE_ACTIONS = ['aeOrdPlan','aeOrdPlace','aeOrdCheck','aeOrdSettle',
   'abbKeysSave','abbConnectUrl','abbConnectFinish','abbForget'];
 /* 20 Dec 2026: writes that do eBay work take longer than 15 s — "Scan now" (20 keywords + 28 sold counts) and
    instant keyword research gave up early and the button looked dead. */
-var ENGINE_SLOW_WRITES = { aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiOwnLink: 60000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000, lsAdd: 30000, lsRead: 120000, lsSave: 30000, lsDecide: 30000, lsPicPut: 60000, lsLibPut: 60000, lsSheetRun: 120000, lsQRun: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
+var ENGINE_SLOW_WRITES = { soldRoasRefresh: 75000, aeOrdPlan: 120000, aeOrdPlace: 150000, aeOrdCheck: 60000, aeOrdSettle: 30000, huntAutofill: 45000, hiResearch: 45000, hiRunNow: 90000, hiOwnLink: 60000, hiSupNow: 60000 /* 28 Dec: one listing's picture search, started by opening its row */, supFillRun: 120000, supSwap: 120000, mkApply: 60000, aeKeysSave: 30000, aeConnectFinish: 30000, abbKeysSave: 30000, abbConnectFinish: 30000, lsAdd: 30000, lsRead: 120000, lsSave: 30000, lsDecide: 30000, lsPicPut: 60000, lsLibPut: 60000, lsSheetRun: 120000, lsQRun: 60000 };   /* 27 Dec 2026: a Marketing play reads eBay's promotions afresh before it writes anything */
 /* The Engine's address is stable infrastructure — baked as the fallback so sign-in and config
    can reach it BEFORE any config exists (the AS front door proved it can vanish under everyone). */
 var ENGINE_URL_DEFAULT = 'https://m98m-engine.m98m786.workers.dev/';
@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261231-1619';
+var BUILD = '20261231-2240';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17605,6 +17605,7 @@ VIEW_CSS.push(
     '.sr-box{border:1px solid var(--gold-a);border-radius:13px;background:rgba(233,169,60,.09);padding:13px 16px;margin:0 0 14px;color:var(--text-2);font-size:12px}' +
     '.sr-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:9px}.sr-top b{color:var(--text);font-size:13.5px;font-weight:800}.sr-top span{font-size:11.5px;color:var(--text-3)}' +
     '.sr-top a{margin-left:auto;font-weight:800;color:var(--gold-a);text-decoration:none;font-size:12.5px}' +
+    '.sr-up{appearance:none;border:1px solid var(--gold-a);border-radius:8px;background:rgba(233,169,60,.14);color:var(--gold-a);font:inherit;font-size:12px;font-weight:800;padding:6px 12px;cursor:pointer}.sr-up:disabled{opacity:.6;cursor:default}.sr-top .sr-up+a{margin-left:0}.sr-top .sr-up{margin-left:auto}' +
     '.sr-big{display:flex;flex-wrap:wrap;gap:12px 28px}.sr-big>div{flex:0 1 auto;min-width:128px}' +
     '.sr-k{display:block;font-size:10.5px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}' +
     '.sr-v{display:block;font-size:28px;font-weight:800;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums}' +
@@ -17708,11 +17709,34 @@ VIEW_CSS.push(
   function dot(c) { return '<i style="background:' + (c || 'transparent') + (c ? '' : ';border:1px solid var(--text-3)') + '"></i>'; }
   function outBox(d) {
     var o = (d.summary || {}).out; if (!o) { return ''; }
-    var w = o.why || {}, h = OUT.filter(function (x) { return num(w[x[0]]); }).map(function (x) { return '<span>' + dot(x[2]) + x[1] + ' <b>' + num(w[x[0]]) + '</b></span>'; }).join('') +
+    var w = o.why_n || {}, h = OUT.filter(function (x) { return num(w[x[0]]); }).map(function (x) { return '<span>' + dot(x[2]) + x[1] + ' <b>' + num(w[x[0]]) + '</b></span>'; }).join('') +
       (num(o.repl_wait) ? '<span>' + dot('#ff69b4') + 'Replacement not bought yet, pink <b>' + num(o.repl_wait) + '</b></span>' : '');
-    return '<div class="sr-out"><b>Not processed, left out: ' + many(o.units, 'item') + '</b>' + h + '</div>';
+    /* every count here is in ORDERS and adds up to the dispatch clock (owner, 31 Dec: "I have above 300, why fewer?") */
+    var gone = num(o.gone), out = (d.left_out || []).join(' and ');
+    return '<div class="sr-out"><b>' + many(o.came, 'order') + ' came</b><span>Bought, counted here <b>' + num(o.processed) + '</b></span><span>Not bought, left out <b>' + num(o.orders) + '</b></span>' +
+      (num(o.left) ? '<span>' + esc(out) + ', left out <b>' + num(o.left) + '</b></span>' : '') + (gone ? '<span>Of these, cancelled on eBay <b>' + gone + '</b></span>' : '') + '</div>' +
+      (h ? '<div class="sr-out"><b>Why not bought</b>' + h + '</div>' : '');
   }
-  function firmWords(d) { var f = (d.summary || {}).firm || {}, n = num(f.cost_real) + num(f.cost_est); return n ? num(f.cost_real) + ' of ' + many(n, 'item') + ' on the cost really paid' : ''; }
+  /* UPDATE NOW: the Engine reads eBay's new orders and the order sheets' costs at once, then the figures are drawn afresh.
+     again = draws them, and is handed what to say beside the button */
+  var UP = false, SAID = '';
+  function upBtn() { return '<button type="button" class="sr-up" data-sr-up=""' + (UP ? ' disabled' : '') + '>' + (UP ? 'Updating\u2026' : 'Update now') + '</button>'; }
+  function wireUp(el, again) {
+    var b = el.querySelector('[data-sr-up]'); if (!b) { return; }
+    b.onclick = function () {
+      if (UP) { return; }
+      UP = true; SAID = ''; b.disabled = true; b.textContent = 'Updating\u2026';
+      api('soldRoasRefresh', {}).then(function (r) {
+        var o = (r && r.orders) || {}, c = (r && r.costs) || {}, w = [];
+        if (o.late || c.late) { w.push((o.late && c.late ? 'orders and costs are' : o.late ? 'orders are' : 'costs are') + ' still being read, press again in a minute'); }
+        if ((o.bad || []).length) { w.push('eBay orders not read' + (o.bad.filter(Boolean).length ? ': ' + o.bad.filter(Boolean).join(', ') : '')); }
+        if ((c.bad || []).length) { w.push('some order sheets not read'); }
+        SAID = w.join(' \u00b7 ');
+      }, function (e) { SAID = 'the update did not finish: ' + ((e && e.message) || 'no answer'); }).then(function () { UP = false; toast(SAID ? 'Profit-based ROAS: ' + SAID : 'Orders and costs read again. Figures updating\u2026'); again(); });
+    };
+  }
+  /* said only when some item is NOT on its paid cost yet */
+  function firmWords(d) { var f = (d.summary || {}).firm || {}, n = num(f.cost_real) + num(f.cost_est); return n && num(f.cost_est) ? num(f.cost_real) + ' of ' + many(n, 'item') + ' on the cost really paid' : ''; }
   function wirePicture(el, pick) {
     var x = el.querySelector('.sr-pic'); if (!x) { return; }
     x.addEventListener('toggle', function () { OPEN = x.open; });
@@ -17726,23 +17750,23 @@ VIEW_CSS.push(
   function boxHtml(d) {
     var P = d.period || {};
     return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + ' \u00b7 Management only</span>' +
-      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + outBox(d) + picture(d) + '</div>';
+      upBtn() + '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + outBox(d) + picture(d) + '</div>';
   }
   /* the calculator reading can be an older copy with a new one being built behind it: ask once more, quietly, when it is */
   function oldCalc(d) { var t = d && d.calc_at ? Date.parse(d.calc_at) : 0; return !!t && Date.now() - t > 1200000; }
   var SEQ = 0, TRIES = 0, AGAIN = 0, PICK = null, PICK_BASE = '';
-  function mount(el, period, account, quiet) {
+  function mount(el, period, account, quiet, fresh) {
     if (!el) { return; }
     if (!can()) { el.innerHTML = ''; return; }
     /* days picked inside the picture stand until the Overview's own days or account change */
     var base = JSON.stringify(adtPeriodParams(period)) + '|' + (account || '');
     if (PICK && PICK_BASE !== base) { PICK = null; }
     var bar = period; period = PICK || period;
-    var my = ++SEQ, p = adtPeriodParams(period); p.limit = 0; if (account) { p.account = account; }
+    var my = ++SEQ, p = adtPeriodParams(period); p.limit = 0; if (account) { p.account = account; } if (fresh) { p._fresh = 1; }
     if (!quiet) { el.innerHTML = '<div class="sr-box"><div class="sr-top" style="margin:0"><b>Profit-based ROAS</b><span>reading the listings that sold\u2026</span></div></div>'; }
     api('soldRoasBoard', p).then(function (d) {
       if (my !== SEQ || !document.body.contains(el)) { return; }
-      el.innerHTML = boxHtml(d); wirePicture(el, function (v) { PICK = v; PICK_BASE = base; mount(el, bar, account, true); }); TRIES = 0;
+      el.innerHTML = boxHtml(d); wirePicture(el, function (v) { PICK = v; PICK_BASE = base; mount(el, bar, account, true); }); wireUp(el, function () { if (document.body.contains(el)) { mount(el, bar, account, true, true); } }); TRIES = 0;
       if (oldCalc(d) && Date.now() - AGAIN > 300000) { AGAIN = Date.now(); setTimeout(function () { if (my === SEQ && document.body.contains(el)) { mount(el, bar, account, true); } }, 20000); }
       var go = function (g) { return function (e) { if (e) { e.preventDefault(); } S.group = g; S.account = account || ''; S.q = ''; S.keepPick = true; adtPeriodSave('soldRoas', period || { key: 'today' }); location.hash = 'soldRoas'; }; };
       var a = el.querySelector('[data-sr-go]'); if (a) { a.onclick = go(''); }
@@ -17758,10 +17782,10 @@ VIEW_CSS.push(
 
   /* ---------- the page: every listing that sold ---------- */
   var S = { period: null, account: '', group: '', sort: 'worst', q: '', rows: [], d: null, seq: 0 };
-  function load(more, quiet) {
+  function load(more, quiet, fresh) {
     var my = ++S.seq, p = adtPeriodParams(S.period || { key: 'today' });
     p.group = S.group; p.sort = S.sort; p.limit = 50; if (S.q) { p.q = S.q; } if (S.account) { p.account = S.account; }
-    p.offset = more ? S.rows.length : 0;
+    p.offset = more ? S.rows.length : 0; if (fresh) { p._fresh = 1; }
     if (quiet && S.rows.length > 50) { p.limit = Math.min(100, S.rows.length); }
     return api('soldRoasBoard', p).then(function (d) {
       if (my !== S.seq) { return; }
@@ -17788,7 +17812,7 @@ VIEW_CSS.push(
   function paint() {
     var box = $('srBody'), d = S.d; if (!box || !d) { return; }
     var h = '<div class="sr-bar">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="sr-c' + (S.account === a ? ' on' : '') + '" data-sr-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') + '</div>';
-    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + '</span></div>' + figures(d) + outBox(d) + picture(d) + '</div>';
+    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + ' \u00b7 read ' + esc(ukTime(d.at)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + '</span>' + upBtn() + '</div>' + figures(d) + outBox(d) + picture(d) + '</div>';
     h += '<div class="sr-bar">' + countBoxes(d, S.group, true) + '</div>';
     h += '<div class="sr-bar">' + SORTS.map(function (x) { return '<button type="button" class="sr-c' + (S.sort === x[0] ? ' on' : '') + '" data-sr-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '<input class="sr-q" id="srQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
@@ -17800,7 +17824,7 @@ VIEW_CSS.push(
     } else { h += '<div class="card"><div class="bd">' + (num(((d.summary || {}).counts || {}).sold) ? 'No listing is in this group.' : 'Nothing has sold in these days' + (d.period && d.period.includes_today ? ' yet' : '') + '.') + '</div></div>'; }
     /* a five-minute refresh must not take the search box away from somebody typing in it */
     var typing = document.activeElement && document.activeElement.id === 'srQ' ? document.activeElement.value : null;
-    box.innerHTML = h; wirePicture(box, function (v) { S.period = adtPeriodBar('srBar', { page: 'soldRoas', def: 'today', value: v, onChange: function (n) { S.period = n; go(); } }); adtPeriodSave('soldRoas', v); go(); });
+    box.innerHTML = h; wirePicture(box, function (v) { S.period = adtPeriodBar('srBar', { page: 'soldRoas', def: 'today', value: v, onChange: function (n) { S.period = n; go(); } }); adtPeriodSave('soldRoas', v); go(); }); wireUp(box, function () { if ($('srBody')) { load(false, true, true)['catch'](function () {}); } });
     var st = $('srStamp'); if (st) { st.textContent = 'every listing that sold, with its own ROAS \u00b7 read ' + ukTime(d.at) + (d.period && d.period.includes_today ? ' \u00b7 today is still updating' : ''); }
     var on = function (sel, attr, key) { box.querySelectorAll('[' + sel + ']').forEach(function (b) { b.onclick = function () { S[key] = b.getAttribute(attr); go(); }; }); };
     on('data-sr-acct', 'data-sr-acct', 'account'); on('data-sr-group', 'data-sr-group', 'group'); on('data-sr-sort', 'data-sr-sort', 'sort');
@@ -25457,7 +25481,7 @@ function enterApp(user){
          the three Peak times, Price automation, Activated & stopped and Potential CPC left this list; every
          one of them stands unchanged in the /ads/ portal, same files, same data. */
       /* 7 Dec, later (owner): Traffic pinned again */
-      keys: ['traffic', 'overview', 'adtoolOverview', 'dashboard',
+      keys: ['traffic', 'overview', 'adtoolOverview', 'soldRoas', 'dashboard',   /* 31 Dec 2026 (owner): Sold listings ROAS right under Advertising overview */
              /* 27 Dec 2026 (owner): "build me a page in the portal on which I can run marketing" */
              'mktDesk',
              /* 10 Dec (owner): Ads command centre back in this portal, right under Sales analysis */
@@ -25742,8 +25766,11 @@ function enterApp(user){
        its own department and point __navReveal at the wrong group */
     members.forEach(function(v){ if(!pinned){ placed[v.key]=1; groupOf[v.key]=name; } sec.appendChild(navLink(v)); });
   }
+  /* 31 Dec 2026 (owner: "shift it up into the pins"): Sold listings ROAS MOVES to the pins, so whoever has it pinned does not
+     see it a second time under Management. Everybody else who may open it keeps it there. */
+  if (!window.M98M_ADS_ONLY && byKey.soldRoas && pinnedViews().some(function(v){ return v.key === 'soldRoas'; })) { placed.soldRoas = 1; groupOf.soldRoas = 'Pinned'; }
   NAV_DEPTS.forEach(function(dept){
-    var members = dept.keys.filter(function(k){ return byKey[k]; }).map(function(k){ return byKey[k]; })
+    var members = dept.keys.filter(function(k){ return byKey[k] && !(k === 'soldRoas' && placed[k]); }).map(function(k){ return byKey[k]; })
       .filter(function(v){ return navKeep(dept.name, v); });
     if(members.length) buildGroup(dept.name, members);
     if(dept.name === 'My desk'){

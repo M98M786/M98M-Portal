@@ -129,6 +129,9 @@ const outd = D([O(), O({ cost: 0, out: 'wait', qty: 2 }), O({ cost: 0, out: 'yel
 ok(outd.before === 5 && outd.keep === 3.8 && outd.units === 1 && outd.orders === 1 && outd.refunds === 0 && outd.out_units === 3, 'not processed: no sale, no cost, no refund: ' + JSON.stringify(outd));
 const none0 = api.pagOrdersRow([O({ out: 'wait' }), O({ out: 'orange', repl_wait: 1 })]), osum = api.pagOutSum([none0, api.pagOrdersRow([O({ out: 'wait', qty: 2 }), O()])]);
 ok(none0.units === 0 && none0.revenue === 0 && osum.units === 4 && osum.orders === 3 && osum.why.wait === 3 && osum.why.orange === 1 && osum.repl_wait === 1, 'counted by reason: ' + JSON.stringify(osum));
+/* the box closes on the dispatch clock, in orders (owner, 31 Dec: "I have above 300 orders, why fewer?") */
+const osl = api.pagOutSum([none0, api.pagOrdersRow([O({ out: 'wait', qty: 2 }), O(), O({ out: 'ebay', gone: true })])], [api.pagOrdersRow([O({ out: 'wait' }), O({ gone: true })])]);
+ok(osl.came === 7 && osl.processed === 1 && osl.orders === 4 && osl.left === 2 && osl.gone === 2 && osl.why_n.wait === 2 && osl.why.wait === 3 && osl.came === osl.processed + osl.orders + osl.left, 'orders came = bought + not bought + accounts left out: ' + JSON.stringify(osl));
 const deadd = D([O(), O({ dead: true, refunded: 20, cost: 4 })], {});
 ok(deadd.before === 1.8 && deadd.refunds === 0 && deadd.sales === 20 && deadd.fees === 5.75 && deadd.units === 2 && deadd.dead_units === 1 && deadd.dead_cost === 4 && deadd.fee_real === 1, 'bought, then cancelled: the cost is lost and nothing else: ' + JSON.stringify(deadd));
 ok(D([O({ dead: true, cost: 4 })], {}).head === 'Bought, then cancelled' && D([O({ dead: true, cost: 4 })], {}).keep === -3.2, 'a listing whose only order was cancelled after buying');
