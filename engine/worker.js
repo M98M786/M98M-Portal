@@ -35699,7 +35699,7 @@ function pagDayRow(d, c) {
   else if (roas < be) { group = 'below'; head = 'Below break-even'; }
   else if (T !== null && (tg === null || roas < tg)) { group = 'mid'; head = 'Above break-even'; }
   else { group = 'good'; head = T !== null ? 'At or above target' : 'Above break-even'; }
-  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, void_units: voided, before, spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
+  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, void_units: voided, before, sales: has ? pagR2((units - voided) * S) : null, fees: has ? pagR2((units - voided) * pagN(c.deduct)) : null, ali: has ? pagR2((units - voided) * pagN(c.ali)) : null, spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
     breakeven: be, target: tg, target_gbp: T, p0, sell: S || null, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / ((pagN(c.cpc_spend) + pagN(c.gen_fee)) * PAGD_VAT)) : null };
 }
 /* The box: ONE true ROAS and ONE true profit for the days, everything inside. ROAS = every ad sale / every ad's cost with
@@ -35708,20 +35708,26 @@ function pagDayRow(d, c) {
    cost. A sold listing with no cost on record: its ads count, its profit is not known and is counted, never guessed. */
 function pagDaySum(rows, idle) {
   const n = { sold: 0, below: 0, mid: 0, good: 0, free: 0, nocost: 0 };
-  let units = 0, orders = 0, spend = pagN(idle && idle.spend), sales = pagN(idle && idle.ad_sales), known = 0, earn = 0, earnT = 0, hasT = false, before = 0, refunds = 0, ncUnits = 0;
+  let units = 0, orders = 0, spend = pagN(idle && idle.spend), sales = pagN(idle && idle.ad_sales), known = 0, earn = 0, earnT = 0, hasT = false, before = 0, refunds = 0, ncUnits = 0, sold = 0, fees = 0, ali = 0, tgt = 0, cpc = pagN(idle && idle.cpc_spend), idleSpend = pagN(idle && idle.spend);
   for (const r of (rows || [])) {
-    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales;
+    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales; cpc += r.cpc_spend;
     if (r.group === 'nocost') { ncUnits += r.units; continue; }
-    before += r.before; refunds += r.refunds; known += r.ad_sales;
+    before += r.before; refunds += r.refunds; known += r.ad_sales; sold += r.sales; fees += r.fees; ali += r.ali; tgt += r.units * (r.target_gbp || 0);
     const share = r.sell > 0 ? r.ad_sales / r.sell : 0;
     earn += share * r.p0; earnT += share * (r.p0 - (r.target_gbp || 0)); if (r.target_gbp) hasT = true;
   }
   const x2 = v => Math.round(v * 100) / 100, cost = pagR2(spend * PAGD_VAT);
   const be = known > 0.005 && earn > 0.005 ? x2(known / earn) : null, roas = cost > 0.005 ? x2(sales / cost) : null;
   const tg = be !== null && hasT && earnT > 0.005 ? x2(known / earnT) : null;
+  /* the full picture (owner, 31 Dec): every cost in pounds, and one average item for the graph. The lines are closed on the
+     box's own totals (VAT to HMRC, General and the VAT on ads are what is left over), so the list always adds up to them */
+  const ads = pagR2(spend), K = units - ncUnits, B = pagR2(before), Rf = pagR2(refunds), sl = pagR2(sold), fe = pagR2(fees), al = pagR2(ali), cp = Math.min(ads, pagR2(cpc));
+  const per = K > 0 ? { p0: x2((B - Rf) / K), all: x2(cost / K), sold: x2((cost - pagR2(idleSpend * PAGD_VAT)) / K), target: hasT ? x2(tgt / K) : null } : null;
+  if (per) per.left = x2(per.p0 - per.all);
+  const pic = { items: K, sales: sl, fees: fe, ali: al, hmrc: pagR2(sl - fe - al - B), cpc: cp, gen: pagR2(ads - cp), idle_cost: pagR2(idleSpend * PAGD_VAT), per };
   return { counts: n, units, orders, ads: pagR2(spend), ads_vat: pagR2(cost - pagR2(spend)), ad_cost: cost, ad_sales: pagR2(sales), roas, breakeven: be, target: tg,
     tone: roas === null ? 'none' : be === null ? (sales <= 0.005 || (known > 0.005 && earn <= 0.005) ? 'bad' : 'none') : roas < be ? 'bad' : (hasT && (tg === null || roas < tg)) ? 'warn' : 'ok',
-    before: pagR2(before), refunds: pagR2(refunds), left: pagR2(before - refunds - cost), nocost_units: ncUnits,
+    before: pagR2(before), refunds: pagR2(refunds), left: pagR2(B - Rf - cost), nocost_units: ncUnits, pic,
     idle_spend: pagR2(idle && idle.spend), idle_listings: Math.round(pagN(idle && idle.listings)) };
 }
 const PAGD_SORTS = {
@@ -54814,11 +54820,11 @@ const ROUTES = {
       if (!pagCanSee(ctx.user)) throw new AuthError('auth');
       const w = adtPeriodOr(p, ukDate(''), 'today');
       const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false, 86400000)]);
-      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, ad_sales: 0, listings: 0 }, sold = [];
+      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, cpc_spend: 0, ad_sales: 0, listings: 0 }, sold = [];
       for (const r of D.rows) {
         if (r.account) accounts[r.account] = 1;
         if (acct && String(r.account || '') !== acct) continue;
-        if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
+        if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.cpc_spend += pagN(r.cpc_spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
         sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), image: String(r.image || '') }, pagDayRow(r, B.rows[String(r.item_id)] || null)));
       }
       const summary = pagDaySum(sold, idle);

@@ -81,7 +81,8 @@
     var X = function (v) { return L + (v / sc.xMax) * pw; }, Y = function (v) { return T + (sc.yMax - v) / (sc.yMax - sc.yMin) * ph; };
     var f = function (v) { return (Math.round(v * 10) / 10).toFixed(1); };
     var h = '<svg class="pag-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Profit per order after ads" data-pag-svg="1" data-p0="' + p0 + '" data-xmax="' + sc.xMax + '" data-l="' + L + '" data-pw="' + pw + '" data-w="' + W + '" data-t="' + T + '" data-ph="' + ph + '" data-ymax="' + sc.yMax + '" data-ymin="' + sc.yMin + '">';
-    var v, i;
+    var v, i, wd = d.words || {}, unit = wd.unit || 'order';   /* the whole-business graph on Sold listings ROAS names its own marks (31 Dec) */
+    h = h.replace('data-pag-svg="1"', 'data-pag-svg="1" data-unit="' + esc(unit) + '"');
     for (v = sc.yMin; v <= sc.yMax + 1e-9; v += sc.yStep) {
       h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(v)) + '" y2="' + f(Y(v)) + '" stroke="var(--gold-line)" stroke-width="1" opacity=".55"/>' +
         '<text class="ax" x="' + (L - 7) + '" y="' + f(Y(v) + 3.5) + '" text-anchor="end">' + gbpAx(v) + '</text>';
@@ -91,8 +92,8 @@
         '<text class="ax" x="' + f(X(v)) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + gbpAx(v) + '</text>';
     }
     h += '<line x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--text-3)" stroke-width="1"/>' +
-      '<text class="ttl" x="' + f(L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad cost per order</text>' +
-      '<text class="ttl" transform="translate(13 ' + f(T + ph / 2) + ') rotate(-90)" text-anchor="middle">Profit per order</text>';
+      '<text class="ttl" x="' + f(L + pw / 2) + '" y="' + (H - 6) + '" text-anchor="middle">Ad cost per ' + esc(unit) + '</text>' +
+      '<text class="ttl" transform="translate(13 ' + f(T + ph / 2) + ') rotate(-90)" text-anchor="middle">Profit per ' + esc(unit) + '</text>';
     /* break-even at £0 */
     h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + f(Y(0)) + '" y2="' + f(Y(0)) + '" stroke="var(--text-2)" stroke-width="1.4" stroke-dasharray="6 4"/>' +
       '<text class="ax" x="' + (W - R - 2) + '" y="' + f(Y(0) - 5) + '" text-anchor="end" style="font-weight:700">Break-even</text>';
@@ -112,7 +113,7 @@
     var put = function (px, py, text, cls) { labels.push({ px: px, py: py, text: text, cls: cls || 'lab' }); };
     put(X(0), Y(p0), 'Before ads ' + gbp(p0));
     if (p0 > 0 && p0 <= sc.xMax) {
-      h += '<circle cx="' + f(X(p0)) + '" cy="' + f(Y(0)) + '" r="4" fill="var(--panel)" stroke="var(--text)" stroke-width="1.6"><title>Break-even: ' + gbp(p0) + ' of ads for one order</title></circle>';
+      h += '<circle cx="' + f(X(p0)) + '" cy="' + f(Y(0)) + '" r="4" fill="var(--panel)" stroke="var(--text)" stroke-width="1.6"><title>Break-even: ' + gbp(p0) + ' of ads for one ' + esc(unit) + '</title></circle>';
       put(X(p0), Y(0), 'Most it can spend ' + gbp(p0));
     }
     var m = d.marks || {}, n = d.nums || {};
@@ -125,9 +126,13 @@
       h += '<rect x="' + f(gx - 5) + '" y="' + f(gy - 5) + '" width="10" height="10" transform="rotate(45 ' + f(gx) + ' ' + f(gy) + ')" fill="' + (m.gen.est ? 'var(--panel)' : C_GEN) + '" stroke="' + C_GEN + '" stroke-width="1.8"><title>General' + (m.gen.est ? ' (worked from the rate)' : '') + ': ' + gbp(m.gen.x) + ' an order, ' + keeps(m.gen.y) + '</title></rect>';
       put(gx, gy, 'General ' + gbp(m.gen.x));
     }
+    if (m.sold && m.sold.x !== null) {
+      h += '<circle cx="' + f(X(m.sold.x)) + '" cy="' + f(Y(m.sold.y)) + '" r="5" fill="' + C_GEN + '" stroke="var(--panel)" stroke-width="1.5"><title>' + esc(wd.sold) + ': ' + gbp(m.sold.x) + ' an ' + esc(unit) + ', ' + keeps(m.sold.y) + '</title></circle>';
+      put(X(m.sold.x), Y(m.sold.y), wd.sold + ' ' + gbp(m.sold.x));
+    }
     if (m.all && m.all.x !== null) {
-      h += '<circle cx="' + f(X(m.all.x)) + '" cy="' + f(Y(m.all.y)) + '" r="6.5" fill="var(--panel)" stroke="var(--text)" stroke-width="2.2"><title>All orders: ' + gbp(m.all.x) + ' of ads an order, ' + keeps(m.all.y) + '</title></circle>';
-      put(X(m.all.x), Y(m.all.y), 'All orders ' + gbp(m.all.x));
+      h += '<circle cx="' + f(X(m.all.x)) + '" cy="' + f(Y(m.all.y)) + '" r="6.5" fill="var(--panel)" stroke="var(--text)" stroke-width="2.2"><title>' + esc(wd.all || 'All orders') + ': ' + gbp(m.all.x) + ' of ads an ' + esc(unit) + ', ' + keeps(m.all.y) + '</title></circle>';
+      put(X(m.all.x), Y(m.all.y), (wd.all || 'All orders') + ' ' + gbp(m.all.x));
     }
     if (m.cpc && m.cpc.x !== null && m.cpc.x !== undefined) {
       h += '<circle cx="' + f(X(m.cpc.x)) + '" cy="' + f(Y(m.cpc.y)) + '" r="5" fill="' + C_CPC + '" stroke="var(--panel)" stroke-width="1.5"><title>Click ads: ' + gbp(m.cpc.x) + ' an order, ' + keeps(m.cpc.y) + '</title></circle>';
@@ -302,7 +307,7 @@
       var hair = s.querySelector('[data-pag-hair]'), dot = s.querySelector('[data-pag-dot]'), ro = s.querySelector('[data-pag-ro]');
       hair.setAttribute('x1', px); hair.setAttribute('x2', px); hair.setAttribute('visibility', 'visible');
       dot.setAttribute('cx', px); dot.setAttribute('cy', py); dot.setAttribute('visibility', 'visible');
-      ro.textContent = gbp(x) + ' of ads for one order \u2192 an order ' + keeps(y);
+      var un = s.getAttribute('data-unit') || 'order'; ro.textContent = gbp(x) + ' of ads for one ' + un + ' \u2192 an ' + un + ' ' + keeps(y);
     });
     document.addEventListener('pointerout', function (e) {
       if (!(e.target && e.target.getAttribute && e.target.getAttribute('data-pag-hit'))) { return; }
@@ -328,7 +333,7 @@
     box: function (id, mode) { id = String(id == null ? '' : id).trim(); return can() && okId(id) ? '<div data-pag-box="' + esc(id) + '"' + (mode ? ' data-pag-mode="' + esc(mode) + '"' : '') + '></div>' : ''; },
     /* one line beside a product; a click opens the full box */
     chip: function (id) { id = String(id == null ? '' : id).trim(); return can() && okId(id) ? '<button type="button" class="pag-chip" data-pag-chip="' + esc(id) + '"></button>' : ''; },
-    sync: later, open: openOver, mini: mini,
+    sync: later, open: openOver, mini: mini, svg: svg,
     seed: function (rows, span) { var now = Date.now(); if (span) { SPAN = span; } (rows || []).forEach(function (r) { if (r && r.item_id) { CACHE[String(r.item_id)] = { d: r, at: now }; } }); }
   };
   if (document.body) { start(); } else { document.addEventListener('DOMContentLoaded', start); }

@@ -225,7 +225,7 @@
     { key: 'adtoolOverview', label: 'Advertising overview', checked: '31 Dec 2026',
       detail: [
         { h: 'The Profit-based ROAS box (Management only)', items: [
-          'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, the <b>true profit left</b>, and one line saying what it means.',
+          'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, and the <b>true profit left</b>. <b>The full picture</b>, closed until pressed, opens the graph and every cost in pounds.',
           'It counts how many of the listings that sold stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
           'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
@@ -862,6 +862,7 @@
         { h: 'The box at the top, also on the Advertising overview', items: [
           'One true ROAS: all ad sales \u00f7 all ads with VAT, against one break-even ROAS for the mix that sold.',
           'Everything is inside the four figures: product cost, eBay fees, VAT, refunds, and every ad, also those on listings that sold nothing.',
+          '<b>The full picture</b> opens under the figures: one average item on the graph (profit before ads, falling \u00a31 for every \u00a31 of ads; blue = ads of the listings that sold, ring = all ads) and every cost in pounds beside it, adding up to the box\u2019s own totals.',
           'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.',
           'Costs and prices: the last reading (up to a day old) shows at once and a new one is read behind it; the screen changes to it by itself. Today\u2019s sales and ad spend are kept two minutes.'] }
       ],

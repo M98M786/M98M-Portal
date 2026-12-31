@@ -139,6 +139,20 @@ ok(mix.before === 27.4 && mix.refunds === 6.5 && mix.left === 2.9, 'profit befor
 ok(mix.breakeven === 4.03 && mix.tone === 'bad', 'the mix against its break-even: ' + mix.breakeven);
 ok(api.pagDaySum([], null).roas === null && api.pagDaySum([], null).tone === 'none' && api.pagDaySum([], null).left === 0, 'nothing sold');
 ok(api.pagDaySum([], { spend: 10, listings: 4 }).left === -12 && api.pagDaySum([], { spend: 10, listings: 4 }).tone === 'bad', '£10 of ads and no sale is a £12 loss');
+/* the full picture: every line adds up to the box's own totals, whatever sold */
+const calF = (S, ali, ded, t) => ({ price: S, paid: S, ali, deduct: ded, p0: Math.round(80 * (S - ded - ali)) / 100, target: t });
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let k = 0; k < 400; k++) {
+  const rowsR = [];
+  for (let q = 0; q < Math.floor(rnd() * 40); q++) {
+    const S = 4 + rnd() * 26, u = 1 + Math.floor(rnd() * 5), sp = rnd() * 9;
+    rowsR.push(D({ units: u, spend: sp, cpc_spend: sp * rnd(), ad_sales: rnd() * 40, refunds: rnd() < 0.1 ? S * 0.8 : 0, void_units: rnd() < 0.05 ? 1 : 0 }, rnd() < 0.1 ? null : calF(S, S * (0.2 + rnd() * 0.5), S * 0.18, rnd() < 0.8 ? 1.5 : null)));
+  }
+  const m = api.pagDaySum(rowsR, { spend: rnd() * 50, cpc_spend: rnd() * 5, listings: 3 }), p = m.pic, near = (a, b, t) => Math.abs(a - b) < (t || 0.0051);
+  ok(near(p.sales - p.fees - p.ali - p.hmrc, m.before) && near(p.cpc + p.gen, m.ads) && near(m.ads + m.ads_vat, m.ad_cost) && near(m.before - m.refunds - m.ad_cost, m.left), 'the list adds up: ' + JSON.stringify(m));
+  ok(p.items === m.units - m.nocost_units && (p.items > 0) === !!p.per, 'items on the graph');
+  if (p.per) ok(near(p.per.p0 - p.per.all, p.per.left) && near(p.per.left * p.items, m.left, 0.0101 * p.items + 0.01) && p.per.sold <= p.per.all + 0.0051, 'one item stands for the whole: ' + JSON.stringify(p.per));
+}
 const srt = [freed, nocost, under].sort(api.PAGD_SORTS.worst);
 ok(srt[0] === under && srt[2] === nocost, 'biggest loss first, unknown last');
 

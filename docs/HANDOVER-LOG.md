@@ -4638,4 +4638,8 @@ with one line in words. The page's ROAS, 30-day ROAS, colours and profit carry t
 so profit reads lower. The six tiles, the Product history graph (PAG_GEN_KEEP) and every ad rule are unchanged.
 **Refunds (same day, second build).** `adtool_listing_day.refunds` leaves out the refund of an order with no typed cost, so
 `pagSoldDays` reads refunds from `orders` itself: bought = taken off in full, refunded and never bought = the item earns nothing.
+**The full picture (owner's word, same afternoon).** The words are off the box: figures only. A drop-down under them ("The full
+picture", shut until pressed, stays as left through a refresh) holds the Profit-after-ads graph for one average item
+(`PAG.svg` with its own words and marks) and every cost in pounds, from `summary.pic`. The list is closed on the box's own
+totals, so it adds up to the penny; a 400-round test in scripts/profitads-test.js holds that.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, build outputs.
