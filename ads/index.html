@@ -1133,7 +1133,7 @@ var CACHE_TTL_MS = 24*60*60*1000;
    stamps this constant and writes the same stamp to version.txt; the poller below notices when
    the deployed stamp moves ahead of the running page and reloads once (sessions live in
    localStorage now, so a reload lands straight back on the same screen, signed in). */
-var BUILD = '20261231-1534';
+var BUILD = '20261231-1548';
 /* R5 EMERGENCY (Hasib: a Product Hunter's half-typed submission was eaten by an auto-update
    reload). Two defences, both here in the shell so every screen gets them:
    1. THE DRAFT KEEPER — every keystroke into any portal field is saved (per view, survives
@@ -17613,6 +17613,7 @@ VIEW_CSS.push(
     '.sr-c{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--gold-line);border-radius:10px;background:var(--panel);color:var(--text-2);font:inherit;font-size:12px;font-weight:700;cursor:pointer}' +
     '.sr-c b{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}.sr-c i{width:8px;height:8px;border-radius:50%;background:var(--text-3);flex:0 0 auto}.sr-c i.ok{background:var(--ok)}.sr-c i.warn{background:var(--warn)}.sr-c i.bad{background:var(--bad)}' +
     '.sr-c.on{border-color:var(--gold-a);background:rgba(233,169,60,.14);color:var(--text)}.sr-c:hover{border-color:var(--gold-a)}' +
+    '.sr-out{display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:10px;font-size:12px;color:var(--text-2)}.sr-out b{color:var(--text);font-variant-numeric:tabular-nums}.sr-out i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;box-sizing:border-box}' +
     '.sr-note{margin-top:9px;font-size:12px;color:var(--text-2);line-height:1.5}' +
     '.sr-pic{margin-top:12px;border:1px solid var(--gold-line);border-radius:11px;background:var(--panel)}.sr-pic>summary{cursor:pointer;padding:10px 14px;font-size:13px;font-weight:800;color:var(--text)}.sr-pic[open]>summary{border-bottom:1px solid var(--gold-line)}' +
     '.sr-pg{display:flex;flex-wrap:wrap;gap:16px 26px;padding:14px;align-items:flex-start}.sr-gr{flex:1 1 430px;min-width:0;max-width:780px}.sr-li{flex:1 1 330px;min-width:0;max-width:560px}' +
@@ -17683,22 +17684,33 @@ VIEW_CSS.push(
         (same ? '' : '<span><i style="background:#4F9CE8"></i>Ads on listings that sold: <b>' + gbp(e.sold) + '</b> an item</span>') +
         '<span><i class="ring"></i>All ads: <b>' + gbp(e.all) + '</b> an item, <b class="' + tone(e.left) + '">' + (num(e.left) < -0.004 ? 'loses ' : 'keeps ') + gbp(Math.abs(num(e.left))) + '</b></span></div>';
     } else { h += '<div class="sr-none">No item with a known cost has sold in these days, so there is no graph yet.</div>'; }
-    var t = '<h5>What sold</h5>' + row('Sales', many(p.items, 'item') + ', what the buyers paid', gbp(p.sales)) + row('eBay fees with VAT', share(p.fees), off(p.fees)) + row('AliExpress cost paid', share(p.ali), off(p.ali)) +
+    var t = '<h5>What sold</h5>' + row('Sales', many(p.items, 'processed item') + ', what the buyers paid', gbp(p.sales)) + row('eBay fees with VAT', share(p.fees), off(p.fees)) + row('AliExpress cost paid', share(p.ali), off(p.ali)) +
       row('VAT to HMRC', share(p.hmrc), num(p.hmrc) >= 0 ? off(p.hmrc) : gbp(-num(p.hmrc))) + row('Profit before ads', share(s.before), gbp(s.before), '', true) + (num(s.refunds) > 0.004 ? row('Refunds', share(s.refunds), off(s.refunds)) : row('Refunds', 'none yet on these sales', gbp(0)));
     t += '<h5>The ads</h5>' + row('Click ads (CPC)', '', off(p.cpc)) + row('General ads', '', off(p.gen)) + row('20% VAT on the ads', '', off(s.ads_vat)) + row('All ads', share(s.ad_cost), off(s.ad_cost), '', true) +
-      row('Part of it on listings that sold nothing', many(s.idle_listings, 'listing'), off(p.idle_cost));
+      row('Part of it on listings with no processed order', many(s.idle_listings, 'listing'), off(p.idle_cost));
     t += '<h5>What is left</h5>' + row('True profit left', share(s.left), gbp(s.left), tone(left), true);
     if (e) { t += row('One item before ads', 'refunds off', gbp(e.p0)) + row('Ads for one item', '', off(e.all)) + row('One item after ads', '', gbp(e.left), tone(e.left)); }
     t += '<h5>ROAS</h5>' + row('Sales from ads', '', gbp(s.ad_sales)) + row('True ROAS', 'sales from ads \u00f7 all ads', rx(s.roas), s.tone && s.tone !== 'none' ? 'sr-' + s.tone : '') + row('Break-even ROAS', '', rx(s.breakeven)) + (s.target !== null && s.target !== undefined ? row('Target ROAS', '', rx(s.target)) : '');
     var f = s.firm || {}, items = num(f.cost_real) + num(f.cost_est), ords = num(f.fee_real) + num(f.fee_est);
     t += '<h5>Real, or still waiting</h5>' + row('On the AliExpress cost really paid', '', num(f.cost_real) + ' of ' + many(items, 'item')) +
-      (num(f.cost_est) ? row('Not bought yet', 'at the last price paid for that item', many(f.cost_est, 'item')) : '') +
+      (num(f.cost_est) ? row('Bought, cost not typed yet', 'at the last price paid for that item', many(f.cost_est, 'item')) : '') +
       row('On the fee eBay really charged', '', num(f.fee_real) + ' of ' + many(ords, 'order')) +
       (num(f.fee_est) ? row('Fee not posted by eBay yet', 'at that listing\u2019s own fee share', many(f.fee_est, 'order')) : '') +
-      (num(f.void_units) ? row('Refunded before it was bought', 'no sale, no cost', many(f.void_units, 'item')) : '') +
+      (num(f.repl_n) ? row('Replacements bought', 'in the AliExpress cost', many(f.repl_n, 'item') + ' \u00b7 ' + gbp(f.repl_cost)) : '') +
+      (num(f.dead_units) ? row('Bought, then cancelled', 'cost kept, no sale', many(f.dead_units, 'item') + ' \u00b7 ' + gbp(f.dead_cost)) : '') +
       (num(s.nocost_units) ? row('No paid cost on record anywhere', 'ads counted, profit not', many(s.nocost_units, 'item')) : '') +
       ((d.left_out || []).length ? row('Left out, sales and ads', 'their paid costs are not on record', esc(d.left_out.join(', '))) : '');
     return '<details class="sr-pic"' + (OPEN ? ' open' : '') + '><summary>The full picture</summary>' + dayBoxes(d.period) + '<div class="sr-pg"><div class="sr-gr">' + h + '</div><div class="sr-li">' + t + '</div></div></details>';
+  }
+  /* NOT PROCESSED, LEFT OUT (owner, 31 Dec: "tell me how many, and in the box why you did not pick them"). The dot is the row's
+     own colour on the order sheet */
+  var OUT = [['wait', 'Not bought yet', ''], ['nosheet', 'Not in the order sheet yet', ''], ['yellow', 'Cancelled, yellow in the sheet', '#ffff00'], ['orange', 'Cancelled, orange in the sheet', '#ff9900'], ['ebay', 'Cancelled on eBay, no colour in the sheet', ''], ['ask', 'Buyer asked to cancel', ''], ['refund', 'Refunded before it was bought', '']];
+  function dot(c) { return '<i style="background:' + (c || 'transparent') + (c ? '' : ';border:1px solid var(--text-3)') + '"></i>'; }
+  function outBox(d) {
+    var o = (d.summary || {}).out; if (!o) { return ''; }
+    var w = o.why || {}, h = OUT.filter(function (x) { return num(w[x[0]]); }).map(function (x) { return '<span>' + dot(x[2]) + x[1] + ' <b>' + num(w[x[0]]) + '</b></span>'; }).join('') +
+      (num(o.repl_wait) ? '<span>' + dot('#ff69b4') + 'Replacement not bought yet, pink <b>' + num(o.repl_wait) + '</b></span>' : '');
+    return '<div class="sr-out"><b>Not processed, left out: ' + many(o.units, 'item') + '</b>' + h + '</div>';
   }
   function firmWords(d) { var f = (d.summary || {}).firm || {}, n = num(f.cost_real) + num(f.cost_est); return n ? num(f.cost_real) + ' of ' + many(n, 'item') + ' on the cost really paid' : ''; }
   function wirePicture(el, pick) {
@@ -17714,7 +17726,7 @@ VIEW_CSS.push(
   function boxHtml(d) {
     var P = d.period || {};
     return '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(P)) + (d.account && d.account !== 'all' ? ' \u00b7 ' + esc(d.account) : '') + ' \u00b7 read ' + esc(ukTime(d.at)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + ' \u00b7 Management only</span>' +
-      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + picture(d) + '</div>';
+      '<a href="#soldRoas" data-sr-go="">See every listing sold \u2192</a></div>' + figures(d) + '<div class="sr-cnt">' + countBoxes(d, null, false) + '</div>' + outBox(d) + picture(d) + '</div>';
   }
   /* the calculator reading can be an older copy with a new one being built behind it: ask once more, quietly, when it is */
   function oldCalc(d) { var t = d && d.calc_at ? Date.parse(d.calc_at) : 0; return !!t && Date.now() - t > 1200000; }
@@ -17766,17 +17778,17 @@ VIEW_CSS.push(
   }
   function rowHtml(r) {
     var t = toneOf(r.group), cell = adtProductCell(r, { pag: false });
-    return '<tr><td>' + cell + '</td><td>' + num(r.units) + '<em>' + many(r.orders, 'order') + '</em></td>' +
+    return '<tr><td>' + cell + '</td><td>' + num(r.units) + '<em>' + many(r.orders, 'order') + '</em>' + (num(r.out_units) ? '<em>+ ' + num(r.out_units) + ' not processed</em>' : '') + '</td>' +
       '<td><span class="sr-ro' + (t && r.roas !== null ? ' sr-' + t : '') + '">' + rx(r.roas) + '</span><em>' + (r.roas === null ? 'no ad spend' : gbp(r.ad_sales) + ' \u00f7 ' + gbp(r.ad_cost)) + '</em></td>' +
       '<td>' + rx(r.breakeven) + '</td><td>' + rx(r.target) + '</td><td>' + rx(r.roas30) + '</td>' +
       '<td>' + (r.keep === null || r.keep === undefined ? '\u2014' : '<b' + (r.keep < -0.004 ? ' class="sr-bad"' : '') + '>' + gbp(r.keep) + '</b>') +
-      (num(r.cost_est) ? '<em>' + many(r.cost_est, 'item') + ' not bought yet</em>' : '') + (num(r.nocost_units) ? '<em>' + many(r.nocost_units, 'item') + ' with no cost</em>' : '') + '</td>' +
+      (num(r.cost_est) ? '<em>' + many(r.cost_est, 'item') + ' bought, cost not typed yet</em>' : '') + (num(r.nocost_units) ? '<em>' + many(r.nocost_units, 'item') + ' with no cost</em>' : '') + '</td>' +
       '<td><span class="sr-pill"><i class="' + t + '"></i>' + esc(r.head || '') + '</span>' + (window.PAG && r.live !== false ? '<br><button type="button" class="sr-g" data-sr-graph="' + esc(r.item_id) + '">Open its graph</button>' : '') + '</td></tr>';
   }
   function paint() {
     var box = $('srBody'), d = S.d; if (!box || !d) { return; }
     var h = '<div class="sr-bar">' + [''].concat(d.accounts || []).map(function (a) { return '<button type="button" class="sr-c' + (S.account === a ? ' on' : '') + '" data-sr-acct="' + esc(a) + '">' + esc(a || 'Every account') + '</button>'; }).join('') + '</div>';
-    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + '</span></div>' + figures(d) + picture(d) + '</div>';
+    h += '<div class="sr-box"><div class="sr-top"><b>Profit-based ROAS</b><span>everything counted, ' + esc(when(d.period)) + (firmWords(d) ? ' \u00b7 ' + esc(firmWords(d)) : '') + '</span></div>' + figures(d) + outBox(d) + picture(d) + '</div>';
     h += '<div class="sr-bar">' + countBoxes(d, S.group, true) + '</div>';
     h += '<div class="sr-bar">' + SORTS.map(function (x) { return '<button type="button" class="sr-c' + (S.sort === x[0] ? ' on' : '') + '" data-sr-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
       '<input class="sr-q" id="srQ" type="search" placeholder="Item id or part of a title, then Enter" value="' + esc(S.q) + '"></div>';
@@ -17807,16 +17819,18 @@ VIEW_CSS.push(
         '<details class="sr-rules enter d2"><summary>Rules of this page</summary><ul>' +
         '<li>Management only for now. It is the same answer as the Profit-based ROAS box on the Advertising overview.</li>' +
         '<li><b>Yaseen Bhai and Rabia Masood are left out</b>, their sales and their ads alike, until what they pay AliExpress is on record. So the ads here are a little under the Overview\u2019s six tiles, which count every account.</li>' +
-        '<li>A listing is here when at least one item of it sold in the days picked, by any channel, counted by UK day from the order book. Cancelled orders are out.</li>' +
+        '<li>A listing is here when at least one order of it from the days picked was <b>processed</b>, that is bought on AliExpress, by any channel, counted by UK day from the order book.</li>' +
+        '<li>An order that was not processed brings nothing in. It is counted beside the figures with its reason, read from the order sheet\u2019s colour and from eBay: <b>yellow</b> = the team cancelled it, <b>orange</b> = the system accepted the cancellation, <b>pink</b> = a replacement still to be bought (the row goes white once it is). Peach, light blue and green speak of tracking only. A yellow row that was bought all the same counts as processed.</li>' +
+        '<li>A replacement that was bought is a second cost on its first order, on that order\u2019s day. An order bought and then cancelled keeps its AliExpress cost and has no sale.</li>' +
         '<li>ROAS = the sales eBay credits to its ads \u00f7 what those ads cost <b>with the 20% VAT eBay adds</b> (\u00a31 of ads is \u00a31.20), click ads and General together, in those days only. No ad spend shows a dash.</li>' +
         '<li>Every order stands on its own figures: what the buyer paid, the fee eBay really charged on it, and the AliExpress cost typed in the order book when it was bought. Profit before ads = 0.8 \u00d7 (sold \u2212 eBay fee \u2212 cost), the company calculator\u2019s sum.</li>' +
-        '<li>An order not bought yet takes the last price paid for that same item, its own option first, until its cost is typed. A fee eBay has not posted yet (it posts within the hour) takes that listing\u2019s own fee share. Both are counted under <b>Real, or still waiting</b> in the full picture.</li>' +
+        '<li>An order that is bought but whose cost is not typed yet takes the last price paid for that same item, its own option first. A fee eBay has not posted yet (it posts within the hour) takes that listing\u2019s own fee share. Both are counted under <b>Real, or still waiting</b> in the full picture.</li>' +
         '<li>Break-even ROAS = the sales of those days \u00f7 their profit before ads. Target ROAS is the same with the calculator\u2019s target taken off the profit first.</li>' +
         '<li>Red is below break-even, amber is above break-even but under target, green is at or above target.</li>' +
-        '<li>True profit = the profit before ads of every order, less refunds, less the ads of those days with their VAT. A refund counts on the day of its sale, whenever it was paid; an item refunded in full and never bought from the supplier earns nothing. Every item sold counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money.</li>' +
+        '<li>True profit = the profit before ads of every order, less refunds, less the ads of those days with their VAT. A refund counts on the day of its sale, whenever it was paid. Every processed item counts, also those that came without an ad, so a listing can be below break-even on its ads and still keep money.</li>' +
         '<li>The calculator and Sales analysis claim the VAT on ads back from HMRC. Here it is a full cost, so profit reads lower here. The six tiles and the graph on Product history show ads without VAT.</li>' +
-        '<li>The box counts every ad of those days, also on listings that sold nothing, against one break-even ROAS for the mix that sold. An item with no paid cost on record anywhere: its ads are counted, its profit is not, and nothing is guessed.</li>' +
-        '<li><b>The full picture</b> opens the graph and every cost. The graph is one average item of everything sold with a known cost: it starts at the profit before ads (refunds off) and falls \u00a31 for every \u00a31 of ads. The blue mark counts the ads of the listings that sold, the ring counts all ads. Sales, fees and AliExpress cost there are the orders\u2019 own. The boxes above the graph pick its days: a count of days is that many finished days ending yesterday.</li>' +
+        '<li>The box counts every ad of those days, also on listings with no processed order, so early in the day, before the buying is done, the profit reads low and climbs as orders are bought. It stands against one break-even ROAS for the mix that sold. An item with no paid cost on record anywhere: its ads are counted, its profit is not, and nothing is guessed.</li>' +
+        '<li><b>The full picture</b> opens the graph and every cost. The graph is one average item of everything sold with a known cost: it starts at the profit before ads (refunds off) and falls \u00a31 for every \u00a31 of ads. The blue mark counts the ads of the listings with a processed order, the ring counts all ads. Sales, fees and AliExpress cost there are the orders\u2019 own. The boxes above the graph pick its days: a count of days is that many finished days ending yesterday.</li>' +
         '<li>One day is a small sample: the 30-day ROAS stands beside it, and \u201cOpen its graph\u201d shows the full reading of that listing.</li>' +
         '<li>Today moves all day: orders every 5 minutes, typed costs every 2, ad spend every 2 to 5, eBay\u2019s fees and refunds every hour. A finished day is firm once every order of it is bought; eBay credits some ad sales late and a refund can still come.</li>' +
         '<li>Nothing here changes an ad, a price or a campaign.</li></ul></details>' +

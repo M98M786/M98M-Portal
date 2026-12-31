@@ -9,7 +9,7 @@ const i = src.indexOf(a), j = src.indexOf(b);
 if (i < 0 || j < 0) { console.log('FAIL: markers not found'); process.exit(1); }
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
-const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS, pagLeftOut, PAGD_LEFT_OUT };')();
+const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS, pagLeftOut, PAGD_LEFT_OUT, pagOrderState, pagBookFold, pagOutSum };')();
 const R = { general_pct: 10, split: 15 };
 const base = { price: 20, paid: 20, ali: 8, ali_source: 'sheet', target: 3, deduct: 4.5, span: 'the 30 days to 29 Dec', where: [] };
 const J = (x) => api.pagJudge(Object.assign({}, base, x), R);
@@ -104,7 +104,7 @@ for (const r of [six, three, band, bandThin, nc, lb, no, noCheap, early, gen, ge
 /* the listings that sold (owner, 31 Dec 2026): each on its own break-even, every ad with its 20% VAT, and every order on its
    OWN figures: what the buyer paid, the fee eBay charged, the AliExpress cost typed when it was bought */
 const cal = { price: 20, paid: 20, ali: 8, target: 3 };
-const O = (x) => Object.assign({ qty: 1, sold: 20, cost: 8, fees: 5.75, refunded: 0, bought: true, v: '' }, x);   /* 0.8 x (20 - 5.75 - 8) = 5 */
+const O = (x) => Object.assign({ qty: 1, sold: 20, cost: 8, fees: 5.75, refunded: 0, v: '' }, x);   /* 0.8 x (20 - 5.75 - 8) = 5 */
 const D = (orders, ads, c, est) => api.pagDayRow(Object.assign({}, ads, api.pagOrdersRow(orders, est)), c === undefined ? cal : c);
 const one = D([O()], { spend: 1, cpc_spend: 1, ad_sales: 12 });
 ok(one.ad_cost === 1.2 && one.roas === 10, 'his example: £1 of ads is £1.20, so £12 of sales is a ROAS of 10: ' + JSON.stringify(one));
@@ -118,10 +118,29 @@ const gend = D([O()], { spend: 2, cpc_spend: 0, ad_sales: 20 });
 ok(gend.gen_fee === 2 && gend.keep === 2.6, 'a General fee carries its VAT too: ' + gend.keep);
 const refd = D([O(), O({ refunded: 6.5 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
 ok(refd.keep === 2.3, 'a refund comes off: ' + refd.keep);
-const voidd = D([O(), O({ cost: 0, bought: false, refunded: 14.25 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
-ok(voidd.before === 5 && voidd.keep === 3.8 && voidd.void_units === 1 && voidd.units === 2, 'refunded and never bought: that item earns nothing: ' + voidd.keep);
-const allVoid = D([O({ cost: 0, bought: false, refunded: 20, fees: 0 })], { spend: 0, ad_sales: 0 }), allVoidAd = D([O({ cost: 0, bought: false, refunded: 20, fees: 0 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
-ok(allVoid.group === 'free' && allVoid.keep === 0 && allVoid.head === 'Refunded, never bought' && allVoidAd.group === 'below' && allVoidAd.keep === -1.2, 'everything refunded before it was bought: only its ads are lost');
+/* processed orders only (owner, 31 Dec): what is not bought brings nothing in and is counted by its reason */
+const St = (o, b, a) => api.pagOrderState(Object.assign({ status: 'NOT_STARTED', sold: 20, fees: 5.75, cost: 0, refunded: 0, ali: '' }, o), b === undefined ? null : b, a);
+const Y = { cost: 0, ali: '', cancelled: 1, mark: 'yellow #ffff00 x14' }, G = { cost: 0, ali: '', cancelled: 1, mark: 'orange \u00b7 Engine accepted' }, W = { cost: 0, ali: '', cancelled: 0, mark: '' };
+ok(St({}, Y).out === 'yellow' && St({}, G).out === 'orange' && St({}, W).out === 'wait' && St({}).out === 'nosheet' && St({ status: 'CANCELLED' }, W).out === 'ebay' && St({ cancel_state: 'CANCELED' }, W).out === 'ebay' && St({}, W, true).out === 'ask' && St({ refunded: 20 }, W).out === 'refund', 'every reason an order was not processed');
+ok(St({ cost: 4, ali: '12345678' }).out === '' && St({ cost: 4, ali: '12345678' }, Object.assign({}, Y, { cost: 4, ali: '12345678' })).out === '' && !St({ cost: 4, ali: '12345678' }, Y).dead, 'a yellow row that was bought is processed');
+ok(St({ cost: 4 }, W).out === '' && St({ ali: '12345678' }, W).out === '' && St({ cost: 4 }, Object.assign({}, Y, { cost: 4 })).out === 'yellow' && St({ cost: 4, status: 'CANCELLED' }, W).out === 'ebay', 'a cost with no number is a purchase in progress, never on a cancelled order');
+ok(St({ cost: 4, ali: '12345678', status: 'CANCELLED' }, Y).dead === true && St({ cost: 4, ali: '12345678', status: 'CANCELLED' }, Y).out === '', 'bought, then cancelled');
+const outd = D([O(), O({ cost: 0, out: 'wait', qty: 2 }), O({ cost: 0, out: 'yellow', refunded: 20 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
+ok(outd.before === 5 && outd.keep === 3.8 && outd.units === 1 && outd.orders === 1 && outd.refunds === 0 && outd.out_units === 3, 'not processed: no sale, no cost, no refund: ' + JSON.stringify(outd));
+const none0 = api.pagOrdersRow([O({ out: 'wait' }), O({ out: 'orange', repl_wait: 1 })]), osum = api.pagOutSum([none0, api.pagOrdersRow([O({ out: 'wait', qty: 2 }), O()])]);
+ok(none0.units === 0 && none0.revenue === 0 && osum.units === 4 && osum.orders === 3 && osum.why.wait === 3 && osum.why.orange === 1 && osum.repl_wait === 1, 'counted by reason: ' + JSON.stringify(osum));
+const deadd = D([O(), O({ dead: true, refunded: 20, cost: 4 })], {});
+ok(deadd.before === 1.8 && deadd.refunds === 0 && deadd.sales === 20 && deadd.fees === 5.75 && deadd.units === 2 && deadd.dead_units === 1 && deadd.dead_cost === 4 && deadd.fee_real === 1, 'bought, then cancelled: the cost is lost and nothing else: ' + JSON.stringify(deadd));
+ok(D([O({ dead: true, cost: 4 })], {}).head === 'Bought, then cancelled' && D([O({ dead: true, cost: 4 })], {}).keep === -3.2, 'a listing whose only order was cancelled after buying');
+const repd = D([O({ repl_cost: 8.5, repl_n: 1 })], {});
+ok(repd.ali === 16.5 && repd.before === -1.8 && repd.repl_n === 1 && repd.repl_cost === 8.5 && repd.cost_real === 1, 'a replacement is a second cost on the same sale: ' + JSON.stringify(repd));
+/* the sheet's rows of one order */
+const nu = (v) => Number(v) || 0, di = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 8 ? d : ''; };
+const Rw = (tab, title, cost, ali, x) => Object.assign({ workbook_id: 'b', tab, title, cost, ali_order: ali, cancelled: 0, mark: '' }, x);
+const bf = api.pagBookFold([Rw('7 December', 'Lamp', '2.11', '1111111111'), Rw('17 December', 'REPLACEMENT ORDER \u2014 Lamp', '2.21', '2222222222'), Rw('23 December', 'REPLACEMENT ORDER \u2014 Lamp', '2.25', '3333333333'), Rw('24 December', 'REPLACEMENT ORDER \u2014 Lamp', '2.25', '3333333333'), Rw('31 December', 'REPLACEMENT ORDER \u2014 Lamp', '', '')], nu, di);
+ok(bf.own.cost === 2.11 && bf.repl_cost === 4.46 && bf.repl_n === 2 && bf.repl_wait === 1, 'the first cost, both replacements bought, one still pink, a copied row once: ' + JSON.stringify(bf));
+const bf2 = api.pagBookFold([Rw('1', 'Lamp', '2', '1111111111'), Rw('1', 'Lamp', '3', '1111111111'), Rw('2', 'Lamp', '4', '1111111111', { cancelled: 1, mark: 'yellow' })], nu, di);
+ok(bf2.own.cost === 5 && bf2.own.cancelled === 1 && bf2.repl_n === 0 && api.pagBookFold(null, nu, di).own === null, 'rows of one tab add up, a second tab is the same purchase: ' + JSON.stringify(bf2));
 const freed = D([O(), O()], { spend: 0, ad_sales: 0 }), zero = D([O()], { spend: 1, cpc_spend: 1, ad_sales: 0 });
 ok(freed.group === 'free' && freed.roas === null && freed.keep === 10, 'sold with no ad spend');
 ok(zero.group === 'below' && zero.roas === 0 && zero.keep === 3.8, 'ad spend with no ad sale is below break-even even when the listing keeps money');
@@ -130,7 +149,7 @@ const bandd = D([O({ sold: 10, fees: 3, cost: 4 })], { spend: 1, cpc_spend: 1, a
 ok(bandd.breakeven === 4.17 && bandd.target === 11.11 && bandd.roas === 8.33 && bandd.group === 'mid' && bandd.keep === 1.2, 'a £2.40 listing is above break-even, not a loss: ' + JSON.stringify(bandd));
 const thin = D([O({ sold: 10, fees: 4.25, cost: 4 })], { spend: 0.5, cpc_spend: 0.5, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, target: 1.5 });
 ok(thin.p0 === 1.4 && thin.target === null && thin.group === 'mid', 'an order that earns less than the target is never shown as at target');
-const nocost = D([O({ sold: 12, cost: 0, bought: false })], { spend: 3, cpc_spend: 3, ad_sales: 18 }, { price: 12, paid: 12, ali: 0, target: null });
+const nocost = D([O({ sold: 12, cost: 0 })], { spend: 3, cpc_spend: 3, ad_sales: 18 }, { price: 12, paid: 12, ali: 0, target: null });
 ok(nocost.group === 'nocost' && nocost.roas === 5 && nocost.keep === null && nocost.breakeven === null && nocost.nocost_units === 1, 'no paid cost anywhere keeps its ROAS and nothing is guessed');
 const gone = D([O()], { spend: 1, cpc_spend: 1, ad_sales: 20 }, null);
 ok(gone.live === false && gone.keep === 3.8 && gone.breakeven === 4 && gone.target === null && gone.group === 'good', 'a listing no longer live is still judged on its own orders: ' + JSON.stringify(gone));
@@ -139,21 +158,19 @@ ok(lossd.group === 'below' && lossd.breakeven === null && lossd.keep === -0.6, '
 /* the real figures first; only what does not exist yet is filled, and it is counted */
 const twoCosts = D([O({ cost: 6 }), O({ cost: 11 })], { spend: 0, ad_sales: 0 });
 ok(twoCosts.before === 9.2 && twoCosts.cost_real === 2 && twoCosts.cost_est === 0 && twoCosts.ali === 17, 'two options at two prices paid: each order on its own cost: ' + JSON.stringify(twoCosts));
-const wait = D([O({ v: 'red' }), O({ cost: 0, bought: false, v: 'blue', qty: 2, sold: 40, fees: 11.5 })], { spend: 0, ad_sales: 0 }, cal, { by: { blue: 6, red: 8 }, any: 7, fee: 0.2 });
+const wait = D([O({ v: 'red' }), O({ cost: 0, v: 'blue', qty: 2, sold: 40, fees: 11.5 })], { spend: 0, ad_sales: 0 }, cal, { by: { blue: 6, red: 8 }, any: 7, fee: 0.2 });
 ok(wait.cost_real === 1 && wait.cost_est === 2 && wait.ali === 20 && wait.before === 18.2, 'not bought yet: the last price paid for that same option, counted as waiting: ' + JSON.stringify(wait));
-const waitAny = D([O({ cost: 0, bought: false, v: 'green' })], {}, cal, { by: { blue: 6 }, any: 7, fee: 0.2 });
+const waitAny = D([O({ cost: 0, v: 'green' })], {}, cal, { by: { blue: 6 }, any: 7, fee: 0.2 });
 ok(waitAny.ali === 7 && waitAny.cost_est === 1, 'no price paid for that option: the item\'s own average paid');
-const waitCalc = D([O({ cost: 0, bought: false })], {}, cal, { by: {}, any: 0, fee: 0 });
+const waitCalc = D([O({ cost: 0 })], {}, cal, { by: {}, any: 0, fee: 0 });
 ok(waitCalc.ali === 8 && waitCalc.cost_est === 1 && waitCalc.nocost_units === 0, 'never bought before: the calculator\'s cost, counted as waiting');
 const feeWait = D([O(), O({ fees: 0, sold: 40, cost: 16 })], {}, cal);
 ok(feeWait.fees === 17.25 && feeWait.fee_real === 1 && feeWait.fee_est === 1, 'fee not posted yet: that listing\'s own fee share (5.75 of 20): ' + JSON.stringify(feeWait));
 const feeFleet = D([O({ fees: 0 })], {}, cal, { by: {}, any: 0, fee: 0.25 });
 ok(feeFleet.fees === 5 && feeFleet.fee_est === 1, 'no fee on any order of it yet: the share handed in');
-const boughtRef = D([O({ cost: 0, bought: true, refunded: 20 })], {}, cal, { by: {}, any: 8, fee: 0.2 });
-ok(boughtRef.void_units === 0 && boughtRef.refunds === 20 && boughtRef.keep === -15, 'bought, cost not typed yet, refunded: the refund and the cost both count');
+const boughtRef = D([O({ cost: 0, refunded: 20 })], {}, cal, { by: {}, any: 8, fee: 0.2 });
+ok(boughtRef.refunds === 20 && boughtRef.keep === -15, 'bought, cost not typed yet, refunded: the refund and the cost both count');
 /* the box: everything inside, the ads of unsold listings and of the unknown cost too */
-const halfVoid = D([O({ sold: 12, cost: 0, bought: false }), O({ cost: 0, bought: false, refunded: 20, fees: 0 })], {}, null);
-ok(halfVoid.group === 'nocost' && halfVoid.void_units === 1 && api.pagDaySum([halfVoid], null).firm.void_units === 1 && api.pagDaySum([halfVoid], null).pic.items === 1, 'an unknown cost beside a refund before buying: both counted');
 const mix = api.pagDaySum([under, bandd, freed, nocost, refd], { spend: 5, ad_sales: 2, listings: 3 });
 ok(mix.counts.sold === 5 && mix.counts.below === 1 && mix.counts.mid === 1 && mix.counts.good === 0 + (refd.group === 'good' ? 1 : 0) && mix.counts.free === 1 && mix.counts.nocost === 1, 'counts');
 ok(mix.ads === 15 && mix.ads_vat === 3 && mix.ad_cost === 18 && mix.ad_sales === 70 && mix.roas === 3.89, 'every ad with its VAT: ' + JSON.stringify(mix));
@@ -170,8 +187,8 @@ for (let k = 0; k < 400; k++) {
     const S = 4 + rnd() * 26, sp = rnd() * 9, list = [];
     for (let z = 0; z < 1 + Math.floor(rnd() * 4); z++) {
       const n = 1 + Math.floor(rnd() * 3), kind = rnd();
-      list.push({ qty: n, sold: S * n, cost: kind < 0.75 ? S * n * (0.2 + rnd() * 0.5) : 0, fees: rnd() < 0.85 ? S * n * 0.18 : 0, refunded: rnd() < 0.1 ? S * n * (rnd() < 0.5 ? 1 : 0.4) : 0, bought: kind < 0.85, v: rnd() < 0.5 ? 'a' : 'b' });
-      unitsAll += n;
+      list.push({ qty: n, sold: S * n, cost: kind < 0.75 ? S * n * (0.2 + rnd() * 0.5) : 0, out: kind > 0.9 ? 'wait' : '', dead: rnd() < 0.05, repl_cost: rnd() < 0.05 ? S * 0.4 : 0, fees: rnd() < 0.85 ? S * n * 0.18 : 0, refunded: rnd() < 0.1 ? S * n * (rnd() < 0.5 ? 1 : 0.4) : 0, v: rnd() < 0.5 ? 'a' : 'b' });
+      if (!list[list.length - 1].out) unitsAll += n;
     }
     rowsR.push(D(list, { spend: sp, cpc_spend: sp * rnd(), ad_sales: rnd() * 40 }, rnd() < 0.15 ? null : { ali: rnd() < 0.85 ? S * 0.4 : 0, target: rnd() < 0.8 ? 1.5 : null }, rnd() < 0.6 ? { by: { a: S * 0.35 }, any: rnd() < 0.7 ? S * 0.38 : 0, fee: 0.17 } : null));
   }
@@ -179,7 +196,7 @@ for (let k = 0; k < 400; k++) {
   ok(near(p.sales - p.fees - p.ali - p.hmrc, m.before) && near(p.cpc + p.gen, m.ads) && near(m.ads + m.ads_vat, m.ad_cost) && near(m.before - m.refunds - m.ad_cost, m.left), 'the list adds up: ' + JSON.stringify(m));
   ok(near(p.hmrc, 0.25 * m.before, 0.0051 * (rowsR.length + 1)), 'VAT to HMRC is a fifth of what is left after fees and cost: ' + p.hmrc + ' / ' + m.before);
   ok(m.units === unitsAll && p.items === m.units - m.nocost_units && (p.items > 0) === !!p.per, 'items on the graph');
-  ok(m.firm.cost_real + m.firm.cost_est + m.firm.void_units === p.items, 'every item is real, waiting or refunded before it was bought: ' + JSON.stringify(m.firm) + ' / ' + p.items);
+  ok(m.firm.cost_real + m.firm.cost_est === p.items, 'every item is on a paid cost or waiting for its cost to be typed: ' + JSON.stringify(m.firm) + ' / ' + p.items);
   if (p.per) ok(near(p.per.p0 - p.per.all, p.per.left) && near(p.per.left * p.items, m.left, 0.0101 * p.items + 0.01) && p.per.sold <= p.per.all + 0.0051, 'one item stands for the whole: ' + JSON.stringify(p.per));
 }
 /* the two hand-worked accounts are left out until their paid costs are recorded (owner, 31 Dec 2026) */

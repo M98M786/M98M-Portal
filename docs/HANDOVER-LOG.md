@@ -4683,3 +4683,22 @@ The answer carries `left_out`, which the full picture states. The Overview's six
 ad rule still count every account. Putting them back is one edit of that list.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, docs/REBUILD.md,
 build outputs.
+
+## 2026-12-31 15:49 UTC · WINDOWS · Profit-based ROAS: processed orders only, the rest by reason; replacement costs added
+
+**Owner's word (31 Dec).** Learn what the order sheet's colours mean; bring in only orders that were processed; a replacement
+that was processed counts; for the rest say in the box how many and why.
+**The colours.** Yellow = the team's cancellation (4 Dec). Orange #ff9900 = a cancellation the Engine accepted (16 Dec). Pink
+#ff69b4 = a replacement still to be bought (14 Dec): the row loses the pink once it is bought, so a bought replacement is
+known by its title, REPLACEMENT ORDER, never by colour. Peach #f9cb9c, light blue and green are the tracking watch's marks.
+**Found.** (1) Of 6,513 orders in 29 days every unprocessed one has a reason. (2) About 30 yellow rows, most of Azhar Bhai's
+14 December tab, were bought, sent and are still paid on eBay: yellow alone is not a reason. (3) `orders.cost` holds one cost,
+whichever tab was read last, so each of 35 replaced orders was missing one of its two payments. (4) Orders bought and then
+cancelled were left out with their cost.
+**What changed.** Pure `pagOrderState` (processed, or the reason), `pagBookFold` (an order's own purchase and its
+replacements'), `pagOutSum`; `pagOrdersRow` skips an order with a reason, adds `repl_cost`, and counts a bought-then-cancelled
+order as cost with no sale. `void_units` is gone (now the reason `refund`). `pagSoldDays` (key v5) reads the sheet's rows only of
+the orders that need them. The box, the page and the full picture show `summary.out`; `firm` carries replacements and
+cancelled-after-buying. A listing with no processed order counts as ads only.
+**Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, docs/REBUILD.md,
+build outputs.

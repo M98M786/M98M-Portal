@@ -35677,7 +35677,7 @@ function pagSort(a, b) {
    order of the days stands on its OWN figures: what the buyer paid, the fee eBay really charged on it, and the AliExpress cost
    typed in the order book when it was bought. Profit before ads = 0.8 x (sold - eBay fee - cost), the company calculator's law,
    order by order. Only what does not exist yet is filled, and it is counted, never hidden:
-     - an order not bought yet takes the last price paid for that same item (its own option first), cost_est;
+     - an order bought whose cost is not typed yet takes the last price paid for that same item (its own option first), cost_est;
      - an order whose fee eBay has not posted yet (posted within the hour) takes that listing's own fee share, fee_est;
      - an order with no paid cost on record anywhere is `open`: it takes the calculator's cost if there is one, else its
        profit is not known and is counted in nocost_units, never guessed.
@@ -35685,8 +35685,7 @@ function pagSort(a, b) {
    THE TRUE NUMBER (owner, 31 Dec, second word: "£1 of ad fee is not £1, it is £1.20; add it, then divide by the total"): every
    ad figure here is eBay's fee WITH its 20% VAT, click ads and General alike, taken off in FULL (PAGD_VAT). The calculator
    and Sales analysis claim that VAT back, so profit reads lower here than there, on his word.
-   Refunds: refunds on orders we had bought, taken off in full; void_units = items refunded in full and never bought from the
-   supplier: no sale and no cost, so they earn nothing and nothing more is taken off. */
+   Refunds: refunds on orders we had bought, taken off in full. An order never bought is not here at all: pagOrderState. */
 const PAGD_VAT = 1.2;
 const PAGD_FEE_SHARE = 0.17;   /* the last fallback for a fee eBay has not posted: the fleet's own share stands in before it */
 const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
@@ -35696,30 +35695,76 @@ const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
    costs are recorded. One list, so putting them back is one edit. */
 const PAGD_LEFT_OUT = ['Yaseen Bhai', 'Rabia Masood'];
 function pagLeftOut(account) { const a = String(account || '').trim().toLowerCase(); return !!a && PAGD_LEFT_OUT.some(x => x.toLowerCase() === a); }
-/* one listing's orders of the days -> its real money. list: [{ qty, sold, cost, fees, refunded, bought, v }] (cost and fees
-   are 0 until they exist; bought = an AliExpress order number is on it; v = the option sold). est: { by: { option: cost a
+/* PROCESSED ORDERS ONLY (owner, 31 Dec 2026, fifth word: "learn the colours of the order sheet; an order that was not
+   processed, do not bring its data in; tell me how many and why"). Processed = bought on AliExpress. What a colour means:
+     yellow = the team's cancellation; orange = a cancellation the Engine accepted on eBay; pink = a replacement still to be
+     bought (the row goes white again once it is). Peach, light blue and green speak of tracking, never of buying.
+   A yellow row that WAS bought is processed: the money was spent, and on eBay the sale usually stands.
+   b = the order's own row on the sheet ({ cost, ali, cancelled, mark }) or null; asked = a cancellation request is open.
+   -> { out: '' or the reason, dead: bought, then cancelled and paid back on eBay }. */
+const PAGD_OUT = ['wait', 'nosheet', 'yellow', 'orange', 'ebay', 'ask', 'refund'];
+function pagOrderState(o, b, asked) {
+  o = o || {};
+  const dead = String(o.status || '') === 'CANCELLED' || String(o.cancel_state || '') === 'CANCELED', off = !!(b && Number(b.cancelled));
+  const cost = b && pagN(b.cost) > 0 ? pagN(b.cost) : pagN(o.cost), num = !!((b && b.ali) || o.ali);
+  /* the number is the purchase; a cost typed with no number yet is a purchase in progress, except on a cancelled row */
+  if (num || (cost > 0 && !dead && !off)) return { out: '', dead };
+  const s = pagN(o.sold), rf = pagN(o.refunded);
+  if (off) return { out: /orange/i.test(String(b.mark || '')) ? 'orange' : 'yellow', dead };
+  if (dead) return { out: 'ebay', dead };
+  if (asked) return { out: 'ask', dead };
+  if (rf > 0 && rf >= s - pagN(o.fees) - 0.05) return { out: 'refund', dead };
+  return { out: b ? 'wait' : 'nosheet', dead };
+}
+/* the sheet's rows of ONE order -> its own purchase and its replacements'. A replacement row repeats the order's number under
+   a title that begins REPLACEMENT ORDER, on a later day's tab: a second purchase, its cost added to the first. Rows of one
+   tab add up (two costs of one order); the same order written in two tabs is one purchase, the larger speaks. */
+function pagBookFold(rows, num, digits) {
+  const tabs = {}, seen = {}; let own = null, repl = 0, rn = 0, wait = 0;
+  for (const r of (rows || [])) {
+    const c = num(r.cost), a = digits(r.ali_order);
+    if (/^\s*REPLACEMENT ORDER/i.test(String(r.title || ''))) {
+      if (c > 0 || a) { if (a && seen[a]) continue; if (a) seen[a] = 1; repl += c; rn++; } else if (!Number(r.cancelled)) wait++;
+      continue;
+    }
+    const k = String(r.workbook_id || '') + '|' + String(r.tab || ''), t = tabs[k] = tabs[k] || { cost: 0, ali: '', cancelled: 0, mark: '' };
+    t.cost += c; if (!t.ali) t.ali = a; if (Number(r.cancelled)) { t.cancelled = 1; t.mark = t.mark || String(r.mark || ''); }
+  }
+  for (const k of Object.keys(tabs)) {
+    const t = tabs[k]; if (!own) { own = Object.assign({}, t); continue; }
+    own.cost = Math.max(own.cost, t.cost); own.ali = own.ali || t.ali; if (t.cancelled) { own.cancelled = 1; own.mark = own.mark || t.mark; }
+  }
+  return { own, repl_cost: pagR2(repl), repl_n: rn, repl_wait: wait };
+}
+/* one listing's orders of the days -> its real money. list: [{ qty, sold, cost, fees, refunded, v, out, dead, repl_cost,
+   repl_n, repl_wait }] (cost and fees are 0 until they exist; v = the option sold; out and dead from pagOrderState).
+   An order with a reason in `out` brings nothing in: it is counted by its reason and no more. `dead` brings its cost only:
+   the buyer has the money back and eBay its fee. est: { by: { option: cost a
    unit }, any: cost a unit, fee: fee share } = what that same item's other orders really cost in the weeks around. */
 function pagOrdersRow(list, est) {
   est = est || {};
-  const o = { units: 0, orders: 0, revenue: 0, void_units: 0, known_units: 0, sales: 0, fees: 0, ali: 0, refunds: 0, cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, open: [] };
+  const o = { units: 0, orders: 0, revenue: 0, known_units: 0, sales: 0, fees: 0, ali: 0, refunds: 0, cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, dead_units: 0, dead_cost: 0, repl_n: 0, repl_cost: 0, repl_wait: 0, out: {}, out_units: 0, out_orders: 0, open: [] };
   let fS = 0, fF = 0;
-  for (const x of (list || [])) { if (pagN(x.fees) > 0 && pagN(x.sold) > 0) { fS += pagN(x.sold); fF += pagN(x.fees); } }
+  for (const x of (list || [])) { if (!x.out && !x.dead && pagN(x.fees) > 0 && pagN(x.sold) > 0) { fS += pagN(x.sold); fF += pagN(x.fees); } }
   const share = fS > 0 ? fF / fS : pagN(est.fee) > 0 ? pagN(est.fee) : PAGD_FEE_SHARE;
   for (const x of (list || [])) {
-    const q = Math.max(1, Math.round(pagN(x.qty))), s = pagN(x.sold), paid = pagN(x.cost), fr = pagN(x.fees), rf = pagN(x.refunded);
-    o.units += q; o.orders++; o.revenue += s;
-    if (!(paid > 0) && !x.bought && rf > 0 && rf >= s - fr - 0.05) { o.void_units += q; continue; }
-    const f = fr > 0 ? fr : s * share, fe = fr > 0 ? 0 : 1;
+    const q = Math.max(1, Math.round(pagN(x.qty))), dead = !!x.dead, s = dead ? 0 : pagN(x.sold), paid = pagN(x.cost), fr = dead ? 0 : pagN(x.fees), rf = dead ? 0 : pagN(x.refunded), again = pagN(x.repl_cost);
+    o.repl_wait += Math.round(pagN(x.repl_wait));
+    if (x.out) { o.out[x.out] = (o.out[x.out] || 0) + q; o.out_units += q; o.out_orders++; continue; }
+    o.units += q; o.orders++; o.revenue += s; o.repl_n += Math.round(pagN(x.repl_n)); o.repl_cost += again;
+    const f = fr > 0 || dead ? fr : s * share, fe = fr > 0 || dead ? 0 : 1;
     let k = paid;
     if (!(k > 0)) {
       const u = est.by && pagN(est.by[String(x.v || '')]) > 0 ? pagN(est.by[String(x.v || '')]) : pagN(est.any);
-      if (!(u > 0)) { o.open.push([q, pagR2(s), pagR2(f), pagR2(rf), fe]); continue; }
+      if (!(u > 0)) { o.open.push([q, pagR2(s), pagR2(f), pagR2(rf), fe, pagR2(again), dead ? 1 : 0]); continue; }
       k = u * q; o.cost_est += q;
     } else o.cost_real += q;
+    if (dead) { o.dead_units += q; o.dead_cost += k; }
+    k += again;
     o.known_units += q; o.sales += s; o.fees += f; o.ali += k; o.refunds += rf;
-    if (fe) o.fee_est++; else o.fee_real++;
+    if (fe) o.fee_est++; else if (!dead) o.fee_real++;
   }
-  for (const k of ['revenue', 'sales', 'fees', 'ali', 'refunds']) o[k] = pagR2(o[k]);
+  for (const k of ['revenue', 'sales', 'fees', 'ali', 'refunds', 'dead_cost', 'repl_cost']) o[k] = pagR2(o[k]);
   return o;
 }
 /* d = pagOrdersRow's answer with the days' ad figures beside it (spend, cpc_spend, ad_sales, ad_units); c = the same
@@ -35728,17 +35773,16 @@ function pagOrdersRow(list, est) {
 function pagDayRow(d, c) {
   d = d || {};
   const x2 = v => Math.round(v * 100) / 100;
-  const units = Math.round(pagN(d.units)), voided = Math.min(units, Math.round(pagN(d.void_units))), cAli = c ? pagN(c.ali) : 0;
-  let K = Math.round(pagN(d.known_units)), sold = pagN(d.sales), fee = pagN(d.fees), ali = pagN(d.ali), back = pagN(d.refunds), est = Math.round(pagN(d.cost_est)), none = 0, feeEst = Math.round(pagN(d.fee_est)), feeReal = Math.round(pagN(d.fee_real));
+  const units = Math.round(pagN(d.units)), cAli = c ? pagN(c.ali) : 0;
+  let deadU = Math.round(pagN(d.dead_units)), deadC = pagN(d.dead_cost), K = Math.round(pagN(d.known_units)), sold = pagN(d.sales), fee = pagN(d.fees), ali = pagN(d.ali), back = pagN(d.refunds), est = Math.round(pagN(d.cost_est)), none = 0, feeEst = Math.round(pagN(d.fee_est)), feeReal = Math.round(pagN(d.fee_real));
   for (const o of (d.open || [])) {
     const q = Math.max(1, Math.round(pagN(o[0])));
     if (!(cAli > 0)) { none += q; continue; }
-    K += q; est += q; sold += pagN(o[1]); fee += pagN(o[2]); ali += cAli * q; back += pagN(o[3]); if (o[4]) feeEst++; else feeReal++;
+    K += q; est += q; sold += pagN(o[1]); fee += pagN(o[2]); ali += cAli * q + pagN(o[5]); back += pagN(o[3]); if (o[6]) { deadU += q; deadC += cAli * q; } else if (o[4]) feeEst++; else feeReal++;
   }
-  /* gone: everything it sold was refunded before it was bought, so there was no sale and no cost */
-  const has = K > 0, gone = !has && none === 0 && units > 0 && voided >= units;
-  const before = has ? pagR2(0.8 * (sold - fee - ali)) : gone ? 0 : null;
-  const S = has ? x2(sold / K) : null, p0 = has ? x2(before / K) : gone ? 0 : null;
+  const has = K > 0;
+  const before = has ? pagR2(0.8 * (sold - fee - ali)) : null;
+  const S = has ? x2(sold / K) : null, p0 = has ? x2(before / K) : null;
   const T = has && c && c.target !== null && c.target !== undefined && Number(c.target) > 0 ? pagR2(c.target) : null;
   const spend = pagR2(d.spend), cpc = Math.min(spend, pagR2(d.cpc_spend)), gen = pagR2(spend - cpc), sales = pagR2(d.ad_sales);
   const be = has && before > 0.005 ? x2(sold / before) : null, tg = be !== null && T !== null && before - T * K > 0.005 ? x2(sold / (before - T * K)) : null;
@@ -35747,13 +35791,13 @@ function pagDayRow(d, c) {
   const keep = before === null ? null : pagR2(before - refunds - cost);
   let group, head;
   if (before === null) { group = 'nocost'; head = 'Cost missing'; }
-  else if (gone) { group = roas === null ? 'free' : 'below'; head = 'Refunded, never bought'; }
-  else if (before <= 0) { group = 'below'; head = 'Loses before any advert'; }
+  else if (before <= 0) { group = 'below'; head = deadU >= K ? 'Bought, then cancelled' : 'Loses before any advert'; }
   else if (roas === null) { group = 'free'; head = 'Sold without ad spend'; }
   else if (roas < be) { group = 'below'; head = 'Below break-even'; }
   else if (T !== null && (tg === null || roas < tg)) { group = 'mid'; head = 'Above break-even'; }
   else { group = 'good'; head = T !== null ? 'At or above target' : 'Above break-even'; }
-  return { group, head, live: !!c, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, void_units: voided, before, sales: has ? pagR2(sold) : gone ? 0 : null, fees: has ? pagR2(fee) : gone ? 0 : null, ali: has ? pagR2(ali) : gone ? 0 : null,
+  return { group, head, live: !!c, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, before, sales: has ? pagR2(sold) : null, fees: has ? pagR2(fee) : null, ali: has ? pagR2(ali) : null,
+    out_units: Math.round(pagN(d.out_units)), dead_units: deadU, dead_cost: pagR2(deadC), repl_n: Math.round(pagN(d.repl_n)), repl_cost: pagR2(d.repl_cost),
     known_units: K, nocost_units: none, cost_real: K - est, cost_est: est, fee_real: has ? feeReal : 0, fee_est: has ? feeEst : 0,
     spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
     breakeven: be, target: tg, target_gbp: T, p0, sell: S, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / ((pagN(c.cpc_spend) + pagN(c.gen_fee)) * PAGD_VAT)) : null };
@@ -35762,20 +35806,22 @@ function pagDayRow(d, c) {
    its VAT, the ads on listings that sold nothing included (idle). left = profit before ads of what sold - refunds - every ad's
    cost with its VAT. Break-even = the ROAS at which the ad sales, in the mix they sold in, earn before ads just what the ads
    cost. An item sold with no cost on record anywhere: its ads count, its profit is not known and is counted, never guessed.
-   firm = how much of it stands on figures that exist: items on the cost really paid, items not bought yet (last price paid),
-   orders on eBay's own fee, orders whose fee eBay has not posted yet. */
+   firm = how much of it stands on figures that exist: items on the cost really paid, items bought with the cost not typed yet
+   (last price paid), orders on eBay's own fee, orders whose fee eBay has not posted yet; and inside the cost, what went on
+   replacements and on orders cancelled after they were bought. */
 function pagDaySum(rows, idle) {
   const n = { sold: 0, below: 0, mid: 0, good: 0, free: 0, nocost: 0 };
   let units = 0, orders = 0, spend = pagN(idle && idle.spend), sales = pagN(idle && idle.ad_sales), known = 0, earn = 0, earnT = 0, hasT = false, before = 0, refunds = 0, ncUnits = 0, sold = 0, fees = 0, ali = 0, tgt = 0, cpc = pagN(idle && idle.cpc_spend), idleSpend = pagN(idle && idle.spend);
-  const firm = { cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, void_units: 0 };
+  const firm = { cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, dead_units: 0, dead_cost: 0, repl_n: 0, repl_cost: 0 };
   for (const r of (rows || [])) {
-    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales; cpc += r.cpc_spend; ncUnits += pagN(r.nocost_units); firm.void_units += pagN(r.void_units);
+    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales; cpc += r.cpc_spend; ncUnits += pagN(r.nocost_units);
     if (r.before === null || r.before === undefined) continue;
-    for (const k of ['cost_real', 'cost_est', 'fee_real', 'fee_est']) firm[k] += pagN(r[k]);
+    for (const k of Object.keys(firm)) firm[k] += pagN(r[k]);
     before += r.before; refunds += r.refunds; known += r.ad_sales; sold += pagN(r.sales); fees += pagN(r.fees); ali += pagN(r.ali); tgt += pagN(r.known_units) * (r.target_gbp || 0);
     const share = r.sell > 0 ? r.ad_sales / r.sell : 0;
     earn += share * r.p0; earnT += share * (r.p0 - (r.target_gbp || 0)); if (r.target_gbp) hasT = true;
   }
+  firm.dead_cost = pagR2(firm.dead_cost); firm.repl_cost = pagR2(firm.repl_cost);
   const x2 = v => Math.round(v * 100) / 100, cost = pagR2(spend * PAGD_VAT);
   const be = known > 0.005 && earn > 0.005 ? x2(known / earn) : null, roas = cost > 0.005 ? x2(sales / cost) : null;
   const tg = be !== null && hasT && earnT > 0.005 ? x2(known / earnT) : null;
@@ -35789,6 +35835,15 @@ function pagDaySum(rows, idle) {
     tone: roas === null ? 'none' : be === null ? (sales <= 0.005 || (known > 0.005 && earn <= 0.005) ? 'bad' : 'none') : roas < be ? 'bad' : (hasT && (tg === null || roas < tg)) ? 'warn' : 'ok',
     before: pagR2(before), refunds: pagR2(refunds), left: pagR2(B - Rf - cost), nocost_units: ncUnits, pic, firm,
     idle_spend: pagR2(idle && idle.spend), idle_listings: Math.round(pagN(idle && idle.listings)) };
+}
+/* the orders that were not processed, of every listing of the days: how many items, and why */
+function pagOutSum(list) {
+  const t = { units: 0, orders: 0, why: {}, repl_wait: 0 };
+  for (const r of (list || [])) {
+    t.units += pagN(r.out_units); t.orders += pagN(r.out_orders); t.repl_wait += pagN(r.repl_wait);
+    for (const k of PAGD_OUT) { const n = pagN((r.out || {})[k]); if (n) t.why[k] = (t.why[k] || 0) + n; }
+  }
+  return t;
 }
 const PAGD_SORTS = {
   worst: (a, b) => (a.keep === null) - (b.keep === null) || pagN(a.keep) - pagN(b.keep) || b.units - a.units,
@@ -35898,32 +35953,46 @@ function pagOut(row, B) {
    "pick the paid cost; no gap in this data"): every order of the UK days, with what the buyer paid, the fee eBay charged on
    it and the AliExpress cost typed when it was bought (orderCostsFast carries that cell here every two minutes). The ad side
    is the grain the Overview's six tiles read (today from the running ad sample, finished days from eBay's report).
-   An order not bought yet, or whose fee eBay has not posted, is filled from that same item's other orders of the 30 days
+   ONLY PROCESSED ORDERS bring figures in (pagOrderState reads the order and its row's colour); the rest are counted by reason.
+   A replacement's cost is added to its order's (orders.cost holds one cost only, whichever tab was read last). A bought order
+   whose cost is not typed, or whose fee eBay has not posted, is filled from that same item's other orders of the 30 days
    before (its own option first) and counted as such by pagOrdersRow. One read for every account. */
 async function pagSoldDays(ctx, w) {
   const env = ctx.env;
   const load = async () => {
     await ensureAdtoolPhase1Schema(env);
     const fromIso = ukDayStartIsoFor(w.from), toIso = ukDayStartIsoFor(adtAddDays(w.to, 1)), none = { results: [] };
-    const ordersQ = env.DB.prepare("SELECT account, item_id, qty, sold, cost, ebay_fees AS fees, refunded, COALESCE(ali_order, '') AS ali_order, COALESCE(variation, '') AS v FROM orders " +
-      "WHERE created_at >= ?1 AND created_at < ?2 AND COALESCE(status, '') <> 'CANCELLED'").bind(fromIso, toIso).all();
+    const ordersQ = env.DB.prepare("SELECT order_id, account, item_id, qty, sold, cost, ebay_fees AS fees, refunded, status, cancel_state, COALESCE(ali_order, '') AS ali_order, COALESCE(variation, '') AS v FROM orders " +
+      "WHERE created_at >= ?1 AND created_at < ?2 AND COALESCE(status, '') <> 'NOT_FOUND'").bind(fromIso, toIso).all();
+    const replQ = env.DB.prepare("SELECT DISTINCT order_id FROM order_book_rows WHERE day >= ?1 AND title LIKE 'REPLACEMENT ORDER%'").bind(w.from).all();
+    const askQ = env.DB.prepare("SELECT order_id, payload_json FROM cases WHERE kind = 'CANCEL' AND status NOT LIKE '%CLOSED%' AND status NOT LIKE '%COMPLETE%' ORDER BY opened_at DESC LIMIT 200").all().catch(() => none);
     const daysQ = env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
       'ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
       'FROM ' + adtDaySrc(w, ukDate(''), utcDate()) + ' d LEFT JOIN adtool_listings l ON l.item_id = d.item_id LEFT JOIN items_api i ON i.item_id = d.item_id ' +
       'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0 OR SUM(d.attr_revenue) > 0').bind(w.from, w.to).all();
-    const got = await Promise.all([ordersQ, daysQ]);
-    const byItem = {}, acctOf = {}, adOf = {};
+    const got = await Promise.all([ordersQ, daysQ, replQ, askQ]);
+    const byItem = {}, acctOf = {}, adOf = {}, asked = {}, again = {}, bookOf = {}, look = [], books = [];
     let fS = 0, fF = 0;
+    for (const r of (got[2].results || [])) again[String(r.order_id)] = 1;
+    for (const c of (got[3].results || [])) { let pl = {}; try { pl = JSON.parse(c.payload_json || '{}'); } catch (e) { pl = {}; } const id = String(c.order_id || pl.legacyOrderId || ''); if (id) asked[id] = 1; }
+    /* the sheet's own rows, only of the orders that need them: no AliExpress number or no cost on them, or a replacement made */
+    for (const o of (got[0].results || [])) { const id = String(o.order_id); if (again[id] || !opAliDigits(o.ali_order) || !(pagN(o.cost) > 0)) look.push(id); }
+    for (let i = 0; i < look.length; i += 80) {
+      const ids = look.slice(i, i + 80);
+      books.push(env.DB.prepare('SELECT order_id, workbook_id, tab, title, cost, ali_order, cancelled, mark FROM order_book_rows WHERE order_id IN (' + ids.map((x, n) => '?' + (n + 1)).join(',') + ') ORDER BY day, row_no').bind(...ids).all());
+    }
+    for (const rs of await Promise.all(books)) for (const r of (rs.results || [])) (bookOf[String(r.order_id)] = bookOf[String(r.order_id)] || []).push(r);
     for (const o of (got[0].results || [])) {
-      const id = String(o.item_id || '');
-      (byItem[id] = byItem[id] || []).push({ qty: o.qty, sold: o.sold, cost: o.cost, fees: o.fees, refunded: o.refunded, bought: !!String(o.ali_order || '').trim(), v: String(o.v || '') });
+      const id = String(o.item_id || ''), oid = String(o.order_id), bk = pagBookFold(bookOf[oid], opCostNum, opAliDigits), own = bk.own;
+      const st = pagOrderState({ status: o.status, cancel_state: o.cancel_state, sold: o.sold, cost: o.cost, fees: o.fees, refunded: o.refunded, ali: opAliDigits(o.ali_order) }, own, !!asked[oid] || String(o.cancel_state || '') === 'IN_PROGRESS');
+      (byItem[id] = byItem[id] || []).push({ qty: o.qty, sold: o.sold, cost: own && own.cost > 0 ? own.cost : o.cost, fees: o.fees, refunded: o.refunded, v: String(o.v || ''), out: st.out, dead: st.dead, repl_cost: bk.repl_cost, repl_n: bk.repl_n, repl_wait: bk.repl_wait });
       if (!acctOf[id]) acctOf[id] = String(o.account || '');
-      if (pagN(o.fees) > 0 && pagN(o.sold) > 0) { fS += pagN(o.sold); fF += pagN(o.fees); }
+      if (!st.out && !st.dead && pagN(o.fees) > 0 && pagN(o.sold) > 0) { fS += pagN(o.sold); fF += pagN(o.fees); }
     }
     for (const r of (got[1].results || [])) adOf[String(r.item_id || '')] = r;
     /* what the same items really cost, and the fee share eBay really took, on their other orders: only for an item that
        has an order waiting for one of the two */
-    const need = Object.keys(byItem).filter(id => id && byItem[id].some(x => !(pagN(x.cost) > 0) || !(pagN(x.fees) > 0)));
+    const need = Object.keys(byItem).filter(id => id && byItem[id].some(x => !x.out && (!(pagN(x.cost) > 0) || (!x.dead && !(pagN(x.fees) > 0)))));
     const lost = Object.keys(byItem).filter(id => id && !adOf[id]);
     const since = new Date(Date.parse(fromIso) - 30 * 86400000).toISOString(), parts = [], metas = [];
     for (let i = 0; i < need.length; i += 80) {
@@ -35954,7 +36023,7 @@ async function pagSoldDays(ctx, w) {
     for (const id of Object.keys(adOf)) if (!seen[id] && (pagN(adOf[id].spend) > 0 || pagN(adOf[id].ad_sales) > 0)) one(id);
     return { at: new Date().toISOString(), rows };
   };
-  const key = 'pag:sold:v4:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  const key = 'pag:sold:v5:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
 }
@@ -54920,16 +54989,17 @@ const ROUTES = {
       if (!pagCanSee(ctx.user)) throw new AuthError('auth');
       const w = adtPeriodOr(p, ukDate(''), 'today');
       const got = await Promise.all([pagSoldDays(ctx, w), pagRows(ctx, false, 86400000)]);
-      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, cpc_spend: 0, ad_sales: 0, listings: 0 }, sold = [];
+      const D = got[0], B = got[1], acct = String((p && p.account) || '').trim(), accounts = {}, idle = { spend: 0, cpc_spend: 0, ad_sales: 0, listings: 0 }, sold = [], mine = [];
       for (const r of D.rows) {
         if (pagLeftOut(r.account)) continue;
         if (r.account) accounts[r.account] = 1;
         if (acct && String(r.account || '') !== acct) continue;
-        if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.cpc_spend += pagN(r.cpc_spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
+        mine.push(r);
+        if (!(pagN(r.units) > 0)) { if (!(pagN(r.spend) > 0 || pagN(r.ad_sales) > 0)) continue; idle.spend += pagN(r.spend); idle.cpc_spend += pagN(r.cpc_spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
         const c = B.rows[String(r.item_id)] || null;
         sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || (c && c.account) || ''), title: String(r.title || (c && c.title) || ''), image: String(r.image || (c && c.image) || '') }, pagDayRow(r, c)));
       }
-      const summary = pagDaySum(sold, idle);
+      const summary = pagDaySum(sold, idle); summary.out = pagOutSum(mine);
       const group = String((p && p.group) || ''), q = String((p && p.q) || '').trim().toLowerCase().slice(0, 60);
       const picked = sold.filter(r => (PAGD_GROUPS.indexOf(group) < 0 || r.group === group) && (!q || r.title.toLowerCase().indexOf(q) >= 0 || r.item_id.indexOf(q) >= 0))
         .sort(PAGD_SORTS[String((p && p.sort) || '')] || PAGD_SORTS.worst);
