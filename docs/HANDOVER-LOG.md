@@ -4593,3 +4593,7 @@ with me on a central management overlook".
   links carry `data-ael=""` so the live AliExpress price is not printed under every picture (it stays on the Product step).
 - **11:25 UTC:** the page's list of Engine actions (`src/shell.html`) lacked `lsPicFile`, so the download button answered
   "unknown action" on the live screen; added. A new Engine action is not reachable from a page until it stands in that list.
+- **11:35 UTC, the download on the live page:** the supplier's server hands out WebP unless JPEG is asked for by name, and the
+  cache between keeps one answer for an address; `lsPicFile` asks under `?f=jpg` with `accept: image/jpeg,image/png`. The page
+  fetches three at a time: six pictures in 9 s, saved as `<title> 01 main.jpg` to `06`. One fresh write with the new brief:
+  142 s, $0.55, 8 ideas (145 s and $0.55 before): the writing itself is no faster, the picture and comparing jobs are gone.
