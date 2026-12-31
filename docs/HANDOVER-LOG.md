@@ -4571,3 +4571,20 @@ with me on a central management overlook".
   Other pages of the portal still name Claude; only the studio was asked.
 - **Page:** the "Left out, and why" card is not drawn; the supplier's stated properties hide the origin line on old files too.
 - **Checks:** `speed-test` 35, `pics-test` 31, `team-test` 42, `view-smoke` 21 in both views.
+
+## 2026-12-31 12:30 UTC · WINDOWS · Listing studio: the Pictures step cut to three parts; building and comparing ended (owner, 31 Dec)
+
+- **Owner**, after the figures (232 pictures tried by the portal, 61 kept, $21.57): keep the gallery and "What a full gallery
+  shows", for show only, about ten pictures and never over fifteen, with a download under them; keep the picture ideas for the
+  team and present them better; end "Build a picture", the comparator against other sellers and "All pictures"; say where each
+  picture lies on the supplier's link; once a listing is live delete its pictures from the archive.
+- **Engine:** `LS_BUILD = { on: false }` puts `lsPicJob`, `lsCmpJob`, `lsAutoPics`, `lsAutoPicTick` and `lsMake` to sleep (the code
+  stays, the tests wake it). `lsPicCheck` gets no comparison rows. `lsPrompt`: 8 to 10 pictures in `order`, no per-photo `same`,
+  `plan` = 6 to 8 ideas for the team with how to make each. The writer is shown 16 photos (`LS_PIC_SEE`), the first gallery
+  holds 10 (`LS_PIC_ON`), a person's 15 (`LS_PIC_TOP`). New: `lsPicFile` (one picture of the file as bytes, only a picture that
+  belongs to it) and `lsPicSweep` in `lsTick` (deletes the `ls:pic:` bytes of live listings, 40 a turn). No DDL change.
+- **Page:** `pics(F)` draws three cards (gallery with "where it lies" links, Download, Copy links; the five focus points with a
+  spare supplier picture pointed to; "Picture ideas for the team" with Copy) and the video plan. The Team tab's picture switch
+  and the Picture library tab are off the page. The stored library and its table are untouched.
+- **PC program 2.2:** lanes `read,write,write,write`; old `pic-` work folders are cleared at start.
+- **Checks:** `speed-test` 55, `pics-test` 31 (with the building woken), `team-test` 42, `view-smoke` in both views.
