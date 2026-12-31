@@ -35257,7 +35257,10 @@ function prJudge(x) {
   const huntAli = n(x.hunt_cost), linkAli = n(x.link_cost);
   const sane = (c) => c > 0 && (!(price > 0) || c <= price * 0.7);
   let ali = 0, aliSrc = '';
-  if (sheetAli > 0) { ali = sheetAli; aliSrc = 'sheet'; }
+  /* paid_first (owner, 31 Dec 2026, for the profit-after-ads readings only): "pick the paid cost". What the last 30 days'
+     orders really cost comes before the Main Sheet's one cell, which stood 2.3% above what was paid (25,034 against 24,477) */
+  if (x.paid_first && paidAli > 0) { ali = paidAli; aliSrc = 'orders'; }
+  else if (sheetAli > 0) { ali = sheetAli; aliSrc = 'sheet'; }
   else if (paidAli > 0) { ali = paidAli; aliSrc = 'orders'; }
   else if (paidAliLong > 0) { ali = paidAliLong; aliSrc = 'orders 180d'; }
   else if (sane(huntAli)) { ali = huntAli; aliSrc = 'hunt'; }
@@ -35669,50 +35672,101 @@ function pagSort(a, b) {
   return (am - bm) || (bu - au);
 }
 /* PROFIT-BASED ROAS OF THE LISTINGS THAT SOLD (owner, 31 Dec 2026): "every listing that sold that day, its own ROAS that
-   day, and what that is worth by its profitability". One listing over the days asked for. d = the days' own figures (units,
-   orders, revenue, spend, cpc_spend, ad_sales, ad_units); c = the same listing's calculator row (pagCompute), null when it
-   is not live. Break-even and target are the 30 Dec ROAS box's: price paid / profit before ads, and the same with the target
-   taken off first.
+   day, and what that is worth by its profitability". One listing over the days asked for.
+   REAL ORDERS, NOT AVERAGES (owner, 31 Dec, third word: "pick the paid cost; no discrepancy, no gap in this data"): every
+   order of the days stands on its OWN figures: what the buyer paid, the fee eBay really charged on it, and the AliExpress cost
+   typed in the order book when it was bought. Profit before ads = 0.8 x (sold - eBay fee - cost), the company calculator's law,
+   order by order. Only what does not exist yet is filled, and it is counted, never hidden:
+     - an order not bought yet takes the last price paid for that same item (its own option first), cost_est;
+     - an order whose fee eBay has not posted yet (posted within the hour) takes that listing's own fee share, fee_est;
+     - an order with no paid cost on record anywhere is `open`: it takes the calculator's cost if there is one, else its
+       profit is not known and is counted in nocost_units, never guessed.
+   Break-even = the sales of the days / their profit before ads; target = the same with the calculator's target taken off.
    THE TRUE NUMBER (owner, 31 Dec, second word: "£1 of ad fee is not £1, it is £1.20; add it, then divide by the total"): every
    ad figure here is eBay's fee WITH its 20% VAT, click ads and General alike, taken off in FULL (PAGD_VAT). The calculator
    and Sales analysis claim that VAT back, so profit reads lower here than there, on his word.
-   Refunds: d.refunds = refunds on orders we had bought, taken off in full; d.void_units = items refunded in full and never
-   bought from the supplier: no sale and no cost, so they earn nothing and nothing more is taken off. */
+   Refunds: refunds on orders we had bought, taken off in full; void_units = items refunded in full and never bought from the
+   supplier: no sale and no cost, so they earn nothing and nothing more is taken off. */
 const PAGD_VAT = 1.2;
+const PAGD_FEE_SHARE = 0.17;   /* the last fallback for a fee eBay has not posted: the fleet's own share stands in before it */
 const PAGD_GROUPS = ['below', 'mid', 'good', 'free', 'nocost'];
+/* one listing's orders of the days -> its real money. list: [{ qty, sold, cost, fees, refunded, bought, v }] (cost and fees
+   are 0 until they exist; bought = an AliExpress order number is on it; v = the option sold). est: { by: { option: cost a
+   unit }, any: cost a unit, fee: fee share } = what that same item's other orders really cost in the weeks around. */
+function pagOrdersRow(list, est) {
+  est = est || {};
+  const o = { units: 0, orders: 0, revenue: 0, void_units: 0, known_units: 0, sales: 0, fees: 0, ali: 0, refunds: 0, cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, open: [] };
+  let fS = 0, fF = 0;
+  for (const x of (list || [])) { if (pagN(x.fees) > 0 && pagN(x.sold) > 0) { fS += pagN(x.sold); fF += pagN(x.fees); } }
+  const share = fS > 0 ? fF / fS : pagN(est.fee) > 0 ? pagN(est.fee) : PAGD_FEE_SHARE;
+  for (const x of (list || [])) {
+    const q = Math.max(1, Math.round(pagN(x.qty))), s = pagN(x.sold), paid = pagN(x.cost), fr = pagN(x.fees), rf = pagN(x.refunded);
+    o.units += q; o.orders++; o.revenue += s;
+    if (!(paid > 0) && !x.bought && rf > 0 && rf >= s - fr - 0.05) { o.void_units += q; continue; }
+    const f = fr > 0 ? fr : s * share, fe = fr > 0 ? 0 : 1;
+    let k = paid;
+    if (!(k > 0)) {
+      const u = est.by && pagN(est.by[String(x.v || '')]) > 0 ? pagN(est.by[String(x.v || '')]) : pagN(est.any);
+      if (!(u > 0)) { o.open.push([q, pagR2(s), pagR2(f), pagR2(rf), fe]); continue; }
+      k = u * q; o.cost_est += q;
+    } else o.cost_real += q;
+    o.known_units += q; o.sales += s; o.fees += f; o.ali += k; o.refunds += rf;
+    if (fe) o.fee_est++; else o.fee_real++;
+  }
+  for (const k of ['revenue', 'sales', 'fees', 'ali', 'refunds']) o[k] = pagR2(o[k]);
+  return o;
+}
+/* d = pagOrdersRow's answer with the days' ad figures beside it (spend, cpc_spend, ad_sales, ad_units); c = the same
+   listing's calculator row (pagCompute), null when it is not live: it gives the target, the 30-day ROAS and the cost of an
+   `open` order, nothing else. */
 function pagDayRow(d, c) {
   d = d || {};
-  const S = c ? pagR2(pagN(c.paid) > 0 ? c.paid : c.price) : 0;
-  const has = !!c && pagN(c.ali) > 0 && c.p0 !== null && c.p0 !== undefined && isFinite(Number(c.p0)) && S > 0;
-  const p0 = has ? pagR2(c.p0) : null;
-  const T = has && c.target !== null && c.target !== undefined && Number(c.target) > 0 ? pagR2(c.target) : null;
-  const spend = pagR2(d.spend), cpc = Math.min(spend, pagR2(d.cpc_spend)), gen = pagR2(spend - cpc), sales = pagR2(d.ad_sales), units = Math.round(pagN(d.units));
   const x2 = v => Math.round(v * 100) / 100;
-  const be = has && p0 > 0 ? x2(S / p0) : null, tg = be !== null && T !== null && p0 - T > 0.005 ? x2(S / (p0 - T)) : null;
-  const cost = pagR2(spend * PAGD_VAT), refunds = pagR2(d.refunds);
+  const units = Math.round(pagN(d.units)), voided = Math.min(units, Math.round(pagN(d.void_units))), cAli = c ? pagN(c.ali) : 0;
+  let K = Math.round(pagN(d.known_units)), sold = pagN(d.sales), fee = pagN(d.fees), ali = pagN(d.ali), back = pagN(d.refunds), est = Math.round(pagN(d.cost_est)), none = 0, feeEst = Math.round(pagN(d.fee_est)), feeReal = Math.round(pagN(d.fee_real));
+  for (const o of (d.open || [])) {
+    const q = Math.max(1, Math.round(pagN(o[0])));
+    if (!(cAli > 0)) { none += q; continue; }
+    K += q; est += q; sold += pagN(o[1]); fee += pagN(o[2]); ali += cAli * q; back += pagN(o[3]); if (o[4]) feeEst++; else feeReal++;
+  }
+  /* gone: everything it sold was refunded before it was bought, so there was no sale and no cost */
+  const has = K > 0, gone = !has && none === 0 && units > 0 && voided >= units;
+  const before = has ? pagR2(0.8 * (sold - fee - ali)) : gone ? 0 : null;
+  const S = has ? x2(sold / K) : null, p0 = has ? x2(before / K) : gone ? 0 : null;
+  const T = has && c && c.target !== null && c.target !== undefined && Number(c.target) > 0 ? pagR2(c.target) : null;
+  const spend = pagR2(d.spend), cpc = Math.min(spend, pagR2(d.cpc_spend)), gen = pagR2(spend - cpc), sales = pagR2(d.ad_sales);
+  const be = has && before > 0.005 ? x2(sold / before) : null, tg = be !== null && T !== null && before - T * K > 0.005 ? x2(sold / (before - T * K)) : null;
+  const cost = pagR2(spend * PAGD_VAT), refunds = before === null ? 0 : pagR2(back);
   const roas = cost > 0.005 ? x2(sales / cost) : null;
-  const voided = Math.min(units, Math.round(pagN(d.void_units))), before = has ? pagR2((units - voided) * p0) : null, keep = has ? pagR2(before - refunds - cost) : null;
+  const keep = before === null ? null : pagR2(before - refunds - cost);
   let group, head;
-  if (!has) { group = 'nocost'; head = c ? 'Cost missing' : 'Not live now'; }
-  else if (p0 <= 0) { group = 'below'; head = 'Loses before any advert'; }
+  if (before === null) { group = 'nocost'; head = 'Cost missing'; }
+  else if (gone) { group = roas === null ? 'free' : 'below'; head = 'Refunded, never bought'; }
+  else if (before <= 0) { group = 'below'; head = 'Loses before any advert'; }
   else if (roas === null) { group = 'free'; head = 'Sold without ad spend'; }
   else if (roas < be) { group = 'below'; head = 'Below break-even'; }
   else if (T !== null && (tg === null || roas < tg)) { group = 'mid'; head = 'Above break-even'; }
   else { group = 'good'; head = T !== null ? 'At or above target' : 'Above break-even'; }
-  return { group, head, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, void_units: voided, before, sales: has ? pagR2((units - voided) * S) : null, fees: has ? pagR2((units - voided) * pagN(c.deduct)) : null, ali: has ? pagR2((units - voided) * pagN(c.ali)) : null, spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
-    breakeven: be, target: tg, target_gbp: T, p0, sell: S || null, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / ((pagN(c.cpc_spend) + pagN(c.gen_fee)) * PAGD_VAT)) : null };
+  return { group, head, live: !!c, units, orders: Math.round(pagN(d.orders)), revenue: pagR2(d.revenue), refunds, void_units: voided, before, sales: has ? pagR2(sold) : gone ? 0 : null, fees: has ? pagR2(fee) : gone ? 0 : null, ali: has ? pagR2(ali) : gone ? 0 : null,
+    known_units: K, nocost_units: none, cost_real: K - est, cost_est: est, fee_real: has ? feeReal : 0, fee_est: has ? feeEst : 0,
+    spend, ad_cost: cost, cpc_spend: cpc, gen_fee: gen, ad_sales: sales, ad_units: Math.round(pagN(d.ad_units)), roas,
+    breakeven: be, target: tg, target_gbp: T, p0, sell: S, keep, roas30: c && pagN(c.cpc_spend) + pagN(c.gen_fee) > 0.005 ? x2((pagN(c.cpc_sales) + pagN(c.gen_sales)) / ((pagN(c.cpc_spend) + pagN(c.gen_fee)) * PAGD_VAT)) : null };
 }
 /* The box: ONE true ROAS and ONE true profit for the days, everything inside. ROAS = every ad sale / every ad's cost with
    its VAT, the ads on listings that sold nothing included (idle). left = profit before ads of what sold - refunds - every ad's
    cost with its VAT. Break-even = the ROAS at which the ad sales, in the mix they sold in, earn before ads just what the ads
-   cost. A sold listing with no cost on record: its ads count, its profit is not known and is counted, never guessed. */
+   cost. An item sold with no cost on record anywhere: its ads count, its profit is not known and is counted, never guessed.
+   firm = how much of it stands on figures that exist: items on the cost really paid, items not bought yet (last price paid),
+   orders on eBay's own fee, orders whose fee eBay has not posted yet. */
 function pagDaySum(rows, idle) {
   const n = { sold: 0, below: 0, mid: 0, good: 0, free: 0, nocost: 0 };
   let units = 0, orders = 0, spend = pagN(idle && idle.spend), sales = pagN(idle && idle.ad_sales), known = 0, earn = 0, earnT = 0, hasT = false, before = 0, refunds = 0, ncUnits = 0, sold = 0, fees = 0, ali = 0, tgt = 0, cpc = pagN(idle && idle.cpc_spend), idleSpend = pagN(idle && idle.spend);
+  const firm = { cost_real: 0, cost_est: 0, fee_real: 0, fee_est: 0, void_units: 0 };
   for (const r of (rows || [])) {
-    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales; cpc += r.cpc_spend;
-    if (r.group === 'nocost') { ncUnits += r.units; continue; }
-    before += r.before; refunds += r.refunds; known += r.ad_sales; sold += r.sales; fees += r.fees; ali += r.ali; tgt += r.units * (r.target_gbp || 0);
+    n.sold++; n[r.group]++; units += r.units; orders += r.orders; spend += r.spend; sales += r.ad_sales; cpc += r.cpc_spend; ncUnits += pagN(r.nocost_units); firm.void_units += pagN(r.void_units);
+    if (r.before === null || r.before === undefined) continue;
+    for (const k of ['cost_real', 'cost_est', 'fee_real', 'fee_est']) firm[k] += pagN(r[k]);
+    before += r.before; refunds += r.refunds; known += r.ad_sales; sold += pagN(r.sales); fees += pagN(r.fees); ali += pagN(r.ali); tgt += pagN(r.known_units) * (r.target_gbp || 0);
     const share = r.sell > 0 ? r.ad_sales / r.sell : 0;
     earn += share * r.p0; earnT += share * (r.p0 - (r.target_gbp || 0)); if (r.target_gbp) hasT = true;
   }
@@ -35727,7 +35781,7 @@ function pagDaySum(rows, idle) {
   const pic = { items: K, sales: sl, fees: fe, ali: al, hmrc: pagR2(sl - fe - al - B), cpc: cp, gen: pagR2(ads - cp), idle_cost: pagR2(idleSpend * PAGD_VAT), per };
   return { counts: n, units, orders, ads: pagR2(spend), ads_vat: pagR2(cost - pagR2(spend)), ad_cost: cost, ad_sales: pagR2(sales), roas, breakeven: be, target: tg,
     tone: roas === null ? 'none' : be === null ? (sales <= 0.005 || (known > 0.005 && earn <= 0.005) ? 'bad' : 'none') : roas < be ? 'bad' : (hasT && (tg === null || roas < tg)) ? 'warn' : 'ok',
-    before: pagR2(before), refunds: pagR2(refunds), left: pagR2(B - Rf - cost), nocost_units: ncUnits, pic,
+    before: pagR2(before), refunds: pagR2(refunds), left: pagR2(B - Rf - cost), nocost_units: ncUnits, pic, firm,
     idle_spend: pagR2(idle && idle.spend), idle_listings: Math.round(pagN(idle && idle.listings)) };
 }
 const PAGD_SORTS = {
@@ -35742,7 +35796,7 @@ function pagDayWords(ymd) { const s = String(ymd || ''); return /^\d{4}-\d\d-\d\
    and the ad report over the same 30 days, and where each ad sits. Kept 4 minutes per isolate and 8 in KV. */
 async function pagCompute(ctx) {
   const env = ctx.env, DB = env.DB, n = pagN;
-  const board = await ROUTES.priceRevisionBoard.fn({}, Object.assign({}, ctx, { user: { role: 'Management', email: '', super: false } }));
+  const board = await ROUTES.priceRevisionBoard.fn({}, Object.assign({}, ctx, { user: { role: 'Management', email: '', super: false }, pagPaid: true }));
   const today = ukDate(''), yday = adtAddDays(today, -1);
   let to = yday;
   try { const r = await DB.prepare('SELECT MAX(date) AS d FROM ads_daily WHERE date <= ?1').bind(yday).first(); if (r && /^\d{4}-\d\d-\d\d$/.test(String(r.d || '')) && String(r.d) < yday) to = String(r.d); } catch (e) { /* yesterday stands */ }
@@ -35797,7 +35851,7 @@ async function pagCompute(ctx) {
 const PAG_KEEP_MS = 480000, PAG_STORE_S = 90000;
 function pagKeepAlive(ctx, pr) { if (ctx.waitUntil) { try { ctx.waitUntil(pr.catch(() => {})); } catch (e) { /* it runs on anyway */ } } return pr; }
 async function pagRows(ctx, fresh, oldest) {
-  const key = 'pag:rows:v2', busy = 'pag:rows:busy', env = ctx.env;
+  const key = 'pag:rows:v3', busy = 'pag:rows:busy', env = ctx.env;
   const build = async () => {
     const data = await pagCompute(ctx), at = Date.now();
     HOTMEM.set(key, { v: data, at });
@@ -35834,27 +35888,67 @@ function pagOut(row, B) {
   const j = pagJudge(Object.assign({}, row, { span: 'the ' + B.days + ' days to ' + pagDayWords(B.to) }), { general_pct: ADTOOL_PPC.general_bid_pct, split: ADTOOL_PPC.price_split_gbp });
   return Object.assign({ item_id: row.item_id, account: row.account, title: row.title, image: row.image, band: row.band, band_rate: row.band_rate, where: row.where, from: B.from, to: B.to }, j);
 }
-/* the days' own figures for every listing that sold or spent, from the same grain the Overview's six tiles read (today from
-   the running ad sample and the order book, finished days from the day roll-up). One read for every account. */
+/* the days' own figures for every listing that sold or spent. THE SALES SIDE IS THE ORDER BOOK ITSELF (owner, 31 Dec 2026:
+   "pick the paid cost; no gap in this data"): every order of the UK days, with what the buyer paid, the fee eBay charged on
+   it and the AliExpress cost typed when it was bought (orderCostsFast carries that cell here every two minutes). The ad side
+   is the grain the Overview's six tiles read (today from the running ad sample, finished days from eBay's report).
+   An order not bought yet, or whose fee eBay has not posted, is filled from that same item's other orders of the 30 days
+   before (its own option first) and counted as such by pagOrdersRow. One read for every account. */
 async function pagSoldDays(ctx, w) {
   const env = ctx.env;
   const load = async () => {
     await ensureAdtoolPhase1Schema(env);
-    /* refunds come from the order book itself: the day roll-up leaves out the refund of any order whose AliExpress cost
-       was never typed (30 days to 30 Dec: 210.52 there against 664.65 in the refund ledger) */
-    const never = "(COALESCE(o.cost, 0) <= 0 AND COALESCE(o.ali_order, '') = '' AND o.refunded >= COALESCE(o.sold, 0) - COALESCE(o.ebay_fees, 0) - 0.05)";
-    const refundsQ = env.DB.prepare('SELECT a.item_id, ROUND(SUM(CASE WHEN ' + never + ' THEN 0 ELSE o.refunded END), 2) AS refunds, SUM(CASE WHEN ' + never + ' THEN a.qty ELSE 0 END) AS void_units ' +
-      "FROM adtool_orders a JOIN orders o ON o.order_id = a.order_id WHERE a.local_date >= ?1 AND a.local_date <= ?2 AND a.status <> 'CANCELLED' AND o.refunded > 0 GROUP BY a.item_id").bind(w.from, w.to).all();
+    const fromIso = ukDayStartIsoFor(w.from), toIso = ukDayStartIsoFor(adtAddDays(w.to, 1)), none = { results: [] };
+    const ordersQ = env.DB.prepare("SELECT account, item_id, qty, sold, cost, ebay_fees AS fees, refunded, COALESCE(ali_order, '') AS ali_order, COALESCE(variation, '') AS v FROM orders " +
+      "WHERE created_at >= ?1 AND created_at < ?2 AND COALESCE(status, '') <> 'CANCELLED'").bind(fromIso, toIso).all();
     const daysQ = env.DB.prepare("SELECT d.item_id, COALESCE(MAX(l.account), MAX(i.account), MAX(d.account)) AS account, COALESCE(MAX(i.title), MAX(l.title), '') AS title, COALESCE(MAX(i.image), '') AS image, " +
-      'SUM(d.units) AS units, SUM(d.orders) AS orders, ROUND(SUM(d.revenue), 2) AS revenue, ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
+      'ROUND(SUM(d.spend), 2) AS spend, ROUND(SUM(d.cpc_spend), 2) AS cpc_spend, SUM(d.attr_units) AS ad_units, ROUND(SUM(d.attr_revenue), 2) AS ad_sales ' +
       'FROM ' + adtDaySrc(w, ukDate(''), utcDate()) + ' d LEFT JOIN adtool_listings l ON l.item_id = d.item_id LEFT JOIN items_api i ON i.item_id = d.item_id ' +
       'WHERE d.day >= ?1 AND d.day <= ?2 GROUP BY d.item_id HAVING SUM(d.units) > 0 OR SUM(d.spend) > 0 OR SUM(d.attr_revenue) > 0').bind(w.from, w.to).all();
-    const got = await Promise.all([daysQ, refundsQ]), r = got[0], back = {};
-    for (const x of (got[1].results || [])) back[String(x.item_id)] = x;
-    for (const x of (r.results || [])) { const b = back[String(x.item_id)]; x.refunds = b ? pagN(b.refunds) : 0; x.void_units = b ? pagN(b.void_units) : 0; }
-    return { at: new Date().toISOString(), rows: r.results || [] };
+    const got = await Promise.all([ordersQ, daysQ]);
+    const byItem = {}, acctOf = {}, adOf = {};
+    let fS = 0, fF = 0;
+    for (const o of (got[0].results || [])) {
+      const id = String(o.item_id || '');
+      (byItem[id] = byItem[id] || []).push({ qty: o.qty, sold: o.sold, cost: o.cost, fees: o.fees, refunded: o.refunded, bought: !!String(o.ali_order || '').trim(), v: String(o.v || '') });
+      if (!acctOf[id]) acctOf[id] = String(o.account || '');
+      if (pagN(o.fees) > 0 && pagN(o.sold) > 0) { fS += pagN(o.sold); fF += pagN(o.fees); }
+    }
+    for (const r of (got[1].results || [])) adOf[String(r.item_id || '')] = r;
+    /* what the same items really cost, and the fee share eBay really took, on their other orders: only for an item that
+       has an order waiting for one of the two */
+    const need = Object.keys(byItem).filter(id => id && byItem[id].some(x => !(pagN(x.cost) > 0) || !(pagN(x.fees) > 0)));
+    const lost = Object.keys(byItem).filter(id => id && !adOf[id]);
+    const since = new Date(Date.parse(fromIso) - 30 * 86400000).toISOString(), parts = [], metas = [];
+    for (let i = 0; i < need.length; i += 80) {
+      const ids = need.slice(i, i + 80);
+      parts.push(env.DB.prepare("SELECT item_id, COALESCE(variation, '') AS v, SUM(CASE WHEN cost > 0 THEN cost ELSE 0 END) AS c, SUM(CASE WHEN cost > 0 THEN qty ELSE 0 END) AS u, " +
+        'SUM(CASE WHEN ebay_fees > 0 THEN ebay_fees ELSE 0 END) AS f, SUM(CASE WHEN ebay_fees > 0 THEN sold ELSE 0 END) AS fs FROM orders ' +
+        "WHERE created_at >= ?1 AND COALESCE(status, '') <> 'CANCELLED' AND qty > 0 AND item_id IN (" + ids.map((x, n) => '?' + (n + 2)).join(',') + ') GROUP BY item_id, v').bind(since, ...ids).all().catch(() => none));
+    }
+    for (let i = 0; i < lost.length; i += 90) {
+      const ids = lost.slice(i, i + 90);
+      metas.push(env.DB.prepare("SELECT item_id, account, COALESCE(title, '') AS title, COALESCE(image, '') AS image FROM items_api WHERE item_id IN (" + ids.map((x, n) => '?' + (n + 1)).join(',') + ')').bind(...ids).all().catch(() => none));
+    }
+    const more = await Promise.all([Promise.all(parts), Promise.all(metas)]), estOf = {}, metaOf = {};
+    for (const rs of more[0]) for (const r of (rs.results || [])) {
+      const e = estOf[String(r.item_id)] = estOf[String(r.item_id)] || { by: {}, c: 0, u: 0, f: 0, fs: 0 };
+      if (pagN(r.u) > 0) e.by[String(r.v || '')] = pagN(r.c) / pagN(r.u);
+      e.c += pagN(r.c); e.u += pagN(r.u); e.f += pagN(r.f); e.fs += pagN(r.fs);
+    }
+    for (const rs of more[1]) for (const r of (rs.results || [])) metaOf[String(r.item_id)] = r;
+    const fleet = fS > 0 ? fF / fS : 0, rows = [], seen = {};
+    const one = (id) => {
+      const a = adOf[id] || {}, m = metaOf[id] || {}, e = estOf[id] || null;
+      rows.push(Object.assign({ item_id: id, account: String(a.account || m.account || acctOf[id] || ''), title: String(a.title || m.title || ''), image: String(a.image || m.image || ''),
+        spend: pagN(a.spend), cpc_spend: pagN(a.cpc_spend), ad_units: pagN(a.ad_units), ad_sales: pagN(a.ad_sales) },
+        pagOrdersRow(byItem[id] || [], { by: e ? e.by : {}, any: e && e.u > 0 ? e.c / e.u : 0, fee: e && e.fs > 0 ? e.f / e.fs : fleet })));
+    };
+    for (const id of Object.keys(byItem)) { seen[id] = 1; one(id); }
+    for (const id of Object.keys(adOf)) if (!seen[id] && (pagN(adOf[id].spend) > 0 || pagN(adOf[id].ad_sales) > 0)) one(id);
+    return { at: new Date().toISOString(), rows };
   };
-  const key = 'pag:sold:v3:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
+  const key = 'pag:sold:v4:' + w.from + ':' + w.to, ttl = w.includes_today ? 120000 : 600000;
   if (ctx.fresh) { const v = await load(); HOTMEM.set(key, { v, at: Date.now() }); return v; }
   return pagKeepAlive(ctx, memo(key, ttl, () => portalKvMemo(env, key, ttl, load, ctx.waitUntil)));
 }
@@ -54825,7 +54919,8 @@ const ROUTES = {
         if (r.account) accounts[r.account] = 1;
         if (acct && String(r.account || '') !== acct) continue;
         if (!(pagN(r.units) > 0)) { idle.spend += pagN(r.spend); idle.cpc_spend += pagN(r.cpc_spend); idle.ad_sales += pagN(r.ad_sales); idle.listings++; continue; }
-        sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || ''), title: String(r.title || ''), image: String(r.image || '') }, pagDayRow(r, B.rows[String(r.item_id)] || null)));
+        const c = B.rows[String(r.item_id)] || null;
+        sold.push(Object.assign({ item_id: String(r.item_id), account: String(r.account || (c && c.account) || ''), title: String(r.title || (c && c.title) || ''), image: String(r.image || (c && c.image) || '') }, pagDayRow(r, c)));
       }
       const summary = pagDaySum(sold, idle);
       const group = String((p && p.group) || ''), q = String((p && p.q) || '').trim().toLowerCase().slice(0, 60);
@@ -54932,7 +55027,7 @@ const ROUTES = {
              I need the default-CPC calculation to act on". Every row on the board now also carries the
              reading that charges a flat advertising cost a unit; the three chains are dropped here, as
              the two always were, so the board's payload grows by numbers alone. */
-          ad_default: PR_VAR_AD_DEFAULT });
+          ad_default: PR_VAR_AD_DEFAULT, paid_first: !!ctx.pagPaid });
         delete j.n_chain; delete j.a_chain; delete j.d_chain;
         const h = hm[it.item_id] || null, d = lastDec[it.item_id] || null;
         const held = !!(d && d.verdict === 'keep' && String(d.at || '').slice(0, 10) >= dHold);

@@ -9,7 +9,7 @@ const i = src.indexOf(a), j = src.indexOf(b);
 if (i < 0 || j < 0) { console.log('FAIL: markers not found'); process.exit(1); }
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); };
-const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagDayRow, pagDaySum, PAGD_SORTS };')();
+const api = new Function(src.slice(i + a.length, j) + '\nreturn { pagJudge, pagCanSee, pagSort, PAG_GEN_KEEP, pagOrdersRow, pagDayRow, pagDaySum, PAGD_SORTS };')();
 const R = { general_pct: 10, split: 15 };
 const base = { price: 20, paid: 20, ali: 8, ali_source: 'sheet', target: 3, deduct: 4.5, span: 'the 30 days to 29 Dec', where: [] };
 const J = (x) => api.pagJudge(Object.assign({}, base, x), R);
@@ -101,56 +101,85 @@ for (const r of [six, three, band, bandThin, nc, lb, no, noCheap, early, gen, ge
   const t = [r.head, r.decision].concat(r.say).join(' ');
   ok(!/undefined|NaN|null|\u2212\u2212|-\u00a3|\u00a3-/.test(t), 'bad wording in ' + r.state + ': ' + t);
 }
-/* the listings that sold (owner, 31 Dec 2026): each on its own break-even, every ad with its 20% VAT */
-const cal = { price: 20, paid: 20, ali: 8, p0: 5, target: 3 };
-const D = (d, c) => api.pagDayRow(d, c === undefined ? cal : c);
-const one = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 12 });
+/* the listings that sold (owner, 31 Dec 2026): each on its own break-even, every ad with its 20% VAT, and every order on its
+   OWN figures: what the buyer paid, the fee eBay charged, the AliExpress cost typed when it was bought */
+const cal = { price: 20, paid: 20, ali: 8, target: 3 };
+const O = (x) => Object.assign({ qty: 1, sold: 20, cost: 8, fees: 5.75, refunded: 0, bought: true, v: '' }, x);   /* 0.8 x (20 - 5.75 - 8) = 5 */
+const D = (orders, ads, c, est) => api.pagDayRow(Object.assign({}, ads, api.pagOrdersRow(orders, est)), c === undefined ? cal : c);
+const one = D([O()], { spend: 1, cpc_spend: 1, ad_sales: 12 });
 ok(one.ad_cost === 1.2 && one.roas === 10, 'his example: £1 of ads is £1.20, so £12 of sales is a ROAS of 10: ' + JSON.stringify(one));
-const under = D({ units: 1, orders: 1, revenue: 20, spend: 5, cpc_spend: 5, ad_sales: 20, ad_units: 1 });
-ok(under.breakeven === 4 && under.target === 10 && under.roas === 3.33 && under.group === 'below' && under.keep === -1, 'one £20 sale on £5 of clicks costs £6 and loses £1: ' + JSON.stringify(under));
-const even = D({ units: 1, spend: 4.1666667, cpc_spend: 4.1666667, ad_sales: 20 });
+const under = D([O()], { spend: 5, cpc_spend: 5, ad_sales: 20, ad_units: 1 });
+ok(under.breakeven === 4 && under.target === 10 && under.roas === 3.33 && under.group === 'below' && under.keep === -1 && under.p0 === 5 && under.sell === 20, 'one £20 sale on £5 of clicks costs £6 and loses £1: ' + JSON.stringify(under));
+const even = D([O()], { spend: 4.1666667, cpc_spend: 4.1666667, ad_sales: 20 });
 ok(even.roas === 4 && even.keep === 0, 'at break-even ROAS nothing is left and nothing is lost');
-const midd = D({ units: 1, spend: 3, cpc_spend: 3, ad_sales: 20 }), goodd = D({ units: 1, spend: 1.5, cpc_spend: 1.5, ad_sales: 20 });
+const midd = D([O()], { spend: 3, cpc_spend: 3, ad_sales: 20 }), goodd = D([O()], { spend: 1.5, cpc_spend: 1.5, ad_sales: 20 });
 ok(midd.group === 'mid' && midd.keep === 1.4 && goodd.group === 'good' && goodd.keep === 3.2, 'under target, and at target');
-const gend = D({ units: 1, spend: 2, cpc_spend: 0, ad_sales: 20 });
+const gend = D([O()], { spend: 2, cpc_spend: 0, ad_sales: 20 });
 ok(gend.gen_fee === 2 && gend.keep === 2.6, 'a General fee carries its VAT too: ' + gend.keep);
-const refd = D({ units: 2, spend: 1, cpc_spend: 1, ad_sales: 20, refunds: 6.5 });
+const refd = D([O(), O({ refunded: 6.5 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
 ok(refd.keep === 2.3, 'a refund comes off: ' + refd.keep);
-const voidd = D({ units: 2, spend: 1, cpc_spend: 1, ad_sales: 20, void_units: 1 });
-ok(voidd.before === 5 && voidd.keep === 3.8, 'refunded and never bought: that item earns nothing: ' + voidd.keep);
-const freed = D({ units: 2, spend: 0, ad_sales: 0 }), zero = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 0 });
+const voidd = D([O(), O({ cost: 0, bought: false, refunded: 14.25 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
+ok(voidd.before === 5 && voidd.keep === 3.8 && voidd.void_units === 1 && voidd.units === 2, 'refunded and never bought: that item earns nothing: ' + voidd.keep);
+const allVoid = D([O({ cost: 0, bought: false, refunded: 20, fees: 0 })], { spend: 0, ad_sales: 0 }), allVoidAd = D([O({ cost: 0, bought: false, refunded: 20, fees: 0 })], { spend: 1, cpc_spend: 1, ad_sales: 20 });
+ok(allVoid.group === 'free' && allVoid.keep === 0 && allVoid.head === 'Refunded, never bought' && allVoidAd.group === 'below' && allVoidAd.keep === -1.2, 'everything refunded before it was bought: only its ads are lost');
+const freed = D([O(), O()], { spend: 0, ad_sales: 0 }), zero = D([O()], { spend: 1, cpc_spend: 1, ad_sales: 0 });
 ok(freed.group === 'free' && freed.roas === null && freed.keep === 10, 'sold with no ad spend');
 ok(zero.group === 'below' && zero.roas === 0 && zero.keep === 3.8, 'ad spend with no ad sale is below break-even even when the listing keeps money');
 /* the £2-£3 band: £10 price, £2.40 before ads, £1.50 target */
-const bandd = D({ units: 1, spend: 1, cpc_spend: 1, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, p0: 2.4, target: 1.5 });
+const bandd = D([O({ sold: 10, fees: 3, cost: 4 })], { spend: 1, cpc_spend: 1, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, target: 1.5 });
 ok(bandd.breakeven === 4.17 && bandd.target === 11.11 && bandd.roas === 8.33 && bandd.group === 'mid' && bandd.keep === 1.2, 'a £2.40 listing is above break-even, not a loss: ' + JSON.stringify(bandd));
-const thin = D({ units: 1, spend: 0.5, cpc_spend: 0.5, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, p0: 1.4, target: 1.5 });
-ok(thin.target === null && thin.group === 'mid', 'an order that earns less than the target is never shown as at target');
-const nocost = D({ units: 1, spend: 3, cpc_spend: 3, ad_sales: 18 }, { price: 12, paid: 12, ali: 0, p0: null, target: null }), gone = D({ units: 1, spend: 1, ad_sales: 9 }, null);
-ok(nocost.group === 'nocost' && nocost.roas === 5 && nocost.keep === null && nocost.breakeven === null, 'cost missing keeps its ROAS and nothing is guessed');
-ok(gone.group === 'nocost' && gone.head === 'Not live now', 'a listing no longer live');
-const lossd = D({ units: 1, spend: 0, ad_sales: 0 }, { price: 9, paid: 9, ali: 9, p0: -0.6, target: 1.5 });
+const thin = D([O({ sold: 10, fees: 4.25, cost: 4 })], { spend: 0.5, cpc_spend: 0.5, ad_sales: 10 }, { price: 10, paid: 10, ali: 4, target: 1.5 });
+ok(thin.p0 === 1.4 && thin.target === null && thin.group === 'mid', 'an order that earns less than the target is never shown as at target');
+const nocost = D([O({ sold: 12, cost: 0, bought: false })], { spend: 3, cpc_spend: 3, ad_sales: 18 }, { price: 12, paid: 12, ali: 0, target: null });
+ok(nocost.group === 'nocost' && nocost.roas === 5 && nocost.keep === null && nocost.breakeven === null && nocost.nocost_units === 1, 'no paid cost anywhere keeps its ROAS and nothing is guessed');
+const gone = D([O()], { spend: 1, cpc_spend: 1, ad_sales: 20 }, null);
+ok(gone.live === false && gone.keep === 3.8 && gone.breakeven === 4 && gone.target === null && gone.group === 'good', 'a listing no longer live is still judged on its own orders: ' + JSON.stringify(gone));
+const lossd = D([O({ sold: 9, fees: 0.75, cost: 9 })], { spend: 0, ad_sales: 0 }, { price: 9, paid: 9, ali: 9, target: 1.5 });
 ok(lossd.group === 'below' && lossd.breakeven === null && lossd.keep === -0.6, 'loses before any advert');
+/* the real figures first; only what does not exist yet is filled, and it is counted */
+const twoCosts = D([O({ cost: 6 }), O({ cost: 11 })], { spend: 0, ad_sales: 0 });
+ok(twoCosts.before === 9.2 && twoCosts.cost_real === 2 && twoCosts.cost_est === 0 && twoCosts.ali === 17, 'two options at two prices paid: each order on its own cost: ' + JSON.stringify(twoCosts));
+const wait = D([O({ v: 'red' }), O({ cost: 0, bought: false, v: 'blue', qty: 2, sold: 40, fees: 11.5 })], { spend: 0, ad_sales: 0 }, cal, { by: { blue: 6, red: 8 }, any: 7, fee: 0.2 });
+ok(wait.cost_real === 1 && wait.cost_est === 2 && wait.ali === 20 && wait.before === 18.2, 'not bought yet: the last price paid for that same option, counted as waiting: ' + JSON.stringify(wait));
+const waitAny = D([O({ cost: 0, bought: false, v: 'green' })], {}, cal, { by: { blue: 6 }, any: 7, fee: 0.2 });
+ok(waitAny.ali === 7 && waitAny.cost_est === 1, 'no price paid for that option: the item\'s own average paid');
+const waitCalc = D([O({ cost: 0, bought: false })], {}, cal, { by: {}, any: 0, fee: 0 });
+ok(waitCalc.ali === 8 && waitCalc.cost_est === 1 && waitCalc.nocost_units === 0, 'never bought before: the calculator\'s cost, counted as waiting');
+const feeWait = D([O(), O({ fees: 0, sold: 40, cost: 16 })], {}, cal);
+ok(feeWait.fees === 17.25 && feeWait.fee_real === 1 && feeWait.fee_est === 1, 'fee not posted yet: that listing\'s own fee share (5.75 of 20): ' + JSON.stringify(feeWait));
+const feeFleet = D([O({ fees: 0 })], {}, cal, { by: {}, any: 0, fee: 0.25 });
+ok(feeFleet.fees === 5 && feeFleet.fee_est === 1, 'no fee on any order of it yet: the share handed in');
+const boughtRef = D([O({ cost: 0, bought: true, refunded: 20 })], {}, cal, { by: {}, any: 8, fee: 0.2 });
+ok(boughtRef.void_units === 0 && boughtRef.refunds === 20 && boughtRef.keep === -15, 'bought, cost not typed yet, refunded: the refund and the cost both count');
 /* the box: everything inside, the ads of unsold listings and of the unknown cost too */
+const halfVoid = D([O({ sold: 12, cost: 0, bought: false }), O({ cost: 0, bought: false, refunded: 20, fees: 0 })], {}, null);
+ok(halfVoid.group === 'nocost' && halfVoid.void_units === 1 && api.pagDaySum([halfVoid], null).firm.void_units === 1 && api.pagDaySum([halfVoid], null).pic.items === 1, 'an unknown cost beside a refund before buying: both counted');
 const mix = api.pagDaySum([under, bandd, freed, nocost, refd], { spend: 5, ad_sales: 2, listings: 3 });
 ok(mix.counts.sold === 5 && mix.counts.below === 1 && mix.counts.mid === 1 && mix.counts.good === 0 + (refd.group === 'good' ? 1 : 0) && mix.counts.free === 1 && mix.counts.nocost === 1, 'counts');
 ok(mix.ads === 15 && mix.ads_vat === 3 && mix.ad_cost === 18 && mix.ad_sales === 70 && mix.roas === 3.89, 'every ad with its VAT: ' + JSON.stringify(mix));
 ok(mix.before === 27.4 && mix.refunds === 6.5 && mix.left === 2.9, 'profit before ads less refunds less every ad: ' + mix.left);
 ok(mix.breakeven === 4.03 && mix.tone === 'bad', 'the mix against its break-even: ' + mix.breakeven);
+ok(mix.firm.cost_real === 6 && mix.firm.cost_est === 0 && mix.firm.fee_real === 6 && mix.nocost_units === 1 && mix.pic.items === 6, 'how much of it is real: ' + JSON.stringify(mix.firm));
 ok(api.pagDaySum([], null).roas === null && api.pagDaySum([], null).tone === 'none' && api.pagDaySum([], null).left === 0, 'nothing sold');
 ok(api.pagDaySum([], { spend: 10, listings: 4 }).left === -12 && api.pagDaySum([], { spend: 10, listings: 4 }).tone === 'bad', '£10 of ads and no sale is a £12 loss');
-/* the full picture: every line adds up to the box's own totals, whatever sold */
-const calF = (S, ali, ded, t) => ({ price: S, paid: S, ali, deduct: ded, p0: Math.round(80 * (S - ded - ali)) / 100, target: t });
+/* the full picture: every line adds up to the box's own totals, whatever sold, bought or not */
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 for (let k = 0; k < 400; k++) {
-  const rowsR = [];
+  const rowsR = []; let unitsAll = 0;
   for (let q = 0; q < Math.floor(rnd() * 40); q++) {
-    const S = 4 + rnd() * 26, u = 1 + Math.floor(rnd() * 5), sp = rnd() * 9;
-    rowsR.push(D({ units: u, spend: sp, cpc_spend: sp * rnd(), ad_sales: rnd() * 40, refunds: rnd() < 0.1 ? S * 0.8 : 0, void_units: rnd() < 0.05 ? 1 : 0 }, rnd() < 0.1 ? null : calF(S, S * (0.2 + rnd() * 0.5), S * 0.18, rnd() < 0.8 ? 1.5 : null)));
+    const S = 4 + rnd() * 26, sp = rnd() * 9, list = [];
+    for (let z = 0; z < 1 + Math.floor(rnd() * 4); z++) {
+      const n = 1 + Math.floor(rnd() * 3), kind = rnd();
+      list.push({ qty: n, sold: S * n, cost: kind < 0.75 ? S * n * (0.2 + rnd() * 0.5) : 0, fees: rnd() < 0.85 ? S * n * 0.18 : 0, refunded: rnd() < 0.1 ? S * n * (rnd() < 0.5 ? 1 : 0.4) : 0, bought: kind < 0.85, v: rnd() < 0.5 ? 'a' : 'b' });
+      unitsAll += n;
+    }
+    rowsR.push(D(list, { spend: sp, cpc_spend: sp * rnd(), ad_sales: rnd() * 40 }, rnd() < 0.15 ? null : { ali: rnd() < 0.85 ? S * 0.4 : 0, target: rnd() < 0.8 ? 1.5 : null }, rnd() < 0.6 ? { by: { a: S * 0.35 }, any: rnd() < 0.7 ? S * 0.38 : 0, fee: 0.17 } : null));
   }
   const m = api.pagDaySum(rowsR, { spend: rnd() * 50, cpc_spend: rnd() * 5, listings: 3 }), p = m.pic, near = (a, b, t) => Math.abs(a - b) < (t || 0.0051);
   ok(near(p.sales - p.fees - p.ali - p.hmrc, m.before) && near(p.cpc + p.gen, m.ads) && near(m.ads + m.ads_vat, m.ad_cost) && near(m.before - m.refunds - m.ad_cost, m.left), 'the list adds up: ' + JSON.stringify(m));
-  ok(p.items === m.units - m.nocost_units && (p.items > 0) === !!p.per, 'items on the graph');
+  ok(near(p.hmrc, 0.25 * m.before, 0.0051 * (rowsR.length + 1)), 'VAT to HMRC is a fifth of what is left after fees and cost: ' + p.hmrc + ' / ' + m.before);
+  ok(m.units === unitsAll && p.items === m.units - m.nocost_units && (p.items > 0) === !!p.per, 'items on the graph');
+  ok(m.firm.cost_real + m.firm.cost_est + m.firm.void_units === p.items, 'every item is real, waiting or refunded before it was bought: ' + JSON.stringify(m.firm) + ' / ' + p.items);
   if (p.per) ok(near(p.per.p0 - p.per.all, p.per.left) && near(p.per.left * p.items, m.left, 0.0101 * p.items + 0.01) && p.per.sold <= p.per.all + 0.0051, 'one item stands for the whole: ' + JSON.stringify(p.per));
 }
 const srt = [freed, nocost, under].sort(api.PAGD_SORTS.worst);

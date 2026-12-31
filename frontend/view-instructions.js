@@ -226,6 +226,8 @@
       detail: [
         { h: 'The Profit-based ROAS box (Management only)', items: [
           'Under the six tiles, for the same days and account: the <b>true ROAS</b> (every ad, with the 20% VAT eBay adds, also on listings that sold nothing), beside the break-even and target ROAS, and the <b>true profit left</b>. <b>The full picture</b>, closed until pressed, opens the graph and every cost in pounds.',
+          'Every order stands on its own real figures (31 Dec 2026): what the buyer paid, the fee eBay charged, the AliExpress cost typed in the order book when it was bought. The top line says how many items stand on the cost really paid.',
+          'Inside the full picture, ten click boxes pick the days of the box: Today, Yesterday, 3, 4, 5, 6 and 7 days, 2, 3 and 4 weeks. A count of days is that many finished days ending yesterday. The choice stands until the Overview\u2019s own days or account are changed.',
           'It counts how many of the listings that sold stand below break-even, above it, or at target. A press on a count opens <b>Sold listings ROAS</b> on that group.',
           'Nobody but Management receives it: the Engine refuses every other role.'] },
         { h: 'What to read here before acting anywhere else', items: [
@@ -847,10 +849,14 @@
         { h: 'What each figure is', rows: [
           ['A listing is here when', 'At least one item of it sold in the days picked, through an ad or not, by UK day from the order book.'],
           ['ROAS that day', 'Sales eBay credits to its ads \u00f7 what those ads cost <b>with the 20% VAT eBay adds</b>: \u00a31 of ads is \u00a31.20 (the owner\u2019s word, 31 Dec 2026). Click ads and General together, in those days only.'],
-          ['Break-even ROAS', 'The price buyers pay \u00f7 the profit for one order before ads (the company calculator). The same figure as the ROAS box on Product history.'],
+          ['Each order\u2019s own figures', 'What the buyer paid, the fee eBay really charged on that order, and the AliExpress cost typed in the order book when it was bought (the owner\u2019s word, 31 Dec 2026: \u201cpick the paid cost; no gap in this data\u201d). Profit before ads = 0.8 \u00d7 (sold \u2212 eBay fee \u2212 cost) for each order.'],
+          ['Not bought yet', 'The order takes the last price paid for that same item over the 30 days before, its own option first, until its cost is typed (the book is read every two minutes). Counted as \u201cnot bought yet\u201d.'],
+          ['Fee not posted yet', 'eBay posts an order\u2019s fee within the hour. Until then the order takes that listing\u2019s own fee share. Counted as well.'],
+          ['No paid cost anywhere', 'Never bought before and no cost on any record: the calculator\u2019s cost if there is one, else the item\u2019s profit is not known and is counted, never guessed.'],
+          ['Break-even ROAS', 'The sales of those days \u00f7 their profit before ads, from the orders themselves.'],
           ['Target ROAS', 'The same sum with the calculator\u2019s target taken off the profit first.'],
           ['ROAS 30 days', 'The steadier reading, beside the single day, with VAT in as well.'],
-          ['True profit', 'Items sold \u00d7 profit before ads \u2212 refunds \u2212 the ads of those days with their VAT.'],
+          ['True profit', 'The profit before ads of every order \u2212 refunds \u2212 the ads of those days with their VAT.'],
           ['Refunds', 'Read from the order book, on the day of the sale, so an old day can still fall when a late refund is paid. An item refunded in full and never bought from the supplier earns nothing, and nothing more is taken off.'],
           ['Why it reads lower than Sales analysis', 'The calculator and Sales analysis claim the VAT on ads back from HMRC. On this page and in the box it is a full cost. The six tiles, the Product history graph and the ad rules are unchanged: ads without VAT there.'] ] },
         { h: 'Where a listing stands', rows: [
@@ -858,21 +864,24 @@
           ['Above break-even, under target', 'Its ads pay, but not the calculator\u2019s target.'],
           ['At or above target', 'Its ads pay and keep the target.'],
           ['Sold without ad spend', 'It sold and spent nothing on ads in those days.'],
-          ['Cost missing', 'No cost on record, or no longer live: its ROAS shows, no break-even. Its ads are in the totals, its profit is not known.'] ] },
+          ['Refunded, never bought', 'Everything it sold in those days was refunded before it was bought: no sale and no cost; only its ads count.'],
+          ['Cost missing', 'No paid cost on record anywhere: its ROAS shows, no break-even. Its ads are in the totals, its profit is not known.'] ] },
         { h: 'The box at the top, also on the Advertising overview', items: [
           'One true ROAS: all ad sales \u00f7 all ads with VAT, against one break-even ROAS for the mix that sold.',
           'Everything is inside the four figures: product cost, eBay fees, VAT, refunds, and every ad, also those on listings that sold nothing.',
           '<b>The full picture</b> opens under the figures: one average item on the graph (profit before ads, falling \u00a31 for every \u00a31 of ads; blue = ads of the listings that sold, ring = all ads) and every cost in pounds beside it, adding up to the box\u2019s own totals.',
-          'Break-even uses today\u2019s cost and the price paid over the last 30 days, also when an older day is picked.',
-          'Costs and prices: the last reading (up to a day old) shows at once and a new one is read behind it; the screen changes to it by itself. Today\u2019s sales and ad spend are kept two minutes.'] }
+          '<b>Real, or still waiting</b> in the full picture counts the items on the cost really paid, those not bought yet, the orders on eBay\u2019s own fee and those whose fee is not posted yet.',
+          'Ten click boxes above the graph pick the days: Today, Yesterday, 3, 4, 5, 6 and 7 days, 2, 3 and 4 weeks. A count of days is that many finished days ending yesterday; the dates stand beside the boxes.',
+          'How fresh: orders every 5 minutes, typed costs every 2, ad spend every 2 to 5, eBay\u2019s fees and refunds hourly. Today\u2019s reading is kept two minutes, a finished day\u2019s ten. The calculator reading (target, 30-day ROAS) shows its last copy at once and a new one is read behind it.',
+          'Checked against eBay\u2019s own ledger for 28 Dec 2026, six accounts: 277 orders and 298 items the same; General fees the same to the penny; click spend with VAT within 0.1% on two days and 0.9% on the third; a sale with no ad charge carries none.'] }
       ],
       what: 'Every listing that sold in the days you pick, with its own ROAS for those days against the ROAS it needs to make money.',
       who: 'Management only (the owner\u2019s word, 30 and 31 Dec 2026). The Engine refuses every other role.',
-      source: 'The order book, eBay\u2019s ad spend and ad sales by day, and the Price revision desk\u2019s calculator reading',
+      source: 'Every order\u2019s own figures (sold, eBay\u2019s fee, the AliExpress cost paid), eBay\u2019s ad spend and ad sales by day, and the calculator reading for the target',
       flow: [
         { k: 'person', t: 'You pick the days and the account', d: 'It opens on today. Today refreshes every five minutes.' },
-        { k: 'auto', t: 'Every listing that sold is read', d: 'Items, ad spend and ad sales, from the same figures as the Overview\u2019s tiles.' },
-        { k: 'check', t: 'Is its ROAS above its own break-even?', d: 'Each listing is judged on its own cost and price.',
+        { k: 'auto', t: 'Every order of those days is read', d: 'What the buyer paid, eBay\u2019s fee and the cost paid, order by order; ad spend and ad sales from the same figures as the Overview\u2019s tiles.' },
+        { k: 'check', t: 'Is its ROAS above its own break-even?', d: 'Each listing is judged on what its own orders sold for and cost.',
           outs: [ { a: 'Below', b: 'Red: its ads lost money' }, { a: 'Above', b: 'Amber under target, green from target' } ] },
         { k: 'human', t: 'Management decides', d: '\u201cOpen its graph\u201d shows the full reading. Nothing here changes an ad, a price or a campaign.' }
       ],
@@ -888,7 +897,7 @@
         { h: 'The graph, for one listing', rows: [
           ['The line', 'Starts at the listing\u2019s <b>profit for one order before ads</b> and falls <b>\u00a31 for every \u00a31 of ads</b> spent to win one order. Where it meets \u00a30 is break-even; past it the line is red.'],
           ['The rule', 'The most a listing can spend on ads for one order is the profit it makes before ads.'],
-          ['Profit before ads', 'The company calculator\u2019s Actual profit with no advert: the price buyers paid over 30 days (the list price when nothing sold), eBay\u2019s banded fees with VAT, the AliExpress cost the Price revision desk holds, VAT settled the calculator\u2019s way. <b>No cost on record = no line</b>; nothing is guessed.'],
+          ['Profit before ads', 'The company calculator\u2019s Actual profit with no advert: the price buyers paid over 30 days (the list price when nothing sold), eBay\u2019s banded fees with VAT, the AliExpress cost (what the last 30 days\u2019 orders of that listing really cost a unit; with none bought in 30 days, the Main Sheet\u2019s cost, then older orders, the hunt, the supplier link), VAT settled the calculator\u2019s way. <b>No cost on record = no line</b>; nothing is guessed.'],
           ['The marks', 'What its ads really cost for one order over 30 finished days: <b>click ads (CPC)</b> = click spend \u00f7 the orders eBay credits to them; <b>General</b> = its fee \u00f7 its orders; <b>all orders</b> = all ad cost \u00f7 all items sold. A small ring shows the last 7 days.'],
           ['96p in the pound', 'A General fee takes 96p off Actual profit for each \u00a31, the way the calculator settles VAT. Click charges take the full \u00a31.'],
           ['The target line', 'The calculator\u2019s target for that cost: \u00a31.50 under \u00a35 of cost, \u00a32 to \u00a310, \u00a33 above, or 15% of the price when that is more.'],
@@ -919,7 +928,7 @@
       source: 'The Price revision desk\u2019s calculator reading, eBay\u2019s ad report by day, the Sales Analysis days and the campaign membership of each listing',
       flow: [
         { k: 'auto', t: 'Every live listing is read together', d: 'Price paid, cost, fees, 30 days of orders, click spend and General fee, ad spend and ad sales over 3 days, 7 days and all time, and where its ads sit. Kept for 8 minutes; after that the last copy (up to an hour old) shows at once while a new one is read behind it.' },
-        { k: 'check', t: 'Is a cost on record?', d: 'Main Sheet, else what was paid on orders, else the hunt\u2019s source price, else the supplier link.',
+        { k: 'check', t: 'Is a cost on record?', d: 'What the last 30 days\u2019 orders really cost (the owner\u2019s word, 31 Dec 2026: the paid cost), else the Main Sheet, else older orders, the hunt\u2019s source price, the supplier link.',
           outs: [ { a: 'No', b: 'Cost missing: no line is drawn' }, { a: 'Yes', b: 'The line is drawn from its profit before ads' } ] },
         { k: 'check', t: 'Does an order still pay after its ads?', d: 'Each mark sits on the line at what the ads cost for one order.',
           outs: [ { a: 'Above \u00a30', b: 'It pays; at or above the target = worth running' }, { a: 'Below \u00a30', b: 'It loses on every such order' } ] },

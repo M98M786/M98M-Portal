@@ -4643,3 +4643,31 @@ picture", shut until pressed, stays as left through a refresh) holds the Profit-
 (`PAG.svg` with its own words and marks) and every cost in pounds, from `summary.pic`. The list is closed on the box's own
 totals, so it adds up to the penny; a 400-round test in scripts/profitads-test.js holds that.
 **Files.** engine/worker.js, frontend/view-soldRoas.js, view-instructions.js, scripts/profitads-test.js, build outputs.
+
+## 2026-12-31 15:20 UTC · WINDOWS · Profit-based ROAS: every order on its own real figures; day choices on the graph
+
+**Owner's word (31 Dec).** "On AliExpress pick the paid cost, as it is registered in the order sheet when the order is placed.
+The weak point must not exist: no discrepancy, no gap in this data. Show me live accumulation if it can be truthful. And let
+me see the graph for today, yesterday, 3, 4, 5, 6, 7 days, or 2, 3, 4 weeks."
+**Why.** The box multiplied items sold by the calculator's figures for one item. The cost in them was the Main Sheet's one
+cell per listing, which over 30 days stood 2.3% above what was paid (25,034 against 24,477; 130 of 651 listings more than 10%
+out), and a listing with many options carried one cost for all of them.
+**What changed.** `pagSoldDays` reads every order of the UK days from `orders` itself (sold, `ebay_fees`, `cost`, `refunded`,
+option). `pagOrdersRow` (new, pure) turns one listing's orders into its money: profit before ads = 0.8 x (sold - fee - cost)
+order by order. Only what does not exist yet is filled, and it is counted: an order not bought yet takes the last price paid
+for that same item over the 30 days before (its own option first, then the item's average), a fee eBay has not posted takes
+that listing's own fee share (then the item's 30 days, then the fleet's of those days), an order with no paid cost anywhere
+takes the calculator's cost or is counted as unknown. `pagDayRow` judges the listing on those sums (break-even = sales / profit
+before ads); `pagDaySum` adds `firm` (items on the paid cost, items waiting, orders on eBay's fee, orders waiting, refunded
+before bought). A listing no longer live is now judged like any other (`live: false` only hides its graph button).
+`prJudge` takes `paid_first` (set by `pagCompute` only): the Profit-after-ads graph of one listing uses what its last 30 days'
+orders cost before the Main Sheet's cell. The Price revision desk, its alerts and every ad rule are unchanged.
+**The screen.** The full picture carries ten click boxes (Today, Yesterday, 3-7 days, 2-4 weeks; a count of days = finished
+days ending yesterday, dates beside them) that drive the box on the Overview (until the Overview's own days or account change)
+and the page. A new list "Real, or still waiting" states the counts; the top line says how many items stand on the paid cost.
+**Checked against eBay's own ledger (28 Dec, six accounts, read-only).** 277 orders and 298 items the same; General fee x 1.2 =
+eBay's AD_FEE to the penny, charged on 26 orders and on no other; click spend x 1.2 against PREMIUM_AD_FEES posted two days
+later: 579.00 / 579.03, 531.16 / 531.68, 682.75 / 676.66; calculator fees 494.63 against 491.84 real.
+**Keys.** `pag:rows:v3`, `pag:sold:v4`. No table or column changed.
+**Files.** engine/worker.js, frontend/view-soldRoas.js, view-profitAds.js, view-instructions.js, scripts/profitads-test.js,
+docs/REBUILD.md, build outputs.
