@@ -4572,7 +4572,7 @@ with me on a central management overlook".
 - **Page:** the "Left out, and why" card is not drawn; the supplier's stated properties hide the origin line on old files too.
 - **Checks:** `speed-test` 35, `pics-test` 31, `team-test` 42, `view-smoke` 21 in both views.
 
-## 2026-12-31 12:30 UTC · WINDOWS · Listing studio: the Pictures step cut to three parts; building and comparing ended (owner, 31 Dec)
+## 2026-12-31 11:15 UTC · WINDOWS · Listing studio: the Pictures step cut to three parts; building and comparing ended (owner, 31 Dec)
 
 - **Owner**, after the figures (232 pictures tried by the portal, 61 kept, $21.57): keep the gallery and "What a full gallery
   shows", for show only, about ten pictures and never over fifteen, with a download under them; keep the picture ideas for the
@@ -4588,6 +4588,8 @@ with me on a central management overlook".
   and the Picture library tab are off the page. The stored library and its table are untouched.
 - **PC program 2.2:** lanes `read,write,write,write`; old `pic-` work folders are cleared at start.
 - **Checks:** `speed-test` 55, `pics-test` 31 (with the building woken), `team-test` 42, `view-smoke` in both views.
-- **Found on the live screen and fixed (12:45 UTC):** the studio's step wrapper shared its class name `ls-sec` with a heading
+- **Found on the live screen and fixed (11:20 UTC):** the studio's step wrapper shared its class name `ls-sec` with a heading
   style of `view-listing.js`, so every step inherited capitals, 10.5 px and bold; the wrapper is `ls-stp` now. The "where it lies"
   links carry `data-ael=""` so the live AliExpress price is not printed under every picture (it stays on the Product step).
+- **11:25 UTC:** the page's list of Engine actions (`src/shell.html`) lacked `lsPicFile`, so the download button answered
+  "unknown action" on the live screen; added. A new Engine action is not reachable from a page until it stands in that list.
