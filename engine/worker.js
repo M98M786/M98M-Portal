@@ -58584,6 +58584,23 @@ const ROUTES = {
       for (const ch of adtChunks(ids, 80)) { try { for (const r of ((await env.DB.prepare('SELECT item_id, data, found_at, picked_by FROM mk_comp WHERE item_id IN ' + adtInList(ch, 0)).bind(...ch).all()).results || [])) { let d = null; try { d = JSON.parse(r.data || 'null'); } catch (e) { d = null; } if (d) mk[String(r.item_id)] = { d, found_at: String(r.found_at || '') }; } } catch (e) {} }
       let warmed = 0;
       if (p && p.warm) { const missing = ids.filter(id => !mk[id] || !mk[id].d.comp); for (const id of missing.slice(0, Math.min(400, Number(p.warm) || 400))) { try { await mkWant(env, id, true); warmed++; } catch (e) {} } }
+      /* 31 Dec: the night finder makes about forty finds a night (HI_NIGHT_MORE) and stands still after midnight while eBay's
+         counter lags, so {kick:n} looks for up to n (≤ 8) CPC listings' competitors NOW through the box's own mkMarket — reads
+         inside the hunt pages' day allowance, stopped at kick_stop_pct of it (default 70%) so the hunting desks keep theirs */
+      let kick = null;
+      if (p && p.kick) {
+        const b = await hiBudget(env), stopAt = Math.round(b.cap * Math.max(0.3, Math.min(0.95, (Number(p.kick_stop_pct) || 70) / 100)));
+        kick = { asked: Math.max(1, Math.min(8, Number(p.kick) || 4)), looked: 0, found: 0, stopped: '', budget: { used: b.used, cap: b.cap, stop_at: stopAt } };
+        if (b.used >= stopAt) kick.stopped = 'the day allowance has reached its stop line (' + b.used + ' of ' + b.cap + ')';
+        else {
+          const missing = ids.filter(id => !mk[id] || (!mk[id].d.comp && !mk[id].d.unsearched)).sort((a, c) => (((B.rows[c] || {}).cpc_spend) || 0) - (((B.rows[a] || {}).cpc_spend) || 0));
+          for (const id of missing.slice(0, kick.asked)) {
+            try { const m = await mkMarket(env, { item_id: id }, { role: '', super: false, email: '' }, 'adtool (CPC review)'); kick.looked++; if (m && m.comp) kick.found++; if (m && m.unsearched) { kick.stopped = String(m.note || 'eBay could not be searched').slice(0, 120); break; } }
+            catch (e) { const msg = String(e && e.message || e); if (/budget spent|cooling|429/i.test(msg)) { kick.stopped = msg.slice(0, 120); break; } }
+          }
+          kick.waiting = Math.max(0, missing.length - kick.looked);
+        }
+      }
       const off = Math.max(0, Number(p && p.offset) || 0), lim = Math.max(1, Math.min(300, Number(p && p.limit) || 300));
       const page = ids.slice(off, off + lim), now = Date.now();
       const getK = async k => { try { return JSON.parse((await env.HOT.get(k)) || 'null'); } catch (e) { return null; } };
@@ -58600,7 +58617,7 @@ const ROUTES = {
         }));
         for (const x of parts) rows.push(x);
       }
-      return { total: ids.length, offset: off, limit: lim, rows, span: { from: B.from, to: B.to, days: B.days, at: B.at }, warmed, ms: Date.now() - t0 };
+      return { total: ids.length, offset: off, limit: lim, rows, span: { from: B.from, to: B.to, days: B.days, at: B.at }, warmed, kick, ms: Date.now() - t0 };
     },
   },
   adsPpcProbe: {
