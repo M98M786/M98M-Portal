@@ -43805,7 +43805,7 @@ function haWays(their, cost, catIdx, g, salePct, feeView, roomLevel, own) {
       const S = after(p.list, r.sale), c = hiCalc(S, catIdx, cost, r.cpc, r.rate);
       const o = { list: p.list, pays: S, under: S < their - 0.005 ? 1 : 0 };
       if (hasCost) { o.profit = c.actual; o.ok = c.actual >= bar ? 'pays' : c.actual >= idea ? 'idea' : 'low'; }
-      if (feeView) Object.assign(o, { earn: c.earn, deduct: c.deduct, fvf: c.fvf, per_order: c.per_order, reg: c.reg, ad_fee: c.ad_fee, cpc_tot: c.cpc_tot, net: c.net, vat_hmrc: c.vat_hmrc });
+      if (feeView) Object.assign(o, { earn: c.earn, deduct: c.deduct, fvf: c.fvf, per_order: c.per_order, reg: c.reg, ad_fee: c.ad_fee, cpc_tot: c.cpc_incl, net: c.net, vat_hmrc: c.vat_hmrc });
       cells[p.k] = o;
     }
     const out = { k: r.k, name: r.name, sub: r.sub, sale: r.sale, cells };
@@ -46521,7 +46521,7 @@ function hiScLite(sc, price, feeView) {
     roi: pv && sc.cost > 0 ? Math.round(sc.profit / sc.cost * 100) : null, margin: pv && judged > 0 ? Math.round(sc.profit / judged * 100) : null };
   if (feeView) {
     o.ad_cost = sc.ad_cost; o.fees = sc.fees;
-    o.calc = { fvf: k.fvf, per_order: k.per_order, reg: k.reg, vat: k.vat, ded: k.deduct, earn: k.earn, ads: k.cpc_tot, net: pv ? k.net : null, vat_hmrc: pv ? k.vat_hmrc : null, actual: pv ? k.actual : null };
+    o.calc = { fvf: k.fvf, per_order: k.per_order, reg: k.reg, vat: k.vat, ded: k.deduct, earn: k.earn, ads: k.cpc_incl, net: pv ? k.net : null, vat_hmrc: pv ? k.vat_hmrc : null, actual: pv ? k.actual : null };
     o.calc_g = { ad_fee: g.ad_fee, vat: g.vat, ded: g.deduct, earn: g.earn, net: pv ? g.net : null, vat_hmrc: pv ? g.vat_hmrc : null, actual: pv ? g.actual : null };
   }
   return o;

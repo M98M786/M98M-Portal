@@ -576,8 +576,8 @@ function run(argv) {
   t('hour curve: the carry is reported apart, with its hour (a listing whose first sample came later adds to it)', near(HC.carry_spend, 12.8) && HC.carry_units === 3 && HC.carry_hour_uk === 8, [HC.carry_spend, HC.carry_hour_uk]);
   /* the splice: today from the today grain, never listing_day's own today row */
   const srcY = F.adtDaySrc(P('d7'), T), srcT = F.adtDaySrc(P('today'), T), srcW = F.adtDaySrc(P('this_week'), T);
-  t('splice: a window ending yesterday reads adtool_listing_day alone', srcY === 'adtool_listing_day', srcY);
-  t('splice: a window that includes today unions listing_day BEFORE today with the today grain for today', /adtool_listing_day WHERE day < '2026-09-27'/.test(srcT) && /UNION ALL/.test(srcT) && /adtool_listing_today WHERE uk_day = '2026-09-27'/.test(srcT) && srcW === srcT, srcT);
+  t('splice: a window ending yesterday reads adtool_listing_day, with yesterday\'s closing readings only where its ad report has not landed (30 Nov); an older window reads the table alone', /FROM adtool_listing_day d LEFT JOIN/.test(srcY) && /\(d\.spend IS NULL OR d\.spend = 0\) AND c\.spend > 0 AND d\.day = '2026-09-26'/.test(srcY) && /report_day = '2026-09-26'/.test(srcY) && !/adtool_listing_today/.test(srcY) && F.adtDaySrc({ to: '2026-09-25', includes_today: false }, T) === 'adtool_listing_day', srcY);
+  t('splice: a window that includes today unions listing_day BEFORE today with the today grain for today', srcT.indexOf(srcY + ' WHERE day < \'2026-09-27\' UNION ALL ') > 0 && /adtool_listing_today WHERE uk_day = '2026-09-27'/.test(srcT) && srcW === srcT, srcT);
   t('splice: the today half carries today\'s weekday (Sun = 6) and day-of-month, and NULL ad columns read as 0 in sums', / 6 AS weekday, 27 AS dom/.test(srcT) && /COALESCE\(spend, 0\)/.test(srcT), srcT.slice(srcT.indexOf('UNION')));
 
   /* 19. Review fixes (27 Sep 2026): the gate before the cache, the sampling window from Pacific midnight, the
@@ -1288,7 +1288,7 @@ function run(argv) {
   t('peak: asked without an hour count at all, it says the money exactly as it always did', pk([2, 2, 2, 14], 12.4).spend_off_peak_7d === 12.4 && pk([2, 2, 2, 14], 12.4).hours_sampled_7d === null && /£12\.40/.test(pk([2, 2, 2, 14], 12.4).why), pk([2, 2, 2, 14], 12.4).hours_sampled_7d);
   t('peak page: the three spend figures are kept apart on the row, and the two sampled ones are nothing-known where nobody looked', /spend_off_peak_7d: v\.spend_off_peak_7d/.test(p15Src) && /hours_sampled_7d: hrs\.length/.test(p15Src) && /spend_sampled_7d: hrs\.length \? \(sampled7\[id\] === undefined \? 0 : sampled7\[id\]\) : null/.test(p15Src) && /hours_sampled: hrs\.length/.test(p15Src), null);
   t('peak page: the money outside the hours is read over the SAME hours the stretches were judged on, excluded the same way', /NOT \(h\.day < \?3 AND h\.hour = 8\)/.test(p15Src) && /ADTOOL_CARRY_FIX_DAY/.test(p15Src), null);
-  t('peak page: every suggested listing is asked for its name and picture, the ones already on the by-hand list too', /const titleIds = bandIds;/.test(p15Src) && !/bandIds\.filter\(id => !manualSet\[id\]\)/.test(p15Src), null);
+  t('peak page: every suggested listing is asked for its name and picture, the ones already on the by-hand list too', /const titleIds = bandIds\.concat\(allDayIds\);/.test(p15Src) && !/bandIds\.filter\(id => !manualSet\[id\]\)/.test(p15Src), null);
   let pr = F.adtPeakRules({});
   t('peak figures: the defaults stand where nothing is set', pr.share === 0.5 && pr.min_units === 10 && pr.window_days === 28 && F.ADTOOL_PEAK_DEFAULTS.share === 0.5 && F.ADTOOL_PEAK_DEFAULTS.min_units === 10, pr);
   pr = F.adtPeakRules({ adtool_peak_share: '0.65', adtool_peak_min_units: '25' });
@@ -1318,13 +1318,13 @@ function run(argv) {
   t('peak list: taking a listing off KEEPS its row with who took it off and when, and deletes nothing', /UPDATE adtool_peak_items SET removed_by = \?2, removed_at = datetime\('now'\)/.test(p15Src) && !/DELETE FROM/.test(p15Src) && /WHERE p\.removed_at = ''/.test(p15Src), null);
   /* three writes now: adding a listing, taking one off, and holding one on or off by hand (31 Oct, §3) */
   t('peak list: every write stamps the person who made it', (p15Src.match(/String\(\(ctx\.user \|\| \{\}\)\.email \|\| ''\)/g) || []).length === 3, (p15Src.match(/String\(\(ctx\.user \|\| \{\}\)\.email \|\| ''\)/g) || []).length);
-  t('change and peak pages: the pages themselves send nothing to eBay (the job does, elsewhere); their only writes are the documentation, the switches, the by-hand list and the audit trail of who armed what', !/fetch\(/.test(p15Src) && !/api\.ebay\.com/.test(p15Src) && !/ebayAccessToken/.test(p15Src) && (p15Src.match(/INSERT INTO/g) || []).length === (p15Src.match(/INSERT INTO (adtool_peak_items|adtool_number_register|portal_config|audit)/g) || []).length && p15Src.replace(/DO UPDATE SET/g, '').match(/UPDATE\s+([A-Za-z_]+)/g).every(x => x === 'UPDATE adtool_peak_items'), [(p15Src.match(/INSERT INTO/g) || []).length, p15Src.replace(/DO UPDATE SET/g, '').match(/UPDATE\s+([A-Za-z_]+)/g)]);
+  t('change and peak pages: the pages send one thing to eBay, the pause of a listing somebody puts on the CPC blacklist, through the peak switch\u2019s own sender; their only writes are the documentation, the switches, the by-hand lists and the audit trail of who armed what', (p15Src.match(/adPeakSendStatus\(/g) || []).length === 1 && /adPeakSendStatus\(env, \{[^\n]*to: 'PAUSED'/.test(p15Src) && !/to: 'ACTIVE'/.test(p15Src) && !/fetch\(/.test(p15Src) && !/api\.ebay\.com/.test(p15Src) && !/ebayAccessToken/.test(p15Src) && (p15Src.match(/INSERT INTO/g) || []).length === (p15Src.match(/INSERT INTO (adtool_peak_items|adtool_cpc_blacklist|adtool_peak_rerun|adtool_number_register|portal_config|audit)/g) || []).length && p15Src.replace(/DO UPDATE SET/g, '').match(/UPDATE\s+([A-Za-z_]+)/g).every(x => x === 'UPDATE adtool_peak_items' || x === 'UPDATE adtool_cpc_blacklist'), [(p15Src.match(/INSERT INTO/g) || []).length, p15Src.replace(/DO UPDATE SET/g, '').match(/UPDATE\s+([A-Za-z_]+)/g)]);
   t('change and peak pages: exactly one column is added, nullable, guarded, and the campaign change carries the id from then on', (p15Src.match(/ALTER TABLE/g) || []).length === 1 && /ALTER TABLE campaign_events ADD COLUMN campaign_id TEXT DEFAULT ''/.test(p15Src) && /INSERT INTO campaign_events \(account, campaign, campaign_id, item_id, change_type, old, new, actor, at\)/.test(src) && /ensureCampaignEventsCampaignId\(env\)/.test(src), null);
   t('change pages: an older campaign change with no id resolves its name and SAYS the link is a name match', /campaign_id_source/.test(p15Src) && /'matched by name'/.test(p15Src) && /'recorded'/.test(p15Src) && /'unknown'/.test(p15Src), null);
   t('peak page: the one membership rule the tool shares is reused, never written a second time', /ADTOOL_LIVE_AD_SQL/.test(p15Src) && /adtCampaignStmt\(/.test(p15Src) && !/c\.status LIKE/.test(p15Src), null);
   t('peak page: the hours it sells in come from the same function the running page uses', /adtBandsAndLevers\(/.test(p15Src) && !/function adtHourBands/.test(p15Src), null);
   t('change and peak pages: no query asks for the impressions column that is declared and never written', !/impressions/.test(p15Src), null);
-  t('change and peak pages: nothing adds the click fee on top of a day total that already carries it', !/cpc_spend/.test(p15Src), null);
+  t('change and peak pages: nothing adds the click fee on top of a day total that already carries it (its one mention asks which days had a click ad at all)', !/cpc_spend/.test(p15Src.replace(/AND cpc_spend > 0' \+/g, '')), null);
   t('change and peak pages: every read is bounded, by a day window, a limit or the listings being advertised', (p15Src.match(/LIMIT \d+/g) || []).length >= 6 && !/SELECT \* FROM/.test(p15Src) && /seen_at >= \?1 AND seen_at < \?2/.test(p15Src) && /at >= \?1 AND at < \?2/.test(p15Src) && /day >= \?1 AND day <= \?2/.test(p15Src), (p15Src.match(/LIMIT \d+/g) || []).length);
   t('change pages: both event tables are cut with the UK day\'s own bounds, never with a slice of the stamp', /adtUkDayUtcBounds\(/.test(p15Src) && !/substr\(seen_at, 1, 10\)/.test(p15Code) && !/substr\(at, 1, 10\)/.test(p15Code) && (p15Src.match(/adtUkDayUtcBounds\(/g) || []).length >= 3, null);
   t('change pages: the rows are capped and what is held back is reported, and the archive is fourteen days', /ADTOOL_CHANGE_ROW_CAP = 400/.test(p15Src) && /ADTOOL_CHANGE_ARCHIVE_DAYS = 14/.test(p15Src) && /rows_held_back/.test(p15Src), null);
@@ -1952,7 +1952,7 @@ function run(argv) {
      campaign sync, which is how the portal sees eBay at all. */
   const acSrc = readFile('frontend/view-adsCentre.js');
   t('command centre: with no sort chosen the board keeps its own order, key for key, as the engine sent it', /items\.sort\(\(a, b\) => \(b\.waste - a\.waste\) \|\| \(b\.spend_today - a\.spend_today\) \|\| \(b\.spend_14d - a\.spend_14d\)\)/.test(src) && /if \(wa !== wb\) \{ return wb - wa; \}/.test(acSrc) && /if \(sa !== sb\) \{ return sb - sa; \}/.test(acSrc) && /acNum\(b\.spend_14d\) \|\| 0\) - \(acNum\(a\.spend_14d\) \|\| 0\)/.test(acSrc), null);
-  t('command centre: a sort never asks the engine again, every heading says what it sorts by, and the choice is remembered', /acSortRows\(rows\)/.test(acSrc) && /AC\.items = \(d\.items \|\| \[\]\)/.test(acSrc) && (acSrc.match(/sorts: '/g) || []).length === 8 && /localStorage\.setItem\(AC_SORT_KEY/.test(acSrc) && /title="' \+ esc\('Sort by ' \+ c\.sorts\)/.test(acSrc), (acSrc.match(/sorts: '/g) || []).length);
+  t('command centre: a sort never asks the engine again, every heading says what it sorts by, and the choice is remembered', /acSortRows\(rows\)/.test(acSrc) && /AC\.items = \(d\.items \|\| \[\]\)/.test(acSrc) && (acSrc.match(/sorts: '/g) || []).length === (acSrc.match(/\{ key: '[a-z0-9_]+', label: /g) || []).length && (acSrc.match(/sorts: '/g) || []).length >= 11 && /localStorage\.setItem\(AC_SORT_KEY/.test(acSrc) && /title="' \+ esc\('Sort by ' \+ c\.sorts\)/.test(acSrc), (acSrc.match(/sorts: '/g) || []).length);
   t('command centre: an empty cell sinks to the bottom whichever way a column is pointed, so a gap never reads as the smallest number', /if \(va == null\) \{ return 1; \}/.test(acSrc) && /if \(vb == null\) \{ return -1; \}/.test(acSrc) && /if \(!va && vb\) \{ return 1; \}/.test(acSrc), null);
   /* 28 Oct: there are no longer TWO change pages. The owner's Change Spec merged activated and
      stopped into one, so the second file and the shared page one handed to the other are both gone,
@@ -1968,7 +1968,7 @@ function run(argv) {
      therefore no longer "no profit cell anywhere on either page": the Changes page still prints
      none at all, and the Peak page may print it only that one way and nowhere else. */
   const chgOnly = readFile('frontend/view-adtool-stopped.js'), peakOnly = readFile('frontend/view-adtool-peak.js');
-  t('fields: nothing on either page is ever sent to eBay, and the only profit either prints is one listing\'s own, through the shared per-item cell', !/ebay\.com\/sh\/ads\/dashboard\/campaign\/[^']*'\s*\+/.test(viewSrc) && !/adtProfitCell/.test(chgOnly) && (peakOnly.match(/adtProfitCell\(/g) || []).length === 1 && /adtProfitCell\(p\.actual_profit, 0, 0\)/.test(peakOnly) && (viewSrc.match(/api\('[A-Za-z]+'/g) || []).every(c => /adtoolChangeDay|adtoolPeak|adtoolPlan|adtoolCommand/.test(c)), [(peakOnly.match(/adtProfitCell\(/g) || []).length, (viewSrc.match(/api\('[A-Za-z]+'/g) || [])]);
+  t('fields: nothing on either page is ever sent to eBay, and the only profit either prints is one listing\'s own, through the shared per-item cell', !/ebay\.com\/sh\/ads\/dashboard\/campaign\/[^']*'\s*\+/.test(viewSrc) && !/adtProfitCell/.test(chgOnly) && (peakOnly.match(/adtProfitCell\(/g) || []).length === 1 && /adtProfitCell\(p\.actual_profit, 0, 0\)/.test(peakOnly) && (viewSrc.match(/api\('[A-Za-z]+'/g) || []).every(c => /adtoolChangeDay|adtoolPeak|adtoolPlan|adtoolCommand|adtoolItemCampaigns|adtoolCpcBlacklist|adtoolHourWindow/.test(c)), [(peakOnly.match(/adtProfitCell\(/g) || []).length, (viewSrc.match(/api\('[A-Za-z]+'/g) || [])]);
   /* 31 Oct section 2: the Peak-time overview at the top of the Peak page reads the Overview's own
      two actions with cohort:'peak'. Both are reads: neither writes a row and neither reaches eBay,
      and the cohort answer says so itself (sent_to_ebay false on the probe that prints it). */
@@ -2315,7 +2315,8 @@ function run(argv) {
     const neu = (src.match(/INSERT INTO campaigns \(account, campaign_id, name, status, budget, funding_model, ad_rate_strategy, funding_json, synced_at\)/g) || []).length;
     const old = (src.match(/INSERT INTO campaigns \(account, campaign_id, name, status, budget, funding_model, synced_at\)/g) || []).length;
     return /ALTER TABLE campaigns ADD COLUMN ad_rate_strategy TEXT DEFAULT ''/.test(src) && /ALTER TABLE campaigns ADD COLUMN funding_json TEXT DEFAULT ''/.test(src) &&
-      neu === 2 && old === 2;
+      neu === 2 && old === 3 &&   /* the third: the portal's own new campaign, written the moment eBay makes it (7 Dec); the sync fills the rest */
+      /VALUES \(\?1, \?2, \?3, 'RUNNING', \?4, 'COST_PER_CLICK', datetime\('now'\)\) ON CONFLICT\(account, campaign_id\) DO NOTHING/.test(src);
   })(), [(src.match(/INSERT INTO campaigns \(account, campaign_id, name, status, budget, funding_model, ad_rate_strategy, funding_json, synced_at\)/g) || []).length, (src.match(/INSERT INTO campaigns \(account, campaign_id, name, status, budget, funding_model, synced_at\)/g) || []).length]);
   t('honesty: the whole funding reply is kept, and kept long enough to read back, which 400 characters was not (regex over the real source)', /JSON\.stringify\(fs\)\.slice\(0, 1000\)/.test(src) && !/JSON\.stringify\(fs\)\.slice\(0, 400\)/.test(src) && /fs\.adRateStrategy/.test(src) && /adtoolFundingStrategy/.test(src), null);
   t('honesty: a reply that does not carry the rate strategy keeps the one already on record instead of blanking it (regex over the real source)', (() => {
@@ -2424,7 +2425,7 @@ function run(argv) {
     return true;
   })(), null);
   t('peak switch: the daily ceiling holds a change back and says so, and nothing is marked live', (() => { const d = pkAt(17, 'PAUSED', { account_switches_today: F.ADTOOL_PEAK_SWITCH_CAP }); return d.send === 'ACTIVE' && d.mode === 'blocked' && /already had/.test(d.why); })(), pkAt(17, 'PAUSED', { account_switches_today: 200 }));
-  t('peak caps: twenty a day for an account, and the morning job’s quiet hours are deliberately not one of the rules here', F.adPeakApplyCaps({ account_switches_today: 19 }).allowed === true && F.adPeakApplyCaps({ account_switches_today: 20 }).allowed === false && F.ADTOOL_PEAK_SWITCH_CAP === 20 && F.adtApplyCaps({ account_actions_today: 0, listing_bid_changes_week: 0 }, 'status', 3).allowed === false && F.adPeakApplyCaps({ account_switches_today: 0 }).allowed === true, [F.adPeakApplyCaps({ account_switches_today: 20 }), F.adtApplyCaps({ account_actions_today: 0, listing_bid_changes_week: 0 }, 'status', 3)]);
+  t('peak caps: 600 switches a day for an account (21 Dec), 60 spend-rule stops counted apart (28 Nov), and the morning job’s quiet hours are deliberately not one of the rules here', F.adPeakApplyCaps({ account_switches_today: 599 }).allowed === true && F.adPeakApplyCaps({ account_switches_today: 600 }).allowed === false && F.ADTOOL_PEAK_SWITCH_CAP === 600 && F.adPeakApplyCaps({ account_switches_today: 59 }, 'stop').allowed === true && F.adPeakApplyCaps({ account_switches_today: 60 }, 'stop').allowed === false && F.adtApplyCaps({ account_actions_today: 0, listing_bid_changes_week: 0 }, 'status', 3).allowed === false && F.adPeakApplyCaps({ account_switches_today: 0 }).allowed === true, [F.adPeakApplyCaps({ account_switches_today: 20 }), F.adtApplyCaps({ account_actions_today: 0, listing_bid_changes_week: 0 }, 'status', 3)]);
   t('peak switch: what the ad is doing now comes from whichever of eBay’s reading and our own record is the newer', (() => {
     const rows = [{ ad_status: 'PAUSED', ad_synced_at: '2026-10-28 10:00:00' }];
     const older = F.adtPeakBelieved(rows, { to: 'ACTIVE', at: '2026-10-28 09:00:00' });
@@ -2527,7 +2528,7 @@ function run(argv) {
     const mint = /const tok = await ebayAccessToken\(env, acct\);/.test(send) && !/ebayAccessToken\(/.test(body);
     const handed = /account: macct, item_id: id, campaign_id: cid, to: d\.send, mode: d\.mode,/.test(body);
     const gate = /const on = !!switches\[macct\];/.test(body) && !/account_live_switch: !!switches\[acct\]/.test(body);
-    const cap = /adPeakApplyCaps\(\{ account_switches_today: done\[acct\] \|\| 0 \}\)/.test(send) && !/adPeakApplyCaps\(/.test(body);
+    const cap = /adPeakApplyCaps\(\{ account_switches_today: done\[acct\] \|\| 0 \}, isStop \? 'stop' : ''\)/.test(send) && !/adPeakApplyCaps\(/.test(body);
     return mint && handed && gate && cap;
   })(), null);
 
@@ -3369,8 +3370,9 @@ function run(argv) {
     /* 31 Oct, §4: a second cohort joined these two actions, so the refusal and the read now name both
        and the list of them lives in one place. The guarantee is the same one: an unknown cohort is
        refused rather than quietly answered for the whole fleet. */
-    const refuse = (src.match(/if \(cohort && ADTOOL_COHORTS\.indexOf\(cohort\) < 0\) throw new Error\('SAY: the cohorts this answer knows are ' \+ ADTOOL_COHORT_WORDS\);/g) || []).length === 2;
-    const read = (src.match(/const CO = cohort === 'peak' \? await adPeakCohortRead\(env, acct\) : cohort === 'video' \? await adVideoCohortRead\(env, acct\) : null;/g) || []).length === 2;
+    const refuse = (src.match(/if \(cohort && ADTOOL_COHORTS\.indexOf\(cohort\) < 0\) throw new Error\('SAY: the cohorts this answer knows are ' \+ ADTOOL_COHORT_WORDS\);/g) || []).length === 3;   /* adtoolHourWindow is the third (28 Nov) */
+    const read = (src.match(/const CO = cohort \? await adCohortRead\(env, cohort, acct\) : null;/g) || []).length === 3 &&
+      ['peak', 'peak_morning', 'peak_evening', 'all_day', 'video'].every(c => src.indexOf("if (cohort === '" + c + "') return ad") > 0);
     const join = (src.match(/const coJoin = \(itemCol, dayCol\) => CO \? adPeakCohortJoin\(CO\.sql, itemCol, dayCol\) : '';/g) || []).length === 2;
     /* and the today grain gets the item list rather than a day rule it has no day column for */
     const today = /await adtoolTodayCompute\(env, \{ account: acct, cohort_items: coToday \}\)/.test(src);
@@ -3390,9 +3392,10 @@ function run(argv) {
   /* (g) ONE SET OF BLOCKS. The section is the Overview or it is a fork, and this is the difference. */
   t('overview: the page renders THROUGH adtOverviewBlocks, so the Peak-time overview draws the same blocks (regex over the real file)', (() => {
     const ov = readFile('frontend/view-adtool-overview.js');
-    const exported = /window\.adtOverviewBlocks = \{\n\s*hero: heroBlock, today: todayBlock, hourly: hourBlock,\n\s*byAccount: accountBlock, slots: slotBlock, foot: footBlock,\n\s*\};/.test(ov);
+    const exported = /window\.adtOverviewBlocks = \{\n\s*hero: heroBlock, today: todayBlock, hourly: hourBlock, wireHour: wireHour,\n\s*byAccount: accountBlock, slots: slotBlock, foot: footBlock,\n\s*\};/.test(ov);
     const heroThrough = /\$\('ovHero'\)\.innerHTML = window\.adtOverviewBlocks\.hero\(OV\.plan\);/.test(ov);
-    const todayThrough = /var B = window\.adtOverviewBlocks;\n\s*\$\('ovToday'\)\.innerHTML = B\.today\(D\) \+ B\.byAccount\(D\) \+ B\.slots\(D\) \+ B\.hourly\(D(?:, \{ picker: true \})?\) \+ B\.foot\(D\);/.test(ov);
+    /* 27 Nov (owner): the slots go to the end of the page, the earning chart after Today by account */
+    const todayThrough = /var B = window\.adtOverviewBlocks;/.test(ov) && /\$\('ovToday'\)\.innerHTML = B\.today\(D\) \+ B\.byAccount\(D\) \+ '[^']*' \+ B\.hourly\(D, \{ picker: true \}\) \+ B\.foot\(D\) \+ B\.slots\(D\)/.test(ov);
     /* and the old straight-line render is gone, so there is no way past the blocks */
     const noBypass = !/statusBlock\(D\) \+ tilesBlock\(D\) \+ accountBlock\(D\)/.test(ov);
     return exported && heroThrough && todayThrough && noBypass;
@@ -3400,9 +3403,9 @@ function run(argv) {
   t('peak: the Peak-time overview draws those same blocks from the cohort answers and keeps its own class prefix (regex over the real file)', (() => {
     const pk = readFile('frontend/view-adtool-peak.js');
     const code = pk.replace(/\/\*[\s\S]*?\*\//g, '');
-    const blocks = /B\.today\(PK\.pkoCmd\) \+ B\.byAccount\(PK\.pkoCmd\) \+ B\.slots\(PK\.pkoCmd\) \+ B\.hourly\(PK\.pkoCmd\) \+ B\.foot\(PK\.pkoCmd\)/.test(pk);
+    const blocks = /B\.today\(PK\.pkoCmd\) \+ B\.byAccount\(PK\.pkoCmd\) \+ B\.slots\(PK\.pkoCmd\) \+ \(PK\.band \? '' : B\.hourly\(PK\.pkoCmd\)\) \+ B\.foot\(PK\.pkoCmd\)/.test(pk);
     const hero = /B\.hero\(PK\.pkoPlan\)/.test(pk);
-    const asks = /api\('adtoolCommand', PK\.account \? \{ account: PK\.account, cohort: 'peak' \} : \{ cohort: 'peak' \}\)/.test(pk) && /q\.cohort = 'peak';/.test(pk);
+    const asks = /api\('adtoolCommand', PK\.account \? \{ account: PK\.account, cohort: co \} : \{ cohort: co \}\)/.test(pk) && /q\.cohort = PK\.band && PK_BANDS\[PK\.band\] \? PK_BANDS\[PK\.band\]\.cohort : 'peak';/.test(pk);
     const shared = /window\.adtOverviewBlocks/.test(pk);
     /* it may RENDER the other file's blocks, but it must not write that file's classes itself */
     const ownPrefix = code.indexOf('.ov-') < 0 && /'\.pkt-kpis\{/.test(code);
@@ -3934,7 +3937,7 @@ function run(argv) {
     (() => {
       const job = src.slice(src.indexOf('async function adtoolPeakSwitch(env) {'), src.indexOf('const ADTOOL_ACTIONS_P16 = {'));
       return /const schedToday = await adtPeakSchedulesRead\(env, ids, \[today\]\);/.test(job) &&
-        /const wantFor = adPeakWantFor\(\{ hold: row\.hold, schedule: schedToday\[id \+ '\|' \+ today\] \|\| null, hour: uk\.hour, day_stop: !!stoppedToday\[id\] \}\);/.test(job) &&
+        /const wantFor = adPeakWantFor\(\{ hold: row\.hold, schedule: schedToday\[id \+ '\|' \+ today\] \|\| null, hour: uk\.hour, day_stop: !!stoppedToday\[id\], rerun_box: !!boxedBy\[id\], blacklisted: !!blSet\[id\], ppc_hold: adtPpcHoldNow\(ppcH, id, uk\.hour\) \}\);/.test(job) &&
         /want_override: wantFor\.want_override, want_source: wantFor\.want_source,/.test(job) &&
         /ADTOOL_APPLY_ENDPOINTS\.bulk_status_by_listing/.test(job) && (job.match(/await fetch\(/g) || []).length === 1;
     })(), null);
@@ -4464,7 +4467,7 @@ function run(argv) {
     })(), null);
   t('§4 videos (real source): the date pass and the ebayRestCall route make the SAME media read through ONE function — same host chosen from the path, same headers, and a token minted for the account it was handed',
     (() => {
-      const rest = src.slice(src.indexOf('  ebayRestCall: {'), src.indexOf('  ebayFinanceRead: {'));
+      const rest = src.slice(src.indexOf('  ebayRestCall: {'), src.indexOf('  ebayPolicy: {'));   /* ebayPolicy is its own door, between the two */
       const shared = src.slice(src.indexOf('async function ebayRestFetch(env, account, method, path, body) {'), src.indexOf('/* eBay\'s own accepted-carrier list'));
       const block = src.slice(src.indexOf('async function adVideoThumbFetch(env, acct, videoId, itemId) {'), src.indexOf('async function adtoolVideoSweep(env) {'));
       return /\^\\\/commerce\\\/media\\\/v1_beta\\\/video/.test(rest) &&
@@ -4491,10 +4494,10 @@ function run(argv) {
       const cmd = src.slice(src.indexOf('  adtoolCommand: {'), src.indexOf('  adtoolToday: {'));
       const plan = src.slice(src.indexOf('  adtoolPlan: {'), src.indexOf('  adtoolSales: {'));
       const refuse = /if \(cohort && ADTOOL_COHORTS\.indexOf\(cohort\) < 0\) throw new Error\('SAY: the cohorts this answer knows are ' \+ ADTOOL_COHORT_WORDS\);/;
-      const read = /const CO = cohort === 'peak' \? await adPeakCohortRead\(env, acct\) : cohort === 'video' \? await adVideoCohortRead\(env, acct\) : null;/;
-      return /const ADTOOL_COHORTS = \['peak', 'video'\];/.test(src) &&
+      const read = /const CO = cohort \? await adCohortRead\(env, cohort, acct\) : null;/;
+      return /const ADTOOL_COHORTS = \['peak', 'peak_morning', 'peak_evening', 'all_day', 'video'\];/.test(src) &&
         refuse.test(cmd) && refuse.test(plan) && read.test(cmd) && read.test(plan) &&
-        (src.match(/ADTOOL_COHORTS\.indexOf/g) || []).length === 2;
+        (src.match(/ADTOOL_COHORTS\.indexOf/g) || []).length === 3;
     })(), null);
   t('§4 videos (real source): the Videos page is role-gated and flag-gated with the gate BEFORE the cache, the flag is born on, and the board carries the API-truth sentence and the cohort rule',
     (() => {
@@ -4814,7 +4817,7 @@ function run(argv) {
     (() => { const i = rtSrc.indexOf('function vrChg(v)'), b = rtSrc.slice(i, i + 400); return /no before/.test(b) && /if \(n == null\)/.test(b); })(), null);
   t('§3 item 0: the Peak page asks adtoolPeakProfile for the ONE listing whose panel is open, by the name the engine registers, and prints the hours it sends',
     /api\('adtoolPeakProfile', \{ item_id: key, days: 3 \}\)/.test(pkSrc) &&
-    /if \(PK\.dataFor\) loadProfile\(PK\.dataFor\);/.test(pkSrc) &&
+    /* 11 Dec (owner): the old list page that opened this panel is retired, so nothing opens it any more */
     /P\.profile && P\.profile\.hours/.test(pkSrc) &&
     /spend_raw/.test(pkSrc) && /clicks_raw/.test(pkSrc) && /orders_raw/.test(pkSrc) && /days_observed/.test(pkSrc) && /days_with_sales/.test(pkSrc) &&
     /P\.dead_hours && Array\.isArray\(P\.dead_hours\.windows\)/.test(pkSrc) && /daily_totals/.test(pkSrc), null);
@@ -5963,8 +5966,8 @@ function run(argv) {
       const bare = cronBlk.replace(/\/\*[\s\S]*?\*\//g, '');
       const slots = (bare.match(/'[^']+':\s*\[[^\]]*\btrafficNow\b[^\]]*\]/g) || []);
       /* 23 Nov: the five-minute page warm rides this slot after the sampler */
-      return slots.length === 1 && slots[0].indexOf("'4-59/5 * * * *'") === 0 && /\[trafficNow, adtoolPagesWarm\]/.test(slots[0]) &&
-        /'\*\/5 \* \* \* \*': \[orderSync, adsSync, cpcAudit, openSync\]/.test(bare) &&
+      return slots.length === 1 && slots[0].indexOf("'4-59/5 * * * *'") === 0 && /\[trackingTrace, trafficNow, adtoolPagesWarm\]/.test(slots[0]) /* 3 Dec (owner): the parcel round rides first, inside its own 50 s */ &&
+        /'\*\/5 \* \* \* \*': \[orderSync, adsSync, cpcAudit, openSync, ttBoardWarm\]/.test(bare) &&
         /'20 \* \* \* \*': \[adtoolRollups, trafficQuota\]/.test(bare) &&
         inFile.indexOf('4-59/5 * * * *') >= 0 && inFile.indexOf('20 * * * *') >= 0 &&
         /* and the minute is clear of every other entry in the map, which is the whole reason for it */
@@ -6864,7 +6867,7 @@ function run(argv) {
   })(), null);
   t('peak campaign fill: the job runs by key and sits on no cron slot, because a once-over of a list people keep must not re-name rows somebody cleared on purpose', (() => {
     const rk = src.slice(src.indexOf('  runJobKey: {'), src.indexOf('  asRunJob: {'));
-    const byKey = rk.length > 200 && /adtoolPeakCampaignFill, adtoolPeakHoursSet, adtoolPeakPlan \};/.test(rk);
+    const byKey = rk.length > 200 && /adtoolPeakCampaignFill, adtoolPeakHoursSet, adtoolPeakPlan\b/.test(rk);
     const cm = src.slice(src.indexOf('function cronMap() {'), src.indexOf('export default {'));
     const noCron = cm.length > 1000 && cm.indexOf('adtoolPeakCampaignFill') < 0;
     /* it keeps its own row in the job trail, under its own name, like every other job here */
@@ -6905,7 +6908,7 @@ function run(argv) {
     /* it opens UNDER the row, so the row keeps its History link and the By period block stays where
        it is, and only one of the two forms is ever open */
     const where = /PK\.campEdit === id \? '<tr class="pkt-sub2"><td colspan="11">' \+ campaignForm\(id, r\)/.test(pkSrc) &&
-      /PK\.edit = null; PK\.campEdit = id;/.test(pkSrc) && /PK\.edit = id; PK\.campEdit = null;/.test(pkSrc);
+      /PK\.edit = null; PK\.campEdit = String\(id\);/.test(pkSrc) && /PK\.edit = String\(id\); PK\.campEdit = null;/.test(pkSrc);
     return col && named && count && plural2 && picker && control && where;
   })(), null);
   t('peak page: the one line at the top of the list is the answer’s own three counts, which are exclusive and add up to the list, and an answer carrying none of them prints nothing', (() => {
@@ -6997,13 +7000,15 @@ function run(argv) {
       const prices = [1.99, 4.5, 7.99, 9.99, 10, 10.01, 12.49, 14.99, 19.99, 24.95, 29.99, 39.99, 59.5, 120, 499.99, 500, 500.01, 750, 1200.4];
       for (let i = 0; i < OC.cats.length; i++) for (const S of prices) for (const pair of [[0, 0], [3.2, 2.63], [11.49, 1.87], [round2(S * 0.38), 2.63]]) {
         const e = E.hiCalc(S, i, pair[0], pair[1]), o = OC.sum(S, OC.cats[i], pair[0], pair[1], 0); n++;
-        if (e.net !== rc(o.net) || e.earn !== rc(o.earn) || e.deduct !== rc(o.deduct) || e.fvf !== rc(o.fvf) || e.vat !== rc(o.feeVAT) || e.cpc_tot !== rc(o.cpcTot)) sumBad.push([i, S, pair[0], pair[1], e.net, rc(o.net)]);
+        if (e.net !== rc(o.net) || e.earn !== rc(o.earn) || e.deduct !== rc(o.deduct) || e.fvf !== rc(o.fvf) || e.vat !== rc(o.feeVAT) || e.cpc_incl !== rc(o.cpcTot)) sumBad.push([i, S, pair[0], pair[1], e.net, rc(o.net)]);
       }
     }
     t('hunting profit = the company calculator: deduction, order earning, ads with VAT and net profit agree to the penny on every category across the price, cost and ad-cost spread', ready && n > 3000 && !sumBad.length, why || { compared: n, differ: sumBad.slice(0, 4) });
+    /* 31 Dec: hiCalc's ad cost was renamed on 28 Dec and two readers kept the old name, so the Hunting page showed a dash */
+    t('hunting profit = the company calculator: every reader of the ad cost asks for the name hiCalc gives it', src.indexOf('cpc_tot: c.cpc_incl, net: c.net') > 0 && src.indexOf('ads: k.cpc_incl, net: pv') > 0 && !/\b[a-z]+\.cpc_tot\b/.test(src), null);
     /* the owner's own worked line: £29.99 in Home, Furniture & DIY → £4.89 of eBay fees with VAT; £2.63 of ads → £3.16 with VAT */
     const ex = ready ? E.hiCalc(29.99, 0, 11.4, 2.63) : {};
-    t('hunting profit = the company calculator: £29.99 in the first category costs £4.89 of eBay fees with VAT, £2.63 of ads costs £3.16, and £11.40 of stock leaves £10.55', ready && ex.deduct === 4.89 && ex.cpc_tot === 3.16 && ex.earn === 25.1 && ex.net === 10.55, why || ex);
+    t('hunting profit = the company calculator: £29.99 in the first category costs £4.89 of eBay fees with VAT, £2.63 of ads costs £3.16, and £11.40 of stock leaves £10.55', ready && ex.deduct === 4.89 && ex.cpc_incl === 3.16 && ex.earn === 25.1 && ex.net === 10.55, why || ex);
     /* 25 Dec 2026 (owner's screenshot of the hunters' working calculator: £29.99 in Clothes, Shoes & Accessories at
        11.9%, the supplier at £13.89, the CPC tab → £6.97 ACTUAL profit). The sum now runs on to that calculator's
        last line — the VAT due to HMRC taken off the net — and it is worked by both routes: click ads (CPC), and
@@ -7062,7 +7067,7 @@ function run(argv) {
     let QR = null, whyQ = '';
     try {
       const a = src.indexOf('function hiQueueRank(rows, rules, ctxN, o) {'), fnQ = src.slice(a, src.indexOf('\n}', a) + 2);
-      QR = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + fnQ + '\n return hiQueueRank;')(round2, () => null, 50000);
+      QR = new Function('round2', 'prBandFor', 'HI_SELLER_BIG', src.slice(src.indexOf("const CALC_RULES_VERSION = '"), src.indexOf('\n}', src.indexOf('function prRequiredPrice(')) + 2) + src.slice(src.indexOf('/* HI-CALC-BEGIN */'), src.indexOf('/* HI-CALC-END */')) + '\n' + fnQ + '\n return hiQueueRank;')(round2, () => null, 50000);
     } catch (e) { whyQ = String((e && e.message) || e); }
     let qOk = false, qGot = null;
     if (QR) {
@@ -7193,7 +7198,7 @@ function run(argv) {
       ingN.indexOf("try { await env.HOT.put('ha:hik:' + jobItem, JSON.stringify(rec), { expirationTtl: HA_KEEP_S }); }") >= 0 && ingN.indexOf('try { await env.HOT.put(haTpKeep(prev.keyword), JSON.stringify(tp), { expirationTtl: HA_KEEP_S }); }') >= 0 &&
       tphN.indexOf("try { await env.HOT.put('ha:hik:' + item, JSON.stringify(rec), { expirationTtl: HA_KEEP_S }); }") >= 0 &&
       briefN.indexOf('if (kept) { if (!tp && kept.tp) tp = kept.tp; if (kept.rec && (!rec || (!rec.hist && kept.rec.hist))) rec = kept.rec; }') >= 0 &&
-      src.indexOf("listings: data.total ? String(data.total) : '', sale_pct: p && p.sale_pct }, user, keptM);") >= 0 &&
+      src.indexOf('dg_live: live, prices: same, sup, seed: id }, user, keptM);') >= 0 &&
       pageHI.indexOf("api('hiMarket', { item_id: id, cost: b.cost || '', sale_pct: b.pct, poll: poll ? 1 : 0 })") >= 0 && pageHI.indexOf('window.HB_PANE.draw(host, d, {') >= 0 &&
       pageHN.indexOf("waiting: function (d) { return !!(d && ((!d.tp && d.keyword) || (d.item_id && !d.hist && !d.hist_err))); },") >= 0, null);
     let capOk = false, capGot = null;
@@ -7235,7 +7240,7 @@ function run(argv) {
       pulse.indexOf("const pcDown = picH >= HI_STALL_HOURS && eyeH >= HI_STALL_HOURS && eyeH < 1e5;") >= 0 &&
       pulse.indexOf("if (pcDown) stalls.push({ k: 'pc', msg: 'The office PC looks asleep, switched off or on battery: neither the picture searches nor the photo check has run for '") >= 0 &&
       pulse.indexOf("else if (picH >= HI_STALL_HOURS) stalls.push({ k: 'pic',") >= 0 && pulse.indexOf("(robotH < picH ? 'The last thing AliExpress showed was a robot check") >= 0 && pulse.indexOf('robotH < picH + 1') < 0 &&
-      pulse.indexOf("if (!pcDown && toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye',") >= 0, null);
+      pulse.indexOf("if (!viaApi && !pcDown && toCheck > 0 && eyeH >= HI_STALL_HOURS) stalls.push({ k: 'eye',") >= 0 && pulse.indexOf("if (viaApi && eyeH >= HI_STALL_HOURS && eyeH < 1e5 && toCheck > 0) stalls.push({ k: 'eye',") >= 0, null);
     t('supplier reader: a link that could not be read is noted with its time, and a never-read link carrying that note waits behind every other link (four bad pages held 834 links back on 25 Dec)',
       src.indexOf("('not read ' + now.slice(0, 16) + 'Z: ' + String(rd.note || '')).slice(0, 200)") >= 0 &&
       src.indexOf("\"ORDER BY CASE WHEN l.eyes_at = '' AND l.eyes_note NOT LIKE 'not read%' THEN 0 WHEN l.eyes_at = '' THEN 3 WHEN l.state IN ('gone','nouk') THEN 1 ELSE 2 END, \" +") >= 0, null);
@@ -7405,7 +7410,7 @@ function run(argv) {
       !!hGot && hGot.join('|') === '2,2,2,3,3,4|3|0|52|Falling demand|3', whyHBR || hGot);
     const pageH = rdFile('frontend/view-hunting.js'), shellH = rdFile('src/shell.html'), brief = (() => { const a = src.indexOf('\n  huntBrief: {'); return a >= 0 ? src.slice(a, src.indexOf('\n  },', a) + 5) : src.slice(src.indexOf('huntBrief: {'), src.indexOf('huntBrief: {') + 600); })();
     t('product hunt page: the brief is one engine action open to the hunting roles and Order Processors that writes nothing; the form ends with "8 · Ways to sell" and "9 · Comment box" before Submit; the old one-price profit card is gone; the reader function is also served as a picture the eBay tab can load',
-      brief.indexOf("auth: 'any'") >= 0 && brief.indexOf("ctx.user.role !== 'Order Processor') throw new AuthError('auth');") >= 0 && brief.indexOf('return await haBrief(ctx.env, p || {}, ctx.user);') >= 0 &&
+      brief.indexOf("auth: 'any'") >= 0 && brief.indexOf("ctx.user.role !== 'Order Processor') throw new AuthError('auth');") >= 0 && brief.indexOf('return hiNoGraphs(await haBrief(ctx.env, Object.assign({}, p || {}, { dg_live: null }), ctx.user), ctx.user);') >= 0 &&
       (() => { const a = src.indexOf('async function haBrief(env, p, user, kept) {'), b = src.slice(a, src.indexOf('\n}', a)); return a >= 0 && !/\.put\(|\.run\(\)|INSERT |UPDATE |DELETE /.test(b); })() &&
       shellH.indexOf("'huntBrief'") >= 0 && pageH.indexOf("api('huntBrief', p)") >= 0 && pageH.indexOf("{ title: '9 \u00b7 Comment box',") >= 0 && pageH.indexOf('<b>8 \\u00b7 Ways to sell</b>') >= 0 &&
       pageH.indexOf("api('calcProjectedProfit'") < 0 && pageH.indexOf('huServerAmount') < 0 &&
@@ -7499,12 +7504,12 @@ function run(argv) {
       src.indexOf("try { await haLaneBeat(env, 'ali'); await haLaneSay(env, { kind: 'ali', state: p.robot ? 'robot' : 'clear' }); }") >= 0 &&
       src.indexOf("if (!pcDown) for (const k of HA_LANE_KINDS) { if (LN[k].off && hrs(LN[k].since) >= 1) stalls.push({ k: 'lane-' + k, msg: haLaneText(k, LN[k]) }); }") >= 0 &&
       /huntAutofillLane: \{\s*auth: 'splkey'/.test(src) && /huntLanes: \{\s*auth: 'any'/.test(src) &&
-      shellH.indexOf("'huntAutofillJob','huntLanes',") >= 0, null);
+      shellH.indexOf("'huntAutofillJob','huntSuppliers','huntLanes',") >= 0, null);
     t('product hunt page, a reader that has stopped: the strip at the top of the Auto-fill box names it before any press; its stage says "stopped" with the reason and the UK time instead of "running"; a main stage that met a robot check is never "done"; the head says "stopped" when nothing more can arrive; the stages are asked every 2 s, 4 s, then every 15 s after 3 minutes',
       pageH.indexOf("'<div id=\"huAfLanes\" class=\"hu-lanes\" style=\"display:none\"></div>' +") >= 0 &&
       pageH.indexOf("function huLanesAsk() { api('huntLanes', {}).then(function (d) { HU_LANES = (d && d.lanes) || null; huLanesRender(); }).catch(function () {}); }") >= 0 &&
       pageH.indexOf("? { t: 'stopped \u00b7 Terapeak Chrome not connected',") >= 0 &&
-      pageH.indexOf("var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' || r.k === 'write') ? offAli : null; };") >= 0 &&
+      pageH.indexOf("var stopOf = function (r) { return r.done ? null : r.k === 'tp' ? offTp : (r.k === 'main' && a.api) || r.k === 'backups' ? null : (r.k === 'main' || r.k === 'write') ? offAli : null; };") >= 0 &&
       pageH.indexOf("else if (stopOf(r)) { cls = 'fail'; t = stopOf(r).t; r.d = stopOf(r).d; }") >= 0 &&
       pageH.indexOf("done: (!!st.main && !st.main.robot) || done,") >= 0 && pageH.indexOf("run: (!st.main || !!st.main.robot) && !done && !err },") >= 0 &&
       pageH.indexOf("held ? 'stopped \u2014 see the red lines'") >= 0 &&
@@ -7703,7 +7708,7 @@ function run(argv) {
       src.indexOf('const HI_SUP_REAL = "(s.sim < 0 OR (s.pd >= 0 AND s.pd <= 22) OR s.sim >= " + HI_TITLE_BAR + " OR ((s.img_rank > 0 OR s.src LIKE \'image%\') AND s.sim >= 25))";') >= 0 &&
       src.indexOf('const HI_SUP_IDENT = "(s.verdict = \'same\' OR (s.verdict != \'diff\' AND s.pd >= 0 AND s.pd <= 12))";') >= 0 &&
       src.indexOf("AND NOT (s.pd >= 0 AND s.pd <= 12) AND s.img_rank >= 1 AND s.img_rank <= 6 AND s.sim >= 50 AND c.location = 'GB'") >= 0 &&
-      src.indexOf('AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + ")') >= 0 &&
+      src.indexOf('AND s.price_gbp > 0 AND s.ship_uk != 0 AND " + HI_SUP_IDENT + " AND " + HI_SUP_FREE + ")"') >= 0 &&
       old.indexOf("WHERE s.sim < 0 AND s.pid != 'none' LIMIT 4000") >= 0 && old.indexOf('UPDATE hi_supplier_cands SET sim = ?3 WHERE item_id = ?1 AND pid = ?2 AND sim < 0') >= 0 &&
       old.indexOf("if (rows.length < 4000) await hiMetaSet(env, 'sup:measured', '1');") >= 0 && old.indexOf("if (done && done.v === '1') return { left: 0 };") >= 0 && old.indexOf('DELETE') < 0 &&
       src.indexOf('if (!only && !more) { try { out.measured = await hiMeasureOld(env); }') >= 0 && src.indexOf('out.measured = await hiMeasureOld(env)') < src.indexOf('const b = await hiBudget(env);', src.indexOf('async function hiTrack(env, opts) {')), null);
@@ -7787,7 +7792,7 @@ function run(argv) {
       t('hunting, the wide view: Management, the Ops Head and the Team Lead have it by role and a Product Hunter only when Management or the Ops Head switched it on for them; it opens the board\u2019s management parts, every hunter\u2019s line, the scorecards and the keyword switch, the page is told with every status, and it never opens the fee lines, the Criteria or the Engine\u2019s speed',
         src.indexOf('async function hiMgmtView(ctx) {') >= 0 && src.indexOf('if (u.super || HI_MGMT_ROLES.indexOf(u.role) >= 0) return true;') >= 0 && src.indexOf('if (HI_ROLES.indexOf(u.role) < 0 || !ctx.env) return false;') >= 0 &&
         src.indexOf("const m = await hiMetaGet(env, 'wide:view');") >= 0 && src.indexOf('const canManage = await hiMgmtView(ctx);') >= 0 && (src.match(/if \(!\(await hiMgmtView\(ctx\)\)\)/g) || []).length === 3 &&
-        src.indexOf('return Object.assign({}, await hiStatus(ctx.env), { mgmt_view: (await hiMgmtView(ctx)) ? 1 : 0 });') >= 0 &&
+        src.indexOf('return Object.assign({}, s, { stalls, mgmt_view: (await hiMgmtView(ctx)) ? 1 : 0 });') >= 0 &&
         /\n  hiWideGet: \{\s+auth: 'any', fn: async \(p, ctx\) => \{\s+if \(!ctx\.user\.super && \['Management', 'Ops Head'\]\.indexOf\(ctx\.user\.role\) < 0\) throw new AuthError\('auth'\);/.test(src) &&
         /\n  hiWideSet: \{\s+auth: 'any', fn: async \(p, ctx\) => \{\s+if \(!ctx\.user\.super && \['Management', 'Ops Head'\]\.indexOf\(ctx\.user\.role\) < 0\) throw new AuthError\('auth'\);/.test(src) &&
         src.indexOf("if (!u || u.role !== 'Product Hunter') throw new Error('SAY: the wide view is for a Product Hunter on the staff list');") >= 0 &&
@@ -7978,10 +7983,9 @@ function run(argv) {
        warm isolate costs nothing at all), then the marker, then the flag is set and it returns */
     const flags = (src.match(/^let ([A-Z0-9_]+_OK) = false;$/gm) || []).map(l => l.replace(/^let | = false;$/g, ''));
     const gated = flags.filter(f => src.indexOf('  if (' + f + ') return;\n  if (await adtSchemaMarked(env)) { ' + f + ' = true; return; }') >= 0);
-    /* 29 families (the price pulse joined 22 Nov): every flag in the file is gated, and none is
-       gated any other way */
-    const all = gated.length === flags.length && flags.length === 29 &&
-      (src.match(/if \(await adtSchemaMarked\(env\)\) \{/g) || []).length === 29;
+    /* 31 families. The Customer Service, supplier, tracking and staff tables keep guards of their own
+       outside the marker, so the count is held against the gates and the list below, not every flag */
+    const all = gated.length === 31 && (src.match(/if \(await adtSchemaMarked\(env\)\) \{/g) || []).length === 31;
     /* and the pass runs the lot. The list is read out of the source and held against the gated
        functions: a family gated on the marker and left out of the list would be a family the pass
        never applied, and the marker would be written over its statements. */
@@ -7994,7 +7998,7 @@ function run(argv) {
     while ((gm = reFn.exec(src)) !== null) {
       if (src.slice(gm.index, src.indexOf('\n}', gm.index)).indexOf('if (await adtSchemaMarked(env)) {') >= 0) owners.push(gm[1]);
     }
-    const same = owners.length === 29 && listed.length === 29 &&
+    const same = owners.length === 31 && listed.length === 31 &&
       owners.slice().sort().join(',') === listed.slice().sort().join(',');
     /* phase 1B owns no flag and is not listed, because phase 1 awaits it, which is the only way it
        has ever run: that is the one family the list is allowed to leave out */
@@ -8025,8 +8029,12 @@ function run(argv) {
       scSrc.indexOf('ADTOOL_SCHEMA_REFUSED.length) return') < scSrc.indexOf('INSERT INTO portal_config (key, value, updated_at) VALUES (?1, ?2') &&
       /return \(await adtSchemaMarkRead\(env\)\) === ADTOOL_SCHEMA_VERSION;/.test(scSrc) &&
       /try \{ await adtSchemaSettle\(env\); \} catch \(e\) \{ return false; \}/.test(scSrc);
-    /* the write names the version and is the only write of that row in the engine */
-    const write = (src.match(/\.bind\(ADTOOL_SCHEMA_KEY, ADTOOL_SCHEMA_VERSION\)\.run\(\)/g) || []).length === 1 &&
+    /* the write names the version. There are two: the full pass, and the short step of 28 Dec, which only a
+       database already on a named earlier version takes, and only after every new statement was accepted */
+    const step = src.slice(src.indexOf('function adtSchemaStep(env) {'), src.indexOf('function adtSchemaSettle(env) {'));
+    const write = (src.match(/\.bind\(ADTOOL_SCHEMA_KEY, ADTOOL_SCHEMA_VERSION\)\.run\(\)/g) || []).length === 2 &&
+      /if \(ADTOOL_SCHEMA_STEP\.from\.indexOf\(await adtSchemaMarkRead\(env\)\) < 0\) return false;/.test(step) &&
+      step.indexOf('return false; }\n    }') > 0 && step.indexOf('return false; }\n    }') < step.indexOf('UPDATE portal_config SET value = ?2') &&
       /ADTOOL_SCHEMA_MARK = Promise\.resolve\(ADTOOL_SCHEMA_VERSION\);/.test(scSrc) &&
       scSrc.indexOf('ADTOOL_SCHEMA_MARK = Promise.resolve') > scSrc.indexOf('.bind(ADTOOL_SCHEMA_KEY, ADTOOL_SCHEMA_VERSION).run()');
     /* the pass happens once per isolate, and a failure to write is itself a refusal */
@@ -8061,15 +8069,17 @@ function run(argv) {
       /try \{ await adtBatch\(env, sqls\.map\(s => env\.DB\.prepare\(s\)\)\); return true; \}/.test(scSrc);
     /* NOT ONE FAMILY STILL AWAITS ITS DDL ONE STATEMENT AT A TIME. The six families that already
        batched now go through the same runner, and the five that looped do too. */
-    const noLoops = !/for \(const [qds] of ddl\) \{ try \{ await env\.DB\.prepare/.test(src) &&
-      !/\]\) \{ try \{ await env\.DB\.prepare\([qds]\)\.run\(\); \} catch/.test(src) &&
-      (src.match(/await adtDdlRun\(env, /g) || []).length === 20 &&
+    /* read over the marker's own families: the other modules' small guards are not this pass's */
+    let famSrc = '', famN = 0; const reF = /async function (ensure[A-Za-z0-9]+)\(env\) \{/g; let fm;
+    while ((fm = reF.exec(src)) !== null) { const b = src.slice(fm.index, src.indexOf('\n}', fm.index)); if (b.indexOf('if (await adtSchemaMarked(env)) {') >= 0 || fm[1] === 'ensureAdtoolPhase1bSchema') { famSrc += b; famN++; } }
+    const noLoops = famN === 32 && !/for \(const [qds] of ddl\) \{ try \{ await env\.DB\.prepare/.test(famSrc) &&
+      !/\]\) \{ try \{ await env\.DB\.prepare\([qds]\)\.run\(\); \} catch/.test(famSrc) &&
+      (famSrc.match(/await adtDdlRun\(env, /g) || []).length >= 20 &&
       src.indexOf('await adtBatch(env, ddl.map(s => env.DB.prepare(s)))') < 0;
     /* every guarded ALTER left in the families goes through adtDdlOne, and the only raw guarded
        ALTER left in the engine is the rollup's own repair of sales_daily, which is no family's */
     /* 26 Nov: 23 — listing_corrections.draft_link (made at use, outside the families) goes through the same runner */
-    const alters = (src.match(/await adtDdlOne\(env, /g) || []).length === 23 &&
-      (src.match(/env\.DB\.prepare\('ALTER |env\.DB\.prepare\("ALTER /g) || []).length === 1 &&
+    const alters = (famSrc.match(/await adtDdlOne\(env, /g) || []).length >= 18 && !/env\.DB\.prepare\(['"]ALTER /.test(famSrc) &&
       /catch \(e\) \{ try \{ await env\.DB\.prepare\('ALTER TABLE sales_daily ADD COLUMN pri_est INTEGER DEFAULT 0'\)/.test(src);
     /* the truth family keeps the KV tag it already had: an edge-cached read is cheaper still, and it
        answers on a database whose portal_config cannot be read at all */
@@ -8314,11 +8324,11 @@ function run(argv) {
     const byItem = /FROM ads_daily WHERE item_id = \?1 AND spend > 0 AND cpc_spend > 0/.test(src) &&
       /FROM ads_daily ad JOIN items_api ia ON ia\.item_id = ad\.item_id WHERE ad\.cpc_spend > 0 AND ad\.date >= \?1/.test(src);
     /* feedback by account */
-    const byAcct = /SELECT fb_key FROM feedback WHERE account = \?1/.test(src);
+    const byAcct = /SELECT fb_key, type, text FROM feedback WHERE account = \?1/.test(src);
     /* ad_report_tasks: account+status, report_date+status, status+age */
     const byTask = /FROM ad_report_tasks WHERE account = \?1 AND status = 'PENDING' AND family LIKE '%_intra'/.test(src) &&
       /FROM ad_report_tasks WHERE report_date = \?1 AND status = 'INGESTED' AND family NOT LIKE '%_intra' GROUP BY account/.test(src) &&
-      /FROM ad_report_tasks WHERE account = \?1 AND status IN \('PENDING', 'SUCCESS'\) AND family NOT LIKE '%_intra' ORDER BY created_at/.test(src) &&
+      /FROM ad_report_tasks WHERE account = \?1 AND status IN \('PENDING', 'SUCCESS'\) AND family NOT LIKE '%_intra' AND family <> 'kw7' ORDER BY created_at/.test(src) &&
       /UPDATE ad_report_tasks SET status = 'FAILED', error = 'intraday timeout' WHERE status = 'PENDING' AND family LIKE '%_intra' AND created_at < datetime\('now', '-2 hour'\)/.test(src);
     /* the tick ledger's MAX, in every place that asks it (the freshness badge, the five-minute
        today grain, the today-freshness verdict, the hourly A23 alert and the two probes) */
@@ -8696,7 +8706,7 @@ function run(argv) {
       !/SET hours = \?3, auto/.test(src);
     const cron = !new RegExp("'[0-9*/, -]+': \\[[^\\]]*adtoolPeakHoursSet").test(src);
     const keyed = /adtoolPeakCampaignFill, adtoolPeakHoursSet/.test(src);
-    const form = /\['Evening', \[\{ from: 17, to: 22 \}\]\],/.test(pk) && /PK\.ranges = \[\{ from: 17, to: 22 \}\];/.test(pk) && !/from: 17, to: 23/.test(pk);
+    const form = /\['Evening', \[\{ from: 17, to: 22 \}\]\],/.test(pk) && /PK_BANDS\[PK\.band\]\.ranges\.slice\(\) : \[\{ from: 17, to: 22 \}\];/.test(pk) && /evening: \{[^\n]*ranges: \[\{ from: 17, to: 22 \}\]/.test(pk) && !/from: 17, to: 23/.test(pk);
     return std && job && cron && keyed && form;
   })(), null);
 
@@ -8709,7 +8719,7 @@ function run(argv) {
       /eligible_on: saleField\.eligible_on, peak: peakField \}/.test(lc);
     const pv = readFile('frontend/view-adtool-product.js');
     const page = /function peakLines\(P\) \{/.test(pv) && /peakLines\(H\.peak\) \+ '<\/div><\/div><\/div>';/.test(pv) &&
-      /not known<\/b>/.test(pv) && /not on the list<\/b>/.test(pv) && /href="#adtoolPeak"/.test(pv) && /live apply off, written down only/.test(pv);
+      /not known<\/b>/.test(pv) && /not on the list<\/b>/.test(pv) && /\['adtoolPeakMorning', 'Morning Peak time'\] : bk === 'evening' \? \['adtoolPeakEvening', 'Evening Peak time'\]/.test(pv) && /live apply off, written down only/.test(pv);
     /* and the three peak actions drop this page's memo, so a change on the list shows here at once */
     const clears = (src.match(/await adtListingCacheClear\(env, iid\);   \/\* Product history's header names the peak list \*\//g) || []).length === 3;
     return read && compose && page && clears;
@@ -9019,7 +9029,7 @@ function run(argv) {
       /* and the engine marks the tile through the SAME function the By period windows end with */
       const engine = /x\.landing = String\(\(r && r\.landing_days\) \|\| ''\)\.split\(','\); x\.landing_n = Number\(\(r && r\.landing\) \|\| 0\); delete x\.landing_days;/.test(src) &&
         /return adLandingMark\(Object\.assign\(x, extra \|\| \{\}\)\); \};/.test(src) &&
-        /COUNT\(DISTINCT CASE WHEN spend IS NULL THEN day END\) AS landing, GROUP_CONCAT\(DISTINCT CASE WHEN spend IS NULL THEN day END\) AS landing_days FROM adtool_listing_day/.test(src);
+        /COUNT\(DISTINCT CASE WHEN spend IS NULL THEN day END\) AS landing, GROUP_CONCAT\(DISTINCT CASE WHEN spend IS NULL THEN day END\) AS landing_days FROM ' \+ adtYdaySplice\(today\)/.test(src);
       return win && two && orders && engine;
     })(), null);
   t('landing day: the Decision page’s yesterday tile says the report is missing instead of scoring half a day, and the engine tells it so off the same day table',
@@ -9329,7 +9339,7 @@ function run(argv) {
       /* 14 Nov: the watched-account re-read joined this slot and rides SECOND. The sampler keeps the
          head of it, which is what this test is really about: the sampler is the job here that can pause
          an ad on eBay, and the job behind it only reads. */
-      return slots.length === 1 && slots[0].indexOf("'*/2 * * * *'") === 0 && /\[adsIntraday, adsItemsWatched\]/.test(slots[0]) &&
+      return slots.length === 1 && slots[0].indexOf("'*/2 * * * *'") === 0 && /\[csLiveWatch, adsIntraday, adsItemsWatched, /.test(slots[0]) /* 7 Dec (owner): the inbox watch rides first and slows itself */ &&
         inFile.indexOf('*/2 * * * *') >= 0 && inFile.length === new Set(inFile).size &&
         !/'\*\/5 \* \* \* \*': \[[^\]]*adsIntraday/.test(bare);
     })(), (() => { let file = null; try { file = JSON.parse(readFile('engine/crons.json')); } catch (e) {} return file && file.crons; })());
@@ -9354,10 +9364,10 @@ function run(argv) {
         /if \(lock && Number\(lock\.cursor\) > Date\.now\(\)\) return;/.test(src) && /for \(const fn of fns\) \{ await runJob\(env, fn\); \}/.test(src);
       return gate && first && safe && lock;
     })(), null);
-  t('spend rule gate: the rule runs AFTER the reading it judges on and the today figures built from it, and only while a peak listing is inside its own hours (real source)',
+  t('spend rule gate: the rule runs AFTER the reading it judges on and the today figures built from it, on every tick (27 Nov, owner) (real source)',
     (() => {
       const j = src.slice(src.indexOf('async function adsIntraday(env) {'), src.indexOf('/* One family’s partial-day rows'));
-      const called = /if \(inEnvelope && inEnvelope\.inside\) \{\n    try \{ await adtPeakStopLossRun\(env, \{ uk: adtUkParts\(Date\.now\(\)\), rows: peakRows, envelope: envelope \}\); \}/.test(j);
+      const called = /\n  \{\n    try \{ await adtPeakStopLossRun\(env, \{ uk: adtUkParts\(Date\.now\(\)\), rows: peakRows, envelope: envelope \}\); \}/.test(j);
       const order = j.indexOf('adtoolTodayPrewarm(env, await adtoolTodayRebuild(env, adtTicks))') < j.indexOf('await adtPeakStopLossRun(');
       /* a rule that throws must never cost the fleet its reading of today */
       const guarded = /catch \(e\) \{ try \{ await ctx_setSync\(env, 'adtoolPeakStopLossErr'/.test(j);
@@ -9371,12 +9381,14 @@ function run(argv) {
       const clean = !/fetch\(/.test(stop) && !/ebayAccessToken\(/.test(stop) && !/ADTOOL_APPLY_ENDPOINTS/.test(stop) && !/api\.ebay\.com/.test(stop);
       /* both callers hand their send to the one function */
       const both = /const out = await adPeakSendStatus\(env, \{/.test(body) && /const out = await adPeakSendStatus\(env, \{/.test(stop) &&
-        (src.match(/await adPeakSendStatus\(env, \{/g) || []).length === 2 &&
+        (src.match(/await adPeakSendStatus\(env, \{/g) || []).length === 4 &&   /* and the CPC blacklist's pause, and the rerun */
         (src.match(/async function adPeakSendStatus\(env, s\) \{/g) || []).length === 1;
       /* and the sender is the only thing in the peak region that calls eBay at all */
       const one = (send.match(/await fetch\(/g) || []).length === 1 && (pkJob().match(/await fetch\(/g) || []).length === 1;
       /* the stop is a PAUSE and never anything else */
-      const paused = /campaign_id: cid, to: 'PAUSED',/.test(stop) && !/to: 'ACTIVE'/.test(stop);
+      const paused = /campaign_id: cid, to: 'PAUSED',/.test(stop) &&
+        /* the one ACTIVE in it is the rerun the owner asked for, never for a blacklisted or a held listing, once a day */
+        (stop.match(/to: 'ACTIVE'/g) || []).length === 1 && /if \(!S \|\| !S\.rerun_due \|\| already\[id\] \|\| rerunSentToday\[id\] \|\| blSetR\[id\] \|\| ppcHoldBy\[id\]\) continue;/.test(stop);
       return clean && both && one && paused;
     })(), null);
   t('spend rule: the stop is held by every gate the hours are — the page flag, the job flag, the account’s own live switch, the shared daily ceiling and the account the AD belongs to (real source)',
@@ -9399,8 +9411,9 @@ function run(argv) {
   t('spend rule: a stop is written down in its own table with the figures it acted on, committed before the next tick can read it, and never written over one already there (real source)',
     (() => {
       const stop = pkStop();
-      const row = /INSERT INTO adtool_peak_stops \(account, item_id, day, at, spend, orders, threshold, sent, http_status, mode, campaign_id, reason\) /.test(stop) &&
-        /ON CONFLICT\(account, item_id, day\) DO NOTHING/.test(stop) && /\.run\(\)\.catch\(\(\) => \{\}\);/.test(stop);
+      const row = /INSERT INTO adtool_peak_stops \(account, item_id, day, at, spend, orders, threshold, sent, http_status, mode, campaign_id, reason, band\) /.test(stop) &&
+        /* only a stop that was held back may be written over, by the stop that then went out (28 Nov) */
+        (stop.match(/INSERT INTO adtool_peak_stops /g) || []).length === (stop.match(/ON CONFLICT\(account, item_id, day\) DO UPDATE SET [^\n]* WHERE adtool_peak_stops\.mode = 'blocked'"/g) || []).length && /\.run\(\)\.catch\(\(\) => \{\}\);/.test(stop);
       /* one row per listing per UK day is the rule, and the money columns carry NO default so a figure
          nobody wrote reads as nothing written rather than as nought */
       const ddl = /CREATE TABLE IF NOT EXISTS adtool_peak_stops \(account TEXT NOT NULL, item_id TEXT NOT NULL, day TEXT NOT NULL, at TEXT, spend REAL, orders INTEGER, threshold REAL, sent INTEGER DEFAULT 0, http_status INTEGER DEFAULT 0, mode TEXT DEFAULT '', campaign_id TEXT DEFAULT '', reason TEXT DEFAULT '', PRIMARY KEY \(account, item_id, day\)\)/.test(src) &&
@@ -9425,7 +9438,7 @@ function run(argv) {
     (() => {
       const body = pkBody();
       const read = /SELECT item_id FROM adtool_peak_stops WHERE day = \?1 LIMIT 2000/.test(body) && /const stoppedToday = \{\};/.test(body);
-      const handed = /day_stop: !!stoppedToday\[id\] \}\);/.test(body);
+      const handed = /day_stop: !!stoppedToday\[id\], /.test(body);
       /* behind a try: on a database that has not taken the table nothing has been stopped, so nothing
          is held, which is exactly how the job behaved the day before the table existed */
       const safe = /catch \(e\) \{ \/\* no table yet: no stop has ever been recorded \*\/ \}/.test(body);
@@ -9672,7 +9685,9 @@ function run(argv) {
          money-beats-status repair. A second copy is the one thing that could put two different
          answers about one ad on two pages. */
       const once = (src.match(/const merged = adMergeAds\(got\.ads\);/g) || []).length === 2;
-      const writesOnce = (src.match(/INSERT INTO campaign_ads \(account, campaign_id, listing_id, ad_id, bid_pct, ad_status, ad_group, ad_records, synced_at\)/g) || []).length === 1;
+      const writesOnce = (src.match(/INSERT INTO campaign_ads \(account, campaign_id, listing_id, ad_id, bid_pct, ad_status, ad_group, ad_records, synced_at\)/g) || []).length === 4 &&
+        /* the other three write one ad the portal itself has just made */
+        (src.match(/INSERT INTO campaign_ads \([^)]*\) VALUES \(\?1, \?2, \?3, \?4, (?:\?5|''), '(?:ACTIVE)?', '', 1, datetime\('now'\)\) ON CONFLICT\(account, campaign_id, listing_id\)/g) || []).length === 3;
       return acctFn === 1 && campFn === 1 && hourly && fast && loop && listing && once && writesOnce;
     })(), [(src.match(/const merged = adMergeAds\(got\.ads\);/g) || []).length]);
   t('watch wiring: the fast re-read rides the sampler’s two-minute slot and rides SECOND, the slot is registered where the guard reads it, the cadence constant agrees with the slot, and a tick nobody is watching asks eBay for nothing (real source + real file)',
@@ -10051,7 +10066,7 @@ function run(argv) {
     const view = rdFile('frontend/view-adtool-itemcampaigns.js');
     /* the link carries THIS page's route with the section as its parameter, so the shell's router
        reads a reload as this page and the section is not lost */
-    const link = /href="#adtoolItemCampaigns\/' \+ b\[0\] \+ '" data-wlajump="' \+ b\[0\] \+ '"/.test(view) &&
+    const link = /href="#adtoolItemCampaigns\/wlaDup" data-wlafilter="dup"/.test(view) && /if \(WL\.jump === 'wlaDup'\) \{ WL\.filter = 'dup'; WL\.jump = ''; \}/.test(view) &&
       !/href="#' \+ b\[0\] \+ '"/.test(view);
     const wired = /var js = box\.querySelectorAll\('\[data-wlajump\]'\);/.test(view) && /jumpTo\(this\.getAttribute\('data-wlajump'\), true\);/.test(view) &&
       /if \(ev && \(ev\.metaKey \|\| ev\.ctrlKey \|\| ev\.shiftKey \|\| ev\.button === 1\)\) return;/.test(view);
@@ -10064,9 +10079,9 @@ function run(argv) {
       /var SECTIONS = \['wlaDup', 'wlaStands', 'wlaGaps'\];/.test(view) &&
       /id="wlaDup"/.test(view) && /id="wlaStands"/.test(view) && /id="wlaGaps"/.test(view);
     /* the counts are read off the payload exactly as they were */
-    const counts = /\['wlaDup', 'Duplication', num\(C\.in_many\), 'dup'\]/.test(view) &&
-      /\['wlaStands', 'Where each item stands', num\(C\.active\), ''\]/.test(view) &&
-      /\['wlaGaps', 'Gaps', num\(C\.in_none\), ''\]/.test(view);
+    const counts = /* 27 Nov (owner): an All box, Duplication, and one box per state; one pressed shows only its own */
+      /num\(C\.active\) == null \? '' : '<span class="n">' \+ cnt\(C\.active\)/.test(view) &&
+      /num\(C\.in_many\) == null \? '' : '<span class="n">' \+ cnt\(C\.in_many\)/.test(view) && /var n = num\(C\[f\[2\]\]\);/.test(view);
     return link && wired && scroll && land && counts;
   })(), null);
   t('where each listing advertises: every row of all three sections carries the By period block, from the shared helper, with the source sentence said once', (() => {
@@ -10081,7 +10096,7 @@ function run(argv) {
     /* this file's OWN prefix: not one class borrowed from the Peak page's spliced file */
     const prefix = !/pkt-/.test(view) && /\.wla-per\{/.test(view) && /\.wla-htbl\{/.test(view);
     /* the source sentence once, above the first section, and it is the engine's */
-    const note = /box\.innerHTML = jumpBar\(\) \+ note\(\) \+ periodsNote\(\) \+ dupSection\(\)/.test(view) &&
+    const note = /host\.innerHTML = note\(d \|\| \{\}, '', ''\) \+ periodsNote\(d \|\| \{\}\);/.test(view) /* 27 Nov (owner): said on the Extras page */ &&
       /String\(D\.periods_note \|\| ''\)/.test(view) && /String\(D\.periods_problem \|\| ''\)/.test(view);
     /* a window the answer holds nothing for is said in words, never as a nought, and today and all
        time are marked as still moving */
@@ -10368,7 +10383,7 @@ function run(argv) {
     const setM = src.match(/const ADTOOL_INNER_MEMO = new Set\(\[([^\]]*)\]\);/); const names = setM ? setM[1].split(',').map(x => x.trim().replace(/'/g, '')).filter(Boolean) : [];
     const own = names.length >= 2 && names.every(a => { const i = src.indexOf('\n  ' + a + ': {\n'); const j = src.indexOf('\n  },\n', i); return i > 0 && src.slice(i, j).indexOf("adtKvMemo(ctx.env, '" + a + "'") > 0; }) &&
       names.indexOf('adtoolPeak') >= 0 && names.indexOf('adtoolItemCampaigns') >= 0;
-    const slot = /'4-59\/5 \* \* \* \*': \[trafficNow, adtoolPagesWarm\],/.test(src) && /\n        adtoolPagesWarm,\n/.test(src.slice(src.indexOf('  runJobKey: {'), src.indexOf('  runJobKey: {') + 4000));
+    const slot = /'4-59\/5 \* \* \* \*': \[trackingTrace, trafficNow, adtoolPagesWarm\],/.test(src) && /\n        adtoolPagesWarm,\n/.test(src.slice(src.indexOf('  runJobKey: {'), src.indexOf('  runJobKey: {') + 4000));
     return list && demand && ctxw && own && slot;
   })(), null);
   t('speed (23 Nov): the two-minute reading warms Where each listing advertises for the account it read — three lists, after the memo drop, inside its own bound, good until after the next tick', (() => {

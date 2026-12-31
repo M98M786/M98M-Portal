@@ -4716,3 +4716,18 @@ nine: the profit-after-ads graph of 30 Dec (240fedf) added the tenth, rightly.
 of the market data and `hiScLite`'s `calc.ads`) still ask for the old name, so the ad cost there is empty. The profit is right.
 Not changed yet.
 **Files.** scripts/adtool-run.js (new), adtool-check.sh, adtool-test.js. No engine or page change.
+
+## 2026-12-31 16:18 UTC · WINDOWS · Hunting: the ad cost is back in the fee lines; all 46 old advertising test failures settled
+
+**Owner's word (31 Dec).** "Fix both": the empty ad cost column, and the remaining failures one by one.
+**The one real fault.** hiCalc's ad cost has been `cpc_incl` since 9ffcf15 (28 Dec); two readers asked for `cpc_tot`, so "Clicks
+incl. VAT" in the Management fee lines and `calc.ads` came out empty. Both read `cpc_incl` now, held by a new test. No profit
+figure was wrong.
+**The rest were tests left behind by decided changes**, each read against the code and its own note before it was moved: the
+switch ceiling 600 and the stops' own 60; the five cohorts read in one place; yesterday's closing readings until the report
+lands; the trackingTrace, csLiveWatch and ttBoardWarm jobs in the timed slots; the old Peak list page retired on 11 Dec; the
+one-list Where page of 27 Nov; the short schema step; the supplier free-delivery rule; the AliExpress connection's photo check.
+Schema rules are now read over the marker's own 32 families, not counted over every module.
+**Seen, not changed.** The retired Peak list's code (`manualPanel`, `patternBlock`, `loadProfile`) is still in
+view-adtool-peak.js and nothing opens it.
+**Files.** engine/worker.js (two names), scripts/adtool-test.js, build outputs.
