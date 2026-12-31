@@ -4518,7 +4518,14 @@ with me on a central management overlook".
 - **Checks:** `team-test.mjs` 42, `pics-test.mjs` 31, `cut\double-test.py` 8, and `view-smoke.mjs` (new): the real page code fed what the real
   engine code sends, once as Management and once as a lister, 11 checks. That dry run is the answer to the Team-tab fault of 20:38 UTC.
 
-<<<<<<< HEAD
+## 2026-12-31 00:20 UTC · PC · Local Hunting: the Suppliers tab draws 40 rows at a time
+
+- **Fault:** the tab drew all 375 suppliers (16,000 elements) again on every click. On the owner's PC, short of memory, one Save held Chrome for about
+  24 seconds and the answer timed out: the supplier was not saved until it was done again with one row on screen.
+- **Fix (`view-localHunt.js`):** 40 rows, then "Show 40 more"; a new filter or search starts again at 40; the supplier being edited is always drawn. The
+  search still looks through all of them. Frontend only.
+- **Supplier accounts:** five trade accounts are open and recorded on the page (DK Wholesale, TekBox, My Wholesale Warehouse, Arya, Wholesale Finds UK).
+
 ## 2026-12-31 04:00 UTC · WINDOWS · Listing studio: lanes for speed, any company PC, no country, no supplier questions (owner, 31 Dec)
 
 - **Owner (seven screenshots):** everything is pending and 45 to 50 listings a day are coming; the country must never be China (empty
@@ -4541,12 +4548,3 @@ with me on a central management overlook".
 - **Country: empty, not United Kingdom.** The owner allowed either; the products are made in China and eBay counts a wrong country of
   manufacture as a misleading listing, so the portal fills nothing.
 - **Checks:** `speed-test.mjs` 29 (new), `team-test` 42, `pics-test` 31, `view-smoke` 17 in both views.
-=======
-## 2026-12-31 00:20 UTC · PC · Local Hunting: the Suppliers tab draws 40 rows at a time
-
-- **Fault:** the tab drew all 375 suppliers (16,000 elements) again on every click. On the owner's PC, short of memory, one Save held Chrome for about
-  24 seconds and the answer timed out: the supplier was not saved until it was done again with one row on screen.
-- **Fix (`view-localHunt.js`):** 40 rows, then "Show 40 more"; a new filter or search starts again at 40; the supplier being edited is always drawn. The
-  search still looks through all of them. Frontend only.
-- **Supplier accounts:** five trade accounts are open and recorded on the page (DK Wholesale, TekBox, My Wholesale Warehouse, Arya, Wholesale Finds UK).
->>>>>>> origin/main
